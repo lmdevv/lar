@@ -181,6 +181,9 @@ const decide = (
     ...extra,
   });
 
+/** Refuses Quick Sync's libplacebo tone map, as a server where it is not proven does. */
+const noPlacebo = (key: CapabilityKey) => key.startsWith("tonemap.qsv.placebo:");
+
 type Encoded = Extract<VideoPlan, { readonly _tag: "Encode" }>;
 
 const encodedOf = (plan: PlaybackPlan): Encoded => {
@@ -291,6 +294,32 @@ describe("the HDR target", () => {
 
     for (const source of [rpu(true), rpu(false)]) {
       expect(delivery(decide(["qsv"], probe(source), iphone, CAPPED)).range).toBe("hdr10");
+    }
+  });
+
+  it("keeps HDR10 from RPUs with no record over PQ, and never from profile 5's pictures without one", () => {
+    // A plain copy drops the record and keeps the RPUs: over PQ pictures the stream is plain HDR10,
+    // kept like any other with the RPUs dropped from its frames (every path's strip, below).
+    const pq = hevc("hdr10", PQ_COLOUR, { dolbyVisionRpu: true });
+
+    expect(kindOf(pq)).toBe("hdr10");
+    expect(delivery(decide(["qsv"], probe(pq), iphone, CAPPED))).toMatchObject({
+      range: "hdr10",
+      encode: "encode.qsv.hevc:10/cbr/pq",
+    });
+
+    // Over pictures that state no transfer (profile 5's IPT) only the RPU explains them: mapped to
+    // SDR through it where libplacebo is proven, else planned in the SDR reading, and in neither
+    // reading is HDR offered, so an HDR screen gets what an SDR one does.
+    const ipt = hevc("sdr", {}, { dolbyVisionRpu: true });
+
+    expect(kindOf(ipt)).toBe("dolby-vision-no-record");
+
+    for (const refused of [() => false, noPlacebo]) {
+      const onHdrScreen = decide(["qsv"], probe(ipt), iphone, CAPPED, refused);
+
+      expect(onHdrScreen).toStrictEqual(decide(["qsv"], probe(ipt), sdrScreen, CAPPED, refused));
+      expect(delivery(onHdrScreen).range).toBe("sdr");
     }
   });
 
