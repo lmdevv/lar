@@ -229,19 +229,17 @@ const make = Effect.gen(function* () {
 
     const preferred = yield* decide(true);
 
-    const copied =
-      PlaybackPlan.$is("Hls")(preferred) && VideoPlan.$is("Copy")(preferred.video)
-        ? yield* keyframes.keyframesWithin(file, KEYFRAME_WAIT)
-        : Option.none<ReadonlyArray<number>>();
+    const copying = PlaybackPlan.$is("Hls")(preferred) && VideoPlan.$is("Copy")(preferred.video);
 
-    const encoded =
-      PlaybackPlan.$is("Hls")(preferred) &&
-      VideoPlan.$is("Copy")(preferred.video) &&
-      Option.isNone(copied)
-        ? yield* decide(false)
-        : undefined;
+    const copied = copying
+      ? yield* keyframes.keyframesWithin(file, KEYFRAME_WAIT)
+      : Option.none<KeyframeIndex.Keyframes>();
 
-    const indexing = encoded !== undefined && PlaybackPlan.$is("Hls")(encoded);
+    // A copy shows every picture it carries, so a file that keeps pictures for decoding alone (a
+    // key-frame trim's lead) would start on pictures its player never shows; it is encoded.
+    const hides = Option.isSome(copied) && copied.value.hidesPictures;
+    const encoded = copying && (Option.isNone(copied) || hides) ? yield* decide(false) : undefined;
+    const indexing = !hides && encoded !== undefined && PlaybackPlan.$is("Hls")(encoded);
 
     if (indexing) {
       yield* Effect.logInfo("PlaybackNegotiator.encoding_while_indexing").pipe(
@@ -249,11 +247,17 @@ const make = Effect.gen(function* () {
       );
     }
 
-    const plan = indexing ? encoded : preferred;
+    if (hides) {
+      yield* Effect.logInfo("PlaybackNegotiator.encoding_hidden_pictures").pipe(
+        Effect.annotateLogs({ fileId: grant.fileId }),
+      );
+    }
+
+    const plan = encoded !== undefined && (hides || indexing) ? encoded : preferred;
 
     const knownKeyframes =
       PlaybackPlan.$is("Hls")(plan) && VideoPlan.$is("Copy")(plan.video)
-        ? Option.getOrUndefined(copied)
+        ? Option.getOrUndefined(Option.map(copied, (found) => found.times))
         : undefined;
 
     const video = file.probe.video;
@@ -341,7 +345,11 @@ const make = Effect.gen(function* () {
         indexing && PlaybackPlan.$is("Hls")(preferred)
           ? keyframes
               .keyframes(file)
-              .pipe(Effect.flatMap((keyframeTimes) => startWith(preferred, keyframeTimes)))
+              .pipe(
+                Effect.flatMap((found) =>
+                  found.hidesPictures ? Effect.fail(full) : startWith(preferred, found.times),
+                ),
+              )
           : Effect.fail(full),
       ),
     );

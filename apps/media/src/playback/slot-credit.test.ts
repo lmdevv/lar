@@ -179,7 +179,7 @@ const setup = Effect.gen(function* () {
   });
 
   if (!PlaybackPlan.$is("Hls")(plan)) return yield* Effect.die("expected HLS");
-  const keyframes = yield* (yield* KeyframeIndex.Service).keyframes(file);
+  const keyframes = (yield* (yield* KeyframeIndex.Service).keyframes(file)).times;
 
   return {
     grant,

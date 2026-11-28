@@ -691,7 +691,7 @@ describe.skipIf(!hasFfmpeg)("Dolby Vision as each client receives it", () => {
       );
 
       it.effect(
-        "copies a key-frame trim whose first packets its edit list discards, HDR10, HLG, and Dolby Vision alike",
+        "encodes a key-frame trim, whose edit list hides the pictures before its cut, for every client a copy would reach: HDR10, HLG, and Dolby Vision alike",
         () =>
           Effect.gen(function* () {
             const rangeOnly = (range: "hdr10" | "hlg") => hlsOnly([range]);
@@ -717,13 +717,16 @@ describe.skipIf(!hasFfmpeg)("Dolby Vision as each client receives it", () => {
               }
             }
 
+            // A copy would show those pictures, which the trim keeps for decoding alone.
+            const encoded = "transcode-software says sdr, sends  bt709";
+
             assert.deepStrictEqual(answers, {
-              "trim-hdr10": "remux says hdr10, sends hvc1 smpte2084",
-              "trim-hlg": "remux says hlg, sends hvc1 arib-std-b67",
-              "trim-dv81": "remux says hdr10, sends hvc1 smpte2084",
-              "trim-dv81 iphone": "remux says dolby-vision, sends hvc1+dvvC smpte2084 with RPUs",
-              "trim-dv84": "remux says hlg, sends hvc1 arib-std-b67",
-              "trim-dv84 iphone": "remux says dolby-vision, sends hvc1+dvvC arib-std-b67 with RPUs",
+              "trim-hdr10": encoded,
+              "trim-hlg": encoded,
+              "trim-dv81": encoded,
+              "trim-dv81 iphone": encoded,
+              "trim-dv84": encoded,
+              "trim-dv84 iphone": encoded,
             });
           }),
         150_000,
@@ -773,7 +776,8 @@ describe.skipIf(!hasFfmpeg)("Dolby Vision as each client receives it", () => {
             };
 
             // Main's answers: this ladder run on main's code (47fbb8ba) over the same files, but for
-            // the trim's copies, which main fails (`segment-not-cut`).
+            // the trim, which is encoded wherever main copied it (and failed, `segment-not-cut`):
+            // its edit list hides the pictures before its cut, which a copy would show.
             assert.deepStrictEqual(answers, {
               "dv81-plain": {
                 iphone: "direct",
@@ -790,7 +794,13 @@ describe.skipIf(!hasFfmpeg)("Dolby Vision as each client receives it", () => {
                 "sdr browser": "transcode-software says sdr, sends  bt709",
               },
               "dv5-plain": ipt,
-              "trim-dv5-plain": ipt,
+              "trim-dv5-plain": {
+                iphone: "direct",
+                "iphone over hls": "transcode-software says sdr, sends  untagged",
+                "hdr10 only": "transcode-software says sdr, sends  untagged",
+                "hlg only": "transcode-software says sdr, sends  untagged",
+                "sdr browser": "transcode-software says sdr, sends  untagged",
+              },
             });
           }),
         240_000,

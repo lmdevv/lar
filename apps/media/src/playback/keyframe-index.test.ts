@@ -53,8 +53,8 @@ describe.skipIf(!hasFfmpeg)("KeyframeIndex", () => {
         const mkv = yield* resolved(path.join(library.moviesRoot, library.remuxMovie), "remux");
         const mp4 = yield* resolved(path.join(library.moviesRoot, library.directMovie), "direct");
 
-        const fromCues = yield* index.keyframes(mkv);
-        const fromScan = yield* index.keyframes(mp4);
+        const fromCues = (yield* index.keyframes(mkv)).times;
+        const fromScan = (yield* index.keyframes(mp4)).times;
 
         const ffprobeKeyframes = (yield* tools.ffprobe([
           "-v",
@@ -78,7 +78,10 @@ describe.skipIf(!hasFfmpeg)("KeyframeIndex", () => {
         const fs = yield* FileSystem.FileSystem;
         yield* fs.remove(mp4.path);
 
-        assert.deepStrictEqual(yield* index.keyframes(mp4), fromScan);
+        assert.deepStrictEqual(yield* index.keyframes(mp4), {
+          times: fromScan,
+          hidesPictures: false,
+        });
       }),
     );
   });

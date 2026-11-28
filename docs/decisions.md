@@ -249,6 +249,18 @@ Old movies' Convex project, its SDK client, and its command registry were delete
   a few reads, else from an ffprobe packet scan of the whole file, cached on disk. Negotiation
   waits at most two seconds for a scan; past that it encodes when the client can take an encode,
   and the scan finishes in the background for the next negotiation.
+- A copy shows every picture it carries, so a file that keeps pictures for decoding alone is
+  never copied over HLS: an MP4 whose edit list presents its video from after its first pictures,
+  as a key-frame trim (`-ss … -c copy`) writes, keeping the pictures from the key frame before the
+  cut (and an open GOP's leading pictures), or any video packet ffmpeg's demuxer marks discarded.
+  No copy can hide them: hls.js (MSE) drops them and every picture after them to the next key
+  frame, holding that key frame's picture while time and sound run, and AVPlayer shows them. Such
+  a file is encoded, as when its keyframes are not yet known, or refused where it cannot be;
+  direct play of the stored file is unaffected. The index reads this from the sample tables it
+  reads the keyframes from, and times them as ffmpeg's demuxer does, the first picture shown at 0,
+  so an edit that starts between two pictures starts presenting at the later one. A copy's first
+  segment starts at the file's start wherever its first keyframe is, so the playlist lasts the
+  file's duration where the video starts after the sound, as in a Matroska trim's open GOP.
 - Picture subtitles (PGS, VobSub) are listed in negotiation without a URL. A client shows one by
   negotiating again with `burnInSubtitle`, which always transcodes: the picture is scaled and
   tone-mapped as usual (on the GPU when one encodes), then the subtitle is drawn on the SDR frame,

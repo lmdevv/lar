@@ -2128,7 +2128,7 @@ const make = Effect.gen(function* () {
     const segmentPlan = isEncode(plan.video)
       ? planGridSegments(file.probe.startSeconds, file.probe.durationSeconds, { quickStart })
       : planKeyframeSegments(
-          request.keyframes ?? (yield* keyframes.keyframes(file)),
+          request.keyframes ?? (yield* keyframes.keyframes(file)).times,
           file.probe.startSeconds,
           file.probe.durationSeconds,
           { quickStart },

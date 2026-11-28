@@ -663,13 +663,16 @@ describe.skipIf(!hasFfmpeg)("media service over HTTP", () => {
 
         const fileId = MemoryLibrary.fileIdOf(library, workspace.library.remuxMovie);
         const file = yield* (yield* FileResolver.Service).resolve(fileId).pipe(Effect.orDie);
-        const keyframes = yield* (yield* KeyframeIndex.Service).keyframes(file).pipe(Effect.orDie);
-        const late = keyframes.findLast((time) => time <= 7) ?? 0;
+        const { times } = yield* (yield* KeyframeIndex.Service).keyframes(file).pipe(Effect.orDie);
+        const late = times.findLast((time) => time <= 7) ?? 0;
 
         yield* (yield* DiskCache.Service).write(
           "keyframes",
           `${fileId}:${String(file.sizeBytes)}:${String(file.modifiedAtMs)}`,
-          JSON.stringify(keyframes.map((time) => (time === late ? time + 0.01 : time))),
+          JSON.stringify({
+            times: times.map((time) => (time === late ? time + 0.01 : time)),
+            hidesPictures: false,
+          }),
         );
 
         const resumed = yield* negotiated({
