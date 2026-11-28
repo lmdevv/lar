@@ -593,10 +593,28 @@ export const HDR_SIDE_DATA = new Map(Object.entries(SIDE_DATA.forbidden));
  * What the `hdr-metadata` check makes of side data `types` left on an SDR stream: the forbidden ones
  * with why, then the ones on neither list, which fail too until a person adds them to one.
  */
-export const sdrSideDataFaults = (types) => {
-  const left = [...new Set(types)].filter((type) => !SDR_SIDE_DATA.has(type));
-  return left.map((type) => (HDR_SIDE_DATA.has(type) ? `${type} (${HDR_SIDE_DATA.get(type)})` : `${type} (on neither list: look at it)`));
-};
+export const sdrSideDataFaults = (types) => sideDataFaults(types, (type) => SDR_SIDE_DATA.has(type));
+
+/**
+ * The kinds of `HDR_SIDE_DATA` a stream that keeps its source's HDR10 carries: its mastering display
+ * and content light levels, which the `hdr-static` check holds to the source's.
+ */
+export const HDR10_STATIC_SIDE_DATA = new Set(["Mastering display metadata", "Content light level metadata"]);
+
+/**
+ * What the `hdr-static` check makes of side data `types` left on a stream that keeps its source's
+ * HDR: what an SDR stream may carry and HDR10's static metadata pass; the rest of `HDR_SIDE_DATA`
+ * (dynamic metadata, Dolby Vision, the viewing environment, a colour profile) fails with why, and a
+ * kind on neither list fails until a person adds it to one.
+ */
+export const hdrSideDataFaults = (types) =>
+  sideDataFaults(types, (type) => SDR_SIDE_DATA.has(type) || HDR10_STATIC_SIDE_DATA.has(type));
+
+/** The kinds of `types` that `allowed` refuses, each with why, as both checks report them. */
+const sideDataFaults = (types, allowed) =>
+  [...new Set(types)]
+    .filter((type) => !allowed(type))
+    .map((type) => (HDR_SIDE_DATA.has(type) ? `${type} (${HDR_SIDE_DATA.get(type)})` : `${type} (on neither list: look at it)`));
 
 /** What a row's colour check compares a fixture's patches with, and which patches it has. */
 export const patchesOf = (reference) => (reference === "source" ? SDR_PATCHES : HDR_PATCHES);
@@ -1997,11 +2015,11 @@ export const CHECKS = {
       const said = (kept) => `mastering display ${kept.mastering === undefined ? "none" : `${kept.mastering.min_luminance}-${kept.mastering.max_luminance} cd/m²`}, content light ${kept.light === undefined ? "none" : `${kept.light.maxCll}/${kept.light.maxFall}`}`;
       for (const fetch of fetches) {
         if (fetch.hdr === undefined || fetch.sideData === undefined) return no(`could not measure: no side data was read from the ${fetch.name} output`);
-        const dynamic = [...fetch.sideData.stream, ...fetch.sideData.frame].filter((type) => /2094-40|hdr10\+|dolby vision|dovi/i.test(type));
-        if (dynamic.length > 0) return no(`the ${fetch.name} output carries ${[...new Set(dynamic)].join(", ")}`);
+        const faults = hdrSideDataFaults([...fetch.sideData.stream, ...fetch.sideData.frame]);
+        if (faults.length > 0) return no(`the ${fetch.name} output carries ${faults.join(", ")}`);
         if (!sameHdr(fetch.hdr.kept, want)) return no(`the ${fetch.name} output has ${said(fetch.hdr.kept)}, the source ${said(want)}`);
       }
-      return ok(`${said(want)} as the source; no dynamic metadata`);
+      return ok(`${said(want)} as the source; no other side data but what describes the picture or comes from the encoder`);
     },
   },
   // The multivariant playlist Apple's players present HDR from: one variant whose VIDEO-RANGE is
