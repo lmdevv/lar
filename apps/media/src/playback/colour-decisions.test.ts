@@ -333,6 +333,35 @@ describe("what each kind of source gets", () => {
     );
   });
 
+  it("plays RPUs with no configuration record as main plays the range their pictures state", () => {
+    // A plain `-c copy` to MP4 or MPEG-TS drops the record: nothing claims Dolby Vision, so each
+    // client gets what main gives the picture, HDR10 and HLG copied as they are.
+    for (const [range, colour, map] of [
+      ["hdr10", COLOURS.hdr10, "pq"],
+      ["hlg", COLOURS.hlg, "hlg"],
+    ] as const) {
+      const recordless = hevc10(range, colour, { dolbyVisionRpu: true });
+
+      expect(ladder(qsv, recordless), range).toStrictEqual(ladder(qsv, hevc10(range, colour)));
+      expect(ladder(qsv, recordless)["iphone mkv"], range).toBe("copy none");
+      expect(sdrDelivery(cpu, recordless), range).toBe(`encode tonemap.cpu:${map}`);
+    }
+
+    // Over pictures that state no transfer (profile 5's IPT-PQ-c2), it plays and copies as the SDR
+    // main reads it; an encode reads the RPU where libplacebo is proven, else is main's.
+    const ipt = hevc10("sdr", COLOURS.ipt, { dolbyVisionRpu: true });
+
+    expect(ladder(qsv, ipt)).toStrictEqual({
+      "iphone mp4": "direct",
+      "iphone mkv": "copy none",
+      "hdr browser mp4": "direct",
+      "hdr browser mkv": "copy none",
+      "sdr browser mp4": "encode tonemap.qsv.placebo:pq",
+    });
+    expect(sdrDelivery(qsvWithoutVulkan, ipt)).toBe("encode");
+    expect(sdrDelivery(cpu, ipt)).toBe("encode");
+  });
+
   it("tone-maps each base layer from what it is for an SDR client", () => {
     expect(sdrDelivery(qsvWithoutVulkan, hevc10("hdr10", COLOURS.hdr10))).toBe(
       "encode tonemap.qsv:pq",

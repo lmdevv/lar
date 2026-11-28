@@ -132,7 +132,12 @@ Old movies' Convex project, its SDK client, and its command registry were delete
   decided as main decided it until the next scan, which reads such a file again (probe revision 3),
   stores the new one: played as stored and copied as it is for a client that declares Dolby
   Vision, else mapped to SDR as PQ, profile 5's colours as wrong as main's
-  (`dolby-vision-unread`).
+  (`dolby-vision-unread`). RPUs with no configuration record, as a plain `-c copy` to MP4 or
+  MPEG-TS leaves them (ffmpeg writes the record only with `-strict unofficial`), make no claim to
+  enforce: the stream is the kind its pictures state, PQ HDR10 and HLG HLG, played, copied, and
+  tone-mapped as main does them, nothing stripped. Pictures that state no transfer (profile 5's
+  IPT without its record) play and copy as the SDR main reads them, and an encode maps them
+  through the RPU where libplacebo is proven, elsewhere as main (`dolby-vision-no-record`).
   Direct play and copies follow one rule per profile (`playableAs`): profile 8 plays as it is only
   for a client that declares Dolby Vision and is copied with its configuration (`-strict
   unofficial`) for one, or as its base layer, the RPU's NAL units removed (`filter_units`), for one

@@ -302,17 +302,18 @@ describe("parseFfprobeJson", () => {
 const QUIET = ["-hide_banner", "-nostdin", "-v", "error", "-y"];
 
 /**
- * Writes `seconds` of HEVC Main 10 at 24 fps in one group of pictures, in `transfer` over BT.2020,
- * each picture followed by an RPU, into the MP4 `file`, with Dolby Vision 8.`compatibility`'s
- * record; from `trim` seconds in when given, as a phone's trim keeps the pictures before it and an
- * edit list that skips them.
+ * Writes `seconds` of HEVC Main 10 at 24 fps in one group of pictures, in `transfer` over BT.2020
+ * (stating no colour without it, as profile 5's IPT-PQ-c2), each picture followed by an RPU, into
+ * the MP4 `file`, with Dolby Vision 8.`compatibility`'s record (none without it, as a plain `-c
+ * copy` leaves one); from `trim` seconds in when given, as a phone's trim keeps the pictures before
+ * it and an edit list that skips them.
  */
 const dolbyVision8 = Effect.fn(function* (
   file: string,
   options: {
     readonly seconds: number;
-    readonly transfer: string;
-    readonly compatibility: number;
+    readonly transfer?: string | undefined;
+    readonly compatibility?: number;
     readonly trim?: number;
   },
 ) {
@@ -329,7 +330,9 @@ const dolbyVision8 = Effect.fn(function* (
     "-i",
     `testsrc2=size=320x240:rate=24:duration=${String(options.seconds)}`,
     "-vf",
-    `setparams=color_primaries=bt2020:color_trc=${options.transfer}:colorspace=bt2020nc,format=yuv420p10le`,
+    options.transfer === undefined
+      ? "format=yuv420p10le"
+      : `setparams=color_primaries=bt2020:color_trc=${options.transfer}:colorspace=bt2020nc,format=yuv420p10le`,
     "-c:v",
     "libx265",
     "-preset",
@@ -363,9 +366,13 @@ const dolbyVision8 = Effect.fn(function* (
           .ffmpeg([...QUIET, "-ss", String(options.trim), "-i", plain, "-c", "copy", trimmed])
           .pipe(Effect.as(trimmed));
 
+  const bytes = yield* fs.readFile(cut);
+
   yield* fs.writeFile(
     file,
-    withSampleEntryBox(yield* fs.readFile(cut), dolbyVisionBox(8, 6, options.compatibility)),
+    options.compatibility === undefined
+      ? bytes
+      : withSampleEntryBox(bytes, dolbyVisionBox(8, 6, options.compatibility)),
   );
 });
 
@@ -459,6 +466,43 @@ describe.runIf(hasFfmpeg)("probeFile", () => {
           assert.strictEqual(shown === undefined ? "" : kindOf(shown), "dolby-vision-8.4");
           assert.strictEqual(unknown?.dolbyVisionRpu, undefined);
           assert.strictEqual(unknown === undefined ? "" : kindOf(unknown), "dolby-vision-8.4");
+        }).pipe(Effect.scoped),
+      60_000,
+    );
+
+    tools.effect(
+      "reads RPUs with no configuration record as the range their pictures state, keeping their RPU flag",
+      () =>
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const path = yield* Path.Path;
+          const root = yield* fs.makeTempDirectoryScoped();
+          const read: Record<string, ReadonlyArray<unknown>> = {};
+
+          // A plain `-c copy` to MP4 writes no `dvcC`/`dvvC`: what `dolbyVision8` writes unrecorded.
+          for (const [name, transfer] of [
+            ["PQ", "smpte2084"],
+            ["HLG", "arib-std-b67"],
+            ["IPT", undefined],
+          ] as const) {
+            const file = path.join(root, `${name} (2026).mp4`);
+
+            yield* dolbyVision8(file, { seconds: 1, transfer });
+            const { video } = yield* probeFile(file);
+
+            read[name] = [
+              video?.dynamicRange,
+              video?.dolbyVision,
+              video?.dolbyVisionRpu,
+              video === undefined ? "" : kindOf(video),
+            ];
+          }
+
+          assert.deepStrictEqual(read, {
+            PQ: ["hdr10", undefined, true, "hdr10"],
+            HLG: ["hlg", undefined, true, "hlg"],
+            IPT: ["sdr", undefined, true, "dolby-vision-no-record"],
+          });
         }).pipe(Effect.scoped),
       60_000,
     );

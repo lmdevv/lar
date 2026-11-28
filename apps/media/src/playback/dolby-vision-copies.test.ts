@@ -41,7 +41,8 @@ const BASES = {
  * A Dolby Vision fixture: a second of HEVC Main 10 in `base`'s colour, in MP4 with the configuration
  * record of `profile`, `compatibility` (`dolbyVisionBox`) and in Matroska copied from it, which no
  * client plays as stored. With `rpu`, every picture carries an RPU (`withRpus`); without, a profile
- * 8 fixture is its base layer alone.
+ * 8 fixture is its base layer alone. With `unrecorded`, neither file holds the record, as a plain
+ * `-c copy` leaves them.
  */
 interface Fixture {
   readonly name: string;
@@ -49,6 +50,7 @@ interface Fixture {
   readonly profile: number;
   readonly compatibility: number;
   readonly rpu?: true;
+  readonly unrecorded?: true;
 }
 
 const FIXTURES = {
@@ -65,6 +67,30 @@ const FIXTURES = {
   dv81Rpu: { name: "dv81-rpu", base: "hdr10", profile: 8, compatibility: 1, rpu: true },
   dv7Rpu: { name: "dv7-rpu", base: "hdr10", profile: 7, compatibility: 6, rpu: true },
   dv5Rpu: { name: "dv5-rpu", base: "ipt", profile: 5, compatibility: 0, rpu: true },
+  dv81Plain: {
+    name: "dv81-plain",
+    base: "hdr10",
+    profile: 8,
+    compatibility: 1,
+    rpu: true,
+    unrecorded: true,
+  },
+  dv84Plain: {
+    name: "dv84-plain",
+    base: "hlg",
+    profile: 8,
+    compatibility: 4,
+    rpu: true,
+    unrecorded: true,
+  },
+  dv5Plain: {
+    name: "dv5-plain",
+    base: "ipt",
+    profile: 5,
+    compatibility: 0,
+    rpu: true,
+    unrecorded: true,
+  },
 } as const satisfies Record<string, Fixture>;
 
 /** An iPhone, as its app declares it: HEVC with HDR10, HLG, and Dolby Vision, MP4 and HLS. */
@@ -109,6 +135,17 @@ const hdrBrowser: ClientCapabilities = {
     { codec: "h264", maxBitDepth: 8 },
     { codec: "hevc", maxBitDepth: 10, dynamicRanges: ["hdr10", "hlg"] },
   ],
+  audioCodecs: [{ codec: "aac" }],
+  maxWidth: 3840,
+  maxHeight: 2160,
+  hls: false,
+  mse: true,
+};
+
+/** A browser on an SDR display: H.264 alone. */
+const sdrBrowser: ClientCapabilities = {
+  containers: ["mp4"],
+  videoCodecs: [{ codec: "h264", maxBitDepth: 8 }],
   audioCodecs: [{ codec: "aac" }],
   maxWidth: 3840,
   maxHeight: 2160,
@@ -202,7 +239,12 @@ const added = Effect.fn("DolbyVisionCopies.added")(function* (fixture: Fixture) 
     // Matroska takes the stream from an MP4 whose entry is still `hvc1`, which it accepts; profile
     // 5's MP4 then names its entry `dvh1`, as its files do.
     const recorded = path.join(root, `${fixture.name}.recorded.mp4`);
-    const record = dolbyVisionBox(fixture.profile, 6, fixture.compatibility);
+
+    const record =
+      fixture.unrecorded === true
+        ? new Uint8Array()
+        : dolbyVisionBox(fixture.profile, 6, fixture.compatibility);
+
     const bytes = yield* fs.readFile(plain);
 
     yield* fs.writeFile(recorded, withSampleEntryBox(bytes, record));
@@ -237,13 +279,14 @@ const added = Effect.fn("DolbyVisionCopies.added")(function* (fixture: Fixture) 
 /**
  * Writes `name.mp4` in the sources library, once, and scans it: six seconds of HEVC Main 10 in
  * `base`'s colour with a key frame every two, and no sound, trimmed with `-ss 2.5 -c copy`, which
- * keeps the half second from the key frame before as packets the edit list discards; with
- * `record`, every picture carries an RPU and the MP4 that Dolby Vision record.
+ * keeps the half second from the key frame before as packets the edit list discards; with `rpus`,
+ * every picture carries an RPU, and the MP4 holds `rpus.record` where given (a plain copy holds
+ * none) and names its entry `dvh1` over IPT, as profile 5's files do.
  */
 const addedTrimmed = Effect.fn("DolbyVisionCopies.addedTrimmed")(function* (
   name: string,
-  base: "hdr10" | "hlg",
-  record?: { readonly profile: number; readonly compatibility: number },
+  base: "hdr10" | "hlg" | "ipt",
+  rpus?: { readonly record?: { readonly profile: number; readonly compatibility: number } },
 ) {
   const workspace = yield* FixtureWorkspace.Service;
   const tools = yield* MediaTools.Service;
@@ -255,6 +298,7 @@ const addedTrimmed = Effect.fn("DolbyVisionCopies.addedTrimmed")(function* (
   const raw = path.join(root, `${name}.hevc`);
   const plain = path.join(root, `${name}.plain.mp4`);
   const trimmed = path.join(root, `${name}.trimmed.mp4`);
+  const transfer = BASES[base].transfer;
 
   if (!(yield* fs.exists(file))) {
     yield* fs.makeDirectory(root, { recursive: true });
@@ -269,7 +313,12 @@ const addedTrimmed = Effect.fn("DolbyVisionCopies.addedTrimmed")(function* (
       "-preset",
       "ultrafast",
       "-vf",
-      `setparams=color_primaries=bt2020:color_trc=${BASES[base].transfer}:colorspace=bt2020nc,format=yuv420p10le`,
+      [
+        ...(transfer === undefined
+          ? []
+          : [`setparams=color_primaries=bt2020:color_trc=${transfer}:colorspace=bt2020nc`]),
+        "format=yuv420p10le",
+      ].join(","),
       "-x265-params",
       `${BASES[base].params}:keyint=48:min-keyint=48:scenecut=0`,
       "-f",
@@ -277,7 +326,7 @@ const addedTrimmed = Effect.fn("DolbyVisionCopies.addedTrimmed")(function* (
       raw,
     ]);
 
-    if (record !== undefined) yield* fs.writeFile(raw, withRpus(yield* fs.readFile(raw)));
+    if (rpus !== undefined) yield* fs.writeFile(raw, withRpus(yield* fs.readFile(raw)));
     yield* tools.ffmpeg([
       ...QUIET,
       "-framerate",
@@ -295,12 +344,19 @@ const addedTrimmed = Effect.fn("DolbyVisionCopies.addedTrimmed")(function* (
     yield* tools.ffmpeg([...QUIET, "-ss", "2.5", "-i", plain, "-c", "copy", trimmed]);
 
     const bytes = yield* fs.readFile(trimmed);
+    const record = rpus?.record;
 
     yield* fs.writeFile(
       file,
-      record === undefined
+      rpus === undefined
         ? bytes
-        : withSampleEntryBox(bytes, dolbyVisionBox(record.profile, 6, record.compatibility)),
+        : withSampleEntryBox(
+            bytes,
+            record === undefined
+              ? new Uint8Array()
+              : dolbyVisionBox(record.profile, 6, record.compatibility),
+            base === "ipt" ? "dvh1" : undefined,
+          ),
     );
 
     for (const leftover of [raw, plain, trimmed]) yield* fs.remove(leftover);
@@ -648,7 +704,11 @@ describe.skipIf(!hasFfmpeg)("Dolby Vision as each client receives it", () => {
               ["trim-dv81", "hdr10", { profile: 8, compatibility: 1 }, rangeOnly("hdr10")],
               ["trim-dv84", "hlg", { profile: 8, compatibility: 4 }, rangeOnly("hlg")],
             ] as const) {
-              const file = yield* addedTrimmed(name, base, record);
+              const file = yield* addedTrimmed(
+                name,
+                base,
+                record === undefined ? undefined : { record },
+              );
 
               answers[name] = yield* delivered(file, client, `${name}-range`);
 
@@ -667,6 +727,73 @@ describe.skipIf(!hasFfmpeg)("Dolby Vision as each client receives it", () => {
             });
           }),
         150_000,
+      );
+
+      it.effect(
+        "plays and copies RPUs with no configuration record as main does the range their pictures state",
+        () =>
+          Effect.gen(function* () {
+            const clients = {
+              iphone,
+              "iphone over hls": hlsOnly(["hdr10", "hlg", "dolby-vision"]),
+              "hdr10 only": hlsOnly(["hdr10"]),
+              "hlg only": hlsOnly(["hlg"]),
+              "sdr browser": sdrBrowser,
+            };
+
+            const files = {
+              "dv81-plain": (yield* added(FIXTURES.dv81Plain)).mp4,
+              "dv84-plain": (yield* added(FIXTURES.dv84Plain)).mp4,
+              "dv5-plain": (yield* added(FIXTURES.dv5Plain)).mp4,
+              "trim-dv5-plain": yield* addedTrimmed("trim-dv5-plain", "ipt", {}),
+            };
+
+            const answers: Record<string, Record<string, string>> = {};
+
+            for (const [name, file] of Object.entries(files)) {
+              const each: Record<string, string> = {};
+
+              for (const [label, client] of Object.entries(clients)) {
+                each[label] = yield* delivered(
+                  file,
+                  client,
+                  `${name}-${label.replaceAll(" ", "-")}`,
+                );
+              }
+
+              answers[name] = each;
+            }
+
+            const ipt = {
+              iphone: "direct",
+              "iphone over hls": "remux says sdr, sends hvc1 untagged with RPUs",
+              "hdr10 only": "remux says sdr, sends hvc1 untagged with RPUs",
+              "hlg only": "remux says sdr, sends hvc1 untagged with RPUs",
+              "sdr browser": "transcode-software says sdr, sends  untagged",
+            };
+
+            // Main's answers: this ladder run on main's code (47fbb8ba) over the same files, but for
+            // the trim's copies, which main fails (`segment-not-cut`).
+            assert.deepStrictEqual(answers, {
+              "dv81-plain": {
+                iphone: "direct",
+                "iphone over hls": "remux says hdr10, sends hvc1 smpte2084 with RPUs",
+                "hdr10 only": "remux says hdr10, sends hvc1 smpte2084 with RPUs",
+                "hlg only": "transcode-software says sdr, sends  bt709",
+                "sdr browser": "transcode-software says sdr, sends  bt709",
+              },
+              "dv84-plain": {
+                iphone: "direct",
+                "iphone over hls": "remux says hlg, sends hvc1 arib-std-b67 with RPUs",
+                "hdr10 only": "transcode-software says sdr, sends  bt709",
+                "hlg only": "remux says hlg, sends hvc1 arib-std-b67 with RPUs",
+                "sdr browser": "transcode-software says sdr, sends  bt709",
+              },
+              "dv5-plain": ipt,
+              "trim-dv5-plain": ipt,
+            });
+          }),
+        240_000,
       );
 
       it.effect(

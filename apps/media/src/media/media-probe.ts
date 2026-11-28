@@ -310,17 +310,13 @@ const carriesRpu = (frame: FfprobeFrame | undefined): boolean =>
   ofKind(frame?.side_data_list ?? [], "dolby vision") !== undefined;
 
 /**
- * The stream's dynamic range: Dolby Vision for a configuration record or an RPU in the first
- * picture (a stream with no record still needs its RPU read), else by transfer.
+ * The stream's dynamic range: Dolby Vision for a configuration record, else by transfer. RPUs with
+ * no record, as a plain `-c copy` to MP4 or MPEG-TS leaves them, make no claim to enforce: the
+ * stream is the range its pictures state, as every player that ignores the RPUs shows it, and its
+ * RPU flag (`dolbyVisionRpu`) is all that remains of them.
  */
-const dynamicRangeOf = (
-  stream: FfprobeStream,
-  frame: FfprobeFrame | undefined,
-  transfer: string | undefined,
-): DynamicRange => {
-  if (ofKind(stream.side_data_list ?? [], "dovi") !== undefined || carriesRpu(frame)) {
-    return "dolby-vision";
-  }
+const dynamicRangeOf = (stream: FfprobeStream, transfer: string | undefined): DynamicRange => {
+  if (ofKind(stream.side_data_list ?? [], "dovi") !== undefined) return "dolby-vision";
 
   if (transfer === "smpte2084") return "hdr10";
 
@@ -485,7 +481,7 @@ const toVideo = (
 
   if (stream.width === undefined || stream.height === undefined) return undefined;
   const colour = colourOf(stream, frame);
-  const dynamicRange = dynamicRangeOf(stream, frame, colour.transfer);
+  const dynamicRange = dynamicRangeOf(stream, colour.transfer);
   const dolbyVision = dolbyVisionOf(stream);
 
   const hdr10Plus =

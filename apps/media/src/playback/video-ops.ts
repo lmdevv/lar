@@ -138,6 +138,12 @@ export interface Frame {
 export interface SourceVideo extends Omit<Frame, "memory" | "device"> {
   /** ffprobe's codec name, such as `h264` or `mpeg2video`. */
   readonly codec: string;
+  /**
+   * The colour to encode the source in where no row reads the RPU its own colour needs: for Dolby
+   * Vision RPUs with no record over pictures that state no transfer, the SDR main reads them as;
+   * none for any other source.
+   */
+  readonly withoutRpu?: Colour | undefined;
 }
 
 /** An image subtitle drawn onto the picture, read as frames of its own. */

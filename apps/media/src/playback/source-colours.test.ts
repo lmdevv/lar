@@ -83,6 +83,22 @@ const profile8 = (
   dolbyVisionRpu,
 });
 
+/** A 4K HEVC stream with no Dolby Vision record, and an RPU on its first picture unless `rpu` is false. */
+const recordless = (
+  dynamicRange: VideoStream["dynamicRange"],
+  colour: NonNullable<VideoStream["colour"]>,
+  rpu = true,
+): VideoStream => ({
+  index: 0,
+  codec: "hevc",
+  bitDepth: 10,
+  width: 3840,
+  height: 2160,
+  dynamicRange,
+  colour,
+  dolbyVisionRpu: rpu,
+});
+
 describe("the table of source colours", () => {
   it("decides for every kind", () => {
     const lines = tableLines();
@@ -127,6 +143,7 @@ describe("the table of source colours", () => {
       "dolby-vision-8.2": ["dolby-vision", "dolby-vision or sdr", "sdr"],
       "dolby-vision-8.4": ["dolby-vision", "dolby-vision or hlg", "hlg"],
       "dolby-vision-other": ["", "", "dovi"],
+      "dolby-vision-no-record": ["sdr", "sdr", "dovi"],
       "dolby-vision-unread": ["dolby-vision", "dolby-vision", "pq"],
     });
   });
@@ -326,6 +343,16 @@ describe("the table of source colours", () => {
 
     expect(kindOf(unread)).toBe("dolby-vision-other");
     expect(COLOUR_DECISIONS[kindOf(unread)].signal).toBe(COLOUR_DECISIONS["dolby-vision-5"].signal);
+  });
+
+  it("reads RPUs with no configuration record as the range their pictures state, and over pictures that state none as the kind only the RPU explains", () => {
+    expect(kindOf(recordless("hdr10", { transfer: "smpte2084", primaries: "bt2020" }))).toBe(
+      "hdr10",
+    );
+    expect(kindOf(recordless("hlg", { transfer: "arib-std-b67" }))).toBe("hlg");
+    expect(kindOf(recordless("sdr", { transfer: "bt709" }))).toBe("sdr");
+    expect(kindOf(recordless("sdr", {}))).toBe("dolby-vision-no-record");
+    expect(kindOf(recordless("sdr", {}, false))).toBe("sdr");
   });
 
   it("decides a Dolby Vision stream probed before colours were read as main decided it", () => {

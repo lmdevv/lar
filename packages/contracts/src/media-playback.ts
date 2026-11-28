@@ -321,7 +321,8 @@ export const TranscodeSummary = Schema.Struct({
    * What the source's colour is, as the service's table of source colours names it: `sdr`,
    * `sdr-bt601`, `sdr-bt2020`, `sdr-full-range`, `hdr10`, `hdr10plus`, `hlg`, `dolby-vision-5`,
    * `dolby-vision-7`, `dolby-vision-8.1`, `dolby-vision-8.2`, `dolby-vision-8.4`,
-   * `dolby-vision-other`, or `dolby-vision-unread` (a probe that reads no colour, revision 2's). A
+   * `dolby-vision-other`, `dolby-vision-no-record` (RPUs with no record over pictures that state no
+   * transfer), or `dolby-vision-unread` (a probe that reads no colour, revision 2's). A
    * string, so a later kind changes no contract.
    */
   source: Schema.optionalKey(Schema.String),

@@ -31,6 +31,7 @@ export const SOURCE_KINDS = [
   "dolby-vision-8.2",
   "dolby-vision-8.4",
   "dolby-vision-other",
+  "dolby-vision-no-record",
   "dolby-vision-unread",
 ] as const;
 
@@ -218,13 +219,23 @@ export const COLOUR_DECISIONS: Readonly<Record<SourceKind, ColourDecision>> = {
   },
   "dolby-vision-other": {
     about:
-      "Dolby Vision of another profile, a profile and compatibility id that disagree, a compatibility id whose transfer the stream contradicts or does not state, another codec, or an RPU with no configuration record",
+      "Dolby Vision of another profile, a profile and compatibility id that disagree, a compatibility id whose transfer the stream contradicts or does not state, or another codec",
     example: { codec: "hevc", dynamicRange: "dolby-vision", dolbyVisionRpu: true, colour: {} },
     dolbyVisionCopy: "none",
     signal: "dovi",
     encode:
       "as Dolby Vision 5: libplacebo, which reads the RPU, unless the first picture is known to have none; then refused",
     why: "without a base layer the table names, only the RPU says what the samples mean, and no player is known to take the original",
+  },
+  "dolby-vision-no-record": {
+    about:
+      "Dolby Vision RPUs with no configuration record over pictures that state no transfer, as a plain copy (`-c copy` to MP4 or MPEG-TS) leaves profile 5's IPT-PQ-c2; over PQ or HLG pictures such a stream is HDR10 or HLG",
+    example: { codec: "hevc", dynamicRange: "sdr", dolbyVisionRpu: true, colour: {} },
+    dolbyVisionCopy: "none",
+    signal: "dovi",
+    encode:
+      "libplacebo through the RPU where it is proven; elsewhere as SDR, as main encodes it, its colours wrong",
+    why: "with no record nothing claims Dolby Vision, so it plays and copies as the SDR main reads it, which a player that applies the RPU (AVPlayer) shows right; only an encode through the RPU does better than main",
   },
   "dolby-vision-unread": {
     about:
@@ -259,10 +270,14 @@ const fullRange = (video: VideoStream): boolean =>
  * the stream's own transfer agrees with the base layer its compatibility id names
  * (`dolbyVisionBase`): 1 and 6 need PQ, 4 needs HLG, 2 needs a stated SDR transfer; any other
  * reading is `dolby-vision-other`. Profile 8 whose first picture has no RPU is its base layer's
- * own kind; one whose RPU is not known keeps its record. A Dolby Vision stream whose probe predates
- * the colour description is `dolby-vision-unread`, decided as before.
+ * own kind; one whose RPU is not known keeps its record. RPUs with no record are not Dolby Vision
+ * (`dynamicRange` says the pictures' range), except over pictures that state no transfer, which
+ * only the RPU explains (`dolby-vision-no-record`). A Dolby Vision stream whose probe predates the
+ * colour description is `dolby-vision-unread`.
  */
 export const kindOf = (video: VideoStream): SourceKind => {
+  if (isRpuWithoutRecord(video)) return "dolby-vision-no-record";
+
   if (video.dynamicRange !== "dolby-vision") return kindIn(video, video.dynamicRange);
 
   if (video.colour === undefined) return "dolby-vision-unread";
@@ -279,6 +294,17 @@ export const kindOf = (video: VideoStream): SourceKind => {
 
   return PROFILE_8.get(base) ?? "dolby-vision-other";
 };
+
+/**
+ * Whether `video` carries RPUs and no configuration record over pictures that state no transfer:
+ * read by its transfer as SDR, though only its RPU says what its samples are.
+ */
+const isRpuWithoutRecord = (video: VideoStream): boolean =>
+  video.dynamicRange === "sdr" &&
+  video.dolbyVision === undefined &&
+  video.dolbyVisionRpu === true &&
+  video.colour !== undefined &&
+  video.colour.transfer === undefined;
 
 /** The kind of `video`'s colour when its pictures are `range`, HDR10, HLG, or SDR. */
 const kindIn = (video: VideoStream, range: BaseRange): SourceKind => {
@@ -317,6 +343,15 @@ export const sourceColour = (video: VideoStream): Colour => ({
   mastering:
     video.colour === undefined || video.colour.mastering !== undefined ? "present" : "absent",
 });
+
+/**
+ * The colour `video` is encoded in where no libplacebo reads its RPU: for `dolby-vision-no-record`,
+ * the SDR main reads it as; none for any other kind, whose colour has no second reading.
+ */
+export const colourWithoutRpu = (video: VideoStream): Colour | undefined =>
+  kindOf(video) === "dolby-vision-no-record"
+    ? { ...sourceColour(video), signal: "sdr" }
+    : undefined;
 
 /** One line of the printed table. */
 export interface TableLine {

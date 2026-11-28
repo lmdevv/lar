@@ -13,7 +13,7 @@ import { Data, Result } from "effect";
 import type { VideoStream } from "../media/media-probe.ts";
 import { fitLevel, statedLevel } from "./output-levels.ts";
 import { PROBE_CLIPS } from "./probe-clips.ts";
-import { sourceColour } from "./source-colours.ts";
+import { colourWithoutRpu, sourceColour } from "./source-colours.ts";
 import { CPU_ROWS } from "./video-ops-cpu.ts";
 import { INTEL_ROWS, QSV, VAAPI } from "./video-ops-intel.ts";
 import {
@@ -257,6 +257,7 @@ export const sourceOf = (video: VideoStream): SourceVideo => ({
   pixelFormat: video.pixelFormat ?? (video.bitDepth > 8 ? "yuv420p10le" : "yuv420p"),
   depth: video.bitDepth,
   colour: sourceColour(video),
+  withoutRpu: colourWithoutRpu(video),
   scan: scanOf(video),
   width: video.width,
   height: video.height,
@@ -726,6 +727,21 @@ export const planVideo = (
   intent: VideoIntent,
   snapshot: CapabilitySnapshot,
 ): Result.Result<PlannedVideo, Rejection> => {
+  const planned = planIn(source, intent, snapshot);
+
+  // Only libplacebo reads an RPU; where none is proven, a source that has another reading is
+  // planned in it, as main plans it.
+  return Result.isFailure(planned) && source.withoutRpu !== undefined
+    ? planIn({ ...source, colour: source.withoutRpu, withoutRpu: undefined }, intent, snapshot)
+    : planned;
+};
+
+/** `planVideo` for `source` in its own colour alone. */
+const planIn = (
+  source: SourceVideo,
+  intent: VideoIntent,
+  snapshot: CapabilitySnapshot,
+): Result.Result<PlannedVideo, Rejection> => {
   const chosen = cheapest(source, intent, snapshot, Checks.Evidence({ purpose: Purpose.Run() }));
 
   if (Result.isFailure(chosen)) {
@@ -769,7 +785,8 @@ export const planVideo = (
 
 /**
  * Every capability some chain for `source` and `intent` could use within the snapshot's domains,
- * with a step that uses it: what to resolve before planning.
+ * in its own colour and in its colour without its RPU (`SourceVideo.withoutRpu`), with a step that
+ * uses it: what to resolve before planning.
  */
 export const candidateKeys = (
   source: SourceVideo,
@@ -778,12 +795,19 @@ export const candidateKeys = (
 ): ReadonlyMap<CapabilityKey, Step> => {
   const keys = new Map<CapabilityKey, Step>();
 
-  for (const candidate of candidates(source, intent, snapshot)) {
-    const built = build(source, candidate.choices, snapshot, Checks.Structure());
+  const readings =
+    source.withoutRpu === undefined
+      ? [source]
+      : [source, { ...source, colour: source.withoutRpu, withoutRpu: undefined }];
 
-    if (Result.isSuccess(built)) {
-      for (const step of built.success) {
-        if (!keys.has(step.capability)) keys.set(step.capability, step);
+  for (const reading of readings) {
+    for (const candidate of candidates(reading, intent, snapshot)) {
+      const built = build(reading, candidate.choices, snapshot, Checks.Structure());
+
+      if (Result.isSuccess(built)) {
+        for (const step of built.success) {
+          if (!keys.has(step.capability)) keys.set(step.capability, step);
+        }
       }
     }
   }
