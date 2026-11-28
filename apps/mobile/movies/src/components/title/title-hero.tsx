@@ -114,8 +114,8 @@ export interface TitleHeroProps {
  * The artwork, the title, its facts, the play row, and the overview. On an iPhone they stack
  * centered under the artwork; on an iPad they sit at the artwork's bottom left, with the title's
  * More button beside Play. Until the title answers, it draws what a row's card holds (the artwork,
- * the name, and the facts it has) and holds the play row's and the overview's places with blank
- * shapes of their size.
+ * the name, and the facts it has), holds the play row's and the overview's places with blank
+ * shapes of their size, and marks the name busy for VoiceOver.
  */
 export function TitleHero({ title, detail, scrollY, widthClass, height, onMore }: TitleHeroProps) {
   const insets = useSafeAreaInsets();
@@ -139,6 +139,7 @@ export function TitleHero({ title, detail, scrollY, widthClass, height, onMore }
             variant={phone ? "largeTitle" : "displayName"}
             className="text-center regular:text-left"
             accessibilityRole="header"
+            accessibilityState={{ busy: detail === null }}
           >
             {title.name}
           </Text>
@@ -151,6 +152,7 @@ export function TitleHero({ title, detail, scrollY, widthClass, height, onMore }
             accessible
             accessibilityRole="header"
             accessibilityLabel={title.name}
+            accessibilityState={{ busy: detail === null }}
           />
         )}
         {title === null ? (

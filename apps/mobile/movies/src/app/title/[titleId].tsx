@@ -15,7 +15,7 @@ import { FileUnavailable } from "@/components/title/file-unavailable";
 import { seasonParam, titleIdParam } from "@/components/title/route-params";
 import { GUTTER, READABLE_COLUMN } from "@/components/ui/page-layout";
 import { Blank, TitleHero, TitleTopBar } from "@/components/title/title-hero";
-import { initialSeason } from "@/components/title/title-model";
+import { initialSeason, titlePageContent } from "@/components/title/title-model";
 import { useOpeningEpisodes } from "@/components/title/use-opening-episodes";
 import {
   AboutRow,
@@ -250,8 +250,9 @@ function EpisodeGap() {
 /**
  * Identity rule: everything the page draws belongs to `titleId`, its route's title. The card comes
  * from the handoff under that id, read once as the page mounts, and the answer from
- * `titles.get({ titleId })`; the screen remounts this loader when its title changes, so neither a
- * card nor a late answer for one title ever draws on another's page.
+ * `titles.get({ titleId })`, and `titlePageContent` draws each only when it is of `titleId`. The
+ * screen remounts this loader when its title changes, so neither a card nor a late answer for one
+ * title ever draws on another's page.
  */
 function TitleLoader({ titleId }: { readonly titleId: TitleId }) {
   const platform = usePlatform();
@@ -294,10 +295,12 @@ function TitleLoader({ titleId }: { readonly titleId: TitleId }) {
     );
   }
 
-  if (answered && !title.data.available) {
+  const { card, detail } = titlePageContent(titleId, handed, answered ? title.data : null);
+
+  if (detail !== null && !detail.available) {
     return (
       <>
-        <FileUnavailable title={title.data} />
+        <FileUnavailable title={detail} />
         {openMark}
       </>
     );
@@ -305,12 +308,7 @@ function TitleLoader({ titleId }: { readonly titleId: TitleId }) {
 
   return (
     <>
-      <TitleDetailView
-        titleId={titleId}
-        // A title whose files are missing gets another page, which a card can't draw.
-        card={handed?.available === true ? handed : null}
-        detail={answered ? title.data : null}
-      />
+      <TitleDetailView titleId={titleId} card={card} detail={detail} />
       {openMark}
     </>
   );
