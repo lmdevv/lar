@@ -38,6 +38,7 @@ import {
   SDR_BT709,
   STRIP_DOLBY_VISION_METADATA,
   STRIP_DYNAMIC_HDR_METADATA,
+  STRIP_DYNAMIC_METADATA,
   STRIP_HDR_METADATA,
   surfaceDepth,
   surfaceFormat,
@@ -656,8 +657,10 @@ interface GpuEncoder {
 
 /**
  * The row of `domain`'s encoder of `codec`: a fixed bitrate from surfaces of the target's depth
- * and signal, 8-bit SDR in NV12, or for HEVC, Main 10 in the source's own HDR10 or HLG from P010.
- * On the Arc A380 every one of them, with ffmpeg 9 and Debian's 7.1, put an IDR frame (H.264,
+ * and signal, 8-bit SDR in NV12, or for HEVC, Main 10 in the source's own HDR10 or HLG from P010,
+ * its HDR10 static metadata kept and any HDR10+ or Dolby Vision metadata dropped from its frames
+ * (`STRIP_DYNAMIC_METADATA`), as the CPU's row does, so the stream claims no dynamic metadata it
+ * does not apply whatever a build's encoder writes. On the Arc A380 every one of them, with ffmpeg 9 and Debian's 7.1, put an IDR frame (H.264,
  * HEVC) or a key frame (AV1) exactly at each forced keyframe.
  */
 const encodeOn = (
@@ -669,7 +672,10 @@ const encodeOn = (
   op: "Encode",
   on: domain,
   takes: domain,
-  needs: () => [`encoder:${encoder.name}`],
+  needs: (op) =>
+    op.target.colour === "sdr"
+      ? [`encoder:${encoder.name}`]
+      : [`encoder:${encoder.name}`, "filter:sidedata"],
   variant: (op, frame) =>
     frame.pixelFormat === surfaceFormat(op.target.depth)
       ? encodeVariant(codec, "cbr", op, frame)
@@ -677,6 +683,7 @@ const encodeOn = (
   output: (_, frame) => frame,
   render: (op) => ({
     ...NOTHING,
+    filters: op.target.colour === "sdr" ? [] : STRIP_DYNAMIC_METADATA,
     output: [
       "-c:v",
       encoder.name,

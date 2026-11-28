@@ -468,9 +468,22 @@ describe("the HDR target", () => {
   });
 
   it("renders each path's HDR chain: Main 10 at the stated level, in the source's colour, no tone map", () => {
+    // Every path drops dynamic metadata from the frames it encodes, keeping HDR10's static data.
+    const strips = [
+      "sidedata=mode=delete:type=DYNAMIC_HDR_PLUS",
+      "sidedata=mode=delete:type=DYNAMIC_HDR_VIVID",
+      "sidedata=mode=delete:type=DOVI_METADATA",
+      "sidedata=mode=delete:type=DOVI_RPU_BUFFER",
+    ];
+
     expect(argsOn("qsv")).toStrictEqual({
-      filters:
-        "hwmap,format=qsv,vpp_qsv=w=1920:h=1080:format=p010:out_color_matrix=bt2020nc:out_color_primaries=bt2020:out_color_transfer=smpte2084,fps=source_fps",
+      filters: [
+        "hwmap",
+        "format=qsv",
+        "vpp_qsv=w=1920:h=1080:format=p010:out_color_matrix=bt2020nc:out_color_primaries=bt2020:out_color_transfer=smpte2084",
+        ...strips,
+        "fps=source_fps",
+      ].join(","),
       encoder: [
         "-c:v",
         "hevc_qsv",
@@ -495,7 +508,7 @@ describe("the HDR target", () => {
       ],
     });
     expect(argsOn("vaapi")).toStrictEqual({
-      filters: "scale_vaapi=w=1920:h=1080:format=p010",
+      filters: ["scale_vaapi=w=1920:h=1080:format=p010", ...strips].join(","),
       encoder: [
         "-c:v",
         "hevc_vaapi",
@@ -514,14 +527,7 @@ describe("the HDR target", () => {
       ],
     });
     expect(argsOn("cpu")).toStrictEqual({
-      filters: [
-        "scale=1920:1080:flags=bicubic",
-        "format=yuv420p10le",
-        "sidedata=mode=delete:type=DYNAMIC_HDR_PLUS",
-        "sidedata=mode=delete:type=DYNAMIC_HDR_VIVID",
-        "sidedata=mode=delete:type=DOVI_METADATA",
-        "sidedata=mode=delete:type=DOVI_RPU_BUFFER",
-      ].join(","),
+      filters: ["scale=1920:1080:flags=bicubic", "format=yuv420p10le", ...strips].join(","),
       encoder: [
         "-c:v",
         "libx265",
