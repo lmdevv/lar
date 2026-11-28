@@ -715,7 +715,7 @@ describe.skipIf(!hasFfmpeg)("TranscodeCapabilities", () => {
           assert.strictEqual(refused?.reason, "refused");
           assert.match(
             refused?.detail ?? "",
-            /^the picture read back is not what the row must draw: read 0,0,0 0,0,0 .*; needs \d+,\d+,\d+ .* within 4; at most \d+ off$/u,
+            /^the picture read back is not what the row must draw: read 0,0,0 0,0,0 .*; needs \d+,\d+,\d+ .* within 4, as libplacebo 7\.\d+, under .+ draws it; at most \d+ off$/u,
           );
         }),
       60_000,
