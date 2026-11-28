@@ -86,6 +86,22 @@ const iphone: ClientCapabilities = {
   mse: false,
 };
 
+/** A client that takes HLS alone, so an MP4 reaches it copied, never as stored: HEVC in `ranges`. */
+const hlsOnly = (
+  ranges: NonNullable<ClientCapabilities["videoCodecs"][number]["dynamicRanges"]>,
+): ClientCapabilities => ({
+  containers: [],
+  videoCodecs: [
+    { codec: "h264", maxBitDepth: 8 },
+    { codec: "hevc", profiles: ["Main", "Main 10"], maxBitDepth: 10, dynamicRanges: ranges },
+  ],
+  audioCodecs: [{ codec: "aac" }],
+  maxWidth: 3840,
+  maxHeight: 2160,
+  hls: true,
+  mse: false,
+});
+
 /** A browser on an HDR display: HEVC with HDR10 and HLG, no Dolby Vision. */
 const hdrBrowser: ClientCapabilities = {
   containers: ["mp4"],
@@ -216,6 +232,83 @@ const added = Effect.fn("DolbyVisionCopies.added")(function* (fixture: Fixture) 
     mp4: MemoryLibrary.fileIdOf(SOURCES, `${fixture.name}.mp4`),
     mkv: MemoryLibrary.fileIdOf(SOURCES, `${fixture.name}.mkv`),
   };
+}, Effect.orDie);
+
+/**
+ * Writes `name.mp4` in the sources library, once, and scans it: six seconds of HEVC Main 10 in
+ * `base`'s colour with a key frame every two, and no sound, trimmed with `-ss 2.5 -c copy`, which
+ * keeps the half second from the key frame before as packets the edit list discards; with
+ * `record`, every picture carries an RPU and the MP4 that Dolby Vision record.
+ */
+const addedTrimmed = Effect.fn("DolbyVisionCopies.addedTrimmed")(function* (
+  name: string,
+  base: "hdr10" | "hlg",
+  record?: { readonly profile: number; readonly compatibility: number },
+) {
+  const workspace = yield* FixtureWorkspace.Service;
+  const tools = yield* MediaTools.Service;
+  const scanner = yield* LibraryScanner.Service;
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const root = path.join(workspace.root, "dolby-vision");
+  const file = path.join(root, `${name}.mp4`);
+  const raw = path.join(root, `${name}.hevc`);
+  const plain = path.join(root, `${name}.plain.mp4`);
+  const trimmed = path.join(root, `${name}.trimmed.mp4`);
+
+  if (!(yield* fs.exists(file))) {
+    yield* fs.makeDirectory(root, { recursive: true });
+    yield* tools.ffmpeg([
+      ...QUIET,
+      "-f",
+      "lavfi",
+      "-i",
+      "testsrc2=size=320x240:rate=24:duration=6",
+      "-c:v",
+      "libx265",
+      "-preset",
+      "ultrafast",
+      "-vf",
+      `setparams=color_primaries=bt2020:color_trc=${BASES[base].transfer}:colorspace=bt2020nc,format=yuv420p10le`,
+      "-x265-params",
+      `${BASES[base].params}:keyint=48:min-keyint=48:scenecut=0`,
+      "-f",
+      "hevc",
+      raw,
+    ]);
+
+    if (record !== undefined) yield* fs.writeFile(raw, withRpus(yield* fs.readFile(raw)));
+    yield* tools.ffmpeg([
+      ...QUIET,
+      "-framerate",
+      "24",
+      "-f",
+      "hevc",
+      "-i",
+      raw,
+      "-c",
+      "copy",
+      "-tag:v",
+      "hvc1",
+      plain,
+    ]);
+    yield* tools.ffmpeg([...QUIET, "-ss", "2.5", "-i", plain, "-c", "copy", trimmed]);
+
+    const bytes = yield* fs.readFile(trimmed);
+
+    yield* fs.writeFile(
+      file,
+      record === undefined
+        ? bytes
+        : withSampleEntryBox(bytes, dolbyVisionBox(record.profile, 6, record.compatibility)),
+    );
+
+    for (const leftover of [raw, plain, trimmed]) yield* fs.remove(leftover);
+  }
+
+  yield* scanner.scan({ libraryId: SOURCES, root, mode: "incremental" });
+
+  return MemoryLibrary.fileIdOf(SOURCES, `${name}.mp4`);
 }, Effect.orDie);
 
 const Refusal = Schema.Struct({ reason: Schema.optionalKey(Schema.String) });
@@ -539,6 +632,41 @@ describe.skipIf(!hasFfmpeg)("Dolby Vision as each client receives it", () => {
             });
           }),
         240_000,
+      );
+
+      it.effect(
+        "copies a key-frame trim whose first packets its edit list discards, HDR10, HLG, and Dolby Vision alike",
+        () =>
+          Effect.gen(function* () {
+            const rangeOnly = (range: "hdr10" | "hlg") => hlsOnly([range]);
+            const iphoneHls = hlsOnly(["hdr10", "hlg", "dolby-vision"]);
+            const answers: Record<string, string> = {};
+
+            for (const [name, base, record, client] of [
+              ["trim-hdr10", "hdr10", undefined, rangeOnly("hdr10")],
+              ["trim-hlg", "hlg", undefined, rangeOnly("hlg")],
+              ["trim-dv81", "hdr10", { profile: 8, compatibility: 1 }, rangeOnly("hdr10")],
+              ["trim-dv84", "hlg", { profile: 8, compatibility: 4 }, rangeOnly("hlg")],
+            ] as const) {
+              const file = yield* addedTrimmed(name, base, record);
+
+              answers[name] = yield* delivered(file, client, `${name}-range`);
+
+              if (record !== undefined) {
+                answers[`${name} iphone`] = yield* delivered(file, iphoneHls, `${name}-iphone`);
+              }
+            }
+
+            assert.deepStrictEqual(answers, {
+              "trim-hdr10": "remux says hdr10, sends hvc1 smpte2084",
+              "trim-hlg": "remux says hlg, sends hvc1 arib-std-b67",
+              "trim-dv81": "remux says hdr10, sends hvc1 smpte2084",
+              "trim-dv81 iphone": "remux says dolby-vision, sends hvc1+dvvC smpte2084 with RPUs",
+              "trim-dv84": "remux says hlg, sends hvc1 arib-std-b67",
+              "trim-dv84 iphone": "remux says dolby-vision, sends hvc1+dvvC arib-std-b67 with RPUs",
+            });
+          }),
+        150_000,
       );
 
       it.effect(
