@@ -96,8 +96,8 @@ const getResult = v.object({
       dolbyVision: v.optional(
         v.object({ profile: v.number(), level: v.number(), compatibility: v.number() }),
       ),
-      dolbyVisionRpu: v.optional(v.literal(true)),
-      videoTransfer: v.optional(v.string()),
+      dolbyVisionRpu: v.optional(v.boolean()),
+      videoColour: v.optional(v.object({ transfer: v.optional(v.string()) })),
       audioCodec: v.union(v.string(), v.null()),
       audioChannels: v.union(v.number(), v.null()),
       audioTracks: v.number(),

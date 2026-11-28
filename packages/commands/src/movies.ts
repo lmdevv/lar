@@ -138,8 +138,8 @@ const videoStream = v.object({
   colour: v.optional(videoColour),
   /** Present for a Dolby Vision stream scanned since its configuration was read. */
   dolbyVision: v.optional(dolbyVision),
-  /** Present when the stream's first picture carries a Dolby Vision RPU. */
-  dolbyVisionRpu: v.optional(v.literal(true)),
+  /** Whether the stream's first picture carries a Dolby Vision RPU; absent when not known. */
+  dolbyVisionRpu: v.optional(v.boolean()),
 });
 
 const audioStream = v.object({
@@ -228,10 +228,10 @@ const mediaVersion = v.object({
   videoBitDepth: nullable(v.number()),
   /** The primary video stream's Dolby Vision configuration record. */
   dolbyVision: v.optional(dolbyVision),
-  /** Present when the primary video stream's first picture carries a Dolby Vision RPU. */
-  dolbyVisionRpu: v.optional(v.literal(true)),
-  /** The transfer characteristic the primary video stream states, such as `smpte2084`. */
-  videoTransfer: v.optional(v.string()),
+  /** Whether the primary video stream's first picture carries a Dolby Vision RPU; absent when not known. */
+  dolbyVisionRpu: v.optional(v.boolean()),
+  /** The colour the primary video stream states, absent for a file scanned before colours were read. */
+  videoColour: v.optional(v.object({ transfer: v.optional(v.string()) })),
   audioCodec: nullable(v.string()),
   audioChannels: nullable(v.number()),
   audioTracks: v.number(),

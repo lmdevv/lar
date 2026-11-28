@@ -267,10 +267,11 @@ export const VideoStream = Schema.Struct({
   /** Present for a Dolby Vision stream scanned since its configuration was read. */
   dolbyVision: Schema.optionalKey(DolbyVision),
   /**
-   * Present when the stream's first picture carries a Dolby Vision RPU, without which profile 5,
-   * and Dolby Vision of a profile the table does not name, cannot be shown right.
+   * Whether the stream's first decoded picture carries a Dolby Vision RPU, without which profile 5,
+   * and Dolby Vision of a profile the table does not name, cannot be shown right. Absent when not
+   * known: no picture decoded within the probe's bound, or a probe that reads no RPU (revision 2's).
    */
-  dolbyVisionRpu: Schema.optionalKey(Schema.Literal(true)),
+  dolbyVisionRpu: Schema.optionalKey(Schema.Boolean),
 });
 
 /** A video stream. */
@@ -404,13 +405,15 @@ export const MediaVersion = Schema.Struct({
   videoBitDepth: Schema.NullOr(Schema.Int),
   /** The primary video stream's Dolby Vision configuration record, as `VideoStream` has it. */
   dolbyVision: Schema.optionalKey(DolbyVision),
-  /** Present when the primary video stream's first picture carries a Dolby Vision RPU. */
-  dolbyVisionRpu: Schema.optionalKey(Schema.Literal(true)),
+  /** Whether the primary video stream's first picture carries a Dolby Vision RPU; absent when not known. */
+  dolbyVisionRpu: Schema.optionalKey(Schema.Boolean),
   /**
-   * The transfer characteristic the primary video stream states, as ffprobe names it, such as
-   * `smpte2084`; absent when it states none. A Dolby Vision record's base layer must agree with it.
+   * The colour the primary video stream's first picture states: its transfer characteristic as
+   * ffprobe names it, such as `smpte2084`, absent when it states none. A Dolby Vision record's base
+   * layer must agree with it. Absent altogether for a file scanned before colours were read, whose
+   * decisions stay the ones made before.
    */
-  videoTransfer: Schema.optionalKey(Schema.String),
+  videoColour: Schema.optionalKey(Schema.Struct({ transfer: Schema.optionalKey(Schema.String) })),
   /** ffmpeg codec name of the default audio track, such as `eac3`. */
   audioCodec: Schema.NullOr(Schema.String),
   audioChannels: Schema.NullOr(Schema.Int),

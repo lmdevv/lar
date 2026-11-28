@@ -31,6 +31,7 @@ export const SOURCE_KINDS = [
   "dolby-vision-8.2",
   "dolby-vision-8.4",
   "dolby-vision-other",
+  "dolby-vision-unread",
 ] as const;
 
 /** A kind of source colour. */
@@ -150,6 +151,7 @@ export const COLOUR_DECISIONS: Readonly<Record<SourceKind, ColourDecision>> = {
       dynamicRange: "dolby-vision",
       dolbyVision: { profile: 5, level: 6, compatibility: 0 },
       dolbyVisionRpu: true,
+      colour: {},
     },
     dolbyVisionCopy: "kept",
     signal: "dovi",
@@ -217,12 +219,21 @@ export const COLOUR_DECISIONS: Readonly<Record<SourceKind, ColourDecision>> = {
   "dolby-vision-other": {
     about:
       "Dolby Vision of another profile, a profile and compatibility id that disagree, a compatibility id whose transfer the stream contradicts or does not state, another codec, or an RPU with no configuration record",
-    example: { codec: "hevc", dynamicRange: "dolby-vision", dolbyVisionRpu: true },
+    example: { codec: "hevc", dynamicRange: "dolby-vision", dolbyVisionRpu: true, colour: {} },
     dolbyVisionCopy: "none",
     signal: "dovi",
     encode:
-      "as Dolby Vision 5: libplacebo, which reads the RPU, when the first picture has one; else refused",
+      "as Dolby Vision 5: libplacebo, which reads the RPU, unless the first picture is known to have none; then refused",
     why: "without a base layer the table names, only the RPU says what the samples mean, and no player is known to take the original",
+  },
+  "dolby-vision-unread": {
+    about:
+      "Dolby Vision whose stored probe predates the colour description: no configuration record, colour, or RPU flag yet, until the next scan reads the file again",
+    example: { codec: "hevc", dynamicRange: "dolby-vision" },
+    dolbyVisionCopy: "dropped",
+    signal: "pq",
+    encode: `tone-mapped as PQ, as before colours were read, profile 5's colours wrong included: ${GPU_TONE_MAP}`,
+    why: "every decision stays the one made before this version until the file's new probe is stored; a file whose new probe cannot be stored keeps these",
   },
 };
 
@@ -247,11 +258,14 @@ const fullRange = (video: VideoStream): boolean =>
  * The kind of `video`'s colour, as the probe read it. A Dolby Vision record is believed only where
  * the stream's own transfer agrees with the base layer its compatibility id names
  * (`dolbyVisionBase`): 1 and 6 need PQ, 4 needs HLG, 2 needs a stated SDR transfer; any other
- * reading is `dolby-vision-other`. Profile 8 without an RPU on its first picture is its base
- * layer's own kind.
+ * reading is `dolby-vision-other`. Profile 8 whose first picture has no RPU is its base layer's
+ * own kind; one whose RPU is not known keeps its record. A Dolby Vision stream whose probe predates
+ * the colour description is `dolby-vision-unread`, decided as before.
  */
 export const kindOf = (video: VideoStream): SourceKind => {
   if (video.dynamicRange !== "dolby-vision") return kindIn(video, video.dynamicRange);
+
+  if (video.colour === undefined) return "dolby-vision-unread";
   const profile = video.dolbyVision?.profile;
 
   if (profile === 5 && canonicalCodec(video.codec) === "hevc") return "dolby-vision-5";
@@ -261,7 +275,7 @@ export const kindOf = (video: VideoStream): SourceKind => {
 
   if (profile === 7) return "dolby-vision-7";
 
-  if (video.dolbyVisionRpu !== true) return kindIn(video, base);
+  if (video.dolbyVisionRpu === false) return kindIn(video, base);
 
   return PROFILE_8.get(base) ?? "dolby-vision-other";
 };
@@ -285,11 +299,11 @@ const decisionOf = (video: VideoStream): ColourDecision => COLOUR_DECISIONS[kind
 
 /**
  * Whether an encode can show `video` right: every kind but Dolby Vision that only its RPU explains
- * (`dovi`: profile 5 and the kinds the table does not name), which needs the RPU in its first
- * picture.
+ * (`dovi`: profile 5 and the kinds the table does not name) whose first picture is known to carry
+ * none; an RPU not known counts as present.
  */
 export const convertible = (video: VideoStream): boolean =>
-  decisionOf(video).signal !== "dovi" || video.dolbyVisionRpu === true;
+  decisionOf(video).signal !== "dovi" || video.dolbyVisionRpu !== false;
 
 /** The colour `video`'s decoded frames are in, as rows read it. */
 export const sourceColour = (video: VideoStream): Colour => ({
@@ -298,7 +312,10 @@ export const sourceColour = (video: VideoStream): Colour => ({
   primaries: video.colour?.primaries,
   matrix: video.colour?.matrix,
   range: fullRange(video) ? "full" : "limited",
-  mastering: video.colour?.mastering === undefined ? "absent" : "present",
+  // A probe without colour (probe revision 2's) says nothing of mastering: chains take it as
+  // present, as revision 2's decisions do.
+  mastering:
+    video.colour === undefined || video.colour.mastering !== undefined ? "present" : "absent",
 });
 
 /** One line of the printed table. */

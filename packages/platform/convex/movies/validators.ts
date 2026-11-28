@@ -130,7 +130,7 @@ const videoStream = v.object({
   /** Present for a Dolby Vision stream scanned since its configuration was read. */
   dolbyVision: v.optional(dolbyVision),
   /** Present when the stream's first picture carries a Dolby Vision RPU. */
-  dolbyVisionRpu: v.optional(v.literal(true)),
+  dolbyVisionRpu: v.optional(v.boolean()),
 });
 
 const audioStream = v.object({

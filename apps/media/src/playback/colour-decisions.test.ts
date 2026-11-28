@@ -1,4 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
+import { Struct } from "effect";
 import { castCapabilities } from "@media/contracts/cast";
 import type { ClientCapabilities } from "@media/contracts/media-playback";
 
@@ -67,12 +68,17 @@ const hevc10 = (
 
 /**
  * Dolby Vision of `profile` and `compatibility`, in the colour its base layer has, its first
- * picture carrying an RPU unless `rpu` is false.
+ * picture carrying an RPU unless `rpu` says it has none (false) or that it is not known
+ * (undefined: no decodable picture within the probe's bound).
  */
-const dolbyVisionOf = (profile: number, compatibility: number, rpu = true): VideoStream =>
+const dolbyVisionOf = (
+  profile: number,
+  compatibility: number,
+  rpu: boolean | undefined = true,
+): VideoStream =>
   hevc10("dolby-vision", BASE_COLOURS.get(compatibility) ?? COLOURS.ipt, {
     dolbyVision: { profile, level: 6, compatibility },
-    dolbyVisionRpu: rpu ? true : undefined,
+    dolbyVisionRpu: rpu,
   });
 
 const file = (container: MediaProbe["container"], video: VideoStream): MediaProbe => ({
@@ -247,6 +253,38 @@ describe("what each kind of source gets", () => {
         ladder(qsv, dolbyVisionOf(5, 0)),
       );
     }
+  });
+
+  it("takes Dolby Vision whose first picture's RPU is not known as having one", () => {
+    expect(ladder(qsv, dolbyVisionOf(5, 0, undefined))).toStrictEqual(
+      ladder(qsv, dolbyVisionOf(5, 0)),
+    );
+
+    for (const compatibility of [1, 2, 4]) {
+      expect(ladder(qsv, dolbyVisionOf(8, compatibility, undefined))).toStrictEqual(
+        ladder(qsv, dolbyVisionOf(8, compatibility)),
+      );
+    }
+  });
+
+  it("decides a Dolby Vision stream probed before colours were read as main decided it", () => {
+    // Main's probe stored no colour, record, or RPU flag for any profile.
+    const stored: VideoStream = Struct.omit(hevc10("dolby-vision", COLOURS.hdr10), ["colour"]);
+
+    expect(ladder(qsvWithoutVulkan, stored)).toStrictEqual({
+      "iphone mp4": "direct",
+      "iphone mkv": "copy none",
+      "hdr browser mp4": "encode tonemap.qsv:pq",
+      "hdr browser mkv": "encode tonemap.qsv:pq",
+      "sdr browser mp4": "encode tonemap.qsv:pq",
+    });
+    expect(ladder(cpu, stored)).toStrictEqual({
+      "iphone mp4": "direct",
+      "iphone mkv": "copy none",
+      "hdr browser mp4": "encode tonemap.cpu:pq",
+      "hdr browser mkv": "encode tonemap.cpu:pq",
+      "sdr browser mp4": "encode tonemap.cpu:pq",
+    });
   });
 
   it("refuses Dolby Vision 5 whose first picture has no RPU, everywhere", () => {

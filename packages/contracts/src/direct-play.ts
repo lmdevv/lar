@@ -18,12 +18,18 @@ export interface DirectPlayVideo {
    * configuration; what the base layer plays as depends on it (`dolbyVisionBase`).
    */
   readonly dolbyVision?: { readonly profile: number; readonly compatibility: number } | undefined;
-  /** Whether a Dolby Vision stream's first picture carries an RPU. */
-  readonly dolbyVisionRpu?: true | undefined;
   /**
-   * The colour the stream states: its transfer characteristic as ffprobe names it (`smpte2084`,
-   * `arib-std-b67`, `bt709`), absent when it states none. A Dolby Vision record's base layer is
-   * believed only where this agrees with it (`dolbyVisionBase`).
+   * Whether a Dolby Vision stream's first decoded picture carries an RPU: absent when not known
+   * (no picture decoded within the probe's bound, or a probe that reads no RPU, as revision 2's),
+   * which counts as present.
+   */
+  readonly dolbyVisionRpu?: boolean | undefined;
+  /**
+   * The colour the stream's first picture states, else its container: its transfer characteristic
+   * as ffprobe names it (`smpte2084`, `arib-std-b67`, `bt709`), absent when it states none. A Dolby
+   * Vision record's base layer is believed only where this agrees with it (`dolbyVisionBase`).
+   * Absent altogether for a stream whose probe reads no colour (probe revision 2's), whose Dolby
+   * Vision plays by revision 2's rule (`playableAs`) until it is scanned again.
    */
   readonly colour?: { readonly transfer?: string | undefined } | undefined;
 }
@@ -147,15 +153,18 @@ export type Delivery = "stored" | "copied";
  * For Dolby Vision:
  * - Profile 8 with a base layer (`dolbyVisionBase`) plays as stored only for Dolby Vision, since
  *   the original keeps its record and its sample entry may be `dvh1`; copied, for Dolby Vision or
- *   as its base layer, the record dropped. Without an RPU on its first picture it is its base
- *   layer alone: never played as stored, where its record would claim Dolby Vision, and copied
- *   only as its base layer.
+ *   as its base layer, the record dropped. When its first picture has no RPU it is its base layer
+ *   alone: never played as stored, where its record would claim Dolby Vision, and copied only as
+ *   its base layer.
  * - Profile 7 never plays as stored: AVFoundation, which declares Dolby Vision, fails to decode it
  *   with its record. Copied, it plays as its HDR10 base layer, the record dropped.
  * - Profile 5 plays, stored or copied, only for Dolby Vision, and only when its first picture
  *   carries the RPU that says what its samples mean.
  * - Any other profile, id, or codec, or a stream whose configuration was not read, plays as
  *   neither: only a conversion that reads its RPU shows it.
+ * - A stream scanned before colours were read (no `colour`) plays as it did then: as stored and
+ *   copied for a client that declares Dolby Vision, whatever its profile.
+ * An RPU not known (`dolbyVisionRpu` absent) counts as present.
  */
 export const playableAs = (
   video: Pick<
@@ -166,13 +175,15 @@ export const playableAs = (
 ): ReadonlyArray<DynamicRange> => {
   if (video.dynamicRange !== "dolby-vision") return [video.dynamicRange];
 
-  if (isProfile5(video)) return video.dolbyVisionRpu === true ? ["dolby-vision"] : [];
+  if (video.colour === undefined) return ["dolby-vision"];
+
+  if (isProfile5(video)) return video.dolbyVisionRpu === false ? [] : ["dolby-vision"];
 
   const base = dolbyVisionBase(video);
 
   if (base === undefined) return [];
 
-  if (video.dolbyVision?.profile === 7 || video.dolbyVisionRpu !== true) {
+  if (video.dolbyVision?.profile === 7 || video.dolbyVisionRpu === false) {
     return delivery === "copied" ? [base] : [];
   }
 

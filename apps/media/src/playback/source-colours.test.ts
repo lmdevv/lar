@@ -70,6 +70,7 @@ const relabelled = (name: "dolby-vision-8.4" | "dolby-vision-5") =>
 const profile8 = (
   compatibility: number,
   colour: NonNullable<VideoStream["colour"]>,
+  dolbyVisionRpu?: boolean,
 ): VideoStream => ({
   index: 0,
   codec: "hevc",
@@ -79,6 +80,7 @@ const profile8 = (
   dynamicRange: "dolby-vision",
   colour,
   dolbyVision: { profile: 8, level: 6, compatibility },
+  dolbyVisionRpu,
 });
 
 describe("the table of source colours", () => {
@@ -125,6 +127,7 @@ describe("the table of source colours", () => {
       "dolby-vision-8.2": ["dolby-vision", "dolby-vision or sdr", "sdr"],
       "dolby-vision-8.4": ["dolby-vision", "dolby-vision or hlg", "hlg"],
       "dolby-vision-other": ["", "", "dovi"],
+      "dolby-vision-unread": ["dolby-vision", "dolby-vision", "pq"],
     });
   });
 
@@ -293,10 +296,21 @@ describe("the table of source colours", () => {
   );
 
   it("reads profile 8 without an RPU on its first picture as its base layer's own kind", () => {
-    expect(kindOf(profile8(1, { transfer: "smpte2084", primaries: "bt2020" }))).toBe("hdr10");
-    expect(kindOf(profile8(4, { transfer: "arib-std-b67", primaries: "bt2020" }))).toBe("hlg");
-    expect(kindOf(profile8(2, { transfer: "bt709", primaries: "bt709" }))).toBe("sdr");
-    expect(kindOf(profile8(2, { transfer: "bt2020-10", primaries: "bt2020" }))).toBe("sdr-bt2020");
+    const pq = { transfer: "smpte2084", primaries: "bt2020" };
+
+    expect(kindOf(profile8(1, pq, false))).toBe("hdr10");
+    expect(kindOf(profile8(4, { transfer: "arib-std-b67", primaries: "bt2020" }, false))).toBe(
+      "hlg",
+    );
+    expect(kindOf(profile8(2, { transfer: "bt709", primaries: "bt709" }, false))).toBe("sdr");
+    expect(kindOf(profile8(2, { transfer: "bt2020-10", primaries: "bt2020" }, false))).toBe(
+      "sdr-bt2020",
+    );
+
+    // Where no decodable picture was found within the read's bound, whether it has one is not
+    // known, and the record stands.
+    expect(kindOf(profile8(1, pq))).toBe("dolby-vision-8.1");
+    expect(kindOf(profile8(1, pq, true))).toBe("dolby-vision-8.1");
   });
 
   it("decides a Dolby Vision stream whose configuration was not read as no kind it names", () => {
@@ -307,9 +321,27 @@ describe("the table of source colours", () => {
       width: 3840,
       height: 2160,
       dynamicRange: "dolby-vision",
+      colour: { transfer: "smpte2084" },
     };
 
     expect(kindOf(unread)).toBe("dolby-vision-other");
     expect(COLOUR_DECISIONS[kindOf(unread)].signal).toBe(COLOUR_DECISIONS["dolby-vision-5"].signal);
+  });
+
+  it("decides a Dolby Vision stream probed before colours were read as main decided it", () => {
+    const stored: VideoStream = {
+      index: 0,
+      codec: "hevc",
+      bitDepth: 10,
+      width: 3840,
+      height: 2160,
+      dynamicRange: "dolby-vision",
+    };
+
+    expect(kindOf(stored)).toBe("dolby-vision-unread");
+    expect(COLOUR_DECISIONS["dolby-vision-unread"]).toMatchObject({
+      dolbyVisionCopy: "dropped",
+      signal: "pq",
+    });
   });
 });

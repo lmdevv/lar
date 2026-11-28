@@ -1,16 +1,20 @@
 import { assert, describe, layer } from "@effect/vitest";
-import { Effect, FileSystem, Path, Schema } from "effect";
+import { Effect, FileSystem, Option, Path, Schema, Struct } from "effect";
 import { HttpClient, HttpClientRequest } from "effect/http";
 
 import { LibraryId, type MediaFileId } from "@media/contracts/ids";
 import { type ClientCapabilities, NegotiateResponse } from "@media/contracts/media-playback";
 
 import * as LibraryScanner from "../library/library-scanner.ts";
+import * as LibrarySink from "../library/library-sink.ts";
 import * as MemoryLibrary from "../library/memory-library.ts";
+import { PROBE_REVISION } from "../media/media-probe.ts";
 import * as MediaTools from "../media/media-tools.ts";
 import { ffmpegAvailable } from "../testing/fixture-library.ts";
 import * as FixtureWorkspace from "../testing/fixture-workspace.ts";
 import * as MediaTestServer from "../testing/media-test-server.ts";
+import { storedOf } from "../testing/memory-scanner.ts";
+import { withRpus } from "../testing/dolby-vision-rpu.ts";
 import { dolbyVisionBox, withSampleEntryBox } from "../testing/mp4-boxes.ts";
 import { signTestToken } from "../testing/test-tokens.ts";
 
@@ -36,15 +40,15 @@ const BASES = {
 /**
  * A Dolby Vision fixture: a second of HEVC Main 10 in `base`'s colour, in MP4 with the configuration
  * record of `profile`, `compatibility` (`dolbyVisionBox`) and in Matroska copied from it, which no
- * client plays as stored. None has an RPU in its pictures, which no encoder here writes, so each
- * profile 8 fixture is its base layer alone; profile 8 with an RPU is decided in
- * `colour-decisions.test.ts` and played by the grid's fixtures.
+ * client plays as stored. With `rpu`, every picture carries an RPU (`withRpus`); without, a profile
+ * 8 fixture is its base layer alone.
  */
 interface Fixture {
   readonly name: string;
   readonly base: keyof typeof BASES;
   readonly profile: number;
   readonly compatibility: number;
+  readonly rpu?: true;
 }
 
 const FIXTURES = {
@@ -58,6 +62,9 @@ const FIXTURES = {
   hlgClaimsHdr10: { name: "dv84-claims-hdr10", base: "hlg", profile: 8, compatibility: 1 },
   pqClaimsSdr: { name: "dv81-claims-sdr", base: "hdr10", profile: 8, compatibility: 2 },
   iptClaims81: { name: "dv5-claims-81", base: "ipt", profile: 8, compatibility: 1 },
+  dv81Rpu: { name: "dv81-rpu", base: "hdr10", profile: 8, compatibility: 1, rpu: true },
+  dv7Rpu: { name: "dv7-rpu", base: "hdr10", profile: 7, compatibility: 6, rpu: true },
+  dv5Rpu: { name: "dv5-rpu", base: "ipt", profile: 5, compatibility: 0, rpu: true },
 } as const satisfies Record<string, Fixture>;
 
 /** An iPhone, as its app declares it: HEVC with HDR10, HLG, and Dolby Vision, MP4 and HLS. */
@@ -107,17 +114,11 @@ const added = Effect.fn("DolbyVisionCopies.added")(function* (fixture: Fixture) 
   if (!(yield* fs.exists(mp4))) {
     yield* fs.makeDirectory(root, { recursive: true });
     const plain = path.join(root, `${fixture.name}.plain.mp4`);
+    const raw = path.join(root, `${fixture.name}.hevc`);
 
-    yield* tools.ffmpeg([
-      ...QUIET,
-      "-f",
-      "lavfi",
-      "-i",
-      "testsrc2=size=320x240:rate=24:duration=1",
-      "-f",
-      "lavfi",
-      "-i",
-      "sine=frequency=440:sample_rate=48000:duration=1",
+    const pattern = ["-f", "lavfi", "-i", "testsrc2=size=320x240:rate=24:duration=1"];
+
+    const hevc = [
       "-c:v",
       "libx265",
       "-preset",
@@ -129,14 +130,58 @@ const added = Effect.fn("DolbyVisionCopies.added")(function* (fixture: Fixture) 
           : [`setparams=color_primaries=bt2020:color_trc=${base.transfer}:colorspace=bt2020nc`]),
         "format=yuv420p10le",
       ].join(","),
-      "-x265-params",
-      base.params,
-      "-tag:v",
-      "hvc1",
-      "-c:a",
-      "aac",
-      plain,
-    ]);
+    ];
+
+    const sound = ["-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000:duration=1"];
+
+    if (fixture.rpu === true) {
+      // Raw HEVC without B-frames, so its pictures keep their order and times once muxed, each
+      // with an RPU after it.
+      yield* tools.ffmpeg([
+        ...QUIET,
+        ...pattern,
+        ...hevc,
+        "-x265-params",
+        `${base.params}:bframes=0`,
+        "-f",
+        "hevc",
+        raw,
+      ]);
+      yield* fs.writeFile(raw, withRpus(yield* fs.readFile(raw)));
+      yield* tools.ffmpeg([
+        ...QUIET,
+        "-framerate",
+        "24",
+        "-f",
+        "hevc",
+        "-i",
+        raw,
+        ...sound,
+        "-c:v",
+        "copy",
+        "-tag:v",
+        "hvc1",
+        "-c:a",
+        "aac",
+        "-shortest",
+        plain,
+      ]);
+      yield* fs.remove(raw);
+    } else {
+      yield* tools.ffmpeg([
+        ...QUIET,
+        ...pattern,
+        ...sound,
+        ...hevc,
+        "-x265-params",
+        base.params,
+        "-tag:v",
+        "hvc1",
+        "-c:a",
+        "aac",
+        plain,
+      ]);
+    }
 
     // Matroska takes the stream from an MP4 whose entry is still `hvc1`, which it accepts; profile
     // 5's MP4 then names its entry `dvh1`, as its files do.
@@ -184,12 +229,32 @@ const fetched = (url: string) =>
     Effect.orDie,
   );
 
+/** The body of `url`, or none when the server does not answer it with one, as for a failed stream. */
+const servedPart = (url: string) =>
+  HttpClient.get(url).pipe(
+    Effect.flatMap((response) =>
+      response.status === 200
+        ? Effect.map(response.arrayBuffer, (body) => Option.some(new Uint8Array(body)))
+        : Effect.succeed(Option.none<Uint8Array>()),
+    ),
+    Effect.orDie,
+  );
+
 /** The boxes of a served init segment that say what it is: its sample entry and Dolby Vision record. */
 const BOXES = ["hvc1", "hev1", "dvh1", "dvcC", "dvvC"] as const;
 
 const Probed = Schema.fromJsonString(
   Schema.Struct({
     streams: Schema.Array(Schema.Struct({ color_transfer: Schema.optionalKey(Schema.String) })),
+    frames: Schema.optionalKey(
+      Schema.Array(
+        Schema.Struct({
+          side_data_list: Schema.optionalKey(
+            Schema.Array(Schema.Struct({ side_data_type: Schema.optionalKey(Schema.String) })),
+          ),
+        }),
+      ),
+    ),
   }),
 );
 
@@ -229,30 +294,12 @@ const delivered = Effect.fn("DolbyVisionCopies.delivered")(function* (
   const playlist = new URL(local(answer.url));
   const text = new TextDecoder().decode(yield* fetched(playlist.href));
 
-  const init = yield* fetched(
-    new URL(/#EXT-X-MAP:URI="([^"]+)"/u.exec(text)?.[1] ?? "", playlist).href,
-  );
-
   const first = text.split("\n").find((line) => line !== "" && !line.startsWith("#")) ?? "";
-  const served = yield* fs.makeTempFileScoped({ suffix: ".mp4" });
 
-  yield* fs.writeFile(served, Buffer.concat([init, yield* fetched(new URL(first, playlist).href)]));
-
-  const probed = yield* tools
-    .ffprobe([
-      "-v",
-      "error",
-      "-select_streams",
-      "v:0",
-      "-show_entries",
-      "stream=color_transfer",
-      "-of",
-      "json",
-      served,
-    ])
-    .pipe(Effect.flatMap(Schema.decodeEffect(Probed)), Effect.orDie);
-
-  const boxes = BOXES.filter((kind) => Buffer.from(init).includes(Buffer.from(kind)));
+  const parts = Option.all([
+    yield* servedPart(new URL(/#EXT-X-MAP:URI="([^"]+)"/u.exec(text)?.[1] ?? "", playlist).href),
+    yield* servedPart(new URL(first, playlist).href),
+  ]);
 
   // Each answer holds a stream slot until it is stopped.
   yield* HttpClient.execute(
@@ -261,12 +308,43 @@ const delivered = Effect.fn("DolbyVisionCopies.delivered")(function* (
     ),
   ).pipe(Effect.orDie);
 
-  return `${answer.mode} says ${answer.video.dynamicRange}, sends ${boxes.join("+")} ${probed.streams[0]?.color_transfer ?? "untagged"}`;
+  if (Option.isNone(parts)) return `${answer.mode} says ${answer.video.dynamicRange}, fails`;
+  const [init, fragment] = parts.value;
+  const served = yield* fs.makeTempFileScoped({ suffix: ".mp4" });
+
+  yield* fs.writeFile(served, Buffer.concat([init, fragment]));
+
+  const probed = yield* tools
+    .ffprobe([
+      "-v",
+      "error",
+      "-select_streams",
+      "v:0",
+      "-read_intervals",
+      "%+#1",
+      "-show_entries",
+      "stream=color_transfer:frame_side_data=side_data_type",
+      "-of",
+      "json",
+      served,
+    ])
+    .pipe(Effect.flatMap(Schema.decodeEffect(Probed)), Effect.orDie);
+
+  const boxes = BOXES.filter((kind) => Buffer.from(init).includes(Buffer.from(kind)));
+
+  const rpu = (probed.frames?.[0]?.side_data_list ?? []).some(
+    (side) => side.side_data_type === "Dolby Vision RPU Data",
+  );
+
+  return `${answer.mode} says ${answer.video.dynamicRange}, sends ${boxes.join("+")} ${probed.streams[0]?.color_transfer ?? "untagged"}${rpu ? " with RPUs" : ""}`;
 }, Effect.scoped);
 
-/** How each file of `fixture` reaches the iPhone and the HDR browser. */
-const ladder = Effect.fn("DolbyVisionCopies.ladder")(function* (fixture: Fixture) {
-  const files = yield* added(fixture);
+/** How each file of `fixture`, as its stored probe says, reaches the iPhone and the HDR browser. */
+const storedLadder = Effect.fn("DolbyVisionCopies.storedLadder")(function* (fixture: Fixture) {
+  const files = {
+    mp4: MemoryLibrary.fileIdOf(SOURCES, `${fixture.name}.mp4`),
+    mkv: MemoryLibrary.fileIdOf(SOURCES, `${fixture.name}.mkv`),
+  };
 
   return {
     "iphone mp4": yield* delivered(files.mp4, iphone, `${fixture.name}-iphone-mp4`),
@@ -276,7 +354,83 @@ const ladder = Effect.fn("DolbyVisionCopies.ladder")(function* (fixture: Fixture
   };
 });
 
+/** What each client gets of a fixture's MP4 and Matroska files. */
+type Ladder = Effect.Success<ReturnType<typeof storedLadder>>;
+
+/** How each file of `fixture` reaches the iPhone and the HDR browser once scanned. */
+const ladder = (fixture: Fixture) => Effect.andThen(added(fixture), storedLadder(fixture));
+
 const refused = "refused dolby-vision-not-convertible";
+
+/**
+ * What main (65cf2620) serves each file of the profile 8.1, 7, and 5 fixtures with RPUs: this
+ * ladder run on main's code over the same files. Main copies every Dolby Vision stream as stored,
+ * its record dropped, maps it to SDR for any other client, and fails to start profile 5's.
+ */
+const MAIN_ANSWERS = {
+  "dv81-rpu": {
+    "iphone mp4": "direct",
+    "iphone mkv": "remux says dolby-vision, sends hvc1 smpte2084 with RPUs",
+    "hdr browser mp4": "transcode-software says sdr, sends  bt709",
+    "hdr browser mkv": "transcode-software says sdr, sends  bt709",
+  },
+  "dv7-rpu": {
+    "iphone mp4": "direct",
+    "iphone mkv": "remux says dolby-vision, sends hvc1 smpte2084 with RPUs",
+    "hdr browser mp4": "transcode-software says sdr, sends  bt709",
+    "hdr browser mkv": "transcode-software says sdr, sends  bt709",
+  },
+  "dv5-rpu": {
+    "iphone mp4": "direct",
+    "iphone mkv": "remux says dolby-vision, sends hvc1 untagged with RPUs",
+    "hdr browser mp4": "transcode-software says sdr, fails",
+    "hdr browser mkv": "transcode-software says sdr, fails",
+  },
+};
+
+/** What main's probe stored of a video stream, all a probe before colours were read holds. */
+const MAIN_VIDEO_FIELDS = [
+  "index",
+  "codec",
+  "profile",
+  "level",
+  "pixelFormat",
+  "bitDepth",
+  "width",
+  "height",
+  "frameRate",
+  "dynamicRange",
+  "fieldOrder",
+] as const;
+
+/**
+ * Stores both files of `fixture` as main's probe stored them: its revision, and its video stream
+ * without the colour, HDR metadata, Dolby Vision record, and RPU flag this version reads.
+ */
+const storedAsMainStored = Effect.fn("DolbyVisionCopies.storedAsMainStored")(function* (
+  fixture: Fixture,
+) {
+  const workspace = yield* FixtureWorkspace.Service;
+  const sink = yield* LibrarySink.Service;
+  const path = yield* Path.Path;
+
+  for (const container of ["mp4", "mkv"] as const) {
+    const fresh = yield* storedOf(SOURCES, `${fixture.name}.${container}`);
+    const video = fresh.probe.video;
+
+    yield* sink.upsertBatch(
+      { libraryId: SOURCES, root: path.join(workspace.root, "dolby-vision") },
+      [
+        Struct.assign(fresh, {
+          probeRevision: PROBE_REVISION - 1,
+          probe: Struct.assign(fresh.probe, {
+            video: video === undefined ? undefined : Struct.pick(video, MAIN_VIDEO_FIELDS),
+          }),
+        }),
+      ],
+    );
+  }
+}, Effect.orDie);
 
 describe.skipIf(!hasFfmpeg)("Dolby Vision as each client receives it", () => {
   layer(MediaTestServer.layer(TOOLS), { excludeTestServices: true, timeout: "180 seconds" })(
@@ -319,6 +473,72 @@ describe.skipIf(!hasFfmpeg)("Dolby Vision as each client receives it", () => {
             });
           }),
         150_000,
+      );
+
+      it.effect(
+        "plays profile 8 with RPUs as stored and copies it with its record and RPUs for Dolby Vision, and copies its base layer alone elsewhere",
+        () =>
+          Effect.gen(function* () {
+            assert.deepStrictEqual(yield* ladder(FIXTURES.dv81Rpu), {
+              "iphone mp4": "direct",
+              "iphone mkv": "remux says dolby-vision, sends hvc1+dvvC smpte2084 with RPUs",
+              "hdr browser mp4": "remux says hdr10, sends hvc1 smpte2084",
+              "hdr browser mkv": "remux says hdr10, sends hvc1 smpte2084",
+            });
+          }),
+        150_000,
+      );
+
+      it.effect(
+        "plays Dolby Vision 8.1, 7, and 5 from a probe stored before colours were read as main played them, and by this version's rules once a scan reads them again",
+        () =>
+          Effect.gen(function* () {
+            const scanner = yield* LibraryScanner.Service;
+            const workspace = yield* FixtureWorkspace.Service;
+            const path = yield* Path.Path;
+
+            const fixtures = [FIXTURES.dv81Rpu, FIXTURES.dv7Rpu, FIXTURES.dv5Rpu];
+            const before: Record<string, Ladder> = {};
+            const after: Record<string, Ladder> = {};
+
+            for (const fixture of fixtures) {
+              yield* added(fixture);
+              yield* storedAsMainStored(fixture);
+              before[fixture.name] = yield* storedLadder(fixture);
+            }
+
+            // The scan reads each file again, its probe being older than this reader.
+            yield* scanner.scan({
+              libraryId: SOURCES,
+              root: path.join(workspace.root, "dolby-vision"),
+              mode: "incremental",
+            });
+
+            for (const fixture of fixtures) after[fixture.name] = yield* storedLadder(fixture);
+
+            assert.deepStrictEqual(before, MAIN_ANSWERS);
+            assert.deepStrictEqual(after, {
+              "dv81-rpu": {
+                "iphone mp4": "direct",
+                "iphone mkv": "remux says dolby-vision, sends hvc1+dvvC smpte2084 with RPUs",
+                "hdr browser mp4": "remux says hdr10, sends hvc1 smpte2084",
+                "hdr browser mkv": "remux says hdr10, sends hvc1 smpte2084",
+              },
+              "dv7-rpu": {
+                "iphone mp4": "remux says hdr10, sends hvc1 smpte2084",
+                "iphone mkv": "remux says hdr10, sends hvc1 smpte2084",
+                "hdr browser mp4": "remux says hdr10, sends hvc1 smpte2084",
+                "hdr browser mkv": "remux says hdr10, sends hvc1 smpte2084",
+              },
+              "dv5-rpu": {
+                "iphone mp4": "direct",
+                "iphone mkv": "remux says dolby-vision, sends dvh1+dvcC untagged with RPUs",
+                "hdr browser mp4": refused,
+                "hdr browser mkv": refused,
+              },
+            });
+          }),
+        240_000,
       );
 
       it.effect(

@@ -2,15 +2,16 @@ import { extname } from "node:path";
 
 import { BITMAP_SUBTITLE_FORMATS, Container, DynamicRange } from "@media/contracts/media-playback";
 import { DolbyVision, FieldOrder, VideoColour } from "@media/contracts/models/catalog";
-import { Effect, Schema, type Types } from "effect";
+import { Duration, Effect, Schema, type Types } from "effect";
 
 import * as MediaTools from "./media-tools.ts";
 
 /**
  * Which revision of this reader a probe comes from. A probe stored by an older one lacks what this
- * one reads (field order; the peak frame rate, where it kept the average; the colour, HDR static
- * metadata, HDR10+, and the Dolby Vision configuration), so a scan reads its file again even when
- * the file is unchanged.
+ * one reads (field order; the peak frame rate, where it kept the average; the colour the first
+ * picture states, HDR static metadata, HDR10+, the Dolby Vision configuration, and whether the
+ * first picture carries an RPU), so a scan reads its file again even when the file is unchanged.
+ * Until it does, a Dolby Vision stream without colour is decided as revision 2 decided it.
  */
 export const PROBE_REVISION = 3;
 
@@ -42,8 +43,9 @@ export const VideoStream = Schema.Struct({
   fieldOrder: Schema.optional(FieldOrder),
   /**
    * The stream's colour: transfer, primaries, matrix, range, chroma siting, and HDR10 static
-   * metadata, from the container and the first picture. Absent in a probe stored before colours
-   * were read, which the next scan replaces.
+   * metadata, as the first decoded picture states them, else as the container does. Absent in a
+   * probe stored before colours were read, which the next scan replaces: decisions for such a
+   * stream are the ones made before colours were read.
    */
   colour: Schema.optional(VideoColour),
   /**
@@ -54,10 +56,12 @@ export const VideoStream = Schema.Struct({
   /** A Dolby Vision stream's profile, level, and base layer compatibility id. */
   dolbyVision: Schema.optional(DolbyVision),
   /**
-   * The first picture carries a Dolby Vision RPU, which says what profile 5's samples mean. Read
+   * Whether the first decoded picture carries a Dolby Vision RPU, which says what profile 5's
+   * samples mean: absent when no picture decoded within the probe's bound (`FIRST_PICTURE`), or in
+   * a probe stored before RPUs were read, and then not known, which decisions take as present. Read
    * from the first picture alone: a file whose later pictures lose it cannot be told at scan time.
    */
-  dolbyVisionRpu: Schema.optional(Schema.Literal(true)),
+  dolbyVisionRpu: Schema.optional(Schema.Boolean),
 });
 
 /** The main video stream of a file. */
@@ -378,9 +382,12 @@ const masteringOf = (item: SideData | undefined): Mastering | undefined => {
 };
 
 /**
- * The stream's colour, from the stream's own tags and side data and its first picture's, which
- * carry HEVC's mastering display and content light level SEI that MP4 keeps nowhere else. The
- * JPEG-range layouts (`yuvj420p`) are full range whatever the tag says.
+ * The stream's colour, from its first decoded picture's tags and side data, which carry HEVC's
+ * mastering display and content light level SEI that MP4 keeps nowhere else, and from the stream's
+ * own where the picture states none: a container's tag can disagree with the bitstream (ffprobe 9
+ * reports an MP4 `colr` or a Matroska tag on the stream where 7.1 reports the bitstream's), and the
+ * picture is what decoders show. The JPEG-range layouts (`yuvj420p`) are full range whatever the
+ * tag says.
  */
 const colourOf = (stream: FfprobeStream, frame: FfprobeFrame | undefined): VideoColour => {
   const items = [...(stream.side_data_list ?? []), ...(frame?.side_data_list ?? [])];
@@ -389,11 +396,12 @@ const colourOf = (stream: FfprobeStream, frame: FfprobeFrame | undefined): Video
 
   const range = (stream.pix_fmt ?? "").startsWith("yuvj")
     ? "full"
-    : RANGES.get(stated(stream.color_range) ?? stated(frame?.color_range) ?? "");
+    : RANGES.get(stated(frame?.color_range) ?? stated(stream.color_range) ?? "");
 
-  const transfer = stated(stream.color_transfer) ?? stated(frame?.color_transfer);
-  const primaries = stated(stream.color_primaries) ?? stated(frame?.color_primaries);
-  const matrix = stated(stream.color_space) ?? stated(frame?.color_space);
+  // The picture states its own colour; the container's tags speak only where it states none.
+  const transfer = stated(frame?.color_transfer) ?? stated(stream.color_transfer);
+  const primaries = stated(frame?.color_primaries) ?? stated(stream.color_primaries);
+  const matrix = stated(frame?.color_space) ?? stated(stream.color_space);
   const chromaLocation = stated(stream.chroma_location);
   const colour: Types.Mutable<VideoColour> = {};
 
@@ -498,7 +506,7 @@ const toVideo = (
     colour,
     hdr10Plus: hdr10Plus ? true : undefined,
     dolbyVision,
-    dolbyVisionRpu: carriesRpu(frame) ? true : undefined,
+    dolbyVisionRpu: frame === undefined ? undefined : carriesRpu(frame),
   };
 };
 
@@ -649,6 +657,29 @@ const FRAME_ENTRIES = [
 ].join(":");
 
 /**
+ * How far the probe reads for a first picture when the stream's first packet decodes to none, as a
+ * key-frame trim's packets an edit list discards, or a cut that starts mid-group, do: up to 64
+ * packets (a trim of Apple's profile 5 sample took 20, mid-group cuts 12 to 16) and 5 seconds. A
+ * picture not found within it is not known, never absent.
+ */
+const FIRST_PICTURE = { packets: 64, timeout: Duration.seconds(5) } as const;
+
+/** ffprobe's arguments for the frames of `V:0` in the first `packets` packets of `path`. */
+const pictureArgs = (path: string, packets: number): ReadonlyArray<string> => [
+  "-v",
+  "error",
+  "-print_format",
+  "json",
+  "-select_streams",
+  "V:0",
+  "-read_intervals",
+  `%+#${String(packets)}`,
+  "-show_entries",
+  FRAME_ENTRIES,
+  path,
+];
+
+/**
  * Probes the file at `path` with ffprobe: its format, streams, and chapters, and the first picture
  * of its first video stream that is not cover art (`V:0`, as `pictureStream` picks it) with its
  * `FRAME_ENTRIES`, in two runs side by side. One run cannot do both: `-read_intervals %+#1` stops
@@ -657,12 +688,13 @@ const FRAME_ENTRIES = [
  * slow mount takes as long as one run: on a source answering each read 40 ms late, 0.95 s for the
  * streams, 0.95 s for the picture, 0.95 s for both. The picture run reads the header and then
  * packets up to the stream's first, which the tools' timeout bounds for a file whose video starts
- * far in.
+ * far in. When that packet decodes to no picture, a third run reads on to the first that does,
+ * within `FIRST_PICTURE`; past it the picture is not known.
  */
 export const probeFile = Effect.fn("MediaProbe.probeFile")(function* (path: string) {
   const tools = yield* MediaTools.Service;
 
-  const [output, { frames }] = yield* Effect.all(
+  const [output, first] = yield* Effect.all(
     [
       tools
         .ffprobe([
@@ -677,23 +709,22 @@ export const probeFile = Effect.fn("MediaProbe.probeFile")(function* (path: stri
         ])
         .pipe(Effect.flatMap((json) => decodeFfprobeOutput(json).pipe(Effect.mapError(invalid)))),
       tools
-        .ffprobe([
-          "-v",
-          "error",
-          "-print_format",
-          "json",
-          "-select_streams",
-          "V:0",
-          "-read_intervals",
-          "%+#1",
-          "-show_entries",
-          FRAME_ENTRIES,
-          path,
-        ])
+        .ffprobe(pictureArgs(path, 1))
         .pipe(Effect.flatMap((json) => decodeFfprobeFrames(json).pipe(Effect.mapError(invalid)))),
     ],
     { concurrency: 2 },
   );
 
-  return probeOf({ ...output, frames: frames ?? [] }, path);
+  const frames =
+    (first.frames ?? []).length > 0
+      ? (first.frames ?? [])
+      : yield* tools
+          .ffprobe(pictureArgs(path, FIRST_PICTURE.packets), { timeout: FIRST_PICTURE.timeout })
+          .pipe(
+            Effect.flatMap((json) => decodeFfprobeFrames(json)),
+            Effect.map((read) => read.frames ?? []),
+            Effect.orElseSucceed((): ReadonlyArray<FfprobeFrame> => []),
+          );
+
+  return probeOf({ ...output, frames: frames.slice(0, 1) }, path);
 });

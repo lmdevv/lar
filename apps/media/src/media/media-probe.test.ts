@@ -2,7 +2,10 @@ import { NodeServices } from "@effect/platform-node";
 import { assert, describe, it, layer } from "@effect/vitest";
 import { Effect, FileSystem, Layer, Path } from "effect";
 
+import { kindOf } from "../playback/source-colours.ts";
+import { withRpus } from "../testing/dolby-vision-rpu.ts";
 import { ffmpegAvailable } from "../testing/fixture-library.ts";
+import { dolbyVisionBox, withSampleEntryBox } from "../testing/mp4-boxes.ts";
 import { testConfigLayer } from "../testing/test-config.ts";
 import { parseFfprobeJson, probeFile } from "./media-probe.ts";
 import * as MediaTools from "./media-tools.ts";
@@ -296,6 +299,76 @@ describe("parseFfprobeJson", () => {
   );
 });
 
+const QUIET = ["-hide_banner", "-nostdin", "-v", "error", "-y"];
+
+/**
+ * Writes `seconds` of HEVC Main 10 at 24 fps in one group of pictures, in `transfer` over BT.2020,
+ * each picture followed by an RPU, into the MP4 `file`, with Dolby Vision 8.`compatibility`'s
+ * record; from `trim` seconds in when given, as a phone's trim keeps the pictures before it and an
+ * edit list that skips them.
+ */
+const dolbyVision8 = Effect.fn(function* (
+  file: string,
+  options: {
+    readonly seconds: number;
+    readonly transfer: string;
+    readonly compatibility: number;
+    readonly trim?: number;
+  },
+) {
+  const fs = yield* FileSystem.FileSystem;
+  const media = yield* MediaTools.Service;
+  const raw = `${file}.hevc`;
+  const plain = `${file}.plain.mp4`;
+  const trimmed = `${file}.trimmed.mp4`;
+
+  yield* media.ffmpeg([
+    ...QUIET,
+    "-f",
+    "lavfi",
+    "-i",
+    `testsrc2=size=320x240:rate=24:duration=${String(options.seconds)}`,
+    "-vf",
+    `setparams=color_primaries=bt2020:color_trc=${options.transfer}:colorspace=bt2020nc,format=yuv420p10le`,
+    "-c:v",
+    "libx265",
+    "-preset",
+    "ultrafast",
+    "-x265-params",
+    "log-level=error:bframes=0:keyint=1000:min-keyint=1000:scenecut=0",
+    "-f",
+    "hevc",
+    raw,
+  ]);
+  yield* fs.writeFile(raw, withRpus(yield* fs.readFile(raw)));
+  yield* media.ffmpeg([
+    ...QUIET,
+    "-framerate",
+    "24",
+    "-f",
+    "hevc",
+    "-i",
+    raw,
+    "-c",
+    "copy",
+    "-tag:v",
+    "hvc1",
+    plain,
+  ]);
+
+  const cut =
+    options.trim === undefined
+      ? plain
+      : yield* media
+          .ffmpeg([...QUIET, "-ss", String(options.trim), "-i", plain, "-c", "copy", trimmed])
+          .pipe(Effect.as(trimmed));
+
+  yield* fs.writeFile(
+    file,
+    withSampleEntryBox(yield* fs.readFile(cut), dolbyVisionBox(8, 6, options.compatibility)),
+  );
+});
+
 describe.runIf(hasFfmpeg)("probeFile", () => {
   layer(
     MediaTools.layer.pipe(
@@ -303,6 +376,93 @@ describe.runIf(hasFfmpeg)("probeFile", () => {
       Layer.provideMerge(NodeServices.layer),
     ),
   )((tools) => {
+    tools.effect(
+      "reads the colour the pictures state over a container's tag that contradicts it",
+      () =>
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const path = yield* Path.Path;
+          const media = yield* MediaTools.Service;
+          const root = yield* fs.makeTempDirectoryScoped();
+          const dv81 = path.join(root, "Tagged (2026).mp4");
+
+          yield* dolbyVision8(dv81, { seconds: 1, transfer: "smpte2084", compatibility: 1 });
+
+          // Matroska's colour, as a muxer that writes its own sets it, says BT.709 where every
+          // picture's VUI says PQ.
+          for (const [name, input, extra] of [
+            ["HDR10 (2026).mkv", dv81, ["-bsf:v", "dovi_rpu=strip=1"]],
+            ["Dolby Vision (2026).mkv", dv81, ["-strict", "unofficial"]],
+          ] as const) {
+            const file = path.join(root, name);
+
+            yield* media.ffmpeg([
+              ...QUIET,
+              "-i",
+              input,
+              "-c",
+              "copy",
+              ...extra,
+              "-color_trc",
+              "bt709",
+              "-color_primaries",
+              "bt709",
+              file,
+            ]);
+
+            const { video } = yield* probeFile(file);
+
+            assert.deepInclude(video?.colour, { transfer: "smpte2084", primaries: "bt2020" }, name);
+          }
+
+          const plain = yield* probeFile(path.join(root, "HDR10 (2026).mkv"));
+          const recorded = yield* probeFile(path.join(root, "Dolby Vision (2026).mkv"));
+
+          assert.strictEqual(plain.video?.dynamicRange, "hdr10");
+          assert.strictEqual(
+            recorded.video === undefined ? "" : kindOf(recorded.video),
+            "dolby-vision-8.1",
+          );
+        }).pipe(Effect.scoped),
+      60_000,
+    );
+
+    tools.effect(
+      "reads on to the first picture a trim's edit list keeps, and leaves the RPU not known past the read's bound",
+      () =>
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const path = yield* Path.Path;
+          const root = yield* fs.makeTempDirectoryScoped();
+          const trimmed = path.join(root, "Trimmed (2026).mp4");
+          const far = path.join(root, "Trimmed Far (2026).mp4");
+
+          // An iPhone's 8.4 trimmed half a second in: its first 12 pictures decode but are not
+          // shown. Trimmed 4 seconds in, 96 are not, more than the read's 64 packets.
+          yield* dolbyVision8(trimmed, {
+            seconds: 2,
+            transfer: "arib-std-b67",
+            compatibility: 4,
+            trim: 0.5,
+          });
+          yield* dolbyVision8(far, {
+            seconds: 6,
+            transfer: "arib-std-b67",
+            compatibility: 4,
+            trim: 4,
+          });
+
+          const shown = (yield* probeFile(trimmed)).video;
+          const unknown = (yield* probeFile(far)).video;
+
+          assert.strictEqual(shown?.dolbyVisionRpu, true);
+          assert.strictEqual(shown === undefined ? "" : kindOf(shown), "dolby-vision-8.4");
+          assert.strictEqual(unknown?.dolbyVisionRpu, undefined);
+          assert.strictEqual(unknown === undefined ? "" : kindOf(unknown), "dolby-vision-8.4");
+        }).pipe(Effect.scoped),
+      60_000,
+    );
+
     tools.effect("reads the picture's first frame in a file whose first packets are audio", () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;

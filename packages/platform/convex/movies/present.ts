@@ -79,19 +79,22 @@ export const presentMediaFile = (file: Doc<"mediaFiles">): MediaFile => ({
 const defaultAudio = (file: Doc<"mediaFiles">) =>
   file.probe.audio.find((track) => track.default) ?? file.probe.audio[0];
 
-/** A video stream's Dolby Vision record, RPU flag, and stated transfer, the ones it has. */
+/** A video stream's Dolby Vision record, RPU flag, and stated colour, the ones it has. */
 const dolbyVisionOf = (
   video: Doc<"mediaFiles">["probe"]["video"][number] | undefined,
-): Pick<MediaVersion, "dolbyVision" | "dolbyVisionRpu" | "videoTransfer"> => {
+): Pick<MediaVersion, "dolbyVision" | "dolbyVisionRpu" | "videoColour"> => {
   const fields: {
-    -readonly [Key in "dolbyVision" | "dolbyVisionRpu" | "videoTransfer"]?: MediaVersion[Key];
+    -readonly [Key in "dolbyVision" | "dolbyVisionRpu" | "videoColour"]?: MediaVersion[Key];
   } = {};
 
   if (video?.dolbyVision !== undefined) fields.dolbyVision = video.dolbyVision;
 
-  if (video?.dolbyVisionRpu === true) fields.dolbyVisionRpu = true;
+  if (video?.dolbyVisionRpu !== undefined) fields.dolbyVisionRpu = video.dolbyVisionRpu;
 
-  if (video?.colour?.transfer !== undefined) fields.videoTransfer = video.colour.transfer;
+  if (video?.colour !== undefined) {
+    fields.videoColour =
+      video.colour.transfer === undefined ? {} : { transfer: video.colour.transfer };
+  }
 
   return fields;
 };
