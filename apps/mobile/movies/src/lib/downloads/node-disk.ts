@@ -65,6 +65,16 @@ export class BackupFlags {
 
 type Change = "lands" | "cut" | "dead";
 
+/** The bytes of the files under `path`, or 0 when nothing is there. */
+const sizeUnder = (path: string): number =>
+  existsSync(path)
+    ? readdirSync(path, { recursive: true, encoding: "utf8" }).reduce((total, name) => {
+        const info = statSync(join(path, name));
+
+        return info.isFile() ? total + info.size : total;
+      }, 0)
+    : 0;
+
 /**
  * A downloads folder in a directory on this computer, which a test can kill, fill up, or make
  * fail to read the way a phone's can. A write cut short by a kill leaves the first half of its
@@ -83,6 +93,14 @@ export class NodeDisk implements DownloadDisk {
   #dead = false;
   /** Whether writes run out of space. */
   full = false;
+  /**
+   * How many bytes the disk holds: the folder and the transfers arriving into it count against
+   * it, `freeBytes` answers what is left, and a write or a transfer past it fails.
+   */
+  capacity = 64 * 1024 ** 3;
+  /** The bytes of the transfers still arriving, which iOS keeps outside the folder until they land. */
+  #arriving = 0;
+  #peak = 0;
   readonly #readFailures = new Map<string, number>();
   #listFailures = 0;
   readonly #hidden = new Set<string>();
@@ -92,6 +110,24 @@ export class NodeDisk implements DownloadDisk {
   constructor(root: string, flags: BackupFlags = new BackupFlags()) {
     this.#root = root;
     this.#flags = flags;
+  }
+
+  /** The most bytes the folder and the transfers arriving into it held at once. */
+  get peakBytes(): number {
+    return this.#peak;
+  }
+
+  #used(): number {
+    return sizeUnder(this.#root) + this.#arriving;
+  }
+
+  /** Notes the bytes held now; past the capacity, throws as a full disk does. */
+  #measure(): void {
+    const used = this.#used();
+
+    this.#peak = Math.max(this.#peak, used);
+
+    if (used > this.capacity) throw new Error("ENOSPC: no space left on device");
   }
 
   /** Whether the app was killed: nothing more reaches the disk. */
@@ -268,6 +304,18 @@ export class NodeDisk implements DownloadDisk {
       downloadAsync: () =>
         new Promise((resolve, reject) => {
           const arriving = join(mkdtempSync(join(tmpdir(), "transfer-")), "body");
+          let written = 0;
+
+          /** Stops counting this transfer's bytes as arriving, once. */
+          const settle = (): void => {
+            this.#arriving -= written;
+            written = 0;
+          };
+
+          const fail = (cause: unknown): void => {
+            settle();
+            reject(cause);
+          };
 
           request = get(url, { headers: { ...headers } }, (response) => {
             const status = response.statusCode ?? 0;
@@ -279,28 +327,38 @@ export class NodeDisk implements DownloadDisk {
               return;
             }
 
-            let written = 0;
+            let full = false;
             const sink = createWriteStream(arriving);
 
             response.on("data", (chunk: Buffer) => {
               written += chunk.length;
+              this.#arriving += chunk.length;
+
+              try {
+                this.#measure();
+              } catch {
+                full = true;
+                request?.destroy();
+              }
+
               onProgress({ bytesWritten: written });
             });
-            response.on("error", reject);
+            response.on("error", fail);
             response.pipe(sink);
             sink.on("finish", () => {
-              if (cancelled || this.#dead || !response.complete) {
-                reject(new Error("The transfer did not land."));
+              if (cancelled || full || this.#dead || !response.complete) {
+                fail(new Error("The transfer did not land."));
 
                 return;
               }
 
               mkdirSync(dirname(this.#at(path)), { recursive: true });
               renameSync(arriving, this.#at(path));
+              settle();
               resolve(this.uri(path));
             });
           });
-          request.on("error", reject);
+          request.on("error", fail);
         }),
       cancel: () => {
         cancelled = true;
@@ -334,12 +392,15 @@ export class NodeDisk implements DownloadDisk {
         throw new Error("killed");
       }
 
-      if (this.full) throw new Error("ENOSPC: no space left on device");
+      if (this.full || this.#used() + bytes.length > this.capacity) {
+        throw new Error("ENOSPC: no space left on device");
+      }
 
       appendFileSync(this.#at(to), bytes);
+      this.#measure();
     });
 
-  readonly freeBytes: DownloadDisk["freeBytes"] = () => 64 * 1024 ** 3;
+  readonly freeBytes: DownloadDisk["freeBytes"] = () => this.capacity - this.#used();
 }
 
 /**

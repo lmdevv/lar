@@ -33,9 +33,12 @@ import {
   keptPlaybackOf,
   mayTransfer,
   nextToRun,
+  PIECE_BYTES,
   pictureOf,
+  piecesNeed,
   planSync,
   reduce,
+  restNeed,
   spaceShortfall,
 } from "@/lib/downloads/model";
 import type {
@@ -135,13 +138,6 @@ const HEALTH_TIMEOUT_MS = 5_000;
 
 /** How long the media service has to answer a transfer's `HEAD` with its ETag and length. */
 const PROBE_TIMEOUT_MS = 10_000;
-
-/**
- * The most of a video one request asks for while the app is in front, which is the most a stop
- * then loses: each piece joins the partial file as it lands. Once the app leaves the front, one
- * request asks for the rest, so iOS goes on with it while the app is suspended.
- */
-export const PIECE_BYTES = 32 * 1024 ** 2;
 
 /**
  * The kept bytes a transfer's first request asks for again, to check them against the partial
@@ -329,15 +325,26 @@ const deliveryOf = (ready: DownloadReady, kept: ReadonlySet<string>): Delivery =
   ),
 });
 
+/** The bytes in `download`'s partial file on `disk`; 0 before its transfer starts. */
+const partialBytes = (disk: DownloadDisk, download: DownloadRecord): number =>
+  download.delivery === null
+    ? 0
+    : (Result.getOrNull(
+        disk.size(itemPath(download.id, partialFile(download.delivery.container))),
+      ) ?? 0);
+
 /**
- * `store` with each transfer a quit or a crash stopped waiting to run again; it goes on from the
- * bytes its partial file kept.
+ * `store` with each transfer a quit or a crash stopped waiting to run again, showing the bytes its
+ * partial file on `disk` kept, from which it goes on.
  */
-const requeued = (store: DownloadStore): DownloadStore =>
+const requeued = (store: DownloadStore, disk: DownloadDisk): DownloadStore =>
   store.downloads.reduce(
     (settling, download) =>
       download.phase === "preparing" || download.phase === "downloading"
-        ? reduce(settling, DownloadEvent.Waiting({ id: download.id, wifi: false }))
+        ? [
+            DownloadEvent.Waiting({ id: download.id, wifi: false }),
+            DownloadEvent.Received({ id: download.id, bytes: partialBytes(disk, download) }),
+          ].reduce(reduce, settling)
         : settling,
     store,
   );
@@ -434,7 +441,7 @@ export class DownloadEngine {
         this.#seeClock(shown, [], signOuts);
         this.#snapshot = {
           ...this.#snapshot,
-          store: this.#held.reduce(reduce, requeued(shown)),
+          store: this.#held.reduce(reduce, requeued(shown, this.#options.disk)),
           save: "unread",
         };
 
@@ -461,7 +468,7 @@ export class DownloadEngine {
           if (download.added) this.#settled.add(download.id);
         }
 
-        const known = changes.reduce(reduce, requeued(store));
+        const known = changes.reduce(reduce, requeued(store, this.#options.disk));
 
         this.#snapshot = { ...this.#snapshot, store: known, save: "saved" };
 
@@ -1231,6 +1238,11 @@ export class DownloadEngine {
     this.#dispatch(DownloadEvent.Interrupted({ id: active.id, error: message }));
   }
 
+  /** Whether `bytes` more fit on the phone beside the reserve every download leaves free. */
+  #fits(bytes: number): boolean {
+    return spaceShortfall(bytes, this.#options.disk.freeBytes()) === 0;
+  }
+
   /** Has the core keep the download on this device, at the person's download quality here. */
   async #confirm(download: DownloadRecord, active: Active): Promise<boolean> {
     if (this.#find(download.id)?.added ?? download.added) return true;
@@ -1473,7 +1485,14 @@ export class DownloadEngine {
     const download = this.#find(queued.id) ?? queued;
     const kept = keptBytes(this.#options.disk, download, served);
 
-    if (spaceShortfall(served.sizeBytes - kept, this.#options.disk.freeBytes()) > 0) {
+    // Out of the front, a download with nothing saved asks for the whole file at once and renames
+    // it into place; otherwise it needs room for the rest in pieces.
+    const need =
+      kept === 0 && !this.#foreground
+        ? restNeed(0, served.sizeBytes, 0)
+        : piecesNeed(kept, served.sizeBytes);
+
+    if (!this.#fits(need)) {
       this.#dispatch(DownloadEvent.NoSpace({ id: queued.id, totalBytes: served.sizeBytes }));
 
       return "settled";
@@ -1615,7 +1634,8 @@ export class DownloadEngine {
 
   /**
    * Starts the request for the next piece: from the last kept byte, or `OVERLAP_BYTES` before it
-   * when `check`, up to `PIECE_BYTES` further while the app is in front, else to the end. A ticket
+   * when `check`, up to `PIECE_BYTES` further, or to the end when the app is out of the front and
+   * the rest in one request fits (`restNeed`). A ticket
    * about to expire is replaced first; null when preparing again settled the download.
    */
   async #ask(
@@ -1630,7 +1650,8 @@ export class DownloadEngine {
 
     const sizeBytes = lease.served.sizeBytes;
     const from = check ? Math.max(0, active.kept - OVERLAP_BYTES) : active.kept;
-    const to = this.#foreground ? Math.min(sizeBytes, active.kept + PIECE_BYTES) : sizeBytes;
+    const rest = !this.#foreground && this.#fits(restNeed(active.kept, sizeBytes, from));
+    const to = rest ? sizeBytes : Math.min(sizeBytes, active.kept + PIECE_BYTES);
 
     return this.#launch(active, lease, from, to);
   }
@@ -1758,7 +1779,9 @@ export class DownloadEngine {
 
   /**
    * Asks for the rest of the video after the last piece in flight, as the app leaves the front, so
-   * iOS goes on with it while the app is suspended. Only while the ticket has time left.
+   * iOS goes on with it while the app is suspended. Only while the ticket has time left, and the
+   * phone has room for the rest beside its copy onto the partial file (`restNeed`); otherwise
+   * the transfer goes on in pieces.
    */
   #askRest(active: Active): void {
     const lease = active.lease;
@@ -1766,7 +1789,11 @@ export class DownloadEngine {
 
     if (lease === null || last === undefined || this.#stopped(active)) return;
 
-    if (last.to >= lease.served.sizeBytes || lease.expiresAt - Date.now() <= TICKET_MARGIN_MS) {
+    if (
+      last.to >= lease.served.sizeBytes ||
+      lease.expiresAt - Date.now() <= TICKET_MARGIN_MS ||
+      !this.#fits(restNeed(active.kept, lease.served.sizeBytes, last.to))
+    ) {
       return;
     }
 

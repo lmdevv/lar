@@ -20,6 +20,8 @@ interface VideoRequest {
   readonly status: number;
   /** The body bytes written so far. */
   bytes: number;
+  /** How the response ended: `whole`, `cut` when the client hung up first, or null while open. */
+  ended: "whole" | "cut" | null;
 }
 
 /**
@@ -149,7 +151,12 @@ export const readyMediaService = async (
       ifRange,
       status: partial ? 206 : 200,
       bytes: 0,
+      ended: null,
     };
+
+    response.on("close", () => {
+      record.ended = response.writableFinished ? "whole" : "cut";
+    });
 
     if (partial) {
       response.setHeader(
@@ -192,6 +199,7 @@ export const readyMediaService = async (
     url: address,
     close: () => {
       hold?.release();
+      hold = null;
       server.closeAllConnections();
       server.close();
     },

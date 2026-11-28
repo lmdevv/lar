@@ -97,6 +97,9 @@ export const videoFile = (container: "mp4" | "mov"): string => `video.${containe
  */
 export const partialFile = (container: "mp4" | "mov"): string => `${videoFile(container)}.part`;
 
+/** Whether the file `name` in a download's folder is a partial video, of any container. */
+export const isPartialFile = (name: string): boolean => /^video\.\w+\.part$/u.test(name);
+
 /** The file one piece of a video, from byte `from`, lands in before it joins the partial file. */
 export const pieceFile = (from: number, stamp: number): string =>
   `piece-${String(from)}-${String(stamp)}`;

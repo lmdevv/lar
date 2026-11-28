@@ -6,6 +6,7 @@ import {
   RECORD_FILE,
   STORE_FILE,
   UNREADABLE_STORE_FILE,
+  isPartialFile,
   isPieceFile,
   itemFolder,
   itemPath,
@@ -170,15 +171,17 @@ const servesKept = (download: DownloadRecord, served: Served): boolean =>
  * How many of the first bytes of `served` the partial file of `download` holds, which a transfer
  * then asks only the rest of. They count only when the row's revision, quality, ETag, size, and
  * container are those of `served`: bytes of any other file, or more of them than it has, are
- * deleted. A download removed and added again has a new folder, so it never finds the old bytes.
- * The pieces a stop left are deleted either way. A file that cannot be measured counts as none.
+ * deleted, as is a partial file of another container. A download removed and added again has a new
+ * folder, so it never finds the old bytes. The pieces a stop left are deleted either way. A file that cannot be measured counts as none.
  */
 export const keptBytes = (disk: DownloadDisk, download: DownloadRecord, served: Served): number => {
   const folder = itemFolder(download.id);
   const partial = itemPath(download.id, partialFile(served.container));
 
   for (const name of Result.getOrNull(disk.list(folder)) ?? []) {
-    if (isPieceFile(name)) disk.remove(`${folder}/${name}`);
+    if (isPieceFile(name) || (isPartialFile(name) && name !== partialFile(served.container))) {
+      disk.remove(`${folder}/${name}`);
+    }
   }
 
   const bytes = Result.getOrNull(disk.size(partial)) ?? 0;

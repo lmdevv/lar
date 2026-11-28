@@ -686,7 +686,39 @@ export const nextToRun = (
     (left, right) => left.addedAt - right.addedAt,
   )[0] ?? null;
 
-const SPACE_RESERVE_BYTES = 500_000_000;
+/** The free space every download leaves on the phone. */
+export const SPACE_RESERVE_BYTES = 500_000_000;
+
+/**
+ * The most of a video one request asks for while the app is in front, which is the most a stop
+ * then loses: each piece joins the partial file as it lands.
+ */
+export const PIECE_BYTES = 32 * 1024 ** 2;
+
+/**
+ * The free space it takes to finish a download of `sizeBytes` with `kept` of it saved, in pieces.
+ * A piece takes its own space while it is copied onto the partial file, so beside what is left
+ * the disk holds one piece more; a first piece that is the whole file is renamed into place.
+ */
+export const piecesNeed = (kept: number, sizeBytes: number): number => {
+  const left = sizeBytes - kept;
+
+  return kept === 0 && left <= PIECE_BYTES ? left : left + Math.min(PIECE_BYTES, left);
+};
+
+/**
+ * The free space it takes to finish a download of `sizeBytes` with `kept` of it saved by asking
+ * for the rest, from byte `from`, in one request. From byte 0 it is renamed into place; otherwise
+ * it is copied onto the partial file while it still takes its own space, as are the pieces still
+ * in flight before it once anything is saved.
+ */
+export const restNeed = (kept: number, sizeBytes: number, from: number): number => {
+  const left = sizeBytes - kept;
+
+  if (from === 0) return left;
+
+  return left + (kept === 0 ? sizeBytes - from : left);
+};
 
 /** Bytes to free before `neededBytes` more fit beside `freeBytes`, keeping the reserve; 0 when they fit. */
 export const spaceShortfall = (neededBytes: number, freeBytes: number): number =>
