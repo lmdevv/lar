@@ -3,7 +3,7 @@ import { Link } from "expo-router";
 import { Pressable, View } from "react-native";
 
 import { artworkUrl } from "@/lib/artwork";
-import { openTitle } from "@/lib/open-title";
+import { useTitlePress } from "@/lib/title-press";
 import { watchHref } from "@/lib/routes";
 import { useServer } from "@/session/connection";
 
@@ -48,6 +48,7 @@ export function TitlePoster({
     : artworkUrl(mediaUrl, title.artwork.poster, "poster");
 
   const menu = useTitleMenu({ title, episode: null }, watchHref({ titleId: title.id }));
+  const press = useTitlePress(title);
 
   // The poster is the button, so VoiceOver reaches it: content inside a `Link.Trigger` loses its
   // own accessibility element. The trigger is a view inside it that holds the preview and menu and
@@ -59,7 +60,7 @@ export function TitlePoster({
         accessibilityRole="button"
         accessibilityLabel={title.name}
         accessibilityHint="Opens the title. Touch and hold for actions."
-        onPress={(press) => openTitle(title.id, press)}
+        {...press}
         className="w-full active:opacity-80"
       >
         <Link href={`/title/${title.id}`} asChild>

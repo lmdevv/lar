@@ -11,7 +11,9 @@ import type {
   Progress,
   Season,
   ShowStatus,
+  TitleCard,
   TitleDetail,
+  TitleId,
 } from "@/lib/catalog";
 import { facts, formatRemaining, formatRuntime } from "@/lib/format";
 
@@ -89,21 +91,50 @@ const pictureOf = (versions: ReadonlyArray<MediaVersion>): string | null => {
 
 /**
  * The line under the title: `2024 · 2h 46m · PG-13 · 4K` for a movie, `Thriller · 2 seasons ·
- * TV-MA` for a show.
+ * TV-MA` for a show. A row's card has no versions or seasons, so its line leaves out the picture
+ * and the season count: `2024 · 2h 46m · PG-13`, `Thriller · TV-MA`.
  */
-export const titleFacts = (title: TitleDetail): string =>
-  title.kind === "movie"
+export const titleFacts = (title: TitleCard | TitleDetail): string => {
+  const detail = "versions" in title ? title : null;
+
+  return title.kind === "movie"
     ? facts(
         title.year,
         title.runtimeMs === null ? null : formatRuntime(title.runtimeMs),
         title.certification,
-        pictureOf(title.versions),
+        detail === null ? null : pictureOf(detail.versions),
       )
     : facts(
         title.genres[0],
-        title.seasons.length === 0 ? null : countOf(title.seasons.length, "season", "seasons"),
+        detail === null || detail.seasons.length === 0
+          ? null
+          : countOf(detail.seasons.length, "season", "seasons"),
         title.certification,
       );
+};
+
+/** What the title page draws: the row's card until the answer, then the answer. */
+export interface TitlePageContent {
+  /** The card a press handed the page, or null when there is none it can draw. */
+  readonly card: TitleCard | null;
+  /** The title's answer, or null while it is on its way. */
+  readonly detail: TitleDetail | null;
+}
+
+/**
+ * What the page of title `titleId` draws from the card a press handed it and the answer it holds.
+ * Identity rule: each is drawn only when it is of `titleId`, so the page of one title never draws
+ * another's card or a late answer for another. A card whose title has no files is not drawn, since
+ * that title gets the File Unavailable page.
+ */
+export const titlePageContent = (
+  titleId: TitleId,
+  handed: TitleCard | null,
+  answer: TitleDetail | null,
+): TitlePageContent => ({
+  card: handed !== null && handed.id === titleId && handed.available ? handed : null,
+  detail: answer !== null && answer.id === titleId ? answer : null,
+});
 
 const firstSeason = (title: TitleDetail): number | undefined =>
   (title.seasons.find((season) => season.seasonNumber > 0) ?? title.seasons[0])?.seasonNumber;
