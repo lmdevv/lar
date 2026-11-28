@@ -109,8 +109,14 @@ Old movies' Convex project, its SDK client, and its command registry were delete
   primaries, matrix, range, chroma siting, HDR10's mastering display (luminance checked, and its
   primaries) and content light levels (from the container and the first picture, where HEVC in MP4
   keeps them), HDR10+, a Dolby Vision configuration (profile, level, and the base layer's
-  compatibility id), and whether the first picture carries a Dolby Vision RPU. `DynamicRange` stays
-  the summary the wire and clients use. One table (`source-colours.ts`, printed by its test) decides
+  compatibility id), and whether the first picture carries a Dolby Vision RPU. Colour is what the
+  first decoded picture states, the stream's tag only where the picture states none: a container
+  whose own colour element contradicts the bitstream changes nothing, and the tone maps, every SDR
+  colour conversion, and the stored `videoColour` read the one answer. The first picture comes from
+  the first packet, or where that decodes none (a trim's edit list, leading pictures) from up to 64
+  packets within 5 seconds; past that its RPU is not known, which is not absent: profile 5 then
+  converts where libplacebo is proven, and profile 8 keeps its record. `DynamicRange` stays the
+  summary the wire and clients use. One table (`source-colours.ts`, printed by its test) decides
   per kind, from the profile first and the compatibility id second, and believes a record only where
   the stream's own transfer is the one its id names (1 and 6 PQ, 4 HLG, 2 a stated SDR transfer);
   any pairing it does not name, or a record the pictures contradict, takes the stricter side: SDR BT.709, BT.601, BT.2020, and full range are carried as they are;
@@ -121,7 +127,12 @@ Old movies' Convex project, its SDK client, and its command registry were delete
   picture carries an RPU; without one, or without a proven libplacebo, it is refused
   (`dolby-vision-not-convertible`). A later picture losing its RPU cannot be known at scan time,
   which reads one picture a file: such a file is broken, and its conversion goes wrong as any
-  player's would. Profile 8 whose first picture has no RPU is its base layer's own kind.
+  player's would. Profile 8 whose first picture has no RPU is its base layer's own kind. A probe
+  stored before colours were read (no colour, record, or RPU flag: every probe main stored) is
+  decided as main decided it until the next scan, which reads such a file again (probe revision 3),
+  stores the new one: played as stored and copied as it is for a client that declares Dolby
+  Vision, else mapped to SDR as PQ, profile 5's colours as wrong as main's
+  (`dolby-vision-unread`).
   Direct play and copies follow one rule per profile (`playableAs`): profile 8 plays as it is only
   for a client that declares Dolby Vision and is copied with its configuration (`-strict
   unofficial`) for one, or as its base layer, the RPU's NAL units removed (`filter_units`), for one
@@ -141,15 +152,29 @@ Old movies' Convex project, its SDK client, and its command registry were delete
   output's height (measured on both builds: up to 1080 lines on Quick Sync and 1440 on VA-API for a
   24 fps film; every card is held to the Arc A380's figures, a variable-rate file to its peak rate,
   an unknown rate to 60), else with their own tone map, and the stage says which reason held
-  (`slower`, `unproven`, `excluded`, `unsuited`); Dolby Vision 5 keeps libplacebo at any size.
+  (`slower`, `unproven`, `excluded`, `unsuited`), as a CPU stage in a GPU chain names the GPU's row
+  it stands in for (VA-API's HLG without libplacebo maps on the CPU, its own taking no HLG); Dolby Vision 5 keeps libplacebo at any size.
   libplacebo runs on a Vulkan device derived from the configured render node's VA-API or Quick Sync
   device; where ffmpeg's derivation falls back to its first device, its probe reads the device ffmpeg
-  opened and fails on a software, virtual, or unknown one, and it reads the picture back in colour.
+  opened and fails on a software, virtual, or unknown one (`vulkan-not-gpu`) and on none, or a
+  check that fails or times out (`vulkan-missing`), and it reads the picture back in colour: every
+  patch within 4 codes of one of that tone map's own pictures of the clip, libplacebo's differing by
+  its version (7.387 under ffmpeg 9, 7.349 under the image's 7.1, up to 31 codes apart); a wrong
+  matrix, primaries, or transfer moves a patch at least 9 from every one. A refused probe is logged once a start with its key, its clip,
+  and what it read against what it needed. The probes' generated clips and libplacebo's shader
+  cache are named by what made them (the clip's recipe and the ffmpeg build), written under a
+  name of their own and renamed once whole, and a start removes what no current recipe or build
+  names: a probe is only ever judged on a clip the running code made.
   It takes frames in CPU memory and uploads and downloads them itself (two transfers the plan's cost
   counts); a mapped hand-over fails on ffmpeg 9 (`VK_ERROR_OUT_OF_DEVICE_MEMORY` creating the image)
   and draws solid green on the image's 7.1. On builds whose libplacebo
   has `shader_cache` (ffmpeg 9, not the image's 7.1), compiled shaders are kept under the data
-  folder. When a Dolby Vision copy fails in an app's player, the app negotiates once more without
+  folder, and Mesa's drivers keep theirs there on every build (64 MB at most). libplacebo costs
+  each start and seek it maps time to the first served segment, which on a GPU run waits for the
+  next fragment, two seconds of output: on the Arc A380 at 1080 lines and low load, 0.43 s on
+  Quick Sync and 0.40 s on VA-API under the image's 7.1, 0.23 s and 0.34 s under ffmpeg 9 with its
+  shader cache (opening Vulkan 0.04 to 0.07 s, the two transfers 0.04 to 0.1 s, its set-up and
+  shaders 0.1 to 0.14 s, its slower frames the rest), and more under load; taken for the picture. When a Dolby Vision copy fails in an app's player, the app negotiates once more without
   Dolby Vision: the iOS simulator's HLS path decodes no Dolby Vision, while AVFoundation with a
   decoder plays the media playlist as served.
 - Output codec: direct play, remuxes, and audio-only conversions come first, as always; only
