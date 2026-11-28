@@ -3,7 +3,8 @@ import { assert, describe, it, layer } from "@effect/vitest";
 import { Effect, FileSystem, Layer, Path } from "effect";
 
 import { kindOf } from "../playback/source-colours.ts";
-import { withRpus } from "../testing/dolby-vision-rpu.ts";
+import { fromPicture, withRpus } from "../testing/dolby-vision-rpu.ts";
+import { ffprobeRunsOf, writeNotingFfprobe } from "../testing/fake-ffmpeg.ts";
 import { ffmpegAvailable } from "../testing/fixture-library.ts";
 import { dolbyVisionBox, withSampleEntryBox } from "../testing/mp4-boxes.ts";
 import { testConfigLayer } from "../testing/test-config.ts";
@@ -302,26 +303,23 @@ describe("parseFfprobeJson", () => {
 const QUIET = ["-hide_banner", "-nostdin", "-v", "error", "-y"];
 
 /**
- * Writes `seconds` of HEVC Main 10 at 24 fps in one group of pictures, in `transfer` over BT.2020
- * (stating no colour without it, as profile 5's IPT-PQ-c2), each picture followed by an RPU, into
- * the MP4 `file`, with Dolby Vision 8.`compatibility`'s record (none without it, as a plain `-c
- * copy` leaves one); from `trim` seconds in when given, as a phone's trim keeps the pictures before
- * it and an edit list that skips them.
+ * Writes `seconds` of raw HEVC Main 10 at 24 fps in `transfer` over BT.2020 (stating no colour
+ * without it, as profile 5's IPT-PQ-c2) into `raw`, each picture followed by an RPU: one group of
+ * pictures, or a key frame every `keyint` pictures repeating the parameter sets; from picture
+ * `cutAt` on when given, as a cut that starts mid-group leaves it.
  */
-const dolbyVision8 = Effect.fn(function* (
-  file: string,
+const rawWithRpus = Effect.fn(function* (
+  raw: string,
   options: {
     readonly seconds: number;
     readonly transfer?: string | undefined;
-    readonly compatibility?: number;
-    readonly trim?: number;
+    readonly keyint?: number;
+    readonly cutAt?: number;
   },
 ) {
   const fs = yield* FileSystem.FileSystem;
   const media = yield* MediaTools.Service;
-  const raw = `${file}.hevc`;
-  const plain = `${file}.plain.mp4`;
-  const trimmed = `${file}.trimmed.mp4`;
+  const keyint = options.keyint ?? 1000;
 
   yield* media.ffmpeg([
     ...QUIET,
@@ -338,12 +336,36 @@ const dolbyVision8 = Effect.fn(function* (
     "-preset",
     "ultrafast",
     "-x265-params",
-    "log-level=error:bframes=0:keyint=1000:min-keyint=1000:scenecut=0",
+    `log-level=error:bframes=0:keyint=${String(keyint)}:min-keyint=${String(keyint)}:scenecut=0:repeat-headers=1`,
     "-f",
     "hevc",
     raw,
   ]);
-  yield* fs.writeFile(raw, withRpus(yield* fs.readFile(raw)));
+
+  const rpus = withRpus(yield* fs.readFile(raw));
+
+  yield* fs.writeFile(raw, options.cutAt === undefined ? rpus : fromPicture(rpus, options.cutAt));
+});
+
+/**
+ * Writes `rawWithRpus`'s stream into the MP4 `file` with Dolby Vision 8.`compatibility`'s record
+ * (none without it, as a plain `-c copy` leaves one); from `trim` seconds in when given, as a
+ * phone's trim keeps the pictures before it and an edit list that skips them.
+ */
+const dolbyVision8 = Effect.fn(function* (
+  file: string,
+  options: Parameters<typeof rawWithRpus>[1] & {
+    readonly compatibility?: number;
+    readonly trim?: number;
+  },
+) {
+  const fs = yield* FileSystem.FileSystem;
+  const media = yield* MediaTools.Service;
+  const raw = `${file}.hevc`;
+  const plain = `${file}.plain.mp4`;
+  const trimmed = `${file}.trimmed.mp4`;
+
+  yield* rawWithRpus(raw, options);
   yield* media.ffmpeg([
     ...QUIET,
     "-framerate",
@@ -374,6 +396,15 @@ const dolbyVision8 = Effect.fn(function* (
       ? bytes
       : withSampleEntryBox(bytes, dolbyVisionBox(8, 6, options.compatibility)),
   );
+});
+
+/** Writes `rawWithRpus`'s stream into the MPEG-TS `file`, which keeps no configuration record. */
+const recordless = Effect.fn(function* (file: string, options: Parameters<typeof rawWithRpus>[1]) {
+  const media = yield* MediaTools.Service;
+  const raw = `${file}.hevc`;
+
+  yield* rawWithRpus(raw, options);
+  yield* media.ffmpeg([...QUIET, "-framerate", "24", "-f", "hevc", "-i", raw, "-c", "copy", file]);
 });
 
 describe.runIf(hasFfmpeg)("probeFile", () => {
@@ -435,37 +466,67 @@ describe.runIf(hasFfmpeg)("probeFile", () => {
     );
 
     tools.effect(
-      "reads on to the first picture a trim's edit list keeps, and leaves the RPU not known past the read's bound",
+      "reads a trim's first picture past its edit list",
       () =>
         Effect.gen(function* () {
           const fs = yield* FileSystem.FileSystem;
           const path = yield* Path.Path;
           const root = yield* fs.makeTempDirectoryScoped();
           const trimmed = path.join(root, "Trimmed (2026).mp4");
-          const far = path.join(root, "Trimmed Far (2026).mp4");
 
           // An iPhone's 8.4 trimmed half a second in: its first 12 pictures decode but are not
-          // shown. Trimmed 4 seconds in, 96 are not, more than the read's 64 packets.
+          // shown, so the first run reads none and the second reads the trim's key frame.
           yield* dolbyVision8(trimmed, {
             seconds: 2,
             transfer: "arib-std-b67",
             compatibility: 4,
             trim: 0.5,
           });
-          yield* dolbyVision8(far, {
-            seconds: 6,
-            transfer: "arib-std-b67",
-            compatibility: 4,
-            trim: 4,
-          });
 
           const shown = (yield* probeFile(trimmed)).video;
-          const unknown = (yield* probeFile(far)).video;
 
           assert.strictEqual(shown?.dolbyVisionRpu, true);
           assert.strictEqual(shown === undefined ? "" : kindOf(shown), "dolby-vision-8.4");
-          assert.strictEqual(unknown?.dolbyVisionRpu, undefined);
-          assert.strictEqual(unknown === undefined ? "" : kindOf(unknown), "dolby-vision-8.4");
+        }).pipe(Effect.scoped),
+      60_000,
+    );
+
+    tools.effect(
+      "reads RPUs with no record in MPEG-TS as the range their pictures state, whole or cut mid-group",
+      () =>
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const path = yield* Path.Path;
+          const root = yield* fs.makeTempDirectoryScoped();
+          const read: Record<string, ReadonlyArray<unknown>> = {};
+
+          // MPEG-TS keeps no configuration record, as `ffmpeg -i dv81.mp4 -c copy out.ts` shows; a
+          // cut's first packets decode to no picture, so the RPU is read on the first that does.
+          for (const [name, options] of [
+            ["PQ", { seconds: 1, transfer: "smpte2084" }],
+            ["HLG", { seconds: 1, transfer: "arib-std-b67" }],
+            ["PQ cut", { seconds: 2, transfer: "smpte2084", keyint: 24, cutAt: 5 }],
+            ["HLG cut", { seconds: 2, transfer: "arib-std-b67", keyint: 24, cutAt: 5 }],
+          ] as const) {
+            const file = path.join(root, `${name} (2026).ts`);
+
+            yield* recordless(file, options);
+            const { video } = yield* probeFile(file);
+
+            read[name] = [
+              video?.dynamicRange,
+              video?.dolbyVision,
+              video?.dolbyVisionRpu,
+              video === undefined ? "" : kindOf(video),
+            ];
+          }
+
+          assert.deepStrictEqual(read, {
+            PQ: ["hdr10", undefined, true, "hdr10"],
+            HLG: ["hlg", undefined, true, "hlg"],
+            "PQ cut": ["hdr10", undefined, true, "hdr10"],
+            "HLG cut": ["hlg", undefined, true, "hlg"],
+          });
         }).pipe(Effect.scoped),
       60_000,
     );
@@ -561,6 +622,73 @@ describe.runIf(hasFfmpeg)("probeFile", () => {
         });
         assert.deepStrictEqual(video?.colour?.contentLight, { maxCll: 1000, maxFall: 400 });
       }).pipe(Effect.scoped),
+    );
+  });
+});
+
+const noting = await writeNotingFfprobe(false);
+
+const stalling = await writeNotingFfprobe(true);
+
+/** The arguments of each run the ffprobe at `script` has made, one per line. */
+const runsOf = (script: string) =>
+  FileSystem.FileSystem.pipe(Effect.flatMap((fs) => fs.readFileString(ffprobeRunsOf(script))));
+
+const toolsWith = (script: string) =>
+  MediaTools.layer.pipe(
+    Layer.provide(testConfigLayer({ FFPROBE_PATH: script })),
+    Layer.provideMerge(NodeServices.layer),
+  );
+
+describe.runIf(hasFfmpeg)("probeFile's picture runs", () => {
+  layer(toolsWith(noting), { excludeTestServices: true })((tools) => {
+    tools.effect("reads no picture where the streams show none to read", () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const media = yield* MediaTools.Service;
+        const file = path.join(yield* fs.makeTempDirectoryScoped(), "Soundtrack (2026).mkv");
+
+        yield* media.ffmpeg([
+          ...QUIET,
+          "-f",
+          "lavfi",
+          "-i",
+          "sine=frequency=440:duration=20",
+          "-c:a",
+          "aac",
+          file,
+        ]);
+
+        const probe = yield* probeFile(file);
+
+        assert.isUndefined(probe.video);
+        assert.lengthOf(probe.audio, 1);
+        assert.notInclude(yield* runsOf(noting), "%+#64", "no read on for a picture");
+      }).pipe(Effect.scoped),
+    );
+  });
+
+  layer(toolsWith(stalling), { excludeTestServices: true })((tools) => {
+    tools.effect(
+      "leaves the RPU not known, not absent, when no picture comes within the read's bound",
+      () =>
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const path = yield* Path.Path;
+          const file = path.join(yield* fs.makeTempDirectoryScoped(), "Far (2026).mp4");
+
+          yield* dolbyVision8(file, { seconds: 1, transfer: "smpte2084", compatibility: 1 });
+
+          const started = Date.now();
+          const { video } = yield* probeFile(file);
+
+          assert.isBelow(Date.now() - started, 9000, "the read's 5 seconds bound it");
+          assert.include(yield* runsOf(stalling), "%+#64");
+          assert.strictEqual(video?.dolbyVisionRpu, undefined);
+          assert.strictEqual(video === undefined ? "" : kindOf(video), "dolby-vision-8.1");
+        }).pipe(Effect.scoped),
+      30_000,
     );
   });
 });

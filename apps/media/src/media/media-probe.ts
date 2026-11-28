@@ -2,7 +2,7 @@ import { extname } from "node:path";
 
 import { BITMAP_SUBTITLE_FORMATS, Container, DynamicRange } from "@media/contracts/media-playback";
 import { DolbyVision, FieldOrder, VideoColour } from "@media/contracts/models/catalog";
-import { Duration, Effect, Schema, type Types } from "effect";
+import { Deferred, Duration, Effect, Schema, type Types } from "effect";
 
 import * as MediaTools from "./media-tools.ts";
 
@@ -247,9 +247,10 @@ type FfprobeOutput = typeof FfprobeOutput.Type;
 
 const decodeFfprobeOutput = Schema.decodeUnknownEffect(Schema.fromJsonString(FfprobeOutput));
 
-const decodeFfprobeFrames = Schema.decodeUnknownEffect(
-  Schema.fromJsonString(Schema.Struct({ frames: Schema.optionalKey(Schema.Array(FfprobeFrame)) })),
-);
+/** The frames a picture run reads. */
+const FfprobeFrames = Schema.Struct({ frames: Schema.optionalKey(Schema.Array(FfprobeFrame)) });
+
+const decodeFfprobeFrames = Schema.decodeUnknownEffect(Schema.fromJsonString(FfprobeFrames));
 
 const finiteOr = (text: string | undefined, fallback: number): number => {
   const value = text === undefined ? Number.NaN : Number(text);
@@ -655,15 +656,20 @@ const FRAME_ENTRIES = [
 /**
  * How far the probe reads for a first picture when the stream's first packet decodes to none, as a
  * key-frame trim's packets an edit list discards, or a cut that starts mid-group, do: up to 64
- * packets (a trim of Apple's profile 5 sample took 20, mid-group cuts 12 to 16) and 5 seconds. A
- * picture not found within it is not known, never absent.
+ * packets (a trim of Apple's profile 5 sample took 20, mid-group cuts 12 to 16) and 5 seconds,
+ * stopping at the first picture. A picture not found within it is not known, never absent.
  */
 const FIRST_PICTURE = { packets: 64, timeout: Duration.seconds(5) } as const;
 
-/** ffprobe's arguments for the frames of `V:0` in the first `packets` packets of `path`. */
-const pictureArgs = (path: string, packets: number): ReadonlyArray<string> => [
+/**
+ * ffprobe's arguments for the frames of `V:0` in the first `packets` packets of `path`. With
+ * `editList` false, an MP4's edit list is not applied: the pictures a trim hides still decode, and
+ * the first is the trim's key frame, whose colour and RPU are the stream's.
+ */
+const pictureArgs = (path: string, packets: number, editList = true): ReadonlyArray<string> => [
   "-v",
   "error",
+  ...(editList ? [] : ["-ignore_editlist", "1"]),
   "-print_format",
   "json",
   "-select_streams",
@@ -674,6 +680,42 @@ const pictureArgs = (path: string, packets: number): ReadonlyArray<string> => [
   FRAME_ENTRIES,
   path,
 ];
+
+/** What a picture run gives when the file has no picture stream to read. */
+const NO_FRAMES = { frames: [] } satisfies typeof FfprobeFrames.Type;
+
+/**
+ * The first whole frame in ffprobe's JSON output so far, as its text; none until one is whole. The
+ * frames arrive one by one as ffprobe decodes them.
+ */
+const firstFrameText = (output: string): string | undefined => {
+  const list = output.indexOf('"frames"');
+  const start = list < 0 ? -1 : output.indexOf("{", list);
+
+  if (start < 0) return undefined;
+  let depth = 0;
+  let quoted = false;
+  let escaped = false;
+
+  for (let index = start; index < output.length; index += 1) {
+    const char = output[index];
+
+    if (escaped) {
+      escaped = false;
+    } else if (quoted) {
+      escaped = char === "\\";
+      quoted = char !== '"';
+    } else if (char === '"') {
+      quoted = true;
+    } else if (char === "{" || char === "}") {
+      depth += char === "{" ? 1 : -1;
+
+      if (depth === 0) return output.slice(start, index + 1);
+    }
+  }
+
+  return undefined;
+};
 
 /**
  * Probes the file at `path` with ffprobe: its format, streams, and chapters, and the first picture
@@ -689,6 +731,7 @@ const pictureArgs = (path: string, packets: number): ReadonlyArray<string> => [
  */
 export const probeFile = Effect.fn("MediaProbe.probeFile")(function* (path: string) {
   const tools = yield* MediaTools.Service;
+  const pictureless = yield* Deferred.make<void>();
 
   const [output, first] = yield* Effect.all(
     [
@@ -703,21 +746,40 @@ export const probeFile = Effect.fn("MediaProbe.probeFile")(function* (path: stri
           "-show_chapters",
           path,
         ])
-        .pipe(Effect.flatMap((json) => decodeFfprobeOutput(json).pipe(Effect.mapError(invalid)))),
-      tools
-        .ffprobe(pictureArgs(path, 1))
-        .pipe(Effect.flatMap((json) => decodeFfprobeFrames(json).pipe(Effect.mapError(invalid)))),
+        .pipe(
+          Effect.flatMap((json) => decodeFfprobeOutput(json).pipe(Effect.mapError(invalid))),
+          // A file with no picture stream would have the picture run read all of it for none.
+          Effect.tap((read) =>
+            pictureStream(read) === undefined
+              ? Deferred.succeed(pictureless, undefined)
+              : Effect.void,
+          ),
+        ),
+      Effect.raceFirst(
+        tools
+          .ffprobe(pictureArgs(path, 1))
+          .pipe(Effect.flatMap((json) => decodeFfprobeFrames(json).pipe(Effect.mapError(invalid)))),
+        Deferred.await(pictureless).pipe(Effect.as(NO_FRAMES)),
+      ),
     ],
     { concurrency: 2 },
   );
 
   const frames =
-    (first.frames ?? []).length > 0
+    (first.frames ?? []).length > 0 || pictureStream(output) === undefined
       ? (first.frames ?? [])
       : yield* tools
-          .ffprobe(pictureArgs(path, FIRST_PICTURE.packets), { timeout: FIRST_PICTURE.timeout })
+          .ffprobeUntil(
+            pictureArgs(path, FIRST_PICTURE.packets, !output.format.format_name.includes("mov")),
+            (json) => firstFrameText(json) !== undefined,
+            { timeout: FIRST_PICTURE.timeout },
+          )
           .pipe(
-            Effect.flatMap((json) => decodeFfprobeFrames(json)),
+            Effect.flatMap((json) => {
+              const frame = firstFrameText(json);
+
+              return decodeFfprobeFrames(frame === undefined ? json : `{"frames":[${frame}]}`);
+            }),
             Effect.map((read) => read.frames ?? []),
             Effect.orElseSucceed((): ReadonlyArray<FfprobeFrame> => []),
           );
