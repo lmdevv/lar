@@ -8,7 +8,7 @@ import { Image } from "@/components/ui/image";
 import { Text } from "@/components/ui/text";
 import { artworkUrl } from "@/lib/artwork";
 import { kindFacts } from "@/lib/browse";
-import { openTitle } from "@/lib/open-title";
+import { useTitlePress } from "@/lib/title-press";
 import { watchHref } from "@/lib/routes";
 import { useServer } from "@/session/connection";
 
@@ -19,6 +19,7 @@ export function WideRow({ title }: { readonly title: TitleCard }) {
   const { mediaUrl } = useServer();
   const uri = artworkUrl(mediaUrl, title.artwork.backdrop ?? title.artwork.poster, "card");
   const menu = useTitleMenu({ title, episode: null }, watchHref({ titleId: title.id }));
+  const press = useTitlePress(title);
   const detail = kindFacts(title);
 
   // The row is the button, so VoiceOver reaches it: content inside a `Link.Trigger` loses its own
@@ -31,7 +32,7 @@ export function WideRow({ title }: { readonly title: TitleCard }) {
         accessibilityRole="button"
         accessibilityLabel={`${title.name}, ${detail}`}
         accessibilityHint="Opens the title. Touch and hold for actions."
-        onPress={(press) => openTitle(title.id, press)}
+        {...press}
         className="flex-1 active:opacity-80"
       >
         <Link href={`/title/${title.id}`} asChild>
