@@ -346,68 +346,99 @@ type Patches = ReadonlyArray<readonly [number, number, number]>;
 
 /**
  * What each tone map's picture of the HDR clips' patches is, patch by patch in reading order: the
- * CPU's Hable (`picture-hable`) and libplacebo's BT.2390 (`picture-bt2390`), read back as
- * BT.709 R'G'B'. Measured on ffmpeg 9.0.2; the image's 7.1.5, libplacebo on the Arc A380 through
- * Quick Sync and VA-API, and on Mesa's lavapipe, lie within 0.3 codes of these.
+ * CPU's Hable (`picture-hable`) and libplacebo's BT.2390 (`picture-bt2390`), read back as BT.709
+ * R'G'B'. Each clip lists every picture a working build draws. The CPU's is ffmpeg 9.0.2's, which
+ * the image's 7.1.5 matches within 0.3 codes. libplacebo's differs by its version, the decode chain
+ * not at all (the CPU, VA-API, and Quick Sync alike on the Arc A380): 7.387, ffmpeg 9.0.2's on
+ * NixOS, first, then 7.349, Debian's under the image's 7.1.5, whose perceptual gamut mapping leaves
+ * saturated colours fuller (up to 31 codes on the PQ clip, 11 on the HLG one).
  */
 const EXPECTED: Readonly<
-  Record<"picture-hable" | "picture-bt2390", Partial<Record<ClipName, Patches>>>
+  Record<"picture-hable" | "picture-bt2390", Partial<Record<ClipName, ReadonlyArray<Patches>>>>
 > = {
   "picture-hable": {
     "hevc-pq": [
-      [0, 207, 226],
-      [244, 0, 214],
-      [245, 0, 0],
-      [231, 176, 0],
-      [0, 200, 0],
-      [0, 214, 227],
-      [0, 203, 0],
-      [153, 152, 155],
+      [
+        [0, 207, 226],
+        [244, 0, 214],
+        [245, 0, 0],
+        [231, 176, 0],
+        [0, 200, 0],
+        [0, 214, 227],
+        [0, 203, 0],
+        [153, 152, 155],
+      ],
     ],
     "hevc-hlg": [
-      [0, 158, 166],
-      [190, 0, 166],
-      [190, 0, 0],
-      [171, 143, 0],
-      [0, 149, 0],
-      [0, 161, 166],
-      [0, 152, 0],
-      [124, 124, 124],
+      [
+        [0, 158, 166],
+        [190, 0, 166],
+        [190, 0, 0],
+        [171, 143, 0],
+        [0, 149, 0],
+        [0, 161, 166],
+        [0, 152, 0],
+        [124, 124, 124],
+      ],
     ],
   },
   "picture-bt2390": {
     "hevc-pq": [
-      [0, 224, 239],
-      [249, 0, 231],
-      [252, 0, 0],
-      [243, 203, 0],
-      [0, 223, 0],
-      [0, 230, 239],
-      [0, 226, 0],
-      [169, 170, 172],
+      [
+        [0, 224, 239],
+        [249, 0, 231],
+        [252, 0, 0],
+        [243, 203, 0],
+        [0, 223, 0],
+        [0, 230, 239],
+        [0, 226, 0],
+        [169, 170, 172],
+      ],
+      [
+        [0, 242, 254],
+        [254, 0, 251],
+        [254, 0, 1],
+        [254, 235, 0],
+        [0, 253, 0],
+        [0, 246, 254],
+        [0, 253, 0],
+        [171, 171, 173],
+      ],
     ],
     "hevc-hlg": [
-      [0, 175, 183],
-      [196, 39, 183],
-      [198, 18, 33],
-      [187, 171, 7],
-      [0, 165, 22],
-      [0, 181, 184],
-      [89, 170, 4],
-      [140, 141, 141],
+      [
+        [0, 175, 183],
+        [196, 39, 183],
+        [198, 18, 33],
+        [187, 171, 7],
+        [0, 165, 22],
+        [0, 181, 184],
+        [89, 170, 4],
+        [140, 141, 141],
+      ],
+      [
+        [0, 183, 192],
+        [208, 43, 196],
+        [209, 26, 37],
+        [200, 180, 10],
+        [0, 172, 25],
+        [0, 186, 191],
+        [94, 176, 8],
+        [142, 142, 143],
+      ],
     ],
   },
 };
 
 /**
- * Tone map `readback`'s expected picture of HDR clip `clip`, as a 320x240 rgb24 picture of its
- * patches; none for a clip without one. Stand-ins that play a tone map they do not run write it.
+ * Tone map `readback`'s first expected picture of HDR clip `clip`, as a 320x240 rgb24 picture of
+ * its patches; none for a clip without one. Stand-ins that play a tone map they do not run write it.
  */
 export const expectedPicture = (
   readback: "picture-hable" | "picture-bt2390",
   clip: ClipName,
 ): Uint8Array | undefined => {
-  const expected = EXPECTED[readback][clip];
+  const [expected] = EXPECTED[readback][clip] ?? [];
 
   if (expected === undefined) return undefined;
   const rgb = new Uint8Array(320 * 240 * 3);
@@ -422,8 +453,9 @@ export const expectedPicture = (
 };
 
 /**
- * How far a patch's channel may lie from its tone map's expected picture: 4 codes, where builds and
- * devices differ by 0.3 and the smallest move of a wrong matrix, primaries, or transfer is 9.
+ * How far a patch's channel may lie from one of its tone map's expected pictures: 4 codes, where
+ * devices and decode chains differ by 0.3 and the smallest move of a wrong matrix, primaries, or
+ * transfer is 9 from any of them (11 for libplacebo, on either version).
  */
 const TOLERANCE = 4;
 
@@ -437,22 +469,36 @@ export interface ReadbackVerdict {
   readonly detail: string;
 }
 
-/** Whether a tone map's rgb24 picture of `clip` lies within `TOLERANCE` of `expected`'s, patch by patch. */
-const pictureVerdict = (rgb: Uint8Array, expected: Patches | undefined): ReadbackVerdict => {
+/** The largest channel distance between the patches `read` and the picture `expected`. */
+const farthest = (read: Patches, expected: Patches): number =>
+  Math.max(
+    ...read.flatMap((patch, index) =>
+      patch.map((value, channel) => Math.abs(value - (expected[index]?.[channel] ?? 0))),
+    ),
+  );
+
+/**
+ * Whether a tone map's rgb24 picture of a clip lies within `TOLERANCE` of one of the `expected`
+ * pictures, patch by patch; the detail names the nearest.
+ */
+const pictureVerdict = (
+  rgb: Uint8Array,
+  expected: ReadonlyArray<Patches> | undefined,
+): ReadbackVerdict => {
   const patches = [0, 1].flatMap((y) => [0, 1, 2, 3].map((x) => patchOf(rgb, x, y)));
   const measured = patches.map(shown).join(" ");
 
-  if (expected === undefined) {
+  const [nearest] = (expected ?? [])
+    .map((picture) => ({ picture, off: farthest(patches, picture) }))
+    .toSorted((left, right) => left.off - right.off);
+
+  if (nearest === undefined) {
     return { passed: false, detail: `no expected picture for this clip; read back ${measured}` };
   }
 
-  const off = patches.flatMap((patch, index) =>
-    patch.map((value, channel) => Math.abs(value - (expected[index]?.[channel] ?? 0))),
-  );
-
   return {
-    passed: off.every((distance) => distance <= TOLERANCE),
-    detail: `read ${measured}; needs ${expected.map(shown).join(" ")} within ${String(TOLERANCE)}; at most ${level(Math.max(...off))} off`,
+    passed: nearest.off <= TOLERANCE,
+    detail: `read ${measured}; needs ${nearest.picture.map(shown).join(" ")} within ${String(TOLERANCE)}; at most ${level(nearest.off)} off`,
   };
 };
 
@@ -463,9 +509,9 @@ const pictureVerdict = (rgb: Uint8Array, expected: Patches | undefined): Readbac
  * half band lies within 14 levels of halfway between them, so an overlay that ignores alpha, takes
  * it as premultiplied, or draws nothing fails. `glyph`: the block's middle is white (215 or more)
  * and the left edge, which no glyph reaches, keeps the clip's gray. `picture-hable` and
- * `picture-bt2390`: a tone map's picture of HDR clip `clip` lies within `TOLERANCE` of that tone
- * map's own (`EXPECTED`), so one that hands on blank frames, or reads the source with the wrong
- * matrix, primaries, or transfer, or writes the wrong matrix, fails.
+ * `picture-bt2390`: a tone map's picture of HDR clip `clip` lies within `TOLERANCE` of one of that
+ * tone map's own (`EXPECTED`), so one that hands on blank frames, or reads the source with the
+ * wrong matrix, primaries, or transfer, or writes the wrong matrix, fails.
  */
 export const readbackVerdict = (
   readback: Readback,

@@ -41,12 +41,45 @@ const HABLE_PQ: ReadonlyArray<Rgb> = [
   [153, 152, 155],
 ];
 
+/** libplacebo 7.349's BT.2390 picture of the PQ and HLG clips, Debian's under the image's ffmpeg 7.1. */
+const PLACEBO_349: Readonly<Record<"hevc-pq" | "hevc-hlg", ReadonlyArray<Rgb>>> = {
+  "hevc-pq": [
+    [0, 242, 254],
+    [254, 0, 251],
+    [254, 0, 1],
+    [254, 235, 0],
+    [0, 253, 0],
+    [0, 246, 254],
+    [0, 253, 0],
+    [171, 171, 173],
+  ],
+  "hevc-hlg": [
+    [0, 183, 192],
+    [208, 43, 196],
+    [209, 26, 37],
+    [200, 180, 10],
+    [0, 172, 25],
+    [0, 186, 191],
+    [94, 176, 8],
+    [142, 142, 143],
+  ],
+};
+
 describe("a tone map's picture read back", () => {
   it("passes the tone map's own picture of its clip, within 4 codes a channel", () => {
     const near = HABLE_PQ.map(([r, g, b]): Rgb => [Math.max(0, r - 3), g, Math.min(255, b + 3)]);
 
     assert.isTrue(readbackVerdict("picture-hable", patches(HABLE_PQ), "hevc-pq").passed);
     assert.isTrue(readbackVerdict("picture-hable", patches(near), "hevc-pq").passed);
+  });
+
+  it("passes libplacebo's picture on either version it ships in, and not as the CPU's", () => {
+    for (const clip of ["hevc-pq", "hevc-hlg"] as const) {
+      const placebo = patches(PLACEBO_349[clip]);
+
+      assert.isTrue(readbackVerdict("picture-bt2390", placebo, clip).passed, clip);
+      assert.isFalse(readbackVerdict("picture-hable", placebo, clip).passed, clip);
+    }
   });
 
   it("fails another tone map's picture, another clip's, a moved patch, and blank or gray frames", () => {
