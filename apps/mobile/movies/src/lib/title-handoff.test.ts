@@ -6,12 +6,13 @@ import { Effect, Option, Schema } from "effect";
 import type { Scope } from "effect";
 import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
+import { HELD_CARDS } from "@media/mobile-core/handoff";
 
 import { titlePageContent } from "@/components/title/title-model";
 
 import { asTitleId } from "./catalog";
 import type { TitleCard, TitleId } from "./catalog";
-import { createTitleHandoff, HELD_CARDS } from "./title-handoff";
+import { createTitleHandoff } from "./title-handoff";
 import type { TitleHandoff } from "./title-handoff";
 
 const GET = "movies/titles:get";

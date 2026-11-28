@@ -1,4 +1,5 @@
 import { useAllPages, useFirstRows } from "@media/mobile-core/pages";
+import type { PlatformSdk } from "@media/sdk/promise";
 import type { PagedQuery, PageOpts, Paged } from "@media/mobile-core/pages";
 import { useMemo } from "react";
 
@@ -12,6 +13,8 @@ import type {
   PlaylistId,
 } from "./models";
 import { useMusic, useReadSettled } from "./platform";
+
+type Music = PlatformSdk["music"];
 
 const PAGE_ROWS = 100;
 
@@ -42,6 +45,27 @@ const useRows = <Args, Row>(
   argsAt: ((paginationOpts: PageOpts) => Args) | "skip",
 ): ReadonlyArray<Row> | Error | undefined => wholeOf(useAllPages(query, argsAt, PAGE_ROWS));
 
+/** The arguments the album page reads its songs with, by page. */
+const albumTracksAt = (albumId: AlbumId) => (paginationOpts: PageOpts) => ({
+  albumId,
+  paginationOpts,
+});
+
+/** The arguments the artist page reads their albums with, by page. */
+const artistAlbumsAt = (artistId: ArtistId) => (paginationOpts: PageOpts) => ({
+  artistId,
+  paginationOpts,
+});
+
+/** The arguments the playlist page reads its entries with, by page. */
+const playlistItemsAt = (playlistId: PlaylistId) => (paginationOpts: PageOpts) => ({
+  playlistId,
+  paginationOpts,
+});
+
+/** The first page's options, as `useAllPages` asks for it. */
+const FIRST_PAGE: PageOpts = { numItems: PAGE_ROWS, cursor: null };
+
 /**
  * An album and every one of its songs; an `Error` for a failure, undefined while it loads. Pass
  * `"skip"` to wait.
@@ -49,11 +73,7 @@ const useRows = <Args, Row>(
 export const useAlbumDetail = (albumId: AlbumId | "skip"): AlbumDetail | Error | undefined => {
   const music = useMusic();
   const facts = useReadSettled(music.albums.get, albumId === "skip" ? "skip" : { albumId });
-
-  const tracks = useRows(
-    music.albums.tracks,
-    albumId === "skip" ? "skip" : (paginationOpts) => ({ albumId, paginationOpts }),
-  );
+  const tracks = useRows(music.albums.tracks, albumId === "skip" ? "skip" : albumTracksAt(albumId));
 
   return useMemo(
     () => joined(facts, tracks, (album, rows) => ({ ...album, tracks: rows })),
@@ -65,8 +85,7 @@ export const useAlbumDetail = (albumId: AlbumId | "skip"): AlbumDetail | Error |
 export const useArtistDetail = (artistId: ArtistId): ArtistDetail | Error | undefined => {
   const music = useMusic();
   const artist = useReadSettled(music.artists.get, { artistId });
-
-  const albums = useRows(music.artists.albums, (paginationOpts) => ({ artistId, paginationOpts }));
+  const albums = useRows(music.artists.albums, artistAlbumsAt(artistId));
 
   return useMemo(
     () =>
@@ -83,16 +102,33 @@ export const useArtistDetail = (artistId: ArtistId): ArtistDetail | Error | unde
 export const usePlaylistDetail = (playlistId: PlaylistId): PlaylistDetail | Error | undefined => {
   const music = useMusic();
   const playlist = useReadSettled(music.playlists.get, { playlistId });
-
-  const items = useRows(music.playlists.items, (paginationOpts) => ({
-    playlistId,
-    paginationOpts,
-  }));
+  const items = useRows(music.playlists.items, playlistItemsAt(playlistId));
 
   return useMemo(
     () => joined(playlist, items, (found, rows) => ({ playlist: found, items: rows })),
     [playlist, items],
   );
+};
+
+/**
+ * Starts the queries the album page reads first, with the same arguments, so the page joins them:
+ * the album and its first page of songs. A later page waits for the page.
+ */
+export const preloadAlbum = (music: Music, albumId: AlbumId): void => {
+  void music.albums.get.preload({ albumId });
+  void music.albums.tracks.preload(albumTracksAt(albumId)(FIRST_PAGE));
+};
+
+/** Starts the queries the artist page reads first: the artist and their first page of albums. */
+export const preloadArtist = (music: Music, artistId: ArtistId): void => {
+  void music.artists.get.preload({ artistId });
+  void music.artists.albums.preload(artistAlbumsAt(artistId)(FIRST_PAGE));
+};
+
+/** Starts the queries the playlist page reads first: the playlist and its first page of entries. */
+export const preloadPlaylist = (music: Music, playlistId: PlaylistId): void => {
+  void music.playlists.get.preload({ playlistId });
+  void music.playlists.items.preload(playlistItemsAt(playlistId)(FIRST_PAGE));
 };
 
 /**

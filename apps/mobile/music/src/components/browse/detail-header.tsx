@@ -12,6 +12,8 @@ export interface DetailHeaderProps {
   /** The mono line over the title, such as `1991 · TRIP-HOP · 9 SONGS · 45 MIN`. */
   readonly facts?: string;
   readonly title: string;
+  /** While the page draws a pressed row's card and waits for its answer; VoiceOver hears it busy. */
+  readonly busy?: boolean;
   /** The lines under the title, such as the album's artist. */
   readonly children?: ReactNode;
   /** What sits at the foot of the text, such as Play and Shuffle. */
@@ -19,7 +21,14 @@ export interface DetailHeaderProps {
 }
 
 /** The art beside the facts, title, the page's lines, and its actions. */
-export function DetailHeader({ art, facts, title, children, actions }: DetailHeaderProps) {
+export function DetailHeader({
+  art,
+  facts,
+  title,
+  busy = false,
+  children,
+  actions,
+}: DetailHeaderProps) {
   const { width, edge } = useContentLayout();
   const artSize = useThemeLength("--spacing-ios-240");
   const gap = useThemeLength("--spacing-8");
@@ -42,7 +51,12 @@ export function DetailHeader({ art, facts, title, children, actions }: DetailHea
               {facts}
             </Text>
           )}
-          <Text variant="display" accessibilityRole="header" numberOfLines={2}>
+          <Text
+            variant="display"
+            accessibilityRole="header"
+            accessibilityState={{ busy }}
+            numberOfLines={2}
+          >
             {title}
           </Text>
           {children}

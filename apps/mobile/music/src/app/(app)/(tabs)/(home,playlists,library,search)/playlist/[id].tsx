@@ -1,10 +1,11 @@
 import { PlaylistId } from "@/lib/ids";
-import type { PlaylistDetail, PlaylistEntry } from "@/lib/models";
+import type { Playlist, PlaylistEntry } from "@/lib/models";
 import { can, canEditPlaylistItems } from "@/lib/capabilities";
 import { creditText } from "@/lib/credits";
 import { router, useLocalSearchParams } from "expo-router";
 import { Ellipsis, ListMusic, Plus } from "lucide-react-native";
 
+import { useHandedCard } from "@/components/browse/handoff";
 import { DownloadButton } from "@/components/downloads/download-button";
 import { OfflineCollectionPage } from "@/components/downloads/offline-collection";
 import { OwnerHeader, SharedHeader, openAddSongs } from "@/components/playlists/playlist-header";
@@ -17,6 +18,8 @@ import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { IconButton } from "@/components/ui/icon-button";
 import { Page } from "@/components/ui/page";
+import { useScreenOpenMark } from "@/lib/app-events";
+import { pageContent } from "@/lib/handoff";
 import { offlinePlaylist } from "@/lib/offline-library";
 import { useContentLayout } from "@/lib/window-layout";
 import { usePlayerActions } from "@/player";
@@ -54,13 +57,7 @@ function ActionsButton({ id }: { readonly id: PlaylistId }) {
   );
 }
 
-function Empty({
-  detail,
-  canEdit,
-}: {
-  readonly detail: PlaylistDetail;
-  readonly canEdit: boolean;
-}) {
+function Empty({ playlist, canEdit }: { readonly playlist: Playlist; readonly canEdit: boolean }) {
   return (
     <EmptyState
       icon={ListMusic}
@@ -72,26 +69,32 @@ function Empty({
       }
       primary={
         canEdit ? (
-          <Button label="Add songs" icon={Plus} onPress={() => openAddSongs(detail.playlist)} />
+          <Button label="Add songs" icon={Plus} onPress={() => openAddSongs(playlist)} />
         ) : undefined
       }
     />
   );
 }
 
+/**
+ * The playlist's page from `playlist` and its `items`, or while `items` is null, from a pressed
+ * row's card: the header with every control waiting, and no songs or bar actions yet.
+ */
 function Loaded({
-  detail,
+  playlist,
+  items,
   canShare,
 }: {
-  readonly detail: PlaylistDetail;
+  readonly playlist: Playlist;
+  readonly items: ReadonlyArray<PlaylistEntry> | null;
   readonly canShare: boolean;
 }) {
   const { play } = usePlayerActions();
   const { tablet } = useContentLayout();
-  const { playlist } = detail;
   const owner = playlist.access === "owner";
   const canEdit = canEditPlaylistItems(playlist.access);
-  const songs = detail.items.map(songOf);
+  const pending = items === null;
+  const songs = (items ?? []).map(songOf);
 
   const trackIds = songs.flatMap((song) =>
     song.playable && song.song !== null ? [song.song.id] : [],
@@ -99,15 +102,15 @@ function Loaded({
 
   const actions = <ActionsButton id={playlist.id} />;
 
-  if (owner && detail.items.length === 0) {
+  if (owner && items?.length === 0) {
     return (
       <Page title={playlist.name} trailing={actions}>
-        <Empty detail={detail} canEdit />
+        <Empty playlist={playlist} canEdit />
       </Page>
     );
   }
 
-  const trailing = (
+  const trailing = pending ? undefined : (
     <>
       <DownloadButton target={{ kind: "playlist", id: playlist.id }} title={playlist.name} />
       {actions}
@@ -128,13 +131,19 @@ function Loaded({
               canShare={canShare}
               trackIds={trackIds}
               tablet={tablet}
+              pending={pending}
             />
           </>
         ) : (
           <>
             <OfflineNotice variant="bar" className="pb-4" />
-            <SharedHeader playlist={playlist} trackIds={trackIds} tablet={tablet} />
-            {detail.items.length === 0 ? <Empty detail={detail} canEdit={canEdit} /> : null}
+            <SharedHeader
+              playlist={playlist}
+              trackIds={trackIds}
+              tablet={tablet}
+              pending={pending}
+            />
+            {items?.length === 0 ? <Empty playlist={playlist} canEdit={canEdit} /> : null}
           </>
         )
       }
@@ -142,14 +151,22 @@ function Loaded({
   );
 }
 
-export default function PlaylistScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
-  const playlistId = PlaylistId.make(id);
-  const state = usePlaylist(playlistId);
+function PlaylistPage({ playlistId }: { readonly playlistId: PlaylistId }) {
+  const handed = useHandedCard("playlist", playlistId);
+
+  const content = pageContent(
+    playlistId,
+    handed,
+    usePlaylist(playlistId),
+    (detail) => detail.playlist.id,
+  );
+
+  const openMark = useScreenOpenMark("playlist", playlistId, content.kind === "ready");
   const me = useMaybeMe();
   const reach = useServerReach();
+  const canShare = me !== null && can(me, "share");
 
-  if (state.kind === "loading" && reach !== "online") {
+  if (content.kind === "loading" && reach !== "online") {
     return (
       <OfflineCollectionPage
         kind="playlist"
@@ -158,9 +175,26 @@ export default function PlaylistScreen() {
     );
   }
 
-  if (state.kind === "loading") return <Page>{null}</Page>;
+  if (content.kind === "unavailable" || content.kind === "failed") {
+    return <ContentUnavailable kind="playlist" state={content} />;
+  }
 
-  if (state.kind !== "ready") return <ContentUnavailable kind="playlist" state={state} />;
+  const { playlist, items } =
+    content.kind === "ready" ? content.detail : { playlist: content.card, items: null };
 
-  return <Loaded detail={state.detail} canShare={me !== null && can(me, "share")} />;
+  if (playlist === null) return <Page>{null}</Page>;
+
+  return (
+    <>
+      <Loaded playlist={playlist} items={items} canShare={canShare} />
+      {openMark}
+    </>
+  );
+}
+
+export default function PlaylistScreen() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const playlistId = PlaylistId.make(id);
+
+  return <PlaylistPage key={playlistId} playlistId={playlistId} />;
 }

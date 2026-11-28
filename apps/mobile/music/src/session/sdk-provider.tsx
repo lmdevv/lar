@@ -12,6 +12,7 @@ import { File, Paths } from "expo-file-system";
 import { createContext, use, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 
+import { MusicHandoffProvider } from "@/components/browse/handoff";
 import { appKeychains } from "@/lib/keychains";
 import { SAVED_QUERIES } from "@/lib/saved-queries";
 import { DEVICE_FAMILY } from "@/lib/this-device";
@@ -114,7 +115,9 @@ export function SdkProvider({
       storageKey={sessionKeyFor(connection.mediaUrl)}
       saved={saved}
     >
-      <ServerHealthContext value={health}>{children}</ServerHealthContext>
+      <ServerHealthContext value={health}>
+        <MusicHandoffProvider>{children}</MusicHandoffProvider>
+      </ServerHealthContext>
     </PlatformProvider>
   );
 }

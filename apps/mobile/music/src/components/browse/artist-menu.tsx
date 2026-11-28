@@ -21,6 +21,7 @@ export function ArtistMenu({
   label,
   role = "link",
   className = "",
+  onPressIn,
   onOpen,
   children,
 }: {
@@ -31,6 +32,8 @@ export function ArtistMenu({
   readonly role?: "link" | "button";
   /** Classes for the control of a single artist, such as `self-start` to fit its text. */
   readonly className?: string;
+  /** The finger went down on a single artist's control, before it is known to be a tap. */
+  readonly onPressIn?: (artistId: ArtistId) => void;
   /** Opens the artist; `press` is the touch on a single artist's control, absent for a menu. */
   readonly onOpen: (artistId: ArtistId, press?: GestureResponderEvent) => void;
   readonly children: ReactElement;
@@ -46,6 +49,7 @@ export function ArtistMenu({
         accessibilityRole={role}
         accessibilityLabel={label}
         accessibilityHint={role === "link" ? "Opens the artist" : undefined}
+        onPressIn={onPressIn === undefined ? undefined : () => onPressIn(artistId)}
         onPress={(press) => onOpen(artistId, press)}
         className={`active:opacity-60 ${className}`}
       >

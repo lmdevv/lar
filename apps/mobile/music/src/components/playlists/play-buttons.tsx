@@ -30,12 +30,20 @@ export interface PlayButtonsProps {
   readonly second:
     | { readonly kind: "shuffle" }
     | { readonly kind: "add"; readonly onPress: () => void };
+  /** While the playlist's songs are still loading: both show busy and ignore presses. */
+  readonly pending?: boolean;
   readonly width?: PairWidth;
   readonly className?: string;
 }
 
 /** Play from the top, then Shuffle or Add songs. */
-export function PlayButtons({ trackIds, second, width = "fill", className }: PlayButtonsProps) {
+export function PlayButtons({
+  trackIds,
+  second,
+  pending = false,
+  width = "fill",
+  className,
+}: PlayButtonsProps) {
   const playList = usePlayList();
   const empty = trackIds.length === 0;
 
@@ -45,7 +53,8 @@ export function PlayButtons({ trackIds, second, width = "fill", className }: Pla
         label="Play"
         icon={Play}
         iconFilled
-        disabled={empty}
+        disabled={empty && !pending}
+        pending={pending}
         className={PAIR_WIDTHS[width]}
         onPress={() => void playList(trackIds, { shuffle: false, index: 0 })}
       />
@@ -54,7 +63,8 @@ export function PlayButtons({ trackIds, second, width = "fill", className }: Pla
           label="Shuffle"
           icon={Shuffle}
           variant="secondary"
-          disabled={empty}
+          disabled={empty && !pending}
+          pending={pending}
           className={PAIR_WIDTHS[width]}
           onPress={() => void playList(trackIds, { shuffle: true })}
         />
@@ -63,6 +73,7 @@ export function PlayButtons({ trackIds, second, width = "fill", className }: Pla
           label="Add songs"
           icon={Plus}
           variant="secondary"
+          pending={pending}
           className={PAIR_WIDTHS[width]}
           onPress={second.onPress}
         />
