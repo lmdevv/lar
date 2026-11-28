@@ -364,7 +364,10 @@ export const fragmentSpan = (
   if (!fullBox(fragment, tfdt, tfdtVersion === 1 ? 8 : 4).fits) return undefined;
 
   const defaultDuration = tfhdDuration(fragment, tfhd) ?? timing.defaultSampleDuration;
-  let decode = tfdtVersion === 1 ? uint64(view, tfdt.body + 4) : view.getUint32(tfdt.body + 4);
+  // Signed in version 1: a copy that keeps a file's own times (`-avoid_negative_ts disabled`) writes
+  // the pictures a key-frame trim's edit list discards, which decode before 0, as a negative
+  // decode time, and ffmpeg reads it back as signed.
+  let decode = tfdtVersion === 1 ? int64(view, tfdt.body + 4) : view.getUint32(tfdt.body + 4);
   let first: number | undefined;
   let latestEnd = Number.NEGATIVE_INFINITY;
   let durationsKnown = true;

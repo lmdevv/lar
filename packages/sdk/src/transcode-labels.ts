@@ -8,9 +8,10 @@ const DOMAINS: ReadonlyMap<string, string> = new Map([
   ["cpu", "CPU"],
   ["qsv", "QSV"],
   ["vaapi", "VA-API"],
+  ["vulkan", "Vulkan"],
 ]);
 
-/** `CPU`, `QSV`, `VA-API`, or a later backend's domain upper-cased. */
+/** `CPU`, `QSV`, `VA-API`, `Vulkan`, or a later backend's domain upper-cased. */
 export const domainLabel = (domain: string): string => DOMAINS.get(domain) ?? domain.toUpperCase();
 
 const OPS: ReadonlyMap<string, string> = new Map([
@@ -27,14 +28,56 @@ const OPS: ReadonlyMap<string, string> = new Map([
 /** `Decode`, `Tone map`, `Subtitle` for a burned-in subtitle, or a later operation as named. */
 export const opLabel = (op: string): string => OPS.get(op) ?? op;
 
+const INSTEAD: ReadonlyMap<string, string> = new Map([
+  ["slower", "too slow at this size"],
+  ["unproven", "not proven here"],
+  ["excluded", "set aside after a failure"],
+  ["unsuited", "can't take these frames"],
+]);
+
 /**
  * One stage in a few words: `Decode · QSV`, or a move: `Move · QSV → CPU`, and a subtitle prepared
- * on the CPU and drawn on the GPU: `Subtitle · CPU → QSV`.
+ * on the CPU and drawn on the GPU: `Subtitle · CPU → QSV`. A stage that runs in place of the one
+ * the service prefers says which and why: `Tone map · QSV (tonemap.qsv.placebo too slow at this
+ * size)`; a reason a newer server added reads as itself.
  */
-export const stageLabel = (stage: TranscodeStage): string =>
-  stage.move === undefined
-    ? `${opLabel(stage.op)} · ${domainLabel(stage.domain)}`
-    : `${opLabel(stage.op)} · ${domainLabel(stage.move.from)} → ${domainLabel(stage.move.to)}`;
+export const stageLabel = (stage: TranscodeStage): string => {
+  const where =
+    stage.move === undefined
+      ? domainLabel(stage.domain)
+      : `${domainLabel(stage.move.from)} → ${domainLabel(stage.move.to)}`;
+
+  const instead =
+    stage.insteadOf === undefined
+      ? ""
+      : ` (${stage.insteadOf.impl} ${INSTEAD.get(stage.insteadOf.reason) ?? stage.insteadOf.reason})`;
+
+  return `${opLabel(stage.op)} · ${where}${instead}`;
+};
+
+const SOURCES: ReadonlyMap<string, string> = new Map([
+  ["sdr", "SDR"],
+  ["sdr-bt601", "SDR BT.601"],
+  ["sdr-bt2020", "SDR BT.2020"],
+  ["sdr-full-range", "SDR full range"],
+  ["hdr10", "HDR10"],
+  ["hdr10plus", "HDR10+"],
+  ["hlg", "HLG"],
+  ["dolby-vision-5", "Dolby Vision 5"],
+  ["dolby-vision-7", "Dolby Vision 7"],
+  ["dolby-vision-8.1", "Dolby Vision 8.1"],
+  ["dolby-vision-8.2", "Dolby Vision 8.2"],
+  ["dolby-vision-8.4", "Dolby Vision 8.4"],
+  ["dolby-vision-other", "Dolby Vision"],
+  ["dolby-vision-no-record", "Dolby Vision"],
+  ["dolby-vision-unread", "Dolby Vision"],
+]);
+
+/**
+ * What a stream's source colour is, in a few words, from the summary's code: `HDR10`, `Dolby
+ * Vision 8.1`; a code a newer server added reads as itself.
+ */
+export const sourceLabel = (source: string): string => SOURCES.get(source) ?? source;
 
 const CAUSES: ReadonlyMap<string, string> = new Map([
   ["capability", "stage failed"],

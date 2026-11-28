@@ -260,6 +260,34 @@ const getResult = v.object({
                 v.literal("unknown"),
               ),
             ),
+            colour: v.optional(
+              v.object({
+                transfer: v.optional(v.string()),
+                primaries: v.optional(v.string()),
+                matrix: v.optional(v.string()),
+                range: v.optional(v.union(v.literal("limited"), v.literal("full"))),
+                chromaLocation: v.optional(v.string()),
+                mastering: v.optional(
+                  v.object({
+                    minLuminance: v.number(),
+                    maxLuminance: v.number(),
+                    primaries: v.optional(
+                      v.object({
+                        red: v.object({ x: v.number(), y: v.number() }),
+                        green: v.object({ x: v.number(), y: v.number() }),
+                        blue: v.object({ x: v.number(), y: v.number() }),
+                        whitePoint: v.object({ x: v.number(), y: v.number() }),
+                      }),
+                    ),
+                  }),
+                ),
+                contentLight: v.optional(v.object({ maxCll: v.number(), maxFall: v.number() })),
+              }),
+            ),
+            dolbyVision: v.optional(
+              v.object({ profile: v.number(), level: v.number(), compatibility: v.number() }),
+            ),
+            dolbyVisionRpu: v.optional(v.boolean()),
           }),
         ),
         audio: v.array(
@@ -341,6 +369,11 @@ const getResult = v.object({
       videoProfile: v.union(v.string(), v.null()),
       videoLevel: v.union(v.number(), v.null()),
       videoBitDepth: v.union(v.number(), v.null()),
+      dolbyVision: v.optional(
+        v.object({ profile: v.number(), level: v.number(), compatibility: v.number() }),
+      ),
+      dolbyVisionRpu: v.optional(v.boolean()),
+      videoColour: v.optional(v.object({ transfer: v.optional(v.string()) })),
       audioCodec: v.union(v.string(), v.null()),
       audioChannels: v.union(v.number(), v.null()),
       audioTracks: v.number(),
@@ -438,6 +471,11 @@ const homeResult = v.object({
           videoProfile: v.union(v.string(), v.null()),
           videoLevel: v.union(v.number(), v.null()),
           videoBitDepth: v.union(v.number(), v.null()),
+          dolbyVision: v.optional(
+            v.object({ profile: v.number(), level: v.number(), compatibility: v.number() }),
+          ),
+          dolbyVisionRpu: v.optional(v.boolean()),
+          videoColour: v.optional(v.object({ transfer: v.optional(v.string()) })),
           audioCodec: v.union(v.string(), v.null()),
           audioChannels: v.union(v.number(), v.null()),
           audioTracks: v.number(),
@@ -756,6 +794,11 @@ const versionsResult = v.array(
     videoProfile: v.union(v.string(), v.null()),
     videoLevel: v.union(v.number(), v.null()),
     videoBitDepth: v.union(v.number(), v.null()),
+    dolbyVision: v.optional(
+      v.object({ profile: v.number(), level: v.number(), compatibility: v.number() }),
+    ),
+    dolbyVisionRpu: v.optional(v.boolean()),
+    videoColour: v.optional(v.object({ transfer: v.optional(v.string()) })),
     audioCodec: v.union(v.string(), v.null()),
     audioChannels: v.union(v.number(), v.null()),
     audioTracks: v.number(),

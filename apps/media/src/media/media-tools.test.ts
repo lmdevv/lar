@@ -64,20 +64,26 @@ describe("media tools", () => {
   });
 
   layer(toolsLayer)((tools) => {
-    tools.effect("runs the tools without the service's credentials", () =>
-      Effect.gen(function* () {
-        const service = yield* MediaTools.Service;
-        const listed = yield* service.ffprobe([]);
+    tools.effect(
+      "runs the tools without the service's credentials, and with Mesa's shader cache under the data folder",
+      () =>
+        Effect.gen(function* () {
+          const service = yield* MediaTools.Service;
+          const listed = yield* service.ffprobe([]);
 
-        const names = listed
-          .split("\n")
-          .filter((line) => line.includes("="))
-          .map((line) => line.slice(0, line.indexOf("=")));
+          const names = listed
+            .split("\n")
+            .filter((line) => line.includes("="))
+            .map((line) => line.slice(0, line.indexOf("=")));
 
-        assert.include(names, "PATH");
-        assert.notInclude(names, "MEDIA_SERVICE_API_KEY");
-        assert.isTrue(names.every((name) => !name.includes("KEY") && !name.includes("SECRET")));
-      }),
+          assert.include(names, "PATH");
+          assert.include(
+            listed.split("\n"),
+            "MESA_SHADER_CACHE_DIR=/nonexistent/data/mesa-shader-cache",
+          );
+          assert.notInclude(names, "MEDIA_SERVICE_API_KEY");
+          assert.isTrue(names.every((name) => !name.includes("KEY") && !name.includes("SECRET")));
+        }),
     );
   });
 

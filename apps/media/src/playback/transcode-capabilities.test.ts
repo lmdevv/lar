@@ -7,6 +7,7 @@ import {
   Effect,
   FileSystem,
   Layer,
+  Logger,
   Option,
   Path,
   Result,
@@ -21,6 +22,7 @@ import { type FakeFfmpegBehavior, invocationsOf, writeFakeFfmpeg } from "../test
 import { ffmpegAvailable } from "../testing/fixture-library.ts";
 import { testConfigLayer } from "../testing/test-config.ts";
 import * as Inventory from "./capability-inventory.ts";
+import { clipFileName } from "./probe-clips.ts";
 import * as TranscodeCapabilities from "./transcode-capabilities.ts";
 import { Diagnosis } from "./transcode-recovery.ts";
 import { planVideo, samePipeline, type VideoIntent, type VideoPipeline } from "./video-pipeline.ts";
@@ -33,7 +35,9 @@ import {
   sdrTarget,
   type SourceVideo,
 } from "./video-ops.ts";
+import { transcodingReport } from "./transcode-diagnostics.ts";
 import { renderVideo } from "./video-render.ts";
+import { HDR10, SDR_BT709 } from "../testing/colours.ts";
 
 const hasFfmpeg = await ffmpegAvailable();
 
@@ -43,7 +47,7 @@ const HDR: SourceVideo = {
   codec: "hevc",
   pixelFormat: "yuv420p10le",
   depth: 10,
-  colour: "hdr10",
+  colour: HDR10,
   scan: "progressive",
   width: 320,
   height: 240,
@@ -54,7 +58,7 @@ const JPEG_RANGE: SourceVideo = {
   codec: "h264",
   pixelFormat: "yuvj420p",
   depth: 8,
-  colour: "sdr",
+  colour: SDR_BT709,
 };
 
 const TONE_MAP_QSV = capabilityKey(ImplId("tonemap.qsv"), "pq");
@@ -290,7 +294,7 @@ const deviceLost = await standIn({
   rules: [
     { token: "arm-outage", runs: "any", arm: "outage", stderr: "armed" },
     { token: "tonemap=1", runs: "probe", armedBy: "outage", stderr: VPP_FAILED },
-    { token: "hevc-8.mkv", runs: "probe", armedBy: "outage", stderr: DECODE_FAILED },
+    { token: "hevc-8-", runs: "probe", armedBy: "outage", stderr: DECODE_FAILED },
     {
       token: "nullsrc=s=64x64",
       runs: "any",
@@ -324,8 +328,11 @@ const provingNothing = await Promise.all(
   PROVES_NOTHING.map(async ([name, behavior]) => [name, await standIn(behavior)] as const),
 );
 
-/** What the Quick Sync HDR10 tone map probe reads, past the clip's path. */
-const TONE_MAP_PROBE = "hevc-pq.mkv -map";
+/**
+ * What the Quick Sync HDR10 tone map probe reads: the PQ clip, saved as `hevc-pq-<digest>.mkv`
+ * (`clipFileName`), the only clip of this Quick Sync stand-in's probes whose name starts so.
+ */
+const TONE_MAP_PROBE = "hevc-pq-";
 
 /** Every Quick Sync HDR10 tone map probe crashes ffmpeg, as a driver that always faults would. */
 const crashing = await standIn({
@@ -363,7 +370,7 @@ const crashingInDiagnosis = await standIn({
 
 /** Making the generated MPEG-2 clip takes four seconds, longer than a negotiation waits. */
 const slowClip = await writeFakeFfmpeg({
-  rules: [{ token: "mpeg2-8.mkv.part", runs: "any", delayMs: 4000 }],
+  rules: [{ token: "mpeg2-8.", runs: "any", delayMs: 4000 }],
   logInvocations: true,
 });
 
@@ -394,6 +401,121 @@ const relapsing = await standIn({
 });
 
 const plain = await standIn({});
+
+/** A build whose libplacebo the probes prove, on a GPU's Vulkan device. */
+const onGpuVulkan = await standIn({ withPlacebo: true });
+
+/** The same build where ffmpeg's derivation falls back to Mesa's software Vulkan device. */
+const onSoftwareVulkan = await standIn({
+  withPlacebo: true,
+  vulkanDevice: "llvmpipe (LLVM 21.1.8, 256 bits) (software)",
+});
+
+const PLACEBO_QSV = capabilityKey(ImplId("tonemap.qsv.placebo"), "pq");
+
+/** A build whose libplacebo probes read back a black picture, as a tone map handing on none would. */
+const blankPlacebo = await writeFakeFfmpeg({
+  withPlacebo: true,
+  blankReadback: "libplacebo=",
+  logInvocations: true,
+});
+
+/** A refusal a service logged: its annotations. */
+interface LoggedRefusal {
+  readonly key: string;
+  readonly on: string;
+  readonly reason: string;
+  readonly detail: string;
+}
+
+/** The refusals the services here log. */
+const refusals: Array<LoggedRefusal> = [];
+
+const refusalLogs = Logger.layer(
+  [
+    Logger.map(Logger.formatStructured, (record) => {
+      if (record.message !== "TranscodeCapabilities.refused") return;
+      const { key, on, reason, detail } = record.annotations;
+
+      refusals.push({
+        key: String(key),
+        on: String(on),
+        reason: String(reason),
+        detail: String(detail),
+      });
+    }),
+  ],
+  { mergeWithExisting: true },
+);
+
+/** The Vulkan device check's run: the only one that opens Vulkan on a 16x16 null picture. */
+const DEVICE_CHECK = "nullsrc=size=16x16:duration=0.1";
+
+/**
+ * Builds whose Vulkan device check names no GPU, each with the code the report gives the key and
+ * the detail the evidence keeps: a device of each type that is not a GPU's, no device named, a
+ * check that fails before naming one, one that fails after naming a software one, and one that
+ * never ends.
+ */
+const NOT_GPU_VULKAN = await Promise.all(
+  (
+    [
+      [
+        "a virtual device",
+        { vulkanDevice: "Virtio-GPU Venus (Intel(R) Arc(tm)) (virtual)" },
+        "vulkan-not-gpu",
+        "Vulkan opened Virtio-GPU Venus (Intel(R) Arc(tm)), a virtual device",
+      ],
+      [
+        "a device of unknown type",
+        { vulkanDevice: "Mystery GPU (unknown)" },
+        "vulkan-not-gpu",
+        "Vulkan opened Mystery GPU, an unknown device",
+      ],
+      [
+        "no device named",
+        { vulkanDevice: null },
+        "vulkan-missing",
+        "ffmpeg named no Vulkan device",
+      ],
+      [
+        "a check that fails",
+        {
+          vulkanDevice: null,
+          rules: [{ token: DEVICE_CHECK, runs: "any", stderr: "Device creation failed: -19." }],
+        },
+        "vulkan-missing",
+        "the Vulkan device check failed: Device creation failed: -19.",
+      ],
+      [
+        "a check that fails on a software device",
+        {
+          vulkanDevice: "llvmpipe (LLVM 19.1.7, 256 bits) (software)",
+          rules: [{ token: DEVICE_CHECK, runs: "any", stderr: "Failed to map frames: -38." }],
+        },
+        "vulkan-not-gpu",
+        "Vulkan opened llvmpipe (LLVM 19.1.7, 256 bits), a software device",
+      ],
+      [
+        "a check that never ends",
+        { rules: [{ token: DEVICE_CHECK, runs: "any", hang: true }] },
+        "vulkan-missing",
+        "the Vulkan device check failed: timed out after 1 seconds",
+      ],
+    ] as const satisfies ReadonlyArray<
+      readonly [string, FakeFfmpegBehavior, Inventory.VulkanRefusal, string]
+    >
+  ).map(async ([name, behavior, code, detail]) => ({
+    name,
+    code,
+    detail,
+    services: servicesOf(
+      await writeFakeFfmpeg({ withPlacebo: true, logInvocations: true, ...behavior }),
+      {},
+      Duration.seconds(1),
+    ),
+  })),
+);
 
 /** The device check opens the device and names its driver as `line` does, then exits 0. */
 const namingDriver = (line: string) =>
@@ -475,7 +597,132 @@ describe.skipIf(!hasFfmpeg)("TranscodeCapabilities", () => {
   });
 
   layer(
-    servicesOf(hanging, {}, Duration.seconds(1)),
+    onGpuVulkan.services,
+    live,
+  )((it) => {
+    it.effect(
+      "proves libplacebo on the Vulkan device ffmpeg opens when it is a GPU's",
+      () =>
+        Effect.gen(function* () {
+          const capabilities = yield* TranscodeCapabilities.Service;
+          const snapshot = yield* capabilities.resolve(request(HDR));
+
+          assert.strictEqual(yield* statusOf(PLACEBO_QSV), "verified");
+          assert.include(Result.getOrThrow(plannedImpls(HDR, snapshot)), "tonemap.qsv.placebo");
+        }),
+      60_000,
+    );
+  });
+
+  layer(
+    onSoftwareVulkan.services,
+    live,
+  )((it) => {
+    it.effect(
+      "refuses libplacebo when ffmpeg opens a software Vulkan device, and maps with Quick Sync's own",
+      () =>
+        Effect.gen(function* () {
+          const capabilities = yield* TranscodeCapabilities.Service;
+          const snapshot = yield* capabilities.resolve(request(HDR));
+
+          const [evidence] = Inventory.capabilityOf(
+            yield* capabilities.inventory,
+            PLACEBO_QSV,
+          ).evidence;
+
+          assert.strictEqual(yield* statusOf(PLACEBO_QSV), "unsupported");
+          assert.deepInclude(evidence, {
+            _tag: "Probe",
+            outcome: "rejected",
+            detail: "Vulkan opened llvmpipe (LLVM 21.1.8, 256 bits), a software device",
+          });
+          assert.include(Result.getOrThrow(plannedImpls(HDR, snapshot)), "tonemap.qsv");
+          assert.notInclude(Result.getOrThrow(plannedImpls(HDR, snapshot)), "tonemap.qsv.placebo");
+          assert.strictEqual(
+            yield* runsWith(onSoftwareVulkan.ffmpeg, "libplacebo="),
+            0,
+            "no probe of the chain itself ran",
+          );
+        }),
+      60_000,
+    );
+  });
+
+  layer(
+    NodeServices.layer,
+    live,
+  )((it) => {
+    it.effect(
+      "refuses libplacebo by a code of its own when ffmpeg's Vulkan device is missing and when it is not a GPU's",
+      () =>
+        Effect.gen(function* () {
+          for (const { name, code, detail, services } of NOT_GPU_VULKAN) {
+            yield* Effect.gen(function* () {
+              const capabilities = Context.get(
+                yield* Layer.build(services),
+                TranscodeCapabilities.Service,
+              );
+
+              const snapshot = yield* capabilities.resolve(request(HDR));
+              const known = yield* capabilities.inventory;
+              const [evidence] = Inventory.capabilityOf(known, PLACEBO_QSV).evidence;
+
+              const shown = transcodingReport(
+                known,
+                yield* Clock.currentTimeMillis,
+              ).capabilities.find((capability) => capability.key === PLACEBO_QSV);
+
+              assert.deepInclude(shown, { status: "unsupported", reason: code }, name);
+              assert.deepInclude(evidence, { outcome: "rejected", detail, vulkan: code }, name);
+              assert.notInclude(
+                Result.getOrThrow(plannedImpls(HDR, snapshot)),
+                "tonemap.qsv.placebo",
+                name,
+              );
+            }).pipe(Effect.scoped);
+          }
+        }),
+      120_000,
+    );
+  });
+
+  layer(
+    servicesOf(blankPlacebo).pipe(Layer.provideMerge(refusalLogs)),
+    live,
+  )((it) => {
+    it.effect(
+      "logs a refused probe once a start, with its key, its clip, and what it read against what it needs",
+      () =>
+        Effect.gen(function* () {
+          const capabilities = yield* TranscodeCapabilities.Service;
+
+          yield* capabilities.resolve(request(HDR));
+          yield* capabilities.resolve(request(HDR, "another"));
+
+          const logged = refusals.filter((refusal) => refusal.key === PLACEBO_QSV);
+          const [refused] = logged;
+          const version = (yield* (yield* MediaTools.Service).ffmpeg(["-version"])).split("\n")[0];
+
+          assert.strictEqual(yield* statusOf(PLACEBO_QSV), "unsupported");
+          assert.strictEqual(logged.length, 1);
+          assert.strictEqual(refused?.on, clipFileName("hevc-pq", version?.trim() ?? ""));
+          assert.strictEqual(refused?.reason, "refused");
+          assert.match(
+            refused?.detail ?? "",
+            /^the picture read back is not what the row must draw: read 0,0,0 0,0,0 .*; needs \d+,\d+,\d+ .* within 4; at most \d+ off$/u,
+          );
+        }),
+      60_000,
+    );
+  });
+
+  // The service bounds each of its runs by this one timeout: the device check, the clip's encode
+  // and frame count, and the prerequisite probes as much as the hanging one. Long enough for
+  // those on a loaded machine (a second was not, under the sandbox at a quarter of a CPU), only the
+  // tone map's probe, which never ends, reaches it. The probe runs on past the negotiation's
+  // budget, so the test waits for its evidence rather than racing that budget.
+  layer(
+    servicesOf(hanging, {}, Duration.seconds(10)),
     live,
   )((it) => {
     it.effect(
@@ -484,7 +731,14 @@ describe.skipIf(!hasFfmpeg)("TranscodeCapabilities", () => {
         Effect.gen(function* () {
           const capabilities = yield* TranscodeCapabilities.Service;
           const snapshot = yield* capabilities.resolve(request(HDR));
-          const known = Inventory.capabilityOf(yield* capabilities.inventory, TONE_MAP_QSV);
+
+          const known = yield* capabilities.inventory.pipe(
+            Effect.map((inventory) => Inventory.capabilityOf(inventory, TONE_MAP_QSV)),
+            Effect.repeat({
+              schedule: Schedule.spaced("200 millis"),
+              until: (capability) => capability.evidence.length > 0,
+            }),
+          );
 
           assert.strictEqual(known.status, "unknown");
           assert.deepStrictEqual(
@@ -496,7 +750,8 @@ describe.skipIf(!hasFfmpeg)("TranscodeCapabilities", () => {
           assert.isFalse(snapshot.verified.has(TONE_MAP_QSV));
           assert.isTrue(Result.isSuccess(planVideo(HDR, INTENT, snapshot)));
         }),
-      60_000,
+      // At a tenth of a CPU under the sandbox this takes 140 s; on an idle machine, 12 s.
+      240_000,
     );
   });
 
@@ -618,7 +873,7 @@ describe.skipIf(!hasFfmpeg)("TranscodeCapabilities", () => {
           const tools = yield* MediaTools.Service;
           const warm = yield* capabilities.resolve(request(HDR));
           const pipeline = pipelineOf(HDR, warm);
-          const sdr: SourceVideo = { ...HDR, pixelFormat: "yuv420p", depth: 8, colour: "sdr" };
+          const sdr: SourceVideo = { ...HDR, pixelFormat: "yuv420p", depth: 8, colour: SDR_BT709 };
           const sdrPipeline = pipelineOf(sdr, yield* capabilities.resolve(request(sdr)));
           const identified = (yield* capabilities.inventory).devices.get("qsv");
 
@@ -732,7 +987,7 @@ describe.skipIf(!hasFfmpeg)("TranscodeCapabilities", () => {
             "tonemap.cpu",
           );
           // Runs that read the clip: its making, once, and each probe of the tone map.
-          const toneMapRuns = runsWith(crashing.ffmpeg, "hevc-pq.mkv");
+          const toneMapRuns = runsWith(crashing.ffmpeg, TONE_MAP_PROBE);
           const probes = yield* toneMapRuns;
 
           // Within the quarantine nothing probes it; once it ends, the next negotiation does.
@@ -771,13 +1026,13 @@ describe.skipIf(!hasFfmpeg)("TranscodeCapabilities", () => {
 
           assert.isFalse(first.verified.has(TONE_MAP_QSV));
           assert.strictEqual(yield* statusOf(TONE_MAP_QSV), "unknown");
-          const probes = yield* runsWith(crashingOnce.ffmpeg, "hevc-pq.mkv");
+          const probes = yield* runsWith(crashingOnce.ffmpeg, TONE_MAP_PROBE);
 
           yield* TestClock.adjust(Duration.minutes(15));
           const later = yield* capabilities.resolve(request(HDR));
 
           // The tone map's probe runs once; with one strike, three times that.
-          assert.strictEqual(yield* runsWith(crashingOnce.ffmpeg, "hevc-pq.mkv"), probes + 3);
+          assert.strictEqual(yield* runsWith(crashingOnce.ffmpeg, TONE_MAP_PROBE), probes + 3);
           assert.isTrue(later.verified.has(TONE_MAP_QSV));
           assert.deepStrictEqual(
             plannedImpls(HDR, later),
@@ -916,7 +1171,7 @@ describe.skipIf(!hasFfmpeg)("TranscodeCapabilities", () => {
               .at(0),
             "decode.qsv",
           );
-          assert.strictEqual(yield* runsWith(slowClip, "mpeg2-8.mkv.part"), 1);
+          assert.strictEqual(yield* runsWith(slowClip, "mpeg2-8."), 1);
         }),
       60_000,
     );
@@ -1355,7 +1610,7 @@ describe.skipIf(!hasFfmpeg)("TranscodeCapabilities", () => {
               evidence !== undefined &&
                 Inventory.Evidence.$is("Probe")(evidence) &&
                 evidence.outcome === "rejected" &&
-                evidence.detail.startsWith("the picture read back shows no subtitle"),
+                evidence.detail.startsWith("the picture read back is not what the row must draw"),
             );
             assert.deepStrictEqual(
               Result.map(planVideo(SDR, burning(IMAGE).intent, snapshot), ({ pipeline }) =>

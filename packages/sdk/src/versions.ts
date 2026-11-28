@@ -20,6 +20,9 @@ export const playsDirectly = (version: MediaVersion, client: ClientCapabilities)
             width: version.width,
             height: version.height,
             dynamicRange: dynamicRangeOf(version.hdr),
+            dolbyVision: version.dolbyVision,
+            dolbyVisionRpu: version.dolbyVisionRpu,
+            colour: version.videoColour,
           },
     audio:
       version.audioCodec === null

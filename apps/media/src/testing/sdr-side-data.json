@@ -1,0 +1,32 @@
+{
+  "allowed": {
+    "H.26[45] User Data Unregistered SEI message": "the encoder's own settings (x264, x265), on a frame",
+    "CPB properties": "the encoder's own rate control, on a stream",
+    "Stereo 3D": "how a stereoscopic picture is packed, which the transcode keeps",
+    "Spherical Mapping": "a 360° picture's projection",
+    "3x3 displaymatrix": "the picture's rotation, on a frame",
+    "Display Matrix": "the picture's rotation, on a stream",
+    "ATSC A53 Part 4 Closed Captions": "captions carried with the picture, on a frame",
+    "A53 Closed Captions": "captions carried with the picture, on a stream",
+    "Active format description": "the picture's active area, on a frame",
+    "Active Format Description data": "the picture's active area, on a stream",
+    "SMPTE 12-1 timecode": "a timecode, on a frame",
+    "SMPTE ST 12-1:2014 timecode": "a timecode, on a stream",
+    "GOP timecode": "a timecode, on a frame"
+  },
+  "forbidden": {
+    "Mastering display metadata": "HDR10's mastering display",
+    "Content light level metadata": "HDR10's content light levels",
+    "HDR Dynamic Metadata SMPTE2094-40 (HDR10+)": "HDR10+, on a frame",
+    "HDR10+ Dynamic Metadata (SMPTE 2094-40)": "HDR10+, on a stream",
+    "HDR Dynamic Metadata SMPTE2094-50": "SMPTE 2094-50, on a frame (ffmpeg 9)",
+    "HDR Dynamic Metadata (SMPTE 2094-50)": "SMPTE 2094-50, on a stream (ffmpeg 9)",
+    "HDR Dynamic Metadata CUVA 005.1 2021 (Vivid)": "HDR Vivid, on a frame",
+    "Dolby Vision RPU Data": "Dolby Vision's RPU, on a frame",
+    "Dolby Vision Metadata": "Dolby Vision's parsed RPU, on a frame",
+    "DOVI configuration record": "Dolby Vision's configuration record, on a stream",
+    "Ambient viewing environment": "the viewing conditions, on a frame or a stream",
+    "ICC profile": "the source's colour profile, on a frame",
+    "ICC Profile": "the source's colour profile, on a stream"
+  }
+}

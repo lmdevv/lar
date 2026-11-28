@@ -96,13 +96,7 @@ Old movies' Convex project, its SDK client, and its command registry were delete
   proven ones: a 10-bit H.264 source the Arc A380 cannot decode decodes on the CPU and still scales
   and encodes on the GPU. A run that fails is diagnosed: a stage whose probe fails again is set
   aside for a while (15 minutes, then 2 hours, then until a restart), and the stream replans without
-  it, then in software, then answers `TranscodeFailed`. HDR is tone-mapped to SDR on the GPU
-  (`vpp_qsv`, `tonemap_vaapi`) or in software with `zscale` and `tonemap` when the ffmpeg build has
-  them; without either, HDR that the client cannot display is refused. `vpp_qsv` leaves the
-  source's PQ and BT.2020 on its frames under Debian's ffmpeg 7.1, and its mastering display and
-  content light levels under 7.1 and 9, so Quick Sync's tone map tags its frames BT.709
-  (`setparams`) and drops that metadata (`sidedata`): every encoder would write it, and Apple's
-  players would read the SDR stream as HDR. Quick Sync's filters (`vpp_qsv`, and `deinterlace_qsv`
+  it, then in software, then answers `TranscodeFailed`. Quick Sync's filters (`vpp_qsv`, and `deinterlace_qsv`
   and `overlay_qsv` on the same `qsvvpp` code) hand on each frame's duration in the input's time
   base under ffmpeg 7.1.x (FFmpeg 578ac59887; 7.0.x and 8.0 do not), and ffmpeg's constant-rate
   output repeats a frame for every tick of it: a 24 fps MP4 holds its first picture 21 s, a
@@ -111,6 +105,83 @@ Old movies' Convex project, its SDK client, and its command registry were delete
   (`fps=source_fps`, the rate reaching it), which every such step then needs from the build. It
   runs on every build: on ffmpeg 9 a constant-rate source's encode is byte for byte the same with
   it, and a variable-rate file ends at its last frame's end, as on the CPU, not a frame short.
+- HDR and Dolby Vision (ADS-391): the probe reads each video stream's colour, as data: transfer,
+  primaries, matrix, range, chroma siting, HDR10's mastering display (luminance checked, and its
+  primaries) and content light levels (from the container and the first picture, where HEVC in MP4
+  keeps them), HDR10+, a Dolby Vision configuration (profile, level, and the base layer's
+  compatibility id), and whether the first picture carries a Dolby Vision RPU. Colour is what the
+  first decoded picture states, the stream's tag only where the picture states none: a container
+  whose own colour element contradicts the bitstream changes nothing, and the tone maps, every SDR
+  colour conversion, and the stored `videoColour` read the one answer. The first picture comes from
+  the first packet, or where that decodes none (a trim's edit list, leading pictures) from up to 64
+  packets within 5 seconds; past that its RPU is not known, which is not absent: profile 5 then
+  converts where libplacebo is proven, and profile 8 keeps its record. `DynamicRange` stays the
+  summary the wire and clients use. One table (`source-colours.ts`, printed by its test) decides
+  per kind, from the profile first and the compatibility id second, and believes a record only where
+  the stream's own transfer is the one its id names (1 and 6 PQ, 4 HLG, 2 a stated SDR transfer);
+  any pairing it does not name, or a record the pictures contradict, takes the stricter side: SDR BT.709, BT.601, BT.2020, and full range are carried as they are;
+  HDR10 and HDR10+ are PQ (HDR10+ mapped as its static base: every tone map that would read the
+  dynamic metadata gets it removed first); HLG is HLG; HEVC Dolby Vision 7 with id 6 and 8.1 are
+  their HDR10 base layer, 8.4 its HLG one, 8.2 its SDR one; Dolby Vision 5, and every other pairing,
+  is IPT-PQ that only the RPU makes colour, so only libplacebo maps it, and only when the first
+  picture carries an RPU; without one, or without a proven libplacebo, it is refused
+  (`dolby-vision-not-convertible`). A later picture losing its RPU cannot be known at scan time,
+  which reads one picture a file: such a file is broken, and its conversion goes wrong as any
+  player's would. Profile 8 whose first picture has no RPU is its base layer's own kind. A probe
+  stored before colours were read (no colour, record, or RPU flag: every probe main stored) is
+  decided as main decided it until the next scan, which reads such a file again (probe revision 3),
+  stores the new one: played as stored and copied as it is for a client that declares Dolby
+  Vision, else mapped to SDR as PQ, profile 5's colours as wrong as main's
+  (`dolby-vision-unread`). RPUs with no configuration record, as a plain `-c copy` to MP4 or
+  MPEG-TS leaves them (ffmpeg writes the record only with `-strict unofficial`), make no claim to
+  enforce: the stream is the kind its pictures state, PQ HDR10 and HLG HLG, played, copied, and
+  tone-mapped as main does them, nothing stripped. Pictures that state no transfer (profile 5's
+  IPT without its record) play and copy as the SDR main reads them, and an encode maps them
+  through the RPU where libplacebo is proven, elsewhere as main (`dolby-vision-no-record`).
+  Direct play and copies follow one rule per profile (`playableAs`): profile 8 plays as it is only
+  for a client that declares Dolby Vision and is copied with its configuration (`-strict
+  unofficial`) for one, or as its base layer, the RPU's NAL units removed (`filter_units`), for one
+  that declares that range, and without a first-picture RPU only as its base layer, never as stored; profile 7 never plays as it is and is copied as its HDR10 base layer
+  alone; profile 5 plays and is copied (`dvh1`) only with an RPU and only for a client that declares
+  Dolby Vision. A negotiation's `video.dynamicRange` is the range the bytes carry: a base-layer copy
+  says the base's, a tone map says `sdr`. Every tone map's frames leave SDR BT.709 in limited range,
+  carrying no side data about dynamic range or viewing: mastering display, content light levels,
+  HDR10+, HDR Vivid, the RPU, an iPhone's ambient viewing environment, and an ICC profile are
+  removed, which encoders would otherwise write; what describes the picture (stereo 3D, spherical
+  projection, rotation, captions, timecodes) stays, and the grid fails any kind on neither list. Judged against libplacebo's BT.2390 on colour
+  patches, the CPU's `zscale` and Hable lie within 6.5 (CIEDE2000) and oversaturate bright saturated
+  HLG (9.5 against the kept reference), and Intel's own tone map, Quick Sync's and VA-API's alike,
+  crushes shadows and mid-tones (0.5 cd/m² at luma 3 where 16 is right, 100 cd/m² at 130 where 174
+  is) and cannot be set otherwise. So Quick Sync's and VA-API's paths map with libplacebo where it is
+  proven (its probe reads the picture back) and sustains 2.5 times the source's frame rate at the
+  output's height (measured on both builds: up to 1080 lines on Quick Sync and 1440 on VA-API for a
+  24 fps film; every card is held to the Arc A380's figures, a variable-rate file to its peak rate,
+  an unknown rate to 60), else with their own tone map, and the stage says which reason held
+  (`slower`, `unproven`, `excluded`, `unsuited`), as a CPU stage in a GPU chain names the GPU's row
+  it stands in for (VA-API's HLG without libplacebo maps on the CPU, its own taking no HLG); Dolby Vision 5 keeps libplacebo at any size.
+  libplacebo runs on a Vulkan device derived from the configured render node's VA-API or Quick Sync
+  device; where ffmpeg's derivation falls back to its first device, its probe reads the device ffmpeg
+  opened and fails on a software, virtual, or unknown one (`vulkan-not-gpu`) and on none, or a
+  check that fails or times out (`vulkan-missing`), and it reads the picture back in colour: every
+  patch within 4 codes of one of that tone map's own pictures of the clip, libplacebo's differing by
+  its version (7.387 under ffmpeg 9, 7.349 under the image's 7.1, up to 31 codes apart); a wrong
+  matrix, primaries, or transfer moves a patch at least 9 from every one. A refused probe is logged once a start with its key, its clip,
+  and what it read against what it needed. The probes' generated clips and libplacebo's shader
+  cache are named by what made them (the clip's recipe and the ffmpeg build), written under a
+  name of their own and renamed once whole, and a start removes what no current recipe or build
+  names: a probe is only ever judged on a clip the running code made.
+  It takes frames in CPU memory and uploads and downloads them itself (two transfers the plan's cost
+  counts); a mapped hand-over fails on ffmpeg 9 (`VK_ERROR_OUT_OF_DEVICE_MEMORY` creating the image)
+  and draws solid green on the image's 7.1. On builds whose libplacebo
+  has `shader_cache` (ffmpeg 9, not the image's 7.1), compiled shaders are kept under the data
+  folder, and Mesa's drivers keep theirs there on every build (64 MB at most). libplacebo costs
+  each start and seek it maps time to the first served segment, which on a GPU run waits for the
+  next fragment, two seconds of output: on the Arc A380 at 1080 lines and low load, 0.43 s on
+  Quick Sync and 0.40 s on VA-API under the image's 7.1, 0.23 s and 0.34 s under ffmpeg 9 with its
+  shader cache (opening Vulkan 0.04 to 0.07 s, the two transfers 0.04 to 0.1 s, its set-up and
+  shaders 0.1 to 0.14 s, its slower frames the rest), and more under load; taken for the picture. When a Dolby Vision copy fails in an app's player, the app negotiates once more without
+  Dolby Vision: the iOS simulator's HLS path decodes no Dolby Vision, while AVFoundation with a
+  decoder plays the media playlist as served.
 - Output codec: direct play, remuxes, and audio-only conversions come first, as always; only
   video that must be encoded gets a codec. The decision lists what the client plays, most wanted
   first: HEVC; AV1 when the client reports decoding it power-efficiently (in hardware) or plays

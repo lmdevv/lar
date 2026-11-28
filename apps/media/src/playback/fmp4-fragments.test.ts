@@ -289,6 +289,17 @@ describe("fragmentSpan", () => {
     ).toBe(31_984 / 16_000);
   });
 
+  it("reads a decode time before 0 as signed, as a copy of a key-frame trim writes it", () => {
+    // The trim's edit list discards the pictures from the key frame a second before its start;
+    // a copy that keeps the file's own times writes them in the first fragment.
+    const samples = gop(24);
+
+    expect(
+      fragmentSpan(VIDEO, fragment([], [traf({ trackId: 1, decodeTime: -16_000, samples })]))
+        ?.start,
+    ).toBe(-1);
+  });
+
   it("reads composition offsets as signed, as ffmpeg writes them", () => {
     expect(
       fragmentSpan(

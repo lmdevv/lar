@@ -79,6 +79,26 @@ export const presentMediaFile = (file: Doc<"mediaFiles">): MediaFile => ({
 const defaultAudio = (file: Doc<"mediaFiles">) =>
   file.probe.audio.find((track) => track.default) ?? file.probe.audio[0];
 
+/** A video stream's Dolby Vision record, RPU flag, and stated colour, the ones it has. */
+const dolbyVisionOf = (
+  video: Doc<"mediaFiles">["probe"]["video"][number] | undefined,
+): Pick<MediaVersion, "dolbyVision" | "dolbyVisionRpu" | "videoColour"> => {
+  const fields: {
+    -readonly [Key in "dolbyVision" | "dolbyVisionRpu" | "videoColour"]?: MediaVersion[Key];
+  } = {};
+
+  if (video?.dolbyVision !== undefined) fields.dolbyVision = video.dolbyVision;
+
+  if (video?.dolbyVisionRpu !== undefined) fields.dolbyVisionRpu = video.dolbyVisionRpu;
+
+  if (video?.colour !== undefined) {
+    fields.videoColour =
+      video.colour.transfer === undefined ? {} : { transfer: video.colour.transfer };
+  }
+
+  return fields;
+};
+
 /** A file on disk as a version to choose, `lastPlayed` when the caller's progress names it. */
 export const presentVersion = (
   file: Doc<"mediaFiles">,
@@ -97,6 +117,7 @@ export const presentVersion = (
     videoProfile: video?.profile ?? null,
     videoLevel: video?.level ?? null,
     videoBitDepth: video?.bitDepth ?? null,
+    ...dolbyVisionOf(video),
     audioCodec: audio?.codec ?? null,
     audioChannels: audio?.channels ?? null,
     audioTracks: file.probe.audio.length,
@@ -230,6 +251,9 @@ const directPlayFile = (file: Doc<"mediaFiles">): DirectPlayFile => {
             width: video.width,
             height: video.height,
             dynamicRange: dynamicRangeOf(video.hdr),
+            dolbyVision: video.dolbyVision,
+            dolbyVisionRpu: video.dolbyVisionRpu,
+            colour: video.colour,
           },
     audio: audio === undefined ? undefined : { codec: audio.codec, channels: audio.channels },
   };

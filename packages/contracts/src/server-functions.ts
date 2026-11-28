@@ -323,6 +323,10 @@ const CapabilityStatus = Schema.Literals(["unknown", "verified", "unsupported"])
  * - `crashed`: a signal such as SIGSEGV killed ffmpeg as the probe ran.
  * - `inconclusive`: the probe proved nothing, as when it timed out, was stopped, or its device
  *   would not open.
+ * - `vulkan-missing`: a chain on Vulkan was refused because ffmpeg opened no Vulkan device, or its
+ *   device check failed or timed out before naming one.
+ * - `vulkan-not-gpu`: a chain on Vulkan was refused because the device ffmpeg opened is not a
+ *   GPU's: a software one such as llvmpipe, a virtual one, or one of unknown type.
  */
 export const EvidenceReason = Schema.Literals([
   "listed",
@@ -331,6 +335,8 @@ export const EvidenceReason = Schema.Literals([
   "refused",
   "crashed",
   "inconclusive",
+  "vulkan-missing",
+  "vulkan-not-gpu",
 ]);
 
 /** What a capability's latest evidence showed. */

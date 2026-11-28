@@ -10,6 +10,7 @@ import type { DynamicRange } from "@media/contracts/media-playback";
 import { Brand, Data } from "effect";
 
 import type * as MediaConfig from "../media-config.ts";
+import { recipeDigest } from "./recipe-digest.ts";
 
 /** Where frames live: CPU memory or one GPU API's surfaces. A backend adds a member. */
 export type Domain = "cpu" | "qsv" | "vaapi";
@@ -53,12 +54,57 @@ export interface OutputTarget {
 }
 
 /**
+ * What a frame's samples encode: `sdr`; `pq`, HDR10's transfer, which HDR10+ and the base layer of
+ * Dolby Vision 7 and 8.1 share; `hlg`, which Dolby Vision 8.4's base layer shares; or `dovi`, the
+ * IPT-PQ-c2 of Dolby Vision 5, which only the stream's RPU, read picture by picture, reshapes into
+ * colour.
+ */
+export type Signal = "sdr" | "pq" | "hlg" | "dovi";
+
+/** The colour a frame's samples are in, as rows read and write it. */
+export interface Colour {
+  readonly signal: Signal;
+  /** The transfer, as ffprobe names it (`bt709`, `smpte170m`, `smpte2084`); none when unstated. */
+  readonly transfer: string | undefined;
+  /** The primaries, as ffprobe names them (`bt709`, `bt2020`, `smpte170m`); none when unstated. */
+  readonly primaries: string | undefined;
+  /** The matrix, as ffprobe's `color_space` names it (`bt709`, `bt2020nc`); none when unstated. */
+  readonly matrix: string | undefined;
+  readonly range: "limited" | "full";
+  /** Whether the frames carry mastering display metadata, which VA-API's tone map reads. */
+  readonly mastering: "present" | "absent";
+}
+
+/**
+ * SDR BT.709 in limited range with no HDR metadata: the colour every tone map's frames leave in,
+ * and every SDR target's.
+ */
+export const SDR_BT709: Colour = {
+  signal: "sdr",
+  transfer: "bt709",
+  primaries: "bt709",
+  matrix: "bt709",
+  range: "limited",
+  mastering: "absent",
+};
+
+const RANGE_OF_SIGNAL: Readonly<Record<Signal, DynamicRange>> = {
+  sdr: "sdr",
+  pq: "hdr10",
+  hlg: "hlg",
+  dovi: "dolby-vision",
+};
+
+/** The dynamic range the wire names frames of `colour` by. */
+export const dynamicRangeOf = (colour: Colour): DynamicRange => RANGE_OF_SIGNAL[colour.signal];
+
+/**
  * Whether a chain from a source of `colour` to `target` maps HDR to SDR: the target is SDR and the
  * source is not. Each target says it for itself, so one intent may offer an HDR source as HDR to
  * one target and tone-mapped to the next.
  */
-export const toneMapsTo = (colour: DynamicRange, target: OutputTarget): boolean =>
-  colour !== "sdr" && target.colour === "sdr";
+export const toneMapsTo = (colour: Colour, target: OutputTarget): boolean =>
+  colour.signal !== "sdr" && target.colour === "sdr";
 
 /** `codec` at 8-bit SDR, from any encoder and at any size: what probes encode. */
 export const sdrTarget = (codec: OutputCodec): OutputTarget => ({
@@ -78,7 +124,7 @@ export interface Frame {
   readonly memory: Domain;
   /** The render node of the device that holds it; none in CPU memory. */
   readonly device: string | undefined;
-  readonly colour: DynamicRange;
+  readonly colour: Colour;
   /** Bits per component: 8, 10, or 12. */
   readonly depth: number;
   /** The exact layout, such as `yuv420p`, `yuv420p10le`, or, on a GPU, `nv12` and `p010le`. */
@@ -92,6 +138,12 @@ export interface Frame {
 export interface SourceVideo extends Omit<Frame, "memory" | "device"> {
   /** ffprobe's codec name, such as `h264` or `mpeg2video`. */
   readonly codec: string;
+  /**
+   * The colour to encode the source in where no row reads the RPU its own colour needs: for Dolby
+   * Vision RPUs with no record over pictures that state no transfer, the SDR main reads them as;
+   * none for any other source.
+   */
+  readonly withoutRpu?: Colour | undefined;
 }
 
 /** An image subtitle drawn onto the picture, read as frames of its own. */
@@ -195,10 +247,42 @@ export type BuildFeature =
   | `decoder:${string}`
   | `filter:${string}`
   | `hwaccel:${string}`
-  | `decodes:${string}`;
+  | `decodes:${string}`
+  | `option:${string}`;
 
-/** A file each run names for itself that a filter reads: a text subtitle as ASS, and its fonts. */
-export type RunFile = "subtitle" | "fonts";
+/** The build feature of libplacebo's `shader_cache` option, which ffmpeg 7.1's filter lacks. */
+export const SHADER_CACHE_OPTION: BuildFeature = "option:libplacebo:shader_cache";
+
+/**
+ * The file libplacebo keeps the shaders it compiles in, under the data folder (`RunFile` `shaders`),
+ * named for the ffmpeg build (`version`, its first `-version` line), so a build's libplacebo never
+ * reads another's cache: a start that finds its own saves their compiling, about 0.12 s of a first
+ * picture on the Arc A380.
+ */
+export const shaderCacheName = (version: string): string =>
+  `libplacebo-shaders-${recipeDigest([version])}.cache`;
+
+/** Every name a shader cache has had, the current build's and others', and older versions' one. */
+export const SHADER_CACHE_NAMES = /^libplacebo-shaders(?:-[0-9a-f]{16})?\.cache$/u;
+
+/**
+ * The run files that name libplacebo's shader cache (`shaderCacheName`) under `dataDir`, for a build
+ * whose features have the option (`SHADER_CACHE_OPTION`); none for one without, or before the
+ * build is known.
+ */
+export const shaderCacheFiles = (
+  build: { readonly version: string; readonly features: ReadonlySet<BuildFeature> } | undefined,
+  dataDir: string,
+): { readonly shaders?: string } =>
+  build?.features.has(SHADER_CACHE_OPTION) === true
+    ? { shaders: `${dataDir}/${shaderCacheName(build.version)}` }
+    : {};
+
+/**
+ * A file each run names for itself that a filter reads: a text subtitle as ASS, its fonts, and
+ * libplacebo's shader cache.
+ */
+export type RunFile = "subtitle" | "fonts" | "shaders";
 
 /**
  * A named option's value: text, or the path of a file the run names (`RenderOptions.files`). The
@@ -256,6 +340,7 @@ export type ClipName =
   | "hevc-8"
   | "hevc-10"
   | "hevc-pq"
+  | "hevc-pq-bare"
   | "hevc-hlg"
   | "av1-8"
   | "av1-10"
@@ -267,12 +352,15 @@ export type ClipName =
   | "h264-8-gray";
 
 /**
- * What a probe of a subtitle row reads back from its first output picture, since an overlay that
- * runs can still ignore the subtitle's transparency: `blend`, that a canvas of a clear, an opaque,
- * and a half-transparent band lands on the gray clip as each should; `glyph`, that libass drew a
- * glyph of the default font where the probe's script puts it (`probe-clips.ts`).
+ * What a probe reads back from its first output picture, since a row that runs can still draw the
+ * wrong thing: `blend`, that a canvas of a clear, an opaque, and a half-transparent band lands on
+ * the gray clip as each should; `glyph`, that libass drew a glyph of the default font where the
+ * probe's script puts it; `picture-hable` and `picture-bt2390`, that a tone map's picture of the HDR
+ * clip's patches is the CPU's Hable's or libplacebo's BT.2390's own (`probe-clips.ts`). Intel's own
+ * tone maps are not read back: they map by their own curves (shadows crushed, and Quick Sync's HLG
+ * map keeps BT.2020's primaries), which the grid's colour check judges against BT.2390.
  */
-export type Readback = "blend" | "glyph";
+export type Readback = "blend" | "glyph" | "picture-hable" | "picture-bt2390";
 
 /** One variant a row proves ahead of use: the operation, run on frames of a generated clip. */
 export interface ProbeCase<T extends OpName> {
@@ -303,6 +391,58 @@ export interface OpImpl<T extends OpName = OpName> {
   readonly output: (op: OpOf<T>, input: Frame) => Omit<Frame, "device">;
   readonly render: (op: OpOf<T>, input: Frame) => Rendering;
   readonly probes: ReadonlyArray<ProbeCase<T>>;
+  /**
+   * Where the row itself takes its frames and how many moves that makes, which a chain's cost
+   * counts with its moves and the stage summary shows: libplacebo's upload to a Vulkan device and
+   * download back, two moves. None when absent.
+   */
+  readonly transfers?: Transfers;
+  /**
+   * A row that does the same operation as the table prefers it done: a chain using this row costs
+   * more than one using that row while that row can do the step (its key verified, not set aside)
+   * and keeps up (`throughput`), so this one runs where that one cannot.
+   */
+  readonly fallbackFor?: ImplId;
+  /**
+   * The frames a second the row sustained on the Arc A380 for outputs of up to each height, the
+   * lowest of the measured runs and builds, smallest height first: where it falls below
+   * `KEEPS_UP` times the source's frame rate, a row standing in for it (`fallbackFor`) that can do
+   * the step is the cheaper choice. None when the row keeps up at any size.
+   */
+  readonly throughput?: ReadonlyArray<readonly [height: number, framesPerSecond: number]>;
+}
+
+/**
+ * How many times the source's frame rate a row with a measured `throughput` must sustain to be
+ * preferred: enough for a second stream beside the first, and for a restart after a seek to
+ * catch up.
+ */
+const KEEPS_UP = 2.5;
+
+/** The frame rate a source whose rate is unknown is held to, as levels hold it. */
+const UNKNOWN_FRAME_RATE = 60;
+
+/**
+ * Whether `row` keeps up (`KEEPS_UP`) with a source of `frameRate` at an output `height` lines
+ * tall, by the first measured height at or above it, else the tallest. The rate is the source's
+ * as the probe reads it, a variable-rate file's peak (`peakFrameRateOf`); a source of unknown rate
+ * is held to 60 frames a second (`UNKNOWN_FRAME_RATE`).
+ */
+export const keepsUp = (
+  row: { readonly throughput?: OpImpl["throughput"] | undefined },
+  height: number,
+  frameRate: number | undefined,
+): boolean => {
+  if (row.throughput === undefined) return true;
+  const measured = row.throughput.find(([lines]) => lines >= height) ?? row.throughput.at(-1);
+
+  return measured !== undefined && measured[1] >= KEEPS_UP * (frameRate ?? UNKNOWN_FRAME_RATE);
+};
+
+/** The moves a row makes inside itself: to `device` and back, `count` moves in all. */
+interface Transfers {
+  readonly device: string;
+  readonly count: number;
 }
 
 /** What a row does with one operation on one frame. */
@@ -322,6 +462,12 @@ export interface Row {
   /** What the row does with `op` on `input`; undefined for another operation or a refused frame. */
   readonly use: (op: Op, input: Frame) => Use | undefined;
   readonly probes: ReadonlyArray<ProbeCase<OpName>>;
+  /** The moves the row makes inside itself (`OpImpl.transfers`). */
+  readonly transfers: Transfers | undefined;
+  /** The row this one stands in for (`OpImpl.fallbackFor`). */
+  readonly fallbackFor: ImplId | undefined;
+  /** What the row sustains by output height (`OpImpl.throughput`). */
+  readonly throughput: OpImpl["throughput"];
 }
 
 /** `impl` as a table row. */
@@ -348,6 +494,9 @@ export const row = <T extends OpName>(impl: OpImpl<T>): Row => ({
 
     return probe.readback === undefined ? proved : { ...proved, readback: probe.readback };
   }),
+  transfers: impl.transfers,
+  fallbackFor: impl.fallbackFor,
+  throughput: impl.throughput,
 });
 
 /** What the transcoder knows about a GPU domain besides its rows. */
@@ -356,6 +505,13 @@ export interface DomainSpec {
   readonly device: (config: MediaConfig.Interface) => string;
   /** Arguments that open the device and name it for filters, before the input. */
   readonly deviceArgs: (device: string) => ReadonlyArray<string>;
+  /**
+   * Arguments that open the device and a Vulkan device derived from it, which ffmpeg finds by the
+   * render node's DRM device, so it is the same GPU and never a software one, named for filters in
+   * its place: a chain with a row that runs on Vulkan (`Transfers`) opens these, and the renderer
+   * has its uploads and maps name the domain's device.
+   */
+  readonly vulkanArgs: (device: string) => ReadonlyArray<string>;
   /** Components every use of the domain needs. */
   readonly needs: ReadonlyArray<BuildFeature>;
   /**
@@ -367,14 +523,71 @@ export interface DomainSpec {
   readonly filterDurations: "trusted" | "untrusted";
 }
 
-/** Colours a tone map takes. */
-export const HDR_COLOURS: ReadonlySet<DynamicRange> = new Set(["hdr10", "hlg", "dolby-vision"]);
+/**
+ * The transfer a tone map of PQ and HLG frames works from, what changes whether it works; none for
+ * SDR frames and for Dolby Vision's IPT, which only a row that reads the RPU takes.
+ */
+export const toneMapTransfer = (frame: Frame): "pq" | "hlg" | undefined =>
+  frame.colour.signal === "pq" || frame.colour.signal === "hlg" ? frame.colour.signal : undefined;
 
 /**
- * The transfer a tone map works from: PQ for HDR10 and Dolby Vision, whose layers in practice
- * carry PQ, and HLG. It is what changes whether a tone map works.
+ * Dynamic HDR metadata, scene by scene: HDR10+ (SMPTE 2094-40) and HDR Vivid (CUVA 005.1). Every
+ * tone map maps a source as its static HDR10 base, so the CPU's, VA-API's, and libplacebo's rows
+ * remove these before the tone map, where libplacebo would read them (on Apple's HDR10+ sample, up
+ * to 14 luma codes apart at one frame). Quick Sync's fused scale and tone map keep them past its
+ * pass, which hands the driver only static metadata (`hdr10-plus.device.test.ts`).
  */
-export const transferOf = (colour: DynamicRange): "pq" | "hlg" => (colour === "hlg" ? "hlg" : "pq");
+const DYNAMIC_HDR_METADATA = ["DYNAMIC_HDR_PLUS", "DYNAMIC_HDR_VIVID"] as const;
+
+/** Dolby Vision's RPU, parsed and raw. */
+const DOLBY_VISION_METADATA = ["DOVI_METADATA", "DOVI_RPU_BUFFER"] as const;
+
+/**
+ * The side data an SDR stream must not keep, from the frame side data types both builds' `sidedata`
+ * filter knows (PANSCAN, A53_CC, STEREO3D, MATRIXENCODING, DOWNMIX_INFO, REPLAYGAIN, DISPLAYMATRIX,
+ * AFD, MOTION_VECTORS, SKIP_SAMPLES, AUDIO_SERVICE_TYPE, MASTERING_DISPLAY_METADATA, GOP_TIMECODE,
+ * SPHERICAL, CONTENT_LIGHT_LEVEL, ICC_PROFILE, S12M_TIMECODE, DYNAMIC_HDR_PLUS, REGIONS_OF_INTEREST,
+ * VIDEO_ENC_PARAMS, SEI_UNREGISTERED, FILM_GRAIN_PARAMS, DETECTION_BBOXES, DOVI_RPU_BUFFER,
+ * DOVI_METADATA, DYNAMIC_HDR_VIVID, AMBIENT_VIEWING_ENVIRONMENT, VIDEO_HINT, in ffmpeg 7.1 and 9):
+ * every one that describes HDR, the source's colour, or how it was meant to be viewed. HDR10's
+ * mastering display and content light levels, the dynamic metadata, Dolby Vision's RPU, the
+ * ambient viewing environment an iPhone's HLG carries, and an ICC profile of the source's colour.
+ * ffmpeg passes each on from the source's frames, and encoders and muxers write them into the
+ * stream, so an SDR stream would claim what it no longer is.
+ */
+const HDR_METADATA = [
+  "MASTERING_DISPLAY_METADATA",
+  "CONTENT_LIGHT_LEVEL",
+  ...DYNAMIC_HDR_METADATA,
+  ...DOLBY_VISION_METADATA,
+  "AMBIENT_VIEWING_ENVIRONMENT",
+  "ICC_PROFILE",
+] as const;
+
+/** Filters that remove side data of `types` from frames in any memory. */
+const strip = (types: ReadonlyArray<string>): ReadonlyArray<FilterCall> =>
+  types.map((type) => filter("sidedata", ["mode", "delete"], ["type", type]));
+
+/** Filters that remove `HDR_METADATA` from frames in any memory. */
+export const STRIP_HDR_METADATA: ReadonlyArray<FilterCall> = strip(HDR_METADATA);
+
+/** Filters that remove `DYNAMIC_HDR_METADATA`, which a tone map must not read. */
+export const STRIP_DYNAMIC_HDR_METADATA: ReadonlyArray<FilterCall> = strip(DYNAMIC_HDR_METADATA);
+
+/** Filters that remove Dolby Vision's RPU, which only a map of Dolby Vision's IPT may read. */
+export const STRIP_DOLBY_VISION_METADATA: ReadonlyArray<FilterCall> = strip(DOLBY_VISION_METADATA);
+
+/**
+ * Tags frames SDR BT.709 in limited range, whatever a filter before left on them, so encoders and
+ * libass, which reads the matrix to draw text in, see what the samples are.
+ */
+export const TAG_SDR_BT709: FilterCall = filter(
+  "setparams",
+  ["color_primaries", "bt709"],
+  ["color_trc", "bt709"],
+  ["colorspace", "bt709"],
+  ["range", "tv"],
+);
 
 /** The GPU surface layout frames of `depth` bits use: NV12 for 8 bits, P010 above. */
 export const surfaceFormat = (depth: number): "nv12" | "p010le" => (depth > 8 ? "p010le" : "nv12");
@@ -461,7 +674,7 @@ export const PROBE_IMAGE_SUBTITLE: SubtitleInput = {
   frame: {
     memory: "cpu",
     device: undefined,
-    colour: "sdr",
+    colour: SDR_BT709,
     depth: 8,
     pixelFormat: "bgra",
     scan: "progressive",

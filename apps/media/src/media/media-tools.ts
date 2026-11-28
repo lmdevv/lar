@@ -1,3 +1,5 @@
+import { join } from "node:path";
+
 import { Context, Duration, Effect, Layer, type Scope, Schema } from "effect";
 
 import * as MediaConfig from "../media-config.ts";
@@ -71,8 +73,9 @@ export interface Interface {
     options?: RunOptions,
   ) => Effect.Effect<string, MediaToolFailed>;
   /**
-   * Runs ffmpeg to completion and returns the start of what it logged to standard error, paths
-   * replaced, such as the driver a hardware device opened with; times out as `ffprobe` does.
+   * Runs ffmpeg to completion and returns the start of what it logged to standard error (16 KiB),
+   * paths replaced, such as the driver a hardware device opened with or the Vulkan device it picked;
+   * times out as `ffprobe` does.
    */
   readonly ffmpegLog: (
     args: ReadonlyArray<string>,
@@ -105,6 +108,12 @@ const STDERR_TAIL = 4096;
 const STDERR_HEAD = 2048;
 
 /**
+ * How much of standard error's start `ffmpegLog` returns: enough for a verbose log of opening
+ * VA-API, Quick Sync, and a Vulkan device derived from them, as far as the Vulkan device it picked.
+ */
+const LOG_HEAD = 16_384;
+
+/**
  * Starts a tool so it dies with the server, even by SIGKILL. util-linux `setpriv` sets the
  * parent-death signal, then a shell checks its parent is still the server, since a server that
  * died before the signal was set sends none, and becomes the tool. Each step keeps the pid. The
@@ -129,10 +138,11 @@ const pathsIn = (args: ReadonlyArray<string>): ReadonlyArray<string> =>
   args.filter((arg) => arg.startsWith("/") && arg.length > 1);
 
 /**
- * Variables ffmpeg and ffprobe may see: where programs live, time and locale, where VA-API
- * drivers and the oneVPL runtime are (Quick Sync), and the fonts libass finds (`FONTCONFIG_FILE`,
- * which the NixOS module sets). Everything else stays out, above all the Convex admin key and the
- * service's credentials, so a crafted file that exploits a decoder finds nothing to steal.
+ * Variables ffmpeg and ffprobe may see from the service's own: where programs live, time and
+ * locale, where VA-API drivers and the oneVPL runtime are (Quick Sync), and the fonts libass finds
+ * (`FONTCONFIG_FILE`, which the NixOS module sets); the service adds where Mesa keeps compiled
+ * shaders. Everything else stays out, above all the Convex admin key and the service's
+ * credentials, so a crafted file that exploits a decoder finds nothing to steal.
  */
 const TOOL_ENVIRONMENT = [
   "PATH",
@@ -158,15 +168,28 @@ export const toolEnvironment = (
     }),
   );
 
+/** How much of the data folder Mesa's drivers may fill with the shaders they compile. */
+const MESA_SHADER_CACHE_MAX_SIZE = "64M";
+
 const make = Effect.gen(function* () {
   const config = yield* MediaConfig.Service;
-  const env = toolEnvironment(process.env);
+
+  // Mesa's drivers keep the shaders they compile for libplacebo's Vulkan device under the data
+  // folder, bounded, so a start skips the driver's compile on a build whose libplacebo keeps no
+  // cache of its own (the image's ffmpeg 7.1). Mesa names each entry by its own build and the
+  // device, so another driver never reads one.
+  const env = {
+    ...toolEnvironment(process.env),
+    MESA_SHADER_CACHE_DIR: join(config.dataDir, "mesa-shader-cache"),
+    MESA_SHADER_CACHE_MAX_SIZE,
+  };
 
   const spawn = Effect.fnUntraced(function* (
     tool: "ffmpeg" | "ffprobe",
     args: ReadonlyArray<string>,
     background: boolean = false,
     piped: { readonly onStdout: ((text: string) => void) | undefined } | null = null,
+    headBytes: number = STDERR_HEAD,
   ) {
     const failed = (
       exitCode: number | null,
@@ -182,7 +205,7 @@ const make = Effect.gen(function* () {
       env,
       background,
       stderrTail: STDERR_TAIL,
-      stderrHead: STDERR_HEAD,
+      stderrHead: headBytes,
       stderrRedactions: pathsIn(args),
       stopSignal: "SIGKILL",
       forceKillAfter: "2 seconds",
@@ -244,7 +267,14 @@ const make = Effect.gen(function* () {
       args: ReadonlyArray<string>,
       options: RunOptions = {},
     ) {
-      const running = yield* spawn(tool, args, background);
+      const running = yield* spawn(
+        tool,
+        args,
+        background,
+        null,
+        read === "stderr" ? LOG_HEAD : STDERR_HEAD,
+      );
+
       const timeout = options.timeout ?? (background ? undefined : config.probeTimeout);
 
       const finished =

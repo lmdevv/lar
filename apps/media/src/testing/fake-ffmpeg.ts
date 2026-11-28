@@ -2,6 +2,8 @@ import { chmod, mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
+import { expectedPicture } from "../playback/probe-clips.ts";
+
 /** How the stand-in misbehaves. */
 export interface FakeFfmpegBehavior {
   /**
@@ -47,6 +49,18 @@ export interface FakeFfmpegBehavior {
   readonly hlsFailsAfterFirstFragment?: true;
   /** The filter list lacks `zscale` and `tonemap`, as a build without libzimg would. */
   readonly withoutCpuToneMap?: true;
+  /**
+   * The filter list names libplacebo, and the stand-in plays its tone map in software as a format
+   * conversion to NV12, as on a GPU whose Vulkan the probes prove; a probe that reads libplacebo's
+   * picture of an HDR clip back gets the picture libplacebo draws (`expectedPicture`).
+   */
+  readonly withPlacebo?: true;
+  /**
+   * The Vulkan device a run that opens one names, as ffmpeg logs its pick: `Stand-in GPU
+   * (discrete)` unless given, such as `llvmpipe (LLVM 21.1.8, 256 bits) (software)`; null names
+   * none, as when ffmpeg finds no Vulkan device.
+   */
+  readonly vulkanDevice?: string | null;
   /** Runs these rules pick fail, hang, or start late, as a broken or slow stage would. */
   readonly rules?: ReadonlyArray<RunRule>;
   /**
@@ -68,7 +82,9 @@ export interface FakeFfmpegBehavior {
  * `afterFragments`, a matching HLS run first writes its init segment and that many fragments, then
  * writes `stderr` and exits with status 1, as a stage that fails partway through would. A rule
  * with `armedBy` applies only once a rule that `arm`s that name has matched, so a probe can pass at
- * start and fail after a stream's failure; `limit` caps how many runs a rule matches.
+ * start and fail after a stream's failure; `limit` caps how many runs a rule matches. In `stderr`,
+ * `{Parsed:<filter>}` names the run's first `<filter>` as ffmpeg's log does (`Parsed_<filter>_<n>`,
+ * `n` its place in the graph).
  */
 export interface RunRule {
   readonly token: string;
@@ -84,6 +100,16 @@ export interface RunRule {
   readonly limit?: number;
   readonly afterFragments?: number;
 }
+
+/** libplacebo's pictures of the PQ and HLG clips, base64, which the stand-in writes for its probes. */
+const PLACEBO_PICTURES: Readonly<Record<string, string>> = Object.fromEntries(
+  (["pq", "hlg"] as const).map((signal) => [
+    signal,
+    Buffer.from(expectedPicture("picture-bt2390", `hevc-${signal}`) ?? new Uint8Array()).toString(
+      "base64",
+    ),
+  ]),
+);
 
 /** Options that open or use a GPU, dropped with their values when the stand-in plays the GPU. */
 const GPU_ONLY = [
@@ -136,17 +162,40 @@ ${dyingWithParent(realFfmpeg)}
 
 const behavior = ${JSON.stringify(behavior)};
 const gpuOnly = new Set(${JSON.stringify(GPU_ONLY)});
+const PLACEBO_PICTURES = ${JSON.stringify(PLACEBO_PICTURES)};
 const here = dirname(process.argv[1] ?? "");
 const asked = process.argv.slice(2);
 let args = asked;
 const hls = args.includes("hls");
 const probe = args.includes("-progress") && (args.includes("null") || args.includes("rawvideo"));
 
+// A run that opens a Vulkan device names the one it picked, as ffmpeg does at the verbose level,
+// after the 4 KiB or so ffmpeg 7.1 logs opening VA-API, Quick Sync, and Vulkan's layers first.
+if (asked.some((arg, index) => asked[index - 1] === "-init_hw_device" && arg.startsWith("vulkan="))) {
+  process.stderr.write(
+    "[AVHWDeviceContext @ 0x1] Using instance extension VK_KHR_portability_enumeration\\n".repeat(64) +
+      (behavior.vulkanDevice === null
+        ? ""
+        : "[AVHWDeviceContext @ 0x1] Device 0 selected: " +
+          (behavior.vulkanDevice ?? "Stand-in GPU (discrete)") +
+          " (0x1)\\n"),
+  );
+}
+
 if (behavior.logInvocations === true) {
   appendFileSync(join(here, "invocations.jsonl"), JSON.stringify(asked) + "\\n");
 }
 
 let failsPartway;
+
+// The graph's filters in the order ffmpeg names them, labels left out, so a rule's stderr can name
+// one as its log does.
+const graphText = asked[asked.findIndex((arg) => arg === "-vf" || arg === "-filter_complex") + 1] ?? "";
+const graphFilters = graphText
+  .split(/[;,]/)
+  .map((part) => part.replace(/^(\\[[^\\]]*\\])+/, "").split("=")[0].replace(/\\[[^\\]]*\\]$/, ""));
+const parsedNames = (text) =>
+  text?.replace(/\\{Parsed:([a-z0-9_]+)\\}/g, (_, name) => "Parsed_" + name + "_" + graphFilters.indexOf(name));
 
 for (const [index, rule] of (behavior.rules ?? []).entries()) {
   const runs = rule.runs === "any" || (rule.runs === "hls" ? hls : probe);
@@ -162,7 +211,7 @@ for (const [index, rule] of (behavior.rules ?? []).entries()) {
       break;
     }
     if (rule.delayMs !== undefined) await new Promise((resolve) => setTimeout(resolve, rule.delayMs));
-    const stderr = rule.stderrFrom === undefined ? rule.stderr : readFileSync(join(here, rule.stderrFrom), "utf8");
+    const stderr = rule.stderrFrom === undefined ? parsedNames(rule.stderr) : readFileSync(join(here, rule.stderrFrom), "utf8");
     if (stderr !== undefined) process.stderr.write(stderr + "\\n");
     // A core size limit of 1 makes Linux skip the core dump, which a dump collector such as
     // systemd-coredump would otherwise take seconds to write before the run ends.
@@ -214,6 +263,7 @@ const graphInSoftware = (text) =>
     .replace(/vpp_qsv=([^,;\\[]*)/g, (_, options) => inSoftware(optionsOf(options)))
     .replace(/scale_vaapi=([^,;\\[]*)/g, (_, options) => inSoftware(optionsOf(options)))
     .replace(/tonemap_vaapi=[^,;\\[]*/g, "format=nv12")
+    .replace(/libplacebo=[^,;\\[]*/g, "format=nv12")
     .replace(/deinterlace_vaapi=[^,;\\[]*/g, SOFTWARE_DEINTERLACE)
     .replace(/overlay_(?:qsv|vaapi)=(?:\\\\.|[^,;\\[\\\\])*/g, "overlay=eof_action=pass:repeatlast=0")
     .replace(/hwupload(=[^,;\\[]*)?/g, "null")
@@ -248,7 +298,8 @@ const qsv =
     behavior.qsvFailsAfterFirstFragmentBefore !== undefined);
 const failsLater = qsv && behavior.qsvFailsAfterSeconds !== undefined;
 
-// Listings name the GPU components the stand-in plays, whatever the real build has.
+// Listings name the GPU components the stand-in plays, whatever the real build has. It plays no
+// Vulkan device, so they never name libplacebo, whose rows need one, though the build has it.
 const emulated = {
   "-hwaccels": "qsv\\nvaapi\\n",
   "-filters": [
@@ -278,11 +329,18 @@ if (listing !== undefined) {
   const listed = run(args, { encoding: "utf8" });
   const lines = (listed.stdout + emulated[listing]).split("\\n");
 
+  // With libplacebo played, the listing names it whatever the build has; otherwise it never does.
+  const hidden =
+    behavior.withoutCpuToneMap === true
+      ? /\\s(zscale|tonemap|libplacebo)\\s/
+      : /\\slibplacebo\\s/;
+  const shown =
+    listing === "-filters" && behavior.withPlacebo === true
+      ? " .. libplacebo        V->V       played in software\\n"
+      : "";
+
   process.stdout.write(
-    (behavior.withoutCpuToneMap === true && listing === "-filters"
-      ? lines.filter((line) => !/\\s(zscale|tonemap)\\s/.test(line))
-      : lines
-    ).join("\\n"),
+    (listing === "-filters" ? lines.filter((line) => !hidden.test(line)) : lines).join("\\n") + shown,
   );
   process.exit(listed.status ?? 1);
 }
@@ -353,7 +411,7 @@ if (stalls || failsAfterFirst || failsPartway !== undefined) {
 
   if (status !== 0) process.exit(status);
   if (failsPartway !== undefined) {
-    process.stderr.write((failsPartway.stderr ?? "Conversion failed!") + "\\n");
+    process.stderr.write((parsedNames(failsPartway.stderr) ?? "Conversion failed!") + "\\n");
     process.exit(1);
   }
   if (failsAfterFirst) process.exit(1);
@@ -375,6 +433,20 @@ if (stalls || failsAfterFirst || failsPartway !== undefined) {
   })();
   const result = run(args, { stdio: piped ? ["inherit", "inherit", "inherit", 3] : "inherit" });
   const readback = args.at(-1) ?? "";
+
+  // libplacebo's picture of the HDR clips, which a probe judges, as the real filter draws it.
+  const clipped = /hevc-(pq|hlg)-[0-9a-f]{16}\\.mkv$/.exec(asked.find((arg) => arg.endsWith(".mkv")) ?? "");
+
+  if (
+    probe &&
+    behavior.withPlacebo === true &&
+    clipped !== null &&
+    asked.join(" ").includes("libplacebo=") &&
+    args.includes("rgb24") &&
+    existsSync(readback)
+  ) {
+    writeFileSync(readback, Buffer.from(PLACEBO_PICTURES[clipped[1]] ?? "", "base64"));
+  }
 
   if (
     probe &&
