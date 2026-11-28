@@ -716,8 +716,13 @@ describe.skipIf(!hasFfmpeg)("TranscodeCapabilities", () => {
     );
   });
 
+  // The service bounds each of its runs by this one timeout: the device check, the clip's encode
+  // and frame count, and the prerequisite probes as much as the hanging one. Long enough for
+  // those on a loaded machine (a second was not, under the sandbox at a quarter of a CPU), only the
+  // tone map's probe, which never ends, reaches it. The probe runs on past the negotiation's
+  // budget, so the test waits for its evidence rather than racing that budget.
   layer(
-    servicesOf(hanging, {}, Duration.seconds(1)),
+    servicesOf(hanging, {}, Duration.seconds(10)),
     live,
   )((it) => {
     it.effect(
@@ -726,7 +731,14 @@ describe.skipIf(!hasFfmpeg)("TranscodeCapabilities", () => {
         Effect.gen(function* () {
           const capabilities = yield* TranscodeCapabilities.Service;
           const snapshot = yield* capabilities.resolve(request(HDR));
-          const known = Inventory.capabilityOf(yield* capabilities.inventory, TONE_MAP_QSV);
+
+          const known = yield* capabilities.inventory.pipe(
+            Effect.map((inventory) => Inventory.capabilityOf(inventory, TONE_MAP_QSV)),
+            Effect.repeat({
+              schedule: Schedule.spaced("200 millis"),
+              until: (capability) => capability.evidence.length > 0,
+            }),
+          );
 
           assert.strictEqual(known.status, "unknown");
           assert.deepStrictEqual(
@@ -738,7 +750,8 @@ describe.skipIf(!hasFfmpeg)("TranscodeCapabilities", () => {
           assert.isFalse(snapshot.verified.has(TONE_MAP_QSV));
           assert.isTrue(Result.isSuccess(planVideo(HDR, INTENT, snapshot)));
         }),
-      60_000,
+      // At a tenth of a CPU under the sandbox this takes 140 s; on an idle machine, 12 s.
+      240_000,
     );
   });
 
