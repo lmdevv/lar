@@ -1750,6 +1750,9 @@ describe("DownloadEngine", () => {
 
       await service.holdAt(5 * 1024 ** 2);
       engine.setForeground(false);
+
+      // The rest is asked for while the first piece is still in flight.
+      await vi.waitFor(() => expect(since(service, 0).ranges).toHaveLength(2));
       service.release();
       await ready(engine);
 

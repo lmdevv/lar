@@ -71,6 +71,7 @@ export const readyMediaService = async (
     at: number,
     to: number,
     record: VideoRequest,
+    closed: Promise<unknown>,
   ): Promise<void> => {
     if (at > to || response.destroyed) {
       response.end();
@@ -82,9 +83,9 @@ export const readyMediaService = async (
 
     if (held !== null && at >= held.offset) {
       held.reached();
-      await Promise.race([held.released, once(response, "close")]);
+      await Promise.race([held.released, closed]);
 
-      return send(response, bytes, at, to, record);
+      return send(response, bytes, at, to, record, closed);
     }
 
     const end = Math.min(to + 1, at + WRITE_BYTES, held === null ? Infinity : held.offset);
@@ -92,9 +93,9 @@ export const readyMediaService = async (
 
     record.bytes += end - at;
 
-    if (!flushed) await Promise.race([once(response, "drain"), once(response, "close")]);
+    if (!flushed) await Promise.race([once(response, "drain"), closed]);
 
-    return send(response, bytes, end, to, record);
+    return send(response, bytes, end, to, record, closed);
   };
 
   const server = createServer((request, response) => {
@@ -171,7 +172,14 @@ export const readyMediaService = async (
       return;
     }
 
-    void send(response, bytes, partial ? from : 0, partial ? last : bytes.length - 1, record);
+    void send(
+      response,
+      bytes,
+      partial ? from : 0,
+      partial ? last : bytes.length - 1,
+      record,
+      once(response, "close"),
+    );
   });
 
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
