@@ -169,7 +169,13 @@ Old movies' Convex project, its SDK client, and its command registry were delete
   and what it read against what it needed. The probes' generated clips and libplacebo's shader
   cache are named by what made them (the clip's recipe and the ffmpeg build), written under a
   name of their own and renamed once whole, and a start removes what no current recipe or build
-  names: a probe is only ever judged on a clip the running code made.
+  names: a probe is only ever judged on a clip the running code made. Two services with different
+  ffmpeg builds on one data folder remove each other's clips at each start and make their own again.
+  A clip that cannot be made, or decodes short of its pictures and is dropped, is logged
+  (`clip_unusable`) and leaves the code `clip-not-made` or `clip-short` on each key a probe on it
+  would have proven, which stays unknown until a later probe; at the default probe timeout a clip
+  has four minutes to be made, so a loaded start-up reaches this only where the build, its encoder,
+  or the disk cannot make the clip, not by being slow.
   It takes frames in CPU memory and uploads and downloads them itself (two transfers the plan's cost
   counts); a mapped hand-over fails on ffmpeg 9 (`VK_ERROR_OUT_OF_DEVICE_MEMORY` creating the image)
   and draws solid green on the image's 7.1. On builds whose libplacebo

@@ -43,6 +43,8 @@ export const transcodingReport = v.object({
         v.literal("inconclusive"),
         v.literal("vulkan-missing"),
         v.literal("vulkan-not-gpu"),
+        v.literal("clip-not-made"),
+        v.literal("clip-short"),
         v.null(),
       ),
       quarantineEndsAt: v.union(v.number(), v.literal("restart"), v.null()),

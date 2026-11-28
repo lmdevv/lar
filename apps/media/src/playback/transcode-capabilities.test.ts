@@ -424,6 +424,31 @@ const blankPlacebo = await writeFakeFfmpeg({
   logInvocations: true,
 });
 
+/** Making the HDR clips fails, as a build or a disk that cannot write them would. */
+const clipNotMade = await writeFakeFfmpeg({
+  rules: [{ token: "hevc-pq.", runs: "any", exitCode: 1, stderr: "Unknown encoder 'libx265'" }],
+});
+
+/** Making the HDR clips exits cleanly but writes none of their pictures. */
+const clipShort = await writeFakeFfmpeg({
+  rules: [{ token: "hevc-pq.", runs: "any", exitCode: 0 }],
+});
+
+/** The clips the services here could not use, as they logged them: clip, code, and detail. */
+const unusableClips: Array<readonly [string, string, string]> = [];
+
+const clipLogs = Logger.layer(
+  [
+    Logger.map(Logger.formatStructured, (record) => {
+      if (record.message !== "TranscodeCapabilities.clip_unusable") return;
+      const { clip, code, detail } = record.annotations;
+
+      unusableClips.push([String(clip), String(code), String(detail)]);
+    }),
+  ],
+  { mergeWithExisting: true },
+);
+
 /** A refusal a service logged: its annotations. */
 interface LoggedRefusal {
   readonly key: string;
@@ -691,6 +716,59 @@ describe.skipIf(!hasFfmpeg)("TranscodeCapabilities", () => {
       240_000,
     );
   });
+
+  for (const [code, ffmpeg, as] of [
+    ["clip-not-made", clipNotMade, "could not be made"],
+    ["clip-short", clipShort, "decoded short and was dropped"],
+  ] as const) {
+    layer(
+      servicesOf(ffmpeg).pipe(Layer.provideMerge(clipLogs)),
+      live,
+    )((it) => {
+      it.effect(
+        `leaves \`${code}\` on each key a probe on a clip that ${as} would prove, and logs it`,
+        () =>
+          Effect.gen(function* () {
+            const capabilities = yield* TranscodeCapabilities.Service;
+
+            yield* capabilities.resolve(request(HDR));
+            const known = yield* capabilities.inventory;
+            const at = yield* Clock.currentTimeMillis;
+
+            const coded = transcodingReport(known, at).capabilities.filter(
+              (capability) => capability.reason === code,
+            );
+
+            const outcomes = [...known.capabilities.values()].flatMap((capability) => {
+              const [latest] = capability.evidence;
+
+              return coded.some(({ key }) => key === capability.key) &&
+                latest !== undefined &&
+                Inventory.Evidence.$is("Probe")(latest)
+                ? [latest.outcome]
+                : [];
+            });
+
+            // The HDR clip's keys stay unknown, saying why; the service logged the clip it dropped.
+            assert.isNotEmpty(coded);
+            assert.deepStrictEqual(
+              [...new Set(coded.map((capability) => capability.status))],
+              ["unknown"],
+            );
+            assert.deepStrictEqual([...new Set(outcomes)], ["inconclusive"]);
+            assert.deepStrictEqual(
+              [
+                ...new Set(
+                  unusableClips.flatMap(([clip, logged]) => (logged === code ? [clip] : [])),
+                ),
+              ],
+              ["hevc-pq"],
+            );
+          }),
+        120_000,
+      );
+    });
+  }
 
   layer(
     servicesOf(blankPlacebo).pipe(Layer.provideMerge(refusalLogs)),
