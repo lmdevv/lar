@@ -363,8 +363,7 @@ describe("an album's page", () => {
           yield* until(() => answered(albumState(music, a)));
           expect(pageOfA.draws()).toBe("answer a");
 
-          // B from A's page, such as from the artist's album rail: B's card while A's answer is
-          // held.
+          // B from a page over A's, such as its artist's album rail, while A's answer is held.
           handoffs.album.pressing(albumCard("b"));
           const pageOfB = openAlbumPage(music, handoffs, b);
 
