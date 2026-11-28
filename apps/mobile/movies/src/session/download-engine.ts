@@ -1513,6 +1513,8 @@ export class DownloadEngine {
       unwatch();
       cancelFlights(active);
       active.lease = null;
+      // A stop loses the piece in flight: the row shows only what the partial file kept.
+      this.#dispatch(DownloadEvent.Received({ id: queued.id, bytes: active.kept }));
     }
   }
 

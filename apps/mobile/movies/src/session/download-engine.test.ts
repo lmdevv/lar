@@ -1768,9 +1768,15 @@ describe("DownloadEngine", () => {
       const { service, engine } = await downloading();
 
       engine.setSettings({ wifiOnly: true });
-      await service.holdAt(PIECE_BYTES + 1024);
+      await service.holdAt(PIECE_BYTES + 1024 ** 2);
+      await vi.waitFor(() =>
+        expect(engine.getSnapshot().store.downloads[0]?.receivedBytes).toBeGreaterThan(PIECE_BYTES),
+      );
       engine.setNetwork({ connected: true, wifi: false });
       await vi.waitFor(() => expect(listed(engine)).toStrictEqual([`${dune}:waitingForWifi`]));
+      await vi.waitFor(() =>
+        expect(engine.getSnapshot().store.downloads[0]?.receivedBytes).toBe(PIECE_BYTES),
+      );
       service.release();
 
       const after = service.requests.length;
