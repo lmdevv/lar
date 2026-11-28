@@ -129,7 +129,10 @@ const videoStream = v.object({
   colour: v.optional(videoColour),
   /** Present for a Dolby Vision stream scanned since its configuration was read. */
   dolbyVision: v.optional(dolbyVision),
-  /** Present when the stream's first picture carries a Dolby Vision RPU. */
+  /**
+   * Whether the stream's first decodable picture carries a Dolby Vision RPU. Absent where that is
+   * not known, and for a file last scanned before it was read.
+   */
   dolbyVisionRpu: v.optional(v.boolean()),
 });
 

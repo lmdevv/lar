@@ -532,7 +532,6 @@ const make = Effect.gen(function* () {
     return identity;
   });
 
-  /** Reads the build's listings; none when one failed, which records nothing. */
   /**
    * Removes what an earlier version or another build saved and no recipe of build `version` names:
    * clips under any other name, in the clip folder, and libplacebo shader caches of other builds.
@@ -572,6 +571,7 @@ const make = Effect.gen(function* () {
     }
   });
 
+  /** Reads the build's listings; none when one failed, which records nothing. */
   const listBuild = Effect.gen(function* () {
     const listed = yield* Effect.all([
       tools.ffmpeg(["-hide_banner", "-version"]),
