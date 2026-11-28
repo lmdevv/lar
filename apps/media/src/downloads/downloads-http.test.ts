@@ -36,12 +36,13 @@ const probesHang = await writeFakeFfmpeg({
 
 /**
  * Quick Sync's HEVC probe answers after four seconds, later than a negotiation waits, and every MP4
- * waits fifteen seconds before it starts, so a download is still running once that probe passed.
+ * waits for a file named `released` beside the stand-in before it starts, so a download is still
+ * waiting once that probe passed, however long warmup took to reach it.
  */
 const lateHevcProbe = await writeFakeFfmpeg({
   rules: [
     { token: "hevc_qsv", runs: "probe", delayMs: 4000 },
-    { token: "+faststart", runs: "any", delayMs: 15_000 },
+    { token: "+faststart", runs: "any", untilFile: "released" },
   ],
   logInvocations: true,
 });
@@ -574,6 +575,7 @@ describe.skipIf(!hasFfmpeg)("a download polled while Quick Sync's evidence chang
           const { library } = yield* FixtureWorkspace.Service;
           const capabilities = yield* TranscodeCapabilities.Service;
           const fs = yield* FileSystem.FileSystem;
+          const path = yield* Path.Path;
           const fileId = server.fileId("movies", library.directMovie);
           const token = signTestToken({ fid: fileId, sid: "download-evidence", pur: "download" });
           const poll = { token, capabilities: tinyScreen, quality: "standard" } as const;
@@ -597,6 +599,8 @@ describe.skipIf(!hasFfmpeg)("a download polled while Quick Sync's evidence chang
             Predicate.isTagged(second, "Preparing"),
             "the same job, still waiting to start",
           );
+
+          yield* fs.writeFileString(path.join(path.dirname(lateHevcProbe), "released"), "");
 
           const { ready } = yield* untilReady(poll);
 

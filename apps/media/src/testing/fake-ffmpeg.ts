@@ -76,7 +76,9 @@ export interface FakeFfmpegBehavior {
  * A rule for runs whose arguments, as the service wrote them, contain `token`. `runs` picks HLS
  * runs, capability probes (`-progress` into the null output), or any run. A matching run waits
  * `delayMs`, then writes `stderr` if given, or the text of the file `stderrFrom` names beside the
- * stand-in as it is when the run starts; then with `signal` it is killed by that signal, with
+ * stand-in as it is when the run starts; with `untilFile` it first waits until a file of that name
+ * exists beside the stand-in, so a test holds a run for as long as it needs; then with `signal` it
+ * is killed by that signal, with
  * `hang` it never exits until killed, with `exitCode` it exits with that status, with `stderr` or
  * `stderrFrom` alone it exits with status 1, and otherwise it runs as usual. With
  * `afterFragments`, a matching HLS run first writes its init segment and that many fragments, then
@@ -95,6 +97,7 @@ export interface RunRule {
   readonly exitCode?: number;
   readonly hang?: true;
   readonly delayMs?: number;
+  readonly untilFile?: string;
   readonly arm?: string;
   readonly armedBy?: string;
   readonly limit?: number;
@@ -211,6 +214,9 @@ for (const [index, rule] of (behavior.rules ?? []).entries()) {
       break;
     }
     if (rule.delayMs !== undefined) await new Promise((resolve) => setTimeout(resolve, rule.delayMs));
+    while (rule.untilFile !== undefined && !existsSync(join(here, rule.untilFile))) {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
     const stderr = rule.stderrFrom === undefined ? parsedNames(rule.stderr) : readFileSync(join(here, rule.stderrFrom), "utf8");
     if (stderr !== undefined) process.stderr.write(stderr + "\\n");
     // A core size limit of 1 makes Linux skip the core dump, which a dump collector such as
