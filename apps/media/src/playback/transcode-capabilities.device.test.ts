@@ -1,6 +1,6 @@
 import { NodeServices } from "@effect/platform-node";
 import { assert, describe, layer } from "@effect/vitest";
-import { Clock, Console, Duration, Effect, FileSystem, Layer, Path, Result } from "effect";
+import { Clock, Console, Duration, Effect, FileSystem, Layer, Option, Path, Result } from "effect";
 
 import { MediaFileId } from "@media/contracts/ids";
 
@@ -9,7 +9,7 @@ import { qsvUsable, vaapiUsable } from "../testing/fixture-library.ts";
 import * as FixtureWorkspace from "../testing/fixture-workspace.ts";
 import { testConfigLayer } from "../testing/test-config.ts";
 import * as Inventory from "./capability-inventory.ts";
-import { PROBE_CLIPS, PROBE_SCRIPT } from "./probe-clips.ts";
+import { clipFileName, PROBE_CLIPS, PROBE_SCRIPT } from "./probe-clips.ts";
 import * as TranscodeCapabilities from "./transcode-capabilities.ts";
 import {
   type CapabilitySnapshot,
@@ -326,7 +326,12 @@ describe.runIf(hasQsv || hasVaapi)("TranscodeCapabilities on this machine's GPU"
                 workspace.root,
                 "capabilities",
                 "transcode-probes",
-                `${chain.clip}.mkv`,
+                clipFileName(
+                  chain.clip,
+                  inventory.build.pipe(
+                    Option.match({ onNone: () => "", onSome: (build) => build.version }),
+                  ),
+                ),
               );
 
               const script = path.join(workspace.root, "probe-script.ass");

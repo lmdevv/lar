@@ -120,8 +120,8 @@ const toneMapCpu: OpImpl<"ToneMap"> = {
     ],
   }),
   probes: [
-    { op: Op.ToneMap(), clip: "hevc-pq", runs: 1, readback: "picture" },
-    { op: Op.ToneMap(), clip: "hevc-hlg", runs: 1, readback: "picture" },
+    { op: Op.ToneMap(), clip: "hevc-pq", runs: 1, readback: "picture-hable" },
+    { op: Op.ToneMap(), clip: "hevc-hlg", runs: 1, readback: "picture-hable" },
   ],
 };
 

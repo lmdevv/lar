@@ -235,10 +235,10 @@ const evidenceOf = (capability: Capability): Shown => {
       checkedAt: EpochMillis.make(at),
       reason: present ? "listed" : "not-listed",
     }),
-    Probe: ({ at, outcome }): Shown => ({
+    Probe: ({ at, outcome, vulkan }): Shown => ({
       source: "probe",
       checkedAt: EpochMillis.make(at),
-      reason: PROBE_REASONS[outcome],
+      reason: vulkan ?? PROBE_REASONS[outcome],
     }),
   });
 };

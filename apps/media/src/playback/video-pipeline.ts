@@ -557,17 +557,45 @@ const canDo = (entry: Row, step: Step, snapshot: CapabilitySnapshot): boolean =>
   return bound && snapshot.verified.has(capabilityKey(entry.id, use.variant));
 };
 
+/** The GPU domain a chain runs in, none for a chain wholly on the CPU. */
+const gpuDomainOf = (steps: ReadonlyArray<Step>): GpuDomain | undefined => {
+  for (const step of steps) if (step.on !== "cpu") return step.on;
+
+  return undefined;
+};
+
 /**
- * Why `step`, run by a fallback row, does not run the row it stands in for (`InsteadReason`); none
- * for a step whose row stands in for nothing.
+ * The row the table prefers for `step` in a chain on GPU domain `domain`: the row a fallback row
+ * stands in for, or, for a step on the CPU, the domain's first row that stands in for none and
+ * does the step's operation on its frames; none for any other step.
+ */
+const preferredFor = (step: Step, domain: GpuDomain | undefined): Row | undefined => {
+  const entry = rowById.get(step.impl);
+
+  if (entry?.fallbackFor !== undefined) return rowById.get(entry.fallbackFor);
+
+  if (entry?.on !== "cpu" || domain === undefined) return undefined;
+
+  return VIDEO_OPS.find(
+    (row) =>
+      row.on === domain &&
+      row.fallbackFor === undefined &&
+      row.use(step.op, step.input) !== undefined,
+  );
+};
+
+/**
+ * Why `step` does not run the row the table prefers for it in a chain on GPU domain `domain`
+ * (`preferredFor`, `InsteadReason`); none for a step that runs its preferred row.
  */
 const insteadOf = (
   step: Step,
+  domain: GpuDomain | undefined,
   snapshot: CapabilitySnapshot,
   frameRate: number | undefined,
 ): Omit<Instead, "step"> | undefined => {
-  const preferredId = rowById.get(step.impl)?.fallbackFor;
-  const preferred = preferredId === undefined ? undefined : rowById.get(preferredId);
+  const preferred = preferredFor(step, domain);
+  const preferredId = preferred?.id;
 
   if (preferredId === undefined || preferred === undefined) return undefined;
 
@@ -732,7 +760,7 @@ export const planVideo = (
       dynamicRange: dynamicRangeOf(last.output.colour),
     },
     instead: pipeline.success.steps.flatMap((step, index) => {
-      const why = insteadOf(step, snapshot, intent.frameRate);
+      const why = insteadOf(step, gpuDomainOf(pipeline.success.steps), snapshot, intent.frameRate);
 
       return why === undefined ? [] : [{ step: index, ...why }];
     }),

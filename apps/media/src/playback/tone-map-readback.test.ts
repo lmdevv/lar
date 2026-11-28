@@ -7,20 +7,20 @@ import { ffmpegAvailable } from "../testing/fixture-library.ts";
 import { testConfigLayer } from "../testing/test-config.ts";
 import { PROBE_CLIPS, readbackVerdict } from "./probe-clips.ts";
 import { probeFor } from "./video-pipeline.ts";
-import { probeCommandArgs } from "./video-render.ts";
+import { probeCommandArgs, renderVideo } from "./video-render.ts";
 import { capabilityKey, type ClipName, ImplId } from "./video-ops.ts";
 
 const hasFfmpeg = await ffmpegAvailable();
 
 type Rgb = readonly [number, number, number];
 
-/** A 320x240 rgb24 picture of the HDR clips' eight patches, as `colours` row by row. */
-const patches = (colours: readonly [ReadonlyArray<Rgb>, ReadonlyArray<Rgb>]): Uint8Array => {
+/** A 320x240 rgb24 picture of the HDR clips' eight patches, `colours` in reading order. */
+const patches = (colours: ReadonlyArray<Rgb>): Uint8Array => {
   const rgb = new Uint8Array(320 * 240 * 3);
 
   for (let y = 0; y < 240; y += 1) {
     for (let x = 0; x < 320; x += 1) {
-      const [r, g, b] = colours[y < 120 ? 0 : 1][Math.floor(x / 80)] ?? [0, 0, 0];
+      const [r, g, b] = colours[(y < 120 ? 0 : 4) + Math.floor(x / 80)] ?? [0, 0, 0];
 
       rgb.set([r, g, b], (y * 320 + x) * 3);
     }
@@ -29,59 +29,52 @@ const patches = (colours: readonly [ReadonlyArray<Rgb>, ReadonlyArray<Rgb>]): Ui
   return rgb;
 };
 
-/** libplacebo's BT.2390 picture of the PQ clip on ffmpeg 9, patch by patch. */
-const MAPPED: readonly [ReadonlyArray<Rgb>, ReadonlyArray<Rgb>] = [
-  [
-    [0, 0, 0],
-    [169, 169, 168],
-    [252, 252, 252],
-    [47, 47, 47],
-  ],
-  [
-    [252, 66, 23],
-    [0, 248, 0],
-    [0, 109, 250],
-    [252, 252, 252],
-  ],
+/** The CPU's Hable picture of the PQ clip on ffmpeg 9, patch by patch. */
+const HABLE_PQ: ReadonlyArray<Rgb> = [
+  [0, 207, 226],
+  [244, 0, 214],
+  [245, 0, 0],
+  [231, 176, 0],
+  [0, 200, 0],
+  [0, 214, 227],
+  [0, 203, 0],
+  [153, 152, 155],
 ];
 
 describe("a tone map's picture read back", () => {
-  it("passes neutral grays in order and each primary its own hue", () => {
-    assert.isTrue(readbackVerdict("picture", patches(MAPPED)).passed);
+  it("passes the tone map's own picture of its clip, within 4 codes a channel", () => {
+    const near = HABLE_PQ.map(([r, g, b]): Rgb => [Math.max(0, r - 3), g, Math.min(255, b + 3)]);
+
+    assert.isTrue(readbackVerdict("picture-hable", patches(HABLE_PQ), "hevc-pq").passed);
+    assert.isTrue(readbackVerdict("picture-hable", patches(near), "hevc-pq").passed);
   });
 
-  it("fails a picture of the wrong chroma, of none, or of nothing", () => {
-    // What a mapped hand-over drew on the image's ffmpeg 7.1: solid green over the luma's shadows.
-    const green = patches([
-      MAPPED[0].map(([r]): Rgb => [0, 160 + r / 4, 0]),
-      MAPPED[1].map(([r]): Rgb => [0, 160 + r / 4, 0]),
-    ]);
+  it("fails another tone map's picture, another clip's, a moved patch, and blank or gray frames", () => {
+    // One patch 9 codes off, as a BT.709 matrix read for BT.2020's moves the HLG clip's cyan.
+    const moved = HABLE_PQ.map(([r, g, b], index): Rgb =>
+      index === 0 ? [r, g - 9, b] : [r, g, b],
+    );
 
-    // A picture whose chroma was lost: every patch its own luma in gray.
-    const gray = patches([
-      MAPPED[0].map(([r, g, b]): Rgb => {
-        const y = Math.round(0.2126 * r + 0.7152 * g + 0.0722 * b);
+    const gray = HABLE_PQ.map(([r, g, b]): Rgb => {
+      const y = Math.round(0.2126 * r + 0.7152 * g + 0.0722 * b);
 
-        return [y, y, y];
-      }),
-      MAPPED[1].map(([r, g, b]): Rgb => {
-        const y = Math.round(0.2126 * r + 0.7152 * g + 0.0722 * b);
+      return [y, y, y];
+    });
 
-        return [y, y, y];
-      }),
-    ]);
-
-    const black = new Uint8Array(320 * 240 * 3);
-
-    for (const [name, picture] of [
-      ["green", green],
-      ["gray", gray],
-      ["black", black],
+    for (const [name, readback, picture, clip] of [
+      ["libplacebo's expected", "picture-bt2390", patches(HABLE_PQ), "hevc-pq"],
+      ["the HLG clip's expected", "picture-hable", patches(HABLE_PQ), "hevc-hlg"],
+      ["a moved patch", "picture-hable", patches(moved), "hevc-pq"],
+      ["a gray picture", "picture-hable", patches(gray), "hevc-pq"],
+      ["solid green", "picture-hable", patches(HABLE_PQ.map((): Rgb => [0, 163, 0])), "hevc-pq"],
+      ["black", "picture-hable", new Uint8Array(320 * 240 * 3), "hevc-pq"],
+      ["a clip with no expected picture", "picture-hable", patches(HABLE_PQ), "hevc-8"],
     ] as const) {
-      assert.isFalse(readbackVerdict("picture", picture).passed, name);
+      assert.isFalse(readbackVerdict(readback, picture, clip).passed, name);
     }
 
-    assert.isFalse(readbackVerdict("picture", new Uint8Array(320 * 240)).passed, "gray layout");
+    assert.isFalse(readbackVerdict("picture-hable", new Uint8Array(320 * 240), "hevc-pq").passed);
+    assert.isFalse(readbackVerdict("picture-hable", patches(HABLE_PQ)).passed, "no clip named");
   });
 });
 
@@ -95,10 +88,28 @@ const tools = MediaTools.layer.pipe(
   Layer.provideMerge(NodeServices.layer),
 );
 
+/**
+ * The ways a tone map can read or write the wrong colour, each as filters around the CPU tone
+ * map's own: the source read with BT.709's or BT.601's matrix, or BT.709's primaries, or an SDR
+ * transfer, and the output written with BT.601's matrix under BT.709's tag.
+ */
+const WRONG: ReadonlyArray<readonly [name: string, before: string, after: string]> = [
+  ["matrix read as BT.709", "setparams=colorspace=bt709,", ""],
+  ["matrix read as BT.601", "setparams=colorspace=smpte170m,", ""],
+  ["primaries read as BT.709", "setparams=color_primaries=bt709,", ""],
+  ["transfer read as SDR", "setparams=color_trc=bt709,", ""],
+  // The row's frames leave as R'G'B'; the encode's conversion to YUV is where a matrix is written.
+  [
+    "output written in BT.601",
+    "",
+    ",format=yuv420p,zscale=m=470bg:r=tv,setparams=colorspace=bt709",
+  ],
+];
+
 describe.skipIf(!hasFfmpeg)("the CPU tone map's probe", () => {
   layer(tools, { excludeTestServices: true })((scoped) => {
     scoped.effect(
-      "keeps the PQ and HLG clips' patches, read back in colour",
+      "passes the PQ and HLG clips mapped right, and fails each of them read or written wrong",
       () =>
         Effect.gen(function* () {
           const fs = yield* FileSystem.FileSystem;
@@ -132,7 +143,7 @@ describe.skipIf(!hasFfmpeg)("the CPU tone map's probe", () => {
               assert.fail(`the CPU tone map has no ${variant} probe`);
             }
 
-            assert.strictEqual(plan.success.readback, "picture");
+            assert.strictEqual(plan.success.readback, "picture-hable");
 
             yield* run.ffmpeg(
               probeCommandArgs(plan.success.pipeline, plan.success.input, file, 0, {
@@ -141,12 +152,45 @@ describe.skipIf(!hasFfmpeg)("the CPU tone map's probe", () => {
               }),
             );
 
-            const verdict = readbackVerdict("picture", yield* fs.readFile(readback));
+            const right = readbackVerdict("picture-hable", yield* fs.readFile(readback), clip);
 
-            assert.isTrue(verdict.passed, `${variant}: ${verdict.detail}`);
+            assert.isTrue(right.passed, `${variant}: ${right.detail}`);
+
+            const graph =
+              renderVideo(plan.success.pipeline, {
+                input: 0,
+                stream: 0,
+                trimPicture: undefined,
+                trimSubtitle: undefined,
+                files: {},
+              }).graph?.text ?? "";
+
+            for (const [name, before, after] of WRONG) {
+              yield* run.ffmpeg([
+                "-hide_banner",
+                "-v",
+                "error",
+                "-y",
+                "-i",
+                file,
+                "-vf",
+                `${before}${graph}${after},format=yuv420p`,
+                "-frames:v",
+                "1",
+                "-pix_fmt",
+                "rgb24",
+                "-f",
+                "rawvideo",
+                readback,
+              ]);
+
+              const wrong = readbackVerdict("picture-hable", yield* fs.readFile(readback), clip);
+
+              assert.isFalse(wrong.passed, `${variant}, ${name}: ${wrong.detail}`);
+            }
           }
         }).pipe(Effect.scoped),
-      60_000,
+      120_000,
     );
   });
 });

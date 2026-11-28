@@ -5,6 +5,7 @@
  * build cannot make proves nothing, and the keys that need it wait for a real source. Subtitle rows
  * also read a canvas or a script, and their probes read the first picture back (`readbackVerdict`).
  */
+import { recipeDigest } from "./recipe-digest.ts";
 import {
   type BuildFeature,
   type ClipName,
@@ -25,17 +26,21 @@ export interface ProbeClip {
 
 const SIZE = { width: 320, height: 240 } as const;
 
+/** How many frames every clip holds: a second at 10 frames a second. */
+export const CLIP_FRAMES = 10;
+
 const PICTURE = ["-f", "lavfi", "-i", "testsrc2=size=320x240:rate=10:duration=1"];
 
 /**
- * The patches the HDR clips are made of, R'G'B' codes in four columns of 80 by two rows of 120:
- * black, gray 128, white, and gray 64 above, red, green, and blue at 192 and gray 192 below, coded as
- * PQ or HLG as they stand. A tone map keeps the grays neutral and in order and each primary its
- * own hue, which a picture of the wrong chroma, or of none, does not (`readbackVerdict`).
+ * The patches the HDR clips are made of, R'G'B' codes in four columns of 80 by two rows of 120,
+ * coded as PQ or HLG as they stand: colours a wrong matrix, primaries, or transfer moves furthest
+ * (picked from 48 candidates; the smallest such move, a BT.709 matrix read for BT.2020's on the HLG
+ * clip through Hable, is 9 codes), and a middle gray. A tone map's picture of them is judged
+ * against that tone map's own (`EXPECTED`).
  */
 const PATCH_COLOURS = [
-  ["0x000000", "0x808080", "0xffffff", "0x404040"],
-  ["0xc00000", "0x00c000", "0x0000c0", "0xc0c0c0"],
+  ["0x21a6a6", "0xa621a6", "0xa62121", "0xa6a621"],
+  ["0x21a621", "0x53a6a6", "0x63a621", "0x808080"],
 ] as const;
 
 const PATCHES = [
@@ -255,6 +260,15 @@ export const PROBE_CLIPS: Readonly<Record<ClipName, ProbeClip>> = {
 };
 
 /**
+ * The file a generated clip is saved as: its name and a digest of its recipe, the ffmpeg arguments
+ * and encoder that make it, with the ffmpeg build (`version`, ffmpeg's first `-version` line) that
+ * runs them, since two builds can encode one recipe differently. A clip saved by another recipe or
+ * build has another name, so a probe is only ever judged on a clip the running code made.
+ */
+export const clipFileName = (clip: ClipName, version: string): string =>
+  `${clip}-${recipeDigest([...PROBE_CLIPS[clip].args, PROBE_CLIPS[clip].needs, version])}.mkv`;
+
+/**
  * The image subtitle an overlay's probe reads, in BGRA with straight alpha, as ffmpeg hands image
  * subtitles to filters: three upright bands, clear, opaque white, and white at half opacity.
  */
@@ -305,7 +319,7 @@ const level = (value: number): string => value.toFixed(0);
 
 /** The layout a probe reads `readback` back in: R'G'B' where colour is judged, else gray. */
 export const readbackPixelFormat = (readback: Readback): "gray" | "rgb24" =>
-  readback === "picture" ? "rgb24" : "gray";
+  readback === "blend" || readback === "glyph" ? "gray" : "rgb24";
 
 /** The mean R'G'B' of the middle of the patch in column `x` and row `y` of a 320x240 rgb24 picture. */
 const patchOf = (rgb: Uint8Array, x: number, y: number): readonly [number, number, number] => {
@@ -325,20 +339,93 @@ const patchOf = (rgb: Uint8Array, x: number, y: number): readonly [number, numbe
   return [(total[0] ?? 0) / count, (total[1] ?? 0) / count, (total[2] ?? 0) / count];
 };
 
-const lumaOf = ([r, g, b]: readonly [number, number, number]): number =>
-  0.2126 * r + 0.7152 * g + 0.0722 * b;
-
 /** A measured colour, rounded for the evidence. */
 const shown = (colour: readonly [number, number, number]): string => colour.map(level).join(",");
 
+type Patches = ReadonlyArray<readonly [number, number, number]>;
+
 /**
- * How a tone map's picture of the HDR clips' patches must come out: each gray's channels within
- * `neutral` of each other, black, gray 64, and gray 128 at least `steps` apart in luma, and each
- * primary at least `primary` above the other two channels. On ffmpeg 9 the CPU's Hable and
- * libplacebo's BT.2390 keep the grays within 1, step them 47 to 122 apart, and lift each primary
- * 141 or more above the rest; solid green with the luma's shadows, or a gray picture, fails.
+ * What each tone map's picture of the HDR clips' patches is, patch by patch in reading order: the
+ * CPU's Hable (`picture-hable`) and libplacebo's BT.2390 (`picture-bt2390`), read back as
+ * BT.709 R'G'B'. Measured on ffmpeg 9.0.2; the image's 7.1.5, libplacebo on the Arc A380 through
+ * Quick Sync and VA-API, and on Mesa's lavapipe, lie within 0.3 codes of these.
  */
-const MAPPED = { neutral: 12, steps: 20, primary: 60 } as const;
+const EXPECTED: Readonly<
+  Record<"picture-hable" | "picture-bt2390", Partial<Record<ClipName, Patches>>>
+> = {
+  "picture-hable": {
+    "hevc-pq": [
+      [0, 207, 226],
+      [244, 0, 214],
+      [245, 0, 0],
+      [231, 176, 0],
+      [0, 200, 0],
+      [0, 214, 227],
+      [0, 203, 0],
+      [153, 152, 155],
+    ],
+    "hevc-hlg": [
+      [0, 158, 166],
+      [190, 0, 166],
+      [190, 0, 0],
+      [171, 143, 0],
+      [0, 149, 0],
+      [0, 161, 166],
+      [0, 152, 0],
+      [124, 124, 124],
+    ],
+  },
+  "picture-bt2390": {
+    "hevc-pq": [
+      [0, 224, 239],
+      [249, 0, 231],
+      [252, 0, 0],
+      [243, 203, 0],
+      [0, 223, 0],
+      [0, 230, 239],
+      [0, 226, 0],
+      [169, 170, 172],
+    ],
+    "hevc-hlg": [
+      [0, 175, 183],
+      [196, 39, 183],
+      [198, 18, 33],
+      [187, 171, 7],
+      [0, 165, 22],
+      [0, 181, 184],
+      [89, 170, 4],
+      [140, 141, 141],
+    ],
+  },
+};
+
+/**
+ * Tone map `readback`'s expected picture of HDR clip `clip`, as a 320x240 rgb24 picture of its
+ * patches; none for a clip without one. Stand-ins that play a tone map they do not run write it.
+ */
+export const expectedPicture = (
+  readback: "picture-hable" | "picture-bt2390",
+  clip: ClipName,
+): Uint8Array | undefined => {
+  const expected = EXPECTED[readback][clip];
+
+  if (expected === undefined) return undefined;
+  const rgb = new Uint8Array(320 * 240 * 3);
+
+  for (let y = 0; y < 240; y += 1) {
+    for (let x = 0; x < 320; x += 1) {
+      rgb.set(expected[(y < 120 ? 0 : 4) + Math.floor(x / 80)] ?? [0, 0, 0], (y * 320 + x) * 3);
+    }
+  }
+
+  return rgb;
+};
+
+/**
+ * How far a patch's channel may lie from its tone map's expected picture: 4 codes, where builds and
+ * devices differ by 0.3 and the smallest move of a wrong matrix, primaries, or transfer is 9.
+ */
+const TOLERANCE = 4;
 
 /** How far the gray clip, decoded, may lie from the middle gray `color=c=gray` draws. */
 const GRAY = { low: 110, high: 146 } as const;
@@ -350,37 +437,41 @@ export interface ReadbackVerdict {
   readonly detail: string;
 }
 
-/** Whether a tone map's rgb24 picture of the HDR clips keeps their patches (`MAPPED`). */
-const pictureVerdict = (rgb: Uint8Array): ReadbackVerdict => {
-  const grays = [patchOf(rgb, 0, 0), patchOf(rgb, 3, 0), patchOf(rgb, 1, 0), patchOf(rgb, 3, 1)];
-  const primaries = [patchOf(rgb, 0, 1), patchOf(rgb, 1, 1), patchOf(rgb, 2, 1)];
-  const neutral = grays.every((gray) => Math.max(...gray) - Math.min(...gray) <= MAPPED.neutral);
-  const [black = 0, dark = 0, middle = 0] = grays.map(lumaOf);
-  const stepped = dark - black >= MAPPED.steps && middle - dark >= MAPPED.steps;
+/** Whether a tone map's rgb24 picture of `clip` lies within `TOLERANCE` of `expected`'s, patch by patch. */
+const pictureVerdict = (rgb: Uint8Array, expected: Patches | undefined): ReadbackVerdict => {
+  const patches = [0, 1].flatMap((y) => [0, 1, 2, 3].map((x) => patchOf(rgb, x, y)));
+  const measured = patches.map(shown).join(" ");
 
-  const hued = primaries.every(
-    (colour, channel) =>
-      (colour[channel] ?? 0) - Math.max(...colour.filter((_, other) => other !== channel)) >=
-      MAPPED.primary,
+  if (expected === undefined) {
+    return { passed: false, detail: `no expected picture for this clip; read back ${measured}` };
+  }
+
+  const off = patches.flatMap((patch, index) =>
+    patch.map((value, channel) => Math.abs(value - (expected[index]?.[channel] ?? 0))),
   );
 
   return {
-    passed: neutral && stepped && hued,
-    detail: `grays ${grays.map(shown).join(" ")}; red, green, blue ${primaries.map(shown).join(" ")}`,
+    passed: off.every((distance) => distance <= TOLERANCE),
+    detail: `read ${measured}; needs ${expected.map(shown).join(" ")} within ${String(TOLERANCE)}; at most ${level(Math.max(...off))} off`,
   };
 };
 
 /**
  * Whether the 320x240 picture a probe read back shows `readback`, measured inside each region with a
- * margin to its edges: in 8-bit gray, or in 8-bit R'G'B' for `picture` (`readbackPixelFormat`).
+ * margin to its edges: in 8-bit gray, or in 8-bit R'G'B' for a tone map's (`readbackPixelFormat`).
  * `blend`: the clear band keeps the clip's gray, the opaque band is white (220 or more), and the
  * half band lies within 14 levels of halfway between them, so an overlay that ignores alpha, takes
  * it as premultiplied, or draws nothing fails. `glyph`: the block's middle is white (215 or more)
- * and the left edge, which no glyph reaches, keeps the clip's gray. `picture`: a tone map's frames
- * keep the HDR clip's patches (`MAPPED`), so one that hands on blank frames, or frames of the wrong
- * chroma or of none, fails.
+ * and the left edge, which no glyph reaches, keeps the clip's gray. `picture-hable` and
+ * `picture-bt2390`: a tone map's picture of HDR clip `clip` lies within `TOLERANCE` of that tone
+ * map's own (`EXPECTED`), so one that hands on blank frames, or reads the source with the wrong
+ * matrix, primaries, or transfer, or writes the wrong matrix, fails.
  */
-export const readbackVerdict = (readback: Readback, picture: Uint8Array): ReadbackVerdict => {
+export const readbackVerdict = (
+  readback: Readback,
+  picture: Uint8Array,
+  clip?: ClipName,
+): ReadbackVerdict => {
   const size = 320 * 240 * (readbackPixelFormat(readback) === "rgb24" ? 3 : 1);
 
   if (picture.length < size) {
@@ -390,7 +481,9 @@ export const readbackVerdict = (readback: Readback, picture: Uint8Array): Readba
     };
   }
 
-  if (readback === "picture") return pictureVerdict(picture);
+  if (readback === "picture-hable" || readback === "picture-bt2390") {
+    return pictureVerdict(picture, clip === undefined ? undefined : EXPECTED[readback][clip]);
+  }
 
   if (readback === "blend") {
     const clear = meanOf(picture, 8, 99, 8, 232);

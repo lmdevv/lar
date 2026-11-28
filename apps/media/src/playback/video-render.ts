@@ -440,7 +440,14 @@ export const probeCommandArgs = (
     files: extras.files,
   };
 
-  const rendered = renderVideo(pipeline, options);
+  const drawn = renderVideo(pipeline, options);
+
+  // A picture read back in colour goes through YUV first, as a stream's encode takes it: ffmpeg
+  // 7.1 converts a tone map's float R'G'B' straight to 8-bit R'G'B' unlike 9, through YUV alike.
+  const rendered: RenderedVideo =
+    extras.readback?.pixelFormat === "rgb24" && drawn.graph?.kind === "simple"
+      ? { ...drawn, graph: { ...drawn.graph, text: `${drawn.graph.text},format=yuv420p` } }
+      : drawn;
 
   const overlaid = pipeline.steps.some(
     (step) => step.rendering.side !== undefined && step.rendering.side.input > 0,

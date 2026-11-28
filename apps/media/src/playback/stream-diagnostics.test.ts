@@ -171,6 +171,8 @@ const FIELDS = new Map<string, (text: string) => boolean>([
   ["transcode.stages.op", among(OPS)],
   ["transcode.stages.domain", among(DOMAIN_NAMES)],
   ["transcode.stages.impl", among(IMPLS)],
+  ["transcode.stages.insteadOf.impl", among(IMPLS)],
+  ["transcode.stages.insteadOf.reason", among(["slower", "unproven", "excluded", "unsuited"])],
   ["transcode.stages.move.from", among(DOMAIN_NAMES)],
   ["transcode.stages.move.to", among(DOMAIN_NAMES)],
   ["transcode.changes.cause", among(CAUSES)],

@@ -570,7 +570,7 @@ describe("planVideo", () => {
     assert.include(impls(planned(hlg, intent, snapshot([VAAPI], keys))), "tonemap.vaapi.placebo");
   });
 
-  it("says why the GPU's own tone map runs: libplacebo too slow at the size, unproven, or set aside", () => {
+  it("says why the GPU's own tone map or the CPU's runs: libplacebo too slow at the size, unproven, or set aside", () => {
     const uhd = source({
       codec: "hevc",
       pixelFormat: "yuv420p10le",
@@ -615,6 +615,32 @@ describe("planVideo", () => {
     );
 
     assert.isTrue(Result.isSuccess(hdPlan) && hdPlan.success.instead.length === 0);
+
+    // VA-API's own tone map takes no HLG, so without libplacebo the CPU maps it, in its stead.
+    const hlg = { ...hd, colour: { ...HDR10, signal: "hlg" as const, transfer: "arib-std-b67" } };
+    const hlgIntent = intentFor(hlg, { frameRate: 24 });
+
+    const hlgPlan = planVideo(
+      hlg,
+      hlgIntent,
+      snapshot(
+        [VAAPI],
+        withoutPlacebo(everyKey(hlg, hlgIntent, [VAAPI])).filter(
+          (key) => key !== capabilityKey(ImplId("tonemap.vaapi"), "hlg"),
+        ),
+      ),
+    );
+
+    if (Result.isFailure(hlgPlan)) throw new Error("no plan");
+
+    assert.deepStrictEqual(
+      hlgPlan.success.instead.map(({ step, of, reason }): ReadonlyArray<string> => [
+        hlgPlan.success.pipeline.steps[step]?.impl ?? "",
+        of,
+        reason,
+      ]),
+      [["tonemap.cpu", "tonemap.vaapi.placebo", "unproven"]],
+    );
   });
 
   it("maps HDR10+ as its static base: dynamic metadata leaves before every tone map that reads it", () => {

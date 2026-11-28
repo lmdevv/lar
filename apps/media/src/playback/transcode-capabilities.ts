@@ -15,6 +15,8 @@
  * A listing proves the CPU's rows, which touch no device; it never proves a GPU row. A listing
  * that fails is read again at the next need, and the CPU's rows stay unknown meanwhile.
  */
+import { randomUUID } from "node:crypto";
+
 import {
   Clock,
   Context,
@@ -26,6 +28,7 @@ import {
   Layer,
   Option,
   Path,
+  Record,
   Ref,
   Result,
   type Scope,
@@ -35,7 +38,14 @@ import {
 import * as MediaConfig from "../media-config.ts";
 import * as MediaTools from "../media/media-tools.ts";
 import * as Inventory from "./capability-inventory.ts";
-import { PROBE_CLIPS, PROBE_SCRIPT, readbackPixelFormat, readbackVerdict } from "./probe-clips.ts";
+import {
+  CLIP_FRAMES,
+  clipFileName,
+  PROBE_CLIPS,
+  PROBE_SCRIPT,
+  readbackPixelFormat,
+  readbackVerdict,
+} from "./probe-clips.ts";
 import {
   attribute,
   Attribution,
@@ -72,7 +82,9 @@ import {
   type ImplId,
   implOf,
   SHADER_CACHE_OPTION,
+  SHADER_CACHE_NAMES,
   shaderCacheFiles,
+  shaderCacheName,
   type SourceVideo,
 } from "./video-ops.ts";
 
@@ -154,6 +166,8 @@ interface Probed {
   readonly outcome: Inventory.ProbeOutcome;
   readonly detail: string;
   readonly millis: number;
+  /** Why a chain on Vulkan was refused without running, when it was. */
+  readonly vulkan?: Inventory.VulkanRefusal;
 }
 
 type Priority = "warmup" | "demand";
@@ -177,18 +191,45 @@ const VULKAN_SELECTED = /Device \d+ selected: (.+) \((\w+)\) \(0x[0-9a-f]+\)/u;
 const GPU_VULKAN: ReadonlySet<string> = new Set(["discrete", "integrated"]);
 
 /**
- * Why the Vulkan device `log` names cannot run a GPU row, or undefined when it is a GPU: ffmpeg's
- * derivation from the render node's device falls back to its first device when the node gives it
- * neither a PCI id nor a known vendor, and that can be a software one such as llvmpipe.
+ * Why the Vulkan device a check's `log` names cannot run a GPU row, or undefined when it is a GPU:
+ * ffmpeg's derivation from the render node's device falls back to its first device when the node
+ * gives it neither a PCI id nor a known vendor, and that can be a software one such as llvmpipe.
+ * `failed` says why the check itself failed, when it did; a device it named first still decides.
  */
-const vulkanRefusal = (log: string): string | undefined => {
+const vulkanRefusal = (
+  log: string,
+  failed: string | undefined,
+): { readonly code: Inventory.VulkanRefusal; readonly detail: string } | undefined => {
   const selected = VULKAN_SELECTED.exec(log);
 
-  if (selected === null) return "ffmpeg named no Vulkan device";
+  if (selected === null) {
+    return {
+      code: "vulkan-missing",
+      detail:
+        failed === undefined
+          ? "ffmpeg named no Vulkan device"
+          : `the Vulkan device check failed: ${failed}`,
+    };
+  }
+
   const [, name = "", type = ""] = selected;
 
-  return GPU_VULKAN.has(type) ? undefined : `Vulkan opened ${name}, a ${type} device`;
+  if (!GPU_VULKAN.has(type)) {
+    const article = /^[aeiou]/u.test(type) ? "an" : "a";
+
+    return { code: "vulkan-not-gpu", detail: `Vulkan opened ${name}, ${article} ${type} device` };
+  }
+
+  return failed === undefined
+    ? undefined
+    : { code: "vulkan-missing", detail: `the Vulkan device check failed: ${failed}` };
 };
+
+/** Every generated clip's name. */
+const CLIP_NAMES: ReadonlyArray<ClipName> = Record.keys(PROBE_CLIPS);
+
+/** How long a clip's temporary file is left to the service writing it before a start removes it. */
+const PART_KEEP_MS = 10 * 60_000;
 
 /** What ffmpeg writes when a signal, not the stage, ended it. */
 const ENDED_BY_SIGNAL = /received signal \d+|system signals, hard exiting/u;
@@ -211,6 +252,9 @@ const firstLine = (text: string): string =>
       .split("\n")
       .find((line) => !line.startsWith("libva info:")) ?? ""
   ).slice(0, 200);
+
+/** The last line of `text`, where ffmpeg says why it gave up, as `firstLine` caps it. */
+const lastLine = (text: string): string => (text.trim().split("\n").at(-1) ?? "").slice(0, 200);
 
 /**
  * What one probe run proves, decided here alone. It passed when ffmpeg exited 0 and frames came
@@ -380,6 +424,7 @@ const make = Effect.gen(function* () {
   const diagnosisBudget = yield* DiagnosisBudget;
   const scope = yield* Effect.scope;
   const inventory = yield* Ref.make(Inventory.empty);
+  const refusalsLogged = yield* Ref.make<ReadonlySet<CapabilityKey>>(new Set());
   const queue = yield* Semaphore.make(1);
   const probes = yield* sharing<string, never>(scope);
   const clips = yield* sharing<ClipName, string>(scope);
@@ -388,6 +433,10 @@ const make = Effect.gen(function* () {
   const idle = yield* Deferred.make<void>();
   const demand = yield* Ref.make<Demand>({ waiting: 0, idle });
   const clipFolder = path.join(config.dataDir, "transcode-probes");
+
+  // What a probe writes for itself, its subtitle script and its picture read back, is the
+  // service's alone: another service on the same data folder cannot read it half-written.
+  const scratch = yield* fs.makeTempDirectoryScoped({ prefix: "media-probes-" }).pipe(Effect.orDie);
 
   yield* Deferred.succeed(idle, undefined);
 
@@ -484,6 +533,45 @@ const make = Effect.gen(function* () {
   });
 
   /** Reads the build's listings; none when one failed, which records nothing. */
+  /**
+   * Removes what an earlier version or another build saved and no recipe of build `version` names:
+   * clips under any other name, in the clip folder, and libplacebo shader caches of other builds.
+   * A clip still being written (a `.part` file younger than `PART_KEEP_MS`) is left to its writer.
+   */
+  const tidySaved = Effect.fnUntraced(function* (version: string) {
+    const current = new Set(CLIP_NAMES.map((clip) => clipFileName(clip, version)));
+    const at = yield* now;
+
+    for (const name of yield* fs.readDirectory(clipFolder).pipe(Effect.orElseSucceed(() => []))) {
+      if (current.has(name)) continue;
+      const file = path.join(clipFolder, name);
+
+      const fresh =
+        name.includes(".part.") &&
+        (yield* fs.stat(file).pipe(
+          Effect.map((info) =>
+            Option.match(info.mtime, {
+              onNone: () => false,
+              onSome: (mtime) => at - mtime.getTime() < PART_KEEP_MS,
+            }),
+          ),
+          Effect.orElseSucceed(() => false),
+        ));
+
+      if (!fresh) yield* fs.remove(file, { recursive: true, force: true }).pipe(Effect.ignore);
+    }
+
+    const shaders = shaderCacheName(version);
+
+    for (const name of yield* fs
+      .readDirectory(config.dataDir)
+      .pipe(Effect.orElseSucceed(() => []))) {
+      if (SHADER_CACHE_NAMES.test(name) && name !== shaders) {
+        yield* fs.remove(path.join(config.dataDir, name), { force: true }).pipe(Effect.ignore);
+      }
+    }
+  });
+
   const listBuild = Effect.gen(function* () {
     const listed = yield* Effect.all([
       tools.ffmpeg(["-hide_banner", "-version"]),
@@ -511,6 +599,8 @@ const make = Effect.gen(function* () {
       at: yield* now,
     };
 
+    // Before anything can use a clip or a shader cache, what no recipe of this build names goes.
+    yield* tidySaved(build.version);
     yield* update((known) => Inventory.withBuild(known, build));
 
     if (domains.length > 0) {
@@ -591,31 +681,64 @@ const make = Effect.gen(function* () {
     return true;
   });
 
-  /** Makes generated clip `clip`, or finds it made; none when this build cannot make it now. */
+  /** Whether `file` is a whole clip: ffprobe decodes all `CLIP_FRAMES` of its pictures. */
+  const wholeClip = (file: string) =>
+    tools
+      .ffprobe(
+        [
+          "-v",
+          "error",
+          "-select_streams",
+          "v:0",
+          "-count_frames",
+          "-show_entries",
+          "stream=nb_read_frames",
+          "-of",
+          "default=nokey=1:noprint_wrappers=1",
+          file,
+        ],
+        { timeout: probeTimeout },
+      )
+      .pipe(
+        Effect.map((count) => Number(count.trim()) === CLIP_FRAMES),
+        Effect.orElseSucceed(() => false),
+      );
+
+  /**
+   * Makes generated clip `clip` under its recipe's name (`clipFileName`), or finds it made and
+   * whole; none when this build cannot make it now. A file under that name that is not whole (cut
+   * short, unreadable, or empty) is made again. Each make writes a name of its own and renames it
+   * into place once whole, so services sharing the folder never hand each other part of one.
+   */
   const makeClip = (clip: ClipName): Effect.Effect<Option.Option<string>> => {
-    const file = path.join(clipFolder, `${clip}.mkv`);
     const made = PROBE_CLIPS[clip];
 
     return Effect.gen(function* () {
-      const size = yield* fs.stat(file).pipe(
-        Effect.map((info) => Number(info.size)),
-        Effect.orElseSucceed(() => 0),
-      );
-
-      if (size > 0) return Option.some(file);
       const build = (yield* Ref.get(inventory)).build;
 
       if (Option.isNone(build) || !build.value.features.has(made.needs)) {
         return Option.none<string>();
       }
 
-      const temporary = `${file}.part.mkv`;
+      const file = path.join(clipFolder, clipFileName(clip, build.value.version));
+
+      if (yield* wholeClip(file)) return Option.some(file);
+      yield* fs.remove(file, { force: true }).pipe(Effect.ignore);
+
+      const temporary = path.join(clipFolder, `${clip}.${randomUUID()}.part.mkv`);
 
       yield* fs.makeDirectory(clipFolder, { recursive: true });
       yield* tools.ffmpegInBackground(
         ["-hide_banner", "-nostdin", "-v", "error", "-y", ...made.args, temporary],
         { timeout: Duration.times(probeTimeout, 4) },
       );
+
+      if (!(yield* wholeClip(temporary))) {
+        yield* fs.remove(temporary, { force: true }).pipe(Effect.ignore);
+
+        return Option.none<string>();
+      }
+
       yield* fs.rename(temporary, file);
 
       return Option.some(file);
@@ -684,13 +807,13 @@ const make = Effect.gen(function* () {
 
     if (Option.isNone(input)) return Option.none<Probed>();
 
-    const script = path.join(clipFolder, "probe-script.ass");
+    const script = path.join(scratch, "probe-script.ass");
 
     const readback =
       plan.readback === undefined
         ? undefined
         : {
-            path: path.join(clipFolder, "readback.raw"),
+            path: path.join(scratch, "readback.raw"),
             pixelFormat: readbackPixelFormat(plan.readback),
           };
 
@@ -699,7 +822,7 @@ const make = Effect.gen(function* () {
       files: {
         subtitle: script,
         ...shaderCacheFiles(
-          Option.getOrUndefined((yield* Ref.get(inventory)).build)?.features,
+          Option.getOrUndefined((yield* Ref.get(inventory)).build),
           config.dataDir,
         ),
       },
@@ -717,13 +840,20 @@ const make = Effect.gen(function* () {
         tools.ffmpegLog(vulkan, { timeout: probeTimeout }).pipe(Effect.result),
       );
 
-      const refusal = Result.isSuccess(picked) ? vulkanRefusal(picked.success) : undefined;
+      // A check that fails or times out refuses the key too, by the device it named if any.
+      const refusal = Result.isSuccess(picked)
+        ? vulkanRefusal(picked.success, undefined)
+        : vulkanRefusal(
+            `${picked.failure.stderrHead}\n${picked.failure.stderr}`,
+            lastLine(picked.failure.stderr),
+          );
 
       if (refusal !== undefined) {
         return Option.some<Probed>({
           outcome: "rejected",
-          detail: refusal,
+          detail: refusal.detail,
           millis: (yield* now) - started,
+          vulkan: refusal.code,
         });
       }
     }
@@ -746,6 +876,10 @@ const make = Effect.gen(function* () {
                   yield* fs
                     .readFile(readback.path)
                     .pipe(Effect.orElseSucceed(() => new Uint8Array())),
+                  ProbeInput.$match(plan.input, {
+                    Clip: ({ clip }): ClipName | undefined => clip,
+                    Source: () => undefined,
+                  }),
                 );
 
           return { result: ran, shown: read };
@@ -877,6 +1011,7 @@ const make = Effect.gen(function* () {
               source: sourceScope,
               detail: shown.detail,
               millis: shown.millis,
+              vulkan: shown.vulkan,
             }),
             epoch,
           ),
@@ -890,6 +1025,34 @@ const make = Effect.gen(function* () {
             detail: shown.detail,
           }),
         );
+
+        // A refusal is the admin's to read once a start: which key, on what, and what it saw.
+        const firstRefusal =
+          shown.outcome === "rejected" &&
+          (yield* Ref.modify(refusalsLogged, (logged) =>
+            logged.has(target.key)
+              ? ([false, logged] as const)
+              : ([true, new Set([...logged, target.key])] as const),
+          ));
+
+        if (firstRefusal) {
+          const version = Option.match(known.build, {
+            onNone: () => "",
+            onSome: (build) => build.version,
+          });
+
+          yield* Effect.logWarning("TranscodeCapabilities.refused").pipe(
+            Effect.annotateLogs({
+              key: target.key,
+              on: ProbeInput.$match(plan.input, {
+                Clip: ({ clip }) => clipFileName(clip, version),
+                Source: () => "the asking source",
+              }),
+              reason: shown.vulkan ?? "refused",
+              detail: shown.detail,
+            }),
+          );
+        }
 
         return Option.none();
       });

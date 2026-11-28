@@ -10,6 +10,7 @@ import type { DynamicRange } from "@media/contracts/media-playback";
 import { Brand, Data } from "effect";
 
 import type * as MediaConfig from "../media-config.ts";
+import { recipeDigest } from "./recipe-digest.ts";
 
 /** Where frames live: CPU memory or one GPU API's surfaces. A backend adds a member. */
 export type Domain = "cpu" | "qsv" | "vaapi";
@@ -247,20 +248,29 @@ export type BuildFeature =
 export const SHADER_CACHE_OPTION: BuildFeature = "option:libplacebo:shader_cache";
 
 /**
- * Where libplacebo keeps the shaders it compiles, under the data folder (`RunFile` `shaders`): a
- * start that finds them saves their compiling, about 0.12 s of a first picture on the Arc A380.
+ * The file libplacebo keeps the shaders it compiles in, under the data folder (`RunFile` `shaders`),
+ * named for the ffmpeg build (`version`, its first `-version` line), so a build's libplacebo never
+ * reads another's cache: a start that finds its own saves their compiling, about 0.12 s of a first
+ * picture on the Arc A380.
  */
-const SHADER_CACHE = "libplacebo-shaders.cache";
+export const shaderCacheName = (version: string): string =>
+  `libplacebo-shaders-${recipeDigest([version])}.cache`;
+
+/** Every name a shader cache has had, the current build's and others', and older versions' one. */
+export const SHADER_CACHE_NAMES = /^libplacebo-shaders(?:-[0-9a-f]{16})?\.cache$/u;
 
 /**
- * The run files that name libplacebo's shader cache (`SHADER_CACHE`) under `dataDir`, for a build
- * whose `features` have the option (`SHADER_CACHE_OPTION`); none for one without.
+ * The run files that name libplacebo's shader cache (`shaderCacheName`) under `dataDir`, for a build
+ * whose features have the option (`SHADER_CACHE_OPTION`); none for one without, or before the
+ * build is known.
  */
 export const shaderCacheFiles = (
-  features: ReadonlySet<BuildFeature> | undefined,
+  build: { readonly version: string; readonly features: ReadonlySet<BuildFeature> } | undefined,
   dataDir: string,
 ): { readonly shaders?: string } =>
-  features?.has(SHADER_CACHE_OPTION) === true ? { shaders: `${dataDir}/${SHADER_CACHE}` } : {};
+  build?.features.has(SHADER_CACHE_OPTION) === true
+    ? { shaders: `${dataDir}/${shaderCacheName(build.version)}` }
+    : {};
 
 /**
  * A file each run names for itself that a filter reads: a text subtitle as ASS, its fonts, and
@@ -339,10 +349,12 @@ export type ClipName =
  * What a probe reads back from its first output picture, since a row that runs can still draw the
  * wrong thing: `blend`, that a canvas of a clear, an opaque, and a half-transparent band lands on
  * the gray clip as each should; `glyph`, that libass drew a glyph of the default font where the
- * probe's script puts it; `picture`, that a tone map's frames keep the HDR clip's patches, neutral
- * grays in order and each primary its own hue (`probe-clips.ts`).
+ * probe's script puts it; `picture-hable` and `picture-bt2390`, that a tone map's picture of the HDR
+ * clip's patches is the CPU's Hable's or libplacebo's BT.2390's own (`probe-clips.ts`). Intel's own
+ * tone maps are not read back: they map by their own curves (shadows crushed, and Quick Sync's HLG
+ * map keeps BT.2020's primaries), which the grid's colour check judges against BT.2390.
  */
-export type Readback = "blend" | "glyph" | "picture";
+export type Readback = "blend" | "glyph" | "picture-hable" | "picture-bt2390";
 
 /** One variant a row proves ahead of use: the operation, run on frames of a generated clip. */
 export interface ProbeCase<T extends OpName> {

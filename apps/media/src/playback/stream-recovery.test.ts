@@ -1258,7 +1258,12 @@ describe.skipIf(!hasFfmpeg)("stream recovery", () => {
                 insteadOf: { impl: "tonemap.qsv.placebo", reason: "unproven" },
               },
               { op: "move", domain: "qsv", impl: "move.qsv>cpu", move: { from: "qsv", to: "cpu" } },
-              { op: "burn-image", domain: "cpu", impl: "burn-image.cpu" },
+              {
+                op: "burn-image",
+                domain: "cpu",
+                impl: "burn-image.cpu",
+                insteadOf: { impl: "burn-image.qsv", reason: "excluded" },
+              },
               { op: "move", domain: "qsv", impl: "move.cpu>qsv", move: { from: "cpu", to: "qsv" } },
               { op: "encode", domain: "qsv", impl: "encode.qsv.h264" },
             ],

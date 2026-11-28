@@ -2140,7 +2140,7 @@ const make = Effect.gen(function* () {
 
     const files = {
       ...(yield* prepareBurn(stream, request, plan)),
-      ...shaderCacheFiles(build?.features, config.dataDir),
+      ...shaderCacheFiles(build, config.dataDir),
     };
 
     const run = yield* claimRun(

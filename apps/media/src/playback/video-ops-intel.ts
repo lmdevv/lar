@@ -245,8 +245,8 @@ const toneMapProbes: ReadonlyArray<ProbeCase<"ToneMap">> = [
  * device are proven by what they show, not only by coming out.
  */
 const placeboProbes: ReadonlyArray<ProbeCase<"ToneMap">> = [
-  { op: Op.ToneMap(), clip: "hevc-pq", runs: 1, readback: "picture" },
-  { op: Op.ToneMap(), clip: "hevc-hlg", runs: 1, readback: "picture" },
+  { op: Op.ToneMap(), clip: "hevc-pq", runs: 1, readback: "picture-bt2390" },
+  { op: Op.ToneMap(), clip: "hevc-hlg", runs: 1, readback: "picture-bt2390" },
 ];
 
 const moveProbes = (to: Domain): ReadonlyArray<ProbeCase<"Move">> => [

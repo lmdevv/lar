@@ -2,6 +2,8 @@ import { chmod, mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
+import { expectedPicture } from "../playback/probe-clips.ts";
+
 /** How the stand-in misbehaves. */
 export interface FakeFfmpegBehavior {
   /**
@@ -49,14 +51,16 @@ export interface FakeFfmpegBehavior {
   readonly withoutCpuToneMap?: true;
   /**
    * The filter list names libplacebo, and the stand-in plays its tone map in software as a format
-   * conversion to NV12, as on a GPU whose Vulkan the probes prove.
+   * conversion to NV12, as on a GPU whose Vulkan the probes prove; a probe that reads libplacebo's
+   * picture of an HDR clip back gets the picture libplacebo draws (`expectedPicture`).
    */
   readonly withPlacebo?: true;
   /**
    * The Vulkan device a run that opens one names, as ffmpeg logs its pick: `Stand-in GPU
-   * (discrete)` unless given, such as `llvmpipe (LLVM 21.1.8, 256 bits) (software)`.
+   * (discrete)` unless given, such as `llvmpipe (LLVM 21.1.8, 256 bits) (software)`; null names
+   * none, as when ffmpeg finds no Vulkan device.
    */
-  readonly vulkanDevice?: string;
+  readonly vulkanDevice?: string | null;
   /** Runs these rules pick fail, hang, or start late, as a broken or slow stage would. */
   readonly rules?: ReadonlyArray<RunRule>;
   /**
@@ -96,6 +100,16 @@ export interface RunRule {
   readonly limit?: number;
   readonly afterFragments?: number;
 }
+
+/** libplacebo's pictures of the PQ and HLG clips, base64, which the stand-in writes for its probes. */
+const PLACEBO_PICTURES: Readonly<Record<string, string>> = Object.fromEntries(
+  (["pq", "hlg"] as const).map((signal) => [
+    signal,
+    Buffer.from(expectedPicture("picture-bt2390", `hevc-${signal}`) ?? new Uint8Array()).toString(
+      "base64",
+    ),
+  ]),
+);
 
 /** Options that open or use a GPU, dropped with their values when the stand-in plays the GPU. */
 const GPU_ONLY = [
@@ -148,6 +162,7 @@ ${dyingWithParent(realFfmpeg)}
 
 const behavior = ${JSON.stringify(behavior)};
 const gpuOnly = new Set(${JSON.stringify(GPU_ONLY)});
+const PLACEBO_PICTURES = ${JSON.stringify(PLACEBO_PICTURES)};
 const here = dirname(process.argv[1] ?? "");
 const asked = process.argv.slice(2);
 let args = asked;
@@ -159,9 +174,11 @@ const probe = args.includes("-progress") && (args.includes("null") || args.inclu
 if (asked.some((arg, index) => asked[index - 1] === "-init_hw_device" && arg.startsWith("vulkan="))) {
   process.stderr.write(
     "[AVHWDeviceContext @ 0x1] Using instance extension VK_KHR_portability_enumeration\\n".repeat(64) +
-      "[AVHWDeviceContext @ 0x1] Device 0 selected: " +
-      (behavior.vulkanDevice ?? "Stand-in GPU (discrete)") +
-      " (0x1)\\n",
+      (behavior.vulkanDevice === null
+        ? ""
+        : "[AVHWDeviceContext @ 0x1] Device 0 selected: " +
+          (behavior.vulkanDevice ?? "Stand-in GPU (discrete)") +
+          " (0x1)\\n"),
   );
 }
 
@@ -416,6 +433,20 @@ if (stalls || failsAfterFirst || failsPartway !== undefined) {
   })();
   const result = run(args, { stdio: piped ? ["inherit", "inherit", "inherit", 3] : "inherit" });
   const readback = args.at(-1) ?? "";
+
+  // libplacebo's picture of the HDR clips, which a probe judges, as the real filter draws it.
+  const clipped = /hevc-(pq|hlg)-[0-9a-f]{16}\\.mkv$/.exec(asked.find((arg) => arg.endsWith(".mkv")) ?? "");
+
+  if (
+    probe &&
+    behavior.withPlacebo === true &&
+    clipped !== null &&
+    asked.join(" ").includes("libplacebo=") &&
+    args.includes("rgb24") &&
+    existsSync(readback)
+  ) {
+    writeFileSync(readback, Buffer.from(PLACEBO_PICTURES[clipped[1]] ?? "", "base64"));
+  }
 
   if (
     probe &&
