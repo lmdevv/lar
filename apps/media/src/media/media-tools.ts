@@ -1,3 +1,5 @@
+import { join } from "node:path";
+
 import { Context, Duration, Effect, Layer, type Scope, Schema } from "effect";
 
 import * as MediaConfig from "../media-config.ts";
@@ -136,10 +138,11 @@ const pathsIn = (args: ReadonlyArray<string>): ReadonlyArray<string> =>
   args.filter((arg) => arg.startsWith("/") && arg.length > 1);
 
 /**
- * Variables ffmpeg and ffprobe may see: where programs live, time and locale, where VA-API
- * drivers and the oneVPL runtime are (Quick Sync), and the fonts libass finds (`FONTCONFIG_FILE`,
- * which the NixOS module sets). Everything else stays out, above all the Convex admin key and the
- * service's credentials, so a crafted file that exploits a decoder finds nothing to steal.
+ * Variables ffmpeg and ffprobe may see from the service's own: where programs live, time and
+ * locale, where VA-API drivers and the oneVPL runtime are (Quick Sync), and the fonts libass finds
+ * (`FONTCONFIG_FILE`, which the NixOS module sets); the service adds where Mesa keeps compiled
+ * shaders. Everything else stays out, above all the Convex admin key and the service's
+ * credentials, so a crafted file that exploits a decoder finds nothing to steal.
  */
 const TOOL_ENVIRONMENT = [
   "PATH",
@@ -165,9 +168,21 @@ export const toolEnvironment = (
     }),
   );
 
+/** How much of the data folder Mesa's drivers may fill with the shaders they compile. */
+const MESA_SHADER_CACHE_MAX_SIZE = "64M";
+
 const make = Effect.gen(function* () {
   const config = yield* MediaConfig.Service;
-  const env = toolEnvironment(process.env);
+
+  // Mesa's drivers keep the shaders they compile for libplacebo's Vulkan device under the data
+  // folder, bounded, so a start skips the driver's compile on a build whose libplacebo keeps no
+  // cache of its own (the image's ffmpeg 7.1). Mesa names each entry by its own build and the
+  // device, so another driver never reads one.
+  const env = {
+    ...toolEnvironment(process.env),
+    MESA_SHADER_CACHE_DIR: join(config.dataDir, "mesa-shader-cache"),
+    MESA_SHADER_CACHE_MAX_SIZE,
+  };
 
   const spawn = Effect.fnUntraced(function* (
     tool: "ffmpeg" | "ffprobe",
