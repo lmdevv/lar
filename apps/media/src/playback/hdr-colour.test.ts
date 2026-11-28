@@ -12,6 +12,7 @@ import { ffmpegAvailable, qsvUsable, vaapiUsable } from "../testing/fixture-libr
 import * as FixtureWorkspace from "../testing/fixture-workspace.ts";
 import * as MediaTestServer from "../testing/media-test-server.ts";
 import { ambientBox, dolbyVisionBox, stereoBox, withSampleEntryBox } from "../testing/mp4-boxes.ts";
+import SIDE_DATA from "../testing/sdr-side-data.json" with { type: "json" };
 import { signTestToken } from "../testing/test-tokens.ts";
 
 const hasFfmpeg = await ffmpegAvailable();
@@ -184,24 +185,11 @@ const BOXES = [
 
 /**
  * The side data an SDR stream may carry, on the stream or its first picture, as ffprobe names it in
- * ffmpeg 7.1 and 9: what describes the picture or comes from the encoder (as the grid's
- * `SDR_SIDE_DATA` lists them, each with why). HDR10's static metadata, dynamic metadata, Dolby Vision,
- * an ambient viewing environment, an ICC profile, and any kind on neither list fail.
+ * ffmpeg 7.1 and 9: what describes the picture or comes from the encoder, listed with why in the
+ * file the grid reads too (`sdr-side-data.json`). HDR10's static metadata, dynamic metadata, Dolby
+ * Vision, an ambient viewing environment, an ICC profile, and any kind on neither list fail.
  */
-const SDR_SIDE_DATA: ReadonlySet<string> = new Set([
-  "H.26[45] User Data Unregistered SEI message",
-  "CPB properties",
-  "Stereo 3D",
-  "Spherical Mapping",
-  "3x3 displaymatrix",
-  "Display Matrix",
-  "ATSC A53 Part 4 Closed Captions",
-  "A53 Closed Captions",
-  "Active format description",
-  "SMPTE 12-1 timecode",
-  "GOP timecode",
-  "Timecode Metadata",
-]);
+const SDR_SIDE_DATA: ReadonlySet<string> = new Set(Object.keys(SIDE_DATA.allowed));
 
 /** The tone maps each path may run for each kind: libplacebo's first, where the build has it. */
 const TONE_MAPS = {

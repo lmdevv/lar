@@ -125,9 +125,12 @@ describe("side data on an SDR stream", () => {
     assert.deepEqual(sdrSideDataFaults(["H.26[45] User Data Unregistered SEI message", "Stereo 3D", "Stereo 3D", "CPB properties"]), []);
     assert.deepEqual(sdrSideDataFaults(["Stereo 3D", "Mastering display metadata", "Ambient viewing environment", "LCEVC NAL data"]), [
       "Mastering display metadata (HDR10's mastering display)",
-      "Ambient viewing environment (the viewing conditions, on a frame)",
+      "Ambient viewing environment (the viewing conditions, on a frame or a stream)",
       "LCEVC NAL data (on neither list: look at it)",
     ]);
+    // ffmpeg names a stream's AFD, timecode, and HDR10+ apart from a frame's.
+    assert.deepEqual(sdrSideDataFaults(["Active Format Description data", "SMPTE ST 12-1:2014 timecode"]), []);
+    assert.deepEqual(sdrSideDataFaults(["HDR10+ Dynamic Metadata (SMPTE 2094-40)"]), ["HDR10+ Dynamic Metadata (SMPTE 2094-40) (HDR10+, on a stream)"]);
   });
 });
 
