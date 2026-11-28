@@ -216,6 +216,32 @@ describe("withoutFailedPath", () => {
     ).not.toContain("hevc");
   });
 
+  it("drops the screen's HDR first after a failed HDR encode, then the codec", () => {
+    const hdrScreen = detectCapabilities(
+      browser({
+        ...IPHONE_TYPES,
+        hdr: true,
+        hdrDecodes: new Map([
+          ["pq", true],
+          ["hlg", true],
+        ] as const),
+      }),
+    );
+
+    const failed = {
+      mode: "transcode-vaapi" as const,
+      video: { codec: "hevc", width: 1920, height: 1080, dynamicRange: "hlg" as const },
+    };
+
+    const without = withoutFailedPath(hdrScreen, failed);
+
+    expect(without?.hdrScreen).toStrictEqual(["hdr10"]);
+    expect(without?.videoCodecs).toStrictEqual(hdrScreen.videoCodecs);
+    expect(
+      without && withoutFailedPath(without, failed)?.videoCodecs.map((support) => support.codec),
+    ).not.toContain("hevc");
+  });
+
   it("drops progressive playback after a failed direct file", () => {
     expect(withoutFailedPath(capabilities, stream("direct", "h264"))?.containers).toStrictEqual([]);
   });
