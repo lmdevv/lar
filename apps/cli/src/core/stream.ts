@@ -219,9 +219,6 @@ const transcodeLines = (transcode: TranscodeSummary): ReadonlyArray<string> => [
   ...(transcode.stages.length === 0
     ? []
     : [`stages: ${transcode.stages.map(TranscodeLabels.stageLabel).join(", ")}`]),
-  ...(transcode.sdrReason === undefined
-    ? []
-    : [`range: ${TranscodeLabels.sdrReasonLabel(transcode.sdrReason)}`]),
   ...transcode.changes.map((change) =>
     [
       `changed: generation ${String(change.generation)}`,

@@ -390,7 +390,7 @@ const keeps = Effect.fn("HdrKeep.keeps")(function* (
     at,
   );
   assert.strictEqual(negotiated.transcode?.source, fixture.kind, at);
-  assert.isUndefined(negotiated.transcode?.sdrReason, at);
+  assert.isUndefined(negotiated.transcode?.stages.at(-1)?.insteadOf, at);
   assert.deepStrictEqual(
     negotiated.transcode?.stages
       .filter((stage) => stage.op === "tonemap" || stage.op === "encode")

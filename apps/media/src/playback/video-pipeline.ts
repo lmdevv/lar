@@ -26,6 +26,8 @@ import {
   type Domain,
   type DomainSpec,
   dynamicRangeOf,
+  encodeKeyOf,
+  encodeRowId,
   type Frame,
   type GpuDomain,
   ImplId,
@@ -194,18 +196,19 @@ export interface VideoOutput extends Size {
 }
 
 /**
- * Why a step runs a fallback row (`Row.fallbackFor`) rather than the row it stands in for:
- * `excluded`, that row is set aside for this stream; `unsuited`, it does not take the step's
- * frames; `unproven`, it has no evidence on a bound device; `slower`, it does not keep up with the
- * source at the step's output height (`keepsUp`).
+ * Why a step runs a fallback row (`Row.fallbackFor`) rather than the row it stands in for, or an
+ * SDR encode rather than the HDR one its intent asked for first (`hdrInstead`): `excluded`, that
+ * row is set aside for this stream; `unsuited`, it does not take the step's frames; `unproven`, it
+ * has no evidence on a bound device; `slower`, it does not keep up with the source at the step's
+ * output height (`keepsUp`), or, for the CPU's HDR encode, costs several times the SDR one.
  */
 type InsteadReason = "excluded" | "unsuited" | "unproven" | "slower";
 
 /** A step of a chosen pipeline that runs a fallback row, by its place, and why. */
 export interface Instead {
   readonly step: number;
-  /** The row the step's row stands in for. */
-  readonly of: ImplId;
+  /** The row the step's row stands in for, or the HDR encode's key an SDR encode stands in for. */
+  readonly of: ImplId | CapabilityKey;
   readonly reason: InsteadReason;
 }
 
@@ -765,6 +768,8 @@ const planIn = (
   const last = pipeline.success.steps.at(-1);
 
   if (last === undefined || !Op.$is("Encode")(last.op)) return Result.fail(Rejection.Empty());
+  const domain = gpuDomainOf(pipeline.success.steps);
+  const hdr = hdrInstead(intent, pipeline.success, domain, snapshot);
 
   return Result.succeed({
     pipeline: pipeline.success,
@@ -775,12 +780,67 @@ const planIn = (
       bitrate: last.op.bitrate,
       dynamicRange: dynamicRangeOf(last.output.colour),
     },
+    // An SDR encode of HDR the intent asked to keep says why first: a stage carries one reason.
     instead: pipeline.success.steps.flatMap((step, index) => {
-      const why = insteadOf(step, gpuDomainOf(pipeline.success.steps), snapshot, intent.frameRate);
+      if (hdr?.step === index) return [hdr];
+      const why = insteadOf(step, domain, snapshot, intent.frameRate);
 
       return why === undefined ? [] : [{ step: index, ...why }];
     }),
   });
+};
+
+/**
+ * Why `pipeline`, on GPU domain `domain` or wholly on the CPU, maps to SDR a source whose HDR its
+ * intent asked to keep (its first target is HDR), as its encode standing in for that domain's HDR
+ * encode, as a CPU stage in a GPU chain names the GPU row it stands in for: `unsuited`, a subtitle
+ * drawn in leaves the encode SDR frames; `excluded`, that encode row is set aside for this stream;
+ * `slower`, the CPU's HDR encode is kept for clients that play nothing else; `unproven`, the HDR
+ * key has no evidence here; else `unsuited`, an earlier step does not take HDR frames. None when
+ * the pipeline keeps the HDR or the intent asked for SDR.
+ */
+const hdrInstead = (
+  intent: VideoIntent,
+  pipeline: VideoPipeline,
+  domain: GpuDomain | undefined,
+  snapshot: CapabilitySnapshot,
+): Instead | undefined => {
+  const wanted = intent.targets[0];
+  const step = pipeline.steps.length - 1;
+  const encode = pipeline.steps[step];
+
+  if (
+    wanted === undefined ||
+    wanted.colour === "sdr" ||
+    encode === undefined ||
+    dynamicRangeOf(encode.output.colour) !== "sdr"
+  ) {
+    return undefined;
+  }
+
+  const on = domain ?? "cpu";
+  const key = encodeKeyOf(on, wanted);
+
+  return key === undefined
+    ? undefined
+    : { step, of: key, reason: hdrReason(intent, on, wanted, key, snapshot) };
+};
+
+/** Why `domain`'s encode of `wanted`, proven by `key`, did not run (`hdrInstead`). */
+const hdrReason = (
+  intent: VideoIntent,
+  domain: Domain,
+  wanted: OutputTarget,
+  key: CapabilityKey,
+  snapshot: CapabilitySnapshot,
+): InsteadReason => {
+  if (intent.burn !== undefined) return "unsuited";
+
+  if (snapshot.excluded.has(encodeRowId(domain, wanted.codec))) return "excluded";
+
+  if (domain === "cpu" && wanted.cpuEncode === "refused") return "slower";
+
+  return snapshot.verified.has(key) ? "unsuited" : "unproven";
 };
 
 /**

@@ -209,8 +209,10 @@ Old movies' Convex project, its SDK client, and its command registry were delete
   keeps it (HDR10, HDR10+'s static base, HLG, and the base layers of Dolby Vision 7, 8.1, and 8.4,
   sent with no Dolby Vision or HDR10+ metadata; never profile 5) and the client lists that format
   for both its screen and HEVC Main 10; that target comes first and the SDR targets follow, so a
-  chain that cannot keep HDR maps to SDR in the same request and its summary says why
-  (`sdrReason`: `subtitle`, as subtitles are drawn on SDR pictures only, or `no-hdr-encode`).
+  chain that cannot keep HDR maps to SDR in the same request, and its encode stage names the HDR
+  encode it stands in for and why (`insteadOf`, the planner's own field: `unsuited` for a subtitle
+  drawn in, as subtitles are drawn on SDR pictures only, `excluded` after that encode failed,
+  `unproven` where it has no evidence, and `slower` for the CPU's rule).
   `hevc_qsv`, `hevc_vaapi`, and libx265 carry the frames' tags and HDR10's mastering display and
   content light levels into the stream and the sample entry with Main 10 alone, under ffmpeg 7.1
   and 9; Quick Sync's scale states the frames' colour, which ffmpeg 7.1 otherwise converts to

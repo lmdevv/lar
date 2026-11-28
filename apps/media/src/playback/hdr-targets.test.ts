@@ -19,6 +19,7 @@ import {
   VideoPlan,
 } from "./playback-decision.ts";
 import { hlsCommand } from "./transcode-command.ts";
+import { kindOf } from "./source-colours.ts";
 import { summaryOf } from "./transcode-diagnostics.ts";
 import { encodeDomain } from "./video-pipeline.ts";
 import { type CapabilityKey, type GpuDomain, ImplId, Op } from "./video-ops.ts";
@@ -192,6 +193,14 @@ const delivery = (plan: PlaybackPlan) => {
   };
 };
 
+/** What an encode's last stage says it stands in for, and why (`TranscodeStage.insteadOf`). */
+const encodeInstead = (video: Encoded) =>
+  summaryOf(video, [], 0, SOURCES.hdr10).stages.at(-1)?.insteadOf;
+
+/** The tone map row an encode runs, if any. */
+const toneMapOf = (video: Encoded) =>
+  video.pipeline.steps.find((step) => Op.$is("ToneMap")(step.op))?.impl;
+
 /** What a replanned encode delivers, as a Quick Sync stream's plan. */
 const deliver = (video: Encoded) =>
   delivery(PlaybackPlan.Hls({ mode: "transcode-qsv", video, audio: AudioPlan.None() }));
@@ -262,9 +271,31 @@ describe("the HDR target", () => {
         toneMaps: false,
       });
     }
+
+    // Profile 8.1 keeps its HDR10 base whether its first picture carries an RPU or not.
+    const withRpu = hevc("dolby-vision", PQ_COLOUR, {
+      dolbyVision: { profile: 8, level: 6, compatibility: 1 },
+      dolbyVisionRpu: true,
+    });
+
+    expect(kindOf(withRpu)).toBe("dolby-vision-8.1");
+    expect(kindOf(SOURCES["dolby-vision-8.1"])).toBe("hdr10");
+    expect(delivery(decide(["qsv"], probe(withRpu), iphone, CAPPED)).range).toBe("hdr10");
   });
 
   it("maps to SDR every kind the table keeps no HDR of", () => {
+    // A record its pictures contradict (id 1 names PQ; the stream states HLG) is Dolby Vision the
+    // table cannot explain: never kept as HDR, mapped through its RPU.
+    const contradicted = hevc("dolby-vision", HLG_COLOUR, {
+      dolbyVision: { profile: 8, level: 6, compatibility: 1 },
+      dolbyVisionRpu: true,
+    });
+
+    expect(kindOf(contradicted)).toBe("dolby-vision-other");
+    expect(delivery(decide(["qsv"], probe(contradicted), iphone, CAPPED))).toMatchObject({
+      range: "sdr",
+      toneMaps: true,
+    });
     expect(
       delivery(decide(["qsv"], probe(SOURCES["dolby-vision-5"]), iphone, CAPPED)),
     ).toMatchObject({
@@ -360,7 +391,10 @@ describe("the HDR target", () => {
     const plan = decide([], probe(SOURCES.hdr10), iphone, CAPPED);
 
     expect(delivery(plan)).toMatchObject({ codec: "h264", range: "sdr", toneMaps: true });
-    expect(summaryOf(encodedOf(plan), [], 0, SOURCES.hdr10).sdrReason).toBe("no-hdr-encode");
+    expect(encodeInstead(encodedOf(plan))).toStrictEqual({
+      impl: "encode.cpu.hevc:10/crf/pq",
+      reason: "slower",
+    });
   });
 
   it("maps to SDR, and says why, where no proven HDR encode is left or a subtitle is drawn in", () => {
@@ -373,7 +407,10 @@ describe("the HDR target", () => {
       encode: "encode.qsv.hevc:8/cbr",
       toneMaps: true,
     });
-    expect(summaryOf(encodedOf(unproven), [], 0, SOURCES.hdr10).sdrReason).toBe("no-hdr-encode");
+    expect(encodeInstead(encodedOf(unproven))).toStrictEqual({
+      impl: "encode.qsv.hevc:10/cbr/pq",
+      reason: "unproven",
+    });
 
     const subtitled = probe(SOURCES.hdr10, {
       subtitles: [
@@ -393,19 +430,17 @@ describe("the HDR target", () => {
     });
 
     expect(delivery(burned)).toMatchObject({ range: "sdr", toneMaps: true });
-    expect(summaryOf(encodedOf(burned), [], 0, SOURCES.hdr10).sdrReason).toBe("subtitle");
+    expect(encodeInstead(encodedOf(burned))).toStrictEqual({
+      impl: "encode.qsv.hevc:10/cbr/pq",
+      reason: "unsuited",
+    });
 
     const kept = decide(["qsv"], probe(SOURCES.hdr10), iphone, CAPPED);
 
-    expect(summaryOf(encodedOf(kept), [], 0, SOURCES.hdr10)).not.toHaveProperty("sdrReason");
+    expect(encodeInstead(encodedOf(kept))).toBeUndefined();
     expect(
-      summaryOf(
-        encodedOf(decide(["qsv"], probe(SOURCES.hdr10), sdrScreen, CAPPED)),
-        [],
-        0,
-        SOURCES.hdr10,
-      ),
-    ).not.toHaveProperty("sdrReason");
+      encodeInstead(encodedOf(decide(["qsv"], probe(SOURCES.hdr10), sdrScreen, CAPPED))),
+    ).toBeUndefined();
   });
 
   it("replans a failed HDR run within its intent, to SDR, as recovery does", () => {
@@ -440,7 +475,48 @@ describe("the HDR target", () => {
       range: "sdr",
       toneMaps: true,
     });
-    expect(summaryOf(replanned(excluded), [], 1, SOURCES.hdr10).sdrReason).toBe("no-hdr-encode");
+    expect(encodeInstead(replanned(excluded))).toStrictEqual({
+      impl: "encode.qsv.hevc:10/cbr/pq",
+      reason: "excluded",
+    });
+    expect(encodeInstead(replanned(quarantined))).toStrictEqual({
+      impl: "encode.qsv.hevc:10/cbr/pq",
+      reason: "unproven",
+    });
+  });
+
+  it("falls back from a failed HDR encode to the chain an SDR screen gets, tone map and all", () => {
+    // 1080 lines: libplacebo keeps up on both GPUs. 2160 lines (AV1, which the iPhone does not
+    // play, so it is encoded at full size): Intel's own tone map is the faster one there.
+    const cases = [
+      { source: SOURCES.hdr10, extra: CAPPED, toneMap: "placebo" },
+      {
+        source: hevc("hdr10", PQ_COLOUR, { codec: "av1", profile: "Main" }),
+        extra: {},
+        toneMap: "own",
+      },
+    ] as const;
+
+    for (const domain of ["qsv", "vaapi"] as const) {
+      for (const { source, extra, toneMap } of cases) {
+        const media = probe(source);
+        const failed = (key: CapabilityKey) => key.startsWith(`encode.${domain}.hevc:10/`);
+        const kept = encodedOf(decide([domain], media, iphone, extra));
+        const sdr = encodedOf(decide([domain], media, sdrScreen, extra, failed));
+
+        const fallback = Result.getOrThrowWith(
+          replan(source, kept.intent, verifiedFor(media, [domain], failed)),
+          (reason) => new Error(reason),
+        );
+
+        expect(kept.output.dynamicRange).toBe("hdr10");
+        expect(fallback.pipeline).toEqual(sdr.pipeline);
+        expect(fallback.output).toEqual(sdr.output);
+        expect(toneMapOf(sdr)).toBe(
+          toneMap === "placebo" ? `tonemap.${domain}.placebo` : `tonemap.${domain}`,
+        );
+      }
+    }
   });
 
   it("states the lowest level that holds the encode, and names it in the variant", () => {

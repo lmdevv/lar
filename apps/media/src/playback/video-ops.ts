@@ -793,9 +793,29 @@ export const encodeVariant = (
     return undefined;
   }
 
-  const depthRate = `${String(op.target.depth)}/${rate}`;
+  return variantFor(op.target, rate, signal);
+};
+
+/** The variant of an encode of `target`, whose frames carry `signal`, in `rate`. */
+const variantFor = (target: OutputTarget, rate: "crf" | "cbr", signal: Signal): string => {
+  const depthRate = `${String(target.depth)}/${rate}`;
 
   return signal === "sdr" ? depthRate : `${depthRate}/${signal}`;
+};
+
+/**
+ * The key that proves `domain`'s encode row writes `target` (`encodeVariant`), such as
+ * `encode.qsv.hevc:10/cbr/pq`; none for a target no row of its codec takes.
+ */
+export const encodeKeyOf = (domain: Domain, target: OutputTarget): CapabilityKey | undefined => {
+  const signal = signalOf(target);
+
+  if (signal === undefined || !encodesTarget(target.codec, target)) return undefined;
+
+  return capabilityKey(
+    encodeRowId(domain, target.codec),
+    variantFor(target, domain === "cpu" ? "crf" : "cbr", signal),
+  );
 };
 
 /**

@@ -97,7 +97,8 @@ printf '%s' "$NEW" | media admin reset-password ana
   subtitle, so the stream transcodes. `--client` streams as another device: `hdr` (a phone on an
   HDR screen), `sdr` (the same on an SDR screen), `hevc-hdr` (plays only HEVC, on an HDR screen),
   or `h264` (a browser); a stream that must encode keeps the source's HDR10 or HLG only for `hdr`
-  and `hevc-hdr`, and `.transcode.sdrReason` says why one that could did not.
+  and `hevc-hdr`, and the encode stage of one that could not says why (`.transcode.stages[].insteadOf`, the HDR
+  encode it stands in for).
 - **Why playback stalled.** `media diagnostics sessions [--since 2d]` lists recent playback
   sessions; `media diagnostics playback <session-id>` prints one's timeline. `media logs [--since
   15m] [--level warn] [--grep <text>] [--follow]` reads the media server's retained log (admins

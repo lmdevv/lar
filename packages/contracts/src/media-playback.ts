@@ -251,8 +251,11 @@ export const TranscodeStage = Schema.Struct({
    * GPU's own tone map in place of libplacebo's: that implementation, and why it did not run:
    * `slower` (it does not keep up with the source at this output size), `unproven` (no evidence
    * it runs here, such as no Vulkan device of a GPU), `excluded` (set aside for this stream after a
-   * failure), or `unsuited` (it does not take these frames). A string, so a later reason changes no
-   * contract.
+   * failure), or `unsuited` (it does not take these frames). An SDR encode of a source whose HDR
+   * the client's screen shows names the HDR encode it stands in for by its capability key, such as
+   * `encode.qsv.hevc:10/cbr/pq`: `unsuited` for a subtitle drawn in (subtitles are drawn on SDR
+   * pictures only), `slower` for the CPU's, which costs several times the SDR one and is kept for
+   * clients that play nothing else. A string, so a later reason changes no contract.
    */
   insteadOf: Schema.optionalKey(Schema.Struct({ impl: Schema.String, reason: Schema.String })),
 });
@@ -351,14 +354,6 @@ export const TranscodeSummary = Schema.Struct({
   source: Schema.optionalKey(Schema.String),
   stages: Schema.Array(TranscodeStage),
   changes: Schema.Array(TranscodeChange),
-  /**
-   * Why a source whose HDR the client's screen shows reaches it as SDR: `subtitle` (a subtitle
-   * drawn into the picture is drawn on SDR only), or `no-hdr-encode` (no 10-bit HDR encode on this
-   * server's path is proven, the CPU's is kept for clients that play nothing else, or a failed run
-   * left none). Absent when the stream keeps the source's HDR or SDR was all the client asked
-   * for. A string, so a later code changes no contract.
-   */
-  sdrReason: Schema.optionalKey(Schema.String),
 });
 
 /** Where an HLS generation's video is made. */
