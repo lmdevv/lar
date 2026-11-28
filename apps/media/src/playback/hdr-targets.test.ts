@@ -73,10 +73,14 @@ const SOURCES = {
   hdr10: hevc("hdr10", PQ_COLOUR),
   hdr10plus: hevc("hdr10", PQ_COLOUR, { hdr10Plus: true }),
   hlg: hevc("hlg", HLG_COLOUR),
-  "dolby-vision-5": hevc("dolby-vision", undefined, {
-    dolbyVision: { profile: 5, level: 6, compatibility: 0 },
-    dolbyVisionRpu: true,
-  }),
+  "dolby-vision-5": hevc(
+    "dolby-vision",
+    {},
+    {
+      dolbyVision: { profile: 5, level: 6, compatibility: 0 },
+      dolbyVisionRpu: true,
+    },
+  ),
   "dolby-vision-7": hevc("dolby-vision", PQ_COLOUR, {
     dolbyVision: { profile: 7, level: 6, compatibility: 6 },
   }),
@@ -106,6 +110,13 @@ const probe = (video: VideoStream, extra: Partial<MediaProbe> = {}): MediaProbe 
   chapters: [],
   ...extra,
 });
+
+/** Profile 8.1 whose first picture carries an RPU, or carries none (`dolbyVisionRpu`). */
+const rpu = (dolbyVisionRpu: boolean): VideoStream =>
+  hevc("dolby-vision", PQ_COLOUR, {
+    dolbyVision: { profile: 8, level: 6, compatibility: 1 },
+    dolbyVisionRpu,
+  });
 
 /** A device on HLS with AAC that plays `videoCodecs` on a screen that shows `hdrScreen`. */
 const client = (
@@ -272,15 +283,41 @@ describe("the HDR target", () => {
       });
     }
 
-    // Profile 8.1 keeps its HDR10 base whether its first picture carries an RPU or not.
-    const withRpu = hevc("dolby-vision", PQ_COLOUR, {
-      dolbyVision: { profile: 8, level: 6, compatibility: 1 },
-      dolbyVisionRpu: true,
-    });
+    // Profile 8.1 keeps its HDR10 base whether its first picture carries an RPU, carries none
+    // (read as its base layer's own kind), or is not known (read as carrying one).
+    expect(kindOf(rpu(true))).toBe("dolby-vision-8.1");
+    expect(kindOf(rpu(false))).toBe("hdr10");
+    expect(kindOf(SOURCES["dolby-vision-8.1"])).toBe("dolby-vision-8.1");
 
-    expect(kindOf(withRpu)).toBe("dolby-vision-8.1");
-    expect(kindOf(SOURCES["dolby-vision-8.1"])).toBe("hdr10");
-    expect(delivery(decide(["qsv"], probe(withRpu), iphone, CAPPED)).range).toBe("hdr10");
+    for (const source of [rpu(true), rpu(false)]) {
+      expect(delivery(decide(["qsv"], probe(source), iphone, CAPPED)).range).toBe("hdr10");
+    }
+  });
+
+  it("is never offered for a probe without a colour description: it plans as for an SDR screen", () => {
+    // A stored probe of revision 2 carries no colour: an HDR10 file reads as HDR10 by its range,
+    // and a Dolby Vision one as `dolby-vision-unread`. Until the file is probed again, a screen
+    // that shows HDR gets what one that does not gets: no HDR target.
+    const unread = {
+      hdr10: hevc("hdr10", undefined),
+      hlg: hevc("hlg", undefined),
+      "dolby-vision-8.1": hevc("dolby-vision", undefined, {
+        dolbyVision: { profile: 8, level: 6, compatibility: 1 },
+      }),
+    };
+
+    expect(kindOf(unread["dolby-vision-8.1"])).toBe("dolby-vision-unread");
+
+    for (const [kind, source] of Object.entries(unread)) {
+      for (const domains of [["qsv"], ["vaapi"], []] as const) {
+        const onHdrScreen = decide(domains, probe(source), iphone, CAPPED);
+
+        expect(onHdrScreen, `${kind} on ${domains.join() || "cpu"}`).toStrictEqual(
+          decide(domains, probe(source), sdrScreen, CAPPED),
+        );
+        expect(delivery(onHdrScreen).range, kind).toBe("sdr");
+      }
+    }
   });
 
   it("maps to SDR every kind the table keeps no HDR of", () => {
