@@ -31,6 +31,12 @@ export interface MediaSupport {
    * until it has answered, or without the API.
    */
   readonly hdrDecodes: (transfer: "pq" | "hlg") => boolean | undefined;
+  /**
+   * Settles once the Media Capabilities API has answered the questions asked so far
+   * (`powerEfficient`, `hdrDecodes`), or once waiting longer would hold playback back; never
+   * rejects.
+   */
+  readonly answered: () => Promise<void>;
 }
 
 type VideoCodecSupport = ClientCapabilities["videoCodecs"][number];
@@ -184,6 +190,19 @@ export const detectCapabilities = (support: MediaSupport): ClientCapabilities =>
       others.find((found) => found.codec === "hevc"),
     ),
   };
+};
+
+/**
+ * The capabilities to start playback with: a first detection asks the Media Capabilities API what
+ * it needs, and the second reads its answers (`MediaSupport.answered`), so a playback opened
+ * straight from a link declares the screen's HDR and AV1's efficiency as one opened after the
+ * title page does.
+ */
+export const answeredCapabilities = async (support: MediaSupport): Promise<ClientCapabilities> => {
+  detectCapabilities(support);
+  await support.answered();
+
+  return detectCapabilities(support);
 };
 
 /**

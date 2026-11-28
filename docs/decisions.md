@@ -223,7 +223,7 @@ Old movies' Convex project, its SDK client, and its command registry were delete
   bandwidths) whose media playlist is `video.m3u8`; every SDR stream's playlist is the media
   playlist it was. The movies web app lists a screen format when the display shows HDR (`(dynamic-
   range: high)`) and the Media Capabilities API, asked with its HDR fields, plays HEVC Main 10 in
-  it; the iOS app lists HDR10 and HLG when AVFoundation's `eligibleForHDRPlayback` is true as the
+  it, and its first negotiation waits up to a second for those answers; the iOS app lists HDR10 and HLG when AVFoundation's `eligibleForHDRPlayback` is true as the
   player opens; Cast lists none, as Google's default receiver reports nothing of its television;
   `media movies stream --client` drives each case. Downloads stay SDR.
 - Deinterlacing: a copied stream (direct play, remux, audio-only conversion) is never

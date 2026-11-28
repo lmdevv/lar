@@ -2,7 +2,7 @@ import { Struct } from "effect";
 import { describe, expect, it } from "vitest";
 
 import type { MediaSupport } from "./capabilities";
-import { detectCapabilities, withoutFailedPath } from "./capabilities";
+import { answeredCapabilities, detectCapabilities, withoutFailedPath } from "./capabilities";
 
 const browser = (options: {
   readonly types: ReadonlyArray<string>;
@@ -20,6 +20,7 @@ const browser = (options: {
   hdrDisplay: options.hdr ?? false,
   powerEfficient: (type) => options.efficient?.get(type),
   hdrDecodes: (transfer) => options.hdrDecodes?.get(transfer),
+  answered: async () => {},
 });
 
 const chrome = browser({
@@ -52,6 +53,24 @@ const IPHONE_TYPES = {
 };
 
 const iphone = browser({ ...IPHONE_TYPES, hdr: true });
+
+/** An iPhone's HDR display whose Media Capabilities API answers HDR only once asked and waited for. */
+const asking = (): MediaSupport => {
+  const answers = new Map<"pq" | "hlg", boolean>();
+  const questions = new Set<"pq" | "hlg">();
+
+  return {
+    ...browser({ ...IPHONE_TYPES, hdr: true }),
+    hdrDecodes: (transfer) => {
+      if (!answers.has(transfer)) questions.add(transfer);
+
+      return answers.get(transfer);
+    },
+    answered: async () => {
+      for (const transfer of questions) answers.set(transfer, true);
+    },
+  };
+};
 
 describe("detectCapabilities", () => {
   it("reads Chrome's codecs, plays MP4 and WebM directly, and leaves Matroska to HLS", () => {
@@ -118,6 +137,7 @@ describe("detectCapabilities", () => {
       hdrDisplay: false,
       powerEfficient: () => undefined,
       hdrDecodes: () => undefined,
+      answered: iphone.answered,
     });
 
     expect(
@@ -168,6 +188,11 @@ describe("the screen's HDR", () => {
         }),
       ).hdrScreen,
     ).toStrictEqual(["hdr10"]);
+  });
+
+  it("waits for the API's answers before playback, so a playback opened from a link declares them", async () => {
+    expect(detectCapabilities(asking())).not.toHaveProperty("hdrScreen");
+    expect((await answeredCapabilities(asking())).hdrScreen).toStrictEqual(["hdr10", "hlg"]);
   });
 
   it("lists none on an SDR display, before the API answers, or without HEVC Main 10", () => {

@@ -1,24 +1,43 @@
 import type { MediaSupport } from "./capabilities";
 
+/** The Media Capabilities API's questions not answered yet (`asked`). */
+const unanswered = new Set<Promise<unknown>>();
+
+/** `question`, kept among the unanswered until it settles. */
+const asked = <A>(question: Promise<A>): Promise<A> => {
+  unanswered.add(question);
+
+  const settled = (): void => {
+    unanswered.delete(question);
+  };
+
+  question.then(settled, settled);
+
+  return question;
+};
+
+/** How long playback waits for the Media Capabilities API's answers before it starts without them. */
+const ANSWER_WAIT_MS = 1000;
+
 /**
  * The Media Capabilities API's answers, by content type: whether 1080p of it decodes
- * power-efficiently. A type is asked about the first time capability detection reads it, so the
- * title page's detection fills this before the player's; until a type's answer arrives, it reads
- * as unknown, and the media service then never encodes AV1 for this browser's sake.
+ * power-efficiently. A type is asked about the first time capability detection reads it; until
+ * its answer arrives, it reads as unknown, and the media service then never encodes AV1 for this
+ * browser's sake. Playback waits for the answers before it negotiates (`answered`).
  */
 const efficient = new Map<string, boolean | undefined>();
 
 const askEfficiency = (type: string, kind: MediaDecodingType): void => {
   efficient.set(type, undefined);
-  navigator.mediaCapabilities
-    .decodingInfo({
+  asked(
+    navigator.mediaCapabilities.decodingInfo({
       type: kind,
       video: { contentType: type, width: 1920, height: 1080, bitrate: 8_000_000, framerate: 24 },
-    })
-    .then(
-      (info) => efficient.set(type, info.supported && info.powerEfficient),
-      () => efficient.delete(type),
-    );
+    }),
+  ).then(
+    (info) => efficient.set(type, info.supported && info.powerEfficient),
+    () => efficient.delete(type),
+  );
 };
 
 /**
@@ -29,8 +48,8 @@ const hdr = new Map<"pq" | "hlg", boolean | undefined>();
 
 const askHdr = (transfer: "pq" | "hlg", kind: MediaDecodingType): void => {
   hdr.set(transfer, undefined);
-  navigator.mediaCapabilities
-    .decodingInfo({
+  asked(
+    navigator.mediaCapabilities.decodingInfo({
       type: kind,
       video: {
         contentType: 'video/mp4; codecs="hvc1.2.4.L153.B0"',
@@ -42,11 +61,23 @@ const askHdr = (transfer: "pq" | "hlg", kind: MediaDecodingType): void => {
         transferFunction: transfer,
         ...hdrMetadataOf(transfer),
       },
-    })
-    .then(
-      (info) => hdr.set(transfer, info.supported),
-      () => hdr.delete(transfer),
-    );
+    }),
+  ).then(
+    (info) => hdr.set(transfer, info.supported),
+    () => hdr.delete(transfer),
+  );
+};
+
+/** Settles when every question asked so far is answered, or after `ANSWER_WAIT_MS`. */
+const allAnswered = async (): Promise<void> => {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+
+  const waited = new Promise<void>((resolve) => {
+    timer = setTimeout(resolve, ANSWER_WAIT_MS);
+  });
+
+  await Promise.race([Promise.allSettled(unanswered), waited]);
+  clearTimeout(timer);
 };
 
 /** HDR10's static metadata, which a PQ stream carries; HLG carries none. */
@@ -76,6 +107,7 @@ export const browserMediaSupport = (): MediaSupport => {
 
       return hdr.get(transfer);
     },
+    answered: allAnswered,
   };
 };
 
