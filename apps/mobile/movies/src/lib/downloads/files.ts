@@ -1,7 +1,9 @@
 /**
  * Where downloads live on this iPhone, under the app's documents folder, which iOS keeps:
  * `downloads/<server>/<person>/` holds the store (`index.json`) and one folder per download with
- * its video, WebVTT subtitles, picture, and its own copy of its row (`download.json`). A download
+ * its video, WebVTT subtitles, picture, and its own copy of its row (`download.json`). While its
+ * video is downloading, the folder holds the bytes kept so far (`video.<ext>.part`) and the pieces
+ * of it in flight (`piece-<from>-<stamp>`). A download
  * being removed has its folder moved to `removal+<stamp>+<id>` until the core forgets it, and a
  * person who signed out has a `signed-out+<stamp>` folder until every download added before it is
  * removed. `downloads/` is excluded from backup, which covers everything in it.
@@ -88,6 +90,19 @@ export const signedOutNamed = (name: string): number | null => {
 
 /** The video's file name, by its container, so AVPlayer reads it by its extension. */
 export const videoFile = (container: "mp4" | "mov"): string => `video.${container}`;
+
+/**
+ * The file a video's bytes collect in, from its first byte, until they are whole and it moves to
+ * `videoFile`. Nothing plays or lists it.
+ */
+export const partialFile = (container: "mp4" | "mov"): string => `${videoFile(container)}.part`;
+
+/** The file one piece of a video, from byte `from`, lands in before it joins the partial file. */
+export const pieceFile = (from: number, stamp: number): string =>
+  `piece-${String(from)}-${String(stamp)}`;
+
+/** Whether the file `name` in a download's folder is a piece in flight, or one a stop left. */
+export const isPieceFile = (name: string): boolean => name.startsWith("piece-");
 
 /** A text subtitle's file name, by its track ID. */
 export const subtitleFile = (trackId: string): string => `subtitle-${segment(trackId)}.vtt`;

@@ -121,8 +121,10 @@ const delivery: Delivery = {
 const run = (...events: ReadonlyArray<DownloadEvent>): DownloadStore =>
   events.reduce(reduce, EMPTY_STORE);
 
-const delivering = (id: FileId, revision = "r1") =>
-  DownloadEvent.Delivering({ id, delivery, revision, ticketExpiresAt: 900_000 });
+const source = { quality: "standard", etag: '"e1"' };
+
+const delivering = (id: FileId, revision = "r1", receivedBytes = 0) =>
+  DownloadEvent.Delivering({ id, delivery, revision, source, receivedBytes });
 
 const kept = (id: FileId, revision = "r1"): ReadonlyArray<DownloadEvent> => [
   DownloadEvent.Confirmed({ id }),
@@ -228,18 +230,17 @@ describe("the download store", () => {
   it("waits for Wi-Fi, is interrupted, and queues again on retry", () => {
     const waiting = run(
       DownloadEvent.Added({ download: movie, at: 1 }),
-      DownloadEvent.Waiting({ id: duneFile, wifi: true, resume: "saved" }),
+      DownloadEvent.Waiting({ id: duneFile, wifi: true }),
     );
 
     expect(downloadsOf(waiting).map(statusOf)).toStrictEqual(["Waiting for Wi-Fi"]);
-    expect(nextToRun(waiting)?.resume).toBe("saved");
+    expect(nextToRun(waiting)?.id).toBe(duneFile);
 
     const interrupted = reduce(
       waiting,
       DownloadEvent.Interrupted({
         id: duneFile,
         error: "Your server is unavailable.",
-        resume: null,
       }),
     );
 
@@ -250,7 +251,7 @@ describe("the download store", () => {
     ).toStrictEqual(["Queued"]);
   });
 
-  it("starts every delivery at the first byte", () => {
+  it("starts a delivery from the bytes its partial file kept, with what they were served from", () => {
     const received = run(
       DownloadEvent.Added({ download: movie, at: 1 }),
       delivering(duneFile),
@@ -258,6 +259,10 @@ describe("the download store", () => {
     );
 
     expect(reduce(received, delivering(duneFile)).downloads[0]?.receivedBytes).toBe(0);
+    expect(reduce(received, delivering(duneFile, "r1", 60)).downloads[0]).toMatchObject({
+      receivedBytes: 60,
+      source,
+    });
 
     const full = reduce(received, DownloadEvent.NoSpace({ id: duneFile, totalBytes: 500 }));
 
@@ -280,8 +285,7 @@ describe("the download store", () => {
     ]);
     expect(nextToRun(expired)).toBeNull();
     expect(
-      reduce(expired, DownloadEvent.Waiting({ id: duneFile, wifi: false, resume: null }))
-        .downloads[0]?.phase,
+      reduce(expired, DownloadEvent.Waiting({ id: duneFile, wifi: false })).downloads[0]?.phase,
     ).toBe("expired");
 
     const refreshed = reduce(expired, DownloadEvent.Refreshed({ id: duneFile }));

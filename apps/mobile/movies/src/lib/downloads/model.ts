@@ -88,6 +88,16 @@ const Delivery = Schema.Struct({
 /** What the media service delivers for a download. */
 export interface Delivery extends Schema.Schema.Type<typeof Delivery> {}
 
+/**
+ * What the media service served a download's video from: the quality the core asked for, and the
+ * service's strong ETag of the file. With the row's `revision` and the delivery's size and
+ * container, it names the file whose first bytes a partial file holds.
+ */
+const Source = Schema.Struct({ quality: Schema.String, etag: Schema.String });
+
+/** What the media service served a download's video from. */
+export interface Source extends Schema.Schema.Type<typeof Source> {}
+
 /** One movie or episode file downloaded, or being downloaded, by the person the store is for. */
 export const DownloadRecord = Schema.Struct({
   /** The file, which names the download to the core as `{ kind: "file", id }`. */
@@ -114,10 +124,11 @@ export const DownloadRecord = Schema.Struct({
   revision: Schema.NullOr(Schema.String),
   delivery: Schema.NullOr(Delivery),
   playback: Schema.NullOr(KeptPlayback),
-  /** When the ticket in a paused transfer's URL expires; a later resume starts over. */
-  ticketExpiresAt: Schema.NullOr(Schema.Finite),
-  /** A paused transfer's saved state, to resume it without starting over. */
-  resume: Schema.NullOr(Schema.String),
+  /**
+   * What the video's bytes, kept or in flight, were served from; null before its transfer starts.
+   * Main's rows lack it.
+   */
+  source: Schema.NullOr(Source).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
   /** Why it was interrupted, as people read it. */
   error: Schema.NullOr(Schema.String),
   /** Where this iPhone last stopped playing it. */
@@ -271,18 +282,22 @@ export type DownloadEvent = Data.TaggedEnum<{
   /** The downloads' own folders were made. */
   FoldersMade: { readonly ids: ReadonlyArray<string> };
   /** Waits for Wi-Fi (`wifi`), or for its turn again. */
-  Waiting: { readonly id: string; readonly wifi: boolean; readonly resume: string | null };
+  Waiting: { readonly id: string; readonly wifi: boolean };
   Preparing: { readonly id: string; readonly progress: number; readonly estimatedBytes: number };
-  /** A transfer of `revision` starts from the first byte, with a ticket valid until then. */
+  /**
+   * A transfer of `revision`, served from `source`, starts or goes on with `receivedBytes` of it
+   * already kept.
+   */
   Delivering: {
     readonly id: string;
     readonly delivery: Delivery;
     readonly revision: string;
-    readonly ticketExpiresAt: number;
+    readonly source: Source;
+    readonly receivedBytes: number;
   };
   Received: { readonly id: string; readonly bytes: number };
   Finished: { readonly id: string };
-  Interrupted: { readonly id: string; readonly error: string; readonly resume: string | null };
+  Interrupted: { readonly id: string; readonly error: string };
   /** Stopped because this iPhone lacks the space for `totalBytes`. */
   NoSpace: { readonly id: string; readonly totalBytes: number };
   /** Queues an interrupted or stopped download again. */
@@ -321,8 +336,7 @@ const NOTHING_KEPT = {
   totalBytes: null,
   revision: null,
   delivery: null,
-  ticketExpiresAt: null,
-  resume: null,
+  source: null,
   error: null,
 } as const;
 
@@ -359,13 +373,12 @@ export const reduce = (store: DownloadStore, event: DownloadEvent): DownloadStor
       ),
       pendingProgress: store.pendingProgress,
     }),
-    Waiting: ({ id, wifi, resume }) =>
+    Waiting: ({ id, wifi }) =>
       update(store, id, (download) =>
         download.phase === "ready" || download.phase === "expired"
           ? download
           : Struct.assign(download, {
               phase: wifi ? "waitingForWifi" : "queued",
-              resume,
               error: null,
             } as const),
       ),
@@ -378,16 +391,16 @@ export const reduce = (store: DownloadStore, event: DownloadEvent): DownloadStor
           error: null,
         } as const),
       ),
-    Delivering: ({ id, delivery, revision, ticketExpiresAt }) =>
+    Delivering: ({ id, delivery, revision, source, receivedBytes }) =>
       update(store, id, (download) =>
         Struct.assign(download, {
           phase: "downloading",
           prepared: 1,
-          receivedBytes: 0,
+          receivedBytes,
           totalBytes: delivery.sizeBytes,
           revision,
           delivery,
-          ticketExpiresAt,
+          source,
           error: null,
         } as const),
       ),
@@ -398,14 +411,12 @@ export const reduce = (store: DownloadStore, event: DownloadEvent): DownloadStor
         Struct.assign(download, {
           phase: "ready",
           receivedBytes: download.totalBytes ?? download.receivedBytes,
-          ticketExpiresAt: null,
-          resume: null,
           error: null,
         } as const),
       ),
-    Interrupted: ({ id, error, resume }) =>
+    Interrupted: ({ id, error }) =>
       update(store, id, (download) =>
-        Struct.assign(download, { phase: "interrupted", error, resume } as const),
+        Struct.assign(download, { phase: "interrupted", error } as const),
       ),
     NoSpace: ({ id, totalBytes }) =>
       update(store, id, (download) =>
@@ -413,7 +424,6 @@ export const reduce = (store: DownloadStore, event: DownloadEvent): DownloadStor
           phase: "noSpace",
           totalBytes,
           receivedBytes: 0,
-          resume: null,
         } as const),
       ),
     Retried: ({ id }) =>

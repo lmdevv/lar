@@ -110,10 +110,10 @@ export function DownloadsProvider({ children }: { readonly children: ReactNode }
 
   useEffect(() => {
     if (engine === null) return undefined;
-    engine.setForeground(AppState.currentState !== "background");
+    engine.setForeground(inFront(AppState.currentState));
 
     const subscription = AppState.addEventListener("change", (state) =>
-      engine.setForeground(state !== "background"),
+      engine.setForeground(inFront(state)),
     );
 
     return () => subscription.remove();
@@ -133,6 +133,14 @@ export function DownloadsProvider({ children }: { readonly children: ReactNode }
 
   return <DownloadsContext.Provider value={engine}>{children}</DownloadsContext.Provider>;
 }
+
+/**
+ * Whether the app is in front for the downloads engine. It leaves the front as soon as it turns
+ * inactive, on its way to the background, while it still runs: a transfer then asks for the rest
+ * of its video, which iOS starts at once only for an app that is not yet in the background.
+ */
+const inFront = (state: string | null | undefined): boolean =>
+  state !== "background" && state !== "inactive";
 
 const subscribeNothing = (): (() => void) => () => undefined;
 

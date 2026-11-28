@@ -1,12 +1,22 @@
 import {
+  appendFileSync,
+  closeSync,
+  createWriteStream,
   existsSync,
   mkdirSync,
+  mkdtempSync,
+  openSync,
   readdirSync,
   readFileSync,
+  readSync,
   renameSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from "node:fs";
+import { get } from "node:http";
+import type { ClientRequest } from "node:http";
+import { tmpdir } from "node:os";
 import { dirname, join, sep } from "node:path";
 
 import { onDisk } from "./disk";
@@ -61,7 +71,10 @@ type Change = "lands" | "cut" | "dead";
  * text, as a native write does; a write to a full disk leaves its file empty; a move over a file
  * deletes that file first, as expo-file-system's does; a rename lands whole or not at all, as one
  * native `rename` does, and works on a full disk. Once killed, nothing more reaches the disk.
- * It starts no transfers.
+ * An append cut short by a kill leaves the first half of its bytes. A transfer runs a real HTTP
+ * request and, as expo-file-system's does, lands its file whole only once the body has fully
+ * arrived, making the folders above it; a cancelled transfer, or one that lands after a kill,
+ * leaves nothing.
  */
 export class NodeDisk implements DownloadDisk {
   readonly #root: string;
@@ -137,6 +150,22 @@ export class NodeDisk implements DownloadDisk {
 
   #at(path: string): string {
     return join(this.#root, ...path.split("/"));
+  }
+
+  /** Up to `length` bytes of the file at `path` from byte `offset`. */
+  #bytesOf(path: string, offset: number, length: number): Uint8Array {
+    if (this.#dead) throw new Error("killed");
+
+    const descriptor = openSync(this.#at(path), "r");
+
+    try {
+      const bytes = Buffer.alloc(length);
+      const read = readSync(descriptor, bytes, 0, length, offset);
+
+      return new Uint8Array(bytes.subarray(0, read));
+    } finally {
+      closeSync(descriptor);
+    }
   }
 
   readonly read: DownloadDisk["read"] = (path) =>
@@ -231,11 +260,84 @@ export class NodeDisk implements DownloadDisk {
 
   readonly fetch: DownloadDisk["fetch"] = () => Promise.resolve(false);
 
-  readonly transfer: DownloadDisk["transfer"] = (): Transfer => {
-    throw new Error("NodeDisk starts no transfers.");
+  readonly transfer: DownloadDisk["transfer"] = (url, path, headers, onProgress): Transfer => {
+    let request: ClientRequest | null = null;
+    let cancelled = false;
+
+    return {
+      downloadAsync: () =>
+        new Promise((resolve, reject) => {
+          const arriving = join(mkdtempSync(join(tmpdir(), "transfer-")), "body");
+
+          request = get(url, { headers: { ...headers } }, (response) => {
+            const status = response.statusCode ?? 0;
+
+            if (status < 200 || status > 299) {
+              response.resume();
+              reject(new Error(`server returned HTTP ${String(status)}`));
+
+              return;
+            }
+
+            let written = 0;
+            const sink = createWriteStream(arriving);
+
+            response.on("data", (chunk: Buffer) => {
+              written += chunk.length;
+              onProgress({ bytesWritten: written });
+            });
+            response.on("error", reject);
+            response.pipe(sink);
+            sink.on("finish", () => {
+              if (cancelled || this.#dead || !response.complete) {
+                reject(new Error("The transfer did not land."));
+
+                return;
+              }
+
+              mkdirSync(dirname(this.#at(path)), { recursive: true });
+              renameSync(arriving, this.#at(path));
+              resolve(this.uri(path));
+            });
+          });
+          request.on("error", reject);
+        }),
+      cancel: () => {
+        cancelled = true;
+        request?.destroy();
+      },
+      release: () => undefined,
+    };
   };
 
-  readonly resume: DownloadDisk["resume"] = () => null;
+  readonly size: DownloadDisk["size"] = (path) =>
+    onDisk("read", path, () => {
+      if (this.#dead) throw new Error("killed");
+
+      return existsSync(this.#at(path)) ? statSync(this.#at(path)).size : null;
+    });
+
+  readonly readBytes: DownloadDisk["readBytes"] = (path, offset, length) =>
+    onDisk("read", path, () => this.#bytesOf(path, offset, length));
+
+  readonly append: DownloadDisk["append"] = (from, to, offset, length) =>
+    onDisk("write", to, () => {
+      const bytes = this.#bytesOf(from, offset, length);
+      const change = this.#change();
+
+      if (change === "dead") throw new Error("killed");
+
+      if (!existsSync(dirname(this.#at(to)))) throw new Error(`ENOENT: no such folder, ${to}`);
+
+      if (change === "cut") {
+        appendFileSync(this.#at(to), bytes.subarray(0, Math.floor(bytes.length / 2)));
+        throw new Error("killed");
+      }
+
+      if (this.full) throw new Error("ENOSPC: no space left on device");
+
+      appendFileSync(this.#at(to), bytes);
+    });
 
   readonly freeBytes: DownloadDisk["freeBytes"] = () => 64 * 1024 ** 3;
 }

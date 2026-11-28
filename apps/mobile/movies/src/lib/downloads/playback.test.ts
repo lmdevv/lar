@@ -68,7 +68,8 @@ const kept = [
       ],
     },
     revision: "r1",
-    ticketExpiresAt: 900_000,
+    source: { quality: "standard", etag: '"e1"' },
+    receivedBytes: 0,
   }),
 ].reduce(reduce, EMPTY_STORE);
 

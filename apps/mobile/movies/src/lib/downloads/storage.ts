@@ -6,9 +6,11 @@ import {
   RECORD_FILE,
   STORE_FILE,
   UNREADABLE_STORE_FILE,
+  isPieceFile,
   itemFolder,
   itemPath,
   nextOf,
+  partialFile,
   removalFolder,
   removalNamed,
   signedOutFolder,
@@ -25,7 +27,15 @@ import {
   serializeStore,
   unowned,
 } from "./model";
-import type { DownloadRecord, DownloadStore, EmptyRecord, FileId, Holdings } from "./model";
+import type {
+  Delivery,
+  DownloadRecord,
+  DownloadStore,
+  EmptyRecord,
+  FileId,
+  Holdings,
+  Source,
+} from "./model";
 
 /**
  * Writes `text` to `path` so that a reader finds the old file or the new one, never part of one:
@@ -139,6 +149,100 @@ export const clearMedia = (disk: DownloadDisk, download: EmptyRecord): void => {
   for (const name of Result.getOrNull(disk.list(folder)) ?? []) {
     if (!kept.has(name)) disk.remove(`${folder}/${name}`);
   }
+};
+
+/** The file a transfer serves now: its revision, where it comes from, its length and container. */
+export interface Served {
+  readonly revision: string;
+  readonly source: Source;
+  readonly sizeBytes: number;
+  readonly container: Delivery["container"];
+}
+
+const servesKept = (download: DownloadRecord, served: Served): boolean =>
+  download.revision === served.revision &&
+  download.source?.quality === served.source.quality &&
+  download.source.etag === served.source.etag &&
+  download.delivery?.sizeBytes === served.sizeBytes &&
+  download.delivery.container === served.container;
+
+/**
+ * How many of the first bytes of `served` the partial file of `download` holds, which a transfer
+ * then asks only the rest of. They count only when the row's revision, quality, ETag, size, and
+ * container are those of `served`: bytes of any other file, or more of them than it has, are
+ * deleted. A download removed and added again has a new folder, so it never finds the old bytes.
+ * The pieces a stop left are deleted either way. A file that cannot be measured counts as none.
+ */
+export const keptBytes = (disk: DownloadDisk, download: DownloadRecord, served: Served): number => {
+  const folder = itemFolder(download.id);
+  const partial = itemPath(download.id, partialFile(served.container));
+
+  for (const name of Result.getOrNull(disk.list(folder)) ?? []) {
+    if (isPieceFile(name)) disk.remove(`${folder}/${name}`);
+  }
+
+  const bytes = Result.getOrNull(disk.size(partial)) ?? 0;
+
+  if (servesKept(download, served) && bytes <= served.sizeBytes) return bytes;
+
+  disk.remove(partial);
+
+  return 0;
+};
+
+/** One request's body, bytes `from` up to `to` of the file, landed at `path`. */
+export interface Piece {
+  readonly path: string;
+  readonly from: number;
+  readonly to: number;
+}
+
+/** What a landed piece is to the partial file holding `kept` bytes of a `sizeBytes` file. */
+export type PieceFit = Data.TaggedEnum<{
+  /** Its bytes after the first `skip`, which match the partial file's last ones, come next. */
+  Next: { readonly skip: number };
+  /** It is the whole file, as when the server answered the request without its range. */
+  Whole: {};
+  /** It is not what was asked, or it disagrees with the bytes kept: neither can be trusted. */
+  Foreign: {};
+}>;
+
+/** Constructors and matchers for `PieceFit`. */
+export const PieceFit = Data.taggedEnum<PieceFit>();
+
+const sameBytes = (left: Uint8Array, right: Uint8Array): boolean =>
+  left.length === right.length && left.every((byte, index) => byte === right[index]);
+
+/**
+ * How `piece` joins a partial file at `partial` that holds the first `kept` bytes of a file
+ * `sizeBytes` long. A piece fits next when it is exactly as long as asked, starts at or before
+ * `kept`, and its bytes before `kept` are the partial file's.
+ */
+export const fitOf = (
+  disk: DownloadDisk,
+  partial: string,
+  piece: Piece,
+  kept: number,
+  sizeBytes: number,
+): PieceFit => {
+  const length = Result.getOrNull(disk.size(piece.path));
+
+  if (length === null) return PieceFit.Foreign();
+
+  if (length === piece.to - piece.from && piece.from <= kept && kept < piece.to) {
+    const skip = kept - piece.from;
+
+    if (skip === 0) return PieceFit.Next({ skip });
+
+    const ours = Result.getOrNull(disk.readBytes(partial, piece.from, skip));
+    const theirs = Result.getOrNull(disk.readBytes(piece.path, 0, skip));
+
+    return ours !== null && theirs !== null && sameBytes(ours, theirs)
+      ? PieceFit.Next({ skip })
+      : PieceFit.Foreign();
+  }
+
+  return length === sizeBytes ? PieceFit.Whole() : PieceFit.Foreign();
 };
 
 /**
