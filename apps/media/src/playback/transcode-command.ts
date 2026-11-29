@@ -7,7 +7,8 @@
  * Copies skip the per-fragment `sidx` (`skip_sidx`): without it, the muxer's DASH mode presents
  * each fragment's first sample where the previous fragment's pictures end, which at an open-GOP
  * keyframe is where its leading pictures start: frames before its own time, the time plans use.
- * Transcodes place keyframes on the planned segment starts. An encode renders its pipeline
+ * Transcodes place a keyframe on the first frame at each planned segment start (`KEYFRAME_LEAD`).
+ * An encode renders its pipeline
  * (`video-render.ts`): the device its GPU stages open, the decoder's flags, one filter graph, and
  * the encoder, each stage on the CPU or a GPU as the plan placed it. HEVC, copied or encoded, is
  * written with the `hvc1` sample entry Apple's players require (parameter sets in the sample entry
@@ -75,6 +76,24 @@ export interface Mp4Command {
 }
 
 const seconds = (value: number): string => value.toFixed(6);
+
+/**
+ * How far before a planned segment start its keyframe is forced. ffmpeg forces a keyframe on the
+ * first frame whose time, as it hands the frame to the encoder, is at or after the forced time,
+ * and the HLS muxer's constant frame rate puts every frame it hands on the grid of the encoder's
+ * time base, one frame. A plan's starts are the source's own times, which a millisecond time base
+ * (Matroska, an MP4 edit list) holds up to half a millisecond above that grid: a first picture at
+ * 1/24 s reads 0.042, the frame it is goes to the encoder at 0.0417, and a keyframe forced at
+ * 0.042, 1.042, and on lands on the frame after each, with a second keyframe on the run's second
+ * frame. A millisecond earlier catches the frame such a start means, and can catch no other:
+ * frames lie further apart than that at any rate, and a fragment that starts up to 5 ms before a
+ * planned start is grouped into that start's segment (`groupFragments`).
+ */
+const KEYFRAME_LEAD = 0.001;
+
+/** The times `-force_key_frames` is given for keyframes at `starts`: each `KEYFRAME_LEAD` early. */
+const keyframeTimes = (starts: ReadonlyArray<number>): string =>
+  starts.map((start) => seconds(Math.max(0, start - KEYFRAME_LEAD))).join(",");
 
 type Encode = Extract<VideoPlan, { readonly _tag: "Encode" }>;
 
@@ -157,7 +176,7 @@ const videoArgs = (
         ...sampleEntry(command.video.output.codec),
         ...(command.segmentStarts.length === 0
           ? []
-          : ["-force_key_frames", command.segmentStarts.map(seconds).join(",")]),
+          : ["-force_key_frames", keyframeTimes(command.segmentStarts)]),
       ];
 
 /**

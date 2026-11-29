@@ -388,7 +388,7 @@ describe("hlsCommandArgs", () => {
       "-bufsize",
       "16000000",
     ]);
-    expect(after(args, "-force_key_frames")).toBe("1.400000,3.400000");
+    expect(after(args, "-force_key_frames")).toBe("1.399000,3.399000");
   });
 
   it.each<OutputCodec>(["h264", "hevc", "av1"])(
@@ -1089,9 +1089,33 @@ describe("hlsCommandArgs", () => {
 
       expect(
         args.slice(args.indexOf("-c:v"), args.indexOf("-map", args.indexOf("-c:v"))),
-      ).toStrictEqual(["-c:v", ...encoder, "-force_key_frames", "1.400000,3.400000"]);
+      ).toStrictEqual(["-c:v", ...encoder, "-force_key_frames", "1.399000,3.399000"]);
     },
   );
+
+  it("forces each keyframe a millisecond before its planned start, and none before the file", () => {
+    // A Matroska source's first picture at 1/24 s reads 0.042; its frames reach the encoder on the
+    // 1/24 grid, at 0.0417 and 1.0417, under the planned starts.
+    const args = hlsCommandArgs({
+      ...command(AudioPlan.Copy({ index: 1 }), "aac"),
+      sourceStart: 0.042,
+      from: 0.042,
+      segmentStarts: [0.042, 1.042, 2.042, 4.042],
+      video: encode("software", { output: "av1" }),
+    });
+
+    expect(after(args, "-force_key_frames")).toBe("0.041000,1.041000,2.041000,4.041000");
+
+    const fromZero = hlsCommandArgs({
+      ...command(AudioPlan.Copy({ index: 1 }), "aac"),
+      sourceStart: 0,
+      from: 0,
+      segmentStarts: [0, 1, 2],
+      video: encode("qsv", { output: "hevc" }),
+    });
+
+    expect(after(fromZero, "-force_key_frames")).toBe("0.000000,0.999000,1.999000");
+  });
 
   it.each<readonly [OutputCodec, "software" | "qsv" | "vaapi", number, ReadonlyArray<string>]>([
     ["hevc", "software", 153, ["-x265-params", "log-level=error:open-gop=0:level-idc=41"]],
@@ -1145,7 +1169,7 @@ describe("hlsCommandArgs", () => {
       "-bufsize",
       "16000000",
       "-force_key_frames",
-      "1.400000,3.400000",
+      "1.399000,3.399000",
       "-map",
       "0:1",
       "-af",
