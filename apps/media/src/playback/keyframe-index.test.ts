@@ -84,5 +84,67 @@ describe.skipIf(!hasFfmpeg)("KeyframeIndex", () => {
         });
       }),
     );
+
+    it.effect(
+      "says a video-only Matroska trim hides its open GOP's leading pictures, which carry no time, and one with sound does not",
+      () =>
+        Effect.gen(function* () {
+          const { root } = yield* FixtureWorkspace.Service;
+          const tools = yield* MediaTools.Service;
+          const fs = yield* FileSystem.FileSystem;
+          const path = yield* Path.Path;
+          const index = yield* KeyframeIndex.Service;
+          const folder = path.join(root, "matroska-trims");
+          const source = path.join(folder, "source.mp4");
+          const quiet = ["-hide_banner", "-nostdin", "-v", "error", "-y"];
+
+          yield* fs.makeDirectory(folder, { recursive: true });
+          // libx265's open GOPs: each keyframe's leading pictures follow it but are shown before it.
+          yield* tools.ffmpeg([
+            ...quiet,
+            "-f",
+            "lavfi",
+            "-i",
+            "testsrc2=size=320x240:rate=24:duration=6",
+            "-f",
+            "lavfi",
+            "-i",
+            "sine=frequency=440:sample_rate=48000:duration=6",
+            "-c:v",
+            "libx265",
+            "-preset",
+            "ultrafast",
+            "-c:a",
+            "aac",
+            "-x265-params",
+            "log-level=error:keyint=48:min-keyint=48:scenecut=0:open-gop=1",
+            source,
+          ]);
+
+          const hides: Record<string, boolean> = {};
+
+          for (const [name, maps] of [
+            ["video only", ["-map", "0:v"]],
+            ["with sound", []],
+          ] as const) {
+            const trim = path.join(folder, `${name}.mkv`);
+
+            yield* tools.ffmpeg([
+              ...quiet,
+              "-ss",
+              "2.52",
+              "-i",
+              source,
+              ...maps,
+              "-c",
+              "copy",
+              trim,
+            ]);
+            hides[name] = (yield* index.keyframes(yield* resolved(trim, name))).hidesPictures;
+          }
+
+          assert.deepStrictEqual(hides, { "video only": true, "with sound": false });
+        }),
+    );
   });
 });

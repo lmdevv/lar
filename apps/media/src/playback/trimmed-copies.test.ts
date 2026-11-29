@@ -83,10 +83,14 @@ const sourceOf = Effect.fn("TrimmedCopies.sourceOf")(function* (
   return file;
 });
 
-/** Where a trim starts reading its source (`-ss`) and how long it runs (`-t`), in seconds. */
+/**
+ * Where a trim starts reading its source (`-ss`) and how long it runs (`-t`), in seconds; with
+ * `videoOnly`, it keeps the picture alone.
+ */
 interface Cut {
   readonly from?: string;
   readonly length?: string;
+  readonly videoOnly?: true;
 }
 
 /**
@@ -117,6 +121,7 @@ const added = Effect.fn("TrimmedCopies.added")(function* (
       "-i",
       source,
       ...(cut.length === undefined ? [] : ["-t", cut.length]),
+      ...(cut.videoOnly === true ? ["-map", "0:v"] : []),
       "-c",
       "copy",
       file,
@@ -302,7 +307,8 @@ describe.skipIf(!hasFfmpeg)("trimmed files as each client receives them", () => 
             const answers: Record<string, string> = {};
 
             // A cut on or off a frame boundary, at one end or both, and at a key frame, whose
-            // open GOP's leading pictures the edit list hides too; Matroska keeps no edit list.
+            // open GOP's leading pictures the edit list hides too; Matroska keeps no edit list,
+            // and with sound it times those pictures.
             for (const [name, transfer, cut, seek] of [
               ["untrimmed.mp4", "smpte2084", {}, 5],
               ["on-frame.mp4", "smpte2084", { from: "2.5" }, 3],
@@ -311,6 +317,7 @@ describe.skipIf(!hasFfmpeg)("trimmed files as each client receives them", () => 
               ["at-key-frame.mp4", "smpte2084", { from: "2.0" }, 3],
               ["end.mp4", "smpte2084", { length: "5.01" }, 3],
               ["off-frame.mkv", "smpte2084", { from: "2.52" }, 3],
+              ["off-frame video only.mkv", "smpte2084", { from: "2.52", videoOnly: true }, 3],
               ["hlg-off-frame.mp4", "arib-std-b67", { from: "2.52" }, 3],
             ] as const) {
               const { fileId, path } = yield* added(name, transfer, cut);
@@ -344,6 +351,10 @@ describe.skipIf(!hasFfmpeg)("trimmed files as each client receives them", () => 
               "end.mp4 after a seek": copied,
               "off-frame.mkv": fromItsStart(copied),
               "off-frame.mkv after a seek": copied,
+              // Video alone, the trim keeps those leading pictures with no time, which a copy would
+              // time before the keyframe, and a browser would drop with every picture to the next.
+              "off-frame video only.mkv": fromItsStart(encoded),
+              "off-frame video only.mkv after a seek": encoded,
               "hlg-off-frame.mp4": fromItsStart(encoded),
               "hlg-off-frame.mp4 after a seek": encoded,
             });

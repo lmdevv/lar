@@ -26,7 +26,9 @@ export interface Keyframes {
   /**
    * Whether the file keeps pictures for decoding alone, which a player never shows: an MP4 edit
    * list that presents its track from after its first pictures, as a key-frame trim (`-ss … -c
-   * copy`) writes, and any packet ffmpeg's demuxer marks discarded.
+   * copy`) writes, any packet ffmpeg's demuxer marks discarded, and pictures after the first
+   * keyframe that carry no time, as a video-only Matroska trim leaves its open GOP's leading
+   * pictures, which a copy would time before that keyframe.
    */
   readonly hidesPictures: boolean;
 }
@@ -64,12 +66,38 @@ const decodeKeyframes = Schema.decodeEffect(CachedKeyframes);
 
 const encodeKeyframes = Schema.encodeEffect(CachedKeyframes);
 
-/** The keyframes of ffprobe's `pts_time,flags` packet list, whose flags mark `K`ey and `D`iscard. */
-const parsePacketList = (csv: string): Keyframes => {
-  const packets = csv
+/** A video packet as ffprobe lists it (`pts_time,flags`), in decode order. */
+interface Packet {
+  readonly time: string;
+  /** `K` for a keyframe, `D` for a packet the demuxer discards. */
+  readonly flags: string;
+}
+
+const packetsOf = (csv: string): ReadonlyArray<Packet> =>
+  csv
     .split("\n")
     .map((line) => line.trim().split(","))
-    .flatMap(([time, flags]) => (time === undefined ? [] : [{ time, flags: flags ?? "" }]));
+    .flatMap(([time, flags]) =>
+      time === undefined || time === "" ? [] : [{ time, flags: flags ?? "" }],
+    );
+
+/**
+ * Whether `packets`, from the start of a file, hold pictures for decoding alone: one ffmpeg marks
+ * discarded, or one with no time between the first keyframe and the next.
+ */
+const hidesIn = (packets: ReadonlyArray<Packet>): boolean => {
+  const first = packets.findIndex(({ flags }) => flags.startsWith("K"));
+  const next = packets.findIndex((packet, index) => index > first && packet.flags.startsWith("K"));
+  const group = first === -1 ? [] : packets.slice(first + 1, next === -1 ? undefined : next);
+
+  return (
+    packets.some(({ flags }) => flags.includes("D")) || group.some(({ time }) => time === "N/A")
+  );
+};
+
+/** The keyframes of ffprobe's packet list of a whole file. */
+const parsePacketList = (csv: string): Keyframes => {
+  const packets = packetsOf(csv);
 
   return {
     times: packets
@@ -77,9 +105,12 @@ const parsePacketList = (csv: string): Keyframes => {
       .map(({ time }) => Number(time))
       .filter(Number.isFinite)
       .toSorted((left, right) => left - right),
-    hidesPictures: packets.some(({ flags }) => flags.includes("D")),
+    hidesPictures: hidesIn(packets),
   };
 };
+
+/** How many packets from a file's start show whether its first group hides pictures. */
+const LEADING_PACKETS = 64;
 
 const indexKind = (file: ResolvedMediaFile): Option.Option<"matroska" | "mp4"> => {
   const container = file.probe.container;
@@ -120,6 +151,30 @@ const make = Effect.gen(function* () {
       }),
     );
 
+  /**
+   * Whether the file at `path` hides pictures in its first group, read from its first packets: a
+   * Matroska file's Cues give its keyframes, not its packets' times.
+   */
+  const hidesLeading = (path: string) =>
+    tools
+      .ffprobe(
+        [
+          "-v",
+          "error",
+          "-select_streams",
+          "v:0",
+          "-read_intervals",
+          `%+#${String(LEADING_PACKETS)}`,
+          "-show_entries",
+          "packet=pts_time,flags",
+          "-of",
+          "csv=p=0",
+          path,
+        ],
+        { timeout: scanTimeout },
+      )
+      .pipe(Effect.map((csv) => hidesIn(packetsOf(csv))));
+
   const fromPacketScan = Effect.fn("KeyframeIndex.packetScan")(function* (path: string) {
     const csv = yield* tools.ffprobe(
       [
@@ -151,7 +206,13 @@ const make = Effect.gen(function* () {
       : Option.none<Keyframes>();
 
     const found = Option.isSome(indexed)
-      ? indexed.value
+      ? Option.contains(kind, "matroska")
+        ? yield* hidesLeading(file.path).pipe(
+            Effect.map((hidesPictures): Keyframes => ({ ...indexed.value, hidesPictures })),
+            Effect.catch(() => fromPacketScan(file.path)),
+            Effect.mapError(failed),
+          )
+        : indexed.value
       : yield* fromPacketScan(file.path).pipe(Effect.mapError(failed));
 
     if (found.times.length === 0) return yield* failed("no keyframes");

@@ -258,7 +258,9 @@ Old movies' Convex project, its SDK client, and its command registry were delete
 - A copy shows every picture it carries, so a file that keeps pictures for decoding alone is
   never copied over HLS: an MP4 whose edit list presents its video from after its first pictures,
   as a key-frame trim (`-ss … -c copy`) writes, keeping the pictures from the key frame before the
-  cut (and an open GOP's leading pictures), or any video packet ffmpeg's demuxer marks discarded.
+  cut (and an open GOP's leading pictures), any video packet ffmpeg's demuxer marks discarded, or a
+  picture with no time after the first keyframe, as a video-only Matroska trim keeps those leading
+  pictures, which a copy would time before the keyframe (the first 64 packets are read for it).
   No copy can hide them: hls.js (MSE) drops them and every picture after them to the next key
   frame, holding that key frame's picture while time and sound run, and AVPlayer shows them. Such
   a file is encoded, as when its keyframes are not yet known, or refused where it cannot be;
