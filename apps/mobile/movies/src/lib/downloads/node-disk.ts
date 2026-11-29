@@ -101,6 +101,10 @@ export class NodeDisk implements DownloadDisk {
   /** The bytes of the transfers still arriving, which iOS keeps outside the folder until they land. */
   #arriving = 0;
   #peak = 0;
+  /** Runs after each append lands, as a test's way into the middle of a join. */
+  afterAppend: (() => void) | null = null;
+  /** The `Range` of every transfer made, in order, as it was made. */
+  readonly ranges: Array<string> = [];
   readonly #readFailures = new Map<string, number>();
   #listFailures = 0;
   readonly #hidden = new Set<string>();
@@ -298,6 +302,8 @@ export class NodeDisk implements DownloadDisk {
 
   readonly transfer: DownloadDisk["transfer"] = (url, path, headers, onProgress): Transfer => {
     let request: ClientRequest | null = null;
+
+    this.ranges.push(headers["Range"] ?? "");
     let cancelled = false;
 
     return {
@@ -398,6 +404,7 @@ export class NodeDisk implements DownloadDisk {
 
       appendFileSync(this.#at(to), bytes);
       this.#measure();
+      this.afterAppend?.();
     });
 
   readonly freeBytes: DownloadDisk["freeBytes"] = () => this.capacity - this.#used();

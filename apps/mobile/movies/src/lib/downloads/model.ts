@@ -732,25 +732,39 @@ export type Plan = Data.TaggedEnum<{
 export const Plan = Data.taggedEnum<Plan>();
 
 /**
- * How a download of `sizeBytes` with `kept` saved goes on with `freeBytes` free. In front, in
- * pieces. Out of the front, as one request iOS runs without the app, wherever downloading the
- * whole file from the start would fit: the rest beside its copy when that fits, else the whole
- * file, which gives up the saved bytes and is renamed into place, as main downloads it.
+ * Where the app is for its downloads: in `front`; `inactive`, still running but covered, as by
+ * Control Center, a banner, or on its way to the background; or in the `background`.
+ */
+export type Presence = "front" | "inactive" | "background";
+
+/**
+ * How a download of `sizeBytes` with `kept` saved goes on with `freeBytes` free, while the app is
+ * where `presence` says. In front, in pieces. Once the app is covered, as one request iOS goes on
+ * with on its own, as far as that loses nothing saved: the whole file renamed into place when
+ * nothing is saved, the rest beside its copy when twice what is left fits; otherwise as it was.
+ * In the background also wherever downloading the whole file from the start would fit: the whole
+ * file, giving up the saved bytes, as main downloads it.
  */
 export const planOf = (
   kept: number,
   sizeBytes: number,
   freeBytes: number,
-  inFront: boolean,
+  presence: Presence,
 ): Plan => {
   const fits = (bytes: number, free: number = freeBytes): boolean =>
     spaceShortfall(bytes, free) === 0;
 
-  if (inFront) return fits(piecesNeed(kept, sizeBytes)) ? Plan.Pieces() : Plan.Short();
+  const lossless = (): Plan | null => {
+    if (kept === 0) return fits(sizeBytes) ? Plan.Whole() : null;
 
-  if (kept > 0 && fits(restNeed(kept, sizeBytes))) return Plan.Rest();
+    return fits(restNeed(kept, sizeBytes)) ? Plan.Rest() : null;
+  };
 
-  return fits(sizeBytes, freeBytes + kept) ? Plan.Whole() : Plan.Short();
+  if (presence === "front") return fits(piecesNeed(kept, sizeBytes)) ? Plan.Pieces() : Plan.Short();
+
+  if (presence === "inactive") return lossless() ?? Plan.Pieces();
+
+  return lossless() ?? (fits(sizeBytes, freeBytes + kept) ? Plan.Whole() : Plan.Short());
 };
 
 /**

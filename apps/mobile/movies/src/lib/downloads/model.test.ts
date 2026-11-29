@@ -18,7 +18,11 @@ import {
   mayTransfer,
   nameOf,
   nextToRun,
+  PIECE_BYTES,
+  Plan,
+  SPACE_RESERVE_BYTES,
   parseIndex,
+  planOf,
   pictureOf,
   planSync,
   reduce,
@@ -540,3 +544,71 @@ describe("transfers and space", () => {
 function fail(): never {
   throw new Error("The store has no download");
 }
+
+const tagOf = (plan: Plan): string =>
+  Plan.$match(plan, {
+    Pieces: () => "Pieces",
+    Rest: () => "Rest",
+    Whole: () => "Whole",
+    Short: () => "Short",
+  });
+
+describe("how a download goes on (planOf)", () => {
+  const size = 4 * PIECE_BYTES;
+  const saved = PIECE_BYTES;
+  const left = size - saved;
+
+  const planned = (free: number, presence: "front" | "inactive" | "background"): string =>
+    tagOf(planOf(saved, size, SPACE_RESERVE_BYTES + free, presence));
+
+  it.each([
+    ["inactive", 2 * left - 1, "Pieces"],
+    ["inactive", 2 * left, "Rest"],
+    ["inactive", 2 * left + 1, "Rest"],
+    ["background", 2 * left - 1, "Whole"],
+    ["background", 2 * left, "Rest"],
+    ["background", 2 * left + 1, "Rest"],
+    ["background", size - saved - 1, "Short"],
+    ["background", size - saved, "Whole"],
+    ["background", size - saved + 1, "Whole"],
+    ["front", left + PIECE_BYTES - 1, "Short"],
+    ["front", left + PIECE_BYTES, "Pieces"],
+    ["front", left + PIECE_BYTES + 1, "Pieces"],
+  ] as const)("covered %s with %i free beside the reserve: %s", (presence, free, plan) => {
+    expect(planned(free, presence)).toBe(plan);
+  });
+
+  it.each([
+    ["front", size - 1, "Short"],
+    ["front", size + PIECE_BYTES, "Pieces"],
+    ["inactive", size - 1, "Pieces"],
+    ["inactive", size, "Whole"],
+    ["background", size - 1, "Short"],
+    ["background", size, "Whole"],
+  ] as const)("with nothing saved, %s with %i free: %s", (presence, free, plan) => {
+    expect(tagOf(planOf(0, size, SPACE_RESERVE_BYTES + free, presence))).toBe(plan);
+  });
+
+  it("takes a file smaller than a piece as one piece in front, renamed into place", () => {
+    const small = PIECE_BYTES / 4;
+
+    expect(planOf(0, small, SPACE_RESERVE_BYTES + small, "front")).toStrictEqual(Plan.Pieces());
+    expect(planOf(0, small, SPACE_RESERVE_BYTES + small - 1, "front")).toStrictEqual(Plan.Short());
+    expect(planOf(0, small, SPACE_RESERVE_BYTES + small, "inactive")).toStrictEqual(Plan.Whole());
+  });
+
+  it("never gives up saved bytes while the app is only covered", () => {
+    fc.assert(
+      fc.property(
+        fc.integer({ min: 1, max: 8 * PIECE_BYTES }),
+        fc.integer({ min: 1, max: 8 * PIECE_BYTES }),
+        fc.integer({ min: 0, max: 20 * PIECE_BYTES }),
+        (bytes, extra, free) => {
+          expect(
+            tagOf(planOf(bytes, bytes + extra, SPACE_RESERVE_BYTES + free, "inactive")),
+          ).not.toBe("Whole");
+        },
+      ),
+    );
+  });
+});

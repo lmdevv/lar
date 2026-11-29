@@ -49,6 +49,7 @@ import type {
   ListedDownload,
   NetworkNow,
   NewDownload,
+  Presence,
   PendingProgress,
   SyncPlan,
 } from "@/lib/downloads/model";
@@ -148,6 +149,12 @@ const OVERLAP_BYTES = 64 * 1024;
 const APPEND_BYTES = 8 * 1024 ** 2;
 
 const SAVE_FAILED = "This iPhone couldn't save the download.";
+
+/**
+ * A request asked as the app leaves the front goes out at once; a ticket with less than this left
+ * might expire on its way to the server.
+ */
+const REQUEST_MARGIN_MS = 5_000;
 
 /** A ticket closer than this to expiring is replaced before the media service is asked. */
 const TICKET_MARGIN_MS = 60_000;
@@ -287,6 +294,15 @@ interface Active {
   readonly flights: Array<Flight>;
   /** The first bytes of the video the partial file holds. */
   kept: number;
+  /** The end of everything this transfer asked for, landed or in flight; 0 before its first. */
+  asked: number;
+  /** Moves on each time the saved bytes are given up; a join that started under another one stops. */
+  generation: number;
+  /**
+   * Whether the space for the rest in pieces was checked in front. Their need only shrinks as they
+   * join, so it is checked once, when pieces start in front.
+   */
+  piecesFit: boolean;
   /** Where the transfer asks, once it is delivering. */
   lease: Lease | null;
   cancelled: boolean;
@@ -395,7 +411,7 @@ export class DownloadEngine {
   #tellTimer: ReturnType<typeof setTimeout> | undefined;
   #tellDelay: number = TELL_RETRY_MS.first;
   /** Whether the app is in front; removals are told again on a timer only then. */
-  #foreground = true;
+  #presence: Presence = "front";
   /** The last time `#now` gave, the latest download added or removal recorded. */
   #clock = 0;
   /** Whether an index that did not read whole still sits where a save would overwrite it. */
@@ -655,17 +671,19 @@ export class DownloadEngine {
   }
 
   /**
-   * Applies the app moving to the foreground or the background. The core is told again about the
-   * removals it could not be reached for on a timer only while the app is in front, and at once
-   * when it comes back. A transfer whose piece is in flight as the app leaves asks for the rest
-   * of its video at once, while the app still runs, so iOS goes on with it while it is suspended.
+   * Applies the app moving to the front, being covered, or going to the background. The core is
+   * told again about the removals it could not be reached for on a timer only while the app is in
+   * front, and at once when it comes back. As the app is covered, and again as it goes to the
+   * background, each transfer asks at once, while the app still runs, for what `planOf` decides
+   * (`#askRest`), so iOS goes on with it while the app is suspended. Back in front, nothing
+   * changes: a request already asked goes on, and pieces go on as pieces.
    */
-  setForeground(foreground: boolean): void {
-    this.#foreground = foreground;
+  setPresence(presence: Presence): void {
+    this.#presence = presence;
     clearTimeout(this.#tellTimer);
     this.#tellTimer = undefined;
 
-    if (!foreground) {
+    if (presence !== "front") {
       for (const active of this.#active.values()) this.#askRest(active);
 
       return;
@@ -937,7 +955,12 @@ export class DownloadEngine {
   #tellLater(): void {
     const waiting = [...this.#removals.keys()].some((folder) => !this.#refused.has(folder));
 
-    if (!this.#confirmed || this.#disposed || !this.#foreground || this.#tellTimer !== undefined) {
+    if (
+      !this.#confirmed ||
+      this.#disposed ||
+      this.#presence !== "front" ||
+      this.#tellTimer !== undefined
+    ) {
       return;
     }
 
@@ -1205,6 +1228,9 @@ export class DownloadEngine {
       id: next.id,
       flights: [],
       kept: 0,
+      asked: 0,
+      generation: 0,
+      piecesFit: false,
       lease: null,
       cancelled: false,
       pausing: false,
@@ -1237,9 +1263,9 @@ export class DownloadEngine {
     this.#dispatch(DownloadEvent.Interrupted({ id: active.id, error: message }));
   }
 
-  /** How a download of `sizeBytes` with `kept` saved goes on now, in front or not (`planOf`). */
+  /** How a download of `sizeBytes` with `kept` saved goes on now, where the app is (`planOf`). */
   #planFor(kept: number, sizeBytes: number): Plan {
-    return planOf(kept, sizeBytes, this.#options.disk.freeBytes(), this.#foreground);
+    return planOf(kept, sizeBytes, this.#options.disk.freeBytes(), this.#presence);
   }
 
   /** Has the core keep the download on this device, at the person's download quality here. */
@@ -1488,13 +1514,17 @@ export class DownloadEngine {
     const download = this.#find(queued.id) ?? queued;
     const kept = keptBytes(this.#options.disk, download, served);
 
-    if (Plan.$is("Short")(this.#planFor(kept, served.sizeBytes))) {
+    const plan = this.#planFor(kept, served.sizeBytes);
+
+    if (Plan.$is("Short")(plan)) {
       this.#dispatch(
         DownloadEvent.NoSpace({ id: queued.id, totalBytes: served.sizeBytes, keptBytes: kept }),
       );
 
       return "settled";
     }
+
+    active.piecesFit = Plan.$is("Pieces")(plan);
 
     if (
       !this.#indexCurrent() ||
@@ -1644,9 +1674,10 @@ export class DownloadEngine {
 
   /**
    * Starts the request for the next piece: from the last kept byte, or `OVERLAP_BYTES` before it
-   * when `check`, up to `PIECE_BYTES` further. Out of the front it asks as `planOf` decides: the
-   * rest, or the whole file once the saved bytes are given up. A ticket about to expire is
-   * replaced first; null when preparing again settled the download.
+   * when `check`, up to `PIECE_BYTES` further, as `planOf` decides for where the app is: out of
+   * the front, the rest, or the whole file once the saved bytes are given up. A download no way
+   * fits stops on the storage-full path. A ticket about to expire is replaced first; null when
+   * preparing again settled the download, or it does not fit.
    */
   async #ask(
     download: DownloadRecord,
@@ -1659,7 +1690,21 @@ export class DownloadEngine {
     if (lease === null) return null;
 
     const sizeBytes = lease.served.sizeBytes;
-    const plan = this.#foreground ? Plan.Pieces() : this.#planFor(active.kept, sizeBytes);
+
+    const plan =
+      this.#presence === "front" && active.piecesFit
+        ? Plan.Pieces()
+        : this.#planFor(active.kept, sizeBytes);
+
+    if (Plan.$is("Pieces")(plan) && this.#presence === "front") active.piecesFit = true;
+
+    if (Plan.$is("Short")(plan)) {
+      this.#dispatch(
+        DownloadEvent.NoSpace({ id: active.id, totalBytes: sizeBytes, keptBytes: active.kept }),
+      );
+
+      return null;
+    }
 
     if (Plan.$is("Whole")(plan)) return this.#askWhole(active, lease);
 
@@ -1719,6 +1764,7 @@ export class DownloadEngine {
 
     flight = { path, from, to, task, landed };
     active.flights.push(flight);
+    active.asked = Math.max(active.asked, to);
 
     return flight;
   }
@@ -1747,11 +1793,16 @@ export class DownloadEngine {
     }
 
     if (PieceFit.$is("Next")(fit) && active.kept > 0) {
-      const appended = await this.#appendFrom(active, partial, flight, fit.skip);
+      const generation = active.generation;
+      const appended = await this.#appendFrom(active, partial, flight, fit.skip, generation);
 
       if (appended !== "done") return appended;
 
       disk.remove(flight.path);
+
+      // The saved bytes were given up for the whole file while this piece joined: it counts no more.
+      if (active.generation !== generation) return "done";
+
       active.kept = flight.to;
     } else {
       if (Result.isFailure(disk.move(flight.path, partial))) return "unsaved";
@@ -1766,16 +1817,20 @@ export class DownloadEngine {
     return "done";
   }
 
-  /** Appends the bytes of a landed piece from byte `offset` on, a slice per turn of the event loop. */
+  /**
+   * Appends the bytes of a landed piece from byte `offset` on, a slice per turn of the event loop,
+   * until the saved bytes are given up (`generation` moves on).
+   */
   async #appendFrom(
     active: Active,
     partial: string,
     flight: Flight,
     offset: number,
+    generation: number,
   ): Promise<"done" | "stopped" | "unsaved"> {
     const length = flight.to - flight.from;
 
-    if (offset >= length) return "done";
+    if (offset >= length || active.generation !== generation) return "done";
 
     if (this.#stopped(active)) return "stopped";
 
@@ -1787,26 +1842,28 @@ export class DownloadEngine {
 
     await yieldTurn();
 
-    return this.#appendFrom(active, partial, flight, offset + slice);
+    return this.#appendFrom(active, partial, flight, offset + slice, generation);
   }
 
   /**
-   * Asks, as the app leaves the front, for all of the video the requests in flight leave out, in
-   * one request iOS goes on with while the app is suspended, as `planOf` decides: the rest after
-   * them, or the whole file in their place once the saved bytes are given up. Only while the
-   * ticket has time left; a request in flight to the end needs nothing more.
+   * Asks, as the app is covered or goes to the background, for all of the video not yet asked
+   * for, in one request iOS goes on with while the app is suspended, as `planOf` decides: the rest
+   * after what was asked, or the whole file in its place once the saved bytes are given up. It
+   * acts once the transfer has asked for something, a piece in flight or one being joined; before
+   * that, its first request asks `planOf` itself. It needs only a ticket that is still valid when
+   * the request goes out.
    */
   #askRest(active: Active): void {
     const lease = active.lease;
-    const last = active.flights[active.flights.length - 1];
     const sizeBytes = lease?.served.sizeBytes ?? 0;
+    const from = Math.max(active.kept, active.asked);
 
-    if (lease === null || last === undefined || this.#stopped(active)) return;
+    if (lease === null || this.#stopped(active) || active.asked === 0 || from >= sizeBytes) return;
 
-    if (last.to >= sizeBytes || lease.expiresAt - Date.now() <= TICKET_MARGIN_MS) return;
+    if (lease.expiresAt - Date.now() <= REQUEST_MARGIN_MS) return;
 
     Plan.$match(this.#planFor(active.kept, sizeBytes), {
-      Rest: () => this.#launch(active, lease, last.to, sizeBytes),
+      Rest: () => this.#launch(active, lease, from, sizeBytes),
       Whole: () => {
         cancelFlights(active);
         this.#askWhole(active, lease);
@@ -1821,6 +1878,8 @@ export class DownloadEngine {
    * is renamed into place when it lands.
    */
   #askWhole(active: Active, lease: Lease): Flight {
+    active.generation += 1;
+
     if (active.kept > 0) {
       this.#options.disk.remove(itemPath(active.id, partialFile(lease.served.container)));
       active.kept = 0;

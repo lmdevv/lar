@@ -16,7 +16,7 @@ import { AppState } from "react-native";
 import { accountFolder } from "@/lib/downloads/files";
 import { appKeychains } from "@/lib/keychains";
 import { downloadFor } from "@/lib/downloads/model";
-import type { DownloadRecord, NetworkNow } from "@/lib/downloads/model";
+import type { DownloadRecord, NetworkNow, Presence } from "@/lib/downloads/model";
 import { prepareDownloads } from "@/lib/downloads/storage";
 
 import { useServer } from "./connection";
@@ -110,10 +110,10 @@ export function DownloadsProvider({ children }: { readonly children: ReactNode }
 
   useEffect(() => {
     if (engine === null) return undefined;
-    engine.setForeground(inFront(AppState.currentState));
+    engine.setPresence(presenceOf(AppState.currentState));
 
     const subscription = AppState.addEventListener("change", (state) =>
-      engine.setForeground(inFront(state)),
+      engine.setPresence(presenceOf(state)),
     );
 
     return () => subscription.remove();
@@ -135,12 +135,15 @@ export function DownloadsProvider({ children }: { readonly children: ReactNode }
 }
 
 /**
- * Whether the app is in front for the downloads engine. It leaves the front as soon as it turns
- * inactive, on its way to the background, while it still runs: a transfer then asks for the rest
- * of its video, which iOS starts at once only for an app that is not yet in the background.
+ * Where the app is for the downloads engine. It is covered (`inactive`) as soon as Control Center,
+ * a banner, or the way to the background covers it, while it still runs: a transfer then asks
+ * for what loses nothing, and only in the background gives up saved bytes.
  */
-const inFront = (state: string | null | undefined): boolean =>
-  state !== "background" && state !== "inactive";
+const presenceOf = (state: string | null | undefined): Presence => {
+  if (state === "background") return "background";
+
+  return state === "inactive" ? "inactive" : "front";
+};
 
 const subscribeNothing = (): (() => void) => () => undefined;
 
