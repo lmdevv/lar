@@ -1,5 +1,6 @@
 import { KeyframeIndexFailed } from "@media/contracts/media-playback";
 import {
+  Clock,
   Context,
   Deferred,
   Duration,
@@ -16,7 +17,7 @@ import * as DiskCache from "../disk-cache.ts";
 import * as MediaConfig from "../media-config.ts";
 import * as MediaTools from "../media/media-tools.ts";
 import type { ResolvedMediaFile } from "./file-resolver.ts";
-import { readMatroskaKeyframes } from "./matroska-cues.ts";
+import { hidesLeadingPictures, readMatroskaKeyframes } from "./matroska-cues.ts";
 import { readMp4Keyframes } from "./mp4-keyframes.ts";
 
 /** A file's video keyframes. */
@@ -26,9 +27,9 @@ export interface Keyframes {
   /**
    * Whether the file keeps pictures for decoding alone, which a player never shows: an MP4 edit
    * list that presents its track from after its first pictures, as a key-frame trim (`-ss … -c
-   * copy`) writes, any packet ffmpeg's demuxer marks discarded, and pictures after the first
-   * keyframe that carry no time, as a video-only Matroska trim leaves its open GOP's leading
-   * pictures, which a copy would time before that keyframe.
+   * copy`) writes; a Matroska file's first group timed before 0, as a video-only trim leaves its
+   * open GOP's leading pictures, which a copy would time before that keyframe; and in a packet
+   * scan, a packet ffmpeg's demuxer marks discarded or one with no time after the first keyframe.
    */
   readonly hidesPictures: boolean;
 }
@@ -109,8 +110,18 @@ const parsePacketList = (csv: string): Keyframes => {
   };
 };
 
-/** How many packets from a file's start show whether its first group hides pictures. */
-const LEADING_PACKETS = 64;
+/**
+ * How long a Matroska file's first group is read for pictures timed before 0: a fraction of the
+ * negotiation's two-second wait for keyframes, on any share.
+ */
+const LEADING_WAIT = Duration.millis(500);
+
+/**
+ * When, from the file's opening, the read of a Matroska file's first group ends however far it
+ * got: inside the negotiation's two-second wait, so an index whose Cues came in time is never held
+ * past that wait by the walk.
+ */
+const LEADING_DEADLINE = Duration.millis(1500);
 
 const indexKind = (file: ResolvedMediaFile): Option.Option<"matroska" | "mp4"> => {
   const container = file.probe.container;
@@ -135,6 +146,7 @@ const make = Effect.gen(function* () {
   const fromIndex = (path: string, read: "matroska" | "mp4", size: number) =>
     Effect.scoped(
       Effect.gen(function* () {
+        const opened = yield* Clock.currentTimeMillis;
         const file = yield* fs.open(path);
 
         const readAt = (position: number, length: number) =>
@@ -142,38 +154,28 @@ const make = Effect.gen(function* () {
             .readAlloc(length, { position: BigInt(position) })
             .pipe(Effect.map((bytes) => Option.getOrElse(bytes, () => new Uint8Array(0))));
 
-        return read === "matroska"
-          ? Option.map(yield* readMatroskaKeyframes(readAt), (times): Keyframes => ({
-              times,
-              hidesPictures: false,
-            }))
-          : yield* readMp4Keyframes(readAt, size);
+        if (read === "mp4") return yield* readMp4Keyframes(readAt, size);
+        const index = yield* readMatroskaKeyframes(readAt);
+
+        if (Option.isNone(index)) return Option.none<Keyframes>();
+        const { times, start } = index.value;
+        const spent = Duration.millis((yield* Clock.currentTimeMillis) - opened);
+        const wait = Duration.min(LEADING_WAIT, Duration.subtract(LEADING_DEADLINE, spent));
+
+        // A walk that does not finish in time says nothing is hidden, so an ordinary file keeps
+        // its copy, as it had before this read.
+        const hidesPictures =
+          start === undefined || !Duration.isGreaterThan(wait, Duration.zero)
+            ? false
+            : yield* hidesLeadingPictures(readAt, start).pipe(
+                Effect.timeoutOption(wait),
+                Effect.map(Option.getOrElse(() => false)),
+                Effect.orElseSucceed(() => false),
+              );
+
+        return Option.some<Keyframes>({ times, hidesPictures });
       }),
     );
-
-  /**
-   * Whether the file at `path` hides pictures in its first group, read from its first packets: a
-   * Matroska file's Cues give its keyframes, not its packets' times.
-   */
-  const hidesLeading = (path: string) =>
-    tools
-      .ffprobe(
-        [
-          "-v",
-          "error",
-          "-select_streams",
-          "v:0",
-          "-read_intervals",
-          `%+#${String(LEADING_PACKETS)}`,
-          "-show_entries",
-          "packet=pts_time,flags",
-          "-of",
-          "csv=p=0",
-          path,
-        ],
-        { timeout: scanTimeout },
-      )
-      .pipe(Effect.map((csv) => hidesIn(packetsOf(csv))));
 
   const fromPacketScan = Effect.fn("KeyframeIndex.packetScan")(function* (path: string) {
     const csv = yield* tools.ffprobe(
@@ -206,13 +208,7 @@ const make = Effect.gen(function* () {
       : Option.none<Keyframes>();
 
     const found = Option.isSome(indexed)
-      ? Option.contains(kind, "matroska")
-        ? yield* hidesLeading(file.path).pipe(
-            Effect.map((hidesPictures): Keyframes => ({ ...indexed.value, hidesPictures })),
-            Effect.catch(() => fromPacketScan(file.path)),
-            Effect.mapError(failed),
-          )
-        : indexed.value
+      ? indexed.value
       : yield* fromPacketScan(file.path).pipe(Effect.mapError(failed));
 
     if (found.times.length === 0) return yield* failed("no keyframes");

@@ -1,6 +1,6 @@
 import { NodeServices } from "@effect/platform-node";
 import { assert, describe, layer } from "@effect/vitest";
-import { Effect, FileSystem, Layer, Path } from "effect";
+import { Duration, Effect, FileSystem, Layer, Option, Path } from "effect";
 
 import * as DiskCache from "../disk-cache.ts";
 import { MediaFileId } from "@media/contracts/ids";
@@ -23,6 +23,50 @@ const indexLayer = Layer.unwrap(
       Layer.provideMerge(DiskCache.layer),
       Layer.provideMerge(MediaTools.layer),
       Layer.provide(config),
+    );
+  }),
+).pipe(Layer.provideMerge(FixtureWorkspace.layer), Layer.provideMerge(NodeServices.layer));
+
+/**
+ * The file system with every 8 KiB read past a file's start, the walk of a Matroska file's first
+ * group past the bytes the index read, held for a minute, as on a share that stopped answering;
+ * the index's reads answer at once. A file named `late.mkv` opens after 1.6 s, which leaves its
+ * Cues just inside the negotiation's two-second wait.
+ */
+const heldChunks = Layer.effect(
+  FileSystem.FileSystem,
+  Effect.map(FileSystem.FileSystem, (fs) =>
+    FileSystem.FileSystem.of({
+      ...fs,
+      open: (path, options) =>
+        Effect.map(
+          path.endsWith("late.mkv")
+            ? Effect.sleep("1600 millis").pipe(Effect.andThen(fs.open(path, options)))
+            : fs.open(path, options),
+          (file) => ({
+            ...file,
+            readAlloc: (size, readOptions) =>
+              size === 8 * 1024 && (readOptions?.position ?? 0n) > 0n
+                ? Effect.sleep("60 seconds").pipe(Effect.andThen(file.readAlloc(size, readOptions)))
+                : file.readAlloc(size, readOptions),
+          }),
+        ),
+    }),
+  ),
+);
+
+/** The index over the file system `heldChunks` stalls. */
+const heldIndexLayer = Layer.unwrap(
+  Effect.gen(function* () {
+    const workspace = yield* FixtureWorkspace.Service;
+    const path = yield* Path.Path;
+    const config = testConfigLayer({ DATA_DIR: path.join(workspace.root, "data") });
+
+    return KeyframeIndex.layer.pipe(
+      Layer.provideMerge(DiskCache.layer),
+      Layer.provideMerge(MediaTools.layer),
+      Layer.provide(config),
+      Layer.provide(heldChunks),
     );
   }),
 ).pipe(Layer.provideMerge(FixtureWorkspace.layer), Layer.provideMerge(NodeServices.layer));
@@ -145,6 +189,79 @@ describe.skipIf(!hasFfmpeg)("KeyframeIndex", () => {
 
           assert.deepStrictEqual(hides, { "video only": true, "with sound": false });
         }),
+      60_000,
+    );
+  });
+
+  layer(heldIndexLayer, { excludeTestServices: true, timeout: "60 seconds" })((it) => {
+    /**
+     * A video-only trim of an open-GOP film, named `name` in `folder`: a finished walk of its
+     * first group says it hides its leading pictures. Its keyframe is coded losslessly, so the
+     * walk reads past the bytes the index read.
+     */
+    const videoOnlyTrim = Effect.fn(function* (folder: string, name: string) {
+      const tools = yield* MediaTools.Service;
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const source = path.join(folder, "source.mp4");
+      const trim = path.join(folder, name);
+      const quiet = ["-hide_banner", "-nostdin", "-v", "error"];
+
+      yield* fs.makeDirectory(folder, { recursive: true });
+      yield* tools.ffmpeg([
+        ...quiet,
+        "-f",
+        "lavfi",
+        "-i",
+        "testsrc2=size=1280x720:rate=24:duration=4",
+        "-c:v",
+        "libx265",
+        "-preset",
+        "ultrafast",
+        "-x265-params",
+        "log-level=error:keyint=48:min-keyint=48:scenecut=0:open-gop=1:lossless=1",
+        source,
+      ]);
+      yield* tools.ffmpeg([...quiet, "-ss", "2.52", "-i", source, "-c", "copy", trim]);
+
+      return trim;
+    });
+
+    it.effect(
+      "says nothing is hidden when the walk of a Matroska file's first group does not finish in time, so the file keeps its copy",
+      () =>
+        Effect.gen(function* () {
+          const { root } = yield* FixtureWorkspace.Service;
+          const path = yield* Path.Path;
+          const index = yield* KeyframeIndex.Service;
+          const trim = yield* videoOnlyTrim(path.join(root, "held-walk"), "video only.mkv");
+
+          // A finished walk says this trim hides its leading pictures; held, it says nothing.
+          assert.isFalse((yield* index.keyframes(yield* resolved(trim, "held"))).hidesPictures);
+        }),
+      60_000,
+    );
+
+    it.effect(
+      "answers inside the negotiation's two-second wait when a Matroska file's Cues come in time, however long the walk of its first group would take",
+      () =>
+        Effect.gen(function* () {
+          const { root } = yield* FixtureWorkspace.Service;
+          const path = yield* Path.Path;
+          const index = yield* KeyframeIndex.Service;
+          const trim = yield* videoOnlyTrim(path.join(root, "late-walk"), "late.mkv");
+
+          const found = yield* index.keyframesWithin(
+            yield* resolved(trim, "late"),
+            Duration.seconds(2),
+          );
+
+          assert.deepStrictEqual(
+            Option.map(found, (keyframes) => keyframes.hidesPictures),
+            Option.some(false),
+          );
+        }),
+      60_000,
     );
   });
 });
