@@ -273,6 +273,8 @@ export const make = (adapter: ClientAdapter): Effect.Effect<Interface> =>
           catch: (cause) => translateFailure(path, cause),
         });
       }),
+      // A server sends a result equal to the last one when it runs the query again for a fresh
+      // token or a new connection; the client reports it like a change, so it is dropped here.
       subscribe: (path, args, attached = attachNothing) =>
         Stream.callback<Schema.Json, CallError>((queue) =>
           Effect.acquireRelease(
@@ -291,7 +293,7 @@ export const make = (adapter: ClientAdapter): Effect.Effect<Interface> =>
             ),
             (unsubscribe) => Effect.sync(unsubscribe),
           ),
-        ),
+        ).pipe(Stream.changes),
       setAuth: (source) => Effect.promise(() => adapter.setAuth(source)),
       authenticated: Effect.promise(() => adapter.authenticated()),
       connection: Stream.callback<ConnectionState>((queue) =>
@@ -766,11 +768,8 @@ export interface HttpOptions {
   readonly pollInterval: Duration.Duration;
 }
 
-const valueKey = (value: Schema.Json): string => JSON.stringify(value);
-
 /**
- * Adapts the fetch-based client. It has no subscriptions, so `subscribe` polls and reports
- * changed results. Each request reads the token as it leaves and sends it once: a refusal is the
+ * Adapts the fetch-based client. It has no subscriptions, so `subscribe` polls. Each request reads the token as it leaves and sends it once: a refusal is the
  * session's to judge (D51), never a reason to send the request again. Mutations leave one at a
  * time in the order they were called, as the client's own queue keeps them, but the token each
  * carries is read as it leaves rather than when it was queued.
@@ -823,7 +822,6 @@ const httpAdapter = (client: ConvexHttpClient, options: HttpOptions): ClientAdap
     attached: Attached,
   ): Unsubscribe => {
     let stopped = false;
-    let last: string | null = null;
     let timer: ReturnType<typeof setTimeout> | undefined;
 
     const poll = async (): Promise<void> => {
@@ -831,13 +829,7 @@ const httpAdapter = (client: ConvexHttpClient, options: HttpOptions): ClientAdap
         const value = await call("query", path, args, new AbortController().signal, attached);
 
         if (stopped) return;
-        const key = valueKey(value);
-
-        if (key !== last) {
-          last = key;
-          onValue(value);
-        }
-
+        onValue(value);
         timer = setTimeout(() => void poll(), Duration.toMillis(options.pollInterval));
       } catch (cause) {
         if (!stopped) onError(toError(cause));
