@@ -1671,23 +1671,27 @@ describe.skipIf(!hasFfmpeg)("TranscodeCapabilities", () => {
     });
   });
 
-  for (const [build, services, keeps] of [
-    ["lists 10-bit layouts", asBuilt.services, true],
-    ["lists 8-bit layouts alone", eightBitX265.services, false],
+  // CPU-only servers, so only the build listing settles the keys.
+  for (const [build, ffmpeg, keeps] of [
+    ["lists 10-bit layouts", asBuilt.ffmpeg, true],
+    ["lists 8-bit layouts alone", eightBitX265.ffmpeg, false],
   ] as const) {
     layer(
-      services,
+      servicesOf(ffmpeg, { HARDWARE_ACCELERATION: "none" }),
       live,
     )((it) => {
-      it.effect(`settles the CPU's 10-bit HEVC key from libx265's help, which ${build}`, () =>
-        Effect.gen(function* () {
-          const capabilities = yield* TranscodeCapabilities.Service;
-          const resolved = yield* capabilities.resolve(keepingHdr);
+      it.effect(
+        `settles the CPU's 10-bit HEVC key from libx265's help, which ${build}`,
+        () =>
+          Effect.gen(function* () {
+            const capabilities = yield* TranscodeCapabilities.Service;
+            const resolved = yield* capabilities.resolve(keepingHdr);
 
-          assert.strictEqual(resolved.verified.has(CPU_HDR10), keeps);
-          assert.isTrue(resolved.verified.has(CPU_HEVC), "SDR HEVC stays, whatever the depth");
-          assert.strictEqual(yield* statusOf(CPU_HDR10), keeps ? "verified" : "unsupported");
-        }),
+            assert.strictEqual(resolved.verified.has(CPU_HDR10), keeps);
+            assert.isTrue(resolved.verified.has(CPU_HEVC), "SDR HEVC stays, whatever the depth");
+            assert.strictEqual(yield* statusOf(CPU_HDR10), keeps ? "verified" : "unsupported");
+          }),
+        60_000,
       );
     });
   }
