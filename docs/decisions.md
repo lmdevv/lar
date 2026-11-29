@@ -226,7 +226,11 @@ Old movies' Convex project, its SDK client, and its command registry were delete
   states its range, so such a stream's `index.m3u8` is a multivariant playlist of one variant
   (`VIDEO-RANGE`, `CODECS` with the level the encode states, `RESOLUTION`, `FRAME-RATE`, and
   bandwidths) whose media playlist is `video.m3u8`; every SDR stream's playlist is the media
-  playlist it was. The movies web app lists a screen format when the display shows HDR (`(dynamic-
+  playlist it was. A
+  start waits for the first segment of a run that keeps HDR, as for a run on a GPU, and a run that
+  kept HDR and fails falls to SDR on the same path within the request: recovery sets aside the HDR
+  target's keys on every path, not the encoder's row, so the CPU's one HEVC row still encodes SDR
+  and a player that cannot negotiate again, as the CLI's, still gets a stream. The movies web app lists a screen format when the display shows HDR (`(dynamic-
   range: high)`) and the Media Capabilities API, asked with its HDR fields, plays HEVC Main 10 in
   it, and its first negotiation waits up to a second for those answers; the iOS app lists HDR10 and HLG when AVFoundation's `eligibleForHDRPlayback` is true as the
   player opens; Cast lists none, as Google's default receiver reports nothing of its television;

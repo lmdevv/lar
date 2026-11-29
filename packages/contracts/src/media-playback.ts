@@ -328,7 +328,11 @@ export const TranscodeChange = Schema.Struct({
    * chain used stopped being verified). A string, so a new cause changes no contract.
    */
   cause: Schema.String,
-  /** The implementations the stream keeps off from then on, such as `tonemap.qsv`. */
+  /**
+   * The implementations the stream keeps off from then on, such as `tonemap.qsv`, and after a run
+   * that kept HDR failed, the HDR encodes it sets aside by their capability keys, such as
+   * `encode.cpu.hevc:10/crf/pq`, whose rows still encode SDR.
+   */
   excluded: Schema.Array(Schema.String),
   reason: TranscodeReasonCode,
 });

@@ -97,7 +97,7 @@ import {
   usesGpu,
   type VideoIntent,
 } from "./video-pipeline.ts";
-import { type ImplId, shaderCacheFiles } from "./video-ops.ts";
+import { type CapabilityKey, type ImplId, shaderCacheFiles } from "./video-ops.ts";
 
 /** What a negotiation starts a stream with. */
 export interface StartRequest {
@@ -445,7 +445,8 @@ interface PipelineChange {
   readonly at: number;
   readonly generation: number;
   readonly cause: Diagnosis["_tag"] | "capability-lost";
-  readonly excluded: ReadonlyArray<ImplId>;
+  /** The rows it kept the stream off, and the HDR encode keys it set aside (`RecoveryState`). */
+  readonly excluded: ReadonlyArray<ImplId | CapabilityKey>;
   readonly reason: TranscodeReason;
 }
 
@@ -461,6 +462,14 @@ const audioTrackOf = (session: Session): AudioTrack | undefined =>
 
 /** Whether `video` runs any stage on a GPU. */
 const onGpu = (video: VideoPlan): boolean => isEncode(video) && usesGpu(video.pipeline);
+
+/**
+ * Whether a start waits for `video`'s first segment before it answers, so a run that fails there
+ * is replaced within the negotiation: one on a GPU, whose device may fail after it opened, and one
+ * that keeps the source's HDR, whose 10-bit encode may be refused where SDR still plays.
+ */
+const provedBeforeAnswer = (video: VideoPlan): boolean =>
+  onGpu(video) || (isEncode(video) && video.output.dynamicRange !== "sdr");
 
 /**
  * Ends recovery at segment `index`: requests of `generation` answer `failure` from now on, and the
@@ -1201,11 +1210,11 @@ const make = Effect.gen(function* () {
     const stream = session.file.probe.video;
 
     if (!isEncode(video) || stream === undefined) return false;
-    const { excluded } = yield* Ref.get(session.recovery);
+    const { excluded, setAside } = yield* Ref.get(session.recovery);
     const asked = capabilityRequest(session, video.intent, excluded);
 
     if (asked === undefined) return false;
-    const snapshot = yield* capabilities.current(asked);
+    const snapshot = { ...(yield* capabilities.current(asked)), setAside };
 
     if (stillVerified(video.pipeline, snapshot)) return false;
     const next = replan(stream, video.intent, snapshot);
@@ -1303,7 +1312,12 @@ const make = Effect.gen(function* () {
 
         if (Recovery.$is("GiveUp")(next))
           return yield* giveUp(session, generation, index, terminal(reason));
-        const snapshot = yield* capabilities.current({ ...asked, excluded: next.state.excluded });
+
+        const snapshot = {
+          ...(yield* capabilities.current({ ...asked, excluded: next.state.excluded })),
+          setAside: next.state.setAside,
+        };
+
         const replanned = replan(stream, video.intent, snapshot);
 
         // Nothing left can encode the file: the stream ends, as a resume that finds no chain does.
@@ -1319,7 +1333,10 @@ const make = Effect.gen(function* () {
         yield* replaceVideo(session, replanned.success, {
           generation: generation.number + 1,
           cause: causeOf(diagnosis),
-          excluded: [...next.state.excluded].filter((impl) => !state.excluded.has(impl)),
+          excluded: [
+            ...[...next.state.excluded].filter((impl) => !state.excluded.has(impl)),
+            ...[...next.state.setAside].filter((key) => !state.setAside.has(key)),
+          ],
           reason,
         });
 
@@ -2275,7 +2292,7 @@ const make = Effect.gen(function* () {
       return yield* refused();
     }
 
-    const generation = onGpu(plan.video)
+    const generation = provedBeforeAnswer(plan.video)
       ? yield* firstSegment(session, first.value, segmentIndex)
       : first.value;
 
