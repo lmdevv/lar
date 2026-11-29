@@ -15,23 +15,27 @@ import {
   COLUMNS,
   engineTotals,
   fromTsv,
+  incomparable,
   keyframesAt,
+  median,
+  offPath,
+  parseBenchmark,
   parsePackets,
   parseSsim,
-  parseTimes,
   parseVmaf,
   PATHS,
   pick,
+  positiveInteger,
   readFdinfo,
   resultRow,
-  wholeUntil,
   SCENES,
   segmentBytes,
   SIZES,
   summarize,
+  summaryMarkdown,
   toTsv,
 } from "./transcode-bench.mjs";
-import { loadService, plannerFor } from "./transcode-bench-plan.mjs";
+import { firstRun, loadService, plannerFor } from "./transcode-bench-plan.mjs";
 
 const repo = resolve(fileURLToPath(new URL("../../../..", import.meta.url)));
 const ffmpeg = (...args) => spawnSync("ffmpeg", ["-hide_banner", "-nostdin", "-v", "error", ...args], { encoding: "utf8", maxBuffer: 1 << 26 });
@@ -44,11 +48,11 @@ before(() => {
 after(() => rmSync(dir, { recursive: true, force: true }));
 
 describe("the table", () => {
-  test("every scene names a demo library file, a keyframe start, its height, and why it was chosen", () => {
+  test("every scene names a demo library file, a keyframe start, a span of whole groups near 12 s, its height, and why it was chosen", () => {
     assert.deepEqual(SCENES.map((scene) => scene.id), ["static", "detailed", "fast", "grain", "hdr"]);
     for (const scene of SCENES) {
       assert.match(scene.file, /^(Movies|Shows)\//);
-      assert.equal(scene.duration, 12);
+      assert.ok(scene.duration >= 10.5 && scene.duration <= 12.5, scene.id);
       assert.ok(scene.height > 0 && scene.why.length > 20, scene.id);
     }
     assert.deepEqual(SCENES.filter((scene) => scene.hdr).map((scene) => scene.id), ["hdr"]);
@@ -64,43 +68,46 @@ describe("the table", () => {
     assert.equal(cases.findIndex((each) => each.build === "9") > cases.findLastIndex((each) => each.build === "7.1"), true);
   });
 
-  test("a choice keeps the table's order and names what it does not know", () => {
+  test("a choice keeps the table's order and names what it does not know; counts are whole and positive", () => {
     assert.deepEqual(pick("hevc,h264", CODECS, "codec"), ["h264", "hevc"]);
     assert.deepEqual(pick(undefined, SIZES, "size"), [480, 720, 1080]);
     assert.deepEqual(pick("720", SIZES, "size"), [720]);
     assert.throws(() => pick("h264,vp9", CODECS, "codec"), /unknown codec: vp9/);
+    assert.equal(positiveInteger("3", "jobs"), 3);
+    for (const text of ["0", "-1", "1.5", "abc", ""]) assert.throws(() => positiveInteger(text, "jobs"), /--jobs takes a whole number/);
   });
-});
 
-describe("the clips", () => {
-  test("a cut is whole up to the last picture before its first gap, and needs nothing dropped without one", () => {
-    const frame = 1 / 24;
-    const times = Array.from({ length: 10 }, (_, index) => 0.042 + index * frame);
-    assert.equal(wholeUntil(times, frame), undefined);
-    // Static's cut: 12.000, then 12.084, the picture between decoded past the cut.
-    assert.equal(wholeUntil([11.917, 11.959, 12.0, 12.084], frame), 12.0);
-    assert.equal(wholeUntil([12.137, 12.22, 12.304], 1001 / 24000), 12.137);
+  test("a GPU path's row is its own only when every stage of its chain runs there", () => {
+    assert.deepEqual(offPath("decode.qsv scale.qsv encode.qsv.hevc", "qsv"), []);
+    assert.deepEqual(offPath("decode.vaapi tonemap.vaapi.placebo encode.vaapi.av1", "vaapi"), []);
+    assert.deepEqual(offPath("decode.cpu scale.cpu encode.cpu.hevc", "qsv"), ["decode.cpu", "scale.cpu", "encode.cpu.hevc"]);
+    assert.deepEqual(offPath("decode.cpu move.cpu>qsv scale.qsv encode.qsv.hevc", "qsv"), ["decode.cpu", "move.cpu>qsv"]);
+    assert.deepEqual(offPath("decode.cpu scale.cpu encode.cpu.h264", "cpu"), []);
   });
 });
 
 describe("CPU and GPU time", () => {
-  test("bash's times count a child's own children, as a sandboxed ffmpeg is", () => {
-    const result = spawnSync("bash", ["-c", 'bash -c "i=0; while ((i < 400000)); do ((i++)); done"; times'], { encoding: "utf8" });
-    const cpu = parseTimes(result.stdout);
-    assert.ok(cpu !== undefined && cpu.user > 0.05, result.stdout);
-    assert.deepEqual(parseTimes("0m0.001s 0m0.002s\n1m2.500s 0m0.250s\n"), { user: 62.5, system: 0.25 });
-    assert.equal(parseTimes("0m0.001s 0m0.002s\n"), undefined);
+  test("the encode's own time comes from ffmpeg's benchmark line, which the log level must let through", () => {
+    const run = spawnSync("ffmpeg", ["-benchmark", "-hide_banner", "-nostdin", "-nostats", "-v", "info", "-f", "lavfi", "-i", "testsrc2=s=320x240:r=24:d=2", "-c:v", "libx264", "-preset", "ultrafast", "-f", "null", "-"], { encoding: "utf8" });
+    const bench = parseBenchmark(run.stderr);
+    assert.ok(bench !== undefined && bench.real > 0 && bench.user + bench.system > 0, run.stderr.slice(-500));
+    assert.deepEqual(parseBenchmark("x\nbench: utime=1.250s stime=0.125s rtime=0.500s\nbench: maxrss=1KiB\n"), { user: 1.25, system: 0.125, real: 0.5 });
+    assert.equal(parseBenchmark("bench: maxrss=1KiB\n"), undefined);
+    assert.equal(median([3, 1, 2]), 2);
+    assert.equal(median([4, 1]), 2.5);
+    assert.ok(Number.isNaN(median([Number.NaN])));
   });
 
-  test("engine time sums each client's last counters, once per client however many descriptors it has", () => {
+  test("engine time sums each client's last nanoseconds, once per client however many descriptors it has; none read, or cycles, is no time", () => {
     const fd = (client, video, enhance) =>
       `pos:\t0\nflags:\t02100002\ndrm-driver:\ti915\ndrm-client-id:\t${client}\ndrm-engine-render:\t0 ns\ndrm-engine-video:\t${video} ns\ndrm-engine-capacity-video:\t2\ndrm-engine-video-enhance:\t${enhance} ns\n`;
     const first = readFdinfo([fd(41, 100, 0), fd(41, 100, 0), fd(42, 10, 5)]);
     const second = readFdinfo([fd(41, 900, 40), fd(41, 900, 40)]);
-    assert.deepEqual(engineTotals([first, second]), { render: 0, video: 910, "video-enhance": 45 });
-    const xe = readFdinfo(["drm-driver:\txe\ndrm-client-id:\t7\ndrm-cycles-vcs:\t900\ndrm-total-cycles-vcs:\t5000\n"]);
-    assert.deepEqual(engineTotals([xe]), { video: 900 });
-    assert.deepEqual(engineTotals([readFdinfo(["pos:\t0\nflags:\t0\n"])]), {});
+    assert.deepEqual(engineTotals([first, second]), { nanoseconds: { render: 0, video: 910, "video-enhance": 45 } });
+    const xe = readFdinfo(["drm-driver:\txe\ndrm-client-id:\t7\ndrm-cycles-vcs:\t9000000000\ndrm-total-cycles-vcs:\t50000000000\n"]);
+    assert.deepEqual(engineTotals([xe]), { cycles: true });
+    assert.equal(engineTotals([readFdinfo(["pos:\t0\nflags:\t0\n"])]), undefined);
+    assert.equal(engineTotals([]), undefined);
   });
 });
 
@@ -141,15 +148,17 @@ describe("the bytes", () => {
   });
 
   test("keyframes are found at every planned start, and a start without one is named", () => {
-    assert.deepEqual(keyframesAt(packets, starts, 1 / 24), { planned: 4, keyed: 4, late: 0, missing: [] });
-    assert.deepEqual(keyframesAt(unforced, starts, 1 / 24), { planned: 4, keyed: 1, late: 0, missing: [1, 2, 4] });
+    assert.deepEqual(keyframesAt(packets, starts, 1 / 24), { planned: 4, keyed: 4, late: 0, missing: [], extra: 0 });
+    assert.deepEqual(keyframesAt(unforced, starts, 1 / 24), { planned: 4, keyed: 1, late: 0, missing: [1, 2, 4], extra: 0 });
   });
 
-  test("a start the plan rounded above a frame's exact time has its keyframe a frame late, which is told apart", () => {
+  test("a keyframe a frame late is told apart, and one that opens no segment is counted as extra", () => {
     // A Matroska source's 1.042 against the exact 1/24 grid a restated rate gives: 1.0417, 1.0833.
     const grid = Array.from({ length: 48 }, (_, index) => ({ time: (index + 1) / 24, size: 1, key: index === 0 || index === 25 }));
-    assert.deepEqual(keyframesAt(grid, [0.042, 1.042], 1 / 24), { planned: 2, keyed: 1, late: 1, missing: [] });
-    assert.equal(resultRow({ build: "9", path: "qsv", codec: "h264", size: 480, scene: "hdr" }, undefined, { duration: 2, keys: keyframesAt(grid, [0.042, 1.042], 1 / 24) }).keys, "1+1 late/2");
+    assert.deepEqual(keyframesAt(grid, [0.042, 1.042], 1 / 24), { planned: 2, keyed: 1, late: 1, missing: [], extra: 0 });
+    // A run's second frame keyed as well as its first.
+    const second = grid.map((packet, index) => ({ ...packet, key: index === 0 || index === 1 || index === 24 }));
+    assert.deepEqual(keyframesAt(second, [1 / 24, 25 / 24], 1 / 24), { planned: 2, keyed: 2, late: 0, missing: [], extra: 1 });
   });
 });
 
@@ -189,17 +198,19 @@ describe("rows", () => {
   const testCase = { build: "9", path: "qsv", codec: "hevc", size: 720, scene: "fast" };
   const plan = { chain: "decode.qsv scale.qsv encode.qsv.hevc", mode: "8/cbr", width: 1728, height: 720, bitrate: 3_000_000 };
   const measured = {
+    status: "ok",
     duration: 12,
-    wallSeconds: 2,
+    encodeSeconds: 2,
     firstFragmentSeconds: 0.4,
+    steadyFps: 160,
     cpu: { user: 1.5, system: 0.3 },
-    engines: { video: 6e9, "video-enhance": 1.2e9, render: 0 },
+    engines: { nanoseconds: { video: 6e9, "video-enhance": 1.2e9, render: 0 } },
     frames: 288,
     segments: [
       { start: 0, end: 1, bytes: 750_000, bitsPerSecond: 6_000_000 },
       { start: 1, end: 12, bytes: 3_750_000, bitsPerSecond: 3_000_000 * (10 / 11) },
     ],
-    keys: { planned: 6, keyed: 6, late: 0, missing: [] },
+    keys: { planned: 6, keyed: 6, late: 0, missing: [], extra: 0 },
     vmaf: { mean: 91.234, p5: 85.5, min: 80, frames: 288 },
     ssim: { mean: 0.98765, frames: 288 },
     sha: "abc",
@@ -209,40 +220,113 @@ describe("rows", () => {
     const row = resultRow(testCase, plan, measured);
     assert.deepEqual(Object.keys(row), COLUMNS);
     assert.equal(row.status, "ok");
+    assert.equal(row.seconds, "12.000");
     assert.equal(row.avg_kbps, "3000");
     assert.equal(row.peak_kbps, "6000");
     assert.equal(row.peak_cap, "2.00");
     assert.equal(row.keys, "6/6");
     assert.equal(row.fps, "144");
+    assert.equal(row.steady_fps, "160");
     assert.equal(row.cpu_s, "0.15");
     assert.equal(row.gpu_video_s, "0.500");
     assert.equal(row.gpu_enhance_s, "0.100");
     assert.equal(row.vmaf, "91.23");
+    assert.equal(row.same_bytes, "");
+    assert.equal(resultRow(testCase, plan, { ...measured, sameBytes: false }).same_bytes, "no");
   });
 
-  test("a refused or failed encode leaves its measures empty, never zero", () => {
-    const row = resultRow(testCase, undefined, { status: "refused: no-transcode-target", duration: 12 });
-    assert.equal(row.status, "refused: no-transcode-target");
-    for (const column of ["vmaf", "ssim", "avg_kbps", "peak_cap", "fps", "cpu_s", "gpu_video_s", "keys", "first_s"]) assert.equal(row[column], "", column);
+  test("a row that did not run, or failed, keeps no measure, whatever was measured before it failed", () => {
+    const refused = resultRow(testCase, undefined, { status: "refused: no-transcode-target", duration: 12 });
+    const failed = resultRow(testCase, plan, { ...measured, status: "failed: the output holds 287 pictures of the scene's 288" });
+    const off = resultRow(testCase, { ...plan, chain: "decode.cpu scale.cpu encode.cpu.hevc" }, { status: "not-on-path: decode.cpu scale.cpu encode.cpu.hevc", duration: 12 });
+    assert.equal(off.chain, "decode.cpu scale.cpu encode.cpu.hevc");
+    for (const row of [refused, failed, off]) {
+      for (const column of ["seconds", "vmaf", "ssim", "avg_kbps", "peak_cap", "fps", "cpu_s", "gpu_video_s", "keys", "first_s", "bytes_sha"]) assert.equal(row[column], "", `${row.status}: ${column}`);
+    }
   });
 
-  test("TSV keeps every row, and two runs compare per build, path, codec, and size", () => {
-    const before = [resultRow(testCase, plan, measured), resultRow({ ...testCase, scene: "static" }, plan, { ...measured, vmaf: { ...measured.vmaf, mean: 95 } })];
+  test("an ok row missing a measure fails naming it: engine time never read on a GPU path, the benchmark line, the SSIM", () => {
+    assert.equal(resultRow(testCase, plan, { ...measured, engines: undefined }).status, "failed: not measured: gpu_video_s, gpu_enhance_s, gpu_render_s");
+    assert.equal(resultRow(testCase, plan, { ...measured, cpu: undefined, encodeSeconds: undefined }).status, "failed: not measured: fps, cpu_s");
+    const noSsim = resultRow(testCase, plan, { ...measured, ssim: undefined });
+    assert.equal(noSsim.status, "failed: not measured: ssim");
+    assert.equal(noSsim.vmaf, "");
+    // The CPU path has no engine time; a driver that counts cycles gives none that is time.
+    const cpu = resultRow({ ...testCase, path: "cpu" }, { ...plan, chain: "decode.cpu scale.cpu encode.cpu.hevc" }, { ...measured, engines: undefined });
+    assert.deepEqual([cpu.status, cpu.gpu_video_s], ["ok", ""]);
+    const xe = resultRow(testCase, plan, { ...measured, engines: { cycles: true } });
+    assert.deepEqual([xe.status, xe.gpu_video_s], ["ok", ""]);
+  });
+
+  /** A run's rows for two scenes and the HDR one, with `change` applied to some. */
+  const rowsOf = (change = {}) =>
+    ["static", "fast", "hdr"].map((scene) =>
+      resultRow({ ...testCase, scene }, plan, {
+        ...measured,
+        vmaf: { ...measured.vmaf, mean: { static: 96, fast: 78, hdr: 70 }[scene] },
+        ...(change[scene] ?? {}),
+      }),
+    );
+
+  test("the summary means only the SDR scenes that measured, says how many of how many, names the rest, and keeps the HDR scene apart", () => {
+    const [whole] = summarize(rowsOf());
+    assert.deepEqual([whole.scenes, whole.of, whole.left, whole.vmaf, whole.worstVmaf, whole.hdrVmaf], [2, 2, [], 87, 78, 70]);
+    const [line] = summarize(rowsOf({ fast: { status: "failed: the output holds 287 pictures of the scene's 288" } }));
+    assert.deepEqual([line.scenes, line.of, line.left, line.vmaf], [1, 2, ["fast"], 96]);
+    assert.match(summaryMarkdown(rowsOf({ fast: { status: "failed: x" } })), /\| 9 \| qsv \| hevc \| 720 \| 1 of 2 \| 96\.0 \|.*\| 70\.0 \| fast \|$/m);
+  });
+
+  test("two runs compare over the scenes both measured, name what one left out, and print a chain or mode that changed", () => {
+    const before = rowsOf();
+    // The hard scene failed after: nothing either run measured changed, and it reads so.
+    const lost = compareMarkdown(before, rowsOf({ fast: { status: "failed: the output holds 287 pictures of the scene's 288" } }));
+    assert.match(lost, /\| 9 \| qsv \| hevc \| 720 \| 1 \| 96\.0 → 96\.0 \| 96\.0 → 96\.0 \| 3000 → 3000 \| \+0 % \|.*\| fast \(after\) \|$/m);
+    // The after run planned the CPU chain on the Quick Sync path: a failure, not a gain.
+    const cpuChain = { chain: "decode.cpu scale.cpu encode.cpu.hevc" };
+    const fellBack = ["static", "fast", "hdr"].map((scene) => resultRow({ ...testCase, scene }, { ...plan, ...cpuChain }, { status: `not-on-path: ${cpuChain.chain}`, duration: 12 }));
+    assert.match(compareMarkdown(before, fellBack), /\| 9 \| qsv \| hevc \| 720 \| 0 \| — → — \|.*\| chain decode\.qsv scale\.qsv encode\.qsv\.hevc → decode\.cpu scale\.cpu encode\.cpu\.hevc \| static \(after\), fast \(after\) \|$/m);
+    // Another rate control mode is what the next change compares, and it says so.
+    const icq = ["static", "fast", "hdr"].map((scene) => resultRow({ ...testCase, scene }, { ...plan, mode: "8/icq" }, { ...measured, vmaf: { ...measured.vmaf, mean: 95 } }));
+    assert.match(compareMarkdown(before, icq), /\| 9 \| qsv \| hevc \| 720 \| 2 \| 87\.0 → 95\.0 \|.*\| mode 8\/cbr → 8\/icq \|  \|$/m);
     assert.deepEqual(fromTsv(toTsv(before)), before);
-    const afterRows = [
-      resultRow(testCase, plan, { ...measured, segments: measured.segments.map((segment) => ({ ...segment, bytes: segment.bytes / 2, bitsPerSecond: segment.bitsPerSecond / 2 })), sha: "def" }),
-      before[1],
-    ];
-    const [line] = summarize(before);
-    assert.equal(line.scenes, 2);
-    assert.equal(line.vmaf.toFixed(2), ((91.234 + 95) / 2).toFixed(2));
-    const table = compareMarkdown(before, afterRows);
-    assert.match(table, /\| 9 \| qsv \| hevc \| 720 \| 93\.1 → 93\.1 \| 91\.2 → 91\.2 \| 3000 → 2250 \| -25 % \| 2\.00 → 2\.00 \|/);
-    assert.deepEqual(changedEncodes(before, afterRows).map((row) => row.scene), ["fast"]);
+    assert.deepEqual(changedEncodes(before, rowsOf({ fast: { sha: "def" } })).map((row) => row.scene), ["fast"]);
+  });
+
+  test("runs whose scenes, builds, scorer, or CPU differ do not compare", () => {
+    const environment = {
+      scenes: [{ id: "fast", pictureSha: "aa" }],
+      builds: { "7.1": { version: "ffmpeg version 7.1.5", imageId: "b0" }, 9: { version: "ffmpeg version 9.0.1", store: "/nix/store/r4" } },
+      scorer: { version: "ffmpeg version 9.0.1", vmafModel: "vmaf_v0.6.1" },
+      host: { cpu: "Ryzen" },
+    };
+    assert.deepEqual(incomparable(environment, structuredClone(environment)), []);
+    const other = { ...environment, scenes: [{ id: "fast", pictureSha: "bb" }], builds: { ...environment.builds, "7.1": { version: "ffmpeg version 7.1.5", imageId: "c1" } } };
+    assert.deepEqual(incomparable(environment, other), ["scene fast holds other pictures (aa → bb)", "build 7.1 comes from another image (b0 → c1)"]);
+    assert.equal(incomparable(environment, { ...environment, host: { cpu: "Core" } }).length, 1);
   });
 });
 
 describe("planning with the service's own code", () => {
+  test("the first run's command sets every field the service's HlsCommand declares, as a session's first run does", async () => {
+    const declared = readFileSync(join(repo, "apps/media/src/playback/transcode-command.ts"), "utf8");
+    const block = /^export interface HlsCommand \{\n([\s\S]*?)\n\}/m.exec(declared)?.[1] ?? "";
+    const fields = [...block.matchAll(/^ {2}readonly (\w+)\??:/gm)].map((match) => match[1]);
+    assert.ok(fields.length > 10, block);
+    const service = await loadService(repo);
+    const command = firstRun({
+      service,
+      clip: "/clips/a.mkv",
+      probe: { startSeconds: 0.042 },
+      video: { index: 0, codec: "h264" },
+      encode: {},
+      segmentPlan: { starts: [0.042, 1.042], end: 6 },
+      files: {},
+      outputDirectory: "/runs/a",
+    });
+    assert.deepEqual(Object.keys(command).toSorted(), fields.toSorted());
+    assert.deepEqual([command.sourceStart, command.from, command.segmentStarts, command.previousStart], [0.042, 0.042, [0.042, 1.042], undefined]);
+  });
+
   test("the capability service on this build plans a CPU HEVC encode and renders the service's arguments", async () => {
     const clip = join(dir, "plan.mkv");
     assert.equal(ffmpeg("-f", "lavfi", "-i", "testsrc2=s=1280x720:r=24:d=6", "-c:v", "libx264", "-g", "48", "-pix_fmt", "yuv420p", clip).status, 0);

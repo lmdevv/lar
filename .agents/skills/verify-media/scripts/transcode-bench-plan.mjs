@@ -2,8 +2,10 @@
 // `apps/media/src` (Node strips the types): the capability service on the build and device under
 // test proves what planning may use, as it does before a stream starts, then the encode rung of
 // the decision (`encodeIntent`, `replan`) chooses the chain and `hlsCommand` writes its ffmpeg
-// arguments, as a session starting at the clip's first frame runs them. Effect and the service's
-// modules come from that checkout's own dependencies, so a checkout of main plans as main does.
+// arguments, as a session starting at the clip's first frame runs them (`firstRun`). Effect and
+// the service's modules come from that checkout's own dependencies, so a checkout of main plans
+// as main does. The clips carry no audio, so the plan has none: a session's audio decode and AAC
+// encode, which run in the same process, are not in its CPU time.
 import { createRequire, registerHooks } from "node:module";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -65,17 +67,39 @@ const modeOf = (pipeline) => {
 };
 
 /**
+ * What `stream-sessions.ts` gives `hlsCommand` for a session's first run (`startGeneration` at
+ * segment 0): the probe's start, the first planned start, the whole segment plan, no segment
+ * before it, and no audio. Every field `HlsCommand` has is set here, which a test checks against
+ * the service's own declaration, so a field the service adds cannot go missing unnoticed.
+ */
+export const firstRun = ({ service, clip, probe, video, encode, segmentPlan, files, outputDirectory }) => ({
+  input: clip,
+  sourceStart: probe.startSeconds,
+  from: segmentPlan.starts[0] ?? segmentPlan.end,
+  videoIndex: video.index,
+  videoCodec: video.codec,
+  video: encode,
+  audio: service.decision.AudioPlan.None(),
+  audioCodec: "",
+  copiedAudioEnd: undefined,
+  segmentStarts: segmentPlan.starts,
+  files,
+  previousStart: undefined,
+  outputDirectory,
+});
+
+/**
  * A planner for one build and path: the capability service with `ffmpeg` and `ffprobe` (the
- * build's), `HARDWARE_ACCELERATION=hardware`, its data under `dataDir`, and the GPU at `device`.
- * Each `plan` resolves what the encode needs within `budget` (long, so every probe its chain needs
- * runs, as a warmed-up service has them), then plans and renders. `close` ends the service, its
- * warmup probes with it, so nothing of it runs while the encodes are measured.
+ * build's), `HARDWARE_ACCELERATION=hardware`, its data under `dataDir`, and the GPU at `device`,
+ * its probes under the service's own time limit. Each `plan` resolves what the encode needs within
+ * `budget` (long, so every probe its chain needs runs, as a server that finished its warmup has
+ * them), then plans and renders. `close` ends the service, its warmup probes with it, so nothing
+ * of it runs while the encodes are measured.
  */
 export const plannerFor = async (service, { ffmpeg, ffprobe, hardware, dataDir, device, budgetSeconds = 180 }) => {
   const { Duration, Effect, Layer, ManagedRuntime, Option, References, Result } = service.effect;
   const TranscodeCapabilities = service.capabilities;
   const layer = TranscodeCapabilities.layer.pipe(
-    Layer.provide(Layer.succeed(TranscodeCapabilities.ProbeTimeout, Duration.seconds(10))),
     Layer.provide(Layer.succeed(TranscodeCapabilities.NegotiationBudget, Duration.seconds(budgetSeconds))),
     Layer.provideMerge(service.tools.layer),
     Layer.provide(
@@ -121,21 +145,18 @@ export const plannerFor = async (service, { ffmpeg, ffprobe, hardware, dataDir, 
         const segmentPlan = service.segments.planGridSegments(probe.startSeconds, probe.durationSeconds, {
           quickStart: probe.startSeconds,
         });
-        const run = service.command.hlsCommand({
-          input: clip,
-          sourceStart: probe.startSeconds,
-          from: segmentPlan.starts[0],
-          videoIndex: video.index,
-          videoCodec: video.codec,
-          video: encode,
-          audio: service.decision.AudioPlan.None(),
-          audioCodec: "",
-          copiedAudioEnd: undefined,
-          segmentStarts: segmentPlan.starts,
-          files: service.ops.shaderCacheFiles(build, dataDir),
-          previousStart: undefined,
-          outputDirectory,
-        });
+        const run = service.command.hlsCommand(
+          firstRun({
+            service,
+            clip,
+            probe,
+            video,
+            encode,
+            segmentPlan,
+            files: service.ops.shaderCacheFiles(build, dataDir),
+            outputDirectory,
+          }),
+        );
         return {
           args: run.args,
           chain: chainOf(encode.pipeline),

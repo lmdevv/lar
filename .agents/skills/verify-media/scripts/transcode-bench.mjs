@@ -4,21 +4,23 @@
 // runs. `transcode-bench-run.mjs` runs the encodes; this file has no side effects.
 
 /**
- * The stretches every encode reads, cut from the demo library by stream copy from a keyframe, so
- * the encoders see the source's own codec and the GPU paths decode it on the device. Each is 12 s:
- * a session starting at its first frame plans segments of 1, 1, 2, 2, 2, and 4 s, as the media
- * service plans any start, so the table holds the short first segments and one whole one. They
- * were chosen by ITU-T P.910's spatial (SI) and temporal (TI) information, measured per frame at
- * half size over each title (`why` gives each stretch's mean SI and TI, and its share of frames at
- * a scene cut): the corners of that plane, where rate control fails differently, plus the two
- * sources that are not clean animation.
+ * The stretches every encode reads, cut from the demo library by stream copy, so the encoders see
+ * the source's own codec and the GPU paths decode it on the device. Each runs from a keyframe to
+ * the keyframe nearest 12 s on (`duration`, 10.7 to 12.4 s), whole groups of pictures a copy holds
+ * every picture of (`transcode-bench-clips.mjs`). A session starting at a clip's first frame plans
+ * segments of 1, 1, 2, 2, 2 s and the rest, as the media service plans any start: the table
+ * measures a session's start, with six keyframes in 12 s where steady playback's 4 s segments have
+ * three. They were chosen by ITU-T P.910's spatial (SI) and temporal (TI) information, measured per
+ * frame at half size over each title (`transcode-bench-scenes.mjs`; `why` gives each stretch's
+ * mean SI and TI over its span, and its frames at a scene cut): the corners of that plane, where
+ * rate control fails differently, plus the two sources that are not clean animation.
  */
 export const SCENES = [
   {
     id: "static",
     file: "Movies/Cosmos Laundromat - First Cycle (2015)/Cosmos Laundromat - First Cycle (2015).mp4",
     start: 74.666667,
-    duration: 12,
+    duration: 10.666666,
     height: 804,
     hdr: false,
     why: "a still landscape of grass and sky: SI 49.9, TI 2.2, below every title's 10th percentile of TI (4.5 to 6.8); 1 cut frame",
@@ -27,7 +29,7 @@ export const SCENES = [
     id: "detailed",
     file: "Movies/Cosmos Laundromat - First Cycle (2015)/Cosmos Laundromat - First Cycle (2015).mp4",
     start: 570.666667,
-    duration: 12,
+    duration: 10.666666,
     height: 804,
     hdr: false,
     why: "rows of washing machines in a slow move: SI 109.4, the highest SI of any stretch in the films' running time; TI 19.3; no cut",
@@ -45,7 +47,7 @@ export const SCENES = [
     id: "grain",
     file: "Shows/Pioneer One (2010)/Season 01/Pioneer One (2010) - S01E01 - Earthfall.mp4",
     start: 612.737604,
-    duration: 12,
+    duration: 12.012021,
     height: 720,
     hdr: false,
     why: "live action shot on video, a man walking over grass and paving, its camera noise in every frame: SI 82.0, TI 11.0; 1 cut frame; 1280x720 at 23.976",
@@ -54,7 +56,7 @@ export const SCENES = [
     id: "hdr",
     file: "Movies/[movies] Feature Test (2010)/[movies] Feature Test (2010) {edition-HDR10 HEVC}.mkv",
     start: 250.875,
-    duration: 12,
+    duration: 12.375,
     height: 818,
     hdr: true,
     why: "HDR10 HEVC 10-bit, Sintel's market (the Feature Test is Sintel's first 300 s): SI 70.5, TI 33.8 in its SDR version; no cut",
@@ -102,16 +104,16 @@ export const caseId = ({ build, path, codec, size, scene }) => `${build}-${path}
 const repeats = (scene, size, sizes) => sizes.some((other) => other < size && scene.height <= other);
 
 /**
- * Every encode for the chosen builds, paths, codecs, sizes, and scenes (by id), in the order they
- * run, without a size that repeats a smaller one's output for a scene.
+ * Every encode for the chosen builds, paths, codecs, sizes, and scenes (by id, from `table`), in
+ * the order they run, without a size that repeats a smaller one's output for a scene.
  */
-export const casesOf = ({ builds, paths, codecs, sizes, scenes }) =>
+export const casesOf = ({ builds, paths, codecs, sizes, scenes }, table = SCENES) =>
   builds.flatMap((build) =>
     paths.flatMap((path) =>
       codecs.flatMap((codec) =>
         sizes.flatMap((size) =>
           scenes
-            .filter((id) => !repeats(SCENES.find((scene) => scene.id === id), size, sizes))
+            .filter((id) => !repeats(table.find((scene) => scene.id === id), size, sizes))
             .map((scene) => ({ build, path, codec, size, scene })),
         ),
       ),
@@ -130,75 +132,88 @@ export const pick = (text, allowed, what) => {
   return allowed.filter((value) => chosen.includes(String(value)));
 };
 
-// ------------------------------------------------------------------------------- CPU and GPU time
-
-const SHELL_TIME = /^(\d+)m([\d.]+)s\s+(\d+)m([\d.]+)s$/;
+/**
+ * The stages of `chain` that run outside `path`'s domain. A stage's id names its domain after its
+ * operation (`decode.qsv`, `encode.cpu.h264`, `tonemap.vaapi.placebo`); a move between two
+ * (`move.cpu>qsv`) is outside both. A row is its path's only when no stage is: a GPU path whose
+ * capabilities the build cannot prove plans on the CPU, as the service does, and that is another
+ * encoder's numbers.
+ */
+export const offPath = (chain, path) =>
+  String(chain)
+    .split(" ")
+    .filter((stage) => stage !== "" && stage.split(".")[1] !== path);
 
 /**
- * The user and system seconds of a shell's children, from bash's `times`: its second line, which
- * counts every child the shell waited for and their own waited-for children, so a run started
- * through a sandbox counts its ffmpeg. Undefined when the text holds no such line.
+ * A positive whole number from a flag's text; throws naming the flag otherwise.
  */
-export const parseTimes = (text) => {
-  const lines = String(text)
-    .split("\n")
-    .map((line) => line.trim())
-    .filter((line) => SHELL_TIME.test(line));
-  const children = lines.at(1);
-  if (children === undefined) return undefined;
-  const [, um, us, sm, ss] = SHELL_TIME.exec(children);
-  return { user: Number(um) * 60 + Number(us), system: Number(sm) * 60 + Number(ss) };
+export const positiveInteger = (text, name) => {
+  const value = Number(text);
+  if (!Number.isInteger(value) || value < 1) throw new Error(`--${name} takes a whole number of 1 or more, not ${JSON.stringify(text)}`);
+  return value;
 };
 
-// The i915 driver names its engines; xe counts cycles per engine class.
-const ENGINE_CLASSES = { rcs: "render", bcs: "copy", vcs: "video", vecs: "video-enhance", ccs: "compute" };
+/** The middle of `values` (the mean of the two middle ones for an even count); NaN when none. */
+export const median = (values) => {
+  const sorted = values.filter(Number.isFinite).toSorted((left, right) => left - right);
+  if (sorted.length === 0) return Number.NaN;
+  const middle = Math.floor(sorted.length / 2);
+  return sorted.length % 2 === 1 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
+};
+
+// ------------------------------------------------------------------------------- CPU and GPU time
+
+/**
+ * The encode's own time from ffmpeg's `-benchmark` line (`bench: utime=…s stime=…s rtime=…s`):
+ * user and system CPU seconds and wall seconds from the start of transcoding to its end, after the
+ * program loaded, read its options, opened its input, and set up its devices, so the start-up of
+ * one build or another, and a sandbox's, stays out. Undefined when the text holds no such line.
+ */
+export const parseBenchmark = (text) => {
+  const match = [...String(text).matchAll(/^bench: utime=([\d.]+)s stime=([\d.]+)s rtime=([\d.]+)s$/gm)].at(-1);
+  return match === undefined ? undefined : { user: Number(match[1]), system: Number(match[2]), real: Number(match[3]) };
+};
 
 /**
  * One reading of a process's DRM file descriptors: the text of each `/proc/<pid>/fdinfo/<fd>`.
- * Returns each GPU client's counters by engine (nanoseconds on i915, cycles on xe), keyed by its
- * client id, since two descriptors of one client report the same counters.
+ * Returns each GPU client's busy nanoseconds by engine, keyed by its client id, since two
+ * descriptors of one client report the same counters. The i915 driver counts nanoseconds per
+ * engine; xe counts GPU clock cycles per engine class, which need the clock's own count to become
+ * time: such a client is marked `cycles` and its engines are left out.
  */
 export const readFdinfo = (texts) => {
   const clients = new Map();
   for (const text of texts) {
     const id = /^drm-client-id:\s*(\d+)/m.exec(text)?.[1];
     if (id === undefined) continue;
-    const engines = clients.get(id) ?? {};
+    const client = clients.get(id) ?? { engines: {}, cycles: false };
     for (const [, key, value] of String(text).matchAll(/^drm-([a-z-]+):\s*(\d+)/gm)) {
-      const engine = /^engine-([a-z-]+)$/.exec(key)?.[1] ?? ENGINE_CLASSES[/^cycles-([a-z]+)$/.exec(key)?.[1]];
+      if (/^(total-)?cycles-/.test(key)) client.cycles = true;
+      const engine = /^engine-([a-z-]+)$/.exec(key)?.[1];
       if (engine === undefined || engine.startsWith("capacity")) continue;
-      engines[engine] = Math.max(engines[engine] ?? 0, Number(value));
+      client.engines[engine] = Math.max(client.engines[engine] ?? 0, Number(value));
     }
-    clients.set(id, engines);
+    clients.set(id, client);
   }
   return clients;
 };
 
 /**
  * The engine time a run used, from its readings in order: each client's last counters (they only
- * grow), summed over clients. Clients that closed before the last reading keep their last counters.
+ * grow), summed over clients, in nanoseconds; clients that closed before the last reading keep
+ * their last counters. Undefined when no reading found a GPU client, `{ cycles: true }` when a
+ * client counted cycles: neither is a time, and neither may read as zero.
  */
 export const engineTotals = (readings) => {
   const last = new Map();
-  for (const reading of readings) for (const [id, engines] of reading) last.set(id, engines);
+  for (const reading of readings) for (const [id, client] of reading) last.set(id, client);
+  if (last.size === 0) return undefined;
+  if ([...last.values()].some((client) => client.cycles)) return { cycles: true };
   const totals = {};
-  for (const engines of last.values()) {
+  for (const { engines } of last.values()) {
     for (const [engine, value] of Object.entries(engines)) totals[engine] = (totals[engine] ?? 0) + value;
   }
-  return totals;
-};
-
-// ------------------------------------------------------------------------------------- the clips
-
-/**
- * The presentation time a cut clip is whole up to: a stream copy ends in decode order, so the last
- * pictures it holds can skip the one a reordered picture after the cut would have shown. Returns
- * the time of the last picture before the first gap longer than one and a half frames, or none
- * when the pictures run without one. `times` are the decoded pictures' times, in order.
- */
-export const wholeUntil = (times, frameDuration) => {
-  const gap = times.findIndex((time, index) => index > 0 && time - times[index - 1] > frameDuration * 1.5);
-  return gap < 0 ? undefined : times[gap - 1];
+  return { nanoseconds: totals };
 };
 
 // ------------------------------------------------------------------------------------- the bytes
@@ -232,25 +247,34 @@ export const segmentBytes = (packets, starts, end, tolerance = 0.001) =>
 /**
  * Where the keyframes land against the planned segment starts: `keyed`, the starts with a key
  * packet within half a frame; `late`, those whose first key packet after them comes within one
- * frame and a half, the frame after (a start the plan rounded to the millisecond above a frame's
- * exact time forces the next frame); `missing`, the starts with neither. The service starts each
- * segment it serves at the first keyframe in it, so a late keyframe moves a segment's first
- * picture by a frame, and a missing one leaves the segment empty.
+ * frame and a half, the frame after; `missing`, the starts with neither; `extra`, the key packets
+ * near no start (a keyframe on a run's second frame, or one the encoder placed itself). The
+ * service starts each segment it serves at the first keyframe in it, so a late keyframe moves a
+ * segment's first picture by a frame, and a missing one leaves the segment empty.
  */
 export const keyframesAt = (packets, starts, frameDuration) => {
   const keys = packets.filter((packet) => packet.key).map((packet) => packet.time);
   const exact = (start) => keys.some((time) => Math.abs(time - start) <= frameDuration / 2);
   const late = (start) => keys.some((time) => time > start && time - start <= frameDuration * 1.5);
+  const firstOf = (start) =>
+    keys.find((time) => Math.abs(time - start) <= frameDuration / 2) ??
+    keys.find((time) => time > start && time - start <= frameDuration * 1.5);
+  const opening = new Set(starts.map(firstOf).filter((time) => time !== undefined));
   return {
     planned: starts.length,
     keyed: starts.filter(exact).length,
     late: starts.filter((start) => !exact(start) && late(start)).length,
     missing: starts.filter((start) => !exact(start) && !late(start)),
+    extra: keys.filter((time) => !opening.has(time)).length,
   };
 };
 
-/** The keyframes as a cell: `6/6`, or `1+5 late/6` when some land a frame after their start. */
-const keysCell = ({ planned, keyed, late }) => (late === 0 ? `${keyed}/${planned}` : `${keyed}+${late} late/${planned}`);
+/**
+ * The keyframes as a cell: `6/6`, `1+5 late/6` when some land a frame after their start, and
+ * ` +1 extra` after either when a key packet opens no planned segment.
+ */
+const keysCell = ({ planned, keyed, late, extra = 0 }) =>
+  `${late === 0 ? `${keyed}/${planned}` : `${keyed}+${late} late/${planned}`}${extra === 0 ? "" : ` +${extra} extra`}`;
 
 // ----------------------------------------------------------------------------------------- quality
 
@@ -289,7 +313,16 @@ export const parseSsim = (text) => {
 
 // ------------------------------------------------------------------------------------- the table
 
-/** The columns of a result row, in the order the TSV holds them. */
+/**
+ * The columns of a result row, in the order the TSV holds them. `seconds` is the clip's span
+ * (its pictures' first time to the next group's), which every per-second figure divides by.
+ * `fps` is the pictures over the encode's own wall time (`parseBenchmark`); `steady_fps` the
+ * pictures after the first segment over the time from the first fragment to the end, which a
+ * build's start-up cannot reach; `first_s` the time from starting the program to its first
+ * fragment, start-up included, as a viewer waits it. `cpu_s` and the `gpu_*_s` columns are seconds
+ * of CPU or engine time per second of video. `same_bytes` says whether repeated runs wrote the
+ * same bytes (empty for one run).
+ */
 export const COLUMNS = [
   "build",
   "path",
@@ -301,6 +334,7 @@ export const COLUMNS = [
   "mode",
   "output",
   "cap_kbps",
+  "seconds",
   "frames",
   "vmaf",
   "vmaf_p5",
@@ -311,10 +345,34 @@ export const COLUMNS = [
   "keys",
   "first_s",
   "fps",
+  "steady_fps",
   "cpu_s",
   "gpu_video_s",
   "gpu_enhance_s",
   "gpu_render_s",
+  "same_bytes",
+  "bytes_sha",
+];
+
+/** The columns a row measures; an `ok` row with any of them empty failed to measure it. */
+const MEASURES = [
+  "seconds",
+  "frames",
+  "vmaf",
+  "vmaf_p5",
+  "ssim",
+  "avg_kbps",
+  "peak_kbps",
+  "peak_cap",
+  "keys",
+  "first_s",
+  "fps",
+  "steady_fps",
+  "cpu_s",
+  "gpu_video_s",
+  "gpu_enhance_s",
+  "gpu_render_s",
+  "same_bytes",
   "bytes_sha",
 ];
 
@@ -322,9 +380,12 @@ const fixed = (value, digits) => (Number.isFinite(value) ? value.toFixed(digits)
 
 /**
  * One result row from a planned case and what its run and scoring measured. `measured` holds the
- * run's `wallSeconds`, `firstFragmentSeconds`, `cpu` ({ user, system }), `engines` (nanoseconds),
- * `packets`, `segments`, `keys`, `vmaf`, `ssim`, `frames`, `sha`; `plan` the chain, mode, output
- * size, and bitrate cap. A measure that is missing leaves its cell empty, never zero.
+ * status, the clip's `duration`, the encode's own `encodeSeconds` and `cpu` ({ user, system }), the
+ * `firstFragmentSeconds`, the `steadyFps`, `engines` (`engineTotals`), `frames`, `segments`,
+ * `keys`, `vmaf`, `ssim`, `sha`, and `sameBytes`; `plan` the chain, mode, output size, and bitrate
+ * cap. A row that did not run, or failed, keeps no measure. An `ok` row missing a measure fails,
+ * naming it: the GPU engine time on a GPU path (unless the driver counts cycles), and every other
+ * measure on any path.
  */
 export const resultRow = (testCase, plan, measured) => {
   const duration = measured.duration;
@@ -332,8 +393,9 @@ export const resultRow = (testCase, plan, measured) => {
   const total = measured.segments?.reduce((sum, segment) => sum + segment.bytes, 0);
   const peak = measured.segments === undefined ? Number.NaN : Math.max(...measured.segments.map((s) => s.bitsPerSecond));
   const cpu = measured.cpu === undefined ? Number.NaN : measured.cpu.user + measured.cpu.system;
-  const engine = (name) => (measured.engines === undefined ? Number.NaN : (measured.engines[name] ?? 0) / 1e9);
-  return {
+  const engines = measured.engines?.nanoseconds;
+  const engine = (name) => (engines === undefined ? Number.NaN : (engines[name] ?? 0) / 1e9);
+  const named = {
     build: testCase.build,
     path: testCase.path,
     codec: testCase.codec,
@@ -342,24 +404,38 @@ export const resultRow = (testCase, plan, measured) => {
     status: measured.status ?? "ok",
     chain: plan?.chain ?? "",
     mode: plan?.mode ?? "",
-    output: plan === undefined ? "" : `${plan.width}x${plan.height}`,
-    cap_kbps: plan === undefined ? "" : fixed(plan.bitrate / 1000, 0),
+    output: plan?.width === undefined ? "" : `${plan.width}x${plan.height}`,
+    cap_kbps: plan?.bitrate === undefined ? "" : fixed(plan.bitrate / 1000, 0),
+  };
+  const measures = {
+    seconds: fixed(duration, 3),
     frames: measured.frames === undefined ? "" : String(measured.frames),
     vmaf: fixed(measured.vmaf?.mean, 2),
     vmaf_p5: fixed(measured.vmaf?.p5, 2),
     ssim: fixed(measured.ssim?.mean, 4),
     avg_kbps: fixed(total === undefined ? Number.NaN : (total * 8) / duration / 1000, 0),
     peak_kbps: fixed(peak / 1000, 0),
-    peak_cap: plan === undefined ? "" : fixed(peak / plan.bitrate, 2),
+    peak_cap: plan?.bitrate === undefined ? "" : fixed(peak / plan.bitrate, 2),
     keys: measured.keys === undefined ? "" : keysCell(measured.keys),
     first_s: fixed(measured.firstFragmentSeconds, 2),
-    fps: fixed(measured.frames / measured.wallSeconds, 0),
+    fps: fixed(measured.frames / measured.encodeSeconds, 0),
+    steady_fps: fixed(measured.steadyFps, 0),
     cpu_s: fixed(perSecond(cpu), 2),
     gpu_video_s: fixed(perSecond(engine("video")), 3),
     gpu_enhance_s: fixed(perSecond(engine("video-enhance")), 3),
     gpu_render_s: fixed(perSecond(engine("render") + engine("compute")), 3),
+    same_bytes: measured.sameBytes === undefined ? "" : measured.sameBytes ? "yes" : "no",
     bytes_sha: measured.sha ?? "",
   };
+  const blank = Object.fromEntries(MEASURES.map((column) => [column, ""]));
+  if (named.status !== "ok") return { ...named, ...blank };
+  const optional = new Set([
+    "same_bytes",
+    ...(testCase.path === "cpu" || measured.engines?.cycles ? ["gpu_video_s", "gpu_enhance_s", "gpu_render_s"] : []),
+  ]);
+  const missing = MEASURES.filter((column) => !optional.has(column) && measures[column] === "");
+  if (missing.length > 0) return { ...named, ...blank, status: `failed: not measured: ${missing.join(", ")}` };
+  return { ...named, ...measures };
 };
 
 /** Rows as TSV with a header line. */
@@ -374,84 +450,118 @@ export const fromTsv = (text) => {
 };
 
 const rowKey = (row) => `${row.build}|${row.path}|${row.codec}|${row.size}|${row.scene}`;
+const lineKey = (row) => `${row.build}|${row.path}|${row.codec}|${row.size}`;
 
 const number = (text) => (text === undefined || text === "" ? Number.NaN : Number(text));
 
-const mean = (values) => {
-  const finite = values.filter(Number.isFinite);
-  return finite.length === 0 ? Number.NaN : finite.reduce((sum, value) => sum + value, 0) / finite.length;
+const mean = (values) => (values.length === 0 ? Number.NaN : values.reduce((sum, value) => sum + value, 0) / values.length);
+
+/** Whether a scene id is the table's HDR scene, whose reference is a tone map of its own. */
+const isHdr = (scene) => SCENES.find((each) => each.id === scene)?.hdr === true;
+
+/** Rows grouped by build, path, codec, and size, in the order they first appear. */
+const linesOf = (rows) => {
+  const groups = new Map();
+  for (const row of rows) groups.set(lineKey(row), [...(groups.get(lineKey(row)) ?? []), row]);
+  return groups;
 };
 
 /**
- * One line per build, path, codec, and size: the scenes' mean VMAF and its worst scene, the mean
- * SSIM, the scenes' mean average bitrate, the highest segment peak against the cap, the planned
- * keyframes found, the mean time to the first fragment, the mean frames a second, CPU seconds per
- * second of video, and the video engine's seconds per second, with how many scenes ran and how
- * many failed.
+ * The figures of one line over exactly the SDR scenes in `scenes` (each `ok` in `rows`): means of
+ * VMAF, SSIM, average bitrate, time to the first fragment, frames a second (both kinds), CPU and
+ * video engine seconds per second; the worst scene's VMAF; the highest peak against the cap; and
+ * the keyframes summed.
  */
-export const summarize = (rows) => {
-  const groups = new Map();
-  for (const row of rows) {
-    const key = `${row.build}|${row.path}|${row.codec}|${row.size}`;
-    groups.set(key, [...(groups.get(key) ?? []), row]);
-  }
-  return [...groups.values()].map((group) => {
-    const ok = group.filter((row) => row.status === "ok");
+const figures = (rows, scenes) => {
+  const ok = scenes.map((scene) => rows.find((row) => row.scene === scene));
+  const column = (name) => ok.map((row) => number(row[name]));
+  const keys = ok.map((row) => /^(\d+)(?:\+(\d+) late)?\/(\d+)(?: \+(\d+) extra)?$/.exec(row.keys)?.slice(1).map((value) => Number(value ?? 0)) ?? [0, 0, 0, 0]);
+  return {
+    vmaf: mean(column("vmaf")),
+    worstVmaf: ok.length === 0 ? Number.NaN : Math.min(...column("vmaf")),
+    ssim: mean(column("ssim")),
+    kbps: mean(column("avg_kbps")),
+    peakCap: ok.length === 0 ? Number.NaN : Math.max(...column("peak_cap")),
+    keyed: keys.reduce((sum, [keyed]) => sum + keyed, 0),
+    late: keys.reduce((sum, [, late]) => sum + late, 0),
+    planned: keys.reduce((sum, [, , planned]) => sum + planned, 0),
+    extra: keys.reduce((sum, [, , , extra]) => sum + extra, 0),
+    first: mean(column("first_s")),
+    fps: mean(column("fps")),
+    steadyFps: mean(column("steady_fps")),
+    cpu: mean(column("cpu_s")),
+    gpu: ok.every((row) => row.gpu_video_s !== "") ? mean(column("gpu_video_s")) : Number.NaN,
+  };
+};
+
+/**
+ * One line per build, path, codec, and size. Its means are over the SDR scenes that measured
+ * (`scenes`), out of `of`, and the scenes that did not are named (`left`); the HDR scene's VMAF
+ * stands apart (`hdrVmaf`), as its reference is a copy of the CPU path's tone map, which a GPU
+ * path's own curve differs from.
+ */
+export const summarize = (rows) =>
+  [...linesOf(rows).values()].map((group) => {
     const [first] = group;
-    const keys = ok.map((row) => /^(\d+)(?:\+(\d+) late)?\/(\d+)$/.exec(row.keys)?.slice(1).map((value) => Number(value ?? 0)) ?? [0, 0, 0]);
+    const sdr = group.filter((row) => !isHdr(row.scene));
+    const scenes = sdr.filter((row) => row.status === "ok").map((row) => row.scene);
+    const hdr = group.find((row) => isHdr(row.scene));
     return {
       build: first.build,
       path: first.path,
       codec: first.codec,
       size: first.size,
-      scenes: group.length,
-      failed: group.length - ok.length,
-      vmaf: mean(ok.map((row) => number(row.vmaf))),
-      worstVmaf: Math.min(...ok.map((row) => number(row.vmaf)).filter(Number.isFinite)),
-      ssim: mean(ok.map((row) => number(row.ssim))),
-      kbps: mean(ok.map((row) => number(row.avg_kbps))),
-      peakCap: Math.max(...ok.map((row) => number(row.peak_cap)).filter(Number.isFinite)),
-      keyed: keys.reduce((sum, [keyed]) => sum + keyed, 0),
-      late: keys.reduce((sum, [, late]) => sum + late, 0),
-      planned: keys.reduce((sum, [, , planned]) => sum + planned, 0),
-      first: mean(ok.map((row) => number(row.first_s))),
-      fps: mean(ok.map((row) => number(row.fps))),
-      cpu: mean(ok.map((row) => number(row.cpu_s))),
-      gpu: mean(ok.map((row) => number(row.gpu_video_s))),
+      scenes: scenes.length,
+      of: sdr.length,
+      left: group.filter((row) => row.status !== "ok").map((row) => row.scene),
+      hdrVmaf: hdr?.status === "ok" ? number(hdr.vmaf) : Number.NaN,
+      ...figures(group, scenes),
     };
   });
-};
 
 const markdownTable = (header, lines) =>
   [`| ${header.join(" | ")} |`, `| ${header.map(() => "---").join(" | ")} |`, ...lines.map((line) => `| ${line.join(" | ")} |`)].join("\n");
 
+/**
+ * What a summary's columns hold, for the head of a table: the HDR scene apart, a session's start
+ * rather than steady playback, the peak window, and VMAF at the output's own size.
+ */
+export const SUMMARY_NOTES = [
+  "Means are over the SDR scenes that measured (`scenes`); `not measured` names the others, whose reasons the rows give. The HDR scene's VMAF stands apart: its reference is a copy of the CPU path's tone map.",
+  "Each clip is a session's start: segments of 1, 1, 2, 2, 2 s and the rest, six keyframes in 12 s where steady playback's 4 s segments have three, so `kb/s` is a start's rate. `peak/cap` is the highest segment's rate over `-maxrate`; a 1 s segment opening with a keyframe may hold the 2 s buffer as well, up to three times the cap within the VBV.",
+  "VMAF (vmaf_v0.6.1) and SSIM are at the output's own size against the scene scaled to it. `fps` is the encode's own pictures a second, `steady fps` those after the first fragment; `first s` includes the program's start-up, given per build above.",
+];
+
 /** The summary as a Markdown table. */
 export const summaryMarkdown = (rows) =>
   markdownTable(
-    ["build", "path", "codec", "size", "VMAF", "worst", "SSIM", "kb/s", "peak/cap", "keys", "first s", "fps", "CPU s/s", "video s/s", "failed"],
+    ["build", "path", "codec", "size", "scenes", "VMAF", "worst", "SSIM", "kb/s", "peak/cap", "keys", "first s", "fps", "steady fps", "CPU s/s", "video s/s", "HDR VMAF", "not measured"],
     summarize(rows).map((line) => [
       line.build,
       line.path,
       line.codec,
       line.size,
+      line.scenes === line.of ? String(line.scenes) : `${line.scenes} of ${line.of}`,
       fixed(line.vmaf, 1),
       fixed(line.worstVmaf, 1),
       fixed(line.ssim, 4),
       fixed(line.kbps, 0),
       fixed(line.peakCap, 2),
-      keysCell(line),
+      line.scenes === 0 ? "" : keysCell(line),
       fixed(line.first, 2),
       fixed(line.fps, 0),
+      fixed(line.steadyFps, 0),
       fixed(line.cpu, 2),
       fixed(line.gpu, 3),
-      line.failed === 0 ? "" : `${line.failed}/${line.scenes}`,
+      fixed(line.hdrVmaf, 1),
+      line.left.join(", "),
     ]),
   );
 
-/** Every row as a Markdown table, one line per encode. */
+/** Every row as a Markdown table, one line per encode, with its chain and mode. */
 export const rowsMarkdown = (rows) =>
   markdownTable(
-    ["build", "path", "codec", "size", "scene", "status", "VMAF", "p5", "SSIM", "kb/s", "peak/cap", "keys", "first s", "fps", "CPU s/s", "video s/s"],
+    ["build", "path", "codec", "size", "scene", "status", "chain", "mode", "VMAF", "p5", "SSIM", "kb/s", "peak/cap", "keys", "first s", "fps", "steady fps", "CPU s/s", "video s/s"],
     rows.map((row) => [
       row.build,
       row.path,
@@ -459,6 +569,8 @@ export const rowsMarkdown = (rows) =>
       row.size,
       row.scene,
       row.status,
+      row.chain,
+      row.mode,
       row.vmaf,
       row.vmaf_p5,
       row.ssim,
@@ -467,60 +579,107 @@ export const rowsMarkdown = (rows) =>
       row.keys,
       row.first_s,
       row.fps,
+      row.steady_fps,
       row.cpu_s,
       row.gpu_video_s,
     ]),
   );
 
-const change = (before, after, digits) =>
-  Number.isFinite(before) && Number.isFinite(after) ? `${fixed(before, digits)} → ${fixed(after, digits)}` : `${fixed(before, digits) || "—"} → ${fixed(after, digits) || "—"}`;
+const change = (before, after, digits) => `${fixed(before, digits) || "—"} → ${fixed(after, digits) || "—"}`;
 
 const percent = (before, after) =>
   Number.isFinite(before) && Number.isFinite(after) && before !== 0 ? `${after >= before ? "+" : ""}${(((after - before) / before) * 100).toFixed(0)} %` : "";
 
+/** The distinct values of `column` among a line's rows that ran, joined. */
+const distinct = (rows, column) => [...new Set(rows.map((row) => row[column]).filter((value) => value !== ""))].join(", ");
+
 /**
- * Two runs side by side, one line per build, path, codec, and size both measured: VMAF, worst
- * scene, average bitrate and its change, the highest peak against the cap, keyframes, the first
- * fragment's time, frames a second and its change, and CPU seconds per second. Lines only one run has are listed after.
+ * Two runs side by side, one line per build, path, codec, and size both measured. Each side's
+ * means are over the same SDR scenes, those `ok` in both runs, and the scenes left out are named
+ * with the side that did not measure them; a line with none in common prints no figures. A chain
+ * or rate control mode that differs between the runs is printed both ways, as the figures beside
+ * it are then another encoder's or another mode's. Lines only one run has are listed after.
  */
 export const compareMarkdown = (beforeRows, afterRows) => {
-  const before = new Map(summarize(beforeRows).map((line) => [`${line.build}|${line.path}|${line.codec}|${line.size}`, line]));
-  const after = summarize(afterRows);
-  const lines = after.flatMap((line) => {
-    const old = before.get(`${line.build}|${line.path}|${line.codec}|${line.size}`);
+  const before = linesOf(beforeRows);
+  const after = linesOf(afterRows);
+  const lines = [...after].flatMap(([key, now]) => {
+    const old = before.get(key);
     if (old === undefined) return [];
+    const okIn = (rows) => new Set(rows.filter((row) => row.status === "ok" && !isHdr(row.scene)).map((row) => row.scene));
+    const [okBefore, okAfter] = [okIn(old), okIn(now)];
+    const sceneIds = [...new Set([...old, ...now].map((row) => row.scene))].filter((scene) => !isHdr(scene));
+    const common = sceneIds.filter((scene) => okBefore.has(scene) && okAfter.has(scene));
+    const left = sceneIds
+      .filter((scene) => !common.includes(scene))
+      .map((scene) => `${scene} (${[okBefore.has(scene) ? "" : "before", okAfter.has(scene) ? "" : "after"].filter(Boolean).join(", ")})`);
+    const [was, is] = [figures(old, common), figures(now, common)];
+    const hdr = (rows) => rows.find((row) => isHdr(row.scene) && row.status === "ok");
+    const changed = ["chain", "mode"].flatMap((column) => {
+      const [from, to] = [distinct(old, column), distinct(now, column)];
+      return from === to ? [] : [`${column} ${from || "—"} → ${to || "—"}`];
+    });
+    const [first] = now;
     return [
       [
-        line.build,
-        line.path,
-        line.codec,
-        line.size,
-        change(old.vmaf, line.vmaf, 1),
-        change(old.worstVmaf, line.worstVmaf, 1),
-        change(old.kbps, line.kbps, 0),
-        percent(old.kbps, line.kbps),
-        change(old.peakCap, line.peakCap, 2),
-        `${keysCell(old)} → ${keysCell(line)}`,
-        change(old.first, line.first, 2),
-        change(old.fps, line.fps, 0),
-        percent(old.fps, line.fps),
-        change(old.cpu, line.cpu, 2),
-        old.failed + line.failed === 0 ? "" : `${old.failed} → ${line.failed}`,
+        first.build,
+        first.path,
+        first.codec,
+        first.size,
+        String(common.length),
+        change(was.vmaf, is.vmaf, 1),
+        change(was.worstVmaf, is.worstVmaf, 1),
+        change(was.kbps, is.kbps, 0),
+        percent(was.kbps, is.kbps),
+        change(was.peakCap, is.peakCap, 2),
+        common.length === 0 ? "" : `${keysCell(was)} → ${keysCell(is)}`,
+        change(was.first, is.first, 2),
+        change(was.fps, is.fps, 0),
+        percent(was.fps, is.fps),
+        change(was.cpu, is.cpu, 2),
+        change(number(hdr(old)?.vmaf), number(hdr(now)?.vmaf), 1),
+        changed.join("; "),
+        left.join(", "),
       ],
     ];
   });
-  const afterKeys = new Set(after.map((line) => `${line.build}|${line.path}|${line.codec}|${line.size}`));
   const unmatched = [
-    ...after.filter((line) => !before.has(`${line.build}|${line.path}|${line.codec}|${line.size}`)).map((line) => `after only: ${line.build} ${line.path} ${line.codec} ${line.size}`),
-    ...[...before.values()].filter((line) => !afterKeys.has(`${line.build}|${line.path}|${line.codec}|${line.size}`)).map((line) => `before only: ${line.build} ${line.path} ${line.codec} ${line.size}`),
+    ...[...after.keys()].filter((key) => !before.has(key)).map((key) => `after only: ${key.replaceAll("|", " ")}`),
+    ...[...before.keys()].filter((key) => !after.has(key)).map((key) => `before only: ${key.replaceAll("|", " ")}`),
   ];
   return [
     markdownTable(
-      ["build", "path", "codec", "size", "VMAF", "worst", "kb/s", "Δ kb/s", "peak/cap", "keys", "first s", "fps", "Δ fps", "CPU s/s", "failed"],
+      ["build", "path", "codec", "size", "scenes", "VMAF", "worst", "kb/s", "Δ kb/s", "peak/cap", "keys", "first s", "fps", "Δ fps", "CPU s/s", "HDR VMAF", "changed", "left out"],
       lines,
     ),
     ...unmatched.map((line) => `- ${line}`),
   ].join("\n");
+};
+
+/**
+ * Why two runs' figures cannot stand side by side, from their recorded environments: a scene cut
+ * to other pictures, a build of another version or image, another scorer or model, another CPU.
+ * Empty when they can.
+ */
+export const incomparable = (before, after) => {
+  const problems = [];
+  const scenes = new Map((before.scenes ?? []).map((scene) => [scene.id, scene]));
+  for (const scene of after.scenes ?? []) {
+    const old = scenes.get(scene.id);
+    if (old !== undefined && old.pictureSha !== scene.pictureSha) problems.push(`scene ${scene.id} holds other pictures (${old.pictureSha} → ${scene.pictureSha})`);
+  }
+  for (const [build, now] of Object.entries(after.builds ?? {})) {
+    const old = before.builds?.[build];
+    if (old === undefined) continue;
+    if (old.version !== now.version) problems.push(`build ${build} is another ffmpeg (${old.version} → ${now.version})`);
+    if (old.imageId !== now.imageId) problems.push(`build ${build} comes from another image (${old.imageId} → ${now.imageId})`);
+    if (old.store !== now.store) problems.push(`build ${build} is another package (${old.store} → ${now.store})`);
+  }
+  if (before.scorer?.version !== after.scorer?.version || before.scorer?.vmafModel !== after.scorer?.vmafModel) {
+    problems.push(`another scorer (${before.scorer?.version} ${before.scorer?.vmafModel} → ${after.scorer?.version} ${after.scorer?.vmafModel})`);
+  }
+  if (before.host?.cpu !== after.host?.cpu) problems.push(`another CPU (${before.host?.cpu} → ${after.host?.cpu})`);
+  return problems;
 };
 
 /** Rows of `after` whose bytes differ from the same encode in `before` (`bytes_sha`). */

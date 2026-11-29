@@ -664,9 +664,10 @@ never kills by process name. The demo library image stays for the next run. Evid
   each person sees, and its `wait` waits for the first scans. `scripts/music-core-seed.mjs` makes
   music's. `up` calls both.
 - `scripts/transcode-bench.mjs` is the transcode benchmark's table (scenes, sizes, paths, codecs,
-  builds) and its arithmetic; `scripts/transcode-bench-plan.mjs` plans its encodes with a
-  checkout's service code, and `scripts/transcode-bench-run.mjs` runs and scores them for
-  `transcode-bench`.
+  builds) and its arithmetic; `scripts/transcode-bench-clips.mjs` cuts its scenes and scores an
+  output against one; `scripts/transcode-bench-plan.mjs` plans its encodes with a checkout's
+  service code, and `scripts/transcode-bench-run.mjs` runs and scores them for `transcode-bench`.
+  `scripts/transcode-bench-scenes.mjs` is the scan that chose the scenes.
 - `scripts/hardware-matrix.mjs` is the hardware matrix's table (fixtures, client profiles, rows,
   and where each operation must run) and the logic that judges a cell;
   `scripts/hardware-matrix-run.mjs` drives a side for `hardware-matrix`. `scripts/apple-check.swift`
