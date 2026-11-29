@@ -13,9 +13,10 @@ export type SessionPhase =
   /**
    * The remembered server has not answered for a while (G05). `unreadable` is set when it
    * answered, but with a signed-in person this app can't read: the line `describeFailure` gives
-   * for that answer, which asks to update the app while the server runs a newer release.
+   * for that answer, which asks to update the app while the server runs a newer release, and the
+   * way to ask for the person again.
    */
-  | { readonly kind: "unreachable"; readonly unreadable?: string }
+  | { readonly kind: "unreachable"; readonly unreadable?: Unreadable }
   /**
    * The remembered server has not answered since launch, and this install keeps downloads for the
    * person last signed in to it: the app opens on them (D11).
@@ -38,6 +39,13 @@ export type SessionPhase =
    * phone saved at an earlier launch, so the server has not answered yet.
    */
   | { readonly kind: "ready"; readonly me: Me; readonly saved: boolean };
+
+/** A signed-in person this app can't read, as the out-of-reach screen shows it. */
+export interface Unreadable {
+  readonly line: string;
+  /** Asks the server for the signed-in person again, on the same connection. */
+  readonly retry: () => void;
+}
 
 /**
  * This install's own steps through a new server's setup, which the server can't tell apart from
@@ -74,6 +82,8 @@ export interface PhaseInputs {
   readonly signingIn: boolean;
   readonly hasOwner: boolean | undefined;
   readonly me: Me | Error | undefined;
+  /** Asks the server for `me` again after it failed. */
+  readonly retryMe: () => void;
   /** Whether `hasOwner` or `me` is an answer this phone saved at an earlier launch. */
   readonly saved: boolean;
   /** Whether `me`'s failure is the core refusing the session, which the SDK settles itself. */
@@ -123,7 +133,7 @@ export const sessionPhase = (inputs: PhaseInputs): SessionPhase => {
     if (inputs.refused) return waiting(inputs);
 
     return Predicate.isTagged(me, "ProtocolError")
-      ? { kind: "unreachable", unreadable: describeFailure(me) }
+      ? { kind: "unreachable", unreadable: { line: describeFailure(me), retry: inputs.retryMe } }
       : { kind: "unreachable" };
   }
 

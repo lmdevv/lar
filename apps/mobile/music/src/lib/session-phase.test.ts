@@ -38,6 +38,7 @@ const signedIn: PhaseInputs = {
   signingIn: false,
   hasOwner: true,
   me: aiko,
+  retryMe: () => undefined,
   saved: false,
   refused: false,
   person: { userId: aiko.userId, username: "aiko" },
@@ -205,7 +206,7 @@ describe("a signed-in person this app can't read", () => {
 
     expect(sessionPhase({ ...signedIn, me: unreadableMe() })).toEqual({
       kind: "unreachable",
-      unreadable: UPDATE_LINE,
+      unreadable: { line: UPDATE_LINE, retry: signedIn.retryMe },
     });
   });
 
@@ -214,7 +215,7 @@ describe("a signed-in person this app can't read", () => {
 
     expect(sessionPhase({ ...signedIn, me: unreadableMe() })).toEqual({
       kind: "unreachable",
-      unreadable: GENERIC_LINE,
+      unreadable: { line: GENERIC_LINE, retry: signedIn.retryMe },
     });
   });
 
