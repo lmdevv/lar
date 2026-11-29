@@ -16,6 +16,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { AlbumRail } from "@/components/browse/album-rail";
 import { DetailHeader, DetailHeaderPlaceholder } from "@/components/browse/detail-header";
+import { useHandedCard } from "@/components/browse/handoff";
 import { ListPage } from "@/components/browse/list-page";
 import { usePlayList } from "@/components/browse/play";
 import { PlayShuffle } from "@/components/browse/play-shuffle";
@@ -30,6 +31,8 @@ import { Text } from "@/components/ui/text";
 import { useScreenOpenMark } from "@/lib/app-events";
 import { clearOf } from "@/lib/color";
 import { detailStateOf } from "@/lib/detail-state";
+import { pageContent } from "@/lib/handoff";
+import type { ArtistLine } from "@/lib/handoff";
 import { artistSongLine, artistStats, hasMoreSongs } from "@/lib/artists";
 import { useThemeColor } from "@/lib/theme-color";
 import { useContentLayout } from "@/lib/window-layout";
@@ -50,42 +53,60 @@ function GlassButton({
   icon,
   label,
   size = "nav",
+  pending = false,
   onPress,
 }: {
   readonly icon: LucideIcon;
   readonly label: string;
   readonly size?: "nav" | "inline";
+  /** While what it acts on is still loading: it shows muted and ignores presses. */
+  readonly pending?: boolean;
   readonly onPress: () => void;
 }) {
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
+      accessibilityState={{ disabled: pending, busy: pending }}
+      disabled={pending}
       onPress={onPress}
-      className="size-hit-target items-center justify-center rounded-full border border-border bg-glass active:opacity-60"
+      className={`size-hit-target items-center justify-center rounded-full border border-border bg-glass active:opacity-60 ${pending ? "opacity-muted" : ""}`}
     >
       <Icon icon={icon} size={size} />
     </Pressable>
   );
 }
 
+/**
+ * What the artist's page can play: their top songs, nothing, or not yet known while it draws a
+ * pressed row's card.
+ */
+type HeroPlay =
+  | { readonly kind: "ready"; readonly onPlay: (shuffle: boolean) => void }
+  | {
+      readonly kind: "none" | "pending";
+    };
+
+/**
+ * The artist's art, name, counts, and Play and Shuffle. Before the answer, `artist` is the pressed
+ * row's card: the counts line holds its place empty, and Play and Shuffle show as busy.
+ */
 function Hero({
-  detail,
-  onPlay,
+  artist,
+  stats,
+  play,
 }: {
-  readonly detail: ArtistDetail;
-  readonly onPlay: (shuffle: boolean) => void;
+  readonly artist: ArtistLine;
+  readonly stats: string;
+  readonly play: HeroPlay;
 }) {
   const scrim = useThemeColor("--color-scrim");
-  const playable = detail.topTracks.length > 0;
+  const pending = play.kind === "pending";
+  const onPlay = play.kind === "ready" ? play.onPlay : () => undefined;
 
   return (
     <View className="h-ios-440 justify-end px-page pb-6">
-      <Artwork
-        url={detail.artist.artUrl}
-        recyclingKey={detail.artist.id}
-        className="absolute inset-0"
-      />
+      <Artwork url={artist.artUrl} recyclingKey={artist.id} className="absolute inset-0" />
       {SCRIM_STOPS.map((stop) => (
         <LinearGradient
           key={stop.from}
@@ -97,31 +118,40 @@ function Hero({
       ))}
       <View className="flex-row items-end gap-4">
         <View className="min-w-0 flex-1 gap-1">
-          <Text variant="display" tone="overArt" accessibilityRole="header" numberOfLines={2}>
-            {detail.artist.name}
+          <Text
+            variant="display"
+            tone="overArt"
+            accessibilityRole="header"
+            accessibilityState={{ busy: pending }}
+            numberOfLines={2}
+          >
+            {artist.name}
           </Text>
           <Text variant="calloutMedium" tone="overArt">
-            {statsOf(detail)}
+            {stats}
           </Text>
         </View>
-        {playable ? (
+        {play.kind === "none" ? null : (
           <View className="flex-row items-center gap-3">
             <GlassButton
               icon={Shuffle}
               label="Shuffle"
               size="inline"
+              pending={pending}
               onPress={() => onPlay(true)}
             />
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Play"
+              accessibilityState={{ disabled: pending, busy: pending }}
+              disabled={pending}
               onPress={() => onPlay(false)}
-              className="size-ios-60 items-center justify-center rounded-full bg-accent active:opacity-80"
+              className={`size-ios-60 items-center justify-center rounded-full bg-accent active:opacity-80 ${pending ? "opacity-muted" : ""}`}
             >
               <Icon icon={Play} tone="onAccent" filled />
             </Pressable>
           </View>
-        ) : null}
+        )}
       </View>
     </View>
   );
@@ -244,9 +274,16 @@ function TopBar({
 }
 
 function Artist({ artistId }: { readonly artistId: ArtistId }) {
-  const state = detailStateOf(useArtistDetail(artistId), "Couldn’t load this artist.");
+  const handed = useHandedCard("artist", artistId);
 
-  const openMark = useScreenOpenMark("artist", artistId, state.kind === "ready");
+  const content = pageContent(
+    artistId,
+    handed,
+    detailStateOf(useArtistDetail(artistId), "Couldn’t load this artist."),
+    (detail) => detail.artist.id,
+  );
+
+  const openMark = useScreenOpenMark("artist", artistId, content.kind === "ready");
 
   const playingId = useNowPlaying().nowPlaying?.trackId ?? null;
   const { playFrom, playAll } = usePlayList();
@@ -255,11 +292,14 @@ function Artist({ artistId }: { readonly artistId: ArtistId }) {
   const { tablet } = useContentLayout();
   const [collapsed, setCollapsed] = useState(false);
 
-  if (state.kind === "unavailable" || state.kind === "failed") {
-    return <ContentUnavailable kind="artist" state={state} />;
+  if (content.kind === "unavailable" || content.kind === "failed") {
+    return <ContentUnavailable kind="artist" state={content} />;
   }
 
-  const detail = state.kind === "ready" ? state.detail : undefined;
+  const detail = content.kind === "ready" ? content.detail : undefined;
+  const artist = detail?.artist ?? (content.kind === "loading" ? content.card : null);
+  // A space keeps the line's height until the answer brings the artist's albums and songs.
+  const stats = detail === undefined ? " " : statsOf(detail);
   const tracks = detail?.topTracks ?? [];
   const more = detail !== undefined && hasMoreSongs(detail.artist, tracks);
   const trackIds = tracks.map((track) => track.id);
@@ -289,19 +329,28 @@ function Artist({ artistId }: { readonly artistId: ArtistId }) {
       />
     );
 
+  const play: HeroPlay =
+    detail === undefined
+      ? { kind: "pending" }
+      : tracks.length === 0
+        ? { kind: "none" }
+        : { kind: "ready", onPlay: (shuffle) => playAll(trackIds, shuffle) };
+
   const top = tablet ? (
     <View className="px-page">
-      {detail === undefined ? (
+      {artist === null ? (
         <DetailHeaderPlaceholder />
       ) : (
         <DetailHeader
-          art={{ url: detail.artist.artUrl, recyclingKey: detail.artist.id }}
-          facts={statsOf(detail).toLocaleUpperCase("en-US")}
-          title={detail.artist.name}
+          art={{ url: artist.artUrl, recyclingKey: artist.id }}
+          facts={stats.toLocaleUpperCase("en-US")}
+          title={artist.name}
+          busy={play.kind === "pending"}
           actions={
-            tracks.length === 0 ? null : (
+            play.kind === "none" ? null : (
               <PlayShuffle
                 width="natural"
+                pending={play.kind === "pending"}
                 onPlay={() => playAll(trackIds, false)}
                 onShuffle={() => playAll(trackIds, true)}
               />
@@ -310,10 +359,10 @@ function Artist({ artistId }: { readonly artistId: ArtistId }) {
         />
       )}
     </View>
-  ) : detail === undefined ? (
+  ) : artist === null ? (
     <View className="h-ios-440 bg-art" />
   ) : (
-    <Hero detail={detail} onPlay={(shuffle) => playAll(trackIds, shuffle)} />
+    <Hero artist={artist} stats={stats} play={play} />
   );
 
   return (
@@ -369,9 +418,7 @@ function Artist({ artistId }: { readonly artistId: ArtistId }) {
           />
         )}
       />
-      {tablet ? null : (
-        <TopBar name={detail?.artist.name ?? ""} collapsed={collapsed} menu={menu} />
-      )}
+      {tablet ? null : <TopBar name={artist?.name ?? ""} collapsed={collapsed} menu={menu} />}
       {openMark}
     </View>
   );
@@ -383,6 +430,6 @@ export default function ArtistScreen() {
   return artistId === null ? (
     <ListPage bar={{ title: "Artist" }} data={[]} renderItem={() => null} />
   ) : (
-    <Artist artistId={artistId} />
+    <Artist key={artistId} artistId={artistId} />
   );
 }

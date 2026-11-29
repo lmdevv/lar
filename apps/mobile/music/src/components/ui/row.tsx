@@ -52,6 +52,8 @@ export type RowProps = RowTrailing & {
   /** A row that can't be used now, such as a song not downloaded while offline (D11, D13). */
   readonly dimmed?: boolean;
   readonly onPress?: ((press: GestureResponderEvent) => void) | undefined;
+  /** The finger went down on a pressable row, before it is known to be a tap. */
+  readonly onPressIn?: (() => void) | undefined;
   readonly onLongPress?: (() => void) | undefined;
   /** Read instead of the title, subtitle, and detail, when they don't say enough. */
   readonly accessibilityLabel?: string | undefined;
@@ -88,6 +90,7 @@ export function Row({
   active = false,
   dimmed = false,
   onPress,
+  onPressIn,
   onLongPress,
   accessibilityLabel,
 }: RowProps) {
@@ -145,6 +148,7 @@ export function Row({
         accessibilityLabel={label}
         pointerEvents={pressable ? "auto" : "box-none"}
         onPress={onPress}
+        onPressIn={onPressIn}
         onLongPress={onLongPress}
         className={pressable ? `${target} active:opacity-60` : target}
       >

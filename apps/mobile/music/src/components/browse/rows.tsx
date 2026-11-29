@@ -1,4 +1,4 @@
-import type { AlbumCard, ArtistCard } from "@/lib/models";
+import type { AlbumCard, ArtistCard, Playlist } from "@/lib/models";
 import { router } from "expo-router";
 import { View } from "react-native";
 
@@ -6,8 +6,11 @@ import { useSongDownloadLine } from "@/components/downloads/song-download";
 import { Row, RowChevron, RowMore } from "@/components/ui/row";
 import { pressedOpen } from "@/lib/app-events";
 import { creditText } from "@/lib/credits";
+import type { AlbumLine, PressedCards, PressedKind } from "@/lib/handoff";
 import { songSheetParams } from "@/lib/song-sheet";
 import type { SheetSong } from "@/lib/song-sheet";
+
+import { useHandoff } from "./handoff";
 
 /** Opens Song actions (A11) for `song`. */
 export const openSongActions = (song: SheetSong): void => {
@@ -33,6 +36,53 @@ export const openAlbum = (album: Pick<AlbumCard, "id">, press?: Press): void => 
 export const openArtist = (artist: Pick<ArtistCard, "id">, press?: Press): void => {
   if (press !== undefined) pressedOpen("artist", artist.id, press);
   router.push({ pathname: "/artist/[id]", params: { id: artist.id } });
+};
+
+/**
+ * Opens a playlist in the current tab's stack. With the `press` that asked for it, times the open
+ * from its touch until the playlist's content is in view.
+ */
+const openPlaylist = (playlist: Pick<Playlist, "id">, press?: Press): void => {
+  if (press !== undefined) pressedOpen("playlist", playlist.id, press);
+  router.push({ pathname: "/playlist/[id]", params: { id: playlist.id } });
+};
+
+/** How a press opens each kind of page. */
+type Opens = {
+  readonly [Kind in PressedKind]: (card: Pick<PressedCards[Kind], "id">, press?: Press) => void;
+};
+
+const OPENS: Opens = { album: openAlbum, artist: openArtist, playlist: openPlaylist };
+
+/** The press handlers of a row or card that opens a page. */
+export interface OpenPress {
+  /** The finger went down: hands the card to the page and starts the page's queries. */
+  readonly onPressIn: () => void;
+  /** Hands the card again, for a press with no touch first (VoiceOver), and opens the page. */
+  readonly onPress: (press?: Press) => void;
+}
+
+/**
+ * What a control that opens the page of `kind` for `card` spreads on itself. `onOpen` opens the
+ * page in its place, such as a search result that remembers the search first.
+ */
+export const useOpenPress = <Kind extends PressedKind>(
+  kind: Kind,
+  card: PressedCards[Kind],
+  onOpen?: () => void,
+): OpenPress => {
+  const handoff = useHandoff(kind);
+  const open = OPENS[kind];
+
+  return {
+    onPressIn: () => handoff.pressing(card),
+    onPress: (press) => {
+      handoff.pressing(card);
+
+      if (onOpen === undefined) open(card, press);
+      else onOpen();
+    },
+  };
 };
 
 /**
@@ -71,9 +121,6 @@ export function TrackRow({
   );
 }
 
-/** What an album row shows. */
-type AlbumLine = Pick<AlbumCard, "id" | "title" | "artist" | "credits" | "year" | "artUrl">;
-
 /** An album as a row: art, title, and its artists with the year. */
 export function AlbumRow({
   album,
@@ -82,6 +129,8 @@ export function AlbumRow({
   readonly album: AlbumLine;
   readonly onPress?: () => void;
 }) {
+  const press = useOpenPress("album", album, onPress);
+
   return (
     <View className="px-page">
       <Row
@@ -91,7 +140,7 @@ export function AlbumRow({
         }
         leading={{ kind: "art", url: album.artUrl, recyclingKey: album.id }}
         trailing={<RowChevron />}
-        onPress={onPress ?? ((press) => openAlbum(album, press))}
+        {...press}
       />
     </View>
   );
@@ -107,6 +156,8 @@ export function ArtistRow({
   readonly subtitle: string;
   readonly onPress?: () => void;
 }) {
+  const press = useOpenPress("artist", artist, onPress);
+
   return (
     <View className="px-page">
       <Row
@@ -114,7 +165,7 @@ export function ArtistRow({
         subtitle={subtitle}
         leading={{ kind: "art", url: artist.artUrl, recyclingKey: artist.id }}
         trailing={<RowChevron />}
-        onPress={onPress ?? ((press) => openArtist(artist, press))}
+        {...press}
       />
     </View>
   );

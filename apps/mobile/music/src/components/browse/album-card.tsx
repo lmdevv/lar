@@ -5,7 +5,7 @@ import { Text } from "@/components/ui/text";
 import { creditText } from "@/lib/credits";
 import type { CardAlbum } from "@/lib/offline-library";
 
-import { openAlbum } from "./rows";
+import { useOpenPress } from "./rows";
 
 const SIZES = {
   rail: { card: "w-ios-168", art: "size-ios-168" },
@@ -29,12 +29,13 @@ export function AlbumCard({
   const { card, art } = SIZES[size];
   const year = album.year === null ? "" : String(album.year);
   const artists = creditText(album);
+  const press = useOpenPress("album", album, onPress);
 
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={`${album.title}, ${artists}`}
-      onPress={onPress ?? ((press) => openAlbum(album, press))}
+      {...press}
       className={`${card} gap-2 active:opacity-70`}
     >
       <Artwork url={album.artUrl} recyclingKey={album.id} className={`${art} rounded-lg`} />

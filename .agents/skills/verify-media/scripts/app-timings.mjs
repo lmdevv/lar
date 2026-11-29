@@ -61,7 +61,7 @@ export const METRICS = [
     name: `cold launch, Home's content ${label}`,
     ...launched("homeContent", end),
   })),
-  ...["title", "album", "artist"].flatMap((screen) =>
+  ...["title", "album", "artist", "playlist"].flatMap((screen) =>
     ENDS.flatMap(([end, label]) =>
       ["fetched", "kept"].map((cache) => ({
         name: `${screen} open, content ${label} (${cache})`,

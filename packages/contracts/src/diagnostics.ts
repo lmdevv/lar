@@ -395,8 +395,10 @@ export const ContentSource = Schema.Literals(["network", "downloads", "saved"]);
 /** Where the content a screen first showed came from. */
 export type ContentSource = typeof ContentSource.Type;
 
-/** A screen whose opening an app times: a movies title, a music album, or a music artist. */
-export const TimedScreen = Schema.Literals(["title", "album", "artist"]);
+/**
+ * A screen whose opening an app times: a movies title, or a music album, artist, or playlist.
+ */
+export const TimedScreen = Schema.Literals(["title", "album", "artist", "playlist"]);
 
 /** A screen whose opening an app times. */
 export type TimedScreen = typeof TimedScreen.Type;

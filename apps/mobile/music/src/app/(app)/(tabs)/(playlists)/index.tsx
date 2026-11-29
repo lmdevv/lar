@@ -3,6 +3,7 @@ import { router } from "expo-router";
 import { Heart, ListMusic, Plus, Users } from "lucide-react-native";
 import { useState } from "react";
 
+import { useOpenPress } from "@/components/browse/rows";
 import { OfflineNotice, OfflineState } from "@/components/states/offline-notice";
 import { Button } from "@/components/ui/button";
 import { ChipGroup } from "@/components/ui/chip";
@@ -52,17 +53,22 @@ function LikedRow() {
   );
 }
 
-function PlaylistRows({ playlists }: { readonly playlists: ReadonlyArray<Playlist> }) {
-  return playlists.map((playlist) => (
+function PlaylistRow({ playlist }: { readonly playlist: Playlist }) {
+  const press = useOpenPress("playlist", playlist);
+
+  return (
     <Row
-      key={playlist.id}
       title={playlist.name}
       subtitle={playlistLine(playlist)}
       leading={{ kind: "art", url: playlist.artUrls[0] ?? null, recyclingKey: playlist.id }}
       trailing={<RowChevron />}
-      onPress={() => router.push({ pathname: "/playlist/[id]", params: { id: playlist.id } })}
+      {...press}
     />
-  ));
+  );
+}
+
+function PlaylistRows({ playlists }: { readonly playlists: ReadonlyArray<Playlist> }) {
+  return playlists.map((playlist) => <PlaylistRow key={playlist.id} playlist={playlist} />);
 }
 
 function Yours() {

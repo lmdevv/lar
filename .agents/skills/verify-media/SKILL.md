@@ -470,8 +470,8 @@ tap misses the tab bar. Every `ios` command takes `--side S`.
 
 ### App timings
 
-Both iOS apps report each cold launch, each open of a movies title, a music album, or an artist,
-and each unexpected error to `POST /api/app-events`, which writes `App.launched`,
+Both iOS apps report each cold launch, each open of a movies title or a music album, artist, or
+playlist, and each unexpected error to `POST /api/app-events`, which writes `App.launched`,
 `App.screenOpened`, and `Client.error` to the retained log (`@media/mobile-core/app-events`).
 `ios timings` reads those records back with `$S cli -- logs --grep App. --json`, so the numbers are
 the ones the server received, and writes a pass folder, `captures/verify/<run>/<side>/app-timings/`

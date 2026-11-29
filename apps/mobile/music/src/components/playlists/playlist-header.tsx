@@ -29,16 +29,22 @@ const REACH_ICONS = { private: Lock, people: Users, link: Link } as const;
 export const openAddSongs = (playlist: Pick<Playlist, "id">): void =>
   router.push({ pathname: "/playlist/[id]/add", params: { id: playlist.id } });
 
+/** While the page draws a pressed row's card: its controls show muted and ignore presses. */
+const PENDING = { disabled: true, accessibilityState: { disabled: true, busy: true } } as const;
+
 function ReachRow({
   playlist,
   canShare,
+  pending,
   className,
 }: {
   readonly playlist: Playlist;
   readonly canShare: boolean;
+  readonly pending: boolean;
   readonly className?: string;
 }) {
   const reach = playlistReach(playlist);
+  const wait = pending ? { ...PENDING, className: "opacity-muted" } : {};
 
   return (
     <View className={`flex-row items-center gap-2 ${className ?? ""}`}>
@@ -53,25 +59,31 @@ function ReachRow({
           onPress={() =>
             router.push({ pathname: "/playlist/[id]/share", params: { id: playlist.id } })
           }
+          {...wait}
         />
       ) : null}
-      <IconButton icon={Plus} label="Add songs" onPress={() => openAddSongs(playlist)} />
+      <IconButton icon={Plus} label="Add songs" onPress={() => openAddSongs(playlist)} {...wait} />
     </View>
   );
 }
 
-/** C02's hero, privacy row, and Play and Shuffle; Share shows only to people who may share. */
+/**
+ * C02's hero, privacy row, and Play and Shuffle; Share shows only to people who may share. While
+ * `pending`, the page draws a pressed row's card: the name is busy and every control waits.
+ */
 export function OwnerHeader({
   playlist,
   canShare,
   trackIds,
   tablet,
+  pending = false,
 }: {
   readonly playlist: Playlist;
   readonly canShare: boolean;
   readonly trackIds: ReadonlyArray<TrackId>;
   /** The iPad's header, which carries the name; the page leaves it out of the bar to match. */
   readonly tablet: boolean;
+  readonly pending?: boolean;
 }) {
   const art = playlist.artUrls[0] ?? null;
   const meta = playlistMeta(playlist.trackCount, playlist.durationMs);
@@ -82,10 +94,16 @@ export function OwnerHeader({
         art={{ url: art }}
         facts={meta}
         title={playlist.name}
+        busy={pending}
         actions={
           <>
-            <ReachRow playlist={playlist} canShare={canShare} />
-            <PlayButtons trackIds={trackIds} second={{ kind: "shuffle" }} width="natural" />
+            <ReachRow playlist={playlist} canShare={canShare} pending={pending} />
+            <PlayButtons
+              trackIds={trackIds}
+              second={{ kind: "shuffle" }}
+              pending={pending}
+              width="natural"
+            />
           </>
         }
       >
@@ -103,7 +121,12 @@ export function OwnerHeader({
       <View className="flex-row items-center gap-4 pb-4">
         <Artwork url={art} className="size-ios-128 rounded-lg" />
         <View className="min-w-0 flex-1 gap-2">
-          <Text variant="title" numberOfLines={2} accessibilityRole="header">
+          <Text
+            variant="title"
+            numberOfLines={2}
+            accessibilityRole="header"
+            accessibilityState={{ busy: pending }}
+          >
             {playlist.name}
           </Text>
           {playlist.description === null ? null : (
@@ -116,8 +139,13 @@ export function OwnerHeader({
           </Text>
         </View>
       </View>
-      <ReachRow playlist={playlist} canShare={canShare} className="pb-4" />
-      <PlayButtons trackIds={trackIds} second={{ kind: "shuffle" }} className="pb-3" />
+      <ReachRow playlist={playlist} canShare={canShare} pending={pending} className="pb-4" />
+      <PlayButtons
+        trackIds={trackIds}
+        second={{ kind: "shuffle" }}
+        pending={pending}
+        className="pb-3"
+      />
     </>
   );
 }
@@ -140,16 +168,21 @@ function AccessNotice({ playlist }: { readonly playlist: Playlist }) {
   );
 }
 
-/** C11's owner row, the note on what the viewer may do, and Play beside Shuffle or Add songs. */
+/**
+ * C11's owner row, the note on what the viewer may do, and Play beside Shuffle or Add songs. While
+ * `pending`, the page draws a pressed row's card and Play and its partner wait.
+ */
 export function SharedHeader({
   playlist,
   trackIds,
   tablet,
+  pending = false,
 }: {
   readonly playlist: Playlist;
   readonly trackIds: ReadonlyArray<TrackId>;
   /** The iPad's header, which carries the name; the page leaves it out of the bar to match. */
   readonly tablet: boolean;
+  readonly pending?: boolean;
 }) {
   const art = playlist.artUrls[0] ?? null;
 
@@ -163,10 +196,11 @@ export function SharedHeader({
         art={{ url: art }}
         facts={playlistMeta(playlist.trackCount, playlist.durationMs)}
         title={playlist.name}
+        busy={pending}
         actions={
           <>
             <AccessNotice playlist={playlist} />
-            <PlayButtons trackIds={trackIds} second={second} width="natural" />
+            <PlayButtons trackIds={trackIds} second={second} pending={pending} width="natural" />
           </>
         }
       >
@@ -188,7 +222,7 @@ export function SharedHeader({
       <View className="pt-3">
         <AccessNotice playlist={playlist} />
       </View>
-      <PlayButtons trackIds={trackIds} second={second} className="py-4" />
+      <PlayButtons trackIds={trackIds} second={second} pending={pending} className="py-4" />
     </>
   );
 }
