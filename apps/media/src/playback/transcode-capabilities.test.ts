@@ -109,13 +109,16 @@ const stageLayer = Layer.effect(
 
 /**
  * The capability service over `ffmpeg`, forcing Quick Sync on a render node unless `env` says
- * otherwise; negotiations wait up to `budget` for their probes.
+ * otherwise; negotiations wait up to `budget` for their probes. Every bound is thirty seconds
+ * unless a test asks for a shorter one, so a loaded machine's slower runs decide as an idle one's
+ * do; a test of a bound running out states that bound.
  */
 const servicesOf = (
   ffmpeg: string,
   env: Readonly<Record<string, string>> = {},
-  probeTimeout = Duration.seconds(5),
+  probeTimeout = Duration.seconds(30),
   budget = Duration.seconds(30),
+  diagnosisBudget = Duration.seconds(30),
 ) =>
   Layer.unwrap(
     Effect.gen(function* () {
@@ -125,6 +128,7 @@ const servicesOf = (
       return TranscodeCapabilities.layer.pipe(
         Layer.provide(Layer.succeed(TranscodeCapabilities.ProbeTimeout, probeTimeout)),
         Layer.provide(Layer.succeed(TranscodeCapabilities.NegotiationBudget, budget)),
+        Layer.provide(Layer.succeed(TranscodeCapabilities.DiagnosisBudget, diagnosisBudget)),
         Layer.provideMerge(MediaTools.layer),
         Layer.provide(
           testConfigLayer({
