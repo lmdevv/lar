@@ -327,6 +327,8 @@ const CapabilityStatus = Schema.Literals(["unknown", "verified", "unsupported"])
  *   device check failed or timed out before naming one.
  * - `vulkan-not-gpu`: a chain on Vulkan was refused because the device ffmpeg opened is not a
  *   GPU's: a software one such as llvmpipe, a virtual one, or one of unknown type.
+ * - `clip-not-made` and `clip-short`: the probe did not run, its generated clip not made, or made
+ *   and decoded short of its pictures, so dropped; the key stays unknown until a later probe.
  */
 export const EvidenceReason = Schema.Literals([
   "listed",
@@ -337,6 +339,8 @@ export const EvidenceReason = Schema.Literals([
   "inconclusive",
   "vulkan-missing",
   "vulkan-not-gpu",
+  "clip-not-made",
+  "clip-short",
 ]);
 
 /** What a capability's latest evidence showed. */

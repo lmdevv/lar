@@ -233,6 +233,16 @@ describe("videoTiming", () => {
   });
 });
 
+/** The rate a fragment of two samples `duration` long each, at `timescale`, is timed at. */
+const rateOf = (timescale: number, duration: number) =>
+  fragmentSpan(
+    { trackId: 1, timescale, presentationOffset: 0, defaultSampleDuration: 0 },
+    fragment(
+      [],
+      [traf({ trackId: 1, decodeTime: 0, samples: [{}, {}], defaultDuration: duration })],
+    ),
+  )?.frameRate?.toFixed(3);
+
 describe("fragmentSpan", () => {
   it("starts at the first sample's presentation time and ends where the last-presented one ends", () => {
     const samples = gop(48);
@@ -250,6 +260,7 @@ describe("fragmentSpan", () => {
     expect(fragmentSpan(VIDEO, fragment([], [traf({ trackId: 1, decodeTime, samples })]))).toEqual({
       start: decodeTime / 16_000,
       end: lastEnd / 16_000,
+      frameRate: 16_000 / 672,
     });
   });
 
@@ -268,7 +279,11 @@ describe("fragmentSpan", () => {
         { trackId: 1, timescale: 24_000, presentationOffset: shift, defaultSampleDuration: 0 },
         fragment([], [traf({ trackId: 1, decodeTime: decoded * frame, samples })]),
       ),
-    ).toEqual({ start: (240 * frame) / 24_000, end: (245 * frame) / 24_000 });
+    ).toEqual({
+      start: (240 * frame) / 24_000,
+      end: (245 * frame) / 24_000,
+      frameRate: 24_000 / frame,
+    });
   });
 
   it("ignores a sidx that places the fragment a frame late, as ffmpeg 8.0 writes", () => {
@@ -318,7 +333,7 @@ describe("fragmentSpan", () => {
           ],
         ),
       ),
-    ).toEqual({ start: 31_500 / 16_000, end: 34_500 / 16_000 });
+    ).toEqual({ start: 31_500 / 16_000, end: 34_500 / 16_000, frameRate: 16 });
   });
 
   it("takes sample durations from tfhd, then trex, and leaves the end unknown without them", () => {
@@ -330,14 +345,16 @@ describe("fragmentSpan", () => {
         fragment([], [traf({ trackId: 1, decodeTime: 16_000, samples, defaultDuration })]),
       );
 
-    expect(at(500, VIDEO)).toEqual({ start: 1, end: 1 + 1000 / 16_000 });
+    expect(at(500, VIDEO)).toEqual({ start: 1, end: 1 + 1000 / 16_000, frameRate: 32 });
     expect(at(undefined, { ...VIDEO, defaultSampleDuration: 250 })).toEqual({
       start: 1,
       end: 1 + 500 / 16_000,
+      frameRate: 64,
     });
     expect(at(undefined, { ...VIDEO, defaultSampleDuration: undefined })).toEqual({
       start: 1,
       end: undefined,
+      frameRate: undefined,
     });
   });
 
@@ -356,7 +373,16 @@ describe("fragmentSpan", () => {
     expect(fragmentSpan({ ...VIDEO, presentationOffset: 0 }, shared)).toEqual({
       start: 1,
       end: 1 + (0xff_ff_ff_ff * 500) / 16_000,
+      frameRate: 32,
     });
+  });
+
+  it("times the rate an encode runs at by its first picture, as ffmpeg's muxer writes it", () => {
+    // ffmpeg's HLS muxer times an encode at its rate's own timescale: 30000/1001 in units of
+    // 1/30000, 20000/667 (an average stated as the base rate) in units of 1/20000.
+    expect(rateOf(30_000, 1001)).toBe("29.970");
+    expect(rateOf(20_000, 667)).toBe("29.985");
+    expect(rateOf(12_800, 512)).toBe("25.000");
   });
 
   it("finds no span in boxes too short for their version and flags", () => {

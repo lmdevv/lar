@@ -1,6 +1,6 @@
 import { join } from "node:path";
 
-import { Context, Duration, Effect, Layer, type Scope, Schema } from "effect";
+import { Context, Deferred, Duration, Effect, Layer, type Scope, Schema } from "effect";
 
 import * as MediaConfig from "../media-config.ts";
 import * as ScopedProcess from "../platform/scoped-process.ts";
@@ -79,6 +79,17 @@ export interface Interface {
    */
   readonly ffprobe: (
     args: ReadonlyArray<string>,
+    options?: RunOptions,
+  ) => Effect.Effect<string, MediaToolFailed>;
+  /**
+   * Runs ffprobe until what it has written to standard output satisfies `enough`, then stops it,
+   * or until it exits, and returns that output: ffprobe writes each frame as it decodes it, on 7.1
+   * and 9 alike, so a run need not decode past the frame it asks for. Fails as `ffprobe` does when
+   * ffprobe exits with an error first, and times out as it does.
+   */
+  readonly ffprobeUntil: (
+    args: ReadonlyArray<string>,
+    enough: (stdout: string) => boolean,
     options?: RunOptions,
   ) => Effect.Effect<string, MediaToolFailed>;
   /** Runs ffmpeg to completion and returns its standard output; times out as `ffprobe` does. */
@@ -219,7 +230,10 @@ const make = Effect.gen(function* () {
     tool: "ffmpeg" | "ffprobe",
     args: ReadonlyArray<string>,
     background: boolean = false,
-    piped: { readonly onStdout: ((text: string) => void) | undefined } | null = null,
+    piped: {
+      readonly onStdout: ((text: string) => void) | undefined;
+      readonly output: boolean;
+    } | null = null,
     headBytes: number = STDERR_HEAD,
   ) {
     const failed = (
@@ -240,7 +254,7 @@ const make = Effect.gen(function* () {
       stderrRedactions: pathsIn(args),
       stopSignal: "SIGKILL",
       forceKillAfter: "2 seconds",
-      output: piped !== null,
+      output: piped?.output === true,
       onStdout: piped?.onStdout,
     } as const;
 
@@ -365,6 +379,46 @@ const make = Effect.gen(function* () {
     return timed;
   });
 
+  const ffprobeUntil = Effect.fn("MediaTools.ffprobeUntil")(function* (
+    args: ReadonlyArray<string>,
+    enough: (stdout: string) => boolean,
+    options: RunOptions = {},
+  ) {
+    const reached = yield* Deferred.make<void>();
+    let written = "";
+
+    const running = yield* spawn("ffprobe", args, false, {
+      onStdout: (text) => {
+        written += text;
+
+        if (enough(written)) Deferred.doneUnsafe(reached, Effect.void);
+      },
+      output: false,
+    });
+
+    const timeout = options.timeout ?? config.probeTimeout;
+
+    // Leaving the scope, once the output is enough, on exit, or on timeout, kills the tool.
+    yield* Effect.raceFirst(running.exit, Deferred.await(reached)).pipe(
+      Effect.timeoutOrElse({
+        duration: timeout,
+        orElse: () =>
+          Effect.fail(
+            new MediaToolFailed({
+              tool: "ffprobe",
+              exitCode: null,
+              signal: null,
+              stderr: `timed out after ${String(Duration.toSeconds(timeout))} seconds`,
+              stderrHead: "",
+              cause: null,
+            }),
+          ),
+      }),
+    );
+
+    return written;
+  }, Effect.scoped);
+
   const startFfmpeg = Effect.fn("MediaTools.startFfmpeg")(function* (args: ReadonlyArray<string>) {
     const running = yield* spawn("ffmpeg", args);
 
@@ -379,7 +433,7 @@ const make = Effect.gen(function* () {
     args: ReadonlyArray<string>,
     onStdout?: (text: string) => void,
   ) {
-    const running = yield* spawn("ffmpeg", args, false, { onStdout });
+    const running = yield* spawn("ffmpeg", args, false, { onStdout, output: true });
 
     const { output } = running;
 
@@ -399,6 +453,7 @@ const make = Effect.gen(function* () {
 
   return Service.of({
     ffprobe: runToCompletion("ffprobe", false),
+    ffprobeUntil,
     ffmpeg: runToCompletion("ffmpeg", false),
     ffmpegInBackground: runToCompletion("ffmpeg", true),
     ffmpegTimed,

@@ -27,7 +27,8 @@ export interface VideoTiming {
 }
 
 /**
- * Where a fragment's video starts and ends, in seconds on the source timeline.
+ * Where a fragment's video starts and ends, in seconds on the source timeline, and the rate its
+ * pictures are timed at.
  *
  * With open-GOP video, leading pictures follow a keyframe in decode order but are presented
  * before it, so a fragment's `start` is later than its earliest picture, and the fragment before
@@ -41,6 +42,12 @@ export interface FragmentSpan {
    * `undefined` when the fragment gives no sample durations.
    */
   readonly end: number | undefined;
+  /**
+   * Frames a second at the first sample's duration: the track's timescale over it. ffmpeg's HLS
+   * muxer is not variable-rate, so every picture of an encode lasts that long, and this is the rate
+   * the encode runs at. `undefined` when the fragment gives the first sample no duration.
+   */
+  readonly frameRate: number | undefined;
 }
 
 const viewOf = (bytes: Uint8Array): DataView =>
@@ -369,6 +376,7 @@ export const fragmentSpan = (
   // decode time, and ffmpeg reads it back as signed.
   let decode = tfdtVersion === 1 ? int64(view, tfdt.body + 4) : view.getUint32(tfdt.body + 4);
   let first: number | undefined;
+  let firstDuration: number | undefined;
   let latestEnd = Number.NEGATIVE_INFINITY;
   let durationsKnown = true;
 
@@ -405,7 +413,10 @@ export const fragmentSpan = (
       const composition = compositionAt === -1 ? 0 : view.getInt32(offset + compositionAt * 4);
       const presented = decode + composition - timing.presentationOffset;
 
-      first ??= presented;
+      if (first === undefined) {
+        first = presented;
+        firstDuration = duration;
+      }
 
       if (duration === undefined) durationsKnown = false;
       latestEnd = Math.max(latestEnd, presented + (duration ?? 0) * repeats);
@@ -419,5 +430,9 @@ export const fragmentSpan = (
   return {
     start: first / timing.timescale,
     end: durationsKnown ? latestEnd / timing.timescale : undefined,
+    frameRate:
+      firstDuration === undefined || firstDuration === 0
+        ? undefined
+        : timing.timescale / firstDuration,
   };
 };

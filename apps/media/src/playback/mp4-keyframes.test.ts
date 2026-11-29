@@ -44,6 +44,47 @@ const encode = Effect.fn(function* (name: string, options: ReadonlyArray<string>
   return output;
 });
 
+/** `source` copied with `cut` (`-ss`, `-t`) as `name`: a trim, the way `-c copy` writes one. */
+const trimmed = Effect.fn(function* (source: string, name: string, cut: ReadonlyArray<string>) {
+  const tools = yield* MediaTools.Service;
+  const path = yield* Path.Path;
+  const output = path.join(path.dirname(source), name);
+
+  yield* tools.ffmpeg([
+    "-hide_banner",
+    "-nostdin",
+    "-v",
+    "error",
+    ...cut,
+    "-i",
+    source,
+    "-c",
+    "copy",
+    output,
+  ]);
+
+  return output;
+});
+
+/** Whether ffmpeg's demuxer marks any of `file`'s video packets discarded. */
+const discards = Effect.fn(function* (file: string) {
+  const tools = yield* MediaTools.Service;
+
+  const csv = yield* tools.ffprobe([
+    "-v",
+    "error",
+    "-select_streams",
+    "v:0",
+    "-show_entries",
+    "packet=flags",
+    "-of",
+    "csv=p=0",
+    file,
+  ]);
+
+  return csv.includes("D");
+});
+
 const scanned = Effect.fn(function* (file: string) {
   const tools = yield* MediaTools.Service;
 
@@ -103,15 +144,56 @@ describe.skipIf(!hasFfmpeg)("MP4 keyframe index", () => {
             const actual = yield* indexed(file);
 
             assert.isTrue(Option.isSome(actual), file);
-            assert.strictEqual(Option.getOrThrow(actual).length, expected.length, file);
+            assert.strictEqual(Option.getOrThrow(actual).times.length, expected.length, file);
 
-            for (const [index, time] of Option.getOrThrow(actual).entries()) {
+            for (const [index, time] of Option.getOrThrow(actual).times.entries()) {
               assert.approximately(time, expected[index] ?? Number.NaN, 0.002, file);
             }
           }),
         60_000,
       );
     }
+
+    it.effect(
+      "says a trim's edit list hides the pictures before its cut, as ffmpeg marks them, and times keyframes as ffmpeg does",
+      () =>
+        Effect.gen(function* () {
+          // 25 fps, a keyframe every 1.48 s: 3.0 s and 3.02 s cut after the one at 2.96 s, on a
+          // frame boundary and between two frames; -t alone trims the end only.
+          const source = yield* encode("source.mp4", ["-preset", "veryfast", "-bf", "3"]);
+          const hides: Record<string, boolean> = {};
+
+          for (const [name, cut] of [
+            ["on-frame.mp4", ["-ss", "3.0"]],
+            ["off-frame.mp4", ["-ss", "3.02"]],
+            ["both-ends.mp4", ["-ss", "3.02", "-t", "4.01"]],
+            ["end.mp4", ["-t", "5.02"]],
+            ["untrimmed.mp4", []],
+          ] as const) {
+            const file = yield* trimmed(source, name, cut);
+            const actual = Option.getOrThrow(yield* indexed(file));
+            const expected = yield* scanned(file);
+
+            assert.strictEqual(actual.hidesPictures, yield* discards(file), name);
+            assert.strictEqual(actual.times.length, expected.length, name);
+
+            for (const [index, time] of actual.times.entries()) {
+              assert.approximately(time, expected[index] ?? Number.NaN, 0.002, name);
+            }
+
+            hides[name] = actual.hidesPictures;
+          }
+
+          assert.deepStrictEqual(hides, {
+            "on-frame.mp4": true,
+            "off-frame.mp4": true,
+            "both-ends.mp4": true,
+            "end.mp4": false,
+            "untrimmed.mp4": false,
+          });
+        }),
+      60_000,
+    );
 
     it.effect("leaves fragmented MP4 and files that are not MP4 to the packet scan", () =>
       Effect.gen(function* () {

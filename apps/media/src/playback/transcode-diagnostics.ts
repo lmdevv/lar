@@ -114,9 +114,21 @@ const causeCode = (cause: string): string =>
   cause.replaceAll(/(?<=[a-z])(?=[A-Z])/gu, "-").toLowerCase();
 
 /**
+ * The kind `video` read `stream` as where that is not the stream's own: RPUs with no record over
+ * pictures that state no transfer, encoded with no tone map, ran as the SDR main reads them, no
+ * libplacebo being proven to read the RPU (`SourceVideo.withoutRpu`).
+ */
+const readAsOf = (video: VideoPlan, stream: VideoStream): { readonly readAs?: string } =>
+  VideoPlan.$is("Encode")(video) &&
+  kindOf(stream) === "dolby-vision-no-record" &&
+  !video.pipeline.steps.some((step) => opName(step.op) === "tonemap")
+    ? { readAs: "sdr" }
+    : {};
+
+/**
  * The summary of generation `generation`, which runs `video` from `source`: the source's kind of
- * colour, the stages in order, moves included, none for a copy, and the changes up to it, oldest
- * first.
+ * colour and, where the chain read it as another, that one; the stages in order, moves included,
+ * none for a copy; and the changes up to it, oldest first.
  */
 export const summaryOf = (
   video: VideoPlan,
@@ -126,7 +138,7 @@ export const summaryOf = (
 ): TranscodeSummary => ({
   ...Option.match(Option.fromUndefinedOr(source), {
     onNone: () => ({}),
-    onSome: (stream) => ({ source: kindOf(stream) }),
+    onSome: (stream) => ({ source: kindOf(stream), ...readAsOf(video, stream) }),
   }),
   stages: VideoPlan.$match(video, {
     Copy: () => [],
@@ -239,10 +251,10 @@ const evidenceOf = (capability: Capability): Shown => {
       checkedAt: EpochMillis.make(at),
       reason: present ? "listed" : "not-listed",
     }),
-    Probe: ({ at, outcome, vulkan }): Shown => ({
+    Probe: ({ at, outcome, vulkan, clip }): Shown => ({
       source: "probe",
       checkedAt: EpochMillis.make(at),
-      reason: vulkan ?? PROBE_REASONS[outcome],
+      reason: vulkan ?? clip ?? PROBE_REASONS[outcome],
     }),
   });
 };

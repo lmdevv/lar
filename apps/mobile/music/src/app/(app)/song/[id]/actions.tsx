@@ -13,23 +13,23 @@ import {
   Users,
 } from "lucide-react-native";
 import type { LucideIcon } from "lucide-react-native";
-import { useState } from "react";
+import { Fragment, useState } from "react";
+import type { ReactNode } from "react";
 import { View } from "react-native";
 
 import { ArtistMenu } from "@/components/browse/artist-menu";
-import { openAlbum, openArtist } from "@/components/browse/rows";
+import { useSongOps } from "@/components/browse/row-ops";
+import type { Departure } from "@/lib/row-ops";
 import { DownloadRow } from "@/components/downloads/download-row";
-import { useCopyLink } from "@/components/playlists/copy-link";
 import { Icon } from "@/components/ui/icon";
 import { Row, RowChevron } from "@/components/ui/row";
 import { SheetLayout } from "@/components/ui/sheet-layout";
 import { Text } from "@/components/ui/text";
 import { creditText } from "@/lib/credits";
-import { fileDetails } from "@/lib/playback-format";
-import { useMusic } from "@/lib/platform";
+import { songActionKeys } from "@/lib/row-actions";
+import type { SongActionKey } from "@/lib/row-actions";
 import { parseSongSheet } from "@/lib/song-sheet";
 import type { SheetSong } from "@/lib/song-sheet";
-import { useNowPlaying, usePlayerCommands } from "@/player";
 
 function ActionRow({
   icon,
@@ -54,19 +54,28 @@ function ActionRow({
   );
 }
 
-const leaveFor = (open: () => void) => {
-  router.dismissAll();
-  open();
+/** A sheet replaces itself with the next sheet, and closes every sheet before it opens a page. */
+const FROM_SHEET: Departure = {
+  open: (href) => router.replace(href),
+  leave: (open) => {
+    router.dismissAll();
+    open();
+  },
 };
 
+const ICONS = {
+  playNext: FastForward,
+  addToQueue: List,
+  addToPlaylist: Plus,
+  like: Heart,
+  goToAlbum: Library,
+  copyLink: Link,
+} as const satisfies Partial<Record<SongActionKey, LucideIcon>>;
+
 function Actions({ song }: { readonly song: SheetSong }) {
-  const music = useMusic();
-  const { addToQueue } = usePlayerCommands();
-  const copy = useCopyLink();
+  const ops = useSongOps(song, FROM_SHEET);
   const [failure, setFailure] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
-  const { nowPlaying } = useNowPlaying();
-  const playing = nowPlaying?.trackId === song.id ? nowPlaying : null;
 
   const finish = async (action: () => Promise<void>) => {
     setFailure(null);
@@ -86,85 +95,79 @@ function Actions({ song }: { readonly song: SheetSong }) {
     setFailure(null);
 
     try {
-      await copy("track", song.id);
+      await ops.copyLink();
       setCopied(true);
     } catch (cause) {
       setFailure(cause instanceof Error ? describeFailure(cause) : "Couldn’t copy the link.");
     }
   };
 
-  return (
-    <SheetLayout title={song.title} subtitle={`${creditText(song)} · ${song.album}`}>
+  const rows = {
+    playNext: (
       <ActionRow
-        icon={FastForward}
+        icon={ICONS.playNext}
         filled
         label="Play next"
-        onPress={() =>
-          void finish(async () => {
-            await addToQueue([song.id], true);
-          })
-        }
+        onPress={() => void finish(() => ops.queue(true))}
       />
+    ),
+    addToQueue: (
       <ActionRow
-        icon={List}
+        icon={ICONS.addToQueue}
         label="Add to queue"
-        onPress={() =>
-          void finish(async () => {
-            await addToQueue([song.id], false);
-          })
-        }
+        onPress={() => void finish(() => ops.queue(false))}
       />
+    ),
+    download: (
       <DownloadRow
-        target={{ kind: "track", id: song.id }}
+        presses={ops.downloads}
         tone="default"
         onDone={() => router.back()}
         onFailure={setFailure}
       />
+    ),
+    addToPlaylist: (
+      <ActionRow icon={ICONS.addToPlaylist} label="Add to playlist" onPress={ops.addToPlaylist} />
+    ),
+    like: (
       <ActionRow
-        icon={Plus}
-        label="Add to playlist"
-        onPress={() =>
-          router.replace({ pathname: "/song/[id]/add-to-playlist", params: { id: song.id } })
-        }
+        icon={ICONS.like}
+        filled={ops.liked}
+        label={ops.liked ? "Unlike song" : "Like song"}
+        onPress={() => void finish(ops.like)}
       />
-      <ActionRow
-        icon={Heart}
-        filled={song.liked}
-        label={song.liked ? "Unlike song" : "Like song"}
-        onPress={() =>
-          void finish(async () => {
-            await music.likes.set({ trackId: song.id, liked: !song.liked });
-          })
-        }
-      />
-      <ActionRow
-        icon={Library}
-        label="Go to album"
-        onPress={() => leaveFor(() => openAlbum({ id: song.albumId }))}
-      />
-      <ArtistMenu
-        item={song}
-        label="Go to artist"
-        role="button"
-        onOpen={(id) => leaveFor(() => openArtist({ id }))}
-      >
+    ),
+    goToAlbum: <ActionRow icon={ICONS.goToAlbum} label="Go to album" onPress={ops.goToAlbum} />,
+    goToArtist: (
+      <ArtistMenu item={song} label="Go to artist" role="button" onOpen={ops.goToArtist}>
         <Row title="Go to artist" leading={{ kind: "icon", icon: Users }} />
       </ArtistMenu>
+    ),
+    copyLink: (
       <ActionRow
-        icon={Link}
+        icon={ICONS.copyLink}
         label={copied ? "Link copied" : "Copy link"}
         done={copied}
         onPress={() => void copyLink()}
       />
-      {playing === null ? null : (
+    ),
+    audioDetails:
+      ops.audio === null ? null : (
         <Row
           title="Audio details"
-          subtitle={fileDetails(playing)}
+          subtitle={ops.audio}
           leading={{ kind: "icon", icon: AudioWaveform }}
           trailing={<RowChevron />}
-          onPress={() => router.replace("/audio")}
+          onPress={ops.audioDetails}
         />
-      )}
+      ),
+  } satisfies Record<SongActionKey, ReactNode>;
+
+  return (
+    <SheetLayout title={song.title} subtitle={`${creditText(song)} · ${song.album}`}>
+      {songActionKeys(ops.audio !== null).map((key) => (
+        <Fragment key={key}>{rows[key]}</Fragment>
+      ))}
       {failure === null ? null : (
         <View className="pt-3">
           <Text variant="calloutMedium" tone="danger" accessibilityLiveRegion="polite">

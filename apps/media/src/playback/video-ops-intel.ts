@@ -20,10 +20,11 @@ import {
   type FilterCall,
   type Frame,
   encodeRowId,
-  encodesTarget,
+  encodeVariant,
   filter,
   fusing,
   type GpuDomain,
+  hevcCodecString,
   ImplId,
   NOTHING,
   Op,
@@ -37,6 +38,7 @@ import {
   SDR_BT709,
   STRIP_DOLBY_VISION_METADATA,
   STRIP_DYNAMIC_HDR_METADATA,
+  STRIP_DYNAMIC_METADATA,
   STRIP_HDR_METADATA,
   surfaceDepth,
   surfaceFormat,
@@ -384,13 +386,15 @@ const deinterlaceQsv: OpImpl<"Deinterlace"> = {
 };
 
 /**
- * The colour `vpp_qsv` must state as its output to leave SDR `frame` in its own: by default it
- * converts samples to limited range and BT.709's matrix and primaries but leaves the frame's tags,
- * so the samples no longer match them. On an Arc A380 under ffmpeg 7.1, full-range patches came
- * out with black at 16, and BT.601's 75 % cyan 9 apart in CIEDE2000; stated as the source's, every
- * patch matched (`out_color_matrix` alone left the primaries converted). Nothing for HDR frames,
- * which a tone map states, or for BT.709 in limited range or a frame that states nothing, which
- * keep main's arguments.
+ * The colour `vpp_qsv` must state as its output to leave `frame` in its own: when it resizes, by
+ * default it converts samples to limited range and BT.709's matrix and primaries but leaves the
+ * frame's tags, so the samples no longer match them. On an Arc A380 under ffmpeg 7.1, full-range
+ * patches came out with black at 16, BT.601's 75 % cyan 9 apart in CIEDE2000, and HDR10's
+ * saturated patches up to 17 codes of 10-bit luma off, scaled from 1920x1080 to 1280x720; stated
+ * as the source's, every patch matched (`out_color_matrix` alone left the primaries converted).
+ * ffmpeg 9 converted none of them. A tone map fused into the same `vpp_qsv` states BT.709 in their
+ * place. Nothing for BT.709 in limited range or a frame that states nothing, which keep their
+ * arguments.
  */
 const keptColour = (frame: Frame): FilterCall["args"] => {
   const { colour } = frame;
@@ -403,7 +407,7 @@ const keptColour = (frame: Frame): FilterCall["args"] => {
 
   const converted = stated.some(([, value]) => value !== undefined && value !== "bt709");
 
-  if (colour.signal !== "sdr" || (!converted && colour.range === "limited")) return [];
+  if (!converted && colour.range === "limited") return [];
 
   return [
     ...stated.flatMap(([option, value]): FilterCall["args"] =>
@@ -414,8 +418,8 @@ const keptColour = (frame: Frame): FilterCall["args"] => {
 };
 
 /**
- * `vpp_qsv` scaling, its output stated in an SDR source's own colour (`keptColour`); it fuses with
- * a following tone map into one `vpp_qsv`, whose tone map then states BT.709.
+ * `vpp_qsv` scaling, its output stated in the frame's own colour (`keptColour`); it fuses with a
+ * following tone map into one `vpp_qsv`, whose tone map then states BT.709.
  */
 const scaleQsv: OpImpl<"Scale"> = {
   id: ImplId("scale.qsv"),
@@ -639,20 +643,25 @@ const burnImageOn = (
 });
 
 /**
- * One codec's GPU encoder: its name, the options before and after the bitrate, and how it states a
- * level the plan has.
+ * One codec's GPU encoder: its name, the options before the bitrate for a target's depth and those
+ * after it, and how it states a level the plan has.
  */
 interface GpuEncoder {
   readonly name: string;
-  readonly before: ReadonlyArray<string>;
+  readonly before: (depth: number) => ReadonlyArray<string>;
   readonly after: ReadonlyArray<string>;
   readonly level: (level: Level) => ReadonlyArray<string>;
+  /** The HEVC constraint flags it writes, for its codec string (`hevcCodecString`). */
+  readonly constraints?: string;
 }
 
 /**
- * The row of `domain`'s encoder of `codec`: a fixed bitrate from 8-bit SDR NV12 surfaces. On the
- * Arc A380 every one of them, with ffmpeg 9 and Debian's 7.1, put an IDR frame (H.264, HEVC) or a
- * key frame (AV1) exactly at each forced keyframe.
+ * The row of `domain`'s encoder of `codec`: a fixed bitrate from surfaces of the target's depth
+ * and signal, 8-bit SDR in NV12, or for HEVC, Main 10 in the source's own HDR10 or HLG from P010,
+ * its HDR10 static metadata kept and any HDR10+ or Dolby Vision metadata dropped from its frames
+ * (`STRIP_DYNAMIC_METADATA`), as the CPU's row does, so the stream claims no dynamic metadata it
+ * does not apply whatever a build's encoder writes. On the Arc A380 every one of them, with ffmpeg 9 and Debian's 7.1, put an IDR frame (H.264,
+ * HEVC) or a key frame (AV1) exactly at each forced keyframe.
  */
 const encodeOn = (
   domain: GpuDomain,
@@ -663,21 +672,22 @@ const encodeOn = (
   op: "Encode",
   on: domain,
   takes: domain,
-  needs: () => [`encoder:${encoder.name}`],
+  needs: (op) =>
+    op.target.colour === "sdr"
+      ? [`encoder:${encoder.name}`]
+      : [`encoder:${encoder.name}`, "filter:sidedata"],
   variant: (op, frame) =>
-    encodesTarget(codec, op.target) &&
-    frame.colour.signal === "sdr" &&
-    frame.scan === "progressive" &&
-    frame.pixelFormat === "nv12"
-      ? `${String(op.target.depth)}/cbr`
+    frame.pixelFormat === surfaceFormat(op.target.depth)
+      ? encodeVariant(codec, "cbr", op, frame)
       : undefined,
   output: (_, frame) => frame,
   render: (op) => ({
     ...NOTHING,
+    filters: op.target.colour === "sdr" ? [] : STRIP_DYNAMIC_METADATA,
     output: [
       "-c:v",
       encoder.name,
-      ...encoder.before,
+      ...encoder.before(op.target.depth),
       ...(op.level === undefined ? [] : levelArgs(codec, op.level, encoder)),
       "-b:v",
       String(op.bitrate),
@@ -689,6 +699,8 @@ const encodeOn = (
     ],
   }),
   probes: encodeProbes(codec),
+  codecString: (op) =>
+    encoder.constraints === undefined ? undefined : hevcCodecString(op, encoder.constraints),
 });
 
 /** How `encoder` states the level in ffprobe's units `idc`; nothing for a level no table lists. */
@@ -705,29 +717,42 @@ const encodesOn = (
 ): ReadonlyArray<Row> =>
   OUTPUT_CODECS.map((codec) => row(encodeOn(domain, codec, encoders[codec])));
 
+/** HEVC's profile for an encode of `depth` bits: Main, or Main 10 for HDR. */
+const hevcProfile = (depth: number): "main" | "main10" => (depth > 8 ? "main10" : "main");
+
 /** States no level: H.264 encodes have no level table. */
 const NO_LEVEL = (): ReadonlyArray<string> => [];
 
 /**
  * Quick Sync's encoders; `forced_idr` makes each forced keyframe an IDR frame. oneVPL takes HEVC's
- * and AV1's level as its tenths (21 for 2.1).
+ * and AV1's level as its tenths (21 for 2.1). `hevc_qsv` writes the High tier at any level of 4 or
+ * more unless told the Main tier, under ffmpeg 7.1 and 9 alike (1080p HDR10 at level 4.0 came out
+ * `hvc1.2.4.H120`), so an HDR encode, whose level the multivariant playlist names in the Main tier
+ * (`hevcCodecString`), states it.
  */
 const encodeQsv = encodesOn("qsv", {
   h264: {
     name: "h264_qsv",
-    before: ["-preset", "veryfast"],
+    before: () => ["-preset", "veryfast"],
     after: ["-forced_idr", "1"],
     level: NO_LEVEL,
   },
   hevc: {
     name: "hevc_qsv",
-    before: ["-preset", "veryfast", "-profile:v", "main"],
+    constraints: "90",
+    before: (depth) => [
+      "-preset",
+      "veryfast",
+      "-profile:v",
+      hevcProfile(depth),
+      ...(depth > 8 ? ["-tier", "main"] : []),
+    ],
     after: ["-forced_idr", "1"],
     level: (level) => ["-level", String(level.tenths)],
   },
   av1: {
     name: "av1_qsv",
-    before: ["-preset", "veryfast", "-profile:v", "main"],
+    before: () => ["-preset", "veryfast", "-profile:v", "main"],
     after: ["-forced_idr", "1"],
     level: (level) => ["-level", String(level.tenths)],
   },
@@ -833,20 +858,21 @@ const toneMapVaapi: OpImpl<"ToneMap"> = {
 };
 
 /**
- * VA-API's encoders: H.264 High, HEVC Main, AV1 Main. They take a level in ffprobe's units
- * (`general_level_idc`, `seq_level_idx`).
+ * VA-API's encoders: H.264 High, HEVC Main (Main 10 for HDR), AV1 Main. They take a level in
+ * ffprobe's units (`general_level_idc`, `seq_level_idx`).
  */
 const encodeVaapi = encodesOn("vaapi", {
-  h264: { name: "h264_vaapi", before: ["-profile:v", "high"], after: [], level: NO_LEVEL },
+  h264: { name: "h264_vaapi", before: () => ["-profile:v", "high"], after: [], level: NO_LEVEL },
   hevc: {
     name: "hevc_vaapi",
-    before: ["-profile:v", "main"],
+    constraints: "B0",
+    before: (depth) => ["-profile:v", hevcProfile(depth)],
     after: [],
     level: (level) => ["-level", String(level.idc)],
   },
   av1: {
     name: "av1_vaapi",
-    before: ["-profile:v", "main"],
+    before: () => ["-profile:v", "main"],
     after: [],
     level: (level) => ["-level", String(level.idc)],
   },

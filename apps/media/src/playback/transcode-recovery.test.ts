@@ -19,7 +19,15 @@ import {
   rowOf,
   type VideoPipeline,
 } from "./video-pipeline.ts";
-import { ImplId, Op, type Row, sdrTarget, type SourceVideo } from "./video-ops.ts";
+import {
+  hdrTarget,
+  ImplId,
+  Op,
+  type OutputTarget,
+  type Row,
+  sdrTarget,
+  type SourceVideo,
+} from "./video-ops.ts";
 import { renderVideo } from "./video-render.ts";
 import { HDR10, SDR_BT709 } from "../testing/colours.ts";
 
@@ -41,7 +49,11 @@ const row = (id: string): Row => {
   return found;
 };
 
-const everything = (domain: "qsv" | "vaapi", source: SourceVideo): CapabilitySnapshot => {
+const everything = (
+  domain: "qsv" | "vaapi",
+  source: SourceVideo,
+  targets: ReadonlyArray<OutputTarget> = [sdrTarget("h264")],
+): CapabilitySnapshot => {
   const bound = {
     domains: [{ domain, device: "/dev/dri/renderD128" }],
     verified: new Set<never>(),
@@ -51,7 +63,7 @@ const everything = (domain: "qsv" | "vaapi", source: SourceVideo): CapabilitySna
   const keys = candidateKeys(
     source,
     {
-      targets: [sdrTarget("h264")],
+      targets,
       frameRate: undefined,
       bounds: { width: 1920, height: 1080 },
       cpuEncodeBounds: { width: 1920, height: 1080 },
@@ -68,11 +80,12 @@ const chain = (
   domain: "qsv" | "vaapi",
   rows: ReadonlyArray<readonly [Op, string]>,
   source: SourceVideo = HDR,
+  targets?: ReadonlyArray<OutputTarget>,
 ): VideoPipeline => {
   const built = assemble(
     source,
     rows.map(([op, id]) => [op, row(id)] as const),
-    everything(domain, source),
+    everything(domain, source, targets),
     Purpose.Run(),
   );
 
@@ -615,6 +628,41 @@ describe("advance", () => {
     assert.isTrue(
       Recovery.$is("GiveUp")(advance(second.state, Diagnosis.Unexplained(), QSV_CHAIN)),
     );
+  });
+
+  it("falls from a run that kept HDR to SDR: its HDR target set aside on every path, not its row", () => {
+    const kept = chain(
+      "qsv",
+      [
+        [Op.Decode({ codec: "hevc" }), "decode.cpu"],
+        [Op.Scale({ width: 1280, height: 720, depth: 10 }), "scale.cpu"],
+        [
+          Op.Encode({ target: hdrTarget("hdr10"), bitrate: 6_000_000, level: undefined }),
+          "encode.cpu.hevc",
+        ],
+      ],
+      HDR,
+      [hdrTarget("hdr10")],
+    );
+
+    for (const [named, diagnosis] of [
+      ["named", Diagnosis.Source({ impls: [ImplId("encode.cpu.hevc"), ImplId("scale.cpu")] })],
+      ["unexplained", Diagnosis.Unexplained()],
+    ] as const) {
+      const next = advance(fresh, diagnosis, kept);
+
+      assert.isTrue(Recovery.$is("Replan")(next), named);
+
+      if (!Recovery.$is("Replan")(next)) return;
+      assert.isFalse(
+        next.state.excluded.has(ImplId("encode.cpu.hevc")),
+        "the row still encodes SDR",
+      );
+      assert.deepStrictEqual(
+        [...next.state.setAside],
+        ["encode.cpu.hevc:10/crf/pq", "encode.qsv.hevc:10/cbr/pq", "encode.vaapi.hevc:10/cbr/pq"],
+      );
+    }
   });
 
   it("goes to the CPU at once for a failure that points at nothing, and gives up on the CPU", () => {

@@ -42,6 +42,12 @@ export type ProbeOutcome = "passed" | "rejected" | "crashed" | "inconclusive";
  */
 export type VulkanRefusal = "vulkan-missing" | "vulkan-not-gpu";
 
+/**
+ * Why a probe on a generated clip did not run: the clip could not be made (`clip-not-made`), or
+ * it was made and decoded short of its pictures, so it was dropped (`clip-short`).
+ */
+export type ClipFailure = "clip-not-made" | "clip-short";
+
 /** A file version and one of its streams, which real-source evidence belongs to. */
 export type SourceScope = string & Brand.Brand<"SourceScope">;
 
@@ -71,6 +77,8 @@ export type Evidence = Data.TaggedEnum<{
     readonly millis: number;
     /** Why a chain on Vulkan was refused without running, when it was. */
     readonly vulkan?: VulkanRefusal | undefined;
+    /** Why it did not run on its generated clip, when it did not: inconclusive then. */
+    readonly clip?: ClipFailure | undefined;
   };
 }>;
 

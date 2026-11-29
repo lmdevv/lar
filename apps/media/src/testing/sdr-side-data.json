@@ -12,7 +12,8 @@
     "Active Format Description data": "the picture's active area, on a stream",
     "SMPTE 12-1 timecode": "a timecode, on a frame",
     "SMPTE ST 12-1:2014 timecode": "a timecode, on a stream",
-    "GOP timecode": "a timecode, on a frame"
+    "GOP timecode": "a timecode, on a frame",
+    "Timecode Metadata": "a timecode, as libavcodec also spells it"
   },
   "forbidden": {
     "Mastering display metadata": "HDR10's mastering display",
@@ -26,6 +27,7 @@
     "Dolby Vision Metadata": "Dolby Vision's parsed RPU, on a frame",
     "DOVI configuration record": "Dolby Vision's configuration record, on a stream",
     "Ambient viewing environment": "the viewing conditions, on a frame or a stream",
+    "Ambient Viewing Environment": "the viewing conditions, as libavcodec and libavformat also spell them",
     "ICC profile": "the source's colour profile, on a frame",
     "ICC Profile": "the source's colour profile, on a stream"
   }

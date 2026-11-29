@@ -14,10 +14,12 @@ import { Result } from "effect";
 
 import { VideoPlan } from "./playback-decision.ts";
 import { summaryOf, transcodingReport } from "./transcode-diagnostics.ts";
+import type { VideoStream } from "../media/media-probe.ts";
 import {
   candidateKeys,
   type CapabilitySnapshot,
   planVideo,
+  sourceOf,
   type VideoIntent,
 } from "./video-pipeline.ts";
 import { type Burn, capabilityKey, ImplId, Op, sdrTarget, type SourceVideo } from "./video-ops.ts";
@@ -90,6 +92,57 @@ describe("the transcoding report's capabilities", () => {
 });
 
 describe("the stage summary", () => {
+  it("says a source read two ways was read as SDR where no libplacebo is proven to read its RPU", () => {
+    // Profile 5's IPT with RPUs and no record, as a plain copy leaves it.
+    const video: VideoStream = {
+      index: 0,
+      codec: "hevc",
+      bitDepth: 10,
+      width: 1920,
+      height: 1080,
+      dynamicRange: "sdr",
+      colour: { range: "limited" },
+      dolbyVisionRpu: true,
+    };
+
+    const source = sourceOf(video);
+
+    const intent: VideoIntent = {
+      targets: [sdrTarget("h264")],
+      frameRate: 24,
+      bounds: { width: 1920, height: 1080 },
+      cpuEncodeBounds: { width: 1920, height: 1080 },
+      maxBitrate: undefined,
+      burn: undefined,
+    };
+
+    const bound: CapabilitySnapshot = {
+      domains: [{ domain: "qsv", device: "/dev/dri/renderD128" }],
+      verified: new Set(),
+      excluded: new Set(),
+    };
+
+    const keys = [...candidateKeys(source, intent, bound).keys()];
+
+    const summaryWith = (verified: ReadonlyArray<(typeof keys)[number]>) => {
+      const planned = planVideo(source, intent, { ...bound, verified: new Set(verified) });
+
+      if (Result.isFailure(planned)) throw new Error(JSON.stringify(planned.failure));
+      const summary = summaryOf(VideoPlan.Encode({ intent, ...planned.success }), [], 1, video);
+
+      return { source: summary.source, readAs: summary.readAs };
+    };
+
+    assert.deepStrictEqual(summaryWith(keys), {
+      source: "dolby-vision-no-record",
+      readAs: undefined,
+    });
+    assert.deepStrictEqual(summaryWith(keys.filter((key) => !key.includes(".placebo:"))), {
+      source: "dolby-vision-no-record",
+      readAs: "sdr",
+    });
+  });
+
   it("names the deinterlace stage and where it ran, a CPU one between moves included with the row it stands in for", () => {
     const source: SourceVideo = {
       codec: "mpeg2video",

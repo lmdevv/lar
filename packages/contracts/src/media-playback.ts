@@ -96,6 +96,21 @@ const AudioCodecSupport = Schema.Struct({
   maxChannels: Schema.optional(Schema.Int),
 });
 
+/** An HDR format a screen shows: HDR10 (PQ) or HLG. */
+export const HdrScreenRange = Schema.Literals(["hdr10", "hlg"]);
+
+/** An HDR format a newer client lists, which this side's list lacks, kept as it came. */
+const NewerHdrScreenRange = Schema.String.pipe(Schema.brand("NewerHdrScreenRange"));
+
+/**
+ * An HDR format as the wire carries it in `hdrScreen`: one of `HdrScreenRange`'s, or one a newer
+ * client added, kept as it came and matched by nothing, so the rest of the request still decodes.
+ */
+export const HdrScreenRangeCode = Schema.Union([HdrScreenRange, NewerHdrScreenRange]);
+
+/** An HDR format as the wire carries it in `hdrScreen`. */
+export type HdrScreenRangeCode = typeof HdrScreenRangeCode.Type;
+
 /** What a client can play. Browser checks are hints; a failed direct path renegotiates. */
 export const ClientCapabilities = Schema.Struct({
   /** Containers the client plays progressively over byte ranges. */
@@ -108,6 +123,14 @@ export const ClientCapabilities = Schema.Struct({
   hls: Schema.Boolean,
   /** Has Media Source Extensions, so a script player (hls.js) can play fMP4 HLS. */
   mse: Schema.Boolean,
+  /**
+   * The HDR formats the screen the client plays on shows as HDR now: `hdr10` (PQ), `hlg`. A video
+   * the service must re-encode keeps the source's HDR10 or HLG only when it is listed here and in
+   * the HEVC entry's `dynamicRanges`, as HEVC Main 10; otherwise the service maps it to SDR. A
+   * client that decodes HDR but shows it on an SDR screen leaves it out, as does one that cannot
+   * tell. Copies are unaffected: they follow `dynamicRanges` alone.
+   */
+  hdrScreen: Schema.optional(Schema.Array(HdrScreenRangeCode)),
 });
 
 /** What a client can play. */
@@ -228,8 +251,11 @@ export const TranscodeStage = Schema.Struct({
    * GPU's own tone map in place of libplacebo's: that implementation, and why it did not run:
    * `slower` (it does not keep up with the source at this output size), `unproven` (no evidence
    * it runs here, such as no Vulkan device of a GPU), `excluded` (set aside for this stream after a
-   * failure), or `unsuited` (it does not take these frames). A string, so a later reason changes no
-   * contract.
+   * failure), or `unsuited` (it does not take these frames). An SDR encode of a source whose HDR
+   * the client's screen shows names the HDR encode it stands in for by its capability key, such as
+   * `encode.qsv.hevc:10/cbr/pq`: `unsuited` for a subtitle drawn in (subtitles are drawn on SDR
+   * pictures only), `slower` for the CPU's, which costs several times the SDR one and is kept for
+   * clients that play nothing else. A string, so a later reason changes no contract.
    */
   insteadOf: Schema.optionalKey(Schema.Struct({ impl: Schema.String, reason: Schema.String })),
 });
@@ -302,7 +328,11 @@ export const TranscodeChange = Schema.Struct({
    * chain used stopped being verified). A string, so a new cause changes no contract.
    */
   cause: Schema.String,
-  /** The implementations the stream keeps off from then on, such as `tonemap.qsv`. */
+  /**
+   * The implementations the stream keeps off from then on, such as `tonemap.qsv`, and after a run
+   * that kept HDR failed, the HDR encodes it sets aside by their capability keys, such as
+   * `encode.cpu.hevc:10/crf/pq`, whose rows still encode SDR.
+   */
   excluded: Schema.Array(Schema.String),
   reason: TranscodeReasonCode,
 });
@@ -326,6 +356,12 @@ export const TranscodeSummary = Schema.Struct({
    * string, so a later kind changes no contract.
    */
   source: Schema.optionalKey(Schema.String),
+  /**
+   * For a source read two ways, the kind its chain read it as where that is not `source`: `sdr`
+   * for `dolby-vision-no-record` encoded with no tone map, where no libplacebo is proven to read
+   * its RPU. A string, as `source` is.
+   */
+  readAs: Schema.optionalKey(Schema.String),
   stages: Schema.Array(TranscodeStage),
   changes: Schema.Array(TranscodeChange),
   /**

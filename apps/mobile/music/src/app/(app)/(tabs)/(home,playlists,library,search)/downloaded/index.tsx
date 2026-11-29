@@ -13,7 +13,7 @@ import { View } from "react-native";
 
 import { ListPage } from "@/components/browse/list-page";
 import { usePlayList } from "@/components/browse/play";
-import { openAlbum } from "@/components/browse/rows";
+import { openAlbum } from "@/components/browse/open-page";
 import { DownloadedRow } from "@/components/downloads/downloaded-row";
 import { LocalSongRow } from "@/components/downloads/local-song-row";
 import { openRemoveDownload } from "@/components/downloads/remove-download";

@@ -3,7 +3,7 @@ import { router } from "expo-router";
 import { Heart, ListMusic, Plus, Users } from "lucide-react-native";
 import { useState } from "react";
 
-import { useOpenPress } from "@/components/browse/rows";
+import { moreAction, openPlaylistActions, usePageRow } from "@/components/browse/rows";
 import { OfflineNotice, OfflineState } from "@/components/states/offline-notice";
 import { Button } from "@/components/ui/button";
 import { ChipGroup } from "@/components/ui/chip";
@@ -53,8 +53,15 @@ function LikedRow() {
   );
 }
 
-function PlaylistRow({ playlist }: { readonly playlist: Playlist }) {
-  const press = useOpenPress("playlist", playlist);
+function PlaylistRow({
+  playlist,
+  sharedByName,
+}: {
+  readonly playlist: Playlist;
+  /** Whether the row is on the Shared shelf, shared with the viewer by name. */
+  readonly sharedByName: boolean;
+}) {
+  const row = usePageRow("playlist", playlist, { kind: "playlist", playlist, sharedByName });
 
   return (
     <Row
@@ -62,13 +69,24 @@ function PlaylistRow({ playlist }: { readonly playlist: Playlist }) {
       subtitle={playlistLine(playlist)}
       leading={{ kind: "art", url: playlist.artUrls[0] ?? null, recyclingKey: playlist.id }}
       trailing={<RowChevron />}
-      {...press}
+      {...row.press}
+      menuAround={row.menuAround}
+      accessibilityHint={row.accessibilityHint}
+      accessibilityActions={[moreAction(() => openPlaylistActions(playlist))]}
     />
   );
 }
 
-function PlaylistRows({ playlists }: { readonly playlists: ReadonlyArray<Playlist> }) {
-  return playlists.map((playlist) => <PlaylistRow key={playlist.id} playlist={playlist} />);
+function PlaylistRows({
+  playlists,
+  sharedByName,
+}: {
+  readonly playlists: ReadonlyArray<Playlist>;
+  readonly sharedByName: boolean;
+}) {
+  return playlists.map((playlist) => (
+    <PlaylistRow key={playlist.id} playlist={playlist} sharedByName={sharedByName} />
+  ));
 }
 
 function Yours() {
@@ -85,7 +103,7 @@ function Yours() {
           primary={<Button label="New playlist" icon={Plus} onPress={openNew} />}
         />
       ) : (
-        <PlaylistRows playlists={playlists} />
+        <PlaylistRows playlists={playlists} sharedByName={false} />
       )}
     </>
   );
@@ -106,7 +124,7 @@ function Shared() {
     );
   }
 
-  return <PlaylistRows playlists={playlists} />;
+  return <PlaylistRows playlists={playlists} sharedByName />;
 }
 
 export default function Playlists() {

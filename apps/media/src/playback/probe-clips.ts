@@ -344,88 +344,113 @@ const shown = (colour: readonly [number, number, number]): string => colour.map(
 
 type Patches = ReadonlyArray<readonly [number, number, number]>;
 
+/** A tone map's picture of a clip's patches, and the build that drew it. */
+interface DrawnPicture {
+  /** The build, and for libplacebo its version, that drew it. */
+  readonly drawnBy: string;
+  readonly patches: Patches;
+}
+
 /**
  * What each tone map's picture of the HDR clips' patches is, patch by patch in reading order: the
  * CPU's Hable (`picture-hable`) and libplacebo's BT.2390 (`picture-bt2390`), read back as BT.709
  * R'G'B'. Each clip lists every picture a working build draws. The CPU's is ffmpeg 9.0.2's, which
  * the image's 7.1.5 matches within 0.3 codes. libplacebo's differs by its version, the decode chain
- * not at all (the CPU, VA-API, and Quick Sync alike on the Arc A380): 7.387, ffmpeg 9.0.2's on
- * NixOS, first, then 7.349, Debian's under the image's 7.1.5, whose perceptual gamut mapping leaves
- * saturated colours fuller (up to 31 codes on the PQ clip, 11 on the HLG one).
+ * not at all (the CPU, VA-API, and Quick Sync alike on the Arc A380): 7.349's perceptual gamut
+ * mapping leaves saturated colours fuller than 7.387's (up to 31 codes on the PQ clip, 11 on the
+ * HLG one).
  */
 const EXPECTED: Readonly<
-  Record<"picture-hable" | "picture-bt2390", Partial<Record<ClipName, ReadonlyArray<Patches>>>>
+  Record<"picture-hable" | "picture-bt2390", Partial<Record<ClipName, ReadonlyArray<DrawnPicture>>>>
 > = {
   "picture-hable": {
     "hevc-pq": [
-      [
-        [0, 207, 226],
-        [244, 0, 214],
-        [245, 0, 0],
-        [231, 176, 0],
-        [0, 200, 0],
-        [0, 214, 227],
-        [0, 203, 0],
-        [153, 152, 155],
-      ],
+      {
+        drawnBy: "ffmpeg 9.0.2",
+        patches: [
+          [0, 207, 226],
+          [244, 0, 214],
+          [245, 0, 0],
+          [231, 176, 0],
+          [0, 200, 0],
+          [0, 214, 227],
+          [0, 203, 0],
+          [153, 152, 155],
+        ],
+      },
     ],
     "hevc-hlg": [
-      [
-        [0, 158, 166],
-        [190, 0, 166],
-        [190, 0, 0],
-        [171, 143, 0],
-        [0, 149, 0],
-        [0, 161, 166],
-        [0, 152, 0],
-        [124, 124, 124],
-      ],
+      {
+        drawnBy: "ffmpeg 9.0.2",
+        patches: [
+          [0, 158, 166],
+          [190, 0, 166],
+          [190, 0, 0],
+          [171, 143, 0],
+          [0, 149, 0],
+          [0, 161, 166],
+          [0, 152, 0],
+          [124, 124, 124],
+        ],
+      },
     ],
   },
   "picture-bt2390": {
     "hevc-pq": [
-      [
-        [0, 224, 239],
-        [249, 0, 231],
-        [252, 0, 0],
-        [243, 203, 0],
-        [0, 223, 0],
-        [0, 230, 239],
-        [0, 226, 0],
-        [169, 170, 172],
-      ],
-      [
-        [0, 242, 254],
-        [254, 0, 251],
-        [254, 0, 1],
-        [254, 235, 0],
-        [0, 253, 0],
-        [0, 246, 254],
-        [0, 253, 0],
-        [171, 171, 173],
-      ],
+      {
+        drawnBy: "libplacebo 7.387, under ffmpeg 9.0.2 on NixOS",
+        patches: [
+          [0, 224, 239],
+          [249, 0, 231],
+          [252, 0, 0],
+          [243, 203, 0],
+          [0, 223, 0],
+          [0, 230, 239],
+          [0, 226, 0],
+          [169, 170, 172],
+        ],
+      },
+      {
+        drawnBy: "libplacebo 7.349, under Debian's ffmpeg 7.1.5 in the image",
+        patches: [
+          [0, 242, 254],
+          [254, 0, 251],
+          [254, 0, 1],
+          [254, 235, 0],
+          [0, 253, 0],
+          [0, 246, 254],
+          [0, 253, 0],
+          [171, 171, 173],
+        ],
+      },
     ],
     "hevc-hlg": [
-      [
-        [0, 175, 183],
-        [196, 39, 183],
-        [198, 18, 33],
-        [187, 171, 7],
-        [0, 165, 22],
-        [0, 181, 184],
-        [89, 170, 4],
-        [140, 141, 141],
-      ],
-      [
-        [0, 183, 192],
-        [208, 43, 196],
-        [209, 26, 37],
-        [200, 180, 10],
-        [0, 172, 25],
-        [0, 186, 191],
-        [94, 176, 8],
-        [142, 142, 143],
-      ],
+      {
+        drawnBy: "libplacebo 7.387, under ffmpeg 9.0.2 on NixOS",
+        patches: [
+          [0, 175, 183],
+          [196, 39, 183],
+          [198, 18, 33],
+          [187, 171, 7],
+          [0, 165, 22],
+          [0, 181, 184],
+          [89, 170, 4],
+          [140, 141, 141],
+        ],
+      },
+      {
+        drawnBy: "libplacebo 7.349, under Debian's ffmpeg 7.1.5 in the image",
+        patches: [
+          [0, 183, 192],
+          [208, 43, 196],
+          [209, 26, 37],
+          [200, 180, 10],
+          [0, 172, 25],
+          [0, 186, 191],
+          [94, 176, 8],
+          [142, 142, 143],
+        ],
+      },
     ],
   },
 };
@@ -438,9 +463,10 @@ export const expectedPicture = (
   readback: "picture-hable" | "picture-bt2390",
   clip: ClipName,
 ): Uint8Array | undefined => {
-  const [expected] = EXPECTED[readback][clip] ?? [];
+  const [first] = EXPECTED[readback][clip] ?? [];
 
-  if (expected === undefined) return undefined;
+  if (first === undefined) return undefined;
+  const expected = first.patches;
   const rgb = new Uint8Array(320 * 240 * 3);
 
   for (let y = 0; y < 240; y += 1) {
@@ -483,13 +509,13 @@ const farthest = (read: Patches, expected: Patches): number =>
  */
 const pictureVerdict = (
   rgb: Uint8Array,
-  expected: ReadonlyArray<Patches> | undefined,
+  expected: ReadonlyArray<DrawnPicture> | undefined,
 ): ReadbackVerdict => {
   const patches = [0, 1].flatMap((y) => [0, 1, 2, 3].map((x) => patchOf(rgb, x, y)));
   const measured = patches.map(shown).join(" ");
 
   const [nearest] = (expected ?? [])
-    .map((picture) => ({ picture, off: farthest(patches, picture) }))
+    .map((picture) => ({ picture, off: farthest(patches, picture.patches) }))
     .toSorted((left, right) => left.off - right.off);
 
   if (nearest === undefined) {
@@ -498,7 +524,7 @@ const pictureVerdict = (
 
   return {
     passed: nearest.off <= TOLERANCE,
-    detail: `read ${measured}; needs ${nearest.picture.map(shown).join(" ")} within ${String(TOLERANCE)}; at most ${level(nearest.off)} off`,
+    detail: `read ${measured}; needs ${nearest.picture.patches.map(shown).join(" ")} within ${String(TOLERANCE)}, as ${nearest.picture.drawnBy} draws it; at most ${level(nearest.off)} off`,
   };
 };
 

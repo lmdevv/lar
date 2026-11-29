@@ -2,7 +2,7 @@
  * Dolby Vision RPUs for fixtures, which no encoder here writes from nothing: a profile 8 RPU whose
  * reshaping leaves the base layer as it is, in the RPU syntax ffmpeg's HEVC decoder reads (type 2,
  * format 18, sequence information, one linear piece per channel, no display management), and a
- * raw HEVC stream with one after each picture, where RPUs go.
+ * raw HEVC stream with one after each picture, where RPUs go; and a raw stream cut mid-group.
  */
 
 /** Bits, each 0 or 1, written most significant first. */
@@ -152,6 +152,22 @@ const nalUnits = (stream: Uint8Array): ReadonlyArray<Uint8Array> => {
 
 const START_CODE = Uint8Array.from([0, 0, 0, 1]);
 
+/** Whether `nal` is one of a picture's slices: NAL unit types below 32. */
+const isSlice = (nal: Uint8Array): boolean => ((nal[0] ?? 0) >> 1) % 64 < 32;
+
+/**
+ * Raw HEVC `stream` from its picture `index` on, every NAL unit before that picture's slice gone,
+ * parameter sets included, as a cut that starts mid-group leaves it: nothing decodes until the next
+ * key frame that repeats its parameter sets (libx265's `repeat-headers=1`).
+ */
+export const fromPicture = (stream: Uint8Array, index: number): Uint8Array => {
+  const units = nalUnits(stream);
+  const slices = units.flatMap((nal, at) => (isSlice(nal) ? [at] : []));
+  const from = slices[index] ?? units.length;
+
+  return Buffer.concat(units.slice(from).flatMap((nal) => [START_CODE, nal]));
+};
+
 /**
  * Raw HEVC `stream`, one slice to a picture as libx265 writes it by default, with `RPU_NAL` after
  * each picture's slice: the last NAL unit of its access unit, where the decoder looks for one.
@@ -162,8 +178,7 @@ export const withRpus = (stream: Uint8Array): Uint8Array => {
   for (const nal of nalUnits(stream)) {
     parts.push(START_CODE, nal);
 
-    // NAL unit types below 32 are a picture's slices.
-    if (((nal[0] ?? 0) >> 1) % 64 < 32) parts.push(START_CODE, RPU_NAL);
+    if (isSlice(nal)) parts.push(START_CODE, RPU_NAL);
   }
 
   return Buffer.concat(parts);

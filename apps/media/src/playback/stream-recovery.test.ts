@@ -1,7 +1,7 @@
 import { join } from "node:path";
 
 import { assert, describe, layer } from "@effect/vitest";
-import { Clock, Effect, Fiber, FileSystem, Option, Path, Schedule, Schema } from "effect";
+import { Clock, Duration, Effect, Fiber, FileSystem, Option, Path, Schedule, Schema } from "effect";
 import { HttpClient, HttpClientRequest } from "effect/http";
 
 import { LibraryId } from "@media/contracts/ids";
@@ -168,6 +168,15 @@ const hevcEncoderFailsOnce = await writeFakeFfmpeg({
   logInvocations: true,
 });
 
+/** What ffmpeg prints when libx265 refuses Main 10, as an x265 that encodes 8 bits only does. */
+const X265_MAIN10_REFUSED = "[libx265 @ 0x1] Invalid or incompatible profile set: main10.";
+
+/** Every stream run that encodes Main 10 with libx265 fails, naming it; 8-bit runs play. */
+const x265Main10Refused = await writeFakeFfmpeg({
+  rules: [{ token: "main10", runs: "hls", stderr: X265_MAIN10_REFUSED }],
+  logInvocations: true,
+});
+
 /** What ffmpeg prints when `vpp_qsv`, deinterlacing and scaling at once, fails at start. */
 const DEINTERLACE_FAILED = "[Parsed_vpp_qsv_3 @ 0x1] Failed to configure the deinterlacer.";
 
@@ -275,6 +284,25 @@ const hevcDevice: ClientCapabilities = {
   maxHeight: 1080,
   hls: true,
   mse: false,
+};
+
+/** A device that plays only HEVC, Main 10 in HDR10 and HLG included, on a screen that shows both. */
+const hevcHdrScreen: ClientCapabilities = {
+  containers: [],
+  videoCodecs: [
+    {
+      codec: "hevc",
+      profiles: ["Main", "Main 10"],
+      maxBitDepth: 10,
+      dynamicRanges: ["hdr10", "hlg"],
+    },
+  ],
+  audioCodecs: [{ codec: "aac" }],
+  maxWidth: 1920,
+  maxHeight: 1080,
+  hls: true,
+  mse: false,
+  hdrScreen: ["hdr10", "hlg"],
 };
 
 /** The browser on a small screen, where a 1080p source is scaled down. */
@@ -1377,9 +1405,14 @@ describe.skipIf(!hasFfmpeg)("stream recovery", () => {
     );
   });
 
+  // Bounds a starved runner meets: no probe or device check reaches 30 s, and the negotiation
+  // waits for libplacebo's probes however long they take there.
   layer(
-    recovering(placeboFailsLater),
-    options,
+    MediaTestServer.layer(
+      { FFMPEG_PATH: placeboFailsLater, HARDWARE_ACCELERATION: "qsv" },
+      { probeTimeout: Duration.seconds(30), negotiationBudget: Duration.seconds(180) },
+    ),
+    { ...options, timeout: "600 seconds" },
   )((it) => {
     it.effect(
       "tone-maps on Quick Sync for this file when libplacebo fails after segments were served, from the first segment not served",
@@ -1389,14 +1422,15 @@ describe.skipIf(!hasFfmpeg)("stream recovery", () => {
           const fileId = yield* addFilm("placebo-lost-later");
 
           // A replacement plans from what the service knows, probing nothing: the start's warmup
-          // proves Quick Sync's own tone map, as it has on a server that has run a minute.
+          // proves Quick Sync's own tone map, as it has on a server that has run a minute. It is
+          // waited for as long as the test may run, which a starved runner needs.
           yield* capabilities.inventory.pipe(
             Effect.filterOrFail(
               (known) =>
                 capabilityOf(known, capabilityKey(ImplId("tonemap.qsv"), "pq")).status ===
                 "verified",
             ),
-            Effect.retry({ schedule: Schedule.spaced("100 millis"), times: 600 }),
+            Effect.retry({ schedule: Schedule.spaced("200 millis") }),
             Effect.orDie,
           );
 
@@ -1438,7 +1472,8 @@ describe.skipIf(!hasFfmpeg)("stream recovery", () => {
           assert.deepStrictEqual(kept(replacement).maxrate, kept(first).maxrate);
           assert.isTrue(kept(replacement).subtitle);
         }),
-      120_000,
+      // At a tenth of a CPU under the sandbox its probes, scan, and runs take minutes.
+      600_000,
     );
   });
 
@@ -1487,6 +1522,52 @@ describe.skipIf(!hasFfmpeg)("stream recovery", () => {
           assert.strictEqual(later.mode, "transcode-qsv", "the file keeps Quick Sync's H.264");
           assert.strictEqual(later.video.codec, "h264");
           assert.deepInclude(later.transcode?.stages.at(-1), { op: "encode", domain: "qsv" });
+        }),
+      120_000,
+    );
+  });
+
+  layer(
+    MediaTestServer.layer({ FFMPEG_PATH: x265Main10Refused, HARDWARE_ACCELERATION: "none" }),
+    options,
+  )((it) => {
+    it.effect(
+      "falls from a failed HDR encode to SDR HEVC on the CPU in the same request, setting aside only the HDR key",
+      () =>
+        Effect.gen(function* () {
+          const fileId = yield* addFilm("hdr-encode-lost");
+
+          const film = yield* negotiated({
+            token: signTestToken({ fid: fileId, sid: "film" }),
+            capabilities: hevcHdrScreen,
+            quality: { maxHeight: 180 },
+          });
+
+          assert.strictEqual(film.generation, 2, "the negotiation answers the generation that ran");
+          assert.strictEqual(film.mode, "transcode-software");
+          assert.deepInclude(film.video, { codec: "hevc", dynamicRange: "sdr" });
+          assert.deepStrictEqual(film.transcode?.changes[0]?.excluded, [
+            "encode.cpu.hevc:10/crf/pq",
+            "encode.qsv.hevc:10/cbr/pq",
+            "encode.vaapi.hevc:10/cbr/pq",
+          ]);
+          assert.deepStrictEqual(film.transcode?.stages.at(-1)?.insteadOf, {
+            impl: "encode.cpu.hevc:10/crf/pq",
+            reason: "excluded",
+          });
+          assert.strictEqual(yield* fetchStatus(segmentOf(film.url, 1)), 200);
+
+          const playlist = yield* fetchAnswer(film.url);
+
+          assert.notInclude(playlist.body, "EXT-X-STREAM-INF", "an SDR stream's media playlist");
+
+          const runs = yield* runsOf(x265Main10Refused, film.streamId ?? "");
+          const [first = [], replacement = []] = runs;
+
+          assert.lengthOf(runs, 2);
+          assert.include(first, "main10");
+          assert.include(replacement, "libx265");
+          assert.deepStrictEqual(valuesAfter(replacement, "-profile:v"), ["main"]);
         }),
       120_000,
     );

@@ -27,6 +27,8 @@ import {
   type Domain,
   type DomainSpec,
   dynamicRangeOf,
+  encodeKeyOf,
+  encodeRowId,
   type Frame,
   type GpuDomain,
   ImplId,
@@ -121,7 +123,16 @@ export interface CapabilitySnapshot {
    * software encode is offered up to the CPU's bounds.
    */
   readonly cpu?: CpuCapacity.Figures | undefined;
+  /**
+   * Keys this stream must not use after a run of them failed, though their rows stay usable: an
+   * HDR encode that failed, whose row still encodes SDR (`advance`).
+   */
+  readonly setAside?: ReadonlySet<CapabilityKey>;
 }
+
+/** Whether `snapshot` lets a step use `key`: verified, and not set aside for this stream. */
+const keyUsable = (snapshot: CapabilitySnapshot, key: CapabilityKey): boolean =>
+  snapshot.verified.has(key) && snapshot.setAside?.has(key) !== true;
 
 /** Why a chain is assembled: to run, or to prove the one key a probe exists for. */
 export type Purpose = Data.TaggedEnum<{
@@ -201,18 +212,19 @@ export interface VideoOutput extends Size {
 }
 
 /**
- * Why a step runs a fallback row (`Row.fallbackFor`) rather than the row it stands in for:
- * `excluded`, that row is set aside for this stream; `unsuited`, it does not take the step's
- * frames; `unproven`, it has no evidence on a bound device; `slower`, it does not keep up with the
- * source at the step's output height (`keepsUp`).
+ * Why a step runs a fallback row (`Row.fallbackFor`) rather than the row it stands in for, or an
+ * SDR encode rather than the HDR one its intent asked for first (`hdrInstead`): `excluded`, that
+ * row is set aside for this stream; `unsuited`, it does not take the step's frames; `unproven`, it
+ * has no evidence on a bound device; `slower`, it does not keep up with the source at the step's
+ * output height (`keepsUp`), or, for the CPU's HDR encode, costs several times the SDR one.
  */
 type InsteadReason = "excluded" | "unsuited" | "unproven" | "slower";
 
 /** A step of a chosen pipeline that runs a fallback row, by its place, and why. */
 export interface Instead {
   readonly step: number;
-  /** The row the step's row stands in for. */
-  readonly of: ImplId;
+  /** The row the step's row stands in for, or the HDR encode's key an SDR encode stands in for. */
+  readonly of: ImplId | CapabilityKey;
   readonly reason: InsteadReason;
 }
 
@@ -333,7 +345,7 @@ const build = (
         Probe: (probe) => probe.key === key,
       });
 
-      if (!exempt && !snapshot.verified.has(key)) {
+      if (!exempt && !keyUsable(snapshot, key)) {
         return Rejection.NotVerified({ key, on: entry.on, needs });
       }
     }
@@ -588,7 +600,7 @@ const canDo = (entry: Row, step: Step, snapshot: CapabilitySnapshot): boolean =>
   const bound =
     entry.on === "cpu" || snapshot.domains.some((binding) => binding.domain === entry.on);
 
-  return bound && snapshot.verified.has(capabilityKey(entry.id, use.variant));
+  return bound && keyUsable(snapshot, capabilityKey(entry.id, use.variant));
 };
 
 /** The GPU domain a chain runs in, none for a chain wholly on the CPU. */
@@ -798,6 +810,8 @@ const planIn = (
   const last = pipeline.success.steps.at(-1);
 
   if (last === undefined || !Op.$is("Encode")(last.op)) return Result.fail(Rejection.Empty());
+  const domain = gpuDomainOf(pipeline.success.steps);
+  const hdr = hdrInstead(intent, pipeline.success, domain, snapshot);
 
   return Result.succeed({
     pipeline: pipeline.success,
@@ -808,8 +822,10 @@ const planIn = (
       bitrate: last.op.bitrate,
       dynamicRange: dynamicRangeOf(last.output.colour),
     },
+    // An SDR encode of HDR the intent asked to keep says why first: a stage carries one reason.
     instead: pipeline.success.steps.flatMap((step, index) => {
-      const why = insteadOf(step, gpuDomainOf(pipeline.success.steps), snapshot, intent.frameRate);
+      if (hdr?.step === index) return [hdr];
+      const why = insteadOf(step, domain, snapshot, intent.frameRate);
 
       return why === undefined ? [] : [{ step: index, ...why }];
     }),
@@ -818,6 +834,64 @@ const planIn = (
         ? undefined
         : { reason: "cpu-speed", height: chosen.success.candidate.limited },
   });
+};
+
+/**
+ * Why `pipeline`, on GPU domain `domain` or wholly on the CPU, maps to SDR a source whose HDR its
+ * intent asked to keep (its first target is HDR), as its encode standing in for that domain's HDR
+ * encode, as a CPU stage in a GPU chain names the GPU row it stands in for: `unsuited`, a subtitle
+ * drawn in leaves the encode SDR frames; `excluded`, that encode row, or its HDR key after a run of
+ * it failed, is set aside for this stream; `slower`, the CPU's HDR encode is kept for clients that
+ * play nothing else; `unproven`, the HDR key has no evidence here; else `unsuited`, an earlier step
+ * does not take HDR frames. None when the pipeline keeps the HDR or the intent asked for SDR.
+ */
+const hdrInstead = (
+  intent: VideoIntent,
+  pipeline: VideoPipeline,
+  domain: GpuDomain | undefined,
+  snapshot: CapabilitySnapshot,
+): Instead | undefined => {
+  const wanted = intent.targets[0];
+  const step = pipeline.steps.length - 1;
+  const encode = pipeline.steps[step];
+
+  if (
+    wanted === undefined ||
+    wanted.colour === "sdr" ||
+    encode === undefined ||
+    dynamicRangeOf(encode.output.colour) !== "sdr"
+  ) {
+    return undefined;
+  }
+
+  const on = domain ?? "cpu";
+  const key = encodeKeyOf(on, wanted);
+
+  return key === undefined
+    ? undefined
+    : { step, of: key, reason: hdrReason(intent, on, wanted, key, snapshot) };
+};
+
+/** Why `domain`'s encode of `wanted`, proven by `key`, did not run (`hdrInstead`). */
+const hdrReason = (
+  intent: VideoIntent,
+  domain: Domain,
+  wanted: OutputTarget,
+  key: CapabilityKey,
+  snapshot: CapabilitySnapshot,
+): InsteadReason => {
+  if (intent.burn !== undefined) return "unsuited";
+
+  if (
+    snapshot.excluded.has(encodeRowId(domain, wanted.codec)) ||
+    snapshot.setAside?.has(key) === true
+  ) {
+    return "excluded";
+  }
+
+  if (domain === "cpu" && wanted.cpuEncode === "refused") return "slower";
+
+  return snapshot.verified.has(key) ? "unsuited" : "unproven";
 };
 
 /**
@@ -868,7 +942,7 @@ export const samePipeline = (left: VideoPipeline, right: VideoPipeline): boolean
 /** Whether every step of `pipeline` may still run under `snapshot`. */
 export const stillVerified = (pipeline: VideoPipeline, snapshot: CapabilitySnapshot): boolean =>
   pipeline.steps.every(
-    (step) => snapshot.verified.has(step.capability) && !snapshot.excluded.has(step.impl),
+    (step) => keyUsable(snapshot, step.capability) && !snapshot.excluded.has(step.impl),
   );
 
 /** How a probe reads its frames. */
