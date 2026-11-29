@@ -5,9 +5,11 @@
  * links, `<server>/invite/<code>`, are refused as the account client refuses them. Parsed
  * with patterns rather than `URL`, whose query support React Native only partly implements.
  */
+import type { LinkWait } from "@media/mobile-core/link-wait";
 import { normalizeServerUrl } from "@media/mobile-core/server";
 
 import { sameServer } from "./server";
+import type { SettledPhase } from "./session-phase";
 
 /** Which entry screen a link opens. */
 type EntryKind = "invite" | "reset";
@@ -90,3 +92,34 @@ export const entryPath = (link: EntryLink): string =>
 
 export const linkIsFor = (link: EntryLink, mediaUrl: string): boolean =>
   link.server === null || sameServer(link.server, mediaUrl);
+
+/**
+ * What a waiting link does on the screens of `phase`, null before the server first answers:
+ *
+ * - `open`: signed out, it opens its screen.
+ * - `alreadySignedIn`: someone is signed in, so it is dropped with a word why.
+ * - `drop`: a server with nobody on it yet, or none, has nothing for it to open.
+ * - `wait`: the server has not said who is signed in: a saved answer stands in, the server is
+ *   unreachable, or the downloads stand in. A saved answer is not the server's, so the link waits
+ *   for it, however long, until the person forgets it or another link replaces it.
+ * - `tell`: it has waited `LINK_WAIT_MS` without the server's answer, so the person is told, once,
+ *   that the server isn't answering and the link opens once it does.
+ */
+export type EntryLinkStep = "open" | "alreadySignedIn" | "drop" | "wait" | "tell";
+
+export const entryLinkStep = <L>(phase: SettledPhase | null, wait: LinkWait<L>): EntryLinkStep => {
+  const unheard = wait.waitedOut && !wait.told ? "tell" : "wait";
+
+  if (phase === null) return unheard;
+
+  if (phase.kind === "signedOut") return "open";
+
+  if (phase.kind === "ready") return phase.saved ? unheard : "alreadySignedIn";
+
+  if (phase.kind === "needsLibrary" || phase.kind === "scanning") return "alreadySignedIn";
+
+  if (phase.kind === "needsOwner" || phase.kind === "disconnected") return "drop";
+
+  // Unreachable, or offline on the downloads: the server has not answered.
+  return unheard;
+};

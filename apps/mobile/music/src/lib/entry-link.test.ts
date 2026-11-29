@@ -1,6 +1,14 @@
+import { Unauthenticated } from "@media/contracts/errors";
+import { waitFor } from "@media/mobile-core/link-wait";
+import type { LinkWait } from "@media/mobile-core/link-wait";
+import { Brand } from "effect";
 import { describe, expect, it } from "vitest";
 
-import { entryPath, linkIsFor, parseEntryLink } from "./entry-link";
+import { entryLinkStep, entryPath, linkIsFor, parseEntryLink } from "./entry-link";
+import type { EntryLinkStep } from "./entry-link";
+import type { Me } from "./models";
+import { sessionPhase, settle } from "./session-phase";
+import type { PhaseInputs, SettledPhase } from "./session-phase";
 
 describe("parseEntryLink", () => {
   it("reads the app's own links, which name no server unless asked", () => {
@@ -76,5 +84,155 @@ describe("linkIsFor", () => {
     );
     expect(linkIsFor({ kind: "invite", secret: "a", server: home }, home)).toBe(true);
     expect(linkIsFor({ kind: "invite", secret: "a", server: "music.example" }, home)).toBe(false);
+  });
+});
+
+const aiko: Me = {
+  userId: Brand.nominal<Me["userId"]>()("aiko"),
+  username: "aiko",
+  displayName: null,
+  role: "member",
+  sessionId: Brand.nominal<Me["sessionId"]>()("s1"),
+  kind: "password",
+  scopes: ["account", "music:read", "music:play"],
+  device: null,
+};
+
+const signedIn: PhaseInputs = {
+  connected: true,
+  silent: false,
+  hasDownloads: false,
+  auth: "signedIn",
+  launch: "done",
+  signingIn: false,
+  hasOwner: true,
+  me: aiko,
+  saved: false,
+  refused: false,
+  person: { userId: aiko.userId, username: "aiko" },
+  progress: "none",
+};
+
+const saved: PhaseInputs = { ...signedIn, saved: true };
+
+const unheard: PhaseInputs = { ...signedIn, hasOwner: undefined, me: undefined };
+
+const refused: PhaseInputs = {
+  ...signedIn,
+  me: new Unauthenticated({ message: "Session ended" }),
+  refused: true,
+};
+
+const signedOut: PhaseInputs = { ...signedIn, auth: "signedOut", me: undefined };
+
+/**
+ * A moment of a launch: what the server has said so far, the link's `LINK_WAIT_MS` running out, or
+ * another link opening.
+ */
+type Moment =
+  | { readonly inputs: PhaseInputs }
+  | { readonly waitedOut: true }
+  | { readonly opened: string };
+
+const on = (inputs: PhaseInputs): Moment => ({ inputs });
+
+const WAITED_OUT: Moment = { waitedOut: true };
+
+const opened = (link: string): Moment => ({ opened: link });
+
+/**
+ * The step a waiting link takes at each moment of a launch, starting as link `a`, its phase
+ * settling as on screen, keeping what `OpenEntryLink` keeps: the wait for the link on show
+ * (`waitFor`) and that the person was told.
+ */
+const stepsThrough = (moments: ReadonlyArray<Moment>): ReadonlyArray<string> => {
+  const steps: Array<string> = [];
+  let link = "a";
+  let shown: SettledPhase | null = null;
+  let kept: LinkWait<string> | null = null;
+
+  for (const moment of moments) {
+    if ("inputs" in moment) shown = settle(sessionPhase(moment.inputs), shown);
+
+    if ("opened" in moment) link = moment.opened;
+
+    if ("waitedOut" in moment) kept = { ...waitFor(kept, link), waitedOut: true };
+
+    const wait: LinkWait<string> = waitFor(kept, link);
+    const step: EntryLinkStep = entryLinkStep(shown, wait);
+
+    if (step === "tell") kept = { ...wait, told: true };
+
+    steps.push(`${link}:${step}`);
+  }
+
+  return steps;
+};
+
+describe("entryLinkStep", () => {
+  it("waits through a saved answer, then is dropped as already signed in by the server's", () => {
+    expect(stepsThrough([on(saved), on(signedIn)])).toEqual(["a:wait", "a:alreadySignedIn"]);
+  });
+
+  it("waits through a saved answer, then opens once the server signs the session out", () => {
+    expect(stepsThrough([on(saved), on(refused), on(signedOut)])).toEqual([
+      "a:wait",
+      "a:wait",
+      "a:open",
+    ]);
+  });
+
+  it("tells the person once when the server stays silent, and keeps waiting", () => {
+    const silent = { ...saved, silent: true };
+
+    expect(stepsThrough([on(saved), on(silent), WAITED_OUT, on(silent)])).toEqual([
+      "a:wait",
+      "a:wait",
+      "a:tell",
+      "a:wait",
+    ]);
+    expect(stepsThrough([on({ ...silent, hasDownloads: true }), WAITED_OUT])).toEqual([
+      "a:wait",
+      "a:tell",
+    ]);
+  });
+
+  it("opens when the server signs the session out after the person was told", () => {
+    const silent = { ...saved, silent: true };
+
+    expect(stepsThrough([on(saved), WAITED_OUT, on(silent), on(signedOut)])).toEqual([
+      "a:wait",
+      "a:tell",
+      "a:wait",
+      "a:open",
+    ]);
+  });
+
+  it("says already signed in when the server answers after the person was told", () => {
+    expect(stepsThrough([on(saved), WAITED_OUT, on(signedIn)])).toEqual([
+      "a:wait",
+      "a:tell",
+      "a:alreadySignedIn",
+    ]);
+  });
+
+  it("lets a second link replace the waiting one, with a wait of its own", () => {
+    expect(stepsThrough([on(saved), WAITED_OUT, opened("b"), WAITED_OUT, on(signedOut)])).toEqual([
+      "a:wait",
+      "a:tell",
+      "b:wait",
+      "b:tell",
+      "b:open",
+    ]);
+  });
+
+  it("decides the same way with no saved answer", () => {
+    expect(stepsThrough([on(unheard), on(signedIn)])).toEqual(["a:wait", "a:alreadySignedIn"]);
+    expect(stepsThrough([on(unheard), on(signedOut)])).toEqual(["a:wait", "a:open"]);
+    expect(stepsThrough([on(unheard), WAITED_OUT])).toEqual(["a:wait", "a:tell"]);
+  });
+
+  it("drops a link a server without an owner has nothing to open for", () => {
+    expect(stepsThrough([on({ ...signedOut, hasOwner: false })])).toEqual(["a:drop"]);
   });
 });
