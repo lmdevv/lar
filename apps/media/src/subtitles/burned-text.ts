@@ -231,12 +231,19 @@ export const fontsToExtract = (
  */
 export const isAssScript = (text: string): boolean => /^\uFEFF?[\r\n]*\[Script Info\]/u.test(text);
 
+/**
+ * `text` without NUL characters. A Matroska track's stored header can end in one, and ffmpeg
+ * writes it out with the script; its ASS reader then ends the header there, before the events'
+ * format line, and libass draws no cue at all.
+ */
+const withoutNul = (text: string): string => text.replaceAll("\0", "");
+
 /** `text` as the track to draw, or why it is not one. */
 const script = (text: string): Effect.Effect<string, BurnTextFailed> =>
   Buffer.byteLength(text) >= MAX_SCRIPT_BYTES
     ? Effect.fail(new BurnTextFailed({ reason: "too-large" }))
     : isAssScript(text)
-      ? Effect.succeed(text)
+      ? Effect.succeed(withoutNul(text))
       : Effect.fail(new BurnTextFailed({ reason: "not-a-script" }));
 
 /** Whether `file` is a regular file, not a link, of at most `bytes`, that starts as a font. */
