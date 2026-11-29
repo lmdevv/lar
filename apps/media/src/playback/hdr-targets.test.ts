@@ -323,6 +323,27 @@ describe("the HDR target", () => {
     }
   });
 
+  it("is never offered for a source whose frame rate the probe could not read", () => {
+    // Apple's players refuse an HDR variant without FRAME-RATE, and there is no rate to state: such
+    // a file plays as SDR from its media playlist, as an SDR screen gets it.
+    const rateless = hevc("hdr10", PQ_COLOUR, { frameRate: undefined });
+
+    for (const domains of [["qsv"], ["vaapi"], []] as const) {
+      const viewer = domains.length === 0 ? hevcOnly : iphone;
+      const onHdrScreen = decide(domains, probe(rateless), viewer, CAPPED);
+
+      const onSdrScreen = decide(
+        domains,
+        probe(rateless),
+        client(viewer.videoCodecs, undefined),
+        CAPPED,
+      );
+
+      expect(delivery(onHdrScreen).range).toBe("sdr");
+      expect(onHdrScreen).toStrictEqual(onSdrScreen);
+    }
+  });
+
   it("is never offered for a probe without a colour description: it plans as for an SDR screen", () => {
     // A stored probe of revision 2 carries no colour: an HDR10 file reads as HDR10 by its range,
     // and a Dolby Vision one as `dolby-vision-unread`. Until the file is probed again, a screen
@@ -723,7 +744,9 @@ describe("the HDR target", () => {
   });
 
   it("leaves downloads SDR, whatever screen the device declares", () => {
-    const download = decideDownload(probe(SOURCES.hdr10), iphone, "standard", {
+    // A device that plays only HEVC, on an HDR screen: a stream to it keeps HDR10 even on the CPU,
+    // where downloads encode, so only the download's own client keeps the file SDR.
+    const download = decideDownload(probe(SOURCES.hdr10), hevcOnly, "standard", {
       audioIndex: undefined,
       capabilities: verifiedFor(probe(SOURCES.hdr10), ["qsv"]),
       sizeBytes: 4_000_000_000,
@@ -732,9 +755,10 @@ describe("the HDR target", () => {
     assert.isTrue(DownloadPlan.$is("Mp4")(download) && VideoPlan.$is("Encode")(download.video));
     expect(
       DownloadPlan.$is("Mp4")(download) && VideoPlan.$is("Encode")(download.video)
-        ? download.video.output.dynamicRange
+        ? [download.video.output.codec, download.video.output.dynamicRange]
         : undefined,
-    ).toBe("sdr");
+    ).toStrictEqual(["hevc", "sdr"]);
+    expect(delivery(decide([], probe(SOURCES.hdr10), hevcOnly, CAPPED)).range).toBe("hdr10");
   });
 
   it("decodes a screen's HDR format it does not know, and matches nothing with it", () => {

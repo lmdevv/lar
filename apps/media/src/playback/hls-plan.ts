@@ -235,8 +235,8 @@ export interface Variant {
   readonly codecs: ReadonlyArray<string>;
   /** The picture's size (9.2). */
   readonly resolution: { readonly width: number; readonly height: number };
-  /** The most frames a second; none when the source's rate is unknown (9.15). */
-  readonly frameRate: number | undefined;
+  /** The most frames a second (9.15). */
+  readonly frameRate: number;
   /** The transfer of the stream's HDR: `PQ` for HDR10, `HLG` (9.16). */
   readonly videoRange: "PQ" | "HLG";
 }
@@ -252,7 +252,7 @@ export const renderMultivariant = (variant: Variant, uri: string): string => {
     `AVERAGE-BANDWIDTH=${String(Math.round(variant.averageBandwidth))}`,
     `CODECS="${variant.codecs.join(",")}"`,
     `RESOLUTION=${String(variant.resolution.width)}x${String(variant.resolution.height)}`,
-    ...(variant.frameRate === undefined ? [] : [`FRAME-RATE=${variant.frameRate.toFixed(3)}`]),
+    `FRAME-RATE=${variant.frameRate.toFixed(3)}`,
     `VIDEO-RANGE=${variant.videoRange}`,
   ];
 

@@ -1,11 +1,12 @@
 import { assert, describe, layer } from "@effect/vitest";
-import { Effect, FileSystem, Path, Schema } from "effect";
+import { Effect, FileSystem, Option, Path, Schema, Struct } from "effect";
 import { HttpClient, HttpClientRequest } from "effect/http";
 
 import { LibraryId, type MediaFileId } from "@media/contracts/ids";
 import { type ClientCapabilities, NegotiateResponse } from "@media/contracts/media-playback";
 
 import * as LibraryScanner from "../library/library-scanner.ts";
+import * as LibrarySink from "../library/library-sink.ts";
 import * as MemoryLibrary from "../library/memory-library.ts";
 import * as MediaTools from "../media/media-tools.ts";
 import { ffmpegAvailable, qsvUsable, vaapiUsable } from "../testing/fixture-library.ts";
@@ -62,16 +63,18 @@ interface Fixture {
   readonly params: string;
 }
 
+const HDR10: Fixture = {
+  name: "HDR10",
+  file: "hdr10.mkv",
+  kind: "hdr10",
+  transfer: "smpte2084",
+  graph: `${PICTURE},zscale=tin=bt709:pin=bt709:min=gbr:rin=full:t=smpte2084:p=bt2020:m=bt2020nc:r=tv:npl=100,format=yuv420p10le`,
+  params:
+    "log-level=error:keyint=48:hdr10=1:repeat-headers=1:master-display=G(13250,34500)B(7500,3000)R(34000,16000)WP(15635,16450)L(10000000,50):max-cll=1000,400",
+};
+
 const FIXTURES: ReadonlyArray<Fixture> = [
-  {
-    name: "HDR10",
-    file: "hdr10.mkv",
-    kind: "hdr10",
-    transfer: "smpte2084",
-    graph: `${PICTURE},zscale=tin=bt709:pin=bt709:min=gbr:rin=full:t=smpte2084:p=bt2020:m=bt2020nc:r=tv:npl=100,format=yuv420p10le`,
-    params:
-      "log-level=error:keyint=48:hdr10=1:repeat-headers=1:master-display=G(13250,34500)B(7500,3000)R(34000,16000)WP(15635,16450)L(10000000,50):max-cll=1000,400",
-  },
+  HDR10,
   {
     name: "HLG",
     file: "hlg.mkv",
@@ -457,6 +460,69 @@ const keeps = Effect.fn("HdrKeep.keeps")(function* (
   assert.notInclude(sdrPlaylist, "EXT-X-STREAM-INF", at);
 }, Effect.scoped);
 
+/**
+ * Plays the HDR10 fixture, stored as a probe that read no frame rate, for a device whose screen
+ * shows HDR10 on the CPU: it gets SDR from its media playlist alone, as an SDR screen does, since
+ * Apple's players refuse an HDR variant without `FRAME-RATE` and there is no rate to state.
+ */
+const ratelessIsSdr = Effect.fn("HdrKeep.ratelessIsSdr")(function* () {
+  const server = yield* MediaTestServer.Service;
+  const library = yield* MemoryLibrary.Service;
+  const sink = yield* LibrarySink.Service;
+  const workspace = yield* FixtureWorkspace.Service;
+  const path = yield* Path.Path;
+  const { fileId } = yield* added({ ...HDR10, file: "hdr10-rateless.mkv" });
+
+  const stored = yield* Effect.fromOption(
+    Option.fromUndefinedOr(
+      (yield* library.files(SOURCES)).find((entry) => entry.fileId === fileId),
+    ),
+  ).pipe(Effect.orDie);
+
+  yield* sink.upsertBatch({ libraryId: SOURCES, root: path.join(workspace.root, "hdr-keep") }, [
+    Struct.evolve(stored.record, {
+      probe: (probe) =>
+        Struct.evolve(probe, {
+          video: (video) =>
+            video === undefined ? undefined : Struct.evolve(video, { frameRate: () => undefined }),
+        }),
+    }),
+  ]);
+
+  const negotiated = yield* HttpClient.execute(
+    HttpClientRequest.post(`${server.baseUrl}/api/playback/negotiate`).pipe(
+      HttpClientRequest.bodyJsonUnsafe({
+        token: signTestToken({ fid: fileId, sid: "hdr-keep-rateless" }),
+        capabilities: hdrScreen(false),
+        quality: CAP,
+      }),
+    ),
+  ).pipe(
+    Effect.flatMap((response) => response.json),
+    Effect.flatMap(decodeNegotiation),
+    Effect.orDie,
+  );
+
+  const playlist = yield* text(negotiated.url.replace(/^https?:\/\/[^/]+/u, server.baseUrl));
+
+  assert.deepStrictEqual(negotiated.video, {
+    codec: "hevc",
+    width: 480,
+    height: 270,
+    dynamicRange: "sdr",
+  });
+  assert.isUndefined(negotiated.transcode?.stages.at(-1)?.insteadOf);
+  assert.isTrue(
+    (negotiated.transcode?.stages ?? []).some((stage) => stage.impl === "tonemap.cpu"),
+    "tone-mapped on the CPU",
+  );
+  assert.isTrue(
+    playlist.startsWith("#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-TARGETDURATION:"),
+    "the media playlist alone",
+  );
+  assert.notInclude(playlist, "EXT-X-STREAM-INF");
+}, Effect.scoped);
+
 describe.skipIf(!hasFfmpeg)("HDR kept on a re-encode", () => {
   layer(MediaTestServer.layer(TOOLS), { excludeTestServices: true, timeout: "180 seconds" })(
     (it) => {
@@ -467,6 +533,12 @@ describe.skipIf(!hasFfmpeg)("HDR kept on a re-encode", () => {
           120_000,
         );
       }
+
+      it.effect(
+        "serves an HDR10 file of unknown frame rate as SDR from its media playlist",
+        ratelessIsSdr,
+        120_000,
+      );
     },
   );
 

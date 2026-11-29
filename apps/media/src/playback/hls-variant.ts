@@ -82,7 +82,7 @@ const audioOf = (audio: AudioPlan, track: AudioTrack | undefined): DeliveredAudi
  * source's HDR: the codec string its encoder states it writes (HEVC Main 10 at the level the encode
  * states, which every HDR target's does), its size and frame rate, its bitrate with the audio's,
  * and `PQ` for HDR10 or `HLG`. None for a copy or an SDR encode, whose playlist stays the media
- * playlist alone.
+ * playlist alone, and for a source of unknown frame rate, which the decision never keeps HDR of.
  */
 export const variantOf = (
   video: VideoPlan,
@@ -97,7 +97,8 @@ export const variantOf = (
   if (
     output.dynamicRange === "sdr" ||
     output.dynamicRange === "dolby-vision" ||
-    codec === undefined
+    codec === undefined ||
+    intent.frameRate === undefined
   ) {
     return undefined;
   }

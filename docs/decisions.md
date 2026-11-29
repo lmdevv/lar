@@ -208,7 +208,10 @@ Old movies' Convex project, its SDK client, and its command registry were delete
   be encoded keeps the source's HDR10 or HLG, as HEVC Main 10, when the table of source colours
   keeps it (HDR10, HDR10+'s static base, HLG, and the base layers of Dolby Vision 7, 8.1, and 8.4,
   sent with no Dolby Vision or HDR10+ metadata; never profile 5) and the client lists that format
-  for both its screen and HEVC Main 10; that target comes first and the SDR targets follow, so a
+  for both its screen and HEVC Main 10. A source whose frame rate the probe could not read, or
+  whose stored probe has no colour description, keeps none: Apple's players refuse an HDR variant
+  without `FRAME-RATE`, and an unread probe is decided as before. The HDR target comes first and
+  the SDR targets follow, so a
   chain that cannot keep HDR maps to SDR in the same request, and its encode stage names the HDR
   encode it stands in for and why (`insteadOf`, the planner's own field: `unsuited` for a subtitle
   drawn in, as subtitles are drawn on SDR pictures only, `excluded` after that encode failed,
