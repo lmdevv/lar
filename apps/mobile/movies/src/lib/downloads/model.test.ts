@@ -18,7 +18,11 @@ import {
   mayTransfer,
   nameOf,
   nextToRun,
+  PIECE_BYTES,
+  Plan,
+  SPACE_RESERVE_BYTES,
   parseIndex,
+  planOf,
   pictureOf,
   planSync,
   reduce,
@@ -121,8 +125,10 @@ const delivery: Delivery = {
 const run = (...events: ReadonlyArray<DownloadEvent>): DownloadStore =>
   events.reduce(reduce, EMPTY_STORE);
 
-const delivering = (id: FileId, revision = "r1") =>
-  DownloadEvent.Delivering({ id, delivery, revision, ticketExpiresAt: 900_000 });
+const source = { quality: "standard", etag: '"e1"' };
+
+const delivering = (id: FileId, revision = "r1", receivedBytes = 0) =>
+  DownloadEvent.Delivering({ id, delivery, revision, source, receivedBytes });
 
 const kept = (id: FileId, revision = "r1"): ReadonlyArray<DownloadEvent> => [
   DownloadEvent.Confirmed({ id }),
@@ -228,18 +234,17 @@ describe("the download store", () => {
   it("waits for Wi-Fi, is interrupted, and queues again on retry", () => {
     const waiting = run(
       DownloadEvent.Added({ download: movie, at: 1 }),
-      DownloadEvent.Waiting({ id: duneFile, wifi: true, resume: "saved" }),
+      DownloadEvent.Waiting({ id: duneFile, wifi: true }),
     );
 
     expect(downloadsOf(waiting).map(statusOf)).toStrictEqual(["Waiting for Wi-Fi"]);
-    expect(nextToRun(waiting)?.resume).toBe("saved");
+    expect(nextToRun(waiting)?.id).toBe(duneFile);
 
     const interrupted = reduce(
       waiting,
       DownloadEvent.Interrupted({
         id: duneFile,
         error: "Your server is unavailable.",
-        resume: null,
       }),
     );
 
@@ -250,7 +255,7 @@ describe("the download store", () => {
     ).toStrictEqual(["Queued"]);
   });
 
-  it("starts every delivery at the first byte", () => {
+  it("starts a delivery from the bytes its partial file kept, with what they were served from", () => {
     const received = run(
       DownloadEvent.Added({ download: movie, at: 1 }),
       delivering(duneFile),
@@ -258,11 +263,18 @@ describe("the download store", () => {
     );
 
     expect(reduce(received, delivering(duneFile)).downloads[0]?.receivedBytes).toBe(0);
+    expect(reduce(received, delivering(duneFile, "r1", 60)).downloads[0]).toMatchObject({
+      receivedBytes: 60,
+      source,
+    });
 
-    const full = reduce(received, DownloadEvent.NoSpace({ id: duneFile, totalBytes: 500 }));
+    const full = reduce(
+      received,
+      DownloadEvent.NoSpace({ id: duneFile, totalBytes: 500, keptBytes: 40 }),
+    );
 
     expect([full.downloads[0]?.receivedBytes, full.downloads[0]?.totalBytes]).toStrictEqual([
-      0, 500,
+      40, 500,
     ]);
   });
 
@@ -280,8 +292,7 @@ describe("the download store", () => {
     ]);
     expect(nextToRun(expired)).toBeNull();
     expect(
-      reduce(expired, DownloadEvent.Waiting({ id: duneFile, wifi: false, resume: null }))
-        .downloads[0]?.phase,
+      reduce(expired, DownloadEvent.Waiting({ id: duneFile, wifi: false })).downloads[0]?.phase,
     ).toBe("expired");
 
     const refreshed = reduce(expired, DownloadEvent.Refreshed({ id: duneFile }));
@@ -533,3 +544,71 @@ describe("transfers and space", () => {
 function fail(): never {
   throw new Error("The store has no download");
 }
+
+const tagOf = (plan: Plan): string =>
+  Plan.$match(plan, {
+    Pieces: () => "Pieces",
+    Rest: () => "Rest",
+    Whole: () => "Whole",
+    Short: () => "Short",
+  });
+
+describe("how a download goes on (planOf)", () => {
+  const size = 4 * PIECE_BYTES;
+  const saved = PIECE_BYTES;
+  const left = size - saved;
+
+  const planned = (free: number, presence: "front" | "inactive" | "background"): string =>
+    tagOf(planOf(saved, size, SPACE_RESERVE_BYTES + free, presence));
+
+  it.each([
+    ["inactive", 2 * left - 1, "Pieces"],
+    ["inactive", 2 * left, "Rest"],
+    ["inactive", 2 * left + 1, "Rest"],
+    ["background", 2 * left - 1, "Whole"],
+    ["background", 2 * left, "Rest"],
+    ["background", 2 * left + 1, "Rest"],
+    ["background", size - saved - 1, "Short"],
+    ["background", size - saved, "Whole"],
+    ["background", size - saved + 1, "Whole"],
+    ["front", left + PIECE_BYTES - 1, "Short"],
+    ["front", left + PIECE_BYTES, "Pieces"],
+    ["front", left + PIECE_BYTES + 1, "Pieces"],
+  ] as const)("covered %s with %i free beside the reserve: %s", (presence, free, plan) => {
+    expect(planned(free, presence)).toBe(plan);
+  });
+
+  it.each([
+    ["front", size - 1, "Short"],
+    ["front", size + PIECE_BYTES, "Pieces"],
+    ["inactive", size - 1, "Pieces"],
+    ["inactive", size, "Whole"],
+    ["background", size - 1, "Short"],
+    ["background", size, "Whole"],
+  ] as const)("with nothing saved, %s with %i free: %s", (presence, free, plan) => {
+    expect(tagOf(planOf(0, size, SPACE_RESERVE_BYTES + free, presence))).toBe(plan);
+  });
+
+  it("takes a file smaller than a piece as one piece in front, renamed into place", () => {
+    const small = PIECE_BYTES / 4;
+
+    expect(planOf(0, small, SPACE_RESERVE_BYTES + small, "front")).toStrictEqual(Plan.Pieces());
+    expect(planOf(0, small, SPACE_RESERVE_BYTES + small - 1, "front")).toStrictEqual(Plan.Short());
+    expect(planOf(0, small, SPACE_RESERVE_BYTES + small, "inactive")).toStrictEqual(Plan.Whole());
+  });
+
+  it("never gives up saved bytes while the app is only covered", () => {
+    fc.assert(
+      fc.property(
+        fc.integer({ min: 1, max: 8 * PIECE_BYTES }),
+        fc.integer({ min: 1, max: 8 * PIECE_BYTES }),
+        fc.integer({ min: 0, max: 20 * PIECE_BYTES }),
+        (bytes, extra, free) => {
+          expect(
+            tagOf(planOf(bytes, bytes + extra, SPACE_RESERVE_BYTES + free, "inactive")),
+          ).not.toBe("Whole");
+        },
+      ),
+    );
+  });
+});

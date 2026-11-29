@@ -1,11 +1,19 @@
+import { randomBytes } from "node:crypto";
 import {
+  appendFileSync,
+  closeSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
+  openSync,
   readdirSync,
   readFileSync,
   renameSync,
   rmSync,
+  statSync,
+  truncateSync,
   writeFileSync,
+  writeSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -22,11 +30,22 @@ import {
   UNREADABLE_STORE_FILE,
   accountFolder,
   itemPath,
+  partialFile,
   removalFolder,
   videoFile,
 } from "@/lib/downloads/files";
 import type { DownloadDisk } from "@/lib/downloads/disk";
-import { DownloadEvent, EMPTY_STORE, reduce, serializeStore } from "@/lib/downloads/model";
+import {
+  DownloadEvent,
+  EMPTY_STORE,
+  PIECE_BYTES,
+  SPACE_RESERVE_BYTES,
+  piecesNeed,
+  reduce,
+  serializeStore,
+  spaceToFree,
+} from "@/lib/downloads/model";
+import { sortedBy } from "@/lib/sorted-by";
 import type { Delivery, DownloadStore, FileId, NewDownload } from "@/lib/downloads/model";
 import { NodeDisk, NodeRoot } from "@/lib/downloads/node-disk";
 import { markSignedOut, prepareDownloads } from "@/lib/downloads/storage";
@@ -34,6 +53,7 @@ import { markSignedOut, prepareDownloads } from "@/lib/downloads/storage";
 import { DownloadEngine } from "./download-engine";
 import type { EnginePlatform } from "./download-engine";
 import { readyMediaService } from "./ready-media-service";
+import type { ReadyMediaService } from "./ready-media-service";
 
 type ListPage = Awaited<ReturnType<PlatformSdk["core"]["downloads"]["list"]>>;
 
@@ -79,6 +99,11 @@ class FakeCore implements EnginePlatform {
   online = true;
   /** What it answers every remove with once it refuses them for good; null takes them. */
   refusal: Error | null = null;
+  /** The revision and quality of the file its download tickets are for. */
+  revision = "r1";
+  quality: "standard" | "high" = "standard";
+  /** How long its download tickets last. */
+  ticketMs = 3_600_000;
   #page: ListPage = { page: [], isDone: true, continueCursor: "" };
   readonly #listeners = new Set<() => void>();
 
@@ -146,12 +171,12 @@ class FakeCore implements EnginePlatform {
         this.serves
           ? Promise.resolve({
               state: "available",
-              revision: "r1",
-              quality: "standard",
+              revision: this.revision,
+              quality: this.quality,
               bytes: 900_000,
               resource: { kind: item.kind, id: item.id },
               ticket: "download-ticket",
-              expiresAt: Date.now() + 3_600_000,
+              expiresAt: Date.now() + this.ticketMs,
             } as const)
           : Promise.reject(new Error("This core fetches no ticket.")),
     },
@@ -185,6 +210,8 @@ const delivery: Delivery = {
   subtitles: [],
 };
 
+const source = { quality: "standard", etag: '"e1"' };
+
 const newDownload = (id: FileId): NewDownload => ({
   id,
   titleId: asTitleId(`title-${id}`),
@@ -201,7 +228,7 @@ const readyStore = (ids: ReadonlyArray<FileId>): DownloadStore =>
       [
         DownloadEvent.Added({ download: newDownload(id), at: index + 1 }),
         DownloadEvent.Confirmed({ id }),
-        DownloadEvent.Delivering({ id, delivery, revision: "r1", ticketExpiresAt: 0 }),
+        DownloadEvent.Delivering({ id, delivery, revision: "r1", source, receivedBytes: 0 }),
         DownloadEvent.Finished({ id }),
       ].reduce(reduce, store),
     EMPTY_STORE,
@@ -239,6 +266,53 @@ const settle = (): Promise<void> =>
   new Promise((resolve) => {
     setTimeout(resolve, 20);
   });
+
+/** A video a little over two pieces long, which ends partway through its third. */
+const SIZE = 2 * PIECE_BYTES + 12 * 1024 ** 2 + 345;
+
+/** The kept bytes a transfer's first request asks for again. */
+const OVERLAP = 64 * 1024;
+
+const video = randomBytes(SIZE);
+
+/** What a server was asked for its video: each request's range, and the body bytes it sent. */
+interface Asked {
+  readonly ranges: ReadonlyArray<string | null>;
+  readonly bytes: number;
+}
+
+/** The video requests `service` got from the `from`th on. */
+const since = (service: ReadyMediaService, from: number): Asked => {
+  const asked = service.requests.slice(from).filter((request) => request.method === "GET");
+
+  return {
+    ranges: asked.map((request) => request.range),
+    bytes: asked.reduce((total, request) => total + request.bytes, 0),
+  };
+};
+
+/** Kills the app: nothing more reaches the disk, and no transfer of it lands. */
+const kill = (engine: DownloadEngine, disk: NodeDisk): void => {
+  disk.killAt(1);
+  engine.dispose();
+};
+
+const ready = (engine: DownloadEngine): Promise<void> =>
+  vi.waitFor(() => expect(listed(engine)).toStrictEqual([`${dune}:ready`]), {
+    timeout: 20_000,
+  });
+
+/** Leaves `free` bytes free on `disk` beyond the reserve every download keeps. */
+const leaveFree = (disk: NodeDisk, free: number): void => {
+  disk.capacity = disk.capacity - disk.freeBytes() + SPACE_RESERVE_BYTES + free;
+};
+
+/** Free space around what a download with `saved` of `size` needs, beside the reserve. */
+const bands = (size: number, saved: number): ReadonlyArray<number> => {
+  const left = size - saved;
+
+  return [left - 1024 ** 2, left + 1024 ** 2, left + PIECE_BYTES + 1024 ** 2, 2 * left + 1024 ** 2];
+};
 
 describe("DownloadEngine", () => {
   let root = "";
@@ -454,7 +528,13 @@ describe("DownloadEngine", () => {
     const stopped = [
       DownloadEvent.Added({ download: newDownload(arrival), at: 9 }),
       DownloadEvent.Confirmed({ id: arrival }),
-      DownloadEvent.Delivering({ id: arrival, delivery, revision: "r1", ticketExpiresAt: 0 }),
+      DownloadEvent.Delivering({
+        id: arrival,
+        delivery,
+        revision: "r1",
+        source,
+        receivedBytes: 0,
+      }),
     ].reduce(reduce, readyStore([dune]));
 
     writeFileSync(join(root, STORE_FILE), serializeStore(stopped));
@@ -1305,14 +1385,14 @@ describe("DownloadEngine", () => {
     it("tells it nothing while the app is in the background, and again once it comes back", async () => {
       const engine = await removedOffline();
 
-      engine.setForeground(false);
+      engine.setPresence("background");
       core.online = true;
       await vi.advanceTimersByTimeAsync(600_000);
 
       expect(core.calls).toStrictEqual([`remove:${arrival}`]);
       expect(vi.getTimerCount()).toBe(0);
 
-      engine.setForeground(true);
+      engine.setPresence("front");
       await vi.advanceTimersByTimeAsync(0);
 
       expect(core.calls).toStrictEqual([`remove:${arrival}`, `remove:${arrival}`]);
@@ -1441,6 +1521,752 @@ describe("DownloadEngine", () => {
         }
       },
     );
+  });
+
+  /** An engine over `root` downloading from `service`, on the network and started. */
+  const relaunched = (
+    service: ReadyMediaService,
+    disk: NodeDisk = new NodeDisk(root),
+  ): DownloadEngine => {
+    const engine = launch(disk, service.url);
+
+    engine.setNetwork({ connected: true, wifi: true });
+    engine.start();
+
+    return engine;
+  };
+
+  const videoOf = (id: FileId): Buffer => readFileSync(join(root, itemPath(id, videoFile("mp4"))));
+
+  const partialPath = (): string => join(root, itemPath(dune, partialFile("mp4")));
+
+  /** What a run on main or a kill left: `dune` downloading `container`, `received` bytes shown. */
+  const keepDownloading = (container: "mp4" | "mov", received: number): void => {
+    const store = [
+      DownloadEvent.Added({ download: newDownload(dune), at: 1 }),
+      DownloadEvent.Confirmed({ id: dune }),
+      DownloadEvent.Delivering({
+        id: dune,
+        delivery: { ...delivery, container, sizeBytes: SIZE },
+        revision: "r1",
+        source: { quality: "standard", etag: '"v1"' },
+        receivedBytes: 0,
+      }),
+      DownloadEvent.Received({ id: dune, bytes: received }),
+    ].reduce(reduce, EMPTY_STORE);
+
+    mkdirSync(join(root, dune), { recursive: true });
+    writeFileSync(join(root, STORE_FILE), serializeStore(store));
+  };
+
+  /** `dune` with the first `kept` bytes of `video` saved by an earlier run. */
+  const keptBefore = (kept: number): void => {
+    keepDownloading("mp4", kept);
+
+    if (kept > 0) writeFileSync(partialPath(), video.subarray(0, kept));
+  };
+
+  /** Whether the requests still open, after the bytes the partial file holds, reach the end. */
+  const restInFlight = (service: ReadyMediaService, size: number = SIZE): boolean => {
+    const open = service.requests
+      .filter((request) => request.method === "GET" && request.ended === null)
+      .flatMap((request) => {
+        const range = /^bytes=(?<from>\d+)-(?<to>\d+)$/u.exec(request.range ?? "")?.groups;
+
+        return range === undefined
+          ? []
+          : [{ from: Number(range["from"]), to: Number(range["to"]) }];
+      });
+
+    const saved = existsSync(partialPath()) ? statSync(partialPath()).size : 0;
+
+    const reached = sortedBy(open, (left, right) => left.from - right.from).reduce(
+      (cursor, range) => (range.from <= cursor ? Math.max(cursor, range.to + 1) : cursor),
+      saved,
+    );
+
+    return reached >= size;
+  };
+
+  describe("going on with an interrupted transfer", () => {
+    let media: ReadyMediaService | null = null;
+
+    afterEach(() => {
+      media?.close();
+      media = null;
+    });
+
+    /** A media service serving `video`, and an engine downloading `dune` from it. */
+    const downloading = async (
+      disk: NodeDisk = new NodeDisk(root),
+    ): Promise<{ readonly service: ReadyMediaService; readonly engine: DownloadEngine }> => {
+      const service = await readyMediaService(video);
+
+      media = service;
+      core.serves = true;
+
+      const engine = relaunched(service, disk);
+
+      engine.add(newDownload(dune));
+
+      return { service, engine };
+    };
+
+    /** Kills a download partway, at byte `offset` of its first run, and answers what it kept. */
+    const killedAt = async (
+      offset: number,
+    ): Promise<{ readonly service: ReadyMediaService; readonly after: number }> => {
+      const disk = new NodeDisk(root);
+      const { service, engine } = await downloading(disk);
+
+      await service.holdAt(offset);
+      kill(engine, disk);
+      service.release();
+      await settle();
+
+      return { service, after: service.requests.length };
+    };
+
+    it.each([5 * 1024 ** 2, PIECE_BYTES + 7 * 1024 ** 2, 2 * PIECE_BYTES + 3 * 1024 ** 2])(
+      "asks the server only for what a kill at byte %i left out, and ends with the whole file",
+      async (offset) => {
+        const { service, after } = await killedAt(offset);
+        const kept = Math.floor(offset / PIECE_BYTES) * PIECE_BYTES;
+
+        expect(existsSync(partialPath()) ? statSync(partialPath()).size : 0).toBe(kept);
+        expect(listed(launch())).toStrictEqual([`${dune}:queued`]);
+
+        const engine = relaunched(service);
+
+        await ready(engine);
+
+        const asked = since(service, after);
+        const from = kept === 0 ? 0 : kept - OVERLAP;
+
+        expect(asked.ranges[0]).toBe(
+          `bytes=${String(from)}-${String(Math.min(SIZE, kept + PIECE_BYTES) - 1)}`,
+        );
+        expect(asked.bytes).toBe(SIZE - from);
+        expect(videoOf(dune).equals(video)).toBe(true);
+        expect(existsSync(partialPath())).toBe(false);
+      },
+    );
+
+    it("goes on after a kill partway through joining a piece", async () => {
+      const disk = new NodeDisk(root);
+      const { service, engine } = await downloading(disk);
+
+      await service.holdAt(2 * PIECE_BYTES - 1);
+      // The second piece lands; its third append is cut short by the kill.
+      disk.killAt(3);
+      service.release();
+      await vi.waitFor(() => expect(disk.dead).toBe(true));
+      engine.dispose();
+      await settle();
+
+      const kept = statSync(partialPath()).size;
+
+      expect(kept).toBeGreaterThan(PIECE_BYTES);
+      expect(kept).toBeLessThan(2 * PIECE_BYTES);
+
+      const after = service.requests.length;
+      const next = relaunched(service);
+
+      await ready(next);
+
+      expect(since(service, after).ranges[0]?.startsWith(`bytes=${String(kept - OVERLAP)}-`)).toBe(
+        true,
+      );
+      expect(videoOf(dune).equals(video)).toBe(true);
+    });
+
+    it.each([
+      [
+        "the file's revision changed",
+        (): void => {
+          core.revision = "r2";
+        },
+      ],
+      [
+        "the person's download quality changed",
+        (): void => {
+          core.quality = "high";
+        },
+      ],
+      ["the server's file changed", (): void => media?.serve(randomBytes(SIZE))],
+    ] as const)("starts over from the first byte when %s", async (_change, change) => {
+      const { service, after } = await killedAt(PIECE_BYTES + 1024);
+
+      change();
+      await ready(relaunched(service));
+
+      const asked = since(service, after);
+
+      expect(asked.ranges[0]).toBe(`bytes=0-${String(PIECE_BYTES - 1)}`);
+      expect(asked.bytes).toBe(SIZE);
+      expect(videoOf(dune).length).toBe(SIZE);
+    });
+
+    it("drops what it kept when the server's file changes between two pieces, and ends with the new file", async () => {
+      const { service, engine } = await downloading();
+      const changed = randomBytes(SIZE + 1_000);
+
+      await service.holdAt(PIECE_BYTES + 1024);
+      service.serve(changed);
+      service.release();
+      await ready(engine);
+
+      expect(videoOf(dune).equals(changed)).toBe(true);
+    });
+
+    it("keeps none of the bytes of a download removed partway, and starts it over when added again", async () => {
+      const { service, engine } = await downloading();
+
+      await service.holdAt(PIECE_BYTES + 1024);
+      const held = service.requests.at(-1);
+
+      await engine.remove(dune);
+      service.release();
+
+      // The removal hangs up on the piece in flight, so the server never finishes sending it.
+      await vi.waitFor(() => expect(held?.ended).not.toBeNull());
+      expect(held?.ended).toBe("cut");
+      await settle();
+
+      expect(
+        everythingUnder(root).filter((path) => /piece-|\.part$|video\./u.test(path)),
+      ).toStrictEqual([]);
+
+      const after = service.requests.length;
+
+      engine.add(newDownload(dune));
+      await ready(engine);
+
+      expect(since(service, after).ranges[0]).toBe(`bytes=0-${String(PIECE_BYTES - 1)}`);
+      expect(videoOf(dune).equals(video)).toBe(true);
+    });
+
+    it("keeps none of the bytes of a transfer a sign-out stopped, and starts over after signing in again", async () => {
+      const { service, engine } = await downloading();
+
+      await service.holdAt(PIECE_BYTES + 1024);
+      await engine.signOut();
+      engine.dispose();
+      service.release();
+      await settle();
+
+      expect(
+        everythingUnder(root).filter((path) => /piece-|\.part$|video\./u.test(path)),
+      ).toStrictEqual([]);
+
+      const after = service.requests.length;
+      const back = relaunched(service);
+
+      back.add(newDownload(dune));
+
+      await ready(back);
+
+      expect(since(service, after).ranges[0]).toBe(`bytes=0-${String(PIECE_BYTES - 1)}`);
+      expect(videoOf(dune).equals(video)).toBe(true);
+    });
+
+    it("shows the bytes its partial file kept from the moment it lists a download a kill stopped", () => {
+      keepDownloading("mp4", 52_000_000);
+      writeFileSync(partialPath(), Buffer.alloc(33_500_000));
+
+      expect(launch().getSnapshot().store.downloads[0]).toMatchObject({
+        phase: "queued",
+        receivedBytes: 33_500_000,
+      });
+    });
+
+    it("deletes a partial file of the container the server no longer serves", async () => {
+      keepDownloading("mov", 10_000_000);
+      writeFileSync(join(root, itemPath(dune, partialFile("mov"))), Buffer.alloc(10_000_000));
+      const service = await readyMediaService(video);
+
+      media = service;
+      core.serves = true;
+      await ready(relaunched(service));
+
+      expect(existsSync(join(root, itemPath(dune, partialFile("mov"))))).toBe(false);
+      expect(videoOf(dune).equals(video)).toBe(true);
+    });
+
+    it("lands the whole file as the partial file by a rename when it starts out of the front", async () => {
+      const disk = new NodeDisk(root);
+      const service = await readyMediaService(video);
+
+      media = service;
+      core.serves = true;
+      disk.capacity = SPACE_RESERVE_BYTES + SIZE + 2 * 1024 ** 2;
+
+      const engine = launch(disk, service.url);
+
+      engine.setNetwork({ connected: true, wifi: true });
+      engine.setPresence("background");
+      engine.start();
+      engine.add(newDownload(dune));
+      await ready(engine);
+
+      expect(since(service, 0).ranges).toStrictEqual([`bytes=0-${String(SIZE - 1)}`]);
+      expect(disk.peakBytes).toBeLessThan(SIZE + 1024 ** 2);
+      expect(videoOf(dune).equals(video)).toBe(true);
+    });
+
+    /**
+     * How the app leaves the front: a `glance` covers it (Control Center, a banner) and stops
+     * there; a `leave` covers it and goes on to the background; or a kill leaves it to be
+     * `relaunched into the background`.
+     */
+    const LEAVES = ["glance", "leave", "relaunched into the background"] as const;
+
+    type Leave = (typeof LEAVES)[number];
+
+    /** A file smaller than one piece. */
+    const SMALL = 10 * 1024 ** 2 + 123;
+
+    const grid = [
+      ...[0, PIECE_BYTES, 2 * PIECE_BYTES].flatMap((kept) =>
+        bands(SIZE, kept).flatMap((free) =>
+          LEAVES.map((leave) => [SIZE, kept, free, leave, "a piece"] as const),
+        ),
+      ),
+      ...bands(SMALL, 0).flatMap((free) =>
+        LEAVES.map((leave) => [SMALL, 0, free, leave, "a piece"] as const),
+      ),
+      ...bands(SIZE, PIECE_BYTES).flatMap((free) =>
+        (["glance", "leave"] as const).map((leave) => [SIZE, 0, free, leave, "a join"] as const),
+      ),
+    ];
+
+    it.each(grid)(
+      "out of the front, keeps a request in flight for all that is left wherever main's download would run, and a glance loses nothing (%i bytes, %i saved, %i free, %s, during %s)",
+      async (size, kept, free, leave: Leave, during) => {
+        keptBefore(kept);
+        const disk = new NodeDisk(root);
+        const service = await readyMediaService(video.subarray(0, size));
+
+        media = service;
+        core.serves = true;
+
+        const relaunch = leave === "relaunched into the background";
+        const reached = service.holdAt(during === "a join" ? 2 * PIECE_BYTES + 1024 : kept + 1024);
+        const engine = launch(disk, service.url);
+
+        const away = (): void => {
+          engine.setPresence("inactive");
+
+          if (leave === "leave") engine.setPresence("background");
+        };
+
+        if (during === "a piece") {
+          leaveFree(disk, free);
+        } else {
+          // Inside the join of the second piece, with one piece saved.
+          disk.afterAppend = () => {
+            disk.afterAppend = null;
+            leaveFree(disk, free);
+            away();
+          };
+        }
+
+        engine.setNetwork({ connected: true, wifi: true });
+
+        if (relaunch) engine.setPresence("background");
+        engine.start();
+
+        const short = (): boolean => listed(engine)[0] === `${dune}:noSpace`;
+
+        if (during === "a piece") {
+          await vi.waitFor(() =>
+            expect(short() || service.requests.some((request) => request.method === "GET")).toBe(
+              true,
+            ),
+          );
+
+          // Short of space at the start only where no way fits: in front, pieces; out of it,
+          // the whole file.
+          if (short()) {
+            expect(free < (relaunch ? size - kept : piecesNeed(kept, size))).toBe(true);
+
+            return;
+          }
+
+          if (!relaunch) {
+            await reached;
+            away();
+          }
+        } else {
+          await vi.waitFor(() => expect(disk.afterAppend).toBeNull(), { timeout: 5_000 });
+        }
+
+        const saved = during === "a join" ? PIECE_BYTES : kept;
+        const left = size - saved;
+        const lossless = saved === 0 ? free >= left : free >= 2 * left;
+        const inFlight = (): boolean => restInFlight(service, size);
+
+        if (leave === "glance") {
+          if (lossless) {
+            await vi.waitFor(() => expect(inFlight()).toBe(true), { timeout: 3_000 });
+          } else if (saved > 0) {
+            await settle();
+
+            expect(service.requests.filter((request) => request.ended === "cut")).toStrictEqual([]);
+            expect(statSync(partialPath()).size).toBeGreaterThanOrEqual(saved);
+          }
+
+          return;
+        }
+
+        // Main saves nothing, so it runs wherever the whole file fits beside what is free and
+        // saved; this rule asks no more out of the front, and one piece more after a start in front.
+        const allowance = relaunch ? 0 : PIECE_BYTES;
+
+        if (free + saved >= size + allowance) {
+          await vi.waitFor(() => expect(inFlight()).toBe(true), { timeout: 3_000 });
+        } else if (free + saved >= size) {
+          await vi.waitFor(() => expect(short() || inFlight()).toBe(true), { timeout: 3_000 });
+        }
+      },
+    );
+
+    it("keeps its saved bytes through a glance when the rest beside its copy would not fit, and gives them up only in the background", async () => {
+      keptBefore(PIECE_BYTES);
+      const disk = new NodeDisk(root);
+      const service = await readyMediaService(video);
+
+      media = service;
+      core.serves = true;
+      leaveFree(disk, piecesNeed(PIECE_BYTES, SIZE) + 1024 ** 2);
+
+      const engine = relaunched(service, disk);
+
+      await service.holdAt(PIECE_BYTES + 1024);
+      engine.setPresence("inactive");
+      await settle();
+      engine.setPresence("front");
+      await settle();
+
+      expect(since(service, 0).ranges).toHaveLength(1);
+      expect(service.requests.filter((request) => request.ended === "cut")).toStrictEqual([]);
+      expect(statSync(partialPath()).size).toBe(PIECE_BYTES);
+
+      engine.setPresence("inactive");
+      engine.setPresence("background");
+      await vi.waitFor(() =>
+        expect(since(service, 0).ranges.at(-1)).toBe(`bytes=0-${String(SIZE - 1)}`),
+      );
+      service.release();
+      await ready(engine);
+
+      expect(videoOf(dune).equals(video)).toBe(true);
+    });
+
+    it.each([
+      [
+        "the rest beside its copy fits",
+        4 * SIZE,
+        `bytes=${String(2 * PIECE_BYTES)}-${String(SIZE - 1)}`,
+      ],
+      ["only the whole file fits", SIZE, `bytes=0-${String(SIZE - 1)}`],
+    ] as const)(
+      "asks at once as the app leaves while a piece joins, when %s",
+      async (_room, free, range) => {
+        const disk = new NodeDisk(root);
+        const { engine } = await downloading(disk);
+        let atLeave: ReadonlyArray<string> = [];
+
+        disk.afterAppend = () => {
+          disk.afterAppend = null;
+          leaveFree(disk, free);
+          engine.setPresence("inactive");
+          engine.setPresence("background");
+          atLeave = [...disk.ranges];
+        };
+
+        await ready(engine);
+
+        expect(atLeave.at(-1)).toBe(range);
+        expect(disk.ranges).toStrictEqual([
+          `bytes=0-${String(PIECE_BYTES - 1)}`,
+          `bytes=${String(PIECE_BYTES)}-${String(2 * PIECE_BYTES - 1)}`,
+          range,
+        ]);
+        expect(videoOf(dune).equals(video)).toBe(true);
+      },
+    );
+
+    it("asks for the rest as the app leaves in the last minute of its ticket", async () => {
+      core.ticketMs = 59_000;
+      const { service, engine } = await downloading();
+
+      await service.holdAt(PIECE_BYTES + 1024);
+      engine.setPresence("inactive");
+
+      await vi.waitFor(() =>
+        expect(since(service, 0).ranges.at(-1)).toBe(
+          `bytes=${String(2 * PIECE_BYTES)}-${String(SIZE - 1)}`,
+        ),
+      );
+    });
+
+    it("checks the space for pieces when the app comes back before its first request out of the front", async () => {
+      const disk = new NodeDisk(root);
+      const service = await readyMediaService(video);
+
+      media = service;
+      core.serves = true;
+      leaveFree(disk, SIZE + 1024 ** 2);
+
+      const engine = launch(disk, service.url);
+      let back = false;
+
+      // Back in front once its start was checked out of the front, before it asks for a byte.
+      engine.subscribe(() => {
+        if (!back && listed(engine)[0] === `${dune}:downloading`) {
+          back = true;
+          engine.setPresence("front");
+        }
+      });
+      engine.setNetwork({ connected: true, wifi: true });
+      engine.setPresence("background");
+      engine.start();
+      engine.add(newDownload(dune));
+      await vi.waitFor(() => expect(listed(engine)).toStrictEqual([`${dune}:noSpace`]));
+
+      expect(back).toBe(true);
+      expect(since(service, 0).ranges).toStrictEqual([]);
+    });
+
+    it("gives up the first piece for the whole file in one request when it leaves with nothing saved", async () => {
+      const disk = new NodeDisk(root);
+      const { service, engine } = await downloading(disk);
+
+      await service.holdAt(1024);
+      const first = service.requests.at(-1);
+
+      // Room for the file once, not for the rest beside its copy.
+      leaveFree(disk, SIZE + 1024 ** 2);
+      engine.setPresence("background");
+      await vi.waitFor(() => expect(first?.ended).toBe("cut"));
+
+      expect(since(service, 0).ranges.at(-1)).toBe(`bytes=0-${String(SIZE - 1)}`);
+
+      service.release();
+      await ready(engine);
+
+      expect(disk.peakBytes).toBeLessThan(SIZE + 2 * 1024 ** 2);
+      expect(videoOf(dune).equals(video)).toBe(true);
+    });
+
+    it("gives up the saved bytes for the whole file when it leaves without room for the rest beside its copy", async () => {
+      keptBefore(PIECE_BYTES);
+      const disk = new NodeDisk(root);
+      const service = await readyMediaService(video);
+
+      media = service;
+      core.serves = true;
+      leaveFree(disk, piecesNeed(PIECE_BYTES, SIZE) + 1024 ** 2);
+
+      const engine = relaunched(service, disk);
+
+      await service.holdAt(PIECE_BYTES + 1024);
+      engine.setPresence("background");
+      await vi.waitFor(() =>
+        expect(since(service, 0).ranges.at(-1)).toBe(`bytes=0-${String(SIZE - 1)}`),
+      );
+
+      expect(existsSync(partialPath())).toBe(false);
+
+      service.release();
+      await ready(engine);
+
+      expect(videoOf(dune).equals(video)).toBe(true);
+    });
+
+    it("gives up the saved bytes for the whole file when relaunched out of the front without room for the rest beside its copy", async () => {
+      keptBefore(PIECE_BYTES);
+      const disk = new NodeDisk(root);
+      const service = await readyMediaService(video);
+
+      media = service;
+      core.serves = true;
+      leaveFree(disk, SIZE - PIECE_BYTES + 1024 ** 2);
+
+      const engine = launch(disk, service.url);
+
+      engine.setNetwork({ connected: true, wifi: true });
+      engine.setPresence("background");
+      engine.start();
+      await ready(engine);
+
+      expect(since(service, 0).ranges).toStrictEqual([`bytes=0-${String(SIZE - 1)}`]);
+      expect(videoOf(dune).equals(video)).toBe(true);
+    });
+
+    it.each([0, PIECE_BYTES])(
+      "names the free space that lets Retry go on (%i saved)",
+      async (kept) => {
+        keptBefore(kept);
+        const disk = new NodeDisk(root);
+        const service = await readyMediaService(video);
+
+        media = service;
+        core.serves = true;
+        leaveFree(disk, SIZE - kept);
+
+        const engine = relaunched(service, disk);
+
+        await vi.waitFor(() => expect(listed(engine)).toStrictEqual([`${dune}:noSpace`]));
+
+        const [stopped] = engine.getSnapshot().store.downloads;
+        const asked = stopped === undefined ? 0 : spaceToFree(stopped, disk.freeBytes());
+
+        expect(asked).toBeGreaterThan(0);
+
+        // 64 KiB short of it is still short (the index's own few bytes move with each save);
+        // all of it lets Retry go on.
+        disk.capacity += asked - 64 * 1024;
+        engine.retry(dune);
+        await vi.waitFor(() => expect(listed(engine)).toStrictEqual([`${dune}:noSpace`]));
+
+        disk.capacity += 64 * 1024;
+        engine.retry(dune);
+        await ready(engine);
+
+        expect(videoOf(dune).equals(video)).toBe(true);
+      },
+    );
+
+    it("shows no bytes for a download that expires partway, then or after a relaunch", async () => {
+      const { service, engine } = await downloading();
+
+      await service.holdAt(PIECE_BYTES + 1024);
+      core.states([{ item: { kind: "file", id: dune }, state: "expired", because: "access" }]);
+      await vi.waitFor(() => expect(listed(engine)).toStrictEqual([`${dune}:expired`]));
+      service.release();
+      await settle();
+
+      expect(engine.getSnapshot().store.downloads[0]?.receivedBytes).toBe(0);
+
+      engine.dispose();
+
+      expect(launch().getSnapshot().store.downloads[0]?.receivedBytes).toBe(0);
+    });
+
+    it("says it needs more space before asking for a byte when even pieces would not fit", async () => {
+      const disk = new NodeDisk(root);
+
+      disk.capacity = SPACE_RESERVE_BYTES + SIZE + PIECE_BYTES / 2;
+
+      const { service, engine } = await downloading(disk);
+
+      await vi.waitFor(() => expect(listed(engine)).toStrictEqual([`${dune}:noSpace`]));
+
+      expect(since(service, 0).ranges).toStrictEqual([]);
+    });
+
+    it("takes the whole file from a server that answers without the range", async () => {
+      const { service, after } = await killedAt(PIECE_BYTES + 1024);
+
+      service.ignoreRanges();
+      await ready(relaunched(service));
+
+      const asked = since(service, after);
+
+      expect(asked.ranges).toStrictEqual([
+        `bytes=${String(PIECE_BYTES - OVERLAP)}-${String(2 * PIECE_BYTES - 1)}`,
+      ]);
+      expect(asked.bytes).toBe(SIZE);
+      expect(videoOf(dune).equals(video)).toBe(true);
+    });
+
+    it("goes on from a partial file a crash cut short", async () => {
+      const { service, after } = await killedAt(2 * PIECE_BYTES + 1024);
+      const cut = PIECE_BYTES + 5_000_000;
+
+      truncateSync(partialPath(), cut);
+      await ready(relaunched(service));
+
+      const asked = since(service, after);
+
+      expect(asked.ranges[0]?.startsWith(`bytes=${String(cut - OVERLAP)}-`)).toBe(true);
+      expect(asked.bytes).toBe(SIZE - cut + OVERLAP);
+      expect(videoOf(dune).equals(video)).toBe(true);
+    });
+
+    it.each([
+      [
+        "whose last bytes differ from the server's",
+        1,
+        (path: string) => {
+          const descriptor = openSync(path, "r+");
+
+          writeSync(descriptor, Buffer.from("garbage!"), 0, 8, statSync(path).size - 100);
+          closeSync(descriptor);
+        },
+      ],
+      ["longer than the file", 0, (path: string) => appendFileSync(path, randomBytes(SIZE))],
+    ] as const)("starts over from a partial file %s", async (_how, restart, corrupt) => {
+      const { service, after } = await killedAt(2 * PIECE_BYTES + 1024);
+
+      corrupt(partialPath());
+      await ready(relaunched(service));
+
+      expect(since(service, after).ranges[restart]).toBe(`bytes=0-${String(PIECE_BYTES - 1)}`);
+      expect(videoOf(dune).equals(video)).toBe(true);
+    });
+
+    it("asks for the rest of the file in one request once the app leaves the front with bytes saved", async () => {
+      const { service, engine } = await downloading();
+
+      await service.holdAt(PIECE_BYTES + 1024);
+      engine.setPresence("background");
+
+      // The rest is asked for while the second piece is still in flight.
+      await vi.waitFor(() => expect(since(service, 0).ranges).toHaveLength(3));
+      service.release();
+      await ready(engine);
+
+      expect(since(service, 0).ranges).toStrictEqual([
+        `bytes=0-${String(PIECE_BYTES - 1)}`,
+        `bytes=${String(PIECE_BYTES)}-${String(2 * PIECE_BYTES - 1)}`,
+        `bytes=${String(2 * PIECE_BYTES)}-${String(SIZE - 1)}`,
+      ]);
+      expect(videoOf(dune).equals(video)).toBe(true);
+    });
+
+    it("goes on from the bytes kept after a Wi-Fi Only pause outlasting its ticket", async () => {
+      core.ticketMs = 30_000;
+      const { service, engine } = await downloading();
+
+      engine.setSettings({ wifiOnly: true });
+      await service.holdAt(PIECE_BYTES + 1024 ** 2);
+      await vi.waitFor(() =>
+        expect(engine.getSnapshot().store.downloads[0]?.receivedBytes).toBeGreaterThan(PIECE_BYTES),
+      );
+      engine.setNetwork({ connected: true, wifi: false });
+      await vi.waitFor(() => expect(listed(engine)).toStrictEqual([`${dune}:waitingForWifi`]));
+      await vi.waitFor(() =>
+        expect(engine.getSnapshot().store.downloads[0]?.receivedBytes).toBe(PIECE_BYTES),
+      );
+      service.release();
+
+      const after = service.requests.length;
+      const tickets = new Set(service.requests.map((request) => request.ticket));
+
+      engine.setNetwork({ connected: true, wifi: true });
+      await ready(engine);
+
+      const resumed = service.requests.slice(after);
+
+      expect(resumed[1]?.range).toBe(
+        `bytes=${String(PIECE_BYTES - OVERLAP)}-${String(2 * PIECE_BYTES - 1)}`,
+      );
+      expect(resumed.some((request) => tickets.has(request.ticket))).toBe(false);
+      expect(videoOf(dune).equals(video)).toBe(true);
+    });
   });
 
   describe("backups and signing out", () => {
