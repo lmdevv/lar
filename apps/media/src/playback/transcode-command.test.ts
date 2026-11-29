@@ -388,7 +388,7 @@ describe("hlsCommandArgs", () => {
       "-bufsize",
       "16000000",
     ]);
-    expect(after(args, "-force_key_frames")).toBe("1.399000,3.399000");
+    expect(after(args, "-force_key_frames")).toBe("0.000000,3.400000");
   });
 
   it.each<OutputCodec>(["h264", "hevc", "av1"])(
@@ -1089,32 +1089,43 @@ describe("hlsCommandArgs", () => {
 
       expect(
         args.slice(args.indexOf("-c:v"), args.indexOf("-map", args.indexOf("-c:v"))),
-      ).toStrictEqual(["-c:v", ...encoder, "-force_key_frames", "1.399000,3.399000"]);
+      ).toStrictEqual(["-c:v", ...encoder, "-force_key_frames", "0.000000,3.400000"]);
     },
   );
 
-  it("forces each keyframe a millisecond before its planned start, and none before the file", () => {
-    // A Matroska source's first picture at 1/24 s reads 0.042; its frames reach the encoder on the
-    // 1/24 grid, at 0.0417 and 1.0417, under the planned starts.
-    const args = hlsCommandArgs({
+  it("forces a run's keyframes on the slots that open its segments, and seeks where those slots begin", () => {
+    // A Matroska source's first picture at 1/24 s reads 0.042; ffmpeg hands the encoder its frames
+    // on the 1/24 grid, at 0.0417 and 1.0417, under the planned starts.
+    const late = {
       ...command(AudioPlan.Copy({ index: 1 }), "aac"),
       sourceStart: 0.042,
       from: 0.042,
       segmentStarts: [0.042, 1.042, 2.042, 4.042],
-      video: encode("software", { output: "av1" }),
-    });
+      video: encode("software", { output: "av1", frameRate: 24 }),
+    };
 
-    expect(after(args, "-force_key_frames")).toBe("0.041000,1.041000,2.041000,4.041000");
+    expect(after(hlsCommandArgs(late), "-force_key_frames")).toBe(
+      "0.000000,1.041666,2.041666,4.041666",
+    );
 
-    const fromZero = hlsCommandArgs({
+    // Started at 4.042, the run keeps frames from half a slot before slot 97, 4.0417.
+    const resumed = hlsCommandArgs({ ...late, from: 4.042, segmentStarts: [4.042, 8.042] });
+
+    expect(after(resumed, "-ss")).toBe("3.978833");
+    expect(after(resumed, "-force_key_frames")).toBe("4.041666,8.041666");
+
+    // At 59.94 fps a frame ends 0.68 ms under 16 s: the segment opens on the next, 16.016, which
+    // a run started there keeps first.
+    const ntsc = hlsCommandArgs({
       ...command(AudioPlan.Copy({ index: 1 }), "aac"),
       sourceStart: 0,
-      from: 0,
-      segmentStarts: [0, 1, 2],
-      video: encode("qsv", { output: "hevc" }),
+      from: 16,
+      segmentStarts: [16, 20],
+      video: encode("qsv", { output: "hevc", frameRate: 60_000 / 1001 }),
     });
 
-    expect(after(fromZero, "-force_key_frames")).toBe("0.000000,0.999000,1.999000");
+    expect(after(ntsc, "-ss")).toBe("16.007658");
+    expect(after(ntsc, "-force_key_frames")).toBe("16.000000,20.000000");
   });
 
   it.each<readonly [OutputCodec, "software" | "qsv" | "vaapi", number, ReadonlyArray<string>]>([
@@ -1169,7 +1180,7 @@ describe("hlsCommandArgs", () => {
       "-bufsize",
       "16000000",
       "-force_key_frames",
-      "1.399000,3.399000",
+      "1.400000,3.400000",
       "-map",
       "0:1",
       "-af",

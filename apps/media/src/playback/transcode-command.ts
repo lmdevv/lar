@@ -7,7 +7,8 @@
  * Copies skip the per-fragment `sidx` (`skip_sidx`): without it, the muxer's DASH mode presents
  * each fragment's first sample where the previous fragment's pictures end, which at an open-GOP
  * keyframe is where its leading pictures start: frames before its own time, the time plans use.
- * Transcodes place a keyframe on the first frame at each planned segment start (`KEYFRAME_LEAD`).
+ * Transcodes place a keyframe on the frame that opens each planned segment, and a run that starts
+ * at a segment reads from that frame (`openingOf`).
  * An encode renders its pipeline
  * (`video-render.ts`): the device its GPU stages open, the decoder's flags, one filter graph, and
  * the encoder, each stage on the CPU or a GPU as the plan placed it. HEVC, copied or encoded, is
@@ -78,22 +79,79 @@ export interface Mp4Command {
 const seconds = (value: number): string => value.toFixed(6);
 
 /**
- * How far before a planned segment start its keyframe is forced. ffmpeg forces a keyframe on the
- * first frame whose time, as it hands the frame to the encoder, is at or after the forced time,
- * and the HLS muxer's constant frame rate puts every frame it hands on the grid of the encoder's
- * time base, one frame. A plan's starts are the source's own times, which a millisecond time base
- * (Matroska, an MP4 edit list) holds up to half a millisecond above that grid: a first picture at
- * 1/24 s reads 0.042, the frame it is goes to the encoder at 0.0417, and a keyframe forced at
- * 0.042, 1.042, and on lands on the frame after each, with a second keyframe on the run's second
- * frame. A millisecond earlier catches the frame such a start means, and can catch no other:
- * frames lie further apart than that at any rate, and a fragment that starts up to 5 ms before a
- * planned start is grouped into that start's segment (`groupFragments`).
+ * Half a millisecond: the furthest a time read from a millisecond time base (Matroska, an MP4 edit
+ * list) lies from the time it stands for.
  */
-const KEYFRAME_LEAD = 0.001;
+const MILLISECOND_ROUNDING = 0.0005;
 
-/** The times `-force_key_frames` is given for keyframes at `starts`: each `KEYFRAME_LEAD` early. */
-const keyframeTimes = (starts: ReadonlyArray<number>): string =>
-  starts.map((start) => seconds(Math.max(0, start - KEYFRAME_LEAD))).join(",");
+/** Where the keyframe that opens a planned segment is forced, and where a run started there seeks. */
+interface Opening {
+  /** The time `-force_key_frames` is given. */
+  readonly keyframe: number;
+  /** The time, on the source's timeline, from which a run that starts at the segment keeps frames. */
+  readonly seek: number;
+}
+
+/**
+ * The frame that opens the segment planned at `start` in an encode at `frameRate`: the one rule a
+ * run that reaches the segment and a run started at it both follow, so both open it on the same
+ * picture. The HLS muxer is not variable-rate, so ffmpeg hands the encoder every frame on the grid
+ * of its time base, one frame: a run's first frame on the slot nearest its time (`llrint`), each
+ * later one a slot on. It forces a keyframe on the first frame whose slot is at or after the forced
+ * time, and a seek keeps the frames whose own time is at or after the seek's. The segment opens on
+ * the first slot at or after `start` less half a millisecond, or half a frame where that is less: a
+ * millisecond time base reads a picture up to half a millisecond after its slot (a Matroska picture
+ * at 1/24 s reads 0.042, its slot is 0.0417). The keyframe is forced at that slot's time, to the
+ * microsecond at or under it and never after `start`; a run started at the segment seeks half a
+ * slot before it, so the first frame it keeps is the one ffmpeg places on that slot. That slot lies
+ * at most half a millisecond before `start`, inside the 5 ms by which a fragment that starts early
+ * still counts for its segment (`groupFragments`). With no frame rate known, both are `start`.
+ *
+ * It holds where ffmpeg puts each picture on the same slot in every run. It cannot where a
+ * picture's time lies exactly half a slot off the grid, as a 25 fps Matroska file whose pictures
+ * start 20 ms in has (`llrint` sends the tie to the even slot, so runs that start at different
+ * pictures stamp them a slot apart), or where ffmpeg runs the encoder at another rate than the
+ * plan read (a base rate under the stream's average, which the probe takes as its rate).
+ */
+const openingOf = (start: number, frameRate: number | undefined): Opening => {
+  if (frameRate === undefined || !(frameRate > 0)) return { keyframe: start, seek: start };
+  const slot = 1 / frameRate;
+  // A time a whole number of slots in reads a hair over or under it in floating point.
+  const index = Math.ceil((start - Math.min(MILLISECOND_ROUNDING, slot / 2)) / slot - 1e-9);
+
+  return {
+    keyframe: Math.min(start, Math.floor(index * slot * 1e6) / 1e6),
+    seek: (index - 0.5) * slot,
+  };
+};
+
+/** The rate the encoder of `video` runs at, as the plan read it; none for a copy. */
+const frameRateOf = (video: VideoPlan): number | undefined =>
+  VideoPlan.$is("Encode")(video) ? video.intent.frameRate : undefined;
+
+/**
+ * Whether a run reads the file from its start rather than seeking: its first planned start lies
+ * within a millisecond of the file's.
+ */
+const readsFromStart = (command: EncodeSource): boolean =>
+  command.from - command.sourceStart <= 0.001;
+
+/**
+ * The times `-force_key_frames` is given for the run's planned starts (`openingOf`). A run read
+ * from the file's start opens on its first frame, a keyframe whatever is forced, so its first time
+ * is 0: forced at the first start, a first picture over half a millisecond after its slot (a file
+ * starting 10 ms in at 24 fps) would make the second frame a keyframe too, which SVT-AV1 with its
+ * live options never gives a packet after.
+ */
+const keyframeTimes = (command: EncodeSource): string =>
+  command.segmentStarts
+    .map((start, index) =>
+      index === 0 && readsFromStart(command)
+        ? 0
+        : openingOf(start, frameRateOf(command.video)).keyframe,
+    )
+    .map(seconds)
+    .join(",");
 
 type Encode = Extract<VideoPlan, { readonly _tag: "Encode" }>;
 
@@ -106,8 +164,9 @@ const burnedSubtitle = (pipeline: VideoPipeline) => {
 
 /**
  * Renders an encode's pipeline for this run. An image subtitle is drawn on the finished SDR
- * picture at the output size. After a seek, picture frames earlier than `from` still configure
- * the graph, so trimming them comes first and they skip the rest of the work. ffmpeg appears to
+ * picture at the output size. After a seek, picture frames before where the run reads from
+ * (`openingOf`) still configure the graph, so trimming them comes first and they skip the rest of
+ * the work. ffmpeg appears to
  * repeat the subtitle's current image as it reads packets, so a caption that started earlier
  * survives trimming the subtitle's own frames to shortly before `from`. Untrimmed, memory peaked
  * near 4 GB at 1080p, apparently scaled frames waiting on the overlay. A text subtitle is drawn
@@ -120,7 +179,7 @@ const rendered = (command: EncodeSource, video: Encode): RenderedVideo => {
   return renderVideo(video.pipeline, {
     input: 0,
     stream: command.videoIndex,
-    trimPicture: seeked ? command.from : undefined,
+    trimPicture: seeked ? openingOf(command.from, video.intent.frameRate).seek : undefined,
     trimSubtitle: seeked ? command.from - SUBTITLE_MARGIN : undefined,
     files: command.files,
   });
@@ -176,7 +235,7 @@ const videoArgs = (
         ...sampleEntry(command.video.output.codec),
         ...(command.segmentStarts.length === 0
           ? []
-          : ["-force_key_frames", keyframeTimes(command.segmentStarts)]),
+          : ["-force_key_frames", keyframeTimes(command)]),
       ];
 
 /**
@@ -301,12 +360,13 @@ const runStart = (command: EncodeSource): RunStart => {
       : fromFile;
   }
 
-  const offset = command.from - command.sourceStart;
-
-  if (offset <= 0.001) return fromFile;
+  if (readsFromStart(command)) return fromFile;
 
   return {
-    seek: offset,
+    seek: Math.max(
+      0,
+      openingOf(command.from, frameRateOf(command.video)).seek - command.sourceStart,
+    ),
     audioStartSample: Math.max(fileAudioStart, frameFloor(samplesAt(command.from))),
     dropCopiedAudio:
       command.copiedAudioEnd !== undefined &&
@@ -319,7 +379,8 @@ const runStart = (command: EncodeSource): RunStart => {
 /**
  * Subtitles that started before the seek point are still on screen there, but a seek skips
  * their packets. A run that burns one in after a seek therefore reads the picture and the subtitle
- * together from `SUBTITLE_LEAD` earlier, and the filter graph trims the picture back to `from`;
+ * together from `SUBTITLE_LEAD` earlier, and the filter graph trims the picture back to where a run
+ * started at `from` reads from (`openingOf`);
  * audio keeps its own reading from the seek. Picture and subtitle must share a reading: ffmpeg
  * 8.0.1 loses a subtitle's end of file that arrives before the first picture frame, then waits on
  * that input forever, and a reading of its own can reach the end first. A run from the start reads
@@ -348,7 +409,7 @@ const subtitleReading = (command: EncodeSource) => {
 
   return {
     canvas: canvasArgs(subtitle === undefined ? undefined : statedCanvas(subtitle.codec)),
-    seeked: burning && offset > 0.001,
+    seeked: burning && !readsFromStart(command),
     lead: offset - SUBTITLE_LEAD > 0.001 ? offset - SUBTITLE_LEAD : undefined,
   };
 };

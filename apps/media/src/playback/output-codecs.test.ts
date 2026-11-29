@@ -233,10 +233,10 @@ const addSlowSource = addFile(SLOW_FILE, "testsrc2=s=320x180:r=6:duration=40[out
 
 /**
  * The scene-cut source in Matroska with its first picture a frame in, at 1/24 s, as a B-frame of
- * decode delay puts it: Matroska's milliseconds read 0.042, half a millisecond above the frame,
- * and so do the planned starts after it. Keyframes forced at those times landed on the frame
- * after each, with a second keyframe on the run's second frame, on which SVT-AV1 with its live
- * options never gave a packet.
+ * decode delay puts it: Matroska's milliseconds read 0.042, a third of a millisecond after the
+ * slot ffmpeg hands the encoder the frame on, and so do the planned starts after it. Each segment
+ * must open on the frame at its start, and the AV1 client's stream must start: SVT-AV1 with its
+ * live options gives no packet after a keyframe on a run's second frame.
  */
 const LATE_FILE = "Mpeg Late (2014)/Mpeg Late (2014).mkv";
 
