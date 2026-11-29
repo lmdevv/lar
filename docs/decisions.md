@@ -275,14 +275,17 @@ Old movies' Convex project, its SDK client, and its command registry were delete
   reads the block headers of the first cluster, located from the file's head, and stops at the first
   picture after the keyframe that is not a leading one. It starts from the 64 KiB the index read
   from the file's head, which most often hold those headers, and reads on in 8 KiB chunks, at most 4
-  MiB, for 500 ms or until 1.5 s after the file's opening, whichever comes first. A walk that does
-  not finish counts nothing hidden and the file keeps its copy, so the walk never holds an index
-  past the negotiation's two-second wait when the Cues came in time. The MP4 index times keyframes
-  as ffmpeg's demuxer does, the first picture shown at 0, so an edit that starts between two
-  pictures starts presenting at the later one. A copy's first segment starts at the file's start
-  wherever its first keyframe is, so the playlist lasts the file's duration where the video starts
-  after the sound (by 21 ms in most Matroska files with AAC sound, whose first packet precedes the
-  first picture).
+  MiB and 1,024 element headers, for 500 ms or until 1.5 s after the file's opening, whichever comes
+  first. No size field in the file sizes a read or a loop past those bounds: an integer element
+  longer than 8 bytes is not an integer, and a walk stopped at a bound counts nothing hidden. A walk
+  that does not finish in time counts nothing hidden for that play and the file keeps its copy, so
+  the walk never holds an index past the negotiation's two-second wait when the Cues came in time;
+  it is not cached, and the next play walks the file again. The MP4 index times keyframes as
+  ffmpeg's demuxer does, the first picture shown at 0, so an edit that starts between two pictures
+  starts presenting at the later one. A copy's first segment starts at the file's start wherever its
+  first keyframe is, so the playlist lasts the file's duration where the video starts after the
+  sound (by 21 ms in most Matroska files with AAC sound, whose first packet precedes the first
+  picture).
 - Picture subtitles (PGS, VobSub) are listed in negotiation without a URL. A client shows one by
   negotiating again with `burnInSubtitle`, which always transcodes: the picture is scaled and
   tone-mapped as usual (on the GPU when one encodes), then the subtitle is drawn on the SDR frame,

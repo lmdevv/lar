@@ -123,6 +123,15 @@ const LEADING_WAIT = Duration.millis(500);
  */
 const LEADING_DEADLINE = Duration.millis(1500);
 
+/**
+ * A file's keyframes, and whether they are settled: read to the end, so the cache keeps them. A
+ * Matroska walk that ran out of time is not, and the file's next play walks it again.
+ */
+interface Indexed {
+  readonly keyframes: Keyframes;
+  readonly settled: boolean;
+}
+
 const indexKind = (file: ResolvedMediaFile): Option.Option<"matroska" | "mp4"> => {
   const container = file.probe.container;
 
@@ -154,26 +163,36 @@ const make = Effect.gen(function* () {
             .readAlloc(length, { position: BigInt(position) })
             .pipe(Effect.map((bytes) => Option.getOrElse(bytes, () => new Uint8Array(0))));
 
-        if (read === "mp4") return yield* readMp4Keyframes(readAt, size);
+        if (read === "mp4") {
+          return Option.map(yield* readMp4Keyframes(readAt, size), (keyframes): Indexed => ({
+            keyframes,
+            settled: true,
+          }));
+        }
+
         const index = yield* readMatroskaKeyframes(readAt);
 
-        if (Option.isNone(index)) return Option.none<Keyframes>();
+        if (Option.isNone(index)) return Option.none<Indexed>();
         const { times, start } = index.value;
         const spent = Duration.millis((yield* Clock.currentTimeMillis) - opened);
         const wait = Duration.min(LEADING_WAIT, Duration.subtract(LEADING_DEADLINE, spent));
 
-        // A walk that does not finish in time says nothing is hidden, so an ordinary file keeps
-        // its copy, as it had before this read.
-        const hidesPictures =
-          start === undefined || !Duration.isGreaterThan(wait, Duration.zero)
-            ? false
-            : yield* hidesLeadingPictures(readAt, start).pipe(
-                Effect.timeoutOption(wait),
-                Effect.map(Option.getOrElse(() => false)),
-                Effect.orElseSucceed(() => false),
-              );
+        const walked =
+          start === undefined
+            ? Option.some(false)
+            : Duration.isGreaterThan(wait, Duration.zero)
+              ? yield* hidesLeadingPictures(readAt, start).pipe(
+                  Effect.timeoutOption(wait),
+                  Effect.orElseSucceed(() => Option.none<boolean>()),
+                )
+              : Option.none<boolean>();
 
-        return Option.some<Keyframes>({ times, hidesPictures });
+        // A walk that does not finish in time, or fails, says nothing is hidden for this play, so
+        // an ordinary file keeps its copy, as it had before this read; the next play walks again.
+        return Option.some<Indexed>({
+          keyframes: { times, hidesPictures: Option.getOrElse(walked, () => false) },
+          settled: Option.isSome(walked),
+        });
       }),
     );
 
@@ -203,15 +222,18 @@ const make = Effect.gen(function* () {
     const indexed = Option.isSome(kind)
       ? yield* fromIndex(file.path, kind.value, file.sizeBytes).pipe(
           Effect.tapError((error) => Effect.logDebug("KeyframeIndex.index_unreadable", error)),
-          Effect.orElseSucceed(() => Option.none<Keyframes>()),
+          Effect.orElseSucceed(() => Option.none<Indexed>()),
         )
-      : Option.none<Keyframes>();
+      : Option.none<Indexed>();
 
-    const found = Option.isSome(indexed)
+    const found: Indexed = Option.isSome(indexed)
       ? indexed.value
-      : yield* fromPacketScan(file.path).pipe(Effect.mapError(failed));
+      : {
+          keyframes: yield* fromPacketScan(file.path).pipe(Effect.mapError(failed)),
+          settled: true,
+        };
 
-    if (found.times.length === 0) return yield* failed("no keyframes");
+    if (found.keyframes.times.length === 0) return yield* failed("no keyframes");
 
     return found;
   });
@@ -234,12 +256,15 @@ const make = Effect.gen(function* () {
 
     const scanInto = (deferred: Pending) =>
       index(file).pipe(
-        Effect.tap((found) =>
-          encodeKeyframes(found).pipe(
-            Effect.orDie,
-            Effect.flatMap((body) => cache.write(CACHE_NAMESPACE, key, body)),
-          ),
+        Effect.tap(({ keyframes: found, settled }) =>
+          settled
+            ? encodeKeyframes(found).pipe(
+                Effect.orDie,
+                Effect.flatMap((body) => cache.write(CACHE_NAMESPACE, key, body)),
+              )
+            : Effect.void,
         ),
+        Effect.map(({ keyframes: found }) => found),
         Effect.exit,
         Effect.flatMap((exit) =>
           Deferred.done(deferred, exit).pipe(

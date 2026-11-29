@@ -27,11 +27,14 @@ const indexLayer = Layer.unwrap(
   }),
 ).pipe(Layer.provideMerge(FixtureWorkspace.layer), Layer.provideMerge(NodeServices.layer));
 
+/** The files whose walks `heldChunks` holds, beside `late.mkv`; a test releases its own. */
+const heldWalks = new Set<string>();
+
 /**
- * The file system with every 8 KiB read past a file's start, the walk of a Matroska file's first
- * group past the bytes the index read, held for a minute, as on a share that stopped answering;
- * the index's reads answer at once. A file named `late.mkv` opens after 1.6 s, which leaves its
- * Cues just inside the negotiation's two-second wait.
+ * The file system with every 8 KiB read past the start of `late.mkv` or a file in `heldWalks`, the
+ * walk of a Matroska file's first group past the bytes the index read, held for a minute, as on a
+ * share that stopped answering; the index's reads answer at once. `late.mkv` opens after 1.6 s,
+ * which leaves its Cues just inside the negotiation's two-second wait.
  */
 const heldChunks = Layer.effect(
   FileSystem.FileSystem,
@@ -46,7 +49,9 @@ const heldChunks = Layer.effect(
           (file) => ({
             ...file,
             readAlloc: (size, readOptions) =>
-              size === 8 * 1024 && (readOptions?.position ?? 0n) > 0n
+              size === 8 * 1024 &&
+              (readOptions?.position ?? 0n) > 0n &&
+              (path.endsWith("late.mkv") || heldWalks.has(path))
                 ? Effect.sleep("60 seconds").pipe(Effect.andThen(file.readAlloc(size, readOptions)))
                 : file.readAlloc(size, readOptions),
           }),
@@ -228,16 +233,23 @@ describe.skipIf(!hasFfmpeg)("KeyframeIndex", () => {
     });
 
     it.effect(
-      "says nothing is hidden when the walk of a Matroska file's first group does not finish in time, so the file keeps its copy",
+      "says nothing is hidden when the walk of a Matroska file's first group does not finish in time, and walks it again at the next play",
       () =>
         Effect.gen(function* () {
           const { root } = yield* FixtureWorkspace.Service;
           const path = yield* Path.Path;
           const index = yield* KeyframeIndex.Service;
           const trim = yield* videoOnlyTrim(path.join(root, "held-walk"), "video only.mkv");
+          const file = yield* resolved(trim, "held");
 
-          // A finished walk says this trim hides its leading pictures; held, it says nothing.
-          assert.isFalse((yield* index.keyframes(yield* resolved(trim, "held"))).hidesPictures);
+          heldWalks.add(trim);
+          const held = (yield* index.keyframes(file)).hidesPictures;
+
+          heldWalks.delete(trim);
+          const released = (yield* index.keyframes(file)).hidesPictures;
+
+          // Held, the walk says nothing and is not cached; released, it finds the leading pictures.
+          assert.deepStrictEqual({ held, released }, { held: false, released: true });
         }),
       60_000,
     );
