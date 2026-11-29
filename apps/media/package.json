@@ -1,6 +1,6 @@
 {
   "name": "@media/server",
-  "version": "0.10.0",
+  "version": "0.11.0",
   "private": true,
   "description": "Node + Effect HttpApi media service. Also serves the built web app.",
   "type": "module",
