@@ -10,6 +10,7 @@ import {
   cutPlan,
   firstDifference,
   displacedPictures,
+  longestRun,
   pairedInPlace,
   parseCutPackets,
   parseHashes,
@@ -221,8 +222,8 @@ describe("scoring an output", () => {
     const scene = join(dir, "long-scene.mkv");
     assert.equal(ffmpeg("-f", "lavfi", "-i", "testsrc2=s=160x90:r=24,trim=end_frame=256", "-c:v", "ffv1", "-y", scene).status, 0);
     const aligned = encoded(scene, "long-aligned.mp4", []);
-    assert.equal(displacedIn(aligned, scene), 0);
-    assert.equal(pairedInPlace(0, 256), true);
+    assert.deepEqual(displacedIn(aligned, scene), []);
+    assert.equal(pairedInPlace(longestRun([]), 256), true);
   });
 
   for (const dropped of [64, 128, 192]) {
@@ -233,14 +234,20 @@ describe("scoring an output", () => {
       const graph = `select='not(eq(n,${String(dropped)}))',setpts=N/(24*TB),tpad=stop=1:stop_mode=clone`;
       assert.equal(ffmpeg("-i", scene, "-vf", graph, "-c:v", "libx264", "-crf", "8", "-pix_fmt", "yuv420p", "-y", slipped).status, 0);
       const displaced = displacedIn(slipped, scene);
-      // The pictures from the drop to the last, which repeats the one before it, less the last.
-      assert.ok(Math.abs(displaced - (256 - dropped - 1)) <= 1, `${String(displaced)} displaced`);
-      assert.equal(pairedInPlace(displaced, 256), false);
+      // The pictures from the drop to the last, which repeats the one before it, less the last: one run.
+      assert.ok(Math.abs(displaced.length - (256 - dropped - 1)) <= 1, `${String(displaced.length)} displaced`);
+      assert.equal(longestRun(displaced), displaced.length);
+      assert.equal(pairedInPlace(longestRun(displaced), 256), false);
     });
   }
 
-  test("a share of pictures within the allowance a neighbour beats still pairs in place, one over it does not", () => {
+  test("pictures a neighbour beats here and there pair in place, however many; more in a row than the allowance do not", () => {
+    // x265 on the still scene at 480 lines: 11 of 256 displaced, none beside another.
+    const scattered = [25, 53, 69, 93, 105, 149, 153, 161, 165, 209, 233];
+    assert.equal(longestRun(scattered), 1);
+    assert.equal(pairedInPlace(longestRun(scattered), 256), true);
+    assert.equal(longestRun([3, 10, 11, 12, 13, 14, 20]), 5);
     assert.equal(pairedInPlace(5, 256), true);
-    assert.equal(pairedInPlace(6, 256), false);
+    assert.equal(pairedInPlace(longestRun([3, 10, 11, 12, 13, 14, 15, 20]), 256), false);
   });
 });

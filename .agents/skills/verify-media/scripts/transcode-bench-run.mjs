@@ -742,7 +742,7 @@ const scorer = (args, seconds) =>
 /**
  * VMAF and SSIM of an output against its scene through the scorer's graph (`scoreGraph`: both
  * restamped by place on one time base), then each picture's SSIM against the scene picture either
- * side, and how many pictures one of those beats (`displacedPictures`). Each pass may take 60 s and
+ * side: how many pictures one of those beats (`displacedPictures`), and the most in a row. Each pass may take 60 s and
  * ten times the clip.
  */
 const score = async (testCase, plan, clip) => {
@@ -778,14 +778,16 @@ const score = async (testCase, plan, clip) => {
   await scorer(["-i", output, "-i", clip.path, "-filter_complex", atScene, "-map", "[v]", "-map", "[s]", "-f", "null", "-"], limit);
   const ssimOf = (shift) => Bench.parseSsim(readFileSync(ssimLog(shift), "utf8"));
   const [at, sceneBefore, sceneAfter] = [ssimOf(0), ssimOf(1), ssimOf(-1)];
+  const displaced =
+    at === undefined || sceneBefore === undefined || sceneAfter === undefined
+      ? undefined
+      : Clips.displacedPictures({ at: at.values, sceneBefore: sceneBefore.values, sceneAfter: sceneAfter.values });
   const result = {
     vmaf: Bench.parseVmaf(readFileSync(vmafLog, "utf8")),
     vmafScene: Bench.parseVmaf(readFileSync(sceneLog, "utf8")),
     ssim: at === undefined ? undefined : { mean: at.mean, frames: at.frames },
-    displaced:
-      at === undefined || sceneBefore === undefined || sceneAfter === undefined
-        ? undefined
-        : Clips.displacedPictures({ at: at.values, sceneBefore: sceneBefore.values, sceneAfter: sceneAfter.values }),
+    displaced: displaced?.length,
+    displacedRun: displaced === undefined ? undefined : Clips.longestRun(displaced),
   };
   if (!flags.keep) for (const file of [output, vmafLog, sceneLog, ssimLog(-1), ssimLog(0), ssimLog(1)]) rmSync(file, { force: true });
   return result;
@@ -793,14 +795,14 @@ const score = async (testCase, plan, clip) => {
 
 /** The status a scored row takes: `ok`, unless a count or the pairing says otherwise. */
 const scoredStatus = (entry, scores, clip) => {
-  const { vmaf, ssim, displaced } = scores;
+  const { vmaf, ssim, displaced, displacedRun } = scores;
   if (vmaf === undefined) return "failed: VMAF measured no frames";
-  if (ssim === undefined || displaced === undefined) return "failed: SSIM measured no frames";
+  if (ssim === undefined || displaced === undefined || displacedRun === undefined) return "failed: SSIM measured no frames";
   if (entry.frames !== clip.pictures) return `failed: the output holds ${entry.frames} pictures of the scene's ${clip.pictures}`;
   if (vmaf.frames !== entry.frames) return `failed: VMAF compared ${vmaf.frames} pictures of ${entry.frames}`;
   if (ssim.frames !== entry.frames) return `failed: SSIM compared ${ssim.frames} pictures of ${entry.frames}`;
-  if (!Clips.pairedInPlace(displaced, entry.frames)) {
-    return `failed: pictures met a neighbour: ${displaced} of ${entry.frames} score higher against the scene picture before or after their own`;
+  if (!Clips.pairedInPlace(displacedRun, entry.frames)) {
+    return `failed: pictures met a neighbour: ${displacedRun} in a row (${displaced} of ${entry.frames} in all) score higher against the scene picture before or after their own`;
   }
   return "ok";
 };

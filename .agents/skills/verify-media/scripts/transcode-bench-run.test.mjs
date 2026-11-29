@@ -122,7 +122,7 @@ describe("a run from cut to table", () => {
     const guardRows = fromTsv(readFileSync(join(dir, "out", "guards", "results.tsv"), "utf8"));
     const status = (id) => guardRows.find((row) => row.scene === id)?.status;
     assert.match(status("tampered"), /^failed: clip: the clip's 96 pictures are not the source's 96 from 2 s: picture 12 differs$/);
-    assert.match(status("slipped"), /^failed: pictures met a neighbour: \d+ of 96 score higher against the scene picture before or after their own$/);
+    assert.match(status("slipped"), /^failed: pictures met a neighbour: (\d+) in a row \(\1 of 96 in all\) score higher against the scene picture before or after their own$/);
   });
 
   test("counts and folders it cannot use stop it before any work", () => {

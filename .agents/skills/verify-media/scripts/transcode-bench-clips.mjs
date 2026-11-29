@@ -185,23 +185,34 @@ export const scoreGraph = ({ width, height, hdr, rate, vmafLog, ssimLog, shift =
 };
 
 /**
- * How many of an output's pictures score higher against a neighbouring scene picture than against
- * their own, from the SSIM of each picture: `at` in place; `sceneBefore` from the pass that drops
- * the output's first picture (its line k sets output picture k + 1 against scene picture k);
- * `sceneAfter` from the pass that drops the scene's first (its line k sets output picture k against
- * scene picture k + 1). A slip of one picture, or a picture dropped and another repeated, displaces
- * every picture after it.
+ * The indexes, in order, of an output's pictures that score higher against a neighbouring scene
+ * picture than against their own, from the SSIM of each picture: `at` in place; `sceneBefore` from
+ * the pass that drops the output's first picture (its line k sets output picture k + 1 against
+ * scene picture k); `sceneAfter` from the pass that drops the scene's first (its line k sets output
+ * picture k against scene picture k + 1). A slip of one picture, or a picture dropped and another
+ * repeated, displaces every picture after it, in one run.
  */
 export const displacedPictures = ({ at, sceneBefore, sceneAfter }) =>
-  at.filter((own, index) => Math.max(sceneBefore[index - 1] ?? -1, sceneAfter[index] ?? -1) > own).length;
+  at.flatMap((own, index) => (Math.max(sceneBefore[index - 1] ?? -1, sceneAfter[index] ?? -1) > own ? [index] : []));
+
+/** The most consecutive pictures among `indexes` (in order), 0 when there are none. */
+export const longestRun = (indexes) => {
+  let longest = 0;
+  let run = 0;
+  for (const [position, index] of indexes.entries()) {
+    run = position > 0 && index === indexes[position - 1] + 1 ? run + 1 : 1;
+    longest = Math.max(longest, run);
+  }
+  return longest;
+};
 
 /**
- * The share of an output's pictures a neighbour may beat while it still counts as paired in place:
- * 2 %. Of the 90 outputs of the published run's second 720-line pass, 89 had none and SVT-AV1 on
- * the still scene 2 of 256, pictures alike enough that a neighbour wins by noise. A slip anywhere in
- * a clip's first 98 % displaces more.
+ * The most pictures in a row a neighbour may beat while an output still counts as paired in place:
+ * 2 % of its pictures. A slip anywhere in a clip's first 98 % displaces more, in one run. In place a
+ * neighbour wins only here and there, by noise, where pictures are alike: on the still scene at 480
+ * lines x265 lost 8 to 11 of 256 pictures and SVT-AV1 5 to 9, never two in a row.
  */
 export const DISPLACED_ALLOWANCE = 0.02;
 
-/** Whether an output's `displaced` pictures of `pictures` leave it paired in place. */
-export const pairedInPlace = (displaced, pictures) => displaced <= DISPLACED_ALLOWANCE * pictures;
+/** Whether an output whose most displaced pictures in a row are `run` of `pictures` is paired in place. */
+export const pairedInPlace = (run, pictures) => run <= DISPLACED_ALLOWANCE * pictures;

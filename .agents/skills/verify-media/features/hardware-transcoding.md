@@ -273,11 +273,11 @@ from a checkout, runs the service's ffmpeg arguments on this machine, and scores
   the same place to different ticks, and libvmaf and ssim, which pair by time, compare some
   pictures with a neighbour. The pairing is then checked picture by picture: a picture whose SSIM
   against the scene picture before or after it beats its SSIM in place is displaced
-  (`displacedPictures`, the `displaced` column), and a row with more than 2 % of its pictures
-  displaced fails. A slip of one picture, or a picture dropped and another repeated, displaces
-  every picture after it, so one in a clip's first 98 % fails; in place, 89 of the published run's
-  90 outputs at 720 lines had none and SVT-AV1 on the still scene 2 of 256, pictures alike enough
-  that a neighbour wins by noise. `vmaf_v0.6.1` is VMAF's default model, trained for a 1080p screen viewed at three picture
+  (`displacedPictures`; the `displaced` column counts them), and a row with more than 2 % of its
+  pictures displaced in a row fails. A slip of one picture, or a picture dropped and another
+  repeated, displaces every picture after it in one run, so one in a clip's first 98 % fails. In
+  place a neighbour wins only here and there, by noise, where pictures are alike: on the still scene
+  at 480 lines x265 lost 8 to 11 of 256 pictures and SVT-AV1 5 to 9, never two in a row. `vmaf_v0.6.1` is VMAF's default model, trained for a 1080p screen viewed at three picture
   heights; its `neg` variant discounts sharpening, and no chain here sharpens. The HDR scene's
   reference is mapped to SDR as the CPU path maps it (Hable, through zscale), so a GPU path whose
   tone map is libplacebo or Intel's also pays for its curve: the summary keeps that scene out of

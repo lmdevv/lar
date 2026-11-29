@@ -387,7 +387,7 @@ const fixed = (value, digits) => (Number.isFinite(value) ? value.toFixed(digits)
  * One result row from a planned case and what its run and scoring measured. `measured` holds the
  * status, the clip's `duration`, the encode's own `encodeSeconds` and `cpu` ({ user, system }), the
  * `firstFragmentSeconds`, the `steadyFps`, `engines` (`engineTotals`), `frames`, `segments`,
- * `keys`, `vmaf`, `vmafScene` (at the scene's size), `ssim`, `displaced` (`displacedPictures`),
+ * `keys`, `vmaf`, `vmafScene` (at the scene's size), `ssim`, `displaced` (how many `displacedPictures`),
  * `sha`, and `sameBytes`; `plan` the
  * chain, mode, output size, and bitrate
  * cap. A row that did not run, or failed, keeps no measure. An `ok` row missing a measure fails,
