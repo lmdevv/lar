@@ -403,7 +403,7 @@ const keptHdr = (cell) => {
   const base = healthy(cell);
   const encoder = { cpu: "libx265", qsv: "hevc_qsv", vaapi: "hevc_vaapi" }[cell.path];
   const codecString = cell.path === "vaapi" ? "hvc1.2.4.L93.B0" : "hvc1.2.4.L93.90";
-  const media = { codec: "hevc", profile: "Main 10", tag: "hvc1", width: 1280, height: 720, bitDepth: 10, level: 93, ...PQ_TAGS };
+  const media = { codec: "hevc", profile: "Main 10", tag: "hvc1", width: 1280, height: 720, bitDepth: 10, level: 93, baseFps: 24, ...PQ_TAGS };
   const kept = { mastering: HDR10_MASTERING, light: { maxCll: 1000, maxFall: 400 } };
   const fetch = (name) => ({
     ...base.fetches[name],
@@ -471,6 +471,14 @@ describe("keeping HDR", () => {
       /VIDEO-RANGE is SDR, not PQ/,
     );
     assert.match(withVariant(() => ({ codecString: "hvc1.2.4.L120.B0" })).evidence, /CODECS names hvc1\.2\.4\.L93\.B0, its init segment's hvcC hvc1\.2\.4\.L120\.B0/);
+    // An iPhone recording's average, 29.985, stated over the 29.970 its encode runs at.
+    assert.match(
+      withVariant((fetch) => ({
+        media: { ...fetch.media, baseFps: 30000 / 1001 },
+        variant: { attributes: { ...fetch.variant.attributes, "FRAME-RATE": "29.985" } },
+      })).evidence,
+      /FRAME-RATE is 29\.985, the stream's 29\.97$/,
+    );
   });
 
   test("fails lost metadata, dynamic metadata, a matrix conversion, and a source it could not read", () => {
@@ -652,6 +660,17 @@ describe("verdicts", () => {
     const dim = timingOf(picture, picture.map((item, index) => ({ ...item, spread: index < 40 ? 40 : 6 })));
     assert.equal(verdictOf(dim).ok, false);
     assert.match(verdictOf(dim).evidence, /^could not measure: the source is pictured under 60% of the start output's frames \(40 pictured, 0 flat, 56 too faint of 96; 0 failed\)$/);
+  });
+
+  test("a source picture shows from its own time, as one a millisecond after an output frame's does for it", () => {
+    // An encode at 20000/667 frames a second over Matroska's millisecond times: the output frame at
+    // 1.334 s falls one millisecond, the slack beside a picture's time, before the source's picture
+    // at 1.335 s, where the one at 1.302 s stops showing.
+    const pixels = Float32Array.from({ length: 200 }, (_, at) => at % 7);
+    const at = (pts) => ({ pts, pixels });
+    const judged = judgeFrames([at(1.334)], [1.268, 1.302, 1.335, 1.368].map(at), { ...TIMING, allowance: 667 / 20000 });
+
+    assert.deepEqual([judged.unjudged, judged.pictured, judged.failed.length], [0, 1, 0]);
   });
 
   test("sound must start where the source's does at that position, within an audio frame of its codec", () => {

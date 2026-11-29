@@ -44,14 +44,25 @@ const CELLS = [
 const hex = (rgb: ReadonlyArray<number>): string =>
   `0x${rgb.map((value) => value.toString(16).padStart(2, "0")).join("")}`;
 
-/** Eight cells over a moving band, so a scaled, re-encoded picture has both flat and busy parts. */
-const PICTURE = [
-  "testsrc2=s=640x360:r=24:d=6",
-  "format=rgb24",
-  ...CELLS.map(
-    (rgb, index) => `drawbox=x=${String(index * 80)}:y=0:w=80:h=180:color=${hex(rgb)}:t=fill`,
-  ),
-].join(",");
+/**
+ * Eight cells over a moving band at `rate` frames a second, so a scaled, re-encoded picture has
+ * both flat and busy parts, then `timing`'s filters.
+ */
+const picture = (rate: string, timing: ReadonlyArray<string> = []): string =>
+  [
+    `testsrc2=s=640x360:r=${rate}:d=6`,
+    "format=rgb24",
+    ...CELLS.map(
+      (rgb, index) => `drawbox=x=${String(index * 80)}:y=0:w=80:h=180:color=${hex(rgb)}:t=fill`,
+    ),
+    ...timing,
+  ].join(",");
+
+const TO_PQ =
+  "zscale=tin=bt709:pin=bt709:min=gbr:rin=full:t=smpte2084:p=bt2020:m=bt2020nc:r=tv:npl=100,format=yuv420p10le";
+
+const TO_HLG =
+  "zscale=tin=bt709:pin=bt709:min=gbr:rin=full:t=arib-std-b67:p=bt2020:m=bt2020nc:r=tv:npl=1000,format=yuv420p10le";
 
 /** One HDR source: the picture in HDR10 with its static metadata, or in HLG, by libx265. */
 interface Fixture {
@@ -61,16 +72,24 @@ interface Fixture {
   readonly transfer: string;
   readonly graph: string;
   readonly params: string;
+  /** What the file is written with beyond its codecs and colour tags. */
+  readonly output: ReadonlyArray<string>;
+  /** The rate its encode runs at, which the variant states, to three places. */
+  readonly frameRate: string;
 }
+
+const HDR10_PARAMS =
+  "log-level=error:keyint=48:hdr10=1:repeat-headers=1:master-display=G(13250,34500)B(7500,3000)R(34000,16000)WP(15635,16450)L(10000000,50):max-cll=1000,400";
 
 const HDR10: Fixture = {
   name: "HDR10",
   file: "hdr10.mkv",
   kind: "hdr10",
   transfer: "smpte2084",
-  graph: `${PICTURE},zscale=tin=bt709:pin=bt709:min=gbr:rin=full:t=smpte2084:p=bt2020:m=bt2020nc:r=tv:npl=100,format=yuv420p10le`,
-  params:
-    "log-level=error:keyint=48:hdr10=1:repeat-headers=1:master-display=G(13250,34500)B(7500,3000)R(34000,16000)WP(15635,16450)L(10000000,50):max-cll=1000,400",
+  graph: `${picture("24")},${TO_PQ}`,
+  params: HDR10_PARAMS,
+  output: [],
+  frameRate: "24.000",
 };
 
 const FIXTURES: ReadonlyArray<Fixture> = [
@@ -80,10 +99,39 @@ const FIXTURES: ReadonlyArray<Fixture> = [
     file: "hlg.mkv",
     kind: "hlg",
     transfer: "arib-std-b67",
-    graph: `${PICTURE},zscale=tin=bt709:pin=bt709:min=gbr:rin=full:t=arib-std-b67:p=bt2020:m=bt2020nc:r=tv:npl=1000,format=yuv420p10le`,
+    graph: `${picture("24")},${TO_HLG}`,
     params: "log-level=error:keyint=48",
+    output: [],
+    frameRate: "24.000",
+  },
+  // Timed as an iPhone records: MP4 times of 1/30000 s, most frames 1001 long, which ffmpeg reads
+  // as a base rate of 30000/1001 and encodes at, while the file's length gives an average of
+  // 30.307, the rate the probe keeps.
+  {
+    name: "HLG timed as an iPhone records",
+    file: "hlg-iphone.mov",
+    kind: "hlg",
+    transfer: "arib-std-b67",
+    graph: `${picture("30000/1001", ["setpts=N*1000.5/30000/TB"])},${TO_HLG}`,
+    params: "log-level=error:keyint=48",
+    output: ["-fps_mode", "passthrough", "-video_track_timescale", "30000"],
+    frameRate: "29.970",
+  },
+  // Matroska states one frame duration, so ffmpeg reads the base rate as the average its muxer
+  // wrote there, 20000/667, and encodes at that.
+  {
+    name: "HDR10 at a Matroska average",
+    file: "hdr10-average.mkv",
+    kind: "hdr10",
+    transfer: "smpte2084",
+    graph: `${picture("20000/667")},${TO_PQ}`,
+    params: HDR10_PARAMS,
+    output: [],
+    frameRate: "29.985",
   },
 ];
+
+const RANGE_NAMES = { hdr10: "HDR10", hlg: "HLG" } as const;
 
 /** A screen that shows HDR10 and HLG, and plays HEVC Main 10 in them; H.264 too when `h264`. */
 const hdrScreen = (h264: boolean): ClientCapabilities => ({
@@ -156,6 +204,7 @@ const added = Effect.fn("HdrKeep.added")(function* (fixture: Fixture) {
       "bt2020nc",
       "-c:a",
       "aac",
+      ...fixture.output,
       file,
     ]);
   }
@@ -220,6 +269,14 @@ const hvcCodecString = (init: Uint8Array): string => {
   ].join(".");
 };
 
+/** A rate as ffprobe states it, a fraction such as `30000/1001`, to three places. */
+const rateText = (rate: string | undefined): string | undefined => {
+  const [numerator = "", denominator = "1"] = (rate ?? "").split("/");
+  const value = Number(numerator) / Number(denominator);
+
+  return Number.isFinite(value) && value > 0 ? value.toFixed(3) : undefined;
+};
+
 const Described = Schema.fromJsonString(
   Schema.Struct({
     streams: Schema.Array(
@@ -227,6 +284,7 @@ const Described = Schema.fromJsonString(
         codec_name: Schema.optionalKey(Schema.String),
         profile: Schema.optionalKey(Schema.String),
         pix_fmt: Schema.optionalKey(Schema.String),
+        r_frame_rate: Schema.optionalKey(Schema.String),
         color_transfer: Schema.optionalKey(Schema.String),
         color_primaries: Schema.optionalKey(Schema.String),
         color_space: Schema.optionalKey(Schema.String),
@@ -254,7 +312,10 @@ const Described = Schema.fromJsonString(
   }),
 );
 
-/** `file`'s video: codec, profile, layout, colour tags, and its first picture's side data. */
+/**
+ * `file`'s video: codec, profile, layout, frame rate to three places, colour tags, and its first
+ * picture's side data.
+ */
 const described = Effect.fn("HdrKeep.described")(function* (file: string) {
   const tools = yield* MediaTools.Service;
 
@@ -266,7 +327,7 @@ const described = Effect.fn("HdrKeep.described")(function* (file: string) {
     "-read_intervals",
     "%+#1",
     "-show_entries",
-    "stream=codec_name,profile,pix_fmt,color_transfer,color_primaries,color_space,color_range:frame_side_data=side_data_type,green_x,max_luminance,min_luminance,max_content,max_average",
+    "stream=codec_name,profile,pix_fmt,r_frame_rate,color_transfer,color_primaries,color_space,color_range:frame_side_data=side_data_type,green_x,max_luminance,min_luminance,max_content,max_average",
     "-of",
     "json",
     file,
@@ -278,6 +339,7 @@ const described = Effect.fn("HdrKeep.described")(function* (file: string) {
 
   return {
     format: [stream?.codec_name, stream?.profile, stream?.pix_fmt],
+    frameRate: rateText(stream?.r_frame_rate),
     tags: [
       stream?.color_transfer,
       stream?.color_primaries,
@@ -352,10 +414,11 @@ const cellCodes = Effect.fn("HdrKeep.cellCodes")(
  * Plays `fixture` on `path` for a device whose screen shows its HDR, capped so it must encode, and
  * checks what it serves: HEVC Main 10 in the source's range, with no tone map and no reason for
  * SDR; a multivariant playlist whose one variant states the range, the codec string the init
- * segment's `hvcC` gives with the audio's, the picture, and the frame rate; and bytes tagged with
- * the source's transfer, BT.2020, and limited range, carrying the source's static metadata (HDR10)
- * and no dynamic metadata, whose cells match the source scaled the same way within 4 codes of 1023.
- * The same device on an SDR screen gets the media playlist alone and SDR.
+ * segment's `hvcC` gives with the audio's, the picture, and the rate the stream runs at, whatever
+ * rate the probe kept; and bytes at that rate, tagged with the source's transfer, BT.2020, and
+ * limited range, carrying the source's static metadata (HDR10) and no dynamic metadata, whose cells
+ * match the source scaled the same way within 4 codes of 1023. The same device on an SDR screen
+ * gets the media playlist alone and SDR.
  */
 const keeps = Effect.fn("HdrKeep.keeps")(function* (
   fixture: Fixture,
@@ -417,7 +480,7 @@ const keeps = Effect.fn("HdrKeep.keeps")(function* (
   assert.strictEqual(attributes.get("CODECS"), `${hvcCodecString(initBytes)},mp4a.40.2`, at);
   assert.match(attributes.get("CODECS") ?? "", /^hvc1\.2\.4\.L\d+\./u, at);
   assert.strictEqual(attributes.get("RESOLUTION"), "480x270", at);
-  assert.strictEqual(attributes.get("FRAME-RATE"), "24.000", at);
+  assert.strictEqual(attributes.get("FRAME-RATE"), fixture.frameRate, at);
 
   const served = yield* fs.makeTempFileScoped({ suffix: ".mp4" });
 
@@ -430,6 +493,7 @@ const keeps = Effect.fn("HdrKeep.keeps")(function* (
   const source = yield* described(file);
 
   assert.deepStrictEqual(output.format, ["hevc", "Main 10", "yuv420p10le"], at);
+  assert.strictEqual(output.frameRate, fixture.frameRate, `${at}: the rate the stream runs at`);
   assert.deepStrictEqual(output.tags, [fixture.transfer, "bt2020", "bt2020nc", "tv"], at);
   assert.deepStrictEqual(output.mastering, source.mastering, `${at}: mastering display`);
   assert.deepStrictEqual(output.light, source.light, `${at}: content light level`);
@@ -528,7 +592,7 @@ describe.skipIf(!hasFfmpeg)("HDR kept on a re-encode", () => {
     (it) => {
       for (const fixture of FIXTURES) {
         it.effect(
-          `serves ${fixture.name} as HEVC Main 10 ${fixture.name} on the CPU`,
+          `serves ${fixture.name} as HEVC Main 10 ${RANGE_NAMES[fixture.kind]} on the CPU`,
           () => keeps(fixture, "cpu"),
           120_000,
         );
@@ -557,7 +621,7 @@ describe.skipIf(!hasFfmpeg)("HDR kept on a re-encode", () => {
       )((it) => {
         for (const fixture of FIXTURES) {
           it.effect(
-            `serves ${fixture.name} as HEVC Main 10 ${fixture.name} on ${path}`,
+            `serves ${fixture.name} as HEVC Main 10 ${RANGE_NAMES[fixture.kind]} on ${path}`,
             () => keeps(fixture, path),
             120_000,
           );

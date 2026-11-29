@@ -80,9 +80,11 @@ const audioOf = (audio: AudioPlan, track: AudioTrack | undefined): DeliveredAudi
 /**
  * The variant a stream that runs `video` and `audio` (of `track`) is served as, when it keeps the
  * source's HDR: the codec string its encoder states it writes (HEVC Main 10 at the level the encode
- * states, which every HDR target's does), its size and frame rate, its bitrate with the audio's,
- * and `PQ` for HDR10 or `HLG`. None for a copy or an SDR encode, whose playlist stays the media
- * playlist alone, and for a source of unknown frame rate, which the decision never keeps HDR of.
+ * states, which every HDR target's does), its size, its bitrate with the audio's, `PQ` for HDR10
+ * or `HLG`, and the frame rate the probe read, a ceiling of the encode's, which the playlist
+ * replaces with the rate the encode's fragments are timed at (`StreamSessions.playlist`). None for
+ * a copy or an SDR encode, whose playlist stays the media playlist alone, and for a source of
+ * unknown frame rate, which the decision never keeps HDR of.
  */
 export const variantOf = (
   video: VideoPlan,

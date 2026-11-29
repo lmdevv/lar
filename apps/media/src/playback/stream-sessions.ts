@@ -289,6 +289,8 @@ interface Fragment {
   readonly path: string;
   readonly start: number;
   readonly end: number | undefined;
+  /** The rate the run's encode times the fragment's pictures at (`fragmentSpan`). */
+  readonly frameRate: number | undefined;
   readonly sizeBytes: number;
 }
 
@@ -905,10 +907,11 @@ const make = Effect.gen(function* () {
               );
             }
 
-            return Option.map(span, ({ start, end }): Fragment => ({
+            return Option.map(span, ({ start, end, frameRate }): Fragment => ({
               path: file,
               start,
               end,
+              frameRate,
               sizeBytes: Number(info.size),
             }));
           }),
@@ -2324,23 +2327,52 @@ const make = Effect.gen(function* () {
     } satisfies StartedStream;
   });
 
+  /**
+   * The rate `current`'s encode runs at, as its first fragment times it, waiting up to the start's
+   * wait for the generation's first segment when none is read yet, as a player waits for its init.
+   * None when no segment is written by then (a failure of the run answers the requests after) or
+   * the fragment times none.
+   */
+  const encodedRate = Effect.fnUntraced(function* (session: Session, current: Generation) {
+    const known = (yield* Ref.get(current.fragments))[0]?.frameRate;
+
+    if (known !== undefined) return known;
+    yield* awaitSegment(session, current, current.startSegment, START_WAIT).pipe(Effect.ignore);
+
+    return (yield* Ref.get(current.fragments))[0]?.frameRate;
+  });
+
+  /**
+   * A generation's playlist. A variant states the rate the encode's fragments are timed at, which
+   * neither of the probe's rates is for every file: ffmpeg encodes at the base rate (an iPhone
+   * recording's 30000/1001 under its average of 29.985, Matroska's average where its muxer wrote
+   * that as the base); the probe's rate, a ceiling of it, when none could be read.
+   */
   const playlist = Effect.fn("StreamSessions.playlist")(function* (
     streamId: StreamId,
     generation: number,
     grant: PlaybackGrant,
   ) {
     return yield* using(streamId, grant, noSegment, (session) =>
-      currentGeneration(session, generation).pipe(
-        Effect.map(
-          (current) =>
-            ({
-              streamId,
-              generation,
-              plan: session.plan,
-              variant: variantOf(current.video, session.audio, audioTrackOf(session)),
-            }) satisfies PlaylistView,
-        ),
-      ),
+      Effect.gen(function* () {
+        const current = yield* currentGeneration(session, generation);
+        const planned = variantOf(current.video, session.audio, audioTrackOf(session));
+        const view = { streamId, generation, plan: session.plan };
+
+        if (planned === undefined) return { ...view, variant: undefined } satisfies PlaylistView;
+        const frameRate = yield* encodedRate(session, current);
+
+        if (frameRate === undefined) {
+          yield* Effect.logWarning("StreamSessions.variant_rate_unread").pipe(
+            Effect.annotateLogs({ streamId, generation, probed: planned.frameRate }),
+          );
+        }
+
+        return {
+          ...view,
+          variant: { ...planned, frameRate: frameRate ?? planned.frameRate },
+        } satisfies PlaylistView;
+      }),
     );
   });
 

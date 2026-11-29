@@ -226,7 +226,10 @@ Old movies' Convex project, its SDK client, and its command registry were delete
   states its range, so such a stream's `index.m3u8` is a multivariant playlist of one variant
   (`VIDEO-RANGE`, `CODECS` with the level the encode states, `RESOLUTION`, `FRAME-RATE`, and
   bandwidths) whose media playlist is `video.m3u8`; every SDR stream's playlist is the media
-  playlist it was. A
+  playlist it was. `FRAME-RATE` is the rate the encode's first fragment is timed at: ffmpeg encodes at
+  the source's base rate, which neither of the probe's rates is for every file (an iPhone
+  recording's 30000/1001 under an average of 29.985; the average itself where Matroska's muxer
+  wrote that as the base). A
   start waits for the first segment of a run that keeps HDR, as for a run on a GPU, and a run that
   kept HDR and fails falls to SDR on the same path within the request: recovery sets aside the HDR
   target's keys on every path, not the encoder's row, so the CPU's one HEVC row still encodes SDR

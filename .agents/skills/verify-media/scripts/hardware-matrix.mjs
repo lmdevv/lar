@@ -399,6 +399,22 @@ export const FIXTURES = {
       ].flat(),
     },
   },
+  "dv84-iphone": {
+    about: "HEVC Main 10 Dolby Vision 8.4 (HLG base layer, an RPU on every picture, the viewing environment an iPhone states) in MP4, 1920x1080, 30 s: an iPhone's 8.4 recording from FFmpeg's test suite (fetched), copied in a loop with its own timing (base rate 30000/1001, which ffmpeg encodes at, under an average of 20000/667), with a tone; ffmpeg writes the configuration record into MP4 only as an unofficial box",
+    generate: {
+      title: "Verify Fixture iPhone Dolby Vision 84",
+      year: 2026,
+      file: "Verify Fixture iPhone Dolby Vision 84 (2026).mp4",
+      format: "mp4",
+      fetch: ["dv84.mov"],
+      args: [
+        ["-display_rotation:v", "0", "-stream_loop", "8", "-i", "/out/dv84.mov"],
+        tone(30),
+        ["-map", "0:v", "-map", "1:a", "-c:v", "copy", "-c:a", "aac", "-b:a", "128k", "-t", "30"],
+        ["-strict", "unofficial"],
+      ].flat(),
+    },
+  },
   "dv7": {
     about: "HEVC Main 10 Dolby Vision 7 (HDR10 base layer with a full enhancement layer), 3840x2160: FFmpeg's one-picture sample (fetched), repeated for 30 s at 24 fps, with a tone",
     generate: {
@@ -684,12 +700,13 @@ const toneMapped = (id, paths, fixture, reference) => ({
 const HDR_KEPT = { deltaItp: 3 };
 
 /**
- * A row that keeps an HDR patch fixture's HDR for a device on an HDR screen, so it must encode:
- * capped to `cap` lines, or with no cap, where the device does not play the fixture's codec. HEVC
- * Main 10 in the source's colour, its static metadata, the multivariant playlist Apple's players
- * read the range from, and every patch as the source's.
+ * A row that keeps an HDR fixture's HDR for a device on an HDR screen, so it must encode: capped
+ * to `cap` lines, or with no cap, where the device does not play the fixture's codec. HEVC Main 10
+ * in the source's colour, its static metadata, the multivariant playlist Apple's players read the
+ * range and the stream's frame rate from, and, for a patch fixture (`patches`), every patch as the
+ * source's.
  */
-const hdrKept = (id, fixture, range, cap) => ({
+const hdrKept = (id, fixture, range, cap, { patches = true } = {}) => ({
   id,
   stage: "keep-hdr",
   paths: ALL_PATHS,
@@ -710,8 +727,8 @@ const hdrKept = (id, fixture, range, cap) => ({
     { check: "variant", range },
     { check: "level", max: 153 },
     ...(cap === undefined ? [{ check: "dimensions", expect: "source" }] : [{ check: "scaled", maxHeight: cap }, { check: "dimensions", expect: "negotiated" }]),
-    { check: "frame-rate", expect: ["source"] },
-    { check: "colour", reference: "source-hdr", transfer: range === "PQ" ? "pq" : "hlg", at: 21, tolerance: HDR_KEPT },
+    { check: "frame-rate", expect: ["source", "base"] },
+    ...(patches ? [{ check: "colour", reference: "source-hdr", transfer: range === "PQ" ? "pq" : "hlg", at: 21, tolerance: HDR_KEPT }] : []),
   ],
 });
 
@@ -906,7 +923,7 @@ export const ROWS = [
   hdrKept("keep-hdr-hlg", "hlg-patches", "HLG", 720),
   hdrKept("keep-hdr-dv81", "dv81-patches", "PQ", 720),
   hdrKept("keep-hdr-av1", "hdr10-av1-patches", "PQ", undefined),
-  hdrKept("keep-hdr-dv84", "dv84-patches", "HLG", 720),
+  hdrKept("keep-hdr-dv84", "dv84-iphone", "HLG", 720, { patches: false }),
   {
     id: "subtitle-burn-in",
     stage: "subtitle-burn-in",
@@ -1326,7 +1343,8 @@ const correlation = (a, b) => {
  * thumbnails stop short, or none came back) cannot be. Returns the frame count, how many could not
  * be judged, how many were over a pictured, a flat, and a too-faint source frame, and each frame
  * that failed: its time, how, and how far away the source's best match lies (negative: the picture
- * comes late).
+ * comes late). A source frame shows from its time to the next one's, each within a millisecond, so
+ * at any time one is shown, however its times are rounded.
  */
 export const judgeFrames = (output, source, { window, allowance, minMatch, tolerance, flat, pictured }) => {
   const spreadOf = (frame) => (frame.pixels === undefined ? 0 : (frame.spread ?? Number.POSITIVE_INFINITY));
@@ -1347,7 +1365,7 @@ export const judgeFrames = (output, source, { window, allowance, minMatch, toler
   };
   const shownWithin = (from, to) => {
     const found = [];
-    for (let index = firstAfter(from); index < source.length && source[index].pts < to + 0.001; index += 1) found.push(source[index]);
+    for (let index = firstAfter(from); index < source.length && source[index].pts <= to + 0.001; index += 1) found.push(source[index]);
     return found;
   };
   const failed = [];
@@ -2050,7 +2068,8 @@ export const CHECKS = {
         }
         const size = `${fetch.media?.width}x${fetch.media?.height}`;
         if (attributes.RESOLUTION !== size) return no(`the ${fetch.name} variant's RESOLUTION is ${attributes.RESOLUTION}, the stream ${size}`);
-        if (!near(Number(attributes["FRAME-RATE"]), obs.source?.fps, 0.01)) return no(`the ${fetch.name} variant's FRAME-RATE is ${attributes["FRAME-RATE"]}, the source ${fmt(obs.source?.fps, 3)}`);
+        const rate = fetch.media?.baseFps;
+        if (!near(Number(attributes["FRAME-RATE"]), rate, 0.0015)) return no(`the ${fetch.name} variant's FRAME-RATE is ${attributes["FRAME-RATE"]}, the stream's ${fmt(rate, 3)}`);
         if (!(Number(attributes.BANDWIDTH) >= Number(attributes["AVERAGE-BANDWIDTH"]) && Number(attributes["AVERAGE-BANDWIDTH"]) > 0)) {
           return no(`the ${fetch.name} variant's bandwidths are ${attributes.BANDWIDTH} and ${attributes["AVERAGE-BANDWIDTH"]}`);
         }

@@ -46,10 +46,12 @@ the evidence of where it ran.
   in HDR10 and HLG on a screen that shows both, and no H.264, so the CPU encodes HDR for it too),
   capped to 720 lines so it must encode: the HDR10 patches (`keep-hdr`), the HLG patches
   (`keep-hdr-hlg`), Dolby Vision 8.1 (`keep-hdr-dv81`, served as its HDR10 base layer), and
-  Dolby Vision 8.4 with an iPhone recording's RPUs (`keep-hdr-dv84`, served as its HLG base
-  layer), and with no cap the HDR10 patches in AV1 (`keep-hdr-av1`), a codec the device does not
+  an iPhone's Dolby Vision 8.4 recording copied in a loop into MP4 with its own timing (`keep-hdr-dv84`,
+  served as its HLG base layer, its variant stating the 29.970 its encode runs at, not the probe's
+  29.985 average; no patches, so no colour check), and with no cap the HDR10 patches in AV1 (`keep-hdr-av1`), a codec the device does not
   play, come out HEVC Main 10 in the source's colour with its static metadata, under a
-  multivariant playlist whose one variant states the range, on each path, with no tone map. A kept
+  multivariant playlist whose one variant states the range and the stream's own frame rate, on
+  each path, with no tone map. A kept
   stream carries no side data but what an SDR stream may and the static kinds true of the kept
   picture (`KEPT_HDR_SIDE_DATA`: HDR10's mastering display and content light levels, an iPhone
   HLG's viewing environment).
