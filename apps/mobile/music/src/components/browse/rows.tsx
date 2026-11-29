@@ -1,87 +1,112 @@
 import type { AlbumCard, ArtistCard, Playlist } from "@/lib/models";
 import { router } from "expo-router";
+import type { ReactElement } from "react";
 import { View } from "react-native";
 
 import { useSongDownloadLine } from "@/components/downloads/song-download";
 import { Row, RowChevron, RowMore } from "@/components/ui/row";
-import { pressedOpen } from "@/lib/app-events";
+import type { AccessibilityAction } from "@/components/ui/row";
 import { creditText } from "@/lib/credits";
 import type { AlbumLine, PressedCards, PressedKind } from "@/lib/handoff";
 import { songSheetParams } from "@/lib/song-sheet";
 import type { SheetSong } from "@/lib/song-sheet";
 
 import { useHandoff } from "./handoff";
+import { openPage, pageHref } from "./open-page";
+import type { Press } from "./open-page";
+import { RowMenuLink, useRowMenu } from "./row-menu";
+import type { MenuTarget } from "./row-menu";
 
 /** Opens Song actions (A11) for `song`. */
 export const openSongActions = (song: SheetSong): void => {
   router.push({ pathname: "/song/[id]/actions", params: songSheetParams(song) });
 };
 
-/** A press that opens a screen, whose touch times the open (`@/lib/app-events`). */
-type Press = { readonly nativeEvent: unknown };
-
-/**
- * Opens an album in the current tab's stack. With the `press` that asked for it, times the open
- * from its touch until the album's content is in view.
- */
-export const openAlbum = (album: Pick<AlbumCard, "id">, press?: Press): void => {
-  if (press !== undefined) pressedOpen("album", album.id, press);
-  router.push({ pathname: "/album/[id]", params: { id: album.id } });
-};
-
-/**
- * Opens an artist in the current tab's stack. With the `press` that asked for it, times the open
- * from its touch until the artist's content is in view.
- */
-export const openArtist = (artist: Pick<ArtistCard, "id">, press?: Press): void => {
-  if (press !== undefined) pressedOpen("artist", artist.id, press);
-  router.push({ pathname: "/artist/[id]", params: { id: artist.id } });
-};
-
-/**
- * Opens a playlist in the current tab's stack. With the `press` that asked for it, times the open
- * from its touch until the playlist's content is in view.
- */
-const openPlaylist = (playlist: Pick<Playlist, "id">, press?: Press): void => {
-  if (press !== undefined) pressedOpen("playlist", playlist.id, press);
-  router.push({ pathname: "/playlist/[id]", params: { id: playlist.id } });
-};
-
-/** How a press opens each kind of page. */
-type Opens = {
-  readonly [Kind in PressedKind]: (card: Pick<PressedCards[Kind], "id">, press?: Press) => void;
-};
-
-const OPENS: Opens = { album: openAlbum, artist: openArtist, playlist: openPlaylist };
-
 /** The press handlers of a row or card that opens a page. */
-export interface OpenPress {
+interface OpenPress {
   /** The finger went down: hands the card to the page and starts the page's queries. */
   readonly onPressIn: () => void;
   /** Hands the card again, for a press with no touch first (VoiceOver), and opens the page. */
   readonly onPress: (press?: Press) => void;
 }
 
+/** What a row or card that opens a page needs: its presses, and its menu around its content. */
+export interface PageRow {
+  readonly press: OpenPress;
+  /** Wraps the content in the menu, with a preview of the page. */
+  readonly menuAround: (content: ReactElement) => ReactElement;
+  /** What VoiceOver says after the label. */
+  readonly accessibilityHint: string;
+}
+
 /**
- * What a control that opens the page of `kind` for `card` spreads on itself. `onOpen` opens the
- * page in its place, such as a search result that remembers the search first.
+ * What a control that opens the page of `kind` for `card` spreads and wraps. The finger going down
+ * hands the card to the page, starts its queries, and arms the row's menu; touching and holding
+ * shows the menu over a preview of the page, which draws from the same card and queries. `onOpen`
+ * opens the page in its place, such as a search result that remembers the search first.
  */
-export const useOpenPress = <Kind extends PressedKind>(
+export const usePageRow = <Kind extends PressedKind>(
   kind: Kind,
   card: PressedCards[Kind],
+  target: MenuTarget,
   onOpen?: () => void,
-): OpenPress => {
+): PageRow => {
   const handoff = useHandoff(kind);
-  const open = OPENS[kind];
+  const menu = useRowMenu(target);
+  const href = pageHref(kind, card.id);
 
   return {
-    onPressIn: () => handoff.pressing(card),
-    onPress: (press) => {
-      handoff.pressing(card);
+    press: {
+      onPressIn: () => {
+        handoff.pressing(card);
+        menu.arm();
+      },
+      onPress: (press) => {
+        handoff.pressing(card);
 
-      if (onOpen === undefined) open(card, press);
-      else onOpen();
+        if (onOpen === undefined) openPage(kind, card.id, press);
+        else onOpen();
+      },
     },
+    menuAround: (content) => (
+      <RowMenuLink href={href} preview entries={menu.entries}>
+        {content}
+      </RowMenuLink>
+    ),
+    accessibilityHint: "Touch and hold for actions.",
+  };
+};
+
+/** VoiceOver's More on a row whose sheet holds every action of its menu. */
+export const moreAction = (open: () => void): AccessibilityAction => ({
+  name: "more",
+  label: "More",
+  run: open,
+});
+
+/** What a song row spreads for its menu: arming it as the finger goes down, and the menu itself. */
+export interface SongRowMenu {
+  readonly onPressIn: () => void;
+  readonly menuAround: (content: ReactElement) => ReactElement;
+}
+
+/**
+ * The menu of a song row, which opens no page: touch and hold shows Song actions' actions with no
+ * preview, since the row's tap plays the song rather than opening a page. The `…` button still
+ * opens the sheet, which is how VoiceOver reaches the actions. A row with no song has no menu.
+ */
+export const useSongRowMenu = (song: SheetSong | null): SongRowMenu => {
+  const menu = useRowMenu(song === null ? null : { kind: "song", song });
+
+  if (song === null) return { onPressIn: menu.arm, menuAround: (content) => content };
+
+  return {
+    onPressIn: menu.arm,
+    menuAround: (content) => (
+      <RowMenuLink href={pageHref("album", song.albumId)} preview={false} entries={menu.entries}>
+        {content}
+      </RowMenuLink>
+    ),
   };
 };
 
@@ -104,6 +129,7 @@ export function TrackRow({
   readonly onPress: () => void;
 }) {
   const line = useSongDownloadLine(song.id, song.title, subtitle ?? creditText(song), onPress);
+  const menu = useSongRowMenu(song);
 
   return (
     <View className="px-page">
@@ -112,7 +138,8 @@ export function TrackRow({
         title={song.title}
         leading={{ kind: "art", url: artUrl, recyclingKey: song.id }}
         active={active}
-        onLongPress={() => openSongActions(song)}
+        onPressIn={menu.onPressIn}
+        menuAround={menu.menuAround}
         trailingAction={
           <RowMore label={`More, ${song.title}`} onPress={() => openSongActions(song)} />
         }
@@ -129,7 +156,7 @@ export function AlbumRow({
   readonly album: AlbumLine;
   readonly onPress?: () => void;
 }) {
-  const press = useOpenPress("album", album, onPress);
+  const row = usePageRow("album", album, { kind: "album", album }, onPress);
 
   return (
     <View className="px-page">
@@ -140,11 +167,24 @@ export function AlbumRow({
         }
         leading={{ kind: "art", url: album.artUrl, recyclingKey: album.id }}
         trailing={<RowChevron />}
-        {...press}
+        {...row.press}
+        menuAround={row.menuAround}
+        accessibilityHint={row.accessibilityHint}
+        accessibilityActions={[moreAction(() => openAlbumActions(album))]}
       />
     </View>
   );
 }
+
+/** Opens Album actions for `album`. */
+export const openAlbumActions = (album: Pick<AlbumCard, "id">): void => {
+  router.push({ pathname: "/album/[id]/actions", params: { id: album.id } });
+};
+
+/** Opens Playlist actions (C08) for `playlist`. */
+export const openPlaylistActions = (playlist: Pick<Playlist, "id">): void => {
+  router.push({ pathname: "/playlist/[id]/actions", params: { id: playlist.id } });
+};
 
 /** An artist as a row: art, name, and what the library holds of theirs. */
 export function ArtistRow({
@@ -156,7 +196,7 @@ export function ArtistRow({
   readonly subtitle: string;
   readonly onPress?: () => void;
 }) {
-  const press = useOpenPress("artist", artist, onPress);
+  const row = usePageRow("artist", artist, { kind: "artist", artist }, onPress);
 
   return (
     <View className="px-page">
@@ -165,7 +205,9 @@ export function ArtistRow({
         subtitle={subtitle}
         leading={{ kind: "art", url: artist.artUrl, recyclingKey: artist.id }}
         trailing={<RowChevron />}
-        {...press}
+        {...row.press}
+        menuAround={row.menuAround}
+        accessibilityHint={row.accessibilityHint}
       />
     </View>
   );

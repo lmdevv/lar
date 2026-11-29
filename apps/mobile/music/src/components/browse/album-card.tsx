@@ -5,7 +5,7 @@ import { Text } from "@/components/ui/text";
 import { creditText } from "@/lib/credits";
 import type { CardAlbum } from "@/lib/offline-library";
 
-import { useOpenPress } from "./rows";
+import { moreAction, openAlbumActions, usePageRow } from "./rows";
 
 const SIZES = {
   rail: { card: "w-ios-168", art: "size-ios-168" },
@@ -29,24 +29,36 @@ export function AlbumCard({
   const { card, art } = SIZES[size];
   const year = album.year === null ? "" : String(album.year);
   const artists = creditText(album);
-  const press = useOpenPress("album", album, onPress);
+  const row = usePageRow("album", album, { kind: "album", album }, onPress);
+  const more = moreAction(() => openAlbumActions(album));
 
+  // The card is the button, so VoiceOver reaches it; the menu's trigger is a view inside it that
+  // holds the card's gap, since the preview and menu render beside it.
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={`${album.title}, ${artists}`}
-      {...press}
-      className={`${card} gap-2 active:opacity-70`}
+      accessibilityHint={row.accessibilityHint}
+      accessibilityActions={[{ name: more.name, label: more.label }]}
+      onAccessibilityAction={(event) => {
+        if (event.nativeEvent.actionName === more.name) more.run();
+      }}
+      {...row.press}
+      className={`${card} active:opacity-70`}
     >
-      <Artwork url={album.artUrl} recyclingKey={album.id} className={`${art} rounded-lg`} />
-      <View>
-        <Text variant="bodyStrong" numberOfLines={1}>
-          {album.title}
-        </Text>
-        <Text variant="secondary" tone="muted" numberOfLines={1}>
-          {size === "artist" ? year : artists}
-        </Text>
-      </View>
+      {row.menuAround(
+        <View className="w-full gap-2">
+          <Artwork url={album.artUrl} recyclingKey={album.id} className={`${art} rounded-lg`} />
+          <View>
+            <Text variant="bodyStrong" numberOfLines={1}>
+              {album.title}
+            </Text>
+            <Text variant="secondary" tone="muted" numberOfLines={1}>
+              {size === "artist" ? year : artists}
+            </Text>
+          </View>
+        </View>,
+      )}
     </Pressable>
   );
 }
