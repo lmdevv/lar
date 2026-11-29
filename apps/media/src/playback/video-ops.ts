@@ -626,8 +626,10 @@ export const STRIP_DOLBY_VISION_METADATA: ReadonlyArray<FilterCall> = strip(DOLB
 
 /**
  * Filters that remove the dynamic metadata of `HDR_METADATA` from frames, HDR10+'s, HDR Vivid's,
- * and Dolby Vision's, and keep HDR10's static metadata: an HDR encode carries the mastering
- * display and content light levels and claims no dynamic metadata it does not apply.
+ * and Dolby Vision's, and keep the static metadata true of the kept picture: an HDR encode carries
+ * the mastering display and content light levels, and the viewing environment an iPhone's HLG
+ * states (how the HLG picture is meant to be seen), and claims no dynamic metadata it does not
+ * apply.
  */
 export const STRIP_DYNAMIC_METADATA: ReadonlyArray<FilterCall> = strip([
   ...DYNAMIC_HDR_METADATA,

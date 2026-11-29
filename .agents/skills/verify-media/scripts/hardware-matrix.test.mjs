@@ -44,7 +44,7 @@ import {
   ROWS,
   sdrSideDataFaults,
   hdrSideDataFaults,
-  HDR10_STATIC_SIDE_DATA,
+  KEPT_HDR_SIDE_DATA,
   HDR_SIDE_DATA,
   segmentsCovering,
   sessionRecords,
@@ -142,10 +142,11 @@ describe("side data on an SDR stream", () => {
 });
 
 describe("side data on a stream that keeps HDR", () => {
-  test("passes HDR10's static metadata and what an SDR stream may carry, and fails the rest of the HDR list", () => {
-    for (const type of HDR10_STATIC_SIDE_DATA) assert.ok(HDR_SIDE_DATA.has(type), `${type} is on the HDR list`);
+  test("passes static HDR metadata true of the kept picture and what an SDR stream may carry, and fails the rest of the HDR list", () => {
+    for (const type of KEPT_HDR_SIDE_DATA) assert.ok(HDR_SIDE_DATA.has(type), `${type} is on the HDR list`);
     assert.deepEqual(hdrSideDataFaults(["Mastering display metadata", "Content light level metadata", "H.26[45] User Data Unregistered SEI message", "Stereo 3D"]), []);
-    const forbidden = ["HDR Dynamic Metadata SMPTE2094-40 (HDR10+)", "Dolby Vision RPU Data", "Ambient viewing environment"];
+    assert.deepEqual(hdrSideDataFaults(["Ambient viewing environment"]), [], "an iPhone's HLG viewing environment stays");
+    const forbidden = ["HDR Dynamic Metadata SMPTE2094-40 (HDR10+)", "Dolby Vision RPU Data", "ICC profile"];
     assert.deepEqual(hdrSideDataFaults(["Mastering display metadata", ...forbidden, "LCEVC NAL data"]), [
       ...forbidden.map((type) => `${type} (${HDR_SIDE_DATA.get(type)})`),
       "LCEVC NAL data (on neither list: look at it)",

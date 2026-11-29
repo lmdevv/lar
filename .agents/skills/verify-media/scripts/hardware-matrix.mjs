@@ -596,19 +596,25 @@ export const HDR_SIDE_DATA = new Map(Object.entries(SIDE_DATA.forbidden));
 export const sdrSideDataFaults = (types) => sideDataFaults(types, (type) => SDR_SIDE_DATA.has(type));
 
 /**
- * The kinds of `HDR_SIDE_DATA` a stream that keeps its source's HDR10 carries: its mastering display
- * and content light levels, which the `hdr-static` check holds to the source's.
+ * The kinds of `HDR_SIDE_DATA` a stream that keeps its source's HDR may carry, all static and true
+ * of the kept picture: HDR10's mastering display and content light levels, which the `hdr-static`
+ * check holds to the source's, and the viewing environment an iPhone's HLG states, which describes
+ * how the HLG picture is meant to be seen and stays true when it is kept.
  */
-export const HDR10_STATIC_SIDE_DATA = new Set(["Mastering display metadata", "Content light level metadata"]);
+export const KEPT_HDR_SIDE_DATA = new Set([
+  "Mastering display metadata",
+  "Content light level metadata",
+  "Ambient viewing environment",
+]);
 
 /**
  * What the `hdr-static` check makes of side data `types` left on a stream that keeps its source's
- * HDR: what an SDR stream may carry and HDR10's static metadata pass; the rest of `HDR_SIDE_DATA`
- * (dynamic metadata, Dolby Vision, the viewing environment, a colour profile) fails with why, and a
- * kind on neither list fails until a person adds it to one.
+ * HDR: what an SDR stream may carry and `KEPT_HDR_SIDE_DATA` pass; the rest of `HDR_SIDE_DATA`
+ * (dynamic metadata, Dolby Vision, a colour profile) fails with why, and a kind on neither list
+ * fails until a person adds it to one.
  */
 export const hdrSideDataFaults = (types) =>
-  sideDataFaults(types, (type) => SDR_SIDE_DATA.has(type) || HDR10_STATIC_SIDE_DATA.has(type));
+  sideDataFaults(types, (type) => SDR_SIDE_DATA.has(type) || KEPT_HDR_SIDE_DATA.has(type));
 
 /** The kinds of `types` that `allowed` refuses, each with why, as both checks report them. */
 const sideDataFaults = (types, allowed) =>
@@ -900,6 +906,7 @@ export const ROWS = [
   hdrKept("keep-hdr-hlg", "hlg-patches", "HLG", 720),
   hdrKept("keep-hdr-dv81", "dv81-patches", "PQ", 720),
   hdrKept("keep-hdr-av1", "hdr10-av1-patches", "PQ", undefined),
+  hdrKept("keep-hdr-dv84", "dv84-patches", "HLG", 720),
   {
     id: "subtitle-burn-in",
     stage: "subtitle-burn-in",
