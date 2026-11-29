@@ -5,13 +5,20 @@ import { EpochMillis } from "@media/contracts/units";
 import { Downloads } from "@media/sdk/effect";
 import type { DownloadSettings } from "@media/mobile-core/download-settings";
 import type { PlatformSdk } from "@media/sdk/promise";
-import { Effect, Option, Predicate, Result, Schema } from "effect";
-import type { DownloadPauseState } from "expo-file-system";
+import { Effect, Option, Predicate, Result } from "effect";
 
 import { artworkUrl } from "@/lib/artwork";
 import { byteCount } from "@/lib/downloads/disk";
-import type { DownloadDisk, Transfer, TransferProgress } from "@/lib/downloads/disk";
-import { ARTWORK_FILE, itemFolder, itemPath, subtitleFile, videoFile } from "@/lib/downloads/files";
+import type { DownloadDisk, Transfer } from "@/lib/downloads/disk";
+import {
+  ARTWORK_FILE,
+  itemFolder,
+  itemPath,
+  partialFile,
+  pieceFile,
+  subtitleFile,
+  videoFile,
+} from "@/lib/downloads/files";
 import {
   DOWNLOAD_STOPPED,
   DownloadStep,
@@ -26,10 +33,12 @@ import {
   keptPlaybackOf,
   mayTransfer,
   nextToRun,
+  PIECE_BYTES,
   pictureOf,
+  Plan,
+  planOf,
   planSync,
   reduce,
-  spaceShortfall,
 } from "@/lib/downloads/model";
 import type {
   Delivery,
@@ -40,24 +49,28 @@ import type {
   ListedDownload,
   NetworkNow,
   NewDownload,
+  Presence,
   PendingProgress,
   SyncPlan,
 } from "@/lib/downloads/model";
 import {
   Launch,
+  PieceFit,
   clearMedia,
   clearRemoval,
   endRemoval,
+  fitOf,
   holdingsOf,
   keepRecord,
   keepRecords,
+  keptBytes,
   markSignedOut,
   readIndex,
   recordRemoval,
   saveIndex,
   setAsideIndex,
 } from "@/lib/downloads/storage";
-import type { Removal } from "@/lib/downloads/storage";
+import type { Piece, Removal, Served } from "@/lib/downloads/storage";
 import { coreQueue } from "@/lib/downloads/core-queue";
 import { IOS_CAPABILITIES } from "@/lib/player/capabilities";
 
@@ -123,6 +136,26 @@ const STALL_CHECK_MS = 5_000;
 
 const HEALTH_TIMEOUT_MS = 5_000;
 
+/** How long the media service has to answer a transfer's `HEAD` with its ETag and length. */
+const PROBE_TIMEOUT_MS = 10_000;
+
+/**
+ * The kept bytes a transfer's first request asks for again, to check them against the partial
+ * file before joining more to it.
+ */
+const OVERLAP_BYTES = 64 * 1024;
+
+/** The most of a piece appended to the partial file in one turn of the event loop. */
+const APPEND_BYTES = 8 * 1024 ** 2;
+
+const SAVE_FAILED = "This iPhone couldn't save the download.";
+
+/**
+ * A request asked as the app leaves the front goes out at once; a ticket with less than this left
+ * might expire on its way to the server.
+ */
+const REQUEST_MARGIN_MS = 5_000;
+
 /** A ticket closer than this to expiring is replaced before the media service is asked. */
 const TICKET_MARGIN_MS = 60_000;
 
@@ -171,18 +204,6 @@ const refusedForGood = (cause: unknown): boolean =>
  * launch after updating, which writes one per download, shows the screen first.
  */
 const COPIES_PER_TURN = 50;
-
-const DownloadPauseStateJson = Schema.fromJsonString(
-  Schema.Struct({
-    url: Schema.String,
-    fileUri: Schema.String,
-    isDirectory: Schema.Boolean,
-    headers: Schema.optionalKey(Schema.Record(Schema.String, Schema.String)),
-    resumeData: Schema.NonEmptyString,
-  }),
-);
-
-const decodePauseState = Schema.decodeUnknownOption(DownloadPauseStateJson);
 
 const sleep = (ms: number): Promise<void> =>
   new Promise((resolve) => {
@@ -247,11 +268,45 @@ const prepareDownload = async (
   }
 };
 
+/** One request in flight for a piece of a video. */
+interface Flight extends Piece {
+  readonly task: Transfer;
+  /** Resolves with whether the piece landed whole at `path`. */
+  readonly landed: Promise<boolean>;
+}
+
+/** Where a transfer's requests go, with the ticket in its URL valid until `expiresAt`. */
+interface Lease {
+  readonly url: string;
+  readonly expiresAt: number;
+  readonly served: Served;
+}
+
+/**
+ * How a transfer ended: `foreign` when bytes did not fit what was kept, and were dropped;
+ * `settled` when preparing it already left the download as it should be, such as expired.
+ */
+type Outcome = "done" | "stopped" | "failed" | "unsaved" | "foreign" | "settled";
+
 interface Active {
   readonly id: string;
-  task: Transfer | null;
+  /** The requests in flight, in the order their bytes join the partial file. */
+  readonly flights: Array<Flight>;
+  /** The first bytes of the video the partial file holds. */
+  kept: number;
+  /** The end of everything this transfer asked for, landed or in flight; 0 before its first. */
+  asked: number;
+  /** Moves on each time the saved bytes are given up; a join that started under another one stops. */
+  generation: number;
+  /**
+   * Whether the space for the rest in pieces was checked in front. Their need only shrinks as they
+   * join, so it is checked once, when pieces start in front.
+   */
+  piecesFit: boolean;
+  /** Where the transfer asks, once it is delivering. */
+  lease: Lease | null;
   cancelled: boolean;
-  /** Paused for Wi-Fi Only: the task's own promise resolves with null. */
+  /** Paused for the network, or for a server that stopped answering. */
   pausing: boolean;
 }
 
@@ -285,18 +340,38 @@ const deliveryOf = (ready: DownloadReady, kept: ReadonlySet<string>): Delivery =
   ),
 });
 
-/** `store` with each transfer a quit or a crash stopped waiting to run again. */
-const requeued = (store: DownloadStore): DownloadStore =>
+/** The bytes in `download`'s partial file on `disk`; 0 before its transfer starts. */
+const partialBytes = (disk: DownloadDisk, download: DownloadRecord): number =>
+  download.delivery === null
+    ? 0
+    : (Result.getOrNull(
+        disk.size(itemPath(download.id, partialFile(download.delivery.container))),
+      ) ?? 0);
+
+/**
+ * `store` with each transfer a quit or a crash stopped waiting to run again, showing the bytes its
+ * partial file on `disk` kept, from which it goes on.
+ */
+const requeued = (store: DownloadStore, disk: DownloadDisk): DownloadStore =>
   store.downloads.reduce(
     (settling, download) =>
       download.phase === "preparing" || download.phase === "downloading"
-        ? reduce(
-            settling,
-            DownloadEvent.Waiting({ id: download.id, wifi: false, resume: download.resume }),
-          )
+        ? [
+            DownloadEvent.Waiting({ id: download.id, wifi: false }),
+            DownloadEvent.Received({ id: download.id, bytes: partialBytes(disk, download) }),
+          ].reduce(reduce, settling)
         : settling,
     store,
   );
+
+const yieldTurn = (): Promise<void> =>
+  new Promise((resolve) => {
+    setTimeout(resolve, 0);
+  });
+
+const cancelFlights = (active: Active): void => {
+  for (const flight of active.flights.splice(0)) flight.task.cancel();
+};
 
 /**
  * Keeps and downloads one person's downloads on one server, following the core's list of what
@@ -336,7 +411,7 @@ export class DownloadEngine {
   #tellTimer: ReturnType<typeof setTimeout> | undefined;
   #tellDelay: number = TELL_RETRY_MS.first;
   /** Whether the app is in front; removals are told again on a timer only then. */
-  #foreground = true;
+  #presence: Presence = "front";
   /** The last time `#now` gave, the latest download added or removal recorded. */
   #clock = 0;
   /** Whether an index that did not read whole still sits where a save would overwrite it. */
@@ -381,7 +456,7 @@ export class DownloadEngine {
         this.#seeClock(shown, [], signOuts);
         this.#snapshot = {
           ...this.#snapshot,
-          store: this.#held.reduce(reduce, requeued(shown)),
+          store: this.#held.reduce(reduce, requeued(shown, this.#options.disk)),
           save: "unread",
         };
 
@@ -408,7 +483,7 @@ export class DownloadEngine {
           if (download.added) this.#settled.add(download.id);
         }
 
-        const known = changes.reduce(reduce, requeued(store));
+        const known = changes.reduce(reduce, requeued(store, this.#options.disk));
 
         this.#snapshot = { ...this.#snapshot, store: known, save: "saved" };
 
@@ -489,7 +564,7 @@ export class DownloadEngine {
     keepRecords(this.#options.disk, this.#rows(this.#copiesLeft));
     this.#copiesLeft = [];
 
-    for (const active of this.#active.values()) active.task?.cancel();
+    for (const active of this.#active.values()) cancelFlights(active);
   }
 
   /**
@@ -596,16 +671,24 @@ export class DownloadEngine {
   }
 
   /**
-   * Applies the app moving to the foreground or the background. The core is told again about the
-   * removals it could not be reached for on a timer only while the app is in front, and at once
-   * when it comes back.
+   * Applies the app moving to the front, being covered, or going to the background. The core is
+   * told again about the removals it could not be reached for on a timer only while the app is in
+   * front, and at once when it comes back. As the app is covered, and again as it goes to the
+   * background, each transfer asks at once, while the app still runs, for what `planOf` decides
+   * (`#askRest`), so iOS goes on with it while the app is suspended. Back in front, nothing
+   * changes: a request already asked goes on, and pieces go on as pieces.
    */
-  setForeground(foreground: boolean): void {
-    this.#foreground = foreground;
+  setPresence(presence: Presence): void {
+    this.#presence = presence;
     clearTimeout(this.#tellTimer);
     this.#tellTimer = undefined;
 
-    if (!foreground) return;
+    if (presence !== "front") {
+      for (const active of this.#active.values()) this.#askRest(active);
+
+      return;
+    }
+
     this.#tellDelay = TELL_RETRY_MS.first;
     this.#tellAll();
   }
@@ -872,7 +955,12 @@ export class DownloadEngine {
   #tellLater(): void {
     const waiting = [...this.#removals.keys()].some((folder) => !this.#refused.has(folder));
 
-    if (!this.#confirmed || this.#disposed || !this.#foreground || this.#tellTimer !== undefined) {
+    if (
+      !this.#confirmed ||
+      this.#disposed ||
+      this.#presence !== "front" ||
+      this.#tellTimer !== undefined
+    ) {
       return;
     }
 
@@ -978,7 +1066,7 @@ export class DownloadEngine {
 
     if (active === undefined) return;
     active.cancelled = true;
-    active.task?.cancel();
+    cancelFlights(active);
   }
 
   #find(id: string): DownloadRecord | undefined {
@@ -1101,7 +1189,7 @@ export class DownloadEngine {
     if (this.#active.size > 0 && !mayTransfer(network, settings.wifiOnly)) {
       const wifi = network.connected && settings.wifiOnly;
 
-      for (const active of this.#active.values()) void this.#pauseForNetwork(active, wifi);
+      for (const active of this.#active.values()) this.#pauseForNetwork(active, wifi);
 
       return;
     }
@@ -1109,25 +1197,12 @@ export class DownloadEngine {
     this.#pump();
   }
 
-  async #pauseForNetwork(active: Active, wifi: boolean): Promise<void> {
-    const task = active.task;
-
+  /** Stops a transfer for the network: what its partial file kept stays for its next run. */
+  #pauseForNetwork(active: Active, wifi: boolean): void {
     if (active.pausing) return;
     active.pausing = true;
-
-    if (task === null) {
-      const waiting = this.#find(active.id);
-
-      this.#dispatch(
-        DownloadEvent.Waiting({ id: active.id, wifi, resume: waiting?.resume ?? null }),
-      );
-
-      return;
-    }
-
-    const resume = await pauseKeeping(task);
-
-    this.#dispatch(DownloadEvent.Waiting({ id: active.id, wifi, resume }));
+    cancelFlights(active);
+    this.#dispatch(DownloadEvent.Waiting({ id: active.id, wifi }));
   }
 
   #pump(): void {
@@ -1141,9 +1216,7 @@ export class DownloadEngine {
       if (network.connected && settings.wifiOnly) {
         for (const download of store.downloads) {
           if (download.phase === "queued") {
-            this.#dispatch(
-              DownloadEvent.Waiting({ id: download.id, wifi: true, resume: download.resume }),
-            );
+            this.#dispatch(DownloadEvent.Waiting({ id: download.id, wifi: true }));
           }
         }
       }
@@ -1151,7 +1224,17 @@ export class DownloadEngine {
       return;
     }
 
-    const active: Active = { id: next.id, task: null, cancelled: false, pausing: false };
+    const active: Active = {
+      id: next.id,
+      flights: [],
+      kept: 0,
+      asked: 0,
+      generation: 0,
+      piecesFit: false,
+      lease: null,
+      cancelled: false,
+      pausing: false,
+    };
 
     this.#active.set(next.id, active);
     void this.#run(next, active)
@@ -1162,9 +1245,7 @@ export class DownloadEngine {
         const left = this.#find(next.id);
 
         if (left?.phase === "queued" && !active.cancelled) {
-          this.#dispatch(
-            DownloadEvent.Interrupted({ id: next.id, error: SERVER_UNAVAILABLE, resume: null }),
-          );
+          this.#dispatch(DownloadEvent.Interrupted({ id: next.id, error: SERVER_UNAVAILABLE }));
         }
 
         this.#pump();
@@ -1179,7 +1260,12 @@ export class DownloadEngine {
 
   #interrupt(active: Active, message: string): void {
     if (active.cancelled) return;
-    this.#dispatch(DownloadEvent.Interrupted({ id: active.id, error: message, resume: null }));
+    this.#dispatch(DownloadEvent.Interrupted({ id: active.id, error: message }));
+  }
+
+  /** How a download of `sizeBytes` with `kept` saved goes on now, where the app is (`planOf`). */
+  #planFor(kept: number, sizeBytes: number): Plan {
+    return planOf(kept, sizeBytes, this.#options.disk.freeBytes(), this.#presence);
   }
 
   /** Has the core keep the download on this device, at the person's download quality here. */
@@ -1337,9 +1423,13 @@ export class DownloadEngine {
 
     const received = this.#find(download.id)?.receivedBytes ?? 0;
 
-    if (spaceShortfall(response.estimatedBytes - received, this.#options.disk.freeBytes()) > 0) {
+    if (Plan.$is("Short")(this.#planFor(received, response.estimatedBytes))) {
       this.#dispatch(
-        DownloadEvent.NoSpace({ id: download.id, totalBytes: response.estimatedBytes }),
+        DownloadEvent.NoSpace({
+          id: download.id,
+          totalBytes: response.estimatedBytes,
+          keptBytes: received,
+        }),
       );
 
       return null;
@@ -1381,28 +1471,6 @@ export class DownloadEngine {
     return new Set(kept.filter(Predicate.isNotNull));
   }
 
-  /**
-   * Resumes a paused transfer while the ticket in its URL still works, and answers whether that
-   * settled the download. iOS keeps the URL inside the resume data, so a transfer whose ticket
-   * expired starts over with a new one.
-   */
-  async #resumed(download: DownloadRecord, active: Active): Promise<boolean> {
-    if (download.resume === null) return false;
-
-    const expiresAt = download.ticketExpiresAt ?? 0;
-    const saved = Date.now() < expiresAt ? this.#restore(download.id, download.resume) : null;
-
-    if (saved !== null) {
-      const resumed = await this.#transfer(download.id, active, saved, "resume");
-
-      if (resumed !== "failed" || this.#stopped(active)) return true;
-    }
-
-    this.#dispatch(DownloadEvent.Waiting({ id: download.id, wifi: false, resume: null }));
-
-    return false;
-  }
-
   async #run(queued: DownloadRecord, active: Active): Promise<void> {
     if (!(await this.#confirm(queued, active))) return;
 
@@ -1410,107 +1478,424 @@ export class DownloadEngine {
 
     if (playback === null || this.#stopped(active)) return;
 
-    if (await this.#resumed(this.#find(queued.id) ?? queued, active)) return;
+    // Bytes that do not fit what was kept are dropped, and the transfer starts over once.
+    const first = await this.#deliver(queued, playback, active);
+    const outcome = first === "foreign" ? await this.#deliver(queued, playback, active) : first;
 
+    if (outcome === "done" || outcome === "settled" || this.#stopped(active)) return;
+
+    this.#interrupt(active, outcome === "unsaved" ? SAVE_FAILED : SERVER_UNAVAILABLE);
+  }
+
+  /**
+   * Prepares the download, then transfers what its partial file lacks of the file the media
+   * service serves now. The partial file's bytes count only when they are of that file
+   * (`keptBytes`).
+   */
+  async #deliver(queued: DownloadRecord, playback: KeptPlayback, active: Active): Promise<Outcome> {
     const prepared = await this.#prepare(queued, playback, active, { ticket: null, restarts: 0 });
 
-    if (prepared === null) return;
+    if (prepared === null) return "settled";
 
     const { ticket, ready } = prepared;
+    const probed = await this.#probe(ready.url);
 
-    if (spaceShortfall(ready.sizeBytes, this.#options.disk.freeBytes()) > 0) {
-      this.#dispatch(DownloadEvent.NoSpace({ id: queued.id, totalBytes: ready.sizeBytes }));
+    if (this.#stopped(active)) return "stopped";
 
-      return;
+    if (probed === null) return "failed";
+
+    const served: Served = {
+      revision: ticket.revision,
+      source: { quality: ticket.quality, etag: probed.etag },
+      sizeBytes: probed.sizeBytes,
+      container: ready.container === "mov" ? "mov" : "mp4",
+    };
+
+    const download = this.#find(queued.id) ?? queued;
+    const kept = keptBytes(this.#options.disk, download, served);
+
+    const plan = this.#planFor(kept, served.sizeBytes);
+
+    if (Plan.$is("Short")(plan)) {
+      this.#dispatch(
+        DownloadEvent.NoSpace({ id: queued.id, totalBytes: served.sizeBytes, keptBytes: kept }),
+      );
+
+      return "settled";
     }
+
+    active.piecesFit = Plan.$is("Pieces")(plan);
 
     if (
       !this.#indexCurrent() ||
       Result.isFailure(this.#options.disk.createFolder(itemFolder(queued.id)))
     ) {
-      this.#interrupt(active, "This iPhone couldn't save the download.");
-
-      return;
+      return "unsaved";
     }
 
-    const kept = await this.#keepCompanions(this.#find(queued.id) ?? queued, ready);
+    const subtitles = await this.#keepCompanions(download, ready);
 
     this.#artwork.delete(queued.id);
 
-    if (this.#stopped(active)) return;
+    if (this.#stopped(active)) return "stopped";
 
     this.#dispatch(
       DownloadEvent.Delivering({
         id: queued.id,
-        delivery: deliveryOf(ready, kept),
-        revision: ticket.revision,
-        ticketExpiresAt: ticket.expiresAt,
+        delivery: { ...deliveryOf(ready, subtitles), sizeBytes: served.sizeBytes },
+        revision: served.revision,
+        source: served.source,
+        receivedBytes: kept,
       }),
     );
     this.#keepRecord(queued.id);
+    active.kept = kept;
+    active.lease = { url: ready.url, expiresAt: ticket.expiresAt, served };
 
-    const destination = itemPath(queued.id, videoFile(ready.container === "mov" ? "mov" : "mp4"));
-
-    const outcome = await this.#transfer(
-      queued.id,
-      active,
-      this.#options.disk.transfer(ready.url, destination, this.#progressOf(queued.id)),
-      "start",
-    );
-
-    if (outcome === "failed" && !this.#stopped(active)) {
-      this.#interrupt(active, SERVER_UNAVAILABLE);
-    }
-  }
-
-  #restore(id: string, resume: string): Transfer | null {
-    const state = resumeState(resume);
-
-    return state === null ? null : this.#options.disk.resume(state, this.#progressOf(id));
-  }
-
-  #progressOf(id: string): TransferProgress {
-    return ({ bytesWritten }) =>
-      this.#dispatch(DownloadEvent.Received({ id, bytes: byteCount(bytesWritten) }), "soon");
-  }
-
-  async #transfer(
-    id: string,
-    active: Active,
-    task: Transfer,
-    how: "start" | "resume",
-  ): Promise<"done" | "stopped" | "failed"> {
-    active.task = task;
-    const unwatch = this.#watchStall(id, active, task);
+    const unwatch = this.#watchStall(queued.id, active);
 
     try {
-      const file = await (how === "resume" ? task.resumeAsync() : task.downloadAsync());
-
-      if (this.#stopped(active)) return "stopped";
-
-      if (file === null) return "failed";
-
-      this.#dispatch(DownloadEvent.Finished({ id }));
-      this.#keepRecord(id);
-
-      return "done";
-    } catch {
-      return this.#stopped(active) ? "stopped" : "failed";
+      return await this.#fill(download, playback, active, active.lease);
     } finally {
       unwatch();
-      active.task = null;
+      cancelFlights(active);
+      active.lease = null;
 
-      if (!active.pausing) task.release();
+      // A stop loses the piece in flight: the row shows only what the partial file kept. A
+      // download removed or expired keeps nothing, which its own event already says.
+      if (!active.cancelled) {
+        this.#dispatch(DownloadEvent.Received({ id: queued.id, bytes: active.kept }));
+      }
     }
+  }
+
+  /**
+   * The strong ETag and length of what the media service serves at `url`, from a `HEAD`; null
+   * when it does not say them.
+   */
+  async #probe(url: string): Promise<{ readonly etag: string; readonly sizeBytes: number } | null> {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), PROBE_TIMEOUT_MS);
+
+    try {
+      const response = await fetch(url, { method: "HEAD", signal: controller.signal });
+      const etag = response.headers.get("etag");
+      const sizeBytes = Number(response.headers.get("content-length") ?? Number.NaN);
+
+      return response.ok &&
+        etag !== null &&
+        !etag.startsWith("W/") &&
+        Number.isSafeInteger(sizeBytes) &&
+        sizeBytes > 0
+        ? { etag, sizeBytes }
+        : null;
+    } catch {
+      return null;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  /**
+   * Transfers what the partial file lacks, a piece at a time, joining each piece as it lands, then
+   * moves the whole file into place once it is exactly as long as served. The first piece asks
+   * again for the last kept bytes, which must match. Every request carries the ETag in `If-Range`,
+   * so a server whose file changed answers with the whole new file, never a range of it.
+   */
+  async #fill(
+    download: DownloadRecord,
+    playback: KeptPlayback,
+    active: Active,
+    { served }: Lease,
+  ): Promise<Outcome> {
+    const disk = this.#options.disk;
+    const partial = itemPath(download.id, partialFile(served.container));
+    const filled = await this.#fillFrom(download, playback, active, partial, active.kept > 0);
+
+    if (filled !== "done") return filled;
+
+    if (Result.getOrNull(disk.size(partial)) !== served.sizeBytes) {
+      disk.remove(partial);
+
+      return "foreign";
+    }
+
+    if (Result.isFailure(disk.move(partial, itemPath(download.id, videoFile(served.container))))) {
+      return "unsaved";
+    }
+
+    this.#dispatch(DownloadEvent.Finished({ id: download.id }));
+    this.#keepRecord(download.id);
+
+    return "done";
+  }
+
+  /**
+   * Transfers and joins the next piece, then each one after it, until the partial file holds the
+   * whole video; `check` for the first piece of a transfer.
+   */
+  async #fillFrom(
+    download: DownloadRecord,
+    playback: KeptPlayback,
+    active: Active,
+    partial: string,
+    check: boolean,
+  ): Promise<Outcome> {
+    const sizeBytes = active.lease?.served.sizeBytes ?? 0;
+
+    if (active.kept >= sizeBytes) return "done";
+
+    const flight = active.flights[0] ?? (await this.#ask(download, playback, active, check));
+
+    if (this.#stopped(active)) return "stopped";
+
+    if (flight === null) return "settled";
+
+    const landed = await flight.landed;
+    const current = active.flights[0] === flight;
+
+    if (current) active.flights.shift();
+
+    if (this.#stopped(active)) return "stopped";
+
+    // A request the whole file replaced as the app left: its bytes are not needed.
+    if (!current) {
+      if (landed) this.#options.disk.remove(flight.path);
+
+      return this.#fillFrom(download, playback, active, partial, false);
+    }
+
+    if (!landed) return "failed";
+
+    const joined = await this.#join(active, partial, flight, sizeBytes);
+
+    return joined === "done" ? this.#fillFrom(download, playback, active, partial, false) : joined;
+  }
+
+  /**
+   * Starts the request for the next piece: from the last kept byte, or `OVERLAP_BYTES` before it
+   * when `check`, up to `PIECE_BYTES` further, as `planOf` decides for where the app is: out of
+   * the front, the rest, or the whole file once the saved bytes are given up. A download no way
+   * fits stops on the storage-full path. A ticket about to expire is replaced first; null when
+   * preparing again settled the download, or it does not fit.
+   */
+  async #ask(
+    download: DownloadRecord,
+    playback: KeptPlayback,
+    active: Active,
+    check: boolean,
+  ): Promise<Flight | null> {
+    const lease = await this.#renewed(download, playback, active);
+
+    if (lease === null) return null;
+
+    const sizeBytes = lease.served.sizeBytes;
+
+    const plan =
+      this.#presence === "front" && active.piecesFit
+        ? Plan.Pieces()
+        : this.#planFor(active.kept, sizeBytes);
+
+    if (Plan.$is("Pieces")(plan) && this.#presence === "front") active.piecesFit = true;
+
+    if (Plan.$is("Short")(plan)) {
+      this.#dispatch(
+        DownloadEvent.NoSpace({ id: active.id, totalBytes: sizeBytes, keptBytes: active.kept }),
+      );
+
+      return null;
+    }
+
+    if (Plan.$is("Whole")(plan)) return this.#askWhole(active, lease);
+
+    const from = check ? Math.max(0, active.kept - OVERLAP_BYTES) : active.kept;
+    const to = Plan.$is("Rest")(plan) ? sizeBytes : Math.min(sizeBytes, active.kept + PIECE_BYTES);
+
+    return this.#launch(active, lease, from, to);
+  }
+
+  /** The transfer's lease, with a new ticket when its own is about to expire. */
+  async #renewed(
+    download: DownloadRecord,
+    playback: KeptPlayback,
+    active: Active,
+  ): Promise<Lease | null> {
+    const lease = active.lease;
+
+    if (lease === null || lease.expiresAt - Date.now() > TICKET_MARGIN_MS) return lease;
+
+    const prepared = await this.#prepare(download, playback, active, { ticket: null, restarts: 0 });
+
+    if (prepared === null || this.#stopped(active)) return null;
+
+    const renewed = { ...lease, url: prepared.ready.url, expiresAt: prepared.ticket.expiresAt };
+
+    active.lease = renewed;
+
+    return renewed;
+  }
+
+  /** Starts the request for bytes `from` up to `to` of the leased file, after those in flight. */
+  #launch(active: Active, lease: Lease, from: number, to: number): Flight {
+    const path = itemPath(active.id, pieceFile(from, Date.now()));
+    const sizeBytes = lease.served.sizeBytes;
+    let flight: Flight | null = null;
+
+    const task = this.#options.disk.transfer(
+      lease.url,
+      path,
+      { Range: `bytes=${String(from)}-${String(to - 1)}`, "If-Range": lease.served.source.etag },
+      ({ bytesWritten }) => {
+        if (flight === null || active.flights[0] !== flight) return;
+
+        const bytes = Math.min(sizeBytes, Math.max(active.kept, from + byteCount(bytesWritten)));
+
+        this.#dispatch(DownloadEvent.Received({ id: active.id, bytes }), "soon");
+      },
+    );
+
+    const landed = task
+      .downloadAsync()
+      .then(
+        () => true,
+        () => false,
+      )
+      .finally(() => task.release());
+
+    flight = { path, from, to, task, landed };
+    active.flights.push(flight);
+    active.asked = Math.max(active.asked, to);
+
+    return flight;
+  }
+
+  /**
+   * Joins a landed piece to the partial file: its bytes past the kept ones are appended, a slice
+   * per turn of the event loop, or it becomes the partial file when nothing is kept or it is the
+   * whole file. A piece that does not fit drops itself and the partial file.
+   */
+  async #join(
+    active: Active,
+    partial: string,
+    flight: Flight,
+    sizeBytes: number,
+  ): Promise<"done" | "stopped" | "unsaved" | "foreign"> {
+    const disk = this.#options.disk;
+    const fit = fitOf(disk, partial, flight, active.kept, sizeBytes);
+
+    if (PieceFit.$is("Foreign")(fit)) {
+      cancelFlights(active);
+      disk.remove(flight.path);
+      disk.remove(partial);
+      active.kept = 0;
+
+      return "foreign";
+    }
+
+    if (PieceFit.$is("Next")(fit) && active.kept > 0) {
+      const generation = active.generation;
+      const appended = await this.#appendFrom(active, partial, flight, fit.skip, generation);
+
+      if (appended !== "done") return appended;
+
+      disk.remove(flight.path);
+
+      // The saved bytes were given up for the whole file while this piece joined: it counts no more.
+      if (active.generation !== generation) return "done";
+
+      active.kept = flight.to;
+    } else {
+      if (Result.isFailure(disk.move(flight.path, partial))) return "unsaved";
+
+      active.kept = PieceFit.$is("Whole")(fit) ? sizeBytes : flight.to;
+
+      if (PieceFit.$is("Whole")(fit)) cancelFlights(active);
+    }
+
+    this.#dispatch(DownloadEvent.Received({ id: active.id, bytes: active.kept }), "soon");
+
+    return "done";
+  }
+
+  /**
+   * Appends the bytes of a landed piece from byte `offset` on, a slice per turn of the event loop,
+   * until the saved bytes are given up (`generation` moves on).
+   */
+  async #appendFrom(
+    active: Active,
+    partial: string,
+    flight: Flight,
+    offset: number,
+    generation: number,
+  ): Promise<"done" | "stopped" | "unsaved"> {
+    const length = flight.to - flight.from;
+
+    if (offset >= length || active.generation !== generation) return "done";
+
+    if (this.#stopped(active)) return "stopped";
+
+    const slice = Math.min(APPEND_BYTES, length - offset);
+
+    if (Result.isFailure(this.#options.disk.append(flight.path, partial, offset, slice))) {
+      return "unsaved";
+    }
+
+    await yieldTurn();
+
+    return this.#appendFrom(active, partial, flight, offset + slice, generation);
+  }
+
+  /**
+   * Asks, as the app is covered or goes to the background, for all of the video not yet asked
+   * for, in one request iOS goes on with while the app is suspended, as `planOf` decides: the rest
+   * after what was asked, or the whole file in its place once the saved bytes are given up. It
+   * acts once the transfer has asked for something, a piece in flight or one being joined; before
+   * that, its first request asks `planOf` itself. It needs only a ticket that is still valid when
+   * the request goes out.
+   */
+  #askRest(active: Active): void {
+    const lease = active.lease;
+    const sizeBytes = lease?.served.sizeBytes ?? 0;
+    const from = Math.max(active.kept, active.asked);
+
+    if (lease === null || this.#stopped(active) || active.asked === 0 || from >= sizeBytes) return;
+
+    if (lease.expiresAt - Date.now() <= REQUEST_MARGIN_MS) return;
+
+    Plan.$match(this.#planFor(active.kept, sizeBytes), {
+      Rest: () => this.#launch(active, lease, from, sizeBytes),
+      Whole: () => {
+        cancelFlights(active);
+        this.#askWhole(active, lease);
+      },
+      Pieces: () => undefined,
+      Short: () => undefined,
+    });
+  }
+
+  /**
+   * Gives up the bytes the partial file saved, then asks for the whole file in one request, which
+   * is renamed into place when it lands.
+   */
+  #askWhole(active: Active, lease: Lease): Flight {
+    active.generation += 1;
+
+    if (active.kept > 0) {
+      this.#options.disk.remove(itemPath(active.id, partialFile(lease.served.container)));
+      active.kept = 0;
+      this.#dispatch(DownloadEvent.Received({ id: active.id, bytes: 0 }), "soon");
+    }
+
+    return this.#launch(active, lease, 0, lease.served.sizeBytes);
   }
 
   /**
    * Watches a transfer for a server that went away. An iOS background transfer waits for its
    * server instead of failing, so one without progress for a while asks the media service whether
-   * it answers; when it does not, the transfer pauses (keeping its resume data) and the download
-   * is interrupted (H19). Returns the function that stops watching.
+   * it answers; when it does not, the transfer stops, keeping what its partial file holds, and the
+   * download is interrupted (H19). Returns the function that stops watching.
    */
-  #watchStall(id: string, active: Active, task: Transfer): () => void {
+  #watchStall(id: string, active: Active): () => void {
     let lastBytes = -1;
     let since = Date.now();
 
@@ -1528,7 +1913,7 @@ export class DownloadEngine {
       since = Date.now();
 
       void this.#reachable().then((reachable) =>
-        reachable ? undefined : this.#pauseStalled(id, active, task),
+        reachable ? undefined : this.#pauseStalled(id, active),
       );
     }, STALL_CHECK_MS);
 
@@ -1552,29 +1937,10 @@ export class DownloadEngine {
     }
   }
 
-  async #pauseStalled(id: string, active: Active, task: Transfer): Promise<void> {
+  #pauseStalled(id: string, active: Active): void {
     if (this.#stopped(active)) return;
     active.pausing = true;
-
-    const resume = await pauseKeeping(task);
-
-    this.#dispatch(DownloadEvent.Interrupted({ id, error: SERVER_UNAVAILABLE, resume }));
+    cancelFlights(active);
+    this.#dispatch(DownloadEvent.Interrupted({ id, error: SERVER_UNAVAILABLE }));
   }
 }
-
-const pauseKeeping = async (task: Transfer): Promise<string | null> => {
-  try {
-    await task.pauseAsync();
-
-    return JSON.stringify(task.savable());
-  } catch {
-    task.cancel();
-
-    return null;
-  } finally {
-    task.release();
-  }
-};
-
-const resumeState = (text: string): DownloadPauseState | null =>
-  Option.getOrNull(decodePauseState(text));

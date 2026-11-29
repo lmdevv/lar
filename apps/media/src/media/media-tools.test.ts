@@ -27,6 +27,18 @@ const nodeLayer = MediaTools.layer.pipe(
   Layer.provide(testConfigLayer({ FFMPEG_PATH: process.execPath })),
 );
 
+// Node stands in for ffprobe too.
+const nodeProbeLayer = MediaTools.layer.pipe(
+  Layer.provide(testConfigLayer({ FFPROBE_PATH: process.execPath })),
+  Layer.provideMerge(NodeServices.layer),
+);
+
+/** A Node script that writes `first`, then `second` 30 seconds later, then exits with `code`. */
+const writesTwice = (first: string, second: string, code: number) => [
+  "-e",
+  `process.stdout.write(${JSON.stringify(first)}); setTimeout(() => { process.stdout.write(${JSON.stringify(second)}); process.exit(${String(code)}); }, 30000);`,
+];
+
 const hangingLayer = MediaTools.layer.pipe(
   Layer.provide(testConfigLayer({ FFMPEG_PATH: "sleep", PROBE_TIMEOUT_SECONDS: "1" })),
   Layer.provideMerge(NodeServices.layer),
@@ -168,6 +180,47 @@ describe("media tools", () => {
         }),
       );
     });
+  });
+
+  layer(nodeProbeLayer, { excludeTestServices: true })((tools) => {
+    tools.effect("stops ffprobe once what it wrote is enough, and returns what it wrote", () =>
+      Effect.gen(function* () {
+        const service = yield* MediaTools.Service;
+        const args = writesTwice("one frame", "another", 0);
+        const started = Date.now();
+
+        const written = yield* service.ffprobeUntil(args, (stdout) => stdout.includes("frame"));
+
+        assert.strictEqual(written, "one frame");
+        assert.isBelow(Date.now() - started, 10_000);
+        assert.isFalse(yield* running(args), "stopped");
+      }),
+    );
+
+    tools.effect("returns all ffprobe wrote when it exits first, and fails as it does", () =>
+      Effect.gen(function* () {
+        const service = yield* MediaTools.Service;
+
+        const whole = yield* service.ffprobeUntil(
+          [
+            "-e",
+            "process.stdout.write('header'); setTimeout(() => process.stdout.write(' end'), 50)",
+          ],
+          (stdout) => stdout.includes("frame"),
+        );
+
+        const failure = yield* service
+          .ffprobeUntil(
+            ["-e", "process.stderr.write('no such file'); process.exit(1)"],
+            () => false,
+          )
+          .pipe(Effect.flip);
+
+        assert.strictEqual(whole, "header end");
+        assert.strictEqual(failure.exitCode, 1);
+        assert.strictEqual(failure.stderr, "no such file");
+      }),
+    );
   });
 
   layer(hangingLayer, { excludeTestServices: true })((tools) => {

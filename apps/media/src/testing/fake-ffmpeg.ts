@@ -50,6 +50,11 @@ export interface FakeFfmpegBehavior {
   /** The filter list lacks `zscale` and `tonemap`, as a build without libzimg would. */
   readonly withoutCpuToneMap?: true;
   /**
+   * libx265's help lists 8-bit pixel formats alone, as one whose x265 library encodes 8 bits only
+   * would.
+   */
+  readonly libx265EightBitOnly?: true;
+  /**
    * The filter list names libplacebo, and the stand-in plays its tone map in software as a format
    * conversion to NV12, as on a GPU whose Vulkan the probes prove; a probe that reads libplacebo's
    * picture of an HDR clip back gets the picture libplacebo draws (`expectedPicture`).
@@ -73,7 +78,8 @@ export interface FakeFfmpegBehavior {
 }
 
 /**
- * A rule for runs whose arguments, as the service wrote them, contain `token`. `runs` picks HLS
+ * A rule for runs whose arguments, as the service wrote them, contain `token`, and `also` where a
+ * rule gives it. `runs` picks HLS
  * runs, capability probes (`-progress` into the null output), or any run. A matching run waits
  * `delayMs`, then writes `stderr` if given, or the text of the file `stderrFrom` names beside the
  * stand-in as it is when the run starts; with `untilFile` it first waits until a file of that name
@@ -90,6 +96,7 @@ export interface FakeFfmpegBehavior {
  */
 export interface RunRule {
   readonly token: string;
+  readonly also?: string;
   readonly runs: "hls" | "probe" | "any";
   readonly stderr?: string;
   readonly stderrFrom?: string;
@@ -206,7 +213,9 @@ for (const [index, rule] of (behavior.rules ?? []).entries()) {
   const matched = Array.from({ length: rule.limit ?? 0 }, (_, n) => join(here, "rule-" + index + "-" + n));
   const spare = matched.find((marker) => !existsSync(marker));
 
-  if (runs && armed && asked.join(" ").includes(rule.token) && (rule.limit === undefined || spare !== undefined)) {
+  const named = asked.join(" ").includes(rule.token) && (rule.also === undefined || asked.join(" ").includes(rule.also));
+
+  if (runs && armed && named && (rule.limit === undefined || spare !== undefined)) {
     if (spare !== undefined) writeFileSync(spare, "");
     if (rule.arm !== undefined) writeFileSync(join(here, "armed-" + rule.arm), "");
     if (hls && rule.afterFragments !== undefined) {
@@ -330,6 +339,13 @@ const emulated = {
   ].join("\\n"),
 };
 const listing = Object.keys(emulated).find((flag) => args.includes(flag));
+
+if (behavior.libx265EightBitOnly === true && args.includes("encoder=libx265")) {
+  process.stdout.write(
+    "Encoder libx265 [libx265 H.265 / HEVC]:\\n    Supported pixel formats: yuv420p yuvj420p yuv422p yuvj422p yuv444p yuvj444p gbrp gray\\n",
+  );
+  process.exit(0);
+}
 
 if (listing !== undefined) {
   const listed = run(args, { encoding: "utf8" });
@@ -507,6 +523,41 @@ export const writeSlowFfprobe = async (packetScanDelayMs: number): Promise<strin
   const file = join(await mkdtemp(join(tmpdir(), "media-fake-ffprobe-")), "ffprobe.mjs");
 
   await writeFile(file, ffprobeScript(process.env["FFPROBE_PATH"] ?? "ffprobe", packetScanDelayMs));
+  await chmod(file, 0o755);
+
+  return file;
+};
+
+/** The file a stand-in from `writeNotingFfprobe` notes its runs' arguments in, one run a line. */
+export const ffprobeRunsOf = (ffprobe: string): string => join(dirname(ffprobe), "runs.log");
+
+/**
+ * Writes a stand-in `FFPROBE_PATH` that notes each run's arguments (`ffprobeRunsOf`), then runs
+ * the real one; with `stalled`, a run reading for a first picture (`-read_intervals %+#1`) prints
+ * no frame, and a run reading on for one (`%+#64`) starts its answer and then hangs, as a picture
+ * past the read's bound or a source too slow would. Returns its path.
+ */
+export const writeNotingFfprobe = async (stalled: boolean): Promise<string> => {
+  const file = join(await mkdtemp(join(tmpdir(), "media-noting-ffprobe-")), "ffprobe");
+  const real = JSON.stringify(process.env["FFPROBE_PATH"] ?? "ffprobe");
+
+  const stall = stalled
+    ? [
+        'case " $* " in *" %+#1 "*) echo \'{"frames": []}\'; exit 0 ;; esac',
+        'case " $* " in *" %+#64 "*) printf \'{\\n  "frames": [\\n\'; exec sleep 30 ;; esac',
+      ]
+    : [];
+
+  await writeFile(
+    file,
+    [
+      "#!/bin/sh",
+      `printf '%s\\n' "$*" >> ${JSON.stringify(ffprobeRunsOf(file))}`,
+      ...stall,
+      `exec ${real} "$@"`,
+      "",
+    ].join("\n"),
+  );
   await chmod(file, 0o755);
 
   return file;

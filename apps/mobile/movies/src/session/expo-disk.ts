@@ -1,5 +1,5 @@
 import { requireNativeModule } from "expo";
-import { Directory, DownloadTask, File, Paths } from "expo-file-system";
+import { Directory, File, FileMode, Paths } from "expo-file-system";
 
 import { byteCount, onDisk } from "@/lib/downloads/disk";
 import type { DownloadDisk, DownloadsRoot } from "@/lib/downloads/disk";
@@ -77,14 +77,49 @@ export const expoDisk = (root: Directory, folderPath: string): DownloadDisk => {
         () => true,
         () => false,
       ),
-    transfer: (url, path, onProgress) => File.createDownloadTask(url, fileAt(path), { onProgress }),
-    resume: (state, onProgress) => {
-      try {
-        return DownloadTask.fromSavable(state, { onProgress });
-      } catch {
-        return null;
-      }
-    },
+    transfer: (url, path, headers, onProgress) =>
+      File.createDownloadTask(url, fileAt(path), { onProgress, headers: { ...headers } }),
+    size: (path) =>
+      onDisk("read", path, () => {
+        const file = fileAt(path);
+
+        return file.exists ? byteCount(file.size) : null;
+      }),
+    readBytes: (path, offset, length) =>
+      onDisk("read", path, () => {
+        const handle = fileAt(path).open(FileMode.ReadOnly);
+
+        try {
+          handle.offset = offset;
+
+          return handle.readBytesSync(length);
+        } finally {
+          handle.close();
+        }
+      }),
+    append: (from, to, offset, length) =>
+      onDisk("write", to, () => {
+        const target = fileAt(to);
+
+        if (!target.exists) target.create();
+
+        const source = fileAt(from).open(FileMode.ReadOnly);
+
+        try {
+          source.offset = offset;
+
+          const bytes = source.readBytesSync(length);
+          const sink = target.open(FileMode.Append);
+
+          try {
+            sink.writeBytesSync(bytes);
+          } finally {
+            sink.close();
+          }
+        } finally {
+          source.close();
+        }
+      }),
     freeBytes: freeSpace,
   };
 };

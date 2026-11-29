@@ -343,8 +343,9 @@ describe("hlsCommandArgs", () => {
     expect(placeboRun("vaapi")).toBe(
       `scale_vaapi=w=1920:h=1080:format=p010,${placebo},format=nv12,hwupload=derive_device=vaapi`,
     );
+    // Quick Sync's scale states the frames' HDR10 colour, which ffmpeg 7.1 converts otherwise.
     expect(placeboRun("qsv")).toBe(
-      `hwmap=derive_device=qsv,format=qsv,vpp_qsv=w=1920:h=1080:format=p010,${placebo},fps=source_fps,format=nv12,hwupload=derive_device=qsv:extra_hw_frames=64,format=qsv`,
+      `hwmap=derive_device=qsv,format=qsv,vpp_qsv=w=1920:h=1080:format=p010:out_color_matrix=bt2020nc:out_color_primaries=bt2020:out_color_transfer=smpte2084,${placebo},fps=source_fps,format=nv12,hwupload=derive_device=qsv:extra_hw_frames=64,format=qsv`,
     );
     expect(placeboArgs("vaapi").join(" ")).toContain(
       "-init_hw_device vulkan=vk@va -filter_hw_device vk",
@@ -388,7 +389,7 @@ describe("hlsCommandArgs", () => {
       "-bufsize",
       "16000000",
     ]);
-    expect(after(args, "-force_key_frames")).toBe("1.400000,3.400000");
+    expect(after(args, "-force_key_frames")).toBe("0.000000,3.400000");
   });
 
   it.each<OutputCodec>(["h264", "hevc", "av1"])(
@@ -1089,9 +1090,31 @@ describe("hlsCommandArgs", () => {
 
       expect(
         args.slice(args.indexOf("-c:v"), args.indexOf("-map", args.indexOf("-c:v"))),
-      ).toStrictEqual(["-c:v", ...encoder, "-force_key_frames", "1.400000,3.400000"]);
+      ).toStrictEqual(["-c:v", ...encoder, "-force_key_frames", "0.000000,3.400000"]);
     },
   );
+
+  it("forces each run's first keyframe at 0 and the rest at the planned starts, and seeks to its start", () => {
+    // A Matroska source's first picture at 1/24 s reads 0.042, over the slot at 0.0417 that ffmpeg
+    // hands the encoder its frame on: forced at 0.042, the keyframe would fall on the second frame.
+    const late = {
+      ...command(AudioPlan.Copy({ index: 1 }), "aac"),
+      sourceStart: 0.042,
+      from: 0.042,
+      segmentStarts: [0.042, 1.042, 2.042, 4.042],
+      video: encode("software", { output: "av1", frameRate: 24 }),
+    };
+
+    expect(after(hlsCommandArgs(late), "-force_key_frames")).toBe(
+      "0.000000,1.042000,2.042000,4.042000",
+    );
+
+    // A run started at 4.042 seeks to it, 4 s from the file's start, and forces 0 in its place.
+    const resumed = hlsCommandArgs({ ...late, from: 4.042, segmentStarts: [4.042, 8.042] });
+
+    expect(after(resumed, "-ss")).toBe("4.000000");
+    expect(after(resumed, "-force_key_frames")).toBe("0.000000,8.042000");
+  });
 
   it.each<readonly [OutputCodec, "software" | "qsv" | "vaapi", number, ReadonlyArray<string>]>([
     ["hevc", "software", 153, ["-x265-params", "log-level=error:open-gop=0:level-idc=41"]],
@@ -1145,7 +1168,7 @@ describe("hlsCommandArgs", () => {
       "-bufsize",
       "16000000",
       "-force_key_frames",
-      "1.400000,3.400000",
+      "0.000000,3.400000",
       "-map",
       "0:1",
       "-af",

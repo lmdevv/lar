@@ -2,7 +2,7 @@ import { router, useLocalSearchParams } from "expo-router";
 
 import { Sheet, useSheetExit } from "@/components/title/sheet";
 import { Button } from "@/components/ui/button";
-import { nameOf, spaceShortfall } from "@/lib/downloads/model";
+import { nameOf, spaceToFree } from "@/lib/downloads/model";
 import { formatBytes } from "@/lib/owner-format";
 import { DOWNLOADS_HREF } from "@/lib/routes";
 import { freeSpace } from "@/session/expo-disk";
@@ -15,8 +15,7 @@ export default function StorageFull() {
 
   if (found === null) return <Sheet title="Download" error="This download was removed." />;
   const { download } = found;
-  const needed = (download.totalBytes ?? 0) - download.receivedBytes;
-  const shortfall = spaceShortfall(needed, freeSpace());
+  const shortfall = spaceToFree(download, freeSpace());
 
   return (
     <Sheet

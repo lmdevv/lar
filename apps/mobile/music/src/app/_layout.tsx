@@ -145,6 +145,8 @@ function ConnectedApp() {
   const phase = useSettledPhase();
 
   // HeldHome stays first, so it keeps its place, and its queries, as the phase settles.
+  // OpenEntryLink comes after the screens, whose navigation it follows, and is there under the
+  // splash too, so a link opened at launch starts waiting for the server at once.
   return (
     <>
       <HeldHome phase={phase?.kind ?? null} />
@@ -157,10 +159,10 @@ function ConnectedApp() {
               landing={phase.kind === "ready" || phase.kind === "offline" ? "home" : "elsewhere"}
             />
             <RootStack phase={phase.kind} />
-            <OpenEntryLink phase={phase.kind} />
           </ServerReachProvider>
         </SessionPhaseContext>
       )}
+      <OpenEntryLink phase={phase} />
     </>
   );
 }

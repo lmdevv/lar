@@ -2,6 +2,7 @@ import type { PlatformSdk } from "@media/sdk/promise";
 import { usePlatform } from "@media/sdk/react";
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 
+import { messageOf } from "./failure";
 import { GuestQueue } from "./guest-queue";
 import { browserEngines } from "./browser-engine";
 import { setMediaSessionHandlers, showNowPlaying } from "./media-session";
@@ -28,7 +29,7 @@ const createGuestPlayer = (
 
       return platform.music.play.start({ trackId: track.id });
     },
-    { now: Date.now, baseUrl },
+    { now: Date.now, baseUrl, describe: messageOf },
   );
 
   const controller = new PlaybackController(
@@ -51,6 +52,7 @@ const createGuestPlayer = (
       saveQuality: () => {},
       saveVolume: () => {},
       resume: { load: () => null, save: () => {} },
+      describe: messageOf,
       nowPlaying: {
         setHandlers: setMediaSessionHandlers,
         commanded: () => {},

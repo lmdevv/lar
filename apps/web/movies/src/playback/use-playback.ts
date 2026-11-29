@@ -5,7 +5,7 @@ import { MEDIA_BASE_URL } from "@/env";
 import { useMediaServer } from "@/session/error-reporting";
 
 import { browserMediaSupport } from "./browser-support";
-import { detectCapabilities } from "./capabilities";
+import { answeredCapabilities } from "./capabilities";
 import type { MediaElementPlayer } from "./media-element-player";
 import { NO_PROGRESS, followMedia, mediaProgress } from "./media-progress";
 import type { MediaProgress } from "./media-progress";
@@ -53,22 +53,32 @@ export const usePlayback = (
     const started = currentRequest();
 
     if (element === null || started === null) return undefined;
+    let created: PlaybackController | undefined;
+    let disposed = false;
 
-    const capabilities = detectCapabilities(browserMediaSupport());
+    // The first negotiation waits for the browser's Media Capabilities answers, so a playback
+    // opened straight from a link declares the screen's HDR (`answeredCapabilities`).
+    const open = async (): Promise<void> => {
+      const capabilities = await answeredCapabilities(browserMediaSupport());
 
-    const created = new PlaybackController(
-      services,
-      element,
-      capabilities,
-      usesHlsJs(capabilities.mse),
-      started,
-    );
+      if (disposed) return;
 
-    setController(created);
-    void created.start();
+      created = new PlaybackController(
+        services,
+        element,
+        capabilities,
+        usesHlsJs(capabilities.mse),
+        started,
+      );
+      setController(created);
+      void created.start();
+    };
+
+    void open();
 
     return () => {
-      created.dispose();
+      disposed = true;
+      created?.dispose();
       setController(null);
     };
   }, [services, element, key, ready]);

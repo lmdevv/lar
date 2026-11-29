@@ -10,7 +10,6 @@ import type {
   LocalEngineKind,
   PlayerEngine,
 } from "./engine";
-import { messageOf } from "./failure";
 import { livePosition } from "./live-position";
 import type { PositionSnapshot } from "./live-position";
 import { isStreamRefused, mediaBaseUrl, probeMediaHealth, waitForMedia } from "./media-health";
@@ -267,6 +266,8 @@ export interface ControllerEnvironment {
   /** Saves a changed volume on this device. */
   readonly saveVolume: (volume: number) => void;
   readonly nowPlaying: NowPlayingControls;
+  /** The line the player shows for a failed call, such as `messageOf`. */
+  readonly describe: (cause: unknown) => string;
   /** Where this device keeps its place in the playing song across page loads. */
   readonly resume: {
     readonly load: () => ResumePoint | null;
@@ -812,7 +813,7 @@ export class PlaybackController {
       return current;
     } catch (error) {
       if (this.#early === early) this.#early = null;
-      this.#update({ error: messageOf(error) });
+      this.#update({ error: this.#env.describe(error) });
 
       return null;
     }
@@ -1258,7 +1259,7 @@ export class PlaybackController {
 
       return true;
     } catch (error) {
-      this.#update({ error: messageOf(error) });
+      this.#update({ error: this.#env.describe(error) });
 
       return false;
     }
@@ -1516,7 +1517,7 @@ export class PlaybackController {
       // A later move replaced this one, so this failure no longer describes what plays here.
       if (this.#latestMove !== pending) return;
       this.#pendingJump = null;
-      this.#update({ error: messageOf(error) });
+      this.#update({ error: this.#env.describe(error) });
 
       if (this.#queue !== null) this.sync(this.#queue);
     }
@@ -2218,7 +2219,8 @@ export class PlaybackController {
     try {
       await this.#commands.report(trackId, playbackId);
     } catch (error) {
-      if (this.#loaded?.playbackId === playbackId) this.#update({ error: messageOf(error) });
+      if (this.#loaded?.playbackId === playbackId)
+        this.#update({ error: this.#env.describe(error) });
     }
   }
 
@@ -2431,7 +2433,7 @@ export class PlaybackController {
     } catch (error) {
       if (this.#latestMove !== pending) return;
       this.#pendingJump = null;
-      this.#update({ error: messageOf(error) });
+      this.#update({ error: this.#env.describe(error) });
     }
   }
 

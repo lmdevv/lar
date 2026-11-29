@@ -1,5 +1,4 @@
 import { Data, Result } from "effect";
-import type { DownloadPauseState } from "expo-file-system";
 
 /**
  * A byte count from expo-file-system as a number. Its iOS module answers an `Int64`, which Expo
@@ -40,21 +39,15 @@ export const onDisk = <A>(
 };
 
 /** Reports how many bytes a transfer has written so far. */
-export type TransferProgress = (progress: { readonly bytesWritten: number | bigint }) => void;
+type TransferProgress = (progress: { readonly bytesWritten: number | bigint }) => void;
 
 /**
- * A transfer of a video to this iPhone, as expo-file-system's `DownloadTask` runs one: started
- * once, paused with resume data, resumed, or cancelled.
+ * A transfer of one HTTP request's body to a file on this iPhone, as expo-file-system's
+ * `DownloadTask` runs one. The file appears only once the whole body arrived.
  */
 export interface Transfer {
-  /** Resolves with the file once it lands, or null when the transfer paused first. */
-  downloadAsync(): Promise<object | null>;
-  /** `downloadAsync` for a transfer made from saved resume data. */
-  resumeAsync(): Promise<object | null>;
-  /** Pauses the transfer and waits until its resume data is ready. */
-  pauseAsync(): Promise<void>;
-  /** The paused transfer's state, to resume it later. */
-  savable(): DownloadPauseState;
+  /** Resolves once the file lands; rejects when the transfer fails or is cancelled. */
+  downloadAsync(): Promise<object | string | null>;
   cancel(): void;
   /** Frees the native task; the transfer is unusable after. */
   release(): void;
@@ -100,10 +93,32 @@ export interface DownloadDisk {
    * whether it landed.
    */
   readonly fetch: (url: string, path: string) => Promise<boolean>;
-  /** A transfer of `url` to the file at `path`, not started yet. */
-  readonly transfer: (url: string, path: string, onProgress: TransferProgress) => Transfer;
-  /** A paused transfer again from its saved state; null when that state no longer resumes. */
-  readonly resume: (state: DownloadPauseState, onProgress: TransferProgress) => Transfer | null;
+  /** A transfer of `url`, asked with `headers`, to the file at `path`, not started yet. */
+  readonly transfer: (
+    url: string,
+    path: string,
+    headers: Readonly<Record<string, string>>,
+    onProgress: TransferProgress,
+  ) => Transfer;
+  /** The file's length in bytes, or null when there is no file there. */
+  readonly size: (path: string) => Result.Result<number | null, DiskFailed>;
+  /** Up to `length` bytes of the file from byte `offset`. */
+  readonly readBytes: (
+    path: string,
+    offset: number,
+    length: number,
+  ) => Result.Result<Uint8Array, DiskFailed>;
+  /**
+   * Appends `length` bytes of the file `from`, read from byte `offset`, to the end of the file `to`,
+   * making `to` when it is not there. Fails when the folder of `to` is gone. As with a native write,
+   * one cut short by a crash leaves part of the bytes behind.
+   */
+  readonly append: (
+    from: string,
+    to: string,
+    offset: number,
+    length: number,
+  ) => Result.Result<void, DiskFailed>;
   /** The phone's free space in bytes. */
   readonly freeBytes: () => number;
 }

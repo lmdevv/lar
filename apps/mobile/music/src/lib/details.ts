@@ -12,21 +12,12 @@ import type {
   PlaylistDetail,
   PlaylistId,
 } from "./models";
+import { rowsRead } from "./detail-state";
 import { useMusic, useReadSettled } from "./platform";
 
 type Music = PlatformSdk["music"];
 
 const PAGE_ROWS = 100;
-
-const wholeOf = <Row>(paged: Paged<Row>): ReadonlyArray<Row> | Error | undefined => {
-  if (paged.status === "failed") return new Error(paged.message);
-
-  if (paged.status !== "ready") return undefined;
-
-  if (paged.next.kind === "failed") return new Error(paged.next.message);
-
-  return paged.next.kind === "done" ? paged.rows : undefined;
-};
 
 const joined = <A, Row, B>(
   record: A | Error | undefined,
@@ -43,7 +34,7 @@ const joined = <A, Row, B>(
 const useRows = <Args, Row>(
   query: PagedQuery<Args, Row>,
   argsAt: ((paginationOpts: PageOpts) => Args) | "skip",
-): ReadonlyArray<Row> | Error | undefined => wholeOf(useAllPages(query, argsAt, PAGE_ROWS));
+): ReadonlyArray<Row> | Error | undefined => rowsRead(useAllPages(query, argsAt, PAGE_ROWS));
 
 /** The arguments the album page reads its songs with, by page. */
 const albumTracksAt = (albumId: AlbumId) => (paginationOpts: PageOpts) => ({

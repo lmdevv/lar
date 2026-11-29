@@ -69,7 +69,7 @@ open with that sign-in.
 
 ```nix
 # flake.nix
-inputs.media.url = "github:lmdevv/media";    # or github:lmdevv/media/v0.10.0 to pin a release
+inputs.media.url = "github:lmdevv/media";    # or github:lmdevv/media/v0.11.0 to pin a release
 
 # in nixosSystem { modules = [ ... ]; }
 inputs.media.nixosModules.default
@@ -184,8 +184,9 @@ the driver libva detects.
   `HARDWARE_ACCELERATION=vaapi`; `VAAPI_DEVICE` picks another render node.
 - NixOS: `hardwareAcceleration = "vaapi"` enables `hardware.graphics` with `intel-media-driver`
   (Mesa provides AMD's driver); `vaapiDevice` picks the node.
-- `auto` tries Quick Sync first, then VA-API, then software. HDR is tone-mapped on the GPU, with
-  libplacebo on Vulkan where Mesa's Vulkan driver works, else with the GPU's own tone map
+- `auto` tries Quick Sync first, then VA-API, then software. A device whose screen shows HDR gets
+  an HDR10 or HLG source re-encoded as HEVC Main 10 HDR; for any other, HDR is tone-mapped on the
+  GPU, with libplacebo on Vulkan where Mesa's Vulkan driver works, else with the GPU's own tone map
   (`tonemap_vaapi`); a GPU that can do neither fails over to software, which tone-maps with
   `zscale` when the ffmpeg build has it.
 - Check a host by hand with the same pipeline the service runs (the render node may differ):
@@ -236,8 +237,8 @@ Compose: keep the checkout and the image on the same release, since `compose.yam
 settings that release's image reads.
 
 ```sh
-cd media && git fetch --tags && git checkout v0.10.0
-# in deploy/compose/.env: MEDIA_IMAGE=ghcr.io/lmdevv/media:0.10.0
+cd media && git fetch --tags && git checkout v0.11.0
+# in deploy/compose/.env: MEDIA_IMAGE=ghcr.io/lmdevv/media:0.11.0
 cd deploy/compose && docker compose pull && docker compose up -d
 ```
 
