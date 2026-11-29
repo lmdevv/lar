@@ -164,7 +164,7 @@ const plannedImpls = (source: SourceVideo, snapshot: Parameters<typeof planVideo
   );
 
 /** How many runs of the stand-in at `ffmpeg` had `token` in their arguments. */
-const runsWith = (ffmpeg: string, token: string) =>
+const runsWith = (ffmpeg: string, ...tokens: ReadonlyArray<string>) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
 
@@ -172,7 +172,7 @@ const runsWith = (ffmpeg: string, token: string) =>
       .readFileString(invocationsOf(ffmpeg))
       .pipe(Effect.orElseSucceed(() => ""));
 
-    return log.split("\n").filter((line) => line.includes(token)).length;
+    return log.split("\n").filter((line) => tokens.every((token) => line.includes(token))).length;
   });
 
 const pipelineOf = (
@@ -334,19 +334,25 @@ const provingNothing = await Promise.all(
 );
 
 /**
- * What the Quick Sync HDR10 tone map probe reads: the PQ clip, saved as `hevc-pq-<digest>.mkv`
- * (`clipFileName`), the only clip of this Quick Sync stand-in's probes whose name starts so.
+ * What names the Quick Sync HDR10 tone map probe among a stand-in's runs: the PQ clip it reads,
+ * saved as `hevc-pq-<digest>.mkv` (`clipFileName`), and Quick Sync's tone map in its filters. The
+ * HLG tone map's probe reads another clip, and the 10-bit HEVC encoders' probes read the PQ clip
+ * with no tone map.
  */
-const TONE_MAP_PROBE = "hevc-pq-";
+const TONE_MAP_PROBE = { token: "hevc-pq-", also: "tonemap=1" } as const;
+
+/** How many times `ffmpeg` ran the Quick Sync HDR10 tone map probe. */
+const toneMapProbesOf = (ffmpeg: string) =>
+  runsWith(ffmpeg, TONE_MAP_PROBE.token, TONE_MAP_PROBE.also);
 
 /** Every Quick Sync HDR10 tone map probe crashes ffmpeg, as a driver that always faults would. */
 const crashing = await standIn({
-  rules: [{ token: TONE_MAP_PROBE, runs: "probe", signal: "SIGBUS" }],
+  rules: [{ ...TONE_MAP_PROBE, runs: "probe", signal: "SIGBUS" }],
 });
 
 /** The first Quick Sync HDR10 tone map probe crashes ffmpeg, as an intermittent driver fault would. */
 const crashingOnce = await standIn({
-  rules: [{ token: TONE_MAP_PROBE, runs: "probe", signal: "SIGBUS", limit: 1 }],
+  rules: [{ ...TONE_MAP_PROBE, runs: "probe", signal: "SIGBUS", limit: 1 }],
 });
 
 /**
@@ -355,9 +361,9 @@ const crashingOnce = await standIn({
  */
 const crashingAgain = await standIn({
   rules: [
-    { token: TONE_MAP_PROBE, runs: "probe", signal: "SIGBUS", limit: 1 },
-    { token: TONE_MAP_PROBE, runs: "probe", limit: 1 },
-    { token: TONE_MAP_PROBE, runs: "probe", signal: "SIGBUS", limit: 1 },
+    { ...TONE_MAP_PROBE, runs: "probe", signal: "SIGBUS", limit: 1 },
+    { ...TONE_MAP_PROBE, runs: "probe", limit: 1 },
+    { ...TONE_MAP_PROBE, runs: "probe", signal: "SIGBUS", limit: 1 },
   ],
 });
 
@@ -367,9 +373,9 @@ const crashingAgain = await standIn({
  */
 const crashingInDiagnosis = await standIn({
   rules: [
-    { token: TONE_MAP_PROBE, runs: "probe", signal: "SIGBUS", limit: 1 },
-    { token: TONE_MAP_PROBE, runs: "probe", limit: 3 },
-    { token: TONE_MAP_PROBE, runs: "probe", signal: "SIGBUS" },
+    { ...TONE_MAP_PROBE, runs: "probe", signal: "SIGBUS", limit: 1 },
+    { ...TONE_MAP_PROBE, runs: "probe", limit: 3 },
+    { ...TONE_MAP_PROBE, runs: "probe", signal: "SIGBUS" },
   ],
 });
 
@@ -1088,8 +1094,8 @@ describe.skipIf(!hasFfmpeg)("TranscodeCapabilities", () => {
             plannedImpls(HDR, first).pipe(Result.getOrElse((): ReadonlyArray<string> => [])),
             "tonemap.cpu",
           );
-          // Runs that read the clip: its making, once, and each probe of the tone map.
-          const toneMapRuns = runsWith(crashing.ffmpeg, TONE_MAP_PROBE);
+          // Each probe of the tone map, and no other run that reads its clip.
+          const toneMapRuns = toneMapProbesOf(crashing.ffmpeg);
           const probes = yield* toneMapRuns;
 
           // Within the quarantine nothing probes it; once it ends, the next negotiation does.
@@ -1128,13 +1134,13 @@ describe.skipIf(!hasFfmpeg)("TranscodeCapabilities", () => {
 
           assert.isFalse(first.verified.has(TONE_MAP_QSV));
           assert.strictEqual(yield* statusOf(TONE_MAP_QSV), "unknown");
-          const probes = yield* runsWith(crashingOnce.ffmpeg, TONE_MAP_PROBE);
+          const probes = yield* toneMapProbesOf(crashingOnce.ffmpeg);
 
           yield* TestClock.adjust(Duration.minutes(15));
           const later = yield* capabilities.resolve(request(HDR));
 
           // The tone map's probe runs once; with one strike, three times that.
-          assert.strictEqual(yield* runsWith(crashingOnce.ffmpeg, TONE_MAP_PROBE), probes + 3);
+          assert.strictEqual(yield* toneMapProbesOf(crashingOnce.ffmpeg), probes + 3);
           assert.isTrue(later.verified.has(TONE_MAP_QSV));
           assert.deepStrictEqual(
             plannedImpls(HDR, later),
