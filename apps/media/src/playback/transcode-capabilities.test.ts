@@ -455,7 +455,8 @@ const DEVICE_CHECK = "nullsrc=size=16x16:duration=0.1";
  * Builds whose Vulkan device check names no GPU, each with the code the report gives the key and
  * the detail the evidence keeps: a device of each type that is not a GPU's, no device named, a
  * check that fails before naming one, one that fails after naming a software one, and one that
- * never ends.
+ * never ends. Every run has ten seconds, which the check that never ends uses in full and a
+ * loaded machine needs for the others, and a negotiation waits ninety for them.
  */
 const NOT_GPU_VULKAN = await Promise.all(
   (
@@ -500,7 +501,7 @@ const NOT_GPU_VULKAN = await Promise.all(
         "a check that never ends",
         { rules: [{ token: DEVICE_CHECK, runs: "any", hang: true }] },
         "vulkan-missing",
-        "the Vulkan device check failed: timed out after 1 seconds",
+        "the Vulkan device check failed: timed out after 10 seconds",
       ],
     ] as const satisfies ReadonlyArray<
       readonly [string, FakeFfmpegBehavior, Inventory.VulkanRefusal, string]
@@ -512,7 +513,8 @@ const NOT_GPU_VULKAN = await Promise.all(
     services: servicesOf(
       await writeFakeFfmpeg({ withPlacebo: true, logInvocations: true, ...behavior }),
       {},
-      Duration.seconds(1),
+      Duration.seconds(10),
+      Duration.seconds(90),
     ),
   })),
 );
@@ -682,7 +684,7 @@ describe.skipIf(!hasFfmpeg)("TranscodeCapabilities", () => {
             }).pipe(Effect.scoped);
           }
         }),
-      120_000,
+      240_000,
     );
   });
 
