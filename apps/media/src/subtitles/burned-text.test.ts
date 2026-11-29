@@ -67,14 +67,18 @@ const preparerLayer = Layer.unwrap(
   }),
 );
 
-/** Writes a 2 s film with the script as its subtitle track (stream 1) and `attached` files. */
-const film = Effect.fn(function* (folder: string, attached: ReadonlyArray<Attached>) {
+/** Writes a 2 s film with `text` as its subtitle track (stream 1) and `attached` files. */
+const film = Effect.fn(function* (
+  folder: string,
+  attached: ReadonlyArray<Attached>,
+  text: string = SCRIPT,
+) {
   const fs = yield* FileSystem.FileSystem;
   const tools = yield* MediaTools.Service;
   const script = join(folder, "script.ass");
   const output = join(folder, "Film (2020).mkv");
 
-  yield* fs.writeFileString(script, SCRIPT);
+  yield* fs.writeFileString(script, text);
   yield* tools.ffmpeg([
     "-hide_banner",
     "-nostdin",
@@ -219,6 +223,66 @@ describe.skipIf(!hasFfmpeg)("burned-in text files", () => {
             assert.include(converted, "A line, with: [specials]");
             // The sidecar is read where it is, and left as it was.
             assert.strictEqual(yield* fs.readFileString(sidecar), text);
+          }).pipe(Effect.scoped),
+        60_000,
+      );
+
+      scoped.effect(
+        "draws a track whose stored header ends in a NUL, as some Matroska files keep it",
+        () =>
+          Effect.gen(function* () {
+            const fs = yield* FileSystem.FileSystem;
+            const path = yield* Path.Path;
+            const tools = yield* MediaTools.Service;
+            const root = yield* fs.makeTempDirectoryScoped({ prefix: "media-burn-" });
+            // A marker line after the styles, which becomes the NUL once the film is written:
+            // ffmpeg's own ASS reader would end the script at a NUL in its input.
+            const marked = SCRIPT.replace("\n\n[Events]", "\nZ\n[Events]");
+            const output = yield* film(root, [], marked);
+            const bytes = Buffer.from(yield* fs.readFile(output));
+            const at = bytes.indexOf("\nZ\n[Events]");
+
+            assert.isAbove(at, 0, "the film stores the script's header");
+            bytes.writeUInt8(0, at + 1);
+            yield* fs.writeFile(output, bytes);
+
+            const preparer = yield* BurnedText.Service;
+
+            const files = yield* preparer.prepare(
+              sourceOf(output, TextSource.Embedded({ stream: 1 })),
+              path.join(root, "out"),
+            );
+
+            const script = yield* fs.readFileString(files.subtitle ?? "");
+
+            assert.notInclude(script, "\0");
+            assert.include(script, "{\\pos(20,20)}LAR");
+
+            // The cue, yellow on the film's gray, is in the picture libass draws from that file.
+            const picture = path.join(root, "picture.gray");
+
+            yield* tools.ffmpeg([
+              "-hide_banner",
+              "-nostdin",
+              "-v",
+              "error",
+              "-y",
+              "-i",
+              output,
+              "-vf",
+              `subtitles=filename=${files.subtitle ?? ""},select='gte(t,1.2)'`,
+              "-frames:v",
+              "1",
+              "-f",
+              "rawvideo",
+              "-pix_fmt",
+              "gray",
+              picture,
+            ]);
+
+            const brightest = Math.max(...(yield* fs.readFile(picture)));
+
+            assert.isAbove(brightest, 180, "the cue is drawn");
           }).pipe(Effect.scoped),
         60_000,
       );
