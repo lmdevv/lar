@@ -1,43 +1,83 @@
 import type { MediaSupport } from "./capabilities";
 
-/** The Media Capabilities API's questions not answered yet (`asked`). */
-const unanswered = new Set<Promise<unknown>>();
+/** Questions whose answers playback waits for, and the wait (`answerWait`). */
+export interface AnswerWait {
+  /** Asks `question`: answers it, and keeps it among the unanswered until it settles. */
+  readonly asked: <A>(question: Promise<A>) => Promise<A>;
+  /**
+   * Settles once every question asked so far is answered, or after the wait's limit; never
+   * rejects. A question still unanswered after a full wait is not waited for again.
+   */
+  readonly answered: () => Promise<void>;
+}
 
-/** `question`, kept among the unanswered until it settles. */
-const asked = <A>(question: Promise<A>): Promise<A> => {
-  unanswered.add(question);
+/**
+ * A wait of at most `limitMs` for the questions asked through it, so a question that never settles
+ * holds back only the first playback after it was asked.
+ */
+export const answerWait = (limitMs: number): AnswerWait => {
+  const unanswered = new Set<Promise<unknown>>();
+  const waitedOut = new WeakSet<Promise<unknown>>();
 
-  const settled = (): void => {
-    unanswered.delete(question);
+  const asked = <A>(question: Promise<A>): Promise<A> => {
+    unanswered.add(question);
+
+    const settled = (): void => {
+      unanswered.delete(question);
+    };
+
+    question.then(settled, settled);
+
+    return question;
   };
 
-  question.then(settled, settled);
+  const answered = async (): Promise<void> => {
+    const pending = [...unanswered].filter((question) => !waitedOut.has(question));
 
-  return question;
+    if (pending.length === 0) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+
+    const late = await Promise.race([
+      Promise.allSettled(pending).then(() => false),
+      new Promise<boolean>((resolve) => {
+        timer = setTimeout(() => resolve(true), limitMs);
+      }),
+    ]);
+
+    clearTimeout(timer);
+
+    if (late) for (const question of pending) waitedOut.add(question);
+  };
+
+  return { asked, answered };
 };
 
-/** How long playback waits for the Media Capabilities API's answers before it starts without them. */
-const ANSWER_WAIT_MS = 1000;
+/**
+ * The wait for the answers that decide the screen's HDR (`askHdr`), at most a second: playback
+ * starts without them after that. Only an HDR display asks them, so an SDR screen never waits.
+ */
+const hdrAnswers = answerWait(1000);
 
 /**
  * The Media Capabilities API's answers, by content type: whether 1080p of it decodes
- * power-efficiently. A type is asked about the first time capability detection reads it; until
- * its answer arrives, it reads as unknown, and the media service then never encodes AV1 for this
- * browser's sake. Playback waits for the answers before it negotiates (`answered`).
+ * power-efficiently. A type is asked about the first time capability detection reads it, so the
+ * title page's detection fills this before the player's; until a type's answer arrives, it reads
+ * as unknown, and the media service then never encodes AV1 for this browser's sake. Playback does
+ * not wait for these.
  */
 const efficient = new Map<string, boolean | undefined>();
 
 const askEfficiency = (type: string, kind: MediaDecodingType): void => {
   efficient.set(type, undefined);
-  asked(
-    navigator.mediaCapabilities.decodingInfo({
+  navigator.mediaCapabilities
+    .decodingInfo({
       type: kind,
       video: { contentType: type, width: 1920, height: 1080, bitrate: 8_000_000, framerate: 24 },
-    }),
-  ).then(
-    (info) => efficient.set(type, info.supported && info.powerEfficient),
-    () => efficient.delete(type),
-  );
+    })
+    .then(
+      (info) => efficient.set(type, info.supported && info.powerEfficient),
+      () => efficient.delete(type),
+    );
 };
 
 /**
@@ -48,36 +88,26 @@ const hdr = new Map<"pq" | "hlg", boolean | undefined>();
 
 const askHdr = (transfer: "pq" | "hlg", kind: MediaDecodingType): void => {
   hdr.set(transfer, undefined);
-  asked(
-    navigator.mediaCapabilities.decodingInfo({
-      type: kind,
-      video: {
-        contentType: 'video/mp4; codecs="hvc1.2.4.L153.B0"',
-        width: 3840,
-        height: 2160,
-        bitrate: 20_000_000,
-        framerate: 24,
-        colorGamut: "rec2020",
-        transferFunction: transfer,
-        ...hdrMetadataOf(transfer),
-      },
-    }),
-  ).then(
-    (info) => hdr.set(transfer, info.supported),
-    () => hdr.delete(transfer),
-  );
-};
-
-/** Settles when every question asked so far is answered, or after `ANSWER_WAIT_MS`. */
-const allAnswered = async (): Promise<void> => {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-
-  const waited = new Promise<void>((resolve) => {
-    timer = setTimeout(resolve, ANSWER_WAIT_MS);
-  });
-
-  await Promise.race([Promise.allSettled(unanswered), waited]);
-  clearTimeout(timer);
+  hdrAnswers
+    .asked(
+      navigator.mediaCapabilities.decodingInfo({
+        type: kind,
+        video: {
+          contentType: 'video/mp4; codecs="hvc1.2.4.L153.B0"',
+          width: 3840,
+          height: 2160,
+          bitrate: 20_000_000,
+          framerate: 24,
+          colorGamut: "rec2020",
+          transferFunction: transfer,
+          ...hdrMetadataOf(transfer),
+        },
+      }),
+    )
+    .then(
+      (info) => hdr.set(transfer, info.supported),
+      () => hdr.delete(transfer),
+    );
 };
 
 /** HDR10's static metadata, which a PQ stream carries; HLG carries none. */
@@ -107,7 +137,7 @@ export const browserMediaSupport = (): MediaSupport => {
 
       return hdr.get(transfer);
     },
-    answered: allAnswered,
+    answered: hdrAnswers.answered,
   };
 };
 
