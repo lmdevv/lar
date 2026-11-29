@@ -15,6 +15,7 @@ import {
   deinterlaceVariant,
   drawnCanvas,
   encodeProbes,
+  encoderFormat,
   encodeRowId,
   encodeVariant,
   filter,
@@ -315,8 +316,10 @@ const softwareLayout = (depth: number): "yuv420p" | "yuv420p10le" =>
  * for HEVC, Main 10 in the source's own HDR10 or HLG, its HDR10 static metadata kept and any
  * HDR10+ or Dolby Vision metadata dropped from its frames (`STRIP_DYNAMIC_METADATA`): libx265 under
  * ffmpeg 7.1 and 9 wrote neither from Apple's HDR10+ sample or a Dolby Vision 8.1 stream, and the
- * stream claims none whatever a build's encoder does with it. Every forced keyframe is an IDR frame
- * (H.264, HEVC) or a key frame (AV1).
+ * stream claims none whatever a build's encoder does with it. Its 10-bit targets need the encoder
+ * to list the 10-bit layout (`encoderFormat`), which libx265 does only when its x265 library
+ * encodes 10 bits, so an 8-bit x265 never plans one. Every forced keyframe is an IDR frame (H.264,
+ * HEVC) or a key frame (AV1).
  */
 const encodeCpu = (codec: OutputCodec): OpImpl<"Encode"> => {
   const encoder = SOFTWARE_ENCODERS[codec];
@@ -329,7 +332,11 @@ const encodeCpu = (codec: OutputCodec): OpImpl<"Encode"> => {
     needs: (op) =>
       op.target.colour === "sdr"
         ? [`encoder:${encoder.name}`]
-        : [`encoder:${encoder.name}`, "filter:sidedata"],
+        : [
+            `encoder:${encoder.name}`,
+            "filter:sidedata",
+            encoderFormat(encoder.name, softwareLayout(op.target.depth)),
+          ],
     variant: (op, input) => encodeVariant(codec, "crf", op, input),
     output: (op, input) => ({
       ...input,

@@ -219,7 +219,9 @@ Old movies' Convex project, its SDK client, and its command registry were delete
   `hevc_qsv`, `hevc_vaapi`, and libx265 carry the frames' tags and HDR10's mastering display and
   content light levels into the stream and the sample entry with Main 10 alone, under ffmpeg 7.1
   and 9; Quick Sync's scale states the frames' colour, which ffmpeg 7.1 otherwise converts to
-  BT.709's matrix under BT.2020 tags. The CPU keeps its rule: it encodes HDR HEVC only for a client
+  BT.709's matrix under BT.2020 tags. The GPU encoders' 10-bit keys are proven by a run; libx265's
+  are settled from its help, which lists 10-bit layouts only when its x265 library encodes 10 bits,
+  so an 8-bit x265 keeps HEVC SDR. The CPU keeps its rule: it encodes HDR HEVC only for a client
   without H.264, and H.264 SDR for one with it. Apple's players present HDR only from a variant that
   states its range, so such a stream's `index.m3u8` is a multivariant playlist of one variant
   (`VIDEO-RANGE`, `CODECS` with the level the encode states, `RESOLUTION`, `FRAME-RATE`, and

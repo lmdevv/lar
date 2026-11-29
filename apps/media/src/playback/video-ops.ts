@@ -275,7 +275,19 @@ export type BuildFeature =
   | `filter:${string}`
   | `hwaccel:${string}`
   | `decodes:${string}`
-  | `option:${string}`;
+  | `option:${string}`
+  | `format:${string}`;
+
+/**
+ * The build feature of a pixel format software encoder `encoder` lists as supported
+ * (`LISTED_FORMATS`): libx265 lists 10-bit layouts only when the x265 library it loaded encodes 10
+ * bits.
+ */
+export const encoderFormat = (encoder: string, pixelFormat: string): BuildFeature =>
+  `format:${encoder}:${pixelFormat}`;
+
+/** The software encoders whose supported pixel formats the build listing reads. */
+export const LISTED_FORMATS: ReadonlyArray<string> = ["libx265"];
 
 /** The build feature of libplacebo's `shader_cache` option, which ffmpeg 7.1's filter lacks. */
 export const SHADER_CACHE_OPTION: BuildFeature = "option:libplacebo:shader_cache";
