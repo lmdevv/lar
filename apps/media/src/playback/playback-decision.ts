@@ -15,10 +15,12 @@ import { Data, Result } from "effect";
 
 import type { AudioTrack, MediaProbe, VideoStream } from "../media/media-probe.ts";
 import { burnableText } from "../subtitles/burned-text.ts";
+import { SOFTWARE_MAX } from "./cpu-capacity.ts";
 import { convertible } from "./source-colours.ts";
 import {
   type CapabilitySnapshot,
   encodeDomain,
+  type CpuLimit,
   type Instead,
   planVideo,
   sourceOf,
@@ -55,6 +57,8 @@ export type VideoPlan = Data.TaggedEnum<{
     readonly pipeline: VideoPipeline;
     /** The steps that run a fallback row, and why (`PlannedVideo.instead`). */
     readonly instead: ReadonlyArray<Instead>;
+    /** What held the picture below the client's bounds, if the CPU's speed did (`PlannedVideo.limited`). */
+    readonly limited: CpuLimit | undefined;
   };
 }>;
 
@@ -131,8 +135,6 @@ const HLS_AUDIO_CODECS: ReadonlySet<string> = new Set([
   "flac",
   "alac",
 ]);
-
-const SOFTWARE_MAX = { width: 1920, height: 1080 } as const;
 
 type VideoCodecSupport = ClientCapabilities["videoCodecs"][number];
 
@@ -419,8 +421,8 @@ export const replan = (
   const source = sourceOf(video);
 
   return Result.match(planVideo(source, intent, capabilities), {
-    onSuccess: ({ output, pipeline, instead }) =>
-      Result.succeed(VideoPlan.Encode({ intent, output, pipeline, instead })),
+    onSuccess: ({ output, pipeline, instead, limited }) =>
+      Result.succeed(VideoPlan.Encode({ intent, output, pipeline, instead, limited })),
     onFailure: () => Result.fail(refusalOf(source.colour, video, intent, capabilities)),
   });
 };

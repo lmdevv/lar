@@ -13,6 +13,8 @@
 import type { MediaFileId } from "@media/contracts/ids";
 import { Brand, Data, Option } from "effect";
 
+import * as CpuCapacity from "./cpu-capacity.ts";
+
 import { type CapabilitySnapshot, type DomainBinding, rowOf } from "./video-pipeline.ts";
 import {
   type BuildFeature,
@@ -134,6 +136,8 @@ export interface Inventory {
   readonly clock: number;
   /** The epoch of a domain's keys that have no entry yet, which an identity change moves on. */
   readonly floors: ReadonlyMap<Domain, number>;
+  /** What the CPU sustains, as measured for the current CPU and build (`cpu-capacity.ts`). */
+  readonly cpu: Option.Option<CpuCapacity.Figures>;
 }
 
 /** An inventory that knows nothing. */
@@ -145,6 +149,7 @@ export const empty: Inventory = {
   exclusions: new Map(),
   clock: 0,
   floors: new Map(),
+  cpu: Option.none(),
 };
 
 const EVIDENCE_KEPT = 4;
@@ -432,6 +437,15 @@ export const withBuild = (inventory: Inventory, build: BuildIdentity): Inventory
   build: Option.some(build),
 });
 
+/**
+ * Records what the CPU sustains: `measured` as one with what the inventory holds of the same key,
+ * each row's lowest cost kept (`CpuCapacity.merge`); figures of another key replace them.
+ */
+export const withCpu = (inventory: Inventory, measured: CpuCapacity.Figures): Inventory => ({
+  ...inventory,
+  cpu: Option.some(CpuCapacity.merge(Option.getOrUndefined(inventory.cpu), measured)),
+});
+
 /** Records what the service found of a device. */
 export const withDevice = (inventory: Inventory, device: DeviceIdentity): Inventory => ({
   ...inventory,
@@ -498,5 +512,6 @@ export const snapshot = (
     domains,
     verified: new Set(verified),
     excluded: new Set([...excluded, ...excludedHere]),
+    cpu: Option.getOrUndefined(inventory.cpu),
   };
 };

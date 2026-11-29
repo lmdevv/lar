@@ -5,7 +5,7 @@ import * as ClientDiagnostics from "./diagnostics/client-events.ts";
 import * as DiskCache from "./disk-cache.ts";
 import * as Downloads from "./downloads/downloads.ts";
 import * as LibraryScanner from "./library/library-scanner.ts";
-import type * as MediaTools from "./media/media-tools.ts";
+import * as MediaTools from "./media/media-tools.ts";
 import type * as MediaConfig from "./media-config.ts";
 import * as MetadataResolver from "./metadata/title-metadata.ts";
 import * as Omdb from "./metadata/omdb.ts";
@@ -49,3 +49,12 @@ export const servicesLayerWith = (
     Layer.provideMerge(TrickplayStore.layer),
     Layer.provideMerge(tools),
   );
+
+/**
+ * The services as a server runs them, over the real media tools, with the capability service
+ * measuring what the CPU sustains (`TranscodeCapabilities.MeasuresCpu`), which a test's services
+ * do not.
+ */
+export const serverServicesLayer = servicesLayerWith(MediaTools.layer).pipe(
+  Layer.provide(Layer.succeed(TranscodeCapabilities.MeasuresCpu, true)),
+);

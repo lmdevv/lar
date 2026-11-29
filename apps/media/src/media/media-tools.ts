@@ -38,6 +38,28 @@ interface RunOptions {
   readonly timeout?: Duration.Duration;
 }
 
+/**
+ * What a timed ffmpeg run cost, by its own clock (`-benchmark`): user and system CPU seconds and
+ * wall seconds from the start of transcoding to its end, after the program loaded and opened its
+ * input, so neither the machine's start-up nor anything before the first frame counts.
+ */
+export interface Timed {
+  readonly user: number;
+  readonly system: number;
+  readonly real: number;
+}
+
+/** The last of ffmpeg's `bench: utime=…s stime=…s rtime=…s` lines in `text`, if any. */
+export const parseBenchmark = (text: string): Timed | undefined => {
+  const found = [
+    ...text.matchAll(/^bench: utime=([\d.]+)s stime=([\d.]+)s rtime=([\d.]+)s$/gmu),
+  ].at(-1);
+
+  return found === undefined
+    ? undefined
+    : { user: Number(found[1]), system: Number(found[2]), real: Number(found[3]) };
+};
+
 /** A running ffmpeg whose file descriptor 3 is a pipe to the server (`pipe:3`). */
 interface PipedTool {
   /**
@@ -72,6 +94,15 @@ export interface Interface {
     args: ReadonlyArray<string>,
     options?: RunOptions,
   ) => Effect.Effect<string, MediaToolFailed>;
+  /**
+   * Runs ffmpeg to completion at the lowest CPU priority, as `ffmpegInBackground` does, timing it
+   * with its `-benchmark` (the log level raised to `info`, where ffmpeg prints the line), and
+   * returns what the run cost (`Timed`). Fails as `ffmpeg` does, and when no line was printed.
+   */
+  readonly ffmpegTimed: (
+    args: ReadonlyArray<string>,
+    options?: RunOptions,
+  ) => Effect.Effect<Timed, MediaToolFailed>;
   /**
    * Runs ffmpeg to completion and returns the start of what it logged to standard error (16 KiB),
    * paths replaced, such as the driver a hardware device opened with or the Vulkan device it picked;
@@ -261,7 +292,7 @@ const make = Effect.gen(function* () {
   const runToCompletion = (
     tool: "ffmpeg" | "ffprobe",
     background: boolean,
-    read: "stdout" | "stderr" = "stdout",
+    read: "stdout" | "stderr" | "stderr-tail" = "stdout",
   ) =>
     Effect.fn(`MediaTools.${tool}`)(function* (
       args: ReadonlyArray<string>,
@@ -278,7 +309,11 @@ const make = Effect.gen(function* () {
       const timeout = options.timeout ?? (background ? undefined : config.probeTimeout);
 
       const finished =
-        read === "stdout" ? running.exit : running.exit.pipe(Effect.andThen(running.stderrHead));
+        read === "stdout"
+          ? running.exit
+          : running.exit.pipe(
+              Effect.andThen(read === "stderr" ? running.stderrHead : running.stderrTail),
+            );
 
       if (timeout === undefined) return yield* finished;
 
@@ -300,6 +335,35 @@ const make = Effect.gen(function* () {
         }),
       );
     }, Effect.scoped);
+
+  const timedTail = runToCompletion("ffmpeg", true, "stderr-tail");
+
+  const ffmpegTimed = Effect.fn("MediaTools.ffmpegTimed")(function* (
+    args: ReadonlyArray<string>,
+    options: RunOptions = {},
+  ) {
+    // ffmpeg applies the last level it is given, so each one in `args` is raised.
+    const leveled = args.map((arg, index) =>
+      index > 0 && ["-v", "-loglevel"].includes(args[index - 1] ?? "") ? "info" : arg,
+    );
+
+    const tail = yield* timedTail(["-benchmark", "-v", "info", ...leveled], options);
+
+    const timed = parseBenchmark(tail);
+
+    if (timed === undefined) {
+      return yield* new MediaToolFailed({
+        tool: "ffmpeg",
+        exitCode: 0,
+        signal: null,
+        stderr: tail,
+        stderrHead: "",
+        cause: new Error("ffmpeg printed no benchmark line"),
+      });
+    }
+
+    return timed;
+  });
 
   const startFfmpeg = Effect.fn("MediaTools.startFfmpeg")(function* (args: ReadonlyArray<string>) {
     const running = yield* spawn("ffmpeg", args);
@@ -337,6 +401,7 @@ const make = Effect.gen(function* () {
     ffprobe: runToCompletion("ffprobe", false),
     ffmpeg: runToCompletion("ffmpeg", false),
     ffmpegInBackground: runToCompletion("ffmpeg", true),
+    ffmpegTimed,
     ffmpegLog: runToCompletion("ffmpeg", false, "stderr"),
     startFfmpeg,
     startFfmpegPiped,

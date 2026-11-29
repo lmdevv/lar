@@ -11,6 +11,7 @@ import type { DynamicRange } from "@media/contracts/media-playback";
 import { Data, Result } from "effect";
 
 import type { VideoStream } from "../media/media-probe.ts";
+import * as CpuCapacity from "./cpu-capacity.ts";
 import { fitLevel, statedLevel } from "./output-levels.ts";
 import { PROBE_CLIPS } from "./probe-clips.ts";
 import { colourWithoutRpu, sourceColour } from "./source-colours.ts";
@@ -114,6 +115,12 @@ export interface CapabilitySnapshot {
   readonly verified: ReadonlySet<CapabilityKey>;
   /** Rows this file and this session must not use. */
   readonly excluded: ReadonlySet<ImplId>;
+  /**
+   * What this machine's CPU sustains, once measured (`cpu-capacity.ts`): a software encode is
+   * offered only up to the height it keeps up at (`cpuEncodeHeight`). Without figures, every
+   * software encode is offered up to the CPU's bounds.
+   */
+  readonly cpu?: CpuCapacity.Figures | undefined;
 }
 
 /** Why a chain is assembled: to run, or to prove the one key a probe exists for. */
@@ -209,11 +216,15 @@ export interface Instead {
   readonly reason: InsteadReason;
 }
 
-/** A chosen pipeline, what it produces, and the steps that run a fallback row. */
+/**
+ * A chosen pipeline, what it produces, the steps that run a fallback row, and what held the picture
+ * below the client's bounds, if the CPU's measured speed did.
+ */
 export interface PlannedVideo {
   readonly pipeline: VideoPipeline;
   readonly output: VideoOutput;
   readonly instead: ReadonlyArray<Instead>;
+  readonly limited: CpuLimit | undefined;
 }
 
 /**
@@ -458,6 +469,15 @@ interface Candidate {
   readonly encode: Row;
   /** The target's place in the intent's order. */
   readonly rank: number;
+  /** The height the CPU's measured speed held a software encode to, where nothing else did. */
+  readonly limited: number | undefined;
+}
+
+/** Why a planned picture is smaller than the client allows: the CPU's measured speed (`CpuCapacity`). */
+export interface CpuLimit {
+  readonly reason: "cpu-speed";
+  /** The tallest picture one software encode of the codec keeps up at here. */
+  readonly height: number;
 }
 
 /**
@@ -487,22 +507,34 @@ const candidates = (
     encodes.flatMap((encode) => {
       if (encode.on === "cpu" && target.cpuEncode === "refused") return [];
 
-      const fitted = fitLevel(
-        target.codec,
-        target.level,
-        fit(
-          source,
-          encode.on === "cpu"
-            ? {
-                width: Math.min(intent.bounds.width, intent.cpuEncodeBounds.width),
-                height: Math.min(intent.bounds.height, intent.cpuEncodeBounds.height),
-              }
-            : intent.bounds,
-        ),
-        intent.frameRate,
-      );
+      // On the CPU: within its bounds, and no taller than one encode of the codec keeps up at.
+      const keptUp =
+        encode.on === "cpu"
+          ? CpuCapacity.cpuEncodeHeight(snapshot.cpu, target.codec, intent.frameRate)
+          : CpuCapacity.CPU_HEIGHTS[0];
+
+      if (keptUp === undefined) return [];
+
+      const allowed =
+        encode.on === "cpu"
+          ? {
+              width: Math.min(intent.bounds.width, intent.cpuEncodeBounds.width),
+              height: Math.min(intent.bounds.height, intent.cpuEncodeBounds.height),
+            }
+          : intent.bounds;
+
+      const kept =
+        encode.on === "cpu"
+          ? {
+              width: Math.min(allowed.width, CpuCapacity.pixelsAt(keptUp) / keptUp),
+              height: Math.min(allowed.height, keptUp),
+            }
+          : allowed;
+
+      const fitted = fitLevel(target.codec, target.level, fit(source, kept), intent.frameRate);
 
       if (fitted === undefined) return [];
+      const limited = fit(source, kept).height < fit(source, allowed).height ? keptUp : undefined;
       const { size } = fitted;
 
       const bitrate = outputBitrate(
@@ -540,6 +572,7 @@ const candidates = (
           ],
           encode,
           rank,
+          limited,
         }));
       });
     }),
@@ -780,6 +813,10 @@ const planIn = (
 
       return why === undefined ? [] : [{ step: index, ...why }];
     }),
+    limited:
+      chosen.success.candidate.limited === undefined
+        ? undefined
+        : { reason: "cpu-speed", height: chosen.success.candidate.limited },
   });
 };
 

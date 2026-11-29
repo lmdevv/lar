@@ -10,9 +10,8 @@ import * as Outbound from "./http/outbound.ts";
 import * as LibraryMonitor from "./library/library-monitor.ts";
 import * as MemoryLibrary from "./library/memory-library.ts";
 import * as RetainedLogs from "./logging/retained-logs.ts";
-import * as MediaTools from "./media/media-tools.ts";
 import * as MediaConfig from "./media-config.ts";
-import { servicesLayerWith } from "./media-service.ts";
+import { serverServicesLayer } from "./media-service.ts";
 import * as Observability from "./observability.ts";
 import * as EndedSessions from "./playback/ended-sessions.ts";
 import * as PlaybackReporter from "./playback/playback-reporter.ts";
@@ -41,7 +40,7 @@ const standaloneMode = (roots: ReadonlyArray<string>) =>
     CachePruner.layer,
   ).pipe(
     Layer.provide(LibraryMonitor.layer()),
-    Layer.provide(servicesLayerWith(MediaTools.layer)),
+    Layer.provide(serverServicesLayer),
     Layer.provide(
       Layer.mergeAll(
         PlaybackToken.layerRefusing,

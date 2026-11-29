@@ -27,6 +27,9 @@ const nodeLayer = MediaTools.layer.pipe(
   Layer.provide(testConfigLayer({ FFMPEG_PATH: process.execPath })),
 );
 
+// A tool that succeeds and prints nothing.
+const silentLayer = MediaTools.layer.pipe(Layer.provide(testConfigLayer({ FFMPEG_PATH: "true" })));
+
 const hangingLayer = MediaTools.layer.pipe(
   Layer.provide(testConfigLayer({ FFMPEG_PATH: "sleep", PROBE_TIMEOUT_SECONDS: "1" })),
   Layer.provideMerge(NodeServices.layer),
@@ -167,6 +170,55 @@ describe("media tools", () => {
           }
         }),
       );
+
+      tools.effect("times a run by ffmpeg's own clock, whatever log level its arguments set", () =>
+        Effect.gen(function* () {
+          const service = yield* MediaTools.Service;
+
+          for (const level of [["-v", "error"], ["-loglevel", "quiet"], []]) {
+            const timed = yield* service.ffmpegTimed([
+              "-hide_banner",
+              "-nostdin",
+              ...level,
+              "-f",
+              "lavfi",
+              "-i",
+              "testsrc2=s=320x240:r=24:d=2",
+              "-c:v",
+              "libx264",
+              "-preset",
+              "ultrafast",
+              "-f",
+              "null",
+              "-",
+            ]);
+
+            assert.isAbove(timed.user + timed.system, 0, level.join(" "));
+            assert.isAbove(timed.real, 0, level.join(" "));
+          }
+        }),
+      );
+    });
+  });
+
+  layer(silentLayer)((tools) => {
+    tools.effect("fails a timed run that printed no benchmark line, which measured nothing", () =>
+      Effect.gen(function* () {
+        const service = yield* MediaTools.Service;
+        const failure = yield* service.ffmpegTimed(["-f", "null", "-"]).pipe(Effect.flip);
+
+        assert.include(String(failure.cause), "no benchmark line");
+      }),
+    );
+
+    it("reads the last benchmark line ffmpeg printed, and none from a log without one", () => {
+      assert.deepStrictEqual(
+        MediaTools.parseBenchmark(
+          "frame=48\nbench: utime=1.250s stime=0.125s rtime=0.500s\nbench: maxrss=1KiB\n",
+        ),
+        { user: 1.25, system: 0.125, real: 0.5 },
+      );
+      assert.isUndefined(MediaTools.parseBenchmark("bench: maxrss=1KiB\n"));
     });
   });
 

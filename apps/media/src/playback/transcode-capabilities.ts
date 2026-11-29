@@ -15,10 +15,14 @@
  * again when the quarantine ends.
  * A listing proves the CPU's rows, which touch no device; it never proves a GPU row. A listing
  * that fails is read again at the next need, and the CPU's rows stay unknown meanwhile.
+ * What the CPU sustains, which a software encode is offered within, is read from the figures saved
+ * for this CPU and build once the build is known; after the warmup's probes, a server that measures
+ * measures it where no figures kept were measured on an idle machine (`cpu-measurement.ts`).
  */
 import { randomUUID } from "node:crypto";
 
 import {
+  type Cause,
   Clock,
   Context,
   Deferred,
@@ -32,6 +36,7 @@ import {
   Record,
   Ref,
   Result,
+  Schema,
   type Scope,
   Semaphore,
 } from "effect";
@@ -39,6 +44,8 @@ import {
 import * as MediaConfig from "../media-config.ts";
 import * as MediaTools from "../media/media-tools.ts";
 import * as Inventory from "./capability-inventory.ts";
+import * as CpuCapacity from "./cpu-capacity.ts";
+import * as CpuMeasurement from "./cpu-measurement.ts";
 import {
   CLIP_FRAMES,
   clipFileName,
@@ -165,6 +172,16 @@ export const ListingWait = Context.Reference<Duration.Duration>(
 export const DiagnosisBudget = Context.Reference<Duration.Duration>(
   "@media/server/TranscodeCapabilities/DiagnosisBudget",
   { defaultValue: () => Duration.seconds(5) },
+);
+
+/**
+ * Whether the warmup measures what the CPU sustains (`cpu-measurement.ts`), which a software encode
+ * is then offered within; figures saved for this CPU and build are read either way. Off unless the
+ * server's composition turns it on, so a service built for a test measures nothing.
+ */
+export const MeasuresCpu = Context.Reference<boolean>(
+  "@media/server/TranscodeCapabilities/MeasuresCpu",
+  { defaultValue: () => false },
 );
 
 /** Quarantines on one device this close together make the service open the device again. */
@@ -426,6 +443,30 @@ const sharing = <K, A>(scope: Scope.Scope): Effect.Effect<Shared<K, A>> =>
         ),
   );
 
+/** The CPU and the build's version figures are keyed by, and the figures saved under that key. */
+interface SavedCpu {
+  readonly cpu: CpuCapacity.CpuIdentity;
+  readonly version: string;
+  readonly kept: Option.Option<CpuCapacity.Figures>;
+}
+
+/** Logs that reading or measuring what the CPU sustains failed; software encodes stay as offered. */
+const cpuFailed = (cause: Cause.Cause<unknown>) =>
+  Effect.logWarning("TranscodeCapabilities.cpu_measurement_failed", cause);
+
+/** Logs what the CPU is known to sustain, and where the figures came from. */
+const cpuKnown = (figures: CpuCapacity.Figures, source: "saved" | "measured") =>
+  Effect.logInfo("TranscodeCapabilities.cpu_known").pipe(
+    Effect.annotateLogs({
+      source,
+      cpus: figures.cpus,
+      rows: Object.keys(figures.rows).join(","),
+      h264Height: CpuCapacity.cpuEncodeHeight(figures, "h264", 24) ?? "none",
+      hevcHeight: CpuCapacity.cpuEncodeHeight(figures, "hevc", 24) ?? "none",
+      av1Height: CpuCapacity.cpuEncodeHeight(figures, "av1", 24) ?? "none",
+    }),
+  );
+
 const make = Effect.gen(function* () {
   const config = yield* MediaConfig.Service;
   const tools = yield* MediaTools.Service;
@@ -435,6 +476,7 @@ const make = Effect.gen(function* () {
   const budget = yield* NegotiationBudget;
   const listingWait = yield* ListingWait;
   const diagnosisBudget = yield* DiagnosisBudget;
+  const measuresCpu = yield* MeasuresCpu;
   const scope = yield* Effect.scope;
   const inventory = yield* Ref.make(Inventory.empty);
   const refusalsLogged = yield* Ref.make<ReadonlySet<CapabilityKey>>(new Set());
@@ -1319,8 +1361,68 @@ const make = Effect.gen(function* () {
     )?.domain;
   });
 
+  const cpuFile = path.join(config.dataDir, "cpu-capacity.json");
+
+  /**
+   * The figures saved for this CPU and build, recorded for planning, with the CPU and the build's
+   * version they are keyed by; none while the build is unknown. Figures of another key are never
+   * read.
+   */
+  const savedCpu = Effect.gen(function* () {
+    const build = Option.getOrUndefined((yield* Ref.get(inventory)).build);
+
+    if (build === undefined) return Option.none<SavedCpu>();
+    const cpu = yield* CpuMeasurement.identify();
+    const key = CpuCapacity.keyOf(cpu, build.version);
+
+    const saved = yield* fs
+      .readFileString(cpuFile)
+      .pipe(Effect.flatMap(Schema.decodeEffect(CpuCapacity.StoredFigures)), Effect.option);
+
+    const kept = Option.filter(saved, (figures) => figures.key === key);
+
+    if (Option.isSome(kept)) {
+      yield* Ref.update(inventory, (current) => Inventory.withCpu(current, kept.value));
+      yield* cpuKnown(kept.value, "saved");
+    }
+
+    return Option.some<SavedCpu>({ cpu, version: build.version, kept });
+  });
+
+  /**
+   * Where the service measures (`MeasuresCpu`) and no figures kept were measured on an idle machine,
+   * measures what the CPU sustains (once more only while the machine is idle, which can only lower
+   * a row's cost) and records and saves it as one with what was kept.
+   */
+  const measureCpu = Effect.fnUntraced(function* (known: SavedCpu) {
+    if (!measuresCpu) return;
+    const { cpu, version, kept } = known;
+
+    // Quiet figures stand; others are measured again only while the machine is idle.
+    if (Option.isSome(kept) && (kept.value.quiet || !(yield* CpuMeasurement.idle(cpu)))) return;
+
+    const measured = yield* CpuMeasurement.measure(cpu, version, waitForIdle);
+
+    const recorded = (yield* Ref.updateAndGet(inventory, (current) =>
+      Inventory.withCpu(current, measured),
+    )).cpu;
+
+    if (Option.isNone(recorded)) return;
+
+    yield* fs.writeFileString(
+      cpuFile,
+      yield* Schema.encodeEffect(CpuCapacity.StoredFigures)(recorded.value),
+    );
+
+    yield* cpuKnown(recorded.value, "measured");
+  });
+
   const warmup = Effect.gen(function* () {
     yield* Effect.all([knowBuild, identifyDevices], { concurrency: "unbounded", discard: true });
+
+    const known = yield* savedCpu.pipe(
+      Effect.catchCause((cause) => cpuFailed(cause).pipe(Effect.as(Option.none<SavedCpu>()))),
+    );
 
     for (const binding of yield* opened) {
       for (const step of probedSteps(binding.domain, {
@@ -1336,6 +1438,8 @@ const make = Effect.gen(function* () {
         );
       }
     }
+
+    if (Option.isSome(known)) yield* measureCpu(known.value).pipe(Effect.catchCause(cpuFailed));
 
     if (domains.length === 0) return;
 

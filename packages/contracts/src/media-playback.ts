@@ -328,6 +328,14 @@ export const TranscodeSummary = Schema.Struct({
   source: Schema.optionalKey(Schema.String),
   stages: Schema.Array(TranscodeStage),
   changes: Schema.Array(TranscodeChange),
+  /**
+   * Set when the picture is smaller than the client and its quality cap allow because of this
+   * server's measured capacity, not the client: `reason` `cpu-speed` (one software encode of the
+   * codec keeps up with the source only up to `height` lines on this machine's CPU). The stream
+   * still plays at that height; a codec the CPU keeps up with at no height is not offered on it at
+   * all, and H.264 always is, at some height. A string, so a later reason changes no contract.
+   */
+  limited: Schema.optionalKey(Schema.Struct({ reason: Schema.String, height: Schema.Int })),
 });
 
 /** Where an HLS generation's video is made. */

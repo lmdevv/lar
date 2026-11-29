@@ -133,6 +133,10 @@ export const summaryOf = (
     Encode: ({ pipeline, instead }) =>
       pipeline.steps.map((step, index) => stageOf(step, index, instead)),
   }),
+  ...VideoPlan.$match(video, {
+    Copy: () => ({}),
+    Encode: ({ limited }) => (limited === undefined ? {} : { limited }),
+  }),
   changes: changes.flatMap((change) =>
     change.generation > generation
       ? []

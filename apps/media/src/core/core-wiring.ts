@@ -15,9 +15,8 @@ import * as SignInPasses from "../http/sign-in-passes.ts";
 import * as FolderRoutes from "../library/folder-routes.ts";
 import * as LibrarySink from "../library/library-sink.ts";
 import * as LogsRoutes from "../logging/logs-routes.ts";
-import * as MediaTools from "../media/media-tools.ts";
 import * as MediaConfig from "../media-config.ts";
-import { servicesLayerWith } from "../media-service.ts";
+import { serverServicesLayer } from "../media-service.ts";
 import * as LrclibClient from "../music/lyrics/lrclib-client.ts";
 import * as LyricsJob from "../music/lyrics/lyrics-job.ts";
 import * as MusicArt from "../music/music-art.ts";
@@ -161,7 +160,7 @@ export const layer = (options: Options) =>
           Backups.layer.pipe(Layer.provide([ConvexCli.layer, CoreBackups.catalogLayer])),
         ),
         Layer.provide(CoreCallers.layer(options.coreUrl)),
-        Layer.provideMerge(servicesLayerWith(MediaTools.layer)),
+        Layer.provideMerge(serverServicesLayer),
         Layer.provideMerge(ArtworkKeys.layerKeyed(options.serviceKey)),
         Layer.provideMerge(grants),
         Layer.provideMerge(StreamOwners.layer),
