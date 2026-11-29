@@ -197,3 +197,171 @@ describe.skipIf(!hasFfmpeg)("Matroska keyframe index", () => {
     );
   });
 });
+
+/** The bytes `hex` spells. */
+const hexBytes = (hex: string) => Uint8Array.from(Buffer.from(hex, "hex"));
+
+const joined = (...parts: ReadonlyArray<Uint8Array>) => Uint8Array.from(Buffer.concat(parts));
+
+/** An eight-byte EBML size field holding `size`, which may say more than the element holds. */
+const sizeField = (size: number) => {
+  const field = new Uint8Array(8);
+  let rest = size;
+
+  field[0] = 0x01;
+
+  for (let index = 7; index >= 1; index -= 1) {
+    field[index] = rest % 256;
+    rest = Math.floor(rest / 256);
+  }
+
+  return field;
+};
+
+/** An element with the ID `id` around `body`, its size field saying `size`. */
+const element = (id: string, body: Uint8Array, size = body.length) =>
+  joined(hexBytes(id), sizeField(size), body);
+
+/** The head of a block: `track`, `time` from its cluster, and the keyframe flag. */
+const blockHead = (track: number, time: number, keyframe: boolean) => {
+  const head = new Uint8Array(4);
+
+  head[0] = 0x80 | track;
+  new DataView(head.buffer).setInt16(1, time);
+  head[3] = keyframe ? 0x80 : 0;
+
+  return head;
+};
+
+const simpleBlock = (track: number, time: number, keyframe: boolean, payload = 16) =>
+  element("a3", joined(blockHead(track, time, keyframe), new Uint8Array(payload)));
+
+const timestamp = (body = Uint8Array.of(0), size = body.length) => element("e7", body, size);
+
+/** `count` empty Void elements. */
+const voids = (count: number) =>
+  joined(...Array.from({ length: count }, () => Uint8Array.of(0xec, 0x80)));
+
+/** A first cluster, alone in its file: a keyframe at 0, then `rest`. */
+const cluster = (head: Uint8Array, ...rest: ReadonlyArray<Uint8Array>) =>
+  element("1f43b675", joined(head, simpleBlock(1, 0, true), ...rest));
+
+/** A video-only trim's leading picture, timed before its keyframe at 0. */
+const leading = simpleBlock(1, -40, false);
+
+/**
+ * The walk of the cluster `bytes` holds, each read answered after the event loop turns, as a
+ * file's is: what it says, how long it took, the longest the event loop went without running a
+ * 5 ms timer meanwhile, and the bytes it read past the head and its largest read.
+ */
+const walkedWhole = Effect.fn(function* (bytes: Uint8Array) {
+  const used = { bytes: 0, largest: 0 };
+  const ticks = { last: performance.now(), worst: 0 };
+
+  const read = (position: number, length: number) =>
+    Effect.promise(
+      () =>
+        new Promise<void>((resolve) => {
+          setImmediate(resolve);
+        }),
+    ).pipe(
+      Effect.map(() => {
+        const slice = bytes.slice(position, position + length);
+
+        used.bytes += slice.length;
+        used.largest = Math.max(used.largest, length);
+
+        return slice;
+      }),
+    );
+
+  const started = performance.now();
+
+  const hides = yield* Effect.acquireUseRelease(
+    Effect.sync(() =>
+      setInterval(() => {
+        const now = performance.now();
+
+        ticks.worst = Math.max(ticks.worst, now - ticks.last);
+        ticks.last = now;
+      }, 5),
+    ),
+    () => hidesLeadingPictures(read, { cluster: 0, track: 1, head: bytes.subarray(0, 64 * 1024) }),
+    (timer) => Effect.sync(() => clearInterval(timer)),
+  );
+
+  const ended = performance.now();
+
+  return {
+    hides,
+    elapsed: ended - started,
+    stalled: Math.max(ticks.worst, ended - ticks.last),
+    ...used,
+  };
+});
+
+describe("the walk of a damaged first cluster", () => {
+  layer(NodeServices.layer, { excludeTestServices: true })((it) => {
+    it.effect(
+      "answers nothing hidden within its time bound, whatever a size field says, and never holds the event loop",
+      () =>
+        Effect.gen(function* () {
+          const files = new Map([
+            ["a trim's leading picture", cluster(timestamp(), leading)],
+            ["a timestamp of 9 bytes", cluster(timestamp(new Uint8Array(9)), leading)],
+            ["a timestamp sized 2^30", cluster(timestamp(Uint8Array.of(0), 2 ** 30), leading)],
+            ["a timestamp sized 2^33", cluster(timestamp(Uint8Array.of(0), 2 ** 33), leading)],
+            [
+              "a group of 3,000 empty elements before its block",
+              cluster(
+                timestamp(),
+                element("a0", joined(voids(3000), element("a1", blockHead(1, -40, false)))),
+              ),
+            ],
+            [
+              "3,000 empty elements before the leading picture",
+              cluster(timestamp(), voids(3000), leading),
+            ],
+            [
+              "600 blocks of 9 KiB before the leading picture",
+              cluster(
+                timestamp(),
+                ...Array.from({ length: 600 }, () => simpleBlock(2, 0, true, 9 * 1024)),
+                leading,
+              ),
+            ],
+            ["a group sized 2^50", cluster(timestamp(), element("a0", new Uint8Array(), 2 ** 50))],
+          ]);
+
+          const read = new Map<string, { readonly hides: boolean; readonly bounded: boolean }>();
+
+          for (const [name, bytes] of files) {
+            const walk = yield* walkedWhole(bytes);
+
+            // The keyframe index gives the walk 500 ms; past the head it reads at most 4 MiB, in
+            // reads of 8 KiB.
+            read.set(name, {
+              hides: walk.hides,
+              bounded:
+                walk.elapsed < 500 &&
+                walk.stalled < 500 &&
+                walk.bytes <= 4 * 1024 * 1024 &&
+                walk.largest <= 8 * 1024,
+            });
+          }
+
+          assert.deepStrictEqual(Object.fromEntries(read), {
+            "a trim's leading picture": { hides: true, bounded: true },
+            "a timestamp of 9 bytes": { hides: false, bounded: true },
+            "a timestamp sized 2^30": { hides: false, bounded: true },
+            "a timestamp sized 2^33": { hides: false, bounded: true },
+            "a group of 3,000 empty elements before its block": { hides: false, bounded: true },
+            "3,000 empty elements before the leading picture": { hides: false, bounded: true },
+            "600 blocks of 9 KiB before the leading picture": { hides: false, bounded: true },
+            "a group sized 2^50": { hides: false, bounded: true },
+          });
+        }),
+      30_000,
+    );
+  });
+});

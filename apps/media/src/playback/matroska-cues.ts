@@ -113,10 +113,15 @@ const children = (bytes: Uint8Array, start: number, end: number): ReadonlyArray<
   return found;
 };
 
-const uint = (bytes: Uint8Array, element: Element): number => {
+/** The longest unsigned integer element EBML allows, in bytes. */
+const MAX_UINT_BYTES = 8;
+
+/** An unsigned integer element's value; an element longer than 8 bytes is not an integer. */
+const uint = (bytes: Uint8Array, element: Element): number | undefined => {
+  if (element.size === undefined || element.size > MAX_UINT_BYTES) return undefined;
   let value = 0;
 
-  for (let index = 0; index < (element.size ?? 0); index += 1) {
+  for (let index = 0; index < element.size; index += 1) {
     value = value * 256 + (bytes[element.dataStart + index] ?? 0);
   }
 
@@ -141,8 +146,11 @@ const seekPositions = (bytes: Uint8Array, seekHead: Element): ReadonlyMap<number
     const idField = fields.find((element) => element.id === ID.seekId);
     const position = fields.find((element) => element.id === ID.seekPosition);
 
-    if (idField === undefined || position === undefined) continue;
-    positions.set(uint(bytes, idField), uint(bytes, position));
+    const id = idField === undefined ? undefined : uint(bytes, idField);
+    const at = position === undefined ? undefined : uint(bytes, position);
+
+    if (id === undefined || at === undefined) continue;
+    positions.set(id, at);
   }
 
   return positions;
@@ -166,15 +174,14 @@ const cueTimes = (
     .filter((element) => element.id === ID.cuePoint)
     .flatMap((point) => {
       const fields = childrenOf(bytes, point);
-      const time = fields.find((element) => element.id === ID.cueTime);
+      const cueTime = fields.find((element) => element.id === ID.cueTime);
+      const time = cueTime === undefined ? undefined : uint(bytes, cueTime);
 
       const tracks = fields
         .filter((element) => element.id === ID.cueTrackPositions)
         .map((positions) => firstUint(bytes, positions, ID.cueTrack));
 
-      return time !== undefined && (track === undefined || tracks.includes(track))
-        ? [uint(bytes, time)]
-        : [];
+      return time !== undefined && (track === undefined || tracks.includes(track)) ? [time] : [];
     });
 
 /** Where a Matroska file's pictures start: its first cluster and its video track's number. */
@@ -287,10 +294,10 @@ export const readMatroskaKeyframes = Effect.fnUntraced(function* <E>(read: ReadA
 /** How many video blocks after the first keyframe the walk reads at most. */
 const LEADING_BLOCKS = 32;
 
-/** How many block headers, of any track, the walk reads at most. */
-const MAX_BLOCKS = 512;
+/** How many element headers, the cluster's and its groups', the walk reads at most. */
+const MAX_HEADERS = 1024;
 
-/** How many bytes the walk reads at most, in chunks of `CHUNK_BYTES`. */
+/** How many bytes the walk reads at most past the head, in chunks of `CHUNK_BYTES`. */
 const MAX_WALK_BYTES = 4 * 1024 * 1024;
 
 /**
@@ -331,8 +338,9 @@ const blockFields = (
  * keyframe's leading pictures so, for decoding alone. It walks the block headers of the first
  * cluster from `start`, from the head's bytes where they hold them and reading no picture data,
  * and stops at the first video block after the keyframe that is not a leading picture (timed at or
- * after the keyframe), at the next keyframe, at the cluster's end, or at its bounds in blocks and
- * bytes, all of which read as nothing hidden.
+ * after the keyframe), at the next keyframe, at the cluster's end, or at its bounds in element
+ * headers and bytes, all of which read as nothing hidden. No size field sizes a read or a loop
+ * past those bounds: a cluster timestamp longer than an integer reads as nothing hidden too.
  */
 export const hidesLeadingPictures = Effect.fnUntraced(function* <E>(
   read: ReadAt<E>,
@@ -340,13 +348,24 @@ export const hidesLeadingPictures = Effect.fnUntraced(function* <E>(
 ) {
   let chunk: Chunk = { at: 0, bytes: start.head };
 
-  let spent = 0;
+  // The bytes read past the head and the headers read so far, and whether a bound stopped the
+  // walk, which then reads as nothing hidden.
+  const used = { bytes: 0, headers: 0, bounded: false };
 
-  // `length` bytes at `position`, from the chunk read last where it holds them.
+  // `length` bytes at `position`, from the chunk read last where it holds them; none, and the walk
+  // bounded, where a read would pass the walk's byte budget.
   const bytesAt = Effect.fnUntraced(function* (position: number, length: number) {
     if (position < chunk.at || position + length > chunk.at + chunk.bytes.length) {
-      chunk = { at: position, bytes: yield* read(position, Math.max(CHUNK_BYTES, length)) };
-      spent += chunk.bytes.length;
+      const wanted = Math.max(CHUNK_BYTES, length);
+
+      if (used.bytes + wanted > MAX_WALK_BYTES) {
+        used.bounded = true;
+
+        return new Uint8Array();
+      }
+
+      chunk = { at: position, bytes: yield* read(position, wanted) };
+      used.bytes += chunk.bytes.length;
     }
 
     return chunk.bytes.subarray(position - chunk.at, position - chunk.at + length);
@@ -354,6 +373,14 @@ export const hidesLeadingPictures = Effect.fnUntraced(function* <E>(
 
   // The element whose header starts at `position`, its data's start a position in the file.
   const headerAt = Effect.fnUntraced(function* (position: number) {
+    used.headers += 1;
+
+    if (used.headers > MAX_HEADERS) {
+      used.bounded = true;
+
+      return undefined;
+    }
+
     const element = readHeader(yield* bytesAt(position, HEADER_BYTES), 0);
 
     return element === undefined
@@ -379,7 +406,7 @@ export const hidesLeadingPictures = Effect.fnUntraced(function* <E>(
     for (let at = element.dataStart; at < end;) {
       const child = yield* headerAt(at);
 
-      if (child?.size === undefined) break;
+      if (used.bounded || child?.size === undefined) break;
 
       if (child.id === ID.block) fields = blockFields(yield* bytesAt(child.dataStart, 12));
       referenced ||= child.id === ID.referenceBlock;
@@ -397,19 +424,23 @@ export const hidesLeadingPictures = Effect.fnUntraced(function* <E>(
   let keyframe: number | undefined;
   let videoBlocks = 0;
 
-  for (let at = cluster.dataStart, blocks = 0; at < end && blocks < MAX_BLOCKS; blocks += 1) {
-    if (spent > MAX_WALK_BYTES) return false;
+  for (let at = cluster.dataStart; at < end;) {
     const element = yield* headerAt(at);
 
     if (element?.size === undefined || element.id === ID.cluster) return false;
 
     if (element.id === ID.clusterTimestamp) {
+      if (element.size > MAX_UINT_BYTES) return false;
       clusterTime = uint(yield* bytesAt(element.dataStart, element.size), {
         ...element,
         dataStart: 0,
       });
+
+      if (used.bounded) return false;
     } else if (element.id === ID.simpleBlock || element.id === ID.blockGroup) {
       const block = yield* blockAt(element);
+
+      if (used.bounded) return false;
 
       if (block?.track === start.track) {
         if (clusterTime === undefined) return false;
