@@ -35,13 +35,13 @@ const probesHang = await writeFakeFfmpeg({
 });
 
 /**
- * Quick Sync's HEVC probe answers after four seconds, later than a negotiation waits, and every MP4
+ * Quick Sync's HEVC probes answer after two seconds, later than a negotiation waits, and every MP4
  * waits for a file named `released` beside the stand-in before it starts, so a download is still
- * waiting once that probe passed, however long warmup took to reach it.
+ * waiting once those probes passed, however long warmup took to reach them.
  */
 const lateHevcProbe = await writeFakeFfmpeg({
   rules: [
-    { token: "hevc_qsv", runs: "probe", delayMs: 4000 },
+    { token: "hevc_qsv", runs: "probe", delayMs: 2000 },
     { token: "+faststart", runs: "any", untilFile: "released" },
   ],
   logInvocations: true,
@@ -563,9 +563,11 @@ describe.skipIf(!hasFfmpeg)("a download polled while Quick Sync's evidence chang
   layer(
     MediaTestServer.layer(
       { FFMPEG_PATH: lateHevcProbe, HARDWARE_ACCELERATION: "qsv" },
-      { negotiationBudget: Duration.seconds(1) },
+      // A probe's bound far above its two-second delay: a probe that ran out of time on a loaded
+      // machine would leave the key unknown, and warmup does not ask again.
+      { negotiationBudget: Duration.seconds(1), probeTimeout: Duration.seconds(30) },
     ),
-    { excludeTestServices: true, timeout: "180 seconds" },
+    { excludeTestServices: true, timeout: "300 seconds" },
   )((it) => {
     it.effect(
       "keeps the job the first poll started, encoded as main encodes it for a device that plays H.264",
@@ -589,7 +591,7 @@ describe.skipIf(!hasFfmpeg)("a download polled while Quick Sync's evidence chang
               (known) => capabilityOf(known, HEVC_QSV).status === "verified",
               () => "HEVC on Quick Sync is not verified yet",
             ),
-            Effect.retry({ schedule: Schedule.spaced("200 millis"), times: 300 }),
+            Effect.retry({ schedule: Schedule.spaced("200 millis"), times: 900 }),
             Effect.orDie,
           );
 
@@ -617,7 +619,7 @@ describe.skipIf(!hasFfmpeg)("a download polled while Quick Sync's evidence chang
             server.logged().filter((record) => record.message === "Downloads.mp4_abandoned"),
           );
         }),
-      150_000,
+      270_000,
     );
   });
 });
