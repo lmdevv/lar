@@ -110,8 +110,9 @@ export const afterPlayerError = (
  * The capabilities without the path that just failed, so renegotiating picks the next rung: a
  * failed direct file drops progressive playback; a failed Dolby Vision stream drops Dolby Vision
  * from what the client declares for its codec, so the service converts it or copies its base layer
- * (a player may decode the codec and not Dolby Vision, as the iOS simulator decodes HEVC); and a
- * failed stream, copied or encoded, drops its
+ * (a player may decode the codec and not Dolby Vision, as the iOS simulator decodes HEVC); a
+ * failed HDR encode drops its range from the screen's (`hdrScreen`), so the service encodes the same
+ * codec in SDR, tone-mapped as for an SDR screen; and a failed stream, copied or encoded, drops its
  * video codec, so a copy becomes an encode and an HEVC or AV1 encode becomes H.264. H.264 is never
  * dropped: it is the codec every encode falls back to. Null when nothing is left to drop.
  */
@@ -147,6 +148,18 @@ export const withoutFailedPath = (
           ),
       });
     }
+  }
+
+  const range = stream.video.dynamicRange;
+
+  if (
+    stream.mode.startsWith("transcode-") &&
+    (range === "hdr10" || range === "hlg") &&
+    capabilities.hdrScreen?.includes(range) === true
+  ) {
+    return Struct.evolve(capabilities, {
+      hdrScreen: (shown) => shown?.filter((screenRange) => screenRange !== range),
+    });
   }
 
   if (stream.video.codec === "h264") return null;

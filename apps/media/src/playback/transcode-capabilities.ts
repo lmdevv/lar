@@ -79,9 +79,11 @@ import {
   type CapabilityKey,
   type ClipName,
   type Domain,
+  encoderFormat,
   type GpuDomain,
   type ImplId,
   implOf,
+  LISTED_FORMATS,
   SHADER_CACHE_OPTION,
   SHADER_CACHE_NAMES,
   shaderCacheFiles,
@@ -302,18 +304,26 @@ const probeOutcome = (
 
 /**
  * Every component a build listing shows: codecs ffmpeg decodes, decoders, encoders, filters,
- * hardware accelerations, and the libplacebo options a row reads when present (`placebo`, the
- * filter's help, empty without it).
+ * hardware accelerations, the libplacebo options a row reads when present (`placebo`, the filter's
+ * help, empty without it), and the pixel formats each of `LISTED_FORMATS` supports (its help,
+ * empty without it).
  */
 const featuresOf = (
   codecs: string,
   filters: string,
   hwaccels: string,
   placebo: string,
+  encoderHelps: ReadonlyArray<readonly [encoder: string, help: string]>,
 ): ReadonlySet<BuildFeature> => {
   const features = new Set<BuildFeature>();
 
   if (/^\s+shader_cache\s/mu.test(placebo)) features.add(SHADER_CACHE_OPTION);
+
+  for (const [encoder, help] of encoderHelps) {
+    const formats = /Supported pixel formats:([^\n]*)/u.exec(help)?.[1]?.trim().split(/\s+/u);
+
+    for (const format of formats ?? []) features.add(encoderFormat(encoder, format));
+  }
 
   for (const line of codecs.split("\n")) {
     const codec = /^ ([D.])([E.])[VAS.D.][I.][L.][S.]\s+(\S+)\s/u.exec(line);
@@ -602,6 +612,12 @@ const make = Effect.gen(function* () {
       tools
         .ffmpeg(["-hide_banner", "-h", "filter=libplacebo"])
         .pipe(Effect.orElseSucceed(() => "")),
+      Effect.forEach(LISTED_FORMATS, (encoder) =>
+        tools.ffmpeg(["-hide_banner", "-h", `encoder=${encoder}`]).pipe(
+          Effect.map((help) => [encoder, help] as const),
+          Effect.orElseSucceed(() => [encoder, ""] as const),
+        ),
+      ),
     ]).pipe(Effect.result);
 
     if (Result.isFailure(listed)) {
@@ -610,12 +626,12 @@ const make = Effect.gen(function* () {
       return Option.none<Inventory.BuildIdentity>();
     }
 
-    const [version, codecs, filters, hwaccels, placebo] = listed.success;
+    const [version, codecs, filters, hwaccels, placebo, encoderHelps] = listed.success;
 
     const build: Inventory.BuildIdentity = {
       version: firstLine(version),
       kernel: Option.getOrElse(yield* readTrimmed("/proc/sys/kernel/osrelease"), () => ""),
-      features: featuresOf(codecs, filters, hwaccels, placebo),
+      features: featuresOf(codecs, filters, hwaccels, placebo, encoderHelps),
       at: yield* now,
     };
 

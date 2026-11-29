@@ -50,6 +50,11 @@ export interface FakeFfmpegBehavior {
   /** The filter list lacks `zscale` and `tonemap`, as a build without libzimg would. */
   readonly withoutCpuToneMap?: true;
   /**
+   * libx265's help lists 8-bit pixel formats alone, as one whose x265 library encodes 8 bits only
+   * would.
+   */
+  readonly libx265EightBitOnly?: true;
+  /**
    * The filter list names libplacebo, and the stand-in plays its tone map in software as a format
    * conversion to NV12, as on a GPU whose Vulkan the probes prove; a probe that reads libplacebo's
    * picture of an HDR clip back gets the picture libplacebo draws (`expectedPicture`).
@@ -330,6 +335,13 @@ const emulated = {
   ].join("\\n"),
 };
 const listing = Object.keys(emulated).find((flag) => args.includes(flag));
+
+if (behavior.libx265EightBitOnly === true && args.includes("encoder=libx265")) {
+  process.stdout.write(
+    "Encoder libx265 [libx265 H.265 / HEVC]:\\n    Supported pixel formats: yuv420p yuvj420p yuv422p yuvj422p yuv444p yuvj444p gbrp gray\\n",
+  );
+  process.exit(0);
+}
 
 if (listing !== undefined) {
   const listed = run(args, { encoding: "utf8" });

@@ -15,7 +15,7 @@
 import { Data } from "effect";
 
 import { VIDEO_OPS, type VideoPipeline } from "./video-pipeline.ts";
-import type { CapabilityKey, ImplId } from "./video-ops.ts";
+import { type CapabilityKey, type Domain, encodeKeyOf, type ImplId, Op } from "./video-ops.ts";
 
 /** How a run ended, as attribution reads it. */
 export interface RunFailure {
@@ -276,10 +276,34 @@ export const Diagnosis = Data.taggedEnum<Diagnosis>();
 export interface RecoveryState {
   readonly failures: number;
   readonly excluded: ReadonlySet<ImplId>;
+  /** HDR encode keys set aside after a run that kept HDR failed; their rows still encode SDR. */
+  readonly setAside: ReadonlySet<CapabilityKey>;
 }
 
 /** A stream that has not failed. */
-export const fresh: RecoveryState = { failures: 0, excluded: new Set() };
+export const fresh: RecoveryState = { failures: 0, excluded: new Set(), setAside: new Set() };
+
+const DOMAINS: ReadonlyArray<Domain> = ["cpu", "qsv", "vaapi"];
+
+/**
+ * The keys of every path's encode of `pipeline`'s HDR target when its encode keeps the source's
+ * HDR, so a stream whose HDR run failed plans SDR wherever it goes next; none for an SDR encode.
+ */
+const keptHdrKeys = (pipeline: VideoPipeline): ReadonlyArray<CapabilityKey> => {
+  const encode = pipeline.steps.at(-1);
+
+  if (encode === undefined || !Op.$is("Encode")(encode.op) || encode.op.target.colour === "sdr") {
+    return [];
+  }
+
+  const { target } = encode.op;
+
+  return DOMAINS.flatMap((domain) => {
+    const key = encodeKeyOf(domain, target);
+
+    return key === undefined ? [] : [key];
+  });
+};
 
 /** What a stream does after a failure. */
 export type Recovery = Data.TaggedEnum<{
@@ -302,7 +326,10 @@ const GPU_ROWS: ReadonlyArray<ImplId> = VIDEO_OPS.flatMap((entry) =>
  * The next move after a failure of `failed`: the first replans without what the diagnosis points
  * at, the second keeps off every row outside the CPU for the rest of the stream, the third gives
  * up. A failure that points at nothing goes to the CPU at once, and gives up when it is already
- * there; a run whose ffmpeg never started gives up at once. Exclusions only grow.
+ * there; a run whose ffmpeg never started gives up at once. A run that kept the source's HDR
+ * first falls to SDR on the same path: its HDR target's keys are set aside on every path, not its
+ * encoder's row, with whatever else the diagnosis names, so the CPU's HEVC row, its only one,
+ * still encodes SDR. Exclusions only grow.
  */
 export const advance = (
   state: RecoveryState,
@@ -314,23 +341,38 @@ export const advance = (
   if (failures >= MOST_RUNS) return Recovery.GiveUp();
   const onGpu = failed.steps.some((step) => step.on !== "cpu");
   const everyGpuRow = new Set([...state.excluded, ...GPU_ROWS]);
+  const hdrKeys = keptHdrKeys(failed);
+  const encoder = failed.steps.at(-1)?.impl;
 
   const toCpu =
     onGpu && GPU_ROWS.some((impl) => !state.excluded.has(impl))
-      ? Recovery.Replan({ state: { failures, excluded: everyGpuRow } })
+      ? Recovery.Replan({ state: { ...state, failures, excluded: everyGpuRow } })
       : Recovery.GiveUp();
 
   const targeted = (impls: ReadonlyArray<ImplId>) =>
     failures >= 2
       ? toCpu
-      : Recovery.Replan({ state: { failures, excluded: new Set([...state.excluded, ...impls]) } });
+      : Recovery.Replan({
+          state: { ...state, failures, excluded: new Set([...state.excluded, ...impls]) },
+        });
+
+  const toSdr = (impls: ReadonlyArray<ImplId>) =>
+    hdrKeys.length === 0
+      ? undefined
+      : Recovery.Replan({
+          state: {
+            failures,
+            excluded: new Set([...state.excluded, ...impls.filter((impl) => impl !== encoder)]),
+            setAside: new Set([...state.setAside, ...hdrKeys]),
+          },
+        });
 
   return Diagnosis.$match(diagnosis, {
-    Capability: ({ impls }) => targeted(impls),
-    Source: ({ impls }) => targeted(impls),
-    Undecided: ({ impls }) => targeted(impls),
+    Capability: ({ impls }) => toSdr(impls) ?? targeted(impls),
+    Source: ({ impls }) => toSdr(impls) ?? targeted(impls),
+    Undecided: ({ impls }) => toSdr(impls) ?? targeted(impls),
     // ffmpeg that could not start fails the same under any plan.
     NotVideo: ({ reason }) => (reason === "spawn" ? Recovery.GiveUp() : toCpu),
-    Unexplained: () => toCpu,
+    Unexplained: () => toSdr([]) ?? toCpu,
   });
 };

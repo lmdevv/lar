@@ -29,6 +29,7 @@ import { planVideo, samePipeline, type VideoIntent, type VideoPipeline } from ".
 import {
   type Burn,
   capabilityKey,
+  hdrTarget,
   ImplId,
   Op,
   PROBE_IMAGE_SUBTITLE,
@@ -592,6 +593,22 @@ const TEXT = Op.BurnText({
 });
 
 const live = { excludeTestServices: true, timeout: "60 seconds" } as const;
+
+/** A build whose x265 library encodes 8 bits only, as libx265's help lists. */
+const eightBitX265 = await standIn({ libx265EightBitOnly: true });
+
+/** The build as it is, libx265's help listing its 10-bit layouts. */
+const asBuilt = await standIn({});
+
+/** HDR10 kept as HEVC Main 10, else SDR HEVC, for a device that plays only HEVC. */
+const keepingHdr: TranscodeCapabilities.Request = {
+  ...request(HDR, "keeping"),
+  intent: { ...INTENT, targets: [hdrTarget("hdr10"), sdrTarget("hevc")] },
+};
+
+const CPU_HDR10 = capabilityKey(ImplId("encode.cpu.hevc"), "10/crf/pq");
+
+const CPU_HEVC = capabilityKey(ImplId("encode.cpu.hevc"), "8/crf");
 
 describe.skipIf(!hasFfmpeg)("TranscodeCapabilities", () => {
   layer(
@@ -1732,4 +1749,29 @@ describe.skipIf(!hasFfmpeg)("TranscodeCapabilities", () => {
       );
     });
   });
+
+  // CPU-only servers, so only the build listing settles the keys.
+  for (const [build, ffmpeg, keeps] of [
+    ["lists 10-bit layouts", asBuilt.ffmpeg, true],
+    ["lists 8-bit layouts alone", eightBitX265.ffmpeg, false],
+  ] as const) {
+    layer(
+      servicesOf(ffmpeg, { HARDWARE_ACCELERATION: "none" }),
+      live,
+    )((it) => {
+      it.effect(
+        `settles the CPU's 10-bit HEVC key from libx265's help, which ${build}`,
+        () =>
+          Effect.gen(function* () {
+            const capabilities = yield* TranscodeCapabilities.Service;
+            const resolved = yield* capabilities.resolve(keepingHdr);
+
+            assert.strictEqual(resolved.verified.has(CPU_HDR10), keeps);
+            assert.isTrue(resolved.verified.has(CPU_HEVC), "SDR HEVC stays, whatever the depth");
+            assert.strictEqual(yield* statusOf(CPU_HDR10), keeps ? "verified" : "unsupported");
+          }),
+        60_000,
+      );
+    });
+  }
 });

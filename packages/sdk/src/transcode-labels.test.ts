@@ -21,6 +21,17 @@ const gpu = {
 };
 
 describe("TranscodeLabels", () => {
+  it("says which HDR encode an SDR encode stands in for, and why", () => {
+    expect(
+      stageLabel({
+        op: "encode",
+        domain: "qsv",
+        impl: "encode.qsv.h264",
+        insteadOf: { impl: "encode.qsv.hevc:10/cbr/pq", reason: "excluded" },
+      }),
+    ).toBe("Encode · QSV (encode.qsv.hevc:10/cbr/pq set aside after a failure)");
+  });
+
   it("names stages, moves, domains, and causes, and passes a later backend's names through", () => {
     expect(stageLabel({ op: "tonemap", domain: "cpu", impl: "tonemap.cpu" })).toBe(
       "Tone map · CPU",

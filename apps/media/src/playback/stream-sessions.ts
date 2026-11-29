@@ -45,6 +45,7 @@ import type { MediaFileId, PlaybackSessionId, UserId } from "@media/contracts/id
 import { StreamId } from "@media/contracts/media-playback";
 import { LogEvent } from "../diagnostics/log-events.ts";
 import * as MediaConfig from "../media-config.ts";
+import type { AudioTrack } from "../media/media-probe.ts";
 import * as MediaTools from "../media/media-tools.ts";
 import * as BurnedText from "../subtitles/burned-text.ts";
 import { watchRenames } from "../platform/node-directories.ts";
@@ -64,7 +65,9 @@ import {
   reachOf,
   type SegmentPlan,
   segmentAt,
+  type Variant,
 } from "./hls-plan.ts";
+import { variantOf } from "./hls-variant.ts";
 import * as KeyframeIndex from "./keyframe-index.ts";
 import * as EncoderSlots from "./encoder-slots.ts";
 import { AudioPlan, modeOf, type PlaybackPlan, replan, VideoPlan } from "./playback-decision.ts";
@@ -94,7 +97,7 @@ import {
   usesGpu,
   type VideoIntent,
 } from "./video-pipeline.ts";
-import { type ImplId, shaderCacheFiles } from "./video-ops.ts";
+import { type CapabilityKey, type ImplId, shaderCacheFiles } from "./video-ops.ts";
 
 /** What a negotiation starts a stream with. */
 export interface StartRequest {
@@ -126,6 +129,12 @@ interface StreamView {
   readonly streamId: StreamId;
   readonly generation: number;
   readonly plan: SegmentPlan;
+}
+
+/** What a generation's playlist says: its segments, and its variant when it keeps HDR. */
+interface PlaylistView extends StreamView {
+  /** The variant a multivariant playlist names (`variantOf`); none for SDR and copies. */
+  readonly variant: Variant | undefined;
 }
 
 /** Where a seek continues, and how that generation delivers the video. */
@@ -188,7 +197,7 @@ export interface Interface {
     streamId: StreamId,
     generation: number,
     grant: PlaybackGrant,
-  ) => Effect.Effect<StreamView, StreamRequestError>;
+  ) => Effect.Effect<PlaylistView, StreamRequestError>;
   readonly init: (
     streamId: StreamId,
     generation: number,
@@ -281,6 +290,8 @@ interface Fragment {
   readonly path: string;
   readonly start: number;
   readonly end: number | undefined;
+  /** The rate the run's encode times the fragment's pictures at (`fragmentSpan`). */
+  readonly frameRate: number | undefined;
   readonly sizeBytes: number;
 }
 
@@ -437,14 +448,31 @@ interface PipelineChange {
   readonly at: number;
   readonly generation: number;
   readonly cause: Diagnosis["_tag"] | "capability-lost";
-  readonly excluded: ReadonlyArray<ImplId>;
+  /** The rows it kept the stream off, and the HDR encode keys it set aside (`RecoveryState`). */
+  readonly excluded: ReadonlyArray<ImplId | CapabilityKey>;
   readonly reason: TranscodeReason;
 }
 
 const isEncode = VideoPlan.$is("Encode");
 
+/** The audio track `session` plays, copied or converted; none without audio. */
+const audioTrackOf = (session: Session): AudioTrack | undefined =>
+  AudioPlan.$match(session.audio, {
+    None: () => undefined,
+    Aac: ({ index }) => session.file.probe.audio.find((track) => track.index === index),
+    Copy: ({ index }) => session.file.probe.audio.find((track) => track.index === index),
+  });
+
 /** Whether `video` runs any stage on a GPU. */
 const onGpu = (video: VideoPlan): boolean => isEncode(video) && usesGpu(video.pipeline);
+
+/**
+ * Whether a start waits for `video`'s first segment before it answers, so a run that fails there
+ * is replaced within the negotiation: one on a GPU, whose device may fail after it opened, and one
+ * that keeps the source's HDR, whose 10-bit encode may be refused where SDR still plays.
+ */
+const provedBeforeAnswer = (video: VideoPlan): boolean =>
+  onGpu(video) || (isEncode(video) && video.output.dynamicRange !== "sdr");
 
 /**
  * Ends recovery at segment `index`: requests of `generation` answer `failure` from now on, and the
@@ -880,10 +908,11 @@ const make = Effect.gen(function* () {
               );
             }
 
-            return Option.map(span, ({ start, end }): Fragment => ({
+            return Option.map(span, ({ start, end, frameRate }): Fragment => ({
               path: file,
               start,
               end,
+              frameRate,
               sizeBytes: Number(info.size),
             }));
           }),
@@ -968,18 +997,10 @@ const make = Effect.gen(function* () {
       videoCodec: video?.codec ?? "",
       video: videoPlan,
       audio: session.audio,
-      audioCodec: AudioPlan.$match(session.audio, {
-        None: () => "",
-        Aac: () => "",
-        Copy: ({ index }) =>
-          session.file.probe.audio.find((track) => track.index === index)?.codec ?? "",
-      }),
-      copiedAudioEnd: AudioPlan.$match(session.audio, {
-        None: () => undefined,
-        Aac: () => undefined,
-        Copy: ({ index }) =>
-          session.file.probe.audio.find((track) => track.index === index)?.endSeconds,
-      }),
+      audioCodec: AudioPlan.$is("Copy")(session.audio) ? (audioTrackOf(session)?.codec ?? "") : "",
+      copiedAudioEnd: AudioPlan.$is("Copy")(session.audio)
+        ? audioTrackOf(session)?.endSeconds
+        : undefined,
       segmentStarts: session.plan.starts.slice(startSegment),
       files: session.files,
       previousStart: session.plan.starts[startSegment - 1],
@@ -1193,11 +1214,11 @@ const make = Effect.gen(function* () {
     const stream = session.file.probe.video;
 
     if (!isEncode(video) || stream === undefined) return false;
-    const { excluded } = yield* Ref.get(session.recovery);
+    const { excluded, setAside } = yield* Ref.get(session.recovery);
     const asked = capabilityRequest(session, video.intent, excluded);
 
     if (asked === undefined) return false;
-    const snapshot = yield* capabilities.current(asked);
+    const snapshot = { ...(yield* capabilities.current(asked)), setAside };
 
     if (stillVerified(video.pipeline, snapshot)) return false;
     const next = replan(stream, video.intent, snapshot);
@@ -1295,7 +1316,12 @@ const make = Effect.gen(function* () {
 
         if (Recovery.$is("GiveUp")(next))
           return yield* giveUp(session, generation, index, terminal(reason));
-        const snapshot = yield* capabilities.current({ ...asked, excluded: next.state.excluded });
+
+        const snapshot = {
+          ...(yield* capabilities.current({ ...asked, excluded: next.state.excluded })),
+          setAside: next.state.setAside,
+        };
+
         const replanned = replan(stream, video.intent, snapshot);
 
         // Nothing left can encode the file: the stream ends, as a resume that finds no chain does.
@@ -1311,7 +1337,10 @@ const make = Effect.gen(function* () {
         yield* replaceVideo(session, replanned.success, {
           generation: generation.number + 1,
           cause: causeOf(diagnosis),
-          excluded: [...next.state.excluded].filter((impl) => !state.excluded.has(impl)),
+          excluded: [
+            ...[...next.state.excluded].filter((impl) => !state.excluded.has(impl)),
+            ...[...next.state.setAside].filter((key) => !state.setAside.has(key)),
+          ],
           reason,
         });
 
@@ -2275,7 +2304,7 @@ const make = Effect.gen(function* () {
       return yield* refused();
     }
 
-    const generation = onGpu(plan.video)
+    const generation = provedBeforeAnswer(plan.video)
       ? yield* firstSegment(session, first.value, segmentIndex)
       : first.value;
 
@@ -2307,15 +2336,52 @@ const make = Effect.gen(function* () {
     } satisfies StartedStream;
   });
 
+  /**
+   * The rate `current`'s encode runs at, as its first fragment times it, waiting up to the start's
+   * wait for the generation's first segment when none is read yet, as a player waits for its init.
+   * None when no segment is written by then (a failure of the run answers the requests after) or
+   * the fragment times none.
+   */
+  const encodedRate = Effect.fnUntraced(function* (session: Session, current: Generation) {
+    const known = (yield* Ref.get(current.fragments))[0]?.frameRate;
+
+    if (known !== undefined) return known;
+    yield* awaitSegment(session, current, current.startSegment, START_WAIT).pipe(Effect.ignore);
+
+    return (yield* Ref.get(current.fragments))[0]?.frameRate;
+  });
+
+  /**
+   * A generation's playlist. A variant states the rate the encode's fragments are timed at, which
+   * neither of the probe's rates is for every file: ffmpeg encodes at the base rate (an iPhone
+   * recording's 30000/1001 under its average of 29.985, Matroska's average where its muxer wrote
+   * that as the base); the probe's rate, a ceiling of it, when none could be read.
+   */
   const playlist = Effect.fn("StreamSessions.playlist")(function* (
     streamId: StreamId,
     generation: number,
     grant: PlaybackGrant,
   ) {
     return yield* using(streamId, grant, noSegment, (session) =>
-      currentGeneration(session, generation).pipe(
-        Effect.as({ streamId, generation, plan: session.plan } satisfies StreamView),
-      ),
+      Effect.gen(function* () {
+        const current = yield* currentGeneration(session, generation);
+        const planned = variantOf(current.video, session.audio, audioTrackOf(session));
+        const view = { streamId, generation, plan: session.plan };
+
+        if (planned === undefined) return { ...view, variant: undefined } satisfies PlaylistView;
+        const frameRate = yield* encodedRate(session, current);
+
+        if (frameRate === undefined) {
+          yield* Effect.logWarning("StreamSessions.variant_rate_unread").pipe(
+            Effect.annotateLogs({ streamId, generation, probed: planned.frameRate }),
+          );
+        }
+
+        return {
+          ...view,
+          variant: { ...planned, frameRate: frameRate ?? planned.frameRate },
+        } satisfies PlaylistView;
+      }),
     );
   });
 
