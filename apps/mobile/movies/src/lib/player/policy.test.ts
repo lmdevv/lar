@@ -12,7 +12,7 @@ import {
 import { TransportError } from "@media/sdk/effect";
 import { describe, expect, it } from "vitest";
 
-import { IOS_CAPABILITIES } from "./capabilities";
+import { capabilitiesOn, IOS_CAPABILITIES } from "./capabilities";
 import {
   CONNECTION_LOST,
   PlaybackStep,
@@ -120,6 +120,24 @@ describe("afterPlayerError", () => {
 });
 
 describe("withoutFailedPath", () => {
+  it("drops the screen's HDR first after a failed HDR encode, then the codec", () => {
+    const hdr10 = { ...video, dynamicRange: "hdr10" as const };
+    const failed = { mode: "transcode-qsv", video: hdr10 } as const;
+    const without = withoutFailedPath(capabilitiesOn(true), failed);
+
+    expect(without?.hdrScreen).toStrictEqual(["hlg"]);
+    expect(without?.videoCodecs).toStrictEqual(capabilitiesOn(true).videoCodecs);
+    expect(
+      without && withoutFailedPath(without, failed)?.videoCodecs.map((support) => support.codec),
+    ).toStrictEqual(["h264"]);
+    // A copy keeps its rung: its HDR is the file's, not an encode's.
+    expect(
+      withoutFailedPath(capabilitiesOn(true), { mode: "remux", video: hdr10 })?.videoCodecs.map(
+        (support) => support.codec,
+      ),
+    ).toStrictEqual(["h264"]);
+  });
+
   it("drops Dolby Vision first after a Dolby Vision stream failed, then the codec", () => {
     const dolbyVision = { ...video, dynamicRange: "dolby-vision" as const };
     const without = withoutFailedPath(IOS_CAPABILITIES, { mode: "remux", video: dolbyVision });

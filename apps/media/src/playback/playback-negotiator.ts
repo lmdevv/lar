@@ -229,19 +229,30 @@ const make = Effect.gen(function* () {
 
     const preferred = yield* decide(true);
 
+    const copying = PlaybackPlan.$is("Hls")(preferred) && VideoPlan.$is("Copy")(preferred.video);
+
+    const within = copying
+      ? yield* keyframes.keyframesWithin(file, KEYFRAME_WAIT)
+      : Option.none<KeyframeIndex.Keyframes>();
+
+    const fallback = copying && Option.isNone(within) ? yield* decide(false) : undefined;
+
+    // With no encode to stand in while the keyframes are read, the copy waits for them, as its
+    // session would, so it is never started on a file its index says hides pictures.
     const copied =
-      PlaybackPlan.$is("Hls")(preferred) && VideoPlan.$is("Copy")(preferred.video)
-        ? yield* keyframes.keyframesWithin(file, KEYFRAME_WAIT)
-        : Option.none<ReadonlyArray<number>>();
+      copying &&
+      Option.isNone(within) &&
+      (fallback === undefined || !PlaybackPlan.$is("Hls")(fallback))
+        ? Option.some(yield* keyframes.keyframes(file))
+        : within;
 
-    const encoded =
-      PlaybackPlan.$is("Hls")(preferred) &&
-      VideoPlan.$is("Copy")(preferred.video) &&
-      Option.isNone(copied)
-        ? yield* decide(false)
-        : undefined;
+    // A copy shows every picture it carries, so a file that keeps pictures for decoding alone (a
+    // key-frame trim's lead) would start on pictures its player never shows; it is encoded.
+    const hides = Option.isSome(copied) && copied.value.hidesPictures;
+    const encoded = hides ? (fallback ?? (yield* decide(false))) : fallback;
 
-    const indexing = encoded !== undefined && PlaybackPlan.$is("Hls")(encoded);
+    const indexing =
+      Option.isNone(copied) && encoded !== undefined && PlaybackPlan.$is("Hls")(encoded);
 
     if (indexing) {
       yield* Effect.logInfo("PlaybackNegotiator.encoding_while_indexing").pipe(
@@ -249,7 +260,13 @@ const make = Effect.gen(function* () {
       );
     }
 
-    const plan = indexing ? encoded : preferred;
+    if (hides) {
+      yield* Effect.logInfo("PlaybackNegotiator.encoding_hidden_pictures").pipe(
+        Effect.annotateLogs({ fileId: grant.fileId }),
+      );
+    }
+
+    const plan = encoded !== undefined && (hides || indexing) ? encoded : preferred;
 
     const knownKeyframes =
       PlaybackPlan.$is("Hls")(plan) && VideoPlan.$is("Copy")(plan.video)
@@ -322,7 +339,7 @@ const make = Effect.gen(function* () {
       } satisfies NegotiateResponse;
     }
 
-    const startWith = (chosen: typeof plan, keyframeTimes: ReadonlyArray<number> | undefined) =>
+    const startWith = (chosen: typeof plan, known: KeyframeIndex.Keyframes | undefined) =>
       negotiation
         .start({
           file,
@@ -332,7 +349,7 @@ const make = Effect.gen(function* () {
           startSeconds,
           quality: request.quality,
           burnText: burning?.text,
-          keyframes: keyframeTimes,
+          keyframes: known,
         })
         .pipe(Effect.map((started) => ({ started, chosen })));
 
@@ -341,7 +358,11 @@ const make = Effect.gen(function* () {
         indexing && PlaybackPlan.$is("Hls")(preferred)
           ? keyframes
               .keyframes(file)
-              .pipe(Effect.flatMap((keyframeTimes) => startWith(preferred, keyframeTimes)))
+              .pipe(
+                Effect.flatMap((found) =>
+                  found.hidesPictures ? Effect.fail(full) : startWith(preferred, found),
+                ),
+              )
           : Effect.fail(full),
       ),
     );

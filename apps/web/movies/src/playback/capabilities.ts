@@ -5,6 +5,9 @@
  * when Media Source Extensions accept them. A path that fails anyway is dropped with
  * `withoutFailedPath` and playback renegotiates. Each codec found carries whether the Media
  * Capabilities API calls its decoding power-efficient (in hardware), once the browser has answered.
+ * The screen's HDR formats (`hdrScreen`) are those the display shows as HDR (`(dynamic-range:
+ * high)`) and the Media Capabilities API, asked with its HDR fields, says HEVC Main 10 plays in: a
+ * browser that decodes HDR on an SDR screen asks for none, and the media service maps HDR to SDR.
  */
 import type { ClientCapabilities, NegotiateResponse } from "@media/contracts/media-playback";
 import { Struct } from "effect";
@@ -22,6 +25,17 @@ export interface MediaSupport {
    * Capabilities API answers; undefined until it has answered, or without the API.
    */
   readonly powerEfficient: (type: string) => boolean | undefined;
+  /**
+   * Whether the browser plays 4K HEVC Main 10 in BT.2020 with `transfer`, PQ with HDR10's static
+   * metadata or HLG, as the Media Capabilities API answers asked with its HDR fields; undefined
+   * until it has answered, or without the API.
+   */
+  readonly hdrDecodes: (transfer: "pq" | "hlg") => boolean | undefined;
+  /**
+   * Settles once the Media Capabilities API has answered the questions that decide the screen's
+   * HDR (`hdrDecodes`), or once waiting longer would hold playback back; never rejects.
+   */
+  readonly answered: () => Promise<void>;
 }
 
 type VideoCodecSupport = ClientCapabilities["videoCodecs"][number];
@@ -113,6 +127,29 @@ const videoSupport = (support: MediaSupport, probe: CodecProbe): VideoCodecSuppo
   };
 };
 
+/** The HDR formats a screen shows, with the transfer the Media Capabilities API is asked about. */
+const SCREEN_RANGES = [
+  ["hdr10", "pq"],
+  ["hlg", "hlg"],
+] as const;
+
+/**
+ * The HDR formats this browser shows on its screen, when the display shows HDR and the browser
+ * plays HEVC Main 10 (`hevc`): each the Media Capabilities API says it plays; none otherwise.
+ */
+const hdrScreenOf = (
+  support: MediaSupport,
+  hevc: VideoCodecSupport | undefined,
+): Pick<ClientCapabilities, "hdrScreen"> => {
+  if (!support.hdrDisplay || hevc?.maxBitDepth !== 10) return {};
+
+  const shown = SCREEN_RANGES.flatMap(([range, transfer]) =>
+    support.hdrDecodes(transfer) === true ? [range] : [],
+  );
+
+  return shown.length === 0 ? {} : { hdrScreen: shown };
+};
+
 const audioSupport = (support: MediaSupport): ReadonlyArray<AudioCodecSupport> =>
   AUDIO_PROBES.flatMap(([codec, types]) =>
     types.some((type) => decodes(support, type)) ? [{ codec, maxChannels: 8 }] : [],
@@ -147,15 +184,33 @@ export const detectCapabilities = (support: MediaSupport): ClientCapabilities =>
     maxHeight: MAX_SIZE.height,
     hls: support.canPlayType("application/vnd.apple.mpegurl") !== "",
     mse,
+    ...hdrScreenOf(
+      support,
+      others.find((found) => found.codec === "hevc"),
+    ),
   };
+};
+
+/**
+ * The capabilities to start playback with: a first detection asks the Media Capabilities API what
+ * it needs, and the second reads the answers that decide the screen's HDR
+ * (`MediaSupport.answered`), so a playback opened straight from a link declares the screen's HDR
+ * as one opened after the title page does.
+ */
+export const answeredCapabilities = async (support: MediaSupport): Promise<ClientCapabilities> => {
+  detectCapabilities(support);
+  await support.answered();
+
+  return detectCapabilities(support);
 };
 
 /**
  * The capabilities without the path that just failed, so renegotiating picks the next rung: a
  * failed direct file drops progressive playback; a failed Dolby Vision stream drops Dolby Vision
  * from what the client declares for its codec, so the service converts it or copies its base layer
- * (a player may decode the codec and not Dolby Vision, as the iOS simulator decodes HEVC); and a
- * failed stream, copied or encoded, drops its
+ * (a player may decode the codec and not Dolby Vision, as the iOS simulator decodes HEVC); a
+ * failed HDR encode drops its range from the screen's (`hdrScreen`), so the service encodes the same
+ * codec in SDR, tone-mapped as for an SDR screen; and a failed stream, copied or encoded, drops its
  * video codec, so a copy becomes an encode and an HEVC or AV1 encode becomes whichever codec the
  * media service picks from the rest. H.264 is never dropped: it is the codec every encode falls
  * back to. Null when nothing is left to drop.
@@ -192,6 +247,18 @@ export const withoutFailedPath = (
           ),
       });
     }
+  }
+
+  const range = stream.video.dynamicRange;
+
+  if (
+    stream.mode.startsWith("transcode-") &&
+    (range === "hdr10" || range === "hlg") &&
+    capabilities.hdrScreen?.includes(range) === true
+  ) {
+    return Struct.evolve(capabilities, {
+      hdrScreen: (shown) => shown?.filter((screenRange) => screenRange !== range),
+    });
   }
 
   if (stream.video.codec === "h264") return null;

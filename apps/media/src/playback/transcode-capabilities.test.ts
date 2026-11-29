@@ -29,6 +29,7 @@ import { planVideo, samePipeline, type VideoIntent, type VideoPipeline } from ".
 import {
   type Burn,
   capabilityKey,
+  hdrTarget,
   ImplId,
   Op,
   PROBE_IMAGE_SUBTITLE,
@@ -424,6 +425,31 @@ const blankPlacebo = await writeFakeFfmpeg({
   logInvocations: true,
 });
 
+/** Making the HDR clips fails, as a build or a disk that cannot write them would. */
+const clipNotMade = await writeFakeFfmpeg({
+  rules: [{ token: "hevc-pq.", runs: "any", exitCode: 1, stderr: "Unknown encoder 'libx265'" }],
+});
+
+/** Making the HDR clips exits cleanly but writes none of their pictures. */
+const clipShort = await writeFakeFfmpeg({
+  rules: [{ token: "hevc-pq.", runs: "any", exitCode: 0 }],
+});
+
+/** The clips the services here could not use, as they logged them: clip, code, and detail. */
+const unusableClips: Array<readonly [string, string, string]> = [];
+
+const clipLogs = Logger.layer(
+  [
+    Logger.map(Logger.formatStructured, (record) => {
+      if (record.message !== "TranscodeCapabilities.clip_unusable") return;
+      const { clip, code, detail } = record.annotations;
+
+      unusableClips.push([String(clip), String(code), String(detail)]);
+    }),
+  ],
+  { mergeWithExisting: true },
+);
+
 /** A refusal a service logged: its annotations. */
 interface LoggedRefusal {
   readonly key: string;
@@ -568,6 +594,22 @@ const TEXT = Op.BurnText({
 
 const live = { excludeTestServices: true, timeout: "60 seconds" } as const;
 
+/** A build whose x265 library encodes 8 bits only, as libx265's help lists. */
+const eightBitX265 = await standIn({ libx265EightBitOnly: true });
+
+/** The build as it is, libx265's help listing its 10-bit layouts. */
+const asBuilt = await standIn({});
+
+/** HDR10 kept as HEVC Main 10, else SDR HEVC, for a device that plays only HEVC. */
+const keepingHdr: TranscodeCapabilities.Request = {
+  ...request(HDR, "keeping"),
+  intent: { ...INTENT, targets: [hdrTarget("hdr10"), sdrTarget("hevc")] },
+};
+
+const CPU_HDR10 = capabilityKey(ImplId("encode.cpu.hevc"), "10/crf/pq");
+
+const CPU_HEVC = capabilityKey(ImplId("encode.cpu.hevc"), "8/crf");
+
 describe.skipIf(!hasFfmpeg)("TranscodeCapabilities", () => {
   layer(
     refusing.services,
@@ -692,6 +734,60 @@ describe.skipIf(!hasFfmpeg)("TranscodeCapabilities", () => {
     );
   });
 
+  for (const [code, ffmpeg, as] of [
+    ["clip-not-made", clipNotMade, "could not be made"],
+    ["clip-short", clipShort, "decoded short and was dropped"],
+  ] as const) {
+    layer(
+      servicesOf(ffmpeg).pipe(Layer.provideMerge(clipLogs)),
+      live,
+    )((it) => {
+      it.effect(
+        `leaves \`${code}\` on each key a probe on a clip that ${as} would prove, and logs it`,
+        () =>
+          Effect.gen(function* () {
+            const capabilities = yield* TranscodeCapabilities.Service;
+
+            yield* capabilities.resolve(request(HDR));
+            const known = yield* capabilities.inventory;
+            const at = yield* Clock.currentTimeMillis;
+
+            const coded = transcodingReport(known, at).capabilities.filter(
+              (capability) => capability.reason === code,
+            );
+
+            const outcomes = [...known.capabilities.values()].flatMap((capability) => {
+              const [latest] = capability.evidence;
+
+              return coded.some(({ key }) => key === capability.key) &&
+                latest !== undefined &&
+                Inventory.Evidence.$is("Probe")(latest)
+                ? [latest.outcome]
+                : [];
+            });
+
+            // The HDR clip's keys stay unknown, saying why; the service logged the clip it dropped.
+            assert.isNotEmpty(coded);
+            assert.deepStrictEqual(
+              [...new Set(coded.map((capability) => capability.status))],
+              ["unknown"],
+            );
+            assert.deepStrictEqual([...new Set(outcomes)], ["inconclusive"]);
+            assert.deepStrictEqual(
+              [
+                ...new Set(
+                  unusableClips.flatMap(([clip, logged]) => (logged === code ? [clip] : [])),
+                ),
+              ],
+              ["hevc-pq"],
+            );
+          }),
+        // At a tenth of a CPU under the sandbox, 50 s.
+        240_000,
+      );
+    });
+  }
+
   layer(
     servicesOf(blankPlacebo).pipe(Layer.provideMerge(refusalLogs)),
     live,
@@ -715,7 +811,7 @@ describe.skipIf(!hasFfmpeg)("TranscodeCapabilities", () => {
           assert.strictEqual(refused?.reason, "refused");
           assert.match(
             refused?.detail ?? "",
-            /^the picture read back is not what the row must draw: read 0,0,0 0,0,0 .*; needs \d+,\d+,\d+ .* within 4; at most \d+ off$/u,
+            /^the picture read back is not what the row must draw: read 0,0,0 0,0,0 .*; needs \d+,\d+,\d+ .* within 4, as libplacebo 7\.\d+, under .+ draws it; at most \d+ off$/u,
           );
         }),
       60_000,
@@ -1653,4 +1749,29 @@ describe.skipIf(!hasFfmpeg)("TranscodeCapabilities", () => {
       );
     });
   });
+
+  // CPU-only servers, so only the build listing settles the keys.
+  for (const [build, ffmpeg, keeps] of [
+    ["lists 10-bit layouts", asBuilt.ffmpeg, true],
+    ["lists 8-bit layouts alone", eightBitX265.ffmpeg, false],
+  ] as const) {
+    layer(
+      servicesOf(ffmpeg, { HARDWARE_ACCELERATION: "none" }),
+      live,
+    )((it) => {
+      it.effect(
+        `settles the CPU's 10-bit HEVC key from libx265's help, which ${build}`,
+        () =>
+          Effect.gen(function* () {
+            const capabilities = yield* TranscodeCapabilities.Service;
+            const resolved = yield* capabilities.resolve(keepingHdr);
+
+            assert.strictEqual(resolved.verified.has(CPU_HDR10), keeps);
+            assert.isTrue(resolved.verified.has(CPU_HEVC), "SDR HEVC stays, whatever the depth");
+            assert.strictEqual(yield* statusOf(CPU_HDR10), keeps ? "verified" : "unsupported");
+          }),
+        60_000,
+      );
+    });
+  }
 });

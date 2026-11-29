@@ -686,14 +686,14 @@ const measure = (testCase: Case) =>
       const plan =
         testCase.video === "copy"
           ? planKeyframeSegments(
-              yield* keyframes.keyframes({
+              (yield* keyframes.keyframes({
                 fileId: MediaFileId.make(testCase.source.name),
                 path: input,
                 sizeBytes: 1,
                 modifiedAtMs: 1,
                 probe,
                 subtitles: [],
-              }),
+              })).times,
               probe.startSeconds,
               probe.durationSeconds,
             )
@@ -727,9 +727,16 @@ const measure = (testCase: Case) =>
 const lateness = (testCase: Case): number =>
   testCase.video === "copy" ? ROUNDING : FRAME + ROUNDING;
 
-const checkPlanned = (testCase: Case, run: Run, label: string) => {
+/**
+ * Checks that each segment's video starts at its planned start. A copy's first segment starts at
+ * the file's start, and its video at the source's first picture (`videoStart`) when that is later.
+ */
+const checkPlanned = (testCase: Case, run: Run, label: string, videoStart: number) => {
   for (const segment of run.segments) {
-    const offset = segment.video.firstDecodedPts - segment.planned;
+    const expected =
+      testCase.video === "copy" ? Math.max(segment.planned, videoStart) : segment.planned;
+
+    const offset = segment.video.firstDecodedPts - expected;
 
     assert.isTrue(
       offset >= -ROUNDING && offset <= lateness(testCase),
@@ -934,11 +941,14 @@ describe.runIf(hasFfmpeg)("HLS timing", () => {
             "presents every run's video at the planned times, and no audio before 0",
             () =>
               Effect.gen(function* () {
-                const { fromStart, resumed } = yield* Measured;
+                const { source, fromStart, resumed } = yield* Measured;
+                const videoStart = source.video.firstDecodedPts;
 
-                checkPlanned(testCase, fromStart, "from the start");
+                checkPlanned(testCase, fromStart, "from the start", videoStart);
 
-                for (const run of resumed) checkPlanned(testCase, run, `from ${ms(run.from)} ms`);
+                for (const run of resumed) {
+                  checkPlanned(testCase, run, `from ${ms(run.from)} ms`, videoStart);
+                }
               }),
           );
 

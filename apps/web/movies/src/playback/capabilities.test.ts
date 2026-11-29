@@ -2,7 +2,7 @@ import { Struct } from "effect";
 import { describe, expect, it } from "vitest";
 
 import type { MediaSupport } from "./capabilities";
-import { detectCapabilities, withoutFailedPath } from "./capabilities";
+import { answeredCapabilities, detectCapabilities, withoutFailedPath } from "./capabilities";
 
 const browser = (options: {
   readonly types: ReadonlyArray<string>;
@@ -11,12 +11,16 @@ const browser = (options: {
   readonly hdr?: boolean;
   /** Types the Media Capabilities API answered for, and its answer; the rest are unknown. */
   readonly efficient?: ReadonlyMap<string, boolean>;
+  /** Transfers the Media Capabilities API answered HEVC Main 10 HDR for; the rest are unknown. */
+  readonly hdrDecodes?: ReadonlyMap<"pq" | "hlg", boolean>;
 }): MediaSupport => ({
   canPlayType: (type) =>
     options.types.includes(type) ? "probably" : (options.maybe ?? []).includes(type) ? "maybe" : "",
   isTypeSupported: options.mse ? (type) => options.types.includes(type) : null,
   hdrDisplay: options.hdr ?? false,
   powerEfficient: (type) => options.efficient?.get(type),
+  hdrDecodes: (transfer) => options.hdrDecodes?.get(transfer),
+  answered: async () => {},
 });
 
 const chrome = browser({
@@ -34,7 +38,8 @@ const chrome = browser({
   mse: true,
 });
 
-const iphone = browser({
+/** What Safari on an iPhone answers. */
+const IPHONE_TYPES = {
   types: [
     'video/mp4; codecs="avc1.640029"',
     'video/mp4; codecs="hvc1.1.6.L153.B0"',
@@ -45,8 +50,27 @@ const iphone = browser({
   ],
   maybe: ["video/mp4", "video/quicktime", "application/vnd.apple.mpegurl"],
   mse: false,
-  hdr: true,
-});
+};
+
+const iphone = browser({ ...IPHONE_TYPES, hdr: true });
+
+/** An iPhone's HDR display whose Media Capabilities API answers HDR only once asked and waited for. */
+const asking = (): MediaSupport => {
+  const answers = new Map<"pq" | "hlg", boolean>();
+  const questions = new Set<"pq" | "hlg">();
+
+  return {
+    ...browser({ ...IPHONE_TYPES, hdr: true }),
+    hdrDecodes: (transfer) => {
+      if (!answers.has(transfer)) questions.add(transfer);
+
+      return answers.get(transfer);
+    },
+    answered: async () => {
+      for (const transfer of questions) answers.set(transfer, true);
+    },
+  };
+};
 
 describe("detectCapabilities", () => {
   it("reads Chrome's codecs, plays MP4 and WebM directly, and leaves Matroska to HLS", () => {
@@ -112,6 +136,8 @@ describe("detectCapabilities", () => {
       isTypeSupported: iphone.isTypeSupported,
       hdrDisplay: false,
       powerEfficient: () => undefined,
+      hdrDecodes: () => undefined,
+      answered: iphone.answered,
     });
 
     expect(
@@ -140,6 +166,55 @@ const stream = (mode: "direct" | "remux" | "transcode-software", codec: string) 
   video: { codec, width: 1920, height: 1080, dynamicRange: "sdr" as const },
 });
 
+describe("the screen's HDR", () => {
+  const both = new Map([
+    ["pq", true],
+    ["hlg", true],
+  ] as const);
+
+  it("lists HDR10 and HLG on an HDR display where HEVC Main 10 plays in each", () => {
+    expect(
+      detectCapabilities(browser({ ...IPHONE_TYPES, hdr: true, hdrDecodes: both })).hdrScreen,
+    ).toStrictEqual(["hdr10", "hlg"]);
+    expect(
+      detectCapabilities(
+        browser({
+          ...IPHONE_TYPES,
+          hdr: true,
+          hdrDecodes: new Map([
+            ["pq", true],
+            ["hlg", false],
+          ]),
+        }),
+      ).hdrScreen,
+    ).toStrictEqual(["hdr10"]);
+  });
+
+  it("waits for the API's answers before playback, so a playback opened from a link declares them", async () => {
+    expect(detectCapabilities(asking())).not.toHaveProperty("hdrScreen");
+    expect((await answeredCapabilities(asking())).hdrScreen).toStrictEqual(["hdr10", "hlg"]);
+  });
+
+  it("lists none on an SDR display, before the API answers, or without HEVC Main 10", () => {
+    expect(
+      detectCapabilities(browser({ ...IPHONE_TYPES, hdr: false, hdrDecodes: both })),
+    ).not.toHaveProperty("hdrScreen");
+    expect(detectCapabilities(browser({ ...IPHONE_TYPES, hdr: true }))).not.toHaveProperty(
+      "hdrScreen",
+    );
+    expect(
+      detectCapabilities(
+        browser({
+          types: IPHONE_TYPES.types.filter((type) => !type.includes("hvc1.2.4")),
+          mse: false,
+          hdr: true,
+          hdrDecodes: both,
+        }),
+      ),
+    ).not.toHaveProperty("hdrScreen");
+  });
+});
+
 describe("withoutFailedPath", () => {
   const capabilities = detectCapabilities(chrome);
 
@@ -161,6 +236,32 @@ describe("withoutFailedPath", () => {
     expect(
       without?.videoCodecs.find((support) => support.codec === "hevc")?.dynamicRanges,
     ).toStrictEqual(["hdr10"]);
+    expect(
+      without && withoutFailedPath(without, failed)?.videoCodecs.map((support) => support.codec),
+    ).not.toContain("hevc");
+  });
+
+  it("drops the screen's HDR first after a failed HDR encode, then the codec", () => {
+    const hdrScreen = detectCapabilities(
+      browser({
+        ...IPHONE_TYPES,
+        hdr: true,
+        hdrDecodes: new Map([
+          ["pq", true],
+          ["hlg", true],
+        ] as const),
+      }),
+    );
+
+    const failed = {
+      mode: "transcode-vaapi" as const,
+      video: { codec: "hevc", width: 1920, height: 1080, dynamicRange: "hlg" as const },
+    };
+
+    const without = withoutFailedPath(hdrScreen, failed);
+
+    expect(without?.hdrScreen).toStrictEqual(["hdr10"]);
+    expect(without?.videoCodecs).toStrictEqual(hdrScreen.videoCodecs);
     expect(
       without && withoutFailedPath(without, failed)?.videoCodecs.map((support) => support.codec),
     ).not.toContain("hevc");
