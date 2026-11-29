@@ -2,6 +2,7 @@ import { Stack } from "expo-router";
 import type { NativeStackNavigationOptions } from "expo-router";
 
 import { AppFailure } from "@/components/app-failure";
+import { ArmedMenuProvider } from "@/components/browse/row-menu";
 import { NOW_PLAYING_PRESENTATION } from "@/components/playback/now-playing-presentation";
 import { SaveFailureProvider } from "@/components/states/save-failure";
 
@@ -29,13 +30,15 @@ export default function AppLayout() {
   return (
     <PlayerProvider>
       <SaveFailureProvider>
-        <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: canvas } }}>
-          <Stack.Screen name="(tabs)" />
-          <Stack.Screen name="player" options={PLAYER_OPTIONS} />
-          {SHEET_ROUTES.map((name) => (
-            <Stack.Screen key={name} name={name} options={sheet} />
-          ))}
-        </Stack>
+        <ArmedMenuProvider>
+          <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: canvas } }}>
+            <Stack.Screen name="(tabs)" />
+            <Stack.Screen name="player" options={PLAYER_OPTIONS} />
+            {SHEET_ROUTES.map((name) => (
+              <Stack.Screen key={name} name={name} options={sheet} />
+            ))}
+          </Stack>
+        </ArmedMenuProvider>
       </SaveFailureProvider>
     </PlayerProvider>
   );

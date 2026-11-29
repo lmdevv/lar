@@ -6,19 +6,21 @@ import { Option, Schema } from "effect";
 import { router, useLocalSearchParams } from "expo-router";
 import { FastForward, List, Share, Speaker, Users } from "lucide-react-native";
 import type { LucideIcon } from "lucide-react-native";
-import { useState } from "react";
+import { Fragment, useState } from "react";
+import type { ReactNode } from "react";
 
 import { ArtistMenu } from "@/components/browse/artist-menu";
-import { openArtist } from "@/components/browse/rows";
+import { useAlbumOps } from "@/components/browse/row-ops";
+import type { Departure } from "@/lib/row-ops";
 import { DownloadRow } from "@/components/downloads/download-row";
-import { useCopyLink } from "@/components/playlists/copy-link";
 import { useCloseAfter } from "@/components/playlists/use-close-after";
 import { Row, RowCheck, RowChevron } from "@/components/ui/row";
 import { SheetLayout } from "@/components/ui/sheet-layout";
 import { Text } from "@/components/ui/text";
 import { creditText } from "@/lib/credits";
 import { countOf } from "@/lib/format";
-import { useDevices, usePlayerActions } from "@/player";
+import { ALBUM_ACTION_KEYS, albumActionReady } from "@/lib/row-actions";
+import type { AlbumActionKey } from "@/lib/row-actions";
 
 const decodeId = Schema.decodeUnknownOption(AlbumId);
 
@@ -49,23 +51,29 @@ const subtitleOf = ({ album, tracks }: AlbumDetail): string =>
     .filter((part) => part !== null)
     .join(" · ");
 
+/** A sheet replaces itself with Play on, and closes before it opens a page. */
+const FROM_SHEET: Departure = {
+  open: (href) => router.replace(href),
+  leave: (open) => {
+    router.back();
+    open();
+  },
+};
+
 function Sheet({ detail }: { readonly detail: AlbumDetail }) {
-  const { playNext, playLater } = usePlayerActions();
-  const { devices } = useDevices();
-  const copyLink = useCopyLink();
+  const { album } = detail;
+  const trackIds = detail.tracks.map((track) => track.id);
+  const ops = useAlbumOps(album.id, { facts: album, trackIds }, FROM_SHEET);
   const closeSoon = useCloseAfter(CONFIRM_MS);
   const [confirmed, setConfirmed] = useState<QuietKey | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
-  const { album } = detail;
-  const trackIds = detail.tracks.map((track) => track.id);
 
   const run = async (key: QuietKey) => {
     setFailure(null);
 
     try {
-      if (key === "next") await playNext(trackIds);
-      else if (key === "later") await playLater(trackIds);
-      else await copyLink("album", album.id);
+      if (key === "copy") await ops.copyLink();
+      else await ops.queue(trackIds, key === "next");
 
       setConfirmed(key);
       closeSoon();
@@ -76,57 +84,58 @@ function Sheet({ detail }: { readonly detail: AlbumDetail }) {
     }
   };
 
-  const quiet = (key: QuietKey) => {
+  const ready = (key: AlbumActionKey) =>
+    albumActionReady(key, { songs: trackIds.length, canPlayOn: ops.canPlayOn });
+
+  const quiet = (key: QuietKey, enabled: boolean) => {
     const action = QUIET_ACTIONS[key];
     const done = confirmed === key;
 
     return (
       <Row
+        key={key}
         title={done ? action.done : action.label}
         leading={{ kind: "icon", icon: action.icon, filled: action.filled }}
         trailing={done ? <RowCheck /> : undefined}
-        onPress={confirmed === null ? () => void run(key) : undefined}
+        dimmed={!enabled}
+        onPress={confirmed === null && enabled ? () => void run(key) : undefined}
       />
     );
   };
 
-  return (
-    <SheetLayout title={album.title} subtitle={subtitleOf(detail)}>
+  const rows = {
+    download: (
       <DownloadRow
-        target={{ kind: "album", id: album.id }}
+        presses={ops.downloads}
         tone="default"
         onDone={() => router.back()}
         onFailure={setFailure}
       />
-      {trackIds.length === 0 ? null : quiet("next")}
-      {trackIds.length === 0 ? null : quiet("later")}
-      {trackIds.length === 0 ? null : (
-        <Row
-          title="Play on"
-          leading={{ kind: "icon", icon: Speaker }}
-          trailing={<RowChevron />}
-          dimmed={devices.length === 0}
-          onPress={
-            devices.length === 0
-              ? undefined
-              : () => {
-                  router.replace({ pathname: "/album/[id]/play-on", params: { id: album.id } });
-                }
-          }
-        />
-      )}
-      <ArtistMenu
-        item={album}
-        label="Go to artist"
-        role="button"
-        onOpen={(id) => {
-          router.back();
-          openArtist({ id });
-        }}
-      >
+    ),
+    playNext: quiet("next", ready("playNext")),
+    addToQueue: quiet("later", ready("addToQueue")),
+    playOn: (
+      <Row
+        title="Play on"
+        leading={{ kind: "icon", icon: Speaker }}
+        trailing={<RowChevron />}
+        dimmed={!ready("playOn")}
+        onPress={ready("playOn") ? ops.playOn : undefined}
+      />
+    ),
+    goToArtist: (
+      <ArtistMenu item={album} label="Go to artist" role="button" onOpen={ops.goToArtist}>
         <Row title="Go to artist" leading={{ kind: "icon", icon: Users }} />
       </ArtistMenu>
-      {quiet("copy")}
+    ),
+    copyLink: quiet("copy", true),
+  } satisfies Record<AlbumActionKey, ReactNode>;
+
+  return (
+    <SheetLayout title={album.title} subtitle={subtitleOf(detail)}>
+      {ALBUM_ACTION_KEYS.map((key) => (
+        <Fragment key={key}>{rows[key]}</Fragment>
+      ))}
       {failure === null ? null : (
         <Text variant="calloutMedium" tone="danger" className="pt-3">
           {failure}
