@@ -139,16 +139,6 @@ export const firstDifference = (clip, source) => {
   return undefined;
 };
 
-/** The decoded pictures' times in ffprobe's `frame=pts_time` lines (side data ends each with a comma). */
-export const parsePictureTimes = (text) => {
-  const times = String(text)
-    .split("\n")
-    .filter((line) => line.trim() !== "")
-    .map((line) => Number(line.split(",")[0]));
-  if (times.length === 0 || !times.every(Number.isFinite)) throw new Error("ffprobe gave no readable picture times");
-  return times;
-};
-
 /** `value` written as one filter option value: quoted, with its own quotes kept. */
 export const filterValue = (value) => `'${String(value).replaceAll("'", "'\\''")}'`;
 
@@ -191,9 +181,23 @@ export const scoreGraph = ({ width, height, hdr, rate, vmafLog, ssimLog, shift =
 };
 
 /**
- * Whether an output's pictures were paired with their own scene pictures: its SSIM against the
- * scene must be at least its SSIM against each neighbour (one picture either way; a still ties). A
- * one-picture slip, or a picture dropped and another repeated, pairs every later picture with a
- * neighbour, and the neighbour then scores higher.
+ * How many of an output's pictures score higher against a neighbouring scene picture than against
+ * their own, from the SSIM of each picture: `at` in place; `sceneBefore` from the pass that drops
+ * the output's first picture (its line k sets output picture k + 1 against scene picture k);
+ * `sceneAfter` from the pass that drops the scene's first (its line k sets output picture k against
+ * scene picture k + 1). A slip of one picture, or a picture dropped and another repeated, displaces
+ * every picture after it.
  */
-export const pairedInPlace = ({ before, at, after }) => at >= before && at >= after;
+export const displacedPictures = ({ at, sceneBefore, sceneAfter }) =>
+  at.filter((own, index) => Math.max(sceneBefore[index - 1] ?? -1, sceneAfter[index] ?? -1) > own).length;
+
+/**
+ * The share of an output's pictures a neighbour may beat while it still counts as paired in place:
+ * 2 %. Of the 90 outputs of the published run's second 720-line pass, 89 had none and SVT-AV1 on
+ * the still scene 2 of 256, pictures alike enough that a neighbour wins by noise. A slip anywhere in
+ * a clip's first 98 % displaces more.
+ */
+export const DISPLACED_ALLOWANCE = 0.02;
+
+/** Whether an output's `displaced` pictures of `pictures` leave it paired in place. */
+export const pairedInPlace = (displaced, pictures) => displaced <= DISPLACED_ALLOWANCE * pictures;

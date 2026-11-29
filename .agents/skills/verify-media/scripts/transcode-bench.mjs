@@ -32,7 +32,7 @@ export const SCENES = [
     duration: 10.666666,
     height: 804,
     hdr: false,
-    why: "rows of washing machines in a slow move: SI 108.3, TI 20.8, no cut frame over its span; its 12 s window has the highest SI of any in the films' running time",
+    why: "rows of washing machines in a slow move: SI 108.3, TI 20.8, no cut frame over its span; its 12 s window has the second highest SI of any in the films' running time, after the one at 572 s, which overlaps it",
   },
   {
     id: "fast",
@@ -133,16 +133,17 @@ export const pick = (text, allowed, what) => {
 };
 
 /**
- * The stages of `chain` that run outside `path`'s domain. A stage's id names its domain after its
- * operation (`decode.qsv`, `encode.cpu.h264`, `tonemap.vaapi.placebo`); a move between two
- * (`move.cpu>qsv`) is outside both. A row is its path's only when no stage is: a GPU path whose
- * capabilities the build cannot prove plans on the CPU, as the service does, and that is another
- * encoder's numbers.
+ * Whether a row of `chain` is `path`'s: its encode runs there. A stage's id names its domain after
+ * its operation (`decode.qsv`, `encode.cpu.h264`, `tonemap.vaapi.placebo`; a move between two,
+ * `move.cpu>qsv`). A chain the planner chooses for the path with stages elsewhere (a CPU decode,
+ * libplacebo between two moves for HDR) is the path's row, its chain saying where each stage ran;
+ * a GPU path whose capabilities the build cannot prove plans its encode on the CPU, as the service
+ * does, and that is another encoder's numbers.
  */
-export const offPath = (chain, path) =>
+export const encodesOnPath = (chain, path) =>
   String(chain)
     .split(" ")
-    .filter((stage) => stage !== "" && stage.split(".")[1] !== path);
+    .some((stage) => stage.startsWith("encode.") && stage.split(".")[1] === path);
 
 /**
  * A positive whole number from a flag's text; throws naming the flag otherwise.
@@ -302,13 +303,13 @@ export const parseVmaf = (json) => {
 };
 
 /**
- * The mean of the `All` SSIM of each frame in ffmpeg's `ssim` stats file, and the frame count.
- * Undefined when it holds no frames.
+ * The `All` SSIM of each frame in ffmpeg's `ssim` stats file, in order, their mean, and the frame
+ * count. Undefined when it holds no frames.
  */
 export const parseSsim = (text) => {
   const values = [...String(text).matchAll(/\bAll:([\d.]+)/g)].map((match) => Number(match[1]));
   if (values.length === 0) return undefined;
-  return { mean: values.reduce((sum, value) => sum + value, 0) / values.length, frames: values.length };
+  return { mean: values.reduce((sum, value) => sum + value, 0) / values.length, frames: values.length, values };
 };
 
 // ------------------------------------------------------------------------------------- the table
@@ -339,6 +340,7 @@ export const COLUMNS = [
   "vmaf",
   "vmaf_p5",
   "ssim",
+  "displaced",
   "avg_kbps",
   "peak_kbps",
   "peak_cap",
@@ -361,6 +363,7 @@ const MEASURES = [
   "vmaf",
   "vmaf_p5",
   "ssim",
+  "displaced",
   "avg_kbps",
   "peak_kbps",
   "peak_cap",
@@ -382,7 +385,8 @@ const fixed = (value, digits) => (Number.isFinite(value) ? value.toFixed(digits)
  * One result row from a planned case and what its run and scoring measured. `measured` holds the
  * status, the clip's `duration`, the encode's own `encodeSeconds` and `cpu` ({ user, system }), the
  * `firstFragmentSeconds`, the `steadyFps`, `engines` (`engineTotals`), `frames`, `segments`,
- * `keys`, `vmaf`, `ssim`, `sha`, and `sameBytes`; `plan` the chain, mode, output size, and bitrate
+ * `keys`, `vmaf`, `ssim`, `displaced` (`displacedPictures`), `sha`, and `sameBytes`; `plan` the
+ * chain, mode, output size, and bitrate
  * cap. A row that did not run, or failed, keeps no measure. An `ok` row missing a measure fails,
  * naming it: the GPU engine time on a GPU path (unless the driver counts cycles), and every other
  * measure on any path.
@@ -413,6 +417,7 @@ export const resultRow = (testCase, plan, measured) => {
     vmaf: fixed(measured.vmaf?.mean, 2),
     vmaf_p5: fixed(measured.vmaf?.p5, 2),
     ssim: fixed(measured.ssim?.mean, 4),
+    displaced: measured.displaced === undefined ? "" : String(measured.displaced),
     avg_kbps: fixed(total === undefined ? Number.NaN : (total * 8) / duration / 1000, 0),
     peak_kbps: fixed(peak / 1000, 0),
     peak_cap: plan?.bitrate === undefined ? "" : fixed(peak / plan.bitrate, 2),
@@ -527,7 +532,7 @@ const markdownTable = (header, lines) =>
  * rather than steady playback, the peak window, and VMAF at the output's own size.
  */
 export const SUMMARY_NOTES = [
-  "Means are over the SDR scenes that measured (`scenes`); `not measured` names the others, whose reasons the rows give. The HDR scene's VMAF stands apart: its reference is a copy of the CPU path's tone map.",
+  "Means are over the SDR scenes that measured (`scenes`); `not measured` names the others, whose reasons the rows give. The HDR scene's VMAF stands apart (`HDR VMAF vs CPU tone map`): its reference is a copy of the CPU path's tone map, so on a GPU row it measures that path's tone curve against the CPU's as well as its encode.",
   "Each clip is a session's start: segments of 1, 1, 2, 2, 2 s and the rest, six keyframes in 12 s where steady playback's 4 s segments have three, so `kb/s` is a start's rate. `peak/cap` is the highest segment's rate over `-maxrate`; a 1 s segment opening with a keyframe may hold the 2 s buffer as well, up to three times the cap within the VBV.",
   "VMAF (vmaf_v0.6.1) and SSIM are at the output's own size against the scene scaled to it. `fps` is the encode's own pictures a second, `steady fps` those after the first fragment; `first s` includes the program's start-up, given per build above.",
 ];
@@ -535,7 +540,7 @@ export const SUMMARY_NOTES = [
 /** The summary as a Markdown table. */
 export const summaryMarkdown = (rows) =>
   markdownTable(
-    ["build", "path", "codec", "size", "scenes", "VMAF", "worst", "SSIM", "kb/s", "peak/cap", "keys", "first s", "fps", "steady fps", "CPU s/s", "video s/s", "HDR VMAF", "not measured"],
+    ["build", "path", "codec", "size", "scenes", "VMAF", "worst", "SSIM", "kb/s", "peak/cap", "keys", "first s", "fps", "steady fps", "CPU s/s", "video s/s", "HDR VMAF vs CPU tone map", "not measured"],
     summarize(rows).map((line) => [
       line.build,
       line.path,
@@ -596,9 +601,10 @@ const distinct = (rows, column) => [...new Set(rows.map((row) => row[column]).fi
 /**
  * Two runs side by side, one line per build, path, codec, and size both measured. Each side's
  * means are over the same SDR scenes, those `ok` in both runs, and the scenes left out are named
- * with the side that did not measure them; a line with none in common prints no figures. A chain
- * or rate control mode that differs between the runs is printed both ways, as the figures beside
- * it are then another encoder's or another mode's. Lines only one run has are listed after.
+ * with the side that did not measure them; a line with none in common prints no figures. A chain,
+ * rate control mode, output size, or bitrate cap that differs between the runs is printed both
+ * ways, as the figures beside it are then another encode's. Lines only one run has are listed
+ * after.
  */
 export const compareMarkdown = (beforeRows, afterRows) => {
   const before = linesOf(beforeRows);
@@ -615,7 +621,7 @@ export const compareMarkdown = (beforeRows, afterRows) => {
       .map((scene) => `${scene} (${[okBefore.has(scene) ? "" : "before", okAfter.has(scene) ? "" : "after"].filter(Boolean).join(", ")})`);
     const [was, is] = [figures(old, common), figures(now, common)];
     const hdr = (rows) => rows.find((row) => isHdr(row.scene) && row.status === "ok");
-    const changed = ["chain", "mode"].flatMap((column) => {
+    const changed = ["chain", "mode", "output", "cap_kbps"].flatMap((column) => {
       const [from, to] = [distinct(old, column), distinct(now, column)];
       return from === to ? [] : [`${column} ${from || "—"} → ${to || "—"}`];
     });
@@ -649,7 +655,7 @@ export const compareMarkdown = (beforeRows, afterRows) => {
   ];
   return [
     markdownTable(
-      ["build", "path", "codec", "size", "scenes", "VMAF", "worst", "kb/s", "Δ kb/s", "peak/cap", "keys", "first s", "fps", "Δ fps", "CPU s/s", "HDR VMAF", "changed", "left out"],
+      ["build", "path", "codec", "size", "scenes", "VMAF", "worst", "kb/s", "Δ kb/s", "peak/cap", "keys", "first s", "fps", "Δ fps", "CPU s/s", "HDR VMAF vs CPU tone map", "changed", "left out"],
       lines,
     ),
     ...unmatched.map((line) => `- ${line}`),
@@ -657,9 +663,26 @@ export const compareMarkdown = (beforeRows, afterRows) => {
 };
 
 /**
+ * The CPUs a cgroup v2 `cpu.max` file allows: `200000 100000` two, `max 100000` (or a file not
+ * read) none, which is what a run records.
+ */
+export const cpuQuotaOf = (text) => {
+  const [quota, period] = String(text).trim().split(/\s+/);
+  return quota === undefined || quota === "max" || !(Number(quota) > 0) || !(Number(period) > 0) ? null : Number(quota) / Number(period);
+};
+
+/** The user drivers of every device a run opened, by build and path, as one line each. */
+const userDrivers = (environment) =>
+  Object.entries(environment.devices ?? {})
+    .flatMap(([where, found]) => (found.devices ?? []).map((device) => `${where} ${device.node}: ${device.userDriver}`))
+    .toSorted();
+
+/**
  * Why two runs' figures cannot stand side by side, from their recorded environments: a scene cut
- * to other pictures, a build of another version or image, another scorer or model, another CPU.
- * Empty when they can.
+ * to other pictures, or to another file of them (its first time and bytes are the cut's own, and
+ * the keyframes and bitrate follow them), a build of another version or image, another scorer or model, another CPU or
+ * another count of CPUs the run could use, another kernel, another GPU user driver, another
+ * library, another `--repeat`, or another revision of this tool. Empty when they can.
  */
 export const incomparable = (before, after) => {
   const problems = [];
@@ -667,6 +690,9 @@ export const incomparable = (before, after) => {
   for (const scene of after.scenes ?? []) {
     const old = scenes.get(scene.id);
     if (old !== undefined && old.pictureSha !== scene.pictureSha) problems.push(`scene ${scene.id} holds other pictures (${old.pictureSha} → ${scene.pictureSha})`);
+    else if (old !== undefined && old.fileSha !== scene.fileSha) {
+      problems.push(`scene ${scene.id} is another file of the same pictures (first picture at ${old.firstTime} → ${scene.firstTime} s, cut by ${old.cutBy} → ${scene.cutBy})`);
+    }
   }
   for (const [build, now] of Object.entries(after.builds ?? {})) {
     const old = before.builds?.[build];
@@ -679,6 +705,17 @@ export const incomparable = (before, after) => {
     problems.push(`another scorer (${before.scorer?.version} ${before.scorer?.vmafModel} → ${after.scorer?.version} ${after.scorer?.vmafModel})`);
   }
   if (before.host?.cpu !== after.host?.cpu) problems.push(`another CPU (${before.host?.cpu} → ${after.host?.cpu})`);
+  const differs = (what, read) => {
+    const [from, to] = [read(before), read(after)].map((value) => JSON.stringify(value ?? null));
+    if (from !== to) problems.push(`${what} (${from} → ${to})`);
+  };
+  differs("another count of CPUs the run could use", (environment) => environment.host?.usableCpus);
+  differs("another CPU quota", (environment) => environment.host?.cpuQuota);
+  differs("another kernel", (environment) => environment.host?.kernel);
+  differs("another GPU user driver", userDrivers);
+  differs("another library", (environment) => environment.library);
+  differs("another --repeat", (environment) => environment.repeat);
+  differs("another revision of this tool", (environment) => environment.tool?.revision);
   return problems;
 };
 

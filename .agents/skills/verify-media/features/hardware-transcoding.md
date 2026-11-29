@@ -169,17 +169,21 @@ from a checkout, runs the service's ffmpeg arguments on this machine, and scores
 - **How it plans.** It imports `apps/media/src` of the checkout `--source` names (a folder, or a
   revision it checks out into the work folder, installs, and removes at the end unless `--keep`),
   starts the capability service on the build and path under test, and asks it to resolve each
-  encode with a budget long enough for every probe the chain needs, as a server that finished its
-  warmup has them, each probe under the service's own time limit. The encode rung of the decision
+  encode with a budget long enough for every probe the chain needs, each probe under the service's
+  own time limit. A probe that runs out of time decides nothing (libplacebo's first, compiling its
+  shaders, can), so the plan resolves again after each unknown key's retry comes due, until every
+  key of any chain it could plan is settled, as a server that finished its warmup has them; a row
+  whose keys have not settled after four tries fails. The encode rung of the decision
   then plans for a client that plays only that codec at up to 1920x1080, capped to the height and
   declaring no level, and `hlsCommand` renders the arguments of a session that starts at the clip's
   first frame (`firstRun`, which sets every field the service's `HlsCommand` declares; a test
   checks it). The clips carry no audio, so the CPU time leaves out the audio decode and AAC encode
   a session runs in the same process. The service is stopped before the first encode.
-- **When a path is not the path.** A GPU path whose capabilities the build cannot prove plans on
-  the CPU, as the service would. Any row whose chain has a stage outside its path (`decode.cpu`,
-  `move.cpu>qsv` on `qsv`) is not run and reads `not-on-path: <chain>`; the per-row table prints
-  every row's chain and mode.
+- **When a path is not the path.** A GPU path whose capabilities the build cannot prove plans its
+  encode on the CPU, as the service would: a row whose encode does not run on its path is not run
+  and reads `not-on-path: <chain>`. A chain the planner chooses for the path with stages elsewhere
+  (a CPU decode, libplacebo between two moves for HDR) is the path's row; the per-row table prints
+  every row's chain, which says where each stage ran, and its mode.
 - **How it runs.** The image's ffmpeg runs from its root filesystem, exported once per image into
   `~/.cache/lar-verify-media/ffmpeg-image/`, under bubblewrap with the GPU's `/dev/dri` and a
   minimal `/dev`, and with the environment the service in the image gives its tools; ffmpeg 9 runs
@@ -193,7 +197,9 @@ from a checkout, runs the service's ffmpeg arguments on this machine, and scores
   viewer waits it, and `steady_fps` the pictures after the first segment over the time from the
   first fragment to the end. GPU engine time comes from the run's DRM descriptors, read every
   5 ms (the last 5 ms are not counted); a GPU row whose counters were never read fails, and on the
-  xe driver, which counts cycles, the engine columns stay empty.
+  xe driver, which counts cycles, the engine columns stay empty. One reading of a row repeats to
+  within a factor of two (of the published run's 60 GPU rows run twice with the same bytes, 5
+  differ by more than half), so engine time is compared over `--repeat 3`'s medians.
 - **The scenes.** Five stretches of the demo library (`SCENES` in `scripts/transcode-bench.mjs`),
   each from a keyframe to the keyframe nearest 12 s on (10.7 to 12.4 s), cut by stream copy so
   each encoder reads the source's own codec and a GPU path decodes it on the device, in the
@@ -203,10 +209,15 @@ from a checkout, runs the service's ffmpeg arguments on this machine, and scores
   a keyframe decodes before it shows, and a Matroska seek lands on the cue before, so the cut reads
   to it rather than seeking. Each of the clip's pictures must hash equal to the library file's own
   from the scene's start, decoded by the same ffmpeg, or that scene's rows fail and the others
-  run. They were chosen by ITU-T P.910's spatial and temporal information, measured per frame at
-  half size over every film and the first Pioneer One episode
+  run. Each clip is recorded with its file's hash, its first picture's time, and the ffmpeg that cut
+  it (the image's 7.1 for the demo library, ffmpeg 9 for a folder): the same pictures cut by 7.1
+  start at 0.041000 s and by 9 at 0.041667 s, and the keyframes and bitrate follow that time (see
+  peaks and keyframes). They were chosen by ITU-T P.910's spatial and temporal information,
+  measured per frame at half size over every film and the first Pioneer One episode
   (`scripts/transcode-bench-scenes.mjs scan`, `rank`; `stats` gives each scene's figures over its
-  span): a still landscape (`static`, Cosmos Laundromat at 74.7 s), the most detailed stretch
+  span), by hand among the two windows `rank` lists first for each corner (`fast` its first, the
+  other three its second; `grain`'s has one cut frame, where `rank` asks for none): a still
+  landscape (`static`, Cosmos Laundromat at 74.7 s), the most detailed stretch
   (`detailed`, Cosmos Laundromat's laundromat at 570.7 s), the fastest without a cut (`fast`, Tears
   of Steel at 272.1 s, live action), live action shot on video with its noise (`grain`, Pioneer One
   at 612.7 s), and HDR10 (`hdr`, the Feature Test's HDR10 version at 250.875 s). They span the
@@ -227,13 +238,18 @@ from a checkout, runs the service's ffmpeg arguments on this machine, and scores
   the path's scaler; a 480-line score is not what a 1080p screen would show. Both are put on one
   time base and restamped by place (`scoreGraph`): stamped on their own time bases, the two round
   the same place to different ticks, and libvmaf and ssim, which pair by time, compare some
-  pictures with a neighbour. The pairing is then checked: SSIM against the scene one picture either
-  way must not beat SSIM in place (a slip, or a picture dropped and another repeated, fails the
-  row). `vmaf_v0.6.1` is VMAF's default model, trained for a 1080p screen viewed at three picture
+  pictures with a neighbour. The pairing is then checked picture by picture: a picture whose SSIM
+  against the scene picture before or after it beats its SSIM in place is displaced
+  (`displacedPictures`, the `displaced` column), and a row with more than 2 % of its pictures
+  displaced fails. A slip of one picture, or a picture dropped and another repeated, displaces
+  every picture after it, so one in a clip's first 98 % fails; in place, 89 of the published run's
+  90 outputs at 720 lines had none and SVT-AV1 on the still scene 2 of 256, pictures alike enough
+  that a neighbour wins by noise. `vmaf_v0.6.1` is VMAF's default model, trained for a 1080p screen viewed at three picture
   heights; its `neg` variant discounts sharpening, and no chain here sharpens. The HDR scene's
   reference is mapped to SDR as the CPU path maps it (Hable, through zscale), so a GPU path whose
   tone map is libplacebo or Intel's also pays for its curve: the summary keeps that scene out of
-  its means and prints its VMAF apart. An output with more or fewer pictures than its scene, or
+  its means and prints its VMAF apart, headed `HDR VMAF vs CPU tone map`, a measure of one path
+  before and after a change, not of which tone map looks better. An output with more or fewer pictures than its scene, or
   whose pictures VMAF or SSIM did not all compare, fails the row, never scores it.
 - **A run that never starts.** A run with no fragment within 20 s (the service's own wait for a
   stream's first segment) or still going at 300 s is killed and its row fails with that reason.
@@ -242,23 +258,31 @@ from a checkout, runs the service's ffmpeg arguments on this machine, and scores
   starts each segment it serves at its first keyframe, so `keys` counts the planned starts with a
   keyframe within half a frame and those whose keyframe comes a frame late (`1+5 late/6`), and
   any keyframe that opens no segment (`+1 extra`, such as one on a run's second frame); a start
-  with neither leaves its segment empty.
+  with neither leaves its segment empty. The column depends on the clip's first time: the service
+  forces each planned start written to six decimals, so a start that is no whole microsecond (a
+  multiple of 1/24 s, where a clip cut by ffmpeg 9 starts) is forced a third of a microsecond after
+  its frame, and that segment's keyframe comes a frame late, as for any such source on main. A clip
+  cut by the image's 7.1 starts at 0.041000 s, under its frame's slot, and keys on time.
 - **Failures read as failures.** A row that did not run or failed keeps no measure, and an `ok` row
-  missing one fails naming it. A scene, a plan, or a run that fails fails its own rows only, and
+  missing one fails naming it; a row that encoded and is not scored yet reads `not scored yet`. A scene, a plan, or a run that fails fails its own rows only, and
   the table is written as rows complete, so a run cut short keeps what it measured.
 - **Read it.** `captures/verify/<run>/transcode-bench/<label>/` holds `results.tsv` (a row per
-  encode), `results.json` (the rows, each plan with its ffmpeg arguments, and the environment:
+  encode), `results.json` (the rows, each plan with its ffmpeg arguments and the keys it waited on to
+  settle, and the environment:
   the tool's and the source's revisions, the library, builds and their start-up, image, devices
-  and drivers, each scene's picture hash, loads), and `results.md` (the environment, what the
+  and drivers, the CPUs the run could use and any cgroup quota, the kernel, each scene's picture
+  hash, file hash, first time and cutting ffmpeg, loads), and `results.md` (the environment, what the
   columns hold, a summary per build, path, codec, and size, and every row). A summary line's means
   are over the SDR scenes that measured, `1 of 2` when one did not, and names the others. The label
   defaults to the source's revision.
 - **Before and after.** `$S transcode-bench --source origin/main --label before`, then
   `$S transcode-bench --label after` from the change's checkout, then
-  `$S transcode-bench compare before after`. It refuses runs whose scenes hold other pictures, or
-  whose builds, scorer, or CPU differ; otherwise it prints one line per build, path, codec, and
-  size with both runs' means over the scenes both measured, the scenes either left out, any chain
-  or mode that changed, and how many encodes changed bytes.
+  `$S transcode-bench compare before after`. It refuses runs whose scenes hold other pictures or
+  are other files of them, or whose builds, scorer, CPU, CPUs the run could use or quota, kernel,
+  GPU user driver, library, `--repeat`, or revision of this tool differ; otherwise it prints one
+  line per build, path, codec, and size with both runs' means over the scenes both measured, the
+  scenes either left out, any chain, mode, output size, or bitrate cap that changed, and how many
+  encodes changed bytes.
 
 ## Gotchas
 

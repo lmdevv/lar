@@ -12,13 +12,14 @@ import {
   changedEncodes,
   CODECS,
   compareMarkdown,
+  cpuQuotaOf,
   COLUMNS,
   engineTotals,
   fromTsv,
   incomparable,
   keyframesAt,
   median,
-  offPath,
+  encodesOnPath,
   parseBenchmark,
   parsePackets,
   parseSsim,
@@ -77,12 +78,15 @@ describe("the table", () => {
     for (const text of ["0", "-1", "1.5", "abc", ""]) assert.throws(() => positiveInteger(text, "jobs"), /--jobs takes a whole number/);
   });
 
-  test("a GPU path's row is its own only when every stage of its chain runs there", () => {
-    assert.deepEqual(offPath("decode.qsv scale.qsv encode.qsv.hevc", "qsv"), []);
-    assert.deepEqual(offPath("decode.vaapi tonemap.vaapi.placebo encode.vaapi.av1", "vaapi"), []);
-    assert.deepEqual(offPath("decode.cpu scale.cpu encode.cpu.hevc", "qsv"), ["decode.cpu", "scale.cpu", "encode.cpu.hevc"]);
-    assert.deepEqual(offPath("decode.cpu move.cpu>qsv scale.qsv encode.qsv.hevc", "qsv"), ["decode.cpu", "move.cpu>qsv"]);
-    assert.deepEqual(offPath("decode.cpu scale.cpu encode.cpu.h264", "cpu"), []);
+  test("a GPU path's row is its own when its encode runs there, whatever its chain runs elsewhere", () => {
+    assert.equal(encodesOnPath("decode.qsv scale.qsv encode.qsv.hevc", "qsv"), true);
+    assert.equal(encodesOnPath("decode.vaapi tonemap.vaapi.placebo encode.vaapi.av1", "vaapi"), true);
+    // The HDR chain the service prefers on a GPU, libplacebo between two moves, and a CPU decode.
+    assert.equal(encodesOnPath("decode.qsv scale.qsv move.qsv>cpu tonemap.qsv.placebo move.cpu>qsv encode.qsv.hevc", "qsv"), true);
+    assert.equal(encodesOnPath("decode.cpu move.cpu>qsv scale.qsv encode.qsv.hevc", "qsv"), true);
+    // A GPU path planned on the CPU is not its path's row; the CPU path's chain is.
+    assert.equal(encodesOnPath("decode.cpu scale.cpu encode.cpu.hevc", "qsv"), false);
+    assert.equal(encodesOnPath("decode.cpu scale.cpu encode.cpu.hevc", "cpu"), true);
   });
 });
 
@@ -213,6 +217,7 @@ describe("rows", () => {
     keys: { planned: 6, keyed: 6, late: 0, missing: [], extra: 0 },
     vmaf: { mean: 91.234, p5: 85.5, min: 80, frames: 288 },
     ssim: { mean: 0.98765, frames: 288 },
+    displaced: 0,
     sha: "abc",
   };
 
@@ -288,21 +293,54 @@ describe("rows", () => {
     // Another rate control mode is what the next change compares, and it says so.
     const icq = ["static", "fast", "hdr"].map((scene) => resultRow({ ...testCase, scene }, { ...plan, mode: "8/icq" }, { ...measured, vmaf: { ...measured.vmaf, mean: 95 } }));
     assert.match(compareMarkdown(before, icq), /\| 9 \| qsv \| hevc \| 720 \| 2 \| 87\.0 → 95\.0 \|.*\| mode 8\/cbr → 8\/icq \|  \|$/m);
+    // A lower bitrate cap and another output size, the next change's own subjects, read so too.
+    const lower = ["static", "fast", "hdr"].map((scene) => resultRow({ ...testCase, scene }, { ...plan, bitrate: 2_400_000, width: 1280 }, measured));
+    assert.match(compareMarkdown(before, lower), /^\| 9 \| qsv \| hevc \| 720 \| 2 \| .* \| output 1728x720 → 1280x720; cap_kbps 3000 → 2400 \|  \|$/m);
     assert.deepEqual(fromTsv(toTsv(before)), before);
     assert.deepEqual(changedEncodes(before, rowsOf({ fast: { sha: "def" } })).map((row) => row.scene), ["fast"]);
   });
 
-  test("runs whose scenes, builds, scorer, or CPU differ do not compare", () => {
+  test("runs whose scenes, builds, scorer, CPUs, kernel, GPU driver, library, repeats, or tool differ do not compare", () => {
+    const host = { cpu: "Ryzen", usableCpus: 32, cpuQuota: null, kernel: "6.18.63" };
+    const device = { node: "/dev/dri/renderD128", userDriver: "Intel iHD driver - 25.2.3" };
     const environment = {
-      scenes: [{ id: "fast", pictureSha: "aa" }],
+      scenes: [{ id: "fast", pictureSha: "aa", fileSha: "f0", firstTime: 0.041, cutBy: "the ffmpeg of ghcr.io/lmdevv/media:main" }],
       builds: { "7.1": { version: "ffmpeg version 7.1.5", imageId: "b0" }, 9: { version: "ffmpeg version 9.0.1", store: "/nix/store/r4" } },
       scorer: { version: "ffmpeg version 9.0.1", vmafModel: "vmaf_v0.6.1" },
-      host: { cpu: "Ryzen" },
+      host,
+      devices: { "7.1 qsv": { devices: [device] } },
+      library: "ghcr.io/lmdevv/media-demo-library:v1",
+      repeat: 1,
+      tool: { revision: "12372037" },
     };
     assert.deepEqual(incomparable(environment, structuredClone(environment)), []);
     const other = { ...environment, scenes: [{ id: "fast", pictureSha: "bb" }], builds: { ...environment.builds, "7.1": { version: "ffmpeg version 7.1.5", imageId: "c1" } } };
     assert.deepEqual(incomparable(environment, other), ["scene fast holds other pictures (aa → bb)", "build 7.1 comes from another image (b0 → c1)"]);
-    assert.equal(incomparable(environment, { ...environment, host: { cpu: "Core" } }).length, 1);
+    // The same pictures cut by another ffmpeg start at another time, and the keyframes follow it.
+    const recut = { ...environment, scenes: [{ ...environment.scenes[0], fileSha: "f1", firstTime: 0.041667, cutBy: "ffmpeg version 9.0.1" }] };
+    assert.deepEqual(incomparable(environment, recut), [
+      "scene fast is another file of the same pictures (first picture at 0.041 → 0.041667 s, cut by the ffmpeg of ghcr.io/lmdevv/media:main → ffmpeg version 9.0.1)",
+    ]);
+    for (const [changed, problem] of [
+      [{ host: { ...host, cpu: "Core" } }, /^another CPU/],
+      [{ host: { ...host, usableCpus: 4 } }, /^another count of CPUs the run could use \(32 → 4\)$/],
+      [{ host: { ...host, cpuQuota: 2 } }, /^another CPU quota \(null → 2\)$/],
+      [{ host: { ...host, kernel: "6.19.1" } }, /^another kernel/],
+      [{ devices: { "7.1 qsv": { devices: [{ ...device, userDriver: "Intel iHD driver - 26.3.5" }] } } }, /^another GPU user driver/],
+      [{ library: "folder /media" }, /^another library/],
+      [{ repeat: 3 }, /^another --repeat \(1 → 3\)$/],
+      [{ tool: { revision: "4f00d1e5" } }, /^another revision of this tool/],
+    ]) {
+      const problems = incomparable(environment, { ...environment, ...changed });
+      assert.equal(problems.length, 1, JSON.stringify(problems));
+      assert.match(problems[0], problem);
+    }
+  });
+
+  test("a cgroup's CPU quota reads in CPUs, and none where it sets none", () => {
+    assert.equal(cpuQuotaOf("200000 100000\n"), 2);
+    assert.equal(cpuQuotaOf("max 100000\n"), null);
+    assert.equal(cpuQuotaOf(""), null);
   });
 });
 

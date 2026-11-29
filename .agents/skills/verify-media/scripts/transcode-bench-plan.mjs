@@ -88,16 +88,22 @@ export const firstRun = ({ service, clip, probe, video, encode, segmentPlan, fil
   outputDirectory,
 });
 
+/** How many times a plan resolves again while a key its chains need is unknown. */
+const SETTLE_TRIES = 4;
+
 /**
  * A planner for one build and path: the capability service with `ffmpeg` and `ffprobe` (the
  * build's), `HARDWARE_ACCELERATION=hardware`, its data under `dataDir`, and the GPU at `device`,
  * its probes under the service's own time limit. Each `plan` resolves what the encode needs within
- * `budget` (long, so every probe its chain needs runs, as a server that finished its warmup has
- * them), then plans and renders. `close` ends the service, its warmup probes with it, so nothing
- * of it runs while the encodes are measured.
+ * `budget` (long, so every probe its chain needs runs), and again, after each unknown key's retry
+ * comes due, while a key of any chain it could plan is unknown (a probe that ran out of time
+ * decides nothing: libplacebo's first, compiling its shaders, can), as a server that finished its
+ * warmup has them all; it fails when they have not settled after `SETTLE_TRIES`. Then it plans and
+ * renders. `close` ends the service, its warmup probes with it, so nothing of it runs while the
+ * encodes are measured.
  */
 export const plannerFor = async (service, { ffmpeg, ffprobe, hardware, dataDir, device, budgetSeconds = 180 }) => {
-  const { Duration, Effect, Layer, ManagedRuntime, Option, References, Result } = service.effect;
+  const { Clock, Duration, Effect, Layer, ManagedRuntime, Option, References, Result } = service.effect;
   const TranscodeCapabilities = service.capabilities;
   const layer = TranscodeCapabilities.layer.pipe(
     Layer.provide(Layer.succeed(TranscodeCapabilities.NegotiationBudget, Duration.seconds(budgetSeconds))),
@@ -129,14 +135,24 @@ export const plannerFor = async (service, { ffmpeg, ffprobe, hardware, dataDir, 
         const client = profileFor(codec);
         const intent = service.decision.encodeIntent(probe, video, client, { quality: { maxHeight } });
         if (intent === undefined) return { refused: "no-transcode-target" };
-        const snapshot = yield* capabilities.resolve({
-          scope: service.inventory.sourceScope(`bench-${codec}`, sizeBytes, modifiedAtMs, video.index),
-          path: clip,
-          stream: video.index,
-          source: service.pipeline.sourceOf(video),
-          intent,
-          excluded: new Set(),
-        });
+        const scope = service.inventory.sourceScope(`bench-${codec}`, sizeBytes, modifiedAtMs, video.index);
+        const source = service.pipeline.sourceOf(video);
+        let snapshot;
+        // The keys each try left unknown, which the plan records.
+        const waited = [];
+        for (let tries = 0; ; tries += 1) {
+          snapshot = yield* capabilities.resolve({ scope, path: clip, stream: video.index, source, intent, excluded: new Set() });
+          const inventory = yield* capabilities.inventory;
+          const unknown = [...service.pipeline.candidateKeys(source, intent, snapshot).keys()]
+            .map((key) => ({ key, capability: service.inventory.capabilityOf(inventory, key, scope) }))
+            .filter(({ capability }) => capability.status === "unknown");
+          if (unknown.length === 0) break;
+          waited.push(unknown.map(({ key }) => key));
+          if (tries === SETTLE_TRIES) return { failed: `probes did not settle: ${unknown.map(({ key }) => key).join(", ")}` };
+          const now = yield* Clock.currentTimeMillis;
+          const due = Math.min(...unknown.map(({ capability }) => capability.retryAt));
+          yield* Effect.sleep(Duration.millis(Math.max(100, due - now + 100)));
+        }
         const encoded = service.decision.replan(video, intent, snapshot);
         if (Result.isFailure(encoded)) return { refused: encoded.failure };
         const encode = encoded.success;
@@ -168,6 +184,7 @@ export const plannerFor = async (service, { ffmpeg, ffprobe, hardware, dataDir, 
           end: segmentPlan.end,
           frameRate: video.frameRate,
           duration: probe.durationSeconds,
+          waited,
         };
       }),
     );

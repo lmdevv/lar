@@ -31,7 +31,7 @@ import {
   watch,
   writeFileSync,
 } from "node:fs";
-import { cpus, homedir, release } from "node:os";
+import { availableParallelism, cpus, homedir, release } from "node:os";
 import { join, resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { parseArgs } from "node:util";
@@ -348,10 +348,12 @@ const librarian = (cut) => {
       file: (scene) => join(folder, scene.file),
       out: (name) => join(cut, name),
       run: (name, args) => run(join(nine.dir, name), args),
+      cutBy: versionOf(9),
     };
   }
   let count = 0;
   return {
+    cutBy: `the ffmpeg of ${flags.image}`,
     file: (scene) => `/library/${scene.file}`,
     out: (name) => `/out/${name}`,
     run: (name, args) => {
@@ -423,9 +425,15 @@ const clipsOf = () => {
       const { plan, pictureSha } = cutScene(reader, cut, scene, name);
       const clip = join(work, "clips", name);
       copyFileSync(join(cut, name), clip);
+      // What the cut wrote, which the picture hash does not see: its bytes and its first picture's
+      // time, both of which the ffmpeg that cut it sets and the keyframes and bitrate follow.
+      const fileSha = createHash("sha256").update(readFileSync(clip)).digest("hex");
+      const firstTime = Number(
+        run(ffprobe9, ["-v", "error", "-select_streams", "v:0", "-read_intervals", "%+#16", "-show_entries", "frame=pts_time", "-of", "csv=p=0", clip]).split("\n")[0],
+      );
       const decoded = spawnSync(ffmpeg9Tool, ["-v", "error", "-i", clip, "-map", "0:v:0", "-f", "null", "-"], { encoding: "utf8" });
       if (decoded.status !== 0 || decoded.stderr.trim() !== "") throw new Error(`the clip does not decode cleanly: ${decoded.stderr.trim().split("\n")[0]}`);
-      clips[scene.id] = { ...scene, path: clip, pictures: plan.pictures, seconds: plan.end - plan.start, pictureSha };
+      clips[scene.id] = { ...scene, path: clip, pictures: plan.pictures, seconds: plan.end - plan.start, pictureSha, fileSha, firstTime, cutBy: reader.cutBy };
     } catch (error) {
       say(`${scene.id}: ${error.message}`);
       clips[scene.id] = { ...scene, failed: error.message };
@@ -671,7 +679,8 @@ const measure = async (testCase, plan, clip) => {
   if (!flags.keep) rmSync(outputDirectory, { recursive: true, force: true });
   const opening = plan.starts.length > 1 ? packets.filter((packet) => packet.time < plan.starts[1] - 0.001).length : 0;
   return {
-    status: "ok",
+    // Scoring makes it `ok` or a failure (`scoredStatus`).
+    status: "not scored yet",
     duration: clip.seconds,
     encodeSeconds: Bench.median(runs.map((each) => each.bench?.real)),
     cpu: { user: Bench.median(runs.map((each) => each.bench?.user)), system: Bench.median(runs.map((each) => each.bench?.system)) },
@@ -709,9 +718,9 @@ const scorer = (args, seconds) =>
 
 /**
  * VMAF and SSIM of an output against its scene through the scorer's graph (`scoreGraph`: both
- * restamped by place on one time base), then SSIM against each neighbour, one picture either way,
- * to check the output's pictures met their own (`pairedInPlace`). Each pass may take 60 s and ten
- * times the clip.
+ * restamped by place on one time base), then each picture's SSIM against the scene picture either
+ * side, and how many pictures one of those beats (`displacedPictures`). Each pass may take 60 s and
+ * ten times the clip.
  */
 const score = async (testCase, plan, clip) => {
   const output = join(work, "runs", `${Bench.caseId(testCase)}.mp4`);
@@ -733,23 +742,31 @@ const score = async (testCase, plan, clip) => {
   await scorer(["-i", output, "-i", clip.path, "-filter_complex", graph(0), "-map", "[v]", "-map", "[s]", "-f", "null", "-"], limit);
   for (const shift of [-1, 1]) await scorer(["-i", output, "-i", clip.path, "-filter_complex", graph(shift), "-map", "[s]", "-f", "null", "-"], limit);
   const ssimOf = (shift) => Bench.parseSsim(readFileSync(ssimLog(shift), "utf8"));
-  const result = { vmaf: Bench.parseVmaf(readFileSync(vmafLog, "utf8")), ssim: ssimOf(0), neighbours: { before: ssimOf(-1)?.mean, after: ssimOf(1)?.mean } };
+  const [at, sceneBefore, sceneAfter] = [ssimOf(0), ssimOf(1), ssimOf(-1)];
+  const result = {
+    vmaf: Bench.parseVmaf(readFileSync(vmafLog, "utf8")),
+    ssim: at === undefined ? undefined : { mean: at.mean, frames: at.frames },
+    displaced:
+      at === undefined || sceneBefore === undefined || sceneAfter === undefined
+        ? undefined
+        : Clips.displacedPictures({ at: at.values, sceneBefore: sceneBefore.values, sceneAfter: sceneAfter.values }),
+  };
   if (!flags.keep) for (const file of [output, vmafLog, ssimLog(-1), ssimLog(0), ssimLog(1)]) rmSync(file, { force: true });
   return result;
 };
 
-/** The status a scored row takes: its run's, unless a count or the pairing says otherwise. */
+/** The status a scored row takes: `ok`, unless a count or the pairing says otherwise. */
 const scoredStatus = (entry, scores, clip) => {
-  const { vmaf, ssim, neighbours } = scores;
+  const { vmaf, ssim, displaced } = scores;
   if (vmaf === undefined) return "failed: VMAF measured no frames";
-  if (ssim === undefined) return "failed: SSIM measured no frames";
+  if (ssim === undefined || displaced === undefined) return "failed: SSIM measured no frames";
   if (entry.frames !== clip.pictures) return `failed: the output holds ${entry.frames} pictures of the scene's ${clip.pictures}`;
   if (vmaf.frames !== entry.frames) return `failed: VMAF compared ${vmaf.frames} pictures of ${entry.frames}`;
   if (ssim.frames !== entry.frames) return `failed: SSIM compared ${ssim.frames} pictures of ${entry.frames}`;
-  if (!Clips.pairedInPlace({ before: neighbours.before ?? Number.NaN, at: ssim.mean, after: neighbours.after ?? Number.NaN })) {
-    return `failed: pictures met a neighbour: SSIM ${[neighbours.before, ssim.mean, neighbours.after].map((value) => value?.toFixed(4)).join(" / ")} one before, in place, one after`;
+  if (!Clips.pairedInPlace(displaced, entry.frames)) {
+    return `failed: pictures met a neighbour: ${displaced} of ${entry.frames} score higher against the scene picture before or after their own`;
   }
-  return entry.status;
+  return "ok";
 };
 
 const pool = async (items, jobs, work) => {
@@ -822,7 +839,15 @@ environment = {
   date: new Date(started).toISOString(),
   tool,
   source: { path: source, revision, dirty },
-  host: { cpu: cpus()[0]?.model, threads: cpus().length, kernel: release() },
+  host: {
+    cpu: cpus()[0]?.model,
+    threads: cpus().length,
+    // The CPUs this process may run on (its affinity) and the cgroup's quota: CPU rows' bytes and
+    // speed move with them.
+    usableCpus: availableParallelism(),
+    cpuQuota: Bench.cpuQuotaOf(existsSync("/sys/fs/cgroup/cpu.max") ? readFileSync("/sys/fs/cgroup/cpu.max", "utf8") : ""),
+    kernel: release(),
+  },
   load: { start: loadStart },
   repeat,
   builds: Object.fromEntries(
@@ -846,12 +871,11 @@ say(`running ${cases.length} encodes, ${repeat} time${repeat === 1 ? "" : "s"} e
 for (const [index, testCase] of cases.entries()) {
   const id = Bench.caseId(testCase);
   const plan = plans.get(id);
-  const off = plan?.chain === undefined ? [] : Bench.offPath(plan.chain, testCase.path);
   if (plan?.failed !== undefined) {
     measured.set(id, { status: `failed: ${plan.failed}` });
   } else if (plan?.args === undefined) {
     measured.set(id, { status: `refused: ${plan?.refused ?? "no plan"}` });
-  } else if (off.length > 0) {
+  } else if (!Bench.encodesOnPath(plan.chain, testCase.path)) {
     measured.set(id, { status: `not-on-path: ${plan.chain}` });
   } else {
     try {

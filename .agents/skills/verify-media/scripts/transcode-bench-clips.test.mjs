@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
@@ -9,14 +9,24 @@ import {
   cutArgs,
   cutPlan,
   firstDifference,
+  displacedPictures,
   pairedInPlace,
   parseCutPackets,
   parseHashes,
-  parsePictureTimes,
   pictureHashArgs,
   scoreGraph,
 } from "./transcode-bench-clips.mjs";
 import { parseSsim, parseVmaf } from "./transcode-bench.mjs";
+
+/** The decoded pictures' times in ffprobe's `frame=pts_time` lines (side data ends each with a comma). */
+const parsePictureTimes = (text) => {
+  const times = String(text)
+    .split("\n")
+    .filter((line) => line.trim() !== "")
+    .map((line) => Number(line.split(",")[0]));
+  assert.ok(times.length > 0 && times.every(Number.isFinite), "ffprobe gave readable picture times");
+  return times;
+};
 
 const ffmpeg = (...args) => spawnSync("ffmpeg", ["-hide_banner", "-nostdin", "-v", "error", ...args], { encoding: "utf8", maxBuffer: 1 << 28 });
 const ffprobe = (...args) => spawnSync("ffprobe", ["-v", "error", ...args], { encoding: "utf8", maxBuffer: 1 << 28 });
@@ -125,11 +135,6 @@ describe("cutting a scene", () => {
     assert.throws(() => cutPlan(packets, 1, 1), /not the ones decoded there/);
   });
 
-  test("picture times read through a stream's side data, and a time it cannot read is refused", () => {
-    assert.deepEqual(parsePictureTimes("0.083000,\n0.125000,\n"), [0.083, 0.125]);
-    assert.throws(() => parsePictureTimes("N/A\n"), /no readable picture times/);
-    assert.throws(() => parsePictureTimes(""), /no readable picture times/);
-  });
 });
 
 describe("scoring an output", () => {
@@ -180,20 +185,44 @@ describe("scoring an output", () => {
     });
   }
 
-  test("a picture dropped and the last repeated scores its neighbours higher than its place, which fails the pairing", () => {
-    const scene = sceneOf({ rate: "24", container: "mkv" });
-    const slipped = join(dir, "slipped.mp4");
-    assert.equal(
-      ffmpeg("-i", scene, "-vf", "trim=start_frame=1,setpts=PTS-STARTPTS,tpad=stop=1:stop_mode=clone", "-c:v", "libx264", "-crf", "8", "-pix_fmt", "yuv420p", "-y", slipped).status,
-      0,
-    );
-    const aligned = encoded(scene, "aligned.mp4", []);
-    const check = (output) => ({
-      before: scored(output, scene, 24, -1).ssim.mean,
-      at: scored(output, scene, 24, 0).ssim.mean,
-      after: scored(output, scene, 24, 1).ssim.mean,
+  // A scene as long as the benchmark's (256 pictures at 24 fps, 10.667 s) whose every picture
+  // differs from the next, encoded in place and with one picture dropped at a quarter, half and
+  // three quarters of the way and the last repeated: every picture after the drop is displaced.
+  const displacedIn = (output, scene) => {
+    const values = (shift) => {
+      const log = join(dir, `ssim-${shift}.txt`);
+      const graph = scoreGraph({ width: 160, height: 90, hdr: false, rate: 24, ssimLog: log, shift, frames: shift === 0 ? undefined : 255 });
+      const result = ffmpeg("-i", output, "-i", scene, "-filter_complex", graph, "-map", "[s]", "-f", "null", "-");
+      assert.equal(result.status, 0, result.stderr);
+      return parseSsim(readFileSync(log, "utf8")).values;
+    };
+    return displacedPictures({ at: values(0), sceneBefore: values(1), sceneAfter: values(-1) });
+  };
+
+  test("an encode in place has no picture a neighbour beats, and passes the pairing", () => {
+    const scene = join(dir, "long-scene.mkv");
+    assert.equal(ffmpeg("-f", "lavfi", "-i", "testsrc2=s=160x90:r=24,trim=end_frame=256", "-c:v", "ffv1", "-y", scene).status, 0);
+    const aligned = encoded(scene, "long-aligned.mp4", []);
+    assert.equal(displacedIn(aligned, scene), 0);
+    assert.equal(pairedInPlace(0, 256), true);
+  });
+
+  for (const dropped of [64, 128, 192]) {
+    test(`a picture dropped at ${String(dropped)} of 256 and the last repeated displaces every picture after it, which fails the pairing`, () => {
+      const scene = join(dir, "long-scene.mkv");
+      if (!existsSync(scene)) assert.equal(ffmpeg("-f", "lavfi", "-i", "testsrc2=s=160x90:r=24,trim=end_frame=256", "-c:v", "ffv1", "-y", scene).status, 0);
+      const slipped = join(dir, `long-slipped-${String(dropped)}.mp4`);
+      const graph = `select='not(eq(n,${String(dropped)}))',setpts=N/(24*TB),tpad=stop=1:stop_mode=clone`;
+      assert.equal(ffmpeg("-i", scene, "-vf", graph, "-c:v", "libx264", "-crf", "8", "-pix_fmt", "yuv420p", "-y", slipped).status, 0);
+      const displaced = displacedIn(slipped, scene);
+      // The pictures from the drop to the last, which repeats the one before it, less the last.
+      assert.ok(Math.abs(displaced - (256 - dropped - 1)) <= 1, `${String(displaced)} displaced`);
+      assert.equal(pairedInPlace(displaced, 256), false);
     });
-    assert.equal(pairedInPlace(check(aligned)), true);
-    assert.equal(pairedInPlace(check(slipped)), false);
+  }
+
+  test("a share of pictures within the allowance a neighbour beats still pairs in place, one over it does not", () => {
+    assert.equal(pairedInPlace(5, 256), true);
+    assert.equal(pairedInPlace(6, 256), false);
   });
 });

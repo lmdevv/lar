@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { after, before, describe, test } from "node:test";
@@ -60,6 +60,10 @@ describe("a run from cut to table", () => {
     const made = results.environment.scenes.find((scene) => scene.id === "made");
     assert.equal(made.pictures, 96);
     assert.match(made.pictureSha, /^[0-9a-f]{64}$/);
+    assert.match(made.fileSha, /^[0-9a-f]{64}$/);
+    assert.equal(typeof made.firstTime, "number");
+    assert.match(made.cutBy, /^ffmpeg version /);
+    assert.equal(results.environment.host.usableCpus > 0, true);
     assert.match(results.environment.tool.revision, /^[0-9a-f]{40}$/);
     assert.match(readFileSync(join(dir, "out", "made", "results.md"), "utf8"), /\| 9 \| cpu \| h264 \| 480 \| 1 of 2 \| .* \| between \|$/m);
   });
@@ -75,6 +79,50 @@ describe("a run from cut to table", () => {
     const other = bench(["compare", join(dir, "out", "made"), join(dir, "out", "other")]);
     assert.equal(other.status, 1);
     assert.match(other.stderr, /these runs do not compare:\n- scene made holds other pictures/);
+  });
+
+  test("a clip whose pictures are not the source's fails its scene's rows at the cut, and an encode that slips a picture fails its row at the pairing", () => {
+    // ffmpeg 9 as the run calls it, with one input swapped each: the cut of `tampered` copies a file
+    // whose picture 60 (2.5 s, the clip's 12th) is not the library's, and the encode of `slipped`
+    // reads its clip with picture 48 dropped and the last repeated. Every other call is ffmpeg's own.
+    const wrapped = join(dir, "wrapped");
+    mkdirSync(wrapped, { recursive: true });
+    const made = (name, picture) =>
+      spawnSync("ffmpeg", [
+        "-hide_banner", "-nostdin", "-v", "error", "-f", "lavfi", "-i", picture, "-c:v", "libx264", "-preset", "ultrafast",
+        "-bf", "2", "-x264-params", "keyint=24:min-keyint=24:scenecut=0", "-pix_fmt", "yuv420p", join(dir, name),
+      ]).status;
+    assert.equal(made("tampered.mp4", "testsrc2=s=640x360:r=24:duration=8,drawbox=enable='eq(n,60)':x=0:y=0:w=64:h=64:color=red:t=fill"), 0);
+    writeFileSync(
+      join(wrapped, "ffmpeg"),
+      [
+        "#!/usr/bin/env bash",
+        "args=(\"$@\")",
+        'for i in "${!args[@]}"; do',
+        `  if [[ "$*" == *partial-tampered-* && "\${args[$i]}" == */made.mp4 ]]; then args[$i]='${join(dir, "tampered.mp4")}'; fi`,
+        '  if [[ "$*" == *" hls "* && "${args[$i]}" == */clips/slipped-* ]]; then',
+        `    '${ffmpeg9}/ffmpeg' -v error -y -i "\${args[$i]}" -vf "select='not(eq(n,48))',setpts=N/(24*TB),tpad=stop=1:stop_mode=clone" -c:v libx264 -qp 0 -pix_fmt yuv420p '${join(dir, "slipped-input.mp4")}' || exit 1`,
+        `    args[$i]='${join(dir, "slipped-input.mp4")}'`,
+        "  fi",
+        "done",
+        `exec '${ffmpeg9}/ffmpeg' "\${args[@]}"`,
+        "",
+      ].join("\n"),
+    );
+    writeFileSync(join(wrapped, "ffprobe"), `#!/usr/bin/env bash\nexec '${ffmpeg9}/ffprobe' "$@"\n`);
+    for (const name of ["ffmpeg", "ffprobe"]) chmodSync(join(wrapped, name), 0o755);
+    const scene = { file: "Movies/made.mp4", start: 2, duration: 4, height: 360, hdr: false, why: "a made test pattern" };
+    writeFileSync(join(dir, "guards.json"), JSON.stringify([{ ...scene, id: "tampered" }, { ...scene, id: "slipped" }]));
+    const guarded = bench([
+      "--root", repo, "--out", join(dir, "out"), "--work", join(dir, "work-guards"), "--cache", join(dir, "cache-guards"), "--label", "guards",
+      "--library", join(dir, "library"), "--scene-table", join(dir, "guards.json"), "--ffmpeg9", wrapped,
+      "--builds", "9", "--paths", "cpu", "--codecs", "h264", "--sizes", "480",
+    ]);
+    assert.equal(guarded.status, 0, guarded.stderr);
+    const guardRows = fromTsv(readFileSync(join(dir, "out", "guards", "results.tsv"), "utf8"));
+    const status = (id) => guardRows.find((row) => row.scene === id)?.status;
+    assert.match(status("tampered"), /^failed: clip: the clip's 96 pictures are not the source's 96 from 2 s: picture 12 differs$/);
+    assert.match(status("slipped"), /^failed: pictures met a neighbour: \d+ of 96 score higher against the scene picture before or after their own$/);
   });
 
   test("counts and folders it cannot use stop it before any work", () => {
