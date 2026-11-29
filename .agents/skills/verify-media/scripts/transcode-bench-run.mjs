@@ -109,6 +109,11 @@ for (const [name, folder] of [["work", work], ["out", resolve(flags.out)], ["cac
   if (!/^[\w./+@-]+$/.test(folder)) fail(`--${name} ${folder}: use a path of letters, digits, and . / _ + @ - only`);
 }
 
+// The service's temporary folders (a probe's readback among them) go under the work folder, which
+// the image's ffmpeg sees in its sandbox, as it shares the service's /tmp in the image.
+mkdirSync(join(work, "tmp"), { recursive: true });
+process.env.TMPDIR = join(work, "tmp");
+
 const scenes = flags["scene-table"] === undefined ? Bench.SCENES : JSON.parse(readFileSync(flags["scene-table"], "utf8"));
 const settings = (() => {
   try {

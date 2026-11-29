@@ -88,6 +88,18 @@ export const firstRun = ({ service, clip, probe, video, encode, segmentPlan, fil
   outputDirectory,
 });
 
+/** A key and its newest evidence: a probe's outcome, line and time, or a build listing's absence. */
+const newestOf = (capability) => {
+  const [newest] = capability.evidence;
+  return {
+    key: capability.key,
+    outcome: newest?.outcome ?? (newest?.present === false ? "not in the build" : undefined),
+    detail: newest?.detail,
+    vulkan: newest?.vulkan,
+    millis: newest?.millis,
+  };
+};
+
 /** How many times a plan resolves again while a key its chains need is unknown. */
 const SETTLE_TRIES = 4;
 
@@ -204,7 +216,20 @@ export const plannerFor = async (service, { ffmpeg, ffprobe, hardware, dataDir, 
             kernelDriver: device.kernelDriver,
             userDriver: device.userDriver,
           })),
+          // The keys the service refused and its newest reason for each (a probe's outcome and
+          // line, or a Vulkan device check's refusal), which say why a chain it prefers was not
+          // planned.
+          refused: [...inventory.capabilities.values()]
+            .filter((capability) => capability.status === "unsupported")
+            .map(newestOf)
+            .toSorted((a, b) => a.key.localeCompare(b.key)),
+          // The keys still unknown after their probes, with the newest evidence of each.
+          unsettled: [...inventory.capabilities.values()]
+            .filter((capability) => capability.status === "unknown" && capability.evidence.length > 0)
+            .map((capability) => ({ ...newestOf(capability), inconclusive: capability.inconclusive }))
+            .toSorted((a, b) => a.key.localeCompare(b.key)),
         };
+
       }),
     );
 
