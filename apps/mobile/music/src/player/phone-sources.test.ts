@@ -1,3 +1,4 @@
+import { describeFailure } from "@media/mobile-core/failure";
 import type { SourceResolver } from "@media/player/source-resolver";
 import { SourceUnreachable, ticketSources } from "@media/player/source-resolver";
 import { Result } from "effect";
@@ -49,7 +50,7 @@ const streams: SourceResolver = ticketSources(
       expiresAt: 6 * 60 * 60 * 1000,
     };
   },
-  { now: () => 0, baseUrl: BASE },
+  { now: () => 0, baseUrl: BASE, describe: describeFailure },
 );
 
 const urlOf = async (sources: SourceResolver): Promise<string> => {

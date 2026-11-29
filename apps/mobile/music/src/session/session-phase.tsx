@@ -145,6 +145,9 @@ const useLivePhase = (): SessionPhase => {
     signingIn,
     hasOwner: hasAnswer ? info.hasOwner : undefined,
     me,
+    retryMe: () => {
+      if (meState.status === "error") meState.retry();
+    },
     saved: isSaved(infoState) || isSaved(meState),
     refused: me instanceof Error && isFailure(me, "Unauthenticated"),
     person: lastPerson({ own: appKeychains().own, server: mediaUrl }),

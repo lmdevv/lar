@@ -1,3 +1,4 @@
+import { describeFailure } from "@media/mobile-core/failure";
 import { ConnectPlayer } from "@media/player/connect-player";
 import type { ConnectAsk, ConnectCommands, ReportedSong } from "@media/player/connect-player";
 import type { EngineEvent } from "@media/player/engine";
@@ -222,6 +223,7 @@ const phone = () => {
       saveVolume: () => {},
       nowPlaying: lockScreenControls(engine, remote),
       resume: { load: () => null, save: () => {} },
+      describe: describeFailure,
     },
   );
 

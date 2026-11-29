@@ -1,3 +1,4 @@
+import { describeFailure } from "@media/mobile-core/failure";
 import { deviceReports } from "@media/player/connect-devices";
 import type { Device } from "@media/player/connect-devices";
 import { PlaybackController } from "@media/player/playback-controller";
@@ -313,6 +314,7 @@ const phone = (resume: { readonly itemId: string; readonly positionMs: number } 
       saveVolume: () => {},
       nowPlaying: { setHandlers: () => {}, show: () => {}, commanded: () => {} },
       resume: { load: () => resume, save: () => {} },
+      describe: describeFailure,
     },
   );
 

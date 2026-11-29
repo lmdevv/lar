@@ -107,6 +107,7 @@ const signedIn: PhaseInputs = {
   signingIn: false,
   hasOwner: true,
   me: aiko,
+  retryMe: () => undefined,
   saved: false,
   refused: false,
   person: { userId: aiko.userId, username: "aiko" },

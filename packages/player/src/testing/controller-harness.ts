@@ -1,6 +1,7 @@
 import { Result } from "effect";
 
 import type { EngineEvent, EngineKind, EngineSource, PlayerEngine } from "../engine";
+import { messageOf } from "../failure";
 import type { MediaSessionHandlers } from "../media-session";
 import { PlaybackController } from "../playback-controller";
 import type {
@@ -398,6 +399,7 @@ export const setup = (
         systemControls.commanded += 1;
       },
     },
+    describe: messageOf,
     resume: {
       load: () => options.resume ?? null,
       save: (point) => {
@@ -411,7 +413,12 @@ export const setup = (
   const device = { away: false };
   /** The copies the player stopped playing, by URL, in order. */
   const discarded: Array<string> = [];
-  const streams = ticketSources(start, { now: () => clock.now, baseUrl: options.baseUrl ?? BASE });
+
+  const streams = ticketSources(start, {
+    now: () => clock.now,
+    baseUrl: options.baseUrl ?? BASE,
+    describe: messageOf,
+  });
 
   /** A device's resolver: its copy of a song first, else a stream, else nothing while offline. */
   const sources: SourceResolver = {
