@@ -255,20 +255,34 @@ Old movies' Convex project, its SDK client, and its command registry were delete
   a few reads, else from an ffprobe packet scan of the whole file, cached on disk. Negotiation
   waits at most two seconds for a scan; past that it encodes when the client can take an encode,
   and the scan finishes in the background for the next negotiation.
-- A copy shows every picture it carries, so a file that keeps pictures for decoding alone is
-  never copied over HLS: an MP4 whose edit list presents its video from after its first pictures,
-  as a key-frame trim (`-ss … -c copy`) writes, keeping the pictures from the key frame before the
-  cut (and an open GOP's leading pictures), any video packet ffmpeg's demuxer marks discarded, or a
-  picture with no time after the first keyframe, as a video-only Matroska trim keeps those leading
-  pictures, which a copy would time before the keyframe (the first 64 packets are read for it).
-  No copy can hide them: hls.js (MSE) drops them and every picture after them to the next key
-  frame, holding that key frame's picture while time and sound run, and AVPlayer shows them. Such
-  a file is encoded, as when its keyframes are not yet known, or refused where it cannot be;
-  direct play of the stored file is unaffected. The index reads this from the sample tables it
-  reads the keyframes from, and times them as ffmpeg's demuxer does, the first picture shown at 0,
-  so an edit that starts between two pictures starts presenting at the later one. A copy's first
-  segment starts at the file's start wherever its first keyframe is, so the playlist lasts the
-  file's duration where the video starts after the sound, as in a Matroska trim's open GOP.
+- A copy shows every picture it carries, so a file that keeps pictures for decoding alone is never
+  copied over HLS: an MP4 whose edit list presents its video from after its first pictures, as a
+  key-frame trim (`-ss … -c copy`) writes, keeping the pictures from the key frame before the cut
+  (and an open GOP's leading pictures); a Matroska file whose first group holds pictures timed
+  before 0, as a video-only trim, or an MP4 trim remuxed, keeps those leading pictures (ffmpeg's
+  demuxer reads them with no time, and a copy would time them before the keyframe); and, for
+  containers read by a packet scan, a packet ffmpeg marks discarded. No copy can hide them: hls.js
+  (MSE) drops them and every picture after them to the next keyframe, holding that keyframe's
+  picture while time and sound run, and AVPlayer shows them. Such a file is encoded, as when its
+  keyframes are not yet known, or refused where it cannot be; direct play of the stored file is
+  unaffected, and where no encode can stand in, negotiation waits for the keyframes, as the copy's
+  session would, so no copy of such a file starts. The MP4 rule reads the sample tables the
+  keyframes come from and agrees with ffmpeg's discard flag on every file ffmpeg writes, but for
+  three shapes: an edit that ends before its track does (ffmpeg marks the trailing packets; the rule
+  counts nothing hidden, and the copy shows them), an edit that starts exactly on a later keyframe
+  (the rule counts the pictures before it hidden, ffmpeg marks none, and the file is encoded), and a
+  fragmented trim (`delay_moov`), which keeps pictures before 0 and is copied. The Matroska rule
+  reads the block headers of the first cluster, located from the file's head, and stops at the first
+  picture after the keyframe that is not a leading one. It starts from the 64 KiB the index read
+  from the file's head, which most often hold those headers, and reads on in 8 KiB chunks, at most 4
+  MiB, for 500 ms or until 1.5 s after the file's opening, whichever comes first. A walk that does
+  not finish counts nothing hidden and the file keeps its copy, so the walk never holds an index
+  past the negotiation's two-second wait when the Cues came in time. The MP4 index times keyframes
+  as ffmpeg's demuxer does, the first picture shown at 0, so an edit that starts between two
+  pictures starts presenting at the later one. A copy's first segment starts at the file's start
+  wherever its first keyframe is, so the playlist lasts the file's duration where the video starts
+  after the sound (by 21 ms in most Matroska files with AAC sound, whose first packet precedes the
+  first picture).
 - Picture subtitles (PGS, VobSub) are listed in negotiation without a URL. A client shows one by
   negotiating again with `burnInSubtitle`, which always transcodes: the picture is scaled and
   tone-mapped as usual (on the GPU when one encodes), then the subtitle is drawn on the SDR frame,

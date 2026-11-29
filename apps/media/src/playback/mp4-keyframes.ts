@@ -4,7 +4,9 @@
  * to presentation times, and `stss` which samples are sync (key) frames; an edit list (`elst`)
  * shifts the timeline the way ffmpeg's demuxer does, so the times match an ffprobe packet scan.
  * It also says whether the edit list hides pictures: samples presented before its media edit
- * starts, which ffmpeg's demuxer marks discarded and a player decodes but never shows.
+ * starts, which a player decodes but never shows. ffmpeg's demuxer marks the same ones discarded,
+ * but for an edit that starts exactly on a later keyframe, where it marks none; samples presented
+ * after an edit that ends early are not counted.
  *
  * Only the simple, common shapes are read: one optional leading empty edit and one media edit.
  * Fragmented MP4 (samples in `moof` boxes), several media edits, or anything malformed returns
