@@ -179,7 +179,7 @@ const setup = Effect.gen(function* () {
   });
 
   if (!PlaybackPlan.$is("Hls")(plan)) return yield* Effect.die("expected HLS");
-  const keyframes = (yield* (yield* KeyframeIndex.Service).keyframes(file)).times;
+  const keyframes = yield* (yield* KeyframeIndex.Service).keyframes(file);
 
   return {
     grant,
@@ -460,6 +460,31 @@ describe.skipIf(!hasFfmpeg)("slot credit", () => {
           assert.strictEqual(yield* sessions.activeCount, 1);
 
           yield* sessions.stop(streamId, guest);
+        }),
+      60_000,
+    );
+
+    it.effect(
+      "starts no copy whose keyframe index says the file hides pictures, and holds no slot for it",
+      () =>
+        Effect.gen(function* () {
+          const sessions = yield* StreamSessions.Service;
+          const { grant, request } = yield* setup;
+
+          const started = yield* Effect.gen(function* () {
+            const negotiation = yield* sessions.negotiate(grant);
+
+            return yield* negotiation.start({
+              ...request,
+              keyframes: { ...request.keyframes, hidesPictures: true },
+            });
+          }).pipe(Effect.scoped, Effect.flip);
+
+          assert.deepInclude(started, {
+            _tag: "UnsupportedPlayback",
+            reason: "no-transcode-target",
+          });
+          assert.strictEqual(yield* sessions.activeCount, 0);
         }),
       60_000,
     );

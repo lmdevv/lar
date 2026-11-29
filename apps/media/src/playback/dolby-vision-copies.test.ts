@@ -854,3 +854,40 @@ describe.skipIf(!hasFfmpeg)("Dolby Vision as each client receives it", () => {
     },
   );
 });
+
+/**
+ * The file system with every opening of a file named `slow-index…` held three seconds, past the
+ * negotiation's two-second wait for its keyframes.
+ */
+const slowIndex = (fs: FileSystem.FileSystem): FileSystem.FileSystem =>
+  FileSystem.FileSystem.of({
+    ...fs,
+    open: (path, options) =>
+      path.includes("slow-index")
+        ? Effect.sleep("3 seconds").pipe(Effect.andThen(fs.open(path, options)))
+        : fs.open(path, options),
+  });
+
+describe.skipIf(!hasFfmpeg)("a copy whose keyframes are read past the negotiation's wait", () => {
+  layer(MediaTestServer.layer(TOOLS, { fileSystem: slowIndex }), {
+    excludeTestServices: true,
+    timeout: "180 seconds",
+  })((it) => {
+    it.effect(
+      "never copies a trim that hides pictures, waiting for its keyframes where no encode can stand in",
+      () =>
+        Effect.gen(function* () {
+          // Profile 5 for a Dolby Vision client: a copy, or nothing, on the CPU.
+          const file = yield* addedTrimmed("slow-index-dv5", "ipt", {
+            record: { profile: 5, compatibility: 0 },
+          });
+
+          assert.strictEqual(
+            yield* delivered(file, hlsOnly(["hdr10", "hlg", "dolby-vision"]), "slow-index-dv5"),
+            "refused dolby-vision-not-convertible",
+          );
+        }),
+      120_000,
+    );
+  });
+});

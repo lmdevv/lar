@@ -231,15 +231,28 @@ const make = Effect.gen(function* () {
 
     const copying = PlaybackPlan.$is("Hls")(preferred) && VideoPlan.$is("Copy")(preferred.video);
 
-    const copied = copying
+    const within = copying
       ? yield* keyframes.keyframesWithin(file, KEYFRAME_WAIT)
       : Option.none<KeyframeIndex.Keyframes>();
+
+    const fallback = copying && Option.isNone(within) ? yield* decide(false) : undefined;
+
+    // With no encode to stand in while the keyframes are read, the copy waits for them, as its
+    // session would, so it is never started on a file its index says hides pictures.
+    const copied =
+      copying &&
+      Option.isNone(within) &&
+      (fallback === undefined || !PlaybackPlan.$is("Hls")(fallback))
+        ? Option.some(yield* keyframes.keyframes(file))
+        : within;
 
     // A copy shows every picture it carries, so a file that keeps pictures for decoding alone (a
     // key-frame trim's lead) would start on pictures its player never shows; it is encoded.
     const hides = Option.isSome(copied) && copied.value.hidesPictures;
-    const encoded = copying && (Option.isNone(copied) || hides) ? yield* decide(false) : undefined;
-    const indexing = !hides && encoded !== undefined && PlaybackPlan.$is("Hls")(encoded);
+    const encoded = hides ? (fallback ?? (yield* decide(false))) : fallback;
+
+    const indexing =
+      Option.isNone(copied) && encoded !== undefined && PlaybackPlan.$is("Hls")(encoded);
 
     if (indexing) {
       yield* Effect.logInfo("PlaybackNegotiator.encoding_while_indexing").pipe(
@@ -257,7 +270,7 @@ const make = Effect.gen(function* () {
 
     const knownKeyframes =
       PlaybackPlan.$is("Hls")(plan) && VideoPlan.$is("Copy")(plan.video)
-        ? Option.getOrUndefined(Option.map(copied, (found) => found.times))
+        ? Option.getOrUndefined(copied)
         : undefined;
 
     const video = file.probe.video;
@@ -326,7 +339,7 @@ const make = Effect.gen(function* () {
       } satisfies NegotiateResponse;
     }
 
-    const startWith = (chosen: typeof plan, keyframeTimes: ReadonlyArray<number> | undefined) =>
+    const startWith = (chosen: typeof plan, known: KeyframeIndex.Keyframes | undefined) =>
       negotiation
         .start({
           file,
@@ -336,7 +349,7 @@ const make = Effect.gen(function* () {
           startSeconds,
           quality: request.quality,
           burnText: burning?.text,
-          keyframes: keyframeTimes,
+          keyframes: known,
         })
         .pipe(Effect.map((started) => ({ started, chosen })));
 
@@ -347,7 +360,7 @@ const make = Effect.gen(function* () {
               .keyframes(file)
               .pipe(
                 Effect.flatMap((found) =>
-                  found.hidesPictures ? Effect.fail(full) : startWith(preferred, found.times),
+                  found.hidesPictures ? Effect.fail(full) : startWith(preferred, found),
                 ),
               )
           : Effect.fail(full),
