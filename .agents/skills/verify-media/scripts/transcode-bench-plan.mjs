@@ -100,22 +100,27 @@ const newestOf = (capability) => {
   };
 };
 
-/** How many times a plan resolves again while a key its chains need is unknown. */
-const SETTLE_TRIES = 4;
+/**
+ * How long after its start a planner waits for the keys a plan's chains need to settle, as its
+ * warmup probes them, and how often it looks again.
+ */
+const SETTLE_SECONDS = 1200;
+
+const SETTLE_POLL_MS = 5000;
 
 /**
  * A planner for one build and path: the capability service with `ffmpeg` and `ffprobe` (the
  * build's), `HARDWARE_ACCELERATION=hardware`, its data under `dataDir`, and the GPU at `device`,
  * its probes under the service's own time limit. Each `plan` resolves what the encode needs within
- * `budget` (long, so every probe its chain needs runs), and again, after each unknown key's retry
- * comes due, while a key of any chain it could plan is unknown (a probe that ran out of time
- * decides nothing: libplacebo's first, compiling its shaders, can), as a server that finished its
- * warmup has them all; it fails when they have not settled after `SETTLE_TRIES`. Then it plans and
- * renders. `close` ends the service, its warmup probes with it, so nothing of it runs while the
- * encodes are measured.
+ * `budget` (long, so every probe its cheapest chain needs runs), and again every few seconds while
+ * a key of any chain it could plan is unknown: the warmup probes the keys of other chains in the
+ * background, and a probe that ran out of time decides nothing until its retry. So it plans what a
+ * server that finished its warmup plans, and fails a plan whose keys have not settled
+ * `SETTLE_SECONDS` after the planner started. Then it plans and renders. `close` ends the service,
+ * its warmup probes with it, so nothing of it runs while the encodes are measured.
  */
 export const plannerFor = async (service, { ffmpeg, ffprobe, hardware, dataDir, device, budgetSeconds = 180 }) => {
-  const { Clock, Duration, Effect, Layer, ManagedRuntime, Option, References, Result } = service.effect;
+  const { Duration, Effect, Layer, ManagedRuntime, Option, References, Result } = service.effect;
   const TranscodeCapabilities = service.capabilities;
   const layer = TranscodeCapabilities.layer.pipe(
     Layer.provide(Layer.succeed(TranscodeCapabilities.NegotiationBudget, Duration.seconds(budgetSeconds))),
@@ -136,6 +141,7 @@ export const plannerFor = async (service, { ffmpeg, ffprobe, hardware, dataDir, 
     Layer.provideMerge(Layer.succeed(References.MinimumLogLevel, "Error")),
   );
   const runtime = ManagedRuntime.make(layer);
+  const settleBy = Date.now() + SETTLE_SECONDS * 1000;
 
   const plan = ({ clip, codec, maxHeight, sizeBytes, modifiedAtMs, outputDirectory }) =>
     runtime.runPromise(
@@ -150,20 +156,30 @@ export const plannerFor = async (service, { ffmpeg, ffprobe, hardware, dataDir, 
         const scope = service.inventory.sourceScope(`bench-${codec}`, sizeBytes, modifiedAtMs, video.index);
         const source = service.pipeline.sourceOf(video);
         let snapshot;
-        // The keys each try left unknown, which the plan records.
+        // Each set of keys the plan found unknown, in turn, which it records.
         const waited = [];
-        for (let tries = 0; ; tries += 1) {
+        for (;;) {
           snapshot = yield* capabilities.resolve({ scope, path: clip, stream: video.index, source, intent, excluded: new Set() });
           const inventory = yield* capabilities.inventory;
           const unknown = [...service.pipeline.candidateKeys(source, intent, snapshot).keys()]
             .map((key) => ({ key, capability: service.inventory.capabilityOf(inventory, key, scope) }))
             .filter(({ capability }) => capability.status === "unknown");
           if (unknown.length === 0) break;
-          waited.push(unknown.map(({ key }) => key));
-          if (tries === SETTLE_TRIES) return { failed: `probes did not settle: ${unknown.map(({ key }) => key).join(", ")}` };
-          const now = yield* Clock.currentTimeMillis;
-          const due = Math.min(...unknown.map(({ capability }) => capability.retryAt));
-          yield* Effect.sleep(Duration.millis(Math.max(100, due - now + 100)));
+          const keys = unknown.map(({ key }) => key);
+          if (waited.at(-1)?.join() !== keys.join()) waited.push(keys);
+          if (Date.now() > settleBy) return { failed: `probes did not settle: ${keys.join(", ")}` };
+          yield* Effect.sleep(Duration.millis(SETTLE_POLL_MS));
+        }
+        // libplacebo's tone map refused by its own probe (not by the Vulkan device check, which names
+        // a GPU the host lacks) is ffmpeg failing here where the server's does not: the row fails,
+        // not measures the chain the service falls back to.
+        const settled = yield* capabilities.inventory;
+        const placebo = [...service.pipeline.candidateKeys(source, intent, snapshot).keys()]
+          .filter((key) => key.includes(".placebo:"))
+          .map((key) => service.inventory.capabilityOf(settled, key, scope))
+          .find((capability) => capability.status === "unsupported" && capability.evidence[0]?.outcome === "rejected" && capability.evidence[0]?.vulkan === undefined);
+        if (placebo !== undefined) {
+          return { failed: `libplacebo's tone map was rejected by its probe, ffmpeg failing rather than a GPU missing (${placebo.key}: ${placebo.evidence[0]?.detail})` };
         }
         const encoded = service.decision.replan(video, intent, snapshot);
         if (Result.isFailure(encoded)) return { refused: encoded.failure };

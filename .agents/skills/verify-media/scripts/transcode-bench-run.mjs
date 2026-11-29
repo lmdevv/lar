@@ -4,7 +4,7 @@
 // the media service's own code on each ffmpeg build (transcode-bench-plan.mjs), runs the service's
 // ffmpeg arguments one at a time while it reads the encode's own time and CPU, its GPU engine time,
 // and when its first fragment lands, then scores every output against its scene with one scorer
-// (VMAF and SSIM from the repository's pinned ffmpeg-full 9) and checks each picture was paired
+// (VMAF and SSIM from that ffmpeg-full 9) and checks each picture was paired
 // with its own. It writes the table as rows complete, so a failure late in a run keeps the rows
 // before it. verify-media.sh passes --root, --out, and --work.
 //
@@ -201,7 +201,10 @@ const shellWord = (text) => `'${String(text).replaceAll("'", "'\\''")}'`;
 const nixOut = (args) => run("nix", ["build", "--no-link", "--print-out-paths", ...args]).trim().split("\n")[0];
 
 // The ffmpeg-full of the repository's own nixpkgs, which CI and the dev shell use.
-const ffmpeg9 = resolve(flags.ffmpeg9 ?? join(nixOut(["--inputs-from", root, "nixpkgs#ffmpeg-full.bin"]), "bin"));
+// ffmpeg 9 as the NixOS module runs it by default (`ffmpegPackage`, the system's nixpkgs'
+// ffmpeg-full), unless --ffmpeg9 names another: the repository's own nixpkgs may pin another release,
+// whose libplacebo can fail where the server's does not.
+const ffmpeg9 = resolve(flags.ffmpeg9 ?? join(nixOut(["nixpkgs#ffmpeg-full.bin"]), "bin"));
 const commandPath = (name) => spawnSync("sh", ["-c", `command -v ${name}`], { encoding: "utf8" }).stdout.trim();
 const setpriv = commandPath("setpriv") || fail("setpriv (util-linux) is needed to end ffmpeg 9 with the tool");
 
@@ -283,7 +286,7 @@ const hostTools = () => {
   for (const name of ["ffmpeg", "ffprobe"]) {
     writeTool(tools, name, [`exec ${shellWord(setpriv)} --pdeathsig KILL -- ${shellWord(join(ffmpeg9, name))} "$@"`]);
   }
-  return { dir: tools, store: ffmpeg9 };
+  return { dir: tools, store: ffmpeg9, from: flags.ffmpeg9 === undefined ? "the system's nixpkgs, the NixOS module's default" : "--ffmpeg9" };
 };
 
 const nine = hostTools();

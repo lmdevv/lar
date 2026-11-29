@@ -177,7 +177,9 @@ from a checkout, runs the service's ffmpeg arguments on this machine, and scores
   16-core host, and a number taken beside another heavy job is not a measurement. It records the
   load average at its start, after the encodes, and at its end beside the table.
 - **What one run measures.** For each ffmpeg build (`7.1`, the image's Debian build; `9`, the
-  ffmpeg-full of the repository's own nixpkgs, which CI and the dev shell use), each path (`cpu`,
+  system's nixpkgs ffmpeg-full, which the NixOS module runs by default as `ffmpegPackage`, 9.0.2 on
+  the owner's server where the repository's own nixpkgs pins 9.0.1, whose libplacebo fails to start
+  its filter; `--ffmpeg9 DIR` names another, and the table says which), each path (`cpu`,
   `qsv`, `vaapi`), each codec (`h264`, `hevc`, `av1`), and each height cap (480, 720, 1080 lines),
   every scene below: the chain the service planned and its rate control (`8/crf`, `8/cbr`), VMAF
   and its 5th percentile, SSIM, the average bitrate, the highest planned segment's rate against the
@@ -189,11 +191,13 @@ from a checkout, runs the service's ffmpeg arguments on this machine, and scores
 - **How it plans.** It imports `apps/media/src` of the checkout `--source` names (a folder, or a
   revision it checks out into the work folder, installs, and removes at the end unless `--keep`),
   starts the capability service on the build and path under test, and asks it to resolve each
-  encode with a budget long enough for every probe the chain needs, each probe under the service's
-  own time limit. A probe that runs out of time decides nothing (libplacebo's first, compiling its
-  shaders, can), so the plan resolves again after each unknown key's retry comes due, until every
-  key of any chain it could plan is settled, as a server that finished its warmup has them; a row
-  whose keys have not settled after four tries fails. The encode rung of the decision
+  encode with a budget long enough for every probe its cheapest chain needs, each probe under the
+  service's own time limit. The warmup probes the keys of the other chains in the background, and a
+  probe that runs out of time decides nothing until its retry, so the plan resolves again every few
+  seconds until every key of any chain it could plan is settled, as a server that finished its
+  warmup has them; a row whose keys have not settled 20 minutes after its build and path's planner
+  started fails. Each planner records the keys the service refused and those left unsettled, with
+  the newest evidence of each. The encode rung of the decision
   then plans for a client that plays only that codec at up to 1920x1080, capped to the height and
   declaring no level, and `hlsCommand` renders the arguments of a session that starts at the clip's
   first frame (`firstRun`, which sets every field the service's `HlsCommand` declares; a test
@@ -203,7 +207,10 @@ from a checkout, runs the service's ffmpeg arguments on this machine, and scores
   encode on the CPU, as the service would: a row whose encode does not run on its path is not run
   and reads `not-on-path: <chain>`. A chain the planner chooses for the path with stages elsewhere
   (a CPU decode, libplacebo between two moves for HDR) is the path's row; the per-row table prints
-  every row's chain, which says where each stage ran, and its mode.
+  every row's chain, which says where each stage ran, and its mode. A GPU row whose libplacebo tone
+  map was rejected by its own probe (ffmpeg failing, where the Vulkan device check would name a GPU
+  the host lacks) fails naming the probe's line, rather than measuring the tone map the service falls
+  back to.
 - **How it runs.** The image's ffmpeg runs from its root filesystem, exported once per image into
   `~/.cache/lar-verify-media/ffmpeg-image/`, under bubblewrap with the GPU's `/dev/dri` and a
   minimal `/dev`, and with the environment the service in the image gives its tools; ffmpeg 9 runs
@@ -275,7 +282,9 @@ from a checkout, runs the service's ffmpeg arguments on this machine, and scores
   reference is mapped to SDR as the CPU path maps it (Hable, through zscale), so a GPU path whose
   tone map is libplacebo or Intel's also pays for its curve: the summary keeps that scene out of
   its means and prints its VMAF apart, headed `HDR VMAF vs CPU tone map`, a measure of one path
-  before and after a change, not of which tone map looks better. An output with more or fewer pictures than its scene, or
+  before and after a change, not of which tone map looks better: libplacebo's BT.2390, brighter
+  than Hable, scores 100.00 against it with SSIM 0.979, as `vmaf_v0.6.1` takes added contrast for
+  quality. An output with more or fewer pictures than its scene, or
   whose pictures VMAF or SSIM did not all compare, fails the row, never scores it.
 - **A run that never starts.** A run with no fragment within 20 s (the service's own wait for a
   stream's first segment) or still going at 300 s is killed and its row fails with that reason.
