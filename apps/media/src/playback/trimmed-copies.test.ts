@@ -395,6 +395,8 @@ describe.skipIf(!hasFfmpeg)("trimmed files as each client receives them", () => 
               "off-frame.mkv after a seek": copied,
               // Video alone, the trim keeps those leading pictures with no time, which a copy would
               // time before the keyframe, and a browser would drop with every picture to the next.
+              // ffmpeg drops them when it decodes a copy too, so the first picture cannot tell a
+              // copy from an encode here: these rows rest on the answer's mode.
               "off-frame video only.mkv": fromItsStart(encoded),
               "off-frame video only.mkv after a seek": encoded,
               "hlg-off-frame.mp4": fromItsStart(encoded),
