@@ -16,25 +16,17 @@ import { Alert } from "react-native";
 import { useAlbumDetail, useArtistDetail } from "@/lib/details";
 import type { AlbumLine, ArtistLine } from "@/lib/handoff";
 import type { Playlist } from "@/lib/models";
-import { albumMenu, artistMenu, playlistMenu, songMenu } from "@/lib/row-actions";
+import { albumMenu, artistMenu, playlistMenu, settleEntries, songMenu } from "@/lib/row-actions";
 import type { MenuEntry } from "@/lib/row-actions";
+import { artistOpsOf, playableTrackIds } from "@/lib/row-ops";
 import { createArmedMenus } from "@/lib/armed-menus";
 import type { ArmedMenus } from "@/lib/armed-menus";
 import type { SheetSong } from "@/lib/song-sheet";
 import { usePlaylist } from "@/components/playlists/use-playlist";
 import { can } from "@/lib/capabilities";
-import { usePlayerActions } from "@/player";
 import { useMaybeMe } from "@/session/me";
 
-import { usePlayList } from "./play";
-import {
-  artistOpsOf,
-  FROM_MENU,
-  playableTrackIds,
-  useAlbumOps,
-  usePlaylistOps,
-  useSongOps,
-} from "./row-ops";
+import { FROM_MENU, useAlbumOps, usePlaylistOps, useRowSeams, useSongOps } from "./row-ops";
 
 /** The armed row menus of the app. */
 type RowMenus = ArmedMenus<MenuTarget, ReadonlyArray<MenuEntry>>;
@@ -116,11 +108,9 @@ function ArtistSource({
 }) {
   const detail = useArtistDetail(artist.id);
   const loaded = detail === undefined || detail instanceof Error ? null : detail;
-  const { playNext } = usePlayerActions();
-  const { playAll } = usePlayList();
 
   const ops = artistOpsOf(
-    { playNext, playAll },
+    useRowSeams(),
     loaded === null ? null : loaded.topTracks.map((track) => track.id),
   );
 
@@ -143,7 +133,7 @@ function PlaylistSource({
   // Until the playlist answers, the row's record decides; its songs come with the answer.
   const context = {
     playlist: state.kind === "ready" ? state.detail.playlist : playlist,
-    trackIds: state.kind === "ready" ? playableTrackIds(state.detail.items) : [],
+    trackIds: state.kind === "ready" ? playableTrackIds(state.detail.items) : null,
     canShare: me !== null && can(me, "share"),
     sharedByName,
   };
@@ -156,7 +146,10 @@ function PlaylistSource({
  * the providers its sheets' hooks read: the player, downloads, and the platform client.
  */
 export function ArmedMenuProvider({ children }: { readonly children: ReactNode }) {
-  const [menus] = useState(createArmedMenus<MenuTarget, ReadonlyArray<MenuEntry>>);
+  const [menus] = useState(() =>
+    createArmedMenus<MenuTarget, ReadonlyArray<MenuEntry>>(settleEntries),
+  );
+
   const arming = useSyncExternalStore(menus.subscribe, menus.arming);
 
   return (
@@ -164,9 +157,9 @@ export function ArmedMenuProvider({ children }: { readonly children: ReactNode }
       {children}
       {arming === null ? null : (
         <Source
-          key={arming.row}
+          key={`${arming.row}:${String(arming.press)}`}
           target={arming.target}
-          publish={(entries) => menus.publish(arming.row, entries)}
+          publish={(entries) => menus.publish(arming, entries)}
         />
       )}
     </ArmedMenuContext>
@@ -216,7 +209,7 @@ const failureOf = (cause: unknown): string =>
   cause instanceof Error ? describeFailure(cause) : "Something went wrong. Try again.";
 
 /** Runs a chosen entry; its sheet would show a failure in place, so the menu shows it in an alert. */
-const choose = (entry: Extract<MenuEntry, { readonly kind: "action" }>) => {
+export const choose = (entry: Extract<MenuEntry, { readonly kind: "action" }>) => {
   Promise.resolve()
     .then(entry.run)
     .catch((cause: unknown) => Alert.alert(entry.title, failureOf(cause)));

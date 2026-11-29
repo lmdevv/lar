@@ -21,7 +21,7 @@ import { ListPage } from "@/components/browse/list-page";
 import { usePlayList } from "@/components/browse/play";
 import { PlayShuffle } from "@/components/browse/play-shuffle";
 import { openSongActions, useSongRowMenu } from "@/components/browse/rows";
-import { artistOpsOf } from "@/components/browse/row-ops";
+import { artistOpsOf } from "@/lib/row-ops";
 import { MenuButton } from "@/components/playback/menu-button";
 import { ContentUnavailable } from "@/components/states/content-unavailable";
 import { Artwork } from "@/components/ui/artwork";
@@ -322,8 +322,9 @@ function Artist({ artistId }: { readonly artistId: ArtistId }) {
     if (next !== collapsed) setCollapsed(next);
   };
 
+  // The page's More shows once the artist has songs to act on, as it did before rows had menus.
   const menuItems = artistMenu(artistOps).flatMap((entry) =>
-    entry.kind === "action"
+    entry.kind === "action" && !entry.disabled
       ? [{ title: entry.title, icon: entry.icon, onPress: () => void entry.run() }]
       : [],
   );

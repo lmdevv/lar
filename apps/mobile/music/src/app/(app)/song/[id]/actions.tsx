@@ -19,7 +19,7 @@ import { View } from "react-native";
 
 import { ArtistMenu } from "@/components/browse/artist-menu";
 import { useSongOps } from "@/components/browse/row-ops";
-import type { Departure } from "@/components/browse/row-ops";
+import type { Departure } from "@/lib/row-ops";
 import { DownloadRow } from "@/components/downloads/download-row";
 import { Icon } from "@/components/ui/icon";
 import { Row, RowChevron } from "@/components/ui/row";

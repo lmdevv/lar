@@ -6,8 +6,9 @@ import { FastForward, List, ListMusic, LogOut, Share, Trash2, Users } from "luci
 import type { LucideIcon } from "lucide-react-native";
 import { useState } from "react";
 
-import { playableTrackIds, usePlaylistOps } from "@/components/browse/row-ops";
-import type { Departure } from "@/components/browse/row-ops";
+import { usePlaylistOps } from "@/components/browse/row-ops";
+import { playableTrackIds } from "@/lib/row-ops";
+import type { Departure } from "@/lib/row-ops";
 import { DownloadRow } from "@/components/downloads/download-row";
 import { SheetUnavailable } from "@/components/playlists/unavailable";
 import { usePlaylist } from "@/components/playlists/use-playlist";
@@ -16,7 +17,7 @@ import { Row, RowCheck } from "@/components/ui/row";
 import { SheetLayout } from "@/components/ui/sheet-layout";
 import { Text } from "@/components/ui/text";
 import { ownershipLine } from "@/lib/playlist-format";
-import { playlistActionKeys, playlistActionLabel } from "@/lib/row-actions";
+import { playlistActionKeys, playlistActionLabel, playlistActionReady } from "@/lib/row-actions";
 import type { PlaylistActionKey, PlaylistContext } from "@/lib/row-actions";
 import { useMaybeMe } from "@/session/me";
 import { useSharedPlaylists } from "@/components/playlists/use-playlists";
@@ -62,6 +63,8 @@ function Sheet({ context }: { readonly context: PlaylistContext }) {
     setFailure(null);
 
     if (key === "next" || key === "later") {
+      if (context.trackIds === null) return;
+
       await ops.queue(context.trackIds, key === "next");
       confirm(key);
 
@@ -99,6 +102,7 @@ function Sheet({ context }: { readonly context: PlaylistContext }) {
 
         const look = LOOKS[key];
         const label = playlistActionLabel(key, context);
+        const ready = playlistActionReady(key, context);
 
         return (
           <Row
@@ -106,7 +110,8 @@ function Sheet({ context }: { readonly context: PlaylistContext }) {
             title={confirmedKey === key ? (look.done ?? label) : label}
             leading={{ kind: "icon", icon: look.icon, tone: "muted", filled: look.filled }}
             trailing={confirmedKey === key ? <RowCheck /> : undefined}
-            onPress={confirmedKey === null ? () => void run(key) : undefined}
+            dimmed={!ready}
+            onPress={confirmedKey === null && ready ? () => void run(key) : undefined}
           />
         );
       })}

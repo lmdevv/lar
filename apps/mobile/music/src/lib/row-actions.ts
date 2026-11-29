@@ -6,6 +6,10 @@ import type { DownloadRowLabel } from "./download-row";
  * What a row's touch-and-hold menu and its actions sheet offer, per kind of row. A sheet and a menu
  * read the same keys and call the same operations; only what follows the operation differs (a
  * sheet confirms and closes itself, a menu has already closed).
+ *
+ * Which actions a kind offers, and in what order, depends only on what its row knows. What loads
+ * later (a record's songs, its credits) only enables or disables an action in its place, so a menu
+ * that opens before the answer shows the same items in the same places as after it.
  */
 
 /** The SF Symbols the menus name. */
@@ -82,11 +86,14 @@ export interface DownloadPress {
   readonly press: (() => Promise<void>) | null;
 }
 
-/** The menu entries of a record's download rows: one per sheet row, informing rows disabled. */
+/**
+ * The menu entries of a record's download rows: one per sheet row, informing rows disabled. Keyed by
+ * place, so a download that changes state while the menu is open changes its entry in place.
+ */
 const downloadEntries = (presses: ReadonlyArray<DownloadPress>): ReadonlyArray<MenuEntry> =>
-  presses.map(({ label, press }) =>
+  presses.map(({ label, press }, index) =>
     action(
-      `download-${label.action}`,
+      `download-${String(index)}`,
       label.title,
       SYMBOLS[label.icon],
       press ?? (() => undefined),
@@ -221,11 +228,30 @@ export type AlbumActionKey =
   | "goToArtist"
   | "copyLink";
 
-/** Album actions' actions, in order: the queue and Play on only for an album with songs. */
-export const albumActionKeys = (songs: number): ReadonlyArray<AlbumActionKey> =>
-  songs === 0
-    ? ["download", "goToArtist", "copyLink"]
-    : ["download", "playNext", "addToQueue", "playOn", "goToArtist", "copyLink"];
+/** Album actions' actions, in order. */
+export const ALBUM_ACTION_KEYS: ReadonlyArray<AlbumActionKey> = [
+  "download",
+  "playNext",
+  "addToQueue",
+  "playOn",
+  "goToArtist",
+  "copyLink",
+];
+
+/**
+ * Whether Album actions' action `key` can run: the queue and Play on need the album's songs, which
+ * are null while they load and may be none, and Play on needs another device.
+ */
+export const albumActionReady = (
+  key: AlbumActionKey,
+  { songs, canPlayOn }: { readonly songs: number | null; readonly canPlayOn: boolean },
+): boolean => {
+  if (key === "playNext" || key === "addToQueue") return songs !== null && songs > 0;
+
+  if (key === "playOn") return songs !== null && songs > 0 && canPlayOn;
+
+  return true;
+};
 
 /** What Album actions knows of the album, and the operation behind each of its actions. */
 export interface AlbumOps {
@@ -242,7 +268,10 @@ export interface AlbumOps {
   readonly copyLink: () => Promise<void>;
 }
 
-/** An album action that needs its songs: disabled while they load. */
+const albumReady = (key: AlbumActionKey, ops: AlbumOps): boolean =>
+  albumActionReady(key, { songs: ops.trackIds?.length ?? null, canPlayOn: ops.canPlayOn });
+
+/** An album action that needs its songs: disabled while they load, and for an album without any. */
 const albumQueue = (ops: AlbumOps, next: boolean): MenuEntry => {
   const { trackIds } = ops;
   const key = next ? "playNext" : "addToQueue";
@@ -252,7 +281,7 @@ const albumQueue = (ops: AlbumOps, next: boolean): MenuEntry => {
     next ? "Play next" : "Add to queue",
     SYMBOLS[key],
     () => (trackIds === null ? undefined : ops.queue(trackIds, next)),
-    { disabled: trackIds === null },
+    { disabled: !albumReady(key, ops) },
   );
 };
 
@@ -263,7 +292,7 @@ const ALBUM_ENTRIES = {
   addToQueue: (ops) => [albumQueue(ops, false)],
   playOn: (ops) => [
     action("playOn", "Play on", SYMBOLS.playOn, ops.playOn, {
-      disabled: ops.trackIds === null || !ops.canPlayOn,
+      disabled: !albumReady("playOn", ops),
     }),
   ],
   goToArtist: (ops) => [artistEntry(ops.credits, ops.goToArtist)],
@@ -272,38 +301,34 @@ const ALBUM_ENTRIES = {
   readonly [Key in AlbumActionKey]: (ops: AlbumOps) => ReadonlyArray<MenuEntry>;
 };
 
-/**
- * An album row's menu: Album actions' actions, through `ops`. While the songs load, the menu holds
- * their actions disabled, and the answer fills them in or, for an album without songs, takes them
- * away.
- */
+/** An album row's menu: Album actions' actions, through `ops`. */
 export const albumMenu = (ops: AlbumOps): ReadonlyArray<MenuEntry> =>
-  albumActionKeys(ops.trackIds === null ? 1 : ops.trackIds.length).flatMap((key) =>
-    ALBUM_ENTRIES[key](ops),
-  );
+  ALBUM_ACTION_KEYS.flatMap((key) => ALBUM_ENTRIES[key](ops));
 
 // Artists (the artist page's More menu)
 
 /** An action of the artist page's More menu. */
-export type ArtistActionKey = "playNext" | "shuffle";
+type ArtistActionKey = "playNext" | "shuffle";
 
-/** The artist page's More menu, offered only for an artist with top songs. */
-const artistActionKeys = (songs: number): ReadonlyArray<ArtistActionKey> =>
-  songs === 0 ? [] : ["playNext", "shuffle"];
+/** The artist page's More menu, in order. */
+const ARTIST_ACTION_KEYS: ReadonlyArray<ArtistActionKey> = ["playNext", "shuffle"];
 
 /** The artist's top songs, and the operation behind each action of the page's More menu. */
 export interface ArtistOps {
-  /** Null while they load, which leaves the actions disabled. */
+  /** Null while they load; the actions stay disabled until there are some. */
   readonly trackIds: ReadonlyArray<TrackId> | null;
   readonly playNext: (trackIds: ReadonlyArray<TrackId>) => Promise<void> | void;
   readonly shuffle: (trackIds: ReadonlyArray<TrackId>) => void;
 }
 
-/** The artist page's More menu entries, which an artist row's menu and the page share. */
+/**
+ * The artist page's More menu entries, which an artist row's menu and VoiceOver actions share. The
+ * page offers its menu only once some are enabled.
+ */
 export const artistMenu = ({ trackIds, playNext, shuffle }: ArtistOps): ReadonlyArray<MenuEntry> =>
-  artistActionKeys(trackIds === null ? 1 : trackIds.length).map((key) => {
-    const disabled = trackIds === null;
+  ARTIST_ACTION_KEYS.map((key) => {
     const ids = trackIds ?? [];
+    const disabled = ids.length === 0;
 
     return key === "playNext"
       ? action(key, "Play next", SYMBOLS.playNext, () => playNext(ids), { disabled })
@@ -315,7 +340,8 @@ export const artistMenu = ({ trackIds, playNext, shuffle }: ArtistOps): Readonly
 /** What Playlist actions knows when it decides which actions to offer. */
 export interface PlaylistContext {
   readonly playlist: Playlist;
-  readonly trackIds: ReadonlyArray<TrackId>;
+  /** The songs that play; null while the playlist loads. */
+  readonly trackIds: ReadonlyArray<TrackId> | null;
   /** Whether the viewer may share with people at all (guests may not). */
   readonly canShare: boolean;
   /** Whether it is shared with the viewer by name, so there is a share to leave. */
@@ -333,14 +359,12 @@ export type PlaylistActionKey =
   | "delete"
   | "leave";
 
-const hasSongs = (context: PlaylistContext): boolean => context.trackIds.length > 0;
-
-/** When Playlist actions offers each action, in its order. */
-const PLAYLIST_WHEN: ReadonlyArray<
+/** When Playlist actions offers each action, in its order: decided by the playlist's row alone. */
+const PLAYLIST_OFFERED: ReadonlyArray<
   readonly [PlaylistActionKey, (context: PlaylistContext) => boolean]
 > = [
-  ["next", hasSongs],
-  ["later", hasSongs],
+  ["next", () => true],
+  ["later", () => true],
   ["download", () => true],
   ["edit", ({ playlist }) => canEditPlaylistItems(playlist.access)],
   ["sharing", ({ playlist, canShare }) => canManagePlaylist(playlist.access) && canShare],
@@ -351,7 +375,16 @@ const PLAYLIST_WHEN: ReadonlyArray<
 
 /** Playlist actions' actions for `context`, in order. */
 export const playlistActionKeys = (context: PlaylistContext): ReadonlyArray<PlaylistActionKey> =>
-  PLAYLIST_WHEN.flatMap(([key, when]) => (when(context) ? [key] : []));
+  PLAYLIST_OFFERED.flatMap(([key, offered]) => (offered(context) ? [key] : []));
+
+/**
+ * Whether Playlist actions' action `key` can run: the queue needs songs that play, which are null
+ * while the playlist loads and may be none.
+ */
+export const playlistActionReady = (key: PlaylistActionKey, context: PlaylistContext): boolean =>
+  key === "next" || key === "later"
+    ? context.trackIds !== null && context.trackIds.length > 0
+    : true;
 
 /** The words of each of Playlist actions' actions, but Download's, which its rows say. */
 const PLAYLIST_LABELS = {
@@ -396,8 +429,8 @@ const PLAYLIST_SYMBOLS = {
 
 /** What choosing each of Playlist actions' actions does, but Download's. */
 const PLAYLIST_RUNS = {
-  next: (ops, { trackIds }) => ops.queue(trackIds, true),
-  later: (ops, { trackIds }) => ops.queue(trackIds, false),
+  next: (ops, { trackIds }) => (trackIds === null ? undefined : ops.queue(trackIds, true)),
+  later: (ops, { trackIds }) => (trackIds === null ? undefined : ops.queue(trackIds, false)),
   edit: (ops) => ops.open("edit"),
   sharing: (ops) => ops.open("sharing"),
   copy: (ops) => ops.copyLink(),
@@ -424,7 +457,54 @@ export const playlistMenu = (
             playlistActionLabel(key, context),
             PLAYLIST_SYMBOLS[key],
             () => PLAYLIST_RUNS[key](ops, context),
-            { destructive: key === "delete" || key === "leave" },
+            {
+              disabled: !playlistActionReady(key, context),
+              destructive: key === "delete" || key === "leave",
+            },
           ),
         ],
+  );
+
+/**
+ * The actions of a menu that needs a record's songs, for a row that holds none of them, such as
+ * VoiceOver's actions on an artist row: each reads the songs with `load` as it runs, then runs the
+ * entry the menu has for them, and does nothing when that entry is disabled (no songs).
+ */
+export const loadingActions = (
+  menuFor: (trackIds: ReadonlyArray<TrackId> | null) => ReadonlyArray<MenuEntry>,
+  load: () => Promise<ReadonlyArray<TrackId>>,
+): ReadonlyArray<Extract<MenuEntry, { readonly kind: "action" }>> =>
+  menuFor(null).flatMap((entry) =>
+    entry.kind === "action"
+      ? [
+          {
+            ...entry,
+            disabled: false,
+            run: async () => {
+              const chosen = menuFor(await load()).find((each) => each.key === entry.key);
+
+              if (chosen?.kind === "action" && !chosen.disabled) await chosen.run();
+            },
+          },
+        ]
+      : [],
+  );
+
+/** An entry as it can't run now: an action disabled, a submenu with each of its entries disabled. */
+const disabledEntry = (entry: MenuEntry): MenuEntry =>
+  entry.kind === "action"
+    ? { ...entry, disabled: true }
+    : { ...entry, entries: entry.entries.map(disabledEntry) };
+
+/**
+ * The entries of a menu that opened with `opened`, after a later build gave `latest`: the opened
+ * items, in their places, each as `latest` has it now. An item `latest` no longer has stays,
+ * disabled, and one it adds waits for the next opening, so nothing moves under the finger.
+ */
+export const settleEntries = (
+  opened: ReadonlyArray<MenuEntry>,
+  latest: ReadonlyArray<MenuEntry>,
+): ReadonlyArray<MenuEntry> =>
+  opened.map(
+    (entry) => latest.find((candidate) => candidate.key === entry.key) ?? disabledEntry(entry),
   );

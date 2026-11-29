@@ -236,12 +236,12 @@ describe("albumMenu", () => {
     expect(entry(menu, "Copy link")).toMatchObject({ disabled: false });
   });
 
-  it("offers no queue or Play on for an album without songs", () => {
-    expect(titles(albumMenu(albumOps([], { trackIds: [] })))).toEqual([
-      "Download",
-      "Go to artist",
-      "Copy link",
-    ]);
+  it("holds the queue and Play on disabled for an album without songs", () => {
+    const menu = albumMenu(albumOps([], { trackIds: [] }));
+
+    for (const title of ["Play next", "Add to queue", "Play on"]) {
+      expect(entry(menu, title)).toMatchObject({ disabled: true });
+    }
   });
 
   it("disables Play on with no other device, as the sheet dims it", () => {
@@ -271,11 +271,14 @@ describe("artistMenu", () => {
     expect(await chooseEach(menu, calls)).toEqual(["playNext:t1+t2", "shuffle:t1+t2"]);
   });
 
-  it("offers nothing for an artist without top songs, and waits for them disabled", () => {
-    expect(artistMenu(artistOps([], []))).toEqual([]);
-    expect(
-      artistMenu(artistOps([], null)).every((each) => each.kind === "action" && each.disabled),
-    ).toBe(true);
+  it("holds both disabled while the songs load, and for an artist without any", () => {
+    for (const trackIds of [null, []]) {
+      expect(
+        artistMenu(artistOps([], trackIds)).every(
+          (each) => each.kind === "action" && each.disabled,
+        ),
+      ).toBe(true);
+    }
   });
 });
 
@@ -340,13 +343,14 @@ describe("playlistMenu", () => {
 
   it("decides each action as the sheet does", () => {
     expect(playlistActionKeys(contextOf({ canShare: false }))).not.toContain("sharing");
-    expect(playlistActionKeys(contextOf({ trackIds: [] }))).toEqual([
-      "download",
-      "edit",
-      "sharing",
-      "copy",
-      "delete",
-    ]);
+    expect(playlistActionKeys(contextOf({ trackIds: [] }))).toEqual(
+      playlistActionKeys(contextOf()),
+    );
+    expect(
+      playlistMenu(contextOf({ trackIds: [] }), playlistOps([]))
+        .filter((each) => each.kind === "action" && each.disabled)
+        .map((each) => each.title),
+    ).toEqual(["Play next", "Add to queue"]);
     expect(
       playlistActionKeys(contextOf({ playlist: playlistOf("collaborator"), sharedByName: true })),
     ).toEqual(["next", "later", "download", "edit", "copy", "leave"]);
@@ -359,5 +363,50 @@ describe("playlistMenu", () => {
     const menu = playlistMenu(contextOf({ playlist: playlistOf("collaborator") }), playlistOps([]));
 
     expect(titles(menu)).toContain("Edit songs");
+  });
+});
+
+/** Each entry's key, a submenu's as one: what fixes an item's place in an open menu. */
+const keysOf = (entries: ReadonlyArray<MenuEntry>): ReadonlyArray<string> =>
+  entries.map((each) => each.key);
+
+describe("a menu's items while its row's record loads", () => {
+  const credits = [
+    { artistId: MASSIVE, name: "Massive Attack" },
+    { artistId: TRICKY, name: "Tricky" },
+  ];
+
+  it("are the same items in the same order for an album loading, loaded, and without songs", () => {
+    const loading = keysOf(albumMenu(albumOps([], { trackIds: null, credits: null })));
+
+    expect(keysOf(albumMenu(albumOps([], { trackIds: TRACKS, credits })))).toEqual(loading);
+    expect(keysOf(albumMenu(albumOps([], { trackIds: [] })))).toEqual(loading);
+  });
+
+  it("are the same for an artist loading, loaded, and without top songs", () => {
+    const loading = keysOf(artistMenu(artistOps([], null)));
+
+    expect(keysOf(artistMenu(artistOps([], TRACKS)))).toEqual(loading);
+    expect(keysOf(artistMenu(artistOps([], [])))).toEqual(loading);
+  });
+
+  it("are the same for a playlist loading, loaded, and empty, for each kind of access", () => {
+    for (const access of ["owner", "collaborator", "viewer"] as const) {
+      for (const sharedByName of [false, true]) {
+        const context = (trackIds: ReadonlyArray<TrackId> | null) =>
+          contextOf({ playlist: playlistOf(access), sharedByName, trackIds });
+
+        const loading = keysOf(playlistMenu(context(null), playlistOps([])));
+
+        expect(keysOf(playlistMenu(context(TRACKS), playlistOps([])))).toEqual(loading);
+        expect(keysOf(playlistMenu(context([]), playlistOps([])))).toEqual(loading);
+      }
+    }
+  });
+
+  it("are the same for a song before and after a like", () => {
+    expect(keysOf(songMenu(songOps([], { liked: true })))).toEqual(
+      keysOf(songMenu(songOps([], { liked: false }))),
+    );
   });
 });

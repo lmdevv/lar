@@ -11,7 +11,7 @@ import type { ReactNode } from "react";
 
 import { ArtistMenu } from "@/components/browse/artist-menu";
 import { useAlbumOps } from "@/components/browse/row-ops";
-import type { Departure } from "@/components/browse/row-ops";
+import type { Departure } from "@/lib/row-ops";
 import { DownloadRow } from "@/components/downloads/download-row";
 import { useCloseAfter } from "@/components/playlists/use-close-after";
 import { Row, RowCheck, RowChevron } from "@/components/ui/row";
@@ -19,7 +19,7 @@ import { SheetLayout } from "@/components/ui/sheet-layout";
 import { Text } from "@/components/ui/text";
 import { creditText } from "@/lib/credits";
 import { countOf } from "@/lib/format";
-import { albumActionKeys } from "@/lib/row-actions";
+import { ALBUM_ACTION_KEYS, albumActionReady } from "@/lib/row-actions";
 import type { AlbumActionKey } from "@/lib/row-actions";
 
 const decodeId = Schema.decodeUnknownOption(AlbumId);
@@ -84,7 +84,10 @@ function Sheet({ detail }: { readonly detail: AlbumDetail }) {
     }
   };
 
-  const quiet = (key: QuietKey) => {
+  const ready = (key: AlbumActionKey) =>
+    albumActionReady(key, { songs: trackIds.length, canPlayOn: ops.canPlayOn });
+
+  const quiet = (key: QuietKey, enabled: boolean) => {
     const action = QUIET_ACTIONS[key];
     const done = confirmed === key;
 
@@ -94,7 +97,8 @@ function Sheet({ detail }: { readonly detail: AlbumDetail }) {
         title={done ? action.done : action.label}
         leading={{ kind: "icon", icon: action.icon, filled: action.filled }}
         trailing={done ? <RowCheck /> : undefined}
-        onPress={confirmed === null ? () => void run(key) : undefined}
+        dimmed={!enabled}
+        onPress={confirmed === null && enabled ? () => void run(key) : undefined}
       />
     );
   };
@@ -108,15 +112,15 @@ function Sheet({ detail }: { readonly detail: AlbumDetail }) {
         onFailure={setFailure}
       />
     ),
-    playNext: quiet("next"),
-    addToQueue: quiet("later"),
+    playNext: quiet("next", ready("playNext")),
+    addToQueue: quiet("later", ready("addToQueue")),
     playOn: (
       <Row
         title="Play on"
         leading={{ kind: "icon", icon: Speaker }}
         trailing={<RowChevron />}
-        dimmed={!ops.canPlayOn}
-        onPress={ops.canPlayOn ? ops.playOn : undefined}
+        dimmed={!ready("playOn")}
+        onPress={ready("playOn") ? ops.playOn : undefined}
       />
     ),
     goToArtist: (
@@ -124,12 +128,12 @@ function Sheet({ detail }: { readonly detail: AlbumDetail }) {
         <Row title="Go to artist" leading={{ kind: "icon", icon: Users }} />
       </ArtistMenu>
     ),
-    copyLink: quiet("copy"),
+    copyLink: quiet("copy", true),
   } satisfies Record<AlbumActionKey, ReactNode>;
 
   return (
     <SheetLayout title={album.title} subtitle={subtitleOf(detail)}>
-      {albumActionKeys(trackIds.length).map((key) => (
+      {ALBUM_ACTION_KEYS.map((key) => (
         <Fragment key={key}>{rows[key]}</Fragment>
       ))}
       {failure === null ? null : (

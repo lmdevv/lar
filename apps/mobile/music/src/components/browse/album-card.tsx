@@ -20,16 +20,17 @@ type AlbumCardSize = keyof typeof SIZES;
 export function AlbumCard({
   album,
   size = "rail",
-  onPress,
+  beforeOpen,
 }: {
   readonly album: CardAlbum;
   readonly size?: AlbumCardSize;
-  readonly onPress?: () => void;
+  /** Runs before the album opens, from a tap or its preview. */
+  readonly beforeOpen?: () => void;
 }) {
   const { card, art } = SIZES[size];
   const year = album.year === null ? "" : String(album.year);
   const artists = creditText(album);
-  const row = usePageRow("album", album, { kind: "album", album }, onPress);
+  const row = usePageRow("album", album, { kind: "album", album }, beforeOpen);
   const more = moreAction(() => openAlbumActions(album));
 
   // The card is the button, so VoiceOver reaches it; the menu's trigger is a view inside it that
