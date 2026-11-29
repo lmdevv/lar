@@ -211,7 +211,8 @@ jobs:
           node-version: 24
           cache: pnpm
       - uses: ./.github/actions/ffmpeg
-      - run: pnpm install --frozen-lockfile --filter=. --ignore-scripts
+      # The transcode benchmark's tests plan with the media service's own code.
+      - run: pnpm install --frozen-lockfile --filter=. --filter=@media/server... --ignore-scripts
       - run: pnpm exec playwright install chromium
       # The isolated browser host runs in an unprivileged user and network namespace.
       - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
