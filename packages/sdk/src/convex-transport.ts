@@ -11,6 +11,7 @@ import type { AuthTokenFetcher, ConnectionState as ClientConnectionState } from 
 import type { FunctionReference } from "convex/server";
 import { makeFunctionReference } from "convex/server";
 import { ConvexError } from "convex/values";
+import type { Value } from "convex/values";
 import {
   Cause,
   Context,
@@ -123,12 +124,12 @@ export interface ClientAdapter {
     args: WireArgs,
     signal: AbortSignal,
     attached: Attached,
-  ) => Promise<Schema.Json>;
+  ) => Promise<Value>;
   /** Every result of a query; `attached` hears the token each result or failure answered. */
   readonly subscribe: (
     path: FunctionPath,
     args: WireArgs,
-    onValue: (value: Schema.Json) => void,
+    onValue: (value: Value) => void,
     onError: (error: Error) => void,
     attached: Attached,
   ) => Unsubscribe;
@@ -147,7 +148,10 @@ export interface ClientAdapter {
   readonly close: () => Promise<void>;
 }
 
-/** Calls Convex functions by path with typed failures. */
+/**
+ * Calls Convex functions by path with typed failures. Results are what Convex's client decodes:
+ * JSON, plus the bigints, ArrayBuffers, NaN, infinities, and -0 the wire can carry.
+ */
 export interface Interface {
   /** Runs a query, mutation, or action once; `attached` hears the token it was sent with. */
   readonly call: (
@@ -155,7 +159,7 @@ export interface Interface {
     path: FunctionPath,
     args: WireArgs,
     attached?: Attached,
-  ) => Effect.Effect<Schema.Json, CallError>;
+  ) => Effect.Effect<Value, CallError>;
   /**
    * Every result of a query as it changes; `attached` hears the token each result or failure
    * answered. The stream ends only by failing or being interrupted.
@@ -164,7 +168,7 @@ export interface Interface {
     path: FunctionPath,
     args: WireArgs,
     attached?: Attached,
-  ) => Stream.Stream<Schema.Json, CallError>;
+  ) => Stream.Stream<Value, CallError>;
   /** Uses `source` for the auth token of every later call; null signs the connection out. */
   readonly setAuth: (source: AuthTokenSource | null) => Effect.Effect<void>;
   /**
@@ -258,6 +262,63 @@ export const translateFailure = (operation: string, cause: unknown): CallError =
 const toError = (cause: unknown): Error =>
   cause instanceof Error ? cause : new Error("Convex client failure", { cause });
 
+/**
+ * Whether `value` is an object made as `{}` or with no prototype; Convex's client builds every
+ * object in a result as `{}`.
+ */
+const isPlainObject = (value: Value): value is { [key: string]: Value | undefined } => {
+  if (value === null || Array.isArray(value)) return false;
+
+  // A primitive's prototype is its wrapper's (`Number.prototype` for 1), so it never passes.
+  const prototype: unknown = Object.getPrototypeOf(value);
+
+  return prototype === Object.prototype || prototype === null;
+};
+
+/**
+ * Whether `next` is the same result as `last`, failing closed: true only when this understands
+ * every value in both and finds them equal. Results are what Convex's client decodes from the wire
+ * (`jsonToConvex`): JSON, plus bigints, ArrayBuffers, NaN, the infinities, and -0.
+ *
+ * - Nulls, booleans, numbers, strings, and bigints compare with `Object.is`. NaN is the same as
+ *   NaN, so an answer holding one is not a change each time it arrives. -0 differs from 0: the wire
+ *   keeps them apart and code can tell them apart (`1 / x`, `Object.is`).
+ * - Arrays and plain objects compare by their contents, keys in any order, and stop at the first
+ *   difference. A hole or an `undefined` counts as a difference.
+ * - Anything else, bytes and class instances included, is the same only as itself.
+ */
+const sameResult = (last: Value, next: Value): boolean => {
+  if (Object.is(last, next)) return true;
+
+  if (Array.isArray(last)) {
+    if (!Array.isArray(next) || last.length !== next.length) return false;
+
+    for (let index = 0; index < last.length; index += 1) {
+      const mine = last[index];
+      const other = next[index];
+
+      if (mine === undefined || other === undefined || !sameResult(mine, other)) return false;
+    }
+
+    return true;
+  }
+
+  if (!isPlainObject(last) || !isPlainObject(next)) return false;
+
+  const keys = Object.keys(last);
+
+  if (keys.length !== Object.keys(next).length) return false;
+
+  for (const key of keys) {
+    const mine = last[key];
+    const other = next[key];
+
+    if (mine === undefined || other === undefined || !sameResult(mine, other)) return false;
+  }
+
+  return true;
+};
+
 /** Builds the transport over one client adapter. The adapter closes when the scope does. */
 export const make = (adapter: ClientAdapter): Effect.Effect<Interface> =>
   Effect.succeed(
@@ -276,7 +337,7 @@ export const make = (adapter: ClientAdapter): Effect.Effect<Interface> =>
       // A server sends a result equal to the last one when it runs the query again for a fresh
       // token or a new connection; the client reports it like a change, so it is dropped here.
       subscribe: (path, args, attached = attachNothing) =>
-        Stream.callback<Schema.Json, CallError>((queue) =>
+        Stream.callback<Value, CallError>((queue) =>
           Effect.acquireRelease(
             Effect.sync(() =>
               adapter.subscribe(
@@ -293,7 +354,7 @@ export const make = (adapter: ClientAdapter): Effect.Effect<Interface> =>
             ),
             (unsubscribe) => Effect.sync(unsubscribe),
           ),
-        ).pipe(Stream.changes),
+        ).pipe(Stream.changesWith(sameResult)),
       setAuth: (source) => Effect.promise(() => adapter.setAuth(source)),
       authenticated: Effect.promise(() => adapter.authenticated()),
       connection: Stream.callback<ConnectionState>((queue) =>
@@ -313,22 +374,22 @@ export const make = (adapter: ClientAdapter): Effect.Effect<Interface> =>
 const reference = <Kind extends FunctionKind>(
   kind: Kind,
   path: FunctionPath,
-): FunctionReference<Kind, "public", WireArgs, Schema.Json> =>
-  makeFunctionReference<Kind, WireArgs, Schema.Json>(path);
+): FunctionReference<Kind, "public", WireArgs, Value> =>
+  makeFunctionReference<Kind, WireArgs, Value>(path);
 
 interface OneShotClient {
   readonly query: (
-    query: FunctionReference<"query", "public", WireArgs, Schema.Json>,
+    query: FunctionReference<"query", "public", WireArgs, Value>,
     args: WireArgs,
-  ) => Promise<Schema.Json>;
+  ) => Promise<Value>;
   readonly mutation: (
-    mutation: FunctionReference<"mutation", "public", WireArgs, Schema.Json>,
+    mutation: FunctionReference<"mutation", "public", WireArgs, Value>,
     args: WireArgs,
-  ) => Promise<Schema.Json>;
+  ) => Promise<Value>;
   readonly action: (
-    action: FunctionReference<"action", "public", WireArgs, Schema.Json>,
+    action: FunctionReference<"action", "public", WireArgs, Value>,
     args: WireArgs,
-  ) => Promise<Schema.Json>;
+  ) => Promise<Value>;
 }
 
 /** Runs the function at `path` once on `client`, as the `kind` of function it is. */
@@ -337,7 +398,7 @@ const callByKind = (
   kind: FunctionKind,
   path: FunctionPath,
   args: WireArgs,
-): Promise<Schema.Json> => {
+): Promise<Value> => {
   if (kind === "query") return client.query(reference("query", path), args);
 
   if (kind === "mutation") return client.mutation(reference("mutation", path), args);
@@ -355,7 +416,7 @@ const queryOnce = (
   path: FunctionPath,
   args: WireArgs,
   signal: AbortSignal,
-): Promise<Schema.Json> =>
+): Promise<Value> =>
   new Promise((resolve, reject) => {
     if (signal.aborted) {
       reject(toError(signal.reason));
@@ -669,7 +730,7 @@ const heldSubscribe =
     subscribe: (
       path: FunctionPath,
       args: WireArgs,
-      onValue: (value: Schema.Json) => void,
+      onValue: (value: Value) => void,
       onError: (error: Error) => void,
     ) => Unsubscribe,
   ): ClientAdapter["subscribe"] =>
@@ -709,7 +770,7 @@ const heldCall =
       path: FunctionPath,
       args: WireArgs,
       signal: AbortSignal,
-    ) => Promise<Schema.Json>,
+    ) => Promise<Value>,
   ): ClientAdapter["call"] =>
   (kind, path, args, signal, attached) => {
     const start = fetchers.moment();
@@ -785,7 +846,7 @@ const httpAdapter = (client: ConvexHttpClient, options: HttpOptions): ClientAdap
     path: FunctionPath,
     args: WireArgs,
     attached: Attached,
-  ): Promise<Schema.Json> => {
+  ): Promise<Value> => {
     const issued = source === null ? null : await source(Option.none());
 
     if (issued === null) client.clearAuth();
@@ -805,7 +866,7 @@ const httpAdapter = (client: ConvexHttpClient, options: HttpOptions): ClientAdap
     args: WireArgs,
     _signal: AbortSignal,
     attached: Attached,
-  ): Promise<Schema.Json> => {
+  ): Promise<Value> => {
     if (kind !== "mutation") return send(kind, path, args, attached);
     const turn = mutations.then(() => send(kind, path, args, attached));
 
@@ -817,7 +878,7 @@ const httpAdapter = (client: ConvexHttpClient, options: HttpOptions): ClientAdap
   const subscribe = (
     path: FunctionPath,
     args: WireArgs,
-    onValue: (value: Schema.Json) => void,
+    onValue: (value: Value) => void,
     onError: (error: Error) => void,
     attached: Attached,
   ): Unsubscribe => {

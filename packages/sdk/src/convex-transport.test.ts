@@ -1,5 +1,6 @@
 import type { AuthTokenFetcher } from "convex/browser";
-import { ConvexError } from "convex/values";
+import { ConvexError, convexToJson, jsonToConvex } from "convex/values";
+import type { Value } from "convex/values";
 import {
   Context,
   Deferred,
@@ -32,7 +33,7 @@ const decodeSetupStatus = Schema.decodeUnknownEffect(
 );
 
 /** What a setup status answer says about libraries, as the subscription test records it. */
-const librariesOf = (answer: Schema.Json) =>
+const librariesOf = (answer: Value) =>
   Effect.map(decodeSetupStatus(answer), ({ hasLibraries }) => `libraries: ${String(hasLibraries)}`);
 
 /** Long enough for the client's ten-second refresh leeway, short enough to outlive in a test. */
@@ -242,7 +243,7 @@ describe.concurrent("layerWebSocket", () => {
           yield* fake.reply("account:viewer", Reply.Success({ value: "answered" }));
           const context = yield* Layer.build(ConvexTransport.layerWebSocket(fake.url));
           const connection = Context.get(context, ConvexTransport.ConvexTransport);
-          const first = yield* Deferred.make<Schema.Json>();
+          const first = yield* Deferred.make<Value>();
 
           // The first subscriber stays subscribed, as a held query does, for the rest of the test.
           yield* connection.subscribe("account:viewer", { ask: 1 }).pipe(
@@ -797,5 +798,88 @@ describe("translateFailure", () => {
     expect(translateFailure("x:y", new TypeError("fetch failed"))).toMatchObject({
       _tag: "TransportError",
     });
+  });
+});
+
+/** A value as Convex's client hands it over: `jsonToConvex` of what the server sent. */
+const fromServer = (value: Value): Value => jsonToConvex(convexToJson(value));
+
+const END = { end: "of this subscription" };
+
+/** How many results a subscription passes on when its client reports `first`, then `second`. */
+const passedOn = (first: Value, second: Value) =>
+  Effect.runPromise(
+    Effect.gen(function* () {
+      const transport = yield* ConvexTransport.make({
+        call: () => Promise.reject(new Error("no calls here")),
+        subscribe: (_path, _args, onValue) => {
+          onValue(first);
+          onValue(second);
+          onValue(END);
+
+          return () => undefined;
+        },
+        setAuth: () => Promise.resolve(),
+        authenticated: () => Promise.resolve("none"),
+        connection: () => () => undefined,
+        close: () => Promise.resolve(),
+      });
+
+      const passed = yield* transport.subscribe("x:y", {}).pipe(
+        Stream.takeUntil((value) => value === END),
+        Stream.runCollect,
+      );
+
+      return passed.length - 1;
+    }),
+  );
+
+class Point {
+  x = 0;
+}
+
+/** A `Point` holding `x`: an object with fields like a plain one's but a class's prototype. */
+const point = (x: number): Value => {
+  const value = { x };
+
+  Object.setPrototypeOf(value, Point.prototype);
+
+  return value;
+};
+
+const bytes = (...octets: ReadonlyArray<number>) => fromServer(new Uint8Array(octets).buffer);
+
+const samePoint = point(1);
+
+const sameBytes = bytes(1, 2, 3);
+
+describe("a subscription's repeated results", () => {
+  it.each([
+    ["the same object with its keys in another order", { a: 1, b: [2, 3] }, { b: [2, 3], a: 1 }],
+    ["equal nested arrays", { rows: [[1, 2], [3]] }, { rows: [[1, 2], [3]] }],
+    ["equal nulls, booleans, numbers, and strings", [null, true, 1.5, "é"], [null, true, 1.5, "é"]],
+    ["NaN again", fromServer(Number.NaN), fromServer(Number.NaN)],
+    ["an equal bigint", fromServer(2n ** 60n), fromServer(2n ** 60n)],
+    ["the very same class instance", samePoint, samePoint],
+    ["the very same bytes", sameBytes, sameBytes],
+  ])("passes on once: %s", async (_, first, second) => {
+    expect(await passedOn(first, second)).toBe(1);
+  });
+
+  it.each([
+    ["a missing key against null", { a: 1 }, { a: 1, b: null }],
+    ["a change deep inside", { rows: [{ name: "a" }] }, { rows: [{ name: "b" }] }],
+    ["nested arrays split another way", [[1, 2]], [[1], [2]]],
+    ["an empty array against an empty object", [], {}],
+    ["an array against an object with its indexes as keys", ["a"], { 0: "a" }],
+    ["a string against a number", "1", 1],
+    ["-0 against 0", fromServer(-0), fromServer(0)],
+    ["bigints one apart", fromServer(2n ** 60n), fromServer(2n ** 60n + 1n)],
+    ["a bigint against the number it equals", fromServer(1n), 1],
+    ["bytes of one length with other content", bytes(1, 2, 3), bytes(9, 9, 9)],
+    ["equal bytes in two buffers", bytes(1, 2, 3), bytes(1, 2, 3)],
+    ["two class instances with equal fields", point(1), point(1)],
+  ])("passes on twice: %s", async (_, first, second) => {
+    expect(await passedOn(first, second)).toBe(2);
   });
 });
