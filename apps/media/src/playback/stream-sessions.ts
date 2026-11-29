@@ -109,7 +109,8 @@ export interface StartRequest {
   readonly quality: PlaybackQuality | undefined;
   /** A text track to burn in, whose files the stream writes under its folder before it runs. */
   readonly burnText: Omit<BurnedText.BurnSource, "file"> | undefined;
-  readonly keyframes: ReadonlyArray<number> | undefined;
+  /** The file's keyframe index when the negotiation read it; a copy reads it otherwise. */
+  readonly keyframes: KeyframeIndex.Keyframes | undefined;
 }
 
 interface StartedStream {
@@ -2154,14 +2155,22 @@ const make = Effect.gen(function* () {
 
     const quickStart = file.probe.startSeconds + request.startSeconds;
 
-    const segmentPlan = isEncode(plan.video)
-      ? planGridSegments(file.probe.startSeconds, file.probe.durationSeconds, { quickStart })
-      : planKeyframeSegments(
-          request.keyframes ?? (yield* keyframes.keyframes(file)),
-          file.probe.startSeconds,
-          file.probe.durationSeconds,
-          { quickStart },
-        );
+    const index = isEncode(plan.video)
+      ? undefined
+      : (request.keyframes ?? (yield* keyframes.keyframes(file)));
+
+    // A copy would show the pictures a file keeps for decoding alone; negotiation encodes such a
+    // file, and no copy of one starts.
+    if (index?.hidesPictures === true) {
+      return yield* new UnsupportedPlayback({ reason: "no-transcode-target" });
+    }
+
+    const segmentPlan =
+      index === undefined
+        ? planGridSegments(file.probe.startSeconds, file.probe.durationSeconds, { quickStart })
+        : planKeyframeSegments(index.times, file.probe.startSeconds, file.probe.durationSeconds, {
+            quickStart,
+          });
 
     // libplacebo keeps its compiled shaders where the next run finds them, on a build whose filter
     // has the option (`shaderCacheFiles`).

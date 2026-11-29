@@ -1,8 +1,15 @@
 import { Check, ChevronRight, Ellipsis } from "lucide-react-native";
 import type { LucideIcon } from "lucide-react-native";
-import type { ReactNode } from "react";
+import type { ReactElement, ReactNode } from "react";
 import { Pressable, View } from "react-native";
 import type { GestureResponderEvent } from "react-native";
+
+/** An action VoiceOver offers on a row, with what it does. */
+export interface AccessibilityAction {
+  readonly name: string;
+  readonly label: string;
+  readonly run: () => void;
+}
 
 import { Artwork } from "./artwork";
 import { Icon } from "./icon";
@@ -55,6 +62,15 @@ export type RowProps = RowTrailing & {
   /** The finger went down on a pressable row, before it is known to be a tap. */
   readonly onPressIn?: (() => void) | undefined;
   readonly onLongPress?: (() => void) | undefined;
+  /**
+   * Wraps the row's content, one view, in its touch-and-hold menu (`RowMenuLink`). The row stays
+   * the button, so VoiceOver reads it as one element.
+   */
+  readonly menuAround?: ((content: ReactElement) => ReactElement) | undefined;
+  /** Spoken after the label, such as how to reach the row's actions. */
+  readonly accessibilityHint?: string | undefined;
+  /** Actions VoiceOver offers on the row, such as More. */
+  readonly accessibilityActions?: ReadonlyArray<AccessibilityAction> | undefined;
   /** Read instead of the title, subtitle, and detail, when they don't say enough. */
   readonly accessibilityLabel?: string | undefined;
 };
@@ -92,6 +108,9 @@ export function Row({
   onPress,
   onPressIn,
   onLongPress,
+  menuAround,
+  accessibilityHint,
+  accessibilityActions,
   accessibilityLabel,
 }: RowProps) {
   const action = trailingAction ?? undefined;
@@ -135,9 +154,16 @@ export function Row({
     accessibilityLabel ??
     [title, subtitle, detail?.text].filter((part) => part !== undefined && part !== "").join(", ");
 
-  const pressable = onPress !== undefined || onLongPress !== undefined;
+  const pressable = onPress !== undefined || onLongPress !== undefined || menuAround !== undefined;
 
-  const target = `min-w-0 flex-1 flex-row items-center gap-3 py-2 ${action === undefined ? "" : "pr-3"}`;
+  const layout = "flex-row items-center gap-3 py-2";
+  const inset = action === undefined ? "" : "pr-3";
+
+  // A menu's preview and items render beside its content, so the content's view holds the gap.
+  const target =
+    menuAround === undefined
+      ? `min-w-0 flex-1 ${layout} ${inset}`
+      : `min-w-0 flex-1 justify-center ${inset}`;
 
   return (
     <View
@@ -146,13 +172,26 @@ export function Row({
       <Pressable
         accessibilityRole={pressable ? "button" : "none"}
         accessibilityLabel={label}
+        accessibilityHint={accessibilityHint}
+        accessibilityActions={accessibilityActions?.map(({ name, label: spoken }) => ({
+          name,
+          label: spoken,
+        }))}
+        onAccessibilityAction={
+          accessibilityActions === undefined
+            ? undefined
+            : (event) =>
+                accessibilityActions
+                  .find(({ name }) => name === event.nativeEvent.actionName)
+                  ?.run()
+        }
         pointerEvents={pressable ? "auto" : "box-none"}
         onPress={onPress}
         onPressIn={onPressIn}
         onLongPress={onLongPress}
         className={pressable ? `${target} active:opacity-60` : target}
       >
-        {content}
+        {menuAround === undefined ? content : menuAround(<View className={layout}>{content}</View>)}
       </Pressable>
       {action === undefined ? null : (
         <View className="w-8 shrink-0 items-center justify-center py-2">{action}</View>

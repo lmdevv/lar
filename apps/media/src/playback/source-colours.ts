@@ -244,8 +244,8 @@ export const COLOUR_DECISIONS: Readonly<Record<SourceKind, ColourDecision>> = {
     example: { codec: "hevc", dynamicRange: "dolby-vision" },
     dolbyVisionCopy: "dropped",
     signal: "pq",
-    encode: `tone-mapped as PQ, as before colours were read, profile 5's colours wrong included: ${GPU_TONE_MAP}`,
-    why: "every decision stays the one made before this version until the file's new probe is stored; a file whose new probe cannot be stored keeps these",
+    encode: `tone-mapped as PQ, as main maps it, told nothing more about the source: ${GPU_TONE_MAP}, so libplacebo where main ran Intel's own; profile 5's colours come out wrong, though not as main's do`,
+    why: "until the file's new probe is stored, it plays, copies, and is mapped as main decided, only the tone map being this version's; a file whose new probe cannot be stored keeps these",
   },
 };
 

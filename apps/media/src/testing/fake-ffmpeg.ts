@@ -523,3 +523,38 @@ export const writeSlowFfprobe = async (packetScanDelayMs: number): Promise<strin
 
   return file;
 };
+
+/** The file a stand-in from `writeNotingFfprobe` notes its runs' arguments in, one run a line. */
+export const ffprobeRunsOf = (ffprobe: string): string => join(dirname(ffprobe), "runs.log");
+
+/**
+ * Writes a stand-in `FFPROBE_PATH` that notes each run's arguments (`ffprobeRunsOf`), then runs
+ * the real one; with `stalled`, a run reading for a first picture (`-read_intervals %+#1`) prints
+ * no frame, and a run reading on for one (`%+#64`) starts its answer and then hangs, as a picture
+ * past the read's bound or a source too slow would. Returns its path.
+ */
+export const writeNotingFfprobe = async (stalled: boolean): Promise<string> => {
+  const file = join(await mkdtemp(join(tmpdir(), "media-noting-ffprobe-")), "ffprobe");
+  const real = JSON.stringify(process.env["FFPROBE_PATH"] ?? "ffprobe");
+
+  const stall = stalled
+    ? [
+        'case " $* " in *" %+#1 "*) echo \'{"frames": []}\'; exit 0 ;; esac',
+        'case " $* " in *" %+#64 "*) printf \'{\\n  "frames": [\\n\'; exec sleep 30 ;; esac',
+      ]
+    : [];
+
+  await writeFile(
+    file,
+    [
+      "#!/bin/sh",
+      `printf '%s\\n' "$*" >> ${JSON.stringify(ffprobeRunsOf(file))}`,
+      ...stall,
+      `exec ${real} "$@"`,
+      "",
+    ].join("\n"),
+  );
+  await chmod(file, 0o755);
+
+  return file;
+};

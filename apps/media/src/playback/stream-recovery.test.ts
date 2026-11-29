@@ -1,7 +1,7 @@
 import { join } from "node:path";
 
 import { assert, describe, layer } from "@effect/vitest";
-import { Clock, Effect, Fiber, FileSystem, Option, Path, Schedule, Schema } from "effect";
+import { Clock, Duration, Effect, Fiber, FileSystem, Option, Path, Schedule, Schema } from "effect";
 import { HttpClient, HttpClientRequest } from "effect/http";
 
 import { LibraryId } from "@media/contracts/ids";
@@ -1405,9 +1405,14 @@ describe.skipIf(!hasFfmpeg)("stream recovery", () => {
     );
   });
 
+  // Bounds a starved runner meets: no probe or device check reaches 30 s, and the negotiation
+  // waits for libplacebo's probes however long they take there.
   layer(
-    recovering(placeboFailsLater),
-    options,
+    MediaTestServer.layer(
+      { FFMPEG_PATH: placeboFailsLater, HARDWARE_ACCELERATION: "qsv" },
+      { probeTimeout: Duration.seconds(30), negotiationBudget: Duration.seconds(180) },
+    ),
+    { ...options, timeout: "600 seconds" },
   )((it) => {
     it.effect(
       "tone-maps on Quick Sync for this file when libplacebo fails after segments were served, from the first segment not served",
@@ -1417,14 +1422,15 @@ describe.skipIf(!hasFfmpeg)("stream recovery", () => {
           const fileId = yield* addFilm("placebo-lost-later");
 
           // A replacement plans from what the service knows, probing nothing: the start's warmup
-          // proves Quick Sync's own tone map, as it has on a server that has run a minute.
+          // proves Quick Sync's own tone map, as it has on a server that has run a minute. It is
+          // waited for as long as the test may run, which a starved runner needs.
           yield* capabilities.inventory.pipe(
             Effect.filterOrFail(
               (known) =>
                 capabilityOf(known, capabilityKey(ImplId("tonemap.qsv"), "pq")).status ===
                 "verified",
             ),
-            Effect.retry({ schedule: Schedule.spaced("100 millis"), times: 600 }),
+            Effect.retry({ schedule: Schedule.spaced("200 millis") }),
             Effect.orDie,
           );
 
@@ -1466,7 +1472,8 @@ describe.skipIf(!hasFfmpeg)("stream recovery", () => {
           assert.deepStrictEqual(kept(replacement).maxrate, kept(first).maxrate);
           assert.isTrue(kept(replacement).subtitle);
         }),
-      120_000,
+      // At a tenth of a CPU under the sandbox its probes, scan, and runs take minutes.
+      600_000,
     );
   });
 

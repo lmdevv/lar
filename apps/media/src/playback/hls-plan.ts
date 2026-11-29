@@ -61,9 +61,12 @@ export const planGridSegments = (
 };
 
 /**
- * Keyframe-aligned segments: each starts on a keyframe and lasts at least the target length,
- * except the last. From the keyframe at or before `options.quickStart`, segments hold one
- * keyframe each (at least a second) for eight seconds. `keyframes` must be ascending.
+ * Keyframe-aligned segments: each after the first starts on a keyframe and lasts at least the
+ * target length, except the last. The first starts at `start`, wherever the first keyframe is, so
+ * the plan lasts `duration` as the file does: a file whose video starts after its sound, as a
+ * Matroska trim's open GOP does, has its first fragment in the first segment. From the keyframe at
+ * or before `options.quickStart`, segments hold one keyframe each (at least a second) for eight
+ * seconds. `keyframes` must be ascending.
  */
 export const planKeyframeSegments = (
   keyframes: ReadonlyArray<number>,
@@ -97,7 +100,7 @@ export const planKeyframeSegments = (
     }
   }
 
-  return { starts: withoutShortTail(starts.length === 0 ? [start] : starts, end), end };
+  return { starts: withoutShortTail([start, ...starts.slice(1)], end), end };
 };
 
 /** Index of the segment containing `seconds`, clamped to the plan. */

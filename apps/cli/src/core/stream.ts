@@ -215,7 +215,13 @@ const decodeStarted = Schema.decodeUnknownEffect(StartedPlayback);
 const transcodeLines = (transcode: TranscodeSummary): ReadonlyArray<string> => [
   ...(transcode.source === undefined
     ? []
-    : [`source: ${TranscodeLabels.sourceLabel(transcode.source)}`]),
+    : [
+        `source: ${TranscodeLabels.sourceLabel(transcode.source)}${
+          transcode.readAs === undefined
+            ? ""
+            : `, read as ${TranscodeLabels.sourceLabel(transcode.readAs)}`
+        }`,
+      ]),
   ...(transcode.stages.length === 0
     ? []
     : [`stages: ${transcode.stages.map(TranscodeLabels.stageLabel).join(", ")}`]),

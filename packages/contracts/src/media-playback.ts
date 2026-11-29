@@ -356,6 +356,12 @@ export const TranscodeSummary = Schema.Struct({
    * string, so a later kind changes no contract.
    */
   source: Schema.optionalKey(Schema.String),
+  /**
+   * For a source read two ways, the kind its chain read it as where that is not `source`: `sdr`
+   * for `dolby-vision-no-record` encoded with no tone map, where no libplacebo is proven to read
+   * its RPU. A string, as `source` is.
+   */
+  readAs: Schema.optionalKey(Schema.String),
   stages: Schema.Array(TranscodeStage),
   changes: Schema.Array(TranscodeChange),
 });

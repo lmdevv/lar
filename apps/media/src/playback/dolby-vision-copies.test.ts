@@ -691,7 +691,7 @@ describe.skipIf(!hasFfmpeg)("Dolby Vision as each client receives it", () => {
       );
 
       it.effect(
-        "copies a key-frame trim whose first packets its edit list discards, HDR10, HLG, and Dolby Vision alike",
+        "encodes a key-frame trim, whose edit list hides the pictures before its cut, for every client a copy would reach: HDR10, HLG, and Dolby Vision alike",
         () =>
           Effect.gen(function* () {
             const rangeOnly = (range: "hdr10" | "hlg") => hlsOnly([range]);
@@ -717,13 +717,16 @@ describe.skipIf(!hasFfmpeg)("Dolby Vision as each client receives it", () => {
               }
             }
 
+            // A copy would show those pictures, which the trim keeps for decoding alone.
+            const encoded = "transcode-software says sdr, sends  bt709";
+
             assert.deepStrictEqual(answers, {
-              "trim-hdr10": "remux says hdr10, sends hvc1 smpte2084",
-              "trim-hlg": "remux says hlg, sends hvc1 arib-std-b67",
-              "trim-dv81": "remux says hdr10, sends hvc1 smpte2084",
-              "trim-dv81 iphone": "remux says dolby-vision, sends hvc1+dvvC smpte2084 with RPUs",
-              "trim-dv84": "remux says hlg, sends hvc1 arib-std-b67",
-              "trim-dv84 iphone": "remux says dolby-vision, sends hvc1+dvvC arib-std-b67 with RPUs",
+              "trim-hdr10": encoded,
+              "trim-hlg": encoded,
+              "trim-dv81": encoded,
+              "trim-dv81 iphone": encoded,
+              "trim-dv84": encoded,
+              "trim-dv84 iphone": encoded,
             });
           }),
         150_000,
@@ -773,7 +776,8 @@ describe.skipIf(!hasFfmpeg)("Dolby Vision as each client receives it", () => {
             };
 
             // Main's answers: this ladder run on main's code (47fbb8ba) over the same files, but for
-            // the trim's copies, which main fails (`segment-not-cut`).
+            // the trim, which is encoded wherever main copied it (and failed, `segment-not-cut`):
+            // its edit list hides the pictures before its cut, which a copy would show.
             assert.deepStrictEqual(answers, {
               "dv81-plain": {
                 iphone: "direct",
@@ -790,7 +794,13 @@ describe.skipIf(!hasFfmpeg)("Dolby Vision as each client receives it", () => {
                 "sdr browser": "transcode-software says sdr, sends  bt709",
               },
               "dv5-plain": ipt,
-              "trim-dv5-plain": ipt,
+              "trim-dv5-plain": {
+                iphone: "direct",
+                "iphone over hls": "transcode-software says sdr, sends  untagged",
+                "hdr10 only": "transcode-software says sdr, sends  untagged",
+                "hlg only": "transcode-software says sdr, sends  untagged",
+                "sdr browser": "transcode-software says sdr, sends  untagged",
+              },
             });
           }),
         240_000,
@@ -843,4 +853,41 @@ describe.skipIf(!hasFfmpeg)("Dolby Vision as each client receives it", () => {
       );
     },
   );
+});
+
+/**
+ * The file system with every opening of a file named `slow-index…` held three seconds, past the
+ * negotiation's two-second wait for its keyframes.
+ */
+const slowIndex = (fs: FileSystem.FileSystem): FileSystem.FileSystem =>
+  FileSystem.FileSystem.of({
+    ...fs,
+    open: (path, options) =>
+      path.includes("slow-index")
+        ? Effect.sleep("3 seconds").pipe(Effect.andThen(fs.open(path, options)))
+        : fs.open(path, options),
+  });
+
+describe.skipIf(!hasFfmpeg)("a copy whose keyframes are read past the negotiation's wait", () => {
+  layer(MediaTestServer.layer(TOOLS, { fileSystem: slowIndex }), {
+    excludeTestServices: true,
+    timeout: "180 seconds",
+  })((it) => {
+    it.effect(
+      "never copies a trim that hides pictures, waiting for its keyframes where no encode can stand in",
+      () =>
+        Effect.gen(function* () {
+          // Profile 5 for a Dolby Vision client: a copy, or nothing, on the CPU.
+          const file = yield* addedTrimmed("slow-index-dv5", "ipt", {
+            record: { profile: 5, compatibility: 0 },
+          });
+
+          assert.strictEqual(
+            yield* delivered(file, hlsOnly(["hdr10", "hlg", "dolby-vision"]), "slow-index-dv5"),
+            "refused dolby-vision-not-convertible",
+          );
+        }),
+      120_000,
+    );
+  });
 });

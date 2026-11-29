@@ -70,7 +70,16 @@ describe("HLS segment plans", () => {
 
     expect(
       planKeyframeSegments(keyframes, -0.005, 40, { quickStart: -0.005 }).starts,
-    ).toStrictEqual([0, 2, 4, 6, 8, 12, 16, 20, 24, 28, 32, 36]);
+    ).toStrictEqual([-0.005, 2, 4, 6, 8, 12, 16, 20, 24, 28, 32, 36]);
+  });
+
+  it("starts a copy's first segment at the file's start when its video starts later", () => {
+    // A Matroska trim of an open GOP: sound from 0, the first keyframe shown at 0.208.
+    const keyframes = [0.208, 2.208, 4.208];
+    const plan = planKeyframeSegments(keyframes, 0, 6.229);
+
+    expect(plan.starts).toStrictEqual([0, 4.208]);
+    expect(plan.end - (plan.starts[0] ?? Number.NaN)).toBe(6.229);
   });
 
   it("keeps every plan continuous and ascending around the switch to normal length", () => {

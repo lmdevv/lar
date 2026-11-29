@@ -3,6 +3,10 @@
  * media data. The `moov` box describes every sample: `stts` gives decode times, `ctts` the offset
  * to presentation times, and `stss` which samples are sync (key) frames; an edit list (`elst`)
  * shifts the timeline the way ffmpeg's demuxer does, so the times match an ffprobe packet scan.
+ * It also says whether the edit list hides pictures: samples presented before its media edit
+ * starts, which a player decodes but never shows. ffmpeg's demuxer marks the same ones discarded,
+ * but for an edit that starts exactly on a later keyframe, where it marks none; samples presented
+ * after an edit that ends early are not counted.
  *
  * Only the simple, common shapes are read: one optional leading empty edit and one media edit.
  * Fragmented MP4 (samples in `moof` boxes), several media edits, or anything malformed returns
@@ -138,19 +142,27 @@ const syncSamples = (view: DataView, stss: Box | undefined): ReadonlyArray<numbe
   return Array.from({ length: count }, (_, entry) => uint32(view, stss.start + 8 + entry * 4));
 };
 
-/**
- * The shift the edit list applies, in seconds, with `media` time to subtract (media timescale)
- * and `delay` from a leading empty edit (movie timescale); undefined for shapes not handled.
- */
-const editShift = (
+/** What a track's edit list does to its samples' times. */
+interface Edit {
+  /**
+   * The shift it applies, in seconds: a leading empty edit's delay (movie timescale) less the
+   * media edit's start (media timescale).
+   */
+  readonly shift: number;
+  /** The media time, in track units, its media edit starts at; none without an edit list. */
+  readonly mediaStart: number | undefined;
+}
+
+/** The track's edit list; undefined for shapes not handled. */
+const editOf = (
   view: DataView,
   trak: Box,
   movieTimescale: number,
   mediaTimescale: number,
-): number | undefined => {
+): Edit | undefined => {
   const elst = path(view, trak, ["edts", "elst"]);
 
-  if (elst === undefined) return 0;
+  if (elst === undefined) return { shift: 0, mediaStart: undefined };
   const wide = versionOf(view, elst) === 1;
   const entrySize = wide ? 20 : 12;
   const count = entryCount(view, elst, entrySize);
@@ -172,10 +184,22 @@ const editShift = (
 
   if (media.length > 1) return undefined;
 
-  return delay / movieTimescale - (media[0] ?? 0) / mediaTimescale;
+  return { shift: delay / movieTimescale - (media[0] ?? 0) / mediaTimescale, mediaStart: media[0] };
 };
 
-const keyframesFromMoov = (view: DataView, moov: Box): Option.Option<ReadonlyArray<number>> => {
+/** A video track's keyframes, as its sample tables give them. */
+export interface Mp4Keyframes {
+  /** Keyframe presentation times in seconds, ascending. */
+  readonly times: ReadonlyArray<number>;
+  /**
+   * Whether the edit list hides pictures: a sample is presented before its media edit starts,
+   * as in a key-frame trim (`-ss … -c copy`), which keeps the pictures from the key frame before
+   * the cut, and an open GOP's leading pictures, for decoding alone.
+   */
+  readonly hidesPictures: boolean;
+}
+
+const keyframesFromMoov = (view: DataView, moov: Box): Option.Option<Mp4Keyframes> => {
   if (child(view, moov, "mvex") !== undefined) return Option.none();
   const mvhd = child(view, moov, "mvhd");
 
@@ -203,31 +227,50 @@ const keyframesFromMoov = (view: DataView, moov: Box): Option.Option<ReadonlyArr
   }
 
   const timescale = timescaleOf(view, mdhd);
-  const shift = editShift(view, trak, timescaleOf(view, mvhd), timescale);
+  const edit = editOf(view, trak, timescaleOf(view, mvhd), timescale);
   const decode = decodeTimes(view, stts);
 
-  if (timescale === 0 || shift === undefined || decode === undefined || decode.length === 0) {
+  if (timescale === 0 || edit === undefined || decode === undefined || decode.length === 0) {
     return Option.none();
   }
 
   const offsets = compositionOffsets(view, child(view, stbl, "ctts"), decode.length);
+  const presented = decode.map((time, index) => time + (offsets[index] ?? 0));
+  const { mediaStart } = edit;
+  const hidesPictures = mediaStart !== undefined && presented.some((time) => time < mediaStart);
+
+  // ffmpeg's demuxer moves the first picture it shows to 0, so an edit that starts between two
+  // pictures, as a trim off a frame boundary writes, starts presenting at the later one.
+  const firstShown =
+    mediaStart === undefined
+      ? undefined
+      : presented.reduce<number | undefined>(
+          (earliest, time) =>
+            time >= mediaStart && (earliest === undefined || time < earliest) ? time : earliest,
+          undefined,
+        );
+
+  const shift =
+    edit.shift -
+    (mediaStart === undefined || firstShown === undefined ? 0 : firstShown - mediaStart) /
+      timescale;
+
   const sync = syncSamples(view, child(view, stbl, "stss")) ?? decode.map((_, index) => index + 1);
 
   const times = sync
-    .map((number) => decode[number - 1])
-    .flatMap((time, index) => {
-      const sample = sync[index] ?? 0;
+    .flatMap((number) => {
+      const time = presented[number - 1];
 
-      return time === undefined ? [] : [(time + (offsets[sample - 1] ?? 0)) / timescale + shift];
+      return time === undefined ? [] : [time / timescale + shift];
     })
     .toSorted((left, right) => left - right);
 
-  return times.length === 0 ? Option.none() : Option.some(times);
+  return times.length === 0 ? Option.none() : Option.some({ times, hidesPictures });
 };
 
 /**
- * Keyframe times in seconds of an MP4 or QuickTime file of `size` bytes, read through `read`;
- * none when the file has no usable sample tables.
+ * The keyframes of an MP4 or QuickTime file of `size` bytes, read through `read`; none when the
+ * file has no usable sample tables.
  */
 export const readMp4Keyframes = Effect.fnUntraced(function* <E>(read: ReadAt<E>, size: number) {
   let position = 0;
@@ -235,21 +278,20 @@ export const readMp4Keyframes = Effect.fnUntraced(function* <E>(read: ReadAt<E>,
   for (let step = 0; step < MAX_TOP_LEVEL_BOXES && position + 8 <= size; step += 1) {
     const head = yield* read(position, HEADER_BYTES);
 
-    if (head.byteLength < 8) return Option.none<ReadonlyArray<number>>();
+    if (head.byteLength < 8) return Option.none<Mp4Keyframes>();
     const view = new DataView(head.buffer, head.byteOffset, head.byteLength);
     const size32 = uint32(view, 0);
     const wide = size32 === 1 && head.byteLength >= 16;
     const boxSize = wide ? uint64(view, 8) : size32 === 0 ? size - position : size32;
     const headerSize = wide ? 16 : 8;
 
-    if (boxSize < headerSize || (size32 === 1 && !wide))
-      return Option.none<ReadonlyArray<number>>();
+    if (boxSize < headerSize || (size32 === 1 && !wide)) return Option.none<Mp4Keyframes>();
 
     if (typeAt(head, 4) === "moov") {
-      if (boxSize > MAX_MOOV_BYTES) return Option.none<ReadonlyArray<number>>();
+      if (boxSize > MAX_MOOV_BYTES) return Option.none<Mp4Keyframes>();
       const bytes = yield* read(position, boxSize);
 
-      if (bytes.byteLength < boxSize) return Option.none<ReadonlyArray<number>>();
+      if (bytes.byteLength < boxSize) return Option.none<Mp4Keyframes>();
 
       // A box pointing past its parent makes DataView throw; such a file has no usable index.
       return Option.flatten(
@@ -263,5 +305,5 @@ export const readMp4Keyframes = Effect.fnUntraced(function* <E>(read: ReadAt<E>,
     position += boxSize;
   }
 
-  return Option.none<ReadonlyArray<number>>();
+  return Option.none<Mp4Keyframes>();
 });

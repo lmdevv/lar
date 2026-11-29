@@ -13,7 +13,7 @@ import { useCSSVariable } from "uniwind";
 import { usePlayList } from "@/components/browse/play";
 import { useRecentSearches } from "@/components/browse/recent-searches-store";
 import { useFocusOnRequest, useOnSearchActivate } from "@/components/browse/search-activation";
-import { AlbumRow, ArtistRow, TrackRow, openAlbum, openArtist } from "@/components/browse/rows";
+import { AlbumRow, ArtistRow, TrackRow } from "@/components/browse/rows";
 import { ShowSidebarButton } from "@/components/shell/top-buttons";
 import { useSidebarControl } from "@/components/shell/sidebar-control";
 import { OfflineNotice, OfflineState } from "@/components/states/offline-notice";
@@ -182,26 +182,15 @@ export default function Search() {
     playFrom(songIds, index);
   };
 
-  const openAlbumResult = (album: AlbumCard) => {
-    remember(recentAlbum(album));
-    openAlbum(album);
-  };
+  // An album or artist row opens its page itself, from a tap or its preview; these run first.
+  const openAlbumResult = (album: AlbumCard) => remember(recentAlbum(album));
 
-  const openArtistResult = (artist: ArtistCard) => {
-    remember(recentArtist(artist));
-    openArtist(artist);
-  };
+  const openArtistResult = (artist: ArtistCard) => remember(recentArtist(artist));
 
   const openRecent = (item: RecentItem) => {
     remember(item);
 
-    if (item.kind === "track") {
-      playFrom([item.id], 0);
-    } else if (item.kind === "album") {
-      openAlbum(item);
-    } else {
-      openArtist(item);
-    }
+    if (item.kind === "track") playFrom([item.id], 0);
   };
 
   const renderRow = (row: PageRow) => {
@@ -248,7 +237,7 @@ export default function Search() {
     }
 
     if (row.kind === "album") {
-      return <AlbumRow album={row.album} onPress={() => openAlbumResult(row.album)} />;
+      return <AlbumRow album={row.album} beforeOpen={() => openAlbumResult(row.album)} />;
     }
 
     if (row.kind === "artist") {
@@ -355,7 +344,7 @@ function TopResultRow({
   if (top.kind === "artist") return <ArtistResult artist={top.artist} top onOpen={onArtist} />;
 
   if (top.kind === "album")
-    return <AlbumRow album={top.album} onPress={() => onAlbum(top.album)} />;
+    return <AlbumRow album={top.album} beforeOpen={() => onAlbum(top.album)} />;
 
   return (
     <TrackRow
@@ -383,7 +372,7 @@ function ArtistResult({
     <ArtistRow
       artist={artist}
       subtitle={top ? `Artist · ${summary}` : summary}
-      onPress={() => onOpen(artist)}
+      beforeOpen={() => onOpen(artist)}
     />
   );
 }
@@ -404,10 +393,10 @@ function RecentRow({
   }
 
   if (item.kind === "album") {
-    return <AlbumRow album={item} onPress={() => onOpen(item)} />;
+    return <AlbumRow album={item} beforeOpen={() => onOpen(item)} />;
   }
 
-  return <ArtistRow artist={item} subtitle={artistSummary(item)} onPress={() => onOpen(item)} />;
+  return <ArtistRow artist={item} subtitle={artistSummary(item)} beforeOpen={() => onOpen(item)} />;
 }
 
 function NoResults({ query, onEdit }: { readonly query: string; readonly onEdit: () => void }) {

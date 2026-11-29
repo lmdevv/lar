@@ -20,7 +20,8 @@ import { useHandedCard } from "@/components/browse/handoff";
 import { ListPage } from "@/components/browse/list-page";
 import { usePlayList } from "@/components/browse/play";
 import { PlayShuffle } from "@/components/browse/play-shuffle";
-import { openSongActions } from "@/components/browse/rows";
+import { openSongActions, useSongRowMenu } from "@/components/browse/rows";
+import { artistOpsOf } from "@/lib/row-ops";
 import { MenuButton } from "@/components/playback/menu-button";
 import { ContentUnavailable } from "@/components/states/content-unavailable";
 import { Artwork } from "@/components/ui/artwork";
@@ -29,6 +30,7 @@ import { RowMore } from "@/components/ui/row";
 import { SectionHeader } from "@/components/ui/section-header";
 import { Text } from "@/components/ui/text";
 import { useScreenOpenMark } from "@/lib/app-events";
+import { artistMenu } from "@/lib/row-actions";
 import { clearOf } from "@/lib/color";
 import { detailStateOf } from "@/lib/detail-state";
 import { pageContent } from "@/lib/handoff";
@@ -179,6 +181,7 @@ function TopSong({
   readonly onPress: () => void;
 }) {
   const subtitle = artistSongLine(track, artistId, year);
+  const menu = useSongRowMenu(track);
 
   return (
     <View className="h-row-touch flex-row items-center gap-3 px-page">
@@ -186,31 +189,35 @@ function TopSong({
         accessibilityRole="button"
         accessibilityLabel={`${String(rank)}. ${track.title}, ${subtitle}`}
         onPress={onPress}
-        onLongPress={() => openSongActions(track)}
-        className="h-full min-w-0 flex-1 flex-row items-center gap-3 active:opacity-60"
+        onPressIn={menu.onPressIn}
+        className="h-full min-w-0 flex-1 active:opacity-60"
       >
-        <Text variant="label" tone="muted" className="w-mobile-edge text-center">
-          {String(rank)}
-        </Text>
-        <Artwork
-          url={track.artUrl}
-          recyclingKey={track.id}
-          className="size-hit-target shrink-0 rounded-sm"
-        />
-        <View
-          className={`h-full min-w-0 flex-1 justify-center ${last ? "" : "border-b border-border"}`}
-        >
-          <Text
-            variant={active ? "bodyStrong" : "bodyMedium"}
-            tone={active ? "accent" : "default"}
-            numberOfLines={1}
-          >
-            {track.title}
-          </Text>
-          <Text variant="secondary" tone="muted" numberOfLines={1}>
-            {subtitle}
-          </Text>
-        </View>
+        {menu.menuAround(
+          <View className="h-full flex-row items-center gap-3">
+            <Text variant="label" tone="muted" className="w-mobile-edge text-center">
+              {String(rank)}
+            </Text>
+            <Artwork
+              url={track.artUrl}
+              recyclingKey={track.id}
+              className="size-hit-target shrink-0 rounded-sm"
+            />
+            <View
+              className={`h-full min-w-0 flex-1 justify-center ${last ? "" : "border-b border-border"}`}
+            >
+              <Text
+                variant={active ? "bodyStrong" : "bodyMedium"}
+                tone={active ? "accent" : "default"}
+                numberOfLines={1}
+              >
+                {track.title}
+              </Text>
+              <Text variant="secondary" tone="muted" numberOfLines={1}>
+                {subtitle}
+              </Text>
+            </View>
+          </View>,
+        )}
       </Pressable>
       <View className={`h-full w-8 justify-center ${last ? "" : "border-b border-border"}`}>
         <RowMore label={`More, ${track.title}`} onPress={() => openSongActions(track)} />
@@ -303,6 +310,7 @@ function Artist({ artistId }: { readonly artistId: ArtistId }) {
   const tracks = detail?.topTracks ?? [];
   const more = detail !== undefined && hasMoreSongs(detail.artist, tracks);
   const trackIds = tracks.map((track) => track.id);
+  const artistOps = artistOpsOf({ playNext, playAll }, trackIds);
 
   const years = new Map<AlbumId, number | null>(
     (detail?.albums ?? []).map((album) => [album.id, album.year]),
@@ -314,20 +322,14 @@ function Artist({ artistId }: { readonly artistId: ArtistId }) {
     if (next !== collapsed) setCollapsed(next);
   };
 
-  const menu =
-    trackIds.length === 0 ? null : (
-      <MenuButton
-        label="More"
-        items={[
-          {
-            title: "Play next",
-            icon: "text.line.first.and.arrowtriangle.forward",
-            onPress: () => void playNext(trackIds),
-          },
-          { title: "Shuffle", icon: "shuffle", onPress: () => playAll(trackIds, true) },
-        ]}
-      />
-    );
+  // The page's More shows once the artist has songs to act on, as it did before rows had menus.
+  const menuItems = artistMenu(artistOps).flatMap((entry) =>
+    entry.kind === "action" && !entry.disabled
+      ? [{ title: entry.title, icon: entry.icon, onPress: () => void entry.run() }]
+      : [],
+  );
+
+  const menu = menuItems.length === 0 ? null : <MenuButton label="More" items={menuItems} />;
 
   const play: HeroPlay =
     detail === undefined
