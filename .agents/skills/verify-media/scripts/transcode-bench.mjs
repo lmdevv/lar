@@ -539,7 +539,7 @@ const markdownTable = (header, lines) =>
 export const SUMMARY_NOTES = [
   "Means are over the SDR scenes that measured (`scenes`); `not measured` names the others, whose reasons the rows give. The HDR scene's VMAF stands apart (`HDR VMAF vs CPU tone map`): its reference is a copy of the CPU path's tone map, so on a GPU row it measures that path's tone curve against the CPU's as well as its encode.",
   "Each clip is a session's start: segments of 1, 1, 2, 2, 2 s and the rest, six keyframes in 12 s where steady playback's 4 s segments have three, so `kb/s` is a start's rate. `peak/cap` is the highest segment's rate over `-maxrate`; a 1 s segment opening with a keyframe may hold the 2 s buffer as well, up to three times the cap within the VBV.",
-  "VMAF (vmaf_v0.6.1) and SSIM are at the output's own size against the scene scaled to it; `VMAF at scene size` scores the output scaled up to the scene's own, and moves on the fast scene where VMAF at the output's size reaches the model's ceiling. `fps` is the encode's own pictures a second, `steady fps` those after the first fragment; `first s` includes the program's start-up, given per build above.",
+  "VMAF (vmaf_v0.6.1) and SSIM are at the output's own size against the scene scaled to it; `VMAF at scene size` scores the output scaled up to the scene's own, and moves on the fast scene where VMAF at the output's size reaches the model's ceiling: it decides a rate control change, and VMAF at the output's size stays as what the encode lost at its own size. `fps` is the encode's own pictures a second, `steady fps` those after the first fragment; `first s` includes the program's start-up, given per build above.",
 ];
 
 /** The summary as a Markdown table. */
