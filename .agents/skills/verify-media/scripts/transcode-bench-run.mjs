@@ -428,12 +428,27 @@ const clipsOf = () => {
       // What the cut wrote, which the picture hash does not see: its bytes and its first picture's
       // time, both of which the ffmpeg that cut it sets and the keyframes and bitrate follow.
       const fileSha = createHash("sha256").update(readFileSync(clip)).digest("hex");
+      const [width, height] = run(ffprobe9, ["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height", "-of", "csv=p=0", clip])
+        .trim()
+        .split(",")
+        .map(Number);
       const firstTime = Number(
         run(ffprobe9, ["-v", "error", "-select_streams", "v:0", "-read_intervals", "%+#16", "-show_entries", "frame=pts_time", "-of", "csv=p=0", clip]).split("\n")[0],
       );
       const decoded = spawnSync(ffmpeg9Tool, ["-v", "error", "-i", clip, "-map", "0:v:0", "-f", "null", "-"], { encoding: "utf8" });
       if (decoded.status !== 0 || decoded.stderr.trim() !== "") throw new Error(`the clip does not decode cleanly: ${decoded.stderr.trim().split("\n")[0]}`);
-      clips[scene.id] = { ...scene, path: clip, pictures: plan.pictures, seconds: plan.end - plan.start, pictureSha, fileSha, firstTime, cutBy: reader.cutBy };
+      clips[scene.id] = {
+        ...scene,
+        path: clip,
+        width,
+        height,
+        pictures: plan.pictures,
+        seconds: plan.end - plan.start,
+        pictureSha,
+        fileSha,
+        firstTime,
+        cutBy: reader.cutBy,
+      };
     } catch (error) {
       say(`${scene.id}: ${error.message}`);
       clips[scene.id] = { ...scene, failed: error.message };
@@ -741,17 +756,30 @@ const score = async (testCase, plan, clip) => {
     });
   await scorer(["-i", output, "-i", clip.path, "-filter_complex", graph(0), "-map", "[v]", "-map", "[s]", "-f", "null", "-"], limit);
   for (const shift of [-1, 1]) await scorer(["-i", output, "-i", clip.path, "-filter_complex", graph(shift), "-map", "[s]", "-f", "null", "-"], limit);
+  // VMAF at the scene's own size, the output scaled up to it, which moves where VMAF at the output's
+  // size reaches the model's ceiling (the fast scene's motion).
+  const sceneLog = `${output}.vmaf-scene.json`;
+  const atScene = Clips.scoreGraph({
+    width: plan.width,
+    height: plan.height,
+    hdr: clip.hdr,
+    rate: plan.frameRate ?? 24,
+    vmafLog: sceneLog,
+    sceneSize: { width: clip.width, height: clip.height },
+  });
+  await scorer(["-i", output, "-i", clip.path, "-filter_complex", atScene, "-map", "[v]", "-map", "[s]", "-f", "null", "-"], limit);
   const ssimOf = (shift) => Bench.parseSsim(readFileSync(ssimLog(shift), "utf8"));
   const [at, sceneBefore, sceneAfter] = [ssimOf(0), ssimOf(1), ssimOf(-1)];
   const result = {
     vmaf: Bench.parseVmaf(readFileSync(vmafLog, "utf8")),
+    vmafScene: Bench.parseVmaf(readFileSync(sceneLog, "utf8")),
     ssim: at === undefined ? undefined : { mean: at.mean, frames: at.frames },
     displaced:
       at === undefined || sceneBefore === undefined || sceneAfter === undefined
         ? undefined
         : Clips.displacedPictures({ at: at.values, sceneBefore: sceneBefore.values, sceneAfter: sceneAfter.values }),
   };
-  if (!flags.keep) for (const file of [output, vmafLog, ssimLog(-1), ssimLog(0), ssimLog(1)]) rmSync(file, { force: true });
+  if (!flags.keep) for (const file of [output, vmafLog, sceneLog, ssimLog(-1), ssimLog(0), ssimLog(1)]) rmSync(file, { force: true });
   return result;
 };
 

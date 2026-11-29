@@ -185,6 +185,24 @@ describe("scoring an output", () => {
     });
   }
 
+  test("scored at the scene's own size, an output a quarter of its pixels loses what that size lost, where at its own size it scores near the ceiling", () => {
+    const scene = join(dir, "wide-scene.mkv");
+    assert.equal(ffmpeg("-f", "lavfi", "-i", "testsrc2=s=640x360:r=24:duration=2", "-c:v", "ffv1", "-y", scene).status, 0);
+    const small = join(dir, "small.mp4");
+    assert.equal(ffmpeg("-i", scene, "-vf", "scale=320:180:flags=bicubic", "-c:v", "libx264", "-crf", "8", "-pix_fmt", "yuv420p", "-y", small).status, 0);
+    const vmafAt = (sceneSize) => {
+      const vmafLog = join(dir, `vmaf-${sceneSize === undefined ? "own" : "scene"}.json`);
+      const graph = scoreGraph({ width: 320, height: 180, hdr: false, rate: 24, vmafLog, sceneSize });
+      assert.equal(ffmpeg("-i", small, "-i", scene, "-filter_complex", graph, "-map", "[v]", "-map", "[s]", "-f", "null", "-").status, 0);
+      return parseVmaf(readFileSync(vmafLog, "utf8"));
+    };
+    const own = vmafAt(undefined);
+    const atScene = vmafAt({ width: 640, height: 360 });
+    assert.equal(atScene.frames, 48);
+    assert.ok(own.mean > 95, JSON.stringify(own));
+    assert.ok(atScene.mean < own.mean - 10, `${String(atScene.mean)} at the scene's size against ${String(own.mean)} at its own`);
+  });
+
   // A scene as long as the benchmark's (256 pictures at 24 fps, 10.667 s) whose every picture
   // differs from the next, encoded in place and with one picture dropped at a quarter, half and
   // three quarters of the way and the last repeated: every picture after the drop is displaced.

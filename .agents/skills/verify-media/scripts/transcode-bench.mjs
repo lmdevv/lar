@@ -339,6 +339,7 @@ export const COLUMNS = [
   "frames",
   "vmaf",
   "vmaf_p5",
+  "vmaf_scene",
   "ssim",
   "displaced",
   "avg_kbps",
@@ -362,6 +363,7 @@ const MEASURES = [
   "frames",
   "vmaf",
   "vmaf_p5",
+  "vmaf_scene",
   "ssim",
   "displaced",
   "avg_kbps",
@@ -385,7 +387,8 @@ const fixed = (value, digits) => (Number.isFinite(value) ? value.toFixed(digits)
  * One result row from a planned case and what its run and scoring measured. `measured` holds the
  * status, the clip's `duration`, the encode's own `encodeSeconds` and `cpu` ({ user, system }), the
  * `firstFragmentSeconds`, the `steadyFps`, `engines` (`engineTotals`), `frames`, `segments`,
- * `keys`, `vmaf`, `ssim`, `displaced` (`displacedPictures`), `sha`, and `sameBytes`; `plan` the
+ * `keys`, `vmaf`, `vmafScene` (at the scene's size), `ssim`, `displaced` (`displacedPictures`),
+ * `sha`, and `sameBytes`; `plan` the
  * chain, mode, output size, and bitrate
  * cap. A row that did not run, or failed, keeps no measure. An `ok` row missing a measure fails,
  * naming it: the GPU engine time on a GPU path (unless the driver counts cycles), and every other
@@ -416,6 +419,7 @@ export const resultRow = (testCase, plan, measured) => {
     frames: measured.frames === undefined ? "" : String(measured.frames),
     vmaf: fixed(measured.vmaf?.mean, 2),
     vmaf_p5: fixed(measured.vmaf?.p5, 2),
+    vmaf_scene: fixed(measured.vmafScene?.mean, 2),
     ssim: fixed(measured.ssim?.mean, 4),
     displaced: measured.displaced === undefined ? "" : String(measured.displaced),
     avg_kbps: fixed(total === undefined ? Number.NaN : (total * 8) / duration / 1000, 0),
@@ -484,6 +488,7 @@ const figures = (rows, scenes) => {
   return {
     vmaf: mean(column("vmaf")),
     worstVmaf: ok.length === 0 ? Number.NaN : Math.min(...column("vmaf")),
+    vmafScene: mean(column("vmaf_scene")),
     ssim: mean(column("ssim")),
     kbps: mean(column("avg_kbps")),
     peakCap: ok.length === 0 ? Number.NaN : Math.max(...column("peak_cap")),
@@ -534,13 +539,13 @@ const markdownTable = (header, lines) =>
 export const SUMMARY_NOTES = [
   "Means are over the SDR scenes that measured (`scenes`); `not measured` names the others, whose reasons the rows give. The HDR scene's VMAF stands apart (`HDR VMAF vs CPU tone map`): its reference is a copy of the CPU path's tone map, so on a GPU row it measures that path's tone curve against the CPU's as well as its encode.",
   "Each clip is a session's start: segments of 1, 1, 2, 2, 2 s and the rest, six keyframes in 12 s where steady playback's 4 s segments have three, so `kb/s` is a start's rate. `peak/cap` is the highest segment's rate over `-maxrate`; a 1 s segment opening with a keyframe may hold the 2 s buffer as well, up to three times the cap within the VBV.",
-  "VMAF (vmaf_v0.6.1) and SSIM are at the output's own size against the scene scaled to it. `fps` is the encode's own pictures a second, `steady fps` those after the first fragment; `first s` includes the program's start-up, given per build above.",
+  "VMAF (vmaf_v0.6.1) and SSIM are at the output's own size against the scene scaled to it; `VMAF at scene size` scores the output scaled up to the scene's own, and moves on the fast scene where VMAF at the output's size reaches the model's ceiling. `fps` is the encode's own pictures a second, `steady fps` those after the first fragment; `first s` includes the program's start-up, given per build above.",
 ];
 
 /** The summary as a Markdown table. */
 export const summaryMarkdown = (rows) =>
   markdownTable(
-    ["build", "path", "codec", "size", "scenes", "VMAF", "worst", "SSIM", "kb/s", "peak/cap", "keys", "first s", "fps", "steady fps", "CPU s/s", "video s/s", "HDR VMAF vs CPU tone map", "not measured"],
+    ["build", "path", "codec", "size", "scenes", "VMAF", "worst", "VMAF at scene size", "SSIM", "kb/s", "peak/cap", "keys", "first s", "fps", "steady fps", "CPU s/s", "video s/s", "HDR VMAF vs CPU tone map", "not measured"],
     summarize(rows).map((line) => [
       line.build,
       line.path,
@@ -549,6 +554,7 @@ export const summaryMarkdown = (rows) =>
       line.scenes === line.of ? String(line.scenes) : `${line.scenes} of ${line.of}`,
       fixed(line.vmaf, 1),
       fixed(line.worstVmaf, 1),
+      fixed(line.vmafScene, 1),
       fixed(line.ssim, 4),
       fixed(line.kbps, 0),
       fixed(line.peakCap, 2),
@@ -635,6 +641,7 @@ export const compareMarkdown = (beforeRows, afterRows) => {
         String(common.length),
         change(was.vmaf, is.vmaf, 1),
         change(was.worstVmaf, is.worstVmaf, 1),
+        change(was.vmafScene, is.vmafScene, 1),
         change(was.kbps, is.kbps, 0),
         percent(was.kbps, is.kbps),
         change(was.peakCap, is.peakCap, 2),
@@ -655,7 +662,7 @@ export const compareMarkdown = (beforeRows, afterRows) => {
   ];
   return [
     markdownTable(
-      ["build", "path", "codec", "size", "scenes", "VMAF", "worst", "kb/s", "Δ kb/s", "peak/cap", "keys", "first s", "fps", "Δ fps", "CPU s/s", "HDR VMAF vs CPU tone map", "changed", "left out"],
+      ["build", "path", "codec", "size", "scenes", "VMAF", "worst", "VMAF at scene size", "kb/s", "Δ kb/s", "peak/cap", "keys", "first s", "fps", "Δ fps", "CPU s/s", "HDR VMAF vs CPU tone map", "changed", "left out"],
       lines,
     ),
     ...unmatched.map((line) => `- ${line}`),

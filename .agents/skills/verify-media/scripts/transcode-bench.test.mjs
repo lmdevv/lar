@@ -216,6 +216,7 @@ describe("rows", () => {
     ],
     keys: { planned: 6, keyed: 6, late: 0, missing: [], extra: 0 },
     vmaf: { mean: 91.234, p5: 85.5, min: 80, frames: 288 },
+    vmafScene: { mean: 88.5, p5: 80, min: 75, frames: 288 },
     ssim: { mean: 0.98765, frames: 288 },
     displaced: 0,
     sha: "abc",
@@ -285,7 +286,7 @@ describe("rows", () => {
     const before = rowsOf();
     // The hard scene failed after: nothing either run measured changed, and it reads so.
     const lost = compareMarkdown(before, rowsOf({ fast: { status: "failed: the output holds 287 pictures of the scene's 288" } }));
-    assert.match(lost, /\| 9 \| qsv \| hevc \| 720 \| 1 \| 96\.0 → 96\.0 \| 96\.0 → 96\.0 \| 3000 → 3000 \| \+0 % \|.*\| fast \(after\) \|$/m);
+    assert.match(lost, /\| 9 \| qsv \| hevc \| 720 \| 1 \| 96\.0 → 96\.0 \| 96\.0 → 96\.0 \| 88\.5 → 88\.5 \| 3000 → 3000 \| \+0 % \|.*\| fast \(after\) \|$/m);
     // The after run planned the CPU chain on the Quick Sync path: a failure, not a gain.
     const cpuChain = { chain: "decode.cpu scale.cpu encode.cpu.hevc" };
     const fellBack = ["static", "fast", "hdr"].map((scene) => resultRow({ ...testCase, scene }, { ...plan, ...cpuChain }, { status: `not-on-path: ${cpuChain.chain}`, duration: 12 }));

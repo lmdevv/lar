@@ -235,7 +235,13 @@ from a checkout, runs the service's ffmpeg arguments on this machine, and scores
   from the ffmpeg-full 9 above, since the image's build has no libvmaf; the run stops before any
   encode if the scorer lacks a filter it needs. Each output is compared at its own size with its
   scene scaled to that size (bicubic), so a score measures what the encode lost at that size, and
-  the path's scaler; a 480-line score is not what a 1080p screen would show. Both are put on one
+  the path's scaler; a 480-line score is not what a 1080p screen would show. A third pass scores
+  the output scaled up (bicubic) to the scene's own size (`vmaf_scene`, `VMAF at scene size`), as
+  a screen the scene's size shows it. At the output's size VMAF reaches the model's ceiling on the
+  fast scene: CPU H.264 at 480 lines scores 99.97 and 99.95 at 1260 and 1013 kb/s, where at the
+  scene's size it scores 99.4 and 97.0 (85.4 at 616 kb/s; SSIM 0.977, 0.972, 0.957). That is the
+  bar a rate control change is compared by, with SSIM: VMAF at the output's size alone cannot show
+  what a lower rate costs the hardest scene. Both are put on one
   time base and restamped by place (`scoreGraph`): stamped on their own time bases, the two round
   the same place to different ticks, and libvmaf and ssim, which pair by time, compare some
   pictures with a neighbour. The pairing is then checked picture by picture: a picture whose SSIM

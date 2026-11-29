@@ -151,23 +151,27 @@ export const filterValue = (value) => `'${String(value).replaceAll("'", "'\\''")
 export const restamp = (rate) => `settb=1/1000000,setpts=round(N*1000000/${rate})`;
 
 /**
- * The scorer's graph: the output (input 0) and the scene (input 1), scaled to the output's size
- * (bicubic), tone-mapped as the CPU path maps HDR for an HDR scene, both as 8-bit 4:2:0 and
- * restamped by place; libvmaf (`vmaf_v0.6.1`) and ssim on the same pairs, each writing its log.
- * `shift` drops that many pictures from the start of the output (positive) or the scene
- * (negative), as the pairing check compares neighbours.
+ * The scorer's graph: the output (input 0) and the scene (input 1), the scene scaled to the
+ * output's size (bicubic), tone-mapped as the CPU path maps HDR for an HDR scene, both as 8-bit
+ * 4:2:0 and restamped by place; libvmaf (`vmaf_v0.6.1`) and ssim on the same pairs, each writing
+ * its log (none where its log is not named). With `sceneSize`, both are compared at the scene's own
+ * size instead, the output scaled up to it (bicubic), as a screen the scene's size shows it. `shift`
+ * drops that many pictures from the start of the output (positive) or the scene (negative), as the
+ * pairing check compares neighbours.
  */
-export const scoreGraph = ({ width, height, hdr, rate, vmafLog, ssimLog, shift = 0, frames }) => {
+export const scoreGraph = ({ width, height, hdr, rate, vmafLog, ssimLog, shift = 0, frames, sceneSize }) => {
+  const size = sceneSize ?? { width, height };
   const drop = (count) => (count > 0 ? `trim=start_frame=${count},` : "");
   const limit = frames === undefined ? "" : `trim=end_frame=${frames},`;
   const reference = [
-    `scale=${width}:${height}:flags=bicubic`,
+    `scale=${size.width}:${size.height}:flags=bicubic`,
     ...(hdr
       ? ["zscale=t=linear:npl=100", "format=gbrpf32le", "zscale=p=bt709", "tonemap=tonemap=hable:desat=0", "zscale=t=bt709:m=bt709:r=tv"]
       : []),
     "format=yuv420p",
   ].join(",");
-  const output = `[0:v]format=yuv420p,${drop(shift)}${restamp(rate)},${limit}split[d1][d2]`;
+  const upscale = sceneSize === undefined ? "" : `scale=${size.width}:${size.height}:flags=bicubic,`;
+  const output = `[0:v]${upscale}format=yuv420p,${drop(shift)}${restamp(rate)},${limit}split[d1][d2]`;
   const scene = `[1:v]${reference},${drop(-shift)}${restamp(rate)},${limit}split[r1][r2]`;
   return [
     output,
@@ -176,7 +180,7 @@ export const scoreGraph = ({ width, height, hdr, rate, vmafLog, ssimLog, shift =
       ? "[d1]nullsink"
       : `[d1][r1]libvmaf=model=version=vmaf_v0.6.1:n_threads=4:log_fmt=json:log_path=${filterValue(vmafLog)}[v]`,
     ...(vmafLog === undefined ? ["[r1]nullsink"] : []),
-    `[d2][r2]ssim=stats_file=${filterValue(ssimLog)}[s]`,
+    ssimLog === undefined ? "[d2][r2]ssim[s]" : `[d2][r2]ssim=stats_file=${filterValue(ssimLog)}[s]`,
   ].join(";");
 };
 
