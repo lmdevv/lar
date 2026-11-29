@@ -1,12 +1,12 @@
-import { Brand, Context, Effect, Layer, Predicate, Redacted } from "effect";
+import { Brand, Context, Deferred, Effect, Layer, Predicate, Redacted, Schedule } from "effect";
 import type { Scope } from "effect";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { Forbidden, Unauthenticated } from "@media/contracts/errors";
 
 import { TransportError } from "../sdk-errors";
 import * as FakeConvex from "../testing/fake-convex";
-import { jwtExpiringAt, Reply } from "../testing/fake-convex";
+import { jwtExpiringAt, jwtIssuedAt, Reply } from "../testing/fake-convex";
 import * as TokenStorage from "../token-storage";
 import * as Platform from "./platform";
 import { createPlatform } from "./promise";
@@ -471,6 +471,81 @@ describe("Platform", () => {
 });
 
 describe("createPlatform", () => {
+  it("shows a query's answer once when the server runs it again for a refreshed token", async () => {
+    const refresh = Deferred.makeUnsafe<void>();
+
+    const answered = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const fake = yield* FakeConvex.make;
+
+          // Convex confirms the token a connection starts with, then fetches a fresh one at once;
+          // this server answers that refresh only once the query has answered.
+          yield* fake.handle("auth:signIn", (request) =>
+            Predicate.hasProperty(request.args, "refreshToken")
+              ? Effect.as(
+                  Deferred.await(refresh),
+                  Reply.Success({
+                    value: {
+                      tokens: {
+                        token: jwtIssuedAt(Date.now() + 60_000, 3600, "user-1|session-1"),
+                        refreshToken: "refresh-2",
+                      },
+                    },
+                  }),
+                )
+              : Effect.succeed(signedIn),
+          );
+          yield* fake.reply("core/server:info", Reply.Success({ value: SERVER }));
+
+          const platform = createPlatform({
+            url: fake.url,
+            signInUrl: fake.signInUrl,
+            connection: "websocket",
+          });
+
+          const { states, stop } = yield* Effect.promise(async () => {
+            await platform.session.signInWithPassword({ username: "ada", password: "secret" });
+
+            const watch = platform.core.server.info.watch();
+            const shown = [watch.getSnapshot()];
+            const leave = watch.subscribe(() => shown.push(watch.getSnapshot()));
+
+            await vi.waitFor(() => expect(watch.getSnapshot().status).toBe("success"));
+
+            return { states: shown, stop: leave };
+          });
+
+          yield* Deferred.succeed(refresh, undefined);
+
+          // The server runs the query again as the fresh token's identity, answering the same.
+          const ran = yield* fake.requestsTo("core/server:info").pipe(
+            Effect.repeat({
+              schedule: Schedule.spaced("20 millis"),
+              until: (requests) => requests.length >= 2,
+            }),
+          );
+
+          yield* Effect.sleep("200 millis");
+          stop();
+          yield* Effect.promise(() => platform.dispose());
+
+          return {
+            seen: states.filter((state) => state.status !== "loading"),
+            accepted: (yield* fake.acceptedTokens).length,
+            ran: ran.length,
+          };
+        }),
+      ),
+    );
+
+    expect(answered).toStrictEqual({
+      seen: [{ status: "success", data: SERVER }],
+      accepted: 2,
+      ran: 2,
+    });
+  }, 20_000);
+
   it("runs commands as Promise methods that reject with tagged errors", async () => {
     const answer = await Effect.runPromise(
       Effect.scoped(

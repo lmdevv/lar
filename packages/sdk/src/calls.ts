@@ -1,4 +1,5 @@
 import { InvalidArgs } from "@media/contracts/errors";
+import type { Value } from "convex/values";
 import { Effect, Option, Schema, SchemaIssue, Stream } from "effect";
 
 import type * as Auth from "./auth";
@@ -34,7 +35,7 @@ export const encodeArgs = <A>(
 export const decodeResult = <A>(
   operation: string,
   schema: Schema.Codec<A, unknown>,
-  raw: Schema.Json,
+  raw: Value,
 ): Effect.Effect<A, ProtocolError> =>
   Schema.decodeEffect(schema)(raw).pipe(
     Effect.mapError(

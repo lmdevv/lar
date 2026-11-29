@@ -694,7 +694,12 @@ Old movies' Convex project, its SDK client, and its command registry were delete
 
 - `@media/sdk` runs the platform client on one transport: the WebSocket `ConvexClient` for apps
   and `ConvexHttpClient` for short-lived processes, whose subscriptions poll. Functions are called
-  by path with `makeFunctionReference`.
+  by path with `makeFunctionReference`. A subscription passes on a result only when it differs
+  from the one before: Convex runs every query again for each fresh token, which it fetches as
+  soon as the server confirms the first one and again before each expires, and reports the same
+  result as a change. The comparison fails closed: arrays and plain objects compare by contents,
+  other values with `Object.is`, and bytes or any other object only as the same reference, so a
+  value it does not understand reads as a change.
 - The SDK avoids Effect modules marked unstable, which the repo's lint rejects: media service
   requests use the platform `fetch`.
 - Sign-in and token refresh go through a private `ConvexHttpClient`: the WebSocket client waits
