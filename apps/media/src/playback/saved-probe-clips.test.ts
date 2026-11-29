@@ -186,13 +186,18 @@ describe.skipIf(!hasFfmpeg)("saved probe clips", () => {
             yield* fs.writeFileString(path.join(dataDir, "libplacebo-shaders.cache"), "old");
           });
 
-          /** What the folder holds besides clips under this build's recipes. */
+          /**
+           * What the folder holds besides clips under this build's recipes, finished or being
+           * written: the first service's warmup still makes clips while the second is asked.
+           */
           const leftOver = Effect.gen(function* () {
             const names = yield* fs.readDirectory(clips);
             const cache = yield* fs.exists(path.join(dataDir, "libplacebo-shaders.cache"));
 
             return [
-              ...names.filter((name) => !/-[0-9a-f]{16}\.mkv$/.test(name)),
+              ...names.filter(
+                (name) => !/-[0-9a-f]{16}\.mkv$/.test(name) && !name.endsWith(".part.mkv"),
+              ),
               ...(cache ? ["libplacebo-shaders.cache"] : []),
             ];
           });
