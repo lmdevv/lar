@@ -8,6 +8,7 @@
 import { normalizeServerUrl } from "@media/mobile-core/server";
 
 import { sameServer } from "./server";
+import type { SettledPhase } from "./session-phase";
 
 /** Which entry screen a link opens. */
 type EntryKind = "invite" | "reset";
@@ -90,3 +91,33 @@ export const entryPath = (link: EntryLink): string =>
 
 export const linkIsFor = (link: EntryLink, mediaUrl: string): boolean =>
   link.server === null || sameServer(link.server, mediaUrl);
+
+/**
+ * What a waiting link does on the screens of `phase`, null before the server first answers:
+ *
+ * - `open`: signed out, it opens its screen.
+ * - `alreadySignedIn`: someone is signed in, so it is dropped with a word why.
+ * - `drop`: a server with nobody on it yet, or none, has nothing for it to open.
+ * - `wait`: the server has not said who is signed in. A saved answer is not the server's, so the
+ *   link waits for it, as it does while the server is unreachable or the downloads stand in.
+ * - `unanswered`: it has waited as long as it may (`waitedOut`) without the server's answer, so it
+ *   is dropped with a word.
+ */
+export type EntryLinkStep = "open" | "alreadySignedIn" | "drop" | "wait" | "unanswered";
+
+export const entryLinkStep = (phase: SettledPhase | null, waitedOut: boolean): EntryLinkStep => {
+  const unheard = waitedOut ? "unanswered" : "wait";
+
+  if (phase === null) return unheard;
+
+  if (phase.kind === "signedOut") return "open";
+
+  if (phase.kind === "ready") return phase.saved ? unheard : "alreadySignedIn";
+
+  if (phase.kind === "needsLibrary" || phase.kind === "scanning") return "alreadySignedIn";
+
+  if (phase.kind === "needsOwner" || phase.kind === "disconnected") return "drop";
+
+  // Unreachable, or offline on the downloads: the server has not answered.
+  return unheard;
+};

@@ -13,7 +13,7 @@ import {
 import type { ReactNode } from "react";
 import { Alert } from "react-native";
 
-import { entryPath, linkIsFor, parseEntryLink } from "@/lib/entry-link";
+import { entryLinkStep, entryPath, linkIsFor, parseEntryLink } from "@/lib/entry-link";
 import type { EntryLink } from "@/lib/entry-link";
 import { describeConnectFailure, discoverServer } from "@media/mobile-core/server";
 import type { ServerConnection } from "@media/mobile-core/server";
@@ -153,13 +153,30 @@ const SIGNED_IN = {
 } as const satisfies Record<EntryLink["kind"], string>;
 
 /**
- * Opens the waiting link once the connected server shows its signed-out screens. Someone signed in is told why
- * nothing opened, and a server with nobody on it yet has no invites or resets to open.
+ * How long a link waits for the server to say who is signed in: as long as a launch waits before
+ * calling the server unreachable.
  */
-export function OpenEntryLink({ phase }: { readonly phase: SettledPhase["kind"] }) {
+const LINK_WAIT_MS = 8000;
+
+/**
+ * Opens the waiting link by what the server says (`entryLinkStep`): on its signed-out screens, or
+ * not at all for someone signed in, who is told why. A saved answer is not the server's, so the
+ * link waits for it, at most `LINK_WAIT_MS`, then says the server isn't answering.
+ */
+export function OpenEntryLink({ phase }: { readonly phase: SettledPhase | null }) {
   const { held, drop } = usePendingLink();
   const { mediaUrl } = useConnection();
   const pathname = usePathname();
+  const [waitedOut, setWaitedOut] = useState<HeldLink | null>(null);
+  const waits = held !== null && entryLinkStep(phase, false) === "wait";
+
+  useEffect(() => {
+    if (!waits) return undefined;
+
+    const timer = setTimeout(() => setWaitedOut(held), LINK_WAIT_MS);
+
+    return () => clearTimeout(timer);
+  }, [waits, held]);
 
   useEffect(() => {
     if (held === null) return;
@@ -171,35 +188,37 @@ export function OpenEntryLink({ phase }: { readonly phase: SettledPhase["kind"] 
       return;
     }
 
-    switch (phase) {
-      case "signedOut": {
-        const path = entryPath(link);
-
+    switch (entryLinkStep(phase, waitedOut === held)) {
+      case "open": {
         if (pathname === "/") return;
 
         drop();
-        router.push(path);
+        router.push(entryPath(link));
 
         return;
       }
 
-      case "ready":
-      case "needsLibrary":
-      case "scanning":
+      case "alreadySignedIn":
         drop();
         Alert.alert("Already signed in", SIGNED_IN[link.kind]);
 
         return;
-      case "needsOwner":
-      case "disconnected":
+      case "drop":
         drop();
 
         return;
-      case "unreachable":
-      case "offline":
+      case "unanswered":
+        drop();
+        Alert.alert(
+          "Can’t open this link",
+          `${displayHost(mediaUrl)} isn’t answering. Open the link again once it’s back.`,
+        );
+
+        return;
+      case "wait":
         return;
     }
-  }, [held, phase, mediaUrl, drop, pathname]);
+  }, [held, phase, waitedOut, mediaUrl, drop, pathname]);
 
   return null;
 }
