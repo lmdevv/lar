@@ -2,9 +2,10 @@
  * The capability service: what this ffmpeg build does on this machine, found through real ffmpeg
  * and kept in memory for the life of the process (ADS-388). At start, in the background, it reads
  * the build's listings and each configured GPU device's identity, then probes every generated-clip
- * variant of that device's rows, one at a time at the lowest CPU priority. A negotiation probes
- * the unknown keys its cheapest chain would use under one budget, ahead of that warmup, real
- * sources where no clip stands in, and then plans once from a snapshot. After a failed run it
+ * variant of that device's rows, one at a time at the lowest CPU priority. A negotiation waits for
+ * the build's listings under a bound of their own, then probes the unknown keys its cheapest chain
+ * would use under one budget, ahead of that warmup, real sources where no clip stands in, and then
+ * plans once from a snapshot. After a failed run it
  * re-probes the suspects: a reproduced failure quarantines that one key; a run ffmpeg ended by its
  * own decision whose suspects its probes run past keeps that source from those GPU rows for a day;
  * a crash signal that nothing reproduces, and running out of time, decide nothing. The failed
@@ -147,6 +148,17 @@ export const ProbeTimeout = Context.Reference<Duration.Duration>(
 export const NegotiationBudget = Context.Reference<Duration.Duration>(
   "@media/server/TranscodeCapabilities/NegotiationBudget",
   { defaultValue: () => Duration.seconds(3) },
+);
+
+/**
+ * How long a negotiation waits for the build's listings, which prove the CPU's rows: the chain any
+ * source can be encoded with. It is a bound of its own, outside `NegotiationBudget`, so a machine
+ * slow enough that the listings outlast the probe budget still offers the CPU chain at its first
+ * negotiation, and the budget then counts from when they answered.
+ */
+export const ListingWait = Context.Reference<Duration.Duration>(
+  "@media/server/TranscodeCapabilities/ListingWait",
+  { defaultValue: () => Duration.seconds(20) },
 );
 
 /** How long a diagnosis re-probes a failed run's suspects, in all, before the rest stay undecided. */
@@ -421,6 +433,7 @@ const make = Effect.gen(function* () {
   const path = yield* Path.Path;
   const probeTimeout = yield* ProbeTimeout;
   const budget = yield* NegotiationBudget;
+  const listingWait = yield* ListingWait;
   const diagnosisBudget = yield* DiagnosisBudget;
   const scope = yield* Effect.scope;
   const inventory = yield* Ref.make(Inventory.empty);
@@ -1091,11 +1104,13 @@ const make = Effect.gen(function* () {
   });
 
   const resolve = Effect.fn("TranscodeCapabilities.resolve")(function* (request: Request) {
+    // The listings and device identities run in the service's scope. The listings get their own
+    // wait, and the probe budget starts once they answer; a device not identified by the deadline
+    // is left out of this plan.
+    yield* knowBuild.pipe(Effect.timeoutOption(listingWait));
     const deadline = (yield* now) + Duration.toMillis(budget);
 
-    // The listings and device identities run in the service's scope; one that has not answered
-    // by the deadline leaves its device out of this plan.
-    yield* ready.pipe(Effect.timeoutOption(budget));
+    yield* Deferred.await(identified).pipe(Effect.timeoutOption(budget));
     const targets = targetsOf(request);
 
     yield* settleAll(targets);

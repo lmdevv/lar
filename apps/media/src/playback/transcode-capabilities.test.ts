@@ -1158,10 +1158,13 @@ describe.skipIf(!hasFfmpeg)("TranscodeCapabilities", () => {
           );
 
           // The clip is finished in the background and the key probed on it, however busy the
-          // machine; a pending clip left behind by the first negotiation never gets that far.
+          // machine; a pending clip left behind by the first negotiation never gets that far. The
+          // stand-in holds the clip and each of its three probe runs 4 s, and behind warmup's
+          // probes at a quarter of one core (`CPUQuota=25%`) the whole test took 62 s on a Ryzen
+          // 9 5950X, so this waits up to 120 s.
           yield* statusOf(key).pipe(
             Effect.filterOrFail((status) => status === "verified"),
-            Effect.retry({ schedule: Schedule.spaced("200 millis"), times: 200 }),
+            Effect.retry({ schedule: Schedule.spaced("200 millis"), times: 600 }),
             Effect.orDie,
           );
           const later = yield* capabilities.resolve(request(mpeg2));
@@ -1175,7 +1178,7 @@ describe.skipIf(!hasFfmpeg)("TranscodeCapabilities", () => {
           );
           assert.strictEqual(yield* runsWith(slowClip, "mpeg2-8."), 1);
         }),
-      60_000,
+      150_000,
     );
   });
 
