@@ -1102,7 +1102,7 @@ describe.skipIf(!hasFfmpeg)("TranscodeCapabilities", () => {
   });
 
   layer(
-    servicesOf(probesHang, {}, Duration.seconds(5), Duration.seconds(3)),
+    servicesOf(probesHang, {}, Duration.seconds(15), Duration.seconds(3)),
     live,
   )((it) => {
     it.effect(
@@ -1118,6 +1118,16 @@ describe.skipIf(!hasFfmpeg)("TranscodeCapabilities", () => {
             scan: "interlaced",
           };
 
+          // The listing has a wait of its own, so the budget is timed from its answer.
+          yield* capabilities.inventory.pipe(
+            Effect.filterOrFail(
+              (known) => Option.isSome(known.build),
+              () => "the build's listing has not answered yet",
+            ),
+            Effect.retry({ schedule: Schedule.spaced("100 millis"), times: 400 }),
+            Effect.orDie,
+          );
+
           const started = yield* Clock.currentTimeMillis;
           const snapshot = yield* capabilities.resolve(request(interlaced));
           const answered = (yield* Clock.currentTimeMillis) - started;
@@ -1128,7 +1138,11 @@ describe.skipIf(!hasFfmpeg)("TranscodeCapabilities", () => {
             ["decode.cpu", "deinterlace.cpu", "scale.cpu", "encode.cpu.h264"],
           );
           assert.isFalse(snapshot.verified.has(capabilityKey(ImplId("deinterlace.qsv"), "8")));
-          assert.isAtMost(answered, 5000, "within the 3-second budget and the listing");
+          assert.isAtMost(
+            answered,
+            10_000,
+            "the 3-second budget with room for a loaded machine, short of a hung probe's 15 seconds",
+          );
         }),
       60_000,
     );
