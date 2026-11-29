@@ -1,4 +1,4 @@
-import { Deferred, Effect, Option, Predicate, Schema } from "effect";
+import { Deferred, Effect, Option, Schema } from "effect";
 import type { Scope } from "effect";
 import { describe, expect, it, vi } from "vitest";
 
@@ -15,6 +15,22 @@ const ADA = "user-1|session-1";
 const GRACE = "user-2|session-2";
 
 const tokenOf = (subject: string): string => jwtIssuedAt(Date.now(), 3600, subject);
+
+/** The refresh token of `subject`'s session: renewing with it keeps that session. */
+const refreshTokenOf = (subject: string): string => `refresh-${subject}`;
+
+const decodeRenewal = Schema.decodeUnknownOption(Schema.Struct({ refreshToken: Schema.String }));
+
+/** Who a sign-in signs in: a renewal keeps its refresh token's session; any other is Grace's. */
+const signedInBy = (args: Schema.Json): string =>
+  decodeRenewal(args).pipe(
+    Option.flatMap(({ refreshToken }) =>
+      Option.fromNullishOr(
+        [ADA, GRACE].find((subject) => refreshTokenOf(subject) === refreshToken),
+      ),
+    ),
+    Option.getOrElse(() => GRACE),
+  );
 
 const SERVER_THEN = { name: "Lar", version: "0.9.0", hasOwner: true };
 
@@ -66,7 +82,10 @@ const storeHolding = (subject: string | null): KeyValueStore => {
   const items = new Map<string, string>();
 
   if (subject !== null) {
-    items.set("media.session", JSON.stringify({ token: tokenOf(subject), refreshToken: "r-1" }));
+    items.set(
+      "media.session",
+      JSON.stringify({ token: tokenOf(subject), refreshToken: refreshTokenOf(subject) }),
+    );
   }
 
   return {
@@ -175,18 +194,15 @@ const withFake = <A>(body: (fake: FakeConvex.FakeConvex) => Effect.Effect<A, nev
       Effect.gen(function* () {
         const fake = yield* FakeConvex.make;
 
-        yield* fake.handle("auth:signIn", (request) =>
-          Effect.succeed(
+        yield* fake.handle("auth:signIn", (request) => {
+          const subject = signedInBy(request.args);
+
+          return Effect.succeed(
             Reply.Success({
-              value: {
-                tokens: {
-                  token: tokenOf(Predicate.hasProperty(request.args, "refreshToken") ? ADA : GRACE),
-                  refreshToken: "r-2",
-                },
-              },
+              value: { tokens: { token: tokenOf(subject), refreshToken: refreshTokenOf(subject) } },
             }),
-          ),
-        );
+          );
+        });
 
         return yield* body(fake);
       }),
