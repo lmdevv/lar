@@ -7,7 +7,8 @@
  * Copies skip the per-fragment `sidx` (`skip_sidx`): without it, the muxer's DASH mode presents
  * each fragment's first sample where the previous fragment's pictures end, which at an open-GOP
  * keyframe is where its leading pictures start: frames before its own time, the time plans use.
- * Transcodes place keyframes on the planned segment starts. An encode renders its pipeline
+ * Transcodes place keyframes on the planned segment starts, each run's first on its first frame
+ * (`keyframeTimes`). An encode renders its pipeline
  * (`video-render.ts`): the device its GPU stages open, the decoder's flags, one filter graph, and
  * the encoder, each stage on the CPU or a GPU as the plan placed it. HEVC, copied or encoded, is
  * written with the `hvc1` sample entry Apple's players require (parameter sets in the sample entry
@@ -75,6 +76,17 @@ export interface Mp4Command {
 }
 
 const seconds = (value: number): string => value.toFixed(6);
+
+/**
+ * The times `-force_key_frames` is given: the run's planned starts, its first replaced by 0. A
+ * run's first frame is a keyframe whatever is forced. ffmpeg hands the encoder frames on the grid
+ * of its time base and keys the first whose slot is at or after a forced time, so a first picture
+ * after its slot (Matroska's milliseconds put a picture a frame in at 0.042, its slot at 0.0417)
+ * would carry the forced first start onto the run's second frame, a keyframe too, after which
+ * SVT-AV1 with its live options gives no packet.
+ */
+const keyframeTimes = (starts: ReadonlyArray<number>): string =>
+  starts.map((start, index) => seconds(index === 0 ? 0 : start)).join(",");
 
 type Encode = Extract<VideoPlan, { readonly _tag: "Encode" }>;
 
@@ -157,7 +169,7 @@ const videoArgs = (
         ...sampleEntry(command.video.output.codec),
         ...(command.segmentStarts.length === 0
           ? []
-          : ["-force_key_frames", command.segmentStarts.map(seconds).join(",")]),
+          : ["-force_key_frames", keyframeTimes(command.segmentStarts)]),
       ];
 
 /**
