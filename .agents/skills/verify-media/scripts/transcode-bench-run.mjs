@@ -788,7 +788,8 @@ const writeResults = (cases) => {
     join(out, "results.json"),
     `${JSON.stringify({ environment, rows, plans: Object.fromEntries([...plans].map(([id, plan]) => [id, { ...plan, args: plan.args?.join(" ") }])) }, null, 2)}\n`,
   );
-  const builds = Object.entries(environment.builds ?? {});
+  // In the table's order: an object lists a key such as "9" before "7.1".
+  const builds = settings.builds.flatMap((build) => (environment.builds?.[build] === undefined ? [] : [[build, environment.builds[build]]]));
   writeFileSync(
     join(out, "results.md"),
     [

@@ -23,7 +23,7 @@ export const SCENES = [
     duration: 10.666666,
     height: 804,
     hdr: false,
-    why: "a still landscape of grass and sky: SI 49.9, TI 2.2, below every title's 10th percentile of TI (4.5 to 6.8); 1 cut frame",
+    why: "a still landscape of grass and sky: SI 50.1, TI 1.9, no cut frame over its span; its 12 s window's TI is below every title's 10th percentile (4.5 to 6.8)",
   },
   {
     id: "detailed",
@@ -32,7 +32,7 @@ export const SCENES = [
     duration: 10.666666,
     height: 804,
     hdr: false,
-    why: "rows of washing machines in a slow move: SI 109.4, the highest SI of any stretch in the films' running time; TI 19.3; no cut",
+    why: "rows of washing machines in a slow move: SI 108.3, TI 20.8, no cut frame over its span; its 12 s window has the highest SI of any in the films' running time",
   },
   {
     id: "fast",
@@ -41,7 +41,7 @@ export const SCENES = [
     duration: 12,
     height: 800,
     hdr: false,
-    why: "live action, a fast camera move along a canal: TI 42.6, the highest TI of any stretch without a cut, above every title's 90th percentile (35.3 to 36.7); SI 72.8",
+    why: "live action, a fast camera move along a canal: SI 72.8, TI 42.6, no cut frame over its span; the highest TI of any 12 s window without a cut, above every title's 90th percentile (35.3 to 36.7)",
   },
   {
     id: "grain",
@@ -50,7 +50,7 @@ export const SCENES = [
     duration: 12.012021,
     height: 720,
     hdr: false,
-    why: "live action shot on video, a man walking over grass and paving, its camera noise in every frame: SI 82.0, TI 11.0; 1 cut frame; 1280x720 at 23.976",
+    why: "live action shot on video, a man walking over grass and paving, its camera noise in every frame: SI 82.0, TI 11.0, 1 cut frame over its span; 1280x720 at 23.976",
   },
   {
     id: "hdr",
@@ -59,7 +59,7 @@ export const SCENES = [
     duration: 12.375,
     height: 818,
     hdr: true,
-    why: "HDR10 HEVC 10-bit, Sintel's market (the Feature Test is Sintel's first 300 s): SI 70.5, TI 33.8 in its SDR version; no cut",
+    why: "HDR10 HEVC 10-bit, Sintel's market (the Feature Test is Sintel's first 300 s): SI 71.2, TI 33.1, no cut frame over its span in its SDR version",
   },
 ];
 
