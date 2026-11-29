@@ -264,10 +264,13 @@ describe("the download store", () => {
       source,
     });
 
-    const full = reduce(received, DownloadEvent.NoSpace({ id: duneFile, totalBytes: 500 }));
+    const full = reduce(
+      received,
+      DownloadEvent.NoSpace({ id: duneFile, totalBytes: 500, keptBytes: 40 }),
+    );
 
     expect([full.downloads[0]?.receivedBytes, full.downloads[0]?.totalBytes]).toStrictEqual([
-      0, 500,
+      40, 500,
     ]);
   });
 

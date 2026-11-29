@@ -298,8 +298,11 @@ export type DownloadEvent = Data.TaggedEnum<{
   Received: { readonly id: string; readonly bytes: number };
   Finished: { readonly id: string };
   Interrupted: { readonly id: string; readonly error: string };
-  /** Stopped because this iPhone lacks the space for `totalBytes`. */
-  NoSpace: { readonly id: string; readonly totalBytes: number };
+  /**
+   * Stopped because this iPhone lacks the space to finish `totalBytes` with `keptBytes` of it
+   * saved in its partial file.
+   */
+  NoSpace: { readonly id: string; readonly totalBytes: number; readonly keptBytes: number };
   /** Queues an interrupted or stopped download again. */
   Retried: { readonly id: string };
   /** The person may no longer keep it here: its copy is deleted, and it waits for access. */
@@ -418,12 +421,12 @@ export const reduce = (store: DownloadStore, event: DownloadEvent): DownloadStor
       update(store, id, (download) =>
         Struct.assign(download, { phase: "interrupted", error } as const),
       ),
-    NoSpace: ({ id, totalBytes }) =>
+    NoSpace: ({ id, totalBytes, keptBytes }) =>
       update(store, id, (download) =>
         Struct.assign(download, {
           phase: "noSpace",
           totalBytes,
-          receivedBytes: 0,
+          receivedBytes: keptBytes,
         } as const),
       ),
     Retried: ({ id }) =>
@@ -708,17 +711,54 @@ export const piecesNeed = (kept: number, sizeBytes: number): number => {
 
 /**
  * The free space it takes to finish a download of `sizeBytes` with `kept` of it saved by asking
- * for the rest, from byte `from`, in one request. From byte 0 it is renamed into place; otherwise
- * it is copied onto the partial file while it still takes its own space, as are the pieces still
- * in flight before it once anything is saved.
+ * for the rest in one request: the rest is copied onto the partial file while it still takes its
+ * own space, so twice what is left.
  */
-export const restNeed = (kept: number, sizeBytes: number, from: number): number => {
-  const left = sizeBytes - kept;
+const restNeed = (kept: number, sizeBytes: number): number => 2 * (sizeBytes - kept);
 
-  if (from === 0) return left;
+/** How a transfer asks for the rest of a video. */
+export type Plan = Data.TaggedEnum<{
+  /** Up to `PIECE_BYTES` per request, each joined as it lands. */
+  Pieces: {};
+  /** The rest in one request, copied onto the saved bytes once it lands. */
+  Rest: {};
+  /** The whole file in one request, renamed into place; any saved bytes are given up first. */
+  Whole: {};
+  /** No way fits the free space. */
+  Short: {};
+}>;
 
-  return left + (kept === 0 ? sizeBytes - from : left);
+/** Constructors and matchers for `Plan`. */
+export const Plan = Data.taggedEnum<Plan>();
+
+/**
+ * How a download of `sizeBytes` with `kept` saved goes on with `freeBytes` free. In front, in
+ * pieces. Out of the front, as one request iOS runs without the app, wherever downloading the
+ * whole file from the start would fit: the rest beside its copy when that fits, else the whole
+ * file, which gives up the saved bytes and is renamed into place, as main downloads it.
+ */
+export const planOf = (
+  kept: number,
+  sizeBytes: number,
+  freeBytes: number,
+  inFront: boolean,
+): Plan => {
+  const fits = (bytes: number, free: number = freeBytes): boolean =>
+    spaceShortfall(bytes, free) === 0;
+
+  if (inFront) return fits(piecesNeed(kept, sizeBytes)) ? Plan.Pieces() : Plan.Short();
+
+  if (kept > 0 && fits(restNeed(kept, sizeBytes))) return Plan.Rest();
+
+  return fits(sizeBytes, freeBytes + kept) ? Plan.Whole() : Plan.Short();
 };
+
+/**
+ * The free space to make before Retry, which runs in front, goes on with `download`: what its
+ * pieces need beside the bytes it saved; 0 when they fit.
+ */
+export const spaceToFree = (download: DownloadRecord, freeBytes: number): number =>
+  spaceShortfall(piecesNeed(download.receivedBytes, download.totalBytes ?? 0), freeBytes);
 
 /** Bytes to free before `neededBytes` more fit beside `freeBytes`, keeping the reserve; 0 when they fit. */
 export const spaceShortfall = (neededBytes: number, freeBytes: number): number =>

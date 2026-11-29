@@ -35,11 +35,10 @@ import {
   nextToRun,
   PIECE_BYTES,
   pictureOf,
-  piecesNeed,
+  Plan,
+  planOf,
   planSync,
   reduce,
-  restNeed,
-  spaceShortfall,
 } from "@/lib/downloads/model";
 import type {
   Delivery,
@@ -1238,9 +1237,9 @@ export class DownloadEngine {
     this.#dispatch(DownloadEvent.Interrupted({ id: active.id, error: message }));
   }
 
-  /** Whether `bytes` more fit on the phone beside the reserve every download leaves free. */
-  #fits(bytes: number): boolean {
-    return spaceShortfall(bytes, this.#options.disk.freeBytes()) === 0;
+  /** How a download of `sizeBytes` with `kept` saved goes on now, in front or not (`planOf`). */
+  #planFor(kept: number, sizeBytes: number): Plan {
+    return planOf(kept, sizeBytes, this.#options.disk.freeBytes(), this.#foreground);
   }
 
   /** Has the core keep the download on this device, at the person's download quality here. */
@@ -1398,9 +1397,13 @@ export class DownloadEngine {
 
     const received = this.#find(download.id)?.receivedBytes ?? 0;
 
-    if (spaceShortfall(response.estimatedBytes - received, this.#options.disk.freeBytes()) > 0) {
+    if (Plan.$is("Short")(this.#planFor(received, response.estimatedBytes))) {
       this.#dispatch(
-        DownloadEvent.NoSpace({ id: download.id, totalBytes: response.estimatedBytes }),
+        DownloadEvent.NoSpace({
+          id: download.id,
+          totalBytes: response.estimatedBytes,
+          keptBytes: received,
+        }),
       );
 
       return null;
@@ -1485,15 +1488,10 @@ export class DownloadEngine {
     const download = this.#find(queued.id) ?? queued;
     const kept = keptBytes(this.#options.disk, download, served);
 
-    // Out of the front, a download with nothing saved asks for the whole file at once and renames
-    // it into place; otherwise it needs room for the rest in pieces.
-    const need =
-      kept === 0 && !this.#foreground
-        ? restNeed(0, served.sizeBytes, 0)
-        : piecesNeed(kept, served.sizeBytes);
-
-    if (!this.#fits(need)) {
-      this.#dispatch(DownloadEvent.NoSpace({ id: queued.id, totalBytes: served.sizeBytes }));
+    if (Plan.$is("Short")(this.#planFor(kept, served.sizeBytes))) {
+      this.#dispatch(
+        DownloadEvent.NoSpace({ id: queued.id, totalBytes: served.sizeBytes, keptBytes: kept }),
+      );
 
       return "settled";
     }
@@ -1532,8 +1530,12 @@ export class DownloadEngine {
       unwatch();
       cancelFlights(active);
       active.lease = null;
-      // A stop loses the piece in flight: the row shows only what the partial file kept.
-      this.#dispatch(DownloadEvent.Received({ id: queued.id, bytes: active.kept }));
+
+      // A stop loses the piece in flight: the row shows only what the partial file kept. A
+      // download removed or expired keeps nothing, which its own event already says.
+      if (!active.cancelled) {
+        this.#dispatch(DownloadEvent.Received({ id: queued.id, bytes: active.kept }));
+      }
     }
   }
 
@@ -1620,10 +1622,18 @@ export class DownloadEngine {
     if (flight === null) return "settled";
 
     const landed = await flight.landed;
+    const current = active.flights[0] === flight;
 
-    if (active.flights[0] === flight) active.flights.shift();
+    if (current) active.flights.shift();
 
     if (this.#stopped(active)) return "stopped";
+
+    // A request the whole file replaced as the app left: its bytes are not needed.
+    if (!current) {
+      if (landed) this.#options.disk.remove(flight.path);
+
+      return this.#fillFrom(download, playback, active, partial, false);
+    }
 
     if (!landed) return "failed";
 
@@ -1634,9 +1644,9 @@ export class DownloadEngine {
 
   /**
    * Starts the request for the next piece: from the last kept byte, or `OVERLAP_BYTES` before it
-   * when `check`, up to `PIECE_BYTES` further, or to the end when the app is out of the front and
-   * the rest in one request fits (`restNeed`). A ticket
-   * about to expire is replaced first; null when preparing again settled the download.
+   * when `check`, up to `PIECE_BYTES` further. Out of the front it asks as `planOf` decides: the
+   * rest, or the whole file once the saved bytes are given up. A ticket about to expire is
+   * replaced first; null when preparing again settled the download.
    */
   async #ask(
     download: DownloadRecord,
@@ -1649,9 +1659,12 @@ export class DownloadEngine {
     if (lease === null) return null;
 
     const sizeBytes = lease.served.sizeBytes;
+    const plan = this.#foreground ? Plan.Pieces() : this.#planFor(active.kept, sizeBytes);
+
+    if (Plan.$is("Whole")(plan)) return this.#askWhole(active, lease);
+
     const from = check ? Math.max(0, active.kept - OVERLAP_BYTES) : active.kept;
-    const rest = !this.#foreground && this.#fits(restNeed(active.kept, sizeBytes, from));
-    const to = rest ? sizeBytes : Math.min(sizeBytes, active.kept + PIECE_BYTES);
+    const to = Plan.$is("Rest")(plan) ? sizeBytes : Math.min(sizeBytes, active.kept + PIECE_BYTES);
 
     return this.#launch(active, lease, from, to);
   }
@@ -1778,26 +1791,43 @@ export class DownloadEngine {
   }
 
   /**
-   * Asks for the rest of the video after the last piece in flight, as the app leaves the front, so
-   * iOS goes on with it while the app is suspended. Only while the ticket has time left, and the
-   * phone has room for the rest beside its copy onto the partial file (`restNeed`); otherwise
-   * the transfer goes on in pieces.
+   * Asks, as the app leaves the front, for all of the video the requests in flight leave out, in
+   * one request iOS goes on with while the app is suspended, as `planOf` decides: the rest after
+   * them, or the whole file in their place once the saved bytes are given up. Only while the
+   * ticket has time left; a request in flight to the end needs nothing more.
    */
   #askRest(active: Active): void {
     const lease = active.lease;
     const last = active.flights[active.flights.length - 1];
+    const sizeBytes = lease?.served.sizeBytes ?? 0;
 
     if (lease === null || last === undefined || this.#stopped(active)) return;
 
-    if (
-      last.to >= lease.served.sizeBytes ||
-      lease.expiresAt - Date.now() <= TICKET_MARGIN_MS ||
-      !this.#fits(restNeed(active.kept, lease.served.sizeBytes, last.to))
-    ) {
-      return;
+    if (last.to >= sizeBytes || lease.expiresAt - Date.now() <= TICKET_MARGIN_MS) return;
+
+    Plan.$match(this.#planFor(active.kept, sizeBytes), {
+      Rest: () => this.#launch(active, lease, last.to, sizeBytes),
+      Whole: () => {
+        cancelFlights(active);
+        this.#askWhole(active, lease);
+      },
+      Pieces: () => undefined,
+      Short: () => undefined,
+    });
+  }
+
+  /**
+   * Gives up the bytes the partial file saved, then asks for the whole file in one request, which
+   * is renamed into place when it lands.
+   */
+  #askWhole(active: Active, lease: Lease): Flight {
+    if (active.kept > 0) {
+      this.#options.disk.remove(itemPath(active.id, partialFile(lease.served.container)));
+      active.kept = 0;
+      this.#dispatch(DownloadEvent.Received({ id: active.id, bytes: 0 }), "soon");
     }
 
-    this.#launch(active, lease, last.to, lease.served.sizeBytes);
+    return this.#launch(active, lease, 0, lease.served.sizeBytes);
   }
 
   /**

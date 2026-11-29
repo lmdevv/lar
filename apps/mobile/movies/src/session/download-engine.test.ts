@@ -43,7 +43,9 @@ import {
   piecesNeed,
   reduce,
   serializeStore,
+  spaceToFree,
 } from "@/lib/downloads/model";
+import { sortedBy } from "@/lib/sorted-by";
 import type { Delivery, DownloadStore, FileId, NewDownload } from "@/lib/downloads/model";
 import { NodeDisk, NodeRoot } from "@/lib/downloads/node-disk";
 import { markSignedOut, prepareDownloads } from "@/lib/downloads/storage";
@@ -299,6 +301,11 @@ const ready = (engine: DownloadEngine): Promise<void> =>
   vi.waitFor(() => expect(listed(engine)).toStrictEqual([`${dune}:ready`]), {
     timeout: 20_000,
   });
+
+/** Leaves `free` bytes free on `disk` beyond the reserve every download keeps. */
+const leaveFree = (disk: NodeDisk, free: number): void => {
+  disk.capacity = disk.capacity - disk.freeBytes() + SPACE_RESERVE_BYTES + free;
+};
 
 describe("DownloadEngine", () => {
   let root = "";
@@ -1545,6 +1552,35 @@ describe("DownloadEngine", () => {
     writeFileSync(join(root, STORE_FILE), serializeStore(store));
   };
 
+  /** `dune` with the first `kept` bytes of `video` saved by an earlier run. */
+  const keptBefore = (kept: number): void => {
+    keepDownloading("mp4", kept);
+
+    if (kept > 0) writeFileSync(partialPath(), video.subarray(0, kept));
+  };
+
+  /** Whether the requests still open, after the bytes the partial file holds, reach the end. */
+  const restInFlight = (service: ReadyMediaService): boolean => {
+    const open = service.requests
+      .filter((request) => request.method === "GET" && request.ended === null)
+      .flatMap((request) => {
+        const range = /^bytes=(?<from>\d+)-(?<to>\d+)$/u.exec(request.range ?? "")?.groups;
+
+        return range === undefined
+          ? []
+          : [{ from: Number(range["from"]), to: Number(range["to"]) }];
+      });
+
+    const saved = existsSync(partialPath()) ? statSync(partialPath()).size : 0;
+
+    const reached = sortedBy(open, (left, right) => left.from - right.from).reduce(
+      (cursor, range) => (range.from <= cursor ? Math.max(cursor, range.to + 1) : cursor),
+      saved,
+    );
+
+    return reached >= SIZE;
+  };
+
   describe("going on with an interrupted transfer", () => {
     let media: ReadyMediaService | null = null;
 
@@ -1771,31 +1807,180 @@ describe("DownloadEngine", () => {
       expect(videoOf(dune).equals(video)).toBe(true);
     });
 
-    it("goes on in pieces when the rest in one request would not fit beside what is kept", async () => {
+    const LEAVES = ["after it starts in front", "relaunched into the background"] as const;
+
+    const grid = [0, PIECE_BYTES, 2 * PIECE_BYTES].flatMap((kept) => {
+      const left = SIZE - kept;
+
+      return [
+        left - 1024 ** 2,
+        left + 1024 ** 2,
+        left + PIECE_BYTES + 1024 ** 2,
+        2 * left + 1024 ** 2,
+      ].flatMap((free) => LEAVES.map((leave) => [kept, free, leave] as const));
+    });
+
+    it.each(grid)(
+      "keeps a request in flight for all that is left out of the front, wherever main's download would run (%i saved, %i free, %s)",
+      async (kept, free, leave) => {
+        keptBefore(kept);
+        const disk = new NodeDisk(root);
+        const service = await readyMediaService(video);
+
+        media = service;
+        core.serves = true;
+        leaveFree(disk, free);
+
+        const reached = service.holdAt(kept + 1024);
+        const engine = launch(disk, service.url);
+
+        engine.setNetwork({ connected: true, wifi: true });
+
+        if (leave === "relaunched into the background") engine.setForeground(false);
+        engine.start();
+
+        const short = (): boolean => listed(engine)[0] === `${dune}:noSpace`;
+
+        await vi.waitFor(() =>
+          expect(short() || service.requests.some((request) => request.method === "GET")).toBe(
+            true,
+          ),
+        );
+
+        if (!short()) {
+          await reached;
+          engine.setForeground(false);
+        }
+
+        // Main saves nothing, so it runs whenever the whole file fits beside what is free and
+        // saved; out of the front from the start this rule asks no more, in front one piece more.
+        const mainRuns = free + kept >= SIZE;
+        const allowance = leave === "relaunched into the background" ? 0 : PIECE_BYTES;
+
+        if (free + kept >= SIZE + allowance) {
+          await vi.waitFor(() => expect(restInFlight(service)).toBe(true), { timeout: 3_000 });
+        } else if (mainRuns) {
+          await vi.waitFor(() => expect(short() || restInFlight(service)).toBe(true), {
+            timeout: 3_000,
+          });
+        }
+      },
+    );
+
+    it("gives up the first piece for the whole file in one request when it leaves with nothing saved", async () => {
       const disk = new NodeDisk(root);
       const { service, engine } = await downloading(disk);
 
       await service.holdAt(1024);
+      const first = service.requests.at(-1);
 
-      const used = disk.capacity - disk.freeBytes();
-
-      // Room for the rest in pieces, short of the rest in one request beside its copy.
-      disk.capacity = used + SPACE_RESERVE_BYTES + piecesNeed(0, SIZE) + 4 * 1024 ** 2;
+      // Room for the file once, not for the rest beside its copy.
+      leaveFree(disk, SIZE + 1024 ** 2);
       engine.setForeground(false);
-      await settle();
+      await vi.waitFor(() => expect(first?.ended).toBe("cut"));
 
-      expect(since(service, 0).ranges).toHaveLength(1);
+      expect(since(service, 0).ranges.at(-1)).toBe(`bytes=0-${String(SIZE - 1)}`);
 
       service.release();
       await ready(engine);
 
-      expect(since(service, 0).ranges).toStrictEqual([
-        `bytes=0-${String(PIECE_BYTES - 1)}`,
-        `bytes=${String(PIECE_BYTES)}-${String(2 * PIECE_BYTES - 1)}`,
-        `bytes=${String(2 * PIECE_BYTES)}-${String(SIZE - 1)}`,
-      ]);
-      expect(disk.peakBytes).toBeLessThanOrEqual(SIZE + PIECE_BYTES + 1024 ** 2);
+      expect(disk.peakBytes).toBeLessThan(SIZE + 2 * 1024 ** 2);
       expect(videoOf(dune).equals(video)).toBe(true);
+    });
+
+    it("gives up the saved bytes for the whole file when it leaves without room for the rest beside its copy", async () => {
+      keptBefore(PIECE_BYTES);
+      const disk = new NodeDisk(root);
+      const service = await readyMediaService(video);
+
+      media = service;
+      core.serves = true;
+      leaveFree(disk, piecesNeed(PIECE_BYTES, SIZE) + 1024 ** 2);
+
+      const engine = relaunched(service, disk);
+
+      await service.holdAt(PIECE_BYTES + 1024);
+      engine.setForeground(false);
+      await vi.waitFor(() =>
+        expect(since(service, 0).ranges.at(-1)).toBe(`bytes=0-${String(SIZE - 1)}`),
+      );
+
+      expect(existsSync(partialPath())).toBe(false);
+
+      service.release();
+      await ready(engine);
+
+      expect(videoOf(dune).equals(video)).toBe(true);
+    });
+
+    it("gives up the saved bytes for the whole file when relaunched out of the front without room for the rest beside its copy", async () => {
+      keptBefore(PIECE_BYTES);
+      const disk = new NodeDisk(root);
+      const service = await readyMediaService(video);
+
+      media = service;
+      core.serves = true;
+      leaveFree(disk, SIZE - PIECE_BYTES + 1024 ** 2);
+
+      const engine = launch(disk, service.url);
+
+      engine.setNetwork({ connected: true, wifi: true });
+      engine.setForeground(false);
+      engine.start();
+      await ready(engine);
+
+      expect(since(service, 0).ranges).toStrictEqual([`bytes=0-${String(SIZE - 1)}`]);
+      expect(videoOf(dune).equals(video)).toBe(true);
+    });
+
+    it.each([0, PIECE_BYTES])(
+      "names the free space that lets Retry go on (%i saved)",
+      async (kept) => {
+        keptBefore(kept);
+        const disk = new NodeDisk(root);
+        const service = await readyMediaService(video);
+
+        media = service;
+        core.serves = true;
+        leaveFree(disk, SIZE - kept);
+
+        const engine = relaunched(service, disk);
+
+        await vi.waitFor(() => expect(listed(engine)).toStrictEqual([`${dune}:noSpace`]));
+
+        const [stopped] = engine.getSnapshot().store.downloads;
+        const asked = stopped === undefined ? 0 : spaceToFree(stopped, disk.freeBytes());
+
+        expect(asked).toBeGreaterThan(0);
+
+        // 64 KiB short of it is still short (the index's own few bytes move with each save);
+        // all of it lets Retry go on.
+        disk.capacity += asked - 64 * 1024;
+        engine.retry(dune);
+        await vi.waitFor(() => expect(listed(engine)).toStrictEqual([`${dune}:noSpace`]));
+
+        disk.capacity += 64 * 1024;
+        engine.retry(dune);
+        await ready(engine);
+
+        expect(videoOf(dune).equals(video)).toBe(true);
+      },
+    );
+
+    it("shows no bytes for a download that expires partway, then or after a relaunch", async () => {
+      const { service, engine } = await downloading();
+
+      await service.holdAt(PIECE_BYTES + 1024);
+      core.states([{ item: { kind: "file", id: dune }, state: "expired", because: "access" }]);
+      await vi.waitFor(() => expect(listed(engine)).toStrictEqual([`${dune}:expired`]));
+      service.release();
+      await settle();
+
+      expect(engine.getSnapshot().store.downloads[0]?.receivedBytes).toBe(0);
+
+      engine.dispose();
+
+      expect(launch().getSnapshot().store.downloads[0]?.receivedBytes).toBe(0);
     });
 
     it("says it needs more space before asking for a byte when even pieces would not fit", async () => {
@@ -1861,20 +2046,21 @@ describe("DownloadEngine", () => {
       expect(videoOf(dune).equals(video)).toBe(true);
     });
 
-    it("asks for the rest of the file in one request once the app leaves the front", async () => {
+    it("asks for the rest of the file in one request once the app leaves the front with bytes saved", async () => {
       const { service, engine } = await downloading();
 
-      await service.holdAt(5 * 1024 ** 2);
+      await service.holdAt(PIECE_BYTES + 1024);
       engine.setForeground(false);
 
-      // The rest is asked for while the first piece is still in flight.
-      await vi.waitFor(() => expect(since(service, 0).ranges).toHaveLength(2));
+      // The rest is asked for while the second piece is still in flight.
+      await vi.waitFor(() => expect(since(service, 0).ranges).toHaveLength(3));
       service.release();
       await ready(engine);
 
       expect(since(service, 0).ranges).toStrictEqual([
         `bytes=0-${String(PIECE_BYTES - 1)}`,
-        `bytes=${String(PIECE_BYTES)}-${String(SIZE - 1)}`,
+        `bytes=${String(PIECE_BYTES)}-${String(2 * PIECE_BYTES - 1)}`,
+        `bytes=${String(2 * PIECE_BYTES)}-${String(SIZE - 1)}`,
       ]);
       expect(videoOf(dune).equals(video)).toBe(true);
     });
