@@ -158,18 +158,6 @@ const keptFrom = (source: Source, seek: string): number => {
   return source.pts.findIndex((pts) => pts >= bound);
 };
 
-/**
- * Whether every picture of `source` lands on its own nearest slot whichever picture a run starts
- * at: outside the stated limit, a picture within its time base's rounding of half a slot.
- */
-const onOwnSlots = (source: Source): boolean => {
-  const slot0 = firstSlot(source.pts[0] ?? 0, source.timeBase, source.rate);
-
-  return source.pts.every(
-    (pts, index) => firstSlot(pts, source.timeBase, source.rate) === slot0 + index,
-  );
-};
-
 /** Pictures at `spacing` seconds apart from `first` s, `timeBase` ticks a second, 46 s of them. */
 const picturesAt = (first: number, spacing: number, timeBase: number): ReadonlyArray<number> =>
   Array.from({ length: Math.ceil(46 / spacing) }, (_, index) =>
@@ -179,9 +167,8 @@ const picturesAt = (first: number, spacing: number, timeBase: number): ReadonlyA
 /**
  * Sources as files hold them: a first picture one to three slots in and off its slot by up to half
  * a slot either way, its times exact to 90 kHz (MPEG-TS) or Matroska's milliseconds, and its sound
- * starting with it or up to three frames before it; pictures exactly half a slot off, which ffmpeg
- * sends to the later slot in every run; and Matroska at 59.94 fps, whose rate ffmpeg reads as
- * 19001/317.
+ * starting with it or up to three frames before it; pictures exactly half a slot off; and Matroska
+ * at 59.94 fps, whose rate ffmpeg reads as 19001/317.
  */
 const source: fc.Arbitrary<Source> = fc.oneof(
   fc
@@ -246,55 +233,8 @@ const runOf = (
   outputDirectory: "/tmp/stream/1",
 });
 
-describe("where a segment opens", () => {
-  it("is the frame a run started at the segment begins with, a run from the start keys it, and no run keys its second frame", () => {
-    fc.assert(
-      fc.property(
-        source,
-        fc.uniqueArray(fc.integer({ min: 1, max: 44 }), { minLength: 1, maxLength: 6 }),
-        (drawn, seconds) => {
-          fc.pre(onOwnSlots(drawn));
-          const sourceStart = startOf(drawn);
-
-          const starts = [
-            sourceStart,
-            ...seconds.toSorted((a, b) => a - b).map((n) => sourceStart + n),
-          ];
-
-          const fps = drawn.rate[0] / drawn.rate[1];
-          const whole = hlsCommand(runOf(sourceStart, sourceStart, starts, fps)).args;
-          const keyed = forcedFrames(drawn, 0, forcedOf(whole));
-
-          // Only the first frame among the first two is a keyframe.
-          expect(keyed[0]).toBe(0);
-          expect(keyed[1] === undefined || keyed[1] > 1).toBe(true);
-
-          for (const [at, start] of starts.entries()) {
-            if (at === 0) continue;
-            const opened = keyed[at];
-
-            if (opened === undefined) continue;
-            const run = hlsCommand(runOf(start, sourceStart, starts.slice(at), fps)).args;
-            const first = keptFrom(drawn, after(run, "-ss") ?? "0");
-
-            // A run started at the segment begins with the frame a run from the start keys there,
-            expect(first, `start ${String(start)} at ${String(fps)} fps`).toBe(opened);
-            // keys that frame too, and no other of its first two,
-            const own = forcedFrames(drawn, first, forcedOf(run));
-            expect(own[0]).toBe(first);
-            expect(own[1] === undefined || own[1] > first + 1).toBe(true);
-
-            // and the segment's fragment starts within the 5 ms that groups it there.
-            const slot = firstSlot(drawn.pts[0] ?? 0, drawn.timeBase, drawn.rate) + opened;
-            expect((slot * drawn.rate[1]) / drawn.rate[0]).toBeGreaterThanOrEqual(start - 0.005);
-          }
-        },
-      ),
-      { numRuns: 400 },
-    );
-  });
-
-  it("keys no run's second frame, inside the stated limit too, whatever picture its seek keeps first", () => {
+describe("the keyframes a run forces", () => {
+  it("key no run's second frame, from the start or started at a segment, whatever picture its seek keeps first", () => {
     fc.assert(
       fc.property(
         source,
@@ -320,25 +260,6 @@ describe("where a segment opens", () => {
           }
         },
       ),
-      { numRuns: 400 },
-    );
-  });
-
-  it("never keys a later frame than a keyframe forced at the planned start itself", () => {
-    fc.assert(
-      fc.property(source, fc.integer({ min: 1, max: 44 }), (drawn, n) => {
-        fc.pre(onOwnSlots(drawn));
-        const sourceStart = startOf(drawn);
-        const fps = drawn.rate[0] / drawn.rate[1];
-        const start = sourceStart + n;
-        const args = hlsCommand(runOf(sourceStart, sourceStart, [sourceStart, start], fps)).args;
-        const keyed = forcedFrames(drawn, 0, forcedOf(args));
-        const atStart = forcedFrames(drawn, 0, [0, micros(start.toFixed(6))]);
-
-        if (keyed[1] !== undefined && atStart[1] !== undefined) {
-          expect(keyed[1]).toBeLessThanOrEqual(atStart[1]);
-        }
-      }),
       { numRuns: 400 },
     );
   });

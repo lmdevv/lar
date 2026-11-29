@@ -4,12 +4,7 @@ import { dirname, join } from "node:path";
 
 import { expectedPicture } from "../playback/probe-clips.ts";
 
-/**
- * How the stand-in misbehaves. Where an HLS run serves from, as the rules read it: a run that does
- * not seek serves from 0; an encode started at a planned segment seeks under half a frame before
- * it, and a copy to it. Planned starts lie whole seconds apart, so a run serves from a time or
- * later exactly when it seeks to later than half a second before that time.
- */
+/** How the stand-in misbehaves. */
 export interface FakeFfmpegBehavior {
   /**
    * Quick Sync runs encode in software for this many seconds of output, then exit with status 1,
@@ -17,7 +12,7 @@ export interface FakeFfmpegBehavior {
    */
   readonly qsvFailsAfterSeconds?: number;
   /**
-   * Quick Sync runs that serve from this many seconds or later exit with status 1 before writing
+   * Quick Sync runs that seek to this many seconds or later exit with status 1 before writing
    * anything, as a device lost between two runs would; other Quick Sync runs encode in software.
    */
   readonly qsvFailsFromSeconds?: number;
@@ -25,7 +20,7 @@ export interface FakeFfmpegBehavior {
   readonly hlsDelayMs?: number;
   /** HLS runs exit with status 1 before writing anything, as a broken source or codec would. */
   readonly hlsFailsAtStart?: boolean;
-  /** HLS runs that serve from this many seconds or later fail at start, as a damaged part would. */
+  /** HLS runs that seek to this many seconds or later fail at start, as a damaged part would. */
   readonly hlsFailsFromSeconds?: number;
   /** HLS runs from the start of the file write only this many seconds, then finish. */
   readonly hlsFromStartSeconds?: number;
@@ -45,9 +40,9 @@ export interface FakeFfmpegBehavior {
    */
   readonly hlsStallsUntilCue?: true;
   /**
-   * Quick Sync runs that serve from a time under this many seconds write their init segment and
-   * first fragment, then exit with status 1, as a device lost right after its first fragment
-   * would; later Quick Sync runs encode in software.
+   * Quick Sync runs that start before this many seconds write their init segment and first
+   * fragment, then exit with status 1, as a device lost right after its first fragment would;
+   * later Quick Sync runs encode in software.
    */
   readonly qsvFailsAfterFirstFragmentBefore?: number;
   /** HLS runs write their init segment and first fragment, then exit with status 1. */
@@ -360,12 +355,10 @@ if (hls && behavior.hlsDelayMs !== undefined) {
   await new Promise((resolve) => setTimeout(resolve, behavior.hlsDelayMs));
 }
 
-const seeks = args.includes("-ss");
 const seekTo = Number(args[args.indexOf("-ss") + 1] ?? 0);
-const servesFromOrAfter = (seconds) => seconds !== undefined && seeks && seekTo > seconds - 0.5;
+const seeksFrom = (seconds) => seconds !== undefined && args.includes("-ss") && seekTo >= seconds;
 const damaged =
-  servesFromOrAfter(behavior.hlsFailsFromSeconds) ||
-  (qsv && servesFromOrAfter(behavior.qsvFailsFromSeconds));
+  seeksFrom(behavior.hlsFailsFromSeconds) || (qsv && seeksFrom(behavior.qsvFailsFromSeconds));
 
 if (hls && !args.includes("-ss") && behavior.hlsFromStartSeconds !== undefined) {
   const format = args.indexOf("hls") - 1;
@@ -391,11 +384,12 @@ if (failsLater) {
 }
 
 const stalls = hls && behavior.hlsStallsAfterFragments !== undefined;
+const runStart = args.includes("-ss") ? seekTo : 0;
 const failsAfterFirst =
   (hls && behavior.hlsFailsAfterFirstFragment === true) ||
   (qsv &&
     behavior.qsvFailsAfterFirstFragmentBefore !== undefined &&
-    !servesFromOrAfter(behavior.qsvFailsAfterFirstFragmentBefore));
+    runStart < behavior.qsvFailsAfterFirstFragmentBefore);
 
 if (stalls || failsAfterFirst || failsPartway !== undefined) {
   const output = dirname(args.at(-1) ?? "");

@@ -19,17 +19,22 @@ const hasQsv = hasFfmpeg && (await qsvUsable());
 
 const LIBRARY = LibraryId.make("segment-resume");
 
+/** MPEG-2 with a keyframe every 12 frames, which no client below plays, so each gets an encode. */
+const MPEG2 = ["-c:v", "mpeg2video", "-g", "12"];
+
 /**
- * A source, in MPEG-2 that no client below plays, so each gets an encode: its picture rate, its
- * length, and its container's arguments. Every picture carries its number, modulo 25, in a 32
- * pixel square at its top left (`NUMBERED`), so a served picture is told by what it shows, not
- * only by its time.
+ * A source: its picture rate, its length, its container's arguments, and its picture's filters
+ * after `NUMBERED` and encoder (MPEG-2 unless it says). Every picture carries its number, modulo
+ * 25, in a 32 pixel square at its top left (`NUMBERED`), so a served picture is told by what it
+ * shows, not only by its time.
  */
 interface Source {
   readonly file: string;
   readonly rate: string;
   readonly seconds: number;
   readonly container: ReadonlyArray<string>;
+  readonly filters: string;
+  readonly video: ReadonlyArray<string>;
 }
 
 const source = (
@@ -37,7 +42,9 @@ const source = (
   rate: string,
   seconds: number,
   container: ReadonlyArray<string> = [],
-): Source => ({ file, rate, seconds, container });
+  filters = "",
+  video: ReadonlyArray<string> = MPEG2,
+): Source => ({ file, rate, seconds, container, filters, video });
 
 /** At 59.94 fps from 0, a frame ends 0.68 ms under 16 s, which the next opens. */
 const NTSC_60 = source("Ntsc Sixty (2018)/Ntsc Sixty (2018).mp4", "60000/1001", 20);
@@ -56,7 +63,11 @@ const FILM = source("Film Rate (2020)/Film Rate (2020).mp4", "24000/1001", 44);
 
 const FILM_MATROSKA = source("Film Rate Mkv (2020)/Film Rate Mkv (2020).mkv", "24000/1001", 44);
 
-/** A first picture a frame in, as a B-frame of delay puts it: Matroska reads 0.042 for 1/24 s. */
+/**
+ * A first picture a frame in, as a B-frame of delay puts it: Matroska reads 0.042 for 1/24 s, a
+ * third of a millisecond over the slot at 0.0417 that ffmpeg hands the encoder its frame on, and
+ * so does every planned start after it.
+ */
 const LATE = source("Late Picture (2021)/Late Picture (2021).mkv", "24", 14, [
   "-output_ts_offset",
   String(1 / 24),
@@ -76,14 +87,26 @@ const NUMBERED = (rate: string, seconds: number) =>
   `color=c=gray:s=160x90:r=${rate}:d=${String(seconds)},format=yuv420p,` +
   `geq=lum='if(lt(X,32)*lt(Y,32),16+8*mod(N,25),128)':cb=128:cr=128`;
 
-/**
- * Picture and sound 8 ms in at 59.94 fps, 0.48 of a frame: Matroska's milliseconds put later
- * pictures either side of the half slot, the stated limit (`openingOf`).
- */
+/** Picture and sound 8 ms in at 59.94 fps, 0.48 of a frame, Matroska's milliseconds. */
 const TIE_ZONE = source("Tie Zone (2024)/Tie Zone (2024).mkv", "60000/1001", 14, [
   "-output_ts_offset",
   "0.008",
 ]);
+
+/**
+ * An MP4 whose last picture follows the one before by a tick, as muxers that leave the last
+ * frame's duration out make it: its average rate reads 24.07, over its base rate of 24, which the
+ * encoder runs at, and the probe takes the higher. In MPEG-4 Part 2, whose time base can be the
+ * MP4's own.
+ */
+const SHORT_LAST = source(
+  "Short Last (2025)/Short Last (2025).mp4",
+  "24",
+  14,
+  ["-video_track_timescale", "12288"],
+  ",settb=1/12288,setpts='if(eq(N,335),PTS-511,PTS)'",
+  ["-c:v", "mpeg4", "-g", "12", "-fps_mode", "passthrough", "-enc_time_base:v", "1/12288"],
+);
 
 /** Writes `item` in the library, once, and scans it. */
 const add = Effect.fn("SegmentResume.add")(function* (item: Source) {
@@ -106,15 +129,12 @@ const add = Effect.fn("SegmentResume.add")(function* (item: Source) {
       "-f",
       "lavfi",
       "-i",
-      NUMBERED(item.rate, item.seconds),
+      NUMBERED(item.rate, item.seconds) + item.filters,
       "-f",
       "lavfi",
       "-i",
       `sine=frequency=440:sample_rate=48000:duration=${String(item.seconds)}`,
-      "-c:v",
-      "mpeg2video",
-      "-g",
-      "12",
+      ...item.video,
       "-c:a",
       "aac",
       ...item.container,
@@ -400,7 +420,7 @@ describe.skipIf(!hasFfmpeg)("a segment a run starts at", () => {
       [NTSC_30, 32, 33],
       [FILM, 40, 41],
       [FILM_MATROSKA, 40, 41],
-      [LATE, 0, 4],
+      [SHORT_LAST, 0, 4],
     ] as const) {
       it.effect(
         `opens on the picture the earlier run stopped before: ${item.file} at ${String(resumeAt)} s`,
@@ -420,17 +440,21 @@ describe.skipIf(!hasFfmpeg)("a segment a run starts at", () => {
       120_000,
     );
 
-    // The stated limit: within the rounding of half a slot, a run that starts at a segment opens
-    // on the picture before the one a run from the start keys, 4.004 here, which the earlier run
-    // served last. That picture comes twice, at its own time; none is lost.
-    it.effect(
-      `shows the earlier run's last picture again within the rounding of half a slot: ${TIE_ZONE.file} at 4 s`,
-      () => resumes(TIE_ZONE, h264, 0, 4, { pictures: 0, frames: 0 }),
-      120_000,
-    );
+    // A planned start over the slot its picture goes to: the run from the start keys the next
+    // frame, the first whose slot is at or after the forced start, so the earlier run serves the
+    // start's picture last, and a run started at the segment keeps it first. That picture comes
+    // twice, at its own time; none is lost. A rule that opens both runs on one frame would mend it;
+    // these tests then fail, and their repeated picture becomes the next.
+    for (const item of [LATE, TIE_ZONE]) {
+      it.effect(
+        `shows the earlier run's last picture again over its slot: ${item.file} at 4 s`,
+        () => resumes(item, h264, 0, 4, { pictures: 0, frames: 0 }),
+        120_000,
+      );
+    }
 
     it.effect(
-      "plays a source within the rounding of half a slot as AV1 from the CPU, started at a position",
+      "plays a source 8 ms off the grid as AV1 from the CPU, started at a position",
       () => playsThrough(TIE_ZONE, client("av1"), 2.5),
       120_000,
     );

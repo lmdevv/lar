@@ -234,9 +234,10 @@ const addSlowSource = addFile(SLOW_FILE, "testsrc2=s=320x180:r=6:duration=40[out
 /**
  * The scene-cut source in Matroska with its first picture a frame in, at 1/24 s, as a B-frame of
  * decode delay puts it: Matroska's milliseconds read 0.042, a third of a millisecond after the
- * slot ffmpeg hands the encoder the frame on, and so do the planned starts after it. Each segment
- * must open on the frame at its start, and the AV1 client's stream must start: SVT-AV1 with its
- * live options gives no packet after a keyframe on a run's second frame.
+ * slot ffmpeg hands the encoder the frame on, and so do the planned starts after it. The AV1
+ * client's stream must start (SVT-AV1 with its live options gives no packet after a keyframe on a
+ * run's second frame). Each run's first segment opens on the frame at its start; a later one opens
+ * a frame after it, where the first slot at or after the forced start lies.
  */
 const LATE_FILE = "Mpeg Late (2014)/Mpeg Late (2014).mkv";
 
@@ -244,7 +245,8 @@ const addLateSource = addFile(LATE_FILE, PICTURE, SOURCE_SECONDS, 12, 1 / 24);
 
 /**
  * The sources streams are played from: a key for session ids, each file, its frame duration, where
- * its first picture is, as its probe reads it, and where a seek lands.
+ * its first picture is, as its probe reads it, how long after its planned start a segment after a
+ * run's first opens, and where a seek lands.
  */
 const PLAYED = [
   {
@@ -253,6 +255,7 @@ const PLAYED = [
     file: addSource,
     frame: FRAME,
     origin: 0,
+    late: 0,
     seekTo: 7.3,
   },
   {
@@ -261,6 +264,7 @@ const PLAYED = [
     file: addSlowSource,
     frame: 1 / 6,
     origin: 0,
+    late: 0,
     seekTo: 20.3,
   },
   {
@@ -269,6 +273,7 @@ const PLAYED = [
     file: addLateSource,
     frame: FRAME,
     origin: 0.042,
+    late: FRAME,
     seekTo: 7.3,
   },
 ] as const;
@@ -567,7 +572,8 @@ const audioSpan = Effect.fn("OutputCodecs.audioSpan")(function* (parts: Readonly
  * its segments from the one that holds `position` on, and checks each, fetched alone with the
  * init segment: served, in the case's codec, profile, and sample entry,
  * opening on a keyframe at its planned start (the playlist's time from `origin`, where the source's
- * first picture is) that no picture of the segment is presented before,
+ * first picture is; `late` after it for a segment after the run's first) that no picture of the
+ * segment is presented before,
  * and carrying the sound of its whole interval: its audio starts no later than one audio frame
  * after its video, and no earlier than one audio frame before its first video packet is decoded,
  * as the muxer cuts a fragment there; and, before another segment, runs on to where that one's
@@ -579,6 +585,7 @@ const checkSegments = Effect.fn("OutputCodecs.checkSegments")(function* (
   expected: Case,
   frame: number,
   origin: number,
+  late: number,
 ) {
   const { init, segments } = yield* segmentsOf(playlistUrl);
   const initBytes = yield* fetched(init);
@@ -609,7 +616,7 @@ const checkSegments = Effect.fn("OutputCodecs.checkSegments")(function* (
     assert.isTrue(first.flags.startsWith("K"), `${at}: the first packet is a keyframe`);
     assert.approximately(
       first.pts_time,
-      origin + segment.start,
+      origin + segment.start + (index === 0 ? 0 : late),
       frame / 2,
       `${at}: where it starts`,
     );
@@ -681,7 +688,14 @@ const plays = Effect.fn("OutputCodecs.plays")(function* (
   assert.strictEqual(negotiated.video.codec, expected.codec, expected.name);
   assert.deepInclude(negotiated.transcode?.stages.at(-1), { op: "encode", domain }, expected.name);
 
-  yield* checkSegments(local(negotiated.url), 0, expected, played.frame, played.origin);
+  yield* checkSegments(
+    local(negotiated.url),
+    0,
+    expected,
+    played.frame,
+    played.origin,
+    played.late,
+  );
 
   const sought = yield* decodeSeek(
     yield* posted(`${server.baseUrl}/api/playback/seek`, {
@@ -698,6 +712,7 @@ const plays = Effect.fn("OutputCodecs.plays")(function* (
     expected,
     played.frame,
     played.origin,
+    played.late,
   );
   yield* posted(`${server.baseUrl}/api/playback/stop`, {
     token,

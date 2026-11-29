@@ -1093,9 +1093,9 @@ describe("hlsCommandArgs", () => {
     },
   );
 
-  it("forces a run's keyframes on the slots that open its later segments, and seeks where its first slot begins", () => {
-    // A Matroska source's first picture at 1/24 s reads 0.042; ffmpeg hands the encoder its frames
-    // on the 1/24 grid, at 0.0417 and 1.0417, under the planned starts.
+  it("forces each run's first keyframe at 0 and the rest at the planned starts, and seeks to its start", () => {
+    // A Matroska source's first picture at 1/24 s reads 0.042, over the slot at 0.0417 that ffmpeg
+    // hands the encoder its frame on: forced at 0.042, the keyframe would fall on the second frame.
     const late = {
       ...command(AudioPlan.Copy({ index: 1 }), "aac"),
       sourceStart: 0.042,
@@ -1105,28 +1105,14 @@ describe("hlsCommandArgs", () => {
     };
 
     expect(after(hlsCommandArgs(late), "-force_key_frames")).toBe(
-      "0.000000,1.041666,2.041666,4.041666",
+      "0.000000,1.042000,2.042000,4.042000",
     );
 
-    // Started at 4.042, the run keeps frames from half a slot before slot 97, 4.0417; its first
-    // frame is a keyframe whatever is forced, so its first time is 0.
+    // A run started at 4.042 seeks to it, 4 s from the file's start, and forces 0 in its place.
     const resumed = hlsCommandArgs({ ...late, from: 4.042, segmentStarts: [4.042, 8.042] });
 
-    expect(after(resumed, "-ss")).toBe("3.978833");
-    expect(after(resumed, "-force_key_frames")).toBe("0.000000,8.041666");
-
-    // At 59.94 fps a frame ends 0.68 ms under 16 s: the segment opens on the next, 16.016, which
-    // a run started there keeps first.
-    const ntsc = hlsCommandArgs({
-      ...command(AudioPlan.Copy({ index: 1 }), "aac"),
-      sourceStart: 0,
-      from: 16,
-      segmentStarts: [16, 20],
-      video: encode("qsv", { output: "hevc", frameRate: 60_000 / 1001 }),
-    });
-
-    expect(after(ntsc, "-ss")).toBe("16.007658");
-    expect(after(ntsc, "-force_key_frames")).toBe("0.000000,20.000000");
+    expect(after(resumed, "-ss")).toBe("4.000000");
+    expect(after(resumed, "-force_key_frames")).toBe("0.000000,8.042000");
   });
 
   it.each<readonly [OutputCodec, "software" | "qsv" | "vaapi", number, ReadonlyArray<string>]>([
