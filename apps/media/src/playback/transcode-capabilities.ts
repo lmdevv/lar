@@ -479,6 +479,7 @@ const cpuKnown = (figures: CpuCapacity.Figures, source: "saved" | "measured") =>
       rows: Object.keys(figures.rows).join(","),
       h264Height: CpuCapacity.cpuEncodeHeight(figures, "h264", 24) ?? "none",
       hevcHeight: CpuCapacity.cpuEncodeHeight(figures, "hevc", 24) ?? "none",
+      hevc10Height: CpuCapacity.cpuEncodeHeight(figures, "hevc", 24, 10) ?? "none",
       av1Height: CpuCapacity.cpuEncodeHeight(figures, "av1", 24) ?? "none",
     }),
   );

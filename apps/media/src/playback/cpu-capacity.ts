@@ -79,13 +79,15 @@ const RECIPE = {
 } as const;
 
 /**
- * The rows measured: each software encoder the service runs, by output codec, and the CPU stages a
- * GPU chain can hold whose cost is more than a rounding (the tone map costs more than most whole
- * software encodes; the deinterlacer runs on every frame of an interlaced source).
+ * The rows measured: each software encoder the service runs, by output codec, and libx265 again
+ * at 10 bits (HEVC Main 10 in HDR10, the encode that keeps HDR), and the CPU stages a GPU chain can
+ * hold whose cost is more than a rounding (the tone map costs more than most whole software
+ * encodes; the deinterlacer runs on every frame of an interlaced source).
  */
 export const MeasuredRow = Schema.Literals([
   "encode.cpu.h264",
   "encode.cpu.hevc",
+  "encode.cpu.hevc10",
   "encode.cpu.av1",
   "tonemap.cpu",
   "deinterlace.cpu",
@@ -94,8 +96,9 @@ export const MeasuredRow = Schema.Literals([
 /** A measured row. */
 export type MeasuredRow = typeof MeasuredRow.Type;
 
-/** The encode row of `codec` on the CPU. */
-export const encodeRowOf = (codec: OutputCodec): MeasuredRow => `encode.cpu.${codec}`;
+/** The encode row on the CPU of `codec` at `depth` bits: HEVC at 10 has its own. */
+export const encodeRowOf = (codec: OutputCodec, depth = 8): MeasuredRow =>
+  codec === "hevc" && depth === 10 ? "encode.cpu.hevc10" : `encode.cpu.${codec}`;
 
 /**
  * A row's cost: CPU seconds per frame at each measured height (an encoder's as of the hardest film
@@ -154,6 +157,7 @@ export const Figures = Schema.Struct({
   rows: Schema.Struct({
     "encode.cpu.h264": Schema.optionalKey(RowCost),
     "encode.cpu.hevc": Schema.optionalKey(RowCost),
+    "encode.cpu.hevc10": Schema.optionalKey(RowCost),
     "encode.cpu.av1": Schema.optionalKey(RowCost),
     "tonemap.cpu": Schema.optionalKey(RowCost),
     "deinterlace.cpu": Schema.optionalKey(RowCost),
@@ -226,17 +230,19 @@ export const throughputOf = (
 };
 
 /**
- * The tallest of `CPU_HEIGHTS` at which one software encode of `codec` keeps up with a source of
- * `frameRate` (`keepsUp`, the rule GPU rows follow), or the shortest for H.264, which is always
- * offered at some size. A codec that keeps up at none is not offered on the CPU (`undefined`); with
- * its encoder unmeasured, it is offered up to the tallest.
+ * The tallest of `CPU_HEIGHTS` at which one software encode of `codec` at `depth` bits keeps up with
+ * a source of `frameRate` (`keepsUp`, the rule GPU rows follow), or the shortest for H.264, which is
+ * always offered at some size. An encode that keeps up at none is not offered on the CPU
+ * (`undefined`); with its row unmeasured, it is offered up to the tallest.
  */
 export const cpuEncodeHeight = (
   figures: Figures | undefined,
   codec: OutputCodec,
   frameRate: number | undefined,
+  depth = 8,
 ): number | undefined => {
-  const throughput = figures === undefined ? undefined : throughputOf(figures, encodeRowOf(codec));
+  const throughput =
+    figures === undefined ? undefined : throughputOf(figures, encodeRowOf(codec, depth));
 
   if (throughput === undefined) return CPU_HEIGHTS[0];
   const kept = CPU_HEIGHTS.find((height) => keepsUp({ throughput }, height, frameRate));

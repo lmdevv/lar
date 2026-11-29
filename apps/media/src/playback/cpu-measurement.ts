@@ -21,7 +21,7 @@ import * as MediaProbe from "../media/media-probe.ts";
 import * as MediaTools from "../media/media-tools.ts";
 import * as CpuCapacity from "./cpu-capacity.ts";
 import { candidateKeys, planVideo, sourceOf, type VideoIntent } from "./video-pipeline.ts";
-import { type OutputCodec, sdrTarget } from "./video-ops.ts";
+import { hdrTarget, type OutputTarget, sdrTarget } from "./video-ops.ts";
 import { graphArgs, type RenderOptions, renderVideo } from "./video-render.ts";
 
 /** Each made clip's length and rate, and the shorter run's length: 72 and 24 pictures. */
@@ -91,16 +91,19 @@ const CLIPS: Readonly<
 };
 
 /**
- * One measured run: the clip it reads, the codec its chain is planned for (none decodes alone),
+ * One measured run: the clip it reads, the target its chain is planned for (none decodes alone),
  * whether the chain's encoder runs or its frames go to nothing, and the output height.
  */
 interface Run {
   readonly clip: ClipKind;
   readonly clipHeight: number;
-  readonly codec: OutputCodec | undefined;
+  readonly target: OutputTarget | undefined;
   readonly encodes: boolean;
   readonly height: number;
 }
+
+/** The target the filter rows plan their chain for, whose encoder they leave out. */
+const H264 = sdrTarget("h264");
 
 /** A row's run at a height, the baseline run its cost is taken from, and what that is multiplied by. */
 interface RowRuns {
@@ -109,11 +112,15 @@ interface RowRuns {
   readonly factor: number;
 }
 
-/** An encoder's runs: the chain to `codec` at `height`, less decoding the clip alone. */
-const encoding = (codec: OutputCodec, height: number): RowRuns => ({
-  run: { clip: "sdr", clipHeight: TALLEST, codec, encodes: true, height },
-  baseline: { clip: "sdr", clipHeight: TALLEST, codec: undefined, encodes: false, height: TALLEST },
-  factor: CpuCapacity.CLIP_FACTORS[codec],
+/**
+ * An encoder's runs: the chain from `clip` to `target` at `height`, less decoding the clip alone,
+ * multiplied by the target codec's factor (HEVC Main 10's is libx265's own, as the benchmark has no
+ * scene of it).
+ */
+const encoding = (clip: ClipKind, target: OutputTarget, height: number): RowRuns => ({
+  run: { clip, clipHeight: TALLEST, target, encodes: true, height },
+  baseline: { clip, clipHeight: TALLEST, target: undefined, encodes: false, height: TALLEST },
+  factor: CpuCapacity.CLIP_FACTORS[target.codec],
 });
 
 /**
@@ -122,17 +129,18 @@ const encoding = (codec: OutputCodec, height: number): RowRuns => ({
  * height measured.
  */
 const RUNS: Readonly<Record<CpuCapacity.MeasuredRow, (height: number) => RowRuns>> = {
-  "encode.cpu.h264": (height) => encoding("h264", height),
-  "encode.cpu.hevc": (height) => encoding("hevc", height),
-  "encode.cpu.av1": (height) => encoding("av1", height),
+  "encode.cpu.h264": (height) => encoding("sdr", sdrTarget("h264"), height),
+  "encode.cpu.hevc": (height) => encoding("sdr", sdrTarget("hevc"), height),
+  "encode.cpu.hevc10": (height) => encoding("pq", hdrTarget("hdr10"), height),
+  "encode.cpu.av1": (height) => encoding("sdr", sdrTarget("av1"), height),
   "tonemap.cpu": (height) => ({
-    run: { clip: "pq", clipHeight: TALLEST, codec: "h264", encodes: false, height },
-    baseline: { clip: "sdr10", clipHeight: TALLEST, codec: "h264", encodes: false, height },
+    run: { clip: "pq", clipHeight: TALLEST, target: H264, encodes: false, height },
+    baseline: { clip: "sdr10", clipHeight: TALLEST, target: H264, encodes: false, height },
     factor: 1,
   }),
   "deinterlace.cpu": (height) => ({
-    run: { clip: "interlaced", clipHeight: height, codec: "h264", encodes: false, height },
-    baseline: { clip: "progressive", clipHeight: height, codec: "h264", encodes: false, height },
+    run: { clip: "interlaced", clipHeight: height, target: H264, encodes: false, height },
+    baseline: { clip: "progressive", clipHeight: height, target: H264, encodes: false, height },
     factor: 1,
   }),
 };
@@ -146,14 +154,14 @@ const argsOf = Effect.fnUntraced(function* (run: Run, clip: string, seconds: num
   const input = ["-t", String(seconds), "-i", clip];
   const tail = ["-an", "-sn", "-dn", "-f", "null", "-"];
 
-  if (run.codec === undefined) return Option.some([...head, ...input, "-map", "0:v:0", ...tail]);
+  if (run.target === undefined) return Option.some([...head, ...input, "-map", "0:v:0", ...tail]);
   const probe = yield* MediaProbe.probeFile(clip);
 
   if (probe.video === undefined) return Option.none<ReadonlyArray<string>>();
   const source = sourceOf(probe.video);
 
   const intent: VideoIntent = {
-    targets: [sdrTarget(run.codec)],
+    targets: [run.target],
     frameRate: RATE,
     bounds: { width: CpuCapacity.pixelsAt(run.height) / run.height, height: run.height },
     cpuEncodeBounds: CpuCapacity.SOFTWARE_MAX,

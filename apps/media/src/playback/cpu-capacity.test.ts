@@ -172,6 +172,19 @@ describe("the CPU's measured capacity", () => {
     // Unmeasured, every codec is offered up to the tallest height.
     expect(cpuEncodeHeight(undefined, "av1", 60)).toBe(1080);
     expect(cpuEncodeHeight(figures({}), "hevc", 24)).toBe(1080);
+
+    // HEVC at 10 bits, the encode that keeps HDR, reads its own row, not the 8-bit one.
+    const tenBit = figures(
+      {
+        "encode.cpu.hevc": { perFrame1080: 0.12, perFrame480: 0.03, parallelism: 4 },
+        "encode.cpu.hevc10": { perFrame1080: 0.3, perFrame480: 0.06, parallelism: 4 },
+      },
+      4,
+    );
+
+    expect(cpuEncodeHeight(tenBit, "hevc", 24)).toBe(720);
+    expect(cpuEncodeHeight(tenBit, "hevc", 24, 10)).toBe(480);
+    expect(cpuEncodeHeight(slow, "hevc", 24, 10)).toBe(1080);
   });
 
   it("offers no taller a picture to a costlier encoder or a faster source", () => {

@@ -522,7 +522,7 @@ const candidates = (
       // On the CPU: within its bounds, and no taller than one encode of the codec keeps up at.
       const keptUp =
         encode.on === "cpu"
-          ? CpuCapacity.cpuEncodeHeight(snapshot.cpu, target.codec, intent.frameRate)
+          ? CpuCapacity.cpuEncodeHeight(snapshot.cpu, target.codec, intent.frameRate, target.depth)
           : CpuCapacity.CPU_HEIGHTS[0];
 
       if (keptUp === undefined) return [];

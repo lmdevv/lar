@@ -1,7 +1,7 @@
 import { Result } from "effect";
 import { describe, expect, it } from "vitest";
 
-import { SDR_BT709 } from "../testing/colours.ts";
+import { HDR10, SDR_BT709 } from "../testing/colours.ts";
 import {
   encodeRowOf,
   type Figures,
@@ -10,7 +10,7 @@ import {
   type RowCost,
 } from "./cpu-capacity.ts";
 import { candidateKeys, planVideo, type VideoIntent } from "./video-pipeline.ts";
-import { type OutputCodec, sdrTarget, type SourceVideo } from "./video-ops.ts";
+import { hdrTarget, type OutputCodec, sdrTarget, type SourceVideo } from "./video-ops.ts";
 
 const source: SourceVideo = {
   codec: "h264",
@@ -117,6 +117,52 @@ describe("what the CPU offers once measured", () => {
       limited: undefined,
     });
     expect(Result.isFailure(planned(["av1"], 1080, figures(SMALL)))).toBe(true);
+  });
+
+  it("keeps HDR10 as HEVC Main 10 only as tall as its own 10-bit row keeps up at", () => {
+    const hdr: SourceVideo = {
+      ...source,
+      codec: "hevc",
+      pixelFormat: "yuv420p10le",
+      depth: 10,
+      colour: HDR10,
+    };
+
+    const intent: VideoIntent = {
+      targets: [hdrTarget("hdr10")],
+      frameRate: 24,
+      bounds: { width: 1920, height: 1080 },
+      cpuEncodeBounds: { width: 1920, height: 1080 },
+      maxBitrate: undefined,
+      burn: undefined,
+    };
+
+    const keys = candidateKeys(hdr, intent, {
+      domains: [],
+      verified: new Set(),
+      excluded: new Set(),
+    });
+
+    const cpu = figures(SMALL);
+
+    const plan = planVideo(hdr, intent, {
+      domains: [],
+      verified: new Set(keys.keys()),
+      excluded: new Set(),
+      cpu: {
+        ...cpu,
+        rows: {
+          ...cpu.rows,
+          "encode.cpu.hevc10": { perFrame1080: 0.3, perFrame480: 0.06, parallelism: 4 },
+        },
+      },
+    });
+
+    expect(delivered(plan)).toStrictEqual({
+      codec: "hevc",
+      height: 480,
+      limited: { reason: "cpu-speed", height: 480 },
+    });
   });
 
   it("always offers H.264, at the shortest height where it keeps up at none", () => {
