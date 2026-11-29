@@ -546,9 +546,9 @@ const runsOf = (ffmpeg: string, streamId: string) =>
 const valuesAfter = (args: ReadonlyArray<string>, flag: string): ReadonlyArray<string> =>
   args.flatMap((arg, index) => (arg === flag ? [args[index + 1] ?? ""] : []));
 
-/** What a replacement must keep: where it reads from, the audio it maps, the rate, the subtitle. */
+/** What a replacement must keep: where it seeks to, the audio it maps, the rate, the subtitle. */
 const kept = (args: ReadonlyArray<string>) => ({
-  seeks: valuesAfter(args, "-ss"),
+  seek: Number(valuesAfter(args, "-ss")[0]),
   audio: args.slice(args.lastIndexOf("-map"), args.indexOf("-map_metadata")),
   maxrate: valuesAfter(args, "-maxrate"),
   subtitle: valuesAfter(args, "-filter_complex").some((graph) => graph.includes("[0:3]")),
@@ -1369,7 +1369,10 @@ describe.skipIf(!hasFfmpeg)("stream recovery", () => {
           assert.notInclude(replacement.join(" "), "deinterlace=advanced");
           assert.include(replacement, "h264_qsv");
           assert.include(replacement, "-hwaccel");
-          assert.deepStrictEqual(kept(replacement).seeks.map(Number), [from], "from segment 2");
+          // An encode started at a segment seeks under half a frame before it (half a frame at
+          // 24 fps, the slowest of these files, is 1/48 s), so the run serves that segment.
+          assert.isAtLeast(from - kept(replacement).seek, 0, "from segment 2");
+          assert.isAtMost(from - kept(replacement).seek, 1 / 48 + 1e-6, "from segment 2");
           assert.deepStrictEqual(kept(replacement).maxrate, kept(first).maxrate);
           assert.isTrue(kept(replacement).subtitle);
         }),
@@ -1434,7 +1437,10 @@ describe.skipIf(!hasFfmpeg)("stream recovery", () => {
           assert.notInclude(replacement.join(" "), "libplacebo");
           assert.include(replacement.join(" "), "tonemap=1", "Quick Sync's own tone map");
           assert.include(replacement, "h264_qsv");
-          assert.deepStrictEqual(kept(replacement).seeks.map(Number), [from], "from segment 2");
+          // An encode started at a segment seeks under half a frame before it (half a frame at
+          // 24 fps, the slowest of these files, is 1/48 s), so the run serves that segment.
+          assert.isAtLeast(from - kept(replacement).seek, 0, "from segment 2");
+          assert.isAtMost(from - kept(replacement).seek, 1 / 48 + 1e-6, "from segment 2");
           assert.deepStrictEqual(kept(replacement).maxrate, kept(first).maxrate);
           assert.isTrue(kept(replacement).subtitle);
         }),

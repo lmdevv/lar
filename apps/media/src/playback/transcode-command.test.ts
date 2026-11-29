@@ -1093,7 +1093,7 @@ describe("hlsCommandArgs", () => {
     },
   );
 
-  it("forces a run's keyframes on the slots that open its segments, and seeks where those slots begin", () => {
+  it("forces a run's keyframes on the slots that open its later segments, and seeks where its first slot begins", () => {
     // A Matroska source's first picture at 1/24 s reads 0.042; ffmpeg hands the encoder its frames
     // on the 1/24 grid, at 0.0417 and 1.0417, under the planned starts.
     const late = {
@@ -1108,11 +1108,12 @@ describe("hlsCommandArgs", () => {
       "0.000000,1.041666,2.041666,4.041666",
     );
 
-    // Started at 4.042, the run keeps frames from half a slot before slot 97, 4.0417.
+    // Started at 4.042, the run keeps frames from half a slot before slot 97, 4.0417; its first
+    // frame is a keyframe whatever is forced, so its first time is 0.
     const resumed = hlsCommandArgs({ ...late, from: 4.042, segmentStarts: [4.042, 8.042] });
 
     expect(after(resumed, "-ss")).toBe("3.978833");
-    expect(after(resumed, "-force_key_frames")).toBe("4.041666,8.041666");
+    expect(after(resumed, "-force_key_frames")).toBe("0.000000,8.041666");
 
     // At 59.94 fps a frame ends 0.68 ms under 16 s: the segment opens on the next, 16.016, which
     // a run started there keeps first.
@@ -1125,7 +1126,7 @@ describe("hlsCommandArgs", () => {
     });
 
     expect(after(ntsc, "-ss")).toBe("16.007658");
-    expect(after(ntsc, "-force_key_frames")).toBe("16.000000,20.000000");
+    expect(after(ntsc, "-force_key_frames")).toBe("0.000000,20.000000");
   });
 
   it.each<readonly [OutputCodec, "software" | "qsv" | "vaapi", number, ReadonlyArray<string>]>([
@@ -1180,7 +1181,7 @@ describe("hlsCommandArgs", () => {
       "-bufsize",
       "16000000",
       "-force_key_frames",
-      "1.400000,3.400000",
+      "0.000000,3.400000",
       "-map",
       "0:1",
       "-af",

@@ -96,8 +96,8 @@ interface Opening {
  * The frame that opens the segment planned at `start` in an encode at `frameRate`: the one rule a
  * run that reaches the segment and a run started at it both follow, so both open it on the same
  * picture. The HLS muxer is not variable-rate, so ffmpeg hands the encoder every frame on the grid
- * of its time base, one frame: a run's first frame on the slot nearest its time (`llrint`), each
- * later one a slot on. It forces a keyframe on the first frame whose slot is at or after the forced
+ * of its time base, one frame: a run's first frame on the slot nearest its time (an exact half
+ * goes to the later slot), each later one a slot on. It forces a keyframe on the first frame whose slot is at or after the forced
  * time, and a seek keeps the frames whose own time is at or after the seek's. The segment opens on
  * the first slot at or after `start` less half a millisecond, or half a frame where that is less: a
  * millisecond time base reads a picture up to half a millisecond after its slot (a Matroska picture
@@ -107,11 +107,14 @@ interface Opening {
  * at most half a millisecond before `start`, inside the 5 ms by which a fragment that starts early
  * still counts for its segment (`groupFragments`). With no frame rate known, both are `start`.
  *
- * It holds where ffmpeg puts each picture on the same slot in every run. It cannot where a
- * picture's time lies exactly half a slot off the grid, as a 25 fps Matroska file whose pictures
- * start 20 ms in has (`llrint` sends the tie to the even slot, so runs that start at different
- * pictures stamp them a slot apart), or where ffmpeg runs the encoder at another rate than the
- * plan read (a base rate under the stream's average, which the probe takes as its rate).
+ * It holds where ffmpeg puts each picture on its own nearest slot in every run. It cannot where a
+ * picture lies within its time base's rounding of half a slot off the grid: rounded one way or the
+ * other, such pictures go to the slot before or after theirs depending on the picture a run starts
+ * at (Matroska's milliseconds at 59.94 fps 8 ms in, at 120 fps 4 ms in, and more at 240 fps and
+ * above, where a millisecond is a large part of a slot). There a run started at a segment can open
+ * on the picture before the one a run from the start keys: a resume shows a picture twice, and
+ * loses none. Nor where ffmpeg runs the encoder at another rate than the plan read (a base rate
+ * under the stream's average, which the probe takes as its rate).
  */
 const openingOf = (start: number, frameRate: number | undefined): Opening => {
   if (frameRate === undefined || !(frameRate > 0)) return { keyframe: start, seek: start };
@@ -137,18 +140,17 @@ const readsFromStart = (command: EncodeSource): boolean =>
   command.from - command.sourceStart <= 0.001;
 
 /**
- * The times `-force_key_frames` is given for the run's planned starts (`openingOf`). A run read
- * from the file's start opens on its first frame, a keyframe whatever is forced, so its first time
- * is 0: forced at the first start, a first picture over half a millisecond after its slot (a file
- * starting 10 ms in at 24 fps) would make the second frame a keyframe too, which SVT-AV1 with its
- * live options never gives a packet after.
+ * The times `-force_key_frames` is given for the run's planned starts (`openingOf`). Every run
+ * opens on its first frame, a keyframe whatever is forced, so its first time is 0: forced at the
+ * first start, the time could fall on the second frame (a first picture over half a millisecond
+ * after its slot in a run from the file's start, or a run started at a segment within the rounding
+ * of half a slot), which would be a keyframe too, and SVT-AV1 with its live options never gives a
+ * packet after that.
  */
 const keyframeTimes = (command: EncodeSource): string =>
   command.segmentStarts
     .map((start, index) =>
-      index === 0 && readsFromStart(command)
-        ? 0
-        : openingOf(start, frameRateOf(command.video)).keyframe,
+      index === 0 ? 0 : openingOf(start, frameRateOf(command.video)).keyframe,
     )
     .map(seconds)
     .join(",");

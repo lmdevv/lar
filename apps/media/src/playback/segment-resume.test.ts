@@ -21,7 +21,9 @@ const LIBRARY = LibraryId.make("segment-resume");
 
 /**
  * A source, in MPEG-2 that no client below plays, so each gets an encode: its picture rate, its
- * length, its container's arguments, and where its first picture is.
+ * length, and its container's arguments. Every picture carries its number, modulo 25, in a 32
+ * pixel square at its top left (`NUMBERED`), so a served picture is told by what it shows, not
+ * only by its time.
  */
 interface Source {
   readonly file: string;
@@ -69,6 +71,20 @@ const OFF_GRID = source("Off Grid (2023)/Off Grid (2023).mkv", "24", 14, [
   "0.01",
 ]);
 
+/** Gray pictures whose top left square's luma is 16 + 8 × (picture number mod 25). */
+const NUMBERED = (rate: string, seconds: number) =>
+  `color=c=gray:s=160x90:r=${rate}:d=${String(seconds)},format=yuv420p,` +
+  `geq=lum='if(lt(X,32)*lt(Y,32),16+8*mod(N,25),128)':cb=128:cr=128`;
+
+/**
+ * Picture and sound 8 ms in at 59.94 fps, 0.48 of a frame: Matroska's milliseconds put later
+ * pictures either side of the half slot, the stated limit (`openingOf`).
+ */
+const TIE_ZONE = source("Tie Zone (2024)/Tie Zone (2024).mkv", "60000/1001", 14, [
+  "-output_ts_offset",
+  "0.008",
+]);
+
 /** Writes `item` in the library, once, and scans it. */
 const add = Effect.fn("SegmentResume.add")(function* (item: Source) {
   const workspace = yield* FixtureWorkspace.Service;
@@ -90,7 +106,7 @@ const add = Effect.fn("SegmentResume.add")(function* (item: Source) {
       "-f",
       "lavfi",
       "-i",
-      `testsrc2=s=160x90:r=${item.rate}:duration=${String(item.seconds)}`,
+      NUMBERED(item.rate, item.seconds),
       "-f",
       "lavfi",
       "-i",
@@ -178,7 +194,18 @@ const segmentsOf = Effect.fn("SegmentResume.segmentsOf")(function* (playlistUrl:
   return { init: new URL(init, playlist).href, segments };
 });
 
-/** A served segment's video pictures, read with the init segment: each time and keyframe flag. */
+/** A picture of a served segment: its time, whether it is a keyframe, and the number it shows. */
+interface Picture {
+  readonly time: number;
+  readonly key: boolean;
+  readonly number: number;
+}
+
+/**
+ * A served segment's video pictures, read with the init segment, in presentation order: each
+ * time and keyframe flag from its packets, and the number its square shows, from the mean luma of
+ * a patch inside the square (which stays inside it at 72 lines).
+ */
 const picturesOf = Effect.fn("SegmentResume.picturesOf")(function* (init: Uint8Array, url: string) {
   const fs = yield* FileSystem.FileSystem;
   const tools = yield* MediaTools.Service;
@@ -203,22 +230,59 @@ const picturesOf = Effect.fn("SegmentResume.picturesOf")(function* (init: Uint8A
     ]),
   );
 
-  return packets
+  const printed = yield* tools.ffmpeg([
+    "-hide_banner",
+    "-nostdin",
+    "-v",
+    "error",
+    "-i",
+    file,
+    "-map",
+    "0:v:0",
+    "-vf",
+    "crop=16:16:4:4,signalstats,metadata=print:key=lavfi.signalstats.YAVG:file='pipe\\:1'",
+    "-fps_mode",
+    "passthrough",
+    "-f",
+    "null",
+    "-",
+  ]);
+
+  const numbers = [...printed.matchAll(/YAVG=([\d.]+)/gu)].map(
+    (match) => ((Math.round((Number(match[1]) - 16) / 8) % 25) + 25) % 25,
+  );
+
+  const times = packets
     .map((packet) => ({ time: packet.pts_time, key: packet.flags.startsWith("K") }))
     .toSorted((left, right) => left.time - right.time);
+
+  assert.lengthOf(numbers, times.length, `${url}: a number for every picture`);
+
+  return times.map(({ time, key }, index): Picture => ({
+    time,
+    key,
+    number: numbers[index] ?? -1,
+  }));
 }, Effect.scoped);
+
+/** How a resumed run's first picture follows the earlier run's last: by number, and in frames. */
+interface Follows {
+  readonly pictures: number;
+  readonly frames: number;
+}
 
 /**
  * Plays `item` for `capabilities` from `startSeconds`, fetching the segments up to the one the
  * playlist lists at `resumeAt`, then leaves the stream until its encoder is released and fetches
- * that segment, which a run started there makes. Its first picture must be a keyframe and follow
- * the earlier run's last by one frame: none missing, none twice.
+ * that segment, which a run started there makes. Its first picture must be a keyframe and show the
+ * number after the earlier run's last, a frame later, unless a known limit makes it `follows`.
  */
 const resumes = Effect.fn("SegmentResume.resumes")(function* (
   item: Source,
   capabilities: ClientCapabilities,
   startSeconds: number,
   resumeAt: number,
+  follows: Follows = { pictures: 1, frames: 1 },
 ) {
   const server = yield* MediaTestServer.Service;
   const fileId: MediaFileId = yield* add(item);
@@ -241,7 +305,7 @@ const resumes = Effect.fn("SegmentResume.resumes")(function* (
   const from = segments.findLastIndex((segment) => segment.start <= startSeconds + 0.001);
 
   assert.isAbove(at, from, `a segment listed at ${String(resumeAt)} s after the start`);
-  let before: ReadonlyArray<{ readonly time: number; readonly key: boolean }> = [];
+  let before: ReadonlyArray<Picture> = [];
 
   for (const segment of segments.slice(from, at)) {
     before = yield* picturesOf(initBytes, local(segment.url));
@@ -269,38 +333,50 @@ const resumes = Effect.fn("SegmentResume.resumes")(function* (
   assert.isDefined(last, where);
   assert.isDefined(first, where);
   assert.isTrue(first.key, `${where}: the resumed run opens on a keyframe`);
+  assert.strictEqual(
+    first.number,
+    (last.number + follows.pictures) % 25,
+    `${where}: its first picture shows ${String(first.number)} after the last before, ${String(last.number)}`,
+  );
   assert.approximately(
     first.time - last.time,
-    frame,
+    frame * follows.frames,
     frame / 2,
-    `${where}: its first picture, ${first.time.toFixed(6)}, follows the last before, ${last.time.toFixed(6)}, by a frame`,
+    `${where}: its first picture, ${first.time.toFixed(6)}, follows the last before, ${last.time.toFixed(6)}`,
   );
   yield* posted(`${server.baseUrl}/api/playback/stop`, { token, streamId: negotiated.streamId });
 });
 
 /**
- * Plays `item` from the start for `capabilities` and reads every segment: each opens on a keyframe,
- * and no segment's second picture is one.
+ * Plays `item` for `capabilities` from `startSeconds` and reads every segment from the one that
+ * holds it: each opens on a keyframe, and no segment's second picture is one.
  */
 const playsThrough = Effect.fn("SegmentResume.playsThrough")(function* (
   item: Source,
   capabilities: ClientCapabilities,
+  position?: number,
 ) {
+  const startSeconds = position ?? 0;
   const server = yield* MediaTestServer.Service;
   const fileId: MediaFileId = yield* add(item);
-  const token = signTestToken({ fid: fileId, sid: `through-${item.file}` });
+  const token = signTestToken({ fid: fileId, sid: `through-${item.file}-${String(startSeconds)}` });
   const local = (url: string) => url.replace(/^https?:\/\/[^/]+/u, server.baseUrl);
 
   const negotiated = yield* decodeNegotiation(
-    yield* posted(`${server.baseUrl}/api/playback/negotiate`, { token, capabilities }),
+    yield* posted(`${server.baseUrl}/api/playback/negotiate`, {
+      token,
+      capabilities,
+      startSeconds,
+    }),
   ).pipe(Effect.orDie);
 
   const { init, segments } = yield* segmentsOf(local(negotiated.url));
   const initBytes = yield* fetched(local(init));
+  const from = segments.findLastIndex((segment) => segment.start <= startSeconds + 0.001);
 
   assert.strictEqual(initBytes.status, 200, `${item.file}: init segment`);
 
-  for (const segment of segments) {
+  for (const segment of segments.slice(from)) {
     const pictures = yield* picturesOf(initBytes.body, local(segment.url));
     const where = `${item.file}, the segment at ${segment.start.toFixed(3)} s`;
 
@@ -334,12 +410,28 @@ describe.skipIf(!hasFfmpeg)("a segment a run starts at", () => {
     }
 
     // MPEG-TS has no keyframe index: a seek lands among a GOP's pictures and decoding resumes at
-    // the next keyframe, 9.60 here, where the earlier run stopped before 9.44, so a run started
-    // at that segment misses four pictures. Seeking a GOP earlier and trimming to where the run
-    // reads from in the filter graph would mend it.
-    it.effect.fails(
-      `opens on the picture the earlier run stopped before: ${TRANSPORT.file} at 8 s`,
-      () => resumes(TRANSPORT, h264, 0, 8),
+    // the next keyframe, 9.60 here, where the earlier run stopped after 9.40, so a run started at
+    // that segment misses the four pictures between. Seeking a GOP earlier and trimming to where
+    // the run reads from in the filter graph would mend it; this test then fails, and its four
+    // missing pictures become none.
+    it.effect(
+      `misses the four pictures before the next keyframe: ${TRANSPORT.file} at 8 s`,
+      () => resumes(TRANSPORT, h264, 0, 8, { pictures: 5, frames: 5 }),
+      120_000,
+    );
+
+    // The stated limit: within the rounding of half a slot, a run that starts at a segment opens
+    // on the picture before the one a run from the start keys, 4.004 here, which the earlier run
+    // served last. That picture comes twice, at its own time; none is lost.
+    it.effect(
+      `shows the earlier run's last picture again within the rounding of half a slot: ${TIE_ZONE.file} at 4 s`,
+      () => resumes(TIE_ZONE, h264, 0, 4, { pictures: 0, frames: 0 }),
+      120_000,
+    );
+
+    it.effect(
+      "plays a source within the rounding of half a slot as AV1 from the CPU, started at a position",
+      () => playsThrough(TIE_ZONE, client("av1"), 2.5),
       120_000,
     );
 
