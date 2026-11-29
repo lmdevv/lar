@@ -1,3 +1,4 @@
+import { describeFailure } from "@media/mobile-core/failure";
 import { PlaybackController } from "@media/player/playback-controller";
 import type { MusicCommands, QueueState } from "@media/player/playback-controller";
 import { ticketSources } from "@media/player/source-resolver";
@@ -99,7 +100,7 @@ const pausedOfflineOnB = async () => {
       ticket: "ticket",
       expiresAt: Date.now() + 60_000,
     }),
-    { now: Date.now, baseUrl: BASE },
+    { now: Date.now, baseUrl: BASE, describe: describeFailure },
   );
 
   const controller = new PlaybackController(
@@ -115,6 +116,7 @@ const pausedOfflineOnB = async () => {
       saveVolume: () => {},
       nowPlaying: { setHandlers: () => {}, show: () => {}, commanded: () => {} },
       resume: { load: () => null, save: () => {} },
+      describe: describeFailure,
     },
   );
 

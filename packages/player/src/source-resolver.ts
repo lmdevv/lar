@@ -4,7 +4,6 @@ import { TICKET_PARAM } from "@media/contracts/ticket";
 import { Data, Result } from "effect";
 
 import type { EngineSource } from "./engine";
-import { messageOf } from "./failure";
 
 /** Renew a ticket this long before it expires, so a load near its expiry never meets a dead one. */
 const RENEW_MARGIN_MS = 5 * 60_000;
@@ -111,11 +110,15 @@ export const streamUrl = (
  * expired, or after the server refused it, plays with a fresh one (ADR 0010).
  *
  * @param start - Runs `music.play.start` for a song.
- * @param env - The device clock and the media server's address.
+ * @param env - The device clock, the media server's address, and the line for a failed start.
  */
 export const ticketSources = (
   start: (trackId: string) => Promise<PlayStart>,
-  env: { readonly now: () => number; readonly baseUrl: string },
+  env: {
+    readonly now: () => number;
+    readonly baseUrl: string;
+    readonly describe: (cause: unknown) => string;
+  },
 ): SourceResolver => ({
   resolve: async (track, profile, reach) => {
     if (reach === "device") {
@@ -141,7 +144,7 @@ export const ticketSources = (
         },
       });
     } catch (error) {
-      return Result.fail(new StreamRefused({ message: messageOf(error) }));
+      return Result.fail(new StreamRefused({ message: env.describe(error) }));
     }
   },
   discard: () => {},

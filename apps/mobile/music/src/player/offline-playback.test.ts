@@ -1,3 +1,4 @@
+import { describeFailure } from "@media/mobile-core/failure";
 import { PlaybackController } from "@media/player/playback-controller";
 import type { MusicCommands, QueueState } from "@media/player/playback-controller";
 import { ticketSources } from "@media/player/source-resolver";
@@ -91,7 +92,7 @@ const phoneWithB = () => {
       ticket: "ticket",
       expiresAt: Date.now() + 60_000,
     }),
-    { now: Date.now, baseUrl: UNREACHABLE_MEDIA },
+    { now: Date.now, baseUrl: UNREACHABLE_MEDIA, describe: describeFailure },
   );
 
   const controller = new PlaybackController(
@@ -107,6 +108,7 @@ const phoneWithB = () => {
       saveVolume: () => {},
       nowPlaying: { setHandlers: () => {}, show: () => {}, commanded: () => {} },
       resume: { load: () => null, save: () => {} },
+      describe: describeFailure,
     },
   );
 
@@ -226,7 +228,7 @@ const awayInThePocket = () => {
       new Promise<PlayStart>((resolve) => {
         starts.push({ trackId, answer: resolve });
       }),
-    { now: Date.now, baseUrl: UNREACHABLE_MEDIA },
+    { now: Date.now, baseUrl: UNREACHABLE_MEDIA, describe: describeFailure },
   );
 
   // As the provider's `goLocal`: the phone's own queue, from the entry the player moved to.
@@ -262,6 +264,7 @@ const awayInThePocket = () => {
       saveVolume: () => {},
       nowPlaying: { setHandlers: () => {}, show: () => {}, commanded: () => {} },
       resume: { load: () => null, save: () => {} },
+      describe: describeFailure,
     },
   );
 

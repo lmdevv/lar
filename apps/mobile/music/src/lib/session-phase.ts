@@ -1,4 +1,6 @@
+import { describeFailure } from "@media/mobile-core/failure";
 import type { AppRecord } from "@media/mobile-core/records";
+import { Predicate } from "effect";
 
 import type { Me } from "./models";
 
@@ -8,8 +10,12 @@ export type SessionPhase =
   | { readonly kind: "disconnected" }
   /** A server is remembered and the app is still hearing from it; the splash stays up. */
   | { readonly kind: "connecting" }
-  /** The remembered server has not answered for a while (G05). */
-  | { readonly kind: "unreachable" }
+  /**
+   * The remembered server has not answered for a while (G05). `unreadable` is set when it
+   * answered, but with a signed-in person this app can't read: the line `describeFailure` gives
+   * for that answer, which asks to update the app while the server runs a newer release.
+   */
+  | { readonly kind: "unreachable"; readonly unreadable?: string }
   /**
    * The remembered server has not answered since launch, and this install keeps downloads for the
    * person last signed in to it: the app opens on them (D11).
@@ -112,8 +118,14 @@ export const sessionPhase = (inputs: PhaseInputs): SessionPhase => {
 
   if (inputs.signingIn || me === undefined) return waiting(inputs);
 
-  // The SDK refreshes once on a refusal, then signs out (D51).
-  if (me instanceof Error) return inputs.refused ? waiting(inputs) : { kind: "unreachable" };
+  if (me instanceof Error) {
+    // The SDK refreshes once on a refusal, then signs out (D51).
+    if (inputs.refused) return waiting(inputs);
+
+    return Predicate.isTagged(me, "ProtocolError")
+      ? { kind: "unreachable", unreadable: describeFailure(me) }
+      : { kind: "unreachable" };
+  }
 
   const { progress } = inputs;
 
