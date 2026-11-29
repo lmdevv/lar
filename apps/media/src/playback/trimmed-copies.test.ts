@@ -24,6 +24,17 @@ const TRIMS = LibraryId.make("trims");
 
 const QUIET = ["-hide_banner", "-nostdin", "-v", "error", "-y"];
 
+/** A browser that takes HLS alone, so an MP4 reaches it copied, never as stored: H.264 alone. */
+const h264HlsOnly: ClientCapabilities = {
+  containers: [],
+  videoCodecs: [{ codec: "h264", maxBitDepth: 8 }],
+  audioCodecs: [{ codec: "aac" }],
+  maxWidth: 3840,
+  maxHeight: 2160,
+  hls: true,
+  mse: true,
+};
+
 /** A browser that takes HLS alone, so an MP4 reaches it copied, never as stored: HEVC in `range`. */
 const hlsOnly = (range: "hdr10" | "hlg"): ClientCapabilities => ({
   containers: [],
@@ -38,19 +49,19 @@ const hlsOnly = (range: "hdr10" | "hlg"): ClientCapabilities => ({
   mse: true,
 });
 
+/** What a source is coded as: HEVC Main 10 in PQ or HLG over BT.2020, or 8-bit H.264 in SDR. */
+type Kind = "smpte2084" | "arib-std-b67" | "h264";
+
 /**
- * Eight seconds of HEVC Main 10 in `transfer` over BT.2020 at 24 fps, a key frame every two seconds
- * in libx265's open GOPs (whose leading pictures follow each key frame but are shown before it),
- * with AAC sound, in MP4: the source each trim is copied from.
+ * Eight seconds of `kind` at 24 fps showing the bars (`PICTURE`), a key frame every two seconds in
+ * open GOPs (whose leading pictures follow each key frame but are shown before it), with AAC
+ * sound, in MP4: the source each trim is copied from.
  */
-const sourceOf = Effect.fn("TrimmedCopies.sourceOf")(function* (
-  root: string,
-  transfer: "smpte2084" | "arib-std-b67",
-) {
+const sourceOf = Effect.fn("TrimmedCopies.sourceOf")(function* (root: string, kind: Kind) {
   const tools = yield* MediaTools.Service;
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
-  const file = path.join(root, "sources", `${transfer}.mp4`);
+  const file = path.join(root, "sources", `${kind}.mp4`);
 
   if (yield* fs.exists(file)) return file;
   yield* fs.makeDirectory(path.dirname(file), { recursive: true });
@@ -60,21 +71,34 @@ const sourceOf = Effect.fn("TrimmedCopies.sourceOf")(function* (
     "-f",
     "lavfi",
     "-i",
-    "testsrc2=size=320x240:rate=24:duration=8",
+    BARS,
     "-f",
     "lavfi",
     "-i",
     "sine=frequency=440:sample_rate=48000:duration=8",
-    "-vf",
-    `setparams=color_primaries=bt2020:color_trc=${transfer}:colorspace=bt2020nc,format=yuv420p10le`,
-    "-c:v",
-    "libx265",
-    "-preset",
-    "ultrafast",
-    "-x265-params",
-    "log-level=error:keyint=48:min-keyint=48:scenecut=0:bframes=3:open-gop=1",
-    "-tag:v",
-    "hvc1",
+    ...(kind === "h264"
+      ? [
+          "-vf",
+          "format=yuv420p",
+          "-c:v",
+          "libx264",
+          "-preset",
+          "ultrafast",
+          "-x264-params",
+          "keyint=48:min-keyint=48:scenecut=0:bframes=3:open-gop=1",
+        ]
+      : [
+          "-vf",
+          `setparams=color_primaries=bt2020:color_trc=${kind}:colorspace=bt2020nc,format=yuv420p10le`,
+          "-c:v",
+          "libx265",
+          "-preset",
+          "ultrafast",
+          "-tag:v",
+          "hvc1",
+          "-x265-params",
+          "log-level=error:keyint=48:min-keyint=48:scenecut=0:bframes=3:open-gop=1",
+        ]),
     "-c:a",
     "aac",
     file,
@@ -94,14 +118,10 @@ interface Cut {
 }
 
 /**
- * `name` in the trims library, copied from the `transfer` source with `cut` as `-c copy` writes a
+ * `name` in the trims library, copied from the `kind` source with `cut` as `-c copy` writes a
  * trim, once, and scanned.
  */
-const added = Effect.fn("TrimmedCopies.added")(function* (
-  name: string,
-  transfer: "smpte2084" | "arib-std-b67",
-  cut: Cut,
-) {
+const added = Effect.fn("TrimmedCopies.added")(function* (name: string, kind: Kind, cut: Cut) {
   const workspace = yield* FixtureWorkspace.Service;
   const tools = yield* MediaTools.Service;
   const scanner = yield* LibraryScanner.Service;
@@ -112,7 +132,7 @@ const added = Effect.fn("TrimmedCopies.added")(function* (
   const file = path.join(library, name);
 
   if (!(yield* fs.exists(file))) {
-    const source = yield* sourceOf(root, transfer);
+    const source = yield* sourceOf(root, kind);
 
     yield* fs.makeDirectory(library, { recursive: true });
     yield* tools.ffmpeg([
@@ -137,40 +157,54 @@ const Refusal = Schema.Struct({ reason: Schema.optionalKey(Schema.String) });
 
 const decodeNegotiation = Schema.decodeUnknownEffect(Schema.toCodecJson(NegotiateResponse));
 
-const Frames = Schema.fromJsonString(
-  Schema.Struct({
-    frames: Schema.optionalKey(
-      Schema.Array(
-        Schema.Struct({ best_effort_timestamp_time: Schema.optionalKey(Schema.String) }),
-      ),
-    ),
-  }),
-);
+/** The sources' pictures: picture `n` of the source shows a bright bar at columns `3n` to `3n + 2`. */
+const PICTURE = { width: 640, height: 64, bar: 3 } as const;
 
-/** The time of the first picture `file` shows, as ffmpeg decodes it. */
-const firstShown = Effect.fn("TrimmedCopies.firstShown")(function* (file: string) {
+const BARS = `color=c=black:s=${String(PICTURE.width)}x${String(PICTURE.height)}:r=24:d=8,format=yuv420p,geq=lum='if(between(X,${String(PICTURE.bar)}*N,${String(PICTURE.bar)}*N+${String(PICTURE.bar - 1)}),235,16)':cb=128:cr=128`;
+
+/**
+ * Which picture of the source the first picture `file` shows is, read from its bar: the centre of
+ * the columns brighter than halfway, which a copy, an encode, and a tone map all keep in place.
+ */
+const firstPictureOf = Effect.fn("TrimmedCopies.firstPictureOf")(function* (file: string) {
   const tools = yield* MediaTools.Service;
+  const fs = yield* FileSystem.FileSystem;
+  const out = yield* fs.makeTempFileScoped({ suffix: ".gray" });
 
-  const frames = yield* tools
-    .ffprobe([
-      "-v",
-      "error",
-      "-select_streams",
-      "v:0",
-      "-read_intervals",
-      "%+#48",
-      "-show_entries",
-      "frame=best_effort_timestamp_time",
-      "-of",
-      "json",
-      file,
-    ])
-    .pipe(Effect.flatMap(Schema.decodeEffect(Frames)), Effect.orDie);
+  yield* tools.ffmpeg([
+    ...QUIET,
+    "-i",
+    file,
+    "-map",
+    "0:v:0",
+    "-fps_mode",
+    "passthrough",
+    "-frames:v",
+    "1",
+    "-vf",
+    "format=gray",
+    "-f",
+    "rawvideo",
+    out,
+  ]);
 
-  return Math.min(
-    ...(frames.frames ?? []).map((frame) => Number(frame.best_effort_timestamp_time ?? Number.NaN)),
-  );
-});
+  const bytes = yield* fs.readFile(out);
+
+  const columns = Array.from({ length: PICTURE.width }, (_, column) => {
+    let total = 0;
+
+    for (let row = 0; row < PICTURE.height; row += 1)
+      total += bytes[row * PICTURE.width + column] ?? 0;
+
+    return total / PICTURE.height;
+  });
+
+  const middle = (Math.max(...columns) + Math.min(...columns)) / 2;
+  const bright = columns.flatMap((level, column) => (level > middle ? [column] : []));
+  const centre = bright.reduce((total, column) => total + column, 0) / bright.length;
+
+  return Math.round((centre - (PICTURE.bar - 1) / 2) / PICTURE.bar);
+}, Effect.scoped);
 
 /** The status and body of `url`. */
 const fetched = (url: string) =>
@@ -280,16 +314,19 @@ const playedThrough = Effect.fn("TrimmedCopies.playedThrough")(function* (
 
   yield* fs.writeFile(head, Buffer.concat([init.body, shown.value]));
 
-  const begins = yield* firstShown(head);
-  const own = yield* firstShown(stored);
+  const begins = yield* firstPictureOf(head);
+  const own = yield* firstPictureOf(stored);
 
-  return Math.abs(begins - own) <= 0.001
+  return begins === own
     ? `${said}, starting on the file's first picture`
-    : `${said}, starting at ${begins.toFixed(3)} where the file starts at ${own.toFixed(3)}`;
+    : `${said}, starting on picture ${String(begins)} where the file starts on ${String(own)}`;
 }, Effect.scoped);
 
 /** A copy served to its end. */
 const copied = "remux says hdr10, every segment";
+
+/** A copy of SDR served to its end. */
+const copiedSdr = "remux says sdr, every segment";
 
 /** An encode served to its end. */
 const encoded = "transcode-software says sdr, every segment";
@@ -309,7 +346,7 @@ describe.skipIf(!hasFfmpeg)("trimmed files as each client receives them", () => 
             // A cut on or off a frame boundary, at one end or both, and at a key frame, whose
             // open GOP's leading pictures the edit list hides too; Matroska keeps no edit list,
             // and with sound it times those pictures.
-            for (const [name, transfer, cut, seek] of [
+            for (const [name, kind, cut, seek] of [
               ["untrimmed.mp4", "smpte2084", {}, 5],
               ["on-frame.mp4", "smpte2084", { from: "2.5" }, 3],
               ["off-frame.mp4", "smpte2084", { from: "2.52" }, 3],
@@ -319,9 +356,14 @@ describe.skipIf(!hasFfmpeg)("trimmed files as each client receives them", () => 
               ["off-frame.mkv", "smpte2084", { from: "2.52" }, 3],
               ["off-frame video only.mkv", "smpte2084", { from: "2.52", videoOnly: true }, 3],
               ["hlg-off-frame.mp4", "arib-std-b67", { from: "2.52" }, 3],
+              ["h264 untrimmed.mp4", "h264", {}, 5],
+              ["h264 off-frame.mp4", "h264", { from: "2.52" }, 3],
+              ["h264 off-frame video only.mkv", "h264", { from: "2.52", videoOnly: true }, 3],
             ] as const) {
-              const { fileId, path } = yield* added(name, transfer, cut);
-              const client = hlsOnly(transfer === "smpte2084" ? "hdr10" : "hlg");
+              const { fileId, path } = yield* added(name, kind, cut);
+
+              const client =
+                kind === "h264" ? h264HlsOnly : hlsOnly(kind === "smpte2084" ? "hdr10" : "hlg");
 
               answers[name] = yield* playedThrough(fileId, path, client, `${name}-start`, 0);
               answers[`${name} after a seek`] = yield* playedThrough(
@@ -357,6 +399,12 @@ describe.skipIf(!hasFfmpeg)("trimmed files as each client receives them", () => 
               "off-frame video only.mkv after a seek": encoded,
               "hlg-off-frame.mp4": fromItsStart(encoded),
               "hlg-off-frame.mp4 after a seek": encoded,
+              "h264 untrimmed.mp4": fromItsStart(copiedSdr),
+              "h264 untrimmed.mp4 after a seek": copiedSdr,
+              "h264 off-frame.mp4": fromItsStart(encoded),
+              "h264 off-frame.mp4 after a seek": encoded,
+              "h264 off-frame video only.mkv": fromItsStart(encoded),
+              "h264 off-frame video only.mkv after a seek": encoded,
             });
           }),
         300_000,
