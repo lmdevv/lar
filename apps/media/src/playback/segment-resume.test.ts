@@ -1,5 +1,5 @@
 import { assert, describe, layer } from "@effect/vitest";
-import { Effect, FileSystem, Path, Schedule, Schema } from "effect";
+import { Effect, FileSystem, Path, Schema } from "effect";
 import { HttpClient, HttpClientRequest } from "effect/http";
 
 import { LibraryId, type MediaFileId } from "@media/contracts/ids";
@@ -293,9 +293,11 @@ interface Follows {
 
 /**
  * Plays `item` for `capabilities` from `startSeconds`, fetching the segments up to the one the
- * playlist lists at `resumeAt`, then leaves the stream until its encoder is released and fetches
- * that segment, which a run started there makes. Its first picture must be a keyframe and show the
- * number after the earlier run's last, a frame later, unless a known limit makes it `follows`.
+ * playlist lists at `resumeAt`, then stops that stream and starts one at `resumeAt`, whose run
+ * starts at that segment, as a resume after the encoder is released or a seek starts one. (Left to
+ * be released, the first stream's run may have made the segment already, which would serve its
+ * copy.) The started run's first picture must be a keyframe and show the number after the earlier
+ * run's last, a frame later, unless a known limit makes it `follows`.
  */
 const resumes = Effect.fn("SegmentResume.resumes")(function* (
   item: Source,
@@ -331,21 +333,26 @@ const resumes = Effect.fn("SegmentResume.resumes")(function* (
     before = yield* picturesOf(initBytes, local(segment.url));
   }
 
-  const released = () =>
-    server
-      .logged()
-      .filter(
-        (entry) =>
-          entry.message === "Stream.released" &&
-          entry.annotations["streamId"] === negotiated.streamId,
-      );
+  yield* posted(`${server.baseUrl}/api/playback/stop`, { token, streamId: negotiated.streamId });
 
-  yield* Effect.sync(released).pipe(
-    Effect.filterOrFail((records) => records.length > 0),
-    Effect.retry({ schedule: Schedule.spaced("200 millis"), times: 100 }),
-    Effect.orDie,
-  );
-  const resumed = yield* picturesOf(initBytes, local(segments[at]?.url ?? ""));
+  const resumedToken = signTestToken({
+    fid: fileId,
+    sid: `resumed-${item.file}-${String(resumeAt)}`,
+  });
+
+  const started = yield* decodeNegotiation(
+    yield* posted(`${server.baseUrl}/api/playback/negotiate`, {
+      token: resumedToken,
+      capabilities,
+      startSeconds: resumeAt,
+    }),
+  ).pipe(Effect.orDie);
+
+  const again = yield* segmentsOf(local(started.url));
+  const segment = again.segments.find((each) => Math.abs(each.start - resumeAt) < 0.001);
+
+  assert.isDefined(segment, `the stream started at ${String(resumeAt)} s lists a segment there`);
+  const resumed = yield* picturesOf((yield* fetched(local(again.init))).body, local(segment.url));
   const last = before.at(-1);
   const [first] = resumed;
   const where = `${item.file}, resumed at ${String(resumeAt)} s`;
@@ -364,7 +371,10 @@ const resumes = Effect.fn("SegmentResume.resumes")(function* (
     frame / 2,
     `${where}: its first picture, ${first.time.toFixed(6)}, follows the last before, ${last.time.toFixed(6)}`,
   );
-  yield* posted(`${server.baseUrl}/api/playback/stop`, { token, streamId: negotiated.streamId });
+  yield* posted(`${server.baseUrl}/api/playback/stop`, {
+    token: resumedToken,
+    streamId: started.streamId,
+  });
 });
 
 /**

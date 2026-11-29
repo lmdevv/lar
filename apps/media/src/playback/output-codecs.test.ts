@@ -572,8 +572,8 @@ const audioSpan = Effect.fn("OutputCodecs.audioSpan")(function* (parts: Readonly
  * its segments from the one that holds `position` on, and checks each, fetched alone with the
  * init segment: served, in the case's codec, profile, and sample entry,
  * opening on a keyframe at its planned start (the playlist's time from `origin`, where the source's
- * first picture is; `late` after it for a segment after the run's first) that no picture of the
- * segment is presented before,
+ * first picture is; `late` after it for a segment after a run's first, and either for the first
+ * fetched) that no picture of the segment is presented before,
  * and carrying the sound of its whole interval: its audio starts no later than one audio frame
  * after its video, and no earlier than one audio frame before its first video packet is decoded,
  * as the muxer cuts a fragment there; and, before another segment, runs on to where that one's
@@ -614,11 +614,17 @@ const checkSegments = Effect.fn("OutputCodecs.checkSegments")(function* (
     );
     assert.isDefined(first, at);
     assert.isTrue(first.flags.startsWith("K"), `${at}: the first packet is a keyframe`);
-    assert.approximately(
-      first.pts_time,
-      origin + segment.start + (index === 0 ? 0 : late),
+
+    // A run's first segment opens at its start, a later one `late` after it; the first fetched
+    // after a seek is either, as a new run or the one already reaching it serves it.
+    const opensAt = (index === 0 ? [0, late] : [late]).map(
+      (offset) => origin + segment.start + offset,
+    );
+
+    assert.isAtMost(
+      Math.min(...opensAt.map((time) => Math.abs(first.pts_time - time))),
       frame / 2,
-      `${at}: where it starts`,
+      `${at}: where it starts, ${first.pts_time.toFixed(6)}, against ${opensAt.map((time) => time.toFixed(6)).join(" or ")}`,
     );
     assert.approximately(
       Math.min(...probed.packets.map((packet) => packet.pts_time)),
@@ -680,44 +686,55 @@ const plays = Effect.fn("OutputCodecs.plays")(function* (
 
   const domain = path === "cpu" || !expected.onGpu ? "cpu" : path;
 
-  assert.strictEqual(
-    negotiated.mode,
-    domain === "cpu" ? "transcode-software" : `transcode-${domain}`,
-    expected.name,
-  );
-  assert.strictEqual(negotiated.video.codec, expected.codec, expected.name);
-  assert.deepInclude(negotiated.transcode?.stages.at(-1), { op: "encode", domain }, expected.name);
-
-  yield* checkSegments(
-    local(negotiated.url),
-    0,
-    expected,
-    played.frame,
-    played.origin,
-    played.late,
-  );
-
-  const sought = yield* decodeSeek(
-    yield* posted(`${server.baseUrl}/api/playback/seek`, {
+  // The stream is stopped however its checks end, so a failed case leaves no encoder slot held for
+  // the cases after it.
+  const stop = Effect.exit(
+    posted(`${server.baseUrl}/api/playback/stop`, {
       token,
       streamId: negotiated.streamId ?? "",
-      positionSeconds: played.seekTo,
     }),
-  ).pipe(Effect.orDie);
-
-  assert.strictEqual(sought.video.codec, expected.codec, `${expected.name}, after a seek`);
-  yield* checkSegments(
-    local(sought.playlistUrl),
-    played.seekTo,
-    expected,
-    played.frame,
-    played.origin,
-    played.late,
   );
-  yield* posted(`${server.baseUrl}/api/playback/stop`, {
-    token,
-    streamId: negotiated.streamId ?? "",
-  });
+
+  yield* Effect.gen(function* () {
+    assert.strictEqual(
+      negotiated.mode,
+      domain === "cpu" ? "transcode-software" : `transcode-${domain}`,
+      expected.name,
+    );
+    assert.strictEqual(negotiated.video.codec, expected.codec, expected.name);
+    assert.deepInclude(
+      negotiated.transcode?.stages.at(-1),
+      { op: "encode", domain },
+      expected.name,
+    );
+
+    yield* checkSegments(
+      local(negotiated.url),
+      0,
+      expected,
+      played.frame,
+      played.origin,
+      played.late,
+    );
+
+    const sought = yield* decodeSeek(
+      yield* posted(`${server.baseUrl}/api/playback/seek`, {
+        token,
+        streamId: negotiated.streamId ?? "",
+        positionSeconds: played.seekTo,
+      }),
+    ).pipe(Effect.orDie);
+
+    assert.strictEqual(sought.video.codec, expected.codec, `${expected.name}, after a seek`);
+    yield* checkSegments(
+      local(sought.playlistUrl),
+      played.seekTo,
+      expected,
+      played.frame,
+      played.origin,
+      played.late,
+    );
+  }).pipe(Effect.ensuring(stop));
 });
 
 /**
