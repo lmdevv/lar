@@ -143,21 +143,6 @@ const servicesOf = (
     }),
   ).pipe(Layer.provideMerge(stageLayer), Layer.provideMerge(NodeServices.layer));
 
-/**
- * Bounds that hold on a starved runner (CI's system call filter job runs the suite at full load):
- * each run the service makes, the device check, a clip's make and count, a prerequisite probe,
- * gets a probe timeout no starved run reaches, and a negotiation waits for all of them. Neither
- * costs time where nothing hangs: a probe ends when ffmpeg does, a negotiation when its probes do.
- */
-const STARVED = { probeTimeout: Duration.seconds(30), budget: Duration.seconds(180) } as const;
-
-/** How long a test on a starved runner may take: at a tenth of a CPU, a clip test 50 s. */
-const STARVED_TEST = 240_000;
-
-/** The capability service over `ffmpeg` with bounds a starved runner meets (`STARVED`). */
-const starvedServicesOf = (ffmpeg: string) =>
-  servicesOf(ffmpeg, {}, STARVED.probeTimeout, STARVED.budget);
-
 /** The capability service over a stand-in with `behavior` that logs its runs. */
 const standIn = async (behavior: FakeFfmpegBehavior) => {
   const ffmpeg = await writeFakeFfmpeg({ ...behavior, logInvocations: true });
@@ -737,7 +722,7 @@ describe.skipIf(!hasFfmpeg)("TranscodeCapabilities", () => {
     ["clip-short", clipShort, "decoded short and was dropped"],
   ] as const) {
     layer(
-      starvedServicesOf(ffmpeg).pipe(Layer.provideMerge(clipLogs)),
+      servicesOf(ffmpeg).pipe(Layer.provideMerge(clipLogs)),
       live,
     )((it) => {
       it.effect(
@@ -780,7 +765,8 @@ describe.skipIf(!hasFfmpeg)("TranscodeCapabilities", () => {
               ["hevc-pq"],
             );
           }),
-        STARVED_TEST,
+        // At a tenth of a CPU under the sandbox, 50 s.
+        240_000,
       );
     });
   }

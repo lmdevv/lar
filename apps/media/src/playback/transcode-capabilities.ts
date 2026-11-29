@@ -970,11 +970,6 @@ const make = Effect.gen(function* () {
   });
 
   /**
-   * The probe to run for `target`: a generated clip's when this build can make the clip, else the
-   * asking source's, so a decoder whose clip this build cannot encode is still proven on real
-   * files.
-   */
-  /**
    * Records why `key` cannot be probed while its generated clip `clip` cannot be used and no source
    * proves it, so the key is never unknown for no stated reason: an inconclusive probe with the
    * clip's code, which puts its next try back as any inconclusive probe does.
@@ -1003,6 +998,11 @@ const make = Effect.gen(function* () {
     );
   });
 
+  /**
+   * The probe to run for `target`: a generated clip's when this build can make the clip, else the
+   * asking source's, so a decoder whose clip this build cannot encode is still proven on real
+   * files; when neither can run, the clip's failure is the key's evidence.
+   */
   const chosenProbe = Effect.fnUntraced(function* (
     target: Target,
     snapshot: CapabilitySnapshot,
