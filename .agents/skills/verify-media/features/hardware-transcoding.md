@@ -147,6 +147,88 @@ Preconditions:
   whole `grid.md` in a PR comment. Keep `start.mp4` and `seek.mp4` out of the PR; they are the demo
   films' frames, at a few MB each.
 
+## Measuring speed and quality
+
+The grid says whether each stage works; `$S transcode-bench` measures how well and how fast each
+encoder does it. It needs no side and no stack: it plans each encode with the service's own code
+from a checkout, runs the service's ffmpeg arguments on this machine, and scores what they wrote.
+
+- **Run it alone on a quiet host.** It holds the GPU and every CPU core for about 20 minutes on a 16-core host,
+  and a number taken beside another heavy job is not a measurement. It records the load average at
+  its start, after the encodes, and at its end beside the table.
+- **What one run measures.** For each ffmpeg build (`7.1`, the image's Debian build; `9`, NixOS's
+  ffmpeg-full, the one the NixOS module ships), each path (`cpu`, `qsv`, `vaapi`), each codec
+  (`h264`, `hevc`, `av1`), and each height cap (480, 720, 1080 lines), every scene below: the
+  chain the service planned and its rate control (`8/crf`, `8/cbr`), VMAF and its 5th percentile,
+  SSIM, the average bitrate, the highest planned segment's rate against the bitrate cap the plan
+  set (`peak/cap`), whether a keyframe lands on each planned segment start, the time to the first
+  fragment, frames a second, CPU seconds per second of video, and GPU engine seconds per second of
+  video (video, video-enhance, render and compute). `--builds`, `--paths`, `--codecs`, `--sizes`,
+  `--scenes` measure part of it; `--repeat N` runs each encode N times and keeps the median times,
+  and an encode whose bytes differ between runs reads `ok-nondeterministic`.
+- **How it plans.** It imports `apps/media/src` of the checkout `--source` names (a folder, or a
+  revision it checks out into the work folder and installs), starts the capability service on the
+  build and path under test, and asks it to resolve each encode with a budget long enough for every
+  probe the chain needs, as a server that finished its warmup has them. The encode rung of the
+  decision then plans for a client that plays only that codec at up to 1920x1080, capped to the
+  height, and `hlsCommand` renders the arguments of a session that starts at the clip's first
+  frame, with the segment plan the service makes for it (1, 1, 2, 2, 2, and 4 s). The service is
+  stopped before the first encode, so none of its probes run beside one.
+- **How it runs.** The image's ffmpeg runs from its root filesystem, exported once per image into
+  `~/.cache/lar-verify-media/ffmpeg-image/`, under bubblewrap with the host's `/dev`: each run is
+  a child of the benchmark, so `bash`'s `times` counts its CPU and its DRM descriptors give its GPU
+  engine time (read every 25 ms). Runs get the environment the service gives its tools, Mesa's
+  shader cache under the build's data folder included, and libplacebo's shader cache on a build
+  with that option.
+- **The scenes.** Five 12-second stretches of the demo library, cut by stream copy from a keyframe
+  (`SCENES` in `scripts/transcode-bench.mjs`), so each encoder reads the source's own codec and a
+  GPU path decodes it on the device, in the source's own kind of container (MP4 for MP4 and
+  QuickTime, Matroska for Matroska), so its times are the source's. The cut reads up to the
+  keyframe rather than seeking to it (a
+  Matroska file's seek lands on the cue before, seconds early), drops the packets past the first
+  gap in its pictures (a copy ends in decode order, so its last picture can skip one), and must
+  decode without an error into pictures a frame apart for the scene's length, or the run stops. They were chosen by ITU-T P.910's spatial and temporal
+  information, measured per frame at half size over every film and the first Pioneer One
+  episode: a still landscape (`static`, Cosmos Laundromat at 74.7 s), the most detailed stretch
+  (`detailed`, Cosmos Laundromat's laundromat at 570.7 s), the fastest without a cut (`fast`, Tears
+  of Steel at 272.1 s, live action), live action shot on video with its noise (`grain`, Pioneer One
+  at 612.7 s), and HDR10 (`hdr`, the Feature Test's HDR10 version at 253.0 s). They span the
+  corners of that plane, where rate control fails in different ways (bits wasted on a still,
+  detail lost in texture, blocks in motion, noise eating the budget), in animation and live
+  action, and the one HDR source the library has. The library has nothing taller than 818 lines,
+  so the 1440 and 2160-line rows of the bitrate table are not measured. The table's environment
+  lists each clip's video packets' SHA-256, which two runs must share to be compared.
+- **How it scores.** One scorer for every build: VMAF (`vmaf_v0.6.1`) and ffmpeg's SSIM (`All`)
+  from NixOS's ffmpeg-full 9, since the image's build has no libvmaf. Each output is compared at
+  its own size with its scene scaled to that size (bicubic), picture by picture in order, so a
+  score measures what the encode lost at that size, and the path's scaler, not what the smaller
+  picture lost. Both are restamped by their place (`setpts=N`): the clips' times are Matroska's
+  milliseconds and an output's can be exact, and paired by time, a picture a third of a millisecond
+  late is compared with the one before it (fast motion then scored near 0). `vmaf_v0.6.1` is VMAF's default model, trained for a 1080p screen viewed at three
+  picture heights, the nearest of its models to a television; its `neg` variant discounts
+  sharpening, and no chain here sharpens. The HDR scene's reference is mapped to SDR as the CPU
+  path maps it (Hable, through zscale), so the CPU path's score is the encode's alone, and a GPU
+  path whose tone map is libplacebo or Intel's also pays for its curve: compare that scene before
+  and after on one path, not across paths. An output with more or fewer pictures than its scene, or
+  whose pictures VMAF did not all compare, fails the row, never scores it.
+- **A run that never starts.** A run with no fragment within 20 s (the service's own wait for a
+  stream's first segment) or still going at 300 s is killed and its row fails with that reason.
+- **Peaks and keyframes.** A segment's rate is the bytes of the packets it presents over its
+  planned length, from ffprobe's reading of the init segment and fragments joined. The service
+  starts each segment it serves at its first keyframe, so `keys` counts the planned starts with a
+  keyframe within half a frame and those whose keyframe comes a frame late (`1+5 late/6`); a start
+  with neither leaves its segment empty. A Matroska source's times are milliseconds, and so are the
+  plan's starts (1.042 s): a chain that restates the frame rate onto the exact grid (1.0417,
+  1.0833) forces its keyframe on the frame after.
+- **Read it.** `captures/verify/<run>/transcode-bench/<label>/` holds `results.tsv` (a row per
+  encode), `results.json` (the rows, each plan with its ffmpeg arguments, and the environment:
+  builds, image, devices and drivers, scenes, loads), and `results.md` (the environment, a summary
+  per build, path, codec, and size, and every row). The label defaults to the source's revision.
+- **Before and after.** `$S transcode-bench --source origin/main --label before`, then
+  `$S transcode-bench --label after` from the change's checkout, then
+  `$S transcode-bench compare before after`, which prints one line per build, path, codec, and
+  size with both runs' values and the change, and how many encodes changed bytes.
+
 ## Gotchas
 
 - `picture-time` judges every frame of a fetch alone, against the source frame shown at its time

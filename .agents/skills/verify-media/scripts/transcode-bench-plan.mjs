@@ -1,0 +1,175 @@
+// Plans the benchmark's encodes with the media service's own code, imported from a checkout's
+// `apps/media/src` (Node strips the types): the capability service on the build and device under
+// test proves what planning may use, as it does before a stream starts, then the encode rung of
+// the decision (`encodeIntent`, `replan`) chooses the chain and `hlsCommand` writes its ffmpeg
+// arguments, as a session starting at the clip's first frame runs them. Effect and the service's
+// modules come from that checkout's own dependencies, so a checkout of main plans as main does.
+import { createRequire, registerHooks } from "node:module";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+
+import { profileFor } from "./transcode-bench.mjs";
+
+/**
+ * Resolves a relative import with no extension to its `.ts` file, as the bundler and Vitest the
+ * service is built and tested with do: the contracts package imports its own modules that way.
+ */
+const resolveTypeScript = (specifier, context, next) => {
+  try {
+    return next(specifier, context);
+  } catch (error) {
+    if (error?.code !== "ERR_MODULE_NOT_FOUND" || !/^\.\.?\//.test(specifier) || /\.[cm]?[jt]s$/.test(specifier)) throw error;
+    return next(`${specifier}.ts`, context);
+  }
+};
+
+let hooked = false;
+
+/** The service's modules and the Effect they use, from the checkout at `source`. */
+export const loadService = async (source) => {
+  if (!hooked) {
+    registerHooks({ resolve: resolveTypeScript });
+    hooked = true;
+  }
+  const require = createRequire(join(source, "apps/media/package.json"));
+  const dependency = (name) => import(pathToFileURL(require.resolve(name)).href);
+  const module = (path) => import(pathToFileURL(join(source, "apps/media/src", path)).href);
+  const [effect, node, capabilities, tools, probe, decision, pipeline, command, segments, inventory, ops, config] =
+    await Promise.all([
+      dependency("effect"),
+      dependency("@effect/platform-node"),
+      module("playback/transcode-capabilities.ts"),
+      module("media/media-tools.ts"),
+      module("media/media-probe.ts"),
+      module("playback/playback-decision.ts"),
+      module("playback/video-pipeline.ts"),
+      module("playback/transcode-command.ts"),
+      module("playback/hls-plan.ts"),
+      module("playback/capability-inventory.ts"),
+      module("playback/video-ops.ts"),
+      module("testing/test-config.ts"),
+    ]);
+  return { effect, node, capabilities, tools, probe, decision, pipeline, command, segments, inventory, ops, config };
+};
+
+/** The stages of a pipeline, by row: `decode.qsv scale.qsv encode.qsv.hevc`. */
+const chainOf = (pipeline) => pipeline.steps.map((step) => step.impl).join(" ");
+
+/**
+ * The encode's rate control, as the encode step's capability variant names it (`8/crf`, `8/cbr`),
+ * so a table says which mode each row ran.
+ */
+const modeOf = (pipeline) => {
+  const encode = pipeline.steps.at(-1);
+  return encode === undefined ? "" : encode.capability.slice(encode.capability.indexOf(":") + 1);
+};
+
+/**
+ * A planner for one build and path: the capability service with `ffmpeg` and `ffprobe` (the
+ * build's), `HARDWARE_ACCELERATION=hardware`, its data under `dataDir`, and the GPU at `device`.
+ * Each `plan` resolves what the encode needs within `budget` (long, so every probe its chain needs
+ * runs, as a warmed-up service has them), then plans and renders. `close` ends the service, its
+ * warmup probes with it, so nothing of it runs while the encodes are measured.
+ */
+export const plannerFor = async (service, { ffmpeg, ffprobe, hardware, dataDir, device, budgetSeconds = 180 }) => {
+  const { Duration, Effect, Layer, ManagedRuntime, Option, References, Result } = service.effect;
+  const TranscodeCapabilities = service.capabilities;
+  const layer = TranscodeCapabilities.layer.pipe(
+    Layer.provide(Layer.succeed(TranscodeCapabilities.ProbeTimeout, Duration.seconds(10))),
+    Layer.provide(Layer.succeed(TranscodeCapabilities.NegotiationBudget, Duration.seconds(budgetSeconds))),
+    Layer.provideMerge(service.tools.layer),
+    Layer.provide(
+      service.config.testConfigLayer({
+        FFMPEG_PATH: ffmpeg,
+        FFPROBE_PATH: ffprobe,
+        DATA_DIR: dataDir,
+        TRANSCODE_DIR: join(dataDir, "transcode"),
+        HARDWARE_ACCELERATION: hardware,
+        QSV_DEVICE: device,
+        VAAPI_DEVICE: device,
+      }),
+    ),
+    Layer.provideMerge(service.node.NodeServices.layer),
+    // The service logs what it finds as it would on a server; the benchmark records it itself.
+    Layer.provideMerge(Layer.succeed(References.MinimumLogLevel, "Error")),
+  );
+  const runtime = ManagedRuntime.make(layer);
+
+  const plan = ({ clip, codec, maxHeight, sizeBytes, modifiedAtMs, outputDirectory }) =>
+    runtime.runPromise(
+      Effect.gen(function* () {
+        const capabilities = yield* TranscodeCapabilities.Service;
+        const probe = yield* service.probe.probeFile(clip);
+        const video = probe.video;
+        if (video === undefined) return { refused: "no-video-stream" };
+        const client = profileFor(codec);
+        const intent = service.decision.encodeIntent(probe, video, client, { quality: { maxHeight } });
+        if (intent === undefined) return { refused: "no-transcode-target" };
+        const snapshot = yield* capabilities.resolve({
+          scope: service.inventory.sourceScope(`bench-${codec}`, sizeBytes, modifiedAtMs, video.index),
+          path: clip,
+          stream: video.index,
+          source: service.pipeline.sourceOf(video),
+          intent,
+          excluded: new Set(),
+        });
+        const encoded = service.decision.replan(video, intent, snapshot);
+        if (Result.isFailure(encoded)) return { refused: encoded.failure };
+        const encode = encoded.success;
+        const inventory = yield* capabilities.inventory;
+        const build = Option.getOrUndefined(inventory.build);
+        const segmentPlan = service.segments.planGridSegments(probe.startSeconds, probe.durationSeconds, {
+          quickStart: probe.startSeconds,
+        });
+        const run = service.command.hlsCommand({
+          input: clip,
+          sourceStart: probe.startSeconds,
+          from: segmentPlan.starts[0],
+          videoIndex: video.index,
+          videoCodec: video.codec,
+          video: encode,
+          audio: service.decision.AudioPlan.None(),
+          audioCodec: "",
+          copiedAudioEnd: undefined,
+          segmentStarts: segmentPlan.starts,
+          files: service.ops.shaderCacheFiles(build, dataDir),
+          previousStart: undefined,
+          outputDirectory,
+        });
+        return {
+          args: run.args,
+          chain: chainOf(encode.pipeline),
+          mode: modeOf(encode.pipeline),
+          width: encode.output.width,
+          height: encode.output.height,
+          bitrate: encode.output.bitrate,
+          starts: segmentPlan.starts,
+          end: segmentPlan.end,
+          frameRate: video.frameRate,
+          duration: probe.durationSeconds,
+        };
+      }),
+    );
+
+  const describe = () =>
+    runtime.runPromise(
+      Effect.gen(function* () {
+        const inventory = yield* (yield* TranscodeCapabilities.Service).inventory;
+        const build = Option.getOrUndefined(inventory.build);
+        return {
+          version: build?.version,
+          devices: [...inventory.devices.values()].map((device) => ({
+            domain: device.domain,
+            node: device.node,
+            opened: device.opened,
+            pci: device.pci,
+            kernelDriver: device.kernelDriver,
+            userDriver: device.userDriver,
+          })),
+        };
+      }),
+    );
+
+  return { plan, describe, close: () => runtime.dispose() };
+};
+
