@@ -1,6 +1,6 @@
 {
   "name": "@media/mobile-music",
-  "version": "0.10.0",
+  "version": "0.11.0",
   "private": true,
   "description": "The Lar Music iOS app: Expo, Expo Router, and Uniwind over the platform SDK and @media/mobile-core.",
   "main": "expo-router/entry",

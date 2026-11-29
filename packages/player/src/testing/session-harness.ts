@@ -12,6 +12,7 @@ import { Clock, Data, Effect, Fiber, ManagedRuntime, Result } from "effect";
 import { TestClock } from "effect/testing";
 
 import type { EngineEvent, EnginePlayback, EngineSource, PlayerEngine } from "../engine";
+import { messageOf } from "../failure";
 import type { MediaSessionHandlers } from "../media-session";
 import { PlaybackController } from "../playback-controller";
 import type { MusicCommands, NowPlayingControls, Track } from "../playback-controller";
@@ -972,6 +973,7 @@ export const scenario = async (
             ? { setHandlers: () => {}, show: () => {}, commanded: () => {} }
             : phoneNowPlaying(phone),
         resume: { load: () => null, save: () => {} },
+        describe: messageOf,
       },
     );
 

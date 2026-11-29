@@ -497,6 +497,7 @@ const createPhone = ({
     ticketSources((trackId) => platform.music.play.start({ trackId: asTrackId(trackId) }), {
       now: Date.now,
       baseUrl: mediaUrl,
+      describe: describeFailure,
     }),
     {
       deadlineMs: ACK_DEADLINE_MS,
@@ -627,6 +628,7 @@ const createPhone = ({
       },
       nowPlaying,
       resume: resumeStore,
+      describe: describeFailure,
     },
   );
 

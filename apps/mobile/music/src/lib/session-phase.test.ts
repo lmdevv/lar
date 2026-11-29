@@ -1,10 +1,18 @@
 import { Unauthenticated } from "@media/contracts/errors";
+import { TransportError } from "@media/sdk/effect";
 import { Brand } from "effect";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 
 import type { Me } from "./models";
 import { sameScreens, sessionPhase, settle } from "./session-phase";
 import type { PhaseInputs, SettledPhase } from "./session-phase";
+import {
+  followRelease,
+  GENERIC_LINE,
+  stopFollowing,
+  unreadableAnswer,
+  UPDATE_LINE,
+} from "./test-release";
 
 const asUserId = Brand.nominal<Me["userId"]>();
 
@@ -30,6 +38,7 @@ const signedIn: PhaseInputs = {
   signingIn: false,
   hasOwner: true,
   me: aiko,
+  retryMe: () => undefined,
   saved: false,
   refused: false,
   person: { userId: aiko.userId, username: "aiko" },
@@ -184,5 +193,41 @@ describe("sameScreens", () => {
   it("takes the server's answer in place of a saved one, so its silence later keeps Home", () => {
     expect(sameScreens(ready, savedReady)).toBe(false);
     expect(settle({ kind: "unreachable" }, ready)).toBe(ready);
+  });
+});
+
+const unreadableMe = () => unreadableAnswer("core.auth.sessions.current");
+
+describe("a signed-in person this app can't read", () => {
+  afterEach(stopFollowing);
+
+  it("asks to update the app on the out-of-reach screen when the server is newer", async () => {
+    await followRelease("0.10.0");
+
+    expect(sessionPhase({ ...signedIn, me: unreadableMe() })).toEqual({
+      kind: "unreachable",
+      unreadable: { line: UPDATE_LINE, retry: signedIn.retryMe },
+    });
+  });
+
+  it("keeps the generic line when the releases match", async () => {
+    await followRelease("0.9.0");
+
+    expect(sessionPhase({ ...signedIn, me: unreadableMe() })).toEqual({
+      kind: "unreachable",
+      unreadable: { line: GENERIC_LINE, retry: signedIn.retryMe },
+    });
+  });
+
+  it("leaves any other failure out of reach, with no line", async () => {
+    await followRelease("0.10.0");
+
+    const dropped = new TransportError({
+      operation: "core.auth.sessions.current",
+      message: "socket closed",
+      cause: null,
+    });
+
+    expect(sessionPhase({ ...signedIn, me: dropped })).toEqual({ kind: "unreachable" });
   });
 });

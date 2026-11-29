@@ -78,7 +78,8 @@ export interface FakeFfmpegBehavior {
 }
 
 /**
- * A rule for runs whose arguments, as the service wrote them, contain `token`. `runs` picks HLS
+ * A rule for runs whose arguments, as the service wrote them, contain `token`, and `also` where a
+ * rule gives it. `runs` picks HLS
  * runs, capability probes (`-progress` into the null output), or any run. A matching run waits
  * `delayMs`, then writes `stderr` if given, or the text of the file `stderrFrom` names beside the
  * stand-in as it is when the run starts; with `untilFile` it first waits until a file of that name
@@ -95,6 +96,7 @@ export interface FakeFfmpegBehavior {
  */
 export interface RunRule {
   readonly token: string;
+  readonly also?: string;
   readonly runs: "hls" | "probe" | "any";
   readonly stderr?: string;
   readonly stderrFrom?: string;
@@ -211,7 +213,9 @@ for (const [index, rule] of (behavior.rules ?? []).entries()) {
   const matched = Array.from({ length: rule.limit ?? 0 }, (_, n) => join(here, "rule-" + index + "-" + n));
   const spare = matched.find((marker) => !existsSync(marker));
 
-  if (runs && armed && asked.join(" ").includes(rule.token) && (rule.limit === undefined || spare !== undefined)) {
+  const named = asked.join(" ").includes(rule.token) && (rule.also === undefined || asked.join(" ").includes(rule.also));
+
+  if (runs && armed && named && (rule.limit === undefined || spare !== undefined)) {
     if (spare !== undefined) writeFileSync(spare, "");
     if (rule.arm !== undefined) writeFileSync(join(here, "armed-" + rule.arm), "");
     if (hls && rule.afterFragments !== undefined) {

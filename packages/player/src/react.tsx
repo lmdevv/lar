@@ -318,6 +318,7 @@ const createController = ({
     {
       now: Date.now,
       baseUrl: mediaBaseUrl,
+      describe: messageOf,
     },
   );
 
@@ -370,6 +371,7 @@ const createController = ({
         commanded: () => {},
       },
       resume: browserResume(storage),
+      describe: messageOf,
     },
   );
 };

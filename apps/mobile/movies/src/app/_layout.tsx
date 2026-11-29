@@ -46,11 +46,7 @@ import {
   waitsToOpenDownloads,
 } from "@/session/launch-offline";
 import type { Offline } from "@/session/launch-offline";
-import {
-  PendingInviteProvider,
-  useDropInviteWhenSignedIn,
-  usePendingInvite,
-} from "@/session/pending-invite";
+import { PendingInviteProvider, usePendingInvite, useSettleInvite } from "@/session/pending-invite";
 import { PersonContext } from "@/session/me";
 import { SdkProvider } from "@/session/sdk-provider";
 import { SessionPhaseContext, useLiveSessionPhase, useSettledPhase } from "@/session/session-phase";
@@ -343,7 +339,7 @@ function ConnectedScreens({
     if (leavesDownloads) onOffline("no");
   }, [leavesDownloads, onOffline]);
 
-  useDropInviteWhenSignedIn(settled !== null && settled.kind !== "signedOut");
+  useSettleInvite(settled);
   const slow = useSlowLoad(waiting);
   const signedIn = settled?.kind === "ready" || settled?.kind === "setup" ? settled.me : null;
 
