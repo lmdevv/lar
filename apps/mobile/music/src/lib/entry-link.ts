@@ -5,6 +5,7 @@
  * links, `<server>/invite/<code>`, are refused as the account client refuses them. Parsed
  * with patterns rather than `URL`, whose query support React Native only partly implements.
  */
+import type { LinkWait } from "@media/mobile-core/link-wait";
 import { normalizeServerUrl } from "@media/mobile-core/server";
 
 import { sameServer } from "./server";
@@ -98,15 +99,16 @@ export const linkIsFor = (link: EntryLink, mediaUrl: string): boolean =>
  * - `open`: signed out, it opens its screen.
  * - `alreadySignedIn`: someone is signed in, so it is dropped with a word why.
  * - `drop`: a server with nobody on it yet, or none, has nothing for it to open.
- * - `wait`: the server has not said who is signed in. A saved answer is not the server's, so the
- *   link waits for it, as it does while the server is unreachable or the downloads stand in.
- * - `unanswered`: it has waited as long as it may (`waitedOut`) without the server's answer, so it
- *   is dropped with a word.
+ * - `wait`: the server has not said who is signed in: a saved answer stands in, the server is
+ *   unreachable, or the downloads stand in. A saved answer is not the server's, so the link waits
+ *   for it, however long, until the person forgets it or another link replaces it.
+ * - `tell`: it has waited `LINK_WAIT_MS` without the server's answer, so the person is told, once,
+ *   that the server isn't answering and the link opens once it does.
  */
-export type EntryLinkStep = "open" | "alreadySignedIn" | "drop" | "wait" | "unanswered";
+export type EntryLinkStep = "open" | "alreadySignedIn" | "drop" | "wait" | "tell";
 
-export const entryLinkStep = (phase: SettledPhase | null, waitedOut: boolean): EntryLinkStep => {
-  const unheard = waitedOut ? "unanswered" : "wait";
+export const entryLinkStep = <L>(phase: SettledPhase | null, wait: LinkWait<L>): EntryLinkStep => {
+  const unheard = wait.waitedOut && !wait.told ? "tell" : "wait";
 
   if (phase === null) return unheard;
 

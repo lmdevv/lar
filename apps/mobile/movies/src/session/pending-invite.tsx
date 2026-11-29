@@ -1,4 +1,14 @@
-import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { LINK_WAIT_MS, waitFor } from "@media/mobile-core/link-wait";
+import type { LinkWait } from "@media/mobile-core/link-wait";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import type { ReactNode } from "react";
 import { Alert } from "react-native";
 
@@ -18,6 +28,8 @@ export interface PendingInvite {
   readonly code: string | null;
   /** Keeps `link` to redeem on its server, or forgets the invite with null. */
   readonly setInvite: (link: InviteLink | null) => void;
+  /** Forgets `link` if it is still the pending invite, and leaves one that replaced it. */
+  readonly forget: (link: InviteLink) => void;
 }
 
 const PendingInviteContext = createContext<PendingInvite | null>(null);
@@ -40,7 +52,14 @@ export function PendingInviteProvider({ children }: { readonly children: ReactNo
       ? invite
       : null;
 
-  const value = useMemo(() => ({ link, code: link?.code ?? null, setInvite }), [link]);
+  const forget = useCallback((gone: InviteLink) => {
+    setInvite((current) => (current === gone ? null : current));
+  }, []);
+
+  const value = useMemo(
+    () => ({ link, code: link?.code ?? null, setInvite, forget }),
+    [link, forget],
+  );
 
   return <PendingInviteContext.Provider value={value}>{children}</PendingInviteContext.Provider>;
 }
@@ -60,36 +79,50 @@ export const usePendingInvite = (): PendingInvite => {
 };
 
 /**
- * How long an invite waits for the server to say who is signed in: as long as a launch waits
- * before calling the server unavailable.
- */
-const INVITE_WAIT_MS = 8000;
-
-/**
  * Settles the pending invite by what the server says (`inviteStep`): the join screen shows it
  * while signed out, and it is dropped once someone is signed in, with a word why unless they just
- * joined with it. A saved answer is not the server's, so the invite waits for the server's, at
- * most `INVITE_WAIT_MS`, then says the server isn't answering.
+ * joined with it. A saved answer is not the server's, so the invite waits for the server's answer,
+ * however late, while the app is open. At `LINK_WAIT_MS` the person is told once that the server
+ * isn't answering, with Forget Invite as the way to give it up; a new link replaces it.
  */
 export const useSettleInvite = (phase: SettledPhase | null): void => {
-  const { link, setInvite } = usePendingInvite();
+  const { link, forget, setInvite } = usePendingInvite();
   const { mediaUrl } = useServer();
-  const [waitedOut, setWaitedOut] = useState<InviteLink | null>(null);
+  const [kept, setKept] = useState<LinkWait<InviteLink> | null>(null);
   const joining = useRef<InviteLink | null>(null);
-  const waits = link !== null && inviteStep(phase, false, false) === "wait";
+  const wait = link === null ? null : waitFor(kept, link);
+
+  const counting =
+    link !== null && wait !== null && !wait.waitedOut && inviteStep(phase, wait, false) === "wait";
 
   useEffect(() => {
-    if (!waits) return undefined;
+    if (!counting) return undefined;
 
-    const timer = setTimeout(() => setWaitedOut(link), INVITE_WAIT_MS);
+    const timer = setTimeout(() => {
+      setKept((last) => ({ ...waitFor(last, link), waitedOut: true }));
+    }, LINK_WAIT_MS);
 
     return () => clearTimeout(timer);
-  }, [waits, link]);
+  }, [counting, link]);
 
   useEffect(() => {
     if (link === null) return;
 
-    switch (inviteStep(phase, waitedOut === link, joining.current === link)) {
+    const current = waitFor(kept, link);
+
+    switch (inviteStep(phase, current, joining.current === link)) {
+      case "tell":
+        setKept({ ...current, told: true });
+        Alert.alert(
+          "Server Isn’t Answering",
+          `This invite opens once ${displayHost(mediaUrl)} answers.`,
+          [
+            { text: "Forget Invite", style: "destructive", onPress: () => forget(link) },
+            { text: "OK", style: "cancel" },
+          ],
+        );
+
+        return;
       case "join":
         joining.current = link;
 
@@ -103,16 +136,8 @@ export const useSettleInvite = (phase: SettledPhase | null): void => {
         Alert.alert("Already Signed In", "Sign out to accept this invite.");
 
         return;
-      case "unanswered":
-        setInvite(null);
-        Alert.alert(
-          "Can’t Open Invite",
-          `${displayHost(mediaUrl)} isn’t answering. Open the invite again once it’s back.`,
-        );
-
-        return;
       case "wait":
         return;
     }
-  }, [link, phase, waitedOut, setInvite, mediaUrl]);
+  }, [link, phase, kept, forget, setInvite, mediaUrl]);
 };

@@ -1,4 +1,6 @@
 import { Unauthenticated } from "@media/contracts/errors";
+import { waitFor } from "@media/mobile-core/link-wait";
+import type { LinkWait } from "@media/mobile-core/link-wait";
 import { Brand } from "effect";
 import { describe, expect, it } from "vitest";
 
@@ -123,16 +125,45 @@ const refused: PhaseInputs = {
 
 const signedOut: PhaseInputs = { ...signedIn, auth: "signedOut", me: undefined };
 
-/** The step a waiting link takes at each moment of a launch, its phase settling as on screen. */
-const stepsThrough = (
-  moments: ReadonlyArray<readonly [PhaseInputs, waitedOut: boolean]>,
-): ReadonlyArray<EntryLinkStep> => {
-  const steps: Array<EntryLinkStep> = [];
-  let shown: SettledPhase | null = null;
+/**
+ * A moment of a launch: what the server has said so far, the link's `LINK_WAIT_MS` running out, or
+ * another link opening.
+ */
+type Moment =
+  | { readonly inputs: PhaseInputs }
+  | { readonly waitedOut: true }
+  | { readonly opened: string };
 
-  for (const [inputs, waitedOut] of moments) {
-    shown = settle(sessionPhase(inputs), shown);
-    steps.push(entryLinkStep(shown, waitedOut));
+const on = (inputs: PhaseInputs): Moment => ({ inputs });
+
+const WAITED_OUT: Moment = { waitedOut: true };
+
+const opened = (link: string): Moment => ({ opened: link });
+
+/**
+ * The step a waiting link takes at each moment of a launch, starting as link `a`, its phase
+ * settling as on screen, keeping what `OpenEntryLink` keeps: the wait for the link on show
+ * (`waitFor`) and that the person was told.
+ */
+const stepsThrough = (moments: ReadonlyArray<Moment>): ReadonlyArray<string> => {
+  const steps: Array<string> = [];
+  let link = "a";
+  let shown: SettledPhase | null = null;
+  let kept: LinkWait<string> | null = null;
+
+  for (const moment of moments) {
+    if ("inputs" in moment) shown = settle(sessionPhase(moment.inputs), shown);
+
+    if ("opened" in moment) link = moment.opened;
+
+    if ("waitedOut" in moment) kept = { ...waitFor(kept, link), waitedOut: true };
+
+    const wait: LinkWait<string> = waitFor(kept, link);
+    const step: EntryLinkStep = entryLinkStep(shown, wait);
+
+    if (step === "tell") kept = { ...wait, told: true };
+
+    steps.push(`${link}:${step}`);
   }
 
   return steps;
@@ -140,64 +171,68 @@ const stepsThrough = (
 
 describe("entryLinkStep", () => {
   it("waits through a saved answer, then is dropped as already signed in by the server's", () => {
-    expect(
-      stepsThrough([
-        [saved, false],
-        [signedIn, false],
-      ]),
-    ).toEqual(["wait", "alreadySignedIn"]);
+    expect(stepsThrough([on(saved), on(signedIn)])).toEqual(["a:wait", "a:alreadySignedIn"]);
   });
 
   it("waits through a saved answer, then opens once the server signs the session out", () => {
-    expect(
-      stepsThrough([
-        [saved, false],
-        [refused, false],
-        [signedOut, false],
-      ]),
-    ).toEqual(["wait", "wait", "open"]);
+    expect(stepsThrough([on(saved), on(refused), on(signedOut)])).toEqual([
+      "a:wait",
+      "a:wait",
+      "a:open",
+    ]);
   });
 
-  it("gives up on a silent server only once the link has waited its time", () => {
+  it("tells the person once when the server stays silent, and keeps waiting", () => {
     const silent = { ...saved, silent: true };
 
-    expect(
-      stepsThrough([
-        [saved, false],
-        [silent, false],
-        [silent, true],
-      ]),
-    ).toEqual(["wait", "wait", "unanswered"]);
-    expect(stepsThrough([[{ ...silent, hasDownloads: true }, true]])).toEqual(["unanswered"]);
+    expect(stepsThrough([on(saved), on(silent), WAITED_OUT, on(silent)])).toEqual([
+      "a:wait",
+      "a:wait",
+      "a:tell",
+      "a:wait",
+    ]);
+    expect(stepsThrough([on({ ...silent, hasDownloads: true }), WAITED_OUT])).toEqual([
+      "a:wait",
+      "a:tell",
+    ]);
+  });
+
+  it("opens when the server signs the session out after the person was told", () => {
+    const silent = { ...saved, silent: true };
+
+    expect(stepsThrough([on(saved), WAITED_OUT, on(silent), on(signedOut)])).toEqual([
+      "a:wait",
+      "a:tell",
+      "a:wait",
+      "a:open",
+    ]);
+  });
+
+  it("says already signed in when the server answers after the person was told", () => {
+    expect(stepsThrough([on(saved), WAITED_OUT, on(signedIn)])).toEqual([
+      "a:wait",
+      "a:tell",
+      "a:alreadySignedIn",
+    ]);
+  });
+
+  it("lets a second link replace the waiting one, with a wait of its own", () => {
+    expect(stepsThrough([on(saved), WAITED_OUT, opened("b"), WAITED_OUT, on(signedOut)])).toEqual([
+      "a:wait",
+      "a:tell",
+      "b:wait",
+      "b:tell",
+      "b:open",
+    ]);
   });
 
   it("decides the same way with no saved answer", () => {
-    expect(
-      stepsThrough([
-        [unheard, false],
-        [signedIn, false],
-      ]),
-    ).toEqual(["wait", "alreadySignedIn"]);
-    expect(
-      stepsThrough([
-        [unheard, false],
-        [signedOut, false],
-      ]),
-    ).toEqual(["wait", "open"]);
-    expect(
-      stepsThrough([
-        [unheard, false],
-        [unheard, true],
-      ]),
-    ).toEqual(["wait", "unanswered"]);
-  });
-
-  it("follows the server's answer however long the link waited", () => {
-    expect(stepsThrough([[signedIn, true]])).toEqual(["alreadySignedIn"]);
-    expect(stepsThrough([[signedOut, true]])).toEqual(["open"]);
+    expect(stepsThrough([on(unheard), on(signedIn)])).toEqual(["a:wait", "a:alreadySignedIn"]);
+    expect(stepsThrough([on(unheard), on(signedOut)])).toEqual(["a:wait", "a:open"]);
+    expect(stepsThrough([on(unheard), WAITED_OUT])).toEqual(["a:wait", "a:tell"]);
   });
 
   it("drops a link a server without an owner has nothing to open for", () => {
-    expect(stepsThrough([[{ ...signedOut, hasOwner: false }, false]])).toEqual(["drop"]);
+    expect(stepsThrough([on({ ...signedOut, hasOwner: false })])).toEqual(["a:drop"]);
   });
 });

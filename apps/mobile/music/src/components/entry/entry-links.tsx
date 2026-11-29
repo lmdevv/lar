@@ -13,6 +13,8 @@ import {
 import type { ReactNode } from "react";
 import { Alert } from "react-native";
 
+import { LINK_WAIT_MS, waitFor } from "@media/mobile-core/link-wait";
+import type { LinkWait } from "@media/mobile-core/link-wait";
 import { entryLinkStep, entryPath, linkIsFor, parseEntryLink } from "@/lib/entry-link";
 import type { EntryLink } from "@/lib/entry-link";
 import { describeConnectFailure, discoverServer } from "@media/mobile-core/server";
@@ -32,6 +34,8 @@ interface PendingLink {
   /** Keeps `link` to open once its server shows Sign in. */
   readonly hold: (link: EntryLink) => void;
   readonly drop: () => void;
+  /** Drops `held` if it is still the waiting link, and leaves one that replaced it. */
+  readonly forget: (held: HeldLink) => void;
 }
 
 const PendingLinkContext = createContext<PendingLink | null>(null);
@@ -140,6 +144,9 @@ export function EntryLinksProvider({ children }: { readonly children: ReactNode 
       drop: () => {
         setHeld(null);
       },
+      forget: (gone: HeldLink) => {
+        setHeld((current) => (current === gone ? null : current));
+      },
     }),
     [held, setLink],
   );
@@ -152,31 +159,38 @@ const SIGNED_IN = {
   reset: "Sign out first, then open the reset link again.",
 } as const satisfies Record<EntryLink["kind"], string>;
 
-/**
- * How long a link waits for the server to say who is signed in: as long as a launch waits before
- * calling the server unreachable.
- */
-const LINK_WAIT_MS = 8000;
+/** What a waiting link of each kind is called in the notice that the server isn't answering. */
+const NAMED = {
+  invite: "invite",
+  reset: "reset link",
+} as const satisfies Record<EntryLink["kind"], string>;
 
 /**
  * Opens the waiting link by what the server says (`entryLinkStep`): on its signed-out screens, or
  * not at all for someone signed in, who is told why. A saved answer is not the server's, so the
- * link waits for it, at most `LINK_WAIT_MS`, then says the server isn't answering.
+ * link waits for the server's answer, however late, while the app is open. At `LINK_WAIT_MS` the
+ * person is told once that the server isn't answering, with Forget as the way to give the link
+ * up; a new link replaces it.
  */
 export function OpenEntryLink({ phase }: { readonly phase: SettledPhase | null }) {
-  const { held, drop } = usePendingLink();
+  const { held, drop, forget } = usePendingLink();
   const { mediaUrl } = useConnection();
   const pathname = usePathname();
-  const [waitedOut, setWaitedOut] = useState<HeldLink | null>(null);
-  const waits = held !== null && entryLinkStep(phase, false) === "wait";
+  const [kept, setKept] = useState<LinkWait<HeldLink> | null>(null);
+  const wait = held === null ? null : waitFor(kept, held);
+
+  const counting =
+    held !== null && wait !== null && !wait.waitedOut && entryLinkStep(phase, wait) === "wait";
 
   useEffect(() => {
-    if (!waits) return undefined;
+    if (!counting) return undefined;
 
-    const timer = setTimeout(() => setWaitedOut(held), LINK_WAIT_MS);
+    const timer = setTimeout(() => {
+      setKept((last) => ({ ...waitFor(last, held), waitedOut: true }));
+    }, LINK_WAIT_MS);
 
     return () => clearTimeout(timer);
-  }, [waits, held]);
+  }, [counting, held]);
 
   useEffect(() => {
     if (held === null) return;
@@ -188,7 +202,9 @@ export function OpenEntryLink({ phase }: { readonly phase: SettledPhase | null }
       return;
     }
 
-    switch (entryLinkStep(phase, waitedOut === held)) {
+    const current = waitFor(kept, held);
+
+    switch (entryLinkStep(phase, current)) {
       case "open": {
         if (pathname === "/") return;
 
@@ -207,18 +223,26 @@ export function OpenEntryLink({ phase }: { readonly phase: SettledPhase | null }
         drop();
 
         return;
-      case "unanswered":
-        drop();
+      case "tell":
+        setKept({ ...current, told: true });
         Alert.alert(
-          "Can’t open this link",
-          `${displayHost(mediaUrl)} isn’t answering. Open the link again once it’s back.`,
+          "Server isn’t answering",
+          `This ${NAMED[link.kind]} opens once ${displayHost(mediaUrl)} answers.`,
+          [
+            {
+              text: `Forget ${NAMED[link.kind]}`,
+              style: "destructive",
+              onPress: () => forget(held),
+            },
+            { text: "OK", style: "cancel" },
+          ],
         );
 
         return;
       case "wait":
         return;
     }
-  }, [held, phase, waitedOut, mediaUrl, drop, pathname]);
+  }, [held, phase, kept, mediaUrl, drop, forget, pathname]);
 
   return null;
 }

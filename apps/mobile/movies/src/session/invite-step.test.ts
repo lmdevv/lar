@@ -1,3 +1,5 @@
+import { waitFor } from "@media/mobile-core/link-wait";
+import type { LinkWait } from "@media/mobile-core/link-wait";
 import { Brand } from "effect";
 import { describe, expect, it } from "vitest";
 
@@ -24,20 +26,47 @@ const SIGNED_IN: SettledPhase = { kind: "ready", me: ME, saved: false };
 const SIGNED_OUT: SettledPhase = { kind: "signedOut", person: null };
 
 /**
- * The steps a pending invite takes through the settled phases of a launch, null before the server
- * first answers, keeping track of the join screen as `useSettleInvite` does.
+ * A moment of a launch: the settled phase on screen (null before the server first answers), the
+ * invite's `LINK_WAIT_MS` running out, or another invite link opening.
  */
-const stepsThrough = (
-  moments: ReadonlyArray<readonly [SettledPhase | null, waitedOut: boolean]>,
-): ReadonlyArray<InviteStep> => {
-  const steps: Array<InviteStep> = [];
-  let joining = false;
+type Moment =
+  | { readonly phase: SettledPhase | null }
+  | { readonly waitedOut: true }
+  | { readonly opened: string };
 
-  for (const [phase, waitedOut] of moments) {
-    const step = inviteStep(phase, waitedOut, joining);
+const on = (phase: SettledPhase | null): Moment => ({ phase });
 
-    joining ||= step === "join";
-    steps.push(step);
+const WAITED_OUT: Moment = { waitedOut: true };
+
+const opened = (link: string): Moment => ({ opened: link });
+
+/**
+ * The steps a pending invite takes through `moments`, starting as link `a`, keeping what
+ * `useSettleInvite` keeps: the wait for the link on show (`waitFor`), that the person was told,
+ * and that the join screen showed it.
+ */
+const stepsThrough = (moments: ReadonlyArray<Moment>): ReadonlyArray<string> => {
+  const steps: Array<string> = [];
+  let link = "a";
+  let phase: SettledPhase | null = null;
+  let kept: LinkWait<string> | null = null;
+  let joining: string | null = null;
+
+  for (const moment of moments) {
+    if ("phase" in moment) phase = moment.phase;
+
+    if ("opened" in moment) link = moment.opened;
+
+    if ("waitedOut" in moment) kept = { ...waitFor(kept, link), waitedOut: true };
+
+    const wait: LinkWait<string> = waitFor(kept, link);
+    const step: InviteStep = inviteStep(phase, wait, joining === link);
+
+    if (step === "tell") kept = { ...wait, told: true };
+
+    if (step === "join") joining = link;
+
+    steps.push(`${link}:${step}`);
   }
 
   return steps;
@@ -45,58 +74,57 @@ const stepsThrough = (
 
 describe("a pending invite", () => {
   it("waits through a saved answer, then is dropped as already signed in by the server's", () => {
-    expect(
-      stepsThrough([
-        [SAVED, false],
-        [SIGNED_IN, false],
-      ]),
-    ).toEqual(["wait", "alreadySignedIn"]);
+    expect(stepsThrough([on(SAVED), on(SIGNED_IN)])).toEqual(["a:wait", "a:alreadySignedIn"]);
   });
 
   it("waits through a saved answer, then shows on the join screen once the server signs out", () => {
     // A refused session leaves the saved phase on screen until the SDK has signed out.
-    expect(
-      stepsThrough([
-        [SAVED, false],
-        [SAVED, false],
-        [SIGNED_OUT, false],
-        [SIGNED_IN, false],
-      ]),
-    ).toEqual(["wait", "wait", "join", "joined"]);
+    expect(stepsThrough([on(SAVED), on(SAVED), on(SIGNED_OUT), on(SIGNED_IN)])).toEqual([
+      "a:wait",
+      "a:wait",
+      "a:join",
+      "a:joined",
+    ]);
   });
 
-  it("gives up on a silent server only once it has waited its time", () => {
-    expect(
-      stepsThrough([
-        [SAVED, false],
-        [SAVED, true],
-      ]),
-    ).toEqual(["wait", "unanswered"]);
+  it("tells the person once when the server stays silent, and keeps waiting", () => {
+    expect(stepsThrough([on(SAVED), WAITED_OUT, on(SAVED)])).toEqual([
+      "a:wait",
+      "a:tell",
+      "a:wait",
+    ]);
+  });
+
+  it("opens the join screen when the server signs out after the person was told", () => {
+    expect(stepsThrough([on(SAVED), WAITED_OUT, on(SAVED), on(SIGNED_OUT)])).toEqual([
+      "a:wait",
+      "a:tell",
+      "a:wait",
+      "a:join",
+    ]);
+  });
+
+  it("says already signed in when the server answers after the person was told", () => {
+    expect(stepsThrough([on(SAVED), WAITED_OUT, on(SIGNED_IN)])).toEqual([
+      "a:wait",
+      "a:tell",
+      "a:alreadySignedIn",
+    ]);
+  });
+
+  it("lets a second link replace the waiting one, with a wait of its own", () => {
+    expect(stepsThrough([on(SAVED), WAITED_OUT, opened("b"), WAITED_OUT, on(SIGNED_OUT)])).toEqual([
+      "a:wait",
+      "a:tell",
+      "b:wait",
+      "b:tell",
+      "b:join",
+    ]);
   });
 
   it("decides the same way with no saved answer", () => {
-    expect(
-      stepsThrough([
-        [null, false],
-        [SIGNED_IN, false],
-      ]),
-    ).toEqual(["wait", "alreadySignedIn"]);
-    expect(
-      stepsThrough([
-        [null, false],
-        [SIGNED_OUT, false],
-      ]),
-    ).toEqual(["wait", "join"]);
-    expect(
-      stepsThrough([
-        [null, false],
-        [null, true],
-      ]),
-    ).toEqual(["wait", "unanswered"]);
-  });
-
-  it("follows the server's answer however long it waited", () => {
-    expect(stepsThrough([[SIGNED_IN, true]])).toEqual(["alreadySignedIn"]);
-    expect(stepsThrough([[SIGNED_OUT, true]])).toEqual(["join"]);
+    expect(stepsThrough([on(null), on(SIGNED_IN)])).toEqual(["a:wait", "a:alreadySignedIn"]);
+    expect(stepsThrough([on(null), on(SIGNED_OUT)])).toEqual(["a:wait", "a:join"]);
+    expect(stepsThrough([on(null), WAITED_OUT])).toEqual(["a:wait", "a:tell"]);
   });
 });
