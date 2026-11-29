@@ -5,6 +5,9 @@
  *
  * The parser follows the EBML structure: the Segment's SeekHead locates Info (timestamp scale),
  * Tracks (which track is video), and Cues. Files without Cues return `Option.none()`.
+ *
+ * It also reads whether the first group of pictures holds pictures timed before 0, from the block
+ * headers of the first cluster alone (`hidesLeadingPictures`).
  */
 import { Effect, Option } from "effect";
 
@@ -30,6 +33,11 @@ const ID = {
   cueTrackPositions: 0xb7,
   cueTrack: 0xf7,
   cluster: 0x1f_43_b6_75,
+  clusterTimestamp: 0xe7,
+  simpleBlock: 0xa3,
+  blockGroup: 0xa0,
+  block: 0xa1,
+  referenceBlock: 0xfb,
 } as const;
 
 const VIDEO_TRACK_TYPE = 1;
@@ -105,10 +113,15 @@ const children = (bytes: Uint8Array, start: number, end: number): ReadonlyArray<
   return found;
 };
 
-const uint = (bytes: Uint8Array, element: Element): number => {
+/** The longest unsigned integer element EBML allows, in bytes. */
+const MAX_UINT_BYTES = 8;
+
+/** An unsigned integer element's value; an element longer than 8 bytes is not an integer. */
+const uint = (bytes: Uint8Array, element: Element): number | undefined => {
+  if (element.size === undefined || element.size > MAX_UINT_BYTES) return undefined;
   let value = 0;
 
-  for (let index = 0; index < (element.size ?? 0); index += 1) {
+  for (let index = 0; index < element.size; index += 1) {
     value = value * 256 + (bytes[element.dataStart + index] ?? 0);
   }
 
@@ -133,8 +146,11 @@ const seekPositions = (bytes: Uint8Array, seekHead: Element): ReadonlyMap<number
     const idField = fields.find((element) => element.id === ID.seekId);
     const position = fields.find((element) => element.id === ID.seekPosition);
 
-    if (idField === undefined || position === undefined) continue;
-    positions.set(uint(bytes, idField), uint(bytes, position));
+    const id = idField === undefined ? undefined : uint(bytes, idField);
+    const at = position === undefined ? undefined : uint(bytes, position);
+
+    if (id === undefined || at === undefined) continue;
+    positions.set(id, at);
   }
 
   return positions;
@@ -158,29 +174,44 @@ const cueTimes = (
     .filter((element) => element.id === ID.cuePoint)
     .flatMap((point) => {
       const fields = childrenOf(bytes, point);
-      const time = fields.find((element) => element.id === ID.cueTime);
+      const cueTime = fields.find((element) => element.id === ID.cueTime);
+      const time = cueTime === undefined ? undefined : uint(bytes, cueTime);
 
       const tracks = fields
         .filter((element) => element.id === ID.cueTrackPositions)
         .map((positions) => firstUint(bytes, positions, ID.cueTrack));
 
-      return time !== undefined && (track === undefined || tracks.includes(track))
-        ? [uint(bytes, time)]
-        : [];
+      return time !== undefined && (track === undefined || tracks.includes(track)) ? [time] : [];
     });
 
+/** Where a Matroska file's pictures start: its first cluster and its video track's number. */
+export interface MatroskaStart {
+  /** The first cluster's position in the file. */
+  readonly cluster: number;
+  readonly track: number;
+  /** The bytes the index read from the file's start, which often hold the first cluster's head. */
+  readonly head: Uint8Array;
+}
+
+/** A Matroska file's video keyframes, and where its pictures start when the head says. */
+export interface MatroskaKeyframes {
+  /** Keyframe times in seconds, ascending. */
+  readonly times: ReadonlyArray<number>;
+  readonly start: MatroskaStart | undefined;
+}
+
 /**
- * Video keyframe times in seconds, ascending, from the Cues of the Matroska file behind `read`.
- * `Option.none()` when the file is not Matroska or has no usable Cues.
+ * The video keyframes, from the Cues of the Matroska file behind `read`. `Option.none()` when the
+ * file is not Matroska or has no usable Cues.
  */
 export const readMatroskaKeyframes = Effect.fnUntraced(function* <E>(read: ReadAt<E>) {
   const head = yield* read(0, 64 * 1024);
   const ebml = readHeader(head, 0);
 
-  if (ebml?.id !== ID.ebml || ebml.size === undefined) return Option.none<ReadonlyArray<number>>();
+  if (ebml?.id !== ID.ebml || ebml.size === undefined) return Option.none<MatroskaKeyframes>();
   const segment = readHeader(head, ebml.dataStart + ebml.size);
 
-  if (segment?.id !== ID.segment) return Option.none<ReadonlyArray<number>>();
+  if (segment?.id !== ID.segment) return Option.none<MatroskaKeyframes>();
   const segmentStart = segment.dataStart;
 
   const readElement = Effect.fnUntraced(function* (position: number) {
@@ -196,10 +227,13 @@ export const readMatroskaKeyframes = Effect.fnUntraced(function* <E>(read: ReadA
   const found = new Map<number, { readonly bytes: Uint8Array; readonly element: Element }>();
   let seeks: ReadonlyMap<number, number> = new Map();
   let position = segmentStart;
+  let firstCluster: number | undefined;
 
   // Walk top-level elements until the first cluster; most muxers put SeekHead, Info, and Tracks there.
   for (let step = 0; step < MAX_TOP_LEVEL_STEPS; step += 1) {
     const header = readHeader(yield* read(position, HEADER_BYTES), 0);
+
+    if (header?.id === ID.cluster) firstCluster = position;
 
     if (header?.size === undefined || header.id === ID.cluster) break;
 
@@ -232,7 +266,7 @@ export const readMatroskaKeyframes = Effect.fnUntraced(function* <E>(read: ReadA
 
   const cues = found.get(ID.cues);
 
-  if (cues === undefined) return Option.none<ReadonlyArray<number>>();
+  if (cues === undefined) return Option.none<MatroskaKeyframes>();
   const info = found.get(ID.info);
   const tracks = found.get(ID.tracks);
 
@@ -247,6 +281,185 @@ export const readMatroskaKeyframes = Effect.fnUntraced(function* <E>(read: ReadA
   );
 
   return times.length === 0
-    ? Option.none<ReadonlyArray<number>>()
-    : Option.some(times.map((time) => (time * scale) / 1e9));
+    ? Option.none<MatroskaKeyframes>()
+    : Option.some<MatroskaKeyframes>({
+        times: times.map((time) => (time * scale) / 1e9),
+        start:
+          firstCluster === undefined || track === undefined
+            ? undefined
+            : { cluster: firstCluster, track, head },
+      });
+});
+
+/** How many video blocks after the first keyframe the walk reads at most. */
+const LEADING_BLOCKS = 32;
+
+/** How many element headers, the cluster's and its groups', the walk reads at most. */
+const MAX_HEADERS = 1024;
+
+/** How many bytes the walk reads at most past the head, in chunks of `CHUNK_BYTES`. */
+const MAX_WALK_BYTES = 4 * 1024 * 1024;
+
+/**
+ * How much the walk reads at once past the bytes it holds: enough for the block headers after a
+ * keyframe in one read, small enough to cost a slow share little more than the read's round trip.
+ */
+const CHUNK_BYTES = 8 * 1024;
+
+/** Bytes read from a file, and where they start. */
+interface Chunk {
+  readonly at: number;
+  readonly bytes: Uint8Array;
+}
+
+/** A block's track, its time relative to its cluster, and whether it begins a group. */
+interface BlockHead {
+  readonly track: number;
+  readonly time: number;
+  readonly keyframe: boolean;
+}
+
+/** The track, signed 16-bit time, and flags that open a (Simple)Block's payload. */
+const blockFields = (
+  bytes: Uint8Array,
+): (Omit<BlockHead, "keyframe"> & { readonly flags: number }) | undefined => {
+  const track = readVint(bytes, 0, false);
+  const at = track?.length ?? 0;
+
+  if (track === undefined || bytes.length < at + 3) return undefined;
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+
+  return { track: track.value, time: view.getInt16(at), flags: view.getUint8(at + 2) };
+};
+
+/**
+ * Whether the first group of pictures of the Matroska file behind `read` holds pictures timed
+ * before 0, which ffmpeg's demuxer reads with no time: a video-only trim of an open GOP keeps its
+ * keyframe's leading pictures so, for decoding alone. It walks the block headers of the first
+ * cluster from `start`, from the head's bytes where they hold them and reading no picture data,
+ * and stops at the first video block after the keyframe that is not a leading picture (timed at or
+ * after the keyframe), at the next keyframe, at the cluster's end, or at its bounds in element
+ * headers and bytes, all of which read as nothing hidden. No size field sizes a read or a loop
+ * past those bounds: a cluster timestamp longer than an integer reads as nothing hidden too.
+ */
+export const hidesLeadingPictures = Effect.fnUntraced(function* <E>(
+  read: ReadAt<E>,
+  start: MatroskaStart,
+) {
+  let chunk: Chunk = { at: 0, bytes: start.head };
+
+  // The bytes read past the head and the headers read so far, and whether a bound stopped the
+  // walk, which then reads as nothing hidden.
+  const used = { bytes: 0, headers: 0, bounded: false };
+
+  // `length` bytes at `position`, from the chunk read last where it holds them; none, and the walk
+  // bounded, where a read would pass the walk's byte budget.
+  const bytesAt = Effect.fnUntraced(function* (position: number, length: number) {
+    if (position < chunk.at || position + length > chunk.at + chunk.bytes.length) {
+      const wanted = Math.max(CHUNK_BYTES, length);
+
+      if (used.bytes + wanted > MAX_WALK_BYTES) {
+        used.bounded = true;
+
+        return new Uint8Array();
+      }
+
+      chunk = { at: position, bytes: yield* read(position, wanted) };
+      used.bytes += chunk.bytes.length;
+    }
+
+    return chunk.bytes.subarray(position - chunk.at, position - chunk.at + length);
+  });
+
+  // The element whose header starts at `position`, its data's start a position in the file.
+  const headerAt = Effect.fnUntraced(function* (position: number) {
+    used.headers += 1;
+
+    if (used.headers > MAX_HEADERS) {
+      used.bounded = true;
+
+      return undefined;
+    }
+
+    const element = readHeader(yield* bytesAt(position, HEADER_BYTES), 0);
+
+    return element === undefined
+      ? undefined
+      : { ...element, dataStart: position + element.dataStart };
+  });
+
+  // The head of the block `element` holds: a SimpleBlock's, or a BlockGroup's Block's, a group
+  // with no ReferenceBlock beginning a group of pictures.
+  const blockAt = Effect.fnUntraced(function* (element: Element) {
+    if (element.id === ID.simpleBlock) {
+      const fields = blockFields(yield* bytesAt(element.dataStart, 12));
+
+      return fields === undefined
+        ? undefined
+        : { ...fields, keyframe: (fields.flags & 0x80) !== 0 };
+    }
+
+    let fields: ReturnType<typeof blockFields>;
+    let referenced = false;
+    const end = element.dataStart + (element.size ?? 0);
+
+    for (let at = element.dataStart; at < end;) {
+      const child = yield* headerAt(at);
+
+      if (used.bounded || child?.size === undefined) break;
+
+      if (child.id === ID.block) fields = blockFields(yield* bytesAt(child.dataStart, 12));
+      referenced ||= child.id === ID.referenceBlock;
+      at = child.dataStart + child.size;
+    }
+
+    return fields === undefined ? undefined : { ...fields, keyframe: !referenced };
+  });
+
+  const cluster = yield* headerAt(start.cluster);
+
+  if (cluster?.id !== ID.cluster) return false;
+  const end = cluster.dataStart + (cluster.size ?? MAX_ELEMENT_BYTES);
+  let clusterTime: number | undefined;
+  let keyframe: number | undefined;
+  let videoBlocks = 0;
+
+  for (let at = cluster.dataStart; at < end;) {
+    const element = yield* headerAt(at);
+
+    if (element?.size === undefined || element.id === ID.cluster) return false;
+
+    if (element.id === ID.clusterTimestamp) {
+      if (element.size > MAX_UINT_BYTES) return false;
+      clusterTime = uint(yield* bytesAt(element.dataStart, element.size), {
+        ...element,
+        dataStart: 0,
+      });
+
+      if (used.bounded) return false;
+    } else if (element.id === ID.simpleBlock || element.id === ID.blockGroup) {
+      const block = yield* blockAt(element);
+
+      if (used.bounded) return false;
+
+      if (block?.track === start.track) {
+        if (clusterTime === undefined) return false;
+        const time = clusterTime + block.time;
+
+        if (keyframe === undefined) {
+          if (block.keyframe) keyframe = time;
+        } else {
+          if (time < 0) return true;
+
+          if (block.keyframe || time >= keyframe || (videoBlocks += 1) > LEADING_BLOCKS) {
+            return false;
+          }
+        }
+      }
+    }
+
+    at = element.dataStart + element.size;
+  }
+
+  return false;
 });

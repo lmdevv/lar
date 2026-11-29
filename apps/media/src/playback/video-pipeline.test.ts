@@ -210,6 +210,9 @@ describe("planVideo", () => {
       assert.isTrue(Result.isSuccess(again));
       assert.deepStrictEqual(Result.isSuccess(again) ? again.success.steps : [], steps);
     },
+    // A hundred plans of CPU work alone: 0.6 s on an idle machine, so a bound a hundred times that
+    // holds on a loaded one, which the default 5 s did not.
+    60_000,
   );
 
   it.prop(

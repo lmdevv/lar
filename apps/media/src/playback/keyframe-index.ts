@@ -1,5 +1,6 @@
 import { KeyframeIndexFailed } from "@media/contracts/media-playback";
 import {
+  Clock,
   Context,
   Deferred,
   Duration,
@@ -16,15 +17,26 @@ import * as DiskCache from "../disk-cache.ts";
 import * as MediaConfig from "../media-config.ts";
 import * as MediaTools from "../media/media-tools.ts";
 import type { ResolvedMediaFile } from "./file-resolver.ts";
-import { readMatroskaKeyframes } from "./matroska-cues.ts";
+import { hidesLeadingPictures, readMatroskaKeyframes } from "./matroska-cues.ts";
 import { readMp4Keyframes } from "./mp4-keyframes.ts";
 
-/** Keyframe times of media files. */
+/** A file's video keyframes. */
+export interface Keyframes {
+  /** Keyframe times in seconds on the file's own timeline, ascending. */
+  readonly times: ReadonlyArray<number>;
+  /**
+   * Whether the file keeps pictures for decoding alone, which a player never shows: an MP4 edit
+   * list that presents its track from after its first pictures, as a key-frame trim (`-ss … -c
+   * copy`) writes; a Matroska file's first group timed before 0, as a video-only trim leaves its
+   * open GOP's leading pictures, which a copy would time before that keyframe; and in a packet
+   * scan, a packet ffmpeg's demuxer marks discarded or one with no time after the first keyframe.
+   */
+  readonly hidesPictures: boolean;
+}
+
+/** Keyframes of media files. */
 export interface Interface {
-  /** Video keyframe times in seconds on the file's own timeline, ascending. */
-  readonly keyframes: (
-    file: ResolvedMediaFile,
-  ) => Effect.Effect<ReadonlyArray<number>, KeyframeIndexFailed>;
+  readonly keyframes: (file: ResolvedMediaFile) => Effect.Effect<Keyframes, KeyframeIndexFailed>;
   /**
    * The keyframes when they are known within `wait`, else none; a scan that takes longer goes on
    * in the background and caches its result for the next caller.
@@ -32,7 +44,7 @@ export interface Interface {
   readonly keyframesWithin: (
     file: ResolvedMediaFile,
     wait: Duration.Duration,
-  ) => Effect.Effect<Option.Option<ReadonlyArray<number>>, KeyframeIndexFailed>;
+  ) => Effect.Effect<Option.Option<Keyframes>, KeyframeIndexFailed>;
 }
 
 /** The keyframe index. */
@@ -42,26 +54,83 @@ const CACHE_NAMESPACE = "keyframes";
 
 const CACHE_MAX_AGE = Duration.days(3650);
 
-const Keyframes = Schema.fromJsonString(Schema.Array(Schema.Finite));
+/** A cached index; a body of another shape, such as a list of times alone, is read again. */
+const CachedKeyframes = Schema.fromJsonString(
+  Schema.Struct({ times: Schema.Array(Schema.Finite), hidesPictures: Schema.Boolean }),
+);
 
-type Pending = Deferred.Deferred<ReadonlyArray<number>, KeyframeIndexFailed>;
+type Pending = Deferred.Deferred<Keyframes, KeyframeIndexFailed>;
 
 type Running = ReadonlyMap<string, Pending>;
 
-const decodeKeyframes = Schema.decodeEffect(Keyframes);
+const decodeKeyframes = Schema.decodeEffect(CachedKeyframes);
 
-const encodeKeyframes = Schema.encodeEffect(Keyframes);
+const encodeKeyframes = Schema.encodeEffect(CachedKeyframes);
 
-const parsePacketList = (csv: string): ReadonlyArray<number> =>
+/** A video packet as ffprobe lists it (`pts_time,flags`), in decode order. */
+interface Packet {
+  readonly time: string;
+  /** `K` for a keyframe, `D` for a packet the demuxer discards. */
+  readonly flags: string;
+}
+
+const packetsOf = (csv: string): ReadonlyArray<Packet> =>
   csv
     .split("\n")
     .map((line) => line.trim().split(","))
-    .filter(
-      ([time, flags]) => time !== undefined && time !== "N/A" && (flags ?? "").startsWith("K"),
-    )
-    .map(([time]) => Number(time))
-    .filter(Number.isFinite)
-    .toSorted((left, right) => left - right);
+    .flatMap(([time, flags]) =>
+      time === undefined || time === "" ? [] : [{ time, flags: flags ?? "" }],
+    );
+
+/**
+ * Whether `packets`, from the start of a file, hold pictures for decoding alone: one ffmpeg marks
+ * discarded, or one with no time between the first keyframe and the next.
+ */
+const hidesIn = (packets: ReadonlyArray<Packet>): boolean => {
+  const first = packets.findIndex(({ flags }) => flags.startsWith("K"));
+  const next = packets.findIndex((packet, index) => index > first && packet.flags.startsWith("K"));
+  const group = first === -1 ? [] : packets.slice(first + 1, next === -1 ? undefined : next);
+
+  return (
+    packets.some(({ flags }) => flags.includes("D")) || group.some(({ time }) => time === "N/A")
+  );
+};
+
+/** The keyframes of ffprobe's packet list of a whole file. */
+const parsePacketList = (csv: string): Keyframes => {
+  const packets = packetsOf(csv);
+
+  return {
+    times: packets
+      .filter(({ time, flags }) => time !== "N/A" && flags.startsWith("K"))
+      .map(({ time }) => Number(time))
+      .filter(Number.isFinite)
+      .toSorted((left, right) => left - right),
+    hidesPictures: hidesIn(packets),
+  };
+};
+
+/**
+ * How long a Matroska file's first group is read for pictures timed before 0: a fraction of the
+ * negotiation's two-second wait for keyframes, on any share.
+ */
+const LEADING_WAIT = Duration.millis(500);
+
+/**
+ * When, from the file's opening, the read of a Matroska file's first group ends however far it
+ * got: inside the negotiation's two-second wait, so an index whose Cues came in time is never held
+ * past that wait by the walk.
+ */
+const LEADING_DEADLINE = Duration.millis(1500);
+
+/**
+ * A file's keyframes, and whether they are settled: read to the end, so the cache keeps them. A
+ * Matroska walk that ran out of time is not, and the file's next play walks it again.
+ */
+interface Indexed {
+  readonly keyframes: Keyframes;
+  readonly settled: boolean;
+}
 
 const indexKind = (file: ResolvedMediaFile): Option.Option<"matroska" | "mp4"> => {
   const container = file.probe.container;
@@ -86,6 +155,7 @@ const make = Effect.gen(function* () {
   const fromIndex = (path: string, read: "matroska" | "mp4", size: number) =>
     Effect.scoped(
       Effect.gen(function* () {
+        const opened = yield* Clock.currentTimeMillis;
         const file = yield* fs.open(path);
 
         const readAt = (position: number, length: number) =>
@@ -93,9 +163,36 @@ const make = Effect.gen(function* () {
             .readAlloc(length, { position: BigInt(position) })
             .pipe(Effect.map((bytes) => Option.getOrElse(bytes, () => new Uint8Array(0))));
 
-        return read === "matroska"
-          ? yield* readMatroskaKeyframes(readAt)
-          : yield* readMp4Keyframes(readAt, size);
+        if (read === "mp4") {
+          return Option.map(yield* readMp4Keyframes(readAt, size), (keyframes): Indexed => ({
+            keyframes,
+            settled: true,
+          }));
+        }
+
+        const index = yield* readMatroskaKeyframes(readAt);
+
+        if (Option.isNone(index)) return Option.none<Indexed>();
+        const { times, start } = index.value;
+        const spent = Duration.millis((yield* Clock.currentTimeMillis) - opened);
+        const wait = Duration.min(LEADING_WAIT, Duration.subtract(LEADING_DEADLINE, spent));
+
+        const walked =
+          start === undefined
+            ? Option.some(false)
+            : Duration.isGreaterThan(wait, Duration.zero)
+              ? yield* hidesLeadingPictures(readAt, start).pipe(
+                  Effect.timeoutOption(wait),
+                  Effect.orElseSucceed(() => Option.none<boolean>()),
+                )
+              : Option.none<boolean>();
+
+        // A walk that does not finish in time, or fails, says nothing is hidden for this play, so
+        // an ordinary file keeps its copy, as it had before this read; the next play walks again.
+        return Option.some<Indexed>({
+          keyframes: { times, hidesPictures: Option.getOrElse(walked, () => false) },
+          settled: Option.isSome(walked),
+        });
       }),
     );
 
@@ -125,17 +222,20 @@ const make = Effect.gen(function* () {
     const indexed = Option.isSome(kind)
       ? yield* fromIndex(file.path, kind.value, file.sizeBytes).pipe(
           Effect.tapError((error) => Effect.logDebug("KeyframeIndex.index_unreadable", error)),
-          Effect.orElseSucceed(() => Option.none<ReadonlyArray<number>>()),
+          Effect.orElseSucceed(() => Option.none<Indexed>()),
         )
-      : Option.none<ReadonlyArray<number>>();
+      : Option.none<Indexed>();
 
-    const times = Option.isSome(indexed)
+    const found: Indexed = Option.isSome(indexed)
       ? indexed.value
-      : yield* fromPacketScan(file.path).pipe(Effect.mapError(failed));
+      : {
+          keyframes: yield* fromPacketScan(file.path).pipe(Effect.mapError(failed)),
+          settled: true,
+        };
 
-    if (times.length === 0) return yield* failed("no keyframes");
+    if (found.keyframes.times.length === 0) return yield* failed("no keyframes");
 
-    return times;
+    return found;
   });
 
   const lookup = Effect.fnUntraced(function* (file: ResolvedMediaFile) {
@@ -145,23 +245,26 @@ const make = Effect.gen(function* () {
     if (Option.isSome(cached)) {
       const decoded = yield* decodeKeyframes(cached.value).pipe(Effect.option);
 
-      if (Option.isSome(decoded) && decoded.value.length > 0) {
-        return yield* Deferred.make<ReadonlyArray<number>, KeyframeIndexFailed>().pipe(
+      if (Option.isSome(decoded) && decoded.value.times.length > 0) {
+        return yield* Deferred.make<Keyframes, KeyframeIndexFailed>().pipe(
           Effect.tap((done) => Deferred.succeed(done, decoded.value)),
         );
       }
     }
 
-    const fresh: Pending = yield* Deferred.make<ReadonlyArray<number>, KeyframeIndexFailed>();
+    const fresh: Pending = yield* Deferred.make<Keyframes, KeyframeIndexFailed>();
 
     const scanInto = (deferred: Pending) =>
       index(file).pipe(
-        Effect.tap((times) =>
-          encodeKeyframes(times).pipe(
-            Effect.orDie,
-            Effect.flatMap((body) => cache.write(CACHE_NAMESPACE, key, body)),
-          ),
+        Effect.tap(({ keyframes: found, settled }) =>
+          settled
+            ? encodeKeyframes(found).pipe(
+                Effect.orDie,
+                Effect.flatMap((body) => cache.write(CACHE_NAMESPACE, key, body)),
+              )
+            : Effect.void,
         ),
+        Effect.map(({ keyframes: found }) => found),
         Effect.exit,
         Effect.flatMap((exit) =>
           Deferred.done(deferred, exit).pipe(

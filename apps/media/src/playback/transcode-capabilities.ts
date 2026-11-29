@@ -182,6 +182,12 @@ interface Probed {
   readonly vulkan?: Inventory.VulkanRefusal;
 }
 
+/** Why a generated clip cannot be used, as its latest make found. */
+interface ClipUnusable {
+  readonly code: Inventory.ClipFailure;
+  readonly detail: string;
+}
+
 type Priority = "warmup" | "demand";
 
 /** The key a step exercises, the domain it runs in, and what it needs from the build. */
@@ -441,6 +447,7 @@ const make = Effect.gen(function* () {
   const queue = yield* Semaphore.make(1);
   const probes = yield* sharing<string, never>(scope);
   const clips = yield* sharing<ClipName, string>(scope);
+  const unusableClips = yield* Ref.make<ReadonlyMap<ClipName, ClipUnusable>>(new Map());
   const identified = yield* Deferred.make<void>();
   const builds = yield* sharing<"build", Inventory.BuildIdentity>(scope);
   const idle = yield* Deferred.make<void>();
@@ -694,8 +701,8 @@ const make = Effect.gen(function* () {
     return true;
   });
 
-  /** Whether `file` is a whole clip: ffprobe decodes all `CLIP_FRAMES` of its pictures. */
-  const wholeClip = (file: string) =>
+  /** How many pictures ffprobe decodes of clip `file`; none when it cannot read it. */
+  const clipFrames = (file: string) =>
     tools
       .ffprobe(
         [
@@ -713,15 +720,34 @@ const make = Effect.gen(function* () {
         { timeout: probeTimeout },
       )
       .pipe(
-        Effect.map((count) => Number(count.trim()) === CLIP_FRAMES),
-        Effect.orElseSucceed(() => false),
+        Effect.map((count) => (count.trim() === "" ? undefined : Number(count.trim()))),
+        Effect.orElseSucceed(() => undefined),
       );
+
+  /** Whether `file` is a whole clip: ffprobe decodes all `CLIP_FRAMES` of its pictures. */
+  const wholeClip = (file: string) =>
+    Effect.map(clipFrames(file), (count) => count === CLIP_FRAMES);
+
+  /**
+   * Notes why clip `clip` cannot be used, for the probes that needed it to record, and logs it
+   * once; none, for the make that found it.
+   */
+  const unusable = (clip: ClipName, code: Inventory.ClipFailure, detail: string) =>
+    Ref.update(unusableClips, (known) => new Map(known).set(clip, { code, detail })).pipe(
+      Effect.andThen(
+        Effect.logWarning("TranscodeCapabilities.clip_unusable").pipe(
+          Effect.annotateLogs({ clip, code, detail }),
+        ),
+      ),
+      Effect.as(Option.none<string>()),
+    );
 
   /**
    * Makes generated clip `clip` under its recipe's name (`clipFileName`), or finds it made and
-   * whole; none when this build cannot make it now. A file under that name that is not whole (cut
-   * short, unreadable, or empty) is made again. Each make writes a name of its own and renames it
-   * into place once whole, so services sharing the folder never hand each other part of one.
+   * whole; none when this build cannot make it now, which it notes (`unusable`). A file under that
+   * name that is not whole (cut short, unreadable, or empty) is made again. Each make writes a name
+   * of its own and renames it into place once whole, so services sharing the folder never hand
+   * each other part of one.
    */
   const makeClip = (clip: ClipName): Effect.Effect<Option.Option<string>> => {
     const made = PROBE_CLIPS[clip];
@@ -730,7 +756,7 @@ const make = Effect.gen(function* () {
       const build = (yield* Ref.get(inventory)).build;
 
       if (Option.isNone(build) || !build.value.features.has(made.needs)) {
-        return Option.none<string>();
+        return yield* unusable(clip, "clip-not-made", `the build has no ${made.needs}`);
       }
 
       const file = path.join(clipFolder, clipFileName(clip, build.value.version));
@@ -741,27 +767,45 @@ const make = Effect.gen(function* () {
       const temporary = path.join(clipFolder, `${clip}.${randomUUID()}.part.mkv`);
 
       yield* fs.makeDirectory(clipFolder, { recursive: true });
-      yield* tools.ffmpegInBackground(
-        ["-hide_banner", "-nostdin", "-v", "error", "-y", ...made.args, temporary],
-        { timeout: Duration.times(probeTimeout, 4) },
-      );
 
-      if (!(yield* wholeClip(temporary))) {
+      const ran = yield* tools
+        .ffmpegInBackground(
+          ["-hide_banner", "-nostdin", "-v", "error", "-y", ...made.args, temporary],
+          { timeout: Duration.times(probeTimeout, 4) },
+        )
+        .pipe(Effect.result);
+
+      if (Result.isFailure(ran)) {
         yield* fs.remove(temporary, { force: true }).pipe(Effect.ignore);
 
-        return Option.none<string>();
+        return yield* unusable(
+          clip,
+          "clip-not-made",
+          `ffmpeg could not make it: ${lastLine(ran.failure.stderr)}`,
+        );
+      }
+
+      const frames = yield* clipFrames(temporary);
+
+      if (frames !== CLIP_FRAMES) {
+        yield* fs.remove(temporary, { force: true }).pipe(Effect.ignore);
+
+        return yield* unusable(
+          clip,
+          "clip-short",
+          frames === undefined
+            ? "ffprobe read none of its pictures"
+            : `ffprobe read ${String(frames)} of its ${String(CLIP_FRAMES)} pictures`,
+        );
       }
 
       yield* fs.rename(temporary, file);
 
       return Option.some(file);
     }).pipe(
-      Effect.tapError((error) =>
-        Effect.logWarning("TranscodeCapabilities.clip_failed", error).pipe(
-          Effect.annotateLogs({ clip }),
-        ),
+      Effect.catch((error) =>
+        unusable(clip, "clip-not-made", `the clip could not be written: ${error.message}`),
       ),
-      Effect.orElseSucceed(() => Option.none<string>()),
     );
   };
 
@@ -926,9 +970,38 @@ const make = Effect.gen(function* () {
   });
 
   /**
+   * Records why `key` cannot be probed while its generated clip `clip` cannot be used and no source
+   * proves it, so the key is never unknown for no stated reason: an inconclusive probe with the
+   * clip's code, which puts its next try back as any inconclusive probe does.
+   */
+  const clipUnusableFor = Effect.fnUntraced(function* (key: CapabilityKey, clip: ClipName) {
+    const reason = (yield* Ref.get(unusableClips)).get(clip);
+    const known = yield* Ref.get(inventory);
+    const at = yield* now;
+
+    if (reason === undefined || !Inventory.probeable(known, key, at)) return;
+
+    yield* update((current) =>
+      Inventory.record(
+        current,
+        key,
+        Inventory.Evidence.Probe({
+          at,
+          outcome: "inconclusive",
+          source: undefined,
+          detail: reason.detail,
+          millis: 0,
+          clip: reason.code,
+        }),
+        Inventory.capabilityOf(known, key).epoch,
+      ),
+    );
+  });
+
+  /**
    * The probe to run for `target`: a generated clip's when this build can make the clip, else the
    * asking source's, so a decoder whose clip this build cannot encode is still proven on real
-   * files.
+   * files; when neither can run, the clip's failure is the key's evidence.
    */
   const chosenProbe = Effect.fnUntraced(function* (
     target: Target,
@@ -947,8 +1020,11 @@ const make = Effect.gen(function* () {
     });
 
     if (clip === undefined || Option.isSome(yield* clipOf(clip))) return planned;
+    const fromSource = plannedProbe(target, snapshot, request, true);
 
-    return plannedProbe(target, snapshot, request, true);
+    if (fromSource === undefined) yield* clipUnusableFor(target.key, clip);
+
+    return fromSource;
   });
 
   /**

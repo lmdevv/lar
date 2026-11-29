@@ -169,7 +169,13 @@ Old movies' Convex project, its SDK client, and its command registry were delete
   and what it read against what it needed. The probes' generated clips and libplacebo's shader
   cache are named by what made them (the clip's recipe and the ffmpeg build), written under a
   name of their own and renamed once whole, and a start removes what no current recipe or build
-  names: a probe is only ever judged on a clip the running code made.
+  names: a probe is only ever judged on a clip the running code made. Two services with different
+  ffmpeg builds on one data folder remove each other's clips at each start and make their own again.
+  A clip that cannot be made, or decodes short of its pictures and is dropped, is logged
+  (`clip_unusable`) and leaves the code `clip-not-made` or `clip-short` on each key a probe on it
+  would have proven, which stays unknown until a later probe; at the default probe timeout a clip
+  has four minutes to be made, so a loaded start-up reaches this only where the build, its encoder,
+  or the disk cannot make the clip, not by being slow.
   It takes frames in CPU memory and uploads and downloads them itself (two transfers the plan's cost
   counts); a mapped hand-over fails on ffmpeg 9 (`VK_ERROR_OUT_OF_DEVICE_MEMORY` creating the image)
   and draws solid green on the image's 7.1. On builds whose libplacebo
@@ -249,6 +255,37 @@ Old movies' Convex project, its SDK client, and its command registry were delete
   a few reads, else from an ffprobe packet scan of the whole file, cached on disk. Negotiation
   waits at most two seconds for a scan; past that it encodes when the client can take an encode,
   and the scan finishes in the background for the next negotiation.
+- A copy shows every picture it carries, so a file that keeps pictures for decoding alone is never
+  copied over HLS: an MP4 whose edit list presents its video from after its first pictures, as a
+  key-frame trim (`-ss … -c copy`) writes, keeping the pictures from the key frame before the cut
+  (and an open GOP's leading pictures); a Matroska file whose first group holds pictures timed
+  before 0, as a video-only trim, or an MP4 trim remuxed, keeps those leading pictures (ffmpeg's
+  demuxer reads them with no time, and a copy would time them before the keyframe); and, for
+  containers read by a packet scan, a packet ffmpeg marks discarded. No copy can hide them: hls.js
+  (MSE) drops them and every picture after them to the next keyframe, holding that keyframe's
+  picture while time and sound run, and AVPlayer shows them. Such a file is encoded, as when its
+  keyframes are not yet known, or refused where it cannot be; direct play of the stored file is
+  unaffected, and where no encode can stand in, negotiation waits for the keyframes, as the copy's
+  session would, so no copy of such a file starts. The MP4 rule reads the sample tables the
+  keyframes come from and agrees with ffmpeg's discard flag on every file ffmpeg writes, but for
+  three shapes: an edit that ends before its track does (ffmpeg marks the trailing packets; the rule
+  counts nothing hidden, and the copy shows them), an edit that starts exactly on a later keyframe
+  (the rule counts the pictures before it hidden, ffmpeg marks none, and the file is encoded), and a
+  fragmented trim (`delay_moov`), which keeps pictures before 0 and is copied. The Matroska rule
+  reads the block headers of the first cluster, located from the file's head, and stops at the first
+  picture after the keyframe that is not a leading one. It starts from the 64 KiB the index read
+  from the file's head, which most often hold those headers, and reads on in 8 KiB chunks, at most 4
+  MiB and 1,024 element headers, for 500 ms or until 1.5 s after the file's opening, whichever comes
+  first. No size field in the file sizes a read or a loop past those bounds: an integer element
+  longer than 8 bytes is not an integer, and a walk stopped at a bound counts nothing hidden. A walk
+  that does not finish in time counts nothing hidden for that play and the file keeps its copy, so
+  the walk never holds an index past the negotiation's two-second wait when the Cues came in time;
+  it is not cached, and the next play walks the file again. The MP4 index times keyframes as
+  ffmpeg's demuxer does, the first picture shown at 0, so an edit that starts between two pictures
+  starts presenting at the later one. A copy's first segment starts at the file's start wherever its
+  first keyframe is, so the playlist lasts the file's duration where the video starts after the
+  sound (by 21 ms in most Matroska files with AAC sound, whose first packet precedes the first
+  picture).
 - Picture subtitles (PGS, VobSub) are listed in negotiation without a URL. A client shows one by
   negotiating again with `burnInSubtitle`, which always transcodes: the picture is scaled and
   tone-mapped as usual (on the GPU when one encodes), then the subtitle is drawn on the SDR frame,
