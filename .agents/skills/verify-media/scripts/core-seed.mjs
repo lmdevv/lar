@@ -28,6 +28,7 @@ export const RATINGS = {
   "Elephants Dream": ["PG-13", 13],
   Sintel: ["PG-13", 13],
   "Tears of Steel": ["PG-13", 13],
+  "Sol Levante": ["PG-13", 13],
   "Pioneer One": ["TV-14", 14],
 };
 
@@ -39,6 +40,7 @@ export const ALL_MOVIES = [
   "Cosmos Laundromat: First Cycle",
   "Elephants Dream",
   "Sintel",
+  "Sol Levante",
   "Tears of Steel",
   "[movies] Feature Test",
 ];

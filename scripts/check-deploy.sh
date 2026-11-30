@@ -88,6 +88,9 @@ scripts/check-version.sh >/dev/null || fail "the workspace packages disagree on 
 demo_library="$(<deploy/demo-library/image)"
 [[ "$(sed -n 's/^ *source: \(ghcr\.io\/lmdevv\/media-demo-library:.*\)$/\1/p' deploy/compose/compose.demo.yaml)" == "$demo_library" ]] ||
   fail "compose.demo.yaml does not mount deploy/demo-library/image ('$demo_library')"
+hdr_library="$(<deploy/hdr-demo-library/image)"
+[[ "$(sed -n 's/^FROM \(ghcr\.io\/lmdevv\/hdr-demo-library:[^ ]*\) AS hdr$/\1/p' deploy/demo-library/Dockerfile)" == "$hdr_library" ]] ||
+  fail "deploy/demo-library/Dockerfile does not copy from deploy/hdr-demo-library/image ('$hdr_library')"
 
 if ((failures > 0)); then
   exit 1

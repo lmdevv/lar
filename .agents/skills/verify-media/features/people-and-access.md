@@ -41,7 +41,7 @@ Preconditions:
 - **CLI, per person.** `$S cli --as sam -- movies titles list` lists `Caminandes` and
   `Pioneer One` in its `page`. `$S cli --as sam -- movies titles get --title-id <sintel-id>` fails.
   `$S cli --as kids -- movies titles list` lists the kid's three titles, and `--as aiko` and
-  `--as mateo` list all 8. `$S cli --as mateo -- auth sessions current` shows `"role": "admin"`.
+  `--as mateo` list all 9. `$S cli --as mateo -- auth sessions current` shows `"role": "admin"`.
 - **Shared device.** Sign a page in that the list can tell apart,
   `$S browser sign-in --app account --page family-tv --device "iPad Pro 11"`, which the account
   client names `Safari on iPad`. As Lucía on an account page, open `/admin/devices`, click that

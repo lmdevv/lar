@@ -339,7 +339,7 @@ cmd_up() {
   if [[ "$library" == demo ]]; then
     library="$demo_image"
     if ! docker image inspect "$library" >/dev/null 2>&1; then
-      say "pulling $library (about 7.5 GB, once per machine)"
+      say "pulling $library (about 8.3 GB, once per machine)"
       docker pull -q "$library" >/dev/null || die "could not pull $library; check Docker and access to ghcr.io, then retry"
       timing "the demo library pull"
     fi

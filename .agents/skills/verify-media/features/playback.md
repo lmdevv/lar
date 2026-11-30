@@ -10,6 +10,8 @@ progress offers to resume where the person stopped.
 - `play-direct` plays an MP4 that the browser can decode as the original file.
 - `play-hls-audio` plays Sintel's MKV as HLS with its AC3 5.1 audio transcoded.
 - `play-transcode` plays Caminandes' VP8 and Vorbis episodes as HLS with the video transcoded.
+- `play-hdr` plays Sol Levante's two HDR10 versions, 4K HEVC and 1080p AV1, tone mapped to SDR
+  for a browser on an SDR screen.
 - `play-resume` resumes a half-watched title from Continue watching.
 - `play-controls` pauses, seeks, and leaves the player.
 - `play-ios` plays a title in the iOS app.
@@ -45,6 +47,18 @@ Preconditions:
   `$S browser click --role link --name "Play S1:E1" --in main` and
   `$S browser wait-video --past 4 --timeout 90000`. It prints `"source":"mse"` and
   `"size":"1365x720"`. The log shows `"mode":"transcode-software"`.
+- **HDR10, tone mapped.** Open Sol Levante at `/title/<id>`, its id from
+  `$S cli -- movies titles search --query levante`. It reads `2020 PG-13 4m 4K HDR10 HEVC EAC3
+  5.1`, and `$S browser click --role button --name Version --in main` opens the menu `Version`
+  with `4K HDR10` checked and `1080p HDR10 AV1`. Click `Play` as above and run
+  `$S browser wait-video --past 2 --timeout 120000`: `"source":"mse"`, `"size":"1920x1080"`, and
+  the log shows `"mode":"transcode-software"`. Its Stream info reads `Video`
+  `HEVC 10-bit · 4K · HDR10 → H.264 · 1080p · SDR` and `Stages` `Decode · CPU Scale · CPU Tone
+  map · CPU Encode · CPU`. Back on the title, pick
+  `$S browser click --role menuitemradio --name "1080p HDR10 AV1"` from `Version` and play it:
+  `AV1 10-bit · 1080p · HDR10 → H.264 · 1080p · SDR`, with the same stages. This Chromium has no
+  HEVC and an SDR screen, so both versions reach it as SDR; keeping HDR for an HDR screen is
+  in [hardware-transcoding.md](hardware-transcoding.md).
 - **Resume.** As Aiko: `$S browser sign-in --page aiko --username aiko`, then
   `$S browser click --page aiko --role link --name "Resume Elephants Dream" --in region="Continue watching for aiko"`.
   The player asks `Welcome back, aiko` with `5:29 / 10:58`. Run

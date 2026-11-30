@@ -152,7 +152,7 @@ stalled Docker daemon can't hold up the removal; a removal that can't finish say
 The side is ready only after a line like this prints, and `$S status` then says `ready` for it:
 
 ```text
-ready: http://localhost:40773 in 150s (run verify-media, side after, project media-verify-verify-media-after, image media:verify-verify-media, music http://localhost:40773/music, library ghcr.io/lmdevv/media-demo-library:v1@sha256:…, evidence …)
+ready: http://localhost:40773 in 150s (run verify-media, side after, project media-verify-verify-media-after, image media:verify-verify-media, music http://localhost:40773/music, library ghcr.io/lmdevv/media-demo-library:v2@sha256:…, evidence …)
 ```
 
 A warm `up` takes two to three minutes: under 30 seconds to rebuild the image after a small
@@ -187,16 +187,17 @@ image doesn't hold them.
 Every side starts from the same data, so evidence from any machine looks alike and shows nothing
 personal or unlicensed.
 
-- **Library.** `ghcr.io/lmdevv/media-demo-library:v1`, pinned by digest in
-  `deploy/demo-library/image`, holds six movies (Big Buck Bunny, Elephants Dream, Sintel, Tears
-  of Steel, Cosmos Laundromat, and the four-version `[movies] Feature Test`), two shows
-  (Caminandes, 3 episodes, and Pioneer One, 6), and five Creative Commons albums under `Music`
-  (28 songs, two of them FLAC EPs), about 7.5 GB with their `CREDITS.md` files. It's a data-only
-  image that every side mounts read-only, so Docker keeps one copy per machine. A published
-  version never changes; `scripts/build-demo-library.sh` builds it from the published movies and
-  music demo images, and the Demo library workflow publishes the version in
-  `deploy/demo-library/image`. When the pull fails, check Docker and access to `ghcr.io`, then
-  retry. [docs/demo-library.md](../../../docs/demo-library.md) has the details.
+- **Library.** `ghcr.io/lmdevv/media-demo-library:v2`, pinned by digest in
+  `deploy/demo-library/image`, holds seven movies (Big Buck Bunny, Elephants Dream, Sintel, Tears
+  of Steel, Cosmos Laundromat, the four-version `[movies] Feature Test`, and Sol Levante in real
+  HDR10, as 4K HEVC and 1080p AV1), two shows (Caminandes, 3 episodes, and Pioneer One, 6), and
+  five Creative Commons albums under `Music` (28 songs, two of them FLAC EPs), about 8.3 GB with
+  their `CREDITS.md` files. It's a data-only image that every side mounts read-only, so Docker
+  keeps one copy per machine. A published version never changes; `scripts/build-demo-library.sh`
+  builds it from the published movies, HDR, and music demo images, and the Demo library workflow
+  publishes the version in `deploy/demo-library/image`. When the pull fails, check Docker and
+  access to `ghcr.io`, then retry. [docs/demo-library.md](../../../docs/demo-library.md) has the
+  details.
 - **People.** One set of people for both products, with the password `password123`. Each is a
   core user named by their username, and a kid is their own user:
 
@@ -212,14 +213,14 @@ personal or unlicensed.
   Users (`/admin`), and Lucía made the kid's account there with a password.
 - **Ratings.** The films ship unrated, and a limited person hides unrated titles, so
   Lucía rated them: Big Buck Bunny `G`, Caminandes `TV-Y`, Cosmos Laundromat `PG`, Elephants Dream, Sintel,
-  and Tears of Steel `PG-13`, and Pioneer One `TV-14`. The Feature Test stays `NR`.
+  Sol Levante, and Tears of Steel `PG-13`, and Pioneer One `TV-14`. The Feature Test stays `NR`.
 - **Access.**
   - A core library is private to whoever made it until it is shared, admins
     included. Lucía made both. `Movies` is shared with Mateo (manages), Aiko, and `kids` (view);
     `Shows` with Mateo (manages) and everyone on the server (view). `kids` is limited to a
     minimum viewer age of 7 (PG) with unrated titles hidden, and is listed on shared devices, so
     a shared browser's picker at `/` shows its tile.
-  - Lucía, Mateo, and Aiko see all 8 titles. Sam sees only Caminandes and Pioneer One: a movie's
+  - Lucía, Mateo, and Aiko see all 9 titles. Sam sees only Caminandes and Pioneer One: a movie's
     page reads `This title isn't here`, and the CLI's `titles get` fails.
   - The kid (`kids`) sees Big Buck Bunny, Caminandes, and Cosmos Laundromat.
 - **Watching.** Aiko stopped Elephants Dream halfway and watched Pioneer One episodes 1 and 2, so

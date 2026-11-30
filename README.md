@@ -173,10 +173,10 @@ Compose, point `MEDIA_LIBRARY` at `~/movies-demo`). The hdr set makes only `~/hd
   so it matches with `TMDB=off`, and local posters and backgrounds taken from the film.
   Credits and licenses are written to `CREDITS.md` in the library folder.
 
-The full set also ships, with five Creative Commons albums under `Music`, as a data-only image,
-`ghcr.io/lmdevv/media-demo-library:v1`, so a Compose install can mount it with no download script:
-`docker compose -f compose.yaml -f compose.demo.yaml up -d` in `deploy/compose`, then add
-`/media/library/Movies` and `/media/library/Shows`. [docs/demo-library.md](docs/demo-library.md)
+The full set and the hdr set also ship, with five Creative Commons albums under `Music`, as a
+data-only image, `ghcr.io/lmdevv/media-demo-library:v2`, so a Compose install can mount it with
+no download script: `docker compose -f compose.yaml -f compose.demo.yaml up -d` in
+`deploy/compose`, then add `/media/library/Movies` and `/media/library/Shows`. [docs/demo-library.md](docs/demo-library.md)
 covers what it holds, building it, and its credits.
 
 ## Remote access
