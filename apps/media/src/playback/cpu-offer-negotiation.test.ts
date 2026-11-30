@@ -304,7 +304,7 @@ describe.skipIf(!hasFfmpeg)("a server measuring its CPU beside other processes",
         },
       },
     ),
-    { excludeTestServices: true, timeout: "180 seconds" },
+    { excludeTestServices: true, timeout: "660 seconds" },
   )((it) => {
     it.effect(
       "drops what it measured while others kept the machine busy, and keeps what it measures once they leave it idle",
@@ -314,7 +314,8 @@ describe.skipIf(!hasFfmpeg)("a server measuring its CPU beside other processes",
           const fs = yield* FileSystem.FileSystem;
           const path = yield* Path.Path;
 
-          yield* logged("TranscodeCapabilities.cpu_known", 1500);
+          // Two measurements at the lowest priority: minutes on a machine busy with other work.
+          yield* logged("TranscodeCapabilities.cpu_known", 6000);
 
           const messages = server.logged().map((entry) => entry.message);
           const dropped = messages.indexOf("TranscodeCapabilities.cpu_measurement_dropped");
@@ -331,7 +332,7 @@ describe.skipIf(!hasFfmpeg)("a server measuring its CPU beside other processes",
           assert.strictEqual(saved.key, keyOf(CpuMeasurement.recipe, cpu, yield* versionLine));
           assert.deepStrictEqual(Object.keys(saved.rows), ["encode.cpu.h264"]);
         }),
-      180_000,
+      660_000,
     );
   });
 });
