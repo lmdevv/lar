@@ -10,7 +10,7 @@
 #   minimal   about 0.6 GB: Big Buck Bunny, Caminandes, and the Feature Test
 #   standard  about 3 GB (default): adds Elephants Dream, Sintel, Tears of Steel, Cosmos Laundromat
 #   full      about 6 GB: adds the six episodes of Pioneer One
-#   hdr       about 1.5 GB: Sol Levante alone, in 4K HDR10 HEVC and 1080p HDR10 AV1, from a 37 GB
+#   hdr       about 0.75 GB: Sol Levante alone, in 4K HDR10 HEVC and 1080p HDR10 AV1, from a 37 GB
 #             master that stays in DIR/.cache; needs ffmpeg with zimg, libx265, and SVT-AV1
 #
 # Add `DIR/Movies` as a movies library and `DIR/Shows` as a shows library. The NFO files carry

@@ -151,7 +151,7 @@ Commons films and shows:
 scripts/demo-library.sh --dir ~/movies-demo                 # about 3 GB
 scripts/demo-library.sh --dir ~/movies-demo --set minimal   # about 0.6 GB
 scripts/demo-library.sh --dir ~/movies-demo --set full      # about 6 GB, adds Pioneer One
-scripts/demo-library.sh --dir ~/hdr-demo --set hdr          # about 1.5 GB, Sol Levante alone
+scripts/demo-library.sh --dir ~/hdr-demo --set hdr          # about 0.75 GB, Sol Levante alone
 ```
 
 It needs `curl`, `ffmpeg`, and `unzip`, plus `spumux` from dvdauthor for the image subtitle, and

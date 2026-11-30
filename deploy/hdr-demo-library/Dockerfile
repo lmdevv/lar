@@ -1,5 +1,5 @@
 # The HDR demo library: Sol Levante (2020) in two versions, 4K HDR10 HEVC and 1080p HDR10 AV1, from
-# `scripts/demo-library.sh --set hdr`, with its NFO, artwork, and CREDITS.md, about 1.5 GB in a
+# `scripts/demo-library.sh --set hdr`, with its NFO, artwork, and CREDITS.md, about 0.75 GB in a
 # data-only image. It holds no OS and runs nothing. scripts/build-hdr-demo-library.sh builds it, and
 # the HDR demo library workflow publishes it.
 #
