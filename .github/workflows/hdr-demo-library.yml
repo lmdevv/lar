@@ -1,11 +1,10 @@
 name: HDR demo library
 
-# Builds the HDR demo library image when what goes into it changes. A pull request, and a run by
-# hand on any branch but main, builds it from the master's first 3 seconds and checks it, in
-# minutes. On main it publishes the version named in deploy/hdr-demo-library/image once: a published
-# version is never overwritten, and the build stops before downloading anything when it is already
-# published. GitHub makes a new package private: set it to public in the package's settings once,
-# so the demo library's build and a pull with no sign-in can read it.
+# Checks the HDR demo library image when what goes into it changes: it builds the image from the
+# master's first 3 seconds and checks both versions. It does not publish. A runner reads Netflix's
+# bucket at about 1 MB/s, so the 37 GB master alone would take longer than a job may run; the
+# version named in deploy/hdr-demo-library/image is published from a machine that holds the master,
+# with `scripts/build-hdr-demo-library.sh --from DIR --push` (docs/demo-library.md).
 on:
   pull_request:
     paths: &paths
@@ -20,10 +19,7 @@ on:
 
 concurrency:
   group: hdr-demo-library-${{ github.ref }}
-  cancel-in-progress: false
-
-env:
-  PUBLISH: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -31,51 +27,11 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-    # Publishing downloads the 37 GB master and encodes 263 s of 4K HEVC and 1080p AV1 on the
-    # runner's four cores.
-    timeout-minutes: 360
-    permissions:
-      contents: read
-      packages: write
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # The 37 GB master and both encodes need about 42 GB in one place until the encodes finish.
-      # The unused Android, .NET, Haskell, and CodeQL toolchains and cached Docker images go, then
-      # the work folder goes on whichever of the root disk and /mnt has more room, and the job
-      # stops here when neither has enough.
-      - name: Free disk space
-        if: env.PUBLISH == 'true'
-        run: |
-          df -h / /mnt
-          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup \
-            /opt/hostedtoolcache/CodeQL
-          docker image prune --all --force >/dev/null
-          sudo mkdir -p /mnt/hdr-demo-library
-          sudo chown "$USER" /mnt/hdr-demo-library
-          work="$RUNNER_TEMP" free=0
-          for folder in "$RUNNER_TEMP" /mnt/hdr-demo-library; do
-            room="$(df --output=avail -B1 "$folder" | tail -n 1)"
-            if ((room > free)); then work="$folder" free="$room"; fi
-          done
-          df -h / /mnt
-          echo "work folder $work, $((free / 1000000000)) GB free"
-          ((free >= 42000000000)) || { echo "the master and its encodes need 42 GB free" >&2; exit 1; }
-          echo "WORK=$work" >> "$GITHUB_ENV"
       - uses: ./.github/actions/ffmpeg
       - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
-      - if: env.PUBLISH != 'true'
-        run: scripts/build-hdr-demo-library.sh --excerpt 3
-      - if: env.PUBLISH == 'true'
-        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-      - if: env.PUBLISH == 'true'
-        env:
-          TMPDIR: ${{ env.WORK }}
-        run: scripts/build-hdr-demo-library.sh --push
-      - if: always()
-        run: df -h /
+      - run: scripts/build-hdr-demo-library.sh --excerpt 3
