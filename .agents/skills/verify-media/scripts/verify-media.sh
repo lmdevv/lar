@@ -6,6 +6,7 @@
 #   verify-media.sh hardware [--side S] none|qsv|vaapi
 #   verify-media.sh hardware-matrix [--side S] [--paths cpu,qsv,vaapi] [--rows ROW,...] [--grid-only]
 #   verify-media.sh apple-check [--side S] [--paths cpu,qsv,vaapi] [--rows ROW,...] | apple-check FILE... | apple-check [--side S] --playlist URL
+#   verify-media.sh transcode-bench [--label L] [--source DIR|REV] [--builds 7.1,9] [--paths P] [--codecs C] [--sizes S] [--scenes ID,...] [--repeat N] | transcode-bench compare [--allow-dirty] A B
 #   verify-media.sh browser [--side S] [--app movies|music|account] <command> [flags]
 #   verify-media.sh cli [--side S] [--as PERSON] -- <media args>
 #   verify-media.sh logs [--side S] [lines]
@@ -672,6 +673,21 @@ cmd_hardware_matrix() {
   node "$scripts/hardware-matrix-run.mjs" --helper "$scripts/verify-media.sh" --side "$side" --state "$state" \
     --container "$(container media)" --url "$(url)" --cli "$cli_js" --image "$(read_state image)" \
     --out "$evidence_root/hardware-matrix" --run "$run" --uid "$(id -u)" --gid "$(id -g)" "${args[@]}"
+}
+
+# Measures each encoder on each path and ffmpeg build at each size over the benchmark's scenes
+# (transcode-bench.mjs holds the table): the service's own plans and ffmpeg arguments, each run's
+# speed, CPU and GPU time, and its output's quality, bitrate, peaks, and keyframes. Writes
+# captures/verify/<run>/transcode-bench/<label>/ and needs no side. `compare [--allow-dirty] A B`
+# prints two runs side by side.
+cmd_transcode_bench() {
+  if [[ "${1:-}" == compare ]]; then
+    shift
+    node "$scripts/transcode-bench-run.mjs" compare --out "$evidence_root/transcode-bench" "$@"
+    return
+  fi
+  node "$scripts/transcode-bench-run.mjs" --root "$root" --out "$evidence_root/transcode-bench" \
+    --work "$state_root/transcode-bench" "$@"
 }
 
 # Asks AVFoundation on the Mac ($MAC_HOST) what it makes of the bytes the grid's cells were
@@ -1633,11 +1649,12 @@ main() {
     hardware) cmd_hardware "$@" ;;
     hardware-matrix) cmd_hardware_matrix "$@" ;;
     apple-check) cmd_apple_check "$@" ;;
+    transcode-bench) cmd_transcode_bench "$@" ;;
     ios) cmd_ios "$@" ;;
     evidence) cmd_evidence "$@" ;;
     status) cmd_status ;;
     down) cmd_down "$@" ;;
-    *) sed -n '2,20p' "$0" >&2; exit 2 ;;
+    *) sed -n '2,21p' "$0" >&2; exit 2 ;;
   esac
 }
 # Tests source the script to call its functions; run as a command, it runs main.

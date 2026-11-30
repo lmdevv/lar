@@ -579,8 +579,12 @@ video track, how many frames it decodes, and whether it calls the track HDR: a g
 the bytes with ffmpeg only. `$S apple-check [--side S] --playlist URL` plays a stream the side
 negotiated in AVPlayer on the Mac, through a forward of the side's port, and prints the range
 AVPlayer read from its variant and the transfer of the frames it played.
-[features/hardware-transcoding.md](features/hardware-transcoding.md) says how to run both for a PR
-and how to read them.
+`$S transcode-bench [--source DIR|REV] [--label L]` needs no side: it plans each encode with a
+checkout's own service code, runs the service's ffmpeg arguments on both ffmpeg builds and every
+path, and writes each encoder's quality, bitrate, peaks, keyframes, speed, and CPU and GPU time to
+`captures/verify/<run>/transcode-bench/<label>/`; `transcode-bench compare [--allow-dirty] A B` sets two runs side
+by side. [features/hardware-transcoding.md](features/hardware-transcoding.md) says how to run all
+three for a PR and how to read them.
 
 ## Evidence
 
@@ -662,6 +666,11 @@ never kills by process name. The demo library image stays for the next run. Evid
 - `scripts/core-seed.mjs` creates the movies [demo data](#demo-data) after setup and checks what
   each person sees, and its `wait` waits for the first scans. `scripts/music-core-seed.mjs` makes
   music's. `up` calls both.
+- `scripts/transcode-bench.mjs` is the transcode benchmark's table (scenes, sizes, paths, codecs,
+  builds) and its arithmetic; `scripts/transcode-bench-clips.mjs` cuts its scenes and scores an
+  output against one; `scripts/transcode-bench-plan.mjs` plans its encodes with a checkout's
+  service code, and `scripts/transcode-bench-run.mjs` runs and scores them for `transcode-bench`.
+  `scripts/transcode-bench-scenes.mjs` is the scan that chose the scenes.
 - `scripts/hardware-matrix.mjs` is the hardware matrix's table (fixtures, client profiles, rows,
   and where each operation must run) and the logic that judges a cell;
   `scripts/hardware-matrix-run.mjs` drives a side for `hardware-matrix`. `scripts/apple-check.swift`
