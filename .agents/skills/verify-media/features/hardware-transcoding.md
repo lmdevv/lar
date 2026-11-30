@@ -262,7 +262,9 @@ from a checkout, runs the service's ffmpeg arguments on this machine, and scores
   by the clip's span (`seconds`).
 - **How it scores.** One scorer for every build: VMAF (`vmaf_v0.6.1`) and ffmpeg's SSIM (`All`)
   from the ffmpeg-full 9 above, since the image's build has no libvmaf; the run stops before any
-  encode if the scorer lacks a filter it needs. Each output is compared at its own size with its
+  encode if the scorer lacks a filter it needs. libvmaf runs on one thread a pass, half the CPUs'
+  worth of passes at a time (`--jobs`): on four threads, libvmaf 3.0.0 aborted 20 of 3,100 runs on
+  corrupted memory, at every size from 160x90 to 852x480, and none of 1,900 on one. Each output is compared at its own size with its
   scene scaled to that size (bicubic), so a score measures what the encode lost at that size, and
   the path's scaler; a 480-line score is not what a 1080p screen would show. A third pass scores
   the output scaled up (bicubic) to the scene's own size (`vmaf_scene`, `VMAF at scene size`), as
@@ -273,17 +275,23 @@ from a checkout, runs the service's ffmpeg arguments on this machine, and scores
   encode lost at its own size, which alone cannot show what a lower rate costs the hardest scene. Both are put on one
   time base and restamped by place (`scoreGraph`): stamped on their own time bases, the two round
   the same place to different ticks, and libvmaf and ssim, which pair by time, compare some
-  pictures with a neighbour. The pairing is then checked picture by picture (`pairingOf`): a picture
-  whose SSIM against the scene picture before or after it beats its SSIM in place is displaced (the
-  `displaced` column counts them), and a row fails where any picture is beaten by more than 0.002
-  or more than 5 % of its pictures are beaten at all. A picture dropped and another repeated
-  displaces every picture between the two, however often it happens, as a rate conversion that
-  drops and repeats does. In place no picture of a moving scene is beaten at all, and every slip
-  there, down to one picture slipped or two swapped, beats a picture by 0.014 or more; on the still
-  scene, where neighbouring pictures are alike, x264, x265 and SVT-AV1 at 480 lines lose up to 11 of
-  256 single pictures to a neighbour by up to 0.0016, and slips repeated there beat 11 to 61. A
-  single short slip of the still scene may pass, and moves VMAF by 0.03 at most. `vmaf_v0.6.1` is VMAF's default model, trained for a 1080p screen viewed at three picture
-  heights; its `neg` variant discounts sharpening, and no chain here sharpens. The HDR scene's
+  pictures with a neighbour. Whether a picture out of place moved a row's figures is then measured
+  directly (`repairOf`): at the scene's size the output is also scored with itself, then the scene,
+  one and two pictures on, and each picture paired with whichever scores best of its own scene
+  picture and those two either side. A row fails where that would raise VMAF at the scene's size
+  by more than 0.25 or SSIM by more than 0.001 (`re-paired +VMAF` prints the VMAF gain), and
+  stands otherwise, however many pictures a neighbour beats. A picture dropped and another
+  repeated displaces every picture between the two, as a rate conversion that drops and repeats
+  does, and re-pairing gains back what they lost: of the 392 slipped encodes the benchmark's checks
+  built on the four SDR scenes (x264, x265 and SVT-AV1 at 480 lines, at the service's rates and at
+  300 kb/s), 229 fail, and each of the 163 that pass reads within 0.25 of its pictures scored
+  against the scene pictures its encoder was given. An encode in place gains only what the best of
+  five scores lends it where neighbouring pictures are alike: up to 0.21 on the static scene at 300
+  kb/s, 0.04 at the service's rates, 0.02 on the moving scenes. Re-pairing reaches two pictures: a
+  slip of three or more at once is read only in part. The bound holds the means; a 5th percentile,
+  13 of 256 pictures, moves more for the same pictures (up to 1.8 at the scene's size in a row that
+  passes at 300 kb/s). `vmaf_v0.6.1` is VMAF's default model, trained for a 1080p screen viewed at
+  three picture heights; its `neg` variant discounts sharpening, and no chain here sharpens. The HDR scene's
   reference is mapped to SDR as the CPU path maps it (Hable, through zscale), so a GPU path whose
   tone map is libplacebo or Intel's also pays for its curve: the summary keeps that scene out of
   its means and prints its VMAF apart, headed `HDR VMAF vs CPU tone map`, a measure of one path

@@ -9,14 +9,16 @@ import {
   cutArgs,
   cutPlan,
   firstDifference,
-  NOISE_MARGIN,
-  pairedInPlace,
-  pairingOf,
   parseCutPackets,
   parseHashes,
   pictureHashArgs,
+  REPAIR_SHIFTS,
+  repairGain,
+  repairOf,
   scoredStatus,
   scoreGraph,
+  SSIM_REPAIR_BOUND,
+  VMAF_REPAIR_BOUND,
 } from "./transcode-bench-clips.mjs";
 import { parseSsim, parseVmaf } from "./transcode-bench.mjs";
 
@@ -206,18 +208,23 @@ describe("scoring an output", () => {
   });
 
   // A scene as long as the benchmark's (256 pictures at 24 fps, 10.667 s), encoded with its pictures
-  // in place or reordered, its pairing read as a run reads it and its VMAF beside it.
-  const pairingIn = (output, scene) => {
-    const values = (shift) => {
-      const log = join(dir, `ssim-${shift}.txt`);
-      const vmafLog = shift === 0 ? join(dir, "vmaf-pairing.json") : undefined;
-      const graph = scoreGraph({ width: 160, height: 90, hdr: false, rate: 24, vmafLog, ssimLog: log, shift, frames: shift === 0 ? undefined : 255 });
-      const result = ffmpeg("-i", output, "-i", scene, "-filter_complex", graph, ...(shift === 0 ? ["-map", "[v]"] : []), "-map", "[s]", "-f", "null", "-");
+  // in place or reordered and scored as a run scores it at the scene's size (here the output's own),
+  // in each pass re-pairing reads: what re-pairing gains, and the status it takes.
+  const repairIn = (output, scene) => {
+    const passes = REPAIR_SHIFTS.map((shift) => {
+      const vmafLog = join(dir, `repair-vmaf${shift}.json`);
+      const ssimLog = join(dir, `repair-ssim${shift}.txt`);
+      const sceneSize = { width: 160, height: 90 };
+      const graph = scoreGraph({ width: 160, height: 90, hdr: false, rate: 24, vmafLog, ssimLog, shift, frames: shift === 0 ? undefined : 256 - Math.abs(shift), sceneSize });
+      const result = ffmpeg("-i", output, "-i", scene, "-filter_complex", graph, "-map", "[v]", "-map", "[s]", "-f", "null", "-");
       assert.equal(result.status, 0, result.stderr);
-      return parseSsim(readFileSync(log, "utf8")).values;
-    };
-    const pairing = pairingOf({ at: values(0), sceneBefore: values(1), sceneAfter: values(-1) });
-    return { pairing, vmaf: parseVmaf(readFileSync(join(dir, "vmaf-pairing.json"), "utf8")) };
+      return { shift, vmaf: parseVmaf(readFileSync(vmafLog, "utf8")), ssim: parseSsim(readFileSync(ssimLog, "utf8")) };
+    });
+    const byShift = (metric) => Object.fromEntries(passes.map((each) => [each.shift, each[metric].values]));
+    const repair = repairOf({ vmaf: byShift("vmaf"), ssim: byShift("ssim") });
+    const [own] = passes;
+    const status = scoredStatus({ frames: 256 }, { vmaf: own.vmaf, vmafScene: own.vmaf, ssim: own.ssim, repair }, { pictures: 256 });
+    return { repair, vmaf: own.vmaf, status };
   };
 
   /** `scene` encoded with its pictures in `order` (each the scene's picture shown there). */
@@ -252,73 +259,91 @@ describe("scoring an output", () => {
     return scene;
   };
 
-  test("an encode in place has no picture a neighbour beats, and passes the pairing", () => {
-    const { pairing } = pairingIn(reordered(moving(), "long-aligned", inPlace), moving());
-    assert.deepEqual([pairing.displaced, pairing.strayed], [0, 0]);
-    assert.equal(pairedInPlace(pairing, 256), true);
+  test("an encode in place gains nothing from re-pairing, and its row stands", () => {
+    const { repair, status } = repairIn(reordered(moving(), "long-aligned", inPlace), moving());
+    assert.ok(repair.vmaf < VMAF_REPAIR_BOUND / 4 && repair.ssim < SSIM_REPAIR_BOUND / 4, JSON.stringify(repair));
+    assert.equal(status, "ok");
   });
 
   for (const dropped of [64, 128, 192]) {
-    test(`a picture dropped at ${String(dropped)} of 256 and the last repeated displaces every picture after it, which fails the pairing`, () => {
+    test(`a picture dropped at ${String(dropped)} of 256 and the last repeated: re-pairing gains back what the pictures after it lost, which fails the row`, () => {
       const order = [...inPlace.filter((index) => index !== dropped), 255];
-      const { pairing } = pairingIn(reordered(moving(), `long-slipped-${String(dropped)}`, order), moving());
-      // The pictures from the drop to the last, which repeats the one before it, less the last.
-      assert.ok(Math.abs(pairing.displaced - (256 - dropped - 1)) <= 1, JSON.stringify(pairing));
-      assert.ok(pairing.strayed > 0 && pairing.widest > NOISE_MARGIN, JSON.stringify(pairing));
-      assert.equal(pairedInPlace(pairing, 256), false);
+      const truth = repairIn(reordered(moving(), "long-aligned", inPlace), moving());
+      const slipped = repairIn(reordered(moving(), `long-slipped-${String(dropped)}`, order), moving());
+      assert.match(slipped.status, /^failed: pictures out of place: /);
+      // Paired with their neighbours, the slipped pictures read what the encode in place reads.
+      assert.ok(Math.abs(slipped.vmaf.mean + slipped.repair.vmaf - truth.vmaf.mean) < 1, `${JSON.stringify(slipped.repair)} on ${String(slipped.vmaf.mean)} against ${String(truth.vmaf.mean)} in place`);
     });
   }
 
   for (const [every, length] of [[24, 1], [24, 5]]) {
-    test(`a ${String(length)}-picture slip every ${String(every)} pictures of a moving scene fails the pairing, however short each slip`, () => {
-      const { pairing, vmaf } = pairingIn(reordered(moving(), `periodic-${String(length)}`, periodic(every, length)), moving());
-      assert.ok(pairing.strayed >= (256 / every) * length - length, JSON.stringify(pairing));
-      assert.equal(pairedInPlace(pairing, 256), false);
+    test(`a ${String(length)}-picture slip every ${String(every)} pictures of a moving scene fails the row, however short each slip`, () => {
+      const { repair, vmaf, status } = repairIn(reordered(moving(), `periodic-${String(length)}`, periodic(every, length)), moving());
+      assert.ok(repair.vmaf > VMAF_REPAIR_BOUND, JSON.stringify(repair));
+      assert.match(status, /^failed: pictures out of place: /);
       // The pictures out of place score low, however few they are.
       assert.ok(vmaf.min < 90, JSON.stringify(vmaf));
     });
   }
 
-  test("slips of 1 and 5 pictures every 24 of a still scene, whose pictures are alike, pair in place and cost no VMAF", () => {
+  test("on a scene as still as the static clip, a slip either fails the row or moves its VMAF by no more than the bound", () => {
+    // The static clip's grass and sky at this size: SI 86 and TI 0.96 (`siti`); this texture
+    // drifting slowly has SI 84 and TI 0.93.
     const scene = join(dir, "still-scene.mkv");
-    assert.equal(ffmpeg("-f", "lavfi", "-i", "gradients=s=160x90:r=24:speed=0:seed=1,noise=alls=20:allf=p,trim=end_frame=256", "-c:v", "ffv1", "-y", scene).status, 0);
-    const still = pairingIn(reordered(scene, "still-aligned", inPlace), scene);
+    const texture = "128+50*sin(X/2+T*0.55)*cos(Y/2-T*0.45)+32*sin((X+Y)/1.2)";
+    assert.equal(ffmpeg("-f", "lavfi", "-i", `color=s=160x90:r=24:d=11,format=gray,geq=lum='${texture}',format=yuv420p,trim=end_frame=256`, "-c:v", "ffv1", "-y", scene).status, 0);
+    const still = repairIn(reordered(scene, "still-aligned", inPlace), scene);
+    assert.equal(still.status, "ok");
     for (const length of [1, 5]) {
-      const { pairing, vmaf } = pairingIn(reordered(scene, `still-periodic-${String(length)}`, periodic(24, length)), scene);
-      assert.equal(pairedInPlace(pairing, 256), true, JSON.stringify(pairing));
-      assert.ok(Math.abs(vmaf.mean - still.vmaf.mean) < 0.5, `${String(vmaf.mean)} against ${String(still.vmaf.mean)} in place`);
+      const { vmaf, status } = repairIn(reordered(scene, `still-periodic-${String(length)}`, periodic(24, length)), scene);
+      if (status === "ok") assert.ok(Math.abs(vmaf.mean - still.vmaf.mean) <= VMAF_REPAIR_BOUND, `${String(vmaf.mean)} against ${String(still.vmaf.mean)} in place`);
+      else assert.match(status, /^failed: pictures out of place: /);
     }
   });
 });
 
-describe("the pairing rule", () => {
-  test("reads a picture beaten by the scene picture before it as well as by the one after", () => {
-    // Output picture 1 matches scene picture 0 better than its own (sceneBefore's line 0).
-    assert.deepEqual(pairingOf({ at: [0.9, 0.9, 0.9], sceneBefore: [0.95, 0.5], sceneAfter: [0.5, 0.5, -1] }), { displaced: 1, strayed: 1, widest: 0.04999999999999993 });
-    // Output picture 0 matches scene picture 1 better (sceneAfter's line 0).
-    assert.equal(pairingOf({ at: [0.9, 0.9], sceneBefore: [0.5], sceneAfter: [0.91, -1] }).strayed, 1);
+describe("the re-pairing rule", () => {
+  test("pairs a picture with the scene pictures up to two before it and two after, and averages the gain over the output", () => {
+    const low = (count) => Array.from({ length: count }, () => 10);
+    const passes = (changes) => ({ 0: [90, 90, 90, 90], 1: low(3), [-1]: low(3), 2: low(2), [-2]: low(2), ...changes });
+    // Output picture 1 scores 95 against scene picture 0 (line 0 of the pass with the output one on).
+    assert.equal(repairGain(passes({ 1: [95, 10, 10] })), 5 / 4);
+    // Output picture 0 scores 92 against scene picture 1 (line 0 of the pass with the scene one on).
+    assert.equal(repairGain(passes({ [-1]: [92, 10, 10] })), 2 / 4);
+    // Output picture 3 scores 98 against scene picture 1, two before it (line 1 with the output two on).
+    assert.equal(repairGain(passes({ 2: [10, 98] })), 8 / 4);
+    // Output picture 1 scores 94 against scene picture 3, two after it (line 1 with the scene two on).
+    assert.equal(repairGain(passes({ [-2]: [10, 94] })), 4 / 4);
+    // Neighbours that score lower take nothing away.
+    assert.equal(repairGain(passes({})), 0);
   });
 
-  test("lets noise beat pictures here and there, up to 5 % of them, but no picture beaten by more than noise", () => {
-    // The still scene's noise: single pictures beaten by up to 0.0016, 11 of 256 (x265 at 480 lines).
-    assert.equal(pairedInPlace({ displaced: 11, strayed: 0 }, 256), true);
-    assert.equal(pairedInPlace({ displaced: 12, strayed: 0 }, 256), true);
-    assert.equal(pairedInPlace({ displaced: 13, strayed: 0 }, 256), false);
-    assert.equal(pairedInPlace({ displaced: 1, strayed: 1 }, 256), false);
-  });
-
-  test("fails a row whose output holds another count of pictures, or whose passes compared another count, before its pairing", () => {
+  test("fails a row whose output holds another count of pictures, or whose passes compared another count, before its re-pairing", () => {
     const vmaf = { mean: 99, p5: 98, min: 97, frames: 96 };
     const ssim = { mean: 0.99, frames: 96 };
-    const pairing = { displaced: 0, strayed: 0, widest: 0 };
-    assert.equal(scoredStatus({ frames: 96 }, { vmaf, ssim, pairing }, { pictures: 96 }), "ok");
-    assert.equal(scoredStatus({ frames: 95 }, { vmaf, ssim, pairing }, { pictures: 96 }), "failed: the output holds 95 pictures of the scene's 96");
-    assert.equal(scoredStatus({ frames: 96 }, { vmaf: { ...vmaf, frames: 90 }, ssim, pairing }, { pictures: 96 }), "failed: VMAF compared 90 pictures of 96");
-    assert.equal(scoredStatus({ frames: 96 }, { vmaf, ssim: { ...ssim, frames: 90 }, pairing }, { pictures: 96 }), "failed: SSIM compared 90 pictures of 96");
-    assert.equal(scoredStatus({ frames: 96 }, { vmaf: undefined, ssim, pairing }, { pictures: 96 }), "failed: VMAF measured no frames");
+    const repair = { vmaf: 0.01, ssim: 0.00001 };
+    const scores = { vmaf, vmafScene: vmaf, ssim, repair };
+    assert.equal(scoredStatus({ frames: 96 }, scores, { pictures: 96 }), "ok");
+    assert.equal(scoredStatus({ frames: 95 }, scores, { pictures: 96 }), "failed: the output holds 95 pictures of the scene's 96");
+    assert.equal(scoredStatus({ frames: 96 }, { ...scores, vmaf: { ...vmaf, frames: 90 } }, { pictures: 96 }), "failed: VMAF compared 90 pictures of 96");
+    assert.equal(scoredStatus({ frames: 96 }, { ...scores, vmafScene: { ...vmaf, frames: 90 } }, { pictures: 96 }), "failed: VMAF at the scene's size compared 90 pictures of 96");
+    assert.equal(scoredStatus({ frames: 96 }, { ...scores, ssim: { ...ssim, frames: 90 } }, { pictures: 96 }), "failed: SSIM compared 90 pictures of 96");
+    assert.equal(scoredStatus({ frames: 96 }, { ...scores, repair: { ...repair, short: { shift: -2, compared: 90, of: 94 } } }, { pictures: 96 }), "failed: the pass with the scene 2 on compared 90 pictures of 94");
+    const lengths = (count) => Object.fromEntries(REPAIR_SHIFTS.map((shift) => [shift, Array.from({ length: count - Math.abs(shift) }, () => 99)]));
+    assert.equal(repairOf({ vmaf: lengths(96), ssim: lengths(96) }).short, undefined);
+    assert.deepEqual(repairOf({ vmaf: { ...lengths(96), 1: [99] }, ssim: lengths(96) }).short, { shift: 1, compared: 1, of: 95 });
+    assert.equal(scoredStatus({ frames: 96 }, { ...scores, vmaf: undefined }, { pictures: 96 }), "failed: VMAF measured no frames");
+  });
+
+  test("fails a row that re-pairing would raise by more than either bound, and keeps one within both", () => {
+    const vmaf = { mean: 99, p5: 98, min: 97, frames: 96 };
+    const ssim = { mean: 0.99, frames: 96 };
+    const status = (repair) => scoredStatus({ frames: 96 }, { vmaf, vmafScene: vmaf, ssim, repair }, { pictures: 96 });
+    assert.equal(status({ vmaf: VMAF_REPAIR_BOUND, ssim: SSIM_REPAIR_BOUND }), "ok");
     assert.equal(
-      scoredStatus({ frames: 96 }, { vmaf, ssim, pairing: { displaced: 4, strayed: 4, widest: 0.31 } }, { pictures: 96 }),
-      "failed: pictures met a neighbour: 4 beaten by more than noise (by up to 0.310 SSIM), 4 of 96 beaten at all",
+      status({ vmaf: 0.43, ssim: 0.00012 }),
+      `failed: pictures out of place: paired with their neighbours they score 0.43 more VMAF at the scene's size and 0.0001 more SSIM (bounds ${VMAF_REPAIR_BOUND} and ${SSIM_REPAIR_BOUND})`,
     );
+    assert.match(status({ vmaf: 0.01, ssim: SSIM_REPAIR_BOUND * 2 }), /^failed: pictures out of place: /);
   });
 });

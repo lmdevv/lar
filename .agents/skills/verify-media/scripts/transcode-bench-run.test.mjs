@@ -93,10 +93,12 @@ describe("a run from cut to table", () => {
     const refused = bench(["compare", clean, edited]);
     assert.equal(refused.status, 1);
     assert.match(refused.stderr, /- the second run used this tool with uncommitted changes/);
-    assert.equal(bench(["compare", "--allow-dirty", clean, edited]).status, 0);
+    const allowed = bench(["compare", "--allow-dirty", clean, edited]);
+    assert.equal(allowed.status, 0, allowed.stderr);
+    assert.match(allowed.stdout, /^The second run used this tool with uncommitted changes: its figures may come from code no commit holds\.\n/);
   });
 
-  test("a clip whose pictures are not the source's fails its scene's rows at the cut, and an encode that slips a picture fails its row at the pairing", () => {
+  test("a clip whose pictures are not the source's fails its scene's rows at the cut, and an encode that slips a picture fails its row at the re-pairing", () => {
     // ffmpeg 9 as the run calls it, with one input swapped each: the cut of `tampered` copies a file
     // whose picture 60 (2.5 s, the clip's 12th) is not the library's, and the encode of `slipped`
     // reads its clip with picture 48 dropped and the last repeated. Every other call is ffmpeg's own.
@@ -137,7 +139,7 @@ describe("a run from cut to table", () => {
     const guardRows = fromTsv(readFileSync(join(dir, "out", "guards", "results.tsv"), "utf8"));
     const status = (id) => guardRows.find((row) => row.scene === id)?.status;
     assert.match(status("tampered"), /^failed: clip: the clip's 96 pictures are not the source's 96 from 2 s: picture 12 differs$/);
-    assert.match(status("slipped"), /^failed: pictures met a neighbour: \d+ beaten by more than noise \(by up to [\d.]+ SSIM\), \d+ of 96 beaten at all$/);
+    assert.match(status("slipped"), /^failed: pictures out of place: paired with their neighbours they score [\d.]+ more VMAF at the scene's size and [\d.]+ more SSIM \(bounds [\d.]+ and [\d.]+\)$/);
   });
 
   test("counts and folders it cannot use stop it before any work", () => {

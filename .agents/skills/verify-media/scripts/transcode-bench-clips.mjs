@@ -156,8 +156,10 @@ export const restamp = (rate) => `settb=1/1000000,setpts=round(N*1000000/${rate}
  * 4:2:0 and restamped by place; libvmaf (`vmaf_v0.6.1`) and ssim on the same pairs, each writing
  * its log (none where its log is not named). With `sceneSize`, both are compared at the scene's own
  * size instead, the output scaled up to it (bicubic), as a screen the scene's size shows it. `shift`
- * drops that many pictures from the start of the output (positive) or the scene (negative), as the
- * pairing check compares neighbours.
+ * drops that many pictures from the start of the output (positive) or the scene (negative), as
+ * re-pairing (`repairOf`) compares neighbours. libvmaf runs on one thread: libvmaf 3.0.0 with four
+ * aborted 20 of 3,100 runs on corrupted memory (`double free or corruption`, one SIGSEGV), at
+ * every size from 160x90 to 852x480, and none of 1,900 with one.
  */
 export const scoreGraph = ({ width, height, hdr, rate, vmafLog, ssimLog, shift = 0, frames, sceneSize }) => {
   const size = sceneSize ?? { width, height };
@@ -178,69 +180,89 @@ export const scoreGraph = ({ width, height, hdr, rate, vmafLog, ssimLog, shift =
     scene,
     vmafLog === undefined
       ? "[d1]nullsink"
-      : `[d1][r1]libvmaf=model=version=vmaf_v0.6.1:n_threads=4:log_fmt=json:log_path=${filterValue(vmafLog)}[v]`,
+      : `[d1][r1]libvmaf=model=version=vmaf_v0.6.1:n_threads=1:log_fmt=json:log_path=${filterValue(vmafLog)}[v]`,
     ...(vmafLog === undefined ? ["[r1]nullsink"] : []),
     ssimLog === undefined ? "[d2][r2]ssim[s]" : `[d2][r2]ssim=stats_file=${filterValue(ssimLog)}[s]`,
   ].join(";");
 };
 
 /**
- * How far the better of its neighbouring scene pictures beats each of an output's pictures on SSIM
- * (positive where a neighbour scores higher than the picture's own), from the SSIM of each
- * picture: `at` in place; `sceneBefore` from the pass that drops the output's first picture (its
- * line k sets output picture k + 1 against scene picture k); `sceneAfter` from the pass that drops
- * the scene's first (its line k sets output picture k against scene picture k + 1). A picture
- * dropped and another repeated displaces every picture between the two.
+ * The passes re-pairing reads, by `shift` (`scoreGraph`): in place, then the output (positive) or
+ * the scene (negative) one and two pictures on.
  */
-export const neighbourMargins = ({ at, sceneBefore, sceneAfter }) =>
-  at.map((own, index) => Math.max(sceneBefore[index - 1] ?? -1, sceneAfter[index] ?? -1) - own);
+export const REPAIR_SHIFTS = [0, 1, -1, 2, -2];
 
 /**
- * The SSIM by which a neighbour may beat a picture in place: on the still scene, where neighbouring
- * pictures are alike, x264, x265 and SVT-AV1 at 480 lines lose single pictures to a neighbour by up
- * to 0.0016; on the moving scenes none is beaten at all, and every slip there, down to one picture
- * slipped or two swapped, beats a picture by 0.014 or more.
+ * How far a quality figure's mean would rise if each of an output's pictures were paired with
+ * whichever scores best of its own scene picture and the scene pictures up to two either side, from
+ * the figure of each picture in each pass of `byShift` (keyed by `REPAIR_SHIFTS`): shift 0 in place;
+ * a positive shift s drops the output's first s pictures, so its line k sets output picture k + s
+ * against scene picture k; a negative shift drops the scene's first, so its line k sets output
+ * picture k against scene picture k - shift. A picture dropped and another repeated gains back what
+ * every picture between the two lost, and two dropped together what theirs lost; an output in place
+ * gains only what the best of five scores lends it where neighbouring pictures are alike.
  */
-export const NOISE_MARGIN = 0.002;
+export const repairGain = (byShift) => {
+  const own = byShift[0];
+  const paired = (shift, index) => (shift > 0 ? byShift[shift][index - shift] : byShift[shift][index]);
+  const gains = own.map((value, index) => Math.max(value, ...REPAIR_SHIFTS.slice(1).map((shift) => paired(shift, index) ?? value)) - value);
+  return gains.reduce((sum, gain) => sum + gain, 0) / own.length;
+};
 
 /**
- * The share of an output's pictures a neighbour may beat at all while it pairs in place: the still
- * scene's noise beats up to 11 of 256 (4.3 %), and slips repeated there beat 11 to 61.
+ * The most re-pairing may raise VMAF at the scene's size (`repairGain` of its mean) while a row's
+ * figures stand, which bounds what a picture out of place can have moved them. An encode in place
+ * gains up to 0.21 from the best of five scores, on the static scene at 300 kb/s at 480 lines with
+ * x264 and x265 (where neighbouring pictures are alike and a starved encoder's skipped blocks carry
+ * the picture before), 0.04 at the service's own rates, and 0.02 on the moving scenes down to
+ * 300 kb/s. A slip within two pictures gains back what it cost: of the slipped encodes the
+ * benchmark's checks built, every one this bound passes reads within 0.25 of its pictures scored
+ * against the scene pictures its encoder was given.
  */
-export const DISPLACED_SHARE = 0.05;
+export const VMAF_REPAIR_BOUND = 0.25;
 
 /**
- * How an output's pictures pair with the scene's (`neighbourMargins`): how many a neighbour beats
- * (`displaced`), how many by more than noise (`strayed`), and by how much at most (`widest`).
+ * The SSIM (at the scene's size) that matches `VMAF_REPAIR_BOUND`: a slip of 0.25 VMAF on the
+ * moving scenes costs 0.0004 to 0.001 SSIM; an encode in place gains up to 0.0004 (the grain
+ * scene with x264 at 300 kb/s).
  */
-export const pairingOf = (ssims) => {
-  const margins = neighbourMargins(ssims);
+export const SSIM_REPAIR_BOUND = 0.001;
+
+/**
+ * What re-pairing gains a row, from the figures of each picture at the scene's size in each pass of
+ * `REPAIR_SHIFTS` (`vmaf` and `ssim`, each keyed by shift): VMAF's and SSIM's `repairGain`, and the
+ * first pass that compared fewer pictures than the output holds less its shift (`short`), if any.
+ */
+export const repairOf = ({ vmaf, ssim }) => {
+  const expected = (shift) => vmaf[0].length - Math.abs(shift);
+  const shift = REPAIR_SHIFTS.slice(1).find((each) => vmaf[each].length !== expected(each) || ssim[each].length !== expected(each));
   return {
-    displaced: margins.filter((margin) => margin > 0).length,
-    strayed: margins.filter((margin) => margin > NOISE_MARGIN).length,
-    widest: Math.max(0, ...margins),
+    vmaf: repairGain(vmaf),
+    ssim: repairGain(ssim),
+    short: shift === undefined ? undefined : { shift, compared: Math.min(vmaf[shift].length, ssim[shift].length), of: expected(shift) },
   };
 };
 
 /**
- * Whether an output of `pictures` with `pairing` is paired in place: no picture beaten by more
- * than noise, and no more than `DISPLACED_SHARE` of them beaten at all.
- */
-export const pairedInPlace = ({ displaced, strayed }, pictures) => strayed === 0 && displaced <= DISPLACED_SHARE * pictures;
-
-/**
  * The status a scored row takes: `ok`, unless VMAF or SSIM measured nothing, the output holds
  * another count of pictures than the scene (`frames` of the clip's `pictures`), a pass compared
- * another count, or its pictures do not pair in place (`pairedInPlace`).
+ * another count, or re-pairing its pictures with their neighbours (`repairOf`) would raise VMAF
+ * at the scene's size or SSIM by more than their bounds: then a picture out of place, not the
+ * encode, set the figure the row would print.
  */
-export const scoredStatus = ({ frames }, { vmaf, ssim, pairing }, { pictures }) => {
-  if (vmaf === undefined) return "failed: VMAF measured no frames";
-  if (ssim === undefined || pairing === undefined) return "failed: SSIM measured no frames";
+export const scoredStatus = ({ frames }, { vmaf, vmafScene, ssim, repair }, { pictures }) => {
+  if (vmaf === undefined || vmafScene === undefined) return "failed: VMAF measured no frames";
+  if (ssim === undefined || repair === undefined) return "failed: SSIM measured no frames";
   if (frames !== pictures) return `failed: the output holds ${frames} pictures of the scene's ${pictures}`;
   if (vmaf.frames !== frames) return `failed: VMAF compared ${vmaf.frames} pictures of ${frames}`;
+  if (vmafScene.frames !== frames) return `failed: VMAF at the scene's size compared ${vmafScene.frames} pictures of ${frames}`;
   if (ssim.frames !== frames) return `failed: SSIM compared ${ssim.frames} pictures of ${frames}`;
-  if (!pairedInPlace(pairing, frames)) {
-    return `failed: pictures met a neighbour: ${pairing.strayed} beaten by more than noise (by up to ${pairing.widest.toFixed(3)} SSIM), ${pairing.displaced} of ${frames} beaten at all`;
+  if (repair.short !== undefined) {
+    const { shift, compared, of } = repair.short;
+    return `failed: the pass with the ${shift > 0 ? "output" : "scene"} ${Math.abs(shift)} on compared ${compared} pictures of ${of}`;
+  }
+  if (repair.vmaf > VMAF_REPAIR_BOUND || repair.ssim > SSIM_REPAIR_BOUND) {
+    return `failed: pictures out of place: paired with their neighbours they score ${repair.vmaf.toFixed(2)} more VMAF at the scene's size and ${repair.ssim.toFixed(4)} more SSIM (bounds ${VMAF_REPAIR_BOUND} and ${SSIM_REPAIR_BOUND})`;
   }
   return "ok";
 };

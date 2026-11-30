@@ -288,8 +288,8 @@ export const percentile = (values, p) => {
 
 /**
  * libvmaf's JSON log (`log_fmt=json`): the per-frame VMAF's mean, its 5th percentile (the worst
- * stretch a viewer notices), its minimum, and the frame count. Undefined when the log has no
- * frames, which a reader must take as not measured.
+ * stretch a viewer notices), its minimum, the frame count, and each frame's VMAF in order
+ * (`values`). Undefined when the log has no frames, which a reader must take as not measured.
  */
 export const parseVmaf = (json) => {
   const frames = (JSON.parse(String(json)).frames ?? []).map((frame) => frame.metrics?.vmaf).filter(Number.isFinite);
@@ -299,6 +299,7 @@ export const parseVmaf = (json) => {
     p5: percentile(frames, 5),
     min: Math.min(...frames),
     frames: frames.length,
+    values: frames,
   };
 };
 
@@ -341,7 +342,7 @@ export const COLUMNS = [
   "vmaf_p5",
   "vmaf_scene",
   "ssim",
-  "displaced",
+  "repaired",
   "avg_kbps",
   "peak_kbps",
   "peak_cap",
@@ -365,7 +366,7 @@ const MEASURES = [
   "vmaf_p5",
   "vmaf_scene",
   "ssim",
-  "displaced",
+  "repaired",
   "avg_kbps",
   "peak_kbps",
   "peak_cap",
@@ -387,12 +388,11 @@ const fixed = (value, digits) => (Number.isFinite(value) ? value.toFixed(digits)
  * One result row from a planned case and what its run and scoring measured. `measured` holds the
  * status, the clip's `duration`, the encode's own `encodeSeconds` and `cpu` ({ user, system }), the
  * `firstFragmentSeconds`, the `steadyFps`, `engines` (`engineTotals`), `frames`, `segments`,
- * `keys`, `vmaf`, `vmafScene` (at the scene's size), `ssim`, `displaced` (how many pictures a neighbour beats, `pairingOf`),
- * `sha`, and `sameBytes`; `plan` the
- * chain, mode, output size, and bitrate
- * cap. A row that did not run, or failed, keeps no measure. An `ok` row missing a measure fails,
- * naming it: the GPU engine time on a GPU path (unless the driver counts cycles), and every other
- * measure on any path.
+ * `keys`, `vmaf`, `vmafScene` (at the scene's size), `ssim`, `repair` (what pairing each picture
+ * with its best neighbour gains, `repairOf`; the row prints its VMAF), `sha`, and `sameBytes`;
+ * `plan` the chain, mode, output size, and bitrate cap. A row that did not run, or failed, keeps
+ * no measure. An `ok` row missing a measure fails, naming it: the GPU engine time on a GPU path
+ * (unless the driver counts cycles), and every other measure on any path.
  */
 export const resultRow = (testCase, plan, measured) => {
   const duration = measured.duration;
@@ -421,7 +421,7 @@ export const resultRow = (testCase, plan, measured) => {
     vmaf_p5: fixed(measured.vmaf?.p5, 2),
     vmaf_scene: fixed(measured.vmafScene?.mean, 2),
     ssim: fixed(measured.ssim?.mean, 4),
-    displaced: measured.displaced === undefined ? "" : String(measured.displaced),
+    repaired: fixed(measured.repair?.vmaf, 2),
     avg_kbps: fixed(total === undefined ? Number.NaN : (total * 8) / duration / 1000, 0),
     peak_kbps: fixed(peak / 1000, 0),
     peak_cap: plan?.bitrate === undefined ? "" : fixed(peak / plan.bitrate, 2),
@@ -574,7 +574,7 @@ export const summaryMarkdown = (rows) =>
 /** Every row as a Markdown table, one line per encode, with its chain and mode. */
 export const rowsMarkdown = (rows) =>
   markdownTable(
-    ["build", "path", "codec", "size", "scene", "status", "chain", "mode", "VMAF", "p5", "VMAF at scene size", "SSIM", "displaced", "kb/s", "peak/cap", "keys", "first s", "fps", "steady fps", "CPU s/s", "video s/s"],
+    ["build", "path", "codec", "size", "scene", "status", "chain", "mode", "VMAF", "p5", "VMAF at scene size", "SSIM", "re-paired +VMAF", "kb/s", "peak/cap", "keys", "first s", "fps", "steady fps", "CPU s/s", "video s/s"],
     rows.map((row) => [
       row.build,
       row.path,
@@ -589,7 +589,7 @@ export const rowsMarkdown = (rows) =>
       row.vmaf_p5,
       row.vmaf_scene,
       row.ssim,
-      row.displaced,
+      row.repaired,
       row.avg_kbps,
       row.peak_cap,
       row.keys,
@@ -744,25 +744,35 @@ export const incomparable = (before, after, { dirty = false } = {}) => {
   differs("another revision of this tool", (environment) => environment.tool?.revision);
   differs("another scorer build", (environment) => environment.scorer?.ffmpeg);
   differs("another GPU or kernel driver", gpuDevices);
-  const edited = [before.tool?.dirty === true ? "the first" : "", after.tool?.dirty === true ? "the second" : ""].filter(Boolean);
-  if (!dirty && edited.length > 0) {
-    problems.push(`${edited.length === 2 ? "both runs" : `${edited[0]} run`} used this tool with uncommitted changes (--allow-dirty sets them side by side anyway)`);
-  }
+  const edited = editedRuns(before, after);
+  if (!dirty && edited !== undefined) problems.push(`${edited} used this tool with uncommitted changes (--allow-dirty sets them side by side anyway)`);
   return problems;
 };
 
+/** Which of two runs used this tool with uncommitted changes: "the first run", "the second run", "both runs", or none. */
+const editedRuns = (before, after) => {
+  const edited = [before.tool?.dirty === true ? "the first run" : "", after.tool?.dirty === true ? "the second run" : ""].filter(Boolean);
+  return edited.length === 2 ? "both runs" : edited[0];
+};
+
 /**
- * What two runs differ in that moves figures without making them incomparable, said above their
- * comparison: a build's Mesa shader cache cold in one run and warm in the other, which moves
- * `first s` on its GPU paths.
+ * What two runs differ in that moves figures without making them incomparable, or that a reader of
+ * their comparison must know, said above it: a run made with uncommitted changes to this tool (set
+ * side by side only with `--allow-dirty`), and a build's Mesa shader cache cold in one run and
+ * warm in the other, which moves `first s` on its GPU paths.
  */
-export const compareNotes = (before, after) =>
-  Object.entries(after.builds ?? {}).flatMap(([build, now]) => {
-    const old = before.builds?.[build];
-    if (old === undefined || (old.shaderCacheFiles > 0) === (now.shaderCacheFiles > 0)) return [];
-    const state = (files) => (files > 0 ? `warm (${files} files)` : "cold");
-    return [`build ${build}'s Mesa shader cache was ${state(old.shaderCacheFiles)} in the first run and ${state(now.shaderCacheFiles)} in the second: \`first s\` on its GPU paths moves with it.`];
-  });
+export const compareNotes = (before, after) => {
+  const edited = editedRuns(before, after);
+  return [
+    ...(edited === undefined ? [] : [`${edited[0].toUpperCase()}${edited.slice(1)} used this tool with uncommitted changes: ${edited === "both runs" ? "their" : "its"} figures may come from code no commit holds.`]),
+    ...Object.entries(after.builds ?? {}).flatMap(([build, now]) => {
+      const old = before.builds?.[build];
+      if (old === undefined || (old.shaderCacheFiles > 0) === (now.shaderCacheFiles > 0)) return [];
+      const state = (files) => (files > 0 ? `warm (${files} files)` : "cold");
+      return [`build ${build}'s Mesa shader cache was ${state(old.shaderCacheFiles)} in the first run and ${state(now.shaderCacheFiles)} in the second: \`first s\` on its GPU paths moves with it.`];
+    }),
+  ];
+};
 
 /** Rows of `after` whose bytes differ from the same encode in `before` (`bytes_sha`). */
 export const changedEncodes = (beforeRows, afterRows) => {

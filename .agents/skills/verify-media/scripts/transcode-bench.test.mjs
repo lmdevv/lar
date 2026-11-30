@@ -220,7 +220,7 @@ describe("rows", () => {
     vmaf: { mean: 91.234, p5: 85.5, min: 80, frames: 288 },
     vmafScene: { mean: 88.5, p5: 80, min: 75, frames: 288 },
     ssim: { mean: 0.98765, frames: 288 },
-    displaced: 0,
+    repair: { vmaf: 0.012, ssim: 0.00001 },
     sha: "abc",
   };
 
@@ -239,6 +239,7 @@ describe("rows", () => {
     assert.equal(row.gpu_video_s, "0.500");
     assert.equal(row.gpu_enhance_s, "0.100");
     assert.equal(row.vmaf, "91.23");
+    assert.equal(row.repaired, "0.01");
     assert.equal(row.same_bytes, "");
     assert.equal(resultRow(testCase, plan, { ...measured, sameBytes: false }).same_bytes, "no");
   });
@@ -352,6 +353,15 @@ describe("rows", () => {
     assert.deepEqual(incomparable(edited, environment), ["the first run used this tool with uncommitted changes (--allow-dirty sets them side by side anyway)"]);
     assert.deepEqual(incomparable(edited, edited), ["both runs used this tool with uncommitted changes (--allow-dirty sets them side by side anyway)"]);
     assert.deepEqual(incomparable(edited, environment, { dirty: true }), []);
+  });
+
+  test("a comparison set side by side with --allow-dirty says above it which run was edited", () => {
+    const environment = { tool: { revision: "12372037", dirty: false } };
+    const edited = { tool: { revision: "12372037", dirty: true } };
+    assert.deepEqual(compareNotes(environment, edited), ["The second run used this tool with uncommitted changes: its figures may come from code no commit holds."]);
+    assert.deepEqual(compareNotes(edited, environment), ["The first run used this tool with uncommitted changes: its figures may come from code no commit holds."]);
+    assert.deepEqual(compareNotes(edited, edited), ["Both runs used this tool with uncommitted changes: their figures may come from code no commit holds."]);
+    assert.deepEqual(compareNotes(environment, environment), []);
   });
 
   test("a build's Mesa shader cache cold in one run and warm in the other is said above the comparison", () => {

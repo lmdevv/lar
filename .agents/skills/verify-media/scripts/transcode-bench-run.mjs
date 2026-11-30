@@ -93,7 +93,8 @@ const { values: flags } = parseArgs({
     sizes: { type: "string" },
     scenes: { type: "string" },
     repeat: { type: "string", default: "1" },
-    jobs: { type: "string", default: "4" },
+    // Scoring passes at a time (encodes run one at a time): each holds libvmaf to one thread (`scoreGraph`).
+    jobs: { type: "string", default: String(Math.max(4, Math.floor(availableParallelism() / 2))) },
     device: { type: "string", default: "/dev/dri/renderD128" },
     cache: { type: "string", default: join(process.env.XDG_CACHE_HOME ?? join(homedir(), ".cache"), "lar-verify-media") },
     keep: { type: "boolean", default: false },
@@ -746,55 +747,45 @@ const scorer = (args, seconds) =>
 
 /**
  * VMAF and SSIM of an output against its scene through the scorer's graph (`scoreGraph`: both
- * restamped by place on one time base), then each picture's SSIM against the scene picture either
- * side, and how those pair (`pairingOf`). Each pass may take 60 s and
- * ten times the clip.
+ * restamped by place on one time base) at the output's size, then both at the scene's size in each
+ * pass re-pairing reads (`REPAIR_SHIFTS`: in place, and the output or the scene one and two pictures
+ * on), and what pairing each picture with its best neighbour would gain (`repairOf`). Each pass may
+ * take 60 s and ten times the clip.
  */
 const score = async (testCase, plan, clip) => {
   const output = join(work, "runs", `${Bench.caseId(testCase)}.mp4`);
   const vmafLog = `${output}.vmaf.json`;
-  const ssimLog = (shift) => `${output}.ssim${shift}.txt`;
+  const ssimLog = `${output}.ssim.txt`;
+  const sceneVmafLog = (shift) => `${output}.vmaf-scene${shift}.json`;
+  const sceneSsimLog = (shift) => `${output}.ssim-scene${shift}.txt`;
   const limit = 60 + 10 * clip.seconds;
-  const graph = (shift) =>
-    Clips.scoreGraph({
-      width: plan.width,
-      height: plan.height,
-      hdr: clip.hdr,
-      // Any one rate pairs by place; the clip's own keeps the stamps near its times.
-      rate: plan.frameRate ?? 24,
-      vmafLog: shift === 0 ? vmafLog : undefined,
-      ssimLog: ssimLog(shift),
-      shift,
-      frames: shift === 0 ? undefined : clip.pictures - 1,
-    });
-  await scorer(["-i", output, "-i", clip.path, "-filter_complex", graph(0), "-map", "[v]", "-map", "[s]", "-f", "null", "-"], limit);
-  for (const shift of [-1, 1]) await scorer(["-i", output, "-i", clip.path, "-filter_complex", graph(shift), "-map", "[s]", "-f", "null", "-"], limit);
-  // VMAF at the scene's own size, the output scaled up to it, which moves where VMAF at the output's
+  // Any one rate pairs by place; the clip's own keeps the stamps near its times.
+  const geometry = { width: plan.width, height: plan.height, hdr: clip.hdr, rate: plan.frameRate ?? 24 };
+  const pass = (graph) => scorer(["-i", output, "-i", clip.path, "-filter_complex", graph, "-map", "[v]", "-map", "[s]", "-f", "null", "-"], limit);
+  await pass(Clips.scoreGraph({ ...geometry, vmafLog, ssimLog }));
+  // At the scene's own size, the output scaled up to it, which moves where VMAF at the output's
   // size reaches the model's ceiling (the fast scene's motion).
-  const sceneLog = `${output}.vmaf-scene.json`;
-  const atScene = Clips.scoreGraph({
-    width: plan.width,
-    height: plan.height,
-    hdr: clip.hdr,
-    rate: plan.frameRate ?? 24,
-    vmafLog: sceneLog,
-    sceneSize: { width: clip.width, height: clip.height },
-  });
-  await scorer(["-i", output, "-i", clip.path, "-filter_complex", atScene, "-map", "[v]", "-map", "[s]", "-f", "null", "-"], limit);
-  const ssimOf = (shift) => Bench.parseSsim(readFileSync(ssimLog(shift), "utf8"));
-  const [at, sceneBefore, sceneAfter] = [ssimOf(0), ssimOf(1), ssimOf(-1)];
-  const pairing =
-    at === undefined || sceneBefore === undefined || sceneAfter === undefined
-      ? undefined
-      : Clips.pairingOf({ at: at.values, sceneBefore: sceneBefore.values, sceneAfter: sceneAfter.values });
+  const sceneSize = { width: clip.width, height: clip.height };
+  for (const shift of Clips.REPAIR_SHIFTS) {
+    const frames = shift === 0 ? undefined : clip.pictures - Math.abs(shift);
+    await pass(Clips.scoreGraph({ ...geometry, sceneSize, vmafLog: sceneVmafLog(shift), ssimLog: sceneSsimLog(shift), shift, frames }));
+  }
+  const passes = Clips.REPAIR_SHIFTS.map((shift) => ({
+    shift,
+    vmaf: Bench.parseVmaf(readFileSync(sceneVmafLog(shift), "utf8")),
+    ssim: Bench.parseSsim(readFileSync(sceneSsimLog(shift), "utf8")),
+  }));
+  const byShift = (metric) => Object.fromEntries(passes.map((each) => [each.shift, each[metric].values]));
+  const ssim = Bench.parseSsim(readFileSync(ssimLog, "utf8"));
   const result = {
     vmaf: Bench.parseVmaf(readFileSync(vmafLog, "utf8")),
-    vmafScene: Bench.parseVmaf(readFileSync(sceneLog, "utf8")),
-    ssim: at === undefined ? undefined : { mean: at.mean, frames: at.frames },
-    pairing,
-    displaced: pairing?.displaced,
+    vmafScene: passes[0].vmaf,
+    ssim: ssim === undefined ? undefined : { mean: ssim.mean, frames: ssim.frames },
+    repair: passes.some((each) => each.vmaf === undefined || each.ssim === undefined) ? undefined : Clips.repairOf({ vmaf: byShift("vmaf"), ssim: byShift("ssim") }),
   };
-  if (!flags.keep) for (const file of [output, vmafLog, sceneLog, ssimLog(-1), ssimLog(0), ssimLog(1)]) rmSync(file, { force: true });
+  if (!flags.keep) {
+    for (const file of [output, vmafLog, ssimLog, ...Clips.REPAIR_SHIFTS.flatMap((shift) => [sceneVmafLog(shift), sceneSsimLog(shift)])]) rmSync(file, { force: true });
+  }
   return result;
 };
 
