@@ -325,6 +325,25 @@ from a checkout, runs the service's ffmpeg arguments on this machine, and scores
   and warm in the other (`first s` on its GPU paths moves with it), then prints one line per build,
   path, codec, and size with both runs' means over the scenes both measured, the scenes either left
   out, any chain, mode, output size, or bitrate cap that changed, and how many encodes changed bytes.
+- **What the software encoders cost on real film** (the service's own chains at 1080 lines, on the
+  Ryzen 9 5950X, measured for step 7's CPU limits): CPU seconds a frame of the encode alone (3 s
+  less 1 s of each run, less decoding, as at a 1920x1080 picture), on the benchmark's `fast` scene
+  as it is and made 1080 lines tall and on its HDR10 scene, then one encode's wall-clock speed over
+  a 12 s scene at normal priority, on all 32 threads and held to four cores by a cgroup
+  (`AllowedCPUs=0-3`; `taskset` does not hold x265, which sets its own affinity).
+
+  | encoder | 9.0.2 CPU-s/frame | 7.1.5 CPU-s/frame | 9.0.2 fps, 32 threads / 4 cores | 7.1.5 fps, 32 threads / 4 cores |
+  | --- | --- | --- | --- | --- |
+  | x264 | 0.050 to 0.070 | 0.051 to 0.062 | 163 / 92 | 154 / 91 |
+  | x265 | 0.132 to 0.138 | 0.117 to 0.134 | 129 / 46 | 130 / 47 |
+  | x265 Main 10, HDR10 | 0.202 (1080 copy) to 0.277 (1920x818) | 0.193 to 0.283 | 104 / 42 | 99 / 42 |
+  | SVT-AV1 | 0.039 to 0.044 | 0.065 to 0.066 | 105 / 72 | 64 / 46 |
+
+  The image's SVT-AV1 costs 1.5 to 1.65 times as much as ffmpeg 9.0.2's on the same scenes and
+  runs at 0.6 times its speed. An easy scene costs about half a hard one at the same size (PR 319's
+  checks). An encoder's cost a frame falls with fewer threads (on the step's made test picture,
+  x265 on four cores cost half as much a frame as on 32 threads), so these figures are this
+  machine's, not a size's.
 
 ## Gotchas
 
