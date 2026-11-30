@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+
 import { assert, describe, layer } from "@effect/vitest";
 import { Effect, FileSystem, Path, Schema } from "effect";
 import { HttpClient, HttpClientRequest } from "effect/http";
@@ -222,9 +224,94 @@ interface Picture {
 }
 
 /**
+ * The numbers the squares of a file's video pictures show, in the order ffmpeg decodes them out:
+ * from the mean luma of a patch inside the square (which stays inside it at 72 lines).
+ */
+const numbersIn = Effect.fn("SegmentResume.numbersIn")(function* (file: string) {
+  const tools = yield* MediaTools.Service;
+
+  const printed = yield* tools.ffmpeg([
+    "-hide_banner",
+    "-nostdin",
+    "-v",
+    "error",
+    "-i",
+    file,
+    "-map",
+    "0:v:0",
+    "-vf",
+    "crop=16:16:4:4,signalstats,metadata=print:key=lavfi.signalstats.YAVG:file='pipe\\:1'",
+    "-fps_mode",
+    "passthrough",
+    "-f",
+    "null",
+    "-",
+  ]);
+
+  return [...printed.matchAll(/YAVG=([\d.]+)/gu)].map(
+    (match) => ((Math.round((Number(match[1]) - 16) / 8) % 25) + 25) % 25,
+  );
+});
+
+const sha256 = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex").slice(0, 16);
+
+/**
+ * Fails a served segment of which `read` pictures of `pictures` could be read, with what tells a
+ * read cut short from bytes that do not decode: the same bytes read again, the segment fetched
+ * again and read, and what ffmpeg says decoding them.
+ */
+const unreadable = Effect.fn("SegmentResume.unreadable")(function* (
+  init: Uint8Array,
+  url: string,
+  file: string,
+  served: Uint8Array,
+  counts: { readonly read: number; readonly pictures: number },
+) {
+  const fs = yield* FileSystem.FileSystem;
+  const tools = yield* MediaTools.Service;
+  const again = (yield* numbersIn(file)).length;
+  const refetched = (yield* fetched(url)).body;
+  const same = Buffer.from(refetched).equals(Buffer.from(served));
+  const refetchedFile = yield* fs.makeTempFileScoped({ suffix: ".mp4" });
+
+  yield* fs.writeFile(refetchedFile, Buffer.concat([init, refetched]));
+  const refetchedRead = same ? again : (yield* numbersIn(refetchedFile)).length;
+
+  const said = yield* tools
+    .ffmpegLog([
+      "-hide_banner",
+      "-nostdin",
+      "-v",
+      "warning",
+      "-i",
+      file,
+      "-map",
+      "0:v:0",
+      "-f",
+      "null",
+      "-",
+    ])
+    .pipe(
+      Effect.catch((failed) =>
+        Effect.succeed(`exit ${String(failed.exitCode)}: ${failed.stderrHead || failed.stderr}`),
+      ),
+    );
+
+  const fetchedAgain = same
+    ? "the same bytes"
+    : `${String(refetched.byteLength)} other bytes (sha256 ${sha256(refetched)}), ${String(refetchedRead)} pictures read`;
+
+  return assert.fail(
+    `${url}: could not read every picture: ${String(counts.read)} of ${String(counts.pictures)}; ` +
+      `the same ${String(served.byteLength)} bytes (sha256 ${sha256(served)}) read again: ${String(again)}; ` +
+      `fetched again: ${fetchedAgain}; ffmpeg said: ${said.trim() === "" ? "nothing" : said.trim()}`,
+  );
+}, Effect.scoped);
+
+/**
  * A served segment's video pictures, read with the init segment, in presentation order: each
- * time and keyframe flag from its packets, and the number its square shows, from the mean luma of
- * a patch inside the square (which stays inside it at 72 lines).
+ * time and keyframe flag from its packets, and the number its square shows (`numbersIn`). A
+ * segment whose pictures cannot all be read fails as unreadable (`unreadable`), never as a count.
  */
 const picturesOf = Effect.fn("SegmentResume.picturesOf")(function* (init: Uint8Array, url: string) {
   const fs = yield* FileSystem.FileSystem;
@@ -250,33 +337,18 @@ const picturesOf = Effect.fn("SegmentResume.picturesOf")(function* (init: Uint8A
     ]),
   );
 
-  const printed = yield* tools.ffmpeg([
-    "-hide_banner",
-    "-nostdin",
-    "-v",
-    "error",
-    "-i",
-    file,
-    "-map",
-    "0:v:0",
-    "-vf",
-    "crop=16:16:4:4,signalstats,metadata=print:key=lavfi.signalstats.YAVG:file='pipe\\:1'",
-    "-fps_mode",
-    "passthrough",
-    "-f",
-    "null",
-    "-",
-  ]);
-
-  const numbers = [...printed.matchAll(/YAVG=([\d.]+)/gu)].map(
-    (match) => ((Math.round((Number(match[1]) - 16) / 8) % 25) + 25) % 25,
-  );
+  const numbers = yield* numbersIn(file);
 
   const times = packets
     .map((packet) => ({ time: packet.pts_time, key: packet.flags.startsWith("K") }))
     .toSorted((left, right) => left.time - right.time);
 
-  assert.lengthOf(numbers, times.length, `${url}: a number for every picture`);
+  if (numbers.length !== times.length) {
+    return yield* unreadable(init, url, file, served.body, {
+      read: numbers.length,
+      pictures: times.length,
+    });
+  }
 
   return times.map(({ time, key }, index): Picture => ({
     time,
