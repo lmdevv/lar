@@ -58,6 +58,28 @@ workflow has published it, pin both to `<tag>@sha256:<index digest>`, from
 `docker buildx imagetools inspect <tag>`. Docker resolves a pinned reference by its digest alone,
 so a new tag beside the old digest still mounts the old version.
 
+## The HDR demo library image
+
+`ghcr.io/lmdevv/hdr-demo-library:v1` holds `scripts/demo-library.sh --set hdr`: Sol Levante
+encoded from Netflix's 37 GB HDR10 master (ProRes 4444 XQ, 3840x2160, 12-bit BT.2020 PQ, graded on
+a P3 D65 display from 0.0001 to 1000 cd/m²), with its NFO, a poster and background tone mapped to
+SDR, and its `CREDITS.md`. Both versions carry the master's colours and mastering display, and no
+content light level, which Netflix did not publish. Each version's constant rate factor, which
+sets its quality and size, is set once, in the script's `sol_levante`.
+
+| Version                                            | Video                           | Audio                                                                               |
+| -------------------------------------------------- | ------------------------------- | ----------------------------------------------------------------------------------- |
+| `Sol Levante (2020) {edition-4K HDR10}.mkv`        | HEVC Main 10, 3840x2160 (x265)  | E-AC-3 5.1 at 640 kb/s (`Surround 5.1`, default), AAC stereo at 192 kb/s (`Stereo`) |
+| `Sol Levante (2020) {edition-1080p HDR10 AV1}.mp4` | AV1 10-bit, 1920x1080 (SVT-AV1) | AAC stereo at 192 kb/s                                                              |
+
+`scripts/build-hdr-demo-library.sh` builds it, from a finished folder (`--from DIR`) or by
+running the set itself, and first checks that the folder holds exactly the files the Dockerfile
+names and that both versions read back as HDR10: their codecs, sizes, PQ and BT.2020 tags, audio
+tracks, and the first picture's mastering display. `--excerpt SECONDS` encodes only the master's
+start, read over HTTP, and `--push` refuses versions shorter than the film. The HDR demo library
+workflow builds from a 3-second excerpt on pull requests, and on main publishes the version named
+in `deploy/hdr-demo-library/image` once, which downloads the master and encodes the whole film.
+
 ## Credits
 
 Every film and album here is free to share under the license listed. The NFO summaries are the
@@ -72,6 +94,7 @@ project's own words. The artists, studios, and labels do not endorse Lar.
 | Cosmos Laundromat: First Cycle (2015)         | Blender Institute, gooseberry.blender.org    | CC BY 4.0    | archive.org/details/CosmosLaundromatFirstCycle                |
 | Caminandes (2013-2016)                        | Blender Institute, caminandes.com            | CC BY 3.0    | archive.org (caminandes-1/2/3)                                |
 | Pioneer One (2010)                            | Josh Bernhard and Bracey Smith               | CC BY-SA 4.0 | archive.org (pioneer-one-ep.-1 … 6)                           |
+| Sol Levante (2020)                            | Netflix and Production I.G                   | CC BY 4.0    | opencontent.netflix.com                                       |
 | raymundo mendoza, translations ep (2010)      | raymundo mendoza, released by unfoundsound   | CC BY 3.0    | archive.org/details/unfound53                                 |
 | Dadive, Frightening Freighters EP (2018)      | Dadive, released by monoKraK                 | CC BY-SA 3.0 | archive.org/details/MonoKraK207Dadive_FrighteningFreightersEP |
 | Doc & Lena Selyanina, Cosmic Lullabies (2008) | Doc & Lena Selyanina, released by Musictrade | CC BY 3.0    | archive.org/details/mt018                                     |
@@ -79,7 +102,9 @@ project's own words. The artists, studios, and labels do not endorse Lar.
 | Andy G. Cohen, Prisma (2021)                  | Andy G. Cohen                                | CC BY 4.0    | archive.org/details/andy-g.-cohen-prisma                      |
 
 The "[movies] Feature Test" versions are cut and re-encoded from Sintel (CC BY 3.0, Blender
-Foundation). Posters, backgrounds, and stills are frames taken from each film. The albums' audio
+Foundation). Both versions of Sol Levante are re-encoded from Netflix's HDR10 master,
+`SolLevante_HDR10_r2020_ST2084_UHD_24fps_1000nit.mov`. Posters, backgrounds, and stills are frames
+taken from each film, Sol Levante's tone mapped to SDR. The albums' audio
 and supplied covers are reproduced as their sources distribute them. The Dadive FLAC files are the
 Internet Archive's lossless encodings of the original WAV recordings, and the download script
 added the artist, album, title, and track tags they lack; the audio is unchanged. Vienna Blue also

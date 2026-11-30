@@ -1,0 +1,4 @@
+# The 37 GB master in the download cache and unfinished files stay out of the image.
+.cache
+**/*.part
+**/*.part.*

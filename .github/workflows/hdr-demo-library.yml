@@ -1,0 +1,67 @@
+name: HDR demo library
+
+# Builds the HDR demo library image when what goes into it changes. A pull request builds it from
+# the master's first 3 seconds and checks it, in minutes. On main, and when run by hand, it
+# publishes the version named in deploy/hdr-demo-library/image once: a published version is never
+# overwritten, and the build stops before downloading anything when it is already published.
+on:
+  pull_request:
+    paths: &paths
+      - "deploy/hdr-demo-library/**"
+      - "scripts/demo-library.sh"
+      - "scripts/build-hdr-demo-library.sh"
+      - ".github/workflows/hdr-demo-library.yml"
+  push:
+    branches: [main]
+    paths: *paths
+  workflow_dispatch:
+
+concurrency:
+  group: hdr-demo-library-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    # Publishing downloads the 37 GB master and encodes 263 s of 4K HEVC and 1080p AV1 on the
+    # runner's four cores.
+    timeout-minutes: 360
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The master goes on the runner's second disk, where it fits; the root disk keeps Docker's
+      # copy of the encoded library, with room made by removing the unused Android, .NET, Haskell,
+      # and CodeQL toolchains and cached Docker images.
+      - name: Free disk space
+        if: github.event_name != 'pull_request'
+        run: |
+          df -h / /mnt
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup \
+            /opt/hostedtoolcache/CodeQL
+          docker image prune --all --force >/dev/null
+          sudo mkdir -p /mnt/hdr-demo-library
+          sudo chown "$USER" /mnt/hdr-demo-library
+          df -h / /mnt
+      - uses: ./.github/actions/ffmpeg
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+      - if: github.event_name == 'pull_request'
+        run: scripts/build-hdr-demo-library.sh --excerpt 3
+      - if: github.event_name != 'pull_request'
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - if: github.event_name != 'pull_request'
+        env:
+          TMPDIR: /mnt/hdr-demo-library
+        run: scripts/build-hdr-demo-library.sh --push
+      - if: always()
+        run: df -h /
