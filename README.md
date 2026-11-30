@@ -157,7 +157,7 @@ scripts/demo-library.sh --dir ~/hdr-demo --set hdr          # about 1.5 GB, Sol 
 It needs `curl`, `ffmpeg`, and `unzip`, plus `spumux` from dvdauthor for the image subtitle, and
 for the hdr set an ffmpeg with zimg, libx265, and SVT-AV1 (`nix develop` has all of them). Add
 `~/movies-demo/Movies` as a movies library and `~/movies-demo/Shows` as a shows library (with
-Compose, point `MEDIA_LIBRARY` at `~/movies-demo`).
+Compose, point `MEDIA_LIBRARY` at `~/movies-demo`). The hdr set makes only `~/hdr-demo/Movies`.
 
 - **Movies:** Big Buck Bunny, Elephants Dream, Sintel, Tears of Steel (with subtitles in 20
   languages), and Cosmos Laundromat. **Shows:** Caminandes (VP8 and Vorbis in Ogg, so it is always

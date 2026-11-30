@@ -12,7 +12,7 @@
 # downloading or changing anything in DIR. Without it, the script downloads the 37 GB master into a
 # temporary folder under TMPDIR, encodes both versions, and removes the folder afterwards.
 # --excerpt encodes only the master's first SECONDS, read over HTTP, which checks the encode and
-# the image in minutes. --push refuses versions shorter than the film, such as an excerpt's. Needs
+# the image in minutes. --push refuses a version that lacks any of the film's pictures. Needs
 # Docker, and for an encode curl, unzip, and ffmpeg with zimg, libx265, and SVT-AV1 (`nix develop`
 # has them all).
 set -euo pipefail
@@ -22,8 +22,8 @@ tag="${image%@*}"
 dockerfile="$root/deploy/hdr-demo-library/Dockerfile"
 master="SolLevante_HDR10_r2020_ST2084_UHD_24fps_1000nit.mov"
 master_url="https://s3.amazonaws.com/download.opencontent.netflix.com/SolLevante/hdr10/$master"
-# The master runs 263.08 s.
-film_seconds=263
+# The master runs 263.08 s at 24 pictures a second.
+film_pictures=6314
 from="" excerpt="" push=0
 while (($#)); do
   case "$1" in
@@ -112,6 +112,9 @@ hdr10() {
   [[ "$verdict" == ok ]] || problems+=("$(basename "$1")'s first picture has ${verdict:-no frames}")
 }
 
+for file in "$hevc" "$av1"; do
+  [[ ! -e "$library/$file" || -s "$library/$file" ]] || problems+=("$(basename "$file") is empty")
+done
 if [[ -s "$library/$hevc" ]]; then
   want "$hevc" v "$picture" "codec_name=hevc|profile=Main 10|width=3840|height=2160|pix_fmt=yuv420p10le|color_range=tv|color_space=bt2020nc|color_transfer=smpte2084|color_primaries=bt2020"
   want "$hevc" a "$sound" "codec_name=eac3|channel_layout=5.1(side)|disposition:default=1|tag:title=Surround 5.1
@@ -127,10 +130,11 @@ if [[ -s "$library/$av1" ]]; then
   want "$av1" d stream=codec_name ""
   hdr10 "$av1"
 fi
+# A file cut short still states the film's length, so the pictures it holds are counted.
 if ((push)); then
   for file in "$hevc" "$av1"; do
-    seconds="$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$library/$file" 2>/dev/null | cut -d. -f1)"
-    ((${seconds:-0} >= film_seconds)) || problems+=("$(basename "$file") runs ${seconds:-0} s, not the film's $film_seconds")
+    pictures="$(ffprobe -v error -select_streams v:0 -count_packets -show_entries stream=nb_read_packets -of csv=p=0 "$library/$file" 2>/dev/null | tr -dc 0-9)"
+    ((${pictures:-0} == film_pictures)) || problems+=("$(basename "$file") holds ${pictures:-0} pictures, not the film's $film_pictures")
   done
 fi
 if [[ -n "$(find "$library" -path "$library/.cache" -prune -o \( \( -type d \! -perm -o+rx \) -o \( -type f \! -perm -o+r \) \) -print -quit)" ]]; then

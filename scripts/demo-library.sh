@@ -679,9 +679,10 @@ Every film here is free to share under the license listed. The NFO summaries are
 | --- | --- | --- | --- |
 | Sol Levante (2020) | Netflix and Production I.G | CC BY 4.0 | opencontent.netflix.com |
 
-Both versions of Sol Levante are re-encoded from Netflix's HDR10 master
-(SolLevante_HDR10_r2020_ST2084_UHD_24fps_1000nit.mov), and its poster and background are frames
-taken from it, tone mapped to SDR. License: https://creativecommons.org/licenses/by/4.0/
+Both versions of Sol Levante are re-encoded from Netflix's HDR10 master,
+https://s3.amazonaws.com/download.opencontent.netflix.com/SolLevante/hdr10/SolLevante_HDR10_r2020_ST2084_UHD_24fps_1000nit.mov,
+and its poster and background are frames taken from it, tone mapped to SDR.
+License: https://creativecommons.org/licenses/by/4.0/
 EOF
     return
   fi

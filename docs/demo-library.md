@@ -76,9 +76,11 @@ sets its quality and size, is set once, in the script's `sol_levante`.
 running the set itself, and first checks that the folder holds exactly the files the Dockerfile
 names and that both versions read back as HDR10: their codecs, sizes, PQ and BT.2020 tags, audio
 tracks, and the first picture's mastering display. `--excerpt SECONDS` encodes only the master's
-start, read over HTTP, and `--push` refuses versions shorter than the film. The HDR demo library
-workflow builds from a 3-second excerpt on pull requests, and on main publishes the version named
-in `deploy/hdr-demo-library/image` once, which downloads the master and encodes the whole film.
+start, read over HTTP, and `--push` refuses a version that lacks any of the film's pictures. The HDR demo library
+workflow builds from a 3-second excerpt on pull requests and on a run by hand from any branch but
+main, and on main publishes the version named in `deploy/hdr-demo-library/image` once, which
+downloads the master and encodes the whole film. GitHub makes a new package private; set it to
+public once in the package's settings, so a pull with no sign-in can read it.
 
 ## Credits
 
@@ -103,7 +105,7 @@ project's own words. The artists, studios, and labels do not endorse Lar.
 
 The "[movies] Feature Test" versions are cut and re-encoded from Sintel (CC BY 3.0, Blender
 Foundation). Both versions of Sol Levante are re-encoded from Netflix's HDR10 master,
-`SolLevante_HDR10_r2020_ST2084_UHD_24fps_1000nit.mov`. Posters, backgrounds, and stills are frames
+[`SolLevante_HDR10_r2020_ST2084_UHD_24fps_1000nit.mov`](https://s3.amazonaws.com/download.opencontent.netflix.com/SolLevante/hdr10/SolLevante_HDR10_r2020_ST2084_UHD_24fps_1000nit.mov). Posters, backgrounds, and stills are frames
 taken from each film, Sol Levante's tone mapped to SDR. The albums' audio
 and supplied covers are reproduced as their sources distribute them. The Dadive FLAC files are the
 Internet Archive's lossless encodings of the original WAV recordings, and the download script
