@@ -16,8 +16,9 @@
  * A listing proves the CPU's rows, which touch no device; it never proves a GPU row. A listing
  * that fails is read again at the next need, and the CPU's rows stay unknown meanwhile.
  * What the CPU sustains, which a software encode is offered within, is read from the figures saved
- * for this CPU and build once the build is known; after the warmup's probes, a server that measures
- * measures it where no figures kept were measured on an idle machine (`cpu-measurement.ts`).
+ * for this CPU, build, and measurement once the build is known; after the warmup's probes, a server
+ * that measures and has none measures it (`cpu-measurement.ts`), and keeps what it measured only if
+ * other processes left the machine idle meanwhile, else tries again later.
  */
 import { randomUUID } from "node:crypto";
 
@@ -470,19 +471,48 @@ interface SavedCpu {
 const cpuFailed = (cause: Cause.Cause<unknown>) =>
   Effect.logWarning("TranscodeCapabilities.cpu_measurement_failed", cause);
 
-/** Logs what the CPU is known to sustain, and where the figures came from. */
+/** The source frame rates `cpuKnown` logs each encode's height at: film, NTSC video, and its double. */
+const LOGGED_RATES = [24_000 / 1001, 30_000 / 1001, 60_000 / 1001] as const;
+
+/** The encodes `cpuKnown` logs: each software encoder, and 10-bit HEVC. */
+const LOGGED_ENCODES = [
+  ["h264", "h264", 8],
+  ["hevc", "hevc", 8],
+  ["hevc10", "hevc", 10],
+  ["av1", "av1", 8],
+] as const;
+
+/**
+ * Logs what the CPU is known to sustain and where the figures came from: each encode's height at
+ * each of `LOGGED_RATES`, such as `hevc 1080/1080/720`.
+ */
 const cpuKnown = (figures: CpuCapacity.Figures, source: "saved" | "measured") =>
   Effect.logInfo("TranscodeCapabilities.cpu_known").pipe(
     Effect.annotateLogs({
       source,
       cpus: figures.cpus,
-      rows: Object.keys(figures.rows).join(","),
-      h264Height: CpuCapacity.cpuEncodeHeight(figures, "h264", 24) ?? "none",
-      hevcHeight: CpuCapacity.cpuEncodeHeight(figures, "hevc", 24) ?? "none",
-      hevc10Height: CpuCapacity.cpuEncodeHeight(figures, "hevc", 24, 10) ?? "none",
-      av1Height: CpuCapacity.cpuEncodeHeight(figures, "av1", 24) ?? "none",
+      rates: LOGGED_RATES.map((rate) => rate.toFixed(3)).join("/"),
+      heights: LOGGED_ENCODES.map(
+        ([name, codec, depth]) =>
+          `${name} ${LOGGED_RATES.map((rate) => String(CpuCapacity.cpuEncodeHeight(figures, codec, rate, depth) ?? "none")).join("/")}`,
+      ).join(", "),
     }),
   );
+
+/**
+ * How long after a measurement that other processes kept busy, or that ran out of time, the next
+ * is tried, at first: ten minutes unless a test asks for less.
+ */
+export const MeasureAgainAfter = Context.Reference<Duration.Duration>(
+  "@media/server/TranscodeCapabilities/MeasureAgainAfter",
+  { defaultValue: () => Duration.minutes(10) },
+);
+
+/** The longest wait between tries, each wait twice the one before. */
+const LOADED_RETRY_MAX = Duration.hours(6);
+
+/** How long a whole measurement may take; one that takes longer counts as taken beside others. */
+const MEASUREMENT_LIMIT = Duration.minutes(30);
 
 const make = Effect.gen(function* () {
   const config = yield* MediaConfig.Service;
@@ -494,6 +524,7 @@ const make = Effect.gen(function* () {
   const listingWait = yield* ListingWait;
   const diagnosisBudget = yield* DiagnosisBudget;
   const measuresCpu = yield* MeasuresCpu;
+  const measureAgainAfter = yield* MeasureAgainAfter;
   const scope = yield* Effect.scope;
   const inventory = yield* Ref.make(Inventory.empty);
   const refusalsLogged = yield* Ref.make<ReadonlySet<CapabilityKey>>(new Set());
@@ -1457,22 +1488,28 @@ const make = Effect.gen(function* () {
   const cpuFile = path.join(config.dataDir, "cpu-capacity.json");
 
   /**
-   * The figures saved for this CPU and build, recorded for planning, with the CPU and the build's
-   * version they are keyed by; none while the build is unknown. Figures of another key are never
-   * read.
+   * The figures saved for this CPU, build, and measurement, recorded for planning, with the CPU and
+   * the build's version they are keyed by; none while the build is unknown. Figures of another key
+   * are never read.
    */
   const savedCpu = Effect.gen(function* () {
     const build = Option.getOrUndefined((yield* Ref.get(inventory)).build);
 
     if (build === undefined) return Option.none<SavedCpu>();
     const cpu = yield* CpuMeasurement.identify();
-    const key = CpuCapacity.keyOf(cpu, build.version);
+    const key = CpuCapacity.keyOf(CpuMeasurement.recipe, cpu, build.version);
 
     const saved = yield* fs
       .readFileString(cpuFile)
       .pipe(Effect.flatMap(Schema.decodeEffect(CpuCapacity.StoredFigures)), Effect.option);
 
     const kept = Option.filter(saved, (figures) => figures.key === key);
+
+    if (Option.isSome(saved) && Option.isNone(kept)) {
+      yield* Effect.logInfo("TranscodeCapabilities.cpu_figures_unread").pipe(
+        Effect.annotateLogs({ reason: "measured for another CPU, build, or measurement" }),
+      );
+    }
 
     if (Option.isSome(kept)) {
       yield* Ref.update(inventory, (current) => Inventory.withCpu(current, kept.value));
@@ -1483,32 +1520,53 @@ const make = Effect.gen(function* () {
   });
 
   /**
-   * Where the service measures (`MeasuresCpu`) and no figures kept were measured on an idle machine,
-   * measures what the CPU sustains (once more only while the machine is idle, which can only lower
-   * a row's cost) and records and saves it as one with what was kept.
+   * Where the service measures (`MeasuresCpu`) and has no figures for this key, measures what the
+   * CPU sustains, and records and saves it if other processes left the machine idle meanwhile
+   * (`CpuMeasurement.quiet`). A measurement beside them, or one that runs out of time, is dropped
+   * and tried again `wait` later, each wait twice the one before up to `LOADED_RETRY_MAX`: figures
+   * taken beside other work never lower what is offered.
    */
-  const measureCpu = Effect.fnUntraced(function* (known: SavedCpu) {
-    if (!measuresCpu) return;
-    const { cpu, version, kept } = known;
+  const measureCpu = (
+    known: SavedCpu,
+    wait: Duration.Duration = measureAgainAfter,
+  ): Effect.Effect<void, never, FileSystem.FileSystem | Path.Path | MediaTools.Service> =>
+    Effect.gen(function* () {
+      if (!measuresCpu || Option.isSome(known.kept)) return;
 
-    // Quiet figures stand; others are measured again only while the machine is idle.
-    if (Option.isSome(kept) && (kept.value.quiet || !(yield* CpuMeasurement.idle(cpu)))) return;
+      const measured = yield* CpuMeasurement.measure(known.cpu, known.version, waitForIdle).pipe(
+        Effect.timeoutOption(MEASUREMENT_LIMIT),
+      );
 
-    const measured = yield* CpuMeasurement.measure(cpu, version, waitForIdle);
+      if (Option.isSome(measured) && CpuMeasurement.quiet(measured.value)) {
+        const recorded = (yield* Ref.updateAndGet(inventory, (current) =>
+          Inventory.withCpu(current, measured.value.figures),
+        )).cpu;
 
-    const recorded = (yield* Ref.updateAndGet(inventory, (current) =>
-      Inventory.withCpu(current, measured),
-    )).cpu;
+        if (Option.isNone(recorded)) return;
 
-    if (Option.isNone(recorded)) return;
+        yield* fs.writeFileString(
+          cpuFile,
+          yield* Schema.encodeEffect(CpuCapacity.StoredFigures)(recorded.value),
+        );
 
-    yield* fs.writeFileString(
-      cpuFile,
-      yield* Schema.encodeEffect(CpuCapacity.StoredFigures)(recorded.value),
-    );
+        yield* cpuKnown(recorded.value, "measured");
 
-    yield* cpuKnown(recorded.value, "measured");
-  });
+        return;
+      }
+
+      yield* Effect.logInfo("TranscodeCapabilities.cpu_measurement_dropped").pipe(
+        Effect.annotateLogs({
+          busiest: Option.match(measured, {
+            onNone: () => "timed out",
+            onSome: ({ busiest }) => (busiest === undefined ? "unknown" : busiest.toFixed(2)),
+          }),
+          retryInMinutes: Duration.toMinutes(wait),
+        }),
+      );
+
+      yield* Effect.sleep(wait);
+      yield* measureCpu(known, Duration.min(Duration.times(wait, 2), LOADED_RETRY_MAX));
+    }).pipe(Effect.catchCause(cpuFailed));
 
   const warmup = Effect.gen(function* () {
     yield* Effect.all([knowBuild, identifyDevices], { concurrency: "unbounded", discard: true });
@@ -1532,7 +1590,7 @@ const make = Effect.gen(function* () {
       }
     }
 
-    if (Option.isSome(known)) yield* measureCpu(known.value).pipe(Effect.catchCause(cpuFailed));
+    if (Option.isSome(known)) yield* measureCpu(known.value).pipe(Effect.forkIn(scope));
 
     if (domains.length === 0) return;
 

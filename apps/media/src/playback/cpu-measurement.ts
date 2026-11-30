@@ -1,23 +1,25 @@
 /**
  * Measures what this machine's CPU sustains (`cpu-capacity.ts`), for the capability service to run
- * after its warmup. Each measured row runs as the service would run it: its chain planned on the CPU
+ * after its warmup. Each encoder runs as the service would run it: its chain planned on the CPU
  * (`planVideo`) and rendered as a stream renders it (`renderVideo`), over a made clip of a panning
- * test picture under grain (`pictureOf`); its output goes nowhere. An encoder's cost is then
- * multiplied by its factor (`CLIP_FACTORS`) to stand for the hardest SDR film scene.
+ * test picture under grain (`pictureOf`) that a written-out probe describes (`CLIP_STREAMS`), so
+ * every argument the measurement runs, and with them what figures are keyed by (`recipe`), is known
+ * before a clip is made; its output goes nowhere. An encoder's cost is then multiplied by its
+ * factor (`ROW_FACTORS`) to stand for real film.
  * Each run is timed by ffmpeg's own clock at the lowest CPU priority (`MediaTools.ffmpegTimed`),
  * over the clip's first second and over all three: what the two seconds more cost is a run's
  * marginal cost, with what a run spends however short it is (starting its threads, setting up its
  * buffers, which in one second can outweigh the pictures) taken out. A row's cost per frame is its
- * chain's marginal cost less a baseline's, over those 48 frames: decoding alone for an encoder;
- * for the tone map and the deinterlacer, which cost far less than an encoder and vary with it, the
- * chain's stages before its encoder alone (frames to nothing), from an HDR source less from an SDR
- * one, and from an interlaced source less from a progressive one.
+ * chain's marginal cost less decoding the clip alone, over those 48 frames.
+ * A measurement is quiet when, during each of its runs, other processes kept less than a tenth of
+ * the machine busy: the kernel's count of the machine's busy CPU time (`MachineCpuTimes`) less the
+ * run's own. Only quiet figures are kept (`transcode-capabilities.ts`).
  */
-import { availableParallelism, loadavg } from "node:os";
+import { availableParallelism } from "node:os";
 
-import { Effect, FileSystem, Option, Path, Result } from "effect";
+import { Context, Duration, Effect, FileSystem, Option, Path, Result } from "effect";
 
-import * as MediaProbe from "../media/media-probe.ts";
+import type { VideoStream } from "../media/media-probe.ts";
 import * as MediaTools from "../media/media-tools.ts";
 import * as CpuCapacity from "./cpu-capacity.ts";
 import { candidateKeys, planVideo, sourceOf, type VideoIntent } from "./video-pipeline.ts";
@@ -31,39 +33,30 @@ const SHORTER = 1;
 
 const RATE = CpuCapacity.PICTURE_RATE;
 
-/** The height every clip but the deinterlacer's is made at, and the tallest measured. */
+/** The height every clip is made at, and the tallest measured. */
 const TALLEST = CpuCapacity.SOFTWARE_MAX.height;
-
-/** CPU seconds a frame below which a stage's measured cost is taken as nearly nothing. */
-const NEARLY_NOTHING = 0.000_01;
 
 /** The pictures a full run reads more than the shorter one, which a marginal cost is over. */
 const FRAMES = (SECONDS - SHORTER) * RATE;
 
-/** The clips made: a source's codec, depth, colour, and scan, in the arguments that write it. */
-type ClipKind = "sdr" | "sdr10" | "pq" | "interlaced" | "progressive";
+/** How long one run, or making one clip, may take, at the lowest priority, before it fails. */
+const RUN_LIMIT = Duration.minutes(3);
 
-const CLIPS: Readonly<
+/**
+ * The share of the machine's CPU time other processes may have kept busy during each run of a
+ * quiet measurement.
+ */
+const QUIET_SHARE = 0.1;
+
+/** The clips made: an SDR source and an HDR10 one, in the arguments that write each. */
+type ClipKind = "sdr" | "pq";
+
+export const CLIPS: Readonly<
   Record<ClipKind, { readonly file: string; readonly args: ReadonlyArray<string> }>
 > = {
   sdr: {
     file: "sdr.mp4",
     args: ["-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p"],
-  },
-  sdr10: {
-    file: "sdr10.mkv",
-    args: [
-      "-vf",
-      "setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709",
-      "-c:v",
-      "libx265",
-      "-preset",
-      "ultrafast",
-      "-pix_fmt",
-      "yuv420p10le",
-      "-x265-params",
-      "log-level=error",
-    ],
   },
   pq: {
     file: "pq.mkv",
@@ -80,85 +73,92 @@ const CLIPS: Readonly<
       "log-level=error:hdr10=1:master-display=G(13250,34500)B(7500,3000)R(34000,16000)WP(15635,16450)L(10000000,1):max-cll=1000,400",
     ],
   },
-  interlaced: {
-    file: "interlaced.mkv",
-    args: ["-vf", "setfield=tff", "-c:v", "mpeg2video", "-flags:v", "+ilme+ildct", "-q:v", "4"],
+};
+
+/**
+ * Each made clip as a probe reads it, which is what its runs are planned for: a test proves a probe
+ * of the clips plans the same arguments (`cpu-measurement.test.ts`).
+ */
+export const CLIP_STREAMS: Readonly<Record<ClipKind, VideoStream>> = {
+  sdr: {
+    index: 0,
+    codec: "h264",
+    profile: "High",
+    pixelFormat: "yuv420p",
+    bitDepth: 8,
+    width: CpuCapacity.pixelsAt(TALLEST) / TALLEST,
+    height: TALLEST,
+    frameRate: RATE,
+    dynamicRange: "sdr",
+    fieldOrder: "progressive",
+    colour: {},
   },
-  progressive: {
-    file: "progressive.mkv",
-    args: ["-vf", "setfield=prog", "-c:v", "mpeg2video", "-q:v", "4"],
+  pq: {
+    index: 0,
+    codec: "hevc",
+    profile: "Main 10",
+    pixelFormat: "yuv420p10le",
+    bitDepth: 10,
+    width: CpuCapacity.pixelsAt(TALLEST) / TALLEST,
+    height: TALLEST,
+    frameRate: RATE,
+    dynamicRange: "hdr10",
+    fieldOrder: "progressive",
+    colour: {
+      transfer: "smpte2084",
+      primaries: "bt2020",
+      matrix: "bt2020nc",
+      mastering: { minLuminance: 0.0001, maxLuminance: 1000 },
+      contentLight: { maxCll: 1000, maxFall: 400 },
+    },
   },
 };
 
 /**
  * One measured run: the clip it reads, the target its chain is planned for (none decodes alone),
- * whether the chain's encoder runs or its frames go to nothing, and the output height.
+ * and the output height.
  */
 interface Run {
   readonly clip: ClipKind;
-  readonly clipHeight: number;
   readonly target: OutputTarget | undefined;
-  readonly encodes: boolean;
   readonly height: number;
 }
 
-/** The target the filter rows plan their chain for, whose encoder they leave out. */
-const H264 = sdrTarget("h264");
-
-/** A row's run at a height, the baseline run its cost is taken from, and what that is multiplied by. */
+/** A row's run at a height, and the run its cost is taken less: decoding the clip alone. */
 interface RowRuns {
   readonly run: Run;
   readonly baseline: Run;
-  readonly factor: number;
 }
 
-/**
- * An encoder's runs: the chain from `clip` to `target` at `height`, less decoding the clip alone,
- * multiplied by the target codec's factor (HEVC Main 10's is libx265's own, as the benchmark has no
- * scene of it).
- */
 const encoding = (clip: ClipKind, target: OutputTarget, height: number): RowRuns => ({
-  run: { clip, clipHeight: TALLEST, target, encodes: true, height },
-  baseline: { clip, clipHeight: TALLEST, target: undefined, encodes: false, height: TALLEST },
-  factor: CpuCapacity.CLIP_FACTORS[target.codec],
+  run: { clip, target, height },
+  baseline: { clip, target: undefined, height: TALLEST },
 });
 
-/**
- * What each row measures at a height. The tone map runs after scaling, so its height is the
- * output's; the deinterlacer runs before it, on the source's frames, so its clip is made at the
- * height measured.
- */
+/** What each row measures at a height. */
 const RUNS: Readonly<Record<CpuCapacity.MeasuredRow, (height: number) => RowRuns>> = {
   "encode.cpu.h264": (height) => encoding("sdr", sdrTarget("h264"), height),
   "encode.cpu.hevc": (height) => encoding("sdr", sdrTarget("hevc"), height),
   "encode.cpu.hevc10": (height) => encoding("pq", hdrTarget("hdr10"), height),
   "encode.cpu.av1": (height) => encoding("sdr", sdrTarget("av1"), height),
-  "tonemap.cpu": (height) => ({
-    run: { clip: "pq", clipHeight: TALLEST, target: H264, encodes: false, height },
-    baseline: { clip: "sdr10", clipHeight: TALLEST, target: H264, encodes: false, height },
-    factor: 1,
-  }),
-  "deinterlace.cpu": (height) => ({
-    run: { clip: "interlaced", clipHeight: height, target: H264, encodes: false, height },
-    baseline: { clip: "progressive", clipHeight: height, target: H264, encodes: false, height },
-    factor: 1,
-  }),
 };
 
 /**
- * The arguments of `run` over the first `seconds` of `clip`: its chain as a stream renders it, with
- * or without its encoder, or decoding alone.
+ * The arguments of `run` over the first `seconds` of `clip`, `stream` being the clip as a probe
+ * reads it: its chain as a stream renders it, or decoding alone. None when no chain plans.
  */
-const argsOf = Effect.fnUntraced(function* (run: Run, clip: string, seconds: number) {
+export const argsOf = (
+  run: { readonly target: OutputTarget | undefined; readonly height: number },
+  stream: VideoStream,
+  clip: string,
+  seconds: number,
+): Option.Option<ReadonlyArray<string>> => {
   const head = ["-hide_banner", "-nostdin", "-nostats", "-v", "error"];
   const input = ["-t", String(seconds), "-i", clip];
   const tail = ["-an", "-sn", "-dn", "-f", "null", "-"];
 
   if (run.target === undefined) return Option.some([...head, ...input, "-map", "0:v:0", ...tail]);
-  const probe = yield* MediaProbe.probeFile(clip);
-
-  if (probe.video === undefined) return Option.none<ReadonlyArray<string>>();
-  const source = sourceOf(probe.video);
+  const source = sourceOf(stream);
 
   const intent: VideoIntent = {
     targets: [run.target],
@@ -181,7 +181,7 @@ const argsOf = Effect.fnUntraced(function* (run: Run, clip: string, seconds: num
     excluded: new Set(),
   });
 
-  if (Result.isFailure(planned)) return Option.none<ReadonlyArray<string>>();
+  if (Result.isFailure(planned)) return Option.none();
 
   const options: RenderOptions = {
     input: 0,
@@ -198,122 +198,224 @@ const argsOf = Effect.fnUntraced(function* (run: Run, clip: string, seconds: num
     ...rendered.input,
     ...input,
     ...graphArgs(rendered, options),
-    ...(run.encodes ? rendered.output : []),
+    ...rendered.output,
     ...tail,
   ]);
-});
+};
+
+/** The arguments of `run` over `seconds` of the clip at `clip`. */
+const runArgs = (run: Run, clip: string, seconds: number) =>
+  argsOf(run, CLIP_STREAMS[run.clip], clip, seconds);
 
 /**
- * Whether the machine is idle enough to measure again: a load average under half the CPUs it may
- * use. A measurement while it is busier still counts, as CPU time barely moves with load, but one
- * kept already is only measured again when the next can only lower it.
+ * Everything a measurement runs, as one text: how each clip is made, every run's arguments with its
+ * clip's path left out, the lengths, and the factors. Figures are keyed by it (`keyOf`), so a
+ * changed preset, rate control, or thread count measures again.
  */
-export const idle = (cpu: CpuCapacity.CpuIdentity): Effect.Effect<boolean> =>
-  Effect.sync(() => (loadavg()[0] ?? 0) < CpuCapacity.effectiveCpus(cpu) / 2);
+export const recipe = JSON.stringify({
+  picture: CpuCapacity.pictureOf(TALLEST, SECONDS),
+  clips: CLIPS,
+  seconds: [SECONDS, SHORTER],
+  runs: CpuCapacity.MeasuredRow.literals.map((row) =>
+    CpuCapacity.MEASURED_HEIGHTS.map((height) => {
+      const { run, baseline } = RUNS[row](height);
 
-/** The CPU this process runs on: its model, the CPUs it may use, and its cgroup's quota. */
+      return [run, baseline].map((each) =>
+        Option.getOrElse(runArgs(each, "{clip}", SECONDS), () => ["unplanned"]),
+      );
+    }),
+  ),
+  factors: CpuCapacity.ROW_FACTORS,
+});
+
+/** The CPU time the whole machine has spent busy, and in all, in clock ticks, as the kernel counts. */
+export interface MachineTimes {
+  readonly busy: number;
+  readonly total: number;
+}
+
+/**
+ * The kernel's count of the machine's CPU time (`/proc/stat`'s first line): all of it, and all but
+ * idle and waiting on disks. None where there is no such file.
+ */
+const procStat = FileSystem.FileSystem.pipe(
+  Effect.flatMap((fs) => fs.readFileString("/proc/stat")),
+  Effect.map((text): MachineTimes | undefined => {
+    const line = text.split("\n", 1)[0] ?? "";
+    const fields = line.trim().split(/\s+/u).slice(1, 9).map(Number);
+
+    if (fields.length < 8 || fields.some((value) => !Number.isFinite(value))) return undefined;
+    const total = fields.reduce((sum, value) => sum + value, 0);
+
+    return { busy: total - (fields[3] ?? 0) - (fields[4] ?? 0), total };
+  }),
+  Effect.orElseSucceed(() => undefined),
+);
+
+/** Reads the machine's CPU time; tests give the times a machine of theirs would have spent. */
+export const MachineCpuTimes = Context.Reference<
+  Effect.Effect<MachineTimes | undefined, never, FileSystem.FileSystem>
+>("@media/server/CpuMeasurement/MachineCpuTimes", { defaultValue: () => procStat });
+
+/** The rows a measurement takes: every one, unless a test names fewer. */
+export const MeasuredRows = Context.Reference<ReadonlyArray<CpuCapacity.MeasuredRow>>(
+  "@media/server/CpuMeasurement/MeasuredRows",
+  { defaultValue: () => CpuCapacity.MeasuredRow.literals },
+);
+
+/** Clock ticks a second in `/proc/stat`'s counts: Linux's `USER_HZ`, 100 on every architecture. */
+const TICKS_PER_SECOND = 100;
+
+/**
+ * The share of the machine other processes kept busy between `before` and `after`, with `own` CPU
+ * seconds of a run of ours taken out; none when either count is missing or no time passed.
+ */
+export const othersShare = (
+  before: MachineTimes | undefined,
+  after: MachineTimes | undefined,
+  own: number,
+): number | undefined => {
+  if (before === undefined || after === undefined) return undefined;
+  const total = after.total - before.total;
+
+  if (total <= 0) return undefined;
+
+  return Math.max(0, after.busy - before.busy - own * TICKS_PER_SECOND) / total;
+};
+
+/**
+ * The tightest CPU quota the process is held to: the `cpu.max` of its cgroup (v2, `/proc/self/cgroup`)
+ * and of each one above it.
+ */
+const quotaHere = Effect.fnUntraced(function* () {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const groups = yield* fs.readFileString("/proc/self/cgroup").pipe(Effect.orElseSucceed(() => ""));
+  const own = /^0::(\/.*)$/mu.exec(groups)?.[1] ?? "/";
+  const parts = own.split("/").filter((part) => part !== "");
+
+  const quotas = yield* Effect.forEach(
+    parts.map((_, index) => path.join("/sys/fs/cgroup", ...parts.slice(0, index + 1))),
+    (folder) =>
+      fs.readFileString(path.join(folder, "cpu.max")).pipe(
+        Effect.map(CpuCapacity.quotaOf),
+        Effect.orElseSucceed(() => undefined),
+      ),
+  );
+
+  const root = yield* fs.readFileString("/sys/fs/cgroup/cpu.max").pipe(
+    Effect.map(CpuCapacity.quotaOf),
+    Effect.orElseSucceed(() => undefined),
+  );
+
+  const set = [...quotas, root].filter((quota) => quota !== undefined);
+
+  return set.length === 0 ? undefined : Math.min(...set);
+});
+
+/** The CPU this process runs on: its model, the CPUs it may use, and its cgroups' quota. */
 export const identify = Effect.fn("CpuMeasurement.identify")(function* () {
   const fs = yield* FileSystem.FileSystem;
 
   const cpuinfo = yield* fs.readFileString("/proc/cpuinfo").pipe(Effect.orElseSucceed(() => ""));
 
-  const quota = yield* fs
-    .readFileString("/sys/fs/cgroup/cpu.max")
-    .pipe(Effect.orElseSucceed(() => ""));
-
   return {
     model: /^model name\s*:\s*(.+)$/mu.exec(cpuinfo)?.[1]?.trim() ?? "unknown",
     logicalCpus: availableParallelism(),
-    quota: CpuCapacity.quotaOf(quota),
+    quota: yield* quotaHere(),
   } satisfies CpuCapacity.CpuIdentity;
 });
 
 /**
- * Measures every row on `cpu` with the build named `buildVersion`, each run after `yieldTo`
- * completes (the capability service's wait for no probe to be waited on). A row whose clip or chain
- * cannot run is left out. How many CPUs a run kept busy counts only from runs started while the
- * machine was otherwise idle (a load average under half its CPUs); otherwise a row is taken to keep
- * them all busy, so a busy machine never offers less than an idle one would.
+ * A measurement: its figures, and the largest share of the machine other processes kept busy
+ * during one of its runs (`othersShare`; none when the machine's CPU time cannot be read).
+ */
+export interface Measured {
+  readonly figures: CpuCapacity.Figures;
+  readonly busiest: number | undefined;
+}
+
+/** Whether `measured` was taken while other processes left the machine idle (`QUIET_SHARE`). */
+export const quiet = (measured: Measured): boolean =>
+  measured.busiest !== undefined && measured.busiest < QUIET_SHARE;
+
+/**
+ * Measures the rows (`MeasuredRows`) on `cpu` with the build named `buildVersion`, each run after
+ * `yieldTo` completes (the capability service's wait for no probe to be waited on). A row whose
+ * clip or chain cannot run is left out.
  */
 export const measure = Effect.fn("CpuMeasurement.measure")(function* (
   cpu: CpuCapacity.CpuIdentity,
   buildVersion: string,
   yieldTo: Effect.Effect<void>,
 ) {
+  const rows = yield* MeasuredRows;
   const tools = yield* MediaTools.Service;
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
+  const times = yield* MachineCpuTimes;
   const folder = yield* fs.makeTempDirectoryScoped({ prefix: "media-cpu-measurement-" });
-  const cpus = CpuCapacity.effectiveCpus(cpu);
-  const made = new Map<string, Option.Option<string>>();
+  const made = new Map<ClipKind, Option.Option<string>>();
 
-  const clipOf = Effect.fnUntraced(function* (kind: ClipKind, height: number) {
-    const name = `${String(height)}-${CLIPS[kind].file}`;
-    const known = made.get(name);
+  const clipOf = Effect.fnUntraced(function* (kind: ClipKind) {
+    const known = made.get(kind);
 
     if (known !== undefined) return known;
-    const file = path.join(folder, name);
+    const file = path.join(folder, CLIPS[kind].file);
 
     const written = yield* tools
-      .ffmpegInBackground([
-        "-hide_banner",
-        "-nostdin",
-        "-v",
-        "error",
-        "-y",
-        "-f",
-        "lavfi",
-        "-i",
-        CpuCapacity.pictureOf(height, SECONDS),
-        ...CLIPS[kind].args,
-        file,
-      ])
+      .ffmpegInBackground(
+        [
+          "-hide_banner",
+          "-nostdin",
+          "-v",
+          "error",
+          "-y",
+          "-f",
+          "lavfi",
+          "-i",
+          CpuCapacity.pictureOf(TALLEST, SECONDS),
+          ...CLIPS[kind].args,
+          file,
+        ],
+        { timeout: RUN_LIMIT },
+      )
       .pipe(
         Effect.as(Option.some(file)),
         Effect.orElseSucceed(() => Option.none<string>()),
       );
 
-    made.set(name, written);
+    made.set(kind, written);
 
     return written;
   });
 
-  /** Whether any run started while the machine was busy. */
-  let busied = false;
+  /** The largest share of the machine other processes kept busy during a run; none if unknown. */
+  let busiest: number | undefined = 0;
 
-  /** One run over `seconds` of its clip: the CPU seconds it used, and how many CPUs it kept busy. */
+  /** One run over `seconds` of its clip: the CPU seconds it used. */
   const timed = Effect.fnUntraced(function* (run: Run, seconds: number) {
-    const clip = yield* clipOf(run.clip, run.clipHeight);
+    const clip = yield* clipOf(run.clip);
+    const args = Option.flatMap(clip, (file) => runArgs(run, file, seconds));
 
-    if (Option.isNone(clip)) return Option.none<{ readonly cpu: number; readonly busy: number }>();
-
-    const args = yield* argsOf(run, clip.value, seconds).pipe(
-      Effect.orElseSucceed(() => Option.none<ReadonlyArray<string>>()),
-    );
-
-    if (Option.isNone(args)) return Option.none<{ readonly cpu: number; readonly busy: number }>();
+    if (Option.isNone(args)) return Option.none<number>();
     yield* yieldTo;
-    const quiet = (loadavg()[0] ?? 0) < cpus / 2;
+    const before = yield* times;
+    const result = yield* tools.ffmpegTimed(args.value, { timeout: RUN_LIMIT }).pipe(Effect.option);
+    const after = yield* times;
 
-    if (!quiet) busied = true;
-    const result = yield* tools.ffmpegTimed(args.value).pipe(Effect.option);
+    return Option.map(result, ({ user, system }) => {
+      const share = othersShare(before, after, user + system);
 
-    return Option.map(result, (times) => {
-      const used = times.user + times.system;
+      busiest = share === undefined || busiest === undefined ? undefined : Math.max(busiest, share);
 
-      return { cpu: used, busy: quiet && times.real > 0 ? used / times.real : cpus };
+      return user + system;
     });
   });
 
-  const marginals = new Map<
-    string,
-    Option.Option<{ readonly cpu: number; readonly busy: number }>
-  >();
+  const marginals = new Map<string, Option.Option<number>>();
 
-  /**
-   * What `run` costs for two seconds more of its clip, and how many CPUs its full run kept busy;
-   * a run several rows share (the encoders' decoding alone) runs once.
-   */
+  /** What `run` costs for two seconds more of its clip; a run several rows share runs once. */
   const marginal = Effect.fnUntraced(function* (run: Run) {
     const name = JSON.stringify(run);
     const known = marginals.get(name);
@@ -323,53 +425,46 @@ export const measure = Effect.fn("CpuMeasurement.measure")(function* (
 
     const cost =
       Option.isNone(full) || Option.isNone(shorter)
-        ? Option.none<{ readonly cpu: number; readonly busy: number }>()
-        : Option.some({ cpu: full.value.cpu - shorter.value.cpu, busy: full.value.busy });
+        ? Option.none<number>()
+        : Option.some(full.value - shorter.value);
 
     marginals.set(name, cost);
 
     return cost;
   });
 
-  const rows: Partial<Record<CpuCapacity.MeasuredRow, CpuCapacity.RowCost>> = {};
+  const costs: Partial<Record<CpuCapacity.MeasuredRow, CpuCapacity.RowCost>> = {};
 
-  for (const row of CpuCapacity.MeasuredRow.literals) {
-    const filter = !row.startsWith("encode.");
-
-    const heights = filter
-      ? CpuCapacity.MEASURED_HEIGHTS.slice(0, 1)
-      : CpuCapacity.MEASURED_HEIGHTS;
-
+  for (const row of rows) {
     const perFrame: Array<number> = [];
-    let busy = 0;
 
-    for (const height of heights) {
-      const { run, baseline, factor } = RUNS[row](height);
+    for (const height of CpuCapacity.MEASURED_HEIGHTS) {
+      const { run, baseline } = RUNS[row](height);
       const [measured, base] = [yield* marginal(run), yield* marginal(baseline)];
 
       if (Option.isNone(measured) || Option.isNone(base)) break;
-      // A stage that cost less than two runs differ by is kept as nearly nothing, not as unmeasured.
-      perFrame.push(
-        (Math.max(measured.value.cpu - base.value.cpu, NEARLY_NOTHING * FRAMES) / FRAMES) * factor,
-      );
-      busy = Math.max(busy, measured.value.busy);
+      const cost = ((measured.value - base.value) / FRAMES) * CpuCapacity.ROW_FACTORS[row];
+
+      // A cost two runs' noise brought to nothing or below is no cost: the row stays unmeasured.
+      if (!(cost > 0)) break;
+      perFrame.push(cost);
     }
 
-    const [perFrame1080, measured480] = perFrame;
-    const [tall = 1, short = 0] = CpuCapacity.MEASURED_HEIGHTS.map(CpuCapacity.pixelsAt);
-
-    const perFrame480 =
-      filter && perFrame1080 !== undefined ? (perFrame1080 * short) / tall : measured480;
+    const [perFrame1080, perFrame480] = perFrame;
 
     if (perFrame1080 !== undefined && perFrame480 !== undefined) {
-      rows[row] = { perFrame1080, perFrame480, parallelism: busy };
+      costs[row] = { perFrame1080, perFrame480 };
     }
   }
 
-  return {
-    key: CpuCapacity.keyOf(cpu, buildVersion),
-    cpus,
-    quiet: !busied,
-    rows,
-  } satisfies CpuCapacity.Figures;
+  const measured: Measured = {
+    figures: {
+      key: CpuCapacity.keyOf(recipe, cpu, buildVersion),
+      cpus: CpuCapacity.effectiveCpus(cpu),
+      rows: costs,
+    },
+    busiest,
+  };
+
+  return measured;
 }, Effect.scoped);

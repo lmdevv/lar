@@ -27,6 +27,8 @@ import { servicesLayerWith } from "../media-service.ts";
 import { redactedLine } from "../observability.ts";
 import * as EndedSessions from "../playback/ended-sessions.ts";
 import * as PlaybackReporter from "../playback/playback-reporter.ts";
+import type { MeasuredRow } from "../playback/cpu-capacity.ts";
+import * as CpuMeasurement from "../playback/cpu-measurement.ts";
 import * as TranscodeCapabilities from "../playback/transcode-capabilities.ts";
 import * as StreamOwners from "../playback/stream-owners.ts";
 import * as SessionReports from "../playback/session-reports.ts";
@@ -70,6 +72,16 @@ interface Options {
   readonly diagnosisBudget?: Duration.Duration;
   /** How long one capability probe or device check runs; the service's own when absent. */
   readonly probeTimeout?: Duration.Duration;
+  /**
+   * Measures what the CPU sustains, as a server does, of `rows` alone, reading the machine's CPU
+   * time from `times` and trying a dropped measurement again `againAfter` later. Nothing is
+   * measured when absent.
+   */
+  readonly cpuMeasurement?: {
+    readonly rows: ReadonlyArray<MeasuredRow>;
+    readonly times: () => CpuMeasurement.MachineTimes | undefined;
+    readonly againAfter: Duration.Duration;
+  };
 }
 
 /**
@@ -143,9 +155,26 @@ export const layer = (overrides: Readonly<Record<string, string>> = {}, options:
           ? Layer.empty
           : Layer.succeed(TranscodeCapabilities.ProbeTimeout, options.probeTimeout);
 
+      const measurement =
+        options.cpuMeasurement === undefined
+          ? Layer.empty
+          : Layer.mergeAll(
+              Layer.succeed(TranscodeCapabilities.MeasuresCpu, true),
+              Layer.succeed(
+                TranscodeCapabilities.MeasureAgainAfter,
+                options.cpuMeasurement.againAfter,
+              ),
+              Layer.succeed(CpuMeasurement.MeasuredRows, options.cpuMeasurement.rows),
+              Layer.succeed(
+                CpuMeasurement.MachineCpuTimes,
+                Effect.sync(options.cpuMeasurement.times),
+              ),
+            );
+
       const services = servicesLayerWith(tools).pipe(
         Layer.provide(budget),
         Layer.provide(probeTimeout),
+        Layer.provide(measurement),
         Layer.provideMerge(testTokensLayer),
         Layer.provideMerge(StreamOwners.layer),
         Layer.provideMerge(testArtworkKeysLayer),

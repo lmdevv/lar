@@ -508,12 +508,29 @@ const refusalOf = (
 ): UnsupportedReason => {
   if (drawsNoSubtitle(video, intent, capabilities)) return "subtitle-not-burnable";
 
-  if (!intent.targets.some((target) => toneMapsTo(colour, target))) return "no-transcode-target";
+  if (
+    heldBySpeed(video, intent, capabilities) ||
+    !intent.targets.some((target) => toneMapsTo(colour, target))
+  ) {
+    return "no-transcode-target";
+  }
 
   return colour.signal === "dovi"
     ? "dolby-vision-not-convertible"
     : "hdr-tone-mapping-requires-hardware";
 };
+
+/**
+ * Whether the CPU's measured speed alone keeps `intent` from planning: the same intent plans with
+ * no figures (`CapabilitySnapshot.cpu`), so the colour converts and only no encode keeps up here.
+ */
+const heldBySpeed = (
+  video: VideoStream,
+  intent: VideoIntent,
+  capabilities: CapabilitySnapshot,
+): boolean =>
+  capabilities.cpu !== undefined &&
+  Result.isSuccess(planVideo(sourceOf(video), intent, { ...capabilities, cpu: undefined }));
 
 /**
  * Whether the subtitle alone keeps `intent` from planning: the same encode without it plans. No

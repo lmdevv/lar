@@ -3,40 +3,33 @@ import { Schema } from "effect";
 import { describe, expect, it } from "vitest";
 
 import {
-  CLIP_FACTORS,
   costPerFrame,
   CPU_HEIGHTS,
+  CPU_MARGIN,
   cpuEncodeHeight,
   effectiveCpus,
+  fastestAt,
   type Figures,
   keyOf,
   merge,
-  pictureOf,
   quotaOf,
   type RowCost,
   StoredFigures,
-  throughputOf,
 } from "./cpu-capacity.ts";
 
 const cpu = { model: "AMD Ryzen 9 5950X 16-Core Processor", logicalCpus: 32, quota: undefined };
 
-/** A row's cost: CPU seconds per frame at 1080 and 480 lines, and the CPUs one run keeps busy. */
+/** A row's cost: CPU seconds per frame at 1080 and 480 lines. */
 const rowCost = fc
   .record({
     perFrame480: fc.double({ min: 0.001, max: 1, noNaN: true }),
     ratio: fc.double({ min: 1, max: 6, noNaN: true }),
-    parallelism: fc.double({ min: 1, max: 32, noNaN: true }),
   })
-  .map(({ perFrame480, ratio, parallelism }): RowCost => ({
-    perFrame480,
-    perFrame1080: perFrame480 * ratio,
-    parallelism,
-  }));
+  .map(({ perFrame480, ratio }): RowCost => ({ perFrame480, perFrame1080: perFrame480 * ratio }));
 
 const figures = (rows: Figures["rows"], cpus = 32): Figures => ({
-  key: keyOf(cpu, "9.0.1"),
+  key: keyOf("recipe", cpu, "9.0.1"),
   cpus,
-  quiet: true,
   rows,
 });
 
@@ -50,49 +43,38 @@ describe("the CPU's measured capacity", () => {
     expect(effectiveCpus(cpu)).toBe(32);
   });
 
-  it("keys figures by the recipe, the CPU, its quota, and the build, so any change measures again", () => {
-    const key = keyOf(cpu, "ffmpeg version 9.0.1");
+  it("keys figures by what the measurement runs, the CPU, its quota, and the build, so any change measures again", () => {
+    const key = keyOf("recipe", cpu, "ffmpeg version 9.0.1");
 
     for (const other of [
-      keyOf({ ...cpu, model: "Intel(R) Core(TM) i3-N305" }, "ffmpeg version 9.0.1"),
-      keyOf({ ...cpu, logicalCpus: 16 }, "ffmpeg version 9.0.1"),
-      keyOf({ ...cpu, quota: 4 }, "ffmpeg version 9.0.1"),
-      keyOf(cpu, "ffmpeg version 7.1.5"),
+      keyOf("recipe with another preset", cpu, "ffmpeg version 9.0.1"),
+      keyOf("recipe", { ...cpu, model: "Intel(R) Core(TM) i3-N305" }, "ffmpeg version 9.0.1"),
+      keyOf("recipe", { ...cpu, logicalCpus: 16 }, "ffmpeg version 9.0.1"),
+      keyOf("recipe", { ...cpu, quota: 4 }, "ffmpeg version 9.0.1"),
+      keyOf("recipe", cpu, "ffmpeg version 7.1.5"),
     ]) {
       expect(other).not.toBe(key);
     }
 
-    expect(keyOf({ ...cpu }, "ffmpeg version 9.0.1")).toBe(key);
-
-    // The recipe it names holds the made picture and the encoders' factors, so a new picture or
-    // new factors measure again too.
-    expect(key).toContain(JSON.stringify(CLIP_FACTORS));
-    expect(key).toContain(JSON.stringify(pictureOf(1080, 3)));
+    expect(keyOf("recipe", { ...cpu }, "ffmpeg version 9.0.1")).toBe(key);
   });
 
-  it("keeps each row's lowest cost and most CPUs seen for one key, never another key's", () => {
+  it("keeps each row's lowest cost for one key, never another key's", () => {
     fc.assert(
       fc.property(rowCost, rowCost, rowCost, (a, b, c) => {
-        const stored = figures({ "encode.cpu.h264": a, "tonemap.cpu": c });
+        const stored = figures({ "encode.cpu.h264": a, "encode.cpu.av1": c });
         const merged = merge(stored, figures({ "encode.cpu.h264": b }));
         const h264 = merged.rows["encode.cpu.h264"];
 
         expect(h264?.perFrame1080).toBe(Math.min(a.perFrame1080, b.perFrame1080));
         expect(h264?.perFrame480).toBe(Math.min(a.perFrame480, b.perFrame480));
-        expect(h264?.parallelism).toBe(Math.max(a.parallelism, b.parallelism));
         // A row only the stored figures have stays, and merging again changes nothing.
-        expect(merged.rows["tonemap.cpu"]).toStrictEqual(c);
+        expect(merged.rows["encode.cpu.av1"]).toStrictEqual(c);
         expect(merge(merged, merged)).toStrictEqual(merged);
-        // Figures measured on an idle machine stay quiet whatever is measured after them.
-        expect(merge(stored, { ...figures({}), quiet: false }).quiet).toBe(true);
-        expect(merge({ ...stored, quiet: false }, { ...figures({}), quiet: false }).quiet).toBe(
-          false,
-        );
 
-        const elsewhere = {
-          key: keyOf({ ...cpu, quota: 4 }, "9.0.1"),
+        const elsewhere: Figures = {
+          key: keyOf("recipe", { ...cpu, quota: 4 }, "9.0.1"),
           cpus: 4,
-          quiet: false,
           rows: { "encode.cpu.h264": b },
         };
 
@@ -102,7 +84,7 @@ describe("the CPU's measured capacity", () => {
   });
 
   it("puts a cost between its two measured heights by pixels, and never under a quarter of the shorter's", () => {
-    const cost = { perFrame1080: 0.05, perFrame480: 0.012, parallelism: 8 };
+    const cost = { perFrame1080: 0.05, perFrame480: 0.012 };
 
     expect(costPerFrame(cost, 1080)).toBeCloseTo(0.05, 10);
     expect(costPerFrame(cost, 480)).toBeCloseTo(0.012, 10);
@@ -115,97 +97,99 @@ describe("the CPU's measured capacity", () => {
     );
   });
 
-  it("sustains fewer frames at a taller picture, and never more CPUs than the machine has", () => {
+  it("offers every size one encode really keeps up at: none runs faster than the CPUs over its cost", () => {
     fc.assert(
-      fc.property(rowCost, fc.integer({ min: 1, max: 64 }), (cost, cpus) => {
-        const throughput =
-          throughputOf(figures({ "encode.cpu.hevc": cost }, cpus), "encode.cpu.hevc") ?? [];
+      fc.property(
+        rowCost,
+        fc.integer({ min: 1, max: 64 }),
+        fc.double({ min: 0.05, max: 1, noNaN: true }),
+        fc.constantFrom(24_000 / 1001, 25, 30_000 / 1001, 50, 60_000 / 1001),
+        fc.constantFrom(...CPU_HEIGHTS),
+        (cost, cpus, share, rate, height) => {
+          const measured = figures({ "encode.cpu.hevc": cost }, cpus);
+          // A real encode keeps some share of the CPUs busy, never more than all of them.
+          const real = (share * cpus) / costPerFrame(cost, height);
 
-        const rates = throughput.map(([, fps]) => fps);
+          expect(fastestAt(measured, "encode.cpu.hevc", height)).toBeGreaterThanOrEqual(real);
 
-        expect(throughput.map(([height]) => height)).toStrictEqual(CPU_HEIGHTS.toReversed());
-        expect(rates.every((fps, index) => index === 0 || fps <= (rates[index - 1] ?? 0))).toBe(
-          true,
-        );
-        expect(rates[0]).toBeLessThanOrEqual(
-          Math.min(cost.parallelism, cpus) / costPerFrame(cost, CPU_HEIGHTS.at(-1) ?? 360) + 1e-9,
-        );
-      }),
+          if (real >= CPU_MARGIN * rate) {
+            expect(cpuEncodeHeight(measured, "hevc", rate) ?? 0).toBeGreaterThanOrEqual(height);
+          }
+        },
+      ),
     );
   });
 
-  it("offers a software encode only up to the tallest height it keeps up at, and H.264 always at some height", () => {
-    // This machine: libx264 at 1080 lines costs 1.2 CPU-seconds a second of 24 fps video.
-    const fast = figures({
-      "encode.cpu.h264": { perFrame1080: 0.05, perFrame480: 0.012, parallelism: 12 },
-      "encode.cpu.hevc": { perFrame1080: 0.104, perFrame480: 0.025, parallelism: 10 },
-      "encode.cpu.av1": { perFrame1080: 0.09, perFrame480: 0.02, parallelism: 6 },
+  it("offers a software encode up to the tallest height it can run at 1.25 times the source's rate, and H.264 always at some height", () => {
+    // This host's quiet figures: 32 CPUs carry every encode at 1080 lines at 59.94 fps.
+    const host = figures({
+      "encode.cpu.h264": { perFrame1080: 0.045, perFrame480: 0.011 },
+      "encode.cpu.hevc": { perFrame1080: 0.14, perFrame480: 0.04 },
+      "encode.cpu.hevc10": { perFrame1080: 0.168, perFrame480: 0.05 },
+      "encode.cpu.av1": { perFrame1080: 0.039, perFrame480: 0.02 },
     });
 
-    expect(cpuEncodeHeight(fast, "h264", 24)).toBe(1080);
-    expect(cpuEncodeHeight(fast, "hevc", 24)).toBe(1080);
-    expect(cpuEncodeHeight(fast, "av1", 24)).toBe(1080);
+    for (const [codec, depth] of [
+      ["h264", 8],
+      ["hevc", 8],
+      ["hevc", 10],
+      ["av1", 8],
+    ] as const) {
+      expect(cpuEncodeHeight(host, codec, 60_000 / 1001, depth)).toBe(1080);
+    }
 
-    // Four CPUs: HEVC keeps up to 720 lines, AV1 nowhere; H.264 at the shortest even when it lags.
-    const slow = figures(
+    // Four CPUs. H.264 at 1080 runs at up to 4 / 0.045 = 88.9 fps, over 1.25 × 59.94.
+    const four = figures(
       {
-        "encode.cpu.h264": { perFrame1080: 0.2, perFrame480: 0.05, parallelism: 4 },
-        "encode.cpu.hevc": { perFrame1080: 0.12, perFrame480: 0.03, parallelism: 4 },
-        "encode.cpu.av1": { perFrame1080: 2, perFrame480: 0.5, parallelism: 3 },
+        "encode.cpu.h264": { perFrame1080: 0.045, perFrame480: 0.011 },
+        "encode.cpu.hevc": { perFrame1080: 0.14, perFrame480: 0.04 },
+        "encode.cpu.hevc10": { perFrame1080: 0.4, perFrame480: 0.08 },
+        "encode.cpu.av1": { perFrame1080: 2, perFrame480: 0.5 },
       },
       4,
     );
 
-    expect(cpuEncodeHeight(slow, "hevc", 24)).toBe(720);
-    expect(cpuEncodeHeight(slow, "av1", 24)).toBeUndefined();
+    expect(cpuEncodeHeight(four, "h264", 60_000 / 1001)).toBe(1080);
+    // HEVC at 1080 runs at up to 28.6 fps, under 1.25 × 24; at 720 at 56.5; at 576 at 78.7.
+    expect(cpuEncodeHeight(four, "hevc", 24)).toBe(720);
+    expect(cpuEncodeHeight(four, "hevc", 60)).toBe(576);
+    // HEVC at 10 bits, the encode that keeps HDR, reads its own row: 22.4 fps at 720, 34.9 at 576.
+    expect(cpuEncodeHeight(four, "hevc", 24, 10)).toBe(576);
+    // AV1 runs at up to 11.8 fps at 360 lines: not offered on this CPU.
+    expect(cpuEncodeHeight(four, "av1", 24)).toBeUndefined();
+    // H.264 at the shortest even where it runs slower than that.
     expect(
       cpuEncodeHeight(
-        {
-          ...slow,
-          rows: { "encode.cpu.h264": { perFrame1080: 5, perFrame480: 2, parallelism: 1 } },
-        },
+        { ...four, rows: { "encode.cpu.h264": { perFrame1080: 5, perFrame480: 2 } } },
         "h264",
         24,
       ),
     ).toBe(360);
 
-    // Unmeasured, every codec is offered up to the tallest height.
+    // Unmeasured, every codec is offered up to the tallest height, as with no figures at all.
     expect(cpuEncodeHeight(undefined, "av1", 60)).toBe(1080);
     expect(cpuEncodeHeight(figures({}), "hevc", 24)).toBe(1080);
-
-    // HEVC at 10 bits, the encode that keeps HDR, reads its own row, not the 8-bit one.
-    const tenBit = figures(
-      {
-        "encode.cpu.hevc": { perFrame1080: 0.12, perFrame480: 0.03, parallelism: 4 },
-        "encode.cpu.hevc10": { perFrame1080: 0.3, perFrame480: 0.06, parallelism: 4 },
-      },
-      4,
-    );
-
-    expect(cpuEncodeHeight(tenBit, "hevc", 24)).toBe(720);
-    expect(cpuEncodeHeight(tenBit, "hevc", 24, 10)).toBe(480);
-    expect(cpuEncodeHeight(slow, "hevc", 24, 10)).toBe(1080);
   });
 
-  it("offers no taller a picture to a costlier encoder or a faster source", () => {
+  it("offers no taller a picture to a costlier encoder, a faster source, or fewer CPUs", () => {
     fc.assert(
       fc.property(
         rowCost,
         fc.double({ min: 1, max: 4, noNaN: true }),
         fc.constantFrom(24, 30, 60),
         fc.constantFrom("h264", "hevc", "av1"),
-        (cost, factor, rate, codec) => {
+        fc.integer({ min: 1, max: 32 }),
+        (cost, factor, rate, codec, cpus) => {
           const row = `encode.cpu.${codec}`;
 
-          const height = (rows: Figures["rows"], fps: number) =>
-            cpuEncodeHeight(figures(rows, 16), codec, fps) ?? 0;
+          const height = (rows: Figures["rows"], fps: number, on = cpus) =>
+            cpuEncodeHeight(figures(rows, on), codec, fps) ?? 0;
 
           const cheap = height({ [row]: cost }, rate);
 
           const dear = height(
             {
               [row]: {
-                ...cost,
                 perFrame1080: cost.perFrame1080 * factor,
                 perFrame480: cost.perFrame480 * factor,
               },
@@ -215,26 +199,28 @@ describe("the CPU's measured capacity", () => {
 
           expect(dear).toBeLessThanOrEqual(cheap);
           expect(height({ [row]: cost }, rate * 2)).toBeLessThanOrEqual(cheap);
+          expect(height({ [row]: cost }, rate, Math.max(1, cpus - 1))).toBeLessThanOrEqual(cheap);
           expect(cheap).toBeLessThanOrEqual(1080);
         },
       ),
     );
   });
 
-  it("reads saved figures back as they were, and refuses a file that is not", () => {
-    const saved = figures({
-      "encode.cpu.h264": { perFrame1080: 0.05, perFrame480: 0.012, parallelism: 12 },
-    });
-
+  it("reads saved figures back as they were, and refuses a file that is not, or a cost no run can have", () => {
+    const saved = figures({ "encode.cpu.h264": { perFrame1080: 0.05, perFrame480: 0.012 } });
     const text = Schema.encodeSync(StoredFigures)(saved);
 
     expect(Schema.decodeSync(StoredFigures)(text)).toStrictEqual(saved);
-    expect(() =>
-      Schema.decodeSync(StoredFigures)(
-        '{"key":"k","cpus":4,"rows":{"encode.cpu.h264":{"perFrame1080":0.05}}}',
-      ),
-    ).toThrow();
-    expect(() => Schema.decodeSync(StoredFigures)('{"key":"k","cpus":"four","rows":{}}')).toThrow();
-    expect(() => Schema.decodeSync(StoredFigures)("{")).toThrow();
+
+    for (const broken of [
+      '{"key":"k","cpus":4,"rows":{"encode.cpu.h264":{"perFrame1080":0.05}}}',
+      '{"key":"k","cpus":"four","rows":{}}',
+      '{"key":"k","cpus":4,"rows":{"encode.cpu.h264":{"perFrame1080":-0.05,"perFrame480":0.01}}}',
+      '{"key":"k","cpus":4,"rows":{"encode.cpu.h264":{"perFrame1080":0.05,"perFrame480":0}}}',
+      '{"key":"k","cpus":0,"rows":{}}',
+      "{",
+    ]) {
+      expect(() => Schema.decodeSync(StoredFigures)(broken)).toThrow();
+    }
   });
 });

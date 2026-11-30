@@ -1,16 +1,23 @@
 /**
  * What this machine's CPU sustains, as measured (`cpu-measurement.ts`), and what follows from it:
- * the size each software encode is offered at. A measured row's cost is CPU seconds per frame,
- * read from ffmpeg's own clock (`-benchmark`'s user and system time), not wall time: another
- * process on the machine stretches a run's wall time, while its CPU time per frame moves only by
- * what sharing a core's caches and execution units costs. That share is bounded by keeping the
- * lowest cost measured for a key (`merge`), so a server measuring while busy does not conclude it
- * is slow for good, and an idle hour later measures it down. Figures are keyed by the CPU, the
- * cgroup quota, the ffmpeg build, and this recipe (`keyOf`): any change measures again.
+ * the size each software encode is offered at. A row's cost is CPU seconds per frame, read from
+ * ffmpeg's own clock (`-benchmark`'s user and system time), not wall time: another process
+ * stretches a run's wall time, while its CPU time per frame moves only by what sharing a core's
+ * caches and execution units costs, and figures are kept only from measurements that other
+ * processes left the machine idle for.
+ * One encode is taken to run at the CPUs the service may use over its cost a frame. No encode
+ * outruns that, as none can use more CPU than there is, so the rule errs toward offering: it
+ * offers a size wherever one encode really keeps up there, and holds back a size the CPU carries
+ * only where a cost is overstated, which the factors are chosen not to do (`ROW_FACTORS`). A size
+ * offered that the CPU cannot carry costs what offering every size up to 1080 lines does.
+ * Figures are keyed by what the measurement runs, the CPU, its quota, and the ffmpeg build
+ * (`keyOf`): any change measures again.
  */
+import { createHash } from "node:crypto";
+
 import { Schema } from "effect";
 
-import { keepsUp, type OutputCodec } from "./video-ops.ts";
+import type { OutputCodec } from "./video-ops.ts";
 
 /** The largest picture a software encode is offered at, however fast the CPU. */
 export const SOFTWARE_MAX = { width: 1920, height: 1080 } as const;
@@ -18,12 +25,7 @@ export const SOFTWARE_MAX = { width: 1920, height: 1080 } as const;
 /** The heights a software encode may be offered at, tallest first. */
 export const CPU_HEIGHTS = [SOFTWARE_MAX.height, 720, 576, 480, 360] as const;
 
-/**
- * The two output heights an encoder is measured at; a cost between them is linear in pixels. A
- * filter (the tone map, the deinterlacer) is measured at the first and taken in proportion to
- * pixels below it: it has next to no cost a frame whatever its size, and at 480 lines its cost is
- * under what two runs of the same chain differ by.
- */
+/** The two output heights an encoder is measured at; a cost between them is linear in pixels. */
 export const MEASURED_HEIGHTS = [SOFTWARE_MAX.height, 480] as const;
 
 /** The pixels of a 16:9 picture `height` lines tall, its width rounded to an even number. */
@@ -52,45 +54,14 @@ export const pictureOf = (height: number, seconds: number): string => {
 };
 
 /**
- * What each encoder's cost on the made picture is multiplied by to stand for the hardest SDR film
- * scene of the transcode benchmark (`transcode-bench`'s `fast` scene: live action, the highest
- * temporal information without a cut). Each is that scene's CPU seconds a frame over the picture's
- * at 1080 lines (the scene's, from its 1920x800, scaled by pixels and less its decoding), on ffmpeg
- * 9.0.1 and the image's 7.1.5, which agreed within 7 %, on one CPU, a Ryzen 9 5950X. No made
- * picture fits the three alike: on that scene x265 costs 3.5 times what x264 does, on testsrc2
- * under any grain at most twice. The `fast` scene measured on another CPU falsifies them where its
- * ratios to the picture differ; a real film clip measured in the picture's place takes factors of 1.
- */
-export const CLIP_FACTORS: Readonly<Record<OutputCodec, number>> = {
-  h264: 0.85,
-  hevc: 1.8,
-  av1: 1.33,
-};
-
-/**
- * How figures are measured: the version of the rows, the sizes, and the arithmetic, the made
- * picture, and the encoders' factors. Part of the key (`keyOf`), so figures measured another way
- * are never read as these.
- */
-const RECIPE = {
-  version: 2,
-  picture: pictureOf(SOFTWARE_MAX.height, 3),
-  factors: CLIP_FACTORS,
-} as const;
-
-/**
  * The rows measured: each software encoder the service runs, by output codec, and libx265 again
- * at 10 bits (HEVC Main 10 in HDR10, the encode that keeps HDR), and the CPU stages a GPU chain can
- * hold whose cost is more than a rounding (the tone map costs more than most whole software
- * encodes; the deinterlacer runs on every frame of an interlaced source).
+ * at 10 bits (HEVC Main 10 in HDR10, the encode that keeps HDR).
  */
 export const MeasuredRow = Schema.Literals([
   "encode.cpu.h264",
   "encode.cpu.hevc",
   "encode.cpu.hevc10",
   "encode.cpu.av1",
-  "tonemap.cpu",
-  "deinterlace.cpu",
 ]);
 
 /** A measured row. */
@@ -101,14 +72,26 @@ export const encodeRowOf = (codec: OutputCodec, depth = 8): MeasuredRow =>
   codec === "hevc" && depth === 10 ? "encode.cpu.hevc10" : `encode.cpu.${codec}`;
 
 /**
- * A row's cost: CPU seconds per frame at each measured height (an encoder's as of the hardest film
- * scene, `CLIP_FACTORS`), and how many CPUs one run kept busy.
+ * What each row's cost on the made picture is multiplied by to stand for real film: the lowest,
+ * over ffmpeg 9 and the image's 7.1 and over both measured heights, of a real scene's encode cost
+ * over the picture's, so a cost is never overstated against those scenes. The scenes are the
+ * transcode benchmark's hardest SDR one (`fast`: live action, the highest temporal information
+ * without a cut) and its HDR10 one for 10-bit HEVC, each made 1080 lines tall, through the
+ * service's own chain, less decoding. Measured on one CPU, a Ryzen 9 5950X: another CPU whose
+ * ratios to the picture differ makes them err there, and a real film clip measured in the
+ * picture's place takes factors of 1.
  */
+export const ROW_FACTORS: Readonly<Record<MeasuredRow, number>> = {
+  "encode.cpu.h264": 0.85,
+  "encode.cpu.hevc": 1.8,
+  "encode.cpu.hevc10": 1.8,
+  "encode.cpu.av1": 1.33,
+};
+
+/** A row's cost: CPU seconds per frame at each measured height, as of real film (`ROW_FACTORS`). */
 const RowCost = Schema.Struct({
-  perFrame1080: Schema.Finite,
-  perFrame480: Schema.Finite,
-  /** CPU time over wall time of a run measured while the machine was otherwise idle. */
-  parallelism: Schema.Finite,
+  perFrame1080: Schema.Finite.check(Schema.isGreaterThan(0)),
+  perFrame480: Schema.Finite.check(Schema.isGreaterThan(0)),
 });
 
 /** A row's cost. */
@@ -120,7 +103,7 @@ export interface CpuIdentity {
   readonly model: string;
   /** The CPUs the process may run on (`os.availableParallelism`). */
   readonly logicalCpus: number;
-  /** The cgroup's CPU quota, in CPUs (`cpu.max`), when one is set. */
+  /** The tightest CPU quota of the process's cgroup and those above it, in CPUs, when one is set. */
   readonly quota: number | undefined;
 }
 
@@ -140,27 +123,32 @@ export const quotaOf = (text: string): number | undefined => {
   return quota === "max" || !(allowed > 0) || !(length > 0) ? undefined : allowed / length;
 };
 
-/** What figures are keyed by: the recipe, the CPU, its quota, and the ffmpeg build's version line. */
-export const keyOf = (cpu: CpuIdentity, buildVersion: string): string =>
-  JSON.stringify([RECIPE, cpu.model, cpu.logicalCpus, cpu.quota ?? null, buildVersion]);
+/**
+ * What figures are keyed by: `recipe` (everything the measurement runs, as its arguments, the made
+ * picture, and the factors say it), the CPU, its quota, and the ffmpeg build's version line.
+ */
+export const keyOf = (recipe: string, cpu: CpuIdentity, buildVersion: string): string =>
+  JSON.stringify({
+    recipe: createHash("sha256").update(recipe).digest("hex"),
+    model: cpu.model,
+    logicalCpus: cpu.logicalCpus,
+    quota: cpu.quota ?? null,
+    build: buildVersion,
+  });
 
 /**
- * Measured figures: their key, the CPUs they were measured with, whether every run of them started
- * while the machine was otherwise idle (`quiet`; such figures are not measured again), and the cost
- * of each row that measured (one that failed to run is absent, and offered as an unmeasured row
- * is).
+ * Figures measured while other processes left the machine idle: their key, the CPUs they were
+ * measured with, and the cost of each row that measured (one that failed to run is absent, and
+ * offered as an unmeasured row is).
  */
 export const Figures = Schema.Struct({
   key: Schema.String,
-  cpus: Schema.Finite,
-  quiet: Schema.Boolean,
+  cpus: Schema.Finite.check(Schema.isGreaterThan(0)),
   rows: Schema.Struct({
     "encode.cpu.h264": Schema.optionalKey(RowCost),
     "encode.cpu.hevc": Schema.optionalKey(RowCost),
     "encode.cpu.hevc10": Schema.optionalKey(RowCost),
     "encode.cpu.av1": Schema.optionalKey(RowCost),
-    "tonemap.cpu": Schema.optionalKey(RowCost),
-    "deinterlace.cpu": Schema.optionalKey(RowCost),
   }),
 });
 
@@ -171,9 +159,8 @@ export type Figures = typeof Figures.Type;
 export const StoredFigures = Schema.fromJsonString(Figures);
 
 /**
- * `stored` and `fresh` figures of one key as one: each row's lowest cost at each height, and the
- * most CPUs a run of it was seen to keep busy, quiet where either was. A row only one of them has
- * is kept as it is. Figures of another key are not merged: `fresh` stands alone.
+ * `stored` and `fresh` figures of one key as one: each row's lowest cost at each height. A row only
+ * one of them has is kept as it is. Figures of another key are not merged: `fresh` stands alone.
  */
 export const merge = (stored: Figures | undefined, fresh: Figures): Figures => {
   if (stored === undefined || stored.key !== fresh.key) return fresh;
@@ -188,13 +175,12 @@ export const merge = (stored: Figures | undefined, fresh: Figures): Figures => {
         : {
             perFrame1080: Math.min(old.perFrame1080, cost.perFrame1080),
             perFrame480: Math.min(old.perFrame480, cost.perFrame480),
-            parallelism: Math.max(old.parallelism, cost.parallelism),
           };
 
     if (kept !== undefined) rows[row] = kept;
   }
 
-  return { ...fresh, quiet: stored.quiet || fresh.quiet, rows };
+  return { ...fresh, rows };
 };
 
 /**
@@ -212,28 +198,32 @@ export const costPerFrame = (cost: RowCost, height: number): number => {
   );
 };
 
+/** How many times the source's frame rate one encode must be able to run at to be offered. */
+export const CPU_MARGIN = 1.25;
+
+/** The frame rate a source whose rate is unknown is held to, as levels hold it. */
+const UNKNOWN_FRAME_RATE = 60;
+
 /**
- * What one run of `row` sustains at each of `CPU_HEIGHTS`, shortest first, in the form a GPU row's
- * measured `throughput` takes: the CPUs it keeps busy, at most the machine's, over its cost per
- * frame. None when the row was not measured.
+ * The frames a second one encode of `row` can run at, at most, at an output `height` lines tall:
+ * the CPUs the figures were measured with over its cost a frame. None when the row was not
+ * measured.
  */
-export const throughputOf = (
+export const fastestAt = (
   figures: Figures,
   row: MeasuredRow,
-): ReadonlyArray<readonly [height: number, framesPerSecond: number]> | undefined => {
+  height: number,
+): number | undefined => {
   const cost = figures.rows[row];
 
-  if (cost === undefined) return undefined;
-  const busy = Math.min(cost.parallelism, figures.cpus);
-
-  return CPU_HEIGHTS.toReversed().map((height) => [height, busy / costPerFrame(cost, height)]);
+  return cost === undefined ? undefined : figures.cpus / costPerFrame(cost, height);
 };
 
 /**
- * The tallest of `CPU_HEIGHTS` at which one software encode of `codec` at `depth` bits keeps up with
- * a source of `frameRate` (`keepsUp`, the rule GPU rows follow), or the shortest for H.264, which is
- * always offered at some size. An encode that keeps up at none is not offered on the CPU
- * (`undefined`); with its row unmeasured, it is offered up to the tallest.
+ * The tallest of `CPU_HEIGHTS` at which one software encode of `codec` at `depth` bits can run at
+ * `CPU_MARGIN` times a source of `frameRate` (a source of unknown rate is held to 60), or the
+ * shortest for H.264, which is always offered at some size. An encode that can at none is not
+ * offered on the CPU (`undefined`); with its row unmeasured, it is offered up to the tallest.
  */
 export const cpuEncodeHeight = (
   figures: Figures | undefined,
@@ -241,11 +231,11 @@ export const cpuEncodeHeight = (
   frameRate: number | undefined,
   depth = 8,
 ): number | undefined => {
-  const throughput =
-    figures === undefined ? undefined : throughputOf(figures, encodeRowOf(codec, depth));
+  const row = encodeRowOf(codec, depth);
 
-  if (throughput === undefined) return CPU_HEIGHTS[0];
-  const kept = CPU_HEIGHTS.find((height) => keepsUp({ throughput }, height, frameRate));
+  if (figures?.rows[row] === undefined) return CPU_HEIGHTS[0];
+  const needed = CPU_MARGIN * (frameRate ?? UNKNOWN_FRAME_RATE);
+  const kept = CPU_HEIGHTS.find((height) => (fastestAt(figures, row, height) ?? 0) >= needed);
 
   return kept ?? (codec === "h264" ? CPU_HEIGHTS.at(-1) : undefined);
 };

@@ -546,8 +546,13 @@ const candidates = (
       const fitted = fitLevel(target.codec, target.level, fit(source, kept), intent.frameRate);
 
       if (fitted === undefined) return [];
-      const limited = fit(source, kept).height < fit(source, allowed).height ? keptUp : undefined;
       const { size } = fitted;
+
+      // The CPU's speed held the picture only where the client's level would have allowed more.
+      const unheld = fitLevel(target.codec, target.level, fit(source, allowed), intent.frameRate);
+
+      const limited =
+        size.height < (unheld?.size.height ?? Number.POSITIVE_INFINITY) ? keptUp : undefined;
 
       const bitrate = outputBitrate(
         size.height,
