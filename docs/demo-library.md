@@ -76,11 +76,19 @@ sets its quality and size, is set once, in the script's `sol_levante`.
 running the set itself, and first checks that the folder holds exactly the files the Dockerfile
 names and that both versions read back as HDR10: their codecs, sizes, PQ and BT.2020 tags, audio
 tracks, and the first picture's mastering display. `--excerpt SECONDS` encodes only the master's
-start, read over HTTP, and `--push` refuses a version that lacks any of the film's pictures. The HDR demo library
-workflow builds from a 3-second excerpt on pull requests and on a run by hand from any branch but
-main, and on main publishes the version named in `deploy/hdr-demo-library/image` once, which
-downloads the master and encodes the whole film. GitHub makes a new package private; set it to
-public once in the package's settings, so a pull with no sign-in can read it.
+start, read over HTTP, and `--push` refuses a version that lacks any of the film's pictures.
+
+The HDR demo library workflow builds from a 3-second excerpt and publishes nothing: a GitHub
+runner reads Netflix's bucket at about 1 MB/s, so the master alone would outlast a job. Publish the
+version named in `deploy/hdr-demo-library/image` from a machine that holds the finished set, signed
+in to `ghcr.io` with a token that may write packages:
+
+```sh
+scripts/build-hdr-demo-library.sh --from DIR --push
+```
+
+A published version is never overwritten. GitHub makes a new package private; set it to public
+once in the package's settings, so a pull with no sign-in can read it.
 
 ## Credits
 
