@@ -151,12 +151,13 @@ Commons films and shows:
 scripts/demo-library.sh --dir ~/movies-demo                 # about 3 GB
 scripts/demo-library.sh --dir ~/movies-demo --set minimal   # about 0.6 GB
 scripts/demo-library.sh --dir ~/movies-demo --set full      # about 6 GB, adds Pioneer One
+scripts/demo-library.sh --dir ~/hdr-demo --set hdr          # about 0.75 GB, Sol Levante alone
 ```
 
-It needs `curl`, `ffmpeg`, and `unzip`, plus `spumux` from dvdauthor for the image subtitle
-(`nix develop` has all of them). Add `~/movies-demo/Movies` as a movies library and
-`~/movies-demo/Shows` as a shows library (with Compose, point `MEDIA_LIBRARY` at
-`~/movies-demo`).
+It needs `curl`, `ffmpeg`, and `unzip`, plus `spumux` from dvdauthor for the image subtitle, and
+for the hdr set an ffmpeg with zimg, libx265, and SVT-AV1 (`nix develop` has all of them). Add
+`~/movies-demo/Movies` as a movies library and `~/movies-demo/Shows` as a shows library (with
+Compose, point `MEDIA_LIBRARY` at `~/movies-demo`). The hdr set makes only `~/hdr-demo/Movies`.
 
 - **Movies:** Big Buck Bunny, Elephants Dream, Sintel, Tears of Steel (with subtitles in 20
   languages), and Cosmos Laundromat. **Shows:** Caminandes (VP8 and Vorbis in Ogg, so it is always
@@ -165,6 +166,9 @@ It needs `curl`, `ffmpeg`, and `unzip`, plus `spumux` from dvdauthor for the ima
   direct play with chapters and sidecar subtitles, HDR10 HEVC for tone mapping, AC3 5.1 plus
   stereo with ten text subtitles and an image (VobSub) subtitle, and an interlaced PAL MPEG-2
   "DVD rip".
+- **Sol Levante,** in the hdr set on its own: Netflix's anime short in real HDR10, as 4K HEVC
+  Main 10 with E-AC-3 5.1 and 1080p AV1 10-bit, encoded from its 37 GB HDR10 master, which the
+  set downloads and keeps in its cache.
 - Every title has a Kodi-style NFO with IMDb and TMDB IDs, cast and crew, genres, and studios,
   so it matches with `TMDB=off`, and local posters and backgrounds taken from the film.
   Credits and licenses are written to `CREDITS.md` in the library folder.

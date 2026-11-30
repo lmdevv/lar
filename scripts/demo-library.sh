@@ -2,13 +2,16 @@
 # Builds a demo library of free, Creative Commons films and shows, laid out the way the scanner
 # expects (Jellyfin/Kodi folders, NFO files, local artwork, sidecar subtitles), plus a five-minute
 # "[movies] Feature Test" title whose versions exercise direct play, HDR10 tone mapping, multiple
-# audio tracks, text and image subtitles, chapters, and SD interlaced video.
+# audio tracks, text and image subtitles, chapters, and SD interlaced video. The hdr set, on its
+# own, holds real HDR: Netflix's Sol Levante in two versions encoded from its HDR10 master.
 #
-#   scripts/demo-library.sh [--dir DIR] [--set minimal|standard|full]
+#   scripts/demo-library.sh [--dir DIR] [--set minimal|standard|full|hdr]
 #
 #   minimal   about 0.6 GB: Big Buck Bunny, Caminandes, and the Feature Test
 #   standard  about 3 GB (default): adds Elephants Dream, Sintel, Tears of Steel, Cosmos Laundromat
 #   full      about 6 GB: adds the six episodes of Pioneer One
+#   hdr       about 0.75 GB: Sol Levante alone, in 4K HDR10 HEVC and 1080p HDR10 AV1, from a 37 GB
+#             master that stays in DIR/.cache; needs ffmpeg with zimg, libx265, and SVT-AV1
 #
 # Add `DIR/Movies` as a movies library and `DIR/Shows` as a shows library. The NFO files carry
 # full metadata, so titles match with `TMDB=off`. Downloads resume, and finished files are kept,
@@ -22,21 +25,32 @@ while (($# > 0)); do
   case "$1" in
     --dir) dir="$2"; shift 2 ;;
     --set) set_name="$2"; shift 2 ;;
-    -h | --help) sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h | --help) sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "unknown argument: $1" >&2; exit 2 ;;
   esac
 done
 
 case "$set_name" in
-  minimal | standard | full) ;;
-  *) echo "--set must be minimal, standard, or full" >&2; exit 2 ;;
+  minimal | standard | full | hdr) ;;
+  *) echo "--set must be minimal, standard, full, or hdr" >&2; exit 2 ;;
 esac
 
 for tool in curl ffmpeg ffprobe unzip; do
   command -v "$tool" >/dev/null || { echo "missing required tool: $tool" >&2; exit 1; }
 done
+if [[ "$set_name" == hdr ]]; then
+  encoders="$(ffmpeg -hide_banner -encoders 2>/dev/null || true)"
+  filters="$(ffmpeg -hide_banner -filters 2>/dev/null || true)"
+  for need in libx265 libsvtav1 eac3; do
+    [[ "$encoders" == *" $need "* ]] || { echo "the hdr set needs ffmpeg with the $need encoder" >&2; exit 1; }
+  done
+  for need in zscale tonemap; do
+    [[ "$filters" == *" $need "* ]] || { echo "the hdr set needs ffmpeg with the $need filter" >&2; exit 1; }
+  done
+fi
 
-mkdir -p "$dir/Movies" "$dir/Shows" "$dir/.cache"
+mkdir -p "$dir/Movies" "$dir/.cache"
+[[ "$set_name" == hdr ]] || mkdir -p "$dir/Shows"
 dir="$(cd "$dir" && pwd)"
 cache="$dir/.cache"
 movies="$dir/Movies"
@@ -44,6 +58,7 @@ shows="$dir/Shows"
 
 blender="https://download.blender.org"
 archive="https://archive.org/download"
+netflix="https://s3.amazonaws.com/download.opencontent.netflix.com"
 
 log() { printf '\033[1m==>\033[0m %s\n' "$*"; }
 
@@ -102,6 +117,7 @@ declare -A sources=(
   [p4]="$archive/pioneer-one-ep.-4-triangular-diploma/PIONEER%20ONE%20Ep.4%20Triangular%20Diploma.mp4|pioneer-one-s01e04.mp4"
   [p5]="$archive/pioneer-one-ep.-5-sea-change/PIONEER%20ONE%20Ep.5%20Sea%20Change.mp4|pioneer-one-s01e05.mp4"
   [p6]="$archive/pioneer-one-ep.-6-war-of-the-world-3mp-4_202608/PIONEER%20ONE%20Ep.6%20War%20of%20the%20World3mp4.mp4|pioneer-one-s01e06.mp4"
+  [sol]="$netflix/SolLevante/hdr10/SolLevante_HDR10_r2020_ST2084_UHD_24fps_1000nit.mov|SolLevante_HDR10_r2020_ST2084_UHD_24fps_1000nit.mov"
 )
 
 fetch() {
@@ -142,13 +158,13 @@ unzip_one() {
 
 duration() { ffprobe -v error -show_entries format=duration -of csv=p=0 "$1" | cut -d. -f1; }
 
+# The poster and background, as frames of VIDEO, each run through FILTER first when it is given.
 artwork() {
-  local video="$1" folder="$2" prefix="${3:-}" length
+  local video="$1" folder="$2" filter="${3:+$3,}" length
   length="$(duration "$video")"
-  local poster="$folder/${prefix}poster.jpg" fanart="$folder/${prefix}fanart.jpg"
-  ff "$poster" -ss "$((length * 2 / 5))" -i "$video" -frames:v 1 \
-    -vf "crop=ih*2/3:ih,scale=600:900" -q:v 3
-  ff "$fanart" -ss "$((length / 4))" -i "$video" -frames:v 1 -vf "scale=1920:-2" -q:v 3
+  ff "$folder/poster.jpg" -ss "$((length * 2 / 5))" -i "$video" -frames:v 1 \
+    -vf "${filter}crop=ih*2/3:ih,scale=600:900" -q:v 3
+  ff "$folder/fanart.jpg" -ss "$((length / 4))" -i "$video" -frames:v 1 -vf "${filter}scale=1920:-2" -q:v 3
 }
 
 thumb() {
@@ -592,7 +608,84 @@ pioneer_one() {
 EOF
 }
 
+# Netflix's HDR10 master of Sol Levante is ProRes 4444 XQ, 3840x2160 at 24 fps, 12-bit BT.2020 PQ,
+# with a 5.1 and a stereo PCM mix, graded on a P3 D65 display from 0.0001 to 1000 cd/m². Both
+# versions keep its colours and that mastering display; its content light levels are unpublished,
+# so neither version states any. x265 takes the display in 0.00002 and 0.0001 cd/m² steps, SVT-AV1
+# in plain numbers.
+sol_levante() {
+  local folder="$movies/Sol Levante (2020)" src
+  local base="$folder/Sol Levante (2020)"
+  # Each version's constant rate factor, which sets its quality and size.
+  local hevc_crf=22 av1_crf=32
+  mkdir -p "$folder"
+  src="$(fetch sol)"
+
+  # -map_metadata -1 leaves out the master's QuickTime tags, its timecode among them, which an
+  # MP4 would carry as a track of its own.
+  log "Sol Levante: 4K HDR10 HEVC (a long encode)"
+  ff "$base {edition-4K HDR10}.mkv" -i "$src" -map 0:v:0 -map 0:a:0 -map 0:a:1 -map_metadata -1 \
+    -vf "zscale=dither=none,format=yuv420p10le" -c:v libx265 -preset fast -crf "$hevc_crf" \
+    -x265-params "hdr10=1:cll=0:repeat-headers=1:colorprim=bt2020:transfer=smpte2084:colormatrix=bt2020nc:master-display=G(13250,34500)B(7500,3000)R(34000,16000)WP(15635,16450)L(10000000,1):log-level=error" \
+    -c:a:0 eac3 -b:a:0 640k -c:a:1 aac -b:a:1 192k \
+    -metadata:s:a:0 "title=Surround 5.1" -metadata:s:a:1 title=Stereo \
+    -disposition:a:0 default -disposition:a:1 0
+
+  # SVT-AV1 prints its settings whatever ffmpeg's -v says; SVT_LOG=2 keeps it to warnings.
+  log "Sol Levante: 1080p HDR10 AV1"
+  SVT_LOG=2 ff "$base {edition-1080p HDR10 AV1}.mp4" -i "$src" -map 0:v:0 -map 0:a:1 -map_metadata -1 \
+    -vf "zscale=w=1920:h=1080:filter=spline36:dither=none,format=yuv420p10le" \
+    -c:v libsvtav1 -preset 8 -crf "$av1_crf" \
+    -svtav1-params "enable-hdr=1:mastering-display=G(0.265,0.69)B(0.15,0.06)R(0.68,0.32)WP(0.3127,0.329)L(1000,0.0001)" \
+    -c:a aac -b:a 192k -movflags +faststart
+
+  # PQ read as SDR looks washed out, so the stills go to linear light, BT.709's primaries, Hable's
+  # curve, and BT.709's transfer first.
+  artwork "$src" "$folder" \
+    "zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv,format=yuv420p"
+  cat >"$folder/movie.nfo" <<'EOF'
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<movie>
+  <title>Sol Levante</title>
+  <year>2020</year>
+  <premiered>2020-04-02</premiered>
+  <runtime>4</runtime>
+  <plot>A young warrior and her familiar cross a perilous land toward a sacred place said to grant wishes, past the ancient guardians and spirits that watch over it.</plot>
+  <genre>Animation</genre>
+  <genre>Action</genre>
+  <genre>Fantasy</genre>
+  <genre>Short</genre>
+  <studio>Production I.G</studio>
+  <studio>Netflix</studio>
+  <country>Japan</country>
+  <director>Akira Saitoh</director>
+  <mpaa>NR</mpaa>
+  <tag>creative commons</tag>
+  <tag>hdr</tag>
+  <uniqueid type="imdb" default="true">tt12079068</uniqueid>
+  <uniqueid type="tmdb">688900</uniqueid>
+</movie>
+EOF
+}
+
 credits() {
+  if [[ "$set_name" == hdr ]]; then
+    cat >"$dir/CREDITS.md" <<'EOF'
+# Demo library credits
+
+Every film here is free to share under the license listed. The NFO summaries are our own words.
+
+| Title | Made by | License | Source |
+| --- | --- | --- | --- |
+| Sol Levante (2020) | Netflix and Production I.G | CC BY 4.0 | opencontent.netflix.com |
+
+Both versions of Sol Levante are re-encoded from Netflix's HDR10 master,
+https://s3.amazonaws.com/download.opencontent.netflix.com/SolLevante/hdr10/SolLevante_HDR10_r2020_ST2084_UHD_24fps_1000nit.mov,
+and its poster and background are frames taken from it, tone mapped to SDR.
+License: https://creativecommons.org/licenses/by/4.0/
+EOF
+    return
+  fi
   cat >"$dir/CREDITS.md" <<'EOF'
 # Demo library credits
 
@@ -618,20 +711,25 @@ case "$set_name" in
   minimal) prefetch bbb sintel_head cam1 cam2 cam3 ;;
   standard) prefetch bbb ed sintel tos cosmos cam1 cam2 cam3 ;;
   full) prefetch bbb ed sintel tos cosmos cam1 cam2 cam3 p1 p2 p3 p4 p5 p6 ;;
+  hdr) prefetch sol ;;
 esac
-big_buck_bunny
-caminandes
-feature_test
-if [[ "$set_name" != "minimal" ]]; then
-  elephants_dream
-  sintel
-  tears_of_steel
-  cosmos_laundromat
+if [[ "$set_name" == hdr ]]; then
+  sol_levante
+else
+  big_buck_bunny
+  caminandes
+  feature_test
+  if [[ "$set_name" != "minimal" ]]; then
+    elephants_dream
+    sintel
+    tears_of_steel
+    cosmos_laundromat
+  fi
+  [[ "$set_name" == "full" ]] && pioneer_one
 fi
-[[ "$set_name" == "full" ]] && pioneer_one
 credits
 
 log "Done. Add these folders as libraries:"
 echo "  movies: $movies"
-echo "  shows:  $shows"
+[[ "$set_name" == hdr ]] || echo "  shows:  $shows"
 du -sh --exclude=.cache "$dir" 2>/dev/null | cut -f1 | sed 's/^/  size:   /'
