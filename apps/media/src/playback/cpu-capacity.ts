@@ -72,20 +72,27 @@ export const encodeRowOf = (codec: OutputCodec, depth = 8): MeasuredRow =>
   codec === "hevc" && depth === 10 ? "encode.cpu.hevc10" : `encode.cpu.${codec}`;
 
 /**
- * What each row's cost on the made picture is multiplied by to stand for real film: the lowest,
- * over ffmpeg 9 and the image's 7.1 and over both measured heights, of a real scene's encode cost
- * over the picture's, so a cost is never overstated against those scenes. The scenes are the
- * transcode benchmark's hardest SDR one (`fast`: live action, the highest temporal information
- * without a cut) and its HDR10 one for 10-bit HEVC, each made 1080 lines tall, through the
- * service's own chain, less decoding. Measured on one CPU, a Ryzen 9 5950X: another CPU whose
- * ratios to the picture differ makes them err there, and a real film clip measured in the
- * picture's place takes factors of 1.
+ * What each row's cost on the made picture is multiplied by at each measured height to stand for
+ * real film, chosen so a cost is never overstated against the scenes it was measured on: the
+ * lowest, over ffmpeg 9.0.2 and the image's 7.1.5, of the scene's encode cost over the picture's at
+ * that height, and of what one real encode's speed allows (its CPUs over its frames a second, over
+ * the picture's cost, on the whole machine and held to four cores, where 10-bit HEVC ran faster
+ * than its scenes' ratio says), less 5 % for what two measurements of the picture differ by. Real
+ * film costs a different share of its 1080-line cost at 480 lines than the picture does, so each
+ * height has its own. The scene is the transcode benchmark's hardest SDR one (`fast`: live action,
+ * the highest temporal information without a cut) as it is (1920x800) and made 1080 lines tall,
+ * and its HDR10 one likewise for 10-bit HEVC, each through the service's own chain, less decoding,
+ * as at the picture's 16:9 size. Measured on one CPU, a Ryzen 9 5950X: another CPU whose ratios to
+ * the picture differ makes them err there, and a real film clip measured in the picture's place
+ * takes factors of 1.
  */
-export const ROW_FACTORS: Readonly<Record<MeasuredRow, number>> = {
-  "encode.cpu.h264": 0.85,
-  "encode.cpu.hevc": 1.8,
-  "encode.cpu.hevc10": 1.8,
-  "encode.cpu.av1": 1.33,
+export const ROW_FACTORS: Readonly<
+  Record<MeasuredRow, Readonly<Record<(typeof MEASURED_HEIGHTS)[number], number>>>
+> = {
+  "encode.cpu.h264": { 1080: 0.82, 480: 1.06 },
+  "encode.cpu.hevc": { 1080: 1.31, 480: 1.07 },
+  "encode.cpu.hevc10": { 1080: 1.57, 480: 1.59 },
+  "encode.cpu.av1": { 1080: 1.01, 480: 1.11 },
 };
 
 /** A row's cost: CPU seconds per frame at each measured height, as of real film (`ROW_FACTORS`). */

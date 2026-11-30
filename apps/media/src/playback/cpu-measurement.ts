@@ -443,7 +443,7 @@ export const measure = Effect.fn("CpuMeasurement.measure")(function* (
       const [measured, base] = [yield* marginal(run), yield* marginal(baseline)];
 
       if (Option.isNone(measured) || Option.isNone(base)) break;
-      const cost = ((measured.value - base.value) / FRAMES) * CpuCapacity.ROW_FACTORS[row];
+      const cost = ((measured.value - base.value) / FRAMES) * CpuCapacity.ROW_FACTORS[row][height];
 
       // A cost two runs' noise brought to nothing or below is no cost: the row stays unmeasured.
       if (!(cost > 0)) break;
