@@ -6,7 +6,7 @@
 #   verify-media.sh hardware [--side S] none|qsv|vaapi
 #   verify-media.sh hardware-matrix [--side S] [--paths cpu,qsv,vaapi] [--rows ROW,...] [--grid-only]
 #   verify-media.sh apple-check [--side S] [--paths cpu,qsv,vaapi] [--rows ROW,...] | apple-check FILE... | apple-check [--side S] --playlist URL
-#   verify-media.sh transcode-bench [--label L] [--source DIR|REV] [--builds 7.1,9] [--paths P] [--codecs C] [--sizes S] [--scenes ID,...] [--repeat N] | transcode-bench compare A B
+#   verify-media.sh transcode-bench [--label L] [--source DIR|REV] [--builds 7.1,9] [--paths P] [--codecs C] [--sizes S] [--scenes ID,...] [--repeat N] | transcode-bench compare [--allow-dirty] A B
 #   verify-media.sh browser [--side S] [--app movies|music|account] <command> [flags]
 #   verify-media.sh cli [--side S] [--as PERSON] -- <media args>
 #   verify-media.sh logs [--side S] [lines]
@@ -678,8 +678,8 @@ cmd_hardware_matrix() {
 # Measures each encoder on each path and ffmpeg build at each size over the benchmark's scenes
 # (transcode-bench.mjs holds the table): the service's own plans and ffmpeg arguments, each run's
 # speed, CPU and GPU time, and its output's quality, bitrate, peaks, and keyframes. Writes
-# captures/verify/<run>/transcode-bench/<label>/ and needs no side. `compare A B` prints two runs
-# side by side.
+# captures/verify/<run>/transcode-bench/<label>/ and needs no side. `compare [--allow-dirty] A B`
+# prints two runs side by side.
 cmd_transcode_bench() {
   if [[ "${1:-}" == compare ]]; then
     shift

@@ -109,6 +109,25 @@ const SETTLE_SECONDS = 1200;
 const SETTLE_POLL_MS = 5000;
 
 /**
+ * Why a plan's libplacebo tone map cannot be measured, from its candidate keys' capabilities: one
+ * rejected by its own probe, which is ffmpeg failing here where the server's does not, as against
+ * one refused by the Vulkan device check, which names a GPU the host lacks and leaves the row to
+ * plan as the service would. None when no libplacebo key was rejected.
+ */
+export const placeboRefused = (capabilities) => {
+  const placebo = capabilities.find(
+    (capability) =>
+      capability.key.includes(".placebo:") &&
+      capability.status === "unsupported" &&
+      capability.evidence[0]?.outcome === "rejected" &&
+      capability.evidence[0]?.vulkan === undefined,
+  );
+  return placebo === undefined
+    ? undefined
+    : `libplacebo's tone map was rejected by its probe, ffmpeg failing rather than a GPU missing (${placebo.key}: ${placebo.evidence[0]?.detail})`;
+};
+
+/**
  * A planner for one build and path: the capability service with `ffmpeg` and `ffprobe` (the
  * build's), `HARDWARE_ACCELERATION=hardware`, its data under `dataDir`, and the GPU at `device`,
  * its probes under the service's own time limit. Each `plan` resolves what the encode needs within
@@ -174,13 +193,10 @@ export const plannerFor = async (service, { ffmpeg, ffprobe, hardware, dataDir, 
         // a GPU the host lacks) is ffmpeg failing here where the server's does not: the row fails,
         // not measures the chain the service falls back to.
         const settled = yield* capabilities.inventory;
-        const placebo = [...service.pipeline.candidateKeys(source, intent, snapshot).keys()]
-          .filter((key) => key.includes(".placebo:"))
-          .map((key) => service.inventory.capabilityOf(settled, key, scope))
-          .find((capability) => capability.status === "unsupported" && capability.evidence[0]?.outcome === "rejected" && capability.evidence[0]?.vulkan === undefined);
-        if (placebo !== undefined) {
-          return { failed: `libplacebo's tone map was rejected by its probe, ffmpeg failing rather than a GPU missing (${placebo.key}: ${placebo.evidence[0]?.detail})` };
-        }
+        const refused = placeboRefused(
+          [...service.pipeline.candidateKeys(source, intent, snapshot).keys()].map((key) => service.inventory.capabilityOf(settled, key, scope)),
+        );
+        if (refused !== undefined) return { failed: refused };
         const encoded = service.decision.replan(video, intent, snapshot);
         if (Result.isFailure(encoded)) return { refused: encoded.failure };
         const encode = encoded.success;

@@ -582,7 +582,7 @@ AVPlayer read from its variant and the transfer of the frames it played.
 `$S transcode-bench [--source DIR|REV] [--label L]` needs no side: it plans each encode with a
 checkout's own service code, runs the service's ffmpeg arguments on both ffmpeg builds and every
 path, and writes each encoder's quality, bitrate, peaks, keyframes, speed, and CPU and GPU time to
-`captures/verify/<run>/transcode-bench/<label>/`; `transcode-bench compare A B` sets two runs side
+`captures/verify/<run>/transcode-bench/<label>/`; `transcode-bench compare [--allow-dirty] A B` sets two runs side
 by side. [features/hardware-transcoding.md](features/hardware-transcoding.md) says how to run all
 three for a PR and how to read them.
 

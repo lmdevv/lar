@@ -16,6 +16,8 @@ import {
   COLUMNS,
   engineTotals,
   fromTsv,
+  compareNotes,
+  firstPictureTime,
   incomparable,
   keyframesAt,
   median,
@@ -36,7 +38,7 @@ import {
   summaryMarkdown,
   toTsv,
 } from "./transcode-bench.mjs";
-import { firstRun, loadService, plannerFor } from "./transcode-bench-plan.mjs";
+import { firstRun, loadService, placeboRefused, plannerFor } from "./transcode-bench-plan.mjs";
 
 const repo = resolve(fileURLToPath(new URL("../../../..", import.meta.url)));
 const ffmpeg = (...args) => spawnSync("ffmpeg", ["-hide_banner", "-nostdin", "-v", "error", ...args], { encoding: "utf8", maxBuffer: 1 << 26 });
@@ -256,6 +258,8 @@ describe("rows", () => {
     assert.equal(resultRow(testCase, plan, { ...measured, cpu: undefined, encodeSeconds: undefined }).status, "failed: not measured: fps, cpu_s");
     const noSsim = resultRow(testCase, plan, { ...measured, ssim: undefined });
     assert.equal(noSsim.status, "failed: not measured: ssim");
+    // VMAF at the scene's size decides a rate change: a row without it is no measurement.
+    assert.equal(resultRow(testCase, plan, { ...measured, vmafScene: undefined }).status, "failed: not measured: vmaf_scene");
     assert.equal(noSsim.vmaf, "");
     // The CPU path has no engine time; a driver that counts cycles gives none that is time.
     const cpu = resultRow({ ...testCase, path: "cpu" }, { ...plan, chain: "decode.cpu scale.cpu encode.cpu.hevc" }, { ...measured, engines: undefined });
@@ -331,11 +335,35 @@ describe("rows", () => {
       [{ library: "folder /media" }, /^another library/],
       [{ repeat: 3 }, /^another --repeat \(1 → 3\)$/],
       [{ tool: { revision: "4f00d1e5" } }, /^another revision of this tool/],
+      [{ scorer: { ...environment.scorer, ffmpeg: "/nix/store/other-ffmpeg-full-9.0.2-bin/bin/ffmpeg" } }, /^another scorer build/],
+      [{ devices: { "7.1 qsv": { devices: [{ ...device, kernelDriver: "xe" }] } } }, /^another GPU or kernel driver/],
+      [{ devices: { "7.1 qsv": { devices: [{ ...device, pci: "8086:56a6 rev 05" }] } } }, /^another GPU or kernel driver/],
+      [{ tool: { ...environment.tool, dirty: true } }, /^the second run used this tool with uncommitted changes/],
     ]) {
       const problems = incomparable(environment, { ...environment, ...changed });
       assert.equal(problems.length, 1, JSON.stringify(problems));
       assert.match(problems[0], problem);
     }
+  });
+
+  test("a run made with uncommitted changes to this tool compares only when asked, naming the side", () => {
+    const environment = { tool: { revision: "12372037", dirty: false } };
+    const edited = { tool: { revision: "12372037", dirty: true } };
+    assert.deepEqual(incomparable(edited, environment), ["the first run used this tool with uncommitted changes (--allow-dirty sets them side by side anyway)"]);
+    assert.deepEqual(incomparable(edited, edited), ["both runs used this tool with uncommitted changes (--allow-dirty sets them side by side anyway)"]);
+    assert.deepEqual(incomparable(edited, environment, { dirty: true }), []);
+  });
+
+  test("a build's Mesa shader cache cold in one run and warm in the other is said above the comparison", () => {
+    const warm = { builds: { 9: { version: "ffmpeg version 9.0.2", shaderCacheFiles: 36 } } };
+    const cold = { builds: { 9: { version: "ffmpeg version 9.0.2", shaderCacheFiles: 0 } } };
+    assert.deepEqual(compareNotes(cold, warm), ["build 9's Mesa shader cache was cold in the first run and warm (36 files) in the second: `first s` on its GPU paths moves with it."]);
+    assert.deepEqual(compareNotes(warm, warm), []);
+  });
+
+  test("the first picture's time reads with or without the comma ffprobe adds after a frame with side data", () => {
+    assert.equal(firstPictureTime("0.083000,\n0.125000,\n"), 0.083);
+    assert.equal(firstPictureTime("0.041667\n"), 0.041667);
   });
 
   test("a cgroup's CPU quota reads in CPUs, and none where it sets none", () => {
@@ -346,6 +374,19 @@ describe("rows", () => {
 });
 
 describe("planning with the service's own code", () => {
+  test("a libplacebo tone map its own probe rejected fails the row; one the Vulkan device check refused, for a GPU the host lacks, does not", () => {
+    const key = "tonemap.qsv.placebo:pq";
+    const rejected = { key, status: "unsupported", evidence: [{ outcome: "rejected", detail: "Error initializing filters" }] };
+    const noGpu = { key, status: "unsupported", evidence: [{ outcome: "rejected", detail: "no Vulkan device", vulkan: { found: false } }] };
+    const other = { key: "tonemap.qsv:pq", status: "unsupported", evidence: [{ outcome: "rejected", detail: "x" }] };
+    assert.equal(
+      placeboRefused([other, rejected]),
+      "libplacebo's tone map was rejected by its probe, ffmpeg failing rather than a GPU missing (tonemap.qsv.placebo:pq: Error initializing filters)",
+    );
+    assert.equal(placeboRefused([noGpu, other]), undefined);
+    assert.equal(placeboRefused([{ ...rejected, status: "verified" }]), undefined);
+  });
+
   test("the first run's command sets every field the service's HlsCommand declares, as a session's first run does", async () => {
     const declared = readFileSync(join(repo, "apps/media/src/playback/transcode-command.ts"), "utf8");
     const block = /^export interface HlsCommand \{\n([\s\S]*?)\n\}/m.exec(declared)?.[1] ?? "";

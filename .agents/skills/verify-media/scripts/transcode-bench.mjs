@@ -387,7 +387,7 @@ const fixed = (value, digits) => (Number.isFinite(value) ? value.toFixed(digits)
  * One result row from a planned case and what its run and scoring measured. `measured` holds the
  * status, the clip's `duration`, the encode's own `encodeSeconds` and `cpu` ({ user, system }), the
  * `firstFragmentSeconds`, the `steadyFps`, `engines` (`engineTotals`), `frames`, `segments`,
- * `keys`, `vmaf`, `vmafScene` (at the scene's size), `ssim`, `displaced` (how many `displacedPictures`),
+ * `keys`, `vmaf`, `vmafScene` (at the scene's size), `ssim`, `displaced` (how many pictures a neighbour beats, `pairingOf`),
  * `sha`, and `sameBytes`; `plan` the
  * chain, mode, output size, and bitrate
  * cap. A row that did not run, or failed, keeps no measure. An `ok` row missing a measure fails,
@@ -539,6 +539,8 @@ const markdownTable = (header, lines) =>
 export const SUMMARY_NOTES = [
   "Means are over the SDR scenes that measured (`scenes`); `not measured` names the others, whose reasons the rows give. The HDR scene's VMAF stands apart (`HDR VMAF vs CPU tone map`): its reference is a copy of the CPU path's tone map, so on a GPU row it measures that path's tone curve against the CPU's as well as its encode.",
   "Each clip is a session's start: segments of 1, 1, 2, 2, 2 s and the rest, six keyframes in 12 s where steady playback's 4 s segments have three, so `kb/s` is a start's rate. `peak/cap` is the highest segment's rate over `-maxrate`; a 1 s segment opening with a keyframe may hold the 2 s buffer as well, up to three times the cap within the VBV.",
+  "At the table's caps the GPU paths' HDR rows sit at VMAF's ceiling: libplacebo's map scores 100.00 at 2000 kb/s, where the CPU path's own map scores 98.22, and 99.25 at half that rate, so neither the HDR column nor the HDR rows (`vs CPU tone map`) rank the paths: each compares one path before and after a change.",
+  "`video s/s` is the GPU engine's busy seconds a second of video, the median of each encode's runs; between two runs of identical bytes the medians still differed up to 2.5 times (16 of 167 GPU rows by more than 1.5 times), so it shows where a GPU spends its time and decides nothing.",
   "VMAF (vmaf_v0.6.1) and SSIM are at the output's own size against the scene scaled to it; `VMAF at scene size` scores the output scaled up to the scene's own, and moves on the fast scene where VMAF at the output's size reaches the model's ceiling: it decides a rate control change, and VMAF at the output's size stays as what the encode lost at its own size. `fps` is the encode's own pictures a second, `steady fps` those after the first fragment; `first s` includes the program's start-up, given per build above.",
 ];
 
@@ -572,19 +574,22 @@ export const summaryMarkdown = (rows) =>
 /** Every row as a Markdown table, one line per encode, with its chain and mode. */
 export const rowsMarkdown = (rows) =>
   markdownTable(
-    ["build", "path", "codec", "size", "scene", "status", "chain", "mode", "VMAF", "p5", "SSIM", "kb/s", "peak/cap", "keys", "first s", "fps", "steady fps", "CPU s/s", "video s/s"],
+    ["build", "path", "codec", "size", "scene", "status", "chain", "mode", "VMAF", "p5", "VMAF at scene size", "SSIM", "displaced", "kb/s", "peak/cap", "keys", "first s", "fps", "steady fps", "CPU s/s", "video s/s"],
     rows.map((row) => [
       row.build,
       row.path,
       row.codec,
       row.size,
-      row.scene,
+      // An HDR scene's VMAF is against the CPU path's tone map, not a ranking of paths (`SUMMARY_NOTES`).
+      isHdr(row.scene) ? `${row.scene} (vs CPU tone map)` : row.scene,
       row.status,
       row.chain,
       row.mode,
       row.vmaf,
       row.vmaf_p5,
+      row.vmaf_scene,
       row.ssim,
+      row.displaced,
       row.avg_kbps,
       row.peak_cap,
       row.keys,
@@ -685,13 +690,27 @@ const userDrivers = (environment) =>
     .toSorted();
 
 /**
+ * The first picture's time in ffprobe's `frame=pts_time` CSV, whose line for a frame carrying side
+ * data ends in a comma (`0.083000,`).
+ */
+export const firstPictureTime = (csv) => Number(csv.split("\n")[0].split(",")[0]);
+
+/** Each GPU a run opened, by its PCI id and the kernel driver bound to it. */
+const gpuDevices = (environment) =>
+  Object.entries(environment.devices ?? {})
+    .flatMap(([where, found]) => (found.devices ?? []).map((device) => `${where} ${device.node}: ${device.pci} ${device.kernelDriver}`))
+    .toSorted();
+
+/**
  * Why two runs' figures cannot stand side by side, from their recorded environments: a scene cut
  * to other pictures, or to another file of them (its first time and bytes are the cut's own, and
- * the keyframes and bitrate follow them), a build of another version or image, another scorer or model, another CPU or
- * another count of CPUs the run could use, another kernel, another GPU user driver, another
- * library, another `--repeat`, or another revision of this tool. Empty when they can.
+ * the keyframes and bitrate follow them), a build of another version or image, another scorer,
+ * model, or scorer build, another CPU or another count of CPUs the run could use, another kernel,
+ * another GPU or its kernel or user driver, another library, another `--repeat`, another revision
+ * of this tool, or a run made with uncommitted changes to this tool unless `dirty` allows it.
+ * Empty when they can.
  */
-export const incomparable = (before, after) => {
+export const incomparable = (before, after, { dirty = false } = {}) => {
   const problems = [];
   const scenes = new Map((before.scenes ?? []).map((scene) => [scene.id, scene]));
   for (const scene of after.scenes ?? []) {
@@ -723,8 +742,27 @@ export const incomparable = (before, after) => {
   differs("another library", (environment) => environment.library);
   differs("another --repeat", (environment) => environment.repeat);
   differs("another revision of this tool", (environment) => environment.tool?.revision);
+  differs("another scorer build", (environment) => environment.scorer?.ffmpeg);
+  differs("another GPU or kernel driver", gpuDevices);
+  const edited = [before.tool?.dirty === true ? "the first" : "", after.tool?.dirty === true ? "the second" : ""].filter(Boolean);
+  if (!dirty && edited.length > 0) {
+    problems.push(`${edited.length === 2 ? "both runs" : `${edited[0]} run`} used this tool with uncommitted changes (--allow-dirty sets them side by side anyway)`);
+  }
   return problems;
 };
+
+/**
+ * What two runs differ in that moves figures without making them incomparable, said above their
+ * comparison: a build's Mesa shader cache cold in one run and warm in the other, which moves
+ * `first s` on its GPU paths.
+ */
+export const compareNotes = (before, after) =>
+  Object.entries(after.builds ?? {}).flatMap(([build, now]) => {
+    const old = before.builds?.[build];
+    if (old === undefined || (old.shaderCacheFiles > 0) === (now.shaderCacheFiles > 0)) return [];
+    const state = (files) => (files > 0 ? `warm (${files} files)` : "cold");
+    return [`build ${build}'s Mesa shader cache was ${state(old.shaderCacheFiles)} in the first run and ${state(now.shaderCacheFiles)} in the second: \`first s\` on its GPU paths moves with it.`];
+  });
 
 /** Rows of `after` whose bytes differ from the same encode in `before` (`bytes_sha`). */
 export const changedEncodes = (beforeRows, afterRows) => {

@@ -61,14 +61,19 @@ const sha256 = (text) => createHash("sha256").update(text).digest("hex");
 // ------------------------------------------------------------------------------------------ compare
 
 if (process.argv[2] === "compare") {
-  const { values, positionals } = parseArgs({ args: process.argv.slice(3), allowPositionals: true, options: { out: { type: "string" } } });
+  const { values, positionals } = parseArgs({
+    args: process.argv.slice(3),
+    allowPositionals: true,
+    options: { out: { type: "string" }, "allow-dirty": { type: "boolean", default: false } },
+  });
   const folder = (name) => (existsSync(join(name, "results.json")) ? name : join(values.out ?? ".", name));
   const [before, after] = positionals.map((name) => JSON.parse(readFileSync(join(folder(name), "results.json"), "utf8")));
   if (before === undefined || after === undefined) fail("compare needs two result folders or labels");
-  const problems = Bench.incomparable(before.environment, after.environment);
+  const problems = Bench.incomparable(before.environment, after.environment, { dirty: values["allow-dirty"] });
   if (problems.length > 0) fail(`these runs do not compare:\n${problems.map((problem) => `- ${problem}`).join("\n")}`);
   const changed = Bench.changedEncodes(before.rows, after.rows);
-  process.stdout.write(`${Bench.compareMarkdown(before.rows, after.rows)}\n\n${changed.length} of ${after.rows.length} encodes changed bytes.\n`);
+  const notes = Bench.compareNotes(before.environment, after.environment).map((note) => `${note}\n\n`).join("");
+  process.stdout.write(`${notes}${Bench.compareMarkdown(before.rows, after.rows)}\n\n${changed.length} of ${after.rows.length} encodes changed bytes.\n`);
   process.exit(0);
 }
 
@@ -440,8 +445,8 @@ const clipsOf = () => {
         .trim()
         .split(",")
         .map(Number);
-      const firstTime = Number(
-        run(ffprobe9, ["-v", "error", "-select_streams", "v:0", "-read_intervals", "%+#16", "-show_entries", "frame=pts_time", "-of", "csv=p=0", clip]).split("\n")[0],
+      const firstTime = Bench.firstPictureTime(
+        run(ffprobe9, ["-v", "error", "-select_streams", "v:0", "-read_intervals", "%+#16", "-show_entries", "frame=pts_time", "-of", "csv=p=0", clip]),
       );
       const decoded = spawnSync(ffmpeg9Tool, ["-v", "error", "-i", clip, "-map", "0:v:0", "-f", "null", "-"], { encoding: "utf8" });
       if (decoded.status !== 0 || decoded.stderr.trim() !== "") throw new Error(`the clip does not decode cleanly: ${decoded.stderr.trim().split("\n")[0]}`);
@@ -742,7 +747,7 @@ const scorer = (args, seconds) =>
 /**
  * VMAF and SSIM of an output against its scene through the scorer's graph (`scoreGraph`: both
  * restamped by place on one time base), then each picture's SSIM against the scene picture either
- * side: how many pictures one of those beats (`displacedPictures`), and the most in a row. Each pass may take 60 s and
+ * side, and how those pair (`pairingOf`). Each pass may take 60 s and
  * ten times the clip.
  */
 const score = async (testCase, plan, clip) => {
@@ -778,33 +783,19 @@ const score = async (testCase, plan, clip) => {
   await scorer(["-i", output, "-i", clip.path, "-filter_complex", atScene, "-map", "[v]", "-map", "[s]", "-f", "null", "-"], limit);
   const ssimOf = (shift) => Bench.parseSsim(readFileSync(ssimLog(shift), "utf8"));
   const [at, sceneBefore, sceneAfter] = [ssimOf(0), ssimOf(1), ssimOf(-1)];
-  const displaced =
+  const pairing =
     at === undefined || sceneBefore === undefined || sceneAfter === undefined
       ? undefined
-      : Clips.displacedPictures({ at: at.values, sceneBefore: sceneBefore.values, sceneAfter: sceneAfter.values });
+      : Clips.pairingOf({ at: at.values, sceneBefore: sceneBefore.values, sceneAfter: sceneAfter.values });
   const result = {
     vmaf: Bench.parseVmaf(readFileSync(vmafLog, "utf8")),
     vmafScene: Bench.parseVmaf(readFileSync(sceneLog, "utf8")),
     ssim: at === undefined ? undefined : { mean: at.mean, frames: at.frames },
-    displaced: displaced?.length,
-    displacedRun: displaced === undefined ? undefined : Clips.longestRun(displaced),
+    pairing,
+    displaced: pairing?.displaced,
   };
   if (!flags.keep) for (const file of [output, vmafLog, sceneLog, ssimLog(-1), ssimLog(0), ssimLog(1)]) rmSync(file, { force: true });
   return result;
-};
-
-/** The status a scored row takes: `ok`, unless a count or the pairing says otherwise. */
-const scoredStatus = (entry, scores, clip) => {
-  const { vmaf, ssim, displaced, displacedRun } = scores;
-  if (vmaf === undefined) return "failed: VMAF measured no frames";
-  if (ssim === undefined || displaced === undefined || displacedRun === undefined) return "failed: SSIM measured no frames";
-  if (entry.frames !== clip.pictures) return `failed: the output holds ${entry.frames} pictures of the scene's ${clip.pictures}`;
-  if (vmaf.frames !== entry.frames) return `failed: VMAF compared ${vmaf.frames} pictures of ${entry.frames}`;
-  if (ssim.frames !== entry.frames) return `failed: SSIM compared ${ssim.frames} pictures of ${entry.frames}`;
-  if (!Clips.pairedInPlace(displacedRun, entry.frames)) {
-    return `failed: pictures met a neighbour: ${displacedRun} in a row (${displaced} of ${entry.frames} in all) score higher against the scene picture before or after their own`;
-  }
-  return "ok";
 };
 
 const pool = async (items, jobs, work) => {
@@ -937,7 +928,7 @@ await pool(
     const clip = clips[testCase.scene];
     try {
       const scores = await score(testCase, plans.get(id), clip);
-      measured.set(id, { ...entry, ...scores, status: scoredStatus(entry, scores, clip) });
+      measured.set(id, { ...entry, ...scores, status: Clips.scoredStatus(entry, scores, clip) });
     } catch (error) {
       measured.set(id, { ...entry, status: `failed: ${error.message}` });
     }

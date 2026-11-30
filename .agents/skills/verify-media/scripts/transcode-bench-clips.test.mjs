@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { closeSync, existsSync, mkdtempSync, openSync, readFileSync, readSync, rmSync, writeSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
@@ -9,12 +9,13 @@ import {
   cutArgs,
   cutPlan,
   firstDifference,
-  displacedPictures,
-  longestRun,
+  NOISE_MARGIN,
   pairedInPlace,
+  pairingOf,
   parseCutPackets,
   parseHashes,
   pictureHashArgs,
+  scoredStatus,
   scoreGraph,
 } from "./transcode-bench-clips.mjs";
 import { parseSsim, parseVmaf } from "./transcode-bench.mjs";
@@ -204,50 +205,120 @@ describe("scoring an output", () => {
     assert.ok(atScene.mean < own.mean - 10, `${String(atScene.mean)} at the scene's size against ${String(own.mean)} at its own`);
   });
 
-  // A scene as long as the benchmark's (256 pictures at 24 fps, 10.667 s) whose every picture
-  // differs from the next, encoded in place and with one picture dropped at a quarter, half and
-  // three quarters of the way and the last repeated: every picture after the drop is displaced.
-  const displacedIn = (output, scene) => {
+  // A scene as long as the benchmark's (256 pictures at 24 fps, 10.667 s), encoded with its pictures
+  // in place or reordered, its pairing read as a run reads it and its VMAF beside it.
+  const pairingIn = (output, scene) => {
     const values = (shift) => {
       const log = join(dir, `ssim-${shift}.txt`);
-      const graph = scoreGraph({ width: 160, height: 90, hdr: false, rate: 24, ssimLog: log, shift, frames: shift === 0 ? undefined : 255 });
-      const result = ffmpeg("-i", output, "-i", scene, "-filter_complex", graph, "-map", "[s]", "-f", "null", "-");
+      const vmafLog = shift === 0 ? join(dir, "vmaf-pairing.json") : undefined;
+      const graph = scoreGraph({ width: 160, height: 90, hdr: false, rate: 24, vmafLog, ssimLog: log, shift, frames: shift === 0 ? undefined : 255 });
+      const result = ffmpeg("-i", output, "-i", scene, "-filter_complex", graph, ...(shift === 0 ? ["-map", "[v]"] : []), "-map", "[s]", "-f", "null", "-");
       assert.equal(result.status, 0, result.stderr);
       return parseSsim(readFileSync(log, "utf8")).values;
     };
-    return displacedPictures({ at: values(0), sceneBefore: values(1), sceneAfter: values(-1) });
+    const pairing = pairingOf({ at: values(0), sceneBefore: values(1), sceneAfter: values(-1) });
+    return { pairing, vmaf: parseVmaf(readFileSync(join(dir, "vmaf-pairing.json"), "utf8")) };
+  };
+
+  /** `scene` encoded with its pictures in `order` (each the scene's picture shown there). */
+  const reordered = (scene, name, order) => {
+    const raw = join(dir, `${name}.yuv`);
+    const moved = join(dir, `${name}-moved.yuv`);
+    assert.equal(ffmpeg("-i", scene, "-f", "rawvideo", "-pix_fmt", "yuv420p", "-y", raw).status, 0);
+    const bytes = 160 * 90 * 1.5;
+    const [from, to] = [openSync(raw, "r"), openSync(moved, "w")];
+    const picture = Buffer.alloc(bytes);
+    for (const index of order) {
+      readSync(from, picture, 0, bytes, index * bytes);
+      writeSync(to, picture);
+    }
+    closeSync(from);
+    closeSync(to);
+    const output = join(dir, `${name}.mp4`);
+    const encodedMoved = ffmpeg("-f", "rawvideo", "-pix_fmt", "yuv420p", "-s", "160x90", "-framerate", "24", "-i", moved, "-c:v", "libx264", "-crf", "8", "-pix_fmt", "yuv420p", "-y", output);
+    assert.equal(encodedMoved.status, 0, encodedMoved.stderr);
+    rmSync(raw);
+    rmSync(moved);
+    return output;
+  };
+
+  const inPlace = Array.from({ length: 256 }, (_, index) => index);
+  /** A picture dropped and the next repeated `length` pictures on, every `every` pictures, as a rate conversion does. */
+  const periodic = (every, length) => inPlace.map((index) => (index % every >= every / 2 && index % every < every / 2 + length ? Math.min(index + 1, 255) : index));
+
+  const moving = () => {
+    const scene = join(dir, "long-scene.mkv");
+    if (!existsSync(scene)) assert.equal(ffmpeg("-f", "lavfi", "-i", "testsrc2=s=160x90:r=24,trim=end_frame=256", "-c:v", "ffv1", "-y", scene).status, 0);
+    return scene;
   };
 
   test("an encode in place has no picture a neighbour beats, and passes the pairing", () => {
-    const scene = join(dir, "long-scene.mkv");
-    assert.equal(ffmpeg("-f", "lavfi", "-i", "testsrc2=s=160x90:r=24,trim=end_frame=256", "-c:v", "ffv1", "-y", scene).status, 0);
-    const aligned = encoded(scene, "long-aligned.mp4", []);
-    assert.deepEqual(displacedIn(aligned, scene), []);
-    assert.equal(pairedInPlace(longestRun([]), 256), true);
+    const { pairing } = pairingIn(reordered(moving(), "long-aligned", inPlace), moving());
+    assert.deepEqual([pairing.displaced, pairing.strayed], [0, 0]);
+    assert.equal(pairedInPlace(pairing, 256), true);
   });
 
   for (const dropped of [64, 128, 192]) {
     test(`a picture dropped at ${String(dropped)} of 256 and the last repeated displaces every picture after it, which fails the pairing`, () => {
-      const scene = join(dir, "long-scene.mkv");
-      if (!existsSync(scene)) assert.equal(ffmpeg("-f", "lavfi", "-i", "testsrc2=s=160x90:r=24,trim=end_frame=256", "-c:v", "ffv1", "-y", scene).status, 0);
-      const slipped = join(dir, `long-slipped-${String(dropped)}.mp4`);
-      const graph = `select='not(eq(n,${String(dropped)}))',setpts=N/(24*TB),tpad=stop=1:stop_mode=clone`;
-      assert.equal(ffmpeg("-i", scene, "-vf", graph, "-c:v", "libx264", "-crf", "8", "-pix_fmt", "yuv420p", "-y", slipped).status, 0);
-      const displaced = displacedIn(slipped, scene);
-      // The pictures from the drop to the last, which repeats the one before it, less the last: one run.
-      assert.ok(Math.abs(displaced.length - (256 - dropped - 1)) <= 1, `${String(displaced.length)} displaced`);
-      assert.equal(longestRun(displaced), displaced.length);
-      assert.equal(pairedInPlace(longestRun(displaced), 256), false);
+      const order = [...inPlace.filter((index) => index !== dropped), 255];
+      const { pairing } = pairingIn(reordered(moving(), `long-slipped-${String(dropped)}`, order), moving());
+      // The pictures from the drop to the last, which repeats the one before it, less the last.
+      assert.ok(Math.abs(pairing.displaced - (256 - dropped - 1)) <= 1, JSON.stringify(pairing));
+      assert.ok(pairing.strayed > 0 && pairing.widest > NOISE_MARGIN, JSON.stringify(pairing));
+      assert.equal(pairedInPlace(pairing, 256), false);
     });
   }
 
-  test("pictures a neighbour beats here and there pair in place, however many; more in a row than the allowance do not", () => {
-    // x265 on the still scene at 480 lines: 11 of 256 displaced, none beside another.
-    const scattered = [25, 53, 69, 93, 105, 149, 153, 161, 165, 209, 233];
-    assert.equal(longestRun(scattered), 1);
-    assert.equal(pairedInPlace(longestRun(scattered), 256), true);
-    assert.equal(longestRun([3, 10, 11, 12, 13, 14, 20]), 5);
-    assert.equal(pairedInPlace(5, 256), true);
-    assert.equal(pairedInPlace(longestRun([3, 10, 11, 12, 13, 14, 15, 20]), 256), false);
+  for (const [every, length] of [[24, 1], [24, 5]]) {
+    test(`a ${String(length)}-picture slip every ${String(every)} pictures of a moving scene fails the pairing, however short each slip`, () => {
+      const { pairing, vmaf } = pairingIn(reordered(moving(), `periodic-${String(length)}`, periodic(every, length)), moving());
+      assert.ok(pairing.strayed >= (256 / every) * length - length, JSON.stringify(pairing));
+      assert.equal(pairedInPlace(pairing, 256), false);
+      // The pictures out of place score low, however few they are.
+      assert.ok(vmaf.min < 90, JSON.stringify(vmaf));
+    });
+  }
+
+  test("slips of 1 and 5 pictures every 24 of a still scene, whose pictures are alike, pair in place and cost no VMAF", () => {
+    const scene = join(dir, "still-scene.mkv");
+    assert.equal(ffmpeg("-f", "lavfi", "-i", "gradients=s=160x90:r=24:speed=0:seed=1,noise=alls=20:allf=p,trim=end_frame=256", "-c:v", "ffv1", "-y", scene).status, 0);
+    const still = pairingIn(reordered(scene, "still-aligned", inPlace), scene);
+    for (const length of [1, 5]) {
+      const { pairing, vmaf } = pairingIn(reordered(scene, `still-periodic-${String(length)}`, periodic(24, length)), scene);
+      assert.equal(pairedInPlace(pairing, 256), true, JSON.stringify(pairing));
+      assert.ok(Math.abs(vmaf.mean - still.vmaf.mean) < 0.5, `${String(vmaf.mean)} against ${String(still.vmaf.mean)} in place`);
+    }
+  });
+});
+
+describe("the pairing rule", () => {
+  test("reads a picture beaten by the scene picture before it as well as by the one after", () => {
+    // Output picture 1 matches scene picture 0 better than its own (sceneBefore's line 0).
+    assert.deepEqual(pairingOf({ at: [0.9, 0.9, 0.9], sceneBefore: [0.95, 0.5], sceneAfter: [0.5, 0.5, -1] }), { displaced: 1, strayed: 1, widest: 0.04999999999999993 });
+    // Output picture 0 matches scene picture 1 better (sceneAfter's line 0).
+    assert.equal(pairingOf({ at: [0.9, 0.9], sceneBefore: [0.5], sceneAfter: [0.91, -1] }).strayed, 1);
+  });
+
+  test("lets noise beat pictures here and there, up to 5 % of them, but no picture beaten by more than noise", () => {
+    // The still scene's noise: single pictures beaten by up to 0.0016, 11 of 256 (x265 at 480 lines).
+    assert.equal(pairedInPlace({ displaced: 11, strayed: 0 }, 256), true);
+    assert.equal(pairedInPlace({ displaced: 12, strayed: 0 }, 256), true);
+    assert.equal(pairedInPlace({ displaced: 13, strayed: 0 }, 256), false);
+    assert.equal(pairedInPlace({ displaced: 1, strayed: 1 }, 256), false);
+  });
+
+  test("fails a row whose output holds another count of pictures, or whose passes compared another count, before its pairing", () => {
+    const vmaf = { mean: 99, p5: 98, min: 97, frames: 96 };
+    const ssim = { mean: 0.99, frames: 96 };
+    const pairing = { displaced: 0, strayed: 0, widest: 0 };
+    assert.equal(scoredStatus({ frames: 96 }, { vmaf, ssim, pairing }, { pictures: 96 }), "ok");
+    assert.equal(scoredStatus({ frames: 95 }, { vmaf, ssim, pairing }, { pictures: 96 }), "failed: the output holds 95 pictures of the scene's 96");
+    assert.equal(scoredStatus({ frames: 96 }, { vmaf: { ...vmaf, frames: 90 }, ssim, pairing }, { pictures: 96 }), "failed: VMAF compared 90 pictures of 96");
+    assert.equal(scoredStatus({ frames: 96 }, { vmaf, ssim: { ...ssim, frames: 90 }, pairing }, { pictures: 96 }), "failed: SSIM compared 90 pictures of 96");
+    assert.equal(scoredStatus({ frames: 96 }, { vmaf: undefined, ssim, pairing }, { pictures: 96 }), "failed: VMAF measured no frames");
+    assert.equal(
+      scoredStatus({ frames: 96 }, { vmaf, ssim, pairing: { displaced: 4, strayed: 4, widest: 0.31 } }, { pictures: 96 }),
+      "failed: pictures met a neighbour: 4 beaten by more than noise (by up to 0.310 SSIM), 4 of 96 beaten at all",
+    );
   });
 });

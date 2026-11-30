@@ -226,7 +226,9 @@ from a checkout, runs the service's ffmpeg arguments on this machine, and scores
   5 ms (the last 5 ms are not counted); a GPU row whose counters were never read fails, and on the
   xe driver, which counts cycles, the engine columns stay empty. One reading of a row repeats to
   within a factor of two (of the published run's 60 GPU rows run twice with the same bytes, 5
-  differ by more than half), so engine time is compared over `--repeat 3`'s medians.
+  differ by more than half), and even `--repeat 3`'s medians differed up to 2.5 times between two
+  runs of identical bytes (16 of 167 GPU rows by more than 1.5 times): engine time shows where a GPU
+  spends its time and decides nothing.
 - **The scenes.** Five stretches of the demo library (`SCENES` in `scripts/transcode-bench.mjs`),
   each from a keyframe to the keyframe nearest 12 s on (10.7 to 12.4 s), cut by stream copy so
   each encoder reads the source's own codec and a GPU path decodes it on the device, in the
@@ -271,13 +273,16 @@ from a checkout, runs the service's ffmpeg arguments on this machine, and scores
   encode lost at its own size, which alone cannot show what a lower rate costs the hardest scene. Both are put on one
   time base and restamped by place (`scoreGraph`): stamped on their own time bases, the two round
   the same place to different ticks, and libvmaf and ssim, which pair by time, compare some
-  pictures with a neighbour. The pairing is then checked picture by picture: a picture whose SSIM
-  against the scene picture before or after it beats its SSIM in place is displaced
-  (`displacedPictures`; the `displaced` column counts them), and a row with more than 2 % of its
-  pictures displaced in a row fails. A slip of one picture, or a picture dropped and another
-  repeated, displaces every picture after it in one run, so one in a clip's first 98 % fails. In
-  place a neighbour wins only here and there, by noise, where pictures are alike: on the still scene
-  at 480 lines x265 lost 8 to 11 of 256 pictures and SVT-AV1 5 to 9, never two in a row. `vmaf_v0.6.1` is VMAF's default model, trained for a 1080p screen viewed at three picture
+  pictures with a neighbour. The pairing is then checked picture by picture (`pairingOf`): a picture
+  whose SSIM against the scene picture before or after it beats its SSIM in place is displaced (the
+  `displaced` column counts them), and a row fails where any picture is beaten by more than 0.002
+  or more than 5 % of its pictures are beaten at all. A picture dropped and another repeated
+  displaces every picture between the two, however often it happens, as a rate conversion that
+  drops and repeats does. In place no picture of a moving scene is beaten at all, and every slip
+  there, down to one picture slipped or two swapped, beats a picture by 0.014 or more; on the still
+  scene, where neighbouring pictures are alike, x264, x265 and SVT-AV1 at 480 lines lose up to 11 of
+  256 single pictures to a neighbour by up to 0.0016, and slips repeated there beat 11 to 61. A
+  single short slip of the still scene may pass, and moves VMAF by 0.03 at most. `vmaf_v0.6.1` is VMAF's default model, trained for a 1080p screen viewed at three picture
   heights; its `neg` variant discounts sharpening, and no chain here sharpens. The HDR scene's
   reference is mapped to SDR as the CPU path maps it (Hable, through zscale), so a GPU path whose
   tone map is libplacebo or Intel's also pays for its curve: the summary keeps that scene out of
@@ -313,11 +318,13 @@ from a checkout, runs the service's ffmpeg arguments on this machine, and scores
 - **Before and after.** `$S transcode-bench --source origin/main --label before`, then
   `$S transcode-bench --label after` from the change's checkout, then
   `$S transcode-bench compare before after`. It refuses runs whose scenes hold other pictures or
-  are other files of them, or whose builds, scorer, CPU, CPUs the run could use or quota, kernel,
-  GPU user driver, library, `--repeat`, or revision of this tool differ; otherwise it prints one
-  line per build, path, codec, and size with both runs' means over the scenes both measured, the
-  scenes either left out, any chain, mode, output size, or bitrate cap that changed, and how many
-  encodes changed bytes.
+  are other files of them, or whose builds, scorer or its build, CPU, CPUs the run could use or
+  quota, kernel, GPU or its kernel or user driver, library, `--repeat`, or revision of this tool
+  differ, and a run made with uncommitted changes to this tool unless `--allow-dirty` is given,
+  naming which side; otherwise it says first where a build's Mesa shader cache was cold in one run
+  and warm in the other (`first s` on its GPU paths moves with it), then prints one line per build,
+  path, codec, and size with both runs' means over the scenes both measured, the scenes either left
+  out, any chain, mode, output size, or bitrate cap that changed, and how many encodes changed bytes.
 
 ## Gotchas
 

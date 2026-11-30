@@ -185,34 +185,62 @@ export const scoreGraph = ({ width, height, hdr, rate, vmafLog, ssimLog, shift =
 };
 
 /**
- * The indexes, in order, of an output's pictures that score higher against a neighbouring scene
- * picture than against their own, from the SSIM of each picture: `at` in place; `sceneBefore` from
- * the pass that drops the output's first picture (its line k sets output picture k + 1 against
- * scene picture k); `sceneAfter` from the pass that drops the scene's first (its line k sets output
- * picture k against scene picture k + 1). A slip of one picture, or a picture dropped and another
- * repeated, displaces every picture after it, in one run.
+ * How far the better of its neighbouring scene pictures beats each of an output's pictures on SSIM
+ * (positive where a neighbour scores higher than the picture's own), from the SSIM of each
+ * picture: `at` in place; `sceneBefore` from the pass that drops the output's first picture (its
+ * line k sets output picture k + 1 against scene picture k); `sceneAfter` from the pass that drops
+ * the scene's first (its line k sets output picture k against scene picture k + 1). A picture
+ * dropped and another repeated displaces every picture between the two.
  */
-export const displacedPictures = ({ at, sceneBefore, sceneAfter }) =>
-  at.flatMap((own, index) => (Math.max(sceneBefore[index - 1] ?? -1, sceneAfter[index] ?? -1) > own ? [index] : []));
+export const neighbourMargins = ({ at, sceneBefore, sceneAfter }) =>
+  at.map((own, index) => Math.max(sceneBefore[index - 1] ?? -1, sceneAfter[index] ?? -1) - own);
 
-/** The most consecutive pictures among `indexes` (in order), 0 when there are none. */
-export const longestRun = (indexes) => {
-  let longest = 0;
-  let run = 0;
-  for (const [position, index] of indexes.entries()) {
-    run = position > 0 && index === indexes[position - 1] + 1 ? run + 1 : 1;
-    longest = Math.max(longest, run);
-  }
-  return longest;
+/**
+ * The SSIM by which a neighbour may beat a picture in place: on the still scene, where neighbouring
+ * pictures are alike, x264, x265 and SVT-AV1 at 480 lines lose single pictures to a neighbour by up
+ * to 0.0016; on the moving scenes none is beaten at all, and every slip there, down to one picture
+ * slipped or two swapped, beats a picture by 0.014 or more.
+ */
+export const NOISE_MARGIN = 0.002;
+
+/**
+ * The share of an output's pictures a neighbour may beat at all while it pairs in place: the still
+ * scene's noise beats up to 11 of 256 (4.3 %), and slips repeated there beat 11 to 61.
+ */
+export const DISPLACED_SHARE = 0.05;
+
+/**
+ * How an output's pictures pair with the scene's (`neighbourMargins`): how many a neighbour beats
+ * (`displaced`), how many by more than noise (`strayed`), and by how much at most (`widest`).
+ */
+export const pairingOf = (ssims) => {
+  const margins = neighbourMargins(ssims);
+  return {
+    displaced: margins.filter((margin) => margin > 0).length,
+    strayed: margins.filter((margin) => margin > NOISE_MARGIN).length,
+    widest: Math.max(0, ...margins),
+  };
 };
 
 /**
- * The most pictures in a row a neighbour may beat while an output still counts as paired in place:
- * 2 % of its pictures. A slip anywhere in a clip's first 98 % displaces more, in one run. In place a
- * neighbour wins only here and there, by noise, where pictures are alike: on the still scene at 480
- * lines x265 lost 8 to 11 of 256 pictures and SVT-AV1 5 to 9, never two in a row.
+ * Whether an output of `pictures` with `pairing` is paired in place: no picture beaten by more
+ * than noise, and no more than `DISPLACED_SHARE` of them beaten at all.
  */
-export const DISPLACED_ALLOWANCE = 0.02;
+export const pairedInPlace = ({ displaced, strayed }, pictures) => strayed === 0 && displaced <= DISPLACED_SHARE * pictures;
 
-/** Whether an output whose most displaced pictures in a row are `run` of `pictures` is paired in place. */
-export const pairedInPlace = (run, pictures) => run <= DISPLACED_ALLOWANCE * pictures;
+/**
+ * The status a scored row takes: `ok`, unless VMAF or SSIM measured nothing, the output holds
+ * another count of pictures than the scene (`frames` of the clip's `pictures`), a pass compared
+ * another count, or its pictures do not pair in place (`pairedInPlace`).
+ */
+export const scoredStatus = ({ frames }, { vmaf, ssim, pairing }, { pictures }) => {
+  if (vmaf === undefined) return "failed: VMAF measured no frames";
+  if (ssim === undefined || pairing === undefined) return "failed: SSIM measured no frames";
+  if (frames !== pictures) return `failed: the output holds ${frames} pictures of the scene's ${pictures}`;
+  if (vmaf.frames !== frames) return `failed: VMAF compared ${vmaf.frames} pictures of ${frames}`;
+  if (ssim.frames !== frames) return `failed: SSIM compared ${ssim.frames} pictures of ${frames}`;
+  if (!pairedInPlace(pairing, frames)) {
+    return `failed: pictures met a neighbour: ${pairing.strayed} beaten by more than noise (by up to ${pairing.widest.toFixed(3)} SSIM), ${pairing.displaced} of ${frames} beaten at all`;
+  }
+  return "ok";
+};

@@ -21,11 +21,11 @@ before(() => {
   dir = mkdtempSync(join(tmpdir(), "transcode-bench-run-"));
   mkdirSync(join(dir, "library", "Movies"), { recursive: true });
   const made = spawnSync("ffmpeg", [
-    "-hide_banner", "-nostdin", "-v", "error", "-f", "lavfi", "-i", "testsrc2=s=640x360:r=24:duration=8", "-c:v", "libx264", "-preset", "ultrafast",
+    "-hide_banner", "-nostdin", "-v", "error", "-f", "lavfi", "-i", "testsrc2=s=1280x720:r=24:duration=8", "-c:v", "libx264", "-preset", "ultrafast",
     "-bf", "2", "-x264-params", "keyint=24:min-keyint=24:scenecut=0", "-pix_fmt", "yuv420p", join(dir, "library", "Movies", "made.mp4"),
   ]);
   assert.equal(made.status, 0);
-  const scene = { file: "Movies/made.mp4", duration: 4, height: 360, hdr: false, why: "a made test pattern" };
+  const scene = { file: "Movies/made.mp4", duration: 4, height: 720, hdr: false, why: "a made test pattern" };
   writeFileSync(join(dir, "scenes.json"), JSON.stringify([{ ...scene, id: "made", start: 2 }, { ...scene, id: "between", start: 2.5, duration: 2 }]));
   result = bench([
     "--root", repo, "--out", join(dir, "out"), "--work", join(dir, "work"), "--cache", join(dir, "cache"), "--label", "made",
@@ -44,6 +44,8 @@ describe("a run from cut to table", () => {
     assert.equal(row.chain, "decode.cpu scale.cpu encode.cpu.h264");
     assert.deepEqual([row.seconds, row.frames, row.keys], ["4.000", "96", "3/3"]);
     assert.ok(Number(row.vmaf) > 90 && Number(row.ssim) > 0.98, JSON.stringify(row));
+    // Scored at the scene's own 720 lines, the 480-line output loses what that size lost.
+    assert.ok(Number(row.vmaf_scene) < Number(row.vmaf) - 1, `${row.vmaf_scene} at the scene's size against ${row.vmaf} at its own`);
     for (const column of ["first_s", "fps", "steady_fps", "cpu_s", "avg_kbps", "peak_cap", "bytes_sha"]) assert.notEqual(row[column], "", column);
     assert.equal(row.gpu_video_s, "");
   });
@@ -69,16 +71,29 @@ describe("a run from cut to table", () => {
   });
 
   test("compare sets a run beside one that measured the same pictures with the same tools, and refuses another", () => {
-    const same = bench(["compare", join(dir, "out", "made"), join(dir, "out", "made")]);
+    // Copies of the run with the tool's state set, as the working tree's may be either.
+    const results = JSON.parse(readFileSync(join(dir, "out", "made", "results.json"), "utf8"));
+    const copy = (name, change) => {
+      const changed = structuredClone(results);
+      changed.environment.tool.dirty = false;
+      change(changed);
+      mkdirSync(join(dir, "out", name), { recursive: true });
+      writeFileSync(join(dir, "out", name, "results.json"), JSON.stringify(changed));
+      return join(dir, "out", name);
+    };
+    const clean = copy("clean", () => {});
+    const same = bench(["compare", clean, clean]);
     assert.equal(same.status, 0, same.stderr);
     assert.match(same.stdout, /\| 9 \| cpu \| h264 \| 480 \| 1 \|/);
-    const results = JSON.parse(readFileSync(join(dir, "out", "made", "results.json"), "utf8"));
-    results.environment.scenes[0].pictureSha = "0".repeat(64);
-    mkdirSync(join(dir, "out", "other"), { recursive: true });
-    writeFileSync(join(dir, "out", "other", "results.json"), JSON.stringify(results));
-    const other = bench(["compare", join(dir, "out", "made"), join(dir, "out", "other")]);
+    const other = bench(["compare", clean, copy("other", (changed) => { changed.environment.scenes[0].pictureSha = "0".repeat(64); })]);
     assert.equal(other.status, 1);
     assert.match(other.stderr, /these runs do not compare:\n- scene made holds other pictures/);
+    // A run made with uncommitted changes to this tool is refused, naming its side, unless asked.
+    const edited = copy("edited", (changed) => { changed.environment.tool.dirty = true; });
+    const refused = bench(["compare", clean, edited]);
+    assert.equal(refused.status, 1);
+    assert.match(refused.stderr, /- the second run used this tool with uncommitted changes/);
+    assert.equal(bench(["compare", "--allow-dirty", clean, edited]).status, 0);
   });
 
   test("a clip whose pictures are not the source's fails its scene's rows at the cut, and an encode that slips a picture fails its row at the pairing", () => {
@@ -92,7 +107,7 @@ describe("a run from cut to table", () => {
         "-hide_banner", "-nostdin", "-v", "error", "-f", "lavfi", "-i", picture, "-c:v", "libx264", "-preset", "ultrafast",
         "-bf", "2", "-x264-params", "keyint=24:min-keyint=24:scenecut=0", "-pix_fmt", "yuv420p", join(dir, name),
       ]).status;
-    assert.equal(made("tampered.mp4", "testsrc2=s=640x360:r=24:duration=8,drawbox=enable='eq(n,60)':x=0:y=0:w=64:h=64:color=red:t=fill"), 0);
+    assert.equal(made("tampered.mp4", "testsrc2=s=1280x720:r=24:duration=8,drawbox=enable='eq(n,60)':x=0:y=0:w=64:h=64:color=red:t=fill"), 0);
     writeFileSync(
       join(wrapped, "ffmpeg"),
       [
@@ -111,7 +126,7 @@ describe("a run from cut to table", () => {
     );
     writeFileSync(join(wrapped, "ffprobe"), `#!/usr/bin/env bash\nexec '${ffmpeg9}/ffprobe' "$@"\n`);
     for (const name of ["ffmpeg", "ffprobe"]) chmodSync(join(wrapped, name), 0o755);
-    const scene = { file: "Movies/made.mp4", start: 2, duration: 4, height: 360, hdr: false, why: "a made test pattern" };
+    const scene = { file: "Movies/made.mp4", start: 2, duration: 4, height: 720, hdr: false, why: "a made test pattern" };
     writeFileSync(join(dir, "guards.json"), JSON.stringify([{ ...scene, id: "tampered" }, { ...scene, id: "slipped" }]));
     const guarded = bench([
       "--root", repo, "--out", join(dir, "out"), "--work", join(dir, "work-guards"), "--cache", join(dir, "cache-guards"), "--label", "guards",
@@ -122,7 +137,7 @@ describe("a run from cut to table", () => {
     const guardRows = fromTsv(readFileSync(join(dir, "out", "guards", "results.tsv"), "utf8"));
     const status = (id) => guardRows.find((row) => row.scene === id)?.status;
     assert.match(status("tampered"), /^failed: clip: the clip's 96 pictures are not the source's 96 from 2 s: picture 12 differs$/);
-    assert.match(status("slipped"), /^failed: pictures met a neighbour: (\d+) in a row \(\1 of 96 in all\) score higher against the scene picture before or after their own$/);
+    assert.match(status("slipped"), /^failed: pictures met a neighbour: \d+ beaten by more than noise \(by up to [\d.]+ SSIM\), \d+ of 96 beaten at all$/);
   });
 
   test("counts and folders it cannot use stop it before any work", () => {
