@@ -22,6 +22,8 @@ concurrency:
 jobs:
   deploy:
     name: deploy the docs site
+    # A run started by hand from another branch or a tag deploys nothing.
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
