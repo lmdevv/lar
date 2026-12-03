@@ -53,14 +53,25 @@ version, and the albums from `ghcr.io/lmdevv/music-demo-library:v1`, one layer e
 
 `scripts/build-demo-library.sh` builds the image into the local Docker and checks that it holds
 every folder above, with the Feature Test's four versions, Sol Levante's two, every episode, and
-all 28 tracks. The Demo library workflow runs it on pull requests, and publishes the version named
-in `deploy/demo-library/image` for amd64 and arm64 when it changes on main; it refuses to publish
-while any source lacks its digest. A published version never changes: to change what goes in, set
-the new version's tag, with no digest, there and in `deploy/compose/compose.demo.yaml`
-(`scripts/check-deploy.sh` checks that they match). Once the workflow has published it, pin both
-to `<tag>@sha256:<index digest>`, from `docker buildx imagetools inspect <tag>`. Docker resolves a
-pinned reference by its digest alone, so a new tag beside the old digest still mounts the old
-version.
+all 28 tracks. The Demo library workflow runs it on pull requests, where it publishes nothing.
+Started by hand or by a push to main, it also publishes the version named in
+`deploy/demo-library/image` for amd64 and arm64. It skips a version that is already published and
+refuses one with a source that lacks its digest.
+
+A published version never changes. Main must name a version only once it is published and pinned,
+because `verify-media up` and `compose.demo.yaml` pull it as soon as main names it. To change what
+goes in:
+
+1. On the pull request, set the new version's tag, with no digest, in `deploy/demo-library/image`
+   and `deploy/compose/compose.demo.yaml`. `scripts/check-deploy.sh` checks that they match.
+2. Once the change is reviewed, publish it from the pull request's branch:
+   `gh workflow run demo-library.yml --ref <branch>`.
+3. Pin both files to `<tag>@sha256:<digest>` on the same branch. The digest is the first `Digest`
+   that `docker buildx imagetools inspect <tag>` prints, the one for both platforms.
+4. Merge. The push to main finds the version published and builds nothing.
+
+Docker resolves a pinned reference by its digest alone, so a new tag beside the old digest still
+mounts the old version.
 
 ### The HDR source
 
@@ -94,9 +105,11 @@ scripts/build-hdr-demo-library.sh --from DIR --push
 A published version is never overwritten. GitHub makes a new package private; set it to public
 once in the package's settings, so a pull with no sign-in can read it.
 
-A new version follows the same two steps as the demo library: its tag with no digest in
-`deploy/hdr-demo-library/image` and the `FROM ... AS hdr` line of `deploy/demo-library/Dockerfile`
-(`scripts/check-deploy.sh` checks that they match), then both pinned once it is published.
+A new version follows the same order as the demo library's. On the pull request, set its tag with
+no digest in `deploy/hdr-demo-library/image` and in the `FROM ... AS hdr` line of
+`deploy/demo-library/Dockerfile`. `scripts/check-deploy.sh` checks that they match. Publish it with
+the command above, then pin both. The demo library needs a new version in the same pull request,
+and the workflow publishes it only after the HDR source is pinned.
 
 ## Credits
 
