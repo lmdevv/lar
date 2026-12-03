@@ -72,6 +72,11 @@ Whatever serves the site must send the files under `/_astro/` with
 `astro preview` sends `no-cache` for every file, so a browser asks for each font, stylesheet, and
 script again on every page, which a slow link shows as a page that draws in stages.
 
+A link fetches its page when the pointer rests on it. Over HTTPS, a browser with speculation rules
+renders that page ahead and shows it at the click (`experimental.clientPrerender` in
+`astro.config.ts`). Over plain HTTP on anything but `localhost` browsers refuse that, and the
+fetch saves nothing unless the host lets the page stay fresh for a while.
+
 ## Checks for specific changes
 
 - **A new media service setting** goes in `deploy/image/rootfs/app/bin/init`, `deploy/compose`
