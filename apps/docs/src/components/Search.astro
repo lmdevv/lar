@@ -271,6 +271,7 @@ const index = `${import.meta.env.BASE_URL.replace(/\/$/u, "")}/pagefind/pagefind
       const queryNumber = this.#latestQueryNumber;
 
       this.#waiting = true;
+      this.#results.inert = true;
       this.#arrange(query);
 
       this.#timer = window.setTimeout(() => {
@@ -289,6 +290,8 @@ const index = `${import.meta.env.BASE_URL.replace(/\/$/u, "")}/pagefind/pagefind
 
     /** Replaces the found rows with `rows`, less any that repeat a page row already showing. */
     #show(rows: ReadonlyArray<SearchRow>, query: string): void {
+      this.#results.inert = false;
+
       const shown = new Set(
         [...this.#pages.querySelectorAll("a[role=option]:not([hidden])")].map((row) =>
           row.getAttribute("href"),
@@ -333,10 +336,14 @@ const index = `${import.meta.env.BASE_URL.replace(/\/$/u, "")}/pagefind/pagefind
       return element;
     }
 
-    /** The rows now showing, top to bottom. */
+    /**
+     * The rows a key or the pointer can open now, top to bottom. Rows found for an earlier query
+     * stay in view, inert, until the index answers the query now typed.
+     */
     #rows(): ReadonlyArray<HTMLElement> {
       return [...this.#list.querySelectorAll("[role=option]")].filter(
-        (row): row is HTMLElement => row instanceof HTMLElement && !row.hidden,
+        (row): row is HTMLElement =>
+          row instanceof HTMLElement && !row.hidden && row.closest("[inert]") === null,
       );
     }
 
@@ -348,6 +355,8 @@ const index = `${import.meta.env.BASE_URL.replace(/\/$/u, "")}/pagefind/pagefind
       this.#results.hidden = this.#results.querySelector("[role=option]") === null;
       this.#empty.hidden = query === "" || this.#waiting || rows.length > 0;
       this.#empty.textContent = `No results for “${query}”`;
+
+      for (const row of this.#list.querySelectorAll("[role=option]")) row.removeAttribute("id");
 
       for (const [position, row] of rows.entries()) row.id = `lar-search-row-${position}`;
 
@@ -551,15 +560,16 @@ const index = `${import.meta.env.BASE_URL.replace(/\/$/u, "")}/pagefind/pagefind
     align-items: center;
     height: 4rem;
     border-bottom: 1px solid var(--lar-hairline);
-    padding-inline: 1.25rem;
+    padding: 0.5rem;
   }
 
   lar-search input {
     flex: 1;
     min-width: 0;
-    height: 1.5rem;
+    height: 100%;
     border: 0;
-    padding: 0;
+    border-radius: var(--lar-radius);
+    padding: 0 0.75rem;
     background-color: transparent;
     font: inherit;
     font-size: 1.125rem;
@@ -567,12 +577,6 @@ const index = `${import.meta.env.BASE_URL.replace(/\/$/u, "")}/pagefind/pagefind
     letter-spacing: -0.01em;
     color: var(--lar-text);
     caret-color: var(--lar-accent);
-    outline: none;
-  }
-
-  /* The caret shows where typing goes; the field has no ring, as in the product's menu. */
-  lar-search input:focus-visible {
-    outline: none;
   }
 
   lar-search input::placeholder {
@@ -594,6 +598,11 @@ const index = `${import.meta.env.BASE_URL.replace(/\/$/u, "")}/pagefind/pagefind
     display: flex;
     flex-direction: column;
     min-width: 0;
+    transition: opacity 0.15s;
+  }
+
+  lar-search .group[inert] {
+    opacity: 0.45;
   }
 
   lar-search .group ~ .group {
