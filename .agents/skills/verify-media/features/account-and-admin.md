@@ -78,18 +78,18 @@ Preconditions:
 - **Kid limits.** Open `/admin`, click `--role button --name "Manage kids"`, run
   `$S browser select --page owner --label "Highest movie age" --value "13 · PG-13"`, and click
   `--role button --name "Save limits"`: a toast reads `Limits saved`, and
-  `$S cli --as kids -- movies titles list` lists 6 titles in place of 3. Set `7 · PG` and save to
+  `$S cli --as kids -- movies titles list` lists 7 titles in place of 3. Set `7 · PG` and save to
   put the seed's limit back.
 - **Group.** Open `/admin/groups`, `fill --label "New group" --value "Film club"`, and click
   `--role button --name Create --exact`. Click `--role button --name "Manage Film club"`,
   `select --label "Add someone" --value sam`, and `--role button --name Add --exact`: the list
   `Members of Film club` holds `sam`, and `$S cli -- admin groups list` lists the group.
 - **Share a library.** Open `/admin/libraries` and click `--in list=Libraries --role link --name
-  Movies --exact`. The page reads `Movies · 6 items · Manages`, with the regions `Name`,
+  Movies --exact`. The page reads `Movies · 7 items · Manages`, with the regions `Name`,
   `Folders` (`/media/library/Movies`), `Shared with`, and `Remove`. Run
   `$S browser select --page owner --label "Share with" --value "Film club (group)"` and click
   `--in region="Shared with" --role button --name Share --exact`:
-  `$S cli --as sam -- movies titles list` lists all 8 titles in place of 2. Back on
+  `$S cli --as sam -- movies titles list` lists all 9 titles in place of 2. Back on
   `/admin/groups`, `Manage Film club`, `Remove group`, and the note's `--role button --name Remove
   --exact` leave `No groups yet.` and Sam with 2 titles again.
 - **Jobs.** Open `/admin/jobs`: the list `Jobs` and the group `Show` with `All` and `Failed · 0`.

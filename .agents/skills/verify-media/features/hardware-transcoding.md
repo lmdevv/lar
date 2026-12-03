@@ -242,9 +242,9 @@ from a checkout, runs the service's ffmpeg arguments on this machine, and scores
   it (the image's 7.1 for the demo library, ffmpeg 9 for a folder): the same pictures cut by 7.1
   start at 0.041000 s and by 9 at 0.041667 s, and the keyframes and bitrate follow that time (see
   peaks and keyframes). They were chosen by ITU-T P.910's spatial and temporal information,
-  measured per frame at half size over every film and the first Pioneer One episode
-  (`scripts/transcode-bench-scenes.mjs scan`, `rank`; `stats` gives each scene's figures over its
-  span), by hand among the two windows `rank` lists first for each corner (`fast` its first, the
+  measured per frame at half size over the titles the scan lists (`TITLES` in
+  `scripts/transcode-bench-scenes.mjs`; its `scan`, `rank`; `stats` gives each scene's figures over
+  its span), by hand among the two windows `rank` lists first for each corner (`fast` its first, the
   other three its second; `grain`'s has one cut frame, where `rank` asks for none): a still
   landscape (`static`, Cosmos Laundromat at 74.7 s), the most detailed stretch
   (`detailed`, Cosmos Laundromat's laundromat at 570.7 s), the fastest without a cut (`fast`, Tears
@@ -252,8 +252,8 @@ from a checkout, runs the service's ffmpeg arguments on this machine, and scores
   at 612.7 s), and HDR10 (`hdr`, the Feature Test's HDR10 version at 250.875 s). They span the
   corners of that plane, where rate control fails in different ways (bits wasted on a still,
   detail lost in texture, blocks in motion, noise eating the budget), in animation and live
-  action, and the one HDR source the library has. The library has nothing taller than 818 lines,
-  so the 1440 and 2160-line rows of the bitrate table are not measured.
+  action, and in HDR. No scene is taller than 818 lines, so the 1440 and 2160-line rows of the
+  bitrate table are not measured; Sol Levante, the library's 2160-line HDR10 title, is in none.
 - **What a clip measures.** A session's start: segments of 1, 1, 2, 2, 2 s and the rest, six
   keyframes in 12 s where steady playback's 4 s segments have three, so on the static scene, where
   keyframes are most of the bits, `avg_kbps` is a start's rate, not steady playback's. `peak/cap`

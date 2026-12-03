@@ -39,7 +39,7 @@ Preconditions:
   `Recently added` (links such as `New Big Buck Bunny`), `Shows`, and `Collections`
   (`Blender Open Movies 5 titles`).
 - **Grid.** Run `$S browser click --role link --name Movies --exact --in navigation=Sections`.
-  The heading `Movies` reads `6 titles`, and each poster is a link such as `New Sintel 2010 · 15m`.
+  The heading `Movies` reads `7 titles`, and each poster is a link such as `New Sintel 2010 · 15m`.
 - **Title.** Run `$S browser click --role link --name "Sintel 2010" --in main` and
   `$S browser wait --role heading --name Sintel`. The page reads `2010 PG-13 15m 1080p H.264
   AC3 5.1 CC` and has the link `Play` and the button `Add to My List`.
@@ -47,9 +47,9 @@ Preconditions:
   The region `Episodes` has `Season 1 3 episodes`, `0 of 3 watched`, and one link per episode,
   starting `1 Llama Drama`. The page's `Play S1:E1` link starts the first.
 - **Genre.** On `/movies`, `$S browser click --role button --name Animation --in main` leaves the
-  heading `Movies` with `5 titles` and the chip pressed. On Sintel's page,
+  heading `Movies` with `6 titles` and the chip pressed. On Sintel's page,
   `$S browser click --role link --name Animation --in main` opens `/genre/Animation`: the heading
-  `Animation` reads `6 titles`, movies and shows together.
+  `Animation` reads `7 titles`, movies and shows together.
 - **Collection.** On Home, `$S browser click --role link --name "Blender Open Movies" --in region=Collections`
   opens `/collection/<id>`: the heading `Blender Open Movies` reads `5 titles`, oldest first.
 - **Person.** On Sintel's page, `$S browser click --role link --name "Colin Levy" --exact --in main`

@@ -1,9 +1,10 @@
 # Demo library
 
-`ghcr.io/lmdevv/media-demo-library:v1` holds demo films, shows, and music as a data-only image,
+`ghcr.io/lmdevv/media-demo-library:v2` holds demo films, shows, and music as a data-only image,
 so a server can show every feature without your own media and without a download script. It
-holds about 7.5 GB: the full set of `scripts/demo-library.sh` (about 6.9 GB) and five albums
-from `ghcr.io/lmdevv/music-demo-library:v1` (about 520 MB).
+holds about 8.3 GB: the full set of `scripts/demo-library.sh` (about 6.9 GB), its `hdr` set from
+`ghcr.io/lmdevv/hdr-demo-library:v1` (about 0.75 GB), and five albums from
+`ghcr.io/lmdevv/music-demo-library:v1` (about 520 MB).
 
 | Folder                                          | What it exercises                                                                                                                            |
 | ----------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -13,6 +14,7 @@ from `ghcr.io/lmdevv/music-demo-library:v1` (about 520 MB).
 | `Movies/Tears of Steel (2012)`                  | Sidecar subtitles in 20 languages                                                                                                            |
 | `Movies/Cosmos Laundromat - First Cycle (2015)` | A sort title and sidecar subtitles                                                                                                           |
 | `Movies/[movies] Feature Test (2010)`           | Four versions of one title: direct play with chapters, HDR10 HEVC, multiple audio tracks with text and image subtitles, interlaced SD MPEG-2 |
+| `Movies/Sol Levante (2020)`                     | Real HDR10 from a studio master, in two versions: 4K HEVC Main 10 with E-AC-3 5.1 and AAC stereo in MKV, 1080p AV1 10-bit in MP4             |
 | `Shows/Caminandes (2013)`                       | Three episodes of VP8 and Vorbis in Ogg, always transcoded                                                                                   |
 | `Shows/Pioneer One (2010)`                      | A six-episode season, for Continue Watching and the next episode                                                                             |
 | `Music/raymundo mendoza/translations ep`        | Five lossless FLAC tracks                                                                                                                    |
@@ -22,8 +24,9 @@ from `ghcr.io/lmdevv/music-demo-library:v1` (about 520 MB).
 | `Music/Andy G. Cohen/Prisma`                    | An eleven-track MP3 album                                                                                                                    |
 
 Every title has a Kodi-style NFO, so it matches with `TMDB=off`, and local artwork. Every album
-has its cover as `cover.jpg`. The image also holds `CREDITS.md` for the films and
-`Music/CREDITS.md` for the music; the credits are below.
+has its cover as `cover.jpg`. The image also holds `CREDITS.md` for the films,
+`Movies/Sol Levante (2020)/CREDITS.md` for Sol Levante, and `Music/CREDITS.md` for the music; the
+credits are below.
 
 ## Use it with Docker Compose
 
@@ -37,28 +40,40 @@ docker compose -f compose.yaml -f compose.demo.yaml up -d
 
 Open the web app, create the owner account, and add `/media/library/Movies` as a movies library
 and `/media/library/Shows` as a shows library. With plain `docker run`, the same mount is
-`--mount type=image,source=ghcr.io/lmdevv/media-demo-library:v1,target=/media/library`. To mount
+`--mount type=image,source=ghcr.io/lmdevv/media-demo-library:v2,target=/media/library`. To mount
 only the music, add `image-subpath=Music` to that mount.
 
 ## Build it
 
-`deploy/demo-library/Dockerfile` builds the image from two published images, each pinned by
+`deploy/demo-library/Dockerfile` builds the image from three published images, each pinned by
 digest. `ghcr.io/lmdevv/movies-demo-library:v1` is the base, so its film and show layers carry
-over byte for byte. The albums come from `ghcr.io/lmdevv/music-demo-library:v1`, one layer each,
-under `Music`. The build downloads nothing
-from the films' and albums' own sources.
+over byte for byte. Sol Levante comes from `ghcr.io/lmdevv/hdr-demo-library:v1`, one layer per
+version, and the albums from `ghcr.io/lmdevv/music-demo-library:v1`, one layer each, under
+`Music`. The build downloads nothing from the films' and albums' own sources.
 
 `scripts/build-demo-library.sh` builds the image into the local Docker and checks that it holds
-every folder above, with the Feature Test's four versions, every episode, and all 28 tracks. The
-Demo library workflow runs it on pull requests, and publishes the version named in
-`deploy/demo-library/image` for amd64 and arm64 when it changes on main. A published version never
-changes: to change what goes in, set the new version's tag, with no digest, there and in
-`deploy/compose/compose.demo.yaml` (`scripts/check-deploy.sh` checks that they match). Once the
-workflow has published it, pin both to `<tag>@sha256:<index digest>`, from
-`docker buildx imagetools inspect <tag>`. Docker resolves a pinned reference by its digest alone,
-so a new tag beside the old digest still mounts the old version.
+every folder above, with the Feature Test's four versions, Sol Levante's two, every episode, and
+all 28 tracks. The Demo library workflow runs it on pull requests, where it publishes nothing.
+Started by hand or by a push to main, it also publishes the version named in
+`deploy/demo-library/image` for amd64 and arm64. It skips a version that is already published and
+refuses one with a source that lacks its digest.
 
-## The HDR demo library image
+A published version never changes. Main must name a version only once it is published and pinned,
+because `verify-media up` and `compose.demo.yaml` pull it as soon as main names it. To change what
+goes in:
+
+1. On the pull request, set the new version's tag, with no digest, in `deploy/demo-library/image`
+   and `deploy/compose/compose.demo.yaml`. `scripts/check-deploy.sh` checks that they match.
+2. Once the change is reviewed, publish it from the pull request's branch:
+   `gh workflow run demo-library.yml --ref <branch>`.
+3. Pin both files to `<tag>@sha256:<digest>` on the same branch. The digest is the first `Digest`
+   that `docker buildx imagetools inspect <tag>` prints, the one for both platforms.
+4. Merge. The push to main finds the version published and builds nothing.
+
+Docker resolves a pinned reference by its digest alone, so a new tag beside the old digest still
+mounts the old version.
+
+### The HDR source
 
 `ghcr.io/lmdevv/hdr-demo-library:v1` holds `scripts/demo-library.sh --set hdr`: Sol Levante
 encoded from Netflix's 37 GB HDR10 master (ProRes 4444 XQ, 3840x2160, 12-bit BT.2020 PQ, graded on
@@ -89,6 +104,12 @@ scripts/build-hdr-demo-library.sh --from DIR --push
 
 A published version is never overwritten. GitHub makes a new package private; set it to public
 once in the package's settings, so a pull with no sign-in can read it.
+
+A new version follows the same order as the demo library's. On the pull request, set its tag with
+no digest in `deploy/hdr-demo-library/image` and in the `FROM ... AS hdr` line of
+`deploy/demo-library/Dockerfile`. `scripts/check-deploy.sh` checks that they match. Publish it with
+the command above, then pin both. The demo library needs a new version in the same pull request,
+and the workflow publishes it only after the HDR source is pinned.
 
 ## Credits
 

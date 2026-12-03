@@ -34,7 +34,7 @@ Preconditions:
 
 - **Files.** Run `$S browser open /admin/libraries` and
   `$S browser click --in table=Libraries --role link --name Movies --exact`. The heading `Movies`
-  reads `/media/library/Movies · 6 titles`, the radios `Show` read `All`, `Missing 0`, and
+  reads `/media/library/Movies · 7 titles`, the radios `Show` read `All`, `Missing 0`, and
   `Unmatched 1`, and the table `Files` has a row per file, such as `Sintel (2010) Sintel
   (2010).mkv 720p · H.264 1.2 GB Matched`. `$S browser click --role radio --name Unmatched` keeps
   the Feature Test's four files, each `Unmatched best guess · [movies] Feature Test (2010)` with

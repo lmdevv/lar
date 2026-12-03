@@ -7,19 +7,20 @@ before you drive the app, then use the matching feature file as the recipe.
 ## Baseline preconditions
 
 - A side is up through `$S up [--side S]`, and `$S doctor [--side S]` passes.
-- The side holds the demo library: the `Movies` library at `/media/library/Movies` with six
+- The side holds the demo library: the `Movies` library at `/media/library/Movies` with seven
   titles (`Big Buck Bunny`, `Elephants Dream`, `Sintel`, `Tears of Steel`,
-  `Cosmos Laundromat: First Cycle`, and `[movies] Feature Test`), and the `Shows` library at
-  `/media/library/Shows` with `Caminandes` (3 episodes) and `Pioneer One` (6 episodes). With
-  the fixture library the names differ. Read them from `$S cli -- movies titles list`.
+  `Cosmos Laundromat: First Cycle`, `[movies] Feature Test`, and `Sol Levante`), and the `Shows`
+  library at `/media/library/Shows` with `Caminandes` (3 episodes) and `Pioneer One` (6
+  episodes). With the fixture library the names differ. Read them from
+  `$S cli -- movies titles list`.
 - The side holds the seeded [demo data](../SKILL.md#demo-data). Each person sees exactly this:
 
   | Who                   | Sees                                                    | Watching                                                                           |
   | --------------------- | ------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-  | Lucía (`lucia`, owner) | all 8 titles                                           | nothing yet                                                                        |
+  | Lucía (`lucia`, owner) | all 9 titles                                           | nothing yet                                                                        |
   | The kid (`kids`)      | `Big Buck Bunny`, `Caminandes`, `Cosmos Laundromat: First Cycle` | nothing                                                                  |
-  | Mateo (`mateo`, admin) | all 8 titles                                           | My List: `Cosmos Laundromat: First Cycle`                                          |
-  | Aiko (`aiko`, member, shared `Movies`) | all 8 titles                           | Continue watching: `Pioneer One · S1:E3` and `Elephants Dream` at 5:29; My List: `Sintel`, `Tears of Steel`, `Caminandes` |
+  | Mateo (`mateo`, admin) | all 9 titles                                           | My List: `Cosmos Laundromat: First Cycle`                                          |
+  | Aiko (`aiko`, member, shared `Movies`) | all 9 titles                           | Continue watching: `Pioneer One · S1:E3` and `Elephants Dream` at 5:29; My List: `Sintel`, `Tears of Steel`, `Caminandes` |
   | Sam (`sam`, member)   | `Caminandes` and `Pioneer One` only                     | nothing                                                                            |
 
 - Page `main` is signed in as `lucia` at `/` and opens `/movies` with that session. `$S cli`
@@ -72,7 +73,7 @@ commands, and observable proof.
 - [Browse and search](./browse.md) covers Home, the Movies and Shows pages, a title's page, genre,
   collection, and person pages, the command menu, the search page, and CLI search.
 - [Playback](./playback.md) covers direct play, HLS with the audio or the whole video transcoded,
-  resuming, the player's controls, and the iOS app.
+  HDR10 tone mapped to SDR, resuming, the player's controls, and the iOS app.
 - [People and access](./people-and-access.md) covers signing in once at `/` for `/movies`, the
   kid user, a library that a member wasn't shared, and a shared device's picker.
 - [Account and admin](./account-and-admin.md) covers the account client: a person's name, devices,
