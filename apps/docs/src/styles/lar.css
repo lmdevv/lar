@@ -1,0 +1,506 @@
+@import "@fontsource-variable/archivo/wdth.css";
+@import "@fontsource-variable/instrument-sans";
+@import "@fontsource-variable/jetbrains-mono";
+
+/* Starlight keeps its own rules in cascade layers, so every rule here, being outside a layer,
+   wins over them. */
+
+:root {
+  --lar-bg: #0e0f12;
+  --lar-surface: #15161b;
+  --lar-hairline: #2a2b31;
+  --lar-text: #f1f1ec;
+  --lar-text-body: #cfcfc8;
+  --lar-text-muted: #9c9da5;
+  --lar-accent: #ee4a1f;
+  --lar-accent-pressed: #c23a14;
+  --lar-accent-text: #f4633a;
+  --lar-on-accent: #ffffff;
+  --lar-stone-top: #45464d;
+  --lar-stone-left: #35363d;
+  --lar-stone-right: #25262c;
+  --lar-field-top: #26272d;
+  --lar-field-left: #1a1b20;
+  --lar-field-right: #131418;
+
+  --lar-logo-size: 1.875rem;
+  --lar-logo-gap: 0.625rem;
+  --lar-logo-column: calc(var(--lar-logo-size) + var(--lar-logo-gap));
+  --lar-mark-width: 0.6875rem;
+  --lar-mark-height: 0.4rem;
+  --lar-mark-shape: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
+
+  --lar-font-display: "Archivo Variable", "Archivo", "Helvetica Neue", Arial, sans-serif;
+  --lar-radius: 4px;
+
+  --sl-font: "Instrument Sans Variable", "Instrument Sans", "Helvetica Neue", Arial;
+  --sl-font-mono: "JetBrains Mono Variable", "JetBrains Mono";
+
+  --sl-color-white: var(--lar-text);
+  --sl-color-gray-1: #e4e4df;
+  --sl-color-gray-2: var(--lar-text-body);
+  --sl-color-gray-3: var(--lar-text-muted);
+  --sl-color-gray-4: #5c5d65;
+  --sl-color-gray-5: var(--lar-hairline);
+  --sl-color-gray-6: var(--lar-surface);
+  --sl-color-black: var(--lar-bg);
+
+  --sl-color-accent-low: #3d170c;
+  --sl-color-accent: var(--lar-accent);
+  --sl-color-accent-high: var(--lar-accent-text);
+
+  --sl-color-text-accent: var(--lar-accent-text);
+  --sl-color-text-invert: var(--lar-on-accent);
+  --sl-color-bg-nav: var(--lar-bg);
+  --sl-color-bg-sidebar: var(--lar-bg);
+  --sl-color-bg-inline-code: color-mix(in srgb, var(--lar-text) 8%, transparent);
+  --sl-color-hairline-light: var(--lar-hairline);
+  --sl-color-hairline: var(--lar-hairline);
+  --sl-color-hairline-shade: var(--lar-hairline);
+  --sl-color-backdrop-overlay: rgb(0 0 0 / 60%);
+
+  --sl-shadow-sm: none;
+  --sl-shadow-md: none;
+  --sl-shadow-lg: none;
+
+  --sl-line-height: 1.7;
+  --sl-line-height-headings: 1.1;
+  --sl-text-h1: 2rem;
+  --sl-text-h2: 1.5rem;
+  --sl-text-h3: 1.125rem;
+  --sl-text-h4: 1rem;
+  --sl-content-width: 44rem;
+  --sl-sidebar-width: 17rem;
+}
+
+:root[data-theme="light"] {
+  --lar-bg: #f3f3f0;
+  --lar-surface: #ffffff;
+  --lar-hairline: #dcdcd6;
+  --lar-text: #141416;
+  --lar-text-body: #2f3036;
+  --lar-text-muted: #5c5d65;
+  --lar-accent-text: var(--lar-accent-pressed);
+  --lar-stone-top: #d8d8d2;
+  --lar-stone-left: #c4c4be;
+  --lar-stone-right: #b0b0aa;
+  --lar-field-top: #ffffff;
+  --lar-field-left: #ecece7;
+  --lar-field-right: #e2e2dc;
+
+  --sl-color-white: var(--lar-text);
+  --sl-color-gray-1: #1c1d23;
+  --sl-color-gray-2: var(--lar-text-body);
+  --sl-color-gray-3: var(--lar-text-muted);
+  --sl-color-gray-4: #8b8c93;
+  --sl-color-gray-5: var(--lar-hairline);
+  --sl-color-gray-6: #e9e9e4;
+  /* Starlight draws light code blocks on this one. */
+  --sl-color-gray-7: var(--lar-surface);
+  --sl-color-black: var(--lar-bg);
+
+  --sl-color-accent-low: #fbe0d8;
+  --sl-color-accent: var(--lar-accent);
+  --sl-color-accent-high: var(--lar-accent-pressed);
+
+  --sl-color-text-accent: var(--lar-accent-text);
+  --sl-color-text-invert: var(--lar-on-accent);
+  --sl-color-bg-nav: var(--lar-bg);
+  --sl-color-bg-sidebar: var(--lar-bg);
+  --sl-color-bg-inline-code: color-mix(in srgb, var(--lar-text) 7%, transparent);
+  --sl-color-hairline-light: var(--lar-hairline);
+  --sl-color-hairline-shade: var(--lar-hairline);
+  --sl-color-backdrop-overlay: rgb(20 20 22 / 40%);
+
+  --sl-shadow-sm: none;
+  --sl-shadow-md: none;
+  --sl-shadow-lg: none;
+}
+
+@media (min-width: 50rem) {
+  :root {
+    --sl-text-h1: 3.5rem;
+    --sl-text-h2: 1.75rem;
+    --sl-text-h3: 1.25rem;
+    --sl-text-h4: 1rem;
+  }
+}
+
+body {
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+:focus-visible {
+  outline: 2px solid var(--lar-text);
+  outline-offset: 2px;
+}
+
+::selection {
+  background-color: color-mix(in srgb, var(--lar-accent) 30%, transparent);
+}
+
+.site-title {
+  gap: var(--lar-logo-gap);
+  font-family: var(--lar-font-display);
+  font-size: 1.5rem;
+  font-weight: 800;
+  font-stretch: 112%;
+  letter-spacing: -0.02em;
+  color: var(--lar-text);
+}
+
+.site-title img {
+  height: var(--lar-logo-size);
+}
+
+.social-icons a {
+  color: var(--lar-text-muted);
+}
+
+.social-icons a:hover {
+  color: var(--lar-text);
+  opacity: 1;
+}
+
+/* A page without a sidebar is the landing page, whose cube field runs up behind the top bar. */
+
+@media (min-width: 50rem) {
+  :root {
+    --sl-nav-height: 4.25rem;
+  }
+}
+
+@supports (animation-timeline: scroll()) {
+  :root:not([data-has-sidebar]) header.header {
+    animation: lar-header-ground linear both;
+  }
+
+  /* A rule of its own, after the shorthand: a build that folds the timeline into `animation`
+     writes a value browsers drop. */
+  :root:not([data-has-sidebar]) .page > header.header {
+    animation-timeline: scroll(root);
+    animation-range: 0 4rem;
+  }
+}
+
+@keyframes lar-header-ground {
+  from {
+    border-bottom-color: transparent;
+    background-color: transparent;
+  }
+}
+
+.sl-menu-button {
+  border-radius: var(--lar-radius);
+  box-shadow: none;
+  background-color: transparent;
+  color: var(--lar-text);
+}
+
+.sl-menu-button:has(~ :popover-open) {
+  background-color: color-mix(in srgb, var(--lar-text) 7%, transparent);
+}
+
+.mobile-preferences {
+  align-items: center;
+  border-top-color: var(--lar-hairline);
+  padding-block: 1rem;
+}
+
+.mobile-preferences .social-icons {
+  padding-block: 0;
+}
+
+:root {
+  --sl-sidebar-pad-x: var(--sl-nav-pad-x);
+}
+
+.sidebar-content {
+  padding-top: 1.25rem;
+}
+
+@media (min-width: 50rem) {
+  .sidebar-pane {
+    border-inline-end: 0;
+  }
+
+  .sidebar-content {
+    padding-top: 2rem;
+  }
+}
+
+@media (min-width: 72rem) {
+  .right-sidebar {
+    border-inline-start: 0;
+  }
+
+  .right-sidebar-panel {
+    padding-top: 2.3125rem;
+  }
+}
+
+mobile-starlight-toc .toggle {
+  font-family: var(--__sl-font-mono);
+  font-size: 0.6875rem;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--lar-text-muted);
+}
+
+h1#_top,
+.sl-markdown-content :is(h1, h2, h3, h4):not(:where(.not-content *)) {
+  font-family: var(--lar-font-display);
+  font-stretch: 112%;
+  color: var(--lar-text);
+}
+
+h1#_top {
+  margin-top: 1.5rem;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 1;
+}
+
+.sl-markdown-content h2:not(:where(.not-content *)) {
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.sl-markdown-content :is(h3, h4):not(:where(.not-content *)) {
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.sl-markdown-content .sl-heading-wrapper.level-h2 {
+  margin-top: 3.5rem;
+  border-top: 1px solid var(--lar-hairline);
+  padding-top: 2rem;
+}
+
+.sl-markdown-content .sl-heading-wrapper.level-h3 {
+  margin-top: 2.5rem;
+}
+
+.content-panel + .content-panel {
+  border-top: 0;
+}
+
+.sl-markdown-content a:not(:where(.not-content *)) {
+  color: var(--lar-text);
+  text-decoration-color: var(--lar-accent);
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 0.2em;
+}
+
+.sl-markdown-content a:hover:not(:where(.not-content *)) {
+  color: var(--lar-accent-text);
+}
+
+.sl-markdown-content code:not(:where(.not-content *)) {
+  border-radius: var(--lar-radius);
+}
+
+.sl-markdown-content :is(th, td):not(:where(.not-content *)) {
+  font-size: var(--sl-text-sm);
+}
+
+.sl-markdown-content th:not(:where(.not-content *)) {
+  font-family: var(--__sl-font-mono);
+  font-size: 0.6875rem;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--lar-text-muted);
+}
+
+.sl-steps > li::before {
+  border-radius: var(--lar-radius);
+  box-shadow: inset 0 0 0 1px var(--lar-hairline);
+  background-color: transparent;
+  font-family: var(--__sl-font-mono);
+  font-weight: 500;
+  color: var(--lar-text);
+}
+
+.sl-steps > li > :first-child strong:first-child {
+  color: var(--lar-text);
+}
+
+.starlight-aside {
+  border-inline-start-width: 2px;
+  padding-block: 0.25rem;
+  background-color: transparent;
+  color: var(--lar-text-body);
+}
+
+.starlight-aside--note,
+.starlight-aside--tip {
+  --sl-color-asides-border: var(--lar-accent);
+  --sl-color-asides-text-accent: var(--lar-text);
+}
+
+.starlight-aside__title {
+  font-size: var(--sl-text-sm);
+}
+
+starlight-tabs [role="tab"] {
+  font-size: var(--sl-text-sm);
+}
+
+starlight-tabs [role="tab"][aria-selected="true"] {
+  --sl-tab-color-border: var(--lar-accent);
+}
+
+.sl-link-button {
+  border-radius: var(--lar-radius);
+  font-weight: 600;
+}
+
+.sl-link-button.primary {
+  border-color: var(--lar-accent);
+  background-color: var(--lar-accent);
+  color: var(--lar-on-accent);
+}
+
+.sl-link-button.primary:hover {
+  border-color: var(--lar-accent-pressed);
+  background-color: var(--lar-accent-pressed);
+  color: var(--lar-on-accent);
+}
+
+.sl-link-button.minimal {
+  color: var(--lar-text);
+}
+
+.sl-link-button.minimal:hover {
+  color: var(--lar-accent-text);
+}
+
+.pagination-links:has(a) {
+  border-top: 1px solid var(--lar-hairline);
+  padding-top: 1.5rem;
+}
+
+.pagination-links > a {
+  border: 0;
+  border-radius: var(--lar-radius);
+  box-shadow: none;
+  padding: 0;
+  color: var(--lar-text-muted);
+}
+
+.pagination-links > a .link-title {
+  font-family: var(--lar-font-display);
+  font-size: var(--sl-text-xl);
+  font-weight: 700;
+  font-stretch: 112%;
+  letter-spacing: -0.01em;
+  color: var(--lar-text);
+}
+
+.pagination-links > a:hover .link-title {
+  color: var(--lar-accent-text);
+}
+
+.sl-markdown-content a:not(:where(.not-content *)),
+.sl-link-button,
+.pagination-links > a .link-title {
+  transition:
+    color 0.15s,
+    background-color 0.15s,
+    border-color 0.15s,
+    text-decoration-color 0.15s;
+}
+
+.sl-link-button svg,
+.pagination-links > a svg {
+  transition: translate 0.2s cubic-bezier(0.3, 0.7, 0.3, 1);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .sl-link-button:hover svg,
+  .pagination-links > a[rel="next"]:hover svg {
+    translate: 3px 0;
+  }
+
+  .pagination-links > a[rel="prev"]:hover svg {
+    translate: -3px 0;
+  }
+
+  .sl-link-button.primary:active {
+    scale: 0.98;
+  }
+
+  @view-transition {
+    navigation: auto;
+    types: lar-page;
+  }
+
+  header.header {
+    view-transition-name: lar-header;
+  }
+
+  .sidebar-pane {
+    view-transition-name: lar-sidebar;
+  }
+
+  ::view-transition-group(lar-open-page) {
+    animation-duration: 0.3s;
+    animation-timing-function: cubic-bezier(0.3, 0.7, 0.3, 1);
+  }
+
+  ::view-transition-old(root) {
+    animation-duration: 0.12s;
+  }
+
+  ::view-transition-new(root) {
+    animation-duration: 0.22s;
+  }
+
+  :root:active-view-transition-type(lar-page)::view-transition-new(root) {
+    animation: lar-page-in 0.28s cubic-bezier(0.3, 0.7, 0.3, 1) both;
+  }
+}
+
+@keyframes lar-page-in {
+  from {
+    opacity: 0;
+    translate: 0 6px;
+  }
+}
+
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .sl-steps > li::before {
+      animation: lar-step-reached linear both;
+    }
+
+    .sl-steps > li::after {
+      background-image: linear-gradient(var(--lar-accent), var(--lar-accent));
+      background-repeat: no-repeat;
+      background-size: 100% 0%;
+      animation: lar-step-passed linear both;
+    }
+
+    /* Rules of their own, after the shorthands: a build that folds the timeline into `animation`
+       writes a value browsers drop. */
+    ol.sl-steps > li::before,
+    ol.sl-steps > li::after {
+      animation-timeline: view(block 55% 45%);
+    }
+  }
+}
+
+@keyframes lar-step-reached {
+  to {
+    box-shadow: inset 0 0 0 1px var(--lar-accent);
+  }
+}
+
+@keyframes lar-step-passed {
+  to {
+    background-size: 100% 100%;
+  }
+}

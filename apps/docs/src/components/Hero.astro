@@ -1,0 +1,61 @@
+---
+/**
+ * The landing page's title block, in place of Starlight's hero: the title in the display face over
+ * the cube field, one line under it, and the page's actions. It reads the same `hero` frontmatter.
+ */
+import { LinkButton } from "@astrojs/starlight/components";
+
+import CubeField from "./CubeField.astro";
+
+const { data } = Astro.locals.starlightRoute.entry;
+
+const { title = data.title, tagline, actions = [] } = data.hero ?? {};
+---
+
+<div class="hero">
+  <CubeField />
+  <h1 id="_top" data-page-title>{title}</h1>
+  {tagline === undefined ? null : <p class="tagline">{tagline}</p>}
+  {
+    actions.length === 0 ? null : (
+      <div class="actions">
+        {actions.map(({ text, link, variant, icon }) => (
+          <LinkButton href={link} variant={variant} icon={icon?.name}>
+            {text}
+          </LinkButton>
+        ))}
+      </div>
+    )
+  }
+</div>
+
+<style>
+  .hero {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 1.5rem;
+    padding-block: clamp(2.5rem, 9vw, 7rem) clamp(2rem, 6vw, 5rem);
+  }
+
+  h1 {
+    max-width: 11ch;
+    margin: 0;
+    font-size: clamp(2.75rem, 8vw, 5rem);
+  }
+
+  .tagline {
+    max-width: 30rem;
+    font-size: var(--sl-text-lg);
+    line-height: 1.5;
+    color: var(--lar-text-muted);
+  }
+
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 1.75rem;
+    margin-top: 0.5rem;
+  }
+</style>

@@ -1,0 +1,117 @@
+---
+title: Docker Compose
+description: Install Lar on a home server with Docker Compose, pinned to a release.
+---
+
+import { Code, Steps } from "@astrojs/starlight/components";
+
+import { tag, version } from "../../../release";
+
+One image runs everything behind one port: the account client at `/`, movies at `/movies`, music
+at `/music`.
+
+## Before you start
+
+- A Linux host with Docker 28 or later and Compose v2. Images exist for amd64 and arm64.
+- Your library on a local disk or a NAS mount.
+- 2 GB of RAM, plus a few GB of fast disk for transcoding.
+- A way for people to reach it: this machine only, your tailnet, or a reverse proxy with TLS on
+  your LAN. Never put the port on the internet.
+
+## Install
+
+<Steps>
+
+1. **Check out the release.** The checkout and the image stay on the same release.
+
+   <Code
+     lang="sh"
+     code={`git clone --branch ${tag} --depth 1 https://github.com/lmdevv/media
+cd media/deploy/compose
+cp .env.example .env`}
+   />
+
+2. **Fill in `.env`.**
+
+   <Code
+     lang="dotenv"
+     title=".env"
+     code={`MEDIA_IMAGE=ghcr.io/lmdevv/media:${version}
+MEDIA_LIBRARY=/srv/media                         # mounted read-only at /media/library
+MEDIA_BASE_URL=http://nas.tailnet.ts.net:8080    # exactly what people type, with the port
+MEDIA_BIND=100.64.0.1                            # the host's Tailscale address (\`tailscale ip -4\`)
+PUID=1000                                        # a user that can read the library (\`id -u\`)
+PGID=1000`}
+   />
+
+   `MEDIA_BIND` is `127.0.0.1` when empty, which keeps Lar on this machine.
+
+3. **Start it.**
+
+   ```sh
+   docker compose pull
+   docker compose up -d
+   docker compose ps    # media turns (healthy) after about a minute
+   ```
+
+4. **Check it.** The answer includes `"backend":"connected"` once the first start is done.
+
+   ```sh
+   curl -fsS http://nas.tailnet.ts.net:8080/api/health
+   ```
+
+</Steps>
+
+## First run
+
+<Steps>
+
+1. **Owner account.** Open the public URL and create the owner account. Everyone else joins from
+   an invite link under Admin, Users.
+
+2. **Libraries.** Under Admin, Libraries, add one library per kind, with the folders as the
+   container sees them:
+
+   | Name     | Kind     | Folders                                        |
+   | -------- | -------- | ---------------------------------------------- |
+   | `Movies` | `Movies` | `/media/library/Movies` `/media/library/Shows` |
+   | `Music`  | `Music`  | `/media/library/Music`                         |
+
+3. **Play.** Each library scans as soon as it is added. Movies and shows are at `/movies` and
+   music at `/music`.
+
+</Steps>
+
+## More folders
+
+Each extra folder is one read-only line in an override file, added as a library under its own
+path.
+
+```yaml title="compose.local.yaml"
+services:
+  media:
+    volumes:
+      - /mnt/nas/music:/media/music:ro
+```
+
+Add `COMPOSE_FILE=compose.yaml:compose.local.yaml` to `.env` so every `docker compose` command
+reads it.
+
+## GPU transcoding
+
+Most plays need none. For the rest, start Lar with the override for your GPU:
+
+```sh
+docker compose -f compose.yaml -f compose.qsv.yaml up -d      # Intel Quick Sync
+docker compose -f compose.yaml -f compose.vaapi.yaml up -d    # VA-API on Intel or AMD
+```
+
+## Upgrade
+
+Move the checkout and `MEDIA_IMAGE` to the new release, then:
+
+```sh
+docker compose pull && docker compose up -d
+```
+
+Each upgrade backs up first.

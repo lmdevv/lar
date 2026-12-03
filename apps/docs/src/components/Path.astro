@@ -1,0 +1,96 @@
+---
+/**
+ * The way from nothing to a first play, as a row of stages on one hairline. Each stage shows the
+ * whole row of cubes with its own lit. The lit cubes come on in turn once the page has drawn, and
+ * a stage's cubes hop under the pointer.
+ */
+import Cube from "./Cube.astro";
+
+interface Props {
+  stages: ReadonlyArray<{ title: string; text: string }>;
+}
+
+const { stages } = Astro.props;
+---
+
+<ol class="path not-content">
+  {
+    stages.map(({ title, text }, index) => (
+      <li style={`--stage: ${index}`}>
+        <span class="cubes">
+          {stages.map((_, cube) => (
+            <Cube lit={cube === index} />
+          ))}
+        </span>
+        <h2>{title}</h2>
+        <p>{text}</p>
+      </li>
+    ))
+  }
+</ol>
+
+<style>
+  .path {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr));
+    gap: 2.5rem 3rem;
+    margin: 0;
+    border-top: 1px solid var(--lar-hairline);
+    padding: 2.5rem 0 0;
+    list-style: none;
+  }
+
+  .cubes {
+    display: flex;
+    gap: 0.125rem;
+  }
+
+  h2 {
+    margin-top: 1.25rem;
+    font-family: var(--lar-font-display);
+    font-size: var(--sl-text-xl);
+    font-weight: 700;
+    font-stretch: 112%;
+    letter-spacing: -0.01em;
+    line-height: 1.2;
+    color: var(--lar-text);
+  }
+
+  p {
+    margin-top: 0.5rem;
+    font-size: var(--sl-text-sm);
+    line-height: 1.6;
+    color: var(--lar-text-muted);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    li :global(.cube.lit .top) {
+      animation: lar-stage-light 0.6s ease-out backwards;
+      animation-delay: calc(0.5s + var(--stage) * 0.22s);
+    }
+
+    li:hover :global(.cube) {
+      animation: lar-hop 0.45s cubic-bezier(0.3, 0.7, 0.3, 1);
+    }
+
+    li:hover :global(.cube:nth-child(2)) {
+      animation-delay: 0.06s;
+    }
+
+    li:hover :global(.cube:nth-child(3)) {
+      animation-delay: 0.12s;
+    }
+  }
+
+  @keyframes lar-stage-light {
+    from {
+      fill: var(--lar-stone-top);
+    }
+  }
+
+  @keyframes lar-hop {
+    40% {
+      translate: 0 -4px;
+    }
+  }
+</style>

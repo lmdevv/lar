@@ -1,0 +1,738 @@
+---
+/**
+ * Search, in place of Starlight's: the product's "Search" field in the header, which is a button,
+ * and its command menu as the panel it opens. The panel lists the site's pages until something is
+ * typed, then the pages whose names match and what the site's Pagefind index finds.
+ *
+ * Keys: Ctrl+K or Cmd+K opens and closes it and `/` opens it; Up and Down (or Ctrl+P and Ctrl+N)
+ * move; Enter opens the lit row; Escape closes.
+ */
+import { pagesOf } from "../navigation";
+
+const pages = pagesOf(Astro.locals.starlightRoute.sidebar);
+
+const index = `${import.meta.env.BASE_URL.replace(/\/$/u, "")}/pagefind/pagefind.js`;
+---
+
+<lar-search data-index={index}>
+  <button type="button" class="trigger" aria-label="Search" aria-haspopup="dialog" aria-keyshortcuts="Control+K">
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <circle cx="11" cy="11" r="8"></circle>
+      <path d="m21 21-4.34-4.34"></path>
+    </svg>
+    <span class="word">Search</span>
+    <kbd class="keys" aria-hidden="true"><kbd data-mod>Ctrl</kbd><kbd>K</kbd></kbd>
+  </button>
+
+  <dialog aria-label="Search">
+    <div class="field">
+      <input
+        type="text"
+        role="combobox"
+        aria-expanded="true"
+        aria-controls="lar-search-list"
+        aria-autocomplete="list"
+        aria-label="Search the docs"
+        autocomplete="off"
+        spellcheck="false"
+        enterkeyhint="go"
+        placeholder="Search the docs"
+      />
+    </div>
+    <div id="lar-search-list" role="listbox" aria-label="Pages and results">
+      <div class="group" role="group" aria-labelledby="lar-search-pages" data-group="pages">
+        <div class="label" id="lar-search-pages">Pages</div>
+        {
+          pages.map(({ label, href, group }) => (
+            <a class="row" role="option" aria-selected="false" tabindex="-1" href={href} data-label={label}>
+              <svg class="cube" viewBox="0 0 100 100" aria-hidden="true">
+                <polygon points="6.7,25 50,0 93.3,25 50,50" class="top" />
+                <polygon points="6.7,25 50,50 50,100 6.7,75" class="left" />
+                <polygon points="50,50 93.3,25 93.3,75 50,100" class="right" />
+              </svg>
+              <span class="text">
+                <span class="line">
+                  <span class="title">{label}</span>
+                  {group === undefined ? null : <span class="detail">{group}</span>}
+                </span>
+              </span>
+            </a>
+          ))
+        }
+      </div>
+      <div class="group" role="group" aria-labelledby="lar-search-results" data-group="results" hidden>
+        <div class="label" id="lar-search-results">Results</div>
+      </div>
+      <p class="empty" data-empty hidden></p>
+    </div>
+    <div class="hints" aria-hidden="true">
+      <span><kbd class="keys"><kbd>↵</kbd></kbd>Open</span>
+      <span><kbd class="keys"><kbd>↑</kbd><kbd>↓</kbd></kbd>Navigate</span>
+      <span><kbd class="keys"><kbd>esc</kbd></kbd>Close</span>
+    </div>
+  </dialog>
+
+  <template>
+    <a class="row found" role="option" aria-selected="false" tabindex="-1">
+      <svg class="cube" viewBox="0 0 100 100" aria-hidden="true">
+        <polygon points="6.7,25 50,0 93.3,25 50,50" class="top"></polygon>
+        <polygon points="6.7,25 50,50 50,100 6.7,75" class="left"></polygon>
+        <polygon points="50,50 93.3,25 93.3,75 50,100" class="right"></polygon>
+      </svg>
+      <span class="text">
+        <span class="line"><span class="title"></span><span class="detail"></span></span>
+        <span class="excerpt"></span>
+      </span>
+    </a>
+  </template>
+</lar-search>
+
+{/* Inline, so an Apple keyboard's key shows from the first paint. */}
+<script is:inline>
+  if (/Mac|iPhone|iPad/u.test(navigator.userAgent)) {
+    for (const key of document.querySelectorAll("lar-search [data-mod]")) key.textContent = "⌘";
+
+    for (const trigger of document.querySelectorAll("lar-search .trigger")) {
+      trigger.setAttribute("aria-keyshortcuts", "Meta+K");
+    }
+  }
+</script>
+
+<script>
+  import type { SearchIndex } from "../search/pagefind";
+  import { excerptParts, labelMatches, rowsOf } from "../search/results";
+  import type { SearchRow } from "../search/results";
+  import { isPointerClick } from "../pointer";
+
+  const PAGES_LOADED_PER_QUERY = 5;
+
+  const MOST_FOUND_ROWS = 6;
+
+  const TYPING_REST_MS = 120;
+
+  const part = <T extends Element>(
+    root: ParentNode,
+    selector: string,
+    kind: abstract new () => T,
+  ): T => {
+    const found = root.querySelector(selector);
+
+    if (!(found instanceof kind)) throw new Error(`lar-search: no ${selector}`);
+
+    return found;
+  };
+
+  const keepCaretInField = (event: Event): void => event.preventDefault();
+
+  const isTextField = (target: EventTarget | null): boolean =>
+    target instanceof HTMLInputElement ||
+    target instanceof HTMLTextAreaElement ||
+    (target instanceof HTMLElement && target.isContentEditable);
+
+  const loadIndex = async (url: string): Promise<SearchIndex | undefined> => {
+    try {
+      const { PagefindModule, searchIndexOf } = await import("../search/pagefind");
+      const loaded = PagefindModule.safeParse(await import(/* @vite-ignore */ url));
+
+      return loaded.success ? searchIndexOf(loaded.data) : undefined;
+    } catch {
+      return undefined;
+    }
+  };
+
+  const find = async (
+    index: SearchIndex | undefined,
+    query: string,
+  ): Promise<ReadonlyArray<SearchRow>> => {
+    if (index === undefined) return [];
+
+    try {
+      return rowsOf(await index.search(query, PAGES_LOADED_PER_QUERY), MOST_FOUND_ROWS);
+    } catch {
+      return [];
+    }
+  };
+
+  class LarSearch extends HTMLElement {
+    readonly #trigger = part(this, "button", HTMLButtonElement);
+
+    readonly #dialog = part(this, "dialog", HTMLDialogElement);
+
+    readonly #input = part(this, "input", HTMLInputElement);
+
+    readonly #list = part(this, "[role=listbox]", HTMLElement);
+
+    readonly #pages = part(this, "[data-group=pages]", HTMLElement);
+
+    readonly #results = part(this, "[data-group=results]", HTMLElement);
+
+    readonly #empty = part(this, "[data-empty]", HTMLElement);
+
+    readonly #template = part(this, "template", HTMLTemplateElement);
+
+    #index: Promise<SearchIndex | undefined> | undefined;
+
+    #latestQueryNumber = 0;
+
+    #timer: number | undefined;
+
+    #waiting = false;
+
+    #openedByKeyboard = false;
+
+    #active: HTMLElement | undefined;
+
+    constructor() {
+      super();
+
+      this.#trigger.addEventListener("click", (event) => this.#open(!isPointerClick(event)));
+      this.#input.addEventListener("input", () => this.#ask(this.#input.value));
+      this.#input.addEventListener("keydown", (event) => this.#onKey(event));
+
+      this.#list.addEventListener("pointermove", (event) => {
+        const row = event.target instanceof Element ? event.target.closest("[role=option]") : null;
+
+        if (row instanceof HTMLElement && row !== this.#active) this.#light(row, false);
+      });
+
+      this.#list.addEventListener("mousedown", keepCaretInField);
+
+      this.#dialog.addEventListener("click", (event) => {
+        const row = event.target instanceof Element ? event.target.closest("[role=option]") : null;
+
+        // A press outside the panel lands on the dialog itself, which its backdrop belongs to.
+        if (event.target === this.#dialog || row !== null) this.#dialog.close();
+      });
+
+      const blockScrollOutsideList = (event: Event): void => {
+        const inList = event.target instanceof Node && this.#list.contains(event.target);
+
+        if (!inList || this.#list.scrollHeight <= this.#list.clientHeight) event.preventDefault();
+      };
+
+      this.#dialog.addEventListener("wheel", blockScrollOutsideList, { passive: false });
+      this.#dialog.addEventListener("touchmove", blockScrollOutsideList, { passive: false });
+
+      this.#dialog.addEventListener("close", () => {
+        this.#latestQueryNumber += 1;
+        window.clearTimeout(this.#timer);
+
+        // The browser hands focus back to the button.
+        if (!this.#openedByKeyboard && document.activeElement instanceof HTMLElement) {
+          document.activeElement.blur();
+        }
+      });
+
+      window.addEventListener("keydown", (event) => {
+        const plain = !event.altKey && !event.shiftKey;
+        const menuKey = (event.metaKey || event.ctrlKey) && plain && event.key.toLowerCase() === "k";
+
+        const slash =
+          event.key === "/" && !event.metaKey && !event.ctrlKey && !event.altKey && !isTextField(event.target);
+
+        if (!menuKey && !slash) return;
+
+        event.preventDefault();
+
+        if (this.#dialog.open) this.#dialog.close();
+        else this.#open(true);
+      });
+    }
+
+    #open(byKeyboard: boolean): void {
+      if (this.#dialog.open) return;
+
+      this.#openedByKeyboard = byKeyboard;
+      this.#index ??= loadIndex(this.dataset["index"] ?? "");
+      this.#input.value = "";
+      this.#ask("");
+      this.#dialog.showModal();
+      this.#input.focus();
+    }
+
+    /** Shows the pages whose names match `text` now, and asks the index once typing rests. */
+    #ask(text: string): void {
+      const query = text.trim();
+
+      this.#latestQueryNumber += 1;
+      window.clearTimeout(this.#timer);
+
+      for (const row of this.#pages.querySelectorAll("[role=option]")) {
+        if (row instanceof HTMLElement) row.hidden = !labelMatches(row.dataset["label"] ?? "", query);
+      }
+
+      if (query === "") {
+        this.#waiting = false;
+        this.#show([], query);
+
+        return;
+      }
+
+      const queryNumber = this.#latestQueryNumber;
+
+      this.#waiting = true;
+      this.#arrange(query);
+
+      this.#timer = window.setTimeout(() => {
+        void this.#answer(query, queryNumber);
+      }, TYPING_REST_MS);
+    }
+
+    async #answer(query: string, queryNumber: number): Promise<void> {
+      const rows = await find(await this.#index, query);
+
+      if (queryNumber !== this.#latestQueryNumber) return;
+
+      this.#waiting = false;
+      this.#show(rows, query);
+    }
+
+    /** Replaces the found rows with `rows`, less any that repeat a page row already showing. */
+    #show(rows: ReadonlyArray<SearchRow>, query: string): void {
+      const shown = new Set(
+        [...this.#pages.querySelectorAll("a[role=option]:not([hidden])")].map((row) =>
+          row.getAttribute("href"),
+        ),
+      );
+
+      for (const row of this.#results.querySelectorAll("[role=option]")) row.remove();
+
+      for (const row of rows) {
+        if (row.detail !== undefined || !shown.has(row.href)) this.#results.append(this.#rowOf(row));
+      }
+
+      this.#arrange(query);
+    }
+
+    #rowOf(row: SearchRow): HTMLElement {
+      const element = this.#template.content.firstElementChild?.cloneNode(true);
+
+      if (!(element instanceof HTMLAnchorElement)) throw new Error("lar-search: no row template");
+
+      element.href = row.href;
+      part(element, ".title", HTMLElement).textContent = row.title;
+
+      const detail = part(element, ".detail", HTMLElement);
+
+      if (row.detail === undefined) detail.remove();
+      else detail.textContent = row.detail;
+
+      const excerpt = part(element, ".excerpt", HTMLElement);
+
+      for (const { text, marked } of excerptParts(row.excerpt)) {
+        if (marked) {
+          const mark = document.createElement("mark");
+
+          mark.textContent = text;
+          excerpt.append(mark);
+        } else {
+          excerpt.append(text);
+        }
+      }
+
+      return element;
+    }
+
+    /** The rows now showing, top to bottom. */
+    #rows(): ReadonlyArray<HTMLElement> {
+      return [...this.#list.querySelectorAll("[role=option]")].filter(
+        (row): row is HTMLElement => row instanceof HTMLElement && !row.hidden,
+      );
+    }
+
+    /** Hides the groups with nothing in them, says when nothing matched, and lights the first row. */
+    #arrange(query: string): void {
+      const rows = this.#rows();
+
+      this.#pages.hidden = this.#pages.querySelector("[role=option]:not([hidden])") === null;
+      this.#results.hidden = this.#results.querySelector("[role=option]") === null;
+      this.#empty.hidden = query === "" || this.#waiting || rows.length > 0;
+      this.#empty.textContent = `No results for “${query}”`;
+
+      for (const [position, row] of rows.entries()) row.id = `lar-search-row-${position}`;
+
+      this.#light(rows.at(0), true);
+    }
+
+    #light(row: HTMLElement | undefined, scroll: boolean): void {
+      this.#active?.setAttribute("aria-selected", "false");
+      this.#active = row;
+
+      if (row === undefined) {
+        this.#input.removeAttribute("aria-activedescendant");
+
+        return;
+      }
+
+      row.setAttribute("aria-selected", "true");
+      this.#input.setAttribute("aria-activedescendant", row.id);
+
+      if (scroll) row.scrollIntoView({ block: "nearest" });
+    }
+
+    #onKey(event: KeyboardEvent): void {
+      const down = event.key === "ArrowDown" || (event.ctrlKey && event.key === "n");
+      const up = event.key === "ArrowUp" || (event.ctrlKey && event.key === "p");
+
+      if (event.key === "Enter") {
+        event.preventDefault();
+        this.#active?.click();
+      } else if (down || up) {
+        event.preventDefault();
+
+        const rows = this.#rows();
+        const at = this.#active === undefined ? -1 : rows.indexOf(this.#active);
+        const next = Math.min(rows.length - 1, Math.max(0, at + (down ? 1 : -1)));
+
+        this.#light(rows.at(next), true);
+      }
+    }
+  }
+
+  customElements.define("lar-search", LarSearch);
+</script>
+
+<style is:global>
+  lar-search {
+    display: flex;
+  }
+
+  lar-search .trigger {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    width: 2rem;
+    height: 2rem;
+    margin: -0.375rem;
+    border: 0;
+    border-radius: var(--lar-radius);
+    padding: 0;
+    background-color: transparent;
+    font: inherit;
+    text-align: start;
+    color: var(--lar-text-muted);
+    cursor: pointer;
+    transition:
+      background-color 0.15s,
+      color 0.15s;
+  }
+
+  lar-search .trigger:hover {
+    color: var(--lar-text);
+  }
+
+  lar-search .trigger svg {
+    flex-shrink: 0;
+    width: 1.125rem;
+    height: 1.125rem;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.75;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  lar-search .trigger .word,
+  lar-search .trigger .keys {
+    display: none;
+  }
+
+  @media (min-width: 50rem) {
+    lar-search .trigger {
+      justify-content: flex-start;
+      width: 13.75rem;
+      height: 2.125rem;
+      margin: 0;
+      padding: 0 0.625rem 0 0.75rem;
+      background-color: color-mix(in srgb, var(--lar-text) 10%, transparent);
+    }
+
+    lar-search .trigger:hover {
+      background-color: color-mix(in srgb, var(--lar-text) 15%, transparent);
+      color: var(--lar-text-muted);
+    }
+
+    lar-search .trigger svg {
+      width: 1rem;
+      height: 1rem;
+    }
+
+    lar-search .trigger .word {
+      display: block;
+      flex: 1;
+      font-size: 0.8125rem;
+      line-height: 1.125rem;
+    }
+
+    lar-search .trigger .keys {
+      display: inline-flex;
+    }
+  }
+
+  lar-search .keys {
+    display: inline-flex;
+    flex-shrink: 0;
+    gap: 0.25rem;
+  }
+
+  lar-search .keys kbd {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 1.25rem;
+    height: 1.25rem;
+    border-radius: var(--lar-radius);
+    padding-inline: 0.3125rem;
+    background-color: color-mix(in srgb, var(--lar-text) 6%, transparent);
+    font-family: var(--__sl-font-mono);
+    font-size: 0.6875rem;
+    line-height: 0.875rem;
+    color: var(--lar-text-muted);
+  }
+
+  lar-search dialog {
+    position: fixed;
+    inset-block-start: 1rem;
+    inset-inline: 0;
+    flex-direction: column;
+    width: 40rem;
+    max-width: calc(100vw - 2rem);
+    margin: 0 auto;
+    border: 1px solid color-mix(in srgb, var(--lar-text) 8%, transparent);
+    border-radius: 14px;
+    padding: 0;
+    overflow: hidden;
+    background-color: var(--lar-surface);
+    box-shadow: 0 32px 80px rgb(0 0 0 / 60%);
+    color: var(--lar-text);
+  }
+
+  lar-search dialog[open] {
+    display: flex;
+  }
+
+  lar-search dialog::backdrop {
+    background-color: rgb(0 0 0 / 60%);
+  }
+
+  @media (min-width: 50rem) {
+    lar-search dialog {
+      inset-block-start: 8.75rem;
+    }
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    lar-search dialog[open] {
+      animation: lar-search-in 0.15s ease-out;
+    }
+
+    lar-search dialog[open]::backdrop {
+      animation: lar-search-fade 0.15s ease-out;
+    }
+  }
+
+  @keyframes lar-search-in {
+    from {
+      opacity: 0;
+      scale: 0.98;
+    }
+  }
+
+  @keyframes lar-search-fade {
+    from {
+      opacity: 0;
+    }
+  }
+
+  lar-search .field {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    height: 4rem;
+    border-bottom: 1px solid var(--lar-hairline);
+    padding-inline: 1.25rem;
+  }
+
+  lar-search input {
+    flex: 1;
+    min-width: 0;
+    height: 1.5rem;
+    border: 0;
+    padding: 0;
+    background-color: transparent;
+    font: inherit;
+    font-size: 1.125rem;
+    line-height: 1.5rem;
+    letter-spacing: -0.01em;
+    color: var(--lar-text);
+    caret-color: var(--lar-accent);
+    outline: none;
+  }
+
+  /* The caret shows where typing goes; the field has no ring, as in the product's menu. */
+  lar-search input:focus-visible {
+    outline: none;
+  }
+
+  lar-search input::placeholder {
+    color: var(--lar-text-muted);
+    opacity: 1;
+  }
+
+  lar-search [role="listbox"] {
+    display: flex;
+    flex-direction: column;
+    max-height: min(30rem, calc(100dvh - 14rem));
+    padding: 0.5rem 0.5rem 0.25rem;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: none;
+  }
+
+  lar-search .group {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  lar-search .group ~ .group {
+    padding-top: 0.5rem;
+  }
+
+  lar-search .label {
+    padding: 0.625rem 0.75rem 0.375rem;
+    font-size: 0.75rem;
+    font-weight: 500;
+    line-height: 1rem;
+    color: var(--lar-text-muted);
+  }
+
+  lar-search .row {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 0.75rem;
+    min-height: 2.5rem;
+    border-radius: var(--lar-radius);
+    padding-inline: 0.75rem;
+    text-decoration: none;
+    color: var(--lar-text);
+    cursor: pointer;
+  }
+
+  lar-search .row.found {
+    align-items: flex-start;
+    padding-block: 0.5rem;
+  }
+
+  lar-search .row[aria-selected="true"] {
+    background-color: color-mix(in srgb, var(--lar-text) 7%, transparent);
+  }
+
+  lar-search .cube {
+    flex-shrink: 0;
+    width: 1.25rem;
+    height: 1.25rem;
+  }
+
+  lar-search .cube .top {
+    fill: var(--lar-stone-top);
+  }
+
+  lar-search .cube .left {
+    fill: var(--lar-stone-left);
+  }
+
+  lar-search .cube .right {
+    fill: var(--lar-stone-right);
+  }
+
+  lar-search .row[aria-selected="true"] .cube .top {
+    fill: var(--lar-accent);
+  }
+
+  lar-search .text {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 0.125rem;
+    min-width: 0;
+  }
+
+  lar-search .line {
+    display: flex;
+    align-items: baseline;
+    gap: 0.5rem;
+    min-width: 0;
+  }
+
+  lar-search .title,
+  lar-search .detail,
+  lar-search .excerpt {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  lar-search .title {
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+  }
+
+  lar-search .detail,
+  lar-search .excerpt {
+    font-size: 0.8125rem;
+    line-height: 1.25rem;
+    color: var(--lar-text-muted);
+  }
+
+  lar-search .excerpt mark {
+    background-color: transparent;
+    font-weight: 500;
+    color: var(--lar-text);
+    text-decoration: underline;
+    text-decoration-color: var(--lar-accent);
+    text-decoration-thickness: 1.5px;
+    text-underline-offset: 0.2em;
+  }
+
+  lar-search .empty {
+    padding: 1.25rem 0.75rem 1rem;
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+    color: var(--lar-text-muted);
+  }
+
+  lar-search .hints {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 1.25rem;
+    padding: 0.75rem 1.25rem 0.875rem;
+    font-family: var(--__sl-font-mono);
+    font-size: 0.6875rem;
+    line-height: 0.875rem;
+    color: var(--lar-text-muted);
+  }
+
+  lar-search .hints span {
+    display: flex;
+    align-items: center;
+    gap: 0.375rem;
+  }
+
+  @media (hover: none) {
+    lar-search .hints {
+      display: none;
+    }
+
+    lar-search [role="listbox"] {
+      padding-bottom: 0.5rem;
+    }
+  }
+
+  lar-search :is(.row, .group, .empty)[hidden] {
+    display: none;
+  }
+</style>

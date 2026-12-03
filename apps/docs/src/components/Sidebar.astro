@@ -1,0 +1,14 @@
+---
+/**
+ * The site navigation, the list of every page down the left, in place of Starlight's. On a narrow
+ * window it is the menu the top bar's button opens, and holds the repository link and the theme
+ * button under the pages.
+ */
+import MobileMenuFooter from "@astrojs/starlight/components/MobileMenuFooter.astro";
+
+import SidebarEntries from "./SidebarEntries.astro";
+---
+
+<SidebarEntries entries={Astro.locals.starlightRoute.sidebar} />
+
+<div class="md:sl-hidden"><MobileMenuFooter /></div>

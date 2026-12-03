@@ -1,0 +1,123 @@
+---
+/**
+ * The table of contents, the open page's headings down the right, around Starlight's own, which
+ * follows the reader: it marks the heading the window is at. This adds the mark the site
+ * navigation uses, a lit cube top, and glides it from heading to heading as the page scrolls.
+ */
+import Default from "@astrojs/starlight/components/TableOfContents.astro";
+---
+
+<lar-toc>
+  <Default />
+  <span class="mark" aria-hidden="true"></span>
+</lar-toc>
+
+<script>
+  class LarToc extends HTMLElement {
+    constructor() {
+      super();
+
+      const mark = this.querySelector(".mark");
+
+      if (!(mark instanceof HTMLElement)) return;
+
+      const place = (): void => {
+        const current = this.querySelector('a[aria-current="true"]');
+
+        mark.hidden = current === null;
+
+        if (current === null) return;
+
+        const link = current.getBoundingClientRect();
+        const middle = link.top + link.height / 2 - this.getBoundingClientRect().top;
+
+        mark.style.translate = `0 ${middle}px`;
+      };
+
+      new MutationObserver(place).observe(this, {
+        subtree: true,
+        attributes: true,
+        attributeFilter: ["aria-current"],
+      });
+
+      new ResizeObserver(place).observe(this);
+      place();
+      this.toggleAttribute("data-placed", true);
+
+      requestAnimationFrame(() => this.toggleAttribute("data-glides", true));
+    }
+  }
+
+  customElements.define("lar-toc", LarToc);
+</script>
+
+<style is:global>
+  lar-toc {
+    position: relative;
+    display: block;
+    padding-inline-start: 1.375rem;
+  }
+
+  lar-toc h2 {
+    margin-bottom: 0.625rem;
+    font-family: var(--__sl-font-mono);
+    font-size: 0.6875rem;
+    font-weight: 500;
+    line-height: 1rem;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--lar-text-muted);
+  }
+
+  lar-toc a {
+    position: relative;
+    padding-block: 0.3125rem;
+    padding-inline: calc(0.875rem * var(--depth)) 0;
+    line-height: 1.3;
+    color: var(--lar-text-muted);
+    transition: color 0.15s;
+  }
+
+  lar-toc a:hover,
+  lar-toc a[aria-current="true"] {
+    color: var(--lar-text);
+  }
+
+  lar-toc a[aria-current="true"] {
+    font-weight: 500;
+  }
+
+  lar-toc .mark,
+  lar-toc:not([data-placed]) a[aria-current="true"]::before {
+    position: absolute;
+    inset-inline-start: 0.125rem;
+    width: var(--lar-mark-width);
+    height: var(--lar-mark-height);
+    background-color: var(--lar-accent);
+    clip-path: var(--lar-mark-shape);
+  }
+
+  lar-toc .mark {
+    inset-block-start: calc(var(--lar-mark-height) / -2);
+  }
+
+  lar-toc:not([data-placed]) .mark {
+    display: none;
+  }
+
+  lar-toc:not([data-placed]) a[aria-current="true"]::before {
+    content: "";
+    inset-block-start: calc(50% - var(--lar-mark-height) / 2);
+    inset-inline-start: calc(-1.25rem - 0.875rem * var(--depth));
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    lar-toc[data-glides] .mark {
+      transition: translate 0.28s cubic-bezier(0.3, 0.7, 0.3, 1);
+    }
+  }
+
+  lar-toc .mark[hidden] {
+    display: none;
+  }
+</style>

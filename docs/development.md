@@ -48,6 +48,25 @@ first failure: `(for run in $(seq 20); do pnpm test <paths> || exit; done)`. Don
 `--repeats`: `@effect/vitest` 4.0.3 counts each repeat as a finished test and closes a
 `layer(...)` early, which fails with missing files or `ECONNREFUSED`, not a product bug.
 
+## The docs site
+
+`apps/docs` is the public documentation site, built with Astro and Starlight: a landing page,
+the quick start, and the two install methods. Its pages are MDX in `src/content/docs`, and
+`src/styles/lar.css` gives Starlight the account client's colours and type. The top bar, the
+theme button, search, the site navigation on the left, and the mark in the table of contents on
+the right are its own components in `src/components`; the bar and search are drawn as the
+product's top bar and command menu, and search reads the Pagefind index the build writes, so the dev server lists
+and filters pages only.
+
+```sh
+pnpm --filter @media/docs dev      # http://localhost:4321, reloading on save
+pnpm --filter @media/docs build    # static files in apps/docs/dist, with the search index
+pnpm --filter @media/docs serve    # serves that build, search included
+```
+
+The pages take the release they install from the package's own version, so a release needs no
+edit there. The favicons come from `scripts/brand-icons.sh`.
+
 ## Checks for specific changes
 
 - **A new media service setting** goes in `deploy/image/rootfs/app/bin/init`, `deploy/compose`

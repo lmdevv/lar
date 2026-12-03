@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Writes every icon the apps ship from the Lar marks in brand/: the account client's favicons
-# (the Flat logo), the movies and music web clients' favicons, touch icons, app icons and
+# Writes every icon the apps ship from the Lar marks in brand/: the account client's and the docs
+# site's favicons (the Flat logo), the movies and music web clients' favicons, touch icons, app icons and
 # manifests, and the iOS apps' icons and splash images. Rerun it after a mark changes and commit
 # the outputs; reruns write identical files.
 #
@@ -71,6 +71,10 @@ replace_once "$brand/lar-flat.svg" 'viewBox="0 0 100 100"><defs>' \
   'viewBox="-12 -12 124 124"><rect x="-12" y="-12" width="124" height="124" rx="28" fill="#0E0F12"/><defs>' \
   "$work/flat-ground.svg"
 ico "$work/flat-ground.svg" "$account/favicon.ico"
+
+docs="$root/apps/docs/public"
+mkdir -p "$docs"
+cp "$account/favicon.svg" "$account/favicon.ico" "$docs/"
 
 # Writes app `app`'s icons from brand/lar-<app>.svg: the rounded tile as is, a full-bleed square
 # for iOS and touch icons, which the platform masks, and a maskable icon whose mark stays inside

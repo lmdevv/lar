@@ -1,0 +1,52 @@
+---
+/**
+ * The site's top bar, in place of Starlight's: the wordmark on the left; search, the repository,
+ * and the theme on the right. Below the width where the sidebar becomes a menu, the repository
+ * link and the theme button move into it, and search stays.
+ */
+import SiteTitle from "@astrojs/starlight/components/SiteTitle.astro";
+import SocialIcons from "@astrojs/starlight/components/SocialIcons.astro";
+
+import Search from "./Search.astro";
+import ThemeSelect from "./ThemeSelect.astro";
+---
+
+<div class="bar">
+  <SiteTitle />
+  <div class="end print:hidden">
+    <Search />
+    <div class="extras">
+      <div class="social-icons"><SocialIcons /></div>
+      <ThemeSelect />
+    </div>
+  </div>
+</div>
+
+<style>
+  .bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1.5rem;
+    height: 100%;
+  }
+
+  .end,
+  .extras,
+  .social-icons {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 1.125rem;
+  }
+
+  :global([data-has-sidebar]) .extras {
+    display: none;
+  }
+
+  @media (min-width: 50rem) {
+    :global([data-has-sidebar]) .extras {
+      display: flex;
+    }
+  }
+</style>

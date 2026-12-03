@@ -39,6 +39,7 @@
     "packages/player": {},
     "apps/cli": {
       "entry": ["src/main.ts", "scripts/*.ts"]
-    }
+    },
+    "apps/docs": {}
   }
 }
