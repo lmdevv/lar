@@ -2,7 +2,8 @@
 /**
  * The theme control, in place of Starlight's select: one button that steps from the system's
  * theme to light, to dark, and back, showing the choice as an icon. It keeps the choice where
- * Starlight does, so the page's first paint follows it.
+ * Starlight does, so the page's first paint follows it, and every open or waiting page of the
+ * site follows a change made on another.
  */
 ---
 
@@ -100,10 +101,23 @@
     }
   }
 
-  show(storedChoice());
+  const showStored = (): void => show(storedChoice());
+
+  showStored();
 
   matchMedia("(prefers-color-scheme: light)").addEventListener("change", () => {
     if (storedChoice() === "auto") show("auto");
+  });
+
+  // A page can be drawn before the choice it is shown with: rendered ahead of a click, kept for
+  // the back button, or open in another tab. Each takes the stored choice when it is shown, and
+  // when the choice changes elsewhere.
+  document.addEventListener("prerenderingchange", showStored);
+
+  window.addEventListener("pageshow", showStored);
+
+  window.addEventListener("storage", (event) => {
+    if (event.key === THEME_STORAGE_KEY || event.key === null) showStored();
   });
 
   customElements.define("lar-theme-toggle", LarThemeToggle);
