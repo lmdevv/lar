@@ -4,6 +4,8 @@ import { defineConfig } from "astro/config";
 const REPOSITORY = "https://github.com/lmdevv/media";
 
 export default defineConfig({
+  // Where `.github/workflows/docs.yml` deploys the site; canonical links and the sitemap use it.
+  site: "https://lar-docs.lmdev.workers.dev",
   // Starlight has every link fetch its page when the pointer rests on it. A browser asks for that
   // page again on the click unless the host says the page stays fresh, so the fetch alone saves
   // nothing. With this, a browser that has speculation rules renders the page ahead instead and
