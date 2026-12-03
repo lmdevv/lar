@@ -1,0 +1,154 @@
+---
+/**
+ * The theme control, in place of Starlight's select: one button that steps from the system's
+ * theme to light, to dark, and back, showing the choice as an icon. It keeps the choice where
+ * Starlight does, so the page's first paint follows it.
+ */
+---
+
+<lar-theme-toggle>
+  <button type="button" aria-label="Theme" title="Theme">
+    <svg data-theme-icon="auto" viewBox="0 0 24 24" aria-hidden="true">
+      <rect width="20" height="14" x="2" y="3" rx="2"></rect>
+      <path d="M8 21h8"></path>
+      <path d="M12 17v4"></path>
+    </svg>
+    <svg data-theme-icon="light" viewBox="0 0 24 24" aria-hidden="true">
+      <circle cx="12" cy="12" r="4"></circle>
+      <path d="M12 2v2"></path>
+      <path d="M12 20v2"></path>
+      <path d="m4.93 4.93 1.41 1.41"></path>
+      <path d="m17.66 17.66 1.41 1.41"></path>
+      <path d="M2 12h2"></path>
+      <path d="M20 12h2"></path>
+      <path d="m6.34 17.66-1.41 1.41"></path>
+      <path d="m19.07 4.93-1.41 1.41"></path>
+    </svg>
+    <svg data-theme-icon="dark" viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"></path>
+    </svg>
+  </button>
+</lar-theme-toggle>
+
+{/* Inline, so the right icon shows from the first paint. */}
+<script is:inline>
+  (() => {
+    let stored = null;
+
+    try {
+      stored = localStorage.getItem("starlight-theme");
+    } catch {
+      stored = null;
+    }
+
+    document.documentElement.dataset.themeChoice =
+      stored === "light" || stored === "dark" ? stored : "auto";
+  })();
+</script>
+
+<script>
+  import { THEME_STORAGE_KEY, nextThemeChoice, parseThemeChoice } from "../theme";
+  import type { ThemeChoice } from "../theme";
+  import { isPointerClick } from "../pointer";
+
+  const LABELS = { auto: "Theme: system", light: "Theme: light", dark: "Theme: dark" } as const;
+
+  const systemTheme = (): "light" | "dark" =>
+    matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
+
+  const storedChoice = (): ThemeChoice => {
+    try {
+      return parseThemeChoice(localStorage.getItem(THEME_STORAGE_KEY));
+    } catch {
+      return "auto";
+    }
+  };
+
+  const show = (choice: ThemeChoice): void => {
+    const root = document.documentElement;
+
+    root.dataset["theme"] = choice === "auto" ? systemTheme() : choice;
+    root.dataset["themeChoice"] = choice;
+
+    for (const button of document.querySelectorAll("lar-theme-toggle button")) {
+      button.setAttribute("aria-label", LABELS[choice]);
+      button.setAttribute("title", LABELS[choice]);
+    }
+  };
+
+  const choose = (choice: ThemeChoice): void => {
+    try {
+      localStorage.setItem(THEME_STORAGE_KEY, choice === "auto" ? "" : choice);
+    } catch {
+      // A browser set to block site data throws here. The choice still holds for this page.
+    }
+
+    show(choice);
+  };
+
+  class LarThemeToggle extends HTMLElement {
+    constructor() {
+      super();
+
+      const button = this.querySelector("button");
+
+      button?.addEventListener("click", (event) => {
+        choose(nextThemeChoice(parseThemeChoice(document.documentElement.dataset["themeChoice"] ?? null)));
+
+        if (isPointerClick(event)) button.blur();
+      });
+    }
+  }
+
+  show(storedChoice());
+
+  matchMedia("(prefers-color-scheme: light)").addEventListener("change", () => {
+    if (storedChoice() === "auto") show("auto");
+  });
+
+  customElements.define("lar-theme-toggle", LarThemeToggle);
+</script>
+
+<style>
+  lar-theme-toggle {
+    display: flex;
+  }
+
+  button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 2rem;
+    height: 2rem;
+    margin: -0.375rem;
+    border: 0;
+    border-radius: var(--lar-radius);
+    padding: 0;
+    background-color: transparent;
+    color: var(--lar-text-muted);
+    cursor: pointer;
+    transition: color 0.15s;
+  }
+
+  button:hover {
+    color: var(--lar-text);
+  }
+
+  svg {
+    display: none;
+    width: 1.125rem;
+    height: 1.125rem;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.75;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  :global(:root:not([data-theme-choice])) [data-theme-icon="auto"],
+  :global(:root[data-theme-choice="auto"]) [data-theme-icon="auto"],
+  :global(:root[data-theme-choice="light"]) [data-theme-icon="light"],
+  :global(:root[data-theme-choice="dark"]) [data-theme-icon="dark"] {
+    display: block;
+  }
+</style>

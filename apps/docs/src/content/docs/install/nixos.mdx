@@ -1,0 +1,105 @@
+---
+title: NixOS
+description: Install Lar on NixOS with the flake's module, pinned to a release.
+---
+
+import { Code, Steps } from "@astrojs/starlight/components";
+
+import { tag } from "../../../release";
+
+The module runs the media service as the sandboxed `media-server` unit, the database as a pinned
+OCI container, and Caddy in front on one port.
+
+## Install
+
+<Steps>
+
+1. **Add the release to your flake.**
+
+   <Code lang="nix" title="flake.nix" code={`inputs.media.url = "github:lmdevv/media/${tag}";`} />
+
+2. **Turn the service on**, in a module of the host that receives `inputs`.
+
+   ```nix title="configuration.nix"
+   { inputs, ... }:
+   {
+     imports = [ inputs.media.nixosModules.default ];
+
+     services.media = {
+       enable = true;
+       libraryDirs = [ "/srv/media/movies" "/srv/media/shows" "/srv/media/music" ];
+       listenAddress = "100.64.0.1";                  # the host's Tailscale address
+       publicUrl = "http://nas.tailnet.ts.net:8080";  # exactly what people type, with the port
+     };
+   }
+   ```
+
+   Without `listenAddress` and `publicUrl`, Lar stays on this machine at `http://localhost:8080`.
+
+3. **Switch.**
+
+   ```sh
+   sudo nixos-rebuild switch --flake .#<host>
+   systemctl status media-server media-proxy
+   ```
+
+4. **Check it.** The first start takes about two minutes. The answer then includes
+   `"backend":"connected"`.
+
+   ```sh
+   curl -fsS http://nas.tailnet.ts.net:8080/api/health
+   ```
+
+</Steps>
+
+## First run
+
+<Steps>
+
+1. **Owner account.** Open the public URL and create the owner account. Everyone else joins from
+   an invite link under Admin, Users.
+
+2. **Libraries.** Under Admin, Libraries, add one library per kind, with the folders from
+   `libraryDirs`:
+
+   | Name     | Kind     | Folders                                |
+   | -------- | -------- | -------------------------------------- |
+   | `Movies` | `Movies` | `/srv/media/movies` `/srv/media/shows` |
+   | `Music`  | `Music`  | `/srv/media/music`                     |
+
+3. **Play.** Each library scans as soon as it is added. Movies and shows are at `/movies` and
+   music at `/music`.
+
+</Steps>
+
+## Library access
+
+The `media-server` user must be able to read every folder in `libraryDirs`; the unit mounts them
+read-only. For files that are not world-readable, add the group that can read them:
+
+```nix
+users.users.media-server.extraGroups = [ "media" ];
+```
+
+## Secrets
+
+`environmentFile` reads secrets, such as `OMDB_API_KEY`, from a root-only file outside the Nix
+store, as agenix and sops-nix make.
+
+```nix
+services.media.environmentFile = "/run/secrets/media.env";
+```
+
+## GPU transcoding
+
+`hardwareAcceleration` is `"auto"` by default, which probes the render nodes and falls back to
+software. `"qsv"` also sets up Intel Quick Sync on the host; `"none"` keeps Lar off the GPU.
+
+## Upgrade
+
+Move the tag in `flake.nix`, then:
+
+```sh
+nix flake update media
+sudo nixos-rebuild switch --flake .#<host>
+```

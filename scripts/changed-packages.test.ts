@@ -15,6 +15,7 @@ const affected = (...paths: ReadonlyArray<string>): ReadonlyArray<string> =>
 
 const everyPackage = [
   "apps/cli",
+  "apps/docs",
   "apps/media",
   "apps/mobile/movies",
   "apps/mobile/music",

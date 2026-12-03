@@ -1,0 +1,209 @@
+---
+/**
+ * The field of isometric cubes behind the landing page's title and top bar, as the account
+ * client's home draws it: a tiled pattern with a few tops lit vermilion, fading into the ground
+ * to the left and below. Decorative.
+ *
+ * It answers the pointer: the top under it lights and then fades, so a moving pointer leaves a
+ * short trail. Every few seconds a top somewhere lights by itself. Both start after the page has
+ * drawn, and neither runs for a reader who asks for reduced motion.
+ */
+import { TILE_CUBES, TILE_HEIGHT, TILE_WIDTH, leftFace, rightFace, topFace } from "../cube-lattice";
+
+const WIDTH = 1440;
+
+const HEIGHT = 500;
+
+const LIT = [
+  { x: 961.26, y: 135 },
+  { x: 1169.1, y: 225 },
+  { x: 1324.98, y: 135 },
+  { x: 857.34, y: 315 },
+  { x: 1273.02, y: 315 },
+  { x: 1039.2, y: 360 },
+  { x: 1428.9, y: 225 },
+];
+---
+
+<lar-cube-field>
+  <svg class="cube-field" aria-hidden="true" width={WIDTH} height={HEIGHT} viewBox={`0 0 ${WIDTH} ${HEIGHT}`}>
+    <defs>
+      <pattern id="cube-field" width={TILE_WIDTH} height={TILE_HEIGHT} patternUnits="userSpaceOnUse">
+        {
+          TILE_CUBES.map((cube) => (
+            <>
+              <polygon points={topFace(cube)} class="top" />
+              <polygon points={rightFace(cube)} class="right" />
+              <polygon points={leftFace(cube)} class="left" />
+            </>
+          ))
+        }
+      </pattern>
+      <linearGradient id="cube-field-across" x1="0" x2="1">
+        <stop offset="0" class="ground" stop-opacity="1"></stop>
+        <stop offset="0.45" class="ground" stop-opacity="0.72"></stop>
+        <stop offset="1" class="ground" stop-opacity="0.12"></stop>
+      </linearGradient>
+      <linearGradient id="cube-field-down" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" class="ground" stop-opacity="0.2"></stop>
+        <stop offset="0.65" class="ground" stop-opacity="0.5"></stop>
+        <stop offset="1" class="ground" stop-opacity="1"></stop>
+      </linearGradient>
+    </defs>
+    <rect width={WIDTH} height={HEIGHT} fill="url(#cube-field)"></rect>
+    {LIT.map((cube, index) => <polygon points={topFace(cube)} class="lit" style={`--order: ${index}`} />)}
+    <g data-lights></g>
+    <rect width={WIDTH} height={HEIGHT} fill="url(#cube-field-across)"></rect>
+    <rect width={WIDTH} height={HEIGHT} fill="url(#cube-field-down)"></rect>
+  </svg>
+</lar-cube-field>
+
+<script>
+  import { cubeUnder, topFace } from "../cube-lattice";
+  import type { Cube } from "../cube-lattice";
+
+  const TRAIL = { riseMs: 90, fallMs: 1400, peak: 0.95 } as const;
+
+  const AMBIENT = { riseMs: 900, fallMs: 2400, peak: 0.85 } as const;
+
+  const AMBIENT_EVERY_MS = 2600;
+
+  const MOST_LIGHTS = 36;
+
+  const AMBIENT_AREA = { left: 0.52, right: 1, top: 0.14, bottom: 0.78 } as const;
+
+  const between = (low: number, high: number): number => low + Math.random() * (high - low);
+
+  class LarCubeField extends HTMLElement {
+    readonly #motion = matchMedia("(prefers-reduced-motion: no-preference)");
+
+    #last: Cube | undefined;
+
+    #inView = true;
+
+    constructor() {
+      super();
+
+      const field = this.querySelector("svg");
+      const lights = this.querySelector("[data-lights]");
+
+      if (field === null || lights === null) return;
+
+      const light = (cube: Cube, timing: typeof TRAIL | typeof AMBIENT): void => {
+        if (!this.#motion.matches || lights.childElementCount >= MOST_LIGHTS) return;
+
+        const top = document.createElementNS("http://www.w3.org/2000/svg", "polygon");
+        const duration = timing.riseMs + timing.fallMs;
+
+        top.setAttribute("points", topFace(cube));
+        top.style.fill = "var(--lar-accent)";
+        lights.append(top);
+
+        const fade = top.animate(
+          [{ opacity: 0 }, { opacity: timing.peak, offset: timing.riseMs / duration }, { opacity: 0 }],
+          { duration, easing: "ease-out" },
+        );
+
+        fade.addEventListener("finish", () => top.remove());
+        fade.addEventListener("cancel", () => top.remove());
+      };
+
+      window.addEventListener(
+        "pointermove",
+        (event) => {
+          const box = field.getBoundingClientRect();
+          const x = ((event.clientX - box.left) / box.width) * field.viewBox.baseVal.width;
+          const y = ((event.clientY - box.top) / box.height) * field.viewBox.baseVal.height;
+
+          if (x < 0 || y < 0 || event.clientX > box.right || event.clientY > box.bottom) {
+            this.#last = undefined;
+
+            return;
+          }
+
+          const cube = cubeUnder(x, y);
+
+          if (cube.x === this.#last?.x && cube.y === this.#last.y) return;
+
+          this.#last = cube;
+          light(cube, TRAIL);
+        },
+        { passive: true },
+      );
+
+      new IntersectionObserver(([entry]) => {
+        this.#inView = entry?.isIntersecting ?? true;
+      }).observe(field);
+
+      window.setInterval(() => {
+        if (!this.#inView || document.visibilityState !== "visible") return;
+
+        const { width, height } = field.viewBox.baseVal;
+
+        light(
+          cubeUnder(
+            between(AMBIENT_AREA.left, AMBIENT_AREA.right) * width,
+            between(AMBIENT_AREA.top, AMBIENT_AREA.bottom) * height,
+          ),
+          AMBIENT,
+        );
+      }, AMBIENT_EVERY_MS);
+    }
+  }
+
+  customElements.define("lar-cube-field", LarCubeField);
+</script>
+
+<style>
+  lar-cube-field {
+    display: contents;
+  }
+
+  .cube-field {
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline-end: 0;
+    z-index: -1;
+    max-width: none;
+    pointer-events: none;
+  }
+
+  .top {
+    fill: var(--lar-field-top);
+  }
+
+  .left {
+    fill: var(--lar-field-left);
+  }
+
+  .right {
+    fill: var(--lar-field-right);
+  }
+
+  .lit {
+    fill: var(--lar-accent);
+  }
+
+  .ground {
+    stop-color: var(--lar-bg);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .lit {
+      animation: lar-ignite 0.7s ease-out backwards;
+      animation-delay: calc(0.15s + var(--order) * 0.09s);
+    }
+  }
+
+  @keyframes lar-ignite {
+    from {
+      opacity: 0;
+    }
+  }
+
+  @media (max-width: 50rem) {
+    .cube-field {
+      opacity: 0.35;
+    }
+  }
+</style>

@@ -1,0 +1,38 @@
+---
+/** An isometric cube, its top lit vermilion when `lit`. Decorative. */
+interface Props {
+  lit?: boolean;
+}
+
+const { lit = false } = Astro.props;
+---
+
+<svg class:list={["cube", { lit }]} viewBox="0 0 100 100" aria-hidden="true">
+  <polygon points="6.7,25 50,0 93.3,25 50,50" class="top"></polygon>
+  <polygon points="6.7,25 50,50 50,100 6.7,75" class="left"></polygon>
+  <polygon points="50,50 93.3,25 93.3,75 50,100" class="right"></polygon>
+</svg>
+
+<style>
+  .cube {
+    flex-shrink: 0;
+    width: 1.25rem;
+    height: 1.25rem;
+  }
+
+  .top {
+    fill: var(--lar-stone-top);
+  }
+
+  .lit .top {
+    fill: var(--lar-accent);
+  }
+
+  .left {
+    fill: var(--lar-stone-left);
+  }
+
+  .right {
+    fill: var(--lar-stone-right);
+  }
+</style>

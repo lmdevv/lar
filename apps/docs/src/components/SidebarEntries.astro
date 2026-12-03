@@ -1,0 +1,125 @@
+---
+/**
+ * One level of the site navigation: pages as links, and each group as a small label over its own
+ * pages. Groups stay open; there are too few pages to fold away.
+ *
+ * A lit cube top marks the open page, in a gutter that lines up under the logo's cube, with the
+ * page names under the wordmark. A page under the pointer shows an unlit top in the same place.
+ */
+import type { StarlightRouteData } from "@astrojs/starlight/route-data";
+
+interface Props {
+  entries: StarlightRouteData["sidebar"];
+}
+
+const { entries } = Astro.props;
+
+const idOf = (label: string): string =>
+  `lar-nav-${label.toLowerCase().replaceAll(/[^a-z\d]+/gu, "-")}`;
+---
+
+<ul>
+  {
+    entries.map((entry) => (
+      <li>
+        {entry.type === "link" ? (
+          <a href={entry.href} aria-current={entry.isCurrent ? "page" : undefined} {...entry.attrs}>
+            {entry.label}
+          </a>
+        ) : (
+          <div class="group" role="group" aria-labelledby={idOf(entry.label)}>
+            <p class="label" id={idOf(entry.label)}>
+              {entry.label}
+            </p>
+            <Astro.self entries={entry.entries} />
+          </div>
+        )}
+      </li>
+    ))
+  }
+</ul>
+
+<style>
+  ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  li {
+    overflow-wrap: anywhere;
+  }
+
+  .group {
+    margin-top: 1.75rem;
+  }
+
+  .label {
+    margin-bottom: 0.375rem;
+    padding-inline-start: var(--lar-logo-column);
+    font-family: var(--__sl-font-mono);
+    font-size: 0.6875rem;
+    font-weight: 500;
+    line-height: 1rem;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--lar-text-muted);
+  }
+
+  a {
+    position: relative;
+    display: block;
+    border-radius: var(--lar-radius);
+    padding: 0.5rem 0 0.5rem var(--lar-logo-column);
+    font-size: var(--sl-text-base);
+    line-height: 1.4;
+    text-decoration: none;
+    color: var(--lar-text-muted);
+    transition: color 0.15s;
+  }
+
+  a:hover {
+    color: var(--lar-text);
+  }
+
+  a[aria-current="page"] {
+    font-weight: 600;
+    color: var(--lar-text);
+  }
+
+  a::before {
+    content: "";
+    position: absolute;
+    inset-block-start: 50%;
+    inset-inline-start: calc((var(--lar-logo-size) - var(--lar-mark-width)) / 2);
+    width: var(--lar-mark-width);
+    height: var(--lar-mark-height);
+    translate: 0 -50%;
+    background-color: var(--lar-stone-top);
+    clip-path: var(--lar-mark-shape);
+    opacity: 0;
+    transition: opacity 0.15s;
+  }
+
+  a:hover::before {
+    opacity: 1;
+  }
+
+  a[aria-current="page"]::before {
+    background-color: var(--lar-accent);
+    opacity: 1;
+  }
+
+  @media (min-width: 50rem) {
+    a {
+      padding-block: 0.3125rem;
+      font-size: var(--sl-text-sm);
+    }
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    a[aria-current="page"]::before {
+      view-transition-name: lar-open-page;
+    }
+  }
+</style>

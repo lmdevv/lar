@@ -1,0 +1,66 @@
+---
+title: Quick start
+description: Lar running on this machine with Docker Compose, from a clone to the first play.
+---
+
+import { Steps } from "@astrojs/starlight/components";
+
+Lar on this machine, at `http://localhost:8080`. It needs Docker 28 or later with Compose v2.
+
+<Steps>
+
+1. **Get the latest release.**
+
+   ```sh
+   git clone https://github.com/lmdevv/media && cd media
+   git checkout "$(git describe --tags --abbrev=0 --exclude '*-*')"
+   cd deploy/compose
+   cp .env.example .env
+   ```
+
+2. **Point it at your library.**
+
+   ```dotenv title=".env"
+   MEDIA_LIBRARY=/srv/media    # the folder with your movies, shows, and music
+   PUID=1000                   # a user that can read it (`id -u`)
+   PGID=1000
+   ```
+
+   The folder is mounted read-only at `/media/library`.
+
+3. **Start it.**
+
+   ```sh
+   docker compose up -d
+   docker compose ps    # media turns (healthy) after about a minute
+   ```
+
+4. **Create the owner account.** Open [localhost:8080](http://localhost:8080). The first account is the owner.
+
+5. **Add your libraries.** Under Admin, Libraries, give each library a kind and its folders, as
+   the container sees them:
+
+   | Name     | Kind     | Folders                                        |
+   | -------- | -------- | ---------------------------------------------- |
+   | `Movies` | `Movies` | `/media/library/Movies` `/media/library/Shows` |
+   | `Music`  | `Music`  | `/media/library/Music`                         |
+
+6. **Play.** Movies and shows are at `/movies` and music at `/music`, with the same sign-in.
+
+</Steps>
+
+## No media yet
+
+The demo library holds Creative Commons films, shows, and music, about 7.5 GB, pulled once.
+Leave `MEDIA_LIBRARY` empty and start Lar with it:
+
+```sh
+docker compose -f compose.yaml -f compose.demo.yaml up -d
+```
+
+Its folders are the three in the table above.
+
+## Next
+
+Lar now answers only on this machine. [Docker Compose](/install/docker-compose/) and
+[NixOS](/install/nixos/) cover an install the whole house can reach.

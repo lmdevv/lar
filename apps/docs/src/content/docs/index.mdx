@@ -1,0 +1,27 @@
+---
+title: Lar
+description: Your own streaming service. Movies, TV, and music from your own folders, on a machine you own.
+template: splash
+prev: false
+next: false
+hero:
+  title: Your own streaming service.
+  tagline: Movies, TV, and music from your own folders, on a machine you own.
+  actions:
+    - text: Quick start
+      link: /quick-start/
+      icon: right-arrow
+    - text: Installation
+      link: /install/docker-compose/
+      variant: minimal
+---
+
+import Path from "../../components/Path.astro";
+
+<Path
+  stages={[
+    { title: "Start it", text: "One image on one port, with Docker Compose or the NixOS module." },
+    { title: "Add your folders", text: "Mounted read-only. Lar never writes to your library." },
+    { title: "Press play", text: "One sign-in opens movies and music for everyone at home." },
+  ]}
+/>
