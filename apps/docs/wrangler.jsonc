@@ -1,0 +1,11 @@
+// The docs site as a Cloudflare Worker with static assets and no code: Cloudflare serves the
+// files `astro build` writes to dist. `.github/workflows/docs.yml` deploys it on a push to main.
+{
+  "name": "lar-docs",
+  "compatibility_date": "2026-11-16",
+  "assets": {
+    "directory": "./dist",
+    "html_handling": "auto-trailing-slash",
+    "not_found_handling": "404-page",
+  },
+}

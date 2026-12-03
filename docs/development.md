@@ -67,7 +67,10 @@ pnpm --filter @media/docs serve    # serves that build, search included
 The pages take the release they install from the package's own version, so a release needs no
 edit there. The favicons come from `scripts/brand-icons.sh`.
 
-Whatever serves the site must send the files under `/_astro/` with
+A push to `main` that changes the site deploys it to https://lar-docs.lmdev.workers.dev, a
+Cloudflare Worker that serves `dist` as static files (`wrangler.jsonc`,
+`.github/workflows/docs.yml`, with the repository secrets `CLOUDFLARE_API_TOKEN` and
+`CLOUDFLARE_ACCOUNT_ID`). `public/_headers` has Cloudflare send the files under `/_astro/` with
 `Cache-Control: public, max-age=31536000, immutable`: their names carry a hash of their contents.
 `astro preview` sends `no-cache` for every file, so a browser asks for each font, stylesheet, and
 script again on every page, which a slow link shows as a page that draws in stages.
