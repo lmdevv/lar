@@ -40,6 +40,9 @@ export default defineConfig({
       expressiveCode: {
         themes: ["vitesse-dark", "vitesse-light"],
         useStarlightUiThemeColors: true,
+        // Code blocks' styles go into the page. As a file of their own they are linked at the
+        // first code block, and a browser draws nothing after such a link until it has the file.
+        emitExternalStylesheet: false,
         defaultProps: {
           overridesByLang: { "sh,bash,shell,shellscript,zsh": { frame: "none" } },
         },
