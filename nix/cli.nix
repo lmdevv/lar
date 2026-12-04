@@ -1,4 +1,4 @@
-# The `media` CLI, bundled by esbuild into one file and run with Node.
+# The `lar` CLI, bundled by esbuild into one file and run with Node.
 #
 #   nix run github:lmdevv/media#cli -- auth login --server http://nas.tailnet.ts.net:8080/convex
 #
@@ -39,11 +39,11 @@ let
   };
 in
 stdenvNoCC.mkDerivation (finalAttrs: {
-  pname = "media-cli";
+  pname = "lar-cli";
   inherit (packageJson) version;
   inherit src;
 
-  pnpmWorkspaces = [ "@lmdevv/media..." ];
+  pnpmWorkspaces = [ "@lmdevv/lar..." ];
 
   pnpmDeps = fetchPnpmDeps {
     inherit (finalAttrs)
@@ -66,23 +66,23 @@ stdenvNoCC.mkDerivation (finalAttrs: {
 
   buildPhase = ''
     runHook preBuild
-    pnpm --filter @lmdevv/media build
+    pnpm --filter @lmdevv/lar build
     runHook postBuild
   '';
 
   installPhase = ''
     runHook preInstall
-    install -Dm644 apps/cli/dist/media.js "$out/lib/media/media.mjs"
-    install -Dm644 apps/cli/dist/THIRD_PARTY_LICENSES.md -t "$out/share/doc/media-cli"
-    makeWrapper ${lib.getExe nodejs_24} "$out/bin/media" --add-flags "$out/lib/media/media.mjs"
+    install -Dm644 apps/cli/dist/lar.js "$out/lib/lar/lar.mjs"
+    install -Dm644 apps/cli/dist/THIRD_PARTY_LICENSES.md -t "$out/share/doc/lar-cli"
+    makeWrapper ${lib.getExe nodejs_24} "$out/bin/lar" --add-flags "$out/lib/lar/lar.mjs"
     runHook postInstall
   '';
 
   doInstallCheck = true;
   installCheckPhase = ''
     runHook preInstallCheck
-    [ "$("$out/bin/media" --version)" = "${finalAttrs.version}" ]
-    "$out/bin/media" --help | grep -q "Usage: media"
+    [ "$("$out/bin/lar" --version)" = "${finalAttrs.version}" ]
+    "$out/bin/lar" --help | grep -q "Usage: lar"
     runHook postInstallCheck
   '';
 
@@ -90,7 +90,7 @@ stdenvNoCC.mkDerivation (finalAttrs: {
     description = "The Lar command line: every command of a self-hosted Lar server";
     homepage = "https://github.com/lmdevv/media";
     license = lib.licenses.mit;
-    mainProgram = "media";
+    mainProgram = "lar";
     platforms = lib.platforms.linux ++ lib.platforms.darwin;
   };
 })

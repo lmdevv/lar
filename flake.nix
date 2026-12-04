@@ -69,7 +69,7 @@
 
       overlays.default = final: _prev: {
         media = final.callPackage ./nix/package.nix { };
-        media-cli = final.callPackage ./nix/cli.nix { };
+        lar-cli = final.callPackage ./nix/cli.nix { };
       };
 
       # `cli` is a path, like the server module's own import of it, so a system can import both.
@@ -80,8 +80,8 @@
       };
 
       homeManagerModules = {
-        media = ./nix/home-module.nix;
-        default = self.homeManagerModules.media;
+        lar = ./nix/home-module.nix;
+        default = self.homeManagerModules.lar;
       };
 
       checks = forLinux (
@@ -271,7 +271,7 @@
                   ];
                 }).config;
               summary = config: {
-                cli = builtins.any (package: package.pname or "" == "media-cli") config.environment.systemPackages;
+                cli = builtins.any (package: package.pname or "" == "lar-cli") config.environment.systemPackages;
                 convexUrl = config.environment.sessionVariables.MEDIA_CORE_URL or null;
                 mediaUrl = config.environment.sessionVariables.MEDIA_SERVER_URL or null;
                 server = config.systemd.services ? media-server;
@@ -284,7 +284,7 @@
                 server = summary (system [ self.nixosModules.default ] serverSettings);
                 cliOnly = summary (
                   system [ self.nixosModules.cli ] {
-                    programs.media = {
+                    programs.lar = {
                       enable = true;
                       convexUrl = "http://nas:3210";
                       mediaUrl = "http://nas:8080";
@@ -300,7 +300,7 @@
                 withoutCli = summary (
                   system [ self.nixosModules.default ] {
                     services.media.enable = true;
-                    programs.media.enable = false;
+                    programs.lar.enable = false;
                   }
                 );
               };
@@ -328,8 +328,8 @@
             in
             assert nixpkgs.lib.assertMsg (
               actual == expected
-            ) "programs.media: expected ${builtins.toJSON expected}, got ${builtins.toJSON actual}";
-            pkgs.writeText "media-cli-module-check" (builtins.toJSON actual);
+            ) "programs.lar: expected ${builtins.toJSON expected}, got ${builtins.toJSON actual}";
+            pkgs.writeText "lar-cli-module-check" (builtins.toJSON actual);
           home-module =
             let
               inherit (nixpkgs) lib;
@@ -337,7 +337,7 @@
                 settings:
                 (lib.evalModules {
                   modules = [
-                    self.homeManagerModules.media
+                    self.homeManagerModules.lar
                     {
                       options.home = {
                         packages = lib.mkOption {
@@ -362,19 +362,19 @@
                   ];
                 }).config;
               summary = config: {
-                cli = builtins.any (package: package.pname or "" == "media-cli") config.home.packages;
+                cli = builtins.any (package: package.pname or "" == "lar-cli") config.home.packages;
                 inherit (config.home) sessionVariables;
               };
               actual = {
                 configured = summary (home {
-                  programs.media = {
+                  programs.lar = {
                     enable = true;
                     convexUrl = "http://nas:3210";
                     mediaUrl = "http://nas:8080";
                   };
                 });
                 packageOnly = summary (home {
-                  programs.media.enable = true;
+                  programs.lar.enable = true;
                 });
                 off = summary (home { });
               };
@@ -397,7 +397,7 @@
               };
             in
             assert lib.assertMsg (actual == expected)
-              "Home Manager programs.media: expected ${builtins.toJSON expected}, got ${builtins.toJSON actual}";
+              "Home Manager programs.lar: expected ${builtins.toJSON expected}, got ${builtins.toJSON actual}";
             pkgs.writeText "media-home-module-check" (builtins.toJSON actual);
           vm = pkgs.callPackage ./nix/vm-test.nix { module = self.nixosModules.media; };
         }

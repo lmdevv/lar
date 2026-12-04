@@ -11,14 +11,14 @@ CLI reads the same list.
 - `browse-artist` lists the artists and opens one with `Latest in library` and `Top songs`.
 - `like-song` likes and unlikes a song from its row.
 - `liked-page` lists the liked songs, newest first, at `/liked`.
-- `liked-cli` reads the likes with `media music likes list`.
+- `liked-cli` reads the likes with `lar music likes list`.
 
 ## How to get to it (user POV)
 
 - Desktop web: the Library sidebar's `Home`, `Albums`, `Artists`, `Songs`, and `Liked songs`.
 - A song row's `Like <title>` button, which then reads `Unlike <title>`.
-- Terminal: `media music likes list`, `media music albums list`, and
-  `media music albums tracks --album-id <id>`.
+- Terminal: `lar music likes list`, `lar music albums list`, and
+  `lar music albums tracks --album-id <id>`.
 
 ## Driving it with verify-media
 

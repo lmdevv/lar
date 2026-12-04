@@ -22,7 +22,7 @@ they matched, and the CLI's `movies metadata` group edits, matches, and refreshe
   is `Unmatched` has a `Fix match` link, to `/admin/libraries/<library>/match/<title>`.
 - `Manage in account` on those pages opens the account client, which owns a library's name,
   folders, sharing, and removal.
-- Terminal: `media movies metadata edit|match|refresh`.
+- Terminal: `lar movies metadata edit|match|refresh`.
 - iOS movies app: You, `Owner Settings`, `Libraries`, a library, `Unmatched Files`, then a file.
 
 ## Driving it with verify-media

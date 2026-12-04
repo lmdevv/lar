@@ -2,7 +2,7 @@ import type { CheckedCommand, Refusal, WireField } from "./check.ts";
 import type { Domain } from "./command.ts";
 
 /**
- * The first word after `media` for every generated command. `admin` holds the admin-scoped
+ * The first word after `lar` for every generated command. `admin` holds the admin-scoped
  * commands (ADR 0021), `auth` the rest of the core's, and each content domain its own; a content
  * domain's commands declare only that domain's scopes, so none is admin-scoped.
  */
@@ -21,7 +21,7 @@ const kebab = (segment: string): string =>
   segment.replaceAll(/[A-Z]/gu, (letter) => `-${letter.toLowerCase()}`);
 
 /**
- * A command's words after `media`: its group, then its module's last segment and its function,
+ * A command's words after `lar`: its group, then its module's last segment and its function,
  * in kebab case. `core.accounts.users.setRole` is `admin users set-role`,
  * `core.auth.sessions.endAll` is `auth sessions end-all`, and `movies.titles.list` is
  * `movies titles list`. Middle module segments drop out.

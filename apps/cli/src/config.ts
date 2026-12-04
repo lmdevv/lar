@@ -75,7 +75,7 @@ interface Overrides {
 export interface Target {
   /** `--profile`, else `MEDIA_PROFILE`, else `default`. */
   readonly profile: string;
-  /** The profile's one config file: `$XDG_CONFIG_HOME/media/sessions/<profile>.json`, mode 0600. */
+  /** The profile's one config file: `$XDG_CONFIG_HOME/lar/sessions/<profile>.json`, mode 0600. */
   readonly path: string;
   /**
    * `MEDIA_CORE_URL`, else the core the profile's file names. The file's session belongs to its
@@ -134,7 +134,7 @@ const readStored = Effect.fn("Config.readStored")(function* (path: string) {
   if (Result.isFailure(decoded)) {
     return yield* new ConfigFileError({
       path,
-      message: `${path} is not a valid Lar profile; delete it, then run media auth login`,
+      message: `${path} is not a valid Lar profile; delete it, then run lar auth login`,
       cause: decoded.failure,
     });
   }
@@ -192,7 +192,7 @@ export const resolveTarget = Effect.fn("Config.resolveTarget")(function* (
     Redacted.make(key.trim()),
   );
 
-  const path = join(configHome, "media", "sessions", `${encodeURIComponent(named)}.json`);
+  const path = join(configHome, "lar", "sessions", `${encodeURIComponent(named)}.json`);
   const onDisk = yield* readStored(path);
 
   const shadowed = Option.exists(onDisk, (held) =>
@@ -218,7 +218,7 @@ export const resolveTarget = Effect.fn("Config.resolveTarget")(function* (
 }, environmentError);
 
 /**
- * The target pointed at the core `url`, as `media auth login --server <url> --media-url <url>`
+ * The target pointed at the core `url`, as `lar auth login --server <url> --media-url <url>`
  * names it. The profile keeps `mediaUrl`, else the media server it kept for that core; the
  * environment's addresses still win for this run.
  */
@@ -425,7 +425,7 @@ export const connect = Effect.fn("Config.connect")(function* (
   if (Option.isNone(target.url)) {
     return yield* new NotLoggedIn({
       message:
-        "Not signed in: run media auth login --server <core-url>, or set MEDIA_CORE_URL and MEDIA_CORE_API_KEY",
+        "Not signed in: run lar auth login --server <core-url>, or set MEDIA_CORE_URL and MEDIA_CORE_API_KEY",
     });
   }
 
@@ -453,7 +453,7 @@ export const connect = Effect.fn("Config.connect")(function* (
 
   if (mode === "required" && (yield* signedOut)) {
     return yield* new NotLoggedIn({
-      message: `Not signed in to the core at ${url}: run media auth login`,
+      message: `Not signed in to the core at ${url}: run lar auth login`,
     });
   }
 
@@ -464,7 +464,7 @@ export const connect = Effect.fn("Config.connect")(function* (
       Effect.fail(
         out
           ? new NotLoggedIn({
-              message: `The core at ${url} ended this session: run media auth login`,
+              message: `The core at ${url} ended this session: run lar auth login`,
             })
           : error,
       ),

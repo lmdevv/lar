@@ -26,7 +26,7 @@ product needs one model for who a person is and how they get in.
 - **Passwords and recovery.**
   - Every user can change their own password.
   - Admins issue one-time reset links.
-  - The owner recovers with `media admin reset-password <user>`, run on the server host.
+  - The owner recovers with `lar admin reset-password <user>`, run on the server host.
 - **Invite codes** are stored hashed and expire after a configurable time.
 
 ## Consequences
@@ -53,7 +53,7 @@ product needs one model for who a person is and how they get in.
   32 letters, digits, dots, dashes, and underscores. A password has 8 to 256 characters.
 - A changed username keeps its history, because history follows the user id.
 - An admin cannot remove or demote the owner. Only the owner hands over ownership.
-- A forgotten owner password is reset from the server host with `media admin reset-password`, not
+- A forgotten owner password is reset from the server host with `lar admin reset-password`, not
   through a link.
 - An expired invite code no longer works.
 
@@ -123,7 +123,7 @@ each link and password event does. The code is in `packages/platform/convex/core
   Both resets fill the person's sign-in tries again, so someone locked out by wrong guesses gets
   in at once.
 
-- **The server host.** `media admin reset-password [user]` will run the internal action
+- **The server host.** `lar admin reset-password [user]` will run the internal action
   `core/accounts/host:resetPassword` with the deployment admin key. Without a username it resets
   the owner. The internal action `core/accounts/host:createUser` makes a user as an admin would,
   and `insertUser` refuses it until setup.

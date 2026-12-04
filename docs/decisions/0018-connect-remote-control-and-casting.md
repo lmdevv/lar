@@ -76,9 +76,9 @@ so this build is the state, the commands, and the rule.
 | `core.connect.targets.load`     | a controller                  | Asks a device to play an item from a position                        |
 | `core.connect.targets.move`     | a controller                  | Stops one device and plays what it played on another                 |
 
-The CLI has them as `media auth player report`, `media auth player requested`,
-`media auth targets list`, `media auth targets control --device-id <id> --no-playing`,
-`media auth targets load`, and `media auth targets move`.
+The CLI has them as `lar auth player report`, `lar auth player requested`,
+`lar auth targets list`, `lar auth targets control --device-id <id> --no-playing`,
+`lar auth targets load`, and `lar auth targets move`.
 
 ### State
 
@@ -292,7 +292,7 @@ applies requests through the Cast or AirPlay sender, as it applies them to its o
 ### Upgrading from v0.3.0
 
 v0.3.0 shipped Connect without items, with writers in the CLI and SDK
-(`media auth player report` and `media auth targets control`): a report named only the domain,
+(`lar auth player report` and `lar auth targets control`): a report named only the domain,
 and a request was a flat transport. Convex refuses a schema push that stored documents do not
 match, so items arrive in three steps, as ADR 0012's runner allows:
 

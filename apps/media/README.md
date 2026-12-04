@@ -86,8 +86,8 @@ under `DATA_DIR/music/transcoding`, are never pruned), `TRICKPLAY`
 `BACKUP_RETENTION_DAYS` (14),
 `LOG_LEVEL` (`info`; `trace`, `debug`, `warn`, `error`: the least severe level logged, on standard
 output and in the retained log), `LOG_RETENTION_DAYS` (14) and `LOG_MAX_MB` (512, from 8 to
-1048576: the size the retained log files under `DATA_DIR/logs`, which `media logs` and
-`media diagnostics playback` read, never grow past together). The dev stack sets
+1048576: the size the retained log files under `DATA_DIR/logs`, which `lar logs` and
+`lar diagnostics playback` read, never grow past together). The dev stack sets
 `LIBRARY_ROOTS` to its own `library` folder unless `MEDIA_LIBRARY_ROOTS` says otherwise.
 
 The connection to the core (`packages/platform`), which the image, the NixOS module, and

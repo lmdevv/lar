@@ -423,7 +423,7 @@ Where it differs from old music (D62):
 ## Listing jobs (amended 2026-11-14)
 
 The music client's Jobs page (ADR 0020) needs what old music's `jobs.list` gave it, so the core
-lists jobs to admins with `core.jobs.list` (`media admin jobs list`):
+lists jobs to admins with `core.jobs.list` (`lar admin jobs list`):
 
 - It lists every kind newest first, or one status, such as `failed`, by `by_status`. A row is the
   job's kind, status, attempts, progress, message, error, and times, read by the same `viewOf` as

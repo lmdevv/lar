@@ -2,12 +2,12 @@
 // launch or screen-open metric, each metric's median and spread and how many of its samples were
 // hitched, how loaded the two machines were, and how two passes differ. `verify-media.sh ios
 // timings` drives the simulator, writes a pass folder (the records the service received, read with
-// the media CLI, as records.ndjson, and the machines' load as loads.tsv), and runs this:
+// the Lar CLI, as records.ndjson, and the machines' load as loads.tsv), and runs this:
 //
 //   node app-timings.mjs <movies|music> <pass-dir>
 //   node app-timings.mjs compare <movies|music> <pass-1-dir> <pass-2-dir>
 //
-// Each record is one line of `media logs --json`: `App.launched` with Home's screen and content
+// Each record is one line of `lar logs --json`: `App.launched` with Home's screen and content
 // timings, or `App.screenOpened` with `screen`, `cache`, and the content's timings
 // (apps/media/src/diagnostics/app-events.ts). Each timing has two ends, each a refresh the app saw:
 // content ready, the first refresh after the content was committed and laid out, wherever it

@@ -16,7 +16,7 @@ with no sign-in of its own.
 - The account client's Admin, Libraries (`/admin/libraries`) and its `Add a library` form, with
   `Kind` set to `Music`.
 - `/music`, which uses the sign-in the account client keeps.
-- Terminal: `media music albums list`.
+- Terminal: `lar music albums list`.
 
 ## Driving it with verify-media
 
@@ -51,4 +51,4 @@ Use an account page, `--app account --page owner`, for the account steps:
 - A library is private to whoever made it until it is shared (`music-core-seed.mjs` shares it).
   Before that, only Lucía sees the albums.
 - The demo library scans in seconds. Lyrics are not looked up on scan; an owner or admin starts
-  that with `media music lyrics backfill`.
+  that with `lar music lyrics backfill`.

@@ -21,8 +21,8 @@ doesn't exist.
   `Shared devices` under their `Manage` button; a library's page, from Admin, Libraries, holds its
   `Shared with`. [Account and admin](./account-and-admin.md) drives both.
 - A shared device, made so in Admin, Devices: `/` shows `Who's here?` with the tiles.
-- Terminal: `media movies titles list`, `media movies titles get --title-id <id>`,
-  `media auth sessions current`, and for admins `media admin restrictions set`.
+- Terminal: `lar movies titles list`, `lar movies titles get --title-id <id>`,
+  `lar auth sessions current`, and for admins `lar admin restrictions set`.
 
 ## Driving it with verify-media
 

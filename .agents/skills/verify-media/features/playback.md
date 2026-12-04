@@ -23,8 +23,8 @@ progress offers to resume where the person stopped.
 - A `Resume …` card in the `Continue watching for <username>` row on Home.
 - The player at `/watch/<id>`: `Pause`/`Play`, `Back 10 seconds`, `Forward 10 seconds`, the `Seek`
   slider, `Audio, subtitles, and quality`, `Watch together`, `Full screen`, and `Back to details`.
-- Terminal: `media movies play start --title-id <id>` takes a play ticket on the core, and
-  `media movies stream <title>` prints a stream URL for mpv or VLC.
+- Terminal: `lar movies play start --title-id <id>` takes a play ticket on the core, and
+  `lar movies stream <title>` prints a stream URL for mpv or VLC.
 - iOS app: a title, then `Play`.
 
 ## Driving it with verify-media

@@ -38,7 +38,7 @@ export const Outcome = Data.taggedEnum<Outcome>();
 
 /** A command the CLI implements itself. */
 export interface ShortcutCommand {
-  /** The words after `media`, such as `movies stream`. */
+  /** The words after `lar`, such as `movies stream`. */
   readonly path: string;
   /** What follows the command's words in its synopsis, such as `[--server <core-url>]`. */
   readonly usage: string;

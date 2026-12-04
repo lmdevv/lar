@@ -72,7 +72,7 @@ On NixOS, run the same commands as root with `media-core-convex` (from the packa
   machine with the same care.
 - After a new backup succeeds, archives older than `BACKUP_RETENTION_DAYS` (14) are deleted. The
   new archive is never deleted, and nothing is pruned after a failed backup.
-- Back up now: **Admin** → **Backups** in the account client, or `media admin backups run`.
+- Back up now: **Admin** → **Backups** in the account client, or `lar admin backups run`.
 - Deployment environment variables, Convex Auth's JWT keys and `MEDIA_TICKET_KEYS`, are not part
   of an export. A restore keeps the current ones, and the startup configuration fills in anything
   missing.
@@ -150,9 +150,9 @@ Releases are git tags `vX.Y.Z`. Each one publishes the image as `X.Y.Z`, `X.Y`, 
 higher version is already tagged, `latest` (pre-releases such as `v0.5.0-rc.1` only as
 `0.5.0-rc.1`); `main` publishes `:main`, the edge,
 and every build also gets `sha-<commit>`. The NixOS module follows whatever revision the flake
-input points at. A release also publishes the `media` CLI at the same version: `@lmdevv/media` on
+input points at. A release also publishes the `lar` CLI at the same version: `@lmdevv/lar` on
 npm and standalone binaries on the tag's GitHub Release. Upgrade a CLI installed that way with
-`npm install -g @lmdevv/media@X.Y.Z` or the release's binary, fetched with `curl` as in the
+`npm install -g @lmdevv/lar@X.Y.Z` or the release's binary, fetched with `curl` as in the
 [README](../README.md#cli) (macOS quarantines a browser download, and Gatekeeper then blocks the
 ad hoc signed binary until `xattr -d com.apple.quarantine`); the image and the Nix modules carry
 their own.
@@ -219,7 +219,7 @@ Convex backend upgrades ride along with Lar releases; never change its image on 
 
 ### Releasing
 
-For maintainers. One version covers the image, the Nix packages, `@lmdevv/media` on npm, the CLI
+For maintainers. One version covers the image, the Nix packages, `@lmdevv/lar` on npm, the CLI
 binaries, and the iOS apps. `scripts/check-version.sh`, run by CI and the pre-commit hook, fails
 while any workspace package or iOS app's `expo.version` (in `apps/mobile/*/app.json`) carries
 another version, and when the version is not a semantic version without build metadata (`0.5.0`,
@@ -246,7 +246,7 @@ The tag runs two workflows, and each refuses a tag that does not name the packag
 - `release.yml` builds the standalone binaries on their own runners (`linux-x64`, `linux-arm64`,
   and `darwin-arm64`, signed ad hoc, from a pinned Node version) and checks each one's
   `--version`. It then waits for the tag's `image.yml` run. Only once that run has published the
-  image does it publish `@lmdevv/media` to npm through trusted publishing, with a provenance
+  image does it publish `@lmdevv/lar` to npm through trusted publishing, with a provenance
   attestation, and create the GitHub Release with the binaries, `SHA256SUMS`, the third-party
   licenses (Node.js's among them), install notes, and generated notes.
 
@@ -264,20 +264,20 @@ claimed by hand with a placeholder version, `0.0.0-stage`, just before its first
 workflow then publishes the real version with its provenance. The registry makes a package's first
 version `latest` whatever its dist-tag, so until the release is out an install gets the empty
 placeholder: claim the name only when the tag is ready, and deprecate the placeholder at once. Run
-it from an npm account in the `lmdevv` org (here for `@lmdevv/media`):
+it from an npm account in the `lmdevv` org (here for `@lmdevv/lar`):
 
 ```sh
 npm login
-mkdir -p /tmp/media-stage && cd /tmp/media-stage && echo '{}' > package.json
-npm pkg set name=@lmdevv/media version=0.0.0-stage license=MIT \
-  description="Placeholder; install @lmdevv/media@latest"
+mkdir -p /tmp/lar-stage && cd /tmp/lar-stage && echo '{}' > package.json
+npm pkg set name=@lmdevv/lar version=0.0.0-stage license=MIT \
+  description="Placeholder; install @lmdevv/lar@latest"
 npm publish --access public --tag stage
-npm deprecate @lmdevv/media@0.0.0-stage "Placeholder; install @lmdevv/media@latest"
+npm deprecate @lmdevv/lar@0.0.0-stage "Placeholder; install @lmdevv/lar@latest"
 ```
 
-Then, on npmjs.com, open `@lmdevv/media` → Settings → Trusted publishing, choose GitHub Actions,
+Then, on npmjs.com, open `@lmdevv/lar` → Settings → Trusted publishing, choose GitHub Actions,
 and enter the owner `lmdevv`, the repository `media`, and the workflow `release.yml`. Push the tag;
-`npm view @lmdevv/media dist-tags` then shows `latest` on the release. Once a tag has published
+`npm view @lmdevv/lar dist-tags` then shows `latest` on the release. Once a tag has published
 through it, set Publishing access to require two-factor authentication and
 disallow tokens.
 
@@ -311,15 +311,15 @@ during a stream, first on the GPU without it and then in software.
   VA-API, with `vaapiDevice` for the render node.
 - Verified on an Arc A380 in both installs (`QSV=1 scripts/stack-e2e.sh`,
   `HARDWARE_ACCELERATION=auto scripts/nixos-module-e2e.sh`).
-- See what it found: `media admin server status` prints the ffmpeg build, each GPU with its PCI id
+- See what it found: `lar admin server status` prints the ffmpeg build, each GPU with its PCI id
   and drivers, and every capability it knows with its status (`unknown`, `verified`,
   `unsupported`), where and when its evidence came from and what it showed (`refused`,
   `inconclusive`), and any quarantine after a failure the probes reproduced. The admin Server page
   (and the iOS app's) shows the GPU and the counts. For one stream, the player's Stream info and
-  `media movies stream` list where each stage runs and any change after a failure with its reason
+  `lar movies stream` list where each stage runs and any change after a failure with its reason
   (`disk full`, `probe failed too`). Reasons are codes, so these answers carry no line from
   ffmpeg's log, file path, or argument. The readable line goes to the server's log, which admins
-  read with `media logs`.
+  read with `lar logs`.
 
 ## Telemetry and logs
 
@@ -338,7 +338,7 @@ during a stream, first on the GPU without it and then in software.
   so. Lines waiting to be written are capped at 8 MiB of text; past that they are dropped and
   counted (`RetainedLogs.dropped`). When the folder cannot be written or read, the service logs
   to standard output only, says so once (`RetainedLogs.unwritable`), retries with every batch,
-  and `media logs` says since when. A folder that comes back, such as a late mount, is listed
+  and `lar logs` says since when. A folder that comes back, such as a late mount, is listed
   again at once, so the files already in it count against the cap.
 - Each HTTP response logs `HttpServer.response` at `DEBUG` with its method, status, time taken,
   and path (no query string, cut to 128 characters), so at the default `info` nothing a caller
@@ -349,11 +349,11 @@ during a stream, first on the GPU without it and then in software.
   letters, digits, `_`, or `-`, not shaped like a credential, and not a UUID that could pass for
   the service's own id, the lines carry it as `clientRequestId`. A stop ends open responses after 3 s, such as a direct-play file, which the
   player resumes with a range request; Compose gives the container 30 s to stop.
-- `media logs` reads the retained log without SSH or `sudo`: `--follow`, `--since 15m` or a time,
+- `lar logs` reads the retained log without SSH or `sudo`: `--follow`, `--since 15m` or a time,
   `--until`, `--level warn`, `--session-id`, `--stream-id`, `--slow 1s`, `--grep`, and `--json` for
   NDJSON. It needs an admin session. The service streams it as NDJSON from `POST /api/logs` and
   answers at most 5000 records before following. A follow ends as the service shuts down, and
-  `media logs --follow` then exits `unavailable`.
+  `lar logs --follow` then exits `unavailable`.
 - A failed media request (any 4xx or 5xx on `/media/`) logs `MediaRoutes.request_failed` at `WARN`
   with its playback session, at most 30 at once and one every 2 s per session (60, then one a
   second, per account), with path parameters cut to 64 characters. A ticket that is signed but
@@ -377,14 +377,14 @@ during a stream, first on the GPU without it and then in software.
   refused batch, and a refused diagnostics read, answers `429` with `Retry-After`. They land in the same log as `Player.*` records. An event's
   stream counts as its `streamId` only when the stream is the ticket's playback's own (or ended in
   the last ten minutes); otherwise it is kept as `claimedStreamId`, which `--stream-id` does not
-  match. `media diagnostics playback <session-id>` builds a session's timeline from both sides;
+  match. `lar diagnostics playback <session-id>` builds a session's timeline from both sides;
   admins read any session and other accounts only their own, a few times a minute. Audio/video drift is not measured:
   no player reports it.
 - The web apps report their unexpected errors, a crashed page and uncaught errors and unhandled
   rejections, to `POST /api/client-errors` with the signed-in account's token. Each lands as `Client.error` at `WARN` with the account, platform, app
   version, page, error name, message, and stack, cut to fixed bounds and redacted like every
   other line. The SDK request id an error carries is kept as `failedRequestId`, and a playback
-  session the app names as `claimedSessionId`, never as `sessionId`, and `media diagnostics
+  session the app names as `claimedSessionId`, never as `sessionId`, and `lar diagnostics
   sessions` counts only records that name a session, so error reports never crowd sessions out.
   An app sends a repeated error once per 30 s and, after a `429`, nothing until its
   `Retry-After` has passed. The service takes 120 requests at once, then 2 a second, before it
@@ -392,7 +392,7 @@ during a stream, first on the GPU without it and then in software.
   every account together 50 at once, then one every 5 s (about 95 MB a day at the largest
   reports). The rest answer `429` with `Retry-After`, and every 30 s
   `ClientErrors.suppressed` counts them by account (`userId` null for requests refused before
-  the account was known). `media logs --grep Client.error` lists the reports.
+  the account was known). `lar logs --grep Client.error` lists the reports.
 - The iOS apps report each cold launch, each open of a movies title or a music album, artist, or
   playlist, and each unexpected error (a crashed screen, an uncaught error, an unhandled rejection)
   to `POST /api/app-events` with the signed-in account's token, in batches logged as `App.launched`,
@@ -408,7 +408,7 @@ during a stream, first on the GPU without it and then in software.
   To read a frame of a release build, check out the release's tag, run `pnpm install
   --frozen-lockfile` and `scripts/ios-release-bundle.sh <app> <dir>`, which builds the JavaScript
   Xcode's Release build compiles and its map, then
-  `media logs --grep Client.error --json | node .agents/skills/verify-media/scripts/symbolicate.mjs <dir>/main.jsbundle.map`.
+  `lar logs --grep Client.error --json | node .agents/skills/verify-media/scripts/symbolicate.mjs <dir>/main.jsbundle.map`.
   The bytecode keeps hermesc's line table, so a `bundle` frame's line and column are a position in
   that JavaScript; the same commit and lockfile give the same bundle in any folder.
 - With `OTEL_EXPORTER_OTLP_ENDPOINT` (Compose) or `otlpEndpoint` (NixOS) set to an OTLP/HTTP
@@ -433,7 +433,7 @@ during a stream, first on the GPU without it and then in software.
   privilege and secret checks, one Convex backend, the owner's sign-in on the core, library, scan,
   direct and HLS playback of a `movies.play.start` ticket, a media restart (streams answer a typed
   `StreamNotFound`, then play again), backup and restore through the media service, the image's own
-  `media` signing in to the core, an upgrade backup, and a lost service key issued again. CI runs it
+  `lar` signing in to the core, an upgrade backup, and a lost service key issued again. CI runs it
   on every image change.
 - `scripts/nixos-module-e2e.sh` does the same against the NixOS module's own unit on a NixOS host
   (needs sudo and Docker), and checks the sandbox.

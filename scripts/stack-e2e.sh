@@ -235,8 +235,8 @@ negotiate() {
 # A new stream ticket for the title the image's CLI finds by `$1`.
 cli_ticket() {
   local title
-  title="$(in_media media movies titles search --query "$1" | json_at 0.id)" &&
-    in_media media movies play start --title-id "$title" | json_at ticket
+  title="$(in_media lar movies titles search --query "$1" | json_at 0.id)" &&
+    in_media lar movies play start --title-id "$title" | json_at ticket
 }
 
 # The sign-in boundary (ADR 0007). Sign-ins straight to the core are refused, and one client gets
@@ -263,11 +263,11 @@ if [[ -z "${IMAGE:-}" ]]; then
   label="$(docker image inspect --format '{{ index .Config.Labels "org.opencontainers.image.version" }}' "$image")"
   check "the image's version label is the release version" '[[ "$label" == "$release" ]]'
 fi
-check "the image's CLI reports the release version" '[[ "$(in_media media --version)" == "$release" ]]'
+check "the image's CLI reports the release version" '[[ "$(in_media lar --version)" == "$release" ]]'
 check "the image's CLI signs in to the core" \
-  'printf %s "$owner_password" | in_media media auth login --username "$owner_name" >/dev/null'
+  'printf %s "$owner_password" | in_media lar auth login --username "$owner_name" >/dev/null'
 check "the image's CLI calls the core as the owner" \
-  '[[ "$(in_media media auth sessions current | json_at username)" == "$owner_name" ]]'
+  '[[ "$(in_media lar auth sessions current | json_at username)" == "$owner_name" ]]'
 ticket="$(cli_ticket "Big Buck Fixture")" ||
   { echo "check failed: the image's CLI starts a play on the core" >&2; exit 1; }
 play_url="$(negotiate "$ticket" 1080)" ||
@@ -277,8 +277,8 @@ check "the stream URL is at the public URL" '[[ "$play_url" == "$MEDIA_BASE_URL/
 check "the stream URL plays from the host" \
   '[[ "$(curl -fsS -r 0-0 -o /dev/null -w "%{http_code}" "$play_url")" =~ ^20[06]$ ]]'
 check "the CLI login is root's and private, in the data volume" \
-  '[[ -n "$(in_media find /data/server/config/media/sessions -type f)" &&
-    -z "$(in_media find /data/server/config/media/sessions -type f \( ! -user root -o ! -perm 600 \))" ]]'
+  '[[ -n "$(in_media find /data/server/config/lar/sessions -type f)" &&
+    -z "$(in_media find /data/server/config/lar/sessions -type f \( ! -user root -o ! -perm 600 \))" ]]'
 check "the retained log records the streams" \
   'in_media grep -rqF "\"message\":\"Stream.started\"" /data/server/media/logs'
 check "the retained log is private to the media user" \

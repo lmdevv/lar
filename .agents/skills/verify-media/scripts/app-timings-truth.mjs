@@ -432,7 +432,7 @@ export const parseMarks = (text) => {
 
 /**
  * Each open mark of `launches`, by launch and its count in the launch from 1, with the
- * `App.screenOpened` record of the same open from `records` (`media logs --json` lines, in any
+ * `App.screenOpened` record of the same open from `records` (`lar logs --json` lines, in any
  * order): the n-th open mark is the n-th record by time. Without one record per mark, no open has
  * its record.
  */

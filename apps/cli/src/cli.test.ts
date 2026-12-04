@@ -15,7 +15,7 @@ import { withMediaService } from "./testing/media-service";
 import type { CliRun } from "./testing/run-cli";
 import { runInProcess, stderrRecords } from "./testing/run-cli";
 
-const home = mkdtempSync(join(tmpdir(), "media-cli-test-"));
+const home = mkdtempSync(join(tmpdir(), "lar-cli-test-"));
 
 afterAll(() => {
   rmSync(home, { recursive: true, force: true });
@@ -23,12 +23,12 @@ afterAll(() => {
 
 const env = { XDG_CONFIG_HOME: home, HOME: home };
 
-const media = (...argv: ReadonlyArray<string>) => runInProcess(argv, env);
+const lar = (...argv: ReadonlyArray<string>) => runInProcess(argv, env);
 
-/** A home whose `home` profile holds a session for the core at `url`, as `media auth login` saves it. */
+/** A home whose `home` profile holds a session for the core at `url`, as `lar auth login` saves it. */
 const storedHome = (url: string) => {
   const dir = mkdtempSync(join(tmpdir(), "media-stored-home-"));
-  const path = join(dir, "media", "sessions", "home.json");
+  const path = join(dir, "lar", "sessions", "home.json");
 
   const stored = `${JSON.stringify({
     url,
@@ -38,23 +38,23 @@ const storedHome = (url: string) => {
     },
   })}\n`;
 
-  mkdirSync(join(dir, "media", "sessions"), { recursive: true });
+  mkdirSync(join(dir, "lar", "sessions"), { recursive: true });
   writeFileSync(path, stored);
 
   return { home: dir, path, stored };
 };
 
-describe("the media command", () => {
+describe("the lar command", () => {
   it("prints help and the version", async () => {
-    const help = await media("--help");
+    const help = await lar("--help");
 
     expect(help.code).toBe(ExitCode.ok);
-    expect(help.stdout).toContain("Usage: media <group> <command> [flags]");
-    expect((await media("--version")).stdout).toBe(packageJson.version);
+    expect(help.stdout).toContain("Usage: lar <group> <command> [flags]");
+    expect((await lar("--version")).stdout).toBe(packageJson.version);
   });
 
   it("lists the groups", async () => {
-    const help = (await media("--help")).stdout;
+    const help = (await lar("--help")).stdout;
 
     for (const group of ["auth", "admin", "movies", "music"]) {
       expect(help).toMatch(new RegExp(`^  ${group} `, "mu"));
@@ -63,25 +63,25 @@ describe("the media command", () => {
 
   it("answers --help for every command and the troubleshooting ones", async () => {
     const runs = await Promise.all([
-      ...coreEntries.map((entry) => media(...entry.command.path.split(" "), "--help")),
-      media("logs", "--help"),
-      media("diagnostics", "playback", "--help"),
-      media("diagnostics", "sessions", "--help"),
-      media("diagnostics"),
+      ...coreEntries.map((entry) => lar(...entry.command.path.split(" "), "--help")),
+      lar("logs", "--help"),
+      lar("diagnostics", "playback", "--help"),
+      lar("diagnostics", "sessions", "--help"),
+      lar("diagnostics"),
     ]);
 
     for (const run of runs) {
       expect(run.code, run.stderr).toBe(ExitCode.ok);
-      expect(run.stdout).toContain("Usage: media");
+      expect(run.stdout).toContain("Usage: lar");
     }
   });
 
   it("reports unknown commands as usage errors with suggestions", async () => {
     const [close, flag, typo, unknown] = await Promise.all([
-      media("mov"),
-      media("--json"),
-      media("diagnostics", "sesions"),
-      media("search", "Sintel"),
+      lar("mov"),
+      lar("--json"),
+      lar("diagnostics", "sesions"),
+      lar("search", "Sintel"),
     ]);
 
     expect(unknown.code).toBe(ExitCode.usage);
@@ -100,19 +100,19 @@ describe("the media command", () => {
 
   it("names the groups that hold a command typed without its group", async () => {
     const cases = {
-      "titles list": "media movies titles list",
-      "titles get Sintel": "media movies titles get",
-      "stream Sintel": "media movies stream",
-      "playlists list": "media music playlists list",
-      login: "media auth login",
-      history: "media movies history, media music history",
+      "titles list": "lar movies titles list",
+      "titles get Sintel": "lar movies titles get",
+      "stream Sintel": "lar movies stream",
+      "playlists list": "lar music playlists list",
+      login: "lar auth login",
+      history: "lar movies history, lar music history",
     };
 
     const runs = await Promise.all(
       Object.entries(cases).map(async ([typed, meant]) => ({
         typed,
         meant,
-        run: await media(...typed.split(" ")),
+        run: await lar(...typed.split(" ")),
       })),
     );
 
@@ -123,13 +123,13 @@ describe("the media command", () => {
       });
     }
 
-    const human = await media("--human", "titles", "list");
+    const human = await lar("--human", "titles", "list");
 
-    expect(human.stderr).toContain("Run media movies titles list --help.");
+    expect(human.stderr).toContain("Run lar movies titles list --help.");
   });
 
   it("accepts camelCase words", async () => {
-    const run = await media("movies", "myList", "add", "--help");
+    const run = await lar("movies", "myList", "add", "--help");
 
     expect(run.code, run.stderr).toBe(ExitCode.ok);
     expect(run.stdout).toContain("Command movies.myList.add");
@@ -137,12 +137,12 @@ describe("the media command", () => {
 
   it("refuses a blank --version or --burn-subtitle, a wild --max-height, or an unknown --client, offline", async () => {
     const runs = await Promise.all([
-      media("movies", "stream", "Alien", "--version", ""),
-      media("movies", "stream", "Alien", "--version", "   "),
-      media("movies", "stream", "Alien", "--max-height", "9000"),
-      media("movies", "stream"),
-      media("movies", "stream", "Alien", "--burn-subtitle", " "),
-      media("movies", "stream", "Alien", "--client", "television"),
+      lar("movies", "stream", "Alien", "--version", ""),
+      lar("movies", "stream", "Alien", "--version", "   "),
+      lar("movies", "stream", "Alien", "--max-height", "9000"),
+      lar("movies", "stream"),
+      lar("movies", "stream", "Alien", "--burn-subtitle", " "),
+      lar("movies", "stream", "Alien", "--client", "television"),
     ]);
 
     const [blank, , height, missing, subtitle, client] = runs;
@@ -155,26 +155,26 @@ describe("the media command", () => {
     expect(client.stderr).toContain("--client expects desktop, hdr, sdr, hevc-hdr, or h264");
   });
 
-  it("asks to sign in with media auth login before calling the server", async () => {
+  it("asks to sign in with lar auth login before calling the server", async () => {
     const runs = await Promise.all([
-      media("movies", "titles", "list"),
-      media("movies", "stream", "Alien"),
-      media("logs"),
+      lar("movies", "titles", "list"),
+      lar("movies", "stream", "Alien"),
+      lar("logs"),
     ]);
 
     for (const run of runs) {
       expect(run.code).toBe(ExitCode.unauthenticated);
       expect(JSON.parse(run.stderr)).toMatchObject({ error: { code: "not_logged_in" } });
-      expect(run.stderr).toContain("media auth login");
+      expect(run.stderr).toContain("lar auth login");
     }
   });
 
   it("takes a bare --json as JSON output, and --json with an object as the arguments", async () => {
     const [bare, beforeFlag, withHuman, args] = await Promise.all([
-      media("movies", "titles", "list", "--json"),
-      media("movies", "titles", "list", "--json", "--limit", "5"),
-      media("movies", "titles", "list", "--json", "--human"),
-      media("movies", "titles", "search", "--json", '{"query":"alien"}'),
+      lar("movies", "titles", "list", "--json"),
+      lar("movies", "titles", "list", "--json", "--limit", "5"),
+      lar("movies", "titles", "list", "--json", "--human"),
+      lar("movies", "titles", "search", "--json", '{"query":"alien"}'),
     ]);
 
     for (const run of [bare, beforeFlag, args]) {
@@ -185,16 +185,16 @@ describe("the media command", () => {
   });
 
   it("prints human errors with --human", async () => {
-    const run = await media("movies", "titles", "list", "--human");
+    const run = await lar("movies", "titles", "list", "--human");
 
-    expect(run.stderr.startsWith("media: Not signed in")).toBe(true);
+    expect(run.stderr.startsWith("lar: Not signed in")).toBe(true);
   });
 
   it("rejects an unreadable profile file with a config error", async () => {
     const bad = mkdtempSync(join(tmpdir(), "media-bad-config-"));
 
-    mkdirSync(join(bad, "media", "sessions"), { recursive: true });
-    writeFileSync(join(bad, "media", "sessions", "default.json"), "{not json");
+    mkdirSync(join(bad, "lar", "sessions"), { recursive: true });
+    writeFileSync(join(bad, "lar", "sessions", "default.json"), "{not json");
     const run = await runInProcess(["movies", "titles", "list"], { XDG_CONFIG_HOME: bad });
 
     rmSync(bad, { recursive: true, force: true });
@@ -225,13 +225,13 @@ describe("the media command", () => {
   });
 
   it("lists every command as JSON with argument schemas", async () => {
-    const run = await media("commands");
+    const run = await lar("commands");
 
     for (const command of generatedCommands) {
       expect(run.stdout).toContain(`"name": "${command.name}"`);
     }
 
-    expect(run.stdout).toContain('"command": "media movies stream"');
+    expect(run.stdout).toContain('"command": "lar movies stream"');
   });
 });
 
@@ -332,9 +332,9 @@ const hasControl = (text: string): boolean =>
 
 describe("troubleshooting commands", () => {
   it("refuses flags they cannot read before connecting", async () => {
-    const since = await media("logs", "--since", "whenever");
-    const follow = await media("logs", "--follow", "--until", "1h");
-    const level = await media("logs", "--level", "loud");
+    const since = await lar("logs", "--since", "whenever");
+    const follow = await lar("logs", "--follow", "--until", "1h");
+    const level = await lar("logs", "--level", "loud");
 
     expect(since.code).toBe(ExitCode.usage);
     expect(since.stderr).toContain("--since expects a duration");
@@ -344,8 +344,8 @@ describe("troubleshooting commands", () => {
 
   it("refuses a window that ends before or when it starts, before connecting", async () => {
     const runs = await Promise.all([
-      media("logs", "--since", "1m", "--until", "2m"),
-      media("logs", "--since", "2026-10-21T14:00:00Z", "--until", "2026-10-21T14:00:00Z"),
+      lar("logs", "--since", "1m", "--until", "2m"),
+      lar("logs", "--since", "2026-10-21T14:00:00Z", "--until", "2026-10-21T14:00:00Z"),
     ]);
 
     for (const run of runs) {
@@ -470,7 +470,7 @@ describe("troubleshooting commands", () => {
           error: { code: "protocol_error", requestId: REQUEST_ID },
         });
         expect(human.stderr.split("\n")).toStrictEqual([
-          "media: Admins only",
+          "lar: Admins only",
           `Request ID: ${REQUEST_ID}`,
         ]);
       },
@@ -590,7 +590,7 @@ describe("troubleshooting commands", () => {
         for (const run of runs) {
           expect(run.code, run.stderr).toBe(ExitCode.unauthenticated);
           expect(JSON.parse(run.stderr)).toMatchObject({ error: { code: "not_logged_in" } });
-          expect(run.stderr).toContain("media auth login");
+          expect(run.stderr).toContain("lar auth login");
         }
 
         for (const { home: signedIn, path } of homes) {
@@ -602,9 +602,9 @@ describe("troubleshooting commands", () => {
   });
 
   it("asks for a session ID and says where to find one", async () => {
-    const run = await media("diagnostics", "playback");
+    const run = await lar("diagnostics", "playback");
 
     expect(run.code).toBe(ExitCode.usage);
-    expect(run.stderr).toContain("media diagnostics sessions");
+    expect(run.stderr).toContain("lar diagnostics sessions");
   });
 });

@@ -17,7 +17,7 @@ deletes it. The sidebar and the CLI follow each change.
 - Desktop web: `New playlist` in the sidebar, or `n` with focus outside a field.
 - A song row's `More actions for <title>` menu, then `Add to playlist`.
 - A playlist's `More actions for <name>` menu: `Edit details…` and `Delete playlist…`.
-- Terminal: `media music playlists list`, `create`, `add-tracks`, `remove-item`, `update`, and
+- Terminal: `lar music playlists list`, `create`, `add-tracks`, `remove-item`, `update`, and
   `remove`.
 
 ## Driving it with verify-media

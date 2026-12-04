@@ -253,8 +253,8 @@ A phone or tablet runs several of the person's apps, and each app is its own dev
 D48 gives the phone one grant for the person. Its shared keychain keeps the grant, and each app
 exchanges it for a session of the app's own. The code is in
 `packages/platform/convex/core/devices/deviceGrants.ts`. The plan named the module `grants.ts`, but
-the command generator refuses that name, because `media auth grants` is already the CLI path of
-`core.permissions.grants`. The CLI commands are `media auth device-grants issue`, `list`, and
+the command generator refuses that name, because `lar auth grants` is already the CLI path of
+`core.permissions.grants`. The CLI commands are `lar auth device-grants issue`, `list`, and
 `revoke`.
 
 ### The grant

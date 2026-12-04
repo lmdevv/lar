@@ -8,7 +8,7 @@
 #   verify-media.sh apple-check [--side S] [--paths cpu,qsv,vaapi] [--rows ROW,...] | apple-check FILE... | apple-check [--side S] --playlist URL
 #   verify-media.sh transcode-bench [--label L] [--source DIR|REV] [--builds 7.1,9] [--paths P] [--codecs C] [--sizes S] [--scenes ID,...] [--repeat N] | transcode-bench compare [--allow-dirty] A B
 #   verify-media.sh browser [--side S] [--app movies|music|account] <command> [flags]
-#   verify-media.sh cli [--side S] [--as PERSON] -- <media args>
+#   verify-media.sh cli [--side S] [--as PERSON] -- <lar args>
 #   verify-media.sh logs [--side S] [lines]
 #   verify-media.sh lyrics-probe [--side S]
 #   verify-media.sh ios <up|doctor|describe|find|tap|type|swipe|wait|shot|record|appearance|orientation|open|matrix|timings|force-error|offline|sign-in|down> [--side S] ...
@@ -38,7 +38,7 @@ axe='$HOME/media-ios/tools/axe/axe'
 mac_dir="media-ios"
 before_image_default="ghcr.io/lmdevv/media:main"
 demo_image="$(<"$root/deploy/demo-library/image")"
-cli_js="$root/apps/cli/dist/media.js"
+cli_js="$root/apps/cli/dist/lar.js"
 password="password123"
 health_seconds="${MEDIA_VERIFY_HEALTH_SECONDS:-360}"
 
@@ -253,7 +253,7 @@ cli_raw() {
     -u MEDIA_CORE_API_KEY -u MEDIA_CORE_ADMIN_KEY XDG_CONFIG_HOME="$state/cli/$as" ${cli_timeout:+timeout --kill-after=5 "$cli_timeout"} node "$cli_js" "$@"
 }
 
-# Signs a person's CLI in with their username and password, the way `media auth login` documents it.
+# Signs a person's CLI in with their username and password, the way `lar auth login` documents it.
 cli_login() {
   mkdir -p "$state/cli/$as"
   printf %s "$password" | cli_raw auth login --server "$(convex_url)" --username "$1" >/dev/null
@@ -410,8 +410,8 @@ YAML
 
   # The after side's CLI is this checkout's, built fresh, so a change to it counts.
   if [[ "$side" == after || ! -f "$cli_js" ]]; then
-    pnpm --dir "$root" --filter @lmdevv/media build > "$state/cli-build.log" 2>&1 ||
-      { tail -20 "$state/cli-build.log" >&2; start_failed "could not build the media CLI"; }
+    pnpm --dir "$root" --filter @lmdevv/lar build > "$state/cli-build.log" 2>&1 ||
+      { tail -20 "$state/cli-build.log" >&2; start_failed "could not build the Lar CLI"; }
   fi
   start_browser
   if ((setup)); then
@@ -449,7 +449,7 @@ YAML
   echo "ready: $(url) in $((SECONDS - started))s (run $run, side $side, project $project, image $image,$music_note library $library, evidence $evidence)"
 }
 
-# Music's demo data on the core, through each person's own media CLI that the movies seed signed in.
+# Music's demo data on the core, through each person's own Lar CLI that the movies seed signed in.
 music_core_seed() {
   ${cli_timeout:+timeout --kill-after=5 "$cli_timeout"} node "$scripts/music-core-seed.mjs" --state "$state" \
     --cli "$cli_js" >&2
@@ -542,7 +542,7 @@ cmd_cli() {
       # Before the slug: it works on bytes, so it would turn the í into two dashes.
       --as) as="${2:?--as needs a person}"; [[ "$as" == [Ll]ucía ]] && as=lucia; as="$(slug "$as")"; shift 2 ;;
       --app)
-        [[ "${2:-}" == movies ]] || die "cli runs the media CLI for both products: run \`cli -- music …\` for music"
+        [[ "${2:-}" == movies ]] || die "cli runs the Lar CLI for both products: run \`cli -- music …\` for music"
         shift 2 ;;
       --) shift; break ;;
       *) break ;;

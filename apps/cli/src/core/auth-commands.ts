@@ -37,7 +37,7 @@ const announceDevice = Effect.fn("Core.announceDevice")(function* (
   pending: Platform.DeviceSignIn,
 ) {
   const output = yield* Output;
-  const approve = `media auth device-codes approve --user-code ${pending.userCode} --scopes account`;
+  const approve = `lar auth device-codes approve --user-code ${pending.userCode} --scopes account`;
 
   const verificationUrl = Option.map(
     Option.filter(server.mediaUrl, reachableElsewhere),
@@ -66,7 +66,7 @@ const announceDevice = Effect.fn("Core.announceDevice")(function* (
             ],
           }),
           `  ${approve}`,
-          "Add admin to --scopes to let this device run media admin. Waiting for approval…",
+          "Add admin to --scopes to let this device run lar admin. Waiting for approval…",
         ].join("\n"),
       );
 });
@@ -130,7 +130,7 @@ const login = coreShortcut("auth", "login", {
 
         yield* signIn(Platform.Credentials.Password({ username: username.value, password }));
       } else {
-        const pending = yield* platform.session.startDeviceSignIn(`media CLI on ${hostname()}`);
+        const pending = yield* platform.session.startDeviceSignIn(`Lar CLI on ${hostname()}`);
 
         yield* announceDevice(invocation, server, pending);
         yield* pending.complete.pipe(

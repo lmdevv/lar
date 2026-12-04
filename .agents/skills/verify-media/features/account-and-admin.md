@@ -3,7 +3,7 @@
 The account client at `/` is where a person manages themselves and an owner or admin manages the
 server, for movies and music alike: their name and password, the devices and API keys signed in as
 them, approving a device that shows a code, and for admins the people, groups, libraries, jobs,
-devices, guests, server, and backups. The `media` CLI's `auth` and `admin` groups do the same.
+devices, guests, server, and backups. The `lar` CLI's `auth` and `admin` groups do the same.
 
 ## Sub-features
 
@@ -30,9 +30,9 @@ devices, guests, server, and backups. The `media` CLI's `auth` and `admin` group
 - Paths: `/settings`, `/devices`, `/api-keys`, `/device`, `/admin`, `/admin/groups`,
   `/admin/libraries`, `/admin/jobs`, `/admin/devices`, `/admin/guests`, `/admin/server`, and
   `/admin/backups`.
-- Terminal: `media auth sessions list`, `media auth api-keys list`, `media auth login`,
-  `media admin users list`, `media admin groups list`, `media admin jobs list`, and
-  `media admin backups list`.
+- Terminal: `lar auth sessions list`, `lar auth api-keys list`, `lar auth login`,
+  `lar admin users list`, `lar admin groups list`, `lar admin jobs list`, and
+  `lar admin backups list`.
 
 ## Driving it with verify-media
 
@@ -67,12 +67,12 @@ Preconditions:
   login --server http://localhost:<port>/convex`, in the background with its output in a file. Its
   first line is `{"event":"device_code","userCode":"XXXX-XXXX",…}`. On Sam's page open `/device`,
   click `--role textbox --name "Code from your device"`, and `type --value` the code without its
-  dash: the page moves on by itself to `media CLI on <host> wants to sign in as sam.` with what it
-  `Can` do. Click `--role button --name Approve`: the page reads `media CLI on <host> is signed
+  dash: the page moves on by itself to `Lar CLI on <host> wants to sign in as sam.` with what it
+  `Can` do. Click `--role button --name Approve`: the page reads `Lar CLI on <host> is signed
   in.`, the command exits 0 with `"kind": "deviceCode"`, and `$S cli --as codeprobe -- movies
   titles list` lists Sam's two titles.
-- **Devices.** On Sam's page open `/devices`: the list `Signed-in devices` holds `media CLI on
-  <host>` beside his browsers. Click `--role button --name "Sign out media CLI on <host>"`, then
+- **Devices.** On Sam's page open `/devices`: the list `Signed-in devices` holds `Lar CLI on
+  <host>` beside his browsers. Click `--role button --name "Sign out Lar CLI on <host>"`, then
   the note's `--in note --role button --name "Sign out" --exact`. The row goes, and the probe's
   next command exits 3 with `ended this session`.
 - **Kid limits.** Open `/admin`, click `--role button --name "Manage kids"`, run

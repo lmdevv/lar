@@ -16,7 +16,7 @@ CLI. Everything shown is limited to the libraries and ratings the person may see
 - `browse-person` lists a director's or actor's titles in the library at `/person/<id>`.
 - `search-menu` finds a title from the command menu (`Search`).
 - `search-page` finds titles on `/search`, with `All`, `Movies`, and `Shows` counts.
-- `search-cli` finds titles with `media movies titles search`.
+- `search-cli` finds titles with `lar movies titles search`.
 
 ## How to get to it (user POV)
 
@@ -26,8 +26,8 @@ CLI. Everything shown is limited to the libraries and ratings the person may see
   `Written by`, and `Starring` links open `/person/<id>`.
 - Home's `Collections` row, or `See all` beside it for `/collections`.
 - `/search?q=<words>` directly.
-- Terminal: `media movies titles search --query <words>`, `media movies titles list`,
-  `media movies titles get --title-id <id>`.
+- Terminal: `lar movies titles search --query <words>`, `lar movies titles list`,
+  `lar movies titles get --title-id <id>`.
 
 ## Driving it with verify-media
 

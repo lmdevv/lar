@@ -128,7 +128,7 @@ describe("ios-apps.sh", { timeout: 30_000 }, () => {
       "./src/with-local-config.cjs",
       "/abs/apps/mobile/music/src/with-local-config.cjs",
       "@lar/mobile-core",
-      "@lmdevv/media",
+      "@lmdevv/lar",
       "expo-some-new-plugin",
     ]) {
       for (const entry of [plugin, [plugin, {}] as const] satisfies ReadonlyArray<Plugin>) {

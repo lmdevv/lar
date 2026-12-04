@@ -24,7 +24,7 @@ const entry = (command: CheckedCommand): string =>
     `## ${codeSpan(command.name)}`,
     `${command.summary}.`,
     [
-      `- CLI: ${codeSpan(`media ${cliPath(command).join(" ")}`)}`,
+      `- CLI: ${codeSpan(`lar ${cliPath(command).join(" ")}`)}`,
       `- Kind: ${command.kind}`,
       `- Scope: ${command.scope}`,
       ...(command.refusesKeys ? ["- API keys: refused"] : []),

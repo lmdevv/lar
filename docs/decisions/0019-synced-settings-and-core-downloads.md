@@ -104,7 +104,7 @@ value's validator, its default, and any check beyond the validator.
   value. It reads five documents a call. On an idle dev stack it answered in 4.9 to 5.7 ms at the
   median over 200 uncached calls, in four runs.
 - `core.settings.set` takes any settings as optional arguments, such as
-  `media auth settings set --subtitle-language fr --volume 0.4`, and shows the result as `get`
+  `lar auth settings set --subtitle-language fr --volume 0.4`, and shows the result as `get`
   does. It decides the caller's right to change each setting, then whether the session is on a
   device, then each value, before it writes anything. So a refused call changes nothing, and a
   session that may change nothing gets `forbidden` whatever values it sent.

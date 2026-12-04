@@ -60,9 +60,9 @@ const flagNote = (spec: FlagSpec): string =>
     ...(FlagType.$is("List")(spec.type) ? ["repeat the flag or separate values with commas"] : []),
   ].join("; ");
 
-/** Help for a hand-written command: its synopsis after `media`, and its summary. */
+/** Help for a hand-written command: its synopsis after `lar`, and its summary. */
 export const shortcutHelp = (synopsis: string, summary: string): string =>
-  [`Usage: media ${synopsis}`, "", `${summary}.`, "", exitCodeLine].join("\n");
+  [`Usage: lar ${synopsis}`, "", `${summary}.`, "", exitCodeLine].join("\n");
 
 const toJson = Schema.decodeUnknownSync(Schema.Json);
 
@@ -129,24 +129,24 @@ export interface CoreShortcut extends ShortcutCommand {
   readonly group: CoreGroup;
 }
 
-/** The hand-written command at `media <group> <words>`. */
+/** The hand-written command at `lar <group> <words>`. */
 export const coreShortcut = (
   group: CoreGroup,
   words: string,
   command: Omit<CoreShortcut, "group" | "path">,
 ): CoreShortcut => ({ ...command, group, path: `${group} ${words}` });
 
-/** A hand-written command's synopsis, after `media`. */
+/** A hand-written command's synopsis, after `lar`. */
 export const shortcutSynopsis = (command: ShortcutCommand): string =>
   command.usage.length === 0 ? command.path : `${command.path} ${command.usage}`;
 
 type Call = (platform: Platform.Interface) => Effect.Effect<Schema.Json, Platform.PlatformError>;
 
-/** A generated command as the router, help, and `media commands` see it. */
+/** A generated command as the router, help, and `lar commands` see it. */
 export interface CoreCommand {
-  /** The command list's name, such as `core.accounts.users.list`, which `media call` takes. */
+  /** The command list's name, such as `core.accounts.users.list`, which `lar call` takes. */
   readonly name: string;
-  /** The words after `media`, such as `admin users list`. */
+  /** The words after `lar`, such as `admin users list`. */
   readonly path: string;
   readonly group: CoreGroup;
   readonly kind: Kind;
@@ -340,7 +340,7 @@ const synopsis = (command: CoreCommand): string => {
 
   const page = command.paginated ? ["[--limit <int>]", "[--cursor <text>]"] : [];
 
-  return ["media", command.path, ...parts, ...page].join(" ");
+  return ["lar", command.path, ...parts, ...page].join(" ");
 };
 
 const access = (command: CoreCommand): string =>
@@ -362,7 +362,7 @@ const secretLine = (command: CoreCommand): ReadonlyArray<string> =>
           .join("; ")}${stdinSecret(command) === undefined ? "" : ", or stdin when piped"}.`,
       ];
 
-/** `media admin users create --help`. */
+/** `lar admin users create --help`. */
 export const commandHelp = (command: CoreCommand): string => {
   const { flags, positional } = flagsOf(command);
 
@@ -394,7 +394,7 @@ export const commandHelp = (command: CoreCommand): string => {
 };
 
 /**
- * One entry of `media commands`, with the variables its secrets come from. A type alias so it
+ * One entry of `lar commands`, with the variables its secrets come from. A type alias so it
  * stays assignable to JSON.
  */
 export type CoreCatalogEntry = {
@@ -417,13 +417,13 @@ export type CoreCatalogEntry = {
   readonly secrets: ReadonlyArray<Secret>;
 };
 
-/** The command's `media commands` entry. */
+/** The command's `lar commands` entry. */
 export const catalogEntry = (command: CoreCommand): CoreCatalogEntry => {
   const { flags, positional } = flagsOf(command);
 
   return {
     name: command.name,
-    command: `media ${command.path}`,
+    command: `lar ${command.path}`,
     synopsis: synopsis(command),
     group: command.group,
     kind: command.kind,

@@ -33,7 +33,7 @@ default, so product code that writes in bulk must still pace or retry as ADR 001
 
 With the stack up:
 
-- `pnpm --filter <pkg> test:stack` for `@lar/platform`, `@lar/sdk`, `@lmdevv/media`, and
+- `pnpm --filter <pkg> test:stack` for `@lar/platform`, `@lar/sdk`, `@lmdevv/lar`, and
   `@lar/server`.
 - `pnpm --filter @lar/web-movies exec playwright test`. Each app's Playwright uses `E2E_PORT`,
   else the stack's port for that app (`MOVIES_PORT`, `MUSIC_PORT`, `ACCOUNT_PORT`), else 3011 or 3012. `E2E_GROUP=<group>` runs one of the groups CI runs in separate jobs, each on its own

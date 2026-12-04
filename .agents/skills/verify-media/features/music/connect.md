@@ -25,9 +25,9 @@ at the same place, and an album's menu plays the album on another device. The li
   command menu's `Play on another device…`.
 - Phone web: the mini player, then Now Playing's `Play on another device. Now: <device>` button.
 - An album's `More actions for <album>` menu, then `Play on` and a device.
-- Terminal: `media auth targets list`, `media auth targets control --device-id <id> --no-playing`
-  (`--playing` to play, `--position-ms <ms>` to seek), `media auth targets load`, and
-  `media auth targets move`.
+- Terminal: `lar auth targets list`, `lar auth targets control --device-id <id> --no-playing`
+  (`--playing` to play, `--position-ms <ms>` to seek), `lar auth targets load`, and
+  `lar auth targets move`.
 - iOS app: Now Playing's device button (`This iPhone`, or `Playing on <device>` while another
   device plays), the iPad player bar's speaker button, and Settings, `Devices`, each open the
   `Play on` sheet. An album's `Album actions` sheet has `Play on`.

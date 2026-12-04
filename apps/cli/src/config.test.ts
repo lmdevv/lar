@@ -17,7 +17,7 @@ afterAll(() => removeDir(home));
 
 let homes = 0;
 
-/** A profile file as `media auth login` writes it. */
+/** A profile file as `lar auth login` writes it. */
 interface StoredFile {
   readonly url: string;
   readonly mediaUrl?: string;
@@ -30,7 +30,7 @@ const homeWith = async (stored?: StoredFile): Promise<string> => {
   const dir = join(home, String(homes));
 
   if (stored !== undefined) {
-    await writePrivateFile(join(dir, "media", "sessions", "default.json"), JSON.stringify(stored));
+    await writePrivateFile(join(dir, "lar", "sessions", "default.json"), JSON.stringify(stored));
   }
 
   return dir;
@@ -60,7 +60,7 @@ describe("target resolution", () => {
       "env",
       "default",
     ]);
-    expect(flag.path).toBe(join(dir, "media", "sessions", "tv.json"));
+    expect(flag.path).toBe(join(dir, "lar", "sessions", "tv.json"));
   });
 
   it("finds the media server and its sign-in beside an install's core", async () => {

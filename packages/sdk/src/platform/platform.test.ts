@@ -394,7 +394,7 @@ describe("Platform", () => {
           );
         });
 
-        const pending = yield* platform.session.startDeviceSignIn("media CLI");
+        const pending = yield* platform.session.startDeviceSignIn("Lar CLI");
 
         yield* pending.complete;
 
@@ -414,7 +414,7 @@ describe("Platform", () => {
     expect(answer).toStrictEqual({
       userCode: "BCDF-GHJK",
       status: "signedIn",
-      started: [{ clientName: "media CLI" }],
+      started: [{ clientName: "Lar CLI" }],
       polls: [poll, poll, poll],
     });
   });
@@ -435,7 +435,7 @@ describe("Platform", () => {
         );
         yield* fake.reply("auth:signIn", Reply.Failure({ code: "denied", message: "Denied" }));
 
-        const pending = yield* platform.session.startDeviceSignIn("media CLI");
+        const pending = yield* platform.session.startDeviceSignIn("Lar CLI");
 
         return yield* Effect.flip(pending.complete);
       }),
@@ -460,7 +460,7 @@ describe("Platform", () => {
         );
         yield* fake.reply("auth:signIn", Reply.Failure({ code: "expired", message: "Expired" }));
 
-        const pending = yield* platform.session.startDeviceSignIn("media CLI");
+        const pending = yield* platform.session.startDeviceSignIn("Lar CLI");
 
         return yield* Effect.flip(pending.complete);
       }),

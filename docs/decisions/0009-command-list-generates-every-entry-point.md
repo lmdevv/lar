@@ -70,7 +70,7 @@ The first generator settled how declarations, outputs, and checks fit together.
   - `packages/platform/commands/` holds one contract per Convex module, with the module's
     validators, a `Handlers` type, and `register`. It also holds the caller scopes and
     `refs.ts`.
-  - `apps/cli/skills/media/references/<domain>.md` is the skill's reference for each domain.
+  - `apps/cli/skills/lar/references/<domain>.md` is the skill's reference for each domain.
 - The Convex module at the command's path, such as `packages/platform/convex/core/server.ts`, is
   hand-written and calls its contract's `register`. A module can hold commands, internal
   functions, and server-facing functions side by side.
@@ -184,8 +184,8 @@ the same generator run writes every entry point.
   metadata jobs call, as the layout above allows.
 - **What one run writes.** One `pnpm --filter @lar/commands generate` writes a contract per
   movies module under `packages/platform/commands/movies/`, `platform.movies.*` in the SDK's
-  `/effect`, `/promise`, and `/react` entry points, the `media movies` group of the CLI, and
-  `apps/cli/skills/media/references/movies.md`. A second run writes nothing.
+  `/effect`, `/promise`, and `/react` entry points, the `lar movies` group of the CLI, and
+  `apps/cli/skills/lar/references/movies.md`. A second run writes nothing.
 - **What came over.** Home rows, the title list with its filters, genres, search, similar
   titles, a title with its seasons, episodes, versions, and credits, the next episode, a person
   and people search, collections, the caller's list, continue watching and history, marking
@@ -194,7 +194,7 @@ the same generator run writes every entry point.
   not: a person replaces a profile (ADR 0003), group sessions replace rooms (ADR 0017), and a new
   start replaces renewal (ADR 0011). Searching TMDB for match candidates runs on the server, not
   in Convex, and moves with the server's adapters.
-- **Old words beside the new.** `media movies ...` reaches the core. The old movies server's
+- **Old words beside the new.** `lar movies ...` reaches the core. The old movies server's
   words stay at the top level of `media` (`media search`, `media play`) until the CLI folds onto
   the core, and the skill names a reference for each.
 - **One paginated query per call.** Convex runs one paginated query in each function, so a list
@@ -212,8 +212,8 @@ string dispatchers that took `v.any()` arguments (D23).
   `packages/platform/convex/music/`, one module per group: `library`, `albums`, `artists`,
   `tracks`, `playlists`, `likes`, `history`, `queue`, `lyrics`, and `play`. One
   `pnpm --filter @lar/commands generate` writes a contract per module under
-  `packages/platform/commands/music/`, `platform.music.*` in the SDK, the `media music` group of
-  the CLI, and `apps/cli/skills/media/references/music.md`. A second run writes nothing.
+  `packages/platform/commands/music/`, `platform.music.*` in the SDK, the `lar music` group of
+  the CLI, and `apps/cli/skills/lar/references/music.md`. A second run writes nothing.
 - **What came over.** Home, the album, artist, and song lists, search, an album and its songs, an
   artist with their top songs and albums, playlists with sharing, likes, history, the queue with
   shuffle, repeat, and autoplay, lyrics, and starting playback. Old names map one to one, but for

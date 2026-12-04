@@ -8,6 +8,6 @@ import { skillTarget } from "./targets/skill.ts";
 export const targets: ReadonlyArray<Target> = [
   platformTarget("packages/platform/commands"),
   sdkTarget("packages/sdk/src/platform/generated"),
-  skillTarget("apps/cli/skills/media/references"),
+  skillTarget("apps/cli/skills/lar/references"),
   cliTarget("apps/cli/src/generated"),
 ];

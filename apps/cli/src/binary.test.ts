@@ -14,7 +14,7 @@ let home = "";
 
 beforeAll(async () => {
   buildCli();
-  home = await makeTempDir("media-cli-binary-");
+  home = await makeTempDir("lar-cli-binary-");
 }, 60_000);
 
 afterAll(() => removeDir(home));
@@ -46,10 +46,10 @@ const convexRefusal = (response: ServerResponse): void => {
 
 const RENEWED = jwtExpiringAt(4_102_444_800);
 
-const sessionFile = (dir: string): string => join(dir, "media", "sessions", "default.json");
+const sessionFile = (dir: string): string => join(dir, "lar", "sessions", "default.json");
 
 const writeProfile = (dir: string, profile: Schema.Json): void => {
-  mkdirSync(join(dir, "media", "sessions"), { recursive: true });
+  mkdirSync(join(dir, "lar", "sessions"), { recursive: true });
   writeFileSync(sessionFile(dir), JSON.stringify(profile));
 };
 
@@ -96,7 +96,7 @@ const SESSION = {
   device: null,
 };
 
-describe("the media binary", () => {
+describe("the lar binary", () => {
   it("rejects a value after a yes-or-no flag before connecting", async () => {
     const run = await runCli(
       ["auth", "targets", "control", "--device-id", "x", "--playing", "false"],
@@ -140,7 +140,7 @@ describe("the media binary", () => {
       const signedIn = join(home, "open-stdin");
       const enrolled = { deviceId: "devices:1", device: "dv_1.secret", joinSequence: 1 };
 
-      mkdirSync(join(signedIn, "media", "sessions"), { recursive: true });
+      mkdirSync(join(signedIn, "lar", "sessions"), { recursive: true });
 
       const run = await withMediaService(
         (request, response) => {
@@ -150,7 +150,7 @@ describe("the media binary", () => {
         },
         async (url) => {
           writeFileSync(
-            join(signedIn, "media", "sessions", "default.json"),
+            join(signedIn, "lar", "sessions", "default.json"),
             JSON.stringify({
               url,
               session: { token: RENEWED, refreshToken: "refresh-1" },
@@ -205,7 +205,7 @@ describe("the media binary", () => {
     }
   });
 
-  it("ends quietly when the reader of its output stops early, as `media logs | head` does", async () => {
+  it("ends quietly when the reader of its output stops early, as `lar logs | head` does", async () => {
     const signedIn = join(home, "signed-in");
 
     const record = `${JSON.stringify({
@@ -270,6 +270,6 @@ describe("the media binary", () => {
 
     expect(run.code, run.stderr).toBe(ExitCode.expired);
     expect(run.stderr).toMatch(/WARN\s+Auth\.tokenStorageFailed operation=save/u);
-    expect(run.stderr).toContain("media: Device code expired");
+    expect(run.stderr).toContain("lar: Device code expired");
   });
 });
