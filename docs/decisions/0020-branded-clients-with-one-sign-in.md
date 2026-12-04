@@ -6,7 +6,7 @@
   2026-11-11 with the movies iOS app as built (D12, D48, D51, D56, D59, D62, D64),
   2026-11-14 with the music client on the web as built (D36, D38, D52, D57, D62, D63),
   2026-11-14 with the music iOS app as built (D36, D40, D48, D59, D62, D64), and 2026-12-04 with
-  onboarding by QR code on the web (D52) and in the movies iOS app. `legacy/music`,
+  onboarding by QR code on the web (D52) and in the movies and music iOS apps. `legacy/music`,
   whose files it cites, was deleted 2026-11-15; read them at `bd7462a7`.
 - Decisions: D12, D36, D38, D39, D40, D48, D51, D52, D56, D57, D59, D62, D63, D64
 
@@ -625,6 +625,25 @@ keychain groups the movies app lists: its own, `<Team ID>.dev.lmdevv.lar.music`,
 - Invite and reset links are the account client's (`<server>/invite#<code>`,
   `<server>/reset#<code>`) or the app's own `music://invite/<code>?server=<server>`; old path
   links are refused, as on the web.
+
+### QR codes (amended 2026-12-04)
+
+The music app scans and shows the codes the movies app does ("QR codes" under "The movies iOS app
+as built"), with the same scanner (`readScannedCode` over this app's `parseEntryLink`), the same
+questions, and `@lar-media/mobile-core/qr-code` drawn black on white. It differs here:
+
+- **Where.** Scan QR code opens from Welcome, Sign in, and Settings, Approve a device. Sign in
+  offers Sign in with a code, which shows its approval link as a QR code. Settings offers Approve a
+  device and Add a device to a session holding `account`.
+- **Reset links.** A scanned reset link opens as its deep link does. Opened while someone is
+  signed in, it still asks them to sign out first.
+- **Another server.** Switching servers for a link or an address keeps this app's session on the
+  old server, as this app's Change server does, so connecting back resumes it.
+- **Switching person.** Agreeing signs out as Account's Sign out does, which deletes this
+  server's downloads on the phone.
+- **Codes it shows.** A new invite and a reset link show their QR code above the link. A person's
+  page in People offers a Sign-in QR code, and Administration's server row opens the server's
+  address as a QR code.
 
 ### The player (D36, D62)
 

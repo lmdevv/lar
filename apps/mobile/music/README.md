@@ -10,7 +10,10 @@ People type the server's address. The app checks `/api/health`, reads the core's
 `/api/client-config`, and opens the platform client on the core; every sign-in goes through the
 media server's sign-in boundary. An app on a phone whose movies app signed in connects to that
 server and signs in silently with the phone's device grant from the shared keychain, as its own
-device. Once it has had a session of its own, it asks for the password instead (D59).
+device. Once it has had a session of its own, it asks for the password instead (D59). Scan QR
+code reads an invite or reset link, a device's sign-in code, or a server's address, and the app
+shows invites, reset links, sign-in invites, its own device code, and the server's address as QR
+codes for another phone to scan.
 [ADR 0020](../../../docs/decisions/0020-branded-clients-with-one-sign-in.md), "The music iOS app as
 built", has the details.
 
