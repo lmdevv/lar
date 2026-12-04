@@ -2,7 +2,7 @@ import { describeFailure, isFailure } from "@lar-media/mobile-core/failure";
 import type { PlatformSdk } from "@lar-media/sdk/promise";
 import { usePlatform, usePlatformQuery } from "@lar-media/sdk/react";
 import { Link } from "lucide-react-native";
-import { useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import type { ComponentRef } from "react";
 import type { TextInput } from "react-native";
 
@@ -45,7 +45,10 @@ function EndedInvite({ title }: { readonly title: string }) {
   );
 }
 
-/** A sign-in invite: one button that signs in as the person it names. */
+/**
+ * A sign-in invite: one button that signs in as the person it names, pressed already when the
+ * person signed in before agreed to switch to them.
+ */
 function SignInWithInvite({
   code,
   invite,
@@ -54,7 +57,7 @@ function SignInWithInvite({
   readonly invite: Extract<Invite, { readonly kind: "signIn" }>;
 }) {
   const signIn = useSignIn();
-  const { setInvite } = usePendingInvite();
+  const { setInvite, switching } = usePendingInvite();
   const server = useServer();
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -73,6 +76,12 @@ function SignInWithInvite({
       setBusy(false);
     }
   };
+
+  const submitAtOnce = useEffectEvent(() => void submit());
+
+  useEffect(() => {
+    if (switching) submitAtOnce();
+  }, [switching]);
 
   return (
     <Screen readable header={<NavHeader title="Sign In" onBack={() => setInvite(null)} />}>
