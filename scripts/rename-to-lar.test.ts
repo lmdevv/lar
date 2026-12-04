@@ -1,5 +1,13 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -16,69 +24,327 @@ const env = Object.fromEntries(
   Object.entries(process.env).filter(([name]) => !name.startsWith("GIT_")),
 );
 
-/** Each fixture file before the `scope` stage, and after it. */
-const files = [
+interface Fixture {
+  readonly path: string;
+  /** Where the file is after the `cli` stage. */
+  readonly cliPath: string;
+  readonly before: string;
+  /** After the `scope` stage. */
+  readonly scope: string;
+  /** After the `scope` and `cli` stages. */
+  readonly cli: string;
+}
+
+/** A fixture file; a stage that leaves it alone needs no text of its own. */
+const fixture = (file: {
+  readonly path: string;
+  readonly cliPath?: string;
+  readonly before: string;
+  readonly scope?: string;
+  readonly cli?: string;
+}): Fixture => {
+  const scope = file.scope ?? file.before;
+
+  return {
+    path: file.path,
+    cliPath: file.cliPath ?? file.path,
+    before: file.before,
+    scope,
+    cli: file.cli ?? scope,
+  };
+};
+
+const files: ReadonlyArray<Fixture> = [
   {
     path: "package.json",
     before:
       '{\n  "name": "media",\n  "type": "module",\n  "devDependencies": { "@media/config": "workspace:*" }\n}\n',
-    after:
+    scope:
       '{\n  "name": "lar",\n  "type": "module",\n  "devDependencies": { "@lar/config": "workspace:*" }\n}\n',
   },
   {
     path: "packages/ui/package.json",
     before: '{\n  "name": "@media/ui"\n}\n',
-    after: '{\n  "name": "@lar/ui"\n}\n',
+    scope: '{\n  "name": "@lar/ui"\n}\n',
   },
   {
     path: "apps/web/src/page.tsx",
     before: 'import { Button } from "@media/ui/components/button";\n',
-    after: 'import { Button } from "@lar/ui/components/button";\n',
+    scope: 'import { Button } from "@lar/ui/components/button";\n',
   },
   {
     path: "apps/web/src/styles.css",
     before: "@media (min-width: 40rem) {\n  a {\n    color: red;\n  }\n}\n",
-    after: "@media (min-width: 40rem) {\n  a {\n    color: red;\n  }\n}\n",
   },
   {
     path: "apps/cli/src/output.ts",
     before: 'Context.Service<Output, Interface>()("@media/cli/Output");\n',
-    after: 'Context.Service<Output, Interface>()("@lmdevv/media/Output");\n',
+    scope: 'Context.Service<Output, Interface>()("@lmdevv/media/Output");\n',
+    cli: 'Context.Service<Output, Interface>()("@lmdevv/lar/Output");\n',
   },
   {
     path: "packages/sdk/src/import-boundary.test.ts",
     before: 'const imports = /from "@media\\/(platform|server)/u;\n',
-    after: 'const imports = /from "@lar\\/(platform|server)/u;\n',
+    scope: 'const imports = /from "@lar\\/(platform|server)/u;\n',
   },
   {
     path: "deploy/Dockerfile",
-    before:
-      "RUN mkdir -p /out/node_modules/@media && cp -r config /out/node_modules/@media/config\n",
-    after: "RUN mkdir -p /out/node_modules/@lar && cp -r config /out/node_modules/@lar/config\n",
+    before: [
+      "RUN mkdir -p /out/node_modules/@media && cp -r config /out/node_modules/@media/config",
+      "COPY deploy/image/media-cli.sh /usr/local/bin/media",
+      "",
+    ].join("\n"),
+    scope: [
+      "RUN mkdir -p /out/node_modules/@lar && cp -r config /out/node_modules/@lar/config",
+      "COPY deploy/image/media-cli.sh /usr/local/bin/media",
+      "",
+    ].join("\n"),
+    cli: [
+      "RUN mkdir -p /out/node_modules/@lar && cp -r config /out/node_modules/@lar/config",
+      "COPY deploy/image/lar-cli.sh /usr/local/bin/lar",
+      "",
+    ].join("\n"),
   },
   {
     path: ".github/ci.yml",
     before:
       'pnpm --filter "@media/mobile-$APP" bundle\nnpx @lmdevv/media\ncurl https://u:p@media.example\n',
-    after:
+    scope:
       'pnpm --filter "@lar/mobile-$APP" bundle\nnpx @lmdevv/media\ncurl https://u:p@media.example\n',
+    cli: 'pnpm --filter "@lar/mobile-$APP" bundle\nnpx @lmdevv/lar\ncurl https://u:p@media.example\n',
   },
   {
     path: "apps/cli/package.json",
-    before: '{\n  "name": "media"\n}\n',
-    after: '{\n  "name": "media"\n}\n',
+    before:
+      '{\n  "name": "media",\n  "bin": { "media": "dist/media.js" },\n  "files": ["skills"]\n}\n',
+    cli: '{\n  "name": "media",\n  "bin": { "lar": "dist/lar.js" },\n  "files": ["skills"]\n}\n',
   },
   {
     path: "docs/decisions/0001-one-repo-named-media.md",
-    before: "- Workspace scope `@media/*`.\n",
-    after: "- Workspace scope `@media/*`.\n",
+    before: "- Workspace scope `@media/*`.\n- CLI binary `media`.\n",
+  },
+  {
+    path: "docs/decisions/0021-one-cli-and-one-agent-skill.md",
+    before: "- One CLI binary, `media`, published as `@lmdevv/media`.\n",
   },
   {
     path: "pnpm-lock.yaml",
     before: "  '@media/config':\n    specifier: workspace:*\n",
-    after: "  '@media/config':\n    specifier: workspace:*\n",
   },
-] as const;
+  {
+    path: ".github/release.yml",
+    before: [
+      'pnpm --filter @lmdevv/media pack --pack-destination "$RUNNER_TEMP"',
+      'npm publish "$RUNNER_TEMP/lmdevv-media-$version.tgz" --provenance',
+      "BINARY: apps/cli/dist/sea/media-${{ matrix.target }}",
+      'cd "$RUNNER_TEMP/dist" && sha256sum media-* | tee SHA256SUMS',
+      '"$BINARY" --help | grep -q "Usage: media"',
+      "The image \\`ghcr.io/lmdevv/media:$version\\` and \\`github:lmdevv/media\\` include the \\`media\\` CLI.",
+      "",
+    ].join("\n"),
+    cli: [
+      'pnpm --filter @lmdevv/lar pack --pack-destination "$RUNNER_TEMP"',
+      'npm publish "$RUNNER_TEMP/lmdevv-lar-$version.tgz" --provenance',
+      "BINARY: apps/cli/dist/sea/lar-${{ matrix.target }}",
+      'cd "$RUNNER_TEMP/dist" && sha256sum lar-* | tee SHA256SUMS',
+      '"$BINARY" --help | grep -q "Usage: lar"',
+      "The image \\`ghcr.io/lmdevv/media:$version\\` and \\`github:lmdevv/media\\` include the \\`lar\\` CLI.",
+      "",
+    ].join("\n"),
+  },
+  {
+    path: "README.md",
+    before: [
+      "`media` runs everything the app can. In the image: `docker compose exec media media auth login`.",
+      "`docker compose exec media media` runs as root; `docker compose logs media` shows the service.",
+      "npm install -g @lmdevv/media, or `media-<os>-<arch>` (`media-darwin-arm64` on a Mac):",
+      "curl -fLO https://github.com/lmdevv/media/releases/latest/download/media-linux-x64",
+      "mkdir -p ~/.local/bin && install -m 755 media-linux-x64 ~/.local/bin/media",
+      "`homeManagerModules.media` with `programs.media`, beside `services.media`.",
+      "Logins stay in `~/.config/media`; `media --help` lists `media <group>` and `media logs`.",
+      "The media service, Intel's media driver, registry `media` commands, and media commands stay.",
+      "Agents follow [apps/cli/skills/media/SKILL.md](apps/cli/skills/media/SKILL.md).",
+      "",
+    ].join("\n"),
+    cli: [
+      "`lar` runs everything the app can. In the image: `docker compose exec media lar auth login`.",
+      "`docker compose exec media lar` runs as root; `docker compose logs media` shows the service.",
+      "npm install -g @lmdevv/lar, or `lar-<os>-<arch>` (`lar-darwin-arm64` on a Mac):",
+      "curl -fLO https://github.com/lmdevv/media/releases/latest/download/lar-linux-x64",
+      "mkdir -p ~/.local/bin && install -m 755 lar-linux-x64 ~/.local/bin/lar",
+      "`homeManagerModules.lar` with `programs.lar`, beside `services.media`.",
+      "Logins stay in `~/.config/lar`; `lar --help` lists `lar <group>` and `lar logs`.",
+      "The media service, Intel's media driver, registry `media` commands, and media commands stay.",
+      "Agents follow [apps/cli/skills/lar/SKILL.md](apps/cli/skills/lar/SKILL.md).",
+      "",
+    ].join("\n"),
+  },
+  {
+    path: "docs/architecture.md",
+    before: [
+      "  cli/  the `media` binary and the agent skill",
+      "| [0021](decisions/0021-one-cli-and-one-agent-skill.md) | Ship one `media` CLI and one agent skill |",
+      "",
+    ].join("\n"),
+    cli: [
+      "  cli/  the `lar` binary and the agent skill",
+      "| [0021](decisions/0021-one-cli-and-one-agent-skill.md) | Ship one `media` CLI and one agent skill |",
+      "",
+    ].join("\n"),
+  },
+  {
+    path: "apps/cli/src/cli.ts",
+    before: [
+      "const close = grouped.map((words) => `media ${words}`);",
+      "yield* output.err(`media: ${report.message}`);",
+      '"Usage: media call <command-name>\\n\\nRun media commands for every name.",',
+      '"Troubleshooting the media server",',
+      "",
+    ].join("\n"),
+    cli: [
+      "const close = grouped.map((words) => `lar ${words}`);",
+      "yield* output.err(`lar: ${report.message}`);",
+      '"Usage: lar call <command-name>\\n\\nRun lar commands for every name.",',
+      '"Troubleshooting the media server",',
+      "",
+    ].join("\n"),
+  },
+  {
+    path: "apps/cli/src/config.ts",
+    before: [
+      'const path = join(configHome, "media", "sessions", `${named}.json`);',
+      "const pending = yield* platform.session.startDeviceSignIn(`media CLI on ${hostname()}`);",
+      "readonly media: <A>(call: MediaCall<A>) => Effect.Effect<A>;",
+      "",
+    ].join("\n"),
+    cli: [
+      'const path = join(configHome, "lar", "sessions", `${named}.json`);',
+      "const pending = yield* platform.session.startDeviceSignIn(`Lar CLI on ${hostname()}`);",
+      "readonly media: <A>(call: MediaCall<A>) => Effect.Effect<A>;",
+      "",
+    ].join("\n"),
+  },
+  {
+    path: "apps/cli/src/cli.test.ts",
+    before: [
+      "const media = (...argv: ReadonlyArray<string>) => runInProcess(argv, env);",
+      'describe("the media command", () => {',
+      '  expect((await media("--help")).stdout).toContain("Usage: media <group> <command> [flags]");',
+      '  expect((await media("logs")).stderr.startsWith("media: Not signed in")).toBe(true);',
+      "  const found = connection.media(call);",
+      "",
+    ].join("\n"),
+    cli: [
+      "const lar = (...argv: ReadonlyArray<string>) => runInProcess(argv, env);",
+      'describe("the lar command", () => {',
+      '  expect((await lar("--help")).stdout).toContain("Usage: lar <group> <command> [flags]");',
+      '  expect((await lar("logs")).stderr.startsWith("lar: Not signed in")).toBe(true);',
+      "  const found = connection.media(call);",
+      "",
+    ].join("\n"),
+  },
+  {
+    path: "apps/media/src/music/testing/flac-comments.ts",
+    before: 'const vendor = Buffer.from("media music tests");\n',
+  },
+  {
+    path: "apps/cli/skills/media/SKILL.md",
+    cliPath: "apps/cli/skills/lar/SKILL.md",
+    before: [
+      "---",
+      "name: media",
+      "description: Control a Lar server with the `media` CLI.",
+      "---",
+      "",
+      "Skip this when `media --version` works. Read `references/music.md` for `media music`.",
+      "",
+    ].join("\n"),
+    cli: [
+      "---",
+      "name: lar",
+      "description: Control a Lar server with the `lar` CLI.",
+      "---",
+      "",
+      "Skip this when `lar --version` works. Read `references/music.md` for `lar music`.",
+      "",
+    ].join("\n"),
+  },
+  {
+    path: "apps/cli/skills/media/references/music.md",
+    cliPath: "apps/cli/skills/lar/references/music.md",
+    before: "- CLI: `media music albums list`\n",
+    cli: "- CLI: `lar music albums list`\n",
+  },
+  {
+    path: "deploy/image/media-cli.sh",
+    cliPath: "deploy/image/lar-cli.sh",
+    before: '# `docker compose exec media media ...`\nexec node /app/cli/media.mjs "$@"\n',
+    cli: '# `docker compose exec media lar ...`\nexec node /app/cli/lar.mjs "$@"\n',
+  },
+  {
+    path: "nix/cli.nix",
+    before: [
+      'pname = "media-cli";',
+      'install -Dm644 apps/cli/dist/media.js "$out/lib/media/media.mjs"',
+      'makeWrapper ${lib.getExe nodejs_24} "$out/bin/media" --add-flags "$out/lib/media/media.mjs"',
+      'mainProgram = "media";',
+      "",
+    ].join("\n"),
+    cli: [
+      'pname = "lar-cli";',
+      'install -Dm644 apps/cli/dist/lar.js "$out/lib/lar/lar.mjs"',
+      'makeWrapper ${lib.getExe nodejs_24} "$out/bin/lar" --add-flags "$out/lib/lar/lar.mjs"',
+      'mainProgram = "lar";',
+      "",
+    ].join("\n"),
+  },
+  {
+    path: "nix/package.nix",
+    before: 'makeWrapper ${lib.getExe nodejs} $out/bin/media-server \\\nmainProgram = "media";\n',
+  },
+  {
+    path: "flake.nix",
+    before: [
+      "nixosModules.media = import ./nix/module.nix;",
+      "homeManagerModules = {",
+      "  media = ./nix/home-module.nix;",
+      "  default = self.homeManagerModules.media;",
+      "};",
+      "services.media.enable = true;",
+      "programs.media.enable = false;",
+      "",
+    ].join("\n"),
+    cli: [
+      "nixosModules.media = import ./nix/module.nix;",
+      "homeManagerModules = {",
+      "  lar = ./nix/home-module.nix;",
+      "  default = self.homeManagerModules.lar;",
+      "};",
+      "services.media.enable = true;",
+      "programs.lar.enable = false;",
+      "",
+    ].join("\n"),
+  },
+  {
+    path: "scripts/stack-e2e.sh",
+    before: [
+      `check "the CLI reports the version" '[[ "$(in_media media --version)" == "$release" ]]'`,
+      "in_media find /data/server/config/media/sessions -type f",
+      "docker compose exec -u movies media vainfo",
+      "",
+    ].join("\n"),
+    cli: [
+      `check "the CLI reports the version" '[[ "$(in_media lar --version)" == "$release" ]]'`,
+      "in_media find /data/server/config/lar/sessions -type f",
+      "docker compose exec -u movies media vainfo",
+      "",
+    ].join("\n"),
+  },
+].map(fixture);
+
+/** The order git lists paths in. */
+const byPath = (left: Fixture, right: Fixture): number =>
+  left.path < right.path ? -1 : left.path > right.path ? 1 : 0;
 
 const roots: Array<string> = [];
 
@@ -108,7 +374,12 @@ const repository = (): string => {
 const run = (root: string, ...args: ReadonlyArray<string>) =>
   spawnSync("node", [join(root, "scripts/rename-to-lar.ts"), ...args], { encoding: "utf8", env });
 
-const contents = (root: string) => files.map((file) => readFileSync(join(root, file.path), "utf8"));
+const contents = (root: string, at: "path" | "cliPath" = "path") =>
+  files.map((file) => readFileSync(join(root, file[at]), "utf8"));
+
+/** The lockfile as `pnpm install` writes it after the `scope` stage. */
+const installed = (root: string) =>
+  writeFileSync(join(root, "pnpm-lock.yaml"), "  '@lar/config':\n    specifier: workspace:*\n");
 
 describe("rename-to-lar.ts", { timeout: 30_000 }, () => {
   it("renames the workspace scope and the root package, and nothing else", () => {
@@ -125,7 +396,31 @@ describe("rename-to-lar.ts", { timeout: 30_000 }, () => {
         "",
       ].join("\n"),
     });
-    expect(contents(root)).toEqual(files.map((file) => file.after));
+    expect(contents(root)).toEqual(files.map((file) => file.scope));
+  });
+
+  it("renames the command, its package, binaries, sign-in folder, and Nix option, and moves its skill", () => {
+    const root = repository();
+
+    run(root, "scope");
+
+    const { status, stdout } = run(root, "cli");
+
+    expect({ status, stdout }).toEqual({
+      status: 0,
+      stdout: [
+        "rename-to-lar: moved 3 files",
+        "rename-to-lar: rewrote 16 files",
+        "rename-to-lar: run pnpm fmt to rewrap the lines it shortened",
+        "",
+      ].join("\n"),
+    });
+    expect(contents(root, "cliPath")).toEqual(files.map((file) => file.cli));
+    expect(
+      ["apps/cli/skills/media", "deploy/image/media-cli.sh"].filter((path) =>
+        existsSync(join(root, path)),
+      ),
+    ).toEqual([]);
   });
 
   it("changes nothing on a second run", () => {
@@ -140,7 +435,7 @@ describe("rename-to-lar.ts", { timeout: 30_000 }, () => {
       stdout:
         "rename-to-lar: rewrote 0 files\nrename-to-lar: run pnpm install to rewrite pnpm-lock.yaml\n",
     });
-    expect(contents(root)).toEqual(files.map((file) => file.after));
+    expect(contents(root, "cliPath")).toEqual(files.map((file) => file.cli));
   });
 
   it("reports what still names the old scope, the lockfile included", () => {
@@ -163,7 +458,36 @@ describe("rename-to-lar.ts", { timeout: 30_000 }, () => {
     });
 
     run(root, "scope");
-    writeFileSync(join(root, "pnpm-lock.yaml"), "  '@lar/config':\n    specifier: workspace:*\n");
+    installed(root);
+
+    expect(run(root, "--check", "scope")).toMatchObject({ status: 0, stdout: "", stderr: "" });
+  });
+
+  it("reports each line the cli stage would still change, and each file it would move", () => {
+    const root = repository();
+
+    run(root, "scope");
+    installed(root);
+
+    const changed = files.toSorted(byPath).flatMap((file) => {
+      const after = file.cli.split("\n");
+      const moved = file.cliPath === file.path ? [] : [`${file.path}: moves to ${file.cliPath}`];
+
+      return moved.concat(
+        file.scope
+          .split("\n")
+          .flatMap((line, index) =>
+            line === after[index] ? [] : [`${file.path}:${String(index + 1)}: ${line}`],
+          ),
+      );
+    });
+
+    expect(run(root, "--check", "cli")).toMatchObject({
+      status: 1,
+      stdout: [...changed, ""].join("\n"),
+    });
+
+    run(root, "cli");
 
     expect(run(root, "--check")).toMatchObject({ status: 0, stdout: "", stderr: "" });
   });
