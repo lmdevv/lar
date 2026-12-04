@@ -56,7 +56,7 @@ const useDeviceSignIn = (): Attempt => {
           link: approvalLink(mediaUrl, pending.userCode),
           expiresAt: pending.expiresAt,
         });
-        await pending.complete();
+        await pending.complete({ signal: stop.signal });
       } catch (cause) {
         if (stop.signal.aborted) return;
         setAttempt(
