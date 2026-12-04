@@ -417,8 +417,9 @@ export class PlayerController<Video extends StreamVideo = VideoPlayer> {
         !PlayerPhase.$is("Stopped")(this.#snapshot.phase),
       loading: this.port.settling(),
       auto: this.#snapshot.quality === "auto",
-      // AVPlayer does not say whether a request still waits for the service's answer.
-      waitingOnService: false,
+      // AVPlayer does not say when an answer begins, so a late encoder looks like a slow link.
+      service:
+        this.#playback?.stream.mode.startsWith("transcode-") === true ? "unknown" : "answering",
     });
 
     this.#stallWatch = watch;

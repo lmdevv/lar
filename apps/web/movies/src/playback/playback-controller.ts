@@ -426,7 +426,7 @@ export class PlaybackController {
         !PlaybackPhase.$is("Stopped")(this.#snapshot.phase),
       loading: !this.#playedSinceMove || this.player.settling(),
       auto,
-      waitingOnService: this.#attached?.waitingOnService() ?? false,
+      service: this.#attached?.waitingOnService() === true ? "waiting" : "answering",
     });
 
     this.#stallWatch = watch;

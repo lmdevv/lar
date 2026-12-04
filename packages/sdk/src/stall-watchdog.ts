@@ -73,13 +73,19 @@ export interface StallCheck {
   readonly loading: boolean;
   /** The viewer chose Auto, where a renegotiation after a stall fits the stream to the connection. */
   readonly auto: boolean;
-  /**
-   * The player waits for the media service to start answering a request, such as for a segment
-   * its encoder has not made yet: the service is late, not the link, and a new stream would start
-   * that work over. A player that cannot tell sends false.
-   */
-  readonly waitingOnService: boolean;
+  /** What the player can tell of the media service's part in a stand-still. */
+  readonly service: ServiceState;
 }
+
+/**
+ * The media service's part in a stand-still, as far as the player can tell. `waiting`: a request
+ * waits for the service to start answering, such as for a segment its encoder has not made yet,
+ * so the service is late, not the link, and a new stream would start that work over. `unknown`:
+ * the stream is an encode, which a slow server can make late, and the player cannot see when
+ * answers begin, so a slow server and a slow link look alike. `answering` otherwise, as for a copy,
+ * which no encoder makes.
+ */
+export type ServiceState = "answering" | "waiting" | "unknown";
 
 /**
  * Off Auto, how long playback may stand still before the first recovery; each later one waits
@@ -113,9 +119,16 @@ export const watching = (positionMs: number, atMs: number): StallWatch => ({
   sameAgain: false,
 });
 
-/** One long stand-still's limit: on Auto while loading, and off Auto. */
+/**
+ * Whether the Auto limits apply: on Auto, unless a stalled renegotiation brought back the same
+ * stream, or a slow server could be what keeps this one still.
+ */
+const quick = (watch: StallWatch, check: StallCheck): boolean =>
+  check.auto && !watch.sameAgain && check.service !== "unknown";
+
+/** One long stand-still's limit: on Auto while loading, and otherwise as off Auto. */
 const stallLimitMs = (watch: StallWatch, check: StallCheck): number =>
-  check.auto && !watch.sameAgain
+  quick(watch, check)
     ? AUTO_LOADING_STALL_AFTER_MS
     : STALL_AFTER_MS * 2 ** watch.attempts * (check.loading ? 2 : 1);
 
@@ -143,11 +156,12 @@ export const checked = (
     return [{ ...watch, moved: here, checked: here, still: [] }, StallVerdict.Wait()];
   }
 
-  if (check.waitingOnService)
+  if (check.service === "waiting") {
     return [{ ...watch, moved: here, checked: here }, StallVerdict.Wait()];
+  }
 
   // On Auto while playing, the stand-stills of a window count; a new stream or a seek starts it.
-  const windowed = check.auto && !watch.sameAgain && !check.loading;
+  const windowed = quick(watch, check) && !check.loading;
   const still = windowed ? stillWithin(watch, here) : [];
   const moved = Math.abs(check.positionMs - watch.moved.positionMs) >= MOVED_MS;
 

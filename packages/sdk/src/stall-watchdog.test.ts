@@ -53,7 +53,7 @@ const stuck =
     intended: true,
     loading,
     auto,
-    waitingOnService: false,
+    service: "answering",
   });
 
 const decodeStream = Schema.decodeUnknownSync(NegotiateResponse);
@@ -80,7 +80,7 @@ describe("checked off Auto", () => {
       intended: true,
       loading: false,
       auto: false,
-      waitingOnService: false,
+      service: "answering",
     }));
 
     expect(verdicts.every(StallVerdict.$is("Wait"))).toBe(true);
@@ -92,7 +92,7 @@ describe("checked off Auto", () => {
       intended: false,
       loading: false,
       auto: true,
-      waitingOnService: false,
+      service: "answering",
     }));
 
     expect(verdicts.every(StallVerdict.$is("Wait"))).toBe(true);
@@ -119,7 +119,7 @@ describe("checked off Auto", () => {
       intended: true,
       loading: false,
       auto: false,
-      waitingOnService: false,
+      service: "answering",
     }));
 
     expect(played.watch.attempts).toBe(0);
@@ -129,7 +129,7 @@ describe("checked off Auto", () => {
       intended: true,
       loading: false,
       auto: false,
-      waitingOnService: false,
+      service: "answering",
     }));
 
     expect(recoveries(again.verdicts)).toStrictEqual([1]);
@@ -143,7 +143,7 @@ describe("checked off Auto", () => {
       intended: true,
       loading: false,
       auto: false,
-      waitingOnService: false,
+      service: "answering",
     }));
 
     expect(recoveries(second.verdicts)).toStrictEqual([2]);
@@ -167,7 +167,7 @@ describe("checked off Auto", () => {
             intended: true,
             loading,
             auto: false,
-            waitingOnService: false,
+            service: "answering",
           }));
 
           return verdicts.every(StallVerdict.$is("Wait"));
@@ -175,6 +175,12 @@ describe("checked off Auto", () => {
       ),
     );
   });
+});
+
+/** Standing still on Auto where a slow server and a slow link look alike. */
+const unknown = (loading: boolean) => (): Seen => ({
+  ...stuck(true, loading)(),
+  service: "unknown",
 });
 
 /** Loading for ten seconds, a six-second stall, twelve seconds of playback, another six. */
@@ -264,7 +270,7 @@ describe("checked on Auto", () => {
       intended: true,
       loading: false,
       auto: true,
-      waitingOnService: false,
+      service: "answering",
     }));
 
     expect(acted(verdicts)).toStrictEqual([[StallVerdict.Recover({ attempt: 1 }), 9]]);
@@ -276,7 +282,7 @@ describe("checked on Auto", () => {
       intended: true,
       loading: atMs <= 10 * SECOND,
       auto: true,
-      waitingOnService: false,
+      service: "answering",
     }));
 
     expect(verdicts.every(StallVerdict.$is("Wait"))).toBe(true);
@@ -305,7 +311,7 @@ describe("checked on Auto", () => {
               intended: true,
               loading: false,
               auto: true,
-              waitingOnService: false,
+              service: "answering",
             };
           });
 
@@ -322,10 +328,21 @@ describe("checked on Auto", () => {
       intended: true,
       loading: false,
       auto: true,
-      waitingOnService: atMs <= 30 * SECOND,
+      service: atMs <= 30 * SECOND ? "waiting" : "answering",
     }));
 
     expect(acted(verdicts)).toStrictEqual([[StallVerdict.Recover({ attempt: 1 }), 38]]);
+  });
+
+  it("waits as long as off Auto when a slow server and a slow link look alike", () => {
+    expect(acted(run(watching(STUCK_AT, 0), 0, 40, unknown(true)).verdicts)[0]).toStrictEqual([
+      StallVerdict.Recover({ attempt: 1 }),
+      30,
+    ]);
+    expect(acted(run(watching(STUCK_AT, 0), 0, 20, unknown(false)).verdicts)[0]).toStrictEqual([
+      StallVerdict.Recover({ attempt: 1 }),
+      15,
+    ]);
   });
 
   it("off Auto, lets playback that stutters go on, as it waits for one long stand-still", () => {
@@ -335,7 +352,7 @@ describe("checked on Auto", () => {
       intended: true,
       loading: false,
       auto: false,
-      waitingOnService: false,
+      service: "answering",
     }));
 
     expect(verdicts.every(StallVerdict.$is("Wait"))).toBe(true);
@@ -351,7 +368,7 @@ describe("checked on Auto", () => {
       intended: true,
       loading: false,
       auto: true,
-      waitingOnService: false,
+      service: "answering",
     }));
 
     expect(played.watch).toMatchObject({ attempts: 0, sameAgain: false });
@@ -361,7 +378,7 @@ describe("checked on Auto", () => {
       intended: true,
       loading: false,
       auto: true,
-      waitingOnService: false,
+      service: "answering",
     }));
 
     expect(acted(again.verdicts)[0]).toStrictEqual([StallVerdict.Recover({ attempt: 1 }), 8]);

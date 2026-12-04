@@ -214,6 +214,21 @@ const dolbyVisionCopy = (base: string, name: string, startSeconds = 0) =>
     expiresAt: 4_102_444_800_000,
   });
 
+/** A copy of the file named `name`, a 4K HEVC HDR10 remux no encoder makes, from `startSeconds`. */
+const copy = (base: string, name: string, startSeconds = 0) =>
+  decodeStream({
+    mode: "remux",
+    url: playlistOf(base, name),
+    streamId: idOf(name),
+    generation: 1,
+    startSeconds,
+    durationSeconds: 1500,
+    video: { codec: "hevc", width: 3840, height: 2160, dynamicRange: "hdr10" },
+    transcode: { stages: [], changes: [] },
+    subtitles: [],
+    expiresAt: 4_102_444_800_000,
+  });
+
 /** One answer of the media service to a negotiation, and how long it takes. */
 interface Answer {
   readonly stream: NegotiateResponse;
@@ -582,7 +597,7 @@ describe("PlayerController when a stream stands still", () => {
     fakeWatchdogClock();
 
     const service = await mediaService((base) => [
-      { stream: transcode(base, "4k-1", "hevc") },
+      { stream: copy(base, "4k-1") },
       { stream: transcode(base, "stale-1", "hevc"), delayMs: 300 },
       { stream: transcode(base, "1080-1", "hevc", 600) },
     ]);
@@ -613,6 +628,29 @@ describe("PlayerController when a stream stands still", () => {
       undefined,
       undefined,
     ]);
+    controller.dispose();
+  });
+
+  it("on Auto, waits as long as off Auto for an encode, which a slow server can make late", async () => {
+    fakeWatchdogClock();
+
+    const service = await mediaService((base) => [
+      { stream: transcode(base, "1080-1", "hevc") },
+      { stream: transcode(base, "1080-2", "hevc") },
+    ]);
+
+    const { controller, videos } = playing(service.base);
+
+    await settles(() => videos.length === 1);
+    vi.advanceTimersByTime(29_000);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    expect(service.negotiations).toHaveLength(1);
+
+    vi.advanceTimersByTime(1_000);
+    await settles(() => service.negotiations.length === 2);
+
+    expect(reportsOf(service.negotiations)).toStrictEqual([{ stalled: false }, { stalled: true }]);
     controller.dispose();
   });
 
@@ -647,9 +685,9 @@ describe("PlayerController when a stream stands still", () => {
     fakeWatchdogClock();
 
     const service = await mediaService((base) => [
-      { stream: transcode(base, "4k-1", "hevc") },
-      { stream: transcode(base, "4k-2", "hevc"), delayMs: 200 },
-      { stream: transcode(base, "4k-3", "hevc") },
+      { stream: copy(base, "4k-1") },
+      { stream: copy(base, "4k-2"), delayMs: 200 },
+      { stream: copy(base, "4k-3") },
     ]);
 
     const { controller, videos } = playing(service.base);
