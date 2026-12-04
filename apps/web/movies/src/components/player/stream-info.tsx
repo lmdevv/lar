@@ -142,6 +142,15 @@ const streamInfoRows = (
 
   const stages = stream.transcode?.stages ?? [];
   const changes = stream.transcode?.changes ?? [];
+  const estimate = stream.connection?.estimate;
+  const limit = stream.connection?.limit;
+
+  // On Auto after a stall: the connection's speed as the media service read it, and the limit the
+  // stream was fitted under.
+  const connection = [
+    ...(estimate === undefined ? [] : [`${megabits(estimate)} Mb/s`]),
+    ...(limit === undefined ? [] : [`limit ${megabits(limit)} Mb/s`]),
+  ];
 
   const rows: ReadonlyArray<Row> = [
     ...(file.versionName === null ? [] : [{ label: "Version", lines: [lineOf(file.versionName)] }]),
@@ -190,6 +199,9 @@ const streamInfoRows = (
         ),
       ],
     },
+    ...(connection.length === 0
+      ? []
+      : [{ label: "Connection", lines: [lineOf(connection.join(" · "))] }]),
   ];
 
   return rows;

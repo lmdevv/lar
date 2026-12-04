@@ -55,9 +55,9 @@ import { PlaybackPhase, StartChoice } from "@/playback/playback-controller";
 import type { PlaybackRequest } from "@/playback/playback-controller";
 import { PlaybackStop } from "@/playback/playback-policy";
 import {
-  QUALITY_OPTIONS,
   parseQualityChoice,
   qualityOfSetting,
+  qualityOptions,
   qualitySetting,
 } from "@/playback/quality";
 import type { QualityChoice } from "@/playback/quality";
@@ -598,6 +598,8 @@ export function PlayerScreen({
 
   const qualityId = snapshot?.quality ?? "auto";
 
+  const qualityMenu = useMemo(() => qualityOptions(qualityId, playing), [qualityId, playing]);
+
   const selectQuality = useCallback(
     (id: string) => {
       const choice = parseQualityChoice(id);
@@ -1136,7 +1138,7 @@ export function PlayerScreen({
       audio: audioOptions,
       audioId,
       selectAudio,
-      quality: QUALITY_OPTIONS,
+      quality: qualityMenu,
       qualityId,
       selectQuality,
       versions: versionOptions,
@@ -1162,6 +1164,7 @@ export function PlayerScreen({
       audioOptions,
       audioId,
       selectAudio,
+      qualityMenu,
       qualityId,
       selectQuality,
       versionOptions,
@@ -1218,7 +1221,7 @@ export function PlayerScreen({
         {
           id: "quality",
           label: "Quality",
-          options: QUALITY_OPTIONS,
+          options: qualityMenu,
           value: qualityId,
           onValueChange: selectQuality,
         },

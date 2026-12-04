@@ -11,7 +11,7 @@ import { NO_PROGRESS, followMedia, mediaProgress } from "./media-progress";
 import type { MediaProgress } from "./media-progress";
 import { PlaybackController } from "./playback-controller";
 import type { PlaybackRequest, PlaybackServices, PlaybackSnapshot } from "./playback-controller";
-import { usesHlsJs } from "./stream-attachment";
+import { elementAttacher, usesHlsJs } from "./stream-attachment";
 
 /** A controller and its latest state. */
 export interface PlaybackHandle {
@@ -67,7 +67,7 @@ export const usePlayback = (
         services,
         element,
         capabilities,
-        usesHlsJs(capabilities.mse),
+        elementAttacher(element, usesHlsJs(capabilities.mse)),
         started,
       );
       setController(created);

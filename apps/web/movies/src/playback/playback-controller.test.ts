@@ -1,0 +1,410 @@
+import { createServer } from "node:http";
+import type { IncomingMessage, Server, ServerResponse } from "node:http";
+
+import type { ClientCapabilities } from "@lar-media/contracts/media-playback";
+import { MEDIA_ROUTES, NegotiateResponse, SeekResponse } from "@lar-media/contracts/media-playback";
+import { Brand, Schema } from "effect";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import type { TimeRangesLike } from "./media-element-player";
+import type { CoreStart } from "./play-session";
+import { PlaybackController, StartChoice } from "./playback-controller";
+import type { PlaybackElement } from "./playback-controller";
+import type { QualityChoice } from "./quality";
+import type { AttachedStream, StreamAttacher } from "./stream-attachment";
+
+const NOTHING_BUFFERED: TimeRangesLike = { length: 0, start: () => 0, end: () => 0 };
+
+/**
+ * A `<video>` element as the controller drives it: it plays at once when asked, and its position
+ * moves only when set, as an element starved of data stands still.
+ */
+class TestElement extends EventTarget implements PlaybackElement {
+  currentTime = 0;
+  playbackRate = 1;
+  paused = true;
+  ended = false;
+  seeking = false;
+  readyState = 4;
+  buffered = NOTHING_BUFFERED;
+  readonly textTracks = Object.assign(new EventTarget(), {
+    *[Symbol.iterator]() {
+      yield* [];
+    },
+  });
+  readonly ownerDocument = { defaultView: new EventTarget() };
+
+  play(): Promise<void> {
+    this.paused = false;
+    this.dispatchEvent(new Event("playing"));
+
+    return Promise.resolve();
+  }
+
+  pause(): void {
+    this.paused = true;
+    this.dispatchEvent(new Event("pause"));
+  }
+}
+
+/** Plays each stream in the element by recording its URL, as a stream that attaches and stays. */
+const recordingAttacher = (): StreamAttacher & { readonly urls: Array<string> } => {
+  const urls: Array<string> = [];
+
+  const attached: AttachedStream = {
+    engine: "element",
+    reloadPlaylist: () => Promise.resolve(),
+    detach: () => undefined,
+  };
+
+  return {
+    urls,
+    preload: () => undefined,
+    attach: (stream) => {
+      urls.push(stream.url);
+
+      return Promise.resolve(attached);
+    },
+  };
+};
+
+const titleId = Brand.nominal<CoreStart["titleId"]>()("title1");
+
+const fileId = Brand.nominal<CoreStart["file"]["id"]>()("file1");
+
+const coreStart: CoreStart = {
+  titleId,
+  episodeId: null,
+  episode: null,
+  file: {
+    id: fileId,
+    titleId,
+    episodeId: null,
+    versionName: null,
+    sizeBytes: 1_000,
+    probe: {
+      container: "mkv",
+      durationMs: 1_500_000,
+      bitRate: null,
+      video: [],
+      audio: [],
+      subtitles: [],
+      chapters: [],
+    },
+    externalSubtitles: [],
+    hdr: false,
+    trickplay: null,
+  },
+  resumePositionMs: 0,
+  playbackId: "4d1c2a52-0b5e-4f7e-9d6c-8b2f1e3a7c90",
+  startedAt: 1_762_000_000_000,
+  ticket: "t1.ticket-one",
+  expiresAt: 4_102_444_800_000,
+};
+
+const capabilities: ClientCapabilities = {
+  containers: ["mp4"],
+  videoCodecs: [{ codec: "h264" }, { codec: "hevc", maxBitDepth: 10 }],
+  audioCodecs: [{ codec: "aac", maxChannels: 2 }],
+  maxWidth: 3840,
+  maxHeight: 2160,
+  hls: false,
+  mse: true,
+};
+
+const encodeStream = Schema.encodeSync(Schema.toCodecJson(NegotiateResponse));
+
+const encodeSeek = Schema.encodeSync(Schema.toCodecJson(SeekResponse));
+
+const decodeStream = Schema.decodeUnknownSync(NegotiateResponse);
+
+const NegotiateBody = Schema.Struct({
+  startSeconds: Schema.Finite,
+  quality: Schema.optional(
+    Schema.Struct({
+      maxHeight: Schema.optional(Schema.Int),
+      maxBitrate: Schema.optional(Schema.Int),
+    }),
+  ),
+  connection: Schema.optional(Schema.Struct({ stalled: Schema.Boolean })),
+});
+
+const decodeNegotiation = Schema.decodeUnknownSync(Schema.fromJsonString(NegotiateBody));
+
+const decodeStreamBody = Schema.decodeUnknownSync(
+  Schema.fromJsonString(Schema.Struct({ streamId: Schema.String })),
+);
+
+const decodeAddress = Schema.decodeUnknownSync(Schema.Struct({ port: Schema.Int }));
+
+/** The stream id named `name`, in the 22 characters the service's ids take. */
+const idOf = (name: string): string => name.padEnd(22, "0");
+
+/** The playlist of the stream named `name`. */
+const playlistOf = (base: string, name: string): string =>
+  `${base}/media/hls/${idOf(name)}/1/index.m3u8`;
+
+/** An HLS stream named `name` with a picture `height` lines tall, from `startSeconds`. */
+const hls = (base: string, name: string, height: number, startSeconds = 0) =>
+  decodeStream({
+    mode: "transcode-qsv",
+    url: playlistOf(base, name),
+    streamId: idOf(name),
+    generation: 1,
+    startSeconds,
+    durationSeconds: 1500,
+    video: { codec: "hevc", width: Math.round((height * 16) / 9), height, dynamicRange: "sdr" },
+    transcode: { stages: [], changes: [] },
+    subtitles: [],
+    expiresAt: 4_102_444_800_000,
+  });
+
+/** One answer of the media service to a negotiation, and how long it takes. */
+interface Answer {
+  readonly stream: NegotiateResponse;
+  readonly delayMs?: number;
+}
+
+const bodyOf = (request: IncomingMessage): Promise<string> =>
+  new Promise((resolve, reject) => {
+    const chunks: Array<Buffer> = [];
+
+    request.on("data", (chunk: Buffer) => chunks.push(chunk));
+    request.on("end", () => resolve(Buffer.concat(chunks).toString("utf8")));
+    request.on("error", reject);
+  });
+
+const reply = (response: ServerResponse, status: number, json: string): void => {
+  response.writeHead(status, {
+    "content-type": "application/json",
+    "access-control-allow-origin": "*",
+  });
+  response.end(json);
+};
+
+const servers: Array<Server> = [];
+
+afterEach(async () => {
+  vi.useRealTimers();
+  await Promise.all(
+    servers.splice(0).map(
+      (server) =>
+        new Promise<void>((resolve) => {
+          server.close(() => resolve());
+        }),
+    ),
+  );
+});
+
+/**
+ * A media service over HTTP that answers the n-th negotiation with `answers(base)[n]`, moves a
+ * stream within its generation on a seek, and records the negotiations and stops it was sent.
+ */
+const mediaService = async (answers: (base: string) => ReadonlyArray<Answer>) => {
+  const negotiations: Array<typeof NegotiateBody.Type> = [];
+  const stops: Array<string> = [];
+  const streams = new Map<string, NegotiateResponse>();
+  let script: ReadonlyArray<Answer> = [];
+
+  const server = createServer((request, response) => {
+    void bodyOf(request).then(async (body) => {
+      if (request.url === MEDIA_ROUTES.negotiate) {
+        const answer = script[negotiations.length];
+
+        negotiations.push(decodeNegotiation(body));
+
+        if (answer === undefined) return reply(response, 500, '{"message":"no more streams"}');
+        streams.set(answer.stream.streamId ?? "", answer.stream);
+
+        if (answer.delayMs !== undefined) {
+          await new Promise((resolve) => setTimeout(resolve, answer.delayMs));
+        }
+
+        return reply(response, 200, JSON.stringify(encodeStream(answer.stream)));
+      }
+
+      if (request.url === MEDIA_ROUTES.seek) {
+        const stream = streams.get(decodeStreamBody(body).streamId);
+
+        if (stream?.streamId === undefined) {
+          return reply(response, 404, '{"message":"no such stream"}');
+        }
+
+        const moved = encodeSeek({
+          streamId: stream.streamId,
+          generation: stream.generation ?? 1,
+          playlistUrl: stream.url,
+          mode: stream.mode,
+          video: stream.video,
+          transcode: stream.transcode ?? { stages: [], changes: [] },
+        });
+
+        return reply(response, 200, JSON.stringify(moved));
+      }
+
+      if (request.url === MEDIA_ROUTES.stop) stops.push(decodeStreamBody(body).streamId);
+
+      return reply(response, 200, "null");
+    });
+  });
+
+  servers.push(server);
+  await new Promise<void>((resolve) => {
+    server.listen(0, "127.0.0.1", () => resolve());
+  });
+
+  const base = `http://127.0.0.1:${String(decodeAddress(server.address()).port)}`;
+
+  script = answers(base);
+
+  return { base, negotiations, stops };
+};
+
+/** A controller playing the start from the beginning against `base` at `quality`. */
+const playing = (base: string, quality: QualityChoice) => {
+  const element = new TestElement();
+  const streams = recordingAttacher();
+
+  const controller = new PlaybackController(
+    {
+      play: {
+        start: () => Promise.resolve(coreStart),
+        report: () => Promise.resolve({ applied: true, watched: false }),
+      },
+      mediaBaseUrl: base,
+      sendDiagnostics: () => Promise.resolve(),
+    },
+    element,
+    capabilities,
+    streams,
+    { titleId, episodeId: null, fileId: null, start: StartChoice.Beginning(), quality },
+  );
+
+  void controller.start();
+
+  return { controller, element, urls: streams.urls };
+};
+
+/** Waits until `check` holds, for at most two seconds, on timers fake intervals leave real. */
+const settles = async (check: () => boolean, tries = 200): Promise<void> => {
+  if (check() || tries === 0) {
+    expect(check()).toBe(true);
+
+    return;
+  }
+
+  await new Promise((resolve) => setTimeout(resolve, 10));
+
+  return settles(check, tries - 1);
+};
+
+/** Lets answers already on their way arrive, without moving the watchdog's clock. */
+const shortly = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 50));
+
+/** What each negotiation said of the stream it replaces; null where it sent nothing. */
+const reportsOf = (negotiations: ReadonlyArray<typeof NegotiateBody.Type>) =>
+  negotiations.map((negotiation) => negotiation.connection ?? null);
+
+/** The stall watchdog's interval and clock, which the controller reads from its start. */
+const fakeWatchdogClock = (): void => {
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "performance"] });
+};
+
+describe("PlaybackController when a stream stands still", () => {
+  it("on Auto, reports the stream it replaces after a stall as stalled, and the first and a seek's as not", async () => {
+    fakeWatchdogClock();
+
+    const service = await mediaService((base) => [
+      { stream: hls(base, "4k-1", 2160) },
+      { stream: hls(base, "stale-1", 1080), delayMs: 300 },
+      { stream: hls(base, "1080-1", 1080, 600) },
+    ]);
+
+    const { controller, urls } = playing(service.base, "auto");
+
+    await settles(() => urls.length === 1);
+    // The element played, and stands still from there for want of data.
+    vi.advanceTimersByTime(7_000);
+    await shortly();
+
+    expect(service.negotiations).toHaveLength(1);
+
+    vi.advanceTimersByTime(1_000);
+    await settles(() => service.negotiations.length === 2);
+    controller.player.seek(600_000);
+    await settles(() => urls.length === 2);
+
+    expect(urls[1]).toBe(playlistOf(service.base, "1080-1"));
+    expect(service.stops).toContain(idOf("stale-1"));
+    expect(reportsOf(service.negotiations)).toStrictEqual([
+      { stalled: false },
+      { stalled: true },
+      { stalled: false },
+    ]);
+    expect(service.negotiations.map((negotiation) => negotiation.quality)).toStrictEqual([
+      undefined,
+      undefined,
+      undefined,
+    ]);
+    controller.dispose();
+  });
+
+  it("on Auto, waits the longer limit after a stall that brought back the same stream", async () => {
+    fakeWatchdogClock();
+
+    const service = await mediaService((base) => [
+      { stream: hls(base, "4k-1", 2160) },
+      { stream: hls(base, "4k-2", 2160) },
+      { stream: hls(base, "4k-3", 2160) },
+    ]);
+
+    const { controller, urls } = playing(service.base, "auto");
+
+    await settles(() => urls.length === 1);
+    vi.advanceTimersByTime(8_000);
+    await settles(() => urls.length === 2);
+    // Off Auto's limit for a second recovery: 15 s, twice.
+    vi.advanceTimersByTime(29_000);
+    await shortly();
+
+    expect(service.negotiations).toHaveLength(2);
+
+    vi.advanceTimersByTime(1_000);
+    await settles(() => service.negotiations.length === 3);
+
+    expect(reportsOf(service.negotiations)).toStrictEqual([
+      { stalled: false },
+      { stalled: true },
+      { stalled: true },
+    ]);
+    controller.dispose();
+  });
+
+  it("at a chosen quality or Original, asks as before and never starts the stream again", async () => {
+    fakeWatchdogClock();
+
+    const service = await mediaService((base) => [
+      { stream: hls(base, "720-1", 720) },
+      { stream: hls(base, "original-1", 2160) },
+    ]);
+
+    const capped = playing(service.base, "720p");
+
+    await settles(() => capped.urls.length === 1);
+
+    const original = playing(service.base, "original");
+
+    await settles(() => original.urls.length === 1);
+    vi.advanceTimersByTime(300_000);
+    await shortly();
+
+    expect(service.negotiations).toHaveLength(2);
+    expect(reportsOf(service.negotiations)).toStrictEqual([null, null]);
+    expect(service.negotiations.map((negotiation) => negotiation.quality)).toStrictEqual([
+      { maxHeight: 720, maxBitrate: 4_000_000 },
+      undefined,
+    ]);
+    capped.controller.dispose();
+    original.controller.dispose();
+  });
+});

@@ -111,6 +111,9 @@ export class MediaElementPlayer implements PlayerPort {
   /** How many seeks the player was asked for since it was made. */
   readonly seekCount = (): number => this.#seeks;
 
+  /** Whether a seek is moving the stream to a position the element cannot reach alone. */
+  readonly settling = (): boolean => this.#pending !== null;
+
   /**
    * Stops listening to the element and keeps reporting the position it had, paused, so a report
    * made after the element moved on (such as the session's exit report) says where it stopped.
