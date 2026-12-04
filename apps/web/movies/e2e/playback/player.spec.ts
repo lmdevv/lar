@@ -306,11 +306,8 @@ const showingSubtitle = () =>
 
 const CONGESTED_SEGMENT_DELAY_MS = 4_000;
 
-/**
- * How late a starved stream's segments reach the page after the service answered them: well past
- * the stall watchdog's limit on Auto, and short of hls.js's own timeout for a first byte.
- */
-const STARVED_SEGMENT_MS = 19_000;
+/** About 0.4 Mb/s: under the rate of the 720p clip the Auto case plays. */
+const SLOW_LINK_BYTES_PER_SECOND = 50_000;
 
 const HLS_PLAYLIST = /\/media\/hls\/([^/]+)\/\d+\/index\.m3u8/u;
 
@@ -1301,30 +1298,39 @@ test("a stall while segments are held back reaches the playback timeline", async
   expect(Math.max(...stalls)).toBeGreaterThanOrEqual(3_000);
 });
 
-test("on Auto, held-back segments lead to a lower stream, and the quality menu says so", async () => {
+test("on Auto, a link too slow for the stream leads to a lower one, and the quality menu says so", async () => {
   const panel = page.getByRole("dialog", { name: TRACKS });
+
+  // Play once at full speed, so the player's modules are loaded and the next start is a route
+  // change in this page, not a load the throttled link would slow.
+  await playFromStart(MOVIES.pictures, "remux");
+  await leaveWithEscape(page);
+  await expect(page).toHaveURL(new RegExp(`/title/${titleId(MOVIES.pictures)}$`, "u"));
+
   const reports = recordConnectionReports(page);
   const before = streams.length;
+  const cdp = await page.context().newCDPSession(page);
 
-  // The service answers every segment of the first stream this test negotiates at once, and the
-  // page gets all but the first long after, as over a link far slower than the stream. Requests
-  // the previous test's stream still sends pass.
-  const starve = async (route: Route): Promise<void> => {
-    const [, streamId = "", index = ""] = HLS_SEGMENT.exec(route.request().url()) ?? [];
-
-    if (streamId !== streams[before]?.streamId || index === "0") return route.continue();
-
-    const response = await route.fetch().catch(() => null);
-
-    await new Promise((resolve) => setTimeout(resolve, STARVED_SEGMENT_MS));
-    // The player has moved on to another stream by then, and no longer wants it.
-    await (response === null ? route.abort() : route.fulfill({ response })).catch(() => undefined);
-  };
-
-  await page.route(HLS_SEGMENT, starve);
-  await playFromStart(MOVIES.pictures, "remux");
+  // Answers start at once and their bytes arrive slowly, as over a link slower than the stream.
+  await cdp.send("Network.emulateNetworkConditions", {
+    offline: false,
+    latency: 0,
+    downloadThroughput: SLOW_LINK_BYTES_PER_SECOND,
+    uploadThroughput: -1,
+  });
+  await page.getByRole("link", { name: "Play from start" }).click();
   await expect
-    .poll(() => streams.slice(before).at(-1), { timeout: 45_000 })
+    .poll(() => reports.some((report) => report?.stalled === true), { timeout: 45_000 })
+    .toBe(true);
+  await cdp.send("Network.emulateNetworkConditions", {
+    offline: false,
+    latency: 0,
+    downloadThroughput: -1,
+    uploadThroughput: -1,
+  });
+  await cdp.detach();
+  await expect
+    .poll(() => streams.slice(before).at(-1), { timeout: 30_000 })
     .toMatchObject({ mode: "transcode-software", height: 480 });
   await expectPlayingPast(page, 6, 30_000);
 
@@ -1333,7 +1339,6 @@ test("on Auto, held-back segments lead to a lower stream, and the quality menu s
   await revealControls(page);
   await page.getByRole("button", { name: TRACKS }).click();
   await expect(panel.getByRole("radio", { name: "Auto · 480p" })).toBeChecked();
-  await page.unroute(HLS_SEGMENT, starve);
 });
 
 test("AC-3 audio is converted while the video is copied", async () => {
