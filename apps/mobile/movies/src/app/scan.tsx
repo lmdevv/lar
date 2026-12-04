@@ -32,7 +32,9 @@ const leave = () => (router.canGoBack() ? router.back() : router.replace("/"));
 /**
  * Scan QR Code (H24): one scanner for every code Lar shows. An invite opens the way its link
  * does, a device's code opens its approval, and a server's address connects. The camera reports
- * a code many times a second, so a code is read once until another one comes into view.
+ * a code many times a second, so a code is read once until another one comes into view, or until
+ * connecting for it failed, so it tries again. Closing the scanner while it connects drops the
+ * result.
  */
 export default function ScanQrCode() {
   const [permission, requestPermission] = useCameraPermissions();
@@ -43,6 +45,15 @@ export default function ScanQrCode() {
   const [busy, setBusy] = useState(false);
   const last = useRef<string | null>(null);
   const opening = useRef(false);
+  const open = useRef(true);
+
+  useEffect(() => {
+    open.current = true;
+
+    return () => {
+      open.current = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (permission !== null && !permission.granted && permission.canAskAgain) {
@@ -86,9 +97,15 @@ export default function ScanQrCode() {
         : await opener.server(action.server);
 
     opening.current = false;
+
+    if (!open.current) return;
+
     setBusy(false);
 
-    if (result.kind === "failed") setMessage(result.message);
+    if (result.kind === "failed") {
+      last.current = null;
+      setMessage(result.message);
+    }
 
     if (result.kind !== "ready") return;
 
