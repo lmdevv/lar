@@ -115,7 +115,8 @@ which side to update. The checks only tell: no client keeps a fallback for an ol
   releases, with the advice beside them.
 - **Web.** A tab compares the release it was built from with the server's, exactly: any
   difference shows one persistent "Lar X is ready" toast with Reload, since a reload always gets
-  the build the server serves. A tab never reloads by itself, because it may be playing. An
+  the build the server serves. The release check never reloads a tab, because it may be
+  playing; only a script the new build no longer has reloads it, once, and never while it plays. An
   answer it can't read while the two differ reads "Lar was updated. Reload this page." Each
   settings nav ends with both releases.
 - **CLI.** A command that connects reads the server's release beside itself and waits for it at
