@@ -89,6 +89,16 @@ export const useHoldEntryLink = (): ((link: EntryLink) => void) => usePendingLin
 /** Opens links and servers' addresses the way a link that launches the app does. */
 export const useLinkOpener = (): LinkOpener => usePendingLink().opener;
 
+/**
+ * Whether the person signed in before agreed to switch to the sign-in invite `code`, so its screen
+ * signs in at once instead of asking again.
+ */
+export const useAgreedToSignIn = (code: string): boolean => {
+  const { agreed } = usePendingLink();
+
+  return agreed !== null && agreed.link.kind === "invite" && agreed.link.secret === code;
+};
+
 /** What a waiting link of each kind is called in the notices about it. */
 const NAMED = {
   invite: "invite",
