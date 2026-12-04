@@ -1,4 +1,4 @@
-import { Brand } from "effect";
+import { Brand, Schema } from "effect";
 import { describe, expect, it } from "vitest";
 
 import { groupsFor, openKeychains } from "./keychains";
@@ -14,6 +14,7 @@ import {
   writePhoneAccount,
 } from "./records";
 import type { UserId } from "./records";
+import { appConfigText } from "./testing/app-config";
 
 interface Call {
   readonly call: string;
@@ -98,23 +99,11 @@ const recordingStore = (entitled: ReadonlySet<string>) => {
     },
   };
 
-  /** The class of the item at `key` in `group`. */
-  const accessibleAt = (group: string, key: string) => items.get(`${group}/${key}`)?.accessible;
+  /** The class of every item stored, in any group. */
+  const classes = () => new Set([...items.values()].map((item) => item.accessible));
 
-  return { store, calls, device, accessibleAt };
+  return { store, calls, device, classes };
 };
-
-const groupOnly = (options: StoreOptions): StoreOptions =>
-  options.accessGroup === undefined ? {} : { accessGroup: options.accessGroup };
-
-/** `store` as an older build called it, naming only the access group, so items take the default. */
-const olderBuild = (store: SecureStoreModule): SecureStoreModule => ({
-  ...store,
-  setItem: (key, value, options) => {
-    store.setItem(key, value, groupOnly(options));
-  },
-  setItemAsync: async (key, value, options) => store.setItemAsync(key, value, groupOnly(options)),
-});
 
 const OWN = "J9DZZ82K23.dev.lmdevv.lar.movies";
 
@@ -229,158 +218,16 @@ describe("the after-first-unlock class", () => {
 
   const signedIn = { account, record, connection, session: "tokens" };
 
-  const GRANT = [SHARED, "lar.phone"] as const;
-
-  /** The items in the app's private group, which the first read moves to the class. */
-  const OWN_KEYS = [
-    [OWN, `lar.app.${server.replace(/[^\w.-]/gu, "_")}`],
-    [OWN, "lar.server"],
-    [OWN, sessionKeyFor(server)],
-  ] as const;
-
-  const KEYS = [GRANT, ...OWN_KEYS];
-
   it("stores every item a build writes after first unlock, so a locked phone reads the sign-in", async () => {
-    const { store, device, accessibleAt } = recordingStore(new Set([OWN, SHARED]));
+    const { store, device, classes } = recordingStore(new Set([OWN, SHARED]));
 
     await signIn(store);
 
-    for (const [group, key] of [...KEYS, [SHARED, "lar.probe"] as const]) {
-      expect(accessibleAt(group, key)).toBe(AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY);
-    }
+    expect(classes()).toEqual(new Set([AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY]));
 
     device.locked = true;
 
     await expect(readBack(store)).resolves.toEqual(signedIn);
-  });
-
-  it("keeps an older build's sign-in on update and moves each private item to the class on first read", async () => {
-    const { store, device, accessibleAt } = recordingStore(new Set([OWN, SHARED]));
-
-    await signIn(olderBuild(store));
-
-    for (const [group, key] of KEYS) expect(accessibleAt(group, key)).toBe(WHEN_UNLOCKED);
-
-    await expect(readBack(store)).resolves.toEqual(signedIn);
-
-    for (const [group, key] of OWN_KEYS) {
-      expect(accessibleAt(group, key)).toBe(AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY);
-    }
-
-    device.locked = true;
-
-    await expect(readBack(store)).resolves.toEqual({ ...signedIn, account: null });
-  });
-
-  it("never rewrites the shared grant on read, so another app's newer grant is never put back", async () => {
-    const { store, calls, accessibleAt } = recordingStore(new Set([OWN, SHARED]));
-
-    await signIn(olderBuild(store));
-
-    const before = calls.length;
-    const launch = openKeychains(store, { own: OWN, shared: SHARED });
-
-    expect(readPhoneAccount(launch.shared)).toEqual(account);
-    expect(
-      calls.slice(before).filter((call) => call.call === "setItem" && call.key === GRANT[1]),
-    ).toEqual([]);
-    expect(accessibleAt(...GRANT)).toBe(WHEN_UNLOCKED);
-
-    // The next password sign-in writes the grant, and that write moves it.
-    writePhoneAccount(launch.shared, { ...account, grant: "dg_y" });
-
-    expect(accessibleAt(...GRANT)).toBe(AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY);
-  });
-
-  it("cannot read an older build's items on a locked phone until an unlocked launch moves them", async () => {
-    const { store, device } = recordingStore(new Set([OWN, SHARED]));
-
-    await signIn(olderBuild(store));
-    device.locked = true;
-
-    await expect(readBack(store)).resolves.toMatchObject({ account: null, connection: null });
-
-    device.locked = false;
-    await readBack(store);
-    device.locked = true;
-
-    await expect(readBack(store)).resolves.toEqual({ ...signedIn, account: null });
-  });
-
-  it("rewrites each older item once, not on every launch", async () => {
-    const { store, calls } = recordingStore(new Set([OWN, SHARED]));
-
-    await signIn(olderBuild(store));
-    const before = calls.length;
-
-    await readBack(store);
-    await readBack(store);
-    await readBack(store);
-
-    const rewrites = calls
-      .slice(before)
-      .filter((call) => call.call === "setItem" && KEYS.some(([, key]) => key === call.key))
-      .map((call) => call.key);
-
-    expect(rewrites).toHaveLength(OWN_KEYS.length);
-    expect(new Set(rewrites)).toEqual(new Set(OWN_KEYS.map(([, key]) => key)));
-  });
-
-  it("starts a session save the SDK makes during a read only after the read moved its item", async () => {
-    const { store, calls } = recordingStore(new Set([OWN, SHARED]));
-
-    await signIn(olderBuild(store));
-
-    const launch = openKeychains(store, { own: OWN, shared: SHARED });
-    const key = sessionKeyFor(server);
-    const before = calls.length;
-    const read = launch.sessions.getItem(key);
-    const saved = launch.sessions.setItem(key, "renewed tokens");
-
-    await expect(read).resolves.toBe("tokens");
-    await saved;
-
-    expect(
-      calls
-        .slice(before)
-        .filter((call) => call.key === key)
-        .map((call) => call.call),
-    ).toEqual(["getItemAsync", "getItem", "setItem", "setItemAsync"]);
-    await expect(launch.sessions.getItem(key)).resolves.toBe("renewed tokens");
-  });
-
-  it("never lets a session read's move write over a clear made while the read was away", async () => {
-    const { store } = recordingStore(new Set([OWN, SHARED]));
-
-    await signIn(olderBuild(store));
-
-    const reached = Promise.withResolvers<void>();
-    const answer = Promise.withResolvers<void>();
-
-    // The keychain has read the session, and the answer has not reached JavaScript yet.
-    const slow: SecureStoreModule = {
-      ...store,
-      getItemAsync: async (key, options) => {
-        const value = store.getItem(key, options);
-
-        reached.resolve();
-        await answer.promise;
-
-        return value;
-      },
-    };
-
-    const launch = openKeychains(slow, { own: OWN, shared: SHARED });
-    const key = sessionKeyFor(server);
-    const read = launch.sessions.getItem(key);
-
-    await reached.promise;
-    // A disconnect clears the session synchronously.
-    launch.own.write(key, null);
-    answer.resolve();
-
-    await expect(read).resolves.toBe("tokens");
-    expect(launch.own.read(key)).toBeNull();
   });
 });
 
@@ -424,6 +271,25 @@ describe("keychain keys", () => {
     expect(keychainKey("n", "a.b", "c")).not.toBe(keychainKey("n", "a", "b.c"));
   });
 
+  it("keeps the sign-ins of servers whose addresses differ only in punctuation apart", async () => {
+    const { store } = recordingStore(new Set([OWN, SHARED]));
+    const launch = openKeychains(store, { own: OWN, shared: SHARED });
+    const slash = "https://media.home/music/a";
+    const underscore = "https://media.home/music_a";
+
+    writeAppRecord(launch.own, slash, { device: "dv_slash", person: null, opened: true });
+    writeAppRecord(launch.own, underscore, { device: "dv_underscore", person: null, opened: true });
+    await launch.sessions.setItem(sessionKeyFor(slash), "slash tokens");
+    await launch.sessions.setItem(sessionKeyFor(underscore), "underscore tokens");
+
+    expect(readAppRecord(launch.own, slash).device).toBe("dv_slash");
+    expect(readAppRecord(launch.own, underscore).device).toBe("dv_underscore");
+    await expect(launch.sessions.getItem(sessionKeyFor(slash))).resolves.toBe("slash tokens");
+    await expect(launch.sessions.getItem(sessionKeyFor(underscore))).resolves.toBe(
+      "underscore tokens",
+    );
+  });
+
   it("keeps every record mobile-core writes, so a relaunch reads it back", async () => {
     const { store } = recordingStore(new Set([OWN, SHARED]));
     const launch = openKeychains(store, { own: OWN, shared: SHARED });
@@ -450,9 +316,43 @@ describe("keychain keys", () => {
   });
 });
 
+/** The parts of an iOS app's `app.json` its keychain groups come from. */
+const AppConfig = Schema.fromJsonString(
+  Schema.Struct({
+    expo: Schema.Struct({
+      ios: Schema.Struct({
+        bundleIdentifier: Schema.String,
+        appleTeamId: Schema.String,
+        entitlements: Schema.Struct({ "keychain-access-groups": Schema.Array(Schema.String) }),
+      }),
+    }),
+  }),
+);
+
 describe("groupsFor", () => {
   it("names the app's private group and the shared one under the Team ID", () => {
     expect(groupsFor("J9DZZ82K23", "dev.lmdevv.lar.movies")).toEqual({ own: OWN, shared: SHARED });
     expect(groupsFor(null, "dev.lmdevv.lar.movies")).toEqual({ own: null, shared: null });
+  });
+
+  it("gives both iOS apps one shared group, which each app's entitlement lists after its own", () => {
+    const groups = ["movies", "music"].map((app) => {
+      const { ios } = Schema.decodeSync(AppConfig)(appConfigText(app)).expo;
+      const resolved = groupsFor(ios.appleTeamId, ios.bundleIdentifier);
+
+      // Xcode writes the Team ID and a dot in place of $(AppIdentifierPrefix).
+      expect(
+        ios.entitlements["keychain-access-groups"].map((group) =>
+          group.replace("$(AppIdentifierPrefix)", `${ios.appleTeamId}.`),
+        ),
+      ).toEqual([resolved.own, resolved.shared]);
+
+      return resolved;
+    });
+
+    expect(groups).toEqual([
+      { own: OWN, shared: SHARED },
+      { own: "J9DZZ82K23.dev.lmdevv.lar.music", shared: SHARED },
+    ]);
   });
 });

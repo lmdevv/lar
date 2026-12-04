@@ -1,5 +1,4 @@
 import type { PlatformOptions, SharedStore } from "@lar/sdk/promise";
-import { Option, Schema } from "effect";
 
 import { KeychainWriteFailed } from "./keychain";
 import type { Keychain } from "./keychain";
@@ -20,8 +19,7 @@ export interface SecureStoreModule {
 
 /**
  * The options each call names: the keychain access group the item belongs to, if any, and the
- * accessibility class a write stores it in. Lookups ignore the class, so a read finds an item
- * stored in any class, and writing an existing item moves it to the class named.
+ * accessibility class a write stores it in.
  */
 export interface StoreOptions {
   readonly accessGroup?: string;
@@ -65,101 +63,14 @@ const optionsFor = (store: SecureStoreModule, group: string | null): StoreOption
 };
 
 /**
- * The keys in a group whose items an app rewrote in the after-first-unlock class, as a JSON array.
- * Items an older build wrote sit in expo-secure-store's default class, readable only while the
- * device is unlocked; the first read of each rewrites it once, and this list keeps later launches
- * from rewriting it again.
- */
-const MOVED_KEY = "lar.accessible";
-
-const MovedJson = Schema.fromJsonString(Schema.Array(Schema.String));
-
-const decodeMoved = Schema.decodeOption(MovedJson);
-
-const encodeMoved = Schema.encodeSync(MovedJson);
-
-/** Runs a keychain call and reports whether it landed. */
-const lands = (call: () => void): boolean => {
-  try {
-    call();
-
-    return true;
-  } catch {
-    return false;
-  }
-};
-
-/** A keychain in one access group, and the step that moves a stored item to its class. */
-interface Group {
-  readonly keychain: Keychain;
-  /** Rewrites the value stored at `key` in the group's class, unless an earlier read already did. */
-  readonly settle: (key: string) => void;
-}
-
-/**
  * A keychain in one access group. Every call names the group: an item written without one lands
  * in the first group the app's entitlement lists, which could be the shared one. A best-effort
  * write the keychain refuses, as while the device is locked, holds in memory until a later write
  * lands or the app quits; a durable write throws instead and holds nothing. Only refused writes
  * are held, so values another app writes to the shared group are read fresh.
- *
- * With `onRead` "move", the first read of an item rewrites it in the group's class. Only this app
- * writes its private group, so nothing lands between that read and its rewrite. The shared group
- * takes "leave": another app can write it at any moment, and a rewrite of the value just read
- * could put an older grant back over that app's newer one.
  */
-const groupIn = (
-  store: SecureStoreModule,
-  options: StoreOptions,
-  onRead: "move" | "leave",
-): Group => {
+const keychainIn = (store: SecureStoreModule, options: StoreOptions): Keychain => {
   const refused = new Map<string, string | null>();
-
-  // Loaded by the first read that finds a value; null when the keychain could not read the list,
-  // and then nothing moves this launch, so a list that failed to load is never written over.
-  let moved: Set<string> | null | undefined;
-
-  const movedKeys = (): Set<string> | null => {
-    if (moved !== undefined) return moved;
-
-    try {
-      const stored = store.getItem(MOVED_KEY, options);
-
-      moved = new Set(
-        stored === null
-          ? []
-          : Option.getOrElse(decodeMoved(stored), (): ReadonlyArray<string> => []),
-      );
-    } catch {
-      moved = null;
-    }
-
-    return moved;
-  };
-
-  const stored = (key: string): string | null => {
-    try {
-      const value = store.getItem(key, options);
-
-      return value === "" ? null : value;
-    } catch {
-      return null;
-    }
-  };
-
-  // The rewrite stores the value it was handed: callers pass one read in the same synchronous
-  // turn, so no write from this app lands between the read and the rewrite.
-  const move = (key: string, value: string): void => {
-    if (onRead === "leave") return;
-
-    const keys = movedKeys();
-
-    if (keys === null || keys.has(key) || !lands(() => store.setItem(key, value, options))) return;
-
-    keys.add(key);
-    // A list that fails to save costs one more rewrite of the key on a later launch.
-    lands(() => store.setItem(MOVED_KEY, encodeMoved([...keys]), options));
-  };
 
   // Clearing writes an empty value synchronously rather than deleting, so a clear followed by a
   // write can never land out of order.
@@ -168,17 +79,19 @@ const groupIn = (
     refused.delete(key);
   };
 
-  const keychain: Keychain = {
+  return {
     read: (key) => {
       const held = refused.get(key);
 
       if (held !== undefined) return held;
 
-      const value = stored(key);
+      try {
+        const value = store.getItem(key, options);
 
-      if (value !== null) move(key, value);
-
-      return value;
+        return value === "" ? null : value;
+      } catch {
+        return null;
+      }
     },
     write: (key, value) => {
       try {
@@ -201,15 +114,6 @@ const groupIn = (
       }
     },
   };
-
-  return {
-    keychain,
-    settle: (key) => {
-      const value = stored(key);
-
-      if (value !== null) move(key, value);
-    },
-  };
 };
 
 const PROBE_KEY = "lar.probe";
@@ -221,59 +125,28 @@ const PROBE_KEY = "lar.probe";
  */
 export const openKeychains = (store: SecureStoreModule, groups: KeychainGroups): Keychains => {
   const ownOptions = optionsFor(store, groups.own);
-  const own = groupIn(store, ownOptions, "move");
-
-  // Session calls run one at a time, in the order the SDK makes them: the read moves its item
-  // with a synchronous read and rewrite, which no session write may land between.
-  let turn: Promise<unknown> = Promise.resolve();
-
-  const inTurn = <A>(call: () => Promise<A>): Promise<A> => {
-    const next = turn.then(call, call);
-
-    turn = next.then(
-      () => undefined,
-      () => undefined,
-    );
-
-    return next;
-  };
+  const own = keychainIn(store, ownOptions);
 
   const sessions: SessionStore = {
-    getItem: (key) =>
-      inTurn(async () => {
-        const value = await store.getItemAsync(key, ownOptions);
-
-        // The read reaches the keychain again: a synchronous write, such as a disconnect
-        // clearing the session, may have landed while this one was away from the thread.
-        if (value !== null) own.settle(key);
-
-        return value;
-      }),
-    setItem: (key, value) => inTurn(() => store.setItemAsync(key, value, ownOptions)),
-    removeItem: (key) => inTurn(() => store.deleteItemAsync(key, ownOptions)),
+    getItem: (key) => store.getItemAsync(key, ownOptions),
+    setItem: (key, value) => store.setItemAsync(key, value, ownOptions),
+    removeItem: (key) => store.deleteItemAsync(key, ownOptions),
   };
 
-  if (groups.shared === null) {
-    return { own: own.keychain, shared: own.keychain, sharesWithApps: false, sessions };
-  }
+  if (groups.shared === null) return { own, shared: own, sharesWithApps: false, sessions };
 
   // The probe runs at open, ahead of the first render's shared read. Deferred to the first shared
   // write, it could meet a phone locked since launch and send the grant to the private group,
   // where no other app reads it.
   const sharedOptions = optionsFor(store, groups.shared);
 
-  if (!lands(() => store.setItem(PROBE_KEY, "1", sharedOptions))) {
-    return { own: own.keychain, shared: own.keychain, sharesWithApps: false, sessions };
+  try {
+    store.setItem(PROBE_KEY, "1", sharedOptions);
+  } catch {
+    return { own, shared: own, sharesWithApps: false, sessions };
   }
 
-  return {
-    own: own.keychain,
-    // The shared grant is read only in the foreground, at a password sign-in or a signed-out
-    // launch, so it never has to be readable while locked; the next sign-in's write moves it.
-    shared: groupIn(store, sharedOptions, "leave").keychain,
-    sharesWithApps: true,
-    sessions,
-  };
+  return { own, shared: keychainIn(store, sharedOptions), sharesWithApps: true, sessions };
 };
 
 /**
