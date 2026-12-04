@@ -22,8 +22,8 @@ Decide these first. Every later step uses them.
 | Data folder     | Compose: the project's volumes; NixOS: `/var/lib/media`  | Not used by another install                                          |
 | Library folders | `/srv/media/movies`, `/srv/media/tv`, `/srv/media/music` | Readable by the service user; Lar never writes them                  |
 
-The public URL must be exactly what people type, with the port, since the web clients reach the
-database at `<public URL>/convex`.
+The public URL must be exactly what people type, with the port: the media service builds every
+stream URL on it, and the CLI and the iOS apps reach the database at `<public URL>/convex`.
 
 ## Docker Compose
 

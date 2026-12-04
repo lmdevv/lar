@@ -42,9 +42,9 @@ ARG MEDIA_VERSION=
 RUN [ -z "$MEDIA_VERSION" ] || [ "$MEDIA_VERSION" = "$(node -p 'require("./packages/platform/package.json").version')" ] \
  || { echo "MEDIA_VERSION=$MEDIA_VERSION is not the packages' version" >&2; exit 1; }
 RUN pnpm install --frozen-lockfile --ignore-scripts --os=linux --cpu=x64 --cpu=arm64 --libc=glibc
-RUN VITE_PLATFORM_URL=__MEDIA_CONVEX_URL__ pnpm --config.verify-deps-before-run=false --filter @lar/web-movies build --base=/movies/ \
- && VITE_PLATFORM_URL=__MEDIA_CONVEX_URL__ pnpm --config.verify-deps-before-run=false --filter @lar/web-music build \
- && VITE_PLATFORM_URL=__MEDIA_CONVEX_URL__ pnpm --config.verify-deps-before-run=false --filter @lar/web-account build \
+RUN pnpm --config.verify-deps-before-run=false --filter @lar/web-movies build --base=/movies/ \
+ && pnpm --config.verify-deps-before-run=false --filter @lar/web-music build \
+ && pnpm --config.verify-deps-before-run=false --filter @lar/web-account build \
  && pnpm --config.verify-deps-before-run=false --filter @lar/server build \
  && pnpm --config.verify-deps-before-run=false --filter @lmdevv/lar build
 # The core's tsconfig extends the shared config, which `convex deploy` reads. Its configure script
@@ -59,9 +59,8 @@ RUN pnpm --config.allow-unused-patches=true --filter @lar/platform deploy --prod
       --bundle --platform=node --format=esm --target=node24 --log-level=warning \
       --outfile=/out/platform/scripts/configure.mjs \
  && rm /out/platform/scripts/configure.ts \
- && mkdir -p /out/media/scripts \
+ && mkdir -p /out/media \
  && cp -r apps/media/dist /out/media/dist \
- && cp apps/media/scripts/configure-web.ts /out/media/scripts/ \
  && cp -r apps/web/movies/dist /out/web \
  && cp -r apps/web/music/dist /out/music \
  && cp -r apps/web/account/dist /out/account \

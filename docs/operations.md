@@ -39,8 +39,7 @@ Every start, as root, before the media service runs unprivileged (on NixOS, afte
    the file is missing, the start issues a new key to the same principal, and that key's first
    sign-in retires the old one.
 6. Read `MEDIA_TICKET_KEYS` from the core deployment for the media service.
-7. Write the core's public URL, `MEDIA_BASE_URL/convex`, into a copy of each web client.
-8. Start the media service with its secrets in `media.env` there (mode 0600, owned by the
+7. Start the media service with its secrets in `media.env` there (mode 0600, owned by the
    service user). No secret is in the image, the Nix store, a command line, or the web clients.
 
 ## Run Convex CLI commands against the core

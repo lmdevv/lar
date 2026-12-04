@@ -1,16 +1,13 @@
-import { signInUrlFor } from "@lar/sdk/promise";
+import { platformUrlFor, signInUrlFor } from "@lar/sdk/promise";
 import { Schema } from "effect";
 
 const AccountEnv = Schema.Struct({
-  VITE_PLATFORM_URL: Schema.NonEmptyString,
+  VITE_PLATFORM_URL: Schema.optionalKey(Schema.String),
   VITE_MEDIA_BASE_URL: Schema.optionalKey(Schema.String),
   VITE_SIGN_IN_URL: Schema.optionalKey(Schema.String),
 });
 
 const ENV = Schema.decodeUnknownSync(AccountEnv)(import.meta.env);
-
-/** The core deployment this client talks to. */
-export const PLATFORM_URL = ENV.VITE_PLATFORM_URL;
 
 const configuredMediaUrl = ENV.VITE_MEDIA_BASE_URL?.replace(/\/+$/u, "") ?? "";
 
@@ -20,6 +17,15 @@ const configuredMediaUrl = ENV.VITE_MEDIA_BASE_URL?.replace(/\/+$/u, "") ?? "";
  */
 export const MEDIA_BASE_URL =
   configuredMediaUrl === "" ? window.location.origin : configuredMediaUrl;
+
+const configuredPlatformUrl = ENV.VITE_PLATFORM_URL ?? "";
+
+/**
+ * The core deployment this client talks to: `/convex` on this page's own address, where the
+ * install serves it (ADR 0027), or the configured one in development.
+ */
+export const PLATFORM_URL =
+  configuredPlatformUrl === "" ? platformUrlFor(window.location.origin) : configuredPlatformUrl;
 
 const configuredSignInUrl = ENV.VITE_SIGN_IN_URL ?? "";
 

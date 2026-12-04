@@ -1,6 +1,7 @@
 # 0027. Run one Convex backend, the core's, in the image
 
-- Status: Accepted, 2026-11-10. Supersedes ADR 0026. Amended 2026-11-14 with `/music` served.
+- Status: Accepted, 2026-11-10. Supersedes ADR 0026. Amended 2026-11-14 with `/music` served,
+  and 2026-12-04 with web clients that reach the core on their page's own address.
 - Decisions: D03, D30, D32, D49, D50, D52, D54, D58, D62
 
 ## Context
@@ -157,3 +158,13 @@ stack. With the settings under "Idle memory", the image measured 187.5 MiB again
 - A restart reuses the stored key. `scripts/stack-e2e.sh` checks that, that the key and the
   ticket keys stay out of the container's log, and that a lost key file gets a new key for the
   same principal.
+
+## Web clients on their page's own address (amended 2026-12-04)
+
+Each web client reaches the core at `/convex` on the address its page was loaded from
+(`platformUrlFor(window.location.origin)` in `@lar/sdk/promise`), and `VITE_PLATFORM_URL`
+overrides it only in development. The image and the NixOS module serve the built clients as they
+are, from `/app/{account,web,music}` and the package's `lib/media/{account,web,music}`, so init
+copies and rewrites none of them, and a client loaded from any address the install answers on
+signs in there. `/api/client-config` still reports `convexUrl` for the iOS apps, which have no
+page address.

@@ -7,7 +7,7 @@
  */
 export { createPlatform } from "./platform/promise";
 
-export { signInUrlBeside, signInUrlFor } from "./platform/sign-in-url";
+export { platformUrlFor, signInUrlBeside, signInUrlFor } from "./platform/sign-in-url";
 
 export { createMediaServer } from "./media-server";
 
