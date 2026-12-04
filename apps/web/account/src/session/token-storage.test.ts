@@ -1,8 +1,8 @@
-import { TokenStorage as Storage } from "@lar/sdk/effect";
-import { openIndexedDb } from "@lar/sdk/promise";
-import type { SharedStore } from "@lar/sdk/promise";
-import { jwtExpiringAt } from "@lar/sdk/testing/fake-convex";
-import { openBrowserSession } from "@lar/ui/lib/browser-session";
+import { TokenStorage as Storage } from "@lar-media/sdk/effect";
+import { openIndexedDb } from "@lar-media/sdk/promise";
+import type { SharedStore } from "@lar-media/sdk/promise";
+import { jwtExpiringAt } from "@lar-media/sdk/testing/fake-convex";
+import { openBrowserSession } from "@lar-media/ui/lib/browser-session";
 import { Context, Effect, Exit, Layer, Option, Redacted } from "effect";
 import * as fc from "fast-check";
 import { IDBFactory } from "fake-indexeddb";

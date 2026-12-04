@@ -1,6 +1,6 @@
-import { CLIENT_ERROR_LIMITS } from "@lar/contracts/diagnostics";
-import { NotFound } from "@lar/contracts/errors";
-import { PlaybackSessionId } from "@lar/contracts/ids";
+import { CLIENT_ERROR_LIMITS } from "@lar-media/contracts/diagnostics";
+import { NotFound } from "@lar-media/contracts/errors";
+import { PlaybackSessionId } from "@lar-media/contracts/ids";
 import { describe, expect, it } from "vitest";
 
 import { reportOf } from "./client-error-report";

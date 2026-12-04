@@ -4,8 +4,8 @@ import { assert, describe, layer } from "@effect/vitest";
 import { Effect, FileSystem, Path, Schema } from "effect";
 import { HttpClient, HttpClientRequest } from "effect/http";
 
-import { LibraryId, type MediaFileId } from "@lar/contracts/ids";
-import { type ClientCapabilities, NegotiateResponse } from "@lar/contracts/media-playback";
+import { LibraryId, type MediaFileId } from "@lar-media/contracts/ids";
+import { type ClientCapabilities, NegotiateResponse } from "@lar-media/contracts/media-playback";
 
 import * as LibraryScanner from "../library/library-scanner.ts";
 import * as MemoryLibrary from "../library/memory-library.ts";

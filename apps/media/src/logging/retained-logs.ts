@@ -60,7 +60,9 @@ export interface Interface {
 }
 
 /** The retained log service. */
-export class Service extends Context.Service<Service, Interface>()("@lar/server/RetainedLogs") {}
+export class Service extends Context.Service<Service, Interface>()(
+  "@lar-media/server/RetainedLogs",
+) {}
 
 /** Where and how much to keep. */
 export interface Settings {

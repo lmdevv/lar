@@ -1,5 +1,5 @@
-import { describeFailure, isFailure } from "@lar/mobile-core/failure";
-import { usePlatform, usePlatformQuery } from "@lar/sdk/react";
+import { describeFailure, isFailure } from "@lar-media/mobile-core/failure";
+import { usePlatform, usePlatformQuery } from "@lar-media/sdk/react";
 import * as Haptics from "expo-haptics";
 import { router, useLocalSearchParams } from "expo-router";
 import { Airplay, Check, Clock, Lock, UserRound, X } from "lucide-react-native";

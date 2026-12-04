@@ -1,6 +1,6 @@
-import type { PlatformSdk } from "@lar/sdk/promise";
-import { preloadFirstPage, useFirstRows } from "@lar/ui/lib/pages";
-import type { PageOpts, Paged } from "@lar/ui/lib/pages";
+import type { PlatformSdk } from "@lar-media/sdk/promise";
+import { preloadFirstPage, useFirstRows } from "@lar-media/ui/lib/pages";
+import type { PageOpts, Paged } from "@lar-media/ui/lib/pages";
 
 import type { Track } from "@/lib/models";
 import { PAGE_ROWS } from "@/lib/pages";

@@ -1,5 +1,5 @@
-import { NotFound } from "@lar/contracts/errors";
-import { TransportError } from "@lar/sdk/effect";
+import { NotFound } from "@lar-media/contracts/errors";
+import { TransportError } from "@lar-media/sdk/effect";
 import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 

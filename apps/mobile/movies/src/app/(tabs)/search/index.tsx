@@ -1,5 +1,5 @@
-import { describeFailure } from "@lar/mobile-core/failure";
-import { usePlatform, usePlatformQuery } from "@lar/sdk/react";
+import { describeFailure } from "@lar-media/mobile-core/failure";
+import { usePlatform, usePlatformQuery } from "@lar-media/sdk/react";
 import { Stack, router, useFocusEffect, useNavigation } from "expo-router";
 import { Search as SearchIcon } from "lucide-react-native";
 import { useCallback, useEffect, useRef, useState } from "react";

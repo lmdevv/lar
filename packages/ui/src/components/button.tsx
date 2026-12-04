@@ -1,6 +1,6 @@
 import { Button as ButtonPrimitive } from "@base-ui/react/button";
-import { buttonVariants } from "@lar/ui/lib/button-variants";
-import { cn } from "@lar/ui/lib/utils";
+import { buttonVariants } from "@lar-media/ui/lib/button-variants";
+import { cn } from "@lar-media/ui/lib/utils";
 import type { VariantProps } from "class-variance-authority";
 
 /**

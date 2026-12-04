@@ -1,4 +1,4 @@
-import { lyricsButton } from "@lar/player/lyrics";
+import { lyricsButton } from "@lar-media/player/lyrics";
 import { router } from "expo-router";
 import { ListMusic, MessageSquareQuote, Speaker } from "lucide-react-native";
 import { Pressable, View } from "react-native";

@@ -1,4 +1,4 @@
-import type { HouseholdUser } from "@lar/mobile-core/accounts";
+import type { HouseholdUser } from "@lar-media/mobile-core/accounts";
 import { router } from "expo-router";
 
 import { ConfirmSheet } from "@/components/ui/confirm-sheet";

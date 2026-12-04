@@ -1,4 +1,4 @@
-import { usePlatform, usePlatformQuery } from "@lar/sdk/react";
+import { usePlatform, usePlatformQuery } from "@lar-media/sdk/react";
 import { EyeOff, X } from "lucide-react-native";
 import { Pressable, ScrollView, View } from "react-native";
 

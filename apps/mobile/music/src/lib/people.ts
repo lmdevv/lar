@@ -1,5 +1,10 @@
-import { ROLE_LABELS } from "@lar/mobile-core/accounts";
-import type { AssignableRole, HouseholdUser, PendingInvite, Role } from "@lar/mobile-core/accounts";
+import { ROLE_LABELS } from "@lar-media/mobile-core/accounts";
+import type {
+  AssignableRole,
+  HouseholdUser,
+  PendingInvite,
+  Role,
+} from "@lar-media/mobile-core/accounts";
 
 import type { Callout } from "./callout";
 import { countOf } from "./format";

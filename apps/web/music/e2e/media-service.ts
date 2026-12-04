@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
-import { MEDIA_ROUTES } from "@lar/contracts/media-playback";
+import { MEDIA_ROUTES } from "@lar-media/contracts/media-playback";
 import { expect } from "@playwright/test";
 
 import { isConnected } from "./media-health";

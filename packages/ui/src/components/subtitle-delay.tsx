@@ -1,4 +1,4 @@
-import { cn } from "@lar/ui/lib/utils";
+import { cn } from "@lar-media/ui/lib/utils";
 import type { Hotkey } from "@tanstack/hotkeys";
 import { MinusIcon, PlusIcon } from "lucide-react";
 import { useId, useState } from "react";

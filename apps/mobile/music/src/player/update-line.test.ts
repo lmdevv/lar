@@ -1,11 +1,11 @@
-import { Forbidden } from "@lar/contracts/errors";
-import { describeFailure } from "@lar/mobile-core/failure";
-import { PlaybackController } from "@lar/player/playback-controller";
-import type { MusicCommands, QueueState } from "@lar/player/playback-controller";
-import { ticketSources } from "@lar/player/source-resolver";
-import type { PlayStart } from "@lar/player/source-resolver";
-import { TransportError } from "@lar/sdk/effect";
-import type { CallError } from "@lar/sdk/effect";
+import { Forbidden } from "@lar-media/contracts/errors";
+import { describeFailure } from "@lar-media/mobile-core/failure";
+import { PlaybackController } from "@lar-media/player/playback-controller";
+import type { MusicCommands, QueueState } from "@lar-media/player/playback-controller";
+import { ticketSources } from "@lar-media/player/source-resolver";
+import type { PlayStart } from "@lar-media/player/source-resolver";
+import { TransportError } from "@lar-media/sdk/effect";
+import type { CallError } from "@lar-media/sdk/effect";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { Track } from "@/lib/models";

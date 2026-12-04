@@ -1,6 +1,6 @@
 import { join } from "node:path";
 
-import { artworkTicketId } from "@lar/contracts/ticket";
+import { artworkTicketId } from "@lar-media/contracts/ticket";
 import { describe, expect, it } from "vitest";
 
 import { api } from "../../convex/_generated/api";

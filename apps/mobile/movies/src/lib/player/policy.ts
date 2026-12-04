@@ -1,6 +1,6 @@
-import type { ClientCapabilities, NegotiateResponse } from "@lar/contracts/media-playback";
-import type { CallError, PlaybackCallError } from "@lar/sdk/effect";
-import { Playback } from "@lar/sdk/effect";
+import type { ClientCapabilities, NegotiateResponse } from "@lar-media/contracts/media-playback";
+import type { CallError, PlaybackCallError } from "@lar-media/sdk/effect";
+import { Playback } from "@lar-media/sdk/effect";
 import { Data, Match, Predicate, Struct } from "effect";
 
 /** Where playback ends up when it cannot continue. */

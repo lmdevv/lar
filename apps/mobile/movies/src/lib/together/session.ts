@@ -2,10 +2,10 @@
  * Movie group sessions as the iOS app reaches them over `core.together.*` (ADR 0017). A person
  * holds one place per domain, so every call names the movies domain and none a session.
  */
-import type { SessionClock } from "@lar/contracts/clock";
-import { takenOver } from "@lar/contracts/follower";
-import type { Hold } from "@lar/contracts/follower";
-import type { PlatformSdk } from "@lar/sdk/promise";
+import type { SessionClock } from "@lar-media/contracts/clock";
+import { takenOver } from "@lar-media/contracts/follower";
+import type { Hold } from "@lar-media/contracts/follower";
+import type { PlatformSdk } from "@lar-media/sdk/promise";
 
 import type { EpisodeId, TitleId } from "@/lib/catalog";
 

@@ -1,5 +1,5 @@
-import { devicePosition } from "@lar/player/connect-devices";
-import type { DevicePlayback } from "@lar/player/connect-devices";
+import { devicePosition } from "@lar-media/player/connect-devices";
+import type { DevicePlayback } from "@lar-media/player/connect-devices";
 
 /** What decides whether the live position moves on screen. */
 export interface TickerInputs {

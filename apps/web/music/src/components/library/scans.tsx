@@ -1,5 +1,5 @@
-import { usePlatform } from "@lar/sdk/react";
-import type { PlatformSdk } from "@lar/sdk/promise";
+import { usePlatform } from "@lar-media/sdk/react";
+import type { PlatformSdk } from "@lar-media/sdk/promise";
 
 import { isActive } from "@/lib/job-progress";
 import type { Scan } from "@/lib/job-progress";

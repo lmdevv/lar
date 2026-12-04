@@ -1,5 +1,10 @@
-import { WATCHING, autoplayDue, unanswered, viewerActed } from "@lar/contracts/still-watching";
-import type { StillWatching } from "@lar/contracts/still-watching";
+import {
+  WATCHING,
+  autoplayDue,
+  unanswered,
+  viewerActed,
+} from "@lar-media/contracts/still-watching";
+import type { StillWatching } from "@lar-media/contracts/still-watching";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 /** How often an open question checks the wall clock for its time running out. */

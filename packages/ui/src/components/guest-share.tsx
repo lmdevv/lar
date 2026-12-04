@@ -1,10 +1,10 @@
-import type { PlatformSdk } from "@lar/sdk/promise";
-import { usePlatform, usePlatformQuery, usePlatformStatus } from "@lar/sdk/react";
-import type { QueryState } from "@lar/sdk/react";
+import type { PlatformSdk } from "@lar-media/sdk/promise";
+import { usePlatform, usePlatformQuery, usePlatformStatus } from "@lar-media/sdk/react";
+import type { QueryState } from "@lar-media/sdk/react";
 import { useEffect } from "react";
 import type { ComponentType, ReactNode } from "react";
 
-import { guestView, sessionAccess, useIdentityRetry } from "@lar/ui/lib/session-identity";
+import { guestView, sessionAccess, useIdentityRetry } from "@lar-media/ui/lib/session-identity";
 
 type Guest = NonNullable<Awaited<ReturnType<PlatformSdk["core"]["guests"]["current"]>>>;
 

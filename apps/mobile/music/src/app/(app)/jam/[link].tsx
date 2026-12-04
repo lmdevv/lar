@@ -1,6 +1,6 @@
-import { describeFailure } from "@lar/mobile-core/failure";
-import { MUSIC } from "@lar/player/session-react";
-import { usePlatform } from "@lar/sdk/react";
+import { describeFailure } from "@lar-media/mobile-core/failure";
+import { MUSIC } from "@lar-media/player/session-react";
+import { usePlatform } from "@lar-media/sdk/react";
 import { router, useLocalSearchParams } from "expo-router";
 import { Link2Off } from "lucide-react-native";
 import { useEffect, useState } from "react";

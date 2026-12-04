@@ -1,4 +1,4 @@
-import type { PlatformSdk } from "@lar/sdk/promise";
+import type { PlatformSdk } from "@lar-media/sdk/promise";
 
 import type { PlaylistId, TrackId } from "@/lib/models";
 

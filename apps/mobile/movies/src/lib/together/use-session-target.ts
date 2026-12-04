@@ -1,4 +1,4 @@
-import { usePlatform, usePlatformQuery } from "@lar/sdk/react";
+import { usePlatform, usePlatformQuery } from "@lar-media/sdk/react";
 import { useMemo } from "react";
 
 import type { MoviesItem, WatchTarget } from "@/lib/together/session";

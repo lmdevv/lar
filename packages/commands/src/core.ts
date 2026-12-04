@@ -273,7 +273,7 @@ const linkState = v.union(
  * What the media server knows about transcoding on its machine: the ffmpeg build, each GPU device
  * as one GPU API sees it, and each capability with its status, where and when its latest evidence
  * came from, what it showed as a code, and the end of any quarantine in force. The server stores
- * only the codes of `EvidenceReason` (`@lar/contracts/server-functions`); a client reads any
+ * only the codes of `EvidenceReason` (`@lar-media/contracts/server-functions`); a client reads any
  * string there, so a code a newer server adds leaves the rest of the report readable.
  */
 const transcodingReport = v.object({

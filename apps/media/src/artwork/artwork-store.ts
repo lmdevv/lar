@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 
-import type { ArtworkWidth, CoverSize } from "@lar/contracts/artwork";
+import type { ArtworkWidth, CoverSize } from "@lar-media/contracts/artwork";
 import {
   Cache,
   Clock,
@@ -79,7 +79,9 @@ export interface Interface {
 }
 
 /** The artwork store. */
-export class Service extends Context.Service<Service, Interface>()("@lar/server/ArtworkStore") {}
+export class Service extends Context.Service<Service, Interface>()(
+  "@lar-media/server/ArtworkStore",
+) {}
 
 const ALLOWED_HOSTS: ReadonlySet<string> = new Set(["image.tmdb.org"]);
 

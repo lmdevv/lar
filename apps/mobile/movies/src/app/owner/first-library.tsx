@@ -1,4 +1,4 @@
-import { usePlatform } from "@lar/sdk/react";
+import { usePlatform } from "@lar-media/sdk/react";
 import { router } from "expo-router";
 import { useEffect } from "react";
 

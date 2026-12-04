@@ -1,21 +1,21 @@
-import { usePlatform, usePlatformQuery } from "@lar/sdk/react";
-import { Button } from "@lar/ui/components/button";
-import { Skeleton } from "@lar/ui/components/skeleton";
-import { TextField } from "@lar/ui/components/text-field";
+import { usePlatform, usePlatformQuery } from "@lar-media/sdk/react";
+import { Button } from "@lar-media/ui/components/button";
+import { Skeleton } from "@lar-media/ui/components/skeleton";
+import { TextField } from "@lar-media/ui/components/text-field";
 import { Match } from "effect";
 import { useState } from "react";
 import type { ReactNode } from "react";
 
 import { PageHeader } from "@/components/page-header";
-import { describeFailure } from "@lar/ui/lib/failure";
+import { describeFailure } from "@lar-media/ui/lib/failure";
 import { secretLink } from "@/session/link-secret";
 import { useMe } from "@/session/me";
 import type { UserId } from "@/session/platform-types";
 
 import { useActions } from "./action";
 import { KidLimits } from "./kid-limits";
-import { usePages } from "@lar/ui/lib/pages";
-import type { Paged } from "@lar/ui/lib/pages";
+import { usePages } from "@lar-media/ui/lib/pages";
+import type { Paged } from "@lar-media/ui/lib/pages";
 import {
   Failed,
   ItemRow,

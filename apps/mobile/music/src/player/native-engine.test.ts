@@ -1,6 +1,6 @@
 import { createServer } from "node:http";
 
-import type { EngineEvent, EngineSource } from "@lar/player/engine";
+import type { EngineEvent, EngineSource } from "@lar-media/player/engine";
 import { Schema } from "effect";
 import { afterEach, describe, expect, it, vi } from "vitest";
 

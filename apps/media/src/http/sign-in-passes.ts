@@ -1,6 +1,11 @@
-import { loadPassKeys, PASS_PARAM, SERVER_ADDRESS, signInProviders } from "@lar/contracts/sign-in";
-import type { PassKeys, SignInProvider } from "@lar/contracts/sign-in";
-import type { Auth } from "@lar/sdk/effect";
+import {
+  loadPassKeys,
+  PASS_PARAM,
+  SERVER_ADDRESS,
+  signInProviders,
+} from "@lar-media/contracts/sign-in";
+import type { PassKeys, SignInProvider } from "@lar-media/contracts/sign-in";
+import type { Auth } from "@lar-media/sdk/effect";
 import { Clock, Context, Effect, Layer, Redacted, Schema } from "effect";
 
 /** A sign-in as the boundary takes it and the core's `auth:signIn` does: a provider and params. */
@@ -40,7 +45,7 @@ export class Passes extends Context.Service<
       address: string,
     ) => Effect.Effect<string>;
   }
->()("@lar/server/SignInPasses") {}
+>()("@lar-media/server/SignInPasses") {}
 
 const passesWith = (keys: PassKeys) =>
   Passes.of({

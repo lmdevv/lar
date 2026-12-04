@@ -1,4 +1,4 @@
-import { usePlatform, usePlatformStatus } from "@lar/sdk/react";
+import { usePlatform, usePlatformStatus } from "@lar-media/sdk/react";
 import { Option } from "effect";
 import {
   createContext,

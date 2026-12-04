@@ -1,4 +1,4 @@
-import { cn } from "@lar/ui/lib/utils";
+import { cn } from "@lar-media/ui/lib/utils";
 
 function Skeleton({ className, ...props }: React.ComponentProps<"div">) {
   return (

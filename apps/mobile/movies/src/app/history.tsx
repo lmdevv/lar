@@ -1,5 +1,5 @@
-import { usePages } from "@lar/mobile-core/pages";
-import { usePlatform } from "@lar/sdk/react";
+import { usePages } from "@lar-media/mobile-core/pages";
+import { usePlatform } from "@lar-media/sdk/react";
 import { router } from "expo-router";
 import { Ellipsis, History as HistoryIcon, Play } from "lucide-react-native";
 import { useMemo, useState } from "react";

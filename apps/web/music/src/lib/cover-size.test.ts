@@ -1,4 +1,4 @@
-import { COVER_SIZES } from "@lar/contracts/artwork";
+import { COVER_SIZES } from "@lar-media/contracts/artwork";
 import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 

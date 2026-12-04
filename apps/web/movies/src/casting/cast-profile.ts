@@ -1,12 +1,12 @@
 /**
  * What casting sends to a Chromecast, as plain data the SDK adapter turns into Cast objects. The
  * device negotiates through the same playback ladder as a browser, with the client profile in
- * `@lar/contracts/cast`. The receiver fetches media itself, so URLs are the absolute ones the
+ * `@lar-media/contracts/cast`. The receiver fetches media itself, so URLs are the absolute ones the
  * media server hands out, with the receiver credential it lent for the start in the ticket's
  * place (ADR 0011): a receiver cannot send headers, and it never holds the ticket.
  */
-import { withReceiverCredential } from "@lar/contracts/cast";
-import type { NegotiateResponse } from "@lar/contracts/media-playback";
+import { withReceiverCredential } from "@lar-media/contracts/cast";
+import type { NegotiateResponse } from "@lar-media/contracts/media-playback";
 
 import { subtitleTrackLabels } from "@/lib/media-facts";
 

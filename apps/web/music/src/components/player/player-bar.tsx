@@ -1,4 +1,4 @@
-import { usePlayer } from "@lar/player/react";
+import { usePlayer } from "@lar-media/player/react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";

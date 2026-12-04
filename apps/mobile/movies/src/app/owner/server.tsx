@@ -1,9 +1,9 @@
-import type { HealthResponse } from "@lar/contracts/media-playback";
-import type { Release } from "@lar/contracts/release";
-import { describeUnreadable } from "@lar/mobile-core/failure";
-import { readHealth } from "@lar/mobile-core/server";
-import { TranscodeLabels } from "@lar/sdk/effect";
-import { usePlatform, usePlatformQuery } from "@lar/sdk/react";
+import type { HealthResponse } from "@lar-media/contracts/media-playback";
+import type { Release } from "@lar-media/contracts/release";
+import { describeUnreadable } from "@lar-media/mobile-core/failure";
+import { readHealth } from "@lar-media/mobile-core/server";
+import { TranscodeLabels } from "@lar-media/sdk/effect";
+import { usePlatform, usePlatformQuery } from "@lar-media/sdk/react";
 import { Option } from "effect";
 import { router } from "expo-router";
 import { Cpu, History, ListChecks, Play, Server } from "lucide-react-native";

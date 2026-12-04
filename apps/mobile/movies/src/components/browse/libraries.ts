@@ -1,8 +1,8 @@
-import { usePlatform } from "@lar/sdk/react";
+import { usePlatform } from "@lar-media/sdk/react";
 import { useMemo } from "react";
 
-import { useAllPages } from "@lar/mobile-core/pages";
-import type { Paged } from "@lar/mobile-core/pages";
+import { useAllPages } from "@lar-media/mobile-core/pages";
+import type { Paged } from "@lar-media/mobile-core/pages";
 
 import type { Library, Scan } from "@/lib/owner";
 import { isActive } from "@/lib/scans";

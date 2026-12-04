@@ -1,4 +1,4 @@
-import { cn } from "@lar/ui/lib/utils";
+import { cn } from "@lar-media/ui/lib/utils";
 import { ChevronRightIcon } from "lucide-react";
 import { Fragment } from "react";
 import type { ReactNode } from "react";

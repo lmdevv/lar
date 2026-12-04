@@ -4,7 +4,7 @@
  * encode from an offset. Each stops mid-body once the session that admitted its ticket ends
  * (ADR 0011).
  */
-import { MusicStreamTimingHeader } from "@lar/contracts/music-playback";
+import { MusicStreamTimingHeader } from "@lar-media/contracts/music-playback";
 import { Duration, Effect, FileSystem, Option, Schema, type Scope, Stream } from "effect";
 import { HttpEffect, type HttpServerRequest, HttpServerResponse } from "effect/http";
 

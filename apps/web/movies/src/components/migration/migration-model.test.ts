@@ -1,4 +1,4 @@
-import { ImportConnection, ImportReport } from "@lar/contracts/models/migration";
+import { ImportConnection, ImportReport } from "@lar-media/contracts/models/migration";
 import { Brand, Schema } from "effect";
 import { describe, expect, it } from "vitest";
 

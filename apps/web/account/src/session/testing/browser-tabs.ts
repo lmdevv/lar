@@ -6,8 +6,8 @@
  * `fill` makes writes fail as a full store does, rolling their transaction back, and `break` makes
  * every transaction fail, as when the browser loses its connection to IndexedDB.
  */
-import { openIndexedDb } from "@lar/sdk/promise";
-import type { Channel, SharedStore } from "@lar/sdk/promise";
+import { openIndexedDb } from "@lar-media/sdk/promise";
+import type { Channel, SharedStore } from "@lar-media/sdk/promise";
 import { IDBFactory } from "fake-indexeddb";
 
 /** The tabs and the controls over what they hear and whether writes fit. */

@@ -1,6 +1,6 @@
-import { estimateClockOffset, toServerTime } from "@lar/contracts/clock";
-import type { ClockOffset, ClockSample } from "@lar/contracts/clock";
-import { EpochMillis } from "@lar/contracts/units";
+import { estimateClockOffset, toServerTime } from "@lar-media/contracts/clock";
+import type { ClockOffset, ClockSample } from "@lar-media/contracts/clock";
+import { EpochMillis } from "@lar-media/contracts/units";
 import { ConvexClient } from "convex/browser";
 import type { FunctionArgs } from "convex/server";
 

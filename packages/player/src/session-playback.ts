@@ -1,7 +1,7 @@
 /**
  * Music group sessions on the player (ADR 0017): the person's music session plays through the
  * same controller and engine as their own queue, following the session's shared clock with the
- * follower `@lar/contracts` holds for every client.
+ * follower `@lar-media/contracts` holds for every client.
  *
  * The session's queue reaches the controller as a queue whose playing entry is first, so the
  * gapless engine preloads what the session plays next and moves on to it by itself at the end of
@@ -24,9 +24,9 @@ import {
   estimateClockOffset,
   positionAt,
   toServerTime,
-} from "@lar/contracts/clock";
-import type { ClockSample, SessionClock } from "@lar/contracts/clock";
-import { run } from "@lar/contracts/follower";
+} from "@lar-media/contracts/clock";
+import type { ClockSample, SessionClock } from "@lar-media/contracts/clock";
+import { run } from "@lar-media/contracts/follower";
 import type {
   ClockMove,
   Follower,
@@ -34,8 +34,8 @@ import type {
   Hold,
   SessionPort,
   ViewerMove,
-} from "@lar/contracts/follower";
-import { EpochMillis } from "@lar/contracts/units";
+} from "@lar-media/contracts/follower";
+import { EpochMillis } from "@lar-media/contracts/units";
 import { Data, Effect, Exit, Fiber, Option, Stream } from "effect";
 
 import type { MediaSessionHandlers } from "./media-session";

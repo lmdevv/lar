@@ -8,7 +8,7 @@
  * AVPlayer decodes HDR on any screen and maps it to SDR on one that shows none, so what the screen
  * shows is asked of AVFoundation when the player opens (`capabilitiesOn`).
  */
-import type { ClientCapabilities } from "@lar/contracts/media-playback";
+import type { ClientCapabilities } from "@lar-media/contracts/media-playback";
 
 /** H.264 level 5.2 in ffprobe units. */
 const H264_MAX_LEVEL = 52;

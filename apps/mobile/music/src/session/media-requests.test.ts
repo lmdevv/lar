@@ -1,9 +1,9 @@
 import { createServer } from "node:http";
 import type { Server } from "node:http";
 
-import { describeFailure } from "@lar/mobile-core/failure";
-import { followServer } from "@lar/mobile-core/server-release";
-import { ProtocolError } from "@lar/sdk/effect";
+import { describeFailure } from "@lar-media/mobile-core/failure";
+import { followServer } from "@lar-media/mobile-core/server-release";
+import { ProtocolError } from "@lar-media/sdk/effect";
 import { Schema } from "effect";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 

@@ -1,8 +1,8 @@
 import { join } from "node:path";
 
-import { HealthResponse, MEDIA_ROUTES } from "@lar/contracts/media-playback";
-import { musicStreamPath } from "@lar/contracts/music-playback";
-import type { Platform } from "@lar/sdk/effect";
+import { HealthResponse, MEDIA_ROUTES } from "@lar-media/contracts/media-playback";
+import { musicStreamPath } from "@lar-media/contracts/music-playback";
+import type { Platform } from "@lar-media/sdk/effect";
 import { Duration, Effect, Exit, Option, Redacted, Schema, Scope } from "effect";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 

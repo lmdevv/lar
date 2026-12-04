@@ -5,8 +5,8 @@
  * member plays the session's song where its clock stands, playing exactly when it plays, and
  * only the host's player or a person moves the session on.
  */
-import { positionAt } from "@lar/contracts/clock";
-import { EpochMillis } from "@lar/contracts/units";
+import { positionAt } from "@lar-media/contracts/clock";
+import { EpochMillis } from "@lar-media/contracts/units";
 import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 

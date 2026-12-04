@@ -1,5 +1,5 @@
-import { anyEdited, overtakenFields } from "@lar/mobile-core/edits";
-import { usePlatform, usePlatformQuery } from "@lar/sdk/react";
+import { anyEdited, overtakenFields } from "@lar-media/mobile-core/edits";
+import { usePlatform, usePlatformQuery } from "@lar-media/sdk/react";
 import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 

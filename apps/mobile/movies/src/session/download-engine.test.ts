@@ -18,8 +18,8 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { Conflict, Internal } from "@lar/contracts/errors";
-import type { PlatformSdk } from "@lar/sdk/promise";
+import { Conflict, Internal } from "@lar-media/contracts/errors";
+import type { PlatformSdk } from "@lar-media/sdk/promise";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { asMediaFileId, asTitleId } from "@/lib/catalog";

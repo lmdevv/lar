@@ -29,9 +29,9 @@ apps/
     movies/           movies web client at /movies, Netflix look
     music/            music web client at /music, Apple Music light, Spotify dark
   mobile/
-    movies/           movies iOS app over @lar/mobile-core
-    music/            music iOS app over @lar/mobile-core
-  media/              @lar/server: Effect HttpApi, worker pools, ffmpeg children
+    movies/           movies iOS app over @lar-media/mobile-core
+    music/            music iOS app over @lar-media/mobile-core
+  media/              @lar-media/server: Effect HttpApi, worker pools, ffmpeg children
   cli/                the `lar` binary and the agent skill, one reference file per domain
 packages/
   platform/convex/
@@ -50,7 +50,7 @@ deploy/               the all-in-one image; Compose adds optional sidecars
 nix/                  NixOS module with hardened native units
 ```
 
-The server keeps its folder, `apps/media`, under the package name `@lar/server`. Moving it to
+The server keeps its folder, `apps/media`, under the package name `@lar-media/server`. Moving it to
 `apps/server` would only rewrite the paths that the Dockerfile, the Nix packages, CI, the scripts,
 and the docs name, with no change in behavior.
 
@@ -98,7 +98,7 @@ only (ADR 0017).
 - **Disk owns original media, and it is read-only.** The server reads library files and never
   writes to a media mount.
 - **The server owns streams.** Per-device streams, ffmpeg processes, worker pools, and temporary
-  segments belong to `@lar/server`. One server-wide transcode limit covers every domain, and each
+  segments belong to `@lar-media/server`. One server-wide transcode limit covers every domain, and each
   domain has its own worker caps (ADR 0014).
 - **Convex never calls the server.** The server signs in as a service principal with a scoped API
   key and subscribes outward (ADR 0010).
@@ -112,19 +112,19 @@ only (ADR 0017).
 
 The image serves every path from one port.
 
-| Path       | Served by                                                              |
-| ---------- | ---------------------------------------------------------------------- |
-| `/`        | `apps/web/account`                                                     |
-| `/invite`  | `apps/web/account`, accepting an invite, its code in the fragment      |
-| `/device`  | `apps/web/account`, approving a device code                            |
-| `/reset`   | `apps/web/account`, a one-time reset link, its code in the fragment    |
-| `/guest`   | `apps/web/account`, a guest link, its code in the fragment             |
-| `/movies`  | `apps/web/movies`, served by `@lar/server`, with no sign-in of its own |
-| `/music`   | `apps/web/music`, with no sign-in of its own                           |
-| `/convex`  | the core's Convex backend, the only one                                |
-| `/api`     | `@lar/server`, its HttpApi routes                                      |
-| `/media`   | `@lar/server`, byte-serving routes that take a ticket                  |
-| `/artwork` | `@lar/server`, artwork by sealed key and a shareable ticket            |
+| Path       | Served by                                                                    |
+| ---------- | ---------------------------------------------------------------------------- |
+| `/`        | `apps/web/account`                                                           |
+| `/invite`  | `apps/web/account`, accepting an invite, its code in the fragment            |
+| `/device`  | `apps/web/account`, approving a device code                                  |
+| `/reset`   | `apps/web/account`, a one-time reset link, its code in the fragment          |
+| `/guest`   | `apps/web/account`, a guest link, its code in the fragment                   |
+| `/movies`  | `apps/web/movies`, served by `@lar-media/server`, with no sign-in of its own |
+| `/music`   | `apps/web/music`, with no sign-in of its own                                 |
+| `/convex`  | the core's Convex backend, the only one                                      |
+| `/api`     | `@lar-media/server`, its HttpApi routes                                      |
+| `/media`   | `@lar-media/server`, byte-serving routes that take a ticket                  |
+| `/artwork` | `@lar-media/server`, artwork by sealed key and a shareable ticket            |
 
 `/movies` uses the browser's one session, which the account client at `/` keeps, and sends a
 signed-out browser to `/` to sign in (ADR 0020). `/music` serves the music client on the same

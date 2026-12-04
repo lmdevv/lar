@@ -1,7 +1,7 @@
 import { ConvexCredentials } from "@convex-dev/auth/providers/ConvexCredentials";
 import type { GenericActionCtxWithAuthConfig } from "@convex-dev/auth/server";
-import { PASS_PARAM, SPENT_PASS_KEPT_MS } from "@lar/contracts/sign-in";
-import type { SignInProvider } from "@lar/contracts/sign-in";
+import { PASS_PARAM, SPENT_PASS_KEPT_MS } from "@lar-media/contracts/sign-in";
+import type { SignInProvider } from "@lar-media/contracts/sign-in";
 import { convexToJson, v } from "convex/values";
 import type { Infer, Value } from "convex/values";
 
@@ -82,7 +82,7 @@ export const spendPass = async (
 
 /**
  * A Convex Auth credentials provider that takes a sign-in only with a pass from the server's
- * boundary (`@lar/contracts/sign-in`). Every provider of the core is one, so no sign-in skips
+ * boundary (`@lar-media/contracts/sign-in`). Every provider of the core is one, so no sign-in skips
  * the boundary's per-address limit. The provider hands `pass` to the first mutation it makes,
  * which spends it with `spendPass` before it writes anything else. A refresh never reaches a
  * provider, so it needs no pass.

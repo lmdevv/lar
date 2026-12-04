@@ -1,4 +1,4 @@
-import { usePlayer, usePlayerPosition } from "@lar/player/react";
+import { usePlayer, usePlayerPosition } from "@lar-media/player/react";
 import { Slider } from "@/components/ui/slider";
 import { Spinner } from "@/components/ui/spinner";
 import { Tooltip } from "@/components/ui/tooltip";

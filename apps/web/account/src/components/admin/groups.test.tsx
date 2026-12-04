@@ -1,4 +1,4 @@
-import { TransportError } from "@lar/sdk/effect";
+import { TransportError } from "@lar-media/sdk/effect";
 import { Brand } from "effect";
 import { describe, expect, it } from "vitest";
 
@@ -6,7 +6,7 @@ import type { UserId } from "@/session/platform-types";
 
 import { GroupPanelView, GroupsView } from "./groups";
 import type { GroupMode } from "./groups";
-import type { Paged } from "@lar/ui/lib/pages";
+import type { Paged } from "@lar-media/ui/lib/pages";
 import { disabledButton, loaded, noop, textOf } from "./testing";
 import type { Group, Member, User } from "./types";
 

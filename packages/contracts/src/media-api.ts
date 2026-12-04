@@ -3,13 +3,13 @@
  * credentials for casting, player diagnostics, preparing downloads, health, and the connection
  * details apps read. The media service implements it; clients that may use Effect's unstable HTTP
  * modules can derive an `HttpApiClient` from it, and others decode the same schemas from
- * `@lar/contracts/media-playback` and `@lar/contracts/cast`.
+ * `@lar-media/contracts/media-playback` and `@lar-media/contracts/cast`.
  *
  * Media bytes (direct files, HLS playlists and segments, WebVTT, artwork, and music's songs and
- * art, whose paths `@lar/contracts/music-playback` declares) are plain routes on the media
+ * art, whose paths `@lar-media/contracts/music-playback` declares) are plain routes on the media
  * service, because `<video>`, `<audio>`, `<img>`, and HLS players fetch them by URL. Registry `media`
  * commands (such as `metadata.searchCandidates`) answer with command failures instead and are
- * described by `@lar/contracts/commands`.
+ * described by `@lar-media/contracts/commands`.
  */
 import { HttpApi, HttpApiEndpoint, HttpApiGroup, HttpApiSchema } from "effect/http-api";
 

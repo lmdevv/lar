@@ -1,7 +1,7 @@
 import { Button } from "@/components/ui/button";
 import { FieldHint, FieldLabel, Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
-import { usePlatform } from "@lar/sdk/react";
+import { usePlatform } from "@lar-media/sdk/react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import type { FormEvent } from "react";

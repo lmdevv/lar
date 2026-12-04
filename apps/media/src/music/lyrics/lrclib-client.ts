@@ -1,7 +1,7 @@
 import { Buffer } from "node:buffer";
 
-import { normalizeLyricsTag } from "@lar/contracts/lyrics-lookup";
-import type { LyricsQuery } from "@lar/contracts/server-functions";
+import { normalizeLyricsTag } from "@lar-media/contracts/lyrics-lookup";
+import type { LyricsQuery } from "@lar-media/contracts/server-functions";
 import {
   Clock,
   Context,
@@ -89,7 +89,7 @@ export interface Interface {
 
 /** The LRCLIB client. */
 export class LrclibClient extends Context.Service<LrclibClient, Interface>()(
-  "@lar/server/LrclibClient",
+  "@lar-media/server/LrclibClient",
 ) {}
 
 /** The User-Agent LRCLIB asks clients to send: the app, its version, and where it lives. */

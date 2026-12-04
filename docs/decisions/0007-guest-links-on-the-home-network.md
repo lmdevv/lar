@@ -168,7 +168,7 @@ links in phase 7.
 - The core lets 30 guests in per link per hour, counting only guests who got in, and 50 per link
   in all. A link at its limit still answers a dead code like any other dead code. A person makes
   at most 30 links an hour.
-- `@lar/contracts/rate-limit` holds the per-address budgets for calls that need no session:
+- `@lar-media/contracts/rate-limit` holds the per-address budgets for calls that need no session:
   `signIn` (10 at once, then one every 5 seconds) and `public` (60 at once, then 2 a second),
   and `admit`, a pure token bucket. The core never sees a client address, so the server applies
   them from phase 4.
@@ -211,7 +211,7 @@ three of them the live check on the link.
 ### Left for later
 
 - Phase 4: the server reads `sessionStatus.guest` for transcode priority. The sign-in boundary
-  below applies `@lar/contracts/rate-limit`.
+  below applies `@lar-media/contracts/rate-limit`.
 - Phase 7: the guest page in the account web client. The SDK signs guests in from a link code
   and display name, stores their session, and refreshes it under the same rules as other sessions.
 - A purge of old links and their guests. The caps bound the rows until then.
@@ -228,7 +228,7 @@ sign-in that knows the address, and makes the core refuse any sign-in that skipp
 ### The route
 
 - The media service answers `POST /api/auth/sign-in` (`SIGN_IN_PATH` in
-  `@lar/contracts/sign-in`, `apps/media/src/http/sign-in-boundary.ts`) with a body of
+  `@lar-media/contracts/sign-in`, `apps/media/src/http/sign-in-boundary.ts`) with a body of
   `{ provider, params }`, as `auth:signIn` takes them, for every provider the core has:
   `password`, `apiKey`, `deviceCode`, `setup`, `invite`, `reset`, `tile`, `guest`, and `grant`. The
   route reads at most 16 KiB and refuses any other provider with `invalid_args`.
@@ -239,7 +239,7 @@ sign-in that knows the address, and makes the core refuse any sign-in that skipp
   Unlike the health route, a loopback peer without the header has no exemption here: the server's
   own sign-in never comes through the route.
 - Every address becomes one written form before it keys a bucket or a pass's digest
-  (`canonicalAddress` in `@lar/contracts/rate-limit`): an IPv4-mapped IPv6 address becomes its
+  (`canonicalAddress` in `@lar-media/contracts/rate-limit`): an IPv4-mapped IPv6 address becomes its
   IPv4 address, IPv6 is lowercased and compressed (RFC 5952), and brackets and zone ids are
   dropped. `203.0.113.9` and `::ffff:203.0.113.9` are one client with one budget, as Caddy keeps
   whichever form the socket gave it.
@@ -324,7 +324,7 @@ spent the nonce in a mutation of its own, one more commit per sign-in, about 12 
 
 ### Clients
 
-- The platform SDK signs in through the boundary (`SignInRoute.Boundary` in `@lar/sdk/effect`;
+- The platform SDK signs in through the boundary (`SignInRoute.Boundary` in `@lar-media/sdk/effect`;
   `signInUrl` in `createPlatform` and `PlatformProvider`). Refreshes and sign-outs still go to the
   core directly. `signInUrlFor(server)` names the route of a server, and `signInUrlBeside(core)` the
   route beside a core at `<server>/convex`, as an install serves them.
@@ -336,7 +336,7 @@ spent the nonce in a mutation of its own, one more commit per sign-in, about 12 
   with a CORS preflight, which spends no try, so every stack
   suite and the web clients' development servers sign in through it with the refusal on. A suite
   that signs many people in from one host names each one as a client of its own with
-  `X-Forwarded-For` from loopback, as Caddy would (`@lar/sdk/testing/own-client`), so each gets
+  `X-Forwarded-For` from loopback, as Caddy would (`@lar-media/sdk/testing/own-client`), so each gets
   a person's budget.
 
 ### Rejected

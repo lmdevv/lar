@@ -1,9 +1,9 @@
-import { serverFunctions } from "@lar/contracts/server-functions";
-import type { ServerReport } from "@lar/contracts/server-functions";
-import { EpochMillis } from "@lar/contracts/units";
-import { Platform, TokenStorage } from "@lar/sdk/effect";
-import { ownClientFetch, startOwnClientProxy } from "@lar/sdk/testing/own-client";
-import type { OwnClientProxy } from "@lar/sdk/testing/own-client";
+import { serverFunctions } from "@lar-media/contracts/server-functions";
+import type { ServerReport } from "@lar-media/contracts/server-functions";
+import { EpochMillis } from "@lar-media/contracts/units";
+import { Platform, TokenStorage } from "@lar-media/sdk/effect";
+import { ownClientFetch, startOwnClientProxy } from "@lar-media/sdk/testing/own-client";
+import type { OwnClientProxy } from "@lar-media/sdk/testing/own-client";
 import { Context, Effect, Layer, Redacted, Schema } from "effect";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 

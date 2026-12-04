@@ -1,6 +1,6 @@
-import { createPlatform } from "@lar/sdk/promise";
-import * as FakeConvex from "@lar/sdk/testing/fake-convex";
-import { Reply } from "@lar/sdk/testing/fake-convex";
+import { createPlatform } from "@lar-media/sdk/promise";
+import * as FakeConvex from "@lar-media/sdk/testing/fake-convex";
+import { Reply } from "@lar-media/sdk/testing/fake-convex";
 import { Effect } from "effect";
 import type { Href } from "expo-router";
 import { describe, expect, it } from "vitest";

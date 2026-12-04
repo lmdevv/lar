@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { assert, layer } from "@effect/vitest";
 import { Effect, Layer, Logger, References } from "effect";
 
-import { InsufficientTranscodeSpace } from "@lar/contracts/media-playback";
+import { InsufficientTranscodeSpace } from "@lar-media/contracts/media-playback";
 
 import { freeBytes } from "../platform/node-directories.ts";
 import { testConfigLayer } from "../testing/test-config.ts";

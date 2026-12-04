@@ -1,5 +1,5 @@
 import { Dialog as SheetPrimitive } from "@base-ui/react/dialog";
-import { useKeyboardFocusReturn } from "@lar/ui/lib/focus-policy";
+import { useKeyboardFocusReturn } from "@lar-media/ui/lib/focus-policy";
 import { cn } from "@/lib/utils";
 
 /** An iOS-style bottom sheet for phone layouts, such as the device sheet. */

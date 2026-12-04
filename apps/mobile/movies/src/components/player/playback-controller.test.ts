@@ -1,7 +1,7 @@
 import { createServer } from "node:http";
 import type { IncomingMessage, Server, ServerResponse } from "node:http";
 
-import { MEDIA_ROUTES, NegotiateResponse, SeekResponse } from "@lar/contracts/media-playback";
+import { MEDIA_ROUTES, NegotiateResponse, SeekResponse } from "@lar-media/contracts/media-playback";
 import { Brand, Result, Schema } from "effect";
 import type { VideoPlayerEvents, VideoPlayerStatus, VideoSource } from "expo-video";
 import { afterEach, describe, expect, it, vi } from "vitest";

@@ -1,4 +1,4 @@
-import { usePlatform, usePlatformQuery } from "@lar/sdk/react";
+import { usePlatform, usePlatformQuery } from "@lar-media/sdk/react";
 import { useLocalSearchParams } from "expo-router";
 import { Check, Clapperboard, EyeOff, RotateCcw } from "lucide-react-native";
 

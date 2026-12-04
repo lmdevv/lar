@@ -35,8 +35,8 @@ jobs:
         with:
           node-version: 24
           cache: pnpm
-      - run: pnpm install --frozen-lockfile --filter @lar/docs...
-      - run: pnpm --filter @lar/docs build
+      - run: pnpm install --frozen-lockfile --filter @lar-media/docs...
+      - run: pnpm --filter @lar-media/docs build
       # Wrangler runs from npm rather than the workspace, so other jobs never download its runtime.
       - name: Deploy to Cloudflare
         working-directory: apps/docs

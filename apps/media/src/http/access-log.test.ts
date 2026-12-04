@@ -1,6 +1,6 @@
 import { assert, describe, layer } from "@effect/vitest";
-import type { LogRecord } from "@lar/contracts/diagnostics";
-import { RequestId } from "@lar/contracts/request-id";
+import type { LogRecord } from "@lar-media/contracts/diagnostics";
+import { RequestId } from "@lar-media/contracts/request-id";
 import { Effect, Predicate, Schedule, Schema } from "effect";
 import { HttpClient, HttpClientRequest } from "effect/http";
 

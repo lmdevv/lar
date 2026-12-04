@@ -1,16 +1,16 @@
-import type { MigrationSource } from "@lar/contracts/models/jobs";
+import type { MigrationSource } from "@lar-media/contracts/models/jobs";
 import type {
   ImportConnection,
   ImportReport,
   ImportUserMapping,
   MigrationSourceFailure,
   PathMapping,
-} from "@lar/contracts/models/migration";
-import { Button } from "@lar/ui/components/button";
-import { PageHeader } from "@lar/ui/components/page-header";
-import { RadioGroup, RadioItem } from "@lar/ui/components/radio-group";
-import { FieldError, TextField } from "@lar/ui/components/text-field";
-import { SOURCE_NAMES, failureLine } from "@lar/contracts/migration-plan";
+} from "@lar-media/contracts/models/migration";
+import { Button } from "@lar-media/ui/components/button";
+import { PageHeader } from "@lar-media/ui/components/page-header";
+import { RadioGroup, RadioItem } from "@lar-media/ui/components/radio-group";
+import { FieldError, TextField } from "@lar-media/ui/components/text-field";
+import { SOURCE_NAMES, failureLine } from "@lar-media/contracts/migration-plan";
 import { Redacted } from "effect";
 import { useCallback } from "react";
 import type { FormEvent } from "react";

@@ -1,7 +1,7 @@
 import { createServer, ServerResponse } from "node:http";
 
 import { NodeHttpServer, NodeHttpServerRequest } from "@effect/platform-node";
-import { MusicStreamTimingHeader } from "@lar/contracts/music-playback";
+import { MusicStreamTimingHeader } from "@lar-media/contracts/music-playback";
 import { Duration, Effect, Layer, Option } from "effect";
 import { HttpMiddleware, HttpRouter, HttpServerRequest } from "effect/http";
 

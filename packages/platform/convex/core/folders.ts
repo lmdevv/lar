@@ -1,4 +1,4 @@
-import { normalizeFolder } from "@lar/contracts/library-folder";
+import { normalizeFolder } from "@lar-media/contracts/library-folder";
 
 import type { Id } from "../_generated/dataModel";
 import type { DatabaseReader, MutationCtx } from "../_generated/server";

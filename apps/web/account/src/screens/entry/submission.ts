@@ -1,8 +1,8 @@
 import { Predicate } from "effect";
 import { useState } from "react";
 
-import { describeFailure } from "@lar/ui/lib/failure";
-import type { FailureTag } from "@lar/ui/lib/failure";
+import { describeFailure } from "@lar-media/ui/lib/failure";
+import type { FailureTag } from "@lar-media/ui/lib/failure";
 import { SharedDeviceError } from "@/session/account";
 
 /** What a sign-in form's submit is doing. */

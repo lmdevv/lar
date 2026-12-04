@@ -7,7 +7,7 @@
  * waits only for a collection under way, never for another scan, and never holds up a transcode.
  * Both collections also keep artwork written in the last ten minutes.
  */
-import { serverFunctions } from "@lar/contracts/server-functions";
+import { serverFunctions } from "@lar-media/contracts/server-functions";
 import { Context, Duration, Effect, HashSet, Layer, Ref, Schedule, Semaphore } from "effect";
 
 import * as CoreSession from "../core/core-session.ts";
@@ -33,7 +33,7 @@ export interface Interface {
 }
 
 /** Music's artwork collection. */
-export class Service extends Context.Service<Service, Interface>()("@lar/server/MusicArt") {}
+export class Service extends Context.Service<Service, Interface>()("@lar-media/server/MusicArt") {}
 
 /** How often the full collection runs after the first, at the server's start. */
 const COLLECT_EVERY = Duration.hours(1);

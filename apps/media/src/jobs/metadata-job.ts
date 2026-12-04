@@ -1,6 +1,6 @@
-import type { LibraryId } from "@lar/contracts/ids";
-import type { Artwork, ExternalIds, TitleKind } from "@lar/contracts/models/catalog";
-import type { ScannedEpisode } from "@lar/contracts/models/scan";
+import type { LibraryId } from "@lar-media/contracts/ids";
+import type { Artwork, ExternalIds, TitleKind } from "@lar-media/contracts/models/catalog";
+import type { ScannedEpisode } from "@lar-media/contracts/models/scan";
 import { Effect, Match, Option } from "effect";
 
 import * as ArtworkKeys from "../artwork/artwork-keys.ts";

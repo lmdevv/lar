@@ -1,6 +1,6 @@
 import { join } from "node:path";
 
-import { TrackId } from "@lar/contracts/ids";
+import { TrackId } from "@lar-media/contracts/ids";
 import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { Effect, Option, Stream } from "effect";

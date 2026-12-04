@@ -1,7 +1,7 @@
-import { PlaybackSessionId } from "@lar/contracts/ids";
-import type { NegotiateResponse } from "@lar/contracts/media-playback";
-import { EpochMillis, Milliseconds } from "@lar/contracts/units";
-import type { Playback } from "@lar/sdk/effect";
+import { PlaybackSessionId } from "@lar-media/contracts/ids";
+import type { NegotiateResponse } from "@lar-media/contracts/media-playback";
+import { EpochMillis, Milliseconds } from "@lar-media/contracts/units";
+import type { Playback } from "@lar-media/sdk/effect";
 
 import type { DownloadRecord } from "./model";
 

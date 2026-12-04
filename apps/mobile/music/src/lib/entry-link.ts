@@ -5,8 +5,8 @@
  * links, `<server>/invite/<code>`, are refused as the account client refuses them. Parsed
  * with patterns rather than `URL`, whose query support React Native only partly implements.
  */
-import type { LinkWait } from "@lar/mobile-core/link-wait";
-import { normalizeServerUrl } from "@lar/mobile-core/server";
+import type { LinkWait } from "@lar-media/mobile-core/link-wait";
+import { normalizeServerUrl } from "@lar-media/mobile-core/server";
 
 import { sameServer } from "./server";
 import type { SettledPhase } from "./session-phase";

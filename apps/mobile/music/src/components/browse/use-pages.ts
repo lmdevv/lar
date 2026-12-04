@@ -1,5 +1,5 @@
-import { useAllPages, usePages as useCorePages } from "@lar/mobile-core/pages";
-import type { Paged, PagedQuery, PageOpts } from "@lar/mobile-core/pages";
+import { useAllPages, usePages as useCorePages } from "@lar-media/mobile-core/pages";
+import type { Paged, PagedQuery, PageOpts } from "@lar-media/mobile-core/pages";
 import { useMemo } from "react";
 
 import { distinctTracks } from "@/lib/artists";

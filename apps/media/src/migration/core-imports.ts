@@ -1,6 +1,6 @@
-import type { UserId } from "@lar/contracts/ids";
-import { Conflict, Forbidden, InvalidArgs, NotFound } from "@lar/contracts/errors";
-import type { MigrationSource } from "@lar/contracts/models/jobs";
+import type { UserId } from "@lar-media/contracts/ids";
+import { Conflict, Forbidden, InvalidArgs, NotFound } from "@lar-media/contracts/errors";
+import type { MigrationSource } from "@lar-media/contracts/models/jobs";
 import type {
   ImportConnection,
   ImportPlanArgs,
@@ -12,11 +12,11 @@ import type {
   MigrationCredentials,
   MigrationSourceFailure,
   PathMapping,
-} from "@lar/contracts/models/migration";
-import type { CatalogFile, LocalProgress } from "@lar/contracts/models/migration-service";
-import { IMPORT_PLAN_MAX, serverFunctions } from "@lar/contracts/server-functions";
-import type { CallError } from "@lar/sdk/effect";
-import { EpochMillis } from "@lar/contracts/units";
+} from "@lar-media/contracts/models/migration";
+import type { CatalogFile, LocalProgress } from "@lar-media/contracts/models/migration-service";
+import { IMPORT_PLAN_MAX, serverFunctions } from "@lar-media/contracts/server-functions";
+import type { CallError } from "@lar-media/sdk/effect";
+import { EpochMillis } from "@lar-media/contracts/units";
 import {
   Clock,
   Context,
@@ -91,7 +91,9 @@ export interface Interface {
 }
 
 /** The importer's flow on the core. */
-export class Service extends Context.Service<Service, Interface>()("@lar/server/CoreImports") {}
+export class Service extends Context.Service<Service, Interface>()(
+  "@lar-media/server/CoreImports",
+) {}
 
 const sameName = (left: string, right: string): boolean =>
   left.trim().toLowerCase() === right.trim().toLowerCase();

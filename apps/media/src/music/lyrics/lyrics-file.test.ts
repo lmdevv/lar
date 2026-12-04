@@ -1,4 +1,9 @@
-import { type Lang, LyricBody, type LyricsFormat, parseLang } from "@lar/contracts/models/music";
+import {
+  type Lang,
+  LyricBody,
+  type LyricsFormat,
+  parseLang,
+} from "@lar-media/contracts/models/music";
 import { Result } from "effect";
 import { describe, expect, it } from "vitest";
 

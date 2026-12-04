@@ -1,5 +1,5 @@
-import type { PlatformSdk } from "@lar/sdk/promise";
-import type { PageOpts } from "@lar/ui/lib/pages";
+import type { PlatformSdk } from "@lar-media/sdk/promise";
+import type { PageOpts } from "@lar-media/ui/lib/pages";
 import { Brand } from "effect";
 
 type Result<Method> = Method extends (...args: never) => Promise<infer A> ? A : never;

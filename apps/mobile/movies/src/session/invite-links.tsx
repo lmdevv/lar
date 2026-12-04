@@ -2,8 +2,8 @@ import * as Linking from "expo-linking";
 import { useEffect, useEffectEvent, useRef } from "react";
 import { Alert } from "react-native";
 
-import { describeConnectFailure, discoverServer } from "@lar/mobile-core/server";
-import type { ServerConnection } from "@lar/mobile-core/server";
+import { describeConnectFailure, discoverServer } from "@lar-media/mobile-core/server";
+import type { ServerConnection } from "@lar-media/mobile-core/server";
 import { parseInviteLink, sameServer } from "@/lib/invite-link";
 import { displayHost } from "@/lib/local-network";
 

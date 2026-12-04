@@ -1,5 +1,5 @@
-import type { CommandError } from "@lar/contracts/errors";
-import type { Release } from "@lar/contracts/release";
+import type { CommandError } from "@lar-media/contracts/errors";
+import type { Release } from "@lar-media/contracts/release";
 import { Option, Predicate } from "effect";
 
 import { rereadAfter, updateLine, updateLineAgainst } from "./server-release";

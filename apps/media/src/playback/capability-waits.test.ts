@@ -2,7 +2,7 @@ import { assert, describe, layer } from "@effect/vitest";
 import { Clock, Duration, Effect, Schema } from "effect";
 import { HttpClient, HttpClientRequest } from "effect/http";
 
-import { type ClientCapabilities, NegotiateResponse } from "@lar/contracts/media-playback";
+import { type ClientCapabilities, NegotiateResponse } from "@lar-media/contracts/media-playback";
 
 import { writeFakeFfmpeg } from "../testing/fake-ffmpeg.ts";
 import { ffmpegAvailable } from "../testing/fixture-library.ts";

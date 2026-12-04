@@ -1,11 +1,11 @@
-import { usePlatform, usePlatformQuery } from "@lar/sdk/react";
+import { usePlatform, usePlatformQuery } from "@lar-media/sdk/react";
 import { createFileRoute } from "@tanstack/react-router";
 import { Schema } from "effect";
 import { useState } from "react";
 
 import { PageHeader } from "@/components/page-header";
 import { SettingsFrame } from "@/components/shell";
-import { describeFailure, isFailure } from "@lar/ui/lib/failure";
+import { describeFailure, isFailure } from "@lar-media/ui/lib/failure";
 import { DeviceApprovalView } from "@/screens/entry/device";
 import type { Answer } from "@/screens/entry/device";
 import { deviceStep } from "@/screens/entry/device-step";

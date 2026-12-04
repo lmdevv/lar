@@ -1,10 +1,10 @@
-import { usePlayer } from "@lar/player/react";
+import { usePlayer } from "@lar-media/player/react";
 import { Button } from "@/components/ui/button";
 import { Skeleton, SkeletonLine } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
-import { creditsOf } from "@lar/contracts/artist-credits";
-import { preloadFirstPage, usePages } from "@lar/ui/lib/pages";
-import type { PageOpts } from "@lar/ui/lib/pages";
+import { creditsOf } from "@lar-media/contracts/artist-credits";
+import { preloadFirstPage, usePages } from "@lar-media/ui/lib/pages";
+import type { PageOpts } from "@lar-media/ui/lib/pages";
 import { Link, createFileRoute } from "@tanstack/react-router";
 import type { ErrorComponentProps } from "@tanstack/react-router";
 import { PlayIcon } from "lucide-react";

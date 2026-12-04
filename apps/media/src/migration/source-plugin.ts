@@ -1,7 +1,7 @@
-import type { MigrationCredentials } from "@lar/contracts/models/migration";
-import type { MetadataOverrides } from "@lar/contracts/models/catalog";
-import type { MigrationSource } from "@lar/contracts/models/jobs";
-import type { SourceFailureReason } from "@lar/contracts/models/migration";
+import type { MigrationCredentials } from "@lar-media/contracts/models/migration";
+import type { MetadataOverrides } from "@lar-media/contracts/models/catalog";
+import type { MigrationSource } from "@lar-media/contracts/models/jobs";
+import type { SourceFailureReason } from "@lar-media/contracts/models/migration";
 import { Effect, Match, Schema } from "effect";
 import { HttpClient, type HttpClientError } from "effect/http";
 

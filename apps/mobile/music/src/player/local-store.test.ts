@@ -1,5 +1,5 @@
-import { openKeychains } from "@lar/mobile-core/keychains";
-import type { SecureStoreModule, StoreOptions } from "@lar/mobile-core/keychains";
+import { openKeychains } from "@lar-media/mobile-core/keychains";
+import type { SecureStoreModule, StoreOptions } from "@lar-media/mobile-core/keychains";
 import { describe, expect, it } from "vitest";
 
 import { recordPlay } from "./local-queue";

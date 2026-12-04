@@ -1,5 +1,5 @@
-import type { TrackOption } from "@lar/ui/components/track-popover";
-import type { CommandGroup, CommandItem } from "@lar/ui/lib/command-menu";
+import type { TrackOption } from "@lar-media/ui/components/track-popover";
+import type { CommandGroup, CommandItem } from "@lar-media/ui/lib/command-menu";
 import type { useNavigate } from "@tanstack/react-router";
 
 import type { Scope } from "@/session/session";

@@ -1,5 +1,5 @@
 {
-  "name": "@lar/web-movies",
+  "name": "@lar-media/web-movies",
   "version": "0.11.1",
   "private": true,
   "type": "module",
@@ -13,9 +13,9 @@
   },
   "dependencies": {
     "@base-ui/react": "^1.8.0",
-    "@lar/contracts": "workspace:*",
-    "@lar/sdk": "workspace:*",
-    "@lar/ui": "workspace:*",
+    "@lar-media/contracts": "workspace:*",
+    "@lar-media/sdk": "workspace:*",
+    "@lar-media/ui": "workspace:*",
     "@tailwindcss/vite": "^4.3.3",
     "@tanstack/hotkeys": "0.22.1",
     "@tanstack/react-hotkeys": "0.20.2",
@@ -29,7 +29,7 @@
     "sonner": "catalog:"
   },
   "devDependencies": {
-    "@lar/config": "workspace:*",
+    "@lar-media/config": "workspace:*",
     "@playwright/test": "1.64.0",
     "@tanstack/react-router-devtools": "^1.167.1",
     "@tanstack/router-plugin": "^1.168.35",

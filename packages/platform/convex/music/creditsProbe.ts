@@ -1,4 +1,4 @@
-import { foldSearchText } from "@lar/contracts/search-text";
+import { foldSearchText } from "@lar-media/contracts/search-text";
 import { v } from "convex/values";
 
 import type { Id } from "../_generated/dataModel";

@@ -1,4 +1,4 @@
-import type { LyricsOffer } from "@lar/player/lyrics";
+import type { LyricsOffer } from "@lar-media/player/lyrics";
 import { describe, expect, it } from "vitest";
 
 import { defaultPanel } from "./now-playing-layout";

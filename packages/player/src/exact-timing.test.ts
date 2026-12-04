@@ -1,7 +1,7 @@
 import { createServer } from "node:http";
 import type { OutgoingHttpHeaders } from "node:http";
 
-import { MusicStreamTimingHeader } from "@lar/contracts/music-playback";
+import { MusicStreamTimingHeader } from "@lar-media/contracts/music-playback";
 import { Schema } from "effect";
 import { afterEach, describe, expect, it } from "vitest";
 

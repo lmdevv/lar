@@ -1,9 +1,9 @@
-import { lyricsButton, lyricsOffer } from "@lar/player/lyrics";
-import type { LyricsAnswer, LyricsOffer } from "@lar/player/lyrics";
+import { lyricsButton, lyricsOffer } from "@lar-media/player/lyrics";
+import type { LyricsAnswer, LyricsOffer } from "@lar-media/player/lyrics";
 import { Struct } from "effect";
 import * as Haptics from "expo-haptics";
 import { router, useNavigation } from "expo-router";
-import { useMusicSession } from "@lar/player/session-react";
+import { useMusicSession } from "@lar-media/player/session-react";
 import {
   Airplay,
   Ellipsis,

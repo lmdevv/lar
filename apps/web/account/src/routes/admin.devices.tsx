@@ -1,4 +1,4 @@
-import { preloadFirstPage } from "@lar/ui/lib/pages";
+import { preloadFirstPage } from "@lar-media/ui/lib/pages";
 import { createFileRoute } from "@tanstack/react-router";
 
 import { DevicesScreen, DevicesSkeleton } from "@/components/admin/devices";

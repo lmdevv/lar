@@ -1,4 +1,4 @@
-import { canLookUp, lookupKeyOf } from "@lar/contracts/lyrics-lookup";
+import { canLookUp, lookupKeyOf } from "@lar-media/contracts/lyrics-lookup";
 import { v } from "convex/values";
 import type { Infer } from "convex/values";
 

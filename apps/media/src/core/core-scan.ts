@@ -1,8 +1,8 @@
-import type { LibraryId } from "@lar/contracts/ids";
-import type { IndexedFile, ScannedItem, UpsertedFile } from "@lar/contracts/models/scan";
-import { SCANNER_BATCH_MAX, serverFunctions } from "@lar/contracts/server-functions";
-import type { ContentDomain, Lease } from "@lar/contracts/server-functions";
-import type { CallError } from "@lar/sdk/effect";
+import type { LibraryId } from "@lar-media/contracts/ids";
+import type { IndexedFile, ScannedItem, UpsertedFile } from "@lar-media/contracts/models/scan";
+import { SCANNER_BATCH_MAX, serverFunctions } from "@lar-media/contracts/server-functions";
+import type { ContentDomain, Lease } from "@lar-media/contracts/server-functions";
+import type { CallError } from "@lar-media/sdk/effect";
 import { Duration, Effect, Match, Option, Ref, Schedule } from "effect";
 import type { FileSystem, Path } from "effect";
 

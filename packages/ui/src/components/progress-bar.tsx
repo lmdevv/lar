@@ -1,4 +1,4 @@
-import { cn } from "@lar/ui/lib/utils";
+import { cn } from "@lar-media/ui/lib/utils";
 
 /**
  * A watched or job progress bar: an accent fill over a translucent track.

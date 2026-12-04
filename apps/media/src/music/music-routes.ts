@@ -1,18 +1,18 @@
 /**
- * Music's byte routes (`@lar/contracts/music-playback`) on the server's Effect HTTP router
+ * Music's byte routes (`@lar-media/contracts/music-playback`) on the server's Effect HTTP router
  * (ADR 0010): a song's stream at a profile to its personal ticket, and album art to its shareable
  * ticket (ADR 0011), as stored or with its shorter side resized to one of `COVER_SIZES` when it is
  * of a kind a copy is proven to show the same (`coverKind`). Answers are plain text with the
  * statuses music's players read. No answer, log, or span carries a ticket.
  */
-import { requestedCoverSize } from "@lar/contracts/artwork";
-import { isReceiverCredential } from "@lar/contracts/cast";
-import { TrackId } from "@lar/contracts/ids";
+import { requestedCoverSize } from "@lar-media/contracts/artwork";
+import { isReceiverCredential } from "@lar-media/contracts/cast";
+import { TrackId } from "@lar-media/contracts/ids";
 import {
   MUSIC_ROUTES,
   MUSIC_STREAM_PARAMS,
   MusicStreamProfile,
-} from "@lar/contracts/music-playback";
+} from "@lar-media/contracts/music-playback";
 import {
   Cache,
   Duration,

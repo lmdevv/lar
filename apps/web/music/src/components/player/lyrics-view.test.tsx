@@ -1,4 +1,4 @@
-import type { TrackLyrics } from "@lar/player/lyrics";
+import type { TrackLyrics } from "@lar-media/player/lyrics";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 

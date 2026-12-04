@@ -1,4 +1,4 @@
-import { usePlayer } from "@lar/player/react";
+import { usePlayer } from "@lar-media/player/react";
 
 /**
  * The media server's connection banner, above the main column. No

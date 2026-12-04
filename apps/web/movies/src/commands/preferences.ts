@@ -1,4 +1,4 @@
-import type { CommandItem } from "@lar/ui/lib/command-menu";
+import type { CommandItem } from "@lar-media/ui/lib/command-menu";
 import { LogOutIcon, MonitorIcon, UserRoundCogIcon, UsersRoundIcon } from "lucide-react";
 import { useTheme } from "next-themes";
 import { useMemo } from "react";

@@ -1,4 +1,4 @@
-import { COVER_SIZES, sizedArtworkUrl } from "@lar/contracts/artwork";
+import { COVER_SIZES, sizedArtworkUrl } from "@lar-media/contracts/artwork";
 
 import { MEDIA_BASE_URL } from "@/env";
 

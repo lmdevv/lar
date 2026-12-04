@@ -1,5 +1,5 @@
-import { downloadSettingsStore } from "@lar/mobile-core/download-settings";
-import type { DownloadSettingsStore } from "@lar/mobile-core/download-settings";
+import { downloadSettingsStore } from "@lar-media/mobile-core/download-settings";
+import type { DownloadSettingsStore } from "@lar-media/mobile-core/download-settings";
 import { requireNativeModule } from "expo";
 import type { EventEmitter } from "expo";
 
@@ -16,7 +16,7 @@ interface NetworkCostModule extends EventEmitter<{
 
 let networkCost: NetworkCostModule | null = null;
 
-/** The NetworkCost module in `@lar/mobile-core`, loaded on first use. */
+/** The NetworkCost module in `@lar-media/mobile-core`, loaded on first use. */
 const networkModule = (): NetworkCostModule => {
   networkCost ??= requireNativeModule<NetworkCostModule>("NetworkCost");
 

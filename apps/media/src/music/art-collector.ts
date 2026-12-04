@@ -1,4 +1,4 @@
-import { MUSIC_ART_IN_USE_MAX } from "@lar/contracts/server-functions";
+import { MUSIC_ART_IN_USE_MAX } from "@lar-media/contracts/server-functions";
 import { Clock, Duration, Effect } from "effect";
 
 import { deleteArt, sweepArt } from "./art-store.ts";

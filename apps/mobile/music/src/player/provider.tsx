@@ -1,10 +1,10 @@
-import { describeFailure } from "@lar/mobile-core/failure";
-import { pagedStore } from "@lar/mobile-core/pages";
-import { lastPerson } from "@lar/mobile-core/sign-in";
-import { moveHere, moveTo, playOn, remoteActions } from "@lar/player/connect-actions";
-import type { TransportActions } from "@lar/player/connect-actions";
-import type { Device } from "@lar/player/connect-devices";
-import { PlaybackController } from "@lar/player/playback-controller";
+import { describeFailure } from "@lar-media/mobile-core/failure";
+import { pagedStore } from "@lar-media/mobile-core/pages";
+import { lastPerson } from "@lar-media/mobile-core/sign-in";
+import { moveHere, moveTo, playOn, remoteActions } from "@lar-media/player/connect-actions";
+import type { TransportActions } from "@lar-media/player/connect-actions";
+import type { Device } from "@lar-media/player/connect-devices";
+import { PlaybackController } from "@lar-media/player/playback-controller";
 import type {
   ControllerSnapshot,
   MusicCommands,
@@ -12,16 +12,16 @@ import type {
   QueueEntry,
   QueueState,
   ResumePoint,
-} from "@lar/player/playback-controller";
-import { queueStateOf, useQueueListing } from "@lar/player/queue-listing";
-import type { QueueRow } from "@lar/player/queue-listing";
-import type { RepeatMode } from "@lar/player/queue-order";
+} from "@lar-media/player/playback-controller";
+import { queueStateOf, useQueueListing } from "@lar-media/player/queue-listing";
+import type { QueueRow } from "@lar-media/player/queue-listing";
+import type { RepeatMode } from "@lar-media/player/queue-order";
 import {
   SessionPlayback,
   SessionPresence,
   playingKey,
   startSession,
-} from "@lar/player/session-playback";
+} from "@lar-media/player/session-playback";
 import {
   MUSIC,
   MusicSessionProvider,
@@ -32,15 +32,15 @@ import {
   sessionCommands,
   startCommands,
   useSessionData,
-} from "@lar/player/session-react";
-import type { JoinedSession, MusicSession, SessionData } from "@lar/player/session-react";
-import { ticketSources } from "@lar/player/source-resolver";
-import { settingOfQuality } from "@lar/player/stream-quality";
-import type { StreamQuality, StreamQualitySetting } from "@lar/player/stream-quality";
-import { useConnect } from "@lar/player/use-connect";
-import type { ConnectView, MusicItem } from "@lar/player/use-connect";
-import type { PlatformSdk } from "@lar/sdk/promise";
-import { usePlatform } from "@lar/sdk/react";
+} from "@lar-media/player/session-react";
+import type { JoinedSession, MusicSession, SessionData } from "@lar-media/player/session-react";
+import { ticketSources } from "@lar-media/player/source-resolver";
+import { settingOfQuality } from "@lar-media/player/stream-quality";
+import type { StreamQuality, StreamQualitySetting } from "@lar-media/player/stream-quality";
+import { useConnect } from "@lar-media/player/use-connect";
+import type { ConnectView, MusicItem } from "@lar-media/player/use-connect";
+import type { PlatformSdk } from "@lar-media/sdk/promise";
+import { usePlatform } from "@lar-media/sdk/react";
 import { Option, Schema, Struct } from "effect";
 import { requireNativeModule } from "expo";
 import type { EventEmitter } from "expo";

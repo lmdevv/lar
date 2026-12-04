@@ -1,5 +1,5 @@
-import { trickplaySheetUrl, trickplayTile } from "@lar/contracts/trickplay";
-import type { Playback } from "@lar/sdk/effect";
+import { trickplaySheetUrl, trickplayTile } from "@lar-media/contracts/trickplay";
+import type { Playback } from "@lar-media/sdk/effect";
 
 /** A start as the media server reads it: the file, the ticket, and where the media server is. */
 type StartedPlayback = Playback.Playback["started"];

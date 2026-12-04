@@ -1,7 +1,10 @@
-import { type FileResolverUnavailable, MediaFileNotFound } from "@lar/contracts/media-playback";
+import {
+  type FileResolverUnavailable,
+  MediaFileNotFound,
+} from "@lar-media/contracts/media-playback";
 import { Context, Effect, FileSystem, Option, Path, Schema, Struct } from "effect";
 
-import type { MediaFileId } from "@lar/contracts/ids";
+import type { MediaFileId } from "@lar-media/contracts/ids";
 import { SidecarFormat } from "../library/sidecar-subtitles.ts";
 import * as MediaConfig from "../media-config.ts";
 import type { MediaProbe } from "../media/media-probe.ts";
@@ -50,7 +53,9 @@ export interface Interface {
 }
 
 /** The file resolver. */
-export class Service extends Context.Service<Service, Interface>()("@lar/server/FileResolver") {}
+export class Service extends Context.Service<Service, Interface>()(
+  "@lar-media/server/FileResolver",
+) {}
 
 const isWithin = (root: string, candidate: string, separator: string): boolean =>
   candidate === root ||

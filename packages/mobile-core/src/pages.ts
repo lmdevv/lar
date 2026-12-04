@@ -1,9 +1,9 @@
 /**
- * Paging over the core's paginated queries, as `@lar/ui/lib/pages` does for the web clients. An
- * iOS app cannot import `@lar/ui`, which pulls web-only modules into its bundle.
+ * Paging over the core's paginated queries, as `@lar-media/ui/lib/pages` does for the web clients. An
+ * iOS app cannot import `@lar-media/ui`, which pulls web-only modules into its bundle.
  */
-import type { CallError } from "@lar/sdk/effect";
-import type { QueryState } from "@lar/sdk/react";
+import type { CallError } from "@lar-media/sdk/effect";
+import type { QueryState } from "@lar-media/sdk/react";
 import { useEffect, useState, useSyncExternalStore } from "react";
 
 import { describeFailure } from "./failure";

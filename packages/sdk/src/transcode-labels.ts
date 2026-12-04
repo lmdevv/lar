@@ -2,7 +2,7 @@ import type {
   TranscodeReason,
   TranscodeReasonCode,
   TranscodeStage,
-} from "@lar/contracts/media-playback";
+} from "@lar-media/contracts/media-playback";
 
 const DOMAINS: ReadonlyMap<string, string> = new Map([
   ["cpu", "CPU"],

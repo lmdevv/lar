@@ -1,5 +1,5 @@
-import { normalizeFolder } from "@lar/contracts/library-folder";
-import { describeFailure, isFailure } from "@lar/mobile-core/failure";
+import { normalizeFolder } from "@lar-media/contracts/library-folder";
+import { describeFailure, isFailure } from "@lar-media/mobile-core/failure";
 import { router, useLocalSearchParams, usePathname } from "expo-router";
 import { Check, Folder } from "lucide-react-native";
 import { useRef, useState } from "react";

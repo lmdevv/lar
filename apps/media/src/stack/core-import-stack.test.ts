@@ -1,7 +1,7 @@
 import { join } from "node:path";
 
-import { UserId } from "@lar/contracts/ids";
-import { failureLine } from "@lar/contracts/migration-plan";
+import { UserId } from "@lar-media/contracts/ids";
+import { failureLine } from "@lar-media/contracts/migration-plan";
 import type {
   ImportConnection,
   ImportId,
@@ -9,9 +9,9 @@ import type {
   ImportUserMapping,
   MigrationConnectArgs,
   MigrationCredentials,
-} from "@lar/contracts/models/migration";
-import { serverFunctions } from "@lar/contracts/server-functions";
-import type { Platform } from "@lar/sdk/effect";
+} from "@lar-media/contracts/models/migration";
+import { serverFunctions } from "@lar-media/contracts/server-functions";
+import type { Platform } from "@lar-media/sdk/effect";
 import { Brand, Context, Effect, Exit, Layer, Option, Predicate, Redacted, Scope } from "effect";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 

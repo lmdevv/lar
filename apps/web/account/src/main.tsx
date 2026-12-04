@@ -1,9 +1,9 @@
-import { createPlatform } from "@lar/sdk/promise";
+import { createPlatform } from "@lar-media/sdk/promise";
 import { RouterProvider, createRouter } from "@tanstack/react-router";
 import { StrictMode } from "react";
 import ReactDOM from "react-dom/client";
 
-import { openBrowserSession } from "@lar/ui/lib/browser-session";
+import { openBrowserSession } from "@lar-media/ui/lib/browser-session";
 
 import { PLATFORM_URL, SIGN_IN_URL } from "./env";
 import { showsLinkSecret, takeLinkSecret } from "./session/link-secret";

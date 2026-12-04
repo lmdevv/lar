@@ -30,7 +30,7 @@ the server keeps its file access until phase 4 (D50).
   `invalid_args`.
 - A library's folders live in `libraryFolders`, one row per folder, and nowhere else. A library has
   1 to 16 folders. A folder is absolute, written down by `normalizeFolder` from
-  `@lar/contracts/library-folder` as the web app writes it, without `.` or `..` parts or control
+  `@lar-media/contracts/library-folder` as the web app writes it, without `.` or `..` parts or control
   characters, not `/`, at most 1,024 characters, and at most 32 levels deep, since each level costs
   the overlap check one index read. No folder of a library holds another of it.
 - No two libraries share files, whatever their kinds. A new folder is refused with `conflict` when
@@ -656,7 +656,7 @@ artist's page lists it once.
   `albumArtists`, and the core credits them as they are. Otherwise the tag is one string, which a
   client shows as it is. With separate values, the string shown is the artist tag, or the values
   joined ("A, B & C") when the tag is only the first value. The tags on disk never change.
-- **Credit strings.** `@lar/contracts/artist-credits` holds the rule, plain TypeScript for the
+- **Credit strings.** `@lar-media/contracts/artist-credits` holds the rule, plain TypeScript for the
   core and the server. A credit string is a song's artist tag, a featured-artist list in its title
   ("(feat. …)", "[feat. …]", "(ft. …)", "(featuring …)", "(with …)", at most two), or an album
   artist tag. Its parts are what ", ", " & ", " feat. ", " ft. ", and " featuring " separate;

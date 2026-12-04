@@ -1,11 +1,11 @@
-import { useAllPages } from "@lar/mobile-core/pages";
-import { streamUrl } from "@lar/player/source-resolver";
-import { chooseStreamProfile } from "@lar/player/stream-quality";
-import type { PlatformSdk } from "@lar/sdk/promise";
-import { usePlatform, usePlatformStatus } from "@lar/sdk/react";
-import { useDownloadSettingsOf } from "@lar/mobile-core/download-settings";
-import { isFailure } from "@lar/mobile-core/failure";
-import { lastPerson } from "@lar/mobile-core/sign-in";
+import { useAllPages } from "@lar-media/mobile-core/pages";
+import { streamUrl } from "@lar-media/player/source-resolver";
+import { chooseStreamProfile } from "@lar-media/player/stream-quality";
+import type { PlatformSdk } from "@lar-media/sdk/promise";
+import { usePlatform, usePlatformStatus } from "@lar-media/sdk/react";
+import { useDownloadSettingsOf } from "@lar-media/mobile-core/download-settings";
+import { isFailure } from "@lar-media/mobile-core/failure";
+import { lastPerson } from "@lar-media/mobile-core/sign-in";
 import { Equal, Option, Schema } from "effect";
 import { useLowPowerMode } from "expo-battery";
 import {

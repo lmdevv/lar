@@ -1,4 +1,4 @@
-import type { PlatformSdk } from "@lar/sdk/promise";
+import type { PlatformSdk } from "@lar-media/sdk/promise";
 
 import { countOf } from "./format";
 import { ago, dayOf } from "./when";

@@ -1,7 +1,7 @@
-import type { QueryState } from "@lar/sdk/react";
-import { usePlatform } from "@lar/sdk/react";
-import { useAllPages } from "@lar/ui/lib/pages";
-import type { PagedQuery, Watch } from "@lar/ui/lib/pages";
+import type { QueryState } from "@lar-media/sdk/react";
+import { usePlatform } from "@lar-media/sdk/react";
+import { useAllPages } from "@lar-media/ui/lib/pages";
+import type { PagedQuery, Watch } from "@lar-media/ui/lib/pages";
 
 import type { SeasonEpisode, TitleId } from "@/lib/catalog";
 

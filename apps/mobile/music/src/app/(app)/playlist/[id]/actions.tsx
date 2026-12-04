@@ -1,6 +1,6 @@
 import { PlaylistId } from "@/lib/ids";
 import { can } from "@/lib/capabilities";
-import { describeFailure } from "@lar/mobile-core/failure";
+import { describeFailure } from "@lar-media/mobile-core/failure";
 import { router, useLocalSearchParams } from "expo-router";
 import { FastForward, List, ListMusic, LogOut, Share, Trash2, Users } from "lucide-react-native";
 import type { LucideIcon } from "lucide-react-native";

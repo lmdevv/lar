@@ -1,7 +1,7 @@
 import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from "node:crypto";
 
-import { MigrationCredentials } from "@lar/contracts/models/migration";
-import type { SealedCredentials } from "@lar/contracts/models/migration-service";
+import { MigrationCredentials } from "@lar-media/contracts/models/migration";
+import type { SealedCredentials } from "@lar-media/contracts/models/migration-service";
 import { Effect, Redacted, Schema } from "effect";
 
 const SALT = "media/migration-credentials";

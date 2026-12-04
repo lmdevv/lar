@@ -7,7 +7,7 @@
  * only a pipeline `assemble` itself returned, not a copy. `planVideo` picks the cheapest chain
  * that assembles; it names no backend, so a new one is a rows file and a `Domain` member.
  */
-import type { DynamicRange } from "@lar/contracts/media-playback";
+import type { DynamicRange } from "@lar-media/contracts/media-playback";
 import { Data, Result } from "effect";
 
 import type { VideoStream } from "../media/media-probe.ts";

@@ -1,5 +1,5 @@
-import { Button } from "@lar/ui/components/button";
-import { Dialog, DialogClose, DialogContent, DialogFooter } from "@lar/ui/components/dialog";
+import { Button } from "@lar-media/ui/components/button";
+import { Dialog, DialogClose, DialogContent, DialogFooter } from "@lar-media/ui/components/dialog";
 import { useRef } from "react";
 
 /**

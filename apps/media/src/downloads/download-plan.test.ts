@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
-import type { ClientCapabilities } from "@lar/contracts/media-playback";
+import type { ClientCapabilities } from "@lar-media/contracts/media-playback";
 
 import type { AudioTrack, MediaProbe, VideoStream } from "../media/media-probe.ts";
 import { AudioPlan, VideoPlan } from "../playback/playback-decision.ts";

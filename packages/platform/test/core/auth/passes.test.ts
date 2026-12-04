@@ -1,6 +1,6 @@
-import { addressBudgets } from "@lar/contracts/rate-limit";
-import { loadPassKeys, PASS_LIFETIME_MS, PASS_PARAM } from "@lar/contracts/sign-in";
-import type { PassKeys, SignInProvider } from "@lar/contracts/sign-in";
+import { addressBudgets } from "@lar-media/contracts/rate-limit";
+import { loadPassKeys, PASS_LIFETIME_MS, PASS_PARAM } from "@lar-media/contracts/sign-in";
+import type { PassKeys, SignInProvider } from "@lar-media/contracts/sign-in";
 import { ConvexHttpClient } from "convex/browser";
 import type { Value } from "convex/values";
 import { Schema } from "effect";

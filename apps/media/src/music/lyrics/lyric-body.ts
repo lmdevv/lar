@@ -4,7 +4,7 @@ import {
   type LyricKind,
   LyricLine,
   type LyricWord,
-} from "@lar/contracts/models/music";
+} from "@lar-media/contracts/models/music";
 import { Array as Arr, Data, Result, Schema } from "effect";
 
 /** Largest lyric source read, in bytes of a file or characters of a tag or LRCLIB record. */

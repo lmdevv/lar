@@ -1,5 +1,5 @@
-import { describeFailure } from "@lar/mobile-core/failure";
-import { usePlatform } from "@lar/sdk/react";
+import { describeFailure } from "@lar-media/mobile-core/failure";
+import { usePlatform } from "@lar-media/sdk/react";
 import { router } from "expo-router";
 import { EyeOff, Hourglass, Link2Off } from "lucide-react-native";
 import { useEffect } from "react";

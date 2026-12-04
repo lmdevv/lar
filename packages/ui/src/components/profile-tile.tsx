@@ -1,4 +1,4 @@
-import { cn } from "@lar/ui/lib/utils";
+import { cn } from "@lar-media/ui/lib/utils";
 import { LockIcon, PlusIcon } from "lucide-react";
 import type { ComponentProps } from "react";
 

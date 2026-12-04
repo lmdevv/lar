@@ -1,5 +1,5 @@
 {
   "$schema": "./node_modules/@effect/tsgo/schema.json",
-  "extends": "@lar/config/tsconfig.base.json",
+  "extends": "@lar-media/config/tsconfig.base.json",
   "files": []
 }

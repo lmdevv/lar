@@ -1,5 +1,5 @@
 /**
- * `@lar/sdk/promise`: the SDK for code that does not use Effect. It runs the Effect core in a
+ * `@lar-media/sdk/promise`: the SDK for code that does not use Effect. It runs the Effect core in a
  * `ManagedRuntime`. Promises reject with the same tagged errors the Effect API fails with
  * (`Unauthenticated`, `NotFound`, `TransportError`, ...), so callers branch on `error._tag`.
  * `createPlatform` opens the platform deployment's client, and `createMediaServer` calls the media

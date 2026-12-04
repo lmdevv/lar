@@ -1,5 +1,5 @@
 import { Popover as PopoverPrimitive } from "@base-ui/react/popover";
-import { useKeyboardFocusReturn } from "@lar/ui/lib/focus-policy";
+import { useKeyboardFocusReturn } from "@lar-media/ui/lib/focus-policy";
 import { cn } from "@/lib/utils";
 
 /** A floating panel anchored to its trigger, such as the device picker. */

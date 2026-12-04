@@ -177,7 +177,7 @@ const refsFile = (modules: ReadonlyArray<readonly [string, ReadonlyArray<Checked
         "/**",
         " * Every command's `api` reference by name. It fails to compile when a command's Convex module is",
         " * missing or does not export it from `register`, or when `convex/_generated` is stale: run",
-        " * `pnpm --filter @lar/commands generate` with the dev stack up.",
+        " * `pnpm --filter @lar-media/commands generate` with the dev stack up.",
         " */",
         `export const commandRefs = {\n${entries.join("\n")}\n} as const;`,
       ].join("\n"),

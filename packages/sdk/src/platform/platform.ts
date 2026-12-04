@@ -8,7 +8,7 @@ export interface Interface extends Client.EffectMethods {
 }
 
 /** The platform client, for Effect programs. */
-export class Platform extends Context.Service<Platform, Interface>()("@lar/sdk/Platform") {}
+export class Platform extends Context.Service<Platform, Interface>()("@lar-media/sdk/Platform") {}
 
 /**
  * The platform at `options.url`, over its own connection and session, so it runs beside the
@@ -24,7 +24,7 @@ export const layer = (options: Client.Options): Layer.Layer<Platform, Client.Ope
 
 /**
  * The client underneath `Platform`, with `run` and `watch` for any declared function. The media
- * server runs the core's server functions through it (`@lar/contracts/server-functions`).
+ * server runs the core's server functions through it (`@lar-media/contracts/server-functions`).
  */
 export { Client, layer as layerClient } from "./client";
 

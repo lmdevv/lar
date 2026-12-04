@@ -1,5 +1,5 @@
-import { Forbidden, NotFound, Unauthenticated } from "@lar/contracts/errors";
-import type { QueryState } from "@lar/sdk/react";
+import { Forbidden, NotFound, Unauthenticated } from "@lar-media/contracts/errors";
+import type { QueryState } from "@lar-media/sdk/react";
 import { Brand } from "effect";
 import { describe, expect, it } from "vitest";
 

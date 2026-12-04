@@ -1,4 +1,4 @@
-import { NEXT_EPISODE_COUNTDOWN_MS } from "@lar/contracts/clock";
+import { NEXT_EPISODE_COUNTDOWN_MS } from "@lar-media/contracts/clock";
 
 import type { Episode } from "../catalog";
 import { formatRuntime } from "../format";

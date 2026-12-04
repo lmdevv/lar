@@ -1,14 +1,14 @@
-import type { PlatformSdk } from "@lar/sdk/promise";
-import { usePlatform, usePlatformQuery } from "@lar/sdk/react";
-import { Button } from "@lar/ui/components/button";
-import { Skeleton } from "@lar/ui/components/skeleton";
-import { FieldError } from "@lar/ui/components/text-field";
-import { cn } from "@lar/ui/lib/utils";
+import type { PlatformSdk } from "@lar-media/sdk/promise";
+import { usePlatform, usePlatformQuery } from "@lar-media/sdk/react";
+import { Button } from "@lar-media/ui/components/button";
+import { Skeleton } from "@lar-media/ui/components/skeleton";
+import { FieldError } from "@lar-media/ui/components/text-field";
+import { cn } from "@lar-media/ui/lib/utils";
 import { createFileRoute } from "@tanstack/react-router";
 
 import { PageHeader } from "@/components/page-header";
 import { Section } from "@/components/admin/parts";
-import { describeFailure } from "@lar/ui/lib/failure";
+import { describeFailure } from "@lar-media/ui/lib/failure";
 import { useAction } from "@/screens/people/action";
 import {
   DisplayNameSection,

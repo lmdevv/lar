@@ -1,4 +1,4 @@
-import { COMMAND_MENU_KEYS } from "@lar/ui/lib/command-menu";
+import { COMMAND_MENU_KEYS } from "@lar-media/ui/lib/command-menu";
 import { defineAppHotkeys } from "@tanstack/react-hotkeys";
 
 const EVERYWHERE = "Everywhere";

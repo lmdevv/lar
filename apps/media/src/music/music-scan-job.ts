@@ -5,11 +5,11 @@
  * carrying the lease. A scan takes its turn in music's art lane, so no artwork collection runs
  * beside it; after it, finished or not, the artwork its writes released is collected.
  */
-import type { KnownTrack } from "@lar/contracts/models/music";
-import { SCAN_FAILURE_PREFIXES } from "@lar/contracts/scan-failure";
-import { SCANNER_BATCH_MAX, serverFunctions } from "@lar/contracts/server-functions";
-import type { Lease } from "@lar/contracts/server-functions";
-import type { CallError } from "@lar/sdk/effect";
+import type { KnownTrack } from "@lar-media/contracts/models/music";
+import { SCAN_FAILURE_PREFIXES } from "@lar-media/contracts/scan-failure";
+import { SCANNER_BATCH_MAX, serverFunctions } from "@lar-media/contracts/server-functions";
+import type { Lease } from "@lar-media/contracts/server-functions";
+import type { CallError } from "@lar-media/sdk/effect";
 import {
   Duration,
   Effect,

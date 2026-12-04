@@ -16,8 +16,8 @@ import {
   LOG_TRUNCATED_HEADER,
   LOG_UNAVAILABLE_SINCE_HEADER,
   LogQuery,
-} from "@lar/contracts/diagnostics";
-import { InvalidArgs } from "@lar/contracts/errors";
+} from "@lar-media/contracts/diagnostics";
+import { InvalidArgs } from "@lar-media/contracts/errors";
 import { Duration, Effect, FileSystem, Layer, Option, Path, Stream } from "effect";
 import { HttpEffect, HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 

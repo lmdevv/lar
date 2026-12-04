@@ -6,7 +6,7 @@ import {
   parseHotkey,
 } from "@tanstack/hotkeys";
 import type { Hotkey } from "@tanstack/hotkeys";
-import { cn } from "@lar/ui/lib/utils";
+import { cn } from "@lar-media/ui/lib/utils";
 import type { ComponentProps } from "react";
 
 type Platform = ReturnType<typeof detectPlatform>;

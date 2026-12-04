@@ -4,7 +4,7 @@ import QuartzCore
 import UIKit
 import os
 
-/// The clock and frame marks that time launches and screen opens (`@lar/mobile-core/app-events`).
+/// The clock and frame marks that time launches and screen opens (`@lar-media/mobile-core/app-events`).
 ///
 /// Every time it answers is milliseconds on `CACurrentMediaTime`, the monotonic clock that iOS
 /// stamps touches (`UITouch.timestamp`, React Native's `nativeEvent.timestamp`) and display

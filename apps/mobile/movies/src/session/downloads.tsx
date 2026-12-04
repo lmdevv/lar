@@ -1,5 +1,5 @@
-import { lastPerson } from "@lar/mobile-core/sign-in";
-import { usePlatform, usePlatformQuery, usePlatformStatus } from "@lar/sdk/react";
+import { lastPerson } from "@lar-media/mobile-core/sign-in";
+import { usePlatform, usePlatformQuery, usePlatformStatus } from "@lar-media/sdk/react";
 import { Paths } from "expo-file-system";
 import * as Network from "expo-network";
 import {

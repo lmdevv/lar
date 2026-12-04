@@ -1,5 +1,5 @@
-import { preloadFirstPage, useAllPages } from "@lar/ui/lib/pages";
-import type { PageOf, PageOpts, PagedQuery, PreloadableQuery } from "@lar/ui/lib/pages";
+import { preloadFirstPage, useAllPages } from "@lar-media/ui/lib/pages";
+import type { PageOf, PageOpts, PagedQuery, PreloadableQuery } from "@lar-media/ui/lib/pages";
 import { useState } from "react";
 
 /** Rows a page asks for; the core caps a page to what one call may read. */

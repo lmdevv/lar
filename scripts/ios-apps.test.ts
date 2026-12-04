@@ -127,7 +127,7 @@ describe("ios-apps.sh", { timeout: 30_000 }, () => {
     for (const plugin of [
       "./src/with-local-config.cjs",
       "/abs/apps/mobile/music/src/with-local-config.cjs",
-      "@lar/mobile-core",
+      "@lar-media/mobile-core",
       "@lmdevv/lar",
       "expo-some-new-plugin",
     ]) {

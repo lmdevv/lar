@@ -1,8 +1,8 @@
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
-import { loadTicketKeyRing, TICKET_KEYS_SETTING } from "@lar/contracts/ticket";
-import type { TicketKeyRing } from "@lar/contracts/ticket";
+import { loadTicketKeyRing, TICKET_KEYS_SETTING } from "@lar-media/contracts/ticket";
+import type { TicketKeyRing } from "@lar-media/contracts/ticket";
 
 const platformRoot = fileURLToPath(new URL("..", import.meta.url));
 

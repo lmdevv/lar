@@ -1,4 +1,4 @@
-import { type TrickplayManifest, TrickplayVersion } from "@lar/contracts/trickplay";
+import { type TrickplayManifest, TrickplayVersion } from "@lar-media/contracts/trickplay";
 import { Clock, Context, Duration, Effect, FileSystem, Layer, Option, Path, Schema } from "effect";
 
 import * as MediaConfig from "../media-config.ts";
@@ -64,7 +64,9 @@ export interface Interface {
 }
 
 /** The thumbnail store. */
-export class Service extends Context.Service<Service, Interface>()("@lar/server/TrickplayStore") {}
+export class Service extends Context.Service<Service, Interface>()(
+  "@lar-media/server/TrickplayStore",
+) {}
 
 const make = Effect.fn("TrickplayStore.make")(function* (root: string) {
   const fs = yield* FileSystem.FileSystem;

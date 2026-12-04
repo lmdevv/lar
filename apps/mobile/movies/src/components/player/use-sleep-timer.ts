@@ -6,9 +6,9 @@ import {
   sleepTimeLeftMs,
   sleepVolume,
   stepSleepTimer,
-} from "@lar/contracts/sleep-timer";
-import type { SleepChoice, SleepReading } from "@lar/contracts/sleep-timer";
-import { EpochMillis } from "@lar/contracts/units";
+} from "@lar-media/contracts/sleep-timer";
+import type { SleepChoice, SleepReading } from "@lar-media/contracts/sleep-timer";
+import { EpochMillis } from "@lar-media/contracts/units";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 /** A sleep timer kept above the player, so it outlives each episode's player. */

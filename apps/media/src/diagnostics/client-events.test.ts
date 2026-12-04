@@ -4,9 +4,9 @@ import {
   ClientDiagnosticsRequest,
   type LogRecord,
   PlayerObservation,
-} from "@lar/contracts/diagnostics";
-import { PlaybackSessionId } from "@lar/contracts/ids";
-import { StreamId } from "@lar/contracts/media-playback";
+} from "@lar-media/contracts/diagnostics";
+import { PlaybackSessionId } from "@lar-media/contracts/ids";
+import { StreamId } from "@lar-media/contracts/media-playback";
 import {
   Duration,
   Effect,

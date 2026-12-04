@@ -1,5 +1,5 @@
-import { TransportError } from "@lar/sdk/effect";
-import type { QueryState } from "@lar/sdk/react";
+import { TransportError } from "@lar-media/sdk/effect";
+import type { QueryState } from "@lar-media/sdk/react";
 import { Brand, Redacted } from "effect";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { ComponentProps } from "react";
@@ -7,11 +7,11 @@ import { describe, expect, it } from "vitest";
 
 import { GuestLinksFields } from "./guest-links-form";
 import type { GuestLinkButtonProps } from "./guest-links-form";
-import { guestLinkActions } from "@lar/ui/lib/guest-link-actions";
-import { pagedStore } from "@lar/ui/lib/pages";
-import type { PageOf, Watch } from "@lar/ui/lib/pages";
-import type { GuestLinkRow, GuestTarget } from "@lar/ui/lib/guest-links";
-import type { useGuestLinks } from "@lar/ui/lib/use-guest-links";
+import { guestLinkActions } from "@lar-media/ui/lib/guest-link-actions";
+import { pagedStore } from "@lar-media/ui/lib/pages";
+import type { PageOf, Watch } from "@lar-media/ui/lib/pages";
+import type { GuestLinkRow, GuestTarget } from "@lar-media/ui/lib/guest-links";
+import type { useGuestLinks } from "@lar-media/ui/lib/use-guest-links";
 
 const linkId = Brand.nominal<GuestLinkRow["linkId"]>();
 

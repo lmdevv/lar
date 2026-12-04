@@ -1,8 +1,8 @@
-import { NegotiateResponse, SeekResponse } from "@lar/contracts/media-playback";
-import { MediaFile } from "@lar/contracts/models/catalog";
-import { StartedPlayback } from "@lar/contracts/models/playback";
-import { Playback } from "@lar/sdk/effect";
-import { fixedValue } from "@lar/ui/lib/live-value";
+import { NegotiateResponse, SeekResponse } from "@lar-media/contracts/media-playback";
+import { MediaFile } from "@lar-media/contracts/models/catalog";
+import { StartedPlayback } from "@lar-media/contracts/models/playback";
+import { Playback } from "@lar-media/sdk/effect";
+import { fixedValue } from "@lar-media/ui/lib/live-value";
 import { Schema } from "effect";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";

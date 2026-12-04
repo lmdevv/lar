@@ -1,4 +1,4 @@
-import { usePlatform } from "@lar/sdk/react";
+import { usePlatform } from "@lar-media/sdk/react";
 import { useLocalSearchParams } from "expo-router";
 
 import { ConfirmSheet } from "@/components/settings/confirm-sheet";

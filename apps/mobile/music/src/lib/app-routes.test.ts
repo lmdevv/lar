@@ -1,7 +1,7 @@
 import { fileURLToPath } from "node:url";
 
-import { MUSIC_ROUTES } from "@lar/contracts/app-routes";
-import { routePatternsUnder } from "@lar/mobile-core/testing/route-patterns";
+import { MUSIC_ROUTES } from "@lar-media/contracts/app-routes";
+import { routePatternsUnder } from "@lar-media/mobile-core/testing/route-patterns";
 import { describe, expect, it } from "vitest";
 
 describe("route patterns", () => {

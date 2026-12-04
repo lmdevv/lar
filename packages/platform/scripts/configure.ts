@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { generateKeyPairSync, randomBytes } from "node:crypto";
 import { fileURLToPath } from "node:url";
 
-import { TICKET_KEY_BYTES, TICKET_KEYS_SETTING } from "@lar/contracts/ticket";
+import { TICKET_KEY_BYTES, TICKET_KEYS_SETTING } from "@lar-media/contracts/ticket";
 
 const convexBin = fileURLToPath(new URL("../node_modules/.bin/convex", import.meta.url));
 

@@ -1,8 +1,8 @@
 import { join } from "node:path";
 
-import type { Unauthenticated } from "@lar/contracts/errors";
-import type { CallError, MediaRoutes } from "@lar/sdk/effect";
-import { Platform, TokenStorage } from "@lar/sdk/effect";
+import type { Unauthenticated } from "@lar-media/contracts/errors";
+import type { CallError, MediaRoutes } from "@lar-media/sdk/effect";
+import { Platform, TokenStorage } from "@lar-media/sdk/effect";
 import { Config, Context, Effect, Layer, Option, Redacted, Result, Schema } from "effect";
 
 import { ConfigFileError, NotLoggedIn, UsageError } from "./cli-errors";

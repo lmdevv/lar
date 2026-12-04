@@ -1,4 +1,4 @@
-import { CAST_ROUTES, ReceiverRequest, ReceiverResponse } from "@lar/contracts/cast";
+import { CAST_ROUTES, ReceiverRequest, ReceiverResponse } from "@lar-media/contracts/cast";
 import {
   type ClientCapabilities,
   MEDIA_ROUTES,
@@ -9,9 +9,9 @@ import {
   SeekResponse,
   StopRequest,
   StopRequestText,
-} from "@lar/contracts/media-playback";
-import type { StartedPlayback } from "@lar/contracts/models/playback";
-import { Milliseconds } from "@lar/contracts/units";
+} from "@lar-media/contracts/media-playback";
+import type { StartedPlayback } from "@lar-media/contracts/models/playback";
+import { Milliseconds } from "@lar-media/contracts/units";
 import {
   Duration,
   Effect,

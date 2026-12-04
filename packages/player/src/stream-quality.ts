@@ -1,4 +1,4 @@
-import type { MusicStreamProfile as StreamProfile } from "@lar/contracts/music-playback";
+import type { MusicStreamProfile as StreamProfile } from "@lar-media/contracts/music-playback";
 
 import type { LocalEngineKind } from "./engine";
 

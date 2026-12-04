@@ -61,21 +61,26 @@ const fixture = (file: {
 
 const files: ReadonlyArray<Fixture> = [
   {
+    path: "packages/sdk/src/interim.ts",
+    before: 'import { Release } from "@lar/contracts/release";\n',
+    scope: 'import { Release } from "@lar-media/contracts/release";\n',
+  },
+  {
     path: "package.json",
     before:
       '{\n  "name": "media",\n  "type": "module",\n  "devDependencies": { "@media/config": "workspace:*" }\n}\n',
     scope:
-      '{\n  "name": "lar",\n  "type": "module",\n  "devDependencies": { "@lar/config": "workspace:*" }\n}\n',
+      '{\n  "name": "lar",\n  "type": "module",\n  "devDependencies": { "@lar-media/config": "workspace:*" }\n}\n',
   },
   {
     path: "packages/ui/package.json",
     before: '{\n  "name": "@media/ui"\n}\n',
-    scope: '{\n  "name": "@lar/ui"\n}\n',
+    scope: '{\n  "name": "@lar-media/ui"\n}\n',
   },
   {
     path: "apps/web/src/page.tsx",
     before: 'import { Button } from "@media/ui/components/button";\n',
-    scope: 'import { Button } from "@lar/ui/components/button";\n',
+    scope: 'import { Button } from "@lar-media/ui/components/button";\n',
   },
   {
     path: "apps/web/src/styles.css",
@@ -90,7 +95,7 @@ const files: ReadonlyArray<Fixture> = [
   {
     path: "packages/sdk/src/import-boundary.test.ts",
     before: 'const imports = /from "@media\\/(platform|server)/u;\n',
-    scope: 'const imports = /from "@lar\\/(platform|server)/u;\n',
+    scope: 'const imports = /from "@lar-media\\/(platform|server)/u;\n',
   },
   {
     path: "deploy/Dockerfile",
@@ -100,12 +105,12 @@ const files: ReadonlyArray<Fixture> = [
       "",
     ].join("\n"),
     scope: [
-      "RUN mkdir -p /out/node_modules/@lar && cp -r config /out/node_modules/@lar/config",
+      "RUN mkdir -p /out/node_modules/@lar-media && cp -r config /out/node_modules/@lar-media/config",
       "COPY deploy/image/media-cli.sh /usr/local/bin/media",
       "",
     ].join("\n"),
     cli: [
-      "RUN mkdir -p /out/node_modules/@lar && cp -r config /out/node_modules/@lar/config",
+      "RUN mkdir -p /out/node_modules/@lar-media && cp -r config /out/node_modules/@lar-media/config",
       "COPY deploy/image/lar-cli.sh /usr/local/bin/lar",
       "",
     ].join("\n"),
@@ -115,8 +120,8 @@ const files: ReadonlyArray<Fixture> = [
     before:
       'pnpm --filter "@media/mobile-$APP" bundle\nnpx @lmdevv/media\ncurl https://u:p@media.example\n',
     scope:
-      'pnpm --filter "@lar/mobile-$APP" bundle\nnpx @lmdevv/media\ncurl https://u:p@media.example\n',
-    cli: 'pnpm --filter "@lar/mobile-$APP" bundle\nnpx @lmdevv/lar\ncurl https://u:p@media.example\n',
+      'pnpm --filter "@lar-media/mobile-$APP" bundle\nnpx @lmdevv/media\ncurl https://u:p@media.example\n',
+    cli: 'pnpm --filter "@lar-media/mobile-$APP" bundle\nnpx @lmdevv/lar\ncurl https://u:p@media.example\n',
   },
   {
     path: "apps/cli/package.json",
@@ -444,7 +449,10 @@ const contents = (root: string, at: "path" | "cliPath" = "path") =>
 
 /** The lockfile as `pnpm install` writes it after the `scope` stage. */
 const installed = (root: string) =>
-  writeFileSync(join(root, "pnpm-lock.yaml"), "  '@lar/config':\n    specifier: workspace:*\n");
+  writeFileSync(
+    join(root, "pnpm-lock.yaml"),
+    "  '@lar-media/config':\n    specifier: workspace:*\n",
+  );
 
 describe("rename-to-lar.ts", { timeout: 30_000 }, () => {
   it("renames the workspace scope and the root package, and nothing else", () => {
@@ -455,7 +463,7 @@ describe("rename-to-lar.ts", { timeout: 30_000 }, () => {
     expect({ status, stdout }).toEqual({
       status: 0,
       stdout: [
-        "rename-to-lar: rewrote 7 files",
+        "rename-to-lar: rewrote 8 files",
         "rename-to-lar: run pnpm fmt to rewrap the lines it changed",
         "rename-to-lar: run pnpm install to rewrite pnpm-lock.yaml",
         "",
@@ -534,6 +542,7 @@ describe("rename-to-lar.ts", { timeout: 30_000 }, () => {
         'package.json:2:   "name": "media",',
         'package.json:4:   "devDependencies": { "@media/config": "workspace:*" }',
         'packages/sdk/src/import-boundary.test.ts:1: const imports = /from "@media\\/(platform|server)/u;',
+        'packages/sdk/src/interim.ts:1: import { Release } from "@lar/contracts/release";',
         'packages/ui/package.json:2:   "name": "@media/ui"',
         "pnpm-lock.yaml:1:   '@media/config':",
         "",

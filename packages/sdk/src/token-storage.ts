@@ -143,7 +143,7 @@ export const owned = (store: {
 
 /** The token store the SDK's auth reads and writes. */
 export class TokenStorage extends Context.Service<TokenStorage, Interface>()(
-  "@lar/sdk/TokenStorage",
+  "@lar-media/sdk/TokenStorage",
 ) {}
 
 /** Keeps the session in memory only; a new process starts signed out. */

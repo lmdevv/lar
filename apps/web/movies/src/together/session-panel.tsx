@@ -1,9 +1,9 @@
-import { usePlatform, usePlatformQuery } from "@lar/sdk/react";
-import { Avatar } from "@lar/ui/components/avatar";
-import { Button } from "@lar/ui/components/button";
-import { RadioGroup, RadioItem } from "@lar/ui/components/radio-group";
-import { Switch } from "@lar/ui/components/switch";
-import { cn } from "@lar/ui/lib/utils";
+import { usePlatform, usePlatformQuery } from "@lar-media/sdk/react";
+import { Avatar } from "@lar-media/ui/components/avatar";
+import { Button } from "@lar-media/ui/components/button";
+import { RadioGroup, RadioItem } from "@lar-media/ui/components/radio-group";
+import { Switch } from "@lar-media/ui/components/switch";
+import { cn } from "@lar-media/ui/lib/utils";
 import { EyeOffIcon, XIcon } from "lucide-react";
 import { useId } from "react";
 import type { ReactNode } from "react";

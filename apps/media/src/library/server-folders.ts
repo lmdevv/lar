@@ -1,6 +1,6 @@
-import { normalizeFolder } from "@lar/contracts/library-folder";
-import { NotFound } from "@lar/contracts/errors";
-import type { ServerFolder, ServerFolders } from "@lar/contracts/models/catalog";
+import { normalizeFolder } from "@lar-media/contracts/library-folder";
+import { NotFound } from "@lar-media/contracts/errors";
+import type { ServerFolder, ServerFolders } from "@lar-media/contracts/models/catalog";
 import { Effect, FileSystem, Option, Path } from "effect";
 
 import * as MediaConfig from "../media-config.ts";

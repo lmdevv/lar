@@ -1,13 +1,13 @@
 import { createServer } from "node:http";
 
 import { NodeHttpServer } from "@effect/platform-node";
-import { StreamAccessDenied } from "@lar/contracts/media-playback";
-import type { ClientCapabilities } from "@lar/contracts/media-playback";
-import { serverFunctions } from "@lar/contracts/server-functions";
-import type { SessionStatus } from "@lar/contracts/server-functions";
-import { loadTicketKeyRing } from "@lar/contracts/ticket";
-import { TICKET_TEST_KEYS } from "@lar/contracts/ticket-vectors";
-import { EpochMillis } from "@lar/contracts/units";
+import { StreamAccessDenied } from "@lar-media/contracts/media-playback";
+import type { ClientCapabilities } from "@lar-media/contracts/media-playback";
+import { serverFunctions } from "@lar-media/contracts/server-functions";
+import type { SessionStatus } from "@lar-media/contracts/server-functions";
+import { loadTicketKeyRing } from "@lar-media/contracts/ticket";
+import { TICKET_TEST_KEYS } from "@lar-media/contracts/ticket-vectors";
+import { EpochMillis } from "@lar-media/contracts/units";
 import { assert, layer } from "@effect/vitest";
 import { Context, Duration, Effect, FileSystem, Layer, Redacted, SubscriptionRef } from "effect";
 import { HttpServer } from "effect/http";

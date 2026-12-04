@@ -1,6 +1,6 @@
-import type { ProgressEvent } from "@lar/contracts/models/playback";
-import type { PlayerEvent, PlayerPort } from "@lar/sdk/effect";
-import { Playback } from "@lar/sdk/effect";
+import type { ProgressEvent } from "@lar-media/contracts/models/playback";
+import type { PlayerEvent, PlayerPort } from "@lar-media/sdk/effect";
+import { Playback } from "@lar-media/sdk/effect";
 
 import type { CoreStart, PlayCommands } from "./play-session";
 

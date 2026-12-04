@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
 import { BackupsView, formatBytes, takenLabel } from "./backups";
-import type { Paged } from "@lar/ui/lib/pages";
+import type { Paged } from "@lar-media/ui/lib/pages";
 import { disabledButton, loaded, noop, textOf } from "./testing";
 import type { Backup } from "./types";
 

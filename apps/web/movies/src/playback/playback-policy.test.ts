@@ -1,4 +1,4 @@
-import { Conflict, NotFound } from "@lar/contracts/errors";
+import { Conflict, NotFound } from "@lar-media/contracts/errors";
 import {
   MediaFileNotFound,
   PlaybackSessionEnded,
@@ -7,9 +7,9 @@ import {
   StreamNotFound,
   TranscodeCapacityReached,
   UnsupportedPlayback,
-} from "@lar/contracts/media-playback";
-import { PlaybackSessionId } from "@lar/contracts/ids";
-import { TransportError } from "@lar/sdk/effect";
+} from "@lar-media/contracts/media-playback";
+import { PlaybackSessionId } from "@lar-media/contracts/ids";
+import { TransportError } from "@lar-media/sdk/effect";
 import { describe, expect, it } from "vitest";
 
 import {

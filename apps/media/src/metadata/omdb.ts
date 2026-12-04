@@ -33,7 +33,7 @@ export interface Interface {
 }
 
 /** The OMDb client. */
-export class Service extends Context.Service<Service, Interface>()("@lar/server/Omdb") {}
+export class Service extends Context.Service<Service, Interface>()("@lar-media/server/Omdb") {}
 
 const NAMESPACE = "omdb";
 

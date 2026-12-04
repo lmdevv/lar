@@ -1,5 +1,5 @@
-import { MediaFileId } from "@lar/contracts/ids";
-import { Milliseconds } from "@lar/contracts/units";
+import { MediaFileId } from "@lar-media/contracts/ids";
+import { Milliseconds } from "@lar-media/contracts/units";
 import { describe, expect, it } from "vitest";
 
 import { chapterRows, scrubTileAt } from "./scrubbing";

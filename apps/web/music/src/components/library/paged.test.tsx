@@ -1,5 +1,5 @@
-import { TransportError } from "@lar/sdk/effect";
-import type { Paged as PagedRows } from "@lar/ui/lib/pages";
+import { TransportError } from "@lar-media/sdk/effect";
+import type { Paged as PagedRows } from "@lar-media/ui/lib/pages";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 

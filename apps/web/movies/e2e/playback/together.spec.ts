@@ -2,7 +2,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { Milliseconds } from "@lar/contracts/units";
+import { Milliseconds } from "@lar-media/contracts/units";
 import { expect, test } from "@playwright/test";
 import type { Browser, Page } from "@playwright/test";
 

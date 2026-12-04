@@ -42,11 +42,11 @@ stdenv.mkDerivation (finalAttrs: {
   };
 
   pnpmWorkspaces = [
-    "@lar/web-movies..."
-    "@lar/web-music..."
-    "@lar/web-account..."
-    "@lar/server..."
-    "@lar/platform..."
+    "@lar-media/web-movies..."
+    "@lar-media/web-music..."
+    "@lar-media/web-account..."
+    "@lar-media/server..."
+    "@lar-media/platform..."
   ];
 
   pnpmDeps = fetchPnpmDeps {
@@ -72,13 +72,13 @@ stdenv.mkDerivation (finalAttrs: {
   buildPhase = ''
     runHook preBuild
 
-    pnpm --filter @lar/web-movies build --base=/movies/
-    pnpm --filter @lar/web-music build
-    pnpm --filter @lar/web-account build
-    pnpm --filter @lar/server build
+    pnpm --filter @lar-media/web-movies build --base=/movies/
+    pnpm --filter @lar-media/web-music build
+    pnpm --filter @lar-media/web-account build
+    pnpm --filter @lar-media/server build
     # The core's configure script imports TypeScript from a workspace package, which Node does not
     # strip inside node_modules, so it ships bundled.
-    pnpm --filter @lar/server exec esbuild ../../packages/platform/scripts/configure.ts \
+    pnpm --filter @lar-media/server exec esbuild ../../packages/platform/scripts/configure.ts \
       --bundle --platform=node --format=esm --target=node24 --log-level=warning \
       --outfile=../../packages/platform/scripts/configure.mjs
 
@@ -92,10 +92,10 @@ stdenv.mkDerivation (finalAttrs: {
     mkdir -p $lib/media $out/bin
 
     # The core's tsconfig extends the shared config, which `convex deploy` reads.
-    pnpm --filter @lar/platform --config.inject-workspace-packages=true deploy --prod --offline "$lib/platform"
+    pnpm --filter @lar-media/platform --config.inject-workspace-packages=true deploy --prod --offline "$lib/platform"
     rm -rf "$lib/platform/test"
-    mkdir -p "$lib/platform/node_modules/@lar"
-    cp -r packages/config "$lib/platform/node_modules/@lar/config"
+    mkdir -p "$lib/platform/node_modules/@lar-media"
+    cp -r packages/config "$lib/platform/node_modules/@lar-media/config"
     sh deploy/functions-hash.sh "$lib/platform" >"$lib/platform/.functions-hash"
     cp packages/platform/scripts/configure.mjs $lib/platform/scripts/
     rm $lib/platform/scripts/configure.ts

@@ -1,4 +1,4 @@
-import type { NegotiateResponse } from "@lar/contracts/media-playback";
+import type { NegotiateResponse } from "@lar-media/contracts/media-playback";
 import { Check, ChevronRight, Minus, Play, Plus, RotateCcw } from "lucide-react-native";
 import type { ReactNode } from "react";
 import { FlatList, Pressable, ScrollView, View } from "react-native";

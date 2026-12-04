@@ -1,21 +1,21 @@
-import type { LibraryId } from "@lar/contracts/ids";
-import type { LibraryKind } from "@lar/contracts/models/catalog";
+import type { LibraryId } from "@lar-media/contracts/ids";
+import type { LibraryKind } from "@lar-media/contracts/models/catalog";
 import type {
   MigrationReport,
   MigrationSummary,
   PathMapping,
   PlannedLibraryAccess,
   UnmatchedReason,
-} from "@lar/contracts/models/migration";
+} from "@lar-media/contracts/models/migration";
 import type {
   CatalogFile,
   CollectionImport,
   LocalProgress,
   OverrideImport,
   WatchStateImport,
-} from "@lar/contracts/models/migration-service";
-import type { MigrationSource } from "@lar/contracts/models/jobs";
-import { EpochMillis, Milliseconds } from "@lar/contracts/units";
+} from "@lar-media/contracts/models/migration-service";
+import type { MigrationSource } from "@lar-media/contracts/models/jobs";
+import { EpochMillis, Milliseconds } from "@lar-media/contracts/units";
 
 import { indexCatalog, ItemMatch, matchItems } from "./matching.ts";
 import { isInside, toLocalPath } from "./paths.ts";

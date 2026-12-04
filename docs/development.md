@@ -33,9 +33,9 @@ default, so product code that writes in bulk must still pace or retry as ADR 001
 
 With the stack up:
 
-- `pnpm --filter <pkg> test:stack` for `@lar/platform`, `@lar/sdk`, `@lmdevv/lar`, and
-  `@lar/server`.
-- `pnpm --filter @lar/web-movies exec playwright test`. Each app's Playwright uses `E2E_PORT`,
+- `pnpm --filter <pkg> test:stack` for `@lar-media/platform`, `@lar-media/sdk`, `@lmdevv/lar`, and
+  `@lar-media/server`.
+- `pnpm --filter @lar-media/web-movies exec playwright test`. Each app's Playwright uses `E2E_PORT`,
   else the stack's port for that app (`MOVIES_PORT`, `MUSIC_PORT`, `ACCOUNT_PORT`), else 3011 or 3012. `E2E_GROUP=<group>` runs one of the groups CI runs in separate jobs, each on its own
   stack; the groups are in `apps/web/movies/playwright.config.ts`.
 - Migration suites: `docker pull` the `jellyfin/jellyfin:12.2@sha256:…` reference in
@@ -59,9 +59,9 @@ product's top bar and command menu, and search reads the Pagefind index the buil
 and filters pages only.
 
 ```sh
-pnpm --filter @lar/docs dev      # http://localhost:4321, reloading on save
-pnpm --filter @lar/docs build    # static files in apps/docs/dist, with the search index
-pnpm --filter @lar/docs serve    # serves that build, search included
+pnpm --filter @lar-media/docs dev      # http://localhost:4321, reloading on save
+pnpm --filter @lar-media/docs build    # static files in apps/docs/dist, with the search index
+pnpm --filter @lar-media/docs serve    # serves that build, search included
 ```
 
 The pages take the release they install from the package's own version, so a release needs no

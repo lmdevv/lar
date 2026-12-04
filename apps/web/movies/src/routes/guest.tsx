@@ -1,4 +1,4 @@
-import { GuestShare } from "@lar/ui/components/guest-share";
+import { GuestShare } from "@lar-media/ui/components/guest-share";
 import { createFileRoute, Navigate } from "@tanstack/react-router";
 
 import { GuestItem } from "@/guest/item";

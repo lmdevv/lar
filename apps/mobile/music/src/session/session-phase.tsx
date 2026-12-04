@@ -1,6 +1,6 @@
-import { isFailure } from "@lar/mobile-core/failure";
-import { lastPerson } from "@lar/mobile-core/sign-in";
-import { usePlatform, usePlatformStatus } from "@lar/sdk/react";
+import { isFailure } from "@lar-media/mobile-core/failure";
+import { lastPerson } from "@lar-media/mobile-core/sign-in";
+import { usePlatform, usePlatformStatus } from "@lar-media/sdk/react";
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 

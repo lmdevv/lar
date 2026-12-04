@@ -1,6 +1,6 @@
-import { RequestIdentity } from "@lar/contracts/errors";
-import { RequestId } from "@lar/contracts/request-id";
-import type { CommandError } from "@lar/contracts/errors";
+import { RequestIdentity } from "@lar-media/contracts/errors";
+import { RequestId } from "@lar-media/contracts/request-id";
+import type { CommandError } from "@lar-media/contracts/errors";
 import { Option, Predicate, Schema } from "effect";
 
 /**

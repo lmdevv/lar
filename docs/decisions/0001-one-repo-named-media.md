@@ -62,7 +62,8 @@ messages refer to its own pull requests as `#N`.
 The product is named Lar, the rebrand the consequences above expect (ADS-443). Its names replace
 the ones above in stages:
 
-- The workspace scope is `@lar/*`, and the root package is `lar`. The server keeps its folder,
+- The workspace scope is `@lar-media/*`, and the root package is `lar`. Not `@lar/*`: npm's `lar`
+  scope and GitHub's `LAR` account belong to others, and `lar-media` is free on both. The server keeps its folder,
   `apps/media`, which names its role.
 - The CLI binary is `lar`, published as `@lmdevv/lar` (ADR 0021).
 - Clients keep their names under `lar`. The browser holds the IndexedDB database `lar` and its

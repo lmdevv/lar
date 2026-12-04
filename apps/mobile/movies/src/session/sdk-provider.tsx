@@ -1,9 +1,9 @@
-import { sessionKeyFor } from "@lar/mobile-core/records";
-import type { ServerConnection } from "@lar/mobile-core/server";
-import { followServer } from "@lar/mobile-core/server-release";
-import type { ThisApp } from "@lar/mobile-core/server-release";
-import { signInUrlFor } from "@lar/sdk/promise";
-import { PlatformProvider } from "@lar/sdk/react";
+import { sessionKeyFor } from "@lar-media/mobile-core/records";
+import type { ServerConnection } from "@lar-media/mobile-core/server";
+import { followServer } from "@lar-media/mobile-core/server-release";
+import type { ThisApp } from "@lar-media/mobile-core/server-release";
+import { signInUrlFor } from "@lar-media/sdk/promise";
+import { PlatformProvider } from "@lar-media/sdk/react";
 import Constants from "expo-constants";
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";

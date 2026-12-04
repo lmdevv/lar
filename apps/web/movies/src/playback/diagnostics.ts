@@ -1,5 +1,5 @@
-import type { PlayerObservation, RecoveryAction } from "@lar/contracts/diagnostics";
-import { PlayerDiagnostics } from "@lar/sdk/effect";
+import type { PlayerObservation, RecoveryAction } from "@lar-media/contracts/diagnostics";
+import { PlayerDiagnostics } from "@lar-media/sdk/effect";
 import { Option } from "effect";
 
 import type { TimeRangesLike } from "./media-element-player";

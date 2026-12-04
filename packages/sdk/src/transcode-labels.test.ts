@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { TranscodeReason, TranscodeReasonCode } from "@lar/contracts/media-playback";
+import { TranscodeReason, TranscodeReasonCode } from "@lar-media/contracts/media-playback";
 import { Schema } from "effect";
 
 import {

@@ -19,9 +19,9 @@ import {
   DIAGNOSTICS_ROUTES,
   MAX_APP_EVENTS_BYTES,
   type QueuedAppEvent,
-} from "@lar/contracts/diagnostics";
-import { RateLimited } from "@lar/contracts/errors";
-import type { UserId } from "@lar/contracts/ids";
+} from "@lar-media/contracts/diagnostics";
+import { RateLimited } from "@lar-media/contracts/errors";
+import type { UserId } from "@lar-media/contracts/ids";
 import { Clock, Duration, Effect, Layer, Option, Schedule } from "effect";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 

@@ -2,7 +2,7 @@ import { NodeServices } from "@effect/platform-node";
 import { assert, describe, layer } from "@effect/vitest";
 import { Console, Context, Effect, FileSystem, Layer, Path, Result, Schema } from "effect";
 
-import { MediaFileId } from "@lar/contracts/ids";
+import { MediaFileId } from "@lar-media/contracts/ids";
 
 import * as DiskCache from "../disk-cache.ts";
 import { type MediaProbe, probeFile } from "../media/media-probe.ts";
@@ -380,11 +380,11 @@ interface Measurement {
 }
 
 class Measured extends Context.Service<Measured, Measurement>()(
-  "@lar/server/test/HlsTiming/Measured",
+  "@lar-media/server/test/HlsTiming/Measured",
 ) {}
 
 class Workspace extends Context.Service<Workspace, { readonly root: string }>()(
-  "@lar/server/test/HlsTiming/Workspace",
+  "@lar-media/server/test/HlsTiming/Workspace",
 ) {}
 
 const workspaceLayer = Layer.effect(
@@ -419,7 +419,7 @@ const toolsLayer = Layer.unwrap(
 class Sources extends Context.Service<
   Sources,
   { readonly file: (source: Source) => Effect.Effect<string> }
->()("@lar/server/test/HlsTiming/Sources") {}
+>()("@lar-media/server/test/HlsTiming/Sources") {}
 
 const generateSource = Effect.fn("HlsTiming.generateSource")(function* (source: Source) {
   const { root } = yield* Workspace;

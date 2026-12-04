@@ -1,8 +1,8 @@
-import { Button } from "@lar/ui/components/button";
-import { CodeInput } from "@lar/ui/components/code-input";
-import { Spinner } from "@lar/ui/components/spinner";
-import { FieldError } from "@lar/ui/components/text-field";
-import { cn } from "@lar/ui/lib/utils";
+import { Button } from "@lar-media/ui/components/button";
+import { CodeInput } from "@lar-media/ui/components/code-input";
+import { Spinner } from "@lar-media/ui/components/spinner";
+import { FieldError } from "@lar-media/ui/components/text-field";
+import { cn } from "@lar-media/ui/lib/utils";
 import { Match } from "effect";
 import { CircleAlertIcon } from "lucide-react";
 import type { FormEvent, ReactNode } from "react";

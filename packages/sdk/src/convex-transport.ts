@@ -1,11 +1,11 @@
-import type { FunctionPath } from "@lar/contracts/command";
+import type { FunctionPath } from "@lar-media/contracts/command";
 import {
   CommandFailure,
   commandError,
   Internal,
   NotFound,
   Unauthenticated,
-} from "@lar/contracts/errors";
+} from "@lar-media/contracts/errors";
 import { ConvexClient, ConvexHttpClient } from "convex/browser";
 import type { AuthTokenFetcher, ConnectionState as ClientConnectionState } from "convex/browser";
 import type { FunctionReference } from "convex/server";
@@ -187,7 +187,7 @@ export interface Interface {
 
 /** The connection to the core's Convex deployment. */
 export class ConvexTransport extends Context.Service<ConvexTransport, Interface>()(
-  "@lar/sdk/ConvexTransport",
+  "@lar-media/sdk/ConvexTransport",
 ) {}
 
 const HttpFailure = Schema.Struct({ code: Schema.String, message: Schema.String });

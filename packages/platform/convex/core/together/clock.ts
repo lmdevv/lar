@@ -299,7 +299,7 @@ const playEntry = async (
 /**
  * How long before the end of what a session plays, on its clock, its host's player may say it
  * ended. A player follows the clock within the follower's seek threshold (`DRIFT_THRESHOLDS.seekMs`
- * in `@lar/contracts`, 1.5 s): further off, it seeks back to the clock. So an engine that
+ * in `@lar-media/contracts`, 1.5 s): further off, it seeks back to the clock. So an engine that
  * finished a song earlier than this did not finish it where the session stands, as a device whose
  * clock jumped would, and the core refuses it; the host's player asks again at the end. Within it,
  * the core moves on at the end itself, never before (`ended`).

@@ -1,6 +1,6 @@
-import { Unauthenticated } from "@lar/contracts/errors";
-import { waitFor } from "@lar/mobile-core/link-wait";
-import type { LinkWait } from "@lar/mobile-core/link-wait";
+import { Unauthenticated } from "@lar-media/contracts/errors";
+import { waitFor } from "@lar-media/mobile-core/link-wait";
+import type { LinkWait } from "@lar-media/mobile-core/link-wait";
 import { Brand } from "effect";
 import { describe, expect, it } from "vitest";
 

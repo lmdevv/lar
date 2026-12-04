@@ -1,6 +1,6 @@
-import type { PathMapping, UnmatchedReason } from "@lar/contracts/models/migration";
-import type { CatalogFile } from "@lar/contracts/models/migration-service";
-import type { EpisodeId, MediaFileId, TitleId } from "@lar/contracts/ids";
+import type { PathMapping, UnmatchedReason } from "@lar-media/contracts/models/migration";
+import type { CatalogFile } from "@lar-media/contracts/models/migration-service";
+import type { EpisodeId, MediaFileId, TitleId } from "@lar-media/contracts/ids";
 import { Data } from "effect";
 
 import { isInside, normalizePath, toLocalPath } from "./paths.ts";

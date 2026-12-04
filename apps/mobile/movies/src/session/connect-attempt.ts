@@ -1,6 +1,10 @@
 import { useCallback, useRef, useState } from "react";
 
-import type { ConnectFailure, ConnectResult, ServerConnection } from "@lar/mobile-core/server";
+import type {
+  ConnectFailure,
+  ConnectResult,
+  ServerConnection,
+} from "@lar-media/mobile-core/server";
 
 import { useConnection } from "./connection";
 

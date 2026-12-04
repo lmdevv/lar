@@ -9,8 +9,8 @@ import { Buffer } from "node:buffer";
 import { createHash } from "node:crypto";
 import { basename, dirname } from "node:path";
 
-import type { KnownTrack, ScannedLyrics, ScannedTrack } from "@lar/contracts/models/music";
-import { MUSIC_FINGERPRINT_MAX } from "@lar/contracts/models/music";
+import type { KnownTrack, ScannedLyrics, ScannedTrack } from "@lar-media/contracts/models/music";
+import { MUSIC_FINGERPRINT_MAX } from "@lar-media/contracts/models/music";
 import { Cache, Effect, HashSet, Option, Ref, Schema, Stream } from "effect";
 
 import { saveArt } from "./art-store.ts";

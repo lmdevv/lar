@@ -5,10 +5,14 @@ import type {
   TitleCard,
   TitleId,
 } from "@/lib/catalog";
-import { usePlatform, usePlatformQuery } from "@lar/sdk/react";
-import { ContextMenu, ContextMenuItem, ContextMenuLinkItem } from "@lar/ui/components/context-menu";
-import { PlayGlyph } from "@lar/ui/components/icons";
-import { toastFailure } from "@lar/ui/lib/failure";
+import { usePlatform, usePlatformQuery } from "@lar-media/sdk/react";
+import {
+  ContextMenu,
+  ContextMenuItem,
+  ContextMenuLinkItem,
+} from "@lar-media/ui/components/context-menu";
+import { PlayGlyph } from "@lar-media/ui/components/icons";
+import { toastFailure } from "@lar-media/ui/lib/failure";
 import { Link } from "@tanstack/react-router";
 import { CheckIcon, CircleCheckIcon, InfoIcon, PlusIcon, RotateCcwIcon } from "lucide-react";
 import type { ReactNode } from "react";

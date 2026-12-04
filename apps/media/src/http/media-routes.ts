@@ -1,4 +1,4 @@
-import type { MediaFileId } from "@lar/contracts/ids";
+import type { MediaFileId } from "@lar-media/contracts/ids";
 import {
   type Container,
   FileResolverUnavailable,
@@ -13,7 +13,7 @@ import {
   StreamNotFound,
   TranscodeFailed,
   UnsupportedPlayback,
-} from "@lar/contracts/media-playback";
+} from "@lar-media/contracts/media-playback";
 import {
   Clock,
   Duration,

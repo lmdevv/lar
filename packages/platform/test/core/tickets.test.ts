@@ -1,10 +1,10 @@
-import { PERSONAL_TICKET_MAX_MS, SHAREABLE_BUCKET_MS } from "@lar/contracts/ticket";
+import { PERSONAL_TICKET_MAX_MS, SHAREABLE_BUCKET_MS } from "@lar-media/contracts/ticket";
 import type {
   SessionReader,
   TicketAdmission,
   TicketKeyRing,
   TicketRequest,
-} from "@lar/contracts/ticket";
+} from "@lar-media/contracts/ticket";
 import { Schema } from "effect";
 import { describe, expect, it } from "vitest";
 

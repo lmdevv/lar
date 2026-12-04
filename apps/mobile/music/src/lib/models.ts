@@ -2,7 +2,7 @@
  * The music app's records, as the core's commands answer them (`packages/commands` `music.*` and
  * `core.*`).
  */
-import type { PlatformSdk } from "@lar/sdk/promise";
+import type { PlatformSdk } from "@lar-media/sdk/promise";
 import { Brand } from "effect";
 
 type Music = PlatformSdk["music"];

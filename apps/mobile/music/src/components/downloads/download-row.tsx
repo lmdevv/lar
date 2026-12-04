@@ -1,5 +1,5 @@
 import type { DownloadTarget } from "@/downloads/sync/models";
-import { describeFailure } from "@lar/mobile-core/failure";
+import { describeFailure } from "@lar-media/mobile-core/failure";
 import * as Haptics from "expo-haptics";
 import { CircleArrowDown, CircleCheck, CircleMinus, RotateCw } from "lucide-react-native";
 

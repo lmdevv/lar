@@ -1,10 +1,10 @@
 import type { Episode, SeasonEpisode, TitleDetail } from "@/lib/catalog";
-import { allOfSeason, openingSeason, seasonPageArgs } from "@lar/contracts/opening-season";
-import { usePlatform } from "@lar/sdk/react";
-import { EpisodeRow } from "@lar/ui/components/media-card";
-import { ProgressBar } from "@lar/ui/components/progress-bar";
-import { useAllPages } from "@lar/ui/lib/pages";
-import { cn } from "@lar/ui/lib/utils";
+import { allOfSeason, openingSeason, seasonPageArgs } from "@lar-media/contracts/opening-season";
+import { usePlatform } from "@lar-media/sdk/react";
+import { EpisodeRow } from "@lar-media/ui/components/media-card";
+import { ProgressBar } from "@lar-media/ui/components/progress-bar";
+import { useAllPages } from "@lar-media/ui/lib/pages";
+import { cn } from "@lar-media/ui/lib/utils";
 import { Link } from "@tanstack/react-router";
 import { ChevronDownIcon } from "lucide-react";
 import { useState } from "react";

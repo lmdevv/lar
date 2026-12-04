@@ -7,7 +7,7 @@ import { ListRow } from "@/components/ui/list-row";
 import { NavHeader } from "@/components/ui/nav-header";
 import { Screen } from "@/components/ui/screen";
 import { TextField } from "@/components/ui/text-field";
-import { describeConnectFailure, discoverServer } from "@lar/mobile-core/server";
+import { describeConnectFailure, discoverServer } from "@lar-media/mobile-core/server";
 import { useConnectAttempt } from "@/session/connect-attempt";
 
 export default function Connect() {

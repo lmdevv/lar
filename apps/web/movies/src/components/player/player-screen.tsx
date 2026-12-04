@@ -1,30 +1,30 @@
-import { localOnly } from "@lar/contracts/cast";
-import { DRIFT_THRESHOLDS } from "@lar/contracts/clock";
-import type { FollowerPlayer } from "@lar/contracts/follower";
-import type { NegotiateResponse } from "@lar/contracts/media-playback";
-import { sessionSkip } from "@lar/contracts/session-next";
+import { localOnly } from "@lar-media/contracts/cast";
+import { DRIFT_THRESHOLDS } from "@lar-media/contracts/clock";
+import type { FollowerPlayer } from "@lar-media/contracts/follower";
+import type { NegotiateResponse } from "@lar-media/contracts/media-playback";
+import { sessionSkip } from "@lar-media/contracts/session-next";
 import {
   SLEEP_FADE_MS,
   formatSleepTimeLeft,
   sleepHoldsAutoplay,
   sleepPausesPlayback,
   sleepTimerRuns,
-} from "@lar/contracts/sleep-timer";
-import { Playback, Versions } from "@lar/sdk/effect";
-import { usePlatform, usePlatformQuery } from "@lar/sdk/react";
-import { ChapterPopover } from "@lar/ui/components/chapter-popover";
+} from "@lar-media/contracts/sleep-timer";
+import { Playback, Versions } from "@lar-media/sdk/effect";
+import { usePlatform, usePlatformQuery } from "@lar-media/sdk/react";
+import { ChapterPopover } from "@lar-media/ui/components/chapter-popover";
 import {
   EpisodesGlyph,
   PlayerButton,
   PlayerControls,
   TracksGlyph,
-} from "@lar/ui/components/player-controls";
-import { TrackPopover } from "@lar/ui/components/track-popover";
-import type { TrackOption } from "@lar/ui/components/track-popover";
-import { fixedValue, useLiveValue } from "@lar/ui/lib/live-value";
-import type { LiveValue } from "@lar/ui/lib/live-value";
-import { unlessYielding } from "@lar/ui/lib/focus-policy";
-import { cn } from "@lar/ui/lib/utils";
+} from "@lar-media/ui/components/player-controls";
+import { TrackPopover } from "@lar-media/ui/components/track-popover";
+import type { TrackOption } from "@lar-media/ui/components/track-popover";
+import { fixedValue, useLiveValue } from "@lar-media/ui/lib/live-value";
+import type { LiveValue } from "@lar-media/ui/lib/live-value";
+import { unlessYielding } from "@lar-media/ui/lib/focus-policy";
+import { cn } from "@lar-media/ui/lib/utils";
 import { useNavigate } from "@tanstack/react-router";
 import { Effect, Fiber, Stream } from "effect";
 import {

@@ -1,4 +1,8 @@
-import { DRIFT_WINDOW_SAMPLES, MAX_DRIFT_MS, PlayerObservation } from "@lar/contracts/diagnostics";
+import {
+  DRIFT_WINDOW_SAMPLES,
+  MAX_DRIFT_MS,
+  PlayerObservation,
+} from "@lar-media/contracts/diagnostics";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { DriftElement, DriftEvent, PresentedFrame } from "./drift";

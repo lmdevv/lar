@@ -1,7 +1,7 @@
 import type { TitleCard } from "@/lib/catalog";
-import { buttonVariants } from "@lar/ui/lib/button-variants";
-import { CalmState } from "@lar/ui/components/calm-state";
-import { cn } from "@lar/ui/lib/utils";
+import { buttonVariants } from "@lar-media/ui/lib/button-variants";
+import { CalmState } from "@lar-media/ui/components/calm-state";
+import { cn } from "@lar-media/ui/lib/utils";
 import { FolderPlusIcon, PlusIcon } from "lucide-react";
 
 import { ACCOUNT_LIBRARIES } from "@/lib/account-links";

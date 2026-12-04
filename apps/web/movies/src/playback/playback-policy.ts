@@ -1,5 +1,5 @@
-import type { CallError, PlaybackCallError } from "@lar/sdk/effect";
-import { Playback } from "@lar/sdk/effect";
+import type { CallError, PlaybackCallError } from "@lar-media/sdk/effect";
+import { Playback } from "@lar-media/sdk/effect";
 import { Data, Match } from "effect";
 
 import type { StreamFailure } from "./stream-attachment";

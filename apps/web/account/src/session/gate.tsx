@@ -1,4 +1,4 @@
-import { usePlatform, usePlatformQuery, usePlatformStatus } from "@lar/sdk/react";
+import { usePlatform, usePlatformQuery, usePlatformStatus } from "@lar-media/sdk/react";
 import { Navigate, Outlet, useRouterState } from "@tanstack/react-router";
 import { Brand, Match } from "effect";
 import type { ReactNode } from "react";
@@ -10,7 +10,7 @@ import { SignInScreen } from "@/screens/sign-in";
 import { TileLockScreen } from "@/screens/tile-lock";
 import { BlankPage, UnreachableScreen } from "@/screens/states";
 
-import { useIdentityRetry } from "@lar/ui/lib/session-identity";
+import { useIdentityRetry } from "@lar-media/ui/lib/session-identity";
 import { useDevice } from "./account";
 import { MeContext } from "./me";
 import { screenOf } from "./screen";

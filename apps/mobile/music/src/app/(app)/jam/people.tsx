@@ -1,7 +1,7 @@
-import { describeFailure } from "@lar/mobile-core/failure";
-import { MUSIC, shownName, useMusicSession } from "@lar/player/session-react";
-import type { JoinedSession } from "@lar/player/session-react";
-import { usePlatform } from "@lar/sdk/react";
+import { describeFailure } from "@lar-media/mobile-core/failure";
+import { MUSIC, shownName, useMusicSession } from "@lar-media/player/session-react";
+import type { JoinedSession } from "@lar-media/player/session-react";
+import { usePlatform } from "@lar-media/sdk/react";
 import { Users } from "lucide-react-native";
 import { useState } from "react";
 import { View } from "react-native";

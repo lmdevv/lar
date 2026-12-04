@@ -16,13 +16,13 @@ import {
 } from "effect";
 import { HttpClient, HttpClientRequest } from "effect/http";
 
-import type { LogRecord } from "@lar/contracts/diagnostics";
+import type { LogRecord } from "@lar-media/contracts/diagnostics";
 import {
   type ClientCapabilities,
   HealthResponse,
   NegotiateResponse,
   StreamId,
-} from "@lar/contracts/media-playback";
+} from "@lar-media/contracts/media-playback";
 
 import { writeFakeFfmpeg } from "../testing/fake-ffmpeg.ts";
 import { ffmpegAvailable } from "../testing/fixture-library.ts";

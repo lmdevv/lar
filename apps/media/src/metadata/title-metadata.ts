@@ -154,7 +154,7 @@ export interface Interface {
 
 /** The metadata resolver. */
 export class Service extends Context.Service<Service, Interface>()(
-  "@lar/server/MetadataResolver",
+  "@lar-media/server/MetadataResolver",
 ) {}
 
 const normaliseTitle = (title: string): string =>

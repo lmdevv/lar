@@ -1,17 +1,17 @@
 import { createHash, randomBytes } from "node:crypto";
 
-import { isReceiverCredential } from "@lar/contracts/cast";
-import { MediaFileId, PlaybackSessionId, UserId } from "@lar/contracts/ids";
-import { PlaybackSessionEnded, PlaybackTokenInvalid } from "@lar/contracts/media-playback";
-import { serverFunctions } from "@lar/contracts/server-functions";
-import type { SessionStatus } from "@lar/contracts/server-functions";
+import { isReceiverCredential } from "@lar-media/contracts/cast";
+import { MediaFileId, PlaybackSessionId, UserId } from "@lar-media/contracts/ids";
+import { PlaybackSessionEnded, PlaybackTokenInvalid } from "@lar-media/contracts/media-playback";
+import { serverFunctions } from "@lar-media/contracts/server-functions";
+import type { SessionStatus } from "@lar-media/contracts/server-functions";
 import {
   artworkTicketId,
   loadTicketKeyRing,
   TICKET_PARAM,
   ticketResourceKinds,
   toBase64Url,
-} from "@lar/contracts/ticket";
+} from "@lar-media/contracts/ticket";
 import type {
   SessionPrincipal,
   SessionState,
@@ -21,7 +21,7 @@ import type {
   TicketPurpose,
   TicketRefused,
   TicketResource,
-} from "@lar/contracts/ticket";
+} from "@lar-media/contracts/ticket";
 import {
   Clock,
   Context,

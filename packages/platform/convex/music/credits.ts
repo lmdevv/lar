@@ -4,7 +4,7 @@ import {
   creditParts,
   isCombined,
   staysWhole,
-} from "@lar/contracts/artist-credits";
+} from "@lar-media/contracts/artist-credits";
 import { v } from "convex/values";
 
 import { register } from "../../commands/music/credits";
