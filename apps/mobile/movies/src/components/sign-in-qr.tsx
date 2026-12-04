@@ -18,7 +18,8 @@ import { useServer } from "@/session/connection";
 type Made =
   | { readonly status: "making" }
   | { readonly status: "made"; readonly invite: MadeInvite }
-  | { readonly status: "failed"; readonly message: string };
+  /** `refused` when the core refused this session one, which a new code won't change. */
+  | { readonly status: "failed"; readonly message: string; readonly refused: boolean };
 
 /** Props for `SignInQr`. */
 export interface SignInQrProps {
@@ -27,6 +28,8 @@ export interface SignInQrProps {
   readonly username: string;
   /** The line for a session the core refuses a sign-in invite to (`Forbidden`). */
   readonly forbidden: string;
+  /** What to do with the code, shown above it. */
+  readonly hint?: string;
 }
 
 /**
@@ -43,6 +46,7 @@ function SignInQrRound({
   userId,
   username,
   forbidden,
+  hint,
   again,
 }: SignInQrProps & { readonly again: () => void }) {
   const { moviesUrl } = useServer();
@@ -60,9 +64,12 @@ function SignInQrRound({
         if (!stop.signal.aborted) setMade({ status: "made", invite });
       } catch (cause) {
         if (stop.signal.aborted) return;
+        const refused = isFailure(cause, "Forbidden");
+
         setMade({
           status: "failed",
-          message: isFailure(cause, "Forbidden") ? forbidden : describeFailure(cause),
+          message: refused ? forbidden : describeFailure(cause),
+          refused,
         });
       }
     })();
@@ -81,13 +88,22 @@ function SignInQrRound({
         icon={QrCode}
         title={made.status === "failed" ? "Can’t make a code" : "Code expired"}
         {...(made.status === "failed" ? { description: made.message } : {})}
-        actions={<Button label="New Code" onPress={again} />}
+        actions={
+          made.status === "failed" && made.refused ? null : (
+            <Button label="New Code" onPress={again} />
+          )
+        }
       />
     );
   }
 
   return (
     <View className="gap-4">
+      {hint === undefined ? null : (
+        <Text variant="subheading" className="mt-12">
+          {hint}
+        </Text>
+      )}
       <ScanCode value={made.invite.link} label={`Sign-in code for ${username}`} />
       <Text variant="secondary" tone="muted" className="text-center">
         {`${expiresInLine(made.invite.expiresAt, now)} · Works once`}
