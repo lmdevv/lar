@@ -1,1 +1,12 @@
 @import "@lar-media/ui/globals.css";
+
+/* Toasts sit above the phone tab bar, which shows below md, where the scan toast sits too. */
+:root {
+  --toast-bottom: 7rem;
+}
+
+@media (width >= 48rem) {
+  :root {
+    --toast-bottom: 2rem;
+  }
+}

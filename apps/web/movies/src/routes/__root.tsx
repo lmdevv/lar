@@ -71,7 +71,10 @@ function RootComponent() {
             <Outlet />
           </MoviesAccess>
         </HotkeysProvider>
-        <Toaster />
+        <Toaster
+          offset={{ bottom: "var(--toast-bottom)" }}
+          mobileOffset={{ bottom: "var(--toast-bottom)" }}
+        />
       </ThemeProvider>
       {import.meta.env.DEV ? <TanStackRouterDevtools position="bottom-left" /> : null}
     </>
