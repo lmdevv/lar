@@ -1,3 +1,5 @@
+import { Button } from "@lar-media/ui/components/button";
+import { SmartphoneIcon } from "lucide-react";
 import { useState } from "react";
 
 import { AuthPage, PageTitle } from "@/components/auth-page";
@@ -6,15 +8,19 @@ import { useAccountActions } from "@/session/account";
 import { AccountForm } from "./entry/account-form";
 import { useSubmission } from "./entry/submission";
 import type { Submission } from "./entry/submission";
+import { PhoneSignIn } from "./phone-sign-in";
 
 const LINES = { Unauthenticated: "Wrong username or password." } as const;
 
-/** Sign in with a username and password. */
+/** Sign in with a username and password, or with a phone that approves a code. */
 export function SignInScreen() {
   const { signIn } = useAccountActions();
   const { submission, submit, edit } = useSubmission(LINES);
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
+  const [withPhone, setWithPhone] = useState(false);
+
+  if (withPhone) return <PhoneSignIn onPassword={() => setWithPhone(false)} />;
 
   return (
     <SignInView
@@ -32,6 +38,7 @@ export function SignInScreen() {
       onSubmit={() =>
         void submit(() => signIn({ kind: "password", username: username.trim(), password }))
       }
+      onPhone={() => setWithPhone(true)}
     />
   );
 }
@@ -44,6 +51,7 @@ export function SignInView({
   onUsernameChange,
   onPasswordChange,
   onSubmit,
+  onPhone,
 }: {
   readonly username: string;
   readonly password: string;
@@ -51,6 +59,8 @@ export function SignInView({
   readonly onUsernameChange: (username: string) => void;
   readonly onPasswordChange: (password: string) => void;
   readonly onSubmit: () => void;
+  /** Switches to signing in with a phone that approves a code. */
+  readonly onPhone: () => void;
 }) {
   return (
     <AuthPage>
@@ -65,6 +75,16 @@ export function SignInView({
         onPasswordChange={onPasswordChange}
         onSubmit={onSubmit}
       />
+      <Button
+        variant="subtle"
+        size="lg"
+        className="w-full"
+        disabled={submission.kind === "submitting"}
+        onClick={onPhone}
+      >
+        <SmartphoneIcon strokeWidth={2} aria-hidden />
+        Sign in with a phone
+      </Button>
     </AuthPage>
   );
 }

@@ -26,7 +26,7 @@ const expectMoviesHome = async (tab: Page, username: string): Promise<void> => {
 const expectSignedOut = async (tab: Page): Promise<void> => {
   await expect(tab).toHaveURL(/\/$/u);
   await expect(tab.getByLabel("Username")).toBeVisible();
-  await expect(tab.getByRole("button", { name: "Sign in" })).toBeVisible();
+  await expect(tab.getByRole("button", { name: "Sign in", exact: true })).toBeVisible();
 };
 
 test("one sign-in at / opens /movies signed in in every tab, and a sign-out there signs them all out", async ({

@@ -80,7 +80,7 @@ test("switching person signs the first out on the core, then signs the next in",
   await asOwnClient(page);
   await page.getByLabel("Username").fill(second.username);
   await page.getByLabel("Password", { exact: true }).fill(second.password);
-  await page.getByRole("button", { name: "Sign in" }).click();
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
 
   await home(page, second);
   await expect.poll(() => rememberedWorks(page, stack, "first")).toBe(false);
@@ -128,9 +128,9 @@ test("two tabs signing in at once leave only the session the core bound last, an
 
   try {
     await Promise.all([fillIn(page, later), fillIn(other, sooner)]);
-    await page.getByRole("button", { name: "Sign in" }).click();
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
     await held;
-    await other.getByRole("button", { name: "Sign in" }).click();
+    await other.getByRole("button", { name: "Sign in", exact: true }).click();
     await home(other, sooner);
     await rememberSession(other, "sooner");
 
@@ -375,7 +375,7 @@ test("a CLI link signs in, then approves its code on the same page", async ({ pa
     await asOwnClient(page);
     await page.getByLabel("Username").fill(person.username);
     await page.getByLabel("Password", { exact: true }).fill(person.password);
-    await page.getByRole("button", { name: "Sign in" }).click();
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
 
     await expect(page).toHaveURL(/\/device\?code=/u);
     await page.getByRole("button", { name: "Approve" }).click();
@@ -385,6 +385,70 @@ test("a CLI link signs in, then approves its code on the same page", async ({ pa
     expect((await device.core.auth.sessions.current()).username).toBe(person.username);
   } finally {
     await device.dispose();
+  }
+});
+
+/** Starts signing `page` in with a phone and returns the code it shows. */
+const showPhoneCode = async (page: Page): Promise<string> => {
+  await asOwnClient(page);
+  await page.goto("/");
+  await page.getByRole("button", { name: "Sign in with a phone" }).click();
+  await expect(page.getByRole("img", { name: "Code to scan with your phone" })).toBeVisible();
+
+  return (await page.getByText(/^[A-Z0-9]{4}-[A-Z0-9]{4}$/u).textContent()) ?? "";
+};
+
+test("signing in with a phone shows a code, and the browser signs in once a phone approves it", async ({
+  page,
+  browser,
+}) => {
+  if (stack === null) return;
+
+  const person = await createPerson(stack, "mina");
+  const userCode = await showPhoneCode(page);
+  const phone = await browser.newPage();
+
+  try {
+    await signIn(phone, person);
+    await expect(phone.getByRole("heading", { name: `Hi, ${person.username}.` })).toBeVisible();
+    await phone.goto(`/device?code=${userCode}`);
+    await phone.getByRole("button", { name: "Approve" }).click();
+    await expect(phone.getByRole("heading", { name: /is signed in\.$/u })).toBeVisible();
+
+    // The browser asks the server every five seconds.
+    await expect(page.getByRole("heading", { name: `Hi, ${person.username}.` })).toBeVisible({
+      timeout: 20_000,
+    });
+  } finally {
+    await phone.close();
+  }
+});
+
+test("a phone that denies the code leaves the browser signed out, with a new code to get", async ({
+  page,
+  browser,
+}) => {
+  if (stack === null) return;
+
+  const person = await createPerson(stack, "noor");
+  const userCode = await showPhoneCode(page);
+  const phone = await browser.newPage();
+
+  try {
+    await signIn(phone, person);
+    await expect(phone.getByRole("heading", { name: `Hi, ${person.username}.` })).toBeVisible();
+    await phone.goto(`/device?code=${userCode}`);
+    await phone.getByRole("button", { name: "Deny" }).click();
+
+    await expect(page.getByRole("heading", { name: "Sign-in denied." })).toBeVisible({
+      timeout: 20_000,
+    });
+    await page.getByRole("button", { name: "Get a new code" }).click();
+    await expect(page.getByText(/^[A-Z0-9]{4}-[A-Z0-9]{4}$/u)).not.toHaveText(userCode);
+    await page.getByRole("button", { name: "Use a password instead" }).click();
+    await expect(page.getByLabel("Username")).toBeVisible();
+  } finally {
+    await phone.close();
   }
 });
 

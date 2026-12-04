@@ -107,5 +107,5 @@ export const signIn = async (page: Page, person: Person): Promise<void> => {
   await page.goto("/");
   await page.getByLabel("Username").fill(person.username);
   await page.getByLabel("Password", { exact: true }).fill(person.password);
-  await page.getByRole("button", { name: "Sign in" }).click();
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
 };

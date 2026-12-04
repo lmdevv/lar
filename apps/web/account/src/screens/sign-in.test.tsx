@@ -15,6 +15,7 @@ const page = (submission: Submission): string =>
       onUsernameChange={noop}
       onPasswordChange={noop}
       onSubmit={noop}
+      onPhone={noop}
     />,
   );
 
@@ -30,6 +31,11 @@ describe("SignInView", () => {
 
   it("disables submit while signing in", () => {
     expect(isDisabled(page({ kind: "submitting" }), "Sign in")).toBe(true);
+  });
+
+  it("offers to sign in with a phone instead, but not while a password sign-in runs", () => {
+    expect(isDisabled(page({ kind: "idle" }), "Sign in with a phone")).toBe(false);
+    expect(isDisabled(page({ kind: "submitting" }), "Sign in with a phone")).toBe(true);
   });
 
   it("shows a failure under the fields", () => {

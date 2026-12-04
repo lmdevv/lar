@@ -68,12 +68,26 @@ export function AccountProvider({
 const returnsToStartAfterSignIn = (pathname: string): boolean =>
   pathname === "/" || pathname === "/invite" || pathname === "/reset";
 
-/** A password sign-in, a first owner, a join or sign-in invite, or a reset link. */
+/** The code a phone approves to sign this browser in, and when the server stops taking it. */
+export interface PhoneCode {
+  readonly userCode: string;
+  readonly expiresAt: number;
+}
+
+/**
+ * A password sign-in, a first owner, a join or sign-in invite, a reset link, or a device code that
+ * a signed-in phone approves: `onCode` hears the code to show, and `signal` stops the wait.
+ */
 type SignIn =
   | { readonly kind: "password"; readonly username: string; readonly password: string }
   | { readonly kind: "setUpOwner"; readonly username: string; readonly password: string }
   | ({ readonly kind: "invite" } & PlatformInvite)
-  | { readonly kind: "reset"; readonly code: string; readonly password: string };
+  | { readonly kind: "reset"; readonly code: string; readonly password: string }
+  | {
+      readonly kind: "phone";
+      readonly signal: AbortSignal;
+      readonly onCode: (code: PhoneCode) => void;
+    };
 
 /** The sign-in worked, but this browser is a shared device, which opens tiles instead. */
 export class SharedDeviceError extends Error {
@@ -106,6 +120,13 @@ const signInWith = (opener: PlatformSdk): ((signIn: SignIn) => Promise<void>) =>
       setUpOwner: (owner) => opener.session.setUpOwner(owner),
       invite: (invite) => opener.session.acceptInvite(invite),
       reset: (reset) => opener.session.resetPassword(reset),
+      phone: async ({ signal, onCode }) => {
+        const pending = await opener.session.startDeviceSignIn(deviceName());
+
+        signal.throwIfAborted();
+        onCode({ userCode: pending.userCode, expiresAt: pending.expiresAt });
+        await pending.complete({ signal });
+      },
     }),
   );
 
@@ -150,6 +171,9 @@ export const useAccountActions = (): AccountActions => {
           .catch((cause: unknown) => {
             throw Predicate.isTagged(cause, "Conflict") ? new SharedDeviceError() : cause;
           });
+
+        // A phone sign-in left after its approval keeps nothing; the session it opened ends.
+        if (signIn.kind === "phone") signIn.signal.throwIfAborted();
 
         return {
           deviceId: joined.deviceId,
