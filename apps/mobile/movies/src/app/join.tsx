@@ -4,8 +4,10 @@ import { usePlatform, usePlatformQuery } from "@lar-media/sdk/react";
 import { Link } from "lucide-react-native";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import type { ComponentRef } from "react";
+import { View } from "react-native";
 import type { TextInput } from "react-native";
 
+import { PersonAvatar } from "@/components/profile-avatar";
 import { Button } from "@/components/ui/button";
 import { CalmState } from "@/components/ui/calm-state";
 import { NavHeader } from "@/components/ui/nav-header";
@@ -13,7 +15,9 @@ import { Screen } from "@/components/ui/screen";
 import { Text } from "@/components/ui/text";
 import { TextField } from "@/components/ui/text-field";
 import { passwordProblem } from "@/lib/account";
+import { expiresInLine } from "@/lib/device-code";
 import { displayHost } from "@/lib/local-network";
+import { useSecondClock } from "@/lib/use-second-clock";
 import { useConnection, useServer } from "@/session/connection";
 import { usePendingInvite } from "@/session/pending-invite";
 import { useSignIn } from "@/session/sign-in";
@@ -30,7 +34,7 @@ function EndedInvite({ title }: { readonly title: string }) {
         placement="top"
         icon={Link}
         title={title}
-        description="Ask the owner for a new invite."
+        description="Ask for a new invite."
         actions={
           <Button
             label="Connect to Server"
@@ -47,7 +51,8 @@ function EndedInvite({ title }: { readonly title: string }) {
 
 /**
  * A sign-in invite: one button that signs in as the person it names, pressed already when the
- * person signed in before agreed to switch to them.
+ * person signed in before agreed to switch to them. It counts down to the invite's end, and an
+ * invite that ran out, or that was used or revoked meanwhile, shows as expired.
  */
 function SignInWithInvite({
   code,
@@ -59,7 +64,9 @@ function SignInWithInvite({
   const signIn = useSignIn();
   const { setInvite, switching } = usePendingInvite();
   const server = useServer();
+  const now = useSecondClock(true);
   const [error, setError] = useState<string | null>(null);
+  const [refused, setRefused] = useState(false);
   const [busy, setBusy] = useState(false);
 
   const submit = async () => {
@@ -72,7 +79,9 @@ function SignInWithInvite({
       await signIn.acceptInvite({ code });
       setInvite(null);
     } catch (cause) {
-      setError(describeFailure(cause));
+      if (isFailure(cause, "Expired")) setRefused(true);
+      else setError(describeFailure(cause));
+
       setBusy(false);
     }
   };
@@ -83,11 +92,19 @@ function SignInWithInvite({
     if (switching) submitAtOnce();
   }, [switching]);
 
+  if (refused || (!busy && now >= invite.expiresAt)) return <EndedInvite title="Invite expired" />;
+
   return (
     <Screen readable header={<NavHeader title="Sign In" onBack={() => setInvite(null)} />}>
-      <Text variant="title" className="mt-12">
-        {`${invite.invitedBy} sent you a sign-in link for\n${displayHost(server.mediaUrl)}.`}
-      </Text>
+      <View className="mt-12 items-center gap-3">
+        <PersonAvatar name={invite.username} />
+        <Text variant="title" numberOfLines={1}>
+          {invite.username}
+        </Text>
+        <Text variant="secondary" tone="muted">
+          {`${displayHost(server.mediaUrl)} · ${expiresInLine(invite.expiresAt, now)}`}
+        </Text>
+      </View>
       {error === null ? null : (
         <Text variant="meta" tone="danger" accessibilityLiveRegion="polite">
           {error}

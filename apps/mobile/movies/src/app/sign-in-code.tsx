@@ -11,6 +11,7 @@ import { NavHeader } from "@/components/ui/nav-header";
 import { Screen } from "@/components/ui/screen";
 import { Text } from "@/components/ui/text";
 import { approvalAddress, codeGroups, expiresInLine, spokenCode } from "@/lib/device-code";
+import { useSecondClock } from "@/lib/use-second-clock";
 import { useServer } from "@/session/connection";
 import { useSignIn } from "@/session/sign-in";
 
@@ -24,19 +25,6 @@ type Attempt =
     }
   | { readonly kind: "expired" }
   | { readonly kind: "failed"; readonly message: string };
-
-const useSecondClock = (active: boolean): number => {
-  const [now, setNow] = useState(Date.now);
-
-  useEffect(() => {
-    if (!active) return undefined;
-    const timer = setInterval(() => setNow(Date.now()), 1000);
-
-    return () => clearInterval(timer);
-  }, [active]);
-
-  return now;
-};
 
 /** Where a signed-in person approves a code: the account client's device page on the server. */
 const DEVICE_PATH = "/device";
