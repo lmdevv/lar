@@ -4,8 +4,9 @@
   2026-11-07 with one sign-in session per browser (D52), 2026-11-09 with what the iOS keychain
   holds (D48, D59), 2026-11-10 with the movies client on the web as built (D52, D57, D62),
   2026-11-11 with the movies iOS app as built (D12, D48, D51, D56, D59, D62, D64),
-  2026-11-14 with the music client on the web as built (D36, D38, D52, D57, D62, D63), and
-  2026-11-14 with the music iOS app as built (D36, D40, D48, D59, D62, D64). `legacy/music`,
+  2026-11-14 with the music client on the web as built (D36, D38, D52, D57, D62, D63),
+  2026-11-14 with the music iOS app as built (D36, D40, D48, D59, D62, D64), and 2026-12-04 with
+  onboarding by QR code on the web (D52). `legacy/music`,
   whose files it cites, was deleted 2026-11-15; read them at `bd7462a7`.
 - Decisions: D12, D36, D38, D39, D40, D48, D51, D52, D56, D57, D59, D62, D63, D64
 
@@ -218,6 +219,33 @@ An invite is `/invite#mi_<id>.<secret>`, and a reset link is `/reset#mr_<id>.<se
   every run, a check reads `test-results`, which is what CI uploads, traces included. It fails the
   run and deletes any file that holds a core secret, a JWT, a Convex Auth refresh token, or one of
   the passwords the tests make.
+- On an iPhone or iPad, the invite page also links to the invite in the Movies and Music apps:
+  `movies://invite?server=<server>&code=<code>` and `music://invite/<code>?server=<server>`, the
+  shapes the apps' link parsers read. Opening one hands the code to the app, so it reaches no
+  request line either.
+
+### Onboarding by QR code (amended 2026-12-04)
+
+A phone joins by scanning a QR code off a screen that already holds a sign-in. Every QR code is a
+link the account client already has, drawn with `@lar-media/ui`'s `QrCode` as black on white in
+both themes, since some phone cameras read no light-on-dark code.
+
+- **Links shown once.** An invite, a reset link, and a sign-in invite (ADR 0003) each show their QR
+  code beside the copy field. An admin makes a person's sign-in invite from Admin, Users, for the
+  same people they may send a reset link. Anyone makes one for themselves from You, Devices with
+  `Add a device`; a session that holds fewer scopes than its person is refused, and the page asks
+  for a password sign-in.
+- **The server's address.** Admin, Server shows the address the household connects to as a QR
+  code, so a phone that scans it opens the server and the apps connect to it.
+- **Switching person.** A browser holds one session (D52), so accepting an invite signs out whoever
+  is signed in. The invite page says so before anything happens: `Sign in as bo? This signs Alice
+  out of this browser.` It waits to show until it knows who is signed in. A person who opens their
+  own sign-in invite signs in again without the question.
+- **Signing in with a phone.** For a laptop or a TV, the sign-in page starts a device sign-in, shows
+  its code and `<origin>/device?code=<code>` as a QR code, and keeps the session once a signed-in
+  phone approves the code, on `/device` or in the movies app's scanner. The session is kept as any
+  other sign-in: the browser enrolls its device, then `keepSession`. Leaving the page or asking for a
+  new code stops the wait, and a denied or expired code offers a new one.
 
 ### Rejected
 

@@ -419,7 +419,7 @@ test("app errors reach the server's log while signed in, never while signed out"
 
   await stranger.goto(moviesPath());
   await expect(stranger).toHaveURL(/\/$/u);
-  await expect(stranger.getByRole("button", { name: "Sign in" })).toBeVisible();
+  await expect(stranger.getByRole("button", { name: "Sign in", exact: true })).toBeVisible();
   await stranger.evaluate((message) => {
     void Promise.reject(new Error(message));
   }, `signed-out-${run}`);

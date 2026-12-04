@@ -1,10 +1,11 @@
-import { cn } from "@/lib/utils";
+import { cn } from "@lar-media/ui/lib/utils";
 import { useMemo } from "react";
 import { encode } from "uqr";
 
 /**
- * A QR code for `value`, drawn as SVG in the text color so it follows the theme. Encoded with
- * `uqr` (MIT), with medium error correction so a phone camera reads it off a screen.
+ * A QR code for `value`, drawn as SVG: black squares on white in either theme, since some phone
+ * cameras read no light-on-dark code. Encoded with `uqr` (MIT), with medium error correction and
+ * a two-square margin so a camera reads it off a screen.
  */
 export function QrCode({
   value,
@@ -30,7 +31,7 @@ export function QrCode({
       role="img"
       aria-label={label}
       viewBox={`0 0 ${size} ${size}`}
-      className={cn("rounded-md bg-bg text-text [shape-rendering:crispEdges]", className)}
+      className={cn("bg-white text-black [shape-rendering:crispEdges]", className)}
     >
       <path d={cells} fill="currentColor" />
     </svg>

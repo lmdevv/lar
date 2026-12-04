@@ -618,7 +618,7 @@ async function drive({ base, account, music }, network, launchArgs) {
       const section = page.getByRole("region", { name: "Invite someone" });
       await section.getByLabel("Role").selectOption(options["invite-role"] ?? "member");
       await section.getByRole("button", { name: "Create invite link" }).click();
-      const field = section.getByLabel("Invite link");
+      const field = section.getByLabel("Invite link", { exact: true });
       await field.waitFor({ timeout: timeout(options) });
       const link = (await field.innerText()).trim();
       const code = new URL(link).hash.slice(1);

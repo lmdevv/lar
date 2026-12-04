@@ -32,9 +32,14 @@ export const linkStateOf = <Found,>(lookup: Lookup<Found>): LinkState<Found> =>
     }),
   );
 
-/** The day a link stops working, such as `Nov 12`. */
-const formatDay = (epochMs: number): string =>
-  new Date(epochMs).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+/**
+ * When a link stops working: the day, such as `Nov 12`, for a link that lasts days, or the time,
+ * such as `3:15 PM`, for one that lasts minutes.
+ */
+const formatExpiry = (epochMs: number, at: "day" | "time"): string =>
+  at === "day"
+    ? new Date(epochMs).toLocaleDateString(undefined, { month: "short", day: "numeric" })
+    : new Date(epochMs).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
 
 /** A one-time link that no longer works: its title, what to do, and a way to sign in. */
 export function EndedLink({ title, next }: { readonly title: string; readonly next: string }) {
@@ -75,25 +80,33 @@ export interface LinkForm {
 }
 
 /**
- * An open invite or reset link: who it is from or for, with the day it stops working in mono, the
- * title, and its form.
+ * An open invite or reset link: who it is from or for, with when it stops working in mono, the
+ * title, what signing in here ends, its form, and anything after it.
  */
 export function OpenLink({
   heading,
   facts,
   expiresAt,
+  expiry = "day",
   title,
+  lede,
   fields,
   submitLabel,
   form,
+  children,
 }: {
   readonly heading: ReactNode;
   readonly facts: string;
   readonly expiresAt: number;
+  /** Shows the day the link stops working, or the time for a link that lasts minutes. */
+  readonly expiry?: "day" | "time";
   readonly title: string;
+  /** A line under the title, such as who signing in here signs out. */
+  readonly lede?: string | undefined;
   readonly fields: AccountFields;
   readonly submitLabel: string;
   readonly form: LinkForm;
+  readonly children?: ReactNode;
 }) {
   return (
     <AuthPage>
@@ -101,12 +114,14 @@ export function OpenLink({
         <div className="flex min-w-0 flex-col gap-0.5">
           <p className="text-body/5 font-semibold text-text">{heading}</p>
           <p className="truncate font-mono text-caption/caption text-text-muted">
-            {facts} · expires {formatDay(expiresAt)}
+            {facts} · expires {formatExpiry(expiresAt, expiry)}
           </p>
         </div>
         <PageTitle>{title}</PageTitle>
+        {lede === undefined ? null : <Lede>{lede}</Lede>}
       </div>
       <AccountForm fields={fields} submitLabel={submitLabel} {...form} />
+      {children}
     </AuthPage>
   );
 }

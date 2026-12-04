@@ -116,9 +116,10 @@ export interface PendingDeviceSignIn {
   readonly expiresAt: number;
   /**
    * Waits until the server approves, denies, or expires the code, then signs this client in.
-   * Rejects with `DeviceSignInRefused` once the code is denied or expired.
+   * Rejects with `DeviceSignInRefused` once the code is denied or expired. Aborting `signal` stops
+   * the wait, which then rejects and signs nothing in.
    */
-  readonly complete: () => Promise<void>;
+  readonly complete: (options?: { readonly signal?: AbortSignal }) => Promise<void>;
 }
 
 type Stop = () => Promise<void>;
@@ -393,7 +394,7 @@ export const createPlatform = (options: PlatformOptions): PlatformSdk => {
         return {
           userCode: pending.userCode,
           expiresAt: pending.expiresAt,
-          complete: () => changingSession(runtime.runPromise(pending.complete)),
+          complete: (wait) => changingSession(runtime.runPromise(pending.complete, wait)),
         };
       },
       signInAsGuest: ({ code, name }) => {

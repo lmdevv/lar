@@ -3,6 +3,7 @@ import { Button } from "@lar-media/ui/components/button";
 import { Skeleton } from "@lar-media/ui/components/skeleton";
 import { TextField } from "@lar-media/ui/components/text-field";
 import { Match } from "effect";
+import { QrCodeIcon } from "lucide-react";
 import { useState } from "react";
 import type { ReactNode } from "react";
 
@@ -58,6 +59,16 @@ interface MadeLink {
   readonly url: string;
   readonly expiresAt: number;
 }
+
+/** A link made for one person: a reset link, or a sign-in link that a phone opens by its QR code. */
+interface PersonLink extends MadeLink {
+  readonly kind: "reset" | "signIn";
+}
+
+const PERSON_LINK_LABELS: Readonly<Record<PersonLink["kind"], string>> = {
+  reset: "Reset link",
+  signIn: "Sign-in link",
+};
 
 /** Users: everyone with their role, each person's settings, and invites. */
 export function UsersScreen() {
@@ -161,6 +172,7 @@ type UserAction =
   | "role"
   | "handOver"
   | "reset"
+  | "signIn"
   | "lock"
   | "unlock"
   | "list"
@@ -235,7 +247,7 @@ function PanelActions({
   const platform = usePlatform();
   const me = useMe();
   const actions = useActions<UserAction>();
-  const [reset, setReset] = useState<MadeLink | null>(null);
+  const [link, setLink] = useState<PersonLink | null>(null);
   const [confirm, setConfirm] = useState<Confirm | null>(null);
   const { userId, username } = user;
   const tiles = platform.core.devices.tiles;
@@ -250,14 +262,17 @@ function PanelActions({
     if (done !== undefined) setConfirm(null);
   };
 
-  const makeReset = async (): Promise<void> => {
-    const made = await actions.run("reset", () =>
-      platform.core.accounts.resetLinks.create({ userId }),
+  const makeLink = async (kind: PersonLink["kind"]): Promise<void> => {
+    const made = await actions.run(kind, () =>
+      kind === "reset"
+        ? platform.core.accounts.resetLinks.create({ userId })
+        : platform.core.accounts.invites.createSignIn({ userId }),
     );
 
     if (made !== undefined) {
-      setReset({
-        url: secretLink(location.origin, "/reset", made.code),
+      setLink({
+        kind,
+        url: secretLink(location.origin, kind === "reset" ? "/reset" : "/invite", made.code),
         expiresAt: made.expiresAt,
       });
     }
@@ -279,7 +294,7 @@ function PanelActions({
       self={user.userId === me.userId}
       viewerIsOwner={me.role === "owner"}
       running={actions.running}
-      reset={reset}
+      link={link}
       confirm={confirm}
       limits={limits}
       renderLimitsForm={renderLimitsForm}
@@ -292,8 +307,8 @@ function PanelActions({
         )
       }
       onHandOver={() => void handOver()}
-      onReset={() => void makeReset()}
-      onResetDone={() => setReset(null)}
+      onLink={(kind) => void makeLink(kind)}
+      onLinkDone={() => setLink(null)}
       onLock={(locked) =>
         void actions.run(
           locked ? "lock" : "unlock",
@@ -321,23 +336,23 @@ export interface UserPanelViewProps {
   readonly self: boolean;
   readonly viewerIsOwner: boolean;
   readonly running: UserAction | null;
-  readonly reset: MadeLink | null;
+  readonly link: PersonLink | null;
   readonly confirm: Confirm | null;
   readonly limits: LimitsState;
   readonly renderLimitsForm: (saved: Restrictions | null) => ReactNode;
   readonly onConfirm: (confirm: Confirm | null) => void;
   readonly onRole: (role: AssignableRole) => void;
   readonly onHandOver: () => void;
-  readonly onReset: () => void;
-  readonly onResetDone: () => void;
+  readonly onLink: (kind: PersonLink["kind"]) => void;
+  readonly onLinkDone: () => void;
   readonly onLock: (locked: boolean) => void;
   readonly onListed: (listed: boolean) => void;
   readonly onGuests: (allowed: boolean) => void;
 }
 
 /**
- * One person's settings: role and ownership, a password reset link, kid limits, their tile on
- * shared devices, and guest links. The core does not say whether a tile lock is on, whether a kid
+ * One person's settings: role and ownership, a sign-in or password reset link, kid limits, their
+ * tile on shared devices, and guest links. The core does not say whether a tile lock is on, whether a kid
  * is listed, or whether a member may make guest links, so each is a pair of actions.
  */
 export function UserPanelView({
@@ -345,15 +360,15 @@ export function UserPanelView({
   self,
   viewerIsOwner,
   running,
-  reset,
+  link,
   confirm,
   limits,
   renderLimitsForm,
   onConfirm,
   onRole,
   onHandOver,
-  onReset,
-  onResetDone,
+  onLink,
+  onLinkDone,
   onLock,
   onListed,
   onGuests,
@@ -415,19 +430,23 @@ export function UserPanelView({
         </Part>
       ) : null}
       {changeable ? (
-        <Part title="Password">
-          {reset === null ? (
-            <div>
-              <Button variant="raised" size="xs" disabled={busy} onClick={onReset}>
+        <Part title="Sign-in">
+          {link === null ? (
+            <div className="flex flex-wrap gap-2">
+              <Button variant="raised" size="xs" disabled={busy} onClick={() => onLink("signIn")}>
+                <QrCodeIcon strokeWidth={2} aria-hidden />
+                Make a sign-in link
+              </Button>
+              <Button variant="ghost" size="xs" disabled={busy} onClick={() => onLink("reset")}>
                 Make a reset link
               </Button>
             </div>
           ) : (
             <OnceLink
-              label="Reset link"
-              url={reset.url}
-              expiresAt={reset.expiresAt}
-              onDone={onResetDone}
+              label={PERSON_LINK_LABELS[link.kind]}
+              url={link.url}
+              expiresAt={link.expiresAt}
+              onDone={onLinkDone}
             />
           )}
         </Part>

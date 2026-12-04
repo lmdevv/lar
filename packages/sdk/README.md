@@ -89,7 +89,8 @@ const ServerName = () => {
   (a join invite's code with a username and password, or a sign-in invite's code alone),
   `resetPassword`, `openTile`, and `exchangeGrant`. `startDeviceSignIn(clientName)` starts a device sign-in: show its `userCode`,
   then `complete` waits until a signed-in session approves it, or fails with
-  `DeviceSignInRefused`. Tokens refresh by themselves through the session engine in `Auth`.
+  `DeviceSignInRefused`; in Promise code, `complete({ signal })` stops waiting once the signal
+  aborts. Tokens refresh by themselves through the session engine in `Auth`.
 - Clients that store their session under one key share one sign-in, as the web clients on one
   origin do (`lar.session` by default). Pass the same `storage` object on every render. Browser
   tabs share a `SharedStore` from `openIndexedDb` instead of a store each tab owns.

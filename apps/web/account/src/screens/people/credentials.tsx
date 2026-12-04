@@ -7,9 +7,10 @@ import { Skeleton } from "@lar-media/ui/components/skeleton";
 import { TextField } from "@lar-media/ui/components/text-field";
 import { useAllPages, usePages } from "@lar-media/ui/lib/pages";
 import type { Paged } from "@lar-media/ui/lib/pages";
-import { PlusIcon } from "lucide-react";
+import { PlusIcon, QrCodeIcon } from "lucide-react";
 import { useState } from "react";
 import type { FormEvent } from "react";
+import { toast } from "sonner";
 
 import { useActions } from "@/components/admin/action";
 import {
@@ -18,6 +19,7 @@ import {
   ListSkeleton,
   Muted,
   Notice,
+  OnceLink,
   PagedList,
   Section,
   SelectField,
@@ -25,6 +27,8 @@ import {
   pageArgs,
 } from "@/components/admin/parts";
 import type { Choice } from "@/components/admin/parts";
+import { describeFailure, isFailure } from "@lar-media/ui/lib/failure";
+import { secretLink } from "@/session/link-secret";
 import { useMe } from "@/session/me";
 
 type Result<Method> = Method extends (...args: never) => Promise<infer A> ? A : never;
@@ -129,19 +133,63 @@ export const keyFacts = (key: KeyRow, now: number): string =>
     keyPrefix(key),
   ].join(" · ");
 
-/** Devices: the person's signed-in browsers, apps, and devices, each signed out from here. */
+/**
+ * Adding a device by a sign-in link to oneself: nothing yet, the link being made, the link with its
+ * QR code, or a refusal because this session holds fewer scopes than the person, as one a code
+ * signed in.
+ */
+export type AddDevice =
+  | { readonly kind: "idle" }
+  | { readonly kind: "making" }
+  | { readonly kind: "made"; readonly url: string; readonly expiresAt: number }
+  | { readonly kind: "needsPassword" };
+
+const NOT_ADDING: AddDevice = { kind: "idle" };
+
+/**
+ * Devices: the person's signed-in browsers, apps, and devices, each signed out from here, and a
+ * sign-in link with its QR code that adds another.
+ */
 export function DevicesScreen() {
   const platform = usePlatform();
+  const me = useMe();
 
   // Every page: API keys' sessions are read and left out, so a page can come back empty.
   const sessions = useAllPages(platform.core.auth.sessions.list, pageArgs);
 
   const actions = useActions<"end">();
   const [ending, setEnding] = useState<SessionRow["sessionId"] | null>(null);
+  const [adding, setAdding] = useState<AddDevice>(NOT_ADDING);
+
+  const add = async (): Promise<void> => {
+    setAdding({ kind: "making" });
+
+    try {
+      const made = await platform.core.accounts.invites.createSignIn({ userId: me.userId });
+
+      setAdding({
+        kind: "made",
+        url: secretLink(location.origin, "/invite", made.code),
+        expiresAt: made.expiresAt,
+      });
+    } catch (cause) {
+      if (isFailure(cause, "Forbidden")) {
+        setAdding({ kind: "needsPassword" });
+
+        return;
+      }
+
+      setAdding(NOT_ADDING);
+      toast.error(describeFailure(cause));
+    }
+  };
 
   return (
     <DevicesView
       sessions={sessions}
+      adding={adding}
+      onAdd={() => void add()}
+      onAddDone={() => setAdding(NOT_ADDING)}
       ending={ending}
       running={actions.running !== null}
       onAsk={setEnding}
@@ -170,15 +218,21 @@ export function DevicesSkeleton() {
   );
 }
 
-/** The session list; the one being signed out asks first. */
+/** Add a device and its sign-in link, then the session list; the one being signed out asks first. */
 export function DevicesView({
   sessions,
+  adding,
+  onAdd,
+  onAddDone,
   ending,
   running,
   onAsk,
   onEnd,
 }: {
   readonly sessions: Paged<SessionRow>;
+  readonly adding: AddDevice;
+  readonly onAdd: () => void;
+  readonly onAddDone: () => void;
   readonly ending: SessionRow["sessionId"] | null;
   readonly running: boolean;
   readonly onAsk: (sessionId: SessionRow["sessionId"] | null) => void;
@@ -186,7 +240,28 @@ export function DevicesView({
 }) {
   return (
     <>
-      <PageHeader title="Devices" />
+      <PageHeader
+        title="Devices"
+        actions={
+          adding.kind === "made" ? undefined : (
+            <Button variant="raised" size="xs" disabled={adding.kind === "making"} onClick={onAdd}>
+              <QrCodeIcon strokeWidth={2} aria-hidden />
+              Add a device
+            </Button>
+          )
+        }
+      />
+      {adding.kind === "made" ? (
+        <OnceLink
+          label="Sign-in link"
+          url={adding.url}
+          expiresAt={adding.expiresAt}
+          onDone={onAddDone}
+        />
+      ) : null}
+      {adding.kind === "needsPassword" ? (
+        <Notice>Sign in with your password to add a device.</Notice>
+      ) : null}
       <PagedList
         label="Signed-in devices"
         list={sessions}

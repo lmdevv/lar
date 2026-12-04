@@ -102,7 +102,7 @@ describe("UserPanelView", () => {
     self: false,
     viewerIsOwner: false,
     running: null,
-    reset: null,
+    link: null,
     confirm: null,
     limits: { kind: "ready", saved: null },
     renderLimitsForm: (saved) => (
@@ -111,8 +111,8 @@ describe("UserPanelView", () => {
     onConfirm: noop,
     onRole: noop,
     onHandOver: noop,
-    onReset: noop,
-    onResetDone: noop,
+    onLink: noop,
+    onLinkDone: noop,
     onLock: noop,
     onListed: noop,
     onGuests: noop,
@@ -122,7 +122,7 @@ describe("UserPanelView", () => {
     const adult = textOf(<UserPanelView {...props} />);
 
     expect(adult).toContain("Make admin");
-    expect(adult).toContain("Make a reset link");
+    expect(adult).toContain("Make a sign-in link Make a reset link");
     expect(adult).toContain("limits form, none saved");
     expect(adult).toContain("Require a tile lock");
     expect(adult).toContain("Allow guest links");
@@ -196,18 +196,42 @@ describe("UserPanelView", () => {
     const text = textOf(<UserPanelView {...props} user={ada} limits={{ kind: "notMember" }} />);
 
     expect(text).not.toContain("Role");
+    expect(text).not.toContain("Make a sign-in link");
     expect(text).not.toContain("Make a reset link");
     expect(text).toContain("Require a tile lock");
   });
 
-  it("shows a reset link once with Copy", () => {
-    const text = textOf(
-      <UserPanelView {...props} reset={{ url: "https://media.test/reset#abc", expiresAt: 0 }} />,
+  it("shows a reset link once with Copy and as a QR code", () => {
+    const view = (
+      <UserPanelView
+        {...props}
+        link={{ kind: "reset", url: "https://media.test/reset#abc", expiresAt: 0 }}
+      />
     );
 
+    const text = textOf(view);
+
+    expect(renderToStaticMarkup(view)).toMatch(
+      /<svg role="img" aria-label="Reset link as a QR code"/u,
+    );
     expect(text).toContain("Reset link https://media.test/reset#abc Copy");
     expect(text).toContain("It shows only this once.");
     expect(text).not.toContain("Make a reset link");
+  });
+
+  it("shows a sign-in link once as a QR code, in place of both buttons", () => {
+    const view = (
+      <UserPanelView
+        {...props}
+        link={{ kind: "signIn", url: "https://media.test/invite#mi_abc", expiresAt: 0 }}
+      />
+    );
+
+    expect(renderToStaticMarkup(view)).toMatch(
+      /<svg role="img" aria-label="Sign-in link as a QR code"/u,
+    );
+    expect(textOf(view)).toContain("Sign-in link https://media.test/invite#mi_abc Copy");
+    expect(textOf(view)).not.toContain("Make a sign-in link");
   });
 
   it("asks before stopping someone's guest links", () => {
@@ -221,6 +245,9 @@ describe("UserPanelView", () => {
 
     expect(markup).toMatch(/<button[^>]*disabled=""[^>]*>Require a tile lock<\/button>/u);
     expect(markup).toMatch(/<button[^>]*disabled=""[^>]*>Make a reset link<\/button>/u);
+    expect(markup).toMatch(
+      /<button[^>]*disabled=""[^>]*><svg[^>]*>.*?<\/svg>Make a sign-in link</u,
+    );
   });
 });
 
@@ -237,6 +264,7 @@ describe("AddSomeoneView", () => {
     const markup = addSomeone({ url: "https://media.test/invite#xyz", expiresAt: 0 });
 
     expect(markup).toContain("https://media.test/invite#xyz");
+    expect(markup).toMatch(/<svg role="img" aria-label="Invite link as a QR code"/u);
     expect(markup).not.toContain("Create invite link");
   });
 });
