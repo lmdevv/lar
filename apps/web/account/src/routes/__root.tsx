@@ -1,5 +1,6 @@
 import { Toaster } from "@lar-media/ui/components/sonner";
 import { useFocusPolicy } from "@lar-media/ui/lib/focus-policy";
+import { useReleaseOffer } from "@lar-media/ui/lib/server-release";
 import { HeadContent, createRootRouteWithContext } from "@tanstack/react-router";
 
 import { PLATFORM_URL, SIGN_IN_URL } from "@/env";
@@ -45,6 +46,7 @@ function RootComponent() {
   const { store, platform } = Route.useRouteContext();
 
   useFocusPolicy();
+  useReleaseOffer(platform);
 
   return (
     <>

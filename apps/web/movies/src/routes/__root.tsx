@@ -1,6 +1,7 @@
 import type { PlatformSdk } from "@lar-media/sdk/promise";
 import { Toaster } from "@lar-media/ui/components/sonner";
 import { shortcutOptions, useFocusPolicy } from "@lar-media/ui/lib/focus-policy";
+import { useReleaseOffer } from "@lar-media/ui/lib/server-release";
 import { HotkeysProvider } from "@tanstack/react-hotkeys";
 import type { HotkeysProviderOptions } from "@tanstack/react-hotkeys";
 import { HeadContent, Outlet, createRootRouteWithContext } from "@tanstack/react-router";
@@ -48,7 +49,10 @@ const SHORTCUTS: HotkeysProviderOptions = {
 };
 
 function RootComponent() {
+  const { platform } = Route.useRouteContext();
+
   useFocusPolicy();
+  useReleaseOffer(platform);
 
   return (
     <>

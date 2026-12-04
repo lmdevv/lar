@@ -5,8 +5,9 @@ const toasterTheme = (theme: string | undefined): "light" | "dark" | "system" =>
   theme === "light" || theme === "dark" ? theme : "system";
 
 /**
- * Toasts as a dark pill with inverse text and an accent action ("Undo"). Errors
- * carry a danger dot and their message, so they never rely on color alone.
+ * Toasts as a dark pill with inverse text and an accent action ("Undo"), and a close button last
+ * for a toast that stays until dismissed. Errors carry a danger dot and their message, so they
+ * never rely on color alone.
  */
 export function Toaster() {
   const { theme } = useTheme();
@@ -26,6 +27,8 @@ export function Toaster() {
           description: "text-sm/xs text-text-inverse/(--opacity-muted)",
           actionButton: "shrink-0 cursor-pointer font-semibold text-accent",
           cancelButton: "shrink-0 cursor-pointer text-text-inverse/(--opacity-muted)",
+          closeButton:
+            "order-last flex size-6 shrink-0 cursor-pointer items-center justify-center text-text-inverse/(--opacity-muted)",
           icon: "shrink-0 [&_svg]:size-4",
           error: "[&_[data-icon]]:text-danger",
           success: "[&_[data-icon]]:text-success",

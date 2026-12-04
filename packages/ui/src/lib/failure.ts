@@ -1,6 +1,8 @@
 import { Predicate } from "effect";
 import { toast } from "sonner";
 
+import { serverReleaseDiffers } from "./server-release";
+
 /** The tag of an expected command failure, such as `Unauthenticated` or `Expired`. */
 export type FailureTag =
   | "Unauthenticated"
@@ -16,10 +18,17 @@ export type FailureTag =
 export const isFailure = (cause: unknown, tag: FailureTag): boolean =>
   Predicate.isTagged(cause, tag);
 
-/** The line to show for any failure of a command or sign-in. */
+/**
+ * The line to show for any failure of a command or sign-in. An answer the page couldn't read while
+ * the server runs another release asks for a reload, which loads the build the server serves.
+ */
 export const describeFailure = (cause: unknown): string => {
   if (Predicate.isTagged(cause, "TransportError")) {
     return "Can't reach the server. Check the connection and try again.";
+  }
+
+  if (Predicate.isTagged(cause, "ProtocolError") && serverReleaseDiffers()) {
+    return "Lar was updated. Reload this page.";
   }
 
   if (

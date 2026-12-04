@@ -1,5 +1,6 @@
 import { usePlatform, usePlatformQuery } from "@lar-media/sdk/react";
 import { Button } from "@lar-media/ui/components/button";
+import { ReleaseLine } from "@lar-media/ui/components/release-line";
 import { TopBar, TopBarLink } from "@lar-media/ui/components/top-bar";
 import { Link } from "@tanstack/react-router";
 import type { LinkProps } from "@tanstack/react-router";
@@ -221,6 +222,7 @@ export function SettingsFrame({ children }: { readonly children: ReactNode }) {
                 ))}
               </>
             ) : null}
+            <ReleaseLine className="h-9 shrink-0 text-micro/3.5 max-md:px-2.5 md:mt-5" />
           </nav>
           {children}
         </div>

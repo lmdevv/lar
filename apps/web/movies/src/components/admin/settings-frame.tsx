@@ -1,4 +1,5 @@
 import { Eyebrow } from "@lar-media/ui/components/page-header";
+import { ReleaseLine } from "@lar-media/ui/components/release-line";
 import { cn } from "@lar-media/ui/lib/utils";
 import { Link } from "@tanstack/react-router";
 import type { LinkProps } from "@tanstack/react-router";
@@ -59,6 +60,7 @@ function SettingsNav({ className }: { readonly className?: string }) {
           ))}
         </>
       )}
+      <ReleaseLine className="h-8 shrink-0 px-2.5 text-micro/3.5 md:mt-6" />
     </nav>
   );
 }

@@ -5,6 +5,7 @@
 @source "../components/guest-links-form.tsx";
 @source "../components/guest-unavailable.tsx";
 @source "../components/keys.tsx";
+@source "../components/release-line.tsx";
 
 @custom-variant dark (&:is(.dark *));
 
