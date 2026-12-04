@@ -20,6 +20,10 @@
 //            Lock, and the bundle ids dev.lmdevv.movies and dev.lmdevv.music, which become
 //            dev.lmdevv.lar.movies and dev.lmdevv.lar.music
 //   settings every environment setting and build argument named MEDIA_* becomes LAR_*
+//   install  how people install it: the image ghcr.io/lmdevv/media becomes ghcr.io/lmdevv/lar, the
+//            repository lmdevv/media becomes lmdevv/lar, and the Compose project, service, and
+//            volumes, the image's user, and the NixOS module, its package, units, user, and
+//            folders take lar names
 //
 // After a run, `pnpm install` rewrites pnpm-lock.yaml from the package files, and `pnpm fmt`
 // rewraps the lines the new names made shorter or longer. The script never writes the lockfile, and
@@ -261,11 +265,141 @@ const stages: ReadonlyMap<string, Stage> = new Map([
       ],
     },
   ],
+  [
+    "install",
+    {
+      moves: [],
+      rules: [
+        // The image and the repository. The demo libraries' images keep the names they were
+        // published under, ghcr.io/lmdevv/media-demo-library among them.
+        { pattern: /ghcr\.io\/lmdevv\/media(?![\w-])/gu, replacement: "ghcr.io/lmdevv/lar" },
+        {
+          pattern: /(github\.com[/:]|github:)lmdevv\/media(?![\w-])/gu,
+          replacement: "$1lmdevv/lar",
+        },
+        { pattern: /the repository `media`/gu, replacement: "the repository `lar`" },
+        { pattern: /\bcd media(?=-\d|[\s/]|$)/gmu, replacement: "cd lar" },
+        { pattern: /(?<=lmdevv\/lar )media-(?=\d)/gu, replacement: "lar-" },
+        {
+          pattern: /`media\/\$\{packageJson\.version\}/gu,
+          replacement: "`lar/${packageJson.version}",
+          file: "apps/media/src/music/lyrics/lrclib-client.ts",
+        },
+        // The image's user, which keeps uid 1000 so a volume's files keep their owner, and its
+        // runtime folder. The media service's own names stay: its s6 service and bundle (media,
+        // /app/media), its state (/data/server/media), its key, and its settings (media.env).
+        { pattern: /\bmedia:media\b/gu, replacement: "lar:lar" },
+        {
+          pattern:
+            /(?<=--re[ug]id=|\s-[og] |-user |-group |id -[gu] |--gid (?:1000 |"\$pgid" )?|nologin |-f1\)" )media(?![\w-])/gu,
+          replacement: "lar",
+          // Only in the image and the scripts that run commands in it.
+          except: /^(?!deploy\/image\/|scripts\/stack-e2e\.sh$)/u,
+        },
+        { pattern: /\bthe media user\b/gu, replacement: "the lar user" },
+        {
+          pattern: /exec -u movies media /gu,
+          replacement: "exec -u lar lar ",
+          file: "docs/homelab.md",
+        },
+        // Both installs' runtime folders: the image's /run/media and the module's /run/media-*.
+        { pattern: /\/run\/media(?![\w.])/gu, replacement: "/run/lar" },
+        // The Compose project, its service, in the files that define it and the commands that name
+        // it, and its volumes.
+        {
+          pattern: /^name: media$/gmu,
+          replacement: "name: lar",
+          file: "deploy/compose/compose.yaml",
+        },
+        { pattern: /^([ \t]+)media:$/gmu, replacement: "$1lar:" },
+        {
+          pattern:
+            /(?<=\bcompose\b[^\n|;#`]*?\b(?:exec|logs|restart|ps|stop|start|kill|cp)\b[^\n|;#`]*? )media(?=[\s:"'`)]|$)/gmu,
+          replacement: "lar",
+        },
+        { pattern: /(?<=# )media(?= turns \(healthy\))/gu, replacement: "lar" },
+        {
+          pattern: /(?<=the project )`media`|`media`(?= (?:service|container|image)\b)/gu,
+          replacement: "`lar`",
+        },
+        { pattern: /(?<=\b(?:the|one) )`media`$/gmu, replacement: "`lar`" },
+        { pattern: /\bCOMPOSE_PROJECT_NAME=media-/gu, replacement: "COMPOSE_PROJECT_NAME=lar-" },
+        { pattern: /\bmedia_(?=media-(?:data|transcode)\b|<name>)/gu, replacement: "lar_" },
+        {
+          pattern: /(?:(?<![\w/.-])|(?<=_))media-(data|transcode)(?![\w-])/gu,
+          replacement: "lar-$1",
+        },
+        // The images and projects the packaged-stack test and CI build and run.
+        { pattern: /\bmedia:ci\b/gu, replacement: "lar:ci" },
+        { pattern: /\bmedia-e2e\b/gu, replacement: "lar-e2e" },
+        {
+          pattern: /(?<=image=")media:(?=\$\{project\})/gu,
+          replacement: "lar:",
+          file: "scripts/stack-e2e.sh",
+        },
+        // The packaged-stack test's check that the service state is the image user's, by name.
+        {
+          pattern: /(?<=== ")media(?= \$PUID)/gu,
+          replacement: "lar",
+          file: "scripts/stack-e2e.sh",
+        },
+        // The NixOS module, the flake's names for it and for the server package, and a host's
+        // flake input.
+        { pattern: /\bservices\.media(?![\w-])/gu, replacement: "services.lar" },
+        { pattern: /\bnixosModules\.media(?![\w-])/gu, replacement: "nixosModules.lar" },
+        { pattern: /\binputs\.media(?=\.)/gu, replacement: "inputs.lar" },
+        { pattern: /\bnix flake update media\b/gu, replacement: "nix flake update lar" },
+        { pattern: /(?<=`)media\.(?=nixosModules\.|packages\.)/gu, replacement: "lar." },
+        { pattern: /\bpkgs\.media(?![\w-])/gu, replacement: "pkgs.lar" },
+        {
+          pattern: /(?<=packages\.(?:''\$\{[^}]*\}|\$\{[^}]*\}|<system>)\.)media(?![\w-])/gu,
+          replacement: "lar",
+        },
+        { pattern: /(?<=\.#|lmdevv\/lar#)media(?![\w-])/gu, replacement: "lar" },
+        {
+          pattern:
+            /^([ \t]+)media = (?=(?:pkgs|final)\.callPackage \.\/nix\/package\.nix|import \.\/nix\/module\.nix|\{$)/gmu,
+          replacement: "$1lar = ",
+          file: "flake.nix",
+        },
+        {
+          pattern: /(?<=inherit |then |default = |cli = )media(?=;| )/gu,
+          replacement: "lar",
+          file: "flake.nix",
+        },
+        { pattern: /pname = "media";/gu, replacement: 'pname = "lar";', file: "nix/package.nix" },
+        { pattern: /name = "media";/gu, replacement: 'name = "lar";', file: "nix/vm-test.nix" },
+        {
+          pattern: /\brelease\.media\b/gu,
+          replacement: "release.lar",
+          file: "docs/fresh-install.md",
+        },
+        { pattern: /(?<=\$out\/lib\/|\}\/lib\/)media(?![\w-])/gu, replacement: "lar" },
+        // The module's units, user and group, container, and commands, and the package's binaries.
+        // The TypeScript modules named for the media server, such as the SDK's media-server.ts,
+        // keep their names, as do imports from other media servers.
+        {
+          pattern:
+            /(?<![\w@])media-(?=(?:server(?! imports?\b)|proxy|core-convex|core-configure|configure-(?:account|movies|music))(?!\w))/gu,
+          replacement: "lar-",
+          except: /^(?:apps\/(?!docs\/|cli\/skills\/)|packages\/)/u,
+        },
+        { pattern: /(?<=\$out\/bin\/)media-/gu, replacement: "lar-" },
+        { pattern: /(?<=\/)media-convex-entry\.sh\b/gu, replacement: "lar-convex-entry.sh" },
+        { pattern: /\bmedia-fonts\.conf\b/gu, replacement: "lar-fonts.conf" },
+        { pattern: /\bmedia-(?=(?:home-)?module(?:-overlaps)?-check\b)/gu, replacement: "lar-" },
+        { pattern: /\/var\/(lib|cache)\/media(?!\w)/gu, replacement: "/var/$1/lar" },
+        { pattern: /\bhas a media name\b/gu, replacement: "has a lar name" },
+        { pattern: /\bhas a `media` name\b/gu, replacement: "has a `lar` name" },
+      ],
+    },
+  ],
 ]);
 
 /**
- * Files no stage rewrites: this script and its test, which spell out the old names, and the
- * decision records that chose the [media] names, which their amendments bring up to date.
+ * Files no stage rewrites: this script and its test, which spell out the old names, the decision
+ * records that chose the [media] names, which their amendments bring up to date, and the step that
+ * copies an upgraded Compose install's data out of its old volume.
  */
 const kept: ReadonlySet<string> = new Set([
   "scripts/rename-to-lar.ts",
@@ -273,7 +407,44 @@ const kept: ReadonlySet<string> = new Set([
   "docs/decisions/0001-one-repo-named-media.md",
   "docs/decisions/0021-one-cli-and-one-agent-skill.md",
   "docs/decisions/0029-the-nixos-module-uses-media-names-beside-the-old-installs.md",
+  "deploy/compose/copy-media-data.sh",
 ]);
+
+/**
+ * Sections of a file no stage rewrites, each from its heading to the next heading of the same level
+ * or above outside a code block: the upgrade steps, which name what an install had before.
+ */
+const keptSections: ReadonlyArray<{ readonly file: string; readonly heading: string }> = [
+  { file: "docs/operations.md", heading: "### From 0.11 or earlier" },
+];
+
+/** The indexes of the lines of the file at `path` that are in a kept section. */
+const keptLines = (path: string, lines: ReadonlyArray<string>): ReadonlySet<number> => {
+  const indexes = new Set<number>();
+
+  for (const { heading } of keptSections.filter((section) => section.file === path)) {
+    const start = lines.indexOf(heading);
+
+    if (start === -1) throw new Error(`rename-to-lar: ${path} has no heading "${heading}" to keep`);
+
+    const level = heading.indexOf(" ");
+    let fenced = false;
+
+    for (let index = start; index < lines.length; index += 1) {
+      const line = lines[index] ?? "";
+
+      if (line.startsWith("```")) fenced = !fenced;
+
+      const hashes = fenced ? -1 : (/^#+ /u.exec(line)?.[0].length ?? -1);
+
+      if (index > start && hashes !== -1 && hashes - 1 <= level) break;
+
+      indexes.add(index);
+    }
+  }
+
+  return indexes;
+};
 
 const LOCKFILE = "pnpm-lock.yaml";
 
@@ -312,7 +483,7 @@ const destination = (path: string): string =>
   );
 
 /** `text`, from the file at `path`, with every rule for that file applied in order. */
-const renamed = (path: string, text: string): string => {
+const rewrite = (path: string, text: string): string => {
   let result = text;
 
   for (const rule of rules) {
@@ -322,6 +493,31 @@ const renamed = (path: string, text: string): string => {
   }
 
   return result;
+};
+
+/** `text`, from the file at `path`, rewritten outside its kept sections. */
+const renamed = (path: string, text: string): string => {
+  const lines = text.split("\n");
+  const keptIndexes = keptLines(path, lines);
+
+  if (keptIndexes.size === 0) return rewrite(path, text);
+
+  // Runs of lines that are all in a kept section or all outside one.
+  const runs = lines.reduce<Array<{ readonly kept: boolean; readonly lines: Array<string> }>>(
+    (result, line, index) => {
+      const last = result.at(-1);
+
+      if (last?.kept === keptIndexes.has(index)) last.lines.push(line);
+      else result.push({ kept: keptIndexes.has(index), lines: [line] });
+
+      return result;
+    },
+    [],
+  );
+
+  return runs
+    .map((run) => (run.kept ? run.lines.join("\n") : rewrite(path, run.lines.join("\n"))))
+    .join("\n");
 };
 
 /** Whether a file or a symlink is at `path`. */
@@ -340,14 +536,16 @@ const textOf = (path: string): string | undefined => {
 };
 
 /** Each line of the file a run would change, as `path:line: text`; `to` is where it moves. */
-const stale = (path: string, to: string, text: string): ReadonlyArray<string> =>
-  text
-    .split("\n")
-    .flatMap((line, index) =>
-      renamed(to, line) === line
-        ? []
-        : [`${path}:${String(index + 1)}: ${Buffer.from(line, "latin1").toString("utf8")}`],
-    );
+const stale = (path: string, to: string, text: string): ReadonlyArray<string> => {
+  const lines = text.split("\n");
+  const keptIndexes = keptLines(to, lines);
+
+  return lines.flatMap((line, index) =>
+    keptIndexes.has(index) || rewrite(to, line) === line
+      ? []
+      : [`${path}:${String(index + 1)}: ${Buffer.from(line, "latin1").toString("utf8")}`],
+  );
+};
 
 process.chdir(fileURLToPath(new URL("..", import.meta.url)));
 

@@ -37,6 +37,8 @@ interface Fixture {
   readonly clients: string;
   /** After the `scope`, `cli`, `clients`, and `settings` stages. */
   readonly settings: string;
+  /** After every stage. */
+  readonly install: string;
 }
 
 /** A fixture file; a stage that leaves it alone needs no text of its own. */
@@ -48,10 +50,12 @@ const fixture = (file: {
   readonly cli?: string;
   readonly clients?: string;
   readonly settings?: string;
+  readonly install?: string;
 }): Fixture => {
   const scope = file.scope ?? file.before;
   const cli = file.cli ?? scope;
   const clients = file.clients ?? cli;
+  const settings = file.settings ?? clients;
 
   return {
     path: file.path,
@@ -60,7 +64,8 @@ const fixture = (file: {
     scope,
     cli,
     clients,
-    settings: file.settings ?? clients,
+    settings,
+    install: file.install ?? settings,
   };
 };
 
@@ -167,6 +172,15 @@ const files: ReadonlyArray<Fixture> = [
       "The image \\`ghcr.io/lmdevv/media:$version\\` and \\`github:lmdevv/media\\` include the \\`lar\\` CLI.",
       "",
     ].join("\n"),
+    install: [
+      'pnpm --filter @lmdevv/lar pack --pack-destination "$RUNNER_TEMP"',
+      'npm publish "$RUNNER_TEMP/lmdevv-lar-$version.tgz" --provenance',
+      "BINARY: apps/cli/dist/sea/lar-${{ matrix.target }}",
+      'cd "$RUNNER_TEMP/dist" && sha256sum lar-* | tee SHA256SUMS',
+      '"$BINARY" --help | grep -q "Usage: lar"',
+      "The image \\`ghcr.io/lmdevv/lar:$version\\` and \\`github:lmdevv/lar\\` include the \\`lar\\` CLI.",
+      "",
+    ].join("\n"),
   },
   {
     path: "README.md",
@@ -189,6 +203,18 @@ const files: ReadonlyArray<Fixture> = [
       "curl -fLO https://github.com/lmdevv/media/releases/latest/download/lar-linux-x64",
       "mkdir -p ~/.local/bin && install -m 755 lar-linux-x64 ~/.local/bin/lar",
       "`homeManagerModules.lar` with `programs.lar`, beside `services.media`.",
+      "Logins stay in `~/.config/lar`; `lar --help` lists `lar <group>` and `lar logs`.",
+      "The media service, Intel's media driver, registry `media` commands, and media commands stay.",
+      "Agents follow [apps/cli/skills/lar/SKILL.md](apps/cli/skills/lar/SKILL.md).",
+      "",
+    ].join("\n"),
+    install: [
+      "`lar` runs everything the app can. In the image: `docker compose exec lar lar auth login`.",
+      "`docker compose exec lar lar` runs as root; `docker compose logs lar` shows the service.",
+      "npm install -g @lmdevv/lar, or `lar-<os>-<arch>` (`lar-darwin-arm64` on a Mac):",
+      "curl -fLO https://github.com/lmdevv/lar/releases/latest/download/lar-linux-x64",
+      "mkdir -p ~/.local/bin && install -m 755 lar-linux-x64 ~/.local/bin/lar",
+      "`homeManagerModules.lar` with `programs.lar`, beside `services.lar`.",
       "Logins stay in `~/.config/lar`; `lar --help` lists `lar <group>` and `lar logs`.",
       "The media service, Intel's media driver, registry `media` commands, and media commands stay.",
       "Agents follow [apps/cli/skills/lar/SKILL.md](apps/cli/skills/lar/SKILL.md).",
@@ -305,6 +331,7 @@ const files: ReadonlyArray<Fixture> = [
     cliPath: "deploy/image/lar-cli.sh",
     before: '# `docker compose exec media media ...`\nexec node /app/cli/media.mjs "$@"\n',
     cli: '# `docker compose exec media lar ...`\nexec node /app/cli/lar.mjs "$@"\n',
+    install: '# `docker compose exec lar lar ...`\nexec node /app/cli/lar.mjs "$@"\n',
   },
   {
     path: "nix/cli.nix",
@@ -325,7 +352,22 @@ const files: ReadonlyArray<Fixture> = [
   },
   {
     path: "nix/package.nix",
-    before: 'makeWrapper ${lib.getExe nodejs} $out/bin/media-server \\\nmainProgram = "media";\n',
+    before: [
+      'pname = "media";',
+      "lib=$out/lib/media",
+      "cp -r apps/media/dist $lib/media/dist",
+      "makeWrapper ${lib.getExe nodejs} $out/bin/media-server \\",
+      'mainProgram = "media";',
+      "",
+    ].join("\n"),
+    install: [
+      'pname = "lar";',
+      "lib=$out/lib/lar",
+      "cp -r apps/media/dist $lib/media/dist",
+      "makeWrapper ${lib.getExe nodejs} $out/bin/lar-server \\",
+      'mainProgram = "media";',
+      "",
+    ].join("\n"),
   },
   {
     path: "flake.nix",
@@ -337,6 +379,11 @@ const files: ReadonlyArray<Fixture> = [
       "};",
       "services.media.enable = true;",
       "programs.media.enable = false;",
+      "          media = pkgs.callPackage ./nix/package.nix { };",
+      "        // nixpkgs.lib.optionalAttrs isLinux { inherit media; }",
+      "        media = import ./nix/module.nix;",
+      "        default = self.nixosModules.media;",
+      "          package = self.packages.${pkgs.stdenv.hostPlatform.system}.media;",
       "",
     ].join("\n"),
     cli: [
@@ -347,6 +394,26 @@ const files: ReadonlyArray<Fixture> = [
       "};",
       "services.media.enable = true;",
       "programs.lar.enable = false;",
+      "          media = pkgs.callPackage ./nix/package.nix { };",
+      "        // nixpkgs.lib.optionalAttrs isLinux { inherit media; }",
+      "        media = import ./nix/module.nix;",
+      "        default = self.nixosModules.media;",
+      "          package = self.packages.${pkgs.stdenv.hostPlatform.system}.media;",
+      "",
+    ].join("\n"),
+    install: [
+      "nixosModules.lar = import ./nix/module.nix;",
+      "homeManagerModules = {",
+      "  lar = ./nix/home-module.nix;",
+      "  default = self.homeManagerModules.lar;",
+      "};",
+      "services.lar.enable = true;",
+      "programs.lar.enable = false;",
+      "          lar = pkgs.callPackage ./nix/package.nix { };",
+      "        // nixpkgs.lib.optionalAttrs isLinux { inherit lar; }",
+      "        lar = import ./nix/module.nix;",
+      "        default = self.nixosModules.lar;",
+      "          package = self.packages.${pkgs.stdenv.hostPlatform.system}.lar;",
       "",
     ].join("\n"),
   },
@@ -356,12 +423,33 @@ const files: ReadonlyArray<Fixture> = [
       `check "the CLI reports the version" '[[ "$(in_media media --version)" == "$release" ]]'`,
       "in_media find /data/server/config/media/sessions -type f",
       "docker compose exec -u movies media vainfo",
+      'project="${PROJECT:-media-e2e}"',
+      'in_media() { compose exec -T media "$@"; }',
+      "compose logs --no-color --tail 120 media >&2 || true",
+      "  'in_media setpriv --reuid=media --regid=media --init-groups ffmpeg -hide_banner'",
+      `  '[[ "$(in_media stat -c "%U %u %a" /data/server/media)" == "media $PUID 700" ]]'`,
       "",
     ].join("\n"),
     cli: [
       `check "the CLI reports the version" '[[ "$(in_media lar --version)" == "$release" ]]'`,
       "in_media find /data/server/config/lar/sessions -type f",
       "docker compose exec -u movies media vainfo",
+      'project="${PROJECT:-media-e2e}"',
+      'in_media() { compose exec -T media "$@"; }',
+      "compose logs --no-color --tail 120 media >&2 || true",
+      "  'in_media setpriv --reuid=media --regid=media --init-groups ffmpeg -hide_banner'",
+      `  '[[ "$(in_media stat -c "%U %u %a" /data/server/media)" == "media $PUID 700" ]]'`,
+      "",
+    ].join("\n"),
+    install: [
+      `check "the CLI reports the version" '[[ "$(in_media lar --version)" == "$release" ]]'`,
+      "in_media find /data/server/config/lar/sessions -type f",
+      "docker compose exec -u movies lar vainfo",
+      'project="${PROJECT:-lar-e2e}"',
+      'in_media() { compose exec -T lar "$@"; }',
+      "compose logs --no-color --tail 120 lar >&2 || true",
+      "  'in_media setpriv --reuid=lar --regid=lar --init-groups ffmpeg -hide_banner'",
+      `  '[[ "$(in_media stat -c "%U %u %a" /data/server/media)" == "lar $PUID 700" ]]'`,
       "",
     ].join("\n"),
   },
@@ -433,6 +521,12 @@ const files: ReadonlyArray<Fixture> = [
       "    image: ${MEDIA_IMAGE:-ghcr.io/lmdevv/media:latest}",
       "      MEDIA_BASE_URL: ${MEDIA_BASE_URL:-http://localhost:8080}",
       '      - "${MEDIA_BIND:-127.0.0.1}:${MEDIA_PORT:-8080}:8080"',
+      "name: media",
+      "  media:",
+      "      - media-data:/data",
+      "      - ${LAR_LIBRARY:-./library}:/media/library:ro",
+      "      - { type: image, source: ghcr.io/lmdevv/media-demo-library:v2, target: /media/demo }",
+      "  media-data:",
       "",
     ].join("\n"),
     settings: [
@@ -440,6 +534,25 @@ const files: ReadonlyArray<Fixture> = [
       "    image: ${LAR_IMAGE:-ghcr.io/lmdevv/media:latest}",
       "      LAR_BASE_URL: ${LAR_BASE_URL:-http://localhost:8080}",
       '      - "${LAR_BIND:-127.0.0.1}:${LAR_PORT:-8080}:8080"',
+      "name: media",
+      "  media:",
+      "      - media-data:/data",
+      "      - ${LAR_LIBRARY:-./library}:/media/library:ro",
+      "      - { type: image, source: ghcr.io/lmdevv/media-demo-library:v2, target: /media/demo }",
+      "  media-data:",
+      "",
+    ].join("\n"),
+    install: [
+      "x-old-settings: ${MEDIA_BASE_URL+${SETTINGS_RENAMED?rename MEDIA_ to LAR_: sed -i 's/^MEDIA_/LAR_/' .env}}",
+      "    image: ${LAR_IMAGE:-ghcr.io/lmdevv/lar:latest}",
+      "      LAR_BASE_URL: ${LAR_BASE_URL:-http://localhost:8080}",
+      '      - "${LAR_BIND:-127.0.0.1}:${LAR_PORT:-8080}:8080"',
+      "name: lar",
+      "  lar:",
+      "      - lar-data:/data",
+      "      - ${LAR_LIBRARY:-./library}:/media/library:ro",
+      "      - { type: image, source: ghcr.io/lmdevv/media-demo-library:v2, target: /media/demo }",
+      "  lar-data:",
       "",
     ].join("\n"),
   },
@@ -468,11 +581,40 @@ const files: ReadonlyArray<Fixture> = [
     before: [
       'media_ticket_keys="$(media-core-convex env get MEDIA_TICKET_KEYS)"',
       "        MEDIA_BIND = cfg.listenAddress;",
+      "  cfg = config.services.media;",
+      '  containerUnits = [ "${backend}-media-core-convex.service" ];',
+      '      default = "/var/lib/media";',
+      '      libraryDirs = [ "/srv/media/movies" ];',
+      '        CONVEX_BACKEND_DIR = "${cfg.package}/lib/media/platform";',
+      '        LAR_SERVICE = "127.0.0.1:${toString ports.media}";',
+      '    users.users.media-server.extraGroups = [ "media" ];',
+      '        RuntimeDirectory = "media-server";',
       "",
     ].join("\n"),
     settings: [
       'media_ticket_keys="$(media-core-convex env get LAR_TICKET_KEYS)"',
       "        LAR_BIND = cfg.listenAddress;",
+      "  cfg = config.services.media;",
+      '  containerUnits = [ "${backend}-media-core-convex.service" ];',
+      '      default = "/var/lib/media";',
+      '      libraryDirs = [ "/srv/media/movies" ];',
+      '        CONVEX_BACKEND_DIR = "${cfg.package}/lib/media/platform";',
+      '        LAR_SERVICE = "127.0.0.1:${toString ports.media}";',
+      '    users.users.media-server.extraGroups = [ "media" ];',
+      '        RuntimeDirectory = "media-server";',
+      "",
+    ].join("\n"),
+    install: [
+      'media_ticket_keys="$(lar-core-convex env get LAR_TICKET_KEYS)"',
+      "        LAR_BIND = cfg.listenAddress;",
+      "  cfg = config.services.lar;",
+      '  containerUnits = [ "${backend}-lar-core-convex.service" ];',
+      '      default = "/var/lib/lar";',
+      '      libraryDirs = [ "/srv/media/movies" ];',
+      '        CONVEX_BACKEND_DIR = "${cfg.package}/lib/lar/platform";',
+      '        LAR_SERVICE = "127.0.0.1:${toString ports.media}";',
+      '    users.users.lar-server.extraGroups = [ "media" ];',
+      '        RuntimeDirectory = "lar-server";',
       "",
     ].join("\n"),
   },
@@ -580,6 +722,100 @@ const files: ReadonlyArray<Fixture> = [
   {
     path: "packages/platform/scripts/configure.ts",
     before: 'if (!names.has(TICKET_KEYS_SETTING) && names.has("MEDIA_TICKET_KEYS")) {\n',
+  },
+  // The image, the repository, the Compose project, and the NixOS module. The media service's own
+  // names stay, as do the demo library's image, the TypeScript modules named for the media server,
+  // the upgrade steps, and the step that copies an old volume.
+  {
+    path: "deploy/image/rootfs/app/bin/init",
+    before: [
+      '[ "$(id -u media)" = "$puid" ] || usermod --non-unique --uid "$puid" --gid "$pgid" media',
+      "install -d -m 700 -o media -g media /data/core/backups /data/server/media /transcode",
+      "chown -h media:media /data/core/backups",
+      "service_key_file=/data/core/secrets/media-service-key",
+      "env_file=/run/media/media.env",
+      "",
+    ].join("\n"),
+    install: [
+      '[ "$(id -u lar)" = "$puid" ] || usermod --non-unique --uid "$puid" --gid "$pgid" lar',
+      "install -d -m 700 -o lar -g lar /data/core/backups /data/server/media /transcode",
+      "chown -h lar:lar /data/core/backups",
+      "service_key_file=/data/core/secrets/media-service-key",
+      "env_file=/run/lar/media.env",
+      "",
+    ].join("\n"),
+  },
+  {
+    path: "docs/operations.md",
+    before: [
+      "docker compose exec media lar admin server status",
+      "journalctl -u media-server -f",
+      "",
+      "### From 0.11 or earlier",
+      "",
+      "Rename `services.media` to `services.lar`.",
+      "",
+      "```sh",
+      "# the old project",
+      "docker compose -p media down --remove-orphans",
+      "```",
+      "",
+      "#### NixOS",
+      "",
+      "Move `users.users.media-server` to `users.users.lar-server`.",
+      "",
+      "### What an upgrade does",
+      "",
+      "`services.media` backs up first.",
+      "",
+    ].join("\n"),
+    install: [
+      "docker compose exec lar lar admin server status",
+      "journalctl -u lar-server -f",
+      "",
+      "### From 0.11 or earlier",
+      "",
+      "Rename `services.media` to `services.lar`.",
+      "",
+      "```sh",
+      "# the old project",
+      "docker compose -p media down --remove-orphans",
+      "```",
+      "",
+      "#### NixOS",
+      "",
+      "Move `users.users.media-server` to `users.users.lar-server`.",
+      "",
+      "### What an upgrade does",
+      "",
+      "`services.lar` backs up first.",
+      "",
+    ].join("\n"),
+  },
+  {
+    path: "scripts/nixos-module-e2e.sh",
+    before: [
+      'unit_file="$(nix build --no-link --print-out-paths "$(field unitDrv)^out")/media-server.service"',
+      '  -e "s/media-server-folders\\.service/$folders_unit.service/g" "$unit_file" |',
+      "",
+    ].join("\n"),
+    install: [
+      'unit_file="$(nix build --no-link --print-out-paths "$(field unitDrv)^out")/lar-server.service"',
+      '  -e "s/lar-server-folders\\.service/$folders_unit.service/g" "$unit_file" |',
+      "",
+    ].join("\n"),
+  },
+  {
+    path: "deploy/compose/copy-media-data.sh",
+    before: 'from="${1:-media_media-data}"\n',
+  },
+  {
+    path: "apps/mobile/movies/src/session/media-server.ts",
+    before: 'import { mediaServerOf } from "@/lib/media-server";\n',
+  },
+  {
+    path: "docs/decisions/0012-one-job-framework.md",
+    before: "- Schema migrations and media-server imports no longer share a name.\n",
   },
 ].map(fixture);
 
@@ -697,7 +933,7 @@ describe("rename-to-lar.ts", { timeout: 30_000 }, () => {
       stdout:
         "rename-to-lar: rewrote 0 files\nrename-to-lar: run pnpm install to rewrite pnpm-lock.yaml\n",
     });
-    expect(contents(root, "cliPath")).toEqual(files.map((file) => file.settings));
+    expect(contents(root, "cliPath")).toEqual(files.map((file) => file.install));
   });
 
   it("reports what still names the old scope, the lockfile included", () => {
@@ -807,7 +1043,7 @@ describe("rename-to-lar.ts", { timeout: 30_000 }, () => {
     expect(contents(root, "cliPath")).toEqual(files.map((file) => file.settings));
   });
 
-  it("reports each line the settings stage would still change, and none once every stage ran", () => {
+  it("reports each line the settings stage would still change", () => {
     const root = repository();
 
     run(root, "scope", "cli", "clients");
@@ -834,7 +1070,72 @@ describe("rename-to-lar.ts", { timeout: 30_000 }, () => {
 
     run(root, "settings");
 
+    expect(run(root, "--check", "scope", "cli", "clients", "settings")).toMatchObject({
+      status: 0,
+      stdout: "",
+      stderr: "",
+    });
+  });
+
+  it("renames the image, the repository, and how people install it, and leaves the media service's names", () => {
+    const root = repository();
+
+    run(root, "scope", "cli", "clients", "settings");
+
+    const { status, stdout } = run(root, "install");
+
+    expect({ status, stdout }).toEqual({
+      status: 0,
+      stdout: [
+        "rename-to-lar: rewrote 11 files",
+        "rename-to-lar: run pnpm fmt to rewrap the lines it changed",
+        "",
+      ].join("\n"),
+    });
+    expect(contents(root, "cliPath")).toEqual(files.map((file) => file.install));
+  });
+
+  it("reports each line the install stage would still change outside the upgrade steps, and none once every stage ran", () => {
+    const root = repository();
+
+    run(root, "scope", "cli", "clients", "settings");
+    installed(root);
+
+    const changed = files.flatMap((file) => {
+      const after = file.install.split("\n");
+
+      return file.settings
+        .split("\n")
+        .flatMap((line, index) =>
+          line === after[index] ? [] : [`${file.cliPath}:${String(index + 1)}: ${line}`],
+        );
+    });
+
+    const { status, stdout } = run(root, "--check", "install");
+
+    // Git lists the files the cli stage moved, which it has not seen yet, first.
+    expect({ status, lines: stdout.split("\n").toSorted() }).toEqual({
+      status: 1,
+      lines: [...changed, ""].toSorted(),
+    });
+
+    run(root, "install");
+
     expect(run(root, "--check")).toMatchObject({ status: 0, stdout: "", stderr: "" });
+  });
+
+  it("changes nothing when a kept section's heading is gone, and says which", () => {
+    const root = repository();
+
+    writeFileSync(join(root, "docs/operations.md"), "### Upgrading\n\n`services.media`\n");
+
+    const { status, stderr } = run(root, "install");
+
+    expect(status).toBe(1);
+    expect(stderr).toContain('docs/operations.md has no heading "### From 0.11 or earlier"');
+    expect(readFileSync(join(root, "docs/operations.md"), "utf8")).toBe(
+      "### Upgrading\n\n`services.media`\n",
+    );
   });
 
   it("refuses a stage it doesn't know", () => {
