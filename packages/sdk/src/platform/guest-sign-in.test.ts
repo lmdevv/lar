@@ -23,7 +23,7 @@ const TOKEN = jwtExpiringAt(START + 3_600_000, "guest-1|session-1");
 
 const RENEWED = jwtExpiringAt(START + 7_200_000, "guest-1|session-1");
 
-const KEY = "media.session";
+const KEY = "lar.session";
 
 const tokens = (token = TOKEN, refreshToken = "refresh-1") =>
   Reply.Success({ value: { tokens: { token, refreshToken } } });

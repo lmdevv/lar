@@ -116,29 +116,29 @@ const olderBuild = (store: SecureStoreModule): SecureStoreModule => ({
   setItemAsync: async (key, value, options) => store.setItemAsync(key, value, groupOnly(options)),
 });
 
-const OWN = "J9DZZ82K23.dev.lmdevv.movies";
+const OWN = "J9DZZ82K23.dev.lmdevv.lar.movies";
 
-const SHARED = "J9DZZ82K23.dev.lmdevv.media";
+const SHARED = "J9DZZ82K23.dev.lmdevv.lar";
 
 describe("openKeychains", () => {
   it("names the private group on every own read and write, and the shared group on every shared one", async () => {
     const { store, calls } = recordingStore(new Set([OWN, SHARED]));
     const keychains = openKeychains(store, { own: OWN, shared: SHARED });
 
-    keychains.own.write("media.app.x", "record");
-    keychains.own.read("media.app.x");
-    await keychains.sessions.setItem("media.session.x", "tokens");
-    await keychains.sessions.getItem("media.session.x");
-    await keychains.sessions.removeItem("media.session.x");
-    keychains.shared.write("media.phone", "grant");
-    keychains.shared.read("media.phone");
+    keychains.own.write("lar.app.x", "record");
+    keychains.own.read("lar.app.x");
+    await keychains.sessions.setItem("lar.session.x", "tokens");
+    await keychains.sessions.getItem("lar.session.x");
+    await keychains.sessions.removeItem("lar.session.x");
+    keychains.shared.write("lar.phone", "grant");
+    keychains.shared.read("lar.phone");
 
     const groupOf = (prefix: string) =>
       new Set(calls.filter((call) => call.key.startsWith(prefix)).map((call) => call.group));
 
-    expect(groupOf("media.app")).toEqual(new Set([OWN]));
-    expect(groupOf("media.session")).toEqual(new Set([OWN]));
-    expect(groupOf("media.phone")).toEqual(new Set([SHARED]));
+    expect(groupOf("lar.app")).toEqual(new Set([OWN]));
+    expect(groupOf("lar.session")).toEqual(new Set([OWN]));
+    expect(groupOf("lar.phone")).toEqual(new Set([SHARED]));
     expect(calls.some((call) => call.group === undefined)).toBe(false);
     expect(keychains.sharesWithApps).toBe(true);
   });
@@ -146,25 +146,25 @@ describe("openKeychains", () => {
   it("keeps a session out of the shared group, so another app on the phone never reads it", async () => {
     const { store } = recordingStore(new Set([OWN, SHARED]));
     const movies = openKeychains(store, { own: OWN, shared: SHARED });
-    const music = openKeychains(store, { own: "J9DZZ82K23.dev.lmdevv.music", shared: SHARED });
+    const music = openKeychains(store, { own: "J9DZZ82K23.dev.lmdevv.lar.music", shared: SHARED });
 
-    await movies.sessions.setItem("media.session.x", "movies tokens");
-    movies.shared.write("media.phone", "grant");
+    await movies.sessions.setItem("lar.session.x", "movies tokens");
+    movies.shared.write("lar.phone", "grant");
 
-    expect(music.shared.read("media.phone")).toBe("grant");
-    await expect(music.sessions.getItem("media.session.x")).rejects.toThrow();
+    expect(music.shared.read("lar.phone")).toBe("grant");
+    await expect(music.sessions.getItem("lar.session.x")).rejects.toThrow();
   });
 
   it("keeps the shared record in the private group when the build cannot write the shared one", () => {
     const { store, calls } = recordingStore(new Set([OWN]));
     const keychains = openKeychains(store, { own: OWN, shared: SHARED });
 
-    keychains.shared.write("media.phone", "grant");
+    keychains.shared.write("lar.phone", "grant");
 
     expect(keychains.sharesWithApps).toBe(false);
-    expect(keychains.shared.read("media.phone")).toBe("grant");
+    expect(keychains.shared.read("lar.phone")).toBe("grant");
     expect(
-      new Set(calls.filter((call) => call.key === "media.phone").map((call) => call.group)),
+      new Set(calls.filter((call) => call.key === "lar.phone").map((call) => call.group)),
     ).toEqual(new Set([OWN]));
   });
 
@@ -172,21 +172,21 @@ describe("openKeychains", () => {
     const { store } = recordingStore(new Set());
     const keychains = openKeychains(store, { own: OWN, shared: null });
 
-    keychains.own.write("media.app.x", "held");
+    keychains.own.write("lar.app.x", "held");
 
-    expect(() => keychains.own.writeDurably("media.app.x", "mark")).toThrow(
-      expect.objectContaining({ _tag: "KeychainWriteFailed", key: "media.app.x" }),
+    expect(() => keychains.own.writeDurably("lar.app.x", "mark")).toThrow(
+      expect.objectContaining({ _tag: "KeychainWriteFailed", key: "lar.app.x" }),
     );
-    expect(keychains.own.read("media.app.x")).toBeNull();
+    expect(keychains.own.read("lar.app.x")).toBeNull();
   });
 
   it("holds a refused write for the launch", () => {
     const { store } = recordingStore(new Set());
     const keychains = openKeychains(store, { own: OWN, shared: null });
 
-    keychains.own.write("media.server", "connection");
+    keychains.own.write("lar.server", "connection");
 
-    expect(keychains.own.read("media.server")).toBe("connection");
+    expect(keychains.own.read("lar.server")).toBe("connection");
   });
 });
 
@@ -229,12 +229,12 @@ describe("the after-first-unlock class", () => {
 
   const signedIn = { account, record, connection, session: "tokens" };
 
-  const GRANT = [SHARED, "media.phone"] as const;
+  const GRANT = [SHARED, "lar.phone"] as const;
 
   /** The items in the app's private group, which the first read moves to the class. */
   const OWN_KEYS = [
-    [OWN, `media.app.${server.replace(/[^\w.-]/gu, "_")}`],
-    [OWN, "media.server"],
+    [OWN, `lar.app.${server.replace(/[^\w.-]/gu, "_")}`],
+    [OWN, "lar.server"],
     [OWN, sessionKeyFor(server)],
   ] as const;
 
@@ -245,7 +245,7 @@ describe("the after-first-unlock class", () => {
 
     await signIn(store);
 
-    for (const [group, key] of [...KEYS, [SHARED, "media.probe"] as const]) {
+    for (const [group, key] of [...KEYS, [SHARED, "lar.probe"] as const]) {
       expect(accessibleAt(group, key)).toBe(AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY);
     }
 
@@ -452,7 +452,7 @@ describe("keychain keys", () => {
 
 describe("groupsFor", () => {
   it("names the app's private group and the shared one under the Team ID", () => {
-    expect(groupsFor("J9DZZ82K23", "dev.lmdevv.movies")).toEqual({ own: OWN, shared: SHARED });
-    expect(groupsFor(null, "dev.lmdevv.movies")).toEqual({ own: null, shared: null });
+    expect(groupsFor("J9DZZ82K23", "dev.lmdevv.lar.movies")).toEqual({ own: OWN, shared: SHARED });
+    expect(groupsFor(null, "dev.lmdevv.lar.movies")).toEqual({ own: null, shared: null });
   });
 });

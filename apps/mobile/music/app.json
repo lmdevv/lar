@@ -7,7 +7,7 @@
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "bundleIdentifier": "dev.lmdevv.music",
+      "bundleIdentifier": "dev.lmdevv.lar.music",
       "buildNumber": "1",
       "supportsTablet": true,
       "infoPlist": {
@@ -28,8 +28,8 @@
       "appleTeamId": "J9DZZ82K23",
       "entitlements": {
         "keychain-access-groups": [
-          "$(AppIdentifierPrefix)dev.lmdevv.music",
-          "$(AppIdentifierPrefix)dev.lmdevv.media"
+          "$(AppIdentifierPrefix)dev.lmdevv.lar.music",
+          "$(AppIdentifierPrefix)dev.lmdevv.lar"
         ]
       }
     },

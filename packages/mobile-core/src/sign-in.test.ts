@@ -578,11 +578,11 @@ describe("a crash part way through a sign-in", () => {
   });
 });
 
-const MOVIES_GROUP = "J9DZZ82K23.dev.lmdevv.movies";
+const MOVIES_GROUP = "J9DZZ82K23.dev.lmdevv.lar.movies";
 
-const MUSIC_GROUP = "J9DZZ82K23.dev.lmdevv.music";
+const MUSIC_GROUP = "J9DZZ82K23.dev.lmdevv.lar.music";
 
-const SHARED_GROUP = "J9DZZ82K23.dev.lmdevv.media";
+const SHARED_GROUP = "J9DZZ82K23.dev.lmdevv.lar";
 
 const slot = (key: string, options: StoreOptions) => `${options.accessGroup ?? ""}/${key}`;
 

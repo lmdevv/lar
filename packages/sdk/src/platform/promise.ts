@@ -47,7 +47,7 @@ export interface PlatformOptions {
    */
   readonly storage?: KeyValueStore | SharedStore;
   /**
-   * The key the session is stored under; `media.session` when omitted. Clients on one origin that
+   * The key the session is stored under; `lar.session` when omitted. Clients on one origin that
    * use the same key share one sign-in (ADR 0020).
    */
   readonly storageKey?: string | undefined;
@@ -194,7 +194,7 @@ export interface PlatformSdk extends PromiseMethods {
   readonly dispose: () => Promise<void>;
 }
 
-const DEFAULT_STORAGE_KEY = "media.session";
+const DEFAULT_STORAGE_KEY = "lar.session";
 
 /** A rejection of `refreshOnRefusal`'s `use` other than a refusal, carried back to its caller. */
 class UseRejected extends Data.TaggedError("UseRejected")<{ readonly rejection: unknown }> {}

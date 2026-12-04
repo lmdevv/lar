@@ -256,13 +256,13 @@ export interface DeviceOrder {
   readonly basedOn: string | null;
 }
 
-const DEVICE = "media.device";
+const DEVICE = "lar.device";
 
-const SESSION = "media.session";
+const SESSION = "lar.session";
 
-const REVOKED = "media.revoked:";
+const REVOKED = "lar.revoked:";
 
-const PENDING = "media.signOut:";
+const PENDING = "lar.signOut:";
 
 const StoredDevice = Schema.fromJsonString(
   Schema.Struct({ id: Schema.String, code: Schema.String, sequence: Schema.Int }),
@@ -438,12 +438,12 @@ export const holdGuestSignIn = async (
  * operation is one transaction, so a check and the write it guards never interleave with another
  * client's:
  *
- * - `media.device` is the browser's device and the number of the session kept last, and
- *   `media.session` that session's tokens. `keepSession` or a held guest sign-in puts a session there.
+ * - `lar.device` is the browser's device and the number of the session kept last, and
+ *   `lar.session` that session's tokens. `keepSession` or a held guest sign-in puts a session there.
  * - A renewal replaces the tokens only while they are still the ones it started from and the
  *   session has no revocation.
- * - `media.revoked:<session>` records a sign-out and is never deleted, and
- *   `media.signOut:<session>` holds it until the core confirms, for any client to finish.
+ * - `lar.revoked:<session>` records a sign-out and is never deleted, and
+ *   `lar.signOut:<session>` holds it until the core confirms, for any client to finish.
  *
  * A store that cannot be read loads no session, and a token check that cannot read it counts the
  * session as revoked.

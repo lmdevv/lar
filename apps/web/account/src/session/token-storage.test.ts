@@ -222,7 +222,7 @@ describe("the browser's one session, shared between tabs in IndexedDB", () => {
 
     expect(answer).toStrictEqual({
       revoked: true,
-      keys: ["media.device"],
+      keys: ["lar.device"],
       revocation: "missing",
       late: false,
     });
@@ -514,7 +514,7 @@ describe("opening IndexedDB", () => {
             addEventListener: () => undefined,
           }),
         },
-        name: "media",
+        name: "lar",
         channel: () => ({ post: () => undefined, close: () => undefined }),
       });
 

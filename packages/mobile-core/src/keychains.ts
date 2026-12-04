@@ -33,7 +33,7 @@ export type SessionStore = Exclude<NonNullable<PlatformOptions["storage"]>, Shar
 
 /**
  * The keychain access groups an app uses, each with its Team ID, such as
- * `J9DZZ82K23.dev.lmdevv.movies`. Null for both in a build without a Team ID.
+ * `J9DZZ82K23.dev.lmdevv.lar.movies`. Null for both in a build without a Team ID.
  */
 export interface KeychainGroups {
   /** The app's private group: its session, its device code, and its own records (D48). */
@@ -70,7 +70,7 @@ const optionsFor = (store: SecureStoreModule, group: string | null): StoreOption
  * device is unlocked; the first read of each rewrites it once, and this list keeps later launches
  * from rewriting it again.
  */
-const MOVED_KEY = "media.accessible";
+const MOVED_KEY = "lar.accessible";
 
 const MovedJson = Schema.fromJsonString(Schema.Array(Schema.String));
 
@@ -212,7 +212,7 @@ const groupIn = (
   };
 };
 
-const PROBE_KEY = "media.probe";
+const PROBE_KEY = "lar.probe";
 
 /**
  * Opens an app's keychains over `store` in `groups` (D48). A build that cannot write the shared
@@ -280,7 +280,7 @@ export const openKeychains = (store: SecureStoreModule, groups: KeychainGroups):
  * The shared group's name after the Team ID. Every Lar app lists it in its
  * `keychain-access-groups` entitlement, after its own group, so they share one sign-in (D48).
  */
-const SHARED_GROUP = "dev.lmdevv.media";
+const SHARED_GROUP = "dev.lmdevv.lar";
 
 /**
  * The keychain groups of the app `bundleId` signed with `team`: its private group, named for the

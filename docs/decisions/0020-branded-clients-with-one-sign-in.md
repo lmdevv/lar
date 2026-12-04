@@ -75,15 +75,15 @@ one session per device (ADR 0006), so the account client and the core agree on w
 
 ### What a browser holds
 
-One origin's IndexedDB database `media` holds the record, in one object store `kv` of string keys.
+One origin's IndexedDB database `lar` holds the record, in one object store `kv` of string keys.
 `localStorage` holds nothing credential-bearing.
 
-| Key                       | Holds                                                                 |
-| ------------------------- | --------------------------------------------------------------------- |
-| `media.device`            | the device: its id, its code, and the number of the session kept last |
-| `media.session`           | the browser's one session: its tokens; absent while signed out        |
-| `media.revoked:<session>` | a sign-out, never deleted                                             |
-| `media.signOut:<session>` | a sign-out the core has not confirmed, with its tokens, for any tab   |
+| Key                     | Holds                                                                 |
+| ----------------------- | --------------------------------------------------------------------- |
+| `lar.device`            | the device: its id, its code, and the number of the session kept last |
+| `lar.session`           | the browser's one session: its tokens; absent while signed out        |
+| `lar.revoked:<session>` | a sign-out, never deleted                                             |
+| `lar.signOut:<session>` | a sign-out the core has not confirmed, with its tokens, for any tab   |
 
 How the record changes, each row one transaction:
 
@@ -325,13 +325,13 @@ Every sign-in goes to the media server's sign-in boundary, `signInUrlFor` the se
 
 ### What the keychains hold (D48)
 
-| Keychain group                         | Key                      | Holds                                                             |
-| -------------------------------------- | ------------------------ | ----------------------------------------------------------------- |
-| shared, `<Team ID>.dev.lmdevv.media`   | `media.phone`            | the server's address, the person's user id, and the grant         |
-| the app's own, `<Team ID>.<bundle id>` | `media.server`           | the connection: the server, the core, and `moviesUrl`             |
-| the app's own                          | `media.session.<server>` | the platform client's session tokens                              |
-| the app's own                          | `media.app.<server>`     | the app's device code, who it last signed in as, and its D59 mark |
-| the app's own                          | `movies.*`               | the app's local preferences                                       |
+| Keychain group                         | Key                    | Holds                                                             |
+| -------------------------------------- | ---------------------- | ----------------------------------------------------------------- |
+| shared, `<Team ID>.dev.lmdevv.lar`     | `lar.phone`            | the server's address, the person's user id, and the grant         |
+| the app's own, `<Team ID>.<bundle id>` | `lar.server`           | the connection: the server, the core, and `moviesUrl`             |
+| the app's own                          | `lar.session.<server>` | the platform client's session tokens                              |
+| the app's own                          | `lar.app.<server>`     | the app's device code, who it last signed in as, and its D59 mark |
+| the app's own                          | `movies.*`             | the app's local preferences                                       |
 
 - Every app lists its own group first and the shared group second in its
   `keychain-access-groups` entitlement, and `app.json` names the Team ID (`ios.appleTeamId`), from
@@ -548,9 +548,9 @@ artboards stays open (`docs/architecture.md`, "Open").
 
 `p5-mobile-music` ported old music's iOS app (`legacy/music/apps/mobile`) to `apps/mobile-music`,
 the package `@lar/mobile-music`, over `@lar/mobile-core` and the platform SDK. It keeps old
-music's bundle identifier, `dev.lmdevv.music`, and adds the Team ID and the two keychain groups
-the movies app lists: its own, `<Team ID>.dev.lmdevv.music`, then the shared
-`<Team ID>.dev.lmdevv.media`.
+music's bundle identifier, `dev.lmdevv.lar.music`, and adds the Team ID and the two keychain groups
+the movies app lists: its own, `<Team ID>.dev.lmdevv.lar.music`, then the shared
+`<Team ID>.dev.lmdevv.lar`.
 
 ### Signing in (D40, D48, D59, D64)
 

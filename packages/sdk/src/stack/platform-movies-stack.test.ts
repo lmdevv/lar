@@ -137,7 +137,7 @@ describe.skipIf(stack === undefined)("platform.movies on the stack", { timeout: 
         const link = yield* sharing.core.guests.links.create({ target });
         const code = link.url.slice(link.url.indexOf("#") + 1);
         const values = new Map<string, string>();
-        const key = "media.session";
+        const key = "lar.session";
         const clock = yield* Layer.build(TestClock.layer());
 
         return yield* Effect.gen(function* () {

@@ -19,11 +19,11 @@ const rememberSession = (tab: Page, name: string) =>
   tab.evaluate(
     (key) =>
       new Promise<void>((resolve, reject) => {
-        const opening = indexedDB.open("media");
+        const opening = indexedDB.open("lar");
 
         opening.addEventListener("error", () => reject(new Error("IndexedDB did not open")));
         opening.addEventListener("success", () => {
-          const read = opening.result.transaction("kv").objectStore("kv").get("media.session");
+          const read = opening.result.transaction("kv").objectStore("kv").get("lar.session");
 
           read.addEventListener("error", () => reject(new Error("IndexedDB did not read")));
           read.addEventListener("success", () => {
@@ -187,11 +187,11 @@ const deviceIdOf = (tab: Page) =>
   tab.evaluate(
     () =>
       new Promise<string>((resolve, reject) => {
-        const opening = indexedDB.open("media");
+        const opening = indexedDB.open("lar");
 
         opening.addEventListener("error", () => reject(new Error("IndexedDB did not open")));
         opening.addEventListener("success", () => {
-          const read = opening.result.transaction("kv").objectStore("kv").get("media.device");
+          const read = opening.result.transaction("kv").objectStore("kv").get("lar.device");
 
           read.addEventListener("error", () => reject(new Error("IndexedDB did not read")));
           read.addEventListener("success", () => {

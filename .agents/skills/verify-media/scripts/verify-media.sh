@@ -894,7 +894,7 @@ before_source() {
 
 # Which iOS app the `ios` commands build and open: `movies` (apps/mobile/movies, the default) or
 # `music` (apps/mobile/music), as `ios up --app` picked it. Each is the Expo project, workspace,
-# scheme, and app `<app>`, with the bundle identifier `dev.lmdevv.<app>`.
+# scheme, and app `<app>`, with the bundle identifier `dev.lmdevv.lar.<app>`.
 ios_app() {
   local app
   app="$(read_state ios_app)"
@@ -1072,13 +1072,13 @@ cmd_ios_up() {
   local key
   for key in IsOnboardingFinished:YES ShowsAtLaunch:NO ShowFloatingActionButton:NO \
     MotionGestureEnabled:NO TouchGestureEnabled:NO; do
-    on_mac "xcrun simctl spawn $id defaults write dev.lmdevv.$name EXDevMenu${key%%:*} -bool ${key#*:}"
+    on_mac "xcrun simctl spawn $id defaults write dev.lmdevv.lar.$name EXDevMenu${key%%:*} -bool ${key#*:}"
   done
   local metro_url
   metro_url="$(node -p 'encodeURIComponent(process.argv[1])' "http://127.0.0.1:$metro")"
   if ((sign_in == 0)); then
     # Whoever drives the simulator opens the app on Metro and signs in, such as with T3's device
-    # tools' agent-device `open dev.lmdevv.<app> --url <this>`.
+    # tools' agent-device `open dev.lmdevv.lar.<app> --url <this>`.
     echo "ready: ios $side $name on simulator $id (Metro $metro, server $(url)); open exp+$name://expo-development-client/?url=$metro_url"
     return 0
   fi
@@ -1295,7 +1295,7 @@ ios_agent() {
 # One try, for a probe whose failure is an answer, such as no alert on screen.
 ios_agent_once() {
   on_mac "ad=\$(ls -d ~/.t3/device/tools/agent-device@*/node_modules/.bin/agent-device | tail -1); session=media-verify-$run-$side \
-    && \$ad open dev.lmdevv.$(ios_app) --udid $(udid) --platform ios --session \$session >/dev/null \
+    && \$ad open dev.lmdevv.lar.$(ios_app) --udid $(udid) --platform ios --session \$session >/dev/null \
     && \$ad $* --session \$session"
 }
 
@@ -1478,7 +1478,7 @@ ios_timings() {
     ios_record_start "$out/truth.mp4"
   fi
   for launch in $(seq 1 "$runs"); do
-    on_mac "xcrun simctl terminate $id dev.lmdevv.$app || true"
+    on_mac "xcrun simctl terminate $id dev.lmdevv.lar.$app || true"
     timing_load "$out/loads.tsv" "launch $launch"
     sleep 2
     stamp launch "$launch"
