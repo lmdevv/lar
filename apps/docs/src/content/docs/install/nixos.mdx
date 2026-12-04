@@ -7,7 +7,7 @@ import { Code, Steps } from "@astrojs/starlight/components";
 
 import { tag } from "../../../release";
 
-The module runs the media service as the sandboxed `media-server` unit, the database as a pinned
+The module runs the media service as the sandboxed `lar-server` unit, the database as a pinned
 OCI container, and Caddy in front on one port.
 
 ## Install
@@ -16,16 +16,16 @@ OCI container, and Caddy in front on one port.
 
 1. **Add the release to your flake.**
 
-   <Code lang="nix" title="flake.nix" code={`inputs.media.url = "github:lmdevv/media/${tag}";`} />
+   <Code lang="nix" title="flake.nix" code={`inputs.lar.url = "github:lmdevv/lar/${tag}";`} />
 
 2. **Turn the service on**, in a module of the host that receives `inputs`.
 
    ```nix title="configuration.nix"
    { inputs, ... }:
    {
-     imports = [ inputs.media.nixosModules.default ];
+     imports = [ inputs.lar.nixosModules.default ];
 
-     services.media = {
+     services.lar = {
        enable = true;
        libraryDirs = [ "/srv/media/movies" "/srv/media/shows" "/srv/media/music" ];
        listenAddress = "100.64.0.1";                  # the host's Tailscale address
@@ -40,7 +40,7 @@ OCI container, and Caddy in front on one port.
 
    ```sh
    sudo nixos-rebuild switch --flake .#<host>
-   systemctl status media-server media-proxy
+   systemctl status lar-server lar-proxy
    ```
 
 4. **Check it.** The first start takes about two minutes. The answer then includes
@@ -74,11 +74,11 @@ OCI container, and Caddy in front on one port.
 
 ## Library access
 
-The `media-server` user must be able to read every folder in `libraryDirs`; the unit mounts them
+The `lar-server` user must be able to read every folder in `libraryDirs`; the unit mounts them
 read-only. For files that are not world-readable, add the group that can read them:
 
 ```nix
-users.users.media-server.extraGroups = [ "media" ];
+users.users.lar-server.extraGroups = [ "media" ];
 ```
 
 ## Secrets
@@ -87,7 +87,7 @@ users.users.media-server.extraGroups = [ "media" ];
 store, as agenix and sops-nix make.
 
 ```nix
-services.media.environmentFile = "/run/secrets/media.env";
+services.lar.environmentFile = "/run/secrets/media.env";
 ```
 
 ## GPU transcoding
@@ -100,6 +100,6 @@ software. `"qsv"` also sets up Intel Quick Sync on the host; `"none"` keeps Lar 
 Move the tag in `flake.nix`, then:
 
 ```sh
-nix flake update media
+nix flake update lar
 sudo nixos-rebuild switch --flake .#<host>
 ```

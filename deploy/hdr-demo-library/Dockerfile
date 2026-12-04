@@ -8,7 +8,7 @@
 FROM scratch
 LABEL org.opencontainers.image.title="Lar HDR demo library" \
   org.opencontainers.image.description="Netflix's Sol Levante in 4K HDR10 HEVC and 1080p HDR10 AV1, for Lar demos and tests" \
-  org.opencontainers.image.source="https://github.com/lmdevv/media" \
+  org.opencontainers.image.source="https://github.com/lmdevv/lar" \
   org.opencontainers.image.licenses="CC-BY-4.0"
 COPY CREDITS.md /
 COPY ["Movies/Sol Levante (2020)/movie.nfo", "Movies/Sol Levante (2020)/poster.jpg", "Movies/Sol Levante (2020)/fanart.jpg", "/Movies/Sol Levante (2020)/"]

@@ -39,22 +39,22 @@ if [ -n "${LAR_GUEST_URL:-}" ] &&
   exit 1
 fi
 
-[ "$(id -g media)" = "$pgid" ] || groupmod --non-unique --gid "$pgid" media
-[ "$(id -u media)" = "$puid" ] || usermod --non-unique --uid "$puid" --gid "$pgid" media
+[ "$(id -g lar)" = "$pgid" ] || groupmod --non-unique --gid "$pgid" lar
+[ "$(id -u lar)" = "$puid" ] || usermod --non-unique --uid "$puid" --gid "$pgid" lar
 
 for node in /dev/dri/renderD*; do
   [ -e "$node" ] || continue
   gid="$(stat -c %g "$node")"
   getent group "$gid" >/dev/null || groupadd --gid "$gid" "render$gid"
-  usermod -a -G "$(getent group "$gid" | cut -d: -f1)" media
+  usermod -a -G "$(getent group "$gid" | cut -d: -f1)" lar
 done
 
 # The core's nightly and upgrade backups sit beside its database. The media service takes them, so
 # they are its own; /data/server keeps its caches and the image CLI's logins.
 install -d -m 700 /data/core/secrets /data/server/config
-install -d -m 700 -o media -g media /data/core/backups /data/server/media /transcode
-find /data/core/backups /data/server/media /transcode \( \! -user media -o \! -group media \) \
-  -exec chown -h media:media {} +
+install -d -m 700 -o lar -g lar /data/core/backups /data/server/media /transcode
+find /data/core/backups /data/server/media /transcode \( \! -user lar -o \! -group lar \) \
+  -exec chown -h lar:lar {} +
 
 convex() { (cd /app/platform && node node_modules/convex/bin/main.js "$@"); }
 
@@ -77,7 +77,7 @@ if [ -s /data/core/version ] && [ "$(cat /data/core/version)" != "$version" ] &&
   log "upgrading the core from $(cat /data/core/version) to $version; backing up to $backup first"
   convex export --include-file-storage --path "/data/core/backups/.partial-core-manual-$stamp.zip"
   mv "/data/core/backups/.partial-core-manual-$stamp.zip" "$backup"
-  chown media:media "$backup"
+  chown lar:lar "$backup"
   printf '%s\n' "$version" >/data/core/upgrade-backup
 fi
 
@@ -126,9 +126,9 @@ media_service_api_key="$(cat "$service_key_file")"
 media_ticket_keys="$(convex env get LAR_TICKET_KEYS)"
 [ -n "$media_ticket_keys" ] || { log "the core deployment has no LAR_TICKET_KEYS"; exit 1; }
 
-install -d -m 755 /run/media
-env_file=/run/media/media.env
-install -m 600 -o media -g media /dev/null "$env_file"
+install -d -m 755 /run/lar
+env_file=/run/lar/media.env
+install -m 600 -o lar -g lar /dev/null "$env_file"
 setting() { [ -z "$2" ] || printf '%s=%s\n' "$1" "$2" >>"$env_file"; }
 setting HOST 127.0.0.1
 setting PORT 4300

@@ -37,7 +37,7 @@ evidence_root="$root/captures/verify/$run"
 mac="${MAC_HOST:-darwin}"
 axe='$HOME/media-ios/tools/axe/axe'
 mac_dir="media-ios"
-before_image_default="ghcr.io/lmdevv/media:main"
+before_image_default="ghcr.io/lmdevv/lar:main"
 demo_image="$(<"$root/deploy/demo-library/image")"
 cli_js="$root/apps/cli/dist/lar.js"
 password="password123"
@@ -162,7 +162,7 @@ health_url() { echo "$(url)/api/health"; }
 healthy() { probe "$(health_url)" '"backend":"connected"'; }
 
 stack_logs() {
-  docker_limit=15 compose logs --no-color --tail 40 media >&2 ||
+  docker_limit=15 compose logs --no-color --tail 40 lar >&2 ||
     say "could not read the containers' logs (status $?)"
 }
 
@@ -397,7 +397,7 @@ ENV
   # compose.yaml's LAR_LIBRARY line.
   cat > "$state/compose.verify.yaml" <<YAML
 services:
-  media:
+  lar:
     labels: { media.verify.run: "$run", media.verify.side: "$side" }
     volumes:
       - { type: bind, source: "$state/fixtures", target: /media/verify-fixtures, read_only: true }

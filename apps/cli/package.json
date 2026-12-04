@@ -11,12 +11,12 @@
     "movies",
     "self-hosted"
   ],
-  "homepage": "https://github.com/lmdevv/media#readme",
-  "bugs": "https://github.com/lmdevv/media/issues",
+  "homepage": "https://github.com/lmdevv/lar#readme",
+  "bugs": "https://github.com/lmdevv/lar/issues",
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/lmdevv/media.git",
+    "url": "git+https://github.com/lmdevv/lar.git",
     "directory": "apps/cli"
   },
   "bin": {

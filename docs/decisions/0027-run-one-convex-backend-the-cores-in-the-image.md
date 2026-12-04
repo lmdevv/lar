@@ -61,7 +61,7 @@ running server never holds two Convex URLs (D50).
   `PLAYBACK_TOKEN_SECRET` is removed. With `CONVEX_URL` set, the server refuses to start without
   `LAR_SERVICE_API_KEY` or without `LAR_TICKET_KEYS`, and names the missing one.
 
-- **Backups live in `/data/core/backups`, owned by the media user**, because the media service
+- **Backups live in `/data/core/backups`, owned by the lar user**, because the media service
   takes and restores them. `/data/movies` keeps the media service's state (`media/`) and the image
   CLI's logins (`config/`).
 - **Both web clients reach the core at `LAR_BASE_URL/convex`.** Init writes that URL into its
@@ -69,7 +69,7 @@ running server never holds two Convex URLs (D50).
 - **`/api/client-config` reports `convexUrl` and `moviesUrl`.** `convexUrl` is the core's public
   URL, and `moviesUrl` is `LAR_BASE_URL/movies`, so links the iOS app builds, such as a title's
   share link, open the movies client and not the account client.
-- **The NixOS module does the same (D58).** It runs one OCI container, `media-core-convex`. Its
+- **The NixOS module does the same (D58).** It runs one OCI container, `lar-core-convex`. Its
   setup creates the principal and issues the key into `dataDir/core/secrets` the same way.
   `backupDir` defaults to `dataDir/core/backups`, owned by the service user.
   `internalPorts.moviesConvex` is removed, and setting it fails with a message.

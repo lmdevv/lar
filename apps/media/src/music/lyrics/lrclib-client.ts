@@ -93,7 +93,7 @@ export class LrclibClient extends Context.Service<LrclibClient, Interface>()(
 ) {}
 
 /** The User-Agent LRCLIB asks clients to send: the app, its version, and where it lives. */
-export const USER_AGENT = `media/${packageJson.version} (+https://github.com/lmdevv/media)`;
+export const USER_AGENT = `lar/${packageJson.version} (+https://github.com/lmdevv/lar)`;
 
 const DURATION_TOLERANCE_S = 2;
 

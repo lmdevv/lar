@@ -22,7 +22,7 @@ const { values: flags } = parseArgs({
   strict: true,
   options: {
     trials: { type: "string", default: "2" },
-    image: { type: "string", default: "ghcr.io/lmdevv/media:main" },
+    image: { type: "string", default: "ghcr.io/lmdevv/lar:main" },
   },
 });
 const browserJs = fileURLToPath(new URL("browser.mjs", import.meta.url));

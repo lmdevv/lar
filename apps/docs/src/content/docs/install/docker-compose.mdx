@@ -26,8 +26,8 @@ at `/music`.
 
    <Code
      lang="sh"
-     code={`git clone --branch ${tag} --depth 1 https://github.com/lmdevv/media
-cd media/deploy/compose
+     code={`git clone --branch ${tag} --depth 1 https://github.com/lmdevv/lar
+cd lar/deploy/compose
 cp .env.example .env`}
    />
 
@@ -36,7 +36,7 @@ cp .env.example .env`}
    <Code
      lang="dotenv"
      title=".env"
-     code={`LAR_IMAGE=ghcr.io/lmdevv/media:${version}
+     code={`LAR_IMAGE=ghcr.io/lmdevv/lar:${version}
 LAR_LIBRARY=/srv/media                         # mounted read-only at /media/library
 LAR_BASE_URL=http://nas.tailnet.ts.net:8080    # exactly what people type, with the port
 LAR_BIND=100.64.0.1                            # the host's Tailscale address (\`tailscale ip -4\`)
@@ -51,7 +51,7 @@ PGID=1000`}
    ```sh
    docker compose pull
    docker compose up -d
-   docker compose ps    # media turns (healthy) after about a minute
+   docker compose ps    # lar turns (healthy) after about a minute
    ```
 
 4. **Check it.** The answer includes `"backend":"connected"` once the first start is done.
@@ -89,7 +89,7 @@ path.
 
 ```yaml title="compose.local.yaml"
 services:
-  media:
+  lar:
     volumes:
       - /mnt/nas/music:/media/music:ro
 ```

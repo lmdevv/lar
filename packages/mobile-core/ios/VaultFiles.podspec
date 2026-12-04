@@ -4,7 +4,7 @@ Pod::Spec.new do |s|
   s.summary        = 'Keeps the Lar apps’ downloads out of iCloud and computer backups, and reads what the network costs.'
   s.license        = 'MIT'
   s.author         = 'Lar'
-  s.homepage       = 'https://github.com/lmdevv/media'
+  s.homepage       = 'https://github.com/lmdevv/lar'
   s.platforms      = { :ios => '17.0' }
   s.swift_version  = '5.9'
   s.source         = { git: '' }

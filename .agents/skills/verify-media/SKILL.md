@@ -7,7 +7,7 @@ description: Run disposable Lar stacks built from this checkout and from main, e
 
 This skill runs the real products on one demo library, mounted read-only:
 
-- **Lar.** `deploy/compose/compose.yaml`, which runs the all-in-one image as one `media`
+- **Lar.** `deploy/compose/compose.yaml`, which runs the all-in-one image as one `lar`
   container on one port: the account client at `/` with the core's Convex at `/convex`, the
   movies client at `/movies`, which uses the sign-in the account client keeps, and the media
   service, with the library at `/media/library` (ADR 0026). Movies' data lives in the core.
@@ -19,7 +19,7 @@ A run has two sides, each its own Compose project with one container, the image,
 products:
 
 - `after` is built from this checkout. It is the default side for every command.
-- `before` is main: `ghcr.io/lmdevv/media:main`, the last image published from main.
+- `before` is main: `ghcr.io/lmdevv/lar:main`, the last image published from main.
 
 Each side runs its own revision's `deploy/compose`, copied into its state folder: the checkout's
 for `after`, `origin/main`'s for `before`, so a change to the deploy shape still compares before
@@ -46,7 +46,7 @@ two runs on their own. Each side of a run owns these resources and nothing else:
 | Resource   | Name                                                                                    |
 | ---------- | --------------------------------------------------------------------------------------- |
 | Project    | `media-verify-<run>-<side>`: the container `…-media-1`, labeled `media.verify.run=<run>` |
-| Volumes    | `media-verify-<run>-<side>_media-data`, `_media-transcode`, and its network            |
+| Volumes    | `media-verify-<run>-<side>_lar-data`, `_lar-transcode`, and its network            |
 | Images     | `media:verify-<run>`, built by `up` for the after side                                  |
 | Ports      | One free loopback port chosen at `up`, Lar's, at `http://localhost:<port>` (`LAR_BASE_URL`) |
 | Network    | The browser host's own network namespace where the host allows it, reached through Unix sockets in the state folder (see [Network view](#network-view)) |
@@ -55,7 +55,7 @@ two runs on their own. Each side of a run owns these resources and nothing else:
 | Evidence   | `captures/verify/<run>/`, gitignored and kept after `down`                              |
 
 Never drive or touch anything not named `media-verify-*`. The owner runs a real Lar on this host:
-the `media-core-convex` container and the NixOS module's `media-server` and `media-proxy` units,
+the `lar-core-convex` container and the NixOS module's `lar-server` and `lar-proxy` units,
 which hold real data. The owner's shell may also export settings for their own servers, so never run
 `apps/cli/dist/lar.js` directly: `$S cli` strips those and gives each person their own
 `XDG_CONFIG_HOME`. `scripts/dev-stack.sh` rewrites the `.env.local` files the owner's `pnpm dev`
@@ -108,7 +108,7 @@ where the host allows it (see [Network view](#network-view)).
 
 ```sh
 $S up                  # the after side: build the image from this checkout
-$S up --side before    # the before side: pull ghcr.io/lmdevv/media:main
+$S up --side before    # the before side: pull ghcr.io/lmdevv/lar:main
 ```
 
 `up` does these steps in order and prints how long each took:
@@ -699,7 +699,7 @@ never kills by process name. The demo library image stays for the next run. Evid
 - `scripts/check-network.mjs [--trials N] [--image IMG]` proves the [network view](#network-view)
   on this host, with no stack. It runs one browser host on the host network and one isolated,
   stops a bridge container of its own (`media-verify-netcheck-<pid>`, default image
-  `ghcr.io/lmdevv/media:main`) while each has requests waiting, and prints what each lost. It
+  `ghcr.io/lmdevv/lar:main`) while each has requests waiting, and prints what each lost. It
   exits 0 when the isolated host lost none and the host-network one lost some, 1 when the isolated
   one lost any or failed, and 2 when the control lost none, which proves nothing. The container can fail
   requests in other browsers on this host, so run it only to check the isolation.

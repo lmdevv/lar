@@ -2,6 +2,6 @@
 # Without --enable-source-maps: Node parses the bundle's 14 MB source map into memory at start,
 # about 100 MiB that stays resident (docs/decisions/0027, "Idle memory").
 cd /app/media
-exec setpriv --reuid=media --regid=media --init-groups --inh-caps=-all \
+exec setpriv --reuid=lar --regid=lar --init-groups --inh-caps=-all \
   env -i PATH=/usr/local/bin:/usr/bin:/bin NODE_ENV=production TZ="${TZ:-UTC}" MALLOC_ARENA_MAX=2 \
-  node --env-file=/run/media/media.env dist/main.js
+  node --env-file=/run/lar/media.env dist/main.js

@@ -104,7 +104,7 @@ export const rank = (windows) => {
 const main = () => {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
-    options: { out: { type: "string" }, image: { type: "string", default: "ghcr.io/lmdevv/media:main" } },
+    options: { out: { type: "string" }, image: { type: "string", default: "ghcr.io/lmdevv/lar:main" } },
   });
   const root = resolve(fileURLToPath(new URL("../../../..", import.meta.url)));
   const library = readFileSync(join(root, "deploy", "demo-library", "image"), "utf8").trim();

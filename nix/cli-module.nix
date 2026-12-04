@@ -1,6 +1,6 @@
-# NixOS module for the `lar` CLI. A host that runs services.media gets it already pointed at
+# NixOS module for the `lar` CLI. A host that runs services.lar gets it already pointed at
 # that server (nix/module.nix). Any other machine that talks to the same server imports just this
-# module (`media.nixosModules.cli`) and sets:
+# module (`lar.nixosModules.cli`) and sets:
 #
 #   programs.lar = {
 #     enable = true;

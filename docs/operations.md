@@ -5,29 +5,29 @@ restores, upgrades, hardware acceleration, and telemetry. The README has the qui
 
 ## What runs
 
-| Piece             | Compose (`deploy/compose`)                                  | NixOS (`services.media`)                           |
-| ----------------- | ----------------------------------------------------------- | -------------------------------------------------- |
-| Convex backend    | the core's, in the image                                    | `media-core-convex` OCI container                  |
-| Media service     | in the image, runs as `PUID:PGID`                           | native `media-server.service`, user `media-server` |
-| Caddy, one port   | in the image, port 8080                                     | `media-proxy.service` on `listenAddress:port`      |
-| Web clients       | account client by Caddy, movies client by the media service | the same                                           |
-| Core database     | `media-data` volume, `/data/core`                           | `dataDir/core` (`/var/lib/media/core`)             |
-| Media service key | `media-data` volume, `/data/core/secrets`, root only        | `dataDir/core/secrets`, root only                  |
-| Service state     | `media-data` volume, `/data/server/media`                   | `dataDir/server`                                   |
-| Backups           | `media-data` volume, `/data/core/backups`                   | `backupDir` (`dataDir/core/backups`)               |
-| HLS segments      | `media-transcode` volume                                    | `transcodeDir` (`/var/cache/media/transcode`)      |
-| Libraries         | bind mounts under `/media`, read-only                       | `libraryDirs`, read-only to the service            |
+| Piece             | Compose (`deploy/compose`)                                  | NixOS (`services.lar`)                         |
+| ----------------- | ----------------------------------------------------------- | ---------------------------------------------- |
+| Convex backend    | the core's, in the image                                    | `lar-core-convex` OCI container                |
+| Media service     | in the image, runs as `PUID:PGID`                           | native `lar-server.service`, user `lar-server` |
+| Caddy, one port   | in the image, port 8080                                     | `lar-proxy.service` on `listenAddress:port`    |
+| Web clients       | account client by Caddy, movies client by the media service | the same                                       |
+| Core database     | `lar-data` volume, `/data/core`                             | `dataDir/core` (`/var/lib/lar/core`)           |
+| Media service key | `lar-data` volume, `/data/core/secrets`, root only          | `dataDir/core/secrets`, root only              |
+| Service state     | `lar-data` volume, `/data/server/media`                     | `dataDir/server`                               |
+| Backups           | `lar-data` volume, `/data/core/backups`                     | `backupDir` (`dataDir/core/backups`)           |
+| HLS segments      | `lar-transcode` volume                                      | `transcodeDir` (`/var/cache/lar/transcode`)    |
+| Libraries         | bind mounts under `/media`, read-only                       | `libraryDirs`, read-only to the service        |
 
 One Convex backend, the core's, holds every domain (ADR 0027). It and the media service listen on
 loopback only. Caddy serves them on the one port with the routes in
 `deploy/image/rootfs/etc/caddy/Caddyfile`. Convex's HTTP actions stay inside the install (ADR 0025).
 
 Every start, as root, before the media service runs unprivileged (on NixOS, after
-`media-server-folders` has checked the folders, ADR 0029):
+`lar-server-folders` has checked the folders, ADR 0029):
 
 1. Derive the core's admin key from the backend's instance secret. It is never written to disk
-   except into the service's private environment, under `/run/media` in the image and
-   `/run/media-server` on NixOS (tmpfs).
+   except into the service's private environment, under `/run/lar` in the image and
+   `/run/lar-server` on NixOS (tmpfs).
 2. If the release or the core's functions changed, export a backup first:
    `core-manual-<timestamp>.zip` in the backup folder, owned by the service user.
 3. Deploy the core's bundled Convex functions (`packages/platform`).
@@ -49,17 +49,17 @@ Every start, as root, before the media service runs unprivileged (on NixOS, afte
 The core's Convex CLI runs inside the install with the core's admin key. In the image:
 
 ```sh
-docker compose exec media sh -c '
+docker compose exec lar sh -c '
   export CONVEX_SELF_HOSTED_URL=http://127.0.0.1:3210
-  export CONVEX_SELF_HOSTED_ADMIN_KEY="$(sed -n "s/^CONVEX_SELF_HOSTED_ADMIN_KEY=//p" /run/media/media.env)"
+  export CONVEX_SELF_HOSTED_ADMIN_KEY="$(sed -n "s/^CONVEX_SELF_HOSTED_ADMIN_KEY=//p" /run/lar/media.env)"
   cd /app/platform
   node node_modules/convex/bin/main.js env list'
 ```
 
-On NixOS, run the same commands as root with `media-core-convex` (from the package) in place of
+On NixOS, run the same commands as root with `lar-core-convex` (from the package) in place of
 `node node_modules/convex/bin/main.js`, `CONVEX_SELF_HOSTED_URL` set to
 `http://127.0.0.1:<internalPorts.coreConvex>` (3210 by default), and the admin key from
-`/run/media-server/media.env`.
+`/run/lar-server/media.env`.
 
 ## Backups
 
@@ -102,10 +102,10 @@ An archive holds only the service keys that existed when it was taken. After you
 archive older than the media service's key, or one from another install, the core refuses the
 key, and `/api/health` reports the backend as `connecting` from then on. To issue a new key:
 
-- Compose: run `docker compose exec media rm /data/core/secrets/media-service-key`, then
-  `docker compose restart media`.
-- NixOS: run `rm /var/lib/media/core/secrets/media-service-key` as root, then
-  `systemctl restart media-server`.
+- Compose: run `docker compose exec lar rm /data/core/secrets/media-service-key`, then
+  `docker compose restart lar`.
+- NixOS: run `rm /var/lib/lar/core/secrets/media-service-key` as root, then
+  `systemctl restart lar-server`.
 
 The start issues a new key, to a new service principal if the restored database does not hold the
 recorded one. Artwork keys are sealed under the service key, so images fail until the next scan
@@ -116,9 +116,9 @@ before the new key.
 
 1. Install Lar (Compose or NixOS) and start it once.
 2. Copy the archive into the backup folder
-   (`docker compose cp backup.zip media:/data/core/backups/` and
-   `docker compose exec media chown media:media /data/core/backups/backup.zip`, or into
-   `backupDir` owned by `media-server` on NixOS) and restart the media service, which lists it.
+   (`docker compose cp backup.zip lar:/data/core/backups/` and
+   `docker compose exec lar chown lar:lar /data/core/backups/backup.zip`, or into
+   `backupDir` owned by `lar-server` on NixOS) and restart the media service, which lists it.
 3. Create a temporary owner account in the account client at `/` (the first account on an empty
    deployment is the owner), then restore the archive as above. The snapshot's accounts replace
    the temporary account.
@@ -130,19 +130,19 @@ before the new key.
 If the media service cannot start, restore with the core's Convex CLI in the image:
 
 ```sh
-docker compose exec media sh -c '
+docker compose exec lar sh -c '
   export CONVEX_SELF_HOSTED_URL=http://127.0.0.1:3210
-  export CONVEX_SELF_HOSTED_ADMIN_KEY="$(sed -n "s/^CONVEX_SELF_HOSTED_ADMIN_KEY=//p" /run/media/media.env)"
+  export CONVEX_SELF_HOSTED_ADMIN_KEY="$(sed -n "s/^CONVEX_SELF_HOSTED_ADMIN_KEY=//p" /run/lar/media.env)"
   cd /app/platform
   before="$(($(date +%s) * 1000))"
   node node_modules/convex/bin/main.js import --replace-all --yes /data/core/backups/<archive>.zip
   node node_modules/convex/bin/main.js run core/maintenance:settleRestoredJobs "{\"before\": $before}"
   node node_modules/convex/bin/main.js run core/maintenance:endAllSessions "{\"before\": $before}"'
-docker compose restart media
+docker compose restart lar
 ```
 
 On NixOS, run the same commands as described in "Run Convex CLI commands against the core", then
-`systemctl restart media-server`. If the archive is older than the media service's key, issue the key
+`systemctl restart lar-server`. If the archive is older than the media service's key, issue the key
 again before the restart.
 
 ## Upgrading
@@ -158,10 +158,10 @@ npm and standalone binaries on the tag's GitHub Release. Upgrade a CLI installed
 ad hoc signed binary until `xattr -d com.apple.quarantine`); the image and the Nix modules carry
 their own.
 
-| Track     | Compose `LAR_IMAGE`                                  | NixOS flake input             |
-| --------- | ---------------------------------------------------- | ----------------------------- |
-| A release | `ghcr.io/lmdevv/media:latest`, `:0.11`, or `:0.11.1` | `github:lmdevv/media/v0.11.1` |
-| Edge      | `ghcr.io/lmdevv/media:main`                          | `github:lmdevv/media`         |
+| Track     | Compose `LAR_IMAGE`                                | NixOS flake input           |
+| --------- | -------------------------------------------------- | --------------------------- |
+| A release | `ghcr.io/lmdevv/lar:latest`, `:0.11`, or `:0.11.1` | `github:lmdevv/lar/v0.11.1` |
+| Edge      | `ghcr.io/lmdevv/lar:main`                          | `github:lmdevv/lar`         |
 
 ### Compose
 
@@ -170,12 +170,12 @@ and volumes that release's image expects. The image carries the core's Convex ba
 follows the newest release whatever the checkout, so pin the version when you check out a tag.
 
 ```sh
-cd media && git fetch --tags && git checkout vX.Y.Z      # or `git pull` on main for the edge
+cd lar && git fetch --tags && git checkout vX.Y.Z      # or `git pull` on main for the edge
 cd deploy/compose
-# .env: LAR_IMAGE=ghcr.io/lmdevv/media:X.Y.Z             # or :main for the edge
+# .env: LAR_IMAGE=ghcr.io/lmdevv/lar:X.Y.Z             # or :main for the edge
 docker compose pull
 docker compose up -d
-docker compose logs -f media     # "upgrading the core from <previous> to X.Y.Z; backing up to ... first"
+docker compose logs -f lar     # "upgrading the core from <previous> to X.Y.Z; backing up to ... first"
 ```
 
 ### From 0.11 or earlier
@@ -200,20 +200,20 @@ they export, such as `LAR_SERVER_URL`, `LAR_PROFILE`, `LAR_CORE_URL`, and `LAR_C
 ### NixOS
 
 ```sh
-nix flake update media           # or point the input at the new tag
+nix flake update lar           # or point the input at the new tag
 nixos-rebuild switch
-journalctl -u media-server -f
+journalctl -u lar-server -f
 ```
 
 Evaluation refuses a `dataDir`, `backupDir`, or `transcodeDir` that overlaps a library.
 
-Before every start, `media-server-folders` checks the folders, and the media service and the
+Before every start, `lar-server-folders` checks the folders, and the media service and the
 core's Convex container start only if it passes. As root, it refuses a `dataDir` that is a
 symlink, a mount point, or under a folder another user can change, then makes the folders that
-are missing. As `media-server`, it refuses to start unless `dataDir/server`, `backupDir`,
-and `transcodeDir` are plain folders of `media-server`'s, with everything in them: no symlink on
+are missing. As `lar-server`, it refuses to start unless `dataDir/server`, `backupDir`,
+and `transcodeDir` are plain folders of `lar-server`'s, with everything in them: no symlink on
 their paths, no mount at or inside them, and no folder above them that a user other than root or
-`media-server` can change. `journalctl -u media-server-folders` says which check failed and how
+`lar-server` can change. `journalctl -u lar-server-folders` says which check failed and how
 to fix it.
 To put a folder on its own disk, mount the disk elsewhere and point the option at a folder inside
 it.
@@ -231,7 +231,7 @@ Convex backend upgrades ride along with Lar releases; never change its image on 
 ### Rolling back
 
 1. Go back to the previous version: `git checkout vX.Y.Z` and its image tag
-   (`LAR_IMAGE=ghcr.io/lmdevv/media:X.Y.Z`, then `docker compose up -d`), or
+   (`LAR_IMAGE=ghcr.io/lmdevv/lar:X.Y.Z`, then `docker compose up -d`), or
    `nixos-rebuild switch --rollback`. Back to 0.11 or earlier, rename the settings back first
    (`sed -i 's/^LAR_/MEDIA_/' .env`); that release makes itself a new ticket key ring, so tickets
    issued before the rollback stop working.
@@ -298,7 +298,7 @@ npm deprecate @lmdevv/lar@0.0.0-stage "Placeholder; install @lmdevv/lar@latest"
 ```
 
 Then, on npmjs.com, open `@lmdevv/lar` → Settings → Trusted publishing, choose GitHub Actions,
-and enter the owner `lmdevv`, the repository `media`, and the workflow `release.yml`. Push the tag;
+and enter the owner `lmdevv`, the repository `lar`, and the workflow `release.yml`. Push the tag;
 `npm view @lmdevv/lar dist-tags` then shows `latest` on the release. Once a tag has published
 through it, set Publishing access to require two-factor authentication and
 disallow tokens.
@@ -345,10 +345,10 @@ during a stream, first on the GPU without it and then in software.
 
 ## Telemetry and logs
 
-- Logs are one JSON object per line on standard output (`docker compose logs media`,
-  `journalctl -u media-server`). The media service keeps the same lines, already redacted, in rotating
+- Logs are one JSON object per line on standard output (`docker compose logs lar`,
+  `journalctl -u lar-server`). The media service keeps the same lines, already redacted, in rotating
   NDJSON files under its data folder (`/data/server/media/logs` in the Compose volume,
-  `/var/lib/media/server/logs` on NixOS, private to the service): a new file each day and at
+  `/var/lib/lar/server/logs` on NixOS, private to the service): a new file each day and at
   each start. Each name carries a sequence number and the time of the file's first record
   (`media-000000000042-20261021T140503123Z.ndjson`), so `ls` lists the files in the order they
   were written, and reading and retention follow that order even when the clock steps back. The

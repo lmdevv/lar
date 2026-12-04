@@ -310,7 +310,7 @@ describe("rows", () => {
     const host = { cpu: "Ryzen", usableCpus: 32, cpuQuota: null, kernel: "6.18.63" };
     const device = { node: "/dev/dri/renderD128", userDriver: "Intel iHD driver - 25.2.3" };
     const environment = {
-      scenes: [{ id: "fast", pictureSha: "aa", fileSha: "f0", firstTime: 0.041, cutBy: "the ffmpeg of ghcr.io/lmdevv/media:main" }],
+      scenes: [{ id: "fast", pictureSha: "aa", fileSha: "f0", firstTime: 0.041, cutBy: "the ffmpeg of ghcr.io/lmdevv/lar:main" }],
       builds: { "7.1": { version: "ffmpeg version 7.1.5", imageId: "b0" }, 9: { version: "ffmpeg version 9.0.1", store: "/nix/store/r4" } },
       scorer: { version: "ffmpeg version 9.0.1", vmafModel: "vmaf_v0.6.1" },
       host,
@@ -325,7 +325,7 @@ describe("rows", () => {
     // The same pictures cut by another ffmpeg start at another time, and the keyframes follow it.
     const recut = { ...environment, scenes: [{ ...environment.scenes[0], fileSha: "f1", firstTime: 0.041667, cutBy: "ffmpeg version 9.0.1" }] };
     assert.deepEqual(incomparable(environment, recut), [
-      "scene fast is another file of the same pictures (first picture at 0.041 → 0.041667 s, cut by the ffmpeg of ghcr.io/lmdevv/media:main → ffmpeg version 9.0.1)",
+      "scene fast is another file of the same pictures (first picture at 0.041 → 0.041667 s, cut by the ffmpeg of ghcr.io/lmdevv/lar:main → ffmpeg version 9.0.1)",
     ]);
     for (const [changed, problem] of [
       [{ host: { ...host, cpu: "Core" } }, /^another CPU/],

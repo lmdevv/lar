@@ -44,21 +44,21 @@ jobs:
           file: deploy/image/Dockerfile
           platforms: linux/amd64
           load: true
-          tags: media:ci
+          tags: lar:ci
           build-args: LAR_VERSION=${{ steps.version.outputs.version }}
           # Read-only: saving here uploaded the build stage, which the next commit's `COPY . .`
           # never reuses, and replaced the publish job's arm64 layers.
           cache-from: type=gha,scope=image
       - name: Image size
         run: |
-          size="$(docker image inspect media:ci --format '{{.Size}}')"
-          echo "media:ci is $((size / 1024 / 1024)) MiB" | tee -a "$GITHUB_STEP_SUMMARY"
+          size="$(docker image inspect lar:ci --format '{{.Size}}')"
+          echo "lar:ci is $((size / 1024 / 1024)) MiB" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: The image is labelled with the package version
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
-          label="$(docker image inspect media:ci --format '{{ index .Config.Labels "org.opencontainers.image.version" }}')"
-          [ "$label" = "$VERSION" ] || { echo "::error::media:ci is labelled '$label', not $VERSION"; exit 1; }
+          label="$(docker image inspect lar:ci --format '{{ index .Config.Labels "org.opencontainers.image.version" }}')"
+          [ "$label" = "$VERSION" ] || { echo "::error::lar:ci is labelled '$label', not $VERSION"; exit 1; }
 
       - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -70,7 +70,7 @@ jobs:
       - name: Packaged-stack smoke test
         run: scripts/stack-e2e.sh
         env:
-          IMAGE: media:ci
+          IMAGE: lar:ci
 
   publish:
     name: publish to GHCR

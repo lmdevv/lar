@@ -11,4 +11,4 @@ lar movies titles list --human
 
 Each release ships the CLI with the same version as the server. Other installs (the release
 binaries, Nix, Home Manager) and the agent skill in `skills/lar/SKILL.md` are described in the
-[README](https://github.com/lmdevv/media#cli).
+[README](https://github.com/lmdevv/lar#cli).

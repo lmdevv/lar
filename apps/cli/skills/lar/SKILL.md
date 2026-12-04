@@ -23,20 +23,20 @@ so they always match the CLI.
 
 Skip this when `lar --version` already works.
 
-- **On the server:** a Compose install has it in the image (`docker compose exec media lar ...`).
+- **On the server:** a Compose install has it in the image (`docker compose exec lar lar ...`).
   A NixOS install puts it on every user's `PATH`.
 - **Node 22 or newer:** `npm install -g @lmdevv/lar`, or once with `npx @lmdevv/lar --help`.
 - **No Node:** download the release binary, check it, and install it (`lar-linux-arm64` or
   `lar-darwin-arm64` likewise; `shasum -a 256 -c` on macOS):
 
   ```sh
-  curl -fLO https://github.com/lmdevv/media/releases/latest/download/lar-linux-x64
-  curl -fLO https://github.com/lmdevv/media/releases/latest/download/SHA256SUMS
+  curl -fLO https://github.com/lmdevv/lar/releases/latest/download/lar-linux-x64
+  curl -fLO https://github.com/lmdevv/lar/releases/latest/download/SHA256SUMS
   grep lar-linux-x64 SHA256SUMS | sha256sum -c
   mkdir -p ~/.local/bin && install -m 755 lar-linux-x64 ~/.local/bin/lar
   ```
 
-- **Nix:** `nix run github:lmdevv/media -- <command>`.
+- **Nix:** `nix run github:lmdevv/lar -- <command>`.
 
 No install holds a credential; sign in as each reference says.
 
@@ -75,7 +75,7 @@ No install holds a credential; sign in as each reference says.
   password and ends that person's sessions, API keys, and links; with no username it resets the
   owner. It needs the core's admin key from the host: `--env-file <path>` with
   `CONVEX_SELF_HOSTED_URL` and `CONVEX_SELF_HOSTED_ADMIN_KEY`, or `LAR_CORE_URL` and
-  `LAR_CORE_ADMIN_KEY`; in the image (`docker compose exec media lar ...`) it finds the key
+  `LAR_CORE_ADMIN_KEY`; in the image (`docker compose exec lar lar ...`) it finds the key
   itself. The new password comes from stdin or `LAR_ARG_PASSWORD`.
 
 ```sh

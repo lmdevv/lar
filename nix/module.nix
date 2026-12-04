@@ -3,10 +3,10 @@
 # from this repository (nix/package.nix), and Caddy in front of them on one address, with the
 # image's routes (deploy/image/rootfs/etc/caddy/Caddyfile, docs/decisions/0015).
 #
-# Every unit, user, and folder it makes has a media name (media-server, media-proxy,
-# media-core-convex, /var/lib/media, /var/cache/media, /run/media-server).
+# Every unit, user, and folder it makes has a lar name (lar-server, lar-proxy,
+# lar-core-convex, /var/lib/lar, /var/cache/lar, /run/lar-server).
 #
-#   services.media = {
+#   services.lar = {
 #     enable = true;
 #     libraryDirs = [ "/srv/media/movies" "/srv/media/shows" ];
 #     # Reached over Tailscale; see README.md.
@@ -20,7 +20,7 @@
 # Every startup derives the core's admin key from its backend's instance secret, backs up before
 # an upgrade, deploys the core's functions, configures the deployment (keys and secrets are
 # generated inside Convex and kept there), and writes the service's environment to
-# /run/media-server/media.env, readable by the service user only. The first
+# /run/lar-server/media.env, readable by the service user only. The first
 # startup also creates the media service's service principal on the core and issues its key,
 # which later startups reuse from a root-only file. No secret enters the Nix store.
 #
@@ -32,13 +32,13 @@
   ...
 }:
 let
-  cfg = config.services.media;
+  cfg = config.services.lar;
 
   pinnedConvexImage = lib.fileContents ../deploy/convex-backend.image;
 
   backend = config.virtualisation.oci-containers.backend;
   containerRuntime = lib.getExe pkgs.${backend};
-  containerUnits = [ "${backend}-media-core-convex.service" ];
+  containerUnits = [ "${backend}-lar-core-convex.service" ];
 
   hardware = cfg.hardwareAcceleration != "none";
   ports = cfg.internalPorts;
@@ -66,7 +66,7 @@ let
   # every pattern ends with: libass falls back to fontconfig's best match, which without it is
   # DejaVu Math TeX Gyre, drawn at a quarter of the size. A requested family that is there, such
   # as an attached font, still comes first.
-  fontsConf = pkgs.writeText "media-fonts.conf" ''
+  fontsConf = pkgs.writeText "lar-fonts.conf" ''
     <?xml version="1.0"?>
     <!DOCTYPE fontconfig SYSTEM "urn:fontconfig:fonts.dtd">
     <fontconfig>
@@ -102,7 +102,7 @@ let
 
   libraries = lib.unique (map toString cfg.libraryDirs);
   # A path's components, with `.`, `..`, and repeated slashes resolved as far as evaluation can.
-  # Symlinks and mounts show only on the host, where media-server-folders refuses them.
+  # Symlinks and mounts show only on the host, where lar-server-folders refuses them.
   components =
     path:
     lib.foldl' (
@@ -144,8 +144,8 @@ let
     }
   ]
   ++ named "a runtime folder" [
-    "/run/media-server"
-    "/run/media-proxy"
+    "/run/lar-server"
+    "/run/lar-proxy"
   ];
   serviceFolders = [
     {
@@ -176,7 +176,7 @@ let
     }
   ] (lib.filter (folder: folder.name != "transcodeDir") serviceFolders);
   # systemd ignores a path in ReadWritePaths or ReadOnlyPaths that is not absolute and normalized,
-  # which would leave a library writable or a folder unwritable, and media-server-folders compares
+  # which would leave a library writable or a folder unwritable, and lar-server-folders compares
   # each path as written with where it resolves.
   normalized = path: toString path == "/" + lib.concatStringsSep "/" (components path);
   unnormalized = lib.filter (path: !normalized path) (
@@ -192,13 +192,13 @@ let
   # it between the check and the mkdir, and only a folder made here is given to the service user.
   # Nothing that already exists changes owner or mode, and nothing here is recursive.
   foldersPrepare = pkgs.writeShellApplication {
-    name = "media-server-folders-prepare";
+    name = "lar-server-folders-prepare";
     runtimeInputs = [
       pkgs.coreutils
       pkgs.util-linux
     ];
     text = ''
-      log() { echo "media-server-folders: $*" >&2; }
+      log() { echo "lar-server-folders: $*" >&2; }
       refuse() { log "refusing to start: $*"; exit 1; }
 
       # Once every folder on a path is root_only, nothing on it can change between a check and its use.
@@ -282,14 +282,14 @@ let
   # The module re-owns nothing that already exists; for a folder that is not the service user's,
   # this prints the command that would fix it.
   foldersCheck = pkgs.writeShellApplication {
-    name = "media-server-folders-check";
+    name = "lar-server-folders-check";
     runtimeInputs = [
       pkgs.coreutils
       pkgs.findutils
       pkgs.util-linux
     ];
     text = ''
-      log() { echo "media-server-folders: $*" >&2; }
+      log() { echo "lar-server-folders: $*" >&2; }
       user=${lib.escapeShellArg cfg.user}
       group=${lib.escapeShellArg cfg.group}
       uid="$(id -u)"
@@ -428,7 +428,7 @@ let
         [ -z "$uids" ] || log "first check that no process runs as uid $uids: pgrep -u $uids must print nothing"
         log "give them to $user, all but files with other names (hard links):"
         log "$command"
-        log "then start it again: sudo systemctl start media-server"
+        log "then start it again: sudo systemctl start lar-server"
         exit 1
       fi
     '';
@@ -442,7 +442,7 @@ let
   convexContainer = name: port: origin: dataDir: {
     image = cfg.convexImage;
     entrypoint = "/bin/bash";
-    cmd = [ "/media-convex-entry.sh" ];
+    cmd = [ "/lar-convex-entry.sh" ];
     ports = [ "127.0.0.1:${toString port}:3210" ];
     environment = {
       INSTANCE_NAME = name;
@@ -454,13 +454,13 @@ let
     };
     volumes = [
       "${dataDir}:/convex/data"
-      "${./convex-entry.sh}:/media-convex-entry.sh:ro"
-      "${cfg.package}/lib/media/convex/argv-secret.so:/argv-secret.so:ro"
+      "${./convex-entry.sh}:/lar-convex-entry.sh:ro"
+      "${cfg.package}/lib/lar/convex/argv-secret.so:/argv-secret.so:ro"
     ];
   };
 
   setup = pkgs.writeShellApplication {
-    name = "media-server-setup";
+    name = "lar-server-setup";
     runtimeInputs = [
       cfg.package
       pkgs.coreutils
@@ -470,7 +470,7 @@ let
     ];
     text = ''
       umask 077
-      log() { echo "media-server-setup: $*" >&2; }
+      log() { echo "lar-server-setup: $*" >&2; }
       # Outside CI the Convex CLI reports to Sentry, and where that host is slow or blocked each
       # command waits minutes for it on exit. A self-hosted install sends nothing anyway.
       export CI=1
@@ -486,7 +486,7 @@ let
       data=${lib.escapeShellArg coreDataDir}
       backups=${lib.escapeShellArg cfg.backupDir}
       version=${lib.escapeShellArg cfg.package.version}
-      hash_file=${lib.escapeShellArg "${cfg.package}/lib/media/platform/.functions-hash"}
+      hash_file=${lib.escapeShellArg "${cfg.package}/lib/lar/platform/.functions-hash"}
       [ -s "$hash_file" ] && version="$version+$(cat "$hash_file")"
 
       log "waiting for the core's Convex backend at $url"
@@ -498,7 +498,7 @@ let
 
       # `generate_key` takes the secret only as an argument; the shim reads it from its file.
       admin_key="$(${containerRuntime} exec -e LD_PRELOAD=/argv-secret.so \
-        -e ARGV_SECRET_FILE=${convexSecretFile} media-core-convex \
+        -e ARGV_SECRET_FILE=${convexSecretFile} lar-core-convex \
         /convex/generate_key core @ARGV_SECRET_FILE | tail -n 1)"
       export CONVEX_SELF_HOSTED_URL="$url" CONVEX_SELF_HOSTED_ADMIN_KEY="$admin_key"
 
@@ -508,15 +508,15 @@ let
         log "upgrading the core from $(cat "$data/version") to $version; backing up to $name first"
         # As the service user, which owns the backups and takes the nightly ones: root writes nothing
         # in a folder another user can change.
-        as_service media-core-convex export --include-file-storage --path "$backups/.partial-$name"
+        as_service lar-core-convex export --include-file-storage --path "$backups/.partial-$name"
         as_service mv -T -- "$backups/.partial-$name" "$backups/$name"
         printf '%s\n' "$version" >"$data/upgrade-backup"
       fi
 
       log "deploying the core's functions ($version)"
-      media-core-convex deploy --yes --codegen disable --typecheck disable
+      lar-core-convex deploy --yes --codegen disable --typecheck disable
       log "configuring the core deployment"
-      media-core-configure
+      lar-core-configure
       printf '%s\n' "$version" >"$data/version"
       rm -f "$data/upgrade-backup"
 
@@ -528,12 +528,12 @@ let
       service_key_file=${lib.escapeShellArg "${secretsDir}/media-service-key"}
       create_service() {
         log "creating the media server's service principal"
-        media-core-convex run core/accounts/host:createService '{"name":"media server"}' |
+        lar-core-convex run core/accounts/host:createService '{"name":"media server"}' |
           jq -er . >"$service_id_file.partial"
         mv "$service_id_file.partial" "$service_id_file"
       }
       issue_service_key() {
-        media-core-convex run core/auth/apiKeys:issueServiceKey \
+        lar-core-convex run core/auth/apiKeys:issueServiceKey \
           "$(jq -cn --arg id "$(cat "$service_id_file")" '{serviceId: $id}')" |
           jq -er .key >"$service_key_file.partial"
       }
@@ -547,15 +547,15 @@ let
         fi
         mv "$service_key_file.partial" "$service_key_file"
       fi
-      media_ticket_keys="$(media-core-convex env get LAR_TICKET_KEYS)"
+      media_ticket_keys="$(lar-core-convex env get LAR_TICKET_KEYS)"
       [ -n "$media_ticket_keys" ] || { log "the core deployment has no LAR_TICKET_KEYS"; exit 1; }
 
       # Guest links use guestUrl and no other address (ADR 0007).
       log "giving the core the guest address (${if cfg.guestUrl == null then "none" else cfg.guestUrl})"
-      media-core-convex run core/guests/access:setAddress \
+      lar-core-convex run core/guests/access:setAddress \
         ${lib.escapeShellArg (builtins.toJSON { address = cfg.guestUrl; })} >/dev/null
 
-      env_file=/run/media-server/media.env
+      env_file=/run/lar-server/media.env
       install -m 600 -o ${lib.escapeShellArg cfg.user} -g ${lib.escapeShellArg cfg.group} /dev/null "$env_file"
       {
         printf 'LAR_SERVICE_API_KEY=%s\n' "$(cat "$service_key_file")"
@@ -576,7 +576,7 @@ in
     ./cli-module.nix
   ];
 
-  options.services.media = {
+  options.services.lar = {
     enable = lib.mkEnableOption "Lar, self-hosted media for people and agents";
 
     package = lib.mkOption {
@@ -585,8 +585,8 @@ in
       defaultText = lib.literalExpression "pkgs.callPackage ./package.nix { }";
       description = ''
         The Lar package: media service, web clients, and the core's Convex project. Set it to
-        the flake's own build, `inputs.media.packages.''${system}.media`, to use the nixpkgs it was
-        tested with. The flake's overlay names it `pkgs.media`.
+        the flake's own build, `inputs.lar.packages.''${system}.lar`, to use the nixpkgs it was
+        tested with. The flake's overlay names it `pkgs.lar`.
       '';
     };
 
@@ -607,13 +607,13 @@ in
       description = ''
         Folders the media service may scan and stream, read-only. Add each one as a library in the
         web app. The service user must be able to read them (world-readable files and folders are),
-        or put it in a group that can through `users.users.media-server.extraGroups`.
+        or put it in a group that can through `users.users.lar-server.extraGroups`.
       '';
     };
 
     dataDir = lib.mkOption {
       type = lib.types.path;
-      default = "/var/lib/media";
+      default = "/var/lib/lar";
       description = ''
         State: the core's Convex database (`core/convex/`), the media service's key
         (`core/secrets/`), and the media service's own data (`server/`): its caches, artwork,
@@ -626,7 +626,7 @@ in
     backupDir = lib.mkOption {
       type = lib.types.path;
       default = "${cfg.dataDir}/core/backups";
-      defaultText = lib.literalExpression ''"''${config.services.media.dataDir}/core/backups"'';
+      defaultText = lib.literalExpression ''"''${config.services.lar.dataDir}/core/backups"'';
       description = ''
         Nightly backups of the core's database (Convex exports with file storage). A plain folder of
         the service user's: no symlink on its path, not a mount point, and only root or the service
@@ -642,7 +642,7 @@ in
 
     transcodeDir = lib.mkOption {
       type = lib.types.path;
-      default = "/var/cache/media/transcode";
+      default = "/var/cache/lar/transcode";
       description = ''
         Disposable HLS segments. Put it on fast storage with a few GB free, as a folder inside the
         mounted file system rather than its mount point: like backupDir, a plain folder of the
@@ -690,7 +690,7 @@ in
     listenAddress = lib.mkOption {
       type = lib.types.str;
       default = if cfg.openFirewall then "0.0.0.0" else "127.0.0.1";
-      defaultText = lib.literalExpression ''if config.services.media.openFirewall then "0.0.0.0" else "127.0.0.1"'';
+      defaultText = lib.literalExpression ''if config.services.lar.openFirewall then "0.0.0.0" else "127.0.0.1"'';
       example = "100.64.0.1";
       description = ''
         Address the port listens on. The default keeps Lar local; set the host's Tailscale
@@ -702,7 +702,7 @@ in
     publicUrl = lib.mkOption {
       type = lib.types.str;
       default = "http://localhost:${toString cfg.port}";
-      defaultText = lib.literalExpression ''"http://localhost:''${toString config.services.media.port}"'';
+      defaultText = lib.literalExpression ''"http://localhost:''${toString config.services.lar.port}"'';
       description = ''
         URL people use for Lar: the account client at its root, movies at `/movies`, music at
         `/music`, and the core's Convex backend (`/convex`) and streams under it.
@@ -977,18 +977,18 @@ in
 
     user = lib.mkOption {
       type = lib.types.str;
-      default = "media-server";
+      default = "lar-server";
       description = ''
-        User the media service runs as. The module creates `media-server`; set another user to
+        User the media service runs as. The module creates `lar-server`; set another user to
         declare it yourself.
       '';
     };
 
     group = lib.mkOption {
       type = lib.types.str;
-      default = "media-server";
+      default = "lar-server";
       description = ''
-        Group the media service runs as. The module creates `media-server`; set another group to
+        Group the media service runs as. The module creates `lar-server`; set another group to
         declare it yourself.
       '';
     };
@@ -1002,28 +1002,28 @@ in
       {
         assertion = cfg.guestUrl == null || guestUrlParts != null;
         message = ''
-          services.media: guestUrl must be an http or https origin with no path, such as
+          services.lar: guestUrl must be an http or https origin with no path, such as
           https://nas.tailnet.ts.net; got ${toString cfg.guestUrl}
         '';
       }
       {
         assertion = cfg.tmdb.enable || cfg.tmdbApiKeyFile == null;
         message = ''
-          services.media: tmdbApiKeyFile is set but tmdb.enable is false, so the key would go
+          services.lar: tmdbApiKeyFile is set but tmdb.enable is false, so the key would go
           unused. Remove tmdbApiKeyFile or turn tmdb.enable back on.
         '';
       }
       {
         assertion = unnormalized == [ ];
         message = ''
-          services.media: dataDir, backupDir, transcodeDir, and libraryDirs take absolute paths
+          services.lar: dataDir, backupDir, transcodeDir, and libraryDirs take absolute paths
           without `.`, `..`, `//`, or a trailing `/`: ${toString unnormalized}
         '';
       }
       {
         assertion = libraryClashes == [ ];
         message = ''
-          services.media: a folder the service owns overlaps a library, which must stay read-only:
+          services.lar: a folder the service owns overlaps a library, which must stay read-only:
           ${lib.concatStringsSep "\n" libraryClashes}
           Keep dataDir, backupDir, and transcodeDir apart from every libraryDirs entry.
         '';
@@ -1031,7 +1031,7 @@ in
       {
         assertion = coreClashes == [ ];
         message = ''
-          services.media: a folder the service owns overlaps the core's database or secrets, which
+          services.lar: a folder the service owns overlaps the core's database or secrets, which
           stay root's:
           ${lib.concatStringsSep "\n" coreClashes}
           Keep backupDir and transcodeDir out of dataDir/core/convex and dataDir/core/secrets, and
@@ -1041,7 +1041,7 @@ in
       {
         assertion = transcodeClashes == [ ];
         message = ''
-          services.media: the media service empties transcodeDir at every start, and it overlaps
+          services.lar: the media service empties transcodeDir at every start, and it overlaps
           ${lib.concatStringsSep "\n" transcodeClashes}
           Give transcodeDir a folder of its own.
         '';
@@ -1054,8 +1054,8 @@ in
       mediaUrl = lib.mkDefault cfg.publicUrl;
     };
 
-    users.users = lib.mkIf (cfg.user == "media-server") {
-      media-server = {
+    users.users = lib.mkIf (cfg.user == "lar-server") {
+      lar-server = {
         isSystemUser = true;
         inherit (cfg) group;
         extraGroups = lib.optionals hardware [
@@ -1064,7 +1064,7 @@ in
         ];
       };
     };
-    users.groups = lib.mkIf (cfg.group == "media-server") { media-server = { }; };
+    users.groups = lib.mkIf (cfg.group == "lar-server") { lar-server = { }; };
 
     hardware.graphics =
       lib.mkIf (cfg.hardwareAcceleration == "qsv" || cfg.hardwareAcceleration == "vaapi")
@@ -1077,12 +1077,12 @@ in
         };
 
     virtualisation.oci-containers.containers = {
-      media-core-convex =
+      lar-core-convex =
         convexContainer "core" ports.coreConvex "${publicUrl}/convex"
           "${coreDataDir}/convex";
     };
 
-    systemd.services.media-proxy = {
+    systemd.services.lar-proxy = {
       description = "Lar on one address";
       wantedBy = [ "multi-user.target" ];
       after = [ "network.target" ];
@@ -1091,20 +1091,20 @@ in
         LAR_PORT = toString cfg.port;
         LAR_CORE_CONVEX = "127.0.0.1:${toString ports.coreConvex}";
         LAR_SERVICE = "127.0.0.1:${toString ports.media}";
-        LAR_ACCOUNT_DIR = "${cfg.package}/lib/media/account";
-        LAR_MUSIC_DIR = "${cfg.package}/lib/media/music";
+        LAR_ACCOUNT_DIR = "${cfg.package}/lib/lar/account";
+        LAR_MUSIC_DIR = "${cfg.package}/lib/lar/music";
         LAR_TRUSTED_PROXIES = lib.concatStringsSep " " cfg.trustedProxies;
         LAR_GUEST_HOST = guestDoorHost;
-        HOME = "/run/media-proxy";
-        XDG_CONFIG_HOME = "/run/media-proxy/config";
-        XDG_DATA_HOME = "/run/media-proxy/data";
+        HOME = "/run/lar-proxy";
+        XDG_CONFIG_HOME = "/run/lar-proxy/config";
+        XDG_DATA_HOME = "/run/lar-proxy/data";
       };
       serviceConfig = {
-        ExecStart = "${lib.getExe pkgs.caddy} run --config ${cfg.package}/lib/media/Caddyfile --adapter caddyfile";
+        ExecStart = "${lib.getExe pkgs.caddy} run --config ${cfg.package}/lib/lar/Caddyfile --adapter caddyfile";
         Restart = "on-failure";
         RestartSec = 5;
         DynamicUser = true;
-        RuntimeDirectory = "media-proxy";
+        RuntimeDirectory = "lar-proxy";
         AmbientCapabilities = lib.optionals (cfg.port < 1024) [ "CAP_NET_BIND_SERVICE" ];
         CapabilityBoundingSet = lib.optionals (cfg.port < 1024) [ "CAP_NET_BIND_SERVICE" ];
         NoNewPrivileges = true;
@@ -1140,7 +1140,7 @@ in
 
     # Before every start of the media service and the core's container. No tmpfiles rule makes these
     # folders: tmpfiles follows a symlink on the way before anything checks it (ADR 0029).
-    systemd.services.media-server-folders = {
+    systemd.services.lar-server-folders = {
       description = "Lar folders checked before it starts";
       serviceConfig = {
         Type = "oneshot";
@@ -1169,17 +1169,17 @@ in
       };
     };
     # The container's database is in dataDir/core/convex, which the check above must pass first.
-    systemd.services."${backend}-media-core-convex" = {
-      requires = [ "media-server-folders.service" ];
-      after = [ "media-server-folders.service" ];
+    systemd.services."${backend}-lar-core-convex" = {
+      requires = [ "lar-server-folders.service" ];
+      after = [ "lar-server-folders.service" ];
     };
 
-    systemd.services.media-server = {
+    systemd.services.lar-server = {
       description = "Lar media service";
       wantedBy = [ "multi-user.target" ];
-      requires = containerUnits ++ [ "media-server-folders.service" ];
+      requires = containerUnits ++ [ "lar-server-folders.service" ];
       after = containerUnits ++ [
-        "media-server-folders.service"
+        "lar-server-folders.service"
         "network-online.target"
       ];
       wants = [ "network-online.target" ];
@@ -1194,12 +1194,12 @@ in
         LAR_BASE_URL = publicUrl;
         CONVEX_URL = coreConvexUrl;
         CONVEX_PUBLIC_URL = "${publicUrl}/convex";
-        CONVEX_BACKEND_DIR = "${cfg.package}/lib/media/platform";
+        CONVEX_BACKEND_DIR = "${cfg.package}/lib/lar/platform";
         DATA_DIR = serverDataDir;
         BACKUP_DIR = cfg.backupDir;
         BACKUP_RETENTION_DAYS = toString cfg.backupRetentionDays;
         TRANSCODE_DIR = cfg.transcodeDir;
-        WEB_DIST_DIR = "${cfg.package}/lib/media/web";
+        WEB_DIST_DIR = "${cfg.package}/lib/lar/web";
         LIBRARY_ROOTS = lib.concatStringsSep "," cfg.libraryDirs;
         HARDWARE_ACCELERATION = cfg.hardwareAcceleration;
         QSV_DEVICE = cfg.qsvDevice;
@@ -1251,13 +1251,13 @@ in
         # media.env is written by ExecStartPre and read before ExecStart, so it is optional only
         # for the setup. Later files win, so the generated credentials override environmentFile.
         EnvironmentFile = lib.optional (cfg.environmentFile != null) cfg.environmentFile ++ [
-          "-/run/media-server/media.env"
+          "-/run/lar-server/media.env"
         ];
-        ExecStart = lib.getExe' cfg.package "media-server";
+        ExecStart = lib.getExe' cfg.package "lar-server";
         Restart = "on-failure";
         RestartSec = 5;
         TimeoutStartSec = "10min";
-        RuntimeDirectory = "media-server";
+        RuntimeDirectory = "lar-server";
         RuntimeDirectoryMode = "0755";
 
         ReadWritePaths = [

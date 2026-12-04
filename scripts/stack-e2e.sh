@@ -1,20 +1,20 @@
 #!/usr/bin/env bash
 #   scripts/stack-e2e.sh
-#   IMAGE=ghcr.io/lmdevv/media:main scripts/stack-e2e.sh   # skip the build
+#   IMAGE=ghcr.io/lmdevv/lar:main scripts/stack-e2e.sh   # skip the build
 #   QSV=1 scripts/stack-e2e.sh   # with compose.qsv.yaml: Quick Sync on the host's Intel GPU
 #
-# Env: IMAGE, PROJECT (compose project, default media-e2e), LAR_PORT (18080), KEEP=1 to leave
+# Env: IMAGE, PROJECT (compose project, default lar-e2e), LAR_PORT (18080), KEEP=1 to leave
 # the stack running afterwards.
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
-project="${PROJECT:-media-e2e}"
+project="${PROJECT:-lar-e2e}"
 port="${LAR_PORT:-18080}"
 image="${IMAGE:-}"
 
 release="$("$root/scripts/check-version.sh")"
 if [[ -z "$image" ]]; then
-  image="media:${project}"
+  image="lar:${project}"
   docker build -f "$root/deploy/image/Dockerfile" --build-arg LAR_VERSION="$release" -t "$image" "$root"
 fi
 
@@ -41,7 +41,7 @@ printf '%s\n' "[Script Info]" "ScriptType: v4.00+" "PlayResX: 320" "PlayResY: 18
   -c:v libx264 -preset ultrafast -pix_fmt yuv420p -g 48 -c:s copy \
   "$library/movies/Styled Fixture (2020)/Styled Fixture (2020).mkv"
 rm -f "$styled_script"
-# mktemp makes the folder private to this user; the media user (PUID) must read it, as it must
+# mktemp makes the folder private to this user; the lar user (PUID) must read it, as it must
 # read any real library.
 chmod -R a+rX "$library"
 
@@ -66,7 +66,7 @@ compose() { docker compose "${compose_args[@]}" "$@"; }
 cleanup() {
   local status=$?
   if [[ $status -ne 0 ]]; then
-    compose logs --no-color --tail 120 media >&2 || true
+    compose logs --no-color --tail 120 lar >&2 || true
   fi
   if [[ "${KEEP:-0}" != "1" ]]; then
     compose down --volumes --remove-orphans >/dev/null 2>&1 || true
@@ -95,7 +95,7 @@ check() {
   echo "ok: $1"
 }
 
-in_media() { compose exec -T media "$@"; }
+in_media() { compose exec -T lar "$@"; }
 media_pid() {
   in_media sh -c 'for p in /proc/[0-9]*; do
     case "$(tr "\0" " " < "$p/cmdline" 2>/dev/null)" in node\ --env-file=*) echo "${p#/proc/}";; esac
@@ -111,7 +111,7 @@ owners() {
 }
 
 check "the image publishes one port" \
-  '[[ "$(docker port "$(compose ps -q media)" | wc -l)" -le 2 && -z "$(docker port "$(compose ps -q media)" | grep -v "^8080/tcp ")" ]]'
+  '[[ "$(docker port "$(compose ps -q lar)" | wc -l)" -le 2 && -z "$(docker port "$(compose ps -q lar)" | grep -v "^8080/tcp ")" ]]'
 status_of() { curl -s -o /dev/null -w "%{http_code}" "${LAR_BASE_URL}$1"; }
 check "/convex is the core's Convex backend" '[[ "$(curl -fsS "${core_convex_url}/instance_name")" == core ]]'
 convex_backends() {
@@ -142,20 +142,20 @@ check "no instance secret or service key is on a command line" \
 
 check "the media service runs unprivileged" '[[ -n "$media_pid" && "$media_uid" == "$PUID" && "$media_uid" != 0 ]]'
 check "the service environment is private" \
-  '[[ "$(in_media stat -c "%u %a" /run/media/media.env)" == "$PUID 600" ]]'
-check "backups are the media user's and private" \
+  '[[ "$(in_media stat -c "%u %a" /run/lar/media.env)" == "$PUID 600" ]]'
+check "backups are the lar user's and private" \
   '[[ "$(in_media stat -c "%u %a" /data/core/backups)" == "$PUID 700" ]]'
-check "the service state is the media user's and private" \
-  '[[ "$(in_media stat -c "%U %u %a" /data/server/media)" == "media $PUID 700" ]]'
+check "the service state is the lar user's and private" \
+  '[[ "$(in_media stat -c "%U %u %a" /data/server/media)" == "lar $PUID 700" ]]'
 check "the media service's key is root's and private" \
   '[[ "$(in_media stat -c "%U %a" /data/core/secrets/media-service-key /data/core/secrets/media-service-id | sort -u)" == "root 600" ]]'
 check "the media service signs in to the core with its stored key and the core's ticket keys" \
-  '[[ "$(in_media sed -n s/^LAR_SERVICE_API_KEY=//p /run/media/media.env)" == "$(in_media cat /data/core/secrets/media-service-key)" ]] &&
-    in_media grep -qx "CONVEX_URL=http://127.0.0.1:3210" /run/media/media.env &&
-    in_media grep -qx "CONVEX_PUBLIC_URL=${core_convex_url}" /run/media/media.env &&
-    in_media grep -qx "CONVEX_BACKEND_DIR=/app/platform" /run/media/media.env &&
-    in_media grep -q "^LAR_TICKET_KEYS=." /run/media/media.env &&
-    ! in_media grep -q "^PLAYBACK_TOKEN_SECRET=" /run/media/media.env'
+  '[[ "$(in_media sed -n s/^LAR_SERVICE_API_KEY=//p /run/lar/media.env)" == "$(in_media cat /data/core/secrets/media-service-key)" ]] &&
+    in_media grep -qx "CONVEX_URL=http://127.0.0.1:3210" /run/lar/media.env &&
+    in_media grep -qx "CONVEX_PUBLIC_URL=${core_convex_url}" /run/lar/media.env &&
+    in_media grep -qx "CONVEX_BACKEND_DIR=/app/platform" /run/lar/media.env &&
+    in_media grep -q "^LAR_TICKET_KEYS=." /run/lar/media.env &&
+    ! in_media grep -q "^PLAYBACK_TOKEN_SECRET=" /run/lar/media.env'
 # The service key and the ticket keys, by redirection only, one pattern per line in a private file.
 secret_patterns() {
   (
@@ -163,18 +163,18 @@ secret_patterns() {
     {
       in_media cat /data/core/secrets/media-service-key
       printf '\n'
-      in_media sed -n 's/^LAR_TICKET_KEYS=//p' /run/media/media.env
+      in_media sed -n 's/^LAR_TICKET_KEYS=//p' /run/lar/media.env
     } >"$secrets/patterns"
   )
   printf '%s\n' "$secrets/patterns"
 }
 check "the service key and ticket keys stay out of the log" \
-  '! compose logs --no-color media 2>&1 | grep -qF -f "$(secret_patterns)"'
+  '! compose logs --no-color lar 2>&1 | grep -qF -f "$(secret_patterns)"'
 check "the library is read-only" '! in_media setpriv --reuid=0 touch /media/library/written 2>/dev/null'
 check "no secret is in the command line" \
   '! in_media cat "/proc/${media_pid}/cmdline" | tr "\0" "\n" | grep -q "KEY\|SECRET"'
 check "the admin key is not in the web app" \
-  '! in_media sh -c "grep -rqF \"\$(sed -n s/^CONVEX_SELF_HOSTED_ADMIN_KEY=//p /run/media/media.env)\" /app/account /app/web /app/music"'
+  '! in_media sh -c "grep -rqF \"\$(sed -n s/^CONVEX_SELF_HOSTED_ADMIN_KEY=//p /run/lar/media.env)\" /app/account /app/web /app/music"'
 check "Convex refuses admin calls without the key" \
   '[[ "$(status_of /convex/api/check_admin_key)" =~ ^40[13]$ ]]'
 guest_status() { curl -s -o /dev/null -w "%{http_code}" "$@"; }
@@ -218,7 +218,7 @@ statuses="$(burst "${LAR_BASE_URL}/api/health" 80)"
 check "a client past its limit through Caddy gets 429" 'grep -qx 429 <<<"$statuses"'
 check "the container's health check is never limited" \
   '[[ "$(in_media curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:4300/api/health)" == 200 ]] &&
-    [[ "$(docker inspect -f "{{.State.Health.Status}}" "$(compose ps -q media)")" == healthy ]]'
+    [[ "$(docker inspect -f "{{.State.Health.Status}}" "$(compose ps -q lar)")" == healthy ]]'
 sleep 7
 spoofed="$(burst "${LAR_BASE_URL}/api/health" 80 -H "X-Forwarded-For: 127.0.0.1")"
 check "a client cannot pass as the install by sending X-Forwarded-For" 'grep -qx 429 <<<"$spoofed"'
@@ -230,7 +230,7 @@ LAR_PACKAGED_STACK=1 \
   LAR_PACKAGED_LIBRARY=/media/library \
   LAR_PACKAGED_OWNER="$owner_name" \
   LAR_PACKAGED_PASSWORD="$owner_password" \
-  LAR_PACKAGED_RESTART="docker compose ${compose_args[*]} restart media" \
+  LAR_PACKAGED_RESTART="docker compose ${compose_args[*]} restart lar" \
   pnpm --dir "$root" exec vitest run --root "$root" apps/media/src/stack/packaged-stack.test.ts
 
 # The first value at a path, such as `0.id`, of the JSON on stdin.
@@ -273,8 +273,8 @@ sign_ins="$(burst "${LAR_BASE_URL}/api/auth/sign-in" 11 -X POST -H "content-type
 check "the eleventh fast sign-in from one client gets a rate limit" \
   '[[ "$(head -n 10 <<<"$sign_ins" | sort -u)" == 401 && "$(tail -n 1 <<<"$sign_ins")" == 429 ]]'
 check "the boundary logs its sign-ins without a password" \
-  'compose logs --no-color media 2>&1 | grep -F "SignInBoundary.relayed" >/dev/null &&
-    ! compose logs --no-color media 2>&1 | grep -qF -e "$owner_password" -e wrong-password'
+  'compose logs --no-color lar 2>&1 | grep -F "SignInBoundary.relayed" >/dev/null &&
+    ! compose logs --no-color lar 2>&1 | grep -qF -e "$owner_password" -e wrong-password'
 
 # A published `main` image is labelled `main` instead, so the label is checked only when this
 # script built the image (and in the Image workflow, which builds it with the version).
@@ -300,7 +300,7 @@ check "the CLI login is root's and private, in the data volume" \
     -z "$(in_media find /data/server/config/lar/sessions -type f \( ! -user root -o ! -perm 600 \))" ]]'
 check "the retained log records the streams" \
   'in_media grep -rqF "\"message\":\"Stream.started\"" /data/server/media/logs'
-check "the retained log is private to the media user" \
+check "the retained log is private to the lar user" \
   '[[ "$(in_media stat -c "%u %a" /data/server/media/logs)" == "$PUID 700" ]] &&
     ! in_media find /data/server/media/logs -type f ! -perm 600 | grep -q .'
 
@@ -331,13 +331,13 @@ archives() { in_media sh -c "ls /data/core/backups | grep -c '^core-manual-.*\.z
 service_key="$(in_media cat /data/core/secrets/media-service-key)"
 before="$(archives)"
 in_media sh -c 'echo 0.0.0-previous > /data/core/version'
-compose restart media >/dev/null
+compose restart lar >/dev/null
 for _ in $(seq 1 60); do
   healthy && break
   sleep 2
 done
 check "an upgrade of the core backs it up first" '[[ "$(archives)" -gt "$before" ]]'
-check "the upgrade backup is the media user's" \
+check "the upgrade backup is the lar user's" \
   '[[ -z "$(in_media find /data/core/backups -name "core-manual-*.zip" ! -uid "$PUID")" ]]'
 check "the restarted service keeps its secrets" 'healthy'
 check "a restart reuses the media service's key" \
@@ -347,7 +347,7 @@ check "a deployed upgrade clears its backup marker" '! in_media test -e /data/co
 
 after="$(archives)"
 in_media sh -c 'cp /data/core/version /data/core/upgrade-backup && echo 0.0.0-previous > /data/core/version'
-compose restart media >/dev/null
+compose restart lar >/dev/null
 for _ in $(seq 1 60); do
   healthy && break
   sleep 2
@@ -357,7 +357,7 @@ check "a retried upgrade does not back up again" '[[ "$(archives)" -eq "$after" 
 
 service_id="$(in_media cat /data/core/secrets/media-service-id)"
 in_media rm /data/core/secrets/media-service-key
-compose restart media >/dev/null
+compose restart lar >/dev/null
 for _ in $(seq 1 60); do
   healthy && break
   sleep 2
@@ -455,11 +455,11 @@ check "the burn-in wrote no font cache" \
   '[[ -z "$(in_media find / -xdev -newer /tmp/before-burn -path "*fontconfig*" 2>/dev/null)" ]]'
 
 if [[ "${QSV:-0}" == 1 ]]; then
-  check "the media user encodes with Quick Sync in the container" \
-    'in_media setpriv --reuid=media --regid=media --init-groups ffmpeg -hide_banner -nostdin \
+  check "the lar user encodes with Quick Sync in the container" \
+    'in_media setpriv --reuid=lar --regid=lar --init-groups ffmpeg -hide_banner -nostdin \
       -v error -init_hw_device qsv=hw,child_device=/dev/dri/renderD128 -filter_hw_device hw -f lavfi \
       -i testsrc2=size=320x240:rate=10:duration=1 -vf hwupload=extra_hw_frames=16,format=qsv \
       -c:v h264_qsv -f null -'
   check "no transcode fell back from Quick Sync" \
-    '! compose logs media | grep -q "TranscodeCapabilities.quarantined\|encoder_failed"'
+    '! compose logs lar | grep -q "TranscodeCapabilities.quarantined\|encoder_failed"'
 fi

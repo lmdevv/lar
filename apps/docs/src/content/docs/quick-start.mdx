@@ -12,7 +12,7 @@ Lar on this machine, at `http://localhost:8080`. It needs Docker 28 or later wit
 1. **Get the latest release.**
 
    ```sh
-   git clone https://github.com/lmdevv/media && cd media
+   git clone https://github.com/lmdevv/lar && cd lar
    git checkout "$(git describe --tags --abbrev=0 --exclude '*-*')"
    cd deploy/compose
    cp .env.example .env
@@ -32,7 +32,7 @@ Lar on this machine, at `http://localhost:8080`. It needs Docker 28 or later wit
 
    ```sh
    docker compose up -d
-   docker compose ps    # media turns (healthy) after about a minute
+   docker compose ps    # lar turns (healthy) after about a minute
    ```
 
 4. **Create the owner account.** Open [localhost:8080](http://localhost:8080). The first account is the owner.
