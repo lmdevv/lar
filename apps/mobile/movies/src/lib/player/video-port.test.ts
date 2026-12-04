@@ -521,7 +521,7 @@ const recoversAfterFirstLimit = (port: VideoPort, clock: TestClock): boolean => 
     loading: port.settling(),
     auto: false,
     service: "answering",
-    negotiating: false,
+    negotiatingSinceMs: null,
   });
 
   return StallWatchdog.StallVerdict.$is("Recover")(verdict);
@@ -858,7 +858,7 @@ describe("VideoPort with the lock screen and stalls", () => {
         loading: port.settling(),
         auto: false,
         service: "answering",
-        negotiating: false,
+        negotiatingSinceMs: null,
       });
 
       watch = next;

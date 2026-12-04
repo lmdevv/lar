@@ -10,6 +10,7 @@ import {
   AUTO_STALL_WINDOW_MS,
   NEGOTIATION_PATIENCE_MS,
   STALL_AFTER_MS,
+  STALL_CHECK_MS,
   StallVerdict,
   answered,
   checked,
@@ -55,7 +56,7 @@ const stuck =
     loading,
     auto,
     service: "answering",
-    negotiating: false,
+    negotiatingSinceMs: null,
   });
 
 const decodeStream = Schema.decodeUnknownSync(NegotiateResponse);
@@ -75,6 +76,14 @@ const answer = (height: number, limit?: number) =>
     connection: limit === undefined ? {} : { limit },
   });
 
+/** Standing still off Auto, while another quality asked for at 5 s has not answered. */
+const pending =
+  (loading: boolean) =>
+  (atMs: number): Seen => ({
+    ...stuck(false, loading)(),
+    negotiatingSinceMs: atMs >= 5 * SECOND ? 5 * SECOND : null,
+  });
+
 describe("checked off Auto", () => {
   it("waits while playback moves", () => {
     const { verdicts } = run(watching(0, 0), 0, 600, (atMs) => ({
@@ -83,7 +92,7 @@ describe("checked off Auto", () => {
       loading: false,
       auto: false,
       service: "answering",
-      negotiating: false,
+      negotiatingSinceMs: null,
     }));
 
     expect(verdicts.every(StallVerdict.$is("Wait"))).toBe(true);
@@ -96,7 +105,7 @@ describe("checked off Auto", () => {
       loading: false,
       auto: true,
       service: "answering",
-      negotiating: false,
+      negotiatingSinceMs: null,
     }));
 
     expect(verdicts.every(StallVerdict.$is("Wait"))).toBe(true);
@@ -124,7 +133,7 @@ describe("checked off Auto", () => {
       loading: false,
       auto: false,
       service: "answering",
-      negotiating: false,
+      negotiatingSinceMs: null,
     }));
 
     expect(played.watch.attempts).toBe(0);
@@ -135,7 +144,7 @@ describe("checked off Auto", () => {
       loading: false,
       auto: false,
       service: "answering",
-      negotiating: false,
+      negotiatingSinceMs: null,
     }));
 
     expect(recoveries(again.verdicts)).toStrictEqual([1]);
@@ -150,7 +159,7 @@ describe("checked off Auto", () => {
       loading: false,
       auto: false,
       service: "answering",
-      negotiating: false,
+      negotiatingSinceMs: null,
     }));
 
     expect(recoveries(second.verdicts)).toStrictEqual([2]);
@@ -160,6 +169,16 @@ describe("checked off Auto", () => {
     const { verdicts } = run(watching(STUCK_AT, 0), 0, 30, stuck(false, true));
 
     expect(verdicts.findIndex(StallVerdict.$is("Recover")) + 1).toBe(30);
+  });
+
+  it("recovers at the same times while a negotiation is in flight, which holds it off on Auto only", () => {
+    expect(acted(run(watching(STUCK_AT, 0), 0, 50, pending(false)).verdicts)).toStrictEqual([
+      [StallVerdict.Recover({ attempt: 1 }), 15],
+      [StallVerdict.Recover({ attempt: 2 }), 15 + 30],
+    ]);
+    expect(acted(run(watching(STUCK_AT, 0), 0, 50, pending(true)).verdicts)).toStrictEqual([
+      [StallVerdict.Recover({ attempt: 1 }), 30],
+    ]);
   });
 
   it("never recovers before playback stood still for the first limit, loading or not", () => {
@@ -175,7 +194,7 @@ describe("checked off Auto", () => {
             loading,
             auto: false,
             service: "answering",
-            negotiating: false,
+            negotiatingSinceMs: null,
           }));
 
           return verdicts.every(StallVerdict.$is("Wait"));
@@ -185,8 +204,8 @@ describe("checked off Auto", () => {
   });
 });
 
-/** Standing still on Auto while a negotiation for a new stream is in flight. */
-const negotiating = (): Seen => ({ ...stuck(true)(), negotiating: true });
+/** Standing still on Auto while a negotiation for a new stream, asked at 0, is in flight. */
+const negotiating = (): Seen => ({ ...stuck(true)(), negotiatingSinceMs: 0 });
 
 /** Standing still on Auto where a slow server and a slow link look alike. */
 const unknown = (loading: boolean) => (): Seen => ({
@@ -282,7 +301,7 @@ describe("checked on Auto", () => {
       loading: false,
       auto: true,
       service: "answering",
-      negotiating: false,
+      negotiatingSinceMs: null,
     }));
 
     expect(acted(verdicts)).toStrictEqual([[StallVerdict.Recover({ attempt: 1 }), 9]]);
@@ -295,7 +314,7 @@ describe("checked on Auto", () => {
       loading: atMs <= 10 * SECOND,
       auto: true,
       service: "answering",
-      negotiating: false,
+      negotiatingSinceMs: null,
     }));
 
     expect(verdicts.every(StallVerdict.$is("Wait"))).toBe(true);
@@ -325,7 +344,7 @@ describe("checked on Auto", () => {
               loading: false,
               auto: true,
               service: "answering",
-              negotiating: false,
+              negotiatingSinceMs: null,
             };
           });
 
@@ -343,7 +362,7 @@ describe("checked on Auto", () => {
       loading: false,
       auto: true,
       service: atMs <= 30 * SECOND ? "waiting" : "answering",
-      negotiating: false,
+      negotiatingSinceMs: null,
     }));
 
     expect(acted(verdicts)).toStrictEqual([[StallVerdict.Recover({ attempt: 1 }), 38]]);
@@ -356,6 +375,41 @@ describe("checked on Auto", () => {
       StallVerdict.Recover({ attempt: 1 }),
       NEGOTIATION_PATIENCE_MS / SECOND + AUTO_STALL_AFTER_MS / SECOND,
     ]);
+  });
+
+  it("gives each negotiation its own hold, from when it began", () => {
+    // One negotiation from 0 s, answered at 29.5 s by asking again at once: no check sees a gap.
+    const { verdicts } = run(watching(STUCK_AT, 0), 0, 70, (atMs) => ({
+      ...stuck(true)(),
+      negotiatingSinceMs: atMs < 29_500 ? 0 : 29_500,
+    }));
+
+    // The Auto limit, counted from the last check the second negotiation held off.
+    expect(acted(verdicts)[0]).toStrictEqual([
+      StallVerdict.Recover({ attempt: 1 }),
+      Math.floor((29_500 + NEGOTIATION_PATIENCE_MS) / SECOND) + AUTO_STALL_AFTER_MS / SECOND,
+    ]);
+  });
+
+  it("counts no time between checks far apart, as after a suspended app or page", () => {
+    // The clock jumps a minute with the playhead where it was, then the link brings nothing.
+    for (const loading of [false, true]) {
+      const [resumed, verdict] = checked(watching(STUCK_AT, 0), {
+        atMs: 60 * SECOND,
+        ...stuck(true, loading)(),
+      });
+
+      expect(verdict).toStrictEqual(StallVerdict.Wait());
+
+      const after = run(resumed, 60 * SECOND, 20, stuck(true, loading));
+
+      expect(acted(after.verdicts)[0]).toStrictEqual([
+        StallVerdict.Recover({ attempt: 1 }),
+        (loading ? AUTO_LOADING_STALL_AFTER_MS : AUTO_STALL_AFTER_MS) / SECOND,
+      ]);
+    }
+
+    expect(STALL_CHECK_MS).toBe(SECOND);
   });
 
   it("waits as long as off Auto when a slow server and a slow link look alike", () => {
@@ -377,7 +431,7 @@ describe("checked on Auto", () => {
       loading: false,
       auto: false,
       service: "answering",
-      negotiating: false,
+      negotiatingSinceMs: null,
     }));
 
     expect(verdicts.every(StallVerdict.$is("Wait"))).toBe(true);
@@ -394,7 +448,7 @@ describe("checked on Auto", () => {
       loading: false,
       auto: true,
       service: "answering",
-      negotiating: false,
+      negotiatingSinceMs: null,
     }));
 
     expect(played.watch).toMatchObject({ attempts: 0, sameAgain: false });
@@ -405,7 +459,7 @@ describe("checked on Auto", () => {
       loading: false,
       auto: true,
       service: "answering",
-      negotiating: false,
+      negotiatingSinceMs: null,
     }));
 
     expect(acted(again.verdicts)[0]).toStrictEqual([StallVerdict.Recover({ attempt: 1 }), 8]);

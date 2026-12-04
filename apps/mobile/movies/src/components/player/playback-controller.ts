@@ -121,8 +121,6 @@ const RETIRE_AFTER_MS = 1_000;
 
 const TIME_UPDATE_SECONDS = 0.25;
 
-const STALL_CHECK_MS = 1_000;
-
 const STALLED_REASON = "Playback stood still while meant to play";
 
 const monotonicNow = (): number => performance.now();
@@ -215,7 +213,11 @@ export class PlayerController<Video extends StreamVideo = VideoPlayer> {
   /** The stream last stopped, so it is not stopped twice. */
   #stopped: Playback.Playback | null = null;
   /** The negotiation in flight, by its number; null when none is. */
-  #negotiating: number | null = null;
+  /**
+   * The negotiation in flight: its number, and when it began on the stall watchdog's clock; null
+   * when none is.
+   */
+  #negotiating: { readonly ticket: number; readonly sinceMs: number } | null = null;
   /**
    * AVPlayer's error for the loaded stream while a negotiation replacing it was in flight
    * (`#onPlayerError`), until a new player loads or that negotiation leaves this stream playing.
@@ -362,7 +364,7 @@ export class PlayerController<Video extends StreamVideo = VideoPlayer> {
   #holds(): HeldStream {
     if (this.#started === null) return "none";
 
-    if (this.#negotiating === this.#negotiation) return "server";
+    if (this.#negotiating?.ticket === this.#negotiation) return "server";
 
     return this.#playback?.stream.streamId === undefined ? "none" : "server";
   }
@@ -407,7 +409,7 @@ export class PlayerController<Video extends StreamVideo = VideoPlayer> {
     clearInterval(this.#stallTimer);
     this.#stallTimer = setInterval(() => {
       this.#checkStall();
-    }, STALL_CHECK_MS);
+    }, StallWatchdog.STALL_CHECK_MS);
   }
 
   #checkStall(): void {
@@ -425,7 +427,7 @@ export class PlayerController<Video extends StreamVideo = VideoPlayer> {
       // AVPlayer does not say when an answer begins, so a late encoder looks like a slow link.
       service:
         this.#playback?.stream.mode.startsWith("transcode-") === true ? "unknown" : "answering",
-      negotiating: this.#negotiating !== null,
+      negotiatingSinceMs: this.#negotiating?.sinceMs ?? null,
     });
 
     this.#stallWatch = watch;
@@ -813,7 +815,9 @@ export class PlayerController<Video extends StreamVideo = VideoPlayer> {
     const ticket = ++this.#negotiation;
     const seeks = this.#seeks;
 
-    this.#negotiating = ticket;
+    const negotiating = { ticket, sinceMs: monotonicNow() };
+
+    this.#negotiating = negotiating;
 
     const negotiated = await runSdk(
       Playback.negotiate(
@@ -825,7 +829,7 @@ export class PlayerController<Video extends StreamVideo = VideoPlayer> {
       ),
     );
 
-    if (this.#negotiating === ticket) this.#negotiating = null;
+    if (this.#negotiating === negotiating) this.#negotiating = null;
 
     const fresh: Playback.Playback | null =
       negotiated !== null && Result.isSuccess(negotiated)

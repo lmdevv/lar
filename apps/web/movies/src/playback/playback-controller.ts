@@ -142,8 +142,6 @@ export type PlaybackElement = MediaElementLike &
     };
   };
 
-const STALL_CHECK_MS = 1_000;
-
 const STALLED_REASON = "Playback stood still while meant to play";
 
 const PLAYBACK_MARKS = {
@@ -247,8 +245,11 @@ export class PlaybackController {
   #loadedBurnIn: string | null = null;
   #choicesVersion = 0;
   #negotiation = 0;
-  /** The negotiation in flight, by its number; null when none is. */
-  #negotiating: number | null = null;
+  /**
+   * The negotiation in flight: its number, and when it began on the stall watchdog's clock; null
+   * when none is.
+   */
+  #negotiating: { readonly ticket: number; readonly sinceMs: number } | null = null;
   /**
    * The attached stream's failure while a negotiation replacing it was in flight
    * (`#onStreamFailure`), until a new stream attaches or that negotiation leaves this one playing.
@@ -422,7 +423,7 @@ export class PlaybackController {
     this.#stallWatch = StallWatchdog.watching(this.positionMs(), performance.now());
     this.#stallTimer = setInterval(() => {
       this.#checkStall();
-    }, STALL_CHECK_MS);
+    }, StallWatchdog.STALL_CHECK_MS);
   }
 
   #checkStall(): void {
@@ -442,7 +443,7 @@ export class PlaybackController {
       loading: !this.#playedSinceMove || this.player.settling(),
       auto,
       service: this.#service(),
-      negotiating: this.#negotiating !== null,
+      negotiatingSinceMs: this.#negotiating?.sinceMs ?? null,
     });
 
     this.#stallWatch = watch;
@@ -553,7 +554,9 @@ export class PlaybackController {
     const version = this.#choicesVersion;
     const chosen = this.#chosen();
 
-    this.#negotiating = ticket;
+    const negotiating = { ticket, sinceMs: performance.now() };
+
+    this.#negotiating = negotiating;
 
     const negotiated = await runSdk(
       Playback.negotiate(
@@ -565,7 +568,7 @@ export class PlaybackController {
       ),
     );
 
-    if (this.#negotiating === ticket) this.#negotiating = null;
+    if (this.#negotiating === negotiating) this.#negotiating = null;
 
     // A hand-off while negotiating gives the start to another device; this stream is not wanted.
     if (this.#disposed || this.#handedOff || ticket !== this.#negotiation) return;
@@ -1208,7 +1211,9 @@ export class PlaybackController {
     const seeks = this.player.seekCount();
     const chosen = this.#chosen();
 
-    this.#negotiating = ticket;
+    const negotiating = { ticket, sinceMs: performance.now() };
+
+    this.#negotiating = negotiating;
 
     const negotiated = await runSdk(
       Playback.negotiate(
@@ -1220,7 +1225,7 @@ export class PlaybackController {
       ),
     );
 
-    if (this.#negotiating === ticket) this.#negotiating = null;
+    if (this.#negotiating === negotiating) this.#negotiating = null;
 
     const answered =
       negotiated !== null && Result.isSuccess(negotiated)

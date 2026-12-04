@@ -13,9 +13,11 @@ import { MAX_RECOVERIES } from "./playback";
  * On Auto a renegotiation after a stall fits the stream to the connection (`ConnectionReport`), so
  * it comes sooner there, while each stalled renegotiation lowered the stream, and it counts every
  * second the playhead stood still within a window: a browser plays whatever it has, so a stream the
- * link cannot carry moves in fits and starts, with no single wait long enough. Off Auto, and after
- * a stalled renegotiation on Auto that came back with the same stream, a renegotiation only
- * restarts that stream, so it waits for one long stand-still, twice as long for each recovery.
+ * link cannot carry moves in fits and starts, with no single wait long enough. On Auto it also
+ * counts no time a negotiation is in flight, the media service takes to start answering, or that
+ * passed between two checks far apart. Off Auto, and after a stalled renegotiation on Auto that
+ * came back with the same stream, a renegotiation only restarts that stream, so it waits for one
+ * long stand-still, twice as long for each recovery.
  */
 
 /** Where the playhead was, and when. */
@@ -44,8 +46,6 @@ export interface StallWatch {
    * next stall on Auto waits as long as one off it.
    */
   readonly sameAgain: boolean;
-  /** When the negotiation in flight began; null while none is. */
-  readonly negotiatingSince: number | null;
 }
 
 /** What to do after a check. */
@@ -78,16 +78,18 @@ export interface StallCheck {
   /** What the player can tell of the media service's part in a stand-still. */
   readonly service: ServiceState;
   /**
-   * A negotiation for a new stream is in flight: the stream standing still is being replaced, so
-   * it does not count, for up to `NEGOTIATION_PATIENCE_MS`.
+   * When the negotiation for a new stream in flight began, on the clock of `atMs`; null while none
+   * is. On Auto the stream standing still is being replaced, so it does not count, for up to
+   * `NEGOTIATION_PATIENCE_MS` from then.
    */
-  readonly negotiating: boolean;
+  readonly negotiatingSinceMs: number | null;
 }
 
 /**
  * The media service's part in a stand-still, as far as the player can tell. `waiting`: a request
  * waits for the service to start answering, such as for a segment its encoder has not made yet,
- * so the service is late, not the link, and a new stream would start that work over. `unknown`:
+ * so the service is late, not the link, and a new stream would start that work over; on Auto that
+ * time does not count. `unknown`:
  * the stream is an encode, which a slow server can make late, and the player cannot see when
  * answers begin, so a slow server and a slow link look alike. `answering` otherwise, as for a copy,
  * which no encoder makes.
@@ -113,11 +115,22 @@ export const AUTO_STALL_WINDOW_MS = 16_000;
 export const AUTO_LOADING_STALL_AFTER_MS = 12_000;
 
 /**
- * How long a negotiation in flight holds the watch off. A recovery meanwhile would replace it, and
- * the media service changes the stream for its latest negotiation only; one that has not answered
- * by then counts as standing still, so a negotiation that never answers is replaced.
+ * On Auto, how long a negotiation in flight holds the watch off, from when it began. A recovery
+ * meanwhile would replace it, and the media service changes the stream for its latest negotiation
+ * only; one that has not answered by then counts as standing still, so a negotiation that never
+ * answers is replaced. Off Auto a negotiation in flight holds nothing off.
  */
 export const NEGOTIATION_PATIENCE_MS = 30_000;
+
+/** How often the players check the playhead. */
+export const STALL_CHECK_MS = 1_000;
+
+/**
+ * On Auto, a check this long after the one before follows a gap in which the checks could not run
+ * and the playhead could not move: a hidden page whose timers the browser held back, a sleeping
+ * computer, a suspended app. The gap does not count; the watch starts again from there.
+ */
+const CHECK_GAP_MS = 5 * STALL_CHECK_MS;
 
 const MOVED_MS = 250;
 
@@ -131,7 +144,6 @@ export const watching = (positionMs: number, atMs: number): StallWatch => ({
   attempts: 0,
   recoveredAtMs: null,
   sameAgain: false,
-  negotiatingSince: null,
 });
 
 /**
@@ -166,21 +178,22 @@ export const checked = (
   check: StallCheck,
 ): readonly [StallWatch, StallVerdict] => {
   const here = { positionMs: check.positionMs, atMs: check.atMs };
+  const afresh = { ...watch, moved: here, checked: here, still: [] };
 
-  const negotiatingSince = check.negotiating ? (watch.negotiatingSince ?? check.atMs) : null;
+  if (!check.intended) return [afresh, StallVerdict.Wait()];
 
-  if (
-    !check.intended ||
-    (negotiatingSince !== null && check.atMs - negotiatingSince < NEGOTIATION_PATIENCE_MS)
-  ) {
-    return [
-      { ...watch, moved: here, checked: here, still: [], negotiatingSince },
-      StallVerdict.Wait(),
-    ];
-  }
+  if (check.auto) {
+    if (
+      check.atMs - watch.checked.atMs >= CHECK_GAP_MS ||
+      (check.negotiatingSinceMs !== null &&
+        check.atMs - check.negotiatingSinceMs <= NEGOTIATION_PATIENCE_MS)
+    ) {
+      return [afresh, StallVerdict.Wait()];
+    }
 
-  if (check.service === "waiting") {
-    return [{ ...watch, moved: here, checked: here, negotiatingSince }, StallVerdict.Wait()];
+    if (check.service === "waiting") {
+      return [{ ...watch, moved: here, checked: here }, StallVerdict.Wait()];
+    }
   }
 
   // On Auto while playing, the stand-stills of a window count; a new stream or a seek starts it.
@@ -196,13 +209,7 @@ export const checked = (
     return [watching(check.positionMs, check.atMs), StallVerdict.Wait()];
   }
 
-  const next = {
-    ...watch,
-    moved: moved ? here : watch.moved,
-    checked: here,
-    still,
-    negotiatingSince,
-  };
+  const next = { ...watch, moved: moved ? here : watch.moved, checked: here, still };
 
   const due = windowed
     ? stoodStillMs(still) >= AUTO_STALL_AFTER_MS
