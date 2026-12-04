@@ -51,7 +51,7 @@ const LOSSLESS_AUDIO_BITRATE = 6_912_000;
  * (`-bufsize`), and the peak a segment of 4 s reaches over its bitrate is at most that buffer
  * spread over it.
  */
-const PEAK_SHARE = 1.5;
+export const PEAK_SHARE = 1.5;
 
 /** A track's codec string and bitrate, as the stream delivers it. */
 interface DeliveredAudio {
@@ -76,6 +76,13 @@ const audioOf = (audio: AudioPlan, track: AudioTrack | undefined): DeliveredAudi
       };
     },
   });
+
+/**
+ * The bits per second a stream that sends `audio` of `track` counts for its audio, as its variant
+ * states it: AAC at its rate, a copy at its codec's common ceiling, nothing without audio.
+ */
+export const audioBitrate = (audio: AudioPlan, track: AudioTrack | undefined): number =>
+  audioOf(audio, track)?.bitrate ?? 0;
 
 /**
  * The variant a stream that runs `video` and `audio` (of `track`) is served as, when it keeps the
