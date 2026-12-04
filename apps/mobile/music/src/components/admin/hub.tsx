@@ -31,6 +31,8 @@ export function AdminHub({ me }: { readonly me: Me }) {
         leading={{ kind: "icon", icon: Monitor, tone: "muted" }}
         title={hostOf(mediaUrl)}
         subtitle={me.role === "owner" ? "You’re the server owner" : "You’re an admin"}
+        trailing={<RowChevron />}
+        onPress={() => router.push("/settings/admin/server-address")}
       />
       <Row
         leading={{ kind: "icon", icon: Users, tone: "muted" }}

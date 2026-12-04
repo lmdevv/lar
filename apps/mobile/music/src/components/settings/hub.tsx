@@ -10,6 +10,7 @@ import {
   Monitor,
   MonitorSmartphone,
   Music,
+  QrCode,
   Settings,
   Users,
 } from "lucide-react-native";
@@ -80,6 +81,15 @@ export function SettingsHub() {
               subtitle="Sign in with the code it shows"
               trailing={<RowChevron />}
               onPress={() => router.push("/approve-device")}
+            />
+          ) : null}
+          {can(me, "devices") ? (
+            <Row
+              leading={{ kind: "icon", icon: QrCode, tone: "muted" }}
+              title="Add a device"
+              subtitle="Sign in another device as you"
+              trailing={<RowChevron />}
+              onPress={() => router.push("/add-device")}
             />
           ) : null}
           {can(me, "keys") ? (

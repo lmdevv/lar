@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Notice } from "@/components/ui/notice";
 import { Page } from "@/components/ui/page";
+import { ScanCode } from "@/components/ui/scan-code";
 import { resetLink } from "@/lib/links";
 import { personName } from "@/lib/people";
 import { until } from "@/lib/when";
@@ -63,6 +64,9 @@ function ResetLinkBody({ link, name, left, copied, onCopied }: ResetLinkBodyProp
   return (
     <>
       <Headline top="loose">A way back in.</Headline>
+      <View className="pt-6">
+        <ScanCode value={link} label={`QR code for ${name}’s reset link`} />
+      </View>
       <ValueField label={`One-time link for ${name}`} value={link} helper={`Expires ${left}.`} />
       <View className="pt-2">
         <Notice
