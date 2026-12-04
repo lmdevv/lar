@@ -382,7 +382,10 @@ Old movies' Convex project, its SDK client, and its command registry were delete
   the service finished writing the one before it means the player fetches in parallel: then no
   speed is read, and the demand alone lowers the limit. The service's write ends no later than
   the client's last byte, so this misses parallel requests a proxy's buffers hide, never invents
-  them; AVPlayer and hls.js fetch one segment at a time. The service's send timing is never the
+  them; AVPlayer and hls.js fetch one segment at a time. A link that slows while a large segment
+  is still arriving shows only in that segment's upper bound, which is loose for a large segment,
+  so the answer can still ask more than the link then carries; the stall after it reads the new
+  speed from the encode's smaller segments. The service's send timing is never the
   speed: on the image, a 13 MB segment a client fetched in 21 s logged a one-second write. A
   negotiation on Auto stays under the limit: a bitrate whose peak, with the audio, fits, and the
   tallest of 2160, 1440, 1080, 720, and 480 lines whose table bitrate for the client's first

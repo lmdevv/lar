@@ -414,8 +414,9 @@ export const ConnectionFit = Schema.Struct({
    * session and showed one give it. A player that stood still asks for the next segment as soon as
    * it has the last, so a finished segment over the time to the next request is the rate it came
    * at. The speed is never above what the segment still arriving at the stall allows, and with no
-   * finished segment it is only that: the most the connection carried, not a measurement. Absent
-   * when the requests showed too little, or showed segments fetched in parallel.
+   * finished segment it is only that: the most the connection carried, not a measurement. A stall
+   * whose requests show too little, or show segments fetched in parallel, leaves the speed of the
+   * stall before it; absent until a stall in the session shows one.
    */
   estimate: Schema.optional(BitsPerSecond),
 });
