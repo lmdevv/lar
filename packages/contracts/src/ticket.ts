@@ -8,7 +8,7 @@ export const TICKET_AUDIENCE = "media";
 export const TICKET_PARAM = "ticket";
 
 /** The setting that holds the key ring, on the core deployment and on the server. */
-export const TICKET_KEYS_SETTING = "MEDIA_TICKET_KEYS";
+export const TICKET_KEYS_SETTING = "LAR_TICKET_KEYS";
 
 /** The longest a personal ticket can admit a new stream for after it was issued. */
 export const PERSONAL_TICKET_MAX_MS = 6 * 60 * 60 * 1000;
@@ -198,7 +198,7 @@ export class PersonalTicketInvalid extends Error {
   }
 }
 
-/** The kinds of problem a `MEDIA_TICKET_KEYS` value can have. */
+/** The kinds of problem a `LAR_TICKET_KEYS` value can have. */
 export type TicketKeysProblem =
   | "missing"
   | "entry_shape"
@@ -714,7 +714,7 @@ const parseEntry = (entry: string, position: number): KeyEntry | TicketKeysInval
   return bytes === null ? new TicketKeysInvalid("key_bytes", position) : { keyId, bytes };
 };
 
-/** The entries of a `MEDIA_TICKET_KEYS` value, in setting order, or the first problem. */
+/** The entries of a `LAR_TICKET_KEYS` value, in setting order, or the first problem. */
 const parseRing = (text: string): TicketResult<ReadonlyArray<KeyEntry>, TicketKeysInvalid> => {
   if (text === "") return { ok: false, error: new TicketKeysInvalid("missing", null) };
 
@@ -742,7 +742,7 @@ const parseRing = (text: string): TicketResult<ReadonlyArray<KeyEntry>, TicketKe
 };
 
 /**
- * Reads a `MEDIA_TICKET_KEYS` value: `<kid>:<key>[,<kid>:<key>]…`, no spaces, 1 to 8 entries with
+ * Reads a `LAR_TICKET_KEYS` value: `<kid>:<key>[,<kid>:<key>]…`, no spaces, 1 to 8 entries with
  * unique kids of `[a-z0-9]{1,16}`, each key the unpadded base64url of 32 random bytes. The first
  * entry signs; every entry verifies. Keys are imported as non-extractable HMAC keys.
  *
@@ -789,7 +789,7 @@ export interface DerivedKeyRing {
 }
 
 /**
- * Reads a `MEDIA_TICKET_KEYS` value as `loadTicketKeyRing` does and derives one HMAC-SHA256 key per
+ * Reads a `LAR_TICKET_KEYS` value as `loadTicketKeyRing` does and derives one HMAC-SHA256 key per
  * entry for the purpose `label` names: the HMAC of `label` under the entry's key. A derived key
  * never signs a ticket, and a ticket key never signs what a derived key signs, so the ring serves
  * a second purpose without a second setting, and rotates with the tickets'.

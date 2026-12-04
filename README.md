@@ -41,14 +41,14 @@ release tag beside other installs, from the owner account to the first scan and 
 git clone https://github.com/lmdevv/media && cd media
 git checkout "$(git describe --tags --abbrev=0 --exclude '*-*')"   # latest stable release, = :latest
 cd deploy/compose
-cp .env.example .env    # set MEDIA_LIBRARY, MEDIA_BASE_URL, and PUID/PGID
+cp .env.example .env    # set LAR_LIBRARY, LAR_BASE_URL, and PUID/PGID
 docker compose up -d
 ```
 
-Open `MEDIA_BASE_URL` (default `http://localhost:8080`), create the owner account (the first
+Open `LAR_BASE_URL` (default `http://localhost:8080`), create the owner account (the first
 account is the owner), and add your libraries under Admin, Libraries, each with one kind, such as
 `/media/library/Movies` of kind Movies and `/media/library/Music` of kind Music. The same sign-in
-opens movies at `MEDIA_BASE_URL/movies` and music at `MEDIA_BASE_URL/music`.
+opens movies at `LAR_BASE_URL/movies` and music at `LAR_BASE_URL/music`.
 
 - The `media` image (`ghcr.io/lmdevv/media`, amd64 and arm64) runs the core's Convex backend, the
   media service, and the web clients behind Caddy on one port, with the `lar` CLI and ffmpeg. Compose runs `:latest`, the newest release; pin `:X.Y` or `:X.Y.Z`, or
@@ -100,14 +100,14 @@ default. The NixOS options are in brackets.
 
 | Name                          | Meaning                                                                                                |
 | ----------------------------- | ------------------------------------------------------------------------------------------------------ |
-| `MEDIA_LIBRARY`               | Host folder mounted read-only at `/media/library` (`libraryDirs`)                                      |
-| `MEDIA_BASE_URL`              | The one public URL of the web clients, Convex, and streams (`publicUrl`)                               |
-| `MEDIA_GUEST_URL`             | Public address that serves guest links and nothing else, none by default (`guestUrl`)                  |
-| `MEDIA_BIND`                  | Address the port listens on, `127.0.0.1` by default (`listenAddress`)                                  |
-| `MEDIA_PORT`                  | Port of the whole product, 8080 (`port`)                                                               |
-| `MEDIA_TRUSTED_PROXIES`       | CIDRs of proxies in front whose `X-Forwarded-For` names the client, none by default (`trustedProxies`) |
+| `LAR_LIBRARY`                 | Host folder mounted read-only at `/media/library` (`libraryDirs`)                                      |
+| `LAR_BASE_URL`                | The one public URL of the web clients, Convex, and streams (`publicUrl`)                               |
+| `LAR_GUEST_URL`               | Public address that serves guest links and nothing else, none by default (`guestUrl`)                  |
+| `LAR_BIND`                    | Address the port listens on, `127.0.0.1` by default (`listenAddress`)                                  |
+| `LAR_PORT`                    | Port of the whole product, 8080 (`port`)                                                               |
+| `LAR_TRUSTED_PROXIES`         | CIDRs of proxies in front whose `X-Forwarded-For` names the client, none by default (`trustedProxies`) |
 | `PUID`, `PGID`                | User and group of the media service, 1000 (`user`, `group`)                                            |
-| `MEDIA_IMAGE`, `TZ`           | Image to run, `ghcr.io/lmdevv/media:latest`; time zone, UTC                                            |
+| `LAR_IMAGE`, `TZ`             | Image to run, `ghcr.io/lmdevv/media:latest`; time zone, UTC                                            |
 | `TMDB`                        | Metadata and artwork from TMDB, `on` or `off`, `on`, with a built-in key (`tmdb.enable`)               |
 | `TMDB_API_KEY`                | TMDB key or read token to use instead of the built-in key (`tmdbApiKeyFile`)                           |
 | `OMDB_API_KEY`                | OMDb key for IMDb, RT, and Metacritic scores (`omdbApiKeyFile`)                                        |
@@ -139,8 +139,8 @@ default. The NixOS options are in brackets.
 
 On NixOS, `environmentFile` adds secrets (such as `OMDB_API_KEY`) from a root-only file and
 `extraEnvironment` sets anything else. The image and the NixOS module connect the media service
-to the core themselves (`CONVEX_URL`, `CONVEX_PUBLIC_URL`, `MEDIA_SERVICE_API_KEY`,
-`MEDIA_TICKET_KEYS`, `CONVEX_SELF_HOSTED_ADMIN_KEY`, `CONVEX_BACKEND_DIR`); the media service's
+to the core themselves (`CONVEX_URL`, `CONVEX_PUBLIC_URL`, `LAR_SERVICE_API_KEY`,
+`LAR_TICKET_KEYS`, `CONVEX_SELF_HOSTED_ADMIN_KEY`, `CONVEX_BACKEND_DIR`); the media service's
 own settings are listed in `apps/media/README.md`.
 
 ## Demo library
@@ -158,7 +158,7 @@ scripts/demo-library.sh --dir ~/hdr-demo --set hdr          # about 0.75 GB, Sol
 It needs `curl`, `ffmpeg`, and `unzip`, plus `spumux` from dvdauthor for the image subtitle, and
 for the hdr set an ffmpeg with zimg, libx265, and SVT-AV1 (`nix develop` has all of them). Add
 `~/movies-demo/Movies` as a movies library and `~/movies-demo/Shows` as a shows library (with
-Compose, point `MEDIA_LIBRARY` at `~/movies-demo`). The hdr set makes only `~/hdr-demo/Movies`.
+Compose, point `LAR_LIBRARY` at `~/movies-demo`). The hdr set makes only `~/hdr-demo/Movies`.
 
 - **Movies:** Big Buck Bunny, Elephants Dream, Sintel, Tears of Steel (with subtitles in 20
   languages), and Cosmos Laundromat. **Shows:** Caminandes (VP8 and Vorbis in Ogg, so it is always
@@ -183,7 +183,7 @@ covers what it holds, building it, and its credits.
 ## Remote access
 
 Keep the port off the internet. For use away from home, join the host to a Tailscale tailnet and
-bind to its Tailscale address (`MEDIA_BIND` / `listenAddress`), or keep the localhost default and
+bind to its Tailscale address (`LAR_BIND` / `listenAddress`), or keep the localhost default and
 use `tailscale serve`. The port speaks plain HTTP, and every browser and CLI must reach it.
 
 ## Backups and restore
@@ -191,7 +191,7 @@ use `tailscale serve`. The port speaks plain HTTP, and every browser and CLI mus
 Every night at 03:00 UTC the media service exports the core's whole database, file storage
 included, to the backup folder (`/data/core/backups` in the `media-data` volume, or `backupDir`,
 `dataDir/core/backups` by default, on NixOS) and keeps 14 days. Each upgrade also backs up there
-before it deploys. Back up and restore from Admin → Backups at `MEDIA_BASE_URL`; after a restore
+before it deploys. Back up and restore from Admin → Backups at `LAR_BASE_URL`; after a restore
 everyone signs in again.
 
 Archives hold password hashes; store copies as carefully as the server. See
@@ -237,12 +237,12 @@ browser, and Gatekeeper then refuses to run it; `curl` does not quarantine, or c
 
 `lar auth login --server <url>` signs in once, with the install's address plus `/convex` as
 the server, such as `http://nas.tailnet.ts.net:8080/convex`, and every command uses that one
-session. The CLI reaches the media server at that address without `/convex`; `MEDIA_SERVER_URL`
+session. The CLI reaches the media server at that address without `/convex`; `LAR_SERVER_URL`
 (or `auth login --media-url`) names it when it is elsewhere. The stream URL `lar movies stream`
-prints is always the server's public one (`MEDIA_BASE_URL`), so a player on another machine can
+prints is always the server's public one (`LAR_BASE_URL`), so a player on another machine can
 open it.
 
-In the Compose image, `MEDIA_CORE_URL` and `MEDIA_SERVER_URL` point at that stack from inside the
+In the Compose image, `LAR_CORE_URL` and `LAR_SERVER_URL` point at that stack from inside the
 container. `docker compose exec media lar` runs as root, so its login in the `media-data` volume
 (`/data/server/config`) is readable by root only, and stays across upgrades. On NixOS,
 `services.media` sets both variables for every user, so `lar auth login` needs no `--server`;
@@ -261,16 +261,16 @@ programs.lar = {
 };
 ```
 
-The variables win over a login's stored server: while `MEDIA_CORE_URL` names another server, a
+The variables win over a login's stored server: while `LAR_CORE_URL` names another server, a
 profile saved for a different one stays unused, whatever `--profile` says. To use that profile,
-clear both for the command: `MEDIA_CORE_URL= MEDIA_SERVER_URL= lar auth sessions current`. The
+clear both for the command: `LAR_CORE_URL= LAR_SERVER_URL= lar auth sessions current`. The
 NixOS modules set them for every user on the machine. Home Manager sets them in
 `home.sessionVariables`, which only shells Home Manager configures load: on macOS, enable
 `programs.zsh` (or your shell) in Home Manager, or pass `--server` and `--media-url` to
 `lar auth login` instead.
 
 No install stores a credential: each user runs `lar auth login` once, or sets
-`MEDIA_CORE_API_KEY`. Output is JSON by default. Agents get an API key from the account page and
+`LAR_CORE_API_KEY`. Output is JSON by default. Agents get an API key from the account page and
 follow [apps/cli/skills/lar/SKILL.md](apps/cli/skills/lar/SKILL.md), which loads one generated
 reference per domain. In a checkout, `pnpm --filter @lmdevv/lar build` writes
 `apps/cli/dist/lar.js`.
@@ -278,7 +278,7 @@ reference per domain. In a checkout, `pnpm --filter @lmdevv/lar build` writes
 `lar --help` lists the `auth`, `admin`, `movies`, and `music` groups, then `lar logs` and
 `lar diagnostics` for troubleshooting playback.
 `lar admin reset-password [<username>]` sets a new password from the server host with the
-core's admin key (`--env-file`, or `MEDIA_CORE_URL` and `MEDIA_CORE_ADMIN_KEY`). In the image,
+core's admin key (`--env-file`, or `LAR_CORE_URL` and `LAR_CORE_ADMIN_KEY`). In the image,
 `docker compose exec media lar admin reset-password <username>` derives the key itself.
 
 ## iOS app

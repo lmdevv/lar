@@ -25,12 +25,12 @@ class CoreSettingMissing extends Schema.TaggedError<
   CoreSettingMissing,
   { readonly brand: unique symbol }
 >()("CoreSettingMissing", {
-  setting: Schema.Literals(["MEDIA_SERVICE_API_KEY", "MEDIA_TICKET_KEYS"]),
+  setting: Schema.Literals(["LAR_SERVICE_API_KEY", "LAR_TICKET_KEYS"]),
 }) {
   override get message(): string {
-    return this.setting === "MEDIA_SERVICE_API_KEY"
-      ? "Core setting missing: CONVEX_URL is set but MEDIA_SERVICE_API_KEY is not; issue the server a key with core/auth/apiKeys:issueServiceKey"
-      : "Core setting missing: CONVEX_URL is set but MEDIA_TICKET_KEYS is not; set it to the core deployment's MEDIA_TICKET_KEYS";
+    return this.setting === "LAR_SERVICE_API_KEY"
+      ? "Core setting missing: CONVEX_URL is set but LAR_SERVICE_API_KEY is not; issue the server a key with core/auth/apiKeys:issueServiceKey"
+      : "Core setting missing: CONVEX_URL is set but LAR_TICKET_KEYS is not; set it to the core deployment's LAR_TICKET_KEYS";
   }
 }
 
@@ -67,11 +67,11 @@ const application = Layer.unwrap(
     }
 
     if (Option.isNone(config.mediaServiceApiKey)) {
-      return yield* new CoreSettingMissing({ setting: "MEDIA_SERVICE_API_KEY" });
+      return yield* new CoreSettingMissing({ setting: "LAR_SERVICE_API_KEY" });
     }
 
     if (Option.isNone(config.mediaTicketKeys)) {
-      return yield* new CoreSettingMissing({ setting: "MEDIA_TICKET_KEYS" });
+      return yield* new CoreSettingMissing({ setting: "LAR_TICKET_KEYS" });
     }
 
     return CoreWiring.layer({

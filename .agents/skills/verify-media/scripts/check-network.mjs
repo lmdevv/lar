@@ -75,7 +75,7 @@ try {
   for (const network of NETWORKS) {
     const state = mkdtempSync("/tmp/movies-netcheck-");
     const host = spawn("node", [browserJs, "serve", "--state", state, "--base", base, "--account", base], {
-      env: { ...process.env, ...(chromium ? { CHROMIUM_PATH: chromium } : {}), MEDIA_VERIFY_BROWSER_NETWORK: network },
+      env: { ...process.env, ...(chromium ? { CHROMIUM_PATH: chromium } : {}), LAR_VERIFY_BROWSER_NETWORK: network },
       stdio: ["ignore", "ignore", "inherit"],
     });
     hosts.set(network, { process: host, state });

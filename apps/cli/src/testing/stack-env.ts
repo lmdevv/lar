@@ -30,21 +30,21 @@ export interface CoreStack {
 }
 
 /**
- * The stack's core, or undefined unless `MEDIA_STACK_TESTS=1`.
+ * The stack's core, or undefined unless `LAR_STACK_TESTS=1`.
  *
- * @throws When `MEDIA_STACK_TESTS=1` but no core is configured, a setup mistake.
+ * @throws When `LAR_STACK_TESTS=1` but no core is configured, a setup mistake.
  */
 export const findCoreStack = (): CoreStack | undefined => {
-  if (process.env["MEDIA_STACK_TESTS"] !== "1") return undefined;
+  if (process.env["LAR_STACK_TESTS"] !== "1") return undefined;
 
   const envFile = join(repoRoot, "packages/platform/.env.local");
   const file = readEnvFile(envFile);
   const url = file.get("CONVEX_SELF_HOSTED_URL");
-  const signInUrl = file.get("MEDIA_SIGN_IN_URL");
+  const signInUrl = file.get("LAR_SIGN_IN_URL");
   const adminKey = file.get("CONVEX_SELF_HOSTED_ADMIN_KEY");
 
   if (url === undefined || signInUrl === undefined || adminKey === undefined) {
-    throw new Error("MEDIA_STACK_TESTS=1 but no core is configured; run scripts/dev-stack.sh up");
+    throw new Error("LAR_STACK_TESTS=1 but no core is configured; run scripts/dev-stack.sh up");
   }
 
   return { url, envFile, adminKey, signInUrl };

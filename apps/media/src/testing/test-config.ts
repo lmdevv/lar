@@ -16,7 +16,7 @@ export const testConfigLayer = (
       ConfigProvider.layer(
         ConfigProvider.fromEnv({
           env: {
-            MEDIA_BASE_URL: "http://127.0.0.1:4300",
+            LAR_BASE_URL: "http://127.0.0.1:4300",
             LIBRARY_ROOTS: "/nonexistent",
             DATA_DIR: "/nonexistent/data",
             TRANSCODE_DIR: "/nonexistent/transcode",

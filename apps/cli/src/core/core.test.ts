@@ -148,7 +148,7 @@ describe("lar's groups", () => {
     expect(listed.find((entry) => entry.name === "core.accounts.users.create")).toEqual({
       name: "core.accounts.users.create",
       command: "lar admin users create",
-      secrets: [{ field: "password", variable: "MEDIA_ARG_PASSWORD", stdin: true }],
+      secrets: [{ field: "password", variable: "LAR_ARG_PASSWORD", stdin: true }],
     });
   });
 });
@@ -243,7 +243,7 @@ describe("a core command", () => {
   it("exits as unavailable when the core does not answer", async () => {
     const run = await lar(["auth", "server", "info"], {
       ...freshHome(),
-      MEDIA_CORE_URL: "http://127.0.0.1:9",
+      LAR_CORE_URL: "http://127.0.0.1:9",
     });
 
     expect(run.code).toBe(ExitCode.unavailable);
@@ -264,7 +264,7 @@ describe("a core command", () => {
     ]);
 
     expect(inJson.code).toBe(ExitCode.usage);
-    expect(inJson.stderr).toContain("MEDIA_ARG_PASSWORD");
+    expect(inJson.stderr).toContain("LAR_ARG_PASSWORD");
   });
 
   it("never takes a refresh token, code, device, or link on the command line", async () => {
@@ -279,7 +279,7 @@ describe("a core command", () => {
     );
 
     expect(refused.map((run) => run.code)).toStrictEqual(refused.map(() => ExitCode.usage));
-    expect(refused[1]?.stderr).toContain("MEDIA_ARG_REFRESH_TOKEN");
+    expect(refused[1]?.stderr).toContain("LAR_ARG_REFRESH_TOKEN");
 
     const clearing = await lar(["auth", "unlock-codes", "set", "--json", '{"code":null}']);
 
@@ -294,10 +294,10 @@ describe("a core command", () => {
           Reply.Success({ value: { confirmed: true } }),
         );
 
-        const env = { ...freshHome(), MEDIA_CORE_URL: fake.url };
+        const env = { ...freshHome(), LAR_CORE_URL: fake.url };
 
         const revoke = yield* Effect.promise(() =>
-          lar(["auth", "sessions", "revoke"], { ...env, MEDIA_ARG_REFRESH_TOKEN: "token-1" }),
+          lar(["auth", "sessions", "revoke"], { ...env, LAR_ARG_REFRESH_TOKEN: "token-1" }),
         );
 
         return {
@@ -319,7 +319,7 @@ describe("a core command", () => {
         );
 
         return yield* Effect.promise(() =>
-          lar(["auth", "server", "info"], { ...freshHome(), MEDIA_CORE_URL: fake.url }),
+          lar(["auth", "server", "info"], { ...freshHome(), LAR_CORE_URL: fake.url }),
         );
       }),
     );
@@ -356,7 +356,7 @@ describe("a core command", () => {
   });
 
   it("keeps the stored session when a new sign-in fails", async () => {
-    const env = { ...freshHome(), MEDIA_PASSWORD: "wrong-password" };
+    const env = { ...freshHome(), LAR_PASSWORD: "wrong-password" };
 
     const answer = await withFakeCore((fake) =>
       Effect.gen(function* () {
@@ -383,7 +383,7 @@ describe("a core command", () => {
     expect(await storedFile(env)).toEqual({ url: answer.url, session: STORED });
   });
 
-  it("signs out the stored session even while MEDIA_CORE_API_KEY is set", async () => {
+  it("signs out the stored session even while LAR_CORE_API_KEY is set", async () => {
     const env = freshHome();
 
     const answer = await withFakeCore((fake) =>
@@ -395,7 +395,7 @@ describe("a core command", () => {
         );
 
         const run = yield* Effect.promise(() =>
-          lar(["auth", "logout"], { ...env, MEDIA_CORE_API_KEY: "mk_1.secret" }),
+          lar(["auth", "logout"], { ...env, LAR_CORE_API_KEY: "mk_1.secret" }),
         );
 
         return {
@@ -527,10 +527,10 @@ describe("a core command", () => {
     );
   });
 
-  it("refuses a MEDIA_CORE_URL that is not a URL", async () => {
+  it("refuses a LAR_CORE_URL that is not a URL", async () => {
     const run = await lar(["auth", "server", "info"], {
       ...freshHome(),
-      MEDIA_CORE_URL: "nas.tailnet:3214",
+      LAR_CORE_URL: "nas.tailnet:3214",
     });
 
     expect(run.code).toBe(ExitCode.usage);
@@ -555,8 +555,8 @@ const answering =
 describe("lar admin reset-password", () => {
   const RESET = {
     ...freshHome(),
-    MEDIA_CORE_ADMIN_KEY: "admin-key-1",
-    MEDIA_ARG_PASSWORD: "new-password",
+    LAR_CORE_ADMIN_KEY: "admin-key-1",
+    LAR_ARG_PASSWORD: "new-password",
   };
 
   it("runs the host function with the admin key and prints whose password it set", async () => {
@@ -564,7 +564,7 @@ describe("lar admin reset-password", () => {
 
     const run = await withMediaService(
       answering(200, JSON.stringify({ status: "success", value: { username: "lucia" } }), seen),
-      (url) => lar(["admin", "reset-password", "lucia"], { ...RESET, MEDIA_CORE_URL: url }),
+      (url) => lar(["admin", "reset-password", "lucia"], { ...RESET, LAR_CORE_URL: url }),
     );
 
     expect(run.code).toBe(ExitCode.ok);
@@ -585,13 +585,13 @@ describe("lar admin reset-password", () => {
         }),
         [],
       ),
-      (url) => lar(["admin", "reset-password", "nobody"], { ...RESET, MEDIA_CORE_URL: url }),
+      (url) => lar(["admin", "reset-password", "nobody"], { ...RESET, LAR_CORE_URL: url }),
     );
 
     expect(missing.code).toBe(ExitCode.notFound);
 
     const refused = await withMediaService(answering(401, "{}", []), (url) =>
-      lar(["admin", "reset-password"], { ...RESET, MEDIA_CORE_URL: url }),
+      lar(["admin", "reset-password"], { ...RESET, LAR_CORE_URL: url }),
     );
 
     expect(refused.code).toBe(ExitCode.unauthenticated);
@@ -611,7 +611,7 @@ describe("lar admin reset-password", () => {
 
         return lar(["admin", "reset-password", "--env-file", envFile], {
           ...env,
-          MEDIA_ARG_PASSWORD: "new-password",
+          LAR_ARG_PASSWORD: "new-password",
         });
       },
     );
@@ -629,7 +629,7 @@ describe("lar admin reset-password", () => {
   it("asks where the admin key is, never taking the backend's from the environment", async () => {
     const run = await lar(["admin", "reset-password", "lucia"], {
       ...freshHome(),
-      MEDIA_ARG_PASSWORD: "new-password",
+      LAR_ARG_PASSWORD: "new-password",
       CONVEX_SELF_HOSTED_URL: "http://127.0.0.1:3210",
       CONVEX_SELF_HOSTED_ADMIN_KEY: "media-admin-key",
     });

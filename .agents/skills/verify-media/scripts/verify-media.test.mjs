@@ -89,7 +89,7 @@ for (const network of ["isolated", "host"]) {
           "--account", `http://localhost:${portOf(servers.media)}`,
           "--music", `http://localhost:${portOf(servers.media)}/music`,
         ],
-        { env: { ...process.env, CHROMIUM_PATH: chromium() ?? "", MEDIA_VERIFY_BROWSER_NETWORK: network }, stdio: "inherit" },
+        { env: { ...process.env, CHROMIUM_PATH: chromium() ?? "", LAR_VERIFY_BROWSER_NETWORK: network }, stdio: "inherit" },
       );
       for (let tries = 0; !existsSync(join(state, "browser.sock")); tries += 1) {
         assert.ok(tries < 300, "the browser host started");
@@ -225,7 +225,7 @@ describe("evidence", () => {
 });
 
 describe("verify-media.sh", () => {
-  const env = { ...process.env, TMPDIR: join(scratch, "helper-tmp"), MEDIA_VERIFY_RUN: `test-${process.pid}` };
+  const env = { ...process.env, TMPDIR: join(scratch, "helper-tmp"), LAR_VERIFY_RUN: `test-${process.pid}` };
   const helperCommand = (...args) => spawnSync(helper, args, { encoding: "utf8", env });
 
   before(() => mkdirSync(env.TMPDIR, { recursive: true }));
@@ -313,10 +313,10 @@ describe("verify-media.sh", () => {
   });
 
   test("refuses a health deadline that is not whole seconds only where up reads it", () => {
-    const badDeadline = { ...env, MEDIA_VERIFY_HEALTH_SECONDS: "5m" };
+    const badDeadline = { ...env, LAR_VERIFY_HEALTH_SECONDS: "5m" };
     const up = spawnSync(helper, ["up"], { encoding: "utf8", env: badDeadline });
     assert.equal(up.status, 1);
-    assert.match(up.stderr, /MEDIA_VERIFY_HEALTH_SECONDS must be a whole number of seconds/);
+    assert.match(up.stderr, /LAR_VERIFY_HEALTH_SECONDS must be a whole number of seconds/);
     const down = spawnSync(helper, ["down"], { encoding: "utf8", env: badDeadline });
     assert.equal(down.status, 0, down.stderr);
   });
@@ -372,7 +372,7 @@ case "$1 \${2:-}" in
     for arg in "$@"; do
       if [[ "$arg" == up ]]; then
         env_file="$(sed -n 's/.*--env-file \\([^ ]*\\).*/\\1/p' <<<"$*")"
-        port="$(sed -n 's/^MEDIA_PORT=//p' "$env_file")"
+        port="$(sed -n 's/^LAR_PORT=//p' "$env_file")"
         nohup node "$FAKE_DOCKER_DIR/silent-server.mjs" "$FAKE_DOCKER_DIR/silent.log" "$port" >/dev/null 2>&1 &
         echo "$!" > "$FAKE_DOCKER_DIR/silent.pid"
         # Up returns once the stack listens, as Compose's own containers start before it returns, so
@@ -403,8 +403,8 @@ const upAgainstSilentStack = (name, extra = {}) => {
     ...process.env,
     PATH: `${dir}:${process.env.PATH}`,
     TMPDIR: join(scratch, `${name}-tmp`),
-    MEDIA_VERIFY_RUN: run,
-    MEDIA_VERIFY_HEALTH_SECONDS: "3",
+    LAR_VERIFY_RUN: run,
+    LAR_VERIFY_HEALTH_SECONDS: "3",
     FAKE_DOCKER_DIR: dir,
     ...extra,
   };
@@ -514,7 +514,7 @@ describe("a browser host that never answers", () => {
 });
 
 describe("a step of up that runs out of time", () => {
-  const env = { ...process.env, TMPDIR: join(scratch, "within-tmp"), MEDIA_VERIFY_RUN: `within-${process.pid}` };
+  const env = { ...process.env, TMPDIR: join(scratch, "within-tmp"), LAR_VERIFY_RUN: `within-${process.pid}` };
   const hanging = join(scratch, "hanging-cli.mjs");
   const stubborn = join(scratch, "stubborn-cli.mjs");
   const stubbornPid = join(scratch, "stubborn-cli.pid");
@@ -582,7 +582,7 @@ setInterval(() => {}, 1_000);
 });
 
 describe("a side", () => {
-  const env = { ...process.env, TMPDIR: join(scratch, "side-tmp"), MEDIA_VERIFY_RUN: `side-${process.pid}` };
+  const env = { ...process.env, TMPDIR: join(scratch, "side-tmp"), LAR_VERIFY_RUN: `side-${process.pid}` };
   const withSide = (body, runEnv = env) =>
     spawnSync(
       "bash",
@@ -662,7 +662,7 @@ esac
     const run = `up-music-${process.pid}`;
     const result = spawnSync(helper, ["up", "--image", "media:x", "--library", library, "--no-setup"], {
       encoding: "utf8",
-      env: { ...env, PATH: `${bin}:${process.env.PATH}`, MEDIA_VERIFY_RUN: run, FAKE_DOCKER_CALLS: calls },
+      env: { ...env, PATH: `${bin}:${process.env.PATH}`, LAR_VERIFY_RUN: run, FAKE_DOCKER_CALLS: calls },
       timeout: 60_000,
     });
     rmSync(here(`../../../../captures/verify/${run}`), { recursive: true, force: true });
@@ -706,8 +706,8 @@ esac
   });
 
   test("strips the same settings from a person's CLI in the helper and in the seeds", () => {
-    const line = execFileSync("grep", ["-A1", "^  env -u MEDIA_", helper], { encoding: "utf8" });
-    assert.deepEqual([...line.matchAll(/-u (MEDIA_\w+)/g)].map((match) => match[1]).sort(), [...FOREIGN_SETTINGS].sort());
+    const line = execFileSync("grep", ["-A1", "^  env -u LAR_", helper], { encoding: "utf8" });
+    assert.deepEqual([...line.matchAll(/-u (LAR_\w+)/g)].map((match) => match[1]).sort(), [...FOREIGN_SETTINGS].sort());
   });
 
   test("keeps a restart from killing a process that is not this side's browser host", () => {
@@ -756,7 +756,7 @@ esac
 
   test("makes the lyrics folder only on a side with music, and cuts the server off only with a simulator", () => {
     // A run of its own: these leave a simulator's id behind, which the other tests must not see.
-    const own = { ...remoteEnv, MEDIA_VERIFY_RUN: `guards-${process.pid}` };
+    const own = { ...remoteEnv, LAR_VERIFY_RUN: `guards-${process.pid}` };
     const lyrics = withSide("cmd_lyrics_probe --side after", own);
     assert.equal(lyrics.status, 1);
     assert.match(lyrics.stderr, /the after side has no music/);
@@ -783,7 +783,7 @@ esac
        kill "$metro"; cmd_ios --side after offline off
        forward_runs forward_pid && forward_runs server_forward_pid && echo both-again
        forward_stop forward_pid; forward_stop server_forward_pid`,
-      { ...remoteEnv, MEDIA_VERIFY_RUN: `forwards-${process.pid}`, MEDIA_VERIFY_FORWARD_SETTLE: "0.2" },
+      { ...remoteEnv, LAR_VERIFY_RUN: `forwards-${process.pid}`, LAR_VERIFY_FORWARD_SETTLE: "0.2" },
     );
     assert.equal(result.status, 0, result.stderr);
     assert.deepEqual(result.stdout.trim().split("\n"), [
@@ -884,7 +884,7 @@ describe("the core seed", () => {
   });
 
   test("gives each person's CLI their own config and none of the caller's servers", () => {
-    const env = cliEnv("/state", "aiko", { PATH: "/bin", MEDIA_CORE_URL: "http://real", MEDIA_CORE_SIGN_IN_URL: "http://real/api/auth/sign-in", MEDIA_CORE_API_KEY: "k" });
+    const env = cliEnv("/state", "aiko", { PATH: "/bin", LAR_CORE_URL: "http://real", LAR_CORE_SIGN_IN_URL: "http://real/api/auth/sign-in", LAR_CORE_API_KEY: "k" });
     assert.deepEqual(env, { PATH: "/bin", XDG_CONFIG_HOME: "/state/cli/aiko" });
   });
 });

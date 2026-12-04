@@ -539,7 +539,7 @@ export const ClientConfigResponse = Schema.Struct({
   /** The core's public Convex URL, which clients sign in to. */
   convexUrl: Schema.optional(Schema.String),
   /**
-   * The movies web client's address, `/movies` on the address the app reached (`MEDIA_BASE_URL`, or
+   * The movies web client's address, `/movies` on the address the app reached (`LAR_BASE_URL`, or
    * the guest address), for links apps build.
    */
   moviesUrl: Schema.optional(Schema.String),

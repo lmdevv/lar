@@ -32,7 +32,7 @@ import { ffmpegHangingOnName, ffmpegHeldOpen } from "./testing/hanging-ffmpeg.ts
 import { mediaData, withoutIndex } from "./testing/mp4-boxes.ts";
 import {
   listNames,
-  MEDIA_TEST_TIMEOUT,
+  LAR_TEST_TIMEOUT,
   probe,
   runScoped,
   songLibrary,
@@ -81,7 +81,7 @@ const MEBIBYTE = 1024 * 1024;
 const collect = (bytes: Stream.Stream<Uint8Array, Transcoder.TranscodeError>) =>
   Stream.runCollect(bytes).pipe(Effect.map((chunks) => Buffer.concat(chunks)));
 
-describe("Transcoder", { timeout: MEDIA_TEST_TIMEOUT }, () => {
+describe("Transcoder", { timeout: LAR_TEST_TIMEOUT }, () => {
   it("writes fast-start AAC that ffprobe can read and reuses it", () =>
     runScoped(
       Effect.gen(function* () {

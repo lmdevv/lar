@@ -14,7 +14,7 @@ import {
 import * as Files from "./music-files.ts";
 import { declaredLength, measureTiming } from "./sample-timing.ts";
 import {
-  MEDIA_TEST_TIMEOUT,
+  LAR_TEST_TIMEOUT,
   runFfmpeg,
   runScoped,
   temporaryDirectory,
@@ -59,7 +59,7 @@ const bestOffset = (
   return best;
 };
 
-describe("gapless transcodes", { timeout: MEDIA_TEST_TIMEOUT }, () => {
+describe("gapless transcodes", { timeout: LAR_TEST_TIMEOUT }, () => {
   for (const [extension, profile, priming] of [
     ["flac", "fmp4-flac", 0],
     ["mp3", "fmp4-flac", 0],
@@ -191,7 +191,7 @@ const collectTo = (path: string, bytes: Stream.Stream<Uint8Array, Transcoder.Tra
     Effect.tap((all) => Files.writeFileAtomic(path, all, "offset")),
   );
 
-describe("transcodes from an offset", { timeout: MEDIA_TEST_TIMEOUT }, () => {
+describe("transcodes from an offset", { timeout: LAR_TEST_TIMEOUT }, () => {
   const SONG_END = 48_000 * 20;
 
   const START_MS = 7311;

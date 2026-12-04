@@ -39,7 +39,7 @@ With the stack up:
   else the stack's port for that app (`MOVIES_PORT`, `MUSIC_PORT`, `ACCOUNT_PORT`), else 3011 or 3012. `E2E_GROUP=<group>` runs one of the groups CI runs in separate jobs, each on its own
   stack; the groups are in `apps/web/movies/playwright.config.ts`.
 - Migration suites: `docker pull` the `jellyfin/jellyfin:12.2@sha256:…` reference in
-  `.github/workflows/ci.yml` and set `MEDIA_JELLYFIN_DOCKER=1`. Without the image the media suite
+  `.github/workflows/ci.yml` and set `LAR_JELLYFIN_DOCKER=1`. Without the image the media suite
   skips the real-Jellyfin case silently, but the web migration spec starts Jellyfin anyway,
   pulling the image or failing.
 

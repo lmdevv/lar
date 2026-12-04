@@ -2,12 +2,12 @@
 #   scripts/nixos-module-e2e.sh                              # software transcoding
 #   HARDWARE_ACCELERATION=auto scripts/nixos-module-e2e.sh   # probe and use the host's Quick Sync
 #
-# Needs sudo, Docker, and Nix with flakes. Env: MEDIA_PORT (18380), HARDWARE_ACCELERATION (none),
+# Needs sudo, Docker, and Nix with flakes. Env: LAR_PORT (18380), HARDWARE_ACCELERATION (none),
 # KEEP=1 to leave it running. Behind it: the core's Convex on 18310 and the media service on 18330.
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
-media_port="${MEDIA_PORT:-18380}"
+media_port="${LAR_PORT:-18380}"
 acceleration="${HARDWARE_ACCELERATION:-none}"
 unit=media-server-module-e2e
 proxy_unit=media-proxy-module-e2e
@@ -207,8 +207,8 @@ check "Convex HTTP actions stay inside the containers" not serves_jwks
 pid="$(systemctl show -p MainPID --value "$unit")"
 env_file=/run/media-server/media.env
 signs_in_with_stored_key() {
-  [[ "$(sudo sed -n "s/^MEDIA_SERVICE_API_KEY=//p" "$env_file")" == "$(sudo cat "$base/data/core/secrets/media-service-key")" ]] &&
-    sudo grep -q "^MEDIA_TICKET_KEYS=." "$env_file" &&
+  [[ "$(sudo sed -n "s/^LAR_SERVICE_API_KEY=//p" "$env_file")" == "$(sudo cat "$base/data/core/secrets/media-service-key")" ]] &&
+    sudo grep -q "^LAR_TICKET_KEYS=." "$env_file" &&
     ! sudo grep -q "^PLAYBACK_TOKEN_SECRET=" "$env_file"
 }
 writes_as_service() { sudo nsenter -t "$pid" -m touch "$1" 2>/dev/null; }
@@ -244,7 +244,7 @@ setup_script="$(sed -n 's/^ExecStartPre=+//p' "$unit_file")"
 secrets="$(mktemp -d)"
 (
   umask 077
-  sudo sed -n -e 's/^CONVEX_SELF_HOSTED_ADMIN_KEY=//p' -e 's/^MEDIA_SERVICE_API_KEY=//p' "$env_file" |
+  sudo sed -n -e 's/^CONVEX_SELF_HOSTED_ADMIN_KEY=//p' -e 's/^LAR_SERVICE_API_KEY=//p' "$env_file" |
     tee "$secrets/patterns" >/dev/null
 )
 secret_in_unit() { sudo grep -qF -f "$secrets/patterns" "$unit_file" "$folders_file" "$setup_script"; }
@@ -253,13 +253,13 @@ check "no secret is in the units or the startup script" not secret_in_unit
 rm -rf "$secrets"
 sudo systemd-analyze security "$unit" --no-pager | tail -1
 
-MEDIA_PACKAGED_STACK=1 \
-  MEDIA_PACKAGED_CONVEX_URL="$media_url/convex" \
-  MEDIA_PACKAGED_SERVER_URL="$media_url" \
-  MEDIA_PACKAGED_LIBRARY="$base/library" \
-  MEDIA_PACKAGED_OWNER="$owner_name" \
-  MEDIA_PACKAGED_PASSWORD="$owner_password" \
-  MEDIA_PACKAGED_RESTART="sudo systemctl restart $unit" \
+LAR_PACKAGED_STACK=1 \
+  LAR_PACKAGED_CONVEX_URL="$media_url/convex" \
+  LAR_PACKAGED_SERVER_URL="$media_url" \
+  LAR_PACKAGED_LIBRARY="$base/library" \
+  LAR_PACKAGED_OWNER="$owner_name" \
+  LAR_PACKAGED_PASSWORD="$owner_password" \
+  LAR_PACKAGED_RESTART="sudo systemctl restart $unit" \
   pnpm --dir "$root" exec vitest run --root "$root" apps/media/src/stack/packaged-stack.test.ts
 
 if [[ "$acceleration" != none ]]; then

@@ -25,7 +25,7 @@ Decide these first. Every later step uses them.
 
 The public URL must be exactly what people type, with the port: the media service builds every
 stream URL on it, and the CLI and the iOS apps reach the database at `<public URL>/convex`.
-The guest address is `MEDIA_GUEST_URL` in Compose's `.env` and `guestUrl` on NixOS. Leave it unset
+The guest address is `LAR_GUEST_URL` in Compose's `.env` and `guestUrl` on NixOS. Leave it unset
 for no guest links; [homelab.md](homelab.md#guest-links-over-tailscale-funnel) sets one up.
 
 ## Docker Compose
@@ -49,11 +49,11 @@ docker compose ls      # the projects already running here
 Edit `.env`:
 
 ```sh
-MEDIA_IMAGE=ghcr.io/lmdevv/media:0.11.1
-MEDIA_PORT=8099
-MEDIA_BIND=127.0.0.1
-MEDIA_BASE_URL=http://localhost:8099
-MEDIA_LIBRARY=/srv/media             # mounted read-only at /media/library
+LAR_IMAGE=ghcr.io/lmdevv/media:0.11.1
+LAR_PORT=8099
+LAR_BIND=127.0.0.1
+LAR_BASE_URL=http://localhost:8099
+LAR_LIBRARY=/srv/media             # mounted read-only at /media/library
 PUID=1000                             # a user that can read the library (`id -u you`)
 PGID=1000
 ```
@@ -78,7 +78,7 @@ services:
 ```
 
 - **Demo library.** To try Lar on the Creative Commons demo library instead of your own,
-  leave `MEDIA_LIBRARY` empty and add `compose.demo.yaml` to `COMPOSE_FILE`, after `compose.yaml`
+  leave `LAR_LIBRARY` empty and add `compose.demo.yaml` to `COMPOSE_FILE`, after `compose.yaml`
   and before any override of yours: `COMPOSE_FILE=compose.yaml:compose.demo.yaml:compose.local.yaml`
   ([demo-library.md](demo-library.md)).
 
@@ -220,7 +220,7 @@ The same for both methods. Open the public URL in a browser.
    | `Movies` | `Movies` | `/media/library/movies` `/media/library/tv` | `/srv/media/movies` `/srv/media/tv` |
    | `Music`  | `Music`  | `/media/library/music`                      | `/srv/media/music`                  |
 
-   With Compose, the folders are the paths inside the container: `MEDIA_LIBRARY` is
+   With Compose, the folders are the paths inside the container: `LAR_LIBRARY` is
    `/media/library`, and each extra line of the override names its own.
 
 3. **First scan.** `Add library` queues the library's first scan. Its page under Admin, Libraries

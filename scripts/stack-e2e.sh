@@ -3,19 +3,19 @@
 #   IMAGE=ghcr.io/lmdevv/media:main scripts/stack-e2e.sh   # skip the build
 #   QSV=1 scripts/stack-e2e.sh   # with compose.qsv.yaml: Quick Sync on the host's Intel GPU
 #
-# Env: IMAGE, PROJECT (compose project, default media-e2e), MEDIA_PORT (18080), KEEP=1 to leave
+# Env: IMAGE, PROJECT (compose project, default media-e2e), LAR_PORT (18080), KEEP=1 to leave
 # the stack running afterwards.
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
 project="${PROJECT:-media-e2e}"
-port="${MEDIA_PORT:-18080}"
+port="${LAR_PORT:-18080}"
 image="${IMAGE:-}"
 
 release="$("$root/scripts/check-version.sh")"
 if [[ -z "$image" ]]; then
   image="media:${project}"
-  docker build -f "$root/deploy/image/Dockerfile" --build-arg MEDIA_VERSION="$release" -t "$image" "$root"
+  docker build -f "$root/deploy/image/Dockerfile" --build-arg LAR_VERSION="$release" -t "$image" "$root"
 fi
 
 library="$(mktemp -d)"
@@ -45,14 +45,14 @@ rm -f "$styled_script"
 # read any real library.
 chmod -R a+rX "$library"
 
-export MEDIA_IMAGE="$image"
-export MEDIA_LIBRARY="$library"
-export MEDIA_PORT="$port"
-export MEDIA_BASE_URL="http://127.0.0.1:${port}"
+export LAR_IMAGE="$image"
+export LAR_LIBRARY="$library"
+export LAR_PORT="$port"
+export LAR_BASE_URL="http://127.0.0.1:${port}"
 # A second host for the same port, as Tailscale Funnel's name would be: the guest door (ADR 0007).
-export MEDIA_GUEST_URL="http://localhost:${port}"
+export LAR_GUEST_URL="http://localhost:${port}"
 export TMDB=off
-core_convex_url="${MEDIA_BASE_URL}/convex"
+core_convex_url="${LAR_BASE_URL}/convex"
 # The owner the packaged-stack suite sets the core up with, and the image's CLI signs in as.
 owner_name=owner
 owner_password=stack-test-password
@@ -80,7 +80,7 @@ trap cleanup EXIT
 compose down --volumes --remove-orphans >/dev/null 2>&1 || true
 compose up -d --pull missing --no-build
 
-healthy() { curl -fsS "${MEDIA_BASE_URL}/api/health" 2>/dev/null | grep -q '"backend":"connected"'; }
+healthy() { curl -fsS "${LAR_BASE_URL}/api/health" 2>/dev/null | grep -q '"backend":"connected"'; }
 for _ in $(seq 1 120); do
   healthy && break
   sleep 2
@@ -103,7 +103,7 @@ media_pid() {
 }
 media_pid="$(media_pid)"
 media_uid="$(in_media awk '/^Uid:/ { print $2 }' "/proc/${media_pid}/status")"
-answers() { curl -fsS "${MEDIA_BASE_URL}$1" 2>/dev/null | grep -qF "$2"; }
+answers() { curl -fsS "${LAR_BASE_URL}$1" 2>/dev/null | grep -qF "$2"; }
 owners() {
   in_media sh -c 'for p in /proc/[0-9]*; do
     tr "\0" " " <"$p/cmdline" 2>/dev/null | grep -q "^$0" && stat -c %U "$p"
@@ -112,7 +112,7 @@ owners() {
 
 check "the image publishes one port" \
   '[[ "$(docker port "$(compose ps -q media)" | wc -l)" -le 2 && -z "$(docker port "$(compose ps -q media)" | grep -v "^8080/tcp ")" ]]'
-status_of() { curl -s -o /dev/null -w "%{http_code}" "${MEDIA_BASE_URL}$1"; }
+status_of() { curl -s -o /dev/null -w "%{http_code}" "${LAR_BASE_URL}$1"; }
 check "/convex is the core's Convex backend" '[[ "$(curl -fsS "${core_convex_url}/instance_name")" == core ]]'
 convex_backends() {
   in_media sh -c 'for p in /proc/[0-9]*; do
@@ -123,16 +123,16 @@ check "the image runs one Convex backend" '[[ "$(convex_backends)" -eq 1 ]]'
 check "/api is the media service" 'answers /api/health "\"backend\":\"connected\""'
 check "/ is the account client" 'answers / "<title>Lar</title>"'
 check "/movies is the movies client" \
-  '[[ "$(curl -s -o /dev/null -w "%{http_code} %{redirect_url}" "${MEDIA_BASE_URL}/movies")" == "308 ${MEDIA_BASE_URL}/movies/" ]] &&
+  '[[ "$(curl -s -o /dev/null -w "%{http_code} %{redirect_url}" "${LAR_BASE_URL}/movies")" == "308 ${LAR_BASE_URL}/movies/" ]] &&
     answers /movies/ "<title>Lar Movies</title>" && answers /movies/title/x "/movies/assets/"'
 check "/music is the music client, and its art is the media service's" \
-  '[[ "$(curl -s -o /dev/null -w "%{http_code} %{redirect_url}" "${MEDIA_BASE_URL}/music")" == "308 ${MEDIA_BASE_URL}/music/" ]] &&
+  '[[ "$(curl -s -o /dev/null -w "%{http_code} %{redirect_url}" "${LAR_BASE_URL}/music")" == "308 ${LAR_BASE_URL}/music/" ]] &&
     answers /music/ "<title>Lar Music</title>" && answers /music/albums/x "/music/assets/" &&
-    [[ "$(status_of /music/art/0000)" != 200 ]] && ! curl -s "${MEDIA_BASE_URL}/music/art/0000" | grep -qF "<html"'
+    [[ "$(status_of /music/art/0000)" != 200 ]] && ! curl -s "${LAR_BASE_URL}/music/art/0000" | grep -qF "<html"'
 check "no web client names an address, so each reaches the core where it is served" \
   '! in_media grep -rqF "${core_convex_url}" /app/account /app/web /app/music'
 check "Convex HTTP actions stay inside the container" \
-  '! curl -fsS "${MEDIA_BASE_URL}/convex/.well-known/jwks.json" 2>/dev/null | grep -qF "\"keys\"" &&
+  '! curl -fsS "${LAR_BASE_URL}/convex/.well-known/jwks.json" 2>/dev/null | grep -qF "\"keys\"" &&
     in_media curl -fsS http://127.0.0.1:3211/.well-known/jwks.json | grep -qF "\"keys\""'
 check "the data root has one folder per domain" '[[ "$(in_media ls /data | tr "\n" " ")" == "core server " ]]'
 check "the Convex backend runs unprivileged" '[[ "$(owners /app/convex/convex-local-backend)" == convex ]]'
@@ -150,11 +150,11 @@ check "the service state is the media user's and private" \
 check "the media service's key is root's and private" \
   '[[ "$(in_media stat -c "%U %a" /data/core/secrets/media-service-key /data/core/secrets/media-service-id | sort -u)" == "root 600" ]]'
 check "the media service signs in to the core with its stored key and the core's ticket keys" \
-  '[[ "$(in_media sed -n s/^MEDIA_SERVICE_API_KEY=//p /run/media/media.env)" == "$(in_media cat /data/core/secrets/media-service-key)" ]] &&
+  '[[ "$(in_media sed -n s/^LAR_SERVICE_API_KEY=//p /run/media/media.env)" == "$(in_media cat /data/core/secrets/media-service-key)" ]] &&
     in_media grep -qx "CONVEX_URL=http://127.0.0.1:3210" /run/media/media.env &&
     in_media grep -qx "CONVEX_PUBLIC_URL=${core_convex_url}" /run/media/media.env &&
     in_media grep -qx "CONVEX_BACKEND_DIR=/app/platform" /run/media/media.env &&
-    in_media grep -q "^MEDIA_TICKET_KEYS=." /run/media/media.env &&
+    in_media grep -q "^LAR_TICKET_KEYS=." /run/media/media.env &&
     ! in_media grep -q "^PLAYBACK_TOKEN_SECRET=" /run/media/media.env'
 # The service key and the ticket keys, by redirection only, one pattern per line in a private file.
 secret_patterns() {
@@ -163,7 +163,7 @@ secret_patterns() {
     {
       in_media cat /data/core/secrets/media-service-key
       printf '\n'
-      in_media sed -n 's/^MEDIA_TICKET_KEYS=//p' /run/media/media.env
+      in_media sed -n 's/^LAR_TICKET_KEYS=//p' /run/media/media.env
     } >"$secrets/patterns"
   )
   printf '%s\n' "$secrets/patterns"
@@ -179,23 +179,23 @@ check "Convex refuses admin calls without the key" \
   '[[ "$(status_of /convex/api/check_admin_key)" =~ ^40[13]$ ]]'
 guest_status() { curl -s -o /dev/null -w "%{http_code}" "$@"; }
 check "the guest address serves a guest link's pages and refuses the rest of the install" \
-  'curl -fsS "${MEDIA_GUEST_URL}/guest" | grep -qF "<title>Lar</title>" &&
-    curl -fsS "${MEDIA_GUEST_URL}/movies/guest" | grep -qF "<title>Lar Movies</title>" &&
-    curl -fsS "${MEDIA_GUEST_URL}/music/guest" | grep -qF "<title>Lar Music</title>" &&
-    [[ "$(guest_status "${MEDIA_GUEST_URL}/")" == 302 && "$(guest_status "${MEDIA_GUEST_URL}/admin")" == 404 &&
-      "$(guest_status "${MEDIA_GUEST_URL}/movies/")" == 404 && "$(guest_status "${MEDIA_GUEST_URL}/api/logs")" == 404 &&
-      "$(guest_status "${MEDIA_GUEST_URL}/convex/api/check_admin_key")" == 404 ]]'
+  'curl -fsS "${LAR_GUEST_URL}/guest" | grep -qF "<title>Lar</title>" &&
+    curl -fsS "${LAR_GUEST_URL}/movies/guest" | grep -qF "<title>Lar Movies</title>" &&
+    curl -fsS "${LAR_GUEST_URL}/music/guest" | grep -qF "<title>Lar Music</title>" &&
+    [[ "$(guest_status "${LAR_GUEST_URL}/")" == 302 && "$(guest_status "${LAR_GUEST_URL}/admin")" == 404 &&
+      "$(guest_status "${LAR_GUEST_URL}/movies/")" == 404 && "$(guest_status "${LAR_GUEST_URL}/api/logs")" == 404 &&
+      "$(guest_status "${LAR_GUEST_URL}/convex/api/check_admin_key")" == 404 ]]'
 check "the guest address signs only guests in" \
   '[[ "$(curl -s -o /dev/null -w "%{http_code}" -X POST -H "Content-Type: application/json" \
       -d "{\"provider\":\"password\",\"params\":{\"username\":\"${owner_name}\",\"password\":\"${owner_password}\"}}" \
-      "${MEDIA_GUEST_URL}/api/auth/sign-in")" == 403 ]]'
+      "${LAR_GUEST_URL}/api/auth/sign-in")" == 403 ]]'
 check "a guest who leaves lands on the guest page" \
-  '[[ "$(curl -s -o /dev/null -w "%{http_code} %{redirect_url}" "${MEDIA_GUEST_URL}/")" == "302 ${MEDIA_GUEST_URL}/guest" ]]'
+  '[[ "$(curl -s -o /dev/null -w "%{http_code} %{redirect_url}" "${LAR_GUEST_URL}/")" == "302 ${LAR_GUEST_URL}/guest" ]]'
 check "a request through Tailscale Funnel reaches the guest door whatever host it names" \
-  '[[ "$(guest_status -H "Tailscale-Funnel-Request: ?1" "${MEDIA_BASE_URL}/admin")" == 404 ]] &&
-    curl -fsS -H "Tailscale-Funnel-Request: ?1" "${MEDIA_BASE_URL}/guest" | grep -qF "<title>Lar</title>"'
+  '[[ "$(guest_status -H "Tailscale-Funnel-Request: ?1" "${LAR_BASE_URL}/admin")" == 404 ]] &&
+    curl -fsS -H "Tailscale-Funnel-Request: ?1" "${LAR_BASE_URL}/guest" | grep -qF "<title>Lar</title>"'
 check "an app on the guest address is told to reach the core there" \
-  'curl -fsS "${MEDIA_GUEST_URL}/api/client-config" | grep -qF "\"convexUrl\":\"${MEDIA_GUEST_URL}/convex\""'
+  'curl -fsS "${LAR_GUEST_URL}/api/client-config" | grep -qF "\"convexUrl\":\"${LAR_GUEST_URL}/convex\""'
 
 in_media sh -c "kill $media_pid"
 for _ in $(seq 1 60); do
@@ -214,23 +214,23 @@ burst() {
   curl -s -w '\nSTATUS %{http_code}\n' "$@" "${url}?n=[1-${count}]" | sed -n 's/^STATUS //p'
 }
 
-statuses="$(burst "${MEDIA_BASE_URL}/api/health" 80)"
+statuses="$(burst "${LAR_BASE_URL}/api/health" 80)"
 check "a client past its limit through Caddy gets 429" 'grep -qx 429 <<<"$statuses"'
 check "the container's health check is never limited" \
   '[[ "$(in_media curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:4300/api/health)" == 200 ]] &&
     [[ "$(docker inspect -f "{{.State.Health.Status}}" "$(compose ps -q media)")" == healthy ]]'
 sleep 7
-spoofed="$(burst "${MEDIA_BASE_URL}/api/health" 80 -H "X-Forwarded-For: 127.0.0.1")"
+spoofed="$(burst "${LAR_BASE_URL}/api/health" 80 -H "X-Forwarded-For: 127.0.0.1")"
 check "a client cannot pass as the install by sending X-Forwarded-For" 'grep -qx 429 <<<"$spoofed"'
 sleep 7
 
-MEDIA_PACKAGED_STACK=1 \
-  MEDIA_PACKAGED_CONVEX_URL="$core_convex_url" \
-  MEDIA_PACKAGED_SERVER_URL="$MEDIA_BASE_URL" \
-  MEDIA_PACKAGED_LIBRARY=/media/library \
-  MEDIA_PACKAGED_OWNER="$owner_name" \
-  MEDIA_PACKAGED_PASSWORD="$owner_password" \
-  MEDIA_PACKAGED_RESTART="docker compose ${compose_args[*]} restart media" \
+LAR_PACKAGED_STACK=1 \
+  LAR_PACKAGED_CONVEX_URL="$core_convex_url" \
+  LAR_PACKAGED_SERVER_URL="$LAR_BASE_URL" \
+  LAR_PACKAGED_LIBRARY=/media/library \
+  LAR_PACKAGED_OWNER="$owner_name" \
+  LAR_PACKAGED_PASSWORD="$owner_password" \
+  LAR_PACKAGED_RESTART="docker compose ${compose_args[*]} restart media" \
   pnpm --dir "$root" exec vitest run --root "$root" apps/media/src/stack/packaged-stack.test.ts
 
 # The first value at a path, such as `0.id`, of the JSON on stdin.
@@ -249,7 +249,7 @@ negotiate() {
     fetch(`${url}/api/playback/negotiate`, { method: "POST", headers: { "content-type": "application/json" },
       body: JSON.stringify({ token: ticket, capabilities, startSeconds: 0 }) })
       .then(async (r) => { const b = await r.json(); if (r.status !== 200) throw new Error(JSON.stringify(b)); process.stdout.write(b.url); })
-      .catch((e) => { console.error(String(e)); process.exit(1); });' "$MEDIA_BASE_URL" "$1" "$2"
+      .catch((e) => { console.error(String(e)); process.exit(1); });' "$LAR_BASE_URL" "$1" "$2"
 }
 # A new stream ticket for the title the image's CLI finds by `$1`.
 cli_ticket() {
@@ -268,7 +268,7 @@ check "a sign-in sent straight to auth:signIn over /convex is refused" \
 # The packaged suite above signed in from this host, so wait until the host's budget is whole:
 # 10 tries, one every 5 seconds.
 sleep 50
-sign_ins="$(burst "${MEDIA_BASE_URL}/api/auth/sign-in" 11 -X POST -H "content-type: application/json" \
+sign_ins="$(burst "${LAR_BASE_URL}/api/auth/sign-in" 11 -X POST -H "content-type: application/json" \
   -d '{"provider":"password","params":{"username":"nobody-e2e","password":"wrong-password"}}')"
 check "the eleventh fast sign-in from one client gets a rate limit" \
   '[[ "$(head -n 10 <<<"$sign_ins" | sort -u)" == 401 && "$(tail -n 1 <<<"$sign_ins")" == 429 ]]'
@@ -292,7 +292,7 @@ ticket="$(cli_ticket "Big Buck Fixture")" ||
 play_url="$(negotiate "$ticket" 1080)" ||
   { echo "check failed: the media service admits the CLI's ticket" >&2; exit 1; }
 echo "ok: the image's CLI starts a play the media service admits: ${play_url%%\?*}"
-check "the stream URL is at the public URL" '[[ "$play_url" == "$MEDIA_BASE_URL/"* ]]'
+check "the stream URL is at the public URL" '[[ "$play_url" == "$LAR_BASE_URL/"* ]]'
 check "the stream URL plays from the host" \
   '[[ "$(curl -fsS -r 0-0 -o /dev/null -w "%{http_code}" "$play_url")" =~ ^20[06]$ ]]'
 check "the CLI login is root's and private, in the data volume" \
@@ -380,7 +380,7 @@ outer="$(through_outer_proxy)"
 check "an untrusted outer proxy's clients count as one client" \
   'grep -qx 429 <<<"$outer" && [[ "$(tail -n 1 <<<"$outer")" == 429 ]]'
 sleep 7
-export MEDIA_TRUSTED_PROXIES=127.0.0.1/32
+export LAR_TRUSTED_PROXIES=127.0.0.1/32
 compose up -d --no-build >/dev/null 2>&1
 for _ in $(seq 1 60); do
   healthy && break
@@ -403,7 +403,7 @@ burning() {
       if (r.status !== 200) throw new Error(JSON.stringify(answer));
       const segment = await fetch(new URL(`0.m4s${new URL(answer.url).search}`, answer.url));
       process.stdout.write(`${answer.burnedInSubtitle} ${segment.status} ${(await segment.arrayBuffer()).byteLength}`);
-    })().catch((e) => { console.error(String(e)); process.exit(1); });' "$MEDIA_BASE_URL" "$1"
+    })().catch((e) => { console.error(String(e)); process.exit(1); });' "$LAR_BASE_URL" "$1"
 }
 in_media touch /tmp/before-burn
 burned="$(burning "$(cli_ticket "Styled Fixture")")" || burned="failed"

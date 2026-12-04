@@ -28,9 +28,7 @@ const readEnvFile = (path: string): Readonly<Record<string, string>> => {
 export const mediaEnv = (): Readonly<Record<string, string>> | null => {
   const env = readEnvFile(`${mediaDir}/.env.local`);
 
-  return env["MEDIA_SERVICE_API_KEY"] === undefined || env["MEDIA_BASE_URL"] === undefined
-    ? null
-    : env;
+  return env["LAR_SERVICE_API_KEY"] === undefined || env["LAR_BASE_URL"] === undefined ? null : env;
 };
 
 export interface MediaServer {
@@ -50,7 +48,7 @@ export const startMediaServer = async (
 ): Promise<MediaServer> => {
   execFileSync(process.execPath, [`${mediaDir}/scripts/build.ts`], { stdio: "pipe" });
 
-  const url = env["MEDIA_BASE_URL"] ?? "";
+  const url = env["LAR_BASE_URL"] ?? "";
 
   const child = spawn(process.execPath, ["--enable-source-maps", `${mediaDir}/dist/main.js`], {
     env: {

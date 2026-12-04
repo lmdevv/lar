@@ -97,7 +97,7 @@ const peerAddress = (peer: Option.Option<string>): string =>
 
 /**
  * The client a request came from. The installs put Caddy in front on loopback, and Caddy always
- * sets `X-Forwarded-For` to the client it resolved (through MEDIA_TRUSTED_PROXIES), so the header
+ * sets `X-Forwarded-For` to the client it resolved (through LAR_TRUSTED_PROXIES), so the header
  * counts only from a loopback peer, and only its last entry. A client that reaches the service
  * directly is its own peer, whatever header it sends. The answer is canonical
  * (`canonicalAddress`), so one client has one bucket however its address is written.

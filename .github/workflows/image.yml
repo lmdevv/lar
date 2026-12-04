@@ -45,7 +45,7 @@ jobs:
           platforms: linux/amd64
           load: true
           tags: media:ci
-          build-args: MEDIA_VERSION=${{ steps.version.outputs.version }}
+          build-args: LAR_VERSION=${{ steps.version.outputs.version }}
           # Read-only: saving here uploaded the build stage, which the next commit's `COPY . .`
           # never reuses, and replaced the publish job's arm64 layers.
           cache-from: type=gha,scope=image

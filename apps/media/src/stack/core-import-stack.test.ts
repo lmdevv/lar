@@ -39,7 +39,7 @@ import {
 import type { CoreServer, Person } from "../testing/core-stack.ts";
 import { ffmpegAvailable, generateFixtureLibrary } from "../testing/fixture-library.ts";
 
-const withDocker = process.env["MEDIA_JELLYFIN_DOCKER"] === "1" && (await jellyfinImageAvailable());
+const withDocker = process.env["LAR_JELLYFIN_DOCKER"] === "1" && (await jellyfinImageAvailable());
 
 const RENAMED = "Big Buck Fixture (Director's Cut)";
 

@@ -124,8 +124,8 @@ const decodeClientConfig = Schema.decodeUnknownEffect(Schema.fromJsonString(Clie
 describe("answers at each door", () => {
   layer(
     MediaTestServer.layer({
-      MEDIA_BASE_URL: "http://media.test",
-      MEDIA_GUEST_URL: GUEST_URL,
+      LAR_BASE_URL: "http://media.test",
+      LAR_GUEST_URL: GUEST_URL,
       CONVEX_PUBLIC_URL: "http://media.test/convex",
       WEB_DIST_DIR: "/nonexistent/web",
     }),

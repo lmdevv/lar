@@ -60,7 +60,7 @@ second port.
 - The image runs one more Convex backend and Caddy than the old media service image. It replaces
   the separate Convex image.
 - Behind Caddy every request reaches the media service from 127.0.0.1. Caddy resolves the client,
-  through any proxies named in `MEDIA_TRUSTED_PROXIES` (none by default), and sets
+  through any proxies named in `LAR_TRUSTED_PROXIES` (none by default), and sets
   `X-Forwarded-For` to it. The media service's per-client limits on `/artwork`, `/api/health`, and
   `/api/client-config` trust that header only from a loopback peer and only its last entry. The
   container's health check calls the media service directly, without the header, and only such a

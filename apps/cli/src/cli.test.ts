@@ -202,13 +202,13 @@ describe("the lar command", () => {
     expect(JSON.parse(run.stderr)).toMatchObject({ error: { code: "config_error" } });
   });
 
-  it("reads the profile from --profile, then MEDIA_PROFILE, then default", async () => {
+  it("reads the profile from --profile, then LAR_PROFILE, then default", async () => {
     const { home: stored, path } = storedHome("http://127.0.0.1:9");
     const before = readFileSync(path, "utf8");
 
     const runs = await Promise.all([
       runInProcess(["auth", "logout", "--profile", "home"], { XDG_CONFIG_HOME: stored }),
-      runInProcess(["auth", "logout"], { XDG_CONFIG_HOME: stored, MEDIA_PROFILE: "other" }),
+      runInProcess(["auth", "logout"], { XDG_CONFIG_HOME: stored, LAR_PROFILE: "other" }),
       runInProcess(["auth", "logout"], { XDG_CONFIG_HOME: stored }),
     ]);
 
@@ -246,8 +246,8 @@ const withSignedInMedia = (
       await run((...argv) =>
         runInProcess(argv, {
           XDG_CONFIG_HOME: signedIn,
-          MEDIA_PROFILE: "home",
-          MEDIA_SERVER_URL: mediaUrl,
+          LAR_PROFILE: "home",
+          LAR_SERVER_URL: mediaUrl,
         }),
       );
     } finally {
@@ -578,7 +578,7 @@ describe("troubleshooting commands", () => {
           [["logs"], ["diagnostics", "sessions"]].map((argv, index) =>
             runInProcess(argv, {
               XDG_CONFIG_HOME: homes[index]?.home ?? "",
-              MEDIA_PROFILE: "home",
+              LAR_PROFILE: "home",
             }),
           ),
         );

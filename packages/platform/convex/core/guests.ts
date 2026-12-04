@@ -32,7 +32,7 @@ export const { status, configure, allow, current } = register({
         : access.address === null
           ? fail(
               "conflict",
-              "This install has no guest address; set MEDIA_GUEST_URL (guestUrl on NixOS) and restart it",
+              "This install has no guest address; set LAR_GUEST_URL (guestUrl on NixOS) and restart it",
             )
           : { ...access, enabled: true },
     );

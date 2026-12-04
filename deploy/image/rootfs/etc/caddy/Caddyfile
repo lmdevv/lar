@@ -26,7 +26,7 @@
 		}
 		# Upstream proxies whose X-Forwarded-For names the client, such as a TLS proxy on the host:
 		# space-separated CIDRs, none by default. The rightmost untrusted address is the client.
-		trusted_proxies static {$MEDIA_TRUSTED_PROXIES}
+		trusted_proxies static {$LAR_TRUSTED_PROXIES}
 		trusted_proxies_strict
 		client_ip_headers X-Forwarded-For
 	}
@@ -38,7 +38,7 @@
 # The media service limits unauthenticated routes per client, trusting X-Forwarded-For only from a
 # loopback peer and only its last entry, so set it to the client this server resolved.
 (media-service) {
-	reverse_proxy {$MEDIA_SERVICE:127.0.0.1:4300} {
+	reverse_proxy {$LAR_SERVICE:127.0.0.1:4300} {
 		header_up X-Forwarded-For {client_ip}
 		flush_interval -1
 	}
@@ -47,8 +47,8 @@
 # The media service on the guest door, told the guest host whatever host the request named, so it
 # answers as the guest door (apps/media/src/http/doors.ts).
 (guest-media-service) {
-	reverse_proxy {$MEDIA_SERVICE:127.0.0.1:4300} {
-		header_up Host {$MEDIA_GUEST_HOST}
+	reverse_proxy {$LAR_SERVICE:127.0.0.1:4300} {
+		header_up Host {$LAR_GUEST_HOST}
 		header_up X-Forwarded-For {client_ip}
 		flush_interval -1
 	}
@@ -85,7 +85,7 @@
 	@guest-convex path /convex/api/*/sync /convex/api/query /convex/api/mutation /convex/api/action
 	handle @guest-convex {
 		uri strip_prefix /convex
-		reverse_proxy {$MEDIA_CORE_CONVEX:127.0.0.1:3210}
+		reverse_proxy {$LAR_CORE_CONVEX:127.0.0.1:3210}
 	}
 
 	@guest-api path /api/auth/sign-in /api/playback/negotiate /api/playback/seek /api/playback/stop /api/playback/diagnostics /api/client-errors /api/client-config /api/health
@@ -108,12 +108,12 @@
 	@guest-music path /music/guest /music/assets/* /music/theme.js /music/manifest.webmanifest /music/favicon.* /music/icon-* /music/apple-touch-icon.png
 	handle @guest-music {
 		uri strip_prefix /music
-		import web-client {$MEDIA_MUSIC_DIR:/app/music} "www.gstatic.com/cv/js/sender/v1/ www.gstatic.com/cast/sdk/libs/sender/1.0/ www.gstatic.com/eureka/clank/"
+		import web-client {$LAR_MUSIC_DIR:/app/music} "www.gstatic.com/cv/js/sender/v1/ www.gstatic.com/cast/sdk/libs/sender/1.0/ www.gstatic.com/eureka/clank/"
 	}
 
 	@guest-account path /guest /assets/* /theme.js /favicon.ico /favicon.svg
 	handle @guest-account {
-		import web-client {$MEDIA_ACCOUNT_DIR:/app/account} ""
+		import web-client {$LAR_ACCOUNT_DIR:/app/account} ""
 	}
 
 	# A guest who leaves a player, or whose link ends, lands on `/`.
@@ -129,7 +129,7 @@
 # Everything, for the household's address and any other host but the guest address's.
 (household-door) {
 	handle_path /convex/* {
-		reverse_proxy {$MEDIA_CORE_CONVEX:127.0.0.1:3210}
+		reverse_proxy {$LAR_CORE_CONVEX:127.0.0.1:3210}
 	}
 
 	handle /media/* {
@@ -163,29 +163,29 @@
 	# It casts, so it loads Google's Cast sender SDK from the folders the media service's policy
 	# allows the movies client (apps/media/src/http/hardening.ts), and from no more of that host.
 	handle_path /music/* {
-		import web-client {$MEDIA_MUSIC_DIR:/app/music} "www.gstatic.com/cv/js/sender/v1/ www.gstatic.com/cast/sdk/libs/sender/1.0/ www.gstatic.com/eureka/clank/"
+		import web-client {$LAR_MUSIC_DIR:/app/music} "www.gstatic.com/cv/js/sender/v1/ www.gstatic.com/cast/sdk/libs/sender/1.0/ www.gstatic.com/eureka/clank/"
 	}
 
 	handle {
-		import web-client {$MEDIA_ACCOUNT_DIR:/app/account} ""
+		import web-client {$LAR_ACCOUNT_DIR:/app/account} ""
 	}
 }
 
-:{$MEDIA_PORT:8080} {
-	bind {$MEDIA_BIND:0.0.0.0}
+:{$LAR_PORT:8080} {
+	bind {$LAR_BIND:0.0.0.0}
 	header -Server
 
-	# The guest door (ADR 0007): requests for the guest address's host, MEDIA_GUEST_HOST, which
+	# The guest door (ADR 0007): requests for the guest address's host, LAR_GUEST_HOST, which
 	# serves guest links and nothing else. So is every request Tailscale Funnel brings, whatever
 	# host it names: Funnel picks its site by TLS name and passes the Host header on as the client
 	# wrote it, but it sets Tailscale-Funnel-Request on each of its requests and drops a client's
 	# own. With no guest address there is no guest door, and Funnel's requests answer 404.
-	@guest-door-shut expression `"{$MEDIA_GUEST_HOST}" == "" && header({"Tailscale-Funnel-Request": "*"})`
+	@guest-door-shut expression `"{$LAR_GUEST_HOST}" == "" && header({"Tailscale-Funnel-Request": "*"})`
 	handle @guest-door-shut {
 		respond 404
 	}
 
-	@guest-door expression `("{$MEDIA_GUEST_HOST}" != "" && host("{$MEDIA_GUEST_HOST}")) || header({"Tailscale-Funnel-Request": "*"})`
+	@guest-door expression `("{$LAR_GUEST_HOST}" != "" && host("{$LAR_GUEST_HOST}")) || header({"Tailscale-Funnel-Request": "*"})`
 	handle @guest-door {
 		import guest-door
 	}

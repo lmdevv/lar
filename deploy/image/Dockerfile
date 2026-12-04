@@ -38,9 +38,9 @@ COPY . .
 # The release version, labelled on the image below. A build given one refuses it unless the core's
 # package carries it, before the slow steps; scripts/check-version.sh, in CI and the pre-commit
 # hook, keeps every other package at that version.
-ARG MEDIA_VERSION=
-RUN [ -z "$MEDIA_VERSION" ] || [ "$MEDIA_VERSION" = "$(node -p 'require("./packages/platform/package.json").version')" ] \
- || { echo "MEDIA_VERSION=$MEDIA_VERSION is not the packages' version" >&2; exit 1; }
+ARG LAR_VERSION=
+RUN [ -z "$LAR_VERSION" ] || [ "$LAR_VERSION" = "$(node -p 'require("./packages/platform/package.json").version')" ] \
+ || { echo "LAR_VERSION=$LAR_VERSION is not the packages' version" >&2; exit 1; }
 RUN pnpm install --frozen-lockfile --ignore-scripts --os=linux --cpu=x64 --cpu=arm64 --libc=glibc
 RUN pnpm --config.verify-deps-before-run=false --filter @lar-media/web-movies build --base=/movies/ \
  && pnpm --config.verify-deps-before-run=false --filter @lar-media/web-music build \
@@ -140,7 +140,7 @@ COPY deploy/image/lar-cli.sh /usr/local/bin/lar
 COPY deploy/image/rootfs/ /
 
 ENV NODE_ENV=production \
-    MEDIA_BASE_URL=http://localhost:8080 \
+    LAR_BASE_URL=http://localhost:8080 \
     PUID=1000 \
     PGID=1000 \
     S6_CMD_WAIT_FOR_SERVICES_MAXTIME=0 \
@@ -154,10 +154,10 @@ ENV NODE_ENV=production \
 # left, so give the container a 30-second stop timeout (`--stop-timeout 30`, or Compose's
 # stop_grace_period).
 
-ARG MEDIA_VERSION=
+ARG LAR_VERSION=
 LABEL org.opencontainers.image.title="Lar" \
   org.opencontainers.image.source="https://github.com/lmdevv/media" \
-  org.opencontainers.image.version="${MEDIA_VERSION}"
+  org.opencontainers.image.version="${LAR_VERSION}"
 
 VOLUME ["/data", "/transcode"]
 EXPOSE 8080

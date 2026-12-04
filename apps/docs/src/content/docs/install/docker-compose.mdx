@@ -36,15 +36,15 @@ cp .env.example .env`}
    <Code
      lang="dotenv"
      title=".env"
-     code={`MEDIA_IMAGE=ghcr.io/lmdevv/media:${version}
-MEDIA_LIBRARY=/srv/media                         # mounted read-only at /media/library
-MEDIA_BASE_URL=http://nas.tailnet.ts.net:8080    # exactly what people type, with the port
-MEDIA_BIND=100.64.0.1                            # the host's Tailscale address (\`tailscale ip -4\`)
+     code={`LAR_IMAGE=ghcr.io/lmdevv/media:${version}
+LAR_LIBRARY=/srv/media                         # mounted read-only at /media/library
+LAR_BASE_URL=http://nas.tailnet.ts.net:8080    # exactly what people type, with the port
+LAR_BIND=100.64.0.1                            # the host's Tailscale address (\`tailscale ip -4\`)
 PUID=1000                                        # a user that can read the library (\`id -u\`)
 PGID=1000`}
    />
 
-   `MEDIA_BIND` is `127.0.0.1` when empty, which keeps Lar on this machine.
+   `LAR_BIND` is `127.0.0.1` when empty, which keeps Lar on this machine.
 
 3. **Start it.**
 
@@ -108,7 +108,7 @@ docker compose -f compose.yaml -f compose.vaapi.yaml up -d    # VA-API on Intel 
 
 ## Upgrade
 
-Move the checkout and `MEDIA_IMAGE` to the new release, then:
+Move the checkout and `LAR_IMAGE` to the new release, then:
 
 ```sh
 docker compose pull && docker compose up -d

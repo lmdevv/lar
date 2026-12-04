@@ -4,7 +4,7 @@ import { internalMutation } from "../../_generated/server";
 import { changeGuestAccess, requireGuestAddress, switchedOff } from "./model";
 
 /**
- * Stores the install's guest address, `MEDIA_GUEST_URL`, or null when the install has none. The
+ * Stores the install's guest address, `LAR_GUEST_URL`, or null when the install has none. The
  * image's init and the NixOS module's setup run it at every start with the admin key, so the
  * address follows the install's setting and no admin edits it. Clearing it turns guest links off,
  * which ends every link made so far; storing the address already stored changes nothing.

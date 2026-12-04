@@ -16,7 +16,7 @@ pnpm --filter @lar-media/server start      # node dist/main.js
 pnpm --filter @lar-media/server fixtures /tmp/movies-fixtures   # generated test library
 ```
 
-With `CONVEX_URL` and `MEDIA_SERVICE_API_KEY` (written by `scripts/dev-stack.sh up`) the service
+With `CONVEX_URL` and `LAR_SERVICE_API_KEY` (written by `scripts/dev-stack.sh up`) the service
 signs in to Convex as the restricted service account and works from Convex: libraries, files,
 titles, jobs, and playback sessions live there (see "Convex integration"). Without `CONVEX_URL`
 it runs standalone for development: each `LIBRARY_ROOTS` entry is scanned into memory and
@@ -57,8 +57,8 @@ Registry `media` commands answer `{ code, message }` like Convex.
 
 ## Configuration
 
-Required: `MEDIA_BASE_URL`, `DATA_DIR` (`/data/server/media` in the image), `TRANSCODE_DIR`.
-Optional: `MEDIA_GUEST_URL`, the public origin guest links open at (none by default). A request
+Required: `LAR_BASE_URL`, `DATA_DIR` (`/data/server/media` in the image), `TRANSCODE_DIR`.
+Optional: `LAR_GUEST_URL`, the public origin guest links open at (none by default). A request
 that names its host comes in at the guest door: the URLs answered to it start with it, and the
 sign-in route signs only guests in there (`src/http/doors.ts`).
 Optional with defaults: `LIBRARY_ROOTS` (comma list of approved mounts; none approves nothing, so
@@ -91,16 +91,16 @@ under `DATA_DIR/music/transcoding`, are never pruned), `TRICKPLAY`
 output and in the retained log), `LOG_RETENTION_DAYS` (14) and `LOG_MAX_MB` (512, from 8 to
 1048576: the size the retained log files under `DATA_DIR/logs`, which `lar logs` and
 `lar diagnostics playback` read, never grow past together). The dev stack sets
-`LIBRARY_ROOTS` to its own `library` folder unless `MEDIA_LIBRARY_ROOTS` says otherwise.
+`LIBRARY_ROOTS` to its own `library` folder unless `LAR_LIBRARY_ROOTS` says otherwise.
 
 The connection to the core (`packages/platform`), which the image, the NixOS module, and
 `scripts/dev-stack.sh up` set: `CONVEX_URL` (the core's Convex URL the service connects to,
 `http://127.0.0.1:3210` in the image), `CONVEX_PUBLIC_URL` (the core's Convex URL browsers use,
-`MEDIA_BASE_URL/convex` in the installs; `/api/client-config` reports it, and it narrows the web
-app's content security policy), `MEDIA_SERVICE_API_KEY` (the key the core issued this server's
+`LAR_BASE_URL/convex` in the installs; `/api/client-config` reports it, and it narrows the web
+app's content security policy), `LAR_SERVICE_API_KEY` (the key the core issued this server's
 service principal with `core/auth/apiKeys:issueServiceKey`; the installs create the principal and
 issue the key on their first start, then keep it in a root-only file under the core's
-`secrets/`), `MEDIA_TICKET_KEYS` (the core deployment's ticket key ring, `<kid>:<key>` entries
+`secrets/`), `LAR_TICKET_KEYS` (the core deployment's ticket key ring, `<kid>:<key>` entries
 separated by commas, read from the deployment with `convex env get`; the service admits the byte
 tickets the core signs with it, ADR 0011), `CONVEX_SELF_HOSTED_ADMIN_KEY` (the core's admin key)
 and `CONVEX_BACKEND_DIR` (the deployed `packages/platform` folder, whose Convex CLI exports and
@@ -118,7 +118,7 @@ environment, so a crafted file that exploits them finds no credentials.
 
 `/artwork`, `/api/health`, and `/api/client-config` are rate limited per client. The client is the
 direct peer, or, from a loopback peer, the last `X-Forwarded-For` entry, which the installs' Caddy
-sets to the client it resolved through `MEDIA_TRUSTED_PROXIES`. A loopback caller without the
+sets to the client it resolved through `LAR_TRUSTED_PROXIES`. A loopback caller without the
 header, such as the container's health check, is not limited.
 
 ## Stopping
@@ -136,7 +136,7 @@ that never ends.
 `src/convex/` holds the Convex side; `src/main.ts` composes it.
 
 - `MediaBackend` (`media-backend.ts`): the SDK's WebSocket transport and auth, signed in with
-  `MEDIA_SERVICE_API_KEY` through the `apikey` provider, with every `mediaService:*` call typed by
+  `LAR_SERVICE_API_KEY` through the `apikey` provider, with every `mediaService:*` call typed by
   `@lar-media/contracts/media-service`. Sign-in retries with capped exponential backoff, a session
   that ends (restore, revocation) signs in again, and dropped subscriptions resubscribe.
   `GET /api/health` reports `backend: connected | connecting | standalone`.
@@ -204,7 +204,7 @@ claimed again after its lease expires (up to a minute, the release cron's interv
 
 The migration suite connects to the recorded Jellyfin and Plex servers, dry-runs, imports, and
 reads each profile's history, continue watching, My List, and collections back from Convex, then
-imports again through `media import --wait` without duplicates. With `MEDIA_JELLYFIN_DOCKER=1`
+imports again through `media import --wait` without duplicates. With `LAR_JELLYFIN_DOCKER=1`
 and the pinned `jellyfin/jellyfin:12.2@sha256:…` image pulled (the reference in
 `.github/workflows/ci.yml`; a bare `12.2` pull counts only while the tag still has that digest), it
 also sets up a real Jellyfin in Docker over the

@@ -205,7 +205,7 @@ function GuestSettings({ saved }: { readonly saved: GuestStatus }) {
 
 /**
  * Guest links on or off, and the install's guest address their links use, which only its
- * `MEDIA_GUEST_URL` sets (ADR 0007).
+ * `LAR_GUEST_URL` sets (ADR 0007).
  */
 export function GuestSettingsView({
   saved,
@@ -244,7 +244,7 @@ export function GuestSettingsView({
           />
         </div>
         {saved.address === null ? (
-          <Muted>Set MEDIA_GUEST_URL to allow guest links.</Muted>
+          <Muted>Set LAR_GUEST_URL to allow guest links.</Muted>
         ) : (
           <div className="flex flex-col gap-1">
             <span className="font-sans text-label/label text-text-muted">Guest address</span>

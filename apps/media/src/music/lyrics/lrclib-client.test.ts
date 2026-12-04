@@ -3,7 +3,7 @@ import { Clock, Duration, Effect } from "effect";
 
 import type { LyricsQuery } from "@lar-media/contracts/server-functions";
 
-import { MEDIA_TEST_TIMEOUT, runScoped } from "../testing/music-fixtures.ts";
+import { LAR_TEST_TIMEOUT, runScoped } from "../testing/music-fixtures.ts";
 import * as LrclibClient from "./lrclib-client.ts";
 import { type FakeLrclibHandler, fakeLrclib, json } from "./testing/fake-lrclib.ts";
 
@@ -40,7 +40,7 @@ const timed = <A, E>(effect: Effect.Effect<A, E>) =>
     return { result, ms: (yield* Clock.currentTimeMillis) - start };
   });
 
-describe("LrclibClient", { timeout: MEDIA_TEST_TIMEOUT }, () => {
+describe("LrclibClient", { timeout: LAR_TEST_TIMEOUT }, () => {
   it("pauses for Retry-After as soon as a 429 arrives, without waiting for its body", () =>
     runScoped(
       Effect.gen(function* () {

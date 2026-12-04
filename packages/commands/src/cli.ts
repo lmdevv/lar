@@ -41,7 +41,7 @@ export const cliPath = (
 /** An argument that never travels on the command line, and the variable that supplies it. */
 export interface Secret {
   readonly field: string;
-  /** `MEDIA_ARG_` and the field in upper snake case: `newPassword` is `MEDIA_ARG_NEW_PASSWORD`. */
+  /** `LAR_ARG_` and the field in upper snake case: `newPassword` is `LAR_ARG_NEW_PASSWORD`. */
   readonly variable: string;
   /** The field also takes null, which reveals nothing, so `--json` may clear it. */
   readonly clearable?: true;
@@ -75,7 +75,7 @@ const fieldSecrets = (args: ReadonlyArray<WireField>): ReadonlyArray<Secret> =>
   args.flatMap((field) => {
     if (!CREDENTIAL.test(field.name) && !SECRET_NAMES.has(field.name)) return [];
 
-    const variable = `MEDIA_ARG_${kebab(field.name).replaceAll("-", "_").toUpperCase()}`;
+    const variable = `LAR_ARG_${kebab(field.name).replaceAll("-", "_").toUpperCase()}`;
 
     const clearable = isNullableString(field.wire);
 

@@ -13,7 +13,7 @@ import { describe, expect, it } from "vitest";
 
 import * as Files from "../music-files.ts";
 import {
-  MEDIA_TEST_TIMEOUT,
+  LAR_TEST_TIMEOUT,
   runFfmpeg,
   runScoped,
   temporaryDirectory,
@@ -110,7 +110,7 @@ const mp3WithFrames = (dir: string, frames: ReadonlyArray<Uint8Array>) =>
     return path;
   });
 
-describe("embeddedLyrics", { timeout: MEDIA_TEST_TIMEOUT }, () => {
+describe("embeddedLyrics", { timeout: LAR_TEST_TIMEOUT }, () => {
   it("reads ID3 USLT, SYLT in milliseconds, and SYLT in MPEG frames as plain text", () =>
     runScoped(
       Effect.gen(function* () {

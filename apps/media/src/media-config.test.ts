@@ -10,7 +10,7 @@ const decode = (env: Readonly<Record<string, string>>) =>
         ConfigProvider.layer(
           ConfigProvider.fromEnv({
             env: {
-              MEDIA_BASE_URL: "http://127.0.0.1:4300",
+              LAR_BASE_URL: "http://127.0.0.1:4300",
               DATA_DIR: "/nonexistent/data",
               TRANSCODE_DIR: "/nonexistent/transcode",
               HARDWARE_ACCELERATION: "none",
@@ -55,7 +55,7 @@ describe("media configuration", () => {
     () =>
       Effect.gen(function* () {
         assert.deepStrictEqual(
-          yield* guestUrl({ MEDIA_GUEST_URL: "https://Guests.Example.ts.net:443/" }),
+          yield* guestUrl({ LAR_GUEST_URL: "https://Guests.Example.ts.net:443/" }),
           Exit.succeed(Option.some("https://guests.example.ts.net")),
         );
         assert.deepStrictEqual(yield* guestUrl({}), Exit.succeed(Option.none()));
@@ -67,14 +67,14 @@ describe("media configuration", () => {
           "https://guests.example.ts.net/?x=1",
           "https://user:pass@guests.example.ts.net",
         ]) {
-          assert.isTrue(Exit.isFailure(yield* guestUrl({ MEDIA_GUEST_URL: refused })), refused);
+          assert.isTrue(Exit.isFailure(yield* guestUrl({ LAR_GUEST_URL: refused })), refused);
         }
       }),
   );
 
   it.effect("reads the core's ticket key ring as a secret, and none when unset", () =>
     Effect.gen(function* () {
-      const set = yield* decode({ MEDIA_TICKET_KEYS: "k1:secret" });
+      const set = yield* decode({ LAR_TICKET_KEYS: "k1:secret" });
       const unset = yield* decode({});
 
       assert.deepStrictEqual(

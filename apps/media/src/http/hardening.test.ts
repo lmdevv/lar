@@ -39,7 +39,7 @@ const siteLayer = Layer.unwrap(
     }).pipe(
       Layer.provide(
         testConfigLayer({
-          MEDIA_BASE_URL: "http://media.test:4300",
+          LAR_BASE_URL: "http://media.test:4300",
           CONVEX_PUBLIC_URL: "https://convex.test",
         }),
       ),

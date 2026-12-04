@@ -9,7 +9,7 @@ import type { LaneMember } from "./lane";
 const stack = coreStackFromEnvFile();
 
 /** How long the members follow the session: 30 s in the stack suite, 300 for the verify lane. */
-const SECONDS = Number(process.env["MEDIA_DRIFT_SECONDS"] ?? "30");
+const SECONDS = Number(process.env["LAR_DRIFT_SECONDS"] ?? "30");
 
 const SAMPLE_MS = 100;
 

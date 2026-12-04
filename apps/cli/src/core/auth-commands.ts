@@ -74,7 +74,7 @@ const announceDevice = Effect.fn("Core.announceDevice")(function* (
 const login = coreShortcut("auth", "login", {
   usage: "[--server <core-url>] [--media-url <url>] [--username <name> | --api-key]",
   summary:
-    "Sign in: a device code by default, which a signed-in device approves; --username with the password from stdin or MEDIA_PASSWORD; --api-key with the key from stdin or MEDIA_CORE_API_KEY. --media-url names the media server when it is not the core's address without /convex",
+    "Sign in: a device code by default, which a signed-in device approves; --username with the password from stdin or LAR_PASSWORD; --api-key with the key from stdin or LAR_CORE_API_KEY. --media-url names the media server when it is not the core's address without /convex",
   options: {
     server: { type: "string" },
     "media-url": { type: "string" },
@@ -122,11 +122,11 @@ const login = coreShortcut("auth", "login", {
           .pipe(Effect.catchTag("TokenStorageError", (error) => Effect.fail(failStorage(error))));
 
       if (withKey) {
-        const key = yield* readSecret(invocation, "MEDIA_CORE_API_KEY", "API key");
+        const key = yield* readSecret(invocation, "LAR_CORE_API_KEY", "API key");
 
         yield* signIn(Platform.Credentials.ApiKey({ key }));
       } else if (Option.isSome(username)) {
-        const password = yield* readSecret(invocation, "MEDIA_PASSWORD", "password");
+        const password = yield* readSecret(invocation, "LAR_PASSWORD", "password");
 
         yield* signIn(Platform.Credentials.Password({ username: username.value, password }));
       } else {
@@ -182,7 +182,7 @@ const logout = coreShortcut("auth", "logout", {
       }
 
       if (Option.isSome(target.apiKey)) {
-        yield* output.err("MEDIA_CORE_API_KEY is still set in the environment and keeps working.");
+        yield* output.err("LAR_CORE_API_KEY is still set in the environment and keeps working.");
       }
 
       return textOutcome(

@@ -13,20 +13,20 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { runCommand, waitForBody } from "../testing/stack-processes.ts";
 
-const enabled = process.env["MEDIA_PACKAGED_STACK"] === "1";
+const enabled = process.env["LAR_PACKAGED_STACK"] === "1";
 
-const convexUrl = process.env["MEDIA_PACKAGED_CONVEX_URL"] ?? "";
+const convexUrl = process.env["LAR_PACKAGED_CONVEX_URL"] ?? "";
 
-const mediaUrl = process.env["MEDIA_PACKAGED_SERVER_URL"] ?? "";
+const mediaUrl = process.env["LAR_PACKAGED_SERVER_URL"] ?? "";
 
-const libraryDir = process.env["MEDIA_PACKAGED_LIBRARY"] ?? "/media/library";
+const libraryDir = process.env["LAR_PACKAGED_LIBRARY"] ?? "/media/library";
 
-const restartCommand = (process.env["MEDIA_PACKAGED_RESTART"] ?? "").split(" ").filter(Boolean);
+const restartCommand = (process.env["LAR_PACKAGED_RESTART"] ?? "").split(" ").filter(Boolean);
 
 /** The owner the install is set up with; scripts/stack-e2e.sh signs its CLI in as them. */
-const OWNER = process.env["MEDIA_PACKAGED_OWNER"] ?? "owner";
+const OWNER = process.env["LAR_PACKAGED_OWNER"] ?? "owner";
 
-const PASSWORD = process.env["MEDIA_PACKAGED_PASSWORD"] ?? "stack-test-password";
+const PASSWORD = process.env["LAR_PACKAGED_PASSWORD"] ?? "stack-test-password";
 
 const browser: ClientCapabilities = {
   containers: ["mp4"],

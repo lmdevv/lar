@@ -198,7 +198,7 @@ export const startCoreServer = async (
   const config = testConfigLayer({
     PORT: String(port),
     HOST: "127.0.0.1",
-    MEDIA_BASE_URL: baseUrl,
+    LAR_BASE_URL: baseUrl,
     LIBRARY_ROOTS: options.libraryRoot,
     DATA_DIR: join(options.workDir, "data"),
     TRANSCODE_DIR: join(options.workDir, "transcode"),

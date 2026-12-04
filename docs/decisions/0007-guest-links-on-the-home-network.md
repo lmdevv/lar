@@ -235,7 +235,7 @@ sign-in that knows the address, and makes the core refuse any sign-in that skipp
   route reads at most 16 KiB and refuses any other provider with `invalid_args`.
 - It resolves the client's address as the other unauthenticated limits do (ADR 0027): the last
   `X-Forwarded-For` entry from a loopback peer, which Caddy sets to the client it resolved through
-  `MEDIA_TRUSTED_PROXIES`, and the peer itself otherwise. Every client behind an untrusted proxy is
+  `LAR_TRUSTED_PROXIES`, and the peer itself otherwise. Every client behind an untrusted proxy is
   that proxy, and a client that sends its own `X-Forwarded-For` through Caddy is still itself.
   Unlike the health route, a loopback peer without the header has no exemption here: the server's
   own sign-in never comes through the route.
@@ -272,7 +272,7 @@ so `auth:store` and the refresh path are unchanged.
   and the SHA-256 of the provider and its params in canonical JSON (`canonicalJson`, keys sorted at
   every level). The digest has one size for any address, so no forwarded value can make a pass
   too long, and no address is in the pass.
-- **The keys derive from `MEDIA_TICKET_KEYS`.** Each ring key gives a pass key, the HMAC of the
+- **The keys derive from `LAR_TICKET_KEYS`.** Each ring key gives a pass key, the HMAC of the
   label `media sign-in pass v1` under it (`loadDerivedKeyRing` in `ticket.ts`). In the core,
   `core/tickets.ts` derives them, so it stays the only module that reads the ring. The server and the
   core already hold the ring, so no new setting exists, and passes rotate with tickets. A pass key
@@ -330,7 +330,7 @@ spent the nonce in a mutation of its own, one more commit per sign-in, about 12 
   core directly. `signInUrlFor(server)` names the route of a server, and `signInUrlBeside(core)` the
   route beside a core at `<server>/convex`, as an install serves them.
 - The web clients sign in at their own origin's `/api/auth/sign-in`; `VITE_SIGN_IN_URL` overrides
-  it in development. The CLI signs in beside its core URL, or at `MEDIA_CORE_SIGN_IN_URL`, which
+  it in development. The CLI signs in beside its core URL, or at `LAR_CORE_SIGN_IN_URL`, which
   the image's CLI wrapper points at its own Caddy.
 - The development stack (`scripts/dev-stack.sh`) runs the boundary alone in a container on
   base + 7, built from the checkout (`apps/media/src/sign-in-boundary-main.ts`), and waits for it
@@ -348,7 +348,7 @@ spent the nonce in a mutation of its own, one more commit per sign-in, about 12 
   own sign-in.
 - **A fixed shared secret in the params.** It is replayable by anyone who sees it once and binds
   no sign-in or address.
-- **A new `MEDIA_SIGN_IN_KEY` setting.** It would hold the same trust as the ticket ring, held by
+- **A new `LAR_SIGN_IN_KEY` setting.** It would hold the same trust as the ticket ring, held by
   the same two parties, and need a place in the image, Compose, the NixOS module, and both READMEs.
 - **Exempting service keys from the pass.** The server can sign its own pass, so no provider needs
   an exemption that an attacker could aim at.
@@ -366,7 +366,7 @@ guest address in "Who may make links": the address is the install's.
 
 ### The address comes from the install
 
-- `MEDIA_GUEST_URL` (NixOS `guestUrl`) is the guest address, an http or https origin with no
+- `LAR_GUEST_URL` (NixOS `guestUrl`) is the guest address, an http or https origin with no
   default (`guestOrigin` in `@lar-media/contracts/guest-address`). Every start of the image (init) and
   of the NixOS module (setup) stores it with the internal mutation `core/guests/access:setAddress`
   and the admin key, null when the install has none. Storing the address already stored writes
@@ -379,7 +379,7 @@ guest address in "Who may make links": the address is the install's.
 ### Two doors, one Caddy
 
 - Both addresses reach the install's one Caddy port. Caddy serves the guest door to requests for the
-  guest address's host, when that host is not `MEDIA_BASE_URL`'s, and to every request Tailscale
+  guest address's host, when that host is not `LAR_BASE_URL`'s, and to every request Tailscale
   Funnel brings, whatever host it names: Funnel picks its site by the TLS name and passes the `Host`
   header on as the client wrote it, but it sets `Tailscale-Funnel-Request` on its requests and drops
   a client's own. With no guest address, Funnel's requests answer 404.
@@ -391,7 +391,7 @@ guest address in "Who may make links": the address is the install's.
   player, redirects to `/guest`. Everything else answers 404, Convex's
   admin, dashboard, and deploy routes included. It passes the guest host on as `Host`.
 - The media service tells the doors apart by `Host` (`apps/media/src/http/doors.ts`): the guest
-  door is a request for the guest address's host, when that host is not `MEDIA_BASE_URL`'s. Every
+  door is a request for the guest address's host, when that host is not `LAR_BASE_URL`'s. Every
   absolute URL it answers starts with the door's address: negotiated streams and subtitles, a
   seek's playlist, prepared downloads, and `client-config`'s `convexUrl` and `moviesUrl`. The movies
   client's content security policy allows both addresses.

@@ -18,7 +18,7 @@ import { setFlacComments } from "./testing/flac-comments.ts";
 import {
   coreFingerprint,
   makeDirectory,
-  MEDIA_TEST_TIMEOUT,
+  LAR_TEST_TIMEOUT,
   memoryCatalog,
   type MemoryCatalog,
   moveFile,
@@ -83,7 +83,7 @@ describe("pathRanges", () => {
   });
 });
 
-describe("scanLibrary", { timeout: MEDIA_TEST_TIMEOUT }, () => {
+describe("scanLibrary", { timeout: LAR_TEST_TIMEOUT }, () => {
   it("writes each song with its tags, art, lyrics, and explicit flag, and nothing on a rescan", async () => {
     const root = join(work, "music");
 

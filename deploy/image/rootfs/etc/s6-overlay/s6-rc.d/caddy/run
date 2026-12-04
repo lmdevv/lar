@@ -5,11 +5,11 @@ export HOME=/run/caddy XDG_CONFIG_HOME=/run/caddy/config XDG_DATA_HOME=/run/cadd
 # The guest address's host, where the Caddyfile serves guest links and nothing else (ADR 0007).
 # A guest address on the household's own host is no door of its own: that host stays the
 # household's, as the media service decides (apps/media/src/http/doors.ts).
-if [ -n "${MEDIA_GUEST_URL:-}" ]; then
-  MEDIA_GUEST_HOST="$(node -e '
+if [ -n "${LAR_GUEST_URL:-}" ]; then
+  LAR_GUEST_HOST="$(node -e '
     const [guest, household] = process.argv.slice(1).map((url) => new URL(url).hostname);
     if (guest !== household) process.stdout.write(guest);
-  ' "$MEDIA_GUEST_URL" "$MEDIA_BASE_URL")"
-  export MEDIA_GUEST_HOST
+  ' "$LAR_GUEST_URL" "$LAR_BASE_URL")"
+  export LAR_GUEST_HOST
 fi
 exec s6-setuidgid caddy caddy run --config /etc/caddy/Caddyfile --adapter caddyfile

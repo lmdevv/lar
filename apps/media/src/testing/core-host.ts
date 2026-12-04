@@ -16,7 +16,7 @@ const platformRoot = join(import.meta.dirname, "..", "..", "..", "..", "packages
 
 const convexCli = join(platformRoot, "node_modules", "convex", "bin", "main.js");
 
-/** The core deployment's `MEDIA_TICKET_KEYS`, read with the CLI that set it; never logged. */
+/** The core deployment's `LAR_TICKET_KEYS`, read with the CLI that set it; never logged. */
 export const ticketKeysText = (): string =>
   execFileSync(process.execPath, [convexCli, "env", "get", TICKET_KEYS_SETTING], {
     cwd: platformRoot,

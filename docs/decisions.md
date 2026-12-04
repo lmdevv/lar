@@ -12,7 +12,7 @@ Old movies' Convex project, its SDK client, and its command registry were delete
 
 - Every byte route takes one signed ticket (ADR 0011). `@lar-media/contracts/ticket` signs and
   verifies, with no imports, so the core's Convex functions and the media service load the same
-  file; `@lar-media/contracts/ticket-vectors` pins its bytes. Keys are `MEDIA_TICKET_KEYS`, on the core
+  file; `@lar-media/contracts/ticket-vectors` pins its bytes. Keys are `LAR_TICKET_KEYS`, on the core
   deployment and on the media service.
 - `movies.play.start` issues a personal `play` ticket for one file, and `core.downloads.fetch` a
   `download` ticket. Artwork paths in movies results carry a shareable `image` ticket
@@ -645,7 +645,7 @@ Old movies' Convex project, its SDK client, and its command registry were delete
   function, user, or backup can open them. A new service key makes queued plans unreadable; their
   jobs fail and the admin imports again.
 - The web migration suite imports from the recorded Jellyfin server by default and from a real
-  Jellyfin in Docker with `MEDIA_JELLYFIN_DOCKER=1`, as CI runs it.
+  Jellyfin in Docker with `LAR_JELLYFIN_DOCKER=1`, as CI runs it.
 
 ## Music artist credits
 

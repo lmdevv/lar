@@ -8,7 +8,7 @@
 #     mediaUrl = "http://nas.tailnet.ts.net:8080";
 #   };
 #
-# Each user still runs `lar auth login` once (or sets MEDIA_CORE_API_KEY), so no key enters the
+# Each user still runs `lar auth login` once (or sets LAR_CORE_API_KEY), so no key enters the
 # Nix store.
 {
   config,

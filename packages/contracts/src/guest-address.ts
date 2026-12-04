@@ -1,6 +1,6 @@
 /**
  * The guest address (ADR 0007): the public origin guest links open at, such as
- * `https://media.example.ts.net`, set once for the install with `MEDIA_GUEST_URL`. The core
+ * `https://media.example.ts.net`, set once for the install with `LAR_GUEST_URL`. The core
  * builds links on it, and the media service and Caddy serve guest links alone there.
  *
  * Plain TypeScript with no Effect import, as the core's Convex functions read it.

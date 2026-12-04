@@ -46,19 +46,19 @@ import { SessionReport } from "../playback/stream-liveness.ts";
 import * as StreamOwners from "../playback/stream-owners.ts";
 import * as CoreSession from "./core-session.ts";
 
-/** `MEDIA_TICKET_KEYS` cannot be used. Names the problem, never the keys. */
+/** `LAR_TICKET_KEYS` cannot be used. Names the problem, never the keys. */
 export class TicketKeysUnusable extends Schema.TaggedError<
   TicketKeysUnusable,
   { readonly brand: unique symbol }
 >()("TicketKeysUnusable", { problem: Schema.String }) {
   override get message(): string {
-    return `MEDIA_TICKET_KEYS is not usable: ${this.problem}`;
+    return `LAR_TICKET_KEYS is not usable: ${this.problem}`;
   }
 }
 
 /** What the core tickets adapter needs. */
 export interface Options {
-  /** The same `MEDIA_TICKET_KEYS` ring the core signs with (ADR 0011). */
+  /** The same `LAR_TICKET_KEYS` ring the core signs with (ADR 0011). */
   readonly ticketKeys: Redacted.Redacted;
   /** `STREAM_IDLE_SECONDS`: how long a direct-play ticket keeps continuing after its last use. */
   readonly idle: Duration.Duration;

@@ -1,6 +1,6 @@
 /**
- * The install's two doors (ADR 0007): the household's address, `MEDIA_BASE_URL`, and the public
- * guest address, `MEDIA_GUEST_URL`, which serves guest links and nothing else. Caddy routes only
+ * The install's two doors (ADR 0007): the household's address, `LAR_BASE_URL`, and the public
+ * guest address, `LAR_GUEST_URL`, which serves guest links and nothing else. Caddy routes only
  * the guest paths on the guest door and names the guest host on every request it passes on from
  * there, so the media service tells the doors apart by the request's host. Every absolute URL the
  * service answers starts with the address of the door the request came in at, so a guest's player

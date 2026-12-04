@@ -77,7 +77,7 @@ server route using them yet (D50). The server's routes adopt them in phase 4.
 - **Purposes and resources.** The purposes are `play`, `download`, and `image`. A ticket names a
   `file`, a `track`, or an `artwork` by id. A shareable ticket is always `image` on `artwork`.
   Adding a kind means one line in `ticketResourceKinds`.
-- **Keys.** `MEDIA_TICKET_KEYS` holds `<kid>:<key>` entries separated by commas, each key 32
+- **Keys.** `LAR_TICKET_KEYS` holds `<kid>:<key>` entries separated by commas, each key 32
   random bytes in unpadded base64url. The first entry signs, and every entry verifies. A key id is
   never reused for another key. To rotate, add the new key last wherever tickets are verified and
   on the core, then move it first on the core, then remove the old key once
@@ -232,7 +232,7 @@ it was given, get a new ticket. D46 settles the principle, and this section sett
   sessions, so the player's last `movies.play.report` is a `pause` at the position it stopped at.
 - **Artwork fields in movies results are paths with a ticket.** Each holds
   `/artwork/<key>?ticket=<ticket>`: the key URL-encoded, and a shareable `image` ticket for
-  `artworkTicketId(key)`. A client loads `MEDIA_BASE_URL` plus the path, and adds `&w=<width>` for
+  `artworkTicketId(key)`. A client loads `LAR_BASE_URL` plus the path, and adds `&w=<width>` for
   a resize. `packages/platform/convex/movies/artwork.ts` rewrites every movies command's result in
   one place, by field name (`poster`, `backdrop`, `logo`, `still`, and `profile`), and only for a
   value shaped like an artwork key, since a stream's codec `profile` has the same name. A key that

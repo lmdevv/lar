@@ -28,7 +28,7 @@ const FFMPEG = process.env["FFMPEG_PATH"] ?? "ffmpeg";
 const FFPROBE = process.env["FFPROBE_PATH"] ?? "ffprobe";
 
 /** Test timeout for anything that runs ffmpeg. */
-export const MEDIA_TEST_TIMEOUT = 60_000;
+export const LAR_TEST_TIMEOUT = 60_000;
 
 /** A fresh folder under the system temp folder; remove it with `removeDirectory`. */
 export const makeDirectory = (label: string): Promise<string> =>

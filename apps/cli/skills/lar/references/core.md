@@ -43,7 +43,7 @@ Show what an invite code offers, or refuse it when it no longer works.
 - Kind: query
 - Scope: public
 - Arguments: `{ code: string }`
-- Secret: `code` from `MEDIA_ARG_CODE` or stdin, never a flag
+- Secret: `code` from `LAR_ARG_CODE` or stdin, never a flag
 - Result: `{ role: "admin" | "member"; invitedBy: string; expiresAt: number }`
 
 ## `core.accounts.invites.revoke`
@@ -65,8 +65,8 @@ Change your password and sign out your other password and device sessions.
 - Scope: account
 - API keys: refused
 - Arguments: `{ currentPassword: string; newPassword: string }`
-- Secret: `currentPassword` from `MEDIA_ARG_CURRENT_PASSWORD`, never a flag
-- Secret: `newPassword` from `MEDIA_ARG_NEW_PASSWORD`, never a flag
+- Secret: `currentPassword` from `LAR_ARG_CURRENT_PASSWORD`, never a flag
+- Secret: `newPassword` from `LAR_ARG_NEW_PASSWORD`, never a flag
 - Result: `null`
 
 ## `core.accounts.me.rename`
@@ -110,7 +110,7 @@ Show whose password a reset code sets, or refuse it when it no longer works.
 - Kind: query
 - Scope: public
 - Arguments: `{ code: string }`
-- Secret: `code` from `MEDIA_ARG_CODE` or stdin, never a flag
+- Secret: `code` from `LAR_ARG_CODE` or stdin, never a flag
 - Result: `{ username: string; expiresAt: number }`
 
 ## `core.accounts.users.create`
@@ -122,7 +122,7 @@ Create a user with a username and password you choose for them.
 - Scope: admin
 - API keys: refused
 - Arguments: `{ username: string; password: string; role?: "admin" | "member" }`
-- Secret: `password` from `MEDIA_ARG_PASSWORD` or stdin, never a flag
+- Secret: `password` from `LAR_ARG_PASSWORD` or stdin, never a flag
 - Result: `{ userId: Id<"users"> }`
 
 ## `core.accounts.users.handOverOwnership`
@@ -290,7 +290,7 @@ End the session a refresh token belongs to, deleting it and every refresh token 
 - Kind: mutation
 - Scope: public
 - Arguments: `{ refreshToken: string }`
-- Secret: `refreshToken` from `MEDIA_ARG_REFRESH_TOKEN` or stdin, never a flag
+- Secret: `refreshToken` from `LAR_ARG_REFRESH_TOKEN` or stdin, never a flag
 - Result: `{ confirmed: true }`
 
 ## `core.connect.player.report`
@@ -393,7 +393,7 @@ From a shared device, ask someone signed in elsewhere to open their locked tile,
 - Kind: mutation
 - Scope: public
 - Arguments: `{ device: string; ask: { intent: "open"; userId: Id<"users"> } | { intent: "leave" } }`
-- Secret: `device` from `MEDIA_ARG_DEVICE` or stdin, never a flag
+- Secret: `device` from `LAR_ARG_DEVICE` or stdin, never a flag
 - Result: `{ approvalId: Id<"tileApprovals">; expiresAt: number }`
 
 ## `core.devices.deviceGrants.issue`
@@ -405,7 +405,7 @@ Issue the grant this phone or tablet keeps for your other apps, or confirm the o
 - Scope: account
 - API keys: refused
 - Arguments: `{ name: string; grant?: string }`
-- Secret: `grant` from `MEDIA_ARG_GRANT`, never a flag; leave it unset to omit it
+- Secret: `grant` from `LAR_ARG_GRANT`, never a flag; leave it unset to omit it
 - Result: `{ grantId: Id<"deviceGrants">; grant: string }`
 
 ## `core.devices.deviceGrants.list`
@@ -437,7 +437,7 @@ Show a device's picker: who is signed in on it, or on a shared device who opted 
 - Kind: query
 - Scope: public
 - Arguments: `{ device: string }`
-- Secret: `device` from `MEDIA_ARG_DEVICE` or stdin, never a flag
+- Secret: `device` from `LAR_ARG_DEVICE` or stdin, never a flag
 - Result: `{ deviceId: Id<"devices">; name: string; mode: "personal"; tiles: Array<{ userId: Id<"users">; username: string }> } | { deviceId: Id<"devices">; name: string; mode: "shared"; holder: Id<"users"> | null; tiles: Array<{ userId: Id<"users">; username: string; kid: boolean; code: "none" | "ready" | "off"; lock: { state: "open" } | { state: "locked"; because: Array<"admin-rule" | "kid-listed" | "kid-holds-device">; opensWith: "self" | "adult" | "self-or-adult" } }>; approval: { approvalId: Id<"tileApprovals">; intent: "open" | "leave"; userId: Id<"users">; state: "pending" | "approved" | "denied" | "redeemed"; expiresAt: number } | null }`
 
 ## `core.devices.registry.enroll`
@@ -449,7 +449,7 @@ Register this app as a personal device, or find it again by its device code, and
 - Scope: account
 - API keys: refused
 - Arguments: `{ name: string; device?: string }`
-- Secret: `device` from `MEDIA_ARG_DEVICE`, never a flag; leave it unset to omit it
+- Secret: `device` from `LAR_ARG_DEVICE`, never a flag; leave it unset to omit it
 - Result: `{ deviceId: Id<"devices">; device: string; joinSequence: number }`
 
 ## `core.devices.registry.list`
@@ -527,7 +527,7 @@ Set or clear your short unlock code, which opens your tile on shared-device lock
 - Scope: account
 - API keys: refused
 - Arguments: `{ code: string | null }`
-- Secret: `code` from `MEDIA_ARG_CODE` or stdin, never a flag; `--json '{"code":null}'` clears it
+- Secret: `code` from `LAR_ARG_CODE` or stdin, never a flag; `--json '{"code":null}'` clears it
 - Result: `null`
 
 ## `core.downloads.add`
@@ -1088,7 +1088,7 @@ Join the group session a link opens, or wait for its host to let you in; leaves 
 - Kind: mutation
 - Scope: signed-in
 - Arguments: `{ domain: "movies" | "music"; link: string }`
-- Secret: `link` from `MEDIA_ARG_LINK` or stdin, never a flag
+- Secret: `link` from `LAR_ARG_LINK` or stdin, never a flag
 - Result: `{ state: "joined" | "pending" }`
 
 ## `core.together.leave`

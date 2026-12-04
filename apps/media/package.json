@@ -10,9 +10,9 @@
     "start": "node --enable-source-maps dist/main.js",
     "typecheck": "tsc --noEmit",
     "fixtures": "node scripts/generate-fixtures.ts",
-    "timing": "MEDIA_TIMING=1 vitest run --root ../.. --silent=false apps/media/src/timing",
-    "timing:hls": "MEDIA_TIMING=1 vitest run --root ../.. --silent=false apps/media/src/playback/hls-timing.test.ts",
-    "test:stack": "MEDIA_STACK_TESTS=1 vitest run --root ../.. --no-file-parallelism apps/media/src/stack"
+    "timing": "LAR_TIMING=1 vitest run --root ../.. --silent=false apps/media/src/timing",
+    "timing:hls": "LAR_TIMING=1 vitest run --root ../.. --silent=false apps/media/src/playback/hls-timing.test.ts",
+    "test:stack": "LAR_STACK_TESTS=1 vitest run --root ../.. --no-file-parallelism apps/media/src/stack"
   },
   "dependencies": {
     "@effect/platform-node": "4.0.3",

@@ -45,8 +45,8 @@ import * as CoreTickets from "./core-tickets.ts";
 import * as CoreTrickplay from "./core-trickplay.ts";
 
 /**
- * Where the core is (`CONVEX_URL`), the key it issued this server (`MEDIA_SERVICE_API_KEY`), and
- * the ring its tickets are signed with (`MEDIA_TICKET_KEYS`). Backups and restores run the core's
+ * Where the core is (`CONVEX_URL`), the key it issued this server (`LAR_SERVICE_API_KEY`), and
+ * the ring its tickets are signed with (`LAR_TICKET_KEYS`). Backups and restores run the core's
  * Convex CLI with `CONVEX_SELF_HOSTED_ADMIN_KEY` from `CONVEX_BACKEND_DIR`; without them they fail
  * as unavailable, naming the missing settings.
  */

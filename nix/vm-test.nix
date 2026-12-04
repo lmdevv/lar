@@ -182,9 +182,9 @@ testers.runNixOSTest {
         machine.succeed("[ \"$(stat -c '%U %a' /run/media-server/media.env)\" = 'media-server 600' ]")
         machine.succeed("[ \"$(stat -c '%U %a' /var/lib/media/core/backups)\" = 'media-server 700' ]")
         machine.succeed("[ \"$(stat -c '%U %a' /var/lib/media/core/secrets/media-service-key)\" = 'root 600' ]")
-        machine.succeed("grep -q '^MEDIA_TICKET_KEYS=.' /run/media-server/media.env")
+        machine.succeed("grep -q '^LAR_TICKET_KEYS=.' /run/media-server/media.env")
         machine.succeed(
-            "[ \"$(sed -n 's/^MEDIA_SERVICE_API_KEY=//p' /run/media-server/media.env)\" = "
+            "[ \"$(sed -n 's/^LAR_SERVICE_API_KEY=//p' /run/media-server/media.env)\" = "
             "\"$(cat /var/lib/media/core/secrets/media-service-key)\" ]"
         )
         machine.fail("journalctl -u media-server.service | grep -qF -f /var/lib/media/core/secrets/media-service-key")

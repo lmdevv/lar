@@ -1,4 +1,4 @@
-# The demo library instead of MEDIA_LIBRARY: Creative Commons films, shows, and music in a
+# The demo library instead of LAR_LIBRARY: Creative Commons films, shows, and music in a
 # data-only image, mounted read-only at /media/library (Docker 28 or later). From this folder:
 #
 #   docker compose -f compose.yaml -f compose.demo.yaml up -d

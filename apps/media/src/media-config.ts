@@ -35,7 +35,7 @@ interface LogSettings {
 }
 
 /**
- * The guest address, `MEDIA_GUEST_URL` (ADR 0007): an http or https origin, read as `guestOrigin`
+ * The guest address, `LAR_GUEST_URL` (ADR 0007): an http or https origin, read as `guestOrigin`
  * writes it, so `https://Media.example.net/` reads as `https://media.example.net`.
  */
 export const GuestUrl = Schema.String.pipe(
@@ -63,7 +63,7 @@ export interface Interface {
   /** Origin and path prefix clients use to reach this service, without a trailing slash. */
   readonly mediaBaseUrl: string;
   /**
-   * The public address guest links open at (`MEDIA_GUEST_URL`), or none when the install has
+   * The public address guest links open at (`LAR_GUEST_URL`), or none when the install has
    * none. A request that names its host comes in at the guest door (`http/doors.ts`).
    */
   readonly guestUrl: Option.Option<GuestUrl>;
@@ -103,7 +103,7 @@ export interface Interface {
   /** The key the core issued the media service, its service principal (ADR 0010). */
   readonly mediaServiceApiKey: Option.Option<Redacted.Redacted>;
   /**
-   * The core's ticket key ring, the same value as the core deployment's `MEDIA_TICKET_KEYS`, which
+   * The core's ticket key ring, the same value as the core deployment's `LAR_TICKET_KEYS`, which
    * the byte routes admit tickets with (ADR 0011). Required with `CONVEX_URL`.
    */
   readonly mediaTicketKeys: Option.Option<Redacted.Redacted>;
@@ -192,8 +192,8 @@ export const layer: Layer.Layer<Service, Config.ConfigError> = Layer.effect(
   Effect.gen(function* () {
     const port = yield* Config.Port("PORT").pipe(Config.withDefault(4300));
     const host = yield* Config.option(Config.NonEmptyString("HOST"));
-    const mediaBaseUrl = yield* Config.URL("MEDIA_BASE_URL");
-    const guestUrl = yield* Config.option(Config.schema(GuestUrl, "MEDIA_GUEST_URL"));
+    const mediaBaseUrl = yield* Config.URL("LAR_BASE_URL");
+    const guestUrl = yield* Config.option(Config.schema(GuestUrl, "LAR_GUEST_URL"));
 
     const libraryRoots = yield* Config.Array(Schema.NonEmptyString, "LIBRARY_ROOTS").pipe(
       Config.withDefault([]),
@@ -233,8 +233,8 @@ export const layer: Layer.Layer<Service, Config.ConfigError> = Layer.effect(
     const logMaxMb = yield* Config.schema(LogMaxMb, "LOG_MAX_MB").pipe(Config.withDefault(512));
     const convexUrl = yield* Config.option(Config.URL("CONVEX_URL"));
     const convexPublicUrl = yield* Config.option(Config.URL("CONVEX_PUBLIC_URL"));
-    const mediaServiceApiKey = yield* Config.option(Config.Redacted("MEDIA_SERVICE_API_KEY"));
-    const mediaTicketKeys = yield* Config.option(Config.Redacted("MEDIA_TICKET_KEYS"));
+    const mediaServiceApiKey = yield* Config.option(Config.Redacted("LAR_SERVICE_API_KEY"));
+    const mediaTicketKeys = yield* Config.option(Config.Redacted("LAR_TICKET_KEYS"));
     const webDistDir = yield* Config.option(Config.NonEmptyString("WEB_DIST_DIR"));
 
     const maxConcurrentTranscodes = yield* Config.schema(

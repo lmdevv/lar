@@ -36,7 +36,7 @@
     "build:sea": "node scripts/build-sea.ts",
     "prepack": "node scripts/build.ts",
     "typecheck": "tsc --noEmit",
-    "test:stack": "MEDIA_STACK_TESTS=1 vitest run --root ../.. apps/cli/src/stack"
+    "test:stack": "LAR_STACK_TESTS=1 vitest run --root ../.. apps/cli/src/stack"
   },
   "devDependencies": {
     "@lar-media/config": "workspace:*",

@@ -40,7 +40,7 @@ same command.
 
 ## Isolation
 
-`MEDIA_VERIFY_RUN` names a run and defaults to the checkout's directory name, so two worktrees get
+`LAR_VERIFY_RUN` names a run and defaults to the checkout's directory name, so two worktrees get
 two runs on their own. Each side of a run owns these resources and nothing else:
 
 | Resource   | Name                                                                                    |
@@ -48,7 +48,7 @@ two runs on their own. Each side of a run owns these resources and nothing else:
 | Project    | `media-verify-<run>-<side>`: the container `…-media-1`, labeled `media.verify.run=<run>` |
 | Volumes    | `media-verify-<run>-<side>_media-data`, `_media-transcode`, and its network            |
 | Images     | `media:verify-<run>`, built by `up` for the after side                                  |
-| Ports      | One free loopback port chosen at `up`, Lar's, at `http://localhost:<port>` (`MEDIA_BASE_URL`) |
+| Ports      | One free loopback port chosen at `up`, Lar's, at `http://localhost:<port>` (`LAR_BASE_URL`) |
 | Network    | The browser host's own network namespace where the host allows it, reached through Unix sockets in the state folder (see [Network view](#network-view)) |
 | State      | `${TMPDIR:-/tmp}/media-verify/<run>/<side>/`: ports, pids, logs, sockets, each person's CLI config, and generated fixtures |
 | Simulator  | `media-verify-<run>-<side>` on `darwin`, made by `ios up`                               |
@@ -87,7 +87,7 @@ should never happen.
 
 The namespace needs Linux with unprivileged user namespaces, util-linux's `unshare`, and
 iproute2's `ip`. Some hosts lack one, such as macOS, or Ubuntu 24.04, whose AppArmor policy
-blocks unprivileged user namespaces by default. `MEDIA_VERIFY_BROWSER_NETWORK`, read at `up` and
+blocks unprivileged user namespaces by default. `LAR_VERIFY_BROWSER_NETWORK`, read at `up` and
 `browser restart`, picks what happens:
 
 | Value            | Browser network                                                              |
@@ -122,7 +122,7 @@ $S up --side before    # the before side: pull ghcr.io/lmdevv/media:main
    `/media/verify-fixtures`.
 3. It starts the Compose project and waits until `/api/health` reports `"backend":"connected"`,
    which needs Convex, the deployed functions, and the media service. Each check gives up after
-   10 seconds, and the wait after 6 minutes (`MEDIA_VERIFY_HEALTH_SECONDS`). When it runs out, or
+   10 seconds, and the wait after 6 minutes (`LAR_VERIFY_HEALTH_SECONDS`). When it runs out, or
    the container stops while starting, `up` prints the container's last log lines, whether the
    URL ever answered, and the container's `ip route get` line, removes the side, and exits 1. A
    route through `tailscale0` or another VPN means the host can't reach that Docker network.

@@ -944,7 +944,7 @@ describe("the grid", () => {
 });
 
 describe("verify-media.sh hardware", () => {
-  const env = { ...process.env, TMPDIR: join(scratch, "helper-tmp"), MEDIA_VERIFY_RUN: `hw-${process.pid}` };
+  const env = { ...process.env, TMPDIR: join(scratch, "helper-tmp"), LAR_VERIFY_RUN: `hw-${process.pid}` };
   const bin = join(scratch, "hw-bin");
   const calls = join(bin, "calls");
   let server;
@@ -972,7 +972,7 @@ describe("verify-media.sh hardware", () => {
         "bash",
         [
           "-c",
-          `source "$1"; take_side --side after; rm -rf "$state"; mkdir -p "$state/deploy"; cp -R "$2/deploy/compose" "$state/deploy/"; printf 'MEDIA_PORT=1\\n' > "$state/compose.env"; write_state port ${port}; ${body}`,
+          `source "$1"; take_side --side after; rm -rf "$state"; mkdir -p "$state/deploy"; cp -R "$2/deploy/compose" "$state/deploy/"; printf 'LAR_PORT=1\\n' > "$state/compose.env"; write_state port ${port}; ${body}`,
           "hw-test",
           helper,
           repo,
