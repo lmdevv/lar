@@ -76,7 +76,7 @@ export interface PlatformProviderProps {
    */
   readonly storage: KeyValueStore | SharedStore;
   /**
-   * The key the session is stored under; `media.session` when omitted, which every client on the
+   * The key the session is stored under; `lar.session` when omitted, which every client on the
    * origin shares, so one sign-in serves them all (ADR 0020).
    */
   readonly storageKey?: string;

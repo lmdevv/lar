@@ -21,7 +21,7 @@ const ALBUM_LIMIT = 1000;
 const ALBUM_PAGE = 100;
 
 /** The lock the tabs of one browser elect their device's voice with. */
-const LEAD_LOCK = "media.music.connect";
+const LEAD_LOCK = "lar.music.connect";
 
 type Sdk = PlatformSdk;
 

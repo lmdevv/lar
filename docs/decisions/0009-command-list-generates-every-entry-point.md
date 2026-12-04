@@ -157,7 +157,7 @@ The SDK target settled how one declaration becomes a method in `/effect`, `/prom
   SDK's use of `@lar/contracts/commands`. Movies commands then appear as
   `platform.movies.*` from the same generator.
 - **One sign-in on the web.** Clients that store their session under one key share it.
-  `createPlatform` and `PlatformProvider` default to `media.session`, so every web client on one
+  `createPlatform` and `PlatformProvider` default to `lar.session`, so every web client on one
   origin shares one sign-in (ADR 0020).
 
 Rejected for the SDK target:

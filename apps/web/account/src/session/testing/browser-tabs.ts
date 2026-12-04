@@ -23,7 +23,7 @@ export interface BrowserTabs {
   readonly break: (broken: boolean) => void;
 }
 
-const NAME = "media";
+const NAME = "lar";
 
 /** `count` tabs over an empty database. */
 export const makeBrowserTabs = async (options: {

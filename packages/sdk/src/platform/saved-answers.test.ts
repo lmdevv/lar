@@ -83,7 +83,7 @@ const storeHolding = (subject: string | null): KeyValueStore => {
 
   if (subject !== null) {
     items.set(
-      "media.session",
+      "lar.session",
       JSON.stringify({ token: tokenOf(subject), refreshToken: refreshTokenOf(subject) }),
     );
   }

@@ -78,7 +78,7 @@ export const openBrowserStore = async (shared: SharedStore | null): Promise<Brow
 export const openBrowserSession = async (): Promise<BrowserStore> => {
   const shared = await openIndexedDb({
     indexedDB: window.indexedDB,
-    name: "media",
+    name: "lar",
     channel: (name, onMessage) => {
       const channel = new BroadcastChannel(name);
       const announce = channel.postMessage.bind(channel);

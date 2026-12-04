@@ -56,16 +56,9 @@ const ConnectionJson = Schema.fromJsonString(
   Schema.Struct({ mediaUrl: Schema.String, convexUrl: Schema.String, moviesUrl: Schema.String }),
 );
 
-const PHONE_KEY = "media.phone";
+const PHONE_KEY = "lar.phone";
 
-const CONNECTION_KEY = "media.server";
-
-/**
- * A server's address as a keychain key: one record per server, so nothing crosses servers. Kept as
- * it was when the movies app first stored records under it, so an update finds them. It is not
- * one-to-one (`/music/a` and `/music_a` meet), so new keys use `keychainKey`.
- */
-const serverKey = (server: string): string => server.replace(/[^\w.-]/gu, "_");
+const CONNECTION_KEY = "lar.server";
 
 /**
  * The keychain key for `parts`, such as a server's address and a user id, under the fixed `name`.
@@ -77,13 +70,13 @@ const serverKey = (server: string): string => server.replace(/[^\w.-]/gu, "_");
 export const keychainKey = (name: string, ...parts: ReadonlyArray<string>): string =>
   [name, ...parts.map((part) => Base64Url.encode(part))].join(".");
 
-const appKey = (server: string): string => `media.app.${serverKey(server)}`;
+const appKey = (server: string): string => keychainKey("lar.app", server);
 
 /**
  * Where the SDK keeps this app's session for the server at `mediaUrl`, in the app's own keychain
  * (D48). Each server has its own key, so a token saved late for one server never reaches another.
  */
-export const sessionKeyFor = (mediaUrl: string): string => `media.session.${serverKey(mediaUrl)}`;
+export const sessionKeyFor = (mediaUrl: string): string => keychainKey("lar.session", mediaUrl);
 
 const readJson = <A>(
   keychain: Keychain,

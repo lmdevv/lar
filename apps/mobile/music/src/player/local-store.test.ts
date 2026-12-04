@@ -8,7 +8,7 @@ import { LocalStore, offlinePlaysKey } from "./local-store";
 /** The keys expo-secure-store 58 takes (`isValidKey` in its `SecureStore.ts`); it throws on any other. */
 const SECURE_STORE_KEY = /^[\w.-]+$/u;
 
-const OWN = "J9DZZ82K23.dev.lmdevv.music";
+const OWN = "J9DZZ82K23.dev.lmdevv.lar.music";
 
 const SERVER = "https://music.home:8443";
 

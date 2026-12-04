@@ -2,8 +2,10 @@ import { TokenStorage as Storage } from "@lar/sdk/effect";
 import { openIndexedDb } from "@lar/sdk/promise";
 import type { SharedStore } from "@lar/sdk/promise";
 import { jwtExpiringAt } from "@lar/sdk/testing/fake-convex";
+import { openBrowserSession } from "@lar/ui/lib/browser-session";
 import { Context, Effect, Exit, Layer, Option, Redacted } from "effect";
 import * as fc from "fast-check";
+import { IDBFactory } from "fake-indexeddb";
 import { describe, expect, it, vi } from "vitest";
 
 import { makeBrowserTabs } from "./testing/browser-tabs";
@@ -45,6 +47,31 @@ const tabsOf = (count: number) =>
   Effect.promise(() => makeBrowserTabs({ count, delivery: "at once" }));
 
 const keysOf = (tabs: BrowserTabs) => Effect.promise(async () => [...(await tabs.items()).keys()]);
+
+/** What the browser holds at `key` in the origin's IndexedDB database `name`, as DevTools shows it. */
+const storedAt = (indexedDB: IDBFactory, name: string, key: string) =>
+  new Promise<string>((resolve, reject) => {
+    const opening = indexedDB.open(name);
+
+    opening.addEventListener("error", () => {
+      reject(opening.error ?? new Error(`IndexedDB did not open ${name}`));
+    });
+    opening.addEventListener("success", () => {
+      try {
+        const read = opening.result.transaction("kv").objectStore("kv").get(key);
+
+        read.addEventListener("error", () => {
+          reject(read.error ?? new Error(`IndexedDB did not read ${key}`));
+        });
+        read.addEventListener("success", () => {
+          resolve(String(read.result));
+        });
+      } catch (cause) {
+        // A database the clients never opened has no `kv` store.
+        reject(cause instanceof Error ? cause : new Error(String(cause)));
+      }
+    });
+  });
 
 describe("the browser's one session, shared between tabs in IndexedDB", () => {
   it.each([
@@ -222,7 +249,7 @@ describe("the browser's one session, shared between tabs in IndexedDB", () => {
 
     expect(answer).toStrictEqual({
       revoked: true,
-      keys: ["media.device"],
+      keys: ["lar.device"],
       revocation: "missing",
       late: false,
     });
@@ -514,7 +541,7 @@ describe("opening IndexedDB", () => {
             addEventListener: () => undefined,
           }),
         },
-        name: "media",
+        name: "lar",
         channel: () => ({ post: () => undefined, close: () => undefined }),
       });
 
@@ -524,6 +551,32 @@ describe("opening IndexedDB", () => {
       await settled;
     } finally {
       vi.useRealTimers();
+    }
+  });
+
+  it("opens one store, lar, for every client on the origin, which keeps the session under lar.session", async () => {
+    const indexedDB = new IDBFactory();
+
+    vi.stubGlobal("window", { indexedDB });
+
+    try {
+      // The account client at `/` and the movies client at `/movies`.
+      const account = await openBrowserSession();
+      const movies = await openBrowserSession();
+
+      const loaded = await Effect.runPromise(
+        keep(account.sessions, ada, boundOn("laptop", 1)).pipe(
+          Effect.andThen(storageOf(movies.sessions)),
+          Effect.flatMap(loadedIn),
+        ),
+      );
+
+      expect(loaded).toStrictEqual(Option.some("ada|session-1"));
+      await expect(storedAt(indexedDB, "lar", "lar.session")).resolves.toContain(
+        '"refreshToken":"refresh-1"',
+      );
+    } finally {
+      vi.unstubAllGlobals();
     }
   });
 });

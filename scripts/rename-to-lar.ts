@@ -11,12 +11,16 @@
 //
 // Stages:
 //
-//   scope   the workspace scope @media/* becomes @lar/*, and the root package media becomes lar
-//   cli     the command media becomes lar, its npm package @lmdevv/media becomes @lmdevv/lar, and
-//           its binaries, sign-in folder, agent skill, and Nix option follow
+//   scope    the workspace scope @media/* becomes @lar/*, and the root package media becomes lar
+//   cli      the command media becomes lar, its npm package @lmdevv/media becomes @lmdevv/lar, and
+//            its binaries, sign-in folder, agent skill, and Nix option follow
+//   clients  the names clients store and the iOS identities: the browser's IndexedDB database and
+//            its keys, the iOS apps' keychain keys and shared keychain group, the music tabs' Web
+//            Lock, and the bundle ids dev.lmdevv.movies and dev.lmdevv.music, which become
+//            dev.lmdevv.lar.movies and dev.lmdevv.lar.music
 //
 // After a run, `pnpm install` rewrites pnpm-lock.yaml from the package files, and `pnpm fmt`
-// rewraps the lines the shorter names let fit. The script never writes the lockfile itself, and
+// rewraps the lines the new names made shorter or longer. The script never writes the lockfile, and
 // --check reads it.
 import { execFileSync } from "node:child_process";
 import {
@@ -181,6 +185,43 @@ const stages: ReadonlyMap<string, Stage> = new Map([
       ],
     },
   ],
+  [
+    "clients",
+    {
+      moves: [],
+      rules: [
+        // A key as code and docs quote it. The media service's names, such as `media.env`, differ.
+        {
+          pattern:
+            /(?<=["'`])media\.(?=(?:device|session|phone|server|app|accessible|probe)\b|revoked:|signOut:|music\.connect\b)/gu,
+          replacement: "lar.",
+        },
+        { pattern: /indexedDB\.open\("media"\)/gu, replacement: 'indexedDB.open("lar")' },
+        { pattern: /IndexedDB database `media`/gu, replacement: "IndexedDB database `lar`" },
+        // The lint plugin is named media too, so the database's name is renamed only where it
+        // opens.
+        {
+          pattern: /name: "media",/gu,
+          replacement: 'name: "lar",',
+          file: "packages/ui/src/lib/browser-session.ts",
+        },
+        {
+          pattern: /name: "media",/gu,
+          replacement: 'name: "lar",',
+          file: "apps/web/account/src/session/token-storage.test.ts",
+        },
+        {
+          pattern: /const NAME = "media";/gu,
+          replacement: 'const NAME = "lar";',
+          file: "apps/web/account/src/session/testing/browser-tabs.ts",
+        },
+        { pattern: /dev\.lmdevv\.media\b/gu, replacement: "dev.lmdevv.lar" },
+        { pattern: /dev\.lmdevv\.(movies|music)\b/gu, replacement: "dev.lmdevv.lar.$1" },
+        // A script's bundle id built from the app's name, and its placeholder in prose.
+        { pattern: /dev\.lmdevv\.(?=\$|<app>)/gu, replacement: "dev.lmdevv.lar." },
+      ],
+    },
+  ],
 ]);
 
 /**
@@ -338,7 +379,7 @@ if (check) {
 
   console.log(`rename-to-lar: rewrote ${String(rewritten)} files`);
 
-  if (rewritten > 0) console.log("rename-to-lar: run pnpm fmt to rewrap the lines it shortened");
+  if (rewritten > 0) console.log("rename-to-lar: run pnpm fmt to rewrap the lines it changed");
 
   const lockfile = textOf(LOCKFILE);
 

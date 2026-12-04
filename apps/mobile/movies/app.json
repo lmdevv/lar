@@ -8,7 +8,7 @@
     "userInterfaceStyle": "automatic",
     "backgroundColor": "#000000",
     "ios": {
-      "bundleIdentifier": "dev.lmdevv.movies",
+      "bundleIdentifier": "dev.lmdevv.lar.movies",
       "appleTeamId": "J9DZZ82K23",
       "supportsTablet": true,
       "infoPlist": {
@@ -23,8 +23,8 @@
       },
       "entitlements": {
         "keychain-access-groups": [
-          "$(AppIdentifierPrefix)dev.lmdevv.movies",
-          "$(AppIdentifierPrefix)dev.lmdevv.media"
+          "$(AppIdentifierPrefix)dev.lmdevv.lar.movies",
+          "$(AppIdentifierPrefix)dev.lmdevv.lar"
         ]
       }
     },

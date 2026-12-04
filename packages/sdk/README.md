@@ -90,7 +90,7 @@ const ServerName = () => {
   then `complete` waits until a signed-in session approves it, or fails with
   `DeviceSignInRefused`. Tokens refresh by themselves through the session engine in `Auth`.
 - Clients that store their session under one key share one sign-in, as the web clients on one
-  origin do (`media.session` by default). Pass the same `storage` object on every render. Browser
+  origin do (`lar.session` by default). Pass the same `storage` object on every render. Browser
   tabs share a `SharedStore` from `openIndexedDb` instead of a store each tab owns.
 - `usePlatformQuery` follows a query and returns a `QueryState` (`loading`, `success`, or
   `error`); pass `"skip"` in place of the arguments to wait. `usePlatformStatus` gives the

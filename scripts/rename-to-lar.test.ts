@@ -33,6 +33,8 @@ interface Fixture {
   readonly scope: string;
   /** After the `scope` and `cli` stages. */
   readonly cli: string;
+  /** After the `scope`, `cli`, and `clients` stages. */
+  readonly clients: string;
 }
 
 /** A fixture file; a stage that leaves it alone needs no text of its own. */
@@ -42,15 +44,18 @@ const fixture = (file: {
   readonly before: string;
   readonly scope?: string;
   readonly cli?: string;
+  readonly clients?: string;
 }): Fixture => {
   const scope = file.scope ?? file.before;
+  const cli = file.cli ?? scope;
 
   return {
     path: file.path,
     cliPath: file.cliPath ?? file.path,
     before: file.before,
     scope,
-    cli: file.cli ?? scope,
+    cli,
+    clients: file.clients ?? cli,
   };
 };
 
@@ -121,7 +126,8 @@ const files: ReadonlyArray<Fixture> = [
   },
   {
     path: "docs/decisions/0001-one-repo-named-media.md",
-    before: "- Workspace scope `@media/*`.\n- CLI binary `media`.\n",
+    before:
+      "- Workspace scope `@media/*`.\n- CLI binary `media`.\n- Shared keychain group `dev.lmdevv.media`.\n",
   },
   {
     path: "docs/decisions/0021-one-cli-and-one-agent-skill.md",
@@ -340,6 +346,65 @@ const files: ReadonlyArray<Fixture> = [
       "",
     ].join("\n"),
   },
+  {
+    path: "packages/sdk/src/token-storage.ts",
+    before:
+      'const DEVICE = "media.device";\nconst REVOKED = "media.revoked:";\nconst PENDING = "media.signOut:";\n',
+    clients:
+      'const DEVICE = "lar.device";\nconst REVOKED = "lar.revoked:";\nconst PENDING = "lar.signOut:";\n',
+  },
+  {
+    path: "packages/ui/src/lib/browser-session.ts",
+    before: 'const shared = await openIndexedDb({\n  name: "media",\n',
+    clients: 'const shared = await openIndexedDb({\n  name: "lar",\n',
+  },
+  {
+    path: "apps/web/account/e2e/account.spec.ts",
+    before: 'const opening = indexedDB.open("media");\nconst read = kv.get("media.session");\n',
+    clients: 'const opening = indexedDB.open("lar");\nconst read = kv.get("lar.session");\n',
+  },
+  {
+    path: "packages/mobile-core/src/records.ts",
+    before:
+      'const CONNECTION_KEY = "media.server";\nconst appKey = (server: string): string => `media.app.${server}`;\n',
+    clients:
+      'const CONNECTION_KEY = "lar.server";\nconst appKey = (server: string): string => `lar.app.${server}`;\n',
+  },
+  {
+    path: "packages/player/src/use-connect.ts",
+    before: 'const LEAD_LOCK = "media.music.connect";\n',
+    clients: 'const LEAD_LOCK = "lar.music.connect";\n',
+  },
+  {
+    path: "apps/mobile/music/app.json",
+    before:
+      '"scheme": "music",\n"bundleIdentifier": "dev.lmdevv.music",\n"$(AppIdentifierPrefix)dev.lmdevv.music",\n"$(AppIdentifierPrefix)dev.lmdevv.media"\n',
+    clients:
+      '"scheme": "music",\n"bundleIdentifier": "dev.lmdevv.lar.music",\n"$(AppIdentifierPrefix)dev.lmdevv.lar.music",\n"$(AppIdentifierPrefix)dev.lmdevv.lar"\n',
+  },
+  {
+    path: ".agents/skills/verify-media/scripts/verify-media.sh",
+    before:
+      '# The bundle identifier is `dev.lmdevv.<app>`.\nxcrun simctl terminate $id dev.lmdevv.$app\nlog show --predicate \'subsystem == "dev.lmdevv.launch-clock"\'\ndocker build --label "media.verify.run=$run"\n',
+    clients:
+      '# The bundle identifier is `dev.lmdevv.lar.<app>`.\nxcrun simctl terminate $id dev.lmdevv.lar.$app\nlog show --predicate \'subsystem == "dev.lmdevv.launch-clock"\'\ndocker build --label "media.verify.run=$run"\n',
+  },
+  {
+    path: "docs/decisions/0020-branded-clients-with-one-sign-in.md",
+    before:
+      "One origin's IndexedDB database `media` holds the record.\n\n| `media.revoked:<session>` | a sign-out |\n",
+    clients:
+      "One origin's IndexedDB database `lar` holds the record.\n\n| `lar.revoked:<session>` | a sign-out |\n",
+  },
+  {
+    path: "oxlint.config.ts",
+    before: '{ name: "media", specifier: "./tools/oxlint/media/index.ts" },\n',
+  },
+  {
+    path: "apps/media/src/config.ts",
+    before:
+      'const file = "media.env";\nconst base = process.env.MEDIA_BASE_URL;\nnavigator.mediaSession.metadata = metadata;\n',
+  },
 ].map(fixture);
 
 /** The order git lists paths in. */
@@ -391,7 +456,7 @@ describe("rename-to-lar.ts", { timeout: 30_000 }, () => {
       status: 0,
       stdout: [
         "rename-to-lar: rewrote 7 files",
-        "rename-to-lar: run pnpm fmt to rewrap the lines it shortened",
+        "rename-to-lar: run pnpm fmt to rewrap the lines it changed",
         "rename-to-lar: run pnpm install to rewrite pnpm-lock.yaml",
         "",
       ].join("\n"),
@@ -411,7 +476,7 @@ describe("rename-to-lar.ts", { timeout: 30_000 }, () => {
       stdout: [
         "rename-to-lar: moved 3 files",
         "rename-to-lar: rewrote 16 files",
-        "rename-to-lar: run pnpm fmt to rewrap the lines it shortened",
+        "rename-to-lar: run pnpm fmt to rewrap the lines it changed",
         "",
       ].join("\n"),
     });
@@ -421,6 +486,24 @@ describe("rename-to-lar.ts", { timeout: 30_000 }, () => {
         existsSync(join(root, path)),
       ),
     ).toEqual([]);
+  });
+
+  it("renames the names clients store and the iOS identities, and nothing else", () => {
+    const root = repository();
+
+    run(root, "scope", "cli");
+
+    const { status, stdout } = run(root, "clients");
+
+    expect({ status, stdout }).toEqual({
+      status: 0,
+      stdout: [
+        "rename-to-lar: rewrote 8 files",
+        "rename-to-lar: run pnpm fmt to rewrap the lines it changed",
+        "",
+      ].join("\n"),
+    });
+    expect(contents(root, "cliPath")).toEqual(files.map((file) => file.clients));
   });
 
   it("changes nothing on a second run", () => {
@@ -435,7 +518,7 @@ describe("rename-to-lar.ts", { timeout: 30_000 }, () => {
       stdout:
         "rename-to-lar: rewrote 0 files\nrename-to-lar: run pnpm install to rewrite pnpm-lock.yaml\n",
     });
-    expect(contents(root, "cliPath")).toEqual(files.map((file) => file.cli));
+    expect(contents(root, "cliPath")).toEqual(files.map((file) => file.clients));
   });
 
   it("reports what still names the old scope, the lockfile included", () => {
@@ -488,6 +571,36 @@ describe("rename-to-lar.ts", { timeout: 30_000 }, () => {
     });
 
     run(root, "cli");
+
+    expect(run(root, "--check", "scope", "cli")).toMatchObject({
+      status: 0,
+      stdout: "",
+      stderr: "",
+    });
+  });
+
+  it("reports each line the clients stage would still change, and none once every stage ran", () => {
+    const root = repository();
+
+    run(root, "scope", "cli");
+    installed(root);
+
+    const changed = files.toSorted(byPath).flatMap((file) => {
+      const after = file.clients.split("\n");
+
+      return file.cli
+        .split("\n")
+        .flatMap((line, index) =>
+          line === after[index] ? [] : [`${file.cliPath}:${String(index + 1)}: ${line}`],
+        );
+    });
+
+    expect(run(root, "--check", "clients")).toMatchObject({
+      status: 1,
+      stdout: [...changed, ""].join("\n"),
+    });
+
+    run(root, "clients");
 
     expect(run(root, "--check")).toMatchObject({ status: 0, stdout: "", stderr: "" });
   });

@@ -412,7 +412,7 @@ slower.
 tools opened, instead of making one; `ios down` then leaves that simulator alone. `--no-sign-in`
 stops once the dev client is installed and Metro runs, and prints the dev client's link to open,
 for a lane whose driver opens the app and signs in itself, such as agent-device through T3's device
-tools (`open dev.lmdevv.music --url <link>`). Both apps share one dev client cache per native
+tools (`open dev.lmdevv.lar.music --url <link>`). Both apps share one dev client cache per native
 inputs; the music app's include its local native modules (`modules/`).
 
 `--source DIR` has Metro serve another checkout's JavaScript, such as a PR's worktree, against

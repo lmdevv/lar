@@ -21,7 +21,7 @@ const stackOrEmpty = stack ?? { url, adminKey: "", signInUrl: "" };
 /** The Promise entry's sign-in options: the stack's boundary, as a client of its own. */
 const signInOptions = () => ({ signInUrl: stackOrEmpty.signInUrl, signInFetch: ownClientFetch() });
 
-const KEY = "media.session";
+const KEY = "lar.session";
 
 const RENEWAL_LEAD_MS = 30_000;
 

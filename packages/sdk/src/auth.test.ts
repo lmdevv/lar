@@ -26,7 +26,7 @@ import type { KeyValueStore } from "./token-storage";
 
 const START = 1_760_000_000_000;
 
-const KEY = "media.session";
+const KEY = "lar.session";
 
 const FRESH = jwtExpiringAt(START + 3_600_000, "alex");
 

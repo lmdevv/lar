@@ -248,7 +248,7 @@ const stillSignedIn = (
   subject: string,
   live: (subject: string) => boolean,
   keys: ReadonlyArray<string>,
-): boolean => live(subject) && !keys.includes(`media.revoked:${subject}`);
+): boolean => live(subject) && !keys.includes(`lar.revoked:${subject}`);
 
 /** Gates the next refresh at the server until `release`, so another tab can act meanwhile. */
 const gateRefresh = (fake: FakeConvex.FakeConvex, renewal: string) =>
@@ -698,7 +698,7 @@ describe("a sign-in answered late", () => {
 
         return {
           kept,
-          stored: (yield* Effect.promise(() => tabs.items())).has("media.session"),
+          stored: (yield* Effect.promise(() => tabs.items())).has("lar.session"),
           second: yield* second.session.currentStatus,
           secondCalls,
           observer: yield* observer.session.currentStatus,
@@ -747,7 +747,7 @@ describe("a sign-out the server could not confirm", () => {
             pendingLeft: yield* eventually(
               Effect.map(
                 keysOf(tabs),
-                (keys) => !keys.some((key) => key.startsWith("media.signOut:")),
+                (keys) => !keys.some((key) => key.startsWith("lar.signOut:")),
               ),
             ),
             usedAfterSignOut: (yield* fake.requestsTo("core/server:info")).filter((call) =>
@@ -798,10 +798,7 @@ describe("a sign-out that cannot be stored or confirmed at first", () => {
             10_000,
           ),
           pendingLeft: yield* eventually(
-            Effect.map(
-              keysOf(tabs),
-              (keys) => !keys.some((key) => key.startsWith("media.signOut:")),
-            ),
+            Effect.map(keysOf(tabs), (keys) => !keys.some((key) => key.startsWith("lar.signOut:"))),
           ),
         };
       }),
