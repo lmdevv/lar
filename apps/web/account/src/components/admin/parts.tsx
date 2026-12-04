@@ -324,7 +324,7 @@ export function CopyField({
 }
 
 /** A QR code a phone camera reads off the screen, at the size every page shows one. */
-function ScreenQr({ value, label }: { readonly value: string; readonly label: string }) {
+export function ScreenQr({ value, label }: { readonly value: string; readonly label: string }) {
   return (
     <QrCode
       value={value}

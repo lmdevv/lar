@@ -12,7 +12,7 @@ import { PageHeader } from "@/components/page-header";
 
 import { useNow } from "@lar-media/ui/lib/use-now";
 import { useActions } from "./action";
-import { Failed, formatTime } from "./parts";
+import { CopyField, Failed, ScreenQr, formatTime } from "./parts";
 import type { ServerStatus, UpdatesStatus } from "./types";
 import { UpdateCheckSwitch, UpdateNotice } from "./updates";
 
@@ -62,7 +62,8 @@ const hostOf = (url: string): string => {
 
 /**
  * Server: a newer Lar release when there is one, whether the media service runs, its GPU and what
- * it was shown to do, its streams, where, and the switch for the daily update check.
+ * it was shown to do, its streams, where, the household's address as a QR code, and the switch for
+ * the daily update check.
  */
 export function ServerScreen({
   mediaUrl,
@@ -189,10 +190,27 @@ export function ServerView({
         databaseUrl={databaseUrl}
         now={now}
       />
+      <ServerAddress url={mediaUrl} />
       {updates === null ? null : (
         <UpdateCheckSwitch status={updates} saving={savingUpdates} onChange={onUpdates} />
       )}
     </>
+  );
+}
+
+/**
+ * The address the household's apps connect to, as a QR code and a copy field: a phone that scans
+ * it opens the server, and the Lar apps connect to it.
+ */
+function ServerAddress({ url }: { readonly url: string }) {
+  return (
+    <section aria-label="Server address" className="flex flex-wrap items-start gap-x-6 gap-y-4">
+      <ScreenQr value={url} label="Server address" />
+      <div className="flex min-w-0 flex-1 basis-60 flex-col gap-2">
+        <h2 className="font-sans text-body/body font-semibold text-text">Server address</h2>
+        <CopyField value={url} label="Server address" />
+      </div>
+    </section>
   );
 }
 

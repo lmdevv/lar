@@ -93,6 +93,15 @@ const markup = (updates: UpdatesStatus) =>
   renderToStaticMarkup(server({ kind: "ready", status: reported }, "0.2.0", updates));
 
 describe("ServerView", () => {
+  it("shows the server's address as a QR code and a copy field, whatever the media service reports", () => {
+    for (const state of [{ kind: "loading" }, { kind: "ready", status: null }] as const) {
+      const view = server(state);
+
+      expect(renderToStaticMarkup(view)).toMatch(/aria-label="Server address as a QR code"/u);
+      expect(textOf(view)).toContain("Server address https://media.example.com Copy");
+    }
+  });
+
   it("shows a running server's GPU, its capabilities, its streams, and its addresses", () => {
     const text = textOf(server({ kind: "ready", status: reported }));
 
