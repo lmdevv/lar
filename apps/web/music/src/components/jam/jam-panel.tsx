@@ -1,6 +1,7 @@
 import { useHasTrack } from "@lar-media/player/react";
 import { fullName, hostName, shownName, useMusicSession } from "@lar-media/player/session-react";
 import type { JoinedSession, SessionSettings } from "@lar-media/player/session-react";
+import { QrCode } from "@lar-media/ui/components/qr-code";
 import { CopyIcon, UsersRoundIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { toast } from "sonner";
@@ -18,7 +19,6 @@ import { useIsDesktop } from "@/lib/use-media";
 import { Avatar } from "./avatars";
 import { ENDED, jamUrl, useJamActions } from "./jam";
 import type { JoinSetting } from "./jam";
-import { QrCode } from "./qr-code";
 
 const JOIN_OPTIONS: ReadonlyArray<{ readonly value: JoinSetting; readonly label: string }> = [
   { value: "open", label: "Anyone with the link" },
@@ -99,7 +99,11 @@ function ShareJam({ jam }: { readonly jam: JoinedSession }) {
   return (
     <Section title="Invite">
       <div className="flex items-start gap-4">
-        <QrCode value={link} label="QR code for the Jam link" className="size-32 shrink-0 p-1" />
+        <QrCode
+          value={link}
+          label="QR code for the Jam link"
+          className="size-32 shrink-0 rounded-md p-1"
+        />
         <div className="flex min-w-0 grow flex-col gap-2">
           <Input readOnly aria-label="Jam link" value={link} data-testid="jam-link" />
           <div className="flex flex-wrap gap-2">
