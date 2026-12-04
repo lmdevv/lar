@@ -21,9 +21,12 @@ Decide these first. Every later step uses them.
 | Public URL      | `http://localhost:8099`                                  | The address browsers, phones, and the CLI open                       |
 | Data folder     | Compose: the project's volumes; NixOS: `/var/lib/media`  | Not used by another install                                          |
 | Library folders | `/srv/media/movies`, `/srv/media/tv`, `/srv/media/music` | Readable by the service user; Lar never writes them                  |
+| Guest address   | None, or `https://nas.tailnet.ts.net`                    | Optional; a host of its own for guest links alone                    |
 
 The public URL must be exactly what people type, with the port: the media service builds every
 stream URL on it, and the CLI and the iOS apps reach the database at `<public URL>/convex`.
+The guest address is `MEDIA_GUEST_URL` in Compose's `.env` and `guestUrl` on NixOS. Leave it unset
+for no guest links; [homelab.md](homelab.md#guest-links-over-tailscale-funnel) sets one up.
 
 ## Docker Compose
 

@@ -59,12 +59,19 @@ const YOUTUBE_EMBED_ORIGIN = "https://www.youtube-nocookie.com";
  * and WebSockets and to this service, plays media from this service and from `blob:` URLs (MSE),
  * and shows TMDB posters while fixing a match. The only frames it embeds are YouTube trailers, from
  * the privacy-enhanced `youtube-nocookie.com` player. Without the public Convex URL the policy
- * allows any HTTP or WebSocket endpoint, which still keeps foreign scripts out.
+ * allows any HTTP or WebSocket endpoint, which still keeps foreign scripts out. On the guest
+ * address (`doors.ts`) the page talks to Convex and this service there, so the policy allows that
+ * origin and its WebSockets too.
  */
 export const contentSecurityPolicy = (
-  config: Pick<MediaConfig.Interface, "mediaBaseUrl" | "convexPublicUrl">,
+  config: Pick<MediaConfig.Interface, "mediaBaseUrl" | "convexPublicUrl" | "guestUrl">,
 ): string => {
   const media = new URL(config.mediaBaseUrl).origin;
+
+  const guest = Option.match(config.guestUrl, {
+    onNone: () => [],
+    onSome: (url) => [url, socketOrigin(new URL(url))],
+  });
 
   const convex = Option.match(config.convexPublicUrl, {
     onNone: () => ["http:", "https:", "ws:", "wss:"],
@@ -75,14 +82,16 @@ export const contentSecurityPolicy = (
     },
   });
 
+  const served = [media, ...Option.toArray(config.guestUrl)].join(" ");
+
   return [
     "default-src 'self'",
     `script-src 'self' ${CAST_SDK_SOURCES}`,
     "style-src 'self' 'unsafe-inline'",
-    `img-src 'self' data: blob: https://image.tmdb.org ${media}`,
-    `media-src 'self' blob: ${media}`,
+    `img-src 'self' data: blob: https://image.tmdb.org ${served}`,
+    `media-src 'self' blob: ${served}`,
     "font-src 'self' data:",
-    `connect-src 'self' ${media} ${convex.join(" ")}`,
+    `connect-src 'self' ${media} ${[...convex, ...guest].join(" ")}`,
     "worker-src 'self' blob:",
     `frame-src ${YOUTUBE_EMBED_ORIGIN}`,
     "object-src 'none'",

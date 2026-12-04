@@ -3,7 +3,7 @@ import { request as nodeRequest } from "node:http";
 
 import { NodeHttpServer, NodeServices } from "@effect/platform-node";
 import { assert, describe, it, layer } from "@effect/vitest";
-import { Context, Effect, Layer, Option } from "effect";
+import { Context, Effect, Layer, Option, Schema } from "effect";
 import {
   FetchHttpClient,
   HttpClient,
@@ -14,6 +14,7 @@ import {
   HttpServerResponse,
 } from "effect/http";
 
+import * as MediaConfig from "../media-config.ts";
 import { testConfigLayer } from "../testing/test-config.ts";
 import * as Hardening from "./hardening.ts";
 
@@ -115,6 +116,7 @@ describe("hardening", () => {
     const policy = Hardening.contentSecurityPolicy({
       mediaBaseUrl: "http://nas:4300",
       convexPublicUrl: Option.some("https://convex.example/"),
+      guestUrl: Option.none(),
     });
 
     assert.include(
@@ -132,8 +134,27 @@ describe("hardening", () => {
     const open = Hardening.contentSecurityPolicy({
       mediaBaseUrl: "http://nas:4300",
       convexPublicUrl: Option.none(),
+      guestUrl: Option.none(),
     });
 
     assert.include(open, "connect-src 'self' http://nas:4300 http: https: ws: wss:");
+  });
+
+  it("lets the page on the guest address reach Convex and media there", () => {
+    const policy = Hardening.contentSecurityPolicy({
+      mediaBaseUrl: "http://nas:4300",
+      convexPublicUrl: Option.some("http://nas:4300/convex"),
+      guestUrl: Option.some(Schema.decodeSync(MediaConfig.GuestUrl)("https://guests.example/")),
+    });
+
+    assert.include(
+      policy,
+      "connect-src 'self' http://nas:4300 http://nas:4300 ws://nas:4300 https://guests.example wss://guests.example;",
+    );
+    assert.include(policy, "media-src 'self' blob: http://nas:4300 https://guests.example;");
+    assert.include(
+      policy,
+      "img-src 'self' data: blob: https://image.tmdb.org http://nas:4300 https://guests.example;",
+    );
   });
 });

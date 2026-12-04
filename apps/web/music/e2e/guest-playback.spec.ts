@@ -12,6 +12,7 @@ import {
   addHouseholdLibrary,
   createPerson,
   reachableStack,
+  setGuestAddress,
   signIn,
   signInClient,
 } from "./people";
@@ -52,10 +53,8 @@ test.beforeAll(async () => {
   person = await createPerson(stack, "guest-listener-host", "admin");
   host = await signInClient(stack, person);
   policy = await host.core.guests.status();
-  await host.core.guests.configure({
-    enabled: true,
-    address: `http://localhost:${stack.musicPort}`,
-  });
+  await setGuestAddress(stack, `http://localhost:${stack.musicPort}`);
+  await host.core.guests.configure({ enabled: true });
   const albums = await host.music.albums.list({ paginationOpts: { numItems: 100, cursor: null } });
   const found = albums.page.find((row) => row.title === title);
 
@@ -71,7 +70,8 @@ test.beforeAll(async () => {
 
 test.afterAll(async () => {
   if (stack === null) return;
-  await host.core.guests.configure({ enabled: policy.enabled, address: policy.address });
+  await setGuestAddress(stack, policy.address);
+  await host.core.guests.configure({ enabled: policy.enabled });
   await host.dispose();
   await media?.stop();
   await rm(folder, { recursive: true, force: true });
@@ -204,11 +204,7 @@ for (const reason of ["revoked", "turned off", "maker stopped"] as const) {
       await play(page);
 
       if (reason === "revoked") await host.core.guests.links.revoke({ linkId: link.linkId });
-      else if (reason === "turned off")
-        await host.core.guests.configure({
-          enabled: false,
-          address: `http://localhost:${stack?.musicPort}`,
-        });
+      else if (reason === "turned off") await host.core.guests.configure({ enabled: false });
       else {
         const me = await maker.core.auth.sessions.current();
 
@@ -219,11 +215,7 @@ for (const reason of ["revoked", "turned off", "maker stopped"] as const) {
       await expect.poll(() => audioSeconds(page)).toBe(0);
       await expect(page.getByRole("region", { name: "Player" })).toHaveCount(0);
     } finally {
-      if (reason === "turned off")
-        await host.core.guests.configure({
-          enabled: true,
-          address: `http://localhost:${stack?.musicPort}`,
-        });
+      if (reason === "turned off") await host.core.guests.configure({ enabled: true });
 
       if (maker !== host) await maker.dispose();
     }

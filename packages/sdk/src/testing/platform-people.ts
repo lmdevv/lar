@@ -81,6 +81,21 @@ const ensurePlatformOwner = (stack: PlatformStack): Promise<void> => {
   return setUp;
 };
 
+/** Runs the core function at `path` with the admin key, as the server host does. */
+const runAsHost = async (stack: PlatformStack, path: string, args: Schema.Json): Promise<void> => {
+  const response = await fetch(`${stack.url}/api/function`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Convex ${stack.adminKey}` },
+    body: JSON.stringify({ path, args, format: "json" }),
+  });
+
+  const answer = decodeAdminAnswer(await response.text());
+
+  if (answer.status !== "success") {
+    throw new Error(`${path} failed: ${answer.errorMessage ?? String(response.status)}`);
+  }
+};
+
 /**
  * Creates a platform user with the admin key, as the server host does, and returns their
  * credentials. The core refuses users before its owner exists, so this sets one up first.
@@ -93,24 +108,13 @@ export const createPlatformPerson = async (
   const person = newPlatformPerson(label);
 
   await ensurePlatformOwner(stack);
-
-  const response = await fetch(`${stack.url}/api/function`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: `Convex ${stack.adminKey}` },
-    body: JSON.stringify({
-      path: "core/accounts/host:createUser",
-      args: { ...person, role },
-      format: "json",
-    }),
-  });
-
-  const answer = decodeAdminAnswer(await response.text());
-
-  if (answer.status !== "success") {
-    throw new Error(
-      `Creating ${person.username} failed: ${answer.errorMessage ?? response.status}`,
-    );
-  }
+  await runAsHost(stack, "core/accounts/host:createUser", { ...person, role });
 
   return person;
 };
+
+/** Stores `address` as the install's guest address, as an install's start does (ADR 0007). */
+export const setPlatformGuestAddress = (
+  stack: PlatformStack,
+  address: string | null,
+): Promise<void> => runAsHost(stack, "core/guests/access:setAddress", { address });

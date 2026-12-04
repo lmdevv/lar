@@ -2,4 +2,9 @@
 set -e
 install -d -m 700 -o caddy -g caddy /run/caddy
 export HOME=/run/caddy XDG_CONFIG_HOME=/run/caddy/config XDG_DATA_HOME=/run/caddy/data
+# The guest address's host, where the Caddyfile serves guest links and nothing else (ADR 0007).
+if [ -n "${MEDIA_GUEST_URL:-}" ]; then
+  MEDIA_GUEST_HOST="$(node -e 'process.stdout.write(new URL(process.argv[1]).hostname)' "$MEDIA_GUEST_URL")"
+  export MEDIA_GUEST_HOST
+fi
 exec s6-setuidgid caddy caddy run --config /etc/caddy/Caddyfile --adapter caddyfile

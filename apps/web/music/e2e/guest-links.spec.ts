@@ -7,6 +7,7 @@ import {
   addHouseholdLibrary,
   createPerson,
   reachableStack,
+  setGuestAddress,
   signIn,
   signInClient,
 } from "./people";
@@ -58,7 +59,8 @@ test.describe("guest links", () => {
     const memberContext = await browser.newContext();
 
     try {
-      await platform.core.guests.configure({ enabled: true, address: guestAddress });
+      await setGuestAddress(stack, guestAddress);
+      await platform.core.guests.configure({ enabled: true });
 
       const albums = await platform.music.albums.list({
         paginationOpts: { numItems: 100, cursor: null },
@@ -133,10 +135,8 @@ test.describe("guest links", () => {
         ),
       ).toBe(true);
     } finally {
-      await platform.core.guests.configure({
-        enabled: originalPolicy.enabled,
-        address: originalPolicy.address,
-      });
+      await setGuestAddress(stack, originalPolicy.address);
+      await platform.core.guests.configure({ enabled: originalPolicy.enabled });
       await memberContext.close();
       await platform.dispose();
     }
@@ -150,10 +150,8 @@ test.describe("guest links", () => {
     const originalPolicy = await platform.core.guests.status();
 
     try {
-      await platform.core.guests.configure({
-        enabled: true,
-        address: "http://guests.example.test",
-      });
+      await setGuestAddress(stack, "http://guests.example.test");
+      await platform.core.guests.configure({ enabled: true });
 
       const albums = await platform.music.albums.list({
         paginationOpts: { numItems: 100, cursor: null },
@@ -222,18 +220,13 @@ test.describe("guest links", () => {
       await expect(dialog.getByRole("region", { name: "Your guest links" })).toContainText(
         "revoked",
       );
-      await platform.core.guests.configure({ enabled: false, address: originalPolicy.address });
+      await platform.core.guests.configure({ enabled: false });
       await expect(dialog).toHaveCount(0);
-      await platform.core.guests.configure({
-        enabled: true,
-        address: "http://guests.example.test",
-      });
+      await platform.core.guests.configure({ enabled: true });
       await expect(dialog).toHaveCount(0);
     } finally {
-      await platform.core.guests.configure({
-        enabled: originalPolicy.enabled,
-        address: originalPolicy.address,
-      });
+      await setGuestAddress(stack, originalPolicy.address);
+      await platform.core.guests.configure({ enabled: originalPolicy.enabled });
       await platform.dispose();
     }
   });

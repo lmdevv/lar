@@ -38,7 +38,10 @@ that argument.
 - One household, self-hosted on a LAN or a tailnet. The Compose install publishes its one port on
   `127.0.0.1` unless `MEDIA_BIND` says otherwise, and the NixOS module listens on `listenAddress`;
   a media service started directly without `HOST` listens on every interface. No port may face
-  the internet (`docs/operations.md`).
+  the internet (`docs/operations.md`), except through the guest door below.
+- The guest door: an install with a guest address (`MEDIA_GUEST_URL`) may put it on the internet,
+  as through Tailscale Funnel. Anyone can reach that address, so it serves guest links only (see
+  "The guest door").
 - Attackers considered: a stranger who can reach the ports, a signed-in member probing for more
   than their account allows, a child on a shared device trying to leave a restricted account, a
   leaked or over-scoped API key, a hostile Jellyfin or Plex server during migration, crafted files
@@ -46,6 +49,30 @@ that argument.
   telemetry, a backup, or the web bundle.
 - Out of scope: a compromised host or Docker daemon, anyone holding the Convex admin key (it is
   root for the data), and network attackers between devices (plain HTTP; use a tailnet).
+
+## The guest door (2026-12-04)
+
+The guest address faces the internet, so it carries only what a guest's browser opens from a link
+(ADR 0007, "The guest address as its own door").
+
+- **Routes.** Caddy serves the guest door to requests for the guest address's host and to every
+  request Tailscale Funnel brings, whatever host it names, since Funnel passes a client's `Host`
+  on unchecked; it tells its requests apart with `Tailscale-Funnel-Request`, which it sets and
+  strips from clients. There Caddy routes only the guest pages, the sign-in route, the playback
+  routes, the byte routes, and Convex's sync WebSocket with `/api/query`, `/api/mutation`, and
+  `/api/action`; every household page, the admin pages, the other `/api` routes, and Convex's admin,
+  dashboard, deploy, and export routes answer 404. With no guest address, Funnel's requests all
+  answer 404.
+- **Sign-in.** The sign-in boundary refuses every provider but `guest` at the guest door with
+  `forbidden` before it signs a pass, so no password, API key, invite, reset, device code, or tile
+  proof can be tried from the internet. Each try still takes from the address's `signIn` budget.
+- **What stays reachable.** Convex's public functions answer there as on the household's address,
+  each checking its caller's session and scope (ADR 0009). A household session token used from the
+  internet works as it does anywhere; tokens are bearer credentials, so a stolen one is as good on
+  either door. Guests themselves hold only `movies:play` and `music:play` (ADR 0007).
+- **Evidence.** `scripts/stack-e2e.sh` checks the image's guest door: its pages, its 404s, a
+  password sign-in refused there, and Funnel's header on the household's host.
+  `apps/media/src/http/doors.test.ts` and `sign-in-boundary.test.ts` test the media service's side.
 
 ## Findings and fixes
 

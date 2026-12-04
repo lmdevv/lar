@@ -23,6 +23,8 @@ services:
     stop_grace_period: 30s
     environment:
       MEDIA_BASE_URL: ${MEDIA_BASE_URL:-http://localhost:8080}
+      # The public address that serves guest links and nothing else; none by default.
+      MEDIA_GUEST_URL: ${MEDIA_GUEST_URL:-}
       # User and group the media service runs as; they must be able to read the library.
       PUID: ${PUID:-1000}
       PGID: ${PGID:-1000}

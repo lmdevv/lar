@@ -14,6 +14,7 @@ import * as PlaybackNegotiator from "../playback/playback-negotiator.ts";
 import * as PlaybackToken from "../playback/playback-grants.ts";
 import * as StreamSessions from "../playback/stream-sessions.ts";
 import { RELEASE } from "../release.ts";
+import { doorOf } from "./doors.ts";
 import { retryAfter } from "./rate-limit.ts";
 
 /**
@@ -41,8 +42,9 @@ const playbackHandlers = HttpApiBuilder.group(
     const diagnostics = yield* ClientDiagnostics.Service;
 
     return handlers.handleAll({
-      negotiate: ({ payload }) => negotiator.negotiate(payload),
-      seek: Effect.fn("Api.seek")(function* ({ payload }) {
+      negotiate: ({ payload, request }) =>
+        negotiator.negotiate(payload, doorOf(request.headers["host"], config).baseUrl),
+      seek: Effect.fn("Api.seek")(function* ({ payload, request }) {
         yield* fromSender(payload.token);
         const grant = yield* verifier.verify(payload.token, PlaybackToken.PLAY, payload.streamId);
         const view = yield* sessions.seek(payload.streamId, payload.positionSeconds, grant);
@@ -51,7 +53,7 @@ const playbackHandlers = HttpApiBuilder.group(
           streamId: view.streamId,
           generation: view.generation,
           playlistUrl: verifier.withToken(
-            `${config.mediaBaseUrl}/media/hls/${view.streamId}/${view.generation}/index.m3u8`,
+            `${doorOf(request.headers["host"], config).baseUrl}/media/hls/${view.streamId}/${view.generation}/index.m3u8`,
             payload.token,
           ),
           mode: view.mode,
@@ -90,9 +92,11 @@ const downloadHandlers = HttpApiBuilder.group(
   "downloads",
   Effect.fn(function* (handlers) {
     const downloads = yield* Downloads.Service;
+    const config = yield* MediaConfig.Service;
 
     return handlers.handleAll({
-      prepare: ({ payload }) => downloads.prepare(payload),
+      prepare: ({ payload, request }) =>
+        downloads.prepare(payload, doorOf(request.headers["host"], config).baseUrl),
     });
   }),
 );
@@ -117,18 +121,25 @@ const systemHandlers = HttpApiBuilder.group(
           backend: yield* backend.status,
         };
       }),
-      clientConfig: () =>
-        Effect.succeed({
+      clientConfig: ({ request }) => {
+        const door = doorOf(request.headers["host"], config);
+
+        // The guest door is the install's Caddy, which serves the core at `/convex` there too.
+        const convexUrl =
+          door.kind === "guest" ? Option.some(`${door.baseUrl}/convex`) : config.convexPublicUrl;
+
+        return Effect.succeed({
           release: RELEASE,
-          ...Option.match(config.convexPublicUrl, {
+          ...Option.match(convexUrl, {
             onNone: () => ({}),
             onSome: (url) => ({ convexUrl: url }),
           }),
           ...Option.match(config.webDistDir, {
             onNone: () => ({}),
-            onSome: () => ({ moviesUrl: `${config.mediaBaseUrl}/movies` }),
+            onSome: () => ({ moviesUrl: `${door.baseUrl}/movies` }),
           }),
-        }),
+        });
+      },
     });
   }),
 );

@@ -32,6 +32,13 @@ if [ -n "${LOG_MAX_MB:-}" ] &&
   exit 1
 fi
 
+# The health check and the image's CLI reach Caddy at 127.0.0.1, which must stay the household's.
+if [ -n "${MEDIA_GUEST_URL:-}" ] &&
+  [ "$(node -e 'process.stdout.write(new URL(process.argv[1]).hostname)' "$MEDIA_GUEST_URL" 2>/dev/null)" = 127.0.0.1 ]; then
+  log "MEDIA_GUEST_URL may not name 127.0.0.1, where the health check and the CLI reach this container; got $MEDIA_GUEST_URL"
+  exit 1
+fi
+
 [ "$(id -g media)" = "$pgid" ] || groupmod --non-unique --gid "$pgid" media
 [ "$(id -u media)" = "$puid" ] || usermod --non-unique --uid "$puid" --gid "$pgid" media
 
@@ -78,6 +85,12 @@ log "deploying the core's functions ($version)"
 convex deploy --yes --codegen disable --typecheck disable
 log "configuring the core deployment"
 (cd /app/platform && node scripts/configure.mjs)
+# Guest links use the install's guest address, MEDIA_GUEST_URL, and no other (ADR 0007). The core
+# refuses one that is not an http or https origin, which stops the start here.
+log "giving the core the guest address (${MEDIA_GUEST_URL:-none})"
+convex run core/guests/access:setAddress \
+  "$(node -e 'process.stdout.write(JSON.stringify({ address: process.argv[1] || null }))' "${MEDIA_GUEST_URL:-}")" \
+  >/dev/null
 printf '%s\n' "$version" >/data/core/version
 rm -f /data/core/upgrade-backup
 
@@ -132,6 +145,7 @@ setting TRANSCODE_DIR /transcode
 setting WEB_DIST_DIR /app/web
 setting LIBRARY_ROOTS "${LIBRARY_ROOTS:-/media}"
 optional_settings=(
+  MEDIA_GUEST_URL
   BACKUP_RETENTION_DAYS
   TMDB
   TMDB_API_KEY

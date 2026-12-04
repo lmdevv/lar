@@ -1,8 +1,10 @@
 import type { FunctionArgs } from "convex/server";
+import { Schema } from "effect";
 
 import type { DomainItem } from "../commands/access";
-import { api } from "../convex/_generated/api";
+import { api, internal } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
+import { runFunction } from "./admin";
 import { sharedAdmin } from "./devices";
 import type { Member } from "./devices";
 import { sessionOf } from "./probe";
@@ -23,14 +25,16 @@ export interface Made {
   readonly code: string;
 }
 
-/** Turns guest links on at `GUEST_ADDRESS`, as the stack's shared admin. */
+/** Stores `address` as the install's guest address, as an install's start does. */
+export const setGuestAddress = (stack: CoreStack, address: string | null): Promise<null> =>
+  runFunction(stack, internal.core.guests.access.setAddress, { address }, Schema.Null);
+
+/** Gives the install `GUEST_ADDRESS` and turns guest links on, as the stack's shared admin. */
 export const guestsOn = async (stack: CoreStack): Promise<Member> => {
   const admin = await sharedAdmin(stack);
 
-  await admin.signedIn.client.mutation(api.core.guests.configure, {
-    enabled: true,
-    address: GUEST_ADDRESS,
-  });
+  await setGuestAddress(stack, GUEST_ADDRESS);
+  await admin.signedIn.client.mutation(api.core.guests.configure, { enabled: true });
 
   return admin;
 };

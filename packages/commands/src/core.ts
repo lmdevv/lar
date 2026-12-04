@@ -1368,7 +1368,8 @@ export const core = [
     result: v.null(),
   }),
   query("core.guests.status", {
-    summary: "Show whether guest links are on, the address they use, and whether you may make them",
+    summary:
+      "Show whether guest links are on, the install's guest address they use, and whether you may make them",
     scope: "account",
     args: {},
     result: v.object({
@@ -1379,10 +1380,10 @@ export const core = [
   }),
   mutation("core.guests.configure", {
     summary:
-      "Turn guest links on or off and set the address they use; turning them off ends every link made so far",
+      "Turn guest links on or off; they need the install's guest address, and turning them off ends every link made so far",
     scope: "admin",
     refusesKeys: true,
-    args: { enabled: v.boolean(), address: v.union(v.string(), v.null()) },
+    args: { enabled: v.boolean() },
     result: v.null(),
   }),
   mutation("core.guests.allow", {

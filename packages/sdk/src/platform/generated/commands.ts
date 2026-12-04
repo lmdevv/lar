@@ -1240,10 +1240,7 @@ const core_guests_allow = mutation({
 const core_guests_configure = mutation({
   name: "core.guests.configure",
   path: "core/guests:configure",
-  args: Schema.Struct({
-    enabled: Schema.Boolean,
-    address: Schema.Union([Schema.String, Schema.Null]),
-  }),
+  args: Schema.Struct({ enabled: Schema.Boolean }),
   result: Schema.Null,
 });
 
@@ -6732,7 +6729,7 @@ export const effectMethods = (method: EffectBuilder) => ({
     guests: {
       /** `core.guests.allow` (mutation, admin, API keys refused): Let a member make guest links, or stop them; stopping signs them out and ends the links they made. */
       allow: method.mutation(core_guests_allow),
-      /** `core.guests.configure` (mutation, admin, API keys refused): Turn guest links on or off and set the address they use; turning them off ends every link made so far. */
+      /** `core.guests.configure` (mutation, admin, API keys refused): Turn guest links on or off; they need the install's guest address, and turning them off ends every link made so far. */
       configure: method.mutation(core_guests_configure),
       /** `core.guests.current` (query, signed-in): Show a guest what their share link names, who shared it, and when it stops working. */
       current: method.query(core_guests_current),
@@ -6746,7 +6743,7 @@ export const effectMethods = (method: EffectBuilder) => ({
         /** `core.guests.links.revoke` (mutation, account): Revoke a guest link, yours or as an admin anyone's; its guests are signed out at once. */
         revoke: method.mutation(core_guests_links_revoke),
       },
-      /** `core.guests.status` (query, account): Show whether guest links are on, the address they use, and whether you may make them. */
+      /** `core.guests.status` (query, account): Show whether guest links are on, the install's guest address they use, and whether you may make them. */
       status: method.query(core_guests_status),
     },
     jobs: {
@@ -7246,7 +7243,7 @@ export const promiseMethods = (method: PromiseBuilder) => ({
     guests: {
       /** `core.guests.allow` (mutation, admin, API keys refused): Let a member make guest links, or stop them; stopping signs them out and ends the links they made. */
       allow: method.mutation(core_guests_allow),
-      /** `core.guests.configure` (mutation, admin, API keys refused): Turn guest links on or off and set the address they use; turning them off ends every link made so far. */
+      /** `core.guests.configure` (mutation, admin, API keys refused): Turn guest links on or off; they need the install's guest address, and turning them off ends every link made so far. */
       configure: method.mutation(core_guests_configure),
       /** `core.guests.current` (query, signed-in): Show a guest what their share link names, who shared it, and when it stops working. */
       current: method.query(core_guests_current),
@@ -7260,7 +7257,7 @@ export const promiseMethods = (method: PromiseBuilder) => ({
         /** `core.guests.links.revoke` (mutation, account): Revoke a guest link, yours or as an admin anyone's; its guests are signed out at once. */
         revoke: method.mutation(core_guests_links_revoke),
       },
-      /** `core.guests.status` (query, account): Show whether guest links are on, the address they use, and whether you may make them. */
+      /** `core.guests.status` (query, account): Show whether guest links are on, the install's guest address they use, and whether you may make them. */
       status: method.query(core_guests_status),
     },
     jobs: {

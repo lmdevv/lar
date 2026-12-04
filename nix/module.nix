@@ -43,6 +43,14 @@ let
   hardware = cfg.hardwareAcceleration != "none";
   ports = cfg.internalPorts;
   publicUrl = lib.removeSuffix "/" cfg.publicUrl;
+  # The guest address's scheme, host, and port, when it is an http or https origin.
+  guestUrlParts =
+    if cfg.guestUrl == null then
+      null
+    else
+      builtins.match "(https?)://([A-Za-z0-9.-]+)(:[0-9]+)?/?" cfg.guestUrl;
+  # The host Caddy serves guest links alone on (ADR 0007).
+  guestHost = lib.toLower (builtins.elemAt guestUrlParts 1);
   coreConvexUrl = "http://127.0.0.1:${toString ports.coreConvex}";
   coreDataDir = "${cfg.dataDir}/core";
   secretsDir = "${coreDataDir}/secrets";
@@ -538,6 +546,11 @@ let
       media_ticket_keys="$(media-core-convex env get MEDIA_TICKET_KEYS)"
       [ -n "$media_ticket_keys" ] || { log "the core deployment has no MEDIA_TICKET_KEYS"; exit 1; }
 
+      # Guest links use guestUrl and no other address (ADR 0007).
+      log "giving the core the guest address (${if cfg.guestUrl == null then "none" else cfg.guestUrl})"
+      media-core-convex run core/guests/access:setAddress \
+        ${lib.escapeShellArg (builtins.toJSON { address = cfg.guestUrl; })} >/dev/null
+
       env_file=/run/media-server/media.env
       install -m 600 -o ${lib.escapeShellArg cfg.user} -g ${lib.escapeShellArg cfg.group} /dev/null "$env_file"
       {
@@ -689,6 +702,18 @@ in
       description = ''
         URL people use for Lar: the account client at its root, movies at `/movies`, music at
         `/music`, and the core's Convex backend (`/convex`) and streams under it.
+      '';
+    };
+
+    guestUrl = lib.mkOption {
+      type = lib.types.nullOr lib.types.str;
+      default = null;
+      example = "https://nas.tailnet.ts.net";
+      description = ''
+        Public address that serves guest links and nothing else, such as the name Tailscale
+        Funnel serves (docs/homelab.md, "Guest links over Tailscale Funnel"): an http or https origin on
+        another host than `publicUrl`. Guest links use it, so an admin can turn them on only once
+        it is set. Every other path of Lar answers 404 there.
       '';
     };
 
@@ -971,6 +996,13 @@ in
     # secrets.
     assertions = [
       {
+        assertion = cfg.guestUrl == null || guestUrlParts != null;
+        message = ''
+          services.media: guestUrl must be an http or https origin with no path, such as
+          https://nas.tailnet.ts.net; got ${toString cfg.guestUrl}
+        '';
+      }
+      {
         assertion = cfg.tmdb.enable || cfg.tmdbApiKeyFile == null;
         message = ''
           services.media: tmdbApiKeyFile is set but tmdb.enable is false, so the key would go
@@ -1058,6 +1090,7 @@ in
         MEDIA_ACCOUNT_DIR = "${cfg.package}/lib/media/account";
         MEDIA_MUSIC_DIR = "${cfg.package}/lib/media/music";
         MEDIA_TRUSTED_PROXIES = lib.concatStringsSep " " cfg.trustedProxies;
+        MEDIA_GUEST_HOST = lib.optionalString (guestUrlParts != null) guestHost;
         HOME = "/run/media-proxy";
         XDG_CONFIG_HOME = "/run/media-proxy/config";
         XDG_DATA_HOME = "/run/media-proxy/data";
@@ -1188,6 +1221,9 @@ in
         FFMPEG_PATH = lib.getExe' cfg.ffmpegPackage "ffmpeg";
         FFPROBE_PATH = lib.getExe' cfg.ffmpegPackage "ffprobe";
         FONTCONFIG_FILE = fontsConf;
+      }
+      // lib.optionalAttrs (cfg.guestUrl != null) {
+        MEDIA_GUEST_URL = cfg.guestUrl;
       }
       // lib.optionalAttrs (cfg.otlpEndpoint != null) {
         OTEL_EXPORTER_OTLP_ENDPOINT = cfg.otlpEndpoint;

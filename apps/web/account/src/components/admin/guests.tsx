@@ -2,7 +2,6 @@ import { usePlatform, usePlatformQuery } from "@lar-media/sdk/react";
 import { Button } from "@lar-media/ui/components/button";
 import { Skeleton } from "@lar-media/ui/components/skeleton";
 import { Switch } from "@lar-media/ui/components/switch";
-import { TextField } from "@lar-media/ui/components/text-field";
 import { Match } from "effect";
 import { useId, useState } from "react";
 import type { ReactNode } from "react";
@@ -13,7 +12,16 @@ import { describeFailure } from "@lar-media/ui/lib/failure";
 import { useActions } from "./action";
 import { usePages } from "@lar-media/ui/lib/pages";
 import type { PageOpts, Paged } from "@lar-media/ui/lib/pages";
-import { Failed, ItemRow, ListSkeleton, Notice, PagedList, Section, formatTime } from "./parts";
+import {
+  Failed,
+  ItemRow,
+  ListSkeleton,
+  Muted,
+  Notice,
+  PagedList,
+  Section,
+  formatTime,
+} from "./parts";
 import type { GuestLink, GuestStatus, GuestVisit } from "./types";
 
 type LinkId = GuestLink["linkId"];
@@ -41,7 +49,7 @@ const DOMAIN_LABELS: Readonly<Record<GuestLink["domain"], string>> = {
   music: "Music",
 };
 
-/** Guests: the switch and address for guest links, and everyone's links with their activity. */
+/** Guests: the switch for guest links and their address, and everyone's links with their activity. */
 export function GuestsScreen() {
   const platform = usePlatform();
   const links = usePages(platform.core.guests.links.list, everyoneLinks);
@@ -86,7 +94,7 @@ function GuestSettingsSkeleton() {
     <Section title="Guest links">
       <Skeleton
         aria-label="Loading guest links"
-        className="h-39 w-full rounded-control md:max-w-120"
+        className="h-32 w-full rounded-control md:max-w-120"
       />
     </Section>
   );
@@ -173,62 +181,47 @@ function SavedGuestSettings() {
   );
 }
 
-/** The guest-link switch and address as the form edits them. */
-export interface GuestDraft {
-  readonly enabled: boolean;
-  readonly address: string;
-}
-
 function GuestSettings({ saved }: { readonly saved: GuestStatus }) {
   const platform = usePlatform();
   const actions = useActions<"save">();
-
-  const [draft, setDraft] = useState<GuestDraft>({
-    enabled: saved.enabled,
-    address: saved.address ?? "",
-  });
+  const [enabled, setEnabled] = useState(saved.enabled);
 
   return (
     <GuestSettingsView
       saved={saved}
-      draft={draft}
+      enabled={enabled}
       saving={actions.running === "save"}
-      onDraft={setDraft}
-      onSave={() => {
-        const address = draft.address.trim();
-
+      onEnabled={setEnabled}
+      onSave={() =>
         void actions.run(
           "save",
-          () =>
-            platform.core.guests.configure({
-              enabled: draft.enabled,
-              address: address === "" ? null : address,
-            }),
-          draft.enabled ? "Guest links are on" : "Guest links are off",
-        );
-      }}
+          () => platform.core.guests.configure({ enabled }),
+          enabled ? "Guest links are on" : "Guest links are off",
+        )
+      }
     />
   );
 }
 
-/** Guest links on or off, and the address their links use. */
+/**
+ * Guest links on or off, and the install's guest address their links use, which only its
+ * `MEDIA_GUEST_URL` sets (ADR 0007).
+ */
 export function GuestSettingsView({
   saved,
-  draft,
+  enabled,
   saving,
-  onDraft,
+  onEnabled,
   onSave,
 }: {
   readonly saved: GuestStatus;
-  readonly draft: GuestDraft;
+  readonly enabled: boolean;
   readonly saving: boolean;
-  readonly onDraft: (draft: GuestDraft) => void;
+  readonly onEnabled: (enabled: boolean) => void;
   readonly onSave: () => void;
 }) {
   const switchId = useId();
-  const address = draft.address.trim();
-  const unchanged = draft.enabled === saved.enabled && address === (saved.address ?? "");
-  const turningOff = saved.enabled && !draft.enabled;
+  const turningOff = saved.enabled && !enabled;
 
   return (
     <Section title="Guest links">
@@ -245,24 +238,24 @@ export function GuestSettingsView({
           </label>
           <Switch
             id={switchId}
-            checked={draft.enabled}
-            onCheckedChange={(enabled) => onDraft({ ...draft, enabled })}
+            checked={enabled}
+            disabled={saved.address === null && !enabled}
+            onCheckedChange={onEnabled}
           />
         </div>
-        <TextField
-          label="Guest address"
-          inputMode="url"
-          placeholder="https://media.example.com"
-          value={draft.address}
-          onChange={(event) => onDraft({ ...draft, address: event.target.value })}
-        />
+        {saved.address === null ? (
+          <Muted>Set MEDIA_GUEST_URL to allow guest links.</Muted>
+        ) : (
+          <div className="flex flex-col gap-1">
+            <span className="font-sans text-label/label text-text-muted">Guest address</span>
+            <output className="truncate font-mono text-label/label text-text select-all">
+              {saved.address}
+            </output>
+          </div>
+        )}
         {turningOff ? <Notice>Every guest link made so far stops working.</Notice> : null}
         <div>
-          <Button
-            type="submit"
-            size="xs"
-            disabled={saving || unchanged || (draft.enabled && address === "")}
-          >
+          <Button type="submit" size="xs" disabled={saving || enabled === saved.enabled}>
             Save
           </Button>
         </div>

@@ -14,7 +14,7 @@ const allowArgs = v.object({ userId: v.id("users"), allowed: v.boolean() });
 
 const allowResult = v.null();
 
-const configureArgs = v.object({ enabled: v.boolean(), address: v.union(v.string(), v.null()) });
+const configureArgs = v.object({ enabled: v.boolean() });
 
 const configureResult = v.null();
 
@@ -72,7 +72,7 @@ export interface Handlers {
     caller: Caller,
   ) => Infer<typeof allowResult> | Promise<Infer<typeof allowResult>>;
 
-  /** `core.guests.configure` (mutation, admin, API keys refused): Turn guest links on or off and set the address they use; turning them off ends every link made so far. */
+  /** `core.guests.configure` (mutation, admin, API keys refused): Turn guest links on or off; they need the install's guest address, and turning them off ends every link made so far. */
   readonly configure: (
     ctx: Omit<MutationCtx, "auth">,
     args: Infer<typeof configureArgs>,
@@ -86,7 +86,7 @@ export interface Handlers {
     caller: Caller,
   ) => Infer<typeof currentResult> | Promise<Infer<typeof currentResult>>;
 
-  /** `core.guests.status` (query, account): Show whether guest links are on, the address they use, and whether you may make them. */
+  /** `core.guests.status` (query, account): Show whether guest links are on, the install's guest address they use, and whether you may make them. */
   readonly status: (
     ctx: Omit<QueryCtx, "auth">,
     args: Record<string, never>,

@@ -130,8 +130,9 @@ The image serves every path from one port.
 signed-out browser to `/` to sign in (ADR 0020). `/music` serves the music client on the same
 session, its player playing the core's queue with tickets (ADR 0020).
 
-Guest links use a configurable guest address. v1 runs on the home network or Tailscale, and
-Tailscale Funnel can open guest links (ADR 0007).
+Guest links open at the install's guest address, `MEDIA_GUEST_URL`, which may face the internet,
+as through Tailscale Funnel. There the same port serves guest links and nothing else: the guest
+pages, a guest's sign-in and playback, and the streams a link names (ADR 0007).
 
 ## Decision records
 

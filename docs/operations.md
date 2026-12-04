@@ -34,12 +34,14 @@ Every start, as root, before the media service runs unprivileged (on NixOS, afte
 4. Configure the deployment with `packages/platform/scripts/configure.ts`: Convex Auth's JWT keys
    and the ticket key ring, `MEDIA_TICKET_KEYS`. Existing values are kept, so this is safe to
    repeat.
-5. On the first start, create the media service's service principal and issue its key into
+5. Store the install's guest address, `MEDIA_GUEST_URL` (`guestUrl` on NixOS), in the core with
+   `core/guests/access:setAddress`, or none. Clearing it turns guest links off (ADR 0007).
+6. On the first start, create the media service's service principal and issue its key into
    `core/secrets/media-service-key`, which only root can read. Later starts reuse the file. If
    the file is missing, the start issues a new key to the same principal, and that key's first
    sign-in retires the old one.
-6. Read `MEDIA_TICKET_KEYS` from the core deployment for the media service.
-7. Start the media service with its secrets in `media.env` there (mode 0600, owned by the
+7. Read `MEDIA_TICKET_KEYS` from the core deployment for the media service.
+8. Start the media service with its secrets in `media.env` there (mode 0600, owned by the
    service user). No secret is in the image, the Nix store, a command line, or the web clients.
 
 ## Run Convex CLI commands against the core

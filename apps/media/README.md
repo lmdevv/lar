@@ -58,6 +58,9 @@ Registry `media` commands answer `{ code, message }` like Convex.
 ## Configuration
 
 Required: `MEDIA_BASE_URL`, `DATA_DIR` (`/data/server/media` in the image), `TRANSCODE_DIR`.
+Optional: `MEDIA_GUEST_URL`, the public origin guest links open at (none by default). A request
+that names its host comes in at the guest door: the URLs answered to it start with it, and the
+sign-in route signs only guests in there (`src/http/doors.ts`).
 Optional with defaults: `LIBRARY_ROOTS` (comma list of approved mounts; none approves nothing, so
 every scan is refused), `PORT` (4300), `HOST` (all interfaces), `BACKUP_DIR` (`/data/backups`;
 `/data/core/backups` in the image), `TMDB` (`on` or `off`: metadata and artwork from TMDB), `TMDB_API_KEY` (v3 key or v4 read token

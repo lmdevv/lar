@@ -4,7 +4,7 @@ import { NodeHttpServer, NodeServices } from "@effect/platform-node";
 import { assert, describe, layer } from "@effect/vitest";
 import { addressBudgets } from "@lar-media/contracts/rate-limit";
 import { loadPassKeys, PASS_PARAM, SIGN_IN_PATH } from "@lar-media/contracts/sign-in";
-import { Context, Effect, Layer, Redacted, Schema } from "effect";
+import { Context, Effect, Layer, Option, Redacted, Schema } from "effect";
 import {
   FetchHttpClient,
   HttpClient,
@@ -13,6 +13,8 @@ import {
   HttpServer,
 } from "effect/http";
 
+import * as MediaConfig from "../media-config.ts";
+import { doorOf } from "./doors.ts";
 import * as SignInBoundary from "./sign-in-boundary.ts";
 import * as SignInPasses from "./sign-in-passes.ts";
 
@@ -103,31 +105,51 @@ const fakeCoreLayer = Layer.effect(
 
 class Boundary extends Context.Service<Boundary, { readonly url: string }>()("test/Boundary") {}
 
-const boundaryLayer = Layer.unwrap(
-  Effect.gen(function* () {
-    const core = yield* FakeCore;
+/** The install's addresses. The tests reach the boundary at `127.0.0.1`. */
+type Addresses = Pick<MediaConfig.Interface, "mediaBaseUrl" | "guestUrl">;
 
-    const server = HttpRouter.serve(SignInBoundary.layer({ coreUrl: core.url }), {
-      disableLogger: true,
-      disableListenLog: true,
-    }).pipe(
-      Layer.provide(SignInPasses.layer(Redacted.make(RING))),
-      Layer.provideMerge(NodeHttpServer.layer(createServer, { port: 0, host: "127.0.0.1" })),
-    );
+/** One address, the household's, which the tests reach the boundary at. */
+const householdOnly: Addresses = { mediaBaseUrl: "http://127.0.0.1", guestUrl: Option.none() };
 
-    const boundary = Layer.effect(
-      Boundary,
-      HttpServer.addressFormattedWith((baseUrl) =>
-        Effect.succeed(Boundary.of({ url: `${baseUrl}${SIGN_IN_PATH}` })),
-      ),
-    );
+/** A household address elsewhere, and the guest address the tests reach the boundary at. */
+const atGuestAddress: Addresses = {
+  mediaBaseUrl: "http://localhost",
+  guestUrl: Option.some(Schema.decodeSync(MediaConfig.GuestUrl)("http://127.0.0.1")),
+};
 
-    return boundary.pipe(Layer.provideMerge(server));
-  }).pipe(Effect.orDie),
-).pipe(
-  Layer.provideMerge(fakeCoreLayer),
-  Layer.provideMerge(Layer.mergeAll(NodeServices.layer, FetchHttpClient.layer)),
-);
+const boundaryLayerAt = (addresses: Addresses) =>
+  Layer.unwrap(
+    Effect.gen(function* () {
+      const core = yield* FakeCore;
+
+      const boundary = SignInBoundary.layer({
+        coreUrl: core.url,
+        atGuestDoor: (host) => doorOf(host, addresses).kind === "guest",
+      });
+
+      const server = HttpRouter.serve(boundary, {
+        disableLogger: true,
+        disableListenLog: true,
+      }).pipe(
+        Layer.provide(SignInPasses.layer(Redacted.make(RING))),
+        Layer.provideMerge(NodeHttpServer.layer(createServer, { port: 0, host: "127.0.0.1" })),
+      );
+
+      const found = Layer.effect(
+        Boundary,
+        HttpServer.addressFormattedWith((baseUrl) =>
+          Effect.succeed(Boundary.of({ url: `${baseUrl}${SIGN_IN_PATH}` })),
+        ),
+      );
+
+      return found.pipe(Layer.provideMerge(server));
+    }).pipe(Effect.orDie),
+  ).pipe(
+    Layer.provideMerge(fakeCoreLayer),
+    Layer.provideMerge(Layer.mergeAll(NodeServices.layer, FetchHttpClient.layer)),
+  );
+
+const boundaryLayer = boundaryLayerAt(householdOnly);
 
 let clients = 0;
 
@@ -323,6 +345,41 @@ describe("the sign-in boundary", () => {
     );
   });
 
+  layer(boundaryLayerAt(atGuestAddress), { excludeTestServices: true })((it) => {
+    it.effect(
+      "signs only guests in at the guest door, refusing others before the core sees them",
+      () =>
+        Effect.gen(function* () {
+          const core = yield* FakeCore;
+          const before = core.received.length;
+
+          core.answer.current = () => signedIn;
+
+          for (const [provider, params] of [
+            ["password", { username: "ana", password: secret() }],
+            ["apiKey", { key: secret() }],
+            ["setup", { username: "ana", password: secret() }],
+            ["deviceCode", { deviceCode: "dc_x.y" }],
+          ] as const) {
+            assert.deepStrictEqual(yield* signIn(params, newAddress(), provider), {
+              status: 403,
+              retryAfter: undefined,
+              body: { code: "forbidden", message: "Only guests sign in at this address" },
+            });
+          }
+
+          assert.strictEqual(core.received.length, before);
+
+          const guest = { code: `mg_x.${secret()}`, name: "Sam" };
+          const answered = yield* signIn(guest, newAddress(), "guest");
+
+          assert.strictEqual(answered.status, 200);
+          assert.strictEqual(core.received.length, before + 1);
+          assert.strictEqual(core.received.at(-1)?.args.provider, "guest");
+        }),
+    );
+  });
+
   layer(
     Layer.effect(
       Boundary,
@@ -331,10 +388,13 @@ describe("the sign-in boundary", () => {
       ),
     ).pipe(
       Layer.provideMerge(
-        HttpRouter.serve(SignInBoundary.layer({ coreUrl: "http://127.0.0.1:9" }), {
-          disableLogger: true,
-          disableListenLog: true,
-        }).pipe(
+        HttpRouter.serve(
+          SignInBoundary.layer({ coreUrl: "http://127.0.0.1:9", atGuestDoor: () => false }),
+          {
+            disableLogger: true,
+            disableListenLog: true,
+          },
+        ).pipe(
           Layer.provide(SignInPasses.layer(Redacted.make(RING))),
           Layer.provideMerge(NodeHttpServer.layer(createServer, { port: 0, host: "127.0.0.1" })),
         ),

@@ -45,8 +45,10 @@ type NegotiateError =
 
 /** Negotiates playback. */
 export interface Interface {
+  /** Negotiates `request`, answering with URLs under `base`, the address the client reached. */
   readonly negotiate: (
     request: NegotiateRequest,
+    base: string,
   ) => Effect.Effect<NegotiateResponse, NegotiateError>;
 }
 
@@ -154,6 +156,7 @@ const make = Effect.gen(function* () {
 
   const negotiate = Effect.fn("PlaybackNegotiator.negotiate")(function* (
     request: NegotiateRequest,
+    base: string,
   ) {
     const grant = yield* verifier.verify(request.token, PlaybackToken.PLAY);
 
@@ -285,8 +288,6 @@ const make = Effect.gen(function* () {
       request.startSeconds ?? 0,
       Math.max(0, file.probe.durationSeconds - 1),
     );
-
-    const base = config.mediaBaseUrl;
 
     const subtitles = subtitleViews(file, base, request.token, verifier.withToken);
 

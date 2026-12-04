@@ -1,7 +1,8 @@
 # 0007. Build guests into identity and keep v1 on the home network or Tailscale
 
 - Status: Accepted, 2026-11-03. Amended 2026-11-07 with the phase 3 review fixes, and 2026-11-11
-  with the sign-in boundary, and 2026-11-18 with live checks on refresh.
+  with the sign-in boundary, and 2026-11-18 with live checks on refresh, and 2026-12-04 with the
+  guest address as its own door.
 - Decisions: D20, D21, D45
 
 ## Context
@@ -356,3 +357,61 @@ spent the nonce in a mutation of its own, one more commit per sign-in, about 12 
   better than the server can.
 - **A switch that turns the refusal off for tests.** The development stack runs the boundary, so
   no suite needs one.
+
+## The guest address as its own door (amended 2026-12-04)
+
+Guest links open on a public address, such as a Tailscale Funnel name, while the household keeps
+its private one. The public address serves guest links and nothing else. This replaces the admin's
+guest address in "Who may make links": the address is the install's.
+
+### The address comes from the install
+
+- `MEDIA_GUEST_URL` (NixOS `guestUrl`) is the guest address, an http or https origin with no
+  default (`guestOrigin` in `@lar-media/contracts/guest-address`). Every start of the image (init) and
+  of the NixOS module (setup) stores it with the internal mutation `core/guests/access:setAddress`
+  and the admin key, null when the install has none. Storing the address already stored writes
+  nothing. Clearing it turns guest links off and moves the epoch on, which ends every link made so
+  far, as turning them off does.
+- `core.guests.configure` takes `{ enabled }` alone. It refuses to turn links on with `conflict`
+  while the install has no guest address. The admin page shows the address read-only, with the
+  setting to set when there is none.
+
+### Two doors, one Caddy
+
+- Both addresses reach the install's one Caddy port. Caddy serves the guest door to requests for
+  the guest address's host and to every request Tailscale Funnel brings, whatever host it names:
+  Funnel picks its site by the TLS name and passes the `Host` header on as the client wrote it, but
+  it sets `Tailscale-Funnel-Request` on its requests and drops a client's own. With no guest
+  address, Funnel's requests answer 404.
+- On the guest door Caddy routes only what a guest's browser opens from a link: the account
+  client's `/guest` page and files, `/movies/guest` and `/music/guest` with their files, the
+  sign-in route, the playback, diagnostics, `client-config`, and health routes, the byte routes
+  (`/media`, `/artwork`, `/music/art`), and the core's sync WebSocket with `/convex/api/query`,
+  `mutation`, and `action`, which refresh and sign-out use. Everything else answers 404, Convex's
+  admin, dashboard, and deploy routes included. It passes the guest host on as `Host`.
+- The media service tells the doors apart by `Host` (`apps/media/src/http/doors.ts`): the guest
+  door is a request for the guest address's host, when that host is not `MEDIA_BASE_URL`'s. Every
+  absolute URL it answers starts with the door's address: negotiated streams and subtitles, a
+  seek's playlist, prepared downloads, and `client-config`'s `convexUrl` and `moviesUrl`. The movies
+  client's content security policy allows both addresses.
+- The sign-in boundary signs only guests in at the guest door. Any other provider answers `403`
+  with `forbidden` before a pass is signed, so the core never sees a password, key, or device code
+  sent to the public address. The try still counts against that address's budget.
+- The web clients reach the core at `/convex` on their own page's address (ADR 0027, amended
+  2026-12-04), so one build serves both doors.
+
+### Edge cases settled
+
+- A guest address on the household's host makes no guest door: every request is the household's.
+- In the image the guest address may not name `127.0.0.1`, where its health check and CLI reach
+  Caddy; init refuses to start with one.
+- Funnel's bandwidth limit applies to guest streams; `docs/homelab.md` says so.
+
+### Rejected
+
+- **A second Caddy port for the guest door.** Anything reaching it would be a guest, whatever its
+  host, but the image would publish two ports, against ADR 0015's one port.
+- **The `Host` header alone.** Funnel passes on whatever host a client writes, so a request through
+  Funnel naming the household's host would reach every household page.
+- **An address an admin edits.** Caddy and the media service read the guest address at start, so
+  an address edited in the core could name a host that neither serves as the guest door.

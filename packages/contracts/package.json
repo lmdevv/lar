@@ -24,6 +24,7 @@
     "./ticket-vectors": "./src/ticket-vectors.ts",
     "./rate-limit": "./src/rate-limit.ts",
     "./sign-in": "./src/sign-in.ts",
+    "./guest-address": "./src/guest-address.ts",
     "./command": "./src/command.ts",
     "./media-commands": "./src/media-commands.ts",
     "./media-api": "./src/media-api.ts",

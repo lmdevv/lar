@@ -1,8 +1,9 @@
 import { Brand } from "effect";
 import { describe, expect, it } from "vitest";
 
+import { renderToStaticMarkup } from "react-dom/server";
+
 import { ActivityView, GuestSettingsView, GuestsView } from "./guests";
-import type { GuestDraft } from "./guests";
 import type { Paged } from "@lar-media/ui/lib/pages";
 import { disabledButton, loaded, noop, textOf } from "./testing";
 import type { GuestLink, GuestStatus, GuestVisit } from "./types";
@@ -44,9 +45,21 @@ const links = (list: Paged<GuestLink>, expanded: GuestLink["linkId"] | null = nu
 
 const on: GuestStatus = { enabled: true, address: "https://media.example.com", mayShare: true };
 
-const settings = (saved: GuestStatus, draft: GuestDraft) => (
-  <GuestSettingsView saved={saved} draft={draft} saving={false} onDraft={noop} onSave={noop} />
+const settings = (saved: GuestStatus, enabled: boolean) => (
+  <GuestSettingsView
+    saved={saved}
+    enabled={enabled}
+    saving={false}
+    onEnabled={noop}
+    onSave={noop}
+  />
 );
+
+/** Whether the view draws its switch disabled. */
+const disabledSwitch = (node: Parameters<typeof renderToStaticMarkup>[0]): boolean =>
+  /<[^>]*role="switch"[^>]*>/u
+    .exec(renderToStaticMarkup(node))?.[0]
+    .includes('aria-disabled="true"') ?? false;
 
 describe("GuestsView", () => {
   it("says when nobody has made a link", () => {
@@ -69,23 +82,23 @@ describe("GuestsView", () => {
 });
 
 describe("GuestSettingsView", () => {
-  it("saves only a change, and needs an address to turn links on", () => {
-    expect(disabledButton(settings(on, { enabled: true, address: on.address ?? "" }), "Save")).toBe(
-      true,
-    );
+  it("shows the install's guest address, and saves only a change of the switch", () => {
+    expect(textOf(settings(on, true))).toContain("Guest address https://media.example.com");
+    expect(disabledButton(settings(on, true), "Save")).toBe(true);
+    expect(disabledButton(settings(on, false), "Save")).toBe(false);
+    expect(disabledSwitch(settings(on, true))).toBe(false);
+  });
 
-    const off: GuestStatus = { enabled: false, address: null, mayShare: true };
+  it("keeps links off without a guest address, and says which setting gives one", () => {
+    const unset: GuestStatus = { enabled: false, address: null, mayShare: false };
 
-    expect(disabledButton(settings(off, { enabled: true, address: "" }), "Save")).toBe(true);
-    expect(
-      disabledButton(settings(off, { enabled: true, address: "https://x.test" }), "Save"),
-    ).toBe(false);
+    expect(textOf(settings(unset, false))).toContain("Set MEDIA_GUEST_URL to allow guest links.");
+    expect(textOf(settings(unset, false))).not.toContain("Guest address");
+    expect(disabledSwitch(settings(unset, false))).toBe(true);
   });
 
   it("warns that turning links off ends every link", () => {
-    expect(textOf(settings(on, { enabled: false, address: on.address ?? "" }))).toContain(
-      "Every guest link made so far stops working.",
-    );
+    expect(textOf(settings(on, false))).toContain("Every guest link made so far stops working.");
   });
 });
 

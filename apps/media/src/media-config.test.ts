@@ -26,6 +26,11 @@ const decode = (env: Readonly<Record<string, string>>) =>
     Effect.exit,
   );
 
+const guestUrl = (env: Readonly<Record<string, string>>) =>
+  decode(env).pipe(
+    Effect.map(Exit.map((config) => Option.map(config.guestUrl, (url): string => url))),
+  );
+
 const tmdbKey = (env: Readonly<Record<string, string>>) =>
   decode(env).pipe(Effect.map(Exit.map((config) => Option.map(config.tmdbApiKey, Redacted.value))));
 
@@ -43,6 +48,28 @@ describe("media configuration", () => {
         Exit.succeed(8 * 1024 * 1024),
       );
     }),
+  );
+
+  it.effect(
+    "reads the guest address as an origin, none when unset, and refuses anything else",
+    () =>
+      Effect.gen(function* () {
+        assert.deepStrictEqual(
+          yield* guestUrl({ MEDIA_GUEST_URL: "https://Guests.Example.ts.net:443/" }),
+          Exit.succeed(Option.some("https://guests.example.ts.net")),
+        );
+        assert.deepStrictEqual(yield* guestUrl({}), Exit.succeed(Option.none()));
+
+        for (const refused of [
+          "guests.example.ts.net",
+          "ftp://guests.example.ts.net",
+          "https://guests.example.ts.net/guest",
+          "https://guests.example.ts.net/?x=1",
+          "https://user:pass@guests.example.ts.net",
+        ]) {
+          assert.isTrue(Exit.isFailure(yield* guestUrl({ MEDIA_GUEST_URL: refused })), refused);
+        }
+      }),
   );
 
   it.effect("reads the core's ticket key ring as a secret, and none when unset", () =>
