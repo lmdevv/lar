@@ -68,6 +68,7 @@ import {
   type Variant,
 } from "./hls-plan.ts";
 import { variantOf } from "./hls-variant.ts";
+import { Part, PartAnswer, type PartRequest } from "./connection-fit.ts";
 import * as KeyframeIndex from "./keyframe-index.ts";
 import * as EncoderSlots from "./encoder-slots.ts";
 import { AudioPlan, modeOf, type PlaybackPlan, replan, VideoPlan } from "./playback-decision.ts";
@@ -142,6 +143,15 @@ interface MovedStream extends StreamView {
   readonly mode: Exclude<PlaybackMode, "direct">;
   readonly video: DeliveredVideo;
   readonly transcode: TranscodeSummary;
+}
+
+/** The stream of a playback session that a negotiation of the session would replace. */
+interface OpenStream {
+  /** What the stream does with the video now. */
+  readonly video: VideoPlan;
+  readonly audio: AudioPlan;
+  /** Its latest init and segment requests, oldest first. */
+  readonly requests: ReadonlyArray<PartRequest>;
 }
 
 interface ServedPart {
@@ -226,6 +236,12 @@ export interface Interface {
     streamId: StreamId,
     grant: PlaybackGrant,
   ) => Effect.Effect<void, StreamNotFound | StreamAccessDenied>;
+  /**
+   * The stream `grant`'s session has open of its file, which a negotiation would replace: what it
+   * sends and its latest init and segment requests. None when the session has no stream of the
+   * file open, as while it plays the file directly.
+   */
+  readonly openStream: (grant: PlaybackGrant) => Effect.Effect<Option.Option<OpenStream>>;
   /** Number of streams whose encoder runs; a released stream waiting for its player is not one. */
   readonly activeCount: Effect.Effect<number>;
   /** Runs whose ffmpeg has not exited yet, closed streams' included, such as a stuck one's. */
@@ -248,6 +264,9 @@ export const PollInterval = Context.Reference<Duration.Duration>(
 );
 
 const SEGMENT_WAIT = Duration.seconds(30);
+
+/** How many of a stream's latest init and segment requests it keeps (`Session.requests`). */
+const LOGGED_REQUESTS = 16;
 
 const START_WAIT = Duration.seconds(20);
 
@@ -431,6 +450,11 @@ interface Session extends Lifecycle {
   readonly use: Ref.Ref<Admission>;
   readonly liveness: Ref.Ref<StreamLiveness.Liveness>;
   readonly requested: Ref.Ref<number>;
+  /**
+   * The latest `LOGGED_REQUESTS` init and segment requests, oldest first, with when each arrived
+   * and how it was answered, which a negotiation on Auto reads when the player stood still.
+   */
+  readonly requests: Ref.Ref<ReadonlyArray<PartRequest>>;
   readonly served: Ref.Ref<boolean>;
   readonly runFolders: Ref.Ref<number>;
 }
@@ -2252,6 +2276,7 @@ const make = Effect.gen(function* () {
       }),
       liveness: yield* Ref.make<StreamLiveness.Liveness>(StreamLiveness.Liveness.Unknown()),
       requested: yield* Ref.make(0),
+      requests: yield* Ref.make<ReadonlyArray<PartRequest>>([]),
       served: yield* Ref.make(false),
       runFolders: yield* Ref.make(0),
     };
@@ -2410,36 +2435,83 @@ const make = Effect.gen(function* () {
     );
   });
 
+  /**
+   * Runs `answer`, a request for `part` of `session`, logging when it arrived and how it was
+   * answered: when its bytes began to go out, `bytesOf` its result, or when it ended without them.
+   */
+  const logged = <A, E, R>(
+    session: Session,
+    part: Part,
+    bytesOf: (answered: A) => number,
+    answer: Effect.Effect<A, E, R>,
+  ) =>
+    Effect.gen(function* () {
+      const request: PartRequest = {
+        part,
+        arrivedAt: yield* Clock.currentTimeMillis,
+        answer: PartAnswer.Waiting(),
+      };
+
+      yield* Ref.update(session.requests, (latest) => [
+        ...latest.slice(1 - LOGGED_REQUESTS),
+        request,
+      ]);
+
+      const answered = (at: number, exit: Exit.Exit<A, E>): PartRequest => ({
+        ...request,
+        answer: Exit.isSuccess(exit)
+          ? PartAnswer.Sent({ at, bytes: bytesOf(exit.value) })
+          : PartAnswer.Failed({ at }),
+      });
+
+      return yield* answer.pipe(
+        Effect.onExit((exit) =>
+          Clock.currentTimeMillis.pipe(
+            Effect.flatMap((at) =>
+              Ref.update(session.requests, (latest) =>
+                latest.map((entry) => (entry === request ? answered(at, exit) : entry)),
+              ),
+            ),
+          ),
+        ),
+      );
+    });
+
   const init = Effect.fn("StreamSessions.init")(function* (
     streamId: StreamId,
     generation: number,
     grant: PlaybackGrant,
   ) {
     return yield* using(streamId, grant, noSegment, (session) =>
-      Effect.gen(function* () {
-        const bytes = yield* InitSource.$match(yield* initSource(session, generation), {
-          Kept: ({ kept }) => readKept(kept),
-          Run: ({ run }) =>
-            awaitSegment(session, run, run.startSegment, SEGMENT_WAIT).pipe(
-              Effect.andThen(
-                readerOf(
-                  run,
-                  Effect.option(
-                    fs
-                      .readFile(path.join(run.directory, "init.mp4"))
-                      .pipe(Effect.map(withoutEmptySampleDependencies)),
+      logged(
+        session,
+        Part.Init(),
+        (bytes) => bytes.byteLength,
+        Effect.gen(function* () {
+          const bytes = yield* InitSource.$match(yield* initSource(session, generation), {
+            Kept: ({ kept }) => readKept(kept),
+            Run: ({ run }) =>
+              awaitSegment(session, run, run.startSegment, SEGMENT_WAIT).pipe(
+                Effect.andThen(
+                  readerOf(
+                    run,
+                    Effect.option(
+                      fs
+                        .readFile(path.join(run.directory, "init.mp4"))
+                        .pipe(Effect.map(withoutEmptySampleDependencies)),
+                    ),
                   ),
                 ),
+                Effect.map(Option.flatten),
               ),
-              Effect.map(Option.flatten),
-            ),
-        });
+          });
 
-        if (Option.isSome(bytes)) return bytes.value;
-        yield* currentGeneration(session, generation);
+          if (Option.isSome(bytes)) return bytes.value;
+          yield* currentGeneration(session, generation);
 
-        return yield* new SegmentNotReady({ index: -1 });
-      }),
+          return yield* new SegmentNotReady({ index: -1 });
+        }),
+      ),
     );
   });
 
@@ -2502,22 +2574,29 @@ const make = Effect.gen(function* () {
             return yield* new SegmentNotFound({ index });
           }
 
-          yield* currentGeneration(session, generation);
-          yield* Ref.update(session.requested, (furthest) => Math.max(furthest, index));
-          const covering = yield* ensureCovers(session, index);
+          return yield* logged(
+            session,
+            Part.Segment({ index }),
+            (served) => served.sizeBytes,
+            Effect.gen(function* () {
+              yield* currentGeneration(session, generation);
+              yield* Ref.update(session.requested, (furthest) => Math.max(furthest, index));
+              const covering = yield* ensureCovers(session, index);
 
-          if (covering.number !== generation) {
-            return yield* new StreamGenerationGone({
-              streamId,
-              generation,
-              currentGeneration: covering.number,
-            });
-          }
+              if (covering.number !== generation) {
+                return yield* new StreamGenerationGone({
+                  streamId,
+                  generation,
+                  currentGeneration: covering.number,
+                });
+              }
 
-          return yield* serve(
-            covering,
-            index,
-            yield* awaitSegment(session, covering, index, SEGMENT_WAIT),
+              return yield* serve(
+                covering,
+                index,
+                yield* awaitSegment(session, covering, index, SEGMENT_WAIT),
+              );
+            }),
           );
         }),
     );
@@ -2604,6 +2683,22 @@ const make = Effect.gen(function* () {
       })),
     );
 
+  const openStream = (grant: PlaybackGrant) =>
+    Effect.gen(function* () {
+      // `replaceStreams` keeps at most one stream of a session registered.
+      const open = [...(yield* Ref.get(sessions)).values()].find(
+        (session) => session.sessionId === grant.sessionId && session.fileId === grant.fileId,
+      );
+
+      if (open === undefined) return Option.none<OpenStream>();
+
+      return Option.some<OpenStream>({
+        video: yield* Ref.get(open.video),
+        audio: open.audio,
+        requests: yield* Ref.get(open.requests),
+      });
+    });
+
   const expired: Condition = Clock.currentTimeMillis.pipe(
     Effect.map((now) => (use: StreamLiveness.Use) => StreamLiveness.isExpired(use, now)),
   );
@@ -2658,6 +2753,7 @@ const make = Effect.gen(function* () {
     segment,
     seek,
     stop,
+    openStream,
     activeCount: Ref.get(sessions).pipe(
       Effect.flatMap((current) =>
         Effect.filter(current.values(), (session) =>

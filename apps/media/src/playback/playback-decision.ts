@@ -244,7 +244,11 @@ export const outputTargets = (
       ];
 };
 
-const selectAudio = (
+/**
+ * The audio track `index` of `probe`, else its default track, else its first; none for a file
+ * without audio, `missing` when it has no track `index`.
+ */
+export const selectAudio = (
   probe: MediaProbe,
   index: number | undefined,
 ): AudioTrack | undefined | "missing" => {
@@ -336,15 +340,7 @@ export const decideWithin = (
 
   if (probe.durationSeconds <= 0) return PlaybackPlan.Unsupported({ reason: "unknown-duration" });
 
-  const audioCopyable =
-    audio !== undefined && audioOk && HLS_AUDIO_CODECS.has(canonical(audio.codec));
-
-  const audioPlan =
-    audio === undefined
-      ? AudioPlan.None()
-      : audioCopyable
-        ? AudioPlan.Copy({ index: audio.index })
-        : AudioPlan.Aac({ index: audio.index });
+  const audioPlan = hlsAudioPlan(client, audio);
 
   if (copyOk && HLS_VIDEO_CODECS.has(canonical(video.codec)) && options.copyVideo !== false) {
     const copy = VideoPlan.Copy({ dolbyVision: dolbyVisionCopyOf(video, client) });
@@ -367,6 +363,20 @@ export const decideWithin = (
     onFailure: (reason) => PlaybackPlan.Unsupported({ reason }),
   });
 };
+
+/**
+ * What an HLS stream for `client` sends of `audio`: a copy when the client decodes its codec and
+ * HLS carries it, else stereo AAC; nothing for a file without audio.
+ */
+export const hlsAudioPlan = (
+  client: ClientCapabilities,
+  audio: AudioTrack | undefined,
+): AudioPlan =>
+  audio === undefined
+    ? AudioPlan.None()
+    : decodesAudio(client, audio) && HLS_AUDIO_CODECS.has(canonical(audio.codec))
+      ? AudioPlan.Copy({ index: audio.index })
+      : AudioPlan.Aac({ index: audio.index });
 
 /**
  * How a copy of `video` for `client` states its Dolby Vision: its configuration is kept for a
