@@ -410,7 +410,10 @@ function TitleHeading({
         <img
           src={logo}
           alt={title.name}
-          className={cn("object-contain object-left", phone ? "h-14 max-w-70" : "h-30 max-w-140")}
+          className={cn(
+            "object-contain object-left brightness-0 dark:filter-none",
+            phone ? "h-14 max-w-70" : "h-30 max-w-140",
+          )}
         />
       )}
       {title.tagline === null || phone ? null : (
@@ -566,7 +569,7 @@ function DesktopTitleDetail({
   return (
     <div className="flex flex-col">
       <div
-        className="on-media relative isolate flex h-145 flex-col justify-end bg-dark-surface bg-cover bg-center px-16 pb-8"
+        className="relative isolate flex h-145 flex-col justify-end bg-dark-surface bg-cover bg-center px-16 pb-8"
         style={backdrop === undefined ? undefined : { backgroundImage: `url("${backdrop}")` }}
       >
         <div
@@ -711,14 +714,14 @@ function PhoneBackdrop({
 
   return (
     <div
-      className="on-media relative isolate flex h-75 flex-col justify-between bg-dark-surface-raised bg-cover bg-center pt-[max(env(safe-area-inset-top),var(--spacing-12))]"
+      className="relative isolate flex h-75 flex-col justify-between bg-dark-surface-raised bg-cover bg-center pt-[max(env(safe-area-inset-top),var(--spacing-12))]"
       style={backdrop === undefined ? undefined : { backgroundImage: `url("${backdrop}")` }}
     >
       <div
         aria-hidden
         className="absolute inset-0 -z-10 bg-linear-to-b from-dark-bg/50 via-transparent via-30% to-page to-94%"
       />
-      <div className="flex px-4">
+      <div className="on-media flex px-4">
         <button
           type="button"
           aria-label="Back"
