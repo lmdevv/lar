@@ -1,4 +1,6 @@
 import type { PlaybackQuality } from "@lar-media/contracts/media-playback";
+import { Playback } from "@lar-media/sdk/effect";
+import { Option } from "effect";
 
 /** A quality the viewer can choose. */
 export type QualityChoice = "auto" | "1080p" | "720p" | "480p";
@@ -24,6 +26,22 @@ export const QUALITY_OPTIONS: ReadonlyArray<QualityOption> = [
 /** The cap to negotiate with for `choice`; null for Auto. */
 export const qualityCap = (choice: QualityChoice): PlaybackQuality | null =>
   QUALITY_OPTIONS.find((option) => option.id === choice)?.cap ?? null;
+
+/**
+ * What a negotiation at `choice` asks for beside its subtitle. On Auto: no cap, and a report of the
+ * stream it replaces (`replacing`), so the media service fits the stream to the connection. At a
+ * chosen height: its cap and no report, so the service sends the best within it.
+ */
+export const qualityRequest = (
+  choice: QualityChoice,
+  replacing: Playback.Replacing,
+): Pick<Playback.StreamChoices, "quality" | "connection"> => {
+  const cap = qualityCap(choice);
+
+  return cap === null
+    ? { quality: Option.none(), connection: Option.some(Playback.connectionReport(replacing)) }
+    : { quality: Option.some(cap), connection: Option.none() };
+};
 
 /**
  * The next choice below a picture `height` lines tall, for Try Lower Quality after playback was

@@ -1,4 +1,5 @@
 import type { NegotiateResponse } from "@lar-media/contracts/media-playback";
+import { MediaLabels } from "@lar-media/sdk/effect";
 import { Check, ChevronRight, Minus, Play, Plus, RotateCcw } from "lucide-react-native";
 import type { ReactNode } from "react";
 import { FlatList, Pressable, ScrollView, View } from "react-native";
@@ -192,13 +193,16 @@ export function AudioSubtitlesPanel({
   );
 }
 
-/** F03: the quality cap. */
+/** F03: the quality cap, with the picture Auto sends once it fitted the stream to the connection. */
 export function QualityPanel({
   quality,
+  stream,
   onQuality,
   onClose,
 }: {
   readonly quality: QualityChoice;
+  /** The stream playing, whose answer on Auto says what Auto chose. */
+  readonly stream: NegotiateResponse | null;
   readonly onQuality: (quality: QualityChoice) => void;
   readonly onClose: () => void;
 }) {
@@ -208,7 +212,11 @@ export function QualityPanel({
         {QUALITY_OPTIONS.map((option) => (
           <DetailRow
             key={option.id}
-            label={option.label}
+            label={
+              option.id === "auto" && quality === "auto"
+                ? MediaLabels.autoQualityLabel(stream)
+                : option.label
+            }
             detail={option.id === quality ? "Selected" : option.rate}
             selected={option.id === quality}
             onPress={() => onQuality(option.id)}
