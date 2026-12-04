@@ -68,12 +68,32 @@
 		Cross-Origin-Opener-Policy same-origin
 		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
 	}
-	@assets path /assets/*
-	header @assets Cache-Control "public, max-age=31536000, immutable"
-	@pages not path /assets/*
-	header @pages Cache-Control "no-cache"
-	try_files {path} /index.html
-	file_server
+	# Only a file that exists is immutable, as the media service serves movies
+	# (apps/media/src/http/web-app.ts). A missing path with an extension, such as a chunk the build
+	# before an update named, answers 404 rather than the page: a tab left open across an update
+	# then reloads, and no browser keeps the page as that script for a year. Any other path is one
+	# of the client's routes and gets the page.
+	@asset {
+		path /assets/*
+		file
+	}
+	@missing {
+		not file
+		path_regexp \.[^/]+$
+	}
+	handle @asset {
+		header Cache-Control "public, max-age=31536000, immutable"
+		file_server
+	}
+	handle @missing {
+		header Cache-Control "no-store"
+		respond 404
+	}
+	handle {
+		header Cache-Control "no-cache"
+		try_files {path} /index.html
+		file_server
+	}
 }
 
 # What a guest's browser opens from a guest link, and nothing more: the account client's /guest
