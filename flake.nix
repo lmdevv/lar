@@ -130,6 +130,7 @@
           inherit (self.packages.${pkgs.stdenv.hostPlatform.system}) cli;
           module = evaluate { };
           module-qsv = evaluate {
+            guestUrl = "https://Guests.tailnet.ts.net/";
             hardwareAcceleration = "qsv";
             openFirewall = true;
             tmdbApiKeyFile = "/run/secrets/tmdb-api-key";
@@ -183,6 +184,10 @@
                 transcodes-inside-library = {
                   settings.transcodeDir = "/srv/media/movies/.transcode";
                   messagePart = "transcodeDir (/srv/media/movies/.transcode) and the library (/srv/media/movies)";
+                };
+                guest-url-with-path = {
+                  settings.guestUrl = "https://guests.tailnet.ts.net/guest";
+                  messagePart = "guestUrl must be an http or https origin";
                 };
                 runtime-inside-library = {
                   settings.libraryDirs = [ "/run" ];

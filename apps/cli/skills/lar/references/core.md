@@ -604,13 +604,13 @@ Let a member make guest links, or stop them; stopping signs them out and ends th
 
 ## `core.guests.configure`
 
-Turn guest links on or off and set the address they use; turning them off ends every link made so far.
+Turn guest links on or off; they need the install's guest address, and turning them off ends every link made so far.
 
 - CLI: `lar admin guests configure`
 - Kind: mutation
 - Scope: admin
 - API keys: refused
-- Arguments: `{ enabled: boolean; address: string | null }`
+- Arguments: `{ enabled: boolean }`
 - Result: `null`
 
 ## `core.guests.current`
@@ -668,7 +668,7 @@ Revoke a guest link, yours or as an admin anyone's; its guests are signed out at
 
 ## `core.guests.status`
 
-Show whether guest links are on, the address they use, and whether you may make them.
+Show whether guest links are on, the install's guest address they use, and whether you may make them.
 
 - CLI: `lar auth guests status`
 - Kind: query

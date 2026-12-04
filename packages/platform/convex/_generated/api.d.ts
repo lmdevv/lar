@@ -44,6 +44,7 @@ import type * as core_downloads from "../core/downloads.js";
 import type * as core_folderClaims from "../core/folderClaims.js";
 import type * as core_folders from "../core/folders.js";
 import type * as core_guests from "../core/guests.js";
+import type * as core_guests_access from "../core/guests/access.js";
 import type * as core_guests_facts from "../core/guests/facts.js";
 import type * as core_guests_links from "../core/guests/links.js";
 import type * as core_guests_model from "../core/guests/model.js";
@@ -219,6 +220,7 @@ declare const fullApi: ApiFromModules<{
   "core/folderClaims": typeof core_folderClaims;
   "core/folders": typeof core_folders;
   "core/guests": typeof core_guests;
+  "core/guests/access": typeof core_guests_access;
   "core/guests/facts": typeof core_guests_facts;
   "core/guests/links": typeof core_guests_links;
   "core/guests/model": typeof core_guests_model;

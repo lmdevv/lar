@@ -88,6 +88,23 @@ export const createPerson = async (
   return person;
 };
 
+/** Stores `address` as the install's guest address, as an install's start does (ADR 0007). */
+export const setGuestAddress = async (stack: StackEnv, address: string | null): Promise<void> => {
+  const path = "core/guests/access:setAddress";
+
+  const response = await fetch(`${stack.platformUrl}/api/function`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Convex ${stack.adminKey}` },
+    body: JSON.stringify({ path, args: { address }, format: "json" }),
+  });
+
+  const answer = Schema.decodeSync(HostAnswer)(await response.text());
+
+  if (answer.status !== "success") {
+    throw new Error(`${path} failed: ${answer.errorMessage ?? String(response.status)}`);
+  }
+};
+
 /** Signs `person` in from Node over its own session, apart from any browser's. */
 export const signInClient = async (stack: StackEnv, person: Person): Promise<PlatformSdk> => {
   const platform = openPlatform(stack);

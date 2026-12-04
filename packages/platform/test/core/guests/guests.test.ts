@@ -14,7 +14,7 @@ import { patchByHand, runFunction } from "../../admin";
 import { member } from "../../devices";
 import { allPages } from "../../pages";
 import type { Member } from "../../devices";
-import { GUEST_ADDRESS, guestsOn, makeLink, openLink } from "../../guests";
+import { GUEST_ADDRESS, guestsOn, makeLink, openLink, setGuestAddress } from "../../guests";
 import {
   movie,
   openTitle,
@@ -114,7 +114,7 @@ const revokeAs = (who: Member, linkId: Id<"shareLinks">) =>
   who.signedIn.client.mutation(api.core.guests.links.revoke, { linkId });
 
 const configureAs = (who: Member, enabled: boolean) =>
-  who.signedIn.client.mutation(api.core.guests.configure, { enabled, address: GUEST_ADDRESS });
+  who.signedIn.client.mutation(api.core.guests.configure, { enabled });
 
 const allowAs = (who: Member, userId: Id<"users">, allowed: boolean) =>
   who.signedIn.client.mutation(api.core.guests.allow, { userId, allowed });
@@ -217,6 +217,41 @@ describe.skipIf(stack === undefined)("guest links", { timeout: 180_000 }, () => 
 
     const after = await makeLink(admin, { kind: "item", item: shared });
 
+    expect((await currentOf(await openLink(stack, after.code, "Kai")))?.name).toBe("Kai");
+  });
+
+  it("takes the guest address from the install alone, and clearing it ends every link", async () => {
+    if (stack === undefined) return;
+    const { admin, shared } = await shelf(stack);
+    const before = await makeLink(admin, { kind: "item", item: shared });
+    const guest = await openLink(stack, before.code, "Sam");
+    const status = () => admin.signedIn.client.query(api.core.guests.status, {});
+
+    await setGuestAddress(stack, `${GUEST_ADDRESS}/`);
+
+    expect(await status()).toEqual({ enabled: true, address: GUEST_ADDRESS, mayShare: true });
+    expect((await currentOf(guest))?.name).toBe("Sam");
+
+    expect(await refusal(setGuestAddress(stack, `${GUEST_ADDRESS}/guest`))).toBe("invalid_args");
+    expect((await status()).address).toBe(GUEST_ADDRESS);
+
+    await setGuestAddress(stack, null);
+
+    try {
+      expect(await status()).toEqual({ enabled: false, address: null, mayShare: false });
+      expect(await refusal(currentOf(guest))).toBe("unauthenticated");
+      expect(await refusal(openLink(stack, before.code, "Kai"))).toBe("expired");
+      expect(await refusal(configureAs(admin, true))).toBe("conflict");
+      expect((await status()).enabled).toBe(false);
+    } finally {
+      await guestsOn(stack);
+    }
+
+    expect(await refusal(openLink(stack, before.code, "Kai"))).toBe("expired");
+
+    const after = await makeLink(admin, { kind: "item", item: shared });
+
+    expect(after.url.startsWith(`${GUEST_ADDRESS}/guest#`)).toBe(true);
     expect((await currentOf(await openLink(stack, after.code, "Kai")))?.name).toBe("Kai");
   });
 

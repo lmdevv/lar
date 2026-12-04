@@ -13,6 +13,7 @@ import {
   addManagedLibrary,
   createPerson,
   reachableStack,
+  setGuestAddress,
   signIn,
   signInClient,
 } from "./people";
@@ -297,10 +298,8 @@ test("a guest link to a song shows every artist it credits, as text", async ({ b
   const guest = await browser.newContext();
 
   try {
-    await host.core.guests.configure({
-      enabled: true,
-      address: `http://localhost:${stack.musicPort}`,
-    });
+    await setGuestAddress(stack, `http://localhost:${stack.musicPort}`);
+    await host.core.guests.configure({ enabled: true });
 
     const link = await host.core.guests.links.create({
       target: { kind: "item", item: { domain: "music", ref: featuredSong } },
@@ -318,7 +317,8 @@ test("a guest link to a song shows every artist it credits, as text", async ({ b
     await expect(page.getByText(`${ANA} & ${CORA}`, { exact: true })).toBeVisible();
     await expect(page.getByRole("link")).toHaveCount(0);
   } finally {
-    await host.core.guests.configure({ enabled: policy.enabled, address: policy.address });
+    await setGuestAddress(stack, policy.address);
+    await host.core.guests.configure({ enabled: policy.enabled });
     await guest.close();
     await host.dispose();
   }

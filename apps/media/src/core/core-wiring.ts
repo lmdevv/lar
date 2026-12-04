@@ -8,6 +8,7 @@ import * as CachePruner from "../cache-pruner.ts";
 import * as AppEvents from "../diagnostics/app-events.ts";
 import * as ClientErrors from "../diagnostics/client-errors.ts";
 import * as DiagnosticsRoutes from "../diagnostics/diagnostics-routes.ts";
+import { doorOf } from "../http/doors.ts";
 import * as HttpServer from "../http/http-server.ts";
 import * as MetadataRoutes from "../http/metadata-routes.ts";
 import * as SignInBoundary from "../http/sign-in-boundary.ts";
@@ -57,11 +58,14 @@ export interface Options {
 
 /**
  * The server's own routes, each checking its caller against the core, and the sign-in boundary
- * at `coreUrl`, which every client signs in through (ADR 0007).
+ * at `coreUrl`, which every client signs in through, and only guests at the guest door (ADR 0007).
  */
-const commandRoutes = (coreUrl: string) =>
+const commandRoutes = (coreUrl: string, config: MediaConfig.Interface) =>
   Layer.mergeAll(
-    SignInBoundary.layer({ coreUrl }),
+    SignInBoundary.layer({
+      coreUrl,
+      atGuestDoor: (host) => doorOf(host, config).kind === "guest",
+    }),
     MetadataRoutes.layer,
     ImportRoutes.layer,
     BackupRoutes.layer,
@@ -140,7 +144,7 @@ export const layer = (options: Options) =>
       });
 
       return Layer.mergeAll(
-        HttpServer.layer(commandRoutes(options.coreUrl)),
+        HttpServer.layer(commandRoutes(options.coreUrl, config)),
         CoreJobs.layer(jobs(options.serviceKey)),
         CoreTrickplay.sweepLayer,
         CoreStatus.layer,

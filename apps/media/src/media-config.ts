@@ -1,5 +1,6 @@
 import { isAbsolute, resolve } from "node:path";
 
+import { guestOrigin } from "@lar-media/contracts/guest-address";
 import { DEFAULT_TRICKPLAY_INTERVAL_SECONDS } from "@lar-media/contracts/trickplay";
 import {
   Config,
@@ -11,6 +12,7 @@ import {
   Option,
   Redacted,
   Schema,
+  SchemaTransformation,
 } from "effect";
 
 import { MIN_LOG_BYTES } from "./logging/log-files.ts";
@@ -32,6 +34,27 @@ interface LogSettings {
   readonly maxBytes: number;
 }
 
+/**
+ * The guest address, `MEDIA_GUEST_URL` (ADR 0007): an http or https origin, read as `guestOrigin`
+ * writes it, so `https://Media.example.net/` reads as `https://media.example.net`.
+ */
+export const GuestUrl = Schema.String.pipe(
+  Schema.decodeTo(
+    Schema.String.check(
+      Schema.makeFilter((text: string) => guestOrigin(text) === text, {
+        title: "an http or https origin, with no path, query, fragment, or credentials",
+      }),
+    ).pipe(Schema.brand("GuestUrl")),
+    SchemaTransformation.transform({
+      decode: (text: string) => guestOrigin(text) ?? text,
+      encode: (url: string) => url,
+    }),
+  ),
+);
+
+/** The guest address as an origin. */
+export type GuestUrl = typeof GuestUrl.Type;
+
 /** Typed media service settings. */
 export interface Interface {
   readonly port: number;
@@ -39,6 +62,11 @@ export interface Interface {
   readonly host: Option.Option<string>;
   /** Origin and path prefix clients use to reach this service, without a trailing slash. */
   readonly mediaBaseUrl: string;
+  /**
+   * The public address guest links open at (`MEDIA_GUEST_URL`), or none when the install has
+   * none. A request that names its host comes in at the guest door (`http/doors.ts`).
+   */
+  readonly guestUrl: Option.Option<GuestUrl>;
   /** Absolute, approved library mounts. Scans and playback never leave them. */
   readonly libraryRoots: ReadonlyArray<string>;
   /** Absolute folder for service state, such as the metadata and keyframe caches. */
@@ -165,6 +193,7 @@ export const layer: Layer.Layer<Service, Config.ConfigError> = Layer.effect(
     const port = yield* Config.Port("PORT").pipe(Config.withDefault(4300));
     const host = yield* Config.option(Config.NonEmptyString("HOST"));
     const mediaBaseUrl = yield* Config.URL("MEDIA_BASE_URL");
+    const guestUrl = yield* Config.option(Config.schema(GuestUrl, "MEDIA_GUEST_URL"));
 
     const libraryRoots = yield* Config.Array(Schema.NonEmptyString, "LIBRARY_ROOTS").pipe(
       Config.withDefault([]),
@@ -293,6 +322,7 @@ export const layer: Layer.Layer<Service, Config.ConfigError> = Layer.effect(
       port,
       host,
       mediaBaseUrl: withoutTrailingSlash(mediaBaseUrl),
+      guestUrl,
       libraryRoots: libraryRoots.map(absolute),
       dataDir: absolute(dataDir),
       transcodeDir: absolute(transcodeDir),

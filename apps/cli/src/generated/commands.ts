@@ -1608,13 +1608,10 @@ export const generatedCommands = [
     scope: "admin",
     refusesKeys: true,
     summary:
-      "Turn guest links on or off and set the address they use; turning them off ends every link made so far",
+      "Turn guest links on or off; they need the install's guest address, and turning them off ends every link made so far",
     secrets: [],
     paginated: false,
-    args: Schema.Struct({
-      enabled: Schema.Boolean,
-      address: Schema.Union([Schema.String, Schema.Null]),
-    }),
+    args: Schema.Struct({ enabled: Schema.Boolean }),
     result: Schema.Null,
     method: (platform) => platform.core.guests.configure,
   }),
@@ -1932,7 +1929,8 @@ export const generatedCommands = [
     kind: "query",
     scope: "account",
     refusesKeys: false,
-    summary: "Show whether guest links are on, the address they use, and whether you may make them",
+    summary:
+      "Show whether guest links are on, the install's guest address they use, and whether you may make them",
     secrets: [],
     paginated: false,
     args: Schema.Struct({}),

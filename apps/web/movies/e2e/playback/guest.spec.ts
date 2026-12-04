@@ -9,7 +9,14 @@ import { createLibrary, removeLibrary, titlesByName } from "../stack/libraries";
 import type { LibraryId, TitleId } from "../stack/libraries";
 import { buildMediaService, startMediaService } from "../stack/media-service";
 import type { MediaService } from "../stack/media-service";
-import { NO_STACK, createPerson, reachableStack, signInClient, signIn } from "../stack/people";
+import {
+  NO_STACK,
+  createPerson,
+  reachableStack,
+  setGuestAddress,
+  signInClient,
+  signIn,
+} from "../stack/people";
 import { refuseIdentityOnce, refuseQueryOnce } from "../session/identity";
 import type { Client } from "../stack/people";
 import {
@@ -100,10 +107,8 @@ test.beforeAll(async () => {
   buildMediaService();
   media = await startMediaService(offline(stack), [workspace]);
   host = await signInClient(stack, await createPerson(stack, "guest-host"));
-  await host.platform.core.guests.configure({
-    enabled: true,
-    address: `http://localhost:${stack.moviesPort}`,
-  });
+  await setGuestAddress(stack, `http://localhost:${stack.moviesPort}`);
+  await host.platform.core.guests.configure({ enabled: true });
 
   libraries.push(
     await createLibrary(host.platform, { name: `Together films ${run}`, folders: [films] }),

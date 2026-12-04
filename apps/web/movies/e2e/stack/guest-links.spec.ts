@@ -10,7 +10,15 @@ import { createLibrary, removeLibrary, waitForScan } from "./libraries";
 import type { LibraryId } from "./libraries";
 import { buildMediaService, startMediaService } from "./media-service";
 import type { MediaService } from "./media-service";
-import { NO_STACK, createPerson, moviesPath, reachableStack, signIn, signInClient } from "./people";
+import {
+  NO_STACK,
+  createPerson,
+  moviesPath,
+  reachableStack,
+  setGuestAddress,
+  signIn,
+  signInClient,
+} from "./people";
 import type { Client } from "./people";
 
 test.use({ trace: "off", screenshot: "off", video: "off" });
@@ -90,7 +98,8 @@ test.describe("guest links", () => {
     const { platform } = signedIn();
     const guestAddress = "http://guests.example.test";
     const originalPolicy = await platform.core.guests.status();
-    await platform.core.guests.configure({ enabled: true, address: guestAddress });
+    await setGuestAddress(stack, guestAddress);
+    await platform.core.guests.configure({ enabled: true });
 
     try {
       const titles = await platform.movies.titles.search({ query: "Arrival" });
@@ -184,16 +193,16 @@ test.describe("guest links", () => {
         ),
       ).toBe(true);
     } finally {
-      await platform.core.guests.configure({
-        enabled: originalPolicy.enabled,
-        address: originalPolicy.address,
-      });
+      await setGuestAddress(stack, originalPolicy.address);
+      await platform.core.guests.configure({ enabled: originalPolicy.enabled });
     }
   });
   test("a maker loads past closed links and revokes an older open link", async () => {
+    if (stack === null) return;
     const { platform } = signedIn();
     const originalPolicy = await platform.core.guests.status();
-    await platform.core.guests.configure({ enabled: true, address: "http://guests.example.test" });
+    await setGuestAddress(stack, "http://guests.example.test");
+    await platform.core.guests.configure({ enabled: true });
 
     try {
       const [title] = await platform.movies.titles.search({ query: "Past Lives" });
@@ -235,10 +244,8 @@ test.describe("guest links", () => {
 
       expect(saved.page.find((row) => row.linkId === older.linkId)?.state).toBe("revoked");
     } finally {
-      await platform.core.guests.configure({
-        enabled: originalPolicy.enabled,
-        address: originalPolicy.address,
-      });
+      await setGuestAddress(stack, originalPolicy.address);
+      await platform.core.guests.configure({ enabled: originalPolicy.enabled });
     }
   });
 });

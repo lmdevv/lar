@@ -102,6 +102,7 @@ default. The NixOS options are in brackets.
 | ----------------------------- | ------------------------------------------------------------------------------------------------------ |
 | `MEDIA_LIBRARY`               | Host folder mounted read-only at `/media/library` (`libraryDirs`)                                      |
 | `MEDIA_BASE_URL`              | The one public URL of the web clients, Convex, and streams (`publicUrl`)                               |
+| `MEDIA_GUEST_URL`             | Public address that serves guest links and nothing else, none by default (`guestUrl`)                  |
 | `MEDIA_BIND`                  | Address the port listens on, `127.0.0.1` by default (`listenAddress`)                                  |
 | `MEDIA_PORT`                  | Port of the whole product, 8080 (`port`)                                                               |
 | `MEDIA_TRUSTED_PROXIES`       | CIDRs of proxies in front whose `X-Forwarded-For` names the client, none by default (`trustedProxies`) |

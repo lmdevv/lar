@@ -6,6 +6,9 @@
  *
  * The pass never leaves the server: the client gets back only what `auth:signIn` answered. The
  * body, which holds a password, a key, or a link code, is never logged.
+ *
+ * At the guest door (`doors.ts`), the public guest address, only guests sign in: every other
+ * provider is refused there before a pass is signed, so the core never sees it.
  */
 import { ErrorCode } from "@lar-media/contracts/errors";
 import {
@@ -108,12 +111,17 @@ const fitsBody = (headers: Readonly<Record<string, string | undefined>>): boolea
   );
 };
 
-/** Where the core is, for the route's relay. */
+/** Where the core is, for the route's relay, and which requests came in at the guest door. */
 export interface Options {
   readonly coreUrl: string;
+  /** Whether a request whose `Host` header is `host` came in at the guest door. */
+  readonly atGuestDoor: (host: string | undefined) => boolean;
 }
 
-/** Adds `POST SIGN_IN_PATH`, relaying sign-ins to the core at `options.coreUrl`. */
+/**
+ * Adds `POST SIGN_IN_PATH`, relaying sign-ins to the core at `options.coreUrl`, guests' alone from
+ * the guest door.
+ */
 export const layer = (
   options: Options,
 ): Layer.Layer<never, never, HttpRouter.HttpRouter | HttpClient.HttpClient | Passes> =>
@@ -160,6 +168,15 @@ export const layer = (
         }
 
         const { provider, params } = body.value;
+
+        if (provider !== "guest" && options.atGuestDoor(request.headers["host"])) {
+          yield* Effect.logDebug("SignInBoundary.guestDoor").pipe(
+            Effect.annotateLogs({ provider }),
+          );
+
+          return refusalResponse(403, "forbidden", "Only guests sign in at this address");
+        }
+
         const pass = yield* passes.pass(provider, params, address);
         const answer = yield* relay({ provider, params: { ...params, [PASS_PARAM]: pass } });
 

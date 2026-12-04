@@ -119,6 +119,54 @@ tailscale serve --bg --https=443 http://127.0.0.1:8080
 and set `MEDIA_BASE_URL=https://nas.tailnet.ts.net` (`publicUrl`). Trust that proxy too, as in
 [Trusting a proxy in front](#trusting-a-proxy-in-front).
 
+### Guest links over Tailscale Funnel
+
+Guest links can open on a public address while the household keeps its private one. Lar serves
+that guest address for guest links and nothing else: the guest page, the movies or music guest
+player, and the streams a link names. `/` sends a guest who leaves to the guest page, every other
+path answers 404 there, and only guests sign in (ADR 0007). Anyone with a link plays it from any
+network, with no Tailscale of their own.
+
+The guest address needs a host name of its own, apart from the household's `MEDIA_BASE_URL`. For
+example, the household reaches `https://media.tailnet.ts.net`, a Tailscale Service that only the
+tailnet reaches, and guests reach the host's own name, `https://nas.tailnet.ts.net`, through Funnel.
+
+1. Allow Funnel for the host in the tailnet policy file, with the `funnel` node attribute:
+
+   ```json
+   "nodeAttrs": [{ "target": ["tag:media"], "attr": ["funnel"] }]
+   ```
+
+   Use the host's tag or its owner as the target.
+
+2. Open Lar's port to the internet on the host's name. Funnel serves HTTPS with the tailnet's
+   certificate and passes each request to Lar on loopback:
+
+   ```sh
+   tailscale funnel --bg --https=443 http://127.0.0.1:8080
+   ```
+
+3. Set the guest address to that name and restart Lar: `MEDIA_GUEST_URL=https://nas.tailnet.ts.net`
+   in `.env` for Compose, or `guestUrl = "https://nas.tailnet.ts.net";` on NixOS. In the image it
+   may not name `127.0.0.1`, where the health check and the CLI reach the container.
+
+4. Trust Funnel as a proxy, so each guest gets their own sign-in and request limits, as in
+   [Trusting a proxy in front](#trusting-a-proxy-in-front): `trustedProxies = [ "127.0.0.1/32" ];`
+   on NixOS, `MEDIA_TRUSTED_PROXIES=172.16.0.0/12` for Compose.
+
+5. Turn guest links on in Admin, Guests, which shows the guest address. Links made from then on
+   open at it.
+
+Lar treats every request that comes through Funnel as one for the guest address, whatever host it
+names. Funnel picks its site by the TLS name and passes the `Host` header on as the client wrote
+it, but it marks its requests with `Tailscale-Funnel-Request`, which Lar's Caddy checks, so a
+forged `Host` never reaches the household's pages. With no guest address set, every request
+through Funnel answers 404.
+
+Funnel carries its traffic through Tailscale's own servers, which limit its bandwidth, so a
+high-bitrate movie can stall for a guest where the household's stream plays smoothly. Guest streams
+also have the lowest priority when transcodes are full (ADR 0014).
+
 ### Caddy on your LAN
 
 A reverse proxy with TLS for a LAN name, with Lar bound to `127.0.0.1`. The proxy forwards

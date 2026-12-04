@@ -5,7 +5,11 @@ import { describe, expect, it } from "vitest";
 
 import * as Platform from "../platform/platform";
 import { createPlatform } from "../platform/promise";
-import { createPlatformPerson, stackSignIn } from "../testing/platform-people";
+import {
+  createPlatformPerson,
+  setPlatformGuestAddress,
+  stackSignIn,
+} from "../testing/platform-people";
 import { ownClientFetch } from "../testing/own-client";
 import type { PlatformPerson } from "../testing/platform-people";
 import { findPlatformStack } from "../testing/stack-env";
@@ -123,10 +127,10 @@ describe.skipIf(stack === undefined)("platform.movies on the stack", { timeout: 
 
         if (titleId === undefined) return yield* Effect.die("the shared title was not listed");
 
-        yield* host.core.guests.configure({
-          enabled: true,
-          address: "https://guests.example.ts.net",
-        });
+        yield* Effect.promise(() =>
+          setPlatformGuestAddress(stack, "https://guests.example.ts.net"),
+        );
+        yield* host.core.guests.configure({ enabled: true });
         yield* host.core.guests.allow({ userId, allowed: true });
 
         const target = {

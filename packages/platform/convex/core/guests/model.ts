@@ -1,10 +1,11 @@
+import { guestOrigin } from "@lar-media/contracts/guest-address";
 import { v } from "convex/values";
 import type { Infer } from "convex/values";
 
 import { domainItem } from "../../../commands/access";
 import { contentDomain } from "../../../commands/scopes";
 import type { Doc, Id } from "../../_generated/dataModel";
-import type { DatabaseReader } from "../../_generated/server";
+import type { DatabaseReader, DatabaseWriter } from "../../_generated/server";
 import { fail } from "../lib/errors";
 import { printableWithin } from "../lib/names";
 
@@ -100,7 +101,10 @@ export type LinkDoc = Doc<"shareLinks">;
 export const guestAccessDocument = v.object({
   enabled: v.boolean(),
   epoch: v.number(),
-  /** An origin such as `https://media.tail1234.ts.net`, or null before an admin sets one. */
+  /**
+   * The install's `MEDIA_GUEST_URL`, an origin such as `https://media.tail1234.ts.net`, which
+   * every start writes here (`access.ts`); null when the install has none.
+   */
   address: v.union(v.string(), v.null()),
 });
 
@@ -117,6 +121,36 @@ const OFF: GuestAccess = { enabled: false, epoch: 0, address: null };
 export const guestAccessOf = async (db: DatabaseReader): Promise<GuestAccess> =>
   (await db.query("guestAccess").first()) ?? OFF;
 
+/**
+ * `access` with guest links off. The epoch moves on when they were on, which ends every link made
+ * since, so turning them on again revives none.
+ */
+export const switchedOff = (access: GuestAccess): GuestAccess =>
+  access.enabled ? { ...access, enabled: false, epoch: access.epoch + 1 } : access;
+
+/** Applies `change` to the switch row as it stands, writing only when something changed. */
+export const changeGuestAccess = async (
+  db: DatabaseWriter,
+  change: (access: GuestAccess) => GuestAccess,
+): Promise<void> => {
+  const row = await db.query("guestAccess").first();
+  const current = row ?? OFF;
+  const next = change(current);
+
+  if (
+    next.enabled === current.enabled &&
+    next.epoch === current.epoch &&
+    next.address === current.address
+  ) {
+    return;
+  }
+
+  const fields = { enabled: next.enabled, epoch: next.epoch, address: next.address };
+
+  if (row === null) await db.insert("guestAccess", fields);
+  else await db.patch(row._id, fields);
+};
+
 /** Whether guest links are on and `link` was made since they last were. */
 export const switchedOnFor = (access: GuestAccess, link: LinkDoc): boolean =>
   access.enabled && access.epoch === link.switchEpoch;
@@ -132,27 +166,7 @@ export const requireGuestName = (typed: string): string =>
   printableWithin(typed, NAME_MAX) ??
   fail("invalid_args", `Give a name of 1 to ${NAME_MAX} printable characters`);
 
-const urlOf = (text: string): URL | null => {
-  try {
-    return new URL(text);
-  } catch {
-    return null;
-  }
-};
-
-const refuseAddress = (): never =>
-  fail("invalid_args", "Give the guest address as an origin, such as https://media.example.net");
-
 /** A guest address as an http or https origin, with no path, query, fragment, or credentials. */
-export const requireGuestAddress = (typed: string): string => {
-  const url = urlOf(typed.trim()) ?? refuseAddress();
-
-  return (url.protocol === "https:" || url.protocol === "http:") &&
-    url.username === "" &&
-    url.password === "" &&
-    url.pathname === "/" &&
-    url.search === "" &&
-    url.hash === ""
-    ? url.origin
-    : refuseAddress();
-};
+export const requireGuestAddress = (typed: string): string =>
+  guestOrigin(typed) ??
+  fail("invalid_args", "Give the guest address as an origin, such as https://media.example.net");

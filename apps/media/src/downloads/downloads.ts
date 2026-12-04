@@ -60,9 +60,13 @@ type PrepareError =
 
 /** Prepares downloads and finds the MP4s it wrote. */
 export interface Interface {
-  /** Where the download of the token's file stands; starts writing its MP4 when needed. */
+  /**
+   * Where the download of the token's file stands, with URLs under `base`, the address the client
+   * reached; starts writing its MP4 when needed.
+   */
   readonly prepare: (
     request: PrepareDownloadRequest,
+    base: string,
   ) => Effect.Effect<PrepareDownloadResponse, PrepareError>;
   /** The finished MP4 `name` (`<key>.mp4`) of `fileId`, or none. */
   readonly output: (fileId: MediaFileId, name: string) => Effect.Effect<Option.Option<string>>;
@@ -433,7 +437,10 @@ const make = Effect.gen(function* () {
     return undefined;
   });
 
-  const prepare = Effect.fn("Downloads.prepare")(function* (request: PrepareDownloadRequest) {
+  const prepare = Effect.fn("Downloads.prepare")(function* (
+    request: PrepareDownloadRequest,
+    base: string,
+  ) {
     const grant = yield* verifier.verify(request.token, PlaybackToken.DOWNLOAD);
 
     const file = yield* resolveInsideRoots(grant.fileId, { sidecars: true }).pipe(
@@ -456,8 +463,6 @@ const make = Effect.gen(function* () {
         reason: DownloadPlan.$is("Unsupported")(plan) ? plan.reason : "no-video-stream",
       });
     }
-
-    const base = config.mediaBaseUrl;
 
     const subtitles = () =>
       subtitleViews(file, base, request.token, verifier.withToken).flatMap((view) =>

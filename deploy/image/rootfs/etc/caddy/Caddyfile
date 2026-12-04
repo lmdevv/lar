@@ -44,6 +44,16 @@
 	}
 }
 
+# The media service on the guest door, told the guest host whatever host the request named, so it
+# answers as the guest door (apps/media/src/http/doors.ts).
+(guest-media-service) {
+	reverse_proxy {$MEDIA_SERVICE:127.0.0.1:4300} {
+		header_up Host {$MEDIA_GUEST_HOST}
+		header_up X-Forwarded-For {client_ip}
+		flush_interval -1
+	}
+}
+
 # A web client's static files at the root of `{args[0]}`: the account client at `/` and the music
 # client at `/music/` (ADR 0020), with `{args[1]}` the script sources it loads besides its own.
 # `media-src blob:` lets music's gapless player play a MediaSource.
@@ -66,10 +76,58 @@
 	file_server
 }
 
-:{$MEDIA_PORT:8080} {
-	bind {$MEDIA_BIND:0.0.0.0}
-	header -Server
+# What a guest's browser opens from a guest link, and nothing more: the account client's /guest
+# page, the movies or music client's guest page and files, the sign-in boundary (which signs only
+# guests in here), the playback and diagnostics routes a guest's player calls, the byte routes,
+# which take tickets, and the core's sync WebSocket with the HTTP calls a session refreshes and
+# signs out with. Convex's admin, dashboard, and deploy routes answer 404 here.
+(guest-door) {
+	@guest-convex path /convex/api/*/sync /convex/api/query /convex/api/mutation /convex/api/action
+	handle @guest-convex {
+		uri strip_prefix /convex
+		reverse_proxy {$MEDIA_CORE_CONVEX:127.0.0.1:3210}
+	}
 
+	@guest-api path /api/auth/sign-in /api/playback/negotiate /api/playback/seek /api/playback/stop /api/playback/diagnostics /api/client-errors /api/client-config /api/health
+	handle @guest-api {
+		import guest-media-service
+	}
+
+	@guest-bytes path /media/* /artwork/* /music/art/*
+	handle @guest-bytes {
+		import guest-media-service
+	}
+
+	@guest-movies path /movies/guest /movies/assets/* /movies/theme.js /movies/manifest.webmanifest /movies/favicon.* /movies/icon-* /movies/apple-touch-icon.png
+	handle @guest-movies {
+		uri strip_prefix /movies
+		encode zstd gzip
+		import guest-media-service
+	}
+
+	@guest-music path /music/guest /music/assets/* /music/theme.js /music/manifest.webmanifest /music/favicon.* /music/icon-* /music/apple-touch-icon.png
+	handle @guest-music {
+		uri strip_prefix /music
+		import web-client {$MEDIA_MUSIC_DIR:/app/music} "www.gstatic.com/cv/js/sender/v1/ www.gstatic.com/cast/sdk/libs/sender/1.0/ www.gstatic.com/eureka/clank/"
+	}
+
+	@guest-account path /guest /assets/* /theme.js /favicon.ico /favicon.svg
+	handle @guest-account {
+		import web-client {$MEDIA_ACCOUNT_DIR:/app/account} ""
+	}
+
+	# A guest who leaves a player, or whose link ends, lands on `/`.
+	handle / {
+		redir * /guest
+	}
+
+	handle {
+		respond 404
+	}
+}
+
+# Everything, for the household's address and any other host but the guest address's.
+(household-door) {
 	handle_path /convex/* {
 		reverse_proxy {$MEDIA_CORE_CONVEX:127.0.0.1:3210}
 	}
@@ -110,5 +168,29 @@
 
 	handle {
 		import web-client {$MEDIA_ACCOUNT_DIR:/app/account} ""
+	}
+}
+
+:{$MEDIA_PORT:8080} {
+	bind {$MEDIA_BIND:0.0.0.0}
+	header -Server
+
+	# The guest door (ADR 0007): requests for the guest address's host, MEDIA_GUEST_HOST, which
+	# serves guest links and nothing else. So is every request Tailscale Funnel brings, whatever
+	# host it names: Funnel picks its site by TLS name and passes the Host header on as the client
+	# wrote it, but it sets Tailscale-Funnel-Request on each of its requests and drops a client's
+	# own. With no guest address there is no guest door, and Funnel's requests answer 404.
+	@guest-door-shut expression `"{$MEDIA_GUEST_HOST}" == "" && header({"Tailscale-Funnel-Request": "*"})`
+	handle @guest-door-shut {
+		respond 404
+	}
+
+	@guest-door expression `("{$MEDIA_GUEST_HOST}" != "" && host("{$MEDIA_GUEST_HOST}")) || header({"Tailscale-Funnel-Request": "*"})`
+	handle @guest-door {
+		import guest-door
+	}
+
+	handle {
+		import household-door
 	}
 }

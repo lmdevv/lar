@@ -51,6 +51,10 @@ export const runAsHost = async (
   }
 };
 
+/** Stores `address` as the install's guest address, as an install's start does (ADR 0007). */
+export const setGuestAddress = (stack: StackEnv, address: string | null): Promise<void> =>
+  runAsHost(stack, "core/guests/access:setAddress", { address });
+
 /** A platform client from Node over its own in-memory session, signed out. */
 const openPlatform = (stack: StackEnv): PlatformSdk =>
   createPlatform({

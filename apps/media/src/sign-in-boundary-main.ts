@@ -23,7 +23,8 @@ const boundary = Layer.unwrap(
     const host = yield* Config.NonEmptyString("HOST").pipe(Config.withDefault("127.0.0.1"));
 
     return HttpServer.serve(
-      Layer.mergeAll(SignInBoundary.layer({ coreUrl }), HttpServer.cors),
+      // The development stack has one address, the household's.
+      Layer.mergeAll(SignInBoundary.layer({ coreUrl, atGuestDoor: () => false }), HttpServer.cors),
     ).pipe(
       Layer.provide(SignInPasses.layer(ticketKeys)),
       Layer.provide(NodeHttpServer.layer(createServer, { port, host })),

@@ -1,7 +1,7 @@
 import { register } from "../../commands/core/guests";
 import { asPerson } from "./accounts/users";
 import { callerUser } from "./auth/caller";
-import { guestAccessOf, requireGuestAddress, shownTarget } from "./guests/model";
+import { changeGuestAccess, guestAccessOf, shownTarget, switchedOff } from "./guests/model";
 import { guestLinkOf, newLinkStanding } from "./guests/standing";
 import { fail } from "./lib/errors";
 import { requireAccount, requireServer } from "./permissions/authorize";
@@ -23,21 +23,19 @@ export const { status, configure, allow, current } = register({
       mayShare: offer.allowed,
     };
   },
-  configure: async (ctx, { enabled, address }, caller) => {
+  configure: async (ctx, { enabled }, caller) => {
     requireServer(caller, "configureGuests");
 
-    const stored = address === null ? null : requireGuestAddress(address);
-
-    if (enabled && stored === null) {
-      return fail("invalid_args", "Set the guest address before turning guest links on");
-    }
-
-    const row = await ctx.db.query("guestAccess").first();
-    const epoch = row?.enabled === true && !enabled ? row.epoch + 1 : (row?.epoch ?? 0);
-    const next = { enabled, epoch, address: stored };
-
-    if (row === null) await ctx.db.insert("guestAccess", next);
-    else if (row.enabled !== enabled || row.address !== stored) await ctx.db.patch(row._id, next);
+    await changeGuestAccess(ctx.db, (access) =>
+      !enabled
+        ? switchedOff(access)
+        : access.address === null
+          ? fail(
+              "conflict",
+              "This install has no guest address; set MEDIA_GUEST_URL (guestUrl on NixOS) and restart it",
+            )
+          : { ...access, enabled: true },
+    );
 
     return null;
   },
