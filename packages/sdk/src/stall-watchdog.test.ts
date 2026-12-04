@@ -412,6 +412,30 @@ describe("checked on Auto", () => {
     expect(STALL_CHECK_MS).toBe(SECOND);
   });
 
+  it("starts the count over at a late check that finds the playhead moved, or the service late", () => {
+    const eleven = run(watching(STUCK_AT, 0), 0, 11, stuck(true, true));
+
+    // 11 s loading, then a check 5 s late: the playhead moved meanwhile, or the service is late.
+    for (const late of [
+      { ...stuck(true, true)(), positionMs: STUCK_AT + 300 },
+      { ...stuck(true, true)(), service: "waiting" as const },
+    ]) {
+      const [resumed, verdict] = checked(eleven.watch, { atMs: 16 * SECOND, ...late });
+
+      expect(verdict).toStrictEqual(StallVerdict.Wait());
+
+      const after = run(resumed, 16 * SECOND, 20, () => ({
+        ...stuck(true, true)(),
+        positionMs: late.positionMs,
+      }));
+
+      expect(acted(after.verdicts)[0]).toStrictEqual([
+        StallVerdict.Recover({ attempt: 1 }),
+        AUTO_LOADING_STALL_AFTER_MS / SECOND,
+      ]);
+    }
+  });
+
   it("recovers a real stall whose checks keep coming late, delayed by the gaps and no more", () => {
     // Seven checks a second apart, then one 5 s late, over and over, as on a busy main thread.
     for (const [loading, recoversAtMs] of [

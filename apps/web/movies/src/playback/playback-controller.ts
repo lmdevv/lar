@@ -900,9 +900,10 @@ export class PlaybackController {
   /**
    * Follows a failure of the playing stream. While a negotiation that replaces it is in flight the
    * failure is held: the media service ends a stream it replaces, so its pending requests fail
-   * then, and the new stream is on its way. A new stream drops it, and so does a seek that loads
-   * another generation's playlist; a negotiation that leaves this playlist playing follows it
-   * (`#followHeldFailure`).
+   * then, and the new stream is on its way. A new stream drops it, and so does a seek once it has
+   * loaded another generation's playlist; a negotiation that leaves the stream as it was follows
+   * it (`#followHeldFailure`), as it would have been followed at once with no negotiation in
+   * flight, a seek still on its way included.
    */
   #onStreamFailure(failure: StreamFailure): void {
     if (this.#negotiating !== null) {

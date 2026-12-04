@@ -129,7 +129,9 @@ export const STALL_CHECK_MS = 1_000;
  * On Auto, a check this long after the one before follows a gap in which the checks did not run: a
  * hidden page whose timers the browser held back, a sleeping computer, a suspended app, a main
  * thread kept busy. The gap does not count as standing still, and what the checks saw before it
- * still does, so checks that keep coming late delay a recovery by their gaps and no more.
+ * still does when the playhead is where it was. A loading stream's recovery is then late by its
+ * gaps and no more; playing playback's is too while the gaps leave `AUTO_STALL_AFTER_MS` of checks
+ * inside the window, and checks further apart than that count nothing.
  */
 const CHECK_GAP_MS = 5 * STALL_CHECK_MS;
 
@@ -191,16 +193,21 @@ export const checked = (
       return [afresh, StallVerdict.Wait()];
     }
 
+    if (check.service === "waiting") {
+      return [{ ...watch, moved: here, checked: here }, StallVerdict.Wait()];
+    }
+
     const gapMs = check.atMs - watch.checked.atMs;
 
     if (gapMs >= CHECK_GAP_MS) {
+      // A playhead that moved over the gap was playing: the watch starts again from here.
+      if (Math.abs(check.positionMs - watch.checked.positionMs) >= MOVED_MS) {
+        return [afresh, StallVerdict.Wait()];
+      }
+
       const moved = { positionMs: watch.moved.positionMs, atMs: watch.moved.atMs + gapMs };
 
       return [{ ...watch, moved, checked: here }, StallVerdict.Wait()];
-    }
-
-    if (check.service === "waiting") {
-      return [{ ...watch, moved: here, checked: here }, StallVerdict.Wait()];
     }
   }
 
