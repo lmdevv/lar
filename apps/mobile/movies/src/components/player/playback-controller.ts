@@ -742,6 +742,7 @@ export class PlayerController<Video extends StreamVideo = VideoPlayer> {
     return {
       quality: Option.fromNullishOr(qualityCap(this.#snapshot.quality)),
       burnInSubtitle: Option.fromNullishOr(this.#burnIn),
+      connection: Option.none(),
     };
   }
 

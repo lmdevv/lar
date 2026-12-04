@@ -414,6 +414,7 @@ const stream = coreShortcut("movies", "stream", {
         {
           quality: Option.map(maxHeight, (height) => ({ maxHeight: height })),
           burnInSubtitle: burnSubtitle,
+          connection: Option.none(),
         },
       ).pipe(
         Effect.map(Result.succeed),
