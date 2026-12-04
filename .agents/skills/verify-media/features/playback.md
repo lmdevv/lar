@@ -17,8 +17,13 @@ progress offers to resume where the person stopped.
 - `play-ios` plays a title in the iOS app.
 - `play-auto-fit` answers a player on Auto that stood still with a stream that fits its
   connection. The iOS and web apps on Auto restart a stream that stood still for 8 seconds in all
-  within 16 seconds of playing, or 12 at once while loading, report it as stalled, and name what
-  Auto chose in the quality menu (`Auto · 720p`); web stream info adds a `Connection` row.
+  within 16 seconds of playing, or 12 at once while loading, and report it as stalled. They wait
+  the off-Auto limits instead (15 seconds, 30 while loading, doubling per restart) for an encode
+  where the player cannot see the service answer (iOS, Safari's own HLS) and after a stall that
+  brought back the same stream. Time hls.js waits for the service to start answering, up to 30
+  seconds of a negotiation in flight, and a gap between checks (a hidden page, a suspended app)
+  count for nothing. The quality menu names what Auto chose (`Auto · 720p`); web stream info adds
+  a `Connection` row.
 
 ## How to get to it (user POV)
 

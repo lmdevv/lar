@@ -409,20 +409,25 @@ Old movies' Convex project, its SDK client, and its command registry were delete
   encoder is late, not the link, and a new stream would start its work over: on a CPU-only
   server, restarting at 12 seconds pushed the first picture from 13 seconds to 30. The web player
   tells that wait from when hls.js saw each answer begin. AVPlayer and Safari's own HLS player
-  cannot, so there only a copy, which no encoder makes, gets the Auto limits, and an encode waits
-  as long as off Auto: with Auto's limits, the AV1 version's encode on that server stood still on
-  iOS where main played it from 13 seconds. While a negotiation is in flight the watchdog holds
-  off, for up to 30 seconds, since a recovery would replace it and the service changes the stream
-  for its latest negotiation only. Off Auto
-  it waits for 15 seconds at once, twice that while loading, doubling for each recovery, since a
-  restart brings back the same stream. A stalled renegotiation answered with the same mode and
-  picture and no lower limit (a stall the service judges its own, or the lowest quality) sends the
-  next stall to the off-Auto limit until playback plays on, and every recovery counts toward the
-  three after which playback stops. While a renegotiation is in flight, a failure of the stream it
-  replaces is not followed: the service ends a replaced stream, so its pending requests fail. The
-  web player watches only on Auto: off Auto it restarts no stream, as before. Once an answer
-  carries a limit, both apps' quality menus name what Auto sends, such as `Auto · 720p`, and web
-  stream info shows the speed and the limit.
+  cannot, so there only a stream whose video no encoder makes (the file itself in direct play, a
+  copy, or one with only its audio encoded) gets the Auto limits, and an encode waits as long as
+  off Auto: with Auto's limits, the AV1 version's encode on that server stood still on iOS where
+  main played it from 13 seconds. While a negotiation is in flight the watchdog holds off, for up
+  to 30 seconds from when that negotiation began, since a recovery would replace it and the
+  service changes the stream for its latest negotiation only. A check 5 seconds or more after the
+  one before counts nothing either: a hidden page, a sleeping computer, or a suspended app stops
+  the checks and the playhead together. Off Auto the watchdog restarts a stream that stood still
+  for 15 seconds at once, twice that while loading, doubling for each recovery, with no hold and
+  no gap left out, as before Auto fitted streams, since a restart brings back the same stream. A
+  stalled renegotiation answered with the same mode and picture and no lower limit (a stall the
+  service judges its own, or the lowest quality) sends the next stall to the off-Auto limit until
+  playback plays on, and every recovery counts toward the three after which playback stops. While
+  a renegotiation is in flight, a failure of the stream it replaces is held, since the service
+  ends a replaced stream and its pending requests fail: a new stream drops it, and a refusal that
+  leaves the stream playing follows it. Whether a new stream plays is read when it attaches, so a
+  play or pause meanwhile holds. The web player watches only on Auto: off Auto it restarts no
+  stream, as before. Once an answer carries a limit, both apps' quality menus name what Auto
+  sends, such as `Auto · 720p`, and web stream info shows the speed and the limit.
 
 ## Artwork
 
