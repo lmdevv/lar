@@ -33,13 +33,18 @@ export default function About() {
       <ListRow
         icon={Server}
         title="Connected Server"
-        subtitle={release.advice === null ? undefined : `${release.advice.title}.`}
         detail={Option.match(release.server, {
           onNone: () => host,
           onSome: (serverRelease) => `${host} · ${serverRelease}`,
         })}
         onPress={() => router.push("/connected-server")}
       />
+      {/* Its own element, which VoiceOver reads; a pressable row's label is its title and detail. */}
+      {release.advice === null ? null : (
+        <Text variant="meta" tone="muted" className="-mt-3 pl-10">
+          {`${release.advice.title}.`}
+        </Text>
+      )}
       <ListRow
         icon={ShieldCheck}
         title="Privacy"
