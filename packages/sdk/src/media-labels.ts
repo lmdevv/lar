@@ -1,3 +1,4 @@
+import type { NegotiateResponse } from "@lar-media/contracts/media-playback";
 import type { HdrFormat } from "@lar-media/contracts/models/catalog";
 import { Match } from "effect";
 
@@ -11,6 +12,29 @@ export const resolutionLabel = (width: number, height: number): string | null =>
 
   return null;
 };
+
+/**
+ * `4K`, `1440p`, `1080p`, or `720p` for a picture of that class, by its width or its height so a
+ * wide picture with fewer lines keeps its class; below that its height, such as `480p`.
+ */
+export const pictureLabel = (width: number, height: number): string => {
+  if (width >= 3200 || height >= 2000) return "4K";
+
+  if (width >= 2400 || height >= 1300) return "1440p";
+
+  return resolutionLabel(width, height) ?? `${String(height)}p`;
+};
+
+/**
+ * The Auto quality's label: `Auto`, or once the media service fitted the stream to the connection
+ * (its answer carries a limit), with the picture Auto sends, such as `Auto · 1080p`.
+ */
+export const autoQualityLabel = (
+  stream: Pick<NegotiateResponse, "video" | "connection"> | null,
+): string =>
+  stream?.connection?.limit === undefined
+    ? "Auto"
+    : `Auto · ${pictureLabel(stream.video.width, stream.video.height)}`;
 
 /** `HDR10`, `HDR10+`, `HLG`, or `DOLBY VISION`; null for SDR. */
 export const hdrLabel = (hdr: HdrFormat): string | null =>

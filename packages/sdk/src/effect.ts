@@ -1,8 +1,9 @@
 /**
  * `@lar-media/sdk/effect`: the Effect core. `Platform.layer` connects to the platform deployment and
  * gives every platform command a method (`platform.core.server.info()`), and `MediaRoutes` calls
- * the media server's own routes with its session's token. `Playback` (with `PlayerDiagnostics`)
- * and `Downloads` stream and download through the media server, and `Versions` (with
+ * the media server's own routes with its session's token. `Playback` (with `PlayerDiagnostics`,
+ * and `StallWatchdog`, which says when a player starts a stream that stood still again) and
+ * `Downloads` stream and download through the media server, and `Versions` (with
  * `MediaLabels` naming their facts) describes a title's files. `TranscodeLabels` names where a
  * stream's stages run and sums up the server's transcoding report.
  */
@@ -21,6 +22,8 @@ export * as Platform from "./platform/platform";
 export * as Playback from "./playback";
 
 export * as PlayerDiagnostics from "./player-diagnostics";
+
+export * as StallWatchdog from "./stall-watchdog";
 
 export type { PlayerEvent, PlayerPort } from "./room-sync/player-port";
 
