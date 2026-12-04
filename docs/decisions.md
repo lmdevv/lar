@@ -408,10 +408,12 @@ Old movies' Convex project, its SDK client, and its command registry were delete
   player waits for the service to start answering a request counts for nothing, since the
   encoder is late, not the link, and a new stream would start its work over: on a CPU-only
   server, restarting at 12 seconds pushed the first picture from 13 seconds to 30. The web player
-  tells that wait from when hls.js saw each answer begin. AVPlayer cannot, so on iOS only a copy,
-  which no encoder makes, gets the Auto limits, and an encode waits as long as off Auto: with
-  Auto's limits, the AV1 version's encode on that server stood still on iOS where main played it
-  from 13 seconds. Off Auto
+  tells that wait from when hls.js saw each answer begin. AVPlayer and Safari's own HLS player
+  cannot, so there only a copy, which no encoder makes, gets the Auto limits, and an encode waits
+  as long as off Auto: with Auto's limits, the AV1 version's encode on that server stood still on
+  iOS where main played it from 13 seconds. While a negotiation is in flight the watchdog holds
+  off, for up to 30 seconds, since a recovery would replace it and the service changes the stream
+  for its latest negotiation only. Off Auto
   it waits for 15 seconds at once, twice that while loading, doubling for each recovery, since a
   restart brings back the same stream. A stalled renegotiation answered with the same mode and
   picture and no lower limit (a stall the service judges its own, or the lowest quality) sends the

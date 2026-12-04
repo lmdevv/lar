@@ -44,6 +44,8 @@ export interface StallWatch {
    * next stall on Auto waits as long as one off it.
    */
   readonly sameAgain: boolean;
+  /** When the negotiation in flight began; null while none is. */
+  readonly negotiatingSince: number | null;
 }
 
 /** What to do after a check. */
@@ -75,6 +77,11 @@ export interface StallCheck {
   readonly auto: boolean;
   /** What the player can tell of the media service's part in a stand-still. */
   readonly service: ServiceState;
+  /**
+   * A negotiation for a new stream is in flight: the stream standing still is being replaced, so
+   * it does not count, for up to `NEGOTIATION_PATIENCE_MS`.
+   */
+  readonly negotiating: boolean;
 }
 
 /**
@@ -105,6 +112,13 @@ export const AUTO_STALL_WINDOW_MS = 16_000;
 /** On Auto, how long a new stream or a seek may take to move, in one stand-still, before a recovery. */
 export const AUTO_LOADING_STALL_AFTER_MS = 12_000;
 
+/**
+ * How long a negotiation in flight holds the watch off. A recovery meanwhile would replace it, and
+ * the media service changes the stream for its latest negotiation only; one that has not answered
+ * by then counts as standing still, so a negotiation that never answers is replaced.
+ */
+export const NEGOTIATION_PATIENCE_MS = 30_000;
+
 const MOVED_MS = 250;
 
 const RECOVERED_AFTER_MS = 10_000;
@@ -117,6 +131,7 @@ export const watching = (positionMs: number, atMs: number): StallWatch => ({
   attempts: 0,
   recoveredAtMs: null,
   sameAgain: false,
+  negotiatingSince: null,
 });
 
 /**
@@ -152,12 +167,20 @@ export const checked = (
 ): readonly [StallWatch, StallVerdict] => {
   const here = { positionMs: check.positionMs, atMs: check.atMs };
 
-  if (!check.intended) {
-    return [{ ...watch, moved: here, checked: here, still: [] }, StallVerdict.Wait()];
+  const negotiatingSince = check.negotiating ? (watch.negotiatingSince ?? check.atMs) : null;
+
+  if (
+    !check.intended ||
+    (negotiatingSince !== null && check.atMs - negotiatingSince < NEGOTIATION_PATIENCE_MS)
+  ) {
+    return [
+      { ...watch, moved: here, checked: here, still: [], negotiatingSince },
+      StallVerdict.Wait(),
+    ];
   }
 
   if (check.service === "waiting") {
-    return [{ ...watch, moved: here, checked: here }, StallVerdict.Wait()];
+    return [{ ...watch, moved: here, checked: here, negotiatingSince }, StallVerdict.Wait()];
   }
 
   // On Auto while playing, the stand-stills of a window count; a new stream or a seek starts it.
@@ -173,7 +196,13 @@ export const checked = (
     return [watching(check.positionMs, check.atMs), StallVerdict.Wait()];
   }
 
-  const next = { ...watch, moved: moved ? here : watch.moved, checked: here, still };
+  const next = {
+    ...watch,
+    moved: moved ? here : watch.moved,
+    checked: here,
+    still,
+    negotiatingSince,
+  };
 
   const due = windowed
     ? stoodStillMs(still) >= AUTO_STALL_AFTER_MS

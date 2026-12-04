@@ -420,6 +420,7 @@ export class PlayerController<Video extends StreamVideo = VideoPlayer> {
       // AVPlayer does not say when an answer begins, so a late encoder looks like a slow link.
       service:
         this.#playback?.stream.mode.startsWith("transcode-") === true ? "unknown" : "answering",
+      negotiating: this.#negotiating !== null,
     });
 
     this.#stallWatch = watch;

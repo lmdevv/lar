@@ -426,7 +426,8 @@ export class PlaybackController {
         !PlaybackPhase.$is("Stopped")(this.#snapshot.phase),
       loading: !this.#playedSinceMove || this.player.settling(),
       auto,
-      service: this.#attached?.waitingOnService() === true ? "waiting" : "answering",
+      service: this.#service(),
+      negotiating: this.#negotiating !== null,
     });
 
     this.#stallWatch = watch;
@@ -841,6 +842,19 @@ export class PlaybackController {
     }
 
     void this.#renegotiate(playback, positionMs, this.#snapshot.audioStreamIndex, { play });
+  }
+
+  /**
+   * What the player can tell of the media service's part in a stand-still. hls.js sees when each
+   * answer begins; the element, Safari's own HLS player, sees no requests, so an encode there
+   * waits as long as off Auto, as on iOS.
+   */
+  #service(): StallWatchdog.ServiceState {
+    const attached = this.#attached;
+
+    if (attached?.engine === "hls.js") return attached.waitingOnService() ? "waiting" : "answering";
+
+    return this.#playback?.stream.mode.startsWith("transcode-") === true ? "unknown" : "answering";
   }
 
   /**

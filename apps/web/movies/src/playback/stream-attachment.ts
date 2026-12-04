@@ -72,7 +72,7 @@ export interface AttachedStream {
   readonly reloadPlaylist: (url: string, seconds: number) => Promise<void>;
   /**
    * Whether a segment request waits for the media service to start answering, as while its
-   * encoder runs late; false when the engine does not say.
+   * encoder runs late; always false for the element, which sees none of its requests.
    */
   readonly waitingOnService: () => boolean;
   /** Stops loading and frees the element for the next stream. */

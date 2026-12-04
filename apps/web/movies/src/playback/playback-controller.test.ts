@@ -47,41 +47,38 @@ class TestElement extends EventTarget implements PlaybackElement {
   }
 }
 
-/**
- * Plays each stream in the element by recording its URL, as a stream that attaches and stays, and
- * keeps how to fail each one.
- */
-const recordingAttacher = (): StreamAttacher & {
+/** A stream attacher that records what it attached, and how to fail each stream. */
+interface RecordingAttacher extends StreamAttacher {
   readonly urls: Array<string>;
   readonly failures: Array<(failure: StreamFailure) => void>;
   /** Whether each stream's segment request waits for the media service to answer. */
   waiting: boolean;
-} => {
+  /** How the next streams play: through hls.js, or Safari's own HLS in the element. */
+  engine: AttachedStream["engine"];
+}
+
+/** Plays each stream in the element by recording its URL, as a stream that attaches and stays. */
+const recordingAttacher = (): RecordingAttacher => {
   const urls: Array<string> = [];
   const failures: Array<(failure: StreamFailure) => void> = [];
 
-  const attacher = {
+  const attacher: RecordingAttacher = {
     urls,
     failures,
     waiting: false,
+    engine: "hls.js",
     preload: () => undefined,
-    attach: (
-      stream: Parameters<StreamAttacher["attach"]>[0],
-      _seconds: number,
-      onFailure: (failure: StreamFailure) => void,
-    ) => {
+    attach: (stream, _seconds, onFailure) => {
       urls.push(stream.url);
       failures.push(onFailure);
 
-      return Promise.resolve(attached);
+      return Promise.resolve<AttachedStream>({
+        engine: attacher.engine,
+        reloadPlaylist: () => Promise.resolve(),
+        waitingOnService: () => attacher.waiting,
+        detach: () => undefined,
+      });
     },
-  };
-
-  const attached: AttachedStream = {
-    engine: "element",
-    reloadPlaylist: () => Promise.resolve(),
-    waitingOnService: () => attacher.waiting,
-    detach: () => undefined,
   };
 
   return attacher;
@@ -279,10 +276,19 @@ const mediaService = async (answers: (base: string) => ReadonlyArray<Answer>) =>
   return { base, negotiations, stops };
 };
 
-/** A controller playing the start from the beginning against `base` at `quality`. */
-const playing = (base: string, quality: QualityChoice) => {
+/**
+ * A controller playing the start from the beginning against `base` at `quality`, its streams
+ * through hls.js or the element.
+ */
+const playing = (
+  base: string,
+  quality: QualityChoice,
+  engine: AttachedStream["engine"] = "hls.js",
+) => {
   const element = new TestElement();
   const streams = recordingAttacher();
+
+  streams.engine = engine;
 
   const controller = new PlaybackController(
     {
@@ -399,6 +405,51 @@ describe("PlaybackController when a stream stands still", () => {
       { stalled: true },
       { stalled: true },
     ]);
+    controller.dispose();
+  });
+
+  it("on Auto, starts no recovery while the stalled stream's renegotiation is in flight", async () => {
+    fakeWatchdogClock();
+
+    const service = await mediaService((base) => [
+      { stream: hls(base, "4k-1", 2160) },
+      { stream: hls(base, "720-1", 720), delayMs: 300 },
+      { stream: hls(base, "480-1", 480) },
+    ]);
+
+    const { controller, urls } = playing(service.base, "auto");
+
+    await settles(() => urls.length === 1);
+    vi.advanceTimersByTime(8_000);
+    await settles(() => service.negotiations.length === 2);
+    // The renegotiation takes longer than the Auto limit; the old stream stands still meanwhile.
+    vi.advanceTimersByTime(20_000);
+    await settles(() => urls.length === 2);
+    await shortly();
+
+    expect(urls[1]).toBe(playlistOf(service.base, "720-1"));
+    expect(reportsOf(service.negotiations)).toStrictEqual([{ stalled: false }, { stalled: true }]);
+    controller.dispose();
+  });
+
+  it("on Auto, waits as long as off Auto for an encode Safari's own HLS player plays", async () => {
+    fakeWatchdogClock();
+
+    const service = await mediaService((base) => [
+      { stream: hls(base, "1080-1", 1080) },
+      { stream: hls(base, "1080-2", 1080) },
+    ]);
+
+    const { controller, urls } = playing(service.base, "auto", "element");
+
+    await settles(() => urls.length === 1);
+    vi.advanceTimersByTime(14_000);
+    await shortly();
+
+    expect(service.negotiations).toHaveLength(1);
+
+    vi.advanceTimersByTime(1_000);
+    await settles(() => service.negotiations.length === 2);
     controller.dispose();
   });
 

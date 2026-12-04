@@ -631,6 +631,30 @@ describe("PlayerController when a stream stands still", () => {
     controller.dispose();
   });
 
+  it("on Auto, starts no recovery while the stalled stream's renegotiation is in flight", async () => {
+    fakeWatchdogClock();
+
+    const service = await mediaService((base) => [
+      { stream: copy(base, "4k-1") },
+      { stream: transcode(base, "720-1", "hevc"), delayMs: 300 },
+      { stream: transcode(base, "480-1", "hevc") },
+    ]);
+
+    const { controller, videos } = playing(service.base);
+
+    await settles(() => videos.length === 1);
+    vi.advanceTimersByTime(12_000);
+    await settles(() => service.negotiations.length === 2);
+    // The renegotiation takes longer than the Auto limit; the old stream stands still meanwhile.
+    vi.advanceTimersByTime(20_000);
+    await settles(() => videos.length === 2);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    expect(videos[1]?.uri).toBe(playlistOf(service.base, "720-1"));
+    expect(reportsOf(service.negotiations)).toStrictEqual([{ stalled: false }, { stalled: true }]);
+    controller.dispose();
+  });
+
   it("on Auto, waits as long as off Auto for an encode, which a slow server can make late", async () => {
     fakeWatchdogClock();
 
