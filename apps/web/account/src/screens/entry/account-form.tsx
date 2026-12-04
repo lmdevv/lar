@@ -47,50 +47,50 @@ export function AccountForm({
 
   return (
     <form className="flex flex-col gap-8" onSubmit={submit}>
-      <div className="flex flex-col gap-4">
-        {fields === "none" ? null : (
-          <>
-            {fields === "newPassword" ? (
-              <TextField
-                label="Username"
-                name="username"
-                autoComplete="username"
-                readOnly
-                value={username}
-                className="[&_input]:bg-transparent [&_input]:text-text-muted"
-                trailing={<LockIcon className="size-4" strokeWidth={1.75} aria-hidden />}
-              />
-            ) : (
-              <TextField
-                label="Username"
-                name="username"
-                autoComplete="username"
-                autoCapitalize="none"
-                autoCorrect="off"
-                spellCheck={false}
-                required
-                value={username}
-                onChange={(event) => onUsernameChange(event.target.value)}
-              />
-            )}
-            <PasswordField
-              label={fields === "newPassword" ? "New password" : "Password"}
-              labelAction={
-                choosing ? (
-                  <span className="text-label/caption text-text-muted">{PASSWORD_RULE}</span>
-                ) : undefined
-              }
-              name="password"
-              autoComplete={choosing ? "new-password" : "current-password"}
-              required
-              value={password}
-              hint={choosing ? passwordHint(password) : undefined}
-              onChange={(event) => onPasswordChange(event.target.value)}
-            />
-          </>
-        )}
+      {fields === "none" ? (
         <SubmissionLine submission={submission} />
-      </div>
+      ) : (
+        <div className="flex flex-col gap-4">
+          {fields === "newPassword" ? (
+            <TextField
+              label="Username"
+              name="username"
+              autoComplete="username"
+              readOnly
+              value={username}
+              className="[&_input]:bg-transparent [&_input]:text-text-muted"
+              trailing={<LockIcon className="size-4" strokeWidth={1.75} aria-hidden />}
+            />
+          ) : (
+            <TextField
+              label="Username"
+              name="username"
+              autoComplete="username"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              required
+              value={username}
+              onChange={(event) => onUsernameChange(event.target.value)}
+            />
+          )}
+          <PasswordField
+            label={fields === "newPassword" ? "New password" : "Password"}
+            labelAction={
+              choosing ? (
+                <span className="text-label/caption text-text-muted">{PASSWORD_RULE}</span>
+              ) : undefined
+            }
+            name="password"
+            autoComplete={choosing ? "new-password" : "current-password"}
+            required
+            value={password}
+            hint={choosing ? passwordHint(password) : undefined}
+            onChange={(event) => onPasswordChange(event.target.value)}
+          />
+          <SubmissionLine submission={submission} />
+        </div>
+      )}
       <Button
         type="submit"
         size="lg"

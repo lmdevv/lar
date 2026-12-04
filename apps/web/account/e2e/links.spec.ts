@@ -120,6 +120,40 @@ test("an admin's sign-in link for a person signs them in on another browser", as
   }
 });
 
+test("a sign-in link opened where someone else is signed in asks first, then switches person", async ({
+  page,
+}) => {
+  if (stack === null) return;
+
+  const admin = await createPerson(stack, "admin", "admin");
+  const person = await createPerson(stack, "bo");
+  const other = await createPerson(stack, "alice");
+  const platform = openPlatform(stack);
+  const own = openPlatform(stack);
+
+  try {
+    await own.session.signInWithPassword(person);
+    const { userId } = await own.core.auth.sessions.current();
+
+    await platform.session.signInWithPassword(admin);
+    const { code } = await platform.core.accounts.invites.createSignIn({ userId });
+
+    await signIn(page, other);
+    await expect(page.getByRole("heading", { name: `Hi, ${other.username}.` })).toBeVisible();
+
+    await open(page, `/invite#${code}`);
+    await expect(
+      page.getByRole("heading", { name: `Sign in as ${person.username}?` }),
+    ).toBeVisible();
+    await expect(page.getByText(`This signs ${other.username} out of this browser.`)).toBeVisible();
+    await page.getByRole("button", { name: `Sign in as ${person.username}` }).click();
+
+    await expect(page.getByRole("heading", { name: `Hi, ${person.username}.` })).toBeVisible();
+  } finally {
+    await Promise.all([platform.dispose(), own.dispose()]);
+  }
+});
+
 const watchRequests = (page: Page): ReadonlyArray<string> => {
   const seen: Array<string> = [];
 
