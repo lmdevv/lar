@@ -1,9 +1,9 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Struct } from "effect";
-import { castCapabilities } from "@lar/contracts/cast";
-import type { ClientCapabilities } from "@lar/contracts/media-playback";
+import { castCapabilities } from "@lar-media/contracts/cast";
+import type { ClientCapabilities } from "@lar-media/contracts/media-playback";
 
-import type { VideoColour } from "@lar/contracts/models/catalog";
+import type { VideoColour } from "@lar-media/contracts/models/catalog";
 
 import type { MediaProbe, VideoStream } from "../media/media-probe.ts";
 import { verifiedFor } from "../testing/capability-snapshots.ts";

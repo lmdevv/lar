@@ -2,7 +2,7 @@ import { execFileSync, spawn } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-import { MEDIA_ROUTES } from "@lar/contracts/media-playback";
+import { MEDIA_ROUTES } from "@lar-media/contracts/media-playback";
 
 import { isConnected } from "./media-health";
 

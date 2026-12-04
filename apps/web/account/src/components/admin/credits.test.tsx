@@ -11,7 +11,7 @@ import {
 } from "./credits";
 import type { Choosing, CorrectionCommands } from "./credits";
 import type { LibraryState } from "./library";
-import type { Paged } from "@lar/ui/lib/pages";
+import type { Paged } from "@lar-media/ui/lib/pages";
 import { loaded, noop, textOf } from "./testing";
 import type { Correction, CorrectionMode, Credit, LibraryDetail, LibraryId } from "./types";
 

@@ -1,8 +1,8 @@
 /**
- * Following one core query once for each of several arguments, as `@lar/ui/lib/each-query` does
+ * Following one core query once for each of several arguments, as `@lar-media/ui/lib/each-query` does
  * for the web clients, which an iOS app cannot import.
  */
-import type { QueryState } from "@lar/sdk/react";
+import type { QueryState } from "@lar-media/sdk/react";
 import { useState, useSyncExternalStore } from "react";
 
 import type { Watch } from "./pages";

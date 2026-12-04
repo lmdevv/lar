@@ -1,4 +1,4 @@
-import { CommandMenu } from "@lar/ui/components/command-menu";
+import { CommandMenu } from "@lar-media/ui/components/command-menu";
 import type { ComponentProps } from "react";
 
 import { useCommandRoot } from "@/commands";

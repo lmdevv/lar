@@ -1,6 +1,6 @@
 import { mergeProps } from "@base-ui/react/merge-props";
 import { useRender } from "@base-ui/react/use-render";
-import { cn } from "@lar/ui/lib/utils";
+import { cn } from "@lar-media/ui/lib/utils";
 import { useState } from "react";
 import type { ReactNode } from "react";
 

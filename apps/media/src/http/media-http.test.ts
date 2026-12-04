@@ -2,16 +2,16 @@ import { assert, describe, layer } from "@effect/vitest";
 import { Duration, Effect, FileSystem, Path, Predicate, Schedule, Schema } from "effect";
 import { HttpClient, HttpClientRequest, type HttpClientResponse } from "effect/http";
 
-import { artworkUrl } from "@lar/contracts/artwork";
-import { LibraryId } from "@lar/contracts/ids";
-import { RequestId } from "@lar/contracts/request-id";
+import { artworkUrl } from "@lar-media/contracts/artwork";
+import { LibraryId } from "@lar-media/contracts/ids";
+import { RequestId } from "@lar-media/contracts/request-id";
 import {
   type ClientCapabilities,
   HealthResponse,
   NegotiateResponse,
   type PlaybackQuality,
   SeekResponse,
-} from "@lar/contracts/media-playback";
+} from "@lar-media/contracts/media-playback";
 
 import packageJson from "../../package.json" with { type: "json" };
 import * as ArtworkKeys from "../artwork/artwork-keys.ts";

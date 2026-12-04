@@ -2,10 +2,10 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { MEDIA_ROUTES } from "@lar/contracts/media-playback";
-import type { PlaybackMode } from "@lar/contracts/models/playback";
-import { Milliseconds } from "@lar/contracts/units";
-import { formatTimecode } from "@lar/ui/lib/timecode";
+import { MEDIA_ROUTES } from "@lar-media/contracts/media-playback";
+import type { PlaybackMode } from "@lar-media/contracts/models/playback";
+import { Milliseconds } from "@lar-media/contracts/units";
+import { formatTimecode } from "@lar-media/ui/lib/timecode";
 import { devices, expect, test } from "@playwright/test";
 import type { BrowserContext, ConsoleMessage, Page, Request, Route } from "@playwright/test";
 

@@ -1,6 +1,6 @@
-import { lyricsAnswer } from "@lar/player/lyrics";
-import { usePlayer } from "@lar/player/react";
-import { keepsShortcutsProps } from "@lar/ui/lib/focus-policy";
+import { lyricsAnswer } from "@lar-media/player/lyrics";
+import { usePlayer } from "@lar-media/player/react";
+import { keepsShortcutsProps } from "@lar-media/ui/lib/focus-policy";
 import { Dialog, DialogPopup, DialogPortal } from "@/components/ui/dialog";
 
 import { useUi } from "@/components/shell/ui-state";

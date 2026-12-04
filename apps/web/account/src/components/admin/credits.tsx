@@ -1,18 +1,18 @@
-import { MAX_CREDIT_OVERRIDES, staysWhole } from "@lar/contracts/artist-credits";
-import type { PlatformSdk } from "@lar/sdk/promise";
-import { usePlatform, usePlatformQuery } from "@lar/sdk/react";
-import { Button } from "@lar/ui/components/button";
+import { MAX_CREDIT_OVERRIDES, staysWhole } from "@lar-media/contracts/artist-credits";
+import type { PlatformSdk } from "@lar-media/sdk/promise";
+import { usePlatform, usePlatformQuery } from "@lar-media/sdk/react";
+import { Button } from "@lar-media/ui/components/button";
 import {
   Dialog,
   DialogBody,
   DialogClose,
   DialogContent,
   DialogFooter,
-} from "@lar/ui/components/dialog";
+} from "@lar-media/ui/components/dialog";
 import { PageHeader } from "@/components/page-header";
-import { RadioGroup, RadioItem } from "@lar/ui/components/radio-group";
-import { preloadFirstPage, useAllPages, usePages } from "@lar/ui/lib/pages";
-import type { PageOpts, Paged } from "@lar/ui/lib/pages";
+import { RadioGroup, RadioItem } from "@lar-media/ui/components/radio-group";
+import { preloadFirstPage, useAllPages, usePages } from "@lar-media/ui/lib/pages";
+import type { PageOpts, Paged } from "@lar-media/ui/lib/pages";
 import { Link } from "@tanstack/react-router";
 import { Match } from "effect";
 import { useId, useState } from "react";

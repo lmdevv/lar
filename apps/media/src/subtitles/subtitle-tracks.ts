@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 
-import type { SubtitleTrack } from "@lar/contracts/media-playback";
+import type { SubtitleTrack } from "@lar-media/contracts/media-playback";
 import { Context, Duration, Effect, FileSystem, Layer, Option, Schema, Semaphore } from "effect";
 
 import * as DiskCache from "../disk-cache.ts";
@@ -93,7 +93,7 @@ export interface Interface {
 
 /** The subtitle converter. */
 export class Service extends Context.Service<Service, Interface>()(
-  "@lar/server/SubtitleConverter",
+  "@lar-media/server/SubtitleConverter",
 ) {}
 
 const CACHE_NAMESPACE = "subtitles";

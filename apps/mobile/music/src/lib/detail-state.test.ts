@@ -1,8 +1,8 @@
-import { Forbidden, InvalidArgs, NotFound } from "@lar/contracts/errors";
-import { combinePages } from "@lar/mobile-core/pages";
-import type { PageState } from "@lar/mobile-core/pages";
-import { TransportError } from "@lar/sdk/effect";
-import type { CallError } from "@lar/sdk/effect";
+import { Forbidden, InvalidArgs, NotFound } from "@lar-media/contracts/errors";
+import { combinePages } from "@lar-media/mobile-core/pages";
+import type { PageState } from "@lar-media/mobile-core/pages";
+import { TransportError } from "@lar-media/sdk/effect";
+import type { CallError } from "@lar-media/sdk/effect";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { detailStateOf, rowsRead } from "./detail-state";

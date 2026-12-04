@@ -1,11 +1,11 @@
 {
-  "extends": "@lar/config/tsconfig.base.json",
+  "extends": "@lar-media/config/tsconfig.base.json",
   "compilerOptions": {
     "jsx": "react-jsx",
     "lib": ["ESNext", "DOM", "DOM.Iterable"],
     "types": [],
     "paths": {
-      "@lar/ui/*": ["./src/*"]
+      "@lar-media/ui/*": ["./src/*"]
     }
   },
   "include": ["src/**/*.ts", "src/**/*.tsx"],

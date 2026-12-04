@@ -1,5 +1,5 @@
-import { usePlatform } from "@lar/sdk/react";
-import { toastFailure } from "@lar/ui/lib/failure";
+import { usePlatform } from "@lar-media/sdk/react";
+import { toastFailure } from "@lar-media/ui/lib/failure";
 import { useCallback } from "react";
 import { toast } from "sonner";
 

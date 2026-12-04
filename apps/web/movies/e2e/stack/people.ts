@@ -1,6 +1,6 @@
-import { createMediaServer, createPlatform } from "@lar/sdk/promise";
-import type { MediaServer, PlatformSdk } from "@lar/sdk/promise";
-import { ownClientFetch } from "@lar/sdk/testing/own-client";
+import { createMediaServer, createPlatform } from "@lar-media/sdk/promise";
+import type { MediaServer, PlatformSdk } from "@lar-media/sdk/promise";
+import { ownClientFetch } from "@lar-media/sdk/testing/own-client";
 import { expect } from "@playwright/test";
 import type { Browser, Page } from "@playwright/test";
 import { Schema } from "effect";

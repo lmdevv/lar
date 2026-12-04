@@ -162,7 +162,7 @@ stack. With the settings under "Idle memory", the image measured 187.5 MiB again
 ## Web clients on their page's own address (amended 2026-12-04)
 
 Each web client reaches the core at `/convex` on the address its page was loaded from
-(`platformUrlFor(window.location.origin)` in `@lar/sdk/promise`), and `VITE_PLATFORM_URL`
+(`platformUrlFor(window.location.origin)` in `@lar-media/sdk/promise`), and `VITE_PLATFORM_URL`
 overrides it only in development. The image and the NixOS module serve the built clients as they
 are, from `/app/{account,web,music}` and the package's `lib/media/{account,web,music}`, so init
 copies and rewrites none of them, and a client loaded from any address the install answers on

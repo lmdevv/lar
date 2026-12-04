@@ -1,8 +1,8 @@
 import type { ParseArgsOptionsConfig } from "node:util";
 
-import type { AnyCommand } from "@lar/contracts/command";
-import { Milliseconds } from "@lar/contracts/units";
-import { ProtocolError } from "@lar/sdk/effect";
+import type { AnyCommand } from "@lar-media/contracts/command";
+import { Milliseconds } from "@lar-media/contracts/units";
+import { ProtocolError } from "@lar-media/sdk/effect";
 import { Config, Data, Effect, Option, Predicate, Redacted, Schema } from "effect";
 import type { Scope } from "effect";
 

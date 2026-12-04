@@ -1,6 +1,6 @@
-import { describeFailure } from "@lar/mobile-core/failure";
-import { usePlatform, usePlatformQuery } from "@lar/sdk/react";
-import type { QueryState } from "@lar/sdk/react";
+import { describeFailure } from "@lar-media/mobile-core/failure";
+import { usePlatform, usePlatformQuery } from "@lar-media/sdk/react";
+import type { QueryState } from "@lar-media/sdk/react";
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
 import { Alert } from "react-native";
 

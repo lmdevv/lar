@@ -1,6 +1,6 @@
-import { describeFailure } from "@lar/mobile-core/failure";
-import { MediaLabels, Versions } from "@lar/sdk/effect";
-import { usePlatform, usePlatformQuery } from "@lar/sdk/react";
+import { describeFailure } from "@lar-media/mobile-core/failure";
+import { MediaLabels, Versions } from "@lar-media/sdk/effect";
+import { usePlatform, usePlatformQuery } from "@lar-media/sdk/react";
 import { useLocalSearchParams } from "expo-router";
 import { Check, Clapperboard, Play } from "lucide-react-native";
 import { useState } from "react";

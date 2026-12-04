@@ -1,6 +1,6 @@
-import { usePlatform } from "@lar/sdk/react";
-import type { QueryState } from "@lar/sdk/react";
-import type { PlatformSdk } from "@lar/sdk/promise";
+import { usePlatform } from "@lar-media/sdk/react";
+import type { QueryState } from "@lar-media/sdk/react";
+import type { PlatformSdk } from "@lar-media/sdk/promise";
 import { useState, useSyncExternalStore } from "react";
 
 /** A followed query, as a core query's `watch` returns it. */

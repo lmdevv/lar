@@ -5,11 +5,11 @@
  * (ADR 0018). Disconnecting, from this page or from the TV, brings the song back to the browser at
  * the place the TV reached.
  */
-import { castMusicProfile } from "@lar/contracts/cast";
-import { TICKET_PARAM } from "@lar/contracts/ticket";
-import { usePlayer } from "@lar/player/react";
-import type { Player } from "@lar/player/react";
-import { Playback } from "@lar/sdk/effect";
+import { castMusicProfile } from "@lar-media/contracts/cast";
+import { TICKET_PARAM } from "@lar-media/contracts/ticket";
+import { usePlayer } from "@lar-media/player/react";
+import type { Player } from "@lar-media/player/react";
+import { Playback } from "@lar-media/sdk/effect";
 import { Effect, Exit, Redacted } from "effect";
 import {
   createContext,

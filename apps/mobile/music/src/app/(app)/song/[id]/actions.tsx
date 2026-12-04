@@ -1,4 +1,4 @@
-import { describeFailure } from "@lar/mobile-core/failure";
+import { describeFailure } from "@lar-media/mobile-core/failure";
 import * as Haptics from "expo-haptics";
 import { router, useLocalSearchParams } from "expo-router";
 import {

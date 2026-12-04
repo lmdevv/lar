@@ -1,8 +1,8 @@
-import { HELD_CARDS } from "@lar/mobile-core/handoff";
-import { createPlatform } from "@lar/sdk/promise";
-import type { PlatformSdk } from "@lar/sdk/promise";
-import * as FakeConvex from "@lar/sdk/testing/fake-convex";
-import { Reply } from "@lar/sdk/testing/fake-convex";
+import { HELD_CARDS } from "@lar-media/mobile-core/handoff";
+import { createPlatform } from "@lar-media/sdk/promise";
+import type { PlatformSdk } from "@lar-media/sdk/promise";
+import * as FakeConvex from "@lar-media/sdk/testing/fake-convex";
+import { Reply } from "@lar-media/sdk/testing/fake-convex";
 import { Effect, Option, Schema } from "effect";
 import type { Scope } from "effect";
 import { describe, expect, it } from "vitest";

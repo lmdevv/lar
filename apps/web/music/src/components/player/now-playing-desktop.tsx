@@ -1,7 +1,7 @@
 import type { Track } from "@/lib/models";
-import { lyricsButton, lyricsOffer } from "@lar/player/lyrics";
-import { hostName } from "@lar/player/session-react";
-import type { LyricsAnswer, LyricsOffer } from "@lar/player/lyrics";
+import { lyricsButton, lyricsOffer } from "@lar-media/player/lyrics";
+import { hostName } from "@lar-media/player/session-react";
+import type { LyricsAnswer, LyricsOffer } from "@lar-media/player/lyrics";
 import { Badge } from "@/components/ui/badge";
 import { DialogClose } from "@/components/ui/dialog";
 import { Spinner } from "@/components/ui/spinner";

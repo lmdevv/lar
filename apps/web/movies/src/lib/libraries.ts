@@ -1,7 +1,7 @@
-import type { PlatformSdk } from "@lar/sdk/promise";
-import { usePlatform } from "@lar/sdk/react";
-import { useAllPages } from "@lar/ui/lib/pages";
-import type { PageOpts, Paged } from "@lar/ui/lib/pages";
+import type { PlatformSdk } from "@lar-media/sdk/promise";
+import { usePlatform } from "@lar-media/sdk/react";
+import { useAllPages } from "@lar-media/ui/lib/pages";
+import type { PageOpts, Paged } from "@lar-media/ui/lib/pages";
 import { useMemo } from "react";
 
 import { isActive } from "./scan-progress";

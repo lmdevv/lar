@@ -1,4 +1,4 @@
-import type { KnownTrack, ScannedTrack } from "@lar/contracts/models/music";
+import type { KnownTrack, ScannedTrack } from "@lar-media/contracts/models/music";
 
 const isSameSong = (gone: KnownTrack, found: ScannedTrack): boolean =>
   gone.size === found.size &&

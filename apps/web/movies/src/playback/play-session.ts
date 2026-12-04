@@ -7,12 +7,12 @@ import {
   NotFound,
   RateLimited,
   Unauthenticated,
-} from "@lar/contracts/errors";
-import type { ClientCapabilities } from "@lar/contracts/media-playback";
-import { StartedPlayback } from "@lar/contracts/models/playback";
-import type { CallError } from "@lar/sdk/effect";
-import { ProtocolError, TransportError } from "@lar/sdk/effect";
-import type { PlatformSdk } from "@lar/sdk/promise";
+} from "@lar-media/contracts/errors";
+import type { ClientCapabilities } from "@lar-media/contracts/media-playback";
+import { StartedPlayback } from "@lar-media/contracts/models/playback";
+import type { CallError } from "@lar-media/sdk/effect";
+import { ProtocolError, TransportError } from "@lar-media/sdk/effect";
+import type { PlatformSdk } from "@lar-media/sdk/promise";
 import { Option, Result, Schema } from "effect";
 
 import type { EpisodeId, MediaFileId, TitleId } from "@/lib/catalog";

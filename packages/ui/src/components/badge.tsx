@@ -1,4 +1,4 @@
-import { cn } from "@lar/ui/lib/utils";
+import { cn } from "@lar-media/ui/lib/utils";
 import { cva } from "class-variance-authority";
 import type { VariantProps } from "class-variance-authority";
 import type { ComponentProps } from "react";

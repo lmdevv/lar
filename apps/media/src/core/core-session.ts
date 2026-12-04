@@ -1,4 +1,4 @@
-import { Platform, TokenStorage } from "@lar/sdk/effect";
+import { Platform, TokenStorage } from "@lar-media/sdk/effect";
 import {
   Context,
   Effect,
@@ -49,7 +49,9 @@ export interface Interface {
   ) => Stream.Stream<Result>;
 }
 
-export class Service extends Context.Service<Service, Interface>()("@lar/server/CoreSession") {}
+export class Service extends Context.Service<Service, Interface>()(
+  "@lar-media/server/CoreSession",
+) {}
 
 /** A server query's subscription ended without failing; the watch subscribes again. */
 class WatchEnded extends Schema.TaggedError<WatchEnded, { readonly brand: unique symbol }>()(
@@ -70,7 +72,7 @@ export interface ConnectionInterface {
 
 /** The connection `layerFrom` signs in over; `layer` provides the real one. */
 export class Connection extends Context.Service<Connection, ConnectionInterface>()(
-  "@lar/server/CoreSession/Connection",
+  "@lar-media/server/CoreSession/Connection",
 ) {}
 
 /** Where the core is and the key it issued this server (`core/auth/apiKeys:issueServiceKey`). */

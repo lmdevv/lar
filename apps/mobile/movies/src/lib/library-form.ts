@@ -1,6 +1,6 @@
-import { normalizeFolder } from "@lar/contracts/library-folder";
-import { fieldEdit } from "@lar/mobile-core/edits";
-import type { FieldEdit } from "@lar/mobile-core/edits";
+import { normalizeFolder } from "@lar-media/contracts/library-folder";
+import { fieldEdit } from "@lar-media/mobile-core/edits";
+import type { FieldEdit } from "@lar-media/mobile-core/edits";
 
 import type { LibraryDetail } from "./owner";
 

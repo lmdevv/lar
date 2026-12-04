@@ -1,4 +1,4 @@
-import { canLookUp, lookupKeyOf } from "@lar/contracts/lyrics-lookup";
+import { canLookUp, lookupKeyOf } from "@lar-media/contracts/lyrics-lookup";
 
 import type { Doc } from "../_generated/dataModel";
 import { sha256Hex } from "../core/lib/secrets";

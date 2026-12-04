@@ -24,7 +24,7 @@
   },
   "devDependencies": {
     "@effect/tsgo": "0.70.0",
-    "@lar/config": "workspace:*",
+    "@lar-media/config": "workspace:*",
     "@oxlint/plugins": "1.94.0",
     "@playwright/test": "1.64.0",
     "@types/node": "catalog:",

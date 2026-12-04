@@ -1,4 +1,4 @@
-import { describeFailure } from "@lar/mobile-core/failure";
+import { describeFailure } from "@lar-media/mobile-core/failure";
 import { router } from "expo-router";
 import { useState } from "react";
 import { View } from "react-native";

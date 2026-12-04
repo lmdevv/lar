@@ -1,6 +1,6 @@
 import type { AlbumId, ArtistId } from "@/lib/models";
 import type { AlbumCard as Album, ArtistCard as Artist } from "@/lib/models";
-import { useLatestPlayer } from "@lar/player/react";
+import { useLatestPlayer } from "@lar-media/player/react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { Link } from "@tanstack/react-router";

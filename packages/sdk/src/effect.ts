@@ -1,5 +1,5 @@
 /**
- * `@lar/sdk/effect`: the Effect core. `Platform.layer` connects to the platform deployment and
+ * `@lar-media/sdk/effect`: the Effect core. `Platform.layer` connects to the platform deployment and
  * gives every platform command a method (`platform.core.server.info()`), and `MediaRoutes` calls
  * the media server's own routes with its session's token. `Playback` (with `PlayerDiagnostics`)
  * and `Downloads` stream and download through the media server, and `Versions` (with

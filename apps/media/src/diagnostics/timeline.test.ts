@@ -1,5 +1,5 @@
-import type { LogLevel, LogRecord } from "@lar/contracts/diagnostics";
-import { PlaybackSessionId } from "@lar/contracts/ids";
+import type { LogLevel, LogRecord } from "@lar-media/contracts/diagnostics";
+import { PlaybackSessionId } from "@lar-media/contracts/ids";
 import { Option } from "effect";
 import { assert, describe, it } from "vitest";
 

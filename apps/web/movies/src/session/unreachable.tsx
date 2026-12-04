@@ -1,4 +1,4 @@
-import { Button } from "@lar/ui/components/button";
+import { Button } from "@lar-media/ui/components/button";
 
 /** The page when the server can't confirm who is signed in; `retry` asks again. */
 export function UnreachableScreen({ retry }: { readonly retry: () => void }) {

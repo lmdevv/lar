@@ -6,7 +6,7 @@
  * widens an old row. `video-pipeline.ts` joins rows into pipelines; the rows live in
  * `video-ops-cpu.ts` and `video-ops-intel.ts`, one file per backend.
  */
-import type { DynamicRange } from "@lar/contracts/media-playback";
+import type { DynamicRange } from "@lar-media/contracts/media-playback";
 import { Brand, Data } from "effect";
 
 import type * as MediaConfig from "../media-config.ts";

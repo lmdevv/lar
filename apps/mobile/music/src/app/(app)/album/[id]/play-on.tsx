@@ -1,4 +1,4 @@
-import { deviceKind } from "@lar/player/connect-devices";
+import { deviceKind } from "@lar-media/player/connect-devices";
 import { Option, Schema } from "effect";
 import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";

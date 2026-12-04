@@ -13,12 +13,12 @@ import {
 import type { ReactNode } from "react";
 import { Alert } from "react-native";
 
-import { LINK_WAIT_MS, waitFor } from "@lar/mobile-core/link-wait";
-import type { LinkWait } from "@lar/mobile-core/link-wait";
+import { LINK_WAIT_MS, waitFor } from "@lar-media/mobile-core/link-wait";
+import type { LinkWait } from "@lar-media/mobile-core/link-wait";
 import { entryLinkStep, entryPath, linkIsFor, parseEntryLink } from "@/lib/entry-link";
 import type { EntryLink } from "@/lib/entry-link";
-import { describeConnectFailure, discoverServer } from "@lar/mobile-core/server";
-import type { ServerConnection } from "@lar/mobile-core/server";
+import { describeConnectFailure, discoverServer } from "@lar-media/mobile-core/server";
+import type { ServerConnection } from "@lar-media/mobile-core/server";
 import { displayHost } from "@/lib/server";
 import type { SettledPhase } from "@/lib/session-phase";
 import { useConnection, useConnectionControls } from "@/session/connection";

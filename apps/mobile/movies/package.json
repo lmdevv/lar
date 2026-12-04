@@ -1,8 +1,8 @@
 {
-  "name": "@lar/mobile-movies",
+  "name": "@lar-media/mobile-movies",
   "version": "0.11.1",
   "private": true,
-  "description": "The Lar Movies iOS app: Expo, Expo Router, and Uniwind over the platform SDK and @lar/mobile-core.",
+  "description": "The Lar Movies iOS app: Expo, Expo Router, and Uniwind over the platform SDK and @lar-media/mobile-core.",
   "main": "expo-router/entry",
   "scripts": {
     "dev": "expo start --dev-client",
@@ -12,9 +12,9 @@
   },
   "dependencies": {
     "@expo/ui": "~58.0.22",
-    "@lar/contracts": "workspace:*",
-    "@lar/mobile-core": "workspace:*",
-    "@lar/sdk": "workspace:*",
+    "@lar-media/contracts": "workspace:*",
+    "@lar-media/mobile-core": "workspace:*",
+    "@lar-media/sdk": "workspace:*",
     "effect": "catalog:",
     "expo": "~58.0.17",
     "expo-blur": "~58.0.5",
@@ -54,7 +54,7 @@
     "uniwind": "1.12.2"
   },
   "devDependencies": {
-    "@lar/config": "workspace:*",
+    "@lar-media/config": "workspace:*",
     "@types/node": "catalog:",
     "@types/react": "catalog:",
     "fast-check": "4.10.2",

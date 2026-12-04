@@ -1,4 +1,4 @@
-import { usePlatform, usePlatformQuery } from "@lar/sdk/react";
+import { usePlatform, usePlatformQuery } from "@lar-media/sdk/react";
 import { createFileRoute } from "@tanstack/react-router";
 
 import { InviteView } from "@/screens/entry/invite";

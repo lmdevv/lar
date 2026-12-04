@@ -7,9 +7,9 @@
  * account together, so many accounts at once still cannot. Every 30 s
  * `ClientErrors.suppressed` counts the reports each account, or anyone not yet known, sent over.
  */
-import { ClientErrorReport, DIAGNOSTICS_ROUTES } from "@lar/contracts/diagnostics";
-import { RateLimited } from "@lar/contracts/errors";
-import type { UserId } from "@lar/contracts/ids";
+import { ClientErrorReport, DIAGNOSTICS_ROUTES } from "@lar-media/contracts/diagnostics";
+import { RateLimited } from "@lar-media/contracts/errors";
+import type { UserId } from "@lar-media/contracts/ids";
 import { Clock, Duration, Effect, Layer, Option, Schedule } from "effect";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 

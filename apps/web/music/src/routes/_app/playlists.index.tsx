@@ -7,7 +7,7 @@ import { Artwork } from "@/components/library/artwork";
 import { PageHeader } from "@/components/library/cards";
 import { useUi } from "@/components/shell/ui-state";
 import { formatAgo, plural } from "@/lib/format";
-import type { PageOpts } from "@lar/ui/lib/pages";
+import type { PageOpts } from "@lar-media/ui/lib/pages";
 import { preloadAllRows, useAllRows } from "@/lib/pages";
 import { useMusic } from "@/lib/platform";
 

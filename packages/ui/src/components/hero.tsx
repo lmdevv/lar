@@ -1,4 +1,4 @@
-import { cn } from "@lar/ui/lib/utils";
+import { cn } from "@lar-media/ui/lib/utils";
 import { useCallback, useId, useState } from "react";
 import type { ReactNode } from "react";
 

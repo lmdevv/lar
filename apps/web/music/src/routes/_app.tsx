@@ -1,5 +1,5 @@
-import { PlayerProvider } from "@lar/player/react";
-import { preloadGuestPolicy } from "@lar/ui/lib/use-guest-links";
+import { PlayerProvider } from "@lar-media/player/react";
+import { preloadGuestPolicy } from "@lar-media/ui/lib/use-guest-links";
 import { Outlet, createFileRoute } from "@tanstack/react-router";
 
 import { GuestLinksProvider } from "@/components/guests/guest-links";

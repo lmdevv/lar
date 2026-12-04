@@ -1,8 +1,8 @@
-import type { PathMapping } from "@lar/contracts/models/migration";
-import type { MigrationSource } from "@lar/contracts/models/jobs";
-import { MigrationSourceFailure } from "@lar/contracts/models/migration";
-import type { CatalogFile, LocalProgress } from "@lar/contracts/models/migration-service";
-import type { CallError } from "@lar/sdk/effect";
+import type { PathMapping } from "@lar-media/contracts/models/migration";
+import type { MigrationSource } from "@lar-media/contracts/models/jobs";
+import { MigrationSourceFailure } from "@lar-media/contracts/models/migration";
+import type { CatalogFile, LocalProgress } from "@lar-media/contracts/models/migration-service";
+import type { CallError } from "@lar-media/sdk/effect";
 import { Effect, FileSystem, Schema } from "effect";
 
 import { mappingCandidates, normalizePath, toLocalPath } from "./paths.ts";

@@ -1,4 +1,4 @@
-import type { PlatformSdk } from "@lar/sdk/promise";
+import type { PlatformSdk } from "@lar-media/sdk/promise";
 
 export type LibraryView = Awaited<ReturnType<PlatformSdk["core"]["libraries"]["get"]>>;
 

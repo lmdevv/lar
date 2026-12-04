@@ -1,5 +1,5 @@
-import type { PlaybackSessionId } from "@lar/contracts/ids";
-import { PERSONAL_TICKET_MAX_MS } from "@lar/contracts/ticket";
+import type { PlaybackSessionId } from "@lar-media/contracts/ids";
+import { PERSONAL_TICKET_MAX_MS } from "@lar-media/contracts/ticket";
 import {
   Cache,
   Context,
@@ -29,7 +29,9 @@ export interface Interface {
 }
 
 /** The ended-session registry. */
-export class Service extends Context.Service<Service, Interface>()("@lar/server/EndedSessions") {}
+export class Service extends Context.Service<Service, Interface>()(
+  "@lar-media/server/EndedSessions",
+) {}
 
 const ANSWER_WAIT = Duration.seconds(5);
 

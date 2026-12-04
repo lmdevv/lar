@@ -1,7 +1,7 @@
 import { join } from "node:path";
 
-import { MusicStreamTimingHeader, musicStreamPath } from "@lar/contracts/music-playback";
-import type { Platform } from "@lar/sdk/effect";
+import { MusicStreamTimingHeader, musicStreamPath } from "@lar-media/contracts/music-playback";
+import type { Platform } from "@lar-media/sdk/effect";
 import { Effect, Exit, Option, Predicate, Schema, Scope } from "effect";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 

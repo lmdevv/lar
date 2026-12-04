@@ -1,6 +1,6 @@
-import { buttonVariants } from "@lar/ui/lib/button-variants";
-import { CalmState } from "@lar/ui/components/calm-state";
-import { Spinner } from "@lar/ui/components/spinner";
+import { buttonVariants } from "@lar-media/ui/lib/button-variants";
+import { CalmState } from "@lar-media/ui/components/calm-state";
+import { Spinner } from "@lar-media/ui/components/spinner";
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 

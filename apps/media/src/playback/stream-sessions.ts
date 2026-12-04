@@ -14,8 +14,8 @@ import {
   type TranscodeReason,
   type TranscodeSummary,
   UnsupportedPlayback,
-} from "@lar/contracts/media-playback";
-import type { PlaybackMode } from "@lar/contracts/models/playback";
+} from "@lar-media/contracts/media-playback";
+import type { PlaybackMode } from "@lar-media/contracts/models/playback";
 import {
   Cause,
   Clock,
@@ -41,8 +41,8 @@ import {
   Stream,
 } from "effect";
 
-import type { MediaFileId, PlaybackSessionId, UserId } from "@lar/contracts/ids";
-import { StreamId } from "@lar/contracts/media-playback";
+import type { MediaFileId, PlaybackSessionId, UserId } from "@lar-media/contracts/ids";
+import { StreamId } from "@lar-media/contracts/media-playback";
 import { LogEvent } from "../diagnostics/log-events.ts";
 import * as MediaConfig from "../media-config.ts";
 import type { AudioTrack } from "../media/media-probe.ts";
@@ -233,7 +233,9 @@ export interface Interface {
 }
 
 /** The stream session manager. */
-export class Service extends Context.Service<Service, Interface>()("@lar/server/StreamSessions") {}
+export class Service extends Context.Service<Service, Interface>()(
+  "@lar-media/server/StreamSessions",
+) {}
 
 const LOOKAHEAD_SEGMENTS = 3;
 
@@ -241,7 +243,7 @@ const THROTTLE_INTERVAL = Duration.seconds(1);
 
 /** How often a wait for a segment reads its folder when no fragment write woke it sooner. */
 export const PollInterval = Context.Reference<Duration.Duration>(
-  "@lar/server/StreamSessions/PollInterval",
+  "@lar-media/server/StreamSessions/PollInterval",
   { defaultValue: () => Duration.millis(50) },
 );
 

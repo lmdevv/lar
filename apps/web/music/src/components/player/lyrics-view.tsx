@@ -1,12 +1,12 @@
-import { lyricLineState, lyricsMoment } from "@lar/player/lyrics";
+import { lyricLineState, lyricsMoment } from "@lar-media/player/lyrics";
 import type {
   LyricLine,
   LyricLineState,
   LyricsAnswer,
   LyricsMoment,
   TrackLyrics,
-} from "@lar/player/lyrics";
-import { useLatestPlayer, usePositionReader } from "@lar/player/react";
+} from "@lar-media/player/lyrics";
+import { useLatestPlayer, usePositionReader } from "@lar-media/player/react";
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";

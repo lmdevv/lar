@@ -1,9 +1,9 @@
-import { positionAt, toServerTime } from "@lar/contracts/clock";
-import { sessionNext } from "@lar/contracts/session-next";
-import type { NextCountdown } from "@lar/contracts/session-next";
-import type { FollowerPlayer, ViewerMove } from "@lar/contracts/follower";
-import { describeFailure } from "@lar/mobile-core/failure";
-import { usePlatform, usePlatformQuery } from "@lar/sdk/react";
+import { positionAt, toServerTime } from "@lar-media/contracts/clock";
+import { sessionNext } from "@lar-media/contracts/session-next";
+import type { NextCountdown } from "@lar-media/contracts/session-next";
+import type { FollowerPlayer, ViewerMove } from "@lar-media/contracts/follower";
+import { describeFailure } from "@lar-media/mobile-core/failure";
+import { usePlatform, usePlatformQuery } from "@lar-media/sdk/react";
 import { router } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { RefObject } from "react";

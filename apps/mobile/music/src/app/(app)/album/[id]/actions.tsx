@@ -1,6 +1,6 @@
 import { AlbumId } from "@/lib/ids";
 import type { AlbumDetail } from "@/lib/models";
-import { describeFailure } from "@lar/mobile-core/failure";
+import { describeFailure } from "@lar-media/mobile-core/failure";
 import { useAlbumDetail } from "@/lib/details";
 import { Option, Schema } from "effect";
 import { router, useLocalSearchParams } from "expo-router";

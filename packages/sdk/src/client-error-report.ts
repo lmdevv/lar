@@ -8,9 +8,9 @@ import {
   type ClientErrorKind,
   type ClientErrorReport,
   type ClientPlatform,
-} from "@lar/contracts/diagnostics";
-import type { PlaybackSessionId } from "@lar/contracts/ids";
-import { RequestId } from "@lar/contracts/request-id";
+} from "@lar-media/contracts/diagnostics";
+import type { PlaybackSessionId } from "@lar-media/contracts/ids";
+import { RequestId } from "@lar-media/contracts/request-id";
 import { Option, Predicate, Schema } from "effect";
 
 import { decodeTagged } from "./media-http";

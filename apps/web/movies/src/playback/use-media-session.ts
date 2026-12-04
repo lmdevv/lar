@@ -1,4 +1,4 @@
-import type { LiveValue } from "@lar/ui/lib/live-value";
+import type { LiveValue } from "@lar-media/ui/lib/live-value";
 import { useEffect, useLayoutEffect, useRef } from "react";
 
 /** What the system shows and what its buttons do. */

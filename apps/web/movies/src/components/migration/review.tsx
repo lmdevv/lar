@@ -4,14 +4,14 @@ import type {
   ImportStarted,
   MigrationSourceFailure,
   PlannedLibraryAccess,
-} from "@lar/contracts/models/migration";
-import { mappingsWith } from "@lar/contracts/migration-plan";
-import { usePlatform } from "@lar/sdk/react";
-import { Button } from "@lar/ui/components/button";
-import { Input } from "@lar/ui/components/input";
-import { PageHeader } from "@lar/ui/components/page-header";
-import { FieldError } from "@lar/ui/components/text-field";
-import { useAllPages } from "@lar/ui/lib/pages";
+} from "@lar-media/contracts/models/migration";
+import { mappingsWith } from "@lar-media/contracts/migration-plan";
+import { usePlatform } from "@lar-media/sdk/react";
+import { Button } from "@lar-media/ui/components/button";
+import { Input } from "@lar-media/ui/components/input";
+import { PageHeader } from "@lar-media/ui/components/page-header";
+import { FieldError } from "@lar-media/ui/components/text-field";
+import { useAllPages } from "@lar-media/ui/lib/pages";
 import { ChevronDownIcon } from "lucide-react";
 import { Option } from "effect";
 import { useId, useMemo, useState } from "react";

@@ -3,7 +3,7 @@ import type { PlaylistItemId } from "@/lib/models";
 import type { PlaylistDetail, PlaylistEntry } from "@/lib/models";
 import { canEditPlaylistItems, canManagePlaylist } from "@/lib/capabilities";
 import { creditText } from "@/lib/credits";
-import { describeFailure } from "@lar/mobile-core/failure";
+import { describeFailure } from "@lar-media/mobile-core/failure";
 import { router, useLocalSearchParams } from "expo-router";
 import * as Haptics from "expo-haptics";
 import { Check } from "lucide-react-native";

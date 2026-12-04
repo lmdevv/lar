@@ -1,4 +1,4 @@
-import { usePlayer } from "@lar/player/react";
+import { usePlayer } from "@lar-media/player/react";
 import { cn } from "@/lib/utils";
 import { Link, useLocation, useNavigate, useSearch } from "@tanstack/react-router";
 import type { LinkProps } from "@tanstack/react-router";

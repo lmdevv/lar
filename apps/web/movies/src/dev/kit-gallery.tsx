@@ -1,25 +1,29 @@
-import { Avatar, EditableAvatar } from "@lar/ui/components/avatar";
-import { Badge } from "@lar/ui/components/badge";
-import { Button } from "@lar/ui/components/button";
-import { CalmState } from "@lar/ui/components/calm-state";
-import { Chip, NavChip } from "@lar/ui/components/chip";
-import { CodeInput } from "@lar/ui/components/code-input";
-import { CommandMenu } from "@lar/ui/components/command-menu";
-import { HeroCard, Hero } from "@lar/ui/components/hero";
-import { PlayGlyph } from "@lar/ui/components/icons";
-import { EpisodeRow, LandscapeCard, PosterCard } from "@lar/ui/components/media-card";
-import { MediaRow } from "@lar/ui/components/media-row";
-import { CompactTopBar, LargeTitle } from "@lar/ui/components/phone-title";
-import { PlayerButton, PlayerControls, TracksGlyph } from "@lar/ui/components/player-controls";
-import { AddProfileTile, ProfileTile } from "@lar/ui/components/profile-tile";
-import { RoomPanel } from "@lar/ui/components/room-panel";
-import { Spinner } from "@lar/ui/components/spinner";
-import { TabBar, TabBarItem, TabBarSearch } from "@lar/ui/components/tab-bar";
-import { TextField } from "@lar/ui/components/text-field";
-import { RoomPill, SearchTrigger, TopBar, TopBarLink } from "@lar/ui/components/top-bar";
-import { TrackPanel, TrackPopover } from "@lar/ui/components/track-popover";
-import type { CommandItem, CommandPage } from "@lar/ui/lib/command-menu";
-import { fixedValue } from "@lar/ui/lib/live-value";
+import { Avatar, EditableAvatar } from "@lar-media/ui/components/avatar";
+import { Badge } from "@lar-media/ui/components/badge";
+import { Button } from "@lar-media/ui/components/button";
+import { CalmState } from "@lar-media/ui/components/calm-state";
+import { Chip, NavChip } from "@lar-media/ui/components/chip";
+import { CodeInput } from "@lar-media/ui/components/code-input";
+import { CommandMenu } from "@lar-media/ui/components/command-menu";
+import { HeroCard, Hero } from "@lar-media/ui/components/hero";
+import { PlayGlyph } from "@lar-media/ui/components/icons";
+import { EpisodeRow, LandscapeCard, PosterCard } from "@lar-media/ui/components/media-card";
+import { MediaRow } from "@lar-media/ui/components/media-row";
+import { CompactTopBar, LargeTitle } from "@lar-media/ui/components/phone-title";
+import {
+  PlayerButton,
+  PlayerControls,
+  TracksGlyph,
+} from "@lar-media/ui/components/player-controls";
+import { AddProfileTile, ProfileTile } from "@lar-media/ui/components/profile-tile";
+import { RoomPanel } from "@lar-media/ui/components/room-panel";
+import { Spinner } from "@lar-media/ui/components/spinner";
+import { TabBar, TabBarItem, TabBarSearch } from "@lar-media/ui/components/tab-bar";
+import { TextField } from "@lar-media/ui/components/text-field";
+import { RoomPill, SearchTrigger, TopBar, TopBarLink } from "@lar-media/ui/components/top-bar";
+import { TrackPanel, TrackPopover } from "@lar-media/ui/components/track-popover";
+import type { CommandItem, CommandPage } from "@lar-media/ui/lib/command-menu";
+import { fixedValue } from "@lar-media/ui/lib/live-value";
 import {
   BookmarkIcon,
   CircleXIcon,
@@ -40,10 +44,10 @@ import { Link } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import type { ReactNode } from "react";
 
-import { unlessYielding } from "@lar/ui/lib/focus-policy";
-import { moveRowFocus } from "@lar/ui/lib/row-focus";
-import { buttonVariants } from "@lar/ui/lib/button-variants";
-import { cn } from "@lar/ui/lib/utils";
+import { unlessYielding } from "@lar-media/ui/lib/focus-policy";
+import { moveRowFocus } from "@lar-media/ui/lib/row-focus";
+import { buttonVariants } from "@lar-media/ui/lib/button-variants";
+import { cn } from "@lar-media/ui/lib/utils";
 
 import { MoviesMark } from "@/components/shell/movies-mark";
 import { HOTKEYS } from "@/lib/hotkeys";

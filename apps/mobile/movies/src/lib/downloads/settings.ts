@@ -1,4 +1,4 @@
-import type { PlatformSdk } from "@lar/sdk/promise";
+import type { PlatformSdk } from "@lar-media/sdk/promise";
 
 type CoreSettings = Awaited<ReturnType<PlatformSdk["core"]["settings"]["get"]>>;
 

@@ -1,4 +1,4 @@
-import type { PlatformGrant } from "@lar/sdk/promise";
+import type { PlatformGrant } from "@lar-media/sdk/promise";
 import { Option, Schema } from "effect";
 import { Base64Url } from "effect/encoding";
 

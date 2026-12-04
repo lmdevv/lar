@@ -5,7 +5,7 @@
  * `ARTWORK_WIDTHS` by its width with `?w=`, and a music cover from the path the music commands
  * answer (`/music/art/<hash>`), resized to one of `COVER_SIZES` by its shorter side with `?w=`,
  * since clients draw a cover as a square crop. Neither is enlarged. An image URL also carries a
- * shareable `ticket` for the key's `artworkTicketId` (`@lar/contracts/ticket`), the same string
+ * shareable `ticket` for the key's `artworkTicketId` (`@lar-media/contracts/ticket`), the same string
  * for a whole week, so images still cache (ADR 0011).
  */
 import { Option, Result, Schema } from "effect";

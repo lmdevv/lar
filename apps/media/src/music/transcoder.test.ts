@@ -1,7 +1,7 @@
 import { join } from "node:path";
 
 import { NodeServices } from "@effect/platform-node";
-import { TrackId } from "@lar/contracts/ids";
+import { TrackId } from "@lar-media/contracts/ids";
 import { describe, expect, it } from "vitest";
 import {
   Cause,

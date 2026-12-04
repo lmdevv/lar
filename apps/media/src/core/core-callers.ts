@@ -4,11 +4,11 @@
  * `core.auth.sessions.current`, and maps the routes' access levels onto the core's scopes and
  * roles.
  */
-import { Forbidden } from "@lar/contracts/errors";
-import { UserId } from "@lar/contracts/ids";
-import type { CommandAccess } from "@lar/contracts/scopes";
-import { ConvexTransport, ProtocolError } from "@lar/sdk/effect";
-import type { CallError } from "@lar/sdk/effect";
+import { Forbidden } from "@lar-media/contracts/errors";
+import { UserId } from "@lar-media/contracts/ids";
+import type { CommandAccess } from "@lar-media/contracts/scopes";
+import { ConvexTransport, ProtocolError } from "@lar-media/sdk/effect";
+import type { CallError } from "@lar-media/sdk/effect";
 import { Context, Effect, Layer, Redacted, Schema } from "effect";
 
 /** The core's answer to `core.auth.sessions.current`, as far as the server reads it. */
@@ -78,7 +78,9 @@ export interface Interface {
   ) => Effect.Effect<Caller, CallError>;
 }
 
-export class Service extends Context.Service<Service, Interface>()("@lar/server/CoreCallers") {}
+export class Service extends Context.Service<Service, Interface>()(
+  "@lar-media/server/CoreCallers",
+) {}
 
 /** Checks callers against the core at `coreUrl`, over a connection per call that carries their token. */
 export const layer = (coreUrl: string): Layer.Layer<Service> =>

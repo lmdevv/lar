@@ -22,7 +22,7 @@ export interface Interface {
 }
 
 export class Service extends Context.Service<Service, Interface>()(
-  "@lar/server/test/TestSessions",
+  "@lar-media/server/test/TestSessions",
 ) {}
 
 interface Play {

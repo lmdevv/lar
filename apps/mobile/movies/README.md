@@ -1,7 +1,7 @@
 # Lar Movies for iPhone
 
 The iOS app: Expo SDK 58, Expo Router, and Uniwind (Tailwind 4 for React Native) over the platform
-SDK (`@lar/sdk/react`) and `@lar/mobile-core`. Tokens in `src/global.css` share their names
+SDK (`@lar-media/sdk/react`) and `@lar-media/mobile-core`. Tokens in `src/global.css` share their names
 with `packages/ui`, and dark is the default theme.
 
 ## How it connects
@@ -22,7 +22,7 @@ from the app's own link `movies://invite?server=<server>&code=<code>`, which con
 server first. A shared title opens the movies web client at `<server>/movies/title/<id>`.
 
 The owner screens (libraries, users, import, backups) read and change the core through
-`@lar/sdk/react`.
+`@lar-media/sdk/react`.
 
 ## Tabs
 
@@ -51,7 +51,7 @@ cd apps/mobile/movies
 npx expo run:ios            # builds the dev client into a simulator and starts Metro
 ```
 
-After the first build, only JavaScript changes reload: `pnpm --filter @lar/mobile-movies dev` starts Metro, and
+After the first build, only JavaScript changes reload: `pnpm --filter @lar-media/mobile-movies dev` starts Metro, and
 the dev client opens it from `exp+movies://expo-development-client/?url=<metro-url>`. Rebuild
 when a dependency with native code changes.
 

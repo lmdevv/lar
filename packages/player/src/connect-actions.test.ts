@@ -1,7 +1,7 @@
-import { createPlatform } from "@lar/sdk/promise";
-import type { PlatformSdk } from "@lar/sdk/promise";
-import * as FakeConvex from "@lar/sdk/testing/fake-convex";
-import { Reply } from "@lar/sdk/testing/fake-convex";
+import { createPlatform } from "@lar-media/sdk/promise";
+import type { PlatformSdk } from "@lar-media/sdk/promise";
+import * as FakeConvex from "@lar-media/sdk/testing/fake-convex";
+import { Reply } from "@lar-media/sdk/testing/fake-convex";
 import { Brand, Effect, Schema } from "effect";
 import { describe, expect, it } from "vitest";
 

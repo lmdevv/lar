@@ -1,16 +1,16 @@
-import { usePlatform, usePlatformQuery } from "@lar/sdk/react";
-import type { QueryState } from "@lar/sdk/react";
-import { Button } from "@lar/ui/components/button";
-import { Skeleton } from "@lar/ui/components/skeleton";
-import { TextField } from "@lar/ui/components/text-field";
+import { usePlatform, usePlatformQuery } from "@lar-media/sdk/react";
+import type { QueryState } from "@lar-media/sdk/react";
+import { Button } from "@lar-media/ui/components/button";
+import { Skeleton } from "@lar-media/ui/components/skeleton";
+import { TextField } from "@lar-media/ui/components/text-field";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { Match } from "effect";
 import { useState } from "react";
 import type { ReactNode } from "react";
 
 import { PageHeader } from "@/components/page-header";
-import { buttonVariants } from "@lar/ui/lib/button-variants";
-import { describeFailure, isFailure } from "@lar/ui/lib/failure";
+import { buttonVariants } from "@lar-media/ui/lib/button-variants";
+import { describeFailure, isFailure } from "@lar-media/ui/lib/failure";
 
 import { useActions } from "./action";
 import { FoldersField, KIND_LABELS, LEVEL_LABELS, foldersOf } from "./libraries";

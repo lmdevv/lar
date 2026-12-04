@@ -174,7 +174,7 @@ export interface Interface {
 }
 
 export class SavedAnswers extends Context.Service<SavedAnswers, Interface>()(
-  "@lar/sdk/platform/SavedAnswers",
+  "@lar-media/sdk/platform/SavedAnswers",
 ) {}
 
 /** Saves nothing and shows nothing saved. */

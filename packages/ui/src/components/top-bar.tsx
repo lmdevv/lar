@@ -1,6 +1,6 @@
 import { mergeProps } from "@base-ui/react/merge-props";
 import { useRender } from "@base-ui/react/use-render";
-import { cn } from "@lar/ui/lib/utils";
+import { cn } from "@lar-media/ui/lib/utils";
 import type { Hotkey } from "@tanstack/hotkeys";
 import { SearchIcon, UsersIcon } from "lucide-react";
 import type { ComponentProps, ReactNode } from "react";

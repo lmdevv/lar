@@ -1,4 +1,4 @@
-import type { QueryState } from "@lar/sdk/react";
+import type { QueryState } from "@lar-media/sdk/react";
 
 const NO_ROWS: ReadonlyArray<never> = [];
 

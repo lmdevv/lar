@@ -1,4 +1,4 @@
-import { type Lang, LyricBody, type LyricLine, parseLang } from "@lar/contracts/models/music";
+import { type Lang, LyricBody, type LyricLine, parseLang } from "@lar-media/contracts/models/music";
 import { Array as Arr, Result, Schema } from "effect";
 import { parseDocument } from "yaml";
 

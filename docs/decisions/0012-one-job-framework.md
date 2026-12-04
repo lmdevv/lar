@@ -354,7 +354,7 @@ stays wired until `p4-movies-cutover`.
 one-row `lrclibPause` table that hid the queue while LRCLIB was unavailable.
 
 - `music.lyrics` takes `{ trackId, revision, query }`: the revision is SHA-256 of old music's
-  lookup key (`@lar/contracts/lyrics-lookup`: artist, title, and album normalized, and whole
+  lookup key (`@lar-media/contracts/lyrics-lookup`: artist, title, and album normalized, and whole
   seconds), and the query the tags LRCLIB is asked with. It runs in the `music.background` pool
   with cap 1 and 5 strikes, old music's five tries, and dedupes on the track and the revision, so
   a retagged track gets a lookup of its own and the same tags never get two. The server's pool

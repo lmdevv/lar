@@ -1,4 +1,4 @@
-import { usePlayer } from "@lar/player/react";
+import { usePlayer } from "@lar-media/player/react";
 import { Button } from "@/components/ui/button";
 import { Chip } from "@/components/ui/chip";
 import { Dialog, DialogClose, DialogContent, DialogFooter } from "@/components/ui/dialog";

@@ -1,14 +1,14 @@
-import { Button } from "@lar/ui/components/button";
-import { Checkbox } from "@lar/ui/components/checkbox";
-import { Switch } from "@lar/ui/components/switch";
+import { Button } from "@lar-media/ui/components/button";
+import { Checkbox } from "@lar-media/ui/components/checkbox";
+import { Switch } from "@lar-media/ui/components/switch";
 import { useId, useState } from "react";
 
-import { usePlatform } from "@lar/sdk/react";
+import { usePlatform } from "@lar-media/sdk/react";
 
 import type { UserId } from "@/session/platform-types";
 
 import { useActions } from "./action";
-import type { Paged } from "@lar/ui/lib/pages";
+import type { Paged } from "@lar-media/ui/lib/pages";
 import { Muted, SelectField } from "./parts";
 import type { Choice } from "./parts";
 import type { Library, LibraryId, Restrictions } from "./types";

@@ -1,4 +1,4 @@
-import { describeFailure } from "@lar/mobile-core/failure";
+import { describeFailure } from "@lar-media/mobile-core/failure";
 import { useRef, useState } from "react";
 import type { ComponentRef } from "react";
 import type { TextInput } from "react-native";

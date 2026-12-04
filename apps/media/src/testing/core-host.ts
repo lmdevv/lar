@@ -10,7 +10,7 @@ import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
-import { TICKET_KEYS_SETTING } from "@lar/contracts/ticket";
+import { TICKET_KEYS_SETTING } from "@lar-media/contracts/ticket";
 
 const platformRoot = join(import.meta.dirname, "..", "..", "..", "..", "packages", "platform");
 

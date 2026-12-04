@@ -11,8 +11,8 @@
  * from `/music`, says nothing. Once another sender's media takes the receiver from this cast's,
  * `taken` hears it, and the player follows the receiver no more.
  */
-import type { PlayerEvent, PlayerPort } from "@lar/sdk/effect";
-import type { LiveValue } from "@lar/ui/lib/live-value";
+import type { PlayerEvent, PlayerPort } from "@lar-media/sdk/effect";
+import type { LiveValue } from "@lar-media/ui/lib/live-value";
 
 import type {
   CastFramework,

@@ -1,5 +1,5 @@
-import type { ResolvedTrack } from "@lar/contracts/models/music";
-import { serverFunctions } from "@lar/contracts/server-functions";
+import type { ResolvedTrack } from "@lar-media/contracts/models/music";
+import { serverFunctions } from "@lar-media/contracts/server-functions";
 import { Cache, Context, Duration, Effect, Exit, Layer, Option, Predicate, Schema } from "effect";
 
 import * as CoreSession from "../core/core-session.ts";
@@ -29,7 +29,7 @@ export interface Interface {
 
 /** The track sources. */
 export class Service extends Context.Service<Service, Interface>()(
-  "@lar/server/MusicTrackSources",
+  "@lar-media/server/MusicTrackSources",
 ) {}
 
 const SOURCE_TTL = Duration.seconds(60);

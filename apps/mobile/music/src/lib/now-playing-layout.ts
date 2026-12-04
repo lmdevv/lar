@@ -1,5 +1,5 @@
-import { lyricsButton } from "@lar/player/lyrics";
-import type { LyricsOffer } from "@lar/player/lyrics";
+import { lyricsButton } from "@lar-media/player/lyrics";
+import type { LyricsOffer } from "@lar-media/player/lyrics";
 
 import type { DeviceFamily } from "./device-family";
 import type { WidthClass } from "./layout";

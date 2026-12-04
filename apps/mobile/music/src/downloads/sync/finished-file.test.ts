@@ -2,7 +2,7 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { NotFound } from "@lar/contracts/errors";
+import { NotFound } from "@lar-media/contracts/errors";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { FakeMedia } from "./fake-media";

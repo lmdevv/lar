@@ -7,12 +7,12 @@
  * set it.
  */
 import { Slider } from "@base-ui/react/slider";
-import { PauseGlyph, PlayGlyph } from "@lar/ui/components/icons";
-import { Scrubber } from "@lar/ui/components/player-controls";
-import { useLiveValue } from "@lar/ui/lib/live-value";
-import type { LiveValue } from "@lar/ui/lib/live-value";
-import { formatTimecode } from "@lar/ui/lib/timecode";
-import { cn } from "@lar/ui/lib/utils";
+import { PauseGlyph, PlayGlyph } from "@lar-media/ui/components/icons";
+import { Scrubber } from "@lar-media/ui/components/player-controls";
+import { useLiveValue } from "@lar-media/ui/lib/live-value";
+import type { LiveValue } from "@lar-media/ui/lib/live-value";
+import { formatTimecode } from "@lar-media/ui/lib/timecode";
+import { cn } from "@lar-media/ui/lib/utils";
 import {
   CaptionsIcon,
   CastIcon,

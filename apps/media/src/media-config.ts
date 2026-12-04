@@ -1,6 +1,6 @@
 import { isAbsolute, resolve } from "node:path";
 
-import { DEFAULT_TRICKPLAY_INTERVAL_SECONDS } from "@lar/contracts/trickplay";
+import { DEFAULT_TRICKPLAY_INTERVAL_SECONDS } from "@lar-media/contracts/trickplay";
 import {
   Config,
   Context,
@@ -125,7 +125,9 @@ export interface Interface {
 }
 
 /** The media service configuration. */
-export class Service extends Context.Service<Service, Interface>()("@lar/server/MediaConfig") {}
+export class Service extends Context.Service<Service, Interface>()(
+  "@lar-media/server/MediaConfig",
+) {}
 
 const MEBIBYTE = 1024 * 1024;
 

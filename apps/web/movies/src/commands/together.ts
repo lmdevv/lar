@@ -1,6 +1,6 @@
-import { usePlatform } from "@lar/sdk/react";
-import { toastFailure } from "@lar/ui/lib/failure";
-import type { CommandItem } from "@lar/ui/lib/command-menu";
+import { usePlatform } from "@lar-media/sdk/react";
+import { toastFailure } from "@lar-media/ui/lib/failure";
+import type { CommandItem } from "@lar-media/ui/lib/command-menu";
 import { LinkIcon, LogOutIcon, SquareXIcon, UsersIcon } from "lucide-react";
 import { useMemo } from "react";
 

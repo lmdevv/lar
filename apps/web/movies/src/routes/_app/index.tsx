@@ -1,10 +1,10 @@
 import { collectionsPage } from "@/lib/catalog";
 import type { Home, TitleCard } from "@/lib/catalog";
-import { usePlatform, usePlatformQuery } from "@lar/sdk/react";
-import { preloadFirstPage, useFirstRows } from "@lar/ui/lib/pages";
-import { Button } from "@lar/ui/components/button";
-import { CalmState } from "@lar/ui/components/calm-state";
-import { MediaRow } from "@lar/ui/components/media-row";
+import { usePlatform, usePlatformQuery } from "@lar-media/sdk/react";
+import { preloadFirstPage, useFirstRows } from "@lar-media/ui/lib/pages";
+import { Button } from "@lar-media/ui/components/button";
+import { CalmState } from "@lar-media/ui/components/calm-state";
+import { MediaRow } from "@lar-media/ui/components/media-row";
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 
@@ -14,7 +14,7 @@ import { EmptyLibrary, NothingToWatch, ScanningLibrary } from "@/components/brow
 import { HeroSkeleton, RowSkeleton } from "@/components/browse/skeletons";
 import { newBadge } from "@/components/browse/new-badge";
 import { ContinueCard, TitleLandscapeCard, TitlePosterCard } from "@/components/browse/title-cards";
-import { describeFailure } from "@lar/ui/lib/failure";
+import { describeFailure } from "@lar-media/ui/lib/failure";
 import { librariesPage, useActiveScans, useMovieLibraries } from "@/lib/libraries";
 import { nameOf, useMe, useScopes } from "@/session/session";
 import { usePhone } from "@/lib/use-phone";

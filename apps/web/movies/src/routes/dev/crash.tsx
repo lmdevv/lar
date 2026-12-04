@@ -1,4 +1,4 @@
-import { CalmState } from "@lar/ui/components/calm-state";
+import { CalmState } from "@lar-media/ui/components/calm-state";
 import { createFileRoute } from "@tanstack/react-router";
 import { Schema } from "effect";
 import { useState } from "react";

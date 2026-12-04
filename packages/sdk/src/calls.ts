@@ -1,4 +1,4 @@
-import { InvalidArgs } from "@lar/contracts/errors";
+import { InvalidArgs } from "@lar-media/contracts/errors";
 import type { Value } from "convex/values";
 import { Effect, Option, Schema, SchemaIssue, Stream } from "effect";
 

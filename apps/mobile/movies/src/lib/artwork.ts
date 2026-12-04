@@ -1,5 +1,5 @@
-import { sizedArtworkUrl } from "@lar/contracts/artwork";
-import type { ArtworkWidth } from "@lar/contracts/artwork";
+import { sizedArtworkUrl } from "@lar-media/contracts/artwork";
+import type { ArtworkWidth } from "@lar-media/contracts/artwork";
 
 // An iPad's billboard is up to 2752 pixels wide, past the largest resize, so it takes the original.
 const WIDTHS = {

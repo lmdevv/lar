@@ -2,7 +2,7 @@
  * Jams, music's name for group sessions, as the music app reaches them over `core.together.*`
  * (ADR 0017): their links, and the words for how one ended.
  */
-import type { SessionView } from "@lar/player/session-react";
+import type { SessionView } from "@lar-media/player/session-react";
 
 const LINK = /(mt_[A-Za-z0-9]+\.[A-Za-z0-9_-]+)\/?$/u;
 

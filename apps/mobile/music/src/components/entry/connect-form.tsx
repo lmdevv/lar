@@ -11,8 +11,8 @@ import { Text } from "@/components/ui/text";
 
 import { useHoldEntryLink } from "./entry-links";
 import { parseEntryLink } from "@/lib/entry-link";
-import { describeConnectFailure, discoverServer } from "@lar/mobile-core/server";
-import type { ServerConnection } from "@lar/mobile-core/server";
+import { describeConnectFailure, discoverServer } from "@lar-media/mobile-core/server";
+import type { ServerConnection } from "@lar-media/mobile-core/server";
 
 export interface ConnectFormProps {
   /** What Back does; see `NavBar`. */

@@ -1,4 +1,4 @@
-import type { PlatformSdk } from "@lar/sdk/promise";
+import type { PlatformSdk } from "@lar-media/sdk/promise";
 import { Struct } from "effect";
 
 import { creditText } from "@/lib/credits";

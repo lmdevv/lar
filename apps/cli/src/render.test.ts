@@ -1,5 +1,5 @@
-import { TitleCard } from "@lar/contracts/models/catalog";
-import { Ok, Page } from "@lar/contracts/models/common";
+import { TitleCard } from "@lar-media/contracts/models/catalog";
+import { Ok, Page } from "@lar-media/contracts/models/common";
 import { Schema } from "effect";
 import { describe, expect, it } from "vitest";
 

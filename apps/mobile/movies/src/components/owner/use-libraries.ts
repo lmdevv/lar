@@ -1,4 +1,4 @@
-import type { Paged } from "@lar/mobile-core/pages";
+import type { Paged } from "@lar-media/mobile-core/pages";
 import { useMemo } from "react";
 
 import { useMovieLibraries } from "@/components/browse/libraries";

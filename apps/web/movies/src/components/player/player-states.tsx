@@ -1,9 +1,9 @@
-import { Button } from "@lar/ui/components/button";
-import { PlayGlyph } from "@lar/ui/components/icons";
-import { ProgressRing } from "@lar/ui/components/progress-ring";
-import { Spinner } from "@lar/ui/components/spinner";
-import { formatTimecode } from "@lar/ui/lib/timecode";
-import { cn } from "@lar/ui/lib/utils";
+import { Button } from "@lar-media/ui/components/button";
+import { PlayGlyph } from "@lar-media/ui/components/icons";
+import { ProgressRing } from "@lar-media/ui/components/progress-ring";
+import { Spinner } from "@lar-media/ui/components/spinner";
+import { formatTimecode } from "@lar-media/ui/lib/timecode";
+import { cn } from "@lar-media/ui/lib/utils";
 import { CaptionsIcon, FileXIcon, FlagIcon, RotateCcwIcon } from "lucide-react";
 import type { ReactNode } from "react";
 

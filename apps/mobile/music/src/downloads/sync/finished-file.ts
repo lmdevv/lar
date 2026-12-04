@@ -4,7 +4,7 @@
  * prepares the file in the background, then the whole file with its length. It never answers
  * with a live encode, which a device couldn't keep.
  */
-import { describeFailure } from "@lar/mobile-core/failure";
+import { describeFailure } from "@lar-media/mobile-core/failure";
 import { Data, Predicate } from "effect";
 
 import { FINISHED_PARAM } from "./models";

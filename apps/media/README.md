@@ -1,4 +1,4 @@
-# @lar/server
+# @lar-media/server
 
 Node + Effect HttpApi media service. It scans approved library folders, probes files with
 ffprobe, merges local NFO/artwork with TMDB metadata, negotiates playback, serves direct files
@@ -10,10 +10,10 @@ folders into the core's catalog with their tags, folder art, and own lyrics, fol
 and streams songs as originals, fast-start AAC, or gapless fragmented FLAC and AAC.
 
 ```sh
-pnpm --filter @lar/server dev        # bundle, watch, and run with .env.local
-pnpm --filter @lar/server build      # dist/main.js
-pnpm --filter @lar/server start      # node dist/main.js
-pnpm --filter @lar/server fixtures /tmp/movies-fixtures   # generated test library
+pnpm --filter @lar-media/server dev        # bundle, watch, and run with .env.local
+pnpm --filter @lar-media/server build      # dist/main.js
+pnpm --filter @lar-media/server start      # node dist/main.js
+pnpm --filter @lar-media/server fixtures /tmp/movies-fixtures   # generated test library
 ```
 
 With `CONVEX_URL` and `MEDIA_SERVICE_API_KEY` (written by `scripts/dev-stack.sh up`) the service
@@ -50,8 +50,8 @@ playback events are logged. `CONVEX_URL` without the key refuses to start.
 | `GET /*`                                                 | Built web app from `WEB_DIST_DIR`, with SPA fallback                |
 
 The playback API (`/api/playback/*`, `/api/health`, `/api/client-config`) is the Effect HttpApi in
-`@lar/contracts/media-api`, built from the schemas and tagged errors in
-`@lar/contracts/media-playback`. Its errors are JSON bodies encoded with their schema, such as
+`@lar-media/contracts/media-api`, built from the schemas and tagged errors in
+`@lar-media/contracts/media-playback`. Its errors are JSON bodies encoded with their schema, such as
 `{"_tag":"StreamGenerationGone","streamId":"…","generation":1,"currentGeneration":2}` (410).
 Registry `media` commands answer `{ code, message }` like Convex.
 
@@ -134,7 +134,7 @@ that never ends.
 
 - `MediaBackend` (`media-backend.ts`): the SDK's WebSocket transport and auth, signed in with
   `MEDIA_SERVICE_API_KEY` through the `apikey` provider, with every `mediaService:*` call typed by
-  `@lar/contracts/media-service`. Sign-in retries with capped exponential backoff, a session
+  `@lar-media/contracts/media-service`. Sign-in retries with capped exponential backoff, a session
   that ends (restore, revocation) signs in again, and dropped subscriptions resubscribe.
   `GET /api/health` reports `backend: connected | connecting | standalone`.
 - `LibrarySink` over `upsertScanned`, `markMissing`, and `fileIndex` (`convex-library-sink.ts`),
@@ -188,7 +188,7 @@ API documentation and needs checking against a real server.
 
 ```sh
 scripts/dev-stack.sh up
-pnpm --filter @lar/server test:stack
+pnpm --filter @lar-media/server test:stack
 ```
 
 Builds the service and the CLI, generates the fixture library, starts the service on the stack's
@@ -216,5 +216,5 @@ the modules this service depends on (`allowedUnstableApis`): the architecture ch
 HttpApi and the lint rules require Effect's `FileSystem`. Tests drive processes through
 `ChildProcessSpawner`; the service starts its own children through `platform/scoped-process.ts`,
 which never signals a process id (ADR 0014).
-`@lar/contracts` allows only `effect/http-api`, for the HttpApi definition in `media-api.ts`;
+`@lar-media/contracts` allows only `effect/http-api`, for the HttpApi definition in `media-api.ts`;
 the SDK uses none and decodes the same schemas from `media-playback.ts` over `fetch`.

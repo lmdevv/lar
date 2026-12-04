@@ -1,6 +1,6 @@
 import { Button, Host, Menu, RNHostView } from "@expo/ui/swift-ui";
 import { accessibilityLabel } from "@expo/ui/swift-ui/modifiers";
-import type { CreditedItem } from "@lar/contracts/artist-credits";
+import type { CreditedItem } from "@lar-media/contracts/artist-credits";
 import type { ReactElement } from "react";
 import { Pressable, View } from "react-native";
 import type { GestureResponderEvent } from "react-native";

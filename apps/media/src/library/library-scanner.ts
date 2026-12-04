@@ -13,8 +13,8 @@ import {
   Stream,
 } from "effect";
 
-import type { LibraryId } from "@lar/contracts/ids";
-import { SCAN_FAILURE_PREFIXES } from "@lar/contracts/scan-failure";
+import type { LibraryId } from "@lar-media/contracts/ids";
+import { SCAN_FAILURE_PREFIXES } from "@lar-media/contracts/scan-failure";
 import { createHash } from "node:crypto";
 
 import * as MediaConfig from "../media-config.ts";
@@ -139,7 +139,9 @@ export interface Interface {
 }
 
 /** The library scanner. */
-export class Service extends Context.Service<Service, Interface>()("@lar/server/LibraryScanner") {}
+export class Service extends Context.Service<Service, Interface>()(
+  "@lar-media/server/LibraryScanner",
+) {}
 
 const PROBE_CONCURRENCY = 8;
 

@@ -1,16 +1,16 @@
-import { SOURCE_NAMES } from "@lar/contracts/migration-plan";
-import { usePlatform } from "@lar/sdk/react";
-import { Button } from "@lar/ui/components/button";
-import { PageHeader } from "@lar/ui/components/page-header";
-import { ProgressBar } from "@lar/ui/components/progress-bar";
-import { buttonVariants } from "@lar/ui/lib/button-variants";
+import { SOURCE_NAMES } from "@lar-media/contracts/migration-plan";
+import { usePlatform } from "@lar-media/sdk/react";
+import { Button } from "@lar-media/ui/components/button";
+import { PageHeader } from "@lar-media/ui/components/page-header";
+import { ProgressBar } from "@lar-media/ui/components/progress-bar";
+import { buttonVariants } from "@lar-media/ui/lib/button-variants";
 import { Link } from "@tanstack/react-router";
 
 import { useAction } from "@/components/admin/action";
 import { formatCount, formatPercent } from "@/components/admin/format";
 import type { ImportRun } from "@/components/admin/types";
 import { reportMovedOn } from "@/lib/canceled";
-import { useNow } from "@lar/ui/lib/use-now";
+import { useNow } from "@lar-media/ui/lib/use-now";
 
 import { PHASE_LABELS, importFraction, importMinutesLeft } from "./migration-model";
 import { Caution, Stat, Stats } from "./parts";

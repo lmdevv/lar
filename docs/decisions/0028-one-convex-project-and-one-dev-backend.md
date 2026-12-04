@@ -28,9 +28,9 @@ registry, so `p4-movies-delete` deletes them.
   old container too, and `destroy` removes its volume with the core's.
 - The media service's own HTTP commands (`libraries.folders`, `metadata.searchCandidates`,
   `backups.restore`, `imports.*`, and `diagnostics.*`) are declared in
-  `@lar/contracts/media-commands`. The command list in `packages/commands` declares every Convex
+  `@lar-media/contracts/media-commands`. The command list in `packages/commands` declares every Convex
   function (ADR 0009). `PlaybackTokenInvalid`, which the byte routes answer for a refused ticket,
-  lives in `@lar/contracts/media-playback`.
+  lives in `@lar-media/contracts/media-playback`.
 
 ## Consequences
 

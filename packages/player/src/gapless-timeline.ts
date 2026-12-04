@@ -1,4 +1,4 @@
-import { MusicStreamTimingHeader as StreamTimingHeader } from "@lar/contracts/music-playback";
+import { MusicStreamTimingHeader as StreamTimingHeader } from "@lar-media/contracts/music-playback";
 
 import type { Fragment, SegmentIndex } from "./fmp4";
 

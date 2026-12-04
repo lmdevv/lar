@@ -1,4 +1,4 @@
-import { usePlatform, usePlatformQuery } from "@lar/sdk/react";
+import { usePlatform, usePlatformQuery } from "@lar-media/sdk/react";
 import * as Brightness from "expo-brightness";
 import { useKeepAwake } from "expo-keep-awake";
 import * as Network from "expo-network";
@@ -37,15 +37,15 @@ import type { WatchParams } from "@/lib/routes";
 import { SessionPanel } from "@/components/together/session-panel";
 import { useSessionFollow, useSessionPlayer } from "@/components/together/use-session-player";
 import type { SessionStop } from "@/components/together/use-session-player";
-import type { FollowerPlayer } from "@lar/contracts/follower";
-import { sessionSkip } from "@lar/contracts/session-next";
+import type { FollowerPlayer } from "@lar-media/contracts/follower";
+import { sessionSkip } from "@lar-media/contracts/session-next";
 import {
   formatSleepTimeLeft,
   sleepHoldsAutoplay,
   sleepLetsScreenOff,
   sleepPausesPlayback,
   sleepTimerRuns,
-} from "@lar/contracts/sleep-timer";
+} from "@lar-media/contracts/sleep-timer";
 import { usePerson } from "@/session/me";
 import { NO_HOLD, itemOf } from "@/lib/together/session";
 import type { CarriedHold } from "@/lib/together/session";

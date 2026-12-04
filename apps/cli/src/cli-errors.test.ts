@@ -1,7 +1,7 @@
 import { Schema } from "effect";
 import { describe, expect, it } from "vitest";
 
-import { PlaybackApiError, TranscodeFailed } from "@lar/contracts/media-playback";
+import { PlaybackApiError, TranscodeFailed } from "@lar-media/contracts/media-playback";
 
 import { PlaybackRefused, reportOf } from "./cli-errors";
 

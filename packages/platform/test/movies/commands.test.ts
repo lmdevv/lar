@@ -4,7 +4,7 @@ import type { ConvexHttpClient } from "convex/browser";
 import { Schema } from "effect";
 import { beforeAll, describe, expect, it } from "vitest";
 
-import { openingSeason } from "@lar/contracts/opening-season";
+import { openingSeason } from "@lar-media/contracts/opening-season";
 
 import { api, internal } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";

@@ -2,7 +2,7 @@ import { PlaylistId } from "@/lib/ids";
 import type { TrackId } from "@/lib/models";
 import type { PlaylistDetail, Track } from "@/lib/models";
 import { creditText } from "@/lib/credits";
-import { describeFailure } from "@lar/mobile-core/failure";
+import { describeFailure } from "@lar-media/mobile-core/failure";
 import { FlashList } from "@shopify/flash-list";
 import { useLocalSearchParams } from "expo-router";
 import * as Haptics from "expo-haptics";

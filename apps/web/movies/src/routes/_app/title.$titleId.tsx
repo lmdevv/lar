@@ -1,16 +1,16 @@
-import { useMayShareGuests } from "@lar/ui/lib/use-guest-links";
-import { openingPageArgs } from "@lar/contracts/opening-season";
-import { usePlatform, usePlatformQuery } from "@lar/sdk/react";
-import { Button } from "@lar/ui/components/button";
-import { buttonVariants } from "@lar/ui/lib/button-variants";
-import { CalmState } from "@lar/ui/components/calm-state";
-import { preloadFirstPage } from "@lar/ui/lib/pages";
+import { useMayShareGuests } from "@lar-media/ui/lib/use-guest-links";
+import { openingPageArgs } from "@lar-media/contracts/opening-season";
+import { usePlatform, usePlatformQuery } from "@lar-media/sdk/react";
+import { Button } from "@lar-media/ui/components/button";
+import { buttonVariants } from "@lar-media/ui/lib/button-variants";
+import { CalmState } from "@lar-media/ui/components/calm-state";
+import { preloadFirstPage } from "@lar-media/ui/lib/pages";
 import { Link, createFileRoute } from "@tanstack/react-router";
 
 import { asTitleId } from "@/lib/catalog";
 import { Block } from "@/components/browse/skeletons";
 import { TitleDetailView } from "@/components/browse/title-detail";
-import { describeFailure, isFailure } from "@lar/ui/lib/failure";
+import { describeFailure, isFailure } from "@lar-media/ui/lib/failure";
 import { usePhone } from "@/lib/use-phone";
 import { useScopes } from "@/session/session";
 

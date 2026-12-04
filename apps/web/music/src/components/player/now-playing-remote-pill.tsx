@@ -1,4 +1,4 @@
-import { usePlayer } from "@lar/player/react";
+import { usePlayer } from "@lar-media/player/react";
 
 import { cn } from "@/lib/utils";
 

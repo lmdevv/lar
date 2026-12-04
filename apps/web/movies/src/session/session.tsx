@@ -1,5 +1,5 @@
-import { PlatformClientProvider, usePlatform, usePlatformQuery } from "@lar/sdk/react";
-import type { PlatformSdk } from "@lar/sdk/promise";
+import { PlatformClientProvider, usePlatform, usePlatformQuery } from "@lar-media/sdk/react";
+import type { PlatformSdk } from "@lar-media/sdk/promise";
 import { useCallback, useMemo } from "react";
 import type { ReactNode } from "react";
 

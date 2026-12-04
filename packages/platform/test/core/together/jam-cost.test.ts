@@ -27,7 +27,7 @@ const LIBRARIES = 10;
 
 const SONGS_EACH = 50;
 
-/** Entries the clients ask for per page (`QUEUE_PAGE` in `@lar/player`). */
+/** Entries the clients ask for per page (`QUEUE_PAGE` in `@lar-media/player`). */
 const QUEUE_PAGE = 200;
 
 type Page = FunctionReturnType<typeof api.core.together.queue>;

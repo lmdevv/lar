@@ -1,5 +1,5 @@
-import type { ClientCapabilities } from "@lar/contracts/media-playback";
-import { MediaVersion } from "@lar/contracts/models/catalog";
+import type { ClientCapabilities } from "@lar-media/contracts/media-playback";
+import { MediaVersion } from "@lar-media/contracts/models/catalog";
 import { Option, Schema } from "effect";
 import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";

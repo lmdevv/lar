@@ -1,5 +1,5 @@
-import { describeFailure } from "@lar/mobile-core/failure";
-import { usePlatform, usePlatformQuery } from "@lar/sdk/react";
+import { describeFailure } from "@lar-media/mobile-core/failure";
+import { usePlatform, usePlatformQuery } from "@lar-media/sdk/react";
 import { router, useLocalSearchParams } from "expo-router";
 
 import { seasonParam, titleIdParam } from "@/components/title/route-params";

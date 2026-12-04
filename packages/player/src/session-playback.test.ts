@@ -1,6 +1,6 @@
-import { positionAt } from "@lar/contracts/clock";
-import type { SessionClock } from "@lar/contracts/clock";
-import { EpochMillis } from "@lar/contracts/units";
+import { positionAt } from "@lar-media/contracts/clock";
+import type { SessionClock } from "@lar-media/contracts/clock";
+import { EpochMillis } from "@lar-media/contracts/units";
 import { Brand } from "effect";
 import { describe, expect, it } from "vitest";
 

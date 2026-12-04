@@ -1,6 +1,6 @@
-import { savedAnswers } from "@lar/mobile-core/saved-answers";
-import type { ServerConnection } from "@lar/mobile-core/server";
-import type { SaveAnswers } from "@lar/sdk/react";
+import { savedAnswers } from "@lar-media/mobile-core/saved-answers";
+import type { ServerConnection } from "@lar-media/mobile-core/server";
+import type { SaveAnswers } from "@lar-media/sdk/react";
 import { File, Paths } from "expo-file-system";
 
 import { SAVED_QUERIES } from "@/components/browse/held-home";

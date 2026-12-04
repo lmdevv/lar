@@ -1,13 +1,13 @@
-import type { MigrationSource } from "@lar/contracts/models/jobs";
+import type { MigrationSource } from "@lar-media/contracts/models/jobs";
 import type {
   ImportConnection,
   ImportReport,
   ImportUserMapping,
   MigrationSourceFailure,
   PathMapping,
-} from "@lar/contracts/models/migration";
-import { mappingsWith } from "@lar/contracts/migration-plan";
-import { useHousehold } from "@lar/mobile-core/use-accounts";
+} from "@lar-media/contracts/models/migration";
+import { mappingsWith } from "@lar-media/contracts/migration-plan";
+import { useHousehold } from "@lar-media/mobile-core/use-accounts";
 import { Option, Redacted } from "effect";
 import { createContext, useCallback, useContext, useMemo, useState } from "react";
 import type { ReactNode } from "react";

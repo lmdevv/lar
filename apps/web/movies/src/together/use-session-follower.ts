@@ -1,5 +1,5 @@
-import type { SessionClock } from "@lar/contracts/clock";
-import { run } from "@lar/contracts/follower";
+import type { SessionClock } from "@lar-media/contracts/clock";
+import { run } from "@lar-media/contracts/follower";
 import type {
   ClockMove,
   Follower,
@@ -8,9 +8,9 @@ import type {
   Hold,
   SessionPort,
   ViewerMove,
-} from "@lar/contracts/follower";
-import { usePlatform } from "@lar/sdk/react";
-import { describeFailure } from "@lar/ui/lib/failure";
+} from "@lar-media/contracts/follower";
+import { usePlatform } from "@lar-media/sdk/react";
+import { describeFailure } from "@lar-media/ui/lib/failure";
 import { Data, Effect, Exit, Fiber, Option, Stream } from "effect";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 

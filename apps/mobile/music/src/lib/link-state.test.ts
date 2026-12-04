@@ -1,4 +1,4 @@
-import { Expired, NotFound } from "@lar/contracts/errors";
+import { Expired, NotFound } from "@lar-media/contracts/errors";
 import { describe, expect, it } from "vitest";
 
 import { linkState } from "./link-state";

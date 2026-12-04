@@ -1,5 +1,5 @@
-import { describeFailure, isFailure } from "@lar/mobile-core/failure";
-import { usePlatform } from "@lar/sdk/react";
+import { describeFailure, isFailure } from "@lar-media/mobile-core/failure";
+import { usePlatform } from "@lar-media/sdk/react";
 import * as Haptics from "expo-haptics";
 import { router } from "expo-router";
 import { Check } from "lucide-react-native";

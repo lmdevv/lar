@@ -1,4 +1,4 @@
-import { usePlatform, usePlatformQuery } from "@lar/sdk/react";
+import { usePlatform, usePlatformQuery } from "@lar-media/sdk/react";
 import { router } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
 import { Check, Play, Plus } from "lucide-react-native";

@@ -6,7 +6,7 @@ import { NodeServices } from "@effect/platform-node";
 import { Effect, Layer, Option, Path } from "effect";
 import { FetchHttpClient } from "effect/http";
 
-import type { LibraryId } from "@lar/contracts/ids";
+import type { LibraryId } from "@lar-media/contracts/ids";
 import * as DiskCache from "../disk-cache.ts";
 import * as LibraryScanner from "../library/library-scanner.ts";
 import * as MemoryLibrary from "../library/memory-library.ts";

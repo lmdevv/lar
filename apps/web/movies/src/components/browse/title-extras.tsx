@@ -1,10 +1,10 @@
 import type { Credit, CreditKind, Ratings, TitleDetail, TitleId, Trailer } from "@/lib/catalog";
-import { usePlatform, usePlatformQuery } from "@lar/sdk/react";
-import { Avatar } from "@lar/ui/components/avatar";
-import { buttonVariants } from "@lar/ui/lib/button-variants";
-import { MediaRow } from "@lar/ui/components/media-row";
-import { unlessYielding } from "@lar/ui/lib/focus-policy";
-import { cn } from "@lar/ui/lib/utils";
+import { usePlatform, usePlatformQuery } from "@lar-media/sdk/react";
+import { Avatar } from "@lar-media/ui/components/avatar";
+import { buttonVariants } from "@lar-media/ui/lib/button-variants";
+import { MediaRow } from "@lar-media/ui/components/media-row";
+import { unlessYielding } from "@lar-media/ui/lib/focus-policy";
+import { cn } from "@lar-media/ui/lib/utils";
 import { Link } from "@tanstack/react-router";
 import { ArrowUpRightIcon, ClapperboardIcon, StarIcon } from "lucide-react";
 import { Fragment, useRef, useState } from "react";
@@ -12,7 +12,7 @@ import { Fragment, useRef, useState } from "react";
 import { artworkUrl } from "@/lib/artwork";
 import { HOTKEYS } from "@/lib/hotkeys";
 import { useShortcuts } from "@/lib/use-shortcuts";
-import { toastFailure } from "@lar/ui/lib/failure";
+import { toastFailure } from "@lar-media/ui/lib/failure";
 import type { ExternalLink } from "@/lib/metadata";
 import { creditLines, creditRole, scoresOf, trailerEmbedUrl } from "@/lib/metadata";
 

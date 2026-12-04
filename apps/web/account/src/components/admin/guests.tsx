@@ -1,18 +1,18 @@
-import { usePlatform, usePlatformQuery } from "@lar/sdk/react";
-import { Button } from "@lar/ui/components/button";
-import { Skeleton } from "@lar/ui/components/skeleton";
-import { Switch } from "@lar/ui/components/switch";
-import { TextField } from "@lar/ui/components/text-field";
+import { usePlatform, usePlatformQuery } from "@lar-media/sdk/react";
+import { Button } from "@lar-media/ui/components/button";
+import { Skeleton } from "@lar-media/ui/components/skeleton";
+import { Switch } from "@lar-media/ui/components/switch";
+import { TextField } from "@lar-media/ui/components/text-field";
 import { Match } from "effect";
 import { useId, useState } from "react";
 import type { ReactNode } from "react";
 
 import { PageHeader } from "@/components/page-header";
-import { describeFailure } from "@lar/ui/lib/failure";
+import { describeFailure } from "@lar-media/ui/lib/failure";
 
 import { useActions } from "./action";
-import { usePages } from "@lar/ui/lib/pages";
-import type { PageOpts, Paged } from "@lar/ui/lib/pages";
+import { usePages } from "@lar-media/ui/lib/pages";
+import type { PageOpts, Paged } from "@lar-media/ui/lib/pages";
 import { Failed, ItemRow, ListSkeleton, Notice, PagedList, Section, formatTime } from "./parts";
 import type { GuestLink, GuestStatus, GuestVisit } from "./types";
 

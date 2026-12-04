@@ -1,7 +1,7 @@
-import { describeFailure } from "@lar/mobile-core/failure";
-import { MUSIC, useMusicSession } from "@lar/player/session-react";
-import type { SessionSettings } from "@lar/player/session-react";
-import { usePlatform } from "@lar/sdk/react";
+import { describeFailure } from "@lar-media/mobile-core/failure";
+import { MUSIC, useMusicSession } from "@lar-media/player/session-react";
+import type { SessionSettings } from "@lar-media/player/session-react";
+import { usePlatform } from "@lar-media/sdk/react";
 import { useState } from "react";
 import { View } from "react-native";
 

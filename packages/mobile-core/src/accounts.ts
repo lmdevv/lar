@@ -4,7 +4,7 @@
  * invite link an admin shares. Each app draws these in its own look; `use-accounts.ts` follows the
  * core's accounts commands for them.
  */
-import type { PlatformSdk } from "@lar/sdk/promise";
+import type { PlatformSdk } from "@lar-media/sdk/promise";
 
 import { fieldEdit } from "./edits";
 

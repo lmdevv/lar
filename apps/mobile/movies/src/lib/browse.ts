@@ -1,5 +1,5 @@
-import type { PageOpts } from "@lar/mobile-core/pages";
-import type { PlatformSdk } from "@lar/sdk/promise";
+import type { PageOpts } from "@lar-media/mobile-core/pages";
+import type { PlatformSdk } from "@lar-media/sdk/promise";
 
 import type {
   HistoryEntry,

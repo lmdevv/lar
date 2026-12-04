@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { KnownTrack, ScannedTrack } from "@lar/contracts/models/music";
+import type { KnownTrack, ScannedTrack } from "@lar-media/contracts/models/music";
 
 import { movedFileMatcher } from "./moved-files.ts";
 import { describeScan } from "./music-scan.ts";

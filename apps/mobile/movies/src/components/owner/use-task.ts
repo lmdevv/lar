@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { describeFailure } from "@lar/mobile-core/failure";
+import { describeFailure } from "@lar-media/mobile-core/failure";
 
 /** An action's state and the way to run it. */
 export interface Task<Args extends ReadonlyArray<unknown>, A> {

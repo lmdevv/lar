@@ -1,4 +1,4 @@
-import type { QueryState } from "@lar/sdk/react";
+import type { QueryState } from "@lar-media/sdk/react";
 import { describe, expect, it } from "vitest";
 
 import { combinePages, pagedStore } from "./pages";

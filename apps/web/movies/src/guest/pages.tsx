@@ -1,5 +1,5 @@
-import type { GuestPages } from "@lar/ui/components/guest-share";
-import { GuestUnavailable } from "@lar/ui/components/guest-unavailable";
+import type { GuestPages } from "@lar-media/ui/components/guest-share";
+import { GuestUnavailable } from "@lar-media/ui/components/guest-unavailable";
 
 import { useSignOut } from "@/session/session";
 import { BlankPage } from "@/session/redirect";

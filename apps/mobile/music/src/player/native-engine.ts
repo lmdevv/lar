@@ -1,12 +1,12 @@
-import { delay, MAX_BUSY_RETRIES } from "@lar/player/busy-retry";
+import { delay, MAX_BUSY_RETRIES } from "@lar-media/player/busy-retry";
 import type {
   EngineErrorReason,
   EnginePlayback,
   EngineEvent,
   EngineSource,
   PlayerEngine,
-} from "@lar/player/engine";
-import { endedEarly, OffsetProbe, offsetUrl, probeOffset } from "@lar/player/stream-offset";
+} from "@lar-media/player/engine";
+import { endedEarly, OffsetProbe, offsetUrl, probeOffset } from "@lar-media/player/stream-offset";
 
 /** What a native player is doing with its stream. */
 export type OutputControl = "playing" | "waiting" | "paused";

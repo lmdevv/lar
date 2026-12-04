@@ -11,8 +11,8 @@ import {
   canonicalCodec,
   dolbyVisionBase,
   playableAs,
-} from "@lar/contracts/direct-play";
-import type { DynamicRange } from "@lar/contracts/media-playback";
+} from "@lar-media/contracts/direct-play";
+import type { DynamicRange } from "@lar-media/contracts/media-playback";
 
 import type { VideoStream } from "../media/media-probe.ts";
 import type { Colour, HdrRange, Signal } from "./video-ops.ts";

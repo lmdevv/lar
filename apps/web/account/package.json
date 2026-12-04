@@ -1,5 +1,5 @@
 {
-  "name": "@lar/web-account",
+  "name": "@lar-media/web-account",
   "version": "0.11.1",
   "private": true,
   "type": "module",
@@ -15,9 +15,9 @@
     "@fontsource-variable/archivo": "5.3.0",
     "@fontsource-variable/instrument-sans": "5.3.0",
     "@fontsource-variable/jetbrains-mono": "5.3.0",
-    "@lar/contracts": "workspace:*",
-    "@lar/sdk": "workspace:*",
-    "@lar/ui": "workspace:*",
+    "@lar-media/contracts": "workspace:*",
+    "@lar-media/sdk": "workspace:*",
+    "@lar-media/ui": "workspace:*",
     "@tailwindcss/vite": "^4.3.3",
     "@tanstack/react-router": "^1.170.32",
     "effect": "catalog:",
@@ -27,7 +27,7 @@
     "sonner": "catalog:"
   },
   "devDependencies": {
-    "@lar/config": "workspace:*",
+    "@lar-media/config": "workspace:*",
     "@playwright/test": "1.64.0",
     "@tanstack/router-plugin": "^1.168.35",
     "@types/node": "catalog:",

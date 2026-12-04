@@ -1,4 +1,4 @@
-import { cn } from "@lar/ui/lib/utils";
+import { cn } from "@lar-media/ui/lib/utils";
 
 import bone from "../../../../../brand/lar.svg";
 import ink from "../../../../../brand/lar-flat-ink.svg";

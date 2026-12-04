@@ -2,7 +2,7 @@
  * The music client's records, as the core's music commands answer them (`packages/commands`
  * `music.*`).
  */
-import type { PlatformSdk } from "@lar/sdk/promise";
+import type { PlatformSdk } from "@lar-media/sdk/promise";
 import { Brand } from "effect";
 
 type Music = PlatformSdk["music"];
@@ -12,7 +12,7 @@ type Answer<Method> = Method extends (...args: never) => Promise<infer Result> ?
 type Row<Method extends (...args: never) => Promise<{ readonly page: ReadonlyArray<unknown> }>> =
   Answer<Method>["page"][number];
 
-export type { QueueTrack as QueueEntry } from "@lar/player/react";
+export type { QueueTrack as QueueEntry } from "@lar-media/player/react";
 
 /** A song you may see, with whether you like it. */
 export type Track = Answer<Music["tracks"]["get"]>;

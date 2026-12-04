@@ -1,6 +1,6 @@
-import { EpisodeId, LibraryId, MediaFileId, ProfileId, TitleId } from "@lar/contracts/ids";
-import type { CatalogFile, LocalProgress } from "@lar/contracts/models/migration-service";
-import { EpochMillis, Milliseconds } from "@lar/contracts/units";
+import { EpisodeId, LibraryId, MediaFileId, ProfileId, TitleId } from "@lar-media/contracts/ids";
+import type { CatalogFile, LocalProgress } from "@lar-media/contracts/models/migration-service";
+import { EpochMillis, Milliseconds } from "@lar-media/contracts/units";
 import { assert, describe, it } from "@effect/vitest";
 
 import { planMigration } from "./planner.ts";

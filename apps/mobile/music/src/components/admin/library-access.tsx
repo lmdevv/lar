@@ -1,4 +1,4 @@
-import { ROLE_LABELS } from "@lar/mobile-core/accounts";
+import { ROLE_LABELS } from "@lar-media/mobile-core/accounts";
 import { Folder, Info, Plus, Users, X } from "lucide-react-native";
 import { useState } from "react";
 import { View } from "react-native";

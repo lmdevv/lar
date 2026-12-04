@@ -5,8 +5,8 @@ import type {
   CoreJobKind,
   CoreJobPayload,
   Lease,
-} from "@lar/contracts/server-functions";
-import { serverFunctions } from "@lar/contracts/server-functions";
+} from "@lar-media/contracts/server-functions";
+import { serverFunctions } from "@lar-media/contracts/server-functions";
 import {
   Cause,
   Crypto,

@@ -4,8 +4,8 @@ import {
   meanwhile,
   playingForAMinute,
   scenario,
-} from "@lar/contracts/testing/follower-session";
-import type { PlayerEvent } from "@lar/sdk/effect";
+} from "@lar-media/contracts/testing/follower-session";
+import type { PlayerEvent } from "@lar-media/sdk/effect";
 import { Clock, Effect } from "effect";
 import { describe, expect, it } from "vitest";
 

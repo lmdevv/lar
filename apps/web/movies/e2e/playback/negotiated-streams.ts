@@ -6,9 +6,9 @@ import {
   SeekResponse,
   TranscodeCapacityReached,
   UnsupportedPlayback,
-} from "@lar/contracts/media-playback";
-import type { PlaybackMode } from "@lar/contracts/models/playback";
-import { EpochMillis } from "@lar/contracts/units";
+} from "@lar-media/contracts/media-playback";
+import type { PlaybackMode } from "@lar-media/contracts/models/playback";
+import { EpochMillis } from "@lar-media/contracts/units";
 import type { Page, Route } from "@playwright/test";
 import { Option, Schema } from "effect";
 

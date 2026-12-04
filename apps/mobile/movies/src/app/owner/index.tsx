@@ -1,4 +1,4 @@
-import { useHousehold } from "@lar/mobile-core/use-accounts";
+import { useHousehold } from "@lar-media/mobile-core/use-accounts";
 import { Redirect, router } from "expo-router";
 import { Download, Folder, Server, Settings2, TvMinimal, Users } from "lucide-react-native";
 

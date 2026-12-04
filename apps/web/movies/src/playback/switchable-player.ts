@@ -4,7 +4,7 @@
  * follower subscribe once and follow the switch, so progress keeps reaching the core and a group
  * session keeps following the device that actually plays.
  */
-import type { PlayerEvent, PlayerPort } from "@lar/sdk/effect";
+import type { PlayerEvent, PlayerPort } from "@lar-media/sdk/effect";
 
 /** A player whose target can change while others listen to it. */
 export class SwitchablePlayer implements PlayerPort {

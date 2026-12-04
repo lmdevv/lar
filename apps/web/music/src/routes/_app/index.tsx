@@ -1,4 +1,4 @@
-import { usePlayer } from "@lar/player/react";
+import { usePlayer } from "@lar-media/player/react";
 import { buttonClassName } from "@/components/ui/button";
 import { Skeleton, SkeletonLine } from "@/components/ui/skeleton";
 import { createFileRoute, Link } from "@tanstack/react-router";
@@ -12,7 +12,7 @@ import type { ActiveScan } from "@/components/library/scans";
 import { ACCOUNT_LIBRARIES } from "@/lib/account-links";
 import { jobEta, jobPercent } from "@/lib/job-progress";
 import type { AlbumCard as Album } from "@/lib/models";
-import type { PageOpts } from "@lar/ui/lib/pages";
+import type { PageOpts } from "@lar-media/ui/lib/pages";
 import { preloadAllRows, useAllRows } from "@/lib/pages";
 import { can } from "@/lib/permissions";
 import { nameOf, useMe, useMusic, useRead } from "@/lib/platform";

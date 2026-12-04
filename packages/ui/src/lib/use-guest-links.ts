@@ -1,18 +1,22 @@
-import type { PlatformSdk } from "@lar/sdk/promise";
-import { usePlatform, usePlatformQuery } from "@lar/sdk/react";
+import type { PlatformSdk } from "@lar-media/sdk/promise";
+import { usePlatform, usePlatformQuery } from "@lar-media/sdk/react";
 import type { Redacted } from "effect";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 
-import { guestLinkDialog } from "@lar/ui/lib/guest-link-dialog";
-import type { GuestLinkSelection } from "@lar/ui/lib/guest-link-dialog";
-import { guestLinkActions } from "@lar/ui/lib/guest-link-actions";
-import { toastFailure } from "@lar/ui/lib/failure";
-import { canQueryGuestLinks, guestExpiryDays, guestLinksAllowed } from "@lar/ui/lib/guest-links";
-import type { GuestLinkRow, GuestTarget } from "@lar/ui/lib/guest-links";
-import { usePages } from "@lar/ui/lib/pages";
-import type { Paged } from "@lar/ui/lib/pages";
-import { copyText } from "@lar/ui/lib/secure-context";
+import { guestLinkDialog } from "@lar-media/ui/lib/guest-link-dialog";
+import type { GuestLinkSelection } from "@lar-media/ui/lib/guest-link-dialog";
+import { guestLinkActions } from "@lar-media/ui/lib/guest-link-actions";
+import { toastFailure } from "@lar-media/ui/lib/failure";
+import {
+  canQueryGuestLinks,
+  guestExpiryDays,
+  guestLinksAllowed,
+} from "@lar-media/ui/lib/guest-links";
+import type { GuestLinkRow, GuestTarget } from "@lar-media/ui/lib/guest-links";
+import { usePages } from "@lar-media/ui/lib/pages";
+import type { Paged } from "@lar-media/ui/lib/pages";
+import { copyText } from "@lar-media/ui/lib/secure-context";
 
 /**
  * Loads the guest policy `useMayShareGuests` reads, for a route loader, once the session the

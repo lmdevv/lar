@@ -1,4 +1,4 @@
-# @lar/commands
+# @lar-media/commands
 
 The command list: every user, client, or agent action, declared once (ADR 0009). The generator
 writes each command's Convex registration, its SDK method, its CLI command, and the agent skill's
@@ -8,7 +8,7 @@ To add a command:
 
 1. Declare it in `src/<domain>.ts`, such as `query("core.server.info", { ... })`. The name maps to
    the Convex function `core/server:info`.
-2. Run `pnpm --filter @lar/commands generate`.
+2. Run `pnpm --filter @lar-media/commands generate`.
 3. Write its handler in the Convex module the name maps to, such as
    `packages/platform/convex/core/server.ts`, by passing it to that module's `register` from
    `packages/platform/commands/`. `tsc` names a missing or mistyped handler.
@@ -24,5 +24,5 @@ function. `generate` refuses two commands on one path.
 
 Never edit `packages/platform/commands/`, `packages/sdk/src/platform/generated/`,
 `apps/cli/src/generated/`, or `apps/cli/skills/lar/references/`, and keep other files out of
-them. The generator owns all four, and `pnpm --filter @lar/commands check` fails the commit
+them. The generator owns all four, and `pnpm --filter @lar-media/commands check` fails the commit
 when they drift from the list.

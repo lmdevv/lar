@@ -334,7 +334,7 @@ the command generator refuses that name, because `lar auth grants` is already th
   password. It does not exchange again. The password sign-in then confirms the stored grant. An
   app exchanges silently only when it has no session of its own yet, as on first launch. The core
   cannot tell a refused app from a new one, so this rule lives in the app
-  (`@lar/mobile-core`, p4-mobile-movies). The core's own guarantees are that a revoked grant
+  (`@lar-media/mobile-core`, p4-mobile-movies). The core's own guarantees are that a revoked grant
   never mints again, and that a stopped one mints only after a password sign-in on the phone.
 
 ### Listing

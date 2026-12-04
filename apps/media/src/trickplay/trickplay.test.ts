@@ -1,7 +1,7 @@
 import { NodeServices } from "@effect/platform-node";
 import { assert, describe, layer } from "@effect/vitest";
-import { MediaFileId } from "@lar/contracts/ids";
-import { TrickplayManifest, trickplayVersion } from "@lar/contracts/trickplay";
+import { MediaFileId } from "@lar-media/contracts/ids";
+import { TrickplayManifest, trickplayVersion } from "@lar-media/contracts/trickplay";
 import {
   Context,
   Duration,

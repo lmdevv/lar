@@ -1,4 +1,4 @@
-import type { CommandItem } from "@lar/ui/lib/command-menu";
+import type { CommandItem } from "@lar-media/ui/lib/command-menu";
 import { FolderPlusIcon, LibraryIcon } from "lucide-react";
 import { useMemo } from "react";
 

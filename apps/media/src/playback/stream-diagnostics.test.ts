@@ -15,17 +15,17 @@ import {
 } from "effect";
 import { HttpClient, HttpClientRequest } from "effect/http";
 
-import { LibraryId } from "@lar/contracts/ids";
+import { LibraryId } from "@lar-media/contracts/ids";
 import {
   type ClientCapabilities,
   NegotiateResponse,
   PlaybackApiError,
   TranscodeReason,
-} from "@lar/contracts/media-playback";
-import { PlaybackMode, StartedPlayback } from "@lar/contracts/models/playback";
-import { EvidenceReason } from "@lar/contracts/server-functions";
-import { Milliseconds } from "@lar/contracts/units";
-import { Playback } from "@lar/sdk/effect";
+} from "@lar-media/contracts/media-playback";
+import { PlaybackMode, StartedPlayback } from "@lar-media/contracts/models/playback";
+import { EvidenceReason } from "@lar-media/contracts/server-functions";
+import { Milliseconds } from "@lar-media/contracts/units";
+import { Playback } from "@lar-media/sdk/effect";
 
 import * as CoreSession from "../core/core-session.ts";
 import * as CoreStatus from "../core/core-status.ts";

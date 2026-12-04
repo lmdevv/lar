@@ -1,5 +1,5 @@
-import { openingSeason } from "@lar/contracts/opening-season";
-import { MediaLabels } from "@lar/sdk/effect";
+import { openingSeason } from "@lar-media/contracts/opening-season";
+import { MediaLabels } from "@lar-media/sdk/effect";
 
 import type {
   Credit,

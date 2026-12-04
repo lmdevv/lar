@@ -1,5 +1,5 @@
-import type { QueueState } from "@lar/player/playback-controller";
-import { nextIndex } from "@lar/player/queue-order";
+import type { QueueState } from "@lar-media/player/playback-controller";
+import { nextIndex } from "@lar-media/player/queue-order";
 import { describe, expect, it } from "vitest";
 
 import type { Track } from "@/lib/models";

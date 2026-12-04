@@ -1,5 +1,5 @@
-import { usePlatform, usePlatformQuery } from "@lar/sdk/react";
-import { Switch } from "@lar/ui/components/switch";
+import { usePlatform, usePlatformQuery } from "@lar-media/sdk/react";
+import { Switch } from "@lar-media/ui/components/switch";
 import { useId } from "react";
 
 import { useActions } from "./action";

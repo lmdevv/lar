@@ -3,8 +3,8 @@ import type {
   DownloadQuality,
   PlaybackQuality,
   UnsupportedReason,
-} from "@lar/contracts/media-playback";
-import type { PlaybackMode } from "@lar/contracts/models/playback";
+} from "@lar-media/contracts/media-playback";
+import type { PlaybackMode } from "@lar-media/contracts/models/playback";
 import { Data } from "effect";
 
 import type { MediaProbe } from "../media/media-probe.ts";

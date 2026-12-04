@@ -1,5 +1,5 @@
 {
-  "name": "@lar/platform",
+  "name": "@lar-media/platform",
   "version": "0.11.1",
   "private": true,
   "type": "module",
@@ -12,12 +12,12 @@
   "dependencies": {
     "@auth/core": "^0.41.3",
     "@convex-dev/auth": "^0.0.96",
-    "@lar/contracts": "workspace:*",
+    "@lar-media/contracts": "workspace:*",
     "convex": "catalog:",
     "lucia": "^3.2.2"
   },
   "devDependencies": {
-    "@lar/config": "workspace:*",
+    "@lar-media/config": "workspace:*",
     "@types/node": "catalog:",
     "effect": "catalog:",
     "fast-check": "4.10.2",

@@ -2,8 +2,8 @@ import { assert, describe, it } from "@effect/vitest";
 import { Clock, Duration, Effect, Exit, Fiber, Predicate, Random, Result, Scope } from "effect";
 import { TestClock } from "effect/testing";
 
-import { PlaybackSessionId } from "@lar/contracts/ids";
-import { TranscodeCapacityReached } from "@lar/contracts/media-playback";
+import { PlaybackSessionId } from "@lar-media/contracts/ids";
+import { TranscodeCapacityReached } from "@lar-media/contracts/media-playback";
 
 import * as EncoderSlots from "./encoder-slots.ts";
 

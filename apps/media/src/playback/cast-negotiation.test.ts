@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
-import { castCapabilities } from "@lar/contracts/cast";
+import { castCapabilities } from "@lar-media/contracts/cast";
 
 import type { AudioTrack, MediaProbe, VideoStream } from "../media/media-probe.ts";
 import { decidePlayback, PlaybackPlan } from "./playback-decision.ts";

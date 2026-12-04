@@ -1,4 +1,4 @@
-import { requestedArtworkWidth } from "@lar/contracts/artwork";
+import { requestedArtworkWidth } from "@lar-media/contracts/artwork";
 import { Effect, Layer, Option, Result } from "effect";
 import { HttpPlatform, HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 

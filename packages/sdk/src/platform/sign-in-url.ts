@@ -1,4 +1,4 @@
-import { SIGN_IN_PATH } from "@lar/contracts/sign-in";
+import { SIGN_IN_PATH } from "@lar-media/contracts/sign-in";
 
 /** The sign-in boundary of the media server at `serverUrl`, such as `http://nas:8080`. */
 export const signInUrlFor = (serverUrl: string): string =>

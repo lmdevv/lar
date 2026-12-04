@@ -1,4 +1,4 @@
-import { useRevokeInvite } from "@lar/mobile-core/use-accounts";
+import { useRevokeInvite } from "@lar-media/mobile-core/use-accounts";
 import { Option, Schema } from "effect";
 import { router, useLocalSearchParams } from "expo-router";
 import { Check, Link, Share, Users } from "lucide-react-native";

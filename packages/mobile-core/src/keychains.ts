@@ -1,4 +1,4 @@
-import type { PlatformOptions, SharedStore } from "@lar/sdk/promise";
+import type { PlatformOptions, SharedStore } from "@lar-media/sdk/promise";
 
 import { KeychainWriteFailed } from "./keychain";
 import type { Keychain } from "./keychain";

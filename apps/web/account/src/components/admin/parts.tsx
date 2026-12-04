@@ -1,13 +1,13 @@
-import { Button } from "@lar/ui/components/button";
-import { Skeleton } from "@lar/ui/components/skeleton";
-import { copyText } from "@lar/ui/lib/secure-context";
-import { cn } from "@lar/ui/lib/utils";
+import { Button } from "@lar-media/ui/components/button";
+import { Skeleton } from "@lar-media/ui/components/skeleton";
+import { copyText } from "@lar-media/ui/lib/secure-context";
+import { cn } from "@lar-media/ui/lib/utils";
 import { CheckIcon, ChevronDownIcon, CopyIcon, TriangleAlertIcon } from "lucide-react";
 import { useId, useState } from "react";
 import type { ReactNode } from "react";
 import { toast } from "sonner";
 
-import type { PageOpts, Paged } from "@lar/ui/lib/pages";
+import type { PageOpts, Paged } from "@lar-media/ui/lib/pages";
 
 import { Cube, TONES } from "../cube";
 

@@ -1,5 +1,5 @@
-import { creditLine } from "@lar/contracts/artist-credits";
-import type { CreditedItem } from "@lar/contracts/artist-credits";
+import { creditLine } from "@lar-media/contracts/artist-credits";
+import type { CreditedItem } from "@lar-media/contracts/artist-credits";
 import { Link } from "@tanstack/react-router";
 
 import type { ArtistId } from "@/lib/models";

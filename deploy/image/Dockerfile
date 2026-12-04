@@ -42,20 +42,20 @@ ARG MEDIA_VERSION=
 RUN [ -z "$MEDIA_VERSION" ] || [ "$MEDIA_VERSION" = "$(node -p 'require("./packages/platform/package.json").version')" ] \
  || { echo "MEDIA_VERSION=$MEDIA_VERSION is not the packages' version" >&2; exit 1; }
 RUN pnpm install --frozen-lockfile --ignore-scripts --os=linux --cpu=x64 --cpu=arm64 --libc=glibc
-RUN pnpm --config.verify-deps-before-run=false --filter @lar/web-movies build --base=/movies/ \
- && pnpm --config.verify-deps-before-run=false --filter @lar/web-music build \
- && pnpm --config.verify-deps-before-run=false --filter @lar/web-account build \
- && pnpm --config.verify-deps-before-run=false --filter @lar/server build \
+RUN pnpm --config.verify-deps-before-run=false --filter @lar-media/web-movies build --base=/movies/ \
+ && pnpm --config.verify-deps-before-run=false --filter @lar-media/web-music build \
+ && pnpm --config.verify-deps-before-run=false --filter @lar-media/web-account build \
+ && pnpm --config.verify-deps-before-run=false --filter @lar-media/server build \
  && pnpm --config.verify-deps-before-run=false --filter @lmdevv/lar build
 # The core's tsconfig extends the shared config, which `convex deploy` reads. Its configure script
 # imports TypeScript from a workspace package, which Node does not strip inside node_modules, so it
 # ships bundled.
-RUN pnpm --config.allow-unused-patches=true --filter @lar/platform deploy --prod --legacy /out/platform \
+RUN pnpm --config.allow-unused-patches=true --filter @lar-media/platform deploy --prod --legacy /out/platform \
  && rm -rf /out/platform/test \
- && mkdir -p /out/platform/node_modules/@lar \
- && cp -r packages/config /out/platform/node_modules/@lar/config \
+ && mkdir -p /out/platform/node_modules/@lar-media \
+ && cp -r packages/config /out/platform/node_modules/@lar-media/config \
  && sh deploy/functions-hash.sh /out/platform >/out/platform/.functions-hash \
- && pnpm --config.verify-deps-before-run=false --filter @lar/server exec esbuild ../../packages/platform/scripts/configure.ts \
+ && pnpm --config.verify-deps-before-run=false --filter @lar-media/server exec esbuild ../../packages/platform/scripts/configure.ts \
       --bundle --platform=node --format=esm --target=node24 --log-level=warning \
       --outfile=/out/platform/scripts/configure.mjs \
  && rm /out/platform/scripts/configure.ts \

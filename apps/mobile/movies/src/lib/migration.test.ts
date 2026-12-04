@@ -1,5 +1,5 @@
-import type { HouseholdUser } from "@lar/mobile-core/accounts";
-import { ImportConnection, ImportReport } from "@lar/contracts/models/migration";
+import type { HouseholdUser } from "@lar-media/mobile-core/accounts";
+import { ImportConnection, ImportReport } from "@lar-media/contracts/models/migration";
 import { Brand, Schema } from "effect";
 import { describe, expect, it } from "vitest";
 

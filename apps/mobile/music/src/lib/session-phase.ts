@@ -1,5 +1,5 @@
-import { describeFailure } from "@lar/mobile-core/failure";
-import type { AppRecord } from "@lar/mobile-core/records";
+import { describeFailure } from "@lar-media/mobile-core/failure";
+import type { AppRecord } from "@lar-media/mobile-core/records";
 import { Predicate } from "effect";
 
 import type { Me } from "./models";

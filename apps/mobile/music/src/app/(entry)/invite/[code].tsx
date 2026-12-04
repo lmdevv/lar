@@ -1,4 +1,4 @@
-import { usePlatform } from "@lar/sdk/react";
+import { usePlatform } from "@lar-media/sdk/react";
 import { useLocalSearchParams } from "expo-router";
 import { Users } from "lucide-react-native";
 import { useRef, useState } from "react";

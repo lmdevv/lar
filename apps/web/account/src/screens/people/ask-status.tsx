@@ -1,6 +1,6 @@
-import { Button } from "@lar/ui/components/button";
-import { Spinner } from "@lar/ui/components/spinner";
-import { FieldError } from "@lar/ui/components/text-field";
+import { Button } from "@lar-media/ui/components/button";
+import { Spinner } from "@lar-media/ui/components/spinner";
+import { FieldError } from "@lar-media/ui/components/text-field";
 import { Match } from "effect";
 import type { ReactNode } from "react";
 

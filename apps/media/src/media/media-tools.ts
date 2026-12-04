@@ -112,7 +112,9 @@ export interface Interface {
 }
 
 /** The media tools. */
-export class Service extends Context.Service<Service, Interface>()("@lar/server/MediaTools") {}
+export class Service extends Context.Service<Service, Interface>()(
+  "@lar-media/server/MediaTools",
+) {}
 
 const STDERR_TAIL = 4096;
 

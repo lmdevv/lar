@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
 
-import { EpochMillis } from "@lar/contracts/units";
+import { EpochMillis } from "@lar-media/contracts/units";
 
 import {
   capabilityOf,

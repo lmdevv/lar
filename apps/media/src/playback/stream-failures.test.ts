@@ -8,9 +8,9 @@ import {
   type ClientCapabilities,
   NegotiateResponse,
   SeekResponse,
-} from "@lar/contracts/media-playback";
+} from "@lar-media/contracts/media-playback";
 
-import { LibraryId, PlaybackSessionId } from "@lar/contracts/ids";
+import { LibraryId, PlaybackSessionId } from "@lar-media/contracts/ids";
 
 import { timelineOf } from "../diagnostics/timeline.ts";
 

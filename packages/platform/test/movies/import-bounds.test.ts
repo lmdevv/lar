@@ -3,7 +3,7 @@ import {
   IMPORT_ITEMS_MAX,
   IMPORT_MEMBERS_MAX,
   IMPORT_PLAN_MAX,
-} from "@lar/contracts/server-functions";
+} from "@lar-media/contracts/server-functions";
 import { describe, expect, it } from "vitest";
 
 import { IMPORT_BOUNDS } from "../../convex/movies/bounds";

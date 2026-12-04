@@ -1,4 +1,4 @@
-import { describeFailure, isFailure } from "@lar/mobile-core/failure";
+import { describeFailure, isFailure } from "@lar-media/mobile-core/failure";
 
 const MIN_PASSWORD_LENGTH = 8;
 

@@ -1,7 +1,7 @@
-import type { PlatformSdk } from "@lar/sdk/promise";
-import { Button } from "@lar/ui/components/button";
-import { Switch } from "@lar/ui/components/switch";
-import { FieldError, TextField } from "@lar/ui/components/text-field";
+import type { PlatformSdk } from "@lar-media/sdk/promise";
+import { Button } from "@lar-media/ui/components/button";
+import { Switch } from "@lar-media/ui/components/switch";
+import { FieldError, TextField } from "@lar-media/ui/components/text-field";
 import { CheckIcon } from "lucide-react";
 import { useId, useState } from "react";
 import type { FormEvent, ReactNode } from "react";

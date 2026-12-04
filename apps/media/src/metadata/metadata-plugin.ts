@@ -277,7 +277,9 @@ export interface Interface {
 }
 
 /** The active metadata plugin. */
-export class Service extends Context.Service<Service, Interface>()("@lar/server/MetadataPlugin") {}
+export class Service extends Context.Service<Service, Interface>()(
+  "@lar-media/server/MetadataPlugin",
+) {}
 
 /**
  * Wraps `client` so every request to a host outside `manifest.permissions.hosts` fails with

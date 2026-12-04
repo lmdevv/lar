@@ -10,9 +10,9 @@ Old movies' Convex project, its SDK client, and its command registry were delete
 
 ## Tickets
 
-- Every byte route takes one signed ticket (ADR 0011). `@lar/contracts/ticket` signs and
+- Every byte route takes one signed ticket (ADR 0011). `@lar-media/contracts/ticket` signs and
   verifies, with no imports, so the core's Convex functions and the media service load the same
-  file; `@lar/contracts/ticket-vectors` pins its bytes. Keys are `MEDIA_TICKET_KEYS`, on the core
+  file; `@lar-media/contracts/ticket-vectors` pins its bytes. Keys are `MEDIA_TICKET_KEYS`, on the core
   deployment and on the media service.
 - `movies.play.start` issues a personal `play` ticket for one file, and `core.downloads.fetch` a
   `download` ticket. Artwork paths in movies results carry a shareable `image` ticket
@@ -21,7 +21,7 @@ Old movies' Convex project, its SDK client, and its command registry were delete
   cannot set headers. Negotiation, seeks, stops, downloads, and player diagnostics carry it in the
   request body's `token` field. Logs redact it.
 - A refused ticket is `PlaybackTokenInvalid` (401) with a reason, and an ended session is
-  `PlaybackSessionEnded` (410). Both are in `@lar/contracts/media-playback`. The media service
+  `PlaybackSessionEnded` (410). Both are in `@lar-media/contracts/media-playback`. The media service
   admits tickets in `apps/media/src/core/core-tickets.ts` and watches each session through
   `core/tickets:sessionStatus`.
 
@@ -41,7 +41,7 @@ Old movies' Convex project, its SDK client, and its command registry were delete
 - `packages/commands` declares every Convex function once, with its scope, `v` validators, and
   summary (ADR 0009). The generator writes each function's wrapper, which checks the scope on every
   call, and the SDK's and CLI's commands.
-- The media service's own HTTP commands are declared in `@lar/contracts/media-commands`:
+- The media service's own HTTP commands are declared in `@lar-media/contracts/media-commands`:
   `libraries.folders`, `metadata.searchCandidates`, `backups.restore`, `imports.connect`,
   `imports.preview`, `imports.start`, `diagnostics.playback`, and `diagnostics.sessions`. Each names
   its route, access level, and Effect Schema args and result. `commandRoute` in
@@ -51,14 +51,14 @@ Old movies' Convex project, its SDK client, and its command registry were delete
   refused at once, and maps the access level onto the core's scopes: `read`, `play`, and `manage`
   need `movies:read`, `movies:play`, and `movies:edit`; `admin` needs an owner or admin whose
   session holds `admin` (`apps/media/src/core/core-callers.ts`).
-- Expected failures travel as `{ code, message }` with the codes in `@lar/contracts/errors`.
+- Expected failures travel as `{ code, message }` with the codes in `@lar-media/contracts/errors`.
   Convex throws them as `ConvexError`, and the media service answers with the same body.
 
 ## The media service and the core
 
 - Convex never calls the media service. The media service signs in as its service principal with
   its key (ADR 0010), subscribes to what it needs, and calls the server functions declared in
-  `@lar/contracts/server-functions`, which only the `media-service` scope reaches.
+  `@lar-media/contracts/server-functions`, which only the `media-service` scope reaches.
 - It signs in again with capped exponential backoff (0.5 to 30 seconds) while the core is down or
   refuses the key (`apps/media/src/core/core-session.ts`).
 - Jobs run through the core's job framework (ADR 0012). The media service claims with a 60-second
@@ -71,13 +71,13 @@ Old movies' Convex project, its SDK client, and its command registry were delete
   `LIBRARY_POLL_SECONDS`, one `stat` per folder, reading a folder again only when its modification
   time moved. A file rewritten in place leaves its folder's time alone, so such an edit waits for
   the reconciliation. Extras such as trailers and featurettes are not stored.
-- Library folders are written down one way (`@lar/contracts/library-folder`). Libraries, their
+- Library folders are written down one way (`@lar-media/contracts/library-folder`). Libraries, their
   folders, and their scans are ADR 0024.
 
 ## Media playback API
 
-- The media service's HttpApi lives in `@lar/contracts/media-api`; its routes, request and
-  response schemas, and tagged errors live in `@lar/contracts/media-playback`, which uses only
+- The media service's HttpApi lives in `@lar-media/contracts/media-api`; its routes, request and
+  response schemas, and tagged errors live in `@lar-media/contracts/media-playback`, which uses only
   stable Effect modules. Contracts allow the unstable `effect/http-api` module for the definition
   alone. The SDK does not import the HttpApi: it posts with `fetch` and decodes the shared schemas
   (with their JSON codecs: absent optional fields arrive as `null`) and tagged errors.
@@ -377,13 +377,13 @@ Old movies' Convex project, its SDK client, and its command registry were delete
   next scan or metadata refresh writes new ones.
 - Movies results carry `/artwork/<key>?ticket=<ticket>`, with a shareable `image` ticket for
   `artworkTicketId(key)` (ADR 0011). A client loads the media service's base URL plus that path,
-  adding `&w=` one of 185, 342, 500, 780, 1280 (`ARTWORK_WIDTHS` in `@lar/contracts/artwork`). A
+  adding `&w=` one of 185, 342, 500, 780, 1280 (`ARTWORK_WIDTHS` in `@lar-media/contracts/artwork`). A
   key can only name an image the service sealed itself, so the route cannot be pointed at other
   files and URLs reveal no folder names. Local images are re-checked against `LIBRARY_ROOTS`;
   remote images are fetched only from `image.tmdb.org` and cached under `DATA_DIR/artwork`; resized
   copies are JPEGs made with ffmpeg and cached by source, size, and modification time.
 - Music covers carry `/music/art/<hash>?ticket=<ticket>`. A client adds `&w=` one of
-  `COVER_SIZES` in `@lar/contracts/artwork`, the sizes the music apps draw covers at, and
+  `COVER_SIZES` in `@lar-media/contracts/artwork`, the sizes the music apps draw covers at, and
   `coverSizeFor` picks the size of the cell or at least 1.75 times it, and the web app's
   `webCoverSize` the size of the cell or one the browser shrinks sharply. The server bounds the cover's
   shorter side by it, but copies only the kinds of cover `COPIED_KINDS` lists
@@ -449,7 +449,7 @@ Old movies' Convex project, its SDK client, and its command registry were delete
 
 - Both web clients cast to Google's default receiver (ADR 0018, "Casting as built"): the movies
   player as old movies did, and `/music` from "Play on", which Connect then shows as the browser's
-  output. `@lar/contracts/cast` holds the Chromecast profiles and the receiver credential a
+  output. `@lar-media/contracts/cast` holds the Chromecast profiles and the receiver credential a
   receiver's URLs carry in place of the ticket (ADR 0011), and the content security policy allows
   Google's Cast sender scripts from `www.gstatic.com` (`apps/media/src/http/hardening.ts`). The
   music iOS app has the system's AirPlay route picker in Now Playing, and the movies iOS app in its
@@ -470,7 +470,7 @@ Old movies' Convex project, its SDK client, and its command registry were delete
   (`packages/platform/convex/movies/viewing.ts`).
 - Versions: `movies.titles.versions` lists a movie's or an episode's files, best quality first.
   The SDK's `Versions.preferredVersion` orders a client's list the same way. Direct play is decided
-  by `@lar/contracts/direct-play`, which the media service's negotiation, the SDK, and the
+  by `@lar-media/contracts/direct-play`, which the media service's negotiation, the SDK, and the
   clients use. The web player switches versions with a new start at the same position and play
   state.
 
@@ -555,7 +555,7 @@ Old movies' Convex project, its SDK client, and its command registry were delete
 - Downloads stay out of iCloud and computer backups: every launch marks `downloads/` excluded,
   which covers everything in it, including files written or renamed later, and the downloads an
   earlier version kept. A file's own flag would not last: a replaced `.new` file loses it. The
-  flag comes from the VaultFiles module in `@lar/mobile-core`, which the music app loads too.
+  flag comes from the VaultFiles module in `@lar-media/mobile-core`, which the music app loads too.
 - Signing out removes the person's downloads from this iPhone. The app first records the
   sign-out as a `signed-out+<stamp>` folder in the person's folder, then removes each download as
   the person's removal does, waits up to 5 seconds for the core to acknowledge them while the
@@ -610,7 +610,7 @@ Old movies' Convex project, its SDK client, and its command registry were delete
 ## Group sessions
 
 - Old movies' watch rooms are gone. Group sessions are the core's `core.together.*` (ADR 0017);
-  the movies clients do not run them yet. `@lar/contracts/clock` keeps the shared clock math.
+  the movies clients do not run them yet. `@lar-media/contracts/clock` keeps the shared clock math.
 
 ## Backups and restore
 
@@ -651,7 +651,7 @@ Old movies' Convex project, its SDK client, and its command registry were delete
 
 - Songs and albums credit every artist they name, in order (ADR 0024, "Artist credits"): separate
   artist values as they are, otherwise the artist string and the title's featured lists by the
-  evidence rule in `@lar/contracts/artist-credits`. A combined string splits only when a part is
+  evidence rule in `@lar-media/contracts/artist-credits`. A combined string splits only when a part is
   a whole credit by itself elsewhere in the same library, on a song on disk or an album with a
   song on disk, or a manager split it; a run that is a whole credit staying whole, or that a
   manager keeps together, stays one artist inside longer credits. Separators are ", ", " & ",
@@ -682,7 +682,7 @@ Old movies' Convex project, its SDK client, and its command registry were delete
 
 ## Web UI kit
 
-- `@lar/ui` holds presentational components with typed props and no data access; routes wire
+- `@lar-media/ui` holds presentational components with typed props and no data access; routes wire
   them to the SDK. Link-like components take the router's link through Base UI's `render` prop.
 - Components use the design tokens only. Literals that are not tokens yet (such as the 11px
   keycap size, the hero title size, and the glass fill) live in a separate `@theme` block
@@ -703,9 +703,9 @@ Old movies' Convex project, its SDK client, and its command registry were delete
   fit narrow panels.
 - Keyboard shortcuts are declared once in `apps/web/movies/src/lib/hotkeys.ts` with TanStack
   Hotkeys' `defineAppHotkeys` (`Mod` is `⌘` on Apple devices and `Ctrl` elsewhere), beside the
-  command menu's own keys (`COMMAND_MENU_KEYS` in `@lar/ui/lib/command-menu`). Screens bind them
+  command menu's own keys (`COMMAND_MENU_KEYS` in `@lar-media/ui/lib/command-menu`). Screens bind them
   with `useShortcuts` (`apps/web/movies/src/lib/use-shortcuts.ts`) over TanStack's `useHotkeys`,
-  and `Keys` (`@lar/ui/components/keys`) draws one keycap per key in the platform's labels: on
+  and `Keys` (`@lar-media/ui/components/keys`) draws one keycap per key in the platform's labels: on
   the command menu's rows and footer, the top bar's search button, and the subtitle delay. Each
   app's stylesheet styles the caps through its `keycaps` and `keycap` utilities. The root's
   `HotkeysProvider` registers every shortcut on the window and leaves yielding to the focus
@@ -719,7 +719,7 @@ Old movies' Convex project, its SDK client, and its command registry were delete
   the `Title page` group. `KeyHint` names each action and draws its keys in a tooltip above it,
   after a short hover and at once on keyboard focus, never for a touch, and the action carries
   `aria-keyshortcuts`.
-- The command menu takes a typed page model (`@lar/ui/lib/command-menu`): groups scoped to
+- The command menu takes a typed page model (`@lar-media/ui/lib/command-menu`): groups scoped to
   browsing or searching, fuzzy or caller-ranked filtering, actions (sync or async) and submenus
   that replace the list in the same panel, running-job progress, and fallback commands for no
   results. Rows come from the web app's feature contributions (see Web app).
@@ -736,7 +736,7 @@ Old movies' Convex project, its SDK client, and its command registry were delete
 - The movies web client never signs in itself. It runs the platform client on the browser's one
   session, which the account client at `/` keeps, and sends a signed-out browser there
   (`apps/web/movies/src/session/session.tsx`, ADR 0020). Screens read and write through
-  `@lar/sdk/react` (`usePlatform`, `usePlatformQuery`).
+  `@lar-media/sdk/react` (`usePlatform`, `usePlatformQuery`).
 - The command menu's root list is collected from `src/commands/`: each feature exports a
   `use<Feature>Commands` hook, and `src/commands/index.ts` merges them in menu order. Groups with
   the same id merge, so features add rows to "Actions" or "Go to".
@@ -766,7 +766,7 @@ Old movies' Convex project, its SDK client, and its command registry were delete
 
 ## SDK
 
-- `@lar/sdk` runs the platform client on one transport: the WebSocket `ConvexClient` for apps
+- `@lar-media/sdk` runs the platform client on one transport: the WebSocket `ConvexClient` for apps
   and `ConvexHttpClient` for short-lived processes, whose subscriptions poll. Functions are called
   by path with `makeFunctionReference`. A subscription passes on a result only when it differs
   from the one before: Convex runs every query again for each fresh token, which it fetches as

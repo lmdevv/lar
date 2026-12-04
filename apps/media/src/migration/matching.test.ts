@@ -1,5 +1,5 @@
-import { EpisodeId, LibraryId, MediaFileId, TitleId } from "@lar/contracts/ids";
-import type { CatalogFile } from "@lar/contracts/models/migration-service";
+import { EpisodeId, LibraryId, MediaFileId, TitleId } from "@lar-media/contracts/ids";
+import type { CatalogFile } from "@lar-media/contracts/models/migration-service";
 import { assert, describe, it } from "@effect/vitest";
 
 import { indexCatalog, ItemMatch, matchItems } from "./matching.ts";

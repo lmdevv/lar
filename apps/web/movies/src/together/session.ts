@@ -2,7 +2,7 @@
  * Movie group sessions as the movies client reaches them over `core.together.*` (ADR 0017). A
  * person holds one place per domain, so every call names the movies domain and none a session.
  */
-import type { PlatformSdk } from "@lar/sdk/promise";
+import type { PlatformSdk } from "@lar-media/sdk/promise";
 
 import type { EpisodeId, TitleId } from "@/lib/catalog";
 

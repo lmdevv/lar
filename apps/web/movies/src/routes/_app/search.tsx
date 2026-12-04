@@ -1,8 +1,8 @@
 import type { TitleCard, TitleKind } from "@/lib/catalog";
-import { usePlatform, usePlatformQuery } from "@lar/sdk/react";
-import { Chip } from "@lar/ui/components/chip";
-import { LandscapeCard } from "@lar/ui/components/media-card";
-import { cn } from "@lar/ui/lib/utils";
+import { usePlatform, usePlatformQuery } from "@lar-media/sdk/react";
+import { Chip } from "@lar-media/ui/components/chip";
+import { LandscapeCard } from "@lar-media/ui/components/media-card";
+import { cn } from "@lar-media/ui/lib/utils";
 import { Link, createFileRoute, useNavigate, useRouter } from "@tanstack/react-router";
 import { ArrowRightIcon, RefreshCwIcon, SearchIcon, XIcon } from "lucide-react";
 import { Schema } from "effect";
@@ -11,7 +11,7 @@ import { toast } from "sonner";
 
 import { TitleMenu } from "@/components/browse/title-menu";
 import { artworkUrl } from "@/lib/artwork";
-import { toastFailure } from "@lar/ui/lib/failure";
+import { toastFailure } from "@lar-media/ui/lib/failure";
 import { formatCount, plural, titleKindFacts } from "@/lib/format";
 import { longestWord, similarity } from "@/lib/similarity";
 import { useManagedLibraries } from "@/lib/libraries";

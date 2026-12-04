@@ -1,4 +1,4 @@
-import type { EngineEvent, EngineSource, PlayerEngine } from "@lar/player/engine";
+import type { EngineEvent, EngineSource, PlayerEngine } from "@lar-media/player/engine";
 
 /** One load the engine was asked for. */
 export interface Load {

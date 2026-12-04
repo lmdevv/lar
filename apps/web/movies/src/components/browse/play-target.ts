@@ -1,9 +1,9 @@
 import type { EpisodeId, MediaFileId, TitleDetail, TitleId } from "@/lib/catalog";
-import { usePlatform } from "@lar/sdk/react";
+import { usePlatform } from "@lar-media/sdk/react";
 import { useCallback, useState } from "react";
 import { toast } from "sonner";
 
-import { toastFailure } from "@lar/ui/lib/failure";
+import { toastFailure } from "@lar-media/ui/lib/failure";
 import { episodeCode, progressFraction } from "@/lib/format";
 
 /** What the main button of a title does: start, resume, or play the next episode. */

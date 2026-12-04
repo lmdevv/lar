@@ -1,4 +1,4 @@
-import { describeFailure } from "@lar/mobile-core/failure";
+import { describeFailure } from "@lar-media/mobile-core/failure";
 import * as Haptics from "expo-haptics";
 import type { LucideIcon } from "lucide-react-native";
 import { useState } from "react";

@@ -1,4 +1,4 @@
-import type { MigrationSource } from "@lar/contracts/models/jobs";
+import type { MigrationSource } from "@lar-media/contracts/models/jobs";
 import { Effect } from "effect";
 import type { HttpClient } from "effect/http";
 

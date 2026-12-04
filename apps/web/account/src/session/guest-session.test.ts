@@ -1,5 +1,5 @@
-import { holdGuestSignIn } from "@lar/sdk/promise";
-import { jwtExpiringAt } from "@lar/sdk/testing/fake-convex";
+import { holdGuestSignIn } from "@lar-media/sdk/promise";
+import { jwtExpiringAt } from "@lar-media/sdk/testing/fake-convex";
 import { describe, expect, it } from "vitest";
 
 import { makeBrowserTabs } from "./testing/browser-tabs";

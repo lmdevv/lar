@@ -4,7 +4,7 @@ import {
   type LyricLine,
   type LyricWord,
   parseLang,
-} from "@lar/contracts/models/music";
+} from "@lar-media/contracts/models/music";
 import { DOMParser, Element, type Node, ParseError } from "@xmldom/xmldom";
 import { Array as Arr, Result } from "effect";
 

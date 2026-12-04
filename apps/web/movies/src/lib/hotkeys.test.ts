@@ -1,4 +1,4 @@
-import { keyLabels } from "@lar/ui/components/keys";
+import { keyLabels } from "@lar-media/ui/components/keys";
 import { formatHotkey, parseHotkey } from "@tanstack/hotkeys";
 import type { Hotkey } from "@tanstack/hotkeys";
 import { describe, expect, it } from "vitest";

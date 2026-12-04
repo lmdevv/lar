@@ -1,4 +1,4 @@
-import { describeFailure } from "@lar/mobile-core/failure";
+import { describeFailure } from "@lar-media/mobile-core/failure";
 import { router } from "expo-router";
 import { Folder, Plus, Popcorn } from "lucide-react-native";
 import { useState } from "react";

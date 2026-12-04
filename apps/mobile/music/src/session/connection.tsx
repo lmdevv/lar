@@ -3,9 +3,9 @@ import {
   readPhoneAccount,
   sessionKeyFor,
   writeConnection,
-} from "@lar/mobile-core/records";
-import { discoverServer } from "@lar/mobile-core/server";
-import type { ServerConnection } from "@lar/mobile-core/server";
+} from "@lar-media/mobile-core/records";
+import { discoverServer } from "@lar-media/mobile-core/server";
+import type { ServerConnection } from "@lar-media/mobile-core/server";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 

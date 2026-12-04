@@ -18,8 +18,8 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { createServer } from "node:http";
 import type { Duplex } from "node:stream";
 
-import type { ErrorCode } from "@lar/contracts/errors";
-import { SIGN_IN_PATH, signInRefusalStatus } from "@lar/contracts/sign-in";
+import type { ErrorCode } from "@lar-media/contracts/errors";
+import { SIGN_IN_PATH, signInRefusalStatus } from "@lar-media/contracts/sign-in";
 import { Data, Effect, Option, Predicate, Schema } from "effect";
 import type { Scope } from "effect";
 
@@ -62,7 +62,7 @@ export interface FakeConvex {
   /** The deployment URL to hand the SDK. */
   readonly url: string;
   /**
-   * A sign-in boundary in front of the fake, as the media server's (`@lar/contracts/sign-in`):
+   * A sign-in boundary in front of the fake, as the media server's (`@lar-media/contracts/sign-in`):
    * it records each sign-in as a call to `auth:signIn` and answers as the boundary relays.
    */
   readonly signInUrl: string;

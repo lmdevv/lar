@@ -224,10 +224,10 @@ export const write = async (repo: string, planned: Planned): Promise<Report> => 
 };
 
 const DRIFT_FIXES = {
-  stale: "stale, run `pnpm --filter @lar/commands generate`",
-  missing: "missing, run `pnpm --filter @lar/commands generate`",
-  extra: "no command writes it, run `pnpm --filter @lar/commands generate` to delete it",
-  foreign: "not written by @lar/commands, move it out of this generated folder",
+  stale: "stale, run `pnpm --filter @lar-media/commands generate`",
+  missing: "missing, run `pnpm --filter @lar-media/commands generate`",
+  extra: "no command writes it, run `pnpm --filter @lar-media/commands generate` to delete it",
+  foreign: "not written by @lar-media/commands, move it out of this generated folder",
 } as const satisfies { readonly [Kind in Drift["kind"]]: string };
 
 /** One line that names a drifted file and how to fix it. */

@@ -1,7 +1,12 @@
-import { INVITE_DAYS, ROLE_LABELS, accountUrlOf, expiryLine } from "@lar/mobile-core/accounts";
-import type { AssignableRole } from "@lar/mobile-core/accounts";
-import { useMakeInvite } from "@lar/mobile-core/use-accounts";
-import type { MadeInvite } from "@lar/mobile-core/use-accounts";
+import {
+  INVITE_DAYS,
+  ROLE_LABELS,
+  accountUrlOf,
+  expiryLine,
+} from "@lar-media/mobile-core/accounts";
+import type { AssignableRole } from "@lar-media/mobile-core/accounts";
+import { useMakeInvite } from "@lar-media/mobile-core/use-accounts";
+import type { MadeInvite } from "@lar-media/mobile-core/use-accounts";
 import { router } from "expo-router";
 import { Share as ShareIcon, ShieldCheck, User } from "lucide-react-native";
 import type { LucideIcon } from "lucide-react-native";

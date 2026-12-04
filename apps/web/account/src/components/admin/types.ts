@@ -1,4 +1,4 @@
-import type { PlatformSdk } from "@lar/sdk/promise";
+import type { PlatformSdk } from "@lar-media/sdk/promise";
 
 type Result<Method> = Method extends (...args: never) => Promise<infer A> ? A : never;
 

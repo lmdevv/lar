@@ -1,13 +1,13 @@
-import { usePlatform } from "@lar/sdk/react";
-import { Button } from "@lar/ui/components/button";
+import { usePlatform } from "@lar-media/sdk/react";
+import { Button } from "@lar-media/ui/components/button";
 import { useState } from "react";
 
 import { PageHeader } from "@/components/page-header";
 import type { UserId } from "@/session/platform-types";
 
 import { useActions } from "./action";
-import { useAllPages, usePages } from "@lar/ui/lib/pages";
-import type { Paged } from "@lar/ui/lib/pages";
+import { useAllPages, usePages } from "@lar-media/ui/lib/pages";
+import type { Paged } from "@lar-media/ui/lib/pages";
 import { ItemRow, ListSkeleton, Notice, PagedList, SelectField, pageArgs } from "./parts";
 import type { Device, DeviceMode, User } from "./types";
 

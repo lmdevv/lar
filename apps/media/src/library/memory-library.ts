@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 
-import { MediaFileId, type LibraryId } from "@lar/contracts/ids";
-import { MediaFileNotFound } from "@lar/contracts/media-playback";
+import { MediaFileId, type LibraryId } from "@lar-media/contracts/ids";
+import { MediaFileNotFound } from "@lar-media/contracts/media-playback";
 import { Context, Effect, Layer, Ref, Struct } from "effect";
 
 import * as FileResolver from "../playback/file-resolver.ts";
@@ -24,7 +24,9 @@ export interface Interface {
 }
 
 /** The in-memory library store. */
-export class Service extends Context.Service<Service, Interface>()("@lar/server/MemoryLibrary") {}
+export class Service extends Context.Service<Service, Interface>()(
+  "@lar-media/server/MemoryLibrary",
+) {}
 
 interface State {
   readonly files: ReadonlyMap<MediaFileId, StoredFile>;

@@ -1,6 +1,6 @@
 import { Popover } from "@base-ui/react/popover";
-import { keepsShortcutsProps, useKeyboardFocusReturn } from "@lar/ui/lib/focus-policy";
-import { cn } from "@lar/ui/lib/utils";
+import { keepsShortcutsProps, useKeyboardFocusReturn } from "@lar-media/ui/lib/focus-policy";
+import { cn } from "@lar-media/ui/lib/utils";
 import { useCallback, useRef } from "react";
 import type { KeyboardEvent, ReactElement, Ref } from "react";
 

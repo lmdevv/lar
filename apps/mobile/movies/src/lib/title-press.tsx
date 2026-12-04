@@ -1,4 +1,4 @@
-import { usePlatform } from "@lar/sdk/react";
+import { usePlatform } from "@lar-media/sdk/react";
 import { createContext, useContext, useState } from "react";
 import type { ReactNode } from "react";
 

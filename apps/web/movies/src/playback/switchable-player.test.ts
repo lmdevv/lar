@@ -1,4 +1,4 @@
-import type { PlayerEvent, PlayerPort } from "@lar/sdk/effect";
+import type { PlayerEvent, PlayerPort } from "@lar-media/sdk/effect";
 import { describe, expect, it } from "vitest";
 
 import { SwitchablePlayer } from "./switchable-player";

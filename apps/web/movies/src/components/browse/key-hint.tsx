@@ -1,5 +1,5 @@
 import { Tooltip } from "@base-ui/react/tooltip";
-import { Keys, ariaKeyShortcuts } from "@lar/ui/components/keys";
+import { Keys, ariaKeyShortcuts } from "@lar-media/ui/components/keys";
 import type { Hotkey } from "@tanstack/hotkeys";
 import type { ReactElement } from "react";
 

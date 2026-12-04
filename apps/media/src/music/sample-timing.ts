@@ -1,4 +1,4 @@
-import { MusicStreamTimingHeader as StreamTimingHeader } from "@lar/contracts/music-playback";
+import { MusicStreamTimingHeader as StreamTimingHeader } from "@lar-media/contracts/music-playback";
 import { Option, Schema } from "effect";
 
 const MAX_PRIMING_SAMPLES = 16_384;

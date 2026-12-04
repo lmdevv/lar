@@ -3,14 +3,14 @@ import { createServer } from "node:http";
 import { join } from "node:path";
 
 import { NodeHttpServer, NodeServices } from "@effect/platform-node";
-import type { ResolvedTrack } from "@lar/contracts/models/music";
-import { MusicStreamTimingHeader, musicStreamPath } from "@lar/contracts/music-playback";
-import { serverFunctions } from "@lar/contracts/server-functions";
-import type { SessionStatus } from "@lar/contracts/server-functions";
-import { artworkTicketId, loadTicketKeyRing } from "@lar/contracts/ticket";
-import type { TicketPurpose } from "@lar/contracts/ticket";
-import { TICKET_TEST_KEYS } from "@lar/contracts/ticket-vectors";
-import { EpochMillis } from "@lar/contracts/units";
+import type { ResolvedTrack } from "@lar-media/contracts/models/music";
+import { MusicStreamTimingHeader, musicStreamPath } from "@lar-media/contracts/music-playback";
+import { serverFunctions } from "@lar-media/contracts/server-functions";
+import type { SessionStatus } from "@lar-media/contracts/server-functions";
+import { artworkTicketId, loadTicketKeyRing } from "@lar-media/contracts/ticket";
+import type { TicketPurpose } from "@lar-media/contracts/ticket";
+import { TICKET_TEST_KEYS } from "@lar-media/contracts/ticket-vectors";
+import { EpochMillis } from "@lar-media/contracts/units";
 import {
   Context,
   Duration,

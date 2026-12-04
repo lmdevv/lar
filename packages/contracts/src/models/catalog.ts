@@ -78,7 +78,7 @@ export interface ExternalIds extends Schema.Schema.Type<typeof ExternalIds> {}
 
 /**
  * Artwork references. Each is an opaque key the media service minted; clients load it from
- * `${mediaBaseUrl}/artwork/${key}` (see `artworkUrl` in `@lar/contracts/artwork`).
+ * `${mediaBaseUrl}/artwork/${key}` (see `artworkUrl` in `@lar-media/contracts/artwork`).
  */
 export const Artwork = Schema.Struct({
   poster: Schema.NullOr(Schema.String),

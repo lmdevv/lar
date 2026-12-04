@@ -1,4 +1,4 @@
-import { PlaybackDiagnostics } from "@lar/contracts/diagnostics";
+import { PlaybackDiagnostics } from "@lar-media/contracts/diagnostics";
 import { Option, Schema } from "effect";
 import { describe, expect, it } from "vitest";
 

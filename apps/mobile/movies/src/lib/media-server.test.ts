@@ -1,9 +1,9 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { createServer } from "node:http";
 
-import { createPlatform } from "@lar/sdk/promise";
-import * as FakeConvex from "@lar/sdk/testing/fake-convex";
-import { jwtExpiringAt, Reply } from "@lar/sdk/testing/fake-convex";
+import { createPlatform } from "@lar-media/sdk/promise";
+import * as FakeConvex from "@lar-media/sdk/testing/fake-convex";
+import { jwtExpiringAt, Reply } from "@lar-media/sdk/testing/fake-convex";
 import { Effect, Predicate } from "effect";
 import { describe, expect, it } from "vitest";
 
