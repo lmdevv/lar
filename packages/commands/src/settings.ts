@@ -116,8 +116,11 @@ const settings = {
   }),
   /**
    * A tier each domain maps to its own presets: `auto` sends no cap and leaves the stream to the
-   * media service, `original` never transcodes, and movies play `high`, `standard`, and `low` at
-   * 1080p, 720p, and 480p.
+   * media service, which for movies sends the best the device plays until a stream stands still,
+   * then fits each new one to the connection; `original` sends no cap and no connection report, so
+   * a movie comes as the file or a copy of its streams where the device plays them, and as an
+   * encode where it does not (Chromium gets H.264 for an HEVC source); and movies play `high`,
+   * `standard`, and `low` at 1080p, 720p, and 480p.
    */
   streamQuality: setting({
     scope: "device",

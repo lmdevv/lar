@@ -1,7 +1,12 @@
 import { createServer } from "node:http";
 import type { IncomingMessage, Server, ServerResponse } from "node:http";
 
-import { MEDIA_ROUTES, NegotiateResponse, SeekResponse } from "@lar-media/contracts/media-playback";
+import {
+  MEDIA_ROUTES,
+  NegotiateResponse,
+  SeekResponse,
+  TranscodeCapacityReached,
+} from "@lar-media/contracts/media-playback";
 import { Brand, Result, Schema } from "effect";
 import type { VideoPlayerEvents, VideoPlayerStatus, VideoSource } from "expo-video";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -9,6 +14,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CoreStart } from "@/lib/player/play-session";
 import { startedPlay } from "@/lib/player/play-session";
 import { PlaybackStop } from "@/lib/player/policy";
+import type { QualityChoice } from "@/lib/player/quality";
 
 import { PlaySource, PlayerController, PlayerPhase } from "./playback-controller";
 import type { StreamVideo } from "./playback-controller";
@@ -158,6 +164,13 @@ const NegotiateBody = Schema.Struct({
   }),
   startSeconds: Schema.Finite,
   audioStreamIndex: Schema.optional(Schema.Int),
+  quality: Schema.optional(
+    Schema.Struct({
+      maxHeight: Schema.optional(Schema.Int),
+      maxBitrate: Schema.optional(Schema.Int),
+    }),
+  ),
+  connection: Schema.optional(Schema.Struct({ stalled: Schema.Boolean })),
 });
 
 const decodeNegotiation = Schema.decodeUnknownSync(Schema.fromJsonString(NegotiateBody));
@@ -206,11 +219,31 @@ const dolbyVisionCopy = (base: string, name: string, startSeconds = 0) =>
     expiresAt: 4_102_444_800_000,
   });
 
-/** One answer of the media service to a negotiation, and how long it takes. */
-interface Answer {
-  readonly stream: NegotiateResponse;
-  readonly delayMs?: number;
-}
+/** A copy of the file named `name`, a 4K HEVC HDR10 remux no encoder makes, from `startSeconds`. */
+const copy = (base: string, name: string, startSeconds = 0) =>
+  decodeStream({
+    mode: "remux",
+    url: playlistOf(base, name),
+    streamId: idOf(name),
+    generation: 1,
+    startSeconds,
+    durationSeconds: 1500,
+    video: { codec: "hevc", width: 3840, height: 2160, dynamicRange: "hdr10" },
+    transcode: { stages: [], changes: [] },
+    subtitles: [],
+    expiresAt: 4_102_444_800_000,
+  });
+
+/**
+ * One answer of the media service to a negotiation, and how long it takes: a stream, or a refusal
+ * for want of a free transcode slot.
+ */
+type Answer = (
+  | { readonly stream: NegotiateResponse }
+  | { readonly refused: TranscodeCapacityReached }
+) & { readonly delayMs?: number };
+
+const encodeRefusal = Schema.encodeSync(Schema.toCodecJson(TranscodeCapacityReached));
 
 const bodyOf = (request: IncomingMessage): Promise<string> =>
   new Promise((resolve, reject) => {
@@ -258,10 +291,15 @@ const mediaService = async (answers: (base: string) => ReadonlyArray<Answer>) =>
         negotiations.push(decodeNegotiation(body));
 
         if (answer === undefined) return reply(response, 500, '{"message":"no more streams"}');
-        streams.set(answer.stream.streamId ?? "", answer.stream);
+
+        if ("stream" in answer) streams.set(answer.stream.streamId ?? "", answer.stream);
 
         if (answer.delayMs !== undefined) {
           await new Promise((resolve) => setTimeout(resolve, answer.delayMs));
+        }
+
+        if ("refused" in answer) {
+          return reply(response, 503, JSON.stringify(encodeRefusal(answer.refused)));
         }
 
         return reply(response, 200, JSON.stringify(encodeStream(answer.stream)));
@@ -313,8 +351,11 @@ const eventually = (check: () => boolean): Promise<void> =>
     { timeout: 2000, interval: 10 },
   );
 
-/** A controller of the start against `base` on an SDR screen, or an HDR one, with every player it made. */
-const playing = (base: string, hdrScreen = false) => {
+/**
+ * A controller of the start against `base` on an SDR screen, or an HDR one, at `quality`, with
+ * every player it made.
+ */
+const playing = (base: string, hdrScreen = false, quality: QualityChoice = "auto") => {
   const videos: Array<TestVideo> = [];
 
   const controller = new PlayerController({
@@ -330,7 +371,7 @@ const playing = (base: string, hdrScreen = false) => {
       sendDiagnostics: () => Promise.resolve(),
     },
     onNewSession: () => undefined,
-    quality: "auto",
+    quality,
     intentAt: null,
     play: true,
     background: false,
@@ -537,5 +578,234 @@ describe("PlayerController after an HEVC stream fails", () => {
     await eventually(() => service.stops.includes(idOf("h264-stale")));
 
     expect(videos).toHaveLength(2);
+  });
+});
+
+/** Waits until `check` holds, for at most two seconds, on timers fake intervals leave real. */
+const settles = async (check: () => boolean, tries = 200): Promise<void> => {
+  if (check() || tries === 0) {
+    expect(check()).toBe(true);
+
+    return;
+  }
+
+  await new Promise((resolve) => setTimeout(resolve, 10));
+
+  return settles(check, tries - 1);
+};
+
+/** What each negotiation said of the stream it replaces; null where it sent nothing. */
+const reportsOf = (negotiations: ReadonlyArray<typeof NegotiateBody.Type>) =>
+  negotiations.map((negotiation) => negotiation.connection ?? null);
+
+/** The stall watchdog's interval and clock, which the controller reads from its start. */
+const fakeWatchdogClock = (): void => {
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "performance"] });
+};
+
+describe("PlayerController when a stream stands still", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("on Auto, reports the stream it replaces after a stall as stalled, and the first and a seek's as not", async () => {
+    fakeWatchdogClock();
+
+    const service = await mediaService((base) => [
+      { stream: copy(base, "4k-1") },
+      { stream: transcode(base, "stale-1", "hevc"), delayMs: 300 },
+      { stream: transcode(base, "1080-1", "hevc", 600) },
+    ]);
+
+    const { controller, videos } = playing(service.base);
+
+    await settles(() => videos.length === 1);
+    // A new stream that never shows a picture stands still while loading.
+    vi.advanceTimersByTime(11_000);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    expect(service.negotiations).toHaveLength(1);
+
+    vi.advanceTimersByTime(1_000);
+    await settles(() => service.negotiations.length === 2);
+    controller.seek(600_000);
+    await settles(() => videos.length === 2);
+
+    expect(videos[1]?.uri).toBe(playlistOf(service.base, "1080-1"));
+    expect(service.stops).toContain(idOf("stale-1"));
+    expect(reportsOf(service.negotiations)).toStrictEqual([
+      { stalled: false },
+      { stalled: true },
+      { stalled: false },
+    ]);
+    expect(service.negotiations.map((negotiation) => negotiation.quality)).toStrictEqual([
+      undefined,
+      undefined,
+      undefined,
+    ]);
+    controller.dispose();
+  });
+
+  it("on Auto, starts no recovery while the stalled stream's renegotiation is in flight", async () => {
+    fakeWatchdogClock();
+
+    const service = await mediaService((base) => [
+      { stream: copy(base, "4k-1") },
+      { stream: transcode(base, "720-1", "hevc"), delayMs: 300 },
+      { stream: transcode(base, "480-1", "hevc") },
+    ]);
+
+    const { controller, videos } = playing(service.base);
+
+    await settles(() => videos.length === 1);
+    vi.advanceTimersByTime(12_000);
+    await settles(() => service.negotiations.length === 2);
+    // The renegotiation takes longer than the Auto limit; the old stream stands still meanwhile.
+    vi.advanceTimersByTime(20_000);
+    await settles(() => videos.length === 2);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    expect(videos[1]?.uri).toBe(playlistOf(service.base, "720-1"));
+    expect(reportsOf(service.negotiations)).toStrictEqual([{ stalled: false }, { stalled: true }]);
+    controller.dispose();
+  });
+
+  it("on Auto, keeps a pause made while the stalled stream's renegotiation is in flight, and plays on when asked", async () => {
+    fakeWatchdogClock();
+
+    const service = await mediaService((base) => [
+      { stream: copy(base, "4k-1") },
+      { stream: transcode(base, "720-1", "hevc"), delayMs: 300 },
+    ]);
+
+    const { controller, videos } = playing(service.base);
+
+    await settles(() => videos.length === 1);
+    vi.advanceTimersByTime(12_000);
+    await settles(() => service.negotiations.length === 2);
+    controller.port.pause();
+    await settles(() => videos.length === 2);
+    videos[1]?.fireStatus("readyToPlay");
+
+    expect(videos[1]?.uri).toBe(playlistOf(service.base, "720-1"));
+    expect(videos[1]?.playing).toBe(false);
+
+    void controller.port.play();
+
+    expect(videos[1]?.playing).toBe(true);
+    expect(service.negotiations).toHaveLength(2);
+    controller.dispose();
+  });
+
+  it("on Auto, waits as long as off Auto for an encode, which a slow server can make late", async () => {
+    fakeWatchdogClock();
+
+    const service = await mediaService((base) => [
+      { stream: transcode(base, "1080-1", "hevc") },
+      { stream: transcode(base, "1080-2", "hevc") },
+    ]);
+
+    const { controller, videos } = playing(service.base);
+
+    await settles(() => videos.length === 1);
+    vi.advanceTimersByTime(29_000);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    expect(service.negotiations).toHaveLength(1);
+
+    vi.advanceTimersByTime(1_000);
+    await settles(() => service.negotiations.length === 2);
+
+    expect(reportsOf(service.negotiations)).toStrictEqual([{ stalled: false }, { stalled: true }]);
+    controller.dispose();
+  });
+
+  it("at a chosen quality, asks with its cap alone and waits as long as before a stall", async () => {
+    fakeWatchdogClock();
+
+    const service = await mediaService((base) => [
+      { stream: transcode(base, "720-1", "hevc") },
+      { stream: transcode(base, "720-2", "hevc") },
+    ]);
+
+    const { controller, videos } = playing(service.base, false, "720p");
+
+    await settles(() => videos.length === 1);
+    vi.advanceTimersByTime(29_000);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    expect(service.negotiations).toHaveLength(1);
+
+    vi.advanceTimersByTime(1_000);
+    await settles(() => service.negotiations.length === 2);
+
+    expect(reportsOf(service.negotiations)).toStrictEqual([null, null]);
+    expect(service.negotiations.map((negotiation) => negotiation.quality)).toStrictEqual([
+      { maxHeight: 720, maxBitrate: 4_000_000 },
+      { maxHeight: 720, maxBitrate: 4_000_000 },
+    ]);
+    controller.dispose();
+  });
+
+  it("on Auto, waits the longer limit after a stall that brought back the same stream", async () => {
+    fakeWatchdogClock();
+
+    const service = await mediaService((base) => [
+      { stream: copy(base, "4k-1") },
+      { stream: copy(base, "4k-2"), delayMs: 200 },
+      { stream: copy(base, "4k-3") },
+    ]);
+
+    const { controller, videos } = playing(service.base);
+
+    await settles(() => videos.length === 1);
+    vi.advanceTimersByTime(12_000);
+    await settles(() => service.negotiations.length === 2);
+    // The service ends the stream it replaces, so AVPlayer fails on it meanwhile.
+    videos[0]?.fireStatus("error", "The operation could not be completed");
+    await settles(() => videos.length === 2);
+    // Off Auto's limit for a second recovery of a loading stream: 15 s, twice, twice again.
+    vi.advanceTimersByTime(59_000);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    expect(service.negotiations).toHaveLength(2);
+
+    vi.advanceTimersByTime(1_000);
+    await settles(() => service.negotiations.length === 3);
+
+    expect(reportsOf(service.negotiations)).toStrictEqual([
+      { stalled: false },
+      { stalled: true },
+      { stalled: true },
+    ]);
+    controller.dispose();
+  });
+});
+
+describe("PlayerController when a quality change is refused", () => {
+  it("follows an error the playing stream had meanwhile, as with no change in flight", async () => {
+    const service = await mediaService((base) => [
+      { stream: transcode(base, "1080-1", "hevc") },
+      { refused: new TranscodeCapacityReached({ limit: 2 }), delayMs: 300 },
+    ]);
+
+    const { controller, videos } = playing(service.base, false, "1080p");
+
+    await eventually(() => videos.length === 1);
+    videos[0]?.fireStatus("readyToPlay");
+    controller.selectQuality("720p");
+    await eventually(() => service.negotiations.length === 2);
+    // AVPlayer fails for its own reasons: a service that refuses the change keeps the stream.
+    videos[0]?.fireStatus("error", "The operation could not be completed");
+    // The error's recovery reloads the stream's playlist in a new player.
+    await eventually(() => videos.length === 2);
+
+    expect(videos[1]?.uri).toBe(playlistOf(service.base, "1080-1"));
+    expect(controller.getSnapshot().quality).toBe("1080p");
+    expect(service.negotiations.map((negotiation) => negotiation.quality)).toStrictEqual([
+      { maxHeight: 1080, maxBitrate: 10_000_000 },
+      { maxHeight: 720, maxBitrate: 4_000_000 },
+    ]);
+    controller.dispose();
   });
 });

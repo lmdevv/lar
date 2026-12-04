@@ -7,18 +7,20 @@ import type {
 import type { StartedPlayback } from "@lar-media/contracts/models/playback";
 import { Milliseconds } from "@lar-media/contracts/units";
 import type { CallError } from "@lar-media/sdk/effect";
-import { Playback, PlayerDiagnostics } from "@lar-media/sdk/effect";
+import { Playback, PlayerDiagnostics, StallWatchdog } from "@lar-media/sdk/effect";
 import { Data, Effect, Exit, Option, Predicate, Result, Scope } from "effect";
 
 import type { EpisodeId, MediaFileId, TitleId } from "@/lib/catalog";
 
 import { withoutFailedPath } from "./capabilities";
 import { bufferedAheadSeconds, frameCounts, recoveryObservation } from "./diagnostics";
+import type { DiagnosedElement } from "./diagnostics";
 import { sampleDrift } from "./drift";
+import type { DriftElement } from "./drift";
 import type { QualityChoice } from "./quality";
-import { qualityCap } from "./quality";
+import { qualityRequest } from "./quality";
 import { ELEMENT_SEEKER, MediaElementPlayer, isBuffered } from "./media-element-player";
-import type { StreamSeeker } from "./media-element-player";
+import type { MediaElementLike, StreamSeeker } from "./media-element-player";
 import {
   PlaybackStep,
   PlaybackStop,
@@ -28,14 +30,15 @@ import {
   afterStreamFailure,
   offersResume,
 } from "./playback-policy";
-import type { AttachedStream, Observe, StreamFailure } from "./stream-attachment";
-import { attachStream, describeFailure, preloadHlsJs } from "./stream-attachment";
+import type { AttachedStream, Observe, StreamAttacher, StreamFailure } from "./stream-attachment";
+import { describeFailure } from "./stream-attachment";
 import { startArgs, startPlay } from "./play-session";
 import type { CoreStart, PlayCommands, StartedPlay } from "./play-session";
 import { reportProgress } from "./progress-reporter";
 import type { StopReporting } from "./progress-reporter";
 import { runSdk } from "./sdk-calls";
 import { SubtitleRetimer, clampSubtitleDelay } from "./subtitle-timing";
+import type { RetimedElement } from "./subtitle-timing";
 import { SwitchablePlayer } from "./switchable-player";
 
 /** Where playback starts. */
@@ -129,7 +132,17 @@ export interface PlaybackSnapshot {
   readonly needsGesture: boolean;
 }
 
-const MAX_RECOVERIES = 3;
+/** The parts of the `<video>` element the controller, its player, and its diagnostics read and drive. */
+export type PlaybackElement = MediaElementLike &
+  RetimedElement &
+  DriftElement &
+  DiagnosedElement & {
+    readonly ownerDocument: {
+      readonly defaultView: Pick<Window, "addEventListener" | "removeEventListener"> | null;
+    };
+  };
+
+const STALLED_REASON = "Playback stood still while meant to play";
 
 const PLAYBACK_MARKS = {
   start: "movies:playback-start",
@@ -164,9 +177,19 @@ interface CarriedLanguages {
   readonly subtitle: string | null;
 }
 
+/**
+ * Whether a stream plays once it loads, as decided before an await, with how many times playing
+ * or pausing had been asked for then (`MediaElementPlayer.intentCount`): a play or pause since
+ * overrides it (`#wants`).
+ */
+interface PlayIntent {
+  readonly play: boolean;
+  readonly intents: number;
+}
+
 interface VersionSwitch {
   readonly positionMs: number;
-  readonly play: boolean;
+  readonly play: PlayIntent;
   readonly from: MediaFileId;
 }
 
@@ -211,9 +234,9 @@ export class PlaybackController {
    */
   readonly output: SwitchablePlayer;
   readonly #services: PlaybackServices;
-  readonly #element: HTMLVideoElement;
+  readonly #element: PlaybackElement;
   readonly #request: PlaybackRequest;
-  readonly #hlsJs: boolean;
+  readonly #streams: StreamAttacher;
   #capabilities: ClientCapabilities;
   #fileId: MediaFileId | null;
   #carried: CarriedLanguages | null = null;
@@ -222,7 +245,17 @@ export class PlaybackController {
   #loadedBurnIn: string | null = null;
   #choicesVersion = 0;
   #negotiation = 0;
-  #loading: { readonly atMs: number; readonly play: boolean } | null = null;
+  /**
+   * The negotiation in flight: its number, and when it began on the stall watchdog's clock; null
+   * when none is.
+   */
+  #negotiating: { readonly ticket: number; readonly sinceMs: number } | null = null;
+  /**
+   * The attached stream's failure while a negotiation replacing it was in flight
+   * (`#onStreamFailure`), until a new stream attaches or that negotiation leaves this one playing.
+   */
+  #heldFailure: StreamFailure | null = null;
+  #loading: { readonly atMs: number; readonly play: PlayIntent } | null = null;
   #snapshot: PlaybackSnapshot = {
     phase: PlaybackPhase.Starting(),
     coreStart: null,
@@ -257,21 +290,25 @@ export class PlaybackController {
   #elsewhere: NegotiateResponse | null = null;
   readonly #retimer: SubtitleRetimer;
   #delay: SubtitleDelay | null = null;
+  #stallTimer: ReturnType<typeof setInterval> | undefined;
+  #stallWatch: StallWatchdog.StallWatch = StallWatchdog.watching(0, performance.now());
+  /** The element played since the current stream attached or since it last seeked. */
+  #playedSinceMove = false;
 
   /**
-   * @param hlsJs - Play HLS through hls.js rather than the element (`usesHlsJs`).
+   * @param streams - Plays each negotiated stream in `element` (`elementAttacher`).
    */
   constructor(
     services: PlaybackServices,
-    element: HTMLVideoElement,
+    element: PlaybackElement,
     capabilities: ClientCapabilities,
-    hlsJs: boolean,
+    streams: StreamAttacher,
     request: PlaybackRequest,
   ) {
     this.#services = services;
     this.#element = element;
     this.#capabilities = capabilities;
-    this.#hlsJs = hlsJs;
+    this.#streams = streams;
     this.#request = request;
     this.#fileId = request.fileId;
     this.#snapshot = { ...this.#snapshot, quality: request.quality };
@@ -281,7 +318,7 @@ export class PlaybackController {
     element.addEventListener("playing", this.#onPlaying);
     element.addEventListener("loadeddata", this.#onFirstFrame);
     element.addEventListener("pause", this.#onSettled);
-    element.addEventListener("seeking", this.#onSettled);
+    element.addEventListener("seeking", this.#onSeeking);
     element.ownerDocument.defaultView?.addEventListener("pagehide", this.#onPageHide);
     element.ownerDocument.defaultView?.addEventListener("pageshow", this.#onPageShow);
   }
@@ -318,10 +355,11 @@ export class PlaybackController {
 
     this.#playback = null;
     this.#recoveries = 0;
+    this.#stallWatch = StallWatchdog.watching(parked.positionMs, performance.now());
     this.#update({
       phase: PlaybackPhase.Preparing({ startAtMs: parked.positionMs, progress: 0.2 }),
     });
-    void this.#restart(parked.positionMs, parked.play);
+    void this.#restart(parked.positionMs, this.#intent(parked.play));
   };
 
   /** The current state; a new object after every change. */
@@ -367,10 +405,63 @@ export class PlaybackController {
     performance.mark(PLAYBACK_MARKS.start);
     this.#startDiagnostics();
     this.#diagnostics?.recorder.intent();
-
-    if (this.#hlsJs) void preloadHlsJs().catch(() => undefined);
+    this.#streams.preload();
+    this.#watchForStalls();
 
     return this.#begin();
+  }
+
+  /**
+   * On Auto, starts the stream again where it stood when playback stands still while meant to
+   * play, for a stream that fits the connection, and stops with Retry when that does not help.
+   * hls.js reports no error while a segment arrives too slowly to play. Time spent waiting for the
+   * media service to start answering is the service's, not the link's, so it does not count. Off
+   * Auto a new stream would be the same one, so nothing is watched.
+   */
+  #watchForStalls(): void {
+    clearInterval(this.#stallTimer);
+    this.#stallWatch = StallWatchdog.watching(this.positionMs(), performance.now());
+    this.#stallTimer = setInterval(() => {
+      this.#checkStall();
+    }, StallWatchdog.STALL_CHECK_MS);
+  }
+
+  #checkStall(): void {
+    const auto = this.#snapshot.quality === "auto";
+
+    const [watch, verdict] = StallWatchdog.checked(this.#stallWatch, {
+      atMs: performance.now(),
+      positionMs: this.player.positionMs(),
+      intended:
+        auto &&
+        this.#attached !== null &&
+        !this.#handedOff &&
+        this.player.wantsToPlay() &&
+        !this.#element.ended &&
+        !this.#snapshot.needsGesture &&
+        !PlaybackPhase.$is("Stopped")(this.#snapshot.phase),
+      loading: !this.#playedSinceMove || this.player.settling(),
+      auto,
+      service: this.#service(),
+      negotiatingSinceMs: this.#negotiating?.sinceMs ?? null,
+    });
+
+    this.#stallWatch = watch;
+
+    StallWatchdog.StallVerdict.$match(verdict, {
+      Wait: () => undefined,
+      Recover: () => {
+        void this.#follow(
+          PlaybackStep.Renegotiate({ afterMs: 0 }),
+          this.positionMs(),
+          STALLED_REASON,
+          { replacing: "stalled" },
+        );
+      },
+      GiveUp: () => {
+        this.#stop(STOPPED);
+      },
+    });
   }
 
   async #begin(): Promise<void> {
@@ -399,11 +490,17 @@ export class PlaybackController {
     this.#update({ coreStart: play.start, started: play.started });
 
     return StartChoice.$match(this.#request.start, {
-      Beginning: () => this.#negotiate(play, 0),
-      Resume: () => this.#negotiate(play, play.started.resumePositionMs),
-      At: ({ positionMs, play: playing }) => this.#negotiate(play, positionMs(), playing()),
+      Beginning: () => this.#negotiate(play, 0, { replacing: "first" }),
+      Resume: () => this.#negotiate(play, play.started.resumePositionMs, { replacing: "first" }),
+      At: ({ positionMs, play: playing }) =>
+        this.#negotiate(play, positionMs(), {
+          autoplay: this.#intent(playing()),
+          replacing: "first",
+        }),
       Ask: () => {
-        if (!offersResume(play.started.resumePositionMs)) return this.#negotiate(play, 0);
+        if (!offersResume(play.started.resumePositionMs)) {
+          return this.#negotiate(play, 0, { replacing: "first" });
+        }
 
         this.#update({
           phase: PlaybackPhase.Choosing({ resumeAtMs: play.started.resumePositionMs }),
@@ -437,15 +534,29 @@ export class PlaybackController {
     if (play === null || !PlaybackPhase.$is("Choosing")(phase)) return;
 
     this.#diagnostics?.recorder.intent();
-    void this.#negotiate(play, from === "resume" ? phase.resumeAtMs : 0);
+    void this.#negotiate(play, from === "resume" ? phase.resumeAtMs : 0, { replacing: "first" });
   }
 
-  async #negotiate(play: StartedPlay, positionMs: number, autoplay = true): Promise<void> {
+  /**
+   * Negotiates the first stream of `play` at `positionMs`, or one after the last was dropped.
+   * `autoplay` plays it once it loads, by default; `replacing` says why, `other` by default.
+   */
+  async #negotiate(
+    play: StartedPlay,
+    positionMs: number,
+    options: { readonly autoplay?: PlayIntent; readonly replacing?: Playback.Replacing } = {},
+  ): Promise<void> {
+    const { autoplay = this.#intent(true), replacing = "other" } = options;
+
     this.#update({ phase: PlaybackPhase.Preparing({ startAtMs: positionMs, progress: 0.35 }) });
 
     const ticket = ++this.#negotiation;
     const version = this.#choicesVersion;
     const chosen = this.#chosen();
+
+    const negotiating = { ticket, sinceMs: performance.now() };
+
+    this.#negotiating = negotiating;
 
     const negotiated = await runSdk(
       Playback.negotiate(
@@ -453,9 +564,11 @@ export class PlaybackController {
         this.#capabilities,
         Milliseconds.make(Math.max(0, positionMs)),
         Option.fromNullishOr(this.#snapshot.audioStreamIndex),
-        this.streamChoices(),
+        this.streamChoices(replacing),
       ),
     );
+
+    if (this.#negotiating === negotiating) this.#negotiating = null;
 
     // A hand-off while negotiating gives the start to another device; this stream is not wanted.
     if (this.#disposed || this.#handedOff || ticket !== this.#negotiation) return;
@@ -464,7 +577,7 @@ export class PlaybackController {
 
     if (Result.isFailure(negotiated)) {
       if (isUnhonoured(negotiated.failure) && this.#dropChoices()) {
-        return this.#negotiate(play, positionMs, autoplay);
+        return this.#negotiate(play, positionMs, { ...options, autoplay });
       }
 
       const switching = this.#switching;
@@ -480,6 +593,7 @@ export class PlaybackController {
         afterPlaybackFailure(negotiated.failure),
         positionMs,
         negotiated.failure.message,
+        { resume: autoplay, replacing },
       );
     }
 
@@ -515,16 +629,31 @@ export class PlaybackController {
 
   /** Whether playback is under way, or the stream being attached will play. */
   playing(): boolean {
-    return this.#loading?.play ?? !this.#element.paused;
+    return this.#loading === null ? !this.#element.paused : this.#wants(this.#loading.play);
   }
 
-  async #load(playback: Playback.Playback, play: boolean, chosen: StreamChoice): Promise<void> {
+  /** `play`, as decided now. */
+  #intent(play: boolean): PlayIntent {
+    return { play, intents: this.player.intentCount() };
+  }
+
+  /**
+   * Whether to play now: as `intent` decided, unless playing or pausing was asked for since, so an
+   * answer that arrives late applies to what the viewer wants when it arrives.
+   */
+  #wants(intent: PlayIntent): boolean {
+    return intent.intents === this.player.intentCount() ? intent.play : this.player.wantsToPlay();
+  }
+
+  /** Attaches `playback`'s stream, and plays it once attached when `play` still wants it. */
+  async #load(playback: Playback.Playback, play: PlayIntent, chosen: StreamChoice): Promise<void> {
     this.#detach();
 
     const generation = ++this.#generation;
     const { stream } = playback;
 
     this.#loading = { atMs: stream.startSeconds * 1000, play };
+    this.#playedSinceMove = false;
     this.#switching = null;
     this.#playback = playback;
     this.#update({
@@ -533,11 +662,9 @@ export class PlaybackController {
       audioStreamIndex: stream.audio?.streamIndex ?? null,
     });
 
-    const attached = await attachStream(
-      this.#element,
+    const attached = await this.#streams.attach(
       stream,
       stream.startSeconds,
-      this.#hlsJs,
       (failure) => {
         if (generation === this.#generation) this.#onStreamFailure(failure);
       },
@@ -565,7 +692,7 @@ export class PlaybackController {
     this.#update({ loadedQuality: chosen.quality });
     this.player.setSeeker(stream.mode === "direct" ? ELEMENT_SEEKER : this.#hlsSeeker());
 
-    if (play) await this.#play();
+    if (this.#wants(play)) await this.#play();
 
     if (generation === this.#generation) this.#loading = null;
   }
@@ -586,6 +713,7 @@ export class PlaybackController {
 
   #detach(): void {
     this.#loading = null;
+    this.#heldFailure = null;
     this.#attached?.detach();
     this.#attached = null;
     this.player.setSeeker(ELEMENT_SEEKER);
@@ -642,6 +770,8 @@ export class PlaybackController {
     const attached = this.#attached;
 
     this.#playback = next;
+    // A failure held from the playlist this one replaces says nothing of what plays now.
+    this.#heldFailure = null;
     this.#update({ stream: next.stream });
 
     if (attached === null) return;
@@ -741,17 +871,57 @@ export class PlaybackController {
 
     this.#update({ phase: PlaybackPhase.Preparing({ startAtMs: positionMs, progress: 0.5 }) });
 
+    this.#stallWatch = StallWatchdog.watching(positionMs, performance.now());
+
     if (playback === null) {
-      void this.#negotiate(current, positionMs, play);
+      void this.#negotiate(current, positionMs, { autoplay: this.#intent(play) });
 
       return;
     }
 
-    void this.#renegotiate(playback, positionMs, this.#snapshot.audioStreamIndex, { play });
+    void this.#renegotiate(playback, positionMs, this.#snapshot.audioStreamIndex, {
+      play: this.#intent(play),
+    });
   }
 
+  /**
+   * What the player can tell of the media service's part in a stand-still. hls.js sees when each
+   * answer begins; the element, Safari's own HLS player, sees no requests, so an encode there
+   * waits as long as off Auto, as on iOS.
+   */
+  #service(): StallWatchdog.ServiceState {
+    const attached = this.#attached;
+
+    if (attached?.engine === "hls.js") return attached.waitingOnService() ? "waiting" : "answering";
+
+    return this.#playback?.stream.mode.startsWith("transcode-") === true ? "unknown" : "answering";
+  }
+
+  /**
+   * Follows a failure of the playing stream. While a negotiation that replaces it is in flight the
+   * failure is held: the media service ends a stream it replaces, so its pending requests fail
+   * then, and the new stream is on its way. A new stream drops it, and so does a seek once it has
+   * loaded another generation's playlist; a negotiation that leaves the stream as it was follows
+   * it (`#followHeldFailure`), as it would have been followed at once with no negotiation in
+   * flight, a seek still on its way included.
+   */
   #onStreamFailure(failure: StreamFailure): void {
+    if (this.#negotiating !== null) {
+      this.#heldFailure ??= failure;
+
+      return;
+    }
+
     void this.#follow(afterStreamFailure(failure), this.positionMs(), describeFailure(failure));
+  }
+
+  /** Follows the failure held while a negotiation was in flight, which was the stream's own. */
+  #followHeldFailure(): void {
+    const held = this.#heldFailure;
+
+    this.#heldFailure = null;
+
+    if (held !== null) this.#onStreamFailure(held);
   }
 
   readonly #observe: Observe = (observation) => {
@@ -760,14 +930,17 @@ export class PlaybackController {
 
   /**
    * Takes the recovery `step` from `positionMs`. `resume` says whether playback goes on afterwards
-   * when it starts again with a new ticket; by default it plays.
+   * when it starts again with a new ticket or a first stream; by default it plays. A renegotiation
+   * reports `replacing` as why the stream is replaced, `other` by default.
    */
   async #follow(
     step: PlaybackStep,
     positionMs: number,
     reason: string,
-    resume = true,
+    options: { readonly resume?: PlayIntent; readonly replacing?: Playback.Replacing } = {},
   ): Promise<void> {
+    const { resume = this.#intent(true), replacing = "other" } = options;
+
     if (this.#disposed || this.#handedOff) return;
 
     const recovery = recoveryObservation(step, reason);
@@ -778,7 +951,7 @@ export class PlaybackController {
 
     this.#recoveries += 1;
 
-    if (this.#recoveries > MAX_RECOVERIES) return this.#stop(STOPPED);
+    if (this.#recoveries > Playback.MAX_RECOVERIES) return this.#stop(STOPPED);
 
     const playback = this.#playback;
     const play = this.#current;
@@ -790,7 +963,7 @@ export class PlaybackController {
     if (playback === null) {
       if (PlaybackStep.$is("Renegotiate")(step)) await sleep(step.afterMs);
 
-      return this.#negotiate(play, positionMs);
+      return this.#negotiate(play, positionMs, { autoplay: resume, replacing });
     }
 
     return PlaybackStep.$match(step, {
@@ -818,7 +991,9 @@ export class PlaybackController {
       Renegotiate: async ({ afterMs }) => {
         await sleep(afterMs);
 
-        return this.#renegotiate(playback, positionMs, this.#snapshot.audioStreamIndex);
+        return this.#renegotiate(playback, positionMs, this.#snapshot.audioStreamIndex, {
+          replacing,
+        });
       },
     });
   }
@@ -858,9 +1033,10 @@ export class PlaybackController {
   /**
    * Starts again at `positionMs` with a new `movies.play.start`, and so a new ticket: after the
    * session ended, after the server refused the old ticket as expired, or to play another version.
-   * The old start's stream stops and its reports end at where it stopped.
+   * The old start's stream stops and its reports end at where it stopped. `play` says whether the
+   * new stream plays, by default yes.
    */
-  async #restart(positionMs: number, play = true): Promise<void> {
+  async #restart(positionMs: number, play: PlayIntent = this.#intent(true)): Promise<void> {
     const ticket = ++this.#negotiation;
     const previous = this.#playback;
     // The last report reads the element's position, which detaching resets to 0.
@@ -894,6 +1070,7 @@ export class PlaybackController {
         afterSessionFailure(created.failure),
         positionMs,
         created.failure.message,
+        { resume: play },
       );
     }
 
@@ -911,11 +1088,9 @@ export class PlaybackController {
           },
     );
 
-    return this.#negotiate(
-      next,
-      durationMs > 0 ? Math.min(positionMs, durationMs) : positionMs,
-      play,
-    );
+    return this.#negotiate(next, durationMs > 0 ? Math.min(positionMs, durationMs) : positionMs, {
+      autoplay: play,
+    });
   }
 
   #carriedAudio(started: StartedPlayback): number | null {
@@ -983,7 +1158,7 @@ export class PlaybackController {
         : null;
 
     const positionMs = pending?.positionMs ?? firstStream ?? this.positionMs();
-    const play = pending?.play ?? (firstStream === null ? this.playing() : true);
+    const play = pending?.play ?? this.#intent(firstStream === null ? this.playing() : true);
 
     this.#carried ??= {
       audio:
@@ -1012,7 +1187,8 @@ export class PlaybackController {
 
   /**
    * Negotiates a new stream of the current start at `positionMs` with the same ticket. A ticket
-   * the server refuses as expired leads to a new start (`afterPlaybackFailure`).
+   * the server refuses as expired leads to a new start (`afterPlaybackFailure`). After a stall, the
+   * answer tells the stall watchdog whether the stream changed.
    */
   async #renegotiate(
     playback: Playback.Playback,
@@ -1020,21 +1196,28 @@ export class PlaybackController {
     audioStreamIndex: number | null,
     options: {
       /** Play the new stream, or not; by default as the old one was. */
-      readonly play?: boolean;
+      readonly play?: PlayIntent;
       /**
        * For a negotiation the viewer asked for (another quality or picture subtitle): undoes the
        * choice when the service cannot honour it, and the current stream plays on.
        */
       readonly revert?: () => void;
+      /** Why the stream is replaced, which a request on Auto reports; `other` by default. */
+      readonly replacing?: Playback.Replacing;
     } = {},
   ): Promise<void> {
     // The device the start was handed to negotiates its own stream (`casting/`).
     if (this.#handedOff) return;
-    const wasPlaying = this.playing();
+    const { replacing = "other" } = options;
+    const wasPlaying = this.#intent(this.playing());
     const ticket = ++this.#negotiation;
     const version = this.#choicesVersion;
     const seeks = this.player.seekCount();
     const chosen = this.#chosen();
+
+    const negotiating = { ticket, sinceMs: performance.now() };
+
+    this.#negotiating = negotiating;
 
     const negotiated = await runSdk(
       Playback.negotiate(
@@ -1042,9 +1225,11 @@ export class PlaybackController {
         this.#capabilities,
         Milliseconds.make(Math.max(0, positionMs)),
         Option.fromNullishOr(audioStreamIndex),
-        this.streamChoices(),
+        this.streamChoices(replacing),
       ),
     );
+
+    if (this.#negotiating === negotiating) this.#negotiating = null;
 
     const answered =
       negotiated !== null && Result.isSuccess(negotiated)
@@ -1068,10 +1253,14 @@ export class PlaybackController {
       return;
     }
 
+    // A seek since the asking asks again from where it went, and replaces the stream for the seek.
     if (seeks !== this.player.seekCount()) {
       if (answered !== null) Playback.stopNow(answered);
 
-      return this.#renegotiate(playback, this.positionMs(), audioStreamIndex, options);
+      return this.#renegotiate(playback, this.positionMs(), audioStreamIndex, {
+        ...options,
+        replacing: "other",
+      });
     }
 
     if (negotiated === null) return this.#stop(STOPPED);
@@ -1079,6 +1268,8 @@ export class PlaybackController {
     if (Result.isFailure(negotiated) && isUnhonoured(negotiated.failure)) {
       if (options.revert !== undefined) {
         options.revert();
+        // The service kept the stream, so a failure it had meanwhile was its own.
+        this.#followHeldFailure();
 
         return;
       }
@@ -1086,18 +1277,30 @@ export class PlaybackController {
       if (this.#dropChoices()) {
         return this.#renegotiate(playback, positionMs, audioStreamIndex, {
           play: options.play ?? wasPlaying,
+          replacing,
         });
       }
     }
 
-    const resume = options.play ?? (wasPlaying || !isPlaying(this.#snapshot.phase));
+    const resume = options.play ?? {
+      ...wasPlaying,
+      play: wasPlaying.play || !isPlaying(this.#snapshot.phase),
+    };
 
     if (Result.isFailure(negotiated)) {
       return this.#follow(
         afterPlaybackFailure(negotiated.failure),
         positionMs,
         negotiated.failure.message,
-        resume,
+        { resume, replacing },
+      );
+    }
+
+    if (replacing === "stalled") {
+      this.#stallWatch = StallWatchdog.answered(
+        this.#stallWatch,
+        this.#playback.stream,
+        negotiated.success,
       );
     }
 
@@ -1116,12 +1319,15 @@ export class PlaybackController {
     void this.#renegotiate(playback, this.positionMs(), streamIndex);
   }
 
-  /** The quality cap and burned-in subtitle every negotiation asks for. */
-  streamChoices(): Playback.StreamChoices {
+  /**
+   * The quality cap, burned-in subtitle, and on Auto the report of the stream replaced, for a
+   * negotiation that replaces a stream for `replacing`, `other` by default, as a Cast receiver's
+   * does.
+   */
+  streamChoices(replacing: Playback.Replacing = "other"): Playback.StreamChoices {
     return {
-      quality: Option.fromNullishOr(qualityCap(this.#snapshot.quality)),
+      ...qualityRequest(this.#snapshot.quality, replacing),
       burnInSubtitle: Option.fromNullishOr(this.#burnIn),
-      connection: Option.none(),
     };
   }
 
@@ -1226,6 +1432,7 @@ export class PlaybackController {
   retry(): void {
     if (this.#handedOff) return;
     this.#recoveries = 0;
+    this.#stallWatch = StallWatchdog.watching(this.player.positionMs(), performance.now());
 
     const play = this.#current;
 
@@ -1250,12 +1457,18 @@ export class PlaybackController {
 
   readonly #onPlaying = (): void => {
     this.#recoveries = 0;
+    this.#playedSinceMove = true;
     this.#onSettled();
     this.#onFirstFrame();
   };
 
   readonly #onSettled = (): void => {
     if (this.#attached !== null) this.#loading = null;
+  };
+
+  readonly #onSeeking = (): void => {
+    this.#playedSinceMove = false;
+    this.#onSettled();
   };
 
   #startReporting(play: StartedPlay): void {
@@ -1325,10 +1538,11 @@ export class PlaybackController {
     if (current !== null) Playback.stopNow(current);
 
     this.#disposed = true;
+    clearInterval(this.#stallTimer);
     this.#element.removeEventListener("playing", this.#onPlaying);
     this.#element.removeEventListener("loadeddata", this.#onFirstFrame);
     this.#element.removeEventListener("pause", this.#onSettled);
-    this.#element.removeEventListener("seeking", this.#onSettled);
+    this.#element.removeEventListener("seeking", this.#onSeeking);
     this.#element.ownerDocument.defaultView?.removeEventListener("pagehide", this.#onPageHide);
     this.#element.ownerDocument.defaultView?.removeEventListener("pageshow", this.#onPageShow);
     this.player.dispose();

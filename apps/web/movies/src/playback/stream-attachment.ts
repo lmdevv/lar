@@ -1,7 +1,7 @@
 import { PlayerObservation } from "@lar-media/contracts/diagnostics";
 import type { NegotiateResponse } from "@lar-media/contracts/media-playback";
 import type { PlayerDiagnostics } from "@lar-media/sdk/effect";
-import type { ErrorData, FragLoadedData } from "hls.js";
+import type { ErrorData, FragLoadedData, LoadStats } from "hls.js";
 
 /** Why a stream stopped playing. */
 export type StreamFailure =
@@ -15,7 +15,7 @@ export type StreamFailure =
 /** Receives what the player saw, for the player diagnostics. */
 export type Observe = (observation: PlayerObservation) => void;
 
-export interface StreamReport {
+interface StreamReport {
   readonly observe: Observe;
   readonly reached: (stage: PlayerDiagnostics.StartupStage) => void;
 }
@@ -70,6 +70,11 @@ export interface AttachedStream {
    * once the element can play there. The element is left paused: a new source empties it.
    */
   readonly reloadPlaylist: (url: string, seconds: number) => Promise<void>;
+  /**
+   * Whether a segment request waits for the media service to start answering, as while its
+   * encoder runs late; always false for the element, which sees none of its requests.
+   */
+  readonly waitingOnService: () => boolean;
   /** Stops loading and frees the element for the next stream. */
   readonly detach: () => void;
 }
@@ -137,6 +142,7 @@ const attachToElement = (
 
       return canPlay(element);
     },
+    waitingOnService: () => false,
     detach: () => {
       element.removeEventListener("error", onError);
       element.removeAttribute("src");
@@ -164,7 +170,7 @@ const failureOf = (data: ErrorData, mediaError: boolean): StreamFailure | null =
  */
 // The light build leaves out subtitles, DRM, and alternate audio renditions, which these streams
 // never use: subtitles load as WebVTT `<track>` elements and audio is muxed.
-export const preloadHlsJs = () => import("hls.js/light");
+const preloadHlsJs = () => import("hls.js/light");
 
 const attachHlsJs = async (
   element: HTMLVideoElement,
@@ -195,7 +201,16 @@ const attachHlsJs = async (
     },
   });
 
+  // The segment loading now: hls.js stamps `loading.first` when the answer's headers arrive.
+  let loading: LoadStats | null = null;
+
+  hls.on(Hls.Events.FRAG_LOADING, (_event, { frag }) => {
+    loading = frag.stats;
+  });
+
   hls.on(Hls.Events.FRAG_LOADED, (_event, data) => {
+    loading = null;
+
     const loaded = fragmentLoaded(data);
 
     if (loaded === null) return;
@@ -208,6 +223,7 @@ const attachHlsJs = async (
   });
 
   hls.on(Hls.Events.ERROR, (_event, data) => {
+    if (data.frag !== undefined) loading = null;
     observe(hlsError(data));
     const failure = failureOf(data, data.type === Hls.ErrorTypes.MEDIA_ERROR);
 
@@ -254,6 +270,7 @@ const attachHlsJs = async (
 
       return canPlay(element);
     },
+    waitingOnService: () => loading !== null && loading.loading.first === 0 && !loading.aborted,
     detach: () => {
       hls.destroy();
       element.removeAttribute("src");
@@ -268,7 +285,7 @@ const attachHlsJs = async (
  * the element's failures, and hls.js segment loads, errors, recoveries, and startup stages; the
  * element reports no stages.
  */
-export const attachStream = (
+const attachStream = (
   element: HTMLVideoElement,
   stream: Pick<NegotiateResponse, "mode" | "url">,
   seconds: number,
@@ -279,3 +296,28 @@ export const attachStream = (
   stream.mode !== "direct" && hlsJs
     ? attachHlsJs(element, stream.url, seconds, onFailure, report)
     : Promise.resolve(attachToElement(element, stream.url, seconds, onFailure, report));
+
+/**
+ * How a player plays negotiated streams in its element: `attachStream` bound to the element and
+ * its engine.
+ */
+export interface StreamAttacher {
+  /** Loads the HLS player ahead of the first stream, when streams play through hls.js. */
+  readonly preload: () => void;
+  /** Plays `stream` from `seconds`, as `attachStream` does. */
+  readonly attach: (
+    stream: Pick<NegotiateResponse, "mode" | "url">,
+    seconds: number,
+    onFailure: (failure: StreamFailure) => void,
+    report: StreamReport,
+  ) => Promise<AttachedStream>;
+}
+
+/** Plays streams in `element`, HLS through hls.js when `hlsJs` is set (`usesHlsJs`). */
+export const elementAttacher = (element: HTMLVideoElement, hlsJs: boolean): StreamAttacher => ({
+  preload: () => {
+    if (hlsJs) void preloadHlsJs().catch(() => undefined);
+  },
+  attach: (stream, seconds, onFailure, report) =>
+    attachStream(element, stream, seconds, hlsJs, onFailure, report),
+});

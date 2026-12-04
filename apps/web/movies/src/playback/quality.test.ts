@@ -1,3 +1,5 @@
+import { BitsPerSecond } from "@lar-media/contracts/units";
+import { Option } from "effect";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -5,8 +7,12 @@ import {
   parseQualityChoice,
   qualityCap,
   qualityOfSetting,
+  qualityOptions,
+  qualityRequest,
   qualitySetting,
 } from "./quality";
+
+const labels = (options: typeof QUALITY_OPTIONS) => options.map((option) => option.label);
 
 describe("quality choice", () => {
   it("offers Auto and Original without a cap, and caps the rest by height and bitrate", () => {
@@ -20,6 +26,52 @@ describe("quality choice", () => {
     expect(qualityCap("auto")).toBeUndefined();
     expect(qualityCap("original")).toBeUndefined();
     expect(qualityCap("720p")).toStrictEqual({ maxHeight: 720, maxBitrate: 4_000_000 });
+  });
+
+  it("asks on Auto with a report of the stream it replaces, on Original with neither, and at a height with its cap alone", () => {
+    expect(qualityRequest("auto", "first")).toStrictEqual({
+      quality: Option.none(),
+      connection: Option.some({ stalled: false }),
+    });
+    expect(qualityRequest("auto", "stalled")).toStrictEqual({
+      quality: Option.none(),
+      connection: Option.some({ stalled: true }),
+    });
+    expect(qualityRequest("auto", "other")).toStrictEqual({
+      quality: Option.none(),
+      connection: Option.some({ stalled: false }),
+    });
+
+    for (const replacing of ["first", "stalled", "other"] as const) {
+      expect(qualityRequest("original", replacing)).toStrictEqual({
+        quality: Option.none(),
+        connection: Option.none(),
+      });
+      expect(qualityRequest("1080p", replacing)).toStrictEqual({
+        quality: Option.some({ maxHeight: 1080, maxBitrate: 10_000_000 }),
+        connection: Option.none(),
+      });
+    }
+  });
+
+  it("names Auto for the picture it sends once the service fitted the stream, and only on Auto", () => {
+    const fitted = {
+      video: { codec: "hevc", width: 1920, height: 804, dynamicRange: "hdr10" as const },
+      connection: { limit: BitsPerSecond.make(7_800_000) },
+    };
+
+    const unfitted = { ...fitted, connection: {} };
+
+    expect(labels(qualityOptions("auto", fitted))).toStrictEqual([
+      "Auto · 1080p",
+      "Original",
+      "1080p",
+      "720p",
+      "480p",
+    ]);
+    expect(labels(qualityOptions("auto", unfitted))[0]).toBe("Auto");
+    expect(labels(qualityOptions("auto", null))[0]).toBe("Auto");
+    expect(labels(qualityOptions("720p", fitted))[0]).toBe("Auto");
   });
 
   it("reads only known choices back", () => {

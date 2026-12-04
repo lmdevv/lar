@@ -16,7 +16,14 @@ progress offers to resume where the person stopped.
 - `play-controls` pauses, seeks, and leaves the player.
 - `play-ios` plays a title in the iOS app.
 - `play-auto-fit` answers a player on Auto that stood still with a stream that fits its
-  connection.
+  connection. The iOS and web apps on Auto restart a stream that stood still for 8 seconds in all
+  within 16 seconds of playing, or 12 at once while loading, and report it as stalled. They wait
+  the off-Auto limits instead (15 seconds, 30 while loading, doubling per restart) for an encode
+  where the player cannot see the service answer (iOS, Safari's own HLS) and after a stall that
+  brought back the same stream. Time hls.js waits for the service to start answering, up to 30
+  seconds of a negotiation in flight, and a gap between checks (a hidden page, a suspended app)
+  count for nothing. The quality menu names what Auto chose (`Auto · 720p`); web stream info adds
+  a `Connection` row.
 
 ## How to get to it (user POV)
 
@@ -101,6 +108,26 @@ Preconditions:
   socket buffers, so the service can miss the overlap there and read the segment still arriving
   as the speed. A `--stalled` on a stream whose latest request still waited on the encoder
   changes nothing.
+- **Auto fits the connection in the apps.** Throttle the side's own port, since stream URLs carry
+  the side's `LAR_BASE_URL`: a proxy that caps the bytes per second of every answer and passes
+  WebSocket upgrades and CONNECT tunnels through. For iOS, run `$S ios offline on`, start the proxy
+  on another port in front of the side's, and forward the Mac's copy of the side's port to it
+  (`ssh -N -R <port>:127.0.0.1:<proxy> darwin`); `$S ios offline off` after stopping that forward
+  restores the side's own. For the web, drive a Chromium of your own with
+  `--proxy-server=http://127.0.0.1:<proxy> --proxy-bypass-list=<-loopback>`, signed in before the
+  throttle starts, since the account client loads slowly at a few megabits. Open Sol Levante's
+  `4K HDR10` version on Auto (iOS: `$S ios open "/watch/<titleId>?fileId=<fileId>&start=beginning"`).
+  On a `--hardware qsv` side the web app gets a 4K H.264 encode and the iOS simulator the 4K copy;
+  at 1400000 bytes a second the web player renegotiated with `"connection":{"stalled":true}` at
+  about 18 seconds and played 720p from 21, and at 600000 it renegotiated at 12 and played 480p
+  from 15, the quality menu reading `Auto · 720p` or `Auto · 480p`. Unthrottled, nothing
+  renegotiates. The simulator's path to the side is the ssh forward to the Mac, which can carry
+  only a few megabits a second (measure it with `curl` of a segment on the Mac): over it the 4K
+  copy showed no picture in 12 seconds, so the app renegotiated at 12 and played 720p from 25 to
+  31, even unthrottled. Check that nothing renegotiates on iOS with a stream the forward carries,
+  such as the `[movies] Feature Test` `HDR10 HEVC` version. The side's log held no startup or
+  buffering records from the iOS app in those runs, so read its stalls from `$S ios record`. `$S logs 2000 | grep
+  connection_fit` shows each stalled request's demand, speed, and limit.
 - **Proof.** Record with `$S browser record-start --path captures/verify/<run>/after/playback/sintel.mp4`
   before the first click and `$S browser record-stop` after `wait-video`. Take the still with
   `$S browser screenshot --path captures/verify/<run>/after/playback/player.png` while the

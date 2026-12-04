@@ -1,6 +1,7 @@
-import type { PlaybackQuality } from "@lar-media/contracts/media-playback";
+import type { NegotiateResponse, PlaybackQuality } from "@lar-media/contracts/media-playback";
+import { MediaLabels, Playback } from "@lar-media/sdk/effect";
 import type { PlatformSdk } from "@lar-media/sdk/promise";
-import { Schema } from "effect";
+import { Option, Schema } from "effect";
 
 /** A quality the viewer can choose. */
 export const QualityChoice = Schema.Literals(["auto", "original", "1080p", "720p", "480p"]);
@@ -30,6 +31,34 @@ const CAPS: Readonly<Record<QualityChoice, PlaybackQuality | undefined>> = {
 
 /** The cap to negotiate with for `choice`; none for `auto` and `original`. */
 export const qualityCap = (choice: QualityChoice): PlaybackQuality | undefined => CAPS[choice];
+
+/**
+ * What a negotiation at `choice` asks for beside its subtitle. On Auto: no cap, and a report of the
+ * stream it replaces (`replacing`), so the media service fits the stream to the connection. On
+ * Original: neither, so the service sends the best the browser plays. At a chosen height: its cap
+ * and no report, so the service sends the best within it.
+ */
+export const qualityRequest = (
+  choice: QualityChoice,
+  replacing: Playback.Replacing,
+): Pick<Playback.StreamChoices, "quality" | "connection"> => ({
+  quality: Option.fromNullishOr(qualityCap(choice)),
+  connection: choice === "auto" ? Option.some(Playback.connectionReport(replacing)) : Option.none(),
+});
+
+/**
+ * The menu's choices with Auto named for what it sends once the media service fitted `stream` to
+ * the connection, such as `Auto · 1080p`, while Auto is chosen.
+ */
+export const qualityOptions = (
+  choice: QualityChoice,
+  stream: Pick<NegotiateResponse, "video" | "connection"> | null,
+): typeof QUALITY_OPTIONS =>
+  choice === "auto"
+    ? QUALITY_OPTIONS.map((option) =>
+        option.id === "auto" ? { ...option, label: MediaLabels.autoQualityLabel(stream) } : option,
+      )
+    : QUALITY_OPTIONS;
 
 const isChoice = Schema.is(QualityChoice);
 

@@ -1,3 +1,4 @@
+import { Playback } from "@lar-media/sdk/effect";
 import { usePlatform, usePlatformQuery } from "@lar-media/sdk/react";
 import * as Brightness from "expo-brightness";
 import { useKeepAwake } from "expo-keep-awake";
@@ -27,7 +28,7 @@ import { DATA_SAVER_QUALITY, mobileDataStep } from "@/lib/player/mobile-data";
 import type { Connection, MobileDataStep } from "@/lib/player/mobile-data";
 import { startArgs } from "@/lib/player/play-session";
 import type { StartArgs } from "@/lib/player/play-session";
-import { MAX_RECOVERIES, PlaybackStep, PlaybackStop } from "@/lib/player/policy";
+import { PlaybackStep, PlaybackStop } from "@/lib/player/policy";
 import { preferredTracks } from "@/lib/player/preferred-tracks";
 import type { QualityChoice } from "@/lib/player/quality";
 import { chapterRows, scrubTileAt } from "@/lib/player/scrubbing";
@@ -296,7 +297,9 @@ function PlayerSession({
   }
 
   const retryable =
-    startStep !== null && !PlaybackStep.$is("Stop")(startStep) && attempt.failures < MAX_RECOVERIES;
+    startStep !== null &&
+    !PlaybackStep.$is("Stop")(startStep) &&
+    attempt.failures < Playback.MAX_RECOVERIES;
 
   useEffect(() => {
     if (startStep === null || !retryable) return undefined;
@@ -950,6 +953,7 @@ function PlayerSession({
       {panel === "quality" ? (
         <QualityPanel
           quality={snapshot.quality}
+          stream={snapshot.playback?.stream ?? null}
           onQuality={(quality) => {
             controller?.selectQuality(quality);
             setPanel(null);

@@ -49,6 +49,7 @@ import {
 import {
   askForHevcFirst,
   markSeekAnswers,
+  recordConnectionReports,
   recordStreams,
   refuseQualityCaps,
 } from "./negotiated-streams";
@@ -304,6 +305,9 @@ const showingSubtitle = () =>
   });
 
 const CONGESTED_SEGMENT_DELAY_MS = 4_000;
+
+/** About 0.4 Mb/s: under the rate of the 720p clip the Auto case plays. */
+const SLOW_LINK_BYTES_PER_SECOND = 50_000;
 
 const HLS_PLAYLIST = /\/media\/hls\/([^/]+)\/\d+\/index\.m3u8/u;
 
@@ -1292,6 +1296,49 @@ test("a stall while segments are held back reaches the playback timeline", async
   expect(diagnostics?.platform).toBe("web");
   expect(diagnostics?.drift.status).toBe("not-measured");
   expect(Math.max(...stalls)).toBeGreaterThanOrEqual(3_000);
+});
+
+test("on Auto, a link too slow for the stream leads to a lower one, and the quality menu says so", async () => {
+  const panel = page.getByRole("dialog", { name: TRACKS });
+
+  // Play once at full speed, so the player's modules are loaded and the next start is a route
+  // change in this page, not a load the throttled link would slow.
+  await playFromStart(MOVIES.pictures, "remux");
+  await leaveWithEscape(page);
+  await expect(page).toHaveURL(new RegExp(`/title/${titleId(MOVIES.pictures)}$`, "u"));
+
+  const reports = recordConnectionReports(page);
+  const before = streams.length;
+  const cdp = await page.context().newCDPSession(page);
+
+  // Answers start at once and their bytes arrive slowly, as over a link slower than the stream.
+  await cdp.send("Network.emulateNetworkConditions", {
+    offline: false,
+    latency: 0,
+    downloadThroughput: SLOW_LINK_BYTES_PER_SECOND,
+    uploadThroughput: -1,
+  });
+  await page.getByRole("link", { name: "Play from start" }).click();
+  await expect
+    .poll(() => reports.some((report) => report?.stalled === true), { timeout: 45_000 })
+    .toBe(true);
+  await cdp.send("Network.emulateNetworkConditions", {
+    offline: false,
+    latency: 0,
+    downloadThroughput: -1,
+    uploadThroughput: -1,
+  });
+  await cdp.detach();
+  await expect
+    .poll(() => streams.slice(before).at(-1), { timeout: 30_000 })
+    .toMatchObject({ mode: "transcode-software", height: 480 });
+  await expectPlayingPast(page, 6, 30_000);
+
+  expect(reports).toEqual([{ stalled: false }, { stalled: true }]);
+
+  await revealControls(page);
+  await page.getByRole("button", { name: TRACKS }).click();
+  await expect(panel.getByRole("radio", { name: "Auto · 480p" })).toBeChecked();
 });
 
 test("AC-3 audio is converted while the video is copied", async () => {

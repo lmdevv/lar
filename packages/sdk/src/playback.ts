@@ -51,6 +51,25 @@ export const defaultStreamChoices: StreamChoices = {
   connection: Option.none(),
 };
 
+/**
+ * Why a negotiation asks for a stream: the first of a playback; one replacing a stream that stood
+ * still for want of data, after the stall watchdog's recovery (`StallWatchdog`); or one replacing
+ * a stream for anything else, such as a seek, another audio or subtitle track, another quality, a
+ * new ticket, or a player error.
+ */
+export type Replacing = "first" | "stalled" | "other";
+
+/**
+ * What a request on Auto reports of the stream it replaces: `stalled` only for a stream that stood
+ * still for want of data.
+ */
+export const connectionReport = (replacing: Replacing): ConnectionReport => ({
+  stalled: replacing === "stalled",
+});
+
+/** Recoveries in a row, without playback resuming between them, before playback gives up. */
+export const MAX_RECOVERIES = 3;
+
 /** A playing session on this device. */
 export interface Playback {
   readonly started: StartedPlayback;

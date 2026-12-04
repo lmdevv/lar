@@ -1,7 +1,7 @@
 import type { ClientDiagnosticsRequest, PlayerObservation } from "@lar-media/contracts/diagnostics";
 import type { ClientCapabilities, SeekResponse } from "@lar-media/contracts/media-playback";
 import { Milliseconds } from "@lar-media/contracts/units";
-import { Playback, PlayerDiagnostics } from "@lar-media/sdk/effect";
+import { Playback, PlayerDiagnostics, StallWatchdog } from "@lar-media/sdk/effect";
 import { Data, Effect, Exit, Option, Result, Scope } from "effect";
 import type { VideoMetadata, VideoPlayer, VideoPlayerEvents, VideoSource } from "expo-video";
 
@@ -14,7 +14,6 @@ import {
   recoveryObservation,
 } from "@/lib/player/diagnostics";
 import {
-  MAX_RECOVERIES,
   PlaybackStep,
   PlaybackStop,
   STOPPED_MESSAGE,
@@ -26,10 +25,8 @@ import {
 import type { PlayCommands, StartedPlay } from "@/lib/player/play-session";
 import { reportProgress } from "@/lib/player/progress-reporter";
 import type { ReportedStart, StopReporting } from "@/lib/player/progress-reporter";
-import { lowerQuality, qualityCap } from "@/lib/player/quality";
+import { lowerQuality, qualityRequest } from "@/lib/player/quality";
 import type { QualityChoice } from "@/lib/player/quality";
-import { StallVerdict, checked, watching } from "@/lib/player/stall-watchdog";
-import type { StallWatch } from "@/lib/player/stall-watchdog";
 import { clampSubtitleDelay } from "@/lib/player/subtitle-delay";
 import { NATIVE_SEEKER, VideoPort, withinBuffer } from "@/lib/player/video-port";
 import type { NativeVideo, StreamSeeker } from "@/lib/player/video-port";
@@ -124,8 +121,6 @@ const RETIRE_AFTER_MS = 1_000;
 
 const TIME_UPDATE_SECONDS = 0.25;
 
-const STALL_CHECK_MS = 1_000;
-
 const STALLED_REASON = "Playback stood still while meant to play";
 
 const monotonicNow = (): number => performance.now();
@@ -218,7 +213,16 @@ export class PlayerController<Video extends StreamVideo = VideoPlayer> {
   /** The stream last stopped, so it is not stopped twice. */
   #stopped: Playback.Playback | null = null;
   /** The negotiation in flight, by its number; null when none is. */
-  #negotiating: number | null = null;
+  /**
+   * The negotiation in flight: its number, and when it began on the stall watchdog's clock; null
+   * when none is.
+   */
+  #negotiating: { readonly ticket: number; readonly sinceMs: number } | null = null;
+  /**
+   * AVPlayer's error for the loaded stream while a negotiation replacing it was in flight
+   * (`#onPlayerError`), until a new player loads or that negotiation leaves this stream playing.
+   */
+  #heldError: { readonly message: string | undefined } | null = null;
   #parked: Parked | null = null;
   readonly #lifecycle: StreamLifecycle;
   #video: Video | null = null;
@@ -231,7 +235,7 @@ export class PlayerController<Video extends StreamVideo = VideoPlayer> {
   #negotiation = 0;
   #recoveries = 0;
   #stallTimer: ReturnType<typeof setInterval> | undefined;
-  #stallWatch: StallWatch = watching(0, monotonicNow());
+  #stallWatch: StallWatchdog.StallWatch = StallWatchdog.watching(0, monotonicNow());
   #burnIn: string | null = null;
   #delay: SubtitleDelay | null = null;
   #volume = 1;
@@ -327,8 +331,9 @@ export class PlayerController<Video extends StreamVideo = VideoPlayer> {
         this.#update({ audioStreamIndex });
 
         // The start may answer after the app went away: then no stream opens until it is back.
-        if (this.#lifecycle.started() === "negotiate") void this.#renegotiate(atMs);
-        else this.#parked = { positionMs: atMs, play: playing, restart: true };
+        if (this.#lifecycle.started() === "negotiate") {
+          void this.#renegotiate(atMs, { replacing: "first" });
+        } else this.#parked = { positionMs: atMs, play: playing, restart: true };
       },
     });
     this.#watchForStalls();
@@ -359,7 +364,7 @@ export class PlayerController<Video extends StreamVideo = VideoPlayer> {
   #holds(): HeldStream {
     if (this.#started === null) return "none";
 
-    if (this.#negotiating === this.#negotiation) return "server";
+    if (this.#negotiating?.ticket === this.#negotiation) return "server";
 
     return this.#playback?.stream.streamId === undefined ? "none" : "server";
   }
@@ -396,18 +401,19 @@ export class PlayerController<Video extends StreamVideo = VideoPlayer> {
 
   /**
    * Starts the stream again where it stood when playback stands still while meant to play, and
-   * stops with Retry when that does not help. AVPlayer raises no error when its stream vanishes.
+   * stops with Retry when that does not help. AVPlayer raises no error when its stream vanishes,
+   * nor while a segment arrives too slowly to play. On Auto the new stream fits the connection.
    */
   #watchForStalls(): void {
-    this.#stallWatch = watching(this.port.positionMs(), monotonicNow());
+    this.#stallWatch = StallWatchdog.watching(this.port.positionMs(), monotonicNow());
     clearInterval(this.#stallTimer);
     this.#stallTimer = setInterval(() => {
       this.#checkStall();
-    }, STALL_CHECK_MS);
+    }, StallWatchdog.STALL_CHECK_MS);
   }
 
   #checkStall(): void {
-    const [watch, verdict] = checked(this.#stallWatch, {
+    const [watch, verdict] = StallWatchdog.checked(this.#stallWatch, {
       atMs: monotonicNow(),
       positionMs: this.port.positionMs(),
       intended:
@@ -417,11 +423,16 @@ export class PlayerController<Video extends StreamVideo = VideoPlayer> {
         !this.port.getState().ended &&
         !PlayerPhase.$is("Stopped")(this.#snapshot.phase),
       loading: this.port.settling(),
+      auto: this.#snapshot.quality === "auto",
+      // AVPlayer does not say when an answer begins, so a late encoder looks like a slow link.
+      service:
+        this.#playback?.stream.mode.startsWith("transcode-") === true ? "unknown" : "answering",
+      negotiatingSinceMs: this.#negotiating?.sinceMs ?? null,
     });
 
     this.#stallWatch = watch;
 
-    StallVerdict.$match(verdict, {
+    StallWatchdog.StallVerdict.$match(verdict, {
       Wait: () => {
         if (watch.attempts === 0 && this.#snapshot.recovering) this.#update({ recovering: false });
       },
@@ -431,6 +442,7 @@ export class PlayerController<Video extends StreamVideo = VideoPlayer> {
           PlaybackStep.Renegotiate({ afterMs: 0 }),
           this.port.positionMs(),
           STALLED_REASON,
+          "stalled",
         );
       },
       GiveUp: () => {
@@ -491,6 +503,8 @@ export class PlayerController<Video extends StreamVideo = VideoPlayer> {
   #load(playback: Playback.Playback, positionMs: number): void {
     const generation = ++this.#generation;
     const { stream } = playback;
+
+    this.#heldError = null;
 
     const video = this.#options.createVideo({
       uri: stream.url,
@@ -564,10 +578,22 @@ export class PlayerController<Video extends StreamVideo = VideoPlayer> {
     }
   }
 
+  /**
+   * Follows AVPlayer's error for the loaded stream. While a negotiation that replaces it is in
+   * flight the error is held: the media service ends a stream it replaces, so its pending requests
+   * fail then, and the new stream is on its way. A new player drops it; a negotiation that leaves
+   * this stream playing follows it (`#followHeldError`).
+   */
   #onPlayerError(message: string | undefined): void {
     const playback = this.#playback;
 
     if (playback === null) return;
+
+    if (this.#negotiating !== null) {
+      this.#heldError ??= { message };
+
+      return;
+    }
 
     const observed = playerErrorObservation(message);
     const step = afterPlayerError(playback.stream, this.#reloadedAfterError);
@@ -576,6 +602,15 @@ export class PlayerController<Video extends StreamVideo = VideoPlayer> {
 
     if (PlaybackStep.$is("ReloadPlaylist")(step)) this.#reloadedAfterError = true;
     void this.#follow(step, this.port.positionMs(), message ?? "AVPlayer failed");
+  }
+
+  /** Follows the error held while a negotiation was in flight, which was the stream's own. */
+  #followHeldError(): void {
+    const held = this.#heldError;
+
+    this.#heldError = null;
+
+    if (held !== null) this.#onPlayerError(held.message);
   }
 
   #hlsSeeker(): StreamSeeker {
@@ -648,7 +683,16 @@ export class PlayerController<Video extends StreamVideo = VideoPlayer> {
     this.#load(Playback.inGeneration(playback, moved.value), positionMs);
   }
 
-  async #follow(step: PlaybackStep, positionMs: number, reason: string): Promise<void> {
+  /**
+   * Takes the recovery `step` from `positionMs`; a renegotiation reports `replacing` as why the
+   * stream is replaced.
+   */
+  async #follow(
+    step: PlaybackStep,
+    positionMs: number,
+    reason: string,
+    replacing: Playback.Replacing = "other",
+  ): Promise<void> {
     if (this.#disposed || this.#parked !== null) return;
 
     const recovery = recoveryObservation(step, reason);
@@ -659,7 +703,7 @@ export class PlayerController<Video extends StreamVideo = VideoPlayer> {
 
     this.#recoveries += 1;
 
-    if (this.#recoveries > MAX_RECOVERIES) return this.#stop(STOPPED);
+    if (this.#recoveries > Playback.MAX_RECOVERIES) return this.#stop(STOPPED);
 
     const kept = this.#kept;
 
@@ -685,7 +729,7 @@ export class PlayerController<Video extends StreamVideo = VideoPlayer> {
     if (playback === null) {
       if (PlaybackStep.$is("Renegotiate")(step)) await sleep(step.afterMs);
 
-      return this.#renegotiate(positionMs);
+      return this.#renegotiate(positionMs, { replacing });
     }
 
     return PlaybackStep.$match(step, {
@@ -708,7 +752,7 @@ export class PlayerController<Video extends StreamVideo = VideoPlayer> {
       Renegotiate: async ({ afterMs }) => {
         await sleep(afterMs);
 
-        return this.#renegotiate(positionMs);
+        return this.#renegotiate(positionMs, { replacing });
       },
     });
   }
@@ -738,24 +782,32 @@ export class PlayerController<Video extends StreamVideo = VideoPlayer> {
     this.#update({ phase: PlayerPhase.Stopped({ stop }), recovering: false });
   }
 
-  #choices(): Playback.StreamChoices {
+  #choices(replacing: Playback.Replacing): Playback.StreamChoices {
     return {
-      quality: Option.fromNullishOr(qualityCap(this.#snapshot.quality)),
+      ...qualityRequest(this.#snapshot.quality, replacing),
       burnInSubtitle: Option.fromNullishOr(this.#burnIn),
-      connection: Option.none(),
     };
   }
 
   /**
    * Negotiates a stream of the current start at `positionMs` with its ticket, which the media
    * server never needs renewed for a running stream. A ticket it refuses as expired leads to a new
-   * start (`afterPlaybackFailure`).
-   *
-   * @param revert - For a negotiation the viewer asked for (another track, quality, or picture
-   *   subtitle): undoes the choice when the service cannot honour it, and the current stream plays
-   *   on.
+   * start (`afterPlaybackFailure`). After a stall, the answer tells the stall watchdog whether the
+   * stream changed.
    */
-  async #renegotiate(positionMs: number, revert?: () => void): Promise<void> {
+  async #renegotiate(
+    positionMs: number,
+    options: {
+      /**
+       * For a negotiation the viewer asked for (another track, quality, or picture subtitle):
+       * undoes the choice when the service cannot honour it, and the current stream plays on.
+       */
+      readonly revert?: () => void;
+      /** Why the stream is replaced, which a request on Auto reports; `other` by default. */
+      readonly replacing?: Playback.Replacing;
+    } = {},
+  ): Promise<void> {
+    const { revert, replacing = "other" } = options;
     const started = this.#started;
 
     if (started === null || this.#disposed || this.#parked !== null) return;
@@ -763,7 +815,9 @@ export class PlayerController<Video extends StreamVideo = VideoPlayer> {
     const ticket = ++this.#negotiation;
     const seeks = this.#seeks;
 
-    this.#negotiating = ticket;
+    const negotiating = { ticket, sinceMs: monotonicNow() };
+
+    this.#negotiating = negotiating;
 
     const negotiated = await runSdk(
       Playback.negotiate(
@@ -771,11 +825,11 @@ export class PlayerController<Video extends StreamVideo = VideoPlayer> {
         this.#capabilities,
         Milliseconds.make(Math.max(0, positionMs)),
         Option.fromNullishOr(this.#snapshot.audioStreamIndex),
-        this.#choices(),
+        this.#choices(replacing),
       ),
     );
 
-    if (this.#negotiating === ticket) this.#negotiating = null;
+    if (this.#negotiating === negotiating) this.#negotiating = null;
 
     const fresh: Playback.Playback | null =
       negotiated !== null && Result.isSuccess(negotiated)
@@ -788,10 +842,11 @@ export class PlayerController<Video extends StreamVideo = VideoPlayer> {
       return;
     }
 
+    // A seek since the asking asks again from where it went, and replaces the stream for the seek.
     if (seeks !== this.#seeks) {
       if (fresh !== null) this.#stopUnused(fresh);
 
-      return this.#renegotiate(this.#positionNow(), revert);
+      return this.#renegotiate(this.#positionNow(), { ...options, replacing: "other" });
     }
 
     if (negotiated === null) return this.#stop(STOPPED);
@@ -799,11 +854,13 @@ export class PlayerController<Video extends StreamVideo = VideoPlayer> {
     if (Result.isFailure(negotiated) && isUnhonoured(negotiated.failure)) {
       if (revert !== undefined) {
         revert();
+        // The service kept the stream, so an error it had meanwhile was its own.
+        this.#followHeldError();
 
         return;
       }
 
-      if (this.#dropChoices()) return this.#renegotiate(positionMs);
+      if (this.#dropChoices()) return this.#renegotiate(positionMs, { replacing });
     }
 
     if (Result.isFailure(negotiated)) {
@@ -811,6 +868,17 @@ export class PlayerController<Video extends StreamVideo = VideoPlayer> {
         afterPlaybackFailure(negotiated.failure),
         positionMs,
         negotiated.failure.message,
+        replacing,
+      );
+    }
+
+    const replaced = this.#playback;
+
+    if (replacing === "stalled" && replaced !== null) {
+      this.#stallWatch = StallWatchdog.answered(
+        this.#stallWatch,
+        replaced.stream,
+        negotiated.success,
       );
     }
 
@@ -849,8 +917,10 @@ export class PlayerController<Video extends StreamVideo = VideoPlayer> {
     if (streamIndex === before) return;
 
     this.#update({ audioStreamIndex: streamIndex });
-    void this.#renegotiate(this.#positionNow(), () => {
-      this.#update({ audioStreamIndex: before });
+    void this.#renegotiate(this.#positionNow(), {
+      revert: () => {
+        this.#update({ audioStreamIndex: before });
+      },
     });
   }
 
@@ -869,9 +939,11 @@ export class PlayerController<Video extends StreamVideo = VideoPlayer> {
     if (burnIn === this.#burnIn) return;
 
     this.#burnIn = burnIn;
-    void this.#renegotiate(this.#positionNow(), () => {
-      this.#burnIn = before.burnIn;
-      this.#update({ subtitleId: before.subtitleId });
+    void this.#renegotiate(this.#positionNow(), {
+      revert: () => {
+        this.#burnIn = before.burnIn;
+        this.#update({ subtitleId: before.subtitleId });
+      },
     });
   }
 
@@ -892,8 +964,10 @@ export class PlayerController<Video extends StreamVideo = VideoPlayer> {
     if (quality === before) return;
 
     this.#update({ quality });
-    void this.#renegotiate(this.#positionNow(), () => {
-      this.#update({ quality: before });
+    void this.#renegotiate(this.#positionNow(), {
+      revert: () => {
+        this.#update({ quality: before });
+      },
     });
   }
 
@@ -923,7 +997,7 @@ export class PlayerController<Video extends StreamVideo = VideoPlayer> {
 
     const positionMs = this.#positionNow();
 
-    this.#stallWatch = watching(positionMs, monotonicNow());
+    this.#stallWatch = StallWatchdog.watching(positionMs, monotonicNow());
     this.#diagnostics?.recorder.intent();
     void this.port.play();
 

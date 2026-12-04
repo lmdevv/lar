@@ -35,9 +35,6 @@ export const PlaybackStep = Data.taggedEnum<PlaybackStep>();
 /** How long to wait before asking a busy media service again. */
 export const RETRY_LATER_MS = 2_000;
 
-/** Recoveries in a row, without playback resuming between them, before playback gives up. */
-export const MAX_RECOVERIES = 3;
-
 /** The line for a connection that dropped (F09). */
 export const CONNECTION_LOST = "Your connection was lost.";
 

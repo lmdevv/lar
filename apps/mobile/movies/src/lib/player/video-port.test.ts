@@ -5,11 +5,11 @@ import {
   playingForAMinute,
   scenario,
 } from "@lar-media/contracts/testing/follower-session";
+import { StallWatchdog } from "@lar-media/sdk/effect";
 import type { PlayerEvent } from "@lar-media/sdk/effect";
 import { Clock, Effect } from "effect";
 import { describe, expect, it } from "vitest";
 
-import { StallVerdict, checked, watching } from "./stall-watchdog";
 import { NATIVE_SEEKER, VideoPort, withinBuffer } from "./video-port";
 import type { NativeStatus, NativeVideo, NativeVideoEvents } from "./video-port";
 
@@ -512,16 +512,19 @@ describe("VideoPort when the stream vanishes", () => {
 });
 
 const recoversAfterFirstLimit = (port: VideoPort, clock: TestClock): boolean => {
-  const watch = watching(port.positionMs(), clock.ms);
+  const watch = StallWatchdog.watching(port.positionMs(), clock.ms);
 
-  const [, verdict] = checked(watch, {
+  const [, verdict] = StallWatchdog.checked(watch, {
     atMs: clock.ms + 15_000,
     positionMs: port.positionMs(),
     intended: port.wantsToPlay(),
     loading: port.settling(),
+    auto: false,
+    service: "answering",
+    negotiatingSinceMs: null,
   });
 
-  return StallVerdict.$is("Recover")(verdict);
+  return StallWatchdog.StallVerdict.$is("Recover")(verdict);
 };
 
 describe("VideoPort with the lock screen and stalls", () => {
@@ -836,7 +839,7 @@ describe("VideoPort with the lock screen and stalls", () => {
 
   it("keeps recovering a stall that stands ready without AVPlayer playing on", () => {
     const { clock, video, port } = playingAt(600);
-    let watch = watching(port.positionMs(), clock.ms);
+    let watch = StallWatchdog.watching(port.positionMs(), clock.ms);
     let recovered = false;
 
     // expo-video reports ready once AVPlayer is likely to keep up, whether or not it plays on. A
@@ -848,15 +851,18 @@ describe("VideoPort with the lock screen and stalls", () => {
     for (let second = 1; second <= 15; second += 1) {
       clock.ms += 1_000;
 
-      const [next, verdict] = checked(watch, {
+      const [next, verdict] = StallWatchdog.checked(watch, {
         atMs: clock.ms,
         positionMs: port.positionMs(),
         intended: port.wantsToPlay(),
         loading: port.settling(),
+        auto: false,
+        service: "answering",
+        negotiatingSinceMs: null,
       });
 
       watch = next;
-      recovered = StallVerdict.$is("Recover")(verdict);
+      recovered = StallWatchdog.StallVerdict.$is("Recover")(verdict);
     }
 
     expect(port.wantsToPlay()).toBe(true);
