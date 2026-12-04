@@ -432,6 +432,33 @@ describe("PlaybackController when a stream stands still", () => {
     controller.dispose();
   });
 
+  it("on Auto, keeps a pause made while the stalled stream's renegotiation is in flight, and plays on when asked", async () => {
+    fakeWatchdogClock();
+
+    const service = await mediaService((base) => [
+      { stream: hls(base, "4k-1", 2160) },
+      { stream: hls(base, "720-1", 720), delayMs: 300 },
+    ]);
+
+    const { controller, element, urls } = playing(service.base, "auto");
+
+    await settles(() => urls.length === 1);
+    vi.advanceTimersByTime(8_000);
+    await settles(() => service.negotiations.length === 2);
+    controller.output.pause();
+    await settles(() => urls.length === 2);
+    await shortly();
+
+    expect(urls[1]).toBe(playlistOf(service.base, "720-1"));
+    expect(element.paused).toBe(true);
+
+    await controller.output.play();
+
+    expect(element.paused).toBe(false);
+    expect(service.negotiations).toHaveLength(2);
+    controller.dispose();
+  });
+
   it("on Auto, waits as long as off Auto for an encode Safari's own HLS player plays", async () => {
     fakeWatchdogClock();
 

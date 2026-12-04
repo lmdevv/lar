@@ -179,9 +179,19 @@ interface CarriedLanguages {
   readonly subtitle: string | null;
 }
 
+/**
+ * Whether a stream plays once it loads, as decided before an await, with how many times playing
+ * or pausing had been asked for then (`MediaElementPlayer.intentCount`): a play or pause since
+ * overrides it (`#wants`).
+ */
+interface PlayIntent {
+  readonly play: boolean;
+  readonly intents: number;
+}
+
 interface VersionSwitch {
   readonly positionMs: number;
-  readonly play: boolean;
+  readonly play: PlayIntent;
   readonly from: MediaFileId;
 }
 
@@ -239,7 +249,7 @@ export class PlaybackController {
   #negotiation = 0;
   /** The negotiation in flight, by its number; null when none is. */
   #negotiating: number | null = null;
-  #loading: { readonly atMs: number; readonly play: boolean } | null = null;
+  #loading: { readonly atMs: number; readonly play: PlayIntent } | null = null;
   #snapshot: PlaybackSnapshot = {
     phase: PlaybackPhase.Starting(),
     coreStart: null,
@@ -343,7 +353,7 @@ export class PlaybackController {
     this.#update({
       phase: PlaybackPhase.Preparing({ startAtMs: parked.positionMs, progress: 0.2 }),
     });
-    void this.#restart(parked.positionMs, parked.play);
+    void this.#restart(parked.positionMs, this.#intent(parked.play));
   };
 
   /** The current state; a new object after every change. */
@@ -477,7 +487,10 @@ export class PlaybackController {
       Beginning: () => this.#negotiate(play, 0, { replacing: "first" }),
       Resume: () => this.#negotiate(play, play.started.resumePositionMs, { replacing: "first" }),
       At: ({ positionMs, play: playing }) =>
-        this.#negotiate(play, positionMs(), { autoplay: playing(), replacing: "first" }),
+        this.#negotiate(play, positionMs(), {
+          autoplay: this.#intent(playing()),
+          replacing: "first",
+        }),
       Ask: () => {
         if (!offersResume(play.started.resumePositionMs)) {
           return this.#negotiate(play, 0, { replacing: "first" });
@@ -525,9 +538,9 @@ export class PlaybackController {
   async #negotiate(
     play: StartedPlay,
     positionMs: number,
-    options: { readonly autoplay?: boolean; readonly replacing?: Playback.Replacing } = {},
+    options: { readonly autoplay?: PlayIntent; readonly replacing?: Playback.Replacing } = {},
   ): Promise<void> {
-    const { autoplay = true, replacing = "other" } = options;
+    const { autoplay = this.#intent(true), replacing = "other" } = options;
 
     this.#update({ phase: PlaybackPhase.Preparing({ startAtMs: positionMs, progress: 0.35 }) });
 
@@ -556,7 +569,7 @@ export class PlaybackController {
 
     if (Result.isFailure(negotiated)) {
       if (isUnhonoured(negotiated.failure) && this.#dropChoices()) {
-        return this.#negotiate(play, positionMs, options);
+        return this.#negotiate(play, positionMs, { ...options, autoplay });
       }
 
       const switching = this.#switching;
@@ -572,7 +585,7 @@ export class PlaybackController {
         afterPlaybackFailure(negotiated.failure),
         positionMs,
         negotiated.failure.message,
-        { replacing },
+        { resume: autoplay, replacing },
       );
     }
 
@@ -608,10 +621,24 @@ export class PlaybackController {
 
   /** Whether playback is under way, or the stream being attached will play. */
   playing(): boolean {
-    return this.#loading?.play ?? !this.#element.paused;
+    return this.#loading === null ? !this.#element.paused : this.#wants(this.#loading.play);
   }
 
-  async #load(playback: Playback.Playback, play: boolean, chosen: StreamChoice): Promise<void> {
+  /** `play`, as decided now. */
+  #intent(play: boolean): PlayIntent {
+    return { play, intents: this.player.intentCount() };
+  }
+
+  /**
+   * Whether to play now: as `intent` decided, unless playing or pausing was asked for since, so an
+   * answer that arrives late applies to what the viewer wants when it arrives.
+   */
+  #wants(intent: PlayIntent): boolean {
+    return intent.intents === this.player.intentCount() ? intent.play : this.player.wantsToPlay();
+  }
+
+  /** Attaches `playback`'s stream, and plays it once attached when `play` still wants it. */
+  async #load(playback: Playback.Playback, play: PlayIntent, chosen: StreamChoice): Promise<void> {
     this.#detach();
 
     const generation = ++this.#generation;
@@ -657,7 +684,7 @@ export class PlaybackController {
     this.#update({ loadedQuality: chosen.quality });
     this.player.setSeeker(stream.mode === "direct" ? ELEMENT_SEEKER : this.#hlsSeeker());
 
-    if (play) await this.#play();
+    if (this.#wants(play)) await this.#play();
 
     if (generation === this.#generation) this.#loading = null;
   }
@@ -836,12 +863,14 @@ export class PlaybackController {
     this.#stallWatch = StallWatchdog.watching(positionMs, performance.now());
 
     if (playback === null) {
-      void this.#negotiate(current, positionMs, { autoplay: play });
+      void this.#negotiate(current, positionMs, { autoplay: this.#intent(play) });
 
       return;
     }
 
-    void this.#renegotiate(playback, positionMs, this.#snapshot.audioStreamIndex, { play });
+    void this.#renegotiate(playback, positionMs, this.#snapshot.audioStreamIndex, {
+      play: this.#intent(play),
+    });
   }
 
   /**
@@ -873,16 +902,16 @@ export class PlaybackController {
 
   /**
    * Takes the recovery `step` from `positionMs`. `resume` says whether playback goes on afterwards
-   * when it starts again with a new ticket; by default it plays. A renegotiation reports
-   * `replacing` as why the stream is replaced, `other` by default.
+   * when it starts again with a new ticket or a first stream; by default it plays. A renegotiation
+   * reports `replacing` as why the stream is replaced, `other` by default.
    */
   async #follow(
     step: PlaybackStep,
     positionMs: number,
     reason: string,
-    options: { readonly resume?: boolean; readonly replacing?: Playback.Replacing } = {},
+    options: { readonly resume?: PlayIntent; readonly replacing?: Playback.Replacing } = {},
   ): Promise<void> {
-    const { resume = true, replacing = "other" } = options;
+    const { resume = this.#intent(true), replacing = "other" } = options;
 
     if (this.#disposed || this.#handedOff) return;
 
@@ -906,7 +935,7 @@ export class PlaybackController {
     if (playback === null) {
       if (PlaybackStep.$is("Renegotiate")(step)) await sleep(step.afterMs);
 
-      return this.#negotiate(play, positionMs, { replacing });
+      return this.#negotiate(play, positionMs, { autoplay: resume, replacing });
     }
 
     return PlaybackStep.$match(step, {
@@ -976,9 +1005,10 @@ export class PlaybackController {
   /**
    * Starts again at `positionMs` with a new `movies.play.start`, and so a new ticket: after the
    * session ended, after the server refused the old ticket as expired, or to play another version.
-   * The old start's stream stops and its reports end at where it stopped.
+   * The old start's stream stops and its reports end at where it stopped. `play` says whether the
+   * new stream plays, by default yes.
    */
-  async #restart(positionMs: number, play = true): Promise<void> {
+  async #restart(positionMs: number, play: PlayIntent = this.#intent(true)): Promise<void> {
     const ticket = ++this.#negotiation;
     const previous = this.#playback;
     // The last report reads the element's position, which detaching resets to 0.
@@ -1012,6 +1042,7 @@ export class PlaybackController {
         afterSessionFailure(created.failure),
         positionMs,
         created.failure.message,
+        { resume: play },
       );
     }
 
@@ -1099,7 +1130,7 @@ export class PlaybackController {
         : null;
 
     const positionMs = pending?.positionMs ?? firstStream ?? this.positionMs();
-    const play = pending?.play ?? (firstStream === null ? this.playing() : true);
+    const play = pending?.play ?? this.#intent(firstStream === null ? this.playing() : true);
 
     this.#carried ??= {
       audio:
@@ -1137,7 +1168,7 @@ export class PlaybackController {
     audioStreamIndex: number | null,
     options: {
       /** Play the new stream, or not; by default as the old one was. */
-      readonly play?: boolean;
+      readonly play?: PlayIntent;
       /**
        * For a negotiation the viewer asked for (another quality or picture subtitle): undoes the
        * choice when the service cannot honour it, and the current stream plays on.
@@ -1150,7 +1181,7 @@ export class PlaybackController {
     // The device the start was handed to negotiates its own stream (`casting/`).
     if (this.#handedOff) return;
     const { replacing = "other" } = options;
-    const wasPlaying = this.playing();
+    const wasPlaying = this.#intent(this.playing());
     const ticket = ++this.#negotiation;
     const version = this.#choicesVersion;
     const seeks = this.player.seekCount();
@@ -1219,7 +1250,10 @@ export class PlaybackController {
       }
     }
 
-    const resume = options.play ?? (wasPlaying || !isPlaying(this.#snapshot.phase));
+    const resume = options.play ?? {
+      ...wasPlaying,
+      play: wasPlaying.play || !isPlaying(this.#snapshot.phase),
+    };
 
     if (Result.isFailure(negotiated)) {
       return this.#follow(

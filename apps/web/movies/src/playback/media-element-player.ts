@@ -83,6 +83,7 @@ export class MediaElementPlayer implements PlayerPort {
   #final: number | null = null;
   #seekTarget: number | null = null;
   #seeks = 0;
+  #intents = 0;
   readonly #listeners = new Set<(event: PlayerEvent) => void>();
 
   /** Wraps `element`; call `dispose` when the element goes away. */
@@ -110,6 +111,9 @@ export class MediaElementPlayer implements PlayerPort {
 
   /** How many seeks the player was asked for since it was made. */
   readonly seekCount = (): number => this.#seeks;
+
+  /** How many times playing or pausing was asked for since the player was made. */
+  readonly intentCount = (): number => this.#intents;
 
   /** Whether a seek is moving the stream to a position the element cannot reach alone. */
   readonly settling = (): boolean => this.#pending !== null;
@@ -227,6 +231,7 @@ export class MediaElementPlayer implements PlayerPort {
   };
 
   readonly play = async (): Promise<void> => {
+    this.#intents += 1;
     this.#wantsPlay = true;
 
     try {
@@ -237,6 +242,7 @@ export class MediaElementPlayer implements PlayerPort {
   };
 
   readonly pause = (): void => {
+    this.#intents += 1;
     this.#wantsPlay = false;
     this.#element.pause();
   };

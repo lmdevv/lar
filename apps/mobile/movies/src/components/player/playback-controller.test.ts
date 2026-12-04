@@ -655,6 +655,33 @@ describe("PlayerController when a stream stands still", () => {
     controller.dispose();
   });
 
+  it("on Auto, keeps a pause made while the stalled stream's renegotiation is in flight, and plays on when asked", async () => {
+    fakeWatchdogClock();
+
+    const service = await mediaService((base) => [
+      { stream: copy(base, "4k-1") },
+      { stream: transcode(base, "720-1", "hevc"), delayMs: 300 },
+    ]);
+
+    const { controller, videos } = playing(service.base);
+
+    await settles(() => videos.length === 1);
+    vi.advanceTimersByTime(12_000);
+    await settles(() => service.negotiations.length === 2);
+    controller.port.pause();
+    await settles(() => videos.length === 2);
+    videos[1]?.fireStatus("readyToPlay");
+
+    expect(videos[1]?.uri).toBe(playlistOf(service.base, "720-1"));
+    expect(videos[1]?.playing).toBe(false);
+
+    void controller.port.play();
+
+    expect(videos[1]?.playing).toBe(true);
+    expect(service.negotiations).toHaveLength(2);
+    controller.dispose();
+  });
+
   it("on Auto, waits as long as off Auto for an encode, which a slow server can make late", async () => {
     fakeWatchdogClock();
 
