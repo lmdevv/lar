@@ -387,7 +387,7 @@ case "$1 \${2:-}" in
       elif [[ "$arg" == logs ]]; then
         # A daemon that stalls, when the test asks for one, answers nothing until it is killed.
         [[ "\${FAKE_DOCKER_STALL:-}" == logs ]] && exec sleep 3600
-        echo "media-1  | starting"
+        echo "lar-1  | starting"
       fi
     done ;;
 esac
@@ -457,7 +457,7 @@ describe("verify-media.sh up against a stack that never answers", () => {
     assert.ok(result.seconds < 45, `up returned after ${result.seconds}s`);
     assert.match(result.stderr, /http:\/\/localhost:\d+\/api\/health never answered/);
     assert.match(result.stderr, /`ip route get 172\.31\.255\.2`/);
-    assert.match(result.stderr, /media-1 {2}\| starting/);
+    assert.match(result.stderr, /lar-1 {2}\| starting/);
     assert.match(result.stderr, /did not become healthy in 3s/);
     assert.match(result.calls, /compose .* down --volumes/);
     assert.equal(result.stateLeft, false, "the side's state is gone");
@@ -914,7 +914,7 @@ describe("upgrade", () => {
 
 describe("the core seed", () => {
   const record = (message, jobId) =>
-    `media-1  | ${JSON.stringify({ message, level: "INFO", annotations: { jobId, kind: "movies.trickplay" } })}`;
+    `lar-1  | ${JSON.stringify({ message, level: "INFO", annotations: { jobId, kind: "movies.trickplay" } })}`;
 
   test("counts a job open from its claim until it ends, in any order of lines", () => {
     const log = [

@@ -4,10 +4,12 @@
 #   cp .env.example .env        # then set LAR_LIBRARY and LAR_BASE_URL; see docs/homelab.md
 #   docker compose up -d
 #
-# Open LAR_BASE_URL, create the owner account, and add /media/library as a movies library; the
-# same sign-in opens movies at LAR_BASE_URL/movies. Optional: Intel Quick Sync with
-# `-f compose.yaml -f compose.qsv.yaml`; an OpenTelemetry collector with `--profile telemetry`.
-# Upgrades: docs/operations.md.
+# Open LAR_BASE_URL, create the owner account, and add libraries under Admin, Libraries: movies
+# and TV folders under /media/library in a Movies library, music folders in a Music library. The
+# same sign-in opens movies and TV at LAR_BASE_URL/movies and music at LAR_BASE_URL/music.
+# Optional: Intel Quick Sync with `-f compose.yaml -f compose.qsv.yaml`; an OpenTelemetry collector
+# with `--profile telemetry`.
+# Upgrades, and the one-time steps from 0.11 or earlier: docs/operations.md.
 name: lar
 
 # Stops `docker compose pull` and `up` while .env sets any of the settings 0.11's compose.yaml read

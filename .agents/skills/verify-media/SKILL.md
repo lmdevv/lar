@@ -45,7 +45,7 @@ two runs on their own. Each side of a run owns these resources and nothing else:
 
 | Resource   | Name                                                                                    |
 | ---------- | --------------------------------------------------------------------------------------- |
-| Project    | `media-verify-<run>-<side>`: the container `…-media-1`, labeled `media.verify.run=<run>` |
+| Project    | `media-verify-<run>-<side>`: the container `…-lar-1`, labeled `media.verify.run=<run>` |
 | Volumes    | `media-verify-<run>-<side>_lar-data`, `_lar-transcode`, and its network            |
 | Images     | `media:verify-<run>`, built by `up` for the after side                                  |
 | Ports      | One free loopback port chosen at `up`, Lar's, at `http://localhost:<port>` (`LAR_BASE_URL`) |
