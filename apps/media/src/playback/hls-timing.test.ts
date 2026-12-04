@@ -28,7 +28,7 @@ const hasFfmpeg = await ffmpegAvailable();
  * Opts in to what depends on the machine: hardware encoders, properties the code does not meet
  * yet (whose measured values depend on the ffmpeg build), and the printed report.
  */
-const optIn = process.env["MEDIA_TIMING"] === "1";
+const optIn = process.env["LAR_TIMING"] === "1";
 
 /** An H.264 encode of `probe` at 320x180 and 1 Mbit/s on `domain`, as if it verified everything. */
 const encodedOn = (probe: MediaProbe, domain: "software" | "qsv" | "vaapi"): VideoPlan => {

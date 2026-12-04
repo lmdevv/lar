@@ -19,6 +19,7 @@
 //            its keys, the iOS apps' keychain keys and shared keychain group, the music tabs' Web
 //            Lock, and the bundle ids dev.lmdevv.movies and dev.lmdevv.music, which become
 //            dev.lmdevv.lar.movies and dev.lmdevv.lar.music
+//   settings every environment setting and build argument named MEDIA_* becomes LAR_*
 //
 // After a run, `pnpm install` rewrites pnpm-lock.yaml from the package files, and `pnpm fmt`
 // rewraps the lines the new names made shorter or longer. The script never writes the lockfile, and
@@ -41,6 +42,8 @@ interface Rule {
   readonly replacement: string;
   /** The one file the rule rewrites, at its path after the stage's moves; every file when absent. */
   readonly file?: string;
+  /** The paths, after the stage's moves, the rule leaves alone. */
+  readonly except?: RegExp;
 }
 
 interface Move {
@@ -226,6 +229,38 @@ const stages: ReadonlyMap<string, Stage> = new Map([
       ],
     },
   ],
+  [
+    "settings",
+    {
+      moves: [],
+      rules: [
+        // Every name a process reads from its environment: the media service's settings, the
+        // image's and Caddy's, Compose's, the NixOS module's, the CLI's (`MEDIA_ARG_<FIELD>`
+        // among them), the build's version argument, and the development, test, and CI tools'.
+        // Code constants and the browser's MediaError codes only look alike. A name followed by
+        // `+` is the Compose guard asking whether an .env still sets the old name.
+        {
+          pattern:
+            /\bMEDIA_(?=[A-Z*])(?!(?:ROUTES|EXTENSIONS|ROW_ATTRIBUTE|OFFLINE_MESSAGE)\b|ERR_|[A-Z0-9_]*\+)/gu,
+          replacement: "LAR_",
+          // The web clients' MEDIA_BASE_URL is a constant, the media service's address in the
+          // browser. Three decision records and the spikes' log name settings of the products
+          // before the merge. The core's configure script reads the ticket keys' old name to move
+          // them.
+          except:
+            /^(?:apps\/web\/[^/]+\/src\/|docs\/decisions\/00(?:10|14|16)-|docs\/spikes\.md$|packages\/platform\/scripts\/configure\.ts$)/u,
+        },
+        // The account client names the guest address's setting, which turns guest links on.
+        { pattern: /\bMEDIA_(?=GUEST_URL\b)/gu, replacement: "LAR_" },
+        // A verify-media test finds the helper's `env -u` line by the prefix alone.
+        {
+          pattern: /(?<=-u \(?)MEDIA_(?=["\\])/gu,
+          replacement: "LAR_",
+          file: ".agents/skills/verify-media/scripts/verify-media.test.mjs",
+        },
+      ],
+    },
+  ],
 ]);
 
 /**
@@ -281,7 +316,7 @@ const renamed = (path: string, text: string): string => {
   let result = text;
 
   for (const rule of rules) {
-    if (rule.file === undefined || rule.file === path) {
+    if ((rule.file === undefined || rule.file === path) && rule.except?.test(path) !== true) {
       result = result.replace(rule.pattern, rule.replacement);
     }
   }

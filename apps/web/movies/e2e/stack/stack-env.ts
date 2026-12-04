@@ -59,7 +59,7 @@ export const stackEnv = (): StackEnv | null => {
     accountUrl === undefined ||
     signInUrl === undefined ||
     adminKey === undefined ||
-    media.get("MEDIA_SERVICE_API_KEY") === undefined
+    media.get("LAR_SERVICE_API_KEY") === undefined
   ) {
     return null;
   }

@@ -45,29 +45,29 @@ running server never holds two Convex URLs (D50).
     and that key's first sign-in retires the old one (ADR 0010).
   - If issuing fails, as when a restored database does not hold the recorded principal, init
     creates a new principal and issues its key.
-- **Init reads `MEDIA_TICKET_KEYS` from the core deployment** with `convex env get`. The core's
+- **Init reads `LAR_TICKET_KEYS` from the core deployment** with `convex env get`. The core's
   `configure.ts` sets it once. Init stops if it is empty.
 - **The server's settings now mean the core.**
 
   | Setting                        | Means                                                                 |
   | ------------------------------ | --------------------------------------------------------------------- |
   | `CONVEX_URL`                   | the core's Convex URL, `http://127.0.0.1:3210` in the image           |
-  | `CONVEX_PUBLIC_URL`            | the core's URL as clients reach it, `MEDIA_BASE_URL/convex`           |
-  | `MEDIA_SERVICE_API_KEY`        | the key the core issued the server's service principal                |
-  | `MEDIA_TICKET_KEYS`            | the core's ticket key ring, the same value as the core deployment's   |
+  | `CONVEX_PUBLIC_URL`            | the core's URL as clients reach it, `LAR_BASE_URL/convex`             |
+  | `LAR_SERVICE_API_KEY`          | the key the core issued the server's service principal                |
+  | `LAR_TICKET_KEYS`              | the core's ticket key ring, the same value as the core deployment's   |
   | `CONVEX_SELF_HOSTED_ADMIN_KEY` | the core's admin key, for backups and restores                        |
   | `CONVEX_BACKEND_DIR`           | the deployed `packages/platform` folder, `/app/platform` in the image |
 
   `PLAYBACK_TOKEN_SECRET` is removed. With `CONVEX_URL` set, the server refuses to start without
-  `MEDIA_SERVICE_API_KEY` or without `MEDIA_TICKET_KEYS`, and names the missing one.
+  `LAR_SERVICE_API_KEY` or without `LAR_TICKET_KEYS`, and names the missing one.
 
 - **Backups live in `/data/core/backups`, owned by the media user**, because the media service
   takes and restores them. `/data/movies` keeps the media service's state (`media/`) and the image
   CLI's logins (`config/`).
-- **Both web clients reach the core at `MEDIA_BASE_URL/convex`.** Init writes that URL into its
+- **Both web clients reach the core at `LAR_BASE_URL/convex`.** Init writes that URL into its
   copy of each client.
 - **`/api/client-config` reports `convexUrl` and `moviesUrl`.** `convexUrl` is the core's public
-  URL, and `moviesUrl` is `MEDIA_BASE_URL/movies`, so links the iOS app builds, such as a title's
+  URL, and `moviesUrl` is `LAR_BASE_URL/movies`, so links the iOS app builds, such as a title's
   share link, open the movies client and not the account client.
 - **The NixOS module does the same (D58).** It runs one OCI container, `media-core-convex`. Its
   setup creates the principal and issues the key into `dataDir/core/secrets` the same way.

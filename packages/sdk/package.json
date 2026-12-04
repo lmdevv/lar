@@ -14,7 +14,7 @@
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "test:stack": "MEDIA_STACK_TESTS=1 vitest run --root ../.. packages/sdk/src/stack"
+    "test:stack": "LAR_STACK_TESTS=1 vitest run --root ../.. packages/sdk/src/stack"
   },
   "dependencies": {
     "@lar-media/contracts": "workspace:*",

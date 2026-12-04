@@ -49,10 +49,10 @@ const targetOf = (
   );
 
 describe("target resolution", () => {
-  it("prefers the flag, then MEDIA_PROFILE, then default, each in its own file", async () => {
+  it("prefers the flag, then LAR_PROFILE, then default, each in its own file", async () => {
     const dir = await homeWith();
-    const flag = await targetOf({ XDG_CONFIG_HOME: dir, MEDIA_PROFILE: "env" }, Option.some("tv"));
-    const fromEnv = await targetOf({ XDG_CONFIG_HOME: dir, MEDIA_PROFILE: "env" });
+    const flag = await targetOf({ XDG_CONFIG_HOME: dir, LAR_PROFILE: "env" }, Option.some("tv"));
+    const fromEnv = await targetOf({ XDG_CONFIG_HOME: dir, LAR_PROFILE: "env" });
     const fallback = await targetOf({ XDG_CONFIG_HOME: dir });
 
     expect([flag.profile, fromEnv.profile, fallback.profile]).toStrictEqual([
@@ -79,7 +79,7 @@ describe("target resolution", () => {
 
     const target = await targetOf({
       XDG_CONFIG_HOME: dir,
-      MEDIA_SERVER_URL: "http://media.local",
+      LAR_SERVER_URL: "http://media.local",
     });
 
     expect(target.mediaUrl).toStrictEqual(Option.some("http://media.local"));
@@ -103,8 +103,8 @@ describe("target resolution", () => {
 
     const overridden = await targetOf({
       XDG_CONFIG_HOME: dir,
-      MEDIA_SERVER_URL: "http://media.local/",
-      MEDIA_CORE_SIGN_IN_URL: "http://boundary.local/api/auth/sign-in",
+      LAR_SERVER_URL: "http://media.local/",
+      LAR_CORE_SIGN_IN_URL: "http://boundary.local/api/auth/sign-in",
     });
 
     expect(stored.mediaUrl).toStrictEqual(Option.some("http://nas:8080"));
@@ -115,10 +115,10 @@ describe("target resolution", () => {
     );
   });
 
-  it("keeps the stored session and media server away from another core in MEDIA_CORE_URL", async () => {
+  it("keeps the stored session and media server away from another core in LAR_CORE_URL", async () => {
     const target = await targetOf({
       XDG_CONFIG_HOME: await homeWith({ url: "http://nas:3210", mediaUrl: "http://nas:8080" }),
-      MEDIA_CORE_URL: "http://other:8080/convex",
+      LAR_CORE_URL: "http://other:8080/convex",
     });
 
     expect(target.url).toStrictEqual(Option.some("http://other:8080/convex"));
@@ -126,11 +126,11 @@ describe("target resolution", () => {
     expect(target.storage).toBe("memory");
   });
 
-  it("signs in for one run with MEDIA_CORE_API_KEY, storing nothing", async () => {
+  it("signs in for one run with LAR_CORE_API_KEY, storing nothing", async () => {
     const target = await targetOf({
       XDG_CONFIG_HOME: await homeWith(),
-      MEDIA_CORE_URL: "http://nas:3210",
-      MEDIA_CORE_API_KEY: " mk_key ",
+      LAR_CORE_URL: "http://nas:3210",
+      LAR_CORE_API_KEY: " mk_key ",
     });
 
     expect(Option.map(target.apiKey, Redacted.value)).toStrictEqual(Option.some("mk_key"));
@@ -139,8 +139,8 @@ describe("target resolution", () => {
 
   it("refuses an address that is not an http(s) URL", async () => {
     await expect(
-      targetOf({ XDG_CONFIG_HOME: await homeWith(), MEDIA_SERVER_URL: "nas:8080" }),
-    ).rejects.toThrow("MEDIA_SERVER_URL is not an http(s) URL");
+      targetOf({ XDG_CONFIG_HOME: await homeWith(), LAR_SERVER_URL: "nas:8080" }),
+    ).rejects.toThrow("LAR_SERVER_URL is not an http(s) URL");
   });
 
   it("points a login at the new core's media server unless one is named", async () => {

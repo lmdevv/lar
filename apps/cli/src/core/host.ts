@@ -21,7 +21,7 @@ interface HostKey {
 }
 
 const MISSING =
-  "reset-password needs the core's admin key from the server host: pass --env-file with CONVEX_SELF_HOSTED_URL and CONVEX_SELF_HOSTED_ADMIN_KEY, or set MEDIA_CORE_URL and MEDIA_CORE_ADMIN_KEY";
+  "reset-password needs the core's admin key from the server host: pass --env-file with CONVEX_SELF_HOSTED_URL and CONVEX_SELF_HOSTED_ADMIN_KEY, or set LAR_CORE_URL and LAR_CORE_ADMIN_KEY";
 
 const QUOTED = /^(["'])(.*)\1$/su;
 
@@ -59,7 +59,7 @@ const hostKey = Effect.fn("Core.hostKey")(function* (invocation: Invocation) {
         Option.fromNullishOr(fromFile.value.get("CONVEX_SELF_HOSTED_URL")),
         Option.fromNullishOr(fromFile.value.get("CONVEX_SELF_HOSTED_ADMIN_KEY")),
       ]
-    : [yield* nonEmpty("MEDIA_CORE_URL"), yield* nonEmpty("MEDIA_CORE_ADMIN_KEY")];
+    : [yield* nonEmpty("LAR_CORE_URL"), yield* nonEmpty("LAR_CORE_ADMIN_KEY")];
 
   if (Option.isNone(url) || Option.isNone(adminKey) || adminKey.value.length === 0) {
     return yield* usage(invocation, MISSING);
@@ -145,7 +145,7 @@ const runInternal = Effect.fn("Core.runInternal")(function* (
 const resetPassword = coreShortcut("admin", "reset-password", {
   usage: "[<username>] [--env-file <path>]",
   summary:
-    "On the server host, set a new password for a user, the owner when none is named, and end their sessions, API keys, and links; the password comes from stdin or MEDIA_ARG_PASSWORD",
+    "On the server host, set a new password for a user, the owner when none is named, and end their sessions, API keys, and links; the password comes from stdin or LAR_ARG_PASSWORD",
   options: { "env-file": { type: "string" } },
   positionals: true,
   run: (invocation) =>
@@ -156,7 +156,7 @@ const resetPassword = coreShortcut("admin", "reset-password", {
 
       const key = yield* hostKey(invocation);
       const username = positionalText(invocation.tokens);
-      const password = yield* readSecret(invocation, "MEDIA_ARG_PASSWORD", "new password");
+      const password = yield* readSecret(invocation, "LAR_ARG_PASSWORD", "new password");
 
       const answer = yield* runInternal(key, RESET, {
         ...Option.match(username, { onNone: () => ({}), onSome: (name) => ({ username: name }) }),

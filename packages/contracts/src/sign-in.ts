@@ -168,7 +168,7 @@ export class PassRefused extends Error {
   }
 }
 
-/** Signs and checks passes with keys derived from `MEDIA_TICKET_KEYS`. Holds no key text. */
+/** Signs and checks passes with keys derived from `LAR_TICKET_KEYS`. Holds no key text. */
 export interface PassKeys {
   /** A pass for `request`, signed with the ring's first key. */
   readonly sign: (request: PassRequest) => Promise<string>;
@@ -202,7 +202,7 @@ const refuse = (reason: PassRefusal): TicketResult<never, PassRefused> => ({
 });
 
 /**
- * Reads the ticket key ring `text` (`MEDIA_TICKET_KEYS`) and derives the pass keys from it. The
+ * Reads the ticket key ring `text` (`LAR_TICKET_KEYS`) and derives the pass keys from it. The
  * server signs with them and the core checks with them; both already hold the ring.
  */
 export const loadPassKeys = async (

@@ -7,7 +7,7 @@ import type {
   TicketRoute,
 } from "./ticket";
 
-/** `MEDIA_TICKET_KEYS` values made of test keys: `k1` is the bytes 0 to 31, `k2` 32 bytes of 7. */
+/** `LAR_TICKET_KEYS` values made of test keys: `k1` is the bytes 0 to 31, `k2` 32 bytes of 7. */
 export const TICKET_TEST_KEYS = {
   k1: "k1:AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
   k2: "k2:BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc",
@@ -19,7 +19,7 @@ export const TICKET_TEST_KEYS = {
 /** One ticket, how a ring issues it, and what `admit` answers for it on a route at a time. */
 export interface TicketVector {
   readonly name: string;
-  /** The `MEDIA_TICKET_KEYS` value of the ring that issues and admits. */
+  /** The `LAR_TICKET_KEYS` value of the ring that issues and admits. */
   readonly keys: string;
   /** The request that issues exactly `ticket`, or null for a ticket no ring would issue. */
   readonly issue:

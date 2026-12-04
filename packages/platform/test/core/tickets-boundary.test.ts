@@ -18,7 +18,7 @@ const sources = (folder: string): ReadonlyArray<string> =>
     return entry.name.endsWith(".ts") ? [path] : [];
   });
 
-const READS_TICKET_KEYS = /MEDIA_TICKET_KEYS|TICKET_KEYS_SETTING|loadTicketKeyRing/u;
+const READS_TICKET_KEYS = /LAR_TICKET_KEYS|TICKET_KEYS_SETTING|loadTicketKeyRing/u;
 
 type TicketContext = Parameters<typeof issuePersonalTicket>[0];
 

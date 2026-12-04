@@ -16,8 +16,8 @@
 #   verify-media.sh status
 #   verify-media.sh down [--side S] [--purge]
 #
-# MEDIA_VERIFY_HEALTH_SECONDS bounds how long `up` waits for the stack to answer (default 360).
-# MEDIA_VERIFY_RUN names the run (default: the checkout's directory name). A run has two sides:
+# LAR_VERIFY_HEALTH_SECONDS bounds how long `up` waits for the stack to answer (default 360).
+# LAR_VERIFY_RUN names the run (default: the checkout's directory name). A run has two sides:
 # `after` is built from this checkout, `before` from main. Each side is its own Compose project,
 # media-verify-<run>-<side>: that side's own revision of deploy/compose, the all-in-one image on one
 # port, with the account client at /, the core's Convex at /convex, movies at /movies, and music at
@@ -29,8 +29,8 @@ root="$(cd "$skill/../../.." && pwd)"
 scripts="$skill/scripts"
 
 slug() { tr '[:upper:]' '[:lower:]' <<<"$1" | tr -c 'a-z0-9\n' '-' | sed 's/^-*//; s/-*$//'; }
-run="$(slug "${MEDIA_VERIFY_RUN:-$(basename "$root")}")"
-[[ -n "$run" ]] || { echo "MEDIA_VERIFY_RUN is empty after cleaning" >&2; exit 2; }
+run="$(slug "${LAR_VERIFY_RUN:-$(basename "$root")}")"
+[[ -n "$run" ]] || { echo "LAR_VERIFY_RUN is empty after cleaning" >&2; exit 2; }
 state_root="${TMPDIR:-/tmp}/media-verify/$run"
 evidence_root="$root/captures/verify/$run"
 mac="${MAC_HOST:-darwin}"
@@ -40,7 +40,7 @@ before_image_default="ghcr.io/lmdevv/media:main"
 demo_image="$(<"$root/deploy/demo-library/image")"
 cli_js="$root/apps/cli/dist/lar.js"
 password="password123"
-health_seconds="${MEDIA_VERIFY_HEALTH_SECONDS:-360}"
+health_seconds="${LAR_VERIFY_HEALTH_SECONDS:-360}"
 
 die() { echo "verify-media: $*" >&2; exit 1; }
 say() { echo "verify-media: $*" >&2; }
@@ -249,8 +249,8 @@ within() {
 # The CLI for one person, with their own config folder, so sessions never mix. Lucía is the owner.
 as="lucia"
 cli_raw() {
-  env -u MEDIA_SERVER_URL -u MEDIA_PROFILE -u MEDIA_PASSWORD -u MEDIA_CORE_URL -u MEDIA_CORE_SIGN_IN_URL \
-    -u MEDIA_CORE_API_KEY -u MEDIA_CORE_ADMIN_KEY XDG_CONFIG_HOME="$state/cli/$as" ${cli_timeout:+timeout --kill-after=5 "$cli_timeout"} node "$cli_js" "$@"
+  env -u LAR_SERVER_URL -u LAR_PROFILE -u LAR_PASSWORD -u LAR_CORE_URL -u LAR_CORE_SIGN_IN_URL \
+    -u LAR_CORE_API_KEY -u LAR_CORE_ADMIN_KEY XDG_CONFIG_HOME="$state/cli/$as" ${cli_timeout:+timeout --kill-after=5 "$cli_timeout"} node "$cli_js" "$@"
 }
 
 # Signs a person's CLI in with their username and password, the way `lar auth login` documents it.
@@ -276,7 +276,7 @@ core_seed() {
 cmd_up() {
   take_side "$@"
   local image="" library="" hardware="" setup=1 seed=1 music=1 started=$SECONDS step=$SECONDS
-  [[ "$health_seconds" =~ ^[1-9][0-9]*$ ]] || die "MEDIA_VERIFY_HEALTH_SECONDS must be a whole number of seconds"
+  [[ "$health_seconds" =~ ^[1-9][0-9]*$ ]] || die "LAR_VERIFY_HEALTH_SECONDS must be a whole number of seconds"
   set -- "${args[@]}"
   while (($#)); do
     case "$1" in
@@ -382,18 +382,18 @@ cmd_up() {
   # The public URL must be the address clients use: sign-in tokens and stream URLs carry it.
   # localhost works for the browser here and, through `ios up`'s ssh forwards, on the Mac.
   cat > "$state/compose.env" <<ENV
-MEDIA_IMAGE=$image
-MEDIA_BIND=127.0.0.1
-MEDIA_PORT=$port
-MEDIA_BASE_URL=http://localhost:$port
-MEDIA_LIBRARY=/nonexistent
+LAR_IMAGE=$image
+LAR_BIND=127.0.0.1
+LAR_PORT=$port
+LAR_BASE_URL=http://localhost:$port
+LAR_LIBRARY=/nonexistent
 PUID=$(id -u)
 PGID=$(id -g)
 TZ=UTC
 ENV
   [[ -z "$hardware" ]] || set_hardware "$hardware"
   # Compose merges a service's volumes by their target, so either library mount replaces
-  # compose.yaml's MEDIA_LIBRARY line.
+  # compose.yaml's LAR_LIBRARY line.
   cat > "$state/compose.verify.yaml" <<YAML
 services:
   media:
@@ -939,7 +939,7 @@ ios_build() {
 # The Mac's network is the simulator's, so a port forwarded there makes localhost:<port> on the Mac
 # reach this machine. Metro and the server (the web clients, Convex, and streams on Lar's one port)
 # each get an ssh of their own, so the server's can stop while the app keeps its code.
-forward_settle="${MEDIA_VERIFY_FORWARD_SETTLE:-2}"
+forward_settle="${LAR_VERIFY_FORWARD_SETTLE:-2}"
 
 # Whether the pid on file under $1 is still a forward this side started.
 forward_runs() {

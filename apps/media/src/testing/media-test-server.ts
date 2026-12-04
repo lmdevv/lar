@@ -87,7 +87,7 @@ export const layer = (overrides: Readonly<Record<string, string>> = {}, options:
         LIBRARY_ROOTS: workspace.root,
         DATA_DIR: path.join(workspace.root, "data"),
         TRANSCODE_DIR: transcodeDir,
-        MEDIA_BASE_URL: "http://media.test",
+        LAR_BASE_URL: "http://media.test",
         MIN_FREE_TRANSCODE_MB: "1",
         ...overrides,
       });

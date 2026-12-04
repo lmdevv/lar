@@ -18,7 +18,7 @@
       default = null;
       example = "http://nas.tailnet.ts.net:3210";
       description = ''
-        The server's core URL, set as `MEDIA_CORE_URL`, so `lar auth login` needs no
+        The server's core URL, set as `LAR_CORE_URL`, so `lar auth login` needs no
         `--server`. A profile saved for another server stays unused while it is set.
       '';
     };
@@ -28,7 +28,7 @@
       default = null;
       example = "http://nas.tailnet.ts.net:8080";
       description = ''
-        The media server's URL, set as `MEDIA_SERVER_URL`: where the CLI streams, reads logs,
+        The media server's URL, set as `LAR_SERVER_URL`: where the CLI streams, reads logs,
         and signs in.
       '';
     };
@@ -36,6 +36,6 @@
 
   sessionVariables =
     cfg:
-    lib.optionalAttrs (cfg.convexUrl != null) { MEDIA_CORE_URL = cfg.convexUrl; }
-    // lib.optionalAttrs (cfg.mediaUrl != null) { MEDIA_SERVER_URL = cfg.mediaUrl; };
+    lib.optionalAttrs (cfg.convexUrl != null) { LAR_CORE_URL = cfg.convexUrl; }
+    // lib.optionalAttrs (cfg.mediaUrl != null) { LAR_SERVER_URL = cfg.mediaUrl; };
 }

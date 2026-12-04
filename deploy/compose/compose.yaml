@@ -1,19 +1,30 @@
 # Lar with Docker Compose: the all-in-one image (the core's Convex backend, the media service,
 # and the web clients behind one port), plus optional sidecars. From this folder:
 #
-#   cp .env.example .env        # then set MEDIA_LIBRARY and MEDIA_BASE_URL; see docs/homelab.md
+#   cp .env.example .env        # then set LAR_LIBRARY and LAR_BASE_URL; see docs/homelab.md
 #   docker compose up -d
 #
-# Open MEDIA_BASE_URL, create the owner account, and add /media/library as a movies library; the
-# same sign-in opens movies at MEDIA_BASE_URL/movies. Optional: Intel Quick Sync with
+# Open LAR_BASE_URL, create the owner account, and add /media/library as a movies library; the
+# same sign-in opens movies at LAR_BASE_URL/movies. Optional: Intel Quick Sync with
 # `-f compose.yaml -f compose.qsv.yaml`; an OpenTelemetry collector with `--profile telemetry`.
 # Upgrades: docs/operations.md.
 name: media
 
+# Stops `docker compose pull` and `up` while .env sets any of the settings 0.11's compose.yaml read
+# by its MEDIA_ name instead of its LAR_ one, so an upgraded install never starts on the defaults
+# (docs/operations.md, Upgrading).
+x-old-settings: >-
+  ${MEDIA_BASE_URL+${SETTINGS_RENAMED_TO_LAR?run sed -i 's/^MEDIA_/LAR_/' .env (docs/operations.md)}}
+  ${MEDIA_BIND+${SETTINGS_RENAMED_TO_LAR?run sed -i 's/^MEDIA_/LAR_/' .env (docs/operations.md)}}
+  ${MEDIA_IMAGE+${SETTINGS_RENAMED_TO_LAR?run sed -i 's/^MEDIA_/LAR_/' .env (docs/operations.md)}}
+  ${MEDIA_LIBRARY+${SETTINGS_RENAMED_TO_LAR?run sed -i 's/^MEDIA_/LAR_/' .env (docs/operations.md)}}
+  ${MEDIA_PORT+${SETTINGS_RENAMED_TO_LAR?run sed -i 's/^MEDIA_/LAR_/' .env (docs/operations.md)}}
+  ${MEDIA_TRUSTED_PROXIES+${SETTINGS_RENAMED_TO_LAR?run sed -i 's/^MEDIA_/LAR_/' .env (docs/operations.md)}}
+
 services:
   media:
     # `latest` is the newest release; pin a version (`:0.11`, `:0.11.1`) or follow `main` for the edge.
-    image: ${MEDIA_IMAGE:-ghcr.io/lmdevv/media:latest}
+    image: ${LAR_IMAGE:-ghcr.io/lmdevv/media:latest}
     build:
       context: ../..
       dockerfile: deploy/image/Dockerfile
@@ -22,14 +33,14 @@ services:
     # closes its streams, before the Convex backend; it allows them 27 s in all.
     stop_grace_period: 30s
     environment:
-      MEDIA_BASE_URL: ${MEDIA_BASE_URL:-http://localhost:8080}
+      LAR_BASE_URL: ${LAR_BASE_URL:-http://localhost:8080}
       # The public address that serves guest links and nothing else; none by default.
-      MEDIA_GUEST_URL: ${MEDIA_GUEST_URL:-}
+      LAR_GUEST_URL: ${LAR_GUEST_URL:-}
       # User and group the media service runs as; they must be able to read the library.
       PUID: ${PUID:-1000}
       PGID: ${PGID:-1000}
       TZ: ${TZ:-UTC}
-      MEDIA_TRUSTED_PROXIES: ${MEDIA_TRUSTED_PROXIES:-}
+      LAR_TRUSTED_PROXIES: ${LAR_TRUSTED_PROXIES:-}
       # Media service settings, set in .env. Empty means the service's default (README.md,
       # Configuration).
       LIBRARY_ROOTS: ${LIBRARY_ROOTS:-}
@@ -61,7 +72,7 @@ services:
       LOG_RETENTION_DAYS: ${LOG_RETENTION_DAYS:-}
       LOG_MAX_MB: ${LOG_MAX_MB:-}
     ports:
-      - "${MEDIA_BIND:-127.0.0.1}:${MEDIA_PORT:-8080}:8080"
+      - "${LAR_BIND:-127.0.0.1}:${LAR_PORT:-8080}:8080"
     volumes:
       # Everything to keep, one folder per domain: /data/core (the core's Convex database, its
       # secrets, and nightly backups in /data/core/backups) and /data/server (the media service's
@@ -72,7 +83,7 @@ services:
       # sized above MIN_FREE_TRANSCODE_MB (2 GiB) plus a few GB per stream.
       - media-transcode:/transcode
       # Libraries, read-only. Add one line per folder and add /media/<name> as a library.
-      - ${MEDIA_LIBRARY:-./library}:/media/library:ro
+      - ${LAR_LIBRARY:-./library}:/media/library:ro
 
   # No health check: the collector image holds only its binary, with nothing to probe it from.
   otel-collector:

@@ -7,7 +7,7 @@ import { isExplicit, readTrackTags } from "./tag-reader.ts";
 import { setFlacComments } from "./testing/flac-comments.ts";
 import {
   makeDirectory,
-  MEDIA_TEST_TIMEOUT,
+  LAR_TEST_TIMEOUT,
   removeDirectory,
   writeSong,
 } from "./testing/music-fixtures.ts";
@@ -43,7 +43,7 @@ describe("isExplicit", () => {
   });
 });
 
-describe("readTrackTags", { timeout: MEDIA_TEST_TIMEOUT }, () => {
+describe("readTrackTags", { timeout: LAR_TEST_TIMEOUT }, () => {
   it("marks a song explicit only when its tags say so, in FLAC and in MP3", async () => {
     const cases = [
       ["explicit.flac", "1", true],
@@ -88,7 +88,7 @@ const tagged = async (name: string, comments: ReadonlyArray<readonly [string, st
   };
 };
 
-describe("readTrackTags artists", { timeout: MEDIA_TEST_TIMEOUT }, () => {
+describe("readTrackTags artists", { timeout: LAR_TEST_TIMEOUT }, () => {
   it("reads a field repeated once per artist as separate values, shown joined", async () => {
     expect(
       await tagged("repeated.flac", [

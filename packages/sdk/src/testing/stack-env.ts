@@ -28,21 +28,21 @@ export interface PlatformStack {
 }
 
 /**
- * The platform deployment of the stack to test, or undefined unless `MEDIA_STACK_TESTS=1`.
+ * The platform deployment of the stack to test, or undefined unless `LAR_STACK_TESTS=1`.
  *
- * @throws When `MEDIA_STACK_TESTS=1` but no core stack is configured, a setup mistake.
+ * @throws When `LAR_STACK_TESTS=1` but no core stack is configured, a setup mistake.
  */
 export const findPlatformStack = (): PlatformStack | undefined => {
-  if (process.env["MEDIA_STACK_TESTS"] !== "1") return undefined;
+  if (process.env["LAR_STACK_TESTS"] !== "1") return undefined;
 
   const platform = readEnvFile(join(repoRoot, "packages/platform/.env.local"));
   const url = platform.get("CONVEX_SELF_HOSTED_URL");
   const adminKey = platform.get("CONVEX_SELF_HOSTED_ADMIN_KEY");
-  const signInUrl = platform.get("MEDIA_SIGN_IN_URL");
+  const signInUrl = platform.get("LAR_SIGN_IN_URL");
 
   if (url === undefined || adminKey === undefined || signInUrl === undefined) {
     throw new Error(
-      "MEDIA_STACK_TESTS=1 but no core stack is configured; run scripts/dev-stack.sh up",
+      "LAR_STACK_TESTS=1 but no core stack is configured; run scripts/dev-stack.sh up",
     );
   }
 

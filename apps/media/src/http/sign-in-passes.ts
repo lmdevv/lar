@@ -16,7 +16,7 @@ export const SignInBody = Schema.Struct({
 
 const decodeSignIn = Schema.decodeUnknownEffect(SignInBody);
 
-/** `MEDIA_TICKET_KEYS` does not hold a ring the pass keys derive from. */
+/** `LAR_TICKET_KEYS` does not hold a ring the pass keys derive from. */
 export class PassKeysUnusable extends Schema.TaggedError<
   PassKeysUnusable,
   { readonly brand: unique symbol }
@@ -24,13 +24,13 @@ export class PassKeysUnusable extends Schema.TaggedError<
   problem: Schema.String,
 }) {
   override get message(): string {
-    return `MEDIA_TICKET_KEYS is not usable for sign-in passes: ${this.problem}`;
+    return `LAR_TICKET_KEYS is not usable for sign-in passes: ${this.problem}`;
   }
 }
 
 /**
  * Signs the passes the core takes sign-ins with (ADR 0007), from keys derived from
- * `MEDIA_TICKET_KEYS`. Only the sign-in boundary and the server's own sign-in use it.
+ * `LAR_TICKET_KEYS`. Only the sign-in boundary and the server's own sign-in use it.
  */
 export class Passes extends Context.Service<
   Passes,

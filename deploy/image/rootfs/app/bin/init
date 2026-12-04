@@ -10,7 +10,7 @@ export CONVEX_VERSION_API_ORIGIN=http://127.0.0.1:9
 
 log() { echo "[init] $*" >&2; }
 
-public_url="${MEDIA_BASE_URL%/}"
+public_url="${LAR_BASE_URL%/}"
 puid="${PUID:-1000}"
 pgid="${PGID:-1000}"
 
@@ -33,9 +33,9 @@ if [ -n "${LOG_MAX_MB:-}" ] &&
 fi
 
 # The health check and the image's CLI reach Caddy at 127.0.0.1, which must stay the household's.
-if [ -n "${MEDIA_GUEST_URL:-}" ] &&
-  [ "$(node -e 'process.stdout.write(new URL(process.argv[1]).hostname)' "$MEDIA_GUEST_URL" 2>/dev/null)" = 127.0.0.1 ]; then
-  log "MEDIA_GUEST_URL may not name 127.0.0.1, where the health check and the CLI reach this container; got $MEDIA_GUEST_URL"
+if [ -n "${LAR_GUEST_URL:-}" ] &&
+  [ "$(node -e 'process.stdout.write(new URL(process.argv[1]).hostname)' "$LAR_GUEST_URL" 2>/dev/null)" = 127.0.0.1 ]; then
+  log "LAR_GUEST_URL may not name 127.0.0.1, where the health check and the CLI reach this container; got $LAR_GUEST_URL"
   exit 1
 fi
 
@@ -85,11 +85,11 @@ log "deploying the core's functions ($version)"
 convex deploy --yes --codegen disable --typecheck disable
 log "configuring the core deployment"
 (cd /app/platform && node scripts/configure.mjs)
-# Guest links use the install's guest address, MEDIA_GUEST_URL, and no other (ADR 0007). The core
+# Guest links use the install's guest address, LAR_GUEST_URL, and no other (ADR 0007). The core
 # refuses one that is not an http or https origin, which stops the start here.
-log "giving the core the guest address (${MEDIA_GUEST_URL:-none})"
+log "giving the core the guest address (${LAR_GUEST_URL:-none})"
 convex run core/guests/access:setAddress \
-  "$(node -e 'process.stdout.write(JSON.stringify({ address: process.argv[1] || null }))' "${MEDIA_GUEST_URL:-}")" \
+  "$(node -e 'process.stdout.write(JSON.stringify({ address: process.argv[1] || null }))' "${LAR_GUEST_URL:-}")" \
   >/dev/null
 printf '%s\n' "$version" >/data/core/version
 rm -f /data/core/upgrade-backup
@@ -123,8 +123,8 @@ if ! [ -s "$service_key_file" ]; then
   mv "$service_key_file.partial" "$service_key_file"
 fi
 media_service_api_key="$(cat "$service_key_file")"
-media_ticket_keys="$(convex env get MEDIA_TICKET_KEYS)"
-[ -n "$media_ticket_keys" ] || { log "the core deployment has no MEDIA_TICKET_KEYS"; exit 1; }
+media_ticket_keys="$(convex env get LAR_TICKET_KEYS)"
+[ -n "$media_ticket_keys" ] || { log "the core deployment has no LAR_TICKET_KEYS"; exit 1; }
 
 install -d -m 755 /run/media
 env_file=/run/media/media.env
@@ -132,11 +132,11 @@ install -m 600 -o media -g media /dev/null "$env_file"
 setting() { [ -z "$2" ] || printf '%s=%s\n' "$1" "$2" >>"$env_file"; }
 setting HOST 127.0.0.1
 setting PORT 4300
-setting MEDIA_BASE_URL "$public_url"
+setting LAR_BASE_URL "$public_url"
 setting CONVEX_URL http://127.0.0.1:3210
 setting CONVEX_PUBLIC_URL "$public_url/convex"
-setting MEDIA_SERVICE_API_KEY "$media_service_api_key"
-setting MEDIA_TICKET_KEYS "$media_ticket_keys"
+setting LAR_SERVICE_API_KEY "$media_service_api_key"
+setting LAR_TICKET_KEYS "$media_ticket_keys"
 setting CONVEX_SELF_HOSTED_ADMIN_KEY "$admin_key"
 setting CONVEX_BACKEND_DIR /app/platform
 setting DATA_DIR /data/server/media
@@ -145,7 +145,7 @@ setting TRANSCODE_DIR /transcode
 setting WEB_DIST_DIR /app/web
 setting LIBRARY_ROOTS "${LIBRARY_ROOTS:-/media}"
 optional_settings=(
-  MEDIA_GUEST_URL
+  LAR_GUEST_URL
   BACKUP_RETENTION_DAYS
   TMDB
   TMDB_API_KEY

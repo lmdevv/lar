@@ -24,7 +24,7 @@ import {
 export {
   coreFingerprint,
   makeDirectory,
-  MEDIA_TEST_TIMEOUT,
+  LAR_TEST_TIMEOUT,
   moveFile,
   PNG,
   removeDirectory,

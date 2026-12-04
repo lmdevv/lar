@@ -101,11 +101,11 @@ describe.skipIf(core === undefined || !(await ffmpegAvailable()))(
 
       media = startMedia({
         CONVEX_URL: core?.url ?? "",
-        MEDIA_SERVICE_API_KEY: Redacted.value(await issueServiceKey()),
-        MEDIA_TICKET_KEYS: ticketKeysText(),
+        LAR_SERVICE_API_KEY: Redacted.value(await issueServiceKey()),
+        LAR_TICKET_KEYS: ticketKeysText(),
         PORT: String(port),
         HOST: "127.0.0.1",
-        MEDIA_BASE_URL: baseUrl,
+        LAR_BASE_URL: baseUrl,
         LIBRARY_ROOTS: join(workDir, "library"),
         DATA_DIR: join(workDir, "data"),
         TRANSCODE_DIR: join(workDir, "transcode"),

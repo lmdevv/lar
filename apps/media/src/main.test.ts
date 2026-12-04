@@ -40,7 +40,7 @@ const freePort = (): Promise<number> =>
 
 const standaloneEnv = (port: number) => ({
   PORT: String(port),
-  MEDIA_BASE_URL: `http://127.0.0.1:${port}`,
+  LAR_BASE_URL: `http://127.0.0.1:${port}`,
   LIBRARY_ROOTS: join(workspace, "library"),
   DATA_DIR: join(workspace, "data"),
   TRANSCODE_DIR: join(workspace, "transcode"),
@@ -76,7 +76,7 @@ describe("media service process", () => {
   );
 
   it("exits 1 when its configuration is invalid", async () => {
-    const { MEDIA_BASE_URL: _omitted, ...env } = standaloneEnv(await freePort());
+    const { LAR_BASE_URL: _omitted, ...env } = standaloneEnv(await freePort());
     const media = startMedia(env);
 
     await once(media.child, "close");
@@ -85,8 +85,8 @@ describe("media service process", () => {
   }, 30_000);
 
   it.each([
-    ["MEDIA_SERVICE_API_KEY", { MEDIA_TICKET_KEYS: "k1:test" }],
-    ["MEDIA_TICKET_KEYS", { MEDIA_SERVICE_API_KEY: "mk_test" }],
+    ["LAR_SERVICE_API_KEY", { LAR_TICKET_KEYS: "k1:test" }],
+    ["LAR_TICKET_KEYS", { LAR_SERVICE_API_KEY: "mk_test" }],
   ] as const)(
     "exits 1 naming %s when CONVEX_URL is set without it",
     async (missing, given) => {

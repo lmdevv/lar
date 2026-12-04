@@ -65,20 +65,20 @@ const encodeStored = Schema.encodeSync(Schema.fromJsonString(StoredProfile));
 
 /** The addresses the environment names for one run, never stored. */
 interface Overrides {
-  /** `MEDIA_SERVER_URL`. */
+  /** `LAR_SERVER_URL`. */
   readonly mediaUrl: Option.Option<string>;
-  /** `MEDIA_CORE_SIGN_IN_URL`. */
+  /** `LAR_CORE_SIGN_IN_URL`. */
   readonly signInUrl: Option.Option<string>;
 }
 
 /** The profile, server, and credentials a command runs with. */
 export interface Target {
-  /** `--profile`, else `MEDIA_PROFILE`, else `default`. */
+  /** `--profile`, else `LAR_PROFILE`, else `default`. */
   readonly profile: string;
   /** The profile's one config file: `$XDG_CONFIG_HOME/lar/sessions/<profile>.json`, mode 0600. */
   readonly path: string;
   /**
-   * `MEDIA_CORE_URL`, else the core the profile's file names. The file's session belongs to its
+   * `LAR_CORE_URL`, else the core the profile's file names. The file's session belongs to its
    * core and is never sent to another.
    */
   readonly url: Option.Option<string>;
@@ -86,20 +86,20 @@ export interface Target {
   readonly savedMediaUrl: Option.Option<string>;
   readonly overrides: Overrides;
   /**
-   * `MEDIA_SERVER_URL`, else `savedMediaUrl`, else the one beside the core: where playback,
+   * `LAR_SERVER_URL`, else `savedMediaUrl`, else the one beside the core: where playback,
    * logs, and diagnostics go.
    */
   readonly mediaUrl: Option.Option<string>;
-  /** `MEDIA_CORE_API_KEY`: signs in for this run only. */
+  /** `LAR_CORE_API_KEY`: signs in for this run only. */
   readonly apiKey: Option.Option<Redacted.Redacted>;
   /**
-   * `MEDIA_CORE_SIGN_IN_URL`, where every sign-in goes (ADR 0007). Without it, the boundary on
+   * `LAR_CORE_SIGN_IN_URL`, where every sign-in goes (ADR 0007). Without it, the boundary on
    * the media server.
    */
   readonly signInUrl: Option.Option<string>;
   /**
-   * Where the session lives: in the profile's file, or only in memory when `MEDIA_CORE_API_KEY`
-   * signs in or `MEDIA_CORE_URL` names another core than the file's.
+   * Where the session lives: in the profile's file, or only in memory when `LAR_CORE_API_KEY`
+   * signs in or `LAR_CORE_URL` names another core than the file's.
    */
   readonly storage: "file" | "memory";
 }
@@ -161,7 +161,7 @@ const urlVariable = Effect.fn("Config.urlVariable")(function* (name: string) {
   return url;
 });
 
-/** The target of `--profile` (or `MEDIA_PROFILE`): the profile's file, overridden by `MEDIA_*`. */
+/** The target of `--profile` (or `LAR_PROFILE`): the profile's file, overridden by `LAR_*`. */
 export const resolveTarget = Effect.fn("Config.resolveTarget")(function* (
   profileFlag: Option.Option<string>,
 ) {
@@ -174,21 +174,21 @@ export const resolveTarget = Effect.fn("Config.resolveTarget")(function* (
     ),
   );
 
-  const fromEnv = yield* nonEmpty("MEDIA_PROFILE");
+  const fromEnv = yield* nonEmpty("LAR_PROFILE");
 
   const named = Option.getOrElse(
     Option.orElse(profileFlag, () => fromEnv),
     () => "default",
   );
 
-  const url = yield* urlVariable("MEDIA_CORE_URL");
+  const url = yield* urlVariable("LAR_CORE_URL");
 
   const overrides: Overrides = {
-    mediaUrl: yield* urlVariable("MEDIA_SERVER_URL"),
-    signInUrl: yield* urlVariable("MEDIA_CORE_SIGN_IN_URL"),
+    mediaUrl: yield* urlVariable("LAR_SERVER_URL"),
+    signInUrl: yield* urlVariable("LAR_CORE_SIGN_IN_URL"),
   };
 
-  const apiKey = Option.map(yield* nonEmpty("MEDIA_CORE_API_KEY"), (key) =>
+  const apiKey = Option.map(yield* nonEmpty("LAR_CORE_API_KEY"), (key) =>
     Redacted.make(key.trim()),
   );
 
@@ -416,7 +416,7 @@ export interface Connection {
 
 /**
  * Connects to the target's core. `required` fails with `NotLoggedIn` unless a session is stored or
- * `MEDIA_CORE_API_KEY` signs one in; `optional` connects as is, for public commands.
+ * `LAR_CORE_API_KEY` signs one in; `optional` connects as is, for public commands.
  */
 export const connect = Effect.fn("Config.connect")(function* (
   target: Target,
@@ -425,7 +425,7 @@ export const connect = Effect.fn("Config.connect")(function* (
   if (Option.isNone(target.url)) {
     return yield* new NotLoggedIn({
       message:
-        "Not signed in: run lar auth login --server <core-url>, or set MEDIA_CORE_URL and MEDIA_CORE_API_KEY",
+        "Not signed in: run lar auth login --server <core-url>, or set LAR_CORE_URL and LAR_CORE_API_KEY",
     });
   }
 

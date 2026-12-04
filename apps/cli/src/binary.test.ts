@@ -121,7 +121,7 @@ describe("the lar binary", () => {
     const runs = await Promise.all([
       runCli(
         ["admin", "reset-password", "ana"],
-        { ...env, MEDIA_CORE_URL: "http://127.0.0.1:9", MEDIA_CORE_ADMIN_KEY: "admin-key" },
+        { ...env, LAR_CORE_URL: "http://127.0.0.1:9", LAR_CORE_ADMIN_KEY: "admin-key" },
         " \n",
       ),
       runCli(["auth", "login", "--server", "http://127.0.0.1:9", "--username", "ana"], env, " \n"),
@@ -159,7 +159,7 @@ describe("the lar binary", () => {
 
           const running = startCli(
             ["auth", "registry", "enroll", "--name", "Laptop"],
-            { XDG_CONFIG_HOME: signedIn, HOME: signedIn, MEDIA_CORE_URL: url },
+            { XDG_CONFIG_HOME: signedIn, HOME: signedIn, LAR_CORE_URL: url },
             null,
           );
 
@@ -186,15 +186,15 @@ describe("the lar binary", () => {
         ["admin", "reset-password", "ana"],
         {
           ...env,
-          MEDIA_CORE_URL: "http://127.0.0.1:9",
-          MEDIA_CORE_ADMIN_KEY: "admin-key",
-          MEDIA_ARG_PASSWORD: "",
+          LAR_CORE_URL: "http://127.0.0.1:9",
+          LAR_CORE_ADMIN_KEY: "admin-key",
+          LAR_ARG_PASSWORD: "",
         },
         "password\n",
       ),
       runCli(
         ["auth", "login", "--server", "http://127.0.0.1:9", "--username", "ana"],
-        { ...env, MEDIA_PASSWORD: " " },
+        { ...env, LAR_PASSWORD: " " },
         "password\n",
       ),
     ]);
@@ -229,7 +229,7 @@ describe("the lar binary", () => {
         const running = startCli(["logs", "--json", "--limit", "5000"], {
           XDG_CONFIG_HOME: signedIn,
           HOME: signedIn,
-          MEDIA_SERVER_URL: mediaUrl,
+          LAR_SERVER_URL: mediaUrl,
         });
 
         running.child.stdout.once("data", () => running.child.stdout.destroy());

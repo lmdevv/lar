@@ -63,7 +63,7 @@ describe("media tools", () => {
         PATH: "/usr/bin",
         LIBVA_DRIVERS_PATH: "/run/opengl-driver/lib/dri",
         FONTCONFIG_FILE: "/nix/store/fonts.conf",
-        MEDIA_SERVICE_API_KEY: "mk_service_secret",
+        LAR_SERVICE_API_KEY: "mk_service_secret",
         CONVEX_SELF_HOSTED_ADMIN_KEY: "convex-self-hosted|secret",
         TZ: undefined,
       }),
@@ -93,7 +93,7 @@ describe("media tools", () => {
             listed.split("\n"),
             "MESA_SHADER_CACHE_DIR=/nonexistent/data/mesa-shader-cache",
           );
-          assert.notInclude(names, "MEDIA_SERVICE_API_KEY");
+          assert.notInclude(names, "LAR_SERVICE_API_KEY");
           assert.isTrue(names.every((name) => !name.includes("KEY") && !name.includes("SECRET")));
         }),
     );

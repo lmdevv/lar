@@ -47,7 +47,7 @@ const install = async (): Promise<Readonly<Record<string, string>>> => {
 
   homes.push(home);
 
-  return { XDG_CONFIG_HOME: home, HOME: home, MEDIA_CORE_SIGN_IN_URL: proxy?.url ?? "" };
+  return { XDG_CONFIG_HOME: home, HOME: home, LAR_CORE_SIGN_IN_URL: proxy?.url ?? "" };
 };
 
 const parse =
@@ -214,7 +214,7 @@ describe.skipIf(core === undefined)("the Lar CLI against the core", () => {
     proxy = await startOwnClientProxy(core?.signInUrl ?? "");
     owner = await install();
 
-    const info = await runCli(["auth", "server", "info"], { ...owner, MEDIA_CORE_URL: url });
+    const info = await runCli(["auth", "server", "info"], { ...owner, LAR_CORE_URL: url });
 
     if (!Info(info.stdout).hasOwner) await setUpOwner(`owner-${id}`);
 
@@ -303,7 +303,7 @@ describe.skipIf(core === undefined)("the Lar CLI against the core", () => {
       (mediaUrl) =>
         runCli(["movies", "stream", `Big Buck Bunny ${id}`, "--open"], {
           ...home,
-          MEDIA_SERVER_URL: mediaUrl,
+          LAR_SERVER_URL: mediaUrl,
           PATH: `${bin}:${process.env["PATH"] ?? ""}`,
         }),
     );
@@ -372,7 +372,7 @@ describe.skipIf(core === undefined)("the Lar CLI against the core", () => {
         (mediaUrl) =>
           runCli(["movies", "stream", `Sintel ${id}`, ...format], {
             ...home,
-            MEDIA_SERVER_URL: mediaUrl,
+            LAR_SERVER_URL: mediaUrl,
           }),
       );
 
@@ -479,7 +479,7 @@ describe.skipIf(core === undefined)("the Lar CLI against the core", () => {
 
     const created = await runCli(["admin", "users", "create", member], {
       ...owner,
-      MEDIA_ARG_PASSWORD: PASSWORD,
+      LAR_ARG_PASSWORD: PASSWORD,
     });
 
     expect(created.code, created.stderr).toBe(ExitCode.ok);
@@ -499,7 +499,7 @@ describe.skipIf(core === undefined)("the Lar CLI against the core", () => {
 
     await runCli(["admin", "users", "create", person], {
       ...owner,
-      MEDIA_ARG_PASSWORD: PASSWORD,
+      LAR_ARG_PASSWORD: PASSWORD,
     });
 
     const home = await install();
@@ -561,7 +561,7 @@ describe.skipIf(core === undefined)("the Lar CLI against the core", () => {
 
     const again = await runCli(["auth", "registry", "enroll", "--name", "laptop"], {
       ...home,
-      MEDIA_ARG_DEVICE: first.device,
+      LAR_ARG_DEVICE: first.device,
     });
 
     expect(again.code, again.stderr).toBe(ExitCode.ok);

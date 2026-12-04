@@ -547,8 +547,8 @@ let
         fi
         mv "$service_key_file.partial" "$service_key_file"
       fi
-      media_ticket_keys="$(media-core-convex env get MEDIA_TICKET_KEYS)"
-      [ -n "$media_ticket_keys" ] || { log "the core deployment has no MEDIA_TICKET_KEYS"; exit 1; }
+      media_ticket_keys="$(media-core-convex env get LAR_TICKET_KEYS)"
+      [ -n "$media_ticket_keys" ] || { log "the core deployment has no LAR_TICKET_KEYS"; exit 1; }
 
       # Guest links use guestUrl and no other address (ADR 0007).
       log "giving the core the guest address (${if cfg.guestUrl == null then "none" else cfg.guestUrl})"
@@ -558,8 +558,8 @@ let
       env_file=/run/media-server/media.env
       install -m 600 -o ${lib.escapeShellArg cfg.user} -g ${lib.escapeShellArg cfg.group} /dev/null "$env_file"
       {
-        printf 'MEDIA_SERVICE_API_KEY=%s\n' "$(cat "$service_key_file")"
-        printf 'MEDIA_TICKET_KEYS=%s\n' "$media_ticket_keys"
+        printf 'LAR_SERVICE_API_KEY=%s\n' "$(cat "$service_key_file")"
+        printf 'LAR_TICKET_KEYS=%s\n' "$media_ticket_keys"
         printf 'CONVEX_SELF_HOSTED_ADMIN_KEY=%s\n' "$admin_key"
         ${lib.optionalString (cfg.tmdbApiKeyFile != null) ''
           printf 'TMDB_API_KEY=%s\n' "$(cat ${lib.escapeShellArg cfg.tmdbApiKeyFile})"
@@ -1087,14 +1087,14 @@ in
       wantedBy = [ "multi-user.target" ];
       after = [ "network.target" ];
       environment = {
-        MEDIA_BIND = cfg.listenAddress;
-        MEDIA_PORT = toString cfg.port;
-        MEDIA_CORE_CONVEX = "127.0.0.1:${toString ports.coreConvex}";
-        MEDIA_SERVICE = "127.0.0.1:${toString ports.media}";
-        MEDIA_ACCOUNT_DIR = "${cfg.package}/lib/media/account";
-        MEDIA_MUSIC_DIR = "${cfg.package}/lib/media/music";
-        MEDIA_TRUSTED_PROXIES = lib.concatStringsSep " " cfg.trustedProxies;
-        MEDIA_GUEST_HOST = guestDoorHost;
+        LAR_BIND = cfg.listenAddress;
+        LAR_PORT = toString cfg.port;
+        LAR_CORE_CONVEX = "127.0.0.1:${toString ports.coreConvex}";
+        LAR_SERVICE = "127.0.0.1:${toString ports.media}";
+        LAR_ACCOUNT_DIR = "${cfg.package}/lib/media/account";
+        LAR_MUSIC_DIR = "${cfg.package}/lib/media/music";
+        LAR_TRUSTED_PROXIES = lib.concatStringsSep " " cfg.trustedProxies;
+        LAR_GUEST_HOST = guestDoorHost;
         HOME = "/run/media-proxy";
         XDG_CONFIG_HOME = "/run/media-proxy/config";
         XDG_DATA_HOME = "/run/media-proxy/data";
@@ -1191,7 +1191,7 @@ in
         NODE_ENV = "production";
         HOST = "127.0.0.1";
         PORT = toString ports.media;
-        MEDIA_BASE_URL = publicUrl;
+        LAR_BASE_URL = publicUrl;
         CONVEX_URL = coreConvexUrl;
         CONVEX_PUBLIC_URL = "${publicUrl}/convex";
         CONVEX_BACKEND_DIR = "${cfg.package}/lib/media/platform";
@@ -1227,7 +1227,7 @@ in
         FONTCONFIG_FILE = fontsConf;
       }
       // lib.optionalAttrs (cfg.guestUrl != null) {
-        MEDIA_GUEST_URL = cfg.guestUrl;
+        LAR_GUEST_URL = cfg.guestUrl;
       }
       // lib.optionalAttrs (cfg.otlpEndpoint != null) {
         OTEL_EXPORTER_OTLP_ENDPOINT = cfg.otlpEndpoint;

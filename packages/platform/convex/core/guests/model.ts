@@ -102,7 +102,7 @@ export const guestAccessDocument = v.object({
   enabled: v.boolean(),
   epoch: v.number(),
   /**
-   * The install's `MEDIA_GUEST_URL`, an origin such as `https://media.tail1234.ts.net`, which
+   * The install's `LAR_GUEST_URL`, an origin such as `https://media.tail1234.ts.net`, which
    * every start writes here (`access.ts`); null when the install has none.
    */
   address: v.union(v.string(), v.null()),

@@ -297,11 +297,11 @@ describe("CLI placement", () => {
     const named = (name: string) => placed.find((command) => command.name === name)?.args ?? [];
 
     expect(secretsOf(named("core.accounts.users.create"))).toEqual([
-      { field: "password", variable: "MEDIA_ARG_PASSWORD", stdin: true },
+      { field: "password", variable: "LAR_ARG_PASSWORD", stdin: true },
     ]);
     expect(secretsOf(named("core.accounts.me.changePassword"))).toEqual([
-      { field: "currentPassword", variable: "MEDIA_ARG_CURRENT_PASSWORD" },
-      { field: "newPassword", variable: "MEDIA_ARG_NEW_PASSWORD" },
+      { field: "currentPassword", variable: "LAR_ARG_CURRENT_PASSWORD" },
+      { field: "newPassword", variable: "LAR_ARG_NEW_PASSWORD" },
     ]);
     expect(
       placed.filter((command) => isPaginated(command.args)).map((command) => command.name),

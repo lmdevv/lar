@@ -7,7 +7,7 @@ import { Context, Duration, Effect, Layer, Ref, Schema } from "effect";
 import { Settled } from "../../core/core-jobs.ts";
 import * as CoreSession from "../../core/core-session.ts";
 import { makeFakeCore, reply } from "../../testing/fake-core.ts";
-import { MEDIA_TEST_TIMEOUT, runScoped } from "../testing/music-fixtures.ts";
+import { LAR_TEST_TIMEOUT, runScoped } from "../testing/music-fixtures.ts";
 import * as LrclibClient from "./lrclib-client.ts";
 import * as LyricsJob from "./lyrics-job.ts";
 import { catalogAnswer } from "./testing/lrclib-catalog.ts";
@@ -102,7 +102,7 @@ const runJob = (
     };
   });
 
-describe("LyricsJob", { timeout: MEDIA_TEST_TIMEOUT }, () => {
+describe("LyricsJob", { timeout: LAR_TEST_TIMEOUT }, () => {
   it("settles synced lyrics LRCLIB found, asking with the song's tags and the User-Agent", () =>
     runScoped(
       Effect.gen(function* () {

@@ -1,7 +1,7 @@
 /**
  * The sign-in boundary alone, for the development stack (`scripts/dev-stack.sh`): the media
  * service's own `SIGN_IN_PATH` route on `HOST`:`PORT`, relaying to the core at `CONVEX_URL` with
- * passes from `MEDIA_TICKET_KEYS`. The stack suites and the web clients' development servers sign
+ * passes from `LAR_TICKET_KEYS`. The stack suites and the web clients' development servers sign
  * in through it, so none of them needs the core's refusal turned off and none needs a running
  * media service.
  */
@@ -18,7 +18,7 @@ import * as SignInPasses from "./http/sign-in-passes.ts";
 const boundary = Layer.unwrap(
   Effect.gen(function* () {
     const coreUrl = yield* Config.NonEmptyString("CONVEX_URL");
-    const ticketKeys = yield* Config.Redacted("MEDIA_TICKET_KEYS");
+    const ticketKeys = yield* Config.Redacted("LAR_TICKET_KEYS");
     const port = yield* Config.Port("PORT");
     const host = yield* Config.NonEmptyString("HOST").pipe(Config.withDefault("127.0.0.1"));
 

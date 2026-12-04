@@ -32,15 +32,15 @@ Every start, as root, before the media service runs unprivileged (on NixOS, afte
    `core-manual-<timestamp>.zip` in the backup folder, owned by the service user.
 3. Deploy the core's bundled Convex functions (`packages/platform`).
 4. Configure the deployment with `packages/platform/scripts/configure.ts`: Convex Auth's JWT keys
-   and the ticket key ring, `MEDIA_TICKET_KEYS`. Existing values are kept, so this is safe to
-   repeat.
-5. Store the install's guest address, `MEDIA_GUEST_URL` (`guestUrl` on NixOS), in the core with
+   and the ticket key ring, `LAR_TICKET_KEYS`, which it first moves from its old name on an
+   install upgraded from 0.11 or earlier. Existing values are kept, so this is safe to repeat.
+5. Store the install's guest address, `LAR_GUEST_URL` (`guestUrl` on NixOS), in the core with
    `core/guests/access:setAddress`, or none. Clearing it turns guest links off (ADR 0007).
 6. On the first start, create the media service's service principal and issue its key into
    `core/secrets/media-service-key`, which only root can read. Later starts reuse the file. If
    the file is missing, the start issues a new key to the same principal, and that key's first
    sign-in retires the old one.
-7. Read `MEDIA_TICKET_KEYS` from the core deployment for the media service.
+7. Read `LAR_TICKET_KEYS` from the core deployment for the media service.
 8. Start the media service with its secrets in `media.env` there (mode 0600, owned by the
    service user). No secret is in the image, the Nix store, a command line, or the web clients.
 
@@ -74,7 +74,7 @@ On NixOS, run the same commands as root with `media-core-convex` (from the packa
 - After a new backup succeeds, archives older than `BACKUP_RETENTION_DAYS` (14) are deleted. The
   new archive is never deleted, and nothing is pruned after a failed backup.
 - Back up now: **Admin** → **Backups** in the account client, or `lar admin backups run`.
-- Deployment environment variables, Convex Auth's JWT keys and `MEDIA_TICKET_KEYS`, are not part
+- Deployment environment variables, Convex Auth's JWT keys and `LAR_TICKET_KEYS`, are not part
   of an export. A restore keeps the current ones, and the startup configuration fills in anything
   missing.
 
@@ -158,25 +158,44 @@ npm and standalone binaries on the tag's GitHub Release. Upgrade a CLI installed
 ad hoc signed binary until `xattr -d com.apple.quarantine`); the image and the Nix modules carry
 their own.
 
-| Track     | Compose `MEDIA_IMAGE`                                | NixOS flake input             |
+| Track     | Compose `LAR_IMAGE`                                  | NixOS flake input             |
 | --------- | ---------------------------------------------------- | ----------------------------- |
 | A release | `ghcr.io/lmdevv/media:latest`, `:0.11`, or `:0.11.1` | `github:lmdevv/media/v0.11.1` |
 | Edge      | `ghcr.io/lmdevv/media:main`                          | `github:lmdevv/media`         |
 
 ### Compose
 
-Keep the checkout and `MEDIA_IMAGE` on the same release, since `compose.yaml` passes the settings
+Keep the checkout and `LAR_IMAGE` on the same release, since `compose.yaml` passes the settings
 and volumes that release's image expects. The image carries the core's Convex backend itself. `:latest`
 follows the newest release whatever the checkout, so pin the version when you check out a tag.
 
 ```sh
-cd media && git fetch --tags && git checkout v0.11.1      # or `git pull` on main for the edge
+cd media && git fetch --tags && git checkout vX.Y.Z      # or `git pull` on main for the edge
 cd deploy/compose
-# .env: MEDIA_IMAGE=ghcr.io/lmdevv/media:0.11.1             # or :main for the edge
+# .env: LAR_IMAGE=ghcr.io/lmdevv/media:X.Y.Z             # or :main for the edge
 docker compose pull
 docker compose up -d
-docker compose logs -f media     # "upgrading the core from <previous> to 0.11.1; backing up to ... first"
+docker compose logs -f media     # "upgrading the core from <previous> to X.Y.Z; backing up to ... first"
 ```
+
+### From 0.11 or earlier
+
+Every setting whose name started with `MEDIA_` starts with `LAR_` in the releases after 0.11.
+Rename them once in `deploy/compose/.env`, before the first `docker compose up` of such a
+release:
+
+```sh
+sed -i 's/^MEDIA_/LAR_/' .env       # macOS: sed -i '' 's/^MEDIA_/LAR_/' .env
+```
+
+Until then, `docker compose pull` and `docker compose up` stop with
+`required variable SETTINGS_RENAMED_TO_LAR is missing a value`, and the running container keeps
+the old release. The first start of the new release moves the core's ticket key ring to its new
+name, so tickets issued before the upgrade, downloads' included, keep working.
+
+A NixOS install needs nothing: the module sets the settings itself. Rename a setting only where
+`extraEnvironment` or `environmentFile` sets one by its old name. CLI users rename the variables
+they export, such as `LAR_SERVER_URL`, `LAR_PROFILE`, `LAR_CORE_URL`, and `LAR_CORE_API_KEY`.
 
 ### NixOS
 
@@ -212,8 +231,10 @@ Convex backend upgrades ride along with Lar releases; never change its image on 
 ### Rolling back
 
 1. Go back to the previous version: `git checkout vX.Y.Z` and its image tag
-   (`MEDIA_IMAGE=ghcr.io/lmdevv/media:X.Y.Z`, then `docker compose up -d`), or
-   `nixos-rebuild switch --rollback`.
+   (`LAR_IMAGE=ghcr.io/lmdevv/media:X.Y.Z`, then `docker compose up -d`), or
+   `nixos-rebuild switch --rollback`. Back to 0.11 or earlier, rename the settings back first
+   (`sed -i 's/^LAR_/MEDIA_/' .env`); that release makes itself a new ticket key ring, so tickets
+   issued before the rollback stop working.
 2. If the older functions start, restore the `core-manual-…` archive the upgrade took (**Admin** →
    **Backups** in the account client). If they do not deploy over the newer data, restore without the
    media service (above) and start it again.
@@ -285,7 +306,7 @@ disallow tokens.
 ## Remote access
 
 The port listens on `127.0.0.1` by default. For use away from home, put the host on a Tailscale
-tailnet and set the bind address (`MEDIA_BIND` on Compose, `listenAddress` on NixOS) to the
+tailnet and set the bind address (`LAR_BIND` on Compose, `listenAddress` on NixOS) to the
 host's Tailscale address, or keep localhost and use `tailscale serve`. Do not expose the port to
 the internet. It speaks plain HTTP, and every browser and CLI that uses Lar must reach it.
 

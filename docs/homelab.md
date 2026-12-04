@@ -29,10 +29,10 @@ cp .env.example .env
 Edit `.env`:
 
 ```sh
-MEDIA_LIBRARY=/srv/media                 # host folder with your movies, shows, and music
-MEDIA_BASE_URL=http://nas.tailnet.ts.net:8080
-MEDIA_BIND=100.64.0.1                    # the host's Tailscale address (`tailscale ip -4`)
-PUID=1000                                 # a user that can read MEDIA_LIBRARY (`id -u you`)
+LAR_LIBRARY=/srv/media                 # host folder with your movies, shows, and music
+LAR_BASE_URL=http://nas.tailnet.ts.net:8080
+LAR_BIND=100.64.0.1                    # the host's Tailscale address (`tailscale ip -4`)
+PUID=1000                               # a user that can read LAR_LIBRARY (`id -u you`)
 PGID=1000
 # TMDB_API_KEY=...                        # optional: your own TMDB key instead of the built-in one
 ```
@@ -46,16 +46,16 @@ docker compose ps          # media turns (healthy)
 docker compose logs -f media
 ```
 
-Open `MEDIA_BASE_URL`, create the owner account (the first account is the owner), and add your
+Open `LAR_BASE_URL`, create the owner account (the first account is the owner), and add your
 libraries under Admin, Libraries. Each library has one kind: with `Movies/` and `Music/` in
-`MEDIA_LIBRARY`, add `/media/library/Movies` of kind Movies and `/media/library/Music` of kind
+`LAR_LIBRARY`, add `/media/library/Movies` of kind Movies and `/media/library/Music` of kind
 Music. More folders: add one read-only line per folder under the `media`
 service's `volumes:` (`- /mnt/nas/shows:/media/shows:ro`) and add `/media/shows` as a library
 of its kind.
-People sign in once at `MEDIA_BASE_URL`, and `MEDIA_BASE_URL/movies` and `MEDIA_BASE_URL/music`
+People sign in once at `LAR_BASE_URL`, and `LAR_BASE_URL/movies` and `LAR_BASE_URL/music`
 open with that sign-in.
 
-- **Image.** `MEDIA_IMAGE` defaults to `ghcr.io/lmdevv/media:latest`, the newest release. Best
+- **Image.** `LAR_IMAGE` defaults to `ghcr.io/lmdevv/media:latest`, the newest release. Best
   is the release your checkout is at (`git checkout vX.Y.Z` with `:X.Y.Z`), or `main` with
   `:main` to follow development, since `compose.yaml` passes the settings of its release.
   `docker compose build` builds the image from your checkout instead. Images exist for amd64 and
@@ -104,7 +104,7 @@ anything else, and `environmentFile` keeps secrets out of the Nix store. The fla
 
 ### Tailscale (recommended)
 
-Put the host on your tailnet and bind the port to its Tailscale address (`MEDIA_BIND` or
+Put the host on your tailnet and bind the port to its Tailscale address (`LAR_BIND` or
 `listenAddress`). Use the MagicDNS name in the public URL. Every device on the tailnet can
 reach it, and nothing else can. Traffic is encrypted by WireGuard; Lar itself speaks plain
 HTTP.
@@ -116,7 +116,7 @@ For HTTPS on the tailnet (needed by some browsers for features like casting), ke
 tailscale serve --bg --https=443 http://127.0.0.1:8080
 ```
 
-and set `MEDIA_BASE_URL=https://nas.tailnet.ts.net` (`publicUrl`). Trust that proxy too, as in
+and set `LAR_BASE_URL=https://nas.tailnet.ts.net` (`publicUrl`). Trust that proxy too, as in
 [Trusting a proxy in front](#trusting-a-proxy-in-front).
 
 ### Guest links over Tailscale Funnel
@@ -127,7 +127,7 @@ player, and the streams a link names. `/` sends a guest who leaves to the guest 
 path answers 404 there, and only guests sign in (ADR 0007). Anyone with a link plays it from any
 network, with no Tailscale of their own.
 
-The guest address needs a host name of its own, apart from the household's `MEDIA_BASE_URL`. For
+The guest address needs a host name of its own, apart from the household's `LAR_BASE_URL`. For
 example, the household reaches `https://media.tailnet.ts.net`, a Tailscale Service that only the
 tailnet reaches, and guests reach the host's own name, `https://nas.tailnet.ts.net`, through Funnel.
 
@@ -146,13 +146,13 @@ tailnet reaches, and guests reach the host's own name, `https://nas.tailnet.ts.n
    tailscale funnel --bg --https=443 http://127.0.0.1:8080
    ```
 
-3. Set the guest address to that name and restart Lar: `MEDIA_GUEST_URL=https://nas.tailnet.ts.net`
+3. Set the guest address to that name and restart Lar: `LAR_GUEST_URL=https://nas.tailnet.ts.net`
    in `.env` for Compose, or `guestUrl = "https://nas.tailnet.ts.net";` on NixOS. In the image it
    may not name `127.0.0.1`, where the health check and the CLI reach the container.
 
 4. Trust Funnel as a proxy, so each guest gets their own sign-in and request limits, as in
    [Trusting a proxy in front](#trusting-a-proxy-in-front): `trustedProxies = [ "127.0.0.1/32" ];`
-   on NixOS, `MEDIA_TRUSTED_PROXIES=172.16.0.0/12` for Compose.
+   on NixOS, `LAR_TRUSTED_PROXIES=172.16.0.0/12` for Compose.
 
 5. Turn guest links on in Admin, Guests, which shows the guest address. Links made from then on
    open at it.
@@ -179,7 +179,7 @@ movies.home.arpa {
 }
 ```
 
-Set `MEDIA_BASE_URL=https://movies.home.arpa`. Every browser and phone must trust
+Set `LAR_BASE_URL=https://movies.home.arpa`. Every browser and phone must trust
 Caddy's local root CA: copy `pki/authorities/local/root.crt` from Caddy's data folder (such as
 `/var/lib/caddy/.local/share/caddy` on NixOS) to each device and install it as a trusted root.
 `caddy trust` only installs it on the machine Caddy runs on. On NixOS,
@@ -193,7 +193,7 @@ proxies above, connects from one address for everyone, so name it as trusted and
 client from the `X-Forwarded-For` it sends:
 
 - **NixOS:** `trustedProxies = [ "127.0.0.1/32" ];` for a proxy on the same host.
-- **Compose:** `MEDIA_TRUSTED_PROXIES=172.16.0.0/12` in `.env`. Docker's port publishing makes a
+- **Compose:** `LAR_TRUSTED_PROXIES=172.16.0.0/12` in `.env`. Docker's port publishing makes a
   proxy on the host connect from the Docker bridge, not from `127.0.0.1`.
 
 The value is space-separated CIDRs, empty by default, which trusts no proxy. Trust only proxies
@@ -273,7 +273,7 @@ plus a few GB per stream.
 
 Every night at 03:00 UTC the media service exports the core's whole database, file storage
 included, into the backup folder and keeps `BACKUP_RETENTION_DAYS` (14) days. Each upgrade backs
-up first. Back up now with Admin → Backups at `MEDIA_BASE_URL`.
+up first. Back up now with Admin → Backups at `LAR_BASE_URL`.
 
 Copy the archives off the box with your usual tool (restic, borg, rsync) from the backup folder.
 They hold password hashes, so store them as carefully as the server. Restoring, including onto a
@@ -286,11 +286,11 @@ settings that release's image reads.
 
 ```sh
 cd media && git fetch --tags && git checkout v0.11.1
-# in deploy/compose/.env: MEDIA_IMAGE=ghcr.io/lmdevv/media:0.11.1
+# in deploy/compose/.env: LAR_IMAGE=ghcr.io/lmdevv/media:0.11.1
 cd deploy/compose && docker compose pull && docker compose up -d
 ```
 
-For the edge, `git pull` on `main` with `MEDIA_IMAGE=ghcr.io/lmdevv/media:main`.
+For the edge, `git pull` on `main` with `LAR_IMAGE=ghcr.io/lmdevv/media:main`.
 
 NixOS: `nix flake update media && nixos-rebuild switch` (or move the pinned tag). Both back up
 before the new version deploys its functions; `docs/operations.md` ("Upgrading") covers rolling

@@ -92,7 +92,7 @@ describe("GuestSettingsView", () => {
   it("keeps links off without a guest address, and says which setting gives one", () => {
     const unset: GuestStatus = { enabled: false, address: null, mayShare: false };
 
-    expect(textOf(settings(unset, false))).toContain("Set MEDIA_GUEST_URL to allow guest links.");
+    expect(textOf(settings(unset, false))).toContain("Set LAR_GUEST_URL to allow guest links.");
     expect(textOf(settings(unset, false))).not.toContain("Guest address");
     expect(disabledSwitch(settings(unset, false))).toBe(true);
   });

@@ -17,7 +17,7 @@ fi
 find "$data/convex" \( \! -user convex -o \! -group convex \) -exec chown -h convex:convex {} +
 install -d -m 700 -o convex -g convex "/run/convex-$domain"
 install -m 400 -o convex -g convex "$data/secrets/instance_secret" "/run/convex-$domain/instance_secret"
-public="${MEDIA_BASE_URL%/}"
+public="${LAR_BASE_URL%/}"
 export TMPDIR="$data/convex/tmp"
 # Plain text logs: `docker logs` is not a terminal. The backend stops on SIGINT, which drains
 # requests and shuts the database down cleanly (SIGTERM kills it at once); `down-signal` makes s6

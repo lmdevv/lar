@@ -190,7 +190,7 @@ and `ask`, so a session they are not in reads as none.
 ### Measured
 
 Two lane clients followed one session, each on its own WebSocket, for 5 minutes of seeks, pauses,
-and plays (`test/core/together/drift.test.ts` with `MEDIA_DRIFT_SECONDS=300`). One client's clock
+and plays (`test/core/together/drift.test.ts` with `LAR_DRIFT_SECONDS=300`). One client's clock
 ran 3.7 seconds ahead and 50 ppm fast, with up to 40 ms of extra delay on each reply. Both sampled
 the server's clock as movies' rooms do: a burst of 5 every 30 seconds, keeping the shortest round
 trip of the last 10. The positions they showed at the same instant differed by 4 ms at p95 and

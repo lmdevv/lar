@@ -14,12 +14,12 @@ import * as MediaTestServer from "../testing/media-test-server.ts";
 import { signTestToken } from "../testing/test-tokens.ts";
 
 const settings = {
-  enabled: process.env["MEDIA_TIMING"] === "1" && (await ffmpegAvailable()),
-  runsPerCase: Number(process.env["MEDIA_TIMING_RUNS"] ?? "5"),
-  keptSourcesFolder: process.env["MEDIA_TIMING_SOURCES"],
-  quickSync: process.env["MEDIA_TIMING_HARDWARE"] === "qsv",
-  casesNaming: process.env["MEDIA_TIMING_ONLY"] ?? "",
-  rowsJsonFile: process.env["MEDIA_TIMING_OUT"],
+  enabled: process.env["LAR_TIMING"] === "1" && (await ffmpegAvailable()),
+  runsPerCase: Number(process.env["LAR_TIMING_RUNS"] ?? "5"),
+  keptSourcesFolder: process.env["LAR_TIMING_SOURCES"],
+  quickSync: process.env["LAR_TIMING_HARDWARE"] === "qsv",
+  casesNaming: process.env["LAR_TIMING_ONLY"] ?? "",
+  rowsJsonFile: process.env["LAR_TIMING_OUT"],
 };
 
 const TIMING = LibraryId.make("timing");

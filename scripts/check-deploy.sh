@@ -59,7 +59,7 @@ for name in "${config_names[@]}"; do
 done
 
 # Settings the image reads outside the media service, such as Caddy's.
-image_settings=(MEDIA_TRUSTED_PROXIES)
+image_settings=(LAR_TRUSTED_PROXIES)
 for name in "${image_settings[@]}"; do
   grep -qE "^ +${name} = " nix/module.nix || fail "$name (the image's Caddy) is not set by nix/module.nix"
   grep -qF "{\$${name}}" deploy/image/rootfs/etc/caddy/Caddyfile || fail "$name is not read by the Caddyfile"

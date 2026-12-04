@@ -3,7 +3,7 @@
  * (ADR 0007). The core never sees a client address, so the server applies these in front of it;
  * the core keeps its own limits per person and per link. Each door is a token bucket: up to
  * `burst` calls at once, refilling at `perSecond`. An address is the client the server resolves
- * through `MEDIA_TRUSTED_PROXIES` (ADR 0027), so every client behind an untrusted proxy is one.
+ * through `LAR_TRUSTED_PROXIES` (ADR 0027), so every client behind an untrusted proxy is one.
  */
 export const addressBudgets = {
   /**

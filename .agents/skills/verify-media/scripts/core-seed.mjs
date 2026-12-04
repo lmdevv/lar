@@ -117,13 +117,13 @@ export const scanState = (libraries, jobs, want) => {
 
 /** The settings in the caller's shell that would point a CLI at another server or person. */
 export const FOREIGN_SETTINGS = [
-  "MEDIA_SERVER_URL",
-  "MEDIA_PROFILE",
-  "MEDIA_PASSWORD",
-  "MEDIA_CORE_URL",
-  "MEDIA_CORE_SIGN_IN_URL",
-  "MEDIA_CORE_API_KEY",
-  "MEDIA_CORE_ADMIN_KEY",
+  "LAR_SERVER_URL",
+  "LAR_PROFILE",
+  "LAR_PASSWORD",
+  "LAR_CORE_URL",
+  "LAR_CORE_SIGN_IN_URL",
+  "LAR_CORE_API_KEY",
+  "LAR_CORE_ADMIN_KEY",
 ];
 
 /** The environment for one person's CLI: their own config folder, and none of the caller's settings. */

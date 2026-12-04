@@ -10,7 +10,7 @@ import * as MusicArt from "./music-art.ts";
 import * as Files from "./music-files.ts";
 import { scanLibrary, type ScanProgress } from "./music-scan.ts";
 import {
-  MEDIA_TEST_TIMEOUT,
+  LAR_TEST_TIMEOUT,
   memoryCatalog,
   PNG,
   runScoped,
@@ -20,7 +20,7 @@ import {
   writeSong,
 } from "./testing/music-fixtures.ts";
 
-describe("MusicArt", { timeout: MEDIA_TEST_TIMEOUT }, () => {
+describe("MusicArt", { timeout: LAR_TEST_TIMEOUT }, () => {
   it("keeps a scan that reuses artwork out until a collection that found it unused ends", () =>
     runScoped(
       Effect.gen(function* () {

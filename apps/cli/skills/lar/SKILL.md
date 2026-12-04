@@ -46,18 +46,18 @@ No install holds a credential; sign in as each reference says.
   `{"event":"device_code","userCode","verificationUrl","expiresAt","approve"}` in JSON mode, then
   waits. Relay the code and URL to the user. Someone signed in elsewhere approves it at
   `verificationUrl`, or with the command in `approve`, adding `admin` to `--scopes` to let this device run `lar admin`.
-  `--username <name>` signs in with the password piped on stdin or in `MEDIA_PASSWORD`;
-  `--api-key` takes the key from stdin or `MEDIA_CORE_API_KEY`. The URL is the install's address
+  `--username <name>` signs in with the password piped on stdin or in `LAR_PASSWORD`;
+  `--api-key` takes the key from stdin or `LAR_CORE_API_KEY`. The URL is the install's address
   plus `/convex`, such as `http://nas.tailnet.ts.net:8080/convex`.
 - **One config.** Every command uses the one session in
   `$XDG_CONFIG_HOME/lar/sessions/<profile>.json` (mode 0600): the server's URL, the media
   server's when it is not that address without `/convex` (`--media-url`), and the session.
-  `--profile <name>` or `MEDIA_PROFILE` picks another file; `default` otherwise. `lar auth
+  `--profile <name>` or `LAR_PROFILE` picks another file; `default` otherwise. `lar auth
   logout` signs out and keeps the server.
-- **Agents and CI.** Set `MEDIA_CORE_URL` and `MEDIA_CORE_API_KEY` instead of signing in, so the
-  key never touches the disk. `MEDIA_SERVER_URL` names the media server when it is elsewhere.
+- **Agents and CI.** Set `LAR_CORE_URL` and `LAR_CORE_API_KEY` instead of signing in, so the
+  key never touches the disk. `LAR_SERVER_URL` names the media server when it is elsewhere.
 - **Where sign-ins go.** Every sign-in goes through the media server's sign-in route, which
-  limits sign-ins per address: 10 at once, then one every 5 seconds. Set `MEDIA_CORE_SIGN_IN_URL`
+  limits sign-ins per address: 10 at once, then one every 5 seconds. Set `LAR_CORE_SIGN_IN_URL`
   when it is not on the media server. A `rate_limited` answer says how long to wait.
 - **Names to words.** Each reference lists its commands with their `lar` lines. Admin
   commands are in `lar admin`, the rest of the core's in `lar auth`, movies in
@@ -67,16 +67,16 @@ No install holds a credential; sign in as each reference says.
   `lar call <name> --json '{...}'` runs any command by its name. IDs come from earlier results;
   never invent them.
 - **Passwords never go on the command line.** An argument named like `password` comes from
-  `MEDIA_ARG_<FIELD>` (`newPassword` is `MEDIA_ARG_NEW_PASSWORD`), or from stdin when it is the
+  `LAR_ARG_<FIELD>` (`newPassword` is `LAR_ARG_NEW_PASSWORD`), or from stdin when it is the
   command's only one. A flag or `--json` that carries one is refused.
 - **Lists come in pages.** `--limit <n>` (default 100) and `--cursor <continueCursor>` from the
   previous page, until `isDone`.
 - **Reset a password on the server host.** `lar admin reset-password [<username>]` sets a new
   password and ends that person's sessions, API keys, and links; with no username it resets the
   owner. It needs the core's admin key from the host: `--env-file <path>` with
-  `CONVEX_SELF_HOSTED_URL` and `CONVEX_SELF_HOSTED_ADMIN_KEY`, or `MEDIA_CORE_URL` and
-  `MEDIA_CORE_ADMIN_KEY`; in the image (`docker compose exec media lar ...`) it finds the key
-  itself. The new password comes from stdin or `MEDIA_ARG_PASSWORD`.
+  `CONVEX_SELF_HOSTED_URL` and `CONVEX_SELF_HOSTED_ADMIN_KEY`, or `LAR_CORE_URL` and
+  `LAR_CORE_ADMIN_KEY`; in the image (`docker compose exec media lar ...`) it finds the key
+  itself. The new password comes from stdin or `LAR_ARG_PASSWORD`.
 
 ```sh
 printf '%s' "$PASSWORD" | lar auth login --server http://nas.tailnet.ts.net:8080/convex --username ana

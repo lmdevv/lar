@@ -266,7 +266,7 @@ jobs:
         run: docker pull jellyfin/jellyfin:12.2@sha256:357724bf0ae27a672c7cbaa899db2d9abeb13dbd8657ccce750258a4c059d037
       - run: ${{ matrix.run }}
         env:
-          MEDIA_JELLYFIN_DOCKER: "1"
+          LAR_JELLYFIN_DOCKER: "1"
       - if: always()
         run: scripts/dev-stack.sh destroy
 
@@ -299,7 +299,7 @@ jobs:
       - run: pnpm --filter @lar-media/web-movies exec playwright test
         env:
           E2E_GROUP: ${{ matrix.group }}
-          MEDIA_JELLYFIN_DOCKER: "1"
+          LAR_JELLYFIN_DOCKER: "1"
       - name: Time per suite
         if: always() && hashFiles('apps/web/movies/playwright-report/results.json') != ''
         run: |

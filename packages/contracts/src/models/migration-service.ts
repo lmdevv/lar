@@ -7,7 +7,7 @@ import { ImportPhase, PathMapping, PlannedLibraryAccess } from "./migration";
 
 /**
  * Source credentials sealed by the media service with AES-256-GCM under a key derived from its
- * `MEDIA_SERVICE_API_KEY`. Convex stores only the key's hash, so neither Convex nor a backup can
+ * `LAR_SERVICE_API_KEY`. Convex stores only the key's hash, so neither Convex nor a backup can
  * open them. Base64url fields.
  */
 export const SealedCredentials = Schema.Struct({

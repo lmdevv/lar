@@ -21,8 +21,8 @@ Lar on this machine, at `http://localhost:8080`. It needs Docker 28 or later wit
 2. **Point it at your library.**
 
    ```dotenv title=".env"
-   MEDIA_LIBRARY=/srv/media    # the folder with your movies, shows, and music
-   PUID=1000                   # a user that can read it (`id -u`)
+   LAR_LIBRARY=/srv/media    # the folder with your movies, shows, and music
+   PUID=1000                 # a user that can read it (`id -u`)
    PGID=1000
    ```
 
@@ -52,7 +52,7 @@ Lar on this machine, at `http://localhost:8080`. It needs Docker 28 or later wit
 ## No media yet
 
 The demo library holds Creative Commons films, shows, and music, about 7.5 GB, pulled once.
-Leave `MEDIA_LIBRARY` empty and start Lar with it:
+Leave `LAR_LIBRARY` empty and start Lar with it:
 
 ```sh
 docker compose -f compose.yaml -f compose.demo.yaml up -d

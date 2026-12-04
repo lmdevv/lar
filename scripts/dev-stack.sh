@@ -15,8 +15,8 @@
 #
 # `up` writes TMDB=off to the media service's .env.local so the stack suites stay offline.
 #
-# The stack name defaults to the worktree directory name; override with MEDIA_STACK. Ports derive
-# from the name so worktrees do not collide; override the base with MEDIA_PORT_BASE.
+# The stack name defaults to the worktree directory name; override with LAR_STACK. Ports derive
+# from the name so worktrees do not collide; override the base with LAR_PORT_BASE.
 #   base      media service
 #   base + 1  movies web dev server (apps/web/movies at /movies/; every other path goes to base + 4)
 #   base + 2  core Convex API
@@ -29,11 +29,11 @@ set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 image="${CONVEX_BACKEND_IMAGE:-$(<"${root}/deploy/convex-backend.image")}"
 
-raw_name="${MEDIA_STACK:-$(basename "$root")}"
+raw_name="${LAR_STACK:-$(basename "$root")}"
 name="$(printf '%s' "$raw_name" | tr '[:upper:]' '[:lower:]' | tr -c 'a-z0-9-' '-' | sed 's/-*$//')"
 
-if [[ -n "${MEDIA_PORT_BASE:-}" ]]; then
-  base="$MEDIA_PORT_BASE"
+if [[ -n "${LAR_PORT_BASE:-}" ]]; then
+  base="$LAR_PORT_BASE"
 else
   slot=$(($(printf '%s' "$name" | cksum | cut -d' ' -f1) % 40))
   base=$((13200 + slot * 10))
@@ -52,7 +52,7 @@ state_dir="${XDG_STATE_HOME:-$HOME/.local/state}/media-dev/${name}"
 data_dir="${state_dir}/data"
 transcode_dir="${TMPDIR:-/tmp}/media-dev-${name}/transcode"
 backup_dir="${state_dir}/backups"
-library_roots="${MEDIA_LIBRARY_ROOTS:-${state_dir}/library}"
+library_roots="${LAR_LIBRARY_ROOTS:-${state_dir}/library}"
 
 print_env() {
   cat <<EOF
@@ -151,7 +151,7 @@ sign_in_url="http://127.0.0.1:${boundary_port}/api/auth/sign-in"
 cat >"${root}/packages/platform/.env.local" <<ENV
 CONVEX_SELF_HOSTED_URL=http://127.0.0.1:${core_port}
 CONVEX_SELF_HOSTED_ADMIN_KEY=${core_admin_key}
-MEDIA_SIGN_IN_URL=${sign_in_url}
+LAR_SIGN_IN_URL=${sign_in_url}
 ENV
 
 cat >"${root}/apps/web/account/.env.local" <<ENV
@@ -217,7 +217,7 @@ if [[ ! -s "$service_key_file" ]]; then
   )
   mv "${service_key_file}.partial" "$service_key_file"
 fi
-media_ticket_keys="$(pnpm exec convex env get MEDIA_TICKET_KEYS)"
+media_ticket_keys="$(pnpm exec convex env get LAR_TICKET_KEYS)"
 
 # The sign-in boundary, built from this checkout and run alone on the host's network, so it reaches
 # the core on loopback. Its settings, the ticket keys among them, go through a file, never argv.
@@ -227,7 +227,7 @@ boundary_env="${state_dir}/boundary.env"
   umask 077
   cat >"$boundary_env" <<ENV
 CONVEX_URL=http://127.0.0.1:${core_port}
-MEDIA_TICKET_KEYS=${media_ticket_keys}
+LAR_TICKET_KEYS=${media_ticket_keys}
 HOST=127.0.0.1
 PORT=${boundary_port}
 ENV
@@ -258,11 +258,11 @@ fi
   cat >"${root}/apps/media/.env.local" <<ENV
 CONVEX_URL=http://127.0.0.1:${core_port}
 CONVEX_PUBLIC_URL=http://127.0.0.1:${core_port}
-MEDIA_SERVICE_API_KEY=$(<"$service_key_file")
-MEDIA_TICKET_KEYS=${media_ticket_keys}
+LAR_SERVICE_API_KEY=$(<"$service_key_file")
+LAR_TICKET_KEYS=${media_ticket_keys}
 CONVEX_SELF_HOSTED_ADMIN_KEY=${core_admin_key}
 CONVEX_BACKEND_DIR=${root}/packages/platform
-MEDIA_BASE_URL=http://127.0.0.1:${media_port}
+LAR_BASE_URL=http://127.0.0.1:${media_port}
 PORT=${media_port}
 DATA_DIR=${data_dir}
 TRANSCODE_DIR=${transcode_dir}

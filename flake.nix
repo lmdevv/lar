@@ -277,8 +277,8 @@
                 }).config;
               summary = config: {
                 cli = builtins.any (package: package.pname or "" == "lar-cli") config.environment.systemPackages;
-                convexUrl = config.environment.sessionVariables.MEDIA_CORE_URL or null;
-                mediaUrl = config.environment.sessionVariables.MEDIA_SERVER_URL or null;
+                convexUrl = config.environment.sessionVariables.LAR_CORE_URL or null;
+                mediaUrl = config.environment.sessionVariables.LAR_SERVER_URL or null;
                 server = config.systemd.services ? media-server;
               };
               serverSettings.services.media = {
@@ -387,8 +387,8 @@
                 configured = {
                   cli = true;
                   sessionVariables = {
-                    MEDIA_CORE_URL = "http://nas:3210";
-                    MEDIA_SERVER_URL = "http://nas:8080";
+                    LAR_CORE_URL = "http://nas:3210";
+                    LAR_SERVER_URL = "http://nas:8080";
                   };
                 };
                 packageOnly = {

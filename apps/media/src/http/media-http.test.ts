@@ -1720,7 +1720,7 @@ describe.skipIf(!hasFfmpeg)("media service over HTTP", () => {
   layer(
     MediaTestServer.layer({
       CONVEX_PUBLIC_URL: "https://media.example.com/convex",
-      MEDIA_BASE_URL: "https://media.example.com",
+      LAR_BASE_URL: "https://media.example.com",
       WEB_DIST_DIR: "/nonexistent/web",
     }),
     { excludeTestServices: true, timeout: "120 seconds" },
