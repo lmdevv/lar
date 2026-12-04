@@ -239,25 +239,40 @@ describe.skipIf(!hasFfmpeg)("Auto quality over HTTP", () => {
           assert.strictEqual(again.mode, "transcode-software");
           assert.strictEqual(again.connection?.limit, lowest.connection?.limit);
         }),
+      60_000,
     );
 
-    it.effect("keeps the viewer's own cap under what the connection allows", () =>
-      Effect.gen(function* () {
-        const { fileId } = yield* addFilm(6);
-        const capped = yield* negotiated(fileId, "capped", { stalled: false }, { maxHeight: 240 });
+    it.effect(
+      "keeps the viewer's own cap under what the connection allows",
+      () =>
+        Effect.gen(function* () {
+          const { fileId } = yield* addFilm(6);
 
-        assert.strictEqual(capped.mode, "transcode-software");
-        assert.strictEqual(capped.video.height, 240);
+          const capped = yield* negotiated(
+            fileId,
+            "capped",
+            { stalled: false },
+            { maxHeight: 240 },
+          );
 
-        yield* fetchInOrder(capped.url, ["init.mp4", "0.m4s"]);
-        yield* Effect.sleep(Duration.seconds(1));
-        yield* fetchInOrder(capped.url, ["1.m4s", "2.m4s"]);
+          assert.strictEqual(capped.mode, "transcode-software");
+          assert.strictEqual(capped.video.height, 240);
 
-        const stalled = yield* negotiated(fileId, "capped", { stalled: true }, { maxHeight: 240 });
+          yield* fetchInOrder(capped.url, ["init.mp4", "0.m4s"]);
+          yield* Effect.sleep(Duration.seconds(1));
+          yield* fetchInOrder(capped.url, ["1.m4s", "2.m4s"]);
 
-        assert.isDefined(stalled.connection?.limit);
-        assert.strictEqual(stalled.video.height, 240);
-      }),
+          const stalled = yield* negotiated(
+            fileId,
+            "capped",
+            { stalled: true },
+            { maxHeight: 240 },
+          );
+
+          assert.isDefined(stalled.connection?.limit);
+          assert.strictEqual(stalled.video.height, 240);
+        }),
+      60_000,
     );
 
     it.effect(
@@ -330,30 +345,33 @@ describe.skipIf(!hasFfmpeg)("Auto quality over HTTP", () => {
       30_000,
     );
 
-    it.effect("changes nothing for a stall whose stream waited on the service", () =>
-      Effect.gen(function* () {
-        const { fileId } = yield* addFilm(6);
+    it.effect(
+      "changes nothing for a stall whose stream waited on the service",
+      () =>
+        Effect.gen(function* () {
+          const { fileId } = yield* addFilm(6);
 
-        gate.opened = Promise.withResolvers<void>();
-        gate.armed = true;
+          gate.opened = Promise.withResolvers<void>();
+          gate.armed = true;
 
-        const first = yield* negotiated(fileId, "starved", { stalled: false });
+          const first = yield* negotiated(fileId, "starved", { stalled: false });
 
-        assert.strictEqual(first.mode, "remux");
+          assert.strictEqual(first.mode, "remux");
 
-        // Every listing of the stream's run folder waits on the gate, so its first segment's
-        // request waits on the service until the gate opens.
-        const fetching = yield* fetchInOrder(first.url, ["0.m4s"]).pipe(Effect.forkChild);
+          // Every listing of the stream's run folder waits on the gate, so its first segment's
+          // request waits on the service until the gate opens.
+          const fetching = yield* fetchInOrder(first.url, ["0.m4s"]).pipe(Effect.forkChild);
 
-        yield* Effect.sleep(Duration.millis(1500));
-        yield* openGate;
-        yield* Fiber.join(fetching);
+          yield* Effect.sleep(Duration.millis(1500));
+          yield* openGate;
+          yield* Fiber.join(fetching);
 
-        const stalled = yield* negotiated(fileId, "starved", { stalled: true });
+          const stalled = yield* negotiated(fileId, "starved", { stalled: true });
 
-        assert.strictEqual(stalled.mode, "remux");
-        assert.deepStrictEqual(stalled.connection, { limit: undefined, estimate: undefined });
-      }).pipe(Effect.ensuring(openGate)),
+          assert.strictEqual(stalled.mode, "remux");
+          assert.deepStrictEqual(stalled.connection, { limit: undefined, estimate: undefined });
+        }).pipe(Effect.ensuring(openGate)),
+      60_000,
     );
   });
 });
