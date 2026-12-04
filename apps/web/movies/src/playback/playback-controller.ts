@@ -1121,6 +1121,7 @@ export class PlaybackController {
     return {
       quality: Option.fromNullishOr(qualityCap(this.#snapshot.quality)),
       burnInSubtitle: Option.fromNullishOr(this.#burnIn),
+      connection: Option.none(),
     };
   }
 

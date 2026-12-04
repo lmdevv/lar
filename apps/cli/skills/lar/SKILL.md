@@ -90,15 +90,29 @@ printf '%s' "$NEW" | lar admin reset-password ana
 
 - **Play in mpv or VLC.** `lar movies stream <title> [--episode-id <id>] [--version
   <name|number>] [--from <seconds|h:mm:ss>] [--max-height <lines>] [--burn-subtitle <track>]
-  [--client <desktop|hdr|sdr|hevc-hdr|h264>] [--open]` starts a title by its ID or the best name
-  match (a show plays its next episode) and prints `.url`; `--open` launches mpv. `--version`
-  takes a name or a number from `lar movies titles versions`. `--burn-subtitle` draws a track
-  from `.subtitles` (such as `e3`) into the video, a styled ASS track with its fonts or a picture
-  subtitle, so the stream transcodes. `--client` streams as another device: `hdr` (a phone on an
-  HDR screen), `sdr` (the same on an SDR screen), `hevc-hdr` (plays only HEVC, on an HDR screen),
-  or `h264` (a browser); a stream that must encode keeps the source's HDR10 or HLG only for `hdr`
-  and `hevc-hdr`, and the encode stage of one that could not says why (`.transcode.stages[].insteadOf`, the HDR
-  encode it stands in for).
+  [--client <desktop|hdr|sdr|hevc-hdr|h264>] [--auto] [--open]` starts a title by its ID or the
+  best name match (a show plays its next episode) and prints `.url`; `--open` launches mpv.
+  `--version` takes a name or a number from `lar movies titles versions`. `--burn-subtitle` draws
+  a track from `.subtitles` (such as `e3`) into the video, a styled ASS track with its fonts or a
+  picture subtitle, so the stream transcodes. `--client` streams as another device: `hdr` (a phone
+  on an HDR screen), `sdr` (the same on an SDR screen), `hevc-hdr` (plays only HEVC, on an HDR
+  screen), or `h264` (a browser); a stream that must encode keeps the source's HDR10 or HLG only
+  for `hdr` and `hevc-hdr`, and the encode stage of one that could not says why
+  (`.transcode.stages[].insteadOf`, the HDR encode it stands in for). `--auto` streams as a player
+  on Auto, which the server fits to what the playback session learned of its connection, and
+  `.connection` states the fit: `limit`, what the answer was planned within in bits per second
+  (the lowest quality, 480 lines at 1 Mb/s, may ask more), and `estimate`, the speed the latest
+  stall's segment requests showed, an upper bound when no segment had finished.
+- **Ask again as a stalled player.** `lar movies stream --stalled <url> [--from <seconds>]
+  [--max-height <lines>] [--burn-subtitle <track>] [--client <...>]` takes a `.url` the command
+  printed, with no title, and asks again in that playback session as a player on Auto that stood
+  still on it, whether or not that stream began with `--auto`. The server lowers the session's
+  limit, to 0.6 of what the stalled stream asked and 0.7 of the speed its segment requests showed,
+  and answers within it; the limit never rises in the session. A stall whose latest request waited
+  on the encoder, or a stream with no segment request, changes nothing. Nothing of the first
+  request carries over: repeat `--max-height`, `--client`, and `--burn-subtitle`. Stop a stream you
+  no longer play: `POST <origin>/api/playback/stop` with `{"token": <ticket>, "streamId":
+  <.streamId>}`.
 - **Why playback stalled.** `lar diagnostics sessions [--since 2d]` lists recent playback
   sessions; `lar diagnostics playback <session-id>` prints one's timeline. `lar logs [--since
   15m] [--level warn] [--grep <text>] [--follow]` reads the media server's retained log (admins

@@ -1,6 +1,7 @@
 import { CAST_ROUTES, ReceiverRequest, ReceiverResponse } from "@lar-media/contracts/cast";
 import {
   type ClientCapabilities,
+  type ConnectionReport,
   MEDIA_ROUTES,
   NegotiateRequest,
   type PlaybackQuality,
@@ -28,19 +29,26 @@ import type { PlaybackCallError } from "./media-http";
 import { baseUrl, encodeJson, mediaUrl, requestPlayback } from "./media-http";
 
 /**
- * What a viewer chose about the stream besides its position and audio: a quality cap, and a
- * picture subtitle (PGS, VobSub) to burn into the video, by its subtitle track ID. Choosing one
- * the stream does not have yet means negotiating again.
+ * What a viewer chose about the stream besides its position and audio: a quality cap, a picture
+ * subtitle (PGS, VobSub) to burn into the video, by its subtitle track ID, and on Auto, what the
+ * request reports of the stream it replaces. Choosing one the stream does not have yet means
+ * negotiating again.
  */
 export interface StreamChoices {
   readonly quality: Option.Option<PlaybackQuality>;
   readonly burnInSubtitle: Option.Option<string>;
+  /**
+   * Present on Auto, so the media service fits the stream to the playback session's connection;
+   * `stalled` when the stream this request replaces stood still for want of data.
+   */
+  readonly connection: Option.Option<ConnectionReport>;
 }
 
-/** No cap and no burned-in subtitle. */
+/** No cap, no burned-in subtitle, and not on Auto. */
 export const defaultStreamChoices: StreamChoices = {
   quality: Option.none(),
   burnInSubtitle: Option.none(),
+  connection: Option.none(),
 };
 
 /** A playing session on this device. */
@@ -52,9 +60,10 @@ export interface Playback {
 /**
  * Asks the media service for a stream of a started session's file at `startAtMs`, with the audio
  * track `audioStreamIndex` (an ffmpeg stream index) or the file's default track, within `choices`.
+ * `started` needs only the media service's base URL and the start's ticket.
  */
 export const negotiate = Effect.fn("Playback.negotiate")(function* (
-  started: StartedPlayback,
+  started: Pick<StartedPlayback, "mediaBaseUrl" | "token">,
   capabilities: ClientCapabilities,
   startAtMs: Milliseconds,
   audioStreamIndex: Option.Option<number>,
@@ -81,6 +90,10 @@ export const negotiate = Effect.fn("Playback.negotiate")(function* (
           ...Option.match(choices.burnInSubtitle, {
             onNone: () => ({}),
             onSome: (burnInSubtitle) => ({ burnInSubtitle }),
+          }),
+          ...Option.match(choices.connection, {
+            onNone: () => ({}),
+            onSome: (connection) => ({ connection }),
           }),
         }),
       ),

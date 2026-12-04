@@ -155,6 +155,58 @@ describe("the lar command", () => {
     expect(client.stderr).toContain("--client expects desktop, hdr, sdr, hevc-hdr, or h264");
   });
 
+  it("asks again for a printed stream as a stalled player on Auto, with no title or sign-in", async () => {
+    const requests: Array<{ readonly url: string | undefined; readonly body: unknown }> = [];
+
+    const answer = {
+      mode: "transcode-software",
+      url: "http://media.test/media/hls/BBBBBBBBBBBBBBBBBBBBBB/1/index.m3u8?ticket=ticket-1",
+      streamId: "BBBBBBBBBBBBBBBBBBBBBB",
+      generation: 1,
+      startSeconds: 42,
+      durationSeconds: 600,
+      video: { codec: "h264", width: 1280, height: 720, dynamicRange: "sdr" },
+      subtitles: [],
+      expiresAt: Date.now() + 3_600_000,
+      connection: { limit: 7_840_000, estimate: 11_200_000 },
+    };
+
+    await withMediaService(
+      (request, response) => {
+        let body = "";
+
+        request.on("data", (chunk: Buffer) => {
+          body += chunk.toString();
+        });
+        request.on("end", () => {
+          requests.push({ url: request.url, body: JSON.parse(body) });
+          response.writeHead(200, { "content-type": "application/json" });
+          response.end(JSON.stringify(answer));
+        });
+      },
+      async (url) => {
+        const stream = `${url}/media/hls/AAAAAAAAAAAAAAAAAAAAAA/1/index.m3u8?ticket=ticket-1`;
+        const run = await lar("movies", "stream", "--stalled", stream, "--from", "42", "--human");
+
+        expect(run.code, run.stderr).toBe(ExitCode.ok);
+        expect(requests).toMatchObject([
+          {
+            url: "/api/playback/negotiate",
+            body: { token: "ticket-1", startSeconds: 42, connection: { stalled: true } },
+          },
+        ]);
+        expect(run.stdout).toContain("(transcode-software, H.264, from 0:42)");
+        expect(run.stdout).toContain("connection: within 7.8 Mb/s, estimated 11.2 Mb/s");
+        expect(run.stdout).toContain(answer.url);
+      },
+    );
+
+    const unusable = await lar("movies", "stream", "--stalled", "not a url");
+
+    expect(unusable.code).toBe(ExitCode.usage);
+    expect(unusable.stderr).toContain("--stalled expects a stream URL");
+  });
+
   it("asks to sign in with lar auth login before calling the server", async () => {
     const runs = await Promise.all([
       lar("movies", "titles", "list"),

@@ -12,7 +12,7 @@ import { Schema } from "effect";
 
 import { PlaybackSessionId } from "./ids";
 import { PlaybackMode } from "./models/playback";
-import { EpochMillis } from "./units";
+import { BitsPerSecond, EpochMillis } from "./units";
 
 /** Paths of the playback API, relative to the media service's base URL. */
 export const MEDIA_ROUTES = {
@@ -191,6 +191,26 @@ export const PlaybackQuality = Schema.Struct({
 /** The most a viewer wants to receive. */
 export interface PlaybackQuality extends Schema.Schema.Type<typeof PlaybackQuality> {}
 
+/**
+ * What a request on Auto says of the stream it replaces. Its presence in a negotiation means the
+ * viewer chose Auto, so the service may send less than the best the client plays, to fit what the
+ * playback session has learned of its connection.
+ */
+export const ConnectionReport = Schema.Struct({
+  /**
+   * The stream this request replaces stood still for want of data. The service then lowers the
+   * playback session's limit from that stream: what it asked of the connection, and the speed its
+   * segment requests showed. It changes nothing when that stream's latest request stood still on
+   * the service, such as an encoder running late, or when the player asked it for no segment. False
+   * for a first request, and for one that replaces a stream for any other reason: a seek, another
+   * audio track, a renewed ticket.
+   */
+  stalled: Schema.Boolean,
+});
+
+/** What a request on Auto says of the stream it replaces. */
+export interface ConnectionReport extends Schema.Schema.Type<typeof ConnectionReport> {}
+
 /** A negotiation request. */
 export const NegotiateRequest = Schema.Struct({
   /** The playback token Convex issued for this file and device session. */
@@ -208,6 +228,13 @@ export const NegotiateRequest = Schema.Struct({
    * and fonts, plain text in the service's default style.
    */
   burnInSubtitle: Schema.optional(Schema.String),
+  /**
+   * Present when the viewer chose Auto: the service fits the stream to the playback session's
+   * connection, never above `quality` when that is sent too. Absent, as for Original or a chosen
+   * quality, the service sends the best the client plays within `quality` and never looks at the
+   * connection.
+   */
+  connection: Schema.optional(ConnectionReport),
 });
 
 /** A negotiation request. */
@@ -369,6 +396,34 @@ export const TranscodeSummary = Schema.Struct({
 /** Where an HLS generation's video is made. */
 export interface TranscodeSummary extends Schema.Schema.Type<typeof TranscodeSummary> {}
 
+/**
+ * How an answer on Auto fits the playback session's connection. A session learns only from its
+ * own stalls, and its limit never rises; a new playback session starts with nothing learned.
+ */
+export const ConnectionFit = Schema.Struct({
+  /**
+   * The limit the answer was planned within: the lowest, over the session's stalls, of what the
+   * stalled stream asked of the connection times 0.6 and the speed its requests showed times 0.7.
+   * The answer's peak, as the service reckons it, stays under it, except at the lowest quality
+   * (480 lines at 1 Mb/s), which may ask more. Absent while nothing is learned, when the service
+   * sends the best the client plays.
+   */
+  limit: Schema.optional(BitsPerSecond),
+  /**
+   * The connection's speed as the segment requests of the latest stream that stood still in this
+   * session and showed one give it. A player that stood still asks for the next segment as soon as
+   * it has the last, so a finished segment over the time to the next request is the rate it came
+   * at. The speed is never above what the segment still arriving at the stall allows, and with no
+   * finished segment it is only that: the most the connection carried, not a measurement. A stall
+   * whose requests show too little, or show segments fetched in parallel, leaves the speed of the
+   * stall before it; absent until a stall in the session shows one.
+   */
+  estimate: Schema.optional(BitsPerSecond),
+});
+
+/** How an answer on Auto fits the playback session's connection. */
+export interface ConnectionFit extends Schema.Schema.Type<typeof ConnectionFit> {}
+
 /** The negotiated playback. */
 export const NegotiateResponse = Schema.Struct({
   mode: PlaybackMode,
@@ -394,6 +449,8 @@ export const NegotiateResponse = Schema.Struct({
   burnedInSubtitle: Schema.optional(Schema.String),
   /** Token expiry in milliseconds since the epoch; renew the token and renegotiate before it. */
   expiresAt: Schema.Finite,
+  /** Present when the request was on Auto (`connection`): how the stream fits the connection. */
+  connection: Schema.optional(ConnectionFit),
 });
 
 /** The negotiated playback. */

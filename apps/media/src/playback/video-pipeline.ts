@@ -439,16 +439,18 @@ const SDR_BITRATES: ReadonlyArray<readonly [number, number]> = [
 ];
 
 /**
- * The bitrate of an encode `height` pixels tall to `codec`, within `maxBitrate`: H.264's table
- * scaled by the codec's share.
+ * The bitrate the encoder's table gives an encode `height` pixels tall to `codec`, before any cap:
+ * H.264's table scaled by the codec's share. A picture of 1080 lines takes 8 Mb/s in H.264, 720
+ * lines 4 Mb/s, and 480 lines or fewer 2 Mb/s.
  */
-const outputBitrate = (height: number, codec: OutputCodec, maxBitrate: number): number =>
-  Math.min(
-    Math.round(
-      (SDR_BITRATES.find(([above]) => height > above)?.[1] ?? 2_000_000) * BITRATE_SHARE[codec],
-    ),
-    maxBitrate,
+export const tableBitrate = (height: number, codec: OutputCodec): number =>
+  Math.round(
+    (SDR_BITRATES.find(([above]) => height > above)?.[1] ?? 2_000_000) * BITRATE_SHARE[codec],
   );
+
+/** The bitrate of an encode `height` pixels tall to `codec`, within `maxBitrate`. */
+const outputBitrate = (height: number, codec: OutputCodec, maxBitrate: number): number =>
+  Math.min(tableBitrate(height, codec), maxBitrate);
 
 /** The source's size scaled down, never up, to fit `bounds`, in even dimensions. */
 const fit = (source: Size, bounds: Size): Size => {

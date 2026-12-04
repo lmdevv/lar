@@ -366,6 +366,36 @@ Old movies' Convex project, its SDK client, and its command registry were delete
 - A client may send a quality cap (`maxHeight`, `maxBitrate` in bits per second). A source above
   it is encoded down to the cap; one within it plays as before, and so does one the host cannot
   encode (HDR without tone mapping), rather than not at all.
+- A request on Auto sends `connection`, with `stalled` true when the stream it replaces stood
+  still for want of data; Original and a chosen quality send none and get the best the client
+  plays within any cap, as before. A stream's demand is what it asks of the link at its peak: an
+  encode's bitrate times 1.5 plus its audio (what an HDR encode's playlist states), and a copy's or
+  direct play's file average times 1.5. Per playback session the service keeps a limit that only
+  falls: each stall lowers it to 0.6 of the stalled stream's demand, and to 0.7 of the speed that
+  stream's segment requests show, whichever is lower. A starved player asks for the next segment
+  as soon as it has the last, so a finished segment's bytes over the time from its answer to the
+  next request is the rate it came at, read where no proxy buffer distorts it; one such gap of
+  1 MB is enough. The segment still arriving at the stall caps the speed: the player had not
+  received its bytes in the time since its answer began, so with no finished segment the speed is
+  only that upper bound. Only the run of consecutive segments of one generation that ends at the
+  latest request counts, and a seek starts the stream's log over. A request that arrives before
+  the service finished writing the one before it means the player fetches in parallel: then no
+  speed is read, and the demand alone lowers the limit. The service's write ends no later than
+  the client's last byte, so this misses parallel requests a proxy's buffers hide, never invents
+  them; AVPlayer and hls.js fetch one segment at a time. A link that slows while a large segment
+  is still arriving shows only in that segment's upper bound, which is loose for a large segment,
+  so the answer can still ask more than the link then carries; the stall after it reads the new
+  speed from the encode's smaller segments. The service's send timing is never the
+  speed: on the image, a 13 MB segment a client fetched in 21 s logged a one-second write. A
+  negotiation on Auto stays under the limit: a bitrate whose peak, with the audio, fits, and the
+  tallest of 2160, 1440, 1080, 720, and 480 lines whose table bitrate for the client's first
+  encode codec is at most a third more than that bitrate, never below 480 lines at 1 Mb/s, which
+  may ask more than the limit; the viewer's own cap still binds. A stall changes nothing when its
+  latest request waited at least 1 s on the service and still waits, ended without its part, or
+  waited longer than it has spent arriving since, and when its stream got no segment request. A
+  new playback session starts with nothing learned, and the service forgets a session a day after
+  its last negotiation on Auto, or sooner past 1000 sessions. The answer states the limit and the
+  speed (`connection`), and `lar movies stream --auto` prints them.
 
 ## Artwork
 

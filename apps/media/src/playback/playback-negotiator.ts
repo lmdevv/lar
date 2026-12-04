@@ -1,13 +1,17 @@
+import type { PlaybackSessionId } from "@lar-media/contracts/ids";
 import {
+  type ConnectionFit,
+  type ConnectionReport,
   type FileResolverUnavailable,
   type MediaFileNotFound,
   type NegotiateRequest,
   type NegotiateResponse,
+  type PlaybackQuality,
   type PlaybackSessionEnded,
   PlaybackTokenInvalid,
   UnsupportedPlayback,
 } from "@lar-media/contracts/media-playback";
-import { Context, Duration, Effect, FileSystem, Layer, Option, Path } from "effect";
+import { Clock, Context, Duration, Effect, FileSystem, Layer, Option, Path, Ref } from "effect";
 import type { Redacted } from "effect";
 
 import * as MediaConfig from "../media-config.ts";
@@ -16,6 +20,16 @@ import { sidecarTrackId, subtitleTracks } from "../subtitles/subtitle-tracks.ts"
 import * as FileResolver from "./file-resolver.ts";
 import { resolveInsideRoots } from "./file-resolver.ts";
 import { sourceScope } from "./capability-inventory.ts";
+import {
+  demandOf,
+  Fetched,
+  qualityWithin,
+  remember,
+  type Remembered,
+  Report,
+  tighter,
+} from "./connection-fit.ts";
+import { audioBitrate } from "./hls-variant.ts";
 import * as KeyframeIndex from "./keyframe-index.ts";
 import {
   AudioPlan,
@@ -25,7 +39,11 @@ import {
   type DecisionOptions,
   ENCODE_REFUSALS,
   encodeIntent,
+  hlsAudioPlan,
+  modeOf,
+  outputTargets,
   PlaybackPlan,
+  selectAudio,
   VideoPlan,
 } from "./playback-decision.ts";
 import * as PlaybackReporter from "./playback-reporter.ts";
@@ -58,6 +76,12 @@ export class Service extends Context.Service<Service, Interface>()(
 ) {}
 
 const KEYFRAME_WAIT = Duration.seconds(2);
+
+/** What an Auto negotiation asks the decision for, and what its answer says of the fit. */
+interface Fitted {
+  readonly quality: PlaybackQuality | undefined;
+  readonly connection: ConnectionFit;
+}
 
 /**
  * A snapshot that verifies nothing: what Direct play and copies are decided from, as they need no
@@ -153,6 +177,84 @@ const make = Effect.gen(function* () {
   const keyframes = yield* KeyframeIndex.Service;
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
+  // What each playback session learned of its connection (`remember`).
+  const remembered = yield* Ref.make<ReadonlyMap<PlaybackSessionId, Remembered>>(new Map());
+
+  /**
+   * What a negotiation on Auto of `file` asks the decision for. A stalled report is judged against
+   * the stream the session has open of the file, or direct play of the file when it has none; the
+   * session's limit then becomes a quality, tightened by the viewer's own cap. The rung's height is
+   * sized for the codec the client's first encode target names, which the encode may not use.
+   */
+  const fit = Effect.fnUntraced(function* (
+    grant: PlaybackToken.PlaybackGrant,
+    file: FileResolver.CheckedMediaFile,
+    request: NegotiateRequest,
+    report: ConnectionReport,
+  ) {
+    const now = yield* Clock.currentTimeMillis;
+
+    const reported = report.stalled
+      ? Report.Stalled(
+          Option.match(yield* sessions.openStream(grant), {
+            onNone: () => ({
+              demand: demandOf(
+                PlaybackPlan.Direct({ audioIndex: undefined }),
+                file.probe,
+                file.sizeBytes,
+              ),
+              fetched: Fetched.Direct(),
+              now,
+            }),
+            onSome: (open) => ({
+              demand: demandOf(
+                PlaybackPlan.Hls({
+                  mode: modeOf(open.video, open.audio),
+                  video: open.video,
+                  audio: open.audio,
+                }),
+                file.probe,
+                file.sizeBytes,
+              ),
+              fetched: Fetched.Hls({ requests: open.requests }),
+              now,
+            }),
+          }),
+        )
+      : Report.Plain();
+
+    const learned = yield* Ref.modify(remembered, (all) =>
+      remember(all, grant.sessionId, reported, now),
+    );
+
+    const limit = learned.limit;
+    const track = selectAudio(file.probe, request.audioStreamIndex);
+
+    const quality =
+      limit === undefined || track === "missing"
+        ? request.quality
+        : tighter(
+            request.quality,
+            qualityWithin(limit, {
+              audioBitrate: audioBitrate(hlsAudioPlan(request.capabilities, track), track),
+              codec: outputTargets(request.capabilities, undefined)[0]?.codec ?? "h264",
+            }),
+          );
+
+    yield* Effect.logInfo("PlaybackNegotiator.connection_fit").pipe(
+      Effect.annotateLogs({
+        fileId: grant.fileId,
+        stalled: report.stalled,
+        demand: Report.$is("Stalled")(reported) ? reported.demand : undefined,
+        estimate: learned.estimate,
+        limit,
+        maxHeight: quality?.maxHeight,
+        maxBitrate: quality?.maxBitrate,
+      }),
+    );
+
+    return { quality, connection: { limit, estimate: learned.estimate } } satisfies Fitted;
+  });
 
   const negotiate = Effect.fn("PlaybackNegotiator.negotiate")(function* (
     request: NegotiateRequest,
@@ -184,13 +286,20 @@ const make = Effect.gen(function* () {
 
     const burnSubtitle = burning?.request;
 
+    const fitted =
+      request.connection === undefined
+        ? undefined
+        : yield* fit(grant, file, request, request.connection);
+
+    const quality = fitted === undefined ? request.quality : fitted.quality;
+
     const source = file.probe.video;
 
     const intent =
       source === undefined
         ? undefined
         : encodeIntent(file.probe, source, request.capabilities, {
-            quality: request.quality,
+            quality,
             burnSubtitle,
           });
 
@@ -217,7 +326,7 @@ const make = Effect.gen(function* () {
       const options: DecisionOptions = {
         audioIndex: request.audioStreamIndex,
         capabilities: NOTHING_VERIFIED,
-        quality: request.quality,
+        quality,
         burnSubtitle,
         copyVideo,
       };
@@ -319,6 +428,7 @@ const make = Effect.gen(function* () {
             },
       subtitles,
       expiresAt: grant.expiresAt,
+      connection: fitted?.connection,
     };
 
     if (PlaybackPlan.$is("Direct")(plan)) {
@@ -348,7 +458,7 @@ const make = Effect.gen(function* () {
           client: request.capabilities,
           audioIndex: request.audioStreamIndex,
           startSeconds,
-          quality: request.quality,
+          quality,
           burnText: burning?.text,
           keyframes: known,
         })
