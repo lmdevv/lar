@@ -1,12 +1,13 @@
+import { useReleaseNotice } from "@lar-media/mobile-core/release-notice";
 import { router } from "expo-router";
-import { Check, Monitor } from "lucide-react-native";
+import { Check, CircleArrowUp, FileText, Monitor } from "lucide-react-native";
 import { useState } from "react";
-import { View } from "react-native";
+import { Linking, View } from "react-native";
 
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
 import { Page } from "@/components/ui/page";
-import { Row } from "@/components/ui/row";
+import { Row, RowChevron } from "@/components/ui/row";
 import { SectionHeader } from "@/components/ui/section-header";
 import { Switch } from "@/components/ui/switch";
 import { Text } from "@/components/ui/text";
@@ -43,6 +44,36 @@ function SettingSwitch({
   );
 }
 
+/** A newer Lar release the server found: its notes, and the command that updates this install. */
+function ReleaseNotice() {
+  const notice = useReleaseNotice();
+
+  if (notice === null) return null;
+
+  return (
+    <>
+      <SectionHeader title="Update" />
+      <Row
+        leading={{ kind: "icon", icon: CircleArrowUp, tone: "muted" }}
+        title={`Lar ${notice.release} is available`}
+      />
+      <Row
+        leading={{ kind: "icon", icon: FileText, tone: "muted" }}
+        title="Release notes"
+        trailing={<RowChevron />}
+        onPress={() => void Linking.openURL(notice.notesUrl)}
+      />
+      {notice.command === null ? null : (
+        <View className="py-3">
+          <Text variant="mono" selectable>
+            {notice.command}
+          </Text>
+        </View>
+      )}
+    </>
+  );
+}
+
 export function ServerSettingsForm() {
   const { mediaUrl } = useConnection();
   const music = useMusic();
@@ -73,6 +104,7 @@ export function ServerSettingsForm() {
         title={host}
         subtitle="Self-hosted"
       />
+      <ReleaseNotice />
       <SectionHeader title="Lyrics" />
       <SettingSwitch
         title="Look up lyrics online"

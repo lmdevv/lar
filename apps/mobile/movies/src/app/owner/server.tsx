@@ -1,13 +1,23 @@
 import type { HealthResponse } from "@lar-media/contracts/media-playback";
 import type { Release } from "@lar-media/contracts/release";
 import { describeUnreadable } from "@lar-media/mobile-core/failure";
+import { useReleaseNotice } from "@lar-media/mobile-core/release-notice";
 import { readHealth } from "@lar-media/mobile-core/server";
 import { TranscodeLabels } from "@lar-media/sdk/effect";
 import { usePlatform, usePlatformQuery } from "@lar-media/sdk/react";
 import { Option } from "effect";
 import { router } from "expo-router";
-import { Cpu, History, ListChecks, Play, Server } from "lucide-react-native";
+import {
+  CircleArrowUp,
+  Cpu,
+  FileText,
+  History,
+  ListChecks,
+  Play,
+  Server,
+} from "lucide-react-native";
 import { useEffect, useState } from "react";
+import { Linking } from "react-native";
 
 import { Loading, OwnerScreen, useNow } from "@/components/owner/parts";
 import { ListRow } from "@/components/ui/list-row";
@@ -124,12 +134,36 @@ function Transcoding() {
   );
 }
 
+/** A newer Lar release the server found: its notes, and the command that updates this install. */
+function ReleaseNotice() {
+  const notice = useReleaseNotice();
+
+  if (notice === null) return null;
+
+  return (
+    <>
+      <ListRow icon={CircleArrowUp} title="Update Available" detail={`Lar ${notice.release}`} />
+      <ListRow
+        icon={FileText}
+        title="Release Notes"
+        onPress={() => void Linking.openURL(notice.notesUrl)}
+      />
+      {notice.command === null ? null : (
+        <Text variant="mono" selectable>
+          {notice.command}
+        </Text>
+      )}
+    </>
+  );
+}
+
 export default function ServerScreen() {
   const { mediaUrl } = useServer();
   const health = useHealth(mediaUrl);
 
   return (
     <OwnerScreen title="Server">
+      <ReleaseNotice />
       <ListRow icon={Server} title={displayHost(mediaUrl)} detail={stateOf(health)} />
       {health.status === "loading" ? <Loading /> : null}
       {health.status === "up" ? <Report release={health.release} report={health.report} /> : null}

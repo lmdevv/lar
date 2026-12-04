@@ -1,3 +1,4 @@
+import { useReleaseNotice } from "@lar-media/mobile-core/release-notice";
 import { useHousehold } from "@lar-media/mobile-core/use-accounts";
 import { Redirect, router } from "expo-router";
 import { Download, Folder, Server, Settings2, TvMinimal, Users } from "lucide-react-native";
@@ -19,6 +20,7 @@ export default function OwnerSettings() {
 function OwnerSettingsList() {
   const libraries = useManagedLibraries();
   const users = useHousehold();
+  const notice = useReleaseNotice();
 
   return (
     <OwnerScreen title="Owner Settings" fallback="/">
@@ -49,7 +51,12 @@ function OwnerSettingsList() {
       />
       <ListRow icon={TvMinimal} title="Devices" onPress={() => router.push("/owner/devices")} />
       <ListRow icon={Server} title="Backups" onPress={() => router.push("/owner/backups")} />
-      <ListRow icon={Settings2} title="Server" onPress={() => router.push("/owner/server")} />
+      <ListRow
+        icon={Settings2}
+        title="Server"
+        detail={notice === null ? undefined : `${notice.release} available`}
+        onPress={() => router.push("/owner/server")}
+      />
     </OwnerScreen>
   );
 }

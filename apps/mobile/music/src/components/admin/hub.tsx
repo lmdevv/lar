@@ -1,3 +1,4 @@
+import { useReleaseNotice } from "@lar-media/mobile-core/release-notice";
 import { router } from "expo-router";
 import { Folder, Lock, Monitor, RotateCw, Settings, Users } from "lucide-react-native";
 
@@ -21,6 +22,7 @@ export function AdminHub({ me }: { readonly me: Me }) {
   const people = usePeople();
   const invites = useInvites();
   const libraries = useManagedLibraries();
+  const notice = useReleaseNotice();
   const now = useNow(60_000);
 
   return (
@@ -58,7 +60,7 @@ export function AdminHub({ me }: { readonly me: Me }) {
       <Row
         leading={{ kind: "icon", icon: Settings, tone: "muted" }}
         title="Server settings"
-        subtitle="Lyrics lookups"
+        subtitle={notice === null ? "Lyrics lookups" : `Lar ${notice.release} available`}
         trailing={<RowChevron />}
         onPress={() => router.push("/settings/admin/server")}
       />
