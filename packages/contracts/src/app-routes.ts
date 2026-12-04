@@ -72,7 +72,7 @@ export const MOVIES_ROUTES = [
   "/owner/users/[userId]/sign-in-qr",
   "/owner/users/invite",
   "/person/[personId]",
-  "/scan",
+  "/scan-qr-code",
   "/settings",
   "/settings/about",
   "/settings/appearance",

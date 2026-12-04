@@ -39,7 +39,11 @@ export default function ApproveDevice() {
         autoFocus={letters === ""}
       />
       <Button label="Continue" disabled={userCode === null} onPress={next} />
-      <Button label="Scan QR Code" variant="secondary" onPress={() => router.push("/scan")} />
+      <Button
+        label="Scan QR Code"
+        variant="secondary"
+        onPress={() => router.push("/scan-qr-code")}
+      />
     </Screen>
   );
 }

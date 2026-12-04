@@ -37,7 +37,7 @@ export default function Welcome() {
         label="Scan QR Code"
         variant="secondary"
         icon={ScanQrCode}
-        onPress={() => router.push("/scan")}
+        onPress={() => router.push("/scan-qr-code")}
       />
       <Button label="Open an Invite" variant="plain" onPress={() => router.push("/open-invite")} />
     </Screen>

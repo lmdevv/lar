@@ -62,7 +62,7 @@ export default function SignIn() {
             <IconButton
               icon={ScanQrCode}
               label="Scan QR Code"
-              onPress={() => router.push("/scan")}
+              onPress={() => router.push("/scan-qr-code")}
             />
           }
         />
