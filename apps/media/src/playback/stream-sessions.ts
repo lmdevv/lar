@@ -208,14 +208,19 @@ export interface Interface {
     generation: number,
     grant: PlaybackGrant,
   ) => Effect.Effect<PlaylistView, StreamRequestError>;
+  /**
+   * The init segment of generation `generation`, sent for the scope: the stream logs the request
+   * as written when the scope closes successfully, and as cut off when it closes otherwise.
+   */
   readonly init: (
     streamId: StreamId,
     generation: number,
     grant: PlaybackGrant,
-  ) => Effect.Effect<Uint8Array, StreamRequestError>;
+  ) => Effect.Effect<Uint8Array, StreamRequestError, Scope.Scope>;
   /**
    * Opens the files of segment `index` for the scope; the stream keeps their folder until the
-   * scope closes.
+   * scope closes, and logs the request as written when it closes successfully, and as cut off
+   * when it closes otherwise.
    */
   readonly segment: (
     streamId: StreamId,
@@ -225,7 +230,8 @@ export interface Interface {
   ) => Effect.Effect<ServedSegment, StreamRequestError, Scope.Scope>;
   /**
    * Moves playback to `seconds`, starting a new generation unless that point is already produced,
-   * and answers how the generation that covers it delivers the video.
+   * and answers how the generation that covers it delivers the video. The stream's request log
+   * starts over, as the requests before a seek say nothing of how the player fetches after it.
    */
   readonly seek: (
     streamId: StreamId,
@@ -451,8 +457,9 @@ interface Session extends Lifecycle {
   readonly liveness: Ref.Ref<StreamLiveness.Liveness>;
   readonly requested: Ref.Ref<number>;
   /**
-   * The latest `LOGGED_REQUESTS` init and segment requests, oldest first, with when each arrived
-   * and how it was answered, which a negotiation on Auto reads when the player stood still.
+   * The latest `LOGGED_REQUESTS` init and segment requests since the stream started or last
+   * moved, oldest first, with when each arrived and how it was answered, which a negotiation on
+   * Auto reads when the player stood still.
    */
   readonly requests: Ref.Ref<ReadonlyArray<PartRequest>>;
   readonly served: Ref.Ref<boolean>;
@@ -2437,7 +2444,9 @@ const make = Effect.gen(function* () {
 
   /**
    * Runs `answer`, a request for `part` of `session`, logging when it arrived and how it was
-   * answered: when its bytes began to go out, `bytesOf` its result, or when it ended without them.
+   * answered: when its bytes began to go out, `bytesOf` its result, or when it ended without them;
+   * then, when the scope closes, whether the service wrote them all. The HTTP route closes a
+   * request's scope once the response body is written or cut off.
    */
   const logged = <A, E, R>(
     session: Session,
@@ -2446,33 +2455,42 @@ const make = Effect.gen(function* () {
     answer: Effect.Effect<A, E, R>,
   ) =>
     Effect.gen(function* () {
-      const request: PartRequest = {
-        part,
-        arrivedAt: yield* Clock.currentTimeMillis,
-        answer: PartAnswer.Waiting(),
-      };
+      const arrivedAt = yield* Clock.currentTimeMillis;
+
+      // `part` is made for this request alone, so it tells the request's entry apart from a retry's.
+      const record = (next: PartAnswer) =>
+        Ref.update(session.requests, (latest) =>
+          latest.map((entry) => (entry.part === part ? { ...entry, answer: next } : entry)),
+        );
 
       yield* Ref.update(session.requests, (latest) => [
         ...latest.slice(1 - LOGGED_REQUESTS),
-        request,
+        { part, arrivedAt, answer: PartAnswer.Waiting() },
       ]);
-
-      const answered = (at: number, exit: Exit.Exit<A, E>): PartRequest => ({
-        ...request,
-        answer: Exit.isSuccess(exit)
-          ? PartAnswer.Sent({ at, bytes: bytesOf(exit.value) })
-          : PartAnswer.Failed({ at }),
-      });
 
       return yield* answer.pipe(
         Effect.onExit((exit) =>
-          Clock.currentTimeMillis.pipe(
-            Effect.flatMap((at) =>
-              Ref.update(session.requests, (latest) =>
-                latest.map((entry) => (entry === request ? answered(at, exit) : entry)),
+          Effect.gen(function* () {
+            const at = yield* Clock.currentTimeMillis;
+
+            if (Exit.isFailure(exit)) return yield* record(PartAnswer.Failed({ at }));
+
+            const bytes = bytesOf(exit.value);
+
+            yield* record(PartAnswer.Sending({ at, bytes }));
+
+            return yield* Effect.addFinalizer((written) =>
+              Clock.currentTimeMillis.pipe(
+                Effect.flatMap((ended) =>
+                  record(
+                    Exit.isSuccess(written)
+                      ? PartAnswer.Sent({ at, bytes, writtenAt: ended })
+                      : PartAnswer.Cut({ at, bytes, cutAt: ended }),
+                  ),
+                ),
               ),
-            ),
-          ),
+            );
+          }),
         ),
       );
     });
@@ -2576,7 +2594,7 @@ const make = Effect.gen(function* () {
 
           return yield* logged(
             session,
-            Part.Segment({ index }),
+            Part.Segment({ generation, index }),
             (served) => served.sizeBytes,
             Effect.gen(function* () {
               yield* currentGeneration(session, generation);
@@ -2612,6 +2630,7 @@ const make = Effect.gen(function* () {
 
     return yield* using(streamId, grant, indexOf, (session) =>
       Effect.gen(function* () {
+        yield* Ref.set(session.requests, []);
         const index = indexOf(session);
         const covering = yield* ensureCovers(session, index);
         yield* Effect.annotateCurrentSpan({

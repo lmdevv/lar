@@ -383,7 +383,7 @@ describe.skipIf(!hasFfmpeg)("slot credit", () => {
 
           const init = yield* sessions
             .init(streamId, generation, guest)
-            .pipe(Effect.timeout("5 seconds"));
+            .pipe(Effect.scoped, Effect.timeout("5 seconds"));
 
           assert.isAbove(init.byteLength, 0, "the stream answers from its kept init");
 

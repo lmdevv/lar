@@ -23,11 +23,9 @@ import { sourceScope } from "./capability-inventory.ts";
 import {
   demandOf,
   Fetched,
-  type Learned,
-  learn,
-  limitOf,
-  NOTHING_LEARNED,
   qualityWithin,
+  remember,
+  type Remembered,
   Report,
   tighter,
 } from "./connection-fit.ts";
@@ -76,18 +74,6 @@ export class Service extends Context.Service<Service, Interface>()(
 ) {}
 
 const KEYFRAME_WAIT = Duration.seconds(2);
-
-/**
- * How long the negotiator keeps what a playback session learned of its connection after the
- * session's last negotiation on Auto.
- */
-const LEARNED_FOR = Duration.hours(24);
-
-/** What a playback session learned of its connection, and when it last negotiated on Auto. */
-interface Remembered {
-  readonly learned: Learned;
-  readonly at: number;
-}
 
 /** What an Auto negotiation asks the decision for, and what its answer says of the fit. */
 interface Fitted {
@@ -189,29 +175,14 @@ const make = Effect.gen(function* () {
   const keyframes = yield* KeyframeIndex.Service;
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
+  // What each playback session learned of its connection (`remember`).
   const remembered = yield* Ref.make<ReadonlyMap<PlaybackSessionId, Remembered>>(new Map());
-
-  /**
-   * What `sessionId` knows of its connection after `report`, kept for later negotiations; sessions
-   * that have not negotiated on Auto for `LEARNED_FOR` are forgotten.
-   */
-  const remember = (sessionId: PlaybackSessionId, report: Report, now: number) =>
-    Ref.modify(remembered, (all) => {
-      const learned = learn(all.get(sessionId)?.learned ?? NOTHING_LEARNED, report);
-
-      const kept = new Map(
-        [...all].filter(([, entry]) => now - entry.at < Duration.toMillis(LEARNED_FOR)),
-      );
-
-      kept.set(sessionId, { learned, at: now });
-
-      return [learned, kept] as const;
-    });
 
   /**
    * What a negotiation on Auto of `file` asks the decision for. A stalled report is judged against
    * the stream the session has open of the file, or direct play of the file when it has none; the
-   * session's limit then becomes a quality, tightened by the viewer's own cap.
+   * session's limit then becomes a quality, tightened by the viewer's own cap. The rung's height is
+   * sized for the codec the client's first encode target names, which the encode may not use.
    */
   const fit = Effect.fnUntraced(function* (
     grant: PlaybackToken.PlaybackGrant,
@@ -250,8 +221,10 @@ const make = Effect.gen(function* () {
         )
       : Report.Plain();
 
-    const learned = yield* remember(grant.sessionId, reported, now);
-    const limit = limitOf(learned);
+    const learned = yield* Ref.modify(remembered, (all) =>
+      remember(all, grant.sessionId, reported, now),
+    );
+    const limit = learned.limit;
     const track = selectAudio(file.probe, request.audioStreamIndex);
 
     const quality =
@@ -270,7 +243,6 @@ const make = Effect.gen(function* () {
         fileId: grant.fileId,
         stalled: report.stalled,
         demand: Report.$is("Stalled")(reported) ? reported.demand : undefined,
-        ceiling: learned.ceiling,
         estimate: learned.estimate,
         limit,
         maxHeight: quality?.maxHeight,
