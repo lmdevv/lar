@@ -473,6 +473,72 @@ describe("Platform", () => {
 });
 
 describe("createPlatform", () => {
+  it("stops waiting for a device sign-in once its signal aborts, and signs nothing in", async () => {
+    const stop = new AbortController();
+
+    const answer = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const fake = yield* FakeConvex.make;
+
+          yield* fake.reply(
+            "core/auth/deviceCodes:start",
+            Reply.Success({
+              value: {
+                deviceCode: "dc_1.secret",
+                userCode: "BCDF-GHJK",
+                expiresAt: Date.now() + 600_000,
+                intervalSeconds: 0,
+              },
+            }),
+          );
+          yield* fake.reply("auth:signIn", Reply.Failure({ code: "pending", message: "Waiting" }));
+
+          const platform = yield* Effect.acquireRelease(
+            Effect.sync(() =>
+              createPlatform({ url: fake.url, signInUrl: fake.signInUrl, connection: "http" }),
+            ),
+            (opened) => Effect.promise(() => opened.dispose()),
+          );
+
+          const pending = yield* Effect.promise(() =>
+            platform.session.startDeviceSignIn("Chrome on Linux"),
+          );
+
+          const done = pending.complete({ signal: stop.signal }).then(
+            () => "signed in",
+            () => "rejected",
+          );
+
+          yield* fake.requestsTo("auth:signIn").pipe(
+            Effect.repeat({
+              schedule: Schedule.spaced("5 millis"),
+              until: (requests) => requests.length >= 2,
+            }),
+          );
+          stop.abort();
+
+          const outcome = yield* Effect.promise(() => done);
+
+          // A poll already sent when the signal aborted may still reach the server.
+          yield* Effect.sleep("50 millis");
+
+          const polled = (yield* fake.requestsTo("auth:signIn")).length;
+
+          yield* Effect.sleep("150 millis");
+
+          return {
+            outcome,
+            status: yield* Effect.promise(() => platform.session.status()),
+            pollsAfter: (yield* fake.requestsTo("auth:signIn")).length - polled,
+          };
+        }),
+      ),
+    );
+
+    expect(answer).toStrictEqual({ outcome: "rejected", status: "signedOut", pollsAfter: 0 });
+  });
+
   it("shows a query's answer once when the server runs it again for a refreshed token", async () => {
     const refresh = Deferred.makeUnsafe<void>();
 
