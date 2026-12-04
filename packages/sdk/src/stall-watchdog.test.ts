@@ -7,6 +7,7 @@ import { MAX_RECOVERIES } from "./playback";
 import {
   AUTO_LOADING_STALL_AFTER_MS,
   AUTO_STALL_AFTER_MS,
+  AUTO_STALL_WINDOW_MS,
   STALL_AFTER_MS,
   StallVerdict,
   answered,
@@ -169,6 +170,15 @@ describe("checked off Auto", () => {
   });
 });
 
+/** Loading for ten seconds, a six-second stall, twelve seconds of playback, another six. */
+const loadedThenStalled = (second: number): number => {
+  if (second <= 16) return 0;
+
+  if (second <= 28) return (second - 16) * SECOND;
+
+  return 12 * SECOND;
+};
+
 describe("checked on Auto", () => {
   it("recovers playing playback that stood still for the Auto limit, and a loading one a little later", () => {
     const playing = run(watching(STUCK_AT, 0), 0, 20, stuck(true));
@@ -236,6 +246,71 @@ describe("checked on Auto", () => {
     expect(answered(first.watch, answer(1080, 7_800_000), answer(720, 7_800_000)).sameAgain).toBe(
       false,
     );
+  });
+
+  it("recovers playback that stutters once its stand-stills add up within the window", () => {
+    // Four seconds still, a second of playback, then still again: eight still seconds by the ninth.
+    const positions = [0, 0, 0, 0, 1_000, 1_000, 1_000, 1_000, 1_000];
+
+    const { verdicts } = run(watching(STUCK_AT, 0), 0, positions.length, (atMs) => ({
+      positionMs: STUCK_AT + (positions[atMs / SECOND - 1] ?? 0),
+      intended: true,
+      loading: false,
+      auto: true,
+    }));
+
+    expect(acted(verdicts)).toStrictEqual([[StallVerdict.Recover({ attempt: 1 }), 9]]);
+  });
+
+  it("forgets stand-stills older than the window, and the time a stream loaded", () => {
+    const { verdicts } = run(watching(STUCK_AT, 0), 0, 34, (atMs) => ({
+      positionMs: STUCK_AT + loadedThenStalled(atMs / SECOND),
+      intended: true,
+      loading: atMs <= 10 * SECOND,
+      auto: true,
+    }));
+
+    expect(verdicts.every(StallVerdict.$is("Wait"))).toBe(true);
+  });
+
+  it("never recovers playback whose stand-stills of up to 3 s each come at least 5 s apart", () => {
+    fc.assert(
+      fc.property(
+        fc.array(fc.tuple(fc.integer({ min: 1, max: 3 }), fc.integer({ min: 5, max: 20 })), {
+          minLength: 1,
+          maxLength: 12,
+        }),
+        (spans) => {
+          const playhead = spans.flatMap(([still, playing]) => [
+            ...Array.from({ length: still }, () => 0),
+            ...Array.from({ length: playing }, () => SECOND),
+          ]);
+
+          let position = STUCK_AT;
+
+          const { verdicts } = run(watching(STUCK_AT, 0), 0, playhead.length, (atMs) => {
+            position += playhead[atMs / SECOND - 1] ?? 0;
+
+            return { positionMs: position, intended: true, loading: false, auto: true };
+          });
+
+          return verdicts.every(StallVerdict.$is("Wait"));
+        },
+      ),
+    );
+  });
+
+  it("off Auto, lets playback that stutters go on, as it waits for one long stand-still", () => {
+    // Four seconds still, a second of playback, for a minute.
+    const { verdicts } = run(watching(STUCK_AT, 0), 0, 60, (atMs) => ({
+      positionMs: STUCK_AT + Math.floor(atMs / SECOND / 5) * SECOND,
+      intended: true,
+      loading: false,
+      auto: false,
+    }));
+
+    expect(verdicts.every(StallVerdict.$is("Wait"))).toBe(true);
+    expect(AUTO_STALL_WINDOW_MS).toBeGreaterThan(AUTO_STALL_AFTER_MS);
   });
 
   it("returns to the Auto limit once playback plays on after a stream came back the same", () => {

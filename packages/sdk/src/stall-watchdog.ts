@@ -11,15 +11,30 @@ import { MAX_RECOVERIES } from "./playback";
  * up.
  *
  * On Auto a renegotiation after a stall fits the stream to the connection (`ConnectionReport`), so
- * it comes sooner there, while each stalled renegotiation lowered the stream. Off Auto, and after
+ * it comes sooner there, while each stalled renegotiation lowered the stream, and it counts every
+ * second the playhead stood still within a window: a browser plays whatever it has, so a stream the
+ * link cannot carry moves in fits and starts, with no single wait long enough. Off Auto, and after
  * a stalled renegotiation on Auto that came back with the same stream, a renegotiation only
- * restarts that stream, so it waits longer, twice as long for each recovery.
+ * restarts that stream, so it waits for one long stand-still, twice as long for each recovery.
  */
+
+/** Where the playhead was, and when. */
+interface Sighting {
+  readonly positionMs: number;
+  readonly atMs: number;
+}
 
 /** What the watchdog last knew about the playhead and its recoveries. */
 export interface StallWatch {
   /** Where the playhead was when it last moved, or when watching began, and when. */
-  readonly moved: { readonly positionMs: number; readonly atMs: number };
+  readonly moved: Sighting;
+  /** Where the playhead was at the latest check, which the next check measures from. */
+  readonly checked: Sighting;
+  /**
+   * On Auto while playing, the checks of the last `AUTO_STALL_WINDOW_MS` in which the playhead
+   * stood still: when each ended and the time since the check before it.
+   */
+  readonly still: ReadonlyArray<{ readonly atMs: number; readonly ms: number }>;
   /** Recoveries since playback last played on. */
   readonly attempts: number;
   /** Where the latest recovery restarted the stream; null before any. */
@@ -66,10 +81,16 @@ export interface StallCheck {
  */
 export const STALL_AFTER_MS = 15_000;
 
-/** On Auto, how long playing playback may stand still before a recovery. */
+/**
+ * On Auto, how long playing playback may stand still before a recovery, counted over the checks of
+ * the last `AUTO_STALL_WINDOW_MS`.
+ */
 export const AUTO_STALL_AFTER_MS = 8_000;
 
-/** On Auto, how long a new stream or a seek may take to move before a recovery. */
+/** The window `AUTO_STALL_AFTER_MS` is counted in. */
+export const AUTO_STALL_WINDOW_MS = 16_000;
+
+/** On Auto, how long a new stream or a seek may take to move, in one stand-still, before a recovery. */
 export const AUTO_LOADING_STALL_AFTER_MS = 12_000;
 
 const MOVED_MS = 250;
@@ -79,18 +100,31 @@ const RECOVERED_AFTER_MS = 10_000;
 /** A watch starting at `positionMs` at `atMs`, with no recoveries yet. */
 export const watching = (positionMs: number, atMs: number): StallWatch => ({
   moved: { positionMs, atMs },
+  checked: { positionMs, atMs },
+  still: [],
   attempts: 0,
   recoveredAtMs: null,
   sameAgain: false,
 });
 
-const stallLimitMs = (watch: StallWatch, check: StallCheck): number => {
-  if (check.auto && !watch.sameAgain) {
-    return check.loading ? AUTO_LOADING_STALL_AFTER_MS : AUTO_STALL_AFTER_MS;
-  }
+/** One long stand-still's limit: on Auto while loading, and off Auto. */
+const stallLimitMs = (watch: StallWatch, check: StallCheck): number =>
+  check.auto && !watch.sameAgain
+    ? AUTO_LOADING_STALL_AFTER_MS
+    : STALL_AFTER_MS * 2 ** watch.attempts * (check.loading ? 2 : 1);
 
-  return STALL_AFTER_MS * 2 ** watch.attempts * (check.loading ? 2 : 1);
+/** The stand-still checks of the window ending at `here`, with this one when it stood still. */
+const stillWithin = (watch: StallWatch, here: Sighting): StallWatch["still"] => {
+  const stood = Math.abs(here.positionMs - watch.checked.positionMs) < MOVED_MS;
+
+  return [
+    ...watch.still,
+    ...(stood ? [{ atMs: here.atMs, ms: here.atMs - watch.checked.atMs }] : []),
+  ].filter((check) => check.atMs > here.atMs - AUTO_STALL_WINDOW_MS);
 };
+
+const stoodStillMs = (still: StallWatch["still"]): number =>
+  still.reduce((total, check) => total + check.ms, 0);
 
 /** The watch after `check`, and what to do. */
 export const checked = (
@@ -99,29 +133,37 @@ export const checked = (
 ): readonly [StallWatch, StallVerdict] => {
   const here = { positionMs: check.positionMs, atMs: check.atMs };
 
-  if (!check.intended) return [{ ...watch, moved: here }, StallVerdict.Wait()];
-
-  if (Math.abs(check.positionMs - watch.moved.positionMs) >= MOVED_MS) {
-    const recovered =
-      watch.recoveredAtMs !== null &&
-      Math.abs(check.positionMs - watch.recoveredAtMs) >= RECOVERED_AFTER_MS;
-
-    return [
-      recovered ? watching(check.positionMs, check.atMs) : { ...watch, moved: here },
-      StallVerdict.Wait(),
-    ];
+  if (!check.intended) {
+    return [{ ...watch, moved: here, checked: here, still: [] }, StallVerdict.Wait()];
   }
 
-  if (check.atMs - watch.moved.atMs < stallLimitMs(watch, check)) {
-    return [watch, StallVerdict.Wait()];
+  // On Auto while playing, the stand-stills of a window count; a new stream or a seek starts it.
+  const windowed = check.auto && !watch.sameAgain && !check.loading;
+  const still = windowed ? stillWithin(watch, here) : [];
+  const moved = Math.abs(check.positionMs - watch.moved.positionMs) >= MOVED_MS;
+
+  if (
+    moved &&
+    watch.recoveredAtMs !== null &&
+    Math.abs(check.positionMs - watch.recoveredAtMs) >= RECOVERED_AFTER_MS
+  ) {
+    return [watching(check.positionMs, check.atMs), StallVerdict.Wait()];
   }
 
-  if (watch.attempts >= MAX_RECOVERIES) return [watch, StallVerdict.GiveUp()];
+  const next = { ...watch, moved: moved ? here : watch.moved, checked: here, still };
+
+  const due = windowed
+    ? stoodStillMs(still) >= AUTO_STALL_AFTER_MS
+    : !moved && check.atMs - watch.moved.atMs >= stallLimitMs(watch, check);
+
+  if (!due) return [next, StallVerdict.Wait()];
+
+  if (watch.attempts >= MAX_RECOVERIES) return [next, StallVerdict.GiveUp()];
 
   const attempt = watch.attempts + 1;
 
   return [
-    { ...watch, moved: here, attempts: attempt, recoveredAtMs: check.positionMs },
+    { ...next, moved: here, still: [], attempts: attempt, recoveredAtMs: check.positionMs },
     StallVerdict.Recover({ attempt }),
   ];
 };
