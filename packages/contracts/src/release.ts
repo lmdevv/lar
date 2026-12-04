@@ -102,13 +102,28 @@ export const Install = Schema.Literals(["docker", "nixos", "other"]);
 /** How Lar was installed. */
 export type Install = typeof Install.Type;
 
-/** The command that updates each kind of install to the newest release; none for `other`. */
-export const UPDATE_COMMANDS = {
-  docker: "docker compose pull && docker compose up -d",
-  nixos: "nix flake update lar && sudo nixos-rebuild switch",
+/** The setting that pins each kind of install to a release; none for `other`. */
+const PINS = {
+  docker: (release: string) => `LAR_IMAGE=ghcr.io/lmdevv/lar:${release}`,
+  nixos: (release: string) => `github:lmdevv/lar/v${release}`,
   other: null,
-} as const satisfies { readonly [Kind in Install]: string | null };
+} as const satisfies { readonly [Kind in Install]: ((release: string) => string) | null };
 
-/** The page of `release` on GitHub, with its notes. */
-export const releaseNotesUrl = (release: string): string =>
-  `https://github.com/lmdevv/lar/releases/tag/v${release}`;
+/** A newer release as the owner screens offer it. */
+export interface ReleaseNotice {
+  readonly release: string;
+  /** Its page on GitHub, with its notes. */
+  readonly notesUrl: string;
+  /** The upgrade steps in `docs/operations.md` at its tag. */
+  readonly stepsUrl: string;
+  /** The `LAR_IMAGE` or flake input that moves this install to it; none for `other`. */
+  readonly pin: string | null;
+}
+
+/** What the owner screens offer for `release` on an install of kind `install`. */
+export const releaseNotice = (release: string, install: Install): ReleaseNotice => ({
+  release,
+  notesUrl: `https://github.com/lmdevv/lar/releases/tag/v${release}`,
+  stepsUrl: `https://github.com/lmdevv/lar/blob/v${release}/docs/operations.md#upgrading`,
+  pin: PINS[install]?.(release) ?? null,
+});

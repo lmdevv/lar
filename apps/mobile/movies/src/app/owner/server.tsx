@@ -13,6 +13,7 @@ import {
   FileText,
   History,
   ListChecks,
+  ListOrdered,
   Play,
   Server,
 } from "lucide-react-native";
@@ -134,7 +135,7 @@ function Transcoding() {
   );
 }
 
-/** A newer Lar release the server found: its notes, and the command that updates this install. */
+/** A newer Lar release the server found: its notes, its upgrade steps, and the pin for this install. */
 function ReleaseNotice() {
   const notice = useReleaseNotice();
 
@@ -148,9 +149,14 @@ function ReleaseNotice() {
         title="Release Notes"
         onPress={() => void Linking.openURL(notice.notesUrl)}
       />
-      {notice.command === null ? null : (
+      <ListRow
+        icon={ListOrdered}
+        title="Upgrade Steps"
+        onPress={() => void Linking.openURL(notice.stepsUrl)}
+      />
+      {notice.pin === null ? null : (
         <Text variant="mono" selectable>
-          {notice.command}
+          {notice.pin}
         </Text>
       )}
     </>

@@ -1,4 +1,4 @@
-import { UPDATE_COMMANDS, releaseNotesUrl } from "@lar-media/contracts/release";
+import { releaseNotice } from "@lar-media/contracts/release";
 import { Switch } from "@lar-media/ui/components/switch";
 import { ArrowUpRightIcon, CircleArrowUpIcon } from "lucide-react";
 import { useId } from "react";
@@ -10,13 +10,26 @@ import type { UpdatesStatus } from "./types";
 export const availableOf = (status: UpdatesStatus): string | null =>
   status.server?.available ?? null;
 
-/** A newer Lar release: its notes on GitHub and the command that updates this install. */
+const LINK =
+  "inline-flex items-center gap-1 font-sans text-label/label font-semibold text-text-muted transition-colors hover:text-text";
+
+/** A link out to GitHub, in a new tab. */
+function OutLink({ href, children }: { readonly href: string; readonly children: string }) {
+  return (
+    <a href={href} target="_blank" rel="noopener noreferrer" className={LINK}>
+      {children}
+      <ArrowUpRightIcon className="size-3.5" strokeWidth={1.75} aria-hidden />
+    </a>
+  );
+}
+
+/** A newer Lar release: its notes and upgrade steps, and the pin that moves this install to it. */
 export function UpdateNotice({ status }: { readonly status: UpdatesStatus }) {
   const available = availableOf(status);
 
   if (available === null || status.server === null) return null;
 
-  const command = UPDATE_COMMANDS[status.server.install];
+  const notice = releaseNotice(available, status.server.install);
 
   return (
     <div className="flex min-w-0 flex-col gap-3 md:max-w-120">
@@ -25,17 +38,10 @@ export function UpdateNotice({ status }: { readonly status: UpdatesStatus }) {
           <CircleArrowUpIcon className="size-4.5 text-accent" strokeWidth={1.75} aria-hidden />
           Lar {available} is available
         </p>
-        <a
-          href={releaseNotesUrl(available)}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="inline-flex items-center gap-1 font-sans text-label/label font-semibold text-text-muted transition-colors hover:text-text"
-        >
-          Release notes
-          <ArrowUpRightIcon className="size-3.5" strokeWidth={1.75} aria-hidden />
-        </a>
+        <OutLink href={notice.notesUrl}>Release notes</OutLink>
+        <OutLink href={notice.stepsUrl}>Upgrade steps</OutLink>
       </div>
-      {command === null ? null : <CopyField value={command} label="Update command" />}
+      {notice.pin === null ? null : <CopyField value={notice.pin} label="Pin" wraps />}
     </div>
   );
 }

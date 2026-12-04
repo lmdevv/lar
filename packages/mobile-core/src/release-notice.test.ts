@@ -8,16 +8,15 @@ const found = (install: "docker" | "nixos" | "other", available: string | null =
 });
 
 describe("noticeOf", () => {
-  it("names the newer release, its notes, and the command for the install", () => {
+  it("names the newer release, its notes, its upgrade steps, and the pin for the install", () => {
     expect(noticeOf(found("docker"))).toEqual({
       release: "0.12.0",
       notesUrl: "https://github.com/lmdevv/lar/releases/tag/v0.12.0",
-      command: "docker compose pull && docker compose up -d",
+      stepsUrl: "https://github.com/lmdevv/lar/blob/v0.12.0/docs/operations.md#upgrading",
+      pin: "LAR_IMAGE=ghcr.io/lmdevv/lar:0.12.0",
     });
-    expect(noticeOf(found("nixos"))?.command).toBe(
-      "nix flake update lar && sudo nixos-rebuild switch",
-    );
-    expect(noticeOf(found("other"))?.command).toBeNull();
+    expect(noticeOf(found("nixos"))?.pin).toBe("github:lmdevv/lar/v0.12.0");
+    expect(noticeOf(found("other"))?.pin).toBeNull();
   });
 
   it("shows nothing when the server found nothing newer or never checked", () => {

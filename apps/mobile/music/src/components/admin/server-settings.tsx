@@ -1,6 +1,6 @@
 import { useReleaseNotice } from "@lar-media/mobile-core/release-notice";
 import { router } from "expo-router";
-import { Check, CircleArrowUp, FileText, Monitor } from "lucide-react-native";
+import { Check, CircleArrowUp, FileText, ListOrdered, Monitor } from "lucide-react-native";
 import { useState } from "react";
 import { Linking, View } from "react-native";
 
@@ -44,7 +44,7 @@ function SettingSwitch({
   );
 }
 
-/** A newer Lar release the server found: its notes, and the command that updates this install. */
+/** A newer Lar release the server found: its notes, its upgrade steps, and the pin for this install. */
 function ReleaseNotice() {
   const notice = useReleaseNotice();
 
@@ -63,10 +63,16 @@ function ReleaseNotice() {
         trailing={<RowChevron />}
         onPress={() => void Linking.openURL(notice.notesUrl)}
       />
-      {notice.command === null ? null : (
+      <Row
+        leading={{ kind: "icon", icon: ListOrdered, tone: "muted" }}
+        title="Upgrade steps"
+        trailing={<RowChevron />}
+        onPress={() => void Linking.openURL(notice.stepsUrl)}
+      />
+      {notice.pin === null ? null : (
         <View className="py-3">
           <Text variant="mono" selectable>
-            {notice.command}
+            {notice.pin}
           </Text>
         </View>
       )}

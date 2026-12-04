@@ -6,7 +6,7 @@ import {
   minorOf,
   Release,
   ReleaseOrder,
-  releaseNotesUrl,
+  releaseNotice,
   updateAfterUnreadable,
   updateFor,
 } from "./release";
@@ -220,10 +220,22 @@ describe("updateAfterUnreadable", () => {
   });
 });
 
-describe("releaseNotesUrl", () => {
-  it("names the release's tag, which is its version after a v", () => {
-    expect(releaseNotesUrl("0.12.0-rc.1")).toBe(
-      "https://github.com/lmdevv/lar/releases/tag/v0.12.0-rc.1",
+describe("releaseNotice", () => {
+  it("links the release's notes and its upgrade steps at its tag, which is its version after a v", () => {
+    expect(releaseNotice("0.12.0-rc.1", "other")).toEqual({
+      release: "0.12.0-rc.1",
+      notesUrl: "https://github.com/lmdevv/lar/releases/tag/v0.12.0-rc.1",
+      stepsUrl: "https://github.com/lmdevv/lar/blob/v0.12.0-rc.1/docs/operations.md#upgrading",
+      pin: null,
+    });
+  });
+
+  it("pins the image's tag for Compose and the flake input's tag for NixOS", () => {
+    expect(releaseNotice("0.12.0", "docker").pin).toBe("LAR_IMAGE=ghcr.io/lmdevv/lar:0.12.0");
+    expect(releaseNotice("0.12.0-rc.1", "docker").pin).toBe(
+      "LAR_IMAGE=ghcr.io/lmdevv/lar:0.12.0-rc.1",
     );
+    expect(releaseNotice("0.12.0", "nixos").pin).toBe("github:lmdevv/lar/v0.12.0");
+    expect(releaseNotice("1.0.0-rc.2", "nixos").pin).toBe("github:lmdevv/lar/v1.0.0-rc.2");
   });
 });

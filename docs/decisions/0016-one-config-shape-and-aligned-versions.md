@@ -134,8 +134,9 @@ which side to update. The checks only tell: no client keeps a fallback for an ol
 Owners learned of a new release only from GitHub, so installs fell behind (ADS-476). Once a day
 the media service now asks GitHub for Lar's latest release and records what it learned in the
 core. Admins read it with `core.server.updates.status`, and the account client and the iOS apps
-show a newer release with its notes and the command that updates the install, which the image and
-the NixOS module name in `LAR_INSTALL`.
+show a newer release with its notes, its upgrade steps, and the pin that moves the install to it:
+the `LAR_IMAGE` tag in the image and the flake input in the NixOS module, which each name in
+`LAR_INSTALL`.
 
 - **On by default.** Admins turn it off with `core.server.updates.configure`, and
   `LAR_UPDATE_CHECK=false` turns it off for the install. Either hides a release found before.

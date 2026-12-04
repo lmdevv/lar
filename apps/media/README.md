@@ -87,9 +87,10 @@ under `DATA_DIR/music/transcoding`, are never pruned), `TRICKPLAY`
 `FFPROBE_PATH`,
 `OTEL_EXPORTER_OTLP_ENDPOINT`, `LRCLIB_URL` (`https://lrclib.net`: where music looks up lyrics),
 `LAR_UPDATE_CHECK` (`true`; `false`, `off`, `no`, or `0` stops the server asking GitHub once a day
-for Lar's newest release, which admins see with the update command for `LAR_INSTALL`),
+for Lar's newest release, which admins see with its notes, its upgrade steps, and the pin for
+`LAR_INSTALL`),
 `LAR_INSTALL` (`docker` in the image, `nixos` from the NixOS module; without it `other`, which
-shows no update command),
+shows no pin),
 `BACKUP_RETENTION_DAYS` (14),
 `LOG_LEVEL` (`info`; `trace`, `debug`, `warn`, `error`: the least severe level logged, on standard
 output and in the retained log), `LOG_RETENTION_DAYS` (14) and `LOG_MAX_MB` (512, from 8 to

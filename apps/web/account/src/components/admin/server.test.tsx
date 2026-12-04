@@ -173,20 +173,23 @@ describe("ServerView", () => {
     expect(text).toContain("Database https://media.example.com/convex");
   });
 
-  it("opens with a newer release, its notes, and the command that updates this install", () => {
+  it("opens with a newer release, its notes and upgrade steps, and the pin for this install", () => {
     const docker = server({ kind: "ready", status: reported }, "0.2.0", found("docker"));
 
     expect(textOf(docker)).toContain(
-      "media service running Lar 0.12.0 is available Release notes docker compose pull && docker compose up -d Copy Hardware transcoding",
+      "media service running Lar 0.12.0 is available Release notes Upgrade steps LAR_IMAGE=ghcr.io/lmdevv/lar:0.12.0 Copy Hardware transcoding",
     );
     expect(renderToStaticMarkup(docker)).toContain(
       'href="https://github.com/lmdevv/lar/releases/tag/v0.12.0" target="_blank"',
     );
+    expect(renderToStaticMarkup(docker)).toContain(
+      'href="https://github.com/lmdevv/lar/blob/v0.12.0/docs/operations.md#upgrading" target="_blank"',
+    );
     expect(textOf(server({ kind: "ready", status: reported }, "0.2.0", found("nixos")))).toContain(
-      "Release notes nix flake update lar && sudo nixos-rebuild switch Copy",
+      "Upgrade steps github:lmdevv/lar/v0.12.0 Copy",
     );
     expect(textOf(server({ kind: "ready", status: reported }, "0.2.0", found("other")))).toContain(
-      "Lar 0.12.0 is available Release notes Hardware transcoding",
+      "Lar 0.12.0 is available Release notes Upgrade steps Hardware transcoding",
     );
   });
 
