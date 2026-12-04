@@ -9,16 +9,16 @@ set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 media_port="${LAR_PORT:-18380}"
 acceleration="${HARDWARE_ACCELERATION:-none}"
-unit=media-server-module-e2e
-proxy_unit=media-proxy-module-e2e
-folders_unit=media-server-folders-module-e2e
+unit=lar-server-module-e2e
+proxy_unit=lar-proxy-module-e2e
+folders_unit=lar-server-folders-module-e2e
 units=("$unit" "$proxy_unit" "$folders_unit")
-containers=(media-core-convex)
+containers=(lar-core-convex)
 # Not under /tmp or /var/tmp: the service has its own (PrivateTmp).
-base=/var/lib/media-module-e2e
+base=/var/lib/lar-module-e2e
 # The folders the run writes outside $base: the units' runtime folders. A real install's are the
 # same, so the run refuses a host with any.
-run_dirs=(/run/media-server /run/media-proxy)
+run_dirs=(/run/lar-server /run/lar-proxy)
 # The owner the packaged-stack suite sets the core up with.
 owner_name=owner
 owner_password=stack-test-password
@@ -107,7 +107,7 @@ evaluated="$(
             boot.isContainer = true;
             system.stateVersion = \"26.05\";
             virtualisation.oci-containers.backend = \"docker\";
-            services.media = {
+            services.lar = {
               enable = true;
               user = \"nobody\";
               group = \"nogroup\";
@@ -125,18 +125,18 @@ evaluated="$(
       };
       inherit (system) config;
     in {
-      unitDrv = config.systemd.units.\"media-server.service\".unit.drvPath;
-      proxyDrv = config.systemd.units.\"media-proxy.service\".unit.drvPath;
-      foldersDrv = config.systemd.units.\"media-server-folders.service\".unit.drvPath;
+      unitDrv = config.systemd.units.\"lar-server.service\".unit.drvPath;
+      proxyDrv = config.systemd.units.\"lar-proxy.service\".unit.drvPath;
+      foldersDrv = config.systemd.units.\"lar-server-folders.service\".unit.drvPath;
       containers = builtins.mapAttrs (_: c: { inherit (c) image ports volumes environment entrypoint cmd; })
         config.virtualisation.oci-containers.containers;
     }"
 )"
 field() { node -e "process.stdout.write([].concat(JSON.parse(process.argv[1])[process.argv[2]]).join('\n'))" "$evaluated" "$1"; }
 
-unit_file="$(nix build --no-link --print-out-paths "$(field unitDrv)^out")/media-server.service"
-proxy_file="$(nix build --no-link --print-out-paths "$(field proxyDrv)^out")/media-proxy.service"
-folders_file="$(nix build --no-link --print-out-paths "$(field foldersDrv)^out")/media-server-folders.service"
+unit_file="$(nix build --no-link --print-out-paths "$(field unitDrv)^out")/lar-server.service"
+proxy_file="$(nix build --no-link --print-out-paths "$(field proxyDrv)^out")/lar-proxy.service"
+folders_file="$(nix build --no-link --print-out-paths "$(field foldersDrv)^out")/lar-server-folders.service"
 
 created_units+=("${units[@]}")
 created_dirs+=("${run_dirs[@]}")
@@ -169,8 +169,8 @@ done
 
 # The run starts the container itself, so the unit drops it from Requires= and After= and waits on
 # the run's folder check.
-sed -e '/^\(Requires\|After\)=/s/docker-media-core-convex\.service *//' \
-  -e "s/media-server-folders\.service/$folders_unit.service/g" "$unit_file" |
+sed -e '/^\(Requires\|After\)=/s/docker-lar-core-convex\.service *//' \
+  -e "s/lar-server-folders\.service/$folders_unit.service/g" "$unit_file" |
   sudo tee "/run/systemd/system/$unit.service" >/dev/null
 sudo cp "$proxy_file" "/run/systemd/system/$proxy_unit.service"
 sudo systemctl daemon-reload
@@ -205,7 +205,7 @@ check "/movies is the movies client" answers /movies/ "<title>Lar Movies</title>
 check "Convex HTTP actions stay inside the containers" not serves_jwks
 
 pid="$(systemctl show -p MainPID --value "$unit")"
-env_file=/run/media-server/media.env
+env_file=/run/lar-server/media.env
 signs_in_with_stored_key() {
   [[ "$(sudo sed -n "s/^LAR_SERVICE_API_KEY=//p" "$env_file")" == "$(sudo cat "$base/data/core/secrets/media-service-key")" ]] &&
     sudo grep -q "^LAR_TICKET_KEYS=." "$env_file" &&

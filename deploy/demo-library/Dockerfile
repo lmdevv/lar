@@ -14,7 +14,7 @@ FROM ghcr.io/lmdevv/hdr-demo-library:v1@sha256:2be73fadaa79292acde1eeaaee9f4597c
 FROM ghcr.io/lmdevv/movies-demo-library:v1@sha256:27fe29bb32af3f06e57de70c3453ac36f347ff171c143681a23bf954f353a43b
 LABEL org.opencontainers.image.title="Lar demo library" \
   org.opencontainers.image.description="Creative Commons films, shows, and music for Lar demos and tests" \
-  org.opencontainers.image.source="https://github.com/lmdevv/media" \
+  org.opencontainers.image.source="https://github.com/lmdevv/lar" \
   org.opencontainers.image.licenses="CC-BY-2.5 AND CC-BY-3.0 AND CC-BY-4.0 AND CC-BY-SA-3.0 AND CC-BY-SA-4.0"
 COPY --from=hdr ["/CREDITS.md", "/Movies/Sol Levante (2020)/movie.nfo", "/Movies/Sol Levante (2020)/poster.jpg", "/Movies/Sol Levante (2020)/fanart.jpg", "/Movies/Sol Levante (2020)/"]
 COPY --from=hdr ["/Movies/Sol Levante (2020)/Sol Levante (2020) {edition-4K HDR10}.mkv", "/Movies/Sol Levante (2020)/"]

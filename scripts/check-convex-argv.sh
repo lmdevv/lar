@@ -23,7 +23,7 @@ root="$(cd "$(dirname "$0")/.." && pwd)"
 image="$(<"${root}/deploy/convex-backend.image")"
 name="check-convex-argv-$$"
 package="$(nix build --no-link --print-out-paths "${root}#media")"
-shim="${package}/lib/media/convex/argv-secret.so"
+shim="${package}/lib/lar/convex/argv-secret.so"
 data="$(mktemp -d)"
 work="$(mktemp -d)"
 watcher=""
@@ -58,9 +58,9 @@ docker run -d --name "$name" --network none \
   -e CONVEX_CLOUD_ORIGIN=http://127.0.0.1:3210 \
   -e CONVEX_SITE_ORIGIN=http://127.0.0.1:3211 \
   -v "${data}:/convex/data" \
-  -v "${root}/nix/convex-entry.sh:/media-convex-entry.sh:ro" \
+  -v "${root}/nix/convex-entry.sh:/lar-convex-entry.sh:ro" \
   -v "${shim}:/argv-secret.so:ro" \
-  --entrypoint /bin/bash "$image" /media-convex-entry.sh >/dev/null
+  --entrypoint /bin/bash "$image" /lar-convex-entry.sh >/dev/null
 
 check "the backend answers" 'backend_up'
 

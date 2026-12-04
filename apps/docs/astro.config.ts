@@ -1,7 +1,7 @@
 import starlight from "@astrojs/starlight";
 import { defineConfig } from "astro/config";
 
-const REPOSITORY = "https://github.com/lmdevv/media";
+const REPOSITORY = "https://github.com/lmdevv/lar";
 
 export default defineConfig({
   // Where `.github/workflows/docs.yml` deploys the site; canonical links and the sitemap use it.

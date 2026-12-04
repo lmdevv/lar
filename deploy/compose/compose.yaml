@@ -4,11 +4,13 @@
 #   cp .env.example .env        # then set LAR_LIBRARY and LAR_BASE_URL; see docs/homelab.md
 #   docker compose up -d
 #
-# Open LAR_BASE_URL, create the owner account, and add /media/library as a movies library; the
-# same sign-in opens movies at LAR_BASE_URL/movies. Optional: Intel Quick Sync with
-# `-f compose.yaml -f compose.qsv.yaml`; an OpenTelemetry collector with `--profile telemetry`.
-# Upgrades: docs/operations.md.
-name: media
+# Open LAR_BASE_URL, create the owner account, and add libraries under Admin, Libraries: movies
+# and TV folders under /media/library in a Movies library, music folders in a Music library. The
+# same sign-in opens movies and TV at LAR_BASE_URL/movies and music at LAR_BASE_URL/music.
+# Optional: Intel Quick Sync with `-f compose.yaml -f compose.qsv.yaml`; an OpenTelemetry collector
+# with `--profile telemetry`.
+# Upgrades, and the one-time steps from 0.11 or earlier: docs/operations.md.
+name: lar
 
 # Stops `docker compose pull` and `up` while .env sets any of the settings 0.11's compose.yaml read
 # by its MEDIA_ name instead of its LAR_ one, so an upgraded install never starts on the defaults
@@ -22,9 +24,9 @@ x-old-settings: >-
   ${MEDIA_TRUSTED_PROXIES+${SETTINGS_RENAMED_TO_LAR?run sed -i 's/^MEDIA_/LAR_/' .env (docs/operations.md)}}
 
 services:
-  media:
+  lar:
     # `latest` is the newest release; pin a version (`:0.11`, `:0.11.1`) or follow `main` for the edge.
-    image: ${LAR_IMAGE:-ghcr.io/lmdevv/media:latest}
+    image: ${LAR_IMAGE:-ghcr.io/lmdevv/lar:latest}
     build:
       context: ../..
       dockerfile: deploy/image/Dockerfile
@@ -77,11 +79,11 @@ services:
       # Everything to keep, one folder per domain: /data/core (the core's Convex database, its
       # secrets, and nightly backups in /data/core/backups) and /data/server (the media service's
       # state).
-      - media-data:/data
+      - lar-data:/data
       # Disposable HLS segments. To keep them in memory instead, replace this line with
       #   - { type: tmpfs, target: /transcode, tmpfs: { size: 8g } }
       # sized above MIN_FREE_TRANSCODE_MB (2 GiB) plus a few GB per stream.
-      - media-transcode:/transcode
+      - lar-transcode:/transcode
       # Libraries, read-only. Add one line per folder and add /media/<name> as a library.
       - ${LAR_LIBRARY:-./library}:/media/library:ro
 
@@ -95,5 +97,5 @@ services:
       - ./otel-collector.yaml:/etc/otelcol/config.yaml:ro
 
 volumes:
-  media-data:
-  media-transcode:
+  lar-data:
+  lar-transcode:

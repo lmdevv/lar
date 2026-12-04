@@ -85,7 +85,7 @@ const { values: flags } = parseArgs({
     work: { type: "string" },
     label: { type: "string" },
     source: { type: "string" },
-    image: { type: "string", default: "ghcr.io/lmdevv/media:main" },
+    image: { type: "string", default: "ghcr.io/lmdevv/lar:main" },
     ffmpeg9: { type: "string" },
     builds: { type: "string" },
     paths: { type: "string" },

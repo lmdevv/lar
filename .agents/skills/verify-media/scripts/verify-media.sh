@@ -37,7 +37,7 @@ evidence_root="$root/captures/verify/$run"
 mac="${MAC_HOST:-darwin}"
 axe='$HOME/media-ios/tools/axe/axe'
 mac_dir="media-ios"
-before_image_default="ghcr.io/lmdevv/media:main"
+before_image_default="ghcr.io/lmdevv/lar:main"
 demo_image="$(<"$root/deploy/demo-library/image")"
 cli_js="$root/apps/cli/dist/lar.js"
 password="password123"
@@ -118,7 +118,10 @@ music_in() {
     *) die "could not look inside $1 for its music client (docker run exited $code)" ;;
   esac
 }
-container() { echo "$project-$1-1"; }
+# The side's service, as the side's revision of deploy/compose/compose.yaml names it, and its
+# container.
+service() { sed -n '/^services:$/,/^[^ ]/s/^  \([a-z][a-z0-9-]*\):$/\1/p' "$state/deploy/compose/compose.yaml" | head -n 1; }
+container() { echo "$project-$(service)-1"; }
 
 # Compose for this side only: its own project, the settings `up` wrote, the demo library's own
 # override (deploy/compose/compose.demo.yaml, as self-hosters use it) or a bind mount of another
@@ -162,7 +165,7 @@ health_url() { echo "$(url)/api/health"; }
 healthy() { probe "$(health_url)" '"backend":"connected"'; }
 
 stack_logs() {
-  docker_limit=15 compose logs --no-color --tail 40 media >&2 ||
+  docker_limit=15 compose logs --no-color --tail 40 "$(service)" >&2 ||
     say "could not read the containers' logs (status $?)"
 }
 
@@ -176,15 +179,15 @@ start_failed() {
 # Waits until the side reports its backend connected. On a stack that stops or never answers it
 # prints why and calls $1: `start_failed` (the default) removes the side, as a failed `up` must.
 wait_healthy() {
-  local failed="${1:-start_failed}" status ip target service deadline=$((SECONDS + health_seconds))
+  local failed="${1:-start_failed}" status ip target name deadline=$((SECONDS + health_seconds))
   target="$(health_url)"
-  service="$(container media)"
+  name="$(container)"
   while ((SECONDS < deadline)); do
     healthy && return 0
-    status="$(docker_brief inspect -f '{{.State.Status}}' "$service" 2>/dev/null || echo missing)"
+    status="$(docker_brief inspect -f '{{.State.Status}}' "$name" 2>/dev/null || echo missing)"
     if [[ "$status" == exited || "$status" == dead ]]; then
       stack_logs
-      "$failed" "$service stopped while starting"
+      "$failed" "$name stopped while starting"
     fi
     sleep 2
   done
@@ -193,8 +196,8 @@ wait_healthy() {
   else say "$target never answered"; fi
   # Published ports reach a container through its address on a Docker network. A VPN route, such as
   # a Tailscale exit node's, can take that address away from the host.
-  for ip in $(docker_brief inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}' "$service" 2>/dev/null || true); do
-    say "check the host's route to $service with \`ip route get $ip\`: $(ip route get "$ip" 2>/dev/null | head -1 || true)"
+  for ip in $(docker_brief inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}' "$name" 2>/dev/null || true); do
+    say "check the host's route to $name with \`ip route get $ip\`: $(ip route get "$ip" 2>/dev/null | head -1 || true)"
   done
   "$failed" "$project did not become healthy in ${health_seconds}s"
 }
@@ -264,7 +267,7 @@ cli_login() {
 cli_whoami() { cli_raw auth sessions current; }
 
 wait_libraries() {
-  within 900 "the first scans" core_seed wait --cli "$cli_js" --container "$(container media)" --want "$1" ||
+  within 900 "the first scans" core_seed wait --cli "$cli_js" --container "$(container)" --want "$1" ||
     start_failed "the first scans failed; see \`logs --side $side\`"
 }
 
@@ -397,7 +400,7 @@ ENV
   # compose.yaml's LAR_LIBRARY line.
   cat > "$state/compose.verify.yaml" <<YAML
 services:
-  media:
+  $(service):
     labels: { media.verify.run: "$run", media.verify.side: "$side" }
     volumes:
       - { type: bind, source: "$state/fixtures", target: /media/verify-fixtures, read_only: true }
@@ -466,7 +469,7 @@ cmd_doctor() {
   image_id="$(read_state image_id)"
   [[ -n "$port" ]] || die "no $side side in run $run; run \`up --side $side\`"
   local m
-  m="$(container media)"
+  m="$(container)"
   check "container $m runs" "[[ \$(docker inspect -f '{{.State.Running}}' $m) == true ]]"
   check "it belongs to run $run" "[[ \$(docker inspect -f '{{index .Config.Labels \"media.verify.run\"}}' $m) == $run ]]"
   check "port $port maps to $m" "docker port $m 8080/tcp | grep -q ':$port\$'"
@@ -568,7 +571,7 @@ cmd_cli() {
 cmd_logs() {
   take_side "$@"
   local lines="${args[0]:-80}"
-  docker logs --tail "$lines" "$(container media)" 2>&1
+  docker logs --tail "$lines" "$(container)" 2>&1
 }
 
 # Makes a folder of songs with lyrics inside the side's container and prints its path, to add as a
@@ -579,7 +582,7 @@ cmd_lyrics_probe() {
   [[ -n "$(read_state port)" ]] || die "no $side side in run $run; run \`up --side $side\`"
   music_core || die "the $side side has no music"
   local dir=/media/lyrics-probe
-  docker exec "$(container media)" sh -c '
+  docker exec "$(container)" sh -c '
     set -e
     album="$1/Verify Media/Lyrics Probe"
     source="$(find /media/library/Music -name "*.mp3" | sort | head -1)"
@@ -594,7 +597,7 @@ cmd_lyrics_probe() {
     printf "%s\n" "[00:00.00]First line" "[00:05.00]Second line" "[00:10.00]Third line" "[00:20.00]Fourth line" \
       > "$album/01 Timed Probe.lrc"
     printf "%s\n" "A plain first line" "A plain second line" > "$album/02 Plain Probe.txt"
-    chmod -R a+rX "$1"' lyrics-probe "$dir" || die "could not make the lyrics folder in $(container media)"
+    chmod -R a+rX "$1"' lyrics-probe "$dir" || die "could not make the lyrics folder in $(container)"
   echo "$dir"
 }
 
@@ -703,7 +706,7 @@ cmd_hardware_matrix() {
     [[ -n "$(read_state people)" ]] || die "the matrix plays as Lucía, whom up's setup makes; run \`up\` without --no-setup"
   fi
   node "$scripts/hardware-matrix-run.mjs" --helper "$scripts/verify-media.sh" --side "$side" --state "$state" \
-    --container "$(container media)" --url "$(url)" --cli "$cli_js" --image "$(read_state image)" \
+    --container "$(container)" --url "$(url)" --cli "$cli_js" --image "$(read_state image)" \
     --out "$evidence_root/hardware-matrix" --run "$run" --uid "$(id -u)" --gid "$(id -g)" "${args[@]}"
 }
 
@@ -806,7 +809,7 @@ cmd_status() {
   for s in after before; do
     take_side --side "$s"
     [[ -n "$(read_state port)" ]] || continue
-    echo "$s: $(side_phase) movies $(movies_url) (Convex $(convex_url)) project $project ($(docker inspect -f '{{.State.Status}}' "$(container media)" 2>/dev/null || echo gone)) image $(read_state image), HARDWARE_ACCELERATION=$(hardware_setting)"
+    echo "$s: $(side_phase) movies $(movies_url) (Convex $(convex_url)) project $project ($(docker inspect -f '{{.State.Status}}' "$(container)" 2>/dev/null || echo gone)) image $(read_state image), HARDWARE_ACCELERATION=$(hardware_setting)"
     music_core && echo "$s: $(side_phase) music $(music_url) on the image"
     [[ -n "$(read_state ios_udid)" ]] && echo "$s ios: simulator $(read_state ios_udid), metro $(read_state metro_port)"
   done

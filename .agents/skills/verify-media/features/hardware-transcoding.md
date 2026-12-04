@@ -110,7 +110,7 @@ Preconditions:
   keep their last result. `--grid-only` rewrites the grid files from the cells on disk, with or
   without a side.
 - **Before and after for a PR.** Rebase onto main first: the before side is
-  `ghcr.io/lmdevv/media:main`. Run one side at a time to spare the host: `$S up --no-seed`,
+  `ghcr.io/lmdevv/lar:main`. Run one side at a time to spare the host: `$S up --no-seed`,
   `$S hardware-matrix`, `$S down --side after`, then `$S up --side before --no-seed`,
   `$S hardware-matrix --side before`, `$S down`. `grid.md` then shows both sides and a
   `What changed on the after side` table. A PR that turns a cell green shows that cell going from

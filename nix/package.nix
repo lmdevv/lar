@@ -1,4 +1,4 @@
-#   nix build .#media
+#   nix build .#lar
 #
 # After a change to pnpm-lock.yaml, `scripts/check-pnpm-deps-hash.sh --write` updates
 # `pnpmDeps.hash`.
@@ -19,7 +19,7 @@ let
   nodejs = nodejs_24;
 in
 stdenv.mkDerivation (finalAttrs: {
-  pname = "media";
+  pname = "lar";
   version = (lib.importJSON ../packages/platform/package.json).version;
 
   src = lib.fileset.toSource {
@@ -88,7 +88,7 @@ stdenv.mkDerivation (finalAttrs: {
   installPhase = ''
     runHook preInstall
 
-    lib=$out/lib/media
+    lib=$out/lib/lar
     mkdir -p $lib/media $out/bin
 
     # The core's tsconfig extends the shared config, which `convex deploy` reads.
@@ -115,7 +115,7 @@ stdenv.mkDerivation (finalAttrs: {
 
     # Without --enable-source-maps and with two malloc arenas, as in the image's run file
     # (docs/decisions/0027, "Idle memory").
-    makeWrapper ${lib.getExe nodejs} $out/bin/media-server \
+    makeWrapper ${lib.getExe nodejs} $out/bin/lar-server \
       --add-flags "$lib/media/dist/main.js" \
       --set-default MALLOC_ARENA_MAX 2 \
       --set-default FFMPEG_PATH ${lib.getExe' ffmpeg-full "ffmpeg"} \
@@ -123,12 +123,12 @@ stdenv.mkDerivation (finalAttrs: {
       --set-default CONVEX_BACKEND_DIR $lib/platform
 
     # The Convex CLI reads the project's package.json, so both run from its folder.
-    makeWrapper ${lib.getExe nodejs} $out/bin/media-core-convex \
+    makeWrapper ${lib.getExe nodejs} $out/bin/lar-core-convex \
       --chdir $lib/platform \
       --prefix PATH : ${lib.makeBinPath [ nodejs ]} \
       --add-flags "$lib/platform/node_modules/convex/bin/main.js"
 
-    makeWrapper ${lib.getExe nodejs} $out/bin/media-core-configure \
+    makeWrapper ${lib.getExe nodejs} $out/bin/lar-core-configure \
       --chdir $lib/platform \
       --prefix PATH : ${lib.makeBinPath [ nodejs ]} \
       --add-flags "$lib/platform/scripts/configure.mjs"
@@ -140,9 +140,9 @@ stdenv.mkDerivation (finalAttrs: {
 
   meta = {
     description = "Self-hosted media for people and agents: the account client and movies";
-    homepage = "https://github.com/lmdevv/media";
+    homepage = "https://github.com/lmdevv/lar";
     license = lib.licenses.mit;
-    mainProgram = "media-server";
+    mainProgram = "lar-server";
     platforms = lib.platforms.linux;
   };
 })

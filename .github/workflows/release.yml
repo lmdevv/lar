@@ -178,9 +178,9 @@ jobs:
           notes="$(cat <<EOF
           ## Install
 
-          - Server: the image \`ghcr.io/lmdevv/media:$version\` with this tag's \`deploy/compose\`, or the NixOS module from \`github:lmdevv/media/$GITHUB_REF_NAME\`. Both include the \`lar\` CLI.
+          - Server: the image \`ghcr.io/lmdevv/lar:$version\` with this tag's \`deploy/compose\`, or the NixOS module from \`github:lmdevv/lar/$GITHUB_REF_NAME\`. Both include the \`lar\` CLI.
           - CLI with Node 22 or newer: \`npm install -g @lmdevv/lar@$version\`.
-          - CLI with Nix: \`nix run github:lmdevv/media/$GITHUB_REF_NAME -- --help\`, or \`programs.lar\` from \`nixosModules.cli\` or \`homeManagerModules.lar\`.
+          - CLI with Nix: \`nix run github:lmdevv/lar/$GITHUB_REF_NAME -- --help\`, or \`programs.lar\` from \`nixosModules.cli\` or \`homeManagerModules.lar\`.
           - CLI without Node: the \`lar-<os>-<arch>\` binary below. Download it with \`curl\`, check it, and put it on your PATH (here Linux x64; use \`lar-linux-arm64\` or \`lar-darwin-arm64\` likewise):
 
             \`\`\`sh
@@ -192,7 +192,7 @@ jobs:
 
             The macOS binary is signed ad hoc, not notarized. macOS quarantines a binary downloaded in a browser, and Gatekeeper then refuses to run it; \`curl\` does not quarantine, or clear it with \`xattr -d com.apple.quarantine lar-darwin-arm64\`.
 
-          Upgrading a server: [docs/operations.md](https://github.com/lmdevv/media/blob/$GITHUB_REF_NAME/docs/operations.md#upgrading).
+          Upgrading a server: [docs/operations.md](https://github.com/lmdevv/lar/blob/$GITHUB_REF_NAME/docs/operations.md#upgrading).
           EOF
           )"
           gh release create "$GITHUB_REF_NAME" "$DIST"/* --verify-tag --title "Lar $version" \

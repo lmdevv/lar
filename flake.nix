@@ -43,39 +43,39 @@
         let
           inherit (pkgs.stdenv.hostPlatform) isLinux;
           cli = pkgs.callPackage ./nix/cli.nix { };
-          media = pkgs.callPackage ./nix/package.nix { };
+          lar = pkgs.callPackage ./nix/package.nix { };
         in
         {
           inherit cli;
-          default = if isLinux then media else cli;
+          default = if isLinux then lar else cli;
         }
-        // nixpkgs.lib.optionalAttrs isLinux { inherit media; }
+        // nixpkgs.lib.optionalAttrs isLinux { inherit lar; }
       );
 
       apps = forAllSystems (
         pkgs:
         let
-          media = {
+          lar = {
             type = "app";
             program = nixpkgs.lib.getExe self.packages.${pkgs.stdenv.hostPlatform.system}.cli;
             meta.description = "The Lar command line";
           };
         in
         {
-          default = media;
-          cli = media;
+          default = lar;
+          cli = lar;
         }
       );
 
       overlays.default = final: _prev: {
-        media = final.callPackage ./nix/package.nix { };
+        lar = final.callPackage ./nix/package.nix { };
         lar-cli = final.callPackage ./nix/cli.nix { };
       };
 
       # `cli` is a path, like the server module's own import of it, so a system can import both.
       nixosModules = {
-        media = import ./nix/module.nix;
-        default = self.nixosModules.media;
+        lar = import ./nix/module.nix;
+        default = self.nixosModules.lar;
         cli = ./nix/cli-module.nix;
       };
 
@@ -97,7 +97,7 @@
                   {
                     boot.isContainer = true;
                     system.stateVersion = "26.05";
-                    services.media = {
+                    services.lar = {
                       enable = true;
                       libraryDirs = [ "/srv/media/movies" ];
                     }
@@ -106,9 +106,9 @@
                 ];
               };
               inherit (evaluated) config;
-              service = config.systemd.services.media-server;
+              service = config.systemd.services.lar-server;
             in
-            pkgs.writeText "media-module-check" (
+            pkgs.writeText "lar-module-check" (
               builtins.toJSON {
                 containers = builtins.mapAttrs (_: container: {
                   inherit (container)
@@ -118,15 +118,15 @@
                     environment
                     ;
                 }) config.virtualisation.oci-containers.containers;
-                proxy = config.systemd.services.media-proxy.environment;
+                proxy = config.systemd.services.lar-proxy.environment;
                 inherit (service) environment serviceConfig;
                 firewall = config.networking.firewall.allowedTCPPorts;
-                groups = config.users.users.media-server.extraGroups;
+                groups = config.users.users.lar-server.extraGroups;
               }
             );
         in
         {
-          package = self.packages.${pkgs.stdenv.hostPlatform.system}.media;
+          package = self.packages.${pkgs.stdenv.hostPlatform.system}.lar;
           inherit (self.packages.${pkgs.stdenv.hostPlatform.system}) cli;
           module = evaluate { };
           module-qsv = evaluate {
@@ -155,7 +155,7 @@
                         {
                           boot.isContainer = true;
                           system.stateVersion = "26.05";
-                          services.media = {
+                          services.lar = {
                             enable = true;
                             libraryDirs = [ "/srv/media/movies" ];
                           }
@@ -166,12 +166,12 @@
                 );
               refusals = {
                 library-inside-data-root = {
-                  settings.libraryDirs = [ "/var/lib/media/server/library" ];
-                  messagePart = "dataDir (/var/lib/media) and the library (/var/lib/media/server/library)";
+                  settings.libraryDirs = [ "/var/lib/lar/server/library" ];
+                  messagePart = "dataDir (/var/lib/lar) and the library (/var/lib/lar/server/library)";
                 };
                 library-holding-data-root = {
                   settings.libraryDirs = [ "/var/lib" ];
-                  messagePart = "dataDir (/var/lib/media) and the library (/var/lib)";
+                  messagePart = "dataDir (/var/lib/lar) and the library (/var/lib)";
                 };
                 library-written-loosely = {
                   settings.libraryDirs = [ "/srv/media/../media/./movies/" ];
@@ -191,31 +191,31 @@
                 };
                 runtime-inside-library = {
                   settings.libraryDirs = [ "/run" ];
-                  messagePart = "a runtime folder (/run/media-server) and the library (/run)";
+                  messagePart = "a runtime folder (/run/lar-server) and the library (/run)";
                 };
                 backups-holding-database = {
-                  settings.backupDir = "/var/lib/media/core";
-                  messagePart = "backupDir (/var/lib/media/core) and the core's database (/var/lib/media/core/convex)";
+                  settings.backupDir = "/var/lib/lar/core";
+                  messagePart = "backupDir (/var/lib/lar/core) and the core's database (/var/lib/lar/core/convex)";
                 };
                 transcodes-inside-database = {
-                  settings.transcodeDir = "/var/lib/media/core/convex/transcode";
-                  messagePart = "transcodeDir (/var/lib/media/core/convex/transcode) and the core's database (/var/lib/media/core/convex)";
+                  settings.transcodeDir = "/var/lib/lar/core/convex/transcode";
+                  messagePart = "transcodeDir (/var/lib/lar/core/convex/transcode) and the core's database (/var/lib/lar/core/convex)";
                 };
                 backups-inside-secrets = {
-                  settings.backupDir = "/var/lib/media/core/secrets/backups";
-                  messagePart = "backupDir (/var/lib/media/core/secrets/backups) and the core's secrets (/var/lib/media/core/secrets)";
+                  settings.backupDir = "/var/lib/lar/core/secrets/backups";
+                  messagePart = "backupDir (/var/lib/lar/core/secrets/backups) and the core's secrets (/var/lib/lar/core/secrets)";
                 };
                 relative-library = {
                   settings.libraryDirs = [ "srv/media/movies" ];
                   messagePart = "without `.`, `..`, `//`, or a trailing `/`: srv/media/movies";
                 };
                 transcodes-holding-backups = {
-                  settings.transcodeDir = "/var/lib/media/core";
-                  messagePart = "transcodeDir (/var/lib/media/core) and backupDir (/var/lib/media/core/backups)";
+                  settings.transcodeDir = "/var/lib/lar/core";
+                  messagePart = "transcodeDir (/var/lib/lar/core) and backupDir (/var/lib/lar/core/backups)";
                 };
                 transcodes-holding-state = {
-                  settings.transcodeDir = "/var/lib/media";
-                  messagePart = "transcodeDir (/var/lib/media) and dataDir/server (/var/lib/media/server)";
+                  settings.transcodeDir = "/var/lib/lar";
+                  messagePart = "transcodeDir (/var/lib/lar) and dataDir/server (/var/lib/lar/server)";
                 };
                 backups-inside-transcodes = {
                   settings = {
@@ -229,8 +229,8 @@
                 defaults = { };
                 shared-libraries = {
                   port = 8099;
-                  dataDir = "/var/lib/media";
-                  transcodeDir = "/var/cache/media/transcode";
+                  dataDir = "/var/lib/lar";
+                  transcodeDir = "/var/cache/lar/transcode";
                   libraryDirs = [
                     "/srv/shared/movies"
                     "/srv/shared/music"
@@ -250,11 +250,11 @@
             in
             assert lib.assertMsg (
               missed == { }
-            ) "services.media accepted overlapping folders: ${toString (builtins.attrNames missed)}";
+            ) "services.lar accepted overlapping folders: ${toString (builtins.attrNames missed)}";
             assert lib.assertMsg (
               wronglyRefused == { }
-            ) "services.media refused folders that overlap nothing: ${builtins.toJSON wronglyRefused}";
-            pkgs.writeText "media-module-overlaps-check" (builtins.toJSON (lib.mapAttrs (_: refused) refusals));
+            ) "services.lar refused folders that overlap nothing: ${builtins.toJSON wronglyRefused}";
+            pkgs.writeText "lar-module-overlaps-check" (builtins.toJSON (lib.mapAttrs (_: refused) refusals));
           module-vaapi = evaluate {
             hardwareAcceleration = "vaapi";
             vaapiDevice = "/dev/dri/renderD129";
@@ -279,9 +279,9 @@
                 cli = builtins.any (package: package.pname or "" == "lar-cli") config.environment.systemPackages;
                 convexUrl = config.environment.sessionVariables.LAR_CORE_URL or null;
                 mediaUrl = config.environment.sessionVariables.LAR_SERVER_URL or null;
-                server = config.systemd.services ? media-server;
+                server = config.systemd.services ? lar-server;
               };
-              serverSettings.services.media = {
+              serverSettings.services.lar = {
                 enable = true;
                 publicUrl = "http://nas:8080";
               };
@@ -304,7 +304,7 @@
                 );
                 withoutCli = summary (
                   system [ self.nixosModules.default ] {
-                    services.media.enable = true;
+                    services.lar.enable = true;
                     programs.lar.enable = false;
                   }
                 );
@@ -403,8 +403,8 @@
             in
             assert lib.assertMsg (actual == expected)
               "Home Manager programs.lar: expected ${builtins.toJSON expected}, got ${builtins.toJSON actual}";
-            pkgs.writeText "media-home-module-check" (builtins.toJSON actual);
-          vm = pkgs.callPackage ./nix/vm-test.nix { module = self.nixosModules.media; };
+            pkgs.writeText "lar-home-module-check" (builtins.toJSON actual);
+          vm = pkgs.callPackage ./nix/vm-test.nix { module = self.nixosModules.lar; };
         }
       );
     };

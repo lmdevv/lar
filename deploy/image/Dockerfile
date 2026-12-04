@@ -114,9 +114,9 @@ RUN set -eux; \
     rm s6-overlay-*.tar.xz
 # The base image's `node` user holds uid 1000.
 RUN userdel --remove node \
- && groupadd --gid 1000 media \
- && useradd --uid 1000 --gid media --no-create-home --home-dir /nonexistent \
-      --shell /usr/sbin/nologin media \
+ && groupadd --gid 1000 lar \
+ && useradd --uid 1000 --gid lar --no-create-home --home-dir /nonexistent \
+      --shell /usr/sbin/nologin lar \
  && groupadd --system --gid 901 convex \
  && useradd --system --uid 901 --gid convex --no-create-home --home-dir /nonexistent \
       --shell /usr/sbin/nologin convex \
@@ -156,7 +156,7 @@ ENV NODE_ENV=production \
 
 ARG LAR_VERSION=
 LABEL org.opencontainers.image.title="Lar" \
-  org.opencontainers.image.source="https://github.com/lmdevv/media" \
+  org.opencontainers.image.source="https://github.com/lmdevv/lar" \
   org.opencontainers.image.version="${LAR_VERSION}"
 
 VOLUME ["/data", "/transcode"]

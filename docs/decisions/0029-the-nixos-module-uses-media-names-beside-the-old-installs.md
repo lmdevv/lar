@@ -1,6 +1,7 @@
 # 0029. The NixOS module uses media names, so it runs beside the old installs
 
-- Status: Accepted, 2026-11-16. Amended 2026-12-03 with the CLI's option.
+- Status: Accepted, 2026-11-16. Amended 2026-12-03 with the CLI's option, and 2026-12-04 with
+  the rename to Lar.
 - Decisions: D03, D58, D69
 
 ## Context
@@ -146,3 +147,33 @@ the other's `/run/movies`, and the two would have shared one transcode folder.
 
 The CLI is `lar` now (ADR 0021), so its option is `programs.lar`, which the server's module still
 sets for every user. The module itself keeps `services.media` and every media name above.
+
+## The rename to Lar (amended 2026-12-04)
+
+The product is Lar (ADR 0001), so the module's names follow it. Every media name above becomes a
+lar name, and the reasons for each choice stay:
+
+- The option is `services.lar`, the flake's module `nixosModules.lar`, and its package and overlay
+  attribute `lar`. `nixosModules.default` stays.
+- The units are `lar-server`, `lar-server-folders`, `lar-proxy`, and the container
+  `lar-core-convex`. The package's commands are `lar-server`, `lar-core-convex`, and
+  `lar-core-configure`.
+- The service's user and group are `lar-server`, not `lar`, for the same reason the module never
+  took `media`: a bare product name is the kind of name a host already uses for something else.
+- The runtime folders are `/run/lar-server` and `/run/lar-proxy`. The module makes nothing at
+  `/run/lar` on the host; only the image uses that path, inside its container.
+- `dataDir` defaults to `/var/lib/lar`, and `transcodeDir` to `/var/cache/lar/transcode`. Evaluation
+  refuses the same overlaps as before, with these paths.
+- There are no aliases for the old options or names. Evaluation fails on `services.media` and on a
+  `users.users.media-server` without its type, and a leftover `systemd.services.media-server`
+  override makes an empty unit, so the upgrade steps list every name a host may set.
+
+An upgrade keeps the state where it is, as at 0.4.0: a host that relied on the old default sets
+`dataDir = "/var/lib/media"`, since moving the core's database gains nothing. NixOS removes the
+`media-server` user and makes `lar-server` with a new uid, so `dataDir/server` and `backupDir`
+belong to an id with no user. The module still re-owns nothing that exists, so
+`lar-server-folders` refuses the start and prints the one `find ... -execdir chown -h` command
+described above, for `lar-server:lar-server`. The admin runs it once, then starts `lar-server`.
+`docs/operations.md` ("From 0.11 or earlier") lists every edit and the command. The default
+transcode folder starts empty at its new path. `nix/vm-test.nix` covers the refusal and the
+printed command with folders of an id that has no user.

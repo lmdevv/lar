@@ -1,6 +1,6 @@
 # The `lar` CLI, bundled by esbuild into one file and run with Node.
 #
-#   nix run github:lmdevv/media#cli -- auth login --server http://nas.tailnet.ts.net:8080/convex
+#   nix run github:lmdevv/lar#cli -- auth login --server http://nas.tailnet.ts.net:8080/convex
 #
 # Dependencies come from pnpm-lock.yaml through fetchPnpmDeps. When the lockfile changes,
 # `scripts/check-pnpm-deps-hash.sh --write` updates `hash` below.
@@ -88,7 +88,7 @@ stdenvNoCC.mkDerivation (finalAttrs: {
 
   meta = {
     description = "The Lar command line: every command of a self-hosted Lar server";
-    homepage = "https://github.com/lmdevv/media";
+    homepage = "https://github.com/lmdevv/lar";
     license = lib.licenses.mit;
     mainProgram = "lar";
     platforms = lib.platforms.linux ++ lib.platforms.darwin;

@@ -6,7 +6,7 @@
 # Then add /media/library/Movies as a movies library and /media/library/Shows as a shows library.
 # docs/demo-library.md lists what it holds.
 services:
-  media:
+  lar:
     volumes:
       - type: image
         source: ghcr.io/lmdevv/media-demo-library:v2@sha256:ce6ae658310d085928890ad7542a4239d9b16a41a37fc4b097daad2075c76b8c

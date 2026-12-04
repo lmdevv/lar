@@ -93,17 +93,15 @@ describe("nixos-module-e2e.sh", { timeout: 30_000 }, () => {
     const run = runScript(["unreachable", "present"]);
 
     expect(run.status).not.toBe(0);
-    expect(run.stderr).toContain(
-      "could not tell whether a container named media-core-convex exists",
-    );
-    expect(run.commands).toEqual(["docker inspect --format {{.Id}} media-core-convex"]);
+    expect(run.stderr).toContain("could not tell whether a container named lar-core-convex exists");
+    expect(run.commands).toEqual(["docker inspect --format {{.Id}} lar-core-convex"]);
   });
 
   it("refuses a host where the container already exists, and removes nothing", () => {
     const run = runScript(["present"]);
 
     expect(run.status).not.toBe(0);
-    expect(run.stderr).toContain("a container named media-core-convex already exists");
+    expect(run.stderr).toContain("a container named lar-core-convex already exists");
     expect(removals(run)).toEqual([]);
   });
 

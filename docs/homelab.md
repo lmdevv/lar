@@ -20,7 +20,7 @@ tag beside other installs, on a port and data folder of its own.
 ## Docker Compose
 
 ```sh
-git clone https://github.com/lmdevv/media && cd media
+git clone https://github.com/lmdevv/lar && cd lar
 git checkout "$(git describe --tags --abbrev=0 --exclude '*-*')"   # latest stable release, = :latest
 cd deploy/compose
 cp .env.example .env
@@ -42,20 +42,20 @@ minute):
 
 ```sh
 docker compose up -d
-docker compose ps          # media turns (healthy)
-docker compose logs -f media
+docker compose ps          # lar turns (healthy)
+docker compose logs -f lar
 ```
 
 Open `LAR_BASE_URL`, create the owner account (the first account is the owner), and add your
 libraries under Admin, Libraries. Each library has one kind: with `Movies/` and `Music/` in
 `LAR_LIBRARY`, add `/media/library/Movies` of kind Movies and `/media/library/Music` of kind
-Music. More folders: add one read-only line per folder under the `media`
+Music. More folders: add one read-only line per folder under the `lar`
 service's `volumes:` (`- /mnt/nas/shows:/media/shows:ro`) and add `/media/shows` as a library
 of its kind.
 People sign in once at `LAR_BASE_URL`, and `LAR_BASE_URL/movies` and `LAR_BASE_URL/music`
 open with that sign-in.
 
-- **Image.** `LAR_IMAGE` defaults to `ghcr.io/lmdevv/media:latest`, the newest release. Best
+- **Image.** `LAR_IMAGE` defaults to `ghcr.io/lmdevv/lar:latest`, the newest release. Best
   is the release your checkout is at (`git checkout vX.Y.Z` with `:X.Y.Z`), or `main` with
   `:main` to follow development, since `compose.yaml` passes the settings of its release.
   `docker compose build` builds the image from your checkout instead. Images exist for amd64 and
@@ -69,12 +69,12 @@ open with that sign-in.
 
 ```nix
 # flake.nix
-inputs.media.url = "github:lmdevv/media";    # or github:lmdevv/media/v0.11.1 to pin a release
+inputs.lar.url = "github:lmdevv/lar";    # or github:lmdevv/lar/v0.11.1 to pin a release
 
 # in nixosSystem { modules = [ ... ]; }
-inputs.media.nixosModules.default
+inputs.lar.nixosModules.default
 {
-  services.media = {
+  services.lar = {
     enable = true;
     libraryDirs = [ "/srv/media/movies" "/srv/media/shows" "/srv/media/music" ];
     listenAddress = "100.64.0.1";                     # the host's Tailscale address
@@ -85,19 +85,19 @@ inputs.media.nixosModules.default
 }
 ```
 
-`nixos-rebuild switch`, then `systemctl status media-server` and `journalctl -u media-server -f`.
-The core's Convex backend runs as the `media-core-convex` OCI container (Podman unless
+`nixos-rebuild switch`, then `systemctl status lar-server` and `journalctl -u lar-server -f`.
+The core's Convex backend runs as the `lar-core-convex` OCI container (Podman unless
 `virtualisation.oci-containers.backend` says otherwise); the media service runs natively as the
-sandboxed `media-server` unit, as the `media-server` user, with read-only access to
-`libraryDirs`. The `media-proxy` unit runs Caddy
+sandboxed `lar-server` unit, as the `lar-server` user, with read-only access to
+`libraryDirs`. The `lar-proxy` unit runs Caddy
 with the image's routes on `listenAddress:port`. The backend and the media service
 listen on loopback only, on the ports in `internalPorts`. The service user must be able to
-read them; add a group with `users.users.media-server.extraGroups` if your files are not
-world-readable. Every unit, user, and folder the module makes has a `media` name (ADR 0029).
+read them; add a group with `users.users.lar-server.extraGroups` if your files are not
+world-readable. Every unit, user, and folder the module makes has a `lar` name (ADR 0029).
 
-Every setting has an option (`nixos-option services.media` lists them); `extraEnvironment` sets
+Every setting has an option (`nixos-option services.lar` lists them); `extraEnvironment` sets
 anything else, and `environmentFile` keeps secrets out of the Nix store. The flake also exports
-`packages.<system>.media`, `overlays.default` (`pkgs.media`), and a VM test
+`packages.<system>.lar`, `overlays.default` (`pkgs.lar`), and a VM test
 (`nix build .#checks.x86_64-linux.vm`).
 
 ## Remote access
@@ -219,7 +219,7 @@ service uses today.
 **Render group.** The service must open `/dev/dri/renderD128`, which is owned by the host's
 `render` group (`stat -c '%G %g' /dev/dri/renderD128`). Init in the image adds the media
 user to whichever group owns each passed-through render node, so the GID need not match inside
-the container. On NixOS the module adds the `media-server` user to `render` and `video` and allows the
+the container. On NixOS the module adds the `lar-server` user to `render` and `video` and allows the
 DRM devices in the unit's sandbox whenever `hardwareAcceleration` is not `none`. With rootless
 Podman, add `--group-add keep-groups` so the container keeps your user's `render` membership.
 
@@ -245,27 +245,27 @@ the driver libva detects.
 Check the GPU from inside the container:
 
 ```sh
-docker compose exec -u movies media vainfo --display drm --device /dev/dri/renderD128
+docker compose exec -u lar lar vainfo --display drm --device /dev/dri/renderD128
 ```
 
 ## Where data lives
 
-| What                                           | Compose                                    | NixOS                         |
-| ---------------------------------------------- | ------------------------------------------ | ----------------------------- |
-| The core's database, file storage, and secrets | `media-data` volume, `/data/core`          | `/var/lib/media/core`         |
-| The media service's key (root only)            | `media-data` volume, `/data/core/secrets`  | `/var/lib/media/core/secrets` |
-| Nightly backups                                | `media-data` volume, `/data/core/backups`  | `/var/lib/media/core/backups` |
-| Service state and caches                       | `media-data` volume, `/data/server/media`  | `/var/lib/media/server`       |
-| `lar` CLI logins                               | `media-data` volume, `/data/server/config` | each user's `~/.config/lar`   |
-| Transcode segments (disposable)                | `media-transcode` volume                   | `/var/cache/media/transcode`  |
-| Your library                                   | read-only bind mounts under `/media`       | `libraryDirs`, read-only      |
+| What                                           | Compose                                  | NixOS                       |
+| ---------------------------------------------- | ---------------------------------------- | --------------------------- |
+| The core's database, file storage, and secrets | `lar-data` volume, `/data/core`          | `/var/lib/lar/core`         |
+| The media service's key (root only)            | `lar-data` volume, `/data/core/secrets`  | `/var/lib/lar/core/secrets` |
+| Nightly backups                                | `lar-data` volume, `/data/core/backups`  | `/var/lib/lar/core/backups` |
+| Service state and caches                       | `lar-data` volume, `/data/server/media`  | `/var/lib/lar/server`       |
+| `lar` CLI logins                               | `lar-data` volume, `/data/server/config` | each user's `~/.config/lar` |
+| Transcode segments (disposable)                | `lar-transcode` volume                   | `/var/cache/lar/transcode`  |
+| Your library                                   | read-only bind mounts under `/media`     | `libraryDirs`, read-only    |
 
 If the media service's key file is lost, the next start issues the service a new key and retires the old one.
 
-Volumes are named `media_<name>` (`docker volume inspect media_media-data`). To keep backups on
+Volumes are named `lar_<name>` (`docker volume inspect lar_lar-data`). To keep backups on
 another disk, bind a host folder over them: `- /srv/backups/media:/data/core/backups` under the
-`media` service's `volumes:` (or `backupDir` on NixOS). Transcode segments can live in memory:
-replace the `media-transcode` line with
+`lar` service's `volumes:` (or `backupDir` on NixOS). Transcode segments can live in memory:
+replace the `lar-transcode` line with
 `- { type: tmpfs, target: /transcode, tmpfs: { size: 8g } }`, sized above `MIN_FREE_TRANSCODE_MB`
 plus a few GB per stream.
 
@@ -285,13 +285,14 @@ Compose: keep the checkout and the image on the same release, since `compose.yam
 settings that release's image reads.
 
 ```sh
-cd media && git fetch --tags && git checkout v0.11.1
-# in deploy/compose/.env: LAR_IMAGE=ghcr.io/lmdevv/media:0.11.1
+cd lar && git fetch --tags && git checkout v0.11.1
+# in deploy/compose/.env: LAR_IMAGE=ghcr.io/lmdevv/lar:0.11.1
 cd deploy/compose && docker compose pull && docker compose up -d
 ```
 
-For the edge, `git pull` on `main` with `LAR_IMAGE=ghcr.io/lmdevv/media:main`.
+For the edge, `git pull` on `main` with `LAR_IMAGE=ghcr.io/lmdevv/lar:main`.
 
-NixOS: `nix flake update media && nixos-rebuild switch` (or move the pinned tag). Both back up
+NixOS: `nix flake update lar && nixos-rebuild switch` (or move the pinned tag). Both back up
 before the new version deploys its functions; `docs/operations.md` ("Upgrading") covers rolling
-back.
+back. An install from 0.11 or earlier takes some steps once first, which `docs/operations.md`
+("From 0.11 or earlier") lists.

@@ -73,3 +73,15 @@ the ones above in stages:
   names, so every client signs in once more, and the iOS apps install as new apps beside the old
   ones.
 - The environment prefix is `LAR_`, from 2026-12-04 (ADR 0016).
+- The repo is `lmdevv/lar`, renamed on GitHub, which sends the old URLs to it. The image is
+  `ghcr.io/lmdevv/lar`. The demo libraries' images keep the names they were published under.
+- A Compose install is the project `lar`, its service `lar`, and its volumes `lar-data` and
+  `lar-transcode`. The image's user is `lar`, with uid 1000 as before, so files in a volume keep
+  their owner. The media service's own names inside the image stay: its s6 service and bundle
+  (`media`, `/app/media`), its state (`/data/server/media`), its key, and its settings file
+  (`media.env`).
+- The NixOS module is `services.lar`, with units, user, and folders named `lar-*` (ADR 0029).
+- Nothing reads the old names. An upgraded install takes one-time steps, which
+  `docs/operations.md` ("From 0.11 or earlier") lists: a Compose install copies its data volume
+  into the `lar` project's with `deploy/compose/copy-media-data.sh`, and a NixOS host renames
+  its options and gives its folders to the new user once.

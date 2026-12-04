@@ -1,5 +1,5 @@
 #!/bin/sh
-# `docker compose exec media lar ...`: the CLI against this container's own services, with its
+# `docker compose exec lar lar ...`: the CLI against this container's own services, with its
 # logins in the data volume.
 export LAR_CORE_URL="${LAR_CORE_URL:-http://127.0.0.1:3210}"
 export LAR_SERVER_URL="${LAR_SERVER_URL:-http://127.0.0.1:8080}"

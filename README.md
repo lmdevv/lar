@@ -16,8 +16,7 @@ your library, and nobody watching what you watch. Free and open source.
 Lar Movies carries movies and TV at `/movies` and Lar Music carries music at `/music`, over one
 database and one account system. The whole family can watch or listen together at the same
 second, a Jellyfin or Plex install moves over with its watch history, and a command line does
-everything the apps can, for people and agents. The image keeps the working name `media` until it
-is renamed.
+everything the apps can, for people and agents.
 
 ## Stack
 
@@ -38,7 +37,7 @@ release tag beside other installs, from the owner account to the first scan and 
 ### Docker Compose
 
 ```sh
-git clone https://github.com/lmdevv/media && cd media
+git clone https://github.com/lmdevv/lar && cd lar
 git checkout "$(git describe --tags --abbrev=0 --exclude '*-*')"   # latest stable release, = :latest
 cd deploy/compose
 cp .env.example .env    # set LAR_LIBRARY, LAR_BASE_URL, and PUID/PGID
@@ -50,7 +49,7 @@ account is the owner), and add your libraries under Admin, Libraries, each with 
 `/media/library/Movies` of kind Movies and `/media/library/Music` of kind Music. The same sign-in
 opens movies at `LAR_BASE_URL/movies` and music at `LAR_BASE_URL/music`.
 
-- The `media` image (`ghcr.io/lmdevv/media`, amd64 and arm64) runs the core's Convex backend, the
+- The image (`ghcr.io/lmdevv/lar`, amd64 and arm64) runs the core's Convex backend, the
   media service, and the web clients behind Caddy on one port, with the `lar` CLI and ffmpeg. Compose runs `:latest`, the newest release; pin `:X.Y` or `:X.Y.Z`, or
   follow `:main` for the edge. `docker compose build` builds it from source instead.
 - Idle, with an empty library, the image uses about 190 MiB. It runs the media service without
@@ -65,7 +64,9 @@ opens movies at `LAR_BASE_URL/movies` and music at `LAR_BASE_URL/music`.
   AMD GPUs: `-f compose.vaapi.yaml` instead (GPU setup in
   [docs/homelab.md](docs/homelab.md#gpu-transcoding)).
 - Upgrade with the checkout at the new release tag, then `docker compose pull && docker compose
-  up -d`; each upgrade backs up first ([docs/operations.md](docs/operations.md#upgrading)).
+  up -d`; each upgrade backs up first ([docs/operations.md](docs/operations.md#upgrading)). An
+  install from 0.11 or earlier takes some steps once first
+  ([From 0.11 or earlier](docs/operations.md#from-011-or-earlier)).
 - A local OpenTelemetry collector: `docker compose --profile telemetry up -d` with
   `OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4318`.
 
@@ -73,10 +74,10 @@ opens movies at `LAR_BASE_URL/movies` and music at `LAR_BASE_URL/music`.
 
 ```nix
 # flake.nix
-inputs.media.url = "github:lmdevv/media";
+inputs.lar.url = "github:lmdevv/lar";
 
-# configuration.nix, with inputs.media.nixosModules.default in modules
-services.media = {
+# configuration.nix, with inputs.lar.nixosModules.default in modules
+services.lar = {
   enable = true;
   libraryDirs = [ "/srv/media/movies" "/srv/media/shows" "/srv/media/music" ];
   listenAddress = "100.64.0.1";                       # the host's Tailscale address
@@ -87,10 +88,10 @@ services.media = {
 ```
 
 The core's Convex backend runs as a pinned OCI container; the media service runs natively as the
-sandboxed `media-server` systemd unit, built from this repository
-(`nix build github:lmdevv/media#media`). Caddy serves all of them on one port with the image's
+sandboxed `lar-server` systemd unit, built from this repository
+(`nix build github:lmdevv/lar#lar`). Caddy serves all of them on one port with the image's
 routes. Library folders are read-only to the media service, and `openFirewall` is off by default.
-Every unit, user, and folder the module makes has a `media` name
+Every unit, user, and folder the module makes has a `lar` name
 ([docs/fresh-install.md](docs/fresh-install.md)).
 
 ## Configuration
@@ -107,7 +108,7 @@ default. The NixOS options are in brackets.
 | `LAR_PORT`                    | Port of the whole product, 8080 (`port`)                                                               |
 | `LAR_TRUSTED_PROXIES`         | CIDRs of proxies in front whose `X-Forwarded-For` names the client, none by default (`trustedProxies`) |
 | `PUID`, `PGID`                | User and group of the media service, 1000 (`user`, `group`)                                            |
-| `LAR_IMAGE`, `TZ`             | Image to run, `ghcr.io/lmdevv/media:latest`; time zone, UTC                                            |
+| `LAR_IMAGE`, `TZ`             | Image to run, `ghcr.io/lmdevv/lar:latest`; time zone, UTC                                              |
 | `TMDB`                        | Metadata and artwork from TMDB, `on` or `off`, `on`, with a built-in key (`tmdb.enable`)               |
 | `TMDB_API_KEY`                | TMDB key or read token to use instead of the built-in key (`tmdbApiKeyFile`)                           |
 | `OMDB_API_KEY`                | OMDb key for IMDb, RT, and Metacritic scores (`omdbApiKeyFile`)                                        |
@@ -189,7 +190,7 @@ use `tailscale serve`. The port speaks plain HTTP, and every browser and CLI mus
 ## Backups and restore
 
 Every night at 03:00 UTC the media service exports the core's whole database, file storage
-included, to the backup folder (`/data/core/backups` in the `media-data` volume, or `backupDir`,
+included, to the backup folder (`/data/core/backups` in the `lar-data` volume, or `backupDir`,
 `dataDir/core/backups` by default, on NixOS) and keeps 14 days. Each upgrade also backs up there
 before it deploys. Back up and restore from Admin → Backups at `LAR_BASE_URL`; after a restore
 everyone signs in again.
@@ -203,15 +204,15 @@ service.
 `lar` runs everything the app can, for people and agents. Each release ships it with the same
 version as the server.
 
-| Where                       | Install                                                                                      |
-| --------------------------- | -------------------------------------------------------------------------------------------- |
-| The Compose server          | In the image: `docker compose exec media lar auth login --username <name>`                   |
-| The NixOS server            | Installed by `services.media`, pointed at the server                                         |
-| Anywhere with Node 22+      | `npm install -g @lmdevv/lar`                                                                 |
-| Linux or macOS without Node | `lar-<os>-<arch>` from the [latest release](https://github.com/lmdevv/media/releases/latest) |
-| Another NixOS machine       | `nixosModules.cli` with `programs.lar` (below)                                               |
-| Home Manager (Linux, macOS) | `homeManagerModules.lar` with `programs.lar` (below)                                         |
-| Nix, once                   | `nix run github:lmdevv/media -- --help`                                                      |
+| Where                       | Install                                                                                    |
+| --------------------------- | ------------------------------------------------------------------------------------------ |
+| The Compose server          | In the image: `docker compose exec lar lar auth login --username <name>`                   |
+| The NixOS server            | Installed by `services.lar`, pointed at the server                                         |
+| Anywhere with Node 22+      | `npm install -g @lmdevv/lar`                                                               |
+| Linux or macOS without Node | `lar-<os>-<arch>` from the [latest release](https://github.com/lmdevv/lar/releases/latest) |
+| Another NixOS machine       | `nixosModules.cli` with `programs.lar` (below)                                             |
+| Home Manager (Linux, macOS) | `homeManagerModules.lar` with `programs.lar` (below)                                       |
+| Nix, once                   | `nix run github:lmdevv/lar -- --help`                                                      |
 
 ```sh
 lar auth login --server http://nas.tailnet.ts.net:8080/convex --username lucia
@@ -225,8 +226,8 @@ The release binaries cover Linux on x64 and arm64 and macOS on Apple silicon. Do
 Mac):
 
 ```sh
-curl -fLO https://github.com/lmdevv/media/releases/latest/download/lar-linux-x64
-curl -fLO https://github.com/lmdevv/media/releases/latest/download/SHA256SUMS
+curl -fLO https://github.com/lmdevv/lar/releases/latest/download/lar-linux-x64
+curl -fLO https://github.com/lmdevv/lar/releases/latest/download/SHA256SUMS
 grep lar-linux-x64 SHA256SUMS | sha256sum -c
 mkdir -p ~/.local/bin && install -m 755 lar-linux-x64 ~/.local/bin/lar
 ```
@@ -243,21 +244,21 @@ prints is always the server's public one (`LAR_BASE_URL`), so a player on anothe
 open it.
 
 In the Compose image, `LAR_CORE_URL` and `LAR_SERVER_URL` point at that stack from inside the
-container. `docker compose exec media lar` runs as root, so its login in the `media-data` volume
+container. `docker compose exec lar lar` runs as root, so its login in the `lar-data` volume
 (`/data/server/config`) is readable by root only, and stays across upgrades. On NixOS,
-`services.media` sets both variables for every user, so `lar auth login` needs no `--server`;
+`services.lar` sets both variables for every user, so `lar auth login` needs no `--server`;
 `programs.lar.enable = false` leaves the CLI out. Another NixOS machine, or Home Manager on
 Linux or macOS, sets the two URLs itself:
 
 ```nix
-# NixOS: inputs.media.nixosModules.cli in the system's modules.
-# Home Manager: inputs.media.homeManagerModules.lar in home-manager's modules.
+# NixOS: inputs.lar.nixosModules.cli in the system's modules.
+# Home Manager: inputs.lar.homeManagerModules.lar in home-manager's modules.
 programs.lar = {
   enable = true;
   convexUrl = "http://nas.tailnet.ts.net:8080/convex";
   mediaUrl = "http://nas.tailnet.ts.net:8080";
   # It builds with your nixpkgs; on an older one, use the flake's own build:
-  # package = inputs.media.packages.${pkgs.stdenv.hostPlatform.system}.cli;
+  # package = inputs.lar.packages.${pkgs.stdenv.hostPlatform.system}.cli;
 };
 ```
 
@@ -279,7 +280,7 @@ reference per domain. In a checkout, `pnpm --filter @lmdevv/lar build` writes
 `lar diagnostics` for troubleshooting playback.
 `lar admin reset-password [<username>]` sets a new password from the server host with the
 core's admin key (`--env-file`, or `LAR_CORE_URL` and `LAR_CORE_ADMIN_KEY`). In the image,
-`docker compose exec media lar admin reset-password <username>` derives the key itself.
+`docker compose exec lar lar admin reset-password <username>` derives the key itself.
 
 ## iOS app
 
