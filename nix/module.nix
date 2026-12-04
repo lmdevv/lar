@@ -49,8 +49,12 @@ let
       null
     else
       builtins.match "(https?)://([A-Za-z0-9.-]+)(:[0-9]+)?/?" cfg.guestUrl;
-  # The host Caddy serves guest links alone on (ADR 0007).
+  # The host Caddy serves guest links alone on (ADR 0007). A guest address on the household's own
+  # host is no door of its own: that host stays the household's, as the media service decides.
   guestHost = lib.toLower (builtins.elemAt guestUrlParts 1);
+  publicHostParts = builtins.match "[A-Za-z]+://([^/:]+).*" publicUrl;
+  publicHost = if publicHostParts == null then "" else lib.toLower (lib.head publicHostParts);
+  guestDoorHost = lib.optionalString (guestUrlParts != null && guestHost != publicHost) guestHost;
   coreConvexUrl = "http://127.0.0.1:${toString ports.coreConvex}";
   coreDataDir = "${cfg.dataDir}/core";
   secretsDir = "${coreDataDir}/secrets";
@@ -1090,7 +1094,7 @@ in
         MEDIA_ACCOUNT_DIR = "${cfg.package}/lib/media/account";
         MEDIA_MUSIC_DIR = "${cfg.package}/lib/media/music";
         MEDIA_TRUSTED_PROXIES = lib.concatStringsSep " " cfg.trustedProxies;
-        MEDIA_GUEST_HOST = lib.optionalString (guestUrlParts != null) guestHost;
+        MEDIA_GUEST_HOST = guestDoorHost;
         HOME = "/run/media-proxy";
         XDG_CONFIG_HOME = "/run/media-proxy/config";
         XDG_DATA_HOME = "/run/media-proxy/data";

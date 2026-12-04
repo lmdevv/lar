@@ -123,8 +123,9 @@ and set `MEDIA_BASE_URL=https://nas.tailnet.ts.net` (`publicUrl`). Trust that pr
 
 Guest links can open on a public address while the household keeps its private one. Lar serves
 that guest address for guest links and nothing else: the guest page, the movies or music guest
-player, and the streams a link names. Every other path answers 404 there, and only guests sign in
-(ADR 0007). Anyone with a link plays it from any network, with no Tailscale of their own.
+player, and the streams a link names. `/` sends a guest who leaves to the guest page, every other
+path answers 404 there, and only guests sign in (ADR 0007). Anyone with a link plays it from any
+network, with no Tailscale of their own.
 
 The guest address needs a host name of its own, apart from the household's `MEDIA_BASE_URL`. For
 example, the household reaches `https://media.tailnet.ts.net`, a Tailscale Service that only the

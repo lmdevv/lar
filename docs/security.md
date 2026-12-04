@@ -60,9 +60,9 @@ The guest address faces the internet, so it carries only what a guest's browser 
   on unchecked; it tells its requests apart with `Tailscale-Funnel-Request`, which it sets and
   strips from clients. There Caddy routes only the guest pages, the sign-in route, the playback
   routes, the byte routes, and Convex's sync WebSocket with `/api/query`, `/api/mutation`, and
-  `/api/action`; every household page, the admin pages, the other `/api` routes, and Convex's admin,
-  dashboard, deploy, and export routes answer 404. With no guest address, Funnel's requests all
-  answer 404.
+  `/api/action`, and sends `/` to the guest page; every other household page, the admin pages, the
+  other `/api` routes, and Convex's admin, dashboard, deploy, and export routes answer 404. With no
+  guest address, Funnel's requests all answer 404.
 - **Sign-in.** The sign-in boundary refuses every provider but `guest` at the guest door with
   `forbidden` before it signs a pass, so no password, API key, invite, reset, device code, or tile
   proof can be tried from the internet. Each try still takes from the address's `signIn` budget.

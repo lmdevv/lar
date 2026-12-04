@@ -378,16 +378,17 @@ guest address in "Who may make links": the address is the install's.
 
 ### Two doors, one Caddy
 
-- Both addresses reach the install's one Caddy port. Caddy serves the guest door to requests for
-  the guest address's host and to every request Tailscale Funnel brings, whatever host it names:
-  Funnel picks its site by the TLS name and passes the `Host` header on as the client wrote it, but
-  it sets `Tailscale-Funnel-Request` on its requests and drops a client's own. With no guest
-  address, Funnel's requests answer 404.
+- Both addresses reach the install's one Caddy port. Caddy serves the guest door to requests for the
+  guest address's host, when that host is not `MEDIA_BASE_URL`'s, and to every request Tailscale
+  Funnel brings, whatever host it names: Funnel picks its site by the TLS name and passes the `Host`
+  header on as the client wrote it, but it sets `Tailscale-Funnel-Request` on its requests and drops
+  a client's own. With no guest address, Funnel's requests answer 404.
 - On the guest door Caddy routes only what a guest's browser opens from a link: the account
   client's `/guest` page and files, `/movies/guest` and `/music/guest` with their files, the
   sign-in route, the playback, diagnostics, `client-config`, and health routes, the byte routes
   (`/media`, `/artwork`, `/music/art`), and the core's sync WebSocket with `/convex/api/query`,
-  `mutation`, and `action`, which refresh and sign-out use. Everything else answers 404, Convex's
+  `mutation`, and `action`, which refresh and sign-out use. `/`, where a guest lands on leaving a
+  player, redirects to `/guest`. Everything else answers 404, Convex's
   admin, dashboard, and deploy routes included. It passes the guest host on as `Host`.
 - The media service tells the doors apart by `Host` (`apps/media/src/http/doors.ts`): the guest
   door is a request for the guest address's host, when that host is not `MEDIA_BASE_URL`'s. Every

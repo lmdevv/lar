@@ -182,15 +182,17 @@ check "the guest address serves a guest link's pages and refuses the rest of the
   'curl -fsS "${MEDIA_GUEST_URL}/guest" | grep -qF "<title>Lar</title>" &&
     curl -fsS "${MEDIA_GUEST_URL}/movies/guest" | grep -qF "<title>Lar Movies</title>" &&
     curl -fsS "${MEDIA_GUEST_URL}/music/guest" | grep -qF "<title>Lar Music</title>" &&
-    [[ "$(guest_status "${MEDIA_GUEST_URL}/")" == 404 && "$(guest_status "${MEDIA_GUEST_URL}/admin")" == 404 &&
+    [[ "$(guest_status "${MEDIA_GUEST_URL}/")" == 302 && "$(guest_status "${MEDIA_GUEST_URL}/admin")" == 404 &&
       "$(guest_status "${MEDIA_GUEST_URL}/movies/")" == 404 && "$(guest_status "${MEDIA_GUEST_URL}/api/logs")" == 404 &&
       "$(guest_status "${MEDIA_GUEST_URL}/convex/api/check_admin_key")" == 404 ]]'
 check "the guest address signs only guests in" \
   '[[ "$(curl -s -o /dev/null -w "%{http_code}" -X POST -H "Content-Type: application/json" \
       -d "{\"provider\":\"password\",\"params\":{\"username\":\"${owner_name}\",\"password\":\"${owner_password}\"}}" \
       "${MEDIA_GUEST_URL}/api/auth/sign-in")" == 403 ]]'
+check "a guest who leaves lands on the guest page" \
+  '[[ "$(curl -s -o /dev/null -w "%{http_code} %{redirect_url}" "${MEDIA_GUEST_URL}/")" == "302 ${MEDIA_GUEST_URL}/guest" ]]'
 check "a request through Tailscale Funnel reaches the guest door whatever host it names" \
-  '[[ "$(guest_status -H "Tailscale-Funnel-Request: ?1" "${MEDIA_BASE_URL}/")" == 404 ]] &&
+  '[[ "$(guest_status -H "Tailscale-Funnel-Request: ?1" "${MEDIA_BASE_URL}/admin")" == 404 ]] &&
     curl -fsS -H "Tailscale-Funnel-Request: ?1" "${MEDIA_BASE_URL}/guest" | grep -qF "<title>Lar</title>"'
 check "an app on the guest address is told to reach the core there" \
   'curl -fsS "${MEDIA_GUEST_URL}/api/client-config" | grep -qF "\"convexUrl\":\"${MEDIA_GUEST_URL}/convex\""'

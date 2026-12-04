@@ -116,6 +116,11 @@
 		import web-client {$MEDIA_ACCOUNT_DIR:/app/account} ""
 	}
 
+	# A guest who leaves a player, or whose link ends, lands on `/`.
+	handle / {
+		redir * /guest
+	}
+
 	handle {
 		respond 404
 	}
