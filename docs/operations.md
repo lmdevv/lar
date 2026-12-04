@@ -178,25 +178,6 @@ docker compose up -d
 docker compose logs -f lar     # "upgrading the core from <previous> to X.Y.Z; backing up to ... first"
 ```
 
-### From 0.11 or earlier
-
-Every setting whose name started with `MEDIA_` starts with `LAR_` in the releases after 0.11.
-Rename them once in `deploy/compose/.env`, before the first `docker compose up` of such a
-release:
-
-```sh
-sed -i 's/^MEDIA_/LAR_/' .env       # macOS: sed -i '' 's/^MEDIA_/LAR_/' .env
-```
-
-Until then, `docker compose pull` and `docker compose up` stop with
-`required variable SETTINGS_RENAMED_TO_LAR is missing a value`, and the running container keeps
-the old release. The first start of the new release moves the core's ticket key ring to its new
-name, so tickets issued before the upgrade, downloads' included, keep working.
-
-A NixOS install needs nothing: the module sets the settings itself. Rename a setting only where
-`extraEnvironment` or `environmentFile` sets one by its old name. CLI users rename the variables
-they export, such as `LAR_SERVER_URL`, `LAR_PROFILE`, `LAR_CORE_URL`, and `LAR_CORE_API_KEY`.
-
 ### NixOS
 
 ```sh
@@ -218,6 +199,169 @@ to fix it.
 To put a folder on its own disk, mount the disk elsewhere and point the option at a folder inside
 it.
 
+### From 0.11 or earlier
+
+The releases after 0.11 install under new names, and nothing reads the old ones. Settings named
+`MEDIA_*` are named `LAR_*`. The image is `ghcr.io/lmdevv/lar`, and the repository is
+`lmdevv/lar`. The Compose project and its service are `lar`, and its data volume is
+`lar_lar-data`. The NixOS module is `services.lar`, and its units and user are named `lar-*`.
+The CLI is `lar`, with options `programs.lar`.
+Take the steps below once, in order. Each step is safe to run again.
+
+GitHub sends the old repository's URLs to the new one. To point a checkout at the new URL, run
+`git remote set-url origin https://github.com/lmdevv/lar.git`.
+
+#### Compose
+
+Run these steps in the checkout's `deploy/compose` folder. The old install keeps running until
+step 4. Step 5 copies the data volume, so the disk needs room for a second copy of it until you
+remove the old one (`docker system df -v` lists its size).
+
+1. Check out the new release:
+
+   ```sh
+   git fetch --tags && git checkout vX.Y.Z
+   ```
+
+2. Rename the settings in `.env`. Until you do, `docker compose` stops with
+   `required variable SETTINGS_RENAMED_TO_LAR is missing a value`.
+
+   ```sh
+   sed -i 's/^MEDIA_/LAR_/' .env       # macOS: sed -i '' 's/^MEDIA_/LAR_/' .env
+   ```
+
+3. If `.env` pins the image, change it to the new name, `LAR_IMAGE=ghcr.io/lmdevv/lar:X.Y.Z`.
+   Then pull the image:
+
+   ```sh
+   docker compose pull
+   ```
+
+4. Stop the old project, `media`. Its volumes stay.
+
+   ```sh
+   docker compose -p media down --remove-orphans
+   ```
+
+5. Copy the old data volume, `media_media-data`, into the new project's data volume:
+
+   ```sh
+   ./copy-media-data.sh
+   ```
+
+   The script copies with the image from step 3 and changes nothing in the old volume. A copy
+   that stopped part way starts over. When the new volume already holds this install, the
+   script does nothing. It refuses a new volume that holds another install, such as one that a
+   `docker compose up` started before the copy. HLS segments are a cache, so
+   `media_media-transcode` stays behind.
+
+6. Start the new release:
+
+   ```sh
+   docker compose up -d
+   docker compose logs -f lar     # "upgrading the core from <previous> to X.Y.Z; backing up to ... first"
+   ```
+
+The first start moves the core's ticket key ring to its new name, so tickets issued before the
+upgrade, downloads' included, keep working. Once you have signed in and your libraries are
+there, remove the old volumes:
+
+```sh
+docker volume rm media_media-data media_media-transcode
+```
+
+#### NixOS
+
+1. In your flake, point the input at the new repository and rename it on every line that names
+   it. For example, `inputs.media.url = "github:lmdevv/media";` becomes
+   `inputs.lar.url = "github:lmdevv/lar/vX.Y.Z";`, `inputs.media.inputs.nixpkgs.follows` becomes
+   `inputs.lar.inputs.nixpkgs.follows`, and `inputs.media.nixosModules.default` becomes
+   `inputs.lar.nixosModules.default`. A line left on `inputs.media` makes `nix flake update lar`
+   in step 4 fail with `cannot find flake 'flake:media'`.
+2. In your configuration, rename every option and override that names the old module:
+
+   | 0.11 or earlier                                         | Now                                         |
+   | ------------------------------------------------------- | ------------------------------------------- |
+   | `services.media.*`                                      | `services.lar.*`                            |
+   | `users.users.media-server.*`, such as `extraGroups`     | `users.users.lar-server.*`                  |
+   | `systemd.services.media-server.*`, such as `unitConfig` | `systemd.services.lar-server.*`             |
+   | `systemd.services.media-proxy.*`                        | `systemd.services.lar-proxy.*`              |
+   | `systemd.services.media-server-folders.*`               | `systemd.services.lar-server-folders.*`     |
+   | `systemd.services.podman-media-core-convex.*`           | `systemd.services.podman-lar-core-convex.*` |
+   | `MEDIA_*` in `extraEnvironment` or `environmentFile`    | `LAR_*`                                     |
+   | `programs.media.*`, the CLI's options                   | `programs.lar.*`                            |
+   | `homeManagerModules.media`, in Home Manager             | `homeManagerModules.lar`                    |
+
+   A `systemd.services` override left under an old name makes an empty unit instead of an
+   error, so search the configuration for `media-server`, `media-proxy`, and
+   `media-core-convex`. With Docker as the container backend, the container's unit starts with
+   `docker-` instead of `podman-`.
+
+3. Keep the data where it is. The default `dataDir` is now `/var/lib/lar`, so if the
+   configuration does not set `dataDir`, set the old default:
+
+   ```nix
+   services.lar.dataDir = "/var/lib/media";
+   ```
+
+   A `dataDir` that the configuration already sets stays as it is. The default `transcodeDir` is
+   now `/var/cache/lar/transcode`, which starts empty.
+
+4. Update the lock file and switch:
+
+   ```sh
+   nix flake update lar
+   sudo nixos-rebuild switch
+   ```
+
+   NixOS removes the `media-server` user and makes `lar-server` with a new uid. The module never
+   changes the owner of files that already exist (ADR 0029). So `lar-server-folders` refuses the
+   start while `dataDir/server` and `backupDir` belong to the old uid. The switch reports
+   `lar-server-folders.service` as failed, and `lar-server` and the Convex container stay
+   stopped until step 5 starts them.
+
+5. Read the refusal:
+
+   ```sh
+   journalctl -u lar-server-folders
+   ```
+
+   It names the old uid and the command that gives the folders to `lar-server`. Check that
+   `pgrep -u <uid>` prints nothing. Then run the printed command and start the service. With
+   `dataDir = "/var/lib/media"` and the default `backupDir`, the commands are:
+
+   ```sh
+   sudo find /var/lib/media/core/backups /var/lib/media/server -xdev \( -type d -o -links 1 \) -execdir chown -h lar-server:lar-server {} +
+   sudo systemctl start lar-server
+   ```
+
+   A custom `backupDir` or `transcodeDir` is in the printed command too.
+
+6. Follow the start with `journalctl -u lar-server -f`. If nothing else uses the old default
+   transcode folder, remove it with `sudo rm -rf /var/cache/media`.
+
+#### The CLI and the apps
+
+The CLI is `lar`. Install it from `@lmdevv/lar` on npm, the release's `lar-<os>-<arch>` binary,
+or `programs.lar`, and remove `@lmdevv/media`. It keeps its sign-ins in `~/.config/lar`, so run
+`lar auth login` once. Rename the variables you export, such as `LAR_SERVER_URL`, `LAR_PROFILE`,
+`LAR_CORE_URL`, and `LAR_CORE_API_KEY`.
+
+The web apps and the iOS apps keep their sign-ins under new names, so everyone signs in once
+more. The iOS apps install as new apps beside the old ones.
+
+#### Going back to 0.11
+
+- Compose: stop the new project with `docker compose down`, check out `v0.11.1`, rename the
+  settings back with `sed -i 's/^LAR_/MEDIA_/' .env` (`sed -i ''` on macOS), and set
+  `MEDIA_IMAGE=ghcr.io/lmdevv/media:0.11.1` if `.env` pins the image. Then run
+  `docker compose up -d`. 0.11 starts on its old volume as it was at the upgrade. Changes made
+  since then are only in `lar_lar-data`.
+- NixOS: run `sudo nixos-rebuild switch --rollback`. NixOS makes the `media-server` user again.
+  If `media-server-folders` then refuses the start, run the command it prints, and start
+  `media-server`. 0.11 makes itself a new ticket key ring, so tickets issued before the rollback
+  stop working.
+
 ### What an upgrade does
 
 The first start of a new version exports a backup of the core, `core-manual-<timestamp>.zip`,
@@ -232,9 +376,8 @@ Convex backend upgrades ride along with Lar releases; never change its image on 
 
 1. Go back to the previous version: `git checkout vX.Y.Z` and its image tag
    (`LAR_IMAGE=ghcr.io/lmdevv/lar:X.Y.Z`, then `docker compose up -d`), or
-   `nixos-rebuild switch --rollback`. Back to 0.11 or earlier, rename the settings back first
-   (`sed -i 's/^LAR_/MEDIA_/' .env`); that release makes itself a new ticket key ring, so tickets
-   issued before the rollback stop working.
+   `nixos-rebuild switch --rollback`. To go back to 0.11 or earlier, follow "Going back to 0.11"
+   above.
 2. If the older functions start, restore the `core-manual-…` archive the upgrade took (**Admin** →
    **Backups** in the account client). If they do not deploy over the newer data, restore without the
    media service (above) and start it again.

@@ -294,4 +294,5 @@ For the edge, `git pull` on `main` with `LAR_IMAGE=ghcr.io/lmdevv/lar:main`.
 
 NixOS: `nix flake update lar && nixos-rebuild switch` (or move the pinned tag). Both back up
 before the new version deploys its functions; `docs/operations.md` ("Upgrading") covers rolling
-back.
+back. An install from 0.11 or earlier takes some steps once first, which `docs/operations.md`
+("From 0.11 or earlier") lists.

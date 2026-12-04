@@ -16,8 +16,7 @@ your library, and nobody watching what you watch. Free and open source.
 Lar Movies carries movies and TV at `/movies` and Lar Music carries music at `/music`, over one
 database and one account system. The whole family can watch or listen together at the same
 second, a Jellyfin or Plex install moves over with its watch history, and a command line does
-everything the apps can, for people and agents. The image keeps the working name `media` until it
-is renamed.
+everything the apps can, for people and agents.
 
 ## Stack
 
@@ -50,7 +49,7 @@ account is the owner), and add your libraries under Admin, Libraries, each with 
 `/media/library/Movies` of kind Movies and `/media/library/Music` of kind Music. The same sign-in
 opens movies at `LAR_BASE_URL/movies` and music at `LAR_BASE_URL/music`.
 
-- The `lar` image (`ghcr.io/lmdevv/lar`, amd64 and arm64) runs the core's Convex backend, the
+- The image (`ghcr.io/lmdevv/lar`, amd64 and arm64) runs the core's Convex backend, the
   media service, and the web clients behind Caddy on one port, with the `lar` CLI and ffmpeg. Compose runs `:latest`, the newest release; pin `:X.Y` or `:X.Y.Z`, or
   follow `:main` for the edge. `docker compose build` builds it from source instead.
 - Idle, with an empty library, the image uses about 190 MiB. It runs the media service without
@@ -65,7 +64,9 @@ opens movies at `LAR_BASE_URL/movies` and music at `LAR_BASE_URL/music`.
   AMD GPUs: `-f compose.vaapi.yaml` instead (GPU setup in
   [docs/homelab.md](docs/homelab.md#gpu-transcoding)).
 - Upgrade with the checkout at the new release tag, then `docker compose pull && docker compose
-  up -d`; each upgrade backs up first ([docs/operations.md](docs/operations.md#upgrading)).
+  up -d`; each upgrade backs up first ([docs/operations.md](docs/operations.md#upgrading)). An
+  install from 0.11 or earlier takes some steps once first
+  ([From 0.11 or earlier](docs/operations.md#from-011-or-earlier)).
 - A local OpenTelemetry collector: `docker compose --profile telemetry up -d` with
   `OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4318`.
 
