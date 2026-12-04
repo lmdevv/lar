@@ -158,10 +158,12 @@ npm and standalone binaries on the tag's GitHub Release. Upgrade a CLI installed
 ad hoc signed binary until `xattr -d com.apple.quarantine`); the image and the Nix modules carry
 their own.
 
-| Track     | Compose `LAR_IMAGE`                                | NixOS flake input           |
-| --------- | -------------------------------------------------- | --------------------------- |
-| A release | `ghcr.io/lmdevv/lar:latest`, `:0.11`, or `:0.11.1` | `github:lmdevv/lar/v0.11.1` |
-| Edge      | `ghcr.io/lmdevv/lar:main`                          | `github:lmdevv/lar`         |
+| Track     | Compose `LAR_IMAGE`                              | NixOS flake input          |
+| --------- | ------------------------------------------------ | -------------------------- |
+| A release | `ghcr.io/lmdevv/lar:latest`, `:X.Y`, or `:X.Y.Z` | `github:lmdevv/lar/vX.Y.Z` |
+| Edge      | `ghcr.io/lmdevv/lar:main`                        | `github:lmdevv/lar`        |
+
+Releases up to 0.11 keep their images under the old name, which [From 0.11 or earlier](#from-011-or-earlier) gives.
 
 ### Compose
 
@@ -227,7 +229,7 @@ remove the old one (`docker system df -v` lists its size).
    `required variable SETTINGS_RENAMED_TO_LAR is missing a value`.
 
    ```sh
-   sed -i 's/^MEDIA_/LAR_/' .env       # macOS: sed -i '' 's/^MEDIA_/LAR_/' .env
+   sed -i -E 's/^(export +)?MEDIA_/\1LAR_/' .env       # macOS: sed -i '' -E ...
    ```
 
 3. If `.env` pins the image, change it to the new name, `LAR_IMAGE=ghcr.io/lmdevv/lar:X.Y.Z`.
@@ -237,7 +239,8 @@ remove the old one (`docker system df -v` lists its size).
    docker compose pull
    ```
 
-4. Stop the old project, `media`. Its volumes stay.
+4. Stop the old project, `media`. Its volumes stay. If you ran 0.11 under another project name
+   (`-p` or `COMPOSE_PROJECT_NAME`), use that name here and in step 5.
 
    ```sh
    docker compose -p media down --remove-orphans
@@ -246,7 +249,7 @@ remove the old one (`docker system df -v` lists its size).
 5. Copy the old data volume, `media_media-data`, into the new project's data volume:
 
    ```sh
-   ./copy-media-data.sh
+   ./copy-media-data.sh                        # another project: ./copy-media-data.sh <project>_media-data
    ```
 
    The script copies with the image from step 3 and changes nothing in the old volume. A copy
