@@ -2,7 +2,7 @@
 
 - Status: Accepted, 2026-11-03. Amended 2026-11-12 with the first [media] release,
   2026-11-15 when `legacy/music` and its own settings were deleted, and 2026-12-04 with the
-  `LAR_` prefix.
+  `LAR_` prefix and when every client began comparing its release with the server's.
 - Decisions: D32, D33, D55
 
 ## Context
@@ -68,13 +68,12 @@ movies port, without a music client.
   build given `MEDIA_VERSION` refuses one the packages do not carry, `scripts/stack-e2e.sh` and the
   Image workflow build with it and check the label, and a published tag's image takes the same
   version from the tag. A build without it, such as `docker compose build`, leaves the label empty.
-- **No handshake at run time.** The compatibility check D33 keeps is that build-time check: one
-  version across the server, the SDK, the CLI, the image, and the Nix packages, so a release's
-  pieces always match one another. A client from another release is not supported, and the CLI
-  does not compare its version with the server's. The v0.2.0 CLI (`movies`, from
-  `@lmdevv/movies`) cannot sign in to 0.3.0: old movies' Convex address answers Not Found
-  (`unavailable`), and the core refuses a sign-in that does not come through the server's sign-in
-  route (`forbidden`). No command reaches the core.
+- **Matched pieces.** The build-time check keeps one version across the server, the SDK, the
+  CLI, the image, and the Nix packages, so a release's pieces always match one another. At run
+  time each client compares its own release with the server's (below). The v0.2.0 CLI
+  (`movies`, from `@lmdevv/movies`) cannot sign in to 0.3.0: old movies' Convex address answers
+  Not Found (`unavailable`), and the core refuses a sign-in that does not come through the
+  server's sign-in route (`forbidden`). No command reaches the core.
 
 ## The LAR_ prefix (amended 2026-12-04)
 
@@ -91,3 +90,39 @@ above, stay as they were.
   core's configure step, which every start runs, copies it to `LAR_TICKET_KEYS` when that is unset
   and then removes it. Tickets issued before the upgrade still verify, and a start that stops
   between the two steps finishes on the next. No other value persists under a `MEDIA_` name.
+
+## Release checks at run time (amended 2026-12-04)
+
+The owner updates the server first, so the iOS apps, open web tabs, and the CLI often run an
+older release than their server, and an answer they can't read used to fail as "Something went
+wrong. Try again." (ADS-475). Now every client compares its release with the server's and says
+which side to update. The checks only tell: no client keeps a fallback for an older server.
+
+- **The rule.** `updateFor` in `packages/contracts/src/release.ts`: releases with the same major
+  and minor numbers work together, such as an app at 0.11.1 with any 0.11.x server, and
+  otherwise the side on the older release updates. After an answer a client couldn't read,
+  `updateAfterUnreadable` names the older side even within one minor release, since the answer
+  shows the two disagree.
+- **The handshake is frozen.** The iOS apps read `status` and `release` from `/api/health` and
+  `release` from `/api/client-config` before sign-in; the web apps and the CLI read `version`
+  from the public `core.server.info`. Every older client decodes these fields, so they never
+  change name or type.
+- **iOS.** On connect, and when a read on return to the foreground finds a new server release,
+  an app whose release doesn't work with the server's shows one alert, "Update Lar on this
+  iPhone" or "Update Lar on your server", once for each pair of releases: the app keeps the pair
+  it last told about in its own keychain, so a household member who can't update the server
+  hears it once, not on every launch. Movies' About and Music's settings footer name both
+  releases, with the advice beside them.
+- **Web.** A tab compares the release it was built from with the server's, exactly: any
+  difference shows one persistent "Lar X is ready" toast with Reload, since a reload always gets
+  the build the server serves. A tab never reloads by itself, because it may be playing. An
+  answer it can't read while the two differ reads "Lar was updated. Reload this page." Each
+  settings nav ends with both releases.
+- **CLI.** A command that connects reads the server's release beside itself and waits for it at
+  most a second once it ends. A server on another minor release adds one line on stderr, a
+  sentence with `--human` and `{"warning":{"code","message"}}` otherwise, after the command's
+  output and any error. Stdout and the exit code don't change, and a failed read prints nothing.
+- **What it can't see.** Same-minor compatibility is a promise the release process keeps, not
+  one the code checks: a patch that changes what an older app of its minor release reads breaks
+  that app while the connect check stays silent. The unreadable line still names the older side
+  then.
