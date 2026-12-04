@@ -1,4 +1,4 @@
-import { openingSeason } from "@media/contracts/opening-season";
+import { openingSeason } from "@lar/contracts/opening-season";
 
 import type { Doc, Id } from "../_generated/dataModel";
 import { fail } from "../core/lib/errors";

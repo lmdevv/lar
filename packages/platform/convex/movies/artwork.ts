@@ -1,4 +1,4 @@
-import { artworkTicketId, TICKET_PARAM } from "@media/contracts/ticket";
+import { artworkTicketId, TICKET_PARAM } from "@lar/contracts/ticket";
 import type { Value } from "convex/values";
 
 import { issueShareableTicket } from "../core/tickets";
@@ -12,7 +12,7 @@ const ARTWORK_FIELDS: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * An artwork key as the server mints it: the pattern of `ArtworkKey` in `@media/contracts/artwork`,
+ * An artwork key as the server mints it: the pattern of `ArtworkKey` in `@lar/contracts/artwork`,
  * repeated so no Effect Schema runs in a Convex function. A field named like artwork holds
  * something else in one place, a video or audio stream's codec `profile`, which never has this
  * shape.

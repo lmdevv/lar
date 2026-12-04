@@ -1,12 +1,12 @@
 import "../global.css";
 
-import type { Landing } from "@media/mobile-core/app-events";
+import type { Landing } from "@lar/mobile-core/app-events";
 import {
   AppEventsSender,
   ReportRenderErrors,
   useErrorRoute,
-} from "@media/mobile-core/app-events-react";
-import type { RenderErrorFallback } from "@media/mobile-core/app-events-react";
+} from "@lar/mobile-core/app-events-react";
+import type { RenderErrorFallback } from "@lar/mobile-core/app-events-react";
 import {
   DarkTheme,
   DefaultTheme,

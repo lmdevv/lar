@@ -148,7 +148,7 @@ export const MAX_COVER_BYTES = 16 * 1024 * 1024;
  * clock from the walk's start, so it also counts time the server spent on other work.
  */
 export const ClassifyWithin = Context.Reference<Duration.Duration>(
-  "@media/server/CoverCopy/ClassifyWithin",
+  "@lar/server/CoverCopy/ClassifyWithin",
   { defaultValue: () => Duration.seconds(2) },
 );
 

@@ -1,5 +1,5 @@
 import { assert, describe, expect, it } from "@effect/vitest";
-import type { ClientCapabilities } from "@media/contracts/media-playback";
+import type { ClientCapabilities } from "@lar/contracts/media-playback";
 import { Effect, Result, Schema } from "effect";
 
 import {

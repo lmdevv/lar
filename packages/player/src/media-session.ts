@@ -1,4 +1,4 @@
-import { COVER_SIZES, sizedArtworkUrl } from "@media/contracts/artwork";
+import { COVER_SIZES, sizedArtworkUrl } from "@lar/contracts/artwork";
 
 /** What the system media controls show of a song. */
 export interface NowPlayingTrack {

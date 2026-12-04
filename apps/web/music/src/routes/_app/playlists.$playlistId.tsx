@@ -4,7 +4,7 @@ import { Dialog, DialogClose, DialogContent, DialogFooter } from "@/components/u
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { FieldLabel, Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
-import type { PageOpts } from "@media/ui/lib/pages";
+import type { PageOpts } from "@lar/ui/lib/pages";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import type { ErrorComponentProps } from "@tanstack/react-router";
 import { PlusIcon, SearchIcon, UsersIcon } from "lucide-react";

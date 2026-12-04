@@ -4,7 +4,7 @@
  * someone downloads are kept here as pins, and each pin's songs come from the core's album and
  * playlist reads.
  */
-import { MusicStreamProfile } from "@media/contracts/music-playback";
+import { MusicStreamProfile } from "@lar/contracts/music-playback";
 import { Schema } from "effect";
 
 export const TrackId = Schema.String.pipe(Schema.brand("Id<tracks>"));

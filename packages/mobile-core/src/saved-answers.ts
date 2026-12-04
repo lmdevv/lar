@@ -1,4 +1,4 @@
-import type { SaveAnswers, SavedAnswersFile } from "@media/sdk/react";
+import type { SaveAnswers, SavedAnswersFile } from "@lar/sdk/react";
 import { Base64Url } from "effect/encoding";
 
 import type { Keychain } from "./keychain";

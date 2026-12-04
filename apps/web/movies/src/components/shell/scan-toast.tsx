@@ -1,10 +1,10 @@
-import { ProgressBar } from "@media/ui/components/progress-bar";
+import { ProgressBar } from "@lar/ui/components/progress-bar";
 import { Link } from "@tanstack/react-router";
 import { LoaderCircleIcon } from "lucide-react";
 import { useState } from "react";
 
 import { formatCount } from "@/lib/format";
-import { useNow } from "@media/ui/lib/use-now";
+import { useNow } from "@lar/ui/lib/use-now";
 import { useActiveScans, useManagedLibraries } from "@/lib/libraries";
 import { scanProgress } from "@/lib/scan-progress";
 

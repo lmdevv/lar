@@ -1,7 +1,7 @@
 import type { Track } from "@/lib/models";
-import { lyricsButton, lyricsOffer } from "@media/player/lyrics";
-import type { LyricsAnswer, LyricsOffer } from "@media/player/lyrics";
-import { usePlayer } from "@media/player/react";
+import { lyricsButton, lyricsOffer } from "@lar/player/lyrics";
+import type { LyricsAnswer, LyricsOffer } from "@lar/player/lyrics";
+import { usePlayer } from "@lar/player/react";
 import { DialogClose } from "@/components/ui/dialog";
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";

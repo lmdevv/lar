@@ -1,5 +1,5 @@
-import { usePlayer, usePositionReader } from "@media/player/react";
-import { isTypingTarget, shortcutOptions, unlessYielding } from "@media/ui/lib/focus-policy";
+import { usePlayer, usePositionReader } from "@lar/player/react";
+import { isTypingTarget, shortcutOptions, unlessYielding } from "@lar/ui/lib/focus-policy";
 import { useHotkeys } from "@tanstack/react-hotkeys";
 import { useNavigate } from "@tanstack/react-router";
 

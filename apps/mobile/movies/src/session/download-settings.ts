@@ -1,6 +1,6 @@
-import { downloadSettingsStore, useDownloadSettingsOf } from "@media/mobile-core/download-settings";
-import type { DownloadSettings } from "@media/mobile-core/download-settings";
-import { usePlatform, usePlatformQuery } from "@media/sdk/react";
+import { downloadSettingsStore, useDownloadSettingsOf } from "@lar/mobile-core/download-settings";
+import type { DownloadSettings } from "@lar/mobile-core/download-settings";
+import { usePlatform, usePlatformQuery } from "@lar/sdk/react";
 
 import type { DownloadQuality } from "@/lib/downloads/settings";
 import { appKeychains } from "@/lib/keychains";

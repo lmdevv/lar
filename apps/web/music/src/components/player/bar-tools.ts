@@ -1,4 +1,4 @@
-import type { PlayerStatus } from "@media/player/react";
+import type { PlayerStatus } from "@lar/player/react";
 
 /**
  * What the right side of the desktop player bar shows: the stream error, nothing while the media

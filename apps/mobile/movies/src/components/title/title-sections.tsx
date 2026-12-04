@@ -1,5 +1,5 @@
-import { Versions } from "@media/sdk/effect";
-import { usePlatform, usePlatformQuery } from "@media/sdk/react";
+import { Versions } from "@lar/sdk/effect";
+import { usePlatform, usePlatformQuery } from "@lar/sdk/react";
 import { router } from "expo-router";
 import { ChevronRight, Clapperboard, Info, UserRound } from "lucide-react-native";
 import { FlatList, Pressable, View } from "react-native";

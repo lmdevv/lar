@@ -1,4 +1,4 @@
-import { isFailure } from "@media/mobile-core/failure";
+import { isFailure } from "@lar/mobile-core/failure";
 
 /** What a link allows: `open` shows the form, the others explain why not. */
 export type LinkState = "loading" | "open" | "expired" | "invalid";

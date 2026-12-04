@@ -1,4 +1,4 @@
-import type { Device } from "@media/player/connect-devices";
+import type { Device } from "@lar/player/connect-devices";
 import { describe, expect, it } from "vitest";
 
 import { moveDone, thisBrowserKind } from "./player-actions";

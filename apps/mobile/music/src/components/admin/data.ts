@@ -1,8 +1,8 @@
-import type { HouseholdUser, PendingInvite } from "@media/mobile-core/accounts";
-import { useAllPages, useFirstRows } from "@media/mobile-core/pages";
-import type { Paged } from "@media/mobile-core/pages";
-import { useHousehold } from "@media/mobile-core/use-accounts";
-import { usePlatform } from "@media/sdk/react";
+import type { HouseholdUser, PendingInvite } from "@lar/mobile-core/accounts";
+import { useAllPages, useFirstRows } from "@lar/mobile-core/pages";
+import type { Paged } from "@lar/mobile-core/pages";
+import { useHousehold } from "@lar/mobile-core/use-accounts";
+import { usePlatform } from "@lar/sdk/react";
 
 import type { InviteId, LibraryId, UserId } from "@/lib/ids";
 import type { Row } from "@/lib/models";

@@ -1,7 +1,7 @@
 import { assert, describe, layer } from "@effect/vitest";
 import { Effect, FileSystem, Path } from "effect";
 
-import { LibraryId } from "@media/contracts/ids";
+import { LibraryId } from "@lar/contracts/ids";
 import { ffmpegAvailable } from "../testing/fixture-library.ts";
 import { copyBytes } from "../testing/byte-copies.ts";
 import * as FixtureWorkspace from "../testing/fixture-workspace.ts";

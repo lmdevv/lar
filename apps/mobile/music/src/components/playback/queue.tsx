@@ -1,4 +1,4 @@
-import { hostName, useMusicSession } from "@media/player/session-react";
+import { hostName, useMusicSession } from "@lar/player/session-react";
 import * as Haptics from "expo-haptics";
 import { router } from "expo-router";
 import type { LucideIcon } from "lucide-react-native";

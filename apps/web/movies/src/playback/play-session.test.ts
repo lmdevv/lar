@@ -1,5 +1,5 @@
-import { Conflict } from "@media/contracts/errors";
-import type { ClientCapabilities } from "@media/contracts/media-playback";
+import { Conflict } from "@lar/contracts/errors";
+import type { ClientCapabilities } from "@lar/contracts/media-playback";
 import { Brand, Predicate, Result } from "effect";
 import { describe, expect, it } from "vitest";
 

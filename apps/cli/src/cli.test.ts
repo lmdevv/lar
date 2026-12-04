@@ -3,7 +3,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { jwtExpiringAt } from "@media/sdk/testing/fake-convex";
+import { jwtExpiringAt } from "@lar/sdk/testing/fake-convex";
 import { afterAll, describe, expect, it } from "vitest";
 
 import packageJson from "../package.json" with { type: "json" };

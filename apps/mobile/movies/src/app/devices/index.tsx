@@ -1,5 +1,5 @@
-import { useAllPages } from "@media/mobile-core/pages";
-import { usePlatform } from "@media/sdk/react";
+import { useAllPages } from "@lar/mobile-core/pages";
+import { usePlatform } from "@lar/sdk/react";
 import { router } from "expo-router";
 import { Airplay, Monitor, Plus, Smartphone } from "lucide-react-native";
 import { useState } from "react";

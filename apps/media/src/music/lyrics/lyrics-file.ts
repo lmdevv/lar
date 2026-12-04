@@ -1,4 +1,4 @@
-import type { Lang, LyricsFormat } from "@media/contracts/models/music";
+import type { Lang, LyricsFormat } from "@lar/contracts/models/music";
 import { type Array as Arr, Match, Result } from "effect";
 
 import { type LyricsParseError, mainSet, type ParsedLyricSet } from "./lyric-body.ts";

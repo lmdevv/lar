@@ -1,5 +1,5 @@
-import { MusicSessionProvider } from "@media/player/session-react";
-import type { JoinedSession, MusicSession, SessionView } from "@media/player/session-react";
+import { MusicSessionProvider } from "@lar/player/session-react";
+import type { JoinedSession, MusicSession, SessionView } from "@lar/player/session-react";
 import { Brand } from "effect";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";

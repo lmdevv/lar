@@ -1,4 +1,4 @@
-import type { PlatformSdk } from "@media/sdk/promise";
+import type { PlatformSdk } from "@lar/sdk/promise";
 
 import { settingOfQuality } from "./stream-quality";
 import type { StreamQuality } from "./stream-quality";

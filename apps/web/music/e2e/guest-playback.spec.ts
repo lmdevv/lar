@@ -1,7 +1,7 @@
 import { rm } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
-import type { PlatformSdk } from "@media/sdk/promise";
+import type { PlatformSdk } from "@lar/sdk/promise";
 
 import { refuseQueryOnce } from "../../movies/e2e/session/identity";
 import { audioSeconds, watchMedia } from "./audio";

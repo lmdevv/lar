@@ -1,7 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Option, Schema } from "effect";
 
-import { MediaFileId } from "@media/contracts/ids";
+import { MediaFileId } from "@lar/contracts/ids";
 
 import {
   capabilityOf,

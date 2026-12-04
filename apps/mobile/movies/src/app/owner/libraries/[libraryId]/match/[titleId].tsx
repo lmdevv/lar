@@ -1,8 +1,8 @@
-import { TitleId as MediaTitleId } from "@media/contracts/ids";
-import type { MetadataCandidate } from "@media/contracts/models/catalog";
-import { fieldEdit, overtakenFields } from "@media/mobile-core/edits";
-import { describeFailure, isFailure } from "@media/mobile-core/failure";
-import { usePlatform, usePlatformQuery } from "@media/sdk/react";
+import { TitleId as MediaTitleId } from "@lar/contracts/ids";
+import type { MetadataCandidate } from "@lar/contracts/models/catalog";
+import { fieldEdit, overtakenFields } from "@lar/mobile-core/edits";
+import { describeFailure, isFailure } from "@lar/mobile-core/failure";
+import { usePlatform, usePlatformQuery } from "@lar/sdk/react";
 import { Predicate, Schema } from "effect";
 import { router, useLocalSearchParams } from "expo-router";
 import { Check, Search } from "lucide-react-native";

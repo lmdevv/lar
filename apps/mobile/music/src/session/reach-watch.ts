@@ -1,4 +1,4 @@
-import type { ConnectionState } from "@media/sdk/promise";
+import type { ConnectionState } from "@lar/sdk/promise";
 
 import { ANSWERING, isLost, nextCheck, observe } from "@/lib/server-reach";
 import type { Observation, Reachability } from "@/lib/server-reach";

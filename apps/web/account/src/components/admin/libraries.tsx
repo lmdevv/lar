@@ -1,6 +1,6 @@
-import { usePlatform } from "@media/sdk/react";
-import { Button } from "@media/ui/components/button";
-import { TextField } from "@media/ui/components/text-field";
+import { usePlatform } from "@lar/sdk/react";
+import { Button } from "@lar/ui/components/button";
+import { TextField } from "@lar/ui/components/text-field";
 import { Link } from "@tanstack/react-router";
 import { useId, useState } from "react";
 import type { ReactNode } from "react";
@@ -9,8 +9,8 @@ import { PageHeader } from "@/components/page-header";
 
 import { useActions } from "./action";
 import { RemoteLyricsSetting } from "./lyrics";
-import { usePages } from "@media/ui/lib/pages";
-import type { Paged } from "@media/ui/lib/pages";
+import { usePages } from "@lar/ui/lib/pages";
+import type { Paged } from "@lar/ui/lib/pages";
 import { ItemRow, ListSkeleton, PagedList, Section, SelectField, pageArgs } from "./parts";
 import type { Choice } from "./parts";
 import type { Level, Library, LibraryKind } from "./types";

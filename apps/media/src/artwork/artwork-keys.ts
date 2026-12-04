@@ -1,6 +1,6 @@
 import { createCipheriv, createDecipheriv, createHmac, randomBytes } from "node:crypto";
 
-import { ArtworkKey } from "@media/contracts/artwork";
+import { ArtworkKey } from "@lar/contracts/artwork";
 import { Context, Data, Effect, Layer, Option, Redacted, Schema } from "effect";
 
 /** Where an artwork image lives. */
@@ -22,7 +22,7 @@ export interface Interface {
 }
 
 /** The artwork key codec. */
-export class Service extends Context.Service<Service, Interface>()("@media/server/ArtworkKeys") {}
+export class Service extends Context.Service<Service, Interface>()("@lar/server/ArtworkKeys") {}
 
 const PREFIX = "a1.";
 

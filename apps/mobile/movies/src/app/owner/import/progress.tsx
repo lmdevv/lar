@@ -1,6 +1,6 @@
-import type { ImportPhase } from "@media/contracts/models/migration";
-import { SOURCE_NAMES } from "@media/contracts/migration-plan";
-import { usePlatform, usePlatformQuery } from "@media/sdk/react";
+import type { ImportPhase } from "@lar/contracts/models/migration";
+import { SOURCE_NAMES } from "@lar/contracts/migration-plan";
+import { usePlatform, usePlatformQuery } from "@lar/sdk/react";
 import { Redirect, router, useLocalSearchParams } from "expo-router";
 import {
   Bookmark,

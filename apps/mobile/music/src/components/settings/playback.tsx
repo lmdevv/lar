@@ -1,4 +1,4 @@
-import type { StreamQuality } from "@media/player/stream-quality";
+import type { StreamQuality } from "@lar/player/stream-quality";
 import { router } from "expo-router";
 import { Check, Info, Music } from "lucide-react-native";
 import { useState } from "react";

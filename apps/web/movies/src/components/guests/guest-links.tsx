@@ -1,10 +1,10 @@
-import { Button } from "@media/ui/components/button";
-import { Dialog, DialogBody, DialogContent } from "@media/ui/components/dialog";
-import { GuestLinksForm } from "@media/ui/components/guest-links-form";
-import type { GuestLinkButtonProps } from "@media/ui/components/guest-links-form";
-import { Input } from "@media/ui/components/input";
+import { Button } from "@lar/ui/components/button";
+import { Dialog, DialogBody, DialogContent } from "@lar/ui/components/dialog";
+import { GuestLinksForm } from "@lar/ui/components/guest-links-form";
+import type { GuestLinkButtonProps } from "@lar/ui/components/guest-links-form";
+import { Input } from "@lar/ui/components/input";
 import { LinkIcon } from "lucide-react";
-import type { GuestLinkSelection } from "@media/ui/lib/guest-link-dialog";
+import type { GuestLinkSelection } from "@lar/ui/lib/guest-link-dialog";
 
 const GUEST_VARIANTS = { primary: "primary", secondary: "subtle", danger: "destructive" } as const;
 

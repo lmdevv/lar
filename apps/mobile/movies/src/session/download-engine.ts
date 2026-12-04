@@ -1,10 +1,10 @@
-import { PlaybackSessionId } from "@media/contracts/ids";
-import type { PrepareDownloadResponse } from "@media/contracts/media-playback";
-import type { StartedPlayback } from "@media/contracts/models/playback";
-import { EpochMillis } from "@media/contracts/units";
-import { Downloads } from "@media/sdk/effect";
-import type { DownloadSettings } from "@media/mobile-core/download-settings";
-import type { PlatformSdk } from "@media/sdk/promise";
+import { PlaybackSessionId } from "@lar/contracts/ids";
+import type { PrepareDownloadResponse } from "@lar/contracts/media-playback";
+import type { StartedPlayback } from "@lar/contracts/models/playback";
+import { EpochMillis } from "@lar/contracts/units";
+import { Downloads } from "@lar/sdk/effect";
+import type { DownloadSettings } from "@lar/mobile-core/download-settings";
+import type { PlatformSdk } from "@lar/sdk/promise";
 import { Effect, Option, Predicate, Result } from "effect";
 
 import { artworkUrl } from "@/lib/artwork";

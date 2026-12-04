@@ -1,9 +1,5 @@
-import {
-  ClientConfigResponse,
-  HealthResponse,
-  MEDIA_ROUTES,
-} from "@media/contracts/media-playback";
-import { Release } from "@media/contracts/release";
+import { ClientConfigResponse, HealthResponse, MEDIA_ROUTES } from "@lar/contracts/media-playback";
+import { Release } from "@lar/contracts/release";
 import { Option, Schema, Struct } from "effect";
 
 /** Where this install connects. */

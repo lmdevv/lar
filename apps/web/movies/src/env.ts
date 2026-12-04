@@ -1,4 +1,4 @@
-import { signInUrlFor } from "@media/sdk/promise";
+import { signInUrlFor } from "@lar/sdk/promise";
 import { Schema } from "effect";
 
 const WebEnv = Schema.Struct({

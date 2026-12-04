@@ -1,8 +1,8 @@
-import { TranscodeLabels } from "@media/sdk/effect";
-import { usePlatform, usePlatformQuery } from "@media/sdk/react";
-import { Skeleton } from "@media/ui/components/skeleton";
-import { describeFailure } from "@media/ui/lib/failure";
-import { cn } from "@media/ui/lib/utils";
+import { TranscodeLabels } from "@lar/sdk/effect";
+import { usePlatform, usePlatformQuery } from "@lar/sdk/react";
+import { Skeleton } from "@lar/ui/components/skeleton";
+import { describeFailure } from "@lar/ui/lib/failure";
+import { cn } from "@lar/ui/lib/utils";
 import { Match } from "effect";
 import { CircleCheck, CirclePause, CircleX } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
@@ -10,7 +10,7 @@ import type { ReactNode } from "react";
 
 import { PageHeader } from "@/components/page-header";
 
-import { useNow } from "@media/ui/lib/use-now";
+import { useNow } from "@lar/ui/lib/use-now";
 import { Failed, formatTime } from "./parts";
 import type { ServerStatus } from "./types";
 

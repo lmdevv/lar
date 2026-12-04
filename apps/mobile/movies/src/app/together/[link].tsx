@@ -1,5 +1,5 @@
-import { describeFailure } from "@media/mobile-core/failure";
-import { usePlatform } from "@media/sdk/react";
+import { describeFailure } from "@lar/mobile-core/failure";
+import { usePlatform } from "@lar/sdk/react";
 import { router, useLocalSearchParams } from "expo-router";
 import { Link2Off, LockKeyhole } from "lucide-react-native";
 import { Predicate } from "effect";

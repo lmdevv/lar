@@ -1,4 +1,4 @@
-import { createPlatform } from "@media/sdk/promise";
+import { createPlatform } from "@lar/sdk/promise";
 import { Predicate } from "effect";
 import { expect, it } from "vitest";
 

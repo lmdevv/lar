@@ -1,4 +1,4 @@
-import { TICKET_PARAM, artworkTicketId } from "@media/contracts/ticket";
+import { TICKET_PARAM, artworkTicketId } from "@lar/contracts/ticket";
 
 import type { Handlers as AlbumHandlers } from "../../commands/music/albums";
 import type { Handlers as ArtistHandlers } from "../../commands/music/artists";

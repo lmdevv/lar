@@ -1,6 +1,6 @@
 import { PlaylistId } from "@/lib/ids";
 import type { Playlist, PlaylistSharing, PlaylistVisibility } from "@/lib/models";
-import { describeFailure } from "@media/mobile-core/failure";
+import { describeFailure } from "@lar/mobile-core/failure";
 import type { ErrorBoundaryProps } from "expo-router";
 import { router, useLocalSearchParams } from "expo-router";
 import { Check, Lock, Plus, Share, Users } from "lucide-react-native";

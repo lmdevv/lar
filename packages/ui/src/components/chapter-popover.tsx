@@ -1,7 +1,7 @@
 import { Popover } from "@base-ui/react/popover";
-import { keepsShortcutsProps, useKeyboardFocusReturn } from "@media/ui/lib/focus-policy";
-import { formatTimecode } from "@media/ui/lib/timecode";
-import { cn } from "@media/ui/lib/utils";
+import { keepsShortcutsProps, useKeyboardFocusReturn } from "@lar/ui/lib/focus-policy";
+import { formatTimecode } from "@lar/ui/lib/timecode";
+import { cn } from "@lar/ui/lib/utils";
 import { useState } from "react";
 import type { ReactElement } from "react";
 

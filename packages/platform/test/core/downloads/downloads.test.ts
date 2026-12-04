@@ -1,4 +1,4 @@
-import type { TicketRequest } from "@media/contracts/ticket";
+import type { TicketRequest } from "@lar/contracts/ticket";
 import { ConvexClient } from "convex/browser";
 import type { FunctionReturnType } from "convex/server";
 import { ConvexError } from "convex/values";

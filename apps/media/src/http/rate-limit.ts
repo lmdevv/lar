@@ -1,5 +1,5 @@
-import { admit, canonicalAddress } from "@media/contracts/rate-limit";
-import type { Admission, AddressBucket, Door } from "@media/contracts/rate-limit";
+import { admit, canonicalAddress } from "@lar/contracts/rate-limit";
+import type { Admission, AddressBucket, Door } from "@lar/contracts/rate-limit";
 import { Clock, Effect, Layer, Option } from "effect";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 
@@ -145,7 +145,7 @@ export const limitRequest = (
 };
 
 /**
- * One bucket per door of `@media/contracts/rate-limit` and client address, kept as `makeLimiter`
+ * One bucket per door of `@lar/contracts/rate-limit` and client address, kept as `makeLimiter`
  * keeps its buckets, deciding each call with the contract's `admit`.
  */
 export const makeDoors = (maxBuckets = MAX_BUCKETS) => {

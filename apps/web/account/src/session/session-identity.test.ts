@@ -5,9 +5,9 @@ import {
   NotFound,
   RateLimited,
   Unauthenticated,
-} from "@media/contracts/errors";
+} from "@lar/contracts/errors";
 import { describe, expect, it } from "vitest";
-import { guestView, isRenewing, linkRefused, sessionAccess } from "@media/ui/lib/session-identity";
+import { guestView, isRenewing, linkRefused, sessionAccess } from "@lar/ui/lib/session-identity";
 
 describe("session identity renewal", () => {
   it("waits for a refused session but keeps server failures visible", () => {

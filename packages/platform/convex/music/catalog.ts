@@ -3,8 +3,8 @@ import {
   distinctNames,
   featuredCredits,
   isCombined,
-} from "@media/contracts/artist-credits";
-import { foldSearchText } from "@media/contracts/search-text";
+} from "@lar/contracts/artist-credits";
+import { foldSearchText } from "@lar/contracts/search-text";
 
 import type { Doc, Id } from "../_generated/dataModel";
 import { inOrder } from "../core/lib/inOrder";

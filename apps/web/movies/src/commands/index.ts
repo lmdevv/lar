@@ -1,4 +1,4 @@
-import type { CommandPage } from "@media/ui/lib/command-menu";
+import type { CommandPage } from "@lar/ui/lib/command-menu";
 import { useMemo } from "react";
 
 import { useAdminCommands } from "./admin";

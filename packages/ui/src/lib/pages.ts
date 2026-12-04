@@ -1,7 +1,7 @@
-import type { QueryState } from "@media/sdk/react";
+import type { QueryState } from "@lar/sdk/react";
 import { useEffect, useState, useSyncExternalStore } from "react";
 
-import { describeFailure } from "@media/ui/lib/failure";
+import { describeFailure } from "@lar/ui/lib/failure";
 
 /** Rows asked for per page. */
 const PAGE_SIZE = 25;

@@ -7,8 +7,8 @@
  * under a scan job's lease, so the core's scan queue runs it, joining a scan already queued or
  * running.
  */
-import type { LibraryId } from "@media/contracts/ids";
-import { serverFunctions } from "@media/contracts/server-functions";
+import type { LibraryId } from "@lar/contracts/ids";
+import { serverFunctions } from "@lar/contracts/server-functions";
 import {
   Data,
   Duration,

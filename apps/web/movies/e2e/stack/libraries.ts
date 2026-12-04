@@ -1,4 +1,4 @@
-import type { PlatformSdk } from "@media/sdk/promise";
+import type { PlatformSdk } from "@lar/sdk/promise";
 import { expect } from "@playwright/test";
 
 type LibraryId = Awaited<ReturnType<PlatformSdk["core"]["libraries"]["create"]>>["libraryId"];

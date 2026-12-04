@@ -1,6 +1,6 @@
-import { openingPageArgs } from "@media/contracts/opening-season";
-import { usePages } from "@media/mobile-core/pages";
-import { usePlatform } from "@media/sdk/react";
+import { openingPageArgs } from "@lar/contracts/opening-season";
+import { usePages } from "@lar/mobile-core/pages";
+import { usePlatform } from "@lar/sdk/react";
 
 import type { TitleId } from "@/lib/catalog";
 

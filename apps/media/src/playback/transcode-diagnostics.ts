@@ -10,10 +10,10 @@ import type {
   DeliveredVideo,
   TranscodeReason,
   TranscodeSummary,
-} from "@media/contracts/media-playback";
-import type { EvidenceReason, TranscodingReport } from "@media/contracts/server-functions";
-import { dolbyVisionBase } from "@media/contracts/direct-play";
-import { EpochMillis } from "@media/contracts/units";
+} from "@lar/contracts/media-playback";
+import type { EvidenceReason, TranscodingReport } from "@lar/contracts/server-functions";
+import { dolbyVisionBase } from "@lar/contracts/direct-play";
+import { EpochMillis } from "@lar/contracts/units";
 import { Option, type Types } from "effect";
 
 import type { VideoStream } from "../media/media-probe.ts";

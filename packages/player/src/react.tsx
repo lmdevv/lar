@@ -1,6 +1,6 @@
-import { usePlatform, usePlatformQuery } from "@media/sdk/react";
-import type { PlatformSdk } from "@media/sdk/promise";
-import { pagedStore } from "@media/ui/lib/pages";
+import { usePlatform, usePlatformQuery } from "@lar/sdk/react";
+import type { PlatformSdk } from "@lar/sdk/promise";
+import { pagedStore } from "@lar/ui/lib/pages";
 import { Brand } from "effect";
 import {
   createContext,

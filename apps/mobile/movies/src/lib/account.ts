@@ -1,4 +1,4 @@
-import type { PlatformSdk } from "@media/sdk/promise";
+import type { PlatformSdk } from "@lar/sdk/promise";
 import { Brand } from "effect";
 
 import { dayLabel } from "./dates";

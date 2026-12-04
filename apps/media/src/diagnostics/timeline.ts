@@ -10,9 +10,9 @@ import {
   type TimelineEntry,
   type TimelineKind,
   summarizeDrift,
-} from "@media/contracts/diagnostics";
-import { PlaybackSessionId, UserId } from "@media/contracts/ids";
-import { EpochMillis } from "@media/contracts/units";
+} from "@lar/contracts/diagnostics";
+import { PlaybackSessionId, UserId } from "@lar/contracts/ids";
+import { EpochMillis } from "@lar/contracts/units";
 import { LogLevel, Option, Predicate, type Schema } from "effect";
 
 import type { StreamEndReason } from "../playback/playback-reporter.ts";

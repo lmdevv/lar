@@ -1,7 +1,7 @@
-import { PlayerButton, PlayerControls, TracksGlyph } from "@media/ui/components/player-controls";
-import { TrackPopover } from "@media/ui/components/track-popover";
-import type { TrackChoice, TrackOption } from "@media/ui/components/track-popover";
-import { fixedValue } from "@media/ui/lib/live-value";
+import { PlayerButton, PlayerControls, TracksGlyph } from "@lar/ui/components/player-controls";
+import { TrackPopover } from "@lar/ui/components/track-popover";
+import type { TrackChoice, TrackOption } from "@lar/ui/components/track-popover";
+import { fixedValue } from "@lar/ui/lib/live-value";
 import { useState } from "react";
 
 import { useFullscreen } from "@/components/player/use-player-frame";

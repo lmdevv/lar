@@ -1,5 +1,5 @@
-import { isRenewing } from "@media/ui/lib/session-identity";
-import type { QueryState, usePlatformStatus } from "@media/sdk/react";
+import { isRenewing } from "@lar/ui/lib/session-identity";
+import type { QueryState, usePlatformStatus } from "@lar/sdk/react";
 import { Predicate } from "effect";
 
 import type {

@@ -5,8 +5,8 @@ import type { ReactNode } from "react";
 import { ArtistCircle, PageHeader } from "@/components/library/cards";
 import { Paged } from "@/components/library/paged";
 import { plural } from "@/lib/format";
-import { preloadFirstPage, usePages } from "@media/ui/lib/pages";
-import type { PageOpts } from "@media/ui/lib/pages";
+import { preloadFirstPage, usePages } from "@lar/ui/lib/pages";
+import type { PageOpts } from "@lar/ui/lib/pages";
 import { useMusic, useRead } from "@/lib/platform";
 
 const PAGE_SIZE = 60;

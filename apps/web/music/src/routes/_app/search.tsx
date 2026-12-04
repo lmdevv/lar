@@ -1,4 +1,4 @@
-import { usePlayer } from "@media/player/react";
+import { usePlayer } from "@lar/player/react";
 import { Chip } from "@/components/ui/chip";
 import { cn } from "@/lib/utils";
 import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";

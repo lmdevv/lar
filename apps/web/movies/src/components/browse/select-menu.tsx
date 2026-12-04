@@ -4,8 +4,8 @@ import {
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
-} from "@media/ui/components/dropdown-menu";
-import { cn } from "@media/ui/lib/utils";
+} from "@lar/ui/components/dropdown-menu";
+import { cn } from "@lar/ui/lib/utils";
 import type { ReactNode } from "react";
 
 /** One choice of a {@link SelectMenu}. */

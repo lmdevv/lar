@@ -2,14 +2,14 @@ import {
   PlaybackSessionEnded,
   PlaybackTokenInvalid,
   StreamId,
-} from "@media/contracts/media-playback";
-import { isReceiverCredential } from "@media/contracts/cast";
-import { serverFunctions } from "@media/contracts/server-functions";
-import type { SessionStatus } from "@media/contracts/server-functions";
-import { artworkTicketId, loadTicketKeyRing } from "@media/contracts/ticket";
-import { EpochMillis } from "@media/contracts/units";
-import type { TicketPurpose } from "@media/contracts/ticket";
-import { TICKET_TEST_KEYS } from "@media/contracts/ticket-vectors";
+} from "@lar/contracts/media-playback";
+import { isReceiverCredential } from "@lar/contracts/cast";
+import { serverFunctions } from "@lar/contracts/server-functions";
+import type { SessionStatus } from "@lar/contracts/server-functions";
+import { artworkTicketId, loadTicketKeyRing } from "@lar/contracts/ticket";
+import { EpochMillis } from "@lar/contracts/units";
+import type { TicketPurpose } from "@lar/contracts/ticket";
+import { TICKET_TEST_KEYS } from "@lar/contracts/ticket-vectors";
 import { assert, describe, it } from "@effect/vitest";
 import {
   Context,

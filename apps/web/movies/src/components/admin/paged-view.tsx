@@ -1,5 +1,5 @@
-import { Button } from "@media/ui/components/button";
-import type { Paged } from "@media/ui/lib/pages";
+import { Button } from "@lar/ui/components/button";
+import type { Paged } from "@lar/ui/lib/pages";
 import { Match } from "effect";
 import type { ReactNode } from "react";
 

@@ -1,6 +1,6 @@
-import type { FollowerPlayer } from "@media/contracts/follower";
-import type { FollowerPlayerEvent } from "@media/contracts/follower-policy";
-import type { MusicStreamProfile } from "@media/contracts/music-playback";
+import type { FollowerPlayer } from "@lar/contracts/follower";
+import type { FollowerPlayerEvent } from "@lar/contracts/follower-policy";
+import type { MusicStreamProfile } from "@lar/contracts/music-playback";
 import { Effect, Exit, Fiber, Result } from "effect";
 
 import type {
@@ -686,7 +686,7 @@ export class PlaybackController {
   }
 
   /**
-   * The player as a group session's follower of the entry `itemId` drives it (`@media/contracts`
+   * The player as a group session's follower of the entry `itemId` drives it (`@lar/contracts`
    * follower). Every reading and command is about `itemId`: once the engine moved on from it to
    * the preloaded entry by itself, the player reads as standing at its end, as it did, and a seek
    * back into it loads it again. Engine events reach the follower only while the engine plays

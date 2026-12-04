@@ -1,4 +1,4 @@
-import type { SignInProvider } from "@media/contracts/sign-in";
+import type { SignInProvider } from "@lar/contracts/sign-in";
 import { ConvexHttpClient } from "convex/browser";
 import { ConvexError } from "convex/values";
 import type { Value } from "convex/values";

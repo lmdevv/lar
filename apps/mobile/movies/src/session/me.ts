@@ -1,5 +1,5 @@
-import type { AppRecord } from "@media/mobile-core/records";
-import type { PlatformSdk } from "@media/sdk/promise";
+import type { AppRecord } from "@lar/mobile-core/records";
+import type { PlatformSdk } from "@lar/sdk/promise";
 import { createContext, useContext } from "react";
 
 import { useSessionPhase } from "./session-phase";

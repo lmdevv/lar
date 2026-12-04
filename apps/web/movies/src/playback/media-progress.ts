@@ -1,5 +1,5 @@
-import { fixedValue } from "@media/ui/lib/live-value";
-import type { LiveValue } from "@media/ui/lib/live-value";
+import { fixedValue } from "@lar/ui/lib/live-value";
+import type { LiveValue } from "@lar/ui/lib/live-value";
 
 import { bufferedAheadSeconds } from "./diagnostics";
 import type { DiagnosedElement } from "./diagnostics";

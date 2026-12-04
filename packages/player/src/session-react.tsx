@@ -4,10 +4,10 @@
  * the session's queue, read once for every screen. Each page carries its songs' details; the song
  * playing, and the song queued first, which plays next, are read on their own besides.
  */
-import type { FollowerState } from "@media/contracts/follower";
-import type { PlatformSdk } from "@media/sdk/promise";
-import { usePlatformQuery } from "@media/sdk/react";
-import type { QueryState } from "@media/sdk/react";
+import type { FollowerState } from "@lar/contracts/follower";
+import type { PlatformSdk } from "@lar/sdk/promise";
+import { usePlatformQuery } from "@lar/sdk/react";
+import type { QueryState } from "@lar/sdk/react";
 import { Brand, Match } from "effect";
 import {
   createContext,
@@ -165,8 +165,8 @@ interface PagesStore {
 }
 
 /**
- * The client's paged store, as `useQueueListing` takes it: `pagedStore` from `@media/ui/lib/pages`
- * on the web, or from `@media/mobile-core/pages` on iOS, which can't import `@media/ui`.
+ * The client's paged store, as `useQueueListing` takes it: `pagedStore` from `@lar/ui/lib/pages`
+ * on the web, or from `@lar/mobile-core/pages` on iOS, which can't import `@lar/ui`.
  */
 export type SessionPagedStore = (pageAt: (span: PageSpan) => Watch<QueuePage>) => PagesStore;
 

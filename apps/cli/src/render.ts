@@ -1,4 +1,4 @@
-import { ApiKey, Invite, SessionInfo, User } from "@media/contracts/models/account";
+import { ApiKey, Invite, SessionInfo, User } from "@lar/contracts/models/account";
 import {
   ContinueWatchingItem,
   Episode,
@@ -6,8 +6,8 @@ import {
   Library,
   LibraryDetail,
   TitleCard,
-} from "@media/contracts/models/catalog";
-import { Backup, Job } from "@media/contracts/models/jobs";
+} from "@lar/contracts/models/catalog";
+import { Backup, Job } from "@lar/contracts/models/jobs";
 import { Predicate, SchemaAST } from "effect";
 import type { Schema } from "effect";
 

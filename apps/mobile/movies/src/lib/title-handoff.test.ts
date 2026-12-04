@@ -1,12 +1,12 @@
-import { createPlatform } from "@media/sdk/promise";
-import type { PlatformSdk } from "@media/sdk/promise";
-import * as FakeConvex from "@media/sdk/testing/fake-convex";
-import { Reply } from "@media/sdk/testing/fake-convex";
+import { createPlatform } from "@lar/sdk/promise";
+import type { PlatformSdk } from "@lar/sdk/promise";
+import * as FakeConvex from "@lar/sdk/testing/fake-convex";
+import { Reply } from "@lar/sdk/testing/fake-convex";
 import { Effect, Option, Schema } from "effect";
 import type { Scope } from "effect";
 import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { HELD_CARDS } from "@media/mobile-core/handoff";
+import { HELD_CARDS } from "@lar/mobile-core/handoff";
 
 import { titlePageContent } from "@/components/title/title-model";
 

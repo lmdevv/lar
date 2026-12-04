@@ -1,4 +1,4 @@
-import { SCAN_FAILURE_PREFIXES } from "@media/contracts/scan-failure";
+import { SCAN_FAILURE_PREFIXES } from "@lar/contracts/scan-failure";
 import { Brand } from "effect";
 import { describe, expect, it } from "vitest";
 

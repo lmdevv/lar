@@ -1,27 +1,27 @@
-import type { PlatformSdk } from "@media/sdk/promise";
-import { usePlatform, usePlatformQuery } from "@media/sdk/react";
-import { Button } from "@media/ui/components/button";
-import { CalmState } from "@media/ui/components/calm-state";
+import type { PlatformSdk } from "@lar/sdk/promise";
+import { usePlatform, usePlatformQuery } from "@lar/sdk/react";
+import { Button } from "@lar/ui/components/button";
+import { CalmState } from "@lar/ui/components/calm-state";
 import {
   Dialog,
   DialogBody,
   DialogClose,
   DialogContent,
   DialogFooter,
-} from "@media/ui/components/dialog";
-import { PageHeader, crumbLinkClass } from "@media/ui/components/page-header";
-import { Skeleton } from "@media/ui/components/skeleton";
-import { buttonVariants } from "@media/ui/lib/button-variants";
-import { describeFailure, isFailure } from "@media/ui/lib/failure";
-import { preloadFirstPage, usePages } from "@media/ui/lib/pages";
-import type { PageOpts } from "@media/ui/lib/pages";
-import { cn } from "@media/ui/lib/utils";
+} from "@lar/ui/components/dialog";
+import { PageHeader, crumbLinkClass } from "@lar/ui/components/page-header";
+import { Skeleton } from "@lar/ui/components/skeleton";
+import { buttonVariants } from "@lar/ui/lib/button-variants";
+import { describeFailure, isFailure } from "@lar/ui/lib/failure";
+import { preloadFirstPage, usePages } from "@lar/ui/lib/pages";
+import type { PageOpts } from "@lar/ui/lib/pages";
+import { cn } from "@lar/ui/lib/utils";
 import { Link } from "@tanstack/react-router";
 import { CircleHelpIcon, RotateCwIcon, SearchIcon, TriangleAlertIcon } from "lucide-react";
 import { useState } from "react";
 
 import { artworkUrl } from "@/lib/artwork";
-import { useNow } from "@media/ui/lib/use-now";
+import { useNow } from "@lar/ui/lib/use-now";
 import { useMe } from "@/session/session";
 
 import { useAction } from "./action";

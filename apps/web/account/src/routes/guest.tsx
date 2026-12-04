@@ -1,7 +1,7 @@
-import { usePlatform, usePlatformQuery, usePlatformStatus } from "@media/sdk/react";
-import { Button } from "@media/ui/components/button";
-import { GuestUnavailable } from "@media/ui/components/guest-unavailable";
-import { TextField } from "@media/ui/components/text-field";
+import { usePlatform, usePlatformQuery, usePlatformStatus } from "@lar/sdk/react";
+import { Button } from "@lar/ui/components/button";
+import { GuestUnavailable } from "@lar/ui/components/guest-unavailable";
+import { TextField } from "@lar/ui/components/text-field";
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 
@@ -12,7 +12,7 @@ import type { GuestSubmission } from "@/screens/guest/state";
 import { useAccountActions } from "@/session/account";
 import { linkSecretFor } from "@/session/link-secret";
 import { nameOf } from "@/session/me";
-import { guestView, isRenewing, useIdentityRetry } from "@media/ui/lib/session-identity";
+import { guestView, isRenewing, useIdentityRetry } from "@lar/ui/lib/session-identity";
 
 export const Route = createFileRoute("/guest")({
   staticData: { need: "public" },

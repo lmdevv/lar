@@ -70,5 +70,5 @@ Appendix A of `docs/architecture.md` has their branches, commits, and evidence.
   prototype B showed old movies refusing a core token.
 - `scripts/dev-stack.sh down` and `destroy` stop or remove both backends, and `destroy` also
   removes both data volumes.
-- CI's stack job runs the core's suite (`pnpm --filter @media/platform test:stack`) on the same
+- CI's stack job runs the core's suite (`pnpm --filter @lar/platform test:stack`) on the same
   stack as old movies' suites.

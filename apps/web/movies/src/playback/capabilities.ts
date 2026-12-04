@@ -9,7 +9,7 @@
  * high)`) and the Media Capabilities API, asked with its HDR fields, says HEVC Main 10 plays in: a
  * browser that decodes HDR on an SDR screen asks for none, and the media service maps HDR to SDR.
  */
-import type { ClientCapabilities, NegotiateResponse } from "@media/contracts/media-playback";
+import type { ClientCapabilities, NegotiateResponse } from "@lar/contracts/media-playback";
 import { Struct } from "effect";
 
 /** The browser checks capability detection needs, so tests can describe any browser. */

@@ -1,4 +1,4 @@
-import { describeFailure } from "@media/mobile-core/failure";
+import { describeFailure } from "@lar/mobile-core/failure";
 import { Link } from "expo-router";
 import type { Href } from "expo-router";
 import {

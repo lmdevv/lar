@@ -1,4 +1,4 @@
-import { usePlayer } from "@media/player/react";
+import { usePlayer } from "@lar/player/react";
 
 import { useUi } from "@/components/shell/ui-state";
 import { Dialog, DialogContent } from "@/components/ui/dialog";

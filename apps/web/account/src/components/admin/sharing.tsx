@@ -1,12 +1,12 @@
-import { usePlatform } from "@media/sdk/react";
-import { Button } from "@media/ui/components/button";
+import { usePlatform } from "@lar/sdk/react";
+import { Button } from "@lar/ui/components/button";
 import { Match } from "effect";
 import { useState } from "react";
 
 import { useActions } from "./action";
 import { LEVEL_LABELS } from "./libraries";
-import { useAllPages, usePages } from "@media/ui/lib/pages";
-import type { PageOpts, Paged } from "@media/ui/lib/pages";
+import { useAllPages, usePages } from "@lar/ui/lib/pages";
+import type { PageOpts, Paged } from "@lar/ui/lib/pages";
 import { ItemRow, PagedList, Section, SelectField, pageArgs } from "./parts";
 import type { Choice } from "./parts";
 import type { Grant, Group, Level, LibraryId, Principal, User } from "./types";

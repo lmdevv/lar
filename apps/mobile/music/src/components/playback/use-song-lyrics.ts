@@ -1,7 +1,7 @@
 import type { TrackId } from "@/lib/models";
-import { lyricsAnswer, lyricsOffer } from "@media/player/lyrics";
-import type { LyricsAnswer, LyricsOffer, TrackLyrics } from "@media/player/lyrics";
-import { usePlatform } from "@media/sdk/react";
+import { lyricsAnswer, lyricsOffer } from "@lar/player/lyrics";
+import type { LyricsAnswer, LyricsOffer, TrackLyrics } from "@lar/player/lyrics";
+import { usePlatform } from "@lar/sdk/react";
 import { useState } from "react";
 
 import { useDownloadedLyrics } from "@/downloads";

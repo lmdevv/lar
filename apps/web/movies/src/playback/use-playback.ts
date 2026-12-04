@@ -1,4 +1,4 @@
-import { usePlatform } from "@media/sdk/react";
+import { usePlatform } from "@lar/sdk/react";
 import { useEffect, useEffectEvent, useMemo, useState, useSyncExternalStore } from "react";
 
 import { MEDIA_BASE_URL } from "@/env";

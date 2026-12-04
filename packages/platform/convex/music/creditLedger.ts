@@ -8,8 +8,8 @@ import {
   isCombined,
   resolveCredit,
   staysWhole,
-} from "@media/contracts/artist-credits";
-import type { CreditOverride } from "@media/contracts/artist-credits";
+} from "@lar/contracts/artist-credits";
+import type { CreditOverride } from "@lar/contracts/artist-credits";
 
 import type { Id } from "../_generated/dataModel";
 import { inOrder } from "../core/lib/inOrder";

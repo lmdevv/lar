@@ -12,7 +12,7 @@ import {
   Schedule,
 } from "effect";
 
-import type { ClientCapabilities } from "@media/contracts/media-playback";
+import type { ClientCapabilities } from "@lar/contracts/media-playback";
 
 import { writeFakeFfmpeg } from "../testing/fake-ffmpeg.ts";
 import { ffmpegAvailable } from "../testing/fixture-library.ts";

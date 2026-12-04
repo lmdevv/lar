@@ -1,4 +1,4 @@
-import type { PlatformSdk } from "@media/sdk/promise";
+import type { PlatformSdk } from "@lar/sdk/promise";
 import { describe, expect, it } from "vitest";
 
 import { canQueryGuestLinks, guestExpiryDays, guestLinksAllowed } from "./guest-links";

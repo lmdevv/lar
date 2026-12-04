@@ -1,4 +1,4 @@
-import { PlaybackSessionEnded, PlaybackTokenInvalid } from "@media/contracts/media-playback";
+import { PlaybackSessionEnded, PlaybackTokenInvalid } from "@lar/contracts/media-playback";
 import { Effect, Layer, Match, Option, Schema } from "effect";
 import { HttpPlatform, HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 

@@ -1,5 +1,5 @@
 import { ChevronRight, Disc3, MicVocal, PanelRight, Settings2 } from "lucide-react-native";
-import { lyricsButton } from "@media/player/lyrics";
+import { lyricsButton } from "@lar/player/lyrics";
 import { router } from "expo-router";
 import { Pressable, ScrollView, View } from "react-native";
 import { useState } from "react";

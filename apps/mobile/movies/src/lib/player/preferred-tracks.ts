@@ -1,4 +1,4 @@
-import type { SubtitleTrack } from "@media/contracts/media-playback";
+import type { SubtitleTrack } from "@lar/contracts/media-playback";
 
 import type { AudioStream } from "../catalog";
 import { isLanguage } from "../languages";

@@ -1,13 +1,13 @@
-import { BackupId } from "@media/contracts/ids";
+import { BackupId } from "@lar/contracts/ids";
 import {
   type ClientCapabilities,
   HealthResponse,
   MEDIA_ROUTES,
   NegotiateRequest,
   NegotiateResponse,
-} from "@media/contracts/media-playback";
-import { Platform, TokenStorage } from "@media/sdk/effect";
-import { createMediaServer } from "@media/sdk/promise";
+} from "@lar/contracts/media-playback";
+import { Platform, TokenStorage } from "@lar/sdk/effect";
+import { createMediaServer } from "@lar/sdk/promise";
 import { Context, Effect, Exit, Layer, Option, Redacted, Schema, Scope } from "effect";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 

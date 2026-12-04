@@ -1,6 +1,6 @@
-import { createPlatform } from "@media/sdk/promise";
-import type { PlatformSdk } from "@media/sdk/promise";
-import { ownClientFetch } from "@media/sdk/testing/own-client";
+import { createPlatform } from "@lar/sdk/promise";
+import type { PlatformSdk } from "@lar/sdk/promise";
+import { ownClientFetch } from "@lar/sdk/testing/own-client";
 import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { Schema } from "effect";

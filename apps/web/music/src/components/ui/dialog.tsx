@@ -1,5 +1,5 @@
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
-import { useKeyboardFocusReturn } from "@media/ui/lib/focus-policy";
+import { useKeyboardFocusReturn } from "@lar/ui/lib/focus-policy";
 import { cn } from "@/lib/utils";
 import { XIcon } from "lucide-react";
 import type { ComponentProps } from "react";

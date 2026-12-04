@@ -1,7 +1,7 @@
-import { followServer } from "@media/mobile-core/server-release";
-import type { ServerFollow } from "@media/mobile-core/server-release";
-import { closeServers, startServer } from "@media/mobile-core/testing/local-server";
-import { ProtocolError } from "@media/sdk/effect";
+import { followServer } from "@lar/mobile-core/server-release";
+import type { ServerFollow } from "@lar/mobile-core/server-release";
+import { closeServers, startServer } from "@lar/mobile-core/testing/local-server";
+import { ProtocolError } from "@lar/sdk/effect";
 
 /** The line for an answer this app can't read while its server runs a newer release. */
 export const UPDATE_LINE = "Update Lar on this iPhone. Its server runs a newer version.";

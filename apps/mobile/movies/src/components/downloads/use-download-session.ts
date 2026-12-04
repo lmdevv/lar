@@ -1,6 +1,6 @@
-import { MediaFileNotFound } from "@media/contracts/media-playback";
-import type { PlayerPort } from "@media/sdk/effect";
-import type { Playback } from "@media/sdk/effect";
+import { MediaFileNotFound } from "@lar/contracts/media-playback";
+import type { PlayerPort } from "@lar/sdk/effect";
+import type { Playback } from "@lar/sdk/effect";
 import { Result } from "effect";
 import { useEffect, useState } from "react";
 

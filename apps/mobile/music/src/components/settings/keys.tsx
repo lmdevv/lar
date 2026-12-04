@@ -1,4 +1,4 @@
-import { useAllPages } from "@media/mobile-core/pages";
+import { useAllPages } from "@lar/mobile-core/pages";
 import { Option, Schema } from "effect";
 import { router, useLocalSearchParams } from "expo-router";
 import { Key, Lock, Plus, Share } from "lucide-react-native";

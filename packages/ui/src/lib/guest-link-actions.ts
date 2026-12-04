@@ -1,4 +1,4 @@
-import type { PlatformSdk } from "@media/sdk/promise";
+import type { PlatformSdk } from "@lar/sdk/promise";
 import { Redacted } from "effect";
 
 import { guestExpiryDays } from "./guest-links";

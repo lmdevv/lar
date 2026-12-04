@@ -1,4 +1,4 @@
-import { useHasTrack } from "@media/player/react";
+import { useHasTrack } from "@lar/player/react";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { HotkeysProvider } from "@tanstack/react-hotkeys";
 import { CatchBoundary, useLocation } from "@tanstack/react-router";

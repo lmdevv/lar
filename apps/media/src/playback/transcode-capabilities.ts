@@ -137,18 +137,18 @@ export interface Interface {
 
 /** The capability service. */
 export class Service extends Context.Service<Service, Interface>()(
-  "@media/server/TranscodeCapabilities",
+  "@lar/server/TranscodeCapabilities",
 ) {}
 
 /** The longest one probe runs before it is killed and proves nothing. */
 export const ProbeTimeout = Context.Reference<Duration.Duration>(
-  "@media/server/TranscodeCapabilities/ProbeTimeout",
+  "@lar/server/TranscodeCapabilities/ProbeTimeout",
   { defaultValue: () => Duration.seconds(5) },
 );
 
 /** How long a negotiation waits, in all, for the probes its chain needs. */
 export const NegotiationBudget = Context.Reference<Duration.Duration>(
-  "@media/server/TranscodeCapabilities/NegotiationBudget",
+  "@lar/server/TranscodeCapabilities/NegotiationBudget",
   { defaultValue: () => Duration.seconds(3) },
 );
 
@@ -159,13 +159,13 @@ export const NegotiationBudget = Context.Reference<Duration.Duration>(
  * negotiation, and the budget then counts from when they answered.
  */
 export const ListingWait = Context.Reference<Duration.Duration>(
-  "@media/server/TranscodeCapabilities/ListingWait",
+  "@lar/server/TranscodeCapabilities/ListingWait",
   { defaultValue: () => Duration.seconds(20) },
 );
 
 /** How long a diagnosis re-probes a failed run's suspects, in all, before the rest stay undecided. */
 export const DiagnosisBudget = Context.Reference<Duration.Duration>(
-  "@media/server/TranscodeCapabilities/DiagnosisBudget",
+  "@lar/server/TranscodeCapabilities/DiagnosisBudget",
   { defaultValue: () => Duration.seconds(5) },
 );
 

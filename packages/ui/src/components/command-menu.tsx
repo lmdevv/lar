@@ -5,10 +5,10 @@ import {
   currentFrame,
   initialCommandMenuState,
   visibleCommands,
-} from "@media/ui/lib/command-menu";
-import type { CommandItem, CommandLeading, CommandPage } from "@media/ui/lib/command-menu";
-import { useKeyboardFocusReturn } from "@media/ui/lib/focus-policy";
-import { cn } from "@media/ui/lib/utils";
+} from "@lar/ui/lib/command-menu";
+import type { CommandItem, CommandLeading, CommandPage } from "@lar/ui/lib/command-menu";
+import { useKeyboardFocusReturn } from "@lar/ui/lib/focus-policy";
+import { cn } from "@lar/ui/lib/utils";
 import { matchesKeyboardEvent } from "@tanstack/hotkeys";
 import { CheckIcon } from "lucide-react";
 import { useEffect, useEffectEvent, useId, useReducer, useRef, useState } from "react";

@@ -1,6 +1,6 @@
 import { join } from "node:path";
 
-import { LyricBody } from "@media/contracts/models/music";
+import { LyricBody } from "@lar/contracts/models/music";
 import { Effect } from "effect";
 import {
   type IAudioMetadata,

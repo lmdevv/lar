@@ -8,8 +8,8 @@
  * the WebSocket client waits for its token before running calls, so refreshing through it would
  * wait on itself.
  */
-import type { FunctionPath } from "@media/contracts/command";
-import { Unauthenticated } from "@media/contracts/errors";
+import type { FunctionPath } from "@lar/contracts/command";
+import { Unauthenticated } from "@lar/contracts/errors";
 import { ConvexHttpClient } from "convex/browser";
 import { makeFunctionReference } from "convex/server";
 import { ConvexError } from "convex/values";
@@ -58,7 +58,7 @@ export type SignInRoute = Data.TaggedEnum<{
    */
   Direct: { readonly prepare: (request: SignInRequest) => Effect.Effect<SignInRequest> };
   /**
-   * Through the media server's sign-in boundary at `url` (`@media/contracts/sign-in`), which
+   * Through the media server's sign-in boundary at `url` (`@lar/contracts/sign-in`), which
    * limits sign-ins per client address and relays them to the core. The core takes no other.
    */
   Boundary: {

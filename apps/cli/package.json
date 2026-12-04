@@ -39,9 +39,9 @@
     "test:stack": "MEDIA_STACK_TESTS=1 vitest run --root ../.. apps/cli/src/stack"
   },
   "devDependencies": {
-    "@media/config": "workspace:*",
-    "@media/contracts": "workspace:*",
-    "@media/sdk": "workspace:*",
+    "@lar/config": "workspace:*",
+    "@lar/contracts": "workspace:*",
+    "@lar/sdk": "workspace:*",
     "@types/node": "catalog:",
     "effect": "catalog:",
     "esbuild": "0.28.2",

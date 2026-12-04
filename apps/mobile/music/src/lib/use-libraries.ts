@@ -1,6 +1,6 @@
-import { useEachQuery } from "@media/mobile-core/each-query";
-import { useAllPages } from "@media/mobile-core/pages";
-import { usePlatform } from "@media/sdk/react";
+import { useEachQuery } from "@lar/mobile-core/each-query";
+import { useAllPages } from "@lar/mobile-core/pages";
+import { usePlatform } from "@lar/sdk/react";
 import { useMemo } from "react";
 
 import type { LibraryView } from "./first-scan";

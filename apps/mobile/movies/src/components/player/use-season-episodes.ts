@@ -1,5 +1,5 @@
-import { useAllPages } from "@media/mobile-core/pages";
-import { usePlatform } from "@media/sdk/react";
+import { useAllPages } from "@lar/mobile-core/pages";
+import { usePlatform } from "@lar/sdk/react";
 
 import type { SeasonEpisode, TitleId } from "@/lib/catalog";
 

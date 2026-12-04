@@ -3,8 +3,8 @@
  * server first, so an app older than its server meets answers it can't read, and the update line
  * tells that apart from a bug.
  */
-import { Release, ReleaseOrder } from "@media/contracts/release";
-import type { ProtocolError } from "@media/sdk/effect";
+import { Release, ReleaseOrder } from "@lar/contracts/release";
+import type { ProtocolError } from "@lar/sdk/effect";
 import { Option, Order, Schema } from "effect";
 
 import { readHealth } from "./server";

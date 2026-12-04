@@ -1,4 +1,4 @@
-import { LogRecord } from "@media/contracts/diagnostics";
+import { LogRecord } from "@lar/contracts/diagnostics";
 import { Option, Schema } from "effect";
 
 import type { MediaService } from "./media-service";

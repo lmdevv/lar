@@ -2,7 +2,7 @@ import { once } from "node:events";
 import { createServer } from "node:http";
 import type { ServerResponse } from "node:http";
 
-import { DownloadReady } from "@media/contracts/media-playback";
+import { DownloadReady } from "@lar/contracts/media-playback";
 import { Predicate, Schema } from "effect";
 
 const encodeReady = Schema.encodeSync(Schema.fromJsonString(DownloadReady));

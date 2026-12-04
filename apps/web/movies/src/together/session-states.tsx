@@ -1,11 +1,11 @@
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
-import { useKeyboardFocusReturn } from "@media/ui/lib/focus-policy";
-import { Button } from "@media/ui/components/button";
-import { PlayGlyph } from "@media/ui/components/icons";
-import { ProgressRing } from "@media/ui/components/progress-ring";
-import { buttonVariants } from "@media/ui/lib/button-variants";
-import { formatTimecode } from "@media/ui/lib/timecode";
-import { cn } from "@media/ui/lib/utils";
+import { useKeyboardFocusReturn } from "@lar/ui/lib/focus-policy";
+import { Button } from "@lar/ui/components/button";
+import { PlayGlyph } from "@lar/ui/components/icons";
+import { ProgressRing } from "@lar/ui/components/progress-ring";
+import { buttonVariants } from "@lar/ui/lib/button-variants";
+import { formatTimecode } from "@lar/ui/lib/timecode";
+import { cn } from "@lar/ui/lib/utils";
 import {
   CopyIcon,
   EyeOffIcon,

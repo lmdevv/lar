@@ -1,7 +1,7 @@
-import { allOfSeason, seasonPageArgs } from "@media/contracts/opening-season";
-import { describeFailure, isFailure } from "@media/mobile-core/failure";
-import { useAllPages } from "@media/mobile-core/pages";
-import { usePlatform, usePlatformQuery } from "@media/sdk/react";
+import { allOfSeason, seasonPageArgs } from "@lar/contracts/opening-season";
+import { describeFailure, isFailure } from "@lar/mobile-core/failure";
+import { useAllPages } from "@lar/mobile-core/pages";
+import { usePlatform, usePlatformQuery } from "@lar/sdk/react";
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
 import { ChevronDown, CircleAlert } from "lucide-react-native";

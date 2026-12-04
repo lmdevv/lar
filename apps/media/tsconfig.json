@@ -1,6 +1,6 @@
 {
   "$schema": "../../node_modules/@effect/tsgo/schema.json",
-  "extends": "@media/config/tsconfig.base.json",
+  "extends": "@lar/config/tsconfig.base.json",
   "compilerOptions": {
     "allowImportingTsExtensions": true,
     "plugins": [

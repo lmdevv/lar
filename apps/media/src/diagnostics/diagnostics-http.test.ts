@@ -2,9 +2,9 @@ import { createServer } from "node:http";
 
 import { NodeHttpServer, NodeServices } from "@effect/platform-node";
 import { assert, layer } from "@effect/vitest";
-import { DiagnosedSession, PlaybackDiagnostics } from "@media/contracts/diagnostics";
-import { Forbidden, Unauthenticated } from "@media/contracts/errors";
-import { UserId } from "@media/contracts/ids";
+import { DiagnosedSession, PlaybackDiagnostics } from "@lar/contracts/diagnostics";
+import { Forbidden, Unauthenticated } from "@lar/contracts/errors";
+import { UserId } from "@lar/contracts/ids";
 import {
   Context,
   Duration,

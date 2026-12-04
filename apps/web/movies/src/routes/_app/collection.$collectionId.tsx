@@ -1,7 +1,7 @@
-import { usePlatform, usePlatformQuery } from "@media/sdk/react";
-import { Button } from "@media/ui/components/button";
-import { buttonVariants } from "@media/ui/lib/button-variants";
-import { CalmState } from "@media/ui/components/calm-state";
+import { usePlatform, usePlatformQuery } from "@lar/sdk/react";
+import { Button } from "@lar/ui/components/button";
+import { buttonVariants } from "@lar/ui/lib/button-variants";
+import { CalmState } from "@lar/ui/components/calm-state";
 import { Link, createFileRoute } from "@tanstack/react-router";
 
 import { asCollectionId } from "@/lib/catalog";
@@ -9,7 +9,7 @@ import { Block, PosterGridSkeleton } from "@/components/browse/skeletons";
 import { TitlePosterCard } from "@/components/browse/title-cards";
 import { PosterGrid } from "@/components/browse/title-grid-page";
 import { artworkUrl } from "@/lib/artwork";
-import { describeFailure, isFailure } from "@media/ui/lib/failure";
+import { describeFailure, isFailure } from "@lar/ui/lib/failure";
 import { plural, titleFacts } from "@/lib/format";
 
 export const Route = createFileRoute("/_app/collection/$collectionId")({

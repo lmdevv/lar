@@ -3,7 +3,7 @@
  * the household, the invites that still work, making and revoking an invite, a person's role, and
  * what they reach in each library. Each app draws them in its own look over `accounts.ts`.
  */
-import { usePlatform } from "@media/sdk/react";
+import { usePlatform } from "@lar/sdk/react";
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 
 import { INVITE_DAYS, inviteLink } from "./accounts";

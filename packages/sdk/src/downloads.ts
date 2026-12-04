@@ -4,8 +4,8 @@ import {
   MEDIA_ROUTES,
   PrepareDownloadRequest,
   PrepareDownloadResponse,
-} from "@media/contracts/media-playback";
-import type { StartedPlayback } from "@media/contracts/models/playback";
+} from "@lar/contracts/media-playback";
+import type { StartedPlayback } from "@lar/contracts/models/playback";
 import { Effect, Option, Redacted } from "effect";
 
 import { encodeJson, mediaUrl, requestPlayback } from "./media-http";

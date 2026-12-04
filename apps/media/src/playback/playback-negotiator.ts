@@ -6,7 +6,7 @@ import {
   type PlaybackSessionEnded,
   PlaybackTokenInvalid,
   UnsupportedPlayback,
-} from "@media/contracts/media-playback";
+} from "@lar/contracts/media-playback";
 import { Context, Duration, Effect, FileSystem, Layer, Option, Path } from "effect";
 import type { Redacted } from "effect";
 
@@ -52,7 +52,7 @@ export interface Interface {
 
 /** The playback negotiator. */
 export class Service extends Context.Service<Service, Interface>()(
-  "@media/server/PlaybackNegotiator",
+  "@lar/server/PlaybackNegotiator",
 ) {}
 
 const KEYFRAME_WAIT = Duration.seconds(2);

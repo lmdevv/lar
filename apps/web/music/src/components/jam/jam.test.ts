@@ -1,4 +1,4 @@
-import type { SessionEntry } from "@media/player/session-react";
+import type { SessionEntry } from "@lar/player/session-react";
 import { Brand } from "effect";
 import { describe, expect, it } from "vitest";
 

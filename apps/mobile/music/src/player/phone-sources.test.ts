@@ -1,6 +1,6 @@
-import { describeFailure } from "@media/mobile-core/failure";
-import type { SourceResolver } from "@media/player/source-resolver";
-import { SourceUnreachable, ticketSources } from "@media/player/source-resolver";
+import { describeFailure } from "@lar/mobile-core/failure";
+import type { SourceResolver } from "@lar/player/source-resolver";
+import { SourceUnreachable, ticketSources } from "@lar/player/source-resolver";
 import { Result } from "effect";
 import { describe, expect, it } from "vitest";
 

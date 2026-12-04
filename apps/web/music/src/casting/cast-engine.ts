@@ -17,15 +17,15 @@
  * takes the song back. The player then applies the engine's events only while they belong to the
  * load it made (`PlaybackController`).
  */
-import { castMusicContentType, streamedTrack, withReceiverCredential } from "@media/contracts/cast";
-import { MUSIC_STREAM_PARAMS, MusicStreamProfile } from "@media/contracts/music-playback";
+import { castMusicContentType, streamedTrack, withReceiverCredential } from "@lar/contracts/cast";
+import { MUSIC_STREAM_PARAMS, MusicStreamProfile } from "@lar/contracts/music-playback";
 import type {
   EngineErrorReason,
   EngineEvent,
   EnginePlayback,
   EngineSource,
-} from "@media/player/engine";
-import type { ReceiverEngine } from "@media/player/playback-controller";
+} from "@lar/player/engine";
+import type { ReceiverEngine } from "@lar/player/playback-controller";
 import { Option, Schema } from "effect";
 
 import type {

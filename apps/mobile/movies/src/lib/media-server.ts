@@ -1,5 +1,5 @@
-import { createMediaServer } from "@media/sdk/promise";
-import type { MediaServer, PlatformSdk } from "@media/sdk/promise";
+import { createMediaServer } from "@lar/sdk/promise";
+import type { MediaServer, PlatformSdk } from "@lar/sdk/promise";
 
 const servers = new WeakMap<PlatformSdk, MediaServer>();
 

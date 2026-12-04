@@ -6,9 +6,9 @@ import {
   ClientDiagnosticsRequest,
   ClientErrorReport,
   PlayerObservation,
-} from "@media/contracts/diagnostics";
-import { StartedPlayback } from "@media/contracts/models/playback";
-import { StreamId } from "@media/contracts/media-playback";
+} from "@lar/contracts/diagnostics";
+import { StartedPlayback } from "@lar/contracts/models/playback";
+import { StreamId } from "@lar/contracts/media-playback";
 import { Effect, Exit, Option, Predicate, Redacted, Schema, Scope } from "effect";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 

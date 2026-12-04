@@ -1,4 +1,4 @@
-import type { QueryState } from "@media/sdk/react";
+import type { QueryState } from "@lar/sdk/react";
 import { describe, expect, it } from "vitest";
 
 import { eachStore } from "./each-query";

@@ -1,5 +1,5 @@
-import type { PlatformSdk } from "@media/sdk/promise";
-import { useFocusPolicy } from "@media/ui/lib/focus-policy";
+import type { PlatformSdk } from "@lar/sdk/promise";
+import { useFocusPolicy } from "@lar/ui/lib/focus-policy";
 import {
   CatchBoundary,
   HeadContent,

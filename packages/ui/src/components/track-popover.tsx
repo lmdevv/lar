@@ -1,8 +1,8 @@
 import { Popover } from "@base-ui/react/popover";
-import { keepsShortcutsProps, useKeyboardFocusReturn } from "@media/ui/lib/focus-policy";
+import { keepsShortcutsProps, useKeyboardFocusReturn } from "@lar/ui/lib/focus-policy";
 import { Radio } from "@base-ui/react/radio";
 import { RadioGroup } from "@base-ui/react/radio-group";
-import { cn } from "@media/ui/lib/utils";
+import { cn } from "@lar/ui/lib/utils";
 import { CheckIcon } from "lucide-react";
 import { Fragment, useCallback, useId, useLayoutEffect, useRef } from "react";
 import type { ReactElement } from "react";

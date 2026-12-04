@@ -1,5 +1,5 @@
 {
-  "name": "@media/player",
+  "name": "@lar/player",
   "version": "0.11.1",
   "private": true,
   "description": "Music's PlayerEngine (MSE gapless with an HTML audio fallback), the playback controller over the core's queue and tickets, and the web's React player provider.",
@@ -30,13 +30,13 @@
     "test": "vitest run --root ../.. --project other packages/player"
   },
   "dependencies": {
-    "@media/contracts": "workspace:*",
-    "@media/sdk": "workspace:*",
-    "@media/ui": "workspace:*",
+    "@lar/contracts": "workspace:*",
+    "@lar/sdk": "workspace:*",
+    "@lar/ui": "workspace:*",
     "effect": "catalog:"
   },
   "devDependencies": {
-    "@media/config": "workspace:*",
+    "@lar/config": "workspace:*",
     "@types/react": "catalog:",
     "fast-check": "4.10.2",
     "react": "catalog:",

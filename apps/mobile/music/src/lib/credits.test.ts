@@ -1,4 +1,4 @@
-import { creditLine, creditsOf } from "@media/contracts/artist-credits";
+import { creditLine, creditsOf } from "@lar/contracts/artist-credits";
 import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 

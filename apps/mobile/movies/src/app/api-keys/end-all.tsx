@@ -1,4 +1,4 @@
-import { usePlatform } from "@media/sdk/react";
+import { usePlatform } from "@lar/sdk/react";
 import { KeyRound } from "lucide-react-native";
 
 import { ConfirmSheet } from "@/components/settings/confirm-sheet";

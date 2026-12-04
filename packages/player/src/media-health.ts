@@ -1,4 +1,4 @@
-import { MEDIA_ROUTES } from "@media/contracts/media-playback";
+import { MEDIA_ROUTES } from "@lar/contracts/media-playback";
 import { Effect, Schedule, Schema } from "effect";
 
 const PROBE_TIMEOUT = "5 seconds";

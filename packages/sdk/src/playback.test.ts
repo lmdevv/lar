@@ -1,8 +1,8 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { createServer } from "node:http";
 
-import { StartedPlayback } from "@media/contracts/models/playback";
-import { Milliseconds } from "@media/contracts/units";
+import { StartedPlayback } from "@lar/contracts/models/playback";
+import { Milliseconds } from "@lar/contracts/units";
 import { Effect, Exit, Fiber, Layer, Option, Predicate, Redacted, Schema, Stream } from "effect";
 import type { Scope } from "effect";
 import { TestClock } from "effect/testing";

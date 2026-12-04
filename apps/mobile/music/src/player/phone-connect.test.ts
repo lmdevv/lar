@@ -1,10 +1,10 @@
-import { describeFailure } from "@media/mobile-core/failure";
-import { ConnectPlayer } from "@media/player/connect-player";
-import type { ConnectAsk, ConnectCommands, ReportedSong } from "@media/player/connect-player";
-import type { EngineEvent } from "@media/player/engine";
-import { PlaybackController } from "@media/player/playback-controller";
-import type { MusicCommands, QueueEntry, QueueState } from "@media/player/playback-controller";
-import type { SourceResolver } from "@media/player/source-resolver";
+import { describeFailure } from "@lar/mobile-core/failure";
+import { ConnectPlayer } from "@lar/player/connect-player";
+import type { ConnectAsk, ConnectCommands, ReportedSong } from "@lar/player/connect-player";
+import type { EngineEvent } from "@lar/player/engine";
+import { PlaybackController } from "@lar/player/playback-controller";
+import type { MusicCommands, QueueEntry, QueueState } from "@lar/player/playback-controller";
+import type { SourceResolver } from "@lar/player/source-resolver";
 import { Result } from "effect";
 import * as fc from "fast-check";
 import { afterEach, describe, expect, it } from "vitest";

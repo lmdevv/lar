@@ -1,8 +1,8 @@
 "use client";
 
 import { Menu as MenuPrimitive } from "@base-ui/react/menu";
-import { useKeyboardFocusReturn } from "@media/ui/lib/focus-policy";
-import { cn } from "@media/ui/lib/utils";
+import { useKeyboardFocusReturn } from "@lar/ui/lib/focus-policy";
+import { cn } from "@lar/ui/lib/utils";
 import { CheckIcon } from "lucide-react";
 
 /** The popup of a dropdown or context menu: a raised, translucent panel that grows from its anchor. */

@@ -1,13 +1,13 @@
-import { usePlatform } from "@media/sdk/react";
-import { Avatar } from "@media/ui/components/avatar";
-import { Button } from "@media/ui/components/button";
+import { usePlatform } from "@lar/sdk/react";
+import { Avatar } from "@lar/ui/components/avatar";
+import { Button } from "@lar/ui/components/button";
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 
 import { AuthPage, Lede, PageTitle, PasswordField } from "@/components/auth-page";
 import { SelectField } from "@/components/admin/parts";
-import { describeFailure } from "@media/ui/lib/failure";
+import { describeFailure } from "@lar/ui/lib/failure";
 import { useAccountActions, useDevice } from "@/session/account";
 import type { Approval, SharedPicker, SharedTile, TileProof } from "@/session/platform-types";
 

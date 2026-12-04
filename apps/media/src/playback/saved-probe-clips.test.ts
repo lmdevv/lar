@@ -2,7 +2,7 @@ import { NodeServices } from "@effect/platform-node";
 import { assert, describe, layer } from "@effect/vitest";
 import { Context, Duration, Effect, FileSystem, Layer, Option, Path } from "effect";
 
-import { MediaFileId } from "@media/contracts/ids";
+import { MediaFileId } from "@lar/contracts/ids";
 
 import * as MediaTools from "../media/media-tools.ts";
 import { HDR10 } from "../testing/colours.ts";

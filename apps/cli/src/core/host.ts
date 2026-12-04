@@ -1,5 +1,5 @@
-import { CommandFailure, commandError, Internal, Unauthenticated } from "@media/contracts/errors";
-import { ProtocolError, TransportError } from "@media/sdk/effect";
+import { CommandFailure, commandError, Internal, Unauthenticated } from "@lar/contracts/errors";
+import { ProtocolError, TransportError } from "@lar/sdk/effect";
 import { Effect, Option, Redacted, Result, Schema } from "effect";
 
 import { ConfigFileError } from "../cli-errors";

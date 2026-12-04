@@ -1,7 +1,7 @@
-import { createPlatform } from "@media/sdk/promise";
-import * as FakeConvex from "@media/sdk/testing/fake-convex";
-import { Reply } from "@media/sdk/testing/fake-convex";
-import { pagedStore } from "@media/ui/lib/pages";
+import { createPlatform } from "@lar/sdk/promise";
+import * as FakeConvex from "@lar/sdk/testing/fake-convex";
+import { Reply } from "@lar/sdk/testing/fake-convex";
+import { pagedStore } from "@lar/ui/lib/pages";
 import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
 

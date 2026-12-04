@@ -1,5 +1,5 @@
-import { EpisodePopover } from "@media/ui/components/episode-popover";
-import type { EpisodeOption } from "@media/ui/components/episode-popover";
+import { EpisodePopover } from "@lar/ui/components/episode-popover";
+import type { EpisodeOption } from "@lar/ui/components/episode-popover";
 import { useMemo, useState } from "react";
 import type { ReactElement } from "react";
 

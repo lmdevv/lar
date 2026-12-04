@@ -1,4 +1,4 @@
-import { mediaCommands } from "@media/contracts/media-commands";
+import { mediaCommands } from "@lar/contracts/media-commands";
 import {
   type DiagnosedSession,
   LOG_LEVELS,
@@ -7,10 +7,10 @@ import {
   type LogQuery,
   LogRecord,
   type PlaybackDiagnostics,
-} from "@media/contracts/diagnostics";
-import { PlaybackSessionId } from "@media/contracts/ids";
-import { EpochMillis } from "@media/contracts/units";
-import { MediaRoutes, TransportError } from "@media/sdk/effect";
+} from "@lar/contracts/diagnostics";
+import { PlaybackSessionId } from "@lar/contracts/ids";
+import { EpochMillis } from "@lar/contracts/units";
+import { MediaRoutes, TransportError } from "@lar/sdk/effect";
 import { Clock, Effect, Option, Predicate, Schema, Stream } from "effect";
 
 import type { ShortcutCommand, Invocation } from "./invocation";

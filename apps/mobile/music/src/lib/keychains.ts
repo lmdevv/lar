@@ -1,6 +1,6 @@
-import { openExpoKeychains } from "@media/mobile-core/expo-keychain";
-import { groupsFor } from "@media/mobile-core/keychains";
-import type { Keychains } from "@media/mobile-core/keychains";
+import { openExpoKeychains } from "@lar/mobile-core/expo-keychain";
+import { groupsFor } from "@lar/mobile-core/keychains";
+import type { Keychains } from "@lar/mobile-core/keychains";
 import Constants from "expo-constants";
 
 let opened: Keychains | null = null;

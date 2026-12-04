@@ -1,10 +1,10 @@
 import { asPersonId } from "@/lib/catalog";
 import type { PersonDetail } from "@/lib/catalog";
-import { usePlatform, usePlatformQuery } from "@media/sdk/react";
-import { Button } from "@media/ui/components/button";
-import { buttonVariants } from "@media/ui/lib/button-variants";
-import { monogramOf } from "@media/ui/lib/monogram";
-import { CalmState } from "@media/ui/components/calm-state";
+import { usePlatform, usePlatformQuery } from "@lar/sdk/react";
+import { Button } from "@lar/ui/components/button";
+import { buttonVariants } from "@lar/ui/lib/button-variants";
+import { monogramOf } from "@lar/ui/lib/monogram";
+import { CalmState } from "@lar/ui/components/calm-state";
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { useEffect } from "react";
 
@@ -13,7 +13,7 @@ import { TitlePosterCard } from "@/components/browse/title-cards";
 import { ExternalLinks } from "@/components/browse/title-extras";
 import { PosterGrid } from "@/components/browse/title-grid-page";
 import { artworkUrl } from "@/lib/artwork";
-import { describeFailure, isFailure } from "@media/ui/lib/failure";
+import { describeFailure, isFailure } from "@lar/ui/lib/failure";
 import { facts } from "@/lib/format";
 import { formatDate, personLinks, personRole, yearsBetween } from "@/lib/metadata";
 

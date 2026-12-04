@@ -9,8 +9,8 @@ import {
   type PlayerEngine,
   type RecoveryAction,
   type StartupStages,
-} from "@media/contracts/diagnostics";
-import type { PlaybackSessionId } from "@media/contracts/ids";
+} from "@lar/contracts/diagnostics";
+import type { PlaybackSessionId } from "@lar/contracts/ids";
 import {
   Array as Arr,
   Clock,

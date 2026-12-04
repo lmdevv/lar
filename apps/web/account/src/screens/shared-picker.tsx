@@ -1,12 +1,12 @@
-import { usePlatform } from "@media/sdk/react";
-import { Badge } from "@media/ui/components/badge";
-import { ProfileTile } from "@media/ui/components/profile-tile";
-import { FieldError } from "@media/ui/components/text-field";
+import { usePlatform } from "@lar/sdk/react";
+import { Badge } from "@lar/ui/components/badge";
+import { ProfileTile } from "@lar/ui/components/profile-tile";
+import { FieldError } from "@lar/ui/components/text-field";
 import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 
 import { Lede } from "@/components/auth-page";
-import { describeFailure } from "@media/ui/lib/failure";
+import { describeFailure } from "@lar/ui/lib/failure";
 import { useAccountActions, useDevice } from "@/session/account";
 import type { SharedPicker, SharedTile } from "@/session/platform-types";
 

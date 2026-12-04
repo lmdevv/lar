@@ -1,5 +1,5 @@
-import type { QueueEntry, QueueState, Track } from "@media/player/playback-controller";
-import type { RepeatMode } from "@media/player/queue-order";
+import type { QueueEntry, QueueState, Track } from "@lar/player/playback-controller";
+import type { RepeatMode } from "@lar/player/queue-order";
 
 /** Songs a queue keeps at most, as the core's `music.queue.play` keeps 1,000. */
 const MAX_QUEUE = 1000;

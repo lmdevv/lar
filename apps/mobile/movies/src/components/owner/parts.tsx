@@ -1,6 +1,6 @@
-import { describeFailure } from "@media/mobile-core/failure";
-import type { Paged } from "@media/mobile-core/pages";
-import type { QueryState } from "@media/sdk/react";
+import { describeFailure } from "@lar/mobile-core/failure";
+import type { Paged } from "@lar/mobile-core/pages";
+import type { QueryState } from "@lar/sdk/react";
 import type { LucideIcon } from "lucide-react-native";
 import { RotateCcw } from "lucide-react-native";
 import { useEffect, useState } from "react";

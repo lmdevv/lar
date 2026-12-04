@@ -4,7 +4,7 @@
  * cached transcode. Every run writes its stream to file descriptor 3 (`pipe:3`), which
  * `music-tools.ts` reads.
  */
-import type { MusicStreamProfile } from "@media/contracts/music-playback";
+import type { MusicStreamProfile } from "@lar/contracts/music-playback";
 
 /** Stream profiles the transcoder produces. */
 export type TranscodeProfile = Exclude<MusicStreamProfile, "original">;

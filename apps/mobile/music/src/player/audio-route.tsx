@@ -3,7 +3,7 @@
  * from the app's `AudioRoute` module (`modules/audio-route`). The phone reports an AirPlay route as
  * its Connect output, so the person's other devices show the receiver on its row.
  */
-import type { ConnectOutput } from "@media/player/connect-player";
+import type { ConnectOutput } from "@lar/player/connect-player";
 import { requireNativeModule, requireNativeView } from "expo";
 import type { EventEmitter } from "expo";
 import { useEffect, useState } from "react";

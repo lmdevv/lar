@@ -77,7 +77,7 @@ jobs:
       - run: scripts/changed-packages.sh $CHANGED typecheck
       - run: scripts/changed-packages.sh $CHANGED lint
       - run: pnpm fmt:check
-      - run: pnpm --filter @media/commands check
+      - run: pnpm --filter @lar/commands check
       - run: pnpm knip
       - run: scripts/check-deploy.sh
       - run: scripts/check-history.sh apps packages scripts nix deploy .agents tools docs README.md AGENTS.md
@@ -140,9 +140,9 @@ jobs:
           APP: ${{ matrix.app }}
         run: |
           bytes() { find "apps/mobile/$APP/dist/_expo/static/js/ios" -name "$1" -exec cat {} + | wc -c | tr -d ' '; }
-          pnpm --filter "@media/mobile-$APP" bundle
+          pnpm --filter "@lar/mobile-$APP" bundle
           bytecode="$(bytes '*.hbc')"
-          pnpm --filter "@media/mobile-$APP" bundle --no-bytecode
+          pnpm --filter "@lar/mobile-$APP" bundle --no-bytecode
           {
             echo "| $APP iOS bundle | bytes |"
             echo "| --- | ---: |"
@@ -188,7 +188,7 @@ jobs:
           key: ios-downloads-${{ matrix.app }}-${{ hashFiles('pnpm-lock.yaml') }}
           restore-keys: ios-downloads-${{ matrix.app }}-
       - run: pnpm install --frozen-lockfile --ignore-scripts
-      - run: pnpm --filter "@media/mobile-$APP" exec expo prebuild --platform ios --clean
+      - run: pnpm --filter "@lar/mobile-$APP" exec expo prebuild --platform ios --clean
       - run: >-
           cd "apps/mobile/$APP/ios" &&
           xcodebuild -workspace "$APP.xcworkspace" -scheme "$APP"
@@ -212,7 +212,7 @@ jobs:
           cache: pnpm
       - uses: ./.github/actions/ffmpeg
       # The transcode benchmark's tests plan with the media service's own code.
-      - run: pnpm install --frozen-lockfile --filter=. --filter=@media/server... --ignore-scripts
+      - run: pnpm install --frozen-lockfile --filter=. --filter=@lar/server... --ignore-scripts
       - run: pnpm exec playwright install chromium
       # The isolated browser host runs in an unprivileged user and network namespace.
       - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
@@ -235,20 +235,20 @@ jobs:
       matrix:
         include:
           - suite: platform 1/4
-            run: pnpm --filter @media/platform test:stack --shard=1/4
+            run: pnpm --filter @lar/platform test:stack --shard=1/4
           - suite: platform 2/4
-            run: pnpm --filter @media/platform test:stack --shard=2/4
+            run: pnpm --filter @lar/platform test:stack --shard=2/4
           - suite: platform 3/4
-            run: pnpm --filter @media/platform test:stack --shard=3/4
+            run: pnpm --filter @lar/platform test:stack --shard=3/4
           - suite: platform 4/4
-            run: pnpm --filter @media/platform test:stack --shard=4/4
+            run: pnpm --filter @lar/platform test:stack --shard=4/4
           - suite: SDK and CLI
             run: |
-              pnpm --filter @media/sdk test:stack
+              pnpm --filter @lar/sdk test:stack
               pnpm --filter @lmdevv/media test:stack
           - suite: media server
             media: true
-            run: pnpm --filter @media/server test:stack
+            run: pnpm --filter @lar/server test:stack
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -294,9 +294,9 @@ jobs:
           cache: pnpm
       - uses: ./.github/actions/ffmpeg
       - run: pnpm install --frozen-lockfile
-      - run: pnpm --filter @media/web-movies exec playwright install chromium
+      - run: pnpm --filter @lar/web-movies exec playwright install chromium
       - run: scripts/dev-stack.sh up
-      - run: pnpm --filter @media/web-movies exec playwright test
+      - run: pnpm --filter @lar/web-movies exec playwright test
         env:
           E2E_GROUP: ${{ matrix.group }}
           MEDIA_JELLYFIN_DOCKER: "1"
@@ -346,9 +346,9 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm --filter @media/web-account exec playwright install chromium
+      - run: pnpm --filter @lar/web-account exec playwright install chromium
       - run: scripts/dev-stack.sh up
-      - run: pnpm --filter @media/web-account exec playwright test
+      - run: pnpm --filter @lar/web-account exec playwright test
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -379,9 +379,9 @@ jobs:
           cache: pnpm
       - uses: ./.github/actions/ffmpeg
       - run: pnpm install --frozen-lockfile
-      - run: pnpm --filter @media/web-music exec playwright install chromium
+      - run: pnpm --filter @lar/web-music exec playwright install chromium
       - run: scripts/dev-stack.sh up
-      - run: pnpm --filter @media/web-music exec playwright test
+      - run: pnpm --filter @lar/web-music exec playwright test
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

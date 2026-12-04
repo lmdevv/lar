@@ -1,6 +1,6 @@
-import { useAllPages } from "@media/mobile-core/pages";
+import { useAllPages } from "@lar/mobile-core/pages";
 
-import { usePlatform } from "@media/sdk/react";
+import { usePlatform } from "@lar/sdk/react";
 
 import type { DirectoryPerson, Playlist, UserId } from "@/lib/models";
 import { useMusic } from "@/lib/platform";

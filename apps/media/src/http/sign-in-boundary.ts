@@ -1,21 +1,21 @@
 /**
  * The sign-in boundary (ADR 0007): every client signs in at `SIGN_IN_PATH`, which resolves the
- * client's address, takes a try from the `signIn` door of `@media/contracts/rate-limit` for it, and
+ * client's address, takes a try from the `signIn` door of `@lar/contracts/rate-limit` for it, and
  * relays the sign-in to the core's `auth:signIn` with a pass signed for that one sign-in. The core
  * refuses a sign-in without a good pass, so none skips the limit.
  *
  * The pass never leaves the server: the client gets back only what `auth:signIn` answered. The
  * body, which holds a password, a key, or a link code, is never logged.
  */
-import { ErrorCode } from "@media/contracts/errors";
+import { ErrorCode } from "@lar/contracts/errors";
 import {
   PASS_PARAM,
   SIGN_IN_BODY_MAX_BYTES,
   SIGN_IN_PATH,
   signInRefusalStatus,
   signInWaitingCodes,
-} from "@media/contracts/sign-in";
-import type { SignInProvider } from "@media/contracts/sign-in";
+} from "@lar/contracts/sign-in";
+import type { SignInProvider } from "@lar/contracts/sign-in";
 import { Clock, Duration, Effect, Layer, Match, Option, Schema } from "effect";
 import {
   HttpClient,

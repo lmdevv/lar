@@ -1,7 +1,7 @@
-import { SOURCE_NAMES } from "@media/contracts/migration-plan";
-import { usePlatform, usePlatformQuery } from "@media/sdk/react";
-import type { CommandItem } from "@media/ui/lib/command-menu";
-import { toastFailure } from "@media/ui/lib/failure";
+import { SOURCE_NAMES } from "@lar/contracts/migration-plan";
+import { usePlatform, usePlatformQuery } from "@lar/sdk/react";
+import type { CommandItem } from "@lar/ui/lib/command-menu";
+import { toastFailure } from "@lar/ui/lib/failure";
 import { CircleXIcon, DownloadIcon, LoaderIcon } from "lucide-react";
 import { useMemo } from "react";
 

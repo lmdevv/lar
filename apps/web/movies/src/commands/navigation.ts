@@ -1,4 +1,4 @@
-import type { CommandItem } from "@media/ui/lib/command-menu";
+import type { CommandItem } from "@lar/ui/lib/command-menu";
 import { LibraryBigIcon, SearchIcon, Settings2Icon, UserRoundCogIcon } from "lucide-react";
 import { useMemo } from "react";
 

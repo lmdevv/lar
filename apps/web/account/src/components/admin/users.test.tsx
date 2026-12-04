@@ -1,11 +1,11 @@
-import { TransportError } from "@media/sdk/effect";
+import { TransportError } from "@lar/sdk/effect";
 import { Brand } from "effect";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
 import type { UserId } from "@/session/platform-types";
 
-import type { Paged } from "@media/ui/lib/pages";
+import type { Paged } from "@lar/ui/lib/pages";
 import { loaded, noop, textOf } from "./testing";
 import { AddSomeoneView, PeopleView, PendingInvitesView, UserPanelView } from "./users";
 import type { UserPanelViewProps } from "./users";

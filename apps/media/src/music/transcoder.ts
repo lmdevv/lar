@@ -10,7 +10,7 @@
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 
-import type { TrackId } from "@media/contracts/ids";
+import type { TrackId } from "@lar/contracts/ids";
 import {
   Cause,
   Clock,
@@ -282,9 +282,7 @@ export interface Interface {
 }
 
 /** The transcode cache. */
-export class Service extends Context.Service<Service, Interface>()(
-  "@media/server/MusicTranscoder",
-) {}
+export class Service extends Context.Service<Service, Interface>()("@lar/server/MusicTranscoder") {}
 
 const failure = (input: TranscodeInput) => (cause: TranscodeError["cause"]) =>
   new TranscodeError({ trackId: input.trackId, profile: input.profile, cause });

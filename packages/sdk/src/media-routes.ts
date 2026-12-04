@@ -1,17 +1,17 @@
-import type { ArgsSchema, MediaCommand, WireSchema } from "@media/contracts/command";
-import { mediaCommands } from "@media/contracts/media-commands";
+import type { ArgsSchema, MediaCommand, WireSchema } from "@lar/contracts/command";
+import { mediaCommands } from "@lar/contracts/media-commands";
 import type {
   MediaCommandArgs,
   MediaCommandName,
   MediaCommandResult,
-} from "@media/contracts/media-commands";
+} from "@lar/contracts/media-commands";
 import {
   DIAGNOSTICS_ROUTES,
   LOG_TRUNCATED_HEADER,
   LOG_UNAVAILABLE_SINCE_HEADER,
   LogQuery,
-} from "@media/contracts/diagnostics";
-import { EpochMillis } from "@media/contracts/units";
+} from "@lar/contracts/diagnostics";
+import { EpochMillis } from "@lar/contracts/units";
 import { Effect, Option, Stream } from "effect";
 import type { Redacted } from "effect";
 

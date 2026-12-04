@@ -1,5 +1,5 @@
-import { Eyebrow } from "@media/ui/components/page-header";
-import { cn } from "@media/ui/lib/utils";
+import { Eyebrow } from "@lar/ui/components/page-header";
+import { cn } from "@lar/ui/lib/utils";
 import { Link } from "@tanstack/react-router";
 import type { LinkProps } from "@tanstack/react-router";
 import type { ReactNode } from "react";

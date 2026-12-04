@@ -5,7 +5,7 @@ import type {
   PlatformReset,
   PlatformSdk,
   PlatformSession,
-} from "@media/sdk/promise";
+} from "@lar/sdk/promise";
 import { Predicate } from "effect";
 
 import type { Keychain } from "./keychain";

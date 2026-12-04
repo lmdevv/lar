@@ -1,4 +1,4 @@
-import { usePlatform, usePlatformQuery } from "@media/sdk/react";
+import { usePlatform, usePlatformQuery } from "@lar/sdk/react";
 import { router, useLocalSearchParams } from "expo-router";
 import {
   Clapperboard,

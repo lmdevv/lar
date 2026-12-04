@@ -1,5 +1,5 @@
-import { Button } from "@media/ui/components/button";
-import { cn } from "@media/ui/lib/utils";
+import { Button } from "@lar/ui/components/button";
+import { cn } from "@lar/ui/lib/utils";
 import { PlayIcon, TvIcon } from "lucide-react";
 import { useId } from "react";
 

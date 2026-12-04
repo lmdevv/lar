@@ -1,5 +1,5 @@
 {
-  "name": "@media/server",
+  "name": "@lar/server",
   "version": "0.11.1",
   "private": true,
   "description": "Node + Effect HttpApi media service. Also serves the built web app.",
@@ -23,9 +23,9 @@
   },
   "devDependencies": {
     "@effect/vitest": "4.0.3",
-    "@media/config": "workspace:*",
-    "@media/contracts": "workspace:*",
-    "@media/sdk": "workspace:*",
+    "@lar/config": "workspace:*",
+    "@lar/contracts": "workspace:*",
+    "@lar/sdk": "workspace:*",
     "@types/node": "catalog:",
     "esbuild": "0.27.0",
     "fast-check": "4.10.2",

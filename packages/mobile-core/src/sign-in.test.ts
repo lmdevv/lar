@@ -1,4 +1,4 @@
-import { Conflict, Expired, Unauthenticated } from "@media/contracts/errors";
+import { Conflict, Expired, Unauthenticated } from "@lar/contracts/errors";
 import { Brand } from "effect";
 import { describe, expect, it } from "vitest";
 

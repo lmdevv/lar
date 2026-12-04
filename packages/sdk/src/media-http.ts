@@ -1,7 +1,7 @@
-import { CommandFailure, RateLimited, commandError } from "@media/contracts/errors";
-import type { CommandError, ErrorCode, RequestIdentity } from "@media/contracts/errors";
-import { REQUEST_ID_HEADER, RequestId } from "@media/contracts/request-id";
-import { PlaybackApiError } from "@media/contracts/media-playback";
+import { CommandFailure, RateLimited, commandError } from "@lar/contracts/errors";
+import type { CommandError, ErrorCode, RequestIdentity } from "@lar/contracts/errors";
+import { REQUEST_ID_HEADER, RequestId } from "@lar/contracts/request-id";
+import { PlaybackApiError } from "@lar/contracts/media-playback";
 import { Context, Effect, Option, Redacted, Schema, Stream } from "effect";
 
 import type { CallError } from "./sdk-errors";
@@ -15,7 +15,7 @@ import { ProtocolError, TransportError, answeredBy } from "./sdk-errors";
  * the service's public URL, so they stay the ones to hand a player. None (the default) sends
  * requests to the session's URL.
  */
-export const MediaOrigin = Context.Reference<Option.Option<string>>("@media/sdk/MediaOrigin", {
+export const MediaOrigin = Context.Reference<Option.Option<string>>("@lar/sdk/MediaOrigin", {
   defaultValue: Option.none,
 });
 

@@ -1,6 +1,6 @@
-import { usePlatform } from "@media/sdk/react";
-import { Spinner } from "@media/ui/components/spinner";
-import { describeFailure, isFailure, toastFailure } from "@media/ui/lib/failure";
+import { usePlatform } from "@lar/sdk/react";
+import { Spinner } from "@lar/ui/components/spinner";
+import { describeFailure, isFailure, toastFailure } from "@lar/ui/lib/failure";
 import { Link, createFileRoute, useLocation, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 

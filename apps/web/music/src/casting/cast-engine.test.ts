@@ -1,4 +1,4 @@
-import type { EngineEvent, EngineSource } from "@media/player/engine";
+import type { EngineEvent, EngineSource } from "@lar/player/engine";
 import { describe, expect, it } from "vitest";
 
 import type {

@@ -1,4 +1,4 @@
-import { folderTroubleOf } from "@media/contracts/scan-failure";
+import { folderTroubleOf } from "@lar/contracts/scan-failure";
 
 import { isActive as isJobActive } from "@/lib/scan-progress";
 

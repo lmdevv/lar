@@ -1,7 +1,7 @@
-import { describeFailure } from "@media/mobile-core/failure";
-import { MUSIC, hostName, shownName, useMusicSession } from "@media/player/session-react";
-import type { JoinedSession } from "@media/player/session-react";
-import { usePlatform } from "@media/sdk/react";
+import { describeFailure } from "@lar/mobile-core/failure";
+import { MUSIC, hostName, shownName, useMusicSession } from "@lar/player/session-react";
+import type { JoinedSession } from "@lar/player/session-react";
+import { usePlatform } from "@lar/sdk/react";
 import { router } from "expo-router";
 import { Clock, Music, Settings, Share as ShareIcon, Users } from "lucide-react-native";
 import type { LucideIcon } from "lucide-react-native";

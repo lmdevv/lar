@@ -1,5 +1,5 @@
-import type { PlaybackSessionId } from "@media/contracts/ids";
-import type { StreamId } from "@media/contracts/media-playback";
+import type { PlaybackSessionId } from "@lar/contracts/ids";
+import type { StreamId } from "@lar/contracts/media-playback";
 import { Clock, Context, Effect, Layer, Option } from "effect";
 
 /** Stream owners. */
@@ -17,7 +17,7 @@ export interface Interface {
 }
 
 /** The stream owner registry. */
-export class Service extends Context.Service<Service, Interface>()("@media/server/StreamOwners") {}
+export class Service extends Context.Service<Service, Interface>()("@lar/server/StreamOwners") {}
 
 const ENDED_GRACE_MS = 10 * 60 * 1000;
 

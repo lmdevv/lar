@@ -89,7 +89,7 @@ export interface Interface {
 }
 
 /** The burned-in text preparer. */
-export class Service extends Context.Service<Service, Interface>()("@media/server/BurnedText") {}
+export class Service extends Context.Service<Service, Interface>()("@lar/server/BurnedText") {}
 
 /** Codecs and sidecar formats whose own styles, positions, and fonts are kept. */
 const STYLED: ReadonlySet<string> = new Set(["ass", "ssa"]);

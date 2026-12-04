@@ -1,4 +1,4 @@
-import { usePlatform, usePlatformQuery } from "@media/sdk/react";
+import { usePlatform, usePlatformQuery } from "@lar/sdk/react";
 
 /**
  * Holds the person's settings for as long as they are signed in. The player's first request takes

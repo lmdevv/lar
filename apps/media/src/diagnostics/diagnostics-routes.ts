@@ -1,6 +1,6 @@
-import { type LogQuery, MAX_LOG_LIMIT } from "@media/contracts/diagnostics";
-import { NotFound, RateLimited } from "@media/contracts/errors";
-import { EpochMillis } from "@media/contracts/units";
+import { type LogQuery, MAX_LOG_LIMIT } from "@lar/contracts/diagnostics";
+import { NotFound, RateLimited } from "@lar/contracts/errors";
+import { EpochMillis } from "@lar/contracts/units";
 import {
   Clock,
   Duration,

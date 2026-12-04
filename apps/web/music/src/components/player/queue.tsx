@@ -1,7 +1,7 @@
-import { usePlayer } from "@media/player/react";
-import { hostName, useMusicSession } from "@media/player/session-react";
-import { isOverlayOpen } from "@media/ui/lib/focus-policy";
-import type { SessionEntry } from "@media/player/session-react";
+import { usePlayer } from "@lar/player/react";
+import { hostName, useMusicSession } from "@lar/player/session-react";
+import { isOverlayOpen } from "@lar/ui/lib/focus-policy";
+import type { SessionEntry } from "@lar/player/session-react";
 import { Switch } from "@/components/ui/switch";
 import { Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";

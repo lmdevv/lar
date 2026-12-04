@@ -1,6 +1,6 @@
-import { Internal, RateLimited } from "@media/contracts/errors";
-import type { MetadataCandidate } from "@media/contracts/models/catalog";
-import { serverFunctions } from "@media/contracts/server-functions";
+import { Internal, RateLimited } from "@lar/contracts/errors";
+import type { MetadataCandidate } from "@lar/contracts/models/catalog";
+import { serverFunctions } from "@lar/contracts/server-functions";
 import { Effect, Layer, Match } from "effect";
 import type { HttpRouter } from "effect/http";
 

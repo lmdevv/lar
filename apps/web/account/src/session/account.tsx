@@ -1,12 +1,12 @@
-import { createPlatform, holdGuestSignIn, holdSignIn, readDevice } from "@media/sdk/promise";
-import type { BrowserDevice, DeviceOrder, PlatformSdk } from "@media/sdk/promise";
-import { PlatformClientProvider, usePlatform } from "@media/sdk/react";
+import { createPlatform, holdGuestSignIn, holdSignIn, readDevice } from "@lar/sdk/promise";
+import type { BrowserDevice, DeviceOrder, PlatformSdk } from "@lar/sdk/promise";
+import { PlatformClientProvider, usePlatform } from "@lar/sdk/react";
 import { useNavigate, useRouter } from "@tanstack/react-router";
 import { Match, Predicate } from "effect";
 import { createContext, use, useMemo, useSyncExternalStore } from "react";
 import type { ReactNode } from "react";
 
-import type { BrowserStore } from "@media/ui/lib/browser-session";
+import type { BrowserStore } from "@lar/ui/lib/browser-session";
 import { deviceName } from "./device-name";
 import type { TileProof, UserId } from "./platform-types";
 

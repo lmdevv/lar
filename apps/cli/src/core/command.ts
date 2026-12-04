@@ -1,7 +1,7 @@
 import type { ParseArgsOptionsConfig } from "node:util";
 
-import type { Platform } from "@media/sdk/effect";
-import { ProtocolError } from "@media/sdk/effect";
+import type { Platform } from "@lar/sdk/effect";
+import { ProtocolError } from "@lar/sdk/effect";
 import { Config, Effect, Match, Option, Redacted, Schema, SchemaAST } from "effect";
 
 import { ExitCode } from "../cli-errors";
@@ -102,7 +102,7 @@ interface Secret {
   readonly clearable?: true;
   /** Left out when its variable does not give it. */
   readonly optional?: true;
-  /** It may also come piped on stdin, by the rule `@media/commands` writes into each command. */
+  /** It may also come piped on stdin, by the rule `@lar/commands` writes into each command. */
   readonly stdin?: true;
 }
 

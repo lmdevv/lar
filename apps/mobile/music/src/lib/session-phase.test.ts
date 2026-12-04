@@ -1,5 +1,5 @@
-import { Unauthenticated } from "@media/contracts/errors";
-import { TransportError } from "@media/sdk/effect";
+import { Unauthenticated } from "@lar/contracts/errors";
+import { TransportError } from "@lar/sdk/effect";
 import { Brand } from "effect";
 import { afterEach, describe, expect, it } from "vitest";
 

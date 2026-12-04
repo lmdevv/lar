@@ -3,10 +3,10 @@ import {
   HEARTBEAT_MS,
   estimateClockOffset,
   toServerTime,
-} from "@media/contracts/clock";
-import type { ClockSample } from "@media/contracts/clock";
-import { EpochMillis } from "@media/contracts/units";
-import { usePlatform, usePlatformQuery } from "@media/sdk/react";
+} from "@lar/contracts/clock";
+import type { ClockSample } from "@lar/contracts/clock";
+import { EpochMillis } from "@lar/contracts/units";
+import { usePlatform, usePlatformQuery } from "@lar/sdk/react";
 import { createContext, useCallback, useContext, useEffect, useRef } from "react";
 import type { ReactNode } from "react";
 

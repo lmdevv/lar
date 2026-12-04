@@ -1,4 +1,4 @@
-import { foldSearchText } from "@media/contracts/search-text";
+import { foldSearchText } from "@lar/contracts/search-text";
 
 import { register } from "../../commands/music/library";
 import type { Doc, Id } from "../_generated/dataModel";

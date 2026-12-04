@@ -1,7 +1,7 @@
-import { usePlatform } from "@media/sdk/react";
-import { Button } from "@media/ui/components/button";
-import { Skeleton } from "@media/ui/components/skeleton";
-import { TextField } from "@media/ui/components/text-field";
+import { usePlatform } from "@lar/sdk/react";
+import { Button } from "@lar/ui/components/button";
+import { Skeleton } from "@lar/ui/components/skeleton";
+import { TextField } from "@lar/ui/components/text-field";
 import { useState } from "react";
 import type { ReactNode } from "react";
 
@@ -9,8 +9,8 @@ import { PageHeader } from "@/components/page-header";
 import type { UserId } from "@/session/platform-types";
 
 import { useActions } from "./action";
-import { useAllPages, usePages } from "@media/ui/lib/pages";
-import type { Paged } from "@media/ui/lib/pages";
+import { useAllPages, usePages } from "@lar/ui/lib/pages";
+import type { Paged } from "@lar/ui/lib/pages";
 import { ItemRow, ListSkeleton, Muted, Notice, PagedList, SelectField, pageArgs } from "./parts";
 import type { Group, Member, User } from "./types";
 

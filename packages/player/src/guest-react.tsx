@@ -1,5 +1,5 @@
-import type { PlatformSdk } from "@media/sdk/promise";
-import { usePlatform } from "@media/sdk/react";
+import type { PlatformSdk } from "@lar/sdk/promise";
+import { usePlatform } from "@lar/sdk/react";
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 
 import { messageOf } from "./failure";

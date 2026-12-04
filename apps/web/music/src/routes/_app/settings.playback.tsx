@@ -1,6 +1,6 @@
-import { usePlayer } from "@media/player/react";
-import type { StreamQuality } from "@media/player/stream-quality";
-import { Keys } from "@media/ui/components/keys";
+import { usePlayer } from "@lar/player/react";
+import type { StreamQuality } from "@lar/player/stream-quality";
+import { Keys } from "@lar/ui/components/keys";
 import { Segmented } from "@/components/ui/segmented";
 import { useAppHotkeyList } from "@tanstack/react-hotkeys";
 import { createFileRoute } from "@tanstack/react-router";

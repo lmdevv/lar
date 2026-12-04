@@ -13,7 +13,7 @@ import {
 } from "effect";
 import { TestClock } from "effect/testing";
 
-import { PlaybackSessionId } from "@media/contracts/ids";
+import { PlaybackSessionId } from "@lar/contracts/ids";
 
 import * as TestSessions from "../testing/test-sessions.ts";
 import * as EndedSessions from "./ended-sessions.ts";

@@ -1,7 +1,7 @@
-import { SOURCE_NAMES, failureLine } from "@media/contracts/migration-plan";
-import type { MigrationSource } from "@media/contracts/models/jobs";
-import type { MigrationSourceFailure } from "@media/contracts/models/migration";
-import { usePlatform, usePlatformQuery } from "@media/sdk/react";
+import { SOURCE_NAMES, failureLine } from "@lar/contracts/migration-plan";
+import type { MigrationSource } from "@lar/contracts/models/jobs";
+import type { MigrationSourceFailure } from "@lar/contracts/models/migration";
+import { usePlatform, usePlatformQuery } from "@lar/sdk/react";
 import { router } from "expo-router";
 import { RotateCcw } from "lucide-react-native";
 import { useEffect, useState } from "react";

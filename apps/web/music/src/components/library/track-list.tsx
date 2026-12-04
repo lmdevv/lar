@@ -1,8 +1,8 @@
-import { creditKey, creditsOf } from "@media/contracts/artist-credits";
-import type { CreditedItem } from "@media/contracts/artist-credits";
+import { creditKey, creditsOf } from "@lar/contracts/artist-credits";
+import type { CreditedItem } from "@lar/contracts/artist-credits";
 import type { ArtistId, TrackId } from "@/lib/models";
 import type { Track } from "@/lib/models";
-import { useCurrentTrack } from "@media/player/react";
+import { useCurrentTrack } from "@lar/player/react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { Link } from "@tanstack/react-router";

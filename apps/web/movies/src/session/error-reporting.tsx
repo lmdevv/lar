@@ -1,7 +1,7 @@
-import type { ClientErrorKind } from "@media/contracts/diagnostics";
-import { createMediaServer } from "@media/sdk/promise";
-import type { MediaServer, PlatformSdk } from "@media/sdk/promise";
-import { usePlatform } from "@media/sdk/react";
+import type { ClientErrorKind } from "@lar/contracts/diagnostics";
+import { createMediaServer } from "@lar/sdk/promise";
+import type { MediaServer, PlatformSdk } from "@lar/sdk/promise";
+import { usePlatform } from "@lar/sdk/react";
 import { useCallback, useEffect } from "react";
 
 import { MEDIA_BASE_URL } from "@/env";

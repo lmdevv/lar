@@ -1,11 +1,11 @@
-import type { PlatformSdk } from "@media/sdk/promise";
+import type { PlatformSdk } from "@lar/sdk/promise";
 import {
   PlatformClientProvider,
   usePlatform,
   usePlatformQuery,
   usePlatformStatus,
-} from "@media/sdk/react";
-import { sessionAccess, useIdentityRetry } from "@media/ui/lib/session-identity";
+} from "@lar/sdk/react";
+import { sessionAccess, useIdentityRetry } from "@lar/ui/lib/session-identity";
 import { Navigate, useRouterState } from "@tanstack/react-router";
 import { useCallback, useEffect } from "react";
 import type { ReactNode } from "react";

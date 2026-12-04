@@ -1,11 +1,11 @@
-import { UserId } from "@media/contracts/ids";
-import type { MigrationSource } from "@media/contracts/models/jobs";
+import { UserId } from "@lar/contracts/ids";
+import type { MigrationSource } from "@lar/contracts/models/jobs";
 import type {
   ImportConnection,
   ImportPhase,
   ImportReport,
   ImportUserMapping,
-} from "@media/contracts/models/migration";
+} from "@lar/contracts/models/migration";
 import { Schema } from "effect";
 
 import type { ImportRun, Person } from "@/components/admin/types";

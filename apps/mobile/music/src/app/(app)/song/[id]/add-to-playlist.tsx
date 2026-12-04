@@ -1,7 +1,7 @@
 import { TrackId } from "@/lib/ids";
 import type { Playlist } from "@/lib/models";
 import { canEditPlaylistItems } from "@/lib/capabilities";
-import { describeFailure } from "@media/mobile-core/failure";
+import { describeFailure } from "@lar/mobile-core/failure";
 import * as Haptics from "expo-haptics";
 import { router, useLocalSearchParams } from "expo-router";
 import { Check, Plus } from "lucide-react-native";

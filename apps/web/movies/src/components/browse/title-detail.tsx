@@ -1,13 +1,13 @@
 import type { MediaFile, MediaFileId, MediaVersion, ShowStatus, TitleDetail } from "@/lib/catalog";
-import { MediaLabels, Versions } from "@media/sdk/effect";
-import { usePlatform, usePlatformQuery } from "@media/sdk/react";
-import { Badge } from "@media/ui/components/badge";
-import { Button } from "@media/ui/components/button";
-import { buttonVariants } from "@media/ui/lib/button-variants";
-import { PlayGlyph } from "@media/ui/components/icons";
-import { unlessYielding } from "@media/ui/lib/focus-policy";
-import { formatTimecode } from "@media/ui/lib/timecode";
-import { cn } from "@media/ui/lib/utils";
+import { MediaLabels, Versions } from "@lar/sdk/effect";
+import { usePlatform, usePlatformQuery } from "@lar/sdk/react";
+import { Badge } from "@lar/ui/components/badge";
+import { Button } from "@lar/ui/components/button";
+import { buttonVariants } from "@lar/ui/lib/button-variants";
+import { PlayGlyph } from "@lar/ui/components/icons";
+import { unlessYielding } from "@lar/ui/lib/focus-policy";
+import { formatTimecode } from "@lar/ui/lib/timecode";
+import { cn } from "@lar/ui/lib/utils";
 import { Link, useNavigate, useRouter } from "@tanstack/react-router";
 import {
   CheckIcon,
@@ -27,7 +27,7 @@ import { toast } from "sonner";
 import { artworkUrl } from "@/lib/artwork";
 import { HOTKEYS } from "@/lib/hotkeys";
 import { useShortcuts } from "@/lib/use-shortcuts";
-import { toastFailure } from "@media/ui/lib/failure";
+import { toastFailure } from "@lar/ui/lib/failure";
 import { facts, formatRemaining, formatRuntime, plural } from "@/lib/format";
 import { fileBadges, trackSummary } from "@/lib/media-facts";
 import { formatDate, languageName, titleLinks } from "@/lib/metadata";
@@ -35,7 +35,7 @@ import { useAddToSession } from "@/together/use-add-to-session";
 import { useVersionChoice, withFacts } from "@/playback/use-version-choice";
 import type { VersionChoice } from "@/playback/use-version-choice";
 
-import { useGuestLinkDialog } from "@media/ui/lib/use-guest-links";
+import { useGuestLinkDialog } from "@lar/ui/lib/use-guest-links";
 import { TitleGuestLinkDialog, TitleGuestLinks } from "../guests/guest-links";
 
 import { Episodes } from "./episodes";

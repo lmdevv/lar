@@ -1,6 +1,6 @@
-import { createHandoff } from "@media/mobile-core/handoff";
-import type { Handoff } from "@media/mobile-core/handoff";
-import type { PlatformSdk } from "@media/sdk/promise";
+import { createHandoff } from "@lar/mobile-core/handoff";
+import type { Handoff } from "@lar/mobile-core/handoff";
+import type { PlatformSdk } from "@lar/sdk/promise";
 
 import type { DetailState } from "./detail-state";
 import { preloadAlbum, preloadArtist, preloadPlaylist } from "./details";
@@ -24,7 +24,7 @@ export interface PressedCards {
 export type PressedKind = keyof PressedCards;
 
 /**
- * One handoff per kind of page (`@media/mobile-core/handoff`), so an album's id is never looked up
+ * One handoff per kind of page (`@lar/mobile-core/handoff`), so an album's id is never looked up
  * on an artist's page or a playlist's.
  */
 export type MusicHandoffs = {

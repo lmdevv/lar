@@ -1,5 +1,5 @@
-import { LINK_WAIT_MS, waitFor } from "@media/mobile-core/link-wait";
-import type { LinkWait } from "@media/mobile-core/link-wait";
+import { LINK_WAIT_MS, waitFor } from "@lar/mobile-core/link-wait";
+import type { LinkWait } from "@lar/mobile-core/link-wait";
 import {
   createContext,
   useCallback,

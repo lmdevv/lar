@@ -653,7 +653,7 @@ devices that drive them, as "Loading and moving playback" above describes.
 - **Google's default receiver, and the server's profiles.** Both web clients load Google's Cast
   Web Sender SDK in Chromium browsers only, from the `www.gstatic.com` folders the content security
   policy allows, and cast to the Default Media Receiver. The receiver reports no codecs, so each
-  domain asks for what every Chromecast plays (`@media/contracts/cast`): a movie negotiates
+  domain asks for what every Chromecast plays (`@lar/contracts/cast`): a movie negotiates
   through the ladder with `castCapabilities`, which takes 1080p H.264 and AAC over fMP4 HLS or an
   MP4 file, so an HEVC, 4K, or HDR file casts as an H.264 transcode; a song plays as its original
   when it is MP3 or AAC (`castMusicProfile`) and as the AAC 320 kbps transcode otherwise.

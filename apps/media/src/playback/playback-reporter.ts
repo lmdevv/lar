@@ -1,8 +1,8 @@
-import { PlaybackMode } from "@media/contracts/models/playback";
+import { PlaybackMode } from "@lar/contracts/models/playback";
 import { Context, Effect, Layer, Ref, Schema } from "effect";
 
-import { MediaFileId, PlaybackSessionId, UserId } from "@media/contracts/ids";
-import { StreamId } from "@media/contracts/media-playback";
+import { MediaFileId, PlaybackSessionId, UserId } from "@lar/contracts/ids";
+import { StreamId } from "@lar/contracts/media-playback";
 
 import { LogEvent } from "../diagnostics/log-events.ts";
 import { Snapshot } from "./stream-liveness.ts";
@@ -67,7 +67,7 @@ export interface Interface {
 
 /** The playback event reporter. */
 export class Service extends Context.Service<Service, Interface>()(
-  "@media/server/PlaybackReporter",
+  "@lar/server/PlaybackReporter",
 ) {}
 
 /** Logs `event` at `INFO` under its playback event name, with its fields as annotations. */
@@ -99,7 +99,7 @@ export interface RecordingInterface {
 
 /** A reporter that keeps every event in memory, for tests. */
 export class Recording extends Context.Service<Recording, RecordingInterface>()(
-  "@media/server/PlaybackReporter/Recording",
+  "@lar/server/PlaybackReporter/Recording",
 ) {}
 
 /** A recording reporter providing both the reporter and its inspection service. */

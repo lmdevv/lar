@@ -1,5 +1,5 @@
-import type { PlaybackQuality } from "@media/contracts/media-playback";
-import type { PlatformSdk } from "@media/sdk/promise";
+import type { PlaybackQuality } from "@lar/contracts/media-playback";
+import type { PlatformSdk } from "@lar/sdk/promise";
 import { Schema } from "effect";
 
 /** A quality the viewer can choose. */

@@ -1,10 +1,10 @@
 /**
  * How the app shows the artists a song or an album credits, by the rule in
- * `@media/contracts/artist-credits`: one line of text where a tap plays or opens something else,
+ * `@lar/contracts/artist-credits`: one line of text where a tap plays or opens something else,
  * and the artists a control that opens an artist offers.
  */
-import { creditLine, creditsOf } from "@media/contracts/artist-credits";
-import type { CreditedItem, ShownCredit } from "@media/contracts/artist-credits";
+import { creditLine, creditsOf } from "@lar/contracts/artist-credits";
+import type { CreditedItem, ShownCredit } from "@lar/contracts/artist-credits";
 
 import type { ArtistId } from "./models";
 

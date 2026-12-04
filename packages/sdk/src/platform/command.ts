@@ -1,4 +1,4 @@
-import type { FunctionPath } from "@media/contracts/command";
+import type { FunctionPath } from "@lar/contracts/command";
 import type { Brand, Effect, Schema, Stream } from "effect";
 
 import type { FunctionKind, WireArgs } from "../convex-transport";

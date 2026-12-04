@@ -1,9 +1,9 @@
-import { usePlatform } from "@media/sdk/react";
-import { Button } from "@media/ui/components/button";
+import { usePlatform } from "@lar/sdk/react";
+import { Button } from "@lar/ui/components/button";
 import { PageHeader } from "@/components/page-header";
-import { Skeleton } from "@media/ui/components/skeleton";
-import { useFirstRows, usePages } from "@media/ui/lib/pages";
-import type { PageOpts, Paged } from "@media/ui/lib/pages";
+import { Skeleton } from "@lar/ui/components/skeleton";
+import { useFirstRows, usePages } from "@lar/ui/lib/pages";
+import type { PageOpts, Paged } from "@lar/ui/lib/pages";
 import { useState } from "react";
 import type { ReactNode } from "react";
 

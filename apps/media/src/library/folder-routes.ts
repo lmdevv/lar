@@ -1,4 +1,4 @@
-import { Forbidden } from "@media/contracts/errors";
+import { Forbidden } from "@lar/contracts/errors";
 import { Layer, Effect } from "effect";
 import type { FileSystem, Path } from "effect";
 import type { HttpRouter } from "effect/http";

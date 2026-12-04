@@ -1,4 +1,4 @@
-import { InsufficientTranscodeSpace } from "@media/contracts/media-playback";
+import { InsufficientTranscodeSpace } from "@lar/contracts/media-playback";
 import { Context, Data, Effect, Layer, Ref } from "effect";
 
 import * as MediaConfig from "../media-config.ts";
@@ -23,9 +23,7 @@ class FreeSpaceUnknown extends Data.TaggedError("FreeSpaceUnknown")<{
 }> {}
 
 /** The transcode space ledger. */
-export class Service extends Context.Service<Service, Interface>()(
-  "@media/server/TranscodeSpace",
-) {}
+export class Service extends Context.Service<Service, Interface>()("@lar/server/TranscodeSpace") {}
 
 /** The ledger over the configured `TRANSCODE_DIR`. */
 export const layer: Layer.Layer<Service, never, MediaConfig.Service> = Layer.effect(

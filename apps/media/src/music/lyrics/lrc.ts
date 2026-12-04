@@ -1,9 +1,4 @@
-import {
-  type Lang,
-  LyricBody,
-  type LyricLine,
-  type LyricWord,
-} from "@media/contracts/models/music";
+import { type Lang, LyricBody, type LyricLine, type LyricWord } from "@lar/contracts/models/music";
 import { Array as Arr, Result } from "effect";
 
 import {

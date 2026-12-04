@@ -1,10 +1,10 @@
-import { lastPerson } from "@media/mobile-core/sign-in";
-import type { AppRecord } from "@media/mobile-core/records";
-import type { QueryState } from "@media/sdk/react";
-import { usePlatform, usePlatformQuery, usePlatformStatus } from "@media/sdk/react";
+import { lastPerson } from "@lar/mobile-core/sign-in";
+import type { AppRecord } from "@lar/mobile-core/records";
+import type { QueryState } from "@lar/sdk/react";
+import { usePlatform, usePlatformQuery, usePlatformStatus } from "@lar/sdk/react";
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
 
-import { isFailure } from "@media/mobile-core/failure";
+import { isFailure } from "@lar/mobile-core/failure";
 import { appKeychains } from "@/lib/keychains";
 
 import { useServer } from "./connection";

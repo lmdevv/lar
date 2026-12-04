@@ -13,4 +13,4 @@ export interface Interface {
 }
 
 /** The artwork gate. */
-export class Service extends Context.Service<Service, Interface>()("@media/server/ArtworkGate") {}
+export class Service extends Context.Service<Service, Interface>()("@lar/server/ArtworkGate") {}

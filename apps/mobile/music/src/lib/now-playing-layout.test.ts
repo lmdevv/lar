@@ -1,4 +1,4 @@
-import type { LyricsOffer } from "@media/player/lyrics";
+import type { LyricsOffer } from "@lar/player/lyrics";
 import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 

@@ -1,8 +1,8 @@
 import type { ContinueWatchingItem, TitleCard } from "@/lib/catalog";
-import { LandscapeCard, PosterCard } from "@media/ui/components/media-card";
-import { buttonVariants } from "@media/ui/lib/button-variants";
-import { cn } from "@media/ui/lib/utils";
-import { usePlatform } from "@media/sdk/react";
+import { LandscapeCard, PosterCard } from "@lar/ui/components/media-card";
+import { buttonVariants } from "@lar/ui/lib/button-variants";
+import { cn } from "@lar/ui/lib/utils";
+import { usePlatform } from "@lar/sdk/react";
 import { Link } from "@tanstack/react-router";
 import { InfoIcon } from "lucide-react";
 

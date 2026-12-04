@@ -1,4 +1,4 @@
-import type { PlayerEvent, PlayerPort } from "@media/sdk/effect";
+import type { PlayerEvent, PlayerPort } from "@lar/sdk/effect";
 import type { VideoPlayerEvents, VideoPlayerStatus } from "expo-video";
 
 import {

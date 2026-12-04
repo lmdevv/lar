@@ -5,9 +5,9 @@
  * one network latency away. Time is Effect's test clock, which the follower, the engines, the core,
  * and the session's timers all read; a device's wall clock may be set apart from it.
  */
-import type { SessionClock } from "@media/contracts/clock";
-import { positionAt } from "@media/contracts/clock";
-import { EpochMillis } from "@media/contracts/units";
+import type { SessionClock } from "@lar/contracts/clock";
+import { positionAt } from "@lar/contracts/clock";
+import { EpochMillis } from "@lar/contracts/units";
 import { Clock, Data, Effect, Fiber, ManagedRuntime, Result } from "effect";
 import { TestClock } from "effect/testing";
 

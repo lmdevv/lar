@@ -1,6 +1,6 @@
-import { useHasTrack } from "@media/player/react";
-import { fullName, hostName, shownName, useMusicSession } from "@media/player/session-react";
-import type { JoinedSession, SessionSettings } from "@media/player/session-react";
+import { useHasTrack } from "@lar/player/react";
+import { fullName, hostName, shownName, useMusicSession } from "@lar/player/session-react";
+import type { JoinedSession, SessionSettings } from "@lar/player/session-react";
 import { CopyIcon, UsersRoundIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { toast } from "sonner";

@@ -3,8 +3,8 @@
  * device picker, whichever this browser offers) and what the player shows while a TV plays.
  */
 import { Popover } from "@base-ui/react/popover";
-import { keepsShortcutsProps, useKeyboardFocusReturn } from "@media/ui/lib/focus-policy";
-import { cn } from "@media/ui/lib/utils";
+import { keepsShortcutsProps, useKeyboardFocusReturn } from "@lar/ui/lib/focus-policy";
+import { cn } from "@lar/ui/lib/utils";
 import { AirplayIcon, CastIcon, MonitorSmartphoneIcon } from "lucide-react";
 import { useState } from "react";
 import type { ReactElement, ReactNode } from "react";

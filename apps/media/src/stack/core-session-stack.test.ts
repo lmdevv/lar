@@ -1,4 +1,4 @@
-import { Forbidden, Unauthenticated } from "@media/contracts/errors";
+import { Forbidden, Unauthenticated } from "@lar/contracts/errors";
 import { assert, describe, it } from "@effect/vitest";
 import { Context, Duration, Effect, Layer, Redacted, Schedule, Schema } from "effect";
 

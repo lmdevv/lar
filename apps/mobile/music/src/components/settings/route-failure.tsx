@@ -1,4 +1,4 @@
-import { describeFailure } from "@media/mobile-core/failure";
+import { describeFailure } from "@lar/mobile-core/failure";
 import { router } from "expo-router";
 import type { ErrorBoundaryProps } from "expo-router";
 import { CircleAlert } from "lucide-react-native";

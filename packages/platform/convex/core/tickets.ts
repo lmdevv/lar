@@ -1,13 +1,13 @@
-import { loadPassKeys } from "@media/contracts/sign-in";
-import type { PassKeys } from "@media/contracts/sign-in";
-import { loadTicketKeyRing, TICKET_KEYS_SETTING } from "@media/contracts/ticket";
+import { loadPassKeys } from "@lar/contracts/sign-in";
+import type { PassKeys } from "@lar/contracts/sign-in";
+import { loadTicketKeyRing, TICKET_KEYS_SETTING } from "@lar/contracts/ticket";
 import type {
   ArtworkResource,
   IssuedTicket,
   TicketKeyRing,
   TicketPurpose,
   TicketResource,
-} from "@media/contracts/ticket";
+} from "@lar/contracts/ticket";
 import { v } from "convex/values";
 
 import type { MutationCtx } from "../_generated/server";
@@ -61,7 +61,7 @@ const importPassKeys = async (text: string): Promise<PassKeys> => {
 let importedPasses: { readonly text: string; readonly keys: Promise<PassKeys> } | undefined;
 
 /**
- * The sign-in pass keys, which derive from the ticket keys (`@media/contracts/sign-in`, ADR 0007),
+ * The sign-in pass keys, which derive from the ticket keys (`@lar/contracts/sign-in`, ADR 0007),
  * derived once per setting value. The sign-in providers check passes with them
  * (`core/auth/passes.ts`).
  */

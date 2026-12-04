@@ -1,6 +1,6 @@
-import { PlayerObservation } from "@media/contracts/diagnostics";
-import type { NegotiateResponse } from "@media/contracts/media-playback";
-import type { PlayerDiagnostics } from "@media/sdk/effect";
+import { PlayerObservation } from "@lar/contracts/diagnostics";
+import type { NegotiateResponse } from "@lar/contracts/media-playback";
+import type { PlayerDiagnostics } from "@lar/sdk/effect";
 import type { ErrorData, FragLoadedData } from "hls.js";
 
 /** Why a stream stopped playing. */

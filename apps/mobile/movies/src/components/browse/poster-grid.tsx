@@ -1,5 +1,5 @@
 import type { TitleCard } from "@/lib/catalog";
-import type { Paged } from "@media/mobile-core/pages";
+import type { Paged } from "@lar/mobile-core/pages";
 import type { ReactElement } from "react";
 import { ActivityIndicator, FlatList, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";

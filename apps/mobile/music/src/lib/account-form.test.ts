@@ -1,4 +1,4 @@
-import { Conflict, Expired } from "@media/contracts/errors";
+import { Conflict, Expired } from "@lar/contracts/errors";
 import { describe, expect, it } from "vitest";
 
 import { accountFailureLine, passwordProblem } from "./account-form";

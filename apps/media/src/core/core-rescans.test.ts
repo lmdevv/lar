@@ -1,6 +1,6 @@
 import { NodeServices } from "@effect/platform-node";
 import { assert, describe, it, layer } from "@effect/vitest";
-import { LibraryId } from "@media/contracts/ids";
+import { LibraryId } from "@lar/contracts/ids";
 import { Context, Effect, FileSystem, Layer, Path } from "effect";
 
 import { testConfigLayer } from "../testing/test-config.ts";

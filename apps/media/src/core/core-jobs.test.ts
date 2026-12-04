@@ -1,8 +1,8 @@
 import { NodeServices } from "@effect/platform-node";
-import { JobId, LibraryId, PersonId } from "@media/contracts/ids";
-import { ContentDomain, serverFunctions } from "@media/contracts/server-functions";
-import type { CoreJobPayload, Lease } from "@media/contracts/server-functions";
-import { EpochMillis } from "@media/contracts/units";
+import { JobId, LibraryId, PersonId } from "@lar/contracts/ids";
+import { ContentDomain, serverFunctions } from "@lar/contracts/server-functions";
+import type { CoreJobPayload, Lease } from "@lar/contracts/server-functions";
+import { EpochMillis } from "@lar/contracts/units";
 import { assert, describe, it } from "@effect/vitest";
 import { Deferred, Effect, Layer, Ref, Stream, SubscriptionRef } from "effect";
 import { TestClock } from "effect/testing";

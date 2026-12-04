@@ -1,5 +1,5 @@
 {
-  "name": "@media/sdk",
+  "name": "@lar/sdk",
   "version": "0.11.1",
   "private": true,
   "description": "Effect core SDK with effect, react, and promise entry points, shared by every client.",
@@ -17,12 +17,12 @@
     "test:stack": "MEDIA_STACK_TESTS=1 vitest run --root ../.. packages/sdk/src/stack"
   },
   "dependencies": {
-    "@media/contracts": "workspace:*",
+    "@lar/contracts": "workspace:*",
     "convex": "catalog:",
     "effect": "catalog:"
   },
   "devDependencies": {
-    "@media/config": "workspace:*",
+    "@lar/config": "workspace:*",
     "@types/node": "catalog:",
     "@types/react": "catalog:",
     "fast-check": "4.10.2",

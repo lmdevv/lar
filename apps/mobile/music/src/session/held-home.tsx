@@ -1,4 +1,4 @@
-import { usePlatformStatus } from "@media/sdk/react";
+import { usePlatformStatus } from "@lar/sdk/react";
 
 import { LIBRARY_HOME, RECENT_PLAYS, useHistoryPages } from "@/lib/details";
 import { useMusic, useQueryState } from "@/lib/platform";

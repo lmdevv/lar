@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { NavHeader } from "@/components/ui/nav-header";
 import { Screen } from "@/components/ui/screen";
 import { TextField } from "@/components/ui/text-field";
-import { describeConnectFailure, discoverServer } from "@media/mobile-core/server";
+import { describeConnectFailure, discoverServer } from "@lar/mobile-core/server";
 import { parseInviteLink } from "@/lib/invite-link";
 import { useConnectAttempt } from "@/session/connect-attempt";
 import { usePendingInvite } from "@/session/pending-invite";

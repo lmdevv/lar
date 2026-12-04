@@ -1,5 +1,5 @@
-import { usePages } from "@media/mobile-core/pages";
-import { usePlatform, usePlatformQuery } from "@media/sdk/react";
+import { usePages } from "@lar/mobile-core/pages";
+import { usePlatform, usePlatformQuery } from "@lar/sdk/react";
 import { router } from "expo-router";
 import { Server } from "lucide-react-native";
 

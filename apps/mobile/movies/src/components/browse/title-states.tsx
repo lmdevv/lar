@@ -1,6 +1,6 @@
-import { describeFailure } from "@media/mobile-core/failure";
-import { useAllPages, useFirstRows } from "@media/mobile-core/pages";
-import { usePlatform } from "@media/sdk/react";
+import { describeFailure } from "@lar/mobile-core/failure";
+import { useAllPages, useFirstRows } from "@lar/mobile-core/pages";
+import { usePlatform } from "@lar/sdk/react";
 import * as Haptics from "expo-haptics";
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";

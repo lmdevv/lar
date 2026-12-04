@@ -1,7 +1,7 @@
-import { usePlatform } from "@media/sdk/react";
-import type { CommandItem } from "@media/ui/lib/command-menu";
-import { toastFailure } from "@media/ui/lib/failure";
-import { useNow } from "@media/ui/lib/use-now";
+import { usePlatform } from "@lar/sdk/react";
+import type { CommandItem } from "@lar/ui/lib/command-menu";
+import { toastFailure } from "@lar/ui/lib/failure";
+import { useNow } from "@lar/ui/lib/use-now";
 import { CircleXIcon, FolderIcon, RefreshCwIcon } from "lucide-react";
 import { useMemo } from "react";
 import { toast } from "sonner";

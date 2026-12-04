@@ -1,6 +1,6 @@
-import { BITMAP_SUBTITLE_FORMATS, type SubtitleTrack } from "@media/contracts/media-playback";
+import { BITMAP_SUBTITLE_FORMATS, type SubtitleTrack } from "@lar/contracts/media-playback";
 import type { AudioStream, MediaFile, MediaVersion } from "@/lib/catalog";
-import { MediaLabels } from "@media/sdk/effect";
+import { MediaLabels } from "@lar/sdk/effect";
 
 const { channelLabel, codecLabel, hdrLabel, resolutionLabel } = MediaLabels;
 

@@ -1,4 +1,4 @@
-import { YOUTUBE_KEY_PATTERN } from "@media/contracts/models/catalog";
+import { YOUTUBE_KEY_PATTERN } from "@lar/contracts/models/catalog";
 
 import type { Credit, CreditKind, ExternalIds, Ratings, TitleKind } from "./catalog";
 

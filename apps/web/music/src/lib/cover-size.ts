@@ -1,5 +1,5 @@
-import { COVER_SIZES } from "@media/contracts/artwork";
-import type { CoverSize } from "@media/contracts/artwork";
+import { COVER_SIZES } from "@lar/contracts/artwork";
+import type { CoverSize } from "@lar/contracts/artwork";
 
 /**
  * True when a browser draws an image shrunk by `factor` as sharply as the original: Chromium shrinks

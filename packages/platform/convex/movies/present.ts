@@ -1,5 +1,5 @@
-import { dynamicRangeOf, playsDirectly } from "@media/contracts/direct-play";
-import type { DirectPlayFile } from "@media/contracts/direct-play";
+import { dynamicRangeOf, playsDirectly } from "@lar/contracts/direct-play";
+import type { DirectPlayFile } from "@lar/contracts/direct-play";
 
 import type { Handlers as HistoryHandlers } from "../../commands/movies/history";
 import type { Handlers as PlayHandlers } from "../../commands/movies/play";
