@@ -398,8 +398,9 @@ export class PlaybackController {
   /**
    * On Auto, starts the stream again where it stood when playback stands still while meant to
    * play, for a stream that fits the connection, and stops with Retry when that does not help.
-   * hls.js reports no error while a segment arrives too slowly to play. Off Auto a new stream would
-   * be the same one, so nothing is watched.
+   * hls.js reports no error while a segment arrives too slowly to play. Time spent waiting for the
+   * media service to start answering is the service's, not the link's, so it does not count. Off
+   * Auto a new stream would be the same one, so nothing is watched.
    */
   #watchForStalls(): void {
     clearInterval(this.#stallTimer);
@@ -425,6 +426,7 @@ export class PlaybackController {
         !PlaybackPhase.$is("Stopped")(this.#snapshot.phase),
       loading: !this.#playedSinceMove || this.player.settling(),
       auto,
+      waitingOnService: this.#attached?.waitingOnService() ?? false,
     });
 
     this.#stallWatch = watch;

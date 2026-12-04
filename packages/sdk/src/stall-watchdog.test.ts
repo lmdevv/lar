@@ -53,6 +53,7 @@ const stuck =
     intended: true,
     loading,
     auto,
+    waitingOnService: false,
   });
 
 const decodeStream = Schema.decodeUnknownSync(NegotiateResponse);
@@ -79,6 +80,7 @@ describe("checked off Auto", () => {
       intended: true,
       loading: false,
       auto: false,
+      waitingOnService: false,
     }));
 
     expect(verdicts.every(StallVerdict.$is("Wait"))).toBe(true);
@@ -90,6 +92,7 @@ describe("checked off Auto", () => {
       intended: false,
       loading: false,
       auto: true,
+      waitingOnService: false,
     }));
 
     expect(verdicts.every(StallVerdict.$is("Wait"))).toBe(true);
@@ -116,6 +119,7 @@ describe("checked off Auto", () => {
       intended: true,
       loading: false,
       auto: false,
+      waitingOnService: false,
     }));
 
     expect(played.watch.attempts).toBe(0);
@@ -125,6 +129,7 @@ describe("checked off Auto", () => {
       intended: true,
       loading: false,
       auto: false,
+      waitingOnService: false,
     }));
 
     expect(recoveries(again.verdicts)).toStrictEqual([1]);
@@ -138,6 +143,7 @@ describe("checked off Auto", () => {
       intended: true,
       loading: false,
       auto: false,
+      waitingOnService: false,
     }));
 
     expect(recoveries(second.verdicts)).toStrictEqual([2]);
@@ -161,6 +167,7 @@ describe("checked off Auto", () => {
             intended: true,
             loading,
             auto: false,
+            waitingOnService: false,
           }));
 
           return verdicts.every(StallVerdict.$is("Wait"));
@@ -257,6 +264,7 @@ describe("checked on Auto", () => {
       intended: true,
       loading: false,
       auto: true,
+      waitingOnService: false,
     }));
 
     expect(acted(verdicts)).toStrictEqual([[StallVerdict.Recover({ attempt: 1 }), 9]]);
@@ -268,6 +276,7 @@ describe("checked on Auto", () => {
       intended: true,
       loading: atMs <= 10 * SECOND,
       auto: true,
+      waitingOnService: false,
     }));
 
     expect(verdicts.every(StallVerdict.$is("Wait"))).toBe(true);
@@ -291,13 +300,32 @@ describe("checked on Auto", () => {
           const { verdicts } = run(watching(STUCK_AT, 0), 0, playhead.length, (atMs) => {
             position += playhead[atMs / SECOND - 1] ?? 0;
 
-            return { positionMs: position, intended: true, loading: false, auto: true };
+            return {
+              positionMs: position,
+              intended: true,
+              loading: false,
+              auto: true,
+              waitingOnService: false,
+            };
           });
 
           return verdicts.every(StallVerdict.$is("Wait"));
         },
       ),
     );
+  });
+
+  it("counts no time the player waits for the media service to answer, and recovers once it does not", () => {
+    // Half a minute waiting on the service's encoder, then the link brings nothing for 8 s.
+    const { verdicts } = run(watching(STUCK_AT, 0), 0, 38, (atMs) => ({
+      positionMs: STUCK_AT,
+      intended: true,
+      loading: false,
+      auto: true,
+      waitingOnService: atMs <= 30 * SECOND,
+    }));
+
+    expect(acted(verdicts)).toStrictEqual([[StallVerdict.Recover({ attempt: 1 }), 38]]);
   });
 
   it("off Auto, lets playback that stutters go on, as it waits for one long stand-still", () => {
@@ -307,6 +335,7 @@ describe("checked on Auto", () => {
       intended: true,
       loading: false,
       auto: false,
+      waitingOnService: false,
     }));
 
     expect(verdicts.every(StallVerdict.$is("Wait"))).toBe(true);
@@ -322,6 +351,7 @@ describe("checked on Auto", () => {
       intended: true,
       loading: false,
       auto: true,
+      waitingOnService: false,
     }));
 
     expect(played.watch).toMatchObject({ attempts: 0, sameAgain: false });
@@ -331,6 +361,7 @@ describe("checked on Auto", () => {
       intended: true,
       loading: false,
       auto: true,
+      waitingOnService: false,
     }));
 
     expect(acted(again.verdicts)[0]).toStrictEqual([StallVerdict.Recover({ attempt: 1 }), 8]);

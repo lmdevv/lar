@@ -73,6 +73,12 @@ export interface StallCheck {
   readonly loading: boolean;
   /** The viewer chose Auto, where a renegotiation after a stall fits the stream to the connection. */
   readonly auto: boolean;
+  /**
+   * The player waits for the media service to start answering a request, such as for a segment
+   * its encoder has not made yet: the service is late, not the link, and a new stream would start
+   * that work over. A player that cannot tell sends false.
+   */
+  readonly waitingOnService: boolean;
 }
 
 /**
@@ -136,6 +142,9 @@ export const checked = (
   if (!check.intended) {
     return [{ ...watch, moved: here, checked: here, still: [] }, StallVerdict.Wait()];
   }
+
+  if (check.waitingOnService)
+    return [{ ...watch, moved: here, checked: here }, StallVerdict.Wait()];
 
   // On Auto while playing, the stand-stills of a window count; a new stream or a seek starts it.
   const windowed = check.auto && !watch.sameAgain && !check.loading;

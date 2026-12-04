@@ -54,27 +54,37 @@ class TestElement extends EventTarget implements PlaybackElement {
 const recordingAttacher = (): StreamAttacher & {
   readonly urls: Array<string>;
   readonly failures: Array<(failure: StreamFailure) => void>;
+  /** Whether each stream's segment request waits for the media service to answer. */
+  waiting: boolean;
 } => {
   const urls: Array<string> = [];
   const failures: Array<(failure: StreamFailure) => void> = [];
 
-  const attached: AttachedStream = {
-    engine: "element",
-    reloadPlaylist: () => Promise.resolve(),
-    detach: () => undefined,
-  };
-
-  return {
+  const attacher = {
     urls,
     failures,
+    waiting: false,
     preload: () => undefined,
-    attach: (stream, _seconds, onFailure) => {
+    attach: (
+      stream: Parameters<StreamAttacher["attach"]>[0],
+      _seconds: number,
+      onFailure: (failure: StreamFailure) => void,
+    ) => {
       urls.push(stream.url);
       failures.push(onFailure);
 
       return Promise.resolve(attached);
     },
   };
+
+  const attached: AttachedStream = {
+    engine: "element",
+    reloadPlaylist: () => Promise.resolve(),
+    waitingOnService: () => attacher.waiting,
+    detach: () => undefined,
+  };
+
+  return attacher;
 };
 
 const titleId = Brand.nominal<CoreStart["titleId"]>()("title1");
@@ -291,7 +301,7 @@ const playing = (base: string, quality: QualityChoice) => {
 
   void controller.start();
 
-  return { controller, element, urls: streams.urls, failures: streams.failures };
+  return { controller, element, streams, urls: streams.urls, failures: streams.failures };
 };
 
 /** Waits until `check` holds, for at most two seconds, on timers fake intervals leave real. */
@@ -389,6 +399,32 @@ describe("PlaybackController when a stream stands still", () => {
       { stalled: true },
       { stalled: true },
     ]);
+    controller.dispose();
+  });
+
+  it("on Auto, counts no time the stream waits for the media service to answer", async () => {
+    fakeWatchdogClock();
+
+    const service = await mediaService((base) => [
+      { stream: hls(base, "1080-1", 1080) },
+      { stream: hls(base, "1080-2", 1080) },
+    ]);
+
+    const { controller, streams, urls } = playing(service.base, "auto");
+
+    await settles(() => urls.length === 1);
+    // The service's encoder runs late: the segment request has no answer yet.
+    streams.waiting = true;
+    vi.advanceTimersByTime(60_000);
+    await shortly();
+
+    expect(service.negotiations).toHaveLength(1);
+
+    streams.waiting = false;
+    vi.advanceTimersByTime(8_000);
+    await settles(() => service.negotiations.length === 2);
+
+    expect(reportsOf(service.negotiations)).toStrictEqual([{ stalled: false }, { stalled: true }]);
     controller.dispose();
   });
 

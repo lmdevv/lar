@@ -1,7 +1,7 @@
 import { PlayerObservation } from "@lar-media/contracts/diagnostics";
 import type { NegotiateResponse } from "@lar-media/contracts/media-playback";
 import type { PlayerDiagnostics } from "@lar-media/sdk/effect";
-import type { ErrorData, FragLoadedData } from "hls.js";
+import type { ErrorData, FragLoadedData, LoadStats } from "hls.js";
 
 /** Why a stream stopped playing. */
 export type StreamFailure =
@@ -70,6 +70,11 @@ export interface AttachedStream {
    * once the element can play there. The element is left paused: a new source empties it.
    */
   readonly reloadPlaylist: (url: string, seconds: number) => Promise<void>;
+  /**
+   * Whether a segment request waits for the media service to start answering, as while its
+   * encoder runs late; false when the engine does not say.
+   */
+  readonly waitingOnService: () => boolean;
   /** Stops loading and frees the element for the next stream. */
   readonly detach: () => void;
 }
@@ -137,6 +142,7 @@ const attachToElement = (
 
       return canPlay(element);
     },
+    waitingOnService: () => false,
     detach: () => {
       element.removeEventListener("error", onError);
       element.removeAttribute("src");
@@ -195,7 +201,16 @@ const attachHlsJs = async (
     },
   });
 
+  // The segment loading now: hls.js stamps `loading.first` when the answer's headers arrive.
+  let loading: LoadStats | null = null;
+
+  hls.on(Hls.Events.FRAG_LOADING, (_event, { frag }) => {
+    loading = frag.stats;
+  });
+
   hls.on(Hls.Events.FRAG_LOADED, (_event, data) => {
+    loading = null;
+
     const loaded = fragmentLoaded(data);
 
     if (loaded === null) return;
@@ -208,6 +223,7 @@ const attachHlsJs = async (
   });
 
   hls.on(Hls.Events.ERROR, (_event, data) => {
+    if (data.frag !== undefined) loading = null;
     observe(hlsError(data));
     const failure = failureOf(data, data.type === Hls.ErrorTypes.MEDIA_ERROR);
 
@@ -254,6 +270,7 @@ const attachHlsJs = async (
 
       return canPlay(element);
     },
+    waitingOnService: () => loading !== null && loading.loading.first === 0 && !loading.aborted,
     detach: () => {
       hls.destroy();
       element.removeAttribute("src");
