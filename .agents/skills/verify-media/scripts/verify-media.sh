@@ -3,6 +3,7 @@
 #
 #   verify-media.sh up [--side after|before] [--image IMG] [--library demo|fixtures|DIR] [--hardware none|qsv|vaapi] [--no-music] [--no-setup] [--no-seed]
 #   verify-media.sh doctor [--side S]
+#   verify-media.sh upgrade [--side S] --image IMG
 #   verify-media.sh hardware [--side S] none|qsv|vaapi
 #   verify-media.sh hardware-matrix [--side S] [--paths cpu,qsv,vaapi] [--rows ROW,...] [--grid-only]
 #   verify-media.sh apple-check [--side S] [--paths cpu,qsv,vaapi] [--rows ROW,...] | apple-check FILE... | apple-check [--side S] --playlist URL
@@ -658,6 +659,37 @@ cmd_hardware() {
     wait_healthy die
   fi
   echo "$side: HARDWARE_ACCELERATION=$to; the media service reports $(reported_hardware)"
+}
+
+# Moves a running side to another image, as an owner updates Lar: Compose recreates the one
+# container from IMG on the same volumes and port, so the side keeps its people, libraries, and
+# sessions, and the browser host keeps its pages open on the old build. A side that does not come
+# back is left as it is, for `logs`, then `down`.
+cmd_upgrade() {
+  take_side "$@"
+  [[ -n "$(read_state port)" ]] || die "no $side side in run $run; run \`up --side $side\`"
+  local image=""
+  set -- "${args[@]}"
+  while (($#)); do
+    case "$1" in
+      --image) image="${2:?--image needs an image}"; shift 2 ;;
+      *) die "upgrade: unknown flag $1" ;;
+    esac
+  done
+  [[ -n "$image" ]] || die "upgrade needs --image IMG"
+  docker image inspect "$image" >/dev/null 2>&1 || docker pull -q "$image" >/dev/null ||
+    die "could not find or pull $image"
+  sed -i '/^LAR_IMAGE=/d' "$state/compose.env"
+  echo "LAR_IMAGE=$image" >> "$state/compose.env"
+  write_state image "$image"
+  write_state image_id "$(docker image inspect -f '{{.Id}}' "$image")"
+  # Not the checkout's build any more, so doctor stops comparing the two.
+  write_state built 0
+  docker_limit=300 compose up -d --no-build --quiet-pull > "$state/compose.log" 2>&1 ||
+    { cat "$state/compose.log" >&2; die "docker compose up failed for $image"; }
+  say "waiting for $project on $image"
+  wait_healthy die
+  echo "$side: $image at $(url)"
 }
 
 # Measures which video stage works on which path and writes the grid under
@@ -1646,6 +1678,7 @@ main() {
     cli) cmd_cli "$@" ;;
     logs) cmd_logs "$@" ;;
     lyrics-probe) cmd_lyrics_probe "$@" ;;
+    upgrade) cmd_upgrade "$@" ;;
     hardware) cmd_hardware "$@" ;;
     hardware-matrix) cmd_hardware_matrix "$@" ;;
     apple-check) cmd_apple_check "$@" ;;
@@ -1654,7 +1687,7 @@ main() {
     evidence) cmd_evidence "$@" ;;
     status) cmd_status ;;
     down) cmd_down "$@" ;;
-    *) sed -n '2,21p' "$0" >&2; exit 2 ;;
+    *) sed -n '2,22p' "$0" >&2; exit 2 ;;
   esac
 }
 # Tests source the script to call its functions; run as a command, it runs main.

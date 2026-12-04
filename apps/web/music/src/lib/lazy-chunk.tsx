@@ -17,8 +17,9 @@ export interface LazyChunk<Props extends object> {
  * alone suspends on its first render even when the chunk has loaded, and React holds a revealed
  * boundary back for up to 300 ms. A failed load rejects with a {@link ChunkLoadError}, so a
  * boundary can tell it from a bug in the component, and the next mount tries again: `React.lazy`
- * keeps a failure for good, so a fresh one takes its place. Unlike TanStack's
- * `lazyRouteComponent`, nothing reloads the page, which would stop the music.
+ * keeps a failure for good, so a fresh one takes its place. A failed load also reloads the tab
+ * once (`reloadOnStaleChunk` in `main.tsx`), which stops the music; within 30 seconds of that
+ * reload the failure stays on the boundary instead.
  */
 export const lazyChunk = <Props extends object>(
   load: () => Promise<ComponentType<Props>>,

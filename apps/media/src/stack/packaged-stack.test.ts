@@ -257,6 +257,37 @@ describe.skipIf(!enabled)("the packaged install", { timeout: 180_000 }, () => {
     expect(bundle).not.toContain(convexUrl);
   });
 
+  it("answers a web chunk it doesn't have with 404, and marks only a chunk it has immutable", async () => {
+    const page = await fetch(`${mediaUrl}/admin`);
+    const html = await page.text();
+    const script = /src="(\/assets\/index-[^"]+\.js)"/u.exec(html)?.[1] ?? "";
+    const found = await fetch(`${mediaUrl}${script}`);
+
+    expect([page.status, page.headers.get("cache-control")]).toEqual([200, "no-cache"]);
+    expect(html).toContain("<title>Lar</title>");
+    expect(script).not.toBe("");
+    expect([found.status, found.headers.get("cache-control")]).toEqual([
+      200,
+      "public, max-age=31536000, immutable",
+    ]);
+
+    const missing = await Promise.all(
+      ["/assets/missing.js", "/music/assets/missing.js", "/movies/assets/missing.js"].map(
+        async (path) => {
+          const response = await fetch(`${mediaUrl}${path}`);
+
+          return [path, response.status, response.headers.get("cache-control")];
+        },
+      ),
+    );
+
+    expect(missing).toEqual([
+      ["/assets/missing.js", 404, "no-store"],
+      ["/music/assets/missing.js", 404, "no-store"],
+      ["/movies/assets/missing.js", 404, "no-store"],
+    ]);
+  });
+
   it("scans a read-only library the owner adds into the core", async () => {
     const created = await run(
       owner.core.libraries.create({

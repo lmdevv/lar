@@ -3,6 +3,7 @@ import "@fontsource-variable/geist-mono/index.css";
 
 import { createPlatform } from "@lar-media/sdk/promise";
 import { openBrowserSession } from "@lar-media/ui/lib/browser-session";
+import { reloadOnStaleChunk } from "@lar-media/ui/lib/stale-build";
 import { RouterProvider, createRouter } from "@tanstack/react-router";
 import { StrictMode } from "react";
 import type { ReactNode } from "react";
@@ -14,6 +15,8 @@ import { parseSearch, stringifySearch } from "./lib/search-params";
 import { whenSettled } from "./lib/when-settled";
 import { routeTree } from "./routeTree.gen";
 import { MusicSession } from "./session/session";
+
+reloadOnStaleChunk();
 
 /** The origin's one session store, shared with the account client at `/` (ADR 0020). */
 const store = await openBrowserSession();
