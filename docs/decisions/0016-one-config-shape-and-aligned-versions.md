@@ -1,7 +1,8 @@
 # 0016. Use one config shape and align dependency versions
 
-- Status: Accepted, 2026-11-03. Amended 2026-11-12 with the first [media] release, and
-  2026-11-15 when `legacy/music` and its own settings were deleted.
+- Status: Accepted, 2026-11-03. Amended 2026-11-12 with the first [media] release,
+  2026-11-15 when `legacy/music` and its own settings were deleted, and 2026-12-04 with the
+  `LAR_` prefix.
 - Decisions: D32, D33, D55
 
 ## Context
@@ -74,3 +75,19 @@ movies port, without a music client.
   `@lmdevv/movies`) cannot sign in to 0.3.0: old movies' Convex address answers Not Found
   (`unavailable`), and the core refuses a sign-in that does not come through the server's sign-in
   route (`forbidden`). No command reaches the core.
+
+## The LAR_ prefix (amended 2026-12-04)
+
+The product is named Lar (ADS-443, ADR 0001), and its one environment prefix is `LAR_`. Every
+setting this repo reads by a `MEDIA_` name takes `LAR_` in its place, the build's
+`MEDIA_VERSION` argument included. The names the products used before the merge, in the context
+above, stay as they were.
+
+- **Nothing reads an old name.** A Compose install renames its `.env` once
+  (`docs/operations.md`). Until then `compose.yaml` stops `docker compose pull` and `up` with a
+  message naming the rename, so an upgraded install never starts on the defaults. The NixOS
+  module sets its settings itself, so its installs need nothing.
+- **The ticket key ring moves.** Each install's core deployment holds `MEDIA_TICKET_KEYS`. The
+  core's configure step, which every start runs, copies it to `LAR_TICKET_KEYS` when that is unset
+  and then removes it. Tickets issued before the upgrade still verify, and a start that stops
+  between the two steps finishes on the next. No other value persists under a `MEDIA_` name.

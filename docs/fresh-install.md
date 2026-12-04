@@ -54,7 +54,7 @@ LAR_PORT=8099
 LAR_BIND=127.0.0.1
 LAR_BASE_URL=http://localhost:8099
 LAR_LIBRARY=/srv/media             # mounted read-only at /media/library
-PUID=1000                             # a user that can read the library (`id -u you`)
+PUID=1000                           # a user that can read the library (`id -u you`)
 PGID=1000
 ```
 

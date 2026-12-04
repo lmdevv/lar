@@ -1,8 +1,8 @@
 # 0001. Merge both products into one repo named [media]
 
 - Status: Accepted, 2026-11-03. Done 2026-11-15: the music port deleted `legacy/music`; its
-  history stays in `git log`, and its last tree is at `bd7462a7`. Amended 2026-12-03 with the
-  rename to Lar.
+  history stays in `git log`, and its last tree is at `bd7462a7`. Amended 2026-12-03 and
+  2026-12-04 with the rename to Lar.
 - Decisions: D08, D09, D10
 
 ## Context
@@ -72,3 +72,4 @@ the ones above in stages:
   Store fixes their ids, and their URL schemes stay `movies` and `music`. Nothing reads the old
   names, so every client signs in once more, and the iOS apps install as new apps beside the old
   ones.
+- The environment prefix is `LAR_`, from 2026-12-04 (ADR 0016).

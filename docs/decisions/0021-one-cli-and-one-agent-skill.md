@@ -2,7 +2,7 @@
 
 - Status: Accepted, 2026-11-03. Amended 2026-11-04 with the CLI shell, 2026-11-11 with one
   config and the movies commands, 2026-11-11 with the refusal fence, 2026-11-12 with the npm
-  package, and 2026-12-03 with the rename to Lar.
+  package, 2026-12-03 with the rename to Lar, and 2026-12-04 with its settings.
 - Decisions: D41, D51, D53, D55
 
 ## Context
@@ -219,4 +219,7 @@ name the command, its package, or its files `media`, they are now `lar`:
 - **`@lmdevv/lar` is a new package.** The owner claims it with the `0.0.0-stage` placeholder and
   sets its trusted publisher before the first tag that publishes it, as above; until then the
   release's npm step fails. `@lmdevv/media` keeps the versions it has.
-- The settings keep their `MEDIA_` prefix until a later stage renames them together.
+- The settings kept their `MEDIA_` prefix until a later stage renamed them together. From
+  2026-12-04 they start with `LAR_` (ADR 0016): `LAR_SERVER_URL`, `LAR_PROFILE`, `LAR_PASSWORD`,
+  `LAR_CORE_URL`, `LAR_CORE_API_KEY`, `LAR_CORE_ADMIN_KEY`, `LAR_CORE_SIGN_IN_URL`, and
+  `LAR_ARG_<FIELD>`. The CLI reads no `MEDIA_` name.

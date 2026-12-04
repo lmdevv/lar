@@ -32,8 +32,8 @@ Every start, as root, before the media service runs unprivileged (on NixOS, afte
    `core-manual-<timestamp>.zip` in the backup folder, owned by the service user.
 3. Deploy the core's bundled Convex functions (`packages/platform`).
 4. Configure the deployment with `packages/platform/scripts/configure.ts`: Convex Auth's JWT keys
-   and the ticket key ring, `LAR_TICKET_KEYS`. Existing values are kept, so this is safe to
-   repeat.
+   and the ticket key ring, `LAR_TICKET_KEYS`, which it first moves from its old name on an
+   install upgraded from 0.11 or earlier. Existing values are kept, so this is safe to repeat.
 5. Store the install's guest address, `LAR_GUEST_URL` (`guestUrl` on NixOS), in the core with
    `core/guests/access:setAddress`, or none. Clearing it turns guest links off (ADR 0007).
 6. On the first start, create the media service's service principal and issue its key into
@@ -178,6 +178,25 @@ docker compose up -d
 docker compose logs -f media     # "upgrading the core from <previous> to 0.11.1; backing up to ... first"
 ```
 
+### From 0.11 or earlier
+
+Every setting whose name started with `MEDIA_` starts with `LAR_` in the releases after 0.11.
+Rename them once in `deploy/compose/.env`, before the first `docker compose up` of such a
+release:
+
+```sh
+sed -i 's/^MEDIA_/LAR_/' .env
+```
+
+Until then, `docker compose pull` and `docker compose up` stop with
+`required variable SETTINGS_RENAMED_TO_LAR is missing a value`, and the running container keeps
+the old release. The first start of the new release moves the core's ticket key ring to its new
+name, so tickets issued before the upgrade, downloads' included, keep working.
+
+A NixOS install needs nothing: the module sets the settings itself. Rename a setting only where
+`extraEnvironment` or `environmentFile` sets one by its old name. CLI users rename the variables
+they export, such as `LAR_SERVER_URL`, `LAR_PROFILE`, `LAR_CORE_URL`, and `LAR_CORE_API_KEY`.
+
 ### NixOS
 
 ```sh
@@ -213,7 +232,9 @@ Convex backend upgrades ride along with Lar releases; never change its image on 
 
 1. Go back to the previous version: `git checkout vX.Y.Z` and its image tag
    (`LAR_IMAGE=ghcr.io/lmdevv/media:X.Y.Z`, then `docker compose up -d`), or
-   `nixos-rebuild switch --rollback`.
+   `nixos-rebuild switch --rollback`. Back to 0.11 or earlier, rename the settings back first
+   (`sed -i 's/^LAR_/MEDIA_/' .env`); that release makes itself a new ticket key ring, so tickets
+   issued before the rollback stop working.
 2. If the older functions start, restore the `core-manual-…` archive the upgrade took (**Admin** →
    **Backups** in the account client). If they do not deploy over the newer data, restore without the
    media service (above) and start it again.

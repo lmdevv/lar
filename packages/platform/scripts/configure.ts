@@ -40,6 +40,23 @@ if (names.has("JWT_PRIVATE_KEY") && names.has("JWKS")) {
   process.stderr.write("set JWT_PRIVATE_KEY and JWKS\n");
 }
 
+// An install upgraded from a release whose settings started with MEDIA_ holds its ticket key ring
+// under the old name. The ring moves as it is, so tickets issued before the upgrade still verify.
+// The copy comes before the removal, so a start that stops between them finishes on the next one.
+const OLD_TICKET_KEYS_SETTING = "MEDIA_TICKET_KEYS";
+
+if (names.has(OLD_TICKET_KEYS_SETTING)) {
+  if (!names.has(TICKET_KEYS_SETTING)) {
+    const ring = convex(["env", "get", OLD_TICKET_KEYS_SETTING]);
+
+    convex(["env", "set", TICKET_KEYS_SETTING, "--", ring]);
+    names.add(TICKET_KEYS_SETTING);
+  }
+
+  convex(["env", "remove", OLD_TICKET_KEYS_SETTING]);
+  process.stderr.write(`moved ${OLD_TICKET_KEYS_SETTING} to ${TICKET_KEYS_SETTING}\n`);
+}
+
 if (names.has(TICKET_KEYS_SETTING)) {
   process.stderr.write(`kept ${TICKET_KEYS_SETTING}\n`);
 } else {

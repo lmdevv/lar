@@ -3,7 +3,8 @@
 - Status: Accepted, 2026-11-03. Amended 2026-11-06 with the server's key and its rotation, and
   2026-11-10 with the server's core adapters, and again the same day with the server on the core.
   Amended 2026-11-13 with music's routes on the server. `legacy/music`, whose files it cites,
-  was deleted 2026-11-15; read them at `bd7462a7`.
+  was deleted 2026-11-15; read them at `bd7462a7`. Amended 2026-12-04 with the settings' `LAR_`
+  names.
 - Decisions: D24, D25, D50
 
 ## Context
@@ -195,3 +196,9 @@ routes run on the server's Effect HTTP router beside movies' (D24).
 - A server still running on a rotated key loses its session at the new key's first sign-in. Its
   next call answers `Unauthenticated`, its sign-in again is refused, and it stays signed out.
 - A key issued for a person's id is `not_found`.
+
+## The settings' LAR_ names (amended 2026-12-04)
+
+The settings take the prefix `LAR_` with the rest of the product's (ADR 0016). The server's key is
+`LAR_SERVICE_API_KEY`, and the ticket key ring is `LAR_TICKET_KEYS`. The movies and music
+settings in the context keep the names those products gave them.

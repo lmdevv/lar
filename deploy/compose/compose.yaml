@@ -10,6 +10,12 @@
 # Upgrades: docs/operations.md.
 name: media
 
+# Stops `docker compose pull` and `up` while .env sets a setting by its MEDIA_ name instead of its
+# LAR_ one, so an upgraded install never starts on the defaults (docs/operations.md, Upgrading).
+x-old-settings: >-
+  ${MEDIA_BASE_URL+${SETTINGS_RENAMED_TO_LAR?run sed -i 's/^MEDIA_/LAR_/' .env (docs/operations.md)}}
+  ${MEDIA_LIBRARY+${SETTINGS_RENAMED_TO_LAR?run sed -i 's/^MEDIA_/LAR_/' .env (docs/operations.md)}}
+
 services:
   media:
     # `latest` is the newest release; pin a version (`:0.11`, `:0.11.1`) or follow `main` for the edge.

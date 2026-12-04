@@ -32,7 +32,7 @@ Edit `.env`:
 LAR_LIBRARY=/srv/media                 # host folder with your movies, shows, and music
 LAR_BASE_URL=http://nas.tailnet.ts.net:8080
 LAR_BIND=100.64.0.1                    # the host's Tailscale address (`tailscale ip -4`)
-PUID=1000                                 # a user that can read LAR_LIBRARY (`id -u you`)
+PUID=1000                               # a user that can read LAR_LIBRARY (`id -u you`)
 PGID=1000
 # TMDB_API_KEY=...                        # optional: your own TMDB key instead of the built-in one
 ```
