@@ -6,7 +6,15 @@ import {
 } from "@lar-media/mobile-core/records";
 import { discoverServer } from "@lar-media/mobile-core/server";
 import type { ServerConnection } from "@lar-media/mobile-core/server";
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import type { ReactNode } from "react";
 
 import { appKeychains } from "@/lib/keychains";
@@ -20,13 +28,21 @@ export interface ConnectionState {
    * phone signed in to, as the shared keychain names it (D48).
    */
   readonly joining: boolean;
-  /** Remembers a server and opens the app on it. */
+  /**
+   * Remembers a server and opens the app on it. A switch from another server leaves that one as
+   * `disconnect` does, forgetting this app's session there.
+   */
   readonly connect: (connection: ServerConnection) => void;
   /** Forgets the server and this app's session on it, back to the welcome screen. */
   readonly disconnect: () => void;
 }
 
 const ConnectionContext = createContext<ConnectionState | null>(null);
+
+/** Forgets this app's session on `server`, as leaving it does. */
+const leave = (server: ServerConnection | null) => {
+  if (server !== null) appKeychains().own.write(sessionKeyFor(server.mediaUrl), null);
+};
 
 /**
  * Holds the connection, starting from the one this install remembers. An install that remembers
@@ -44,9 +60,13 @@ export function ConnectionProvider({ children }: { readonly children: ReactNode 
   );
 
   const [joining, setJoining] = useState(joinable !== null);
+  const current = useRef(connection);
 
   const connect = useCallback((next: ServerConnection) => {
+    if (current.current?.mediaUrl !== next.mediaUrl) leave(current.current);
+
     writeConnection(appKeychains().own, next);
+    current.current = next;
     setConnection(next);
   }, []);
 
@@ -72,11 +92,10 @@ export function ConnectionProvider({ children }: { readonly children: ReactNode 
 
   const disconnect = useCallback(() => {
     writeConnection(appKeychains().own, null);
-
-    if (connection !== null) appKeychains().own.write(sessionKeyFor(connection.mediaUrl), null);
-
+    leave(current.current);
+    current.current = null;
     setConnection(null);
-  }, [connection]);
+  }, []);
 
   const value = useMemo(
     () => ({ connection, joining, connect, disconnect }),

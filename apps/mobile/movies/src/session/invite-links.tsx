@@ -1,57 +1,25 @@
 import * as Linking from "expo-linking";
-import { useEffect, useEffectEvent, useRef } from "react";
+import { useEffect, useEffectEvent } from "react";
 import { Alert } from "react-native";
 
-import { describeConnectFailure, discoverServer } from "@lar-media/mobile-core/server";
-import type { ServerConnection } from "@lar-media/mobile-core/server";
-import { parseInviteLink, sameServer } from "@/lib/invite-link";
-import { displayHost } from "@/lib/local-network";
+import { parseInviteLink } from "@/lib/invite-link";
 
-import { useConnection } from "./connection";
-import { usePendingInvite } from "./pending-invite";
+import { useLinkOpener } from "./link-opener";
 
 /** Handles invite links that launch the app or arrive while it runs. Renders nothing. */
 export function InviteLinks() {
-  const { connection, connect } = useConnection();
-  const { setInvite } = usePendingInvite();
-  const latest = useRef<ServerConnection | null>(connection);
-
-  useEffect(() => {
-    latest.current = connection;
-  }, [connection]);
-
-  const connectedMeanwhile = (): boolean => latest.current !== null;
+  const opener = useLinkOpener();
 
   const open = useEffectEvent(async (url: string | null) => {
     const link = url === null ? null : parseInviteLink(url);
 
     if (link === null) return;
 
-    if (latest.current !== null) {
-      if (sameServer(latest.current.mediaUrl, link.server)) {
-        setInvite({ server: latest.current.mediaUrl, code: link.code });
-      } else {
-        Alert.alert(
-          "Invite for Another Server",
-          `This invite is for ${displayHost(link.server)}. Change Server, then open it again.`,
-        );
-      }
+    const opening = await opener.invite(link);
 
-      return;
-    }
+    if (opening.kind === "ready") opening.apply();
 
-    const result = await discoverServer(link.server);
-
-    if (connectedMeanwhile()) return;
-
-    if (!result.ok) {
-      Alert.alert("Can’t Open Invite", describeConnectFailure(result.failure));
-
-      return;
-    }
-
-    setInvite({ server: result.connection.mediaUrl, code: link.code });
-    connect(result.connection);
+    if (opening.kind === "failed") Alert.alert(opening.title, opening.message);
   });
 
   // Every opening counts, even of the same link twice, so this listens rather than reading the
