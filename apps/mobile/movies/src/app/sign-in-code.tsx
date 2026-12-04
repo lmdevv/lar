@@ -49,7 +49,7 @@ const useDeviceLogin = (): Attempt => {
           verificationUrl: `${mediaUrl}${DEVICE_PATH}?code=${encodeURIComponent(login.userCode)}`,
           expiresAt: login.expiresAt,
         });
-        await login.complete();
+        await login.complete({ signal: stop.signal });
       } catch (cause) {
         if (stop.signal.aborted) return;
         setAttempt(

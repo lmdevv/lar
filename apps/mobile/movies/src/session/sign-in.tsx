@@ -83,7 +83,7 @@ export const useSignIn = (): SignIns => {
       startDeviceSignIn: async () => {
         const pending = await SignIn.startDeviceSignIn(platform, phone);
 
-        return { ...pending, complete: () => hold(pending.complete) };
+        return { ...pending, complete: (options) => hold(() => pending.complete(options)) };
       },
       onLaunch: () => hold(() => SignIn.signInOnLaunch(platform, phone)),
     };
