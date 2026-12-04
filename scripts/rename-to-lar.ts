@@ -11,7 +11,8 @@
 //
 // Stages:
 //
-//   scope    the workspace scope @media/* becomes @lar/*, and the root package media becomes lar
+//   scope    the workspace scope @media/* (and the interim @lar/*) becomes @lar-media/*, and the
+//            root package media becomes lar
 //   cli      the command media becomes lar, its npm package @lmdevv/media becomes @lmdevv/lar, and
 //            its binaries, sign-in folder, agent skill, and Nix option follow
 //   clients  the names clients store and the iOS identities: the browser's IndexedDB database and
@@ -62,9 +63,12 @@ const stages: ReadonlyMap<string, Stage> = new Map([
         // The CLI's service keys name its npm package, @lmdevv/media, which this stage keeps.
         { pattern: /@media\/cli\//gu, replacement: "@lmdevv/media/" },
         // `\/` is the slash in a regular expression's source. CSS `@media (` queries have no slash.
-        { pattern: /@media(\\?\/)/gu, replacement: "@lar$1" },
+        { pattern: /@(?:media|lar)(\\?\/)/gu, replacement: "@lar-media$1" },
         // The scope's own folder in a node_modules.
-        { pattern: /node_modules\/@media(?![\w.-])/gu, replacement: "node_modules/@lar" },
+        {
+          pattern: /node_modules\/@(?:media|lar)(?![\w.-])/gu,
+          replacement: "node_modules/@lar-media",
+        },
         { pattern: /"name": "media"/gu, replacement: '"name": "lar"', file: "package.json" },
       ],
     },
