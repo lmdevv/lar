@@ -16,8 +16,8 @@ your library, and nobody watching what you watch. Free and open source.
 Lar Movies carries movies and TV at `/movies` and Lar Music carries music at `/music`, over one
 database and one account system. The whole family can watch or listen together at the same
 second, a Jellyfin or Plex install moves over with its watch history, and a command line does
-everything the apps can, for people and agents. The command, packages, settings, and image keep
-the working name `media` until they are renamed.
+everything the apps can, for people and agents. The settings and the image keep the working name
+`media` until they are renamed.
 
 ## Stack
 

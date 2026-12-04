@@ -64,3 +64,4 @@ the ones above in stages:
 
 - The workspace scope is `@lar/*`, and the root package is `lar`. The server keeps its folder,
   `apps/media`, which names its role.
+- The CLI binary is `lar`, published as `@lmdevv/lar` (ADR 0021).
