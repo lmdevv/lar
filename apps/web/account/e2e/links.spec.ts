@@ -70,6 +70,56 @@ test("a sign-in invite signs its person in with one button", async ({ page }) =>
   }
 });
 
+/** Opens `username`'s panel on the admin's Users page, loading more people until they show. */
+const managePerson = async (page: Page, username: string): Promise<void> => {
+  const manage = page.getByRole("button", { name: `Manage ${username}`, exact: true });
+  const more = page.getByRole("button", { name: "Load more" });
+
+  await expect(manage.or(more).first()).toBeVisible();
+
+  if (await manage.isVisible()) {
+    await manage.click();
+
+    return;
+  }
+
+  // Load more waits while a page loads, so each click loads the next one.
+  await more.click();
+  await managePerson(page, username);
+};
+
+test("an admin's sign-in link for a person signs them in on another browser", async ({
+  page,
+  browser,
+}) => {
+  if (stack === null) return;
+
+  const admin = await createPerson(stack, "admin", "admin");
+  const person = await createPerson(stack, "aiko");
+
+  await signIn(page, admin);
+  await expect(page).toHaveURL(/\/home$/u);
+  await page.goto("/admin");
+  await managePerson(page, person.username);
+  await page.getByRole("button", { name: "Make a sign-in link" }).click();
+  await expect(page.getByRole("img", { name: "Sign-in link as a QR code" })).toBeVisible();
+
+  const link = (await page.getByLabel("Sign-in link", { exact: true }).textContent()) ?? "";
+  const phone = await browser.newPage();
+
+  try {
+    await open(phone, link);
+    await expect(
+      phone.getByRole("heading", { name: `Sign in as ${person.username}.` }),
+    ).toBeVisible();
+    await asOwnClient(phone);
+    await phone.getByRole("button", { name: `Sign in as ${person.username}` }).click();
+    await expect(phone.getByRole("heading", { name: `Hi, ${person.username}.` })).toBeVisible();
+  } finally {
+    await phone.close();
+  }
+});
+
 const watchRequests = (page: Page): ReadonlyArray<string> => {
   const seen: Array<string> = [];
 
