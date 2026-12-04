@@ -88,14 +88,19 @@ Preconditions:
   nothing is learned yet. Fetch its parts in order, each whole before the next, at a throttle,
   such as `curl -s -o /dev/null --limit-rate 600000 "<dir>/0.m4s?ticket=<ticket>"`, for
   `init.mp4`, `0.m4s`, and `1.m4s`, then ask for `2.m4s` with `--max-time 3`, as a player that
-  stalls on it. `$S cli -- movies stream --stalled "<url>" --client hdr --from 0` then answers an
-  encode whose `connection.estimate` is the throttle in bits per second (600000 bytes a second is
-  4.8 Mb/s) and whose `connection.limit` is 0.7 of it: on the CPU, H.264 at 480 lines for
-  600000 and 720 lines for 1400000. `$S logs 500 | grep connection_fit` shows the same. Fetched at
-  the same throttle, the new stream's first eight segments (20 seconds) take about 8 seconds,
-  encoder waits included. Stop it with `POST /api/playback/stop`
-  (`{"token": <ticket>, "streamId": <streamId>}`). A `--stalled` on a stream whose latest request
-  still waited on the encoder changes nothing.
+  stalls on it. `$S cli -- movies stream --stalled "<url>" --client hdr --from 0` (repeat any
+  `--max-height`) then answers an encode whose `connection.estimate` is near the throttle in bits
+  per second (600000 bytes a second is 4.8 Mb/s) and whose `connection.limit` is 0.7 of it. On a
+  `--hardware qsv` side that was 1080p HEVC HDR10 for 1400000 and 480 lines for 600000; the CPU
+  encodes H.264 at fewer lines. `$S logs 500 | grep connection_fit` shows the demand, speed, and
+  limit. Fetched at the same throttle, the new stream's first 20 seconds arrived in 7 to 10
+  seconds. Stop it with `POST /api/playback/stop` (`{"token": <ticket>, "streamId":
+  <streamId>}`). Segments asked for in parallel (warm `0.m4s` to `2.m4s`, then ask for them again
+  200 ms apart with `--limit-rate 100000` and stall while they arrive) give the copy no
+  `estimate`, and the limit is 0.6 of its demand; the encode's smaller first segments fit in the
+  socket buffers, so the service can miss the overlap there and read the segment still arriving
+  as the speed. A `--stalled` on a stream whose latest request still waited on the encoder
+  changes nothing.
 - **Proof.** Record with `$S browser record-start --path captures/verify/<run>/after/playback/sintel.mp4`
   before the first click and `$S browser record-stop` after `wait-video`. Take the still with
   `$S browser screenshot --path captures/verify/<run>/after/playback/player.png` while the
