@@ -139,6 +139,8 @@ export const MUSIC_ROUTES = [
   "/(app)/(tabs)/(search)/playlist/[id]",
   "/(app)/album/[id]/actions",
   "/(app)/album/[id]/play-on",
+  "/(app)/approve-device",
+  "/(app)/approve-device/[userCode]",
   "/(app)/audio",
   "/(app)/clear-queue",
   "/(app)/components",

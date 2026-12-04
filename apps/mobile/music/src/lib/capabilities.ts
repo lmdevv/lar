@@ -5,14 +5,17 @@ import type { Me } from "./models";
  * (ADR 0005):
  *
  * - `keys`: create and revoke API keys for the CLI and agents. Not guests.
+ * - `devices`: approve another device's sign-in code, and add a device with a sign-in QR code.
+ *   Not a session that a device sign-in opened without `account`.
  * - `share`: see who else is on the server and share playlists with them. Not guests.
  * - `admin`: run the server: people, invites, libraries, and jobs.
  * - `owner`: hand the server to someone else.
  */
-export type Capability = "keys" | "share" | "admin" | "owner";
+export type Capability = "keys" | "devices" | "share" | "admin" | "owner";
 
 const RULES = {
   keys: (me) => me.role !== "guest" && me.scopes.includes("account"),
+  devices: (me) => me.scopes.includes("account"),
   share: (me) => me.role !== "guest" && me.scopes.includes("music:edit"),
   admin: (me) => (me.role === "owner" || me.role === "admin") && me.scopes.includes("admin"),
   owner: (me) => me.role === "owner" && me.scopes.includes("admin"),
@@ -41,6 +44,7 @@ export const roleLabel = (role: Me["role"]): string => ROLE_LABELS[role];
 
 const FORBIDDEN_MESSAGES = {
   keys: "Guests can't use API keys",
+  devices: "Sign in with your password to approve devices",
   share: "Guests can't share with other people",
   admin: "Only an admin can do that",
   owner: "Only the owner can do that",
