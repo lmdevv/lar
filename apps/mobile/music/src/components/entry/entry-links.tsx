@@ -13,14 +13,25 @@ import {
 import type { ReactNode } from "react";
 import { Alert } from "react-native";
 
+import { describeFailure } from "@lar-media/mobile-core/failure";
 import { LINK_WAIT_MS, waitFor } from "@lar-media/mobile-core/link-wait";
 import type { LinkWait } from "@lar-media/mobile-core/link-wait";
-import { entryLinkStep, entryPath, linkIsFor, parseEntryLink } from "@/lib/entry-link";
-import type { EntryLink } from "@/lib/entry-link";
+import {
+  entryLinkStep,
+  entryPath,
+  linkIsFor,
+  parseEntryLink,
+  signedInChoice,
+} from "@/lib/entry-link";
+import type { EntryLink, SignedInChoice } from "@/lib/entry-link";
+import { useQueryState } from "@/lib/platform";
 import { describeConnectFailure, discoverServer } from "@lar-media/mobile-core/server";
+import { usePlatform } from "@lar-media/sdk/react";
 import { displayHost, sameServer } from "@/lib/server";
 import type { SettledPhase } from "@/lib/session-phase";
+import { DEVICE_FAMILY } from "@/lib/this-device";
 import { useConnection, useConnectionControls } from "@/session/connection";
+import { useSignOut } from "@/session/sign-out";
 
 /** A link waiting to open on its server's sign-in screens. */
 interface HeldLink {
@@ -49,6 +60,13 @@ interface PendingLink {
   readonly drop: () => void;
   /** Drops `held` if it is still the waiting link, and leaves one that replaced it. */
   readonly forget: (held: HeldLink) => void;
+  /**
+   * The link the person signed in agreed to sign out for, until another link is held. Once it
+   * opens, a sign-in invite signs in at once.
+   */
+  readonly agreed: HeldLink | null;
+  /** Notes that the person signed in agreed to sign out for `held`. */
+  readonly agree: (held: HeldLink) => void;
   readonly opener: LinkOpener;
 }
 
@@ -102,9 +120,11 @@ const askToSwitch = (to: string, from: string, link: EntryLink | null): Promise<
 export function EntryLinksProvider({ children }: { readonly children: ReactNode }) {
   const { connection, connect } = useConnectionControls();
   const [held, setHeld] = useState<HeldLink | null>(null);
+  const [agreed, setAgreed] = useState<HeldLink | null>(null);
 
   const setLink = useCallback((link: EntryLink) => {
     setHeld({ link });
+    setAgreed(null);
   }, []);
 
   const latest = useRef(connection);
@@ -199,35 +219,104 @@ export function EntryLinksProvider({ children }: { readonly children: ReactNode 
       forget: (gone: HeldLink) => {
         setHeld((current) => (current === gone ? null : current));
       },
+      agreed,
+      agree: setAgreed,
       opener,
     }),
-    [held, setLink, opener],
+    [held, setLink, agreed, opener],
   );
 
   return <PendingLinkContext value={pending}>{children}</PendingLinkContext>;
 }
 
-const SIGNED_IN = {
-  invite: "You’re already signed in here, so this invite isn’t needed.",
-  reset: "Sign out first, then open the reset link again.",
-} as const satisfies Record<EntryLink["kind"], string>;
+const confirm = (
+  title: string,
+  message: string,
+  action: string,
+  onConfirm: () => void,
+  onCancel: () => void,
+) =>
+  Alert.alert(
+    title,
+    message,
+    [
+      { text: "Cancel", style: "cancel", onPress: onCancel },
+      { text: action, onPress: onConfirm },
+    ],
+    { cancelable: true, onDismiss: onCancel },
+  );
 
 /**
- * Opens the waiting link by what the server says (`entryLinkStep`): on its signed-out screens, or
- * not at all for someone signed in, who is told why. A saved answer is not the server's, so the
- * link waits for the server's answer, however late, while the app is open. At `LINK_WAIT_MS` the
- * person is told once that the server isn't answering, with Forget as the way to give the link
- * up; a new link replaces it.
+ * Asks the signed-in `username` about an invite as `choice` says: to switch to the person it signs
+ * in or to someone new, signing them out first, or why it can't open. `settle` is called once,
+ * with whether they agreed.
+ */
+const ask = (
+  username: string,
+  choice: Exclude<SignedInChoice, { readonly kind: "wait" }>,
+  settle: (agreed: boolean) => void,
+) => {
+  switch (choice.kind) {
+    case "same":
+      Alert.alert("Already signed in", `You’re signed in as ${username}.`);
+      settle(false);
+
+      return;
+    case "ended":
+      Alert.alert(choice.expired ? "Invite expired" : "Invite not valid", "Ask for a new invite.");
+      settle(false);
+
+      return;
+    case "failed":
+      Alert.alert("Can’t open invite", describeFailure(choice.cause));
+      settle(false);
+
+      return;
+    case "switch":
+      confirm(
+        choice.to === null ? "Join as someone new?" : `Sign in as ${choice.to}?`,
+        `This signs ${username} out and removes ${username}’s downloads from this ${DEVICE_FAMILY}.`,
+        choice.to === null ? "Continue" : "Sign in",
+        () => settle(true),
+        () => settle(false),
+      );
+  }
+};
+
+/**
+ * Opens the waiting link by what the server says (`entryLinkStep`): on its signed-out screens.
+ * Someone signed in is asked about an invite (`signedInChoice`), and agreeing signs them out, so
+ * its screen opens next and a sign-in invite signs in at once; a reset link tells them to sign out
+ * first. A saved answer is not the server's, so the link waits for the server's answer, however
+ * late, while the app is open. At `LINK_WAIT_MS` the person is told once that the server isn't
+ * answering, with Forget as the way to give the link up; a new link replaces it.
  */
 export function OpenEntryLink({ phase }: { readonly phase: SettledPhase | null }) {
-  const { held, drop, forget } = usePendingLink();
+  const { held, drop, forget, agreed, agree } = usePendingLink();
   const { mediaUrl } = useConnection();
+  const platform = usePlatform();
+  const signOut = useSignOut();
   const pathname = usePathname();
   const [kept, setKept] = useState<LinkWait<HeldLink> | null>(null);
+  const asked = useRef<HeldLink | null>(null);
   const wait = held === null ? null : waitFor(kept, held);
+  const step = wait === null ? null : entryLinkStep(phase, wait, agreed === held);
 
-  const counting =
-    held !== null && wait !== null && !wait.waitedOut && entryLinkStep(phase, wait) === "wait";
+  const invite =
+    held !== null && held.link.kind === "invite" && step === "signedIn" ? held.link.secret : null;
+
+  const lookup = useQueryState(
+    platform.core.accounts.invites.lookup,
+    invite === null ? "skip" : { code: invite },
+  );
+
+  const me =
+    phase?.kind === "ready" || phase?.kind === "needsLibrary" || phase?.kind === "scanning"
+      ? phase.me
+      : null;
+
+  const choice = me === null ? null : signedInChoice(me.username, lookup);
+  const counting = held !== null && wait !== null && !wait.waitedOut && step === "wait";
 
   useEffect(() => {
     if (!counting) return undefined;
@@ -240,7 +329,7 @@ export function OpenEntryLink({ phase }: { readonly phase: SettledPhase | null }
   }, [counting, held]);
 
   useEffect(() => {
-    if (held === null) return;
+    if (held === null || wait === null) return;
     const { link } = held;
 
     if (!linkIsFor(link, mediaUrl)) {
@@ -249,9 +338,7 @@ export function OpenEntryLink({ phase }: { readonly phase: SettledPhase | null }
       return;
     }
 
-    const current = waitFor(kept, held);
-
-    switch (entryLinkStep(phase, current)) {
+    switch (step) {
       case "open": {
         if (pathname === "/") return;
 
@@ -261,9 +348,32 @@ export function OpenEntryLink({ phase }: { readonly phase: SettledPhase | null }
         return;
       }
 
-      case "alreadySignedIn":
-        drop();
-        Alert.alert("Already signed in", SIGNED_IN[link.kind]);
+      case "signedIn":
+        if (link.kind === "reset") {
+          drop();
+          Alert.alert("Already signed in", "Sign out first, then open the reset link again.");
+
+          return;
+        }
+
+        if (me === null || choice === null || choice.kind === "wait" || asked.current === held) {
+          return;
+        }
+
+        asked.current = held;
+        ask(me.username, choice, (yes) => {
+          if (!yes) {
+            forget(held);
+
+            return;
+          }
+
+          agree(held);
+          signOut().catch((cause: unknown) => {
+            Alert.alert("Couldn’t sign out", describeFailure(cause));
+            forget(held);
+          });
+        });
 
         return;
       case "drop":
@@ -271,7 +381,7 @@ export function OpenEntryLink({ phase }: { readonly phase: SettledPhase | null }
 
         return;
       case "tell":
-        setKept({ ...current, told: true });
+        setKept({ ...wait, told: true });
         Alert.alert(
           "Server isn’t answering",
           `This ${NAMED[link.kind]} opens once ${displayHost(mediaUrl)} answers.`,
@@ -286,10 +396,12 @@ export function OpenEntryLink({ phase }: { readonly phase: SettledPhase | null }
         );
 
         return;
+      case "signingOut":
       case "wait":
+      case null:
         return;
     }
-  }, [held, phase, kept, mediaUrl, drop, forget, pathname]);
+  }, [held, wait, step, me, choice, mediaUrl, drop, forget, agree, signOut, pathname]);
 
   return null;
 }

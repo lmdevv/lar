@@ -1,12 +1,14 @@
-import { Unauthenticated } from "@lar-media/contracts/errors";
+import { Expired, InvalidArgs, NotFound, Unauthenticated } from "@lar-media/contracts/errors";
 import { waitFor } from "@lar-media/mobile-core/link-wait";
 import type { LinkWait } from "@lar-media/mobile-core/link-wait";
+import { TransportError } from "@lar-media/sdk/effect";
+import type { QueryState } from "@lar-media/sdk/react";
 import { Brand } from "effect";
 import { describe, expect, it } from "vitest";
 
-import { entryLinkStep, entryPath, linkIsFor, parseEntryLink } from "./entry-link";
+import { entryLinkStep, entryPath, linkIsFor, parseEntryLink, signedInChoice } from "./entry-link";
 import type { EntryLinkStep } from "./entry-link";
-import type { Me } from "./models";
+import type { InviteOffer, Me } from "./models";
 import { sessionPhase, settle } from "./session-phase";
 import type { PhaseInputs, SettledPhase } from "./session-phase";
 
@@ -127,13 +129,14 @@ const refused: PhaseInputs = {
 const signedOut: PhaseInputs = { ...signedIn, auth: "signedOut", me: undefined };
 
 /**
- * A moment of a launch: what the server has said so far, the link's `LINK_WAIT_MS` running out, or
- * another link opening.
+ * A moment of a launch: what the server has said so far, the link's `LINK_WAIT_MS` running out,
+ * another link opening, or the signed-in person agreeing to sign out for the link.
  */
 type Moment =
   | { readonly inputs: PhaseInputs }
   | { readonly waitedOut: true }
-  | { readonly opened: string };
+  | { readonly opened: string }
+  | { readonly agreed: true };
 
 const on = (inputs: PhaseInputs): Moment => ({ inputs });
 
@@ -141,16 +144,19 @@ const WAITED_OUT: Moment = { waitedOut: true };
 
 const opened = (link: string): Moment => ({ opened: link });
 
+const AGREED: Moment = { agreed: true };
+
 /**
  * The step a waiting link takes at each moment of a launch, starting as link `a`, its phase
  * settling as on screen, keeping what `OpenEntryLink` keeps: the wait for the link on show
- * (`waitFor`) and that the person was told.
+ * (`waitFor`), that the person was told, and that they agreed to sign out for it.
  */
 const stepsThrough = (moments: ReadonlyArray<Moment>): ReadonlyArray<string> => {
   const steps: Array<string> = [];
   let link = "a";
   let shown: SettledPhase | null = null;
   let kept: LinkWait<string> | null = null;
+  let agreed: string | null = null;
 
   for (const moment of moments) {
     if ("inputs" in moment) shown = settle(sessionPhase(moment.inputs), shown);
@@ -159,8 +165,10 @@ const stepsThrough = (moments: ReadonlyArray<Moment>): ReadonlyArray<string> => 
 
     if ("waitedOut" in moment) kept = { ...waitFor(kept, link), waitedOut: true };
 
+    if ("agreed" in moment) agreed = link;
+
     const wait: LinkWait<string> = waitFor(kept, link);
-    const step: EntryLinkStep = entryLinkStep(shown, wait);
+    const step: EntryLinkStep = entryLinkStep(shown, wait, agreed === link);
 
     if (step === "tell") kept = { ...wait, told: true };
 
@@ -171,8 +179,8 @@ const stepsThrough = (moments: ReadonlyArray<Moment>): ReadonlyArray<string> => 
 };
 
 describe("entryLinkStep", () => {
-  it("waits through a saved answer, then is dropped as already signed in by the server's", () => {
-    expect(stepsThrough([on(saved), on(signedIn)])).toEqual(["a:wait", "a:alreadySignedIn"]);
+  it("waits through a saved answer, then asks the person the server says is signed in", () => {
+    expect(stepsThrough([on(saved), on(signedIn)])).toEqual(["a:wait", "a:signedIn"]);
   });
 
   it("waits through a saved answer, then opens once the server signs the session out", () => {
@@ -209,11 +217,28 @@ describe("entryLinkStep", () => {
     ]);
   });
 
-  it("says already signed in when the server answers after the person was told", () => {
+  it("asks the signed-in person when the server answers after they were told", () => {
     expect(stepsThrough([on(saved), WAITED_OUT, on(signedIn)])).toEqual([
       "a:wait",
       "a:tell",
-      "a:alreadySignedIn",
+      "a:signedIn",
+    ]);
+  });
+
+  it("signs out for a link the signed-in person agreed to, then opens it", () => {
+    expect(stepsThrough([on(signedIn), AGREED, on(signedIn), on(signedOut)])).toEqual([
+      "a:signedIn",
+      "a:signingOut",
+      "a:signingOut",
+      "a:open",
+    ]);
+  });
+
+  it("asks again about a link that replaces one the person agreed to", () => {
+    expect(stepsThrough([on(signedIn), AGREED, opened("b")])).toEqual([
+      "a:signedIn",
+      "a:signingOut",
+      "b:signedIn",
     ]);
   });
 
@@ -228,12 +253,76 @@ describe("entryLinkStep", () => {
   });
 
   it("decides the same way with no saved answer", () => {
-    expect(stepsThrough([on(unheard), on(signedIn)])).toEqual(["a:wait", "a:alreadySignedIn"]);
+    expect(stepsThrough([on(unheard), on(signedIn)])).toEqual(["a:wait", "a:signedIn"]);
     expect(stepsThrough([on(unheard), on(signedOut)])).toEqual(["a:wait", "a:open"]);
     expect(stepsThrough([on(unheard), WAITED_OUT])).toEqual(["a:wait", "a:tell"]);
   });
 
   it("drops a link a server without an owner has nothing to open for", () => {
     expect(stepsThrough([on({ ...signedOut, hasOwner: false })])).toEqual(["a:drop"]);
+  });
+});
+
+const answered = (offer: InviteOffer, isSaved?: true): QueryState<InviteOffer> =>
+  isSaved === undefined
+    ? { status: "success", data: offer }
+    : { status: "success", data: offer, saved: isSaved };
+
+const lookupRefused = (error: Extract<QueryState<InviteOffer>, { status: "error" }>["error"]) =>
+  ({ status: "error", error, retry: () => undefined }) satisfies QueryState<InviteOffer>;
+
+const SIGN_IN_ALICE: InviteOffer = {
+  kind: "signIn",
+  username: "Alice",
+  invitedBy: "aiko",
+  expiresAt: 900_000,
+};
+
+const JOIN: InviteOffer = { kind: "join", role: "member", invitedBy: "aiko", expiresAt: 900_000 };
+
+describe("signedInChoice", () => {
+  it("offers to switch to the person a sign-in invite names", () => {
+    expect(signedInChoice("aiko", answered(SIGN_IN_ALICE))).toEqual({
+      kind: "switch",
+      to: "Alice",
+    });
+  });
+
+  it("offers to switch to someone new for a join invite", () => {
+    expect(signedInChoice("aiko", answered(JOIN))).toEqual({ kind: "switch", to: null });
+  });
+
+  it("says the person is already signed in, whatever the username's case", () => {
+    expect(signedInChoice("alice", answered(SIGN_IN_ALICE))).toEqual({ kind: "same" });
+  });
+
+  it("waits for the server's answer rather than a saved one", () => {
+    expect(signedInChoice("aiko", { status: "loading" })).toEqual({ kind: "wait" });
+    expect(signedInChoice("aiko", answered(SIGN_IN_ALICE, true))).toEqual({ kind: "wait" });
+  });
+
+  it("tells an invite that ran out or was used from a code that never was one", () => {
+    expect(signedInChoice("aiko", lookupRefused(new Expired({ message: "gone" })))).toEqual({
+      kind: "ended",
+      expired: true,
+    });
+    expect(signedInChoice("aiko", lookupRefused(new NotFound({ message: "none" })))).toEqual({
+      kind: "ended",
+      expired: false,
+    });
+    expect(signedInChoice("aiko", lookupRefused(new InvalidArgs({ message: "bad" })))).toEqual({
+      kind: "ended",
+      expired: false,
+    });
+  });
+
+  it("passes on any other failure", () => {
+    const cause = new TransportError({
+      operation: "core.accounts.invites.lookup",
+      message: "offline",
+      cause: null,
+    });
+
+    expect(signedInChoice("aiko", lookupRefused(cause))).toEqual({ kind: "failed", cause });
   });
 });
