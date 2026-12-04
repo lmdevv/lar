@@ -648,7 +648,7 @@ describe("PlayerController when a stream stands still", () => {
 
     const service = await mediaService((base) => [
       { stream: transcode(base, "4k-1", "hevc") },
-      { stream: transcode(base, "4k-2", "hevc") },
+      { stream: transcode(base, "4k-2", "hevc"), delayMs: 200 },
       { stream: transcode(base, "4k-3", "hevc") },
     ]);
 
@@ -656,6 +656,9 @@ describe("PlayerController when a stream stands still", () => {
 
     await settles(() => videos.length === 1);
     vi.advanceTimersByTime(12_000);
+    await settles(() => service.negotiations.length === 2);
+    // The service ends the stream it replaces, so AVPlayer fails on it meanwhile.
+    videos[0]?.fireStatus("error", "The operation could not be completed");
     await settles(() => videos.length === 2);
     // Off Auto's limit for a second recovery of a loading stream: 15 s, twice, twice again.
     vi.advanceTimersByTime(59_000);

@@ -11,7 +11,7 @@ import type { CoreStart } from "./play-session";
 import { PlaybackController, StartChoice } from "./playback-controller";
 import type { PlaybackElement } from "./playback-controller";
 import type { QualityChoice } from "./quality";
-import type { AttachedStream, StreamAttacher } from "./stream-attachment";
+import type { AttachedStream, StreamAttacher, StreamFailure } from "./stream-attachment";
 
 const NOTHING_BUFFERED: TimeRangesLike = { length: 0, start: () => 0, end: () => 0 };
 
@@ -47,9 +47,16 @@ class TestElement extends EventTarget implements PlaybackElement {
   }
 }
 
-/** Plays each stream in the element by recording its URL, as a stream that attaches and stays. */
-const recordingAttacher = (): StreamAttacher & { readonly urls: Array<string> } => {
+/**
+ * Plays each stream in the element by recording its URL, as a stream that attaches and stays, and
+ * keeps how to fail each one.
+ */
+const recordingAttacher = (): StreamAttacher & {
+  readonly urls: Array<string>;
+  readonly failures: Array<(failure: StreamFailure) => void>;
+} => {
   const urls: Array<string> = [];
+  const failures: Array<(failure: StreamFailure) => void> = [];
 
   const attached: AttachedStream = {
     engine: "element",
@@ -59,9 +66,11 @@ const recordingAttacher = (): StreamAttacher & { readonly urls: Array<string> } 
 
   return {
     urls,
+    failures,
     preload: () => undefined,
-    attach: (stream) => {
+    attach: (stream, _seconds, onFailure) => {
       urls.push(stream.url);
+      failures.push(onFailure);
 
       return Promise.resolve(attached);
     },
@@ -282,7 +291,7 @@ const playing = (base: string, quality: QualityChoice) => {
 
   void controller.start();
 
-  return { controller, element, urls: streams.urls };
+  return { controller, element, urls: streams.urls, failures: streams.failures };
 };
 
 /** Waits until `check` holds, for at most two seconds, on timers fake intervals leave real. */
@@ -354,14 +363,17 @@ describe("PlaybackController when a stream stands still", () => {
 
     const service = await mediaService((base) => [
       { stream: hls(base, "4k-1", 2160) },
-      { stream: hls(base, "4k-2", 2160) },
+      { stream: hls(base, "4k-2", 2160), delayMs: 200 },
       { stream: hls(base, "4k-3", 2160) },
     ]);
 
-    const { controller, urls } = playing(service.base, "auto");
+    const { controller, urls, failures } = playing(service.base, "auto");
 
     await settles(() => urls.length === 1);
     vi.advanceTimersByTime(8_000);
+    await settles(() => service.negotiations.length === 2);
+    // The service ends the stream it replaces, so its pending request fails meanwhile.
+    failures[0]?.({ kind: "http", status: 404 });
     await settles(() => urls.length === 2);
     // Off Auto's limit for a second recovery: 15 s, twice.
     vi.advanceTimersByTime(29_000);

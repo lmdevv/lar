@@ -565,10 +565,15 @@ export class PlayerController<Video extends StreamVideo = VideoPlayer> {
     }
   }
 
+  /**
+   * Follows AVPlayer's error for the loaded stream, unless a negotiation that replaces it is in
+   * flight: the media service ends a stream it replaces, so its pending requests fail then, and
+   * the new stream is on its way.
+   */
   #onPlayerError(message: string | undefined): void {
     const playback = this.#playback;
 
-    if (playback === null) return;
+    if (playback === null || this.#negotiating !== null) return;
 
     const observed = playerErrorObservation(message);
     const step = afterPlayerError(playback.stream, this.#reloadedAfterError);

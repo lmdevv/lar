@@ -237,6 +237,8 @@ export class PlaybackController {
   #loadedBurnIn: string | null = null;
   #choicesVersion = 0;
   #negotiation = 0;
+  /** The negotiation in flight, by its number; null when none is. */
+  #negotiating: number | null = null;
   #loading: { readonly atMs: number; readonly play: boolean } | null = null;
   #snapshot: PlaybackSnapshot = {
     phase: PlaybackPhase.Starting(),
@@ -530,6 +532,8 @@ export class PlaybackController {
     const version = this.#choicesVersion;
     const chosen = this.#chosen();
 
+    this.#negotiating = ticket;
+
     const negotiated = await runSdk(
       Playback.negotiate(
         play.started,
@@ -539,6 +543,8 @@ export class PlaybackController {
         this.streamChoices(replacing),
       ),
     );
+
+    if (this.#negotiating === ticket) this.#negotiating = null;
 
     // A hand-off while negotiating gives the start to another device; this stream is not wanted.
     if (this.#disposed || this.#handedOff || ticket !== this.#negotiation) return;
@@ -835,7 +841,13 @@ export class PlaybackController {
     void this.#renegotiate(playback, positionMs, this.#snapshot.audioStreamIndex, { play });
   }
 
+  /**
+   * Follows a failure of the playing stream, unless a negotiation that replaces it is in flight:
+   * the media service ends a stream it replaces, so its pending requests fail then, and the new
+   * stream is on its way.
+   */
   #onStreamFailure(failure: StreamFailure): void {
+    if (this.#negotiating !== null) return;
     void this.#follow(afterStreamFailure(failure), this.positionMs(), describeFailure(failure));
   }
 
@@ -1128,6 +1140,8 @@ export class PlaybackController {
     const seeks = this.player.seekCount();
     const chosen = this.#chosen();
 
+    this.#negotiating = ticket;
+
     const negotiated = await runSdk(
       Playback.negotiate(
         playback.started,
@@ -1137,6 +1151,8 @@ export class PlaybackController {
         this.streamChoices(replacing),
       ),
     );
+
+    if (this.#negotiating === ticket) this.#negotiating = null;
 
     const answered =
       negotiated !== null && Result.isSuccess(negotiated)
