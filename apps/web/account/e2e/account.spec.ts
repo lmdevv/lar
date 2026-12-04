@@ -368,7 +368,7 @@ test("a CLI link signs in, then approves its code on the same page", async ({ pa
   const device = openPlatform(stack);
 
   try {
-    const pending = await device.session.startDeviceSignIn("media CLI on e2e");
+    const pending = await device.session.startDeviceSignIn("Lar CLI on e2e");
     const signedIn = pending.complete();
 
     await page.goto(`/device?code=${pending.userCode.replace("-", "")}`);
@@ -379,9 +379,7 @@ test("a CLI link signs in, then approves its code on the same page", async ({ pa
 
     await expect(page).toHaveURL(/\/device\?code=/u);
     await page.getByRole("button", { name: "Approve" }).click();
-    await expect(
-      page.getByRole("heading", { name: "media CLI on e2e is signed in." }),
-    ).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Lar CLI on e2e is signed in." })).toBeVisible();
 
     await signedIn;
     expect((await device.core.auth.sessions.current()).username).toBe(person.username);

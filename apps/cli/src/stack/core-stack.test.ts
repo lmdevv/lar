@@ -208,7 +208,7 @@ let owner: Readonly<Record<string, string>>;
 
 let ownerName = "";
 
-describe.skipIf(core === undefined)("the media CLI against the core", () => {
+describe.skipIf(core === undefined)("the Lar CLI against the core", () => {
   beforeAll(async () => {
     buildCli();
     proxy = await startOwnClientProxy(core?.signInUrl ?? "");
@@ -250,9 +250,9 @@ describe.skipIf(core === undefined)("the media CLI against the core", () => {
       expect.arrayContaining([`Sintel ${id}`, `Pioneer One ${id}`]),
     );
 
-    const config = join(home["XDG_CONFIG_HOME"] ?? "", "media", "sessions", "default.json");
+    const config = join(home["XDG_CONFIG_HOME"] ?? "", "lar", "sessions", "default.json");
 
-    expect(await listTree(join(home["XDG_CONFIG_HOME"] ?? "", "media"))).toEqual([
+    expect(await listTree(join(home["XDG_CONFIG_HOME"] ?? "", "lar"))).toEqual([
       "sessions",
       join("sessions", "default.json"),
     ]);
@@ -474,7 +474,7 @@ describe.skipIf(core === undefined)("the media CLI against the core", () => {
     expect(Users(users.stdout).page).toContainEqual({ username: ownerName, role: "owner" });
   });
 
-  it("refuses media admin to a member with a JSON error", async () => {
+  it("refuses lar admin to a member with a JSON error", async () => {
     const member = `member-${id}`;
 
     const created = await runCli(["admin", "users", "create", member], {
@@ -519,7 +519,7 @@ describe.skipIf(core === undefined)("the media CLI against the core", () => {
 
     expect(ended.code).toBe(ExitCode.unauthenticated);
     expect(errorCode(ended.stderr)).toBe("not_logged_in");
-    expect(ended.stderr).toContain("media auth login");
+    expect(ended.stderr).toContain("lar auth login");
     expect((await login(home, person)).code).toBe(ExitCode.unauthenticated);
 
     const again = await login(home, person, "lucia-new-password");

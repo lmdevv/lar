@@ -32,7 +32,7 @@ const HostAnswer = Schema.fromJsonString(
   }),
 );
 
-/** Creates a user with the admin key, as `media admin` does on the server host. */
+/** Creates a user with the admin key, as `lar admin` does on the server host. */
 const createUserAsHost = async (
   stack: Stack,
   user: Person & { readonly role: "admin" | "member" },

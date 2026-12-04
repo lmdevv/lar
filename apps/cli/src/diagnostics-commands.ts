@@ -357,7 +357,7 @@ const playbackTimeline: ShortcutCommand = {
       if (Option.isNone(sessionId)) {
         return yield* usage(
           invocation,
-          "diagnostics playback needs a session ID; media diagnostics sessions lists recent ones",
+          "diagnostics playback needs a session ID; lar diagnostics sessions lists recent ones",
         );
       }
 

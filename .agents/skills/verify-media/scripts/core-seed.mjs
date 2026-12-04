@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-//   core-seed.mjs wait --state <dir> --cli <media.js> --container <name> --want <libraries>
-//   core-seed.mjs seed --state <dir> --server <core convex url> --cli <media.js> --browser <browser.mjs>
+//   core-seed.mjs wait --state <dir> --cli <lar.js> --container <name> --want <libraries>
+//   core-seed.mjs seed --state <dir> --server <core convex url> --cli <lar.js> --browser <browser.mjs>
 import { execFileSync, spawnSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -154,7 +154,7 @@ function main() {
   const media = (handle, ...args) => {
     const result = run(handle, args);
     if (result.status !== 0) {
-      throw new Error(`${handle}: media ${args.join(" ")} exited ${result.status}: ${result.stderr.trim()}`);
+      throw new Error(`${handle}: lar ${args.join(" ")} exited ${result.status}: ${result.stderr.trim()}`);
     }
     return JSON.parse(result.stdout || "null");
   };

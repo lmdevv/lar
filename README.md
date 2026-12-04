@@ -16,8 +16,8 @@ your library, and nobody watching what you watch. Free and open source.
 Lar Movies carries movies and TV at `/movies` and Lar Music carries music at `/music`, over one
 database and one account system. The whole family can watch or listen together at the same
 second, a Jellyfin or Plex install moves over with its watch history, and a command line does
-everything the apps can, for people and agents. The command, packages, settings, and image keep
-the working name `media` until they are renamed.
+everything the apps can, for people and agents. The settings and the image keep the working name
+`media` until they are renamed.
 
 ## Stack
 
@@ -51,7 +51,7 @@ account is the owner), and add your libraries under Admin, Libraries, each with 
 opens movies at `MEDIA_BASE_URL/movies` and music at `MEDIA_BASE_URL/music`.
 
 - The `media` image (`ghcr.io/lmdevv/media`, amd64 and arm64) runs the core's Convex backend, the
-  media service, and the web clients behind Caddy on one port, with the `media` CLI and ffmpeg. Compose runs `:latest`, the newest release; pin `:X.Y` or `:X.Y.Z`, or
+  media service, and the web clients behind Caddy on one port, with the `lar` CLI and ffmpeg. Compose runs `:latest`, the newest release; pin `:X.Y` or `:X.Y.Z`, or
   follow `:main` for the edge. `docker compose build` builds it from source instead.
 - Idle, with an empty library, the image uses about 190 MiB. It runs the media service without
   source maps, so stack traces in its log point at the bundle (`dist/main.js`), not at `src/`
@@ -199,59 +199,59 @@ service.
 
 ## CLI
 
-`media` runs everything the app can, for people and agents. Each release ships it with the same
+`lar` runs everything the app can, for people and agents. Each release ships it with the same
 version as the server.
 
-| Where                       | Install                                                                                        |
-| --------------------------- | ---------------------------------------------------------------------------------------------- |
-| The Compose server          | In the image: `docker compose exec media media auth login --username <name>`                   |
-| The NixOS server            | Installed by `services.media`, pointed at the server                                           |
-| Anywhere with Node 22+      | `npm install -g @lmdevv/media`                                                                 |
-| Linux or macOS without Node | `media-<os>-<arch>` from the [latest release](https://github.com/lmdevv/media/releases/latest) |
-| Another NixOS machine       | `nixosModules.cli` with `programs.media` (below)                                               |
-| Home Manager (Linux, macOS) | `homeManagerModules.media` with `programs.media` (below)                                       |
-| Nix, once                   | `nix run github:lmdevv/media -- --help`                                                        |
+| Where                       | Install                                                                                      |
+| --------------------------- | -------------------------------------------------------------------------------------------- |
+| The Compose server          | In the image: `docker compose exec media lar auth login --username <name>`                   |
+| The NixOS server            | Installed by `services.media`, pointed at the server                                         |
+| Anywhere with Node 22+      | `npm install -g @lmdevv/lar`                                                                 |
+| Linux or macOS without Node | `lar-<os>-<arch>` from the [latest release](https://github.com/lmdevv/media/releases/latest) |
+| Another NixOS machine       | `nixosModules.cli` with `programs.lar` (below)                                               |
+| Home Manager (Linux, macOS) | `homeManagerModules.lar` with `programs.lar` (below)                                         |
+| Nix, once                   | `nix run github:lmdevv/media -- --help`                                                      |
 
 ```sh
-media auth login --server http://nas.tailnet.ts.net:8080/convex --username lucia
-media movies titles search --query alien
-media movies play start --title-id <id>   # a stream ticket for this session
-media movies titles home --human
+lar auth login --server http://nas.tailnet.ts.net:8080/convex --username lucia
+lar movies titles search --query alien
+lar movies play start --title-id <id>   # a stream ticket for this session
+lar movies titles home --human
 ```
 
 The release binaries cover Linux on x64 and arm64 and macOS on Apple silicon. Download one with
-`curl`, check it, and put it on your `PATH` (`media-darwin-arm64` and `shasum -a 256 -c` on a
+`curl`, check it, and put it on your `PATH` (`lar-darwin-arm64` and `shasum -a 256 -c` on a
 Mac):
 
 ```sh
-curl -fLO https://github.com/lmdevv/media/releases/latest/download/media-linux-x64
+curl -fLO https://github.com/lmdevv/media/releases/latest/download/lar-linux-x64
 curl -fLO https://github.com/lmdevv/media/releases/latest/download/SHA256SUMS
-grep media-linux-x64 SHA256SUMS | sha256sum -c
-mkdir -p ~/.local/bin && install -m 755 media-linux-x64 ~/.local/bin/media
+grep lar-linux-x64 SHA256SUMS | sha256sum -c
+mkdir -p ~/.local/bin && install -m 755 lar-linux-x64 ~/.local/bin/lar
 ```
 
 The macOS binary is signed ad hoc, not notarized. macOS quarantines a file downloaded in a
 browser, and Gatekeeper then refuses to run it; `curl` does not quarantine, or clear it with
-`xattr -d com.apple.quarantine media-darwin-arm64`.
+`xattr -d com.apple.quarantine lar-darwin-arm64`.
 
-`media auth login --server <url>` signs in once, with the install's address plus `/convex` as
+`lar auth login --server <url>` signs in once, with the install's address plus `/convex` as
 the server, such as `http://nas.tailnet.ts.net:8080/convex`, and every command uses that one
 session. The CLI reaches the media server at that address without `/convex`; `MEDIA_SERVER_URL`
-(or `auth login --media-url`) names it when it is elsewhere. The stream URL `media movies stream`
+(or `auth login --media-url`) names it when it is elsewhere. The stream URL `lar movies stream`
 prints is always the server's public one (`MEDIA_BASE_URL`), so a player on another machine can
 open it.
 
 In the Compose image, `MEDIA_CORE_URL` and `MEDIA_SERVER_URL` point at that stack from inside the
-container. `docker compose exec media media` runs as root, so its login in the `media-data` volume
+container. `docker compose exec media lar` runs as root, so its login in the `media-data` volume
 (`/data/server/config`) is readable by root only, and stays across upgrades. On NixOS,
-`services.media` sets both variables for every user, so `media auth login` needs no `--server`;
-`programs.media.enable = false` leaves the CLI out. Another NixOS machine, or Home Manager on
+`services.media` sets both variables for every user, so `lar auth login` needs no `--server`;
+`programs.lar.enable = false` leaves the CLI out. Another NixOS machine, or Home Manager on
 Linux or macOS, sets the two URLs itself:
 
 ```nix
 # NixOS: inputs.media.nixosModules.cli in the system's modules.
-# Home Manager: inputs.media.homeManagerModules.media in home-manager's modules.
-programs.media = {
+# Home Manager: inputs.media.homeManagerModules.lar in home-manager's modules.
+programs.lar = {
   enable = true;
   convexUrl = "http://nas.tailnet.ts.net:8080/convex";
   mediaUrl = "http://nas.tailnet.ts.net:8080";
@@ -262,23 +262,23 @@ programs.media = {
 
 The variables win over a login's stored server: while `MEDIA_CORE_URL` names another server, a
 profile saved for a different one stays unused, whatever `--profile` says. To use that profile,
-clear both for the command: `MEDIA_CORE_URL= MEDIA_SERVER_URL= media auth sessions current`. The
+clear both for the command: `MEDIA_CORE_URL= MEDIA_SERVER_URL= lar auth sessions current`. The
 NixOS modules set them for every user on the machine. Home Manager sets them in
 `home.sessionVariables`, which only shells Home Manager configures load: on macOS, enable
 `programs.zsh` (or your shell) in Home Manager, or pass `--server` and `--media-url` to
-`media auth login` instead.
+`lar auth login` instead.
 
-No install stores a credential: each user runs `media auth login` once, or sets
+No install stores a credential: each user runs `lar auth login` once, or sets
 `MEDIA_CORE_API_KEY`. Output is JSON by default. Agents get an API key from the account page and
-follow [apps/cli/skills/media/SKILL.md](apps/cli/skills/media/SKILL.md), which loads one generated
-reference per domain. In a checkout, `pnpm --filter @lmdevv/media build` writes
-`apps/cli/dist/media.js`.
+follow [apps/cli/skills/lar/SKILL.md](apps/cli/skills/lar/SKILL.md), which loads one generated
+reference per domain. In a checkout, `pnpm --filter @lmdevv/lar build` writes
+`apps/cli/dist/lar.js`.
 
-`media --help` lists the `auth`, `admin`, `movies`, and `music` groups, then `media logs` and
-`media diagnostics` for troubleshooting playback.
-`media admin reset-password [<username>]` sets a new password from the server host with the
+`lar --help` lists the `auth`, `admin`, `movies`, and `music` groups, then `lar logs` and
+`lar diagnostics` for troubleshooting playback.
+`lar admin reset-password [<username>]` sets a new password from the server host with the
 core's admin key (`--env-file`, or `MEDIA_CORE_URL` and `MEDIA_CORE_ADMIN_KEY`). In the image,
-`docker compose exec media media admin reset-password <username>` derives the key itself.
+`docker compose exec media lar admin reset-password <username>` derives the key itself.
 
 ## iOS app
 

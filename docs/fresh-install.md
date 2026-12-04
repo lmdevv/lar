@@ -150,7 +150,7 @@ in
       "/srv/media/music"
     ];
   };
-  programs.media.package = release.cli;
+  programs.lar.package = release.cli;
 }
 ```
 
@@ -226,15 +226,15 @@ The same for both methods. Open the public URL in a browser.
 4. **Play.** Open `/movies`, pick a movie, and press `Play`; music is at `/music`. The same
    sign-in opens both.
 
-The `media` CLI does the same from a terminal ([README.md](../README.md#cli)). With Compose it is
+The `lar` CLI does the same from a terminal ([README.md](../README.md#cli)). With Compose it is
 in the image: prefix each command with `docker compose exec -T media`. On NixOS the module installs
 it, pointed at the server through session variables that a shell gets at its next login.
 
 ```sh
-printf '%s' "$PASSWORD" | media auth login --username <owner>
-media auth libraries list
-media auth libraries get --library-id <id>     # items, and the scan's status
-media admin jobs list --status failed          # empty when every scan went through
+printf '%s' "$PASSWORD" | lar auth login --username <owner>
+lar auth libraries list
+lar auth libraries get --library-id <id>     # items, and the scan's status
+lar admin jobs list --status failed          # empty when every scan went through
 ```
 
 ## Check health
@@ -244,7 +244,7 @@ media admin jobs list --status failed          # empty when every scan went thro
 | Services up             | `docker compose ps` shows `(healthy)`                                | `systemctl is-active media-server media-proxy docker-media-core-convex` |
 | Media service signed in | `curl -fsS <public URL>/api/health` includes `"backend":"connected"` | the same                                                                |
 | Logs                    | `docker compose logs media`                                          | `journalctl -u media-server -u media-proxy`                             |
-| Scans                   | `media admin jobs list --status failed` is empty                     | the same                                                                |
+| Scans                   | `lar admin jobs list --status failed` is empty                       | the same                                                                |
 
 A restart keeps everything: `docker compose restart`, or
 `sudo systemctl restart docker-media-core-convex media-server media-proxy`. Each start redeploys the

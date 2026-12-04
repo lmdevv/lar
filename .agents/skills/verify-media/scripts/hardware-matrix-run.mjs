@@ -1,14 +1,14 @@
 #!/usr/bin/env node
 // Measures the hardware matrix (hardware-matrix.mjs) on one side and writes the grid. For each
 // path it switches the side to that path (`verify-media.sh hardware`), then plays each cell's
-// fixture as a client would: a ticket from `media movies play start`, `POST /api/playback/negotiate`
+// fixture as a client would: a ticket from `lar movies play start`, `POST /api/playback/negotiate`
 // with the row's capabilities, the playlist, the init segment, and a few seconds of segments from
 // the start and after a seek. ffprobe and ffmpeg read the bytes; a watcher in the container records
 // each ffmpeg run's arguments and GPU engine time. verify-media.sh passes everything but --paths
 // and --rows.
 //
 //   hardware-matrix-run.mjs --helper <verify-media.sh> --side S --state DIR --container NAME --url URL
-//     --cli <media.js> --image IMG --out DIR --run RUN --uid U --gid G [--paths cpu,qsv,vaapi]
+//     --cli <lar.js> --image IMG --out DIR --run RUN --uid U --gid G [--paths cpu,qsv,vaapi]
 //     [--rows decode,scale] [--grid-only]
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -63,7 +63,7 @@ const media = (...args) => {
     maxBuffer: 1 << 26,
   });
   if (result.status !== 0) {
-    throw new Error(`media ${args.slice(0, 3).join(" ")} exited ${result.status}: ${result.stderr.trim().split("\n")[0]}`);
+    throw new Error(`lar ${args.slice(0, 3).join(" ")} exited ${result.status}: ${result.stderr.trim().split("\n")[0]}`);
   }
   return JSON.parse(result.stdout || "null");
 };

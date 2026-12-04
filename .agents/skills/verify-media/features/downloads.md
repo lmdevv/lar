@@ -24,8 +24,8 @@ downloads; the CLI keeps the same list for a device it registers as.
   (`/download-settings`).
 - Music iOS app: an album's or playlist's `Download` button in its top bar; Settings, `Downloads`
   (`/settings/downloads`).
-- Terminal: `media auth registry enroll <name>`, then `media auth downloads
-  add|list|usage|fetch|remove`; for admins `media admin downloads set-cap`.
+- Terminal: `lar auth registry enroll <name>`, then `lar auth downloads
+  add|list|usage|fetch|remove`; for admins `lar admin downloads set-cap`.
 
 ## Driving it with verify-media
 

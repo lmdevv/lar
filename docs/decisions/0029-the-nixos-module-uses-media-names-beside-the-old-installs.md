@@ -1,6 +1,6 @@
 # 0029. The NixOS module uses media names, so it runs beside the old installs
 
-- Status: Accepted, 2026-11-16.
+- Status: Accepted, 2026-11-16. Amended 2026-12-03 with the CLI's option.
 - Decisions: D03, D58, D69
 
 ## Context
@@ -141,3 +141,8 @@ the other's `/run/movies`, and the two would have shared one transcode folder.
   both start and serve on their own ports.
 - The image keeps its own paths inside the container (`/run/movies/media.env`, user `movies`);
   nothing outside the container sees them.
+
+## The CLI's option (amended 2026-12-03)
+
+The CLI is `lar` now (ADR 0021), so its option is `programs.lar`, which the server's module still
+sets for every user. The module itself keeps `services.media` and every media name above.

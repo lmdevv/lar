@@ -17,12 +17,12 @@ To add a command:
 
 The SDK method and the CLI command need no step of their own: `generate` writes them into
 `packages/sdk/src/platform/generated/` and `apps/cli/src/generated/`, so
-`platform.core.server.info()` and `media auth server info` exist after the first run. The CLI
+`platform.core.server.info()` and `lar auth server info` exist after the first run. The CLI
 path follows from the name and the scope (ADR 0021): admin-scoped commands go under
-`media admin`, the core's others under `media auth`, then the module's last segment and the
+`lar admin`, the core's others under `lar auth`, then the module's last segment and the
 function. `generate` refuses two commands on one path.
 
 Never edit `packages/platform/commands/`, `packages/sdk/src/platform/generated/`,
-`apps/cli/src/generated/`, or `apps/cli/skills/media/references/`, and keep other files out of
+`apps/cli/src/generated/`, or `apps/cli/skills/lar/references/`, and keep other files out of
 them. The generator owns all four, and `pnpm --filter @lar/commands check` fails the commit
 when they drift from the list.

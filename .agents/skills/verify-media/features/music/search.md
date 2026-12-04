@@ -14,7 +14,7 @@ and shows a top result with the title as tagged. The CLI returns the same matche
 
 - Desktop web: `Search` in the Library sidebar, or `/` with focus outside a field.
 - Phone web: the `Search` link beside the tabs.
-- Terminal: `media music library search <query>`.
+- Terminal: `lar music library search <query>`.
 - iOS app: the search button beside the tab bar.
 
 ## Driving it with verify-media

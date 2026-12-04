@@ -94,7 +94,7 @@ const unknownCommand = (typed: string, path: ReadonlyArray<string>): UsageError 
 
   const close =
     grouped.length > 0
-      ? grouped.map((words) => `media ${words}`)
+      ? grouped.map((words) => `lar ${words}`)
       : topWords
           .filter((candidate) => candidate.startsWith(head) || head.startsWith(candidate))
           .slice(0, 3);
@@ -178,7 +178,7 @@ const resolveInGroup = (
         onNone: () =>
           Result.fail(
             new UsageError({
-              message: `Unknown command "${path.join(" ")}"; run media ${group} --help`,
+              message: `Unknown command "${path.join(" ")}"; run lar ${group} --help`,
               command: group,
             }),
           ),
@@ -264,23 +264,23 @@ const troubleshootingRows = (): ReadonlyArray<readonly [string, string]> =>
     const argument = first.startsWith("<") ? first : "[flags]";
 
     return [
-      `media ${command.path} ${argument}`,
+      `lar ${command.path} ${argument}`,
       command.summary.split(/[;:]/u)[0] ?? command.summary,
     ] as const;
   });
 
 const diagnosticsHelp = (): string =>
   [
-    "Usage: media diagnostics <command> [flags]",
+    "Usage: lar diagnostics <command> [flags]",
     "",
-    ...pad(troubleshootingRows().filter(([synopsis]) => synopsis.startsWith("media diagnostics"))),
+    ...pad(troubleshootingRows().filter(([synopsis]) => synopsis.startsWith("lar diagnostics"))),
   ].join("\n");
 
 const rootText = (): string =>
   [
-    `media ${version}: the Lar command line. Everything the apps can do, for people and agents.`,
+    `lar ${version}: the Lar command line. Everything the apps can do, for people and agents.`,
     "",
-    "Usage: media <group> <command> [flags]",
+    "Usage: lar <group> <command> [flags]",
     "",
     ...groupsHelp(),
     "",
@@ -289,9 +289,9 @@ const rootText = (): string =>
     "",
     "Reference",
     ...pad([
-      ["media commands", "List every command with its flags and argument JSON Schema"],
+      ["lar commands", "List every command with its flags and argument JSON Schema"],
       [
-        "media call <command-name> [--json <object>]",
+        "lar call <command-name> [--json <object>]",
         "Run any command by its name, such as movies.titles.list",
       ],
     ]),
@@ -308,7 +308,7 @@ const rootText = (): string =>
     "",
     exitCodeLine,
     'Output is JSON on stdout; errors are {"error":{"code","message"}} on stderr, with "requestId"',
-    "when the media service answered: media logs --grep <request-id> finds its records.",
+    "when the media service answered: lar logs --grep <request-id> finds its records.",
   ].join("\n");
 
 const runShortcut = Effect.fn("Cli.runShortcut")(function* (
@@ -411,7 +411,7 @@ const runCall = Effect.fn("Cli.runCall")(function* (rest: ReadonlyArray<string>)
 
   if (name === undefined || name.startsWith("-")) {
     return yield* output.out(
-      "Usage: media call <command-name> [--json <object>]\n\nRun media commands for every name.",
+      "Usage: lar call <command-name> [--json <object>]\n\nRun lar commands for every name.",
     );
   }
 
@@ -419,7 +419,7 @@ const runCall = Effect.fn("Cli.runCall")(function* (rest: ReadonlyArray<string>)
 
   if (Option.isNone(generated)) {
     return yield* new UsageError({
-      message: `Unknown command name "${name}"; run media commands`,
+      message: `Unknown command name "${name}"; run lar commands`,
       command: "call",
     });
   }
@@ -464,13 +464,13 @@ const reportError = (error: CliError, format: Format): Effect.Effect<void, never
       return;
     }
 
-    yield* output.err(`media: ${report.message}`);
+    yield* output.err(`lar: ${report.message}`);
 
     if (report.requestId !== undefined) yield* output.err(`Request ID: ${report.requestId}`);
 
     if (Predicate.isTagged(error, "UsageError")) {
       yield* output.err(
-        error.command === null ? "Run media --help." : `Run media ${error.command} --help.`,
+        error.command === null ? "Run lar --help." : `Run lar ${error.command} --help.`,
       );
     }
   });
@@ -498,7 +498,7 @@ export const runCli = (argv: ReadonlyArray<string>): Effect.Effect<number, never
 
           yield* format === "json"
             ? output.err(JSON.stringify({ error: { code: "internal", message } }))
-            : output.err(`media: ${message}`);
+            : output.err(`lar: ${message}`);
 
           return ExitCode.failed;
         }),

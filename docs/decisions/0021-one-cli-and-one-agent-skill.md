@@ -1,8 +1,8 @@
 # 0021. Ship one `media` CLI and one agent skill with a reference per domain
 
 - Status: Accepted, 2026-11-03. Amended 2026-11-04 with the CLI shell, 2026-11-11 with one
-  config and the movies commands, 2026-11-11 with the refusal fence, and 2026-11-12 with the npm
-  package.
+  config and the movies commands, 2026-11-11 with the refusal fence, 2026-11-12 with the npm
+  package, and 2026-12-03 with the rename to Lar.
 - Decisions: D41, D51, D53, D55
 
 ## Context
@@ -200,3 +200,23 @@ The first [media] release (p4-release, D55, ADR 0016) publishes the CLI under it
 - **Nix names stay.** The flake's `cli` package keeps the derivation name `movies-cli`, and its
   `movies` outputs keep their names. Renaming flake outputs breaks the configurations that import
   them, so it is not part of the release.
+
+## The rename to Lar (amended 2026-12-03)
+
+The product is named Lar (ADS-443, ADR 0001), and the CLI takes the name. Where the sections above
+name the command, its package, or its files `media`, they are now `lar`:
+
+- **The command is `lar`,** published as `@lmdevv/lar` at the server's version. The standalone
+  binaries are `lar-<os>-<arch>`. The image runs it as `lar`, and its Compose service keeps the
+  name `media`: `docker compose exec media lar ...`.
+- **Nix names change.** Nix installs it as the package `lar-cli` through `programs.lar`, from
+  `nixosModules.cli` or `homeManagerModules.lar`. The flake keeps no alias, so a configuration
+  that sets `programs.media` or imports `homeManagerModules.media` fails to evaluate until it
+  takes the new names.
+- **Sign-ins live in `$XDG_CONFIG_HOME/lar/sessions/<profile>.json`.** The CLI never reads the
+  `media` folder, so each user signs in once more. It signs in as `Lar CLI on <host>`.
+- **The skill is `apps/cli/skills/lar/SKILL.md`,** named `lar`.
+- **`@lmdevv/lar` is a new package.** The owner claims it with the `0.0.0-stage` placeholder and
+  sets its trusted publisher before the first tag that publishes it, as above; until then the
+  release's npm step fails. `@lmdevv/media` keeps the versions it has.
+- The settings keep their `MEDIA_` prefix until a later stage renames them together.

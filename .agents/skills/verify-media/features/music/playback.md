@@ -19,7 +19,7 @@ lands in their history.
 - Desktop web: `Albums` in the Library sidebar, an album, then its `Play` button.
 - Phone web: the `Library` tab, an album, then `Play`. The mini player opens Now Playing.
 - The player bar's `Play`/`Pause`, `Next`, and `Open Now Playing` buttons.
-- Terminal: `media music queue get`, `media music queue list`, and `media music history list`.
+- Terminal: `lar music queue get`, `lar music queue list`, and `lar music history list`.
 - iOS app: the Library tab, an album, then `Play`.
 
 ## Driving it with verify-media
@@ -79,4 +79,4 @@ Preconditions:
   300`). With a mini player on screen, `Play` names its button and the album's: tap the album's
   by point.
 - The CLI has no pause, resume, or next of its own; it controls a device through Connect
-  (`media auth targets control`, [Connect](./connect.md)).
+  (`lar auth targets control`, [Connect](./connect.md)).

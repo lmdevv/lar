@@ -1,5 +1,5 @@
 {
-  "name": "@lmdevv/media",
+  "name": "@lmdevv/lar",
   "version": "0.11.1",
   "description": "Search, play, and manage your self-hosted Lar server from the command line.",
   "keywords": [
@@ -20,10 +20,10 @@
     "directory": "apps/cli"
   },
   "bin": {
-    "media": "dist/media.js"
+    "lar": "dist/lar.js"
   },
   "files": [
-    "dist/media.js",
+    "dist/lar.js",
     "dist/THIRD_PARTY_LICENSES.md",
     "skills"
   ],

@@ -6,7 +6,7 @@
 
 Show an album: its artist, year, length, genre, and format.
 
-- CLI: `media music albums get`
+- CLI: `lar music albums get`
 - Kind: query
 - Scope: music:read
 - Arguments: `{ albumId: Id<"albums"> }`
@@ -16,7 +16,7 @@ Show an album: its artist, year, length, genre, and format.
 
 List the albums you may play, newest first.
 
-- CLI: `media music albums list`
+- CLI: `lar music albums list`
 - Kind: query
 - Scope: music:read
 - Arguments: `{ paginationOpts: { numItems: number; cursor: string | null; endCursor?: string | null; id?: number; maximumRowsRead?: number; maximumBytesRead?: number } }`
@@ -27,7 +27,7 @@ List the albums you may play, newest first.
 
 List an album's songs on disk in disc and track order.
 
-- CLI: `media music albums tracks`
+- CLI: `lar music albums tracks`
 - Kind: query
 - Scope: music:read
 - Arguments: `{ albumId: Id<"albums">; paginationOpts: { numItems: number; cursor: string | null; endCursor?: string | null; id?: number; maximumRowsRead?: number; maximumBytesRead?: number } }`
@@ -38,7 +38,7 @@ List an album's songs on disk in disc and track order.
 
 List the albums crediting an artist, newest year first.
 
-- CLI: `media music artists albums`
+- CLI: `lar music artists albums`
 - Kind: query
 - Scope: music:read
 - Arguments: `{ artistId: Id<"artists">; paginationOpts: { numItems: number; cursor: string | null; endCursor?: string | null; id?: number; maximumRowsRead?: number; maximumBytesRead?: number } }`
@@ -49,7 +49,7 @@ List the albums crediting an artist, newest year first.
 
 Show an artist and their top songs.
 
-- CLI: `media music artists get`
+- CLI: `lar music artists get`
 - Kind: query
 - Scope: music:read
 - Arguments: `{ artistId: Id<"artists"> }`
@@ -59,7 +59,7 @@ Show an artist and their top songs.
 
 List the artists you may play, by name.
 
-- CLI: `media music artists list`
+- CLI: `lar music artists list`
 - Kind: query
 - Scope: music:read
 - Arguments: `{ paginationOpts: { numItems: number; cursor: string | null; endCursor?: string | null; id?: number; maximumRowsRead?: number; maximumBytesRead?: number } }`
@@ -70,7 +70,7 @@ List the artists you may play, by name.
 
 List the songs on disk you may play that credit an artist, theirs and the ones they feature on, by title.
 
-- CLI: `media music artists tracks`
+- CLI: `lar music artists tracks`
 - Kind: query
 - Scope: music:read
 - Arguments: `{ artistId: Id<"artists">; paginationOpts: { numItems: number; cursor: string | null; endCursor?: string | null; id?: number; maximumRowsRead?: number; maximumBytesRead?: number } }`
@@ -81,7 +81,7 @@ List the songs on disk you may play that credit an artist, theirs and the ones t
 
 List the artist credits in a music library you manage that name several artists, how each resolves, and how it was corrected.
 
-- CLI: `media music credits list`
+- CLI: `lar music credits list`
 - Kind: query
 - Scope: music:edit
 - Arguments: `{ libraryId: Id<"libraries">; paginationOpts: { numItems: number; cursor: string | null; endCursor?: string | null; id?: number; maximumRowsRead?: number; maximumBytesRead?: number } }`
@@ -92,7 +92,7 @@ List the artist credits in a music library you manage that name several artists,
 
 List the corrections to artist credits in a music library you manage.
 
-- CLI: `media music credits overrides`
+- CLI: `lar music credits overrides`
 - Kind: query
 - Scope: music:edit
 - Arguments: `{ libraryId: Id<"libraries">; paginationOpts: { numItems: number; cursor: string | null; endCursor?: string | null; id?: number; maximumRowsRead?: number; maximumBytesRead?: number } }`
@@ -103,7 +103,7 @@ List the corrections to artist credits in a music library you manage.
 
 Remove a correction to an artist credit in a music library you manage, so the library's evidence decides it again.
 
-- CLI: `media music credits remove-override`
+- CLI: `lar music credits remove-override`
 - Kind: mutation
 - Scope: music:edit
 - Arguments: `{ libraryId: Id<"libraries">; name: string }`
@@ -113,7 +113,7 @@ Remove a correction to an artist credit in a music library you manage, so the li
 
 Correct an artist credit in a music library you manage: together keeps it one artist, also inside longer credits; split always splits it.
 
-- CLI: `media music credits set-override`
+- CLI: `lar music credits set-override`
 - Kind: mutation
 - Scope: music:edit
 - Arguments: `{ libraryId: Id<"libraries">; name: string; mode: "together" | "split" }`
@@ -123,7 +123,7 @@ Correct an artist credit in a music library you manage: together keeps it one ar
 
 List the songs you played, most recent first.
 
-- CLI: `media music history list`
+- CLI: `lar music history list`
 - Kind: query
 - Scope: music:read
 - Arguments: `{ paginationOpts: { numItems: number; cursor: string | null; endCursor?: string | null; id?: number; maximumRowsRead?: number; maximumBytesRead?: number } }`
@@ -134,7 +134,7 @@ List the songs you played, most recent first.
 
 Show your music home: recently added and recently played albums, recently played artists, and library totals.
 
-- CLI: `media music library home`
+- CLI: `lar music library home`
 - Kind: query
 - Scope: music:read
 - Arguments: none
@@ -144,7 +144,7 @@ Show your music home: recently added and recently played albums, recently played
 
 Search the songs, albums, and artists you may play.
 
-- CLI: `media music library search`
+- CLI: `lar music library search`
 - Kind: query
 - Scope: music:read
 - Arguments: `{ query: string; limit?: number }`
@@ -154,7 +154,7 @@ Search the songs, albums, and artists you may play.
 
 List the songs you like, newest first.
 
-- CLI: `media music likes list`
+- CLI: `lar music likes list`
 - Kind: query
 - Scope: music:read
 - Arguments: `{ paginationOpts: { numItems: number; cursor: string | null; endCursor?: string | null; id?: number; maximumRowsRead?: number; maximumBytesRead?: number } }`
@@ -165,7 +165,7 @@ List the songs you like, newest first.
 
 Like or unlike a song.
 
-- CLI: `media music likes set`
+- CLI: `lar music likes set`
 - Kind: mutation
 - Scope: music:play
 - Arguments: `{ trackId: Id<"tracks">; liked: boolean }`
@@ -175,7 +175,7 @@ Like or unlike a song.
 
 Look up lyrics on LRCLIB for every song in the music libraries you can read that has no synced lyrics of its own (owners and admins).
 
-- CLI: `media music lyrics backfill`
+- CLI: `lar music lyrics backfill`
 - Kind: mutation
 - Scope: music:edit
 - Arguments: none
@@ -185,7 +185,7 @@ Look up lyrics on LRCLIB for every song in the music libraries you can read that
 
 Turn lyrics lookups on LRCLIB on or off (owners and admins); while off, no request reaches LRCLIB, and lyrics already found keep showing.
 
-- CLI: `media music lyrics configure`
+- CLI: `lar music lyrics configure`
 - Kind: mutation
 - Scope: music:edit
 - Arguments: `{ remote: boolean }`
@@ -195,7 +195,7 @@ Turn lyrics lookups on LRCLIB on or off (owners and admins); while off, no reque
 
 Get a song's lyrics, timed line by line when its lyrics are synced.
 
-- CLI: `media music lyrics get`
+- CLI: `lar music lyrics get`
 - Kind: query
 - Scope: music:play
 - Arguments: `{ trackId: Id<"tracks"> }`
@@ -205,7 +205,7 @@ Get a song's lyrics, timed line by line when its lyrics are synced.
 
 Show whether the server looks up lyrics on LRCLIB for songs without synced lyrics (owners and admins).
 
-- CLI: `media music lyrics status`
+- CLI: `lar music lyrics status`
 - Kind: query
 - Scope: music:edit
 - Arguments: none
@@ -215,7 +215,7 @@ Show whether the server looks up lyrics on LRCLIB for songs without synced lyric
 
 Record that a song you started is playing, once per start, in your history.
 
-- CLI: `media music play report`
+- CLI: `lar music play report`
 - Kind: mutation
 - Scope: music:play
 - Arguments: `{ trackId: Id<"tracks">; playbackId: string }`
@@ -225,7 +225,7 @@ Record that a song you started is playing, once per start, in your history.
 
 Record songs a device played offline in your history (500 at most); a play sent again records once.
 
-- CLI: `media music play report-offline`
+- CLI: `lar music play report-offline`
 - Kind: mutation
 - Scope: music:play
 - Arguments: `{ plays: Array<{ trackId: Id<"tracks">; playedAt: number }>; sentAt: number }`
@@ -235,7 +235,7 @@ Record songs a device played offline in your history (500 at most); a play sent 
 
 Start a song: get a stream ticket for it in this session.
 
-- CLI: `media music play start`
+- CLI: `lar music play start`
 - Kind: mutation
 - Scope: music:play
 - Arguments: `{ trackId: Id<"tracks"> }`
@@ -245,7 +245,7 @@ Start a song: get a stream ticket for it in this session.
 
 Describe a track or album you may play, with ticketed artwork and no catalog links.
 
-- CLI: `media music playback get`
+- CLI: `lar music playback get`
 - Kind: query
 - Scope: music:play
 - Arguments: `{ item: { type: "track"; id: Id<"tracks"> } | { type: "album"; id: Id<"albums"> } }`
@@ -255,7 +255,7 @@ Describe a track or album you may play, with ticketed artwork and no catalog lin
 
 Page only the songs on disk you may play in this album, in disc and track order.
 
-- CLI: `media music playback tracks`
+- CLI: `lar music playback tracks`
 - Kind: query
 - Scope: music:play
 - Arguments: `{ albumId: Id<"albums">; paginationOpts: { numItems: number; cursor: string | null; endCursor?: string | null; id?: number; maximumRowsRead?: number; maximumBytesRead?: number } }`
@@ -266,7 +266,7 @@ Page only the songs on disk you may play in this album, in disc and track order.
 
 Add songs to the end of a playlist you own or collaborate on (2,000 songs at most); send any songs left in rest again.
 
-- CLI: `media music playlists add-tracks`
+- CLI: `lar music playlists add-tracks`
 - Kind: mutation
 - Scope: music:edit
 - Arguments: `{ playlistId: Id<"playlists">; trackIds: Array<Id<"tracks">> }`
@@ -276,7 +276,7 @@ Add songs to the end of a playlist you own or collaborate on (2,000 songs at mos
 
 Create a playlist, with songs to start it.
 
-- CLI: `media music playlists create`
+- CLI: `lar music playlists create`
 - Kind: mutation
 - Scope: music:edit
 - Arguments: `{ name: string; description?: string; trackIds?: Array<Id<"tracks">> }`
@@ -286,7 +286,7 @@ Create a playlist, with songs to start it.
 
 Show a playlist: yours, one shared with you, or one shared with everyone.
 
-- CLI: `media music playlists get`
+- CLI: `lar music playlists get`
 - Kind: query
 - Scope: music:read
 - Arguments: `{ playlistId: Id<"playlists"> }`
@@ -296,7 +296,7 @@ Show a playlist: yours, one shared with you, or one shared with everyone.
 
 List a playlist's songs in order, with the ones you cannot play greyed out.
 
-- CLI: `media music playlists items`
+- CLI: `lar music playlists items`
 - Kind: query
 - Scope: music:read
 - Arguments: `{ playlistId: Id<"playlists">; paginationOpts: { numItems: number; cursor: string | null; endCursor?: string | null; id?: number; maximumRowsRead?: number; maximumBytesRead?: number } }`
@@ -307,7 +307,7 @@ List a playlist's songs in order, with the ones you cannot play greyed out.
 
 List your playlists, most recently changed first.
 
-- CLI: `media music playlists list`
+- CLI: `lar music playlists list`
 - Kind: query
 - Scope: music:read
 - Arguments: `{ paginationOpts: { numItems: number; cursor: string | null; endCursor?: string | null; id?: number; maximumRowsRead?: number; maximumBytesRead?: number } }`
@@ -318,7 +318,7 @@ List your playlists, most recently changed first.
 
 Move a playlist entry to just after another (--after-item-id), or to the top when none is given.
 
-- CLI: `media music playlists move-item`
+- CLI: `lar music playlists move-item`
 - Kind: mutation
 - Scope: music:edit
 - Arguments: `{ playlistId: Id<"playlists">; itemId: Id<"playlistItems">; afterItemId?: Id<"playlistItems"> }`
@@ -328,7 +328,7 @@ Move a playlist entry to just after another (--after-item-id), or to the top whe
 
 Delete a playlist you own.
 
-- CLI: `media music playlists remove`
+- CLI: `lar music playlists remove`
 - Kind: mutation
 - Scope: music:edit
 - Arguments: `{ playlistId: Id<"playlists"> }`
@@ -338,7 +338,7 @@ Delete a playlist you own.
 
 Remove an entry from a playlist you own or collaborate on.
 
-- CLI: `media music playlists remove-item`
+- CLI: `lar music playlists remove-item`
 - Kind: mutation
 - Scope: music:edit
 - Arguments: `{ playlistId: Id<"playlists">; itemId: Id<"playlistItems"> }`
@@ -348,7 +348,7 @@ Remove an entry from a playlist you own or collaborate on.
 
 Share a playlist you own with someone as a viewer (default) or a collaborator, who adds, removes, and reorders songs.
 
-- CLI: `media music playlists share`
+- CLI: `lar music playlists share`
 - Kind: mutation
 - Scope: music:edit
 - API keys: refused
@@ -359,7 +359,7 @@ Share a playlist you own with someone as a viewer (default) or a collaborator, w
 
 List playlists other people shared with you by name.
 
-- CLI: `media music playlists shared`
+- CLI: `lar music playlists shared`
 - Kind: query
 - Scope: music:read
 - Arguments: `{ paginationOpts: { numItems: number; cursor: string | null; endCursor?: string | null; id?: number; maximumRowsRead?: number; maximumBytesRead?: number } }`
@@ -370,7 +370,7 @@ List playlists other people shared with you by name.
 
 Show who a playlist you own is shared with.
 
-- CLI: `media music playlists sharing`
+- CLI: `lar music playlists sharing`
 - Kind: query
 - Scope: music:edit
 - Arguments: `{ playlistId: Id<"playlists"> }`
@@ -380,7 +380,7 @@ Show who a playlist you own is shared with.
 
 Stop sharing a playlist with someone, or leave one shared with you; naming no one stops sharing it at all.
 
-- CLI: `media music playlists unshare`
+- CLI: `lar music playlists unshare`
 - Kind: mutation
 - Scope: music:edit
 - Arguments: `{ playlistId: Id<"playlists">; userId?: Id<"users"> }`
@@ -390,7 +390,7 @@ Stop sharing a playlist with someone, or leave one shared with you; naming no on
 
 Rename a playlist you own or change its description; an empty description clears it.
 
-- CLI: `media music playlists update`
+- CLI: `lar music playlists update`
 - Kind: mutation
 - Scope: music:edit
 - Arguments: `{ playlistId: Id<"playlists">; name?: string; description?: string }`
@@ -400,7 +400,7 @@ Rename a playlist you own or change its description; an empty description clears
 
 Make a playlist you own private, or shared: everyone on this server can open and play it.
 
-- CLI: `media music playlists visibility`
+- CLI: `lar music playlists visibility`
 - Kind: mutation
 - Scope: music:edit
 - API keys: refused
@@ -411,7 +411,7 @@ Make a playlist you own private, or shared: everyone on this server can open and
 
 Add songs to your queue: --next plays them after the current song, otherwise they go after your other queued songs (before autoplay); send any songs left in rest again with --after-item-id set to the last item id added so far.
 
-- CLI: `media music queue add`
+- CLI: `lar music queue add`
 - Kind: mutation
 - Scope: music:play
 - Arguments: `{ trackIds: Array<Id<"tracks">>; next?: boolean; afterItemId?: Id<"playQueueEntries"> }`
@@ -421,7 +421,7 @@ Add songs to your queue: --next plays them after the current song, otherwise the
 
 Turn autoplay on or off: when the queue runs out, play the same artist, then genre, then era.
 
-- CLI: `media music queue autoplay`
+- CLI: `lar music queue autoplay`
 - Kind: mutation
 - Scope: music:play
 - Arguments: `{ on: boolean }`
@@ -431,7 +431,7 @@ Turn autoplay on or off: when the queue runs out, play the same artist, then gen
 
 Clear everything after the current song.
 
-- CLI: `media music queue clear`
+- CLI: `lar music queue clear`
 - Kind: mutation
 - Scope: music:play
 - Arguments: none
@@ -441,7 +441,7 @@ Clear everything after the current song.
 
 Show your queue: the entry playing, how many there are, shuffle, repeat, and autoplay.
 
-- CLI: `media music queue get`
+- CLI: `lar music queue get`
 - Kind: query
 - Scope: music:play
 - Arguments: none
@@ -451,7 +451,7 @@ Show your queue: the entry playing, how many there are, shuffle, repeat, and aut
 
 Make a queue entry the one playing.
 
-- CLI: `media music queue jump`
+- CLI: `lar music queue jump`
 - Kind: mutation
 - Scope: music:play
 - Arguments: `{ itemId: Id<"playQueueEntries"> }`
@@ -461,7 +461,7 @@ Make a queue entry the one playing.
 
 List your queue's entries in play order.
 
-- CLI: `media music queue list`
+- CLI: `lar music queue list`
 - Kind: query
 - Scope: music:play
 - Arguments: `{ paginationOpts: { numItems: number; cursor: string | null; endCursor?: string | null; id?: number; maximumRowsRead?: number; maximumBytesRead?: number } }`
@@ -472,7 +472,7 @@ List your queue's entries in play order.
 
 Move a queue entry to just after another (--after-item-id), or to the top when none is given.
 
-- CLI: `media music queue move`
+- CLI: `lar music queue move`
 - Kind: mutation
 - Scope: music:play
 - Arguments: `{ itemId: Id<"playQueueEntries">; afterItemId?: Id<"playQueueEntries"> }`
@@ -482,7 +482,7 @@ Move a queue entry to just after another (--after-item-id), or to the top when n
 
 Replace your queue with songs (2,000 at most, 1,000 kept) and play the one at --index, the first by default; --shuffle or --no-shuffle turns shuffle on or off with it.
 
-- CLI: `media music queue play`
+- CLI: `lar music queue play`
 - Kind: mutation
 - Scope: music:play
 - Arguments: `{ trackIds: Array<Id<"tracks">>; index?: number; shuffle?: boolean }`
@@ -492,7 +492,7 @@ Replace your queue with songs (2,000 at most, 1,000 kept) and play the one at --
 
 Remove an entry from your queue.
 
-- CLI: `media music queue remove`
+- CLI: `lar music queue remove`
 - Kind: mutation
 - Scope: music:play
 - Arguments: `{ itemId: Id<"playQueueEntries"> }`
@@ -502,7 +502,7 @@ Remove an entry from your queue.
 
 Set repeat to off, all, or one.
 
-- CLI: `media music queue repeat`
+- CLI: `lar music queue repeat`
 - Kind: mutation
 - Scope: music:play
 - Arguments: `{ mode: "off" | "all" | "one" }`
@@ -512,7 +512,7 @@ Set repeat to off, all, or one.
 
 Turn shuffle on or off.
 
-- CLI: `media music queue shuffle`
+- CLI: `lar music queue shuffle`
 - Kind: mutation
 - Scope: music:play
 - Arguments: `{ on: boolean }`
@@ -522,7 +522,7 @@ Turn shuffle on or off.
 
 Show a song you may see: its title, artist, and album.
 
-- CLI: `media music tracks get`
+- CLI: `lar music tracks get`
 - Kind: query
 - Scope: music:read
 - Arguments: `{ trackId: Id<"tracks"> }`
@@ -532,7 +532,7 @@ Show a song you may see: its title, artist, and album.
 
 List the songs you may play, by title.
 
-- CLI: `media music tracks list`
+- CLI: `lar music tracks list`
 - Kind: query
 - Scope: music:read
 - Arguments: `{ paginationOpts: { numItems: number; cursor: string | null; endCursor?: string | null; id?: number; maximumRowsRead?: number; maximumBytesRead?: number } }`

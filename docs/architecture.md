@@ -32,7 +32,7 @@ apps/
     movies/           movies iOS app over @lar/mobile-core
     music/            music iOS app over @lar/mobile-core
   media/              @lar/server: Effect HttpApi, worker pools, ffmpeg children
-  cli/                the `media` binary and the agent skill, one reference file per domain
+  cli/                the `lar` binary and the agent skill, one reference file per domain
 packages/
   platform/convex/
     core/             identity, permissions, devices, guests, jobs, libraries, settings,

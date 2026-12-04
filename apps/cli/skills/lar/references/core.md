@@ -6,7 +6,7 @@
 
 List the other people on this server you can share with, by username: names and roles, no emails.
 
-- CLI: `media auth directory list`
+- CLI: `lar auth directory list`
 - Kind: query
 - Scope: signed-in
 - Arguments: `{ paginationOpts: { numItems: number; cursor: string | null; endCursor?: string | null; id?: number; maximumRowsRead?: number; maximumBytesRead?: number } }`
@@ -17,7 +17,7 @@ List the other people on this server you can share with, by username: names and 
 
 Create an invite link code for someone new, who picks their own username and password.
 
-- CLI: `media admin invites create`
+- CLI: `lar admin invites create`
 - Kind: action
 - Scope: admin
 - API keys: refused
@@ -28,7 +28,7 @@ Create an invite link code for someone new, who picks their own username and pas
 
 List the invites that still work, latest to expire first.
 
-- CLI: `media admin invites list`
+- CLI: `lar admin invites list`
 - Kind: query
 - Scope: admin
 - Arguments: `{ paginationOpts: { numItems: number; cursor: string | null; endCursor?: string | null; id?: number; maximumRowsRead?: number; maximumBytesRead?: number } }`
@@ -39,7 +39,7 @@ List the invites that still work, latest to expire first.
 
 Show what an invite code offers, or refuse it when it no longer works.
 
-- CLI: `media auth invites lookup`
+- CLI: `lar auth invites lookup`
 - Kind: query
 - Scope: public
 - Arguments: `{ code: string }`
@@ -50,7 +50,7 @@ Show what an invite code offers, or refuse it when it no longer works.
 
 Revoke an invite so its code stops working.
 
-- CLI: `media admin invites revoke`
+- CLI: `lar admin invites revoke`
 - Kind: mutation
 - Scope: admin
 - Arguments: `{ inviteId: Id<"invites"> }`
@@ -60,7 +60,7 @@ Revoke an invite so its code stops working.
 
 Change your password and sign out your other password and device sessions.
 
-- CLI: `media auth me change-password`
+- CLI: `lar auth me change-password`
 - Kind: action
 - Scope: account
 - API keys: refused
@@ -73,7 +73,7 @@ Change your password and sign out your other password and device sessions.
 
 Change your username; everything you own stays yours.
 
-- CLI: `media auth me rename`
+- CLI: `lar auth me rename`
 - Kind: mutation
 - Scope: account
 - API keys: refused
@@ -84,7 +84,7 @@ Change your username; everything you own stays yours.
 
 Set the name you go by in greetings and lists, or clear it to go by your username.
 
-- CLI: `media auth me set-display-name`
+- CLI: `lar auth me set-display-name`
 - Kind: mutation
 - Scope: account
 - API keys: refused
@@ -95,7 +95,7 @@ Set the name you go by in greetings and lists, or clear it to go by your usernam
 
 Create a one-time link code that lets someone set a new password within a day.
 
-- CLI: `media admin reset-links create`
+- CLI: `lar admin reset-links create`
 - Kind: action
 - Scope: admin
 - API keys: refused
@@ -106,7 +106,7 @@ Create a one-time link code that lets someone set a new password within a day.
 
 Show whose password a reset code sets, or refuse it when it no longer works.
 
-- CLI: `media auth reset-links lookup`
+- CLI: `lar auth reset-links lookup`
 - Kind: query
 - Scope: public
 - Arguments: `{ code: string }`
@@ -117,7 +117,7 @@ Show whose password a reset code sets, or refuse it when it no longer works.
 
 Create a user with a username and password you choose for them.
 
-- CLI: `media admin users create`
+- CLI: `lar admin users create`
 - Kind: action
 - Scope: admin
 - API keys: refused
@@ -129,7 +129,7 @@ Create a user with a username and password you choose for them.
 
 Hand ownership of this server to another user and stay an admin, as the owner.
 
-- CLI: `media admin users hand-over-ownership`
+- CLI: `lar admin users hand-over-ownership`
 - Kind: mutation
 - Scope: admin
 - API keys: refused
@@ -140,7 +140,7 @@ Hand ownership of this server to another user and stay an admin, as the owner.
 
 List every user with their role, by username.
 
-- CLI: `media admin users list`
+- CLI: `lar admin users list`
 - Kind: query
 - Scope: admin
 - Arguments: `{ paginationOpts: { numItems: number; cursor: string | null; endCursor?: string | null; id?: number; maximumRowsRead?: number; maximumBytesRead?: number } }`
@@ -151,7 +151,7 @@ List every user with their role, by username.
 
 Make someone else an admin or a member; the owner's role never changes this way.
 
-- CLI: `media admin users set-role`
+- CLI: `lar admin users set-role`
 - Kind: mutation
 - Scope: admin
 - API keys: refused
@@ -162,7 +162,7 @@ Make someone else an admin or a member; the owner's role never changes this way.
 
 Create an API key with some of this session's scopes and show its secret once.
 
-- CLI: `media auth api-keys create`
+- CLI: `lar auth api-keys create`
 - Kind: action
 - Scope: account
 - API keys: refused
@@ -173,7 +173,7 @@ Create an API key with some of this session's scopes and show its secret once.
 
 Stop every API key you have made so far.
 
-- CLI: `media auth api-keys end-all`
+- CLI: `lar auth api-keys end-all`
 - Kind: mutation
 - Scope: account
 - Arguments: none
@@ -183,7 +183,7 @@ Stop every API key you have made so far.
 
 List your API keys that still work or ran out, newest first, with their scopes and last use; never their secrets.
 
-- CLI: `media auth api-keys list`
+- CLI: `lar auth api-keys list`
 - Kind: query
 - Scope: account
 - Arguments: `{ paginationOpts: { numItems: number; cursor: string | null; endCursor?: string | null; id?: number; maximumRowsRead?: number; maximumBytesRead?: number } }`
@@ -194,7 +194,7 @@ List your API keys that still work or ran out, newest first, with their scopes a
 
 Revoke one of your API keys and sign out what it signed in.
 
-- CLI: `media auth api-keys revoke`
+- CLI: `lar auth api-keys revoke`
 - Kind: mutation
 - Scope: account
 - Arguments: `{ keyId: Id<"apiKeys"> }`
@@ -204,7 +204,7 @@ Revoke one of your API keys and sign out what it signed in.
 
 Sign a waiting device in as you, with some of this session's scopes.
 
-- CLI: `media auth device-codes approve`
+- CLI: `lar auth device-codes approve`
 - Kind: mutation
 - Scope: account
 - API keys: refused
@@ -215,7 +215,7 @@ Sign a waiting device in as you, with some of this session's scopes.
 
 Refuse a waiting device.
 
-- CLI: `media auth device-codes deny`
+- CLI: `lar auth device-codes deny`
 - Kind: mutation
 - Scope: account
 - Arguments: `{ userCode: string }`
@@ -225,7 +225,7 @@ Refuse a waiting device.
 
 Show the device waiting on a user code.
 
-- CLI: `media auth device-codes lookup`
+- CLI: `lar auth device-codes lookup`
 - Kind: query
 - Scope: account
 - Arguments: `{ userCode: string }`
@@ -235,7 +235,7 @@ Show the device waiting on a user code.
 
 Start a device sign-in and return its user code and secret device code.
 
-- CLI: `media auth device-codes start`
+- CLI: `lar auth device-codes start`
 - Kind: action
 - Scope: public
 - Arguments: `{ clientName: string }`
@@ -245,7 +245,7 @@ Start a device sign-in and return its user code and secret device code.
 
 Show who is signed in, how, with which scopes, and on which device in what order.
 
-- CLI: `media auth sessions current`
+- CLI: `lar auth sessions current`
 - Kind: query
 - Scope: signed-in
 - Arguments: none
@@ -255,7 +255,7 @@ Show who is signed in, how, with which scopes, and on which device in what order
 
 Sign out one of your sessions.
 
-- CLI: `media auth sessions end`
+- CLI: `lar auth sessions end`
 - Kind: mutation
 - Scope: account
 - Arguments: `{ sessionId: Id<"authSessions"> }`
@@ -265,7 +265,7 @@ Sign out one of your sessions.
 
 Sign out every password and device session you have, or every other one.
 
-- CLI: `media auth sessions end-all`
+- CLI: `lar auth sessions end-all`
 - Kind: mutation
 - Scope: account
 - Arguments: `{ keepCurrent: boolean }`
@@ -275,7 +275,7 @@ Sign out every password and device session you have, or every other one.
 
 List your signed-in browsers, apps, devices, and API keys' sign-ins, newest first, with the device each is on.
 
-- CLI: `media auth sessions list`
+- CLI: `lar auth sessions list`
 - Kind: query
 - Scope: account
 - Arguments: `{ paginationOpts: { numItems: number; cursor: string | null; endCursor?: string | null; id?: number; maximumRowsRead?: number; maximumBytesRead?: number } }`
@@ -286,7 +286,7 @@ List your signed-in browsers, apps, devices, and API keys' sign-ins, newest firs
 
 End the session a refresh token belongs to, deleting it and every refresh token it has; confirmed even when it had already ended.
 
-- CLI: `media auth sessions revoke`
+- CLI: `lar auth sessions revoke`
 - Kind: mutation
 - Scope: public
 - Arguments: `{ refreshToken: string }`
@@ -297,7 +297,7 @@ End the session a refresh token belongs to, deleting it and every refresh token 
 
 Report what this device plays, where it plays it, and the newest request it has applied.
 
-- CLI: `media auth player report`
+- CLI: `lar auth player report`
 - Kind: mutation
 - Scope: signed-in
 - Arguments: `{ output: { kind: "local" } | { kind: "cast"; receiver: string | null } | { kind: "airplay"; receiver: string | null }; playback: { item: { domain: "movies"; ref: { type: "title"; id: Id<"titles"> } | { type: "episode"; id: Id<"episodes"> } | { type: "file"; id: Id<"mediaFiles"> } } | { domain: "music"; ref: { type: "track"; id: Id<"tracks"> } | { type: "album"; id: Id<"albums"> } }; playing: boolean; positionMs: number; session?: Id<"togetherSessions"> } | null; applied: number }`
@@ -307,7 +307,7 @@ Report what this device plays, where it plays it, and the newest request it has 
 
 Show the playback another device asked of this one that it has not applied yet.
 
-- CLI: `media auth player requested`
+- CLI: `lar auth player requested`
 - Kind: query
 - Scope: signed-in
 - Arguments: none
@@ -317,7 +317,7 @@ Show the playback another device asked of this one that it has not applied yet.
 
 Pause, play, or seek a device you can control; it follows within about a quarter second.
 
-- CLI: `media auth targets control`
+- CLI: `lar auth targets control`
 - Kind: mutation
 - Scope: signed-in
 - Arguments: `{ deviceId: Id<"devices">; playing?: boolean; positionMs?: number }`
@@ -327,7 +327,7 @@ Pause, play, or seek a device you can control; it follows within about a quarter
 
 List the online devices you can control with Connect, newest report first, with what each plays and where.
 
-- CLI: `media auth targets list`
+- CLI: `lar auth targets list`
 - Kind: query
 - Scope: signed-in
 - Arguments: none
@@ -337,7 +337,7 @@ List the online devices you can control with Connect, newest report first, with 
 
 Play something on a device you can control, from a position, when you and the person on that device can both play it.
 
-- CLI: `media auth targets load`
+- CLI: `lar auth targets load`
 - Kind: mutation
 - Scope: signed-in
 - Arguments: `{ deviceId: Id<"devices">; item: { domain: "movies"; ref: { type: "title"; id: Id<"titles"> } | { type: "episode"; id: Id<"episodes"> } | { type: "file"; id: Id<"mediaFiles"> } } | { domain: "music"; ref: { type: "track"; id: Id<"tracks"> } | { type: "album"; id: Id<"albums"> } }; positionMs?: number }`
@@ -347,7 +347,7 @@ Play something on a device you can control, from a position, when you and the pe
 
 Move what plays on one device you can control to another at the same position; the first one stops.
 
-- CLI: `media auth targets move`
+- CLI: `lar auth targets move`
 - Kind: mutation
 - Scope: signed-in
 - Arguments: `{ from: Id<"devices">; to: Id<"devices"> }`
@@ -357,7 +357,7 @@ Move what plays on one device you can control to another at the same position; t
 
 Approve opening your tile on a shared device, or as an adult let a kid leave theirs.
 
-- CLI: `media auth approvals approve`
+- CLI: `lar auth approvals approve`
 - Kind: mutation
 - Scope: account
 - API keys: refused
@@ -368,7 +368,7 @@ Approve opening your tile on a shared device, or as an adult let a kid leave the
 
 Refuse a shared-device approval.
 
-- CLI: `media auth approvals deny`
+- CLI: `lar auth approvals deny`
 - Kind: mutation
 - Scope: account
 - API keys: refused
@@ -379,7 +379,7 @@ Refuse a shared-device approval.
 
 List the shared-device approvals you can answer now.
 
-- CLI: `media auth approvals pending`
+- CLI: `lar auth approvals pending`
 - Kind: query
 - Scope: account
 - Arguments: none
@@ -389,7 +389,7 @@ List the shared-device approvals you can answer now.
 
 From a shared device, ask someone signed in elsewhere to open their locked tile, or an adult to let a kid leave.
 
-- CLI: `media auth approvals request`
+- CLI: `lar auth approvals request`
 - Kind: mutation
 - Scope: public
 - Arguments: `{ device: string; ask: { intent: "open"; userId: Id<"users"> } | { intent: "leave" } }`
@@ -400,7 +400,7 @@ From a shared device, ask someone signed in elsewhere to open their locked tile,
 
 Issue the grant this phone or tablet keeps for your other apps, or confirm the one it keeps, and show it; a grant it keeps for someone else is revoked, signing them out of its apps.
 
-- CLI: `media auth device-grants issue`
+- CLI: `lar auth device-grants issue`
 - Kind: action
 - Scope: account
 - API keys: refused
@@ -412,7 +412,7 @@ Issue the grant this phone or tablet keeps for your other apps, or confirm the o
 
 List your device grants, newest first, with whether each still signs apps in and the apps signed in with it.
 
-- CLI: `media auth device-grants list`
+- CLI: `lar auth device-grants list`
 - Kind: query
 - Scope: account
 - Arguments: `{ paginationOpts: { numItems: number; cursor: string | null; endCursor?: string | null; id?: number; maximumRowsRead?: number; maximumBytesRead?: number } }`
@@ -423,7 +423,7 @@ List your device grants, newest first, with whether each still signs apps in and
 
 Revoke one of your device grants and sign out every app it signed in.
 
-- CLI: `media auth device-grants revoke`
+- CLI: `lar auth device-grants revoke`
 - Kind: mutation
 - Scope: account
 - Arguments: `{ grantId: Id<"deviceGrants"> }`
@@ -433,7 +433,7 @@ Revoke one of your device grants and sign out every app it signed in.
 
 Show a device's picker: who is signed in on it, or on a shared device who opted in, which tiles are locked, and its approval.
 
-- CLI: `media auth picker show`
+- CLI: `lar auth picker show`
 - Kind: query
 - Scope: public
 - Arguments: `{ device: string }`
@@ -444,7 +444,7 @@ Show a device's picker: who is signed in on it, or on a shared device who opted 
 
 Register this app as a personal device, or find it again by its device code, and sign this session in on it.
 
-- CLI: `media auth registry enroll`
+- CLI: `lar auth registry enroll`
 - Kind: action
 - Scope: account
 - API keys: refused
@@ -456,7 +456,7 @@ Register this app as a personal device, or find it again by its device code, and
 
 List every registered device and whether it is shared, newest first.
 
-- CLI: `media admin registry list`
+- CLI: `lar admin registry list`
 - Kind: query
 - Scope: admin
 - Arguments: `{ paginationOpts: { numItems: number; cursor: string | null; endCursor?: string | null; id?: number; maximumRowsRead?: number; maximumBytesRead?: number } }`
@@ -467,7 +467,7 @@ List every registered device and whether it is shared, newest first.
 
 Forget a device and sign everyone on it out.
 
-- CLI: `media admin registry remove`
+- CLI: `lar admin registry remove`
 - Kind: mutation
 - Scope: admin
 - API keys: refused
@@ -478,7 +478,7 @@ Forget a device and sign everyone on it out.
 
 Make a device shared, so its picker lists everyone who opted in, or personal again; either way everyone on it is signed out.
 
-- CLI: `media admin registry set-mode`
+- CLI: `lar admin registry set-mode`
 - Kind: mutation
 - Scope: admin
 - API keys: refused
@@ -489,7 +489,7 @@ Make a device shared, so its picker lists everyone who opted in, or personal aga
 
 Put yourself on every shared device's picker or take yourself off; an admin decides it for a kid.
 
-- CLI: `media auth tiles set-listed`
+- CLI: `lar auth tiles set-listed`
 - Kind: mutation
 - Scope: account
 - API keys: refused
@@ -500,7 +500,7 @@ Put yourself on every shared device's picker or take yourself off; an admin deci
 
 Require someone's tile on shared devices to open with a proof, or stop; the lock a listed kid causes stays.
 
-- CLI: `media admin tiles set-lock`
+- CLI: `lar admin tiles set-lock`
 - Kind: mutation
 - Scope: admin
 - API keys: refused
@@ -511,7 +511,7 @@ Require someone's tile on shared devices to open with a proof, or stop; the lock
 
 Turn someone's unlock code back on for one shared device after 5 wrong tries.
 
-- CLI: `media admin unlock-codes reset`
+- CLI: `lar admin unlock-codes reset`
 - Kind: mutation
 - Scope: admin
 - API keys: refused
@@ -522,7 +522,7 @@ Turn someone's unlock code back on for one shared device after 5 wrong tries.
 
 Set or clear your short unlock code, which opens your tile on shared-device lock screens and never signs in.
 
-- CLI: `media auth unlock-codes set`
+- CLI: `lar auth unlock-codes set`
 - Kind: action
 - Scope: account
 - API keys: refused
@@ -534,7 +534,7 @@ Set or clear your short unlock code, which opens your tile on shared-device lock
 
 Keep an item on this device for offline play at its download quality, within the device's download limit.
 
-- CLI: `media auth downloads add`
+- CLI: `lar auth downloads add`
 - Kind: mutation
 - Scope: signed-in
 - Arguments: `{ item: { kind: "file"; id: Id<"mediaFiles"> } | { kind: "track"; id: Id<"tracks"> } }`
@@ -544,7 +544,7 @@ Keep an item on this device for offline play at its download quality, within the
 
 Get a 15-minute download ticket for the current version of an item you keep on this device.
 
-- CLI: `media auth downloads fetch`
+- CLI: `lar auth downloads fetch`
 - Kind: mutation
 - Scope: signed-in
 - Arguments: `{ item: { kind: "file"; id: Id<"mediaFiles"> } | { kind: "track"; id: Id<"tracks"> } }`
@@ -554,7 +554,7 @@ Get a 15-minute download ticket for the current version of an item you keep on t
 
 List what you keep on this device, newest first, and whether each item can still play here.
 
-- CLI: `media auth downloads list`
+- CLI: `lar auth downloads list`
 - Kind: query
 - Scope: signed-in
 - Arguments: `{ paginationOpts: { numItems: number; cursor: string | null; endCursor?: string | null; id?: number; maximumRowsRead?: number; maximumBytesRead?: number } }`
@@ -565,7 +565,7 @@ List what you keep on this device, newest first, and whether each item can still
 
 Stop keeping an item on this device and free the space it takes.
 
-- CLI: `media auth downloads remove`
+- CLI: `lar auth downloads remove`
 - Kind: mutation
 - Scope: signed-in
 - Arguments: `{ item: { kind: "file"; id: Id<"mediaFiles"> } | { kind: "track"; id: Id<"tracks"> } }`
@@ -575,7 +575,7 @@ Stop keeping an item on this device and free the space it takes.
 
 Set how many bytes of downloads a device may keep for everyone on it, or null for the default.
 
-- CLI: `media admin downloads set-cap`
+- CLI: `lar admin downloads set-cap`
 - Kind: mutation
 - Scope: admin
 - Arguments: `{ deviceId: Id<"devices">; bytes: number | null }`
@@ -585,7 +585,7 @@ Set how many bytes of downloads a device may keep for everyone on it, or null fo
 
 Show how much of this device's download limit everyone on it uses.
 
-- CLI: `media auth downloads usage`
+- CLI: `lar auth downloads usage`
 - Kind: query
 - Scope: signed-in
 - Arguments: none
@@ -595,7 +595,7 @@ Show how much of this device's download limit everyone on it uses.
 
 Let a member make guest links, or stop them; stopping signs them out and ends the links they made.
 
-- CLI: `media admin guests allow`
+- CLI: `lar admin guests allow`
 - Kind: mutation
 - Scope: admin
 - API keys: refused
@@ -606,7 +606,7 @@ Let a member make guest links, or stop them; stopping signs them out and ends th
 
 Turn guest links on or off and set the address they use; turning them off ends every link made so far.
 
-- CLI: `media admin guests configure`
+- CLI: `lar admin guests configure`
 - Kind: mutation
 - Scope: admin
 - API keys: refused
@@ -617,7 +617,7 @@ Turn guest links on or off and set the address they use; turning them off ends e
 
 Show a guest what their share link names, who shared it, and when it stops working.
 
-- CLI: `media auth guests current`
+- CLI: `lar auth guests current`
 - Kind: query
 - Scope: signed-in
 - Arguments: none
@@ -627,7 +627,7 @@ Show a guest what their share link names, who shared it, and when it stops worki
 
 List who opened a guest link and when, as its maker or an admin.
 
-- CLI: `media auth links activity`
+- CLI: `lar auth links activity`
 - Kind: query
 - Scope: account
 - Arguments: `{ linkId: Id<"shareLinks">; paginationOpts: { numItems: number; cursor: string | null; endCursor?: string | null; id?: number; maximumRowsRead?: number; maximumBytesRead?: number } }`
@@ -638,7 +638,7 @@ List who opened a guest link and when, as its maker or an admin.
 
 Make a guest link to something you can play or to the group session you host, shown only this once.
 
-- CLI: `media auth links create`
+- CLI: `lar auth links create`
 - Kind: action
 - Scope: account
 - API keys: refused
@@ -649,7 +649,7 @@ Make a guest link to something you can play or to the group session you host, sh
 
 List the guest links you made, or as an admin everyone's, newest first.
 
-- CLI: `media auth links list`
+- CLI: `lar auth links list`
 - Kind: query
 - Scope: account
 - Arguments: `{ whose: "mine" | "everyone"; target?: { kind: "item"; item: { domain: "movies"; ref: { type: "title"; id: Id<"titles"> } | { type: "episode"; id: Id<"episodes"> } | { type: "file"; id: Id<"mediaFiles"> } } | { domain: "music"; ref: { type: "track"; id: Id<"tracks"> } | { type: "album"; id: Id<"albums"> } } }; paginationOpts: { numItems: number; cursor: string | null; endCursor?: string | null; id?: number; maximumRowsRead?: number; maximumBytesRead?: number } }`
@@ -660,7 +660,7 @@ List the guest links you made, or as an admin everyone's, newest first.
 
 Revoke a guest link, yours or as an admin anyone's; its guests are signed out at once.
 
-- CLI: `media auth links revoke`
+- CLI: `lar auth links revoke`
 - Kind: mutation
 - Scope: account
 - Arguments: `{ linkId: Id<"shareLinks"> }`
@@ -670,7 +670,7 @@ Revoke a guest link, yours or as an admin anyone's; its guests are signed out at
 
 Show whether guest links are on, the address they use, and whether you may make them.
 
-- CLI: `media auth guests status`
+- CLI: `lar auth guests status`
 - Kind: query
 - Scope: account
 - Arguments: none
@@ -680,7 +680,7 @@ Show whether guest links are on, the address they use, and whether you may make 
 
 List the server's jobs of every kind, newest first, with their attempts; a library's scan, and a song's lyrics lookup, show only where you see the library.
 
-- CLI: `media admin jobs list`
+- CLI: `lar admin jobs list`
 - Kind: query
 - Scope: admin
 - Arguments: `{ status?: "queued" | "running" | "succeeded" | "failed" | "canceled"; paginationOpts: { numItems: number; cursor: string | null; endCursor?: string | null; id?: number; maximumRowsRead?: number; maximumBytesRead?: number } }`
@@ -691,7 +691,7 @@ List the server's jobs of every kind, newest first, with their attempts; a libra
 
 Stop a library's scan at the attempt you saw; a finished scan stays as it ended, and what a scan wrote stays.
 
-- CLI: `media auth libraries cancel-scan`
+- CLI: `lar auth libraries cancel-scan`
 - Kind: mutation
 - Scope: signed-in
 - Arguments: `{ jobId: Id<"jobs">; attempt: number }`
@@ -701,7 +701,7 @@ Stop a library's scan at the attempt you saw; a finished scan stays as it ended,
 
 Create a library of movies or music from folders on the server and scan it.
 
-- CLI: `media admin libraries create`
+- CLI: `lar admin libraries create`
 - Kind: mutation
 - Scope: admin
 - API keys: refused
@@ -712,7 +712,7 @@ Create a library of movies or music from folders on the server and scan it.
 
 Show a library, how many items it holds, its latest scan, and to its managers its folders.
 
-- CLI: `media auth libraries get`
+- CLI: `lar auth libraries get`
 - Kind: query
 - Scope: signed-in
 - Arguments: `{ libraryId: Id<"libraries"> }`
@@ -722,7 +722,7 @@ Show a library, how many items it holds, its latest scan, and to its managers it
 
 List the libraries shared with you, each with its latest scan.
 
-- CLI: `media auth libraries list`
+- CLI: `lar auth libraries list`
 - Kind: query
 - Scope: signed-in
 - Arguments: `{ paginationOpts: { numItems: number; cursor: string | null; endCursor?: string | null; id?: number; maximumRowsRead?: number; maximumBytesRead?: number } }`
@@ -733,7 +733,7 @@ List the libraries shared with you, each with its latest scan.
 
 Delete a library you manage and everything it lists; the files on disk stay.
 
-- CLI: `media auth libraries remove`
+- CLI: `lar auth libraries remove`
 - Kind: mutation
 - Scope: signed-in
 - API keys: refused
@@ -744,7 +744,7 @@ Delete a library you manage and everything it lists; the files on disk stay.
 
 Rename a library you manage.
 
-- CLI: `media auth libraries rename`
+- CLI: `lar auth libraries rename`
 - Kind: mutation
 - Scope: signed-in
 - Arguments: `{ libraryId: Id<"libraries">; name: string }`
@@ -754,7 +754,7 @@ Rename a library you manage.
 
 Scan a library for new, changed, and missing files, or join the scan already queued; full reads every file again.
 
-- CLI: `media auth libraries scan`
+- CLI: `lar auth libraries scan`
 - Kind: mutation
 - Scope: signed-in
 - Arguments: `{ libraryId: Id<"libraries">; mode?: "incremental" | "full" }`
@@ -764,7 +764,7 @@ Scan a library for new, changed, and missing files, or join the scan already que
 
 Change the folders of a library you manage; what a removed folder held leaves the library.
 
-- CLI: `media admin libraries set-folders`
+- CLI: `lar admin libraries set-folders`
 - Kind: mutation
 - Scope: admin
 - API keys: refused
@@ -775,7 +775,7 @@ Change the folders of a library you manage; what a removed folder held leaves th
 
 List who something you manage is shared with, and at which level.
 
-- CLI: `media auth grants list`
+- CLI: `lar auth grants list`
 - Kind: query
 - Scope: signed-in
 - Arguments: `{ resource: { type: "library"; id: Id<"libraries"> } | { type: "playlist"; id: Id<"playlists"> }; paginationOpts: { numItems: number; cursor: string | null; endCursor?: string | null; id?: number; maximumRowsRead?: number; maximumBytesRead?: number } }`
@@ -786,7 +786,7 @@ List who something you manage is shared with, and at which level.
 
 Stop sharing something you manage with someone, or leave what was shared with you.
 
-- CLI: `media auth grants remove`
+- CLI: `lar auth grants remove`
 - Kind: mutation
 - Scope: signed-in
 - Arguments: `{ resource: { type: "library"; id: Id<"libraries"> } | { type: "playlist"; id: Id<"playlists"> }; principal: { kind: "user"; userId: Id<"users"> } | { kind: "group"; groupId: Id<"groups"> } | { kind: "household" } }`
@@ -796,7 +796,7 @@ Stop sharing something you manage with someone, or leave what was shared with yo
 
 Share something you manage with a person, a group, or everyone, at exactly one level.
 
-- CLI: `media auth grants set`
+- CLI: `lar auth grants set`
 - Kind: mutation
 - Scope: signed-in
 - API keys: refused
@@ -807,7 +807,7 @@ Share something you manage with a person, a group, or everyone, at exactly one l
 
 Add someone to a group; what is shared with it reaches them on their next call.
 
-- CLI: `media admin groups add-member`
+- CLI: `lar admin groups add-member`
 - Kind: mutation
 - Scope: admin
 - API keys: refused
@@ -818,7 +818,7 @@ Add someone to a group; what is shared with it reaches them on their next call.
 
 Create a group of people to share with at once.
 
-- CLI: `media admin groups create`
+- CLI: `lar admin groups create`
 - Kind: mutation
 - Scope: admin
 - Arguments: `{ name: string }`
@@ -828,7 +828,7 @@ Create a group of people to share with at once.
 
 List the groups by name.
 
-- CLI: `media admin groups list`
+- CLI: `lar admin groups list`
 - Kind: query
 - Scope: admin
 - Arguments: `{ paginationOpts: { numItems: number; cursor: string | null; endCursor?: string | null; id?: number; maximumRowsRead?: number; maximumBytesRead?: number } }`
@@ -839,7 +839,7 @@ List the groups by name.
 
 List the groups someone is in, at most 16, so their page shows what reaches them.
 
-- CLI: `media admin groups member-of`
+- CLI: `lar admin groups member-of`
 - Kind: query
 - Scope: admin
 - Arguments: `{ userId: Id<"users">; paginationOpts: { numItems: number; cursor: string | null; endCursor?: string | null; id?: number; maximumRowsRead?: number; maximumBytesRead?: number } }`
@@ -850,7 +850,7 @@ List the groups someone is in, at most 16, so their page shows what reaches them
 
 List the people in a group.
 
-- CLI: `media admin groups members`
+- CLI: `lar admin groups members`
 - Kind: query
 - Scope: admin
 - Arguments: `{ groupId: Id<"groups">; paginationOpts: { numItems: number; cursor: string | null; endCursor?: string | null; id?: number; maximumRowsRead?: number; maximumBytesRead?: number } }`
@@ -861,7 +861,7 @@ List the people in a group.
 
 Delete a group, so what was shared with it no longer reaches its members.
 
-- CLI: `media admin groups remove`
+- CLI: `lar admin groups remove`
 - Kind: mutation
 - Scope: admin
 - Arguments: `{ groupId: Id<"groups"> }`
@@ -871,7 +871,7 @@ Delete a group, so what was shared with it no longer reaches its members.
 
 Take someone out of a group; what is shared with it stops reaching them at once.
 
-- CLI: `media admin groups remove-member`
+- CLI: `lar admin groups remove-member`
 - Kind: mutation
 - Scope: admin
 - Arguments: `{ groupId: Id<"groups">; userId: Id<"users"> }`
@@ -881,7 +881,7 @@ Take someone out of a group; what is shared with it stops reaching them at once.
 
 Rename a group.
 
-- CLI: `media admin groups rename`
+- CLI: `lar admin groups rename`
 - Kind: mutation
 - Scope: admin
 - Arguments: `{ groupId: Id<"groups">; name: string }`
@@ -891,7 +891,7 @@ Rename a group.
 
 Show a kid's limits on what they see, yours or as an admin someone else's.
 
-- CLI: `media auth restrictions get`
+- CLI: `lar auth restrictions get`
 - Kind: query
 - Scope: signed-in
 - Arguments: `{ userId: Id<"users"> }`
@@ -901,7 +901,7 @@ Show a kid's limits on what they see, yours or as an admin someone else's.
 
 Limit what a member sees by movie rating, explicit music, and library, or lift the limits.
 
-- CLI: `media admin restrictions set`
+- CLI: `lar admin restrictions set`
 - Kind: mutation
 - Scope: admin
 - API keys: refused
@@ -912,7 +912,7 @@ Limit what a member sees by movie rating, explicit music, and library, or lift t
 
 Show the backup queued or running now, if any.
 
-- CLI: `media admin backups active`
+- CLI: `lar admin backups active`
 - Kind: query
 - Scope: admin
 - Arguments: none
@@ -922,7 +922,7 @@ Show the backup queued or running now, if any.
 
 List the server's database backups, newest first.
 
-- CLI: `media admin backups list`
+- CLI: `lar admin backups list`
 - Kind: query
 - Scope: admin
 - Arguments: `{ paginationOpts: { numItems: number; cursor: string | null; endCursor?: string | null; id?: number; maximumRowsRead?: number; maximumBytesRead?: number } }`
@@ -933,7 +933,7 @@ List the server's database backups, newest first.
 
 Back up the server's database now, or join the backup already queued or running.
 
-- CLI: `media admin backups run`
+- CLI: `lar admin backups run`
 - Kind: mutation
 - Scope: admin
 - Arguments: none
@@ -943,7 +943,7 @@ Back up the server's database now, or join the backup already queued or running.
 
 Show this server's name and version, and whether its owner has set it up.
 
-- CLI: `media auth server info`
+- CLI: `lar auth server info`
 - Kind: query
 - Scope: public
 - Arguments: none
@@ -953,7 +953,7 @@ Show this server's name and version, and whether its owner has set it up.
 
 Show what the media server last reported: its version, streams, transcoding devices and capabilities, and when.
 
-- CLI: `media admin server status`
+- CLI: `lar admin server status`
 - Kind: query
 - Scope: admin
 - Arguments: none
@@ -963,7 +963,7 @@ Show what the media server last reported: its version, streams, transcoding devi
 
 Show your settings: the ones that follow you to every device, and your own on this device.
 
-- CLI: `media auth settings get`
+- CLI: `lar auth settings get`
 - Kind: query
 - Scope: signed-in
 - Arguments: none
@@ -973,7 +973,7 @@ Show your settings: the ones that follow you to every device, and your own on th
 
 Change some of your settings; each follows you or stays on this device, as the settings table marks it.
 
-- CLI: `media auth settings set`
+- CLI: `lar auth settings set`
 - Kind: mutation
 - Scope: signed-in
 - Arguments: `{ subtitleLanguage?: string | null; audioLanguage?: string | null; subtitleStyle?: { size: "small" | "medium" | "large"; color: "white" | "yellow"; backdrop: "none" | "shadow" | "box" }; autoplay?: boolean; explicitFilter?: boolean; crossfade?: number; gapless?: boolean; streamQuality?: "auto" | "original" | "high" | "standard" | "low"; downloadQuality?: "standard" | "high"; volume?: number }`
@@ -983,7 +983,7 @@ Change some of your settings; each follows you or stays on this device, as the s
 
 Queue something you can play in your group session, next or at the end.
 
-- CLI: `media auth together add`
+- CLI: `lar auth together add`
 - Kind: mutation
 - Scope: signed-in
 - Arguments: `{ item: { domain: "movies"; ref: { type: "title"; id: Id<"titles"> } | { type: "episode"; id: Id<"episodes"> } | { type: "file"; id: Id<"mediaFiles"> } } | { domain: "music"; ref: { type: "track"; id: Id<"tracks"> } | { type: "album"; id: Id<"albums"> } }; at?: "next" | "end"; revision?: number; sessionId?: Id<"togetherSessions"> }`
@@ -993,7 +993,7 @@ Queue something you can play in your group session, next or at the end.
 
 Queue items at the end of the group session --session-id names, in order (500 at most), as many as one call decides and leaving out any you can't play; send the items after the first taken ones again.
 
-- CLI: `media auth together add-items`
+- CLI: `lar auth together add-items`
 - Kind: mutation
 - Scope: signed-in
 - Arguments: `{ domain: "movies" | "music"; sessionId: Id<"togetherSessions">; items: Array<{ domain: "movies"; ref: { type: "title"; id: Id<"titles"> } | { type: "episode"; id: Id<"episodes"> } | { type: "file"; id: Id<"mediaFiles"> } } | { domain: "music"; ref: { type: "track"; id: Id<"tracks"> } | { type: "album"; id: Id<"albums"> } }> }`
@@ -1003,7 +1003,7 @@ Queue items at the end of the group session --session-id names, in order (500 at
 
 Let someone waiting to join your group session in, as its host.
 
-- CLI: `media auth together admit`
+- CLI: `lar auth together admit`
 - Kind: mutation
 - Scope: signed-in
 - Arguments: `{ domain: "movies" | "music"; userId: Id<"users"> }`
@@ -1013,7 +1013,7 @@ Let someone waiting to join your group session in, as its host.
 
 Remove someone from your group session or turn their request away, as its host; its join link no longer lets them in.
 
-- CLI: `media auth together block`
+- CLI: `lar auth together block`
 - Kind: action
 - Scope: signed-in
 - Arguments: `{ domain: "movies" | "music"; userId: Id<"users"> }`
@@ -1023,7 +1023,7 @@ Remove someone from your group session or turn their request away, as its host; 
 
 Set who may join your group session and whether its guests may control playback and add items.
 
-- CLI: `media auth together configure`
+- CLI: `lar auth together configure`
 - Kind: mutation
 - Scope: signed-in
 - Arguments: `{ domain: "movies" | "music"; join: "open" | "approval" | "locked"; control: boolean; add: boolean }`
@@ -1033,7 +1033,7 @@ Set who may join your group session and whether its guests may control playback 
 
 Play, pause, seek, change the speed of, or skip to the next item in your group session.
 
-- CLI: `media auth together control`
+- CLI: `lar auth together control`
 - Kind: mutation
 - Scope: signed-in
 - Arguments: `{ domain: "movies" | "music"; op: { kind: "play"; revision?: number } | { kind: "pause"; revision?: number } | { kind: "rate"; playbackRate: number } | { kind: "seek"; positionMs: number; revision: number } | { kind: "next"; revision: number; entryId?: Id<"togetherEntries"> }; sessionId?: Id<"togetherSessions"> }`
@@ -1043,7 +1043,7 @@ Play, pause, seek, change the speed of, or skip to the next item in your group s
 
 Start a group session on something you can play, leaving any session you are a guest in, and get its join link.
 
-- CLI: `media auth together create`
+- CLI: `lar auth together create`
 - Kind: action
 - Scope: signed-in
 - API keys: refused
@@ -1054,7 +1054,7 @@ Start a group session on something you can play, leaving any session you are a g
 
 Tell your group session that what it plays finished on your player, as its host: once its clock agrees, it moves on to what is queued then, or pauses back at the start with nothing queued.
 
-- CLI: `media auth together ended`
+- CLI: `lar auth together ended`
 - Kind: mutation
 - Scope: signed-in
 - Arguments: `{ domain: "movies" | "music"; sessionId: Id<"togetherSessions">; entryId: Id<"togetherEntries"> | null; revision: number }`
@@ -1064,7 +1064,7 @@ Tell your group session that what it plays finished on your player, as its host:
 
 Show your group session in a domain: its clock, item, members, settings, link, and what you may do.
 
-- CLI: `media auth together get`
+- CLI: `lar auth together get`
 - Kind: query
 - Scope: signed-in
 - Arguments: `{ domain: "movies" | "music" }`
@@ -1074,7 +1074,7 @@ Show your group session in a domain: its clock, item, members, settings, link, a
 
 Keep yourself present in your group session in a domain and read the server clock.
 
-- CLI: `media auth together heartbeat`
+- CLI: `lar auth together heartbeat`
 - Kind: mutation
 - Scope: signed-in
 - Arguments: `{ domain: "movies" | "music" }`
@@ -1084,7 +1084,7 @@ Keep yourself present in your group session in a domain and read the server cloc
 
 Join the group session a link opens, or wait for its host to let you in; leaves your other session in this domain.
 
-- CLI: `media auth together join`
+- CLI: `lar auth together join`
 - Kind: mutation
 - Scope: signed-in
 - Arguments: `{ domain: "movies" | "music"; link: string }`
@@ -1095,7 +1095,7 @@ Join the group session a link opens, or wait for its host to let you in; leaves 
 
 Leave your group session in a domain; when you host it, it ends for everyone.
 
-- CLI: `media auth together leave`
+- CLI: `lar auth together leave`
 - Kind: mutation
 - Scope: signed-in
 - Arguments: `{ domain: "movies" | "music" }`
@@ -1105,7 +1105,7 @@ Leave your group session in a domain; when you host it, it ends for everyone.
 
 Play something you can play now in the group session --session-id names, from its start, playing, for everyone.
 
-- CLI: `media auth together play-now`
+- CLI: `lar auth together play-now`
 - Kind: mutation
 - Scope: signed-in
 - Arguments: `{ item: { domain: "movies"; ref: { type: "title"; id: Id<"titles"> } | { type: "episode"; id: Id<"episodes"> } | { type: "file"; id: Id<"mediaFiles"> } } | { domain: "music"; ref: { type: "track"; id: Id<"tracks"> } | { type: "album"; id: Id<"albums"> } }; sessionId: Id<"togetherSessions"> }`
@@ -1115,7 +1115,7 @@ Play something you can play now in the group session --session-id names, from it
 
 List what plays next in your group session in a domain.
 
-- CLI: `media auth together queue`
+- CLI: `lar auth together queue`
 - Kind: query
 - Scope: signed-in
 - Arguments: `{ domain: "movies" | "music"; paginationOpts: { numItems: number; cursor: string | null; endCursor?: string | null; id?: number; maximumRowsRead?: number; maximumBytesRead?: number } }`
@@ -1126,7 +1126,7 @@ List what plays next in your group session in a domain.
 
 Take an entry out of your group session's queue: any as its host, your own as a guest.
 
-- CLI: `media auth together remove`
+- CLI: `lar auth together remove`
 - Kind: mutation
 - Scope: signed-in
 - Arguments: `{ domain: "movies" | "music"; entryId: Id<"togetherEntries"> }`
@@ -1136,7 +1136,7 @@ Take an entry out of your group session's queue: any as its host, your own as a 
 
 Move an entry of your group session's queue to just after another (--after-entry-id), or to the front when none is given: any as its host, your own as a guest who may add.
 
-- CLI: `media auth together reorder`
+- CLI: `lar auth together reorder`
 - Kind: mutation
 - Scope: signed-in
 - Arguments: `{ domain: "movies" | "music"; entryId: Id<"togetherEntries">; afterEntryId?: Id<"togetherEntries"> }`

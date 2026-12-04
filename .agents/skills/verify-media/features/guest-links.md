@@ -25,8 +25,8 @@ A guest opens one in the account client and watches only its target in Lar Movie
 - Admin, Users, a member's `Manage`, then `Allow guest links` or `Stop guest links`.
 - Movies: open a movie or show, then `Guest link` beside My List. A show shares the whole show.
 - Music: open an album, its `More actions` menu, then `Guest link`; a playable song's menu has the same action.
-- Terminal: `media auth guests status`, `media auth links create|list|activity|revoke`,
-  `media admin guests configure|allow`.
+- Terminal: `lar auth guests status`, `lar auth links create|list|activity|revoke`,
+  `lar admin guests configure|allow`.
 
 ## Driving it with verify-media
 

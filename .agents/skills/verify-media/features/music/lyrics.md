@@ -19,8 +19,8 @@ on LRCLIB.
   the lyrics open the button reads `Hide lyrics`; for a song with none it reads `No lyrics for this
   song` and is disabled.
 - The account client's Admin, Libraries: the switch `Look up lyrics online`.
-- Terminal: `media music lyrics get --track-id <id>`, and for owners and admins
-  `media music lyrics status|configure|backfill`.
+- Terminal: `lar music lyrics get --track-id <id>`, and for owners and admins
+  `lar music lyrics status|configure|backfill`.
 
 ## Driving it with verify-media
 

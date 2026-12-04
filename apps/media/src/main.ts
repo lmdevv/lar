@@ -109,7 +109,7 @@ Effect.gen(function* () {
   const services = yield* Layer.build(application);
   const retained = Context.get(services, RetainedLogs.Service);
 
-  // Runs first at shutdown: an open `media logs --follow` never ends on its own, and the HTTP
+  // Runs first at shutdown: an open `lar logs --follow` never ends on its own, and the HTTP
   // server waits for open responses before it closes.
   yield* Effect.addFinalizer(() => retained.close);
 

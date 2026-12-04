@@ -9,7 +9,7 @@ import { buildCli } from "./process";
 
 const packageRoot = join(import.meta.dirname, "..", "..");
 
-const bundle = join(packageRoot, "dist", "media.js");
+const bundle = join(packageRoot, "dist", "lar.js");
 
 const build = () =>
   promisify(execFile)(process.execPath, [join(packageRoot, "scripts", "build.ts")]);

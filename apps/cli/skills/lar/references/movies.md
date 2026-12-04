@@ -6,7 +6,7 @@
 
 Show a collection and the titles you may see in it.
 
-- CLI: `media movies collections get`
+- CLI: `lar movies collections get`
 - Kind: query
 - Scope: movies:read
 - Arguments: `{ collectionId: Id<"collections"> }`
@@ -16,7 +16,7 @@ Show a collection and the titles you may see in it.
 
 List collections by name with the titles you may see in each.
 
-- CLI: `media movies collections list`
+- CLI: `lar movies collections list`
 - Kind: query
 - Scope: movies:read
 - Arguments: `{ paginationOpts: { numItems: number; cursor: string | null; endCursor?: string | null; id?: number; maximumRowsRead?: number; maximumBytesRead?: number } }`
@@ -27,7 +27,7 @@ List collections by name with the titles you may see in each.
 
 Show the collection a title's page shows and the titles you may see in it, or null when it is in none you may see.
 
-- CLI: `media movies collections of-title`
+- CLI: `lar movies collections of-title`
 - Kind: query
 - Scope: movies:read
 - Arguments: `{ titleId: Id<"titles"> }`
@@ -37,7 +37,7 @@ Show the collection a title's page shows and the titles you may see in it, or nu
 
 List a library's files by path with their quality, size, match, and whether they are missing.
 
-- CLI: `media movies files list`
+- CLI: `lar movies files list`
 - Kind: query
 - Scope: movies:edit
 - Arguments: `{ libraryId: Id<"libraries">; filter?: "all" | "missing" | "unmatched"; paginationOpts: { numItems: number; cursor: string | null; endCursor?: string | null; id?: number; maximumRowsRead?: number; maximumBytesRead?: number } }`
@@ -48,7 +48,7 @@ List a library's files by path with their quality, size, match, and whether they
 
 Count a library's missing files, since when the oldest is missing, and its unmatched titles.
 
-- CLI: `media movies files summary`
+- CLI: `lar movies files summary`
 - Kind: query
 - Scope: movies:edit
 - Arguments: `{ libraryId: Id<"libraries"> }`
@@ -58,7 +58,7 @@ Count a library's missing files, since when the oldest is missing, and its unmat
 
 List what to resume and which episodes come next, most recent first.
 
-- CLI: `media movies history continue-watching`
+- CLI: `lar movies history continue-watching`
 - Kind: query
 - Scope: movies:read
 - Arguments: none
@@ -68,7 +68,7 @@ List what to resume and which episodes come next, most recent first.
 
 List your watch history, most recently played first.
 
-- CLI: `media movies history list`
+- CLI: `lar movies history list`
 - Kind: query
 - Scope: movies:read
 - Arguments: `{ paginationOpts: { numItems: number; cursor: string | null; endCursor?: string | null; id?: number; maximumRowsRead?: number; maximumBytesRead?: number } }`
@@ -79,7 +79,7 @@ List your watch history, most recently played first.
 
 Mark a movie, an episode, or a whole show unwatched.
 
-- CLI: `media movies history mark-unwatched`
+- CLI: `lar movies history mark-unwatched`
 - Kind: mutation
 - Scope: movies:play
 - Arguments: `{ titleId: Id<"titles">; episodeId?: Id<"episodes"> }`
@@ -89,7 +89,7 @@ Mark a movie, an episode, or a whole show unwatched.
 
 Mark a movie, an episode, or a whole show watched.
 
-- CLI: `media movies history mark-watched`
+- CLI: `lar movies history mark-watched`
 - Kind: mutation
 - Scope: movies:play
 - Arguments: `{ titleId: Id<"titles">; episodeId?: Id<"episodes"> }`
@@ -99,7 +99,7 @@ Mark a movie, an episode, or a whole show watched.
 
 Stop a Jellyfin or Plex import, as an owner or an admin; what it already wrote stays.
 
-- CLI: `media movies imports cancel`
+- CLI: `lar movies imports cancel`
 - Kind: mutation
 - Scope: movies:edit
 - Arguments: `{ importId: Id<"imports">; attempt: number }`
@@ -109,7 +109,7 @@ Stop a Jellyfin or Plex import, as an owner or an admin; what it already wrote s
 
 Show one Jellyfin or Plex import, its job, and what it wrote.
 
-- CLI: `media movies imports get`
+- CLI: `lar movies imports get`
 - Kind: query
 - Scope: movies:edit
 - Arguments: `{ importId: Id<"imports"> }`
@@ -119,7 +119,7 @@ Show one Jellyfin or Plex import, its job, and what it wrote.
 
 List Jellyfin and Plex imports, newest first, with their phase and what they wrote.
 
-- CLI: `media movies imports list`
+- CLI: `lar movies imports list`
 - Kind: query
 - Scope: movies:edit
 - Arguments: `{ paginationOpts: { numItems: number; cursor: string | null; endCursor?: string | null; id?: number; maximumRowsRead?: number; maximumBytesRead?: number } }`
@@ -130,7 +130,7 @@ List Jellyfin and Plex imports, newest first, with their phase and what they wro
 
 Set or clear your edits to a title's name, sort name, year, overview, or rating.
 
-- CLI: `media movies metadata edit`
+- CLI: `lar movies metadata edit`
 - Kind: mutation
 - Scope: movies:edit
 - Arguments: `{ titleId: Id<"titles">; set: { name?: string; sortName?: string; year?: number; overview?: string; certification?: string; ageRating?: number }; clear?: Array<"name" | "sortName" | "year" | "overview" | "certification" | "ageRating"> }`
@@ -140,7 +140,7 @@ Set or clear your edits to a title's name, sort name, year, overview, or rating.
 
 Match a title to a TMDB entry, which rescans then keep.
 
-- CLI: `media movies metadata match`
+- CLI: `lar movies metadata match`
 - Kind: mutation
 - Scope: movies:edit
 - Arguments: `{ titleId: Id<"titles">; provider: "tmdb"; providerId: string }`
@@ -150,7 +150,7 @@ Match a title to a TMDB entry, which rescans then keep.
 
 Fetch a title's details again from its current match.
 
-- CLI: `media movies metadata refresh`
+- CLI: `lar movies metadata refresh`
 - Kind: mutation
 - Scope: movies:edit
 - Arguments: `{ titleId: Id<"titles"> }`
@@ -160,7 +160,7 @@ Fetch a title's details again from its current match.
 
 Add a title to your list.
 
-- CLI: `media movies my-list add`
+- CLI: `lar movies my-list add`
 - Kind: mutation
 - Scope: movies:play
 - Arguments: `{ titleId: Id<"titles"> }`
@@ -170,7 +170,7 @@ Add a title to your list.
 
 List your list, most recently added first.
 
-- CLI: `media movies my-list list`
+- CLI: `lar movies my-list list`
 - Kind: query
 - Scope: movies:read
 - Arguments: `{ paginationOpts: { numItems: number; cursor: string | null; endCursor?: string | null; id?: number; maximumRowsRead?: number; maximumBytesRead?: number } }`
@@ -181,7 +181,7 @@ List your list, most recently added first.
 
 Take a title off your list.
 
-- CLI: `media movies my-list remove`
+- CLI: `lar movies my-list remove`
 - Kind: mutation
 - Scope: movies:play
 - Arguments: `{ titleId: Id<"titles"> }`
@@ -191,7 +191,7 @@ Take a title off your list.
 
 Show a person and the titles you may see them in, newest first.
 
-- CLI: `media movies people get`
+- CLI: `lar movies people get`
 - Kind: query
 - Scope: movies:read
 - Arguments: `{ personId: Id<"people"> }`
@@ -201,7 +201,7 @@ Show a person and the titles you may see them in, newest first.
 
 Fetch a person's biography and dates when they are missing, at most every six hours.
 
-- CLI: `media movies people request-details`
+- CLI: `lar movies people request-details`
 - Kind: mutation
 - Scope: movies:read
 - Arguments: `{ personId: Id<"people"> }`
@@ -211,7 +211,7 @@ Fetch a person's biography and dates when they are missing, at most every six ho
 
 Search the cast and crew of the titles you may see by name.
 
-- CLI: `media movies people search`
+- CLI: `lar movies people search`
 - Kind: query
 - Scope: movies:read
 - Arguments: `{ query: string; limit?: number }`
@@ -221,7 +221,7 @@ Search the cast and crew of the titles you may see by name.
 
 Save your position in a file you started, marking it watched at the end.
 
-- CLI: `media movies play report`
+- CLI: `lar movies play report`
 - Kind: mutation
 - Scope: movies:play
 - Arguments: `{ fileId: Id<"mediaFiles">; positionMs: number; durationMs?: number; event: "tick" | "pause" | "resume" | "seek" | "ended"; playbackId: string; startedAt: number }`
@@ -231,7 +231,7 @@ Save your position in a file you started, marking it watched at the end.
 
 Save progress made while playing a download offline; newer progress elsewhere wins.
 
-- CLI: `media movies play report-offline`
+- CLI: `lar movies play report-offline`
 - Kind: mutation
 - Scope: movies:play
 - Arguments: `{ fileId: Id<"mediaFiles">; positionMs: number; durationMs: number; playedAt: number; sentAt: number }`
@@ -241,7 +241,7 @@ Save progress made while playing a download offline; newer progress elsewhere wi
 
 Start a movie or an episode: choose its file, resume your position, and get a stream ticket for this session.
 
-- CLI: `media movies play start`
+- CLI: `lar movies play start`
 - Kind: mutation
 - Scope: movies:play
 - Arguments: `{ titleId: Id<"titles">; episodeId?: Id<"episodes">; fileId?: Id<"mediaFiles">; capabilities?: { containers: Array<"mp4" | "mov" | "mkv" | "webm" | "avi" | "ts" | "other">; videoCodecs: Array<{ codec: string; profiles?: Array<string>; maxLevel?: number; maxBitDepth?: number; dynamicRanges?: Array<"sdr" | "hdr10" | "hlg" | "dolby-vision"> }>; audioCodecs: Array<{ codec: string; maxChannels?: number }>; maxWidth: number; maxHeight: number; hls: boolean; mse: boolean } }`
@@ -251,7 +251,7 @@ Start a movie or an episode: choose its file, resume your position, and get a st
 
 Page a playable show's episodes in one season; describe an episode to get its versions.
 
-- CLI: `media movies playback episodes`
+- CLI: `lar movies playback episodes`
 - Kind: query
 - Scope: movies:play
 - Arguments: `{ titleId: Id<"titles">; seasonNumber: number; paginationOpts: { numItems: number; cursor: string | null; endCursor?: string | null; id?: number; maximumRowsRead?: number; maximumBytesRead?: number } }`
@@ -262,7 +262,7 @@ Page a playable show's episodes in one season; describe an episode to get its ve
 
 Describe an item you may play, with only its permitted versions and ticketed artwork.
 
-- CLI: `media movies playback get`
+- CLI: `lar movies playback get`
 - Kind: query
 - Scope: movies:play
 - Arguments: `{ item: { type: "title"; id: Id<"titles"> } | { type: "episode"; id: Id<"episodes"> } | { type: "file"; id: Id<"mediaFiles"> } }`
@@ -272,7 +272,7 @@ Describe an item you may play, with only its permitted versions and ticketed art
 
 Page the seasons of a show you may play.
 
-- CLI: `media movies playback seasons`
+- CLI: `lar movies playback seasons`
 - Kind: query
 - Scope: movies:play
 - Arguments: `{ titleId: Id<"titles">; paginationOpts: { numItems: number; cursor: string | null; endCursor?: string | null; id?: number; maximumRowsRead?: number; maximumBytesRead?: number } }`
@@ -283,7 +283,7 @@ Page the seasons of a show you may play.
 
 Show an episode you can play with its show and your progress, as a group session names it.
 
-- CLI: `media movies titles episode`
+- CLI: `lar movies titles episode`
 - Kind: query
 - Scope: movies:play
 - Arguments: `{ episodeId: Id<"episodes"> }`
@@ -293,7 +293,7 @@ Show an episode you can play with its show and your progress, as a group session
 
 List a season's episodes in order with your progress and their credits; without a season, the one the show's page opens on.
 
-- CLI: `media movies titles episodes`
+- CLI: `lar movies titles episodes`
 - Kind: query
 - Scope: movies:read
 - Arguments: `{ titleId: Id<"titles">; seasonNumber?: number; paginationOpts: { numItems: number; cursor: string | null; endCursor?: string | null; id?: number; maximumRowsRead?: number; maximumBytesRead?: number } }`
@@ -304,7 +304,7 @@ List a season's episodes in order with your progress and their credits; without 
 
 List the genres of the titles you may see, most common first.
 
-- CLI: `media movies titles genres`
+- CLI: `lar movies titles genres`
 - Kind: query
 - Scope: movies:read
 - Arguments: `{ kind?: "movie" | "show" }`
@@ -314,7 +314,7 @@ List the genres of the titles you may see, most common first.
 
 Show a movie or show with its seasons, versions, cast and crew, and your progress and list.
 
-- CLI: `media movies titles get`
+- CLI: `lar movies titles get`
 - Kind: query
 - Scope: movies:read
 - Arguments: `{ titleId: Id<"titles"> }`
@@ -324,7 +324,7 @@ Show a movie or show with its seasons, versions, cast and crew, and your progres
 
 Show your home rows: a featured title, continue watching, your list, and the newest movies and shows.
 
-- CLI: `media movies titles home`
+- CLI: `lar movies titles home`
 - Kind: query
 - Scope: movies:read
 - Arguments: none
@@ -334,7 +334,7 @@ Show your home rows: a featured title, continue watching, your list, and the new
 
 List the movies and shows you may see, a library at a time, by name unless sorted otherwise.
 
-- CLI: `media movies titles list`
+- CLI: `lar movies titles list`
 - Kind: query
 - Scope: movies:read
 - Arguments: `{ paginationOpts: { numItems: number; cursor: string | null; endCursor?: string | null; id?: number; maximumRowsRead?: number; maximumBytesRead?: number }; libraryId?: Id<"libraries">; kind?: "movie" | "show"; sort?: "name" | "added" | "year"; genre?: string; yearFrom?: number; yearTo?: number; studio?: string; minRating?: number }`
@@ -345,7 +345,7 @@ List the movies and shows you may see, a library at a time, by name unless sorte
 
 Show the episode after this one, specials last, or null after the last.
 
-- CLI: `media movies titles next-episode`
+- CLI: `lar movies titles next-episode`
 - Kind: query
 - Scope: movies:read
 - Arguments: `{ episodeId: Id<"episodes"> }`
@@ -355,7 +355,7 @@ Show the episode after this one, specials last, or null after the last.
 
 Search the titles you may see by name.
 
-- CLI: `media movies titles search`
+- CLI: `lar movies titles search`
 - Kind: query
 - Scope: movies:read
 - Arguments: `{ query: string; limit?: number }`
@@ -365,7 +365,7 @@ Search the titles you may see by name.
 
 Show titles like this one that you may see.
 
-- CLI: `media movies titles similar`
+- CLI: `lar movies titles similar`
 - Kind: query
 - Scope: movies:read
 - Arguments: `{ titleId: Id<"titles">; limit?: number }`
@@ -375,7 +375,7 @@ Show titles like this one that you may see.
 
 List the versions on disk of a movie or an episode, best quality first; for a show without an episode, the one its Play button starts.
 
-- CLI: `media movies titles versions`
+- CLI: `lar movies titles versions`
 - Kind: query
 - Scope: movies:read
 - Arguments: `{ titleId: Id<"titles">; episodeId?: Id<"episodes"> }`

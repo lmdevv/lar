@@ -83,9 +83,9 @@ jobs:
       - run: scripts/check-history.sh apps packages scripts nix deploy .agents tools docs README.md AGENTS.md
       - run: scripts/check-path-case.sh
       - if: contains(fromJSON(steps.scope.outputs.workspaces), 'apps/cli')
-        run: pnpm --filter @lmdevv/media build:sea
+        run: pnpm --filter @lmdevv/lar build:sea
       - if: contains(fromJSON(steps.scope.outputs.workspaces), 'apps/cli')
-        run: test "$(apps/cli/dist/sea/media-linux-x64 --version)" = "$(scripts/check-version.sh)"
+        run: test "$(apps/cli/dist/sea/lar-linux-x64 --version)" = "$(scripts/check-version.sh)"
 
   unit:
     name: unit tests (${{ matrix.project }})
@@ -245,7 +245,7 @@ jobs:
           - suite: SDK and CLI
             run: |
               pnpm --filter @lar/sdk test:stack
-              pnpm --filter @lmdevv/media test:stack
+              pnpm --filter @lmdevv/lar test:stack
           - suite: media server
             media: true
             run: pnpm --filter @lar/server test:stack

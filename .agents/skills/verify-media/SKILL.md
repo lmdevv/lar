@@ -1,6 +1,6 @@
 ---
 name: verify-media
-description: Run disposable Lar stacks built from this checkout and from main, each Lar's all-in-one image (the real Compose install: the account client, the core's Convex backend with movies and music in it, the media service, the scanner, ffmpeg, and real video and audio, on one port) on one demo library, then drive the movies and music web apps in one Chromium, the `media` CLI as each seeded person, and the movies and music iOS apps on a Mac simulator to prove a change works the way a user sees it. Captures before/after screenshots and H.264 videos and publishes them to the PR description. Use to verify a web, CLI, backend, media, music, or iOS change end to end, to reproduce a user-facing bug, or to put visual evidence on a PR.
+description: Run disposable Lar stacks built from this checkout and from main, each Lar's all-in-one image (the real Compose install: the account client, the core's Convex backend with movies and music in it, the media service, the scanner, ffmpeg, and real video and audio, on one port) on one demo library, then drive the movies and music web apps in one Chromium, the `lar` CLI as each seeded person, and the movies and music iOS apps on a Mac simulator to prove a change works the way a user sees it. Captures before/after screenshots and H.264 videos and publishes them to the PR description. Use to verify a web, CLI, backend, media, music, or iOS change end to end, to reproduce a user-facing bug, or to put visual evidence on a PR.
 ---
 
 # Verify Lar
@@ -27,7 +27,7 @@ and after. On both sides everyone is a core user who signs in once at `/`; `/mov
 use that session, and the iOS apps sign in to the core with a username.
 
 You drive a side through three surfaces: a Chromium that stays open between commands and opens
-pages in either app, the built `media` CLI signed in as each seeded person, and the movies or
+pages in either app, the built `lar` CLI signed in as each seeded person, and the movies or
 music iOS app on a simulator on the Mac `darwin`. Run every command from the repo root. `S` is
 shorthand for the helper:
 
@@ -57,7 +57,7 @@ two runs on their own. Each side of a run owns these resources and nothing else:
 Never drive or touch anything not named `media-verify-*`. The owner runs a real Lar on this host:
 the `media-core-convex` container and the NixOS module's `media-server` and `media-proxy` units,
 which hold real data. The owner's shell may also export settings for their own servers, so never run
-`apps/cli/dist/media.js` directly: `$S cli` strips those and gives each person their own
+`apps/cli/dist/lar.js` directly: `$S cli` strips those and gives each person their own
 `XDG_CONFIG_HOME`. `scripts/dev-stack.sh` rewrites the `.env.local` files the owner's `pnpm dev`
 reads, so this skill never calls it. Compose sees only the settings `up` writes, never a `deploy/compose/.env`
 or the caller's environment.
@@ -132,7 +132,7 @@ $S up --side before    # the before side: pull ghcr.io/lmdevv/media:main
    `/media/library/Movies` and the `Shows` library at `/media/library/Shows` from its Admin,
    Libraries, each of kind Movies, and with music the `Music` library at `/media/library/Music`,
    of kind Music. Each queues its first scan.
-5. It signs Lucía's CLI in with her password (`media auth login --username lucia`) and waits
+5. It signs Lucía's CLI in with her password (`lar auth login --username lucia`) and waits
    until the movies libraries are really done: every library scanned and no scan, metadata, or
    scrub-thumbnail job pending or running. The wait reads the media service's `CoreJobs.claimed`
    and `CoreJobs.job_ended` log records (`core-seed.mjs wait`); afterwards
@@ -234,7 +234,7 @@ personal or unlicensed.
 - **Music.** Setup adds a `Music` library over `/media/library/Music` from the account client's
   Admin, Libraries, and `music-core-seed.mjs` shares it with Mateo (manages) and everyone on the
   server (view), so everyone plays it, then makes these playlists, sharing, and likes through each
-  person's media CLI. The kid's restrictions hide explicit songs.
+  person's Lar CLI. The kid's restrictions hide explicit songs.
   - Lucía's `Sunday morning` (4 songs) is shared with Mateo as a collaborator, and with Aiko and
     Sam as viewers.
   - Lucía's `Deep focus` (4 songs) and Aiko's `Waltzes` (2 songs) are private.
@@ -363,9 +363,9 @@ from the tree.
 
 ### CLI
 
-`$S cli [--side S] [--as mateo|aiko|sam|kids] -- <args>` runs `apps/cli/dist/media.js` against the
+`$S cli [--side S] [--as mateo|aiko|sam|kids] -- <args>` runs `apps/cli/dist/lar.js` against the
 side as Lucía, or as a seeded person, each signed in with their password and their own config. `up`
-builds it from this checkout for the after side. Each signed in to the core with `media auth login
+builds it from this checkout for the after side. Each signed in to the core with `lar auth login
 --username <user>`. The commands are `movies titles list`, `movies titles search --query Q`,
 `movies play start --title-id ID`, `movies my-list list`, `movies history continue-watching`,
 `auth sessions current`, and for admins `admin users list`, and `movies stream <title>` to get a
@@ -383,7 +383,7 @@ After `up --no-setup` and the owner step, the same command without `--as` signs 
 A CLI session is on no device, so `auth downloads` and the settings a device keeps refuse it until
 `auth registry enroll <name>` registers it as one; do that on a config of its own.
 
-Music is the media CLI's `music` group: `$S cli --as aiko -- music albums list`. `cli` needs no
+Music is the Lar CLI's `music` group: `$S cli --as aiko -- music albums list`. `cli` needs no
 `--app`, and refuses `--app music` with that hint.
 
 The CLI is built from this checkout, so on the before side it talks to main's server: a command

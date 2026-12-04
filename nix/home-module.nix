@@ -1,12 +1,12 @@
-# Home Manager module for the `media` CLI, on Linux or macOS:
+# Home Manager module for the `lar` CLI, on Linux or macOS:
 #
-#   programs.media = {
+#   programs.lar = {
 #     enable = true;
 #     convexUrl = "http://nas.tailnet.ts.net:3210";
 #     mediaUrl = "http://nas.tailnet.ts.net:8080";
 #   };
 #
-# You still run `media auth login` once (or set MEDIA_CORE_API_KEY), so no key enters the Nix store.
+# You still run `lar auth login` once (or set MEDIA_CORE_API_KEY), so no key enters the Nix store.
 {
   config,
   lib,
@@ -14,12 +14,12 @@
   ...
 }:
 let
-  cfg = config.programs.media;
+  cfg = config.programs.lar;
 
   shared = import ./cli-options.nix { inherit lib pkgs; };
 in
 {
-  options.programs.media = shared.options;
+  options.programs.lar = shared.options;
 
   config = lib.mkIf cfg.enable {
     home.packages = [ cfg.package ];

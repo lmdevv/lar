@@ -243,8 +243,8 @@ describe("CLI placement", () => {
         declared("core.people.users.remove", "admin"),
       ]),
     ).toEqual([
-      "core.accounts.users.remove: refused, its CLI path `media admin users remove` is also core.people.users.remove's (rename a module or function)",
-      "core.people.users.remove: refused, its CLI path `media admin users remove` is also core.accounts.users.remove's (rename a module or function)",
+      "core.accounts.users.remove: refused, its CLI path `lar admin users remove` is also core.people.users.remove's (rename a module or function)",
+      "core.people.users.remove: refused, its CLI path `lar admin users remove` is also core.accounts.users.remove's (rename a module or function)",
     ]);
   });
 

@@ -24,7 +24,7 @@
 # startup also creates the media service's service principal on the core and issues its key,
 # which later startups reuse from a root-only file. No secret enters the Nix store.
 #
-# The host also gets the `media` CLI, pointed at this server (programs.media, in cli-module.nix).
+# The host also gets the `lar` CLI, pointed at this server (programs.lar, in cli-module.nix).
 {
   config,
   lib,
@@ -854,7 +854,7 @@ in
       default = "info";
       description = ''
         Least severe level the media service logs, to the journal and to its retained log files
-        under `dataDir/media/logs`, which `media logs` reads.
+        under `dataDir/media/logs`, which `lar logs` reads.
       '';
     };
 
@@ -1021,7 +1021,7 @@ in
       }
     ];
 
-    programs.media = {
+    programs.lar = {
       enable = lib.mkDefault true;
       convexUrl = lib.mkDefault "${publicUrl}/convex";
       mediaUrl = lib.mkDefault cfg.publicUrl;

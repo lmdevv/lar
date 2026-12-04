@@ -46,7 +46,7 @@ RUN VITE_PLATFORM_URL=__MEDIA_CONVEX_URL__ pnpm --config.verify-deps-before-run=
  && VITE_PLATFORM_URL=__MEDIA_CONVEX_URL__ pnpm --config.verify-deps-before-run=false --filter @lar/web-music build \
  && VITE_PLATFORM_URL=__MEDIA_CONVEX_URL__ pnpm --config.verify-deps-before-run=false --filter @lar/web-account build \
  && pnpm --config.verify-deps-before-run=false --filter @lar/server build \
- && pnpm --config.verify-deps-before-run=false --filter @lmdevv/media build
+ && pnpm --config.verify-deps-before-run=false --filter @lmdevv/lar build
 # The core's tsconfig extends the shared config, which `convex deploy` reads. Its configure script
 # imports TypeScript from a workspace package, which Node does not strip inside node_modules, so it
 # ships bundled.
@@ -65,7 +65,7 @@ RUN pnpm --config.allow-unused-patches=true --filter @lar/platform deploy --prod
  && cp -r apps/web/movies/dist /out/web \
  && cp -r apps/web/music/dist /out/music \
  && cp -r apps/web/account/dist /out/account \
- && install -D -m 644 apps/cli/dist/media.js /out/cli/media.mjs \
+ && install -D -m 644 apps/cli/dist/lar.js /out/cli/lar.mjs \
  && install -m 644 apps/cli/dist/THIRD_PARTY_LICENSES.md /out/cli/
 
 FROM ${NODE_IMAGE}
@@ -137,7 +137,7 @@ COPY --from=build /out/web /app/web
 COPY --from=build /out/music /app/music
 COPY --from=build /out/account /app/account
 COPY --from=build /out/cli /app/cli
-COPY deploy/image/media-cli.sh /usr/local/bin/media
+COPY deploy/image/lar-cli.sh /usr/local/bin/lar
 COPY deploy/image/rootfs/ /
 
 ENV NODE_ENV=production \

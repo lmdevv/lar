@@ -558,7 +558,7 @@ Old music let anyone who could share list the other people on the server by name
 collaborators. The core listed users to admins alone (`core.accounts.users.list`), which took
 that away from members in the music client (D62 makes it parity, not a feature).
 
-- `core.accounts.directory.list` (`media auth directory list`, scope `signed-in`) returns each
+- `core.accounts.directory.list` (`lar auth directory list`, scope `signed-in`) returns each
   other person in the household with their id, the name they go by (display name, else username),
   and their role, by username, a page at a time over `by_kind_username_key` with Convex's exact
   cursor. That is what old music's directory gave: no emails, restrictions, or guests a link let

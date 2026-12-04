@@ -8,7 +8,7 @@
       default = pkgs.callPackage ./cli.nix { };
       defaultText = lib.literalExpression "pkgs.callPackage ./cli.nix { }";
       description = ''
-        The `media` CLI package, built with your nixpkgs. On a nixpkgs too old to build it, use
+        The `lar` CLI package, built with your nixpkgs. On a nixpkgs too old to build it, use
         the flake's own: `media.packages.''${pkgs.stdenv.hostPlatform.system}.cli`.
       '';
     };
@@ -18,7 +18,7 @@
       default = null;
       example = "http://nas.tailnet.ts.net:3210";
       description = ''
-        The server's core URL, set as `MEDIA_CORE_URL`, so `media auth login` needs no
+        The server's core URL, set as `MEDIA_CORE_URL`, so `lar auth login` needs no
         `--server`. A profile saved for another server stays unused while it is set.
       '';
     };

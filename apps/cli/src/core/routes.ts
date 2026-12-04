@@ -60,7 +60,7 @@ export const resolveCore = (
   );
 };
 
-/** The generated command named `name`, for `media call`. */
+/** The generated command named `name`, for `lar call`. */
 export const coreCommandNamed = (name: string): Option.Option<CoreCommand> =>
   Option.fromNullishOr(generatedCommands.find((command) => command.name === name));
 
@@ -85,20 +85,20 @@ const inGroup = (group: CoreGroup): ReadonlyArray<CoreEntry> =>
 const groupSummary = (group: CoreGroup): string =>
   inGroup(group).length === 0 ? `${SUMMARIES[group]}. ${EMPTY[group]}` : SUMMARIES[group];
 
-/** The Groups section of `media --help`. */
+/** The Groups section of `lar --help`. */
 export const groupsHelp = (): ReadonlyArray<string> => [
-  "Groups (media <group> --help lists a group)",
+  "Groups (lar <group> --help lists a group)",
   ...pad(coreGroups.map((group) => [group, groupSummary(group)] as const)),
 ];
 
 const helpRow = (entry: CoreEntry): readonly [string, string] =>
   CoreEntry.$match(entry, {
-    HandWritten: ({ command }) => [`media ${shortcutSynopsis(command)}`, command.summary] as const,
-    Generated: ({ command }) => [`media ${command.path}`, command.summary] as const,
+    HandWritten: ({ command }) => [`lar ${shortcutSynopsis(command)}`, command.summary] as const,
+    Generated: ({ command }) => [`lar ${command.path}`, command.summary] as const,
   });
 
 /**
- * `media admin --help`, or `media admin users --help` for the commands under those words. Empty
+ * `lar admin --help`, or `lar admin users --help` for the commands under those words. Empty
  * when no command starts with them.
  */
 export const prefixHelp = (words: ReadonlyArray<string>): Option.Option<string> => {
@@ -108,31 +108,31 @@ export const prefixHelp = (words: ReadonlyArray<string>): Option.Option<string> 
   const entries = coreEntries.filter((entry) => `${pathOf(entry)} `.startsWith(`${prefix} `));
 
   if (group !== undefined && isCoreGroup(group) && entries.length === 0 && words.length === 1) {
-    return Option.some(`media ${group}. ${groupSummary(group)}.`);
+    return Option.some(`lar ${group}. ${groupSummary(group)}.`);
   }
 
   return entries.length === 0
     ? Option.none()
     : Option.some(
         [
-          `Usage: media ${prefix} <command> [flags]`,
+          `Usage: lar ${prefix} <command> [flags]`,
           "",
           ...pad(entries.map(helpRow)),
           "",
-          `Run media ${prefix} <command> --help for its flags.`,
+          `Run lar ${prefix} <command> --help for its flags.`,
         ].join("\n"),
       );
 };
 
-/** The core commands' `media commands` entries. */
+/** The core commands' `lar commands` entries. */
 export const coreCatalog = (): ReadonlyArray<CoreCatalogEntry> =>
   coreEntries.map((entry) =>
     CoreEntry.$match(entry, {
       Generated: ({ command }) => catalogEntry(command),
       HandWritten: ({ command }): CoreCatalogEntry => ({
         name: command.path,
-        command: `media ${command.path}`,
-        synopsis: `media ${shortcutSynopsis(command)}`,
+        command: `lar ${command.path}`,
+        synopsis: `lar ${shortcutSynopsis(command)}`,
         group: command.group,
         kind: "shortcut",
         scope: "varies",

@@ -143,7 +143,7 @@ export const describeFrame = (resolve, frame) => {
     : `${at} → ${found.file}:${String(found.line)}:${String(found.column)}${found.name === null ? "" : ` (${found.name})`}`;
 };
 
-/** Each `Client.error` record in `text` (`media logs --json`) with its frames resolved. */
+/** Each `Client.error` record in `text` (`lar logs --json`) with its frames resolved. */
 export const describeRecords = (resolve, text) =>
   text
     .split("\n")

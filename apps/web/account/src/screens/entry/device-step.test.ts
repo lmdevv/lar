@@ -8,7 +8,7 @@ const me = { username: "kim", scopes: ["account", "movies:read"] };
 
 const found = (state: CodeLookup["state"]): DeviceInputs["lookup"] => ({
   status: "success",
-  data: { clientName: "media CLI", state },
+  data: { clientName: "Lar CLI", state },
 });
 
 const inputs = (overrides: Partial<DeviceInputs>): DeviceInputs => ({
@@ -40,7 +40,7 @@ describe("deviceStep", () => {
     expect(deviceStep(inputs({}))).toEqual({
       kind: "decide",
       device: {
-        clientName: "media CLI",
+        clientName: "Lar CLI",
         userCode: "HDKR-BGTL",
         username: "kim",
         scopes: me.scopes,
@@ -93,15 +93,15 @@ describe("deviceStep", () => {
       deviceStep(
         inputs({
           lookup: found("redeemed"),
-          decision: { kind: "approved", clientName: "media CLI" },
+          decision: { kind: "approved", clientName: "Lar CLI" },
         }),
       ),
-    ).toEqual({ kind: "approved", clientName: "media CLI", username: "kim" });
+    ).toEqual({ kind: "approved", clientName: "Lar CLI", username: "kim" });
     expect(
       deviceStep(
-        inputs({ lookup: found("denied"), decision: { kind: "denied", clientName: "media CLI" } }),
+        inputs({ lookup: found("denied"), decision: { kind: "denied", clientName: "Lar CLI" } }),
       ),
-    ).toEqual({ kind: "denied", clientName: "media CLI" });
+    ).toEqual({ kind: "denied", clientName: "Lar CLI" });
   });
 
   it("offers a retry when the lookup fails otherwise", () => {

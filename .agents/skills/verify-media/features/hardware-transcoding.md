@@ -75,10 +75,10 @@ the evidence of where it ran.
 
 - The web and iOS players: play a title the device can't play as it is. The web player's `Stream
   info` names the mode (`Transcode`) and where each stage ran (`Stages`).
-- Terminal: `media movies stream <title> [--version N] [--max-height N] [--burn-subtitle e3]` prints
+- Terminal: `lar movies stream <title> [--version N] [--max-height N] [--burn-subtitle e3]` prints
   the negotiated mode, the stages (`stages: Decode · QSV, Subtitle · CPU → QSV, Encode · QSV`), the
   subtitle tracks with the one burned in marked, and any change of the chain.
-  `media admin server status` prints the ffmpeg build, the devices, and every capability with its
+  `lar admin server status` prints the ffmpeg build, the devices, and every capability with its
   status, evidence, and quarantine.
 - The owner: `HARDWARE_ACCELERATION` (`auto`, `none`, `qsv`, `vaapi`) with
   `deploy/compose/compose.qsv.yaml` or `compose.vaapi.yaml`, which pass `/dev/dri` through, or the
@@ -143,7 +143,7 @@ Preconditions:
   appended. AV1 needs a Mac that decodes it (M3 or later, A17 Pro or later on iPhone); the M4 here
   does. Put its lines beside the grid's in the PR.
 - **Play an HDR stream in AVPlayer.** `$S apple-check --playlist URL` takes a playlist URL the side
-  answered (`media movies stream <title> --client hdr --max-height 1080`, or a negotiation's
+  answered (`lar movies stream <title> --client hdr --max-height 1080`, or a negotiation's
   `url`), forwards the side's port to the Mac, and has AVPlayer play it there for 6 s, muted:
   `variant range=pq codecs=hvc1` is the range AVPlayer read from the multivariant playlist, and
   `played status=ready size=1280x720 frames=144 transfer=SMPTE_ST_2084_PQ primaries=ITU_R_2020

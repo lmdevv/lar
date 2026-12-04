@@ -243,7 +243,7 @@ Old movies' Convex project, its SDK client, and its command registry were delete
   range: high)`) and the Media Capabilities API, asked with its HDR fields, plays HEVC Main 10 in
   it, and its first negotiation waits up to a second for those answers; the iOS app lists HDR10 and HLG when AVFoundation's `eligibleForHDRPlayback` is true as the
   player opens; Cast lists none, as Google's default receiver reports nothing of its television;
-  `media movies stream --client` drives each case. Downloads stay SDR.
+  `lar movies stream --client` drives each case. Downloads stay SDR.
 - Deinterlacing: a copied stream (direct play, remux, audio-only conversion) is never
   deinterlaced; being interlaced is no reason to encode a file the client plays. A stream that is
   encoded is deinterlaced right after it is decoded when its probe says it holds fields: a field
@@ -362,7 +362,7 @@ Old movies' Convex project, its SDK client, and its command registry were delete
   the picture is downloaded for it and uploaded again: drawing on a transparent canvas for the
   GPU's overlay renders translucent colours wrong under both ffmpeg builds, and on an Arc A380 it
   was slower (1080p through Quick Sync, 144 frames a second against 212). The CLI asks for it
-  (`media movies stream --burn-subtitle`); the web and iOS apps' subtitle menus do not offer it.
+  (`lar movies stream --burn-subtitle`); the web and iOS apps' subtitle menus do not offer it.
 - A client may send a quality cap (`maxHeight`, `maxBitrate` in bits per second). A source above
   it is encoded down to the cap; one within it plays as before, and so does one the host cannot
   encode (HDR without tone mapping), rather than not at all.

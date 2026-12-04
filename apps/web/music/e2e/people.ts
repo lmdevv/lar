@@ -64,7 +64,7 @@ export const reachableStack = async (): Promise<StackEnv | null> => {
   }
 };
 
-/** Creates a person with the core's admin key, as `media admin` does on the server host. */
+/** Creates a person with the core's admin key, as `lar admin` does on the server host. */
 export const createPerson = async (
   stack: StackEnv,
   label: string,

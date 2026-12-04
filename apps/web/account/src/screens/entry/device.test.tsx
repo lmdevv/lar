@@ -20,7 +20,7 @@ const page = (step: DeviceStep): string =>
   renderToStaticMarkup(<DeviceApprovalView step={step} actions={actions} />);
 
 const device = {
-  clientName: "media CLI",
+  clientName: "Lar CLI",
   userCode: "HDKR-BGTL",
   username: "kim",
   scopes: ["account", "movies:read"],
@@ -58,7 +58,7 @@ describe("DeviceApprovalView", () => {
   it("shows the device, the person, and what it can do, with Approve and Deny", () => {
     const html = page({ kind: "decide", device, answer: { kind: "idle" } });
 
-    expect(html).toContain("media CLI wants to sign in as kim.");
+    expect(html).toContain("Lar CLI wants to sign in as kim.");
     expect(html).toContain("HDKR-BGTL");
     expect(html).toContain("account · movies:read");
     expect(isDisabled(html, "Approve")).toBe(false);
@@ -83,14 +83,14 @@ describe("DeviceApprovalView", () => {
   });
 
   it("confirms an approval", () => {
-    const html = page({ kind: "approved", clientName: "media CLI", username: "kim" });
+    const html = page({ kind: "approved", clientName: "Lar CLI", username: "kim" });
 
-    expect(html).toContain("media CLI is signed in.");
+    expect(html).toContain("Lar CLI is signed in.");
     expect(html).toContain("It signed in as kim.");
   });
 
   it("confirms a denial", () => {
-    expect(page({ kind: "denied", clientName: "media CLI" })).toContain("media CLI was denied.");
+    expect(page({ kind: "denied", clientName: "Lar CLI" })).toContain("Lar CLI was denied.");
   });
 
   it("offers a retry when the code could not be checked", () => {

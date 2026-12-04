@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 // Seeds music's demo data on the core, after core-seed.mjs made the people and signed each one's
-// media CLI in: the Music library's grants, then the playlists, sharing, and likes, each person
+// Lar CLI in: the Music library's grants, then the playlists, sharing, and likes, each person
 // through their own CLI. Fails when anyone sees other albums than the demo data.
 //
-//   music-core-seed.mjs --state <side dir> --cli <media.js>
+//   music-core-seed.mjs --state <side dir> --cli <lar.js>
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
@@ -71,7 +71,7 @@ function main() {
   const media = (handle, ...args) => {
     const result = run(handle, args);
     if (result.status !== 0) {
-      throw new Error(`${handle}: media ${args.join(" ")} exited ${result.status}: ${result.stderr.trim()}`);
+      throw new Error(`${handle}: lar ${args.join(" ")} exited ${result.status}: ${result.stderr.trim()}`);
     }
     return JSON.parse(result.stdout || "null");
   };

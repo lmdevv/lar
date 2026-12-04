@@ -676,10 +676,10 @@ esac
     assert.doesNotMatch(docker, /^compose /m, "no stack started");
   });
 
-  test("sends a music CLI call to the media CLI's music group", () => {
+  test("sends a music CLI call to the Lar CLI's music group", () => {
     const result = withSide("write_state music_core 1; cmd_cli --side after --app music -- albums list");
     assert.equal(result.status, 1);
-    assert.match(result.stderr, /cli runs the media CLI for both products: run `cli -- music …` for music/);
+    assert.match(result.stderr, /cli runs the Lar CLI for both products: run `cli -- music …` for music/);
     const movies = withSide("cmd_cli --side after --app movies -- movies titles list");
     assert.equal(movies.status, 1);
     assert.match(movies.stderr, /no CLI session on the after side/);

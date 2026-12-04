@@ -56,7 +56,7 @@ jobs:
           done
 
   npm:
-    name: publish @lmdevv/media to npm
+    name: publish @lmdevv/lar to npm
     # A published version can never be replaced, so it waits until every binary builds and runs
     # and the image is out.
     needs: [binaries, image]
@@ -78,21 +78,21 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
           package-manager-cache: false
           registry-url: https://registry.npmjs.org
-      - run: pnpm install --frozen-lockfile --ignore-scripts --filter @lmdevv/media...
+      - run: pnpm install --frozen-lockfile --ignore-scripts --filter @lmdevv/lar...
       # pnpm packs (building the bundle and resolving workspace versions); npm publishes, since its
       # trusted publishing is the documented one. A backport publishes under release-X.Y and a
       # pre-release under next, so neither moves latest.
       - name: Publish unless npm has this version
         run: |
           version="$(scripts/check-version.sh)"
-          if [ "$(npm view "@lmdevv/media@$version" version 2>/dev/null)" = "$version" ]; then
-            echo "@lmdevv/media@$version is already on npm" | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ "$(npm view "@lmdevv/lar@$version" version 2>/dev/null)" = "$version" ]; then
+            echo "@lmdevv/lar@$version is already on npm" | tee -a "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
           dist_tag="$(scripts/release-channel.sh "$version")"
-          pnpm --filter @lmdevv/media pack --pack-destination "$RUNNER_TEMP"
-          npm publish "$RUNNER_TEMP/lmdevv-media-$version.tgz" --provenance --access public --tag "$dist_tag"
-          echo "Published @lmdevv/media@$version under $dist_tag" | tee -a "$GITHUB_STEP_SUMMARY"
+          pnpm --filter @lmdevv/lar pack --pack-destination "$RUNNER_TEMP"
+          npm publish "$RUNNER_TEMP/lmdevv-lar-$version.tgz" --provenance --access public --tag "$dist_tag"
+          echo "Published @lmdevv/lar@$version under $dist_tag" | tee -a "$GITHUB_STEP_SUMMARY"
 
   binaries:
     name: binary (${{ matrix.target }})
@@ -108,7 +108,7 @@ jobs:
             runner: macos-15
     runs-on: ${{ matrix.runner }}
     env:
-      BINARY: apps/cli/dist/sea/media-${{ matrix.target }}
+      BINARY: apps/cli/dist/sea/lar-${{ matrix.target }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -118,15 +118,15 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
           package-manager-cache: false
-      - run: pnpm install --frozen-lockfile --filter @lmdevv/media...
-      - run: pnpm --filter @lmdevv/media build:sea
+      - run: pnpm install --frozen-lockfile --filter @lmdevv/lar...
+      - run: pnpm --filter @lmdevv/lar build:sea
       - name: The binary runs and reports the tag's version
         run: |
           [ "v$("$BINARY" --version)" = "$GITHUB_REF_NAME" ]
-          "$BINARY" --help | grep -q "Usage: media"
+          "$BINARY" --help | grep -q "Usage: lar"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: media-${{ matrix.target }}
+          name: lar-${{ matrix.target }}
           path: ${{ env.BINARY }}
           if-no-files-found: error
       - if: matrix.target == 'linux-x64'
@@ -155,7 +155,7 @@ jobs:
       - name: License and checksums
         run: |
           cp LICENSE "$RUNNER_TEMP/dist/LICENSE"
-          cd "$RUNNER_TEMP/dist" && sha256sum media-* | tee SHA256SUMS
+          cd "$RUNNER_TEMP/dist" && sha256sum lar-* | tee SHA256SUMS
       - name: Create or update the release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -178,19 +178,19 @@ jobs:
           notes="$(cat <<EOF
           ## Install
 
-          - Server: the image \`ghcr.io/lmdevv/media:$version\` with this tag's \`deploy/compose\`, or the NixOS module from \`github:lmdevv/media/$GITHUB_REF_NAME\`. Both include the \`media\` CLI.
-          - CLI with Node 22 or newer: \`npm install -g @lmdevv/media@$version\`.
-          - CLI with Nix: \`nix run github:lmdevv/media/$GITHUB_REF_NAME -- --help\`, or \`programs.media\` from \`nixosModules.cli\` or \`homeManagerModules.media\`.
-          - CLI without Node: the \`media-<os>-<arch>\` binary below. Download it with \`curl\`, check it, and put it on your PATH (here Linux x64; use \`media-linux-arm64\` or \`media-darwin-arm64\` likewise):
+          - Server: the image \`ghcr.io/lmdevv/media:$version\` with this tag's \`deploy/compose\`, or the NixOS module from \`github:lmdevv/media/$GITHUB_REF_NAME\`. Both include the \`lar\` CLI.
+          - CLI with Node 22 or newer: \`npm install -g @lmdevv/lar@$version\`.
+          - CLI with Nix: \`nix run github:lmdevv/media/$GITHUB_REF_NAME -- --help\`, or \`programs.lar\` from \`nixosModules.cli\` or \`homeManagerModules.lar\`.
+          - CLI without Node: the \`lar-<os>-<arch>\` binary below. Download it with \`curl\`, check it, and put it on your PATH (here Linux x64; use \`lar-linux-arm64\` or \`lar-darwin-arm64\` likewise):
 
             \`\`\`sh
-            curl -fLO $download/media-linux-x64
+            curl -fLO $download/lar-linux-x64
             curl -fLO $download/SHA256SUMS
-            grep media-linux-x64 SHA256SUMS | sha256sum -c    # shasum -a 256 -c on macOS
-            mkdir -p ~/.local/bin && install -m 755 media-linux-x64 ~/.local/bin/media
+            grep lar-linux-x64 SHA256SUMS | sha256sum -c    # shasum -a 256 -c on macOS
+            mkdir -p ~/.local/bin && install -m 755 lar-linux-x64 ~/.local/bin/lar
             \`\`\`
 
-            The macOS binary is signed ad hoc, not notarized. macOS quarantines a binary downloaded in a browser, and Gatekeeper then refuses to run it; \`curl\` does not quarantine, or clear it with \`xattr -d com.apple.quarantine media-darwin-arm64\`.
+            The macOS binary is signed ad hoc, not notarized. macOS quarantines a binary downloaded in a browser, and Gatekeeper then refuses to run it; \`curl\` does not quarantine, or clear it with \`xattr -d com.apple.quarantine lar-darwin-arm64\`.
 
           Upgrading a server: [docs/operations.md](https://github.com/lmdevv/media/blob/$GITHUB_REF_NAME/docs/operations.md#upgrading).
           EOF

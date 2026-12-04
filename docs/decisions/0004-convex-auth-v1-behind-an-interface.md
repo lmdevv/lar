@@ -179,7 +179,7 @@ redeeming a reset link (ADR 0003). Each is a provider of its own in `convex/core
   commands create a key, approve a device, make a user, a link, a role change, or a handover, or
   change the caller's username or password. A device session is not refused. A password session
   approves it with a subset of its scopes, `core.auth.sessions.endAll` ends it, and the CLI signs
-  in with one to run `media admin`.
+  in with one to run `lar admin`.
 - **Users from the host.** `core/auth/password:createUser` moved to
   `core/accounts/host:createUser`, next to `core/accounts/host:resetPassword`.
 

@@ -251,7 +251,7 @@ function Reports({
 /**
  * Each GPU, one line per render node, with the APIs ffmpeg opened it through and its userspace
  * driver, then how many capabilities are verified and unsupported and which are quarantined now.
- * The full list is the CLI's (`media admin server status`).
+ * The full list is the CLI's (`lar admin server status`).
  */
 function Transcoder({
   transcoding,

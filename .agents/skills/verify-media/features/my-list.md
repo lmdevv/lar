@@ -11,16 +11,16 @@ they saved.
 - `list-page` shows My List at `/my-list` with a title count.
 - `continue-resume` shows a half-watched title with the time left and the share watched.
 - `continue-next` shows a show's next episode after the watched ones.
-- `continue-cli` reads the same rows with `media movies history continue-watching` and
-  `media movies my-list list`.
+- `continue-cli` reads the same rows with `lar movies history continue-watching` and
+  `lar movies my-list list`.
 
 ## How to get to it (user POV)
 
 - A title's page: `Add to My List`, which then reads `Remove from My List` (pressed).
 - `My List` in the `Sections` navigation, and Home's `My List` row with `See all`.
 - Home's `Continue watching for <username>` row.
-- Terminal: `media movies history continue-watching`, `media movies my-list list`,
-  `media movies my-list add --title-id <id>`.
+- Terminal: `lar movies history continue-watching`, `lar movies my-list list`,
+  `lar movies my-list add --title-id <id>`.
 
 ## Driving it with verify-media
 

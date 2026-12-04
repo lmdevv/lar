@@ -1,7 +1,7 @@
 # Diagnostics
 
 A person finds out why playback went the way it did. The player's `Stream info` panel says how the
-stream in front of them plays, and the `media` CLI reads the media service's retained log: `logs`
+stream in front of them plays, and the `lar` CLI reads the media service's retained log: `logs`
 for the records themselves, `diagnostics sessions` for the playback sessions the log mentions, and
 `diagnostics playback` for one session's timeline, with what the server did and what the player
 reported side by side.
@@ -24,8 +24,8 @@ reported side by side.
 ## How to get to it (user POV)
 
 - Movies web: the player's `Stream info` button in the top bar.
-- Terminal: `media diagnostics sessions`, `media diagnostics playback <session-id>`, and for
-  owners and admins `media logs`.
+- Terminal: `lar diagnostics sessions`, `lar diagnostics playback <session-id>`, and for
+  owners and admins `lar logs`.
 
 ## Driving it with verify-media
 
