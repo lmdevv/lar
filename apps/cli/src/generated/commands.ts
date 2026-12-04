@@ -2803,6 +2803,49 @@ export const generatedCommands = [
     method: (platform) => platform.core.server.status,
   }),
   coreCommand({
+    name: "core.server.updates.configure",
+    path: ["admin", "updates", "configure"],
+    kind: "mutation",
+    scope: "admin",
+    refusesKeys: false,
+    summary:
+      "Turn the server's daily check for a newer Lar release on or off; off also hides a release it found",
+    secrets: [],
+    paginated: false,
+    args: Schema.Struct({ enabled: Schema.Boolean }),
+    result: Schema.Null,
+    method: (platform) => platform.core.server.updates.configure,
+  }),
+  coreCommand({
+    name: "core.server.updates.status",
+    path: ["admin", "updates", "status"],
+    kind: "query",
+    scope: "admin",
+    refusesKeys: false,
+    summary:
+      "Show whether the server checks GitHub daily for a newer Lar release, the newer release it found, and how Lar is installed",
+    secrets: [],
+    paginated: false,
+    args: Schema.Struct({}),
+    result: Schema.Struct({
+      enabled: Schema.Boolean,
+      server: Schema.Union([
+        Schema.Null,
+        Schema.Struct({
+          allowed: Schema.Boolean,
+          install: Schema.Union([
+            Schema.Literal("docker"),
+            Schema.Literal("nixos"),
+            Schema.Literal("other"),
+          ]),
+          available: Schema.Union([Schema.Null, Schema.String]),
+          checkedAt: Schema.Union([Schema.Null, Schema.Finite]),
+        }),
+      ]),
+    }),
+    method: (platform) => platform.core.server.updates.status,
+  }),
+  coreCommand({
     name: "core.settings.get",
     path: ["auth", "settings", "get"],
     kind: "query",

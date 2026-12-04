@@ -6,9 +6,13 @@ import type { Paged } from "@lar-media/ui/lib/pages";
 /** A callback a view test never fires. */
 export const noop = (): void => undefined;
 
-/** A view's text as a person reads it: the markup without tags, entities decoded, spaces folded. */
+/**
+ * A view's text as a person reads it: the markup without tags, entities decoded, spaces folded. A
+ * `<wbr>` only allows a line break, so it adds no space.
+ */
 export const textOf = (node: ReactElement): string =>
   renderToStaticMarkup(node)
+    .replaceAll(/<wbr\/?>/gu, "")
     .replaceAll(/<[^>]+>/gu, " ")
     .replaceAll("&#x27;", "'")
     .replaceAll("&quot;", '"')

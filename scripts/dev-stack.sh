@@ -13,7 +13,8 @@
 # `up` creates the media service's service principal on the core and issues its key once, keeping
 # it in the state directory while the core's volume lives.
 #
-# `up` writes TMDB=off to the media service's .env.local so the stack suites stay offline.
+# `up` writes TMDB=off and LAR_UPDATE_CHECK=false to the media service's .env.local so the stack
+# suites stay offline.
 #
 # The stack name defaults to the worktree directory name; override with LAR_STACK. Ports derive
 # from the name so worktrees do not collide; override the base with LAR_PORT_BASE.
@@ -269,6 +270,7 @@ TRANSCODE_DIR=${transcode_dir}
 BACKUP_DIR=${backup_dir}
 LIBRARY_ROOTS=${library_roots}
 TMDB=off
+LAR_UPDATE_CHECK=false
 ENV
 )
 

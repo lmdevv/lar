@@ -1,6 +1,7 @@
 import { isAbsolute, resolve } from "node:path";
 
 import { guestOrigin } from "@lar-media/contracts/guest-address";
+import { Install } from "@lar-media/contracts/release";
 import { DEFAULT_TRICKPLAY_INTERVAL_SECONDS } from "@lar-media/contracts/trickplay";
 import {
   Config,
@@ -95,6 +96,13 @@ export interface Interface {
    * pointed at a stand-in.
    */
   readonly lrclibUrl: string;
+  /**
+   * Whether the server asks GitHub once a day for Lar's newest release (`LAR_UPDATE_CHECK`, on
+   * unless off). Admins can turn the check off as well.
+   */
+  readonly updateCheck: boolean;
+  /** How Lar was installed (`LAR_INSTALL`, which the image and the NixOS module set). */
+  readonly install: Install;
   readonly logs: LogSettings;
   /** The core's Convex URL. Without it the service runs standalone, with no accounts. */
   readonly convexUrl: Option.Option<string>;
@@ -221,6 +229,12 @@ export const layer: Layer.Layer<Service, Config.ConfigError> = Layer.effect(
       Config.withDefault(new URL("https://lrclib.net")),
     );
 
+    const updateCheck = yield* Config.Boolean("LAR_UPDATE_CHECK").pipe(Config.withDefault(true));
+
+    const install = yield* Config.schema(Install, "LAR_INSTALL").pipe(
+      Config.withDefault("other" as const),
+    );
+
     const logLevel = yield* Config.Literals(
       ["trace", "debug", "info", "warn", "error"],
       "LOG_LEVEL",
@@ -335,6 +349,8 @@ export const layer: Layer.Layer<Service, Config.ConfigError> = Layer.effect(
       omdbApiKey,
       otlpEndpoint: Option.map(otlpEndpoint, withoutTrailingSlash),
       lrclibUrl: withoutTrailingSlash(lrclibUrl),
+      updateCheck,
+      install,
       logs: {
         level: LOG_LEVELS[logLevel],
         directory: resolve(absolute(dataDir), "logs"),

@@ -120,6 +120,8 @@ describe("CLI placement", () => {
       "core.server.backups.run": "admin backups run",
       "core.server.info": "auth server info",
       "core.server.status": "admin server status",
+      "core.server.updates.configure": "admin updates configure",
+      "core.server.updates.status": "admin updates status",
       "core.settings.get": "auth settings get",
       "core.settings.set": "auth settings set",
       "core.together.add": "auth together add",

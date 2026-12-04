@@ -363,6 +363,35 @@ export const core = [
     args: {},
     result: v.object({ jobId: v.id("jobs") }),
   }),
+  query("core.server.updates.status", {
+    summary:
+      "Show whether the server checks GitHub daily for a newer Lar release, the newer release it found, and how Lar is installed",
+    scope: "admin",
+    args: {},
+    result: v.object({
+      enabled: v.boolean(),
+      /** Null until the media server first starts on the core. */
+      server: v.union(
+        v.null(),
+        v.object({
+          /** False while the server's `LAR_UPDATE_CHECK` is off. */
+          allowed: v.boolean(),
+          install: v.union(v.literal("docker"), v.literal("nixos"), v.literal("other")),
+          /** The newer release GitHub named; null unless the check is on and allowed. */
+          available: v.union(v.null(), v.string()),
+          /** When GitHub last answered; null before it first did. */
+          checkedAt: v.union(v.null(), v.number()),
+        }),
+      ),
+    }),
+  }),
+  mutation("core.server.updates.configure", {
+    summary:
+      "Turn the server's daily check for a newer Lar release on or off; off also hides a release it found",
+    scope: "admin",
+    args: { enabled: v.boolean() },
+    result: v.null(),
+  }),
 
   query("core.auth.sessions.current", {
     summary: "Show who is signed in, how, with which scopes, and on which device in what order",

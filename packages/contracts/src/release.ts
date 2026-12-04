@@ -92,3 +92,38 @@ export const updateFor = (app: Release, server: Release): Update =>
  */
 export const updateAfterUnreadable = (app: Release, server: Release): Update =>
   olderSide(app, server);
+
+/**
+ * How Lar was installed, from `LAR_INSTALL`: the image sets `docker`, the NixOS module `nixos`,
+ * and an install that sets neither is `other`.
+ */
+export const Install = Schema.Literals(["docker", "nixos", "other"]);
+
+/** How Lar was installed. */
+export type Install = typeof Install.Type;
+
+/** The setting that pins each kind of install to a release; none for `other`. */
+const PINS = {
+  docker: (release: string) => `LAR_IMAGE=ghcr.io/lmdevv/lar:${release}`,
+  nixos: (release: string) => `github:lmdevv/lar/v${release}`,
+  other: null,
+} as const satisfies { readonly [Kind in Install]: ((release: string) => string) | null };
+
+/** A newer release as the owner screens offer it. */
+export interface ReleaseNotice {
+  readonly release: string;
+  /** Its page on GitHub, with its notes. */
+  readonly notesUrl: string;
+  /** The upgrade steps in `docs/operations.md` at its tag. */
+  readonly stepsUrl: string;
+  /** The `LAR_IMAGE` or flake input that moves this install to it; none for `other`. */
+  readonly pin: string | null;
+}
+
+/** What the owner screens offer for `release` on an install of kind `install`. */
+export const releaseNotice = (release: string, install: Install): ReleaseNotice => ({
+  release,
+  notesUrl: `https://github.com/lmdevv/lar/releases/tag/v${release}`,
+  stepsUrl: `https://github.com/lmdevv/lar/blob/v${release}/docs/operations.md#upgrading`,
+  pin: PINS[install]?.(release) ?? null,
+});

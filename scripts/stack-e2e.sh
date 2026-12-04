@@ -52,6 +52,7 @@ export LAR_BASE_URL="http://127.0.0.1:${port}"
 # A second host for the same port, as Tailscale Funnel's name would be: the guest door (ADR 0007).
 export LAR_GUEST_URL="http://localhost:${port}"
 export TMDB=off
+export LAR_UPDATE_CHECK=false
 core_convex_url="${LAR_BASE_URL}/convex"
 # The owner the packaged-stack suite sets the core up with, and the image's CLI signs in as.
 owner_name=owner

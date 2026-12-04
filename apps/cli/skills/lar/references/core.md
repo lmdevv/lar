@@ -959,6 +959,26 @@ Show what the media server last reported: its version, streams, transcoding devi
 - Arguments: none
 - Result: `null | { version: string; activeStreams: number; runsAwaitingExit: number; startedAt: number; reportedAt: number; transcoding: { build: null | { version: string | null; kernel: string; checkedAt: number }; devices: Array<{ domain: string; node: string; opened: boolean; pci: string | null; kernelDriver: string | null; userDriver: string | null; checkedAt: number }>; capabilities: Array<{ key: string; domain: string; status: "unknown" | "verified" | "unsupported"; source: "listing" | "probe" | null; checkedAt: number | null; reason: string | null; quarantineEndsAt: number | "restart" | null }> } }`
 
+## `core.server.updates.configure`
+
+Turn the server's daily check for a newer Lar release on or off; off also hides a release it found.
+
+- CLI: `lar admin updates configure`
+- Kind: mutation
+- Scope: admin
+- Arguments: `{ enabled: boolean }`
+- Result: `null`
+
+## `core.server.updates.status`
+
+Show whether the server checks GitHub daily for a newer Lar release, the newer release it found, and how Lar is installed.
+
+- CLI: `lar admin updates status`
+- Kind: query
+- Scope: admin
+- Arguments: none
+- Result: `{ enabled: boolean; server: null | { allowed: boolean; install: "docker" | "nixos" | "other"; available: null | string; checkedAt: null | number } }`
+
 ## `core.settings.get`
 
 Show your settings: the ones that follow you to every device, and your own on this device.

@@ -23,6 +23,9 @@ const libraryDir = process.env["LAR_PACKAGED_LIBRARY"] ?? "/media/library";
 
 const restartCommand = (process.env["LAR_PACKAGED_RESTART"] ?? "").split(" ").filter(Boolean);
 
+/** How the install under test was made: the image by default, `nixos` for the NixOS module. */
+const install = process.env["LAR_PACKAGED_INSTALL"] ?? "docker";
+
 /** The owner the install is set up with; scripts/stack-e2e.sh signs its CLI in as them. */
 const OWNER = process.env["LAR_PACKAGED_OWNER"] ?? "owner";
 
@@ -242,6 +245,23 @@ describe.skipIf(!enabled)("the packaged install", { timeout: 180_000 }, () => {
 
     expect(session.username).toBe(OWNER);
     expect(session.role).toBe("owner");
+  });
+
+  it("records how it was installed, and that its settings turn the update check off", async () => {
+    const updates = await eventually(
+      "the media server records its update check",
+      async () => {
+        const status = await run(owner.core.server.updates.status());
+
+        return Option.fromNullishOr(status.server === null ? null : status);
+      },
+      60_000,
+    );
+
+    expect(updates).toEqual({
+      enabled: true,
+      server: { allowed: false, install, available: null, checkedAt: null },
+    });
   });
 
   it("serves the movies client, which reaches the core on the address that serves it", async () => {

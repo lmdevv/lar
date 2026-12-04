@@ -3,7 +3,7 @@ import { Skeleton } from "@lar-media/ui/components/skeleton";
 import { copyText } from "@lar-media/ui/lib/secure-context";
 import { cn } from "@lar-media/ui/lib/utils";
 import { CheckIcon, ChevronDownIcon, CopyIcon, TriangleAlertIcon } from "lucide-react";
-import { useId, useState } from "react";
+import { Fragment, useId, useState } from "react";
 import type { ReactNode } from "react";
 import { toast } from "sonner";
 
@@ -247,11 +247,30 @@ export function SelectField<Value extends string>({
 
 const COPIED_MS = 2000;
 
+/** `value` with a line break allowed after each `/`, `:`, and `=`, which copying leaves out. */
+const breakable = (value: string): ReactNode =>
+  value.split(/(?<=[/:=])/u).map((part, at) => (
+    <Fragment key={at}>
+      {part}
+      <wbr />
+    </Fragment>
+  ));
+
 /**
- * A one-line mono value with a Copy button at its end, for a link shown once. The value is
- * selectable so it can be copied by hand when the clipboard is unavailable.
+ * A mono value with a Copy button at its end, such as a link shown once. The value is selectable
+ * so it can be copied by hand when the clipboard is unavailable. It keeps to one line, cut off at
+ * the end, unless it `wraps`, which shows all of it on as many lines as it needs, breaking after a
+ * `/`, `:`, or `=` where it can.
  */
-export function CopyField({ value, label }: { readonly value: string; readonly label: string }) {
+export function CopyField({
+  value,
+  label,
+  wraps = false,
+}: {
+  readonly value: string;
+  readonly label: string;
+  readonly wraps?: boolean;
+}) {
   const [copiedAt, setCopiedAt] = useState<number | null>(null);
   const copied = copiedAt !== null;
 
@@ -272,12 +291,20 @@ export function CopyField({ value, label }: { readonly value: string; readonly l
   };
 
   return (
-    <div className="flex h-9 min-w-0 items-center gap-3 rounded-control border border-hairline bg-bg pr-0.5 pl-3.5">
+    <div
+      className={cn(
+        "flex min-w-0 items-center gap-3 rounded-control border border-hairline bg-bg pr-0.5 pl-3.5",
+        wraps ? "min-h-9 py-0.5" : "h-9",
+      )}
+    >
       <output
         aria-label={label}
-        className="min-w-0 flex-1 truncate font-mono text-label/label text-text select-all"
+        className={cn(
+          "min-w-0 flex-1 font-mono text-label/label text-text select-all",
+          wraps ? "wrap-anywhere" : "truncate",
+        )}
       >
-        {value}
+        {wraps ? breakable(value) : value}
       </output>
       <button
         type="button"

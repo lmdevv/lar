@@ -2,7 +2,8 @@
 
 - Status: Accepted, 2026-11-03. Amended 2026-11-12 with the first [media] release,
   2026-11-15 when `legacy/music` and its own settings were deleted, and 2026-12-04 with the
-  `LAR_` prefix and when every client began comparing its release with the server's.
+  `LAR_` prefix, when every client began comparing its release with the server's, and with the
+  update check.
 - Decisions: D32, D33, D55
 
 ## Context
@@ -127,3 +128,21 @@ which side to update. The checks only tell: no client keeps a fallback for an ol
   one the code checks: a patch that changes what an older app of its minor release reads breaks
   that app while the connect check stays silent. The unreadable line still names the older side
   then.
+
+## The update check (amended 2026-12-04)
+
+Owners learned of a new release only from GitHub, so installs fell behind (ADS-476). Once a day
+the media service now asks GitHub for Lar's latest release and records what it learned in the
+core. Admins read it with `core.server.updates.status`, and the account client and the iOS apps
+show a newer release with its notes, its upgrade steps, and the pin that moves the install to it:
+the `LAR_IMAGE` tag in the image and the flake input in the NixOS module, which each name in
+`LAR_INSTALL`.
+
+- **On by default.** Admins turn it off with `core.server.updates.configure`, and
+  `LAR_UPDATE_CHECK=false` turns it off for the install. Either hides a release found before.
+- **The media service asks, beside its status report.** Its HTTP client, which follows no
+  redirect, makes every internet call Lar makes, and Convex stays free of outgoing calls. It is
+  no job kind (ADR 0012): one request a day needs no queued row, lease, or cap.
+- **The core keeps when it asks next,** so a restart or a crash loop asks nothing extra. It asks
+  a day after an answer, six hours after no answer, at a rate limit's reset, and at once on
+  another release, which also forgets the release found before.

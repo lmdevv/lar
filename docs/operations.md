@@ -592,8 +592,15 @@ during a stream, first on the GPU without it and then in software.
   messages. Playback URLs carry tickets, so automatic HTTP spans for `/media/` are off as well,
   and so are spans for paths that start with `//`, which a span would read as a host. With OTLP
   on, the console and the retained log keep the same redacted lines.
-- Lar sends nothing anywhere else: no analytics, no update checks. The Convex backend runs
-  with its beacon disabled.
+- Lar sends no analytics. Once a day the media service asks GitHub for Lar's newest release
+  (`https://api.github.com/repos/lmdevv/lar/releases/latest`, sent as `User-Agent: Lar` with
+  nothing about the install), and admins see a newer one with its notes, its upgrade steps, and
+  the `LAR_IMAGE` or flake input that pins it on the account client's Server page and in the iOS
+  apps' server settings.
+  GitHub sees the install's address. An admin turns the check off with the switch on that page or
+  `lar admin updates configure --no-enabled`; `LAR_UPDATE_CHECK=false` in `.env`
+  (`services.lar.updateCheck.enable = false` on NixOS) turns it off for the install. The Convex
+  backend runs with its beacon disabled.
 
 ## Verifying an install
 

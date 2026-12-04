@@ -32,6 +32,7 @@ import * as ImportRoutes from "../migration/import-routes.ts";
 import * as EndedSessions from "../playback/ended-sessions.ts";
 import * as PlaybackReporter from "../playback/playback-reporter.ts";
 import * as StreamOwners from "../playback/stream-owners.ts";
+import { RELEASE } from "../release.ts";
 import * as CoreBackups from "./core-backups.ts";
 import * as CoreCallers from "./core-callers.ts";
 import * as CoreFiles from "./core-files.ts";
@@ -43,6 +44,7 @@ import * as CoreSession from "./core-session.ts";
 import * as CoreStatus from "./core-status.ts";
 import * as CoreTickets from "./core-tickets.ts";
 import * as CoreTrickplay from "./core-trickplay.ts";
+import * as CoreUpdates from "./core-updates.ts";
 
 /**
  * Where the core is (`CONVEX_URL`), the key it issued this server (`LAR_SERVICE_API_KEY`), and
@@ -128,8 +130,8 @@ const noSharedSink: Layer.Layer<LibrarySink.Service> = Layer.succeed(
 /**
  * The server on the core: signed in as its service principal, running the core's jobs, serving
  * bytes to core tickets, serving its own routes to people signed in to the core, asking the core
- * to rescan what changes on disk, reporting its status, and running the Jellyfin and Plex
- * importer's flow (`CoreImports`). The retained log (`RetainedLogs`) comes from outside, as the
+ * to rescan what changes on disk, reporting its status, checking daily for a newer Lar release,
+ * and running the Jellyfin and Plex importer's flow (`CoreImports`). The retained log (`RetainedLogs`) comes from outside, as the
  * process's logging builds it. The core keeps no playback sessions (ADR 0011), so the server only
  * logs a playback's mode reports (`PlaybackReporter.layerLog`).
  */
@@ -148,6 +150,12 @@ export const layer = (options: Options) =>
         CoreJobs.layer(jobs(options.serviceKey)),
         CoreTrickplay.sweepLayer,
         CoreStatus.layer,
+        CoreUpdates.layer({
+          release: RELEASE,
+          install: config.install,
+          allowed: config.updateCheck,
+          url: CoreUpdates.LATEST_RELEASE_URL,
+        }),
         CoreRescans.layer,
         Backups.layerSyncOnStart,
       ).pipe(

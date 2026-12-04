@@ -65,6 +65,9 @@ export type GuestVisit = RowOf<Core["guests"]["links"]["activity"]>;
 /** What the media server last reported about itself; null before it ever reported. */
 export type ServerStatus = Result<Core["server"]["status"]>;
 
+/** The admins' switch for the daily update check and what the media server found. */
+export type UpdatesStatus = Result<Core["server"]["updates"]["status"]>;
+
 /** A database backup. */
 export type Backup = RowOf<Core["server"]["backups"]["list"]>;
 

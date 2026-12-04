@@ -144,6 +144,7 @@ setting BACKUP_DIR /data/core/backups
 setting TRANSCODE_DIR /transcode
 setting WEB_DIST_DIR /app/web
 setting LIBRARY_ROOTS "${LIBRARY_ROOTS:-/media}"
+setting LAR_INSTALL docker
 optional_settings=(
   LAR_GUEST_URL
   BACKUP_RETENTION_DAYS
@@ -152,6 +153,7 @@ optional_settings=(
   OMDB_API_KEY
   OTEL_EXPORTER_OTLP_ENDPOINT
   LRCLIB_URL
+  LAR_UPDATE_CHECK
   HARDWARE_ACCELERATION
   QSV_DEVICE
   VAAPI_DEVICE

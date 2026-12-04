@@ -50,6 +50,7 @@ import {
   ScannedTitle,
   UpsertedFile,
 } from "./models/scan";
+import { Install } from "./release";
 import { TrickplayManifest } from "./trickplay";
 import { Bytes, EpochMillis } from "./units";
 
@@ -396,6 +397,34 @@ export const ServerReport = Schema.Struct({
 
 /** What the server reports about itself. */
 export interface ServerReport extends Schema.Schema.Type<typeof ServerReport> {}
+
+/**
+ * What the server last learned about Lar's releases, in one row only it writes: its release and
+ * install when it wrote the row, whether its settings allow the check (`LAR_UPDATE_CHECK`), the
+ * newer release GitHub named, when GitHub last answered, and when the server asks next.
+ */
+export const UpdateCheck = Schema.Struct({
+  release: Schema.String,
+  install: Install,
+  allowed: Schema.Boolean,
+  /** GitHub's latest release while it is newer than `release`; null otherwise. */
+  available: Schema.NullOr(Schema.String),
+  /** When GitHub last named its latest release, or said it has none; null before it first did. */
+  checkedAt: Schema.NullOr(EpochMillis),
+  nextAt: EpochMillis,
+});
+
+/** What the server last learned about Lar's releases. */
+export interface UpdateCheck extends Schema.Schema.Type<typeof UpdateCheck> {}
+
+/** The admins' switch for the update check, on until one turns it off, and the server's row. */
+export const UpdateCheckState = Schema.Struct({
+  enabled: Schema.Boolean,
+  row: Schema.NullOr(UpdateCheck),
+});
+
+/** The admins' switch for the update check and the server's row. */
+export interface UpdateCheckState extends Schema.Schema.Type<typeof UpdateCheckState> {}
 
 /** A page of an import's reads, from `cursor`. */
 const ImportPage = <Rows extends Schema.Struct.Fields>(rows: Rows) =>
@@ -797,6 +826,18 @@ export const serverFunctions = {
     name: "core.serverStatus.report",
     path: "core/serverStatus:report",
     args: ServerReport,
+    result: Schema.Null,
+  }),
+  updateCheckState: serverQuery({
+    name: "core.updateChecks.state",
+    path: "core/updateChecks:state",
+    args: Schema.Struct({}),
+    result: UpdateCheckState,
+  }),
+  recordUpdateCheck: serverMutation({
+    name: "core.updateChecks.record",
+    path: "core/updateChecks:record",
+    args: UpdateCheck,
     result: Schema.Null,
   }),
   importAllowed: serverQuery({

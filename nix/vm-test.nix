@@ -56,6 +56,7 @@ let
         libraryDirs = [ "/srv/media/movies" ];
         convexImage = "${imageName}:${imageTag}";
         tmdb.enable = false;
+        updateCheck.enable = false;
       }
       // services;
     };

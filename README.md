@@ -137,6 +137,7 @@ default. The NixOS options are in brackets.
 | `LOG_MAX_MB`                  | Size the retained logs never pass, 512 MiB, at least 8 (`logMaxMb`)                                    |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | Optional OTLP/HTTP collector for traces and logs (`otlpEndpoint`)                                      |
 | `LRCLIB_URL`                  | Where music looks up lyrics, `https://lrclib.net` (`lrclibUrl`)                                        |
+| `LAR_UPDATE_CHECK`            | Ask GitHub once a day for a newer Lar release, `true` or `false`, `true` (`updateCheck.enable`)        |
 
 On NixOS, `environmentFile` adds secrets (such as `OMDB_API_KEY`) from a root-only file and
 `extraEnvironment` sets anything else. The image and the NixOS module connect the media service
@@ -291,9 +292,10 @@ from the server and signs in through it. Building and running it is in
 
 ## Telemetry
 
-No analytics and no phoning home. Logs are JSON lines with tokens, keys, and passwords redacted;
-traces and logs go to your own OTLP collector only when you set one. Details in
-[docs/operations.md](docs/operations.md).
+No analytics. Once a day the server asks GitHub for Lar's newest release, so admins know when to
+update; `LAR_UPDATE_CHECK=false` or a switch on the account client's Server page turns that off.
+Logs are JSON lines with tokens, keys, and passwords redacted; traces and logs go to your own OTLP
+collector only when you set one. Details in [docs/operations.md](docs/operations.md).
 
 ## Development
 

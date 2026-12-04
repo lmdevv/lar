@@ -34,6 +34,12 @@ const guestUrl = (env: Readonly<Record<string, string>>) =>
 const tmdbKey = (env: Readonly<Record<string, string>>) =>
   decode(env).pipe(Effect.map(Exit.map((config) => Option.map(config.tmdbApiKey, Redacted.value))));
 
+const updateCheck = (env: Readonly<Record<string, string>>) =>
+  decode(env).pipe(Effect.map(Exit.map((config) => config.updateCheck)));
+
+const install = (env: Readonly<Record<string, string>>) =>
+  decode(env).pipe(Effect.map(Exit.map((config) => config.install)));
+
 describe("media configuration", () => {
   it.effect("keeps the retained log at least 8 MiB, so it always holds several files", () =>
     Effect.gen(function* () {
@@ -108,5 +114,28 @@ describe("media configuration", () => {
         );
         assert.isTrue(Exit.isFailure(yield* tmdbKey({ TMDB: "yes" })));
       }),
+  );
+
+  it.effect("checks for a newer release unless LAR_UPDATE_CHECK is off", () =>
+    Effect.gen(function* () {
+      for (const on of [{}, { LAR_UPDATE_CHECK: "" }, { LAR_UPDATE_CHECK: "true" }]) {
+        assert.deepStrictEqual(yield* updateCheck(on), Exit.succeed(true));
+      }
+
+      for (const off of ["false", "off", "no", "0"]) {
+        assert.deepStrictEqual(yield* updateCheck({ LAR_UPDATE_CHECK: off }), Exit.succeed(false));
+      }
+
+      assert.isTrue(Exit.isFailure(yield* updateCheck({ LAR_UPDATE_CHECK: "never" })));
+    }),
+  );
+
+  it.effect("reads how Lar was installed, other when nothing says", () =>
+    Effect.gen(function* () {
+      assert.deepStrictEqual(yield* install({}), Exit.succeed("other"));
+      assert.deepStrictEqual(yield* install({ LAR_INSTALL: "docker" }), Exit.succeed("docker"));
+      assert.deepStrictEqual(yield* install({ LAR_INSTALL: "nixos" }), Exit.succeed("nixos"));
+      assert.isTrue(Exit.isFailure(yield* install({ LAR_INSTALL: "podman" })));
+    }),
   );
 });
