@@ -24,3 +24,11 @@ export const Bytes = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)).pipe(Sch
 
 /** A size in bytes. */
 export type Bytes = typeof Bytes.Type;
+
+/** A rate in whole bits per second, above zero, such as a stream's bitrate or a link's speed. */
+export const BitsPerSecond = Schema.Int.check(Schema.isGreaterThan(0)).pipe(
+  Schema.brand("BitsPerSecond"),
+);
+
+/** A rate in whole bits per second. */
+export type BitsPerSecond = typeof BitsPerSecond.Type;
