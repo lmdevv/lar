@@ -97,6 +97,19 @@ const negotiated = Effect.fn(function* (
   return yield* decodeNegotiation(body).pipe(Effect.orDie);
 });
 
+/** Stops `streamId`, a stream of `fileId` in playback session `sid`, freeing its encoder's slot. */
+const stopped = Effect.fn(function* (fileId: string, sid: string, streamId: string | undefined) {
+  const server = yield* MediaTestServer.Service;
+
+  const response = yield* HttpClient.execute(
+    HttpClientRequest.post(`${server.baseUrl}/api/playback/stop`).pipe(
+      HttpClientRequest.bodyJsonUnsafe({ token: signTestToken({ fid: fileId, sid }), streamId }),
+    ),
+  ).pipe(Effect.orDie);
+
+  assert.strictEqual(response.status, 204);
+});
+
 /** Fetches `names` of a stream in order, each whole before the next is asked for. */
 const fetchInOrder = Effect.fn(function* (playlistUrl: string, names: ReadonlyArray<string>) {
   const server = yield* MediaTestServer.Service;
@@ -113,16 +126,16 @@ const fetchInOrder = Effect.fn(function* (playlistUrl: string, names: ReadonlyAr
 }, Effect.orDie);
 
 /**
- * Writes a 12-second Matroska film of H.264 at 640x360 and about 6 Mb/s with AAC into a library of
- * its own, scans it, and returns its file ID and the average bitrate its probe reads.
+ * Writes a 12-second Matroska film of H.264 at 640x360 and about `megabits` Mb/s with AAC into a library of its own, scans it, and returns its file ID and the average bitrate its
+ * probe reads.
  */
-const addFilm = Effect.fn(function* () {
+const addFilm = Effect.fn(function* (megabits: number) {
   const workspace = yield* FixtureWorkspace.Service;
   const tools = yield* MediaTools.Service;
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
-  const library = LibraryId.make("fast-film");
-  const root = path.join(workspace.root, "fast-film");
+  const library = LibraryId.make(`film-${megabits}m`);
+  const root = path.join(workspace.root, `film-${megabits}m`);
   const file = path.join(root, FILM);
 
   yield* fs.makeDirectory(path.dirname(file), { recursive: true });
@@ -154,13 +167,13 @@ const addFilm = Effect.fn(function* () {
     "-g",
     "48",
     "-b:v",
-    "6M",
+    `${megabits}M`,
     "-minrate",
-    "6M",
+    `${megabits}M`,
     "-maxrate",
-    "6M",
+    `${megabits}M`,
     "-bufsize",
-    "3M",
+    `${megabits / 2}M`,
     "-x264-params",
     "nal-hrd=cbr",
     "-c:a",
@@ -189,7 +202,7 @@ describe.skipIf(!hasFfmpeg)("Auto quality over HTTP", () => {
       "answers a stall on Auto with a lower stream, lower again on a second, and Original as before",
       () =>
         Effect.gen(function* () {
-          const { fileId, bitRate } = yield* addFilm();
+          const { fileId, bitRate } = yield* addFilm(6);
           const first = yield* negotiated(fileId, "auto", { stalled: false });
 
           assert.strictEqual(first.mode, "remux");
@@ -230,7 +243,7 @@ describe.skipIf(!hasFfmpeg)("Auto quality over HTTP", () => {
 
     it.effect("keeps the viewer's own cap under what the connection allows", () =>
       Effect.gen(function* () {
-        const { fileId } = yield* addFilm();
+        const { fileId } = yield* addFilm(6);
         const capped = yield* negotiated(fileId, "capped", { stalled: false }, { maxHeight: 240 });
 
         assert.strictEqual(capped.mode, "transcode-software");
@@ -247,9 +260,79 @@ describe.skipIf(!hasFfmpeg)("Auto quality over HTTP", () => {
       }),
     );
 
+    it.effect(
+      "leaves the limit where it was when a later stall shows a faster link",
+      () =>
+        Effect.gen(function* () {
+          const { fileId } = yield* addFilm(2);
+          const first = yield* negotiated(fileId, "rising", { stalled: false });
+
+          assert.strictEqual(first.mode, "remux");
+
+          // The player has not asked for the next segment 4 s after the first began to arrive, so
+          // the link carried under 1.5 Mb/s. The answer is the lowest rung, 1 Mb/s of video with
+          // 192 kb/s of AAC, which asks 1.692 Mb/s at its peak: more than the limit, and more than
+          // the limit once a stall of it scales it by 0.6.
+          yield* fetchInOrder(first.url, ["init.mp4", "0.m4s"]);
+          yield* Effect.sleep(Duration.seconds(4));
+          const slow = yield* negotiated(fileId, "rising", { stalled: true });
+          const limit = slow.connection?.limit ?? Infinity;
+
+          assert.strictEqual(slow.mode, "transcode-software");
+          assert.isBelow(limit, 1_692_000 * 0.6);
+
+          // Over loopback the next stall shows a far faster link.
+          yield* fetchInOrder(slow.url, ["init.mp4", "0.m4s"]);
+          yield* Effect.sleep(Duration.seconds(1));
+          yield* fetchInOrder(slow.url, ["1.m4s", "2.m4s"]);
+          const fast = yield* negotiated(fileId, "rising", { stalled: true });
+
+          assert.isAbove(fast.connection?.estimate ?? 0, (slow.connection?.estimate ?? 0) * 10);
+          assert.isAtMost(fast.connection?.limit ?? Infinity, limit);
+          assert.isAtMost(fast.video.height, slow.video.height);
+          yield* stopped(fileId, "rising", fast.streamId);
+        }),
+      60_000,
+    );
+
+    it.effect(
+      "knows no speed when the player fetched segments in parallel",
+      () =>
+        Effect.gen(function* () {
+          const { fileId, bitRate } = yield* addFilm(6);
+
+          gate.opened = Promise.withResolvers<void>();
+          gate.armed = true;
+
+          const first = yield* negotiated(fileId, "parallel", { stalled: false });
+
+          assert.strictEqual(first.mode, "remux");
+
+          // Each request is asked for while the one before it still waits on the held folder.
+          const fetches = yield* Effect.forEach(["0.m4s", "1.m4s", "2.m4s"], (name) =>
+            fetchInOrder(first.url, [name]).pipe(
+              Effect.forkChild,
+              Effect.tap(() => Effect.sleep(Duration.millis(50))),
+            ),
+          );
+
+          yield* Effect.sleep(Duration.millis(200));
+          yield* openGate;
+          yield* Fiber.joinAll(fetches);
+
+          const stalled = yield* negotiated(fileId, "parallel", { stalled: true });
+
+          assert.strictEqual(stalled.mode, "transcode-software");
+          assert.isUndefined(stalled.connection?.estimate);
+          assert.approximately(stalled.connection?.limit ?? 0, bitRate * 1.5 * 0.6, 2);
+          yield* stopped(fileId, "parallel", stalled.streamId);
+        }).pipe(Effect.ensuring(openGate)),
+      30_000,
+    );
+
     it.effect("changes nothing for a stall whose stream waited on the service", () =>
       Effect.gen(function* () {
-        const { fileId } = yield* addFilm();
+        const { fileId } = yield* addFilm(6);
 
         gate.opened = Promise.withResolvers<void>();
         gate.armed = true;
