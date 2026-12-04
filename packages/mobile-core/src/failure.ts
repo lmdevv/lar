@@ -2,7 +2,7 @@ import type { CommandError } from "@lar-media/contracts/errors";
 import type { Release } from "@lar-media/contracts/release";
 import { Option, Predicate } from "effect";
 
-import { rereadAfter, updateLine, updateLineAgainst } from "./server-release";
+import { rereadAfter, unreadableLine } from "./server-release";
 
 /** The tag of an expected command failure, such as `Unauthenticated` or `Expired`. */
 export type FailureTag = CommandError["_tag"];
@@ -14,13 +14,13 @@ export const isFailure = (cause: unknown, tag: FailureTag): boolean =>
 const SOMETHING_WENT_WRONG = "Something went wrong. Try again.";
 
 /**
- * The line for a server answer this app can't read. It asks to update the app while the server
- * runs a newer release, and stays generic otherwise, since matching releases mean a bug. A screen
- * that read the server's release itself passes it as `seen`, and that release alone decides the
- * line; without one, the release the app last read does.
+ * The line for a server answer this app can't read. It asks to update whichever side runs the
+ * older release, and stays generic otherwise, since matching releases mean a bug. A screen that
+ * read the server's release itself passes it as `seen`, and that release alone decides the line;
+ * without one, the release the app last read does.
  */
 export const describeUnreadable = (seen: Option.Option<Release> = Option.none()): string =>
-  (Option.isSome(seen) ? updateLineAgainst(seen) : updateLine()) ?? SOMETHING_WENT_WRONG;
+  unreadableLine(seen) ?? SOMETHING_WENT_WRONG;
 
 /** The line to show for any failure of a command or sign-in. */
 export const describeFailure = (cause: unknown): string => {
