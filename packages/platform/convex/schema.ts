@@ -8,6 +8,7 @@ import { playerDocument, requestDocument } from "./core/connect/model";
 import { guestAccessDocument, linkDocument } from "./core/guests/model";
 import { importSource } from "./core/jobs/kinds";
 import { transcodingReport } from "./core/serverReport";
+import { updateCheckDocument, updateCheckSettingsDocument } from "./core/updateChecks/model";
 import { jobDocument, jobItemDocument, jobKindDocument } from "./core/jobs/model";
 import { moviesTables } from "./movies/schema";
 import { musicTables } from "./music/schema";
@@ -592,6 +593,18 @@ export default defineSchema({
   })
     .index("by_service", ["serviceId"])
     .index("by_reported", ["reportedAt"]),
+
+  /**
+   * The admins' switch for the daily check for a newer Lar release, at most one row; none reads as
+   * on. `core/server/updates.ts` is its only writer.
+   */
+  updateCheckSettings: defineTable(updateCheckSettingsDocument),
+
+  /**
+   * What the media server last learned about Lar's releases, at most one row.
+   * `core/updateChecks.ts` is its only writer.
+   */
+  updateChecks: defineTable(updateCheckDocument),
 
   imports: defineTable({
     source: importSource,

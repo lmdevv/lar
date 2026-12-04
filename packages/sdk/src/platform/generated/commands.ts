@@ -2201,6 +2201,35 @@ const core_server_status = query({
   ]),
 });
 
+const core_server_updates_configure = mutation({
+  name: "core.server.updates.configure",
+  path: "core/server/updates:configure",
+  args: Schema.Struct({ enabled: Schema.Boolean }),
+  result: Schema.Null,
+});
+
+const core_server_updates_status = query({
+  name: "core.server.updates.status",
+  path: "core/server/updates:status",
+  args: Schema.Struct({}),
+  result: Schema.Struct({
+    enabled: Schema.Boolean,
+    server: Schema.Union([
+      Schema.Null,
+      Schema.Struct({
+        allowed: Schema.Boolean,
+        install: Schema.Union([
+          Schema.Literal("docker"),
+          Schema.Literal("nixos"),
+          Schema.Literal("other"),
+        ]),
+        available: Schema.Union([Schema.Null, Schema.String]),
+        checkedAt: Schema.Union([Schema.Null, Schema.Finite]),
+      }),
+    ]),
+  }),
+});
+
 const core_settings_get = query({
   name: "core.settings.get",
   path: "core/settings:get",
@@ -6815,6 +6844,12 @@ export const effectMethods = (method: EffectBuilder) => ({
       info: method.query(core_server_info),
       /** `core.server.status` (query, admin): Show what the media server last reported: its version, streams, transcoding devices and capabilities, and when. */
       status: method.query(core_server_status),
+      updates: {
+        /** `core.server.updates.configure` (mutation, admin): Turn the server's daily check for a newer Lar release on or off; off also hides a release it found. */
+        configure: method.mutation(core_server_updates_configure),
+        /** `core.server.updates.status` (query, admin): Show whether the server checks GitHub daily for a newer Lar release, the newer release it found, and how Lar is installed. */
+        status: method.query(core_server_updates_status),
+      },
     },
     settings: {
       /** `core.settings.get` (query, signed-in): Show your settings: the ones that follow you to every device, and your own on this device. */
@@ -7329,6 +7364,12 @@ export const promiseMethods = (method: PromiseBuilder) => ({
       info: method.query(core_server_info),
       /** `core.server.status` (query, admin): Show what the media server last reported: its version, streams, transcoding devices and capabilities, and when. */
       status: method.query(core_server_status),
+      updates: {
+        /** `core.server.updates.configure` (mutation, admin): Turn the server's daily check for a newer Lar release on or off; off also hides a release it found. */
+        configure: method.mutation(core_server_updates_configure),
+        /** `core.server.updates.status` (query, admin): Show whether the server checks GitHub daily for a newer Lar release, the newer release it found, and how Lar is installed. */
+        status: method.query(core_server_updates_status),
+      },
     },
     settings: {
       /** `core.settings.get` (query, signed-in): Show your settings: the ones that follow you to every device, and your own on this device. */

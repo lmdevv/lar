@@ -92,3 +92,12 @@ export const updateFor = (app: Release, server: Release): Update =>
  */
 export const updateAfterUnreadable = (app: Release, server: Release): Update =>
   olderSide(app, server);
+
+/**
+ * How Lar was installed, from `LAR_INSTALL`: the image sets `docker`, the NixOS module `nixos`,
+ * and an install that sets neither is `other`.
+ */
+export const Install = Schema.Literals(["docker", "nixos", "other"]);
+
+/** How Lar was installed. */
+export type Install = typeof Install.Type;
