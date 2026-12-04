@@ -49,6 +49,7 @@ import {
 import {
   askForHevcFirst,
   markSeekAnswers,
+  recordConnectionReports,
   recordStreams,
   refuseQualityCaps,
 } from "./negotiated-streams";
@@ -304,6 +305,12 @@ const showingSubtitle = () =>
   });
 
 const CONGESTED_SEGMENT_DELAY_MS = 4_000;
+
+/**
+ * How late a starved stream's segments reach the page after the service answered them: well past
+ * the stall watchdog's limit on Auto, and short of hls.js's own timeout for a first byte.
+ */
+const STARVED_SEGMENT_MS = 19_000;
 
 const HLS_PLAYLIST = /\/media\/hls\/([^/]+)\/\d+\/index\.m3u8/u;
 
@@ -1292,6 +1299,41 @@ test("a stall while segments are held back reaches the playback timeline", async
   expect(diagnostics?.platform).toBe("web");
   expect(diagnostics?.drift.status).toBe("not-measured");
   expect(Math.max(...stalls)).toBeGreaterThanOrEqual(3_000);
+});
+
+test("on Auto, held-back segments lead to a lower stream, and the quality menu says so", async () => {
+  const panel = page.getByRole("dialog", { name: TRACKS });
+  const reports = recordConnectionReports(page);
+  const before = streams.length;
+
+  // The service answers every segment of the first stream this test negotiates at once, and the
+  // page gets all but the first long after, as over a link far slower than the stream. Requests
+  // the previous test's stream still sends pass.
+  const starve = async (route: Route): Promise<void> => {
+    const [, streamId = "", index = ""] = HLS_SEGMENT.exec(route.request().url()) ?? [];
+
+    if (streamId !== streams[before]?.streamId || index === "0") return route.continue();
+
+    const response = await route.fetch().catch(() => null);
+
+    await new Promise((resolve) => setTimeout(resolve, STARVED_SEGMENT_MS));
+    // The player has moved on to another stream by then, and no longer wants it.
+    await (response === null ? route.abort() : route.fulfill({ response })).catch(() => undefined);
+  };
+
+  await page.route(HLS_SEGMENT, starve);
+  await playFromStart(MOVIES.pictures, "remux");
+  await expect
+    .poll(() => streams.slice(before).at(-1), { timeout: 45_000 })
+    .toMatchObject({ mode: "transcode-software", height: 480 });
+  await expectPlayingPast(page, 6, 30_000);
+
+  expect(reports).toEqual([{ stalled: false }, { stalled: true }]);
+
+  await revealControls(page);
+  await page.getByRole("button", { name: TRACKS }).click();
+  await expect(panel.getByRole("radio", { name: "Auto · 480p" })).toBeChecked();
+  await page.unroute(HLS_SEGMENT, starve);
 });
 
 test("AC-3 audio is converted while the video is copied", async () => {

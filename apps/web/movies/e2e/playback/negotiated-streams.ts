@@ -1,4 +1,5 @@
 import {
+  ConnectionReport,
   MEDIA_ROUTES,
   NegotiateRequest,
   NegotiateResponse,
@@ -45,6 +46,28 @@ export const recordStreams = (page: Page): ReadonlyArray<NegotiatedStream> => {
   });
 
   return streams;
+};
+
+const decodeReport = Schema.decodeUnknownOption(
+  Schema.fromJsonString(Schema.Struct({ connection: Schema.optional(ConnectionReport) })),
+);
+
+/**
+ * Records what each negotiation the page sends says of the stream it replaces, in order: on Auto
+ * its `connection` report, and null for a request that is not on Auto.
+ */
+export const recordConnectionReports = (page: Page): ReadonlyArray<ConnectionReport | null> => {
+  const reports: Array<ConnectionReport | null> = [];
+
+  page.on("request", (request) => {
+    if (!request.url().endsWith(MEDIA_ROUTES.negotiate) || request.method() !== "POST") return;
+
+    Option.map(decodeReport(request.postData() ?? ""), ({ connection }) =>
+      reports.push(connection ?? null),
+    );
+  });
+
+  return reports;
 };
 
 const negotiateRequest = Schema.toCodecJson(NegotiateRequest);
