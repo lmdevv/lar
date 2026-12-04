@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
-import { createPerson, openPlatform, signIn } from "./people";
+import { asOwnClient, createPerson, openPlatform, signIn } from "./people";
 import type { Person } from "./people";
 import { stackEnv } from "./stack";
 
@@ -74,6 +74,40 @@ test("a person sees their own devices and signs another browser out", async ({ p
   } finally {
     await script.dispose();
     await elsewhere.close();
+  }
+});
+
+test("a person adds a device from Devices, and its sign-in link signs that device in", async ({
+  page,
+  browser,
+}) => {
+  if (stack === null) return;
+
+  const person = await createPerson(stack, "rafa");
+
+  await signedInHome(page, person);
+  await page.goto("/devices");
+  await page.getByRole("button", { name: "Add a device" }).click();
+  await expect(page.getByRole("img", { name: "Sign-in link as a QR code" })).toBeVisible();
+
+  const link = (await page.getByLabel("Sign-in link", { exact: true }).textContent()) ?? "";
+  const phone = await browser.newPage();
+
+  try {
+    try {
+      await phone.goto(link);
+    } catch {
+      throw new Error("Opening the link failed");
+    }
+
+    await asOwnClient(phone);
+    await phone.getByRole("button", { name: `Sign in as ${person.username}` }).click();
+    await expect(phone.getByRole("heading", { name: `Hi, ${person.username}.` })).toBeVisible();
+    await expect(
+      page.getByRole("list", { name: "Signed-in devices" }).getByRole("listitem"),
+    ).toHaveCount(2);
+  } finally {
+    await phone.close();
   }
 });
 

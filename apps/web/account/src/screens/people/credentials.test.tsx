@@ -66,16 +66,45 @@ describe("DevicesView", () => {
     }),
   ];
 
-  it("lists each session with how it signed in, and Current for this one", () => {
-    const text = textOf(
-      <DevicesView
-        sessions={loaded(rows)}
-        ending={null}
-        running={false}
-        onAsk={noop}
-        onEnd={noop}
-      />,
+  const view = (props: Partial<Parameters<typeof DevicesView>[0]>) => (
+    <DevicesView
+      sessions={loaded(rows)}
+      adding={{ kind: "idle" }}
+      onAdd={noop}
+      onAddDone={noop}
+      ending={null}
+      running={false}
+      onAsk={noop}
+      onEnd={noop}
+      {...props}
+    />
+  );
+
+  it("offers to add a device, and holds the button while its link is made", () => {
+    expect(disabledButton(view({}), "Add a device")).toBe(false);
+    expect(renderToStaticMarkup(view({ adding: { kind: "making" } }))).toMatch(
+      /<button[^>]*disabled=""[^>]*><svg[^>]*>.*?<\/svg>Add a device</u,
     );
+  });
+
+  it("shows the new device's sign-in link once, with its QR code", () => {
+    const made = view({
+      adding: { kind: "made", url: "https://media.test/invite#mi_abc", expiresAt: NOV_6 },
+    });
+
+    expect(renderToStaticMarkup(made)).toMatch(/aria-label="Sign-in link as a QR code"/u);
+    expect(textOf(made)).toContain("Sign-in link https://media.test/invite#mi_abc Copy");
+    expect(textOf(made)).not.toContain("Add a device");
+  });
+
+  it("asks a session that holds fewer scopes to sign in with the password", () => {
+    expect(textOf(view({ adding: { kind: "needsPassword" } }))).toContain(
+      "Sign in with your password to add a device.",
+    );
+  });
+
+  it("lists each session with how it signed in, and Current for this one", () => {
+    const text = textOf(view({}));
 
     expect(text).toContain("Firefox on Linux");
     expect(text).toContain("Current");
@@ -87,15 +116,7 @@ describe("DevicesView", () => {
   });
 
   it("asks before signing one out, and holds its buttons while that runs", () => {
-    const asking = (
-      <DevicesView
-        sessions={loaded(rows)}
-        ending={sessionId("phone")}
-        running
-        onAsk={noop}
-        onEnd={noop}
-      />
-    );
+    const asking = view({ ending: sessionId("phone"), running: true });
 
     expect(textOf(asking)).toContain("It has to sign in again to keep watching.");
     expect(disabledButton(asking, "Sign out")).toBe(true);
