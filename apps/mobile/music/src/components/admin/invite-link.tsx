@@ -15,7 +15,7 @@ import { IconButton } from "@/components/ui/icon-button";
 import { Page } from "@/components/ui/page";
 import { Row } from "@/components/ui/row";
 import type { InviteId } from "@/lib/ids";
-import { invitedAs, inviteTitle } from "@/lib/people";
+import { invitedAs, inviteTitle, signsInAs } from "@/lib/people";
 import { until } from "@/lib/when";
 
 import { Failure } from "@/components/settings/failure";
@@ -133,12 +133,14 @@ function OpenInvite({ id }: { readonly id: InviteId | null }) {
       router.back();
     });
 
+  const gives = invite.kind === "join" ? invitedAs(invite.role) : signsInAs(invite.username);
+
   return (
     <InvitePage>
       <Row
         leading={{ kind: "icon", icon: Users, tone: "muted" }}
         title={inviteTitle(invite)}
-        subtitle={`${invitedAs(invite.role)} · Expires ${left}`}
+        subtitle={`${gives} · Expires ${left}`}
       />
       <View className="pt-6">
         <Button

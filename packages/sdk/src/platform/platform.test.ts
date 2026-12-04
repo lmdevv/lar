@@ -338,7 +338,7 @@ describe("Platform", () => {
     expect(signIns).toStrictEqual([{ provider: "apiKey", params: { key: "mk_1.secret" } }]);
   });
 
-  it("sends setup, invite, and reset sign-ins to their own providers", async () => {
+  it("sends setup, both invite kinds, and reset sign-ins to their own providers", async () => {
     const signIns = await withPlatform((platform, fake) =>
       Effect.gen(function* () {
         yield* fake.reply("auth:signIn", signedIn);
@@ -351,6 +351,7 @@ describe("Platform", () => {
               username: "bo",
               password: Redacted.make("secret"),
             }),
+            Platform.Credentials.SignInInvite({ code: Redacted.make("mi_2.secret") }),
             Platform.Credentials.Reset({
               code: Redacted.make("mr_1.secret"),
               password: Redacted.make("secret"),
@@ -366,6 +367,7 @@ describe("Platform", () => {
     expect(signIns).toStrictEqual([
       { provider: "setup", params: { username: "ada", password: "secret" } },
       { provider: "invite", params: { code: "mi_1.secret", username: "bo", password: "secret" } },
+      { provider: "invite", params: { code: "mi_2.secret" } },
       { provider: "reset", params: { code: "mr_1.secret", password: "secret" } },
     ]);
   });

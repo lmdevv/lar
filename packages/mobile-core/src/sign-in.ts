@@ -144,7 +144,11 @@ export const setUpOwner = async (
   await finish(platform, phone, "password");
 };
 
-/** Creates an account from an invite, signs in, and enrolls. Rejects with `Expired` for a dead one. */
+/**
+ * Creates an account from a join invite, or signs in as the person a sign-in invite names, then
+ * enrolls and issues the phone's grant as a password sign-in does. Rejects with `Expired` for a
+ * dead invite.
+ */
 export const acceptInvite = async (
   platform: SignInPlatform,
   phone: Phone,

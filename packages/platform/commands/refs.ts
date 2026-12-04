@@ -65,6 +65,8 @@ export const commandRefs = {
     .list satisfies core_accounts_directory["list"],
   "core.accounts.invites.create": api.core.accounts.invites
     .create satisfies core_accounts_invites["create"],
+  "core.accounts.invites.createSignIn": api.core.accounts.invites
+    .createSignIn satisfies core_accounts_invites["createSignIn"],
   "core.accounts.invites.list": api.core.accounts.invites
     .list satisfies core_accounts_invites["list"],
   "core.accounts.invites.lookup": api.core.accounts.invites

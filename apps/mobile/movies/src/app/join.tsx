@@ -45,7 +45,57 @@ function EndedInvite({ title }: { readonly title: string }) {
   );
 }
 
-function AcceptInvite({ code, invite }: { readonly code: string; readonly invite: Invite }) {
+/** A sign-in invite: one button that signs in as the person it names. */
+function SignInWithInvite({
+  code,
+  invite,
+}: {
+  readonly code: string;
+  readonly invite: Extract<Invite, { readonly kind: "signIn" }>;
+}) {
+  const signIn = useSignIn();
+  const { setInvite } = usePendingInvite();
+  const server = useServer();
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const submit = async () => {
+    if (busy) return;
+
+    setBusy(true);
+    setError(null);
+
+    try {
+      await signIn.acceptInvite({ code });
+      setInvite(null);
+    } catch (cause) {
+      setError(describeFailure(cause));
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Screen readable header={<NavHeader title="Sign In" onBack={() => setInvite(null)} />}>
+      <Text variant="title" className="mt-12">
+        {`${invite.invitedBy} sent you a sign-in link for\n${displayHost(server.mediaUrl)}.`}
+      </Text>
+      {error === null ? null : (
+        <Text variant="meta" tone="danger" accessibilityLiveRegion="polite">
+          {error}
+        </Text>
+      )}
+      <Button label={`Sign In as ${invite.username}`} busy={busy} onPress={() => void submit()} />
+    </Screen>
+  );
+}
+
+function AcceptInvite({
+  code,
+  invite,
+}: {
+  readonly code: string;
+  readonly invite: Extract<Invite, { readonly kind: "join" }>;
+}) {
   const signIn = useSignIn();
   const { setInvite } = usePendingInvite();
   const server = useServer();
@@ -163,5 +213,9 @@ export default function Join() {
     );
   }
 
-  return <AcceptInvite code={code} invite={lookup.data} />;
+  return lookup.data.kind === "join" ? (
+    <AcceptInvite code={code} invite={lookup.data} />
+  ) : (
+    <SignInWithInvite code={code} invite={lookup.data} />
+  );
 }

@@ -73,7 +73,7 @@ describe.skipIf(stack === undefined)("the owner", { timeout: 120_000 }, () => {
     expect(await whoIs(signedIn)).toMatchObject({ role: "owner", scopes: roleScopes.owner });
   });
 
-  it("cannot be demoted or sent a reset link by any admin, or by themselves", async () => {
+  it("cannot be demoted or sent a reset link or sign-in invite by any admin, or by themselves", async () => {
     if (stack === undefined) return;
     const { signedIn: owner } = await claimOwner(stack);
     const admin = await signInAs(stack, await createPerson(stack, "admin", "admin"));
@@ -86,6 +86,9 @@ describe.skipIf(stack === undefined)("the owner", { timeout: 120_000 }, () => {
     ).toBe("forbidden");
     expect(
       await refusal(admin.client.action(api.core.accounts.resetLinks.create, { userId })),
+    ).toBe("forbidden");
+    expect(
+      await refusal(admin.client.action(api.core.accounts.invites.createSignIn, { userId })),
     ).toBe("forbidden");
     expect(
       await refusal(
@@ -107,6 +110,10 @@ describe.skipIf(stack === undefined)("the owner", { timeout: 120_000 }, () => {
       userId: heirId,
     });
 
+    const signInInvite = await admin.client.action(api.core.accounts.invites.createSignIn, {
+      userId: heirId,
+    });
+
     expect(
       await refusal(
         admin.client.mutation(api.core.accounts.users.handOverOwnership, { userId: heirId }),
@@ -120,6 +127,7 @@ describe.skipIf(stack === undefined)("the owner", { timeout: 120_000 }, () => {
     expect(await refusal(signIn(stack, "reset", { code, password: `password-${unique()}` }))).toBe(
       "expired",
     );
+    expect(await refusal(signIn(stack, "invite", { code: signInInvite.code }))).toBe("expired");
     expect(
       await refusal(
         owner.client.mutation(api.core.accounts.users.handOverOwnership, { userId: heirId }),

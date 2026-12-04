@@ -155,11 +155,11 @@ client signing out.
 Three ways to get in also make or reset an account: first-run setup, accepting an invite, and
 redeeming a reset link (ADR 0003). Each is a provider of its own in `convex/core/auth/flows.ts`.
 
-| Provider | Params                         | What it does                              |
-| -------- | ------------------------------ | ----------------------------------------- |
-| `setup`  | `{ username, password }`       | makes the owner while the server has none |
-| `invite` | `{ code, username, password }` | makes the user an invite code asks for    |
-| `reset`  | `{ code, password }`           | sets the password a reset link allows     |
+| Provider | Params                                       | What it does                                                                 |
+| -------- | -------------------------------------------- | ---------------------------------------------------------------------------- |
+| `setup`  | `{ username, password }`                     | makes the owner while the server has none                                    |
+| `invite` | `{ code, username, password }` or `{ code }` | makes the user a join invite asks for, or signs in a sign-in invite's person |
+| `reset`  | `{ code, password }`                         | sets the password a reset link allows                                        |
 
 - **One call, one hash, one transaction.** Each provider refuses a dead credential before any
   hashing, through `core.server.info` or a public link lookup. It hashes the new password once,

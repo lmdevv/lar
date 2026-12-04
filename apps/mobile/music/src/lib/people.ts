@@ -31,14 +31,18 @@ export const openInvites = (
 export const inviteTitle = (invite: Pick<PendingInvite, "invitedBy">): string =>
   `From ${invite.invitedBy}`;
 
-/** An invite row's subtitle (F09): `Member · Expires in 5 days`, or `Member · Expired`. */
-export const inviteLine = (
-  invite: Pick<PendingInvite, "role" | "expiresAt">,
-  now: number,
-): string => {
-  const left = until(invite.expiresAt, now);
+/** Whom a sign-in invite signs in, as a phrase: `Signs in as sam`. */
+export const signsInAs = (username: string): string => `Signs in as ${username}`;
 
-  return `${ROLE_LABELS[invite.role]} · ${left === null ? "Expired" : `Expires ${left}`}`;
+/**
+ * An invite row's subtitle (F09): `Member · Expires in 5 days`, `Member · Expired`, or
+ * `Signs in as sam · Expires in 12 minutes`.
+ */
+export const inviteLine = (invite: PendingInvite, now: number): string => {
+  const left = until(invite.expiresAt, now);
+  const gives = invite.kind === "join" ? ROLE_LABELS[invite.role] : signsInAs(invite.username);
+
+  return `${gives} · ${left === null ? "Expired" : `Expires ${left}`}`;
 };
 
 /** The role an invite gives, as a phrase: `Invited as a Member`, `Invited as an Admin`. */

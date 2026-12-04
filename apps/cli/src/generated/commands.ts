@@ -75,6 +75,24 @@ export const generatedCommands = [
     method: (platform) => platform.core.accounts.invites.create,
   }),
   coreCommand({
+    name: "core.accounts.invites.createSignIn",
+    path: ["auth", "invites", "create-sign-in"],
+    kind: "action",
+    scope: "account",
+    refusesKeys: true,
+    summary:
+      "Create a one-time invite link code that signs a person in within 15 minutes: yourself, or someone whose password you may reset",
+    secrets: [],
+    paginated: false,
+    args: Schema.Struct({ userId: Schema.String.pipe(Schema.brand("Id<users>")) }),
+    result: Schema.Struct({
+      inviteId: Schema.String.pipe(Schema.brand("Id<invites>")),
+      code: Schema.String,
+      expiresAt: Schema.Finite,
+    }),
+    method: (platform) => platform.core.accounts.invites.createSignIn,
+  }),
+  coreCommand({
     name: "core.accounts.invites.list",
     path: ["admin", "invites", "list"],
     kind: "query",
@@ -95,12 +113,22 @@ export const generatedCommands = [
     }),
     result: Schema.Struct({
       page: Schema.Array(
-        Schema.Struct({
-          inviteId: Schema.String.pipe(Schema.brand("Id<invites>")),
-          role: Schema.Union([Schema.Literal("admin"), Schema.Literal("member")]),
-          invitedBy: Schema.String,
-          expiresAt: Schema.Finite,
-        }),
+        Schema.Union([
+          Schema.Struct({
+            kind: Schema.Literal("join"),
+            inviteId: Schema.String.pipe(Schema.brand("Id<invites>")),
+            role: Schema.Union([Schema.Literal("admin"), Schema.Literal("member")]),
+            invitedBy: Schema.String,
+            expiresAt: Schema.Finite,
+          }),
+          Schema.Struct({
+            kind: Schema.Literal("signIn"),
+            inviteId: Schema.String.pipe(Schema.brand("Id<invites>")),
+            username: Schema.String,
+            invitedBy: Schema.String,
+            expiresAt: Schema.Finite,
+          }),
+        ]),
       ),
       continueCursor: Schema.String,
       isDone: Schema.Boolean,
@@ -125,11 +153,20 @@ export const generatedCommands = [
     secrets: [{ field: "code", variable: "LAR_ARG_CODE", stdin: true }],
     paginated: false,
     args: Schema.Struct({ code: Schema.String }),
-    result: Schema.Struct({
-      role: Schema.Union([Schema.Literal("admin"), Schema.Literal("member")]),
-      invitedBy: Schema.String,
-      expiresAt: Schema.Finite,
-    }),
+    result: Schema.Union([
+      Schema.Struct({
+        kind: Schema.Literal("join"),
+        role: Schema.Union([Schema.Literal("admin"), Schema.Literal("member")]),
+        invitedBy: Schema.String,
+        expiresAt: Schema.Finite,
+      }),
+      Schema.Struct({
+        kind: Schema.Literal("signIn"),
+        username: Schema.String,
+        invitedBy: Schema.String,
+        expiresAt: Schema.Finite,
+      }),
+    ]),
     method: (platform) => platform.core.accounts.invites.lookup,
   }),
   coreCommand({

@@ -26,9 +26,15 @@ function InviteLink({ code }: { readonly code: string }) {
   const { signIn } = useAccountActions();
   const lookup = usePlatformQuery(platform.core.accounts.invites.lookup, { code });
 
-  const { state, form } = useLinkPage(lookup, LINES, ({ username, password }) =>
+  const { state, form, submitWithoutForm } = useLinkPage(lookup, LINES, ({ username, password }) =>
     signIn({ kind: "invite", code, username, password }),
   );
 
-  return <InviteView state={state} form={form} />;
+  return (
+    <InviteView
+      state={state}
+      form={form}
+      onSignIn={() => submitWithoutForm(() => signIn({ kind: "invite", code }))}
+    />
+  );
 }

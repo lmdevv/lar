@@ -64,11 +64,14 @@ export interface PlatformPassword {
   readonly password: string;
 }
 
-/** A new account from an invite code, with the username and password its holder picks. */
-export interface PlatformInvite extends PlatformPassword {
-  /** The code `core.accounts.invites.create` showed once. */
-  readonly code: string;
-}
+/**
+ * An invite code: a join invite's, as `core.accounts.invites.create` showed it once, with the
+ * username and password its holder picks for a new account; or a sign-in invite's alone, as
+ * `core.accounts.invites.createSignIn` showed it once, which signs its person in.
+ */
+export type PlatformInvite =
+  | (PlatformPassword & { readonly code: string })
+  | { readonly code: string; readonly username?: never; readonly password?: never };
 
 /** A new password from a reset link code. */
 export interface PlatformReset {
@@ -135,7 +138,11 @@ export interface PlatformSession {
    * server has an owner.
    */
   readonly setUpOwner: (credentials: PlatformPassword) => Promise<void>;
-  /** Creates an account from an invite and signs in. Rejects with `Expired` for a dead invite. */
+  /**
+   * Creates an account from a join invite and signs in, or signs in as the person a sign-in invite
+   * names. Rejects with `Expired` for a dead invite, and with `InvalidArgs` when the invite is of
+   * the other kind.
+   */
   readonly acceptInvite: (invite: PlatformInvite) => Promise<void>;
   /**
    * Sets a new password from a reset link and signs in, ending the account's other sessions and
@@ -365,11 +372,13 @@ export const createPlatform = (options: PlatformOptions): PlatformSdk => {
         signIn(Client.Credentials.Setup({ username, password: Redacted.make(password) })),
       acceptInvite: ({ code, username, password }) =>
         signIn(
-          Client.Credentials.Invite({
-            code: Redacted.make(code),
-            username,
-            password: Redacted.make(password),
-          }),
+          password === undefined
+            ? Client.Credentials.SignInInvite({ code: Redacted.make(code) })
+            : Client.Credentials.Invite({
+                code: Redacted.make(code),
+                username,
+                password: Redacted.make(password),
+              }),
         ),
       resetPassword: ({ code, password }) =>
         signIn(

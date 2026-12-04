@@ -723,7 +723,11 @@ export function PendingInvitesView({
       >
         {(invite) => (
           <ItemRow
-            title={`${ROLE_LABELS[invite.role]} invite`}
+            title={
+              invite.kind === "join"
+                ? `${ROLE_LABELS[invite.role]} invite`
+                : `Sign-in for ${invite.username}`
+            }
             facts={`by ${invite.invitedBy} · expires ${formatTime(invite.expiresAt)}`}
             actions={
               <Button

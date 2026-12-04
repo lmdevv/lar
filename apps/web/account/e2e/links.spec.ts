@@ -42,6 +42,34 @@ test("accepting an invite lands the new person at home", async ({ page }) => {
   }
 });
 
+test("a sign-in invite signs its person in with one button", async ({ page }) => {
+  if (stack === null) return;
+
+  const admin = await createPerson(stack, "admin", "admin");
+  const person = await createPerson(stack, "aiko");
+  const platform = openPlatform(stack);
+  const own = openPlatform(stack);
+
+  try {
+    await own.session.signInWithPassword(person);
+    const { userId } = await own.core.auth.sessions.current();
+
+    await platform.session.signInWithPassword(admin);
+    const { code } = await platform.core.accounts.invites.createSignIn({ userId });
+
+    await open(page, `/invite#${code}`);
+    await expect(
+      page.getByRole("heading", { name: `Sign in as ${person.username}.` }),
+    ).toBeVisible();
+    await asOwnClient(page);
+    await page.getByRole("button", { name: `Sign in as ${person.username}` }).click();
+
+    await expect(page.getByRole("heading", { name: `Hi, ${person.username}.` })).toBeVisible();
+  } finally {
+    await Promise.all([platform.dispose(), own.dispose()]);
+  }
+});
+
 const watchRequests = (page: Page): ReadonlyArray<string> => {
   const seen: Array<string> = [];
 

@@ -7,6 +7,7 @@ import { View } from "react-native";
 import type { TextInput } from "react-native";
 
 import { LinkUnavailable } from "@/components/entry/link-unavailable";
+import { Failure } from "@/components/settings/failure";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Icon } from "@/components/ui/icon";
@@ -40,7 +41,7 @@ export default function Invite() {
   const state = linkState(lookup, openedAt);
 
   // Signing up spends the invite, so the form stays while the core reports it gone.
-  if (held !== null) return <AcceptInvite code={code} invite={held} onJoining={setHeld} />;
+  if (held !== null) return <OpenInvite code={code} invite={held} onJoining={setHeld} />;
 
   if (state === "loading")
     return (
@@ -50,21 +51,76 @@ export default function Invite() {
     );
 
   if (state === "open" && lookup !== undefined && !(lookup instanceof Error)) {
-    return <AcceptInvite code={code} invite={lookup} onJoining={setHeld} />;
+    return <OpenInvite code={code} invite={lookup} onJoining={setHeld} />;
   }
 
   return <LinkUnavailable kind="invite" state={state === "open" ? "invalid" : state} />;
+}
+
+interface OpenInviteProps<Details extends InviteDetails> {
+  readonly code: string;
+  readonly invite: Details;
+  readonly onJoining: (invite: InviteDetails | null) => void;
+}
+
+function OpenInvite({ code, invite, onJoining }: OpenInviteProps<InviteDetails>) {
+  return invite.kind === "join" ? (
+    <AcceptInvite code={code} invite={invite} onJoining={onJoining} />
+  ) : (
+    <SignInWithInvite code={code} invite={invite} onJoining={onJoining} />
+  );
+}
+
+/** A sign-in invite: one button that signs in as the person it names. */
+function SignInWithInvite({
+  code,
+  invite,
+  onJoining,
+}: OpenInviteProps<Extract<InviteDetails, { readonly kind: "signIn" }>>) {
+  const signIn = useSignIn();
+  const { mediaUrl } = useConnection();
+  const [pending, setPending] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
+
+  const submit = async () => {
+    setPending(true);
+    setFailure(null);
+    onJoining(invite);
+
+    try {
+      await signIn.acceptInvite({ code });
+    } catch (cause) {
+      onJoining(null);
+      setFailure(accountFailureLine(cause));
+      setPending(false);
+    }
+  };
+
+  return (
+    <Page title={TITLE} bottom="plain" trailing={trailing}>
+      <Notice
+        icon={Users}
+        title={`A sign-in link from ${invite.invitedBy}`}
+        body={`Sign in to ${displayHost(mediaUrl)} as ${invite.username}.`}
+      />
+      <View className="pt-6">
+        <Button
+          label={`Sign in as ${invite.username}`}
+          pendingLabel="Signing in…"
+          pending={pending}
+          onPress={() => void submit()}
+        />
+      </View>
+      <Failure message={failure} />
+    </Page>
+  );
 }
 
 function AcceptInvite({
   code,
   invite,
   onJoining,
-}: {
-  readonly code: string;
-  readonly invite: InviteDetails;
-  readonly onJoining: (invite: InviteDetails | null) => void;
-}) {
+}: OpenInviteProps<Extract<InviteDetails, { readonly kind: "join" }>>) {
   const signIn = useSignIn();
   const platform = usePlatform();
   const { mediaUrl } = useConnection();

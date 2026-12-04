@@ -283,7 +283,7 @@ so `auth:store` and the refresh path are unchanged.
   skew allowed, and only once. The provider checks the pass's HMAC in its action, where the key
   is, then hands the pass to the first mutation that writes for the sign-in (`password:attempt`,
   `apiKeys:redeem`, `deviceCodes:redeem`, `deviceGrants:redeem`, `users:setUp`,
-  `invites:accept`, `resetLinks:redeem`, `links:open`; for a tile, `tiles:passwordAttempt` or
+  `invites:accept`, `invites:redeem`, `resetLinks:redeem`, `links:open`; for a tile, `tiles:passwordAttempt` or
   `unlockCodes:attempt` when a proof is tried, and `tiles:open` otherwise). That mutation calls
   `spendPass` before any other write, and `spendPass` decides everything that needs no key, in the
   same transaction as the nonce and the writes it guards: the pass was signed for this provider,

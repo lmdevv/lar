@@ -32,6 +32,7 @@ describe("CLI placement", () => {
     ).toEqual({
       "core.accounts.directory.list": "auth directory list",
       "core.accounts.invites.create": "admin invites create",
+      "core.accounts.invites.createSignIn": "auth invites create-sign-in",
       "core.accounts.invites.list": "admin invites list",
       "core.accounts.invites.lookup": "auth invites lookup",
       "core.accounts.invites.revoke": "admin invites revoke",

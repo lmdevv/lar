@@ -12,10 +12,11 @@ import type { Submission } from "./submission";
 
 /**
  * Which credentials the form asks for: a username and the person's password (`signIn`), a new
- * username and password (`newAccount`), or a new password for the username a link names
- * (`newPassword`), which shows read-only so a password manager files the password under it.
+ * username and password (`newAccount`), a new password for the username a link names
+ * (`newPassword`), which shows read-only so a password manager files the password under it, or
+ * nothing (`none`), for a link that signs in by itself.
  */
-export type AccountFields = "signIn" | "newAccount" | "newPassword";
+export type AccountFields = "signIn" | "newAccount" | "newPassword" | "none";
 
 /** The username and password fields of every sign-in page, its failure line, and its submit. */
 export function AccountForm({
@@ -47,43 +48,47 @@ export function AccountForm({
   return (
     <form className="flex flex-col gap-8" onSubmit={submit}>
       <div className="flex flex-col gap-4">
-        {fields === "newPassword" ? (
-          <TextField
-            label="Username"
-            name="username"
-            autoComplete="username"
-            readOnly
-            value={username}
-            className="[&_input]:bg-transparent [&_input]:text-text-muted"
-            trailing={<LockIcon className="size-4" strokeWidth={1.75} aria-hidden />}
-          />
-        ) : (
-          <TextField
-            label="Username"
-            name="username"
-            autoComplete="username"
-            autoCapitalize="none"
-            autoCorrect="off"
-            spellCheck={false}
-            required
-            value={username}
-            onChange={(event) => onUsernameChange(event.target.value)}
-          />
+        {fields === "none" ? null : (
+          <>
+            {fields === "newPassword" ? (
+              <TextField
+                label="Username"
+                name="username"
+                autoComplete="username"
+                readOnly
+                value={username}
+                className="[&_input]:bg-transparent [&_input]:text-text-muted"
+                trailing={<LockIcon className="size-4" strokeWidth={1.75} aria-hidden />}
+              />
+            ) : (
+              <TextField
+                label="Username"
+                name="username"
+                autoComplete="username"
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
+                required
+                value={username}
+                onChange={(event) => onUsernameChange(event.target.value)}
+              />
+            )}
+            <PasswordField
+              label={fields === "newPassword" ? "New password" : "Password"}
+              labelAction={
+                choosing ? (
+                  <span className="text-label/caption text-text-muted">{PASSWORD_RULE}</span>
+                ) : undefined
+              }
+              name="password"
+              autoComplete={choosing ? "new-password" : "current-password"}
+              required
+              value={password}
+              hint={choosing ? passwordHint(password) : undefined}
+              onChange={(event) => onPasswordChange(event.target.value)}
+            />
+          </>
         )}
-        <PasswordField
-          label={fields === "newPassword" ? "New password" : "Password"}
-          labelAction={
-            choosing ? (
-              <span className="text-label/caption text-text-muted">{PASSWORD_RULE}</span>
-            ) : undefined
-          }
-          name="password"
-          autoComplete={choosing ? "new-password" : "current-password"}
-          required
-          value={password}
-          hint={choosing ? passwordHint(password) : undefined}
-          onChange={(event) => onPasswordChange(event.target.value)}
-        />
         <SubmissionLine submission={submission} />
       </div>
       <Button
