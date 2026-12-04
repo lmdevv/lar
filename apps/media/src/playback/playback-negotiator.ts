@@ -224,6 +224,7 @@ const make = Effect.gen(function* () {
     const learned = yield* Ref.modify(remembered, (all) =>
       remember(all, grant.sessionId, reported, now),
     );
+
     const limit = learned.limit;
     const track = selectAudio(file.probe, request.audioStreamIndex);
 

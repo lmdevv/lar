@@ -345,10 +345,12 @@ export const remember = <Id>(
   now: number,
 ): readonly [Learned, ReadonlyMap<Id, Remembered>] => {
   const current = [...all].filter(([, entry]) => now - entry.at < LEARNED_FOR_MS);
+
   const learned = learn(
     current.find(([key]) => key === id)?.[1].learned ?? NOTHING_LEARNED,
     report,
   );
+
   const others = current.filter(([key]) => key !== id);
 
   const kept: ReadonlyArray<readonly [Id, Remembered]> =
