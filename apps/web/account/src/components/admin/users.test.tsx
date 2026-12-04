@@ -200,11 +200,16 @@ describe("UserPanelView", () => {
     expect(text).toContain("Require a tile lock");
   });
 
-  it("shows a reset link once with Copy", () => {
-    const text = textOf(
-      <UserPanelView {...props} reset={{ url: "https://media.test/reset#abc", expiresAt: 0 }} />,
+  it("shows a reset link once with Copy and as a QR code", () => {
+    const view = (
+      <UserPanelView {...props} reset={{ url: "https://media.test/reset#abc", expiresAt: 0 }} />
     );
 
+    const text = textOf(view);
+
+    expect(renderToStaticMarkup(view)).toMatch(
+      /<svg role="img" aria-label="Reset link as a QR code"/u,
+    );
     expect(text).toContain("Reset link https://media.test/reset#abc Copy");
     expect(text).toContain("It shows only this once.");
     expect(text).not.toContain("Make a reset link");
@@ -237,6 +242,7 @@ describe("AddSomeoneView", () => {
     const markup = addSomeone({ url: "https://media.test/invite#xyz", expiresAt: 0 });
 
     expect(markup).toContain("https://media.test/invite#xyz");
+    expect(markup).toMatch(/<svg role="img" aria-label="Invite link as a QR code"/u);
     expect(markup).not.toContain("Create invite link");
   });
 });

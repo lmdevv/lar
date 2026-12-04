@@ -93,7 +93,7 @@ test("an invite link keeps its code out of requests, referrers, the address, and
   await page.goto("/admin");
   await page.getByRole("button", { name: "Create invite link" }).click();
 
-  const link = (await page.getByLabel("Invite link").textContent()) ?? "";
+  const link = (await page.getByLabel("Invite link", { exact: true }).textContent()) ?? "";
   const code = link.split(/[/#]/u).at(-1) ?? "";
 
   expect(code.startsWith("mi_"), "the admin page shows an invite link").toBe(true);

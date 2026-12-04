@@ -1,4 +1,5 @@
 import { Button } from "@lar-media/ui/components/button";
+import { QrCode } from "@lar-media/ui/components/qr-code";
 import { Skeleton } from "@lar-media/ui/components/skeleton";
 import { copyText } from "@lar-media/ui/lib/secure-context";
 import { cn } from "@lar-media/ui/lib/utils";
@@ -322,7 +323,21 @@ export function CopyField({
   );
 }
 
-/** A link made once, such as an invite or a reset link: the copy field and when it stops working. */
+/** A QR code a phone camera reads off the screen, at the size every page shows one. */
+function ScreenQr({ value, label }: { readonly value: string; readonly label: string }) {
+  return (
+    <QrCode
+      value={value}
+      label={`${label} as a QR code`}
+      className="size-40 shrink-0 rounded-control p-1"
+    />
+  );
+}
+
+/**
+ * A link made once, such as an invite or a reset link: its QR code, so a phone can open it, beside
+ * the copy field and when it stops working.
+ */
 export function OnceLink({
   label,
   url,
@@ -335,14 +350,17 @@ export function OnceLink({
   readonly onDone: () => void;
 }) {
   return (
-    <div className="flex flex-col gap-2">
-      <span className="font-sans text-label/label font-medium text-text-muted">{label}</span>
-      <CopyField value={url} label={label} />
-      <Muted>{`Works until ${formatTime(expiresAt)}. It shows only this once.`}</Muted>
-      <div>
-        <Button variant="ghost" size="xs" onClick={onDone}>
-          Done
-        </Button>
+    <div className="flex flex-wrap items-start gap-x-6 gap-y-4">
+      <ScreenQr value={url} label={label} />
+      <div className="flex min-w-0 flex-1 basis-60 flex-col gap-2">
+        <span className="font-sans text-label/label font-medium text-text-muted">{label}</span>
+        <CopyField value={url} label={label} />
+        <Muted>{`Works until ${formatTime(expiresAt)}. It shows only this once.`}</Muted>
+        <div>
+          <Button variant="ghost" size="xs" onClick={onDone}>
+            Done
+          </Button>
+        </div>
       </div>
     </div>
   );
