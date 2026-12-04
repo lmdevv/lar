@@ -1,3 +1,4 @@
+import { readScannedCode } from "@lar-media/mobile-core/scanned-code";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import * as Haptics from "expo-haptics";
 import { router } from "expo-router";
@@ -10,7 +11,6 @@ import { CalmState } from "@/components/ui/calm-state";
 import { NavHeader } from "@/components/ui/nav-header";
 import { Screen } from "@/components/ui/screen";
 import { Text } from "@/components/ui/text";
-import { scannedUserCode } from "@/lib/device-code";
 
 const enterCode = () => (router.canGoBack() ? router.back() : router.replace("/approve-device"));
 
@@ -27,9 +27,9 @@ export default function ScanDeviceCode() {
 
   const onScan = (data: string) => {
     if (scanned.current) return;
-    const userCode = scannedUserCode(data);
+    const found = readScannedCode(data, () => null);
 
-    if (userCode === null) {
+    if (found.kind !== "device") {
       setUnreadable(true);
 
       return;
@@ -37,7 +37,10 @@ export default function ScanDeviceCode() {
 
     scanned.current = true;
     void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    router.replace({ pathname: "/approve-device/[userCode]", params: { userCode } });
+    router.replace({
+      pathname: "/approve-device/[userCode]",
+      params: { userCode: found.userCode },
+    });
   };
 
   const header = <NavHeader title="Scan Device Code" fallback="/approve-device" />;
