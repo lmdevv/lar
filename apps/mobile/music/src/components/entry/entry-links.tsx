@@ -40,8 +40,11 @@ interface HeldLink {
 
 /** What opening a link or a server's address takes, once the person agreed and the server answered. */
 export type Opening =
-  /** `apply` opens it: it keeps the link for its server's screens, and connects when it must. */
-  | { readonly kind: "ready"; readonly apply: () => void }
+  /**
+   * `apply` opens it: it keeps the link for its server's screens, and connects when `connects`,
+   * which replaces every screen on show.
+   */
+  | { readonly kind: "ready"; readonly apply: () => void; readonly connects: boolean }
   | { readonly kind: "failed"; readonly title: string; readonly message: string }
   /** The person kept the server they are on, or the app connected elsewhere meanwhile. */
   | { readonly kind: "cancelled" };
@@ -159,11 +162,13 @@ export function EntryLinksProvider({ children }: { readonly children: ReactNode 
 
             if (from === null) router.push("/connect");
           },
+          connects: false,
         };
       }
 
-      if (from !== null && sameServer(address, from.mediaUrl))
-        return { kind: "ready", apply: keep };
+      if (from !== null && sameServer(address, from.mediaUrl)) {
+        return { kind: "ready", apply: keep, connects: false };
+      }
 
       if (from !== null && !(await askToSwitch(address, from.mediaUrl, link))) {
         return { kind: "cancelled" };
@@ -187,6 +192,7 @@ export function EntryLinksProvider({ children }: { readonly children: ReactNode 
           keep();
           connect(result.connection);
         },
+        connects: true,
       };
     },
     [connect, setLink],

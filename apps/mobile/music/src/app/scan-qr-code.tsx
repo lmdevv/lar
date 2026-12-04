@@ -112,7 +112,9 @@ export default function ScanQrCode() {
 
     if (result.kind !== "ready") return;
 
-    leave();
+    // Connecting replaces every screen, the scanner's too, so only a link for this server leaves.
+    if (!result.connects) leave();
+
     result.apply();
   };
 
