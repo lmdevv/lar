@@ -1,8 +1,8 @@
-import { usePlatform } from "@media/sdk/react";
-import { Button } from "@media/ui/components/button";
-import { CalmState } from "@media/ui/components/calm-state";
-import { preloadFirstPage, useAllPages } from "@media/ui/lib/pages";
-import type { PageOpts } from "@media/ui/lib/pages";
+import { usePlatform } from "@lar/sdk/react";
+import { Button } from "@lar/ui/components/button";
+import { CalmState } from "@lar/ui/components/calm-state";
+import { preloadFirstPage, useAllPages } from "@lar/ui/lib/pages";
+import type { PageOpts } from "@lar/ui/lib/pages";
 import { createFileRoute } from "@tanstack/react-router";
 
 import { PosterGridSkeleton } from "@/components/browse/skeletons";

@@ -1,5 +1,5 @@
-import { useFirstRows } from "@media/mobile-core/pages";
-import { usePlatform, usePlatformQuery } from "@media/sdk/react";
+import { useFirstRows } from "@lar/mobile-core/pages";
+import { usePlatform, usePlatformQuery } from "@lar/sdk/react";
 import { createContext, useContext } from "react";
 
 import { useMovieLibraries } from "@/components/browse/libraries";

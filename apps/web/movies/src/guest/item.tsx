@@ -1,8 +1,8 @@
-import type { PlatformSdk } from "@media/sdk/promise";
-import { usePlatform, usePlatformQuery } from "@media/sdk/react";
-import { Button } from "@media/ui/components/button";
-import { GuestRead } from "@media/ui/components/guest-share";
-import { useAllPages } from "@media/ui/lib/pages";
+import type { PlatformSdk } from "@lar/sdk/promise";
+import { usePlatform, usePlatformQuery } from "@lar/sdk/react";
+import { Button } from "@lar/ui/components/button";
+import { GuestRead } from "@lar/ui/components/guest-share";
+import { useAllPages } from "@lar/ui/lib/pages";
 import { useCallback, useMemo, useState } from "react";
 
 import { PlayerScreen } from "@/components/player/player-screen";

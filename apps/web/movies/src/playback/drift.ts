@@ -7,7 +7,7 @@ import {
   MAX_DRIFT_MS,
   PlayerObservation,
   summarizeDrift,
-} from "@media/contracts/diagnostics";
+} from "@lar/contracts/diagnostics";
 import { Array as Arr } from "effect";
 
 import type { Observe } from "./stream-attachment";

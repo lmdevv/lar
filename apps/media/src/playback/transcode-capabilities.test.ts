@@ -15,7 +15,7 @@ import {
 } from "effect";
 import { TestClock } from "effect/testing";
 
-import { MediaFileId } from "@media/contracts/ids";
+import { MediaFileId } from "@lar/contracts/ids";
 
 import * as MediaTools from "../media/media-tools.ts";
 import { type FakeFfmpegBehavior, invocationsOf, writeFakeFfmpeg } from "../testing/fake-ffmpeg.ts";
@@ -94,7 +94,7 @@ const request = (
 
 /** Where a test's data lives. */
 class Stage extends Context.Service<Stage, { readonly folder: string }>()(
-  "@media/server/test/CapabilityStage",
+  "@lar/server/test/CapabilityStage",
 ) {}
 
 const stageLayer = Layer.effect(

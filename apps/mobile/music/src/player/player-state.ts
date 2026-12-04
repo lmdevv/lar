@@ -1,7 +1,7 @@
-import type { ShownCredit } from "@media/contracts/artist-credits";
-import type { ControllerSnapshot, QueueEntry } from "@media/player/playback-controller";
-import type { RepeatMode } from "@media/player/queue-order";
-import type { StreamQuality } from "@media/player/stream-quality";
+import type { ShownCredit } from "@lar/contracts/artist-credits";
+import type { ControllerSnapshot, QueueEntry } from "@lar/player/playback-controller";
+import type { RepeatMode } from "@lar/player/queue-order";
+import type { StreamQuality } from "@lar/player/stream-quality";
 import { Struct } from "effect";
 
 import { creditText } from "../lib/credits";

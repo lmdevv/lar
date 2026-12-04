@@ -1,5 +1,5 @@
 import type { Collection } from "@/lib/catalog";
-import { PosterCard } from "@media/ui/components/media-card";
+import { PosterCard } from "@lar/ui/components/media-card";
 import { Link } from "@tanstack/react-router";
 
 import { artworkUrl } from "@/lib/artwork";

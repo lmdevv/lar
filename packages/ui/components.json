@@ -12,11 +12,11 @@
   },
   "iconLibrary": "lucide",
   "aliases": {
-    "components": "@media/ui/components",
-    "utils": "@media/ui/lib/utils",
-    "hooks": "@media/ui/hooks",
-    "lib": "@media/ui/lib",
-    "ui": "@media/ui/components"
+    "components": "@lar/ui/components",
+    "utils": "@lar/ui/lib/utils",
+    "hooks": "@lar/ui/hooks",
+    "lib": "@lar/ui/lib",
+    "ui": "@lar/ui/components"
   },
   "menuColor": "default",
   "menuAccent": "subtle",

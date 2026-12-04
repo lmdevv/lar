@@ -1,13 +1,13 @@
-import type { ClientDiagnosticsRequest } from "@media/contracts/diagnostics";
+import type { ClientDiagnosticsRequest } from "@lar/contracts/diagnostics";
 import type {
   ClientCapabilities,
   NegotiateResponse,
   SeekResponse,
-} from "@media/contracts/media-playback";
-import type { StartedPlayback } from "@media/contracts/models/playback";
-import { Milliseconds } from "@media/contracts/units";
-import type { CallError } from "@media/sdk/effect";
-import { Playback, PlayerDiagnostics } from "@media/sdk/effect";
+} from "@lar/contracts/media-playback";
+import type { StartedPlayback } from "@lar/contracts/models/playback";
+import { Milliseconds } from "@lar/contracts/units";
+import type { CallError } from "@lar/sdk/effect";
+import { Playback, PlayerDiagnostics } from "@lar/sdk/effect";
 import { Data, Effect, Exit, Option, Predicate, Result, Scope } from "effect";
 
 import type { EpisodeId, MediaFileId, TitleId } from "@/lib/catalog";

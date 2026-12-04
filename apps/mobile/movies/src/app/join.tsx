@@ -1,6 +1,6 @@
-import { describeFailure, isFailure } from "@media/mobile-core/failure";
-import type { PlatformSdk } from "@media/sdk/promise";
-import { usePlatform, usePlatformQuery } from "@media/sdk/react";
+import { describeFailure, isFailure } from "@lar/mobile-core/failure";
+import type { PlatformSdk } from "@lar/sdk/promise";
+import { usePlatform, usePlatformQuery } from "@lar/sdk/react";
 import { Link } from "lucide-react-native";
 import { useRef, useState } from "react";
 import type { ComponentRef } from "react";

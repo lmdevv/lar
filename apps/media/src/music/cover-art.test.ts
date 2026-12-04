@@ -3,11 +3,11 @@ import { join, sep } from "node:path";
 import { deflateSync } from "node:zlib";
 
 import { NodeHttpServer, NodeServices } from "@effect/platform-node";
-import { serverFunctions } from "@media/contracts/server-functions";
-import type { SessionStatus } from "@media/contracts/server-functions";
-import { artworkTicketId, loadTicketKeyRing } from "@media/contracts/ticket";
-import { TICKET_TEST_KEYS } from "@media/contracts/ticket-vectors";
-import { EpochMillis } from "@media/contracts/units";
+import { serverFunctions } from "@lar/contracts/server-functions";
+import type { SessionStatus } from "@lar/contracts/server-functions";
+import { artworkTicketId, loadTicketKeyRing } from "@lar/contracts/ticket";
+import { TICKET_TEST_KEYS } from "@lar/contracts/ticket-vectors";
+import { EpochMillis } from "@lar/contracts/units";
 import {
   Duration,
   Effect,

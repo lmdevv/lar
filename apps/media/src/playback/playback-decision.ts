@@ -4,13 +4,13 @@ import {
   decodesVideo,
   playableAs,
   videoSupport,
-} from "@media/contracts/direct-play";
+} from "@lar/contracts/direct-play";
 import type {
   ClientCapabilities,
   PlaybackQuality,
   UnsupportedReason,
-} from "@media/contracts/media-playback";
-import type { PlaybackMode } from "@media/contracts/models/playback";
+} from "@lar/contracts/media-playback";
+import type { PlaybackMode } from "@lar/contracts/models/playback";
 import { Data, Result } from "effect";
 
 import type { AudioTrack, MediaProbe, VideoStream } from "../media/media-probe.ts";

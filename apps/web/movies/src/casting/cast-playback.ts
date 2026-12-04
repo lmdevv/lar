@@ -29,11 +29,11 @@
  * and only while that load is the newest of a session still in force, so a cast that ended, or a
  * session its caller ended or replaced, reports nothing more.
  */
-import { castCapabilities } from "@media/contracts/cast";
-import type { NegotiateResponse } from "@media/contracts/media-playback";
-import { Milliseconds } from "@media/contracts/units";
-import { Playback } from "@media/sdk/effect";
-import type { PlaybackCallError } from "@media/sdk/effect";
+import { castCapabilities } from "@lar/contracts/cast";
+import type { NegotiateResponse } from "@lar/contracts/media-playback";
+import { Milliseconds } from "@lar/contracts/units";
+import { Playback } from "@lar/sdk/effect";
+import type { PlaybackCallError } from "@lar/sdk/effect";
 import { Option, Predicate, Redacted, Result } from "effect";
 
 import type { PlaybackController } from "@/playback/playback-controller";

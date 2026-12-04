@@ -7,7 +7,7 @@ import {
   libraryAccess,
   personSave,
   toggledGrant,
-} from "@media/mobile-core/accounts";
+} from "@lar/mobile-core/accounts";
 import type {
   ChangeableGrant,
   GrantedLibrary,
@@ -16,15 +16,15 @@ import type {
   LibraryGrant,
   PageEdit,
   Role,
-} from "@media/mobile-core/accounts";
-import type { Paged } from "@media/mobile-core/pages";
+} from "@lar/mobile-core/accounts";
+import type { Paged } from "@lar/mobile-core/pages";
 import {
   useHousehold,
   useLibraryGrants,
   useMemberships,
   useSavePerson,
-} from "@media/mobile-core/use-accounts";
-import type { Memberships } from "@media/mobile-core/use-accounts";
+} from "@lar/mobile-core/use-accounts";
+import type { Memberships } from "@lar/mobile-core/use-accounts";
 import { router, useLocalSearchParams } from "expo-router";
 import { Folder, User as UserIcon } from "lucide-react-native";
 import { useState } from "react";

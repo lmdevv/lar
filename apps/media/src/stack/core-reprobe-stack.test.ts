@@ -1,6 +1,6 @@
 import { join } from "node:path";
 
-import type { Platform } from "@media/sdk/effect";
+import type { Platform } from "@lar/sdk/effect";
 import { Effect, Exit, Option, Schema, Scope } from "effect";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 

@@ -1,4 +1,4 @@
-import { MediaFile } from "@media/contracts/models/catalog";
+import { MediaFile } from "@lar/contracts/models/catalog";
 import { Schema } from "effect";
 import { describe, expect, it } from "vitest";
 

@@ -1,7 +1,7 @@
-import type { ClientDiagnosticsRequest, PlayerObservation } from "@media/contracts/diagnostics";
-import type { ClientCapabilities, SeekResponse } from "@media/contracts/media-playback";
-import { Milliseconds } from "@media/contracts/units";
-import { Playback, PlayerDiagnostics } from "@media/sdk/effect";
+import type { ClientDiagnosticsRequest, PlayerObservation } from "@lar/contracts/diagnostics";
+import type { ClientCapabilities, SeekResponse } from "@lar/contracts/media-playback";
+import { Milliseconds } from "@lar/contracts/units";
+import { Playback, PlayerDiagnostics } from "@lar/sdk/effect";
 import { Data, Effect, Exit, Option, Result, Scope } from "effect";
 import type { VideoMetadata, VideoPlayer, VideoPlayerEvents, VideoSource } from "expo-video";
 

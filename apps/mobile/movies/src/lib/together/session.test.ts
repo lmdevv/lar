@@ -1,4 +1,4 @@
-import type { SessionClock } from "@media/contracts/clock";
+import type { SessionClock } from "@lar/contracts/clock";
 import { Brand, Effect } from "effect";
 import { describe, expect, it } from "vitest";
 

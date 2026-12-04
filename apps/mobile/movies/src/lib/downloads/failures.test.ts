@@ -1,13 +1,13 @@
-import { PlaybackSessionId } from "@media/contracts/ids";
+import { PlaybackSessionId } from "@lar/contracts/ids";
 import {
   PlaybackApiError,
   PlaybackSessionEnded,
   PlaybackTokenInvalid,
   TranscodeCapacityReached,
   TranscodeFailed,
-} from "@media/contracts/media-playback";
-import { Forbidden, NotFound } from "@media/contracts/errors";
-import { TransportError } from "@media/sdk/effect";
+} from "@lar/contracts/media-playback";
+import { Forbidden, NotFound } from "@lar/contracts/errors";
+import { TransportError } from "@lar/sdk/effect";
 import { Schema } from "effect";
 import { describe, expect, it } from "vitest";
 

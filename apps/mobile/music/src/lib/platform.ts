@@ -1,6 +1,6 @@
-import type { PlatformSdk } from "@media/sdk/promise";
-import type { QueryState } from "@media/sdk/react";
-import { usePlatform } from "@media/sdk/react";
+import type { PlatformSdk } from "@lar/sdk/promise";
+import type { QueryState } from "@lar/sdk/react";
+import { usePlatform } from "@lar/sdk/react";
 import { useState, useSyncExternalStore } from "react";
 
 interface Watch<Result> {

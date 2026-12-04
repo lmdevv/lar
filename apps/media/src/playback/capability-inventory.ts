@@ -10,7 +10,7 @@
  * (`runsToVerify`); an exclusion keeps one source from a GPU row, never from a CPU row. Pure: the
  * service owns probes and the clock.
  */
-import type { MediaFileId } from "@media/contracts/ids";
+import type { MediaFileId } from "@lar/contracts/ids";
 import { Brand, Data, Option } from "effect";
 
 import { type CapabilitySnapshot, type DomainBinding, rowOf } from "./video-pipeline.ts";

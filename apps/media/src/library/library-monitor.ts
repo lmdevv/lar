@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 
-import { LibraryId } from "@media/contracts/ids";
-import type { CallError } from "@media/sdk/effect";
+import { LibraryId } from "@lar/contracts/ids";
+import type { CallError } from "@lar/sdk/effect";
 import {
   Clock,
   Context,
@@ -57,9 +57,7 @@ export interface Interface {
 }
 
 /** The library monitor. */
-export class Service extends Context.Service<Service, Interface>()(
-  "@media/server/LibraryMonitor",
-) {}
+export class Service extends Context.Service<Service, Interface>()("@lar/server/LibraryMonitor") {}
 
 interface MonitorTiming {
   readonly debounce: Duration.Duration;

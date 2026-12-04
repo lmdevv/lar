@@ -1,6 +1,6 @@
-import { playsDirectly } from "@media/contracts/direct-play";
-import type { DirectPlayFile } from "@media/contracts/direct-play";
-import { ClientCapabilities } from "@media/contracts/media-playback";
+import { playsDirectly } from "@lar/contracts/direct-play";
+import type { DirectPlayFile } from "@lar/contracts/direct-play";
+import { ClientCapabilities } from "@lar/contracts/media-playback";
 import { Schema } from "effect";
 import { describe, expect, it } from "vitest";
 

@@ -1,5 +1,5 @@
-import { moveArrived } from "@media/player/connect-devices";
-import type { Device } from "@media/player/connect-devices";
+import { moveArrived } from "@lar/player/connect-devices";
+import type { Device } from "@lar/player/connect-devices";
 
 /** How long a move may wait for the device it went to to answer it. */
 export const TRANSFER_TIMEOUT_MS = 10_000;

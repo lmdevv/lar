@@ -1,9 +1,9 @@
-import { describeFailure } from "@media/mobile-core/failure";
-import { deviceReports } from "@media/player/connect-devices";
-import type { Device } from "@media/player/connect-devices";
-import { PlaybackController } from "@media/player/playback-controller";
-import type { MusicCommands, QueueEntry, QueueState } from "@media/player/playback-controller";
-import type { SourceResolver } from "@media/player/source-resolver";
+import { describeFailure } from "@lar/mobile-core/failure";
+import { deviceReports } from "@lar/player/connect-devices";
+import type { Device } from "@lar/player/connect-devices";
+import { PlaybackController } from "@lar/player/playback-controller";
+import type { MusicCommands, QueueEntry, QueueState } from "@lar/player/playback-controller";
+import type { SourceResolver } from "@lar/player/source-resolver";
 import { Result } from "effect";
 import * as fc from "fast-check";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";

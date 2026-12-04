@@ -1,7 +1,7 @@
-import { localOnly } from "@media/contracts/cast";
-import { deviceKind, outputLabel } from "@media/player/connect-devices";
-import type { Device } from "@media/player/react";
-import { usePlayer, usePlayerPosition } from "@media/player/react";
+import { localOnly } from "@lar/contracts/cast";
+import { deviceKind, outputLabel } from "@lar/player/connect-devices";
+import type { Device } from "@lar/player/react";
+import { usePlayer, usePlayerPosition } from "@lar/player/react";
 import { useHotkey } from "@tanstack/react-hotkeys";
 import { AirplayIcon, CastIcon } from "lucide-react";
 import type { LucideIcon } from "lucide-react";

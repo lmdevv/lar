@@ -1,6 +1,6 @@
-import { usePlatform, usePlatformQuery } from "@media/sdk/react";
-import { Button } from "@media/ui/components/button";
-import { TopBar, TopBarLink } from "@media/ui/components/top-bar";
+import { usePlatform, usePlatformQuery } from "@lar/sdk/react";
+import { Button } from "@lar/ui/components/button";
+import { TopBar, TopBarLink } from "@lar/ui/components/top-bar";
 import { Link } from "@tanstack/react-router";
 import type { LinkProps } from "@tanstack/react-router";
 import { LogOutIcon } from "lucide-react";
@@ -8,7 +8,7 @@ import { useState } from "react";
 import type { ReactNode } from "react";
 import { toast } from "sonner";
 
-import { describeFailure } from "@media/ui/lib/failure";
+import { describeFailure } from "@lar/ui/lib/failure";
 import { useAccountActions } from "@/session/account";
 import { nameOf, useMe } from "@/session/me";
 

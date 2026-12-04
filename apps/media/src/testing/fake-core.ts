@@ -1,5 +1,5 @@
-import { ProtocolError } from "@media/sdk/effect";
-import type { Platform } from "@media/sdk/effect";
+import { ProtocolError } from "@lar/sdk/effect";
+import type { Platform } from "@lar/sdk/effect";
 import { Effect, Layer, Option, Ref, Schema, Stream } from "effect";
 
 import * as CoreSession from "../core/core-session.ts";

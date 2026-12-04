@@ -58,7 +58,7 @@ movies, so the running server holds one Convex URL (D50); `p4-movies-cutover` sw
   on every byte route, the server status report, and backups. It takes the core's URL, the key,
   and `MEDIA_TICKET_KEYS` as arguments. The settings that hold them land with the cutover, which
   adds them to the image, Compose, the NixOS module, and both READMEs.
-- The core's server functions are declared once in `@media/contracts/server-functions` with Effect
+- The core's server functions are declared once in `@lar/contracts/server-functions` with Effect
   Schema, in the shape the SDK's platform client runs. `CoreSession.call` and `CoreSession.watch`
   run them as the service. They are not SDK methods or CLI commands; the SDK exports its client
   (`Platform.Client`) only so the server can run a declaration it did not generate.
@@ -90,7 +90,7 @@ old movies adapters in `apps/media/src/convex/`. The server reads one Convex URL
 
 - **The server's own routes check the caller on the core.** A client sends its core session's
   Convex auth token as `Authorization: Bearer`, through `createMediaServer` from
-  `@media/sdk/promise`. `core/core-callers.ts` calls `core.auth.sessions.current` with that token
+  `@lar/sdk/promise`. `core/core-callers.ts` calls `core.auth.sessions.current` with that token
   and maps the route's access level:
 
   | Access level             | The session needs                                        |
@@ -107,7 +107,7 @@ old movies adapters in `apps/media/src/convex/`. The server reads one Convex URL
   `diagnostics.playback`, and `diagnostics.sessions`, then `POST /api/logs` and
   `POST /api/client-errors`. The player's client events, `POST /api/playback/diagnostics`, carry
   their playback ticket in the body, and the server checks that ticket instead of a bearer. The old
-  `migration.*` routes are no longer served. `@media/contracts` keeps them for the CLI's old words
+  `migration.*` routes are no longer served. `@lar/contracts` keeps them for the CLI's old words
   until `p4-movies-cli`.
 - **A restore on the core** runs these steps with the core's admin key, from `CONVEX_BACKEND_DIR`:
   1. `convex import --replace-all` with the archive.
@@ -144,7 +144,7 @@ routes run on the server's Effect HTTP router beside movies' (D24).
 
 - **Byte routes, declared in contracts.** Players fetch a song and its art by URL, so, like
   movies' media bytes, music's routes are plain router routes rather than `MediaApi` endpoints.
-  `@media/contracts/music-playback` declares their paths (`MUSIC_ROUTES`), the stream's query
+  `@lar/contracts/music-playback` declares their paths (`MUSIC_ROUTES`), the stream's query
   parameters, its profiles, and its timing headers, as old music's `@music/commands/models` did.
   - `GET` or `HEAD /media/music/stream/<trackId>?ticket=…&p=<profile>`, plus `&start=<ms>` or
     `&finished=1`: a song's original, a fast-start AAC, or a fragmented FLAC or AAC transcode
@@ -169,7 +169,7 @@ routes run on the server's Effect HTTP router beside movies' (D24).
   admits the shareable `image` ticket for the hash (`artworkTicketId`).
 - **Server functions.** `music/scanner:known`, `upsert`, `move`, `missing`, and `lyrics`,
   `music/art:inUse` and `hashes`, and `music/tracks:resolve` are declared in
-  `@media/contracts/server-functions` with the movies ones. `music/tracks:resolve` is new: old
+  `@lar/contracts/server-functions` with the movies ones. `music/tracks:resolve` is new: old
   music's media service read a track's file from its backend (`trackSource`), and the core had no
   server function for it.
 - **No ticket in a log or a span.** The access log drops every query string, and the server's

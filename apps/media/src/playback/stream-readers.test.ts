@@ -1,7 +1,7 @@
 import { assert, describe, layer } from "@effect/vitest";
 import { Duration, Effect, Fiber, FileSystem, Layer, Redacted, Schedule } from "effect";
 
-import type { ClientCapabilities } from "@media/contracts/media-playback";
+import type { ClientCapabilities } from "@lar/contracts/media-playback";
 
 import * as MediaTools from "../media/media-tools.ts";
 import { writeFakeFfmpeg } from "../testing/fake-ffmpeg.ts";

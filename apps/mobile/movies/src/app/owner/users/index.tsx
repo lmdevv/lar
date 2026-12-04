@@ -1,7 +1,7 @@
-import { ROLE_LABELS, expiryLine } from "@media/mobile-core/accounts";
-import type { PendingInvite } from "@media/mobile-core/accounts";
-import { describeFailure } from "@media/mobile-core/failure";
-import { useHousehold, usePendingInvites, useRevokeInvite } from "@media/mobile-core/use-accounts";
+import { ROLE_LABELS, expiryLine } from "@lar/mobile-core/accounts";
+import type { PendingInvite } from "@lar/mobile-core/accounts";
+import { describeFailure } from "@lar/mobile-core/failure";
+import { useHousehold, usePendingInvites, useRevokeInvite } from "@lar/mobile-core/use-accounts";
 import { router } from "expo-router";
 import { Link, Plus, User } from "lucide-react-native";
 import { Alert } from "react-native";

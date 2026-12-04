@@ -1,6 +1,6 @@
-import type { CommandError, RequestIdentity } from "@media/contracts/errors";
-import { PlaybackApiError } from "@media/contracts/media-playback";
-import { type CallError, TranscodeLabels } from "@media/sdk/effect";
+import type { CommandError, RequestIdentity } from "@lar/contracts/errors";
+import { PlaybackApiError } from "@lar/contracts/media-playback";
+import { type CallError, TranscodeLabels } from "@lar/sdk/effect";
 import { Match, Predicate, Schema } from "effect";
 
 /** The command line was wrong: an unknown command, a missing flag, or a value the schema rejects. */

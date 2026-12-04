@@ -24,7 +24,7 @@ With one account system (ADR 0003), a user who signs in once expects every produ
   - `apps/web-account`, the account client at `/` (ADR 0015).
   - `apps/web-movies`, with the Netflix look.
   - `apps/web-music`, with an Apple Music look in light mode and a Spotify look in dark mode.
-  - `apps/mobile-movies` and `apps/mobile-music`, both over `@media/mobile-core`.
+  - `apps/mobile-movies` and `apps/mobile-music`, both over `@lar/mobile-core`.
 - **Design.** Each product looks different. They share a shadcn base and a type scale, and each
   has its own accent and styling. The exact split is decided in Paper during the port.
 - **One sign-in.**
@@ -177,7 +177,7 @@ writes in the same transaction.
   already sent with a token checked before the sign-out committed.
 - None of this needs a secure context. IndexedDB and `BroadcastChannel` work over plain HTTP on a
   LAN or tailnet address, which installs support. Copying uses `copyText` from
-  `@media/ui/lib/secure-context`, which `apps/web` shares. The Playwright suite runs a second time
+  `@lar/ui/lib/secure-context`, which `apps/web` shares. The Playwright suite runs a second time
   against the host's non-loopback address over plain HTTP.
 
 ### The screen
@@ -240,7 +240,7 @@ An invite is `/invite#mi_<id>.<secret>`, and a reset link is `/reset#mr_<id>.<se
 
 ## The movies client on the web as built (amended 2026-11-10)
 
-`p4-movies-cutover` moved `apps/web` to `apps/web-movies`, the package `@media/web-movies`, built
+`p4-movies-cutover` moved `apps/web` to `apps/web-movies`, the package `@lar/web-movies`, built
 for and served at `/movies/`. It talks to the core only through the platform SDK, and to the
 media server's own routes with the session's token (ADR 0010).
 
@@ -311,13 +311,13 @@ scanner. A full request joins a scan already queued or running, whatever its mod
 
 ## The movies iOS app as built (amended 2026-11-11)
 
-`p4-mobile-movies` moved `apps/mobile` to `apps/mobile-movies`, the package `@media/mobile-movies`,
+`p4-mobile-movies` moved `apps/mobile` to `apps/mobile-movies`, the package `@lar/mobile-movies`,
 on the platform SDK. What every [media] iOS app shares lives in `packages/mobile-core`: the server
 connection, the keychains, sign-in, and device enrollment.
 
 ### Connecting
 
-People type the server's address. `@media/mobile-core/server` checks `/api/health`, then reads
+People type the server's address. `@lar/mobile-core/server` checks `/api/health`, then reads
 `convexUrl` and `moviesUrl` from `/api/client-config` (ADR 0027): the core to run the platform
 client on, and the movies web client, which a shared title link opens as `<moviesUrl>/title/<id>`.
 Every sign-in goes to the media server's sign-in boundary, `signInUrlFor` the server's address
@@ -335,7 +335,7 @@ Every sign-in goes to the media server's sign-in boundary, `signInUrlFor` the se
 
 - Every app lists its own group first and the shared group second in its
   `keychain-access-groups` entitlement, and `app.json` names the Team ID (`ios.appleTeamId`), from
-  which the app forms both names at run time (`groupsFor` in `@media/mobile-core/keychains`).
+  which the app forms both names at run time (`groupsFor` in `@lar/mobile-core/keychains`).
 - Every keychain read, write, and delete names its group. iOS puts an item written without one in
   the first group the entitlement lists, so an unnamed write could land in the shared group, where
   the phone's other apps would read a session. Listing the own group first is a second guard.
@@ -353,7 +353,7 @@ Every sign-in goes to the media server's sign-in boundary, `signInUrlFor` the se
 - **The D59 mark.** Before any call that can open a session, the app sets `opened` in its own
   record. A launch that finds it set, or a person recorded, asks for the password and never
   exchanges the grant. So every state a crash can leave from the first write on, mid sign-in or
-  mid exchange, asks for the password (`@media/mobile-core/sign-in.test.ts`, "a crash part way
+  mid exchange, asks for the password (`@lar/mobile-core/sign-in.test.ts`, "a crash part way
   through a sign-in", starts a launch from the state after each write).
 - **A password, an owner setup, or an invite** opens a session. The app enrolls its own device
   with the device code it keeps and records who signed in, then issues the phone's grant with
@@ -432,9 +432,9 @@ the old movies SDK or a Convex client of its own. They open for an owner or an a
 - **Backups** page `core.server.backups.list`, show a backup in progress from
   `core.server.backups.active`, run one with `core.server.backups.run`, and restore through the
   media server.
-- **Users and invites** are shared: their state lives in `@media/mobile-core/accounts` (roles, who
+- **Users and invites** are shared: their state lives in `@lar/mobile-core/accounts` (roles, who
   may change whose role, library access from grants, the invite link) and
-  `@media/mobile-core/use-accounts` (the household, pending invites, making and revoking an
+  `@lar/mobile-core/use-accounts` (the household, pending invites, making and revoking an
   invite, saving a person), and each app draws them in its own look. The music app reuses them in
   `p5-mobile-music`. An invite is made by `core.accounts.invites.create`, which makes the code on
   the server and answers it once; the app shares `<server>/invite#<code>` and never sends a code
@@ -447,7 +447,7 @@ the old movies SDK or a Convex client of its own. They open for an owner or an a
   grant's real level, view or edit, so it asks before taking away a grant another admin raised
   meanwhile. It reads the person's own groups with `core.permissions.groups.memberOf`, an admin
   query over their memberships, at most 16 (`GROUPS_PER_USER_MAX`), never every group's members.
-- **Owner forms save only what the person edited** (`@media/mobile-core/edits`). A row on screen
+- **Owner forms save only what the person edited** (`@lar/mobile-core/edits`). A row on screen
   keeps following the core while someone edits it, so a form never compares its fields with the
   live row: each field keeps the value it had when the person began editing it, a save writes
   only fields changed from that value, and it asks before writing over a field another admin
@@ -455,16 +455,16 @@ the old movies SDK or a Convex client of its own. They open for an owner or an a
   rename never writes back folders moved meanwhile, and saving library access never sends back
   a role another admin changed.
 - **Shared with every iOS app** besides the users and invites screens: paging over the core's lists
-  (`@media/mobile-core/pages`), the failure lines (`@media/mobile-core/failure`), and saving
-  edits (`@media/mobile-core/edits`).
+  (`@lar/mobile-core/pages`), the failure lines (`@lar/mobile-core/failure`), and saving
+  edits (`@lar/mobile-core/edits`).
 - Left out because the core has no command for them (D62): disabling and enabling an account, and
   an email on an invite.
 
 ## The music client on the web as built (amended 2026-11-14)
 
 `p5-web-music` ported old music's web app (`legacy/music/apps/web`) to `apps/web-music`, the
-package `@media/web-music`, built for and served at `/music/`. Its player moved to
-`packages/player` (`@media/player`). It talks to the core only through the platform SDK's
+package `@lar/web-music`, built for and served at `/music/`. Its player moved to
+`packages/player` (`@lar/player`). It talks to the core only through the platform SDK's
 `music.*` and `core.*` commands, and to the media server's music routes with tickets (ADR 0010,
 ADR 0011).
 
@@ -547,7 +547,7 @@ artboards stays open (`docs/architecture.md`, "Open").
 ## The music iOS app as built (amended 2026-11-14)
 
 `p5-mobile-music` ported old music's iOS app (`legacy/music/apps/mobile`) to `apps/mobile-music`,
-the package `@media/mobile-music`, over `@media/mobile-core` and the platform SDK. It keeps old
+the package `@lar/mobile-music`, over `@lar/mobile-core` and the platform SDK. It keeps old
 music's bundle identifier, `dev.lmdevv.music`, and adds the Team ID and the two keychain groups
 the movies app lists: its own, `<Team ID>.dev.lmdevv.music`, then the shared
 `<Team ID>.dev.lmdevv.media`.
@@ -573,7 +573,7 @@ the movies app lists: its own, `<Team ID>.dev.lmdevv.music`, then the shared
 
 ### The player (D36, D62)
 
-- The player is `@media/player`'s `PlaybackController` over old music's native engine: one
+- The player is `@lar/player`'s `PlaybackController` over old music's native engine: one
   expo-audio player per stream, the next song preloaded in a second one that starts the moment
   the first ends, with lock-screen controls through expo-audio and the `RemoteCommands` module,
   and background audio. Old music's phone did gapless this way, not sample-accurately; the

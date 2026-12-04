@@ -1,5 +1,5 @@
-import { usePlatformQuery } from "@media/sdk/react";
-import type { PlatformSdk } from "@media/sdk/promise";
+import { usePlatformQuery } from "@lar/sdk/react";
+import type { PlatformSdk } from "@lar/sdk/promise";
 import { Brand } from "effect";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 

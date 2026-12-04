@@ -1,6 +1,6 @@
-import { deviceKind, outputLabel } from "@media/player/connect-devices";
-import type { DeviceKind } from "@media/player/connect-devices";
-import type { ConnectOutput } from "@media/player/connect-player";
+import { deviceKind, outputLabel } from "@lar/player/connect-devices";
+import type { DeviceKind } from "@lar/player/connect-devices";
+import type { ConnectOutput } from "@lar/player/connect-player";
 
 import { HERE } from "./transfer";
 import type { MoveEnd, MoveTarget, Transfer } from "./transfer";

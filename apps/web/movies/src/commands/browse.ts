@@ -1,12 +1,12 @@
 import type { ContinueWatchingItem, PersonCard, TitleCard } from "@/lib/catalog";
-import { usePlatform, usePlatformQuery } from "@media/sdk/react";
-import type { CommandItem, CommandLeading } from "@media/ui/lib/command-menu";
+import { usePlatform, usePlatformQuery } from "@lar/sdk/react";
+import type { CommandItem, CommandLeading } from "@lar/ui/lib/command-menu";
 import { FilmIcon, PlayIcon, PlusIcon, SearchIcon, TvIcon, UserRoundIcon } from "lucide-react";
 import { useMemo } from "react";
 import { toast } from "sonner";
 
 import { artworkUrl } from "@/lib/artwork";
-import { toastFailure } from "@media/ui/lib/failure";
+import { toastFailure } from "@lar/ui/lib/failure";
 import { episodeCode, facts, progressLabel } from "@/lib/format";
 import { useTitleSearch } from "@/lib/use-title-search";
 

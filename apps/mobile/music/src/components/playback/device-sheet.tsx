@@ -1,4 +1,4 @@
-import type { DeviceKind } from "@media/player/connect-devices";
+import type { DeviceKind } from "@lar/player/connect-devices";
 import { router } from "expo-router";
 import type { LucideIcon } from "lucide-react-native";
 import { Airplay, ArrowRight, Smartphone } from "lucide-react-native";

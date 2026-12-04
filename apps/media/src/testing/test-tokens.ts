@@ -5,10 +5,10 @@
  */
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 
-import { isReceiverCredential } from "@media/contracts/cast";
-import { MediaFileId, PlaybackSessionId, ProfileId, UserId } from "@media/contracts/ids";
-import { PlaybackSessionEnded, PlaybackTokenInvalid } from "@media/contracts/media-playback";
-import { EpochMillis } from "@media/contracts/units";
+import { isReceiverCredential } from "@lar/contracts/cast";
+import { MediaFileId, PlaybackSessionId, ProfileId, UserId } from "@lar/contracts/ids";
+import { PlaybackSessionEnded, PlaybackTokenInvalid } from "@lar/contracts/media-playback";
+import { EpochMillis } from "@lar/contracts/units";
 import { Clock, Effect, Layer, Option, Redacted, Schema } from "effect";
 
 import * as ArtworkKeys from "../artwork/artwork-keys.ts";

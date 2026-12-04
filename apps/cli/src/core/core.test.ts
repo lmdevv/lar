@@ -1,8 +1,8 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { join } from "node:path";
 
-import * as FakeConvex from "@media/sdk/testing/fake-convex";
-import { jwtExpiringAt, Reply } from "@media/sdk/testing/fake-convex";
+import * as FakeConvex from "@lar/sdk/testing/fake-convex";
+import { jwtExpiringAt, Reply } from "@lar/sdk/testing/fake-convex";
 import { Effect, Schema } from "effect";
 import { afterAll, describe, expect, it } from "vitest";
 

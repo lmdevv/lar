@@ -1,5 +1,5 @@
-import { TextField } from "@media/ui/components/text-field";
-import { cn } from "@media/ui/lib/utils";
+import { TextField } from "@lar/ui/components/text-field";
+import { cn } from "@lar/ui/lib/utils";
 import { CheckIcon, EyeIcon, EyeOffIcon } from "lucide-react";
 import { useState } from "react";
 import type { ComponentProps, ReactNode } from "react";

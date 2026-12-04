@@ -1,4 +1,4 @@
-import { artworkCacheKey } from "@media/contracts/artwork";
+import { artworkCacheKey } from "@lar/contracts/artwork";
 import { Image as ExpoImage } from "expo-image";
 import type { ComponentProps } from "react";
 import { withUniwind } from "uniwind";

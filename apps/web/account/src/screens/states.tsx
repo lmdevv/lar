@@ -1,4 +1,4 @@
-import { Button } from "@media/ui/components/button";
+import { Button } from "@lar/ui/components/button";
 
 import { AuthPage, Lede, PageTitle } from "@/components/auth-page";
 

@@ -1,5 +1,5 @@
-import type { PlayerEvent, PlayerPort } from "@media/sdk/effect";
-import { Playback } from "@media/sdk/effect";
+import type { PlayerEvent, PlayerPort } from "@lar/sdk/effect";
+import { Playback } from "@lar/sdk/effect";
 
 import type { CoreStart, PlayCommands } from "./play-session";
 

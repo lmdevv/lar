@@ -1,6 +1,6 @@
 import type { PlaylistId, UserId } from "@/lib/models";
 import type { PlaylistRole } from "@/lib/models";
-import { describeFailure } from "@media/mobile-core/failure";
+import { describeFailure } from "@lar/mobile-core/failure";
 import * as Haptics from "expo-haptics";
 import { router } from "expo-router";
 import { ListMusic, Users } from "lucide-react-native";

@@ -6,7 +6,7 @@ import {
   LocalLyricOrigin,
   LyricBody,
   type ScannedLyrics,
-} from "@media/contracts/models/music";
+} from "@lar/contracts/models/music";
 import { Effect, Option, Result } from "effect";
 
 import { decodeLyricsText } from "./lyrics/decode-text.ts";

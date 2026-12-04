@@ -50,7 +50,7 @@ export interface Interface {
 }
 
 /** The cache pruner. */
-export class Service extends Context.Service<Service, Interface>()("@media/server/CachePruner") {}
+export class Service extends Context.Service<Service, Interface>()("@lar/server/CachePruner") {}
 
 const PRUNE_EVERY = Duration.hours(1);
 

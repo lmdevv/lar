@@ -1,10 +1,10 @@
-import type { MediaFileId, PlaybackSessionId, ProfileId, UserId } from "@media/contracts/ids";
+import type { MediaFileId, PlaybackSessionId, ProfileId, UserId } from "@lar/contracts/ids";
 import {
   type PlaybackSessionEnded,
   PlaybackTokenInvalid,
   type StreamId,
-} from "@media/contracts/media-playback";
-import { TICKET_PARAM } from "@media/contracts/ticket";
+} from "@lar/contracts/media-playback";
+import { TICKET_PARAM } from "@lar/contracts/ticket";
 import { Context, Data, Effect, Layer, Option, Redacted } from "effect";
 import type { HttpServerRequest } from "effect/http";
 
@@ -122,7 +122,7 @@ export interface Interface {
 
 /** The playback token verifier. */
 export class Service extends Context.Service<Service, Interface>()(
-  "@media/server/PlaybackTokenVerifier",
+  "@lar/server/PlaybackTokenVerifier",
 ) {}
 
 /**

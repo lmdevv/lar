@@ -2,7 +2,7 @@ import { createServer, request } from "node:http";
 
 import { NodeHttpServer, NodeServices } from "@effect/platform-node";
 import { assert, layer } from "@effect/vitest";
-import { MOVIES_ROUTES, MUSIC_ROUTES } from "@media/contracts/app-routes";
+import { MOVIES_ROUTES, MUSIC_ROUTES } from "@lar/contracts/app-routes";
 import {
   AppEventsRequest,
   AppRoute,
@@ -13,9 +13,9 @@ import {
   MAX_APP_TIMING_MS,
   MAX_ERROR_FRAMES,
   MAX_FRAME_POSITION,
-} from "@media/contracts/diagnostics";
-import { Unauthenticated } from "@media/contracts/errors";
-import { UserId } from "@media/contracts/ids";
+} from "@lar/contracts/diagnostics";
+import { Unauthenticated } from "@lar/contracts/errors";
+import { UserId } from "@lar/contracts/ids";
 import {
   Clock,
   Context,

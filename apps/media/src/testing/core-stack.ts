@@ -1,8 +1,8 @@
 import { join } from "node:path";
 
 import { NodeServices } from "@effect/platform-node";
-import { Platform, TokenStorage } from "@media/sdk/effect";
-import { ownClientFetch } from "@media/sdk/testing/own-client";
+import { Platform, TokenStorage } from "@lar/sdk/effect";
+import { ownClientFetch } from "@lar/sdk/testing/own-client";
 import { Context, Effect, Exit, Layer, Logger, Option, Redacted, References, Schema } from "effect";
 import type { Scope } from "effect";
 

@@ -1,4 +1,4 @@
-import { KeyframeIndexFailed } from "@media/contracts/media-playback";
+import { KeyframeIndexFailed } from "@lar/contracts/media-playback";
 import {
   Clock,
   Context,
@@ -48,7 +48,7 @@ export interface Interface {
 }
 
 /** The keyframe index. */
-export class Service extends Context.Service<Service, Interface>()("@media/server/KeyframeIndex") {}
+export class Service extends Context.Service<Service, Interface>()("@lar/server/KeyframeIndex") {}
 
 const CACHE_NAMESPACE = "keyframes";
 

@@ -1,14 +1,14 @@
 import "../global.css";
 
-import type { Landing } from "@media/mobile-core/app-events";
+import type { Landing } from "@lar/mobile-core/app-events";
 import {
   AppEventsSender,
   ReportRenderErrors,
   useErrorRoute,
-} from "@media/mobile-core/app-events-react";
-import type { RenderErrorFallback } from "@media/mobile-core/app-events-react";
-import { describeFailure } from "@media/mobile-core/failure";
-import { usePlatformStatus } from "@media/sdk/react";
+} from "@lar/mobile-core/app-events-react";
+import type { RenderErrorFallback } from "@lar/mobile-core/app-events-react";
+import { describeFailure } from "@lar/mobile-core/failure";
+import { usePlatformStatus } from "@lar/sdk/react";
 import {
   DarkTheme,
   DefaultTheme,

@@ -1,4 +1,4 @@
-import { artworkCacheKey, coverSizeFor, sizedArtworkUrl } from "@media/contracts/artwork";
+import { artworkCacheKey, coverSizeFor, sizedArtworkUrl } from "@lar/contracts/artwork";
 
 const absolute = /^https?:\/\//iu;
 

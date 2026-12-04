@@ -1,5 +1,5 @@
 import { Checkbox as CheckboxPrimitive } from "@base-ui/react/checkbox";
-import { cn } from "@media/ui/lib/utils";
+import { cn } from "@lar/ui/lib/utils";
 import { CheckIcon } from "lucide-react";
 
 /**

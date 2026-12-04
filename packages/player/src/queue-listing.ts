@@ -1,5 +1,5 @@
-import type { PlatformSdk } from "@media/sdk/promise";
-import type { QueryState } from "@media/sdk/react";
+import type { PlatformSdk } from "@lar/sdk/promise";
+import type { QueryState } from "@lar/sdk/react";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 
 import type { QueueEntry, QueueState, Track } from "./playback-controller";
@@ -91,8 +91,8 @@ interface PageSpan {
 }
 
 /**
- * The client's paged store: `pagedStore` from `@media/ui/lib/pages` on the web, or from
- * `@media/mobile-core/pages` on iOS, which can't import `@media/ui`.
+ * The client's paged store: `pagedStore` from `@lar/ui/lib/pages` on the web, or from
+ * `@lar/mobile-core/pages` on iOS, which can't import `@lar/ui`.
  */
 export type PagedStoreOf = (
   pageAt: (span: PageSpan) => Watch<ListingPage<ListedPage<QueueRow>>>,

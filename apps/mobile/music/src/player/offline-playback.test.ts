@@ -1,8 +1,8 @@
-import { describeFailure } from "@media/mobile-core/failure";
-import { PlaybackController } from "@media/player/playback-controller";
-import type { MusicCommands, QueueState } from "@media/player/playback-controller";
-import { ticketSources } from "@media/player/source-resolver";
-import type { PlayStart } from "@media/player/source-resolver";
+import { describeFailure } from "@lar/mobile-core/failure";
+import { PlaybackController } from "@lar/player/playback-controller";
+import type { MusicCommands, QueueState } from "@lar/player/playback-controller";
+import { ticketSources } from "@lar/player/source-resolver";
+import type { PlayStart } from "@lar/player/source-resolver";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { DownloadedCopies } from "@/downloads";

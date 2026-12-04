@@ -6,7 +6,7 @@ import {
   type ClientCapabilities,
   type DownloadQuality,
   PrepareDownloadResponse,
-} from "@media/contracts/media-playback";
+} from "@lar/contracts/media-playback";
 
 import * as MediaTools from "../media/media-tools.ts";
 import { parseFfprobeJson } from "../media/media-probe.ts";

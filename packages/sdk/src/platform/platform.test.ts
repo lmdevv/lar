@@ -2,7 +2,7 @@ import { Brand, Context, Deferred, Effect, Layer, Predicate, Redacted, Schedule 
 import type { Scope } from "effect";
 import { describe, expect, it, vi } from "vitest";
 
-import { Forbidden, Unauthenticated } from "@media/contracts/errors";
+import { Forbidden, Unauthenticated } from "@lar/contracts/errors";
 
 import { TransportError } from "../sdk-errors";
 import * as FakeConvex from "../testing/fake-convex";

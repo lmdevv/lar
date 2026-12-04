@@ -1,10 +1,10 @@
-import type { ArgsSchema, MediaCommand, WireSchema } from "@media/contracts/command";
-import { mediaCommands } from "@media/contracts/media-commands";
+import type { ArgsSchema, MediaCommand, WireSchema } from "@lar/contracts/command";
+import { mediaCommands } from "@lar/contracts/media-commands";
 import type {
   MediaCommandArgs,
   MediaCommandName,
   MediaCommandResult,
-} from "@media/contracts/media-commands";
+} from "@lar/contracts/media-commands";
 import { Effect, Option } from "effect";
 
 import { encodeArgs } from "./calls";

@@ -1,4 +1,4 @@
-import type { PlaybackSessionId } from "@media/contracts/ids";
+import type { PlaybackSessionId } from "@lar/contracts/ids";
 import { Context, Layer, Stream } from "effect";
 
 import type { SessionReport } from "./stream-liveness.ts";
@@ -10,9 +10,7 @@ export interface Interface {
 }
 
 /** Reports on playback sessions. */
-export class Service extends Context.Service<Service, Interface>()(
-  "@media/server/SessionReports",
-) {}
+export class Service extends Context.Service<Service, Interface>()("@lar/server/SessionReports") {}
 
 /** No reports, for standalone mode: streams keep their encoders on requests alone. */
 export const layerNone: Layer.Layer<Service> = Layer.succeed(

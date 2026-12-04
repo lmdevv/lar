@@ -210,7 +210,7 @@ it was given, get a new ticket. D46 settles the principle, and this section sett
 - **Downloads** are admitted on every request with byte ranges, so a cut transfer resumes with a
   new ticket from `core.downloads.fetch` (ADR 0019).
 - **Artwork.** Artwork URLs on the core carry a shareable `image` ticket for the artwork's ticket
-  id, `artworkTicketId(key)` in `@media/contracts/artwork`: the unpadded base64url SHA-256 of the
+  id, `artworkTicketId(key)` in `@lar/contracts/artwork`: the unpadded base64url SHA-256 of the
   key, since a key can be longer than a resource id. The artwork route admits it on every request.
   Commands still return keys; the client-facing URLs with tickets come with the cutover.
 - **Refusals** read in the old tokens' terms players already handle: an ended session is
@@ -237,7 +237,7 @@ it was given, get a new ticket. D46 settles the principle, and this section sett
   one place, by field name (`poster`, `backdrop`, `logo`, `still`, and `profile`), and only for a
   value shaped like an artwork key, since a stream's codec `profile` has the same name. A key that
   appears twice in one result is signed once. Stored rows and server functions keep bare keys.
-- **`artworkTicketId` moved to `@media/contracts/ticket`**, beside the rest of the ticket format.
+- **`artworkTicketId` moved to `@lar/contracts/ticket`**, beside the rest of the ticket format.
 
 ## Receiver credentials (amended 2026-11-15)
 
@@ -250,7 +250,7 @@ lends for the start, which continues only that start's playback and starts nothi
 ### Decision
 
 - **Lending.** A sender asks `POST /api/playback/receiver` (`CAST_ROUTES.receiver` in
-  `@media/contracts/cast`) with its start's ticket. The server admits the ticket as a start: for
+  `@lar/contracts/cast`) with its start's ticket. The server admits the ticket as a start: for
   `play`, unexpired, with a live session, as a negotiation does. It answers a receiver credential,
   `r1.` and 32 random bytes in unpadded base64url, which it keeps in memory beside the playback the
   ticket started. Lending again for one playback replaces the credential lent before, so a sender

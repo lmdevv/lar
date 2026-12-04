@@ -14,7 +14,7 @@ import type { LucideIcon } from "lucide-react";
 import { Artwork } from "@/components/library/artwork";
 import { AlbumCard, PageHeader, SectionHeader } from "@/components/library/cards";
 import { plural } from "@/lib/format";
-import type { PageOpts } from "@media/ui/lib/pages";
+import type { PageOpts } from "@lar/ui/lib/pages";
 import { preloadAllRows, useAllRows } from "@/lib/pages";
 import { useMusic, useRead } from "@/lib/platform";
 

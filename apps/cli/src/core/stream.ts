@@ -1,12 +1,12 @@
-import { NotFound } from "@media/contracts/errors";
+import { NotFound } from "@lar/contracts/errors";
 import {
   type ClientCapabilities,
   PlaybackApiError,
   type TranscodeSummary,
-} from "@media/contracts/media-playback";
-import { StartedPlayback } from "@media/contracts/models/playback";
-import type { Platform } from "@media/sdk/effect";
-import { MediaLabels, Playback, ProtocolError, TranscodeLabels } from "@media/sdk/effect";
+} from "@lar/contracts/media-playback";
+import { StartedPlayback } from "@lar/contracts/models/playback";
+import type { Platform } from "@lar/sdk/effect";
+import { MediaLabels, Playback, ProtocolError, TranscodeLabels } from "@lar/sdk/effect";
 import { Brand, Effect, Option, Predicate, Result, Schema } from "effect";
 
 import { LaunchError, PlaybackRefused } from "../cli-errors";

@@ -1,11 +1,11 @@
-import { mediaCommands } from "@media/contracts/media-commands";
+import { mediaCommands } from "@lar/contracts/media-commands";
 import type {
   MediaCommandArgs,
   MediaCommandName,
   MediaCommandResult,
-} from "@media/contracts/media-commands";
-import { type CommandError, InvalidArgs, Unauthenticated } from "@media/contracts/errors";
-import type { CallError } from "@media/sdk/effect";
+} from "@lar/contracts/media-commands";
+import { type CommandError, InvalidArgs, Unauthenticated } from "@lar/contracts/errors";
+import type { CallError } from "@lar/sdk/effect";
 import { Effect, Match, Redacted, Schema, type SchemaAST, SchemaIssue } from "effect";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 

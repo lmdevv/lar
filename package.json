@@ -1,5 +1,5 @@
 {
-  "name": "media",
+  "name": "lar",
   "private": true,
   "license": "MIT",
   "workspaces": [
@@ -24,7 +24,7 @@
   },
   "devDependencies": {
     "@effect/tsgo": "0.70.0",
-    "@media/config": "workspace:*",
+    "@lar/config": "workspace:*",
     "@oxlint/plugins": "1.94.0",
     "@playwright/test": "1.64.0",
     "@types/node": "catalog:",

@@ -62,7 +62,7 @@ The first generator settled how declarations, outputs, and checks fit together.
 - A declaration lives in `packages/commands/src/<domain>.ts`, such as
   `query("core.server.info", { summary, scope, args, result })`. The name is the domain, the
   module path, and the function, so `core.server.info` is the Convex function `core/server:info`.
-- `pnpm --filter @media/commands generate` refuses a declaration with no scope, an unknown scope
+- `pnpm --filter @lar/commands generate` refuses a declaration with no scope, an unknown scope
   or kind, `v.any()`, an optional result, a summary that is not one line, or a name that is
   duplicated, malformed, or a reserved word. It names every refusal and writes nothing.
 - Each output is a folder the generator owns. It deletes a generated file that no command writes
@@ -85,7 +85,7 @@ The first generator settled how declarations, outputs, and checks fit together.
   `requireCaller` for a query or mutation and `requireActionCaller` for an action, which has no
   `db`. Every handler's `ctx` lacks `auth`, so a handler can learn its caller only from that
   argument.
-- `pnpm --filter @media/commands check` runs in the pre-commit hook and in CI's `check` job on
+- `pnpm --filter @lar/commands check` runs in the pre-commit hook and in CI's `check` job on
   every change. It fails on a stale, missing, or leftover output in any package.
 - `generate` also runs `convex codegen` when the worktree has a dev stack. A command in a new module
   needs one more run after its module is written, and `refs.ts` fails `tsc` until then.
@@ -97,7 +97,7 @@ Rejected for this layout:
 - Generated Convex modules at the command's path that call hand-written `*.handlers.ts` files. A
   module could not hold internal or server-facing functions, and finding generated files among
   hand-written ones needs a marker scan.
-- A drift test that runs only through the package graph, with `@media/commands` depending on
+- A drift test that runs only through the package graph, with `@lar/commands` depending on
   every package it writes into. Every declaration edit would typecheck the old CLI and its
   dependencies, and the check would run only where the graph routes it.
 
@@ -154,7 +154,7 @@ The SDK target settled how one declaration becomes a method in `/effect`, `/prom
   app or the CLI can hold both clients until movies moves onto the platform. Phase 4 deletes the
   movies client (`movies.ts`, `movies-client.ts`, `device-login.ts`, `QueryWatch.make`,
   `MoviesProvider` and its hooks, `createMovies`), the movies credentials in `auth.ts`, and the
-  SDK's use of `@media/contracts/commands`. Movies commands then appear as
+  SDK's use of `@lar/contracts/commands`. Movies commands then appear as
   `platform.movies.*` from the same generator.
 - **One sign-in on the web.** Clients that store their session under one key share it.
   `createPlatform` and `PlatformProvider` default to `media.session`, so every web client on one
@@ -182,7 +182,7 @@ the same generator run writes every entry point.
   `check.ts` refuses anything else). Their handlers are in `packages/platform/convex/movies/`.
   `people.ts` and `metadata.ts` hold commands beside the server functions the scanner and
   metadata jobs call, as the layout above allows.
-- **What one run writes.** One `pnpm --filter @media/commands generate` writes a contract per
+- **What one run writes.** One `pnpm --filter @lar/commands generate` writes a contract per
   movies module under `packages/platform/commands/movies/`, `platform.movies.*` in the SDK's
   `/effect`, `/promise`, and `/react` entry points, the `media movies` group of the CLI, and
   `apps/cli/skills/media/references/movies.md`. A second run writes nothing.
@@ -211,7 +211,7 @@ string dispatchers that took `v.any()` arguments (D23).
   `music:read`, `music:play`, or `music:edit` scope. Their handlers are in
   `packages/platform/convex/music/`, one module per group: `library`, `albums`, `artists`,
   `tracks`, `playlists`, `likes`, `history`, `queue`, `lyrics`, and `play`. One
-  `pnpm --filter @media/commands generate` writes a contract per module under
+  `pnpm --filter @lar/commands generate` writes a contract per module under
   `packages/platform/commands/music/`, `platform.music.*` in the SDK, the `media music` group of
   the CLI, and `apps/cli/skills/media/references/music.md`. A second run writes nothing.
 - **What came over.** Home, the album, artist, and song lists, search, an album and its songs, an

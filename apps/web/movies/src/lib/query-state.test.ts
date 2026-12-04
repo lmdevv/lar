@@ -1,4 +1,4 @@
-import { TransportError } from "@media/sdk/effect";
+import { TransportError } from "@lar/sdk/effect";
 import { describe, expect, it } from "vitest";
 
 import { listOrLoading, orSkip } from "./query-state";

@@ -1,4 +1,4 @@
-import { usePlatform, usePlatformQuery } from "@media/sdk/react";
+import { usePlatform, usePlatformQuery } from "@lar/sdk/react";
 import { Check, Download } from "lucide-react-native";
 import type { LucideIcon } from "lucide-react-native";
 

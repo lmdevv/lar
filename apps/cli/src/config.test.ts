@@ -1,8 +1,8 @@
 import type { ServerResponse } from "node:http";
 import { join } from "node:path";
 
-import { MediaRoutes } from "@media/sdk/effect";
-import { jwtExpiringAt } from "@media/sdk/testing/fake-convex";
+import { MediaRoutes } from "@lar/sdk/effect";
+import { jwtExpiringAt } from "@lar/sdk/testing/fake-convex";
 import { Cause, ConfigProvider, Effect, Exit, Option, Predicate, Redacted } from "effect";
 import { afterAll, describe, expect, it } from "vitest";
 

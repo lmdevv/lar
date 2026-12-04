@@ -1,6 +1,6 @@
-import { useAllPages, useFirstRows } from "@media/mobile-core/pages";
-import type { PlatformSdk } from "@media/sdk/promise";
-import type { PagedQuery, PageOpts, Paged } from "@media/mobile-core/pages";
+import { useAllPages, useFirstRows } from "@lar/mobile-core/pages";
+import type { PlatformSdk } from "@lar/sdk/promise";
+import type { PagedQuery, PageOpts, Paged } from "@lar/mobile-core/pages";
 import { useMemo } from "react";
 
 import type {

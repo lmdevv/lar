@@ -1,5 +1,5 @@
-import { Button } from "@media/ui/components/button";
-import { FieldError, TextField } from "@media/ui/components/text-field";
+import { Button } from "@lar/ui/components/button";
+import { FieldError, TextField } from "@lar/ui/components/text-field";
 import { Link } from "@tanstack/react-router";
 import { Match } from "effect";
 import { ArrowRightIcon, LockIcon } from "lucide-react";

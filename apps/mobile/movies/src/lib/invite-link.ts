@@ -6,7 +6,7 @@
  * the account client refuses it. Parsed with patterns rather than `URL`, whose query support React
  * Native only partly implements.
  */
-import { normalizeServerUrl } from "@media/mobile-core/server";
+import { normalizeServerUrl } from "@lar/mobile-core/server";
 
 /** The server an invite belongs to and its code. */
 export interface InviteLink {

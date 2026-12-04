@@ -1,8 +1,8 @@
-import { BackupId } from "@media/contracts/ids";
-import { createMediaServer } from "@media/sdk/promise";
-import { usePlatform, usePlatformQuery } from "@media/sdk/react";
-import { Button } from "@media/ui/components/button";
-import { Skeleton } from "@media/ui/components/skeleton";
+import { BackupId } from "@lar/contracts/ids";
+import { createMediaServer } from "@lar/sdk/promise";
+import { usePlatform, usePlatformQuery } from "@lar/sdk/react";
+import { Button } from "@lar/ui/components/button";
+import { Skeleton } from "@lar/ui/components/skeleton";
 import { UploadIcon } from "lucide-react";
 import { Schema } from "effect";
 import { useMemo, useState } from "react";
@@ -11,9 +11,9 @@ import { PageHeader } from "@/components/page-header";
 import { useAccountActions } from "@/session/account";
 
 import { useActions } from "./action";
-import { useNow } from "@media/ui/lib/use-now";
-import { usePages } from "@media/ui/lib/pages";
-import type { Paged } from "@media/ui/lib/pages";
+import { useNow } from "@lar/ui/lib/use-now";
+import { usePages } from "@lar/ui/lib/pages";
+import type { Paged } from "@lar/ui/lib/pages";
 import {
   ItemRow,
   ListSkeleton,

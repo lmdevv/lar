@@ -1,5 +1,5 @@
-import { folderTroubleOf } from "@media/contracts/scan-failure";
-import type { FolderTrouble } from "@media/contracts/scan-failure";
+import { folderTroubleOf } from "@lar/contracts/scan-failure";
+import type { FolderTrouble } from "@lar/contracts/scan-failure";
 
 import type { Scan } from "./owner";
 import { formatCount } from "./owner-format";

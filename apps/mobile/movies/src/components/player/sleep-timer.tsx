@@ -24,8 +24,8 @@ import {
   SLEEP_MAX_HOURS,
   SLEEP_PRESET_MINUTES,
   customSleepMinutes,
-} from "@media/contracts/sleep-timer";
-import type { SleepChoice } from "@media/contracts/sleep-timer";
+} from "@lar/contracts/sleep-timer";
+import type { SleepChoice } from "@lar/contracts/sleep-timer";
 import { Moon } from "lucide-react-native";
 import { useState } from "react";
 import { View } from "react-native";

@@ -6,9 +6,9 @@
  */
 import { join } from "node:path";
 
-import { isReceiverCredential } from "@media/contracts/cast";
-import { MEDIA_ROUTES, NegotiateResponse, SeekResponse } from "@media/contracts/media-playback";
-import { EpochMillis } from "@media/contracts/units";
+import { isReceiverCredential } from "@lar/contracts/cast";
+import { MEDIA_ROUTES, NegotiateResponse, SeekResponse } from "@lar/contracts/media-playback";
+import { EpochMillis } from "@lar/contracts/units";
 import { expect, test } from "@playwright/test";
 import { Option, Schema } from "effect";
 import type { BrowserContext, Page, Request } from "@playwright/test";

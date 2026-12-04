@@ -6,7 +6,7 @@ import {
   type LocalLyricSet,
   type LyricsFormat,
   parseLang,
-} from "@media/contracts/models/music";
+} from "@lar/contracts/models/music";
 
 import { extensionOf, isAudioFile } from "../audio-format.ts";
 import type { WalkedFile } from "../music-files.ts";

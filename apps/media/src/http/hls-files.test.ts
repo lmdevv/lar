@@ -2,7 +2,7 @@ import { assert, describe, layer } from "@effect/vitest";
 import { Effect, Fiber, FileSystem, Redacted, Schedule } from "effect";
 import { HttpClient } from "effect/http";
 
-import type { ClientCapabilities } from "@media/contracts/media-playback";
+import type { ClientCapabilities } from "@lar/contracts/media-playback";
 
 import { resolveInsideRoots } from "../playback/file-resolver.ts";
 import { decidePlayback, PlaybackPlan } from "../playback/playback-decision.ts";

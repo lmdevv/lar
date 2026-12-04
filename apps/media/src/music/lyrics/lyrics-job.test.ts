@@ -1,6 +1,6 @@
-import { TrackId } from "@media/contracts/ids";
-import { Lease, serverFunctions } from "@media/contracts/server-functions";
-import type { LyricsQuery, LyricsTry } from "@media/contracts/server-functions";
+import { TrackId } from "@lar/contracts/ids";
+import { Lease, serverFunctions } from "@lar/contracts/server-functions";
+import type { LyricsQuery, LyricsTry } from "@lar/contracts/server-functions";
 import { describe, expect, it } from "vitest";
 import { Context, Duration, Effect, Layer, Ref, Schema } from "effect";
 

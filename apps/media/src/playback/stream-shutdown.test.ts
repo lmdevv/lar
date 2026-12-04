@@ -15,7 +15,7 @@ import {
 } from "effect";
 import { HttpClient, HttpClientRequest } from "effect/http";
 
-import { type ClientCapabilities, HealthResponse } from "@media/contracts/media-playback";
+import { type ClientCapabilities, HealthResponse } from "@lar/contracts/media-playback";
 
 import * as MediaTools from "../media/media-tools.ts";
 import { writeFakeFfmpeg } from "../testing/fake-ffmpeg.ts";

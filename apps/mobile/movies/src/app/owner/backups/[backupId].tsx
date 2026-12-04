@@ -1,4 +1,4 @@
-import { BackupId } from "@media/contracts/ids";
+import { BackupId } from "@lar/contracts/ids";
 import { Option, Schema } from "effect";
 import { useLocalSearchParams } from "expo-router";
 import { RotateCcw } from "lucide-react-native";

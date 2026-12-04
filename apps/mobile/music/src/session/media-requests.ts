@@ -1,4 +1,4 @@
-import { artworkCacheKey } from "@media/contracts/artwork";
+import { artworkCacheKey } from "@lar/contracts/artwork";
 import { Option } from "effect";
 
 /**

@@ -48,7 +48,7 @@ import {
   type OpenCache,
   type QueuedAppEvent,
   type TimedScreen,
-} from "@media/contracts/diagnostics";
+} from "@lar/contracts/diagnostics";
 import {
   Conflict,
   Expired,
@@ -58,7 +58,7 @@ import {
   NotFound,
   RateLimited,
   Unauthenticated,
-} from "@media/contracts/errors";
+} from "@lar/contracts/errors";
 import {
   InsufficientTranscodeSpace,
   MediaFileNotFound,
@@ -70,7 +70,7 @@ import {
   TranscodeCapacityReached,
   TranscodeFailed,
   UnsupportedPlayback,
-} from "@media/contracts/media-playback";
+} from "@lar/contracts/media-playback";
 import {
   Auth,
   DeviceSignInRefused,
@@ -78,7 +78,7 @@ import {
   TokenStorage,
   TransportError,
   answeredRequestOf,
-} from "@media/sdk/effect";
+} from "@lar/sdk/effect";
 import { Cause, Option, Predicate, Schema } from "effect";
 
 /** Sends one batch as the owner's session, as `MediaServer.reportAppEvents` does. */

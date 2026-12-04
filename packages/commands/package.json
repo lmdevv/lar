@@ -1,5 +1,5 @@
 {
-  "name": "@media/commands",
+  "name": "@lar/commands",
   "version": "0.11.1",
   "private": true,
   "description": "The command list and the generator that writes each command's Convex function and skill reference.",
@@ -15,7 +15,7 @@
     "oxfmt": "catalog:"
   },
   "devDependencies": {
-    "@media/config": "workspace:*",
+    "@lar/config": "workspace:*",
     "@types/node": "catalog:",
     "typescript": "catalog:",
     "vitest": "5.0.3"

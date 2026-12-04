@@ -1,5 +1,5 @@
-import { describeFailure, isFailure } from "@media/mobile-core/failure";
-import { usePlatform, usePlatformQuery } from "@media/sdk/react";
+import { describeFailure, isFailure } from "@lar/mobile-core/failure";
+import { usePlatform, usePlatformQuery } from "@lar/sdk/react";
 import { useLocalSearchParams } from "expo-router";
 import { CircleAlert } from "lucide-react-native";
 import { ActivityIndicator, View } from "react-native";

@@ -1,4 +1,4 @@
-import { usePlatform } from "@media/sdk/react";
+import { usePlatform } from "@lar/sdk/react";
 import { Result } from "effect";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 

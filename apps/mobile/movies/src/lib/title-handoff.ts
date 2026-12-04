@@ -1,10 +1,10 @@
-import { createHandoff } from "@media/mobile-core/handoff";
-import type { Handoff } from "@media/mobile-core/handoff";
+import { createHandoff } from "@lar/mobile-core/handoff";
+import type { Handoff } from "@lar/mobile-core/handoff";
 
 import type { TitleCard, TitleId } from "./catalog";
 
 /**
- * What a press on a title hands that title's page (`@media/mobile-core/handoff`): the row's card,
+ * What a press on a title hands that title's page (`@lar/mobile-core/handoff`): the row's card,
  * and `movies.titles.get` started as the finger goes down. The page's answer is the SDK's query
  * for the page's own id, which never answers with another id's result.
  */

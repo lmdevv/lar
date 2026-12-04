@@ -1,5 +1,5 @@
-import { MediaVersion } from "@media/contracts/models/catalog";
-import { Versions } from "@media/sdk/effect";
+import { MediaVersion } from "@lar/contracts/models/catalog";
+import { Versions } from "@lar/sdk/effect";
 import { Option, Schema } from "effect";
 import { useMemo, useState } from "react";
 

@@ -1,5 +1,5 @@
 import { assert, describe, expect, it } from "@effect/vitest";
-import { ClientCapabilities } from "@media/contracts/media-playback";
+import { ClientCapabilities } from "@lar/contracts/media-playback";
 import { Result, Schema } from "effect";
 import * as fc from "fast-check";
 

@@ -1,5 +1,5 @@
-import type { PlayerEvent, PlayerPort } from "@media/sdk/effect";
-import { Playback } from "@media/sdk/effect";
+import type { PlayerEvent, PlayerPort } from "@lar/sdk/effect";
+import { Playback } from "@lar/sdk/effect";
 import { Brand } from "effect";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 

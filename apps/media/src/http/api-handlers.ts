@@ -1,6 +1,6 @@
-import { isReceiverCredential } from "@media/contracts/cast";
-import { MediaApi } from "@media/contracts/media-api";
-import { PlaybackTokenInvalid } from "@media/contracts/media-playback";
+import { isReceiverCredential } from "@lar/contracts/cast";
+import { MediaApi } from "@lar/contracts/media-api";
+import { PlaybackTokenInvalid } from "@lar/contracts/media-playback";
 import { Effect, Layer, Option, Redacted } from "effect";
 import { HttpEffect } from "effect/http";
 import { HttpApiBuilder } from "effect/http-api";

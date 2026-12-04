@@ -1,8 +1,8 @@
 import { NodeServices } from "@effect/platform-node";
 import { assert, describe, layer } from "@effect/vitest";
-import type { LogLevel, LogQuery } from "@media/contracts/diagnostics";
-import { PlaybackSessionId } from "@media/contracts/ids";
-import { EpochMillis } from "@media/contracts/units";
+import type { LogLevel, LogQuery } from "@lar/contracts/diagnostics";
+import { PlaybackSessionId } from "@lar/contracts/ids";
+import { EpochMillis } from "@lar/contracts/units";
 import { Duration, Effect, FileSystem, Predicate, Stream } from "effect";
 import { TestClock } from "effect/testing";
 

@@ -6,7 +6,7 @@ import {
   LyricBody,
   type LyricLine,
   parseLang,
-} from "@media/contracts/models/music";
+} from "@lar/contracts/models/music";
 import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
 

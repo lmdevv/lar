@@ -1,4 +1,4 @@
-import { ticketPurposes, ticketResourceKinds } from "@media/contracts/ticket";
+import { ticketPurposes, ticketResourceKinds } from "@lar/contracts/ticket";
 import { v } from "convex/values";
 
 import { domainItem } from "../../commands/access";

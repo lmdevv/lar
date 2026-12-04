@@ -1,11 +1,11 @@
-import { Toaster } from "@media/ui/components/sonner";
-import { useFocusPolicy } from "@media/ui/lib/focus-policy";
+import { Toaster } from "@lar/ui/components/sonner";
+import { useFocusPolicy } from "@lar/ui/lib/focus-policy";
 import { HeadContent, createRootRouteWithContext } from "@tanstack/react-router";
 
 import { PLATFORM_URL, SIGN_IN_URL } from "@/env";
 import { AccountProvider } from "@/session/account";
-import type { PlatformSdk } from "@media/sdk/promise";
-import type { BrowserStore } from "@media/ui/lib/browser-session";
+import type { PlatformSdk } from "@lar/sdk/promise";
+import type { BrowserStore } from "@lar/ui/lib/browser-session";
 import { Gate } from "@/session/gate";
 import type { LinkSecret } from "@/session/link-secret";
 import type { Need } from "@/session/screen";

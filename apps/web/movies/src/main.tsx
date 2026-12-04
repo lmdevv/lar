@@ -1,12 +1,12 @@
-import { createPlatform } from "@media/sdk/promise";
-import { Spinner } from "@media/ui/components/spinner";
+import { createPlatform } from "@lar/sdk/promise";
+import { Spinner } from "@lar/ui/components/spinner";
 import { RouterProvider, createRouter } from "@tanstack/react-router";
 import { StrictMode } from "react";
 import type { ReactNode } from "react";
 import ReactDOM from "react-dom/client";
 
 import { NotFoundPage, RouteErrorPage } from "./components/shell/route-states";
-import { openBrowserSession } from "@media/ui/lib/browser-session";
+import { openBrowserSession } from "@lar/ui/lib/browser-session";
 
 import { PLATFORM_URL, SIGN_IN_URL } from "./env";
 import { parseSearch, stringifySearch } from "./lib/search-params";

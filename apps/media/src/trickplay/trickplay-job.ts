@@ -1,4 +1,4 @@
-import { type TrickplayVersion, trickplayVersion } from "@media/contracts/trickplay";
+import { type TrickplayVersion, trickplayVersion } from "@lar/contracts/trickplay";
 import { Effect, FileSystem, Match } from "effect";
 import type { Duration } from "effect";
 

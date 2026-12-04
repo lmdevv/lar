@@ -2,7 +2,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { createServer } from "node:http";
 import vm from "node:vm";
 
-import { MOVIES_ROUTES, MUSIC_ROUTES } from "@media/contracts/app-routes";
+import { MOVIES_ROUTES, MUSIC_ROUTES } from "@lar/contracts/app-routes";
 import {
   AppEvent,
   AppName,
@@ -19,10 +19,10 @@ import {
   MusicRoute,
   OpenCache,
   TimedScreen,
-} from "@media/contracts/diagnostics";
-import { RateLimited, commandError } from "@media/contracts/errors";
-import { TransportError } from "@media/sdk/effect";
-import { createMediaServer } from "@media/sdk/promise";
+} from "@lar/contracts/diagnostics";
+import { RateLimited, commandError } from "@lar/contracts/errors";
+import { TransportError } from "@lar/sdk/effect";
+import { createMediaServer } from "@lar/sdk/promise";
 import { Option, Predicate, Result, Schema } from "effect";
 import * as fc from "fast-check";
 import { beforeAll, describe, expect, it } from "vitest";

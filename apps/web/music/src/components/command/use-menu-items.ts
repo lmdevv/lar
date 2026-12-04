@@ -1,4 +1,4 @@
-import { usePlayer } from "@media/player/react";
+import { usePlayer } from "@lar/player/react";
 import { useNavigate } from "@tanstack/react-router";
 import { HeartIcon, ListMusicIcon, PlusIcon, SpeakerIcon } from "lucide-react";
 import { useMemo } from "react";

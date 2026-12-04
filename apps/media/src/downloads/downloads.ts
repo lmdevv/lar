@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 
-import type { MediaFileId, PlaybackSessionId } from "@media/contracts/ids";
+import type { MediaFileId, PlaybackSessionId } from "@lar/contracts/ids";
 import {
   DownloadPreparing,
   DownloadReady,
@@ -13,8 +13,8 @@ import {
   type PrepareDownloadResponse,
   TranscodeFailed,
   UnsupportedPlayback,
-} from "@media/contracts/media-playback";
-import { PERSONAL_TICKET_MAX_MS } from "@media/contracts/ticket";
+} from "@lar/contracts/media-playback";
+import { PERSONAL_TICKET_MAX_MS } from "@lar/contracts/ticket";
 import {
   Cause,
   Clock,
@@ -69,7 +69,7 @@ export interface Interface {
 }
 
 /** The downloads service. */
-export class Service extends Context.Service<Service, Interface>()("@media/server/Downloads") {}
+export class Service extends Context.Service<Service, Interface>()("@lar/server/Downloads") {}
 
 const KEEP_UNUSED = Duration.hours(6);
 

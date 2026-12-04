@@ -1,11 +1,11 @@
-import * as SignIn from "@media/mobile-core/sign-in";
+import * as SignIn from "@lar/mobile-core/sign-in";
 import type {
   PendingDeviceSignIn,
   PlatformInvite,
   PlatformPassword,
   PlatformReset,
-} from "@media/sdk/promise";
-import { usePlatform } from "@media/sdk/react";
+} from "@lar/sdk/promise";
+import { usePlatform } from "@lar/sdk/react";
 import { createContext, useCallback, useContext, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 

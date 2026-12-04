@@ -1,5 +1,5 @@
-import { SourceUnreachable } from "@media/player/source-resolver";
-import type { SourceResolver } from "@media/player/source-resolver";
+import { SourceUnreachable } from "@lar/player/source-resolver";
+import type { SourceResolver } from "@lar/player/source-resolver";
 import { Option, Result } from "effect";
 
 import type { DownloadedCopies } from "../downloads";

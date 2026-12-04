@@ -1,4 +1,4 @@
-import { describeFailure, isFailure, toastFailure } from "@media/ui/lib/failure";
+import { describeFailure, isFailure, toastFailure } from "@lar/ui/lib/failure";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 

@@ -1,6 +1,6 @@
 import { orSkip } from "@/lib/query-state";
 import type { PersonCard, TitleCard } from "@/lib/catalog";
-import { usePlatform, usePlatformQuery } from "@media/sdk/react";
+import { usePlatform, usePlatformQuery } from "@lar/sdk/react";
 import { useEffect, useState } from "react";
 
 const SEARCH_DELAY_MS = 150;

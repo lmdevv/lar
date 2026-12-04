@@ -16,8 +16,8 @@ import { FetchHttpClient, HttpServer } from "effect/http";
 
 import * as BackendHealth from "../backend-health.ts";
 import { routesLayer, serve } from "../http/http-server.ts";
-import type { LogRecord } from "@media/contracts/diagnostics";
-import { type MediaFileId, LibraryId } from "@media/contracts/ids";
+import type { LogRecord } from "@lar/contracts/diagnostics";
+import { type MediaFileId, LibraryId } from "@lar/contracts/ids";
 import * as LibraryScanner from "../library/library-scanner.ts";
 import { decodeRecord } from "../logging/log-query.ts";
 import * as MemoryLibrary from "../library/memory-library.ts";
@@ -47,7 +47,7 @@ export interface Interface {
 
 /** The running test server. */
 export class Service extends Context.Service<Service, Interface>()(
-  "@media/server/test/MediaTestServer",
+  "@lar/server/test/MediaTestServer",
 ) {}
 
 const MOVIES = LibraryId.make("movies");

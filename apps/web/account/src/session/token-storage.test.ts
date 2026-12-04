@@ -1,7 +1,7 @@
-import { TokenStorage as Storage } from "@media/sdk/effect";
-import { openIndexedDb } from "@media/sdk/promise";
-import type { SharedStore } from "@media/sdk/promise";
-import { jwtExpiringAt } from "@media/sdk/testing/fake-convex";
+import { TokenStorage as Storage } from "@lar/sdk/effect";
+import { openIndexedDb } from "@lar/sdk/promise";
+import type { SharedStore } from "@lar/sdk/promise";
+import { jwtExpiringAt } from "@lar/sdk/testing/fake-convex";
 import { Context, Effect, Exit, Layer, Option, Redacted } from "effect";
 import * as fc from "fast-check";
 import { describe, expect, it, vi } from "vitest";

@@ -1,6 +1,6 @@
-import type { MediaFileId } from "@media/contracts/ids";
-import { FileResolverUnavailable, MediaFileNotFound } from "@media/contracts/media-playback";
-import { serverFunctions } from "@media/contracts/server-functions";
+import type { MediaFileId } from "@lar/contracts/ids";
+import { FileResolverUnavailable, MediaFileNotFound } from "@lar/contracts/media-playback";
+import { serverFunctions } from "@lar/contracts/server-functions";
 import { Cache, Duration, Effect, Exit, FileSystem, Layer, Option, Predicate } from "effect";
 
 import { relativeTo, toResolvedMediaFile } from "./catalog-records.ts";

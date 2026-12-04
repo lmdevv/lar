@@ -1,5 +1,5 @@
-import type { PlaybackSessionId } from "@media/contracts/ids";
-import { TranscodeCapacityReached } from "@media/contracts/media-playback";
+import type { PlaybackSessionId } from "@lar/contracts/ids";
+import { TranscodeCapacityReached } from "@lar/contracts/media-playback";
 import { Data, Deferred, Effect, Option, Predicate, Ref, Scope } from "effect";
 
 /** Who a stream plays for, which sets its priority under a limit (ADR 0007, ADR 0014). */

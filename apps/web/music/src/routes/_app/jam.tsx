@@ -1,6 +1,6 @@
-import { MUSIC, hostName, useMusicSession } from "@media/player/session-react";
-import { usePlatform } from "@media/sdk/react";
-import { isFailure } from "@media/ui/lib/failure";
+import { MUSIC, hostName, useMusicSession } from "@lar/player/session-react";
+import { usePlatform } from "@lar/sdk/react";
+import { isFailure } from "@lar/ui/lib/failure";
 import { Link, createFileRoute, useLocation, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";

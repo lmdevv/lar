@@ -186,7 +186,7 @@ export interface Interface {
 export type EffectMethods = ReturnType<typeof effectMethods>;
 
 /** The platform client. Internal: the entry points expose it as methods. */
-export class Client extends Context.Service<Client, Interface>()("@media/sdk/platform/Client") {}
+export class Client extends Context.Service<Client, Interface>()("@lar/sdk/platform/Client") {}
 
 /** Where the client connects, how, and where it keeps its session. */
 export interface Options {

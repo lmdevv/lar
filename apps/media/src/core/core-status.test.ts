@@ -1,4 +1,4 @@
-import { ProtocolError } from "@media/sdk/effect";
+import { ProtocolError } from "@lar/sdk/effect";
 import { assert, describe, it } from "@effect/vitest";
 import { Context, Duration, Effect, Layer, Ref, Schema, Stream } from "effect";
 import { TestClock } from "effect/testing";

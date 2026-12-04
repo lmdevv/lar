@@ -1,5 +1,5 @@
-import { serverFunctions, TRICKPLAY_VERSIONS_MAX } from "@media/contracts/server-functions";
-import { Bytes, EpochMillis } from "@media/contracts/units";
+import { serverFunctions, TRICKPLAY_VERSIONS_MAX } from "@lar/contracts/server-functions";
+import { Bytes, EpochMillis } from "@lar/contracts/units";
 import { Array as Arr, Clock, Duration, Effect, Layer, Schedule } from "effect";
 import type { FileSystem, Path } from "effect";
 

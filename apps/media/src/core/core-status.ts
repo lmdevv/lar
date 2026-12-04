@@ -1,6 +1,6 @@
-import { serverFunctions } from "@media/contracts/server-functions";
-import type { ServerReport } from "@media/contracts/server-functions";
-import { EpochMillis } from "@media/contracts/units";
+import { serverFunctions } from "@lar/contracts/server-functions";
+import type { ServerReport } from "@lar/contracts/server-functions";
+import { EpochMillis } from "@lar/contracts/units";
 import { Clock, Duration, Effect, Layer, Option, Ref, Schedule } from "effect";
 
 import * as BackendHealth from "../backend-health.ts";

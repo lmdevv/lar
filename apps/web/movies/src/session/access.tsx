@@ -1,5 +1,5 @@
-import { usePlatform, usePlatformQuery, usePlatformStatus } from "@media/sdk/react";
-import { sessionAccess, useIdentityRetry } from "@media/ui/lib/session-identity";
+import { usePlatform, usePlatformQuery, usePlatformStatus } from "@lar/sdk/react";
+import { sessionAccess, useIdentityRetry } from "@lar/ui/lib/session-identity";
 import { useRouterState, Navigate } from "@tanstack/react-router";
 import { useEffect } from "react";
 import type { ReactNode } from "react";

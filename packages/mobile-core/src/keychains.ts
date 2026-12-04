@@ -1,4 +1,4 @@
-import type { PlatformOptions, SharedStore } from "@media/sdk/promise";
+import type { PlatformOptions, SharedStore } from "@lar/sdk/promise";
 import { Option, Schema } from "effect";
 
 import { KeychainWriteFailed } from "./keychain";

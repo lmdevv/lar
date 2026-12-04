@@ -1,4 +1,4 @@
-import { DIAGNOSTICS_ROUTES } from "@media/contracts/diagnostics";
+import { DIAGNOSTICS_ROUTES } from "@lar/contracts/diagnostics";
 import { Schema } from "effect";
 
 const decodeClientError = Schema.decodeUnknownSync(

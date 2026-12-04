@@ -1,5 +1,5 @@
-import { distinctNames, joinCreditNames } from "@media/contracts/artist-credits";
-import type { LocalLyricSet } from "@media/contracts/models/music";
+import { distinctNames, joinCreditNames } from "@lar/contracts/artist-credits";
+import type { LocalLyricSet } from "@lar/contracts/models/music";
 import { Effect, Option, Schema } from "effect";
 import { type IAudioMetadata, type ITag, parseFile, selectCover } from "music-metadata";
 

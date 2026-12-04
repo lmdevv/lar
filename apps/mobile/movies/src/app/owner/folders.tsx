@@ -1,5 +1,5 @@
-import type { ServerFolders } from "@media/contracts/models/catalog";
-import { describeFailure, isFailure } from "@media/mobile-core/failure";
+import type { ServerFolders } from "@lar/contracts/models/catalog";
+import { describeFailure, isFailure } from "@lar/mobile-core/failure";
 import { router, useLocalSearchParams } from "expo-router";
 import { Check, Folder, FolderX, RotateCcw } from "lucide-react-native";
 import { useEffect, useState } from "react";

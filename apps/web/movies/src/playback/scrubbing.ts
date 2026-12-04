@@ -1,10 +1,10 @@
-import type { Chapter } from "@media/contracts/models/catalog";
-import type { StartedPlayback } from "@media/contracts/models/playback";
-import { TICKET_PARAM } from "@media/contracts/ticket";
-import { trickplaySheetUrl, trickplayTile } from "@media/contracts/trickplay";
-import type { ChapterOption } from "@media/ui/components/chapter-popover";
-import type { ScrubPreview } from "@media/ui/components/player-controls";
-import type { SpriteTile } from "@media/ui/components/sprite-thumbnail";
+import type { Chapter } from "@lar/contracts/models/catalog";
+import type { StartedPlayback } from "@lar/contracts/models/playback";
+import { TICKET_PARAM } from "@lar/contracts/ticket";
+import { trickplaySheetUrl, trickplayTile } from "@lar/contracts/trickplay";
+import type { ChapterOption } from "@lar/ui/components/chapter-popover";
+import type { ScrubPreview } from "@lar/ui/components/player-controls";
+import type { SpriteTile } from "@lar/ui/components/sprite-thumbnail";
 import { useCallback, useMemo, useRef } from "react";
 
 type TileAt = (seconds: number) => SpriteTile | null;

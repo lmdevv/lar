@@ -10,9 +10,9 @@
  * missed. It also writes the mark, by its name, to the device's log (subsystem
  * `dev.lmdevv.launch-clock`), where a probe reads the app's own clock.
  */
-import type { ContentSource, OpenCache, TimedScreen } from "@media/contracts/diagnostics";
-import { createMediaServer } from "@media/sdk/promise";
-import { usePlatform, usePlatformQuery, usePlatformStatus } from "@media/sdk/react";
+import type { ContentSource, OpenCache, TimedScreen } from "@lar/contracts/diagnostics";
+import { createMediaServer } from "@lar/sdk/promise";
+import { usePlatform, usePlatformQuery, usePlatformStatus } from "@lar/sdk/react";
 import { Option } from "effect";
 import {
   Component,

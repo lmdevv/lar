@@ -2,7 +2,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 
 import { beforeAll, describe, expect, it } from "vitest";
 
-import type { TicketKeyRing } from "@media/contracts/ticket";
+import type { TicketKeyRing } from "@lar/contracts/ticket";
 
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";

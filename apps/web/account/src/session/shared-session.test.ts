@@ -15,10 +15,10 @@ import {
 import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
-import { Platform, TokenStorage } from "@media/sdk/effect";
-import type { SharedStore } from "@media/sdk/promise";
-import * as FakeConvex from "@media/sdk/testing/fake-convex";
-import { jwtExpiringAt, Reply } from "@media/sdk/testing/fake-convex";
+import { Platform, TokenStorage } from "@lar/sdk/effect";
+import type { SharedStore } from "@lar/sdk/promise";
+import * as FakeConvex from "@lar/sdk/testing/fake-convex";
+import { jwtExpiringAt, Reply } from "@lar/sdk/testing/fake-convex";
 
 import * as BrowserTabs from "./testing/browser-tabs";
 import { DAY, onClockSkewedBy } from "./testing/clock";

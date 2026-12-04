@@ -10,8 +10,8 @@ import { ListTail } from "@/components/library/paged";
 import { TrackList, TrackListSkeleton } from "@/components/library/track-list";
 import { formatTotal, plural } from "@/lib/format";
 import { readPages } from "@/lib/pages";
-import { preloadFirstPage, usePages } from "@media/ui/lib/pages";
-import type { PageOpts } from "@media/ui/lib/pages";
+import { preloadFirstPage, usePages } from "@lar/ui/lib/pages";
+import type { PageOpts } from "@lar/ui/lib/pages";
 import { useMusic, useRead } from "@/lib/platform";
 import { useHeld } from "@/lib/use-held";
 

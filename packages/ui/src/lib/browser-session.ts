@@ -1,5 +1,5 @@
-import { openIndexedDb, readDevice } from "@media/sdk/promise";
-import type { BrowserDevice, SharedStore } from "@media/sdk/promise";
+import { openIndexedDb, readDevice } from "@lar/sdk/promise";
+import type { BrowserDevice, SharedStore } from "@lar/sdk/promise";
 
 /**
  * This browser's one session and device, which every client on the origin shares (ADR 0020). The

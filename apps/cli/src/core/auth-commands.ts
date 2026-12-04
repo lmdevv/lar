@@ -1,6 +1,6 @@
 import { hostname } from "node:os";
 
-import { Platform } from "@media/sdk/effect";
+import { Platform } from "@lar/sdk/effect";
 import { Effect, Option } from "effect";
 import { renderUnicodeCompact } from "uqr";
 

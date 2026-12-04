@@ -1,8 +1,8 @@
 import "@fontsource-variable/inter/index.css";
 import "@fontsource-variable/geist-mono/index.css";
 
-import { createPlatform } from "@media/sdk/promise";
-import { openBrowserSession } from "@media/ui/lib/browser-session";
+import { createPlatform } from "@lar/sdk/promise";
+import { openBrowserSession } from "@lar/ui/lib/browser-session";
 import { RouterProvider, createRouter } from "@tanstack/react-router";
 import { StrictMode } from "react";
 import type { ReactNode } from "react";

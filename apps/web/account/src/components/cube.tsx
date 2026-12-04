@@ -1,4 +1,4 @@
-import { cn } from "@media/ui/lib/utils";
+import { cn } from "@lar/ui/lib/utils";
 import type { ReactNode } from "react";
 
 /** The fill classes of a cube's three visible faces. */

@@ -1,4 +1,4 @@
-import { Unauthenticated } from "@media/contracts/errors";
+import { Unauthenticated } from "@lar/contracts/errors";
 import {
   Data,
   Effect,

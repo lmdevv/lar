@@ -1,4 +1,4 @@
-import { usePages } from "@media/mobile-core/pages";
+import { usePages } from "@lar/mobile-core/pages";
 import { useEffect } from "react";
 
 import type { Track } from "@/lib/models";

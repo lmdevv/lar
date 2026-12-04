@@ -1,5 +1,5 @@
-import { ProtocolError, TransportError } from "@media/sdk/effect";
-import { Unauthenticated } from "@media/contracts/errors";
+import { ProtocolError, TransportError } from "@lar/sdk/effect";
+import { Unauthenticated } from "@lar/contracts/errors";
 import { assert, describe, it } from "@effect/vitest";
 import { Context, Effect, Fiber, Layer, Ref, Schema, Stream } from "effect";
 import { TestClock } from "effect/testing";

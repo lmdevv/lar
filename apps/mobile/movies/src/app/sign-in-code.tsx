@@ -1,4 +1,4 @@
-import { describeFailure } from "@media/mobile-core/failure";
+import { describeFailure } from "@lar/mobile-core/failure";
 import { Predicate } from "effect";
 import { Lock } from "lucide-react-native";
 import { useEffect, useState } from "react";

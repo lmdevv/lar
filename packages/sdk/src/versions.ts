@@ -1,6 +1,6 @@
-import { dynamicRangeOf, playsDirectly as filePlaysDirectly } from "@media/contracts/direct-play";
-import type { ClientCapabilities } from "@media/contracts/media-playback";
-import type { HdrFormat, MediaVersion } from "@media/contracts/models/catalog";
+import { dynamicRangeOf, playsDirectly as filePlaysDirectly } from "@lar/contracts/direct-play";
+import type { ClientCapabilities } from "@lar/contracts/media-playback";
+import type { HdrFormat, MediaVersion } from "@lar/contracts/models/catalog";
 import { Option } from "effect";
 
 import { channelLabel, codecLabel, hdrLabel, resolutionLabel, sizeLabel } from "./media-labels";

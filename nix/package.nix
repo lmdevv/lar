@@ -42,11 +42,11 @@ stdenv.mkDerivation (finalAttrs: {
   };
 
   pnpmWorkspaces = [
-    "@media/web-movies..."
-    "@media/web-music..."
-    "@media/web-account..."
-    "@media/server..."
-    "@media/platform..."
+    "@lar/web-movies..."
+    "@lar/web-music..."
+    "@lar/web-account..."
+    "@lar/server..."
+    "@lar/platform..."
   ];
 
   pnpmDeps = fetchPnpmDeps {
@@ -72,13 +72,13 @@ stdenv.mkDerivation (finalAttrs: {
   buildPhase = ''
     runHook preBuild
 
-    VITE_PLATFORM_URL=__MEDIA_CONVEX_URL__ pnpm --filter @media/web-movies build --base=/movies/
-    VITE_PLATFORM_URL=__MEDIA_CONVEX_URL__ pnpm --filter @media/web-music build
-    VITE_PLATFORM_URL=__MEDIA_CONVEX_URL__ pnpm --filter @media/web-account build
-    pnpm --filter @media/server build
+    VITE_PLATFORM_URL=__MEDIA_CONVEX_URL__ pnpm --filter @lar/web-movies build --base=/movies/
+    VITE_PLATFORM_URL=__MEDIA_CONVEX_URL__ pnpm --filter @lar/web-music build
+    VITE_PLATFORM_URL=__MEDIA_CONVEX_URL__ pnpm --filter @lar/web-account build
+    pnpm --filter @lar/server build
     # The core's configure script imports TypeScript from a workspace package, which Node does not
     # strip inside node_modules, so it ships bundled.
-    pnpm --filter @media/server exec esbuild ../../packages/platform/scripts/configure.ts \
+    pnpm --filter @lar/server exec esbuild ../../packages/platform/scripts/configure.ts \
       --bundle --platform=node --format=esm --target=node24 --log-level=warning \
       --outfile=../../packages/platform/scripts/configure.mjs
 
@@ -92,10 +92,10 @@ stdenv.mkDerivation (finalAttrs: {
     mkdir -p $lib/media/scripts $out/bin
 
     # The core's tsconfig extends the shared config, which `convex deploy` reads.
-    pnpm --filter @media/platform --config.inject-workspace-packages=true deploy --prod --offline "$lib/platform"
+    pnpm --filter @lar/platform --config.inject-workspace-packages=true deploy --prod --offline "$lib/platform"
     rm -rf "$lib/platform/test"
-    mkdir -p "$lib/platform/node_modules/@media"
-    cp -r packages/config "$lib/platform/node_modules/@media/config"
+    mkdir -p "$lib/platform/node_modules/@lar"
+    cp -r packages/config "$lib/platform/node_modules/@lar/config"
     sh deploy/functions-hash.sh "$lib/platform" >"$lib/platform/.functions-hash"
     cp packages/platform/scripts/configure.mjs $lib/platform/scripts/
     rm $lib/platform/scripts/configure.ts

@@ -1,6 +1,6 @@
-import { deviceKind } from "@media/player/connect-devices";
-import { usePlayer } from "@media/player/react";
-import type { MusicItem } from "@media/player/react";
+import { deviceKind } from "@lar/player/connect-devices";
+import { usePlayer } from "@lar/player/react";
+import type { MusicItem } from "@lar/player/react";
 import { toast } from "sonner";
 
 import {

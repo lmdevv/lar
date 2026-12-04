@@ -1,4 +1,4 @@
-import type { MetadataCandidate } from "@media/contracts/models/catalog";
+import type { MetadataCandidate } from "@lar/contracts/models/catalog";
 import { describe, expect, it } from "vitest";
 
 import { editFor, overridesFor, parseYear, planFor } from "./match-plan";

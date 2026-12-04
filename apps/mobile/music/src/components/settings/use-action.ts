@@ -1,4 +1,4 @@
-import { describeFailure } from "@media/mobile-core/failure";
+import { describeFailure } from "@lar/mobile-core/failure";
 import { useRef, useState } from "react";
 
 /** What a screen reads to show a running mutation and its failure. */

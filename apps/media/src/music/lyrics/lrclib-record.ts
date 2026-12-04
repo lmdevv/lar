@@ -3,7 +3,7 @@ import {
   LrclibOrigin,
   LrclibRecordId,
   LyricBody,
-} from "@media/contracts/models/music";
+} from "@lar/contracts/models/music";
 import { Array as Arr, Data, Result, Schema } from "effect";
 
 import {

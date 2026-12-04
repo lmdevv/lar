@@ -1,11 +1,11 @@
-import { lyricLineState, lyricsMoment } from "@media/player/lyrics";
+import { lyricLineState, lyricsMoment } from "@lar/player/lyrics";
 import type {
   LyricLine,
   LyricLineState,
   LyricsAnswer,
   LyricsMoment,
   TrackLyrics,
-} from "@media/player/lyrics";
+} from "@lar/player/lyrics";
 import * as Haptics from "expo-haptics";
 import { ArrowDown, ArrowUp } from "lucide-react-native";
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";

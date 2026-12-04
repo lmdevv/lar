@@ -1,4 +1,4 @@
-import { describeFailure, isFailure } from "@media/mobile-core/failure";
+import { describeFailure, isFailure } from "@lar/mobile-core/failure";
 import { router } from "expo-router";
 import { Server } from "lucide-react-native";
 import { useRef, useState } from "react";

@@ -1,4 +1,4 @@
-import type { PlatformSdk } from "@media/sdk/promise";
+import type { PlatformSdk } from "@lar/sdk/promise";
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { Brand } from "effect";

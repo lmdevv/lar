@@ -1,9 +1,9 @@
-import { positionAt, toServerTime } from "@media/contracts/clock";
-import { sessionNext } from "@media/contracts/session-next";
-import type { NextCountdown } from "@media/contracts/session-next";
-import type { FollowerPlayer, ViewerMove } from "@media/contracts/follower";
-import { usePlatform, usePlatformQuery } from "@media/sdk/react";
-import { toastFailure } from "@media/ui/lib/failure";
+import { positionAt, toServerTime } from "@lar/contracts/clock";
+import { sessionNext } from "@lar/contracts/session-next";
+import type { NextCountdown } from "@lar/contracts/session-next";
+import type { FollowerPlayer, ViewerMove } from "@lar/contracts/follower";
+import { usePlatform, usePlatformQuery } from "@lar/sdk/react";
+import { toastFailure } from "@lar/ui/lib/failure";
 import { useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";

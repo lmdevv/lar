@@ -9,9 +9,9 @@ import {
   StreamGenerationGone,
   StreamNotFound,
   TranscodeCapacityReached,
-} from "@media/contracts/media-playback";
+} from "@lar/contracts/media-playback";
 
-import { Forbidden } from "@media/contracts/errors";
+import { Forbidden } from "@lar/contracts/errors";
 
 import type { MediaRequest } from "./media-http";
 import { requestJson, requestLines, requestPlayback } from "./media-http";

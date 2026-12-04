@@ -1,4 +1,4 @@
-import type { LyricBody, LyricLine, LyricWord } from "@media/contracts/models/music";
+import type { LyricBody, LyricLine, LyricWord } from "@lar/contracts/models/music";
 import { Array as Arr, Result } from "effect";
 
 import { LyricsParseError, textLines, timedBody } from "./lyric-body.ts";

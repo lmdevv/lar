@@ -1,4 +1,4 @@
-import type { HouseholdUser, PendingInvite } from "@media/mobile-core/accounts";
+import type { HouseholdUser, PendingInvite } from "@lar/mobile-core/accounts";
 import { describe, expect, it } from "vitest";
 
 import { InviteId, UserId } from "./ids";

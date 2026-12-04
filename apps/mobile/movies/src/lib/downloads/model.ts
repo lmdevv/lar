@@ -1,5 +1,5 @@
-import { StartedPlayback } from "@media/contracts/models/playback";
-import type { PlatformSdk } from "@media/sdk/promise";
+import { StartedPlayback } from "@lar/contracts/models/playback";
+import type { PlatformSdk } from "@lar/sdk/promise";
 import { Data, Effect, Option, Schema, Struct } from "effect";
 
 import { formatRuntime } from "../format";

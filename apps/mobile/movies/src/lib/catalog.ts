@@ -1,4 +1,4 @@
-import type { PlatformSdk } from "@media/sdk/promise";
+import type { PlatformSdk } from "@lar/sdk/promise";
 import { Brand } from "effect";
 
 type Result<Method> = Method extends (...args: never) => Promise<infer A> ? A : never;

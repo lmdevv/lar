@@ -1,16 +1,16 @@
-import { usePlatform, usePlatformQuery } from "@media/sdk/react";
-import { Button } from "@media/ui/components/button";
-import { PageHeader } from "@media/ui/components/page-header";
-import { ProgressBar } from "@media/ui/components/progress-bar";
-import { Skeleton } from "@media/ui/components/skeleton";
-import { Spinner } from "@media/ui/components/spinner";
-import { buttonVariants } from "@media/ui/lib/button-variants";
-import { usePages } from "@media/ui/lib/pages";
-import { cn } from "@media/ui/lib/utils";
+import { usePlatform, usePlatformQuery } from "@lar/sdk/react";
+import { Button } from "@lar/ui/components/button";
+import { PageHeader } from "@lar/ui/components/page-header";
+import { ProgressBar } from "@lar/ui/components/progress-bar";
+import { Skeleton } from "@lar/ui/components/skeleton";
+import { Spinner } from "@lar/ui/components/spinner";
+import { buttonVariants } from "@lar/ui/lib/button-variants";
+import { usePages } from "@lar/ui/lib/pages";
+import { cn } from "@lar/ui/lib/utils";
 import { Link } from "@tanstack/react-router";
 import { RotateCwIcon } from "lucide-react";
 
-import { useNow } from "@media/ui/lib/use-now";
+import { useNow } from "@lar/ui/lib/use-now";
 import { useMe } from "@/session/session";
 
 import { useAction } from "./action";

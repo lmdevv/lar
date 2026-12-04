@@ -8,7 +8,7 @@ import {
   connectManually,
   describeConnectFailure,
   normalizeServerUrl,
-} from "@media/mobile-core/server";
+} from "@lar/mobile-core/server";
 import { useConnectAttempt } from "@/session/connect-attempt";
 
 export default function ConnectionDetails() {

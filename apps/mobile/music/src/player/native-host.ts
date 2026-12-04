@@ -1,4 +1,4 @@
-import type { NowPlayingControls } from "@media/player/playback-controller";
+import type { NowPlayingControls } from "@lar/player/playback-controller";
 
 import type { LockScreenInfo, NativeEngine } from "./native-engine";
 

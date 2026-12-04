@@ -2,8 +2,8 @@ import { createServer } from "node:http";
 
 import { NodeHttpServer, NodeServices } from "@effect/platform-node";
 import { assert, describe, layer } from "@effect/vitest";
-import { addressBudgets } from "@media/contracts/rate-limit";
-import { loadPassKeys, PASS_PARAM, SIGN_IN_PATH } from "@media/contracts/sign-in";
+import { addressBudgets } from "@lar/contracts/rate-limit";
+import { loadPassKeys, PASS_PARAM, SIGN_IN_PATH } from "@lar/contracts/sign-in";
 import { Context, Effect, Layer, Redacted, Schema } from "effect";
 import {
   FetchHttpClient,

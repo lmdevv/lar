@@ -1,5 +1,5 @@
-import { ProtocolError, TransportError } from "@media/sdk/effect";
-import { Release } from "@media/contracts/release";
+import { ProtocolError, TransportError } from "@lar/sdk/effect";
+import { Release } from "@lar/contracts/release";
 import { Option, Schema } from "effect";
 import { afterEach, describe, expect, it, vi } from "vitest";
 

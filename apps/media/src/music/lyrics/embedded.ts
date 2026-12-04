@@ -6,7 +6,7 @@ import {
   LocalLyricOrigin,
   type LocalLyricSet,
   parseLang,
-} from "@media/contracts/models/music";
+} from "@lar/contracts/models/music";
 import { Array as Arr, Option, Result, Schema } from "effect";
 import {
   type IAudioMetadata,

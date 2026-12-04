@@ -1,4 +1,4 @@
-import type { Player } from "@media/player/react";
+import type { Player } from "@lar/player/react";
 
 import type { Track } from "./models";
 

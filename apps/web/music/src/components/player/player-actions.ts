@@ -1,6 +1,6 @@
-import { deviceKind, moveArrived } from "@media/player/connect-devices";
-import type { Device, DeviceKind } from "@media/player/connect-devices";
-import type { Player } from "@media/player/react";
+import { deviceKind, moveArrived } from "@lar/player/connect-devices";
+import type { Device, DeviceKind } from "@lar/player/connect-devices";
+import type { Player } from "@lar/player/react";
 import { CastIcon, LaptopIcon, SmartphoneIcon } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 

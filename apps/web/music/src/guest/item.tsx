@@ -1,12 +1,12 @@
-import type { PlaybackController } from "@media/player/playback-controller";
-import { useGuestPlayer, useGuestPosition } from "@media/player/guest-react";
-import type { GuestTrack } from "@media/player/guest-react";
-import type { PlatformSdk } from "@media/sdk/promise";
-import { usePlatform, usePlatformQuery } from "@media/sdk/react";
-import type { QueryState } from "@media/sdk/react";
-import { GuestRead } from "@media/ui/components/guest-share";
-import { useAllPages } from "@media/ui/lib/pages";
-import type { Paged } from "@media/ui/lib/pages";
+import type { PlaybackController } from "@lar/player/playback-controller";
+import { useGuestPlayer, useGuestPosition } from "@lar/player/guest-react";
+import type { GuestTrack } from "@lar/player/guest-react";
+import type { PlatformSdk } from "@lar/sdk/promise";
+import { usePlatform, usePlatformQuery } from "@lar/sdk/react";
+import type { QueryState } from "@lar/sdk/react";
+import { GuestRead } from "@lar/ui/components/guest-share";
+import { useAllPages } from "@lar/ui/lib/pages";
+import type { Paged } from "@lar/ui/lib/pages";
 import { PauseIcon, PlayIcon, SkipBackIcon, SkipForwardIcon } from "lucide-react";
 import { useState } from "react";
 

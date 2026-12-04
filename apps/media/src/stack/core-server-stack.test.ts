@@ -6,14 +6,14 @@ import {
   ReceiverResponse,
   castCapabilities,
   isReceiverCredential,
-} from "@media/contracts/cast";
+} from "@lar/contracts/cast";
 import {
   type ClientCapabilities,
   MEDIA_ROUTES,
   NegotiateRequest,
   NegotiateResponse,
-} from "@media/contracts/media-playback";
-import type { Platform } from "@media/sdk/effect";
+} from "@lar/contracts/media-playback";
+import type { Platform } from "@lar/sdk/effect";
 import { Effect, Exit, Option, Redacted, Schema, Scope } from "effect";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 

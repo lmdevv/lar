@@ -7,8 +7,8 @@
  * may (`music/lyricLookups:proceed`), so a lookup claimed before an admin turned lookups off, or
  * before its song was deleted, sends nothing more.
  */
-import { serverFunctions } from "@media/contracts/server-functions";
-import type { LyricsTry } from "@media/contracts/server-functions";
+import { serverFunctions } from "@lar/contracts/server-functions";
+import type { LyricsTry } from "@lar/contracts/server-functions";
 import { Data, Effect, Option, Predicate, Schedule } from "effect";
 
 import * as CoreJobs from "../../core/core-jobs.ts";

@@ -1,6 +1,6 @@
-import { buttonVariants } from "@media/ui/lib/button-variants";
-import { PageHeader } from "@media/ui/components/page-header";
-import { RadioGroup, RadioItem } from "@media/ui/components/radio-group";
+import { buttonVariants } from "@lar/ui/lib/button-variants";
+import { PageHeader } from "@lar/ui/components/page-header";
+import { RadioGroup, RadioItem } from "@lar/ui/components/radio-group";
 import { createFileRoute } from "@tanstack/react-router";
 import { useTheme } from "next-themes";
 

@@ -1,6 +1,6 @@
-import type { UserId } from "@media/contracts/ids";
-import { Conflict, Forbidden, InvalidArgs, NotFound } from "@media/contracts/errors";
-import type { MigrationSource } from "@media/contracts/models/jobs";
+import type { UserId } from "@lar/contracts/ids";
+import { Conflict, Forbidden, InvalidArgs, NotFound } from "@lar/contracts/errors";
+import type { MigrationSource } from "@lar/contracts/models/jobs";
 import type {
   ImportConnection,
   ImportPlanArgs,
@@ -12,11 +12,11 @@ import type {
   MigrationCredentials,
   MigrationSourceFailure,
   PathMapping,
-} from "@media/contracts/models/migration";
-import type { CatalogFile, LocalProgress } from "@media/contracts/models/migration-service";
-import { IMPORT_PLAN_MAX, serverFunctions } from "@media/contracts/server-functions";
-import type { CallError } from "@media/sdk/effect";
-import { EpochMillis } from "@media/contracts/units";
+} from "@lar/contracts/models/migration";
+import type { CatalogFile, LocalProgress } from "@lar/contracts/models/migration-service";
+import { IMPORT_PLAN_MAX, serverFunctions } from "@lar/contracts/server-functions";
+import type { CallError } from "@lar/sdk/effect";
+import { EpochMillis } from "@lar/contracts/units";
 import {
   Clock,
   Context,
@@ -91,7 +91,7 @@ export interface Interface {
 }
 
 /** The importer's flow on the core. */
-export class Service extends Context.Service<Service, Interface>()("@media/server/CoreImports") {}
+export class Service extends Context.Service<Service, Interface>()("@lar/server/CoreImports") {}
 
 const sameName = (left: string, right: string): boolean =>
   left.trim().toLowerCase() === right.trim().toLowerCase();

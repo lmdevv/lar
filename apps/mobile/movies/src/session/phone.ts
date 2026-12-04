@@ -1,4 +1,4 @@
-import type { Phone } from "@media/mobile-core/sign-in";
+import type { Phone } from "@lar/mobile-core/sign-in";
 
 import { deviceName } from "@/lib/device";
 import { appKeychains } from "@/lib/keychains";

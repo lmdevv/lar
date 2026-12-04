@@ -1,4 +1,4 @@
-import type { ArtworkWidth } from "@media/contracts/artwork";
+import type { ArtworkWidth } from "@lar/contracts/artwork";
 
 import { MEDIA_BASE_URL } from "@/env";
 

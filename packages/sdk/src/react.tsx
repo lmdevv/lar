@@ -1,5 +1,5 @@
 /**
- * `@media/sdk/react`: the SDK in React. `PlatformProvider` opens the platform deployment's client:
+ * `@lar/sdk/react`: the SDK in React. `PlatformProvider` opens the platform deployment's client:
  * `usePlatform()` gives every command as a Promise method and `usePlatformQuery` follows a query.
  * Queries return a state instead of throwing; commands return Promises that reject with the SDK's
  * tagged errors.

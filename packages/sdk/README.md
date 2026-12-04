@@ -1,4 +1,4 @@
-# @media/sdk
+# @lar/sdk
 
 The client core shared by the web clients, the iOS app, the CLI, and the media service. No Node
 built-ins or DOM globals in shipped sources (`import-boundary.test.ts`).
@@ -10,16 +10,16 @@ calls to the media service's own routes:
   its name's path, so `core.server.info` is `platform.core.server.info()` and
   `movies.titles.list` is `platform.movies.titles.list(args)`.
 - **The media service.** Playback, downloads, and the media service's own commands
-  (`@media/contracts/media-commands`), sent with the session's token as a bearer.
+  (`@lar/contracts/media-commands`), sent with the session's token as a bearer.
 
 Arguments are encoded and results decoded with each command's schemas. Failures are the contracts'
 tagged errors plus `TransportError` and `ProtocolError`.
 
-| Entry point          | For                                                               |
-| -------------------- | ----------------------------------------------------------------- |
-| `@media/sdk/effect`  | Effect programs: services, layers, workflows                      |
-| `@media/sdk/react`   | React: a provider and hooks                                       |
-| `@media/sdk/promise` | Everything else: a Promise facade that rejects with tagged errors |
+| Entry point        | For                                                               |
+| ------------------ | ----------------------------------------------------------------- |
+| `@lar/sdk/effect`  | Effect programs: services, layers, workflows                      |
+| `@lar/sdk/react`   | React: a provider and hooks                                       |
+| `@lar/sdk/promise` | Everything else: a Promise facade that rejects with tagged errors |
 
 ## Platform
 
@@ -28,7 +28,7 @@ it: `signInUrlFor(serverUrl)`, or `signInUrlBeside(platformUrl)` in an install t
 core at `<server>/convex`.
 
 ```ts
-import { Platform, TokenStorage } from "@media/sdk/effect";
+import { Platform, TokenStorage } from "@lar/sdk/effect";
 
 const program = Effect.gen(function* () {
   const platform = yield* Platform.Platform;
@@ -54,14 +54,14 @@ const program = Effect.gen(function* () {
 ```
 
 ```ts
-import { createPlatform, signInUrlFor } from "@media/sdk/promise";
+import { createPlatform, signInUrlFor } from "@lar/sdk/promise";
 
 const platform = createPlatform({ url, signInUrl: signInUrlFor(serverUrl), connection: "http" });
 const { name } = await platform.core.server.info();
 ```
 
 ```tsx
-import { PlatformProvider, usePlatform, usePlatformQuery } from "@media/sdk/react";
+import { PlatformProvider, usePlatform, usePlatformQuery } from "@lar/sdk/react";
 
 <PlatformProvider url={url} signInUrl={signInUrl} storage={window.localStorage}>
   <ServerName />
@@ -101,12 +101,12 @@ const ServerName = () => {
   release, and within `maxAge`; a file or answer that fails any of these, or does not decode, reads
   as nothing saved. Answers are saved only for the first session a client signs in as; when
   another follows, the file is deleted and nothing more is saved until the next launch.
-- `src/platform/generated/` is written by `pnpm --filter @media/commands generate`. Never edit it.
+- `src/platform/generated/` is written by `pnpm --filter @lar/commands generate`. Never edit it.
 
 ## The media service
 
 ```ts
-import { createMediaServer } from "@media/sdk/promise";
+import { createMediaServer } from "@lar/sdk/promise";
 
 const media = createMediaServer({ url: mediaUrl, session: platform.session });
 const folders = await media.run("libraries.folders", {});
@@ -120,7 +120,7 @@ const folders = await media.run("libraries.folders", {});
 - `Playback`: `negotiate` (a stream of a started playback's file), `seekStream` and
   `inGeneration` (the generation a seek or a reload names, with its mode, picture, and stages),
   `stop` and `stopNow`, `autoplayCountdown`, `PROGRESS_INTERVAL_MS`, and `recoveryFor`, which maps each
-  playback API failure (`@media/contracts/media-playback`) to what the player does next:
+  playback API failure (`@lar/contracts/media-playback`) to what the player does next:
   `reload-playlist`, `renegotiate`, `renew-token`, `new-session`, `retry-later`, `unsupported`,
   or `fail`. On the core, `renew-token` and `new-session` both mean a new `movies.play.start`,
   since tickets are never renewed (ADR 0011).
@@ -143,5 +143,5 @@ const folders = await media.run("libraries.folders", {});
 
 ## Tests
 
-`pnpm test` runs the unit suites. `pnpm --filter @media/sdk test:stack` runs the SDK against the
+`pnpm test` runs the unit suites. `pnpm --filter @lar/sdk test:stack` runs the SDK against the
 dev stack from `scripts/dev-stack.sh up`.

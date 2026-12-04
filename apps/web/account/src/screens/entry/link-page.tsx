@@ -1,10 +1,10 @@
-import { buttonVariants } from "@media/ui/lib/button-variants";
+import { buttonVariants } from "@lar/ui/lib/button-variants";
 import { Link } from "@tanstack/react-router";
 import { Match } from "effect";
 import type { ReactNode } from "react";
 
 import { AuthPage, Lede, PageTitle } from "@/components/auth-page";
-import { isFailure } from "@media/ui/lib/failure";
+import { isFailure } from "@lar/ui/lib/failure";
 
 import { AccountForm } from "./account-form";
 import type { AccountFields } from "./account-form";

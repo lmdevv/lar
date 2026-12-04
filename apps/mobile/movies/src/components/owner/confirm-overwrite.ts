@@ -1,4 +1,4 @@
-import { overtakenLine } from "@media/mobile-core/edits";
+import { overtakenLine } from "@lar/mobile-core/edits";
 import { Alert } from "react-native";
 
 /**

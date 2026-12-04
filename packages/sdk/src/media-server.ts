@@ -2,13 +2,13 @@ import type {
   MediaCommandArgs,
   MediaCommandName,
   MediaCommandResult,
-} from "@media/contracts/media-commands";
+} from "@lar/contracts/media-commands";
 import {
   AppEventsRequest,
   ClientDiagnosticsRequest,
   ClientErrorReport,
   DIAGNOSTICS_ROUTES,
-} from "@media/contracts/diagnostics";
+} from "@lar/contracts/diagnostics";
 import { Clock, Effect, Option, Redacted, Schema } from "effect";
 
 import { reportGate, reportOf } from "./client-error-report";

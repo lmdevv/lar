@@ -1,4 +1,4 @@
-import { buttonVariants } from "@media/ui/lib/button-variants";
+import { buttonVariants } from "@lar/ui/lib/button-variants";
 import { Link } from "@tanstack/react-router";
 
 import { AuthPage, Lede, PageTitle } from "@/components/auth-page";

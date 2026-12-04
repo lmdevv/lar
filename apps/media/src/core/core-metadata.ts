@@ -1,8 +1,8 @@
-import type { EpisodeId } from "@media/contracts/ids";
-import type { ScannedEpisode, ScannedTitle } from "@media/contracts/models/scan";
-import { METADATA_EPISODES_MAX, serverFunctions } from "@media/contracts/server-functions";
-import type { Lease, MetadataTargetPage } from "@media/contracts/server-functions";
-import type { CallError } from "@media/sdk/effect";
+import type { EpisodeId } from "@lar/contracts/ids";
+import type { ScannedEpisode, ScannedTitle } from "@lar/contracts/models/scan";
+import { METADATA_EPISODES_MAX, serverFunctions } from "@lar/contracts/server-functions";
+import type { Lease, MetadataTargetPage } from "@lar/contracts/server-functions";
+import type { CallError } from "@lar/sdk/effect";
 import { Effect, Option, Predicate } from "effect";
 
 import * as ArtworkKeys from "../artwork/artwork-keys.ts";

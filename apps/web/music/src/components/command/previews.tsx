@@ -1,4 +1,4 @@
-import { usePlayer, usePlayerPosition } from "@media/player/react";
+import { usePlayer, usePlayerPosition } from "@lar/player/react";
 import { useNavigate } from "@tanstack/react-router";
 import { memo } from "react";
 import { PauseIcon, PlayIcon } from "lucide-react";

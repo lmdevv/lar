@@ -1,6 +1,6 @@
-import type { PlatformSdk } from "@media/sdk/promise";
-import { Toaster } from "@media/ui/components/sonner";
-import { shortcutOptions, useFocusPolicy } from "@media/ui/lib/focus-policy";
+import type { PlatformSdk } from "@lar/sdk/promise";
+import { Toaster } from "@lar/ui/components/sonner";
+import { shortcutOptions, useFocusPolicy } from "@lar/ui/lib/focus-policy";
 import { HotkeysProvider } from "@tanstack/react-hotkeys";
 import type { HotkeysProviderOptions } from "@tanstack/react-hotkeys";
 import { HeadContent, Outlet, createRootRouteWithContext } from "@tanstack/react-router";

@@ -2,12 +2,12 @@ import type {
   DynamicRange,
   NegotiateResponse,
   TranscodeChange,
-} from "@media/contracts/media-playback";
-import type { HdrFormat, MediaFile } from "@media/contracts/models/catalog";
-import { MediaLabels, TranscodeLabels } from "@media/sdk/effect";
-import { useLiveValue } from "@media/ui/lib/live-value";
-import type { LiveValue } from "@media/ui/lib/live-value";
-import { cn } from "@media/ui/lib/utils";
+} from "@lar/contracts/media-playback";
+import type { HdrFormat, MediaFile } from "@lar/contracts/models/catalog";
+import { MediaLabels, TranscodeLabels } from "@lar/sdk/effect";
+import { useLiveValue } from "@lar/ui/lib/live-value";
+import type { LiveValue } from "@lar/ui/lib/live-value";
+import { cn } from "@lar/ui/lib/utils";
 import { XIcon } from "lucide-react";
 
 const { channelLabel, codecLabel, dolbyVisionProfile } = MediaLabels;

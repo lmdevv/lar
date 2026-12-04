@@ -1,6 +1,6 @@
-import type { BackupId } from "@media/contracts/ids";
-import type { BackupArchive } from "@media/contracts/models/jobs";
-import type { CallError } from "@media/sdk/effect";
+import type { BackupId } from "@lar/contracts/ids";
+import type { BackupArchive } from "@lar/contracts/models/jobs";
+import type { CallError } from "@lar/sdk/effect";
 import {
   Clock,
   Context,
@@ -95,11 +95,11 @@ export interface CatalogInterface {
 
 /** The backups table the server keeps in step with its folder. */
 export class Catalog extends Context.Service<Catalog, CatalogInterface>()(
-  "@media/server/Backups/Catalog",
+  "@lar/server/Backups/Catalog",
 ) {}
 
 /** Database backups. */
-export class Service extends Context.Service<Service, Interface>()("@media/server/Backups") {}
+export class Service extends Context.Service<Service, Interface>()("@lar/server/Backups") {}
 
 const folderFailed =
   (operation: BackupFolderFailed["operation"]) => (cause: PlatformError.PlatformError) =>

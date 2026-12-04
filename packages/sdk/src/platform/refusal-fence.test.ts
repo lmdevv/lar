@@ -19,7 +19,7 @@ import {
 } from "effect";
 import { describe, expect, it } from "vitest";
 
-import { Unauthenticated } from "@media/contracts/errors";
+import { Unauthenticated } from "@lar/contracts/errors";
 
 import { createMediaServer } from "../media-server";
 import * as FakeConvex from "../testing/fake-convex";

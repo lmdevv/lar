@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { Clock, Duration, Effect } from "effect";
 
-import type { LyricsQuery } from "@media/contracts/server-functions";
+import type { LyricsQuery } from "@lar/contracts/server-functions";
 
 import { MEDIA_TEST_TIMEOUT, runScoped } from "../testing/music-fixtures.ts";
 import * as LrclibClient from "./lrclib-client.ts";

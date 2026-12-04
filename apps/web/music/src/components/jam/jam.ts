@@ -3,14 +3,14 @@
  * `core.together.*` (ADR 0017). A person holds one place per domain, so every call names the music
  * domain and none a session.
  */
-import { MUSIC, useMusicSession } from "@media/player/session-react";
+import { MUSIC, useMusicSession } from "@lar/player/session-react";
 import type {
   JoinedSession,
   SessionEntry,
   SessionSettings,
   SessionView,
-} from "@media/player/session-react";
-import { usePlatform } from "@media/sdk/react";
+} from "@lar/player/session-react";
+import { usePlatform } from "@lar/sdk/react";
 import { useMemo } from "react";
 
 /** Who may join, as the host chooses it. */

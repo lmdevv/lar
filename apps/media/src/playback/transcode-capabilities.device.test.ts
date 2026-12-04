@@ -2,7 +2,7 @@ import { NodeServices } from "@effect/platform-node";
 import { assert, describe, layer } from "@effect/vitest";
 import { Clock, Console, Duration, Effect, FileSystem, Layer, Option, Path, Result } from "effect";
 
-import { MediaFileId } from "@media/contracts/ids";
+import { MediaFileId } from "@lar/contracts/ids";
 
 import * as MediaTools from "../media/media-tools.ts";
 import { qsvUsable, vaapiUsable } from "../testing/fixture-library.ts";

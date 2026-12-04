@@ -1,5 +1,5 @@
-import { usePages } from "@media/mobile-core/pages";
-import { usePlatform } from "@media/sdk/react";
+import { usePages } from "@lar/mobile-core/pages";
+import { usePlatform } from "@lar/sdk/react";
 import { Library } from "lucide-react-native";
 import { ActivityIndicator, FlatList } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";

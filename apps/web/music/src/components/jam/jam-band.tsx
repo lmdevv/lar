@@ -1,6 +1,6 @@
-import { useHasTrack } from "@media/player/react";
-import { hostName, shownName, useMusicSession } from "@media/player/session-react";
-import type { SessionView } from "@media/player/session-react";
+import { useHasTrack } from "@lar/player/react";
+import { hostName, shownName, useMusicSession } from "@lar/player/session-react";
+import type { SessionView } from "@lar/player/session-react";
 import { UsersRoundIcon } from "lucide-react";
 
 import { useUi } from "@/components/shell/ui-state";

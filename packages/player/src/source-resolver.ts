@@ -1,6 +1,6 @@
-import { MUSIC_STREAM_PARAMS, musicStreamPath } from "@media/contracts/music-playback";
-import type { MusicStreamProfile } from "@media/contracts/music-playback";
-import { TICKET_PARAM } from "@media/contracts/ticket";
+import { MUSIC_STREAM_PARAMS, musicStreamPath } from "@lar/contracts/music-playback";
+import type { MusicStreamProfile } from "@lar/contracts/music-playback";
+import { TICKET_PARAM } from "@lar/contracts/ticket";
 import { Data, Result } from "effect";
 
 import type { EngineSource } from "./engine";

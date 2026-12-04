@@ -1,8 +1,8 @@
-import { createAppEvents, reportUncaught, touchTime } from "@media/mobile-core/app-events";
-import type { Landing } from "@media/mobile-core/app-events";
-import { LaunchMarks, useLanding, useOpenMark } from "@media/mobile-core/app-events-react";
-import type { FrameMark as FrameMarkView } from "@media/mobile-core/app-events-react";
-import type { ContentSource, TimedScreen } from "@media/contracts/diagnostics";
+import { createAppEvents, reportUncaught, touchTime } from "@lar/mobile-core/app-events";
+import type { Landing } from "@lar/mobile-core/app-events";
+import { LaunchMarks, useLanding, useOpenMark } from "@lar/mobile-core/app-events-react";
+import type { FrameMark as FrameMarkView } from "@lar/mobile-core/app-events-react";
+import type { ContentSource, TimedScreen } from "@lar/contracts/diagnostics";
 import { Option } from "effect";
 import { requireNativeModule, requireNativeView } from "expo";
 import Constants from "expo-constants";
@@ -31,7 +31,7 @@ const FrameMark: FrameMarkView = requireNativeView("LaunchClock");
 const crashFile = new File(Paths.document, "app-events-crashes.json");
 
 /**
- * This app's reporter of launches, screen opens, and errors (`@media/mobile-core/app-events`).
+ * This app's reporter of launches, screen opens, and errors (`@lar/mobile-core/app-events`).
  * It reports every uncaught error and unhandled rejection from the moment this module loads, and
  * follows the app in and out of the background. It reads nothing from disk until a launch has
  * drawn its first frame.

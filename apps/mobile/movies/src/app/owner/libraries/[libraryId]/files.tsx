@@ -1,5 +1,5 @@
-import { usePages } from "@media/mobile-core/pages";
-import { usePlatform } from "@media/sdk/react";
+import { usePages } from "@lar/mobile-core/pages";
+import { usePlatform } from "@lar/sdk/react";
 import { router, useLocalSearchParams } from "expo-router";
 import { FileQuestion, FileWarning } from "lucide-react-native";
 

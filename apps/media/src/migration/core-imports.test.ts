@@ -1,7 +1,7 @@
-import { LibraryId, MediaFileId, TitleId, UserId } from "@media/contracts/ids";
-import { failureLine } from "@media/contracts/migration-plan";
-import type { ImportSourceUser } from "@media/contracts/models/migration";
-import type { CatalogFile } from "@media/contracts/models/migration-service";
+import { LibraryId, MediaFileId, TitleId, UserId } from "@lar/contracts/ids";
+import { failureLine } from "@lar/contracts/migration-plan";
+import type { ImportSourceUser } from "@lar/contracts/models/migration";
+import type { CatalogFile } from "@lar/contracts/models/migration-service";
 import { assert, describe, it } from "@effect/vitest";
 
 import { doneMessage, sourceJobFailure } from "./core-import-job.ts";

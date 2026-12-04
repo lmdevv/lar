@@ -1,4 +1,4 @@
-import { PlaybackSessionId, UserId } from "@media/contracts/ids";
+import { PlaybackSessionId, UserId } from "@lar/contracts/ids";
 import { assert, describe, it } from "vitest";
 
 import { makeFailureBudget } from "./failure-budget.ts";

@@ -85,7 +85,7 @@ value's validator, its default, and any check beyond the validator.
 - Stream quality is one tier for both domains, since each app is its own device (ADR 0006). Movies
   plays `high`, `standard`, and `low` at 1080p, 720p, and 480p. `original` never transcodes.
 - A new setting is one row in the table. The commands, their CLI flags, the stored fields, and the
-  routing follow from it after `pnpm --filter @media/commands generate`.
+  routing follow from it after `pnpm --filter @lar/commands generate`.
 
 ### Who holds a value
 

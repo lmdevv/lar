@@ -1,9 +1,9 @@
-import type { ArtworkKey } from "@media/contracts/artwork";
-import { ageRatingFromCertification } from "@media/contracts/content-rating";
-import { dynamicRangeOf } from "@media/contracts/direct-play";
-import { Container, type DynamicRange } from "@media/contracts/media-playback";
-import type { ExternalSubtitle, HdrFormat, Probe } from "@media/contracts/models/catalog";
-import { type Ratings, type Trailer, YOUTUBE_KEY_PATTERN } from "@media/contracts/models/catalog";
+import type { ArtworkKey } from "@lar/contracts/artwork";
+import { ageRatingFromCertification } from "@lar/contracts/content-rating";
+import { dynamicRangeOf } from "@lar/contracts/direct-play";
+import { Container, type DynamicRange } from "@lar/contracts/media-playback";
+import type { ExternalSubtitle, HdrFormat, Probe } from "@lar/contracts/models/catalog";
+import { type Ratings, type Trailer, YOUTUBE_KEY_PATTERN } from "@lar/contracts/models/catalog";
 import {
   CREDIT_BATCH_LIMIT,
   type ReprobedFile as CatalogReprobedFile,
@@ -15,9 +15,9 @@ import {
   type ScannedTitle,
   TITLE_LIST_LIMIT,
   TITLE_TAG_LIMIT,
-} from "@media/contracts/models/scan";
+} from "@lar/contracts/models/scan";
 import { createHash } from "node:crypto";
-import { Bytes, EpochMillis, Milliseconds } from "@media/contracts/units";
+import { Bytes, EpochMillis, Milliseconds } from "@lar/contracts/units";
 import { Effect, Option, Schema } from "effect";
 
 import { ArtworkSource } from "../artwork/artwork-keys.ts";

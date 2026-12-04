@@ -2,9 +2,9 @@ import { assert, describe, layer } from "@effect/vitest";
 import { Duration, Effect, FileSystem, Layer, Path, PlatformError, Schedule, Schema } from "effect";
 import { HttpClient, HttpClientRequest } from "effect/http";
 
-import { type ClientCapabilities, NegotiateResponse } from "@media/contracts/media-playback";
+import { type ClientCapabilities, NegotiateResponse } from "@lar/contracts/media-playback";
 
-import { LibraryId } from "@media/contracts/ids";
+import { LibraryId } from "@lar/contracts/ids";
 
 import * as LibraryScanner from "../library/library-scanner.ts";
 import * as MemoryLibrary from "../library/memory-library.ts";

@@ -1,5 +1,5 @@
 import { Badge } from "@/components/ui/badge";
-import type { PageOpts } from "@media/ui/lib/pages";
+import type { PageOpts } from "@lar/ui/lib/pages";
 import { createFileRoute } from "@tanstack/react-router";
 import type { ErrorComponentProps } from "@tanstack/react-router";
 import { Schema } from "effect";

@@ -232,7 +232,7 @@ Left for later units:
 
 - Phase 6: players and their follower policy (movies' `DRIFT_THRESHOLDS`), buffering, end of item,
   the next-episode countdown, autoplay, history, and moving `positionAt` and the timings into
-  `@media/contracts` for the clients.
+  `@lar/contracts` for the clients.
 - p3-guests, done: see "Guests in group sessions" below.
 
 ## Guests in group sessions (amended 2026-11-06)
@@ -271,7 +271,7 @@ decides it, so a platform guest reads the episode their session or link covers a
 
 ### The shared clock code
 
-`@media/contracts` holds what every client runs, and the music clients reuse it:
+`@lar/contracts` holds what every client runs, and the music clients reuse it:
 
 - `clock`: `SessionClock`, `positionAt`, the heartbeat and away timings, the sampling of the
   server's clock (a burst of 5 heartbeats every 30 seconds, the shortest of the last 10 round
@@ -427,7 +427,7 @@ session from the player, with the link to copy before it starts.
 The music web client and the music iOS app run music group sessions as old music's jams, under
 old music's name for them, Jam, over the commands above. The music player plays a session through
 the same controller and engine as the person's own queue (`packages/player/src/session-playback.ts`)
-and follows the clock with the follower in `@media/contracts`, unchanged. The engines take a
+and follows the clock with the follower in `@lar/contracts`, unchanged. The engines take a
 playback rate, keeping the pitch, so a follower nudges a small drift instead of seeking; the
 shared defaults hold (in step within 120 ms, a 5% nudge up to 1.5 s, a seek beyond).
 

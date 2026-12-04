@@ -1,6 +1,6 @@
-import { NotFound } from "@media/contracts/errors";
-import { BACKUP_SYNC_MAX, serverFunctions } from "@media/contracts/server-functions";
-import { EpochMillis } from "@media/contracts/units";
+import { NotFound } from "@lar/contracts/errors";
+import { BACKUP_SYNC_MAX, serverFunctions } from "@lar/contracts/server-functions";
+import { EpochMillis } from "@lar/contracts/units";
 import { Effect, Layer, Match } from "effect";
 
 import * as Backups from "../backups/backups.ts";

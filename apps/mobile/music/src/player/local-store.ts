@@ -1,5 +1,5 @@
-import type { Keychain } from "@media/mobile-core/keychain";
-import { keychainKey } from "@media/mobile-core/records";
+import type { Keychain } from "@lar/mobile-core/keychain";
+import { keychainKey } from "@lar/mobile-core/records";
 import { Option, Schema } from "effect";
 
 import type { Track } from "../lib/models";

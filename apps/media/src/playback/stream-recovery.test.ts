@@ -4,12 +4,12 @@ import { assert, describe, layer } from "@effect/vitest";
 import { Clock, Duration, Effect, Fiber, FileSystem, Option, Path, Schedule, Schema } from "effect";
 import { HttpClient, HttpClientRequest } from "effect/http";
 
-import { LibraryId } from "@media/contracts/ids";
+import { LibraryId } from "@lar/contracts/ids";
 import {
   type ClientCapabilities,
   NegotiateResponse,
   SeekResponse,
-} from "@media/contracts/media-playback";
+} from "@lar/contracts/media-playback";
 
 import * as LibraryScanner from "../library/library-scanner.ts";
 import { capabilityOf } from "./capability-inventory.ts";

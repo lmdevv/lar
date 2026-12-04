@@ -1,5 +1,5 @@
-import { creditsOf } from "@media/contracts/artist-credits";
-import { useLatestPlayer } from "@media/player/react";
+import { creditsOf } from "@lar/contracts/artist-credits";
+import { useLatestPlayer } from "@lar/player/react";
 import { Dialog, DialogContent, DialogFooter, DialogClose } from "@/components/ui/dialog";
 import {
   DropdownMenu,

@@ -19,7 +19,7 @@ pre-commit:
     - name: path-case
       run: scripts/check-path-case.sh
     - name: commands
-      run: pnpm --filter @media/commands check
+      run: pnpm --filter @lar/commands check
     - name: pnpm-deps-hash
       glob: ["pnpm-lock.yaml", "pnpm-workspace.yaml", "nix/package.nix", "nix/cli.nix"]
       run: scripts/check-pnpm-deps-hash.sh

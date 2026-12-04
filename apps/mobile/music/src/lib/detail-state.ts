@@ -1,6 +1,6 @@
-import { describeFailure, isFailure } from "@media/mobile-core/failure";
-import type { Paged } from "@media/mobile-core/pages";
-import type { CallError } from "@media/sdk/effect";
+import { describeFailure, isFailure } from "@lar/mobile-core/failure";
+import type { Paged } from "@lar/mobile-core/pages";
+import type { CallError } from "@lar/sdk/effect";
 import { Predicate } from "effect";
 
 /** Why a record can't be shown: it is gone for this viewer, or reading it failed. */

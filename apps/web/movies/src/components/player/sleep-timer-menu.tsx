@@ -6,24 +6,24 @@ import {
   SLEEP_MAX_HOURS,
   SLEEP_PRESET_MINUTES,
   customSleepMinutes,
-} from "@media/contracts/sleep-timer";
-import type { SleepChoice } from "@media/contracts/sleep-timer";
-import { Button } from "@media/ui/components/button";
+} from "@lar/contracts/sleep-timer";
+import type { SleepChoice } from "@lar/contracts/sleep-timer";
+import { Button } from "@lar/ui/components/button";
 import {
   Dialog,
   DialogBody,
   DialogClose,
   DialogContent,
   DialogFooter,
-} from "@media/ui/components/dialog";
+} from "@lar/ui/components/dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
-} from "@media/ui/components/dropdown-menu";
-import { FieldError, TextField } from "@media/ui/components/text-field";
-import { keepsShortcutsProps } from "@media/ui/lib/focus-policy";
+} from "@lar/ui/components/dropdown-menu";
+import { FieldError, TextField } from "@lar/ui/components/text-field";
+import { keepsShortcutsProps } from "@lar/ui/lib/focus-policy";
 import { useState } from "react";
 import type { ReactElement } from "react";
 

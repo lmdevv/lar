@@ -2,7 +2,7 @@ import { Button } from "@/components/ui/button";
 import { useEffect, useRef } from "react";
 import type { ReactNode, RefObject } from "react";
 
-import type { Paged as PagedRows } from "@media/ui/lib/pages";
+import type { Paged as PagedRows } from "@lar/ui/lib/pages";
 import { scrollRootOf } from "@/lib/scroll-root";
 import { cn } from "@/lib/utils";
 

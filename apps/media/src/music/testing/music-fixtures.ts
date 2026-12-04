@@ -3,7 +3,7 @@
  * core's music scanner functions, the transcoder over the real tools, and ffprobe's reading.
  */
 import { NodeServices } from "@effect/platform-node";
-import type { KnownTrack, ScannedLyrics, ScannedTrack } from "@media/contracts/models/music";
+import type { KnownTrack, ScannedLyrics, ScannedTrack } from "@lar/contracts/models/music";
 import { Effect, Layer, Ref, Schema, type Scope } from "effect";
 
 import * as CachePruner from "../../cache-pruner.ts";

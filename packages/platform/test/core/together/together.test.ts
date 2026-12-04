@@ -1,5 +1,5 @@
-import { run } from "@media/contracts/follower";
-import type { FollowerPlayer, SessionPort } from "@media/contracts/follower";
+import { run } from "@lar/contracts/follower";
+import type { FollowerPlayer, SessionPort } from "@lar/contracts/follower";
 import { ConvexHttpClient } from "convex/browser";
 import { makeFunctionReference } from "convex/server";
 import type { FunctionArgs } from "convex/server";

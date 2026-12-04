@@ -47,7 +47,7 @@ export interface Interface {
 }
 
 /** The Convex CLI. */
-export class Service extends Context.Service<Service, Interface>()("@media/server/ConvexCli") {}
+export class Service extends Context.Service<Service, Interface>()("@lar/server/ConvexCli") {}
 
 const OUTPUT_TAIL = 4096;
 

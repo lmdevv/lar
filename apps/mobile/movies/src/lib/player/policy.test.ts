@@ -1,5 +1,5 @@
-import { Conflict, NotFound } from "@media/contracts/errors";
-import { PlaybackSessionId } from "@media/contracts/ids";
+import { Conflict, NotFound } from "@lar/contracts/errors";
+import { PlaybackSessionId } from "@lar/contracts/ids";
 import {
   MediaFileNotFound,
   PlaybackSessionEnded,
@@ -8,8 +8,8 @@ import {
   StreamNotFound,
   TranscodeCapacityReached,
   UnsupportedPlayback,
-} from "@media/contracts/media-playback";
-import { TransportError } from "@media/sdk/effect";
+} from "@lar/contracts/media-playback";
+import { TransportError } from "@lar/sdk/effect";
 import { describe, expect, it } from "vitest";
 
 import { capabilitiesOn, IOS_CAPABILITIES } from "./capabilities";

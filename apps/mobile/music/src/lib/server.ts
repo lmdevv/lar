@@ -1,4 +1,4 @@
-import { normalizeServerUrl } from "@media/mobile-core/server";
+import { normalizeServerUrl } from "@lar/mobile-core/server";
 
 const SCHEME = /^[a-z][a-z\d+.-]*:\/\//iu;
 

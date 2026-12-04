@@ -1,6 +1,6 @@
-import { ROLE_LABELS } from "@media/mobile-core/accounts";
-import type { AssignableRole } from "@media/mobile-core/accounts";
-import { useMakeInvite } from "@media/mobile-core/use-accounts";
+import { ROLE_LABELS } from "@lar/mobile-core/accounts";
+import type { AssignableRole } from "@lar/mobile-core/accounts";
+import { useMakeInvite } from "@lar/mobile-core/use-accounts";
 import { router } from "expo-router";
 import { Users } from "lucide-react-native";
 import { useState } from "react";

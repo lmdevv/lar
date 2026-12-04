@@ -1,7 +1,7 @@
 import { extname } from "node:path";
 
-import { BITMAP_SUBTITLE_FORMATS, Container, DynamicRange } from "@media/contracts/media-playback";
-import { DolbyVision, FieldOrder, VideoColour } from "@media/contracts/models/catalog";
+import { BITMAP_SUBTITLE_FORMATS, Container, DynamicRange } from "@lar/contracts/media-playback";
+import { DolbyVision, FieldOrder, VideoColour } from "@lar/contracts/models/catalog";
 import { Deferred, Duration, Effect, Schema, type Types } from "effect";
 
 import * as MediaTools from "./media-tools.ts";
