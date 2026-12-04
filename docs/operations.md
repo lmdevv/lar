@@ -170,12 +170,12 @@ and volumes that release's image expects. The image carries the core's Convex ba
 follows the newest release whatever the checkout, so pin the version when you check out a tag.
 
 ```sh
-cd media && git fetch --tags && git checkout v0.11.1      # or `git pull` on main for the edge
+cd media && git fetch --tags && git checkout vX.Y.Z      # or `git pull` on main for the edge
 cd deploy/compose
-# .env: LAR_IMAGE=ghcr.io/lmdevv/media:0.11.1             # or :main for the edge
+# .env: LAR_IMAGE=ghcr.io/lmdevv/media:X.Y.Z             # or :main for the edge
 docker compose pull
 docker compose up -d
-docker compose logs -f media     # "upgrading the core from <previous> to 0.11.1; backing up to ... first"
+docker compose logs -f media     # "upgrading the core from <previous> to X.Y.Z; backing up to ... first"
 ```
 
 ### From 0.11 or earlier
@@ -185,7 +185,7 @@ Rename them once in `deploy/compose/.env`, before the first `docker compose up` 
 release:
 
 ```sh
-sed -i 's/^MEDIA_/LAR_/' .env
+sed -i 's/^MEDIA_/LAR_/' .env       # macOS: sed -i '' 's/^MEDIA_/LAR_/' .env
 ```
 
 Until then, `docker compose pull` and `docker compose up` stop with

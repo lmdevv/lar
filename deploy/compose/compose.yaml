@@ -10,11 +10,16 @@
 # Upgrades: docs/operations.md.
 name: media
 
-# Stops `docker compose pull` and `up` while .env sets a setting by its MEDIA_ name instead of its
-# LAR_ one, so an upgraded install never starts on the defaults (docs/operations.md, Upgrading).
+# Stops `docker compose pull` and `up` while .env sets any of the settings 0.11's compose.yaml read
+# by its MEDIA_ name instead of its LAR_ one, so an upgraded install never starts on the defaults
+# (docs/operations.md, Upgrading).
 x-old-settings: >-
   ${MEDIA_BASE_URL+${SETTINGS_RENAMED_TO_LAR?run sed -i 's/^MEDIA_/LAR_/' .env (docs/operations.md)}}
+  ${MEDIA_BIND+${SETTINGS_RENAMED_TO_LAR?run sed -i 's/^MEDIA_/LAR_/' .env (docs/operations.md)}}
+  ${MEDIA_IMAGE+${SETTINGS_RENAMED_TO_LAR?run sed -i 's/^MEDIA_/LAR_/' .env (docs/operations.md)}}
   ${MEDIA_LIBRARY+${SETTINGS_RENAMED_TO_LAR?run sed -i 's/^MEDIA_/LAR_/' .env (docs/operations.md)}}
+  ${MEDIA_PORT+${SETTINGS_RENAMED_TO_LAR?run sed -i 's/^MEDIA_/LAR_/' .env (docs/operations.md)}}
+  ${MEDIA_TRUSTED_PROXIES+${SETTINGS_RENAMED_TO_LAR?run sed -i 's/^MEDIA_/LAR_/' .env (docs/operations.md)}}
 
 services:
   media:
