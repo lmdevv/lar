@@ -7,12 +7,15 @@ import ReactDOM from "react-dom/client";
 
 import { NotFoundPage, RouteErrorPage } from "./components/shell/route-states";
 import { openBrowserSession } from "@lar-media/ui/lib/browser-session";
+import { reloadOnStaleChunk } from "@lar-media/ui/lib/stale-build";
 
 import { PLATFORM_URL, SIGN_IN_URL } from "./env";
 import { parseSearch, stringifySearch } from "./lib/search-params";
 import { routeTree } from "./routeTree.gen";
 import { ReportUnhandledErrors } from "./session/error-reporting";
 import { MoviesSession } from "./session/session";
+
+reloadOnStaleChunk();
 
 /** The origin's one session store, shared with the account client at `/` (ADR 0020). */
 const store = await openBrowserSession();
