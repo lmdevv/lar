@@ -679,8 +679,8 @@ cmd_upgrade() {
   [[ -n "$image" ]] || die "upgrade needs --image IMG"
   docker image inspect "$image" >/dev/null 2>&1 || docker pull -q "$image" >/dev/null ||
     die "could not find or pull $image"
-  sed -i '/^MEDIA_IMAGE=/d' "$state/compose.env"
-  echo "MEDIA_IMAGE=$image" >> "$state/compose.env"
+  sed -i '/^LAR_IMAGE=/d' "$state/compose.env"
+  echo "LAR_IMAGE=$image" >> "$state/compose.env"
   write_state image "$image"
   write_state image_id "$(docker image inspect -f '{{.Id}}' "$image")"
   # Not the checkout's build any more, so doctor stops comparing the two.

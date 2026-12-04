@@ -830,7 +830,7 @@ case "$*" in
   "image inspect "* | "pull "*) exit 1 ;;
   compose*" up "*)
     env_file="$(sed -n 's/.*--env-file \\([^ ]*\\).*/\\1/p' <<<"$*")"
-    sed -n 's/^MEDIA_\\(IMAGE\\|PORT\\)=.*/up &/p' "$env_file" >> "$FAKE_DOCKER_DIR/calls" ;;
+    sed -n 's/^LAR_\\(IMAGE\\|PORT\\)=.*/up &/p' "$env_file" >> "$FAKE_DOCKER_DIR/calls" ;;
 esac
 `;
 
@@ -841,8 +841,8 @@ describe("upgrade", () => {
     ...process.env,
     PATH: `${dir}:${process.env.PATH}`,
     TMPDIR: join(scratch, "upgrade-tmp"),
-    MEDIA_VERIFY_RUN: run,
-    MEDIA_VERIFY_HEALTH_SECONDS: "10",
+    LAR_VERIFY_RUN: run,
+    LAR_VERIFY_HEALTH_SECONDS: "10",
     FAKE_DOCKER_DIR: dir,
   };
 
@@ -864,7 +864,7 @@ describe("upgrade", () => {
         : > "$state/deploy/compose/.env.example"
         port="$(free_port)"; write_state port "$port"; echo "port $port"
         write_state image media:old; write_state built 1
-        printf 'MEDIA_IMAGE=media:old\\nMEDIA_PORT=%s\\nTZ=UTC\\n' "$port" > "$state/compose.env"
+        printf 'LAR_IMAGE=media:old\\nLAR_PORT=%s\\nTZ=UTC\\n' "$port" > "$state/compose.env"
         node -e 'require("node:http").createServer((_, response) => response.end(JSON.stringify({ backend: "connected" })))
           .listen(Number(process.argv[1]), "127.0.0.1")' "$port" >/dev/null 2>&1 &
         trap "kill $! 2>/dev/null" EXIT
@@ -887,8 +887,8 @@ describe("upgrade", () => {
     assert.equal(result.status, 0, result.stderr);
     assert.match(result.stdout, new RegExp(`^after: media:new at http://localhost:${result.port}$`, "m"));
     assert.match(result.calls, new RegExp(`^compose -p media-verify-${run}-after .* up -d `, "m"));
-    assert.match(result.calls, /^up MEDIA_IMAGE=media:new$/m);
-    assert.match(result.calls, new RegExp(`^up MEDIA_PORT=${result.port}$`, "m"));
+    assert.match(result.calls, /^up LAR_IMAGE=media:new$/m);
+    assert.match(result.calls, new RegExp(`^up LAR_PORT=${result.port}$`, "m"));
     assert.doesNotMatch(result.calls, /\bdown\b|volume/, "the side keeps its volumes");
     assert.match(result.stdout, /^state media:new sha256:id-of-media:new built=0$/m);
     assert.match(result.stdout, /^TZ=UTC$/m, "the side's other settings stay");
@@ -901,7 +901,7 @@ describe("upgrade", () => {
     const gone = onRunningSide('trap "kill $! 2>/dev/null; cat \\"$state/compose.env\\"" EXIT; cmd_upgrade --side after --image media:gone');
     assert.equal(gone.status, 1);
     assert.match(gone.stderr, /could not find or pull media:gone/);
-    assert.match(gone.stdout, /^MEDIA_IMAGE=media:old$/m);
+    assert.match(gone.stdout, /^LAR_IMAGE=media:old$/m);
     assert.doesNotMatch(gone.calls, /^compose /m, "no container changed");
   });
 
