@@ -95,7 +95,7 @@ function SignInWithInvite({
   if (refused || (!busy && now >= invite.expiresAt)) return <EndedInvite title="Invite expired" />;
 
   return (
-    <Screen readable header={<NavHeader title="Sign In" onBack={() => setInvite(null)} />}>
+    <Screen readable scroll header={<NavHeader title="Sign In" onBack={() => setInvite(null)} />}>
       <View className="mt-12 items-center gap-3">
         <PersonAvatar name={invite.username} />
         <Text variant="title" numberOfLines={1}>
