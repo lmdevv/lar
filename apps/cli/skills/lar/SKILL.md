@@ -90,15 +90,23 @@ printf '%s' "$NEW" | lar admin reset-password ana
 
 - **Play in mpv or VLC.** `lar movies stream <title> [--episode-id <id>] [--version
   <name|number>] [--from <seconds|h:mm:ss>] [--max-height <lines>] [--burn-subtitle <track>]
-  [--client <desktop|hdr|sdr|hevc-hdr|h264>] [--open]` starts a title by its ID or the best name
-  match (a show plays its next episode) and prints `.url`; `--open` launches mpv. `--version`
-  takes a name or a number from `lar movies titles versions`. `--burn-subtitle` draws a track
+  [--client <desktop|hdr|sdr|hevc-hdr|h264>] [--auto] [--stalled <url>] [--open]` starts a title
+  by its ID or the best name match (a show plays its next episode) and prints `.url`; `--open`
+  launches mpv. `--version` takes a name or a number from `lar movies titles versions`.
+  `--burn-subtitle` draws a track
   from `.subtitles` (such as `e3`) into the video, a styled ASS track with its fonts or a picture
   subtitle, so the stream transcodes. `--client` streams as another device: `hdr` (a phone on an
   HDR screen), `sdr` (the same on an SDR screen), `hevc-hdr` (plays only HEVC, on an HDR screen),
   or `h264` (a browser); a stream that must encode keeps the source's HDR10 or HLG only for `hdr`
   and `hevc-hdr`, and the encode stage of one that could not says why (`.transcode.stages[].insteadOf`, the HDR
-  encode it stands in for).
+  encode it stands in for). `--auto` streams as a player on Auto, which the server fits to what
+  the playback session learned of its connection, and `.connection` states the fit: `limit`, the
+  most the stream asks of the link in bits per second, and `estimate`, the speed it measured.
+  `--stalled <url>` takes a `.url` this command printed, with no title, and asks again in that
+  playback session as a player on Auto that stood still on it: the server answers with a stream
+  under what the stalled one asked, and under 0.7 of the speed the stalled stream's segment
+  requests showed. Stop a stream you no longer play: `POST <origin>/api/playback/stop` with
+  `{"token": <ticket>, "streamId": <.streamId>}`.
 - **Why playback stalled.** `lar diagnostics sessions [--since 2d]` lists recent playback
   sessions; `lar diagnostics playback <session-id>` prints one's timeline. `lar logs [--since
   15m] [--level warn] [--grep <text>] [--follow]` reads the media server's retained log (admins

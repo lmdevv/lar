@@ -366,6 +366,23 @@ Old movies' Convex project, its SDK client, and its command registry were delete
 - A client may send a quality cap (`maxHeight`, `maxBitrate` in bits per second). A source above
   it is encoded down to the cap; one within it plays as before, and so does one the host cannot
   encode (HDR without tone mapping), rather than not at all.
+- A request on Auto sends `connection`, with `stalled` true when the stream it replaces stood
+  still for want of data; Original and a chosen quality send none and get the best the client
+  plays within any cap, as before. A stream's demand is what it asks of the link at its peak: an
+  encode's bitrate times 1.5 plus its audio, as its playlist states it, and a copy's or direct
+  play's file average times 1.5. Per playback session the service keeps a ceiling, 0.6 of the
+  lowest demand that stood still, and the link's speed as the stalled stream's segment requests
+  show it: a starved player asks for the next segment as soon as it has the last, so the time from
+  one segment's answer to the next request is its fetch time, read where no proxy buffer distorts
+  it (two such gaps and 1 MB at least, else no speed). The server's own send timing is not used:
+  on the image, a 13 MB segment a client fetched in 21 s logged a one-second write. A negotiation
+  on Auto stays under the lower of the ceiling and 0.7 of the speed: a bitrate whose peak, with
+  the audio, fits, and the tallest of 2160, 1440, 1080, 720, and 480 lines the encoder's table
+  gives within it, never below 480 lines at 1 Mb/s; the viewer's own cap still binds. A stall
+  whose latest request waited on the encoder, or whose stream got no segment request, changes
+  nothing. A session never steps back up: a new playback session starts with nothing learned,
+  and the service forgets a session a day after its last negotiation on Auto. The answer states
+  the limit and the speed (`connection`), and `lar movies stream --auto` prints them.
 
 ## Artwork
 

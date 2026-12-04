@@ -115,8 +115,9 @@ const settings = {
     check: NONE,
   }),
   /**
-   * A tier each domain maps to its own presets: `auto` adapts to the connection, `original` never
-   * transcodes, and movies play `high`, `standard`, and `low` at 1080p, 720p, and 480p.
+   * A tier each domain maps to its own presets: `auto` sends no cap and reports the player's stalls,
+   * so the media service fits the stream to the connection, `original` never transcodes, and
+   * movies play `high`, `standard`, and `low` at 1080p, 720p, and 480p.
    */
   streamQuality: setting({
     scope: "device",

@@ -15,6 +15,8 @@ progress offers to resume where the person stopped.
 - `play-resume` resumes a half-watched title from Continue watching.
 - `play-controls` pauses, seeks, and leaves the player.
 - `play-ios` plays a title in the iOS app.
+- `play-auto-fit` answers a player on Auto that stood still with a stream that fits its
+  connection.
 
 ## How to get to it (user POV)
 
@@ -80,6 +82,20 @@ Preconditions:
   31:36`, and a second read a few seconds later prints a later time. The log shows
   `"mode":"direct"`. Close the player with `$S ios tap --label Close` while the controls show.
   Record with `$S ios record start <path.mp4>` and `$S ios record stop`.
+- **Auto fits the connection.** The CLI drives it as a player on a slow link, with no app:
+  `$S cli -- movies stream "Sol Levante" --version "4K HDR10" --client hdr --auto --from 0`
+  answers the 4K copy (`"mode":"audio-transcode"`) with `"connection":{"limit":null,...}`, as
+  nothing is learned yet. Fetch its parts in order, each whole before the next, at a throttle,
+  such as `curl -s -o /dev/null --limit-rate 600000 "<dir>/0.m4s?ticket=<ticket>"`, for
+  `init.mp4`, `0.m4s`, and `1.m4s`, then ask for `2.m4s` with `--max-time 3`, as a player that
+  stalls on it. `$S cli -- movies stream --stalled "<url>" --client hdr --from 0` then answers an
+  encode whose `connection.estimate` is the throttle in bits per second (600000 bytes a second is
+  4.8 Mb/s) and whose `connection.limit` is 0.7 of it: on the CPU, H.264 at 480 lines for
+  600000 and 720 lines for 1400000. `$S logs 500 | grep connection_fit` shows the same. Fetched at
+  the same throttle, the new stream's first eight segments (20 seconds) take about 8 seconds,
+  encoder waits included. Stop it with `POST /api/playback/stop`
+  (`{"token": <ticket>, "streamId": <streamId>}`). A `--stalled` on a stream whose latest request
+  still waited on the encoder changes nothing.
 - **Proof.** Record with `$S browser record-start --path captures/verify/<run>/after/playback/sintel.mp4`
   before the first click and `$S browser record-stop` after `wait-video`. Take the still with
   `$S browser screenshot --path captures/verify/<run>/after/playback/player.png` while the

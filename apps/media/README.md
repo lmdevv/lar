@@ -26,7 +26,7 @@ playback events are logged. `CONVEX_URL` without the key refuses to start.
 
 | Route                                                    | Purpose                                                             |
 | -------------------------------------------------------- | ------------------------------------------------------------------- |
-| `POST /api/playback/negotiate`                           | Token + client capabilities → mode, URL, subtitles                  |
+| `POST /api/playback/negotiate`                           | Token + capabilities, on Auto a stall report → mode, URL, fit       |
 | `POST /api/playback/seek`                                | Move an HLS stream; returns the generation and playlist URL to load |
 | `POST /api/playback/stop`                                | End an HLS stream and delete its output (204)                       |
 | `POST /api/playback/diagnostics`                         | A player's events with its token (204; 429 past the session budget) |
