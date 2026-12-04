@@ -25,7 +25,7 @@ x-old-settings: >-
 
 services:
   lar:
-    # `latest` is the newest release; pin a version (`:0.11`, `:0.11.1`) or follow `main` for the edge.
+    # `latest` is the newest release; pin a version (`:0.12`, `:0.12.0`) or follow `main` for the edge.
     image: ${LAR_IMAGE:-ghcr.io/lmdevv/lar:latest}
     build:
       context: ../..

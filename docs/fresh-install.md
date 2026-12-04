@@ -1,6 +1,6 @@
 # Fresh install
 
-The exact steps to install Lar from a release tag, `v0.11.1` here, on a host that already runs
+The exact steps to install Lar from a release tag, `v0.12.0` here, on a host that already runs
 other things: Jellyfin, another media server, or anything else. Lar gets its own
 port and its own data folder, mounts the library read-only, and leaves the other installs alone.
 There are two methods, the image under Docker Compose and the NixOS module; pick one. Both end in
@@ -38,8 +38,8 @@ Keep the checkout and the image on the same release: `compose.yaml` passes the s
 release's image reads.
 
 ```sh
-git clone --branch v0.11.1 --depth 1 https://github.com/lmdevv/lar lar-0.11.1
-cd lar-0.11.1/deploy/compose
+git clone --branch v0.12.0 --depth 1 https://github.com/lmdevv/lar lar-0.12.0
+cd lar-0.12.0/deploy/compose
 cp .env.example .env
 docker compose ls      # the projects already running here
 ```
@@ -49,7 +49,7 @@ docker compose ls      # the projects already running here
 Edit `.env`:
 
 ```sh
-LAR_IMAGE=ghcr.io/lmdevv/lar:0.11.1
+LAR_IMAGE=ghcr.io/lmdevv/lar:0.12.0
 LAR_PORT=8099
 LAR_BIND=127.0.0.1
 LAR_BASE_URL=http://localhost:8099
@@ -123,7 +123,7 @@ upgrade later, move the tag and run `nix flake update lar`.
 
 ```nix
 # flake.nix
-inputs.lar.url = "github:lmdevv/lar/v0.11.1";
+inputs.lar.url = "github:lmdevv/lar/v0.12.0";
 ```
 
 ```nix
