@@ -1,6 +1,6 @@
 import { describeFailure, isFailure } from "@lar-media/mobile-core/failure";
 import { router } from "expo-router";
-import { Airplay, Info, Key } from "lucide-react-native";
+import { Airplay, Key, ScanQrCode } from "lucide-react-native";
 import { useRef, useState } from "react";
 import type { ComponentRef } from "react";
 import { View } from "react-native";
@@ -8,7 +8,7 @@ import type { TextInput } from "react-native";
 
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
-import { Icon } from "@/components/ui/icon";
+import { IconButton } from "@/components/ui/icon-button";
 import { Notice } from "@/components/ui/notice";
 import { Page } from "@/components/ui/page";
 import { Row, RowCheck } from "@/components/ui/row";
@@ -63,9 +63,11 @@ export default function SignIn() {
       bottom="plain"
       onBack={() => router.push("/change-server")}
       trailing={
-        <View className="size-hit-target items-center justify-center">
-          <Icon icon={Info} />
-        </View>
+        <IconButton
+          icon={ScanQrCode}
+          label="Scan QR code"
+          onPress={() => router.push("/scan-qr-code")}
+        />
       }
     >
       <Row

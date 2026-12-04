@@ -93,6 +93,12 @@ function RootStack({ phase }: { readonly phase: SettledPhase["kind"] }) {
         <Stack.Screen name="(entry)/invite/[code]" />
         <Stack.Screen name="(entry)/reset/[token]" />
       </Stack.Protected>
+      <Stack.Protected
+        guard={phase === "disconnected" || phase === "signedOut" || phase === "ready"}
+        redirectTo={first}
+      >
+        <Stack.Screen name="scan-qr-code" />
+      </Stack.Protected>
       <Stack.Protected guard={phase === "needsOwner"} redirectTo={first}>
         <Stack.Screen name="(entry)/setup/owner" options={{ animation: "fade" }} />
       </Stack.Protected>

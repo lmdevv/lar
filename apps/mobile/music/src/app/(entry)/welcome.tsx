@@ -1,5 +1,5 @@
 import { router } from "expo-router";
-import { ArrowRight, Info } from "lucide-react-native";
+import { ArrowRight, Info, ScanQrCode } from "lucide-react-native";
 import { ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -46,6 +46,14 @@ export default function Welcome() {
           icon={ArrowRight}
           onPress={() => router.push("/connect")}
         />
+        <View className="pt-3">
+          <Button
+            label="Scan QR code"
+            icon={ScanQrCode}
+            variant="secondary"
+            onPress={() => router.push("/scan-qr-code")}
+          />
+        </View>
         <Text variant="secondary" tone="muted" className="pt-4 text-center">
           Already have an invite? Open the invite link.
         </Text>

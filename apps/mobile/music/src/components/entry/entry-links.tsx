@@ -18,8 +18,7 @@ import type { LinkWait } from "@lar-media/mobile-core/link-wait";
 import { entryLinkStep, entryPath, linkIsFor, parseEntryLink } from "@/lib/entry-link";
 import type { EntryLink } from "@/lib/entry-link";
 import { describeConnectFailure, discoverServer } from "@lar-media/mobile-core/server";
-import type { ServerConnection } from "@lar-media/mobile-core/server";
-import { displayHost } from "@/lib/server";
+import { displayHost, sameServer } from "@/lib/server";
 import type { SettledPhase } from "@/lib/session-phase";
 import { useConnection, useConnectionControls } from "@/session/connection";
 
@@ -28,7 +27,21 @@ interface HeldLink {
   readonly link: EntryLink;
 }
 
-/** The link waiting for its server, and the ways to set or drop it. */
+/** What opening a link or a server's address takes, once the person agreed and the server answered. */
+export type Opening =
+  /** `apply` opens it: it keeps the link for its server's screens, and connects when it must. */
+  | { readonly kind: "ready"; readonly apply: () => void }
+  | { readonly kind: "failed"; readonly title: string; readonly message: string }
+  /** The person kept the server they are on, or the app connected elsewhere meanwhile. */
+  | { readonly kind: "cancelled" };
+
+/** Opens invite and reset links and servers' addresses, from a deep link or a scanned QR code. */
+export interface LinkOpener {
+  readonly link: (link: EntryLink) => Promise<Opening>;
+  readonly server: (address: string) => Promise<Opening>;
+}
+
+/** The link waiting for its server, and the ways to set, drop, or open one. */
 interface PendingLink {
   readonly held: HeldLink | null;
   /** Keeps `link` to open once its server shows Sign in. */
@@ -36,6 +49,7 @@ interface PendingLink {
   readonly drop: () => void;
   /** Drops `held` if it is still the waiting link, and leaves one that replaced it. */
   readonly forget: (held: HeldLink) => void;
+  readonly opener: LinkOpener;
 }
 
 const PendingLinkContext = createContext<PendingLink | null>(null);
@@ -54,27 +68,37 @@ const usePendingLink = (): PendingLink => {
  */
 export const useHoldEntryLink = (): ((link: EntryLink) => void) => usePendingLink().hold;
 
-const connectTo = async (
-  server: string,
-  connectedMeanwhile: () => boolean,
-  connect: (connection: ServerConnection) => void,
-): Promise<boolean> => {
-  const result = await discoverServer(server);
+/** Opens links and servers' addresses the way a link that launches the app does. */
+export const useLinkOpener = (): LinkOpener => usePendingLink().opener;
 
-  if (connectedMeanwhile()) return false;
+/** What a waiting link of each kind is called in the notices about it. */
+const NAMED = {
+  invite: "invite",
+  reset: "reset link",
+} as const satisfies Record<EntryLink["kind"], string>;
 
-  if (!result.ok) {
-    Alert.alert("Can’t open this link", describeConnectFailure(result.failure));
+const askToSwitch = (to: string, from: string, link: EntryLink | null): Promise<boolean> =>
+  new Promise((resolve) => {
+    const leave = `You’ll leave ${displayHost(from)}.`;
 
-    return false;
-  }
+    Alert.alert(
+      `Switch to ${displayHost(to)}?`,
+      link === null ? leave : `This ${NAMED[link.kind]} is for ${displayHost(to)}. ${leave}`,
+      [
+        { text: "Cancel", style: "cancel", onPress: () => resolve(false) },
+        { text: "Switch", onPress: () => resolve(true) },
+      ],
+      { cancelable: true, onDismiss: () => resolve(false) },
+    );
+  });
 
-  connect(result.connection);
-
-  return true;
-};
-
-/** Listens for entry links for the whole app, connected or not. */
+/**
+ * Listens for entry links for the whole app, connected or not, and opens them and scanned codes
+ * alike. A link for the connected server is ready at once. For another server it asks to switch,
+ * and either way it finds the server before anything changes, so a server that doesn't answer
+ * leaves the app where it was. A link that names no server opens on the connected one, or on
+ * Connect.
+ */
 export function EntryLinksProvider({ children }: { readonly children: ReactNode }) {
   const { connection, connect } = useConnectionControls();
   const [held, setHeld] = useState<HeldLink | null>(null);
@@ -89,50 +113,78 @@ export function EntryLinksProvider({ children }: { readonly children: ReactNode 
     latest.current = connection;
   }, [connection]);
 
-  const open = useEffectEvent(async (url: string | null) => {
-    const opened = url === null ? null : parseEntryLink(url);
+  const open = useCallback(
+    async (address: string | null, link: EntryLink | null): Promise<Opening> => {
+      const from = latest.current;
 
-    if (opened === null) return;
+      const keep = () => {
+        if (link !== null) setLink(link);
+      };
 
-    const current = latest.current;
-    const server = opened.server;
+      if (address === null) {
+        return {
+          kind: "ready",
+          apply: () => {
+            keep();
 
-    if (current !== null && linkIsFor(opened, current.mediaUrl)) {
-      setLink(opened);
+            if (from === null) router.push("/connect");
+          },
+        };
+      }
 
-      return;
-    }
+      if (from !== null && sameServer(address, from.mediaUrl))
+        return { kind: "ready", apply: keep };
 
-    if (server === null) {
-      setLink(opened);
-      router.push("/connect");
+      if (from !== null && !(await askToSwitch(address, from.mediaUrl, link))) {
+        return { kind: "cancelled" };
+      }
 
-      return;
-    }
+      const result = await discoverServer(address);
 
-    if (current === null) {
-      if (await connectTo(server, () => latest.current !== null, connect)) setLink(opened);
+      if (latest.current !== from) return { kind: "cancelled" };
 
-      return;
-    }
+      if (!result.ok) {
+        return {
+          kind: "failed",
+          title: link === null ? "Can’t connect" : "Can’t open this link",
+          message: describeConnectFailure(result.failure),
+        };
+      }
 
-    const switchServer = async () => {
-      if (await connectTo(server, () => latest.current !== current, connect)) setLink(opened);
-    };
+      return {
+        kind: "ready",
+        apply: () => {
+          keep();
+          connect(result.connection);
+        },
+      };
+    },
+    [connect, setLink],
+  );
 
-    Alert.alert(
-      "Link for another server",
-      `This link is for ${server}. You’re connected to ${displayHost(current.mediaUrl)}.`,
-      [
-        { text: "Cancel", style: "cancel" },
-        { text: "Switch server", onPress: () => void switchServer() },
-      ],
-    );
+  const opener = useMemo<LinkOpener>(
+    () => ({
+      link: (link) => open(link.server, link),
+      server: (address) => open(address, null),
+    }),
+    [open],
+  );
+
+  const onUrl = useEffectEvent(async (url: string | null) => {
+    const link = url === null ? null : parseEntryLink(url);
+
+    if (link === null) return;
+
+    const opening = await opener.link(link);
+
+    if (opening.kind === "ready") opening.apply();
+
+    if (opening.kind === "failed") Alert.alert(opening.title, opening.message);
   });
 
   useEffect(() => {
-    void Linking.getInitialURL().then(open);
-    const subscription = Linking.addEventListener("url", ({ url }) => void open(url));
+    void Linking.getInitialURL().then(onUrl);
+    const subscription = Linking.addEventListener("url", ({ url }) => void onUrl(url));
 
     return () => subscription.remove();
   }, []);
@@ -147,8 +199,9 @@ export function EntryLinksProvider({ children }: { readonly children: ReactNode 
       forget: (gone: HeldLink) => {
         setHeld((current) => (current === gone ? null : current));
       },
+      opener,
     }),
-    [held, setLink],
+    [held, setLink, opener],
   );
 
   return <PendingLinkContext value={pending}>{children}</PendingLinkContext>;
@@ -157,12 +210,6 @@ export function EntryLinksProvider({ children }: { readonly children: ReactNode 
 const SIGNED_IN = {
   invite: "You’re already signed in here, so this invite isn’t needed.",
   reset: "Sign out first, then open the reset link again.",
-} as const satisfies Record<EntryLink["kind"], string>;
-
-/** What a waiting link of each kind is called in the notice that the server isn't answering. */
-const NAMED = {
-  invite: "invite",
-  reset: "reset link",
 } as const satisfies Record<EntryLink["kind"], string>;
 
 /**

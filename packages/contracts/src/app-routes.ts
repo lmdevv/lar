@@ -205,5 +205,6 @@ export const MUSIC_ROUTES = [
   "/(entry)/welcome",
   "/+not-found",
   "/_sitemap",
+  "/scan-qr-code",
   "/unreachable",
 ] as const;

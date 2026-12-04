@@ -1,6 +1,6 @@
 import { USER_CODE_LENGTH, formatUserCode } from "@lar-media/mobile-core/scanned-code";
 import { router, useLocalSearchParams } from "expo-router";
-import { MonitorSmartphone } from "lucide-react-native";
+import { MonitorSmartphone, ScanQrCode } from "lucide-react-native";
 import { useState } from "react";
 import { View } from "react-native";
 
@@ -41,6 +41,14 @@ function EnterCode() {
       />
       <View className="pt-6">
         <Button label="Continue" disabled={userCode === null} onPress={next} />
+      </View>
+      <View className="pt-3">
+        <Button
+          label="Scan QR code"
+          icon={ScanQrCode}
+          variant="secondary"
+          onPress={() => router.push("/scan-qr-code")}
+        />
       </View>
     </Page>
   );
