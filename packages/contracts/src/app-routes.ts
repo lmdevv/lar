@@ -201,6 +201,7 @@ export const MUSIC_ROUTES = [
   "/(entry)/setup/owner",
   "/(entry)/setup/scan",
   "/(entry)/sign-in",
+  "/(entry)/sign-in-code",
   "/(entry)/welcome",
   "/+not-found",
   "/_sitemap",

@@ -89,6 +89,7 @@ function RootStack({ phase }: { readonly phase: SettledPhase["kind"] }) {
       </Stack.Protected>
       <Stack.Protected guard={phase === "signedOut"} redirectTo={first}>
         <Stack.Screen name="(entry)/sign-in" />
+        <Stack.Screen name="(entry)/sign-in-code" />
         <Stack.Screen name="(entry)/invite/[code]" />
         <Stack.Screen name="(entry)/reset/[token]" />
       </Stack.Protected>

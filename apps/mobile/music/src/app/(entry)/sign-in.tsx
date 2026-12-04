@@ -110,6 +110,13 @@ export default function SignIn() {
           onPress={() => void submit()}
         />
       </View>
+      <View className="pt-3">
+        <Button
+          label="Sign in with a code"
+          variant="secondary"
+          onPress={() => router.push("/sign-in-code")}
+        />
+      </View>
       <Notice
         icon={Key}
         title={failure === null ? "Need to reset your password?" : "Need a reset link?"}
