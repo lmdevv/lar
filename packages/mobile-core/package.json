@@ -2,10 +2,11 @@
   "name": "@lar-media/mobile-core",
   "version": "0.12.0",
   "private": true,
-  "description": "What every Lar iOS app shares: the server connection, the shared keychain, sign-in, device enrollment, paging, and the users and invites screens' state.",
+  "description": "What every Lar iOS app shares: the server connection, the shared keychain, sign-in, device enrollment, paging, the users and invites screens' state, and QR codes.",
   "type": "module",
   "sideEffects": false,
   "exports": {
+    "./qr-code": "./src/qr-code.tsx",
     "./*": "./src/*.ts"
   },
   "scripts": {
@@ -15,7 +16,8 @@
   "dependencies": {
     "@lar-media/contracts": "workspace:*",
     "@lar-media/sdk": "workspace:*",
-    "effect": "catalog:"
+    "effect": "catalog:",
+    "uqr": "0.1.3"
   },
   "devDependencies": {
     "@lar-media/config": "workspace:*",
@@ -24,11 +26,15 @@
     "expo-secure-store": "~58.0.2",
     "fast-check": "4.10.2",
     "react": "catalog:",
+    "react-native": "0.88.0",
+    "react-native-svg": "15.16.0",
     "typescript": "catalog:",
     "vitest": "5.0.3"
   },
   "peerDependencies": {
     "expo-secure-store": "~58.0.2",
-    "react": "catalog:"
+    "react": "catalog:",
+    "react-native": "0.88.0",
+    "react-native-svg": "15.16.0"
   }
 }
