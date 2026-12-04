@@ -10,6 +10,7 @@ const tab = (storage: "kept" | "blocked" = "kept") => {
   const kept = new Map<string, string>();
   let now = Date.UTC(2026, 11, 4, 12);
   let reloads = 0;
+  let playing = false;
   let window = new EventTarget();
 
   const load = () => {
@@ -33,6 +34,7 @@ const tab = (storage: "kept" | "blocked" = "kept") => {
         load();
       },
       now: () => now,
+      playing: () => playing,
     });
   };
 
@@ -49,6 +51,9 @@ const tab = (storage: "kept" | "blocked" = "kept") => {
     },
     wait: (ms: number) => {
       now += ms;
+    },
+    play: (on: boolean) => {
+      playing = on;
     },
     reloads: () => reloads,
   };
@@ -80,6 +85,20 @@ describe("reloadOnStaleChunk", () => {
 
     expect(page.failChunk()).toEqual({ appSeesError: false });
     expect(page.reloads()).toBe(2);
+  });
+
+  it("leaves a playing tab alone, then reloads once playback stops", () => {
+    const page = tab();
+
+    page.play(true);
+
+    expect(page.failChunk()).toEqual({ appSeesError: true });
+    expect(page.reloads()).toBe(0);
+
+    page.play(false);
+
+    expect(page.failChunk()).toEqual({ appSeesError: false });
+    expect(page.reloads()).toBe(1);
   });
 
   it("never reloads without session storage", () => {

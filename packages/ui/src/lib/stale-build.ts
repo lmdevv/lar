@@ -6,6 +6,8 @@ interface Page {
   readonly storage: () => Pick<Storage, "getItem" | "setItem">;
   readonly reload: () => void;
   readonly now: () => number;
+  /** Whether the tab is playing something, which a reload would stop. */
+  readonly playing: () => boolean;
 }
 
 const RELOADED_AT = "lar-stale-build-reloaded-at";
@@ -19,6 +21,9 @@ const browserPage = (): Page => ({
     window.location.reload();
   },
   now: Date.now,
+  // Both players report playback to the system's media controls here, the music player's
+  // detached `Audio` element included.
+  playing: () => "mediaSession" in navigator && navigator.mediaSession.playbackState === "playing",
 });
 
 /**
@@ -26,10 +31,13 @@ const browserPage = (): Page => ({
  * under an open tab: the reloaded page asks for the new build's scripts. A tab that already
  * reloaded this way in the last 30 seconds lets the error through instead, so a script that is
  * missing from the new build too can't reload the tab forever; without session storage it never
- * reloads. Call it before the app imports anything on demand.
+ * reloads. A tab that is playing lets the error through too, so a hover's preload never cuts off
+ * what someone is watching or hearing. Call it before the app imports anything on demand.
  */
 export const reloadOnStaleChunk = (page: Page = browserPage()): void => {
   page.events.addEventListener("vite:preloadError", (event) => {
+    if (page.playing()) return;
+
     const now = page.now();
 
     try {
