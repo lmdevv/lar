@@ -170,7 +170,12 @@ export default function ServerScreen() {
   return (
     <OwnerScreen title="Server">
       <ReleaseNotice />
-      <ListRow icon={Server} title={displayHost(mediaUrl)} detail={stateOf(health)} />
+      <ListRow
+        icon={Server}
+        title={displayHost(mediaUrl)}
+        detail={stateOf(health)}
+        onPress={() => router.push("/owner/server-address")}
+      />
       {health.status === "loading" ? <Loading /> : null}
       {health.status === "up" ? <Report release={health.release} report={health.report} /> : null}
       <Transcoding />

@@ -6,6 +6,7 @@ import {
   Bookmark,
   ChevronDown,
   History,
+  QrCode,
   Server,
   Settings2,
   TvMinimal,
@@ -93,6 +94,9 @@ export default function You() {
             title="Approve a Device"
             onPress={() => router.push("/approve-device")}
           />
+        ) : null}
+        {accountSettings ? (
+          <ListRow icon={QrCode} title="Add a Device" onPress={() => router.push("/add-device")} />
         ) : null}
         {admin ? (
           <ListRow icon={Server} title="Owner Settings" onPress={() => router.push("/owner")} />

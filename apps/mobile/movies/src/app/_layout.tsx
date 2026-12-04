@@ -155,6 +155,7 @@ function RootStack({ phase }: { readonly phase: SessionPhase["kind"] | "offline"
         <Stack.Screen name="api-keys/revoke" options={sheet} />
         <Stack.Screen name="api-keys/end-all" options={sheet} />
         <Stack.Screen name="devices/sign-out" options={sheet} />
+        <Stack.Screen name="add-device" />
         <Stack.Screen name="approve-device/index" />
         <Stack.Screen name="approve-device/[userCode]" />
         <Stack.Screen name="collections" />
