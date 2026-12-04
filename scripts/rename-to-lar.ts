@@ -25,6 +25,9 @@
 //            volumes, the image's user, and the NixOS module, its package, units, user, and
 //            folders take lar names
 //
+// CI and the pre-commit hook run --check with every stage, so a branch written against the old
+// names fails until it reruns the stages.
+//
 // After a run, `pnpm install` rewrites pnpm-lock.yaml from the package files, and `pnpm fmt`
 // rewraps the lines the new names made shorter or longer. The script never writes the lockfile, and
 // --check reads it.
@@ -570,6 +573,9 @@ if (check) {
 
   if (lines.length > 0) {
     console.error(`rename-to-lar: ${String(lines.length)} lines still match`);
+    console.error(
+      "rename-to-lar: run `node scripts/rename-to-lar.ts`, then `pnpm install` and `pnpm fmt`",
+    );
     process.exitCode = 1;
   }
 } else {

@@ -18,6 +18,8 @@ pre-commit:
       run: scripts/check-history.sh apps packages scripts nix deploy .agents tools docs README.md AGENTS.md
     - name: path-case
       run: scripts/check-path-case.sh
+    - name: old-names
+      run: node scripts/rename-to-lar.ts --check
     - name: commands
       run: pnpm --filter @lar-media/commands check
     - name: pnpm-deps-hash
