@@ -105,10 +105,10 @@
 	# It casts, so it loads Google's Cast sender SDK from the folders the media service's policy
 	# allows the movies client (apps/media/src/http/hardening.ts), and from no more of that host.
 	handle_path /music/* {
-		import web-client {$MEDIA_MUSIC_DIR:/run/media/music} "www.gstatic.com/cv/js/sender/v1/ www.gstatic.com/cast/sdk/libs/sender/1.0/ www.gstatic.com/eureka/clank/"
+		import web-client {$MEDIA_MUSIC_DIR:/app/music} "www.gstatic.com/cv/js/sender/v1/ www.gstatic.com/cast/sdk/libs/sender/1.0/ www.gstatic.com/eureka/clank/"
 	}
 
 	handle {
-		import web-client {$MEDIA_ACCOUNT_DIR:/run/media/account} ""
+		import web-client {$MEDIA_ACCOUNT_DIR:/app/account} ""
 	}
 }

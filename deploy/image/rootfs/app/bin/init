@@ -113,16 +113,7 @@ media_service_api_key="$(cat "$service_key_file")"
 media_ticket_keys="$(convex env get MEDIA_TICKET_KEYS)"
 [ -n "$media_ticket_keys" ] || { log "the core deployment has no MEDIA_TICKET_KEYS"; exit 1; }
 
-umask 022
 install -d -m 755 /run/media
-node /app/media/scripts/configure-web.ts --from /app/account --to /run/media/account \
-  --convex-url "$public_url/convex"
-node /app/media/scripts/configure-web.ts --from /app/web --to /run/media/web \
-  --convex-url "$public_url/convex"
-node /app/media/scripts/configure-web.ts --from /app/music --to /run/media/music \
-  --convex-url "$public_url/convex"
-
-umask 077
 env_file=/run/media/media.env
 install -m 600 -o media -g media /dev/null "$env_file"
 setting() { [ -z "$2" ] || printf '%s=%s\n' "$1" "$2" >>"$env_file"; }
@@ -138,7 +129,7 @@ setting CONVEX_BACKEND_DIR /app/platform
 setting DATA_DIR /data/server/media
 setting BACKUP_DIR /data/core/backups
 setting TRANSCODE_DIR /transcode
-setting WEB_DIST_DIR /run/media/web
+setting WEB_DIST_DIR /app/web
 setting LIBRARY_ROOTS "${LIBRARY_ROOTS:-/media}"
 optional_settings=(
   BACKUP_RETENTION_DAYS

@@ -16,9 +16,9 @@ units=("$unit" "$proxy_unit" "$folders_unit")
 containers=(media-core-convex)
 # Not under /tmp or /var/tmp: the service has its own (PrivateTmp).
 base=/var/lib/media-module-e2e
-# The folders the run writes outside $base: the units' runtime folders, and the web clients the
-# setup writes beside them. A real install's are the same, so the run refuses a host with any.
-run_dirs=(/run/media-server /run/media-proxy /run/media-account /run/media-music)
+# The folders the run writes outside $base: the units' runtime folders. A real install's are the
+# same, so the run refuses a host with any.
+run_dirs=(/run/media-server /run/media-proxy)
 # The owner the packaged-stack suite sets the core up with.
 owner_name=owner
 owner_password=stack-test-password

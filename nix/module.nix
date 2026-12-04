@@ -19,8 +19,8 @@
 #
 # Every startup derives the core's admin key from its backend's instance secret, backs up before
 # an upgrade, deploys the core's functions, configures the deployment (keys and secrets are
-# generated inside Convex and kept there) and both web clients, and writes the service's
-# environment to /run/media-server/media.env, readable by the service user only. The first
+# generated inside Convex and kept there), and writes the service's environment to
+# /run/media-server/media.env, readable by the service user only. The first
 # startup also creates the media service's service principal on the core and issues its key,
 # which later startups reuse from a root-only file. No secret enters the Nix store.
 #
@@ -133,8 +133,6 @@ let
   ]
   ++ named "a runtime folder" [
     "/run/media-server"
-    "/run/media-account"
-    "/run/media-music"
     "/run/media-proxy"
   ];
   serviceFolders = [
@@ -468,7 +466,6 @@ let
       # port fails that fetch at once, so a start never waits on the internet.
       export CONVEX_VERSION_API_ORIGIN=http://127.0.0.1:9
 
-      public_url=${lib.escapeShellArg publicUrl}
       as_service() {
         setpriv --reuid=${lib.escapeShellArg cfg.user} --regid=${lib.escapeShellArg cfg.group} --clear-groups -- "$@"
       }
@@ -541,12 +538,6 @@ let
       media_ticket_keys="$(media-core-convex env get MEDIA_TICKET_KEYS)"
       [ -n "$media_ticket_keys" ] || { log "the core deployment has no MEDIA_TICKET_KEYS"; exit 1; }
 
-      umask 022
-      media-configure-account --to /run/media-account --convex-url "$public_url/convex"
-      media-configure-music --to /run/media-music --convex-url "$public_url/convex"
-      media-configure-movies --to /run/media-server/web --convex-url "$public_url/convex"
-
-      umask 077
       env_file=/run/media-server/media.env
       install -m 600 -o ${lib.escapeShellArg cfg.user} -g ${lib.escapeShellArg cfg.group} /dev/null "$env_file"
       {
@@ -1064,8 +1055,8 @@ in
         MEDIA_PORT = toString cfg.port;
         MEDIA_CORE_CONVEX = "127.0.0.1:${toString ports.coreConvex}";
         MEDIA_SERVICE = "127.0.0.1:${toString ports.media}";
-        MEDIA_ACCOUNT_DIR = "/run/media-account";
-        MEDIA_MUSIC_DIR = "/run/media-music";
+        MEDIA_ACCOUNT_DIR = "${cfg.package}/lib/media/account";
+        MEDIA_MUSIC_DIR = "${cfg.package}/lib/media/music";
         MEDIA_TRUSTED_PROXIES = lib.concatStringsSep " " cfg.trustedProxies;
         HOME = "/run/media-proxy";
         XDG_CONFIG_HOME = "/run/media-proxy/config";
@@ -1171,7 +1162,7 @@ in
         BACKUP_DIR = cfg.backupDir;
         BACKUP_RETENTION_DAYS = toString cfg.backupRetentionDays;
         TRANSCODE_DIR = cfg.transcodeDir;
-        WEB_DIST_DIR = "/run/media-server/web";
+        WEB_DIST_DIR = "${cfg.package}/lib/media/web";
         LIBRARY_ROOTS = lib.concatStringsSep "," cfg.libraryDirs;
         HARDWARE_ACCELERATION = cfg.hardwareAcceleration;
         QSV_DEVICE = cfg.qsvDevice;

@@ -244,7 +244,7 @@ describe.skipIf(!enabled)("the packaged install", { timeout: 180_000 }, () => {
     expect(session.role).toBe("owner");
   });
 
-  it("serves the movies client pointed at the core", async () => {
+  it("serves the movies client, which reaches the core on the address that serves it", async () => {
     const index = await fetch(`${mediaUrl}/movies/`);
     const html = await index.text();
 
@@ -253,8 +253,8 @@ describe.skipIf(!enabled)("the packaged install", { timeout: 180_000 }, () => {
     const bundle = await moviesScripts(script);
 
     expect(script).not.toBe("");
-    expect(bundle).toContain(convexUrl);
-    expect(bundle).not.toContain("__MEDIA_CONVEX_URL__");
+    expect(bundle).toContain("/convex");
+    expect(bundle).not.toContain(convexUrl);
   });
 
   it("scans a read-only library the owner adds into the core", async () => {

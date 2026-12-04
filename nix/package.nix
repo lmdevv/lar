@@ -72,9 +72,9 @@ stdenv.mkDerivation (finalAttrs: {
   buildPhase = ''
     runHook preBuild
 
-    VITE_PLATFORM_URL=__MEDIA_CONVEX_URL__ pnpm --filter @lar/web-movies build --base=/movies/
-    VITE_PLATFORM_URL=__MEDIA_CONVEX_URL__ pnpm --filter @lar/web-music build
-    VITE_PLATFORM_URL=__MEDIA_CONVEX_URL__ pnpm --filter @lar/web-account build
+    pnpm --filter @lar/web-movies build --base=/movies/
+    pnpm --filter @lar/web-music build
+    pnpm --filter @lar/web-account build
     pnpm --filter @lar/server build
     # The core's configure script imports TypeScript from a workspace package, which Node does not
     # strip inside node_modules, so it ships bundled.
@@ -89,7 +89,7 @@ stdenv.mkDerivation (finalAttrs: {
     runHook preInstall
 
     lib=$out/lib/media
-    mkdir -p $lib/media/scripts $out/bin
+    mkdir -p $lib/media $out/bin
 
     # The core's tsconfig extends the shared config, which `convex deploy` reads.
     pnpm --filter @lar/platform --config.inject-workspace-packages=true deploy --prod --offline "$lib/platform"
@@ -109,7 +109,6 @@ stdenv.mkDerivation (finalAttrs: {
     patchelf --remove-rpath $lib/convex/argv-secret.so
 
     cp -r apps/media/dist $lib/media/dist
-    cp apps/media/scripts/configure-web.ts $lib/media/scripts/
     cp -r apps/web/movies/dist $lib/web
     cp -r apps/web/music/dist $lib/music
     cp -r apps/web/account/dist $lib/account
@@ -122,15 +121,6 @@ stdenv.mkDerivation (finalAttrs: {
       --set-default FFMPEG_PATH ${lib.getExe' ffmpeg-full "ffmpeg"} \
       --set-default FFPROBE_PATH ${lib.getExe' ffmpeg-full "ffprobe"} \
       --set-default CONVEX_BACKEND_DIR $lib/platform
-
-    makeWrapper ${lib.getExe nodejs} $out/bin/media-configure-movies \
-      --add-flags "$lib/media/scripts/configure-web.ts --from $lib/web"
-
-    makeWrapper ${lib.getExe nodejs} $out/bin/media-configure-account \
-      --add-flags "$lib/media/scripts/configure-web.ts --from $lib/account"
-
-    makeWrapper ${lib.getExe nodejs} $out/bin/media-configure-music \
-      --add-flags "$lib/media/scripts/configure-web.ts --from $lib/music"
 
     # The Convex CLI reads the project's package.json, so both run from its folder.
     makeWrapper ${lib.getExe nodejs} $out/bin/media-core-convex \
