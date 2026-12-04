@@ -35,6 +35,8 @@ interface Fixture {
   readonly cli: string;
   /** After the `scope`, `cli`, and `clients` stages. */
   readonly clients: string;
+  /** After the `scope`, `cli`, `clients`, and `settings` stages. */
+  readonly settings: string;
 }
 
 /** A fixture file; a stage that leaves it alone needs no text of its own. */
@@ -45,9 +47,11 @@ const fixture = (file: {
   readonly scope?: string;
   readonly cli?: string;
   readonly clients?: string;
+  readonly settings?: string;
 }): Fixture => {
   const scope = file.scope ?? file.before;
   const cli = file.cli ?? scope;
+  const clients = file.clients ?? cli;
 
   return {
     path: file.path,
@@ -55,7 +59,8 @@ const fixture = (file: {
     before: file.before,
     scope,
     cli,
-    clients: file.clients ?? cli,
+    clients,
+    settings: file.settings ?? clients,
   };
 };
 
@@ -226,12 +231,21 @@ const files: ReadonlyArray<Fixture> = [
       'const path = join(configHome, "media", "sessions", `${named}.json`);',
       "const pending = yield* platform.session.startDeviceSignIn(`media CLI on ${hostname()}`);",
       "readonly media: <A>(call: MediaCall<A>) => Effect.Effect<A>;",
+      "/** The target of `--profile` (or `MEDIA_PROFILE`): the profile's file, overridden by `MEDIA_*`. */",
       "",
     ].join("\n"),
     cli: [
       'const path = join(configHome, "lar", "sessions", `${named}.json`);',
       "const pending = yield* platform.session.startDeviceSignIn(`Lar CLI on ${hostname()}`);",
       "readonly media: <A>(call: MediaCall<A>) => Effect.Effect<A>;",
+      "/** The target of `--profile` (or `MEDIA_PROFILE`): the profile's file, overridden by `MEDIA_*`. */",
+      "",
+    ].join("\n"),
+    settings: [
+      'const path = join(configHome, "lar", "sessions", `${named}.json`);',
+      "const pending = yield* platform.session.startDeviceSignIn(`Lar CLI on ${hostname()}`);",
+      "readonly media: <A>(call: MediaCall<A>) => Effect.Effect<A>;",
+      "/** The target of `--profile` (or `LAR_PROFILE`): the profile's file, overridden by `LAR_*`. */",
       "",
     ].join("\n"),
   },
@@ -409,6 +423,163 @@ const files: ReadonlyArray<Fixture> = [
     path: "apps/media/src/config.ts",
     before:
       'const file = "media.env";\nconst base = process.env.MEDIA_BASE_URL;\nnavigator.mediaSession.metadata = metadata;\n',
+    settings:
+      'const file = "media.env";\nconst base = process.env.LAR_BASE_URL;\nnavigator.mediaSession.metadata = metadata;\n',
+  },
+  {
+    path: "deploy/compose/compose.yaml",
+    before: [
+      "x-old-settings: ${MEDIA_BASE_URL+${SETTINGS_RENAMED?rename MEDIA_ to LAR_: sed -i 's/^MEDIA_/LAR_/' .env}}",
+      "    image: ${MEDIA_IMAGE:-ghcr.io/lmdevv/media:latest}",
+      "      MEDIA_BASE_URL: ${MEDIA_BASE_URL:-http://localhost:8080}",
+      '      - "${MEDIA_BIND:-127.0.0.1}:${MEDIA_PORT:-8080}:8080"',
+      "",
+    ].join("\n"),
+    settings: [
+      "x-old-settings: ${MEDIA_BASE_URL+${SETTINGS_RENAMED?rename MEDIA_ to LAR_: sed -i 's/^MEDIA_/LAR_/' .env}}",
+      "    image: ${LAR_IMAGE:-ghcr.io/lmdevv/media:latest}",
+      "      LAR_BASE_URL: ${LAR_BASE_URL:-http://localhost:8080}",
+      '      - "${LAR_BIND:-127.0.0.1}:${LAR_PORT:-8080}:8080"',
+      "",
+    ].join("\n"),
+  },
+  {
+    path: "deploy/image/Dockerfile",
+    before: [
+      "ENV MEDIA_BASE_URL=http://localhost:8080",
+      "ARG MEDIA_VERSION=",
+      "RUN VITE_PLATFORM_URL=__MEDIA_CONVEX_URL__ pnpm build",
+      "",
+    ].join("\n"),
+    settings: [
+      "ENV LAR_BASE_URL=http://localhost:8080",
+      "ARG LAR_VERSION=",
+      "RUN VITE_PLATFORM_URL=__MEDIA_CONVEX_URL__ pnpm build",
+      "",
+    ].join("\n"),
+  },
+  {
+    path: "deploy/image/rootfs/etc/caddy/Caddyfile",
+    before: ":{$MEDIA_PORT:8080} {\n\tbind {$MEDIA_BIND:0.0.0.0}\n",
+    settings: ":{$LAR_PORT:8080} {\n\tbind {$LAR_BIND:0.0.0.0}\n",
+  },
+  {
+    path: "nix/module.nix",
+    before: [
+      'media_ticket_keys="$(media-core-convex env get MEDIA_TICKET_KEYS)"',
+      "        MEDIA_BIND = cfg.listenAddress;",
+      "",
+    ].join("\n"),
+    settings: [
+      'media_ticket_keys="$(media-core-convex env get LAR_TICKET_KEYS)"',
+      "        LAR_BIND = cfg.listenAddress;",
+      "",
+    ].join("\n"),
+  },
+  {
+    path: "apps/media/src/media-config.ts",
+    before: [
+      'const mediaBaseUrl = yield* Config.URL("MEDIA_BASE_URL");',
+      'const mediaTicketKeys = yield* Config.option(Config.Redacted("MEDIA_TICKET_KEYS"));',
+      "",
+    ].join("\n"),
+    settings: [
+      'const mediaBaseUrl = yield* Config.URL("LAR_BASE_URL");',
+      'const mediaTicketKeys = yield* Config.option(Config.Redacted("LAR_TICKET_KEYS"));',
+      "",
+    ].join("\n"),
+  },
+  {
+    path: "packages/commands/src/cli.ts",
+    before: [
+      "/** `MEDIA_ARG_` and the field in upper snake case: `newPassword` is `MEDIA_ARG_NEW_PASSWORD`. */",
+      'const variable = `MEDIA_ARG_${kebab(field.name).replaceAll("-", "_").toUpperCase()}`;',
+      "",
+    ].join("\n"),
+    settings: [
+      "/** `LAR_ARG_` and the field in upper snake case: `newPassword` is `LAR_ARG_NEW_PASSWORD`. */",
+      'const variable = `LAR_ARG_${kebab(field.name).replaceAll("-", "_").toUpperCase()}`;',
+      "",
+    ].join("\n"),
+  },
+  {
+    path: ".agents/skills/verify-media/scripts/verify-media.test.mjs",
+    before: [
+      "const env = { ...process.env, MEDIA_VERIFY_RUN: `test-${process.pid}` };",
+      'const line = execFileSync("grep", ["-A1", "^  env -u MEDIA_", helper], { encoding: "utf8" });',
+      "assert.deepEqual([...line.matchAll(/-u (MEDIA_\\w+)/g)].map((match) => match[1]), FOREIGN_SETTINGS);",
+      "",
+    ].join("\n"),
+    settings: [
+      "const env = { ...process.env, LAR_VERIFY_RUN: `test-${process.pid}` };",
+      'const line = execFileSync("grep", ["-A1", "^  env -u LAR_", helper], { encoding: "utf8" });',
+      "assert.deepEqual([...line.matchAll(/-u (LAR_\\w+)/g)].map((match) => match[1]), FOREIGN_SETTINGS);",
+      "",
+    ].join("\n"),
+  },
+  {
+    path: "apps/web/account/e2e/media-server.ts",
+    before: 'const url = env["MEDIA_BASE_URL"] ?? "";\n',
+    settings: 'const url = env["LAR_BASE_URL"] ?? "";\n',
+  },
+  {
+    path: "apps/web/movies/.env.example",
+    before:
+      "# images build with a placeholder that startup replaces with MEDIA_BASE_URL/convex.\nVITE_MEDIA_BASE_URL=\n",
+    settings:
+      "# images build with a placeholder that startup replaces with LAR_BASE_URL/convex.\nVITE_MEDIA_BASE_URL=\n",
+  },
+  {
+    path: "apps/web/account/src/components/admin/guests.tsx",
+    before: "<Muted>Set MEDIA_GUEST_URL to allow guest links.</Muted>\n",
+    settings: "<Muted>Set LAR_GUEST_URL to allow guest links.</Muted>\n",
+  },
+  {
+    path: "docs/decisions/0011-one-ticket-format-for-every-byte.md",
+    before: "- **Keys.** `MEDIA_TICKET_KEYS` holds `<kid>:<key>` entries separated by commas.\n",
+    settings: "- **Keys.** `LAR_TICKET_KEYS` holds `<kid>:<key>` entries separated by commas.\n",
+  },
+  // The names that only look alike: the web clients' constant, code constants, the browser's
+  // MediaError codes, settings of the products before the merge, and the ticket keys' old name in
+  // the step that moves them.
+  {
+    path: "apps/web/movies/src/env.ts",
+    before: [
+      "const configuredMediaUrl = ENV.VITE_MEDIA_BASE_URL;",
+      'export const MEDIA_BASE_URL = configuredMediaUrl === "" ? window.location.origin : configuredMediaUrl;',
+      "",
+    ].join("\n"),
+  },
+  {
+    path: "packages/player/src/html-audio-engine.ts",
+    before: [
+      'if (error?.code === MediaError.MEDIA_ERR_NETWORK) return "network";',
+      "fetch(`${baseUrl}${MEDIA_ROUTES.health}`);",
+      `const MEDIA_OFFLINE_MESSAGE = "Can't reach the media server. Retrying.";`,
+      "",
+    ].join("\n"),
+  },
+  {
+    path: "apps/media/src/library/library-scanner.ts",
+    before:
+      'const MEDIA_EXTENSIONS = new Set(["mkv"]);\nconst MEDIA_ROW_ATTRIBUTE = "data-media-row";\n',
+  },
+  {
+    path: "docs/decisions/0016-one-config-shape-and-aligned-versions.md",
+    before: [
+      "- **Config.** One environment prefix (`MEDIA_`, ADR 0001), one public URL, and one port.",
+      "- Movies' `MEDIA_BASE_URL` and music's `MEDIA_DATA_DIR` meant other things.",
+      "",
+    ].join("\n"),
+  },
+  {
+    path: "docs/spikes.md",
+    before:
+      "  variables (JWT keys, `PLAYBACK_TOKEN_SECRET`, `MEDIA_SERVICE_API_KEY`, `SITE_URL`,\n",
+  },
+  {
+    path: "packages/platform/scripts/configure.ts",
+    before: 'if (!names.has(TICKET_KEYS_SETTING) && names.has("MEDIA_TICKET_KEYS")) {\n',
   },
 ].map(fixture);
 
@@ -526,7 +697,7 @@ describe("rename-to-lar.ts", { timeout: 30_000 }, () => {
       stdout:
         "rename-to-lar: rewrote 0 files\nrename-to-lar: run pnpm install to rewrite pnpm-lock.yaml\n",
     });
-    expect(contents(root, "cliPath")).toEqual(files.map((file) => file.clients));
+    expect(contents(root, "cliPath")).toEqual(files.map((file) => file.settings));
   });
 
   it("reports what still names the old scope, the lockfile included", () => {
@@ -588,7 +759,7 @@ describe("rename-to-lar.ts", { timeout: 30_000 }, () => {
     });
   });
 
-  it("reports each line the clients stage would still change, and none once every stage ran", () => {
+  it("reports each line the clients stage would still change", () => {
     const root = repository();
 
     run(root, "scope", "cli");
@@ -610,6 +781,58 @@ describe("rename-to-lar.ts", { timeout: 30_000 }, () => {
     });
 
     run(root, "clients");
+
+    expect(run(root, "--check", "scope", "cli", "clients")).toMatchObject({
+      status: 0,
+      stdout: "",
+      stderr: "",
+    });
+  });
+
+  it("renames every MEDIA_ setting to LAR_, and leaves the names that only look alike", () => {
+    const root = repository();
+
+    run(root, "scope", "cli", "clients");
+
+    const { status, stdout } = run(root, "settings");
+
+    expect({ status, stdout }).toEqual({
+      status: 0,
+      stdout: [
+        "rename-to-lar: rewrote 13 files",
+        "rename-to-lar: run pnpm fmt to rewrap the lines it changed",
+        "",
+      ].join("\n"),
+    });
+    expect(contents(root, "cliPath")).toEqual(files.map((file) => file.settings));
+  });
+
+  it("reports each line the settings stage would still change, and none once every stage ran", () => {
+    const root = repository();
+
+    run(root, "scope", "cli", "clients");
+    installed(root);
+
+    const changed = files
+      .toSorted((left, right) =>
+        left.cliPath < right.cliPath ? -1 : left.cliPath > right.cliPath ? 1 : 0,
+      )
+      .flatMap((file) => {
+        const after = file.settings.split("\n");
+
+        return file.clients
+          .split("\n")
+          .flatMap((line, index) =>
+            line === after[index] ? [] : [`${file.cliPath}:${String(index + 1)}: ${line}`],
+          );
+      });
+
+    expect(run(root, "--check", "settings")).toMatchObject({
+      status: 1,
+      stdout: [...changed, ""].join("\n"),
+    });
+
+    run(root, "settings");
 
     expect(run(root, "--check")).toMatchObject({ status: 0, stdout: "", stderr: "" });
   });
