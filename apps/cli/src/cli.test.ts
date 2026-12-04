@@ -196,7 +196,7 @@ describe("the lar command", () => {
           },
         ]);
         expect(run.stdout).toContain("(transcode-software, H.264, from 0:42)");
-        expect(run.stdout).toContain("connection: within 7.8 Mb/s, measured 11.2 Mb/s");
+        expect(run.stdout).toContain("connection: within 7.8 Mb/s, estimated 11.2 Mb/s");
         expect(run.stdout).toContain(answer.url);
       },
     );

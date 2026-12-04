@@ -273,7 +273,7 @@ const megabits = (bitsPerSecond: number): string =>
   `${(bitsPerSecond / 1_000_000).toFixed(1)} Mb/s`;
 
 /**
- * How a stream on Auto fits the connection, for people: `connection: within 7.8 Mb/s, measured
+ * How a stream on Auto fits the connection, for people: `connection: within 7.8 Mb/s, estimated
  * 11.2 Mb/s`, or that nothing is learned yet; nothing for a stream not on Auto.
  */
 const connectionLine = (fit: ConnectionFit | undefined): ReadonlyArray<string> => {
@@ -283,7 +283,7 @@ const connectionLine = (fit: ConnectionFit | undefined): ReadonlyArray<string> =
     fit.limit === undefined
       ? "nothing learned, the best the client plays"
       : `within ${megabits(fit.limit)}`,
-    ...(fit.estimate === undefined ? [] : [`measured ${megabits(fit.estimate)}`]),
+    ...(fit.estimate === undefined ? [] : [`estimated ${megabits(fit.estimate)}`]),
   ];
 
   return [`connection: ${parts.join(", ")}`];
@@ -354,9 +354,9 @@ const streamAt = (invocation: Invocation, url: string) => {
 
 const stream = coreShortcut("movies", "stream", {
   usage:
-    "<title> [--episode-id <id>] [--version <name|number>] [--from <seconds>] [--max-height <lines>] [--burn-subtitle <track>] [--client <desktop|hdr|sdr|hevc-hdr|h264>] [--auto] [--stalled <url>] [--open]",
+    "<title> [--episode-id <id>] [--version <name|number>] [--from <seconds>] [--max-height <lines>] [--burn-subtitle <track>] [--client <desktop|hdr|sdr|hevc-hdr|h264>] [--auto] [--open] | --stalled <url> [--from <seconds>] [--max-height <lines>] [--burn-subtitle <track>] [--client <desktop|hdr|sdr|hevc-hdr|h264>]",
   summary:
-    "Start a title by its ID or the best name match (a show resumes its next episode) and print the stream URL for mpv or VLC; --version picks a file by its name or its number in `lar movies titles versions` (default: the one you last played, else the best quality); --max-height caps the picture, such as 720 on a slow link (a taller source is transcoded down); --burn-subtitle draws a subtitle track into the video by the ID the output's `subtitles:` line lists, such as e3, styled ASS and picture subtitles included (the stream then transcodes); --client streams as another device: hdr (a phone on an HDR screen), sdr (the same on an SDR screen), hevc-hdr (plays only HEVC, on an HDR screen), or h264 (a browser), where a stream that must encode keeps the source's HDR only for hdr and hevc-hdr; --auto streams as a player on Auto, which the server fits to what the playback session has learned of its connection, printing the fit on a `connection:` line; --stalled <url> asks again, with no title, for the stream at a URL this command printed, in its playback session, as a player on Auto that stood still on it, so the server answers with a stream that asks less of the connection; --open launches mpv",
+    "Start a title by its ID or the best name match (a show resumes its next episode) and print the stream URL for mpv or VLC; --version picks a file by its name or its number in `lar movies titles versions` (default: the one you last played, else the best quality); --max-height caps the picture, such as 720 on a slow link (a taller source is transcoded down); --burn-subtitle draws a subtitle track into the video by the ID the output's `subtitles:` line lists, such as e3, styled ASS and picture subtitles included (the stream then transcodes); --client streams as another device: hdr (a phone on an HDR screen), sdr (the same on an SDR screen), hevc-hdr (plays only HEVC, on an HDR screen), or h264 (a browser), where a stream that must encode keeps the source's HDR only for hdr and hevc-hdr; --auto streams as a player on Auto, which the server fits to what the playback session has learned of its connection, printing the fit on a `connection:` line; --stalled <url> takes a stream URL this command printed in place of a title and asks again in its playback session as a player on Auto that stood still on it, whether or not that stream began with --auto: the server lowers the session's limit unless the stall was its own (its encoder ran late) and answers within the limit, and the stream it replaces stops; a cap is not carried over from the first stream, so repeat --max-height, --client, and --burn-subtitle with --stalled; --open launches mpv",
   options: {
     auto: { type: "boolean" },
     "burn-subtitle": { type: "string" },
