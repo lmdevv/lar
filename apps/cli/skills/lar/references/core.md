@@ -24,6 +24,17 @@ Create an invite link code for someone new, who picks their own username and pas
 - Arguments: `{ role?: "admin" | "member"; expiresInDays?: number }`
 - Result: `{ inviteId: Id<"invites">; code: string; expiresAt: number }`
 
+## `core.accounts.invites.createSignIn`
+
+Create a one-time invite link code that signs a person in within 15 minutes: yourself, or someone whose password you may reset.
+
+- CLI: `lar auth invites create-sign-in`
+- Kind: action
+- Scope: account
+- API keys: refused
+- Arguments: `{ userId: Id<"users"> }`
+- Result: `{ inviteId: Id<"invites">; code: string; expiresAt: number }`
+
 ## `core.accounts.invites.list`
 
 List the invites that still work, latest to expire first.
@@ -33,7 +44,7 @@ List the invites that still work, latest to expire first.
 - Scope: admin
 - Arguments: `{ paginationOpts: { numItems: number; cursor: string | null; endCursor?: string | null; id?: number; maximumRowsRead?: number; maximumBytesRead?: number } }`
 - Pages: `--limit <n>` (default 100) and `--cursor <continueCursor>`
-- Result: `{ page: Array<{ inviteId: Id<"invites">; role: "admin" | "member"; invitedBy: string; expiresAt: number }>; continueCursor: string; isDone: boolean; splitCursor?: string | null; pageStatus?: "SplitRecommended" | "SplitRequired" | null }`
+- Result: `{ page: Array<{ kind: "join"; inviteId: Id<"invites">; role: "admin" | "member"; invitedBy: string; expiresAt: number } | { kind: "signIn"; inviteId: Id<"invites">; username: string; invitedBy: string; expiresAt: number }>; continueCursor: string; isDone: boolean; splitCursor?: string | null; pageStatus?: "SplitRecommended" | "SplitRequired" | null }`
 
 ## `core.accounts.invites.lookup`
 
@@ -44,7 +55,7 @@ Show what an invite code offers, or refuse it when it no longer works.
 - Scope: public
 - Arguments: `{ code: string }`
 - Secret: `code` from `LAR_ARG_CODE` or stdin, never a flag
-- Result: `{ role: "admin" | "member"; invitedBy: string; expiresAt: number }`
+- Result: `{ kind: "join"; role: "admin" | "member"; invitedBy: string; expiresAt: number } | { kind: "signIn"; username: string; invitedBy: string; expiresAt: number }`
 
 ## `core.accounts.invites.revoke`
 

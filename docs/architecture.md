@@ -115,7 +115,7 @@ The image serves every path from one port.
 | Path       | Served by                                                                    |
 | ---------- | ---------------------------------------------------------------------------- |
 | `/`        | `apps/web/account`                                                           |
-| `/invite`  | `apps/web/account`, accepting an invite, its code in the fragment            |
+| `/invite`  | `apps/web/account`, a join or sign-in invite, its code in the fragment       |
 | `/device`  | `apps/web/account`, approving a device code                                  |
 | `/reset`   | `apps/web/account`, a one-time reset link, its code in the fragment          |
 | `/guest`   | `apps/web/account`, a guest link, its code in the fragment                   |

@@ -9,6 +9,7 @@ import type { Keychain } from "./keychain";
 import { readAppRecord, readPhoneAccount } from "./records";
 import type { UserId } from "./records";
 import {
+  acceptInvite,
   lastPerson,
   resetPassword,
   setUpOwner,
@@ -83,8 +84,12 @@ const fakeCore = () => {
         passwords.set(username, { userId: asUserId(`u_${username}`), password });
         signedIn(username, "password");
       },
-      acceptInvite: async () => {
+      acceptInvite: async ({ code }) => {
         calls.push("invite");
+
+        if (code !== "mi_aiko.secret")
+          throw new Expired({ message: "This invite no longer works" });
+        signedIn("aiko", "password");
       },
       resetPassword: async ({ code, password }) => {
         calls.push("reset");
@@ -434,6 +439,18 @@ describe("other sign-ins", () => {
     });
 
     expect(calls).toEqual(["reset", "enroll", "issue:none"]);
+    expect(readAppRecord(phone.own, SERVER).opened).toBe(true);
+    expect(readPhoneAccount(phone.shared)?.userId).toBe("u_aiko");
+  });
+
+  it("sets the mark, signs in, enrolls, and issues the grant from a sign-in invite", async () => {
+    const core = fakeCore();
+    const calls: Array<string> = [];
+    const phone = phoneWith(memoryKeychain());
+
+    await acceptInvite(core.platform(calls), phone, { code: "mi_aiko.secret" });
+
+    expect(calls).toEqual(["invite", "enroll", "issue:none"]);
     expect(readAppRecord(phone.own, SERVER).opened).toBe(true);
     expect(readPhoneAccount(phone.shared)?.userId).toBe("u_aiko");
   });

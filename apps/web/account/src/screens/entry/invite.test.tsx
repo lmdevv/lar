@@ -20,12 +20,18 @@ const page = (state: LinkState<Invite>, submitting = false): string =>
     <InviteView
       state={state}
       form={submitting ? { ...form, submission: { kind: "submitting" } } : form}
+      onSignIn={() => undefined}
     />,
   );
 
 const OPEN: LinkState<Invite> = {
   kind: "open",
-  link: { invitedBy: "ana", role: "admin", expiresAt: Date.UTC(2026, 10, 20, 12) },
+  link: { kind: "join", invitedBy: "ana", role: "admin", expiresAt: Date.UTC(2026, 10, 20, 12) },
+};
+
+const SIGN_IN: LinkState<Invite> = {
+  kind: "open",
+  link: { kind: "signIn", invitedBy: "ana", username: "bo", expiresAt: Date.UTC(2026, 10, 20, 12) },
 };
 
 describe("InviteView", () => {
@@ -40,6 +46,16 @@ describe("InviteView", () => {
 
   it("disables joining while it signs the new person in", () => {
     expect(isDisabled(page(OPEN, true), "Create account")).toBe(true);
+  });
+
+  it("offers a sign-in invite's person one button and no fields", () => {
+    const html = page(SIGN_IN);
+
+    expect(html).toContain("ana sent you a sign-in link");
+    expect(html).toContain("signs in as bo");
+    expect(html).not.toContain('name="password"');
+    expect(isDisabled(html, "Sign in as bo")).toBe(false);
+    expect(isDisabled(page(SIGN_IN, true), "Sign in as bo")).toBe(true);
   });
 
   it("says when the invite no longer works and offers a sign-in", () => {

@@ -93,6 +93,12 @@ export const canceled = v.union(
   v.object({ outcome: v.literal("movedOn") }),
 );
 
+/** What a join invite offers: a new account with `role`, from `invitedBy`. */
+const joinInvite = { role: assignableRole, invitedBy: v.string(), expiresAt: v.number() };
+
+/** What a sign-in invite offers: a session as `username`, from `invitedBy`. */
+const signInInvite = { username: v.string(), invitedBy: v.string(), expiresAt: v.number() };
+
 const deviceMode = v.union(v.literal("personal"), v.literal("shared"));
 
 const approvalIntent = v.union(v.literal("open"), v.literal("leave"));
@@ -556,23 +562,32 @@ export const core = [
     args: { role: v.optional(assignableRole), expiresInDays: v.optional(v.number()) },
     result: v.object({ inviteId: v.id("invites"), code: v.string(), expiresAt: v.number() }),
   }),
+  action("core.accounts.invites.createSignIn", {
+    summary:
+      "Create a one-time invite link code that signs a person in within 15 minutes: yourself, or someone whose password you may reset",
+    scope: "account",
+    refusesKeys: true,
+    args: { userId: v.id("users") },
+    result: v.object({ inviteId: v.id("invites"), code: v.string(), expiresAt: v.number() }),
+  }),
   query("core.accounts.invites.lookup", {
     summary: "Show what an invite code offers, or refuse it when it no longer works",
     scope: "public",
     args: { code: v.string() },
-    result: v.object({ role: assignableRole, invitedBy: v.string(), expiresAt: v.number() }),
+    result: v.union(
+      v.object({ kind: v.literal("join"), ...joinInvite }),
+      v.object({ kind: v.literal("signIn"), ...signInInvite }),
+    ),
   }),
   query("core.accounts.invites.list", {
     summary: "List the invites that still work, latest to expire first",
     scope: "admin",
     args: { paginationOpts: paginationOptsValidator },
     result: paginationResultValidator(
-      v.object({
-        inviteId: v.id("invites"),
-        role: assignableRole,
-        invitedBy: v.string(),
-        expiresAt: v.number(),
-      }),
+      v.union(
+        v.object({ kind: v.literal("join"), inviteId: v.id("invites"), ...joinInvite }),
+        v.object({ kind: v.literal("signIn"), inviteId: v.id("invites"), ...signInInvite }),
+      ),
     ),
   }),
   mutation("core.accounts.invites.revoke", {

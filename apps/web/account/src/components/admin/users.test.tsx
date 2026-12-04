@@ -249,18 +249,17 @@ describe("PendingInvitesView", () => {
 
     expect(empty).toContain("No open invites.");
 
-    const invite: Invite = {
-      inviteId: inviteId("i1"),
-      role: "admin",
-      invitedBy: "ada",
-      expiresAt: 0,
-    };
+    const invites: ReadonlyArray<Invite> = [
+      { kind: "join", inviteId: inviteId("i1"), role: "admin", invitedBy: "ada", expiresAt: 0 },
+      { kind: "signIn", inviteId: inviteId("i2"), username: "bo", invitedBy: "ada", expiresAt: 0 },
+    ];
 
     const text = textOf(
-      <PendingInvitesView invites={loaded([invite])} revoking={null} onRevoke={noop} />,
+      <PendingInvitesView invites={loaded(invites)} revoking={null} onRevoke={noop} />,
     );
 
     expect(text).toContain("Admin invite");
+    expect(text).toContain("Sign-in for bo");
     expect(text).toContain("by ada");
     expect(text).toContain("Revoke");
   });

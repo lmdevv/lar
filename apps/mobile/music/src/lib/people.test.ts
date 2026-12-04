@@ -28,7 +28,8 @@ const person = (fields: Partial<HouseholdUser> = {}): HouseholdUser => ({
   ...fields,
 });
 
-const invite = (fields: Partial<PendingInvite> = {}): PendingInvite => ({
+const invite = (fields: { readonly expiresAt?: number } = {}): PendingInvite => ({
+  kind: "join",
   inviteId: InviteId.make("invite"),
   role: "member",
   invitedBy: "lucia",
@@ -62,6 +63,18 @@ describe("invites", () => {
     expect(inviteTitle(invite())).toBe("From lucia");
     expect(inviteLine(invite(), now)).toBe("Member · Expires in 5 days");
     expect(inviteLine(invite({ expiresAt: now - 1 }), now)).toBe("Member · Expired");
+    expect(
+      inviteLine(
+        {
+          kind: "signIn",
+          inviteId: InviteId.make("sign-in"),
+          username: "sam",
+          invitedBy: "lucia",
+          expiresAt: now + 12 * 60_000,
+        },
+        now,
+      ),
+    ).toBe("Signs in as sam · Expires in 12 minutes");
     expect(invitedAs("admin")).toBe("Invited as an Admin");
     expect(invitedAs("member")).toBe("Invited as a Member");
   });

@@ -56,6 +56,12 @@ export type Credentials = Data.TaggedEnum<{
     readonly username: string;
     readonly password: Redacted.Redacted;
   };
+  /**
+   * The person a sign-in invite names, from its code alone, as
+   * `core.accounts.invites.createSignIn` shows it once. It opens a session as their password
+   * would, and works once.
+   */
+  SignInInvite: { readonly code: Redacted.Redacted };
   /** A new password from a reset link code, as `core.accounts.resetLinks.create` shows it once. */
   Reset: { readonly code: Redacted.Redacted; readonly password: Redacted.Redacted };
   /** A guest session restricted to the link's shared target. */
@@ -424,6 +430,10 @@ const make = Effect.fn("Platform.make")(function* (url: string, signInRoute: Aut
         Invite: ({ code, username, password }) => ({
           provider: "invite",
           params: { code: Redacted.value(code), username, password: Redacted.value(password) },
+        }),
+        SignInInvite: ({ code }) => ({
+          provider: "invite",
+          params: { code: Redacted.value(code) },
         }),
         Reset: ({ code, password }) => ({
           provider: "reset",

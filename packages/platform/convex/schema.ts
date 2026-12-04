@@ -70,6 +70,14 @@ const deviceCodeFields = {
   expiresAt: v.number(),
 };
 
+const inviteFields = {
+  /** SHA-256 of the secret half of the invite code, hex. */
+  secretHash: v.string(),
+  invitedBy: v.id("users"),
+  inviterSessionGeneration: v.number(),
+  expiresAt: v.number(),
+};
+
 const deviceFields = {
   name: v.string(),
   /** SHA-256 of the secret half of the device code, hex. */
@@ -252,14 +260,16 @@ export default defineSchema({
     .index("by_user_code", ["userCode"])
     .index("by_expiration", ["expiresAt"]),
 
-  invites: defineTable({
-    /** SHA-256 of the secret half of the invite code, hex. */
-    secretHash: v.string(),
-    role: assignableRole,
-    invitedBy: v.id("users"),
-    inviterSessionGeneration: v.number(),
-    expiresAt: v.number(),
-  }).index("by_expiration", ["expiresAt"]),
+  /**
+   * A join invite makes a new user with `role`; a sign-in invite signs `userId` in, and records
+   * their `sessionGeneration` when it was made.
+   */
+  invites: defineTable(
+    v.union(
+      v.object({ ...inviteFields, role: assignableRole }),
+      v.object({ ...inviteFields, userId: v.id("users"), userSessionGeneration: v.number() }),
+    ),
+  ).index("by_expiration", ["expiresAt"]),
 
   resetLinks: defineTable({
     /** SHA-256 of the secret half of the link code, hex. */

@@ -1,5 +1,10 @@
 import { createPlatform, holdGuestSignIn, holdSignIn, readDevice } from "@lar-media/sdk/promise";
-import type { BrowserDevice, DeviceOrder, PlatformSdk } from "@lar-media/sdk/promise";
+import type {
+  BrowserDevice,
+  DeviceOrder,
+  PlatformInvite,
+  PlatformSdk,
+} from "@lar-media/sdk/promise";
 import { PlatformClientProvider, usePlatform } from "@lar-media/sdk/react";
 import { useNavigate, useRouter } from "@tanstack/react-router";
 import { Match, Predicate } from "effect";
@@ -63,16 +68,11 @@ export function AccountProvider({
 const returnsToStartAfterSignIn = (pathname: string): boolean =>
   pathname === "/" || pathname === "/invite" || pathname === "/reset";
 
-/** A password sign-in, a first owner, an invite, or a reset link. */
+/** A password sign-in, a first owner, a join or sign-in invite, or a reset link. */
 type SignIn =
   | { readonly kind: "password"; readonly username: string; readonly password: string }
   | { readonly kind: "setUpOwner"; readonly username: string; readonly password: string }
-  | {
-      readonly kind: "invite";
-      readonly code: string;
-      readonly username: string;
-      readonly password: string;
-    }
+  | ({ readonly kind: "invite" } & PlatformInvite)
   | { readonly kind: "reset"; readonly code: string; readonly password: string };
 
 /** The sign-in worked, but this browser is a shared device, which opens tiles instead. */

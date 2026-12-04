@@ -11,6 +11,8 @@ import type { FailureLines } from "./submission";
 export interface LinkPage<Found> {
   readonly state: LinkState<Found>;
   readonly form: LinkForm;
+  /** Runs a sign-in that needs nothing typed, holding the link as the form's submit does. */
+  readonly submitWithoutForm: (signIn: () => Promise<void>) => void;
 }
 
 /**
@@ -34,6 +36,12 @@ export const useLinkPage = <Found>(
       ? { kind: "open", link: submitted }
       : looked;
 
+  const hold = (run: () => Promise<void>): void => {
+    if (looked.kind === "open") setSubmitted(looked.link);
+
+    void submit(run);
+  };
+
   const onSubmit = (): void => {
     const problem = passwordProblem(password);
 
@@ -43,9 +51,7 @@ export const useLinkPage = <Found>(
       return;
     }
 
-    if (looked.kind === "open") setSubmitted(looked.link);
-
-    void submit(() => signIn({ username: username.trim(), password }));
+    hold(() => signIn({ username: username.trim(), password }));
   };
 
   return {
@@ -64,5 +70,6 @@ export const useLinkPage = <Found>(
       },
       onSubmit,
     },
+    submitWithoutForm: hold,
   };
 };

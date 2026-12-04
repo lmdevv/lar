@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 
 import { ConvexHttpClient } from "convex/browser";
+import type { FunctionReturnType } from "convex/server";
 import { Schema } from "effect";
 import { describe, expect, it } from "vitest";
 
@@ -15,19 +16,25 @@ import type { CoreStack } from "../../stack-env";
 
 const stack = coreStackFromEnvFile();
 
-const DAY_MS = 24 * 60 * 60 * 1000;
+const MINUTE_MS = 60 * 1000;
+
+const DAY_MS = 24 * 60 * MINUTE_MS;
 
 const sha256 = (text: string): string => createHash("sha256").update(text).digest("hex");
 
-const StoredInvite = Schema.Struct({
+const storedFields = {
   _id: Schema.String,
   _creationTime: Schema.Finite,
   secretHash: Schema.String,
-  role: Schema.Literals(["admin", "member"]),
   invitedBy: Schema.String,
   inviterSessionGeneration: Schema.Finite,
   expiresAt: Schema.Finite,
-});
+};
+
+const StoredInvite = Schema.Union([
+  Schema.Struct({ ...storedFields, role: Schema.Literals(["admin", "member"]) }),
+  Schema.Struct({ ...storedFields, userId: Schema.String, userSessionGeneration: Schema.Finite }),
+]);
 
 const storedInvites = () =>
   newestRows("invites").map((line) => ({
@@ -46,19 +53,38 @@ const newcomer = () => ({ username: `new-${unique()}`, password: `password-${uni
 
 const anonymous = (core: CoreStack) => new ConvexHttpClient(core.url, { logger: false });
 
-const listsInvite = async (
+const whoIs = (signedIn: SignedIn) => signedIn.client.query(api.core.auth.sessions.current, {});
+
+const lookUp = (core: CoreStack, code: string) =>
+  anonymous(core).query(api.core.accounts.invites.lookup, { code });
+
+const signInInviteFor = async (maker: SignedIn, person: SignedIn) =>
+  maker.client.action(api.core.accounts.invites.createSignIn, {
+    userId: (await whoIs(person)).userId,
+  });
+
+const redeem = (core: CoreStack, code: string) => signIn(core, "invite", { code });
+
+type ListedInvite = FunctionReturnType<typeof api.core.accounts.invites.list>["page"][number];
+
+const listedInvite = async (
   admin: SignedIn,
   inviteId: Id<"invites">,
   cursor: string | null = null,
-): Promise<boolean> => {
+): Promise<ListedInvite | undefined> => {
   const page = await admin.client.query(api.core.accounts.invites.list, {
     paginationOpts: { numItems: 200, cursor },
   });
 
-  if (page.page.some((invite) => invite.inviteId === inviteId)) return true;
+  const found = page.page.find((invite) => invite.inviteId === inviteId);
 
-  return page.isDone ? false : listsInvite(admin, inviteId, page.continueCursor);
+  if (found !== undefined || page.isDone) return found;
+
+  return listedInvite(admin, inviteId, page.continueCursor);
 };
+
+const listsInvite = async (admin: SignedIn, inviteId: Id<"invites">): Promise<boolean> =>
+  (await listedInvite(admin, inviteId)) !== undefined;
 
 describe.skipIf(stack === undefined)("invites", { timeout: 120_000 }, () => {
   it("makes a user with the username and password they picked, signed in, in one call", async () => {
@@ -67,7 +93,8 @@ describe.skipIf(stack === undefined)("invites", { timeout: 120_000 }, () => {
     const inviter = await admin.client.query(api.core.auth.sessions.current, {});
     const { code } = await admin.client.action(api.core.accounts.invites.create, {});
 
-    expect(await anonymous(stack).query(api.core.accounts.invites.lookup, { code })).toMatchObject({
+    expect(await lookUp(stack, code)).toMatchObject({
+      kind: "join",
       role: "member",
       invitedBy: inviter.username,
     });
@@ -286,6 +313,211 @@ describe.skipIf(stack === undefined)("invites", { timeout: 120_000 }, () => {
           paginationOpts: { numItems: 1, cursor: null },
         }),
       ),
+    ).toBe("accepted");
+  });
+});
+
+describe.skipIf(stack === undefined)("sign-in invites", { timeout: 120_000 }, () => {
+  it("sign the person an admin made one for in once, as their password would, for 15 minutes", async () => {
+    if (stack === undefined) return;
+    const admin = await signInAdmin(stack);
+    const person = await createPerson(stack);
+    const session = await signInAs(stack, person);
+    const before = Date.now();
+    const { inviteId, code, expiresAt } = await signInInviteFor(admin, session);
+
+    expect((expiresAt - before) / MINUTE_MS).toBeCloseTo(15, 1);
+    expect(await lookUp(stack, code)).toStrictEqual({
+      kind: "signIn",
+      username: person.username,
+      invitedBy: (await whoIs(admin)).username,
+      expiresAt,
+    });
+    expect(storedInvites().find(({ invite }) => invite._id === inviteId)?.line).not.toContain(
+      secretOf(code),
+    );
+
+    const signedIn = await redeem(stack, code);
+
+    expect(await whoIs(signedIn)).toMatchObject({
+      username: person.username,
+      role: "member",
+      kind: "password",
+      scopes: roleScopes.member,
+    });
+    expect(
+      await refusal(signedIn.client.action(api.core.devices.deviceGrants.issue, { name: "Phone" })),
+    ).toBe("accepted");
+    expect(await refusal(whoIs(session))).toBe("accepted");
+    expect(await refusal(redeem(stack, code))).toBe("expired");
+    expect(await refusal(lookUp(stack, code))).toBe("expired");
+  });
+
+  it("refuses one that has expired", async () => {
+    if (stack === undefined) return;
+    const admin = await signInAdmin(stack);
+    const person = await signInAs(stack, await createPerson(stack));
+    const { inviteId } = await signInInviteFor(admin, person);
+    const made = storedInvites().find(({ invite }) => invite._id === inviteId)?.invite;
+    const secret = `expired-${unique()}-${unique()}-${unique()}`;
+
+    if (made === undefined || !("userSessionGeneration" in made)) {
+      throw new Error("no sign-in invite stored");
+    }
+
+    importRows("invites", [
+      {
+        secretHash: sha256(secret),
+        userId: (await whoIs(person)).userId,
+        userSessionGeneration: made.userSessionGeneration,
+        invitedBy: (await whoIs(admin)).userId,
+        inviterSessionGeneration: made.inviterSessionGeneration,
+        expiresAt: Date.now() - 1000,
+      },
+    ]);
+
+    const planted = storedInvites().find(({ invite }) => invite.secretHash === sha256(secret));
+    const code = `mi_${planted?.invite._id ?? "missing"}.${secret}`;
+
+    expect(planted).toBeDefined();
+    expect(await refusal(lookUp(stack, code))).toBe("expired");
+    expect(await refusal(redeem(stack, code))).toBe("expired");
+  });
+
+  it("refuses the other kind's params, and keeps the invite", async () => {
+    if (stack === undefined) return;
+    const admin = await signInAdmin(stack);
+    const person = await signInAs(stack, await createPerson(stack));
+    const signInInvite = await signInInviteFor(admin, person);
+    const joinInvite = await admin.client.action(api.core.accounts.invites.create, {});
+
+    expect(await refusal(signIn(stack, "invite", { code: signInInvite.code, ...newcomer() }))).toBe(
+      "invalid_args",
+    );
+    expect(await refusal(redeem(stack, joinInvite.code))).toBe("invalid_args");
+    expect(
+      await refusal(
+        signIn(stack, "invite", { code: joinInvite.code, username: newcomer().username }),
+      ),
+    ).toBe("invalid_args");
+    expect(await refusal(redeem(stack, signInInvite.code))).toBe("accepted");
+    expect(await refusal(signIn(stack, "invite", { code: joinInvite.code, ...newcomer() }))).toBe(
+      "accepted",
+    );
+  });
+
+  it("are listed with the person's username, and stop working once revoked", async () => {
+    if (stack === undefined) return;
+    const admin = await signInAdmin(stack);
+    const person = await createPerson(stack);
+    const made = await signInInviteFor(admin, await signInAs(stack, person));
+    const { inviteId, code, expiresAt } = made;
+
+    expect(await listedInvite(admin, inviteId)).toStrictEqual({
+      kind: "signIn",
+      inviteId,
+      username: person.username,
+      invitedBy: (await whoIs(admin)).username,
+      expiresAt,
+    });
+
+    await admin.client.mutation(api.core.accounts.invites.revoke, { inviteId });
+
+    expect(await listsInvite(admin, inviteId)).toBe(false);
+    expect(await refusal(lookUp(stack, code))).toBe("expired");
+    expect(await refusal(redeem(stack, code))).toBe("expired");
+  });
+
+  it("stop working when the person changes their password", async () => {
+    if (stack === undefined) return;
+    const admin = await signInAdmin(stack);
+    const person = await createPerson(stack);
+    const session = await signInAs(stack, person);
+    const { code, inviteId } = await signInInviteFor(admin, session);
+
+    await session.client.action(api.core.accounts.me.changePassword, {
+      currentPassword: person.password,
+      newPassword: `password-${unique()}`,
+    });
+
+    expect(await refusal(lookUp(stack, code))).toBe("expired");
+    expect(await refusal(redeem(stack, code))).toBe("expired");
+    expect(await listsInvite(admin, inviteId)).toBe(false);
+  });
+
+  it("stop working when their maker signs out everywhere", async () => {
+    if (stack === undefined) return;
+    const admin = await signInAdmin(stack);
+    const person = await signInAs(stack, await createPerson(stack));
+    const { code } = await signInInviteFor(admin, person);
+
+    await admin.client.mutation(api.core.auth.sessions.endAll, { keepCurrent: true });
+
+    expect(await refusal(lookUp(stack, code))).toBe("expired");
+    expect(await refusal(redeem(stack, code))).toBe("expired");
+  });
+
+  it("let anyone make one for themselves, but only admins for someone else", async () => {
+    if (stack === undefined) return;
+    const member = await createPerson(stack);
+    const memberSession = await signInAs(stack, member);
+    const other = await signInAs(stack, await createPerson(stack));
+    const admin = await signInAdmin(stack);
+    const own = await signInInviteFor(memberSession, memberSession);
+
+    expect(await lookUp(stack, own.code)).toMatchObject({
+      kind: "signIn",
+      username: member.username,
+      invitedBy: member.username,
+    });
+    expect(await whoIs(await redeem(stack, own.code))).toMatchObject({
+      username: member.username,
+      kind: "password",
+      scopes: roleScopes.member,
+    });
+    expect(await refusal(signInInviteFor(memberSession, other))).toBe("forbidden");
+    expect(await refusal(signInInviteFor(memberSession, admin))).toBe("forbidden");
+    expect(await refusal(signInInviteFor(admin, admin))).toBe("accepted");
+    expect(await refusal(signInInviteFor(admin, await signInAdmin(stack)))).toBe("accepted");
+  });
+
+  it("are refused to API keys, and for yourself to a session holding fewer of your scopes", async () => {
+    if (stack === undefined) return;
+    const person = await createPerson(stack);
+    const session = await signInAs(stack, person);
+    const admin = await signInAdmin(stack);
+    const { userId } = await whoIs(session);
+
+    const { key } = await admin.client.action(api.core.auth.apiKeys.create, {
+      name: "agent",
+      scopes: ["account", "admin"],
+    });
+
+    const agent = await signIn(stack, "apiKey", { key });
+
+    const device = async (scopes: ReadonlyArray<(typeof roleScopes.member)[number]>) => {
+      const started = await anonymous(stack).action(api.core.auth.deviceCodes.start, {
+        clientName: "TV",
+      });
+
+      await session.client.mutation(api.core.auth.deviceCodes.approve, {
+        userCode: started.userCode,
+        scopes: [...scopes],
+      });
+
+      return signIn(stack, "deviceCode", { deviceCode: started.deviceCode });
+    };
+
+    const narrower = await device(["account"]);
+    const whole = await device(roleScopes.member);
+
+    expect(await refusal(signInInviteFor(agent, session))).toBe("forbidden");
+    expect(await refusal(signInInviteFor(agent, agent))).toBe("forbidden");
+    expect(
+      await refusal(narrower.client.action(api.core.accounts.invites.createSignIn, { userId })),
+    ).toBe("forbidden");
+    expect(
+      await refusal(whole.client.action(api.core.accounts.invites.createSignIn, { userId })),
     ).toBe("accepted");
   });
 });

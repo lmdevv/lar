@@ -1,6 +1,7 @@
 # 0003. Make every account a user who signs in with a username and password
 
-- Status: Accepted, 2026-11-03. Amended 2026-11-04 with how accounts were built.
+- Status: Accepted, 2026-11-03. Amended 2026-11-04 with how accounts were built, and 2026-12-04
+  with sign-in invites.
 - Decisions: D12, D13, D15
 
 ## Context
@@ -56,6 +57,9 @@ product needs one model for who a person is and how they get in.
 - A forgotten owner password is reset from the server host with `lar admin reset-password`, not
   through a link.
 - An expired invite code no longer works.
+- A sign-in invite works once and for 15 minutes. A password change, a sign-out everywhere, or a
+  reset of its person or its maker ends it.
+- Only the owner makes a sign-in invite for the owner.
 
 ## Accounts as built (amended 2026-11-04)
 
@@ -78,16 +82,34 @@ each link and password event does. The code is in `packages/platform/convex/core
   (`convex/core/permissions/policy.ts`, ADR 0005). A demotion
   ends every session and API key the person has, so a key made with `admin` cannot hold it again
   after a later promotion. The invites and reset links the person made also stop working for good.
-- **Invites.** `core.accounts.invites.create` returns a code `mi_<inviteId>.<secret>` with 32
-  random bytes of secret. The `invites` table stores only the secret's SHA-256, and a lookup by
-  id compares it in constant time. The admin picks the role and 1 to 30 days, 7 by default.
-  - An invite works until it expires, is accepted, or is revoked, and only while its maker is an
-    admin whose sessions have not ended since they made it. Accepting or revoking deletes the
-    row, and the hourly sweep deletes expired ones.
-  - The invitee calls the `invite` sign-in with the code and the username and password they
-    picked. One call makes the user and signs them in. A taken username leaves the invite open.
-  - `core.accounts.invites.lookup` shows a landing page the role and the inviter, and refuses a
-    dead code with `expired`.
+- **Invites.** An invite code is `mi_<inviteId>.<secret>` with 32 random bytes of secret. The
+  `invites` table stores only the secret's SHA-256, and a lookup by id compares it in constant
+  time. An invite is a join invite, which makes a new user, or a sign-in invite, which signs an
+  existing user in (amended 2026-12-04). Both kinds share the table, the code, the `/invite#`
+  link, the `invite` sign-in, the lookup, the list, and revoke. A join row holds `role`; a
+  sign-in row holds `userId` and `userSessionGeneration`.
+  - `core.accounts.invites.create` makes a join invite. The admin picks the role and 1 to 30
+    days, 7 by default. It works until it expires, is accepted, or is revoked, and only while its
+    maker is an admin whose sessions have not ended since they made it.
+  - `core.accounts.invites.createSignIn` makes a sign-in invite, so a phone that scans its link
+    as a QR code lands signed in. Anyone may make one for themselves from a session that holds
+    every scope their role allows, a password or device grant session; a device sign-in approved
+    with fewer scopes is refused, so it cannot mint a session that holds more. For someone else,
+    the maker must be able to send them a reset link (`resetPassword` in the policy), so admins
+    make them for anyone but the owner. It works once, within 15 minutes. Like a reset link, it
+    stops working when the person's sessions end for any reason or the maker's do, and when a
+    maker other than the person can no longer reset the person's password. Unlike a reset link,
+    it leaves the person's password and sessions as they are; the session it opens shows in the
+    person's own sessions list.
+  - The `invite` sign-in takes the code with the username and password the invitee picked for a
+    join invite, and the code alone for a sign-in invite; the other kind's shape fails
+    `invalid_args`. One call makes the user and signs them in, or signs the person in. Either way
+    the session is a `password` session, so a phone issues its device grant (ADR 0006). A taken
+    username leaves a join invite open.
+  - Accepting, redeeming, or revoking deletes the row, and the hourly sweep deletes expired ones.
+  - `core.accounts.invites.lookup` shows a landing page the kind, the inviter, and the role or
+    the person's username, and refuses a dead code with `expired`. `core.accounts.invites.list`
+    shows the same for each invite whose people still back it.
 - **Admin-made users.** `core.accounts.users.create` takes the username, password, and role an
   admin types. The person signs in with them, and nothing forces a change later.
 - **Reset links.** `core.accounts.resetLinks.create` returns `mr_<resetLinkId>.<secret>`, stored
@@ -146,6 +168,11 @@ Rejected in this build:
   invite costs (ADR 0004).
 - One table for invites and reset links. They share no list or revoke, and ADR 0023 names
   `invites`.
+- A table, code prefix, and sign-in of their own for sign-in invites (2026-12-04). Clients show
+  one invite link, so both kinds share the lookup, list, and revoke.
+- A `kind` field on every invite row (2026-12-04). Convex checks stored rows against the schema
+  on deploy, so a required field refuses the join invites a server already holds; the two row
+  shapes are told apart by `role` and `userId`.
 - Checking only the maker's current role when a link is used. A link whose maker lost admin
   worked again once the maker was promoted back before it expired.
 - A counter that moves only when the maker loses admin. A password change would leave working

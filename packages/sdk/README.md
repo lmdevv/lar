@@ -83,10 +83,11 @@ const ServerName = () => {
 - Calls fail with `PlatformError`: a session without the command's scope gets `Forbidden`, and a
   session that was ended elsewhere gets `Unauthenticated`.
 - `platform.session` signs in, signs out, and reports `status`. `Credentials` covers a password,
-  an API key, the first account (`Setup`), an invite, a reset link, a shared device's tile, and a
-  device grant. In Promise code and React these are `session.signInWithPassword`,
-  `signInWithApiKey`, `setUpOwner`, `acceptInvite`, `resetPassword`, `openTile`, and
-  `exchangeGrant`. `startDeviceSignIn(clientName)` starts a device sign-in: show its `userCode`,
+  an API key, the first account (`Setup`), a join invite (`Invite`), a sign-in invite
+  (`SignInInvite`), a reset link, a shared device's tile, and a device grant. In Promise code and
+  React these are `session.signInWithPassword`, `signInWithApiKey`, `setUpOwner`, `acceptInvite`
+  (a join invite's code with a username and password, or a sign-in invite's code alone),
+  `resetPassword`, `openTile`, and `exchangeGrant`. `startDeviceSignIn(clientName)` starts a device sign-in: show its `userCode`,
   then `complete` waits until a signed-in session approves it, or fails with
   `DeviceSignInRefused`. Tokens refresh by themselves through the session engine in `Auth`.
 - Clients that store their session under one key share one sign-in, as the web clients on one

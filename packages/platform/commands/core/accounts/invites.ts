@@ -21,6 +21,14 @@ const createResult = v.object({
   expiresAt: v.number(),
 });
 
+const createSignInArgs = v.object({ userId: v.id("users") });
+
+const createSignInResult = v.object({
+  inviteId: v.id("invites"),
+  code: v.string(),
+  expiresAt: v.number(),
+});
+
 const listArgs = v.object({
   paginationOpts: v.object({
     numItems: v.number(),
@@ -34,12 +42,22 @@ const listArgs = v.object({
 
 const listResult = v.object({
   page: v.array(
-    v.object({
-      inviteId: v.id("invites"),
-      role: v.union(v.literal("admin"), v.literal("member")),
-      invitedBy: v.string(),
-      expiresAt: v.number(),
-    }),
+    v.union(
+      v.object({
+        kind: v.literal("join"),
+        inviteId: v.id("invites"),
+        role: v.union(v.literal("admin"), v.literal("member")),
+        invitedBy: v.string(),
+        expiresAt: v.number(),
+      }),
+      v.object({
+        kind: v.literal("signIn"),
+        inviteId: v.id("invites"),
+        username: v.string(),
+        invitedBy: v.string(),
+        expiresAt: v.number(),
+      }),
+    ),
   ),
   continueCursor: v.string(),
   isDone: v.boolean(),
@@ -51,11 +69,20 @@ const listResult = v.object({
 
 const lookupArgs = v.object({ code: v.string() });
 
-const lookupResult = v.object({
-  role: v.union(v.literal("admin"), v.literal("member")),
-  invitedBy: v.string(),
-  expiresAt: v.number(),
-});
+const lookupResult = v.union(
+  v.object({
+    kind: v.literal("join"),
+    role: v.union(v.literal("admin"), v.literal("member")),
+    invitedBy: v.string(),
+    expiresAt: v.number(),
+  }),
+  v.object({
+    kind: v.literal("signIn"),
+    username: v.string(),
+    invitedBy: v.string(),
+    expiresAt: v.number(),
+  }),
+);
 
 const revokeArgs = v.object({ inviteId: v.id("invites") });
 
@@ -69,6 +96,13 @@ export interface Handlers {
     args: Infer<typeof createArgs>,
     caller: Caller,
   ) => Infer<typeof createResult> | Promise<Infer<typeof createResult>>;
+
+  /** `core.accounts.invites.createSignIn` (action, account, API keys refused): Create a one-time invite link code that signs a person in within 15 minutes: yourself, or someone whose password you may reset. */
+  readonly createSignIn: (
+    ctx: Omit<ActionCtx, "auth">,
+    args: Infer<typeof createSignInArgs>,
+    caller: Caller,
+  ) => Infer<typeof createSignInResult> | Promise<Infer<typeof createSignInResult>>;
 
   /** `core.accounts.invites.list` (query, admin): List the invites that still work, latest to expire first. */
   readonly list: (
@@ -99,6 +133,12 @@ export interface Refs {
     Infer<typeof createArgs>,
     Infer<typeof createResult>
   >;
+  readonly createSignIn: FunctionReference<
+    "action",
+    "public",
+    Infer<typeof createSignInArgs>,
+    Infer<typeof createSignInResult>
+  >;
   readonly list: FunctionReference<
     "query",
     "public",
@@ -126,6 +166,12 @@ export const register = (handlers: Handlers) => ({
     returns: createResult,
     handler: async (ctx, args) =>
       handlers.create(ctx, args, refuseKeys(await requireActionCaller(ctx, "admin"))),
+  }),
+  createSignIn: action({
+    args: createSignInArgs,
+    returns: createSignInResult,
+    handler: async (ctx, args) =>
+      handlers.createSignIn(ctx, args, refuseKeys(await requireActionCaller(ctx, "account"))),
   }),
   list: query({
     args: listArgs,

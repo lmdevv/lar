@@ -59,6 +59,17 @@ const core_accounts_invites_create = action({
   }),
 });
 
+const core_accounts_invites_createSignIn = action({
+  name: "core.accounts.invites.createSignIn",
+  path: "core/accounts/invites:createSignIn",
+  args: Schema.Struct({ userId: Schema.String.pipe(Schema.brand("Id<users>")) }),
+  result: Schema.Struct({
+    inviteId: Schema.String.pipe(Schema.brand("Id<invites>")),
+    code: Schema.String,
+    expiresAt: Schema.Finite,
+  }),
+});
+
 const core_accounts_invites_list = query({
   name: "core.accounts.invites.list",
   path: "core/accounts/invites:list",
@@ -74,12 +85,22 @@ const core_accounts_invites_list = query({
   }),
   result: Schema.Struct({
     page: Schema.Array(
-      Schema.Struct({
-        inviteId: Schema.String.pipe(Schema.brand("Id<invites>")),
-        role: Schema.Union([Schema.Literal("admin"), Schema.Literal("member")]),
-        invitedBy: Schema.String,
-        expiresAt: Schema.Finite,
-      }),
+      Schema.Union([
+        Schema.Struct({
+          kind: Schema.Literal("join"),
+          inviteId: Schema.String.pipe(Schema.brand("Id<invites>")),
+          role: Schema.Union([Schema.Literal("admin"), Schema.Literal("member")]),
+          invitedBy: Schema.String,
+          expiresAt: Schema.Finite,
+        }),
+        Schema.Struct({
+          kind: Schema.Literal("signIn"),
+          inviteId: Schema.String.pipe(Schema.brand("Id<invites>")),
+          username: Schema.String,
+          invitedBy: Schema.String,
+          expiresAt: Schema.Finite,
+        }),
+      ]),
     ),
     continueCursor: Schema.String,
     isDone: Schema.Boolean,
@@ -98,11 +119,20 @@ const core_accounts_invites_lookup = query({
   name: "core.accounts.invites.lookup",
   path: "core/accounts/invites:lookup",
   args: Schema.Struct({ code: Schema.String }),
-  result: Schema.Struct({
-    role: Schema.Union([Schema.Literal("admin"), Schema.Literal("member")]),
-    invitedBy: Schema.String,
-    expiresAt: Schema.Finite,
-  }),
+  result: Schema.Union([
+    Schema.Struct({
+      kind: Schema.Literal("join"),
+      role: Schema.Union([Schema.Literal("admin"), Schema.Literal("member")]),
+      invitedBy: Schema.String,
+      expiresAt: Schema.Finite,
+    }),
+    Schema.Struct({
+      kind: Schema.Literal("signIn"),
+      username: Schema.String,
+      invitedBy: Schema.String,
+      expiresAt: Schema.Finite,
+    }),
+  ]),
 });
 
 const core_accounts_invites_revoke = mutation({
@@ -6611,6 +6641,8 @@ export const effectMethods = (method: EffectBuilder) => ({
       invites: {
         /** `core.accounts.invites.create` (action, admin, API keys refused): Create an invite link code for someone new, who picks their own username and password. */
         create: method.action(core_accounts_invites_create),
+        /** `core.accounts.invites.createSignIn` (action, account, API keys refused): Create a one-time invite link code that signs a person in within 15 minutes: yourself, or someone whose password you may reset. */
+        createSignIn: method.action(core_accounts_invites_createSignIn),
         /** `core.accounts.invites.list` (query, admin): List the invites that still work, latest to expire first. */
         list: method.query(core_accounts_invites_list),
         /** `core.accounts.invites.lookup` (query, public): Show what an invite code offers, or refuse it when it no longer works. */
@@ -7131,6 +7163,8 @@ export const promiseMethods = (method: PromiseBuilder) => ({
       invites: {
         /** `core.accounts.invites.create` (action, admin, API keys refused): Create an invite link code for someone new, who picks their own username and password. */
         create: method.action(core_accounts_invites_create),
+        /** `core.accounts.invites.createSignIn` (action, account, API keys refused): Create a one-time invite link code that signs a person in within 15 minutes: yourself, or someone whose password you may reset. */
+        createSignIn: method.action(core_accounts_invites_createSignIn),
         /** `core.accounts.invites.list` (query, admin): List the invites that still work, latest to expire first. */
         list: method.query(core_accounts_invites_list),
         /** `core.accounts.invites.lookup` (query, public): Show what an invite code offers, or refuse it when it no longer works. */

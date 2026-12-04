@@ -198,6 +198,44 @@ describe.skipIf(stack === undefined)("the platform SDK on the stack", { timeout:
     expect(reused).toMatchObject({ _tag: "Expired" });
   });
 
+  it("signs a person in from a sign-in invite's code alone, once", async () => {
+    const admin = await createPlatformPerson(stackOrEmpty, "sdk-admin", "admin");
+    const person = await createPlatformPerson(stackOrEmpty, "sdk-signed-in");
+
+    const invite = await scoped(
+      Effect.gen(function* () {
+        const { userId } = yield* (yield* signedInAs(person)).core.auth.sessions.current();
+
+        return yield* (yield* signedInAs(admin)).core.accounts.invites.createSignIn({ userId });
+      }),
+    );
+
+    const platform = createPlatform({ url, connection: "http", ...signInOptions() });
+
+    try {
+      await platform.session.acceptInvite({ code: invite.code });
+
+      expect(await platform.core.auth.sessions.current()).toMatchObject({
+        username: person.username,
+        kind: "password",
+      });
+    } finally {
+      await platform.dispose();
+    }
+
+    const reused = await scoped(
+      Effect.flatMap(open(), (again) =>
+        Effect.flip(
+          again.session.signIn(
+            Platform.Credentials.SignInInvite({ code: Redacted.make(invite.code) }),
+          ),
+        ),
+      ),
+    );
+
+    expect(reused).toMatchObject({ _tag: "Expired" });
+  });
+
   it("sets a new password from a reset link and ends the old sessions", async () => {
     const admin = await createPlatformPerson(stackOrEmpty, "sdk-admin", "admin");
 
