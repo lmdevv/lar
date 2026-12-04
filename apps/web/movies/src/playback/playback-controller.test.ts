@@ -2,7 +2,12 @@ import { createServer } from "node:http";
 import type { IncomingMessage, Server, ServerResponse } from "node:http";
 
 import type { ClientCapabilities } from "@lar-media/contracts/media-playback";
-import { MEDIA_ROUTES, NegotiateResponse, SeekResponse } from "@lar-media/contracts/media-playback";
+import {
+  MEDIA_ROUTES,
+  NegotiateResponse,
+  SeekResponse,
+  TranscodeCapacityReached,
+} from "@lar-media/contracts/media-playback";
 import { Brand, Schema } from "effect";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -175,11 +180,16 @@ const hls = (base: string, name: string, height: number, startSeconds = 0) =>
     expiresAt: 4_102_444_800_000,
   });
 
-/** One answer of the media service to a negotiation, and how long it takes. */
-interface Answer {
-  readonly stream: NegotiateResponse;
-  readonly delayMs?: number;
-}
+/**
+ * One answer of the media service to a negotiation, and how long it takes: a stream, or a refusal
+ * for want of a free transcode slot.
+ */
+type Answer = (
+  | { readonly stream: NegotiateResponse }
+  | { readonly refused: TranscodeCapacityReached }
+) & { readonly delayMs?: number };
+
+const encodeRefusal = Schema.encodeSync(Schema.toCodecJson(TranscodeCapacityReached));
 
 const bodyOf = (request: IncomingMessage): Promise<string> =>
   new Promise((resolve, reject) => {
@@ -230,10 +240,15 @@ const mediaService = async (answers: (base: string) => ReadonlyArray<Answer>) =>
         negotiations.push(decodeNegotiation(body));
 
         if (answer === undefined) return reply(response, 500, '{"message":"no more streams"}');
-        streams.set(answer.stream.streamId ?? "", answer.stream);
+
+        if ("stream" in answer) streams.set(answer.stream.streamId ?? "", answer.stream);
 
         if (answer.delayMs !== undefined) {
           await new Promise((resolve) => setTimeout(resolve, answer.delayMs));
+        }
+
+        if ("refused" in answer) {
+          return reply(response, 503, JSON.stringify(encodeRefusal(answer.refused)));
         }
 
         return reply(response, 200, JSON.stringify(encodeStream(answer.stream)));
@@ -532,5 +547,33 @@ describe("PlaybackController when a stream stands still", () => {
     ]);
     capped.controller.dispose();
     original.controller.dispose();
+  });
+});
+
+describe("PlaybackController when a quality change is refused", () => {
+  it("follows a failure the playing stream had meanwhile, as with no change in flight", async () => {
+    const service = await mediaService((base) => [
+      { stream: hls(base, "1080-1", 1080) },
+      { refused: new TranscodeCapacityReached({ limit: 2 }), delayMs: 300 },
+      { stream: hls(base, "1080-2", 1080) },
+    ]);
+
+    const { controller, urls, failures } = playing(service.base, "1080p");
+
+    await settles(() => urls.length === 1);
+    controller.selectQuality("720p");
+    await settles(() => service.negotiations.length === 2);
+    // The stream fails for its own reasons: a service that refuses the change keeps it.
+    failures[0]?.({ kind: "http", status: 404 });
+    await settles(() => urls.length === 2);
+
+    expect(urls[1]).toBe(playlistOf(service.base, "1080-2"));
+    expect(controller.getSnapshot().quality).toBe("1080p");
+    expect(service.negotiations.map((negotiation) => negotiation.quality)).toStrictEqual([
+      { maxHeight: 1080, maxBitrate: 10_000_000 },
+      { maxHeight: 720, maxBitrate: 4_000_000 },
+      { maxHeight: 1080, maxBitrate: 10_000_000 },
+    ]);
+    controller.dispose();
   });
 });

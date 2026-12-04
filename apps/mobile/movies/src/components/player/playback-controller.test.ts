@@ -1,7 +1,12 @@
 import { createServer } from "node:http";
 import type { IncomingMessage, Server, ServerResponse } from "node:http";
 
-import { MEDIA_ROUTES, NegotiateResponse, SeekResponse } from "@lar-media/contracts/media-playback";
+import {
+  MEDIA_ROUTES,
+  NegotiateResponse,
+  SeekResponse,
+  TranscodeCapacityReached,
+} from "@lar-media/contracts/media-playback";
 import { Brand, Result, Schema } from "effect";
 import type { VideoPlayerEvents, VideoPlayerStatus, VideoSource } from "expo-video";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -229,11 +234,16 @@ const copy = (base: string, name: string, startSeconds = 0) =>
     expiresAt: 4_102_444_800_000,
   });
 
-/** One answer of the media service to a negotiation, and how long it takes. */
-interface Answer {
-  readonly stream: NegotiateResponse;
-  readonly delayMs?: number;
-}
+/**
+ * One answer of the media service to a negotiation, and how long it takes: a stream, or a refusal
+ * for want of a free transcode slot.
+ */
+type Answer = (
+  | { readonly stream: NegotiateResponse }
+  | { readonly refused: TranscodeCapacityReached }
+) & { readonly delayMs?: number };
+
+const encodeRefusal = Schema.encodeSync(Schema.toCodecJson(TranscodeCapacityReached));
 
 const bodyOf = (request: IncomingMessage): Promise<string> =>
   new Promise((resolve, reject) => {
@@ -281,10 +291,15 @@ const mediaService = async (answers: (base: string) => ReadonlyArray<Answer>) =>
         negotiations.push(decodeNegotiation(body));
 
         if (answer === undefined) return reply(response, 500, '{"message":"no more streams"}');
-        streams.set(answer.stream.streamId ?? "", answer.stream);
+
+        if ("stream" in answer) streams.set(answer.stream.streamId ?? "", answer.stream);
 
         if (answer.delayMs !== undefined) {
           await new Promise((resolve) => setTimeout(resolve, answer.delayMs));
+        }
+
+        if ("refused" in answer) {
+          return reply(response, 503, JSON.stringify(encodeRefusal(answer.refused)));
         }
 
         return reply(response, 200, JSON.stringify(encodeStream(answer.stream)));
@@ -762,6 +777,34 @@ describe("PlayerController when a stream stands still", () => {
       { stalled: false },
       { stalled: true },
       { stalled: true },
+    ]);
+    controller.dispose();
+  });
+});
+
+describe("PlayerController when a quality change is refused", () => {
+  it("follows an error the playing stream had meanwhile, as with no change in flight", async () => {
+    const service = await mediaService((base) => [
+      { stream: transcode(base, "1080-1", "hevc") },
+      { refused: new TranscodeCapacityReached({ limit: 2 }), delayMs: 300 },
+    ]);
+
+    const { controller, videos } = playing(service.base, false, "1080p");
+
+    await eventually(() => videos.length === 1);
+    videos[0]?.fireStatus("readyToPlay");
+    controller.selectQuality("720p");
+    await eventually(() => service.negotiations.length === 2);
+    // AVPlayer fails for its own reasons: a service that refuses the change keeps the stream.
+    videos[0]?.fireStatus("error", "The operation could not be completed");
+    // The error's recovery reloads the stream's playlist in a new player.
+    await eventually(() => videos.length === 2);
+
+    expect(videos[1]?.uri).toBe(playlistOf(service.base, "1080-1"));
+    expect(controller.getSnapshot().quality).toBe("1080p");
+    expect(service.negotiations.map((negotiation) => negotiation.quality)).toStrictEqual([
+      { maxHeight: 1080, maxBitrate: 10_000_000 },
+      { maxHeight: 720, maxBitrate: 4_000_000 },
     ]);
     controller.dispose();
   });

@@ -216,6 +216,11 @@ export class PlayerController<Video extends StreamVideo = VideoPlayer> {
   #stopped: Playback.Playback | null = null;
   /** The negotiation in flight, by its number; null when none is. */
   #negotiating: number | null = null;
+  /**
+   * AVPlayer's error for the loaded stream while a negotiation replacing it was in flight
+   * (`#onPlayerError`), until a new player loads or that negotiation leaves this stream playing.
+   */
+  #heldError: { readonly message: string | undefined } | null = null;
   #parked: Parked | null = null;
   readonly #lifecycle: StreamLifecycle;
   #video: Video | null = null;
@@ -497,6 +502,8 @@ export class PlayerController<Video extends StreamVideo = VideoPlayer> {
     const generation = ++this.#generation;
     const { stream } = playback;
 
+    this.#heldError = null;
+
     const video = this.#options.createVideo({
       uri: stream.url,
       contentType: stream.mode === "direct" ? "auto" : "hls",
@@ -570,14 +577,21 @@ export class PlayerController<Video extends StreamVideo = VideoPlayer> {
   }
 
   /**
-   * Follows AVPlayer's error for the loaded stream, unless a negotiation that replaces it is in
-   * flight: the media service ends a stream it replaces, so its pending requests fail then, and
-   * the new stream is on its way.
+   * Follows AVPlayer's error for the loaded stream. While a negotiation that replaces it is in
+   * flight the error is held: the media service ends a stream it replaces, so its pending requests
+   * fail then, and the new stream is on its way. A new player drops it; a negotiation that leaves
+   * this stream playing follows it (`#followHeldError`).
    */
   #onPlayerError(message: string | undefined): void {
     const playback = this.#playback;
 
-    if (playback === null || this.#negotiating !== null) return;
+    if (playback === null) return;
+
+    if (this.#negotiating !== null) {
+      this.#heldError ??= { message };
+
+      return;
+    }
 
     const observed = playerErrorObservation(message);
     const step = afterPlayerError(playback.stream, this.#reloadedAfterError);
@@ -586,6 +600,15 @@ export class PlayerController<Video extends StreamVideo = VideoPlayer> {
 
     if (PlaybackStep.$is("ReloadPlaylist")(step)) this.#reloadedAfterError = true;
     void this.#follow(step, this.port.positionMs(), message ?? "AVPlayer failed");
+  }
+
+  /** Follows the error held while a negotiation was in flight, which was the stream's own. */
+  #followHeldError(): void {
+    const held = this.#heldError;
+
+    this.#heldError = null;
+
+    if (held !== null) this.#onPlayerError(held.message);
   }
 
   #hlsSeeker(): StreamSeeker {
@@ -827,6 +850,8 @@ export class PlayerController<Video extends StreamVideo = VideoPlayer> {
     if (Result.isFailure(negotiated) && isUnhonoured(negotiated.failure)) {
       if (revert !== undefined) {
         revert();
+        // The service kept the stream, so an error it had meanwhile was its own.
+        this.#followHeldError();
 
         return;
       }

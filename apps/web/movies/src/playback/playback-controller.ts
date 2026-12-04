@@ -249,6 +249,11 @@ export class PlaybackController {
   #negotiation = 0;
   /** The negotiation in flight, by its number; null when none is. */
   #negotiating: number | null = null;
+  /**
+   * The attached stream's failure while a negotiation replacing it was in flight
+   * (`#onStreamFailure`), until a new stream attaches or that negotiation leaves this one playing.
+   */
+  #heldFailure: StreamFailure | null = null;
   #loading: { readonly atMs: number; readonly play: PlayIntent } | null = null;
   #snapshot: PlaybackSnapshot = {
     phase: PlaybackPhase.Starting(),
@@ -705,6 +710,7 @@ export class PlaybackController {
 
   #detach(): void {
     this.#loading = null;
+    this.#heldFailure = null;
     this.#attached?.detach();
     this.#attached = null;
     this.player.setSeeker(ELEMENT_SEEKER);
@@ -887,13 +893,28 @@ export class PlaybackController {
   }
 
   /**
-   * Follows a failure of the playing stream, unless a negotiation that replaces it is in flight:
-   * the media service ends a stream it replaces, so its pending requests fail then, and the new
-   * stream is on its way.
+   * Follows a failure of the playing stream. While a negotiation that replaces it is in flight the
+   * failure is held: the media service ends a stream it replaces, so its pending requests fail
+   * then, and the new stream is on its way. A new stream drops it; a negotiation that leaves this
+   * stream playing follows it (`#followHeldFailure`).
    */
   #onStreamFailure(failure: StreamFailure): void {
-    if (this.#negotiating !== null) return;
+    if (this.#negotiating !== null) {
+      this.#heldFailure ??= failure;
+
+      return;
+    }
+
     void this.#follow(afterStreamFailure(failure), this.positionMs(), describeFailure(failure));
+  }
+
+  /** Follows the failure held while a negotiation was in flight, which was the stream's own. */
+  #followHeldFailure(): void {
+    const held = this.#heldFailure;
+
+    this.#heldFailure = null;
+
+    if (held !== null) this.#onStreamFailure(held);
   }
 
   readonly #observe: Observe = (observation) => {
@@ -1238,6 +1259,8 @@ export class PlaybackController {
     if (Result.isFailure(negotiated) && isUnhonoured(negotiated.failure)) {
       if (options.revert !== undefined) {
         options.revert();
+        // The service kept the stream, so a failure it had meanwhile was its own.
+        this.#followHeldFailure();
 
         return;
       }
