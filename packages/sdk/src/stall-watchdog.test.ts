@@ -412,6 +412,30 @@ describe("checked on Auto", () => {
     expect(STALL_CHECK_MS).toBe(SECOND);
   });
 
+  it("recovers a real stall whose checks keep coming late, delayed by the gaps and no more", () => {
+    // Seven checks a second apart, then one 5 s late, over and over, as on a busy main thread.
+    for (const [loading, recoversAtMs] of [
+      [false, 13 * SECOND],
+      [true, 17 * SECOND],
+    ] as const) {
+      let watch = watching(STUCK_AT, 0);
+      let atMs = 0;
+      let recoveredAtMs: number | null = null;
+
+      for (let check = 1; check <= 60 && recoveredAtMs === null; check += 1) {
+        atMs += check % 8 === 0 ? 5 * SECOND : SECOND;
+
+        const [next, verdict] = checked(watch, { atMs, ...stuck(true, loading)() });
+
+        watch = next;
+
+        if (StallVerdict.$is("Recover")(verdict)) recoveredAtMs = atMs;
+      }
+
+      expect(recoveredAtMs).toBe(recoversAtMs);
+    }
+  });
+
   it("waits as long as off Auto when a slow server and a slow link look alike", () => {
     expect(acted(run(watching(STUCK_AT, 0), 0, 40, unknown(true)).verdicts)[0]).toStrictEqual([
       StallVerdict.Recover({ attempt: 1 }),

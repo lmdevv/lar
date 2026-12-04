@@ -414,9 +414,10 @@ Old movies' Convex project, its SDK client, and its command registry were delete
   off Auto: with Auto's limits, the AV1 version's encode on that server stood still on iOS where
   main played it from 13 seconds. While a negotiation is in flight the watchdog holds off, for up
   to 30 seconds from when that negotiation began, since a recovery would replace it and the
-  service changes the stream for its latest negotiation only. A check 5 seconds or more after the
-  one before counts nothing either: a hidden page, a sleeping computer, or a suspended app stops
-  the checks and the playhead together. Off Auto the watchdog restarts a stream that stood still
+  service changes the stream for its latest negotiation only. The time between two checks
+  5 seconds or more apart does not count as standing still: a hidden page, a sleeping computer, a
+  suspended app, or a busy main thread held the checks back. What the checks saw before it still
+  counts, so late checks delay a recovery by their gaps and no more. Off Auto the watchdog restarts a stream that stood still
   for 15 seconds at once, twice that while loading, doubling for each recovery, with no hold and
   no gap left out, as before Auto fitted streams, since a restart brings back the same stream. A
   stalled renegotiation answered with the same mode and picture and no lower limit (a stall the

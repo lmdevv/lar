@@ -13,7 +13,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { TimeRangesLike } from "./media-element-player";
 import type { CoreStart } from "./play-session";
-import { PlaybackController, StartChoice } from "./playback-controller";
+import { PlaybackController, PlaybackPhase, StartChoice } from "./playback-controller";
 import type { PlaybackElement } from "./playback-controller";
 import type { QualityChoice } from "./quality";
 import type { AttachedStream, StreamAttacher, StreamFailure } from "./stream-attachment";
@@ -224,9 +224,13 @@ afterEach(async () => {
 
 /**
  * A media service over HTTP that answers the n-th negotiation with `answers(base)[n]`, moves a
- * stream within its generation on a seek, and records the negotiations and stops it was sent.
+ * stream on a seek, within its generation or into a second one with `seeksInto: "a new generation"`,
+ * and records the negotiations and stops it was sent.
  */
-const mediaService = async (answers: (base: string) => ReadonlyArray<Answer>) => {
+const mediaService = async (
+  answers: (base: string) => ReadonlyArray<Answer>,
+  seeksInto: "the same generation" | "a new generation" = "the same generation",
+) => {
   const negotiations: Array<typeof NegotiateBody.Type> = [];
   const stops: Array<string> = [];
   const streams = new Map<string, NegotiateResponse>();
@@ -263,8 +267,11 @@ const mediaService = async (answers: (base: string) => ReadonlyArray<Answer>) =>
 
         const moved = encodeSeek({
           streamId: stream.streamId,
-          generation: stream.generation ?? 1,
-          playlistUrl: stream.url,
+          generation: seeksInto === "a new generation" ? 2 : (stream.generation ?? 1),
+          playlistUrl:
+            seeksInto === "a new generation"
+              ? stream.url.replace("/1/index.m3u8", "/2/index.m3u8")
+              : stream.url,
           mode: stream.mode,
           video: stream.video,
           transcode: stream.transcode ?? { stages: [], changes: [] },
@@ -574,6 +581,36 @@ describe("PlaybackController when a quality change is refused", () => {
       { maxHeight: 720, maxBitrate: 4_000_000 },
       { maxHeight: 1080, maxBitrate: 10_000_000 },
     ]);
+    controller.dispose();
+  });
+
+  it("forgets a failure of a playlist a seek has since replaced", async () => {
+    const refusal = new TranscodeCapacityReached({ limit: 2 });
+
+    const service = await mediaService(
+      (base) => [
+        { stream: hls(base, "1080-1", 1080) },
+        { refused: refusal, delayMs: 300 },
+        { refused: refusal },
+      ],
+      "a new generation",
+    );
+
+    const { controller, urls, failures } = playing(service.base, "1080p");
+
+    await settles(() => urls.length === 1);
+    controller.selectQuality("720p");
+    await settles(() => service.negotiations.length === 2);
+    // The first generation's playlist fails, and the seek then loads a second, which plays.
+    failures[0]?.({ kind: "http", status: 403 });
+    controller.player.seek(90_000);
+    await settles(() => controller.getSnapshot().stream?.generation === 2);
+    await settles(() => service.negotiations.length === 3);
+    await shortly();
+
+    expect(PlaybackPhase.$is("Playing")(controller.getSnapshot().phase)).toBe(true);
+    expect(controller.getSnapshot().quality).toBe("1080p");
+    expect(controller.getSnapshot().stream?.generation).toBe(2);
     controller.dispose();
   });
 });

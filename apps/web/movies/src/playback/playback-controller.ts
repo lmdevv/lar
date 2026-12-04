@@ -770,6 +770,8 @@ export class PlaybackController {
     const attached = this.#attached;
 
     this.#playback = next;
+    // A failure held from the playlist this one replaces says nothing of what plays now.
+    this.#heldFailure = null;
     this.#update({ stream: next.stream });
 
     if (attached === null) return;
@@ -898,8 +900,9 @@ export class PlaybackController {
   /**
    * Follows a failure of the playing stream. While a negotiation that replaces it is in flight the
    * failure is held: the media service ends a stream it replaces, so its pending requests fail
-   * then, and the new stream is on its way. A new stream drops it; a negotiation that leaves this
-   * stream playing follows it (`#followHeldFailure`).
+   * then, and the new stream is on its way. A new stream drops it, and so does a seek that loads
+   * another generation's playlist; a negotiation that leaves this playlist playing follows it
+   * (`#followHeldFailure`).
    */
   #onStreamFailure(failure: StreamFailure): void {
     if (this.#negotiating !== null) {

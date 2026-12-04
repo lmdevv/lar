@@ -126,9 +126,10 @@ export const NEGOTIATION_PATIENCE_MS = 30_000;
 export const STALL_CHECK_MS = 1_000;
 
 /**
- * On Auto, a check this long after the one before follows a gap in which the checks could not run
- * and the playhead could not move: a hidden page whose timers the browser held back, a sleeping
- * computer, a suspended app. The gap does not count; the watch starts again from there.
+ * On Auto, a check this long after the one before follows a gap in which the checks did not run: a
+ * hidden page whose timers the browser held back, a sleeping computer, a suspended app, a main
+ * thread kept busy. The gap does not count as standing still, and what the checks saw before it
+ * still does, so checks that keep coming late delay a recovery by their gaps and no more.
  */
 const CHECK_GAP_MS = 5 * STALL_CHECK_MS;
 
@@ -184,11 +185,18 @@ export const checked = (
 
   if (check.auto) {
     if (
-      check.atMs - watch.checked.atMs >= CHECK_GAP_MS ||
-      (check.negotiatingSinceMs !== null &&
-        check.atMs - check.negotiatingSinceMs <= NEGOTIATION_PATIENCE_MS)
+      check.negotiatingSinceMs !== null &&
+      check.atMs - check.negotiatingSinceMs <= NEGOTIATION_PATIENCE_MS
     ) {
       return [afresh, StallVerdict.Wait()];
+    }
+
+    const gapMs = check.atMs - watch.checked.atMs;
+
+    if (gapMs >= CHECK_GAP_MS) {
+      const moved = { positionMs: watch.moved.positionMs, atMs: watch.moved.atMs + gapMs };
+
+      return [{ ...watch, moved, checked: here }, StallVerdict.Wait()];
     }
 
     if (check.service === "waiting") {
