@@ -1,7 +1,8 @@
 # 0001. Merge both products into one repo named [media]
 
 - Status: Accepted, 2026-11-03. Done 2026-11-15: the music port deleted `legacy/music`; its
-  history stays in `git log`, and its last tree is at `bd7462a7`.
+  history stays in `git log`, and its last tree is at `bd7462a7`. Amended 2026-12-03 with the
+  rename to Lar.
 - Decisions: D08, D09, D10
 
 ## Context
@@ -55,3 +56,11 @@ messages refer to its own pull requests as `#N`.
 - Local folders are removed only after the import is verified. The import PR is not enough on its
   own.
 - An unmerged remote branch is never deleted unread.
+
+## The rename to Lar (amended 2026-12-03)
+
+The product is named Lar, the rebrand the consequences above expect (ADS-443). Its names replace
+the ones above in stages:
+
+- The workspace scope is `@lar/*`, and the root package is `lar`. The server keeps its folder,
+  `apps/media`, which names its role.
