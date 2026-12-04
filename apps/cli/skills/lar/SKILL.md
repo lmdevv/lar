@@ -122,9 +122,11 @@ printf '%s' "$NEW" | lar admin reset-password ana
 ## Output and exit codes
 
 Results print as JSON on stdout. Errors print on stderr as `{"error":{"code","message"}}`; log
-records go to stderr too, one JSON object per line. `--human` (or `--format table`) prints
-tables and sentences instead. `lar <command> --help` shows any command's flags, and
-`lar commands` lists every command with its flags and argument JSON Schema.
+records go to stderr too, one JSON object per line. A server on another minor release than the CLI
+adds one last stderr line, `{"warning":{"code","message"}}`, whose code says what to update:
+`update_cli` or `update_server`. It changes neither stdout nor the exit code. `--human` (or
+`--format table`) prints tables and sentences instead. `lar <command> --help` shows any command's
+flags, and `lar commands` lists every command with its flags and argument JSON Schema.
 
 | Code | Meaning                                                       | What to do                                    |
 | ---- | ------------------------------------------------------------- | --------------------------------------------- |

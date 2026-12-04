@@ -12,6 +12,7 @@ import { booleanFlag, Outcome, stringFlag } from "./invocation";
 import { Output } from "./output";
 import type { Interface as OutputInterface } from "./output";
 import { renderResult } from "./render";
+import { releaseCheck, ServerReleaseRead } from "./server-release";
 import { diagnosticsCommands, formatLogLine } from "./diagnostics-commands";
 import type { CoreCommand } from "./core/command";
 import {
@@ -483,15 +484,28 @@ const stderrLogger = (output: OutputInterface, format: Format): Logger.Logger<un
 /**
  * Runs one invocation and returns the process exit code. Never fails. Logs go to stderr instead of
  * Effect's default console logger, one JSON record per line unless the output is for people:
- * warnings and worse, and debug records too with `--verbose`.
+ * warnings and worse, and debug records too with `--verbose`. A command that connected ends with
+ * one stderr line when the server runs a release that doesn't work with this CLI's, after its
+ * output and any error, keeping its exit code.
  */
 export const runCli = (argv: ReadonlyArray<string>): Effect.Effect<number, never, Output> =>
   Effect.flatMap(Output, (output) => {
     const format = rawFormat(argv);
 
-    return Effect.scoped(program(argv)).pipe(
-      Effect.as<number>(ExitCode.ok),
-      Effect.catch((error) => Effect.as(reportError(error, format), exitCodeOf(error))),
+    return Effect.gen(function* () {
+      const check = yield* releaseCheck;
+
+      const code = yield* program(argv).pipe(
+        Effect.provideService(ServerReleaseRead, check.read),
+        Effect.as<number>(ExitCode.ok),
+        Effect.catch((error) => Effect.as(reportError(error, format), exitCodeOf(error))),
+      );
+
+      yield* check.warn(format);
+
+      return code;
+    }).pipe(
+      Effect.scoped,
       Effect.catchCause((cause) =>
         Effect.gen(function* () {
           const message = `Internal error: ${Cause.pretty(cause)}`;

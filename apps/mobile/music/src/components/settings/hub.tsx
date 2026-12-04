@@ -1,4 +1,7 @@
 import { can } from "@/lib/capabilities";
+import { useFollowedRelease } from "@lar-media/mobile-core/server-release";
+import { Option } from "effect";
+import Constants from "expo-constants";
 import { router } from "expo-router";
 import { CircleArrowDown, Info, Key, Monitor, Music, Settings, Users } from "lucide-react-native";
 import { View } from "react-native";
@@ -21,6 +24,13 @@ export function SettingsHub() {
   const me = useMe();
   const { mediaUrl } = useConnection();
   const { usage } = useDownloadSettings();
+  const release = useFollowedRelease();
+  const app = Constants.expoConfig?.version;
+
+  const server = Option.match(release.server, {
+    onNone: () => hostOf(mediaUrl),
+    onSome: (serverRelease) => `${hostOf(mediaUrl)} ${serverRelease}`,
+  });
 
   return (
     <Page title="Settings" bottom="plain" trailing={<NavGlyph icon={Info} />}>
@@ -81,9 +91,10 @@ export function SettingsHub() {
           ) : null}
         </>
       )}
-      <View className="pt-mobile-edge">
+      <View className="gap-1 pt-mobile-edge">
+        {release.advice === null ? null : <Text tone="muted">{`${release.advice.title}.`}</Text>}
         <Text variant="mono" tone="muted">
-          {`Lar Music · ${hostOf(mediaUrl)}`}
+          {`${app === undefined ? "Lar Music" : `Lar Music ${app}`} · ${server}`}
         </Text>
       </View>
     </Page>

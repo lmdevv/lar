@@ -1,3 +1,4 @@
+import { ReleaseLine } from "@lar-media/ui/components/release-line";
 import { Link } from "@tanstack/react-router";
 
 import { cn } from "@/lib/utils";
@@ -23,6 +24,7 @@ export function SettingsNav({ className }: { readonly className?: string }) {
           {page.label}
         </Link>
       ))}
+      <ReleaseLine className="h-11 px-2.5 text-xs lg:mt-4 lg:h-9" />
     </nav>
   );
 }

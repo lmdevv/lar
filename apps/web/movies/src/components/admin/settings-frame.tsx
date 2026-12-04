@@ -1,5 +1,5 @@
 import { Eyebrow } from "@lar-media/ui/components/page-header";
-import { cn } from "@lar-media/ui/lib/utils";
+import { ReleaseLine } from "@lar-media/ui/components/release-line";
 import { Link } from "@tanstack/react-router";
 import type { LinkProps } from "@tanstack/react-router";
 import type { ReactNode } from "react";
@@ -37,7 +37,7 @@ function NavLink({ entry }: { readonly entry: NavEntry }) {
  * edit movies its libraries and for admins the importer. The person's account, users, backups,
  * devices, and the server live on the account client.
  */
-function SettingsNav({ className }: { readonly className?: string }) {
+function SettingsNav() {
   const scopes = useScopes();
 
   const admin: ReadonlyArray<NavEntry> = [
@@ -46,19 +46,22 @@ function SettingsNav({ className }: { readonly className?: string }) {
   ];
 
   return (
-    <nav aria-label="Settings" className={cn("flex gap-0.5", className)}>
-      <Eyebrow className="hidden px-2.5 pt-1.5 pb-2 md:block">You</Eyebrow>
-      {YOU.map((entry) => (
-        <NavLink key={entry.to} entry={entry} />
-      ))}
-      {admin.length === 0 ? null : (
-        <>
-          <Eyebrow className="hidden px-2.5 pt-6 pb-2 md:block">Admin</Eyebrow>
-          {admin.map((entry) => (
-            <NavLink key={entry.to} entry={entry} />
-          ))}
-        </>
-      )}
+    <nav aria-label="Settings" className="flex flex-col gap-0.5 md:w-52 md:shrink-0">
+      <div className="scrollbar-none -mx-4 flex gap-0.5 overflow-x-auto px-4 md:mx-0 md:flex-col md:overflow-visible md:px-0">
+        <Eyebrow className="hidden px-2.5 pt-1.5 pb-2 md:block">You</Eyebrow>
+        {YOU.map((entry) => (
+          <NavLink key={entry.to} entry={entry} />
+        ))}
+        {admin.length === 0 ? null : (
+          <>
+            <Eyebrow className="hidden px-2.5 pt-6 pb-2 md:block">Admin</Eyebrow>
+            {admin.map((entry) => (
+              <NavLink key={entry.to} entry={entry} />
+            ))}
+          </>
+        )}
+      </div>
+      <ReleaseLine className="h-8 px-2.5 text-micro/3.5 md:mt-6" />
     </nav>
   );
 }
@@ -71,7 +74,7 @@ export function SettingsFrame({ children }: { readonly children: ReactNode }) {
   return (
     <div className="px-4 md:px-16">
       <div className="mx-auto flex max-w-content flex-col gap-6 pt-4 md:flex-row md:gap-12 md:pt-8">
-        <SettingsNav className="scrollbar-none -mx-4 overflow-x-auto px-4 md:mx-0 md:w-52 md:shrink-0 md:flex-col md:overflow-visible md:px-0" />
+        <SettingsNav />
         <div className="flex min-w-0 flex-1 flex-col gap-6 md:max-w-250">{children}</div>
       </div>
     </div>

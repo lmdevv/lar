@@ -61,3 +61,34 @@ export const ReleaseOrder: Order.Order<Release> = Order.mapInput(
   ]),
   partsOf,
 );
+
+/** Which side a person updates so an app and its server run compatible releases. */
+export type Update = "none" | "app" | "server";
+
+/** A release's major and minor numbers, such as `0.11` for `0.11.4` and `0.11.0-rc.1`. */
+export const minorOf = (release: Release): string => partsOf(release).numbers.slice(0, 2).join(".");
+
+/** The side running the older release, or `none` when they match. */
+const olderSide = (app: Release, server: Release): Update => {
+  const order = ReleaseOrder(server, app);
+
+  if (order === 0) return "none";
+
+  return order > 0 ? "app" : "server";
+};
+
+/**
+ * Which side to update: releases with the same major and minor numbers work together, and
+ * otherwise the side on the older release updates, such as the app at `0.11.9` against a server
+ * at `0.12.0`.
+ */
+export const updateFor = (app: Release, server: Release): Update =>
+  minorOf(app) === minorOf(server) ? "none" : olderSide(app, server);
+
+/**
+ * Which side to update after an answer the app couldn't read, which shows the two disagree even
+ * within one minor release: the side on the older release, and `none` while they match, which
+ * means a bug.
+ */
+export const updateAfterUnreadable = (app: Release, server: Release): Update =>
+  olderSide(app, server);

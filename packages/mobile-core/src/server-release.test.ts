@@ -4,8 +4,10 @@ import { Option, Schema } from "effect";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { describeFailure, describeUnreadable } from "./failure";
-import { followServer, rereadAfter } from "./server-release";
-import type { ServerFollow, ThisApp } from "./server-release";
+import { memoryKeychain } from "./keychain";
+import type { Keychain } from "./keychain";
+import { followServer, rereadAfter, tellAdvice } from "./server-release";
+import type { Advice, ServerFollow, ThisApp } from "./server-release";
 import { closeServers, startServer } from "./testing/local-server";
 
 const GENERIC = "Something went wrong. Try again.";
@@ -21,6 +23,8 @@ const unreadableAnswer = (): ProtocolError =>
 const unreadable = unreadableAnswer();
 
 const UPDATE_ON_IPHONE = "Update Lar on this iPhone. Its server runs a newer version.";
+
+const UPDATE_SERVER = "Update Lar on your server. It runs an older version.";
 
 /** A health report that names `release`, or none for null, and a value this app doesn't know. */
 const healthOf = (release: string | null): string =>
@@ -75,7 +79,7 @@ describe("the line for an answer the app can't read", () => {
     expect(describeUnreadable()).toBe(UPDATE_ON_IPHONE);
 
     await follow("0.10.0-rc.2", iPhone("0.10.0"));
-    expect(describeUnreadable()).toBe(GENERIC);
+    expect(describeUnreadable()).toBe(UPDATE_SERVER);
   });
 
   it("stays generic when the releases match, which means a bug", async () => {
@@ -84,10 +88,18 @@ describe("the line for an answer the app can't read", () => {
     expect(describeFailure(unreadable)).toBe(GENERIC);
   });
 
-  it("stays generic for a server older than the app", async () => {
+  it("asks to update the server when it runs an older release, within a minor release too", async () => {
     await follow("0.8.2", iPhone("0.9.0"));
+    expect(describeFailure(unreadable)).toBe(UPDATE_SERVER);
 
-    expect(describeFailure(unreadable)).toBe(GENERIC);
+    await follow("0.9.0", iPhone("0.9.1"));
+    expect(describeFailure(unreadable)).toBe(UPDATE_SERVER);
+  });
+
+  it("asks to update the app within a minor release too", async () => {
+    await follow("0.9.1", iPhone("0.9.0"));
+
+    expect(describeFailure(unreadable)).toBe(UPDATE_ON_IPHONE);
   });
 
   it("stays generic while either release is unknown", async () => {
@@ -235,14 +247,12 @@ describe("followServer", () => {
     expect(asks).toBe(2);
   });
 
-  it("stays generic against a release a screen read itself, whatever the app last read", async () => {
+  it("goes by a release a screen read itself, whatever the app last read", async () => {
     await follow("0.10.0", iPhone("0.9.0"));
 
     expect(describeUnreadable()).toBe(UPDATE_ON_IPHONE);
-
-    for (const rolledBack of ["0.9.0", "0.8.0"]) {
-      expect(describeUnreadable(Schema.decodeOption(Release)(rolledBack))).toBe(GENERIC);
-    }
+    expect(describeUnreadable(Schema.decodeOption(Release)("0.9.0"))).toBe(GENERIC);
+    expect(describeUnreadable(Schema.decodeOption(Release)("0.8.0"))).toBe(UPDATE_SERVER);
   });
 
   it("asks to update against a release a screen read itself, ahead of the one last read", async () => {
@@ -357,5 +367,137 @@ describe("followServer", () => {
     await slow;
 
     expect(describeUnreadable()).toBe(GENERIC);
+  });
+});
+
+describe("tellAdvice", () => {
+  const telling: Array<() => void> = [];
+
+  afterEach(() => {
+    for (const stop of telling.splice(0)) stop();
+  });
+
+  /** Tells into a list, as the apps' alerts do, until `stop`. */
+  const listen = (own: Keychain) => {
+    const told: Array<Advice> = [];
+
+    const stop = tellAdvice(own, (advice) => {
+      told.push(advice);
+    });
+
+    telling.push(stop);
+
+    return { told, stop };
+  };
+
+  it("tells to update the app when its server runs a newer minor release", async () => {
+    const { told } = listen(memoryKeychain());
+
+    await follow("0.12.0", iPhone("0.11.1"));
+
+    expect(told).toEqual([
+      {
+        update: "app",
+        title: "Update Lar on this iPhone",
+        line: "Your server runs Lar 0.12.0. This app is 0.11.1.",
+      },
+    ]);
+  });
+
+  it("names the iPad, and a newer major release", async () => {
+    const { told } = listen(memoryKeychain());
+
+    await follow("1.0.0", { version: "0.11.1", device: "iPad" });
+
+    expect(told.map(({ title }) => title)).toEqual(["Update Lar on this iPad"]);
+  });
+
+  it("tells to update the server when it runs an older minor release", async () => {
+    const { told } = listen(memoryKeychain());
+
+    await follow("0.10.2", iPhone("0.11.1"));
+
+    expect(told).toEqual([
+      {
+        update: "server",
+        title: "Update Lar on your server",
+        line: "It runs Lar 0.10.2. This app needs 0.11.",
+      },
+    ]);
+  });
+
+  it("tells nothing within a minor release or while a release is unknown", async () => {
+    const { told } = listen(memoryKeychain());
+
+    await follow("0.11.5", iPhone("0.11.1"));
+    await follow("0.11.0", iPhone("0.11.1"));
+    await follow("0.11.0", iPhone("0.11.0-rc.1"));
+    await follow(null, iPhone("0.11.1"));
+    await follow("0.12.0", iPhone(undefined));
+
+    expect(told).toEqual([]);
+  });
+
+  it("tells about advice the follow had before it listened", async () => {
+    await follow("0.12.0", iPhone("0.11.1"));
+
+    expect(listen(memoryKeychain()).told.map(({ update }) => update)).toEqual(["app"]);
+  });
+
+  it("tells once per pair of releases, across launches, and again when the server's changes", async () => {
+    const own = memoryKeychain();
+    let release = "0.12.0";
+    const mediaUrl = await startServer({ "/api/health": async () => healthOf(release) });
+
+    const open = async (): Promise<ServerFollow> => {
+      const followed = followServer(mediaUrl, iPhone("0.11.1"));
+
+      following.push(followed);
+      await followed.refresh();
+
+      return followed;
+    };
+
+    const first = listen(own);
+    const before = await open();
+
+    await before.refresh();
+    before.stop();
+    first.stop();
+
+    const second = listen(own);
+    const after = await open();
+
+    expect([first.told.length, second.told.length]).toEqual([1, 0]);
+
+    release = "0.13.0";
+    await after.refresh();
+
+    expect(second.told.map(({ line }) => line)).toEqual([
+      "Your server runs Lar 0.13.0. This app is 0.11.1.",
+    ]);
+  });
+
+  it("tells again for another server, and for an app on another release", async () => {
+    const { told } = listen(memoryKeychain());
+
+    await follow("0.12.0", iPhone("0.11.1"));
+    await follow("0.12.0", iPhone("0.11.1"));
+    await follow("0.12.0", iPhone("0.10.0"));
+
+    expect(told.map(({ line }) => line)).toEqual([
+      "Your server runs Lar 0.12.0. This app is 0.11.1.",
+      "Your server runs Lar 0.12.0. This app is 0.11.1.",
+      "Your server runs Lar 0.12.0. This app is 0.10.0.",
+    ]);
+  });
+
+  it("tells nothing once removed", async () => {
+    const { told, stop } = listen(memoryKeychain());
+
+    stop();
+    await follow("0.12.0", iPhone("0.11.1"));
+
+    expect(told).toEqual([]);
   });
 });

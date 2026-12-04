@@ -7,6 +7,7 @@ import { Config, Context, Effect, Layer, Option, Redacted, Result, Schema } from
 
 import { ConfigFileError, NotLoggedIn, UsageError } from "./cli-errors";
 import { readTextFile, writePrivateFile } from "./files";
+import { ServerReleaseRead } from "./server-release";
 
 /** A server URL the CLI can talk to. */
 const ServerUrl = Schema.String.check(
@@ -417,6 +418,7 @@ export interface Connection {
 /**
  * Connects to the target's core. `required` fails with `NotLoggedIn` unless a session is stored or
  * `LAR_CORE_API_KEY` signs one in; `optional` connects as is, for public commands.
+ * Once connected, it starts reading the server's release beside the command (`ServerReleaseRead`).
  */
 export const connect = Effect.fn("Config.connect")(function* (
   target: Target,
@@ -456,6 +458,10 @@ export const connect = Effect.fn("Config.connect")(function* (
       message: `Not signed in to the core at ${url}: run lar auth login`,
     });
   }
+
+  const releaseRead = yield* ServerReleaseRead;
+
+  yield* releaseRead.start(Effect.map(platform.core.server.info(), ({ version }) => version));
 
   const endedSession = (
     error: Unauthenticated,

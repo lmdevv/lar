@@ -2,7 +2,8 @@ import * as fc from "fast-check";
 import { Option, Order, Schema } from "effect";
 import { describe, expect, it } from "vitest";
 
-import { Release, ReleaseOrder } from "./release";
+import { minorOf, Release, ReleaseOrder, updateAfterUnreadable, updateFor } from "./release";
+import type { Update } from "./release";
 
 const parse = Schema.decodeUnknownOption(Release);
 
@@ -140,6 +141,73 @@ describe("ReleaseOrder", () => {
 
         fc.pre(dash !== -1);
         expect(ReleaseOrder(prerelease, Release.make(prerelease.slice(0, dash)))).toBe(-1);
+      }),
+    );
+  });
+});
+
+describe("minorOf", () => {
+  it("names a release's major and minor numbers, pre-release or not", () => {
+    expect(
+      ["0.11.4", "0.11.0-rc.1", "1.0.0", "10.20.30"].map((each) => minorOf(Release.make(each))),
+    ).toEqual(["0.11", "0.11", "1.0", "10.20"]);
+  });
+});
+
+/** The owner's table: an app and its server's releases, and the side to update. */
+const UPDATES: ReadonlyArray<readonly [string, string, Update]> = [
+  ["0.11.0", "0.11.5", "none"],
+  ["0.11.5", "0.11.0", "none"],
+  ["0.11.9", "0.12.0", "app"],
+  ["0.12.0", "0.11.9", "server"],
+  ["0.12.0-rc.1", "0.12.0", "none"],
+  ["0.12.0", "1.0.0", "app"],
+  ["1.0.0", "0.12.0", "server"],
+  ["0.9.0", "0.10.0", "app"],
+];
+
+describe("updateFor", () => {
+  it("keeps one minor release compatible and updates the older side otherwise", () => {
+    for (const [app, server, update] of UPDATES) {
+      expect([app, server, updateFor(Release.make(app), Release.make(server))]).toEqual([
+        app,
+        server,
+        update,
+      ]);
+    }
+  });
+
+  it("asks nothing within a minor release and updates the older side across them", () => {
+    fc.assert(
+      fc.property(release, release, (app, server) => {
+        const update = updateFor(app, server);
+
+        if (minorOf(app) === minorOf(server)) expect(update).toBe("none");
+        else expect(update).toBe(ReleaseOrder(server, app) > 0 ? "app" : "server");
+      }),
+    );
+  });
+});
+
+describe("updateAfterUnreadable", () => {
+  it("updates the older side even within a minor release, and nothing while they match", () => {
+    for (const [app, server, update] of [
+      ["0.11.0", "0.11.5", "app"],
+      ["0.11.5", "0.11.0", "server"],
+      ["0.12.0-rc.1", "0.12.0", "app"],
+      ["0.11.5", "0.11.5", "none"],
+    ] as const) {
+      expect([app, server, updateAfterUnreadable(Release.make(app), Release.make(server))]).toEqual(
+        [app, server, update],
+      );
+    }
+  });
+
+  it("agrees with updateFor across minor releases", () => {
+    fc.assert(
+      fc.property(release, release, (app, server) => {
+        fc.pre(minorOf(app) !== minorOf(server));
+        expect(updateAfterUnreadable(app, server)).toBe(updateFor(app, server));
       }),
     );
   });

@@ -1,3 +1,5 @@
+import { useFollowedRelease } from "@lar-media/mobile-core/server-release";
+import { Option } from "effect";
 import Constants from "expo-constants";
 import { router } from "expo-router";
 import { Info, Server, ShieldCheck } from "lucide-react-native";
@@ -13,6 +15,8 @@ import { useServer } from "@/session/connection";
 export default function About() {
   const server = useServer();
   const version = Constants.expoConfig?.version;
+  const release = useFollowedRelease();
+  const host = displayHost(server.mediaUrl);
 
   return (
     <Screen readable scroll header={<NavHeader title="About Lar Movies" fallback="/settings" />}>
@@ -29,9 +33,18 @@ export default function About() {
       <ListRow
         icon={Server}
         title="Connected Server"
-        detail={displayHost(server.mediaUrl)}
+        detail={Option.match(release.server, {
+          onNone: () => host,
+          onSome: (serverRelease) => `${host} · ${serverRelease}`,
+        })}
         onPress={() => router.push("/connected-server")}
       />
+      {/* Its own element, which VoiceOver reads; a pressable row's label is its title and detail. */}
+      {release.advice === null ? null : (
+        <Text variant="meta" tone="muted" className="-mt-3 pl-10">
+          {`${release.advice.title}.`}
+        </Text>
+      )}
       <ListRow
         icon={ShieldCheck}
         title="Privacy"

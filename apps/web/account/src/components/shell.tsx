@@ -1,5 +1,6 @@
 import { usePlatform, usePlatformQuery } from "@lar-media/sdk/react";
 import { Button } from "@lar-media/ui/components/button";
+import { ReleaseLine } from "@lar-media/ui/components/release-line";
 import { TopBar, TopBarLink } from "@lar-media/ui/components/top-bar";
 import { Link } from "@tanstack/react-router";
 import type { LinkProps } from "@tanstack/react-router";
@@ -207,20 +208,23 @@ export function SettingsFrame({ children }: { readonly children: ReactNode }) {
         <div className="relative mx-auto grid max-w-content content-start gap-y-8 pt-4 md:min-h-200 md:grid-cols-[12.5rem_minmax(0,1fr)] md:gap-x-16 md:pt-0 md:[&>:not(header,nav)]:col-start-2 md:[&>:not(header,nav)]:max-w-225">
           <nav
             aria-label="Settings"
-            className="scrollbar-none -mx-4 flex gap-0.5 overflow-x-auto px-4 md:absolute md:top-0 md:left-0 md:col-start-1 md:row-start-2 md:mx-0 md:w-50 md:flex-col md:gap-0 md:overflow-visible md:px-0"
+            className="flex min-w-0 flex-col md:absolute md:top-0 md:left-0 md:col-start-1 md:row-start-2 md:w-50"
           >
-            <NavGroup>You</NavGroup>
-            {YOU.map((entry) => (
-              <NavLink key={entry.to} entry={entry} />
-            ))}
-            {me.scopes.includes("admin") ? (
-              <>
-                <NavGroup>Admin</NavGroup>
-                {ADMIN.map((entry) => (
-                  <NavLink key={entry.to} entry={entry} />
-                ))}
-              </>
-            ) : null}
+            <div className="scrollbar-none -mx-4 flex gap-0.5 overflow-x-auto px-4 md:mx-0 md:flex-col md:gap-0 md:overflow-visible md:px-0">
+              <NavGroup>You</NavGroup>
+              {YOU.map((entry) => (
+                <NavLink key={entry.to} entry={entry} />
+              ))}
+              {me.scopes.includes("admin") ? (
+                <>
+                  <NavGroup>Admin</NavGroup>
+                  {ADMIN.map((entry) => (
+                    <NavLink key={entry.to} entry={entry} />
+                  ))}
+                </>
+              ) : null}
+            </div>
+            <ReleaseLine className="h-9 text-micro/3.5 max-md:px-2.5 md:mt-5" />
           </nav>
           {children}
         </div>
