@@ -547,9 +547,9 @@ artboards stays open (`docs/architecture.md`, "Open").
 ## The music iOS app as built (amended 2026-11-14)
 
 `p5-mobile-music` ported old music's iOS app (`legacy/music/apps/mobile`) to `apps/mobile-music`,
-the package `@lar/mobile-music`, over `@lar/mobile-core` and the platform SDK. It keeps old
-music's bundle identifier, `dev.lmdevv.lar.music`, and adds the Team ID and the two keychain groups
-the movies app lists: its own, `<Team ID>.dev.lmdevv.lar.music`, then the shared
+the package `@lar/mobile-music`, over `@lar/mobile-core` and the platform SDK. Its bundle
+identifier is `dev.lmdevv.lar.music` (ADR 0001), and it names the Team ID and lists the two
+keychain groups the movies app lists: its own, `<Team ID>.dev.lmdevv.lar.music`, then the shared
 `<Team ID>.dev.lmdevv.lar`.
 
 ### Signing in (D40, D48, D59, D64)

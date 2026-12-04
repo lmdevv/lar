@@ -65,3 +65,9 @@ the ones above in stages:
 - The workspace scope is `@lar/*`, and the root package is `lar`. The server keeps its folder,
   `apps/media`, which names its role.
 - The CLI binary is `lar`, published as `@lmdevv/lar` (ADR 0021).
+- Clients keep their names under `lar`. The browser holds the IndexedDB database `lar` and its
+  `lar.*` keys, and the iOS apps hold `lar.*` keychain keys and share the group `dev.lmdevv.lar`.
+  The iOS apps are `dev.lmdevv.lar.movies` and `dev.lmdevv.lar.music`, renamed before the App
+  Store fixes their ids, and their URL schemes stay `movies` and `music`. Nothing reads the old
+  names, so every client signs in once more, and the iOS apps install as new apps beside the old
+  ones.
