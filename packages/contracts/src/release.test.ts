@@ -2,7 +2,14 @@ import * as fc from "fast-check";
 import { Option, Order, Schema } from "effect";
 import { describe, expect, it } from "vitest";
 
-import { minorOf, Release, ReleaseOrder, updateAfterUnreadable, updateFor } from "./release";
+import {
+  minorOf,
+  Release,
+  ReleaseOrder,
+  releaseNotesUrl,
+  updateAfterUnreadable,
+  updateFor,
+} from "./release";
 import type { Update } from "./release";
 
 const parse = Schema.decodeUnknownOption(Release);
@@ -209,6 +216,14 @@ describe("updateAfterUnreadable", () => {
         fc.pre(minorOf(app) !== minorOf(server));
         expect(updateAfterUnreadable(app, server)).toBe(updateFor(app, server));
       }),
+    );
+  });
+});
+
+describe("releaseNotesUrl", () => {
+  it("names the release's tag, which is its version after a v", () => {
+    expect(releaseNotesUrl("0.12.0-rc.1")).toBe(
+      "https://github.com/lmdevv/lar/releases/tag/v0.12.0-rc.1",
     );
   });
 });

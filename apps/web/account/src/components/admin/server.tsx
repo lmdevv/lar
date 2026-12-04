@@ -11,8 +11,10 @@ import type { ReactNode } from "react";
 import { PageHeader } from "@/components/page-header";
 
 import { useNow } from "@lar-media/ui/lib/use-now";
+import { useActions } from "./action";
 import { Failed, formatTime } from "./parts";
-import type { ServerStatus } from "./types";
+import type { ServerStatus, UpdatesStatus } from "./types";
+import { UpdateCheckSwitch, UpdateNotice } from "./updates";
 
 /**
  * The media server reports itself every five minutes while nothing changes; two missed reports
@@ -58,7 +60,10 @@ const hostOf = (url: string): string => {
   }
 };
 
-/** Server: whether the media service runs, its GPU and what it was shown to do, its streams, and where. */
+/**
+ * Server: a newer Lar release when there is one, whether the media service runs, its GPU and what
+ * it was shown to do, its streams, where, and the switch for the daily update check.
+ */
 export function ServerScreen({
   mediaUrl,
   databaseUrl,
@@ -70,6 +75,8 @@ export function ServerScreen({
   const platform = usePlatform();
   const status = usePlatformQuery(platform.core.server.status, {});
   const info = usePlatformQuery(platform.core.server.info, {});
+  const updates = usePlatformQuery(platform.core.server.updates.status, {});
+  const actions = useActions<"updates">();
   const now = useNow(NOW_EVERY_MS);
 
   const state = Match.value(status).pipe(
@@ -88,6 +95,15 @@ export function ServerScreen({
     <ServerView
       state={state}
       databaseVersion={info.status === "success" ? info.data.version : null}
+      updates={updates.status === "success" ? updates.data : null}
+      savingUpdates={actions.running === "updates"}
+      onUpdates={(enabled) =>
+        void actions.run(
+          "updates",
+          () => platform.core.server.updates.configure({ enabled }),
+          enabled ? "Update checks are on" : "Update checks are off",
+        )
+      }
       mediaUrl={mediaUrl}
       databaseUrl={databaseUrl}
       now={now}
@@ -134,10 +150,16 @@ function ReportsSkeleton() {
   );
 }
 
-/** The server page for each {@link ServerState}. */
+/**
+ * The server page for each {@link ServerState}, opening with a newer release when the update
+ * check found one and ending with its switch.
+ */
 export function ServerView({
   state,
   databaseVersion,
+  updates,
+  savingUpdates,
+  onUpdates,
   mediaUrl,
   databaseUrl,
   now,
@@ -145,6 +167,10 @@ export function ServerView({
   readonly state: ServerState;
   /** The core's version, once known. */
   readonly databaseVersion: string | null;
+  /** The update check's switch and findings, once known. */
+  readonly updates: UpdatesStatus | null;
+  readonly savingUpdates: boolean;
+  readonly onUpdates: (enabled: boolean) => void;
   readonly mediaUrl: string;
   readonly databaseUrl: string;
   readonly now: number;
@@ -154,6 +180,7 @@ export function ServerView({
   return (
     <>
       <ServerHeader mediaUrl={mediaUrl} health={health} />
+      {updates === null ? null : <UpdateNotice status={updates} />}
       <ServerBody
         state={state}
         health={health}
@@ -162,6 +189,9 @@ export function ServerView({
         databaseUrl={databaseUrl}
         now={now}
       />
+      {updates === null ? null : (
+        <UpdateCheckSwitch status={updates} saving={savingUpdates} onChange={onUpdates} />
+      )}
     </>
   );
 }

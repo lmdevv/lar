@@ -13,6 +13,7 @@ import { describeFailure } from "@lar-media/ui/lib/failure";
 import { useAccountActions } from "@/session/account";
 import { nameOf, useMe } from "@/session/me";
 
+import { availableOf } from "./admin/updates";
 import { Cube, CubeField, TONES } from "./cube";
 import { LarWordmark } from "./lar-mark";
 import { PRODUCTS, ProductCube } from "./products";
@@ -160,6 +161,8 @@ interface NavEntry {
   readonly label: string;
 }
 
+const SERVER: NavEntry = { to: "/admin/server", label: "Server" };
+
 const YOU: ReadonlyArray<NavEntry> = [
   { to: "/settings", label: "Settings" },
   { to: "/devices", label: "Devices" },
@@ -174,20 +177,49 @@ const ADMIN: ReadonlyArray<NavEntry> = [
   { to: "/admin/jobs", label: "Jobs" },
   { to: "/admin/devices", label: "Devices" },
   { to: "/admin/guests", label: "Guests" },
-  { to: "/admin/server", label: "Server" },
+  SERVER,
   { to: "/admin/backups", label: "Backups" },
 ];
 
-function NavLink({ entry }: { readonly entry: NavEntry }) {
+function NavLink({
+  entry,
+  dot = null,
+}: {
+  readonly entry: NavEntry;
+  readonly dot?: string | null;
+}) {
   return (
     <Link
       to={entry.to}
       activeOptions={{ exact: true }}
-      className="flex h-9 shrink-0 items-center rounded-bar font-sans text-body/label font-medium whitespace-nowrap text-text-muted transition-colors hover:text-text max-md:px-2.5"
+      className="flex h-9 shrink-0 items-center gap-2 rounded-bar font-sans text-body/label font-medium whitespace-nowrap text-text-muted transition-colors hover:text-text max-md:px-2.5"
       activeProps={{ className: "font-semibold text-text", "aria-current": "page" }}
     >
       {entry.label}
+      {dot === null ? null : (
+        <span role="img" aria-label={dot} className="size-1.5 rounded-pill bg-accent" />
+      )}
     </Link>
+  );
+}
+
+/** The admin pages, with a dot on Server while the update check has found a newer release. */
+function AdminNav() {
+  const platform = usePlatform();
+  const updates = usePlatformQuery(platform.core.server.updates.status, {});
+  const update = updates.status === "success" && availableOf(updates.data) !== null;
+
+  return (
+    <>
+      <NavGroup>Admin</NavGroup>
+      {ADMIN.map((entry) => (
+        <NavLink
+          key={entry.to}
+          entry={entry}
+          dot={entry === SERVER && update ? "Update available" : null}
+        />
+      ))}
+    </>
   );
 }
 
@@ -215,14 +247,7 @@ export function SettingsFrame({ children }: { readonly children: ReactNode }) {
               {YOU.map((entry) => (
                 <NavLink key={entry.to} entry={entry} />
               ))}
-              {me.scopes.includes("admin") ? (
-                <>
-                  <NavGroup>Admin</NavGroup>
-                  {ADMIN.map((entry) => (
-                    <NavLink key={entry.to} entry={entry} />
-                  ))}
-                </>
-              ) : null}
+              {me.scopes.includes("admin") ? <AdminNav /> : null}
             </div>
             <ReleaseLine className="h-9 text-micro/3.5 max-md:px-2.5 md:mt-5" />
           </nav>

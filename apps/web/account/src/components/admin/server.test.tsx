@@ -1,9 +1,10 @@
+import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
 import { ServerView } from "./server";
 import type { ServerState } from "./server";
 import { noop, textOf } from "./testing";
-import type { ServerStatus } from "./types";
+import type { ServerStatus, UpdatesStatus } from "./types";
 
 const NOW = Date.UTC(2026, 10, 10, 12);
 
@@ -59,15 +60,37 @@ const reported: NonNullable<ServerStatus> = {
   transcoding,
 };
 
-const server = (state: ServerState, databaseVersion: string | null = "0.2.0") => (
+const server = (
+  state: ServerState,
+  databaseVersion: string | null = "0.2.0",
+  updates: UpdatesStatus | null = null,
+) => (
   <ServerView
     state={state}
     databaseVersion={databaseVersion}
+    updates={updates}
+    savingUpdates={false}
+    onUpdates={noop}
     mediaUrl="https://media.example.com"
     databaseUrl="https://media.example.com/convex"
     now={NOW}
   />
 );
+
+/** A server whose update check found 0.12.0 for an install of `install`. */
+const found = (install: "docker" | "nixos" | "other"): UpdatesStatus => ({
+  enabled: true,
+  server: { allowed: true, install, available: "0.12.0", checkedAt: NOW },
+});
+
+/** A server whose update check found nothing newer. */
+const checking = (enabled: boolean, allowed: boolean): UpdatesStatus => ({
+  enabled,
+  server: { allowed, install: "docker", available: null, checkedAt: null },
+});
+
+const markup = (updates: UpdatesStatus) =>
+  renderToStaticMarkup(server({ kind: "ready", status: reported }, "0.2.0", updates));
 
 describe("ServerView", () => {
   it("shows a running server's GPU, its capabilities, its streams, and its addresses", () => {
@@ -148,6 +171,39 @@ describe("ServerView", () => {
     expect(text).toContain("media service has not reported");
     expect(text).toContain("Media service https://media.example.com Running since —");
     expect(text).toContain("Database https://media.example.com/convex");
+  });
+
+  it("opens with a newer release, its notes, and the command that updates this install", () => {
+    const docker = server({ kind: "ready", status: reported }, "0.2.0", found("docker"));
+
+    expect(textOf(docker)).toContain(
+      "media service running Lar 0.12.0 is available Release notes docker compose pull && docker compose up -d Copy Hardware transcoding",
+    );
+    expect(renderToStaticMarkup(docker)).toContain(
+      'href="https://github.com/lmdevv/lar/releases/tag/v0.12.0" target="_blank"',
+    );
+    expect(textOf(server({ kind: "ready", status: reported }, "0.2.0", found("nixos")))).toContain(
+      "Release notes nix flake update lar && sudo nixos-rebuild switch Copy",
+    );
+    expect(textOf(server({ kind: "ready", status: reported }, "0.2.0", found("other")))).toContain(
+      "Lar 0.12.0 is available Release notes Hardware transcoding",
+    );
+  });
+
+  it("ends with the update check's switch, held off while the server's settings turn it off", () => {
+    expect(
+      textOf(server({ kind: "ready", status: reported }, "0.2.0", checking(true, true))),
+    ).toMatch(/Database .* Check for updates $/u);
+    expect(markup(checking(true, true))).toContain('aria-checked="true"');
+    expect(markup(checking(false, true))).toContain('aria-checked="false"');
+    expect(markup(checking(true, true))).not.toContain('aria-disabled="true"');
+
+    const held = server({ kind: "ready", status: reported }, "0.2.0", checking(true, false));
+
+    expect(textOf(held)).toContain("Check for updates Off in this server's settings");
+    expect(renderToStaticMarkup(held)).toContain('aria-checked="false"');
+    expect(renderToStaticMarkup(held)).toContain('aria-disabled="true"');
+    expect(textOf(held)).not.toContain("is available");
   });
 
   it("shows a failure with Try again", () => {

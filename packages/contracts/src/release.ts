@@ -101,3 +101,14 @@ export const Install = Schema.Literals(["docker", "nixos", "other"]);
 
 /** How Lar was installed. */
 export type Install = typeof Install.Type;
+
+/** The command that updates each kind of install to the newest release; none for `other`. */
+export const UPDATE_COMMANDS = {
+  docker: "docker compose pull && docker compose up -d",
+  nixos: "nix flake update lar && sudo nixos-rebuild switch",
+  other: null,
+} as const satisfies { readonly [Kind in Install]: string | null };
+
+/** The page of `release` on GitHub, with its notes. */
+export const releaseNotesUrl = (release: string): string =>
+  `https://github.com/lmdevv/lar/releases/tag/v${release}`;
