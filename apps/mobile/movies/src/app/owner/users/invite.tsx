@@ -17,6 +17,7 @@ import { OwnerScreen, SectionHeading } from "@/components/owner/parts";
 import { useTask } from "@/components/owner/use-task";
 import { Button } from "@/components/ui/button";
 import { ListRow } from "@/components/ui/list-row";
+import { ScanCode } from "@/components/ui/scan-code";
 import { Text } from "@/components/ui/text";
 import { useServer } from "@/session/connection";
 
@@ -28,6 +29,7 @@ const ROLES: ReadonlyArray<{ readonly role: AssignableRole; readonly icon: Lucid
 function InviteReady({ made }: { readonly made: MadeInvite }) {
   return (
     <>
+      <ScanCode value={made.link} label="QR code for the invite link" />
       <Text variant="label" tone="muted">
         Invite Link
       </Text>

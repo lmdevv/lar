@@ -6,7 +6,7 @@
   2026-11-11 with the movies iOS app as built (D12, D48, D51, D56, D59, D62, D64),
   2026-11-14 with the music client on the web as built (D36, D38, D52, D57, D62, D63),
   2026-11-14 with the music iOS app as built (D36, D40, D48, D59, D62, D64), and 2026-12-04 with
-  onboarding by QR code on the web (D52). `legacy/music`,
+  onboarding by QR code on the web (D52) and in the movies iOS app. `legacy/music`,
   whose files it cites, was deleted 2026-11-15; read them at `bd7462a7`.
 - Decisions: D12, D36, D38, D39, D40, D48, D51, D52, D56, D57, D59, D62, D63, D64
 
@@ -408,6 +408,33 @@ Every sign-in goes to the media server's sign-in boundary, `signInUrlFor` the se
   phone's other apps, and the next person's password sign-in replaces it (D64). Switching person
   is signing out, then signing in (D12, D52). A kid signs in as their own user, and the core
   applies their restrictions.
+
+### QR codes (amended 2026-12-04)
+
+A phone joins, signs in, or connects by scanning a QR code another screen shows. Every code is a
+link the app already opens: an invite (`<server>/invite#<code>`, join or sign-in, ADR 0003), a
+device's approval link (`<server>/device?code=<code>`), or a server's address.
+
+- **One scanner.** Scan QR Code opens from Welcome, Sign In, and Approve a Device.
+  `@lar-media/mobile-core/scanned-code` reads a code as an invite (by the app's own parser), then
+  a device's code, then an `http` or `https` address. An invite opens the way its deep link does.
+  A device's code opens its approval for a session holding `account`, on the server the link
+  names. An address connects. Anything else gets a line saying why.
+- **Another server.** An invite or address for a server other than the connected one asks to
+  switch, finds the server first, so one that doesn't answer leaves the app where it was, then
+  connects there, forgetting this app's session on the old server as Change Server does.
+- **Switching person.** An invite opened while someone is signed in is looked up, and the person
+  is asked: "Sign In as alice?" for a sign-in invite, "Join as Someone New?" for a join invite.
+  Agreeing signs them out, with their downloads, and a sign-in invite then signs in at once. A
+  sign-in invite for the person signed in says so. Switching still signs out before it signs in,
+  and the new person's sign-in replaces the phone's grant (D64).
+- **Codes it shows.** A new invite shows its QR code beside Share. An admin's page for another
+  admin or member offers a Sign-In QR Code from `core.accounts.invites.createSignIn`, which the
+  core allows as it allows a reset link, so never for the admin themselves or the owner. You >
+  Add a Device makes one for yourself; the core refuses it to a session holding fewer scopes than
+  the role allows, and the app then says to sign in with the password. The owner's Server page
+  shows the server's address, and Sign In with a Code shows its approval link. Each code is
+  `@lar-media/mobile-core/qr-code`, drawn black on white so a camera reads it in either theme.
 
 ### What moved where
 

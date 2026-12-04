@@ -1,7 +1,7 @@
 /**
  * The users and invites screens every Lar iOS app has, as data: who is in the household, what
- * each role reads as, who may change whose role, what a person reaches in each library, and the
- * invite link an admin shares. Each app draws these in its own look; `use-accounts.ts` follows the
+ * each role reads as, who may change whose role or get a sign-in invite, what a person reaches in
+ * each library, and the invite link an admin shares. Each app draws these in its own look; `use-accounts.ts` follows the
  * core's accounts commands for them.
  */
 import type { PlatformSdk } from "@lar-media/sdk/promise";
@@ -56,6 +56,14 @@ const isAssignable = (role: Role): role is AssignableRole =>
  */
 export const canChangeRole = (user: HouseholdUser, selfId: UserId): boolean =>
   user.userId !== selfId && isAssignable(user.role);
+
+/**
+ * Whether the admin signed in as `selfId` may make a sign-in invite for `user`: as for a reset link
+ * (`resetPassword` in the core's policy, ADR 0003), never for themselves here, where their own is
+ * Add a Device, and never for the owner, whom only the owner signs in.
+ */
+export const canMakeSignInFor = (user: HouseholdUser, selfId: UserId): boolean =>
+  user.userId !== selfId && user.role !== "owner";
 
 /** How many days a new invite works. */
 export const INVITE_DAYS = 7;

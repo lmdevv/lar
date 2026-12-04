@@ -3,6 +3,7 @@ import {
   ROLE_LABELS,
   accessLabel,
   canChangeRole,
+  canMakeSignInFor,
   isChangeable,
   libraryAccess,
   personSave,
@@ -26,7 +27,7 @@ import {
 } from "@lar-media/mobile-core/use-accounts";
 import type { Memberships } from "@lar-media/mobile-core/use-accounts";
 import { router, useLocalSearchParams } from "expo-router";
-import { Folder, User as UserIcon } from "lucide-react-native";
+import { Folder, QrCode, User as UserIcon } from "lucide-react-native";
 import { useState } from "react";
 
 import { confirmOverwrite } from "@/components/owner/confirm-overwrite";
@@ -170,6 +171,18 @@ function Person({
         detail={ROLE_LABELS[shownRole]}
         onPress={roleChangeable ? chooseRole : undefined}
       />
+      {canMakeSignInFor(user, me.userId) ? (
+        <ListRow
+          icon={QrCode}
+          title="Sign-In QR Code"
+          onPress={() =>
+            router.push({
+              pathname: "/owner/users/[userId]/sign-in-qr",
+              params: { userId: user.userId },
+            })
+          }
+        />
+      ) : null}
       {libraries.length === 0 ? null : <SectionHeading>Library Access</SectionHeading>}
       {rows.map((row) => {
         const { libraryId } = row.library;

@@ -8,9 +8,11 @@ import { Button } from "@/components/ui/button";
 import { CalmState } from "@/components/ui/calm-state";
 import { ListRow } from "@/components/ui/list-row";
 import { NavHeader } from "@/components/ui/nav-header";
+import { ScanCode } from "@/components/ui/scan-code";
 import { Screen } from "@/components/ui/screen";
 import { Text } from "@/components/ui/text";
 import { approvalAddress, codeGroups, expiresInLine, spokenCode } from "@/lib/device-code";
+import { useSecondClock } from "@/lib/use-second-clock";
 import { useServer } from "@/session/connection";
 import { useSignIn } from "@/session/sign-in";
 
@@ -24,19 +26,6 @@ type Attempt =
     }
   | { readonly kind: "expired" }
   | { readonly kind: "failed"; readonly message: string };
-
-const useSecondClock = (active: boolean): number => {
-  const [now, setNow] = useState(Date.now);
-
-  useEffect(() => {
-    if (!active) return undefined;
-    const timer = setInterval(() => setNow(Date.now()), 1000);
-
-    return () => clearInterval(timer);
-  }, [active]);
-
-  return now;
-};
 
 /** Where a signed-in person approves a code: the account client's device page on the server. */
 const DEVICE_PATH = "/device";
@@ -130,13 +119,16 @@ function DeviceSignIn({ again }: { readonly again: () => void }) {
   }
 
   return (
-    <Screen readable header={<NavHeader title="Sign In with a Code" />}>
+    <Screen readable scroll header={<NavHeader title="Sign In with a Code" />}>
       <View className="gap-4 px-5 py-4 regular:px-0">
-        <View className="h-12" />
-        <Text variant="subheading">Enter this code on a signed-in device.</Text>
-        <View className="h-4" />
+        <View className="h-6" />
+        <Text variant="subheading">Scan or enter this code on a signed-in device.</Text>
         {attempt.kind === "waiting" ? (
           <>
+            <ScanCode
+              value={attempt.verificationUrl}
+              label={`QR code for code ${spokenCode(attempt.userCode)}`}
+            />
             <CodeBoxes userCode={attempt.userCode} />
             <Text variant="secondary" tone="muted">
               {expiresInLine(attempt.expiresAt, now)}

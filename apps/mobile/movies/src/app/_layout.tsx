@@ -114,6 +114,17 @@ function RootStack({ phase }: { readonly phase: SessionPhase["kind"] | "offline"
         <Stack.Screen name="sign-in" />
         <Stack.Screen name="sign-in-code" />
       </Stack.Protected>
+      {/* A route whose guard fails goes to the open route with the shortest name, so the scanner's
+          name stays longer than welcome's and sign-in's, where those phases open. */}
+      <Stack.Protected
+        guard={
+          phase === "disconnected" ||
+          phase === "ready" ||
+          (phase === "signedOut" && invite.code === null)
+        }
+      >
+        <Stack.Screen name="scan-qr-code" />
+      </Stack.Protected>
       <Stack.Protected guard={phase === "createOwner"}>
         <Stack.Screen name="create-owner" options={{ animation: "fade" }} />
       </Stack.Protected>
@@ -146,8 +157,8 @@ function RootStack({ phase }: { readonly phase: SessionPhase["kind"] | "offline"
         <Stack.Screen name="api-keys/revoke" options={sheet} />
         <Stack.Screen name="api-keys/end-all" options={sheet} />
         <Stack.Screen name="devices/sign-out" options={sheet} />
+        <Stack.Screen name="add-device" />
         <Stack.Screen name="approve-device/index" />
-        <Stack.Screen name="approve-device/scan" />
         <Stack.Screen name="approve-device/[userCode]" />
         <Stack.Screen name="collections" />
         <Stack.Screen name="collection/[collectionId]" />

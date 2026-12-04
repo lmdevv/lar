@@ -35,7 +35,7 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "Lar Movies scans the code another device shows to sign it in.",
+          "cameraPermission": "Lar Movies scans QR codes to connect to a server, sign in, and approve devices.",
           "microphonePermission": false,
           "recordAudioAndroid": false
         }

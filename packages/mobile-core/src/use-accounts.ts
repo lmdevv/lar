@@ -1,7 +1,7 @@
 /**
  * The users and invites screens' state on the core's accounts commands, for every Lar iOS app:
- * the household, the invites that still work, making and revoking an invite, a person's role, and
- * what they reach in each library. Each app draws them in its own look over `accounts.ts`.
+ * the household, the invites that still work, making and revoking an invite, a sign-in invite,
+ * a person's role, and what they reach in each library. Each app draws them in its own look over `accounts.ts`.
  */
 import { usePlatform } from "@lar-media/sdk/react";
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
@@ -53,6 +53,28 @@ export const useMakeInvite = (
   return useCallback(
     async (role) => {
       const made = await create({ role, expiresInDays: INVITE_DAYS });
+
+      return { link: inviteLink(accountUrl, made.code), expiresAt: made.expiresAt };
+    },
+    [create, accountUrl],
+  );
+};
+
+/**
+ * Makes a sign-in invite for a person, which signs them in once within 15 minutes: yourself, or
+ * someone `canMakeSignInFor` allows. The core refuses one for yourself with `Forbidden` from a
+ * session that holds fewer scopes than your role allows, such as a device sign-in approved with
+ * fewer. The link puts the code after `#` on the account client at `accountUrl`.
+ */
+export const useMakeSignInInvite = (
+  accountUrl: string,
+): ((userId: UserId) => Promise<MadeInvite>) => {
+  const platform = usePlatform();
+  const create = platform.core.accounts.invites.createSignIn;
+
+  return useCallback(
+    async (userId) => {
+      const made = await create({ userId });
 
       return { link: inviteLink(accountUrl, made.code), expiresAt: made.expiresAt };
     },

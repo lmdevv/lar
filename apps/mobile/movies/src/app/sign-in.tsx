@@ -1,11 +1,12 @@
 import { describeFailure, isFailure } from "@lar-media/mobile-core/failure";
 import { router } from "expo-router";
-import { Server } from "lucide-react-native";
+import { ScanQrCode, Server } from "lucide-react-native";
 import { useRef, useState } from "react";
 import type { ComponentRef } from "react";
 import type { TextInput } from "react-native";
 
 import { Button } from "@/components/ui/button";
+import { IconButton } from "@/components/ui/icon-button";
 import { ListRow } from "@/components/ui/list-row";
 import { NavHeader } from "@/components/ui/nav-header";
 import { Screen } from "@/components/ui/screen";
@@ -53,7 +54,19 @@ export default function SignIn() {
     <Screen
       readable
       scroll
-      header={<NavHeader title="Sign In" onBack={disconnect} />}
+      header={
+        <NavHeader
+          title="Sign In"
+          onBack={disconnect}
+          trailing={
+            <IconButton
+              icon={ScanQrCode}
+              label="Scan QR Code"
+              onPress={() => router.push("/scan-qr-code")}
+            />
+          }
+        />
+      }
       contentClassName="regular:justify-center regular:pb-24"
     >
       <ListRow

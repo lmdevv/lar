@@ -6,6 +6,7 @@ import {
   toggledGrant,
   accountUrlOf,
   canChangeRole,
+  canMakeSignInFor,
   expiryLine,
   inviteLink,
   isChangeable,
@@ -56,6 +57,15 @@ describe("canChangeRole", () => {
     expect(canChangeRole(mateo, lucia.userId)).toBe(true);
     expect(canChangeRole(mateo, mateo.userId)).toBe(false);
     expect(canChangeRole(lucia, mateo.userId)).toBe(false);
+  });
+});
+
+describe("canMakeSignInFor", () => {
+  it("lets an admin sign in other admins and members, never themselves or the owner", () => {
+    expect(canMakeSignInFor(aiko, mateo.userId)).toBe(true);
+    expect(canMakeSignInFor(mateo, lucia.userId)).toBe(true);
+    expect(canMakeSignInFor(mateo, mateo.userId)).toBe(false);
+    expect(canMakeSignInFor(lucia, mateo.userId)).toBe(false);
   });
 });
 

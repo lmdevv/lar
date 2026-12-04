@@ -1,4 +1,5 @@
 import { router } from "expo-router";
+import { ScanQrCode } from "lucide-react-native";
 import { View } from "react-native";
 
 import welcomeArt from "../../assets/images/welcome.jpg";
@@ -33,10 +34,12 @@ export default function Welcome() {
       <View className="h-4" />
       <Button label="Connect to Server" onPress={() => router.push("/connect")} />
       <Button
-        label="Open an Invite"
+        label="Scan QR Code"
         variant="secondary"
-        onPress={() => router.push("/open-invite")}
+        icon={ScanQrCode}
+        onPress={() => router.push("/scan-qr-code")}
       />
+      <Button label="Open an Invite" variant="plain" onPress={() => router.push("/open-invite")} />
     </Screen>
   );
 }

@@ -19,7 +19,8 @@ built", lists what each keychain holds and when the app asks for the password ag
 
 Invites open from a pasted account client link (`<server>/invite#<code>`) on Open an Invite, or
 from the app's own link `movies://invite?server=<server>&code=<code>`, which connects to that
-server first. A shared title opens the movies web client at `<server>/movies/title/<id>`.
+server first. Scan QR Code reads an invite, a device's sign-in code, or a server's address, and
+the app shows each of those as a QR code for another phone to scan. A shared title opens the movies web client at `<server>/movies/title/<id>`.
 
 The owner screens (libraries, users, import, backups) read and change the core through
 `@lar-media/sdk/react`.

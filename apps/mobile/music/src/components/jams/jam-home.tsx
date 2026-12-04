@@ -1,4 +1,5 @@
 import { describeFailure } from "@lar-media/mobile-core/failure";
+import { QrCode } from "@lar-media/mobile-core/qr-code";
 import { MUSIC, hostName, shownName, useMusicSession } from "@lar-media/player/session-react";
 import type { JoinedSession } from "@lar-media/player/session-react";
 import { usePlatform } from "@lar-media/sdk/react";
@@ -19,9 +20,8 @@ import { SectionHeader } from "@/components/ui/section-header";
 import { Text } from "@/components/ui/text";
 import { endedLine, jamWebUrl, nameList } from "@/lib/jam";
 import { useNowPlaying } from "@/player";
+import { useThemeColor } from "@/lib/theme-color";
 import { useServer } from "@/session/connection";
-
-import { QrCode } from "./qr-code";
 
 export const jamNavGlyph = (
   <View className="size-hit-target items-center justify-center">
@@ -131,6 +131,8 @@ function HostJam({ jam }: { readonly jam: JoinedSession }) {
   const leave = useLeave();
   const { pending, failure, run } = useRunning();
   const [copied, setCopied] = useState(false);
+  const ink = useThemeColor("--color-text");
+  const paper = useThemeColor("--color-bg");
   const link = jamWebUrl(mediaUrl, jam.link);
   const guests = jam.members.filter((member) => member.role === "guest");
   const waiting = jam.pending ?? [];
@@ -150,7 +152,7 @@ function HostJam({ jam }: { readonly jam: JoinedSession }) {
       }
     >
       <View className="items-center py-6">
-        <QrCode value={link} label="QR code for the Jam link" />
+        <QrCode value={link} label="QR code for the Jam link" size={192} ink={ink} paper={paper} />
       </View>
       <View className="flex-row gap-3">
         <Button

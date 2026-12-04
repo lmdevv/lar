@@ -13,7 +13,7 @@ import { ListRow } from "@/components/ui/list-row";
 import { NavHeader } from "@/components/ui/nav-header";
 import { Screen } from "@/components/ui/screen";
 import { Text } from "@/components/ui/text";
-import { formatUserCode } from "@/lib/device-code";
+import { formatUserCode } from "@lar-media/mobile-core/scanned-code";
 import { useMe } from "@/session/me";
 
 /** The device waiting on a code: the code, and the name `core.auth.deviceCodes.lookup` shows. */
