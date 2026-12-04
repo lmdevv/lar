@@ -182,6 +182,22 @@ and `up` again. `doctor` fails when the checkout has moved on since the build. C
 the paths `.dockerignore` leaves out (`.agents`, `.claude`, `docs`, `nix`) don't count, since the
 image doesn't hold them.
 
+### Upgrade
+
+`$S upgrade [--side S] --image IMG` updates a running side to another image, as an owner updates
+Lar: Compose recreates the side's one container from IMG on the same volumes and port, then
+`upgrade` waits until `/api/health` reports the backend connected. People, libraries, and CLI
+sessions stay, and the browser host keeps each page open on the build it loaded, so this is how
+to check what an open tab does across an update. A side that doesn't come back stays as it is,
+for `logs`, then `down`.
+
+- **Images.** Build each with plain `docker build -f deploy/image/Dockerfile -t <name> .` from
+  the checkout it should hold, without the `media.verify.run` label: `down` deletes every image
+  with that label, under every tag. Start with `up --image <first>`, and remove both images
+  yourself when you're done.
+- **Another release.** In a second worktree, `scripts/set-release.sh 0.99.0` stamps every
+  manifest with that version, so the image built there reports it.
+
 ### Demo data
 
 Every side starts from the same data, so evidence from any machine looks alike and shows nothing

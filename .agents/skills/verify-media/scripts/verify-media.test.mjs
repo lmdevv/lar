@@ -819,6 +819,99 @@ esac
   });
 });
 
+// A Docker that holds media:old and media:new and records each call, and for `compose up` the image
+// and port its settings name.
+const upgradeDocker = `#!/usr/bin/env bash
+set -euo pipefail
+echo "$*" >> "$FAKE_DOCKER_DIR/calls"
+case "$*" in
+  "image inspect -f {{.Id}} "*) echo "sha256:id-of-\${*: -1}" ;;
+  "image inspect media:old" | "image inspect media:new") ;;
+  "image inspect "* | "pull "*) exit 1 ;;
+  compose*" up "*)
+    env_file="$(sed -n 's/.*--env-file \\([^ ]*\\).*/\\1/p' <<<"$*")"
+    sed -n 's/^MEDIA_\\(IMAGE\\|PORT\\)=.*/up &/p' "$env_file" >> "$FAKE_DOCKER_DIR/calls" ;;
+esac
+`;
+
+describe("upgrade", () => {
+  const dir = join(scratch, "upgrade-bin");
+  const run = `upgrade-${process.pid}`;
+  const env = {
+    ...process.env,
+    PATH: `${dir}:${process.env.PATH}`,
+    TMPDIR: join(scratch, "upgrade-tmp"),
+    MEDIA_VERIFY_RUN: run,
+    MEDIA_VERIFY_HEALTH_SECONDS: "10",
+    FAKE_DOCKER_DIR: dir,
+  };
+
+  before(() => {
+    mkdirSync(env.TMPDIR, { recursive: true });
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, "docker"), upgradeDocker, { mode: 0o755 });
+  });
+
+  // A running after side on media:old, built from the checkout, whose stack answers healthy on its
+  // port, then `body`.
+  const onRunningSide = (body) => {
+    rmSync(join(dir, "calls"), { force: true });
+    const result = spawnSync(
+      "bash",
+      [
+        "-c",
+        `source "$1"; take_side --side after; rm -rf "$state"; mkdir -p "$state/deploy/compose"
+        : > "$state/deploy/compose/.env.example"
+        port="$(free_port)"; write_state port "$port"; echo "port $port"
+        write_state image media:old; write_state built 1
+        printf 'MEDIA_IMAGE=media:old\\nMEDIA_PORT=%s\\nTZ=UTC\\n' "$port" > "$state/compose.env"
+        node -e 'require("node:http").createServer((_, response) => response.end(JSON.stringify({ backend: "connected" })))
+          .listen(Number(process.argv[1]), "127.0.0.1")' "$port" >/dev/null 2>&1 &
+        trap "kill $! 2>/dev/null" EXIT
+        for _ in $(seq 100); do healthy && break; sleep 0.1; done
+        ${body}`,
+        "upgrade-test",
+        helper,
+      ],
+      { encoding: "utf8", env, timeout: 60_000 },
+    );
+    const calls = existsSync(join(dir, "calls")) ? execFileSync("cat", [join(dir, "calls")], { encoding: "utf8" }) : "";
+    return { ...result, port: /^port (\d+)$/m.exec(result.stdout)?.[1], calls };
+  };
+
+  test("recreates the side's one container from another image on the same project, volumes, and port", () => {
+    const result = onRunningSide(
+      `cmd_upgrade --side after --image media:new
+      echo "state $(read_state image) $(read_state image_id) built=$(read_state built)"; cat "$state/compose.env"`,
+    );
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, new RegExp(`^after: media:new at http://localhost:${result.port}$`, "m"));
+    assert.match(result.calls, new RegExp(`^compose -p media-verify-${run}-after .* up -d `, "m"));
+    assert.match(result.calls, /^up MEDIA_IMAGE=media:new$/m);
+    assert.match(result.calls, new RegExp(`^up MEDIA_PORT=${result.port}$`, "m"));
+    assert.doesNotMatch(result.calls, /\bdown\b|volume/, "the side keeps its volumes");
+    assert.match(result.stdout, /^state media:new sha256:id-of-media:new built=0$/m);
+    assert.match(result.stdout, /^TZ=UTC$/m, "the side's other settings stay");
+  });
+
+  test("refuses without an image or with one Docker can't find, and leaves the side as it was", () => {
+    const missing = onRunningSide("cmd_upgrade --side after");
+    assert.equal(missing.status, 1);
+    assert.match(missing.stderr, /upgrade needs --image IMG/);
+    const gone = onRunningSide('trap "kill $! 2>/dev/null; cat \\"$state/compose.env\\"" EXIT; cmd_upgrade --side after --image media:gone');
+    assert.equal(gone.status, 1);
+    assert.match(gone.stderr, /could not find or pull media:gone/);
+    assert.match(gone.stdout, /^MEDIA_IMAGE=media:old$/m);
+    assert.doesNotMatch(gone.calls, /^compose /m, "no container changed");
+  });
+
+  test("refuses a side that isn't up", () => {
+    const result = spawnSync(helper, ["upgrade", "--side", "before", "--image", "media:new"], { encoding: "utf8", env });
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /no before side in run upgrade-\d+; run `up --side before`/);
+  });
+});
+
 describe("the core seed", () => {
   const record = (message, jobId) =>
     `media-1  | ${JSON.stringify({ message, level: "INFO", annotations: { jobId, kind: "movies.trickplay" } })}`;
