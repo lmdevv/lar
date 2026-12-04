@@ -119,6 +119,7 @@ evaluated="$(
               publicUrl = \"http://127.0.0.1:$media_port\";
               hardwareAcceleration = \"$acceleration\";
               tmdb.enable = false;
+              updateCheck.enable = false;
             };
           }
         ];
@@ -254,6 +255,7 @@ rm -rf "$secrets"
 sudo systemd-analyze security "$unit" --no-pager | tail -1
 
 LAR_PACKAGED_STACK=1 \
+  LAR_PACKAGED_INSTALL=nixos \
   LAR_PACKAGED_CONVEX_URL="$media_url/convex" \
   LAR_PACKAGED_SERVER_URL="$media_url" \
   LAR_PACKAGED_LIBRARY="$base/library" \

@@ -902,6 +902,15 @@ in
       '';
     };
 
+    updateCheck.enable = lib.mkOption {
+      type = lib.types.bool;
+      default = true;
+      description = ''
+        Ask GitHub once a day whether a newer Lar release is out, which admins then see with the
+        command that updates this install. Admins can also turn it off.
+      '';
+    };
+
     tmdbApiKeyFile = lib.mkOption {
       type = lib.types.nullOr lib.types.path;
       default = null;
@@ -1211,6 +1220,8 @@ in
         MIN_FREE_TRANSCODE_MB = toString cfg.minFreeTranscodeMb;
         LIBRARY_RECONCILE_MINUTES = toString cfg.libraryReconcileMinutes;
         TMDB = if cfg.tmdb.enable then "on" else "off";
+        LAR_UPDATE_CHECK = if cfg.updateCheck.enable then "true" else "false";
+        LAR_INSTALL = "nixos";
         TRICKPLAY = if cfg.trickplay.enable then "on" else "off";
         TRICKPLAY_INTERVAL_SECONDS = toString cfg.trickplay.intervalSeconds;
         TRICKPLAY_CONCURRENCY = toString cfg.trickplay.concurrency;
