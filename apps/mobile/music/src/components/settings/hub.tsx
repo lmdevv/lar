@@ -3,7 +3,17 @@ import { useFollowedRelease } from "@lar-media/mobile-core/server-release";
 import { Option } from "effect";
 import Constants from "expo-constants";
 import { router } from "expo-router";
-import { CircleArrowDown, Info, Key, Monitor, Music, Settings, Users } from "lucide-react-native";
+import {
+  CircleArrowDown,
+  Info,
+  Key,
+  Monitor,
+  MonitorSmartphone,
+  Music,
+  QrCode,
+  Settings,
+  Users,
+} from "lucide-react-native";
 import { View } from "react-native";
 
 import { Page } from "@/components/ui/page";
@@ -64,6 +74,24 @@ export function SettingsHub() {
             trailing={<RowChevron />}
             onPress={() => router.push("/devices")}
           />
+          {can(me, "devices") ? (
+            <Row
+              leading={{ kind: "icon", icon: MonitorSmartphone, tone: "muted" }}
+              title="Approve a device"
+              subtitle="Sign in with the code it shows"
+              trailing={<RowChevron />}
+              onPress={() => router.push("/approve-device")}
+            />
+          ) : null}
+          {can(me, "devices") ? (
+            <Row
+              leading={{ kind: "icon", icon: QrCode, tone: "muted" }}
+              title="Add a device"
+              subtitle="Sign in another device as you"
+              trailing={<RowChevron />}
+              onPress={() => router.push("/add-device")}
+            />
+          ) : null}
           {can(me, "keys") ? (
             <Row
               leading={{ kind: "icon", icon: Key, tone: "muted" }}

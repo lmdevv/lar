@@ -121,7 +121,12 @@ const fakeCore = () => {
         return {
           userCode: "ABCD-EFGH",
           expiresAt: 0,
-          complete: async () => signedIn("mateo", "deviceCode"),
+          // Approved at once, unless the caller stopped the wait first.
+          complete: async (options) => {
+            if (options?.signal?.aborted === true) throw new Error("stopped");
+
+            signedIn("mateo", "deviceCode");
+          },
         };
       },
     },
@@ -480,6 +485,20 @@ describe("other sign-ins", () => {
     expect(calls).toEqual(["deviceCode:Aiko's iPhone", "enroll"]);
     expect(readPhoneAccount(phone.shared)).toBeNull();
     expect(lastPerson(phone)?.username).toBe("mateo");
+  });
+
+  it("signs nothing in once the person leaves a device sign-in", async () => {
+    const core = fakeCore();
+    const calls: Array<string> = [];
+    const phone = phoneWith(memoryKeychain());
+    const pending = await startDeviceSignIn(core.platform(calls), phone);
+    const left = new AbortController();
+
+    left.abort();
+
+    await expect(pending.complete({ signal: left.signal })).rejects.toThrow("stopped");
+    expect(calls).toEqual(["deviceCode:Aiko's iPhone"]);
+    expect(lastPerson(phone)).toBeNull();
   });
 });
 

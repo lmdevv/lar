@@ -1,7 +1,7 @@
-import { canChangeRole, ROLE_LABELS } from "@lar-media/mobile-core/accounts";
+import { canChangeRole, canMakeSignInFor, ROLE_LABELS } from "@lar-media/mobile-core/accounts";
 import type { AssignableRole, HouseholdUser } from "@lar-media/mobile-core/accounts";
 import { router } from "expo-router";
-import { Key, Lock, Monitor, Users } from "lucide-react-native";
+import { Key, Lock, Monitor, QrCode, Users } from "lucide-react-native";
 import { useState } from "react";
 import { View } from "react-native";
 
@@ -114,6 +114,17 @@ function PersonControls({ me, person }: { readonly me: Me; readonly person: Hous
           subtitle={reset.pending ? "Creating link…" : "One-time link · Valid for 24 hours"}
           trailing={<RowChevron />}
           onPress={makeResetLink}
+        />
+      ) : null}
+      {canMakeSignInFor(person, me.userId) ? (
+        <Row
+          leading={{ kind: "icon", icon: QrCode, tone: "muted" }}
+          title="Sign-in QR code"
+          subtitle="Signs them in once · Valid for 15 minutes"
+          trailing={<RowChevron />}
+          onPress={() =>
+            router.push({ pathname: "/settings/admin/people/[id]/sign-in-qr", params })
+          }
         />
       ) : null}
       {me.role === "owner" && person.role === "admin" ? (

@@ -175,7 +175,8 @@ export const resetPassword = async (
 
 /**
  * Starts a sign-in that someone signed in elsewhere approves. `complete` waits for the approval,
- * signs in, and enrolls. A device sign-in issues no grant: only a password does (ADR 0006).
+ * signs in, and enrolls; aborting its `signal` stops the wait, and nothing signs in. A device
+ * sign-in issues no grant: only a password does (ADR 0006).
  */
 export const startDeviceSignIn = async (
   platform: SignInPlatform,
@@ -186,9 +187,9 @@ export const startDeviceSignIn = async (
   return {
     userCode: pending.userCode,
     expiresAt: pending.expiresAt,
-    complete: async () => {
+    complete: async (options) => {
       markOpened(phone);
-      await pending.complete();
+      await pending.complete(options);
       await finish(platform, phone, "other");
     },
   };

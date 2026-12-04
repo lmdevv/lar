@@ -1,19 +1,25 @@
+import { isFailure } from "@lar-media/mobile-core/failure";
 import { usePlatform } from "@lar-media/sdk/react";
 import { useLocalSearchParams } from "expo-router";
 import { Users } from "lucide-react-native";
-import { useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import type { ComponentRef } from "react";
 import { View } from "react-native";
 import type { TextInput } from "react-native";
 
+import { useAgreedToSignIn } from "@/components/entry/entry-links";
 import { LinkUnavailable } from "@/components/entry/link-unavailable";
 import { Failure } from "@/components/settings/failure";
+import { useNow } from "@/components/settings/use-now";
+import { Avatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Icon } from "@/components/ui/icon";
 import { Notice } from "@/components/ui/notice";
 import { Page } from "@/components/ui/page";
+import { Text } from "@/components/ui/text";
 import { accountFailureLine, passwordProblem } from "@/lib/account-form";
+import { expiresInLine } from "@/lib/device-code";
 import { linkState } from "@/lib/link-state";
 import type { Answer } from "@/lib/models";
 import { useReadSettled } from "@/lib/platform";
@@ -71,7 +77,11 @@ function OpenInvite({ code, invite, onJoining }: OpenInviteProps<InviteDetails>)
   );
 }
 
-/** A sign-in invite: one button that signs in as the person it names. */
+/**
+ * A sign-in invite: one button that signs in as the person it names, pressed already when the
+ * person signed in before agreed to switch to them. It counts down to the invite's end, and an
+ * invite that ran out, or that was used or revoked meanwhile, shows as expired.
+ */
 function SignInWithInvite({
   code,
   invite,
@@ -79,7 +89,10 @@ function SignInWithInvite({
 }: OpenInviteProps<Extract<InviteDetails, { readonly kind: "signIn" }>>) {
   const signIn = useSignIn();
   const { mediaUrl } = useConnection();
+  const agreed = useAgreedToSignIn(code);
+  const now = useNow(1000);
   const [pending, setPending] = useState(false);
+  const [refused, setRefused] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
 
   const submit = async () => {
@@ -91,18 +104,35 @@ function SignInWithInvite({
       await signIn.acceptInvite({ code });
     } catch (cause) {
       onJoining(null);
-      setFailure(accountFailureLine(cause));
+
+      if (isFailure(cause, "Expired")) setRefused(true);
+      else setFailure(accountFailureLine(cause));
+
       setPending(false);
     }
   };
 
+  const submitAtOnce = useEffectEvent(() => void submit());
+
+  useEffect(() => {
+    if (agreed) submitAtOnce();
+  }, [agreed]);
+
+  if (refused || (!pending && now >= invite.expiresAt)) {
+    return <LinkUnavailable kind="invite" state="expired" />;
+  }
+
   return (
-    <Page title={TITLE} bottom="plain" trailing={trailing}>
-      <Notice
-        icon={Users}
-        title={`A sign-in link from ${invite.invitedBy}`}
-        body={`Sign in to ${displayHost(mediaUrl)} as ${invite.username}.`}
-      />
+    <Page title="Sign in" bottom="plain" trailing={trailing}>
+      <View className="items-center gap-3 pt-12">
+        <Avatar name={invite.username} look="solid" />
+        <Text variant="title" numberOfLines={1}>
+          {invite.username}
+        </Text>
+        <Text variant="secondary" tone="muted">
+          {`${displayHost(mediaUrl)} · ${expiresInLine(invite.expiresAt, now)}`}
+        </Text>
+      </View>
       <View className="pt-6">
         <Button
           label={`Sign in as ${invite.username}`}

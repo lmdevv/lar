@@ -5,9 +5,12 @@
  * links, `<server>/invite/<code>`, are refused as the account client refuses them. Parsed
  * with patterns rather than `URL`, whose query support React Native only partly implements.
  */
+import { isFailure } from "@lar-media/mobile-core/failure";
 import type { LinkWait } from "@lar-media/mobile-core/link-wait";
 import { normalizeServerUrl } from "@lar-media/mobile-core/server";
+import type { QueryState } from "@lar-media/sdk/react";
 
+import type { InviteOffer } from "./models";
 import { sameServer } from "./server";
 import type { SettledPhase } from "./session-phase";
 
@@ -97,7 +100,9 @@ export const linkIsFor = (link: EntryLink, mediaUrl: string): boolean =>
  * What a waiting link does on the screens of `phase`, null before the server first answers:
  *
  * - `open`: signed out, it opens its screen.
- * - `alreadySignedIn`: someone is signed in, so it is dropped with a word why.
+ * - `signedIn`: someone is signed in, so they are asked about an invite (`signedInChoice`), and
+ *   told to sign out first for a reset link.
+ * - `signingOut`: the person agreed to sign out for it (`switching`), which is under way.
  * - `drop`: a server with nobody on it yet, or none, has nothing for it to open.
  * - `wait`: the server has not said who is signed in: a saved answer stands in, the server is
  *   unreachable, or the downloads stand in. A saved answer is not the server's, so the link waits
@@ -105,21 +110,72 @@ export const linkIsFor = (link: EntryLink, mediaUrl: string): boolean =>
  * - `tell`: it has waited `LINK_WAIT_MS` without the server's answer, so the person is told, once,
  *   that the server isn't answering and the link opens once it does.
  */
-export type EntryLinkStep = "open" | "alreadySignedIn" | "drop" | "wait" | "tell";
+export type EntryLinkStep = "open" | "signedIn" | "signingOut" | "drop" | "wait" | "tell";
 
-export const entryLinkStep = <L>(phase: SettledPhase | null, wait: LinkWait<L>): EntryLinkStep => {
+export const entryLinkStep = <L>(
+  phase: SettledPhase | null,
+  wait: LinkWait<L>,
+  switching: boolean,
+): EntryLinkStep => {
   const unheard = wait.waitedOut && !wait.told ? "tell" : "wait";
+  const signedIn = switching ? "signingOut" : "signedIn";
 
   if (phase === null) return unheard;
 
   if (phase.kind === "signedOut") return "open";
 
-  if (phase.kind === "ready") return phase.saved ? unheard : "alreadySignedIn";
+  if (phase.kind === "ready") return phase.saved ? unheard : signedIn;
 
-  if (phase.kind === "needsLibrary" || phase.kind === "scanning") return "alreadySignedIn";
+  if (phase.kind === "needsLibrary" || phase.kind === "scanning") return signedIn;
 
   if (phase.kind === "needsOwner" || phase.kind === "disconnected") return "drop";
 
   // Unreachable, or offline on the downloads: the server has not answered.
   return unheard;
+};
+
+/**
+ * What a signed-in person is asked about an invite, from its lookup:
+ *
+ * - `wait`: the server has not answered. A saved answer may name an invite used since, so it waits
+ *   for the server's.
+ * - `same`: a sign-in invite for the person signed in, who has nobody to switch to.
+ * - `switch`: anyone else's invite. `to` is who a sign-in invite signs in, null for a join invite,
+ *   which makes someone new.
+ * - `ended`: the invite no longer works: `expired` when it ran out, was used, or was revoked, else
+ *   the code was never an invite.
+ * - `failed`: the lookup failed for another reason, such as the server not answering.
+ */
+export type SignedInChoice =
+  | { readonly kind: "wait" }
+  | { readonly kind: "same" }
+  | { readonly kind: "switch"; readonly to: string | null }
+  | { readonly kind: "ended"; readonly expired: boolean }
+  | { readonly kind: "failed"; readonly cause: unknown };
+
+/** What `username`, signed in, is asked about the invite `lookup` shows. */
+export const signedInChoice = (
+  username: string,
+  lookup: QueryState<InviteOffer>,
+): SignedInChoice => {
+  if (lookup.status === "loading") return { kind: "wait" };
+
+  if (lookup.status === "error") {
+    if (isFailure(lookup.error, "Expired")) return { kind: "ended", expired: true };
+
+    return isFailure(lookup.error, "NotFound") || isFailure(lookup.error, "InvalidArgs")
+      ? { kind: "ended", expired: false }
+      : { kind: "failed", cause: lookup.error };
+  }
+
+  if (lookup.saved === true) return { kind: "wait" };
+
+  const offer = lookup.data;
+
+  if (offer.kind === "join") return { kind: "switch", to: null };
+
+  // Usernames are unique whatever their case (ADR 0003).
+  return offer.username.toLowerCase() === username.toLowerCase()
+    ? { kind: "same" }
+    : { kind: "switch", to: offer.username };
 };
