@@ -1,5 +1,5 @@
 import * as Linking from "expo-linking";
-import { router, usePathname } from "expo-router";
+import { router, useSegments } from "expo-router";
 import {
   createContext,
   use,
@@ -294,7 +294,8 @@ const ask = (
 };
 
 /**
- * Opens the waiting link by what the server says (`entryLinkStep`): on its signed-out screens.
+ * Opens the waiting link by what the server says (`entryLinkStep`): on its signed-out screens,
+ * once they show.
  * Someone signed in is asked about an invite (`signedInChoice`), and agreeing signs them out, so
  * its screen opens next and a sign-in invite signs in at once; a reset link tells them to sign out
  * first. A saved answer is not the server's, so the link waits for the server's answer, however
@@ -306,7 +307,9 @@ export function OpenEntryLink({ phase }: { readonly phase: SettledPhase | null }
   const { mediaUrl } = useConnection();
   const platform = usePlatform();
   const signOut = useSignOut();
-  const pathname = usePathname();
+  // The stack shows the signed-out screens, in the `(entry)` group, only after it moved off the
+  // last phase's; a link pushed before then is lost in that move.
+  const onEntry = useSegments()[0] === "(entry)";
   const [kept, setKept] = useState<LinkWait<HeldLink> | null>(null);
   const asked = useRef<HeldLink | null>(null);
   const wait = held === null ? null : waitFor(kept, held);
@@ -350,7 +353,7 @@ export function OpenEntryLink({ phase }: { readonly phase: SettledPhase | null }
 
     switch (step) {
       case "open": {
-        if (pathname === "/") return;
+        if (!onEntry) return;
 
         drop();
         router.push(entryPath(link));
@@ -411,7 +414,7 @@ export function OpenEntryLink({ phase }: { readonly phase: SettledPhase | null }
       case null:
         return;
     }
-  }, [held, wait, step, me, choice, mediaUrl, drop, forget, agree, signOut, pathname]);
+  }, [held, wait, step, me, choice, mediaUrl, drop, forget, agree, signOut, onEntry]);
 
   return null;
 }
