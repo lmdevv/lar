@@ -118,7 +118,6 @@ const makeLibrary = Effect.gen(function* () {
 
     if (kept !== output) {
       yield* fs.makeDirectory(path.dirname(output), { recursive: true });
-      // Not copyFile, whose fchown the NixOS unit's system call filter denies.
       yield* fs
         .link(kept, output)
         .pipe(Effect.catch(() => Stream.run(fs.stream(kept), fs.sink(output))));

@@ -1891,9 +1891,7 @@ const make = Effect.gen(function* () {
     const file = keptInitOf(session, run.number);
     const temporary = `${file}.tmp`;
 
-    // ffmpeg's HLS muxer finishes `init.mp4` only when it writes the first fragment. The bytes are
-    // written here rather than with `copyFile`, whose libuv implementation calls `fchown`: the
-    // NixOS unit's system call filter denies it, which once killed the service and every stream.
+    // ffmpeg's HLS muxer finishes `init.mp4` only when it writes the first fragment.
     const copied =
       (yield* Ref.get(run.fragments)).length > 0 &&
       (yield* fs.readFile(path.join(run.directory, "init.mp4")).pipe(
