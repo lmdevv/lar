@@ -1,6 +1,6 @@
 {
   "name": "@lar-media/mobile-core",
-  "version": "0.12.0",
+  "version": "0.13.0",
   "private": true,
   "description": "What every Lar iOS app shares: the server connection, the shared keychain, sign-in, device enrollment, paging, the users and invites screens' state, and QR codes.",
   "type": "module",

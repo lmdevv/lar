@@ -1,6 +1,6 @@
 {
   "name": "@lar-media/mobile-movies",
-  "version": "0.12.0",
+  "version": "0.13.0",
   "private": true,
   "description": "The Lar Movies iOS app: Expo, Expo Router, and Uniwind over the platform SDK and @lar-media/mobile-core.",
   "main": "expo-router/entry",

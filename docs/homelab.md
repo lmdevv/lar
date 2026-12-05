@@ -69,7 +69,7 @@ open with that sign-in.
 
 ```nix
 # flake.nix
-inputs.lar.url = "github:lmdevv/lar";    # or github:lmdevv/lar/v0.12.0 to pin a release
+inputs.lar.url = "github:lmdevv/lar";    # or github:lmdevv/lar/v0.13.0 to pin a release
 
 # in nixosSystem { modules = [ ... ]; }
 inputs.lar.nixosModules.default
@@ -285,8 +285,8 @@ Compose: keep the checkout and the image on the same release, since `compose.yam
 settings that release's image reads.
 
 ```sh
-cd lar && git fetch --tags && git checkout v0.12.0
-# in deploy/compose/.env: LAR_IMAGE=ghcr.io/lmdevv/lar:0.12.0
+cd lar && git fetch --tags && git checkout v0.13.0
+# in deploy/compose/.env: LAR_IMAGE=ghcr.io/lmdevv/lar:0.13.0
 cd deploy/compose && docker compose pull && docker compose up -d
 ```
 
