@@ -66,6 +66,8 @@ commands, and observable proof.
   phone web, the queue and history from the CLI, and the music iOS app.
 - [Lyrics](./lyrics.md) covers timed and plain lyrics in Now Playing, seeking from a line, the
   CLI's read, and the admin's online lookups.
+- [Audio formats](./formats.md) covers a song in every format the scanner accepts: its codec and
+  length from the CLI, real audio in the web app, and Now Playing's times.
 - [Search](./search.md) covers the search page, the `/` shortcut, accent folding, and CLI search.
 - [Playlists](./playlists.md) covers creating, adding to, renaming, and deleting playlists from
   the web and from the CLI.
