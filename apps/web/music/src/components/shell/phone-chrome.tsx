@@ -116,7 +116,7 @@ function MiniPlayer() {
             ? `Open Now Playing: ${track.title}`
             : `Open Now Playing: ${track.title}, playing on ${device.name}`
         }
-        className="flex min-w-0 grow items-center gap-3 text-left outline-none"
+        className="flex min-w-0 grow items-center gap-3 rounded-full text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
       >
         <Artwork url={track.artUrl} seed={track.albumId} className="size-row rounded-md" />
         <span className="flex min-w-0 grow flex-col">
@@ -181,7 +181,7 @@ function Tab({
       to={to}
       aria-current={active ? "page" : undefined}
       className={cn(
-        "flex h-13.5 grow basis-0 flex-col items-center justify-center gap-0.5 rounded-full outline-none",
+        "flex h-13.5 grow basis-0 flex-col items-center justify-center gap-0.5 rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
         active ? "bg-text/8 text-accent" : "text-text",
       )}
     >

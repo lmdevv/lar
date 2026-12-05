@@ -198,6 +198,7 @@ export default defineConfig({
         "jsx-a11y/media-has-caption": "off",
         // Roles stay where a native element would change the layout, such as flex rows.
         "jsx-a11y/prefer-tag-over-role": "off",
+        "media/no-hidden-focus-ring": "error",
       },
     },
     {
