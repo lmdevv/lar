@@ -1,11 +1,11 @@
 import { extname, join } from "node:path";
 
 import { TrackId } from "@lar-media/contracts/ids";
-import { Effect } from "effect";
+import { Effect, Option } from "effect";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { AUDIO_EXTENSIONS, contentTypeFor, isBrowserPlayable } from "./audio-format.ts";
-import type { TranscodeProfile } from "./ffmpeg-args.ts";
+import type { FragmentedProfile, TranscodeProfile } from "./ffmpeg-args.ts";
 import { readTrackTags } from "./tag-reader.ts";
 import {
   AUDIO_FORMATS,
@@ -22,8 +22,14 @@ import {
   temporaryDirectory,
   transcoderWith,
 } from "./testing/music-fixtures.ts";
+import * as Transcoder from "./transcoder.ts";
 
 const SECONDS = 30;
+
+const PROFILES_THE_GAPLESS_PLAYER_MAY_ASK_FOR: ReadonlyArray<FragmentedProfile> = [
+  "fmp4-flac",
+  "fmp4-aac",
+];
 
 const OUTPUT_CODEC: Readonly<Record<TranscodeProfile, string>> = {
   "fmp4-flac": "flac",
@@ -111,6 +117,39 @@ describe("audio formats", { timeout: LAR_TEST_TIMEOUT }, () => {
         ).toEqual(
           profiles.map((profile) => ({ codecs: [OUTPUT_CODEC[profile]], seconds: SECONDS })),
         );
+      }),
+    ),
+  );
+
+  it.each(FORMATS_ALBUM)("promises the finished timing while it transcodes $name", (song) =>
+    runScoped(
+      Effect.gen(function* () {
+        const transcoder = yield* transcoderWith(yield* temporaryDirectory("data"));
+
+        const timings = yield* Effect.forEach(PROFILES_THE_GAPLESS_PLAYER_MAY_ASK_FOR, (profile) =>
+          Effect.scoped(
+            Effect.gen(function* () {
+              const opened = yield* transcoder.open({
+                trackId: TrackId.make(`track${String(song.track)}`),
+                profile,
+                source: join(library, song.name),
+                mtimeMs: 1,
+                codec: song.format.codec,
+              });
+
+              if (!Transcoder.Opened.$is("Live")(opened)) throw new Error("Expected a live stream");
+              const live = Option.getOrThrow(opened.timing);
+              const finished = Option.getOrThrow((yield* opened.finished).timing);
+
+              return {
+                live: { profile, priming: live.primingSamples, rate: live.sampleRate },
+                finished: { profile, priming: finished.primingSamples, rate: finished.sampleRate },
+              };
+            }),
+          ),
+        );
+
+        expect(timings.map(({ live }) => live)).toEqual(timings.map(({ finished }) => finished));
       }),
     ),
   );
