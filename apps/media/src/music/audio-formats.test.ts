@@ -7,7 +7,12 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { AUDIO_EXTENSIONS, contentTypeFor, isBrowserPlayable } from "./audio-format.ts";
 import type { TranscodeProfile } from "./ffmpeg-args.ts";
 import { readTrackTags } from "./tag-reader.ts";
-import { AUDIO_FORMATS, FORMATS_ALBUM, writeAudioFormat } from "./testing/audio-formats.ts";
+import {
+  AUDIO_FORMATS,
+  type AudioFormat,
+  FORMATS_ALBUM,
+  writeAudioFormat,
+} from "./testing/audio-formats.ts";
 import {
   LAR_TEST_TIMEOUT,
   makeDirectory,
@@ -20,13 +25,17 @@ import {
 
 const SECONDS = 30;
 
-/** The codec of what each profile a browser asks for holds. */
 const OUTPUT_CODEC: Readonly<Record<TranscodeProfile, string>> = {
   "fmp4-flac": "flac",
   "fmp4-aac": "aac",
   "aac-320": "aac",
   "aac-128": "aac",
 };
+
+const profilesBrowsersAskFor = (format: AudioFormat): ReadonlyArray<TranscodeProfile> => [
+  format.lossless ? "fmp4-flac" : "fmp4-aac",
+  ...(format.browser ? [] : ["aac-320" as const]),
+];
 
 let library = "";
 
@@ -80,12 +89,7 @@ describe("audio formats", { timeout: LAR_TEST_TIMEOUT }, () => {
         const { format } = song;
         const transcoder = yield* transcoderWith(yield* temporaryDirectory("data"));
 
-        // The gapless player asks for FLAC for a lossless song and AAC for a lossy one. HTML audio
-        // asks for AAC when the browser can't play the file itself.
-        const profiles: ReadonlyArray<TranscodeProfile> = [
-          format.lossless ? "fmp4-flac" : "fmp4-aac",
-          ...(format.browser ? [] : ["aac-320" as const]),
-        ];
+        const profiles = profilesBrowsersAskFor(format);
 
         const outputs = yield* Effect.forEach(profiles, (profile) =>
           transcoder

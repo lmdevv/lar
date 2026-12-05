@@ -204,6 +204,13 @@ export const FORMATS_ALBUM: ReadonlyArray<FormatSong> = AUDIO_FORMATS.map((forma
 }));
 
 /**
+ * The title a scan gives `song`: its title tag, or its file name without the extension when the
+ * tag reader reads no tags from its format.
+ */
+export const scannedTitle = (song: FormatSong): string =>
+  song.format.readsTags ? song.title : song.name.slice(0, song.name.lastIndexOf("."));
+
+/**
  * Writes `song` to `folder/<name>`: `seconds` of a sine tone in its format, with its title,
  * artist, album, and track number tags.
  */

@@ -13,7 +13,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 
-import { FORMATS_ALBUM } from "../../../../apps/media/src/music/testing/audio-formats.ts";
+import { FORMATS_ALBUM, scannedTitle } from "../../../../apps/media/src/music/testing/audio-formats.ts";
 
 const { values: flags } = parseArgs({
   strict: true,
@@ -26,8 +26,6 @@ const { values: flags } = parseArgs({
 
 const PAGE = "formats";
 
-// Runs one verify-media command on the side and answers its output. A failed command throws
-// `label` and the first line of its error.
 const helper = (label, command, ...args) => {
   const result = spawnSync("bash", [flags.helper, command, "--side", flags.side, ...args], {
     encoding: "utf8",
@@ -43,9 +41,7 @@ const helper = (label, command, ...args) => {
 const browser = (command, ...args) =>
   helper(`browser ${command}`, "browser", "--app", "music", "--page", PAGE, command, ...args);
 
-// What the page's audio is for the song `trackId`: whether Media Source Extensions feed it or it
-// plays a URL, its length, and the profiles (`p=`) of the song's streams the page asked for.
-const audioOf = (trackId) => `(() => {
+const audioProbeScript = (trackId) => `(() => {
   const elements = [...new Set([...(window.mediaVerifyMedia ?? []), ...document.querySelectorAll("audio")])];
   const shown = elements.find((element) => !element.paused) ?? elements[0];
   const urls = performance.getEntriesByType("resource").map((entry) => entry.name);
@@ -61,17 +57,23 @@ const audioOf = (trackId) => `(() => {
   };
 })()`;
 
-// Elapsed and remaining time beside Now Playing's seek bar, as `0:03` and `−0:26`.
-const TIMES = /(\d+:\d{2})\s*−(\d+:\d{2})/u;
+const NOW_PLAYING_ELAPSED_AND_REMAINING = /(\d+:\d{2})\s*−(\d+:\d{2})/u;
 
-// Plays the song on the page and fills in what the listener sees and hears.
+const playWithKeyboardSinceThePlayButtonShowsOnlyOnHover = (title) =>
+  browser("press", "--key", "Enter", "--role", "button", "--name", `Play ${title}`, "--exact", "--nth", "0");
+
+const gaplessFallback = (profiles) =>
+  profiles.some((profile) => profile.startsWith("fmp4-"))
+    ? profiles.find((profile) => !profile.startsWith("fmp4-"))
+    : undefined;
+
+const openTabSharingTheMusicPageSignIn = () => browser("open", "/search", "--tab-of", "music");
+
 const play = (row, title, trackId) => {
   browser("open", "/search");
   browser("fill", "--role", "searchbox", "--name", "Search your library", "--value", title);
   browser("wait", "--role", "heading", "--name", "Top result");
-  // Search can rank another format first, and a song row shows its play button to the pointer
-  // only while hovered, so press Enter on the button as a keyboard listener does.
-  browser("press", "--key", "Enter", "--role", "button", "--name", `Play ${title}`, "--exact", "--nth", "0");
+  playWithKeyboardSinceThePlayButtonShowsOnlyOnHover(title);
   try {
     row.played = JSON.parse(browser("wait-audio", "--advance", "3")).seconds.toFixed(1);
   } catch {
@@ -79,26 +81,23 @@ const play = (row, title, trackId) => {
   }
   browser("click", "--role", "button", "--name", "Open Now Playing");
   browser("wait", "--role", "dialog", "--name", "Now Playing");
-  const times = TIMES.exec(browser("text", "--role", "dialog", "--name", "Now Playing"));
+  const times = NOW_PLAYING_ELAPSED_AND_REMAINING.exec(browser("text", "--role", "dialog", "--name", "Now Playing"));
   if (!times) row.problems.push("no times in Now Playing");
   else {
     row.nowPlaying = `${times[1]} −${times[2]}`;
     if (times[2] === "0:00") row.problems.push("0:00 remaining while playing");
   }
-  const audio = JSON.parse(browser("eval", "--js", audioOf(trackId)));
+  const audio = JSON.parse(browser("eval", "--js", audioProbeScript(trackId)));
   row.stream = `${audio.profiles.join(",") || "none"} (${audio.source}, ${audio.seconds ?? "?"} s)`;
-  // The gapless player gives up on Media Source Extensions for the session when a fragmented
-  // stream fails, and HTML audio asks for the song again.
-  const fallback = audio.profiles.find((profile) => !profile.startsWith("fmp4-"));
-  if (fallback && audio.profiles.some((profile) => profile.startsWith("fmp4-"))) {
+  const fallback = gaplessFallback(audio.profiles);
+  if (fallback) {
     row.problems.push(`the gapless player failed and fell back to ${fallback}`);
   }
 };
 
 const check = (song) => {
   const { format } = song;
-  // A song whose tags the scan can't read takes its title from its file name.
-  const title = format.readsTags ? song.title : song.name.slice(0, song.name.lastIndexOf("."));
+  const title = scannedTitle(song);
   const row = { file: song.name, codec: "", durationMs: "", played: "", nowPlaying: "", stream: "", problems: [] };
   try {
     const found = JSON.parse(helper("music library search", "cli", "--", "music", "library", "search", title)).tracks.find(
@@ -133,10 +132,8 @@ mkdirSync(flags.out, { recursive: true });
 const lines = [["file", "codec", "durationMs", "played", "now playing", "stream", "verdict"].join("\t")];
 console.log(lines[0]);
 let failed = 0;
+openTabSharingTheMusicPageSignIn();
 try {
-  // A tab shares the `music` page's sign-in: a fresh sign-in per run would spend Lucía's password
-  // attempts, which the core limits to 10 an hour.
-  browser("open", "/search", "--tab-of", "music");
   for (const song of FORMATS_ALBUM) {
     const row = check(song);
     if (row.problems.length > 0) failed += 1;
@@ -145,11 +142,7 @@ try {
     console.log(line);
   }
 } finally {
-  try {
-    browser("close-page");
-  } catch {
-    // A tab that failed to open has nothing to close.
-  }
+  browser("close-page");
 }
 writeFileSync(join(flags.out, "formats.tsv"), `${lines.join("\n")}\n`);
 process.stderr.write(`formats-check: ${FORMATS_ALBUM.length - failed} of ${FORMATS_ALBUM.length} formats pass; rows and screenshots in ${flags.out}\n`);
