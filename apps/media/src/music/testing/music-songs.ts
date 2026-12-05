@@ -95,6 +95,8 @@ export interface Song {
   readonly tags?: Readonly<Record<string, string>>;
   readonly frequency?: number;
   readonly sampleRate?: number;
+  /** ffmpeg's output arguments; the extension's codec (`CODECS`) when absent. */
+  readonly encode?: ReadonlyArray<string>;
 }
 
 /** Codec arguments by the song file's extension. */
@@ -106,10 +108,10 @@ const CODECS = new Map<string, ReadonlyArray<string>>([
   ["wav", ["-c:a", "pcm_s16le"]],
 ]);
 
-/** Writes `song` to `path`, its format from the extension, making its folders. */
+/** Writes `song` to `path`, its format from `encode` or the extension, making its folders. */
 export const writeSong = async (path: string, song: Song): Promise<void> => {
   const extension = path.slice(path.lastIndexOf(".") + 1);
-  const codec = CODECS.get(extension);
+  const codec = song.encode ?? CODECS.get(extension);
 
   if (codec === undefined) throw new Error(`No codec for .${extension}`);
 
