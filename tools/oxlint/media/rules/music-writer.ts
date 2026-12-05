@@ -1,29 +1,11 @@
+import { MUSIC_TABLE_NAMES } from "../../../../packages/platform/convex/music/tables.ts";
 import { singleWriterRule } from "./single-writer.ts";
 
 /**
  * The music tables, the catalog's and what each person keeps of it, which no module outside
  * `music/` writes either.
  */
-export const MUSIC_TABLES: ReadonlySet<string> = new Set([
-  "artists",
-  "albums",
-  "tracks",
-  "artistCredits",
-  "creditParts",
-  "creditTracks",
-  "creditOverrides",
-  "trackArtists",
-  "albumArtists",
-  "localLyrics",
-  "lrclibLyrics",
-  "lyricsSettings",
-  "playlists",
-  "playlistItems",
-  "likes",
-  "plays",
-  "playQueues",
-  "playQueueEntries",
-]);
+export const MUSIC_TABLES: ReadonlySet<string> = new Set(MUSIC_TABLE_NAMES);
 
 /**
  * Route every insert, patch, replace, and delete of a music table through the music store in
