@@ -9,6 +9,7 @@ import { createPerson, ensureOwner, refusal, signIn, signInAs, unique } from "..
 import type { Person, SignedIn } from "../../sign-in";
 import { coreStackFromEnvFile } from "../../stack-env";
 import type { CoreStack } from "../../stack-env";
+import { inSequence } from "../jobs/driver";
 
 const stack = coreStackFromEnvFile();
 
@@ -151,17 +152,15 @@ describe.skipIf(stack === undefined)("the owner", { timeout: 120_000 }, () => {
 
     const keyed = await signIn(stack, "apiKey", { key });
 
-    const wrong = await Promise.all(
-      Array.from({ length: 10 }, async () =>
+    const wrong = await inSequence(
+      Array.from({ length: 10 }, (_try, index) => index),
+      async () =>
         refusal(
           signIn(stack, "password", { username: person.username, password: "wrong-password" }),
         ),
-      ),
     );
 
-    expect(
-      wrong.every((outcome) => outcome === "unauthenticated" || outcome === "rate_limited"),
-    ).toBe(true);
+    expect(wrong).toEqual(Array.from({ length: 10 }, () => "unauthenticated"));
     expect(await refusal(signInAs(stack, person))).toBe("rate_limited");
 
     const password = `password-${unique()}`;
