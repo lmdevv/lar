@@ -142,6 +142,12 @@ export interface ManagedLibrary {
   readonly libraryId: Awaited<ReturnType<PlatformSdk["core"]["libraries"]["create"]>>["libraryId"];
 }
 
+type Scan = Awaited<ReturnType<PlatformSdk["core"]["libraries"]["get"]>>["scan"];
+
+/** A scan's status, with the worker's error after it when the scan failed. */
+export const scanResult = (scan: Scan): string | undefined =>
+  scan?.status === "failed" ? `failed: ${scan.error ?? "no error given"}` : scan?.status;
+
 /**
  * Adds a music library over `folder` that the whole household may use, made by a new admin who
  * manages it, and resolves once its first scan finished.
@@ -167,7 +173,7 @@ export const addManagedLibrary = async (
     });
 
     await expect
-      .poll(async () => (await platform.core.libraries.get({ libraryId })).scan?.status, {
+      .poll(async () => scanResult((await platform.core.libraries.get({ libraryId })).scan), {
         timeout: 60_000,
       })
       .toBe("succeeded");
