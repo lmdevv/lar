@@ -32,9 +32,6 @@ const failingQsv = await writeFakeFfmpeg({
 
 const slowStart = await writeFakeFfmpeg({ hlsDelayMs: 10_000 });
 
-/** Every run waits three seconds before it writes, so a request can reach it while it starts. */
-const startingStart = await writeFakeFfmpeg({ hlsDelayMs: 3000 });
-
 const slowQsv = await writeFakeFfmpeg({ hlsDelayMs: 1500, qsvFailsAfterSeconds: 0 });
 
 const slowHardwareStart = await writeFakeFfmpeg({
@@ -460,12 +457,7 @@ describe.skipIf(!hasFfmpeg)("stream failures", () => {
         }),
       60_000,
     );
-  });
 
-  layer(MediaTestServer.layer({ FFMPEG_PATH: startingStart }), {
-    excludeTestServices: true,
-    timeout: "120 seconds",
-  })((it) => {
     it.effect(
       "keeps a starting generation when the player asks a few segments ahead",
       () =>

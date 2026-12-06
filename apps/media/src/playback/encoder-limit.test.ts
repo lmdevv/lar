@@ -124,6 +124,23 @@ const smallTurns = Effect.provideService(Scheduler.MaxOpsBeforeYield, 3);
 
 const MOVE_TURNS = Array.from({ length: 40 }, (_, turn) => turn);
 
+const stalledMoves = {
+  armed: false,
+  reached: Promise.withResolvers<void>(),
+  release: Promise.withResolvers<void>(),
+};
+
+const stallNextMoveFolder = () => {
+  stalledMoves.armed = true;
+  stalledMoves.reached = Promise.withResolvers<void>();
+  stalledMoves.release = Promise.withResolvers<void>();
+};
+
+const releaseStalledMoves = Effect.sync(() => {
+  stalledMoves.armed = false;
+  stalledMoves.release.resolve();
+});
+
 const holdNextMove = () => {
   moves.armed = true;
   moves.reached = Promise.withResolvers<void>();
@@ -135,21 +152,28 @@ const heldInitCopies = Layer.effect(
     FileSystem.FileSystem.of({
       ...real,
       makeDirectory: (target, options) =>
-        moves.armed && MOVED_RUN_FOLDER.test(target)
-          ? Effect.sync(() => {
-              moves.armed = false;
-              moves.reached.resolve();
-            }).pipe(
-              Effect.andThen(Effect.forEach(MOVE_TURNS, () => Effect.yieldNow)),
-              Effect.andThen(real.makeDirectory(target, options)),
-            )
-          : folders.failNext && RUN_FOLDER.test(target)
-            ? Effect.suspend(() => {
-                folders.failNext = false;
+        stalledMoves.armed && MOVED_RUN_FOLDER.test(target)
+          ? Effect.suspend(() => {
+              stalledMoves.armed = false;
+              stalledMoves.reached.resolve();
 
-                return Effect.die(new Error("no space left on the transcode disk"));
-              })
-            : real.makeDirectory(target, options),
+              return Effect.promise(() => stalledMoves.release.promise);
+            }).pipe(Effect.andThen(real.makeDirectory(target, options)))
+          : moves.armed && MOVED_RUN_FOLDER.test(target)
+            ? Effect.sync(() => {
+                moves.armed = false;
+                moves.reached.resolve();
+              }).pipe(
+                Effect.andThen(Effect.forEach(MOVE_TURNS, () => Effect.yieldNow)),
+                Effect.andThen(real.makeDirectory(target, options)),
+              )
+            : folders.failNext && RUN_FOLDER.test(target)
+              ? Effect.suspend(() => {
+                  folders.failNext = false;
+
+                  return Effect.die(new Error("no space left on the transcode disk"));
+                })
+              : real.makeDirectory(target, options),
       writeFile: (to, bytes, options) =>
         copies.armed && KEPT_INIT.test(to)
           ? Effect.suspend(() => {
@@ -304,6 +328,39 @@ describe.skipIf(!hasFfmpeg)("transcode limit", () => {
   });
 
   layer(subject(), { excludeTestServices: true, timeout: "120 seconds" })((it) => {
+    it.effect(
+      "stopping ends in bounded time while an encoder's exit is unconfirmed, and its slot stays taken until then",
+      () =>
+        Effect.gen(function* () {
+          const sessions = yield* StreamSessions.Service;
+          const guest = yield* viewer("guest");
+          const stopped = yield* playing(guest);
+
+          yield* watchEncoders;
+          holdNextExit();
+          yield* sessions.stop(stopped.streamId, guest.grant).pipe(Effect.timeout("10 seconds"));
+
+          const refused = yield* start(yield* viewer("household")).pipe(
+            Effect.timeout("20 seconds"),
+            Effect.exit,
+          );
+
+          assert.isTrue(
+            failsWith(refused, "TranscodeCapacityReached"),
+            `a household stream finds the slot still taken: ${String(refused)}`,
+          );
+
+          yield* releaseHolds;
+
+          const household = yield* viewer("household");
+          const after = yield* start(household).pipe(Effect.timeout("10 seconds"));
+
+          assert.isAtMost(encoders.peak, 1, "encoders running at once");
+          yield* sessions.stop(after.streamId, household.grant);
+        }).pipe(Effect.ensuring(releaseHolds)),
+      60_000,
+    );
+
     it.effect(
       "a seek waiting for its slot starts no encoder once its stream stops",
       () =>
@@ -496,54 +553,120 @@ describe.skipIf(!hasFfmpeg)("transcode limit", () => {
 
   layer(subject(), { excludeTestServices: true, timeout: "120 seconds" })((it) => {
     it.effect(
-      "a stream stopped while its previous encoder's exit is unconfirmed keeps that run's files until it exits",
+      "requests answer within their bound while a seek's step waits on a stalled disk, and the stream recovers",
       () =>
         Effect.gen(function* () {
           const sessions = yield* StreamSessions.Service;
-          const server = yield* MediaTestServer.Service;
-          const fs = yield* FileSystem.FileSystem;
           const who = yield* viewer("household");
           const started = yield* playing(who);
-          const streamFolder = `${server.transcodeDir}/${started.streamId}`;
-          const firstRun = `${streamFolder}/1`;
+          const view = yield* sessions.playlist(started.streamId, started.generation, who.grant);
+          const index = segmentAt(view.plan, who.request.file.probe.startSeconds + 6);
 
-          holdNextExit();
+          stallNextMoveFolder();
 
           const seeking = yield* Effect.forkChild(
-            sessions.seek(started.streamId, 8, who.grant).pipe(Effect.exit),
+            sessions.seek(started.streamId, 6, who.grant).pipe(Effect.exit),
           );
 
-          yield* Effect.promise(() => exits.reached.promise);
-          yield* sessions.stop(started.streamId, who.grant).pipe(Effect.timeout("10 seconds"));
+          yield* Effect.promise(() => stalledMoves.reached.promise);
 
-          const removedEarly = yield* fs.exists(firstRun).pipe(
-            Effect.orDie,
-            Effect.repeat({
-              until: (exists) => !exists,
-              schedule: Schedule.spaced("100 millis"),
-              times: 40,
-            }),
-            Effect.map((exists) => !exists),
+          const queued = yield* Effect.forkChild(
+            sessions
+              .segment(started.streamId, started.generation, index, who.grant)
+              .pipe(Effect.scoped, Effect.exit),
           );
 
-          assert.isFalse(removedEarly, "the stopping run's folder outlives its unconfirmed exit");
+          const answered = yield* Fiber.join(queued).pipe(Effect.timeout("35 seconds"));
+          const sought = yield* Fiber.join(seeking).pipe(Effect.timeout("5 seconds"));
 
-          yield* releaseHolds;
-          yield* Fiber.join(seeking).pipe(Effect.timeout("15 seconds"));
-
-          const gone = yield* fs.exists(streamFolder).pipe(
-            Effect.orDie,
-            Effect.repeat({
-              until: (exists) => !exists,
-              schedule: Schedule.spaced("100 millis"),
-              times: 100,
-            }),
-            Effect.map((exists) => !exists),
+          assert.isTrue(
+            failsWith(answered, "SegmentNotReady"),
+            `the queued segment request answers not ready: ${String(answered)}`,
+          );
+          assert.isTrue(
+            failsWith(sought, "SegmentNotReady"),
+            `the seek answers not ready: ${String(sought)}`,
           );
 
-          assert.isTrue(gone, "the stream's folder is removed once every run stopped");
-        }).pipe(Effect.ensuring(releaseHolds)),
-      60_000,
+          yield* releaseStalledMoves;
+
+          const moved = yield* sessions.seek(started.streamId, 6, who.grant);
+
+          assert.isAbove(moved.generation, started.generation, "the seek's step finished");
+
+          yield* sessions
+            .segment(started.streamId, moved.generation, index, who.grant)
+            .pipe(Effect.scoped, Effect.timeout("15 seconds"));
+          yield* sessions.stop(started.streamId, who.grant);
+        }).pipe(Effect.ensuring(releaseStalledMoves)),
+      120_000,
     );
   });
+
+  for (const ending of ["stopped", "replaced"] as const) {
+    layer(subject(), { excludeTestServices: true, timeout: "120 seconds" })((it) => {
+      it.effect(
+        `a stream ${ending} while its previous encoder's exit is unconfirmed keeps that run's files until it exits`,
+        () =>
+          Effect.gen(function* () {
+            const sessions = yield* StreamSessions.Service;
+            const server = yield* MediaTestServer.Service;
+            const fs = yield* FileSystem.FileSystem;
+            const who = yield* viewer("household");
+            const started = yield* playing(who);
+            const streamFolder = `${server.transcodeDir}/${started.streamId}`;
+            const firstRun = `${streamFolder}/1`;
+
+            holdNextExit();
+
+            const seeking = yield* Effect.forkChild(
+              sessions.seek(started.streamId, 8, who.grant).pipe(Effect.exit),
+            );
+
+            yield* Effect.promise(() => exits.reached.promise);
+
+            const replacing =
+              ending === "stopped"
+                ? yield* sessions
+                    .stop(started.streamId, who.grant)
+                    .pipe(Effect.timeout("10 seconds"), Effect.as(Option.none()))
+                : Option.some(yield* Effect.forkChild(start(who).pipe(Effect.exit)));
+
+            const removedEarly = yield* fs.exists(firstRun).pipe(
+              Effect.orDie,
+              Effect.repeat({
+                until: (exists) => !exists,
+                schedule: Schedule.spaced("100 millis"),
+                times: 40,
+              }),
+              Effect.map((exists) => !exists),
+            );
+
+            assert.isFalse(removedEarly, "the stopping run's folder outlives its unconfirmed exit");
+
+            yield* releaseHolds;
+            yield* Fiber.join(seeking).pipe(Effect.timeout("15 seconds"));
+
+            const gone = yield* fs.exists(streamFolder).pipe(
+              Effect.orDie,
+              Effect.repeat({
+                until: (exists) => !exists,
+                schedule: Schedule.spaced("100 millis"),
+                times: 100,
+              }),
+              Effect.map((exists) => !exists),
+            );
+
+            assert.isTrue(gone, "the stream's folder is removed once every run stopped");
+
+            if (Option.isSome(replacing)) {
+              const next = yield* Fiber.join(replacing.value).pipe(Effect.timeout("15 seconds"));
+
+              if (Exit.isSuccess(next)) yield* sessions.stop(next.value.streamId, who.grant);
+            }
+          }).pipe(Effect.ensuring(releaseHolds)),
+        60_000,
+      );
+    });
+  }
 });

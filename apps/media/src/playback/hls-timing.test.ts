@@ -103,6 +103,7 @@ interface Source {
   readonly audioArgs: ReadonlyArray<string>;
   readonly container: "mkv" | "mp4" | "ts";
   readonly seconds?: number;
+  readonly keyframeFrames?: number;
 }
 
 interface Case {
@@ -201,6 +202,14 @@ const AC3_TS_SHORT: Source = {
   seconds: 16,
 };
 
+const AC3_TS_LONG_GOP: Source = {
+  name: "ac3-long-gop",
+  audioArgs: [...sine(48_000, 30), "-c:a", "ac3", "-output_ts_offset", "1.4"],
+  container: "ts",
+  seconds: 30,
+  keyframeFrames: 240,
+};
+
 const OPEN_GOP_HEVC: Source = {
   name: "hevc-open-gop",
   videoArgs: [
@@ -211,10 +220,11 @@ const OPEN_GOP_HEVC: Source = {
     "-pix_fmt",
     "yuv420p",
     "-x265-params",
-    "log-level=error:keyint=96:min-keyint=96:scenecut=0:open-gop=1:bframes=3",
+    "log-level=error:keyint=240:min-keyint=240:scenecut=0:open-gop=1:bframes=3",
   ],
-  audioArgs: [...sine(48_000), "-c:a", "aac"],
+  audioArgs: [...sine(48_000, 30), "-c:a", "aac"],
   container: "mkv",
+  seconds: 30,
 };
 
 const ENCODER_SEAM: ReadonlyArray<Property> = ["audio seam"];
@@ -258,6 +268,13 @@ const CASES: ReadonlyArray<Case> = [
   {
     name: "remux, AC-3 from MPEG-TS to AAC",
     source: AC3_TS,
+    video: "copy",
+    audio: "aac",
+    expectedFailures: [],
+  },
+  {
+    name: "remux, AC-3 to AAC from MPEG-TS with keyframes 10 s apart",
+    source: AC3_TS_LONG_GOP,
     video: "copy",
     audio: "aac",
     expectedFailures: [],
@@ -418,7 +435,7 @@ const generateSource = Effect.fn("HlsTiming.generateSource")(function* (source: 
       "-pix_fmt",
       "yuv420p",
       "-g",
-      "48",
+      String(source.keyframeFrames ?? 48),
       "-bf",
       "3",
     ]),
