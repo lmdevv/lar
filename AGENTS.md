@@ -36,7 +36,6 @@ The web apps share one focus policy, `packages/ui/src/lib/focus-policy.ts`:
   focus a click gives them, since typing and arrow keys need it.
 - **Focus returns to an overlay's opener only after a keyboard open.** Build overlays on the
   shared wrappers, which apply `useKeyboardFocusReturn`.
-- **Focus rings stay.** `:focus-visible` shows them after keyboard use; never remove or hide them.
 
 Route loaders build on the SDK's kept queries:
 

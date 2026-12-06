@@ -232,7 +232,7 @@ const collectGroupFocusVisibleNames = (sourceText: string): ReadonlySet<string> 
 };
 
 /**
- * Enforces AGENTS.md's "Focus rings stay" policy across DOM UI code:
+ * Enforces visible keyboard focus rings across DOM UI code:
  *
  * 1. Never hide the `:focus-visible` indicator (e.g. `focus-visible:outline-none`,
  *    `focus-visible:ring-0`).
