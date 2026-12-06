@@ -305,7 +305,7 @@ function SongRow({
           aria-label={`Play ${track.title}`}
           onClick={() => void play(tracks, { index })}
           className={cn(
-            "absolute inset-0 flex items-center justify-center bg-dark-canvas/30 text-dark-text outline-none",
+            "absolute inset-0 flex items-center justify-center bg-dark-canvas/30 text-dark-text outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
             current
               ? "bg-dark-canvas/35"
               : "pointer-events-none opacity-0 group-hover/row:pointer-events-auto group-hover/row:opacity-100 focus-visible:pointer-events-auto focus-visible:opacity-100",
