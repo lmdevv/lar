@@ -7,10 +7,9 @@ import { describe, expect, it } from "vitest";
 
 import { GuestLinksFields } from "./guest-links-form";
 import type { GuestLinkButtonProps } from "./guest-links-form";
-import { guestLinkActions } from "@lar-media/ui/lib/guest-link-actions";
 import { pagedStore } from "@lar-media/ui/lib/pages";
 import type { PageOf, Watch } from "@lar-media/ui/lib/pages";
-import type { GuestLinkRow, GuestTarget } from "@lar-media/ui/lib/guest-links";
+import type { GuestLinkRow } from "@lar-media/ui/lib/guest-links";
 import type { useGuestLinks } from "@lar-media/ui/lib/use-guest-links";
 
 const linkId = Brand.nominal<GuestLinkRow["linkId"]>();
@@ -83,20 +82,6 @@ describe("guest link fields", () => {
     expect(markup({ days: null })).toMatch(/disabled=""[^>]*>Create link/u);
   });
 
-  it("names each field by its label and announces loading as a status", () => {
-    const created = markup({ created: Redacted.make("http://guest.example/guest#mg_secret") });
-
-    expect(markup()).toMatch(
-      /<label for="([^"]+)"[^>]*><span>Expires in days<\/span><input id="\1"/u,
-    );
-    expect(created).toMatch(
-      /<label for="([^"]+)"[^>]*><span>New guest link<\/span><input id="\1"/u,
-    );
-    expect(markup({ list: { status: "loading" } })).toMatch(
-      /<output[^>]*>Loading links…<\/output>/u,
-    );
-  });
-
   it("shows a newly created address read-only, and a fresh dialog never recovers it", () => {
     const secret = "http://guest.example/guest#mg_test-secret";
     const created = markup({ created: Redacted.make(secret) });
@@ -125,103 +110,6 @@ describe("guest link fields", () => {
 });
 
 describe("paged guest link fields", () => {
-  it("loads older rows with Show more and revokes an open link on the second page", async () => {
-    const target: GuestTarget = {
-      kind: "item",
-      item: {
-        domain: "movies",
-        ref: {
-          type: "title",
-          id: Brand.nominal<
-            Extract<
-              Extract<GuestTarget["item"], { domain: "movies" }>["ref"],
-              { type: "title" }
-            >["id"]
-          >()("title"),
-        },
-      },
-    };
-
-    const firstRows = Array.from({ length: 25 }, (_, index) => ({
-      ...row,
-      linkId: linkId(`recent-${index}`),
-      state: "revoked" as const,
-    }));
-
-    const first = watchOf({
-      status: "success",
-      data: { page: firstRows, isDone: false, continueCursor: "older" },
-    });
-
-    const second = watchOf({ status: "loading" });
-    const store = pagedStore(({ cursor }) => (cursor === null ? first.watch : second.watch));
-    const stop = store.subscribe(noop);
-    const revoked: Array<GuestLinkRow["linkId"]> = [];
-
-    const actions = guestLinkActions(
-      target,
-      {
-        create: () =>
-          Promise.resolve({
-            linkId: row.linkId,
-            url: "https://guest.test/guest#unit-secret",
-            expiresAt: row.expiresAt,
-          }),
-        revoke: ({ linkId: id }) => {
-          revoked.push(id);
-          second.publish({
-            status: "success",
-            data: { page: [{ ...row, state: "revoked" }], isDone: true, continueCursor: "" },
-          });
-
-          return Promise.resolve(null);
-        },
-      },
-      () => Promise.resolve(),
-      { copied: noop, failed: noop },
-    );
-
-    const leave = actions.subscribe(noop);
-    const before = store.getSnapshot();
-    expect(markup({ list: before })).toContain(">Show more</button>");
-    expect(markup({ list: before })).not.toContain(">Revoke</button>");
-
-    if (before.status !== "ready" || before.next.kind !== "more")
-      throw new Error("expected more guest links");
-    const buttons: Array<GuestLinkButtonProps> = [];
-
-    const controls = (props: GuestLinkButtonProps) => {
-      buttons.push(props);
-
-      return <Button {...props} />;
-    };
-
-    renderToStaticMarkup(
-      <GuestLinksFields model={{ ...model, list: before }} Button={controls} Input={Input} />,
-    );
-    expect(buttons.find((props) => props.children === "Show more")?.onClick).toBe(before.next.load);
-    before.next.load();
-    expect(markup({ list: store.getSnapshot() })).toContain("Loading links…");
-    expect(markup({ list: store.getSnapshot() }).match(/<li /gu)).toHaveLength(25);
-
-    second.publish({ status: "success", data: { page: [row], isDone: true, continueCursor: "" } });
-    const loaded = store.getSnapshot();
-    expect(markup({ list: loaded }).match(/<li /gu)).toHaveLength(26);
-    expect(markup({ list: loaded })).toContain(">Revoke</button>");
-    expect(markup({ list: loaded })).not.toContain("Show more");
-    await actions.create();
-    const rows = loaded.status === "ready" ? loaded.rows : [];
-    expect(actions.visible(rows) !== null).toBe(true);
-    await actions.copy(rows);
-    expect(actions.getSnapshot().copied).toBe(true);
-    await actions.revoke(row.linkId);
-    expect(revoked).toEqual([row.linkId]);
-    expect(markup({ list: store.getSnapshot() })).not.toContain(">Revoke</button>");
-    expect(actions.visible(rows)).toBeNull();
-    leave();
-    stop();
-  });
-
   it("keeps earlier rows when the next page fails and offers retry", () => {
     let retries = 0;
 

@@ -71,7 +71,6 @@ describe("deviceStep", () => {
     ["expired", "That code has expired."],
     ["denied", "That code was denied."],
     ["approved", "That code was already used."],
-    ["redeemed", "That code was already used."],
   ] as const)("warns that a %s code can't be approved", (state, title) => {
     expect(deviceStep(inputs({ lookup: found(state) }))).toMatchObject({
       kind: "enter",

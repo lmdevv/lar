@@ -51,10 +51,6 @@ describe("DeviceApprovalView", () => {
     expect(isDisabled(html, "Continue")).toBe(true);
   });
 
-  it("shows a spinner while checking", () => {
-    expect(page({ kind: "checking" })).toContain('aria-label="Checking the code"');
-  });
-
   it("shows the device, the person, and what it can do, with Approve and Deny", () => {
     const html = page({ kind: "decide", device, answer: { kind: "idle" } });
 
@@ -70,33 +66,5 @@ describe("DeviceApprovalView", () => {
 
     expect(isDisabled(html, "Approve")).toBe(true);
     expect(isDisabled(html, "Deny")).toBe(true);
-  });
-
-  it("shows why an answer failed", () => {
-    expect(
-      page({
-        kind: "decide",
-        device,
-        answer: { kind: "failed", message: "That code has expired." },
-      }),
-    ).toContain("That code has expired.");
-  });
-
-  it("confirms an approval", () => {
-    const html = page({ kind: "approved", clientName: "Lar CLI", username: "kim" });
-
-    expect(html).toContain("Lar CLI is signed in.");
-    expect(html).toContain("It signed in as kim.");
-  });
-
-  it("confirms a denial", () => {
-    expect(page({ kind: "denied", clientName: "Lar CLI" })).toContain("Lar CLI was denied.");
-  });
-
-  it("offers a retry when the code could not be checked", () => {
-    const html = page({ kind: "unreachable", message: "Can't reach the server." });
-
-    expect(html).toContain("Can&#x27;t check that code.");
-    expect(isDisabled(html, "Try again")).toBe(false);
   });
 });

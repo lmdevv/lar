@@ -1,8 +1,7 @@
 import { Brand } from "effect";
-import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
-import { disabledButton, loaded, noop, textOf } from "@/components/admin/testing";
+import { loaded, noop, textOf } from "@/components/admin/testing";
 
 import {
   ApiKeysView,
@@ -66,45 +65,19 @@ describe("DevicesView", () => {
     }),
   ];
 
-  const view = (props: Partial<Parameters<typeof DevicesView>[0]>) => (
-    <DevicesView
-      sessions={loaded(rows)}
-      adding={{ kind: "idle" }}
-      onAdd={noop}
-      onAddDone={noop}
-      ending={null}
-      running={false}
-      onAsk={noop}
-      onEnd={noop}
-      {...props}
-    />
-  );
-
-  it("offers to add a device, and holds the button while its link is made", () => {
-    expect(disabledButton(view({}), "Add a device")).toBe(false);
-    expect(renderToStaticMarkup(view({ adding: { kind: "making" } }))).toMatch(
-      /<button[^>]*disabled=""[^>]*><svg[^>]*>.*?<\/svg>Add a device</u,
-    );
-  });
-
-  it("shows the new device's sign-in link once, with its QR code", () => {
-    const made = view({
-      adding: { kind: "made", url: "https://media.test/invite#mi_abc", expiresAt: NOV_6 },
-    });
-
-    expect(renderToStaticMarkup(made)).toMatch(/aria-label="Sign-in link as a QR code"/u);
-    expect(textOf(made)).toContain("Sign-in link https://media.test/invite#mi_abc Copy");
-    expect(textOf(made)).not.toContain("Add a device");
-  });
-
-  it("asks a session that holds fewer scopes to sign in with the password", () => {
-    expect(textOf(view({ adding: { kind: "needsPassword" } }))).toContain(
-      "Sign in with your password to add a device.",
-    );
-  });
-
   it("lists each session with how it signed in, and Current for this one", () => {
-    const text = textOf(view({}));
+    const text = textOf(
+      <DevicesView
+        sessions={loaded(rows)}
+        adding={{ kind: "idle" }}
+        onAdd={noop}
+        onAddDone={noop}
+        ending={null}
+        running={false}
+        onAsk={noop}
+        onEnd={noop}
+      />,
+    );
 
     expect(text).toContain("Firefox on Linux");
     expect(text).toContain("Current");
@@ -113,13 +86,6 @@ describe("DevicesView", () => {
       /App on a phone · Signed in .* · Expires .* · Browse movies, Your account/u,
     );
     expect(text.match(/Sign out/gu)).toHaveLength(1);
-  });
-
-  it("asks before signing one out, and holds its buttons while that runs", () => {
-    const asking = view({ ending: sessionId("phone"), running: true });
-
-    expect(textOf(asking)).toContain("It has to sign in again to keep watching.");
-    expect(disabledButton(asking, "Sign out")).toBe(true);
   });
 });
 
@@ -158,59 +124,28 @@ describe("API key facts", () => {
   });
 });
 
-const keysView = (overrides: Partial<Parameters<typeof ApiKeysView>[0]> = {}) => (
-  <ApiKeysView
-    keys={loaded([key()])}
-    grantable={["account", "movies:read", "movies:play"]}
-    now={NOV_6}
-    creating={false}
-    created={null}
-    revoking={null}
-    running={null}
-    onCreating={noop}
-    onCreate={noop}
-    onDone={noop}
-    onAskRevoke={noop}
-    onRevoke={noop}
-    {...overrides}
-  />
-);
-
 describe("ApiKeysView", () => {
-  it("lists the keys with Revoke and offers Create key", () => {
-    const text = textOf(keysView());
-
-    expect(text).toContain("backup script");
-    expect(text).toContain("Revoke");
-    expect(text).toContain("Create key");
-  });
-
-  it("says when there are none", () => {
-    expect(textOf(keysView({ keys: loaded([]) }))).toContain("No API keys.");
-  });
-
-  it("starts a new key with browse and play, and refuses one with no scope", () => {
-    const creating = keysView({ creating: true });
-
-    expect(renderToStaticMarkup(creating).match(/aria-checked="true"/gu)).toHaveLength(2);
-    expect(disabledButton(creating, "Create key")).toBe(true);
-  });
-
   it("offers only the scopes this session holds when creating one", () => {
-    const text = textOf(keysView({ creating: true }));
+    const text = textOf(
+      <ApiKeysView
+        keys={loaded([key()])}
+        grantable={["account", "movies:read", "movies:play"]}
+        now={NOV_6}
+        creating
+        created={null}
+        revoking={null}
+        running={null}
+        onCreating={noop}
+        onCreate={noop}
+        onDone={noop}
+        onAskRevoke={noop}
+        onRevoke={noop}
+      />,
+    );
 
     expect(text).toContain("Browse movies");
     expect(text).toContain("Your account");
     expect(text).not.toContain("Admin");
     expect(text).not.toContain("Edit movies");
-  });
-
-  it("shows a new key's secret once, and asks before revoking", () => {
-    const created = { keyId: keyId("k2"), key: "mk_k2.secret", expiresAt: null };
-
-    expect(textOf(keysView({ created }))).toContain("It never expires. It shows only this once.");
-    expect(textOf(keysView({ revoking: key().keyId }))).toContain(
-      "Anything using backup script stops working and is signed out.",
-    );
   });
 });

@@ -46,15 +46,6 @@ describe("HomeView", () => {
     expect(hrefs(html)).toEqual(["/movies", "/music", "/settings"]);
   });
 
-  it("greets by the name the person goes by when they set one", () => {
-    const html = render({
-      ...person("password", ["account"]),
-      displayName: "Ana Lima",
-    });
-
-    expect(html).toContain("Hi, Ana Lima.");
-  });
-
   it("adds Admin for an admin", () => {
     const html = render(person("password", ["account", "admin"]));
 

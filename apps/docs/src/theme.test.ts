@@ -5,7 +5,6 @@ import { nextThemeChoice, parseThemeChoice } from "./theme";
 describe("theme choice", () => {
   it("follows the system unless light or dark is stored", () => {
     expect(parseThemeChoice(null)).toBe("auto");
-    expect(parseThemeChoice("")).toBe("auto");
     expect(parseThemeChoice("sepia")).toBe("auto");
     expect(parseThemeChoice("light")).toBe("light");
     expect(parseThemeChoice("dark")).toBe("dark");

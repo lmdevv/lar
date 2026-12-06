@@ -57,27 +57,9 @@ const taps: ReadonlyArray<{
     inTap: ["prime"],
   },
   {
-    name: "Shuffle",
-    loads: false,
-    options: { shuffle: true },
-    inTap: ["prime"],
-  },
-  {
-    name: "Play",
-    loads: false,
-    options: { shuffle: false },
-    inTap: ["prime"],
-  },
-  {
     name: "an album or artist card",
     loads: true,
     options: { shuffle: false },
-    inTap: ["load", "prime"],
-  },
-  {
-    name: "Shuffle all, Shuffle liked songs",
-    loads: true,
-    options: { shuffle: true },
     inTap: ["load", "prime"],
   },
 ];

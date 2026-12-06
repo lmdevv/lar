@@ -114,7 +114,7 @@ export function JobsSkeleton() {
 }
 
 /** The jobs list, all of them or the failed ones. */
-export function JobsView({
+function JobsView({
   jobs,
   failed,
   filter,

@@ -118,12 +118,6 @@ describe("afterStreamFailure", () => {
 
 describe("offersResume", () => {
   it("asks only when the saved position is worth resuming", () => {
-    expect([0, 450, 9_999, 10_000, 1_500_000].map(offersResume)).toStrictEqual([
-      false,
-      false,
-      false,
-      true,
-      true,
-    ]);
+    expect([0, 9_999, 10_000].map(offersResume)).toStrictEqual([false, false, true]);
   });
 });

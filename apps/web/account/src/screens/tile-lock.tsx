@@ -52,7 +52,7 @@ const WHO_OPENS = {
 } as const satisfies { readonly [O in Locked["opensWith"]]: (name: string) => string };
 
 /** A proof typed on this device: whose, which kind, and how sending it went. */
-export interface Typed {
+interface Typed {
   /** Everyone whose proof opens the tile. */
   readonly provers: ReadonlyArray<SharedTile>;
   readonly prover: SharedTile;
@@ -147,7 +147,7 @@ function ProofForm({
  * @param typed - The typed proof; null when the lock takes an adult's and no adult is listed.
  * @param ask - Asking on another device; null when only an adult may open the tile.
  */
-export function TileLockView({
+function TileLockView({
   tile,
   lock,
   typed,

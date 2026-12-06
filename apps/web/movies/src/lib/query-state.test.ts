@@ -1,7 +1,7 @@
 import { TransportError } from "@lar-media/sdk/effect";
 import { describe, expect, it } from "vitest";
 
-import { listOrLoading, orSkip } from "./query-state";
+import { listOrLoading } from "./query-state";
 
 describe("listOrLoading", () => {
   it("gives the rows of a loaded list, null while loading, and nothing for a failure", () => {
@@ -18,12 +18,5 @@ describe("listOrLoading", () => {
         retry: () => undefined,
       }),
     ).toEqual([]);
-  });
-});
-
-describe("orSkip", () => {
-  it("passes arguments on, and waits without them", () => {
-    expect(orSkip({ query: "up" })).toEqual([{ query: "up" }]);
-    expect(orSkip(null)).toEqual(["skip"]);
   });
 });

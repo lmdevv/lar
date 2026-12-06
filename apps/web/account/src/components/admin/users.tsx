@@ -585,7 +585,7 @@ function AddSomeone() {
 }
 
 /** An account an admin is making with a password they choose. */
-export interface NewAccount {
+interface NewAccount {
   readonly username: string;
   readonly password: string;
   readonly role: AssignableRole;
@@ -594,14 +594,14 @@ export interface NewAccount {
 const EMPTY_ACCOUNT: NewAccount = { username: "", password: "", role: "member" };
 
 /** The invite form, or the link it made. */
-export interface InviteDraft {
+interface InviteDraft {
   readonly role: AssignableRole;
   readonly expiry: Expiry;
   readonly made: MadeLink | null;
 }
 
 /** Inviting someone with a link, or making their account with a password. */
-export function AddSomeoneView({
+function AddSomeoneView({
   invite,
   account,
   running,
@@ -723,7 +723,7 @@ function PendingInvites() {
 }
 
 /** The invites that still work, each with Revoke. */
-export function PendingInvitesView({
+function PendingInvitesView({
   invites,
   revoking,
   onRevoke,

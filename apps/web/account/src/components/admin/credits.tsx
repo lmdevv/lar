@@ -105,7 +105,7 @@ export const creditFacts = (credit: Credit): string =>
     .join(" · ");
 
 /** The credit the Correct dialog is open for, and the correction chosen in it so far. */
-export interface Choosing {
+interface Choosing {
   readonly credit: Credit;
   readonly mode: CorrectionMode | null;
 }
@@ -418,7 +418,7 @@ const CHOICES: ReadonlyArray<{
  * Keep together or Split as radios, named by their labels and described by what each does;
  * `mode` is checked, and nothing is while the credit has no correction.
  */
-export function CorrectionChoices({
+function CorrectionChoices({
   mode,
   onChange,
 }: {

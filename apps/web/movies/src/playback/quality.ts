@@ -30,7 +30,7 @@ const CAPS: Readonly<Record<QualityChoice, PlaybackQuality | undefined>> = {
 };
 
 /** The cap to negotiate with for `choice`; none for `auto` and `original`. */
-export const qualityCap = (choice: QualityChoice): PlaybackQuality | undefined => CAPS[choice];
+const qualityCap = (choice: QualityChoice): PlaybackQuality | undefined => CAPS[choice];
 
 /**
  * What a negotiation at `choice` asks for beside its subtitle. On Auto: no cap, and a report of the

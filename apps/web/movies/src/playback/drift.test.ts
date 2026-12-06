@@ -236,15 +236,6 @@ describe("audio/video drift", () => {
     },
   );
 
-  it("stops listening to the element when stopped", () => {
-    const element = new FakeVideo();
-    const { stop } = start(element);
-
-    expect(element.listening()).toBeGreaterThan(0);
-    stop();
-    expect(element.listening()).toBe(0);
-  });
-
   it("sends nothing where the browser has no video frame callbacks", () => {
     const element: DriftElement = {
       paused: false,

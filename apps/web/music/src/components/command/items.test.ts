@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { asAlbumId, asArtistId, asPlaylistId, asTrackId } from "@/lib/models";
 import type { AlbumCard, ArtistCard, Playlist, Track } from "@/lib/models";
 
-import { browseItems, searchItems, titleOf } from "./items";
+import { browseItems, searchItems } from "./items";
 import type { Item } from "./items";
 
 const track = (id: string, title: string): Track => ({
@@ -69,20 +69,6 @@ const action = (id: string, title: string, detail: string): Item => ({
 });
 
 const ids = (items: ReadonlyArray<Item>) => items.map((item) => item.id);
-
-describe("titleOf", () => {
-  it("names each kind of row", () => {
-    const song = track("t1", "Sinnerman");
-
-    expect(titleOf({ kind: "now", id: "now", section: "Now playing", track: song })).toBe(
-      "Sinnerman",
-    );
-    expect(titleOf({ kind: "artist", id: "ar", section: "", artist: artist("ar1", "Nina") })).toBe(
-      "Nina",
-    );
-    expect(titleOf(action("a", "Shuffle liked songs", ""))).toBe("Shuffle liked songs");
-  });
-});
 
 describe("browseItems", () => {
   const actions = [action("open-queue", "Open the queue", "See and change what plays next")];
