@@ -407,7 +407,7 @@ describe.skipIf(stack === undefined)("music group sessions", { timeout: 120_000 
         expect(next.positionAtAnchorMs).toBe(carries ? past : 0);
         expect(await joinedView(host, MUSIC)).toMatchObject({ entryId: target });
       }),
-      { numRuns: 4 },
+      { numRuns: 12 },
     );
   });
 

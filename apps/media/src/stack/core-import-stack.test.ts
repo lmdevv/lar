@@ -1,6 +1,7 @@
 import { join } from "node:path";
 
 import { UserId } from "@lar-media/contracts/ids";
+import { failureLine } from "@lar-media/contracts/migration-plan";
 import type {
   ImportConnection,
   ImportId,
@@ -9,10 +10,14 @@ import type {
   MigrationConnectArgs,
   MigrationCredentials,
 } from "@lar-media/contracts/models/migration";
+import { serverFunctions } from "@lar-media/contracts/server-functions";
 import type { Platform } from "@lar-media/sdk/effect";
-import { Brand, Effect, Exit, Option, Predicate, Redacted, Scope } from "effect";
+import { Brand, Context, Effect, Exit, Layer, Option, Predicate, Redacted, Scope } from "effect";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import * as CoreSession from "../core/core-session.ts";
+import { sealCredentials } from "../migration/credentials.ts";
+import { credentialsBinding } from "../migration/migrations.ts";
 import type { JellyfinServer } from "../migration/testing/jellyfin-docker.ts";
 import {
   jellyfinImageAvailable,
@@ -20,6 +25,7 @@ import {
   startJellyfin,
 } from "../migration/testing/jellyfin-docker.ts";
 import { FIXTURE_API_KEY, startJellyfinFixture } from "../migration/testing/jellyfin-fixture.ts";
+import { FIXTURE_PLEX_TOKEN, startPlexFixture } from "../migration/testing/plex-fixture.ts";
 import type { RecordedServer } from "../migration/testing/recorded-server.ts";
 import { linkFolder, makeWorkDir, removeDir } from "../testing/core-host.ts";
 import {
@@ -27,6 +33,7 @@ import {
   eventually,
   issueServiceKey,
   personIn,
+  stackPasses,
   startCoreServer,
 } from "../testing/core-stack.ts";
 import type { CoreServer, Person } from "../testing/core-stack.ts";
@@ -91,16 +98,18 @@ const stateOf = async (who: Someone) => {
 };
 
 describe.skipIf(core === undefined || !(await ffmpegAvailable()))(
-  "the Jellyfin importer on the core",
+  "the Jellyfin and Plex importer on the core",
   { timeout: 300_000 },
   () => {
     let scope: Scope.Closeable;
     let workDir = "";
     let workspace = "";
     let server: CoreServer;
+    let serviceKey: Redacted.Redacted;
     let admin: Someone;
     let aiko: Someone;
     let jellyfin: RecordedServer;
+    let plex: RecordedServer;
     let docker: JellyfinServer | undefined;
 
     const connect = async (args: MigrationConnectArgs, by: Someone = admin) => {
@@ -172,13 +181,16 @@ describe.skipIf(core === undefined || !(await ffmpegAvailable()))(
         someone(scope, "member", "aiko"),
       ]);
 
+      serviceKey = await issueServiceKey();
+
       server = await startCoreServer(scope, {
-        serviceKey: await issueServiceKey(),
+        serviceKey,
         libraryRoot: workspace,
         workDir: join(workDir, "server"),
       });
 
       jellyfin = await startJellyfinFixture();
+      plex = await startPlexFixture();
     }, 300_000);
 
     afterAll(async () => {
@@ -203,6 +215,7 @@ describe.skipIf(core === undefined || !(await ffmpegAvailable()))(
       );
 
       await jellyfin.close();
+      await plex.close();
       await run(Scope.close(scope, Exit.void));
       await removeDir(workDir);
       process.stderr.write(`core import stack timings ${JSON.stringify(timings)}\n`);
@@ -314,6 +327,73 @@ describe.skipIf(core === undefined || !(await ffmpegAvailable()))(
       timings["jellyfinImportMs"] = Math.round(performance.now() - begin);
     });
 
+    it("says why a source could not be used, and fails a run whose key the source refuses", async () => {
+      const refused = await run(
+        server.imports.connect(
+          { source: "jellyfin", url: jellyfin.url, credentials: token("wrong") },
+          admin.userId,
+        ),
+      );
+
+      if (refused.status !== "failed") throw new Error("A wrong key connected");
+
+      expect(failureLine(refused, "jellyfin")).toEqual({
+        field: "token",
+        message: "Jellyfin didn’t accept this API key.",
+      });
+
+      const connection = await connect({
+        source: "jellyfin",
+        url: jellyfin.url,
+        credentials: token(FIXTURE_API_KEY),
+      });
+
+      const other = Context.get(
+        await run(
+          Layer.buildWithScope(
+            CoreSession.layer({
+              convexUrl: core?.url ?? "",
+              apiKey: await issueServiceKey(),
+            }).pipe(Layer.provide(stackPasses)),
+            scope,
+          ),
+        ),
+        CoreSession.Service,
+      );
+
+      const importId = await run(
+        Effect.gen(function* () {
+          const started = yield* other.call(serverFunctions.importStart, {
+            requestedBy: admin.userId,
+            source: "jellyfin",
+            serverId: `revoked-${connection.connectionId}`,
+            serverName: connection.serverName,
+            plan: {
+              sourceUrl: jellyfin.url,
+              credentials: sealCredentials(
+                serviceKey,
+                token("revoked"),
+                credentialsBinding(`revoked-${connection.connectionId}`, jellyfin.url),
+              ),
+              users: [],
+              pathMappings: [],
+              libraries: [],
+            },
+          });
+
+          return started.importId;
+        }),
+      );
+
+      const done = await finished(importId);
+
+      expect(done.job).toMatchObject({
+        status: "failed",
+        error: failureLine({ status: "failed", reason: "auth_failed", message: "" }, "jellyfin")
+          .message,
+      });
+    });
+
     it("refuses a member at every step", async () => {
       const connected = await run(
         server.imports
@@ -333,6 +413,29 @@ describe.skipIf(core === undefined || !(await ffmpegAvailable()))(
       );
 
       expect(Predicate.isTagged(listed, "Forbidden")).toBe(true);
+    });
+
+    it("imports a Plex owner's history through a path mapping", async () => {
+      const plexUser = await someone(scope, "member", "plex");
+
+      const connection = await connect({
+        source: "plex",
+        url: plex.url,
+        credentials: token(FIXTURE_PLEX_TOKEN),
+        pathMappings: [{ from: "/data", to: workspace }],
+      });
+
+      const report = await dryRun(connection, mappingsOf(connection, { Admin: plexUser }));
+
+      expect(report.summary.itemsByPath).toBeGreaterThan(0);
+      expect(report.unmatchedSamples.map((sample) => sample.reason)).toContain("path_unmapped");
+
+      const started = await start(connection, mappingsOf(connection, { Admin: plexUser }));
+      const done = await finished(started.importId);
+
+      expect(done.job.status, done.job.error ?? "").toBe("succeeded");
+      expect(done.imported.watched).toBeGreaterThan(0);
+      expect((await stateOf(plexUser)).watched.length).toBeGreaterThan(0);
     });
 
     it.skipIf(!withDocker)("imports from a real Jellyfin in Docker", async () => {

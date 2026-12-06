@@ -454,3 +454,91 @@ test("an approval Jam holds a member until the host lets her in, and refuses her
     await Promise.all([host.close(), guest.close()]);
   }
 });
+
+test("a locked Jam turns a new member away", async ({ browser, baseURL }) => {
+  if (stack === null) return;
+
+  const [hostPerson, guestPerson] = await Promise.all([
+    createPerson(stack, "locker", "member"),
+    createPerson(stack, "late", "member"),
+  ]);
+
+  const host = await pageFor(browser, baseURL, hostPerson);
+  const guest = await pageFor(browser, baseURL, guestPerson);
+
+  try {
+    const link = await startJam(host.page);
+    const panel = await openJam(host.page);
+
+    await panel.getByRole("radio", { name: "Locked" }).click();
+    await guest.page.goto(link);
+    await expect(guest.page.getByRole("heading", { name: "This Jam is locked" })).toBeVisible();
+    await expect(guest.page.getByRole("status", { name: "Jam" })).toHaveCount(0);
+  } finally {
+    await Promise.all([host.close(), guest.close()]);
+  }
+});
+
+test("a Jam started from a long queue holds all of it, page after page, and a member takes out their own at its end", async ({
+  browser,
+  baseURL,
+}) => {
+  if (stack === null) return;
+
+  const [hostPerson, aikoPerson] = await Promise.all([
+    createPerson(stack, "long", "member"),
+    createPerson(stack, "aiko", "member"),
+  ]);
+
+  // The host's own queue: 300 songs, more than two of the core's pages of a Jam's queue for a
+  // person in no group, which hold 140 entries each.
+  await queueAlbum(stack, hostPerson, 300);
+
+  const host = await pageFor(browser, baseURL, hostPerson);
+  const aiko = await pageFor(browser, baseURL, aikoPerson);
+
+  try {
+    // Starting the Jam fills it with the 299 songs after the first, a call's worth at a time.
+    await host.page.goto("/music/");
+
+    const link = await startJamFromPlayer(host.page);
+    const panel = await openJam(host.page);
+
+    await panel.getByRole("switch", { name: "People can add songs" }).click();
+    await host.page.keyboard.press("Escape");
+
+    await aiko.page.goto(link);
+    await expect(aiko.page.getByRole("status", { name: "Jam" })).toContainText(
+      `${hostPerson.username}'s Jam`,
+    );
+
+    await aiko.page.getByRole("button", { name: "Queue", exact: true }).click();
+
+    const rows = aiko.page.getByRole("complementary", { name: "Queue" }).getByTestId("queue-row");
+
+    // The song playing, then every song the host had queued after it.
+    await expect(rows).toHaveCount(300, { timeout: 30_000 });
+
+    await aiko.page.getByRole("link", { name: "Albums" }).first().click();
+    await aiko.page.getByRole("link", { name: album }).first().click();
+    await aiko.page
+      .getByRole("button", { name: `More actions for ${FIRST_SONG}` })
+      .first()
+      .click();
+    await aiko.page.getByRole("menuitem", { name: "Add to queue" }).click();
+    await expect(aiko.page.getByText(`Added ${FIRST_SONG} to the queue`)).toBeVisible();
+    await expect(rows).toHaveCount(301);
+
+    const last = rows.last();
+
+    await last.scrollIntoViewIfNeeded();
+    await expect(last).toContainText(`Added by ${aikoPerson.username}`);
+    await last.hover();
+    await last.getByRole("button", { name: `Remove ${FIRST_SONG} from the queue` }).click();
+
+    await expect(rows).toHaveCount(300);
+    await expect(rows.last()).toContainText(`Added by ${hostPerson.username}`);
+  } finally {
+    await Promise.all([host.close(), aiko.close()]);
+  }
+});

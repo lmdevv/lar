@@ -11,6 +11,7 @@ import {
   renameSync,
   rmSync,
   statSync,
+  truncateSync,
   writeFileSync,
   writeSync,
 } from "node:fs";
@@ -1575,6 +1576,21 @@ describe("DownloadEngine", () => {
       return service;
     };
 
+    /** Kills a download partway, at byte `offset` of its first run, and answers what it kept. */
+    const killedAt = async (
+      offset: number,
+    ): Promise<{ readonly service: ReadyMediaService; readonly after: number }> => {
+      const disk = new NodeDisk(root);
+      const { service, engine } = await downloading(disk);
+
+      await service.holdAt(offset);
+      kill(engine, disk);
+      service.release();
+      await settle(20);
+
+      return { service, after: service.requests.length };
+    };
+
     it("asks the server only for what a kill partway through the last piece left out, and ends with the whole file", async () => {
       const disk = new NodeDisk(root);
       const { service, engine: killed } = await downloading(disk);
@@ -1997,6 +2013,20 @@ describe("DownloadEngine", () => {
         `bytes=${String(PIECE_BYTES - OVERLAP)}-${String(2 * PIECE_BYTES - 1)}`,
       ]);
       expect(asked.bytes).toBe(SIZE);
+      expect(videoOf(dune).equals(video)).toBe(true);
+    });
+
+    it("goes on from a partial file a crash cut short", async () => {
+      const { service, after } = await killedAt(2 * PIECE_BYTES + 1024);
+      const cut = PIECE_BYTES + 5_000_000;
+
+      truncateSync(partialPath(), cut);
+      await ready(relaunched(service));
+
+      const asked = since(service, after);
+
+      expect(asked.ranges[0]?.startsWith(`bytes=${String(cut - OVERLAP)}-`)).toBe(true);
+      expect(asked.bytes).toBe(SIZE - cut + OVERLAP);
       expect(videoOf(dune).equals(video)).toBe(true);
     });
 

@@ -501,6 +501,10 @@ export const otherTabCasting = (page: Page, other: OtherMedia): Promise<void> =>
 export const otherTabStops = (page: Page): Promise<void> =>
   page.evaluate((key) => localStorage.removeItem(key), OTHER_TAB_KEY);
 
+/** Another sender, such as another tab, loads `other` over what the receiver plays. */
+export const otherSenderLoads = (page: Page, other: OtherMedia): Promise<void> =>
+  page.evaluate(`window.__castFake.otherSenderLoads(${JSON.stringify(other)})`);
+
 /** Moves the fake receiver's playback position. */
 export const advanceReceiver = (page: Page, seconds: number): Promise<void> =>
   page.evaluate(`window.__castFake.advanceTo(${String(seconds)})`);

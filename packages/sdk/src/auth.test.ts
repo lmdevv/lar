@@ -530,6 +530,23 @@ describe("Auth", () => {
       }),
     ));
 
+  it("still signs out locally when storing the renewed token fails", () =>
+    withAuth(signedInWith(EXPIRED), ({ fake, memory, auth }) =>
+      Effect.gen(function* () {
+        yield* fake.reply("auth:signIn", tokens(RENEWED, ROTATED));
+        yield* fake.reply("auth:signOut", Reply.Success({ value: null }));
+        memory.failWrites(true);
+
+        yield* auth.signOut;
+
+        expect((yield* fake.requestsTo("auth:signOut")).map((r) => r.authorization)).toStrictEqual([
+          `Bearer ${RENEWED}`,
+        ]);
+        expect(yield* auth.currentStatus).toBe("signedOut");
+        expect(memory.saved()).toStrictEqual(Option.none());
+      }),
+    ));
+
   it("keeps the rotated refresh token in memory when storing it fails", () =>
     withAuth(signedInWith(EXPIRING), ({ fake, memory, auth }) =>
       Effect.gen(function* () {

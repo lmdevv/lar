@@ -21,6 +21,8 @@ const START = Date.now();
 
 const TOKEN = jwtExpiringAt(START + 3_600_000, "guest-1|session-1");
 
+const RENEWED = jwtExpiringAt(START + 7_200_000, "guest-1|session-1");
+
 const KEY = "lar.session";
 
 const tokens = (token = TOKEN, refreshToken = "refresh-1") =>
@@ -89,6 +91,14 @@ const withGuest = <A, E>(
   );
 
 describe("guest sign-in", () => {
+  it("redacts the guest code when credentials are inspected or serialized", () => {
+    const credentials = Platform.Credentials.Guest({ code: Redacted.make(CODE), name: NAME });
+
+    expect(inspect(credentials)).not.toContain(CODE);
+    expect(JSON.stringify(credentials)).not.toContain(CODE);
+    expect(Redacted.value(credentials.code)).toBe(CODE);
+  });
+
   it("sends the guest provider payload once and persists only session tokens", async () => {
     await withGuest(({ platform, fake, stored, logs }) =>
       Effect.gen(function* () {
@@ -136,6 +146,33 @@ describe("guest sign-in", () => {
       );
     },
   );
+
+  it("renews with the refresh token and keeps the guest identity without redeeming again", async () => {
+    await withGuest(({ platform, fake, stored }) =>
+      Effect.gen(function* () {
+        yield* fake.reply("auth:signIn", tokens());
+        yield* platform.session.signIn(
+          Platform.Credentials.Guest({ code: Redacted.make(CODE), name: NAME }),
+        );
+        yield* fake.reply("auth:signIn", tokens(RENEWED, "refresh-2"));
+        yield* TestClock.setTime(START + 3_600_000 - 30_000);
+
+        expect(Option.map(yield* platform.session.accessToken, Redacted.value)).toStrictEqual(
+          Option.some(RENEWED),
+        );
+        expect(
+          (yield* fake.requestsTo("auth:signIn")).map((request) => request.args),
+        ).toStrictEqual([
+          { provider: "guest", params: { code: CODE, name: NAME } },
+          { refreshToken: "refresh-1" },
+        ]);
+        const session = Option.getOrThrow(TokenStorage.parseStoredSession(stored.get(KEY) ?? ""));
+        expect(TokenStorage.sessionOf(session)).toStrictEqual(Option.some("guest-1|session-1"));
+        expect(Redacted.value(session.refreshToken)).toBe("refresh-2");
+        expect(inspect([...stored])).not.toContain(CODE);
+      }),
+    );
+  });
 
   it("exposes guest sign-in through the promise client and React's shared client", async () => {
     expectTypeOf<ReturnType<typeof usePlatform>["session"]["signInAsGuest"]>().toEqualTypeOf<

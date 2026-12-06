@@ -314,6 +314,32 @@ describe.skipIf(stack === undefined)("music call limits", { timeout: 600_000 }, 
     expect(await catalogRowsOf(stack, libraryId)).toEqual({ albums: 1, artists: 1 });
   });
 
+  it("delete 341 tracks with long fields in purge pages that charge each delete's read and stop on their byte budget", async () => {
+    if (stack === undefined) return;
+    const admin = await member(stack, "delete-purge", "admin");
+    const { libraryId, scanJobId, roots } = await musicLibrary(admin, "Long deletes", 2);
+    const [kept, gone] = roots;
+
+    if (kept === undefined || gone === undefined) throw new Error("two folders");
+
+    const keptTracks = Array.from({ length: 3 }, (_, n) =>
+      musicTrack(`${kept}/Stays/${n}.flac`, 1000, 1, { artist: "Stays", album: "Stays" }),
+    );
+
+    const dropped = Array.from({ length: 341 }, (_, n) => longTrack(gone, n, []));
+    const lease = await claimScan(stack, scanJobId);
+
+    await upsertAll(stack, lease, [...keptTracks, ...dropped]);
+    await finishScan(stack, lease);
+
+    const { pages, usage } = await purgeDropped(stack, libraryId, kept, dropped);
+
+    expect(pages[0]).toEqual({ cursor: null, more: true });
+    expect(inside(usage.filter((call) => call.committed))).toBe(true);
+    expect(await totalsOf(stack, libraryId)).toMatchObject({ tracks: 3, albums: 1, artists: 1 });
+    expect(await catalogRowsOf(stack, libraryId)).toEqual({ albums: 1, artists: 1 });
+  });
+
   it("write a track of 8,192 lyric sets, and one of as many sets as a call's 16 MiB holds, well inside the time limit", async () => {
     if (stack === undefined) return;
     const admin = await member(stack, "many-sets", "admin");

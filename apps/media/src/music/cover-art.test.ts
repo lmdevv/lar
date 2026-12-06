@@ -416,6 +416,20 @@ const countingOpens = () => {
   return { fileSystem, counts };
 };
 
+/** What the art route answers for `url`, and when its headers came, from `started`. */
+const fetchArt = async (url: string, original: Uint8Array, started: number) => {
+  const response = await fetch(url);
+  const answeredMs = performance.now() - started;
+  const bytes = new Uint8Array(await response.arrayBuffer());
+
+  return {
+    status: response.status,
+    cacheControl: response.headers.get("cache-control"),
+    isOriginal: Buffer.from(bytes).equals(Buffer.from(original)),
+    answeredMs,
+  };
+};
+
 beforeAll(async () => {
   work = await makeDirectory("cover-art");
   baseUrl = await startServer(join(work, "data"));
@@ -913,6 +927,81 @@ describe("music cover art", { timeout: 120_000 }, () => {
     expect(stored.length).toBe(served.length - bound);
     // A client asks again for a cover served as stored because copies were busy.
     expect(stored.map(({ cacheControl }) => cacheControl)).toEqual(stored.map(() => "no-store"));
+  });
+
+  it("tells a cover's kind under the bound on copies, and serves first requests past it at once", async () => {
+    // The bound is MAX_COVER_COPIES. Thirty covers whose kinds the server has not told: the fifth
+    // review's JPEG, each with its own comment, which took 15,478 reads to tell at 496adedc.
+    const bound = 16;
+    const counting = await countingFfmpeg("unknown-kinds", { seconds: 1 });
+    const opens = countingOpens();
+    const data = join(work, "unknown-kinds-data");
+
+    const server = await startServer(data, {
+      ffmpegPath: counting.path,
+      fileSystem: opens.fileSystem,
+    });
+
+    const fine = await run(Files.readWholeFile(join(COVERS, "fine-text.jpg")));
+
+    const covers = await Promise.all(
+      Array.from({ length: 30 }, async (_, index) => {
+        const original = withSegment(fine, 0xfe, Buffer.from(`cover ${String(index)}`, "latin1"));
+        const hash = await run(saveArt(data, original).pipe(Effect.map(Option.getOrThrow)));
+
+        return {
+          original,
+          url: `${server}/music/art/${hash}?ticket=${await artTicket(hash)}&w=144`,
+        };
+      }),
+    );
+
+    const first = performance.now();
+
+    const served = await Promise.all(
+      covers.map(({ original, url }) => fetchArt(url, original, first)),
+    );
+
+    const stored = served.filter(({ isOriginal }) => isOriginal);
+    const slowest = Math.max(...stored.map(({ answeredMs }) => answeredMs));
+
+    // Sixteen covers had their kinds told and copies made, never more at once. The rest read
+    // nothing but their first bytes and were served at once, unkept: within a few hundred
+    // milliseconds alone, about a second beside the rest of the suite, 13.6 s or more at 496adedc.
+    expect(
+      {
+        statuses: served.map(({ status }) => status),
+        runs: await counting.runs(),
+        told: opens.counts.opened,
+        mostAtOnce: opens.counts.most <= bound,
+        stored: stored.map(({ cacheControl }) => cacheControl),
+        storedAtOnce: slowest < 3_000,
+      },
+      `the slowest stored cover was answered after ${String(Math.round(slowest))} ms`,
+    ).toEqual({
+      statuses: served.map(() => 200),
+      runs: bound,
+      told: bound,
+      mostAtOnce: true,
+      stored: Array.from({ length: 30 - bound }, () => "no-store"),
+      storedAtOnce: true,
+    });
+
+    // The same thirty again: the sixteen copies from disk, the other fourteen told and made now.
+    const again = performance.now();
+
+    const servedAgain = await Promise.all(
+      covers.map(({ original, url }) => fetchArt(url, original, again)),
+    );
+
+    expect(servedAgain.map(({ status, isOriginal }) => [status, isOriginal])).toEqual(
+      servedAgain.map(() => [200, false]),
+    );
+    expect([await counting.runs(), opens.counts.opened, opens.counts.most <= bound]).toEqual([
+      30,
+      30,
+      true,
+    ]);
   });
 
   it("tells a cover's kind once, for every size", async () => {

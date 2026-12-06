@@ -435,76 +435,81 @@ describe.skipIf(stack === undefined)("devices", { timeout: 180_000 }, () => {
     ).toBe("invalid_args");
   });
 
-  // Every way to set a password checks it alike (`hashNewPassword`), so each case below takes one.
-  it("never keeps an unlock code that is also the password set by their own change", async () => {
-    if (stack === undefined) return;
-    const setPassword = SET_PASSWORD["their own change"];
-    const admin = await sharedAdmin(stack);
-    const dad = await member(stack, "dad");
-    const tv = await sharedDevice(stack, admin);
-    const digits = "73914482";
+  it.each(Object.entries(SET_PASSWORD))(
+    "never keeps an unlock code that is also the password set by %s",
+    async (_path, setPassword) => {
+      if (stack === undefined) return;
+      const admin = await sharedAdmin(stack);
+      const dad = await member(stack, "dad");
+      const tv = await sharedDevice(stack, admin);
+      const digits = "73914482";
 
-    const setCode = await refusal(
-      dad.signedIn.client.action(api.core.devices.unlockCodes.set, { code: digits }),
-    );
+      const setCode = await refusal(
+        dad.signedIn.client.action(api.core.devices.unlockCodes.set, { code: digits }),
+      );
 
-    await setPassword(stack, dad, digits);
+      await setPassword(stack, dad, digits);
 
-    const signedIn = await signInAs(stack, { ...dad.person, password: digits });
+      const signedIn = await signInAs(stack, { ...dad.person, password: digits });
 
-    await listed.adult({ ...dad, signedIn });
+      await listed.adult({ ...dad, signedIn });
 
-    expect({ setCode, code: tileIn(await picker(stack, tv), dad.userId).code }).toEqual({
-      setCode: "invalid_args",
-      code: "none",
-    });
-    expect(
-      await refusal(signedIn.client.action(api.core.devices.unlockCodes.set, { code: digits })),
-    ).toBe("invalid_args");
-  });
+      expect({ setCode, code: tileIn(await picker(stack, tv), dad.userId).code }).toEqual({
+        setCode: "invalid_args",
+        code: "none",
+      });
+      expect(
+        await refusal(signedIn.client.action(api.core.devices.unlockCodes.set, { code: digits })),
+      ).toBe("invalid_args");
+    },
+  );
 
-  it("refuses a password set by a reset link that Scrypt hashes as the unlock code", async () => {
-    if (stack === undefined) return;
-    const setPassword = SET_PASSWORD["a reset link"];
-    const dad = await member(stack, "dad");
-    const code = "7391448";
+  it.each(Object.entries(SET_PASSWORD))(
+    "refuses a password set by %s that Scrypt hashes as the unlock code",
+    async (_path, setPassword) => {
+      if (stack === undefined) return;
+      const dad = await member(stack, "dad");
+      const code = "7391448";
 
-    await dad.signedIn.client.action(api.core.devices.unlockCodes.set, { code });
+      await dad.signedIn.client.action(api.core.devices.unlockCodes.set, { code });
 
-    const set = await refusal(setPassword(stack, dad, digitsIn(MATH_BOLD_ZERO, code)));
-    const codeSignIn = await refusal(signInAs(stack, { ...dad.person, password: code }));
+      const set = await refusal(setPassword(stack, dad, digitsIn(MATH_BOLD_ZERO, code)));
+      const codeSignIn = await refusal(signInAs(stack, { ...dad.person, password: code }));
 
-    expect({ set, codeSignIn }).toEqual({ set: "invalid_args", codeSignIn: "unauthenticated" });
-  });
+      expect({ set, codeSignIn }).toEqual({ set: "invalid_args", codeSignIn: "unauthenticated" });
+    },
+  );
 
-  it("takes a longest password of full-width and math digits set by a host reset, which signs in and opens a tile", async () => {
-    if (stack === undefined) return;
-    const setPassword = SET_PASSWORD["a host reset"];
-    const admin = await sharedAdmin(stack);
-    const dad = await member(stack, "dad");
-    const half = "7391".repeat(PASSWORD_MAX).slice(0, PASSWORD_MAX / 2);
-    const password = `${digitsIn(FULL_WIDTH_ZERO, half)}${digitsIn(MATH_BOLD_ZERO, half)}`;
+  it.each(Object.entries(SET_PASSWORD))(
+    "takes a longest password of full-width and math digits set by %s, which signs in and opens a tile",
+    async (_path, setPassword) => {
+      if (stack === undefined) return;
+      const admin = await sharedAdmin(stack);
+      const dad = await member(stack, "dad");
+      const half = "7391".repeat(PASSWORD_MAX).slice(0, PASSWORD_MAX / 2);
+      const password = `${digitsIn(FULL_WIDTH_ZERO, half)}${digitsIn(MATH_BOLD_ZERO, half)}`;
 
-    await setPassword(stack, dad, password);
+      await setPassword(stack, dad, password);
 
-    const signedIn = await signInAs(stack, { ...dad.person, password });
+      const signedIn = await signInAs(stack, { ...dad.person, password });
 
-    await listed.adult({ ...dad, signedIn });
-    await listed.kid(admin, await member(stack, "lily"));
+      await listed.adult({ ...dad, signedIn });
+      await listed.kid(admin, await member(stack, "lily"));
 
-    const tv = await sharedDevice(stack, admin);
+      const tv = await sharedDevice(stack, admin);
 
-    const tile = await openTile(stack, tv, dad.userId, {
-      kind: "password",
-      by: dad.userId,
-      password,
-    });
+      const tile = await openTile(stack, tv, dad.userId, {
+        kind: "password",
+        by: dad.userId,
+        password,
+      });
 
-    expect(await tile.client.query(api.core.auth.sessions.current, {})).toMatchObject({
-      userId: dad.userId,
-      kind: "tile",
-    });
-  });
+      expect(await tile.client.query(api.core.auth.sessions.current, {})).toMatchObject({
+        userId: dad.userId,
+        kind: "tile",
+      });
+    },
+  );
 
   it("opens an adult's tile when that adult approves from another signed-in session", async () => {
     if (stack === undefined) return;

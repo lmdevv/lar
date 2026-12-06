@@ -413,6 +413,34 @@ test("signing in with a phone shows a code, and the browser signs in once a phon
   }
 });
 
+test("a phone that denies the code leaves the browser signed out, with a new code to get", async ({
+  page,
+  browser,
+}) => {
+  if (stack === null) return;
+
+  const person = await createPerson(stack, "noor");
+  const userCode = await showPhoneCode(page);
+  const phone = await browser.newPage();
+
+  try {
+    await signIn(phone, person);
+    await expect(phone.getByRole("heading", { name: `Hi, ${person.username}.` })).toBeVisible();
+    await phone.goto(`/device?code=${userCode}`);
+    await phone.getByRole("button", { name: "Deny" }).click();
+
+    await expect(page.getByRole("heading", { name: "Sign-in denied." })).toBeVisible({
+      timeout: 20_000,
+    });
+    await page.getByRole("button", { name: "Get a new code" }).click();
+    await expect(page.getByText(/^[A-Z0-9]{4}-[A-Z0-9]{4}$/u)).not.toHaveText(userCode);
+    await page.getByRole("button", { name: "Use a password instead" }).click();
+    await expect(page.getByLabel("Username")).toBeVisible();
+  } finally {
+    await phone.close();
+  }
+});
+
 test("a second password change keeps what was typed while it runs and once it fails", async ({
   page,
 }) => {

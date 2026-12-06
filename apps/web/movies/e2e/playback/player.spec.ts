@@ -304,6 +304,8 @@ const showingSubtitle = () =>
     return track === undefined ? null : { label: track.label, cues: track.cues?.length ?? 0 };
   });
 
+const CONGESTED_SEGMENT_DELAY_MS = 4_000;
+
 /** About 0.4 Mb/s: under the rate of the 720p clip the Auto case plays. */
 const SLOW_LINK_BYTES_PER_SECOND = 50_000;
 
@@ -361,6 +363,10 @@ const bufferedEnd = (target: Page, seconds: number) =>
 
     return ranges.find((range) => range.start <= at && at < range.end)?.end ?? null;
   }, seconds);
+
+const SEEK_FRACTION = 0.8;
+
+const PAST_THE_HELD_SEGMENTS_SECONDS = 100;
 
 const DRIFT_SAMPLED_PAST_SECONDS = 12;
 
@@ -1243,6 +1249,46 @@ test("the playback timeline splits startup by stage, names the audio, and sample
     status: "measured",
     method: "video-frame-vs-media-clock",
   });
+});
+
+test("a stall while segments are held back reaches the playback timeline", async () => {
+  await playFromStart(MOVIES.remux, "remux");
+
+  const segments = /\/media\/hls\/[^/]+\/\d+\/\d+\.m4s/u;
+
+  await page.route(segments, async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, CONGESTED_SEGMENT_DELAY_MS));
+    // hls.js may give up on a held request meanwhile, which leaves nothing to continue.
+    await route.continue().catch(() => undefined);
+  });
+
+  await clickScrubber(page, SEEK_FRACTION);
+  await expectPlayingPast(page, PAST_THE_HELD_SEGMENTS_SECONDS, 45_000);
+  await page.unroute(segments);
+
+  await expect
+    .poll(async () => (await latestWebTimeline())?.entries.map((entry) => entry.kind) ?? [], {
+      timeout: 30_000,
+    })
+    .toEqual(
+      expect.arrayContaining([
+        "stream-started",
+        "player-attached",
+        "buffering-started",
+        "buffering-ended",
+        "slow-fragment",
+      ]),
+    );
+
+  const diagnostics = await latestWebTimeline();
+
+  const stalls = (diagnostics?.entries ?? []).flatMap((entry) =>
+    entry.kind === "buffering-ended" ? [Number(entry.details["stalledMs"])] : [],
+  );
+
+  expect(diagnostics?.platform).toBe("web");
+  expect(diagnostics?.drift.status).toBe("not-measured");
+  expect(Math.max(...stalls)).toBeGreaterThanOrEqual(3_000);
 });
 
 test("on Auto, a link too slow for the stream leads to a lower one, and the quality menu says so", async () => {

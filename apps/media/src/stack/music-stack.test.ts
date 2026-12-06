@@ -5,7 +5,14 @@ import type { Platform } from "@lar-media/sdk/effect";
 import { Effect, Exit, Option, Schema, Scope } from "effect";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { PNG, writeBytes, writeSong } from "../music/testing/music-songs.ts";
+import {
+  moveFile,
+  PNG,
+  replaceInPlace,
+  setFileTime,
+  writeBytes,
+  writeSong,
+} from "../music/testing/music-songs.ts";
 import { makeWorkDir, removeDir } from "../testing/core-host.ts";
 import {
   core,
@@ -56,11 +63,16 @@ const ended = (jobId: string): Promise<ScanEnd> =>
   );
 
 /** Asks for a scan of the music library and waits for its own scan to end. */
-const scanNow = async (): Promise<ScanEnd> => {
-  const queued = await run(admin.platform.core.libraries.scan({ libraryId: library() }));
+const scanNow = async (mode?: "full"): Promise<ScanEnd> => {
+  const queued = await run(
+    admin.platform.core.libraries.scan(
+      mode === undefined ? { libraryId: library() } : { libraryId: library(), mode },
+    ),
+  );
+
   const job = await ended(queued.jobId);
 
-  return queued.created ? job : scanNow();
+  return queued.created ? job : scanNow(mode);
 };
 
 const tracksOf = (platform: Platform.Interface) =>
@@ -206,6 +218,44 @@ describe.skipIf(core === undefined || !(await ffmpegAvailable()))(
 
       expect((await fetch(streamUrl(second.id, started.ticket))).status).toBe(403);
     }, 120_000);
+
+    it("follows a moved song, keeping its track", async () => {
+      const second = await trackNamed(admin.platform, "Second");
+
+      await moveFile(
+        join(musicRoot, "Stack Band", "Stack Album", "02 Second.mp3"),
+        join(musicRoot, "Stack Band", "Stack Album", "02 Second (moved).mp3"),
+      );
+
+      const scanned = await scanNow();
+
+      expect(scanned.message).toBe("3 files, 0 updated, 1 moved, 0 missing");
+      expect((await trackNamed(admin.platform, "Second")).id).toBe(second.id);
+    }, 300_000);
+
+    it("reads a tag edited in place again on a full scan", async () => {
+      const song = join(musicRoot, "Stack Band", "Stack Album", "01 First.flac");
+      const at = 1_700_000_000_000;
+
+      await setFileTime(song, at);
+      await scanNow();
+
+      // The same size and modification time: only the title's text differs.
+      await replaceInPlace(song, "title=First", "title=Fifth");
+      await setFileTime(song, at);
+
+      expect((await scanNow()).message).toBe("3 files, 0 updated, 0 missing");
+      expect((await tracksOf(admin.platform)).map((track) => track.title)).toContain("First");
+
+      const full = await scanNow("full");
+
+      expect(full).toMatchObject({ status: "succeeded", message: "3 files, 3 updated, 0 missing" });
+      expect((await tracksOf(admin.platform)).map((track) => track.title).toSorted()).toEqual([
+        "Fifth",
+        "Long",
+        "Second",
+      ]);
+    }, 300_000);
 
     it("keeps every ticket out of the log, its debug access log included", () => {
       const lines = server.logged().join("\n");
