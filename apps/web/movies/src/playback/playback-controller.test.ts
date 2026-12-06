@@ -363,7 +363,7 @@ describe("PlaybackController when a stream stands still", () => {
 
     const service = await mediaService((base) => [
       { stream: hls(base, "4k-1", 2160) },
-      { stream: hls(base, "stale-1", 1080), delayMs: 150 },
+      { stream: hls(base, "stale-1", 1080), delayMs: 300 },
       { stream: hls(base, "1080-1", 1080, 600) },
     ]);
 
@@ -401,7 +401,7 @@ describe("PlaybackController when a stream stands still", () => {
 
     const service = await mediaService((base) => [
       { stream: hls(base, "4k-1", 2160) },
-      { stream: hls(base, "4k-2", 2160), delayMs: 150 },
+      { stream: hls(base, "4k-2", 2160), delayMs: 200 },
       { stream: hls(base, "4k-3", 2160) },
     ]);
 
@@ -435,7 +435,7 @@ describe("PlaybackController when a stream stands still", () => {
 
     const service = await mediaService((base) => [
       { stream: hls(base, "4k-1", 2160) },
-      { stream: hls(base, "720-1", 720), delayMs: 150 },
+      { stream: hls(base, "720-1", 720), delayMs: 300 },
       { stream: hls(base, "480-1", 480) },
     ]);
 
@@ -459,7 +459,7 @@ describe("PlaybackController when a stream stands still", () => {
 
     const service = await mediaService((base) => [
       { stream: hls(base, "4k-1", 2160) },
-      { stream: hls(base, "720-1", 720), delayMs: 150 },
+      { stream: hls(base, "720-1", 720), delayMs: 300 },
     ]);
 
     const { controller, element, urls } = playing(service.base, "auto");
@@ -561,7 +561,7 @@ describe("PlaybackController when a quality change is refused", () => {
   it("follows a failure the playing stream had meanwhile, as with no change in flight", async () => {
     const service = await mediaService((base) => [
       { stream: hls(base, "1080-1", 1080) },
-      { refused: new TranscodeCapacityReached({ limit: 2 }), delayMs: 150 },
+      { refused: new TranscodeCapacityReached({ limit: 2 }), delayMs: 300 },
       { stream: hls(base, "1080-2", 1080) },
     ]);
 
@@ -590,7 +590,7 @@ describe("PlaybackController when a quality change is refused", () => {
     const service = await mediaService(
       (base) => [
         { stream: hls(base, "1080-1", 1080) },
-        { refused: refusal, delayMs: 150 },
+        { refused: refusal, delayMs: 300 },
         { refused: refusal },
       ],
       "a new generation",

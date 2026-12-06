@@ -108,6 +108,16 @@ describe("UserPanelView", () => {
     expect(markup).toMatch(/<button[^>]*disabled=""[^>]*>Make admin<\/button>/u);
   });
 
+  it("disables every action while one runs", () => {
+    const markup = renderToStaticMarkup(<UserPanelView {...props} running="lock" />);
+
+    expect(markup).toMatch(/<button[^>]*disabled=""[^>]*>Require a tile lock<\/button>/u);
+    expect(markup).toMatch(/<button[^>]*disabled=""[^>]*>Make a reset link<\/button>/u);
+    expect(markup).toMatch(
+      /<button[^>]*disabled=""[^>]*><svg[^>]*>.*?<\/svg>Make a sign-in link</u,
+    );
+  });
+
   it("gives an admin Make member, and no limits or guest-link part", () => {
     const text = textOf(<UserPanelView {...props} user={bo} limits={{ kind: "notMember" }} />);
 
