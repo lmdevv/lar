@@ -174,6 +174,16 @@ export const resetPassword = async (
 };
 
 /**
+ * A device sign-in waiting for approval on mobile. `complete` requires an `AbortSignal` so
+ * leaving the screen stops waiting instead of holding the sign-in gate until the code expires.
+ */
+export interface MobilePendingDeviceSignIn {
+  readonly userCode: string;
+  readonly expiresAt: number;
+  readonly complete: (options: { readonly signal: AbortSignal }) => Promise<void>;
+}
+
+/**
  * Starts a sign-in that someone signed in elsewhere approves. `complete` waits for the approval,
  * signs in, and enrolls; aborting its `signal` stops the wait, and nothing signs in. A device
  * sign-in issues no grant: only a password does (ADR 0006).
@@ -181,7 +191,7 @@ export const resetPassword = async (
 export const startDeviceSignIn = async (
   platform: SignInPlatform,
   phone: Phone,
-): Promise<PendingDeviceSignIn> => {
+): Promise<MobilePendingDeviceSignIn> => {
   const pending = await platform.session.startDeviceSignIn(phone.deviceName);
 
   return {
