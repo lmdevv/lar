@@ -18,6 +18,7 @@ import {
   startDeviceSignIn,
 } from "./sign-in";
 import type { Phone, SignInPlatform } from "./sign-in";
+import { gatedSignIns } from "./sign-in-react";
 
 const SERVER = "http://cinema.test";
 
@@ -480,7 +481,7 @@ describe("other sign-ins", () => {
     const pending = await startDeviceSignIn(core.platform(calls), phone);
 
     expect(pending.userCode).toBe("ABCD-EFGH");
-    await pending.complete();
+    await pending.complete({ signal: new AbortController().signal });
 
     expect(calls).toEqual(["deviceCode:Aiko's iPhone", "enroll"]);
     expect(readPhoneAccount(phone.shared)).toBeNull();
@@ -499,6 +500,35 @@ describe("other sign-ins", () => {
     await expect(pending.complete({ signal: left.signal })).rejects.toThrow("stopped");
     expect(calls).toEqual(["deviceCode:Aiko's iPhone"]);
     expect(lastPerson(phone)).toBeNull();
+  });
+
+  it("forwards the abort signal through the sign-in gate and releases the gate on abort", async () => {
+    const core = fakeCore();
+    const calls: Array<string> = [];
+    const phone = phoneWith(memoryKeychain());
+    let held = 0;
+    let peak = 0;
+
+    const signIns = gatedSignIns(core.platform(calls), phone, async (work) => {
+      held += 1;
+      peak = Math.max(peak, held);
+
+      try {
+        return await work();
+      } finally {
+        held -= 1;
+      }
+    });
+
+    const pending = await signIns.startDeviceSignIn();
+    const left = new AbortController();
+
+    left.abort();
+
+    await expect(pending.complete({ signal: left.signal })).rejects.toThrow("stopped");
+    expect(peak).toBe(1);
+    expect(held).toBe(0);
+    expect(calls).toEqual(["deviceCode:Aiko's iPhone"]);
   });
 });
 

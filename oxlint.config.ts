@@ -151,6 +151,10 @@ export default defineConfig({
       rules: { "media/movies-writer": "error", "media/music-writer": "error" },
     },
     {
+      files: ["apps/media/**"],
+      rules: { "media/no-privileged-fs": "error" },
+    },
+    {
       files: ["packages/platform/convex/auth.ts", "packages/platform/convex/core/auth/**"],
       rules: { "no-restricted-imports": ["error", builderBans] },
     },

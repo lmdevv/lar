@@ -93,8 +93,7 @@ fetch saves nothing unless the host lets the page stay fresh for a while.
   secret appears on no command line.
 - **Sandbox:** after a change to the media service's file or process handling, its dependencies,
   or the module's sandbox, run `scripts/check-sandbox.sh`. It runs the media tests under the
-  module's system call filter in a `systemd-run --user` unit that kills on any denied call. Copy
-  test files with `testing/byte-copies.ts`: `copyFile` calls `fchown`.
+  module's system call filter in a `systemd-run --user` unit that kills on any denied call.
 
 ## CI
 

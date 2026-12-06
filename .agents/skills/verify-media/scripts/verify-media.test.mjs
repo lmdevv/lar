@@ -736,12 +736,14 @@ esac
     assert.match(matrix.stderr, /ios matrix lists the movies app's screens, and the after side runs the music app/);
   });
 
-  test("makes the lyrics folder only on a side with music, and cuts the server off only with a simulator", () => {
+  test("makes the lyrics and formats folders only on a side with music, and cuts the server off only with a simulator", () => {
     // A run of its own: these leave a simulator's id behind, which the other tests must not see.
     const own = { ...remoteEnv, LAR_VERIFY_RUN: `guards-${process.pid}` };
-    const lyrics = withSide("cmd_lyrics_probe --side after", own);
-    assert.equal(lyrics.status, 1);
-    assert.match(lyrics.stderr, /the after side has no music/);
+    for (const command of ["cmd_lyrics_probe", "cmd_formats_probe", "cmd_formats_check"]) {
+      const refused = withSide(`${command} --side after`, own);
+      assert.equal(refused.status, 1, command);
+      assert.match(refused.stderr, /the after side has no music/);
+    }
     const offline = withSide("cmd_ios --side after offline on", own);
     assert.equal(offline.status, 1);
     assert.match(offline.stderr, /no simulator on the after side/);

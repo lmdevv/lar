@@ -1,4 +1,5 @@
-const AUDIO_EXTENSIONS: ReadonlySet<string> = new Set([
+/** The extensions, lowercase and without the dot, of the files a music scan reads as songs. */
+export const AUDIO_EXTENSIONS: ReadonlySet<string> = new Set([
   "flac",
   "mp3",
   "m4a",
