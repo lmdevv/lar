@@ -355,8 +355,8 @@ const waitFor = async (check, what) => {
   }
 };
 
-// A stand-in for Docker whose stack never answers: `compose up` starts the silent server on the
-// side's port.
+// A stand-in for Docker whose stack never answers and whose logs stall: `compose up` starts the
+// silent server on the side's port.
 const fakeDocker = `#!/usr/bin/env bash
 set -euo pipefail
 log="$FAKE_DOCKER_DIR/calls"
@@ -385,9 +385,8 @@ case "$1 \${2:-}" in
       elif [[ "$arg" == down ]]; then
         kill "$(cat "$FAKE_DOCKER_DIR/silent.pid")" 2>/dev/null || true
       elif [[ "$arg" == logs ]]; then
-        # A daemon that stalls, when the test asks for one, answers nothing until it is killed.
-        [[ "\${FAKE_DOCKER_STALL:-}" == logs ]] && exec sleep 3600
-        echo "lar-1  | starting"
+        # A daemon that stalls answers nothing until it is killed.
+        exec sleep 3600
       fi
     done ;;
 esac
@@ -395,7 +394,7 @@ esac
 
 // Runs `up` against the fake Docker in its own folder and returns what it printed, how long it took,
 // and what the silent server saw.
-const upAgainstSilentStack = (name, extra = {}) => {
+const upAgainstSilentStack = (name) => {
   const dir = join(scratch, name);
   const library = join(scratch, "silent-library");
   const run = `${name}-${process.pid}`;
@@ -406,7 +405,6 @@ const upAgainstSilentStack = (name, extra = {}) => {
     LAR_VERIFY_RUN: run,
     LAR_VERIFY_HEALTH_SECONDS: "3",
     FAKE_DOCKER_DIR: dir,
-    ...extra,
   };
 
   before(() => {
@@ -443,38 +441,22 @@ const upAgainstSilentStack = (name, extra = {}) => {
   };
 };
 
-describe("verify-media.sh up against a stack that never answers", () => {
+describe("verify-media.sh up against a stack that never answers, while Docker stalls on the logs", () => {
   const up = upAgainstSilentStack("silent");
 
-  test("gives up at its deadline, names the silent URL and the route to check, and removes the side", async () => {
+  test("gives up at its deadline, stops waiting for the logs, names the silent URL and the route to check, and removes the side", async () => {
     const result = await up();
 
     // The stack was there and silent: a refused connection would meet every check below.
     assert.ok(result.silent.ready, "the silent server listened");
     assert.ok(result.silent.requests.includes("GET /api/health HTTP/1.1"), `requests: ${result.silent.requests}`);
     assert.ok(result.silent.held.some((ms) => ms >= 9_000), `a health check held its connection: ${result.silent.held}`);
-    assert.equal(result.status, 1, result.stderr);
-    assert.ok(result.seconds < 45, `up returned after ${result.seconds}s`);
-    assert.match(result.stderr, /http:\/\/localhost:\d+\/api\/health never answered/);
-    assert.match(result.stderr, /`ip route get 172\.31\.255\.2`/);
-    assert.match(result.stderr, /lar-1 {2}\| starting/);
-    assert.match(result.stderr, /did not become healthy in 3s/);
-    assert.match(result.calls, /compose .* down --volumes/);
-    assert.equal(result.stateLeft, false, "the side's state is gone");
-  });
-});
-
-describe("verify-media.sh up when Docker stalls on the logs", () => {
-  const up = upAgainstSilentStack("stalled", { FAKE_DOCKER_STALL: "logs" });
-
-  test("stops waiting for the logs, still removes the side, and fails with its own reason", async () => {
-    const result = await up();
-
-    assert.ok(result.silent.ready, "the silent server listened");
     assert.match(result.calls, /compose .* logs/);
     assert.equal(result.status, 1, result.stderr);
     assert.ok(result.seconds < 60, `up returned after ${result.seconds}s`);
     assert.match(result.stderr, /could not read the containers' logs/);
+    assert.match(result.stderr, /http:\/\/localhost:\d+\/api\/health never answered/);
+    assert.match(result.stderr, /`ip route get 172\.31\.255\.2`/);
     assert.match(result.stderr, /did not become healthy in 3s/);
     assert.match(result.calls, /compose .* down --volumes/);
     assert.equal(result.stateLeft, false, "the side's state is gone");

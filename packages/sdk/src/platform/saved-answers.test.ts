@@ -1,3 +1,5 @@
+import { isDeepStrictEqual } from "node:util";
+
 import { Deferred, Effect, Option, Schema } from "effect";
 import type { Scope } from "effect";
 import { describe, expect, it, vi } from "vitest";
@@ -106,6 +108,18 @@ const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const isLive = <A>(state: QueryState<A>): boolean => state.status === "success" && !state.saved;
 
+const isSavedShown = <A>(state: QueryState<A>): boolean =>
+  state.status === "success" && state.saved === true;
+
+/**
+ * The states `seen` shows, without loading and each change once: the connection may deliver the
+ * same answer again, as Convex does when it runs a query again under a renewed token.
+ */
+const shownChanges = <A>(seen: ReadonlyArray<QueryState<A>>): ReadonlyArray<QueryState<A>> =>
+  seen
+    .filter((state) => state.status !== "loading")
+    .filter((state, index, shown) => index === 0 || !isDeepStrictEqual(state, shown[index - 1]));
+
 const decodeClaims = Schema.decodeUnknownOption(
   Schema.fromJsonString(Schema.Struct({ sub: Schema.String })),
 );
@@ -209,6 +223,7 @@ const withFake = <A>(body: (fake: FakeConvex.FakeConvex) => Effect.Effect<A, nev
     ),
   );
 
+/** The text a launch signed in as Ada saves once the server answered both saved queries. */
 const savedByLastLaunch = (fake: FakeConvex.FakeConvex) =>
   Effect.gen(function* () {
     const disk = memoryFile(null);
@@ -222,8 +237,9 @@ const savedByLastLaunch = (fake: FakeConvex.FakeConvex) =>
       const info = follow(platform.core.server.info.watch());
       const me = follow(platform.core.auth.sessions.current.watch());
 
-      await until(() => disk.state.writes > 0 && me.now().status === "success");
-      await pause(1200);
+      await until(
+        () => disk.state.text !== null && queriesIn(parseWritten(disk.state.text)).length === 2,
+      );
       info.stop();
       me.stop();
       await platform.dispose();
@@ -234,33 +250,45 @@ const savedByLastLaunch = (fake: FakeConvex.FakeConvex) =>
     });
   });
 
+interface SavedEntry {
+  readonly query: string;
+  readonly value: unknown;
+  readonly savedAt?: number;
+}
+
 const fileText = (fields: {
   readonly release?: string;
   readonly server: string;
   readonly session?: string;
-  readonly savedAt?: number;
-  readonly query?: string;
-  readonly value?: unknown;
+  readonly answers?: ReadonlyArray<SavedEntry>;
 }) =>
   JSON.stringify({
     release: fields.release ?? RELEASE,
     server: fields.server,
     session: fields.session ?? ADA,
+    answers: (fields.answers ?? [{ query: INFO, value: SERVER_THEN }]).map((answer) => ({
+      query: answer.query,
+      args: "{}",
+      savedAt: answer.savedAt ?? Date.now() - 60_000,
+      value: answer.value,
+    })),
+  });
+
+/** A file Ada's last launch left, holding the server's info and who she is. */
+const adaFile = (fake: FakeConvex.FakeConvex) =>
+  fileText({
+    server: fake.url,
     answers: [
-      {
-        query: fields.query ?? INFO,
-        args: "{}",
-        savedAt: fields.savedAt ?? Date.now() - 60_000,
-        value: fields.value ?? SERVER_THEN,
-      },
+      { query: INFO, value: SERVER_THEN },
+      { query: ME, value: ADA_ME },
     ],
   });
 
 describe("saved answers", () => {
-  it("shows the answer the last launch saved until the server answers, then the server's", async () => {
+  it("saves the server's answers with their release, server, and session, and the next launch shows them until the server answers", async () => {
     const answer = gate();
 
-    const seen = await withFake((fake) =>
+    const { text, url, seen } = await withFake((fake) =>
       Effect.gen(function* () {
         const lastLaunch = yield* savedByLastLaunch(fake);
         const disk = memoryFile(lastLaunch);
@@ -271,7 +299,7 @@ describe("saved answers", () => {
 
         const platform = open(fake, { subject: ADA, file: disk.file });
 
-        return yield* Effect.promise(async () => {
+        const shown = yield* Effect.promise(async () => {
           const info = follow(platform.core.server.info.watch());
 
           await until(() => info.now().status === "success");
@@ -280,27 +308,18 @@ describe("saved answers", () => {
           info.stop();
           await platform.dispose();
 
-          return info.seen.filter((state) => state.status !== "loading");
+          return shownChanges(info.seen);
         });
+
+        return { text: lastLaunch, url: fake.url, seen: shown };
       }),
-    );
-
-    expect(seen).toStrictEqual([
-      { status: "success", data: SERVER_THEN, saved: true },
-      { status: "success", data: SERVER_NOW },
-    ]);
-  }, 20_000);
-
-  it("saves the server's answer with the release, server, and session it belongs to", async () => {
-    const { text, url } = await withFake((fake) =>
-      Effect.map(savedByLastLaunch(fake), (lastLaunch) => ({ text: lastLaunch, url: fake.url })),
     );
 
     const file = parseWritten(text);
 
     expect({
       ...file,
-      answers: new Map(file.answers.map((answer) => [answer.query, answer])),
+      answers: new Map(file.answers.map((saved) => [saved.query, saved])),
     }).toStrictEqual({
       release: RELEASE,
       server: url,
@@ -310,13 +329,16 @@ describe("saved answers", () => {
         [ME, { query: ME, args: "{}", value: ADA_ME }],
       ]),
     });
+    expect(seen).toStrictEqual([
+      { status: "success", data: SERVER_THEN, saved: true },
+      { status: "success", data: SERVER_NOW },
+    ]);
   }, 20_000);
 
   it("never shows another session's saved answers, and deletes them", async () => {
     const { seen, left } = await withFake((fake) =>
       Effect.gen(function* () {
-        const lastLaunch = yield* savedByLastLaunch(fake);
-        const disk = memoryFile(lastLaunch);
+        const disk = memoryFile(adaFile(fake));
 
         yield* fake.handle("core/server:info", () => Effect.never);
 
@@ -341,8 +363,7 @@ describe("saved answers", () => {
   it("deletes saved answers at a launch signed out, finishing a sign-out the app didn't live through", async () => {
     const result = await withFake((fake) =>
       Effect.gen(function* () {
-        const lastLaunch = yield* savedByLastLaunch(fake);
-        const disk = memoryFile(lastLaunch);
+        const disk = memoryFile(adaFile(fake));
 
         yield* fake.handle("core/server:info", () => Effect.never);
 
@@ -368,9 +389,9 @@ describe("saved answers", () => {
 
     const { seen, left } = await withFake((fake) =>
       Effect.gen(function* () {
-        const lastLaunch = yield* savedByLastLaunch(fake);
-        const disk = memoryFile(lastLaunch);
+        const disk = memoryFile(adaFile(fake));
 
+        yield* fake.reply("core/server:info", Reply.Success({ value: SERVER_NOW }));
         yield* fake.handle("core/auth/sessions:current", (request) =>
           subjectOf(request) === GRACE
             ? Effect.succeed(Reply.Success({ value: meOf("user-2", "session-2", "grace") }))
@@ -403,9 +424,7 @@ describe("saved answers", () => {
       }),
     );
 
-    const savedShown = seen.flatMap((state, index) =>
-      state.status === "success" && state.saved === true ? [index] : [],
-    );
+    const savedShown = seen.flatMap((state, index) => (isSavedShown(state) ? [index] : []));
 
     expect(savedShown).toHaveLength(1);
     expect(seen.slice(savedShown[0], (savedShown[0] ?? 0) + 2)).toStrictEqual([
@@ -420,8 +439,7 @@ describe("saved answers", () => {
 
     const seen = await withFake((fake) =>
       Effect.gen(function* () {
-        const lastLaunch = yield* savedByLastLaunch(fake);
-        const disk = memoryFile(lastLaunch, read.done);
+        const disk = memoryFile(adaFile(fake), read.done);
 
         yield* fake.reply("core/server:info", Reply.Success({ value: SERVER_NOW }));
 
@@ -436,7 +454,7 @@ describe("saved answers", () => {
           info.stop();
           await platform.dispose();
 
-          return info.seen.filter((state) => state.status !== "loading");
+          return shownChanges(info.seen);
         });
       }),
     );
@@ -486,8 +504,6 @@ describe("saved answers", () => {
   }, 20_000);
 
   it("saves only the queries it names, shows no saved answer for another, and drops one from the file", async () => {
-    const meAnswer = gate();
-
     const result = await withFake((fake) =>
       Effect.gen(function* () {
         const firstDisk = memoryFile(null);
@@ -498,11 +514,14 @@ describe("saved answers", () => {
         const first = open(fake, { subject: ADA, file: firstDisk.file, queries: [INFO] });
 
         const written = yield* Effect.promise(async () => {
-          const info = follow(first.core.server.info.watch());
+          // Who Ada is answers first, so a save of it would be due by the time info's save runs.
           const me = follow(first.core.auth.sessions.current.watch());
 
-          await until(() => firstDisk.state.writes > 0 && me.now().status === "success");
-          await pause(1200);
+          await until(() => isLive(me.now()));
+
+          const info = follow(first.core.server.info.watch());
+
+          await until(() => firstDisk.state.writes > 0);
           info.stop();
           me.stop();
           await first.dispose();
@@ -510,10 +529,23 @@ describe("saved answers", () => {
           return parseWritten(firstDisk.state.text);
         });
 
-        const unlisted = memoryFile(fileText({ server: fake.url, query: ME, value: ADA_ME }));
+        const unlisted = memoryFile(
+          fileText({
+            server: fake.url,
+            answers: [
+              { query: ME, value: ADA_ME },
+              { query: INFO, value: SERVER_THEN },
+            ],
+          }),
+        );
 
+        const answers = gate();
+
+        yield* fake.handle("core/server:info", () =>
+          Effect.as(Deferred.await(answers), Reply.Success({ value: SERVER_NOW })),
+        );
         yield* fake.handle("core/auth/sessions:current", () =>
-          Effect.as(Deferred.await(meAnswer), Reply.Success({ value: ADA_ME })),
+          Effect.as(Deferred.await(answers), Reply.Success({ value: ADA_ME })),
         );
 
         const second = open(fake, { subject: ADA, file: unlisted.file, queries: [INFO] });
@@ -522,11 +554,13 @@ describe("saved answers", () => {
           const me = follow(second.core.auth.sessions.current.watch());
           const info = follow(second.core.server.info.watch());
 
-          await pause(500);
+          // Info's saved answer shows once the file is read; one of who Ada is would show with it.
+          await until(() => isSavedShown(info.now()));
+          await pause(50);
 
           const shown = me.seen.map((state) => state.status);
 
-          await letThrough(meAnswer);
+          await letThrough(answers);
           await until(() => unlisted.state.writes > 0);
           me.stop();
           info.stop();
@@ -543,27 +577,41 @@ describe("saved answers", () => {
   }, 20_000);
 
   it.each([
-    ["another release saved it", { release: "1.3.0" }, true],
-    ["another server saved it", { server: "http://elsewhere.home" }, true],
-    ["it is past its age", { savedAt: Date.now() - 8 * 24 * 60 * 60 * 1000 }, false],
-    ["it was saved later than now", { savedAt: Date.now() + 60 * 60 * 1000 }, false],
-    ["its answer no longer decodes", { value: { name: 7 } }, false],
+    ["another release saved it", { release: "1.3.0" }, {}, true],
+    ["another server saved it", { server: "http://elsewhere.home" }, {}, true],
+    ["it is past its age", {}, { savedAt: Date.now() - 8 * 24 * 60 * 60 * 1000 }, false],
+    ["it was saved later than now", {}, { savedAt: Date.now() + 60 * 60 * 1000 }, false],
+    ["its answer no longer decodes", {}, { value: { name: 7 } }, false],
   ] as const)(
     "reads as nothing saved when %s",
-    async (_, fields, removed) => {
+    async (_, fileFields, infoFields, removed) => {
       const result = await withFake((fake) =>
         Effect.gen(function* () {
-          const disk = memoryFile(fileText({ server: fake.url, ...fields }));
+          const disk = memoryFile(
+            fileText({
+              server: fake.url,
+              ...fileFields,
+              answers: [
+                { query: INFO, value: SERVER_THEN, ...infoFields },
+                { query: ME, value: ADA_ME },
+              ],
+            }),
+          );
 
           yield* fake.handle("core/server:info", () => Effect.never);
+          yield* fake.handle("core/auth/sessions:current", () => Effect.never);
 
           const platform = open(fake, { subject: ADA, file: disk.file });
 
           return yield* Effect.promise(async () => {
             const info = follow(platform.core.server.info.watch());
+            const me = follow(platform.core.auth.sessions.current.watch());
 
-            await pause(500);
+            // A file read as nothing is deleted; otherwise who Ada is shows once it is read.
+            await until(() => (removed ? disk.state.removes > 0 : isSavedShown(me.now())));
+            await pause(50);
             info.stop();
+            me.stop();
             await platform.dispose();
 
             return {
@@ -615,8 +663,7 @@ describe("saved answers", () => {
 
     const result = await withFake((fake) =>
       Effect.gen(function* () {
-        const lastLaunch = yield* savedByLastLaunch(fake);
-        const disk = memoryFile(lastLaunch);
+        const disk = memoryFile(adaFile(fake));
 
         yield* fake.handle("core/server:info", () =>
           Effect.as(Deferred.await(answer), Reply.Success({ value: SERVER_NOW })),
@@ -627,17 +674,16 @@ describe("saved answers", () => {
         return yield* Effect.promise(async () => {
           const info = follow(platform.core.server.info.watch());
 
-          await pause(500);
+          // The file read is deleted; the save due after the answer deletes again, writing nothing.
+          await until(() => disk.state.removes > 0);
           await letThrough(answer);
           await until(() => info.now().status === "success");
-          await pause(1500);
+          await until(() => disk.state.removes > 1);
           info.stop();
           await platform.dispose();
 
           return {
-            savedShown: info.seen.some(
-              (state) => state.status === "success" && state.saved === true,
-            ),
+            savedShown: info.seen.some(isSavedShown),
             last: info.now(),
             text: disk.state.text,
             writes: disk.state.writes,
@@ -657,8 +703,7 @@ describe("saved answers", () => {
   it("deletes saved answers at sign-out, and a save due before it never lands after", async () => {
     const left = await withFake((fake) =>
       Effect.gen(function* () {
-        const lastLaunch = yield* savedByLastLaunch(fake);
-        const disk = memoryFile(lastLaunch);
+        const disk = memoryFile(adaFile(fake));
 
         yield* fake.reply("core/server:info", Reply.Success({ value: SERVER_NOW }));
         yield* fake.reply("core/auth/sessions:revoke", Reply.Success({ value: null }));

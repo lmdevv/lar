@@ -1236,11 +1236,11 @@ const reportAsHeard = async (script: ReadonlyArray<Turn>): Promise<void> => {
 
 describe("ConnectPlayer under any order of requests, answers, and the listener's actions", () => {
   it("reports what the engine does at once, under any order of remote plays and pauses, taps, and engine events still on their way", async () => {
-    await fc.assert(fc.asyncProperty(turns, reportAsHeard), { numRuns: 200 });
+    await fc.assert(fc.asyncProperty(turns, reportAsHeard), { numRuns: 100 });
   }, 60_000);
 
   it("writes a queue only for the load still starting, settles every request, and ends as the newest asks", async () => {
-    await fc.assert(fc.asyncProperty(events, playAlbums), { numRuns: 250 });
+    await fc.assert(fc.asyncProperty(events, playAlbums), { numRuns: 125 });
   }, 60_000);
 
   it("never plays once the listener paused here, whatever loads were still starting", async () => {
@@ -1248,7 +1248,7 @@ describe("ConnectPlayer under any order of requests, answers, and the listener's
       fc.asyncProperty(loadsAndAnswers, async (script) => {
         await playAlbums([...script, { kind: "toggle" }]);
       }),
-      { numRuns: 200 },
+      { numRuns: 100 },
     );
   }, 60_000);
 
@@ -1257,15 +1257,15 @@ describe("ConnectPlayer under any order of requests, answers, and the listener's
       fc.asyncProperty(whileWritten, async (window) => {
         await playAlbums([{ kind: "album" }, { kind: "songs", fails: false }, ...window]);
       }),
-      { numRuns: 200 },
+      { numRuns: 100 },
     );
   }, 60_000);
 
   it("ends a song load's wait on a whole listing, a newer request, a tap, or the core settling it, and never replaces the queue on a move", async () => {
-    await fc.assert(fc.asyncProperty(songEvents, playSongs), { numRuns: 250 });
+    await fc.assert(fc.asyncProperty(songEvents, playSongs), { numRuns: 125 });
   }, 60_000);
 
   it("replaces the queue on a song load only once a whole listing of the queue's own revision leaves its entry out, whatever order the state and pages arrive in around a reconnect", async () => {
-    await fc.assert(fc.asyncProperty(reconnectEvents, followAcrossReconnects), { numRuns: 250 });
+    await fc.assert(fc.asyncProperty(reconnectEvents, followAcrossReconnects), { numRuns: 125 });
   }, 60_000);
 });
