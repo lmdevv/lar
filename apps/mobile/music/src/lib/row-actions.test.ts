@@ -389,13 +389,15 @@ describe("a menu's items while its row's record loads", () => {
 
   it("are the same for a playlist loading, loaded, and empty, for each kind of access", () => {
     for (const access of ["owner", "collaborator", "viewer"] as const) {
-      const context = (trackIds: ReadonlyArray<TrackId> | null) =>
-        contextOf({ playlist: playlistOf(access), sharedByName: true, trackIds });
+      for (const sharedByName of [false, true]) {
+        const context = (trackIds: ReadonlyArray<TrackId> | null) =>
+          contextOf({ playlist: playlistOf(access), sharedByName, trackIds });
 
-      const loading = keysOf(playlistMenu(context(null), playlistOps([])));
+        const loading = keysOf(playlistMenu(context(null), playlistOps([])));
 
-      expect(keysOf(playlistMenu(context(TRACKS), playlistOps([])))).toEqual(loading);
-      expect(keysOf(playlistMenu(context([]), playlistOps([])))).toEqual(loading);
+        expect(keysOf(playlistMenu(context(TRACKS), playlistOps([])))).toEqual(loading);
+        expect(keysOf(playlistMenu(context([]), playlistOps([])))).toEqual(loading);
+      }
     }
   });
 

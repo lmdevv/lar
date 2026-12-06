@@ -46,6 +46,15 @@ describe("fileDetails", () => {
         bitDepth: 16,
       }),
     ).toBe("FLAC · 16-bit / 44.1 kHz");
+    expect(
+      fileDetails({
+        codec: "ALAC",
+        lossless: true,
+        bitrate: null,
+        sampleRate: 96_000,
+        bitDepth: 24,
+      }),
+    ).toBe("ALAC · 24-bit / 96 kHz");
   });
 
   it("prints the bitrate for a lossy file", () => {

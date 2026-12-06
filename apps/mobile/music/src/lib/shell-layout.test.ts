@@ -204,6 +204,7 @@ describe("tabsAreCovered", () => {
   it("is false over the tabs alone, or a sheet on them", () => {
     expect(tabsAreCovered(stackOf("(tabs)"))).toBe(false);
     expect(tabsAreCovered(stackOf("(tabs)", "audio"))).toBe(false);
+    expect(tabsAreCovered(stackOf("(tabs)", "clear-queue"))).toBe(false);
   });
 
   it("is true under Now Playing, or a sheet of its own", () => {

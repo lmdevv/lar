@@ -1,6 +1,10 @@
+import type { LyricsOffer } from "@lar-media/player/lyrics";
 import { describe, expect, it } from "vitest";
 
+import { defaultPanel } from "./now-playing-layout";
+import type { Panel } from "./now-playing-layout";
 import { INSPECTOR_START, pickTab, pressPanel, setOpen, shownTab } from "./inspector";
+import type { InspectorTab } from "./inspector";
 
 describe("shownTab", () => {
   it("follows the song until a tab is picked, and shows the queue before any answer", () => {
@@ -17,9 +21,40 @@ describe("shownTab", () => {
     expect(shownTab("lyrics", "none", null)).toBe("queue");
   });
 
+  it("falls back from picked lyrics the song lacks, and returns for a song that has them", () => {
+    for (const offer of ["none", "instrumental"] satisfies LyricsOffer[]) {
+      expect(shownTab("lyrics", offer, "queue")).toBe("queue");
+    }
+
+    expect(shownTab("lyrics", "ready", "lyrics")).toBe("lyrics");
+  });
+
   it("keeps the queue or About whatever the song's lyrics", () => {
     expect(shownTab("queue", "ready", "lyrics")).toBe("queue");
     expect(shownTab("about", "none", "queue")).toBe("about");
+  });
+});
+
+const tabsThrough = (
+  picked: InspectorTab | null,
+  offers: ReadonlyArray<LyricsOffer>,
+): ReadonlyArray<InspectorTab> => {
+  let settled: Panel | null = null;
+
+  return offers.map((offer) => {
+    settled = defaultPanel(offer, settled);
+
+    return shownTab(picked, offer, settled);
+  });
+};
+
+describe("the tab across songs", () => {
+  it("holds the lyrics through the next song's lookup", () => {
+    expect(tabsThrough(null, ["ready", "loading", "ready"])).toEqual([
+      "lyrics",
+      "lyrics",
+      "lyrics",
+    ]);
   });
 });
 

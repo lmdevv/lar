@@ -2,7 +2,7 @@ import { devicePosition } from "@lar-media/player/connect-devices";
 import type { DevicePlayback } from "@lar-media/player/connect-devices";
 
 /** What decides whether the live position moves on screen. */
-interface TickerInputs {
+export interface TickerInputs {
   /** The position the screens show advances: a song plays here, or on the device they follow. */
   readonly playing: boolean;
   /** The app is on screen. */
@@ -16,7 +16,7 @@ interface TickerInputs {
  * The lock screen and Connect reports never need the timer; the player tells them of each change
  * of play state or jump, and iOS moves the lock screen's elapsed time on from the last one.
  */
-const tickerRuns = ({ playing, foreground, readers }: TickerInputs): boolean =>
+export const tickerRuns = ({ playing, foreground, readers }: TickerInputs): boolean =>
   playing && foreground && readers > 0;
 
 /** Calls `listener` whenever what the position is read from changes; returns its removal. */
