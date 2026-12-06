@@ -173,6 +173,24 @@ describe("discoverServer", () => {
     expect(await discoverServer(olderServer)).toEqual({ ok: false, failure: "needsDetails" });
   });
 
+  it("connects to a newer server whose health names a value this app doesn't know", async () => {
+    const convexUrl = await start({ "/version": JSON.stringify("1.0") });
+
+    const mediaUrl = await start({
+      "/api/health": JSON.stringify({
+        ...report,
+        hardwareAcceleration: "nvenc",
+        storage: { freeBytes: 1 },
+      }),
+      "/api/client-config": JSON.stringify({ convexUrl }),
+    });
+
+    expect(await discoverServer(mediaUrl)).toEqual({
+      ok: true,
+      connection: { mediaUrl, convexUrl, moviesUrl: `${mediaUrl}/movies` },
+    });
+  });
+
   it("reports something that is not a media service as unreachable", async () => {
     const mediaUrl = await start({ "/api/health": JSON.stringify({ hello: "world" }) });
 

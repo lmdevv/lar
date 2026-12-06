@@ -124,6 +124,18 @@ const playing = async (run: ReturnType<typeof connected>) => {
 };
 
 describe("PlaybackController for Connect", () => {
+  it("follows the queue moving elsewhere while paused by loading the new song paused", async () => {
+    const run = connected();
+
+    await playing(run);
+    await run.controller.togglePlay();
+    run.controller.sync(queueOf([one, two], "2"));
+    await settle();
+
+    expect(run.controller.playingHere()).toMatchObject({ trackId: "b", playing: false });
+    expect(run.controller.getSnapshot().engineStatus).toBe("paused");
+  });
+
   it("shows a song the queue moved on to from its start once it let go of its own", async () => {
     const run = connected();
 
@@ -373,6 +385,40 @@ describe("ConnectPlayer", () => {
     expect(last(run.reports)).toMatchObject({ song: { trackId: "c", playing: false }, applied: 7 });
   });
 
+  it("drops an album load that a newer request replaced while its songs loaded", async () => {
+    const run = connected();
+
+    await playing(run);
+    run.albumGate.holding = true;
+    run.connect.take(
+      ask(8, {
+        kind: "load",
+        item: album("al"),
+        playing: true,
+        positionMs: 0,
+        at: run.clock.now,
+        loadRevision: 8,
+      }),
+    );
+    await settle();
+    run.connect.take(
+      ask(9, {
+        kind: "transport",
+        item: song("a"),
+        playing: false,
+        positionMs: 0,
+        at: run.clock.now,
+      }),
+    );
+    await settle();
+    run.albumGate.release();
+    await settle();
+
+    expect(names(run.sent)).not.toContain("play:c,d,0");
+    expect(run.controller.playingHere()).toMatchObject({ trackId: "a", playing: false });
+    expect(last(run.reports)).toMatchObject({ applied: 9 });
+  });
+
   it("drops an album load the listener paused through the system media controls, and settles it", async () => {
     const run = connected();
 
@@ -590,6 +636,22 @@ describe("ConnectPlayer, against what is current when a request or a step of a l
     expect(last(run.reports)).toMatchObject({ song: { trackId: "e" }, applied: 2 });
   });
 
+  it("settles the newest ask of a load whose album failed, and plays nothing", async () => {
+    const run = connected();
+    const loaded = loadOf(album("al"), 1, run.clock.now);
+
+    run.albumGate.holding = true;
+    run.connect.take(ask(1, loaded));
+    await settle();
+    run.connect.take(ask(2, { ...loaded, playing: false }));
+    await settle();
+    run.albumGate.fail("al");
+    await settle();
+
+    expect(names(run.sent)).toStrictEqual([]);
+    expect(last(run.reports)).toStrictEqual({ song: null, applied: 2 });
+  });
+
   it("reports an album's first song while it is on its way here, and starts it as a pause sent meanwhile asks", async () => {
     const run = connected();
     const loaded = loadOf(album("al"), 1, run.clock.now);
@@ -801,6 +863,33 @@ describe("ConnectPlayer, against what is current when a request or a step of a l
 
     expect(names(run.sent)).toStrictEqual([]);
     expect(run.controller.playingHere()).toBeNull();
+  });
+
+  it("pauses an album's first song where a pause asks when the new queue loaded it before its write answered", async () => {
+    const run = connected({ playCurrent: "new" });
+    const loaded = loadOf(album("al"), 1, run.clock.now);
+
+    run.gates.play.holding = true;
+    run.connect.take(ask(1, loaded));
+    await settle();
+    run.connect.take(ask(2, { ...loaded, playing: false, positionMs: 4000 }));
+    await settle();
+    // Convex can show a mutation's writes to its subscriptions before it answers the mutation.
+    run.controller.sync(queueOf([entry("c", "new"), entry("d", "new2")], "new"));
+    await settle();
+    run.gates.play.release("play");
+    await settle();
+
+    expect(run.engine().samplePlayback()).toStrictEqual({ positionMs: 4000, playing: false });
+    expect(run.controller.playingHere()).toMatchObject({
+      trackId: "c",
+      playing: false,
+      positionMs: 4000,
+    });
+    expect(last(run.reports)).toMatchObject({
+      song: { trackId: "c", playing: false, positionMs: 4000 },
+      applied: 2,
+    });
   });
 
   it("never lands a move that waited for the queue once a newer request replaced it", async () => {

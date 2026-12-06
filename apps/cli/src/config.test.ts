@@ -49,6 +49,20 @@ const targetOf = (
   );
 
 describe("target resolution", () => {
+  it("prefers the flag, then LAR_PROFILE, then default, each in its own file", async () => {
+    const dir = await homeWith();
+    const flag = await targetOf({ XDG_CONFIG_HOME: dir, LAR_PROFILE: "env" }, Option.some("tv"));
+    const fromEnv = await targetOf({ XDG_CONFIG_HOME: dir, LAR_PROFILE: "env" });
+    const fallback = await targetOf({ XDG_CONFIG_HOME: dir });
+
+    expect([flag.profile, fromEnv.profile, fallback.profile]).toStrictEqual([
+      "tv",
+      "env",
+      "default",
+    ]);
+    expect(flag.path).toBe(join(dir, "lar", "sessions", "tv.json"));
+  });
+
   it("finds the media server and its sign-in beside an install's core", async () => {
     const target = await targetOf({
       XDG_CONFIG_HOME: await homeWith({ url: "http://nas:8080/convex", session: SESSION }),

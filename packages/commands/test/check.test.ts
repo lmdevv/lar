@@ -1,4 +1,5 @@
 import { v } from "convex/values";
+import type { PropertyValidators } from "convex/values";
 import { describe, expect, it } from "vitest";
 
 import { check, refusalMessage } from "../src/check.ts";
@@ -79,6 +80,47 @@ describe("check", () => {
     ]);
   });
 
+  it("refuses a declaration with no arguments or result validator", () => {
+    const { args: _args, result: _result, ...bare } = info;
+
+    expect(refusalsOf([bare])).toEqual([
+      "core.server.info: refused, no Convex validator at args",
+      "core.server.info: refused, no Convex validator at result",
+    ]);
+  });
+
+  it("refuses a value that is not a Convex validator, and args written as v.object(...)", () => {
+    const stripped = v.string();
+    const wrapped: PropertyValidators = {};
+
+    Reflect.deleteProperty(stripped, "isConvexValidator");
+    Object.assign(wrapped, v.object({ name: v.string() }));
+
+    expect(
+      refusalsOf([
+        { ...info, args: { name: stripped } },
+        { ...info, name: "core.server.rename", args: wrapped },
+      ]),
+    ).toEqual([
+      "core.server.info: refused, no Convex validator at args.name",
+      "core.server.rename: refused, args is an object of validators, not v.object(...)",
+    ]);
+  });
+
+  it("refuses a literal that has no source form", () => {
+    expect(refusalsOf([{ ...info, result: v.literal(Number.NaN) }])).toEqual([
+      "core.server.info: refused, a literal validator at result is not supported",
+    ]);
+  });
+
+  it("refuses a summary the outputs cannot carry as written", () => {
+    expect(
+      ["Match a/*/b */ path", "Show `info`", "# Server", "Restart it?"].map(
+        (summary) => refusalsOf([{ ...info, summary }]).length,
+      ),
+    ).toEqual([1, 1, 1, 1]);
+  });
+
   it("refuses module names that differ only in case", () => {
     expect(refusalsOf([named("core.ab.x"), named("core.aB.y")])).toEqual([
       "core.ab.x: refused, its module differs from core/aB only in case, which is one file on macOS",
@@ -103,6 +145,7 @@ describe("check", () => {
           "photos.server.info",
           "core.server.Info",
           "core.lib.info",
+          "core.schema.info",
           "core.server.delete",
         ].map(named),
       ),
@@ -111,6 +154,7 @@ describe("check", () => {
       "photos.server.info: refused, bad name: a name starts with core, movies, or music",
       'core.server.Info: refused, bad name: "Info" is not camelCase letters and digits',
       "core.lib.info: refused, bad name: lib and schema are reserved module names",
+      "core.schema.info: refused, bad name: lib and schema are reserved module names",
       'core.server.delete: refused, bad name: "delete" is a reserved word',
     ]);
   });

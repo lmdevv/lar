@@ -40,11 +40,27 @@ const devices = (list: Paged<Device>, focus: DeviceFocus | null = null) => (
 );
 
 describe("DevicesView", () => {
+  it("says when no device has registered", () => {
+    expect(textOf(devices(loaded([])))).toContain("No device has registered yet.");
+  });
+
   it("lists each device with its mode and the actions it allows", () => {
     const text = textOf(devices(loaded([tv, phone])));
 
     expect(text).toContain("Living room TV Shared Make personal Reset an unlock code Remove");
     expect(text).toContain("Ada's phone Personal Make shared Remove");
+  });
+
+  it("warns that changing the mode signs everyone out", () => {
+    expect(
+      textOf(devices(loaded([tv]), { deviceId: tv.deviceId, step: { kind: "switching" } })),
+    ).toContain("Everyone on Living room TV is signed out. Cancel Make personal");
+  });
+
+  it("asks before removing", () => {
+    expect(
+      textOf(devices(loaded([phone]), { deviceId: phone.deviceId, step: { kind: "removing" } })),
+    ).toContain("Ada's phone is forgotten and everyone on it is signed out.");
   });
 
   it("resets a person's unlock code once one is chosen, and never offers a guest", () => {

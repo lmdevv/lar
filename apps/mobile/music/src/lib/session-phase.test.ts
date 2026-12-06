@@ -153,12 +153,17 @@ describe("settle", () => {
     expect(settle({ kind: "unreachable" }, offline)).toBe(offline);
   });
 
-  it("leaves a saved Home for G05 when the server never answers", () => {
+  it("leaves a saved Home for the downloads or G05 when the server never answers", () => {
+    expect(settle({ kind: "offline" }, savedReady)).toEqual({ kind: "offline" });
     expect(settle({ kind: "unreachable" }, savedReady)).toEqual({ kind: "unreachable" });
+    expect(settle({ kind: "connecting" }, savedReady)).toBe(savedReady);
   });
 
-  it("leaves the downloads for the server's phase once it answers", () => {
-    expect(settle(ready, { kind: "offline" })).toBe(ready);
+  it("keeps the downloads on show while the server is heard from, then leaves for its phase", () => {
+    const offline: SettledPhase = { kind: "offline" };
+
+    expect(settle({ kind: "connecting" }, offline)).toBe(offline);
+    expect(settle(ready, offline)).toBe(ready);
   });
 });
 

@@ -360,6 +360,23 @@ describe.skipIf(stack === undefined)("the live-session check", { timeout: 120_00
     await expect.poll(() => tokensOf(sessionId), { timeout: 30_000, interval: 1_000 }).toBe(0);
   });
 
+  it("ends a session refreshed with an expired token, however many tokens it gathered", async () => {
+    if (stack === undefined) return;
+    const signedIn = await signInAs(stack, await createPerson(stack));
+    const { sessionId } = await signedIn.client.query(api.core.auth.sessions.current, {});
+    const expired = addToken(sessionId, { expirationTime: Date.now() - 1000 });
+
+    await pileUp(
+      Array.from({ length: PILED_UP }, () => ({ sessionId, expirationTime: Date.now() + DAY_MS })),
+    );
+
+    expect(await refreshWith(stack, `${expired}|${sessionId}`)).toEqual({ tokens: null });
+    expect(await refusal(signedIn.client.query(api.core.auth.sessions.current, {}))).toBe(
+      "unauthenticated",
+    );
+    await expect.poll(() => tokensOf(sessionId), { timeout: 30_000, interval: 1_000 }).toBe(0);
+  });
+
   it("marks every token after a reused one used, however many, and keeps the session", async () => {
     if (stack === undefined) return;
     const signedIn = await signInAs(stack, await createPerson(stack));

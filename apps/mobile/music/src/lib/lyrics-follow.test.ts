@@ -62,6 +62,18 @@ describe("followLines", () => {
     expect(later.state.kind).toBe("released");
   });
 
+  it("stops following when the person drags, and leaves the lines where they put them", () => {
+    const dragged = run(placedAt(300), [
+      { type: "dragged" },
+      { type: "scrolled", offset: 900 },
+      { type: "started", top: 420 },
+      { type: "scrollSettled" },
+    ]);
+
+    expect(dragged.scrolls).toEqual([]);
+    expect(dragged.state).toEqual({ kind: "released", offset: 900 });
+  });
+
   it("settles a follow scroll on its end even when no scroll event reached its target", () => {
     const landed = run(placedAt(300), [
       { type: "started", top: 420 },
@@ -175,6 +187,17 @@ describe("anchorTop", () => {
       null,
       B12.lead,
       B12.lead + B12.row + B12.gap,
+    ]);
+  });
+
+  it("shows a two-row line whole above the sung line rather than lose it", () => {
+    const layout = linesOf([1, 2, 1]);
+    const top = anchorTop(layout, 2);
+
+    expect(shownFrom(layout, top ?? 0)).toStrictEqual([
+      null,
+      B12.lead,
+      B12.lead + 2 * B12.row + B12.gap,
     ]);
   });
 

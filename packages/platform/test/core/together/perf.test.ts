@@ -37,6 +37,7 @@ describe.skipIf(stack === undefined)("a group session's queue", { timeout: 600_0
 
     await shareThroughEveryGroup(
       admin,
+      host,
       viewer,
       libraries.map((library) => library.libraryId),
     );

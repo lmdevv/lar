@@ -29,8 +29,7 @@ const stack = coreStackFromEnvFile();
 
 const RELEASE_WITHIN_MS = 30_000;
 
-/** Items appended, so that 20,000 are left once 4,000 are done: more than one call may delete. */
-const ITEMS = 24_000;
+const ITEMS = 50_000;
 
 const BATCH = 4000;
 
@@ -419,7 +418,7 @@ describe.skipIf(stack === undefined)("core jobs, live", { timeout: 180_000 }, ()
     expect(await hasItems(stack, jobId)).toBe(false);
   });
 
-  it("runs a 24,000-item job without any call writing more than 16,000 documents", async () => {
+  it("runs a 50,000-item job without any call writing more than 16,000 documents", async () => {
     if (stack === undefined) return;
 
     await freshKind(stack, "probe.items");
@@ -429,7 +428,7 @@ describe.skipIf(stack === undefined)("core jobs, live", { timeout: 180_000 }, ()
     const mark = await logMark(stack);
     const { lease } = await claimed(w.claim(["probe.items"], 60_000));
     const froms = Array.from({ length: Math.ceil(ITEMS / BATCH) }, (_, n) => n * BATCH);
-    const throughs = [4000];
+    const throughs = [4000, 8000, 12_000, 16_000, 20_000, 24_000, 28_000, 30_000];
 
     const appended = await inSequence(froms, (from) => {
       const count = Math.min(BATCH, ITEMS - from);
@@ -472,6 +471,6 @@ describe.skipIf(stack === undefined)("core jobs, live", { timeout: 180_000 }, ()
     expect(Math.max(...writes.map((call) => call.writes))).toBeLessThanOrEqual(16_000);
     expect(Math.max(...writes.map((call) => call.writes))).toBeGreaterThanOrEqual(BATCH);
     expect(Math.max(...writes.map((call) => call.reads))).toBeLessThanOrEqual(32_000);
-    expect(await jobOf(stack, jobId)).toMatchObject({ status: "canceled", done: 4000 });
+    expect(await jobOf(stack, jobId)).toMatchObject({ status: "canceled", done: 30_000 });
   });
 });

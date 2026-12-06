@@ -40,6 +40,47 @@ const positionAtMove = (move: Transition | undefined): number =>
   move === undefined ? Number.NaN : positionAt(move.before.clock, EpochMillis.make(move.serverAt));
 
 describe("a music session's players", { timeout: 60_000 }, () => {
+  it("move on to the next song together at its end, without a gap, and the session follows", async () => {
+    await scenario(song("a", 20), [song("b", 60), song("c", 60)], async (world) => {
+      const host = world.join("Lucía", { hosting: true });
+      const guests = [world.join("Aiko", {}), world.join("Mateo", {})];
+
+      await world.advance(500);
+      world.move("Lucía", { kind: "play" });
+      await world.advance(30_000);
+
+      expect(world.playing().track.id).toBe("b");
+
+      const moves = [host, ...guests].map((member) => changesTo(member, "b"));
+
+      for (const heard of moves) {
+        // Each engine moved on by itself, at the end of the song: no load, so no gap.
+        expect(heard[0]?.kind).toBe("advance");
+      }
+
+      const times = moves.map((heard) => heard[0]?.at ?? Number.NaN);
+
+      expect(Math.max(...times) - Math.min(...times)).toBeLessThan(250);
+
+      for (const member of [host, ...guests]) {
+        expect(Math.abs(driftOf(world, member))).toBeLessThan(120);
+      }
+
+      // Only the host's engine said the song ended, and the core moved the session on once, at the
+      // end on its clock or after; nobody skipped.
+      expect(world.calls.filter((call) => call.op.kind === "next")).toEqual([]);
+      expect(world.calls.find((call) => call.op.kind === "ended")).toMatchObject({
+        by: "Lucía",
+      });
+
+      const movedOn = endMoves(world);
+
+      expect(movedOn).toHaveLength(1);
+      expect(movedOn[0]?.after.entry.track.id).toBe("b");
+      expect(positionAtMove(movedOn[0])).toBeGreaterThanOrEqual(20_000);
+    });
+  });
+
   it("start a song put first at the end of the one before from its start, for everyone", async () => {
     await scenario(song("a", 20), [song("b", 60), song("c", 60)], async (world) => {
       const host = world.join("Lucía", { hosting: true });

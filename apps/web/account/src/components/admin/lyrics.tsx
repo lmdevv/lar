@@ -32,7 +32,7 @@ export function RemoteLyricsSetting() {
 }
 
 /** Lyrics lookups on LRCLIB on or off, saved as the switch flips. */
-function RemoteLyricsView({
+export function RemoteLyricsView({
   remote,
   saving,
   onChange,

@@ -754,6 +754,25 @@ describe("error reports", () => {
     ]);
   });
 
+  it("names a route outside the app's own list unknown", async () => {
+    const phone = device();
+    const events = phone.open({ processStartedAt: null });
+    const server = recordingSender();
+
+    events.attach(LUCIA, server.send);
+    events.routeChanged("/album/Lucía García");
+    events.caught(thrown("x"), "uncaught", false);
+    events.routeChanged("/(tabs)/(home)");
+    events.caught(thrown("x", RangeError), "uncaught", false);
+    phone.advance(FLUSH_DELAY_MS);
+    await settled();
+
+    expect(server.events()).toEqual([
+      expect.objectContaining({ route: "unknown", errorClass: "TypeError" }),
+      expect.objectContaining({ route: "unknown", errorClass: "RangeError" }),
+    ]);
+  });
+
   it("sends a version the server does not read as 0.0.0", async () => {
     const phone = device();
 

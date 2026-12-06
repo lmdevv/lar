@@ -88,6 +88,7 @@ describe("deviceSheet", () => {
 
   it("shows only this phone when no other device is online (B08)", () => {
     expect(deviceSheet(input({ active: HERE })).kind).toBe("only");
+    expect(deviceSheet(input({})).kind).toBe("only");
   });
 
   it("keeps the playing device visible while a move is pending (B06)", () => {
@@ -144,6 +145,22 @@ describe("deviceSheet", () => {
     });
   });
 
+  it("keeps showing the move while Connect follows the device it went to, until it answers", () => {
+    const sheet = deviceSheet(
+      input({
+        devices: [mac],
+        active: mac.id,
+        transfer: { state: "pending", move: move(PHONE, endOf(mac)), landed: true },
+      }),
+    );
+
+    expect(sheet).toMatchObject({
+      kind: "connecting",
+      from: { thisPhone: true },
+      to: { name: "Chrome on macOS" },
+    });
+  });
+
   it("shows the list again once the move is done", () => {
     expect(
       deviceSheet(input({ devices: [mac], active: mac.id, transfer: idleTransfer })).kind,
@@ -157,12 +174,50 @@ describe("deviceSheet", () => {
     ];
 
     const transfer = events.reduce(nextTransfer, idleTransfer);
+    const listed = deviceSheet(input({ devices: [mac, iphone], active: HERE, transfer }));
+    const expired = deviceSheet(input({ devices: [iphone], active: HERE, transfer }));
+    const alone = deviceSheet(input({ devices: [], active: HERE, transfer }));
 
-    expect(deviceSheet(input({ devices: [], active: HERE, transfer }))).toMatchObject({
+    for (const sheet of [listed, expired, alone]) {
+      expect(sheet).toMatchObject({
+        kind: "failed",
+        from: { name: "This iPhone", thisPhone: true },
+        to: { target: mac.id, name: "Chrome on macOS", kind: "web" },
+        message: "Couldn’t move playback there. Try again.",
+      });
+    }
+  });
+
+  it("keeps a pending move's devices once the one it went to leaves the list", () => {
+    const sheet = deviceSheet(
+      input({
+        devices: [iphone],
+        active: HERE,
+        transfer: { state: "pending", move: move(PHONE, endOf(mac)), landed: true },
+      }),
+    );
+
+    expect(sheet).toMatchObject({ kind: "connecting", to: { name: "Chrome on macOS" } });
+  });
+
+  it("names the device a move between two others started from, even once it leaves the list", () => {
+    const sheet = deviceSheet(
+      input({
+        devices: [den],
+        active: den.id,
+        transfer: {
+          state: "failed",
+          move: move(endOf(mac), endOf(den)),
+          message: "That device didn’t respond.",
+          landed: true,
+        },
+      }),
+    );
+
+    expect(sheet).toMatchObject({
       kind: "failed",
-      from: { name: "This iPhone", thisPhone: true },
-      to: { target: mac.id, name: "Chrome on macOS", kind: "web" },
-      message: "Couldn’t move playback there. Try again.",
+      from: { name: "Chrome on macOS", thisPhone: false },
+      to: { name: "Den speaker" },
     });
   });
 });

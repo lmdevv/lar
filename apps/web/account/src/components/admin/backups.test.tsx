@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 
 import { BackupsView, formatBytes, takenLabel } from "./backups";
 import type { Paged } from "@lar-media/ui/lib/pages";
-import { loaded, noop, textOf } from "./testing";
+import { disabledButton, loaded, noop, textOf } from "./testing";
 import type { Backup } from "./types";
 
 const backupId = Brand.nominal<Backup["id"]>();
@@ -27,11 +27,16 @@ const manual: Backup = {
   takenAt: new Date(2026, 10, 1, 9, 30).getTime(),
 };
 
-const backups = (list: Paged<Backup>, job: "queued" | "running" | null = null) => (
+const backups = (
+  list: Paged<Backup>,
+  selected: Backup | null = null,
+  running: "run" | "restore" | null = null,
+  job: "queued" | "running" | null = null,
+) => (
   <BackupsView
     backups={list}
-    selected={null}
-    running={null}
+    selected={selected}
+    running={running}
     job={job}
     now={NOW}
     onBackUp={noop}
@@ -57,21 +62,47 @@ describe("takenLabel", () => {
 });
 
 describe("BackupsView", () => {
+  it("shows the schedule and says when there is no backup", () => {
+    const text = textOf(backups(loaded([])));
+
+    expect(text).toContain("Schedule Nightly · 03:00 UTC");
+    expect(text).toContain("No backups yet.");
+  });
+
+  it("lists each backup with its kind, size, and file, and how many are kept", () => {
+    const text = textOf(backups(loaded([nightly, manual])));
+
+    expect(text).toContain(`Scheduled · 182 MB · ${nightly.fileName}`);
+    expect(text).toContain(`Manual · 4.1 GB · ${manual.fileName}`);
+    expect(text).toContain("2 kept · oldest");
+  });
+
   it("counts the kept backups only once every page is loaded", () => {
-    expect(textOf(backups(loaded([nightly, manual])))).toContain("2 kept · oldest");
     expect(textOf(backups(loaded([nightly], true)))).not.toContain("kept");
+  });
+
+  it("warns that everyone signs in again before restoring", () => {
+    const text = textOf(backups(loaded([nightly, manual]), manual));
+
+    expect(text).toContain("is replaced, and everyone signs in again while the server restarts.");
+    expect(text).toContain("Cancel Restore and restart");
+  });
+
+  it("waits while a backup starts", () => {
+    expect(disabledButton(backups(loaded([nightly]), null, "run"), "Restore…")).toBe(true);
+    expect(textOf(backups(loaded([nightly]), null, "run"))).toContain("Backing up…");
   });
 
   it("keeps Back up now off for the whole backup job on the server", () => {
     const backUp = (job: "queued" | "running" | null) =>
       /<button[^>]*disabled=""[^>]*>.*?(Back up now|Backup queued|Backing up…)<\/button>/u.test(
-        renderToStaticMarkup(backups(loaded([nightly]), job)),
+        renderToStaticMarkup(backups(loaded([nightly]), null, null, job)),
       );
 
     expect(backUp(null)).toBe(false);
     expect(backUp("queued")).toBe(true);
     expect(backUp("running")).toBe(true);
-    expect(textOf(backups(loaded([nightly]), "queued"))).toContain("Backup queued");
-    expect(textOf(backups(loaded([nightly]), "running"))).toContain("Backing up…");
+    expect(textOf(backups(loaded([nightly]), null, null, "queued"))).toContain("Backup queued");
+    expect(textOf(backups(loaded([nightly]), null, null, "running"))).toContain("Backing up…");
   });
 });

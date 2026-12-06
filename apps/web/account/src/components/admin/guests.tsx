@@ -276,7 +276,7 @@ function Activity({ linkId }: { readonly linkId: LinkId }) {
 }
 
 /** Who opened a guest link, with the name they gave and when. */
-function ActivityView({ visits }: { readonly visits: Paged<GuestVisit> }) {
+export function ActivityView({ visits }: { readonly visits: Paged<GuestVisit> }) {
   return (
     <div className="rounded-card bg-surface-raised px-4 py-3">
       <PagedList

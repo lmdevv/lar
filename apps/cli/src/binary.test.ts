@@ -30,6 +30,20 @@ const convexAnswer = (response: ServerResponse, value: Schema.Json): void => {
   response.end(JSON.stringify({ status: "success", value, logLines: [] }));
 };
 
+const convexRefusal = (response: ServerResponse): void => {
+  const failure = { code: "expired", message: "Device code expired" };
+
+  response.writeHead(560, { "content-type": "application/json" });
+  response.end(
+    JSON.stringify({
+      status: "error",
+      errorMessage: failure.message,
+      errorData: failure,
+      logLines: [],
+    }),
+  );
+};
+
 const RENEWED = jwtExpiringAt(4_102_444_800);
 
 const sessionFile = (dir: string): string => join(dir, "lar", "sessions", "default.json");
@@ -218,5 +232,24 @@ describe("the lar binary", () => {
     ]);
     expect(run.stderr).not.toContain(RENEWED);
     expect(run.stderr).not.toContain("refresh-renewed");
+  });
+
+  it("keeps stderr NDJSON when the SDK warns before the command fails", async () => {
+    const run = await afterFailedSave("warns-then-fails", convexRefusal);
+
+    expect(run.code, run.stderr).toBe(ExitCode.expired);
+    expect(run.stdout).toBe("");
+    expect(stderrRecords(run.stderr)).toMatchObject([
+      { level: "WARN", message: "Auth.tokenStorageFailed" },
+      { error: { code: "expired", message: "Device code expired" } },
+    ]);
+  });
+
+  it("prints the warning and the failure as text with --human", async () => {
+    const run = await afterFailedSave("warns-for-people", convexRefusal, ["--human"]);
+
+    expect(run.code, run.stderr).toBe(ExitCode.expired);
+    expect(run.stderr).toMatch(/WARN\s+Auth\.tokenStorageFailed operation=save/u);
+    expect(run.stderr).toContain("lar: Device code expired");
   });
 });

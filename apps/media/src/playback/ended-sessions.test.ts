@@ -1,5 +1,16 @@
 import { assert, describe, it } from "@effect/vitest";
-import { Context, Duration, Effect, Fiber, Layer, Queue, Ref, Stream } from "effect";
+import {
+  Context,
+  Duration,
+  Effect,
+  Fiber,
+  Layer,
+  Logger,
+  Queue,
+  Ref,
+  References,
+  Stream,
+} from "effect";
 import { TestClock } from "effect/testing";
 
 import { PlaybackSessionId } from "@lar-media/contracts/ids";
@@ -175,6 +186,34 @@ describe("ended sessions", () => {
 
       assert.isDefined(second.pollUnsafe(), "answered without a second wait");
       assert.isFalse(yield* Fiber.join(second));
+    }),
+  );
+
+  it.effect("follows a session outside the request that first asked about it", () =>
+    Effect.gen(function* () {
+      const annotated: Array<ReadonlyArray<string>> = [];
+
+      const logger = Logger.make((options) => {
+        annotated.push(Object.keys(options.fiber.getRef(References.CurrentLogAnnotations)));
+      });
+
+      const context = yield* Layer.build(
+        EndedSessions.layer.pipe(
+          Layer.provide(SessionReports.layerNone),
+          Layer.provide(Logger.layer([logger])),
+        ),
+      );
+
+      const ended = Context.get(context, EndedSessions.Service);
+
+      const first = yield* Effect.forkChild(
+        ended.isEnded(sessionId("quiet")).pipe(Effect.annotateLogs({ requestId: "first" })),
+      );
+
+      yield* TestClock.adjust(ANSWER_WAIT);
+      yield* Fiber.join(first);
+
+      assert.deepStrictEqual(annotated, [["sessionId"]]);
     }),
   );
 });

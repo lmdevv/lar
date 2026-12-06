@@ -21,7 +21,9 @@ new RuleTester().run("music-writer", musicWriterRule, {
   ],
   invalid: [
     { ...inMusic(`await ctx.db.insert("tracks", fields);`), errors: [{ messageId: "direct" }] },
+    { ...inMusic(`await ctx.db.patch(album._id, patch);`), errors: [{ messageId: "direct" }] },
     { ...inMusic(`await ctx.db.delete(album._id);`), errors: [{ messageId: "direct" }] },
+    { ...inMusic(`await db.replace(id, doc);`), errors: [{ messageId: "direct" }] },
     { ...inCore(`await ctx.db.insert("albums", album);`), errors: [{ messageId: "direct" }] },
     { ...inCore(`await ctx.db.table(name).patch(id, f);`), errors: [{ messageId: "hidden" }] },
     {

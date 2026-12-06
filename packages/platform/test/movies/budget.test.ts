@@ -203,11 +203,9 @@ describe.skipIf(stack === undefined)("movies reads within one call", { timeout: 
     const seeded = await seedMovies(
       stack,
       viewer,
-      // The four newest libraries hold the 1,000 newest titles; the merge reads one title of each
-      // older library, so those hold a few.
       Array.from({ length: 33 }, (_, n) => ({
         name: `genres ${label} ${n}`,
-        titles: Array.from({ length: n < 29 ? 10 : 300 }, (__, t) => ({
+        titles: Array.from({ length: 300 }, (__, t) => ({
           name: `Genre ${label} ${n} ${t}`,
           age: 0,
           episodes: 0,

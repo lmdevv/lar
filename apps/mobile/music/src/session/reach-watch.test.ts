@@ -109,6 +109,35 @@ describe("reachWatch", () => {
     expect(heard).toHaveBeenCalledOnce();
   });
 
+  it("keeps checking while the server is gone and something needs it, and clears at its answer", async () => {
+    const answering = { up: false };
+    const server = serverThat(answering);
+    const watch = reachWatch(server.answers);
+
+    watch.need(true);
+    watch.connection(UP);
+    watch.connection(DOWN);
+    await vi.advanceTimersByTimeAsync(SETTLE_MS + RECHECK_MS * 5);
+
+    expect(server.sent()).toBe(6);
+    expect(watch.lost()).toBe(true);
+
+    answering.up = true;
+    await vi.advanceTimersByTimeAsync(RECHECK_MS);
+
+    expect(watch.lost()).toBe(false);
+    expect(server.sent()).toBe(7);
+
+    await vi.advanceTimersByTimeAsync(CLOSED_RECHECK_MS);
+
+    expect(server.sent()).toBe(8);
+
+    watch.connection(UP);
+    await vi.advanceTimersByTimeAsync(60_000);
+
+    expect(server.sent()).toBe(8);
+  });
+
   it("doubts a server whose call waits past the stall with the socket open", async () => {
     const answering = { up: true };
     const server = serverThat(answering);

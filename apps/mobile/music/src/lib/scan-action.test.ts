@@ -29,6 +29,8 @@ describe("scanAction", () => {
     };
 
     expect(scan(inviteLink(HOME, "mi_abc.def"), WELCOME)).toEqual(opens);
+    expect(scan(inviteLink(HOME, "mi_abc.def"), SIGNED_OUT)).toEqual(opens);
+    expect(scan(inviteLink(HOME, "mi_abc.def"), SIGNED_IN)).toEqual(opens);
     expect(scan(inviteLink("https://other.home", "mi_abc.def"), SIGNED_IN)).toEqual({
       kind: "openLink",
       link: { kind: "invite", secret: "mi_abc.def", server: "https://other.home" },

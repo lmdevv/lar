@@ -180,6 +180,17 @@ describe("SubtitlePlacement", () => {
     expect(lines(track)).toEqual([-2, -3]);
   });
 
+  it("lowers cues at once while no line shows", () => {
+    const { track, placement } = setup();
+
+    placement.raise(3);
+    placement.raise(1);
+    expect(lines(track)).toEqual([-2, -3]);
+
+    placement.raise(0);
+    expect(lines(track)).toEqual(["auto", "auto"]);
+  });
+
   it("lowers cues once their track is hidden, as nothing of it shows any more", () => {
     const { element, track, one, placement } = setup();
 

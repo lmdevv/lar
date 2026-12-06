@@ -540,7 +540,6 @@ describe("lyricsQuestions", () => {
           expect(after).toHaveLength(before.length);
         },
       ),
-      { numRuns: 25 },
     );
   });
 });

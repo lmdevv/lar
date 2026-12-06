@@ -17,6 +17,12 @@ describe("randomUuid", () => {
     for (let index = 0; index < 1000; index += 1) expect(randomUuid()).toMatch(UUID_V4);
   });
 
+  it("does not repeat", () => {
+    const made = new Set(Array.from({ length: 1000 }, () => randomUuid()));
+
+    expect(made.size).toBe(1000);
+  });
+
   it("works where crypto.randomUUID is missing, as on plain HTTP", () => {
     // Browsers only define randomUUID in secure contexts; remove it the same way.
     Reflect.deleteProperty(Crypto.prototype, "randomUUID");

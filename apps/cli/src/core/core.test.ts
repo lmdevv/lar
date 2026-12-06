@@ -98,6 +98,17 @@ describe("lar's groups", () => {
     expect((await lar(["admin", "users"])).stdout).not.toContain("lar admin invites");
   });
 
+  it("answers --help for every command in every group", async () => {
+    const runs = await Promise.all(
+      coreEntries.map((entry) => lar([...entry.command.path.split(" "), "--help"])),
+    );
+
+    for (const [index, entry] of coreEntries.entries()) {
+      expect(runs[index]?.code, entry.command.path).toBe(ExitCode.ok);
+      expect(runs[index]?.stdout, entry.command.path).toContain(`Usage: lar ${entry.command.path}`);
+    }
+  });
+
   it("gives every command its own words, apart from the troubleshooting ones", () => {
     const paths = coreEntries.map((entry) => entry.command.path);
 
@@ -427,6 +438,18 @@ describe("a core command", () => {
         current: true,
       },
       header: /^SESSION ID\s+KIND\s+NAME\s+DEVICE\s+SIGNED IN AT\s+EXPIRES AT\s+CURRENT$/u,
+    },
+    {
+      argv: ["admin", "backups", "list"],
+      fn: "core/server/backups:list",
+      row: {
+        id: "b1",
+        fileName: "media-1.zip",
+        sizeBytes: 1024,
+        trigger: "nightly",
+        takenAt: 1_760_000_000_000,
+      },
+      header: /^ID\s+FILE NAME\s+SIZE BYTES\s+TRIGGER\s+TAKEN AT$/u,
     },
   ])("prints $argv as a table for people", async ({ argv, fn, row, header }) => {
     const env = freshHome();
