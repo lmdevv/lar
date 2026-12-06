@@ -19,6 +19,7 @@ describe("codecMimeType", () => {
   it.each([
     ["FLAC", "audio/flac"],
     ["MPEG 1 Layer 3", "audio/mpeg"],
+    ["mp3", "audio/mpeg"],
     ["MPEG-4/AAC", 'audio/mp4; codecs="mp4a.40.2"'],
     ["ALAC", 'audio/mp4; codecs="alac"'],
     ["Opus", 'audio/ogg; codecs="opus"'],

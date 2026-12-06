@@ -21,9 +21,31 @@ const gpu = {
 };
 
 describe("TranscodeLabels", () => {
+  it("says which HDR encode an SDR encode stands in for, and why", () => {
+    expect(
+      stageLabel({
+        op: "encode",
+        domain: "qsv",
+        impl: "encode.qsv.h264",
+        insteadOf: { impl: "encode.qsv.hevc:10/cbr/pq", reason: "excluded" },
+      }),
+    ).toBe("Encode · QSV (encode.qsv.hevc:10/cbr/pq set aside after a failure)");
+  });
+
   it("names stages, moves, domains, and causes, and passes a later backend's names through", () => {
     expect(stageLabel({ op: "tonemap", domain: "cpu", impl: "tonemap.cpu" })).toBe(
       "Tone map · CPU",
+    );
+    expect(
+      stageLabel({
+        op: "move",
+        domain: "qsv",
+        impl: "move.qsv>cpu",
+        move: { from: "qsv", to: "cpu" },
+      }),
+    ).toBe("Move · QSV → CPU");
+    expect(stageLabel({ op: "burn-image", domain: "cpu", impl: "burn-image.cpu" })).toBe(
+      "Subtitle · CPU",
     );
     expect(
       stageLabel({
@@ -33,6 +55,12 @@ describe("TranscodeLabels", () => {
         move: { from: "cpu", to: "qsv" },
       }),
     ).toBe("Subtitle · CPU → QSV");
+    expect(stageLabel({ op: "burn-text", domain: "cpu", impl: "burn-text.cpu" })).toBe(
+      "Subtitle · CPU",
+    );
+    expect(stageLabel({ op: "deinterlace", domain: "qsv", impl: "deinterlace.qsv" })).toBe(
+      "Deinterlace · QSV",
+    );
     expect(
       stageLabel({
         op: "tonemap",
@@ -41,6 +69,14 @@ describe("TranscodeLabels", () => {
         insteadOf: { impl: "tonemap.qsv.placebo", reason: "slower" },
       }),
     ).toBe("Tone map · QSV (tonemap.qsv.placebo too slow at this size)");
+    expect(
+      stageLabel({
+        op: "tonemap",
+        domain: "vaapi",
+        impl: "tonemap.vaapi",
+        insteadOf: { impl: "tonemap.vaapi.placebo", reason: "unproven" },
+      }),
+    ).toBe("Tone map · VA-API (tonemap.vaapi.placebo not proven here)");
     expect(
       stageLabel({
         op: "tonemap",
@@ -62,6 +98,10 @@ describe("TranscodeLabels", () => {
 
     expect(new Set(labels).size).toBe(TranscodeReason.literals.length);
     expect(reasonLabel("disk-full")).toBe("disk full");
+  });
+
+  it("names undecided as probes that could not tell, which a timeout or a probe with no frames leaves", () => {
+    expect(reasonLabel("undecided")).toBe("probes inconclusive");
   });
 
   it("names a reason a newer server added as it names other", () => {

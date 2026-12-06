@@ -354,4 +354,28 @@ describe("a person controlling another of their devices", () => {
       expect(laptop.controller.playingHere()).toMatchObject({ trackId: "a", playing: true });
     });
   }, 30_000);
+
+  it("pauses with a tap right after a remote play, while the device's own play event is on its way", async () => {
+    await twoDevices(async ({ laptop, core, hear, tap, asked }) => {
+      await tap();
+      await hear();
+      laptop.engine().answer();
+      await until(() => core.shown()?.playing === false && core.shown()?.pending === false);
+
+      await tap();
+      await hear();
+      await until(() => core.settled === 2);
+
+      await tap();
+      expect(asked).toEqual([false, true, false]);
+      expect(seenBetween(core, "control:2", "control:3")).not.toContain(false);
+
+      laptop.engine().answer();
+      await hear();
+      laptop.engine().answer();
+      await until(() => core.shown()?.playing === false && core.shown()?.pending === false);
+
+      expect(laptop.controller.playingHere()).toMatchObject({ trackId: "a", playing: false });
+    });
+  }, 30_000);
 });

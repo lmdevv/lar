@@ -644,6 +644,32 @@ describe("playback diagnostics", () => {
       }),
     ));
 
+  it("ends a stall the viewer gave up on when the player closes", () =>
+    onTestClock(
+      Effect.gen(function* () {
+        const player = yield* makeFakePlayer(0);
+        const scope = yield* Scope.make();
+        const playback = playbackAt(base);
+
+        yield* reportDiagnostics(player, {
+          platform: "web",
+          playback: () => Option.some(playback),
+          bufferedAheadSeconds: () => 0,
+          frames: () => Option.none(),
+        }).pipe(Scope.provide(scope));
+
+        player.userPlay();
+        player.stall();
+        yield* TestClock.adjust(7_000);
+        yield* Scope.close(scope, Exit.void);
+
+        expect(received().map((event) => event.observation)).toMatchObject([
+          { _tag: "BufferingStarted" },
+          { _tag: "BufferingEnded", durationMs: 7_000, endedBy: "closed" },
+        ]);
+      }),
+    ));
+
   it("counts a stall as no time when the clock was set back during it", () =>
     onTestClock(
       Effect.gen(function* () {

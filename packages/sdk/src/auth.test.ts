@@ -38,6 +38,13 @@ const RENEWED = jwtExpiringAt(START + 3_600_000, "alex-renewed");
 
 const ROTATED = "refresh-2";
 
+/** A JWT whose `sub` is a number, which Convex Auth never signs but another issuer might. */
+const numericSubject = (expiresAt: number): string =>
+  [{ alg: "none" }, { exp: Math.floor(expiresAt / 1000), sub: 7 }]
+    .map((part) => Buffer.from(JSON.stringify(part)).toString("base64url"))
+    .concat("fake")
+    .join(".");
+
 /** Convex Auth's `sub` claim names the user and the session: `userId|sessionId`. */
 const KEY_SUBJECT = "service|key-session";
 
@@ -175,8 +182,17 @@ const failForAMinute = (auth: Auth.Interface) =>
 
 const SERVER_FAILURES = [
   { name: "Internal", reply: Reply.Crash({ message: "Convex is busy" }) },
+  {
+    name: "ProtocolError",
+    reply: Reply.Success({ value: { tokens: { token: 12, refreshToken: 34 } } }),
+  },
   // Only `{ tokens: null }` refuses a refresh; an answer without tokens is a broken server.
   { name: "no tokens", reply: Reply.Success({ value: {} }) },
+  { name: "a redirect", reply: Reply.Success({ value: { redirect: "https://example.invalid" } }) },
+  ...(["not_found", "invalid_args", "conflict", "internal"] as const).map((code) => ({
+    name: code,
+    reply: Reply.Failure({ code, message: "Convex is busy" }),
+  })),
 ];
 
 const refreshRequests = (fake: FakeConvex.FakeConvex) =>
@@ -222,6 +238,15 @@ describe("Auth", () => {
         expect(yield* auth.currentStatus).toBe("signedIn");
         expect(reveal(yield* auth.accessToken(false))).toBe(FRESH);
         expect(yield* fake.requests).toStrictEqual([]);
+      }),
+    ));
+
+  it("refreshes a token about to expire whatever its subject claim holds", () =>
+    withAuth(signedInWith(numericSubject(START + 30_000)), ({ fake, auth }) =>
+      Effect.gen(function* () {
+        yield* fake.reply("auth:signIn", tokens(RENEWED, ROTATED));
+
+        expect(reveal(yield* auth.accessToken(false))).toBe(RENEWED);
       }),
     ));
 
@@ -390,6 +415,23 @@ describe("Auth", () => {
         expect(reveal(yield* auth.accessToken(true))).toBe(FRESH);
 
         expect(yield* isReconnecting(auth)).toBe(false);
+      }),
+    ));
+
+  it("starts the minute again after a refresh that cannot reach the server", () =>
+    withAuth(signedInWith(FRESH), ({ fake, auth }) =>
+      Effect.gen(function* () {
+        yield* fake.reply("auth:signIn", Reply.Crash({ message: "Convex is busy" }));
+        expect(reveal(yield* auth.accessToken(true))).toBe(FRESH);
+        yield* TestClock.adjust(50_000);
+
+        yield* fake.reply("auth:signIn", Reply.Drop());
+        expect(reveal(yield* auth.accessToken(true))).toBe(FRESH);
+        yield* TestClock.adjust(20_000);
+
+        yield* fake.reply("auth:signIn", Reply.Crash({ message: "Convex is busy" }));
+        expect(reveal(yield* auth.accessToken(true))).toBe(FRESH);
+        expect(yield* auth.currentStatus).toBe("signedIn");
       }),
     ));
 

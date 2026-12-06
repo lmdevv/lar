@@ -122,4 +122,12 @@ describe("Downloads.prepare", () => {
       success: { _tag: "Ready", mode: "remux", sizeBytes: 900_000 },
     });
   });
+
+  it("reports the playback API's tagged failures", async () => {
+    answers.push([507, { _tag: "InsufficientTranscodeSpace", freeBytes: 1, requiredBytes: 2 }]);
+
+    expect(await run(Option.none())).toMatchObject({
+      failure: { _tag: "InsufficientTranscodeSpace" },
+    });
+  });
 });

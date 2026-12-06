@@ -65,6 +65,19 @@ describe("waitForMedia", () => {
     }
   });
 
+  it("reports the status when the service answers with an error", async () => {
+    const service = await flakyMediaService(1);
+
+    try {
+      const exit = await Effect.runPromiseExit(probeMediaHealth(service.baseUrl));
+
+      expect(Exit.isFailure(exit)).toBe(true);
+      expect(JSON.stringify(exit)).toContain("503");
+    } finally {
+      service.close();
+    }
+  });
+
   it("fails a single probe against a server that is down", async () => {
     const exit = await Effect.runPromiseExit(probeMediaHealth("http://127.0.0.1:9"));
 

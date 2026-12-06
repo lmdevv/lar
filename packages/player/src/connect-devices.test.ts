@@ -214,6 +214,7 @@ describe("deviceKind", () => {
     expect(deviceKind("Firefox on Linux")).toBe("web");
     expect(deviceKind("Safari on iPad")).toBe("web");
     expect(deviceKind("Chrome")).toBe("web");
+    expect(deviceKind("Browser on Windows")).toBe("web");
   });
 
   it("counts a browser on a phone as a phone", () => {

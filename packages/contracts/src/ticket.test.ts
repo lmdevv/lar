@@ -722,25 +722,27 @@ describe("the key setting", () => {
 });
 
 describe("secrecy", () => {
-  it.each([
-    playVector,
-    vectorNamed("a ticket whose key the ring does not list"),
-    vectorNamed("a ticket whose session ended"),
-  ])("puts no ticket or key text in the answer or the ring for $name", async (vector) => {
-    const ring = await ringOf(vector.keys);
+  it.each(TICKET_TEST_VECTORS)(
+    "puts no ticket or key text in the answer or the ring for $name",
+    async (vector) => {
+      const ring = await ringOf(vector.keys);
 
-    const admitted = await ring.admit(
-      { ticket: vector.ticket, route: vector.route, readSession: answering(vector.session) },
-      vector.now,
-    );
+      const admitted = await ring.admit(
+        { ticket: vector.ticket, route: vector.route, readSession: answering(vector.session) },
+        vector.now,
+      );
 
-    for (const text of [...shown(admitted.ok ? admitted.value : admitted.error), ...shown(ring)]) {
-      expect(text).not.toContain(vector.ticket);
-      expect(text).not.toContain(macOf(vector.ticket));
-      expect(text).not.toContain(key);
-      expect(text).not.toContain(otherKey);
-    }
-  });
+      for (const text of [
+        ...shown(admitted.ok ? admitted.value : admitted.error),
+        ...shown(ring),
+      ]) {
+        expect(text).not.toContain(vector.ticket);
+        expect(text).not.toContain(macOf(vector.ticket));
+        expect(text).not.toContain(key);
+        expect(text).not.toContain(otherKey);
+      }
+    },
+  );
 
   it("keeps ticket.ts free of imports, so Convex and the server load the same file", () => {
     const source = readFileSync(new URL("ticket.ts", import.meta.url), "utf8");
