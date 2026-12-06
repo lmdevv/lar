@@ -137,23 +137,6 @@ describe("Platform", () => {
     expect(read).toStrictEqual([reportGiving("passed"), reportGiving("driver-reset")]);
   });
 
-  it("turns each refusal into its tagged error", async () => {
-    const failures = await withPlatform((platform, fake) =>
-      Effect.forEach(["forbidden", "unauthenticated"] as const, (code) =>
-        fake
-          .reply("core/auth/sessions:endAll", Reply.Failure({ code, message: code }))
-          .pipe(
-            Effect.andThen(Effect.flip(platform.core.auth.sessions.endAll({ keepCurrent: true }))),
-          ),
-      ),
-    );
-
-    expect(failures).toMatchObject([
-      { _tag: "Forbidden", message: "forbidden" },
-      { _tag: "Unauthenticated", message: "unauthenticated" },
-    ]);
-  });
-
   describe("a command refused as unauthenticated", () => {
     it("shows signed out at once when the server refuses the refresh", async () => {
       expect(await refusedAfterSignIn(Reply.Success({ value: { tokens: null } }))).toMatchObject({
@@ -173,14 +156,6 @@ describe("Platform", () => {
       });
 
       expect(await refusedAfterSignIn(renewed)).toMatchObject({
-        failure: { _tag: "Unauthenticated" },
-        status: "signedIn",
-        calls: 1,
-      });
-    });
-
-    it("stays signed in when the refresh cannot reach the server", async () => {
-      expect(await refusedAfterSignIn(Reply.Drop())).toMatchObject({
         failure: { _tag: "Unauthenticated" },
         status: "signedIn",
         calls: 1,

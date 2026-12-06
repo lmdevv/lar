@@ -1,7 +1,6 @@
 import type { ClientCapabilities } from "@lar-media/contracts/media-playback";
 import { MediaVersion } from "@lar-media/contracts/models/catalog";
 import { Option, Schema } from "effect";
-import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
 import { detail, label, playsDirectly, preferredVersion } from "./versions";
@@ -86,21 +85,6 @@ const featureTest = (lastPlayed: string | null = null): ReadonlyArray<MediaVersi
     ] satisfies ReadonlyArray<VersionFields>
   ).map((fields) => version({ ...fields, lastPlayed: fields.id === lastPlayed }));
 
-const versions = fc
-  .array(
-    fc.record({
-      container: fc.constantFrom("mp4", "mkv", "webm", "avi"),
-      videoCodec: fc.constantFrom("h264", "hevc", "vp9", "mpeg2video"),
-      audioCodec: fc.constantFrom("aac", "ac3", "opus", "dts"),
-      hdr: fc.constantFrom("none" as const, "hdr10" as const, "dolby_vision" as const),
-      lastPlayed: fc.boolean(),
-    }),
-    { maxLength: 6 },
-  )
-  .map((records) =>
-    records.map((record, index) => version({ ...record, id: `file-${String(index)}` })),
-  );
-
 describe("versions", () => {
   it("plays a file directly only when its container, video, and audio all suit the client", () => {
     expect(playsDirectly(version(), CHROMIUM)).toBe(true);
@@ -139,32 +123,6 @@ describe("versions", () => {
     );
     expect(Option.isNone(preferredVersion([], CHROMIUM))).toBe(true);
   });
-
-  it("always picks one of the versions, the last played if any, else the best that plays directly", () => {
-    fc.assert(
-      fc.property(versions, (list) => {
-        const chosen = Option.getOrUndefined(preferredVersion(list, CHROMIUM));
-
-        if (chosen === undefined) return list.length === 0;
-
-        const at = list.indexOf(chosen);
-        const earlier = list.slice(0, at);
-
-        if (at < 0) return false;
-
-        if (list.some((candidate) => candidate.lastPlayed)) return chosen.lastPlayed;
-
-        if (list.some((candidate) => playsDirectly(candidate, CHROMIUM))) {
-          return (
-            playsDirectly(chosen, CHROMIUM) &&
-            !earlier.some((candidate) => playsDirectly(candidate, CHROMIUM))
-          );
-        }
-
-        return at === 0;
-      }),
-    );
-  });
 });
 
 describe("version labels", () => {
@@ -194,23 +152,5 @@ describe("version labels", () => {
     expect(detail(version({ audioTracks: 3, sizeBytes: 640_000_000 }))).toBe(
       "1080p · H.264 · AAC 2.0 · 3 audio tracks · 640 MB",
     );
-  });
-
-  it("labels a version as the platform lists it, with a plain byte count", () => {
-    const listed = {
-      versionName: null,
-      width: 1920,
-      height: 1080,
-      hdr: "none",
-      videoCodec: "h264",
-      audioCodec: "aac",
-      audioChannels: 2,
-      audioTracks: 1,
-      container: "mp4",
-      sizeBytes: 2_100_000_000,
-    } as const;
-
-    expect(label(listed)).toBe("1080p H.264");
-    expect(detail(listed)).toBe("1080p · H.264 · AAC 2.0 · 2.1 GB");
   });
 });

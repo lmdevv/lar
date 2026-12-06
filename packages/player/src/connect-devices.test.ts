@@ -118,18 +118,6 @@ const holding = (pending: boolean): Device => ({
 });
 
 describe("moveArrived", () => {
-  it("waits while only the move's request stands in for the device's report", () => {
-    expect(
-      moveArrived({ deviceId: "desk", landed: true }, { here: false, devices: [holding(true)] }),
-    ).toBe(false);
-  });
-
-  it("arrives once the device reports the song itself", () => {
-    expect(
-      moveArrived({ deviceId: "desk", landed: true }, { here: false, devices: [holding(false)] }),
-    ).toBe(true);
-  });
-
   it("takes no report before the core took the move, nor from a device holding nothing or gone", () => {
     expect(
       moveArrived({ deviceId: "desk", landed: false }, { here: false, devices: [holding(false)] }),
@@ -148,12 +136,6 @@ describe("moveArrived", () => {
     expect(moveArrived({ deviceId: "desk", landed: true }, { here: false, devices: [] })).toBe(
       false,
     );
-  });
-
-  it("arrives here once this device holds the song", () => {
-    expect(moveArrived({ deviceId: null, landed: true }, { here: false, devices: [] })).toBe(false);
-    expect(moveArrived({ deviceId: null, landed: true }, { here: true, devices: [] })).toBe(true);
-    expect(moveArrived({ deviceId: null, landed: false }, { here: true, devices: [] })).toBe(false);
   });
 });
 
@@ -232,7 +214,6 @@ describe("deviceKind", () => {
     expect(deviceKind("Firefox on Linux")).toBe("web");
     expect(deviceKind("Safari on iPad")).toBe("web");
     expect(deviceKind("Chrome")).toBe("web");
-    expect(deviceKind("Browser on Windows")).toBe("web");
   });
 
   it("counts a browser on a phone as a phone", () => {

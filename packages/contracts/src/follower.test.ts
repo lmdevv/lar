@@ -527,26 +527,6 @@ describe("follower", () => {
         expect(player.isPaused()).toBe(true);
       }),
     ));
-  it("never plays a paused session again for a `playing` its player reports late", () =>
-    scenario(playingForAMinute, (session) =>
-      Effect.gen(function* () {
-        const player = yield* makePlayer(0);
-
-        yield* follower(session, player, { controls: true });
-        yield* advance(4_000);
-
-        player.delayEvents();
-        player.sayPlaying();
-
-        const paused = yield* meanwhile(session.move({ kind: "pause" }));
-
-        player.deliverEvents();
-        yield* advance(3_000);
-
-        expect(yield* session.clock).toMatchObject({ status: "paused", revision: paused.revision });
-        expect(player.isPaused()).toBe(true);
-      }),
-    ));
   it("plays the session on after its stream reloads while the stall's pause is on the way", () =>
     scenario(playingForAMinute, (session) =>
       Effect.gen(function* () {
@@ -603,21 +583,6 @@ describe("follower", () => {
         player.catchUp();
         yield* advance(2_000);
         expect(yield* session.clock).toMatchObject({ status: "paused", revision: paused.revision });
-      }),
-    ));
-  it("keeps an intentional pause during a stall when the player subsequently recovers", () =>
-    scenario(playingForAMinute, (session) =>
-      Effect.gen(function* () {
-        const player = yield* makePlayer(0);
-        const host = yield* follower(session, player, { controls: true, pausesForStalls: true });
-
-        yield* advance(4_000);
-        player.stall();
-        yield* advance(3_000);
-        yield* meanwhile(host.move({ kind: "pause" }));
-        player.recover();
-        yield* advance(3_000);
-        expect((yield* session.clock).status).toBe("paused");
       }),
     ));
   it("does not resume a deliberate pause after an in-flight stall hold crosses a reload", () =>

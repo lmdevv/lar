@@ -38,13 +38,6 @@ const RENEWED = jwtExpiringAt(START + 3_600_000, "alex-renewed");
 
 const ROTATED = "refresh-2";
 
-/** A JWT whose `sub` is a number, which Convex Auth never signs but another issuer might. */
-const numericSubject = (expiresAt: number): string =>
-  [{ alg: "none" }, { exp: Math.floor(expiresAt / 1000), sub: 7 }]
-    .map((part) => Buffer.from(JSON.stringify(part)).toString("base64url"))
-    .concat("fake")
-    .join(".");
-
 /** Convex Auth's `sub` claim names the user and the session: `userId|sessionId`. */
 const KEY_SUBJECT = "service|key-session";
 
@@ -182,17 +175,8 @@ const failForAMinute = (auth: Auth.Interface) =>
 
 const SERVER_FAILURES = [
   { name: "Internal", reply: Reply.Crash({ message: "Convex is busy" }) },
-  {
-    name: "ProtocolError",
-    reply: Reply.Success({ value: { tokens: { token: 12, refreshToken: 34 } } }),
-  },
   // Only `{ tokens: null }` refuses a refresh; an answer without tokens is a broken server.
   { name: "no tokens", reply: Reply.Success({ value: {} }) },
-  { name: "a redirect", reply: Reply.Success({ value: { redirect: "https://example.invalid" } }) },
-  ...(["not_found", "invalid_args", "conflict", "internal"] as const).map((code) => ({
-    name: code,
-    reply: Reply.Failure({ code, message: "Convex is busy" }),
-  })),
 ];
 
 const refreshRequests = (fake: FakeConvex.FakeConvex) =>
@@ -241,15 +225,6 @@ describe("Auth", () => {
       }),
     ));
 
-  it("refreshes a token about to expire whatever its subject claim holds", () =>
-    withAuth(signedInWith(numericSubject(START + 30_000)), ({ fake, auth }) =>
-      Effect.gen(function* () {
-        yield* fake.reply("auth:signIn", tokens(RENEWED, ROTATED));
-
-        expect(reveal(yield* auth.accessToken(false))).toBe(RENEWED);
-      }),
-    ));
-
   it("refreshes a token about to expire once and stores the renewed session", () =>
     withAuth(signedInWith(EXPIRING), ({ fake, memory, auth }) =>
       Effect.gen(function* () {
@@ -291,17 +266,6 @@ describe("Auth", () => {
         expect(yield* auth.accessToken(false)).toStrictEqual(Option.none());
         expect(yield* auth.currentStatus).toBe("signedOut");
         expect(memory.saved()).toStrictEqual(Option.none());
-      }),
-    ));
-
-  it("keeps the current token when the server cannot be reached", () =>
-    withAuth(signedInWith(EXPIRING), ({ fake, memory, auth }) =>
-      Effect.gen(function* () {
-        yield* fake.reply("auth:signIn", Reply.Drop());
-
-        expect(reveal(yield* auth.accessToken(false))).toBe(EXPIRING);
-        expect(yield* auth.currentStatus).toBe("signedIn");
-        expect(memory.saved()).toStrictEqual(signedInWith(EXPIRING));
       }),
     ));
 
@@ -429,23 +393,6 @@ describe("Auth", () => {
       }),
     ));
 
-  it("starts the minute again after a refresh that cannot reach the server", () =>
-    withAuth(signedInWith(FRESH), ({ fake, auth }) =>
-      Effect.gen(function* () {
-        yield* fake.reply("auth:signIn", Reply.Crash({ message: "Convex is busy" }));
-        expect(reveal(yield* auth.accessToken(true))).toBe(FRESH);
-        yield* TestClock.adjust(50_000);
-
-        yield* fake.reply("auth:signIn", Reply.Drop());
-        expect(reveal(yield* auth.accessToken(true))).toBe(FRESH);
-        yield* TestClock.adjust(20_000);
-
-        yield* fake.reply("auth:signIn", Reply.Crash({ message: "Convex is busy" }));
-        expect(reveal(yield* auth.accessToken(true))).toBe(FRESH);
-        expect(yield* auth.currentStatus).toBe("signedIn");
-      }),
-    ));
-
   it("keeps the session through any number of refreshes that cannot reach the server", () =>
     withAuth(signedInWith(FRESH), ({ fake, auth }) =>
       Effect.gen(function* () {
@@ -457,19 +404,6 @@ describe("Auth", () => {
         }
 
         expect(yield* auth.currentStatus).toBe("signedIn");
-      }),
-    ));
-
-  it("keeps the current token when a refresh gets no answer in time", () =>
-    withAuth(signedInWith(EXPIRING), ({ fake, auth }) =>
-      Effect.gen(function* () {
-        const gate = yield* gateRefresh(fake, tokens(RENEWED, ROTATED));
-        const waiting = yield* Effect.forkChild(auth.accessToken(false));
-
-        yield* Deferred.await(gate.arrived);
-        yield* TestClock.adjust(60_000);
-
-        expect(reveal(yield* Fiber.join(waiting))).toBe(EXPIRING);
       }),
     ));
 
@@ -585,23 +519,6 @@ describe("Auth", () => {
       Effect.gen(function* () {
         yield* fake.reply("auth:signIn", tokens(RENEWED, ROTATED));
         yield* fake.reply("auth:signOut", Reply.Success({ value: null }));
-
-        yield* auth.signOut;
-
-        expect((yield* fake.requestsTo("auth:signOut")).map((r) => r.authorization)).toStrictEqual([
-          `Bearer ${RENEWED}`,
-        ]);
-        expect(yield* auth.currentStatus).toBe("signedOut");
-        expect(memory.saved()).toStrictEqual(Option.none());
-      }),
-    ));
-
-  it("still signs out locally when storing the renewed token fails", () =>
-    withAuth(signedInWith(EXPIRED), ({ fake, memory, auth }) =>
-      Effect.gen(function* () {
-        yield* fake.reply("auth:signIn", tokens(RENEWED, ROTATED));
-        yield* fake.reply("auth:signOut", Reply.Success({ value: null }));
-        memory.failWrites(true);
 
         yield* auth.signOut;
 

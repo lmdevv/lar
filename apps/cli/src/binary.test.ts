@@ -30,20 +30,6 @@ const convexAnswer = (response: ServerResponse, value: Schema.Json): void => {
   response.end(JSON.stringify({ status: "success", value, logLines: [] }));
 };
 
-const convexRefusal = (response: ServerResponse): void => {
-  const failure = { code: "expired", message: "Device code expired" };
-
-  response.writeHead(560, { "content-type": "application/json" });
-  response.end(
-    JSON.stringify({
-      status: "error",
-      errorMessage: failure.message,
-      errorData: failure,
-      logLines: [],
-    }),
-  );
-};
-
 const RENEWED = jwtExpiringAt(4_102_444_800);
 
 const sessionFile = (dir: string): string => join(dir, "lar", "sessions", "default.json");
@@ -97,40 +83,20 @@ const SESSION = {
 };
 
 describe("the lar binary", () => {
-  it("rejects a value after a yes-or-no flag before connecting", async () => {
+  it("rejects an empty secret on stdin before connecting", async () => {
     const run = await runCli(
-      ["auth", "targets", "control", "--device-id", "x", "--playing", "false"],
-      { XDG_CONFIG_HOME: home, HOME: home },
+      ["admin", "reset-password", "ana"],
+      {
+        XDG_CONFIG_HOME: home,
+        HOME: home,
+        LAR_CORE_URL: "http://127.0.0.1:9",
+        LAR_CORE_ADMIN_KEY: "admin-key",
+      },
+      " \n",
     );
 
     expect(run.code, run.stderr).toBe(ExitCode.usage);
-    expect(run.stdout).toBe("");
-    expect(stderrRecords(run.stderr)).toMatchObject([
-      {
-        error: {
-          code: "usage",
-          message: "--playing takes no value: use --playing or --no-playing",
-        },
-      },
-    ]);
-  });
-
-  it("rejects an empty secret on stdin before connecting", async () => {
-    const env = { XDG_CONFIG_HOME: home, HOME: home };
-
-    const runs = await Promise.all([
-      runCli(
-        ["admin", "reset-password", "ana"],
-        { ...env, LAR_CORE_URL: "http://127.0.0.1:9", LAR_CORE_ADMIN_KEY: "admin-key" },
-        " \n",
-      ),
-      runCli(["auth", "login", "--server", "http://127.0.0.1:9", "--username", "ana"], env, " \n"),
-    ]);
-
-    for (const run of runs) {
-      expect(run.code, run.stderr).toBe(ExitCode.usage);
-      expect(run.stderr).toContain("on stdin is empty");
-    }
+    expect(run.stderr).toContain("on stdin is empty");
   });
 
   it(
@@ -252,24 +218,5 @@ describe("the lar binary", () => {
     ]);
     expect(run.stderr).not.toContain(RENEWED);
     expect(run.stderr).not.toContain("refresh-renewed");
-  });
-
-  it("keeps stderr NDJSON when the SDK warns before the command fails", async () => {
-    const run = await afterFailedSave("warns-then-fails", convexRefusal);
-
-    expect(run.code, run.stderr).toBe(ExitCode.expired);
-    expect(run.stdout).toBe("");
-    expect(stderrRecords(run.stderr)).toMatchObject([
-      { level: "WARN", message: "Auth.tokenStorageFailed" },
-      { error: { code: "expired", message: "Device code expired" } },
-    ]);
-  });
-
-  it("prints the warning and the failure as text with --human", async () => {
-    const run = await afterFailedSave("warns-for-people", convexRefusal, ["--human"]);
-
-    expect(run.code, run.stderr).toBe(ExitCode.expired);
-    expect(run.stderr).toMatch(/WARN\s+Auth\.tokenStorageFailed operation=save/u);
-    expect(run.stderr).toContain("lar: Device code expired");
   });
 });

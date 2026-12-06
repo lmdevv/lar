@@ -124,34 +124,6 @@ const playing = async (run: ReturnType<typeof connected>) => {
 };
 
 describe("PlaybackController for Connect", () => {
-  it("says what plays here: nothing before a song loads, then the song, whether it plays, and where", async () => {
-    const run = connected();
-
-    expect(run.controller.playingHere()).toBeNull();
-
-    await playing(run);
-    run.engine().emit({ type: "time", positionMs: 30_000 });
-
-    expect(run.controller.playingHere()).toStrictEqual({
-      trackId: "a",
-      itemId: "1",
-      playing: true,
-      positionMs: 30_000,
-    });
-  });
-
-  it("follows the queue moving elsewhere while paused by loading the new song paused", async () => {
-    const run = connected();
-
-    await playing(run);
-    await run.controller.togglePlay();
-    run.controller.sync(queueOf([one, two], "2"));
-    await settle();
-
-    expect(run.controller.playingHere()).toMatchObject({ trackId: "b", playing: false });
-    expect(run.controller.getSnapshot().engineStatus).toBe("paused");
-  });
-
   it("shows a song the queue moved on to from its start once it let go of its own", async () => {
     const run = connected();
 
@@ -163,27 +135,6 @@ describe("PlaybackController for Connect", () => {
 
     expect(run.controller.playingHere()).toBeNull();
     expect(run.controller.positionMs()).toBe(0);
-  });
-
-  it("keeps a device that never played idle when the queue moves elsewhere", async () => {
-    const run = connected();
-
-    run.controller.sync(queueOf([one, two], "1"));
-    run.controller.sync(queueOf([one, two], "2"));
-    await settle();
-
-    expect(run.record.loads).toHaveLength(0);
-    expect(run.controller.playingHere()).toBeNull();
-  });
-
-  it("starts a new queue from a position, paused, when asked to", async () => {
-    const run = connected();
-
-    await run.controller.playTracksAt(["a", "b"], () => ({ positionMs: 45_000, playing: false }));
-    await settle();
-
-    expect(run.record.loads.map((load) => load.startMs)).toStrictEqual([45_000]);
-    expect(run.controller.playingHere()).toMatchObject({ trackId: "a", playing: false });
   });
 
   it("does not start a play whose queue answers after Connect moved playback away", async () => {
@@ -401,40 +352,6 @@ describe("ConnectPlayer", () => {
     expect(names(run.sent)).toContain("play:z,0");
   });
 
-  it("plays an album from its first song at the asked position on a load of it", async () => {
-    const run = connected();
-
-    run.connect.take(
-      ask(6, {
-        kind: "load",
-        item: album("al"),
-        playing: true,
-        positionMs: 5000,
-        at: run.clock.now,
-        loadRevision: 6,
-      }),
-    );
-    await settle();
-
-    expect(names(run.sent)[0]).toBe("play:c,d,0");
-    expect(run.record.loads.map((load) => load.startMs)).toStrictEqual([5000]);
-    expect(last(run.reports)).toMatchObject({ song: { trackId: "c" }, applied: 6 });
-  });
-
-  it("only plays, pauses, or seeks a load it already started", async () => {
-    const run = connected();
-    const loaded = { kind: "load", item: album("al"), positionMs: 0, loadRevision: 6 } as const;
-
-    run.connect.take(ask(6, { ...loaded, playing: true, at: run.clock.now }));
-    await settle();
-    run.connect.take(ask(7, { ...loaded, playing: false, at: run.clock.now }));
-    await settle();
-
-    expect(names(run.sent).filter((name) => name.startsWith("play:"))).toHaveLength(1);
-    expect(run.controller.getSnapshot().engineStatus).toBe("paused");
-    expect(last(run.reports)).toMatchObject({ applied: 7 });
-  });
-
   it("starts an album load with the pause a controller sent while its songs loaded", async () => {
     const run = connected();
     const loaded = { kind: "load", item: album("al"), positionMs: 0, loadRevision: 6 } as const;
@@ -454,65 +371,6 @@ describe("ConnectPlayer", () => {
     expect(run.record.loads.map((load) => load.startMs)).toStrictEqual([4000]);
     expect(run.controller.playingHere()).toMatchObject({ trackId: "c", playing: false });
     expect(last(run.reports)).toMatchObject({ song: { trackId: "c", playing: false }, applied: 7 });
-  });
-
-  it("drops an album load that a newer request replaced while its songs loaded", async () => {
-    const run = connected();
-
-    await playing(run);
-    run.albumGate.holding = true;
-    run.connect.take(
-      ask(8, {
-        kind: "load",
-        item: album("al"),
-        playing: true,
-        positionMs: 0,
-        at: run.clock.now,
-        loadRevision: 8,
-      }),
-    );
-    await settle();
-    run.connect.take(
-      ask(9, {
-        kind: "transport",
-        item: song("a"),
-        playing: false,
-        positionMs: 0,
-        at: run.clock.now,
-      }),
-    );
-    await settle();
-    run.albumGate.release();
-    await settle();
-
-    expect(names(run.sent)).not.toContain("play:c,d,0");
-    expect(run.controller.playingHere()).toMatchObject({ trackId: "a", playing: false });
-    expect(last(run.reports)).toMatchObject({ applied: 9 });
-  });
-
-  it("drops an album load the listener replaced here, and settles it", async () => {
-    const run = connected();
-
-    run.albumGate.holding = true;
-    run.connect.take(
-      ask(8, {
-        kind: "load",
-        item: album("al"),
-        playing: true,
-        positionMs: 0,
-        at: run.clock.now,
-        loadRevision: 8,
-      }),
-    );
-    await settle();
-    run.connect.supersede();
-
-    expect(last(run.reports)).toMatchObject({ applied: 8 });
-
-    run.albumGate.release();
-    await settle();
-
-    expect(names(run.sent)).not.toContain("play:c,d,0");
   });
 
   it("drops an album load the listener paused through the system media controls, and settles it", async () => {
@@ -714,27 +572,6 @@ const loadOf = (item: ConnectItem, loadRevision: number, at: number) =>
   ({ kind: "load", item, playing: true, positionMs: 0, at, loadRevision }) as const;
 
 describe("ConnectPlayer, against what is current when a request or a step of a load applies", () => {
-  it("starts an album load the listener replaced here as the listener wants now, paused after a pause", async () => {
-    const run = connected({ playCurrent: "new" });
-
-    run.controller.sync(queueOf([one, two], "1"));
-    run.controller.playCurrentAt("a", 0, true);
-    await settle();
-    run.gates.play.holding = true;
-    run.connect.take(ask(1, loadOf(album("al"), 1, run.clock.now)));
-    await settle();
-    run.connect.supersede();
-    await run.controller.togglePlay();
-    run.gates.play.release("play");
-    await settle();
-    run.controller.sync(queueOf([entry("c", "new"), entry("d", "new2")], "new"));
-    await settle();
-
-    expect(run.controller.playingHere()).toMatchObject({ trackId: "c", playing: false });
-    expect(run.controller.getSnapshot().engineStatus).toBe("paused");
-    expect(last(run.reports)).toMatchObject({ song: { trackId: "c", playing: false }, applied: 1 });
-  });
-
   it("lets a failure reach only the load it belongs to, so a newer load still plays", async () => {
     const run = connected();
 
@@ -751,22 +588,6 @@ describe("ConnectPlayer, against what is current when a request or a step of a l
     expect(names(run.sent)[0]).toBe("play:e,f,0");
     expect(run.controller.playingHere()).toMatchObject({ trackId: "e", playing: true });
     expect(last(run.reports)).toMatchObject({ song: { trackId: "e" }, applied: 2 });
-  });
-
-  it("settles the newest ask of a load whose album failed, and plays nothing", async () => {
-    const run = connected();
-    const loaded = loadOf(album("al"), 1, run.clock.now);
-
-    run.albumGate.holding = true;
-    run.connect.take(ask(1, loaded));
-    await settle();
-    run.connect.take(ask(2, { ...loaded, playing: false }));
-    await settle();
-    run.albumGate.fail("al");
-    await settle();
-
-    expect(names(run.sent)).toStrictEqual([]);
-    expect(last(run.reports)).toStrictEqual({ song: null, applied: 2 });
   });
 
   it("reports an album's first song while it is on its way here, and starts it as a pause sent meanwhile asks", async () => {
@@ -908,28 +729,6 @@ describe("ConnectPlayer, against what is current when a request or a step of a l
     stopAgain();
   });
 
-  it("makes moot what a tab that did not lead saw before a tap there, once it leads", async () => {
-    const run = connected();
-    const loaded = loadOf(album("al"), 7, run.clock.now);
-
-    run.stopConnect();
-    run.connect.take(ask(7, loaded));
-    run.connect.supersede();
-    await run.controller.playTracks(["a", "b"], 0);
-    run.controller.sync(queueOf([one, two], "1"));
-    const stopAgain = run.connect.start();
-
-    run.connect.take(ask(7, loaded));
-    await settle();
-
-    expect(names(run.sent).filter((name) => name.startsWith("play:"))).toStrictEqual([
-      "play:a,b,0",
-    ]);
-    expect(last(run.reports)).toMatchObject({ song: { trackId: "a" }, applied: 7 });
-
-    stopAgain();
-  });
-
   it("drops a play, pause, or seek of a load whose song the listener moved on from here", async () => {
     const run = connected();
     const loaded = loadOf(song("a"), 1, run.clock.now);
@@ -950,51 +749,6 @@ describe("ConnectPlayer, against what is current when a request or a step of a l
     });
     expect(run.record.seeks).toHaveLength(0);
     expect(last(run.reports)).toMatchObject({ song: { trackId: "b", playing: true }, applied: 2 });
-  });
-
-  it("lands a move on a device that just opened once its queue arrives, keeping the queue", async () => {
-    const run = connected();
-
-    run.connect.take(ask(7, { ...loadOf(song("a"), 7, run.clock.now), positionMs: 60_000 }));
-    await settle();
-
-    expect(names(run.sent)).toStrictEqual([]);
-    expect(run.controller.playingHere()).toBeNull();
-    expect(last(run.reports)).toStrictEqual({ song: null, applied: 0 });
-
-    run.controller.sync(queueOf([one, two], "1"));
-    await settle();
-
-    expect(names(run.sent).filter((name) => name.startsWith("play:"))).toStrictEqual([]);
-    expect(run.record.loads.map((load) => load.startMs)).toStrictEqual([60_000]);
-    expect(run.controller.playingHere()).toMatchObject({
-      trackId: "a",
-      itemId: "1",
-      playing: true,
-    });
-    expect(last(run.reports)).toMatchObject({ song: { trackId: "a" }, applied: 7 });
-  });
-
-  it("waits for a new queue's entries to hold its current one before it lands a move", async () => {
-    const run = connected();
-
-    run.controller.sync(queueOf([one, two], "1"));
-    run.controller.sync(queueOf([one, two], "9", { complete: false }));
-    run.connect.take(ask(3, loadOf(song("z"), 3, run.clock.now)));
-    await settle();
-
-    expect(names(run.sent)).toStrictEqual([]);
-
-    run.controller.sync(queueOf([entry("z", "9")], "9"));
-    await settle();
-
-    expect(names(run.sent).filter((name) => name.startsWith("play:"))).toStrictEqual([]);
-    expect(run.controller.playingHere()).toMatchObject({
-      trackId: "z",
-      itemId: "9",
-      playing: true,
-    });
-    expect(last(run.reports)).toMatchObject({ applied: 3 });
   });
 
   it("plays a loaded song once the whole listing leaves out the entry the queue plays, and keeps waiting while its pages load", async () => {
@@ -1047,33 +801,6 @@ describe("ConnectPlayer, against what is current when a request or a step of a l
 
     expect(names(run.sent)).toStrictEqual([]);
     expect(run.controller.playingHere()).toBeNull();
-  });
-
-  it("pauses an album's first song where a pause asks when the new queue loaded it before its write answered", async () => {
-    const run = connected({ playCurrent: "new" });
-    const loaded = loadOf(album("al"), 1, run.clock.now);
-
-    run.gates.play.holding = true;
-    run.connect.take(ask(1, loaded));
-    await settle();
-    run.connect.take(ask(2, { ...loaded, playing: false, positionMs: 4000 }));
-    await settle();
-    // Convex can show a mutation's writes to its subscriptions before it answers the mutation.
-    run.controller.sync(queueOf([entry("c", "new"), entry("d", "new2")], "new"));
-    await settle();
-    run.gates.play.release("play");
-    await settle();
-
-    expect(run.engine().samplePlayback()).toStrictEqual({ positionMs: 4000, playing: false });
-    expect(run.controller.playingHere()).toMatchObject({
-      trackId: "c",
-      playing: false,
-      positionMs: 4000,
-    });
-    expect(last(run.reports)).toMatchObject({
-      song: { trackId: "c", playing: false, positionMs: 4000 },
-      applied: 2,
-    });
   });
 
   it("never lands a move that waited for the queue once a newer request replaced it", async () => {

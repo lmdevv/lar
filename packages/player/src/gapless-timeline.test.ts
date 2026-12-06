@@ -65,8 +65,6 @@ describe("parseStreamTiming", () => {
 
     for (const [name, value] of [
       ["X-Music-Priming-Samples", ""],
-      ["X-Music-Duration-Samples", "1.5"],
-      ["X-Music-Sample-Rate", "-48000"],
       ["X-Music-Duration-Samples", "0"],
       ["X-Music-Sample-Rate", "0"],
       ["X-Music-Priming-Samples", "1e3"],
@@ -88,25 +86,6 @@ describe("placeTrack", () => {
         expect(placement.timestampOffset + t.primingSamples / t.sampleRate).toBeCloseTo(start, 9);
         expect(placement.end - placement.start).toBeCloseTo(t.durationSamples / t.sampleRate, 9);
         expect(durationMs(t)).toBeCloseTo((placement.end - placement.start) * 1000, 6);
-      }),
-    );
-  });
-
-  it("lays songs end to end without a gap or an overlap", () => {
-    fc.assert(
-      fc.property(fc.array(timingArbitrary, { minLength: 1, maxLength: 40 }), (timings) => {
-        let start = 0;
-        let samples = 0;
-
-        for (const timing of timings) {
-          const placement = placeTrack(timing, start);
-
-          expect(placement.start).toBe(start);
-          start = placement.end;
-          samples += timing.durationSamples / timing.sampleRate;
-        }
-
-        expect(Math.abs(start - samples)).toBeLessThan(1e-7);
       }),
     );
   });

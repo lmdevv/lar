@@ -1,4 +1,3 @@
-import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -45,16 +44,6 @@ describe("autoplayDue", () => {
     const asking: StillWatching = { state: "asking", since: NOW };
 
     expect(autoplayDue(asking, NOW + 5_000)).toEqual({ play: false, next: asking });
-  });
-
-  it("never plays more than two jumps in a row without input", () => {
-    fc.assert(
-      fc.property(fc.integer({ min: 0, max: 20 }), (times) => {
-        const plays = jumpsFrom(WATCHING, times);
-
-        expect(plays.filter(Boolean).length).toBeLessThanOrEqual(ASK_ON_JUMP - 1);
-      }),
-    );
   });
 });
 

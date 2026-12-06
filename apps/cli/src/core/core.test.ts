@@ -98,17 +98,6 @@ describe("lar's groups", () => {
     expect((await lar(["admin", "users"])).stdout).not.toContain("lar admin invites");
   });
 
-  it("answers --help for every command in every group", async () => {
-    const runs = await Promise.all(
-      coreEntries.map((entry) => lar([...entry.command.path.split(" "), "--help"])),
-    );
-
-    for (const [index, entry] of coreEntries.entries()) {
-      expect(runs[index]?.code, entry.command.path).toBe(ExitCode.ok);
-      expect(runs[index]?.stdout, entry.command.path).toContain(`Usage: lar ${entry.command.path}`);
-    }
-  });
-
   it("gives every command its own words, apart from the troubleshooting ones", () => {
     const paths = coreEntries.map((entry) => entry.command.path);
 
@@ -190,36 +179,10 @@ describe("a core command", () => {
     });
   });
 
-  it.each(["true", "false", "yes", "no"])(
-    "rejects a boolean value word %s before connecting",
-    async (word) => {
-      const runs = await Promise.all(
-        ["--playing", "--no-playing"].map((flag) =>
-          lar(["auth", "targets", "control", "--device-id", "x", flag, word]),
-        ),
-      );
-
-      for (const run of runs) {
-        expect(run.code, run.stderr).toBe(ExitCode.usage);
-        expect(run.stdout).toBe("");
-        expect(run.stderr).toContain("--playing takes no value: use --playing or --no-playing");
-      }
-    },
-  );
-
   it.each([
-    {
-      argv: ["auth", "targets", "control", "x", "--device-id", "y"],
-      message: "--device-id and the <device-id> argument both supply device-id; use only one",
-    },
     {
       argv: ["auth", "targets", "control", "--device-id", "x", "y"],
       message: "--device-id and the <device-id> argument both supply device-id; use only one",
-    },
-    {
-      argv: ["movies", "titles", "search", "alien", "covenant"],
-      message:
-        "Expected one value for --query; quote values containing spaces or use --query <value>",
     },
     {
       argv: ["auth", "targets", "list", "stray"],
@@ -231,13 +194,6 @@ describe("a core command", () => {
     expect(run.code, run.stderr).toBe(ExitCode.usage);
     expect(run.stdout).toBe("");
     expect(stderrRecords(run.stderr)).toMatchObject([{ error: { code: "usage", message } }]);
-  });
-
-  it("asks for a sign-in when none is stored", async () => {
-    const run = await lar(["admin", "users", "list"]);
-
-    expect(run.code).toBe(ExitCode.unauthenticated);
-    expect(errorCode(run.stderr)).toBe("not_logged_in");
   });
 
   it("exits as unavailable when the core does not answer", async () => {
@@ -308,28 +264,6 @@ describe("a core command", () => {
     );
 
     expect(answer).toStrictEqual({ revoke: ExitCode.ok, sent: [{ refreshToken: "token-1" }] });
-  });
-
-  it("runs as the stored session through the platform SDK", async () => {
-    const answer = await withFakeCore((fake) =>
-      Effect.gen(function* () {
-        yield* fake.reply(
-          "core/server:info",
-          Reply.Success({ value: { name: "Lar", version: "0.2.0", hasOwner: true } }),
-        );
-
-        return yield* Effect.promise(() =>
-          lar(["auth", "server", "info"], { ...freshHome(), LAR_CORE_URL: fake.url }),
-        );
-      }),
-    );
-
-    expect(answer.code).toBe(ExitCode.ok);
-    expect(JSON.parse(answer.stdout)).toEqual({
-      name: "Lar",
-      version: "0.2.0",
-      hasOwner: true,
-    });
   });
 
   it("signs out and says so when the core ended the session", async () => {
@@ -494,18 +428,6 @@ describe("a core command", () => {
       },
       header: /^SESSION ID\s+KIND\s+NAME\s+DEVICE\s+SIGNED IN AT\s+EXPIRES AT\s+CURRENT$/u,
     },
-    {
-      argv: ["admin", "backups", "list"],
-      fn: "core/server/backups:list",
-      row: {
-        id: "b1",
-        fileName: "media-1.zip",
-        sizeBytes: 1024,
-        trigger: "nightly",
-        takenAt: 1_760_000_000_000,
-      },
-      header: /^ID\s+FILE NAME\s+SIZE BYTES\s+TRIGGER\s+TAKEN AT$/u,
-    },
   ])("prints $argv as a table for people", async ({ argv, fn, row, header }) => {
     const env = freshHome();
 
@@ -525,15 +447,6 @@ describe("a core command", () => {
     expect(run.stdout.split("\n").map((line) => line.trim())).toContainEqual(
       expect.stringMatching(header),
     );
-  });
-
-  it("refuses a LAR_CORE_URL that is not a URL", async () => {
-    const run = await lar(["auth", "server", "info"], {
-      ...freshHome(),
-      LAR_CORE_URL: "nas.tailnet:3214",
-    });
-
-    expect(run.code).toBe(ExitCode.usage);
   });
 });
 

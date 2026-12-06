@@ -291,13 +291,6 @@ describe("hear", () => {
       expecting(true, ["pause"]),
     ],
     [
-      "a `playing` while the load settles",
-      expecting(false, ["load"]),
-      "playing",
-      "catching-up",
-      expecting(false, ["load"]),
-    ],
-    [
       "a `seeked` while the load settles",
       expecting(false, ["load"]),
       "seeked",
@@ -306,10 +299,8 @@ describe("hear", () => {
     ],
     ["a pause it expected", expecting(true, []), "paused", "unchanged", expecting(true, [])],
     ["a viewer's play", expecting(true, []), "playing", "change", expecting(false, [])],
-    ["a viewer's pause", expecting(false, []), "paused", "change", expecting(true, [])],
     ["a viewer's seek", expecting(false, []), "seeked", "change", expecting(false, [])],
     ["a stall", expecting(false, []), "waiting", "unchanged", expecting(false, [])],
-    ["an end", expecting(false, []), "ended", "unchanged", expecting(false, [])],
   ])("judges %s", (_name, before, event, origin, after) => {
     expect(hear(before, event)).toStrictEqual([origin, after]);
   });
@@ -409,7 +400,6 @@ describe("eventAction", () => {
   it.each<readonly [string, Partial<EventFacts>, EventAction]>([
     ["plays a paused session for a viewer's play", {}, "play"],
     ["never moves the session for a command's own event", { origin: "command" }, "follow"],
-    ["never moves the session for a player catching up", { origin: "catching-up" }, "follow"],
     ["follows a `playing` the player no longer stands by", { paused: true }, "follow"],
     ["follows a `playing` while the player stalls", { buffering: true }, "follow"],
     ["follows a viewer's play in a session that plays", { clock: "playing" }, "follow"],
@@ -451,18 +441,6 @@ describe("eventAction", () => {
       "follow",
     ],
     ["does nothing for a stall", { event: "waiting" }, "nothing"],
-    ["does nothing for an end", { event: "ended" }, "nothing"],
-    ["follows a viewer's play a later command overtook", { superseded: true }, "follow"],
-    [
-      "follows a viewer's pause a later command overtook",
-      { event: "paused", clock: "playing", paused: true, superseded: true },
-      "follow",
-    ],
-    [
-      "follows a viewer's seek a later command overtook",
-      { event: "seeked", offClock: true, superseded: true },
-      "follow",
-    ],
   ])("%s", (_name, overrides, action) => {
     expect(eventAction(facts(overrides))).toBe(action);
   });

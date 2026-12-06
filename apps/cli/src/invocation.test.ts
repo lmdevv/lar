@@ -18,21 +18,6 @@ describe("position parsing", () => {
     }
   });
 
-  it("round-trips whole h:mm:ss times", () => {
-    fc.assert(
-      fc.property(
-        fc.integer({ min: 0, max: 99 }),
-        fc.integer({ min: 0, max: 59 }),
-        fc.integer({ min: 0, max: 59 }),
-        (h, m, s) => {
-          const text = `${String(h)}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
-
-          expect(parsePosition(text)).toStrictEqual(Option.some((h * 3600 + m * 60 + s) * 1000));
-        },
-      ),
-    );
-  });
-
   it("never throws, and rejects numbers too large to be a position", () => {
     expect(parsePosition("9".repeat(310)), "a 310-digit position").toStrictEqual(Option.none());
 

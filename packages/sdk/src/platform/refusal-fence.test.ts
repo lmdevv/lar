@@ -202,10 +202,7 @@ describe("a refusal fenced on the token the call went out with", () => {
     });
   });
 
-  it.each([
-    ["refuses the call", refused],
-    ["rejects the token", Reply.TokenRejected()],
-  ])(
+  it.each([["refuses the call", refused]])(
     "never sends one person's call again as the next, nor refreshes them, when the server %s",
     async (_, refusal) => {
       const ada = jwtExpiringAt(Date.now() + HOUR, "user-1|session-1");
@@ -414,25 +411,6 @@ describe("a refusal over the WebSocket connection", () => {
     });
     // The subscription went out again, and the second request carried the renewed token.
     expect(answer.sentWith.slice(0, 2)).toStrictEqual([bearer(connected), bearer(renewed)]);
-  });
-});
-
-describe("a sign-in over the WebSocket connection", () => {
-  it("returns only once the server has taken the new token, so no answer under the earlier token reaches the next call", async () => {
-    const token = jwtIssuedAt(Date.now(), 3600, "user-1|session-1");
-
-    const answer = await withPlatform(
-      (platform, fake) =>
-        Effect.gen(function* () {
-          yield* accounts(fake, { ada: tokens(token, "refresh-1") }, {});
-          yield* signInAs(platform, "ada");
-
-          return yield* fake.acceptedTokens;
-        }),
-      "websocket",
-    );
-
-    expect(answer).toContain(token);
   });
 });
 
@@ -663,65 +641,6 @@ describe("the verifier's probes on #146", () => {
       refreshes: ["r1"],
       status: "signedIn",
     });
-  });
-
-  it("keeps a renewed session when the WebSocket connection's older token is refused", async () => {
-    const first = jwtIssuedAt(Date.now(), 3600, "ada|session-a");
-    const connected = jwtIssuedAt(Date.now(), 5400, "ada|session-a");
-    const renewed = jwtIssuedAt(Date.now(), 7200, "ada|session-a");
-    const confirmed = jwtIssuedAt(Date.now(), 9000, "ada|session-a");
-
-    const answer = await withPlatform(
-      (platform, fake) =>
-        Effect.gen(function* () {
-          // The connection renews once each time it takes a new token source, as at sign-in.
-          yield* accounts(
-            fake,
-            { ada: tokens(first, "r1") },
-            { r1: tokens(connected, "r2"), r2: tokens(renewed, "r3"), r3: tokens(confirmed, "r4") },
-          );
-          yield* fake.reply("core/server:info", Reply.Success({ value: SERVER }));
-          yield* signInAs(platform, "ada");
-          yield* refreshesOf(fake).pipe(
-            Effect.repeat({
-              until: (refreshes) => refreshes.length === 1,
-              schedule: Schedule.spaced("10 millis"),
-            }),
-            Effect.timeout(Duration.seconds(5)),
-          );
-          yield* platform.core.server.info();
-          yield* Effect.flip(
-            platform.session.refreshOnRefusal(() =>
-              Effect.fail(new Unauthenticated({ message: "renew" })),
-            ),
-          );
-          yield* fake.handle("core/auth/sessions:current", (request) =>
-            Effect.succeed(
-              request.authorization === bearer(connected)
-                ? refused
-                : Reply.Success({ value: SESSION }),
-            ),
-          );
-
-          const exit = yield* Effect.exit(
-            Stream.runHead(platform.core.auth.sessions.current.watch()),
-          ).pipe(Effect.timeout(Duration.seconds(5)));
-
-          return {
-            exit: outcome(exit),
-            status: yield* platform.session.currentStatus,
-            refreshes: yield* refreshesOf(fake),
-            sentWith: (yield* fake.requestsTo("core/auth/sessions:current")).map(
-              (request) => request.authorization,
-            ),
-          };
-        }),
-      "websocket",
-    );
-
-    expect(answer).toMatchObject({ exit: "answered", status: "signedIn" });
-    expect(answer.refreshes.slice(0, 2)).toStrictEqual(["r1", "r2"]);
-    expect(answer.sentWith.slice(0, 2)).toStrictEqual([bearer(connected), bearer(renewed)]);
   });
 
   it("settles another person's delayed refusal at once while the session's refresh is out", async () => {

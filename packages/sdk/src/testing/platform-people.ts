@@ -21,7 +21,7 @@ export interface PlatformPerson {
 }
 
 /** Fresh credentials no one holds yet, under a username that starts with `label`. */
-export const newPlatformPerson = (label: string): PlatformPerson => {
+const newPlatformPerson = (label: string): PlatformPerson => {
   const unique = Math.random().toString(36).slice(2, 10);
 
   return { username: `${label}-${unique}`, password: `password-${unique}` };
@@ -112,9 +112,3 @@ export const createPlatformPerson = async (
 
   return person;
 };
-
-/** Stores `address` as the install's guest address, as an install's start does (ADR 0007). */
-export const setPlatformGuestAddress = (
-  stack: PlatformStack,
-  address: string | null,
-): Promise<void> => runAsHost(stack, "core/guests/access:setAddress", { address });

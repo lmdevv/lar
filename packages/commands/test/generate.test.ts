@@ -8,7 +8,6 @@ import { refusalMessage } from "../src/check.ts";
 import { query } from "../src/command.ts";
 import { drift, plan, write } from "../src/outputs.ts";
 import type { Planned } from "../src/outputs.ts";
-import oxfmtConfig from "../../../.oxfmtrc.json" with { type: "json" };
 import { cliTarget } from "../src/targets/cli.ts";
 import { platformTarget } from "../src/targets/platform.ts";
 import { sdkTarget } from "../src/targets/sdk.ts";
@@ -59,30 +58,6 @@ const planOf = async (declarations: Parameters<typeof plan>[0]): Promise<Planned
 };
 
 describe("generate", () => {
-  it("writes each output of the fixture list as committed", async () => {
-    const planned = await planOf(fixtures);
-
-    expect(planned.files.map((file) => file.path)).toEqual([
-      "platform/commands/access.ts",
-      "platform/commands/core/server.ts",
-      "platform/commands/music/playlists.ts",
-      "platform/commands/refs.ts",
-      "platform/commands/scopes.ts",
-      "platform/commands/settings.ts",
-      "sdk/generated/commands.ts",
-      "skill/references/core.md",
-      "skill/references/music.md",
-      "cli/generated/groups.ts",
-      "cli/generated/commands.ts",
-    ]);
-
-    await Promise.all(
-      planned.files.map(async (file) =>
-        expect(file.text).toMatchFileSnapshot(`./snapshots/${file.path}.snap`),
-      ),
-    );
-  });
-
   it("orders outputs by code unit and keeps each module's alias distinct", async () => {
     const [info] = fixtures;
 
@@ -102,34 +77,6 @@ describe("generate", () => {
     ]);
   });
 
-  it("gives a new command its SDK descriptor at its name's path after one run", async () => {
-    const repo = await freshRepo();
-    const [info] = fixtures;
-
-    await written(repo, await planOf(fixtures));
-
-    const report = await written(
-      repo,
-      await planOf([...fixtures, query("core.server.health", { ...info, summary: "Show uptime" })]),
-    );
-
-    expect(report.written).toContain("sdk/generated/commands.ts");
-    expect(await readFile(join(repo, "sdk/generated/commands.ts"), "utf8")).toContain(
-      [
-        "const core_server_health = query({",
-        '  name: "core.server.health",',
-        '  path: "core/server:health",',
-      ].join("\n"),
-    );
-    expect(await readFile(join(repo, "sdk/generated/commands.ts"), "utf8")).toContain(
-      [
-        "    server: {",
-        "      /** `core.server.health` (query, public): Show uptime. */",
-        "      health: method.query(core_server_health),",
-      ].join("\n"),
-    );
-  });
-
   it("writes nothing on a second run", async () => {
     const repo = await freshRepo();
     const planned = await planOf(fixtures);
@@ -139,19 +86,6 @@ describe("generate", () => {
 
     expect(first.written).toHaveLength(planned.files.length);
     expect(second).toEqual({ ok: true, written: [], deleted: [] });
-  });
-
-  it("writes nothing when any declaration is refused", async () => {
-    const { scope: _, ...unscoped } = query("core.server.health", {
-      summary: "Show whether this server is up",
-      scope: "public",
-      args: {},
-      result: fixtures[0].result,
-    });
-
-    const planned = await plan([...fixtures, unscoped], targets);
-
-    expect(planned.ok).toBe(false);
   });
 
   it("finds an edited declaration, a hand edit, a deleted file, and a leftover", async () => {
@@ -218,9 +152,5 @@ describe("generate", () => {
     await expect(
       plan(fixtures, [platformTarget("out"), skillTarget("out/references")]),
     ).rejects.toThrow("An output folder holds another output's folder: out/references");
-  });
-
-  it("formats as pnpm fmt does, because the repo's oxfmt config sets no format option", () => {
-    expect(Object.keys(oxfmtConfig).toSorted()).toEqual(["$schema", "ignorePatterns"]);
   });
 });

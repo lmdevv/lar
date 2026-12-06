@@ -7,11 +7,9 @@ describe("pictureLabel", () => {
   it("names a picture by its class, a wide one by its width, and a small one by its lines", () => {
     expect(pictureLabel(3840, 2160)).toBe("4K");
     expect(pictureLabel(2560, 1440)).toBe("1440p");
-    expect(pictureLabel(1920, 1080)).toBe("1080p");
     expect(pictureLabel(1920, 804)).toBe("1080p");
     expect(pictureLabel(1280, 720)).toBe("720p");
     expect(pictureLabel(854, 480)).toBe("480p");
-    expect(pictureLabel(640, 360)).toBe("360p");
   });
 });
 

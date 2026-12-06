@@ -7,7 +7,7 @@
 export type RepeatMode = "off" | "all" | "one";
 
 /** How far into a song `previous` starts it again instead of going back. */
-export const RESTART_THRESHOLD_MS = 3000;
+const RESTART_THRESHOLD_MS = 3000;
 
 /** The entry `next` moves to, or null when the queue has run out. */
 export const nextIndex = (index: number, length: number, repeat: RepeatMode): number | null => {

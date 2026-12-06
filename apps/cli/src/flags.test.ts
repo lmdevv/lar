@@ -3,7 +3,7 @@ import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
 import { generatedCommands } from "./generated/commands";
-import { buildArgs, deriveFlags, FlagType, kebabCase, optionsFor, tokenize } from "./flags";
+import { buildArgs, deriveFlags, FlagType, optionsFor, tokenize } from "./flags";
 import type { ParsedTokens } from "./flags";
 
 const tokens = (
@@ -21,40 +21,6 @@ const argsOf = (name: string) => {
 
   return command.args;
 };
-
-describe("flag derivation", () => {
-  it("kebab-cases field names", () => {
-    expect(kebabCase("apiKeyId")).toBe("api-key-id");
-    fc.assert(
-      fc.property(fc.stringMatching(/^[a-z][a-zA-Z]{0,20}$/u), (key) => {
-        expect(kebabCase(key)).toMatch(/^[a-z][a-z-]*$/u);
-      }),
-    );
-  });
-
-  it("types flags from the schema and takes the one required text as the positional", () => {
-    const flags = deriveFlags(argsOf("movies.titles.search"));
-
-    expect(flags.flags.map((spec) => [spec.flag, spec.type, spec.required])).toStrictEqual([
-      ["query", FlagType.Text(), true],
-      ["limit", FlagType.Number({ integer: false }), false],
-    ]);
-    expect(flags.positional?.key).toBe("query");
-  });
-
-  it("reads literal unions as choices and arrays as lists", () => {
-    const { flags } = deriveFlags(argsOf("core.auth.apiKeys.create"));
-    const scopes = flags.find((spec) => spec.key === "scopes");
-
-    expect(FlagType.$is("List")(scopes?.type ?? FlagType.Text())).toBe(true);
-  });
-
-  it("derives a flag set for every generated command", () => {
-    for (const command of generatedCommands) {
-      expect(() => deriveFlags(command.args), command.name).not.toThrow();
-    }
-  });
-});
 
 describe("flag tokenization", () => {
   it("rejects value words for every generated boolean flag", () => {

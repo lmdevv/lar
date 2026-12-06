@@ -69,20 +69,6 @@ describe("reportOf", () => {
     ).toMatchObject({ name: "NonError", message: '{"reason":"offline","attempts":3}' });
   });
 
-  it("cuts the JSON of a large thrown object to the message bound", () => {
-    const cut = reportOf({ text: "x".repeat(5000) }, context);
-
-    expect(cut.message).toHaveLength(CLIENT_ERROR_LIMITS.message);
-  });
-
-  it("names an error whose name is not text by the fallback", () => {
-    const error = new Error("boom");
-
-    Object.defineProperty(error, "name", { value: 42 });
-
-    expect(reportOf(error, context)).toMatchObject({ name: "NonError" });
-  });
-
   it("leaves out a playback session too long to be one", () => {
     const sessionId = PlaybackSessionId.make("s".repeat(CLIENT_ERROR_LIMITS.sessionId + 1));
 

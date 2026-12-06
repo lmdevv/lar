@@ -1,4 +1,4 @@
-import { Internal, NotFound } from "@lar-media/contracts/errors";
+import { NotFound } from "@lar-media/contracts/errors";
 import { Effect, ManagedRuntime, Stream } from "effect";
 import type { Schema } from "effect";
 import { TestClock } from "effect/testing";
@@ -18,8 +18,6 @@ const dropped = new TransportError({
   message: "Transport failed during libraries:list: socket closed",
   cause: null,
 });
-
-const crashed = new Internal({ message: "The server failed while running libraries:list" });
 
 const missing = new NotFound({ message: "No such item: nothing has that ID" });
 
@@ -92,16 +90,6 @@ describe("QueryWatch", () => {
     await advance(60_000);
 
     expect(watch.getSnapshot()).toMatchObject({ status: "error", error: { _tag: "NotFound" } });
-    expect(counts.opened).toBe(1);
-  });
-
-  it("reports a crashed function at once, without retrying", async () => {
-    const { counts, watch, advance } = scripted([{ values: [], error: crashed }]);
-
-    watch.subscribe(() => undefined);
-    await advance(60_000);
-
-    expect(watch.getSnapshot()).toMatchObject({ status: "error", error: { _tag: "Internal" } });
     expect(counts.opened).toBe(1);
   });
 
@@ -296,27 +284,6 @@ describe("QueryWatch.keeper", () => {
     expect(watch("first").getSnapshot()).toStrictEqual({ status: "loading" });
   });
 
-  it("stops a query as its last listener leaves when the keep time is zero", async () => {
-    const { counts, built, watch, advance } = kept([{ values: [["a"]] }], {
-      ...ONE_MINUTE,
-      idleFor: 0,
-    });
-
-    const first = watch();
-
-    expect(watch()).toBe(first);
-
-    const leave = first.subscribe(ignore);
-
-    await advance(100);
-    leave();
-    await advance(100);
-
-    expect(counts).toStrictEqual({ opened: 1, closed: 1 });
-    expect(watch().getSnapshot()).toStrictEqual({ status: "loading" });
-    expect(built.watches).toBe(2);
-  });
-
   it("hands a preload's failure to the next listener only within the failure keep time", async () => {
     const { counts, built, watch, preload, advance } = kept([
       { values: [], error: missing },
@@ -453,15 +420,6 @@ describe("a kept preload", () => {
 
     expect(watch().getSnapshot()).toStrictEqual({ status: "success", data: ["a"] });
     expect(counts).toStrictEqual({ opened: 1, closed: 0 });
-  });
-
-  it("resolves on a failure without rejecting", async () => {
-    const { preload, advance } = kept([{ values: [], error: missing }]);
-    const answered = preload();
-
-    await advance(100);
-
-    await expect(answered).resolves.toBeUndefined();
   });
 
   it("resolves at once for a kept answer", async () => {

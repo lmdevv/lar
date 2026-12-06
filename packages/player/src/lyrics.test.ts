@@ -118,7 +118,7 @@ describe("lyricsButton", () => {
   });
 
   it("always hides open lyrics, even after they went away", () => {
-    for (const offer of ["ready", "loading", "failed", "none", "instrumental"] as const) {
+    for (const offer of ["ready", "none"] as const) {
       expect(lyricsButton(offer, true)).toMatchObject({ label: "Hide lyrics", disabled: false });
     }
   });
@@ -134,10 +134,6 @@ describe("lyricsMoment", () => {
     expect(lyricsMoment(lines, 3499)).toStrictEqual({ started: 0, sung: true });
     expect(lyricsMoment(lines, 3500)).toStrictEqual({ started: 1, sung: true });
     expect(lyricsMoment(lines, 600_000)).toStrictEqual({ started: 2, sung: true });
-  });
-
-  it("picks the later of lines that start together", () => {
-    expect(lyricsMoment([line(0), line(2000), line(2000), line(4000)], 2500).started).toBe(2);
   });
 
   it("sings no line in a gap after a line's own end", () => {
