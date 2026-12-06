@@ -88,14 +88,10 @@ jobs:
       - if: contains(fromJSON(steps.scope.outputs.workspaces), 'apps/cli')
         run: test "$(apps/cli/dist/sea/lar-linux-x64 --version)" = "$(scripts/check-version.sh)"
 
+  # Every test but the media service's, which the media job runs.
   unit:
-    name: unit tests (${{ matrix.project }})
+    name: unit tests
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        # The Vitest projects in vitest.config.ts.
-        project: [playback, other]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -106,13 +102,8 @@ jobs:
         with:
           node-version: 24
           cache: pnpm
-      - uses: ./.github/actions/ffmpeg
       - run: pnpm install --frozen-lockfile
-      # Ubuntu's AppArmor refuses unprivileged user namespaces by default; allowing them lets the
-      # media service's pid-namespace regression in tool-lifetime.test.ts run instead of skip.
-      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-      - run: unshare --user --map-root-user --pid --fork --mount-proc true
-      - run: scripts/changed-packages.sh $CHANGED test --project ${{ matrix.project }}
+      - run: scripts/changed-packages.sh $CHANGED test --project other
 
   # scripts/ios-apps.sh scopes both iOS jobs: the bundle job to each app a diff affects, and the
   # build job to the apps whose native code or generated project it can change.
@@ -179,23 +170,44 @@ jobs:
           xcode="$(printf '%s\n' /Applications/Xcode_*.app | grep -E '/Xcode_[0-9.]+\.app$' | sort -V | tail -1)"
           sudo xcode-select --switch "$xcode"
           xcodebuild -version
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      # A build that passed proves every later one with the same inputs, so it leaves a marker
+      # under a key of those inputs and a run that finds the marker stops here. Expo's fingerprint
+      # hashes what prebuild and Xcode read: the app config and its files, the native modules in
+      # this repository, and each linked package's version. The lockfile and patches cover a
+      # package's contents, this file the build's own steps, and the Xcode and runner image
+      # versions the toolchain.
+      - id: inputs
+        run: |
+          fingerprint="$(pnpm --filter "@lar-media/mobile-$APP" exec fingerprint fingerprint:generate --platform ios | jq -er .hash)"
+          toolchain="$(xcodebuild -version | tr -s ' \n' '-')$ImageVersion"
+          echo "key=ios-built-$APP-$toolchain-$fingerprint" >> "$GITHUB_OUTPUT"
+      - id: built
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .ios-built
+          key: ${{ steps.inputs.outputs.key }}-${{ hashFiles('pnpm-lock.yaml', 'pnpm-workspace.yaml', 'patches/**', '.github/workflows/ci.yml') }}
       # CocoaPods and React Native keep their downloads (pods, the prebuilt React Native core, and
       # Hermes) under a name and version, so an older cache is safe to start from.
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - if: steps.built.outputs.cache-hit != 'true'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/Library/Caches/CocoaPods
             ~/Library/Caches/ReactNative
           key: ios-downloads-${{ matrix.app }}-${{ hashFiles('pnpm-lock.yaml') }}
           restore-keys: ios-downloads-${{ matrix.app }}-
-      - run: pnpm install --frozen-lockfile --ignore-scripts
-      - run: pnpm --filter "@lar-media/mobile-$APP" exec expo prebuild --platform ios --clean
-      - run: >-
+      - if: steps.built.outputs.cache-hit != 'true'
+        run: pnpm --filter "@lar-media/mobile-$APP" exec expo prebuild --platform ios --clean
+      - if: steps.built.outputs.cache-hit != 'true'
+        run: >-
           cd "apps/mobile/$APP/ios" &&
           xcodebuild -workspace "$APP.xcworkspace" -scheme "$APP"
           -configuration Debug -sdk iphonesimulator -destination "generic/platform=iOS Simulator"
           -derivedDataPath "$RUNNER_TEMP/derived-data" ARCHS=arm64 CODE_SIGNING_ALLOWED=NO
           build -quiet
+      - if: steps.built.outputs.cache-hit != 'true'
+        run: date -u > .ios-built
 
   verify-media-skill:
     name: verify-media skill tests
@@ -235,14 +247,18 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - suite: platform 1/4
-            run: pnpm --filter @lar-media/platform test:stack --shard=1/4
-          - suite: platform 2/4
-            run: pnpm --filter @lar-media/platform test:stack --shard=2/4
-          - suite: platform 3/4
-            run: pnpm --filter @lar-media/platform test:stack --shard=3/4
-          - suite: platform 4/4
-            run: pnpm --filter @lar-media/platform test:stack --shard=4/4
+          - suite: platform 1/6
+            run: pnpm --filter @lar-media/platform test:stack --shard=1/6
+          - suite: platform 2/6
+            run: pnpm --filter @lar-media/platform test:stack --shard=2/6
+          - suite: platform 3/6
+            run: pnpm --filter @lar-media/platform test:stack --shard=3/6
+          - suite: platform 4/6
+            run: pnpm --filter @lar-media/platform test:stack --shard=4/6
+          - suite: platform 5/6
+            run: pnpm --filter @lar-media/platform test:stack --shard=5/6
+          - suite: platform 6/6
+            run: pnpm --filter @lar-media/platform test:stack --shard=6/6
           - suite: SDK and CLI
             run: |
               pnpm --filter @lar-media/sdk test:stack
@@ -315,13 +331,16 @@ jobs:
               | sort_by(-.seconds)[]
               | "| \(.suite) | \(.tests) | \(.seconds / 6 | round / 10) |"' apps/web/movies/playwright-report/results.json
           } >> "$GITHUB_STEP_SUMMARY"
+      # A failed upload loses the report; it does not fail the tests.
       - if: always()
+        continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: playwright-report-${{ matrix.group }}
           path: apps/web/movies/playwright-report
           retention-days: 7
       - if: failure()
+        continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: playwright-results-${{ matrix.group }}
@@ -351,6 +370,7 @@ jobs:
       - run: scripts/dev-stack.sh up
       - run: pnpm --filter @lar-media/web-account exec playwright test
       - if: failure()
+        continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: account-playwright-results
@@ -360,7 +380,7 @@ jobs:
         run: scripts/dev-stack.sh destroy
 
   music-stack:
-    name: music client against a local Convex
+    name: music client against a local Convex (${{ matrix.shard }}/2)
     needs: changes
     if: >-
       contains(fromJSON(needs.changes.outputs.workspaces), 'apps/web/music')
@@ -369,6 +389,11 @@ jobs:
       || contains(fromJSON(needs.changes.outputs.workspaces), 'packages/platform')
       || contains(fromJSON(needs.changes.outputs.workspaces), 'apps/media')
     runs-on: ubuntu-latest
+    # Each spec file starts its own media service, so the files split across two stacks.
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -382,39 +407,55 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @lar-media/web-music exec playwright install chromium
       - run: scripts/dev-stack.sh up
-      - run: pnpm --filter @lar-media/web-music exec playwright test
+      - run: pnpm --filter @lar-media/web-music exec playwright test --shard=${{ matrix.shard }}/2
       - if: failure()
+        continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: music-playwright-results
+          name: music-playwright-results-${{ matrix.shard }}
           path: apps/web/music/test-results
           retention-days: 7
       - if: always()
         run: scripts/dev-stack.sh destroy
 
-  sandbox:
-    name: media tests under the NixOS module's system call filter
+  # The media service's tests run here only, under the NixOS module's system call filter, which
+  # kills on a call the service's unit denies. The filter's Node and ffmpeg are the ones the dev
+  # shell pins.
+  media-tests:
+    name: media tests under the NixOS module's system call filter (${{ matrix.shard }}/4)
     needs: changes
     if: contains(fromJSON(needs.changes.outputs.workspaces), 'apps/media')
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: cachix/install-nix-action@13d8dd58da0234aa297dedd986986ccb8e7f3e24 # v31.11.1
       - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
           cache: pnpm
+      - uses: ./.github/actions/ffmpeg
       - run: pnpm install --frozen-lockfile
+      # The filter refuses new namespaces, so the tests that make one run outside it. Ubuntu's
+      # AppArmor refuses unprivileged user namespaces by default; allowing them lets these tests
+      # run instead of skip.
+      - if: matrix.shard == 1
+        run: |
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          unshare --user --map-root-user --pid --fork --mount-proc true
+          pnpm exec vitest run apps/media/src/media/tool-lifetime.test.ts apps/media/src/platform/folder-identity.test.ts
       # The runner has no login session, so start a user manager for systemd-run --user.
       - run: |
           sudo loginctl enable-linger "$USER"
           runtime="/run/user/$(id -u)"
           timeout 60 bash -c "until [ -S '$runtime/systemd/private' ]; do sleep 1; done"
           echo "XDG_RUNTIME_DIR=$runtime" >> "$GITHUB_ENV"
-      - run: scripts/check-sandbox.sh
+      - run: scripts/check-sandbox.sh apps/media/src --shard=${{ matrix.shard }}/4
 
   nix:
     name: Nix package and NixOS module
@@ -450,7 +491,7 @@ jobs:
         web-stack,
         account-stack,
         music-stack,
-        sandbox,
+        media-tests,
         nix,
       ]
     runs-on: ubuntu-latest

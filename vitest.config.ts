@@ -1,17 +1,18 @@
 import { configDefaults, defineConfig } from "vitest/config";
 
-const playback = "apps/media/src/playback/**/*.test.ts";
+const media = "apps/media/src/**/*.test.ts";
 
 /**
- * The media service's playback tests take most of the suite's time, so CI runs them in a job of
- * their own with `--project playback` and the rest with `--project other`.
+ * The media service's tests start real ffmpeg and take most of the suite's time. CI runs them
+ * once, under the NixOS module's system call filter (`scripts/check-sandbox.sh`), and the rest
+ * with `--project other`.
  */
 export default defineConfig({
   resolve: { tsconfigPaths: true },
   test: {
     passWithNoTests: true,
     projects: [
-      { extends: true, test: { name: "playback", include: [playback] } },
+      { extends: true, test: { name: "media", include: [media] } },
       {
         extends: true,
         test: {
@@ -23,7 +24,7 @@ export default defineConfig({
             "scripts/*.test.ts",
             "tools/oxlint/media/**/*.test.ts",
           ],
-          exclude: [...configDefaults.exclude, playback],
+          exclude: [...configDefaults.exclude, media],
         },
       },
     ],

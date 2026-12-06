@@ -12,7 +12,7 @@
 #
 # With a task it runs `pnpm <task>` over the affected packages of the root workspace, over the whole
 # workspace when `.` is affected, or not at all. Arguments after `test` go to Vitest, such as
-# `--project playback`.
+# `--project other`.
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
