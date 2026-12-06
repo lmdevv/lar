@@ -413,9 +413,6 @@ test("the session counts down to the next episode and moves every member on toge
     .poll(async () => (await videoState(aiko)).readyState)
     .toBeGreaterThanOrEqual(HAVE_CURRENT_DATA);
   await expectInStep([hostPage, aiko]);
-  // The host moves everyone 10 s closer to the credits, then plays.
-  await hostPage.getByTestId("player").press("ArrowRight");
-  await hostPage.getByTestId("player").press("ArrowRight");
   await hostPage.getByTestId("player").press("k");
 
   await expect(aiko.getByRole("region", { name: "Next episode" })).toBeVisible({
