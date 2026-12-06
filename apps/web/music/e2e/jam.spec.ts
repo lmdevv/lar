@@ -3,7 +3,7 @@ import type { Browser, Page } from "@playwright/test";
 
 import { FIRST_SONG, SECOND_SONG, startMediaService, writeMusicLibrary } from "./media-service";
 import type { MediaService } from "./media-service";
-import { NO_STACK, createPerson, reachableStack, signIn, signInClient } from "./people";
+import { NO_STACK, createPerson, reachableStack, scanResult, signIn, signInClient } from "./people";
 import type { Person } from "./people";
 import type { StackEnv } from "./stack-env";
 
@@ -146,7 +146,7 @@ test.beforeAll(async () => {
     });
 
     await expect
-      .poll(async () => (await platform.core.libraries.get({ libraryId })).scan?.status, {
+      .poll(async () => scanResult((await platform.core.libraries.get({ libraryId })).scan), {
         timeout: 60_000,
       })
       .toBe("succeeded");

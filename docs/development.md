@@ -101,16 +101,20 @@ The pre-commit hook and pull request CI run typecheck, lint, and test only over 
 diff affects and their dependents, and everything when a root config file changes;
 `scripts/changed-packages.sh` prints that set. CI on `main` runs everything.
 
-- `check`, then the unit tests in two jobs, one per Vitest project in `vitest.config.ts`: the
-  media service's playback tests, which take most of the time, and the rest.
-- Stack jobs as matrices: the backend one runs the platform's files in four shards and the other
-  packages beside them, and the web one runs each Playwright group.
-- The sandbox job and the Nix job.
+- `check`, and the unit tests of everything but the media service (`--project other` in
+  `vitest.config.ts`).
+- The media job runs the media service's tests once, in four shards, under the module's system
+  call filter (`scripts/check-sandbox.sh`). The few tests that make a namespace, which the filter
+  refuses, run outside it in the first shard.
+- Stack jobs as matrices: the backend one runs the platform's files in six shards and the other
+  packages beside them, the movies one runs each Playwright group, and the music one runs its
+  spec files in two shards.
+- The Nix job.
 - Two jobs per iOS app. `iOS bundle` exports the production JavaScript bundle on Linux. `iOS
   build` runs `expo prebuild` and an unsigned Debug simulator build on macOS, whose runners can
   queue for half an hour.
 
-On a PR, the `changed workspaces` job skips each stack job, the sandbox job, and the Nix job when
+On a PR, the `changed workspaces` job skips each stack job, the media job, and the Nix job when
 the diff does not reach the workspaces they test. `scripts/ios-apps.sh` scopes the iOS jobs:
 `iOS bundle` runs for each app the diff affects, and `iOS build` only when the diff can change
 the native app, as the script's header lists. A change to TypeScript or CSS alone never builds. `CI passed` fails when any job fails or is
