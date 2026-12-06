@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 
 import * as Platform from "../platform/platform";
 import { createPlatform } from "../platform/promise";
-import { createPlatformPerson, stackSignIn } from "../testing/platform-people";
+import { createPlatformPerson, newPlatformPerson, stackSignIn } from "../testing/platform-people";
 import { ownClientFetch } from "../testing/own-client";
 import type { PlatformPerson } from "../testing/platform-people";
 import { findPlatformStack } from "../testing/stack-env";
@@ -95,6 +95,193 @@ const scoped = <A, E>(effect: Effect.Effect<A, E, Scope.Scope>): Promise<A> =>
   Effect.runPromise(Effect.scoped(effect));
 
 describe.skipIf(stack === undefined)("the platform SDK on the stack", { timeout: 60_000 }, () => {
+  it("tells a Node script the server's name through the Promise entry", async () => {
+    const platform = createPlatform({ url, connection: "http", ...signInOptions() });
+
+    try {
+      expect(await platform.core.server.info()).toMatchObject({ name: "Lar" });
+    } finally {
+      await platform.dispose();
+    }
+  });
+
+  it("sets up the server's owner only while it has none", async () => {
+    const answer = await scoped(
+      Effect.gen(function* () {
+        const accepted = yield* Effect.forEach(
+          ["first", "second", "third"],
+          (label) =>
+            Effect.gen(function* () {
+              const racer = yield* open();
+              const owner = newPlatformPerson(`sdk-owner-${label}`);
+
+              yield* racer.session.signIn(
+                Platform.Credentials.Setup({
+                  username: owner.username,
+                  password: Redacted.make(owner.password),
+                }),
+              );
+
+              return [(yield* racer.core.auth.sessions.current()).role];
+            }).pipe(Effect.catchTag("Conflict", () => Effect.succeed([]))),
+          { concurrency: "unbounded" },
+        );
+
+        const late = yield* open();
+        const lateOwner = newPlatformPerson("sdk-owner-late");
+
+        return {
+          accepted: accepted.flat(),
+          hasOwner: (yield* late.core.server.info()).hasOwner,
+          late: yield* Effect.flip(
+            late.session.signIn(
+              Platform.Credentials.Setup({
+                username: lateOwner.username,
+                password: Redacted.make(lateOwner.password),
+              }),
+            ),
+          ),
+          lateStatus: yield* late.session.currentStatus,
+        };
+      }),
+    );
+
+    expect([[], ["owner"]]).toContainEqual(answer.accepted);
+    expect(answer).toMatchObject({
+      hasOwner: true,
+      late: { _tag: "Conflict" },
+      lateStatus: "signedOut",
+    });
+  });
+
+  it("signs a newcomer in from an admin's invite, once", async () => {
+    const admin = await createPlatformPerson(stackOrEmpty, "sdk-admin", "admin");
+
+    const newcomer = newPlatformPerson("sdk-invited");
+
+    const invite = await scoped(
+      Effect.flatMap(signedInAs(admin), (platform) =>
+        platform.core.accounts.invites.create({ role: "member" }),
+      ),
+    );
+
+    const platform = createPlatform({ url, connection: "http", ...signInOptions() });
+
+    try {
+      await platform.session.acceptInvite({ code: invite.code, ...newcomer });
+
+      expect(await platform.core.auth.sessions.current()).toMatchObject({
+        username: newcomer.username,
+        role: "member",
+        kind: "password",
+      });
+    } finally {
+      await platform.dispose();
+    }
+
+    const second = newPlatformPerson("sdk-invited-again");
+
+    const reused = await scoped(
+      Effect.flatMap(open(), (again) =>
+        Effect.flip(
+          again.session.signIn(
+            Platform.Credentials.Invite({
+              code: Redacted.make(invite.code),
+              username: second.username,
+              password: Redacted.make(second.password),
+            }),
+          ),
+        ),
+      ),
+    );
+
+    expect(reused).toMatchObject({ _tag: "Expired" });
+  });
+
+  it("signs a person in from a sign-in invite's code alone, once", async () => {
+    const admin = await createPlatformPerson(stackOrEmpty, "sdk-admin", "admin");
+    const person = await createPlatformPerson(stackOrEmpty, "sdk-signed-in");
+
+    const invite = await scoped(
+      Effect.gen(function* () {
+        const { userId } = yield* (yield* signedInAs(person)).core.auth.sessions.current();
+
+        return yield* (yield* signedInAs(admin)).core.accounts.invites.createSignIn({ userId });
+      }),
+    );
+
+    const platform = createPlatform({ url, connection: "http", ...signInOptions() });
+
+    try {
+      await platform.session.acceptInvite({ code: invite.code });
+
+      expect(await platform.core.auth.sessions.current()).toMatchObject({
+        username: person.username,
+        kind: "password",
+      });
+    } finally {
+      await platform.dispose();
+    }
+
+    const reused = await scoped(
+      Effect.flatMap(open(), (again) =>
+        Effect.flip(
+          again.session.signIn(
+            Platform.Credentials.SignInInvite({ code: Redacted.make(invite.code) }),
+          ),
+        ),
+      ),
+    );
+
+    expect(reused).toMatchObject({ _tag: "Expired" });
+  });
+
+  it("sets a new password from a reset link and ends the old sessions", async () => {
+    const admin = await createPlatformPerson(stackOrEmpty, "sdk-admin", "admin");
+
+    const person = await createPlatformPerson(stackOrEmpty, "sdk-reset");
+
+    const { password: newPassword } = newPlatformPerson("sdk-reset");
+
+    const answer = await scoped(
+      Effect.gen(function* () {
+        const before = yield* signedInAs(person);
+        const { userId } = yield* before.core.auth.sessions.current();
+        const helper = yield* signedInAs(admin);
+        const link = yield* helper.core.accounts.resetLinks.create({ userId });
+        const after = yield* open();
+
+        yield* after.session.signIn(
+          Platform.Credentials.Reset({
+            code: Redacted.make(link.code),
+            password: Redacted.make(newPassword),
+          }),
+        );
+
+        const oldPassword = yield* open();
+
+        return {
+          me: yield* after.core.auth.sessions.current(),
+          oldSession: yield* Effect.flip(before.core.auth.sessions.current()),
+          oldPassword: yield* Effect.flip(
+            oldPassword.session.signIn(
+              Platform.Credentials.Password({
+                username: person.username,
+                password: Redacted.make(person.password),
+              }),
+            ),
+          ),
+        };
+      }),
+    );
+
+    expect(answer).toMatchObject({
+      me: { username: person.username, kind: "password" },
+      oldSession: { _tag: "Unauthenticated" },
+      oldPassword: { _tag: "Unauthenticated" },
+    });
+  });
+
   it("signs in with a password, calls a scoped command, and signs out", async () => {
     const person = await createPlatformPerson(stackOrEmpty, "sdk");
 
@@ -173,6 +360,78 @@ describe.skipIf(stack === undefined)("the platform SDK on the stack", { timeout:
     );
 
     expect(answer).toStrictEqual({ renewed: true, sameSession: true });
+  });
+
+  it("refuses a command the session lacks the scope for with Forbidden", async () => {
+    const person = await createPlatformPerson(stackOrEmpty, "sdk-scope");
+
+    const answer = await scoped(
+      Effect.gen(function* () {
+        const owner = yield* signedInAs(person);
+        const own = yield* owner.core.auth.sessions.current();
+
+        const created = yield* owner.core.auth.apiKeys.create({
+          name: "reads only",
+          scopes: ["movies:read"],
+        });
+
+        const keyed = yield* open();
+
+        yield* keyed.session.signIn(
+          Platform.Credentials.ApiKey({ key: Redacted.make(created.key) }),
+        );
+
+        return {
+          current: (yield* keyed.core.auth.sessions.current()).scopes,
+          refused: yield* Effect.flip(keyed.core.auth.sessions.end({ sessionId: own.sessionId })),
+        };
+      }),
+    );
+
+    expect(answer).toMatchObject({
+      current: ["movies:read"],
+      refused: { _tag: "Forbidden", message: "This session lacks the account scope" },
+    });
+  });
+
+  it("refuses a session that was ended elsewhere with Unauthenticated", async () => {
+    const person = await createPlatformPerson(stackOrEmpty, "sdk-ended");
+
+    const refused = await scoped(
+      Effect.gen(function* () {
+        const laptop = yield* signedInAs(person);
+        const phone = yield* signedInAs(person);
+        const phoneSession = yield* phone.core.auth.sessions.current();
+
+        yield* laptop.core.auth.sessions.end({ sessionId: phoneSession.sessionId });
+
+        return yield* Effect.flip(phone.core.auth.sessions.current());
+      }),
+    );
+
+    expect(refused).toMatchObject({ _tag: "Unauthenticated" });
+  });
+
+  it("signs a device in once a signed-in session approves its code", async () => {
+    const person = await createPlatformPerson(stackOrEmpty, "sdk-device");
+
+    const answer = await scoped(
+      Effect.gen(function* () {
+        const approver = yield* signedInAs(person);
+        const device = yield* open();
+        const pending = yield* device.session.startDeviceSignIn("SDK stack test");
+
+        yield* approver.core.auth.deviceCodes.approve({
+          userCode: pending.userCode,
+          scopes: ["account"],
+        });
+        yield* pending.complete;
+
+        return yield* device.core.auth.sessions.current();
+      }),
+    );
+
+    expect(answer).toMatchObject({ username: person.username, kind: "deviceCode" });
   });
 
   it("opens a person's tile on a shared device with their password", async () => {

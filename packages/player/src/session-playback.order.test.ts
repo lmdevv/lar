@@ -303,7 +303,7 @@ describe("a music session's players, whatever happens in whatever order", () => 
         fc.asyncProperty(fc.array(step, { minLength: 1, maxLength: 14 }), (script) =>
           playScript(script),
         ),
-        { numRuns: 10 },
+        { numRuns: 20 },
       );
     },
   );
@@ -319,7 +319,7 @@ describe("a music session's players, whatever happens in whatever order", () => 
 
       await fc.assert(
         fc.asyncProperty(aroundTheEnd, (script) => playScript(script)),
-        { numRuns: 15 },
+        { numRuns: 30 },
       );
     },
   );
@@ -335,7 +335,7 @@ describe("a music session's players, whatever happens in whatever order", () => 
 
       await fc.assert(
         fc.asyncProperty(ahead, (script) => playScript(script, "late")),
-        { numRuns: 15 },
+        { numRuns: 30 },
       );
     },
   );
@@ -350,7 +350,7 @@ describe("a music session's players, whatever happens in whatever order", () => 
 
       await fc.assert(
         fc.asyncProperty(toTheEnd, (script) => playScript(script)),
-        { numRuns: 6 },
+        { numRuns: 12 },
       );
     },
   );
@@ -559,7 +559,7 @@ describe("a music session's end, decided by the core, whatever happens around it
           setup,
           (script, host) => playAtTheEnd(script, host),
         ),
-        { numRuns: 20 },
+        { numRuns: 40 },
       );
     },
   );
@@ -590,7 +590,7 @@ describe("a music session's end, decided by the core, whatever happens around it
 
       await fc.assert(
         fc.asyncProperty(window, ({ script, host }) => playAtTheEnd(script, host)),
-        { numRuns: 15 },
+        { numRuns: 30 },
       );
     },
   );

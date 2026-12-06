@@ -1,3 +1,6 @@
+import { serverFunctions } from "@lar-media/contracts/server-functions";
+import type { ServerReport } from "@lar-media/contracts/server-functions";
+import { EpochMillis } from "@lar-media/contracts/units";
 import { Platform, TokenStorage } from "@lar-media/sdk/effect";
 import { ownClientFetch, startOwnClientProxy } from "@lar-media/sdk/testing/own-client";
 import type { OwnClientProxy } from "@lar-media/sdk/testing/own-client";
@@ -56,7 +59,17 @@ const Info = parse(Schema.Struct({ hasOwner: Schema.Boolean }));
 
 const Reset = parse(Schema.Struct({ username: Schema.String }));
 
+const Users = parse(
+  Schema.Struct({
+    page: Schema.Array(Schema.Struct({ username: Schema.String, role: Schema.String })),
+  }),
+);
+
 const Session = parse(Schema.Struct({ username: Schema.String, kind: Schema.String }));
+
+const SignedIn = parse(
+  Schema.Struct({ session: Schema.Struct({ username: Schema.String, kind: Schema.String }) }),
+);
 
 const Titles = parse(
   Schema.Struct({ page: Schema.Array(Schema.Struct({ id: Schema.String, name: Schema.String })) }),
@@ -101,9 +114,69 @@ const seedMovies = async (managerId: string, names: ReadonlyArray<string>): Prom
   expect(Seeded(answer).value[0]?.titles).toHaveLength(names.length);
 };
 
+const Answered = <A>(value: Schema.Codec<A, unknown>) =>
+  parse(Schema.Struct({ status: Schema.Literal("success"), value }));
+
+/** Reports `report` to the core as a new media server, signed in with a key of its own. */
+const reportStatus = async (report: ServerReport): Promise<void> => {
+  const serviceId = Answered(Schema.String)(
+    await runInternal("core/accounts/host:createService", { name: `media server ${id}` }),
+  ).value;
+
+  const { key } = Answered(Schema.Struct({ key: Schema.String }))(
+    await runInternal("core/auth/apiKeys:issueServiceKey", { serviceId }),
+  ).value;
+
+  await Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const context = yield* Layer.build(
+          Platform.layerClient({
+            url,
+            connection: "http",
+            storage: TokenStorage.layerMemory,
+            signIn: Platform.SignInRoute.Boundary({
+              url: core?.signInUrl ?? "",
+              fetch: ownClientFetch(),
+            }),
+          }),
+        );
+
+        const client = Context.get(context, Platform.Client);
+
+        yield* client.session.signIn(Platform.Credentials.ApiKey({ key: Redacted.make(key) }));
+        yield* client.run(serverFunctions.reportStatus, [report]);
+      }),
+    ),
+  );
+};
+
+const Status = parse(
+  Schema.Struct({
+    version: Schema.String,
+    transcoding: Schema.Struct({
+      devices: Schema.Array(Schema.Struct({ domain: Schema.String, node: Schema.String })),
+      capabilities: Schema.Array(
+        Schema.Struct({
+          key: Schema.String,
+          status: Schema.String,
+          quarantineEndsAt: Schema.Union([Schema.Finite, Schema.String, Schema.Null]),
+        }),
+      ),
+    }),
+  }),
+);
+
+const Enrolled = parse(Schema.Struct({ deviceId: Schema.String, device: Schema.String }));
+
 const DeviceCode = parse(
   Schema.Struct({ event: Schema.Literal("device_code"), userCode: Schema.String }),
 );
+
+const errorCode = (stderr: string): string =>
+  parse(Schema.Struct({ error: Schema.Struct({ code: Schema.String }) }))(
+    stderr.trimEnd().split("\n").at(-1) ?? "",
+  ).error.code;
 
 const setUpOwner = (username: string) =>
   Effect.runPromise(
@@ -247,6 +320,214 @@ describe.skipIf(core === undefined)("the Lar CLI against the core", () => {
     ]);
   });
 
+  it("prints the codec a transcoded stream sends, where its stages run, and why its chain changed", async () => {
+    const home = await install();
+
+    expect((await login(home, ownerName)).code).toBe(ExitCode.ok);
+
+    const me = parse(Schema.Struct({ userId: Schema.String }))(
+      (await runCli(["auth", "sessions", "current"], home)).stdout,
+    );
+
+    await seedMovies(me.userId, [`Sintel ${id}`]);
+
+    const transcode = {
+      stages: [
+        { op: "decode", domain: "qsv", impl: "decode.qsv" },
+        { op: "move", domain: "qsv", impl: "move.qsv>cpu", move: { from: "qsv", to: "cpu" } },
+        { op: "tonemap", domain: "cpu", impl: "tonemap.cpu" },
+        { op: "move", domain: "qsv", impl: "move.cpu>qsv", move: { from: "cpu", to: "qsv" } },
+        { op: "encode", domain: "qsv", impl: "encode.qsv" },
+      ],
+      changes: [
+        {
+          at: Date.now(),
+          generation: 2,
+          cause: "capability",
+          excluded: ["tonemap.qsv"],
+          reason: "reproduced",
+        },
+      ],
+    };
+
+    const answer = {
+      mode: "transcode-qsv",
+      url: "http://media.local/media/hls/s/2/index.m3u8?token=t",
+      streamId: "stream-0123456789abcde",
+      generation: 2,
+      startSeconds: 0,
+      durationSeconds: 888,
+      video: { codec: "hevc", width: 1920, height: 1080, dynamicRange: "sdr" },
+      transcode,
+      subtitles: [],
+      expiresAt: Date.now() + 3_600_000,
+    };
+
+    const streamed = (format: ReadonlyArray<string>) =>
+      withMediaService(
+        (_request, response) => {
+          response.writeHead(200, { "content-type": "application/json" });
+          response.end(JSON.stringify(answer));
+        },
+        (mediaUrl) =>
+          runCli(["movies", "stream", `Sintel ${id}`, ...format], {
+            ...home,
+            LAR_SERVER_URL: mediaUrl,
+          }),
+      );
+
+    const json = await streamed([]);
+
+    expect(json.code, json.stderr).toBe(ExitCode.ok);
+    expect(JSON.parse(json.stdout)).toMatchObject({ mode: "transcode-qsv", transcode });
+
+    const human = await streamed(["--human"]);
+
+    expect(human.code, human.stderr).toBe(ExitCode.ok);
+    expect(human.stdout.trimEnd().split("\n")).toEqual([
+      `Sintel ${id} (transcode-qsv, HEVC, from 0:00)`,
+      "stages: Decode · QSV, Move · QSV → CPU, Tone map · CPU, Move · CPU → QSV, Encode · QSV",
+      "changed: generation 2 · stage failed · off tonemap.qsv · probe failed too",
+      answer.url,
+    ]);
+  });
+
+  it("shows an admin the media server's transcoding report as JSON and as tables", async () => {
+    const at = EpochMillis.make(Date.now() - 60_000);
+    const version = `0.0.0-${id}`;
+
+    await reportStatus({
+      version,
+      activeStreams: 1,
+      runsAwaitingExit: 0,
+      startedAt: at,
+      transcoding: {
+        build: { version: "9.0.2", kernel: "6.18.63", checkedAt: at },
+        devices: [
+          {
+            domain: "qsv",
+            node: "renderD128",
+            opened: true,
+            pci: "8086:56a5 rev 05",
+            kernelDriver: "i915",
+            userDriver: "Intel iHD driver 26.3.5",
+            checkedAt: at,
+          },
+        ],
+        capabilities: [
+          {
+            key: "decode.qsv:h264/yuv420p10le",
+            domain: "qsv",
+            status: "unsupported",
+            source: "probe",
+            checkedAt: at,
+            reason: "refused",
+            quarantineEndsAt: null,
+          },
+          {
+            key: "encode.qsv:h264/8/cbr",
+            domain: "qsv",
+            status: "unknown",
+            source: "probe",
+            checkedAt: at,
+            reason: "passed",
+            quarantineEndsAt: "restart",
+          },
+        ],
+      },
+    });
+
+    const json = await runCli(["admin", "server", "status"], owner);
+
+    expect(json.code, json.stderr).toBe(ExitCode.ok);
+    expect(Status(json.stdout)).toMatchObject({
+      version,
+      transcoding: {
+        devices: [{ domain: "qsv", node: "renderD128" }],
+        capabilities: [
+          { key: "decode.qsv:h264/yuv420p10le", status: "unsupported", quarantineEndsAt: null },
+          { key: "encode.qsv:h264/8/cbr", status: "unknown", quarantineEndsAt: "restart" },
+        ],
+      },
+    });
+
+    const human = await runCli(["admin", "server", "status", "--human"], owner);
+    const lines = human.stdout.split("\n");
+
+    expect(human.code, human.stderr).toBe(ExitCode.ok);
+    expect(lines).toContain("transcoding:");
+    expect(
+      lines.some((line) => /^\s+KEY\s+DOMAIN\s+STATUS\s+SOURCE\s+CHECKED AT\s+REASON/u.test(line)),
+    ).toBe(true);
+    expect(
+      lines.some((line) =>
+        /decode\.qsv:h264\/yuv420p10le\s+qsv\s+unsupported\s+probe\s+\S+ \S+\s+refused/u.test(line),
+      ),
+    ).toBe(true);
+    expect(lines.some((line) => /encode\.qsv:h264\/8\/cbr .*restart$/u.test(line))).toBe(true);
+  });
+
+  it("lists the core's users as its owner", async () => {
+    const users = await runCli(["admin", "users", "list", "--limit", "1000"], owner);
+
+    expect(users.code, users.stderr).toBe(ExitCode.ok);
+    expect(Users(users.stdout).page).toContainEqual({ username: ownerName, role: "owner" });
+  });
+
+  it("refuses lar admin to a member with a JSON error", async () => {
+    const member = `member-${id}`;
+
+    const created = await runCli(["admin", "users", "create", member], {
+      ...owner,
+      LAR_ARG_PASSWORD: PASSWORD,
+    });
+
+    expect(created.code, created.stderr).toBe(ExitCode.ok);
+
+    const home = await install();
+
+    expect((await login(home, member)).code).toBe(ExitCode.ok);
+
+    const refused = await runCli(["admin", "users", "list"], home);
+
+    expect(refused.code).toBe(ExitCode.forbidden);
+    expect(errorCode(refused.stderr)).toBe("forbidden");
+  });
+
+  it("sets a new password from the host, which ends the old sessions", async () => {
+    const person = `lucia-${id}`;
+
+    await runCli(["admin", "users", "create", person], {
+      ...owner,
+      LAR_ARG_PASSWORD: PASSWORD,
+    });
+
+    const home = await install();
+
+    expect((await login(home, person)).code).toBe(ExitCode.ok);
+
+    const reset = await runCli(
+      ["admin", "reset-password", person, "--env-file", envFile],
+      await install(),
+      "lucia-new-password",
+    );
+
+    expect(reset.code, reset.stderr).toBe(ExitCode.ok);
+    expect(Reset(reset.stdout).username).toBe(person);
+
+    const ended = await runCli(["auth", "sessions", "current"], home);
+
+    expect(ended.code).toBe(ExitCode.unauthenticated);
+    expect(errorCode(ended.stderr)).toBe("not_logged_in");
+    expect(ended.stderr).toContain("lar auth login");
+    expect((await login(home, person)).code).toBe(ExitCode.unauthenticated);
+
+    const again = await login(home, person, "lucia-new-password");
+
+    expect(again.code, again.stderr).toBe(ExitCode.ok);
+    expect(SignedIn(again.stdout).session.username).toBe(person);
+  });
+
   it("signs in with a device code that a signed-in session approves", async () => {
     const device = await install();
     const waiting = startCli(["auth", "login", "--server", url], device);
@@ -267,4 +548,35 @@ describe.skipIf(core === undefined)("the Lar CLI against the core", () => {
 
     expect(Session(session.stdout)).toMatchObject({ username: ownerName, kind: "deviceCode" });
   }, 30_000);
+
+  it("enrolls a new device without a device code, and finds it again by its code", async () => {
+    const home = await install();
+
+    expect((await login(home, ownerName)).code).toBe(ExitCode.ok);
+
+    const created = await runCli(["auth", "registry", "enroll", "--name", "laptop"], home);
+
+    expect(created.code, created.stderr).toBe(ExitCode.ok);
+    const first = Enrolled(created.stdout);
+
+    const again = await runCli(["auth", "registry", "enroll", "--name", "laptop"], {
+      ...home,
+      LAR_ARG_DEVICE: first.device,
+    });
+
+    expect(again.code, again.stderr).toBe(ExitCode.ok);
+    expect(Enrolled(again.stdout).deviceId).toBe(first.deviceId);
+  });
+
+  it("signs out, and signing out again changes nothing", async () => {
+    const home = await install();
+
+    expect((await login(home, ownerName)).code).toBe(ExitCode.ok);
+    expect((await runCli(["auth", "logout"], home)).code).toBe(ExitCode.ok);
+    expect((await runCli(["auth", "logout"], home)).code).toBe(ExitCode.ok);
+
+    const after = await runCli(["auth", "sessions", "current"], home);
+
+    expect(errorCode(after.stderr)).toBe("not_logged_in");
+  });
 });
