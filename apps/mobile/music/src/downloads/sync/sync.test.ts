@@ -850,6 +850,21 @@ describe("DownloadSync over the core", () => {
     expect(downloadStatus(done, ALBUM)).toMatchObject({ kind: "downloaded" });
   });
 
+  it("keeps a song whose original the server sends in Ogg, as it sends FLAC in Ogg", async () => {
+    const one = song("t1", "Safe from Harm");
+
+    media.serve("/song/t1", "flac in ogg", { contentType: "audio/ogg" });
+    await settled((snapshot) => snapshot.ready);
+    await sync.request(ALBUM, DETAILS);
+    sync.offerManifest(pinIdOf(ALBUM), manifestOf([one]));
+
+    const done = await settled(
+      (snapshot) => snapshot.copies.size === 1 || snapshot.tracks.get(one.id) === "failed",
+    );
+
+    expect(downloadStatus(done, ALBUM)).toMatchObject({ kind: "downloaded" });
+  });
+
   it("reads a download queued, not downloaded, until its songs are known", async () => {
     await settled((snapshot) => snapshot.ready);
     await sync.request(ALBUM, DETAILS);
