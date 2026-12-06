@@ -1443,8 +1443,7 @@ for (const first of ["reload", "seek"] as const) {
   });
 }
 
-// That the countdown plays the next episode by itself is the still-watching test's first jump.
-test("the next-episode card plays the next episode; Watch credits cancels its countdown", async () => {
+test("the next episode plays itself after the countdown; Watch credits cancels it", async () => {
   const [first, second] = episodes;
 
   if (first === undefined || second === undefined) throw new Error("The show has no episodes");
@@ -1478,8 +1477,7 @@ test("the next-episode card plays the next episode; Watch credits cancels its co
 
   await expect.poll(() => page.getByTestId("player-video").boundingBox()).toEqual(frame);
   await capture(page, "07-05-autoplay-next");
-  await card.getByRole("button", { name: "Play next" }).click();
-  await expect(page).toHaveURL(new RegExp(`episodeId=${second}`, "u"));
+  await expect(page).toHaveURL(new RegExp(`episodeId=${second}`, "u"), { timeout: 20_000 });
   await expectPlayingPast(page, 0.5);
 
   await player.press("l");

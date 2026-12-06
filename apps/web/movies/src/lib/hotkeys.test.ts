@@ -1,8 +1,20 @@
+import { keyLabels } from "@lar-media/ui/components/keys";
 import { formatHotkey, parseHotkey } from "@tanstack/hotkeys";
 import type { Hotkey } from "@tanstack/hotkeys";
 import { describe, expect, it } from "vitest";
 
 import { HOTKEYS } from "./hotkeys";
+import type { HotkeyId } from "./hotkeys";
+
+const labels = (id: HotkeyId, platform: "mac" | "linux" = "linux") =>
+  keyLabels(HOTKEYS[id].defaultHotkey, platform);
+
+describe("HOTKEYS", () => {
+  it("opens the command menu with ⌘K on macOS and Ctrl K elsewhere", () => {
+    expect(labels("command-menu.toggle", "mac")).toEqual(["⌘", "K"]);
+    expect(labels("command-menu.toggle", "linux")).toEqual(["Ctrl", "K"]);
+  });
+});
 
 const SCREEN_NAMES = ["browsing", "title page", "player", "command menu"] as const;
 

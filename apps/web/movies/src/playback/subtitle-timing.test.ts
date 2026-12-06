@@ -100,6 +100,9 @@ describe("parseSubtitleDelay", () => {
 
   it("refuses what is not a number of seconds", () => {
     expect(parseSubtitleDelay("")).toBeUndefined();
+    expect(parseSubtitleDelay("soon")).toBeUndefined();
+    expect(parseSubtitleDelay("1.2.3")).toBeUndefined();
+    expect(parseSubtitleDelay("+")).toBeUndefined();
     expect(parseSubtitleDelay("1e3")).toBeUndefined();
   });
 });
