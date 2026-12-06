@@ -10,7 +10,10 @@ import {
 
 import * as MediaTools from "../media/media-tools.ts";
 import { parseFfprobeJson } from "../media/media-probe.ts";
-import { writeFakeFfmpeg } from "../testing/fake-ffmpeg.ts";
+import { capabilityOf } from "../playback/capability-inventory.ts";
+import * as TranscodeCapabilities from "../playback/transcode-capabilities.ts";
+import { capabilityKey, ImplId } from "../playback/video-ops.ts";
+import { invocationsOf, writeFakeFfmpeg } from "../testing/fake-ffmpeg.ts";
 import { ffmpegAvailable } from "../testing/fixture-library.ts";
 import * as FixtureWorkspace from "../testing/fixture-workspace.ts";
 import * as MediaTestServer from "../testing/media-test-server.ts";
@@ -30,6 +33,22 @@ const failingMp4 = await writeFakeFfmpeg({
 const probesHang = await writeFakeFfmpeg({
   rules: [{ token: "-progress", runs: "probe", hang: true }],
 });
+
+/**
+ * Quick Sync's HEVC probes answer after two seconds, later than a negotiation waits, and every MP4
+ * waits for a file named `released` beside the stand-in before it starts, so a download is still
+ * waiting once those probes passed, however long warmup took to reach them.
+ */
+const lateHevcProbe = await writeFakeFfmpeg({
+  rules: [
+    { token: "hevc_qsv", runs: "probe", delayMs: 2000 },
+    { token: "+faststart", runs: "any", untilFile: "released" },
+  ],
+  logInvocations: true,
+});
+
+/** The capability key of Quick Sync's 8-bit HEVC encode. */
+const HEVC_QSV = capabilityKey(ImplId("encode.qsv.hevc"), "8/cbr");
 
 const iphone: ClientCapabilities = {
   containers: ["mp4", "mov"],
@@ -536,6 +555,71 @@ describe.skipIf(!hasFfmpeg)("downloads on a Quick Sync server whose probes never
           assert.isBelow((yield* Clock.currentTimeMillis) - answered, 3000);
         }),
       60_000,
+    );
+  });
+});
+
+describe.skipIf(!hasFfmpeg)("a download polled while Quick Sync's evidence changes", () => {
+  layer(
+    MediaTestServer.layer(
+      { FFMPEG_PATH: lateHevcProbe, HARDWARE_ACCELERATION: "qsv" },
+      // A probe's bound far above its two-second delay: a probe that ran out of time on a loaded
+      // machine would leave the key unknown, and warmup does not ask again.
+      { negotiationBudget: Duration.seconds(1), probeTimeout: Duration.seconds(30) },
+    ),
+    { excludeTestServices: true, timeout: "300 seconds" },
+  )((it) => {
+    it.effect(
+      "keeps the job the first poll started, encoded as main encodes it for a device that plays H.264",
+      () =>
+        Effect.gen(function* () {
+          const server = yield* MediaTestServer.Service;
+          const { library } = yield* FixtureWorkspace.Service;
+          const capabilities = yield* TranscodeCapabilities.Service;
+          const fs = yield* FileSystem.FileSystem;
+          const path = yield* Path.Path;
+          const fileId = server.fileId("movies", library.directMovie);
+          const token = signTestToken({ fid: fileId, sid: "download-evidence", pur: "download" });
+          const poll = { token, capabilities: tinyScreen, quality: "standard" } as const;
+          const first = yield* prepared(poll);
+
+          assert.isTrue(Predicate.isTagged(first, "Preparing"));
+
+          // Warmup proves Quick Sync's HEVC encoder while the job waits to start.
+          yield* capabilities.inventory.pipe(
+            Effect.filterOrFail(
+              (known) => capabilityOf(known, HEVC_QSV).status === "verified",
+              () => "HEVC on Quick Sync is not verified yet",
+            ),
+            Effect.retry({ schedule: Schedule.spaced("200 millis"), times: 900 }),
+            Effect.orDie,
+          );
+
+          const second = yield* prepared(poll);
+
+          assert.isTrue(
+            Predicate.isTagged(second, "Preparing"),
+            "the same job, still waiting to start",
+          );
+
+          yield* fs.writeFileString(path.join(path.dirname(lateHevcProbe), "released"), "");
+
+          const { ready } = yield* untilReady(poll);
+
+          assert.strictEqual(ready.mode, "transcode-software");
+          assert.deepStrictEqual([ready.video.codec, ready.video.height], ["h264", 120]);
+
+          const runs = (yield* fs.readFileString(invocationsOf(lateHevcProbe)).pipe(Effect.orDie))
+            .split("\n")
+            .filter((line) => line.includes("+faststart"));
+
+          assert.lengthOf(runs, 1, "one MP4 run");
+          assert.include(runs[0], "libx264");
+          assert.isEmpty(
+            server.logged().filter((record) => record.message === "Downloads.mp4_abandoned"),
+          );
+        }),
+      270_000,
     );
   });
 });
