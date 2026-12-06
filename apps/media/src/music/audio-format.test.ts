@@ -1,12 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import {
-  contentTypeFor,
-  extensionOf,
-  isAudioFile,
-  isBrowserPlayable,
-  normalizeCodec,
-} from "./audio-format.ts";
+import { contentTypeFor, extensionOf, isAudioFile, normalizeCodec } from "./audio-format.ts";
 
 describe("extensionOf", () => {
   it("lowercases the last extension of the file name, ignoring dots in folders", () => {
@@ -58,18 +52,5 @@ describe("normalizeCodec", () => {
     expect(normalizeCodec(undefined, "a.ape")).toBe("ape");
     expect(normalizeCodec("Something New", "a.dsf")).toBe("dsf");
     expect(normalizeCodec(undefined, "noextension")).toBe("unknown");
-  });
-});
-
-describe("isBrowserPlayable", () => {
-  it("plays the codecs every browser decodes, except in containers browsers refuse", () => {
-    expect(isBrowserPlayable("flac", "a.flac")).toBe(true);
-    expect(isBrowserPlayable("mp3", "a.mp3")).toBe(true);
-    expect(isBrowserPlayable("aac", "a.m4a")).toBe(true);
-    expect(isBrowserPlayable("opus", "a.opus")).toBe(true);
-    expect(isBrowserPlayable("pcm", "a.wav")).toBe(true);
-    expect(isBrowserPlayable("pcm", "a.aiff")).toBe(false);
-    expect(isBrowserPlayable("alac", "a.m4a")).toBe(false);
-    expect(isBrowserPlayable("wma", "a.wma")).toBe(false);
   });
 });

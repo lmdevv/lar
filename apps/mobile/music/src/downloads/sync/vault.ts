@@ -124,6 +124,7 @@ const EXTENSIONS = new Map([
   ["audio/aac", "aac"],
   ["audio/wav", "wav"],
   ["audio/aiff", "aiff"],
+  ["audio/ogg", "ogg"],
 ]);
 
 const NAME_PART = /^[\w-]+$/u;

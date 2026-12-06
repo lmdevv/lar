@@ -680,6 +680,12 @@ never kills by process name. The demo library image stays for the next run. Evid
   that path: two 40-second songs cut from a demo song, `Timed Probe` with a timed `.lrc` beside it
   and `Plain Probe` with a plain `.txt`. The demo songs have no lyrics, so add this folder as a
   Music library to verify them (`features/music/lyrics.md`).
+- `$S formats-probe [--side S]` writes the Formats album, one 30-second song per audio format the
+  music scanner accepts, into the side's fixtures folder and prints `/media/verify-fixtures/formats`
+  to add as a Music library. `$S formats-check [--side S]` then reads each song from the CLI's
+  search and plays it in the music web app in a tab of its own (`scripts/formats-check.mjs`),
+  prints a row per format, and exits 1 when any row fails (`features/music/formats.md`). Both read
+  the table in `apps/media/src/music/testing/audio-formats.ts` that music's tests read.
 - `scripts/core-seed.mjs` creates the movies [demo data](#demo-data) after setup and checks what
   each person sees, and its `wait` waits for the first scans. `scripts/music-core-seed.mjs` makes
   music's. `up` calls both.

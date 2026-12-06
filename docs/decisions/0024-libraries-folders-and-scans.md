@@ -650,7 +650,7 @@ artist string, and the catalog filed song and album under one artist, the album 
 song's. Each song and album now credits every artist it names, in order, and each credited
 artist's page lists it once.
 
-- **What the tags say.** The server's tag reader (`TAGS_READER_VERSION`, 1) reads music-metadata's
+- **What the tags say.** The server's tag reader (`TAGS_READER_VERSION` 1 and later) reads music-metadata's
   artist and album artist values. Two or more distinct values (a tag repeated per artist, or
   Picard's `ARTISTS`) are separate values: the scanner sends them as `artists` and
   `albumArtists`, and the core credits them as they are. Otherwise the tag is one string, which a
