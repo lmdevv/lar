@@ -32,7 +32,7 @@ const desktop = { ...devices["Desktop Chrome"], viewport: { width: 1440, height:
 
 interface Suite {
   readonly name: string;
-  readonly group: "core" | "player" | "playback" | "streams";
+  readonly group: "core" | "episodes" | "kit" | "player" | "playback" | "streams";
   readonly testMatch: RegExp;
   readonly device?: Project["use"];
   /** Runs a media service, so it takes its turn after the suite before it in its group. */
@@ -47,26 +47,28 @@ const phone = { ...devices["iPhone 15"], defaultBrowserType: "chromium" };
  * needs the worktree's dev stack (`scripts/dev-stack.sh up`), since the movies client opens only
  * on the browser's one session, signed in at `/`; each skips without it.
  *
- * `kit` checks the UI kit gallery and its focus rules, the player's track menu and next-episode benches, and the
- * not-found and error screens. `session` signs in once at `/` and opens `/movies` signed in, on a
- * desktop and on a phone. `stack` runs Home, a title, My List, the keyboard, and error reports on
- * a scanned library with the real media service, which the suites start themselves from
- * `apps/media/.env.local`. `admin` then runs the movies admin screens, `metadata` scans an NFO
- * library for the title, person, genre, and collection pages, `player` plays generated clips,
- * `scrubbing` checks scrub thumbnails and chapters, `casting` casts to a scripted Chromecast,
- * `together` runs a group session with a host and two members, `versions` chooses among a
- * title's files, `subtitles` delays subtitles, `migration` imports from a Jellyfin, and `liveness` pauses HLS
+ * `kit` checks the UI kit gallery and its focus rules, the player's track menu and next-episode
+ * benches, and the not-found and error screens. `session` signs in once at `/` and opens
+ * `/movies` signed in, on a desktop and on a phone. `stack` runs Home, a title, My List, the
+ * keyboard, and error reports on a scanned library with the real media service, which the suites
+ * start themselves from `apps/media/.env.local`. `admin` then runs the movies admin screens,
+ * `metadata` scans an NFO library for the title, person, genre, and collection pages, `player`
+ * plays generated films, `episodes` plays a generated show and falls back from HEVC, `scrubbing`
+ * checks scrub thumbnails and chapters, `casting` casts to a scripted Chromecast, `together` runs
+ * a group session with a host and two members, `versions` chooses among a title's files,
+ * `subtitles` delays subtitles, `migration` imports from a Jellyfin, and `liveness` pauses HLS
  * streams past the media service's idle time, one of them on a Quick Sync encoder that cannot
  * restart, last. The suites that run a media service take turns in this order, as it owns the
  * stack's port.
  *
  * Each suite creates the people it signs in as, so CI runs each group on its own stack in its own
- * job, `E2E_GROUP` naming it.
+ * job, `E2E_GROUP` naming it. A run takes as long as its slowest job, so `kit`, `player`, and
+ * `episodes`, the longest suites, each have a group of their own.
  */
 const suites: ReadonlyArray<Suite> = [
   {
     name: "kit",
-    group: "core",
+    group: "kit",
     testMatch: /e2e\/(kit|focus|keyboard|route-states|track-menu|autoplay-next)\.spec\.ts$/u,
     chained: false,
   },
@@ -96,6 +98,12 @@ const suites: ReadonlyArray<Suite> = [
     name: "player",
     group: "player",
     testMatch: /e2e\/playback\/player\.spec\.ts$/u,
+    chained: true,
+  },
+  {
+    name: "episodes",
+    group: "episodes",
+    testMatch: /e2e\/playback\/episodes\.spec\.ts$/u,
     chained: true,
   },
   {
