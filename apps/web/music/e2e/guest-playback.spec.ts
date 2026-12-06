@@ -1,4 +1,3 @@
-import { rm } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import type { PlatformSdk } from "@lar-media/sdk/promise";
@@ -73,8 +72,9 @@ test.afterAll(async () => {
   await setGuestAddress(stack, policy.address);
   await host.core.guests.configure({ enabled: policy.enabled });
   await host.dispose();
+  // The folder stays: its library does, and a folder made later can get a deleted folder's
+  // identity, which the core then refuses as another library's.
   await media?.stop();
-  await rm(folder, { recursive: true, force: true });
 });
 
 type Item = Parameters<PlatformSdk["music"]["playback"]["get"]>[0]["item"];
