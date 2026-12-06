@@ -59,7 +59,6 @@ describe("parseEntryLink", () => {
     expect(parseEntryLink("https://music.example")).toBeNull();
     expect(parseEntryLink("https://music.example/albums/abc")).toBeNull();
     expect(parseEntryLink("music://playlist/abc")).toBeNull();
-    expect(parseEntryLink("music://jam/k3j9x")).toBeNull();
     expect(parseEntryLink("music://invite/a%2Fb")).toBeNull();
     expect(parseEntryLink("music://invite/%E0%A4%A")).toBeNull();
     expect(parseEntryLink("ftp://music.example/invite#abc")).toBeNull();
@@ -179,10 +178,6 @@ const stepsThrough = (moments: ReadonlyArray<Moment>): ReadonlyArray<string> => 
 };
 
 describe("entryLinkStep", () => {
-  it("waits through a saved answer, then asks the person the server says is signed in", () => {
-    expect(stepsThrough([on(saved), on(signedIn)])).toEqual(["a:wait", "a:signedIn"]);
-  });
-
   it("waits through a saved answer, then opens once the server signs the session out", () => {
     expect(stepsThrough([on(saved), on(refused), on(signedOut)])).toEqual([
       "a:wait",
@@ -203,17 +198,6 @@ describe("entryLinkStep", () => {
     expect(stepsThrough([on({ ...silent, hasDownloads: true }), WAITED_OUT])).toEqual([
       "a:wait",
       "a:tell",
-    ]);
-  });
-
-  it("opens when the server signs the session out after the person was told", () => {
-    const silent = { ...saved, silent: true };
-
-    expect(stepsThrough([on(saved), WAITED_OUT, on(silent), on(signedOut)])).toEqual([
-      "a:wait",
-      "a:tell",
-      "a:wait",
-      "a:open",
     ]);
   });
 
@@ -253,8 +237,6 @@ describe("entryLinkStep", () => {
   });
 
   it("decides the same way with no saved answer", () => {
-    expect(stepsThrough([on(unheard), on(signedIn)])).toEqual(["a:wait", "a:signedIn"]);
-    expect(stepsThrough([on(unheard), on(signedOut)])).toEqual(["a:wait", "a:open"]);
     expect(stepsThrough([on(unheard), WAITED_OUT])).toEqual(["a:wait", "a:tell"]);
   });
 

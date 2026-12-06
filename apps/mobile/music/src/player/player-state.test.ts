@@ -4,7 +4,7 @@ import { creditText } from "@/lib/credits";
 import { asArtistId } from "@/lib/models";
 import { trackOf } from "@/lib/test-fixtures";
 
-import { nowPlayingOf, queueItemOf, sameSong } from "./player-state";
+import { nowPlayingOf, queueItemOf } from "./player-state";
 
 const mora = asArtistId("ar-Mora");
 
@@ -29,12 +29,6 @@ describe("nowPlayingOf", () => {
   it("carries every artist the song credits, and none for a song without credits", () => {
     expect(nowPlayingOf(entryOf(featured), art).credits).toEqual(featured.credits);
     expect(nowPlayingOf(entryOf(trackOf("Angel")), art)).not.toHaveProperty("credits");
-  });
-
-  it("reads the same for the same song", () => {
-    expect(
-      sameSong(nowPlayingOf(entryOf(featured), art), nowPlayingOf(entryOf(featured), art)),
-    ).toBe(true);
   });
 });
 

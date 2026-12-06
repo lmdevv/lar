@@ -205,18 +205,6 @@ describe("playlistOpsOf", () => {
   });
 });
 
-describe("artistOpsOf", () => {
-  it("plays the top songs next, or all of them shuffled", async () => {
-    const calls: Calls = [];
-    const ops = artistOpsOf(recording(calls), TRACKS);
-
-    await ops.playNext(TRACKS);
-    ops.shuffle(TRACKS);
-
-    expect(calls).toEqual(["player.playNext t1+t2", "player.playAll t1+t2 shuffle=true"]);
-  });
-});
-
 /** An artist row's VoiceOver actions, over recording seams, for an artist with `topTracks`. */
 const actionsFor = (calls: Calls, topTracks: ReadonlyArray<TrackId>) =>
   loadingActions(

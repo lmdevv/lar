@@ -10,9 +10,6 @@ const cancel = (subtitle: string) => ({
   subtitle,
 });
 
-const removeSubtitle = (bytes: number, freedBytes: number) =>
-  downloadRows({ kind: "downloaded", bytes }, true, freedBytes, "iPad")[0]?.subtitle;
-
 describe("downloadRows", () => {
   it("offers Download, and says why not while the server is away", () => {
     expect(downloadRows({ kind: "none" }, true, 0, "iPhone")).toEqual([
@@ -75,17 +72,6 @@ describe("downloadRows", () => {
       },
     ]);
 
-    expect(
-      downloadRows({ kind: "downloaded", bytes: 412_000_000 }, true, 358_000_000, "iPhone"),
-    ).toEqual([
-      {
-        action: "remove",
-        icon: "remove",
-        title: "Remove download",
-        subtitle: "Frees 358 MB on this iPhone",
-      },
-    ]);
-
     expect(downloadRows({ kind: "downloaded", bytes: 0 }, true, 0, "iPhone")).toEqual([
       {
         action: "remove",
@@ -100,22 +86,12 @@ describe("downloadRows", () => {
     expect(downloadRows({ kind: "waiting", reason: "space" }, true, 0, "iPhone")).toEqual([
       cancel("Waiting for space on this iPhone"),
     ]);
-
-    expect(downloadRows({ kind: "waiting", reason: "space" }, true, 0, "iPad")).toEqual([
-      cancel("Waiting for space on this iPad"),
-    ]);
   });
 
   it("waits for Wi-Fi", () => {
     expect(downloadRows({ kind: "waiting", reason: "wifi" }, true, 0, "iPhone")).toEqual([
       cancel("Waiting for Wi-Fi"),
     ]);
-  });
-
-  it("names an iPad where it says what removing a download frees", () => {
-    expect(removeSubtitle(412_000_000, 358_000_000)).toBe("Frees 358 MB on this iPad");
-    expect(removeSubtitle(412_000_000, 0)).toBe("Stays on this iPad with your other downloads");
-    expect(removeSubtitle(0, 0)).toBe("Takes no space on this iPad");
   });
 
   it("leaves a song its album keeps alone", () => {

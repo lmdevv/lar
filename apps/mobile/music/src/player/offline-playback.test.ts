@@ -29,6 +29,9 @@ const DEADLINE_MS = 20;
 
 const uri = (trackId: string): string => `file:///vault/${trackId}.m4a`;
 
+/** Retries `check` every millisecond, not Vitest's default 50. */
+const eventually = (check: () => void) => vi.waitFor(check, { interval: 1 });
+
 /** Where the provider's commands go, read when one runs. */
 interface Mode {
   current: "server" | "local";
@@ -134,7 +137,7 @@ describe("playing without a connection", () => {
 
     await phone.controller.togglePlay();
 
-    await vi.waitFor(() => {
+    await eventually(() => {
       expect(phone.loads.map((load) => load.url)).toEqual([
         expect.stringContaining(
           `${UNREACHABLE_MEDIA}/media/music/stream/${encodeURIComponent(songA.id)}?`,
@@ -145,7 +148,7 @@ describe("playing without a connection", () => {
     // A's stream drops and the media server doesn't answer: the player waits for it.
     phone.engine.dropStream();
 
-    await vi.waitFor(() => {
+    await eventually(() => {
       expect(phone.controller.getSnapshot().mediaOnline).toBe(false);
     });
 
@@ -153,7 +156,7 @@ describe("playing without a connection", () => {
     phone.goLocal();
     await phone.controller.jump("b");
 
-    await vi.waitFor(() => {
+    await eventually(() => {
       expect(phone.loads.at(-1)?.url).toBe(uri(songB.id));
     });
     expect(phone.controller.getSnapshot()).toMatchObject({
@@ -280,18 +283,18 @@ describe("losing the server while a downloaded song plays in the background", ()
 
     await phone.controller.togglePlay();
 
-    await vi.waitFor(() => {
+    await eventually(() => {
       expect(phone.loads.map((load) => load.url)).toEqual([uri(songA.id)]);
     });
 
     // A plays out; B has no copy, so the player asks the core for its ticket, which never comes.
     phone.engine.end();
 
-    await vi.waitFor(() => {
+    await eventually(() => {
       expect(phone.starts.map((start) => start.trackId)).toEqual([songB.id]);
     });
 
-    await vi.waitFor(() => {
+    await eventually(() => {
       expect(phone.loads.map((load) => load.url)).toEqual([uri(songA.id), uri(songC.id)]);
     });
     expect(phone.mode.current).toBe("local");
@@ -307,12 +310,12 @@ describe("losing the server while a downloaded song plays in the background", ()
 
     await phone.controller.togglePlay();
 
-    await vi.waitFor(() => {
+    await eventually(() => {
       expect(phone.loads).toHaveLength(1);
     });
     phone.engine.end();
 
-    await vi.waitFor(() => {
+    await eventually(() => {
       expect(phone.loads.at(-1)?.url).toBe(uri(songC.id));
     });
 

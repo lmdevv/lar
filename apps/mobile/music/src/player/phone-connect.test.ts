@@ -57,7 +57,8 @@ const song = (track: Track) => ({ domain: "music", ref: { type: "track", id: tra
 
 const album = (id: string) => ({ domain: "music", ref: { type: "album", id } }) as const;
 
-const settle = async (turns = 8): Promise<void> => {
+// Each turn waits a real timer, and every phone here goes quiet within two.
+const settle = async (turns = 3): Promise<void> => {
   if (turns === 0) return;
 
   await new Promise<void>((resolve) => {

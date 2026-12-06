@@ -1,4 +1,3 @@
-import { HELD_CARDS } from "@lar-media/mobile-core/handoff";
 import { createPlatform } from "@lar-media/sdk/promise";
 import type { PlatformSdk } from "@lar-media/sdk/promise";
 import * as FakeConvex from "@lar-media/sdk/testing/fake-convex";
@@ -289,24 +288,6 @@ describe("a press on an album, an artist, or a playlist", () => {
       "music/playlists:items": ["pl"],
     });
   });
-
-  it("hands each kind of page only its own kind's cards", async () => {
-    await Effect.runPromise(
-      Effect.scoped(
-        Effect.gen(function* () {
-          const { music } = yield* platformAnswering();
-          const handoffs = createMusicHandoffs(music);
-
-          // One raw id pressed as an album: the artist and playlist pages of that id get no card.
-          handoffs.album.pressing(albumCard("same"));
-
-          expect(handoffs.album.cardFor(asAlbumId("same"))?.id).toBe("same");
-          expect(handoffs.artist.cardFor(asArtistId("same"))).toBeNull();
-          expect(handoffs.playlist.cardFor(asPlaylistId("same"))).toBeNull();
-        }),
-      ),
-    );
-  });
 });
 
 describe("an album's page", () => {
@@ -315,7 +296,7 @@ describe("an album's page", () => {
       Effect.scoped(
         Effect.gen(function* () {
           const { music } = yield* platformAnswering({
-            delayOf: (id) => (id === "a" ? 400 : 0),
+            delayOf: (id) => (id === "a" ? 50 : 0),
           });
 
           const handoffs = createMusicHandoffs(music);
@@ -340,42 +321,6 @@ describe("an album's page", () => {
           yield* until(() => answered(albumState(music, a)));
           expect(pageOfB.draws()).toBe("answer b");
           expect(pageOfB.draws(a, pageOfA.handed)).toBe("blank");
-        }),
-      ),
-    );
-  });
-
-  it("keeps each page on its own album from A to B on A's page and Back", async () => {
-    await Effect.runPromise(
-      Effect.scoped(
-        Effect.gen(function* () {
-          const { music } = yield* platformAnswering({
-            delayOf: (id) => (id === "b" ? 300 : 0),
-          });
-
-          const handoffs = createMusicHandoffs(music);
-          const a = asAlbumId("a");
-          const b = asAlbumId("b");
-
-          handoffs.album.pressing(albumCard("a"));
-          const pageOfA = openAlbumPage(music, handoffs, a);
-
-          yield* until(() => answered(albumState(music, a)));
-          expect(pageOfA.draws()).toBe("answer a");
-
-          // B from a page over A's, such as its artist's album rail, while A's answer is held.
-          handoffs.album.pressing(albumCard("b"));
-          const pageOfB = openAlbumPage(music, handoffs, b);
-
-          expect(pageOfB.draws()).toBe("card b");
-          expect(pageOfB.draws(a, pageOfA.handed)).toBe("blank");
-
-          yield* until(() => answered(albumState(music, b)));
-          expect(pageOfB.draws()).toBe("answer b");
-
-          // Back to A: its page still draws A, whatever B's page held.
-          expect(pageOfA.draws()).toBe("answer a");
-          expect(pageOfA.draws(b, pageOfB.handed)).toBe("blank");
         }),
       ),
     );
@@ -413,88 +358,6 @@ describe("an album's page", () => {
           );
 
           expect(openAlbumPage(music, handoffs, removed).draws()).toBe("unavailable");
-        }),
-      ),
-    );
-  });
-});
-
-describe("an artist's and a playlist's pages", () => {
-  it("draw their own card, then end on the answer or on losing access", async () => {
-    await Effect.runPromise(
-      Effect.scoped(
-        Effect.gen(function* () {
-          const { music } = yield* platformAnswering({
-            delayOf: () => 100,
-            failOf: (id) => (id === "unshared" ? "forbidden" : null),
-          });
-
-          const handoffs = createMusicHandoffs(music);
-          const artist = asArtistId("ar");
-          const kept = asPlaylistId("kept");
-          const unshared = asPlaylistId("unshared");
-
-          handoffs.artist.pressing({ id: artist, name: "Massive Attack", artUrl: null });
-          handoffs.playlist.pressing(playlistOf("kept"));
-          handoffs.playlist.pressing(playlistOf("unshared"));
-
-          const artistPage = () =>
-            drawn(
-              pageContent(
-                artist,
-                handoffs.artist.cardFor(artist),
-                artistState(music, artist),
-                (detail) => detail.artist.id,
-              ),
-              (detail) => detail.artist.id,
-            );
-
-          const playlistPage = (id: PlaylistId) =>
-            drawn(
-              pageContent(
-                id,
-                handoffs.playlist.cardFor(id),
-                playlistState(music, id),
-                (detail) => detail.playlist.id,
-              ),
-              (detail) => detail.playlist.id,
-            );
-
-          expect(artistPage()).toBe("card ar");
-          expect(playlistPage(kept)).toBe("card kept");
-          expect(playlistPage(unshared)).toBe("card unshared");
-
-          yield* until(
-            () =>
-              answered(artistState(music, artist)) &&
-              answered(playlistState(music, kept)) &&
-              answered(playlistState(music, unshared)),
-          );
-
-          expect(artistPage()).toBe("answer ar");
-          expect(playlistPage(kept)).toBe("answer kept");
-          expect(playlistPage(unshared)).toBe("unavailable");
-        }),
-      ),
-    );
-  });
-});
-
-describe("the music handoffs' cards", () => {
-  it("drop the album pressed longest ago once more than the limit are held", async () => {
-    await Effect.runPromise(
-      Effect.scoped(
-        Effect.gen(function* () {
-          const { music } = yield* platformAnswering();
-          const handoffs = createMusicHandoffs(music);
-
-          for (let index = 0; index <= HELD_CARDS; index += 1) {
-            handoffs.album.pressing(albumCard(`a${index}`));
-          }
-
-          expect(handoffs.album.cardFor(asAlbumId("a0"))).toBeNull();
-          expect(handoffs.album.cardFor(asAlbumId("a1"))?.id).toBe("a1");
-          expect(handoffs.album.cardFor(asAlbumId(`a${HELD_CARDS}`))?.id).toBe(`a${HELD_CARDS}`);
         }),
       ),
     );

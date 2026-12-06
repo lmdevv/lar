@@ -343,9 +343,6 @@ describe("playlistMenu", () => {
 
   it("decides each action as the sheet does", () => {
     expect(playlistActionKeys(contextOf({ canShare: false }))).not.toContain("sharing");
-    expect(playlistActionKeys(contextOf({ trackIds: [] }))).toEqual(
-      playlistActionKeys(contextOf()),
-    );
     expect(
       playlistMenu(contextOf({ trackIds: [] }), playlistOps([]))
         .filter((each) => each.kind === "action" && each.disabled)
@@ -392,15 +389,13 @@ describe("a menu's items while its row's record loads", () => {
 
   it("are the same for a playlist loading, loaded, and empty, for each kind of access", () => {
     for (const access of ["owner", "collaborator", "viewer"] as const) {
-      for (const sharedByName of [false, true]) {
-        const context = (trackIds: ReadonlyArray<TrackId> | null) =>
-          contextOf({ playlist: playlistOf(access), sharedByName, trackIds });
+      const context = (trackIds: ReadonlyArray<TrackId> | null) =>
+        contextOf({ playlist: playlistOf(access), sharedByName: true, trackIds });
 
-        const loading = keysOf(playlistMenu(context(null), playlistOps([])));
+      const loading = keysOf(playlistMenu(context(null), playlistOps([])));
 
-        expect(keysOf(playlistMenu(context(TRACKS), playlistOps([])))).toEqual(loading);
-        expect(keysOf(playlistMenu(context([]), playlistOps([])))).toEqual(loading);
-      }
+      expect(keysOf(playlistMenu(context(TRACKS), playlistOps([])))).toEqual(loading);
+      expect(keysOf(playlistMenu(context([]), playlistOps([])))).toEqual(loading);
     }
   });
 

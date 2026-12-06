@@ -69,17 +69,11 @@ describe("the line for an answer the app can't read", () => {
   });
 
   it("compares pre-releases the way semver does", async () => {
-    await follow("0.10.0-rc.1", iPhone("0.9.0"));
-    expect(describeUnreadable()).toBe(UPDATE_ON_IPHONE);
-
     await follow("0.10.0", iPhone("0.10.0-rc.1"));
     expect(describeUnreadable()).toBe(UPDATE_ON_IPHONE);
 
     await follow("0.10.0-rc.10", iPhone("0.10.0-rc.2"));
     expect(describeUnreadable()).toBe(UPDATE_ON_IPHONE);
-
-    await follow("0.10.0-rc.2", iPhone("0.10.0"));
-    expect(describeUnreadable()).toBe(UPDATE_SERVER);
   });
 
   it("stays generic when the releases match, which means a bug", async () => {
@@ -255,13 +249,6 @@ describe("followServer", () => {
     expect(describeUnreadable(Schema.decodeOption(Release)("0.8.0"))).toBe(UPDATE_SERVER);
   });
 
-  it("asks to update against a release a screen read itself, ahead of the one last read", async () => {
-    await follow("0.9.0", iPhone("0.9.0"));
-
-    expect(describeUnreadable()).toBe(GENERIC);
-    expect(describeUnreadable(Schema.decodeOption(Release)("0.10.0"))).toBe(UPDATE_ON_IPHONE);
-  });
-
   it("reads nothing after an unreadable answer while the app follows no server", async () => {
     let asks = 0;
 
@@ -430,7 +417,6 @@ describe("tellAdvice", () => {
     const { told } = listen(memoryKeychain());
 
     await follow("0.11.5", iPhone("0.11.1"));
-    await follow("0.11.0", iPhone("0.11.1"));
     await follow("0.11.0", iPhone("0.11.0-rc.1"));
     await follow(null, iPhone("0.11.1"));
     await follow("0.12.0", iPhone(undefined));

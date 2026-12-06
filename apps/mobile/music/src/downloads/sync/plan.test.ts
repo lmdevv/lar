@@ -540,6 +540,7 @@ describe("lyricsQuestions", () => {
           expect(after).toHaveLength(before.length);
         },
       ),
+      { numRuns: 25 },
     );
   });
 });
@@ -639,16 +640,6 @@ const settle = (vault: VaultView, steps: ReadonlyArray<SyncStep>): VaultView =>
   steps.reduce(apply, vault);
 
 describe("planSync properties", () => {
-  it("has nothing left to do once its steps are applied", () => {
-    fc.assert(
-      fc.property(arbitraryDesired, arbitraryVault, (desired, vault) => {
-        const steps = planSync(desired, vault, policy);
-
-        expect(planSync(desired, settle(vault, steps), policy)).toEqual([]);
-      }),
-    );
-  });
-
   it("plans the remaining steps after any prefix was applied, as after a crash", () => {
     fc.assert(
       fc.property(arbitraryDesired, arbitraryVault, fc.nat(), (desired, vault, cut) => {

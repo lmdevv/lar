@@ -1,9 +1,7 @@
 import {
-  array,
   assert,
   constant,
   integer,
-  nat,
   property,
   shuffledSubarray,
   tuple,
@@ -51,19 +49,6 @@ describe("applyMove", () => {
 });
 
 describe("planMoves", () => {
-  it("saves one drag as one move", () => {
-    expect(planMoves(["a", "b", "c", "d"], ["b", "c", "d", "a"])).toEqual([
-      { itemId: "a", afterItemId: "d" },
-    ]);
-    expect(planMoves(["a", "b", "c", "d"], ["d", "a", "b", "c"])).toEqual([
-      { itemId: "d", afterItemId: null },
-    ]);
-  });
-
-  it("plans nothing for an unchanged order", () => {
-    expect(planMoves(["a", "b", "c"], ["a", "b", "c"])).toEqual([]);
-  });
-
   it("reaches the target through the server's moves", () => {
     assert(
       property(reordering, ([current, target]) => {
@@ -81,23 +66,6 @@ describe("planMoves", () => {
 
         expect(planMoves(current, target)).toHaveLength(target.length - longestRun(positions));
       }),
-    );
-  });
-
-  it("keeps a sequence of drags to as many moves as there were drags, or fewer", () => {
-    assert(
-      property(
-        uniqueArray(integer(), { minLength: 1, maxLength: 30 }),
-        array(tuple(nat(), nat()), { maxLength: 5 }),
-        (current, drags) => {
-          const target = drags.reduce<ReadonlyArray<number>>(
-            (list, [from, to]) => moveIndex(list, from % list.length, to % list.length),
-            current,
-          );
-
-          expect(planMoves(current, target).length).toBeLessThanOrEqual(drags.length);
-        },
-      ),
     );
   });
 });

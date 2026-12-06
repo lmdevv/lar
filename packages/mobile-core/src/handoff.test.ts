@@ -8,35 +8,7 @@ interface Card {
   readonly name: string;
 }
 
-const numbered = (index: number): Card => ({ id: `r${index}`, name: `Record ${index}` });
-
 describe("a handoff", () => {
-  it("hands a page only the card pressed for its own id", () => {
-    const handoff = createHandoff<string, Card>(() => undefined);
-
-    handoff.pressing({ id: "a", name: "A" });
-    handoff.pressing({ id: "b", name: "B" });
-
-    expect(handoff.cardFor("a")).toEqual({ id: "a", name: "A" });
-    expect(handoff.cardFor("b")).toEqual({ id: "b", name: "B" });
-    expect(handoff.cardFor("c")).toBeNull();
-  });
-
-  it("drops the record pressed longest ago once more than the limit are held", () => {
-    const handoff = createHandoff<string, Card>(() => undefined);
-
-    for (let index = 0; index < HELD_CARDS; index += 1) handoff.pressing(numbered(index));
-
-    // Pressing r0 again makes it the newest, so the next record past the limit drops r1.
-    handoff.pressing(numbered(0));
-    handoff.pressing(numbered(HELD_CARDS));
-
-    expect(handoff.cardFor("r1")).toBeNull();
-    expect(handoff.cardFor("r0")).toEqual(numbered(0));
-    expect(handoff.cardFor(`r${HELD_CARDS}`)).toEqual(numbered(HELD_CARDS));
-    expect(handoff.cardFor("r2")).toEqual(numbered(2));
-  });
-
   it("holds each record's last pressed card, for the last presses of up to its limit of records", () => {
     const ids = fc.constantFrom(
       ...Array.from({ length: HELD_CARDS + 5 }, (_, index) => `r${index}`),

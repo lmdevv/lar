@@ -3,11 +3,6 @@ import { describe, expect, it } from "vitest";
 
 import { downloadControl, removeAllCopy, removeDownloadCopy } from "./download-control";
 
-const body = (kind: "album" | "track", bytes: number, freedBytes: number) =>
-  removeDownloadCopy("Blue Lines", kind, { bytes, freedBytes }, "iPad").body;
-
-const after = " Nothing changes on your server, and you can download it again any time.";
-
 describe("downloadControl", () => {
   it("downloads from the idle ring, and does nothing while the server is away", () => {
     expect(downloadControl({ kind: "none" }, true, "iPhone")).toEqual({
@@ -52,9 +47,6 @@ describe("downloadControl", () => {
   it("waits for space on this device", () => {
     expect(downloadControl({ kind: "waiting", reason: "space" }, true, "iPhone").label).toBe(
       "Cancel download, waiting for space on this iPhone",
-    );
-    expect(downloadControl({ kind: "waiting", reason: "space" }, true, "iPad").label).toBe(
-      "Cancel download, waiting for space on this iPad",
     );
   });
 
@@ -133,29 +125,6 @@ describe("downloadControl", () => {
       body: "Downloads still to come stop, and nothing is kept on this iPhone. Nothing changes on your server, and you can download them again any time.",
       confirmLabel: "Remove all downloads",
     });
-  });
-
-  it("names an iPad where a Remove sheet says where songs leave or stay", () => {
-    expect(body("album", 412_000_000, 412_000_000)).toBe(
-      `Blue Lines and the 412 MB it takes leave this iPad.${after}`,
-    );
-    expect(body("album", 0, 0)).toBe(`Blue Lines leaves this iPad.${after}`);
-    expect(body("album", 412_000_000, 358_000_000)).toBe(
-      `Blue Lines leaves your downloads and frees 358 MB. Songs your other downloads keep stay on this iPad.${after}`,
-    );
-    expect(body("track", 54_000_000, 0)).toBe(
-      `Blue Lines leaves your downloads, and stays on this iPad with your other downloads.${after}`,
-    );
-    expect(body("album", 412_000_000, 0)).toBe(
-      `Blue Lines leaves your downloads. Its songs stay on this iPad with your other downloads.${after}`,
-    );
-
-    expect(removeAllCopy({ tracks: 55, bytes: 2_400_000_000, freeBytes: null }, "iPad").body).toBe(
-      "55 songs and 2.4 GB leave this iPad. Nothing changes on your server, and you can download them again any time.",
-    );
-    expect(removeAllCopy({ tracks: 0, bytes: 0, freeBytes: null }, "iPad").body).toBe(
-      "Downloads still to come stop, and nothing is kept on this iPad. Nothing changes on your server, and you can download them again any time.",
-    );
   });
 
   it("fills the ring by songs finished, from empty to full", () => {

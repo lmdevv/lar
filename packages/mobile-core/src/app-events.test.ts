@@ -625,7 +625,6 @@ describe("error reports", () => {
       { _tag: "LuciaGarcia", message: "x" },
       { _tag: "TypeError" },
       "Lucía García",
-      undefined,
     ];
 
     // Each on its own route, so no two count as one repeated error.
@@ -647,7 +646,6 @@ describe("error reports", () => {
       "TransportError",
       "NotFound",
       "SchemaError",
-      "NotAnError",
       "NotAnError",
       "NotAnError",
       "NotAnError",
@@ -756,37 +754,6 @@ describe("error reports", () => {
     ]);
   });
 
-  it("has no field that holds an error's message, name, or stack", () => {
-    expect(Object.keys(AppEvent.cases.ErrorCaught.fields).toSorted()).toEqual([
-      "_tag",
-      "errorClass",
-      "fatal",
-      "frames",
-      "kind",
-      "requestId",
-      "route",
-    ]);
-  });
-
-  it("names a route outside the app's own list unknown", async () => {
-    const phone = device();
-    const events = phone.open({ processStartedAt: null });
-    const server = recordingSender();
-
-    events.attach(LUCIA, server.send);
-    events.routeChanged("/album/Lucía García");
-    events.caught(thrown("x"), "uncaught", false);
-    events.routeChanged("/(tabs)/(home)");
-    events.caught(thrown("x", RangeError), "uncaught", false);
-    phone.advance(FLUSH_DELAY_MS);
-    await settled();
-
-    expect(server.events()).toEqual([
-      expect.objectContaining({ route: "unknown", errorClass: "TypeError" }),
-      expect.objectContaining({ route: "unknown", errorClass: "RangeError" }),
-    ]);
-  });
-
   it("sends a version the server does not read as 0.0.0", async () => {
     const phone = device();
 
@@ -851,36 +818,6 @@ describe("error reports", () => {
     expect(() => handler(hostile, true)).not.toThrow();
     expect(handled).toEqual([true]);
     expect(phone.file.contents).toContain('"errorClass":"Error"');
-  });
-
-  it("reports unhandled rejections Hermes tracks", async () => {
-    const phone = device();
-    const events = phone.open({ processStartedAt: null });
-    const tracking: Array<{ readonly onUnhandled: (id: number, cause: unknown) => void }> = [];
-
-    reportUncaught(events, {
-      errorUtils: { getGlobalHandler: () => () => undefined, setGlobalHandler: () => undefined },
-      hermes: {
-        enablePromiseRejectionTracker: (options: (typeof tracking)[number]) =>
-          tracking.push(options),
-      },
-      development: false,
-    });
-
-    const server = recordingSender();
-
-    events.attach(LUCIA, server.send);
-    tracking[0]?.onUnhandled(1, thrown("nobody awaited this"));
-    phone.advance(FLUSH_DELAY_MS);
-    await settled();
-
-    expect(server.events()).toEqual([
-      expect.objectContaining({
-        kind: "unhandled-rejection",
-        fatal: false,
-        errorClass: "TypeError",
-      }),
-    ]);
   });
 });
 

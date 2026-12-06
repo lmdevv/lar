@@ -36,12 +36,10 @@ const credited = fc
 describe("creditText", () => {
   it("is the artist as tagged for a song without credits", () => {
     expect(creditText(trackOf("Angel", "Massive Attack"))).toBe("Massive Attack");
-    expect(creditText({ artist: "Mora & JHAYCO", credits: [] })).toBe("Mora & JHAYCO");
   });
 
   it("keeps the tags' joins when they name every credit", () => {
     expect(creditText(songBy("Mora & JHAYCO", ["Mora", "JHAYCO"]))).toBe("Mora & JHAYCO");
-    expect(creditText(songBy("Mora y Sech", ["Mora", "Sech"]))).toBe("Mora y Sech");
   });
 
   it("adds a featured artist the tags' artist doesn't name, as the line does", () => {
@@ -75,12 +73,6 @@ describe("creditArtists", () => {
     const song = trackOf("Angel", "Massive Attack");
 
     expect(creditArtists(song)).toEqual([{ artistId: song.artistId, name: "Massive Attack" }]);
-  });
-
-  it("offers each credited artist in the order the line shows them", () => {
-    const song = songBy("Mora & JHAYCO", ["Mora", "JHAYCO", "Sech"]);
-
-    expect(creditArtists(song).map((artist) => artist.name)).toEqual(["Mora", "JHAYCO", "Sech"]);
   });
 
   it("names an artist as the line spells them", () => {

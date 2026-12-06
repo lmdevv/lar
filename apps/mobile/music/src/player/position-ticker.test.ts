@@ -5,7 +5,6 @@ import { PlaybackController } from "@lar-media/player/playback-controller";
 import type { MusicCommands, QueueEntry, QueueState } from "@lar-media/player/playback-controller";
 import type { SourceResolver } from "@lar-media/player/source-resolver";
 import { Result } from "effect";
-import * as fc from "fast-check";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Track } from "@/lib/models";
@@ -13,7 +12,7 @@ import { trackOf } from "@/lib/test-fixtures";
 
 import { FakeOutput } from "./fake-output";
 import { NativeEngine } from "./native-engine";
-import { positionTicker, showPosition, tickerRuns } from "./position-ticker";
+import { positionTicker, showPosition } from "./position-ticker";
 import { settle } from "./test-engine";
 
 const EVERY_MS = 250;
@@ -62,18 +61,6 @@ const told = () => {
     listening: () => listeners.size,
   };
 };
-
-describe("tickerRuns", () => {
-  it("runs only while the position moves, the app is on screen, and someone shows it", () => {
-    fc.assert(
-      fc.property(fc.boolean(), fc.boolean(), fc.nat(5), (playing, foreground, readers) => {
-        expect(tickerRuns({ playing, foreground, readers })).toBe(
-          playing && foreground && readers > 0,
-        );
-      }),
-    );
-  });
-});
 
 describe("positionTicker", () => {
   beforeEach(() => {

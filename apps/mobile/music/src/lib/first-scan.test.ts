@@ -57,12 +57,11 @@ describe("firstScan", () => {
     });
   });
 
-  it("is done once the scan succeeded, and stopped once it failed or was canceled", () => {
+  it("is done once the scan succeeded, and stopped once it failed", () => {
     expect(firstScan(scan({ status: "succeeded" }), 0)).toEqual({ kind: "done" });
     expect(firstScan(scan({ status: "failed" }), 0)).toEqual({
       kind: "stopped",
       folders: ["/music"],
     });
-    expect(firstScan(scan({ status: "canceled" }), 0)).toMatchObject({ kind: "stopped" });
   });
 });

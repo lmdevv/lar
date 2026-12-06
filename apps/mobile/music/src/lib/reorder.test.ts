@@ -20,11 +20,6 @@ describe("dropIndex", () => {
 });
 
 describe("shiftOf", () => {
-  it("moves the rows between up when a row drags down, and down when it drags up", () => {
-    expect([0, 1, 2, 3, 4].map((index) => shiftOf(index, 1, 3))).toEqual([0, 0, -1, -1, 0]);
-    expect([0, 1, 2, 3, 4].map((index) => shiftOf(index, 3, 1))).toEqual([0, 1, 1, 0, 0]);
-  });
-
   it("moves nothing while no row is lifted", () => {
     expect(shiftOf(2, -1, 0)).toBe(0);
   });

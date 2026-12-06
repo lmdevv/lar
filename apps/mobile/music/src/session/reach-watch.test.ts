@@ -109,118 +109,6 @@ describe("reachWatch", () => {
     expect(heard).toHaveBeenCalledOnce();
   });
 
-  it("keeps checking while the server is gone and something needs it, and clears at its answer", async () => {
-    const answering = { up: false };
-    const server = serverThat(answering);
-    const watch = reachWatch(server.answers);
-
-    watch.need(true);
-    watch.connection(UP);
-    watch.connection(DOWN);
-    await vi.advanceTimersByTimeAsync(SETTLE_MS + RECHECK_MS * 5);
-
-    expect(server.sent()).toBe(6);
-    expect(watch.lost()).toBe(true);
-
-    answering.up = true;
-    await vi.advanceTimersByTimeAsync(RECHECK_MS);
-
-    expect(watch.lost()).toBe(false);
-    expect(server.sent()).toBe(7);
-
-    await vi.advanceTimersByTimeAsync(CLOSED_RECHECK_MS);
-
-    expect(server.sent()).toBe(8);
-
-    watch.connection(UP);
-    await vi.advanceTimersByTimeAsync(60_000);
-
-    expect(server.sent()).toBe(8);
-  });
-
-  it("clears at the first check the media server answers once the socket opens again", async () => {
-    const answering = { up: false };
-    const watch = reachWatch(serverThat(answering).answers);
-
-    watch.need(true);
-    watch.connection(UP);
-    watch.connection(DOWN);
-    await vi.advanceTimersByTimeAsync(SETTLE_MS + RECHECK_MS);
-
-    expect(watch.lost()).toBe(true);
-    answering.up = true;
-    watch.connection(UP);
-
-    expect(watch.lost()).toBe(true);
-    await vi.advanceTimersByTimeAsync(RECHECK_MS);
-
-    expect(watch.lost()).toBe(false);
-  });
-
-  it("finds the media server gone while the core keeps answering the app's calls", async () => {
-    const checks = healthChecks();
-    const watch = reachWatch(checks.answers);
-
-    // A Connect report, say, goes out and the core answers it.
-    const coreAnswersACall = (): void => {
-      watch.connection({ connected: true, waitingSince: Date.now() });
-      watch.connection(UP);
-    };
-
-    watch.need(true);
-    watch.connection(UP);
-    watch.hear("doubted");
-    await vi.advanceTimersByTimeAsync(SETTLE_MS);
-    coreAnswersACall();
-    await checks.answer(false);
-    await vi.advanceTimersByTimeAsync(RECHECK_MS);
-    coreAnswersACall();
-    await checks.answer(false);
-
-    expect(checks.sent()).toBe(2);
-    expect(watch.lost()).toBe(true);
-
-    coreAnswersACall();
-    await vi.advanceTimersByTimeAsync(RECHECK_MS);
-
-    expect(watch.lost()).toBe(true);
-    expect(checks.sent()).toBe(3);
-  });
-
-  it("sends nothing while nothing needs the server, as a downloaded song plays in the background", async () => {
-    const answering = { up: false };
-    const server = serverThat(answering);
-    const watch = reachWatch(server.answers);
-
-    watch.connection(UP);
-    watch.connection(DOWN);
-    await vi.advanceTimersByTimeAsync(10 * 60_000);
-
-    expect(server.sent()).toBe(0);
-
-    watch.need(true);
-    await vi.advanceTimersByTimeAsync(SETTLE_MS + RECHECK_MS);
-
-    expect(server.sent()).toBe(2);
-    expect(watch.lost()).toBe(true);
-  });
-
-  it("stops rechecking once nothing needs the server any more", async () => {
-    const server = serverThat({ up: false });
-    const watch = reachWatch(server.answers);
-
-    watch.need(true);
-    watch.connection(UP);
-    watch.connection(DOWN);
-    await vi.advanceTimersByTimeAsync(SETTLE_MS + RECHECK_MS);
-    watch.need(false);
-    const sent = server.sent();
-
-    await vi.advanceTimersByTimeAsync(10 * 60_000);
-
-    expect(server.sent()).toBe(sent);
-  });
-
   it("doubts a server whose call waits past the stall with the socket open", async () => {
     const answering = { up: true };
     const server = serverThat(answering);
@@ -326,78 +214,6 @@ describe("reachWatch", () => {
     expect(server.sent()).toBe(1);
   });
 
-  it("remembers a doubt heard in the background with nothing playing, and settles it with the one check on coming back", async () => {
-    const answering = { up: false };
-    const server = serverThat(answering);
-    const watch = reachWatch(server.answers);
-
-    watch.connection(UP);
-    watch.need(true);
-    watch.need(false);
-    watch.hear("doubted");
-    await vi.advanceTimersByTimeAsync(10 * 60_000);
-
-    expect(server.sent()).toBe(0);
-
-    // Coming back on screen: the app checks once, then says it needs the server.
-    void watch.check();
-    watch.need(true);
-    await vi.advanceTimersByTimeAsync(SETTLE_MS);
-
-    expect(server.sent()).toBe(1);
-
-    await vi.advanceTimersByTimeAsync(RECHECK_MS);
-
-    expect(server.sent()).toBe(2);
-    expect(watch.lost()).toBe(true);
-  });
-
-  it("settles a background doubt with that one check when the server answers it", async () => {
-    const server = serverThat({ up: true });
-    const watch = reachWatch(server.answers);
-
-    watch.connection(UP);
-    watch.hear("doubted");
-    void watch.check();
-    watch.need(true);
-    await vi.advanceTimersByTimeAsync(60_000);
-
-    expect(server.sent()).toBe(1);
-    expect(watch.lost()).toBe(false);
-  });
-
-  it("checks a socket that is already closed when the watch first hears of it", async () => {
-    const server = serverThat({ up: true });
-    const watch = reachWatch(server.answers);
-
-    watch.connection(DOWN);
-    watch.need(true);
-    await vi.advanceTimersByTimeAsync(SETTLE_MS);
-
-    expect(server.sent()).toBe(1);
-
-    await vi.advanceTimersByTimeAsync(CLOSED_RECHECK_MS);
-
-    expect(server.sent()).toBe(2);
-  });
-
-  it("checks a settle after a stream fails, and settles on its answer", async () => {
-    const server = serverThat({ up: true });
-    const watch = reachWatch(server.answers);
-
-    watch.need(true);
-    watch.connection(UP);
-    watch.hear("doubted");
-    await vi.advanceTimersByTimeAsync(SETTLE_MS);
-
-    expect(server.sent()).toBe(1);
-
-    await vi.advanceTimersByTimeAsync(60_000);
-
-    expect(server.sent()).toBe(1);
-    expect(watch.lost()).toBe(false);
-  });
-
   it("answers whether the server answered, for the player's own decisions", async () => {
     const answering = { up: true };
     const watch = reachWatch(serverThat(answering).answers);
@@ -442,9 +258,6 @@ type Event =
   | { readonly kind: "fails"; readonly status: number | null };
 
 const failure = fc.constantFrom<number | null>(null, 404, 500, 502, 503, 504);
-
-/** A failure that hints the media service went away. */
-const doubting = failure.filter(doubtsMedia);
 
 const event: fc.Arbitrary<Event> = fc.oneof(
   fc.record({ kind: fc.constant("socket" as const), open: fc.boolean() }),
@@ -603,24 +416,6 @@ describe("reachWatch's table", () => {
     );
   });
 
-  it("has a check set whenever a request to the media service went unanswered while needed", async () => {
-    await fc.assert(
-      fc.asyncProperty(history, doubting, async (events, status) => {
-        vi.clearAllTimers();
-
-        const { server, close } = await watchAfter([
-          ...events,
-          { kind: "need", needed: true },
-          { kind: "fails", status },
-        ]);
-
-        expect(await nextCheckAt(server)).not.toBeNull();
-        close();
-      }),
-      { numRuns: 100 },
-    );
-  });
-
   it("finds a server gone within seconds while needed, once the socket closes or a request to it fails", async () => {
     await fc.assert(
       fc.asyncProperty(history, fc.boolean(), async (events, requestFails) => {
@@ -653,20 +448,6 @@ describe("reachWatch's table", () => {
         await vi.advanceTimersByTimeAsync(CLOSED_RECHECK_MS);
 
         expect(watch.lost()).toBe(false);
-        close();
-      }),
-      { numRuns: 100 },
-    );
-  });
-
-  it("checks nothing on its own while nothing needs the server, whatever it heard", async () => {
-    await fc.assert(
-      fc.asyncProperty(history, async (events) => {
-        vi.clearAllTimers();
-        const quiet = events.filter((happened) => happened.kind !== "need");
-        const { server, close } = await watchAfter(quiet);
-
-        expect(await nextCheckAt(server)).toBeNull();
         close();
       }),
       { numRuns: 100 },

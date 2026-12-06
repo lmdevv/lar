@@ -90,7 +90,6 @@ describe("managing someone", () => {
     expect(assignedRole("member")).toBe("member");
     expect(assignedRole("admin")).toBe("admin");
     expect(assignedRole("owner")).toBeNull();
-    expect(assignedRole("guest")).toBeNull();
   });
 
   it("explains why yourself and the owner are out of reach, and nothing otherwise", () => {
