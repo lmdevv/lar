@@ -1,21 +1,8 @@
+import { MOVIES_TABLE_NAMES } from "../../../../packages/platform/convex/movies/tables.ts";
 import { singleWriterRule } from "./single-writer.ts";
 
 /** The movies tables, which no module outside `movies/` writes either. */
-export const MOVIES_TABLES: ReadonlySet<string> = new Set([
-  "titles",
-  "titleGenres",
-  "seasons",
-  "episodes",
-  "people",
-  "credits",
-  "mediaFiles",
-  "collections",
-  "collectionItems",
-  "watchProgress",
-  "myList",
-  "watchMarks",
-  "importPlans",
-]);
+export const MOVIES_TABLES: ReadonlySet<string> = new Set(MOVIES_TABLE_NAMES);
 
 /**
  * Route every insert, patch, and replace of a movies table through `movies/write.ts`, which fits

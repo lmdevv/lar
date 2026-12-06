@@ -1,5 +1,8 @@
 import { defineTable } from "convex/server";
+import type { TableDefinition } from "convex/server";
 import { v } from "convex/values";
+
+import type { MoviesTableName } from "./tables";
 
 import {
   artwork,
@@ -338,4 +341,4 @@ export const moviesTables = {
     checkpoint: importCheckpoint,
     imported: importedCounts,
   }).index("by_import", ["importId"]),
-};
+} satisfies Record<MoviesTableName, TableDefinition>;
