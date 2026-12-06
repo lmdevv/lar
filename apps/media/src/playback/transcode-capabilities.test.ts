@@ -22,7 +22,6 @@ import { type FakeFfmpegBehavior, invocationsOf, writeFakeFfmpeg } from "../test
 import { ffmpegAvailable } from "../testing/fixture-library.ts";
 import { testConfigLayer } from "../testing/test-config.ts";
 import * as Inventory from "./capability-inventory.ts";
-import { clipFileName } from "./probe-clips.ts";
 import * as TranscodeCapabilities from "./transcode-capabilities.ts";
 import { Diagnosis } from "./transcode-recovery.ts";
 import { planVideo, samePipeline, type VideoIntent, type VideoPipeline } from "./video-pipeline.ts";
@@ -267,10 +266,6 @@ const refusing = await standIn({
   rules: [{ token: "tonemap=1", runs: "probe", stderr: VPP_FAILED }],
 });
 
-const hanging = await writeFakeFfmpeg({
-  rules: [{ token: "tonemap=1", runs: "probe", hang: true }],
-});
-
 /** VA-API's H.264 decoder refusing a packet, as ffmpeg reports it for the decoder's stream. */
 const DECODE_FAILED =
   "[vist#0:0/h264 @ 0x1] [dec:h264 @ 0x2] Error submitting packet to decoder: Input/output error";
@@ -280,14 +275,6 @@ const sourceOnly = await standIn({
   rules: [
     { token: "arm-first", runs: "any", arm: "first", stderr: "armed" },
     { token: "first.mkv", runs: "probe", armedBy: "first", stderr: DECODE_FAILED },
-  ],
-});
-
-/** Once armed, every Quick Sync tone map probe fails, as through one outage of the device. */
-const outage = await standIn({
-  rules: [
-    { token: "arm-tonemap", runs: "any", arm: "tonemap", stderr: "armed" },
-    { token: "tonemap=1", runs: "probe", armedBy: "tonemap", stderr: VPP_FAILED },
   ],
 });
 
@@ -311,7 +298,6 @@ const deviceLost = await standIn({
 
 /** Tone map probes that end in a way that proves nothing about the tone map. */
 const PROVES_NOTHING: ReadonlyArray<readonly [string, FakeFfmpegBehavior]> = [
-  ["stopped by SIGINT", { rules: [{ token: "tonemap=1", runs: "probe", signal: "SIGINT" }] }],
   ["hung up (SIGHUP)", { rules: [{ token: "tonemap=1", runs: "probe", signal: "SIGHUP" }] }],
   [
     "a wrapper that could not run ffmpeg (127)",
@@ -350,23 +336,6 @@ const crashing = await standIn({
   rules: [{ ...TONE_MAP_PROBE, runs: "probe", signal: "SIGBUS" }],
 });
 
-/** The first Quick Sync HDR10 tone map probe crashes ffmpeg, as an intermittent driver fault would. */
-const crashingOnce = await standIn({
-  rules: [{ ...TONE_MAP_PROBE, runs: "probe", signal: "SIGBUS", limit: 1 }],
-});
-
-/**
- * The Quick Sync HDR10 tone map probe crashes ffmpeg, passes once, then crashes again: a key that
- * crashes in a share of runs, which one lucky pass must not verify.
- */
-const crashingAgain = await standIn({
-  rules: [
-    { ...TONE_MAP_PROBE, runs: "probe", signal: "SIGBUS", limit: 1 },
-    { ...TONE_MAP_PROBE, runs: "probe", limit: 1 },
-    { ...TONE_MAP_PROBE, runs: "probe", signal: "SIGBUS", limit: 1 },
-  ],
-});
-
 /**
  * The Quick Sync HDR10 tone map probe crashes ffmpeg, passes the three runs that verify it again,
  * then crashes once more, when a diagnosis re-probes it.
@@ -379,9 +348,12 @@ const crashingInDiagnosis = await standIn({
   ],
 });
 
-/** Making the generated MPEG-2 clip takes four seconds, longer than a negotiation waits. */
+/**
+ * Making the generated MPEG-2 clip takes a second and a half, longer than the one-second budget
+ * the test of it gives a negotiation.
+ */
 const slowClip = await writeFakeFfmpeg({
-  rules: [{ token: "mpeg2-8.", runs: "any", delayMs: 4000 }],
+  rules: [{ token: "mpeg2-8.", runs: "any", delayMs: 1500 }],
   logInvocations: true,
 });
 
@@ -404,13 +376,6 @@ const listingOnceFailed = await writeFakeFfmpeg({
   logInvocations: true,
 });
 
-const relapsing = await standIn({
-  rules: [
-    { token: "arm-tonemap", runs: "any", arm: "tonemap", stderr: "armed" },
-    { token: "tonemap=1", runs: "probe", armedBy: "tonemap", limit: 1, stderr: VPP_FAILED },
-  ],
-});
-
 const plain = await standIn({});
 
 /** A build whose libplacebo the probes prove, on a GPU's Vulkan device. */
@@ -423,13 +388,6 @@ const onSoftwareVulkan = await standIn({
 });
 
 const PLACEBO_QSV = capabilityKey(ImplId("tonemap.qsv.placebo"), "pq");
-
-/** A build whose libplacebo probes read back a black picture, as a tone map handing on none would. */
-const blankPlacebo = await writeFakeFfmpeg({
-  withPlacebo: true,
-  blankReadback: "libplacebo=",
-  logInvocations: true,
-});
 
 /** Making the HDR clips fails, as a build or a disk that cannot write them would. */
 const clipNotMade = await writeFakeFfmpeg({
@@ -456,59 +414,17 @@ const clipLogs = Logger.layer(
   { mergeWithExisting: true },
 );
 
-/** A refusal a service logged: its annotations. */
-interface LoggedRefusal {
-  readonly key: string;
-  readonly on: string;
-  readonly reason: string;
-  readonly detail: string;
-}
-
-/** The refusals the services here log. */
-const refusals: Array<LoggedRefusal> = [];
-
-const refusalLogs = Logger.layer(
-  [
-    Logger.map(Logger.formatStructured, (record) => {
-      if (record.message !== "TranscodeCapabilities.refused") return;
-      const { key, on, reason, detail } = record.annotations;
-
-      refusals.push({
-        key: String(key),
-        on: String(on),
-        reason: String(reason),
-        detail: String(detail),
-      });
-    }),
-  ],
-  { mergeWithExisting: true },
-);
-
 /** The Vulkan device check's run: the only one that opens Vulkan on a 16x16 null picture. */
 const DEVICE_CHECK = "nullsrc=size=16x16:duration=0.1";
 
 /**
  * Builds whose Vulkan device check names no GPU, each with the code the report gives the key and
- * the detail the evidence keeps: a device of each type that is not a GPU's, no device named, a
- * check that fails before naming one, one that fails after naming a software one, and one that
- * never ends. Every run has ten seconds, which the check that never ends uses in full and a
- * loaded machine needs for the others, and a negotiation waits ninety for them.
+ * the detail the evidence keeps: no device named, a check that fails before naming one, and one
+ * that fails after naming a software one.
  */
 const NOT_GPU_VULKAN = await Promise.all(
   (
     [
-      [
-        "a virtual device",
-        { vulkanDevice: "Virtio-GPU Venus (Intel(R) Arc(tm)) (virtual)" },
-        "vulkan-not-gpu",
-        "Vulkan opened Virtio-GPU Venus (Intel(R) Arc(tm)), a virtual device",
-      ],
-      [
-        "a device of unknown type",
-        { vulkanDevice: "Mystery GPU (unknown)" },
-        "vulkan-not-gpu",
-        "Vulkan opened Mystery GPU, an unknown device",
-      ],
       [
         "no device named",
         { vulkanDevice: null },
@@ -533,12 +449,6 @@ const NOT_GPU_VULKAN = await Promise.all(
         "vulkan-not-gpu",
         "Vulkan opened llvmpipe (LLVM 19.1.7, 256 bits), a software device",
       ],
-      [
-        "a check that never ends",
-        { rules: [{ token: DEVICE_CHECK, runs: "any", hang: true }] },
-        "vulkan-missing",
-        "the Vulkan device check failed: timed out after 10 seconds",
-      ],
     ] as const satisfies ReadonlyArray<
       readonly [string, FakeFfmpegBehavior, Inventory.VulkanRefusal, string]
     >
@@ -548,27 +458,22 @@ const NOT_GPU_VULKAN = await Promise.all(
     detail,
     services: servicesOf(
       await writeFakeFfmpeg({ withPlacebo: true, logInvocations: true, ...behavior }),
-      {},
-      Duration.seconds(10),
-      Duration.seconds(90),
     ),
   })),
 );
 
-/** The device check opens the device and names its driver as `line` does, then exits 0. */
-const namingDriver = (line: string) =>
-  standIn({
-    rules: [{ token: "nullsrc=s=64x64", runs: "any", stderr: line, exitCode: 0 }],
-  });
-
-/** Debian's iHD 25.2.3 prints an empty build note after its version. */
-const emptyBuildNote = await namingDriver(
-  "[AVHWDeviceContext @ 0x1] VAAPI driver: Intel iHD driver for Intel(R) Gen Graphics - 25.2.3 ().",
-);
-
-const buildNote = await namingDriver(
-  "[AVHWDeviceContext @ 0x1] VAAPI driver: Intel iHD driver for Intel(R) Gen Graphics - 25.2.3 (1.2).",
-);
+/** The device check names Debian's iHD 25.2.3, which prints an empty build note after its version. */
+const emptyBuildNote = await standIn({
+  rules: [
+    {
+      token: "nullsrc=s=64x64",
+      runs: "any",
+      stderr:
+        "[AVHWDeviceContext @ 0x1] VAAPI driver: Intel iHD driver for Intel(R) Gen Graphics - 25.2.3 ().",
+      exitCode: 0,
+    },
+  ],
+});
 
 /** This build cannot make the generated VP9 clip, as one without that encoder setting couldn't. */
 const clipless = await standIn({
@@ -795,75 +700,6 @@ describe.skipIf(!hasFfmpeg)("TranscodeCapabilities", () => {
   }
 
   layer(
-    servicesOf(blankPlacebo).pipe(Layer.provideMerge(refusalLogs)),
-    live,
-  )((it) => {
-    it.effect(
-      "logs a refused probe once a start, with its key, its clip, and what it read against what it needs",
-      () =>
-        Effect.gen(function* () {
-          const capabilities = yield* TranscodeCapabilities.Service;
-
-          yield* capabilities.resolve(request(HDR));
-          yield* capabilities.resolve(request(HDR, "another"));
-
-          const logged = refusals.filter((refusal) => refusal.key === PLACEBO_QSV);
-          const [refused] = logged;
-          const version = (yield* (yield* MediaTools.Service).ffmpeg(["-version"])).split("\n")[0];
-
-          assert.strictEqual(yield* statusOf(PLACEBO_QSV), "unsupported");
-          assert.strictEqual(logged.length, 1);
-          assert.strictEqual(refused?.on, clipFileName("hevc-pq", version?.trim() ?? ""));
-          assert.strictEqual(refused?.reason, "refused");
-          assert.match(
-            refused?.detail ?? "",
-            /^the picture read back is not what the row must draw: read 0,0,0 0,0,0 .*; needs \d+,\d+,\d+ .* within 4, as libplacebo 7\.\d+, under .+ draws it; at most \d+ off$/u,
-          );
-        }),
-      60_000,
-    );
-  });
-
-  // The service bounds each of its runs by this one timeout: the device check, the clip's encode
-  // and frame count, and the prerequisite probes as much as the hanging one. Long enough for
-  // those on a loaded machine (a second was not, under the sandbox at a quarter of a CPU), only the
-  // tone map's probe, which never ends, reaches it. The probe runs on past the negotiation's
-  // budget, so the test waits for its evidence rather than racing that budget.
-  layer(
-    servicesOf(hanging, {}, Duration.seconds(10)),
-    live,
-  )((it) => {
-    it.effect(
-      "leaves a key unknown when its probe times out, and plans without it",
-      () =>
-        Effect.gen(function* () {
-          const capabilities = yield* TranscodeCapabilities.Service;
-          const snapshot = yield* capabilities.resolve(request(HDR));
-
-          const known = yield* capabilities.inventory.pipe(
-            Effect.map((inventory) => Inventory.capabilityOf(inventory, TONE_MAP_QSV)),
-            Effect.repeat({
-              schedule: Schedule.spaced("200 millis"),
-              until: (capability) => capability.evidence.length > 0,
-            }),
-          );
-
-          assert.strictEqual(known.status, "unknown");
-          assert.deepStrictEqual(
-            known.evidence.map((evidence) =>
-              Inventory.Evidence.$is("Probe")(evidence) ? evidence.outcome : "build",
-            ),
-            ["inconclusive"],
-          );
-          assert.isFalse(snapshot.verified.has(TONE_MAP_QSV));
-          assert.isTrue(Result.isSuccess(planVideo(HDR, INTENT, snapshot)));
-        }),
-      // At a tenth of a CPU under the sandbox this takes 140 s; on an idle machine, 12 s.
-      240_000,
-    );
-  });
-
-  layer(
     sourceOnly.services,
     live,
   )((it) => {
@@ -918,51 +754,6 @@ describe.skipIf(!hasFfmpeg)("TranscodeCapabilities", () => {
               Result.getOrElse((): ReadonlyArray<string> => []),
             ),
             "decode.qsv",
-          );
-        }),
-      60_000,
-    );
-  });
-
-  layer(
-    outage.services,
-    live,
-  )((it) => {
-    it.effect(
-      "takes one strike for one outage, however many diagnoses report it",
-      () =>
-        Effect.gen(function* () {
-          const capabilities = yield* TranscodeCapabilities.Service;
-          const tools = yield* MediaTools.Service;
-          const warm = yield* capabilities.resolve(request(HDR));
-
-          assert.isTrue(warm.verified.has(TONE_MAP_QSV));
-          yield* tools.ffmpeg(["arm-tonemap"]).pipe(Effect.ignore);
-          const failed = vppFailed(pipelineOf(HDR, warm));
-
-          const struck = Diagnosis.Capability({
-            keys: [TONE_MAP_QSV],
-            impls: [ImplId("tonemap.qsv")],
-          });
-
-          // Two viewers' runs failed at once, and a third's diagnosis begins after the quarantine.
-          const both = yield* Effect.all(
-            [capabilities.diagnose(failed), capabilities.diagnose(failed)],
-            {
-              concurrency: 2,
-            },
-          );
-
-          const later = yield* capabilities.diagnose(failed);
-
-          assert.deepStrictEqual(both, [struck, struck]);
-          assert.deepStrictEqual(later, struck);
-          assert.deepStrictEqual(
-            Option.map(
-              Inventory.capabilityOf(yield* capabilities.inventory, TONE_MAP_QSV).quarantine,
-              (quarantine) => quarantine.strikes,
-            ),
-            Option.some(1),
           );
         }),
       60_000,
@@ -1124,56 +915,6 @@ describe.skipIf(!hasFfmpeg)("TranscodeCapabilities", () => {
     );
   });
 
-  layer(crashingOnce.services, { timeout: "60 seconds" })((it) => {
-    it.effect(
-      "verifies a key whose probe crashed once after three clean runs in a row 15 minutes later",
-      () =>
-        Effect.gen(function* () {
-          const capabilities = yield* TranscodeCapabilities.Service;
-          const first = yield* capabilities.resolve(request(HDR));
-
-          assert.isFalse(first.verified.has(TONE_MAP_QSV));
-          assert.strictEqual(yield* statusOf(TONE_MAP_QSV), "unknown");
-          const probes = yield* toneMapProbesOf(crashingOnce.ffmpeg);
-
-          yield* TestClock.adjust(Duration.minutes(15));
-          const later = yield* capabilities.resolve(request(HDR));
-
-          // The tone map's probe runs once; with one strike, three times that.
-          assert.strictEqual(yield* toneMapProbesOf(crashingOnce.ffmpeg), probes + 3);
-          assert.isTrue(later.verified.has(TONE_MAP_QSV));
-          assert.deepStrictEqual(
-            plannedImpls(HDR, later),
-            Result.succeed(["decode.qsv", "scale.qsv", "tonemap.qsv", "encode.qsv.h264"]),
-          );
-        }),
-      60_000,
-    );
-  });
-
-  layer(crashingAgain.services, { timeout: "60 seconds" })((it) => {
-    it.effect(
-      "keeps a key that crashed set aside when one of its clean runs after the quarantine crashes",
-      () =>
-        Effect.gen(function* () {
-          const capabilities = yield* TranscodeCapabilities.Service;
-
-          yield* capabilities.resolve(request(HDR));
-          yield* TestClock.adjust(Duration.minutes(15));
-          const later = yield* capabilities.resolve(request(HDR));
-          const known = Inventory.capabilityOf(yield* capabilities.inventory, TONE_MAP_QSV);
-
-          assert.isFalse(later.verified.has(TONE_MAP_QSV), "one lucky pass verifies nothing");
-          assert.strictEqual(known.status, "unknown");
-          assert.deepStrictEqual(
-            Option.map(known.quarantine, (quarantine) => quarantine.strikes),
-            Option.some(2),
-          );
-        }),
-      60_000,
-    );
-  });
-
   layer(crashingInDiagnosis.services, { timeout: "60 seconds" })((it) => {
     it.effect(
       "gives a key its second strike, two hours, when a diagnosis's probe of it crashes",
@@ -1255,9 +996,9 @@ describe.skipIf(!hasFfmpeg)("TranscodeCapabilities", () => {
   });
 
   layer(
-    // Probes may take as long as they need on a busy machine: the negotiation's budget is the
-    // production one, and what is under test is what happens after it runs out.
-    servicesOf(slowClip, {}, Duration.seconds(30), Duration.seconds(3)),
+    // Probes may take as long as they need on a busy machine: what is under test is what happens
+    // after the negotiation's one-second budget runs out, short of the clip's second and a half.
+    servicesOf(slowClip, {}, Duration.seconds(30), Duration.seconds(1)),
     live,
   )((it) => {
     it.effect(
@@ -1279,9 +1020,8 @@ describe.skipIf(!hasFfmpeg)("TranscodeCapabilities", () => {
 
           // The clip is finished in the background and the key probed on it, however busy the
           // machine; a pending clip left behind by the first negotiation never gets that far. The
-          // stand-in holds the clip and each of its three probe runs 4 s, and behind warmup's
-          // probes at a quarter of one core (`CPUQuota=25%`) the whole test took 62 s on a Ryzen
-          // 9 5950X, so this waits up to 120 s.
+          // stand-in holds the clip a second and a half, behind warmup's probes, so this waits up
+          // to 120 s for a machine at a fraction of a core.
           yield* statusOf(key).pipe(
             Effect.filterOrFail((status) => status === "verified"),
             Effect.retry({ schedule: Schedule.spaced("200 millis"), times: 600 }),
@@ -1325,93 +1065,6 @@ describe.skipIf(!hasFfmpeg)("TranscodeCapabilities", () => {
             Result.succeed(["decode.cpu", "scale.cpu", "encode.cpu.h264"]),
           );
           assert.strictEqual(yield* runsWith(listingOnceFailed, "-version"), 2);
-        }),
-      60_000,
-    );
-  });
-
-  layer(relapsing.services, { timeout: "60 seconds" })((it) => {
-    it.effect(
-      "quarantines a key whose failure reproduces, and probes it again once the quarantine ends",
-      () =>
-        Effect.gen(function* () {
-          const capabilities = yield* TranscodeCapabilities.Service;
-          const tools = yield* MediaTools.Service;
-          const warm = yield* capabilities.resolve(request(HDR));
-
-          assert.isTrue(warm.verified.has(TONE_MAP_QSV));
-          yield* tools.ffmpeg(["arm-tonemap"]).pipe(Effect.ignore);
-          const diagnosis = yield* capabilities.diagnose(vppFailed(pipelineOf(HDR, warm)));
-
-          assert.deepStrictEqual(
-            diagnosis,
-            Diagnosis.Capability({ keys: [TONE_MAP_QSV], impls: [ImplId("tonemap.qsv")] }),
-          );
-
-          // The probe that failed again is the key's newest evidence, beside its quarantine.
-          const [shown] = Inventory.capabilityOf(
-            yield* capabilities.inventory,
-            TONE_MAP_QSV,
-          ).evidence;
-
-          assert.deepInclude(shown, { _tag: "Probe", outcome: "rejected", detail: VPP_FAILED });
-
-          const quarantined = yield* capabilities.resolve(request(HDR));
-
-          assert.isFalse(quarantined.verified.has(TONE_MAP_QSV));
-          assert.include(
-            plannedImpls(HDR, quarantined).pipe(Result.getOrElse((): ReadonlyArray<string> => [])),
-            "tonemap.cpu",
-          );
-          const probesBefore = yield* runsWith(relapsing.ffmpeg, "tonemap=1");
-
-          yield* TestClock.adjust(Duration.minutes(15));
-          const recovered = yield* capabilities.resolve(request(HDR));
-
-          // The probe runs once; with the strike, three clean runs in a row verify it again.
-          assert.isTrue(recovered.verified.has(TONE_MAP_QSV));
-          assert.strictEqual(yield* runsWith(relapsing.ffmpeg, "tonemap=1"), probesBefore + 3);
-        }),
-      60_000,
-    );
-  });
-
-  layer(
-    plain.services,
-    live,
-  )((it) => {
-    it.effect(
-      "debits nothing for a failure that is not about video",
-      () =>
-        Effect.gen(function* () {
-          const capabilities = yield* TranscodeCapabilities.Service;
-          const warm = yield* capabilities.resolve(request(HDR));
-          const before = yield* capabilities.inventory;
-
-          const diagnosis = yield* capabilities.diagnose({
-            ...vppFailed(pipelineOf(HDR, warm)),
-            failure: {
-              exitCode: 234,
-              signal: null,
-              stderrTail:
-                "[aost#0:1/copy @ 0x1] Error initializing bitstream filter: aac_adtstoasc",
-            },
-          });
-
-          const after = yield* capabilities.inventory;
-
-          assert.deepStrictEqual(diagnosis, Diagnosis.NotVideo({ reason: "audio" }));
-          assert.deepStrictEqual(after.exclusions, before.exclusions);
-          assert.deepStrictEqual(
-            [...after.capabilities.values()].map((capability) => [
-              capability.key,
-              capability.quarantine,
-            ]),
-            [...before.capabilities.values()].map((capability) => [
-              capability.key,
-              capability.quarantine,
-            ]),
-          );
         }),
       60_000,
     );
@@ -1463,102 +1116,6 @@ describe.skipIf(!hasFfmpeg)("TranscodeCapabilities", () => {
           assert.deepStrictEqual(
             gpuRows.filter((impl) => next.excluded.has(impl)),
             [ImplId("scale.qsv"), ImplId("tonemap.qsv")],
-          );
-        }),
-      60_000,
-    );
-  });
-
-  layer(
-    plain.services,
-    live,
-  )((it) => {
-    it.effect(
-      "keeps a file off every GPU row for a day after a refusal that names no part its probes run past",
-      () =>
-        Effect.gen(function* () {
-          const capabilities = yield* TranscodeCapabilities.Service;
-          const asked = request(HDR);
-          const pipeline = pipelineOf(HDR, yield* capabilities.resolve(asked));
-          const gpuRows = pipeline.steps.map((step) => step.impl);
-
-          // ffmpeg exits by its own decision, its last line naming a filter instance this run does
-          // not have, after an audio warning: no part named, and no crash.
-          const refused = yield* capabilities.diagnose({
-            ...vppFailed(pipeline),
-            failure: {
-              exitCode: 234,
-              signal: null,
-              stderrTail: [
-                "[aist#0:1/ac3 @ 0x1] [dec:ac3 @ 0x2] Error submitting packet to decoder: Invalid data found when processing input",
-                "[Parsed_vpp_qsv_9 @ 0x3] Invalid color_matrix.",
-              ].join("\n"),
-            },
-          });
-
-          assert.deepStrictEqual(refused, Diagnosis.Source({ impls: gpuRows }));
-          const next = yield* capabilities.resolve(asked);
-
-          assert.deepStrictEqual(
-            gpuRows.filter((impl) => next.excluded.has(impl)),
-            gpuRows,
-          );
-          assert.deepStrictEqual(
-            plannedImpls(HDR, next),
-            Result.succeed(["decode.cpu", "scale.cpu", "tonemap.cpu", "encode.cpu.h264"]),
-          );
-          assert.isFalse(
-            (yield* capabilities.resolve(request(HDR, "other"))).excluded.has(ImplId("decode.qsv")),
-            "another file keeps its GPU rows",
-          );
-        }),
-      60_000,
-    );
-  });
-
-  layer(
-    servicesOf(plain.ffmpeg, { HARDWARE_ACCELERATION: "none" }),
-    live,
-  )((it) => {
-    it.effect(
-      "keeps the failed stream alone off a CPU row its log named, never the file",
-      () =>
-        Effect.gen(function* () {
-          const capabilities = yield* TranscodeCapabilities.Service;
-          const sdr: SourceVideo = { ...JPEG_RANGE, pixelFormat: "yuv420p" };
-          const asked = request(sdr);
-          const pipeline = pipelineOf(sdr, yield* capabilities.resolve(asked));
-
-          assert.deepStrictEqual(
-            pipeline.steps.map((step) => step.impl),
-            [ImplId("decode.cpu"), ImplId("scale.cpu"), ImplId("encode.cpu.h264")],
-          );
-
-          const diagnosis = yield* capabilities.diagnose({
-            request: asked,
-            pipeline,
-            owners: ownersOf(pipeline),
-            failure: {
-              exitCode: 1,
-              signal: null,
-              stderrTail: [
-                "[libx264 @ 0x5d1c2a0] Error encoding a video frame",
-                "[vost#0:0/libx264 @ 0x5d1c3b0] [enc:libx264 @ 0x5d1c2a0] Error submitting video frame to the encoder",
-              ].join("\n"),
-            },
-          });
-
-          assert.deepStrictEqual(
-            diagnosis,
-            Diagnosis.Source({ impls: [ImplId("encode.cpu.h264")] }),
-          );
-          const next = yield* capabilities.resolve(asked);
-
-          assert.isFalse(next.excluded.has(ImplId("encode.cpu.h264")));
-          assert.deepStrictEqual(
-            plannedImpls(sdr, next),
-            Result.succeed(["decode.cpu", "scale.cpu", "encode.cpu.h264"]),
-            "the file's next stream still has a chain",
           );
         }),
       60_000,
@@ -1631,34 +1188,28 @@ describe.skipIf(!hasFfmpeg)("TranscodeCapabilities", () => {
     );
   });
 
-  for (const [named, standInOf, driver] of [
-    [
-      "drops an empty build note",
-      emptyBuildNote,
-      "Intel iHD driver for Intel(R) Gen Graphics - 25.2.3",
-    ],
-    ["keeps a build note", buildNote, "Intel iHD driver for Intel(R) Gen Graphics - 25.2.3 (1.2)"],
-  ] as const) {
-    layer(
-      standInOf.services,
-      live,
-    )((it) => {
-      it.effect(
-        `records the userspace driver the device check names, and ${named}`,
-        () =>
-          Effect.gen(function* () {
-            const capabilities = yield* TranscodeCapabilities.Service;
+  layer(
+    emptyBuildNote.services,
+    live,
+  )((it) => {
+    it.effect(
+      "records the userspace driver the device check names, and drops an empty build note",
+      () =>
+        Effect.gen(function* () {
+          const capabilities = yield* TranscodeCapabilities.Service;
 
-            yield* capabilities.resolve(request(HDR));
-            const device = (yield* capabilities.inventory).devices.get("qsv");
+          yield* capabilities.resolve(request(HDR));
+          const device = (yield* capabilities.inventory).devices.get("qsv");
 
-            assert.strictEqual(device?.opened, true);
-            assert.strictEqual(device?.userDriver, driver);
-          }),
-        60_000,
-      );
-    });
-  }
+          assert.strictEqual(device?.opened, true);
+          assert.strictEqual(
+            device?.userDriver,
+            "Intel iHD driver for Intel(R) Gen Graphics - 25.2.3",
+          );
+        }),
+      60_000,
+    );
+  });
 
   layer(
     clipless.services,

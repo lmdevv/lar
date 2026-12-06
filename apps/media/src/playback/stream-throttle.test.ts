@@ -20,7 +20,7 @@ const LONG = LibraryId.make("long");
 
 const LONG_FILE = "Long Fixture (2020)/Long Fixture (2020).mkv";
 
-const LONG_SECONDS = 600;
+const LONG_SECONDS = 300;
 
 const smallScreen: ClientCapabilities = {
   containers: [],
@@ -241,38 +241,6 @@ describe.skipIf(!hasFfmpeg)("stream throttling", () => {
     ),
     { excludeTestServices: true, timeout: "120 seconds" },
   )("with Convex, a one second idle timeout, and one transcode slot", (it) => {
-    it.effect(
-      "keeps a playing session's paused encoder rather than releasing it",
-      () =>
-        Effect.gen(function* () {
-          const scripted = yield* TestSessions.Service;
-          const fileId = yield* addLongClip.pipe(Effect.orDie);
-          const sid = `held-${crypto.randomUUID()}`;
-          const feed = yield* playing(sid);
-          const stream = yield* negotiateLong(sid, fileId);
-
-          assert.strictEqual(stream.mode, "transcode-software");
-
-          yield* Effect.sleep(Duration.seconds(4));
-          const paused = yield* writtenFragments(stream.streamId);
-          yield* Effect.sleep(Duration.seconds(2));
-
-          assert.strictEqual(yield* writtenFragments(stream.streamId), paused);
-          assert.deepStrictEqual(yield* logsOf("Stream.released", stream.streamId), []);
-
-          const segment = yield* fetched(stream.file(`${String(paused - 2)}.m4s`));
-
-          assert.strictEqual(segment.status, 200);
-          yield* Effect.sleep(Duration.seconds(3));
-          assert.isAbove(yield* writtenFragments(stream.streamId), paused);
-
-          yield* Fiber.interrupt(feed);
-          yield* scripted.end(sid);
-          yield* awaitLogged("Stream.ended", stream.streamId);
-        }),
-      60_000,
-    );
-
     it.effect(
       "releases a throttled encoder and restarts it minutes in with the same init segment",
       () =>

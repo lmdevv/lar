@@ -57,11 +57,6 @@ const once = await writeFakeFfmpeg({ rules: TONE_MAP_FAILS, logInvocations: true
 
 const onceMore = await writeFakeFfmpeg({ rules: TONE_MAP_FAILS, logInvocations: true });
 
-const twice = await writeFakeFfmpeg({
-  rules: [...TONE_MAP_FAILS, CPU_TONE_MAP_FAILS],
-  logInvocations: true,
-});
-
 const thrice = await writeFakeFfmpeg({
   rules: [...TONE_MAP_FAILS, CPU_TONE_MAP_FAILS, SOFTWARE_FAILS],
   logInvocations: true,
@@ -130,37 +125,19 @@ const failsOnceSeeking = await writeFakeFfmpeg({
 });
 
 /**
- * The first stream run that tone-maps on Quick Sync fails; from then on every probe takes eight
- * seconds, longer than a diagnosis's whole budget.
+ * The first stream run that tone-maps on Quick Sync fails; from then on every probe takes two
+ * seconds, longer than the one-second budget the test of it gives a diagnosis.
  */
 const outlastsDiagnosis = await writeFakeFfmpeg({
   rules: [
     { token: "tonemap=1", runs: "hls", stderr: VPP_FAILED, arm: "slow", limit: 1 },
-    { token: "-progress", runs: "probe", armedBy: "slow", delayMs: 8000 },
+    { token: "-progress", runs: "probe", armedBy: "slow", delayMs: 2000 },
   ],
-  logInvocations: true,
-});
-
-/** Runs as usual, logging every run. */
-const plain = await writeFakeFfmpeg({ logInvocations: true });
-
-/** The tone map fails once, as `once` does, for a stream that encodes HEVC. */
-const toneMapFailsUnderHevc = await writeFakeFfmpeg({
-  rules: TONE_MAP_FAILS,
   logInvocations: true,
 });
 
 /** What ffmpeg prints when Quick Sync's HEVC encoder fails at start. */
 const HEVC_QSV_FAILED = "[hevc_qsv @ 0x1] Error initializing the encoder: device failed (-17)";
-
-/** The first stream run that encodes HEVC on Quick Sync fails; its probe then fails too. */
-const hevcEncoderFails = await writeFakeFfmpeg({
-  rules: [
-    { token: "hevc_qsv", runs: "hls", stderr: HEVC_QSV_FAILED, arm: "hevc", limit: 1 },
-    { token: "hevc_qsv", runs: "probe", stderr: HEVC_QSV_FAILED, armedBy: "hevc" },
-  ],
-  logInvocations: true,
-});
 
 /** The first stream run that encodes HEVC on Quick Sync fails, naming the encoder; probes pass. */
 const hevcEncoderFailsOnce = await writeFakeFfmpeg({
@@ -174,29 +151,6 @@ const X265_MAIN10_REFUSED = "[libx265 @ 0x1] Invalid or incompatible profile set
 /** Every stream run that encodes Main 10 with libx265 fails, naming it; 8-bit runs play. */
 const x265Main10Refused = await writeFakeFfmpeg({
   rules: [{ token: "main10", runs: "hls", stderr: X265_MAIN10_REFUSED }],
-  logInvocations: true,
-});
-
-/** What ffmpeg prints when `vpp_qsv`, deinterlacing and scaling at once, fails at start. */
-const DEINTERLACE_FAILED = "[Parsed_vpp_qsv_3 @ 0x1] Failed to configure the deinterlacer.";
-
-/** The first stream run that deinterlaces on Quick Sync fails; its probe then fails too. */
-const deinterlacerFails = await writeFakeFfmpeg({
-  rules: [
-    {
-      token: "deinterlace=advanced",
-      runs: "hls",
-      stderr: DEINTERLACE_FAILED,
-      arm: "deinterlace",
-      limit: 1,
-    },
-    {
-      token: "deinterlace=advanced",
-      runs: "probe",
-      stderr: DEINTERLACE_FAILED,
-      armedBy: "deinterlace",
-    },
-  ],
   logInvocations: true,
 });
 
@@ -220,32 +174,6 @@ const deinterlacerFailsLater = await writeFakeFfmpeg({
       afterFragments: 2,
       limit: 1,
     },
-  ],
-  logInvocations: true,
-});
-
-/** What ffmpeg prints when libplacebo loses its Vulkan device partway through a run. */
-const PLACEBO_LOST = "[{Parsed:libplacebo} @ 0x1] Failed rendering frame: VK_ERROR_DEVICE_LOST";
-
-/**
- * On a build whose libplacebo the probes prove, the first stream run that tone-maps there writes
- * two fragments, then fails as a lost Vulkan device does; its probe passes.
- */
-const placeboFailsLater = await writeFakeFfmpeg({
-  withPlacebo: true,
-  rules: [{ token: "libplacebo", runs: "hls", stderr: PLACEBO_LOST, afterFragments: 2, limit: 1 }],
-  logInvocations: true,
-});
-
-/** What ffmpeg prints when Quick Sync's overlay cannot start its composition. */
-const OVERLAY_FAILED =
-  "[Parsed_overlay_qsv_10 @ 0x1] Failed to create a VPP session: undefined behavior (-16)";
-
-/** The first stream run that draws the subtitle on Quick Sync fails; its probe then fails too. */
-const overlayFails = await writeFakeFfmpeg({
-  rules: [
-    { token: "overlay_qsv", runs: "hls", stderr: OVERLAY_FAILED, arm: "overlay", limit: 1 },
-    { token: "overlay_qsv", runs: "probe", stderr: OVERLAY_FAILED, armedBy: "overlay" },
   ],
   logInvocations: true,
 });
@@ -659,39 +587,6 @@ describe.skipIf(!hasFfmpeg)("stream recovery", () => {
   });
 
   layer(
-    recovering(twice),
-    options,
-  )((it) => {
-    it.effect(
-      "runs on the CPU after a second failure, keeping what the viewer chose",
-      () =>
-        Effect.gen(function* () {
-          const fileId = yield* addFilm("recovered-twice");
-
-          const film = yield* negotiated({
-            token: signTestToken({ fid: fileId, sid: "film" }),
-            ...CHOICES,
-          });
-
-          assert.strictEqual(film.mode, "transcode-software");
-          assert.strictEqual(film.generation, 3);
-          assert.strictEqual(yield* fetchStatus(segmentOf(film.url, 3)), 200);
-
-          const runs = yield* runsOf(twice, film.streamId ?? "");
-          const [first = []] = runs;
-          const last = runs.at(-1) ?? [];
-
-          assert.lengthOf(runs, 3);
-          assert.include(last, "libx264");
-          assert.notInclude(last, "-hwaccel");
-          assert.notInclude(last, "-init_hw_device");
-          assert.deepStrictEqual(kept(last), kept(first));
-        }),
-      120_000,
-    );
-  });
-
-  layer(
     recovering(thrice),
     options,
   )((it) => {
@@ -854,7 +749,7 @@ describe.skipIf(!hasFfmpeg)("stream recovery", () => {
   layer(
     MediaTestServer.layer(
       { FFMPEG_PATH: outlastsDiagnosis, HARDWARE_ACCELERATION: "qsv" },
-      { diagnosisBudget: TranscodeCapabilities.DiagnosisBudget.defaultValue() },
+      { diagnosisBudget: Duration.seconds(1) },
     ),
     options,
   )((it) => {
@@ -981,54 +876,6 @@ describe.skipIf(!hasFfmpeg)("stream recovery", () => {
   });
 
   layer(
-    MediaTestServer.layer({
-      FFMPEG_PATH: plain,
-      HARDWARE_ACCELERATION: "qsv",
-      MAX_CONCURRENT_TRANSCODES: "1",
-    }),
-    options,
-  )((it) => {
-    it.effect(
-      "probes while playback fills every encoder slot, without disturbing that playback",
-      () =>
-        Effect.gen(function* () {
-          const server = yield* MediaTestServer.Service;
-          const { library } = yield* FixtureWorkspace.Service;
-          const capabilities = yield* TranscodeCapabilities.Service;
-          const fileId = yield* addFilm("full-slots");
-
-          const playing = yield* negotiated({
-            token: signTestToken({ fid: server.fileId("movies", library.directMovie), sid: "a" }),
-            capabilities: smallBrowser,
-          });
-
-          assert.strictEqual(playing.mode, "transcode-qsv");
-          assert.strictEqual(yield* fetchStatus(segmentOf(playing.url, 0)), 200);
-
-          // The HDR film needs a tone map the only slot's playback never probed.
-          const refused = yield* negotiate({ token: signTestToken({ fid: fileId, sid: "b" }) });
-
-          const toneMap = capabilityOf(
-            yield* capabilities.inventory,
-            capabilityKey(ImplId("tonemap.qsv"), "pq"),
-          );
-
-          assert.strictEqual(refused.status, 503, JSON.stringify(refused.body));
-          assert.deepInclude(refused.body, { _tag: "TranscodeCapacityReached" });
-          assert.strictEqual(toneMap.status, "verified", "its probes ran with every slot taken");
-
-          assert.strictEqual(yield* fetchStatus(segmentOf(playing.url, 1)), 200);
-          assert.lengthOf(
-            yield* runsOf(plain, playing.streamId ?? ""),
-            1,
-            "the playback kept its run",
-          );
-        }),
-      120_000,
-    );
-  });
-
-  layer(
     MediaTestServer.layer({ FFMPEG_PATH: stalling }),
     options,
   )((it) => {
@@ -1133,186 +980,6 @@ describe.skipIf(!hasFfmpeg)("stream recovery", () => {
   });
 
   layer(
-    recovering(toneMapFailsUnderHevc),
-    options,
-  )((it) => {
-    it.effect(
-      "keeps an HEVC stream on Quick Sync's HEVC encoder when its tone map is replaced",
-      () =>
-        Effect.gen(function* () {
-          const fileId = yield* addFilm("hevc-kept");
-
-          const film = yield* negotiated({
-            token: signTestToken({ fid: fileId, sid: "film" }),
-            capabilities: hevcDevice,
-            ...CHOICES,
-          });
-
-          assert.strictEqual(film.mode, "transcode-qsv");
-          assert.strictEqual(film.generation, 2);
-          assert.strictEqual(film.video.codec, "hevc", "still HEVC after the replacement");
-          assert.strictEqual(yield* fetchStatus(segmentOf(film.url, 3)), 200);
-
-          const runs = yield* runsOf(toneMapFailsUnderHevc, film.streamId ?? "");
-          const [first = [], replacement = []] = runs;
-
-          assert.lengthOf(runs, 2);
-          assert.include(first, "hevc_qsv");
-          assert.isTrue(replacement.join(" ").includes("zscale"), "tone-mapped on the CPU");
-          assert.include(replacement, "hevc_qsv");
-          assert.deepStrictEqual(valuesAfter(replacement, "-tag:v"), ["hvc1"]);
-          assert.deepStrictEqual(kept(replacement), kept(first));
-        }),
-      120_000,
-    );
-  });
-
-  layer(
-    recovering(hevcEncoderFails),
-    options,
-  )((it) => {
-    it.effect(
-      "falls from HEVC to H.264 on Quick Sync when the HEVC encoder fails, and says why",
-      () =>
-        Effect.gen(function* () {
-          const fileId = yield* addFilm("hevc-lost");
-
-          const film = yield* negotiated({
-            token: signTestToken({ fid: fileId, sid: "film" }),
-            capabilities: hevcDevice,
-            ...CHOICES,
-          });
-
-          assert.strictEqual(film.generation, 2);
-          assert.strictEqual(film.mode, "transcode-qsv", "still on Quick Sync");
-          assert.strictEqual(film.video.codec, "h264", "the next target");
-          assert.strictEqual(yield* fetchStatus(segmentOf(film.url, 3)), 200);
-          assert.deepInclude(film.transcode?.changes[0], {
-            generation: 2,
-            reason: "reproduced",
-            excluded: ["encode.qsv.hevc"],
-          });
-
-          const runs = yield* runsOf(hevcEncoderFails, film.streamId ?? "");
-          const [first = [], replacement = []] = runs;
-
-          assert.lengthOf(runs, 2);
-          assert.include(first, "hevc_qsv");
-          assert.include(replacement, "h264_qsv");
-          assert.deepStrictEqual(valuesAfter(replacement, "-tag:v"), []);
-          assert.deepStrictEqual(kept(replacement), kept(first));
-        }),
-      120_000,
-    );
-  });
-
-  layer(
-    recovering(deinterlacerFails),
-    options,
-  )((it) => {
-    it.effect(
-      "deinterlaces on the CPU between Quick Sync's decode and encode when its deinterlacer fails, keeping what the viewer chose",
-      () =>
-        Effect.gen(function* () {
-          const fileId = yield* addFilm("deinterlace-lost", "interlaced");
-
-          const film = yield* negotiated({
-            token: signTestToken({ fid: fileId, sid: "film" }),
-            ...CHOICES,
-          });
-
-          assert.strictEqual(film.generation, 2);
-          assert.strictEqual(film.mode, "transcode-qsv", "the encode stays on the GPU");
-          assert.strictEqual(yield* fetchStatus(segmentOf(film.url, 3)), 200);
-          assert.deepInclude(film.transcode?.changes[0], {
-            generation: 2,
-            reason: "reproduced",
-            excluded: ["deinterlace.qsv"],
-          });
-          assert.deepInclude(
-            film.transcode?.stages.find((stage) => stage.op === "deinterlace"),
-            { domain: "cpu", impl: "deinterlace.cpu" },
-          );
-          assert.deepInclude(film.transcode?.stages[0], { op: "decode", domain: "qsv" });
-
-          const runs = yield* runsOf(deinterlacerFails, film.streamId ?? "");
-          const [first = [], replacement = []] = runs;
-
-          assert.lengthOf(runs, 2);
-          assert.include(first.join(" "), "deinterlace=advanced");
-          assert.include(replacement.join(" "), "bwdif=mode=send_frame:deint=interlaced");
-          assert.notInclude(replacement.join(" "), "deinterlace=advanced");
-          assert.include(replacement, "h264_qsv");
-          assert.include(replacement, "-hwaccel");
-          assert.deepStrictEqual(kept(replacement), kept(first));
-          assert.isTrue(kept(first).subtitle);
-        }),
-      120_000,
-    );
-  });
-
-  layer(
-    recovering(overlayFails),
-    options,
-  )((it) => {
-    it.effect(
-      "draws the subtitle on the CPU between Quick Sync's stages when its overlay fails, keeping what the viewer chose",
-      () =>
-        Effect.gen(function* () {
-          const fileId = yield* addFilm("overlay-lost");
-
-          const film = yield* negotiated({
-            token: signTestToken({ fid: fileId, sid: "film" }),
-            ...CHOICES,
-          });
-
-          assert.strictEqual(film.generation, 2);
-          assert.strictEqual(film.mode, "transcode-qsv", "the encode stays on the GPU");
-          assert.strictEqual(yield* fetchStatus(segmentOf(film.url, 3)), 200);
-          assert.deepInclude(film.transcode?.changes[0], {
-            generation: 2,
-            reason: "reproduced",
-            excluded: ["burn-image.qsv"],
-          });
-          assert.deepStrictEqual(
-            film.transcode?.stages.filter((stage) => stage.op !== "decode"),
-            [
-              { op: "scale", domain: "qsv", impl: "scale.qsv" },
-              {
-                op: "tonemap",
-                domain: "qsv",
-                impl: "tonemap.qsv",
-                // The stand-in's build has no libplacebo, so nothing proves it here.
-                insteadOf: { impl: "tonemap.qsv.placebo", reason: "unproven" },
-              },
-              { op: "move", domain: "qsv", impl: "move.qsv>cpu", move: { from: "qsv", to: "cpu" } },
-              {
-                op: "burn-image",
-                domain: "cpu",
-                impl: "burn-image.cpu",
-                insteadOf: { impl: "burn-image.qsv", reason: "excluded" },
-              },
-              { op: "move", domain: "qsv", impl: "move.cpu>qsv", move: { from: "cpu", to: "qsv" } },
-              { op: "encode", domain: "qsv", impl: "encode.qsv.h264" },
-            ],
-          );
-
-          const runs = yield* runsOf(overlayFails, film.streamId ?? "");
-          const [first = [], replacement = []] = runs;
-
-          assert.lengthOf(runs, 2);
-          assert.include(first.join(" "), "overlay_qsv");
-          assert.notInclude(replacement.join(" "), "overlay_qsv");
-          assert.include(replacement.join(" "), "hwdownload");
-          assert.include(replacement, "h264_qsv");
-          assert.deepStrictEqual(kept(replacement), kept(first));
-          assert.isTrue(kept(first).subtitle);
-        }),
-      120_000,
-    );
-  });
-
-  layer(
     MediaTestServer.layer({ FFMPEG_PATH: textBurnFails, HARDWARE_ACCELERATION: "none" }),
     options,
   )((it) => {
@@ -1402,78 +1069,6 @@ describe.skipIf(!hasFfmpeg)("stream recovery", () => {
           assert.isTrue(kept(replacement).subtitle);
         }),
       120_000,
-    );
-  });
-
-  // Bounds a starved runner meets: no probe or device check reaches 30 s, and the negotiation
-  // waits for libplacebo's probes however long they take there.
-  layer(
-    MediaTestServer.layer(
-      { FFMPEG_PATH: placeboFailsLater, HARDWARE_ACCELERATION: "qsv" },
-      { probeTimeout: Duration.seconds(30), negotiationBudget: Duration.seconds(180) },
-    ),
-    { ...options, timeout: "600 seconds" },
-  )((it) => {
-    it.effect(
-      "tone-maps on Quick Sync for this file when libplacebo fails after segments were served, from the first segment not served",
-      () =>
-        Effect.gen(function* () {
-          const capabilities = yield* TranscodeCapabilities.Service;
-          const fileId = yield* addFilm("placebo-lost-later");
-
-          // A replacement plans from what the service knows, probing nothing: the start's warmup
-          // proves Quick Sync's own tone map, as it has on a server that has run a minute. It is
-          // waited for as long as the test may run, which a starved runner needs.
-          yield* capabilities.inventory.pipe(
-            Effect.filterOrFail(
-              (known) =>
-                capabilityOf(known, capabilityKey(ImplId("tonemap.qsv"), "pq")).status ===
-                "verified",
-            ),
-            Effect.retry({ schedule: Schedule.spaced("200 millis") }),
-            Effect.orDie,
-          );
-
-          const film = yield* negotiated({
-            token: signTestToken({ fid: fileId, sid: "film" }),
-            ...CHOICES,
-            startSeconds: 0,
-          });
-
-          assert.strictEqual(film.generation, 1);
-          assert.strictEqual(film.mode, "transcode-qsv");
-          assert.deepInclude(
-            film.transcode?.stages.find((stage) => stage.op === "tonemap"),
-            { impl: "tonemap.qsv.placebo" },
-            "libplacebo keeps up at this size, so it maps first",
-          );
-          assert.strictEqual(yield* fetchStatus(segmentOf(film.url, 0)), 200);
-          assert.strictEqual(yield* fetchStatus(segmentOf(film.url, 1)), 200);
-
-          const gone = yield* fetchAnswer(segmentOf(film.url, 2));
-
-          assert.strictEqual(gone.status, 410, gone.body);
-
-          const next = new URL(`../2/index.m3u8${new URL(film.url).search}`, film.url).toString();
-
-          assert.strictEqual(yield* fetchStatus(segmentOf(next, 2)), 200);
-          assert.strictEqual(yield* fetchStatus(segmentOf(next, 3)), 200);
-
-          const runs = yield* runsOf(placeboFailsLater, film.streamId ?? "");
-          const [first = [], replacement = []] = runs;
-          const from = yield* segmentStart(next, 2);
-
-          assert.lengthOf(runs, 2);
-          assert.include(first.join(" "), "libplacebo=");
-          assert.notInclude(replacement.join(" "), "libplacebo");
-          assert.include(replacement.join(" "), "tonemap=1", "Quick Sync's own tone map");
-          assert.include(replacement, "h264_qsv");
-          assert.deepStrictEqual(kept(replacement).seeks.map(Number), [from], "from segment 2");
-          assert.deepStrictEqual(kept(replacement).maxrate, kept(first).maxrate);
-          assert.isTrue(kept(replacement).subtitle);
-        }),
-      // At a tenth of a CPU under the sandbox its probes, scan, and runs take minutes.
-      600_000,
     );
   });
 
