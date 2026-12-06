@@ -104,7 +104,6 @@ const CODECS = new Map<string, ReadonlyArray<string>>([
   ["flac", ["-c:a", "flac"]],
   ["mp3", ["-c:a", "libmp3lame", "-b:a", "128k"]],
   ["m4a", ["-c:a", "aac", "-b:a", "128k"]],
-  ["opus", ["-c:a", "libopus", "-b:a", "96k"]],
   ["wav", ["-c:a", "pcm_s16le"]],
 ]);
 
