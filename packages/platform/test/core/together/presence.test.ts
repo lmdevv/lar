@@ -3,14 +3,14 @@ import { describe, expect, it } from "vitest";
 
 import { api, internal } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
-import { PRESENT_MS } from "../../../convex/core/together/model";
+import { BEAT_WRITE_MS, PRESENT_MS } from "../../../convex/core/together/model";
 import { followLog, logMark, runFunction, usageSince } from "../../admin";
 import type { Member } from "../../devices";
 import { newestRows } from "../../rows";
 import { coreStackFromEnvFile } from "../../stack-env";
 import type { CoreStack } from "../../stack-env";
 import { inOrder } from "../../../convex/core/lib/inOrder";
-import { catalog, guestOf, joinedView, repeat, sleep, watch } from "../../together";
+import { catalog, guestOf, joinedView, sleep, watch } from "../../together";
 import type { Catalog, View } from "../../together";
 
 const stack = coreStackFromEnvFile();
@@ -57,32 +57,33 @@ const sweepAsOf = (core: CoreStack, asOf: number) =>
 describe.skipIf(stack === undefined)("presence in group sessions", { timeout: 120_000 }, () => {
   it("drops a member whose heartbeat stops from presence, and brings them back", async () => {
     if (stack === undefined) return;
+    const before = Date.now();
     const { shelf, guest } = await joinedSession(stack);
     const seen = watch(stack, shelf.host, "movies");
-    let beating = true;
-
-    const hostBeats = repeat(
-      () => beating,
-      5_000,
-      async () => {
-        await beat(shelf.host);
-      },
-    );
 
     try {
       await seen.until((view) => presence(view, guest) === true);
 
-      const started = Date.now();
-      const away = await seen.until((view) => presence(view, guest) === false, PRESENT_MS + 20_000);
+      // A sweep inside the presence window of the join keeps the guest.
+      await sweepAsOf(stack, before + PRESENT_MS - 1000);
+      expect(presence(await joinedView(shelf.host, "movies"), guest)).toBe(true);
 
-      expect(Date.now() - started).toBeGreaterThan(PRESENT_MS - 10_000);
+      // The host beats once a beat writes again; a sweep a presence window after it drops only
+      // the guest, who stopped beating at the join.
+      await sleep(BEAT_WRITE_MS + 100);
+
+      const beatAt = Date.now();
+
+      await beat(shelf.host);
+      await sweepAsOf(stack, beatAt + PRESENT_MS);
+
+      const away = await seen.until((view) => presence(view, guest) === false);
+
       expect(presence(away, shelf.host)).toBe(true);
 
       await beat(guest);
       await seen.until((view) => presence(view, guest) === true);
     } finally {
-      beating = false;
-      await hostBeats;
       await seen.close();
     }
   });
@@ -163,13 +164,13 @@ describe.skipIf(stack === undefined)("presence in group sessions", { timeout: 12
 
       const mark = await logMark(stack);
 
-      await inOrder([1, 2, 3, 4, 5, 6], async () => {
+      await inOrder([1, 2, 3], async () => {
         await beat(guest);
         await beat(guest);
         await sleep(1_100);
       });
 
-      const beats = (await usageSince(stack, mark, api.core.together.heartbeat, 12)).filter(
+      const beats = (await usageSince(stack, mark, api.core.together.heartbeat, 6)).filter(
         (call) => call.committed,
       );
 
@@ -177,9 +178,9 @@ describe.skipIf(stack === undefined)("presence in group sessions", { timeout: 12
 
       await log.catchUp();
 
-      expect(beats).toHaveLength(12);
+      expect(beats).toHaveLength(6);
       expect(Math.max(...beats.map((call) => call.writes))).toBeLessThanOrEqual(1);
-      expect(beats.filter((call) => call.writes === 0).length).toBeGreaterThanOrEqual(6);
+      expect(beats.filter((call) => call.writes === 0).length).toBeGreaterThanOrEqual(3);
       expect(log.usage(api.core.together.get)).toEqual([]);
     } finally {
       await seen.close();

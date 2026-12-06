@@ -15,7 +15,8 @@ const KIDS = 2;
 
 const CODES = 10;
 
-const CALLS = 200;
+/** Uncached calls: every call reads the same, so a few show the most one reads. */
+const CALLS = 20;
 
 const median = (values: ReadonlyArray<number>): number =>
   values.toSorted((left, right) => left - right)[Math.floor(values.length / 2)] ?? Number.NaN;

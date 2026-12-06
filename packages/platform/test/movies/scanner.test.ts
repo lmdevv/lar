@@ -1,4 +1,5 @@
 import { join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 
 import { Schema } from "effect";
 import { describe, expect, it } from "vitest";
@@ -7,7 +8,6 @@ import { api, internal } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
 import { DOCUMENT_BYTES } from "../../convex/movies/fit";
 import { runFunction } from "../admin";
-import { eventually } from "../core/jobs/driver";
 import { member } from "../devices";
 import { runServer } from "../service";
 import { coreStackFromEnvFile } from "../stack-env";
@@ -339,7 +339,7 @@ describe.skipIf(stack === undefined)("movies scanner callbacks", { timeout: 180_
     await finishJob(stack, lease);
   });
 
-  it("write nothing for a canceled scan or for a lease the cron released", async () => {
+  it("write nothing for a canceled scan or for a lapsed lease once released", async () => {
     if (stack === undefined) return;
     const admin = await member(stack, "scanner-stale", "admin");
     const first = await moviesLibrary(admin, "Canceled");
@@ -360,17 +360,19 @@ describe.skipIf(stack === undefined)("movies scanner callbacks", { timeout: 180_
     const second = await moviesLibrary(admin, "Lapsed");
     const short = await claimJob(stack, "movies.scan", second.scanJobId, 5000);
 
-    await eventually(
-      "the cron to release the lapsed lease",
-      async () => {
-        const job = await admin.signedIn.client.query(api.core.libraries.get, {
-          libraryId: second.libraryId,
-        });
-
-        return job.scan?.status === "queued" ? true : null;
-      },
-      60_000,
+    // Releases the lapsed lease as the cron would.
+    await sleep(5500);
+    await runFunction(
+      stack,
+      internal.core.jobs.leases.releaseExpired,
+      {},
+      Schema.Struct({ released: Schema.Finite, more: Schema.Boolean }),
     );
+
+    expect(
+      (await admin.signedIn.client.query(api.core.libraries.get, { libraryId: second.libraryId }))
+        .scan?.status,
+    ).toBe("queued");
 
     expect(
       await runServer(

@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { api } from "../../../convex/_generated/api";
 import { inOrder } from "../../../convex/core/lib/inOrder";
 import { logMark, usageSince } from "../../admin";
-import { seedLibraries, sessionOf, share } from "../../probe";
+import { importGrants, seedLibraries, sessionOf } from "../../probe";
 import { createPerson, signInAs, unique } from "../../sign-in";
 import { coreStackFromEnvFile } from "../../stack-env";
 
@@ -11,7 +11,8 @@ const stack = coreStackFromEnvFile();
 
 const GRANTS = 1000;
 
-const CALLS = 200;
+/** Calls of one page, each its own: every call reads the same, so a few show the most one reads. */
+const CALLS = 20;
 
 const PAGE = 50;
 
@@ -53,12 +54,8 @@ describe.skipIf(stack === undefined)("the library list", { timeout: 600_000 }, (
       userId: viewer.userId,
     });
 
-    await inOrder(libraries.slice(0, 60), async (libraryId) =>
-      share(manager, libraryId, { kind: "user", userId: viewer.userId }, "view"),
-    );
-    await inOrder(libraries.slice(40, 100), async (libraryId) =>
-      share(manager, libraryId, { kind: "group", groupId }, "edit"),
-    );
+    importGrants("view", [viewer.userId], libraries.slice(0, 60));
+    importGrants("edit", [groupId], libraries.slice(40, 100));
 
     const mark = await logMark(stack);
 

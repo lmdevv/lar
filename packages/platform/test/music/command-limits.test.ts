@@ -97,7 +97,6 @@ const makeWideReach = async (core: CoreStack): Promise<WideReach> => {
 
   await shareThroughEveryGroup(
     admin,
-    manager,
     viewer,
     libraries.map((library) => library.libraryId),
   );
@@ -294,7 +293,7 @@ describe.skipIf(stack === undefined)("music command limits", { timeout: 300_000 
       Array.from({ length: 60 }, (_, n) => onAlbum(`Groups ${n % 6}`, `Grouped ${n}`)),
     );
 
-    await shareThroughEveryGroup(admin, shelf.manager, viewer, [shelf.library.libraryId]);
+    await shareThroughEveryGroup(admin, viewer, [shelf.library.libraryId]);
 
     const mark = await logMark(stack);
 

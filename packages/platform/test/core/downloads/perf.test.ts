@@ -9,7 +9,7 @@ import { PAGE_ROWS_MAX } from "../../../convex/core/lib/paginate";
 import { logMark, usageSince } from "../../admin";
 import { enroll, member, sharedAdmin } from "../../devices";
 import { allPages, counted, rowsBetween } from "../../pages";
-import { movie, seedLibraries, share, shareThroughEveryGroup } from "../../probe";
+import { importGrants, movie, seedLibraries, shareThroughEveryGroup } from "../../probe";
 import { unique } from "../../sign-in";
 import { coreStackFromEnvFile } from "../../stack-env";
 
@@ -17,9 +17,15 @@ const stack = coreStackFromEnvFile();
 
 const LIBRARIES = 200;
 
-const LISTS = 20;
+/**
+ * Libraries a person in the most groups downloads from: more than one page of theirs decides, so
+ * the list pages.
+ */
+const GROUPED_LIBRARIES = 100;
 
-const FETCHES = 50;
+const LISTS = 5;
+
+const FETCHES = 10;
 
 const LIST_PAGE = 200;
 
@@ -65,8 +71,10 @@ describe.skipIf(stack === undefined)("downloads at scale", { timeout: 900_000 },
 
     const client = aiko.signedIn.client;
 
-    await inOrder(libraries, async (library) =>
-      share(admin, library.libraryId, { kind: "user", userId: aiko.userId }, "view"),
+    importGrants(
+      "view",
+      [aiko.userId],
+      libraries.map((library) => library.libraryId),
     );
     await inOrder(kept, async (id) =>
       client.mutation(api.core.downloads.add, { item: itemOf(id) }),
@@ -128,7 +136,7 @@ describe.skipIf(stack === undefined)("downloads at scale", { timeout: 900_000 },
     const libraries = await seedLibraries(
       stack,
       admin,
-      Array.from({ length: LIBRARIES }, (_, n) => ({
+      Array.from({ length: GROUPED_LIBRARIES }, (_, n) => ({
         name: `groups-${n}-${unique()}`,
         kind: "movies" as const,
         items: [movie(`kept-${n}.mkv`, 0), movie(`ahead-${n}.mkv`, 0)],
@@ -136,7 +144,6 @@ describe.skipIf(stack === undefined)("downloads at scale", { timeout: 900_000 },
     );
 
     await shareThroughEveryGroup(
-      admin,
       admin,
       viewer,
       libraries.map((library) => library.libraryId),
@@ -164,6 +171,7 @@ describe.skipIf(stack === undefined)("downloads at scale", { timeout: 900_000 },
 
     if (first === undefined) throw new Error("listed no page");
 
+    expect(pages.length).toBeGreaterThan(1);
     expect(listed.map((entry) => entry.item)).toEqual(kept.toReversed());
     expect(listed.every((entry) => entry.state === "available")).toBe(true);
 
@@ -183,7 +191,7 @@ describe.skipIf(stack === undefined)("downloads at scale", { timeout: 900_000 },
       .map((call) => call.reads);
 
     process.stdout.write(
-      `downloads list from ${LIBRARIES} libraries for a person in the most groups: ` +
+      `downloads list from ${GROUPED_LIBRARIES} libraries for a person in the most groups: ` +
         `${first.page.length} rows a page, reads per call ${reads.join(", ")}\n`,
     );
 

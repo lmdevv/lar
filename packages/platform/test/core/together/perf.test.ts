@@ -13,7 +13,8 @@ import { coreStackFromEnvFile } from "../../stack-env";
 
 const stack = coreStackFromEnvFile();
 
-const LIBRARIES = 240;
+/** More libraries than one page of the viewer's decides, so the queue pages. */
+const LIBRARIES = 100;
 
 type Entry = FunctionReturnType<typeof api.core.together.queue>["page"][number];
 
@@ -36,7 +37,6 @@ describe.skipIf(stack === undefined)("a group session's queue", { timeout: 600_0
 
     await shareThroughEveryGroup(
       admin,
-      host,
       viewer,
       libraries.map((library) => library.libraryId),
     );
@@ -71,6 +71,7 @@ describe.skipIf(stack === undefined)("a group session's queue", { timeout: 600_0
 
     if (firstPage === undefined) throw new Error("listed no page");
 
+    expect(pages.length).toBeGreaterThan(1);
     expect(listed.map((entry) => entry.entryId)).toEqual(queued);
     expect(listed.map((entry) => entry.item)).toEqual(items);
     expect(firstPage.page.length).toBeGreaterThan(0);

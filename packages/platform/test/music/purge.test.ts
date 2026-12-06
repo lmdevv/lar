@@ -123,7 +123,8 @@ describe.skipIf(stack === undefined)("music purge", { timeout: 240_000 }, () => 
 
     if (root === undefined) throw new Error("one folder");
 
-    const tracks = Array.from({ length: 40 }, (_, n) =>
+    // More tracks than two pages delete (`TRACKS_PAGE`, 292).
+    const tracks = Array.from({ length: 30 }, (_, n) =>
       tracksOf(root, `Artist ${n % 20}`, `Album ${n}`, 20, n % 4 === 0),
     ).flat();
 
@@ -134,10 +135,10 @@ describe.skipIf(stack === undefined)("music purge", { timeout: 240_000 }, () => 
 
     const ids = await idsOf(stack, libraryId, tracks);
 
-    expect(ids).toHaveLength(800);
+    expect(ids).toHaveLength(600);
     expect(await totalsOf(stack, libraryId)).toMatchObject({
-      tracks: 800,
-      albums: 40,
+      tracks: 600,
+      albums: 30,
       artists: 20,
     });
 

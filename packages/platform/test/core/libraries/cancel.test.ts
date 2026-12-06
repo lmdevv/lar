@@ -330,7 +330,8 @@ describe.skipIf(stack === undefined)("cancelling scans and imports", { timeout: 
     });
   });
 
-  it("cancel a scan only at the attempt the editor saw, after its lease lapsed and it was claimed again", async () => {
+  // This and the next each wait out a lease of their own, side by side.
+  it.concurrent("cancel a scan only at the attempt the editor saw, after its lease lapsed and it was claimed again", async () => {
     if (stack === undefined) return;
 
     const admin = await member(stack, "reclaim-admin", "admin");
@@ -360,7 +361,7 @@ describe.skipIf(stack === undefined)("cancelling scans and imports", { timeout: 
     await admin.signedIn.client.mutation(api.core.libraries.remove, { libraryId });
   });
 
-  it("cancel an import only at the attempt its owner saw, after its lease lapsed and it was claimed again", async () => {
+  it.concurrent("cancel an import only at the attempt its owner saw, after its lease lapsed and it was claimed again", async () => {
     if (stack === undefined) return;
 
     const owner = await member(stack, "reclaim-import-admin", "admin");

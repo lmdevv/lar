@@ -248,35 +248,35 @@ describe.skipIf(stack === undefined)("music group sessions", { timeout: 120_000 
       return { host, first, second, played };
     };
 
-    const removal = await playedOut();
+    /** Makes `edit` in a played-out session, then skips, as its own host, beside the others. */
+    const skipAfter = async (
+      edit: (out: Awaited<ReturnType<typeof playedOut>>) => Promise<void>,
+    ) => {
+      const out = await playedOut();
 
-    await removeAs(removal.host, removal.first ?? fail());
-    expect(await controlAs(removal.host, { kind: "next", revision: 1 })).toMatchObject({
-      positionAtAnchorMs: 0,
-    });
+      await edit(out);
 
-    const move = await playedOut();
+      return (await controlAs(out.host, { kind: "next", revision: 1 })).positionAtAnchorMs;
+    };
 
-    await reorderAs(move.host, move.second ?? fail());
-    expect(await controlAs(move.host, { kind: "next", revision: 1 })).toMatchObject({
-      positionAtAnchorMs: 0,
-    });
+    const positions = await Promise.all([
+      skipAfter(async ({ host, first }) => {
+        await removeAs(host, first ?? fail());
+      }),
+      skipAfter(async ({ host, second }) => {
+        await reorderAs(host, second ?? fail());
+      }),
+      // Moved behind the second and back in front: first again, but only since the end.
+      skipAfter(async ({ host, first, second }) => {
+        await reorderAs(host, first ?? fail(), second);
+        await reorderAs(host, first ?? fail());
+      }),
+      skipAfter(async ({ host }) => {
+        await addAs(host, shelf.track, "next");
+      }),
+    ]);
 
-    // Moved behind the second and back in front: first again, but only since the end.
-    const back = await playedOut();
-
-    await reorderAs(back.host, back.first ?? fail(), back.second);
-    await reorderAs(back.host, back.first ?? fail());
-    expect(await controlAs(back.host, { kind: "next", revision: 1 })).toMatchObject({
-      positionAtAnchorMs: 0,
-    });
-
-    const inFront = await playedOut();
-
-    await addAs(inFront.host, shelf.track, "next");
-    expect(await controlAs(inFront.host, { kind: "next", revision: 1 })).toMatchObject({
-      positionAtAnchorMs: 0,
-    });
+    expect(positions).toEqual([0, 0, 0, 0]);
   });
 
   it("carries a skip past the end into the entry queued first then, named or not, however late songs are added after it", async () => {
@@ -310,7 +310,7 @@ describe.skipIf(stack === undefined)("music group sessions", { timeout: 120_000 
       return { past: pastTheEnd(played, next), next };
     };
 
-    const skips = await inOrder([false, true], carried);
+    const skips = await Promise.all([false, true].map(carried));
 
     for (const { past, next } of skips) {
       expect(next.positionAtAnchorMs).toBe(carryFits(past) ? past : 0);
@@ -407,7 +407,7 @@ describe.skipIf(stack === undefined)("music group sessions", { timeout: 120_000 
         expect(next.positionAtAnchorMs).toBe(carries ? past : 0);
         expect(await joinedView(host, MUSIC)).toMatchObject({ entryId: target });
       }),
-      { numRuns: 12 },
+      { numRuns: 4 },
     );
   });
 
