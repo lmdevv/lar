@@ -1,7 +1,9 @@
 import { defineTable } from "convex/server";
+import type { TableDefinition } from "convex/server";
 import { v } from "convex/values";
 
 import { nullable } from "../movies/validators";
+import type { MusicTableName } from "./tables";
 import { artistCredit, creditOverride, localLyricSet, lrclibAnswer } from "./validators";
 
 /** How a queue repeats: not at all, the whole queue, or the current song. */
@@ -383,4 +385,4 @@ export const musicTables = {
     .index("by_queue_list", ["userId", "generation", "listOrder", "tie"])
     .index("by_queue_autoplay", ["userId", "generation", "autoplay", "order", "tie"])
     .index("by_track", ["trackId"]),
-};
+} satisfies Record<MusicTableName, TableDefinition>;

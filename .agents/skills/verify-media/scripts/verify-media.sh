@@ -12,6 +12,8 @@
 #   verify-media.sh cli [--side S] [--as PERSON] -- <lar args>
 #   verify-media.sh logs [--side S] [lines]
 #   verify-media.sh lyrics-probe [--side S]
+#   verify-media.sh formats-probe [--side S]
+#   verify-media.sh formats-check [--side S]
 #   verify-media.sh ios <up|doctor|describe|find|tap|type|swipe|wait|shot|record|appearance|orientation|open|matrix|timings|force-error|offline|sign-in|down> [--side S] ...
 #   verify-media.sh evidence <add|list|clear|publish> ...
 #   verify-media.sh status
@@ -599,6 +601,33 @@ cmd_lyrics_probe() {
     printf "%s\n" "A plain first line" "A plain second line" > "$album/02 Plain Probe.txt"
     chmod -R a+rX "$1"' lyrics-probe "$dir" || die "could not make the lyrics folder in $(container)"
   echo "$dir"
+}
+
+# Writes the Formats album into the side's fixtures folder and prints the folder as the side reads
+# it, to add as a Music library: one 30-second song by `Verify Media` for each audio format the music
+# scanner accepts, titled with its format, from the table in
+# apps/media/src/music/testing/audio-formats.ts that music's tests read too.
+cmd_formats_probe() {
+  take_side "$@"
+  [[ -n "$(read_state port)" ]] || die "no $side side in run $run; run \`up --side $side\`"
+  music_core || die "the $side side has no music"
+  local dir="$state/fixtures/formats"
+  rm -rf "$dir"
+  node "$root/apps/media/src/music/testing/audio-formats.ts" "$dir" || die "could not write the Formats album"
+  chmod -R a+rX "$dir"
+  echo /media/verify-fixtures/formats
+}
+
+# Plays each song of the Formats album once the side has scanned it as a Music library: reads the
+# song from the CLI's search and plays it in the music web app in a tab of its own
+# (formats-check.mjs). Prints a row per format, writes the rows and a Now Playing screenshot per
+# format to the side's music/formats evidence, and exits 1 when any row fails.
+cmd_formats_check() {
+  take_side "$@"
+  [[ -n "$(read_state port)" ]] || die "no $side side in run $run; run \`up --side $side\`"
+  music_core || die "the $side side has no music"
+  [[ -n "$(read_state music/people)" ]] || die "the check plays in a tab of page music, which up's setup signs in; run \`up\` without --no-setup"
+  node "$scripts/formats-check.mjs" --helper "$scripts/verify-media.sh" --side "$side" --out "$evidence/music/formats"
 }
 
 # ---------------------------------------------------------------------------------------- hardware
@@ -1681,6 +1710,8 @@ main() {
     cli) cmd_cli "$@" ;;
     logs) cmd_logs "$@" ;;
     lyrics-probe) cmd_lyrics_probe "$@" ;;
+    formats-probe) cmd_formats_probe "$@" ;;
+    formats-check) cmd_formats_check "$@" ;;
     upgrade) cmd_upgrade "$@" ;;
     hardware) cmd_hardware "$@" ;;
     hardware-matrix) cmd_hardware_matrix "$@" ;;
@@ -1690,7 +1721,7 @@ main() {
     evidence) cmd_evidence "$@" ;;
     status) cmd_status ;;
     down) cmd_down "$@" ;;
-    *) sed -n '2,22p' "$0" >&2; exit 2 ;;
+    *) sed -n '2,24p' "$0" >&2; exit 2 ;;
   esac
 }
 # Tests source the script to call its functions; run as a command, it runs main.

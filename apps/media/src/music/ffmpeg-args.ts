@@ -116,6 +116,15 @@ const teeOutputs = (destination: string): ReadonlyArray<string> => [
 const COUNT_OUTPUT = ["-c:a", "pcm_s32le", "-f", "framecrc", "-"];
 
 /**
+ * A filter that stamps each decoded frame with the number of samples before it, so a fragmented
+ * stream's timeline holds exactly the samples it carries. Without it ffmpeg keeps the source's
+ * own timestamps, and coarse ones (ASF stores milliseconds) step past the samples: the muxer
+ * stretches the frames over the gaps, and the timeline outgrows the audio. `round` stops the
+ * floating-point division from landing a sample short.
+ */
+const SAMPLE_TIMESTAMPS = "asetpts=round(N/SR/TB)";
+
+/**
  * ffmpeg arguments for a fragmented MP4 profile. The run writes the file at `destination` and,
  * as it goes, the same stream without its index to file descriptor 3 (see `teeOutputs`). It
  * also prints a `framecrc` listing of the decoded source (after the same resampling) to standard
@@ -144,8 +153,7 @@ export const fragmentedArgs = (
       ...input,
       "-map",
       "0:a:0",
-      "-c:a",
-      sourceCodec === "flac" ? "copy" : "flac",
+      ...(sourceCodec === "flac" ? ["-c:a", "copy"] : ["-af", SAMPLE_TIMESTAMPS, "-c:a", "flac"]),
       "-map_metadata",
       "0",
       ...teeOutputs(destination),
@@ -158,7 +166,8 @@ export const fragmentedArgs = (
   return [
     ...input,
     "-filter_complex",
-    `[0:a:0]aresample=${aacRate},aformat=channel_layouts=stereo,asplit=2[count][encode];` +
+    `[0:a:0]${SAMPLE_TIMESTAMPS},aresample=${aacRate},aformat=channel_layouts=stereo,` +
+      `asplit=2[count][encode];` +
       `[encode]apad=pad_len=${AAC_TAIL_PADDING}[padded]`,
     "-map",
     "[padded]",
@@ -225,7 +234,7 @@ export const offsetArgs = (
     source,
   ];
 
-  const trim = `[0:a:0]atrim=start=${ffmpegSeconds(preroll)},asetpts=PTS-STARTPTS`;
+  const trim = `[0:a:0]atrim=start=${ffmpegSeconds(preroll)},${SAMPLE_TIMESTAMPS}`;
 
   const fragmented = [
     "-f",

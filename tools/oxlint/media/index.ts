@@ -2,6 +2,7 @@ import { eslintCompatPlugin } from "@oxlint/plugins";
 
 import { moviesWriterRule } from "./rules/movies-writer.ts";
 import { musicWriterRule } from "./rules/music-writer.ts";
+import { noPrivilegedFsRule } from "./rules/no-privileged-fs.ts";
 
 /** This repo's own Oxlint rules. */
 const mediaPlugin = eslintCompatPlugin({
@@ -9,6 +10,7 @@ const mediaPlugin = eslintCompatPlugin({
   rules: {
     "movies-writer": moviesWriterRule,
     "music-writer": musicWriterRule,
+    "no-privileged-fs": noPrivilegedFsRule,
   },
 });
 

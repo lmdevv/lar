@@ -25,7 +25,7 @@ class TagReadError extends Schema.TaggedError<TagReadError, { readonly brand: un
  * file whose lyrics an older lyrics reader read (`LYRICS_READER_VERSION`). Version 1 reads
  * separate artist values, which the core credits one by one (ADR 0024, "Artist credits").
  */
-export const TAGS_READER_VERSION = 1;
+export const TAGS_READER_VERSION = 2;
 
 /** What one file says about itself. Absent tags are `undefined`. */
 interface TrackTags {
@@ -122,9 +122,10 @@ const marksExplicit = (tag: ITag): boolean => {
 export const isExplicit = (metadata: Pick<IAudioMetadata, "native">): boolean =>
   Object.values(metadata.native).some((tags) => tags.some(marksExplicit));
 
-const parseTags = (path: string, options: { readonly covers: boolean }) =>
+/** music-metadata's `duration` reads the whole file when its headers leave the length out. */
+const parseTags = (path: string, read: "track" | "lyrics") =>
   Effect.tryPromise({
-    try: () => parseFile(path, { duration: false, skipCovers: !options.covers }),
+    try: () => parseFile(path, { duration: read === "track", skipCovers: read === "lyrics" }),
     catch: (cause) => new TagReadError({ path, cause }),
   });
 
@@ -133,7 +134,7 @@ const parseTags = (path: string, options: { readonly covers: boolean }) =>
  * explicit advisory from the file at `path`.
  */
 export const readTrackTags = Effect.fn("TagReader.read")(function* (path: string) {
-  const metadata = yield* parseTags(path, { covers: true });
+  const metadata = yield* parseTags(path, "track");
   const { common, format } = metadata;
 
   if (format.codec === undefined) {
@@ -173,5 +174,5 @@ export const readTrackTags = Effect.fn("TagReader.read")(function* (path: string
  * whose audio and tags a scan already stored.
  */
 export const readTagLyrics = Effect.fn("TagReader.readLyrics")(function* (path: string) {
-  return embeddedLyrics(yield* parseTags(path, { covers: false }));
+  return embeddedLyrics(yield* parseTags(path, "lyrics"));
 });
