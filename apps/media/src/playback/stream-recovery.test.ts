@@ -1080,7 +1080,25 @@ describe.skipIf(!hasFfmpeg)("stream recovery", () => {
       "continues as H.264 on Quick Sync when only this file fails in the HEVC encoder, and plays the file there again",
       () =>
         Effect.gen(function* () {
+          const server = yield* MediaTestServer.Service;
           const fileId = yield* addFilm("hevc-file-only");
+
+          // A replacement plans only from what the service has proven, and its background probes
+          // reach Quick Sync's H.264 encoder on their own schedule: a viewer of the file in H.264,
+          // with the same choices, proves that encoder before the HEVC run fails.
+          const h264Token = signTestToken({ fid: fileId, sid: "h264" });
+          const h264 = yield* negotiated({ token: h264Token, ...CHOICES });
+
+          assert.strictEqual(h264.mode, "transcode-qsv");
+          assert.deepInclude(h264.transcode?.stages.at(-1), { op: "encode", domain: "qsv" });
+
+          const stopped = yield* HttpClient.execute(
+            HttpClientRequest.post(`${server.baseUrl}/api/playback/stop`).pipe(
+              HttpClientRequest.bodyJsonUnsafe({ token: h264Token, streamId: h264.streamId }),
+            ),
+          ).pipe(Effect.orDie);
+
+          assert.isBelow(stopped.status, 300);
 
           const film = yield* negotiated({
             token: signTestToken({ fid: fileId, sid: "film" }),
