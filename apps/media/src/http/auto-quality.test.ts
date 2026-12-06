@@ -1,5 +1,5 @@
 import { assert, describe, layer } from "@effect/vitest";
-import { Duration, Effect, Fiber, FileSystem, Path, Schema } from "effect";
+import { Duration, Effect, Fiber, FileSystem, Path, Schedule, Schema } from "effect";
 import { HttpClient, HttpClientRequest } from "effect/http";
 
 import { LibraryId } from "@lar-media/contracts/ids";
@@ -97,7 +97,10 @@ const negotiated = Effect.fn(function* (
   return yield* decodeNegotiation(body).pipe(Effect.orDie);
 });
 
-/** Stops `streamId`, a stream of `fileId` in playback session `sid`, freeing its encoder's slot. */
+/**
+ * Stops `streamId`, a stream of `fileId` in playback session `sid`, ending its encoder, which would
+ * otherwise run on beside the next test.
+ */
 const stopped = Effect.fn(function* (fileId: string, sid: string, streamId: string | undefined) {
   const server = yield* MediaTestServer.Service;
 
@@ -123,6 +126,21 @@ const fetchInOrder = Effect.fn(function* (playlistUrl: string, names: ReadonlyAr
     assert.strictEqual(response.status, 200, name);
     yield* response.arrayBuffer;
   }
+}, Effect.orDie);
+
+/**
+ * Waits until the encoder of `streamId` wrote fragment `index` of its first run. The film has a
+ * keyframe every two seconds, so each fragment of a copy is one segment.
+ */
+const fragmentWritten = Effect.fn(function* (streamId: string | undefined, index: number) {
+  const server = yield* MediaTestServer.Service;
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const fragment = path.join(server.transcodeDir, streamId ?? "", "1", `f${index}.m4s`);
+
+  yield* fs
+    .exists(fragment)
+    .pipe(Effect.repeat({ until: (present) => present, schedule: Schedule.spaced("10 millis") }));
 }, Effect.orDie);
 
 /** The film `addFilm` wrote, once per bitrate; the tests only read it. */
@@ -252,6 +270,7 @@ describe.skipIf(!hasFfmpeg)("Auto quality over HTTP", () => {
 
           assert.strictEqual(again.mode, "transcode-software");
           assert.strictEqual(again.connection?.limit, lowest.connection?.limit);
+          yield* stopped(fileId, "auto", again.streamId);
         }),
       60_000,
     );
@@ -285,6 +304,7 @@ describe.skipIf(!hasFfmpeg)("Auto quality over HTTP", () => {
 
           assert.isDefined(stalled.connection?.limit);
           assert.strictEqual(stalled.video.height, 240);
+          yield* stopped(fileId, "capped", stalled.streamId);
         }),
       60_000,
     );
@@ -302,7 +322,11 @@ describe.skipIf(!hasFfmpeg)("Auto quality over HTTP", () => {
 
           assert.strictEqual(first.mode, "remux");
 
-          // Each request is asked for while the one before it still waits on the held folder.
+          // The remux writes the three segments first, so the requests wait only on the held
+          // folder and never on the encoder, however busy the machine. Each request is asked for
+          // while the one before it still waits there.
+          yield* fragmentWritten(first.streamId, 2);
+
           const fetches = yield* Effect.forEach(["0.m4s", "1.m4s", "2.m4s"], (name) =>
             fetchInOrder(first.url, [name]).pipe(
               Effect.forkChild,
