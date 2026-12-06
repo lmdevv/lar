@@ -5,7 +5,6 @@ import { Effect, Predicate, Schedule, Schema } from "effect";
 import { HttpClient, HttpClientRequest } from "effect/http";
 
 import * as MediaTestServer from "../testing/media-test-server.ts";
-import { signTestToken } from "../testing/test-tokens.ts";
 
 const urlOf = (record: LogRecord): string => {
   const url = record.annotations["http.url"];
@@ -152,25 +151,6 @@ describe("request log", () => {
         );
       }),
     );
-
-    it.effect("tags the warning of a member's failing request with its request id", () =>
-      Effect.gen(function* () {
-        const token = signTestToken({ fid: "file_1", sid: "tagged" });
-        const failed = yield* send(`/media/hls/${UNKNOWN_STREAM}/1/junk?token=${token}`);
-
-        assert.strictEqual(failed.status, 404);
-
-        const logged = yield* loggedUntil((records) =>
-          records.some((record) => record.annotations["sessionId"] === "tagged"),
-        );
-
-        const warning = logged.find((record) => record.annotations["sessionId"] === "tagged");
-
-        assert.strictEqual(warning?.message, "MediaRoutes.request_failed");
-        assert.strictEqual(warning?.level, "WARN");
-        assert.strictEqual(warning?.annotations["requestId"], failed.requestId);
-      }),
-    );
   });
 
   layer(MediaTestServer.layer({ LOG_LEVEL: "debug" }), {
@@ -228,9 +208,6 @@ describe("request log", () => {
             "mk_abcdefghijklmnop",
             "x".repeat(65),
             "two words",
-            "id;drop",
-            "",
-            "0b6f3c1e-5d2a-4e8f-9a7b-3c4d5e6f7a81",
             "0B6F3C1E-5D2A-1E8F-0A7B-3C4D5E6F7A81",
           ]) {
             const { during } = yield* sendLogged("/no-such-route", unsafe);

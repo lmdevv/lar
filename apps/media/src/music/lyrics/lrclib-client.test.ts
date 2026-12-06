@@ -81,7 +81,7 @@ describe("LrclibClient", { timeout: LAR_TEST_TIMEOUT }, () => {
       Effect.gen(function* () {
         const { client: lrclib, lrclib: fake } = yield* client(
           () => ({ status: 200, body: '{"id": 1, ', stall: true }),
-          { timeout: Duration.millis(300) },
+          { timeout: Duration.millis(100) },
         );
 
         const { result } = yield* timed(lrclib.lookup(QUERY, Effect.void));

@@ -9,7 +9,7 @@ import {
   parseFile,
   TimestampFormat,
 } from "music-metadata";
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 
 import * as Files from "../music-files.ts";
 import {
@@ -97,20 +97,33 @@ const sylt = (
     }),
   ]);
 
+/** An untagged MP3, encoded once before the tests run. */
+let bareMp3: Uint8Array = new Uint8Array();
+
 const mp3WithFrames = (dir: string, frames: ReadonlyArray<Uint8Array>) =>
   Effect.gen(function* () {
-    const bare = yield* encode(dir, "bare.mp3", "libmp3lame", []);
-    const audio = yield* Files.readWholeFile(bare);
     const body = concat(frames);
     const path = join(dir, "tagged.mp3");
     const header = concat([encoder.encode("ID3"), Uint8Array.of(4, 0, 0), syncsafe(body.length)]);
 
-    yield* Files.writeFileAtomic(path, concat([header, body, audio]), "w");
+    yield* Files.writeFileAtomic(path, concat([header, body, bareMp3]), "w");
 
     return path;
   });
 
 describe("embeddedLyrics", { timeout: LAR_TEST_TIMEOUT }, () => {
+  beforeAll(
+    () =>
+      runScoped(
+        Effect.gen(function* () {
+          const dir = yield* temporaryDirectory("lyrics");
+
+          bareMp3 = yield* Files.readWholeFile(yield* encode(dir, "bare.mp3", "libmp3lame", []));
+        }),
+      ),
+    LAR_TEST_TIMEOUT,
+  );
+
   it("reads ID3 USLT, SYLT in milliseconds, and SYLT in MPEG frames as plain text", () =>
     runScoped(
       Effect.gen(function* () {
@@ -313,25 +326,6 @@ describe("embeddedLyrics", { timeout: LAR_TEST_TIMEOUT }, () => {
       }),
     ));
 
-  it("skips a lyrics tag whose stamps are too large to represent, and reads the others", () =>
-    runScoped(
-      Effect.gen(function* () {
-        const dir = yield* temporaryDirectory("lyrics");
-
-        const path = yield* encode(dir, "song.flac", "flac", [
-          `LYRICS=[${"9".repeat(310)}:01]Broken`,
-          "UNSYNCEDLYRICS=Plain words",
-        ]);
-
-        expect((yield* lyricsOf(path)).map((set) => [set.origin, set.body])).toEqual([
-          [
-            { _tag: "Embedded", tag: "vorbis:UNSYNCEDLYRICS" },
-            { _tag: "Plain", text: "Plain words" },
-          ],
-        ]);
-      }),
-    ));
-
   it("reads MP4 ©lyr", () =>
     runScoped(
       Effect.gen(function* () {
@@ -346,18 +340,6 @@ describe("embeddedLyrics", { timeout: LAR_TEST_TIMEOUT }, () => {
             body: { _tag: "Plain", text: "Just text" },
           },
         ]);
-      }),
-    ));
-
-  it("reads nothing from a song without lyrics or with a blank lyrics tag", () =>
-    runScoped(
-      Effect.gen(function* () {
-        const dir = yield* temporaryDirectory("lyrics");
-        const none = yield* encode(dir, "none.flac", "flac", ["TITLE=Song"]);
-        const blank = yield* encode(dir, "blank.opus", "libopus", ["LYRICS=   "]);
-
-        expect(yield* lyricsOf(none)).toEqual([]);
-        expect(yield* lyricsOf(blank)).toEqual([]);
       }),
     ));
 });

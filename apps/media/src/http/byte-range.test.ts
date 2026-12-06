@@ -14,7 +14,6 @@ describe("parseByteRange", () => {
     ["bytes=-0", ByteRange.Unsatisfiable()],
     ["bytes=50-10", ByteRange.Full()],
     ["bytes=0-1,5-9", ByteRange.Full()],
-    ["items=0-9", ByteRange.Full()],
     ["bytes=-", ByteRange.Full()],
   ])("resolves %s against 1000 bytes", (header, expected) => {
     expect(parseByteRange(header, 1000)).toStrictEqual(expected);

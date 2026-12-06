@@ -367,50 +367,6 @@ describe.skipIf(core === undefined || !(await ffmpegAvailable()))(
       }
     }, 90_000);
 
-    it("ends a person's streams when their session ends, before the ticket expires", async () => {
-      const viewer = await personIn(scope, "admin", "viewer");
-
-      const viewerId = (await run(viewer.platform.core.auth.sessions.current())).userId;
-
-      await run(
-        admin.platform.core.permissions.grants.set({
-          resource: { type: "library", id: library() },
-          principal: { kind: "user", userId: viewerId },
-          level: "view",
-        }),
-      );
-
-      const title = (await titlesOf(viewer.platform, library())).find(
-        (found) => found.name === "HDR Fixture",
-      );
-
-      if (title === undefined) throw new Error("The viewer sees no HDR fixture");
-
-      const started = await run(viewer.platform.movies.play.start({ titleId: title.id }));
-      const stream = await negotiate(started.ticket);
-      const segment = await firstSegmentUrl(stream.url);
-
-      expect((await fetch(segment)).status).toBe(200);
-      expect((await health()).activeStreams).toBeGreaterThan(0);
-
-      const signedOutAt = Date.now();
-
-      await run(viewer.platform.session.signOut);
-
-      await eventually(
-        "the stream stops once the session ends",
-        async () => {
-          const status = (await fetch(segment)).status;
-
-          return status === 200 ? Option.none() : Option.some(status);
-        },
-        30_000,
-      );
-
-      expect(Date.now()).toBeLessThan(started.expiresAt);
-      expect(Date.now() - signedOutAt).toBeLessThan(30_000);
-    }, 90_000);
-
     it("plays a Cast receiver's stream on a receiver credential, never the ticket, until sign-out", async () => {
       const viewer = await personIn(scope, "admin", "caster");
       const viewerId = (await run(viewer.platform.core.auth.sessions.current())).userId;

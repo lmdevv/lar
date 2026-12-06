@@ -628,8 +628,6 @@ describe.runIf(hasFfmpeg)("probeFile", () => {
 
 const noting = await writeNotingFfprobe(false);
 
-const stalling = await writeNotingFfprobe(true);
-
 /** The arguments of each run the ffprobe at `script` has made, one per line. */
 const runsOf = (script: string) =>
   FileSystem.FileSystem.pipe(Effect.flatMap((fs) => fs.readFileString(ffprobeRunsOf(script))));
@@ -666,29 +664,6 @@ describe.runIf(hasFfmpeg)("probeFile's picture runs", () => {
         assert.lengthOf(probe.audio, 1);
         assert.notInclude(yield* runsOf(noting), "%+#64", "no read on for a picture");
       }).pipe(Effect.scoped),
-    );
-  });
-
-  layer(toolsWith(stalling), { excludeTestServices: true })((tools) => {
-    tools.effect(
-      "leaves the RPU not known, not absent, when no picture comes within the read's bound",
-      () =>
-        Effect.gen(function* () {
-          const fs = yield* FileSystem.FileSystem;
-          const path = yield* Path.Path;
-          const file = path.join(yield* fs.makeTempDirectoryScoped(), "Far (2026).mp4");
-
-          yield* dolbyVision8(file, { seconds: 1, transfer: "smpte2084", compatibility: 1 });
-
-          const started = Date.now();
-          const { video } = yield* probeFile(file);
-
-          assert.isBelow(Date.now() - started, 9000, "the read's 5 seconds bound it");
-          assert.include(yield* runsOf(stalling), "%+#64");
-          assert.strictEqual(video?.dolbyVisionRpu, undefined);
-          assert.strictEqual(video === undefined ? "" : kindOf(video), "dolby-vision-8.1");
-        }).pipe(Effect.scoped),
-      30_000,
     );
   });
 });

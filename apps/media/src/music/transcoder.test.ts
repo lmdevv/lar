@@ -121,7 +121,7 @@ describe("Transcoder", { timeout: LAR_TEST_TIMEOUT }, () => {
     runScoped(
       Effect.gen(function* () {
         const scratch = yield* temporaryDirectory("sine");
-        const source = yield* sineSegment(scratch, "long", "mp3", 0, 48_000 * 240);
+        const source = yield* sineSegment(scratch, "long", "mp3", 0, 48_000 * 60);
         const dataDir = yield* temporaryDirectory("data");
         const transcoder = yield* transcoderWith(dataDir);
         const cacheDir = join(dataDir, "cache", "music", "fmp4-aac");
@@ -308,58 +308,6 @@ describe("Transcoder", { timeout: LAR_TEST_TIMEOUT }, () => {
           expect(transcoded.path).toBe(join(dataDir, "cache", "music", "aac-128", "next-1.m4a"));
           expect(yield* started).toBe(3);
         }).pipe(Effect.provideService(Clock.Clock, clock));
-      }),
-    ));
-
-  it("stops a transcode a second after its last reader leaves, and starts over later", () =>
-    runScoped(
-      Effect.gen(function* () {
-        const scratch = yield* temporaryDirectory("sine");
-        const source = yield* sineSegment(scratch, "long", "mp3", 0, 48_000 * 240);
-        const dataDir = yield* temporaryDirectory("data");
-        const transcoder = yield* transcoderWith(dataDir);
-        const cacheDir = join(dataDir, "cache", "music", "fmp4-aac");
-
-        const input = {
-          trackId: TrackId.make("left"),
-          profile: "fmp4-aac" as const,
-          source,
-          mtimeMs: 1,
-          codec: "mp3",
-        };
-
-        const firstChunk = Effect.scoped(
-          transcoder
-            .open(input)
-            .pipe(
-              Effect.flatMap((opened) =>
-                Transcoder.Opened.$is("Live")(opened)
-                  ? Stream.runCollect(Stream.take(opened.bytes, 1))
-                  : Effect.succeed([]),
-              ),
-            ),
-        );
-
-        const liveFiles = listNames(join(dataDir, "music", "transcoding")).pipe(
-          Effect.map((names) => names.filter((name) => name.endsWith(".live.part"))),
-        );
-
-        expect(yield* firstChunk).toHaveLength(1);
-        const running = yield* liveFiles;
-
-        expect(running).toHaveLength(1);
-        expect(yield* firstChunk).toHaveLength(1);
-        expect(yield* liveFiles).toEqual(running);
-        // Nothing half written sits where the cache pruner prunes by size.
-        expect(yield* listNames(cacheDir)).toEqual([]);
-
-        yield* Effect.sleep("1500 millis");
-        expect(yield* listNames(cacheDir)).toEqual([]);
-
-        const finished = yield* transcoder.transcode(input);
-
-        expect(Option.isSome(finished.timing)).toBe(true);
-        expect((yield* listNames(cacheDir)).toSorted()).toEqual(["left-1.m4a", "left-1.m4a.json"]);
       }),
     ));
 

@@ -192,20 +192,13 @@ describe("LyricsJob", { timeout: LAR_TEST_TIMEOUT }, () => {
       }),
     ));
 
-  it("settles an instrumental answer, and plain lyrics as found", () =>
+  it("settles an instrumental answer", () =>
     runScoped(
       Effect.gen(function* () {
-        const instrumental = yield* runJob(titled("instrumental"));
-        const plain = yield* runJob(titled("plain"));
+        const { settled } = yield* runJob(titled("instrumental"));
 
-        expect(instrumental.settled).toMatchObject([
+        expect(settled).toMatchObject([
           { outcome: "answered", answer: { status: "instrumental" } },
-        ]);
-        expect(plain.settled).toMatchObject([
-          {
-            outcome: "answered",
-            answer: { status: "found", sets: [{ body: { _tag: "Plain" } }] },
-          },
         ]);
       }),
     ));

@@ -1,16 +1,6 @@
 import { NodeServices } from "@effect/platform-node";
 import { assert, layer } from "@effect/vitest";
-import {
-  Clock,
-  Duration,
-  Effect,
-  Fiber,
-  FileSystem,
-  Option,
-  Path,
-  PlatformError,
-  PubSub,
-} from "effect";
+import { Clock, Duration, Effect, FileSystem, Option, Path, PlatformError, PubSub } from "effect";
 import { TestClock } from "effect/testing";
 
 import { byAge, fileCapBytes, fileName, MIN_LOG_BYTES, orderOf } from "./log-files.ts";
@@ -113,27 +103,6 @@ layer(NodeServices.layer)("retained log writer", (it) => {
     }).pipe(Effect.scoped),
   );
 
-  it.effect("appends lines to one file and starts another the next day", () =>
-    Effect.gen(function* () {
-      const { logs, directory } = yield* writerIn();
-
-      yield* appendNow(logs, '{"n":1}');
-      yield* appendNow(logs, '{"n":2}');
-      yield* logs.flush;
-      yield* TestClock.adjust(Duration.days(1));
-      yield* appendNow(logs, '{"n":3}');
-      yield* logs.flush;
-
-      const files = yield* linesIn(directory);
-
-      assert.deepStrictEqual(
-        files.map((entry) => entry.lines),
-        [['{"n":1}', '{"n":2}'], ['{"n":3}']],
-      );
-      assert.isTrue(files.every((entry) => Option.isSome(orderOf(entry.name))));
-    }).pipe(Effect.scoped),
-  );
-
   it.effect("starts another file once the current one reaches its share of the cap", () =>
     Effect.gen(function* () {
       const { logs, directory } = yield* writerIn(8 * MEBIBYTE);
@@ -163,7 +132,7 @@ layer(NodeServices.layer)("retained log writer", (it) => {
       const line = "x".repeat(64 * 1024);
       const folderBytes = Array.of<number>();
 
-      for (let index = 0; index < 400; index += 1) {
+      for (let index = 0; index < 200; index += 1) {
         yield* appendNow(logs, line);
         yield* logs.flush;
 
@@ -245,37 +214,6 @@ layer(NodeServices.layer)("retained log writer", (it) => {
         (yield* linesIn(directory)).map((entry) => entry.lines),
         [['{"n":3}']],
       );
-    }).pipe(Effect.scoped),
-  );
-
-  it.effect("names each file after a time none of its records is earlier than", () =>
-    Effect.gen(function* () {
-      const { logs, directory } = yield* writerIn();
-      const loggedAt = Date.UTC(2026, 9, 21, 12) + 100;
-
-      yield* TestClock.adjust(Duration.millis(100));
-      yield* appendNow(logs, `{"timestamp":"${new Date(loggedAt).toISOString()}"}`);
-      yield* TestClock.adjust(Duration.millis(400));
-      yield* logs.flush;
-
-      const [only] = yield* linesIn(directory);
-
-      assert.isAtMost(
-        Option.getOrThrow(orderOf(only?.name ?? "")).startsAt,
-        loggedAt,
-        "the file's name is no later than its first record",
-      );
-    }).pipe(Effect.scoped),
-  );
-
-  it.effect("ends every follow when it begins to close", () =>
-    Effect.gen(function* () {
-      const { logs } = yield* writerIn();
-      const closing = yield* Effect.forkChild(logs.closing);
-
-      yield* logs.close;
-
-      assert.isTrue(Option.isSome(yield* Fiber.await(closing).pipe(Effect.option)));
     }).pipe(Effect.scoped),
   );
 

@@ -131,7 +131,7 @@ export const resolveImportUsers = (
   });
 
 /** The report of `plan` as the core shows it, each source user with their core user. */
-export const coreReportOf = (
+const coreReportOf = (
   plan: MigrationPlan<UserId>,
   context: Parameters<typeof reportBody<UserId>>[1],
 ): ImportReport => ({

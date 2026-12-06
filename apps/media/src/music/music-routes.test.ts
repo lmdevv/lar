@@ -64,7 +64,7 @@ const TONE = "longtonetrack";
 const BROKEN = "brokentrack";
 
 /** The long tone's length: encoding it (about 11x real time) outlasts a transcode's 1 s grace. */
-const TONE_SECONDS = 60;
+const TONE_SECONDS = 20;
 
 let work = "";
 

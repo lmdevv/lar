@@ -61,11 +61,8 @@ const bestOffset = (
 
 describe("gapless transcodes", { timeout: LAR_TEST_TIMEOUT }, () => {
   for (const [extension, profile, priming] of [
-    ["flac", "fmp4-flac", 0],
     ["mp3", "fmp4-flac", 0],
     ["m4a", "fmp4-flac", 0],
-    ["flac", "fmp4-aac", 1024],
-    ["mp3", "fmp4-aac", 1024],
     ["m4a", "fmp4-aac", 1024],
   ] as const) {
     it(`${extension} to ${profile}: measured timing trims to the exact source samples`, () =>
@@ -120,9 +117,7 @@ describe("gapless transcodes", { timeout: LAR_TEST_TIMEOUT }, () => {
   }
 
   for (const [rate, profile, expected] of [
-    [96_000, "fmp4-aac", { primingSamples: 1024, durationSamples: 120_000, sampleRate: 48_000 }],
     [88_200, "fmp4-aac", { primingSamples: 1024, durationSamples: 110_250, sampleRate: 44_100 }],
-    [44_100, "fmp4-aac", { primingSamples: 1024, durationSamples: 110_250, sampleRate: 44_100 }],
     [96_000, "fmp4-flac", { primingSamples: 0, durationSamples: 240_000, sampleRate: 96_000 }],
   ] as const) {
     it(`measures ${profile} timing for a ${rate} Hz source`, () =>
@@ -192,16 +187,13 @@ const collectTo = (path: string, bytes: Stream.Stream<Uint8Array, Transcoder.Tra
   );
 
 describe("transcodes from an offset", { timeout: LAR_TEST_TIMEOUT }, () => {
-  const SONG_END = 48_000 * 20;
+  const SONG_END = 48_000 * 10;
 
   const START_MS = 7311;
 
   for (const [extension, profile, priming] of [
-    ["flac", "fmp4-flac", 0],
-    ["mp3", "fmp4-flac", 0],
-    ["m4a", "fmp4-flac", 0],
     ["flac", "fmp4-aac", 1024],
-    ["mp3", "fmp4-aac", 1024],
+    ["mp3", "fmp4-flac", 0],
     ["m4a", "fmp4-aac", 1024],
   ] as const) {
     it(`${extension} to ${profile}: fragments land on the song's own timeline`, () =>

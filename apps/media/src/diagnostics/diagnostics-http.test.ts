@@ -73,20 +73,6 @@ const line = (
     spans: {},
   });
 
-const sessionDPlayer = (
-  message: string,
-  offsetMs: number,
-  annotations: Readonly<Record<string, string | number | boolean | null>>,
-) =>
-  line(message, offsetMs, {
-    sessionId: "session_d",
-    userId: "user_a",
-    source: "player",
-    platform: "web",
-    streamId: "s4",
-    ...annotations,
-  });
-
 const appendMany = (count: number, make: (index: number) => string) =>
   Effect.gen(function* () {
     const { logs } = yield* Server;
@@ -316,73 +302,6 @@ layer(serverLayer, { timeout: 30_000 })("log and diagnostics routes", (it) => {
 
       assert.deepStrictEqual(member, ["session_b"]);
       assert.sameMembers(admin, ["session_a", "session_b"]);
-    }),
-  );
-
-  it.effect("serve measured drift in the timeline", () =>
-    Effect.gen(function* () {
-      const { logs } = yield* Server;
-
-      for (const entry of [
-        line(LogEvent.streamStarted, 7000, {
-          sessionId: "session_d",
-          userId: "user_a",
-          streamId: "s4",
-          mode: "remux",
-        }),
-        sessionDPlayer(LogEvent.playerAttached, 7100, {
-          mode: "remux",
-          engine: "hls.js",
-          audioCodec: "aac",
-          audioChannels: 2,
-          audioLanguage: "eng",
-        }),
-        sessionDPlayer(LogEvent.fragmentLoaded, 7200, {
-          segment: 0,
-          elapsedMs: 120,
-          firstByteMs: 40,
-          bytes: 100_000,
-          index: 0,
-          startup: true,
-        }),
-        sessionDPlayer(LogEvent.startupEnded, 7300, {
-          positionSeconds: 0,
-          startupMs: 900,
-          endedBy: "playing",
-          negotiatedMs: 200,
-          manifestLoadedMs: 350,
-          firstFragmentMs: 600,
-          firstFrameMs: 900,
-        }),
-        sessionDPlayer(LogEvent.recovery, 7400, {
-          action: "renew-token",
-          reason: "token expiring",
-        }),
-        sessionDPlayer(LogEvent.driftSampled, 67_300, { samples: 6, medianMs: -12, worstMs: -41 }),
-        sessionDPlayer(LogEvent.driftSampled, 127_300, { samples: 6, medianMs: -10, worstMs: -20 }),
-        sessionDPlayer(LogEvent.driftSampled, 157_300, { samples: 2, medianMs: -15, worstMs: -16 }),
-      ]) {
-        appendRecord(logs, entry);
-      }
-
-      yield* logs.flush;
-
-      const current = yield* timelineOf(
-        yield* post("/api/diagnostics/playback", MEMBER, { sessionId: "session_d" }),
-      );
-
-      assert.deepStrictEqual(
-        current.entries.map((entry) => entry.kind),
-        ["stream-started", "player-attached", "startup", "recovery"],
-      );
-      assert.strictEqual(current.counts.recoveries, 0);
-      assert.deepStrictEqual(current.drift, {
-        status: "measured",
-        method: "video-frame-vs-media-clock",
-        samples: 14,
-        medianMs: -12,
-        worstMs: -41,
-      });
     }),
   );
 

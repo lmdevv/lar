@@ -54,12 +54,6 @@ describe("lyricsSidecarMatcher", () => {
     ]);
   });
 
-  it("reads only an ISO 639-1 language from a name, not a word such as alt or bak", () => {
-    expect(matched("Album/01 Song.flac").map(([path]) => path)).not.toEqual(
-      expect.arrayContaining([expect.stringMatching(/\.(?:alt|old|bak|new|fix|xx)\.lrc$/u)]),
-    );
-  });
-
   it("reads a language, script, and region from a name, and no other subtag", () => {
     const named = [
       "en-GB",

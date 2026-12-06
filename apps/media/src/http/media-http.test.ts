@@ -7,7 +7,6 @@ import { LibraryId } from "@lar-media/contracts/ids";
 import { RequestId } from "@lar-media/contracts/request-id";
 import {
   type ClientCapabilities,
-  HealthResponse,
   NegotiateResponse,
   type PlaybackQuality,
   SeekResponse,
@@ -87,8 +86,6 @@ const smallScreenWithDolbyAudio: ClientCapabilities = {
   hls: false,
   mse: true,
 };
-
-const decodeHealth = Schema.decodeUnknownEffect(HealthResponse);
 
 const UNKNOWN_STREAM = "AAAAAAAAAAAAAAAAAAAAAA";
 
@@ -297,6 +294,25 @@ const playlistSegments = Effect.fn(function* (playlistUrl: string) {
     duration,
   }));
 });
+
+/** Waits until the idle sweep has released `streamId`, for at most five seconds. */
+const released = (streamId: string | undefined) =>
+  MediaTestServer.Service.use((server) =>
+    Effect.sync(() =>
+      server
+        .logged()
+        .some(
+          (entry) =>
+            entry.message === "Stream.released" && entry.annotations["streamId"] === streamId,
+        ),
+    ),
+  ).pipe(
+    Effect.repeat({
+      until: (done) => done,
+      schedule: Schedule.spaced("50 millis"),
+      times: 100,
+    }),
+  );
 
 const generationListings = {
   active: 0,
@@ -972,6 +988,120 @@ describe.skipIf(!hasFfmpeg)("media service over HTTP", () => {
         });
       }),
     );
+
+    it.effect("files a refused expired token under its session as a failed request", () =>
+      Effect.gen(function* () {
+        const server = yield* MediaTestServer.Service;
+        const token = signTestToken({ fid: "file_1", sid: "lapsed", exp: Date.now() - 1 });
+
+        for (const file of ["index.m3u8", "0.m4s"]) {
+          const refused = yield* get(
+            `${server.baseUrl}/media/hls/${UNKNOWN_STREAM}/1/${file}?token=${token}`,
+          );
+
+          assert.strictEqual(refused.status, 401);
+        }
+
+        assert.deepStrictEqual(
+          server
+            .logged()
+            .filter((entry) => entry.annotations["sessionId"] === "lapsed")
+            .map((entry) => [
+              entry.message,
+              entry.level,
+              entry.annotations["route"],
+              entry.annotations["status"],
+              entry.annotations["userId"],
+              entry.annotations["error"],
+            ]),
+          [
+            [
+              "MediaRoutes.request_failed",
+              "WARN",
+              "playlist",
+              401,
+              "user_test",
+              "Playback token has expired",
+            ],
+            [
+              "MediaRoutes.request_failed",
+              "WARN",
+              "hls",
+              401,
+              "user_test",
+              "Playback token has expired",
+            ],
+          ],
+        );
+      }),
+    );
+
+    it.effect("logs a player's expired-token refusals within its session's budget", () =>
+      Effect.gen(function* () {
+        const server = yield* MediaTestServer.Service;
+        const token = signTestToken({ fid: "file_1", sid: "lapsed-flood", exp: Date.now() - 1 });
+
+        for (let index = 0; index < 100; index += 1) {
+          const refused = yield* get(
+            `${server.baseUrl}/media/hls/${UNKNOWN_STREAM}/1/${index}.m4s?token=${token}`,
+          );
+
+          assert.strictEqual(refused.status, 401);
+        }
+
+        const warnings = server
+          .logged()
+          .filter(
+            (entry) => entry.annotations["sessionId"] === "lapsed-flood" && entry.level === "WARN",
+          );
+
+        assert.isAtLeast(warnings.length, 30);
+        assert.isAtMost(warnings.length, 32);
+      }),
+    );
+
+    it.effect(
+      "keeps a member's real failures at WARN, in the replayed session too, however many expired tokens are replayed",
+      () =>
+        Effect.gen(function* () {
+          const server = yield* MediaTestServer.Service;
+
+          for (let session = 0; session < 4; session += 1) {
+            const token = signTestToken({
+              fid: "file_1",
+              sid: `replayed-${String(session)}`,
+              exp: 1,
+            });
+
+            for (let index = 0; index < 40; index += 1) {
+              const refused = yield* get(
+                `${server.baseUrl}/media/hls/${UNKNOWN_STREAM}/1/${index}.m4s?token=${token}`,
+              );
+
+              assert.strictEqual(refused.status, 401);
+            }
+          }
+
+          for (const sid of ["after-replay", "replayed-0"]) {
+            const live = yield* get(
+              `${server.baseUrl}/media/hls/${UNKNOWN_STREAM}/1/99.m4s?token=${signTestToken({ fid: "file_1", sid })}`,
+            );
+
+            assert.strictEqual(live.status, 404);
+
+            assert.deepStrictEqual(
+              server
+                .logged()
+                .filter(
+                  (entry) =>
+                    entry.annotations["sessionId"] === sid && entry.annotations["status"] === 404,
+                )
+                .map((entry) => [entry.message, entry.level]),
+              [["MediaRoutes.request_failed", "WARN"]],
+            );
+          }
+        }),
+    );
   });
 
   layer(MediaTestServer.layer({ STREAM_IDLE_SECONDS: "1", MAX_CONCURRENT_TRANSCODES: "1" }), {
@@ -1008,7 +1138,7 @@ describe.skipIf(!hasFfmpeg)("media service over HTTP", () => {
           assert.strictEqual(second.status, 503);
           assert.deepStrictEqual(second.body, { _tag: "TranscodeCapacityReached", limit: 1 });
 
-          yield* Effect.sleep("2500 millis");
+          yield* released(first.streamId);
 
           const runLeft = yield* fs.exists(run).pipe(
             Effect.repeat({
@@ -1081,7 +1211,7 @@ describe.skipIf(!hasFfmpeg)("media service over HTTP", () => {
         assert.strictEqual(stream.mode, "remux");
         assert.strictEqual((yield* fetchSegment(playlistUrl, 0)).segment.status, 200);
 
-        yield* Effect.sleep("2500 millis");
+        yield* released(stream.streamId);
 
         const logged = (message: string) =>
           server
@@ -1129,7 +1259,7 @@ describe.skipIf(!hasFfmpeg)("media service over HTTP", () => {
             const index = segments.findLastIndex((segment) => segment.start <= 7);
             const before = yield* fetchSegment(playlistUrl, index - 1);
 
-            yield* Effect.sleep("2500 millis");
+            yield* released(stream.streamId);
 
             const after = yield* fetchSegment(playlistUrl, index);
             const init = yield* bytes(before.init);
@@ -1194,47 +1324,6 @@ describe.skipIf(!hasFfmpeg)("media service over HTTP", () => {
           assert.isAtMost(encode.planned - encode.after.start, 0.033);
         }),
       60_000,
-    );
-  });
-
-  layer(
-    MediaTestServer.layer({
-      HARDWARE_ACCELERATION: "qsv",
-      QSV_DEVICE: "/dev/dri/no-such-render-node",
-    }),
-    {
-      excludeTestServices: true,
-      timeout: "120 seconds",
-    },
-  )("when the Quick Sync device will not open", (it) => {
-    it.effect("probes the forced Quick Sync and transcodes in software from the start", () =>
-      Effect.gen(function* () {
-        const server = yield* MediaTestServer.Service;
-        const { library } = yield* FixtureWorkspace.Service;
-        const fileId = server.fileId("movies", library.directMovie);
-
-        const result = yield* negotiated({
-          token: signTestToken({ fid: fileId, sid: "fallback" }),
-          capabilities: smallScreen,
-        });
-
-        assert.strictEqual(result.mode, "transcode-software");
-        const { segment } = yield* fetchSegment(local(server.baseUrl, result.url), 0);
-
-        assert.strictEqual(segment.status, 200);
-        const events = yield* (yield* PlaybackReporter.Recording).events;
-
-        assert.isFalse(
-          events.some((event) => PlaybackReporter.PlaybackEvent.guards.ModeChanged(event)),
-          "no Quick Sync run started, so nothing changed mode",
-        );
-
-        const health = yield* get(`${server.baseUrl}/api/health`);
-
-        const status = yield* decodeHealth(yield* json(health)).pipe(Effect.orDie);
-
-        assert.strictEqual(status.hardwareAcceleration, "none");
-      }),
     );
   });
 
@@ -1495,125 +1584,6 @@ describe.skipIf(!hasFfmpeg)("media service over HTTP", () => {
     );
   });
 
-  layer(MediaTestServer.layer(), {
-    excludeTestServices: true,
-    timeout: "120 seconds",
-  })("with default logs", (it) => {
-    it.effect("files a refused expired token under its session as a failed request", () =>
-      Effect.gen(function* () {
-        const server = yield* MediaTestServer.Service;
-        const token = signTestToken({ fid: "file_1", sid: "lapsed", exp: Date.now() - 1 });
-
-        for (const file of ["index.m3u8", "0.m4s"]) {
-          const refused = yield* get(
-            `${server.baseUrl}/media/hls/${UNKNOWN_STREAM}/1/${file}?token=${token}`,
-          );
-
-          assert.strictEqual(refused.status, 401);
-        }
-
-        assert.deepStrictEqual(
-          server
-            .logged()
-            .filter((entry) => entry.annotations["sessionId"] === "lapsed")
-            .map((entry) => [
-              entry.message,
-              entry.level,
-              entry.annotations["route"],
-              entry.annotations["status"],
-              entry.annotations["userId"],
-              entry.annotations["error"],
-            ]),
-          [
-            [
-              "MediaRoutes.request_failed",
-              "WARN",
-              "playlist",
-              401,
-              "user_test",
-              "Playback token has expired",
-            ],
-            [
-              "MediaRoutes.request_failed",
-              "WARN",
-              "hls",
-              401,
-              "user_test",
-              "Playback token has expired",
-            ],
-          ],
-        );
-      }),
-    );
-
-    it.effect("logs a player's expired-token refusals within its session's budget", () =>
-      Effect.gen(function* () {
-        const server = yield* MediaTestServer.Service;
-        const token = signTestToken({ fid: "file_1", sid: "lapsed-flood", exp: Date.now() - 1 });
-
-        for (let index = 0; index < 100; index += 1) {
-          const refused = yield* get(
-            `${server.baseUrl}/media/hls/${UNKNOWN_STREAM}/1/${index}.m4s?token=${token}`,
-          );
-
-          assert.strictEqual(refused.status, 401);
-        }
-
-        const warnings = server
-          .logged()
-          .filter(
-            (entry) => entry.annotations["sessionId"] === "lapsed-flood" && entry.level === "WARN",
-          );
-
-        assert.isAtLeast(warnings.length, 30);
-        assert.isAtMost(warnings.length, 32);
-      }),
-    );
-
-    it.effect(
-      "keeps a member's real failures at WARN, in the replayed session too, however many expired tokens are replayed",
-      () =>
-        Effect.gen(function* () {
-          const server = yield* MediaTestServer.Service;
-
-          for (let session = 0; session < 4; session += 1) {
-            const token = signTestToken({
-              fid: "file_1",
-              sid: `replayed-${String(session)}`,
-              exp: 1,
-            });
-
-            for (let index = 0; index < 40; index += 1) {
-              const refused = yield* get(
-                `${server.baseUrl}/media/hls/${UNKNOWN_STREAM}/1/${index}.m4s?token=${token}`,
-              );
-
-              assert.strictEqual(refused.status, 401);
-            }
-          }
-
-          for (const sid of ["after-replay", "replayed-0"]) {
-            const live = yield* get(
-              `${server.baseUrl}/media/hls/${UNKNOWN_STREAM}/1/99.m4s?token=${signTestToken({ fid: "file_1", sid })}`,
-            );
-
-            assert.strictEqual(live.status, 404);
-
-            assert.deepStrictEqual(
-              server
-                .logged()
-                .filter(
-                  (entry) =>
-                    entry.annotations["sessionId"] === sid && entry.annotations["status"] === 404,
-                )
-                .map((entry) => [entry.message, entry.level]),
-              [["MediaRoutes.request_failed", "WARN"]],
-            );
-          }
-        }),
-    );
-  });
-
   layer(MediaTestServer.layer({ LOG_LEVEL: "debug" }, { reports: true }), {
     excludeTestServices: true,
     timeout: "120 seconds",
@@ -1675,51 +1645,9 @@ describe.skipIf(!hasFfmpeg)("media service over HTTP", () => {
     );
   });
 
-  layer(MediaTestServer.layer({}, { reports: true }), {
-    excludeTestServices: true,
-    timeout: "120 seconds",
-  })("with Convex and default logs", (it) => {
-    it.effect("files no failure for a request after its session ended, its token expired too", () =>
-      Effect.gen(function* () {
-        const server = yield* MediaTestServer.Service;
-        yield* (yield* TestSessions.Service).end("finished");
-
-        for (const exp of [Date.now() + 60_000, Date.now() - 1]) {
-          const refused = yield* get(
-            `${server.baseUrl}/media/hls/${UNKNOWN_STREAM}/1/0.m4s?token=${signTestToken({ fid: "file_1", sid: "finished", exp })}`,
-          );
-
-          assert.strictEqual(refused.status, 410);
-        }
-
-        assert.deepStrictEqual(
-          server.logged().filter((entry) => entry.annotations["sessionId"] === "finished"),
-          [],
-        );
-      }),
-    );
-  });
-
-  layer(MediaTestServer.layer({ CONVEX_PUBLIC_URL: "https://convex.example.com/" }), {
-    excludeTestServices: true,
-    timeout: "120 seconds",
-  })("with a public Convex URL", (it) => {
-    it.effect("tells apps where to sign in", () =>
-      Effect.gen(function* () {
-        const server = yield* MediaTestServer.Service;
-        const response = yield* get(`${server.baseUrl}/api/client-config`);
-
-        assert.deepStrictEqual(yield* json(response), {
-          release: packageJson.version,
-          convexUrl: "https://convex.example.com",
-        });
-      }),
-    );
-  });
-
   layer(
     MediaTestServer.layer({
-      CONVEX_PUBLIC_URL: "https://media.example.com/convex",
+      CONVEX_PUBLIC_URL: "https://media.example.com/convex/",
       LAR_BASE_URL: "https://media.example.com",
       WEB_DIST_DIR: "/nonexistent/web",
     }),

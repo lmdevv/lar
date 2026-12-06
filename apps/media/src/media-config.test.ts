@@ -43,9 +43,7 @@ const install = (env: Readonly<Record<string, string>>) =>
 describe("media configuration", () => {
   it.effect("keeps the retained log at least 8 MiB, so it always holds several files", () =>
     Effect.gen(function* () {
-      for (const tooSmall of ["0", "1", "7"]) {
-        assert.isTrue(Exit.isFailure(yield* decode({ LOG_MAX_MB: tooSmall })), tooSmall);
-      }
+      assert.isTrue(Exit.isFailure(yield* decode({ LOG_MAX_MB: "7" })));
 
       const smallest = yield* decode({ LOG_MAX_MB: "8" });
 

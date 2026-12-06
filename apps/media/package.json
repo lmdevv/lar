@@ -10,7 +10,6 @@
     "start": "node --enable-source-maps dist/main.js",
     "typecheck": "tsc --noEmit",
     "fixtures": "node scripts/generate-fixtures.ts",
-    "timing": "LAR_TIMING=1 vitest run --root ../.. --silent=false apps/media/src/timing",
     "timing:hls": "LAR_TIMING=1 vitest run --root ../.. --silent=false apps/media/src/playback/hls-timing.test.ts",
     "test:stack": "LAR_STACK_TESTS=1 vitest run --root ../.. --no-file-parallelism apps/media/src/stack"
   },

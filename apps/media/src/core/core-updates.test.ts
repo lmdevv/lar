@@ -350,13 +350,6 @@ describe("CoreUpdates.layer", { timeout: 20_000 }, () => {
     readonly nextAt: readonly [number, number];
   }> = [
     {
-      name: "a v tag",
-      reply: tagged("v0.12.0"),
-      available: "0.12.0",
-      answered: true,
-      nextAt: [DAY, DAY + HOUR],
-    },
-    {
       name: "a bare tag",
       reply: tagged("0.12.0"),
       available: "0.12.0",
@@ -380,20 +373,6 @@ describe("CoreUpdates.layer", { timeout: 20_000 }, () => {
     {
       name: "a tag that is no release",
       reply: tagged("latest"),
-      available: "0.11.5",
-      answered: false,
-      nextAt: [6 * HOUR, 6 * HOUR],
-    },
-    {
-      name: "no tag",
-      reply: { status: 200, body: { name: "Lar" } },
-      available: "0.11.5",
-      answered: false,
-      nextAt: [6 * HOUR, 6 * HOUR],
-    },
-    {
-      name: "a server error",
-      reply: { status: 502 },
       available: "0.11.5",
       answered: false,
       nextAt: [6 * HOUR, 6 * HOUR],

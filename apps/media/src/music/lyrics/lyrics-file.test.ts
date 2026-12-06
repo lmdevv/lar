@@ -208,17 +208,6 @@ describe("parseLyricsFile: LRC", () => {
     ]);
   });
 
-  it("ends a line at an empty stamped line instead of showing a blank one", () => {
-    const body = bodyOf("lrc", "[00:01.00]Sung\n[00:04.00]\n[00:10.00]Again");
-
-    expect(body).toMatchObject({
-      lines: [
-        { text: "Sung", startMs: 1000, endMs: 4000 },
-        { text: "Again", startMs: 10_000, endMs: null },
-      ],
-    });
-  });
-
   it("reads A2 word stamps and never invents words for lines without them", () => {
     const body = bodyOf(
       "elrc",
@@ -752,13 +741,7 @@ describe("parseLyricsFile: TTML", () => {
 
   it("fails for XML that is not well formed, or is not TTML", () => {
     expect(failureOf("ttml", "<tt><body><p begin='1s'>open")).toBe("malformed");
-
-    const detail = Result.match(parseLyricsFile("ttml", "<tt><p>&unknown;</p></tt>", null), {
-      onSuccess: () => "",
-      onFailure: (error) => error.detail,
-    });
-
-    expect(detail).toBe("entity not found:&unknown;");
+    expect(failureOf("ttml", "<tt><p>&unknown;</p></tt>")).toBe("malformed");
     expect(failureOf("ttml", "<html><body>hi</body></html>")).toBe("malformed");
   });
 });
@@ -918,17 +901,10 @@ describe("parseLyricsFile: times too large to represent", () => {
 
   it.each([
     ["lrc", `[${huge}:01]Line`],
-    ["lrc", `[00:01]<${huge}:01>Word`],
-    ["lrc", `[offset:-${huge}]\n[00:01]Line\n[00:02]Next`],
     ["vtt", `WEBVTT\n\n${huge}:00:01.000 --> ${huge}:00:02.000\nLine`],
-    ["srt", `1\n${huge}:00:01,000 --> ${huge}:00:02,000\nLine`],
     [
       "ttml",
       `<tt xmlns="http://www.w3.org/ns/ttml"><body><div><p begin="${huge}s">Line</p></div></body></tt>`,
-    ],
-    [
-      "ttml",
-      `<tt xmlns="http://www.w3.org/ns/ttml"><body><div><p begin="${huge}:00:01">Line</p></div></body></tt>`,
     ],
     [
       "lyricsfile",

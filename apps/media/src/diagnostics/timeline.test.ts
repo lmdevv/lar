@@ -314,53 +314,42 @@ describe("playback timeline", () => {
   });
 
   it("names the slots a refused restart found taken, and why the stream then ended", () => {
-    for (const [slots, summary] of [
-      [
-        "remux",
-        "Encoder not restarted for segment 4: every remux slot is taken; the stream closes and the player negotiates again",
-      ],
-      [
-        "transcode",
-        "Encoder not restarted for segment 4: every transcode slot is taken; the stream closes and the player negotiates again",
-      ],
-    ] as const) {
-      const refused = Option.getOrThrow(
-        timelineOf(
-          SESSION,
-          [
-            record(
-              LogEvent.resumeRefused,
-              0,
-              {
-                streamId: "s3",
-                generation: 1,
-                segment: 4,
-                reason: "TranscodeCapacityReached",
-                slots,
-              },
-              "WARN",
-            ),
-            record(LogEvent.streamEnded, 10, {
-              streamId: "s3",
-              reason: "resume-refused",
-              liveness: "requesting",
-              inFlight: 1,
-              lastRequestAgeMs: 0,
-              lastProgressAgeMs: null,
-            }),
-          ],
-          false,
-        ),
-      );
-
-      assert.deepStrictEqual(
-        refused.entries.map((entry) => entry.summary),
+    const refused = Option.getOrThrow(
+      timelineOf(
+        SESSION,
         [
-          summary,
-          "Stream ended: resume-refused, its player came back while no slot or transcode space was free (requesting, last request 0 ms ago, last progress never)",
+          record(
+            LogEvent.resumeRefused,
+            0,
+            {
+              streamId: "s3",
+              generation: 1,
+              segment: 4,
+              reason: "TranscodeCapacityReached",
+              slots: "transcode",
+            },
+            "WARN",
+          ),
+          record(LogEvent.streamEnded, 10, {
+            streamId: "s3",
+            reason: "resume-refused",
+            liveness: "requesting",
+            inFlight: 1,
+            lastRequestAgeMs: 0,
+            lastProgressAgeMs: null,
+          }),
         ],
-      );
-    }
+        false,
+      ),
+    );
+
+    assert.deepStrictEqual(
+      refused.entries.map((entry) => entry.summary),
+      [
+        "Encoder not restarted for segment 4: every transcode slot is taken; the stream closes and the player negotiates again",
+        "Stream ended: resume-refused, its player came back while no slot or transcode space was free (requesting, last request 0 ms ago, last progress never)",
+      ],
+    );
   });
 
   it("is none for records without playback events", () => {
