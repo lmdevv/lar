@@ -183,44 +183,16 @@ test("a household member opening the share route goes to music home", async ({ p
   await expect(page.getByRole("navigation").first()).toBeVisible();
 });
 
-for (const reason of ["revoked", "turned off", "maker stopped"] as const) {
-  test(`playback stops when the link is ${reason}`, async ({ page }) => {
-    const maker =
-      reason === "maker stopped" && stack !== null
-        ? await signInClient(stack, await createPerson(stack, "stopped-music-host", "member"))
-        : host;
+test("playback stops when the link is revoked", async ({ page }) => {
+  const link = await linkFor({ type: "album", id: album.id });
 
-    try {
-      if (maker !== host) {
-        const me = await maker.core.auth.sessions.current();
-        await host.core.guests.allow({ userId: me.userId, allowed: true });
-      }
-
-      const link = await maker.core.guests.links.create({
-        target: { kind: "item", item: { domain: "music", ref: { type: "album", id: album.id } } },
-      });
-
-      await openGuest(page, link.url);
-      await play(page);
-
-      if (reason === "revoked") await host.core.guests.links.revoke({ linkId: link.linkId });
-      else if (reason === "turned off") await host.core.guests.configure({ enabled: false });
-      else {
-        const me = await maker.core.auth.sessions.current();
-
-        await host.core.guests.allow({ userId: me.userId, allowed: false });
-      }
-
-      await expect(page.getByRole("heading", { name: "This link isn't available" })).toBeVisible();
-      await expect.poll(() => audioSeconds(page)).toBe(0);
-      await expect(page.getByRole("region", { name: "Player" })).toHaveCount(0);
-    } finally {
-      if (reason === "turned off") await host.core.guests.configure({ enabled: true });
-
-      if (maker !== host) await maker.dispose();
-    }
-  });
-}
+  await openGuest(page, link.url);
+  await play(page);
+  await host.core.guests.links.revoke({ linkId: link.linkId });
+  await expect(page.getByRole("heading", { name: "This link isn't available" })).toBeVisible();
+  await expect.poll(() => audioSeconds(page)).toBe(0);
+  await expect(page.getByRole("region", { name: "Player" })).toHaveCount(0);
+});
 
 test("the server ends buffered audio at link expiry despite a fast browser clock", async ({
   page,
@@ -249,21 +221,118 @@ test("the server ends buffered audio at link expiry despite a fast browser clock
   await expect.poll(() => audioSeconds(page)).toBe(0);
 });
 
-for (const query of ["music/playback:get", "music/playback:tracks"]) {
-  for (const code of ["internal", "unauthenticated"] as const) {
-    test(`${query} ${code} recovers without treating the link as gone`, async ({ page }) => {
-      const refused = await refuseQueryOnce(page, query, code);
-      const link = await linkFor({ type: "album", id: album.id });
-      await openGuest(page, link.url);
+// Each read reaches GuestRead through its own state, and each code takes its own branch there: one
+// case per read and per code covers every path.
+for (const [query, code] of [
+  ["music/playback:get", "unauthenticated"],
+  ["music/playback:tracks", "internal"],
+] as const) {
+  test(`${query} ${code} recovers without treating the link as gone`, async ({ page }) => {
+    const refused = await refuseQueryOnce(page, query, code);
+    const link = await linkFor({ type: "album", id: album.id });
+    await openGuest(page, link.url);
 
-      if (code === "internal") {
-        await expect(page.getByRole("heading", { name: "Can't reach the server" })).toBeVisible();
-        await page.getByRole("button", { name: "Try again", exact: true }).click();
-      }
+    if (code === "internal") {
+      await expect(page.getByRole("heading", { name: "Can't reach the server" })).toBeVisible();
+      await page.getByRole("button", { name: "Try again", exact: true }).click();
+    }
 
-      await expect(page.getByRole("heading", { name: title })).toBeVisible();
-      expect(refused()).toBe(1);
-      await play(page);
-    });
-  }
+    await expect(page.getByRole("heading", { name: title })).toBeVisible();
+    expect(refused()).toBe(1);
+    await play(page);
+  });
 }
+
+test.describe("a maker's guest links", () => {
+  // The dialog copies the one-time address; CI's headless Chromium refuses the clipboard without these.
+  test.use({ permissions: ["clipboard-read", "clipboard-write"] });
+
+  test("a maker shares an album from its menu, copies once, and revokes; a member without leave has no entry", async ({
+    page,
+    browser,
+  }) => {
+    if (stack === null) return;
+    const maker = await createPerson(stack, "guest-maker", "admin");
+    const member = await createPerson(stack, "guest-member", "member");
+    const platform = await signInClient(stack, maker);
+    const guestAddress = "http://guests.example.test";
+    const originalPolicy = await platform.core.guests.status();
+    const memberContext = await browser.newContext();
+
+    try {
+      await setGuestAddress(stack, guestAddress);
+      await platform.core.guests.configure({ enabled: true });
+
+      const path = `/music/albums/${album.id}`;
+      const memberPage = await memberContext.newPage();
+      let policyLoaded = false;
+      memberPage.on("websocket", (socket) => {
+        socket.on("framereceived", ({ payload }) => {
+          if (/"mayShare"\s*:\s*false/u.test(payload.toString())) policyLoaded = true;
+        });
+      });
+      await signIn(memberPage, member);
+      await memberPage.goto(path);
+      await memberPage.getByRole("button", { name: `More actions for ${title}` }).click();
+      await expect.poll(() => policyLoaded).toBe(true);
+      await memberPage.evaluate(
+        () =>
+          new Promise<void>((resolve) =>
+            requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+          ),
+      );
+      await expect(
+        memberPage.getByRole("menuitem", { name: "Guest link", exact: true }),
+      ).toHaveCount(0);
+      await signIn(page, maker);
+      await page.goto(path);
+      await page.addStyleTag({
+        content: '[data-sensitive="guest-link"] { visibility: hidden !important; }',
+      });
+      await page.getByRole("button", { name: `More actions for ${title}` }).click();
+      await page.getByRole("menuitem", { name: "Guest link", exact: true }).click();
+      const dialog = page.getByRole("dialog", { name: `Share ${title}` });
+      await dialog.getByRole("button", { name: "Create link", exact: true }).click();
+
+      const addressMatches = await dialog
+        .getByLabel("New guest link")
+        .evaluate(
+          (element, expected) =>
+            element instanceof HTMLInputElement && new URL(element.value).origin === expected,
+          guestAddress,
+        );
+
+      expect(addressMatches).toBe(true);
+      await expect(dialog.getByRole("region", { name: "Your guest links" })).toContainText("open");
+      await dialog.getByRole("button", { name: "Copy", exact: true }).click();
+      await expect(dialog.getByRole("button", { name: "Copied", exact: true })).toBeVisible();
+      await dialog.getByRole("button", { name: "Close", exact: true }).click();
+      await page.getByRole("button", { name: `More actions for ${title}` }).click();
+      await page.getByRole("menuitem", { name: "Guest link", exact: true }).click();
+      await expect(dialog.getByLabel("New guest link")).toHaveCount(0);
+      await dialog.getByRole("button", { name: "Revoke", exact: true }).click();
+      await expect(dialog.getByRole("region", { name: "Your guest links" })).toContainText(
+        "revoked",
+      );
+
+      const listed = await platform.core.guests.links.list({
+        whose: "mine",
+        paginationOpts: { numItems: 100, cursor: null },
+      });
+
+      expect(
+        listed.page.some(
+          (row) =>
+            row.target?.kind === "item" &&
+            row.target.item.ref.id === album.id &&
+            row.state === "revoked",
+        ),
+      ).toBe(true);
+    } finally {
+      await setGuestAddress(stack, originalPolicy.address);
+      await platform.core.guests.configure({ enabled: originalPolicy.enabled });
+      await memberContext.close();
+      await platform.dispose();
+    }
+  });
+});

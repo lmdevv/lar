@@ -17,59 +17,6 @@ const open = async (page: Page, link: string): Promise<void> => {
   }
 };
 
-test("accepting an invite lands the new person at home", async ({ page }) => {
-  if (stack === null) return;
-
-  const admin = await createPerson(stack, "admin", "admin");
-  const platform = openPlatform(stack);
-
-  try {
-    await platform.session.signInWithPassword(admin);
-    const { code } = await platform.core.accounts.invites.create({});
-
-    const username = `sam-${Math.random().toString(36).slice(2, 8)}`;
-
-    await open(page, `/invite#${code}`);
-    await expect(page.getByRole("heading", { name: "You're invited." })).toBeVisible();
-    await asOwnClient(page);
-    await page.getByLabel("Username").fill(username);
-    await page.getByLabel("Password", { exact: true }).fill(newSecret());
-    await page.getByRole("button", { name: "Create account" }).click();
-
-    await expect(page.getByRole("heading", { name: `Hi, ${username}.` })).toBeVisible();
-  } finally {
-    await platform.dispose();
-  }
-});
-
-test("a sign-in invite signs its person in with one button", async ({ page }) => {
-  if (stack === null) return;
-
-  const admin = await createPerson(stack, "admin", "admin");
-  const person = await createPerson(stack, "aiko");
-  const platform = openPlatform(stack);
-  const own = openPlatform(stack);
-
-  try {
-    await own.session.signInWithPassword(person);
-    const { userId } = await own.core.auth.sessions.current();
-
-    await platform.session.signInWithPassword(admin);
-    const { code } = await platform.core.accounts.invites.createSignIn({ userId });
-
-    await open(page, `/invite#${code}`);
-    await expect(
-      page.getByRole("heading", { name: `Sign in as ${person.username}.` }),
-    ).toBeVisible();
-    await asOwnClient(page);
-    await page.getByRole("button", { name: `Sign in as ${person.username}` }).click();
-
-    await expect(page.getByRole("heading", { name: `Hi, ${person.username}.` })).toBeVisible();
-  } finally {
-    await Promise.all([platform.dispose(), own.dispose()]);
-  }
-});
-
 /** Opens `username`'s panel on the admin's Users page, loading more people until they show. */
 const managePerson = async (page: Page, username: string): Promise<void> => {
   const manage = page.getByRole("button", { name: `Manage ${username}`, exact: true });

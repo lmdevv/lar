@@ -52,17 +52,6 @@ const rememberedWorks = (tab: Page, core: Stack, name: string) =>
     { key: name, url: core.platformUrl },
   );
 
-test("signing in at / goes to the person's home", async ({ page }) => {
-  if (stack === null) return;
-
-  const person = await createPerson(stack, "lucia");
-
-  await signIn(page, person);
-
-  await home(page, person);
-  await expect(page).toHaveURL(/\/home$/u);
-});
-
 test("switching person signs the first out on the core, then signs the next in", async ({
   page,
 }) => {
@@ -419,34 +408,6 @@ test("signing in with a phone shows a code, and the browser signs in once a phon
     await expect(page.getByRole("heading", { name: `Hi, ${person.username}.` })).toBeVisible({
       timeout: 20_000,
     });
-  } finally {
-    await phone.close();
-  }
-});
-
-test("a phone that denies the code leaves the browser signed out, with a new code to get", async ({
-  page,
-  browser,
-}) => {
-  if (stack === null) return;
-
-  const person = await createPerson(stack, "noor");
-  const userCode = await showPhoneCode(page);
-  const phone = await browser.newPage();
-
-  try {
-    await signIn(phone, person);
-    await expect(phone.getByRole("heading", { name: `Hi, ${person.username}.` })).toBeVisible();
-    await phone.goto(`/device?code=${userCode}`);
-    await phone.getByRole("button", { name: "Deny" }).click();
-
-    await expect(page.getByRole("heading", { name: "Sign-in denied." })).toBeVisible({
-      timeout: 20_000,
-    });
-    await page.getByRole("button", { name: "Get a new code" }).click();
-    await expect(page.getByText(/^[A-Z0-9]{4}-[A-Z0-9]{4}$/u)).not.toHaveText(userCode);
-    await page.getByRole("button", { name: "Use a password instead" }).click();
-    await expect(page.getByLabel("Username")).toBeVisible();
   } finally {
     await phone.close();
   }

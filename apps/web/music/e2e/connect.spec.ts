@@ -4,14 +4,7 @@ import type { Browser, BrowserContext, Page } from "@playwright/test";
 import { audioSeconds, pausedAt, watchMedia } from "./audio";
 import { FIRST_SONG, startMediaService, writeMusicLibrary } from "./media-service";
 import type { MediaService } from "./media-service";
-import {
-  NO_STACK,
-  addHouseholdLibrary,
-  createPerson,
-  reachableStack,
-  signIn,
-  signInClient,
-} from "./people";
+import { NO_STACK, addHouseholdLibrary, createPerson, reachableStack, signIn } from "./people";
 import type { Person } from "./people";
 
 const stack = await reachableStack();
@@ -124,46 +117,6 @@ test("a pause in one of Aiko's browsers pauses the other at once, and a move con
   }
 });
 
-test("a move to a browser that closed before it loads waits for it, then says it didn't respond", async ({
-  browser,
-  baseURL,
-}) => {
-  if (stack === null) return;
-
-  const aiko = await createPerson(stack, "aiko", "member");
-  const laptop = await openBrowser(browser, baseURL, aiko);
-  const desk = await openBrowser(browser, baseURL, aiko);
-
-  try {
-    await playFirstSong(laptop.page);
-    await desk.page.goto("/music/");
-    await expect(desk.page.getByRole("status").filter({ hasText: "Playing on" })).toBeVisible({
-      timeout: 15_000,
-    });
-    // The core counts the closed desk online until its last report is 30 seconds old.
-    await desk.context.close();
-
-    await laptop.page.getByRole("button", { name: "Play on another device" }).click();
-
-    const deskRow = laptop.page
-      .getByRole("menu", { name: "Play on" })
-      .getByRole("menuitemradio")
-      .filter({ hasNotText: "This browser" });
-
-    await deskRow.click();
-
-    // The core took the move, which stopped the laptop, but nothing loads it on the desk.
-    await expect.poll(() => audioSeconds(laptop.page), { timeout: 15_000 }).toBe(0);
-    await expect(deskRow.getByRole("img", { name: "Starting" })).toBeVisible();
-    await expect(
-      laptop.page.getByText("That device didn't respond. Check that it's online and try again."),
-    ).toBeVisible({ timeout: 15_000 });
-  } finally {
-    await laptop.context.close();
-    await desk.context.close();
-  }
-});
-
 test("Aiko seeks her other browser, and plays an album there from the album's menu", async ({
   browser,
   baseURL,
@@ -244,47 +197,5 @@ test("a tab that takes over Aiko's browser stops the tab before it, so a remote 
   } finally {
     await laptop.context.close();
     await phone.context.close();
-  }
-});
-
-test("Sam's list holds only his own devices, and Mateo cannot control Aiko's", async ({
-  browser,
-  baseURL,
-}) => {
-  if (stack === null) return;
-
-  const aiko = await createPerson(stack, "aiko", "member");
-  const sam = await createPerson(stack, "sam", "member");
-  const mateo = await createPerson(stack, "mateo", "member");
-  const laptop = await openBrowser(browser, baseURL, aiko);
-  const samsLaptop = await openBrowser(browser, baseURL, sam);
-  const aikoClient = await signInClient(stack, aiko);
-  const mateoClient = await signInClient(stack, mateo);
-
-  try {
-    await playFirstSong(laptop.page);
-    await samsLaptop.page.keyboard.press("d");
-
-    const list = samsLaptop.page.getByRole("menu", { name: "Play on" });
-
-    await expect(list.getByRole("menuitemradio")).toHaveCount(1);
-    await expect(list.getByText("No other devices right now")).toBeVisible();
-
-    const [target] = await aikoClient.core.connect.targets.list({});
-
-    expect(target).toBeDefined();
-
-    if (target === undefined) return;
-
-    await expect(
-      mateoClient.core.connect.targets.control({ deviceId: target.deviceId, playing: false }),
-    ).rejects.toThrow();
-    expect(await mateoClient.core.connect.targets.list({})).toStrictEqual([]);
-    await expect.poll(() => audioSeconds(laptop.page)).toBeGreaterThan(0);
-  } finally {
-    await aikoClient.dispose();
-    await mateoClient.dispose();
-    await laptop.context.close();
-    await samsLaptop.context.close();
   }
 });

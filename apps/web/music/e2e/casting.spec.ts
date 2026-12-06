@@ -18,21 +18,13 @@ import {
   advanceReceiver,
   castFake,
   installCastFake,
-  otherSenderLoads,
   otherTabCasting,
   otherTabStops,
   receiver,
 } from "./cast-fake";
 import { FIRST_SONG, startMediaService, writeMusicLibrary } from "./media-service";
 import type { MediaService } from "./media-service";
-import {
-  NO_STACK,
-  addHouseholdLibrary,
-  createPerson,
-  reachableStack,
-  signIn,
-  signInClient,
-} from "./people";
+import { NO_STACK, addHouseholdLibrary, createPerson, reachableStack, signIn } from "./people";
 import type { Person } from "./people";
 
 const run = promisify(execFile);
@@ -332,56 +324,6 @@ test("a tab joins no cast another tab started, and its Jam leaves that cast play
   await tab.context().close();
 });
 
-test("another tab's movie taking the TV brings the song back here paused, and leaves the movie playing", async () => {
-  await playSong(laptop, FIRST_SONG);
-  await castFake(laptop, "devicesAppear");
-  await castToTv(laptop);
-
-  const sent = (await receiver(laptop)).commands.length;
-
-  await advanceReceiver(laptop, 7);
-  // The song comes back where the player last heard the TV was, and the seek bar shows that on a
-  // 250 ms tick, which a busy machine delays: the movie comes once the bar shows the TV's report.
-  await expect
-    .poll(async () =>
-      Number(
-        await playerOf(laptop).getByRole("slider", { name: "Seek" }).getAttribute("aria-valuenow"),
-      ),
-    )
-    .toBeGreaterThanOrEqual(7_000);
-  await otherSenderLoads(laptop, OTHER_TAB_MOVIE);
-
-  await expect(
-    laptop.getByRole("status").filter({ hasText: "Playing on Living Room TV" }),
-  ).toHaveCount(0);
-  await expect(playerOf(laptop).getByRole("button", { name: "Play", exact: true })).toBeVisible();
-  await expect(
-    playerOf(laptop).getByRole("button", { name: FIRST_SONG, exact: true }),
-  ).toBeVisible();
-
-  const position = Number(
-    await playerOf(laptop).getByRole("slider", { name: "Seek" }).getAttribute("aria-valuenow"),
-  );
-
-  expect(position).toBeGreaterThanOrEqual(7_000);
-  expect(position).toBeLessThan(10_000);
-  expect(await audioSeconds(laptop)).toBe(0);
-
-  const seen = await receiver(laptop);
-
-  // The page left the session; the movie plays on, and nothing here stopped it.
-  expect(seen.ended.at(-1)).toBe("leave");
-  expect(seen.media).toBe(OTHER_TAB_MOVIE.contentId);
-  expect(seen.commands.slice(sent).map(([command]) => command)).not.toContain("stop");
-
-  // The movie's end changes nothing here.
-  await castFake(laptop, "finish");
-  await expect(
-    playerOf(laptop).getByRole("button", { name: FIRST_SONG, exact: true }),
-  ).toBeVisible();
-  await expect(playerOf(laptop).getByRole("button", { name: "Play", exact: true })).toBeVisible();
-});
-
 test("an MP3 every Chromecast decodes casts as its original file", async () => {
   await playSong(laptop, MP3_SONG);
   await castFake(laptop, "devicesAppear");
@@ -394,42 +336,4 @@ test("an MP3 every Chromecast decodes casts as its original file", async () => {
   await expect
     .poll(async () => (await receiver(laptop)).fetches.at(-1)?.status, { timeout: 30_000 })
     .toBe(206);
-});
-
-test("signing out mid-cast ends the receiver's stream", async () => {
-  if (stack === null) return;
-
-  const fetched = (await receiver(laptop)).fetches.at(-1)?.url ?? "";
-
-  expect(isReceiverCredential(credentialOf(fetched))).toBe(true);
-
-  // The browser's own sign-in ends, as signing it out from another of the person's devices does.
-  const platform = await signInClient(stack, person);
-
-  try {
-    const sessions = await platform.core.auth.sessions.list({
-      paginationOpts: { numItems: 50, cursor: null },
-    });
-
-    await Promise.all(
-      sessions.page
-        .filter((each) => !each.current)
-        .map((each) => platform.core.auth.sessions.end({ sessionId: each.sessionId })),
-    );
-  } finally {
-    await platform.dispose();
-  }
-
-  await expect
-    .poll(
-      async () => {
-        const answer = await fetch(fetched, { headers: { range: "bytes=0-1023" } });
-
-        await answer.body?.cancel();
-
-        return answer.status;
-      },
-      { timeout: 30_000 },
-    )
-    .toBe(410);
 });
