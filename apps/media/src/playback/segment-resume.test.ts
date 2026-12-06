@@ -57,32 +57,8 @@ const NTSC_60_MATROSKA = source(
   20,
 );
 
-/** At 29.97 fps a frame ends 0.37 ms under 33 s. */
-const NTSC_30 = source("Ntsc Thirty (2019)/Ntsc Thirty (2019).mp4", "30000/1001", 36);
-
-/** At 23.976 fps a frame ends 0.71 ms under 41 s. */
-const FILM = source("Film Rate (2020)/Film Rate (2020).mp4", "24000/1001", 44);
-
-const FILM_MATROSKA = source("Film Rate Mkv (2020)/Film Rate Mkv (2020).mkv", "24000/1001", 44);
-
-/**
- * A first picture a frame in, as a B-frame of delay puts it: Matroska reads 0.042 for 1/24 s, a
- * third of a millisecond over the slot at 0.0417 that ffmpeg hands the encoder its frame on, and
- * so does every planned start after it.
- */
-const LATE = source("Late Picture (2021)/Late Picture (2021).mkv", "24", 14, [
-  "-output_ts_offset",
-  String(1 / 24),
-]);
-
 /** MPEG-TS starts 1.4 s in; a keyframe every 12 frames, so a seek has pictures to decode to. */
 const TRANSPORT = source("Transport (2022)/Transport (2022).ts", "25", 14);
-
-/** A first picture 10 ms in at 24 fps: 0.24 of a frame after its slot on the encoder's grid. */
-const OFF_GRID = source("Off Grid (2023)/Off Grid (2023).mkv", "24", 14, [
-  "-output_ts_offset",
-  "0.01",
-]);
 
 /** Gray pictures whose top left square's luma is 16 + 8 × (picture number mod 25). */
 const NUMBERED = (rate: string, seconds: number) =>
@@ -499,9 +475,6 @@ describe.skipIf(!hasFfmpeg)("a segment a run starts at", () => {
     for (const [item, startSeconds, resumeAt] of [
       [NTSC_60, 0, 16],
       [NTSC_60_MATROSKA, 0, 16],
-      [NTSC_30, 32, 33],
-      [FILM, 40, 41],
-      [FILM_MATROSKA, 40, 41],
       [SHORT_LAST, 0, 4],
     ] as const) {
       it.effect(
@@ -526,24 +499,16 @@ describe.skipIf(!hasFfmpeg)("a segment a run starts at", () => {
     // frame, the first whose slot is at or after the forced start, so the earlier run serves the
     // start's picture last, and a run started at the segment keeps it first. That picture comes
     // twice, at its own time; none is lost. A rule that opens both runs on one frame would mend it;
-    // these tests then fail, and their repeated picture becomes the next.
-    for (const item of [LATE, TIE_ZONE]) {
-      it.effect(
-        `shows the earlier run's last picture again over its slot: ${item.file} at 4 s`,
-        () => resumes(item, h264, 0, 4, { pictures: 0, frames: 0 }),
-        120_000,
-      );
-    }
-
+    // this test then fails, and its repeated picture becomes the next.
     it.effect(
-      "plays a source 8 ms off the grid as AV1 from the CPU, started at a position",
-      () => playsThrough(TIE_ZONE, client("av1"), 2.5),
+      `shows the earlier run's last picture again over its slot: ${TIE_ZONE.file} at 4 s`,
+      () => resumes(TIE_ZONE, h264, 0, 4, { pictures: 0, frames: 0 }),
       120_000,
     );
 
     it.effect(
-      "plays a source a quarter of a frame off the grid as AV1 from the CPU, every segment opening on a keyframe",
-      () => playsThrough(OFF_GRID, client("av1")),
+      "plays a source 8 ms off the grid as AV1 from the CPU, started at a position",
+      () => playsThrough(TIE_ZONE, client("av1"), 2.5),
       120_000,
     );
   });

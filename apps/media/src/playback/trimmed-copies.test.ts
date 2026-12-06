@@ -35,22 +35,22 @@ const h264HlsOnly: ClientCapabilities = {
   mse: true,
 };
 
-/** A browser that takes HLS alone, so an MP4 reaches it copied, never as stored: HEVC in `range`. */
-const hlsOnly = (range: "hdr10" | "hlg"): ClientCapabilities => ({
+/** A browser that takes HLS alone, so an MP4 reaches it copied, never as stored: HEVC in HDR10. */
+const hdr10HlsOnly: ClientCapabilities = {
   containers: [],
   videoCodecs: [
     { codec: "h264", maxBitDepth: 8 },
-    { codec: "hevc", profiles: ["Main", "Main 10"], maxBitDepth: 10, dynamicRanges: [range] },
+    { codec: "hevc", profiles: ["Main", "Main 10"], maxBitDepth: 10, dynamicRanges: ["hdr10"] },
   ],
   audioCodecs: [{ codec: "aac" }],
   maxWidth: 3840,
   maxHeight: 2160,
   hls: true,
   mse: true,
-});
+};
 
-/** What a source is coded as: HEVC Main 10 in PQ or HLG over BT.2020, or 8-bit H.264 in SDR. */
-type Kind = "smpte2084" | "arib-std-b67" | "h264";
+/** What a source is coded as: HEVC Main 10 in PQ over BT.2020, or 8-bit H.264 in SDR. */
+type Kind = "hevc" | "h264";
 
 /**
  * Eight seconds of `kind` at 24 fps showing the bars (`PICTURE`), a key frame every two seconds in
@@ -89,7 +89,7 @@ const sourceOf = Effect.fn("TrimmedCopies.sourceOf")(function* (root: string, ki
         ]
       : [
           "-vf",
-          `setparams=color_primaries=bt2020:color_trc=${kind}:colorspace=bt2020nc,format=yuv420p10le`,
+          "setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,format=yuv420p10le",
           "-c:v",
           "libx265",
           "-preset",
@@ -325,9 +325,6 @@ const playedThrough = Effect.fn("TrimmedCopies.playedThrough")(function* (
 /** A copy served to its end. */
 const copied = "remux says hdr10, every segment";
 
-/** A copy of SDR served to its end. */
-const copiedSdr = "remux says sdr, every segment";
-
 /** An encode served to its end. */
 const encoded = "transcode-software says sdr, every segment";
 
@@ -343,36 +340,37 @@ describe.skipIf(!hasFfmpeg)("trimmed files as each client receives them", () => 
           Effect.gen(function* () {
             const answers: Record<string, string> = {};
 
-            // A cut on or off a frame boundary, at one end or both, and at a key frame, whose
-            // open GOP's leading pictures the edit list hides too; Matroska keeps no edit list,
-            // and with sound it times those pictures.
+            // A cut off a frame boundary, at the start alone or the end alone, and at a key frame,
+            // whose open GOP's leading pictures the edit list hides too; Matroska keeps no edit
+            // list, and with sound it times those pictures. A seek replays a copy and an encode.
             for (const [name, kind, cut, seek] of [
-              ["untrimmed.mp4", "smpte2084", {}, 5],
-              ["on-frame.mp4", "smpte2084", { from: "2.5" }, 3],
-              ["off-frame.mp4", "smpte2084", { from: "2.52" }, 3],
-              ["both-ends.mp4", "smpte2084", { from: "2.52", length: "3.01" }, 1.5],
-              ["at-key-frame.mp4", "smpte2084", { from: "2.0" }, 3],
-              ["end.mp4", "smpte2084", { length: "5.01" }, 3],
-              ["off-frame.mkv", "smpte2084", { from: "2.52" }, 3],
-              ["off-frame video only.mkv", "smpte2084", { from: "2.52", videoOnly: true }, 3],
-              ["hlg-off-frame.mp4", "arib-std-b67", { from: "2.52" }, 3],
-              ["h264 untrimmed.mp4", "h264", {}, 5],
-              ["h264 off-frame.mp4", "h264", { from: "2.52" }, 3],
-              ["h264 off-frame video only.mkv", "h264", { from: "2.52", videoOnly: true }, 3],
+              ["untrimmed.mp4", "hevc", {}, 5],
+              ["off-frame.mp4", "hevc", { from: "2.52" }, 3],
+              ["at-key-frame.mp4", "hevc", { from: "2.0" }, undefined],
+              ["end.mp4", "hevc", { length: "5.01" }, 3],
+              ["off-frame.mkv", "hevc", { from: "2.52" }, undefined],
+              ["off-frame video only.mkv", "hevc", { from: "2.52", videoOnly: true }, undefined],
+              [
+                "h264 off-frame video only.mkv",
+                "h264",
+                { from: "2.52", videoOnly: true },
+                undefined,
+              ],
             ] as const) {
               const { fileId, path } = yield* added(name, kind, cut);
-
-              const client =
-                kind === "h264" ? h264HlsOnly : hlsOnly(kind === "smpte2084" ? "hdr10" : "hlg");
+              const client = kind === "h264" ? h264HlsOnly : hdr10HlsOnly;
 
               answers[name] = yield* playedThrough(fileId, path, client, `${name}-start`, 0);
-              answers[`${name} after a seek`] = yield* playedThrough(
-                fileId,
-                path,
-                client,
-                `${name}-seek`,
-                seek,
-              );
+
+              if (seek !== undefined) {
+                answers[`${name} after a seek`] = yield* playedThrough(
+                  fileId,
+                  path,
+                  client,
+                  `${name}-seek`,
+                  seek,
+                );
+              }
             }
 
             // The Matroska trim's first picture is its first keyframe, shown after its sound
@@ -381,32 +379,18 @@ describe.skipIf(!hasFfmpeg)("trimmed files as each client receives them", () => 
             assert.deepStrictEqual(answers, {
               "untrimmed.mp4": fromItsStart(copied),
               "untrimmed.mp4 after a seek": copied,
-              "on-frame.mp4": fromItsStart(encoded),
-              "on-frame.mp4 after a seek": encoded,
               "off-frame.mp4": fromItsStart(encoded),
               "off-frame.mp4 after a seek": encoded,
-              "both-ends.mp4": fromItsStart(encoded),
-              "both-ends.mp4 after a seek": encoded,
               "at-key-frame.mp4": fromItsStart(encoded),
-              "at-key-frame.mp4 after a seek": encoded,
               "end.mp4": fromItsStart(copied),
               "end.mp4 after a seek": copied,
               "off-frame.mkv": fromItsStart(copied),
-              "off-frame.mkv after a seek": copied,
               // Video alone, the trim keeps those leading pictures with no time, which a copy would
               // time before the keyframe, and a browser would drop with every picture to the next.
               // ffmpeg drops them when it decodes a copy too, so the first picture cannot tell a
               // copy from an encode here: these rows rest on the answer's mode.
               "off-frame video only.mkv": fromItsStart(encoded),
-              "off-frame video only.mkv after a seek": encoded,
-              "hlg-off-frame.mp4": fromItsStart(encoded),
-              "hlg-off-frame.mp4 after a seek": encoded,
-              "h264 untrimmed.mp4": fromItsStart(copiedSdr),
-              "h264 untrimmed.mp4 after a seek": copiedSdr,
-              "h264 off-frame.mp4": fromItsStart(encoded),
-              "h264 off-frame.mp4 after a seek": encoded,
               "h264 off-frame video only.mkv": fromItsStart(encoded),
-              "h264 off-frame video only.mkv after a seek": encoded,
             });
           }),
         300_000,

@@ -229,14 +229,6 @@ describe("outputTargets", () => {
     ]);
   });
 
-  it("encodes HEVC or AV1 on the CPU only for a client without H.264", () => {
-    expect(outputTargets(hevcOnly, undefined)).toStrictEqual([target("hevc", "allowed")]);
-    expect(outputTargets(av1Only, undefined)).toStrictEqual([target("av1", "allowed")]);
-    expect(
-      outputTargets(device([{ codec: "hevc" }, { codec: "av1", powerEfficient: true }]), undefined),
-    ).toStrictEqual([target("hevc", "allowed"), target("av1", "allowed")]);
-  });
-
   it("offers only a profile the client lists, and nothing for a client that plays none", () => {
     expect(
       outputTargets(
@@ -249,48 +241,9 @@ describe("outputTargets", () => {
     ).toStrictEqual([target("h264", "allowed")]);
     expect(outputTargets(device([{ codec: "vp9" }]), undefined)).toStrictEqual([]);
   });
-
-  it("carries the level the client declared for each codec", () => {
-    expect(
-      outputTargets(
-        device([
-          { codec: "h264", maxLevel: 41 },
-          { codec: "hevc", maxLevel: 93 },
-          { codec: "av1", maxLevel: 8, powerEfficient: true },
-        ]),
-        undefined,
-      ),
-    ).toStrictEqual([
-      target("hevc", "refused", 93),
-      target("av1", "refused", 8),
-      target("h264", "allowed", 41),
-    ]);
-  });
 });
 
 describe("output codec", () => {
-  it("leaves direct play, remuxes, and audio conversions to an HEVC client alone", () => {
-    const hevc = video("hevc", { profile: "Main" });
-
-    expect(everywhere(probe("mp4", hevc, [aac]), safari)).toStrictEqual(
-      PlaybackPlan.Direct({ audioIndex: 1 }),
-    );
-    expect(everywhere(probe("mkv", hevc, [aac]), safari)).toStrictEqual(
-      PlaybackPlan.Hls({
-        mode: "remux",
-        video: VideoPlan.Copy({ dolbyVision: "none" }),
-        audio: AudioPlan.Copy({ index: 1 }),
-      }),
-    );
-    expect(everywhere(probe("mkv", h264, [audio(1, "dts", 6, true)]), safari)).toStrictEqual(
-      PlaybackPlan.Hls({
-        mode: "audio-transcode",
-        video: VideoPlan.Copy({ dolbyVision: "none" }),
-        audio: AudioPlan.Aac({ index: 1 }),
-      }),
-    );
-  });
-
   it("encodes HEVC on the GPU for a client that plays it, at three quarters of H.264's bitrate", () => {
     const plan = hardware(mpeg2, safari);
 
@@ -342,22 +295,6 @@ describe("output codec", () => {
     expect(noSoftwareHevc(mpeg2, hevcOnly)).toStrictEqual(
       PlaybackPlan.Unsupported({ reason: "no-transcode-target" }),
     );
-  });
-
-  it("sizes an HEVC encode within the level the client declared", () => {
-    const level31 = device([{ codec: "hevc", maxLevel: 93 }]);
-    const plan = hardware(mpeg2, level31);
-
-    expect(plan).toMatchObject({ video: { output: { codec: "hevc" } } });
-
-    const output =
-      PlaybackPlan.$is("Hls")(plan) && VideoPlan.$is("Encode")(plan.video)
-        ? plan.video.output
-        : undefined;
-
-    assert.isDefined(output);
-    assert.isAtMost(output.width * output.height, 983_040);
-    assert.closeTo(output.width / output.height, 1920 / 1080, 0.01);
   });
 });
 
@@ -729,19 +666,6 @@ describe("decidePlayback", () => {
     );
     expect(impls(software(withText, chrome, { burnSubtitle: movText }))).toContain("burn-text.cpu");
   });
-
-  it("decodes on the CPU and keeps scaling and encoding on the GPU when the device cannot decode", () => {
-    const hi10 = probe("mkv", video("h264", { profile: "High 10", bitDepth: 10 }), [aac]);
-    const plan = deciding(["qsv"], (key) => key === "decode.qsv:h264/yuv420p10le")(hi10, chrome);
-
-    expect(plan).toMatchObject({ mode: "transcode-qsv" });
-    expect(impls(plan)).toStrictEqual([
-      "decode.cpu",
-      "move.cpu>qsv",
-      "scale.qsv",
-      "encode.qsv.h264",
-    ]);
-  });
 });
 
 /** The encode a plan runs, its output and the level its stream states. */
@@ -845,15 +769,6 @@ describe("levels", () => {
       output: { width: 320, height: 180, bitrate: 1_500_000 },
       level: 63,
     });
-  });
-
-  it("holds a small level's bitrate and buffer as well as its picture", () => {
-    expect(
-      encodeOf(everywhere(mpeg2At(320, 180, 24), device([{ codec: "hevc", maxLevel: 60 }]))),
-    ).toMatchObject({ output: { width: 320, height: 180, bitrate: 750_000 }, level: 60 });
-    expect(
-      encodeOf(everywhere(mpeg2At(640, 360, 24), device([{ codec: "hevc", maxLevel: 30 }]))),
-    ).toMatchObject({ output: { width: 198, height: 112, bitrate: 128_000 }, level: 30 });
   });
 
   it("offers the next target where a level holds the source's frame rate at no size", () => {

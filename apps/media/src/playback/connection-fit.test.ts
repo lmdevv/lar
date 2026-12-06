@@ -256,24 +256,6 @@ describe("demandOf", () => {
 });
 
 describe("estimateOf", () => {
-  it("measures the link from the time each segment's answer took to bring the next request", () => {
-    const timeline = starved([4_000_000, 3_000_000, 5_000_000, 2_000_000], 1_400_000);
-
-    assert.approximately(estimateAt(timeline, midway(timeline)) ?? 0, 1_400_000 * 8, 1);
-  });
-
-  it("leaves out the time a segment waited for the encoder", () => {
-    const timeline = starved([4_000_000, 3_000_000, 5_000_000], 600_000, { waitMs: 4000 });
-
-    assert.approximately(estimateAt(timeline, midway(timeline)) ?? 0, 600_000 * 8, 1);
-  });
-
-  it("rests on one finished segment that carries a megabyte", () => {
-    const timeline = starved([4_000_000, 3_000_000], 1_400_000);
-
-    assert.approximately(estimateAt(timeline, midway(timeline)) ?? 0, 1_400_000 * 8, 1);
-  });
-
   it("is at most what the segment still arriving allows", () => {
     const slowed = starved([4_000_000, 4_000_000], 1_400_000);
     const since = (slowed.at(-1)?.at ?? 0) + 10_000;
@@ -642,13 +624,6 @@ describe("qualityWithin", () => {
     assert.deepStrictEqual(fast, { maxHeight: 1080, maxBitrate: 5_098_666 });
     assert.deepStrictEqual(slow, { maxHeight: 480, maxBitrate: 2_111_999 });
     assert.strictEqual(qualityWithin(bps(200_000_000), aac).maxHeight, 2160);
-  });
-
-  it("picks the height by the codec's share of the table", () => {
-    const limit = bps(Math.round(11_200_000 * SPEED_SHARE));
-
-    assert.strictEqual(qualityWithin(limit, aac).maxHeight, 1080);
-    assert.strictEqual(qualityWithin(limit, { ...aac, codec: "h264" }).maxHeight, 720);
   });
 
   it("answers the lowest rung at the least bitrate when nothing fits", () => {

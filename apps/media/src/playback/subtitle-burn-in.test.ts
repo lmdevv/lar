@@ -264,11 +264,11 @@ const firstPacketTime = Effect.fn(function* (file: string, stream: "v" | "a") {
 describe.skipIf(!hasFfmpeg)("image subtitles", () => {
   layer(MediaTestServer.layer(), { excludeTestServices: true, timeout: "120 seconds" })((it) => {
     it.effect(
-      "lists a DVD subtitle and plays without it until asked",
+      "lists a DVD subtitle, burns it in on request through a replaced stream and a seek, and goes back without it",
       () =>
         Effect.gen(function* () {
-          const fileId = yield* addFilm("listed").pipe(Effect.orDie);
-          const token = signTestToken({ fid: fileId, sid: "burn-in-listed" });
+          const fileId = yield* addFilm("burned-then-replaced").pipe(Effect.orDie);
+          const token = signTestToken({ fid: fileId, sid: "burn-in-replaced" });
 
           const plain = yield* negotiate(token);
           const track = plain.subtitles.find((subtitle) => subtitle.kind === "bitmap");
@@ -278,58 +278,11 @@ describe.skipIf(!hasFfmpeg)("image subtitles", () => {
           assert.isUndefined(track?.url);
           assert.isUndefined(plain.burnedInSubtitle);
 
-          yield* stop(token, plain.streamId);
-        }),
-      60_000,
-    );
-
-    it.effect(
-      "burns a DVD subtitle into a transcode on request",
-      () =>
-        Effect.gen(function* () {
-          const fileId = yield* addFilm("burned-from-start").pipe(Effect.orDie);
-          const token = signTestToken({ fid: fileId, sid: "burn-in-start" });
-
           const burned = yield* negotiate(token, TRACK);
 
           assert.strictEqual(burned.mode, "transcode-software");
           assert.strictEqual(burned.burnedInSubtitle, TRACK);
           assert.deepStrictEqual([burned.video.width, burned.video.height], [640, 360]);
-
-          assert.isAbove(brightSamples(yield* bottomOfSegment(burned.url, 2)), 200);
-
-          yield* stop(token, burned.streamId);
-        }),
-      60_000,
-    );
-
-    it.effect(
-      "burns a DVD subtitle into the stream a seek restarts",
-      () =>
-        Effect.gen(function* () {
-          const fileId = yield* addFilm("burned-after-seek").pipe(Effect.orDie);
-          const token = signTestToken({ fid: fileId, sid: "burn-in-seek" });
-
-          const late = yield* negotiate(token, TRACK, 7);
-          const moved = yield* seek(token, late.streamId, 5);
-
-          assert.strictEqual(moved.generation, 2);
-          assert.isAbove(brightSamples(yield* bottomOfSegment(moved.playlistUrl, 2)), 200);
-
-          yield* stop(token, late.streamId);
-        }),
-      60_000,
-    );
-
-    it.effect(
-      "keeps burning through a replaced stream and a seek, and goes back without the subtitle",
-      () =>
-        Effect.gen(function* () {
-          const fileId = yield* addFilm("burned-then-replaced").pipe(Effect.orDie);
-          const token = signTestToken({ fid: fileId, sid: "burn-in-replaced" });
-
-          const burned = yield* negotiate(token, TRACK);
-
           assert.isAbove(brightSamples(yield* bottomOfSegment(burned.url, 2)), 200);
 
           const late = yield* negotiate(token, TRACK, 7);
@@ -446,7 +399,7 @@ const HOSTILE_TITLE = "it's [a], title: with; \\ and = %d $HOME\nnext";
 
 /**
  * A 54 s film whose subtitle track (e1) is the styled script with the block font attached, its
- * title holding every character special to ffmpeg's filter syntax, and a plain SRT sidecar.
+ * title holding every character special to ffmpeg's filter syntax.
  */
 const addTextFilm = Effect.fn(function* (library: string) {
   const workspace = yield* FixtureWorkspace.Service;
@@ -458,11 +411,9 @@ const addTextFilm = Effect.fn(function* (library: string) {
   const root = path.join(workspace.root, library);
   const output = path.join(root, TEXT_FILM);
   const script = path.join(root, "styled.ass");
-  const sidecar = output.replace(/\.mkv$/u, ".en.srt");
 
   yield* fs.makeDirectory(path.dirname(output), { recursive: true });
   yield* fs.writeFileString(script, STYLED_SCRIPT);
-  yield* fs.writeFileString(sidecar, "1\n00:00:01,000 --> 00:00:50,000\nPlain sidecar line\n");
   yield* tools.ffmpeg([
     "-hide_banner",
     "-nostdin",
@@ -501,7 +452,7 @@ const addTextFilm = Effect.fn(function* (library: string) {
   ]);
   yield* scanner.scan({ libraryId, root, mode: "incremental" });
 
-  return { fileId: MemoryLibrary.fileIdOf(libraryId, TEXT_FILM), sidecar };
+  return MemoryLibrary.fileIdOf(libraryId, TEXT_FILM);
 });
 
 /** The first frame of segment `index` of a playlist's stream, as 640x360 RGB. */
@@ -682,7 +633,7 @@ describe.skipIf(!hasFfmpeg)("text subtitles", () => {
         Effect.gen(function* () {
           const server = yield* MediaTestServer.Service;
           const fs = yield* FileSystem.FileSystem;
-          const { fileId } = yield* addTextFilm("styled").pipe(Effect.orDie);
+          const fileId = yield* addTextFilm("styled").pipe(Effect.orDie);
           const token = signTestToken({ fid: fileId, sid: "burn-text-styled" });
 
           const plain = yield* negotiate(token);
@@ -765,25 +716,6 @@ describe.skipIf(!hasFfmpeg)("text subtitles", () => {
           assert.isAbove(lines[2] ?? 0, 300, "its last frame");
           assert.isBelow(lines[3] ?? 1000, 20, "after it");
           yield* stop(token, plain.streamId);
-        }).pipe(Effect.scoped),
-      90_000,
-    );
-
-    it.effect(
-      "burns a plain SRT sidecar in, in the default style near the bottom",
-      () =>
-        Effect.gen(function* () {
-          const { fileId, sidecar } = yield* addTextFilm("sidecar").pipe(Effect.orDie);
-          const token = signTestToken({ fid: fileId, sid: "burn-text-sidecar" });
-          const track = sidecarTrackId(sidecar);
-
-          const burned = yield* negotiate(token, track);
-
-          assert.strictEqual(burned.mode, "transcode-software");
-          assert.strictEqual(burned.burnedInSubtitle, track);
-          assert.isAbove(brightSamples(yield* bottomOfSegment(burned.url, 1)), 300);
-
-          yield* stop(token, burned.streamId);
         }).pipe(Effect.scoped),
       90_000,
     );

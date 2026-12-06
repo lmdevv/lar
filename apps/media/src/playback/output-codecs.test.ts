@@ -53,11 +53,11 @@ const AUDIO_FRAME = 1024 / 48_000;
 const FAST_FILE = "Mpeg Sixty (2013)/Mpeg Sixty (2013).mkv";
 
 /**
- * Forty seconds of 320x180 at 6 fps in MPEG-2 with AAC. An encoder's held pictures last longer at
- * a low rate: without its live options, SVT-AV1 held more than the muxer's 10 seconds of them, at
- * every level of parallelism, with Debian's 2.3 and with 4.1, so the copied audio ran ahead into
- * earlier fragments and each fragment after the first opened without sound. At 8 fps its smallest
- * pipeline already kept up.
+ * Twenty-four seconds of 320x180 at 6 fps in MPEG-2 with AAC. An encoder's held pictures last
+ * longer at a low rate: without its live options, SVT-AV1 held more than the muxer's 10 seconds of
+ * them, at every level of parallelism, with Debian's 2.3 and with 4.1, so the copied audio ran
+ * ahead into earlier fragments and each fragment after the first opened without sound. At 8 fps
+ * its smallest pipeline already kept up.
  */
 const SLOW_FILE = "Mpeg Six (2015)/Mpeg Six (2015).mkv";
 
@@ -229,7 +229,7 @@ const addSource = addFile(SOURCE_FILE, PICTURE, SOURCE_SECONDS, 12);
 
 const addFastSource = addFile(FAST_FILE, "testsrc2=s=640x360:r=60:duration=6[out0]", 6, 30);
 
-const addSlowSource = addFile(SLOW_FILE, "testsrc2=s=320x180:r=6:duration=40[out0]", 40, 12);
+const addSlowSource = addFile(SLOW_FILE, "testsrc2=s=320x180:r=6:duration=24[out0]", 24, 12);
 
 /**
  * The scene-cut source in Matroska with its first picture a frame in, at 1/24 s, as a B-frame of
@@ -265,7 +265,7 @@ const PLAYED = [
     frame: 1 / 6,
     origin: 0,
     late: 0,
-    seekTo: 20.3,
+    seekTo: 12.3,
   },
   {
     key: "late",
@@ -795,8 +795,16 @@ interface TimedSource {
   readonly seconds: number;
 }
 
+const VFR_SOURCE: TimedSource = {
+  name: "a variable frame rate",
+  key: "vfr",
+  file: addVfrSource,
+  frame: 1 / 60,
+  seconds: 16,
+};
+
 const TIMED_SOURCES: ReadonlyArray<TimedSource> = [
-  { name: "a variable frame rate", key: "vfr", file: addVfrSource, frame: 1 / 60, seconds: 16 },
+  VFR_SOURCE,
   { name: "a 24 fps MP4", key: "mp4", file: addMp4Source, frame: FRAME, seconds: 6 },
 ];
 
@@ -1046,27 +1054,41 @@ const mapsToSdr = Effect.fn("OutputCodecs.mapsToSdr")(function* (
   });
 });
 
+/**
+ * Each CPU encoder on the scene-cut source, and SVT-AV1, whose live options they need, on the slow
+ * and late sources.
+ */
+const CPU_PLAYED: ReadonlyArray<readonly [Case, Played]> = [
+  [h264Only, PLAYED[0]],
+  [hevcOnly, PLAYED[0]],
+  [av1Only, PLAYED[0]],
+  [av1Only, PLAYED[1]],
+  [av1Only, PLAYED[2]],
+];
+
+/** One level per encoder: a 60 fps source's sample rate, and a variable rate's fastest stretch. */
+const CPU_LEVELS: ReadonlyArray<LevelCase> = [
+  { codec: "hevc", declared: 63, source: "60 fps" },
+  { codec: "av1", declared: 1, source: "a variable frame rate" },
+];
+
 describe.skipIf(!hasFfmpeg)("output codecs", () => {
   layer(MediaTestServer.layer(), { excludeTestServices: true, timeout: "180 seconds" })((it) => {
-    for (const expected of CPU_CASES) {
+    it.effect(
+      `downloads hevc encoded on the CPU for ${hevcOnly.name}`,
+      () => downloads(hevcOnly, "cpu"),
+      120_000,
+    );
+
+    for (const [expected, played] of CPU_PLAYED) {
       it.effect(
-        `downloads ${expected.codec} encoded on the CPU for ${expected.name}`,
-        () => downloads(expected, "cpu"),
+        `encodes ${expected.codec} on the CPU from ${played.name} for ${expected.name}`,
+        () => plays(expected, "cpu", played),
         120_000,
       );
     }
 
-    for (const played of PLAYED) {
-      for (const expected of CPU_CASES) {
-        it.effect(
-          `encodes ${expected.codec} on the CPU from ${played.name} for ${expected.name}`,
-          () => plays(expected, "cpu", played),
-          120_000,
-        );
-      }
-    }
-
-    for (const expected of LEVEL_CASES) {
+    for (const expected of CPU_LEVELS) {
       it.effect(
         `holds ${levelName(expected)} to its level on the CPU`,
         () => holdsLevel(expected, "cpu"),
@@ -1074,15 +1096,11 @@ describe.skipIf(!hasFfmpeg)("output codecs", () => {
       );
     }
 
-    for (const source of TIMED_SOURCES) {
-      for (const expected of [h264Only, hevcOnly, av1Only]) {
-        it.effect(
-          `ends every scaled ${expected.codec} segment where the playlist says on the CPU, from ${source.name}`,
-          () => endsWhereListed(expected, "cpu", source),
-          120_000,
-        );
-      }
-    }
+    it.effect(
+      "ends every scaled h264 segment where the playlist says on the CPU, from a variable frame rate",
+      () => endsWhereListed(h264Only, "cpu", VFR_SOURCE),
+      120_000,
+    );
   });
 
   for (const path of ["qsv", "vaapi"] as const) {

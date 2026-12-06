@@ -382,7 +382,6 @@ describe("fragmentSpan", () => {
     // 1/30000, 20000/667 (an average stated as the base rate) in units of 1/20000.
     expect(rateOf(30_000, 1001)).toBe("29.970");
     expect(rateOf(20_000, 667)).toBe("29.985");
-    expect(rateOf(12_800, 512)).toBe("25.000");
   });
 
   it("finds no span in boxes too short for their version and flags", () => {

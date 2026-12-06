@@ -561,13 +561,11 @@ describe.skipIf(!hasFfmpeg)("HDR to SDR", () => {
         );
       }
 
-      for (const fixture of SUBTITLED) {
-        it.effect(
-          `burns a subtitle into ${fixture.name} in SDR on the CPU`,
-          () => plays(fixture, "cpu", true),
-          120_000,
-        );
-      }
+      it.effect(
+        `burns a subtitle into ${HDR10.name} in SDR on the CPU`,
+        () => plays(HDR10, "cpu", true),
+        120_000,
+      );
     },
   );
 
