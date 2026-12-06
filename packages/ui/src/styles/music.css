@@ -133,7 +133,7 @@
   --shadow-dialog: 0 32px 80px color-mix(in oklab, var(--color-shadow) 24%, transparent);
   --shadow-popover: 0 24px 64px color-mix(in oklab, var(--color-shadow) 16%, transparent);
   --shadow-menu: 0 20px 48px color-mix(in oklab, var(--color-shadow) 16%, transparent);
-  --shadow-toast: 0 12px 32px color-mix(in oklab, var(--color-shadow) 24%, transparent);
+  --shadow-toast: inset 0 1px 0 rgb(255 255 255 / 14%), 0 10px 30px rgb(0 0 0 / 45%);
   --shadow-segment: 0 1px 3px color-mix(in oklab, var(--color-shadow) 12%, transparent);
   --shadow-cover: 0 20px 48px var(--color-shadow-cover);
   --shadow-cover-phone: 0 18px 40px rgb(0 0 0 / 22%);

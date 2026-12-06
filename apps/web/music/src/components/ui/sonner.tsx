@@ -1,20 +1,15 @@
-import { useTheme } from "next-themes";
 import { Toaster as Sonner } from "sonner";
 
-const toasterTheme = (theme: string | undefined): "light" | "dark" | "system" =>
-  theme === "light" || theme === "dark" ? theme : "system";
-
 /**
- * Toasts as a dark pill with inverse text and an accent action ("Undo"), and a close button last
- * for a toast that stays until dismissed. Errors carry a danger dot and their message, so they
- * never rely on color alone.
+ * Toasts above the player bar on frosted glass, dark in both themes, with an accent pill action
+ * ("Reload") and a close button last for a toast that stays until dismissed.
+ *
+ * The toaster keeps Sonner's default light theme: its dark theme paints the close button and the
+ * description over these classes.
  */
 export function Toaster() {
-  const { theme } = useTheme();
-
   return (
     <Sonner
-      theme={toasterTheme(theme)}
       position="bottom-center"
       offset={112}
       mobileOffset={{ bottom: 168 }}
@@ -22,16 +17,18 @@ export function Toaster() {
         unstyled: true,
         classNames: {
           toast:
-            "flex w-90 max-w-vw-inset items-center gap-3 rounded-lg bg-text px-4 py-3 font-sans text-base/sm text-text-inverse shadow-toast",
-          title: "grow",
-          description: "text-sm/xs text-text-inverse/(--opacity-muted)",
-          actionButton: "shrink-0 cursor-pointer font-semibold text-accent",
-          cancelButton: "shrink-0 cursor-pointer text-text-inverse/(--opacity-muted)",
+            "flex w-90 max-w-vw-inset items-center gap-2.5 rounded-lg bg-dark-surface-raised/80 py-2.5 pr-3 pl-3.5 font-sans text-base/sm font-medium text-dark-text shadow-toast backdrop-blur-xl backdrop-saturate-180 data-[front=false]:data-[expanded=false]:*:opacity-0",
+          icon: "relative flex size-4 shrink-0 items-center [&_svg]:size-4",
+          content: "flex min-w-0 grow flex-col gap-0.5",
+          description: "text-sm/xs font-regular text-dark-text-muted",
+          actionButton:
+            "flex h-7 shrink-0 cursor-pointer items-center rounded-full bg-accent px-3 text-sm/xs font-semibold text-on-accent transition-colors outline-none hover:bg-accent/90 focus-visible:ring-2 focus-visible:ring-dark-text/60",
+          cancelButton:
+            "shrink-0 cursor-pointer rounded-sm text-sm/xs font-semibold text-dark-text-muted transition-colors outline-none hover:text-dark-text focus-visible:ring-2 focus-visible:ring-dark-text/60",
           closeButton:
-            "order-last flex size-6 shrink-0 cursor-pointer items-center justify-center text-text-inverse/(--opacity-muted)",
-          icon: "shrink-0 [&_svg]:size-4",
-          error: "[&_[data-icon]]:text-danger",
-          success: "[&_[data-icon]]:text-success",
+            "order-last flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-full text-dark-text-muted transition-colors outline-none hover:text-dark-text focus-visible:ring-2 focus-visible:ring-dark-text/60",
+          success: "[&_[data-icon]]:text-dark-success",
+          error: "[&_[data-icon]]:text-dark-danger",
         },
       }}
     />
