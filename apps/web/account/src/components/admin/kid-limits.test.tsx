@@ -1,4 +1,5 @@
 import { Brand } from "effect";
+import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
 import { KidLimitsView, NO_LIMITS } from "./kid-limits";
@@ -35,8 +36,23 @@ const props: KidLimitsViewProps = {
 };
 
 describe("KidLimitsView", () => {
-  it("offers Lift all limits only once limits are saved", () => {
-    expect(textOf(<KidLimitsView {...props} />)).not.toContain("Lift all limits");
+  it("starts with no limits and nothing to save or lift", () => {
+    const text = textOf(<KidLimitsView {...props} />);
+
+    expect(text).toContain("Highest movie age");
+    expect(text).toContain("Hide unrated movies");
+    expect(text).toContain("Hide explicit music");
+    expect(text).not.toContain("Lift all limits");
+    expect(text).not.toContain("Films");
+    expect(disabledButton(<KidLimitsView {...props} />, "Save limits")).toBe(true);
+  });
+
+  it("selects the saved age with its rating and lists the libraries to choose from", () => {
+    const markup = renderToStaticMarkup(<KidLimitsView {...props} saved={pg} draft={pg} />);
+
+    expect(markup).toMatch(/<option value="7" selected="">7 · PG<\/option>/u);
+    expect(markup).toMatch(/<option value="chosen" selected="">/u);
+    expect(textOf(<KidLimitsView {...props} saved={pg} draft={pg} />)).toContain("Films Songs");
     expect(textOf(<KidLimitsView {...props} saved={pg} draft={pg} />)).toContain("Lift all limits");
   });
 
@@ -56,5 +72,23 @@ describe("KidLimitsView", () => {
     const text = textOf(<KidLimitsView {...props} saved={hidden} draft={hidden} />);
 
     expect(text).toContain("Also 1 library that isn't shared with you.");
+  });
+
+  it("waits for the libraries and offers more of them", () => {
+    expect(
+      textOf(<KidLimitsView {...props} draft={pg} libraries={{ status: "loading" }} />),
+    ).toContain("Loading libraries…");
+    expect(
+      textOf(<KidLimitsView {...props} draft={pg} libraries={loaded([films], true)} />),
+    ).toContain("Load more");
+  });
+
+  it("disables both buttons while saving", () => {
+    expect(
+      disabledButton(
+        <KidLimitsView {...props} saved={pg} draft={pg} running="save" />,
+        "Lift all limits",
+      ),
+    ).toBe(true);
   });
 });

@@ -20,11 +20,26 @@ const page = (submission: Submission): string =>
   );
 
 describe("SignInView", () => {
+  it("asks for a username and password", () => {
+    const html = page({ kind: "idle" });
+
+    expect(html).toContain("Sign in.");
+    expect(html).toContain('autoComplete="username"');
+    expect(html).toContain('autoComplete="current-password"');
+    expect(isDisabled(html, "Sign in")).toBe(false);
+  });
+
   it("holds both ways to sign in while a password sign-in runs", () => {
     expect(isDisabled(page({ kind: "idle" }), "Sign in")).toBe(false);
     expect(isDisabled(page({ kind: "idle" }), "Sign in with a phone")).toBe(false);
     expect(isDisabled(page({ kind: "submitting" }), "Sign in")).toBe(true);
     expect(isDisabled(page({ kind: "submitting" }), "Sign in with a phone")).toBe(true);
+  });
+
+  it("shows a failure under the fields", () => {
+    expect(page({ kind: "failed", message: "Wrong username or password." })).toContain(
+      "Wrong username or password.",
+    );
   });
 
   it("sends a shared device to its picker", () => {

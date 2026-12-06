@@ -133,7 +133,7 @@ export function GroupsView({
 }
 
 /** What the open group's panel is doing besides listing members. */
-type GroupMode =
+export type GroupMode =
   | { readonly kind: "idle" }
   | { readonly kind: "renaming"; readonly name: string }
   | { readonly kind: "removing" };
