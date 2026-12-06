@@ -2,13 +2,14 @@ import { join } from "node:path";
 
 import { MusicStreamTimingHeader, musicStreamPath } from "@lar-media/contracts/music-playback";
 import type { Platform } from "@lar-media/sdk/effect";
-import { Effect, Exit, Option, Schema, Scope } from "effect";
+import { Effect, Exit, Option, Predicate, Schema, Scope } from "effect";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import {
   moveFile,
   PNG,
   replaceInPlace,
+  resizeFile,
   setFileTime,
   writeBytes,
   writeSong,
@@ -62,6 +63,8 @@ const ended = (jobId: string): Promise<ScanEnd> =>
     120_000,
   );
 
+const Issued = Schema.Struct({ ticket: Schema.String, expiresAt: Schema.Finite });
+
 /** Asks for a scan of the music library and waits for its own scan to end. */
 const scanNow = async (mode?: "full"): Promise<ScanEnd> => {
   const queued = await run(
@@ -90,6 +93,18 @@ const trackNamed = async (platform: Platform.Interface, title: string) => {
 
 const streamUrl = (trackId: string, ticket: string, query = "") =>
   `${server.baseUrl}${musicStreamPath(trackId)}?ticket=${encodeURIComponent(ticket)}${query}`;
+
+/** Reads a body to its end: how many bytes came, and whether the server cut it off. */
+const drain = async (
+  reader: ReadableStreamDefaultReader<Uint8Array>,
+  bytes: number,
+): Promise<{ readonly bytes: number; readonly aborted: boolean }> => {
+  const next = await reader.read().catch(() => null);
+
+  if (next === null) return { bytes, aborted: true };
+
+  return next.done ? { bytes, aborted: false } : drain(reader, bytes + next.value.byteLength);
+};
 
 describe.skipIf(core === undefined || !(await ffmpegAvailable()))(
   "music on the server and the core",
@@ -256,6 +271,95 @@ describe.skipIf(core === undefined || !(await ffmpegAvailable()))(
         "Second",
       ]);
     }, 300_000);
+
+    it("serves no more bytes to an expired ticket once the listener's access is removed", async () => {
+      const listener = await personIn(scope, "member", "revoked");
+      const { userId, sessionId } = await run(listener.platform.core.auth.sessions.current());
+      const resource = { type: "library", id: library() } as const;
+      const principal = { kind: "user", userId } as const;
+
+      await run(admin.platform.core.permissions.grants.set({ resource, principal, level: "view" }));
+
+      const second = await trackNamed(listener.platform, "Second");
+
+      await run(listener.platform.music.play.start({ trackId: second.id }));
+
+      const short = await runHost(
+        "core/ticketsProbe:issuePersonal",
+        {
+          sessionId,
+          resource: { kind: "track", id: second.id },
+          purpose: "play",
+          lifetimeMs: 2000,
+        },
+        Issued,
+      );
+
+      used.push(short.ticket);
+      const first = await fetch(streamUrl(second.id, short.ticket));
+
+      expect(first.status).toBe(200);
+      expect((await first.arrayBuffer()).byteLength).toBeGreaterThan(0);
+
+      await run(admin.platform.core.permissions.grants.remove({ resource, principal }));
+
+      const refused = await run(
+        listener.platform.music.play.start({ trackId: second.id }).pipe(Effect.flip),
+      );
+
+      expect(Predicate.isTagged(refused, "NotFound")).toBe(true);
+
+      // Tickets hold whole seconds, so this one has expired 3 s later.
+      await new Promise((resolve) => setTimeout(resolve, 3100));
+
+      const answers = await Promise.all(
+        ["", "", "", "", "&p=aac-128"].map(async (query) => {
+          const response = await fetch(streamUrl(second.id, short.ticket, query));
+
+          return [response.status, await response.text()] as const;
+        }),
+      );
+
+      expect(answers).toEqual(Array.from({ length: 5 }, () => [401, "Invalid or expired ticket"]));
+    }, 120_000);
+
+    it("stops a song once its listener signs out", async () => {
+      const listener = await personIn(scope, "admin", "listener");
+      const listenerId = (await run(listener.platform.core.auth.sessions.current())).userId;
+
+      await run(
+        admin.platform.core.permissions.grants.set({
+          resource: { type: "library", id: library() },
+          principal: { kind: "user", userId: listenerId },
+          level: "view",
+        }),
+      );
+
+      await resizeFile(join(musicRoot, "Long.wav"), 128 * 1024 * 1024);
+      await scanNow();
+
+      const long = await trackNamed(listener.platform, "Long");
+      const started = await run(listener.platform.music.play.start({ trackId: long.id }));
+
+      used.push(started.ticket);
+      const response = await fetch(streamUrl(long.id, started.ticket));
+
+      expect(response.status).toBe(200);
+
+      if (response.body === null) throw new Error("No body");
+
+      const reader: ReadableStreamDefaultReader<Uint8Array> = response.body.getReader();
+      const opened = await reader.read();
+
+      expect(opened.done).toBe(false);
+
+      await run(listener.platform.session.signOut);
+
+      const received = await drain(reader, opened.value?.byteLength ?? 0);
+
+      expect(received.aborted).toBe(true);
+      expect(received.bytes).toBeLessThan(128 * 1024 * 1024);
+    }, 180_000);
 
     it("keeps every ticket out of the log, its debug access log included", () => {
       const lines = server.logged().join("\n");
