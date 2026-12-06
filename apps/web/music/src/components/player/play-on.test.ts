@@ -31,6 +31,7 @@ describe("shownSurface", () => {
   });
 
   it("keeps the surface Play on opened on", () => {
+    expect(shownSurface("dialog", true)).toBe("dialog");
     expect(shownSurface("popover", true)).toBe("popover");
   });
 

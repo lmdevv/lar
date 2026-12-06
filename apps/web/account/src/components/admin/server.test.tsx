@@ -60,10 +60,14 @@ const reported: NonNullable<ServerStatus> = {
   transcoding,
 };
 
-const server = (state: ServerState, updates: UpdatesStatus | null = null) => (
+const server = (
+  state: ServerState,
+  databaseVersion: string | null = "0.2.0",
+  updates: UpdatesStatus | null = null,
+) => (
   <ServerView
     state={state}
-    databaseVersion="0.2.0"
+    databaseVersion={databaseVersion}
     updates={updates}
     savingUpdates={false}
     onUpdates={noop}
@@ -86,9 +90,18 @@ const checking = (enabled: boolean, allowed: boolean): UpdatesStatus => ({
 });
 
 const markup = (updates: UpdatesStatus) =>
-  renderToStaticMarkup(server({ kind: "ready", status: reported }, updates));
+  renderToStaticMarkup(server({ kind: "ready", status: reported }, "0.2.0", updates));
 
 describe("ServerView", () => {
+  it("shows the server's address as a QR code and a copy field, whatever the media service reports", () => {
+    for (const state of [{ kind: "loading" }, { kind: "ready", status: null }] as const) {
+      const view = server(state);
+
+      expect(renderToStaticMarkup(view)).toMatch(/aria-label="Server address as a QR code"/u);
+      expect(textOf(view)).toContain("Server address https://media.example.com Copy");
+    }
+  });
+
   it("shows a running server's GPU, its capabilities, its streams, and its addresses", () => {
     const text = textOf(server({ kind: "ready", status: reported }));
 
@@ -161,8 +174,16 @@ describe("ServerView", () => {
     expect(text).toContain("Playing now —");
   });
 
+  it("says when the media service never reported", () => {
+    const text = textOf(server({ kind: "ready", status: null }, null));
+
+    expect(text).toContain("media service has not reported");
+    expect(text).toContain("Media service https://media.example.com Running since —");
+    expect(text).toContain("Database https://media.example.com/convex");
+  });
+
   it("opens with a newer release, its notes and upgrade steps, and the pin for this install", () => {
-    const docker = server({ kind: "ready", status: reported }, found("docker"));
+    const docker = server({ kind: "ready", status: reported }, "0.2.0", found("docker"));
 
     expect(textOf(docker)).toContain(
       "media service running Lar 0.12.0 is available Release notes Upgrade steps LAR_IMAGE=ghcr.io/lmdevv/lar:0.12.0 Copy Hardware transcoding",
@@ -173,27 +194,33 @@ describe("ServerView", () => {
     expect(renderToStaticMarkup(docker)).toContain(
       'href="https://github.com/lmdevv/lar/blob/v0.12.0/docs/operations.md#upgrading" target="_blank"',
     );
-    expect(textOf(server({ kind: "ready", status: reported }, found("nixos")))).toContain(
+    expect(textOf(server({ kind: "ready", status: reported }, "0.2.0", found("nixos")))).toContain(
       "Upgrade steps github:lmdevv/lar/v0.12.0 Copy",
     );
-    expect(textOf(server({ kind: "ready", status: reported }, found("other")))).toContain(
+    expect(textOf(server({ kind: "ready", status: reported }, "0.2.0", found("other")))).toContain(
       "Lar 0.12.0 is available Release notes Upgrade steps Hardware transcoding",
     );
   });
 
   it("ends with the update check's switch, held off while the server's settings turn it off", () => {
-    expect(textOf(server({ kind: "ready", status: reported }, checking(true, true)))).toMatch(
-      /Database .* Check for updates $/u,
-    );
+    expect(
+      textOf(server({ kind: "ready", status: reported }, "0.2.0", checking(true, true))),
+    ).toMatch(/Database .* Check for updates $/u);
     expect(markup(checking(true, true))).toContain('aria-checked="true"');
     expect(markup(checking(false, true))).toContain('aria-checked="false"');
     expect(markup(checking(true, true))).not.toContain('aria-disabled="true"');
 
-    const held = server({ kind: "ready", status: reported }, checking(true, false));
+    const held = server({ kind: "ready", status: reported }, "0.2.0", checking(true, false));
 
     expect(textOf(held)).toContain("Check for updates Off in this server's settings");
     expect(renderToStaticMarkup(held)).toContain('aria-checked="false"');
     expect(renderToStaticMarkup(held)).toContain('aria-disabled="true"');
     expect(textOf(held)).not.toContain("is available");
+  });
+
+  it("shows a failure with Try again", () => {
+    expect(textOf(server({ kind: "failed", message: "Offline", retry: noop }))).toContain(
+      "Offline Try again",
+    );
   });
 });

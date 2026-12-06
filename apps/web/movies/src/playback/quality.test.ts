@@ -23,14 +23,21 @@ describe("quality choice", () => {
       quality: Option.none(),
       connection: Option.some({ stalled: true }),
     });
-    expect(qualityRequest("original", "stalled")).toStrictEqual({
+    expect(qualityRequest("auto", "other")).toStrictEqual({
       quality: Option.none(),
-      connection: Option.none(),
+      connection: Option.some({ stalled: false }),
     });
-    expect(qualityRequest("1080p", "stalled")).toStrictEqual({
-      quality: Option.some({ maxHeight: 1080, maxBitrate: 10_000_000 }),
-      connection: Option.none(),
-    });
+
+    for (const replacing of ["first", "stalled", "other"] as const) {
+      expect(qualityRequest("original", replacing)).toStrictEqual({
+        quality: Option.none(),
+        connection: Option.none(),
+      });
+      expect(qualityRequest("1080p", replacing)).toStrictEqual({
+        quality: Option.some({ maxHeight: 1080, maxBitrate: 10_000_000 }),
+        connection: Option.none(),
+      });
+    }
   });
 
   it("names Auto for the picture it sends once the service fitted the stream, and only on Auto", () => {
@@ -41,7 +48,13 @@ describe("quality choice", () => {
 
     const unfitted = { ...fitted, connection: {} };
 
-    expect(labels(qualityOptions("auto", fitted))[0]).toBe("Auto · 1080p");
+    expect(labels(qualityOptions("auto", fitted))).toStrictEqual([
+      "Auto · 1080p",
+      "Original",
+      "1080p",
+      "720p",
+      "480p",
+    ]);
     expect(labels(qualityOptions("auto", unfitted))[0]).toBe("Auto");
     expect(labels(qualityOptions("auto", null))[0]).toBe("Auto");
     expect(labels(qualityOptions("720p", fitted))[0]).toBe("Auto");

@@ -63,6 +63,7 @@ describe("gapless transcodes", { timeout: LAR_TEST_TIMEOUT }, () => {
   for (const [extension, profile, priming] of [
     ["mp3", "fmp4-flac", 0],
     ["m4a", "fmp4-flac", 0],
+    ["mp3", "fmp4-aac", 1024],
     ["m4a", "fmp4-aac", 1024],
   ] as const) {
     it(`${extension} to ${profile}: measured timing trims to the exact source samples`, () =>

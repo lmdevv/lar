@@ -11,6 +11,7 @@ import {
   Ref,
   Schedule,
   Scope,
+  Stream,
 } from "effect";
 import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
@@ -235,6 +236,20 @@ const signedOutRequests = (fake: FakeConvex.FakeConvex) =>
 
 const sameSubject = Option.makeEquivalence<string>((a, b) => a === b);
 
+/**
+ * Waits until `platform` is signed in as `subject`, as a tab is once it takes up a session the
+ * store holds. Its status turns after its identity, once its connection has the session's token.
+ */
+const untilSignedInAs = (platform: Platform.Interface, subject: string) =>
+  Effect.gen(function* () {
+    yield* Stream.runHead(
+      Stream.filter(platform.session.identity, (held) => Option.contains(held, subject)),
+    );
+    yield* Stream.runHead(
+      Stream.filter(platform.session.status, (status) => status === "signedIn"),
+    );
+  });
+
 const run = <A, E>(body: Effect.Effect<A, E, Scope.Scope>): Promise<A> =>
   Effect.runPromise(Effect.scoped(body));
 
@@ -250,20 +265,25 @@ const stillSignedIn = (
   keys: ReadonlyArray<string>,
 ): boolean => live(subject) && !keys.includes(`lar.revoked:${subject}`);
 
-/** Gates the next refresh at the server until `release`, so another tab can act meanwhile. */
+/**
+ * Gates the next refresh at the server until `release`, so another tab can act meanwhile;
+ * `reached` completes once the refresh is at the server.
+ */
 const gateRefresh = (fake: FakeConvex.FakeConvex, renewal: string) =>
   Effect.gen(function* () {
+    const reached = yield* Deferred.make<void>();
     const release = yield* Deferred.make<void>();
 
     yield* fake.handle("auth:signIn", () =>
-      Deferred.await(release).pipe(
+      Deferred.succeed(reached, undefined).pipe(
+        Effect.andThen(Deferred.await(release)),
         Effect.as(
           Reply.Success({ value: { tokens: { token: renewal, refreshToken: "refresh-late" } } }),
         ),
       ),
     );
 
-    return release;
+    return { reached, release };
   });
 
 describe("clients sharing one session store", () => {
@@ -310,7 +330,8 @@ describe("clients sharing one session store", () => {
         const second = yield* openClient(fake, tabs.tab(1));
 
         yield* signInOn(fake, tabs.tab(0), "ada", 1);
-        yield* settle;
+        yield* untilSignedInAs(first, "ada|session-1");
+        yield* untilSignedInAs(second, "ada|session-1");
         yield* first.session.signOut;
         yield* Effect.sleep(1_500);
 
@@ -336,7 +357,9 @@ describe("clients sharing one session store", () => {
         tabs.deliver();
         const ada = yield* signedInBearerOf(second, fake);
 
-        const release = yield* gateRefresh(
+        yield* untilSignedInAs(first, "ada|session-1");
+
+        const gate = yield* gateRefresh(
           fake,
           jwtExpiringAt(
             Date.now() + 9_000_000,
@@ -346,10 +369,10 @@ describe("clients sharing one session store", () => {
 
         const refreshing = yield* Effect.forkChild(refreshOnce(second));
 
-        yield* settle;
+        yield* Deferred.await(gate.reached);
         yield* Ref.set(down, true);
         yield* first.session.signOut;
-        yield* Deferred.succeed(release, undefined);
+        yield* Deferred.succeed(gate.release, undefined);
         yield* Fiber.join(refreshing);
         yield* answerSignIns;
         yield* Ref.set(down, false);
@@ -390,7 +413,9 @@ describe("clients sharing one session store", () => {
         tabs.deliver();
         const ada = yield* signedInBearerOf(second, fake);
 
-        const release = yield* gateRefresh(
+        yield* untilSignedInAs(first, "ada|session-1");
+
+        const gate = yield* gateRefresh(
           fake,
           jwtExpiringAt(
             Date.now() + 9_000_000,
@@ -400,12 +425,12 @@ describe("clients sharing one session store", () => {
 
         const refreshing = yield* Effect.forkChild(refreshOnce(second));
 
-        yield* settle;
+        yield* Deferred.await(gate.reached);
         yield* Ref.set(down, true);
         tabs.fill(true);
         yield* Effect.ignore(first.session.signOut);
         tabs.fill(false);
-        yield* Deferred.succeed(release, undefined);
+        yield* Deferred.succeed(gate.release, undefined);
         yield* Fiber.join(refreshing);
         yield* answerSignIns;
         yield* settle;
@@ -429,14 +454,17 @@ describe("clients sharing one session store", () => {
         const tabs = yield* tabsOf(3, "manual");
         const first = yield* openClient(fake, tabs.tab(0));
         const second = yield* openClient(fake, tabs.tab(1));
+        const reached = yield* Deferred.make<void>();
         const release = yield* Deferred.make<void>();
 
         yield* signInOn(fake, tabs.tab(0), "ada", 1);
         tabs.deliver();
-        yield* settle;
+        yield* untilSignedInAs(first, "ada|session-1");
+        yield* untilSignedInAs(second, "ada|session-1");
 
         yield* fake.handle("auth:signIn", () =>
           Effect.gen(function* () {
+            yield* Deferred.succeed(reached, undefined);
             yield* Deferred.await(release);
 
             return Reply.Success({
@@ -452,7 +480,7 @@ describe("clients sharing one session store", () => {
 
         const signingIn = yield* Effect.forkChild(signInOn(fake, tabs.tab(1), "bo", 2));
 
-        yield* settle;
+        yield* Deferred.await(reached);
         yield* first.session.signOut;
         yield* Deferred.succeed(release, undefined);
         const kept = yield* Fiber.join(signingIn);
@@ -520,7 +548,7 @@ describe("two sign-ins at once", () => {
             keepOn(tabs.tab(signIns[who].tab), signIns[who].held, signIns[who].sequence),
           );
 
-          yield* settle;
+          yield* Effect.forEach(clients, (client) => untilSignedInAs(client, "bo|session-2"));
 
           const signedIn = yield* Effect.forEach(clients, (client) => bearerOf(client, fake));
           const observer = yield* openClient(fake, tabs.tab(2));
@@ -582,7 +610,8 @@ describe("two sign-ins at once", () => {
 
           if (when === "before") yield* keepOn(tabs.tab(0), bo, 5);
           tabs.deliver();
-          yield* settle;
+          yield* untilSignedInAs(first, "bo|session-2");
+          yield* untilSignedInAs(second, "bo|session-2");
 
           const observer = yield* openClient(fake, tabs.tab(2));
 
@@ -622,7 +651,7 @@ describe("a store that cannot be read", () => {
         const client = yield* openClient(fake, tabs.tab(0));
 
         yield* signInOn(fake, tabs.tab(0), "ada", 1);
-        yield* settle;
+        yield* untilSignedInAs(client, "ada|session-1");
         const before = yield* bearerOf(client, fake);
 
         tabs.break(true);
@@ -663,6 +692,7 @@ describe("a sign-in answered late", () => {
         const second = yield* openClient(fake, tabs.tab(1));
         const first = yield* openClient(fake, tabs.tab(0));
         const tile = jwtExpiringAt(Date.now() + 3_600_000, "user-ada|session-tile");
+        const asked = yield* Deferred.make<void>();
         const late = yield* Deferred.make<void>();
         const answered = yield* Ref.make(0);
 
@@ -670,6 +700,7 @@ describe("a sign-in answered late", () => {
         yield* fake.handle("auth:signIn", () =>
           Effect.gen(function* () {
             if ((yield* Ref.getAndUpdate(answered, (count) => count + 1)) > 0) {
+              yield* Deferred.succeed(asked, undefined);
               yield* Deferred.await(late);
             }
 
@@ -680,10 +711,10 @@ describe("a sign-in answered late", () => {
         );
 
         yield* signInOn(fake, tabs.tab(0), "ada", 3);
-        yield* settle;
+        yield* untilSignedInAs(first, "user-ada|session-tile");
         const signingIn = yield* Effect.forkChild(signInOn(fake, tabs.tab(1), "ada", 3));
 
-        yield* settle;
+        yield* Deferred.await(asked);
         yield* first.session.signOut;
         yield* Deferred.succeed(late, undefined);
         const kept = yield* Fiber.join(signingIn);
@@ -728,7 +759,7 @@ describe("a sign-out the server could not confirm", () => {
           const first = yield* openClient(fake, tabs.tab(0)).pipe(Scope.provide(signingOut));
 
           yield* signInOn(fake, tabs.tab(0), "ada", 1);
-          yield* settle;
+          yield* untilSignedInAs(first, "ada|session-1");
           const ada = yield* bearerOf(first, fake);
 
           yield* Ref.set(down, true);
@@ -777,7 +808,7 @@ describe("a sign-out that cannot be stored or confirmed at first", () => {
         const first = yield* openClient(fake, tabs.tab(0));
 
         yield* signInOn(fake, tabs.tab(0), "ada", 1);
-        yield* settle;
+        yield* untilSignedInAs(first, "ada|session-1");
         const ada = yield* bearerOf(first, fake);
 
         yield* Ref.set(down, true);

@@ -72,6 +72,17 @@ describe("downloadRows", () => {
       },
     ]);
 
+    expect(
+      downloadRows({ kind: "downloaded", bytes: 412_000_000 }, true, 358_000_000, "iPhone"),
+    ).toEqual([
+      {
+        action: "remove",
+        icon: "remove",
+        title: "Remove download",
+        subtitle: "Frees 358 MB on this iPhone",
+      },
+    ]);
+
     expect(downloadRows({ kind: "downloaded", bytes: 0 }, true, 0, "iPhone")).toEqual([
       {
         action: "remove",

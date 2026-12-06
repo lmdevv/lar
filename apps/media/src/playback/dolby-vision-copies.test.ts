@@ -29,6 +29,8 @@ const QUIET = ["-hide_banner", "-nostdin", "-v", "error", "-y"];
 /** The base layers the fixtures are coded in: their transfer and libx265's options. */
 const BASES = {
   hdr10: { transfer: "smpte2084", params: "log-level=error:hdr10=1" },
+  hlg: { transfer: "arib-std-b67", params: "log-level=error" },
+  sdr: { transfer: "bt709", params: "log-level=error" },
   ipt: { transfer: undefined, params: "log-level=error" },
 } as const;
 
@@ -50,6 +52,8 @@ interface Fixture {
 
 const FIXTURES = {
   dv81: { name: "dv81", base: "hdr10", profile: 8, compatibility: 1 },
+  dv82: { name: "dv82", base: "sdr", profile: 8, compatibility: 2 },
+  dv84: { name: "dv84", base: "hlg", profile: 8, compatibility: 4 },
   dv5: { name: "dv5", base: "ipt", profile: 5, compatibility: 0 },
   dv81Rpu: { name: "dv81-rpu", base: "hdr10", profile: 8, compatibility: 1, rpu: true },
   dv7Rpu: { name: "dv7-rpu", base: "hdr10", profile: 7, compatibility: 6, rpu: true },
@@ -488,14 +492,24 @@ describe.skipIf(!hasFfmpeg)("Dolby Vision as each client receives it", () => {
         "copies profile 8 without an RPU as its base layer alone, never as stored, and says the base's range",
         () =>
           Effect.gen(function* () {
-            const copy = "remux says hdr10, sends hvc1 smpte2084";
+            for (const [fixture, base] of [
+              [FIXTURES.dv81, "hdr10, sends hvc1 smpte2084"],
+              [FIXTURES.dv84, "hlg, sends hvc1 arib-std-b67"],
+              [FIXTURES.dv82, "sdr, sends hvc1 bt709"],
+            ] as const) {
+              const copy = `remux says ${base}`;
 
-            assert.deepStrictEqual(yield* ladder(FIXTURES.dv81), {
-              "iphone mp4": copy,
-              "iphone mkv": copy,
-              "hdr browser mp4": copy,
-              "hdr browser mkv": copy,
-            });
+              assert.deepStrictEqual(
+                yield* ladder(fixture),
+                {
+                  "iphone mp4": copy,
+                  "iphone mkv": copy,
+                  "hdr browser mp4": copy,
+                  "hdr browser mkv": copy,
+                },
+                fixture.name,
+              );
+            }
           }),
         150_000,
       );

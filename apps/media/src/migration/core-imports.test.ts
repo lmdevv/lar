@@ -1,11 +1,15 @@
-import { UserId } from "@lar-media/contracts/ids";
+import { LibraryId, MediaFileId, TitleId, UserId } from "@lar-media/contracts/ids";
 import { failureLine } from "@lar-media/contracts/migration-plan";
 import type { ImportSourceUser } from "@lar-media/contracts/models/migration";
+import type { CatalogFile } from "@lar-media/contracts/models/migration-service";
 import { assert, describe, it } from "@effect/vitest";
 
 import { doneMessage, sourceJobFailure } from "./core-import-job.ts";
-import { resolveImportUsers, suggestUser } from "./core-imports.ts";
+import { coreReportOf, resolveImportUsers, suggestUser } from "./core-imports.ts";
+import { planMigration } from "./planner.ts";
+import type { ResolvedUser } from "./planner.ts";
 import { SourceAuthFailed, SourceUnreachable } from "./source-plugin.ts";
+import type { SourceItem, SourceItemState } from "./source-plugin.ts";
 
 const LUCIA = UserId.make("lucia");
 
@@ -27,6 +31,41 @@ const sourceUser = (
   isAdmin: false,
   suggestion,
   history: "full",
+});
+
+const item = (itemId: string, path: string): SourceItem => ({
+  itemId,
+  kind: "movie",
+  name: itemId,
+  libraryId: "lib",
+  paths: [path],
+  ids: { tmdb: null, imdb: null, tvdb: null },
+  seriesId: null,
+  seasonNumber: null,
+  episodeNumber: null,
+  overrides: {},
+});
+
+const state = (itemId: string): SourceItemState => ({
+  itemId,
+  played: true,
+  positionMs: 0,
+  playCount: 1,
+  lastPlayedAt: 1_000,
+  favorite: false,
+});
+
+const file = (titleId: string, path: string): CatalogFile => ({
+  fileId: MediaFileId.make(`${titleId}-file`),
+  libraryId: LibraryId.make("films"),
+  path,
+  missing: false,
+  titleId: TitleId.make(titleId),
+  kind: "movie",
+  externalIds: { tmdb: null, imdb: null, tvdb: null },
+  episodeId: null,
+  seasonNumber: null,
+  episodeNumber: null,
 });
 
 describe("the importer's flow on the core", () => {
@@ -66,6 +105,82 @@ describe("the importer's flow on the core", () => {
         ["3", "invite", null],
         ["4", "import", LUCIA],
       ],
+    );
+  });
+
+  it("reports a folder no library covers as one the import adds, its items waiting for its scan", () => {
+    const users: ReadonlyArray<ResolvedUser<UserId>> = [
+      { sourceUserId: "u1", name: "lucia", person: LUCIA, action: "import", history: "full" },
+    ];
+
+    const plan = planMigration<UserId>({
+      source: "jellyfin",
+      server: { serverId: "den", name: "Den", version: "10.11.0" },
+      libraries: [
+        {
+          libraryId: "films",
+          name: "Films",
+          kind: "movies",
+          paths: ["/data/films"],
+          access: { kind: "everyone" },
+        },
+        {
+          libraryId: "home",
+          name: "Home videos",
+          kind: "movies",
+          paths: ["/data/home"],
+          access: { kind: "everyone" },
+        },
+      ],
+      items: [item("heat", "/data/films/Heat.mkv"), item("party", "/data/home/Party.mkv")],
+      collections: [],
+      users,
+      states: new Map([["u1", [state("heat"), state("party")]]]),
+      mappings: [{ from: "/data", to: "/srv" }],
+      roots: ["/srv"],
+      existingLibraries: [{ id: LibraryId.make("films"), roots: ["/srv/films"] }],
+      addable: () => true,
+      catalog: [file("heat", "/srv/films/Heat.mkv")],
+      localProgress: new Map(),
+    });
+
+    const report = coreReportOf(plan, {
+      connectionId: "connection",
+      source: "jellyfin",
+      serverName: "Den",
+      createdAt: 1,
+      users,
+    });
+
+    assert.deepStrictEqual(
+      {
+        librariesToAdd: report.summary.librariesToAdd,
+        librariesExisting: report.summary.librariesExisting,
+        itemsByPath: report.summary.itemsByPath,
+        itemsAwaitingScan: report.summary.itemsAwaitingScan,
+        itemsUnmatched: report.summary.itemsUnmatched,
+        watched: report.summary.watched,
+      },
+      {
+        librariesToAdd: 1,
+        librariesExisting: 1,
+        itemsByPath: 1,
+        itemsAwaitingScan: 1,
+        itemsUnmatched: 0,
+        watched: 2,
+      },
+    );
+    assert.deepStrictEqual(
+      report.libraries.map((library) => [library.name, library.existingLibraryId]),
+      [
+        ["Films", LibraryId.make("films")],
+        ["Home videos", null],
+      ],
+    );
+    assert.deepStrictEqual(report.unmatchedSamples, []);
+    assert.deepStrictEqual(
+      plan.watchState.flatMap((user) => user.items.map((write) => [write.person, write.titleId])),
+      [[LUCIA, TitleId.make("heat")]],
     );
   });
 

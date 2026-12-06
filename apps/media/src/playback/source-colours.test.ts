@@ -195,6 +195,52 @@ describe("the table of source colours", () => {
     }),
   );
 
+  it.effect("reads a Dolby Vision configuration and what its base layer is", () =>
+    Effect.gen(function* () {
+      const dolbyVision: Record<string, VideoStream["dolbyVision"]> = {};
+
+      for (const name of [
+        "dolby-vision-5",
+        "dolby-vision-7",
+        "dolby-vision-8.1",
+        "dolby-vision-8.4",
+      ] as const) {
+        dolbyVision[name] = (yield* probed(name)).dolbyVision;
+      }
+
+      expect(dolbyVision).toStrictEqual({
+        "dolby-vision-5": { profile: 5, level: 3, compatibility: 0 },
+        "dolby-vision-7": { profile: 7, level: 6, compatibility: 6 },
+        "dolby-vision-8.1": { profile: 8, level: 4, compatibility: 1 },
+        "dolby-vision-8.4": { profile: 8, level: 4, compatibility: 4 },
+      });
+
+      const ipt = yield* probed("dolby-vision-5");
+
+      expect(ipt.dynamicRange).toBe("dolby-vision");
+      expect(ipt.dolbyVisionRpu).toBe(true);
+      expect(sourceColour(ipt).signal).toBe("dovi");
+      expect(sourceColour(yield* probed("dolby-vision-8.4")).signal).toBe("hlg");
+    }),
+  );
+
+  it.effect("reads SDR's matrix, primaries, and range as the stream states them", () =>
+    Effect.gen(function* () {
+      const bt601 = yield* probed("sdr-bt601");
+      const full = yield* probed("sdr-full-range");
+
+      expect([bt601.colour?.matrix, bt601.colour?.primaries]).toStrictEqual([
+        "smpte170m",
+        "smpte170m",
+      ]);
+      expect(sourceColour(full)).toMatchObject({ signal: "sdr", range: "full" });
+      expect(sourceColour(yield* probed("sdr-bt2020"))).toMatchObject({
+        signal: "sdr",
+        primaries: "bt2020",
+      });
+    }),
+  );
+
   it("believes a Dolby Vision record only where the stream states its base layer's transfer, for every id", () => {
     const transfers = ["smpte2084", "arib-std-b67", "bt709", "smpte170m", "bt2020-10", undefined];
 

@@ -201,6 +201,17 @@ describe("entryLinkStep", () => {
     ]);
   });
 
+  it("opens when the server signs the session out after the person was told", () => {
+    const silent = { ...saved, silent: true };
+
+    expect(stepsThrough([on(saved), WAITED_OUT, on(silent), on(signedOut)])).toEqual([
+      "a:wait",
+      "a:tell",
+      "a:wait",
+      "a:open",
+    ]);
+  });
+
   it("asks the signed-in person when the server answers after they were told", () => {
     expect(stepsThrough([on(saved), WAITED_OUT, on(signedIn)])).toEqual([
       "a:wait",

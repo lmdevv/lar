@@ -80,6 +80,24 @@ describe("playbackCommands", () => {
     expect(playbackCommands(null).groups).toEqual([]);
   });
 
+  it("gives the player one Playback group with transport, tracks, and the frame", () => {
+    const { player } = recordingPlayer();
+    const { groups } = playbackCommands(player);
+
+    expect(groups.map((group) => group.label)).toEqual(["Playback"]);
+    expect(items(player).map((item) => item.title)).toEqual([
+      "Pause",
+      "Back 10 seconds",
+      "Forward 10 seconds",
+      "Next episode",
+      "Subtitles",
+      "Audio",
+      "Quality",
+      "Stream info",
+      "Full screen",
+    ]);
+  });
+
   it("lists each track with the current one checked, and chooses through the player", () => {
     const { player, chosen } = recordingPlayer();
 

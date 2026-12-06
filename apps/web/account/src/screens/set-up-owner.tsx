@@ -48,7 +48,7 @@ export function SetUpOwnerScreen() {
 }
 
 /** The first-owner page for `submission`, without the session it creates. */
-function SetUpOwnerView({
+export function SetUpOwnerView({
   username,
   password,
   submission,

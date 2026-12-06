@@ -45,7 +45,16 @@ describe("presentationOf", () => {
 
 describe("layoutOf", () => {
   it("keeps the native sheet on an iPhone at any width", () => {
-    expect(layoutOf("sheet", "wide", true)).toBe("sheet");
+    fc.assert(
+      fc.property(fc.constantFrom("phone", "tablet", "wide"), fc.boolean(), (width, landscape) => {
+        expect(layoutOf("sheet", width, landscape)).toBe("sheet");
+      }),
+    );
+  });
+
+  it("fills a phone-wide Split View window on an iPad with the single column", () => {
+    expect(layoutOf("window", "phone", false)).toBe("column");
+    expect(layoutOf("window", "phone", true)).toBe("column");
   });
 
   it("shows two panes only in a wide window on its side", () => {
@@ -104,9 +113,28 @@ describe("partsOf", () => {
     );
   });
 
+  it("shows the cover in the column, not an empty panel, when the iPad turns from a fallback pane", () => {
+    for (const offer of ["none", "instrumental"] as const) {
+      const fallback = defaultPanel(offer, "lyrics");
+
+      expect(partsOf("split", open("lyrics"), offer, fallback).side).toBe("queue");
+      expect(partsOf("column", open("lyrics"), offer, fallback)).toEqual({
+        stage: CLOSED,
+        morphs: false,
+        side: null,
+        folds: false,
+        lyricsFrom: "cover",
+        selected: null,
+      });
+      expect(partsOf("sheet", open("lyrics"), offer, fallback).stage).toEqual(open("lyrics"));
+    }
+  });
+
   it("folds the controls in place while the lyrics are open or closing (B12)", () => {
+    expect(partsOf("sheet", open("lyrics"), "ready", "lyrics").folds).toBe(true);
     expect(partsOf("column", closing("lyrics"), "ready", "lyrics").folds).toBe(true);
     expect(partsOf("column", open("queue"), "ready", "lyrics").folds).toBe(false);
+    expect(partsOf("sheet", CLOSED, "ready", "lyrics").folds).toBe(false);
   });
 
   it("highlights the open panel in place, and nothing while one closes", () => {
@@ -165,6 +193,7 @@ describe("pressedPanel", () => {
   it("opens a panel in place, and closes it when pressed again (B03)", () => {
     expect(pressedPanel("sheet", CLOSED, "queue")).toBe("queue");
     expect(pressedPanel("sheet", open("queue"), "queue")).toBeNull();
+    expect(pressedPanel("column", open("lyrics"), "queue")).toBe("queue");
     expect(pressedPanel("column", closing("queue"), "queue")).toBe("queue");
   });
 

@@ -16,7 +16,7 @@ describe("retryAfterMs", () => {
   });
 
   it("waits a default when the header is missing or not whole seconds", () => {
-    for (const header of [undefined, "1.5", "Wed, 21 Oct 2026 07:28:00 GMT"]) {
+    for (const header of [undefined, "", "soon", "1.5", "-1", "Wed, 21 Oct 2026 07:28:00 GMT"]) {
       expect(retryAfterMs(busy(header))).toBe(2000);
     }
   });

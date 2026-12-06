@@ -34,4 +34,18 @@ describe("key-value token storage", () => {
 
     expect(loaded).toStrictEqual(Option.none());
   });
+
+  it("reports a failing store as a typed error", async () => {
+    const broken: KeyValueStore = {
+      getItem: () => Promise.reject(new Error("quota")),
+      setItem: () => undefined,
+      removeItem: () => undefined,
+    };
+
+    const failure = await Effect.runPromise(
+      Effect.flip(Effect.flatMap(storageOver(broken), (s) => s.load)),
+    );
+
+    expect(failure).toMatchObject({ _tag: "TokenStorageError", operation: "load" });
+  });
 });

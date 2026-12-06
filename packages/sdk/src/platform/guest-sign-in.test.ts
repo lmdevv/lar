@@ -34,6 +34,17 @@ const refusals = [
     tag: "Expired",
     message: "This link no longer works; ask whoever shared it for a new one",
   },
+  { code: "conflict", tag: "Conflict", message: "This link has let in as many guests as it can" },
+  {
+    code: "invalid_args",
+    tag: "InvalidArgs",
+    message: "Give a name of 1 to 32 printable characters",
+  },
+  {
+    code: "rate_limited",
+    tag: "RateLimited",
+    message: "This link was opened too often; wait a few minutes",
+  },
 ] as const;
 
 const withGuest = <A, E>(
@@ -208,6 +219,30 @@ describe("guest sign-in", () => {
         expect(
           (yield* fake.requestsTo("auth:signIn")).map((request) => request.args),
         ).toStrictEqual([{ provider: "guest", params: { code: CODE, name: NAME } }]);
+      }),
+    );
+  });
+
+  it.each(refusals)("rejects the promise with $tag", async ({ code, tag, message }) => {
+    await withGuest(({ fake }) =>
+      Effect.gen(function* () {
+        yield* fake.reply("auth:signIn", Reply.Failure({ code, message }));
+
+        const platform = createPlatform({
+          url: fake.url,
+          signInUrl: fake.signInUrl,
+          connection: "http",
+        });
+
+        yield* Effect.promise(async () => {
+          try {
+            await expect(
+              platform.session.signInAsGuest({ code: CODE, name: NAME }),
+            ).rejects.toMatchObject({ _tag: tag, message });
+          } finally {
+            await platform.dispose();
+          }
+        });
       }),
     );
   });

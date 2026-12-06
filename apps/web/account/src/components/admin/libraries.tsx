@@ -39,7 +39,7 @@ export const foldersOf = (text: string): Array<string> =>
     .filter((line) => line !== "");
 
 /** A new library as the form holds it. */
-interface NewLibrary {
+export interface NewLibrary {
   readonly name: string;
   readonly kind: LibraryKind;
   readonly folders: string;
@@ -104,7 +104,7 @@ export function LibrariesSkeleton() {
 }
 
 /** The libraries list and the new-library form. */
-function LibrariesView({
+export function LibrariesView({
   libraries,
   draft,
   creating,

@@ -363,3 +363,64 @@ describe("an album's page", () => {
     );
   });
 });
+
+describe("an artist's and a playlist's pages", () => {
+  it("draw their own card, then end on the answer or on losing access", async () => {
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const { music } = yield* platformAnswering({
+            delayOf: () => 100,
+            failOf: (id) => (id === "unshared" ? "forbidden" : null),
+          });
+
+          const handoffs = createMusicHandoffs(music);
+          const artist = asArtistId("ar");
+          const kept = asPlaylistId("kept");
+          const unshared = asPlaylistId("unshared");
+
+          handoffs.artist.pressing({ id: artist, name: "Massive Attack", artUrl: null });
+          handoffs.playlist.pressing(playlistOf("kept"));
+          handoffs.playlist.pressing(playlistOf("unshared"));
+
+          const artistPage = () =>
+            drawn(
+              pageContent(
+                artist,
+                handoffs.artist.cardFor(artist),
+                artistState(music, artist),
+                (detail) => detail.artist.id,
+              ),
+              (detail) => detail.artist.id,
+            );
+
+          const playlistPage = (id: PlaylistId) =>
+            drawn(
+              pageContent(
+                id,
+                handoffs.playlist.cardFor(id),
+                playlistState(music, id),
+                (detail) => detail.playlist.id,
+              ),
+              (detail) => detail.playlist.id,
+            );
+
+          expect(artistPage()).toBe("card ar");
+          expect(playlistPage(kept)).toBe("card kept");
+          expect(playlistPage(unshared)).toBe("card unshared");
+
+          yield* until(
+            () =>
+              answered(artistState(music, artist)) &&
+              answered(playlistState(music, kept)) &&
+              answered(playlistState(music, unshared)),
+          );
+
+          expect(artistPage()).toBe("answer ar");
+          expect(playlistPage(kept)).toBe("answer kept");
+          expect(playlistPage(unshared)).toBe("unavailable");
+        }),
+      ),
+    );
+  });
+});

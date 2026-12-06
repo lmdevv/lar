@@ -30,8 +30,9 @@ describe("contentClassOf", () => {
 });
 
 describe("columnsOf", () => {
-  it("fits two 168pt cards on a phone and seven on a 13-inch iPad", () => {
+  it("fits two 168pt cards on a phone, three on an iPad mini, and seven on a 13-inch iPad", () => {
     expect(columnsOf(390 - 40, 168, 12)).toBe(2);
+    expect(columnsOf(744 - 64, 168, 16)).toBe(3);
     expect(columnsOf(1376 - 64, 168, 16)).toBe(7);
   });
 
@@ -46,6 +47,13 @@ describe("rowsOf", () => {
       ["a", "b", "c"],
       ["d", "e", "f"],
       ["g"],
+    ]);
+  });
+
+  it("fills every row when the albums divide evenly", () => {
+    expect(rowsOf(["a", "b", "c", "d"], 2)).toEqual([
+      ["a", "b"],
+      ["c", "d"],
     ]);
   });
 

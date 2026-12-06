@@ -44,6 +44,22 @@ const cases: ReadonlyArray<readonly [string, Scope]> = [
   ["apps/mobile/movies/package.json", { bundle: ["movies"], build: ["movies"] }],
   ["pnpm-lock.yaml", { bundle: both, build: both }],
   ["scripts/ios-apps.sh", { bundle: both, build: both }],
+  [".github/workflows/ci.yml", { bundle: both, build: both }],
+  ["apps/mobile/music/app.json", { bundle: ["music"], build: ["music"] }],
+  ["pnpm-workspace.yaml", { bundle: both, build: both }],
+  ["packages/mobile-core/src/native/expo-module.config.json", { bundle: both, build: both }],
+  [
+    "apps/mobile/music/modules/vault-files/expo-module.config.json",
+    { bundle: ["music"], build: ["music"] },
+  ],
+  ["apps/mobile/music/modules/vault-files/index.ts", { bundle: ["music"], build: ["music"] }],
+  [
+    "apps/mobile/movies/assets/fonts/InterTight-Bold.ttf",
+    { bundle: ["movies"], build: ["movies"] },
+  ],
+  ["patches/react-native@0.88.0.patch", { bundle: both, build: both }],
+  [".github/actions/ffmpeg/action.yml", { bundle: both, build: both }],
+  ["scripts/changed-packages.sh", { bundle: both, build: both }],
 ];
 
 /** What the script exits with and prints in a repository whose one app holds `files` and `folders`. */

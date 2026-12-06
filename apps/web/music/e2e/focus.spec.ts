@@ -112,6 +112,25 @@ test("Space plays and pauses, and presses nothing, while a button has focus", as
   await expect(nowPlaying).toBeVisible();
 });
 
+test("a clicked button keeps no focus; Tab rings the next one and Enter presses it", async ({
+  page,
+}) => {
+  if (stack === null) return;
+
+  const player = await playFirstSong(page);
+
+  await player.getByRole("button", { name: "Previous", exact: true }).click();
+  await expect.poll(() => focusedTag(page)).toBe("BODY");
+
+  await page.keyboard.press("Tab");
+
+  const pause = player.getByRole("button", { name: "Pause", exact: true });
+
+  await expect.poll(() => ringed(pause)).toBe(true);
+  await page.keyboard.press("Enter");
+  await expect(player.getByRole("button", { name: "Play", exact: true })).toBeVisible();
+});
+
 test("a clicked heart that stops its click keeps no focus, so Enter does not like it again", async ({
   page,
 }) => {

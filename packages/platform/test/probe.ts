@@ -388,12 +388,15 @@ export const importGrants = (
     ),
   );
 
+const LIBRARIES_SHARED_AT_ONCE = 24;
+
 /**
  * Puts `viewer` in as many groups as a person may be in, then gives them `view` on each library,
- * both directly and through every group: the most grants one check of theirs reads.
+ * as `manager`, both directly and through every group: the most grants one check of theirs reads.
  */
 export const shareThroughEveryGroup = async (
   admin: Session,
+  manager: Session,
   viewer: Session,
   libraryIds: ReadonlyArray<Id<"libraries">>,
 ): Promise<void> => {
@@ -413,5 +416,21 @@ export const shareThroughEveryGroup = async (
     },
   );
 
-  importGrants("view", [viewer.userId, ...groups], libraryIds);
+  const grantees: ReadonlyArray<GrantPrincipal> = [
+    { kind: "user", userId: viewer.userId },
+    ...groups.map((groupId): GrantPrincipal => ({ kind: "group", groupId })),
+  ];
+
+  const batches = Array.from(
+    { length: Math.ceil(libraryIds.length / LIBRARIES_SHARED_AT_ONCE) },
+    (_, n) => libraryIds.slice(n * LIBRARIES_SHARED_AT_ONCE, (n + 1) * LIBRARIES_SHARED_AT_ONCE),
+  );
+
+  await inOrder(batches, async (batch) =>
+    Promise.all(
+      batch.map(async (libraryId) =>
+        inOrder(grantees, async (grantee) => share(manager, libraryId, grantee, "view")),
+      ),
+    ),
+  );
 };

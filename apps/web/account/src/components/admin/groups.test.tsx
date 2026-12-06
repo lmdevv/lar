@@ -1,12 +1,14 @@
+import { TransportError } from "@lar-media/sdk/effect";
 import { Brand } from "effect";
 import { describe, expect, it } from "vitest";
 
 import type { UserId } from "@/session/platform-types";
 
 import { GroupPanelView, GroupsView } from "./groups";
+import type { GroupMode } from "./groups";
 import type { Paged } from "@lar-media/ui/lib/pages";
 import { disabledButton, loaded, noop, textOf } from "./testing";
-import type { Group, User } from "./types";
+import type { Group, Member, User } from "./types";
 
 const groupId = Brand.nominal<Group["groupId"]>();
 
@@ -18,12 +20,12 @@ const sam: User = { userId: userId("u1"), username: "sam", displayName: null, ro
 
 const kim: User = { userId: userId("u2"), username: "kim", displayName: null, role: "member" };
 
-const groups = (list: Paged<Group>, name = "") => (
+const groups = (list: Paged<Group>, name = "", open: Group["groupId"] | null = null) => (
   <GroupsView
     groups={list}
     name={name}
     creating={false}
-    open={null}
+    open={open}
     onName={noop}
     onCreate={noop}
     onToggle={noop}
@@ -31,12 +33,16 @@ const groups = (list: Paged<Group>, name = "") => (
   />
 );
 
-const panel = (adding: UserId | "" = "") => (
+const panel = (
+  mode: GroupMode,
+  members: Paged<Member> = loaded([sam]),
+  adding: UserId | "" = "",
+) => (
   <GroupPanelView
     group={kids}
-    members={loaded([sam])}
+    members={members}
     users={loaded([sam, kim])}
-    mode={{ kind: "idle" }}
+    mode={mode}
     adding={adding}
     running={null}
     onMode={noop}
@@ -54,16 +60,53 @@ describe("GroupsView", () => {
     expect(disabledButton(groups(loaded([])), "Create")).toBe(true);
     expect(disabledButton(groups(loaded([]), "Family"), "Create")).toBe(false);
   });
+
+  it("lists the groups and opens one's panel", () => {
+    const text = textOf(groups(loaded([kids]), "", kids.groupId));
+
+    expect(text).toContain("Kids Close");
+    expect(text).toContain("panel of Kids");
+  });
+
+  it("shows a failure with Try again", () => {
+    expect(
+      textOf(
+        groups({
+          status: "failed",
+          error: new TransportError({ operation: "list", message: "Unavailable", cause: null }),
+          message: "No access",
+          retry: noop,
+        }),
+      ),
+    ).toContain("No access Try again");
+  });
 });
 
 describe("GroupPanelView", () => {
   it("lists members and offers only people outside the group", () => {
-    const text = textOf(panel());
+    const text = textOf(panel({ kind: "idle" }));
 
     expect(text).toContain("sam Take out");
     expect(text).toContain("Choose a person kim");
     expect(text).not.toContain("Choose a person sam");
-    expect(disabledButton(panel(), "Add")).toBe(true);
-    expect(disabledButton(panel(kim.userId), "Add")).toBe(false);
+    expect(disabledButton(panel({ kind: "idle" }), "Add")).toBe(true);
+    expect(disabledButton(panel({ kind: "idle" }, loaded([sam]), kim.userId), "Add")).toBe(false);
+  });
+
+  it("says when the group is empty", () => {
+    expect(textOf(panel({ kind: "idle" }, loaded([])))).toContain("Nobody is in this group.");
+  });
+
+  it("renames in place", () => {
+    const text = textOf(panel({ kind: "renaming", name: "Little ones" }));
+
+    expect(text).toContain("Save Cancel");
+    expect(text).not.toContain("Rename");
+  });
+
+  it("asks before removing", () => {
+    expect(textOf(panel({ kind: "removing" }))).toContain(
+      "What was shared with Kids stops reaching its members. Cancel Remove",
+    );
   });
 });

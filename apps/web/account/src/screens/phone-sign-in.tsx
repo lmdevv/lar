@@ -14,7 +14,7 @@ import type { PhoneCode } from "@/session/account";
 import { failureLine } from "./entry/submission";
 
 /** Each step of signing this browser in with a phone that approves its code. */
-type PhoneStep =
+export type PhoneStep =
   | { readonly kind: "starting" }
   | { readonly kind: "waiting"; readonly code: PhoneCode }
   /** The phone denied the code, or nobody approved it in time. */
@@ -107,7 +107,7 @@ function PhoneRound({
 }
 
 /** The phone sign-in page for `step`, without the sign-in it follows. */
-function PhoneSignInView({
+export function PhoneSignInView({
   step,
   origin,
   now,

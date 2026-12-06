@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { followingIndex, nextIndex, previousIndex } from "./queue-order";
+import { followingIndex, nextIndex, previousIndex, RESTART_THRESHOLD_MS } from "./queue-order";
 
 describe("nextIndex", () => {
   it("moves on, and past the end only when repeat is all", () => {
@@ -13,6 +13,10 @@ describe("nextIndex", () => {
 });
 
 describe("previousIndex", () => {
+  it("starts the song again once it played past the threshold", () => {
+    expect(previousIndex(RESTART_THRESHOLD_MS + 1, 2, 3, "off")).toBe(2);
+  });
+
   it("goes back, and wraps at the top only when repeat is all", () => {
     expect(previousIndex(0, 2, 3, "off")).toBe(1);
     expect(previousIndex(0, 0, 3, "off")).toBe(0);

@@ -53,11 +53,11 @@ const AUDIO_FRAME = 1024 / 48_000;
 const FAST_FILE = "Mpeg Sixty (2013)/Mpeg Sixty (2013).mkv";
 
 /**
- * Twenty-four seconds of 320x180 at 6 fps in MPEG-2 with AAC. An encoder's held pictures last
- * longer at a low rate: without its live options, SVT-AV1 held more than the muxer's 10 seconds of
- * them, at every level of parallelism, with Debian's 2.3 and with 4.1, so the copied audio ran
- * ahead into earlier fragments and each fragment after the first opened without sound. At 8 fps
- * its smallest pipeline already kept up.
+ * Forty seconds of 320x180 at 6 fps in MPEG-2 with AAC. An encoder's held pictures last longer at
+ * a low rate: without its live options, SVT-AV1 held more than the muxer's 10 seconds of them, at
+ * every level of parallelism, with Debian's 2.3 and with 4.1, so the copied audio ran ahead into
+ * earlier fragments and each fragment after the first opened without sound. At 8 fps its smallest
+ * pipeline already kept up.
  */
 const SLOW_FILE = "Mpeg Six (2015)/Mpeg Six (2015).mkv";
 
@@ -229,7 +229,7 @@ const addSource = addFile(SOURCE_FILE, PICTURE, SOURCE_SECONDS, 12);
 
 const addFastSource = addFile(FAST_FILE, "testsrc2=s=640x360:r=60:duration=6[out0]", 6, 30);
 
-const addSlowSource = addFile(SLOW_FILE, "testsrc2=s=320x180:r=6:duration=24[out0]", 24, 12);
+const addSlowSource = addFile(SLOW_FILE, "testsrc2=s=320x180:r=6:duration=40[out0]", 40, 12);
 
 /**
  * The scene-cut source in Matroska with its first picture a frame in, at 1/24 s, as a B-frame of
@@ -265,7 +265,7 @@ const PLAYED = [
     frame: 1 / 6,
     origin: 0,
     late: 0,
-    seekTo: 12.3,
+    seekTo: 20.3,
   },
   {
     key: "late",
@@ -1074,11 +1074,13 @@ const CPU_LEVELS: ReadonlyArray<LevelCase> = [
 
 describe.skipIf(!hasFfmpeg)("output codecs", () => {
   layer(MediaTestServer.layer(), { excludeTestServices: true, timeout: "180 seconds" })((it) => {
-    it.effect(
-      `downloads hevc encoded on the CPU for ${hevcOnly.name}`,
-      () => downloads(hevcOnly, "cpu"),
-      120_000,
-    );
+    for (const expected of [hevcOnly, av1Only]) {
+      it.effect(
+        `downloads ${expected.codec} encoded on the CPU for ${expected.name}`,
+        () => downloads(expected, "cpu"),
+        120_000,
+      );
+    }
 
     for (const [expected, played] of CPU_PLAYED) {
       it.effect(

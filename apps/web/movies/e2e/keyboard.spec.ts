@@ -51,6 +51,26 @@ test("two-key sequences go to each section", async ({ page }) => {
   await expect(page).toHaveURL(/\/movies\/$/u);
 });
 
+test("a sequence waits one second for its second key and restarts on a stray one", async ({
+  page,
+}) => {
+  await openHome(page);
+
+  await page.keyboard.press("g");
+  await page.waitForTimeout(1300);
+  await page.keyboard.press("m");
+  await page.waitForTimeout(300);
+  await expect(page).toHaveURL(/\/movies\/$/u);
+
+  await page.keyboard.press("g");
+  await page.waitForTimeout(500);
+  await page.keyboard.press("m");
+  await expect(page).toHaveURL(/\/movies\/movies$/u);
+
+  await press(page, "g", "x", "g", "l");
+  await expect(page).toHaveURL(/\/movies\/my-list$/u);
+});
+
 test("slash opens the command menu, and the menu shortcut toggles it even from its own field", async ({
   page,
 }) => {
@@ -157,4 +177,25 @@ test("a shortcut marks its key press handled and skips one something else handle
   await page.keyboard.press("j");
   await page.waitForTimeout(200);
   await expect(focused).toContainText("Dune: Part Two");
+});
+
+test("the command menu draws each shortcut's keys on its row", async ({ page }) => {
+  await openKit(page);
+  await page.keyboard.press("ControlOrMeta+k");
+
+  const keysOf = (title: string) =>
+    page.getByRole("option", { name: new RegExp(`^${title}`, "u") }).locator("kbd > kbd");
+
+  await expect(keysOf("Home")).toHaveText(["G", "H"]);
+  await expect(keysOf("My List")).toHaveText(["G", "L"]);
+  await expect(keysOf("Settings")).toHaveText(["G", ","]);
+});
+
+test("the search button names its shortcut for this keyboard", async ({ page }) => {
+  await openHome(page);
+
+  const search = page.getByRole("button", { name: "Search", exact: true });
+
+  await expect(search).toHaveAttribute("aria-keyshortcuts", /Control\+K/u);
+  await expect(search).toContainText("Ctrl");
 });

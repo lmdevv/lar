@@ -42,6 +42,11 @@ const qsvLostAfterEarlyFirstFragment = await writeFakeFfmpeg({
   qsvFailsAfterFirstFragmentBefore: 2,
 });
 
+const qsvLostWithoutToneMapping = await writeFakeFfmpeg({
+  qsvFailsFromSeconds: 1,
+  withoutCpuToneMap: true,
+});
+
 const smallScreen: ClientCapabilities = {
   containers: [],
   videoCodecs: [{ codec: "h264", maxBitDepth: 8 }],
@@ -82,6 +87,7 @@ const KEPT_INIT = /\/init-\d+\.mp4\.tmp$/u;
 
 const disk = {
   removals: new Array<{ readonly path: string; readonly runs: ReadonlyArray<string> }>(),
+  copies: new Array<string>(),
   refuseCopies: false,
   beforeCopy: (_to: string): Effect.Effect<void> => Effect.void,
   refuseRenamesIn: "",
@@ -116,7 +122,9 @@ const scriptedDisk = (real: FileSystem.FileSystem): FileSystem.FileSystem =>
                         description: "the disk is full",
                       }),
                     )
-                  : real.writeFile(to, bytes, options),
+                  : Effect.sync(() => {
+                      disk.copies.push(to);
+                    }).pipe(Effect.andThen(real.writeFile(to, bytes, options))),
               ),
             ),
           ),
@@ -634,6 +642,30 @@ describe.skipIf(!hasFfmpeg)("stream liveness", () => {
         }),
       60_000,
     );
+
+    it.effect(
+      "keeps a paused session's released stream however long the pause",
+      () =>
+        Effect.gen(function* () {
+          const scripted = yield* TestSessions.Service;
+          const stream = yield* negotiate({ name: "long-pause" });
+
+          assert.strictEqual(yield* status(stream.file("0.m4s")), 200);
+
+          const [released] = yield* awaitLogged("Stream.released", stream.streamId);
+
+          assert.strictEqual(released?.annotations["liveness"], "paused");
+
+          yield* Effect.sleep(Duration.millis(UNATTENDED_MS + 1500));
+
+          assert.deepStrictEqual(yield* endedEvents(stream.streamId), []);
+          assert.strictEqual(yield* status(stream.file("index.m3u8")), 200, "still registered");
+
+          yield* scripted.end(stream.sid);
+          yield* awaitEnded(stream.streamId);
+        }),
+      60_000,
+    );
   });
 
   layer(
@@ -688,25 +720,27 @@ describe.skipIf(!hasFfmpeg)("stream liveness", () => {
       "restarts a run in the same generation that writes the same init segment",
       () =>
         Effect.gen(function* () {
-          const stream = yield* negotiate({ name: "init-remux", file: "remux" });
-          const first = yield* fetched(stream.file("init.mp4"));
+          for (const file of ["direct", "remux"] as const) {
+            const stream = yield* negotiate({ name: `init-${file}`, file });
+            const first = yield* fetched(stream.file("init.mp4"));
 
-          assert.strictEqual(stream.mode, "remux");
-          assert.strictEqual(yield* status(stream.file("0.m4s")), 200);
+            assert.strictEqual(stream.mode, file === "direct" ? "transcode-software" : "remux");
+            assert.strictEqual(yield* status(stream.file("0.m4s")), 200);
 
-          yield* Effect.sleep(QUIET);
+            yield* Effect.sleep(QUIET);
 
-          assert.lengthOf(yield* logsOf("Stream.released", stream.streamId), 1);
-          assert.strictEqual(yield* status(stream.file("4.m4s")), 200);
-          assert.lengthOf(yield* logsOf("Stream.resumed", stream.streamId), 1);
-          assert.isTrue(yield* runFolder(stream.streamId, 2), "the second run's folder");
+            assert.lengthOf(yield* logsOf("Stream.released", stream.streamId), 1);
+            assert.strictEqual(yield* status(stream.file("4.m4s")), 200);
+            assert.lengthOf(yield* logsOf("Stream.resumed", stream.streamId), 1);
+            assert.isTrue(yield* runFolder(stream.streamId, 2), "the second run's folder");
 
-          const second = yield* fetched(stream.file("init.mp4"));
+            const second = yield* fetched(stream.file("init.mp4"));
 
-          assert.strictEqual(second.status, 200);
-          assert.deepStrictEqual(second.body, first.body, "remux init segment");
+            assert.strictEqual(second.status, 200);
+            assert.deepStrictEqual(second.body, first.body, `${stream.mode} init segment`);
 
-          yield* stop(stream);
+            yield* stop(stream);
+          }
         }),
       60_000,
     );
@@ -825,6 +859,29 @@ describe.skipIf(!hasFfmpeg)("stream liveness", () => {
     );
 
     it.effect(
+      "closes a released stream that no session report or request reached for ten idle periods",
+      () =>
+        Effect.gen(function* () {
+          const stream = yield* negotiate({ name: "unattended" });
+
+          assert.strictEqual(yield* status(stream.file("0.m4s")), 200);
+
+          const [released] = yield* awaitLogged("Stream.released", stream.streamId);
+          const [ended] = yield* awaitEnded(stream.streamId, UNATTENDED_MS / 1000 + 5);
+
+          assert.strictEqual(ended?.reason, "unattended");
+          assert.strictEqual(ended?.liveness, "unknown");
+
+          const [record] = yield* logsOf("Stream.ended", stream.streamId);
+          const after = Date.parse(record?.timestamp ?? "") - Date.parse(released?.timestamp ?? "");
+
+          assert.isAtLeast(after, UNATTENDED_MS - 500, "ten idle periods after the release");
+          assert.isBelow(after, UNATTENDED_MS + 2000);
+        }),
+      60_000,
+    );
+
+    it.effect(
       "keeps a kept init segment while a read of it is open after the stream moves on, then deletes it",
       () =>
         Effect.gen(function* () {
@@ -900,51 +957,85 @@ describe.skipIf(!hasFfmpeg)("stream liveness", () => {
       60_000,
     );
 
-    it.effect(
-      "keeps a stream that a request reached as the sweep began to close it as unattended",
-      () =>
-        Effect.gen(function* () {
-          const sessions = yield* StreamSessions.Service;
-          const tokens = yield* PlaybackToken.Service;
-          const stream = yield* negotiate({ name: "swept-unattended" });
+    it.effect("keeps a generation's init segment once across its encoder's restarts", () =>
+      Effect.gen(function* () {
+        const stream = yield* negotiate({ name: "kept-once" });
+        const into = (copy: string) => copy.includes(`/${stream.streamId}/`);
 
-          assert.strictEqual(yield* status(stream.file("0.m4s")), 200);
-          yield* awaitLogged("Stream.released", stream.streamId);
+        assert.strictEqual(yield* status(stream.file("init.mp4")), 200);
+        assert.strictEqual(yield* status(stream.file("0.m4s")), 200);
 
-          const renewed = signTestToken({ fid: stream.fid, sid: stream.sid });
-          const grant = yield* tokens.verify(Redacted.make(renewed), PlaybackToken.PLAY);
-          const reached = yield* Deferred.make<boolean>();
-          const context = yield* Effect.context();
+        yield* awaitLogged("Stream.released", stream.streamId);
 
-          closing.hook = () => {
-            closing.hook = () => {};
+        assert.lengthOf(disk.copies.filter(into), 1, "the first release keeps the init segment");
+        assert.strictEqual(yield* status(stream.file("4.m4s")), 200, "the resumed segment");
 
-            const admitted = Effect.runSyncWith(context)(
-              sessions.playlist(StreamId.make(stream.streamId), 1, grant).pipe(
-                Effect.as(true),
-                Effect.orElseSucceed(() => false),
-              ),
+        yield* logsOf("Stream.released", stream.streamId).pipe(
+          Effect.filterOrFail((records) => records.length > 1),
+          Effect.retry({ schedule: Schedule.spaced("100 millis"), times: 100 }),
+          Effect.orDie,
+        );
+
+        assert.lengthOf(disk.copies.filter(into), 1, "the second release finds it kept");
+        assert.strictEqual(yield* status(stream.file("init.mp4")), 200);
+
+        yield* stop(stream);
+      }),
+    );
+
+    for (const reason of ["expired", "unattended"] as const) {
+      it.effect(
+        `keeps a stream that a request reached as the sweep began to close it as ${reason}`,
+        () =>
+          Effect.gen(function* () {
+            const sessions = yield* StreamSessions.Service;
+            const tokens = yield* PlaybackToken.Service;
+            const name = `swept-${reason}`;
+
+            const stream = yield* negotiate(
+              reason === "expired" ? { name, exp: Date.now() + EXPIRY_MS } : { name },
             );
 
-            Deferred.doneUnsafe(reached, Effect.succeed(admitted));
-          };
+            assert.strictEqual(yield* status(stream.file("0.m4s")), 200);
+            yield* awaitLogged("Stream.released", stream.streamId);
 
-          const admitted = yield* Deferred.await(reached).pipe(
-            Effect.timeout(Duration.millis(UNATTENDED_MS + 5000)),
-            Effect.orDie,
-          );
+            const renewed = signTestToken({ fid: stream.fid, sid: stream.sid });
+            const grant = yield* tokens.verify(Redacted.make(renewed), PlaybackToken.PLAY);
+            const reached = yield* Deferred.make<boolean>();
+            const context = yield* Effect.context();
 
-          const playlist = new URL(stream.file("index.m3u8"));
-          playlist.searchParams.set("token", renewed);
+            closing.hook = () => {
+              closing.hook = () => {};
 
-          assert.isTrue(admitted, "the request got in before the close decided anything");
-          assert.strictEqual(yield* status(playlist.toString()), 200, "the stream stays");
-          assert.deepStrictEqual(yield* endedEvents(stream.streamId), []);
+              const admitted = Effect.runSyncWith(context)(
+                sessions.playlist(StreamId.make(stream.streamId), 1, grant).pipe(
+                  Effect.as(true),
+                  Effect.orElseSucceed(() => false),
+                ),
+              );
 
-          yield* stop({ ...stream, token: renewed });
-        }),
-      60_000,
-    );
+              Deferred.doneUnsafe(reached, Effect.succeed(admitted));
+            };
+
+            const admitted = yield* Deferred.await(reached).pipe(
+              Effect.timeout(
+                Duration.millis((reason === "expired" ? EXPIRY_MS : UNATTENDED_MS) + 5000),
+              ),
+              Effect.orDie,
+            );
+
+            const playlist = new URL(stream.file("index.m3u8"));
+            playlist.searchParams.set("token", renewed);
+
+            assert.isTrue(admitted, "the request got in before the close decided anything");
+            assert.strictEqual(yield* status(playlist.toString()), 200, "the stream stays");
+            assert.deepStrictEqual(yield* endedEvents(stream.streamId), []);
+
+            yield* stop({ ...stream, token: renewed });
+          }),
+        60_000,
+      );
+    }
 
     it.effect(
       "logs no release for a stream that stops while its release keeps the init",
@@ -1036,29 +1127,35 @@ describe.skipIf(!hasFfmpeg)("stream liveness", () => {
       { fileSystem: scriptedDisk },
     );
 
-    const fallsBack = Effect.gen(function* () {
+    const fallsBack = Effect.fn(function* (move: "seek" | "revive") {
       const recording = yield* PlaybackReporter.Recording;
-      const stream = yield* negotiate({ name: "qsv-first-fragment-seek", startSeconds: 8 });
+      const stream = yield* negotiate({ name: `qsv-first-fragment-${move}`, startSeconds: 8 });
 
       assert.strictEqual(stream.mode, "transcode-qsv");
       assert.strictEqual(yield* status(stream.file("init.mp4")), 200);
 
-      const moved = yield* posted("/api/playback/seek", {
-        token: stream.token,
-        streamId: stream.streamId,
-        positionSeconds: 0,
-      });
+      const seeking = move === "seek";
 
-      assert.deepInclude(JSON.parse(textOf(moved.body)), { generation: 2 });
+      if (seeking) {
+        const moved = yield* posted("/api/playback/seek", {
+          token: stream.token,
+          streamId: stream.streamId,
+          positionSeconds: 0,
+        });
 
-      const gone = yield* fetched(stream.file("../2/init.mp4"));
+        assert.deepInclude(JSON.parse(textOf(moved.body)), { generation: 2 });
+      } else {
+        yield* awaitLogged("Stream.released", stream.streamId);
+      }
+
+      const gone = yield* fetched(stream.file(seeking ? "../2/init.mp4" : "0.m4s"));
 
       assert.strictEqual(gone.status, 410, "no Quick Sync bytes before the fallback");
       assert.deepStrictEqual(JSON.parse(textOf(gone.body)), {
         _tag: "StreamGenerationGone",
         streamId: stream.streamId,
-        generation: 2,
-        currentGeneration: 3,
+        generation: seeking ? 2 : 1,
+        currentGeneration: seeking ? 3 : 2,
       });
 
       const changes = (yield* recording.events).flatMap((event) =>
@@ -1071,7 +1168,7 @@ describe.skipIf(!hasFfmpeg)("stream liveness", () => {
       assert.deepStrictEqual(changes, [["transcode-qsv", "transcode-software"]]);
 
       for (const name of ["init.mp4", "0.m4s"]) {
-        const software = `../3/${name}`;
+        const software = `../${seeking ? "3" : "2"}/${name}`;
 
         assert.strictEqual(yield* status(stream.file(software)), 200, software);
       }
@@ -1079,14 +1176,16 @@ describe.skipIf(!hasFfmpeg)("stream liveness", () => {
       yield* stop(stream);
     });
 
-    live(
-      "falls back to software before a seek's Quick Sync run serves anything",
-      () =>
-        Layer.build(server).pipe(
-          Effect.flatMap((context) => fallsBack.pipe(Effect.provideContext(context))),
-        ),
-      60_000,
-    );
+    for (const move of ["seek", "revive"] as const) {
+      live(
+        `falls back to software before a ${move}'s Quick Sync run serves anything`,
+        () =>
+          Layer.build(server).pipe(
+            Effect.flatMap((context) => fallsBack(move).pipe(Effect.provideContext(context))),
+          ),
+        60_000,
+      );
+    }
   });
 
   describe("standalone, with Quick Sync that fails once a run restarts mid-file", () => {
@@ -1149,9 +1248,9 @@ describe.skipIf(!hasFfmpeg)("stream liveness", () => {
       60_000,
     );
 
-    const lostWhileReleased = Effect.gen(function* () {
+    const lostWhileReleased = Effect.fn(function* (request: "segment" | "init") {
       const recording = yield* PlaybackReporter.Recording;
-      const stream = yield* negotiate({ name: "qsv-lost-segment" });
+      const stream = yield* negotiate({ name: `qsv-lost-${request}` });
 
       assert.strictEqual(stream.mode, "transcode-qsv");
 
@@ -1159,16 +1258,18 @@ describe.skipIf(!hasFfmpeg)("stream liveness", () => {
         assert.strictEqual(yield* status(stream.file(name)), 200, name);
       }
 
+      disk.refuseCopies = request === "init";
       yield* awaitLogged("Stream.released", stream.streamId);
+      disk.refuseCopies = false;
 
       const elsewhere = yield* negotiate({ name: "qsv-fails-elsewhere", startSeconds: 6 });
 
       assert.strictEqual(elsewhere.mode, "transcode-software", "Quick Sync failed meanwhile");
       yield* stop(elsewhere);
 
-      const gone = yield* fetched(stream.file("3.m4s"));
+      const gone = yield* fetched(stream.file(request === "init" ? "init.mp4" : "3.m4s"));
 
-      assert.strictEqual(gone.status, 410, "segment");
+      assert.strictEqual(gone.status, 410, request);
       assert.deepStrictEqual(JSON.parse(textOf(gone.body)), {
         _tag: "StreamGenerationGone",
         streamId: stream.streamId,
@@ -1190,7 +1291,7 @@ describe.skipIf(!hasFfmpeg)("stream liveness", () => {
 
       assert.deepStrictEqual(changes, [["transcode-qsv", "transcode-software"]]);
 
-      for (const name of ["index.m3u8", "init.mp4", "3.m4s"]) {
+      for (const name of ["index.m3u8", "init.mp4", request === "init" ? "1.m4s" : "3.m4s"]) {
         assert.strictEqual(
           yield* status(stream.file(`../2/${name}`)),
           200,
@@ -1201,11 +1302,88 @@ describe.skipIf(!hasFfmpeg)("stream liveness", () => {
       yield* stop(stream);
     });
 
+    for (const request of ["segment", "init"] as const) {
+      live(
+        `restarts a released Quick Sync stream in software, without a doomed run, once Quick Sync failed elsewhere (${request})`,
+        () =>
+          Layer.build(server).pipe(
+            Effect.flatMap((context) =>
+              lostWhileReleased(request).pipe(Effect.provideContext(context)),
+            ),
+          ),
+        60_000,
+      );
+    }
+
+    const withoutToneMapping = MediaTestServer.layer(
+      {
+        FFMPEG_PATH: qsvLostWithoutToneMapping,
+        HARDWARE_ACCELERATION: "qsv",
+        STREAM_IDLE_SECONDS: "1",
+        MAX_CONCURRENT_TRANSCODES: "1",
+      },
+      { fileSystem: scriptedDisk },
+    );
+
+    const lostForGood = Effect.gen(function* () {
+      const stream = yield* negotiate({ name: "qsv-hdr", file: "hdr" });
+
+      assert.strictEqual(stream.mode, "transcode-qsv");
+
+      for (const name of ["init.mp4", "0.m4s", "1.m4s"]) {
+        assert.strictEqual(yield* status(stream.file(name)), 200, name);
+      }
+
+      yield* awaitLogged("Stream.released", stream.streamId);
+
+      const elsewhere = yield* negotiate({ name: "qsv-fails-before-hdr", startSeconds: 6 });
+
+      assert.strictEqual(elsewhere.mode, "transcode-software", "Quick Sync failed meanwhile");
+      yield* stop(elsewhere);
+
+      // The request whose revive met the end hears why; the stream is gone for the next one.
+      const failed = yield* fetched(stream.file("3.m4s"));
+
+      assert.strictEqual(failed.status, 500, "the request that met the end");
+      assert.deepInclude(JSON.parse(textOf(failed.body)), {
+        _tag: "TranscodeFailed",
+        streamId: stream.streamId,
+        mode: "transcode-qsv",
+      });
+
+      const gone = yield* fetched(stream.file("3.m4s"));
+
+      assert.strictEqual(gone.status, 404, "a later request");
+      assert.deepStrictEqual(JSON.parse(textOf(gone.body)), {
+        _tag: "StreamNotFound",
+        streamId: stream.streamId,
+      });
+
+      const ended = yield* endedEvents(stream.streamId);
+
+      assert.deepStrictEqual(
+        ended.map((event) => event.reason),
+        ["failed"],
+      );
+
+      const again = yield* posted("/api/playback/negotiate", {
+        token: stream.token,
+        capabilities: smallScreen,
+      });
+
+      assert.strictEqual(again.status, 422, "the renegotiation names the real refusal");
+      assert.deepStrictEqual(JSON.parse(textOf(again.body)), {
+        _tag: "UnsupportedPlayback",
+        reason: "hdr-tone-mapping-requires-hardware",
+      });
+      assert.strictEqual(yield* activeStreams(), 0, "no slot held");
+    });
+
     live(
-      "restarts a released Quick Sync stream in software, without a doomed run, once Quick Sync failed elsewhere",
+      "closes a released Quick Sync stream that software cannot take over once Quick Sync failed",
       () =>
-        Layer.build(server).pipe(
-          Effect.flatMap((context) => lostWhileReleased.pipe(Effect.provideContext(context))),
+        Layer.build(withoutToneMapping).pipe(
+          Effect.flatMap((context) => lostForGood.pipe(Effect.provideContext(context))),
         ),
       60_000,
     );

@@ -325,6 +325,15 @@ describe("playback API requests", () => {
     });
   });
 
+  it("reports a gateway failure as an unreachable service and unknown bodies as protocol errors", async () => {
+    expect(await playbackOutcome("/gateway")).toMatchObject({
+      failure: { _tag: "TransportError" },
+    });
+    expect(await playbackOutcome("/failure")).toMatchObject({
+      failure: { _tag: "ProtocolError" },
+    });
+  });
+
   it("carries the request ID of a failure outside the playback API's contract", async () => {
     expect(await playbackOutcome("/traced/failure")).toMatchObject({
       failure: { _tag: "ProtocolError", requestId: FAILED_ID },

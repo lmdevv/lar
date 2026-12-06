@@ -328,6 +328,24 @@ test("a person page shows their photo, life, links, and titles in the library", 
   );
 });
 
+test("a person without a photo shows their letter in place of one", async ({ page }) => {
+  await openTitle(page, "Alien Fixture");
+  await page
+    .getByRole("region", { name: "Cast & crew" })
+    .getByRole("link", { name: /Tom Skerritt/u })
+    .click();
+
+  await expect(page.getByRole("heading", { level: 1, name: "Tom Skerritt" })).toBeVisible();
+  await expect(page.getByRole("img", { name: "Tom Skerritt" })).toHaveCount(0);
+  await expect(page.locator("main").getByText("T", { exact: true })).toBeVisible();
+  await expect(
+    page.getByRole("region", { name: "In your library" }).getByRole("link", {
+      name: /Alien Fixture/u,
+    }),
+  ).toContainText("as Dallas");
+  await capture(page, "person-without-photo");
+});
+
 const BIOGRAPHY_LINE =
   "After drama school came a decade of stage work, then film after film across science fiction, comedy, and drama.";
 
@@ -487,6 +505,9 @@ test("the command menu finds people", async ({ page }) => {
   await expect(page.getByRole("heading", { level: 1, name: "Sigourney Weaver" })).toBeVisible();
 });
 
+const MAC_USER_AGENT =
+  "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36";
+
 const PAUSED_AT_MS = 600_000;
 
 const pauseAlienPartWay = async (): Promise<void> => {
@@ -579,6 +600,27 @@ test("a title page's actions run from the keyboard and show their keys on hover 
   await openTitle(page, "Fixture Series");
   await page.keyboard.press("p");
   await expect(page).toHaveURL(new RegExp(`/watch/${titleId("Fixture Series")}\\?episodeId=`, "u"));
+});
+
+test("a Mac draws a title page action's keys as its symbols", async ({ browser }) => {
+  if (admin === undefined) return;
+
+  await pauseAlienPartWay();
+
+  const page = await signedInPage(browser, admin, { userAgent: MAC_USER_AGENT });
+
+  try {
+    await openTitle(page, "Alien Fixture");
+
+    const fromStart = page.getByRole("link", { name: "Play from start" });
+
+    await page.keyboard.press("Shift");
+    await fromStart.focus();
+    await expect(page.locator('[data-slot="key-hint"] kbd > kbd')).toHaveText(["⇧", "P"]);
+    await expect(fromStart).toHaveAttribute("aria-keyshortcuts", "Shift+P");
+  } finally {
+    await page.context().close();
+  }
 });
 
 test("a touch screen runs a title page's actions without drawing their keys", async ({

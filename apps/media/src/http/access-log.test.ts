@@ -5,6 +5,7 @@ import { Effect, Predicate, Schedule, Schema } from "effect";
 import { HttpClient, HttpClientRequest } from "effect/http";
 
 import * as MediaTestServer from "../testing/media-test-server.ts";
+import { signTestToken } from "../testing/test-tokens.ts";
 
 const urlOf = (record: LogRecord): string => {
   const url = record.annotations["http.url"];
@@ -149,6 +150,25 @@ describe("request log", () => {
             .map((name) => name.trim()),
           "x-request-id",
         );
+      }),
+    );
+
+    it.effect("tags the warning of a member's failing request with its request id", () =>
+      Effect.gen(function* () {
+        const token = signTestToken({ fid: "file_1", sid: "tagged" });
+        const failed = yield* send(`/media/hls/${UNKNOWN_STREAM}/1/junk?token=${token}`);
+
+        assert.strictEqual(failed.status, 404);
+
+        const logged = yield* loggedUntil((records) =>
+          records.some((record) => record.annotations["sessionId"] === "tagged"),
+        );
+
+        const warning = logged.find((record) => record.annotations["sessionId"] === "tagged");
+
+        assert.strictEqual(warning?.message, "MediaRoutes.request_failed");
+        assert.strictEqual(warning?.level, "WARN");
+        assert.strictEqual(warning?.annotations["requestId"], failed.requestId);
       }),
     );
   });

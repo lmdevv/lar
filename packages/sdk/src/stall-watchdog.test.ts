@@ -321,6 +321,20 @@ describe("checked on Auto", () => {
     ]);
   });
 
+  it("gives each negotiation its own hold, from when it began", () => {
+    // One negotiation from 0 s, answered at 29.5 s by asking again at once: no check sees a gap.
+    const { verdicts } = run(watching(STUCK_AT, 0), 0, 70, (atMs) => ({
+      ...stuck(true)(),
+      negotiatingSinceMs: atMs < 29_500 ? 0 : 29_500,
+    }));
+
+    // The Auto limit, counted from the last check the second negotiation held off.
+    expect(acted(verdicts)[0]).toStrictEqual([
+      StallVerdict.Recover({ attempt: 1 }),
+      Math.floor((29_500 + NEGOTIATION_PATIENCE_MS) / SECOND) + AUTO_STALL_AFTER_MS / SECOND,
+    ]);
+  });
+
   it("counts no time between checks far apart, as after a suspended app or page", () => {
     // The clock jumps a minute with the playhead where it was, then the link brings nothing.
     for (const loading of [false, true]) {
@@ -342,24 +356,28 @@ describe("checked on Auto", () => {
     expect(STALL_CHECK_MS).toBe(SECOND);
   });
 
-  it("starts the count over at a late check that finds the playhead moved", () => {
+  it("starts the count over at a late check that finds the playhead moved, or the service late", () => {
     const eleven = run(watching(STUCK_AT, 0), 0, 11, stuck(true, true));
 
-    // 11 s loading, then a check 5 s late: the playhead moved meanwhile.
-    const late = { ...stuck(true, true)(), positionMs: STUCK_AT + 300 };
-    const [resumed, verdict] = checked(eleven.watch, { atMs: 16 * SECOND, ...late });
+    // 11 s loading, then a check 5 s late: the playhead moved meanwhile, or the service is late.
+    for (const late of [
+      { ...stuck(true, true)(), positionMs: STUCK_AT + 300 },
+      { ...stuck(true, true)(), service: "waiting" as const },
+    ]) {
+      const [resumed, verdict] = checked(eleven.watch, { atMs: 16 * SECOND, ...late });
 
-    expect(verdict).toStrictEqual(StallVerdict.Wait());
+      expect(verdict).toStrictEqual(StallVerdict.Wait());
 
-    const after = run(resumed, 16 * SECOND, 20, () => ({
-      ...stuck(true, true)(),
-      positionMs: late.positionMs,
-    }));
+      const after = run(resumed, 16 * SECOND, 20, () => ({
+        ...stuck(true, true)(),
+        positionMs: late.positionMs,
+      }));
 
-    expect(acted(after.verdicts)[0]).toStrictEqual([
-      StallVerdict.Recover({ attempt: 1 }),
-      AUTO_LOADING_STALL_AFTER_MS / SECOND,
-    ]);
+      expect(acted(after.verdicts)[0]).toStrictEqual([
+        StallVerdict.Recover({ attempt: 1 }),
+        AUTO_LOADING_STALL_AFTER_MS / SECOND,
+      ]);
+    }
   });
 
   it("recovers a real stall whose checks keep coming late, delayed by the gaps and no more", () => {

@@ -209,6 +209,27 @@ test("a manager keeps a credit together, its song credits one artist, and removi
   await expect(sharedRow(page).getByRole("link", { name: BRUNO, exact: true })).toBeVisible();
 });
 
+test("an admin who doesn't manage the library sees no artist credits to correct", async ({
+  page,
+}) => {
+  if (stack === null || library === undefined) return;
+
+  // The household may play the library; only the admin who made it manages it.
+  await signIn(page, await createPerson(stack, "other-admin", "admin"));
+  await page.goto(`/admin/libraries/${library.libraryId}`);
+  await expect(
+    page.getByRole("heading", { name: `Music ${library.manager.username}` }),
+  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Artist credits" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Correct artist credits" })).toHaveCount(0);
+
+  await page.goto(`/admin/libraries/${library.libraryId}/credits`);
+  await expect(
+    page.getByText("Only a manager of this library can correct its artist credits."),
+  ).toBeVisible();
+  await expect(page.getByRole("button", { name: "Correct" })).toHaveCount(0);
+});
+
 test.describe("on a phone", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
 

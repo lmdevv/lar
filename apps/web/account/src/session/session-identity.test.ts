@@ -61,6 +61,9 @@ describe("session access", () => {
     expect(sessionAccess("loading", me)).toBe("loading");
 
     expect(sessionAccess("signedIn", { status: "loading" })).toBe("loading");
+
+    for (const role of ["owner", "admin", "member"] as const)
+      expect(sessionAccess("signedIn", { status: "success", data: { role } })).toBe("household");
   });
 });
 
