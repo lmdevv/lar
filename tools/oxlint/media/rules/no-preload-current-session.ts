@@ -61,7 +61,7 @@ const isCurrentSessionExpr = (
 };
 
 /**
- * Enforces AGENTS.md's rule that web route loaders never preload `core.auth.sessions.current`:
+ * Forbids web apps from preloading `core.auth.sessions.current`:
  * the signed-in shell owns that query and its failure screen.
  */
 export const noPreloadCurrentSessionRule: CreateOnceRule = {
@@ -72,7 +72,7 @@ export const noPreloadCurrentSessionRule: CreateOnceRule = {
     },
     messages: {
       noPreload:
-        "Never preload `core.auth.sessions.current`; the signed-in shell owns that query and its failure screen (AGENTS.md). In a route loader, read `platform.core.auth.sessions.current.watch().getSnapshot()` instead.",
+        "Never preload `core.auth.sessions.current`; the signed-in shell owns that query and its failure screen. In a route loader, read `platform.core.auth.sessions.current.watch().getSnapshot()` instead.",
     },
   },
   createOnce(context) {
