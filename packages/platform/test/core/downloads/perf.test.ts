@@ -145,6 +145,7 @@ describe.skipIf(stack === undefined)("downloads at scale", { timeout: 900_000 },
 
     await shareThroughEveryGroup(
       admin,
+      admin,
       viewer,
       libraries.map((library) => library.libraryId),
     );

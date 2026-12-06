@@ -161,7 +161,7 @@ describe.skipIf(stack === undefined)("the library list's scans", { timeout: 600_
     );
 
     try {
-      await shareThroughEveryGroup(admin, viewer, libraryIds);
+      await shareThroughEveryGroup(admin, manager, viewer, libraryIds);
 
       const mark = await logMark(stack);
       const managed = await listPage(manager, CLIENT_PAGE_MAX);

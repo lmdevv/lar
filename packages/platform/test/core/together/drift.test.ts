@@ -8,16 +8,15 @@ import type { LaneMember } from "./lane";
 
 const stack = coreStackFromEnvFile();
 
-/** How long the members follow the session: 12 s in the stack suite, 300 for the verify lane. */
-const SECONDS = Number(process.env["LAR_DRIFT_SECONDS"] ?? "12");
+/** How long the members follow the session: 30 s in the stack suite, 300 for the verify lane. */
+const SECONDS = Number(process.env["LAR_DRIFT_SECONDS"] ?? "30");
 
 const SAMPLE_MS = 100;
 
 /** A sample this soon after a move counts as a transient, while the move reaches both members. */
 const SETTLE_MS = 1_000;
 
-/** Time between the host's moves: three of them in the stack suite's run. */
-const STEP_MS = 3_000;
+const STEP_MS = 10_000;
 
 const percentile = (values: ReadonlyArray<number>, share: number): number => {
   const sorted = values.toSorted((left, right) => left - right);

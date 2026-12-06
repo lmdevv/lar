@@ -85,6 +85,7 @@ describe.skipIf(stack === undefined)(
 
       await shareThroughEveryGroup(
         admin,
+        manager,
         viewer,
         seeded.map((library) => library.libraryId),
       );

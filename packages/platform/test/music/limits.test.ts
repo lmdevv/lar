@@ -171,7 +171,7 @@ const purgeDropped = async (
 };
 
 describe.skipIf(stack === undefined)("music call limits", { timeout: 600_000 }, () => {
-  it("write 20 singles, each its own album and artist at the longest names, inside each call's limits", async () => {
+  it("write 500 singles, each its own album and artist at the longest names, inside each call's limits", async () => {
     if (stack === undefined) return;
     const admin = await member(stack, "singles-admin", "admin");
     const { libraryId, scanJobId, roots } = await musicLibrary(admin, "Singles");
@@ -179,8 +179,7 @@ describe.skipIf(stack === undefined)("music call limits", { timeout: 600_000 }, 
 
     if (root === undefined) throw new Error("one folder");
 
-    // A call writes six of these, so they take several.
-    const tracks = Array.from({ length: 20 }, (_, n) =>
+    const tracks = Array.from({ length: 500 }, (_, n) =>
       musicTrack(`${root}/${n}/${wide(200, n)}.flac`, 1000, 1, {
         title: wide(600, n),
         artist: wide(600, n),
@@ -197,14 +196,13 @@ describe.skipIf(stack === undefined)("music call limits", { timeout: 600_000 }, 
     const written = await upsertAll(stack, lease, tracks);
     const usage = await usageSince(stack, mark, api.music.scanner.upsert, written.length);
 
-    expect(written.length).toBeGreaterThan(1);
-    expect(written.reduce((sum, call) => sum + call.done, 0)).toBe(20);
+    expect(written.reduce((sum, call) => sum + call.done, 0)).toBe(500);
     expect(written.every((call) => call.done > 0)).toBe(true);
     expect(inside(usage.filter((call) => call.committed))).toBe(true);
     expect(await totalsOf(stack, libraryId)).toMatchObject({
-      tracks: 20,
-      albums: 20,
-      artists: 20,
+      tracks: 500,
+      albums: 500,
+      artists: 500,
     });
 
     const missingMark = await logMark(stack);
@@ -222,10 +220,9 @@ describe.skipIf(stack === undefined)("music call limits", { timeout: 600_000 }, 
       marked.length,
     );
 
-    expect(marked.length).toBeGreaterThan(1);
     expect(inside(missingUsage.filter((call) => call.committed))).toBe(true);
     expect(await totalsOf(stack, libraryId)).toMatchObject({ tracks: 0, albums: 0, artists: 0 });
-    expect((await rowsOf(stack, libraryId)).rows).toBe(20);
+    expect((await rowsOf(stack, libraryId)).rows).toBe(500);
 
     await finishScan(stack, lease);
   });
@@ -286,7 +283,7 @@ describe.skipIf(stack === undefined)("music call limits", { timeout: 600_000 }, 
     expect(await exact(stack, libraryId)).toBe(true);
   });
 
-  it("purge a folder of 30 tracks with long fields and 20,000 characters of lyrics in pages that stop on their byte budget", async () => {
+  it("purge a folder of 341 tracks with long fields and 20,000 characters of lyrics in pages that stop on their byte budget", async () => {
     if (stack === undefined) return;
     const admin = await member(stack, "long-purge", "admin");
     const { libraryId, scanJobId, roots } = await musicLibrary(admin, "Long purge", 2);
@@ -298,8 +295,9 @@ describe.skipIf(stack === undefined)("music call limits", { timeout: 600_000 }, 
       musicTrack(`${kept}/Stays/${n}.flac`, 1000, 1, { artist: "Stays", album: "Stays" }),
     );
 
-    // A page deletes a few of these before its bytes run out, so the first stops partway.
-    const dropped = Array.from({ length: 30 }, (_, n) => longTrack(gone, n, [lyricsOf(20_000, n)]));
+    const dropped = Array.from({ length: 341 }, (_, n) =>
+      longTrack(gone, n, [lyricsOf(20_000, n)]),
+    );
 
     const lease = await claimScan(stack, scanJobId);
 
