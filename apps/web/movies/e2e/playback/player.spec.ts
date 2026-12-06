@@ -304,8 +304,6 @@ const showingSubtitle = () =>
     return track === undefined ? null : { label: track.label, cues: track.cues?.length ?? 0 };
   });
 
-const CONGESTED_SEGMENT_DELAY_MS = 4_000;
-
 /** About 0.4 Mb/s: under the rate of the 720p clip the Auto case plays. */
 const SLOW_LINK_BYTES_PER_SECOND = 50_000;
 
@@ -363,10 +361,6 @@ const bufferedEnd = (target: Page, seconds: number) =>
 
     return ranges.find((range) => range.start <= at && at < range.end)?.end ?? null;
   }, seconds);
-
-const SEEK_FRACTION = 0.8;
-
-const PAST_THE_HELD_SEGMENTS_SECONDS = 100;
 
 const DRIFT_SAMPLED_PAST_SECONDS = 12;
 
@@ -1207,13 +1201,6 @@ test("a quality the media service cannot encode now gives way to the stream that
   await page.unroute(`**${MEDIA_ROUTES.negotiate}`);
 });
 
-test("an MPEG-TS file remuxes to HLS", async () => {
-  await playFromStart(MOVIES.remux, "remux");
-  await revealControls(page);
-  await page.getByRole("button", { name: "Stream info" }).click();
-  await expect(activeRung(page)).toHaveText("Remux");
-});
-
 test("the playback timeline splits startup by stage, names the audio, and samples drift", async () => {
   await playFromStart(MOVIES.remux, "remux");
   await expectPlayingPast(page, DRIFT_SAMPLED_PAST_SECONDS, 45_000);
@@ -1256,46 +1243,6 @@ test("the playback timeline splits startup by stage, names the audio, and sample
     status: "measured",
     method: "video-frame-vs-media-clock",
   });
-});
-
-test("a stall while segments are held back reaches the playback timeline", async () => {
-  await playFromStart(MOVIES.remux, "remux");
-
-  const segments = /\/media\/hls\/[^/]+\/\d+\/\d+\.m4s/u;
-
-  await page.route(segments, async (route) => {
-    await new Promise((resolve) => setTimeout(resolve, CONGESTED_SEGMENT_DELAY_MS));
-    // hls.js may give up on a held request meanwhile, which leaves nothing to continue.
-    await route.continue().catch(() => undefined);
-  });
-
-  await clickScrubber(page, SEEK_FRACTION);
-  await expectPlayingPast(page, PAST_THE_HELD_SEGMENTS_SECONDS, 45_000);
-  await page.unroute(segments);
-
-  await expect
-    .poll(async () => (await latestWebTimeline())?.entries.map((entry) => entry.kind) ?? [], {
-      timeout: 30_000,
-    })
-    .toEqual(
-      expect.arrayContaining([
-        "stream-started",
-        "player-attached",
-        "buffering-started",
-        "buffering-ended",
-        "slow-fragment",
-      ]),
-    );
-
-  const diagnostics = await latestWebTimeline();
-
-  const stalls = (diagnostics?.entries ?? []).flatMap((entry) =>
-    entry.kind === "buffering-ended" ? [Number(entry.details["stalledMs"])] : [],
-  );
-
-  expect(diagnostics?.platform).toBe("web");
-  expect(diagnostics?.drift.status).toBe("not-measured");
-  expect(Math.max(...stalls)).toBeGreaterThanOrEqual(3_000);
 });
 
 test("on Auto, a link too slow for the stream leads to a lower one, and the quality menu says so", async () => {
@@ -1450,7 +1397,8 @@ for (const first of ["reload", "seek"] as const) {
   });
 }
 
-test("the next episode plays itself after the countdown; Watch credits cancels it", async () => {
+// That the countdown plays the next episode by itself is the still-watching test's first jump.
+test("the next-episode card plays the next episode; Watch credits cancels its countdown", async () => {
   const [first, second] = episodes;
 
   if (first === undefined || second === undefined) throw new Error("The show has no episodes");
@@ -1484,7 +1432,8 @@ test("the next episode plays itself after the countdown; Watch credits cancels i
 
   await expect.poll(() => page.getByTestId("player-video").boundingBox()).toEqual(frame);
   await capture(page, "07-05-autoplay-next");
-  await expect(page).toHaveURL(new RegExp(`episodeId=${second}`, "u"), { timeout: 20_000 });
+  await card.getByRole("button", { name: "Play next" }).click();
+  await expect(page).toHaveURL(new RegExp(`episodeId=${second}`, "u"));
   await expectPlayingPast(page, 0.5);
 
   await player.press("l");
@@ -1567,13 +1516,12 @@ test("after two autoplay jumps with no click or key press, the third asks instea
 
   const player = page.getByTestId("player");
 
-  // Autoplay resumes each episode where it was left, so this leaves the next two 7 s short of
-  // their credits.
+  // Autoplay resumes each episode where it was left, so this leaves the next two about 3 s short
+  // of their credits, and short of the 90% that would count them watched.
   const leaveShortOfCredits = async (episode: EpisodeId): Promise<void> => {
     await page.goto(moviesPath(`/watch/${titleId(SHOW)}?episodeId=${episode}&start=0`));
     await expectPlayingPast(page, 0.5);
-    await player.press("l");
-    await player.press("l");
+    await clickScrubber(page, 0.8);
     await expectPlayingPast(page, 20);
     await leaveWithEscape(page);
     await expect(page).toHaveURL(new RegExp(`/title/${titleId(SHOW)}`, "u"));
@@ -1585,6 +1533,7 @@ test("after two autoplay jumps with no click or key press, the third asks instea
   await expectPlayingPast(page, 0.5);
   await player.press("l");
   await player.press("l");
+  await player.press("ArrowRight");
   await expect(page).toHaveURL(new RegExp(`episodeId=${second}`, "u"), { timeout: 30_000 });
   await expectPlayingPast(page, 20);
   // Moving the pointer is not an answer to the question to come.

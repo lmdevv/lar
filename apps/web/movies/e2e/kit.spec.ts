@@ -142,24 +142,30 @@ test("a long hero overview shows three lines until Read more opens it", async ({
   );
 });
 
-for (const width of [1710, 1280]) {
-  for (const name of ["Continue watching for Alex", "Recently added"]) {
-    test(`at ${width}px ${name} lines up with the top bar, with See all beside its title`, async ({
-      page,
-    }) => {
-      await page.setViewportSize({ width, height: 1000 });
-      await page.goto(moviesPath("/dev/kit"));
+test("at 1710px and 1280px each row lines up with the top bar, with See all beside its title", async ({
+  page,
+}) => {
+  await [1710, 1280].reduce(async (previous, width) => {
+    await previous;
+    await page.setViewportSize({ width, height: 1000 });
+    await page.goto(moviesPath("/dev/kit"));
 
-      const bar = await edges(page.locator('[data-slot="hero"] [data-slot="top-bar"]'));
-      const row = page.getByRole("region", { name }).first();
-      const heading = await edges(row.getByRole("heading"));
-      const seeAll = await edges(row.getByRole("link", { name: `See all ${name}` }));
+    const bar = await edges(page.locator('[data-slot="hero"] [data-slot="top-bar"]'));
 
-      expect(heading.left).toBe(bar.left);
-      expect((await edges(row.locator("[data-media-row] > *").first())).left).toBe(bar.left);
-      expect(seeAll.left - heading.right).toBe(12);
-      expect(seeAll.top).toBeLessThan(heading.bottom);
-      expect(seeAll.bottom).toBeGreaterThan(heading.top);
-    });
-  }
-}
+    await Promise.all(
+      ["Continue watching for Alex", "Recently added"].map((name) =>
+        test.step(`${String(width)}px ${name}`, async () => {
+          const row = page.getByRole("region", { name }).first();
+          const heading = await edges(row.getByRole("heading"));
+          const seeAll = await edges(row.getByRole("link", { name: `See all ${name}` }));
+
+          expect(heading.left).toBe(bar.left);
+          expect((await edges(row.locator("[data-media-row] > *").first())).left).toBe(bar.left);
+          expect(seeAll.left - heading.right).toBe(12);
+          expect(seeAll.top).toBeLessThan(heading.bottom);
+          expect(seeAll.bottom).toBeGreaterThan(heading.top);
+        }),
+      ),
+    );
+  }, Promise.resolve());
+});

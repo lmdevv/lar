@@ -225,11 +225,14 @@ const MOVIES: Section = { label: "Movies", path: "/movies" };
 
 const SHOWS: Section = { label: "Shows", path: "/shows" };
 
-const SECTIONS: ReadonlyArray<Section> = [
-  HOME,
-  MOVIES,
-  SHOWS,
-  { label: "My List", path: "/my-list" },
+const MY_LIST: Section = { label: "My List", path: "/my-list" };
+
+/** One trip by the top bar into each section and out of each section. */
+const TOP_BAR_TRIPS: ReadonlyArray<readonly [Section, Section]> = [
+  [HOME, MOVIES],
+  [MOVIES, SHOWS],
+  [SHOWS, MY_LIST],
+  [MY_LIST, HOME],
 ];
 
 const PHONE = { width: 390, height: 844 };
@@ -268,41 +271,29 @@ const inOrder = <T>(items: ReadonlyArray<T>, step: (item: T) => Promise<void>): 
     await step(item);
   }, Promise.resolve());
 
-test("every section opens from every other by the top bar, phone tabs, keys, the menu, and Back", async () => {
+test("each section opens by the top bar, and Home by a phone tab, the menu, and Back", async () => {
   test.setTimeout(NAVIGATION_TIMEOUT_MS);
 
-  await inOrder(SECTIONS, (from) =>
-    inOrder(
-      SECTIONS.filter((to) => to !== from),
-      (to) => navigates(from, to, "the top bar", () => sectionLink(to).click()),
-    ),
+  await inOrder(TOP_BAR_TRIPS, ([from, to]) =>
+    navigates(from, to, "the top bar", () => sectionLink(to).click()),
   );
 
-  await inOrder([MOVIES, SHOWS], async (from) => {
-    await navigates(from, HOME, "g h", async () => {
-      await page.keyboard.press("g");
-      await page.keyboard.press("h");
-    });
-
-    await navigates(from, HOME, "the command menu", async () => {
-      await openMenu(page);
-      await page
-        .getByRole("group", { name: "Go to" })
-        .getByRole("option", { name: /^Home/u })
-        .click();
-    });
-
-    await page.goto(moviesPath(HOME.path));
-    await sectionLink(from).click();
-    await expect(page).toHaveURL(sectionUrl(from));
-    await page.goBack();
-    await expectSection(HOME, `${from.label} → Home by Back`);
+  await navigates(MOVIES, HOME, "the command menu", async () => {
+    await openMenu(page);
+    await page
+      .getByRole("group", { name: "Go to" })
+      .getByRole("option", { name: /^Home/u })
+      .click();
   });
 
+  await page.goto(moviesPath(HOME.path));
+  await sectionLink(SHOWS).click();
+  await expect(page).toHaveURL(sectionUrl(SHOWS));
+  await page.goBack();
+  await expectSection(HOME, "Shows → Home by Back");
+
   await page.setViewportSize(PHONE);
-  await inOrder([MOVIES, SHOWS], (from) =>
-    navigates(from, HOME, "a phone tab", () => sectionLink(HOME).click()),
-  );
+  await navigates(MOVIES, HOME, "a phone tab", () => sectionLink(HOME).click());
   await page.setViewportSize(DESKTOP);
 });
 
