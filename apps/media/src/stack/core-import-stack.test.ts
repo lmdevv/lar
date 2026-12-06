@@ -327,6 +327,38 @@ describe.skipIf(core === undefined || !(await ffmpegAvailable()))(
       timings["jellyfinImportMs"] = Math.round(performance.now() - begin);
     });
 
+    it("skips a source user mapped to no one", async () => {
+      const only = await someone(scope, "member", "only");
+
+      const connection = await connect({
+        source: "jellyfin",
+        url: jellyfin.url,
+        credentials: token(FIXTURE_API_KEY),
+      });
+
+      const users = mappingsOf(connection, { admin: null, bob: only });
+      const report = await dryRun(connection, users);
+
+      expect(
+        report.users
+          .map((user) => [user.name, user.action])
+          .toSorted(([left = ""], [right = ""]) => left.localeCompare(right)),
+      ).toEqual([
+        ["admin", "skip"],
+        ["bob", "import"],
+      ]);
+
+      const started = await start(connection, users);
+      const done = await finished(started.importId);
+
+      expect(done).toMatchObject({ users: 1, job: { status: "succeeded" } });
+
+      const state = await stateOf(only);
+
+      expect(state.watched).not.toContain(RENAMED);
+      expect(state.myList).toEqual([]);
+    });
+
     it("says why a source could not be used, and fails a run whose key the source refuses", async () => {
       const refused = await run(
         server.imports.connect(
@@ -436,6 +468,37 @@ describe.skipIf(core === undefined || !(await ffmpegAvailable()))(
       expect(done.job.status, done.job.error ?? "").toBe("succeeded");
       expect(done.imported.watched).toBeGreaterThan(0);
       expect((await stateOf(plexUser)).watched.length).toBeGreaterThan(0);
+    });
+
+    it("reports files a path mapping puts outside every library and writes nothing for them", async () => {
+      const outside = await someone(scope, "member", "outside");
+
+      const connection = await connect({
+        source: "jellyfin",
+        url: jellyfin.url,
+        credentials: token(FIXTURE_API_KEY),
+        pathMappings: [{ from: "/media", to: join(workDir, "elsewhere") }],
+      });
+
+      const users = mappingsOf(connection, { admin: outside, bob: null });
+      const report = await dryRun(connection, users);
+
+      expect(report.summary.itemsByPath).toBe(0);
+      expect(report.summary.librariesToAdd).toBe(0);
+      expect(report.unmatchedSamples.length).toBeGreaterThan(0);
+      expect(report.unmatchedSamples.every((sample) => sample.reason === "not_in_catalog")).toBe(
+        true,
+      );
+
+      const started = await start(connection, users);
+      const done = await finished(started.importId);
+
+      expect(done.job.status, done.job.error ?? "").toBe("succeeded");
+      expect(done.imported.unmatched).toBe(report.summary.itemsUnmatched);
+      expect(
+        report.unmatchedSamples.some((sample) => sample.name.startsWith("Remux Fixture")),
+      ).toBe(true);
+      expect((await stateOf(outside)).resume).toEqual([]);
     });
 
     it.skipIf(!withDocker)("imports from a real Jellyfin in Docker", async () => {
