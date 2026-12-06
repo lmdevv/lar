@@ -107,9 +107,13 @@ diff affects and their dependents, and everything when a root config file change
 - The media job runs the media service's tests once, in four shards, under the module's system
   call filter (`scripts/check-sandbox.sh`). The few tests that make a namespace, which the filter
   refuses, run outside it in the first shard.
-- Stack jobs as matrices: the backend one runs the platform's files in six shards and the other
+- Stack jobs as matrices: the backend one runs the platform's files in four shards and the other
   packages beside them, the movies one runs each Playwright group, and the music one runs its
   spec files in two shards.
+- Vitest's `--shard` splits files by the time each took in CI, from `scripts/test-seconds.json`,
+  so the shards of a job take about the same time (`scripts/timed-shards.ts`). A file the list
+  lacks counts as one second. When the suites' times have moved, write the list again from a run
+  of the whole suite: `gh run view <run id> --log | node scripts/test-seconds.ts`.
 - The Nix job.
 - Two jobs per iOS app. `iOS bundle` exports the production JavaScript bundle on Linux. `iOS
   build` runs `expo prebuild` and an unsigned Debug simulator build on macOS, whose runners can
