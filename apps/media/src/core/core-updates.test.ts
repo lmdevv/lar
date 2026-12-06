@@ -378,6 +378,13 @@ describe("CoreUpdates.layer", { timeout: 20_000 }, () => {
       nextAt: [6 * HOUR, 6 * HOUR],
     },
     {
+      name: "no tag",
+      reply: { status: 200, body: { name: "Lar" } },
+      available: "0.11.5",
+      answered: false,
+      nextAt: [6 * HOUR, 6 * HOUR],
+    },
+    {
       name: "a refusal that names no reset",
       reply: { status: 403 },
       available: "0.11.5",
