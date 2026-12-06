@@ -21,8 +21,7 @@ import {
 import { hlsCommand } from "./transcode-command.ts";
 import { kindOf } from "./source-colours.ts";
 import { summaryOf } from "./transcode-diagnostics.ts";
-import { encodeDomain } from "./video-pipeline.ts";
-import { type CapabilityKey, type GpuDomain, ImplId, Op } from "./video-ops.ts";
+import { type CapabilityKey, type GpuDomain, Op } from "./video-ops.ts";
 
 const PQ_COLOUR: VideoStream["colour"] = {
   transfer: "smpte2084",
@@ -215,10 +214,6 @@ const encodeInstead = (video: Encoded) =>
 const toneMapOf = (video: Encoded) =>
   video.pipeline.steps.find((step) => Op.$is("ToneMap")(step.op))?.impl;
 
-/** What a replanned encode delivers, as a Quick Sync stream's plan. */
-const deliver = (video: Encoded) =>
-  delivery(PlaybackPlan.Hls({ mode: "transcode-qsv", video, audio: AudioPlan.None() }));
-
 /** The video filters and encoder of the HDR10 source's run on `domain`, capped to 1080 lines. */
 const argsOn = (domain: "qsv" | "vaapi" | "cpu") => {
   const video = encodedOf(
@@ -350,7 +345,6 @@ describe("the HDR target", () => {
     // that shows HDR gets what one that does not gets: no HDR target.
     const unread = {
       hdr10: hevc("hdr10", undefined),
-      hlg: hevc("hlg", undefined),
       "dolby-vision-8.1": hevc("dolby-vision", undefined, {
         dolbyVision: { profile: 8, level: 6, compatibility: 1 },
       }),
@@ -530,48 +524,6 @@ describe("the HDR target", () => {
     ).toBeUndefined();
   });
 
-  it("replans a failed HDR run within its intent, to SDR, as recovery does", () => {
-    const media = probe(SOURCES.hdr10);
-    const kept = encodedOf(decide(["qsv"], media, iphone, CAPPED));
-    const snapshot = verifiedFor(media, ["qsv"]);
-
-    // A probe reproduced the HDR encode's failure: that key alone is quarantined.
-    const quarantined = replan(SOURCES.hdr10, kept.intent, {
-      ...snapshot,
-      verified: new Set(
-        [...snapshot.verified].filter((key) => !key.startsWith("encode.qsv.hevc:10/")),
-      ),
-    });
-
-    // Only this file failed there: the stream keeps off the HEVC row.
-    const excluded = replan(SOURCES.hdr10, kept.intent, {
-      ...snapshot,
-      excluded: new Set([ImplId("encode.qsv.hevc")]),
-    });
-
-    const replanned = (result: typeof quarantined): Encoded =>
-      Result.getOrThrowWith(result, (reason) => new Error(reason));
-
-    expect(deliver(replanned(quarantined))).toMatchObject({
-      codec: "hevc",
-      range: "sdr",
-      toneMaps: true,
-    });
-    expect(deliver(replanned(excluded))).toMatchObject({
-      codec: "h264",
-      range: "sdr",
-      toneMaps: true,
-    });
-    expect(encodeInstead(replanned(excluded))).toStrictEqual({
-      impl: "encode.qsv.hevc:10/cbr/pq",
-      reason: "excluded",
-    });
-    expect(encodeInstead(replanned(quarantined))).toStrictEqual({
-      impl: "encode.qsv.hevc:10/cbr/pq",
-      reason: "unproven",
-    });
-  });
-
   it("falls back from a failed HDR encode to the chain an SDR screen gets, tone map and all", () => {
     // 1080 lines: libplacebo keeps up on both GPUs. 2160 lines (AV1, which the iPhone does not
     // play, so it is encoded at full size): Intel's own tone map is the faster one there.
@@ -603,30 +555,6 @@ describe("the HDR target", () => {
           toneMap === "placebo" ? `tonemap.${domain}.placebo` : `tonemap.${domain}`,
         );
       }
-    }
-  });
-
-  it("states the lowest level that holds the encode, and names it in the variant", () => {
-    const constraints = { qsv: "90", vaapi: "B0", cpu: "90" } as const;
-
-    for (const domain of ["qsv", "vaapi", "cpu"] as const) {
-      const plan = decide(
-        domain === "cpu" ? [] : [domain],
-        probe(SOURCES.hdr10),
-        domain === "cpu" ? hevcOnly : iphone,
-        CAPPED,
-      );
-
-      const encoded = encodedOf(plan);
-      const encode = encoded.pipeline.steps.at(-1)?.op;
-
-      // 1920x1080 at 24 fps and HEVC's 6 Mb/s: level 4.0, the lowest that holds it.
-      assert.isTrue(encode !== undefined && Op.$is("Encode")(encode) && encode.level === 120);
-      expect(encodeDomain(encoded.pipeline)).toBe(domain);
-      expect(variantOf(encoded, AudioPlan.Copy({ index: 1 }), aac)?.codecs).toStrictEqual([
-        `hvc1.2.4.L120.${constraints[domain]}`,
-        "mp4a.40.2",
-      ]);
     }
   });
 

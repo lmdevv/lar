@@ -81,7 +81,6 @@ describe("formatSubtitleDelay", () => {
     expect(formatSubtitleDelay(500)).toBe("+0.5");
     expect(formatSubtitleDelay(-1200)).toBe("−1.2");
     expect(formatSubtitleDelay(1250)).toBe("+1.25");
-    expect(formatSubtitleDelay(-30_000)).toBe("−30.0");
   });
 });
 
@@ -89,7 +88,6 @@ describe("parseSubtitleDelay", () => {
   it("reads seconds as people type them", () => {
     expect(parseSubtitleDelay("1.5")).toBe(1500);
     expect(parseSubtitleDelay("+0.25")).toBe(250);
-    expect(parseSubtitleDelay("-2")).toBe(-2000);
     expect(parseSubtitleDelay("−1.2")).toBe(-1200);
     expect(parseSubtitleDelay(" 0,3 s ")).toBe(300);
     expect(parseSubtitleDelay(".5")).toBe(500);

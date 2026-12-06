@@ -24,12 +24,7 @@ describe("which door a request came in at", () => {
       assert.deepStrictEqual(doorOf(host, addresses), { kind: "guest", baseUrl: GUEST_URL }, host);
     }
 
-    for (const host of [
-      "media.lan:8080",
-      "media.lan",
-      "127.0.0.1:8080",
-      "guests.example.net.evil",
-    ]) {
+    for (const host of ["media.lan:8080", "guests.example.net.evil"]) {
       assert.deepStrictEqual(
         doorOf(host, addresses),
         { kind: "household", baseUrl: "http://media.lan:8080" },

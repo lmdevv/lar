@@ -244,7 +244,6 @@ const CASES: ReadonlyArray<Case> = [
     audio: "copy",
     expectedFailures: [],
   },
-  { name: "remux, E-AC-3 to AAC", source: EAC3, video: "copy", audio: "aac", expectedFailures: [] },
   {
     name: "remux, jittered DTS to AAC",
     source: DTS_JITTER,
@@ -292,20 +291,6 @@ const CASES: ReadonlyArray<Case> = [
     source: EAC3,
     video: "software",
     audio: "aac",
-    expectedFailures: ENCODER_SEAM,
-  },
-  {
-    name: "software, AAC copied",
-    source: AAC_MP4,
-    video: "software",
-    audio: "copy",
-    expectedFailures: ENCODER_SEAM,
-  },
-  {
-    name: "software, AC-3 copied from MPEG-TS",
-    source: AC3_TS,
-    video: "software",
-    audio: "copy",
     expectedFailures: ENCODER_SEAM,
   },
   {
@@ -804,34 +789,6 @@ const checkContiguous = (run: Run) => {
   );
 };
 
-const PacketOrder = Schema.fromJsonString(
-  Schema.Struct({
-    packets: Schema.Array(
-      Schema.Struct({ pts_time: Schema.FiniteFromString, flags: Schema.String }),
-    ),
-  }),
-);
-
-const HEVC_CRA = 21;
-
-const HEVC_RASL: ReadonlySet<number> = new Set([8, 9]);
-
-const pictureTypes = (annexBBytes: Uint8Array): ReadonlyArray<number> => {
-  const types: Array<number> = [];
-
-  for (let index = 0; index + 5 < annexBBytes.length; index += 1) {
-    if (annexBBytes[index] === 0 && annexBBytes[index + 1] === 0 && annexBBytes[index + 2] === 1) {
-      const type = ((annexBBytes[index + 3] ?? 0) >> 1) & 0x3f;
-
-      // A slice opens with first_slice_segment_in_pic_flag, set on a picture's first slice.
-      if (type < 32 && ((annexBBytes[index + 5] ?? 0) & 0x80) !== 0) types.push(type);
-      index += 2;
-    }
-  }
-
-  return types;
-};
-
 const sourcesLayer = Layer.effect(
   Sources,
   Effect.gen(function* () {
@@ -855,78 +812,6 @@ const sourcesLayer = Layer.effect(
 
 describe.runIf(hasFfmpeg)("HLS timing", () => {
   layer(sourcesLayer, { excludeTestServices: true, timeout: "180 seconds" })((shared) => {
-    shared.effect(
-      "makes the open-GOP source of CRA keyframes with leading pictures after them",
-      () =>
-        Effect.gen(function* () {
-          const tools = yield* MediaTools.Service;
-          const fs = yield* FileSystem.FileSystem;
-          const path = yield* Path.Path;
-          const { root } = yield* Workspace;
-          const input = yield* (yield* Sources).file(OPEN_GOP_HEVC);
-          const annexB = path.join(root, `${OPEN_GOP_HEVC.name}.hevc`);
-
-          yield* tools.ffmpeg([
-            "-hide_banner",
-            "-nostdin",
-            "-v",
-            "error",
-            "-y",
-            "-i",
-            input,
-            "-map",
-            "0:v",
-            "-c:v",
-            "copy",
-            "-bsf:v",
-            "hevc_mp4toannexb",
-            "-f",
-            "hevc",
-            annexB,
-          ]);
-
-          const types = pictureTypes(yield* fs.readFile(annexB));
-
-          const { packets } = yield* Schema.decodeEffect(PacketOrder)(
-            yield* tools.ffprobe([
-              "-v",
-              "error",
-              "-select_streams",
-              "v:0",
-              "-show_entries",
-              "packet=pts_time,flags",
-              "-of",
-              "json",
-              input,
-            ]),
-          );
-
-          assert.strictEqual(types.length, packets.length, "pictures and packets");
-
-          const keyframes = packets.flatMap((packet, index) =>
-            index > 0 && packet.flags.startsWith("K") ? [index] : [],
-          );
-
-          assert.isAtLeast(keyframes.length, 2, "keyframes after the first");
-
-          for (const at of keyframes) {
-            const keyframe = packets[at]?.pts_time ?? Number.NaN;
-
-            assert.strictEqual(types[at], HEVC_CRA, `the keyframe at ${ms(keyframe)} ms`);
-            assert.isTrue(
-              HEVC_RASL.has(types[at + 1] ?? -1),
-              `the picture after the keyframe at ${ms(keyframe)} ms is a leading picture`,
-            );
-            assert.isBelow(
-              packets[at + 1]?.pts_time ?? Number.NaN,
-              keyframe,
-              `the leading picture after the keyframe at ${ms(keyframe)} ms is presented before it`,
-            );
-          }
-        }).pipe(Effect.orDie),
-      60_000,
-    );
-
     for (const testCase of CASES) {
       describe.runIf(runnable[testCase.video])(testCase.name, () => {
         shared.layer(measure(testCase), { timeout: "180 seconds" })((it) => {

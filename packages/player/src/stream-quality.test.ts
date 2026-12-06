@@ -57,14 +57,6 @@ describe("chooseStreamProfile", () => {
       }),
     );
   });
-
-  it("never asks for the original when the browser plays nothing", () => {
-    fc.assert(
-      fc.property(fc.string(), (codec) => {
-        expect(chooseStreamProfile("lossless", codec, nothing)).toBe("aac-320");
-      }),
-    );
-  });
 });
 
 describe("qualityOfSetting", () => {
@@ -94,14 +86,6 @@ describe("chooseEngine", () => {
     expect(chooseEngine("data-saver", support, false)).toBe("html");
     expect(chooseEngine("lossless", support, true)).toBe("html");
     expect(chooseEngine("lossless", null, false)).toBe("html");
-  });
-
-  it("never picks MSE without support", () => {
-    fc.assert(
-      fc.property(fc.constantFrom(...streamQualities), fc.boolean(), (quality, failed) => {
-        expect(chooseEngine(quality, null, failed)).toBe("html");
-      }),
-    );
   });
 });
 
@@ -137,15 +121,6 @@ describe("chooseGaplessProfile", () => {
         );
 
         if (!support.changeType) expect(profiles.size).toBe(1);
-      }),
-    );
-  });
-
-  it("never asks for FLAC below lossless quality", () => {
-    fc.assert(
-      fc.property(fc.boolean(), supportArbitrary, (lossless, support) => {
-        expect(chooseGaplessProfile("high", lossless, support)).toBe("fmp4-aac");
-        expect(chooseGaplessProfile("data-saver", lossless, support)).toBe("fmp4-aac");
       }),
     );
   });

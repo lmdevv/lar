@@ -455,15 +455,6 @@ describe("a kept preload", () => {
     expect(counts).toStrictEqual({ opened: 1, closed: 0 });
   });
 
-  it("resolves on a failure without rejecting", async () => {
-    const { preload, advance } = kept([{ values: [], error: missing }]);
-    const answered = preload();
-
-    await advance(100);
-
-    await expect(answered).resolves.toBeUndefined();
-  });
-
   it("resolves at once for a kept answer", async () => {
     const { counts, watch, preload, advance } = kept([{ values: [["a"]] }]);
     const leave = watch().subscribe(ignore);

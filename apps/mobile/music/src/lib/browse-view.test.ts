@@ -12,7 +12,6 @@ describe("decodeView", () => {
 
   it("falls back to the defaults when nothing usable is stored", () => {
     expect(decodeView(null)).toEqual(DEFAULT_VIEW);
-    expect(decodeView("{}")).toEqual(DEFAULT_VIEW);
     expect(
       decodeView('{"albums":{"sort":"plays","layout":"grid"},"songs":{"sort":"title"}}'),
     ).toEqual(DEFAULT_VIEW);

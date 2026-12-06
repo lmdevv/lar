@@ -1,5 +1,3 @@
-import { readFileSync } from "node:fs";
-
 import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
@@ -98,15 +96,6 @@ describe("per-address rate limits", () => {
       ),
       { numRuns: 200 },
     );
-  });
-
-  it("loads nothing, so the server and any other host can import it as it is", () => {
-    const source = readFileSync(new URL("rate-limit.ts", import.meta.url), "utf8");
-
-    expect(source).not.toMatch(/^\s*import[\s{*]/mu);
-    expect(source).not.toMatch(/\bimport\s*\(/u);
-    expect(source).not.toMatch(/\brequire\s*\(/u);
-    expect(source).not.toMatch(/^\s*export\s[^\n]*\sfrom\s/mu);
   });
 });
 

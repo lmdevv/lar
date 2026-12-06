@@ -8,6 +8,7 @@ import type { Id } from "../convex/_generated/dataModel";
 import { inOrder } from "../convex/core/lib/inOrder";
 import { GROUPS_PER_USER_MAX } from "../convex/core/permissions/grants";
 import { runFunction } from "./admin";
+import { importRows } from "./rows";
 import { unique } from "./sign-in";
 import type { SignedIn } from "./sign-in";
 import type { CoreStack } from "./stack-env";
@@ -365,6 +366,27 @@ export const unshare = (
     resource: { type: "library", id: libraryId },
     principal,
   });
+
+/**
+ * Gives each of `principals` `level` on each library in one import of the rows
+ * `core.permissions.grants.set` writes, since a call to it for each would cost seconds to minutes.
+ */
+export const importGrants = (
+  level: "view" | "edit",
+  principals: ReadonlyArray<Id<"users"> | Id<"groups">>,
+  libraryIds: ReadonlyArray<Id<"libraries">>,
+): void =>
+  importRows(
+    "grants",
+    libraryIds.flatMap((libraryId) =>
+      principals.map((principal) => ({
+        resourceType: "library" as const,
+        resourceId: libraryId,
+        principal,
+        level,
+      })),
+    ),
+  );
 
 const LIBRARIES_SHARED_AT_ONCE = 24;
 

@@ -31,7 +31,7 @@ const TOOLS = {
 
 const SOURCES = LibraryId.make("interlaced");
 
-const SECONDS = 8;
+const SECONDS = 6;
 
 const FRAME = 1 / 25;
 

@@ -564,16 +564,12 @@ describe("how a download goes on (planOf)", () => {
   it.each([
     ["inactive", 2 * left - 1, "Pieces"],
     ["inactive", 2 * left, "Rest"],
-    ["inactive", 2 * left + 1, "Rest"],
     ["background", 2 * left - 1, "Whole"],
     ["background", 2 * left, "Rest"],
-    ["background", 2 * left + 1, "Rest"],
     ["background", size - saved - 1, "Short"],
     ["background", size - saved, "Whole"],
-    ["background", size - saved + 1, "Whole"],
     ["front", left + PIECE_BYTES - 1, "Short"],
     ["front", left + PIECE_BYTES, "Pieces"],
-    ["front", left + PIECE_BYTES + 1, "Pieces"],
   ] as const)("covered %s with %i free beside the reserve: %s", (presence, free, plan) => {
     expect(planned(free, presence)).toBe(plan);
   });

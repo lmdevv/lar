@@ -153,7 +153,8 @@ describe.skipIf(stack === undefined)("core jobs, live", { timeout: 180_000 }, ()
     });
   });
 
-  it("gives a job whose worker stopped renewing to another worker, and fences the first", async () => {
+  // The cron releases lapsed leases every 10 s; this and the next wait for it side by side.
+  it.concurrent("gives a job whose worker stopped renewing to another worker, and fences the first", async () => {
     if (stack === undefined) return;
 
     await freshKind(stack, "probe.wide");
@@ -184,7 +185,7 @@ describe.skipIf(stack === undefined)("core jobs, live", { timeout: 180_000 }, ()
     expect((await jobOf(stack, jobId)).status).toBe("succeeded");
   });
 
-  it("frees every slot when the cron releases all of a kind's lapsed leases at once", async () => {
+  it.concurrent("frees every slot when the cron releases all of a kind's lapsed leases at once", async () => {
     if (stack === undefined) return;
 
     await freshKind(stack, "probe.capped");

@@ -74,6 +74,26 @@ const tokenRowsOf = (sessionId: string, newest = PILED_UP + 1000) =>
 
 const tokensOf = (sessionId: string): number => tokenRowsOf(sessionId).length;
 
+/**
+ * Moves each use of the session's tokens back past the reuse window, as waiting it out would, so a
+ * retry of any of them is late.
+ */
+const outlastReuseWindow = async (core: CoreStack, refreshToken: string): Promise<void> => {
+  const [, sessionId = ""] = refreshToken.split("|");
+
+  await Promise.all(
+    tokenRowsOf(sessionId, 200).flatMap(({ _id, firstUsedTime }) =>
+      firstUsedTime === undefined
+        ? []
+        : [
+            patchByHand(core, "authRefreshTokens", [_id], {
+              firstUsedTime: firstUsedTime - REUSE_WINDOW_MS - 1000,
+            }),
+          ],
+    ),
+  );
+};
+
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** Adds one refresh token to `sessionId` and answers its id. */
@@ -85,11 +105,10 @@ const addToken = (
     readonly parentRefreshTokenId?: Id<"authRefreshTokens">;
   },
 ): Id<"authRefreshTokens"> => {
-  const before = new Set(tokenRowsOf(sessionId, 10).map((row) => row._id));
-
   importRows("authRefreshTokens", [{ sessionId, ...fields }]);
 
-  const added = tokenRowsOf(sessionId, 10).find((row) => !before.has(row._id));
+  // The table's newest row: the tests here write tokens one at a time.
+  const [added] = tokenRowsOf(sessionId, 1);
 
   if (added === undefined) throw new Error("The imported refresh token is missing");
 
@@ -207,7 +226,7 @@ describe.skipIf(stack === undefined)("the live-session check", { timeout: 120_00
     const first = await refresh(signedIn.refreshToken);
     const second = await refresh(first.tokens?.refreshToken ?? "");
 
-    await new Promise((resolve) => setTimeout(resolve, 11_000));
+    await outlastReuseWindow(stack, signedIn.refreshToken);
 
     const late = await refresh(signedIn.refreshToken);
     const issued = new ConvexHttpClient(stack.url, { logger: false });
@@ -411,7 +430,7 @@ describe.skipIf(stack === undefined)("the live-session check", { timeout: 120_00
       true,
     );
 
-    await pause(REUSE_WINDOW_MS + 1000);
+    await outlastReuseWindow(stack, r0);
 
     expect(await tokensFrom(r1)).toBeNull();
     expect(await tokensFrom(r3?.refreshToken ?? "")).not.toBeNull();
@@ -444,7 +463,7 @@ describe.skipIf(stack === undefined)("the live-session check", { timeout: 120_00
 
     expect([r1, r2, r3, head].every((token) => token !== "")).toBe(true);
 
-    await pause(REUSE_WINDOW_MS + 1000);
+    await outlastReuseWindow(stack, r0);
 
     expect(await tokensFrom(r3)).toBeNull();
     expect((await tokensFrom(r1))?.refreshToken).toBe(r2);
@@ -468,7 +487,7 @@ describe.skipIf(stack === undefined)("the live-session check", { timeout: 120_00
     const branch = (await tokensFrom(r0))?.refreshToken ?? "";
     const head = (await tokensFrom(branch))?.refreshToken ?? "";
 
-    await pause(REUSE_WINDOW_MS + 1000);
+    await outlastReuseWindow(stack, r0);
 
     const r2UsedAt = Date.now();
     const sibling = (await tokensFrom(r2))?.refreshToken ?? "";
@@ -610,19 +629,21 @@ describe.skipIf(stack === undefined)("the live-session check", { timeout: 120_00
     );
   });
 
-  it("deletes an ended session's tokens in one chain, however often its expired token returns", async () => {
+  it("ends a session refreshed with an expired token and deletes its tokens in one chain, however often the token returns", async () => {
     if (stack === undefined) return;
     const signedIn = await signInAs(stack, await createPerson(stack));
     const { sessionId } = await signedIn.client.query(api.core.auth.sessions.current, {});
-    const many = 12_000;
 
     await pileUp(
-      Array.from({ length: many }, () => ({ sessionId, expirationTime: Date.now() + DAY_MS })),
+      Array.from({ length: PILED_UP }, () => ({ sessionId, expirationTime: Date.now() + DAY_MS })),
     );
 
     const expired = addToken(sessionId, { expirationTime: Date.now() - 1000 });
 
     expect(await refreshWith(stack, `${expired}|${sessionId}`)).toEqual({ tokens: null });
+    expect(await refusal(signedIn.client.query(api.core.auth.sessions.current, {}))).toBe(
+      "unauthenticated",
+    );
     expect(await refreshWith(stack, `${expired}|${sessionId}`)).toEqual({ tokens: null });
 
     const seen: Array<number> = [];
@@ -641,6 +662,7 @@ describe.skipIf(stack === undefined)("the live-session check", { timeout: 120_00
       .toBe(0);
 
     expect(Math.max(...seen)).toBe(1);
+    expect(tokensOf(sessionId)).toBe(0);
   }, 120_000);
 
   it("refreshes nothing and ends nothing for a token that names another session", async () => {

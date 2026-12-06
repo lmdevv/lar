@@ -307,29 +307,31 @@ describe("client diagnostics", () => {
     Effect.gen(function* () {
       yield* TestClock.setTime(Date.now());
 
-      const { result } = yield* recording(
-        Effect.gen(function* () {
-          const recorder = yield* ClientDiagnostics.Service;
-          let refused = 0;
-
-          for (let second = 0; second < 600; second += 1) {
-            for (const session of ["tv", "phone", "tablet", "laptop"]) {
-              const sent = yield* recorder
-                .record(batch([stall, stall], session))
-                .pipe(Effect.result);
-
-              if (Result.isFailure(sent)) refused += 1;
-            }
-
-            yield* TestClock.adjust(Duration.seconds(1));
-          }
-
-          return refused;
-        }),
+      const batches = ["tv", "phone", "tablet", "laptop"].map((session) =>
+        batch([stall, stall], session),
       );
 
-      assert.strictEqual(result, 0);
-    }),
+      const context = yield* Layer.build(Layer.merge(recorderLayer, Logger.layer([])));
+
+      const refused = yield* Effect.gen(function* () {
+        const recorder = yield* ClientDiagnostics.Service;
+        let count = 0;
+
+        for (let second = 0; second < 600; second += 1) {
+          for (const request of batches) {
+            const sent = yield* recorder.record(request).pipe(Effect.result);
+
+            if (Result.isFailure(sent)) count += 1;
+          }
+
+          yield* TestClock.adjust(Duration.seconds(1));
+        }
+
+        return count;
+      }).pipe(Effect.provideContext(context));
+
+      assert.strictEqual(refused, 0);
+    }).pipe(Effect.scoped),
   );
 
   it.live("limits each session to its budget, and only that session", () =>

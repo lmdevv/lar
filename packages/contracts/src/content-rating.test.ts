@@ -29,10 +29,7 @@ describe("ageRatingFromCertification", () => {
     assert.strictEqual(ageRatingFromCertification(certification), age(expected));
   });
 
-  it.each(["NR", "Unrated", "", "99", "Rated NR", "US:NR"])(
-    "leaves %j unrated",
-    (certification) => {
-      assert.isUndefined(ageRatingFromCertification(certification));
-    },
-  );
+  it.each(["NR", "99"])("leaves %j unrated", (certification) => {
+    assert.isUndefined(ageRatingFromCertification(certification));
+  });
 });

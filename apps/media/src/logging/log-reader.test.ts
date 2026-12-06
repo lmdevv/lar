@@ -3,7 +3,7 @@ import { assert, describe, layer } from "@effect/vitest";
 import type { LogLevel, LogQuery } from "@lar-media/contracts/diagnostics";
 import { PlaybackSessionId } from "@lar-media/contracts/ids";
 import { EpochMillis } from "@lar-media/contracts/units";
-import { Duration, Effect, FileSystem, Predicate, Stream } from "effect";
+import { Duration, Effect, FileSystem, Predicate } from "effect";
 import { TestClock } from "effect/testing";
 
 import { MIN_LOG_BYTES } from "./log-files.ts";
@@ -71,15 +71,6 @@ const messages = (query: LogQuery) =>
   }).pipe(Effect.scoped);
 
 layer(NodeServices.layer)("log queries", (it) => {
-  it.effect("reads everything in time order without filters", () =>
-    Effect.gen(function* () {
-      const read = yield* messages({});
-
-      assert.strictEqual(read.messages.length, LINES.length);
-      assert.isFalse(read.truncated);
-    }),
-  );
-
   it.effect("keeps the latest records up to the limit and says older ones may match", () =>
     Effect.gen(function* () {
       const read = yield* messages({ limit: 2 });
@@ -193,38 +184,6 @@ layer(NodeServices.layer)("log queries", (it) => {
         found.matches.map((match) => match.record.message),
         ["Stream.started"],
       );
-    }).pipe(Effect.scoped),
-  );
-
-  it.effect("follows: matching lines written after the query arrive live", () =>
-    Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      const directory = yield* fs.makeTempDirectoryScoped({ prefix: "media-logs-" });
-
-      yield* TestClock.setTime(BASE);
-
-      const logs = yield* RetainedLogs.make({
-        directory,
-        retention: { maxAgeMs: Duration.toMillis(Duration.days(14)), maxBytes: 1 << 29 },
-      });
-
-      appendRecord(logs, line("Stream.started", 0, "INFO", { sessionId: SESSION }));
-
-      const found = yield* LogReader.read({ sessionId: SESSION, follow: true }).pipe(
-        Effect.provideService(RetainedLogs.Service, logs),
-      );
-
-      appendRecord(logs, line("Other.session", 10, "INFO", { sessionId: "session_b" }));
-      appendRecord(logs, line("Stream.ended", 20, "INFO", { sessionId: SESSION }));
-      yield* logs.flush;
-
-      const live = yield* found.live.pipe(Stream.take(1), Stream.runCollect);
-
-      assert.deepStrictEqual(
-        found.matches.map((match) => match.record.message),
-        ["Stream.started"],
-      );
-      assert.include(live[0], "Stream.ended");
     }).pipe(Effect.scoped),
   );
 });

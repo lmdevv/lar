@@ -205,6 +205,10 @@ const settled = (done: (snapshot: DownloadsSnapshot) => boolean): Promise<Downlo
     check();
   });
 
+/** Retries `check` every millisecond, not Vitest's default 50. */
+const eventually = (check: () => void | Promise<void>): Promise<void> =>
+  vi.waitFor(check, { interval: 1 });
+
 const manifestOf = (tracks: ReadonlyArray<OfflineTrack>): DownloadManifest => ({
   pin: {
     id: pinIdOf(ALBUM),
@@ -359,7 +363,7 @@ describe("DownloadSync with Wi-Fi only", () => {
     await sync.request(ALBUM, DETAILS);
     sync.offerManifest(pinIdOf(ALBUM), manifestOf([one]));
     await settled((snapshot) => snapshot.tracks.get(one.id) === "downloading");
-    await vi.waitFor(() => {
+    await eventually(() => {
       expect(media.bytesSent).toBe(Math.floor(SONG.length / 2));
     });
 
@@ -514,7 +518,7 @@ describe("DownloadSync's lyrics questions as each snapshot is published", () => 
 
     vault.pinGate = held;
     sync.offerManifest(pinIdOf(ALBUM), heldManifest([one, two]));
-    await vi.waitFor(() => {
+    await eventually(() => {
       expect(held.waiting).toBe(true);
     });
 
@@ -613,7 +617,7 @@ describe("DownloadSync's lyrics questions from the state each snapshot is publis
 
     vault.pinGate = held;
     sync.offerManifest(pinIdOf(TWO), trackManifest("One Love, retitled"));
-    await vi.waitFor(() => {
+    await eventually(() => {
       expect(held.waiting).toBe(true);
     });
     sync.setWifiOnly(true);
@@ -650,17 +654,16 @@ describe("DownloadSync's lyrics questions from the state each snapshot is publis
 
 describe("DownloadSync's lyrics retries", () => {
   it("asks a pending song again a minute later, though a settled song of its batch was saved", async () => {
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    // The sync's clock moves with its timers, as on a phone.
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
 
     try {
-      let clock = 1_000;
-
       const retrying = new DownloadSync({
         core,
         vault: new DirectoryVault(dir),
         transfer: nodeTransfer,
         policy: () => ({ profileFor: () => "aac-320" }),
-        now: () => clock,
+        now: () => Date.now(),
         sleep: () => Promise.resolve(),
       });
 
@@ -724,12 +727,10 @@ describe("DownloadSync's lyrics retries", () => {
           [done.id, at("s2")],
         ]),
       );
-      clock += LYRICS_RETRY_MS - 1;
       await vi.advanceTimersByTimeAsync(LYRICS_RETRY_MS - 1);
 
       expect(retrying.getSnapshot().lyricsQuestions).toEqual([]);
 
-      clock += 1;
       await vi.advanceTimersByTimeAsync(1);
 
       expect(asked(await settledOn((snapshot) => asked(snapshot).length === 1))).toEqual([
@@ -755,7 +756,7 @@ describe("DownloadSync stopping a fetch while the core keeps its song", () => {
     await settled((snapshot) => snapshot.ready);
     await sync.request(ALBUM, DETAILS);
     sync.offerManifest(pinIdOf(ALBUM), manifestOf([one]));
-    await vi.waitFor(() => {
+    await eventually(() => {
       expect(core.calls).toContain("keep:t1");
     });
 
@@ -901,7 +902,7 @@ describe("DownloadSync over the core", () => {
     await settled(() => core.calls.includes("release:t1"));
 
     // The row goes first, then its file.
-    await vi.waitFor(async () => {
+    await eventually(async () => {
       expect(await vault.files()).toEqual([]);
     });
   });
@@ -918,21 +919,21 @@ describe("DownloadSync over the core", () => {
     await settled((snapshot) => snapshot.ready);
     await sync.request(ALBUM, DETAILS);
     sync.offerManifest(pinIdOf(ALBUM), withCover(one, DETAILS.title));
-    await vi.waitFor(() => {
+    await eventually(() => {
       expect(landing.waiting).toBe(true);
     });
     // That plan's own save waits until the cover has landed.
     vault.pinGate = saving;
     sync.offerManifest(pinIdOf(ALBUM), withCover(one, "Blue Lines (Remastered)"));
-    await vi.waitFor(() => {
+    await eventually(() => {
       expect(saving.waiting).toBe(true);
     });
     landing.open();
-    await vi.waitFor(() => {
+    await eventually(() => {
       expect(vault.view.art.size).toBe(1);
     });
     saving.open();
-    await vi.waitFor(() => {
+    await eventually(() => {
       expect(saving.passed).toBe(true);
     });
     // A cover fetch the plan started is aborted here, and an aborted fetch deletes its file.

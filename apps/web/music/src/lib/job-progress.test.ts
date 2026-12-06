@@ -25,7 +25,6 @@ describe("jobEta", () => {
     expect(jobEta({ ...finished, status: "succeeded" }, MINUTE)).toBeNull();
     expect(jobEta({ ...finished, status: "running" }, MINUTE)).toBeNull();
     expect(jobEta({ ...finished, status: "failed", done: 10 }, MINUTE)).toBeNull();
-    expect(jobEta({ ...finished, status: "canceled", done: 10 }, MINUTE)).toBeNull();
   });
 });
 

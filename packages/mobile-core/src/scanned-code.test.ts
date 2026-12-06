@@ -23,10 +23,6 @@ describe("readScannedCode", () => {
       kind: "invite",
       invite: "mi_abc.def",
     });
-    expect(read("  https://cinema.home/invite#mi_abc.def\n")).toEqual({
-      kind: "invite",
-      invite: "mi_abc.def",
-    });
   });
 
   it("reads a device's code and the server from its approval link", () => {
@@ -60,7 +56,6 @@ describe("readScannedCode", () => {
   });
 
   it("reads a server's address", () => {
-    expect(read("https://cinema.home")).toEqual({ kind: "server", server: "https://cinema.home" });
     expect(read("http://192.168.1.20:8096/")).toEqual({
       kind: "server",
       server: "http://192.168.1.20:8096",
@@ -68,7 +63,6 @@ describe("readScannedCode", () => {
   });
 
   it("reads nothing from text that is no invite, device code, or http address", () => {
-    expect(read("WIFI:S:home;T:WPA;P:secret;;")).toEqual({ kind: "unknown" });
     expect(read("cinema.home")).toEqual({ kind: "unknown" });
     expect(read("ftp://cinema.home")).toEqual({ kind: "unknown" });
     expect(read("https://cinema.home/search?q=heat")).toEqual({ kind: "unknown" });

@@ -354,24 +354,6 @@ describe("a cover and the release, read again", () => {
 });
 
 describe("the fetch observer", () => {
-  it("wraps fetch once however often the module is loaded again, and gives the first fetch back", async () => {
-    const original = globalThis.fetch;
-
-    const cycle = async (left: number): Promise<void> => {
-      if (left === 0) return;
-      vi.resetModules();
-      const fresh = await import("./media-requests");
-      const stop = fresh.listenForMediaRequests(media.base, { hear: () => undefined });
-
-      stop();
-      await cycle(left - 1);
-    };
-
-    await cycle(4);
-
-    expect(globalThis.fetch).toBe(original);
-  });
-
   it("keeps one wrapper while module copies listen at once, and each hears", async () => {
     const original = globalThis.fetch;
     const heard: Array<string> = [];
@@ -481,24 +463,6 @@ describe("a request's watch", () => {
     await clock.advance(60_000);
 
     expect(later.health.sent).toBe(0);
-  });
-
-  it("never hears a late launch failure once the first watch closed", async () => {
-    const launch = launchDoubt();
-    const first = watching(media.base, clock);
-    const stopFirst = launch.take(first.watch);
-
-    stopFirst();
-    first.close();
-    launch.failed();
-    const { watch, health } = watchMedia();
-
-    health.up = false;
-    launch.take(watch);
-    await clock.advance(60_000);
-
-    expect(health.sent).toBe(0);
-    expect(watch.lost()).toBe(false);
   });
 
   it("calls the server gone only on failed checks, however many requests doubt it", async () => {

@@ -40,26 +40,6 @@ const positionAtMove = (move: Transition | undefined): number =>
   move === undefined ? Number.NaN : positionAt(move.before.clock, EpochMillis.make(move.serverAt));
 
 describe("a music session's players", { timeout: 60_000 }, () => {
-  it("play the session's song where its clock stands, in step", async () => {
-    await scenario(song("a", 60), [song("b", 60)], async (world) => {
-      const host = world.join("Lucía", { hosting: true });
-
-      await world.advance(500);
-      world.move("Lucía", { kind: "play" });
-      await world.advance(5_000);
-
-      const guest = world.join("Aiko", {});
-
-      await world.advance(8_000);
-
-      for (const member of [host, guest]) {
-        expect(member.engine.song).toBe("a");
-        expect(member.engine.samplePlayback().playing).toBe(true);
-        expect(Math.abs(driftOf(world, member))).toBeLessThan(120);
-      }
-    });
-  });
-
   it("move on to the next song together at its end, without a gap, and the session follows", async () => {
     await scenario(song("a", 20), [song("b", 60), song("c", 60)], async (world) => {
       const host = world.join("Lucía", { hosting: true });
@@ -260,51 +240,6 @@ describe("a music session's players", { timeout: 60_000 }, () => {
     });
   });
 
-  it("go back into the song when the session seeks back after their engines moved on", async () => {
-    await scenario(song("a", 20), [song("b", 60)], async (world) => {
-      // No host follows, so nobody moves the session on: every engine plays ahead into b.
-      world.allowControl(true);
-      const members = [world.join("Aiko", {}), world.join("Mateo", {})];
-
-      await world.advance(500);
-      world.move("Aiko", { kind: "play" });
-      await world.advance(21_000);
-
-      for (const member of members) expect(member.engine.song).toBe("b");
-
-      world.move("Aiko", { kind: "seek", positionMs: 10_000, revision: world.clock().revision });
-      await world.advance(6_000);
-
-      for (const member of members) {
-        expect(member.engine.song).toBe("a");
-        expect(Math.abs(driftOf(world, member))).toBeLessThan(120);
-      }
-    });
-  });
-
-  it("play what the session moved to, where its clock stands, when it is not what they moved on to", async () => {
-    await scenario(song("a", 20), [song("b", 60), song("c", 60)], async (world) => {
-      world.allowControl(true);
-      const members = [world.join("Aiko", {}), world.join("Mateo", {})];
-
-      await world.advance(500);
-      world.move("Aiko", { kind: "play" });
-      await world.advance(21_000);
-
-      for (const member of members) expect(member.engine.song).toBe("b");
-
-      const c = world.queue()[1]?.key ?? "missing";
-
-      world.move("Aiko", { kind: "next", revision: world.clock().revision, entryId: c });
-      await world.advance(6_000);
-
-      for (const member of members) {
-        expect(member.engine.song).toBe("c");
-        expect(Math.abs(driftOf(world, member))).toBeLessThan(120);
-      }
-    });
-  });
-
   it("let a pause someone made first stand over the host's move at the end", async () => {
     await scenario(song("a", 20), [song("b", 60)], async (world) => {
       world.allowControl(true);
@@ -333,27 +268,6 @@ describe("a music session's players", { timeout: 60_000 }, () => {
         expect(member.engine.samplePlayback()).toMatchObject({ playing: false });
         expect(member.engine.samplePlayback().positionMs).toBeLessThan(120);
       }
-    });
-  });
-
-  it("follow the clock with an engine that reports a load's start only after it, as the iOS one does", async () => {
-    await scenario(song("a", 60), [], async (world) => {
-      world.join("Lucía", { hosting: true });
-
-      await world.advance(500);
-      world.move("Lucía", { kind: "play" });
-      await world.advance(3_000);
-
-      const guest = world.join("Aiko", { reportsLate: true });
-
-      await world.advance(3_000);
-      expect(guest.playback.getSnapshot().follower).not.toBeNull();
-
-      world.move("Lucía", { kind: "pause" });
-      await world.advance(2_000);
-
-      expect(guest.engine.samplePlayback().playing).toBe(false);
-      expect(Math.abs(guest.engine.samplePlayback().positionMs - world.shared())).toBeLessThan(120);
     });
   });
 

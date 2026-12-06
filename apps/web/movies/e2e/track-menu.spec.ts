@@ -159,20 +159,25 @@ const headingBoxes = async (menu: Locator, headings: ReadonlyArray<string>) =>
     headings.map(async (heading) => menu.getByText(heading, { exact: true }).boundingBox()),
   );
 
-for (const columns of ["1", "3", "4"] as const) {
-  test(`a ${columns} column menu fits a desktop window and opens on the chosen subtitle`, async ({
-    page,
-  }) => {
-    const menu = await open(page, columns);
+test("a 1, 3, or 4 column menu fits a desktop window and opens on the chosen subtitle", async ({
+  page,
+}) => {
+  const columnCounts = ["1", "3", "4"] as const;
 
-    await expectContained(page, menu);
-    await expectHeadings(menu, HEADINGS[columns]);
-    await expect(subtitle(menu, CHOSEN_SUBTITLE)).toBeChecked();
-    await expect(subtitle(menu, CHOSEN_SUBTITLE)).toBeInViewport({ ratio: 1 });
-    await expect(subtitle(menu, FIRST_SUBTITLE)).not.toBeInViewport();
-    await expectNoClippedLabels(menu);
-  });
-}
+  await columnCounts.reduce(async (previous, columns) => {
+    await previous;
+    await test.step(`${columns} columns`, async () => {
+      const menu = await open(page, columns);
+
+      await expectContained(page, menu);
+      await expectHeadings(menu, HEADINGS[columns]);
+      await expect(subtitle(menu, CHOSEN_SUBTITLE)).toBeChecked();
+      await expect(subtitle(menu, CHOSEN_SUBTITLE)).toBeInViewport({ ratio: 1 });
+      await expect(subtitle(menu, FIRST_SUBTITLE)).not.toBeInViewport();
+      await expectNoClippedLabels(menu);
+    });
+  }, Promise.resolve());
+});
 
 const WINDOWS = [
   { name: "a short window", viewport: { width: 1280, height: 360 } },
@@ -181,20 +186,23 @@ const WINDOWS = [
   { name: "a small phone held sideways", viewport: { width: 568, height: 320 } },
 ] as const;
 
-for (const { name, viewport } of WINDOWS) {
-  test(`four columns stay inside ${name}`, async ({ page }) => {
-    await page.setViewportSize(viewport);
+test("four columns stay inside a short window and a phone held either way", async ({ page }) => {
+  await WINDOWS.reduce(async (previous, { name, viewport }) => {
+    await previous;
+    await test.step(name, async () => {
+      await page.setViewportSize(viewport);
 
-    const menu = await open(page, "4");
+      const menu = await open(page, "4");
 
-    await expectContained(page, menu);
-    await expectHeadings(menu, ["Subtitles"]);
-    await expect(subtitle(menu, CHOSEN_SUBTITLE)).toBeInViewport({ ratio: 1 });
-    await expectHeadings(menu, HEADINGS["4"]);
-    await expectContained(page, menu);
-    await expectNoClippedLabels(menu);
-  });
-}
+      await expectContained(page, menu);
+      await expectHeadings(menu, ["Subtitles"]);
+      await expect(subtitle(menu, CHOSEN_SUBTITLE)).toBeInViewport({ ratio: 1 });
+      await expectHeadings(menu, HEADINGS["4"]);
+      await expectContained(page, menu);
+      await expectNoClippedLabels(menu);
+    });
+  }, Promise.resolve());
+});
 
 test("rotating a phone with the menu open keeps it inside and on the chosen subtitle", async ({
   page,

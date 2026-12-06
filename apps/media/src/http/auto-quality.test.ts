@@ -1,5 +1,5 @@
 import { assert, describe, layer } from "@effect/vitest";
-import { Duration, Effect, Fiber, FileSystem, Path, Schema } from "effect";
+import { Duration, Effect, Fiber, FileSystem, Path, Schedule, Schema } from "effect";
 import { HttpClient, HttpClientRequest } from "effect/http";
 
 import { LibraryId } from "@lar-media/contracts/ids";
@@ -97,7 +97,10 @@ const negotiated = Effect.fn(function* (
   return yield* decodeNegotiation(body).pipe(Effect.orDie);
 });
 
-/** Stops `streamId`, a stream of `fileId` in playback session `sid`, freeing its encoder's slot. */
+/**
+ * Stops `streamId`, a stream of `fileId` in playback session `sid`, ending its encoder, which would
+ * otherwise run on beside the next test.
+ */
 const stopped = Effect.fn(function* (fileId: string, sid: string, streamId: string | undefined) {
   const server = yield* MediaTestServer.Service;
 
@@ -126,10 +129,28 @@ const fetchInOrder = Effect.fn(function* (playlistUrl: string, names: ReadonlyAr
 }, Effect.orDie);
 
 /**
+ * Waits until the encoder of `streamId` wrote fragment `index` of its first run. The film has a
+ * keyframe every two seconds, so each fragment of a copy is one segment.
+ */
+const fragmentWritten = Effect.fn(function* (streamId: string | undefined, index: number) {
+  const server = yield* MediaTestServer.Service;
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const fragment = path.join(server.transcodeDir, streamId ?? "", "1", `f${index}.m4s`);
+
+  yield* fs
+    .exists(fragment)
+    .pipe(Effect.repeat({ until: (present) => present, schedule: Schedule.spaced("10 millis") }));
+}, Effect.orDie);
+
+/** The film `addFilm` wrote, once per bitrate; the tests only read it. */
+const films = new Map<number, { readonly fileId: string; readonly bitRate: number }>();
+
+/**
  * Writes a 12-second Matroska film of H.264 at 640x360 and about `megabits` Mb/s with AAC into a library of its own, scans it, and returns its file ID and the average bitrate its
  * probe reads.
  */
-const addFilm = Effect.fn(function* (megabits: number) {
+const writeFilm = Effect.fn(function* (megabits: number) {
   const workspace = yield* FixtureWorkspace.Service;
   const tools = yield* MediaTools.Service;
   const fs = yield* FileSystem.FileSystem;
@@ -187,11 +208,22 @@ const addFilm = Effect.fn(function* (megabits: number) {
 
   const probed = yield* tools.ffprobe(["-v", "error", "-show_format", "-of", "json", file]);
 
-  return {
+  const film = {
     fileId: MemoryLibrary.fileIdOf(library, FILM),
     bitRate: (yield* decodeBitRate(probed)).format.bit_rate,
   };
+
+  films.set(megabits, film);
+
+  return film;
 }, Effect.orDie);
+
+const addFilm = (megabits: number) =>
+  Effect.suspend(() => {
+    const written = films.get(megabits);
+
+    return written === undefined ? writeFilm(megabits) : Effect.succeed(written);
+  });
 
 describe.skipIf(!hasFfmpeg)("Auto quality over HTTP", () => {
   layer(MediaTestServer.layer({}, { fileSystem: heldListings }), {
@@ -238,6 +270,7 @@ describe.skipIf(!hasFfmpeg)("Auto quality over HTTP", () => {
 
           assert.strictEqual(again.mode, "transcode-software");
           assert.strictEqual(again.connection?.limit, lowest.connection?.limit);
+          yield* stopped(fileId, "auto", again.streamId);
         }),
       60_000,
     );
@@ -271,41 +304,7 @@ describe.skipIf(!hasFfmpeg)("Auto quality over HTTP", () => {
 
           assert.isDefined(stalled.connection?.limit);
           assert.strictEqual(stalled.video.height, 240);
-        }),
-      60_000,
-    );
-
-    it.effect(
-      "leaves the limit where it was when a later stall shows a faster link",
-      () =>
-        Effect.gen(function* () {
-          const { fileId } = yield* addFilm(2);
-          const first = yield* negotiated(fileId, "rising", { stalled: false });
-
-          assert.strictEqual(first.mode, "remux");
-
-          // The player has not asked for the next segment 4 s after the first began to arrive, so
-          // the link carried under 1.5 Mb/s. The answer is the lowest rung, 1 Mb/s of video with
-          // 192 kb/s of AAC, which asks 1.692 Mb/s at its peak: more than the limit, and more than
-          // the limit once a stall of it scales it by 0.6.
-          yield* fetchInOrder(first.url, ["init.mp4", "0.m4s"]);
-          yield* Effect.sleep(Duration.seconds(4));
-          const slow = yield* negotiated(fileId, "rising", { stalled: true });
-          const limit = slow.connection?.limit ?? Infinity;
-
-          assert.strictEqual(slow.mode, "transcode-software");
-          assert.isBelow(limit, 1_692_000 * 0.6);
-
-          // Over loopback the next stall shows a far faster link.
-          yield* fetchInOrder(slow.url, ["init.mp4", "0.m4s"]);
-          yield* Effect.sleep(Duration.seconds(1));
-          yield* fetchInOrder(slow.url, ["1.m4s", "2.m4s"]);
-          const fast = yield* negotiated(fileId, "rising", { stalled: true });
-
-          assert.isAbove(fast.connection?.estimate ?? 0, (slow.connection?.estimate ?? 0) * 10);
-          assert.isAtMost(fast.connection?.limit ?? Infinity, limit);
-          assert.isAtMost(fast.video.height, slow.video.height);
-          yield* stopped(fileId, "rising", fast.streamId);
+          yield* stopped(fileId, "capped", stalled.streamId);
         }),
       60_000,
     );
@@ -323,7 +322,11 @@ describe.skipIf(!hasFfmpeg)("Auto quality over HTTP", () => {
 
           assert.strictEqual(first.mode, "remux");
 
-          // Each request is asked for while the one before it still waits on the held folder.
+          // The remux writes the three segments first, so the requests wait only on the held
+          // folder and never on the encoder, however busy the machine. Each request is asked for
+          // while the one before it still waits there.
+          yield* fragmentWritten(first.streamId, 2);
+
           const fetches = yield* Effect.forEach(["0.m4s", "1.m4s", "2.m4s"], (name) =>
             fetchInOrder(first.url, [name]).pipe(
               Effect.forkChild,

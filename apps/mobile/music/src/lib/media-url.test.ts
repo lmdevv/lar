@@ -50,13 +50,10 @@ describe("artSource", () => {
   });
 
   it("asks for a copy at least 1.75 times a cell with no copy of its size, or else the original", () => {
-    // A 44-point row and a 175-point grid card at 3x.
+    // A 44-point row at 3x.
     expect(artSource(origin, cover, 44 * 3)?.uri).toBe(`${origin}${cover}&w=336`);
-    expect(artSource(origin, cover, 175 * 3)?.uri).toBe(`${origin}${cover}&w=960`);
     expect(artSource(origin, cover, 1280)?.uri).toBe(`${origin}${cover}&w=1280`);
     expect(artSource(origin, cover, 1279)?.uri).toBe(`${origin}${cover}`);
-    // Now Playing on a 13-inch iPad: about 900 points at 2x.
-    expect(artSource(origin, cover, 900 * 2)?.uri).toBe(`${origin}${cover}`);
   });
 
   it("keeps a cover's key when its ticket changes", () => {

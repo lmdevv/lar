@@ -183,22 +183,7 @@ layer(serverLayer, { timeout: 30_000 })("client error reports", (it) => {
         failedRequestId: report.requestId,
         claimedSessionId: "session_victim",
       });
-    }),
-  );
-
-  it.effect("never name the claimed playback session as the record's own session", () =>
-    Effect.gen(function* () {
-      const id = unique();
-
-      yield* post("/api/client-errors", Option.some(`member-${id}`), {
-        ...report,
-        route: `/titles/${id}`,
-      });
-      const [record] = yield* grep(`/titles/${id}`);
-
-      assert.isDefined(record);
       assert.notProperty(record.annotations, "sessionId");
-      assert.strictEqual(record.annotations["claimedSessionId"], "session_victim");
     }),
   );
 

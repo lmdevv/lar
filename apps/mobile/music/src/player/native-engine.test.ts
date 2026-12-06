@@ -65,6 +65,9 @@ const settled = () =>
     setTimeout(resolve, 0);
   });
 
+/** Retries `check` every millisecond, not Vitest's default 50. */
+const eventually = (check: () => void) => vi.waitFor(check, { interval: 1 });
+
 const deferred = () => Promise.withResolvers<void>();
 
 const setup = async () => {
@@ -121,7 +124,7 @@ describe("NativeEngine", () => {
     output(0).ready(false);
     await loaded;
     engine.preload(media.source("b"));
-    await vi.waitFor(() => expect(outputs).toHaveLength(2));
+    await eventually(() => expect(outputs).toHaveLength(2));
 
     expect(outputs.map((opened) => opened.rate)).toEqual([0.95, 0.95]);
 
@@ -138,7 +141,7 @@ describe("NativeEngine", () => {
     });
     const loaded = engine.load(media.source("a"), 90_000, false);
     output(0).ready(true);
-    await vi.waitFor(() => expect(outputs).toHaveLength(2));
+    await eventually(() => expect(outputs).toHaveLength(2));
 
     expect(positions[0]).toBe(90_000);
     expect(engine.samplePlayback().positionMs).toBe(90_000);
@@ -234,7 +237,7 @@ describe("NativeEngine", () => {
     output(0).ready(false);
     await loaded;
     engine.preload(media.source("b"));
-    await vi.waitFor(() => expect(output(1).url).toBe(media.source("b").url));
+    await eventually(() => expect(output(1).url).toBe(media.source("b").url));
     output(1).ready(false);
     output(0).advance(199_500);
 
@@ -252,7 +255,7 @@ describe("NativeEngine", () => {
     output(0).ready(false);
     await loaded;
     engine.preload(media.source("b"));
-    await vi.waitFor(() => expect(output(1).url).toBe(media.source("b").url));
+    await eventually(() => expect(output(1).url).toBe(media.source("b").url));
     output(1).ready(false);
 
     // AVPlayer can stop at the end and report its pause before the status that says it finished.
@@ -270,7 +273,7 @@ describe("NativeEngine", () => {
     output(0).ready(false);
     await loaded;
     engine.preload(media.source("b"));
-    await vi.waitFor(() => expect(output(1).url).toBe(media.source("b").url));
+    await eventually(() => expect(output(1).url).toBe(media.source("b").url));
     output(1).ready(false);
     output(0).advance(199_990);
 
@@ -289,7 +292,7 @@ describe("NativeEngine", () => {
     await loaded;
 
     engine.seek(60_000);
-    await vi.waitFor(() => expect(output(0).positionMs).toBe(60_000));
+    await eventually(() => expect(output(0).positionMs).toBe(60_000));
 
     expect(outputs).toHaveLength(1);
     expect(lastTime(events)).toBe(60_000);
@@ -383,7 +386,7 @@ describe("NativeEngine", () => {
     output(0).ready(false);
     await loaded;
     engine.preload(media.source("b"));
-    await vi.waitFor(() => expect(output(1).url).toBe(media.source("b").url));
+    await eventually(() => expect(output(1).url).toBe(media.source("b").url));
     output(1).ready(false);
     output(0).advance(199_000);
     output(0).holdSeeks = true;
@@ -406,7 +409,7 @@ describe("NativeEngine", () => {
     output(0).ready(false);
     await loaded;
     engine.preload(media.source("b"));
-    await vi.waitFor(() => expect(output(1).url).toBe(media.source("b").url));
+    await eventually(() => expect(output(1).url).toBe(media.source("b").url));
     output(1).ready(false);
     output(0).advance(199_000);
 
@@ -445,9 +448,9 @@ describe("NativeEngine", () => {
     await loaded;
 
     engine.seek(90_000);
-    await vi.waitFor(() => expect(output(1).url).toContain("start=90000"));
+    await eventually(() => expect(output(1).url).toContain("start=90000"));
     output(1).ready(true);
-    await vi.waitFor(() => expect(output(1).wantsPlay).toBe(true));
+    await eventually(() => expect(output(1).wantsPlay).toBe(true));
     output(1).advance(500);
 
     expect(output(0).released).toBe(true);
@@ -461,14 +464,14 @@ describe("NativeEngine", () => {
     const loaded = engine.load(song, 0, true);
     output(0).ready(true);
     await loaded;
-    await vi.waitFor(() => expect(media.state.finishedAsks).toBe(1));
+    await eventually(() => expect(media.state.finishedAsks).toBe(1));
     await new Promise((resolve) => setTimeout(resolve, 20));
 
     engine.seek(90_000);
-    await vi.waitFor(() => expect(output(1).url).toBe(song.url));
+    await eventually(() => expect(output(1).url).toBe(song.url));
     output(1).ready(false);
 
-    await vi.waitFor(() =>
+    await eventually(() =>
       expect(output(1)).toMatchObject({ positionMs: 90_000, wantsPlay: true }),
     );
   });
@@ -480,7 +483,7 @@ describe("NativeEngine", () => {
 
     const loaded = engine.load(media.source("a"), 45_000, true);
     output(0).ready(true);
-    await vi.waitFor(() => expect(output(1).url).toContain("start=45000"));
+    await eventually(() => expect(output(1).url).toContain("start=45000"));
     output(1).ready(true);
     await loaded;
 
@@ -497,11 +500,11 @@ describe("NativeEngine", () => {
     media.state.finished = transcoding.promise;
 
     engine.preload(media.source("b"));
-    await vi.waitFor(() => expect(media.state.finishedAsks).toBe(2));
+    await eventually(() => expect(media.state.finishedAsks).toBe(2));
 
     expect(outputs).toHaveLength(1);
     transcoding.resolve();
-    await vi.waitFor(() => expect(outputs).toHaveLength(2));
+    await eventually(() => expect(outputs).toHaveLength(2));
     expect(output(1).wantsPlay).toBe(false);
   });
 
@@ -514,7 +517,7 @@ describe("NativeEngine", () => {
     await loaded;
 
     engine.preload(downloaded("b"));
-    await vi.waitFor(() => expect(outputs).toHaveLength(2));
+    await eventually(() => expect(outputs).toHaveLength(2));
 
     expect(output(1).url).toBe(downloaded("b").url);
     expect(media.state.finishedAsks).toBe(0);
@@ -526,7 +529,7 @@ describe("NativeEngine", () => {
     output(0).ready(false);
     await loaded;
     engine.preload(media.source("b"));
-    await vi.waitFor(() => expect(output(1).url).toBe(media.source("b").url));
+    await eventually(() => expect(output(1).url).toBe(media.source("b").url));
     output(1).ready(false);
 
     output(0).finish();
@@ -577,7 +580,7 @@ describe("NativeEngine", () => {
 
     output(0).finish();
 
-    await vi.waitFor(() => expect(output(1).url).toContain("start=30000"));
+    await eventually(() => expect(output(1).url).toContain("start=30000"));
     transcoding.resolve();
   });
 
@@ -591,10 +594,10 @@ describe("NativeEngine", () => {
     await loaded;
 
     engine.seek(90_000);
-    await vi.waitFor(() => expect(output(1).url).toContain("start=90000"));
+    await eventually(() => expect(output(1).url).toContain("start=90000"));
     output(1).fail("The server is busy");
 
-    await vi.waitFor(() => expect(output(2).url).toContain("start=90000"));
+    await eventually(() => expect(output(2).url).toContain("start=90000"));
     transcoding.resolve();
   });
 
@@ -608,10 +611,10 @@ describe("NativeEngine", () => {
     await loaded;
 
     engine.seek(90_000);
-    await vi.waitFor(() => expect(output(1).url).toContain("start=90000"));
+    await eventually(() => expect(output(1).url).toContain("start=90000"));
     output(1).fail("Forbidden");
 
-    await vi.waitFor(() =>
+    await eventually(() =>
       expect(events).toContainEqual(expect.objectContaining({ reason: "expired" })),
     );
     transcoding.resolve();
@@ -642,7 +645,7 @@ describe("NativeEngine", () => {
 
     transcoding.resolve();
     engine.preload(media.source("b"));
-    await vi.waitFor(() => expect(output(1).url).toBe(media.source("b").url));
+    await eventually(() => expect(output(1).url).toBe(media.source("b").url));
     output(1).ready(false);
     output(0).advance(199_000);
     output(0).finish();

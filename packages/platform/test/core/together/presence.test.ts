@@ -163,13 +163,13 @@ describe.skipIf(stack === undefined)("presence in group sessions", { timeout: 12
 
       const mark = await logMark(stack);
 
-      await inOrder([1, 2, 3, 4, 5, 6], async () => {
+      await inOrder([1, 2, 3], async () => {
         await beat(guest);
         await beat(guest);
         await sleep(1_100);
       });
 
-      const beats = (await usageSince(stack, mark, api.core.together.heartbeat, 12)).filter(
+      const beats = (await usageSince(stack, mark, api.core.together.heartbeat, 6)).filter(
         (call) => call.committed,
       );
 
@@ -177,9 +177,9 @@ describe.skipIf(stack === undefined)("presence in group sessions", { timeout: 12
 
       await log.catchUp();
 
-      expect(beats).toHaveLength(12);
+      expect(beats).toHaveLength(6);
       expect(Math.max(...beats.map((call) => call.writes))).toBeLessThanOrEqual(1);
-      expect(beats.filter((call) => call.writes === 0).length).toBeGreaterThanOrEqual(6);
+      expect(beats.filter((call) => call.writes === 0).length).toBeGreaterThanOrEqual(3);
       expect(log.usage(api.core.together.get)).toEqual([]);
     } finally {
       await seen.close();

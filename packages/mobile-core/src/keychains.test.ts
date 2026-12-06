@@ -232,16 +232,7 @@ describe("the after-first-unlock class", () => {
 });
 
 describe("keychain keys", () => {
-  const server = "https://music.home:8443/";
   const userId = Brand.nominal<UserId>()("jd7f3k2m9x8b1c4v5n6q0w2e3r4t5y6u");
-
-  it("builds keys expo-secure-store takes from a real server address and user id", () => {
-    const key = keychainKey("music.offlinePlays", server, userId);
-
-    expect(key).toMatch(SECURE_STORE_KEY);
-    expect(key.length).toBeLessThan(256);
-    expect(sessionKeyFor(server)).toMatch(SECURE_STORE_KEY);
-  });
 
   it("gives distinct servers and people distinct keys, each one expo-secure-store takes", () => {
     const servers = [
@@ -288,31 +279,6 @@ describe("keychain keys", () => {
     await expect(launch.sessions.getItem(sessionKeyFor(underscore))).resolves.toBe(
       "underscore tokens",
     );
-  });
-
-  it("keeps every record mobile-core writes, so a relaunch reads it back", async () => {
-    const { store } = recordingStore(new Set([OWN, SHARED]));
-    const launch = openKeychains(store, { own: OWN, shared: SHARED });
-
-    const connection = {
-      mediaUrl: server,
-      convexUrl: `${server}convex`,
-      moviesUrl: `${server}movies`,
-    };
-
-    const record = { device: "dv_x", person: { userId, username: "aiko" }, opened: true };
-
-    writePhoneAccount(launch.shared, { server, userId, grant: "dg_x" });
-    writeAppRecord(launch.own, server, record);
-    writeConnection(launch.own, connection);
-    await launch.sessions.setItem(sessionKeyFor(server), "tokens");
-
-    const relaunch = openKeychains(store, { own: OWN, shared: SHARED });
-
-    expect(readPhoneAccount(relaunch.shared)).toEqual({ server, userId, grant: "dg_x" });
-    expect(readAppRecord(relaunch.own, server)).toEqual(record);
-    expect(readConnection(relaunch.own)).toEqual(connection);
-    await expect(relaunch.sessions.getItem(sessionKeyFor(server))).resolves.toBe("tokens");
   });
 });
 

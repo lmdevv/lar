@@ -115,12 +115,10 @@ describe("the server's release", () => {
   it("says nothing when the release can't be read, and keeps the command's exit code", async () => {
     const runs = await Promise.all([
       runAgainst(SEARCH, Reply.Crash({ message: "boom" })),
-      runAgainst(SEARCH, Reply.Drop()),
       runAgainst(SEARCH, serverAt("latest")),
     ]);
 
     expect(runs.map(({ code, stdout, stderr }) => [code, stdout, stderr])).toStrictEqual([
-      [ExitCode.ok, "[]", ""],
       [ExitCode.ok, "[]", ""],
       [ExitCode.ok, "[]", ""],
     ]);

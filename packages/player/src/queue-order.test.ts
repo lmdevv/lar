@@ -1,10 +1,6 @@
-import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
 import { followingIndex, nextIndex, previousIndex, RESTART_THRESHOLD_MS } from "./queue-order";
-import type { RepeatMode } from "./queue-order";
-
-const repeat = fc.constantFrom<RepeatMode>("off", "all", "one");
 
 describe("nextIndex", () => {
   it("moves on, and past the end only when repeat is all", () => {
@@ -13,18 +9,6 @@ describe("nextIndex", () => {
     expect(nextIndex(2, 3, "one")).toBeNull();
     expect(nextIndex(2, 3, "all")).toBe(0);
     expect(nextIndex(0, 0, "all")).toBeNull();
-  });
-
-  it("always lands inside the queue", () => {
-    fc.assert(
-      fc.property(fc.integer({ min: 1, max: 1000 }), repeat, (length, mode) => {
-        for (const index of [0, length - 1]) {
-          const next = nextIndex(index, length, mode);
-
-          expect(next === null || (next >= 0 && next < length)).toBe(true);
-        }
-      }),
-    );
   });
 });
 

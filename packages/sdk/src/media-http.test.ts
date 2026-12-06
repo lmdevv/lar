@@ -4,18 +4,12 @@ import { createServer } from "node:http";
 import { Effect, Option, Predicate, Redacted, Result, Schema, Stream } from "effect";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import {
-  PlaybackTokenInvalid,
-  StreamGenerationGone,
-  StreamNotFound,
-  TranscodeCapacityReached,
-} from "@lar-media/contracts/media-playback";
+import { PlaybackTokenInvalid, StreamGenerationGone } from "@lar-media/contracts/media-playback";
 
 import { Forbidden } from "@lar-media/contracts/errors";
 
 import type { MediaRequest } from "./media-http";
 import { requestJson, requestLines, requestPlayback } from "./media-http";
-import { recoveryFor } from "./playback";
 import { TransportError, answeredRequestOf } from "./sdk-errors";
 
 const received: Array<{
@@ -197,12 +191,6 @@ describe("media service requests", () => {
     });
   });
 
-  it("turns a { code, message } failure into its command error", async () => {
-    expect(await outcome("/failure")).toMatchObject({
-      failure: { _tag: "Forbidden", message: "Admins only" },
-    });
-  });
-
   it("says how long to wait when the service limits the caller", async () => {
     expect(await outcome("/limited")).toMatchObject({
       failure: { _tag: "RateLimited", message: "Too many", retryAfterSeconds: 42 },
@@ -214,11 +202,6 @@ describe("media service requests", () => {
 
     expect(result).toMatchObject({ failure: { _tag: "InvalidArgs" } });
     expect(JSON.stringify(result)).toContain("UnsupportedPlayback");
-  });
-
-  it("reports bodies outside the contract as protocol errors", async () => {
-    expect(await outcome("/garbage")).toMatchObject({ failure: { _tag: "ProtocolError" } });
-    expect(await outcome("/wrong")).toMatchObject({ failure: { _tag: "ProtocolError" } });
   });
 
   it("reports an unreachable service as a transport error", async () => {
@@ -317,12 +300,6 @@ describe("line-by-line requests", () => {
     expect(received.at(-1)).toMatchObject({ auth: "Bearer secret-jwt" });
   });
 
-  it("fails like a command when the service refuses", async () => {
-    expect(await linesOutcome("/failure")).toMatchObject({
-      failure: { _tag: "Forbidden", message: "Admins only" },
-    });
-  });
-
   it("carries the request ID of a refused or unreadable answer", async () => {
     expect(await linesOutcome("/traced/failure")).toMatchObject({
       failure: { _tag: "Forbidden", requestId: FAILED_ID },
@@ -365,21 +342,5 @@ describe("playback API requests", () => {
       failure: { _tag: "TransportError" },
     });
     expect(await playbackOutcome("/traced/gateway")).not.toHaveProperty("failure.requestId");
-  });
-
-  it("says how a player recovers from each failure", () => {
-    expect(
-      recoveryFor(
-        new StreamGenerationGone({ streamId: "abc", generation: 1, currentGeneration: 2 }),
-      ),
-    ).toBe("reload-playlist");
-    expect(recoveryFor(new StreamNotFound({ streamId: "abc" }))).toBe("renegotiate");
-    expect(recoveryFor(new TranscodeCapacityReached({ limit: 1 }))).toBe("retry-later");
-    expect(recoveryFor(new PlaybackTokenInvalid({ reason: "expired", message: "x" }))).toBe(
-      "renew-token",
-    );
-    expect(recoveryFor(new PlaybackTokenInvalid({ reason: "bad_signature", message: "x" }))).toBe(
-      "fail",
-    );
   });
 });

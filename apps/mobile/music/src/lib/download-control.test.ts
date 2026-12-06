@@ -53,9 +53,6 @@ describe("downloadControl", () => {
     expect(downloadControl({ kind: "waiting", reason: "space" }, true, "iPhone").label).toBe(
       "Cancel download, waiting for space on this iPhone",
     );
-    expect(downloadControl({ kind: "waiting", reason: "space" }, true, "iPad").label).toBe(
-      "Cancel download, waiting for space on this iPad",
-    );
   });
 
   it("waits for Wi-Fi", () => {

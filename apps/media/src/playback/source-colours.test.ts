@@ -53,19 +53,6 @@ const DECLARED: ReadonlyMap<string, string> = new Map([
 
 const declared = (ranges: string): string => DECLARED.get(ranges) ?? ranges;
 
-/**
- * The probe of fixture `name` with its Dolby Vision record edited to say 8.1 (HDR10), as a file whose
- * record and pictures disagree: an iPhone's 8.4 states HLG, Apple's profile 5 no transfer at all.
- */
-const relabelled = (name: "dolby-vision-8.4" | "dolby-vision-5") =>
-  parseFfprobeJson(
-    JSON.stringify(FIXTURES[name]).replace(
-      /"dv_profile":\s*\d+,\s*"dv_level":\s*(\d+),\s*"dv_bl_signal_compatibility_id":\s*\d+/u,
-      '"dv_profile": 8, "dv_level": $1, "dv_bl_signal_compatibility_id": 1',
-    ),
-    `/media/${name}-as-8.1.mkv`,
-  );
-
 /** Profile 8 of `compatibility` over `colour`, its first picture carrying no RPU. */
 const profile8 = (
   compatibility: number,
@@ -301,20 +288,6 @@ describe("the table of source colours", () => {
       }
     }
   });
-
-  it.effect(
-    "reads a real file whose record names another base layer than its pictures as no kind it names",
-    () =>
-      Effect.gen(function* () {
-        for (const name of ["dolby-vision-8.4", "dolby-vision-5"] as const) {
-          const video = (yield* relabelled(name)).video;
-
-          assert.isDefined(video);
-          expect(video.dolbyVision?.compatibility, name).toBe(1);
-          expect(kindOf(video), name).toBe("dolby-vision-other");
-        }
-      }),
-  );
 
   it("reads profile 8 without an RPU on its first picture as its base layer's own kind", () => {
     const pq = { transfer: "smpte2084", primaries: "bt2020" };

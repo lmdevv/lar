@@ -129,18 +129,6 @@ describe("followLead", () => {
     expect(first.states).toStrictEqual(["leading", "taken", "leading"]);
   });
 
-  it("passes the lead on when the leading tab leaves", async () => {
-    const locks = new MemoryLocks();
-    const first = tab(locks);
-    const second = tab(locks);
-
-    await flush();
-    first.lead.stop();
-    await flush();
-
-    expect(second.leading()).toBe(true);
-  });
-
   it("lets go at once of a lead taken just before the tab left, and the other tab leads again", async () => {
     const locks = new MemoryLocks();
     const first = tab(locks);

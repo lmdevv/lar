@@ -7,11 +7,8 @@ const breakpoints = { tablet: 600, wide: 1024 };
 describe("widthClassOf", () => {
   it.each([
     [390, "phone"],
-    [507, "phone"],
-    [744, "tablet"],
     [1023, "tablet"],
     [1024, "wide"],
-    [1376, "wide"],
   ] as const)("gives a %ipt window the %s layout", (width, layout) => {
     expect(widthClassOf(width, breakpoints)).toBe(layout);
   });

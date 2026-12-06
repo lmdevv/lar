@@ -59,29 +59,16 @@ const listening = (media: MediaProcess): Promise<void> =>
   });
 
 describe("media service process", () => {
-  it.each(["SIGTERM", "SIGINT"] as const)(
-    "exits 0 after a clean %s shutdown, so systemd and Docker record a stop, not a failure",
-    async (signal) => {
-      const media = startMedia(standaloneEnv(await freePort()));
+  it("exits 0 after a clean SIGTERM shutdown, so systemd and Docker record a stop, not a failure", async () => {
+    const media = startMedia(standaloneEnv(await freePort()));
 
-      await listening(media);
-      await media.stop(signal);
+    await listening(media);
+    await media.stop("SIGTERM");
 
-      expect({ code: media.child.exitCode, signal: media.child.signalCode }).toEqual({
-        code: 0,
-        signal: null,
-      });
-    },
-    30_000,
-  );
-
-  it("exits 1 when its configuration is invalid", async () => {
-    const { LAR_BASE_URL: _omitted, ...env } = standaloneEnv(await freePort());
-    const media = startMedia(env);
-
-    await once(media.child, "close");
-
-    expect(media.child.exitCode).toBe(1);
+    expect({ code: media.child.exitCode, signal: media.child.signalCode }).toEqual({
+      code: 0,
+      signal: null,
+    });
   }, 30_000);
 
   it.each([

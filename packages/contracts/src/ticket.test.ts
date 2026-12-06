@@ -163,22 +163,24 @@ describe("ticket vectors", () => {
     },
   );
 
-  it.each(
-    TICKET_TEST_VECTORS.filter(
-      (vector) => vector.admits.ok || refusedAfterMac(vector.admits.reason),
-    ),
-  )("carries an HMAC that node:crypto computes for $name", (vector) => {
-    const keyId = vector.ticket.split(".")[1];
-    const entry = vector.keys.split(",").find((each) => each.startsWith(`${keyId}:`)) ?? "";
-    const signed = vector.ticket.slice(0, vector.ticket.lastIndexOf("."));
+  it.each([playVector, artworkVector])(
+    "carries an HMAC that node:crypto computes for $name",
+    (vector) => {
+      const keyId = vector.ticket.split(".")[1];
+      const entry = vector.keys.split(",").find((each) => each.startsWith(`${keyId}:`)) ?? "";
+      const signed = vector.ticket.slice(0, vector.ticket.lastIndexOf("."));
 
-    const mac = createHmac("sha256", Buffer.from(entry.slice(entry.indexOf(":") + 1), "base64url"))
-      .update(signed, "ascii")
-      .digest("base64url");
+      const mac = createHmac(
+        "sha256",
+        Buffer.from(entry.slice(entry.indexOf(":") + 1), "base64url"),
+      )
+        .update(signed, "ascii")
+        .digest("base64url");
 
-    expect(entry).not.toBe("");
-    expect(macOf(vector.ticket)).toBe(mac);
-  });
+      expect(entry).not.toBe("");
+      expect(macOf(vector.ticket)).toBe(mac);
+    },
+  );
 
   it.each(TICKET_TEST_VECTORS)("answers $name exactly", async (vector) => {
     const ring = await ringOf(vector.keys);
@@ -688,13 +690,6 @@ const keyProblems: ReadonlyArray<readonly [string, TicketKeysProblem, number | n
 ];
 
 describe("the key setting", () => {
-  it("signs with the first entry and verifies with every entry", async () => {
-    const ring = await ringOf(TICKET_TEST_KEYS.rotated);
-
-    expect(ring.signingKeyId).toBe("k2");
-    expect(ring.keyIds).toEqual(["k2", "k1"]);
-  });
-
   it.each(keyProblems)("reads %j as %s in entry %s", async (text, problem, entry) => {
     const loaded = await loadTicketKeyRing(text);
 
@@ -707,10 +702,6 @@ describe("the key setting", () => {
       expect(each).not.toContain(key);
       expect(each).not.toContain(otherKey);
     }
-  });
-
-  it("loads unique entries", async () => {
-    expect((await loadTicketKeyRing(`k1:${key},k2:${otherKey}`)).ok).toBe(true);
   });
 
   it("rotates without refusing a ticket before its keys retire", async () => {

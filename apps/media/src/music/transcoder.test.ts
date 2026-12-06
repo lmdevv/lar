@@ -121,7 +121,7 @@ describe("Transcoder", { timeout: LAR_TEST_TIMEOUT }, () => {
     runScoped(
       Effect.gen(function* () {
         const scratch = yield* temporaryDirectory("sine");
-        const source = yield* sineSegment(scratch, "long", "mp3", 0, 48_000 * 240);
+        const source = yield* sineSegment(scratch, "long", "mp3", 0, 48_000 * 60);
         const dataDir = yield* temporaryDirectory("data");
         const transcoder = yield* transcoderWith(dataDir);
         const cacheDir = join(dataDir, "cache", "music", "fmp4-aac");

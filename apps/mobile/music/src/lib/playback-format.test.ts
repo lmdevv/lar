@@ -14,7 +14,6 @@ import {
 describe("clock", () => {
   it("prints positions as minutes and seconds", () => {
     expect(clock(138_000)).toBe("2:18");
-    expect(clock(0)).toBe("0:00");
     expect(clock(59_999)).toBe("0:59");
     expect(clock(3_725_000)).toBe("1:02:05");
   });

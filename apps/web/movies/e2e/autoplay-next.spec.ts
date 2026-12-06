@@ -1,5 +1,5 @@
 import { devices, expect, test } from "@playwright/test";
-import type { Browser, Locator, Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 
 import { capture } from "./playback/playback-stack";
 
@@ -99,18 +99,10 @@ const fontsLoaded = async (page: Page): Promise<void> => {
   });
 };
 
-const openIn = async (
-  browser: Browser,
-  options: Parameters<Browser["newContext"]>[0],
-  query: string,
-): Promise<Page> => {
-  const page = await signedInPage(browser, await kitPerson(), options);
-
+const show = async (page: Page, query: string): Promise<void> => {
   await page.goto(moviesPath(`/dev/autoplay?${query}`));
   await expect(card(page)).toBeVisible();
   await fontsLoaded(page);
-
-  return page;
 };
 
 const STATES = [
@@ -128,34 +120,36 @@ const EPISODES = [
 ] as const;
 
 for (const state of STATES) {
-  for (const episode of EPISODES) {
-    test(`${state.name}, ${episode.name}: the card stays compact and whole`, async ({
-      browser,
-    }) => {
-      const page = await openIn(browser, state.options, episode.query);
+  test(`${state.name}: the card stays compact and whole for every episode and at double text size`, async ({
+    browser,
+  }) => {
+    const page = await signedInPage(browser, await kitPerson(), state.options);
 
+    await EPISODES.reduce(async (previous, episode) => {
+      await previous;
+      await test.step(episode.name, async () => {
+        await show(page, episode.query);
+        await expectContained(page);
+
+        await expect(card(page).locator('[data-slot="next-episode-still"] svg')).toBeVisible();
+
+        const viewport = page.viewportSize();
+
+        if (viewport !== null && viewport.width > viewport.height) {
+          expect((await box(card(page))).width).toBeLessThanOrEqual(viewport.width * 0.6);
+        }
+
+        if (episode.query === "") await capture(page, `07-05-next-episode-${state.name}`);
+      });
+    }, Promise.resolve());
+
+    await test.step("text at double size", async () => {
+      await show(page, "title=long");
+      await page.addStyleTag({ content: DOUBLE_TEXT });
       await expectContained(page);
-
-      await expect(card(page).locator('[data-slot="next-episode-still"] svg')).toBeVisible();
-
-      const viewport = page.viewportSize();
-
-      if (viewport !== null && viewport.width > viewport.height) {
-        expect((await box(card(page))).width).toBeLessThanOrEqual(viewport.width * 0.6);
-      }
-
-      if (episode.query === "") await capture(page, `07-05-next-episode-${state.name}`);
-
-      await page.context().close();
+      await capture(page, `07-05-next-episode-double-text-${state.name}`);
     });
-  }
 
-  test(`${state.name}, text at double size: the card still fits`, async ({ browser }) => {
-    const page = await openIn(browser, state.options, "title=long");
-
-    await page.addStyleTag({ content: DOUBLE_TEXT });
-    await expectContained(page);
-    await capture(page, `07-05-next-episode-double-text-${state.name}`);
     await page.context().close();
   });
 }

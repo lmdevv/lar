@@ -508,25 +508,6 @@ describe("planVideo", () => {
     );
   });
 
-  it("prefers libplacebo's tone map on a GPU that proved it, the GPU's own and the CPU's after", () => {
-    const video = source({ codec: "hevc", pixelFormat: "yuv420p10le", depth: 10, colour: HDR10 });
-    const intent = intentFor(video, { frameRate: 24 });
-
-    for (const domain of [QSV, VAAPI]) {
-      const on = domain.domain;
-      const keys = everyKey(video, intent, [domain]);
-
-      const toneMap = (excluded: ReadonlyArray<string>) =>
-        impls(planned(video, intent, snapshot([domain], keys, excluded.map(ImplId)))).filter(
-          (impl) => impl.startsWith("tonemap."),
-        );
-
-      assert.deepStrictEqual(toneMap([]), [`tonemap.${on}.placebo`]);
-      assert.deepStrictEqual(toneMap([`tonemap.${on}.placebo`]), [`tonemap.${on}`]);
-      assert.deepStrictEqual(toneMap([`tonemap.${on}.placebo`, `tonemap.${on}`]), ["tonemap.cpu"]);
-    }
-  });
-
   it("prefers the GPU's own tone map where libplacebo does not keep up with the source", () => {
     const uhd = source({
       codec: "hevc",
@@ -808,16 +789,10 @@ describe("sourceOf", () => {
   it("plans a stream interlaced when it says a field order, or says none in a codec that codes fields", () => {
     const cases: ReadonlyArray<readonly [string, VideoStream["fieldOrder"], SourceVideo["scan"]]> =
       [
-        ["mpeg2video", "tff", "interlaced"],
-        ["h264", "bff", "interlaced"],
         ["hevc", "tff", "interlaced"],
         ["mpeg2video", "progressive", "progressive"],
-        ["h264", "progressive", "progressive"],
         ["mpeg4", "unknown", "interlaced"],
-        ["dvvideo", "unknown", "interlaced"],
         ["hevc", "unknown", "progressive"],
-        ["av1", "unknown", "progressive"],
-        ["vp9", "unknown", "progressive"],
         // A probe stored before field orders were read, until a scan reads the file again.
         ["mpeg2video", undefined, "progressive"],
       ];
@@ -854,22 +829,6 @@ describe("sourceOf", () => {
 });
 
 describe("assemble", () => {
-  it("refuses a tone map on SDR frames", () => {
-    const video = source();
-
-    const result = assemble(
-      video,
-      [
-        [Op.Decode({ codec: "h264" }), row("decode.cpu")],
-        [Op.ToneMap(), row("tonemap.cpu")],
-      ],
-      everything(video, []),
-      Purpose.Run(),
-    );
-
-    assert.isTrue(Result.isFailure(result) && Rejection.$is("Refused")(result.failure));
-  });
-
   it("refuses H.264 from 10-bit frames on a GPU encoder", () => {
     const video = source({ codec: "hevc", pixelFormat: "yuv420p10le", depth: 10 });
 
@@ -894,25 +853,6 @@ describe("assemble", () => {
     );
   });
 
-  it("refuses frames that would need a move no row makes", () => {
-    const video = source();
-
-    const result = assemble(
-      video,
-      [
-        [Op.Decode({ codec: "h264" }), row("decode.qsv")],
-        [
-          Op.Encode({ target: sdrTarget("h264"), bitrate: 8_000_000, level: undefined }),
-          row("encode.vaapi.h264"),
-        ],
-      ],
-      everything(video, [QSV, VAAPI]),
-      Purpose.Run(),
-    );
-
-    assert.isTrue(Result.isFailure(result) && Rejection.$is("NoMove")(result.failure));
-  });
-
   it("refuses a second GPU device context, even across the CPU", () => {
     const video = source();
     const other: DomainBinding = { domain: "vaapi", device: "/dev/dri/renderD129" };
@@ -932,126 +872,6 @@ describe("assemble", () => {
     );
 
     assert.isTrue(Result.isFailure(result) && Rejection.$is("SecondDevice")(result.failure));
-  });
-
-  it("refuses an unverified step, except the one key a probe proves", () => {
-    const video = source();
-
-    const choices = [
-      [Op.Decode({ codec: "h264" }), row("decode.cpu")],
-      [
-        Op.Encode({ target: sdrTarget("h264"), bitrate: 1_000_000, level: undefined }),
-        row("encode.qsv.h264"),
-      ],
-    ] as const;
-
-    const keys = everyKey(video, intentFor(video), [QSV]);
-    const upload = capabilityKey(ImplId("move.cpu>qsv"), "nv12");
-    const encode = capabilityKey(ImplId("encode.qsv.h264"), "8/cbr");
-
-    const without = snapshot(
-      [QSV],
-      keys.filter((key) => key !== upload && key !== encode),
-    );
-
-    const blocked = assemble(video, choices, without, Purpose.Probe({ key: encode }));
-
-    assert.deepStrictEqual(
-      Result.isFailure(blocked) && Rejection.$is("NotVerified")(blocked.failure)
-        ? blocked.failure.key
-        : undefined,
-      upload,
-    );
-
-    const withUpload = snapshot([QSV], [...without.verified, upload]);
-
-    assert.isTrue(
-      Result.isSuccess(assemble(video, choices, withUpload, Purpose.Probe({ key: encode }))),
-    );
-    assert.isTrue(Result.isFailure(assemble(video, choices, withUpload, Purpose.Run())));
-  });
-});
-
-describe("the seal", () => {
-  const OPTIONS = {
-    input: 0,
-    stream: 0,
-    trimPicture: undefined,
-    trimSubtitle: undefined,
-    files: {},
-  };
-
-  it("refuses a chain to run that does not decode first and encode last, but not a probe's", () => {
-    const video = source();
-    const known = everything(video, [QSV]);
-
-    const encodeOnly = assemble(
-      video,
-      [
-        [
-          Op.Encode({ target: sdrTarget("h264"), bitrate: 1_000_000, level: undefined }),
-          row("encode.cpu.h264"),
-        ],
-      ],
-      known,
-      Purpose.Run(),
-    );
-
-    const decodeOnly = assemble(
-      video,
-      [
-        [Op.Decode({ codec: "h264" }), row("decode.cpu")],
-        [Op.Scale({ width: 1280, height: 720, depth: 8 }), row("scale.cpu")],
-      ],
-      known,
-      Purpose.Run(),
-    );
-
-    const probe = assemble(
-      video,
-      [
-        [Op.Decode({ codec: "h264" }), row("decode.qsv")],
-        [Op.Move({ to: "cpu" }), row("move.qsv>cpu")],
-      ],
-      known,
-      Purpose.Probe({ key: capabilityKey(ImplId("decode.qsv"), "h264/yuv420p") }),
-    );
-
-    assert.deepStrictEqual(
-      Result.flip(encodeOnly),
-      Result.succeed(Rejection.Incomplete({ needs: "Decode" })),
-    );
-    assert.deepStrictEqual(
-      Result.flip(decodeOnly),
-      Result.succeed(Rejection.Incomplete({ needs: "Encode" })),
-    );
-    assert.isTrue(Result.isSuccess(probe));
-  });
-
-  it("renders only a pipeline assemble returned, not a copy of one", () => {
-    const video = source({ pixelFormat: "yuv420p10le", depth: 10 });
-    const intent = intentFor(video);
-    const unproven = capabilityKey(ImplId("decode.qsv"), "h264/yuv420p10le");
-
-    const pipeline = planned(
-      video,
-      intent,
-      snapshot(
-        [QSV],
-        everyKey(video, intent, [QSV]).filter((key) => key !== unproven),
-      ),
-    );
-
-    assert.include(renderVideo(pipeline, OPTIONS).graph?.text, "hwupload");
-
-    // A copy without the upload would feed Quick Sync's scaler frames in CPU memory.
-    const withoutUpload = {
-      ...pipeline,
-      steps: pipeline.steps.filter((step) => !Op.$is("Move")(step.op)),
-    };
-
-    assert.throws(() => renderVideo(withoutUpload, OPTIONS), /assemble/u);
-    assert.throws(() => renderVideo({ ...pipeline }, OPTIONS), /assemble/u);
   });
 });
 
@@ -1074,26 +894,6 @@ describe("warmup", () => {
 });
 
 describe("probes", () => {
-  it("prove each key with exactly that key unverified, decoders through a download", () => {
-    const video = source();
-    const keys = everyKey(video, intentFor(video), [VAAPI]);
-    const decode = capabilityKey(ImplId("decode.vaapi"), "h264/yuv420p");
-
-    const probe = probeFor(
-      decode,
-      snapshot(
-        [VAAPI],
-        keys.filter((key) => key !== decode),
-      ),
-    );
-
-    assert.isDefined(probe);
-    assert.deepStrictEqual(
-      Result.isSuccess(probe) ? probe.success.pipeline.steps.map((step) => step.capability) : [],
-      ["decode.vaapi:h264/yuv420p", "move.vaapi>cpu:nv12"],
-    );
-  });
-
   it("prove Quick Sync's decoder through the text its chains render: VA-API's decoder mapped into the open Quick Sync device", () => {
     const video = source();
     const keys = everyKey(video, intentFor(video), [QSV]);

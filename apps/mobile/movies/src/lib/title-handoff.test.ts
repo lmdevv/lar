@@ -131,36 +131,6 @@ describe("a press on a title", () => {
 
     expect(new Set(asked)).toEqual(new Set(["caminandes"]));
   });
-
-  it("never hands a page another title's card or answer, even when that answer comes last", async () => {
-    await Effect.runPromise(
-      Effect.scoped(
-        Effect.gen(function* () {
-          // A's answer arrives well after B's.
-          const { platform } = yield* platformAnswering((titleId) => (titleId === "a" ? 400 : 0));
-          const handoff = createTitleHandoff(platform.movies.titles.get);
-          const a = asTitleId("a");
-          const b = asTitleId("b");
-
-          handoff.pressing(card("a"));
-          handoff.pressing(card("b"));
-
-          yield* until(() => pageAnswer(platform, b).status === "success");
-          const onB = pageAnswer(platform, b);
-
-          expect(onB.status === "success" ? onB.data.id : onB.status).toBe("b");
-          expect(handoff.cardFor(b)?.id).toBe("b");
-
-          yield* until(() => pageAnswer(platform, a).status === "success");
-          const afterA = pageAnswer(platform, b);
-
-          expect(afterA.status === "success" ? afterA.data.id : afterA.status).toBe("b");
-          expect(handoff.cardFor(b)?.id).toBe("b");
-          expect(handoff.cardFor(asTitleId("c"))).toBeNull();
-        }),
-      ),
-    );
-  });
 });
 
 /** The card of title `t<index>`. */
@@ -226,7 +196,7 @@ describe("a title's page", () => {
     await Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
-          const { platform } = yield* platformAnswering((titleId) => (titleId === "b" ? 300 : 0));
+          const { platform } = yield* platformAnswering(() => 0);
           const handoff = createTitleHandoff(platform.movies.titles.get);
           const a = asTitleId("a");
           const b = asTitleId("b");

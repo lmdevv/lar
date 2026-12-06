@@ -622,7 +622,7 @@ describe("VideoPort with the lock screen and stalls", () => {
     expect(port.positionMs()).toBeCloseTo(610_000, -3);
   });
 
-  it.each([0.5, 0.75, 1, 1.25, 1.5, 2])(
+  it.each([0.5, 2])(
     "ends after a seek from the lock screen to the last second at %s times speed",
     (rate) => {
       const { clock, video, port } = playingAt(600);

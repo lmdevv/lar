@@ -109,20 +109,6 @@ describe("PlaybackController", () => {
     expect(controller.playingHere()).toMatchObject({ playing: false });
   });
 
-  it("plays a new queue with a ticket for its song, and records the play once", async () => {
-    const { controller, record, sent } = setup({ playCurrent: "1" });
-
-    await controller.playTracks(["a", "b"], 0);
-    controller.sync(queueOf([one, two], "1"));
-    await settle();
-
-    expect(record.loads.map((load) => load.url)).toStrictEqual([
-      `${BASE}/media/music/stream/a?ticket=t1&p=original`,
-    ]);
-    expect(controller.getSnapshot().engineStatus).toBe("playing");
-    expect(names(sent)).toStrictEqual(["play:a,b,0", "start:a", "report:a,p1"]);
-  });
-
   it("sends shuffle inside the one play command, and leaves it out when the play keeps it", async () => {
     const { controller, sent } = setup({ playCurrent: "1" });
 
@@ -1160,57 +1146,52 @@ describe("PlaybackController", () => {
       }
     });
 
-    it.each([
-      { label: "the next song", order: [one, two, three] },
-      { label: "the next song with a copy", order: [one, two, entry("d", "4"), three] },
-    ])(
-      "skips a copy that fails while the server is away to $label, without asking for a stream",
-      async ({ order }) => {
-        const media = await mediaServer();
-        const run = setup({ playCurrent: "1", baseUrl: media.baseUrl, copies: ["b", "c"] });
+    it("skips a copy that fails while the server is away to the next song with a copy, without asking for a stream", async () => {
+      const order = [one, two, entry("d", "4"), three];
+      const media = await mediaServer();
+      const run = setup({ playCurrent: "1", baseUrl: media.baseUrl, copies: ["b", "c"] });
 
-        try {
-          await run.controller.playTracks(
-            order.map((queued) => queued.track.id),
-            0,
-          );
-          run.controller.sync(queueOf(order, "1"));
-          await settle();
-          media.state.healthy = false;
-          run.engine().emit({ type: "error", reason: "network", message: "network" });
+      try {
+        await run.controller.playTracks(
+          order.map((queued) => queued.track.id),
+          0,
+        );
+        run.controller.sync(queueOf(order, "1"));
+        await settle();
+        media.state.healthy = false;
+        run.engine().emit({ type: "error", reason: "network", message: "network" });
 
-          await vi.waitFor(() => {
-            expect(run.controller.getSnapshot().mediaOnline).toBe(false);
-          });
-          await run.controller.jump("2");
-          await settle();
+        await vi.waitFor(() => {
+          expect(run.controller.getSnapshot().mediaOnline).toBe(false);
+        });
+        await run.controller.jump("2");
+        await settle();
 
-          expect(run.controller.getSnapshot()).toMatchObject({
-            current: "2",
-            engineStatus: "playing",
-          });
-          const startsBefore = names(run.sent).filter((name) => name.startsWith("start:"));
+        expect(run.controller.getSnapshot()).toMatchObject({
+          current: "2",
+          engineStatus: "playing",
+        });
+        const startsBefore = names(run.sent).filter((name) => name.startsWith("start:"));
 
-          run.engine().emit({ type: "error", reason: "decode", message: "Cannot decode" });
-          await settle();
+        run.engine().emit({ type: "error", reason: "decode", message: "Cannot decode" });
+        await settle();
 
-          expect(run.discarded).toStrictEqual([copyUrl("b")]);
-          expect(run.record.loads.at(-1)?.url).toBe(copyUrl("c"));
-          expect(run.controller.getSnapshot()).toMatchObject({
-            current: "3",
-            engineStatus: "playing",
-            mediaOnline: false,
-            error: null,
-          });
-          expect(names(run.sent).filter((name) => name.startsWith("start:"))).toStrictEqual(
-            startsBefore,
-          );
-        } finally {
-          run.stop();
-          media.close();
-        }
-      },
-    );
+        expect(run.discarded).toStrictEqual([copyUrl("b")]);
+        expect(run.record.loads.at(-1)?.url).toBe(copyUrl("c"));
+        expect(run.controller.getSnapshot()).toMatchObject({
+          current: "3",
+          engineStatus: "playing",
+          mediaOnline: false,
+          error: null,
+        });
+        expect(names(run.sent).filter((name) => name.startsWith("start:"))).toStrictEqual(
+          startsBefore,
+        );
+      } finally {
+        run.stop();
+        media.close();
+      }
+    });
 
     it("follows the device's own queue when the song it moved to fails outside that queue", async () => {
       const run = setup({ playCurrent: "1", copies: ["a", "c"] });

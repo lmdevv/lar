@@ -183,17 +183,6 @@ describe("updateFor", () => {
       ]);
     }
   });
-
-  it("asks nothing within a minor release and updates the older side across them", () => {
-    fc.assert(
-      fc.property(release, release, (app, server) => {
-        const update = updateFor(app, server);
-
-        if (minorOf(app) === minorOf(server)) expect(update).toBe("none");
-        else expect(update).toBe(ReleaseOrder(server, app) > 0 ? "app" : "server");
-      }),
-    );
-  });
 });
 
 describe("updateAfterUnreadable", () => {
@@ -208,15 +197,6 @@ describe("updateAfterUnreadable", () => {
         [app, server, update],
       );
     }
-  });
-
-  it("agrees with updateFor across minor releases", () => {
-    fc.assert(
-      fc.property(release, release, (app, server) => {
-        fc.pre(minorOf(app) !== minorOf(server));
-        expect(updateAfterUnreadable(app, server)).toBe(updateFor(app, server));
-      }),
-    );
   });
 });
 

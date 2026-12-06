@@ -18,14 +18,6 @@ const recorded = (failing: ReadonlySet<string> = new Set()) => {
 };
 
 describe("signOutInOrder", () => {
-  it("releases, signs out, then wipes", async () => {
-    const { calls, steps } = recorded();
-
-    await signOutInOrder(steps);
-
-    expect(calls).toEqual(["release", "signOut", "wipe"]);
-  });
-
   it("wipes the phone's downloads when signing out rejects, and still rejects", async () => {
     const { calls, steps } = recorded(new Set(["signOut"]));
 

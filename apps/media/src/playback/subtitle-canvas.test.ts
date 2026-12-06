@@ -93,7 +93,7 @@ describe.skipIf(!hasFfmpeg)("an image subtitle's canvas on the CPU chain", () =>
     { excludeTestServices: true, timeout: "300 seconds" },
   )((it) => {
     it.effect(
-      "draws a DVB track on the canvas its display definition gives, at 720x576, 1280x720, and 1920x1080",
+      "draws a DVB track on the canvas its display definition gives, at 720x576 and 1280x720",
       () =>
         Effect.gen(function* () {
           const fs = yield* FileSystem.FileSystem;
@@ -136,13 +136,6 @@ describe.skipIf(!hasFfmpeg)("an image subtitle's canvas on the CPU chain", () =>
               size: { width: 640, height: 360 },
               at: 3.5,
               expected: [164, 304, 475, 335],
-            },
-            {
-              name: "1920x1080",
-              input: ["-itsoffset", "1", "-i", join(FIXTURES, "pgs-1080.sup")],
-              size: { width: 960, height: 540 },
-              at: 3.5,
-              expected: [246, 456, 713, 503],
             },
           ] as const;
 

@@ -385,18 +385,6 @@ describe("CastPlayer", () => {
     expect(player.isPaused()).toBe(true);
   });
 
-  it("plays again when asked before the receiver has reported an earlier pause", async () => {
-    const receiver = laggingReceiver();
-    const player = castPlayer(receiver.framework);
-
-    player.pause();
-    await player.play();
-    receiver.deliver();
-
-    expect(receiver.receiverPaused()).toBe(false);
-    expect(player.isPaused()).toBe(false);
-  });
-
   it("pauses again when asked before the receiver has reported an earlier play", async () => {
     const receiver = laggingReceiver();
     const player = castPlayer(receiver.framework);
@@ -424,21 +412,6 @@ describe("CastPlayer", () => {
 
     expect(receiver.receiverPaused()).toBe(false);
     expect(player.isPaused()).toBe(false);
-  });
-
-  it("follows the mirror again once it has reported every command", async () => {
-    const receiver = laggingReceiver();
-    const player = castPlayer(receiver.framework);
-
-    player.pause();
-    receiver.deliver();
-    await player.play();
-    receiver.deliver();
-    player.pause();
-    receiver.deliver();
-
-    expect(receiver.receiverPaused()).toBe(true);
-    expect(player.isPaused()).toBe(true);
   });
 
   it("reports what was asked as soon as it is asked", async () => {

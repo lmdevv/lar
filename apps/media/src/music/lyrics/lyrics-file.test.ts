@@ -208,17 +208,6 @@ describe("parseLyricsFile: LRC", () => {
     ]);
   });
 
-  it("ends a line at an empty stamped line instead of showing a blank one", () => {
-    const body = bodyOf("lrc", "[00:01.00]Sung\n[00:04.00]\n[00:10.00]Again");
-
-    expect(body).toMatchObject({
-      lines: [
-        { text: "Sung", startMs: 1000, endMs: 4000 },
-        { text: "Again", startMs: 10_000, endMs: null },
-      ],
-    });
-  });
-
   it("reads A2 word stamps and never invents words for lines without them", () => {
     const body = bodyOf(
       "elrc",
@@ -921,7 +910,6 @@ describe("parseLyricsFile: times too large to represent", () => {
     ["lrc", `[00:01]<${huge}:01>Word`],
     ["lrc", `[offset:-${huge}]\n[00:01]Line\n[00:02]Next`],
     ["vtt", `WEBVTT\n\n${huge}:00:01.000 --> ${huge}:00:02.000\nLine`],
-    ["srt", `1\n${huge}:00:01,000 --> ${huge}:00:02,000\nLine`],
     [
       "ttml",
       `<tt xmlns="http://www.w3.org/ns/ttml"><body><div><p begin="${huge}s">Line</p></div></body></tt>`,

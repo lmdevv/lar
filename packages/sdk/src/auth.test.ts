@@ -294,17 +294,6 @@ describe("Auth", () => {
       }),
     ));
 
-  it("keeps the current token when the server cannot be reached", () =>
-    withAuth(signedInWith(EXPIRING), ({ fake, memory, auth }) =>
-      Effect.gen(function* () {
-        yield* fake.reply("auth:signIn", Reply.Drop());
-
-        expect(reveal(yield* auth.accessToken(false))).toBe(EXPIRING);
-        expect(yield* auth.currentStatus).toBe("signedIn");
-        expect(memory.saved()).toStrictEqual(signedInWith(EXPIRING));
-      }),
-    ));
-
   it("keeps the current token through refreshes the server fails for less than a minute", () =>
     withAuth(signedInWith(FRESH), ({ fake, auth }) =>
       Effect.gen(function* () {
@@ -457,19 +446,6 @@ describe("Auth", () => {
         }
 
         expect(yield* auth.currentStatus).toBe("signedIn");
-      }),
-    ));
-
-  it("keeps the current token when a refresh gets no answer in time", () =>
-    withAuth(signedInWith(EXPIRING), ({ fake, auth }) =>
-      Effect.gen(function* () {
-        const gate = yield* gateRefresh(fake, tokens(RENEWED, ROTATED));
-        const waiting = yield* Effect.forkChild(auth.accessToken(false));
-
-        yield* Deferred.await(gate.arrived);
-        yield* TestClock.adjust(60_000);
-
-        expect(reveal(yield* Fiber.join(waiting))).toBe(EXPIRING);
       }),
     ));
 

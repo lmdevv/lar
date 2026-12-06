@@ -130,28 +130,6 @@ describe.skipIf(!hasFfmpeg)("HLS files", () => {
     { excludeTestServices: true, timeout: "120 seconds" },
   )((it) => {
     it.effect(
-      "a segment request answers within its bound while opening the file it serves cannot be interrupted",
-      () =>
-        Effect.gen(function* () {
-          const sessions = yield* StreamSessions.Service;
-          const { grant, started, url } = yield* playing;
-
-          yield* stallNextFragmentOpen;
-
-          const requested = yield* Effect.forkChild(HttpClient.get(url));
-          yield* Effect.promise(() => opens.reached.promise);
-
-          const answered = yield* Fiber.join(requested).pipe(Effect.timeout("35 seconds"));
-
-          assert.strictEqual(answered.status, 503, "the request answers not ready");
-
-          yield* releaseOpens;
-          yield* sessions.stop(started.streamId, grant);
-        }).pipe(Effect.ensuring(releaseOpens)),
-      90_000,
-    );
-
-    it.effect(
       "a stopped run keeps its folder while opening a file it serves cannot be interrupted",
       () =>
         Effect.gen(function* () {

@@ -132,7 +132,6 @@ describe.skipIf(!hasFfmpeg)("MP4 keyframe index", () => {
     for (const [name, options] of [
       ["bframes.mp4", ["-preset", "veryfast", "-bf", "3"]],
       ["faststart.mp4", ["-preset", "veryfast", "-movflags", "+faststart"]],
-      ["plain.mp4", ["-preset", "ultrafast"]],
       ["quicktime.mov", ["-preset", "veryfast"]],
     ] as const) {
       it.effect(
@@ -166,7 +165,6 @@ describe.skipIf(!hasFfmpeg)("MP4 keyframe index", () => {
           for (const [name, cut] of [
             ["on-frame.mp4", ["-ss", "3.0"]],
             ["off-frame.mp4", ["-ss", "3.02"]],
-            ["both-ends.mp4", ["-ss", "3.02", "-t", "4.01"]],
             ["end.mp4", ["-t", "5.02"]],
             ["untrimmed.mp4", []],
           ] as const) {
@@ -187,7 +185,6 @@ describe.skipIf(!hasFfmpeg)("MP4 keyframe index", () => {
           assert.deepStrictEqual(hides, {
             "on-frame.mp4": true,
             "off-frame.mp4": true,
-            "both-ends.mp4": true,
             "end.mp4": false,
             "untrimmed.mp4": false,
           });

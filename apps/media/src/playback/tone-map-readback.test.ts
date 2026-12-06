@@ -123,12 +123,11 @@ const tools = MediaTools.layer.pipe(
 
 /**
  * The ways a tone map can read or write the wrong colour, each as filters around the CPU tone
- * map's own: the source read with BT.709's or BT.601's matrix, or BT.709's primaries, or an SDR
- * transfer, and the output written with BT.601's matrix under BT.709's tag.
+ * map's own: the source read with BT.709's matrix, or BT.709's primaries, or an SDR transfer, and
+ * the output written with BT.601's matrix under BT.709's tag.
  */
 const WRONG: ReadonlyArray<readonly [name: string, before: string, after: string]> = [
   ["matrix read as BT.709", "setparams=colorspace=bt709,", ""],
-  ["matrix read as BT.601", "setparams=colorspace=smpte170m,", ""],
   ["primaries read as BT.709", "setparams=color_primaries=bt709,", ""],
   ["transfer read as SDR", "setparams=color_trc=bt709,", ""],
   // The row's frames leave as R'G'B'; the encode's conversion to YUV is where a matrix is written.

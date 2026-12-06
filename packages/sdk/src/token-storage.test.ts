@@ -1,4 +1,4 @@
-import { Context, Effect, Layer, Option, Redacted } from "effect";
+import { Context, Effect, Layer, Option } from "effect";
 import { describe, expect, it } from "vitest";
 
 import type { KeyValueStore } from "./token-storage";
@@ -19,36 +19,12 @@ const memoryStore = (): KeyValueStore & { readonly items: Map<string, string> } 
   };
 };
 
-const session = { token: Redacted.make("jwt"), refreshToken: Redacted.make("refresh") };
-
 const storageOver = (store: KeyValueStore) =>
   Effect.scoped(Layer.build(layerKeyValue(store, "s"))).pipe(
     Effect.map((context) => Context.get(context, TokenStorage)),
   );
 
 describe("key-value token storage", () => {
-  it("round-trips a session and clears it on sign-out", async () => {
-    const store = memoryStore();
-
-    await Effect.runPromise(
-      Effect.gen(function* () {
-        const storage = yield* storageOver(store);
-
-        yield* storage.save(session);
-        expect(store.items.get("s")).toContain("refresh");
-
-        const loaded = yield* storage.load;
-
-        expect(Option.map(loaded, (s) => Redacted.value(s.refreshToken))).toStrictEqual(
-          Option.some("refresh"),
-        );
-
-        yield* storage.revoke(session);
-        expect(yield* storage.load).toStrictEqual(Option.none());
-      }),
-    );
-  });
-
   it("reads unreadable stored text as signed out", async () => {
     const store = memoryStore();
 

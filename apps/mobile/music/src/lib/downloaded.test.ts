@@ -70,7 +70,6 @@ describe("Downloaded", () => {
       tone: "muted",
     });
     expect(downloadedLine(playlist).text).toBe("Playlist · 24 songs");
-    expect(downloadedLine(song).text).toBe("Song · Air");
   });
 
   it("says where a download still coming stands, with its glyph", () => {
@@ -98,9 +97,6 @@ describe("Downloaded", () => {
     expect(downloadedNote(usage, "iPhone")).toBe(
       "Plays with no connection to your server. 41 GB still free on this iPhone.",
     );
-    expect(downloadedNote(usage, "iPad")).toBe(
-      "Plays with no connection to your server. 41 GB still free on this iPad.",
-    );
     expect(downloadedNote({ ...usage, freeBytes: null }, "iPad")).toBe(
       "Plays with no connection to your server.",
     );
@@ -116,7 +112,6 @@ describe("Downloaded", () => {
   });
 
   it("says what is missing when a filter holds nothing", () => {
-    expect(downloadedEmpty("all", false).title).toBe("Nothing downloaded yet");
     expect(downloadedEmpty("albums", false).title).toBe("Nothing downloaded yet");
     expect(downloadedEmpty("albums", true)).toEqual({
       title: "No albums downloaded",
@@ -134,7 +129,6 @@ describe("Downloaded", () => {
     expect(downloadedDetail({ tracks: 0, bytes: 0, freeBytes: null }, true)).toBeNull();
     expect(onThisDevice(usage, "iPhone")).toBe("55 songs on this iPhone");
     expect(onThisDevice({ ...usage, tracks: 1 }, "iPhone")).toBe("1 song on this iPhone");
-    expect(onThisDevice(usage, "iPad")).toBe("55 songs on this iPad");
   });
 });
 

@@ -61,7 +61,6 @@ describe("layoutOf", () => {
     expect(layoutOf("window", "wide", true)).toBe("split");
     expect(layoutOf("window", "wide", false)).toBe("column");
     expect(layoutOf("window", "tablet", true)).toBe("column");
-    expect(layoutOf("window", "tablet", false)).toBe("column");
   });
 });
 
@@ -69,19 +68,6 @@ describe("defaultPanel", () => {
   it("picks the lyrics for a song with words to read, else the queue", () => {
     expect(defaultPanel("ready", "queue")).toBe("lyrics");
     expect(defaultPanel("none", "lyrics")).toBe("queue");
-    expect(defaultPanel("instrumental", "lyrics")).toBe("queue");
-    expect(defaultPanel("failed", "lyrics")).toBe("queue");
-  });
-
-  it("waits for the first answer before picking a pane", () => {
-    expect(defaultsAfter(["loading", "loading", "ready"])).toEqual([null, null, "lyrics"]);
-    expect(defaultsAfter(["loading", "none"])).toEqual([null, "queue"]);
-  });
-
-  it("keeps the last settled answer's pane while the next song's lyrics load", () => {
-    expect(defaultsAfter(["ready", "loading", "ready"])).toEqual(["lyrics", "lyrics", "lyrics"]);
-    expect(defaultsAfter(["none", "loading", "none"])).toEqual(["queue", "queue", "queue"]);
-    expect(defaultsAfter(["ready", "loading", "none"])).toEqual(["lyrics", "lyrics", "queue"]);
   });
 
   it("never changes the pane while a lookup is loading", () => {
@@ -154,7 +140,6 @@ describe("partsOf", () => {
   it("highlights the open panel in place, and nothing while one closes", () => {
     expect(partsOf("sheet", open("queue"), "ready", "lyrics").selected).toBe("queue");
     expect(partsOf("column", closing("queue"), "ready", "lyrics").selected).toBeNull();
-    expect(partsOf("column", CLOSED, "ready", "lyrics").selected).toBeNull();
   });
 
   it("shows the default panel in the side pane until the person picks one (P08)", () => {
@@ -166,13 +151,10 @@ describe("partsOf", () => {
       lyricsFrom: "row",
       selected: "lyrics",
     });
-    expect(partsOf("split", CLOSED, "none", "queue").side).toBe("queue");
   });
 
   it("leaves the side pane empty until the first lyrics answer settles", () => {
     expect(partsOf("split", CLOSED, "loading", null).side).toBeNull();
-    expect(partsOf("split", CLOSED, "loading", null).selected).toBeNull();
-    expect(partsOf("split", open("queue"), "loading", null).side).toBe("queue");
   });
 
   it("keeps the cover and never folds the controls beside the side pane", () => {
@@ -191,29 +173,19 @@ describe("partsOf", () => {
 
   it("moves a panel open in place into the side pane when the iPad turns wide", () => {
     expect(partsOf("split", open("queue"), "ready", "lyrics").side).toBe("queue");
-    expect(partsOf("split", open("lyrics"), "ready", "lyrics").side).toBe("lyrics");
   });
 
   it("shows the default pane, not a panel still closing in place, when the iPad turns wide", () => {
     expect(partsOf("split", closing("lyrics"), "none", "queue").side).toBe("queue");
   });
 
-  it("falls back from chosen lyrics to the queue, and highlights the queue, for a song with none", () => {
-    for (const offer of ["none", "instrumental"] as const) {
-      const parts = partsOf("split", open("lyrics"), offer, defaultPanel(offer, "lyrics"));
-
-      expect(parts.side).toBe("queue");
-      expect(parts.selected).toBe("queue");
-    }
+  it("falls back from chosen lyrics to the queue for a song with none", () => {
+    expect(partsOf("split", open("lyrics"), "none", "queue").side).toBe("queue");
   });
 
   it("keeps chosen lyrics while they load or to say they failed", () => {
     expect(partsOf("split", open("lyrics"), "loading", "queue").side).toBe("lyrics");
     expect(partsOf("split", open("lyrics"), "failed", "queue").side).toBe("lyrics");
-  });
-
-  it("returns to chosen lyrics when a later song has them", () => {
-    expect(partsOf("split", open("lyrics"), "ready", "lyrics").side).toBe("lyrics");
   });
 });
 

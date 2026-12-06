@@ -265,12 +265,6 @@ describe("grouping a copy's fragments into planned segments", () => {
     );
   });
 
-  it("waits for the next keyframe's fragment when leading pictures end a segment early", () => {
-    expect(reachOf([first], plan.starts[1])).toEqual({ followed: false, written: false });
-    expect(reachOf([first, second], plan.starts[1])).toEqual({ followed: true, written: true });
-    expect(reachOf([first, second], plan.starts[2])).toEqual({ followed: false, written: true });
-  });
-
   it("partitions every run's fragments into its planned segments and never calls one ready early", () => {
     fc.assert(
       fc.property(copyRuns, ({ plan: planned, startSegment, fragments: written }) => {

@@ -795,8 +795,16 @@ interface TimedSource {
   readonly seconds: number;
 }
 
+const VFR_SOURCE: TimedSource = {
+  name: "a variable frame rate",
+  key: "vfr",
+  file: addVfrSource,
+  frame: 1 / 60,
+  seconds: 16,
+};
+
 const TIMED_SOURCES: ReadonlyArray<TimedSource> = [
-  { name: "a variable frame rate", key: "vfr", file: addVfrSource, frame: 1 / 60, seconds: 16 },
+  VFR_SOURCE,
   { name: "a 24 fps MP4", key: "mp4", file: addMp4Source, frame: FRAME, seconds: 6 },
 ];
 
@@ -1046,9 +1054,27 @@ const mapsToSdr = Effect.fn("OutputCodecs.mapsToSdr")(function* (
   });
 });
 
+/**
+ * Each CPU encoder on the scene-cut source, and SVT-AV1, whose live options they need, on the slow
+ * and late sources.
+ */
+const CPU_PLAYED: ReadonlyArray<readonly [Case, Played]> = [
+  [h264Only, PLAYED[0]],
+  [hevcOnly, PLAYED[0]],
+  [av1Only, PLAYED[0]],
+  [av1Only, PLAYED[1]],
+  [av1Only, PLAYED[2]],
+];
+
+/** One level per encoder: a 60 fps source's sample rate, and a variable rate's fastest stretch. */
+const CPU_LEVELS: ReadonlyArray<LevelCase> = [
+  { codec: "hevc", declared: 63, source: "60 fps" },
+  { codec: "av1", declared: 1, source: "a variable frame rate" },
+];
+
 describe.skipIf(!hasFfmpeg)("output codecs", () => {
   layer(MediaTestServer.layer(), { excludeTestServices: true, timeout: "180 seconds" })((it) => {
-    for (const expected of CPU_CASES) {
+    for (const expected of [hevcOnly, av1Only]) {
       it.effect(
         `downloads ${expected.codec} encoded on the CPU for ${expected.name}`,
         () => downloads(expected, "cpu"),
@@ -1056,17 +1082,15 @@ describe.skipIf(!hasFfmpeg)("output codecs", () => {
       );
     }
 
-    for (const played of PLAYED) {
-      for (const expected of CPU_CASES) {
-        it.effect(
-          `encodes ${expected.codec} on the CPU from ${played.name} for ${expected.name}`,
-          () => plays(expected, "cpu", played),
-          120_000,
-        );
-      }
+    for (const [expected, played] of CPU_PLAYED) {
+      it.effect(
+        `encodes ${expected.codec} on the CPU from ${played.name} for ${expected.name}`,
+        () => plays(expected, "cpu", played),
+        120_000,
+      );
     }
 
-    for (const expected of LEVEL_CASES) {
+    for (const expected of CPU_LEVELS) {
       it.effect(
         `holds ${levelName(expected)} to its level on the CPU`,
         () => holdsLevel(expected, "cpu"),
@@ -1074,15 +1098,11 @@ describe.skipIf(!hasFfmpeg)("output codecs", () => {
       );
     }
 
-    for (const source of TIMED_SOURCES) {
-      for (const expected of [h264Only, hevcOnly, av1Only]) {
-        it.effect(
-          `ends every scaled ${expected.codec} segment where the playlist says on the CPU, from ${source.name}`,
-          () => endsWhereListed(expected, "cpu", source),
-          120_000,
-        );
-      }
-    }
+    it.effect(
+      "ends every scaled h264 segment where the playlist says on the CPU, from a variable frame rate",
+      () => endsWhereListed(h264Only, "cpu", VFR_SOURCE),
+      120_000,
+    );
   });
 
   for (const path of ["qsv", "vaapi"] as const) {

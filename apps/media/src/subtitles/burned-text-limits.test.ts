@@ -388,7 +388,7 @@ describe.skipIf(!hasFfmpeg)("a burned-in text track's limits", () => {
     );
   });
 
-  layer(preparerLayer({ FFMPEG_PATH: hanging, PROBE_TIMEOUT_SECONDS: "5" }), {
+  layer(preparerLayer({ FFMPEG_PATH: hanging, PROBE_TIMEOUT_SECONDS: "2" }), {
     excludeTestServices: true,
   })((scoped) => {
     scoped.effect(

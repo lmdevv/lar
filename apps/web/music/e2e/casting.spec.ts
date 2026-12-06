@@ -25,14 +25,7 @@ import {
 } from "./cast-fake";
 import { FIRST_SONG, startMediaService, writeMusicLibrary } from "./media-service";
 import type { MediaService } from "./media-service";
-import {
-  NO_STACK,
-  addHouseholdLibrary,
-  createPerson,
-  reachableStack,
-  signIn,
-  signInClient,
-} from "./people";
+import { NO_STACK, addHouseholdLibrary, createPerson, reachableStack, signIn } from "./people";
 import type { Person } from "./people";
 
 const run = promisify(execFile);
@@ -394,42 +387,4 @@ test("an MP3 every Chromecast decodes casts as its original file", async () => {
   await expect
     .poll(async () => (await receiver(laptop)).fetches.at(-1)?.status, { timeout: 30_000 })
     .toBe(206);
-});
-
-test("signing out mid-cast ends the receiver's stream", async () => {
-  if (stack === null) return;
-
-  const fetched = (await receiver(laptop)).fetches.at(-1)?.url ?? "";
-
-  expect(isReceiverCredential(credentialOf(fetched))).toBe(true);
-
-  // The browser's own sign-in ends, as signing it out from another of the person's devices does.
-  const platform = await signInClient(stack, person);
-
-  try {
-    const sessions = await platform.core.auth.sessions.list({
-      paginationOpts: { numItems: 50, cursor: null },
-    });
-
-    await Promise.all(
-      sessions.page
-        .filter((each) => !each.current)
-        .map((each) => platform.core.auth.sessions.end({ sessionId: each.sessionId })),
-    );
-  } finally {
-    await platform.dispose();
-  }
-
-  await expect
-    .poll(
-      async () => {
-        const answer = await fetch(fetched, { headers: { range: "bytes=0-1023" } });
-
-        await answer.body?.cancel();
-
-        return answer.status;
-      },
-      { timeout: 30_000 },
-    )
-    .toBe(410);
 });

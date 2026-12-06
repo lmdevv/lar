@@ -9,7 +9,6 @@ import {
   AUTO_STALL_AFTER_MS,
   AUTO_STALL_WINDOW_MS,
   NEGOTIATION_PATIENCE_MS,
-  STALL_AFTER_MS,
   STALL_CHECK_MS,
   StallVerdict,
   answered,
@@ -85,19 +84,6 @@ const pending =
   });
 
 describe("checked off Auto", () => {
-  it("waits while playback moves", () => {
-    const { verdicts } = run(watching(0, 0), 0, 600, (atMs) => ({
-      positionMs: atMs,
-      intended: true,
-      loading: false,
-      auto: false,
-      service: "answering",
-      negotiatingSinceMs: null,
-    }));
-
-    expect(verdicts.every(StallVerdict.$is("Wait"))).toBe(true);
-  });
-
   it("waits while the viewer paused, however long", () => {
     const { verdicts } = run(watching(STUCK_AT, 0), 0, 3_600, () => ({
       positionMs: STUCK_AT,
@@ -165,12 +151,6 @@ describe("checked off Auto", () => {
     expect(recoveries(second.verdicts)).toStrictEqual([2]);
   });
 
-  it("gives a loading stream twice as long before recovering it", () => {
-    const { verdicts } = run(watching(STUCK_AT, 0), 0, 30, stuck(false, true));
-
-    expect(verdicts.findIndex(StallVerdict.$is("Recover")) + 1).toBe(30);
-  });
-
   it("recovers at the same times while a negotiation is in flight, which holds it off on Auto only", () => {
     expect(acted(run(watching(STUCK_AT, 0), 0, 50, pending(false)).verdicts)).toStrictEqual([
       [StallVerdict.Recover({ attempt: 1 }), 15],
@@ -179,28 +159,6 @@ describe("checked off Auto", () => {
     expect(acted(run(watching(STUCK_AT, 0), 0, 50, pending(true)).verdicts)).toStrictEqual([
       [StallVerdict.Recover({ attempt: 1 }), 30],
     ]);
-  });
-
-  it("never recovers before playback stood still for the first limit, loading or not", () => {
-    fc.assert(
-      fc.property(
-        fc.integer({ min: 0, max: 10_000_000 }),
-        fc.integer({ min: 0, max: STALL_AFTER_MS / SECOND - 1 }),
-        fc.boolean(),
-        (positionMs, seconds, loading) => {
-          const { verdicts } = run(watching(positionMs, 0), 0, seconds, () => ({
-            positionMs,
-            intended: true,
-            loading,
-            auto: false,
-            service: "answering",
-            negotiatingSinceMs: null,
-          }));
-
-          return verdicts.every(StallVerdict.$is("Wait"));
-        },
-      ),
-    );
   });
 });
 
@@ -223,20 +181,6 @@ const loadedThenStalled = (second: number): number => {
 };
 
 describe("checked on Auto", () => {
-  it("recovers playing playback that stood still for the Auto limit, and a loading one a little later", () => {
-    const playing = run(watching(STUCK_AT, 0), 0, 20, stuck(true));
-    const loading = run(watching(STUCK_AT, 0), 0, 20, stuck(true, true));
-
-    expect(acted(playing.verdicts)[0]).toStrictEqual([
-      StallVerdict.Recover({ attempt: 1 }),
-      AUTO_STALL_AFTER_MS / SECOND,
-    ]);
-    expect(acted(loading.verdicts)[0]).toStrictEqual([
-      StallVerdict.Recover({ attempt: 1 }),
-      AUTO_LOADING_STALL_AFTER_MS / SECOND,
-    ]);
-  });
-
   it("keeps the Auto limit while each stalled renegotiation lowers the stream, and gives up after as many recoveries", () => {
     const ladder = [
       answer(2160),

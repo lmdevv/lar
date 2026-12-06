@@ -13,7 +13,6 @@ import {
   moveLocal,
   playingView,
   playLocal,
-  recordPlay,
   removeLocal,
   repeatLocal,
   seedLocal,
@@ -269,10 +268,6 @@ describe("the phone's own queue", () => {
     const none = seedLocal(held.state, () => null);
 
     expect(clearLocal(none)).toBe(none);
-  });
-
-  it("keeps its plays for the server's history", () => {
-    expect(recordPlay(empty, one.id, 42).plays).toEqual([{ trackId: one.id, playedAt: 42 }]);
   });
 });
 

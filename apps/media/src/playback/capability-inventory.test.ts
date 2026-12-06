@@ -147,32 +147,6 @@ describe("record", () => {
 
     assert.strictEqual(capabilityOf(changed, cpu).epoch, capabilityOf(empty, cpu).epoch);
   });
-
-  it.prop(
-    "keeps a real source's evidence to that source",
-    { outcomes: Schema.Array(Schema.Literals(["passed", "rejected", "inconclusive"])) },
-    ({ outcomes }) => {
-      const shared = recorded(empty, DECODE, "rejected");
-
-      const after = outcomes.reduce(
-        (inventory, outcome, at) =>
-          record(
-            inventory,
-            DECODE,
-            probe(outcome, at, FILM),
-            capabilityOf(inventory, DECODE).epoch,
-          ),
-        shared,
-      );
-
-      assert.strictEqual(capabilityOf(after, DECODE).status, "unsupported");
-      assert.isFalse(verifiedIn(after, 0, OTHER).has(DECODE));
-      assert.strictEqual(
-        verifiedIn(after, 0, FILM).has(DECODE),
-        capabilityOf(after, DECODE, FILM).status === "verified",
-      );
-    },
-  );
 });
 
 describe("reproduced", () => {

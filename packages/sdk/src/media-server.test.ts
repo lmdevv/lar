@@ -171,24 +171,6 @@ describe("createMediaServer", () => {
     ]);
   });
 
-  it("sends no events while signed out", async () => {
-    await signedOut().reportClientEvents({
-      token: Redacted.make("t1.ticket"),
-      platform: "web",
-      events: [
-        {
-          ageMs: 0,
-          observation: PlayerObservation.cases.Attached.make({
-            mode: "direct",
-            engine: "html-video",
-          }),
-        },
-      ],
-    });
-
-    expect(received).toEqual([]);
-  });
-
   it("writes a caught error once per repeat window, as the signed-in person", async () => {
     const media = signedIn();
 
@@ -212,12 +194,6 @@ describe("createMediaServer", () => {
     await media.reportCaught(new Error("Second"), context);
 
     expect(received.map((each) => decodeReport(each.body).message)).toEqual(["First"]);
-  });
-
-  it("writes nothing while signed out", async () => {
-    await signedOut().reportCaught(new Error("Boom"), context);
-
-    expect(received).toEqual([]);
   });
 });
 

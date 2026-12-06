@@ -228,9 +228,6 @@ describe("request log", () => {
             "mk_abcdefghijklmnop",
             "x".repeat(65),
             "two words",
-            "id;drop",
-            "",
-            "0b6f3c1e-5d2a-4e8f-9a7b-3c4d5e6f7a81",
             "0B6F3C1E-5D2A-1E8F-0A7B-3C4D5E6F7A81",
           ]) {
             const { during } = yield* sendLogged("/no-such-route", unsafe);

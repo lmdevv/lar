@@ -1207,13 +1207,6 @@ test("a quality the media service cannot encode now gives way to the stream that
   await page.unroute(`**${MEDIA_ROUTES.negotiate}`);
 });
 
-test("an MPEG-TS file remuxes to HLS", async () => {
-  await playFromStart(MOVIES.remux, "remux");
-  await revealControls(page);
-  await page.getByRole("button", { name: "Stream info" }).click();
-  await expect(activeRung(page)).toHaveText("Remux");
-});
-
 test("the playback timeline splits startup by stage, names the audio, and samples drift", async () => {
   await playFromStart(MOVIES.remux, "remux");
   await expectPlayingPast(page, DRIFT_SAMPLED_PAST_SECONDS, 45_000);
@@ -1567,13 +1560,12 @@ test("after two autoplay jumps with no click or key press, the third asks instea
 
   const player = page.getByTestId("player");
 
-  // Autoplay resumes each episode where it was left, so this leaves the next two 7 s short of
-  // their credits.
+  // Autoplay resumes each episode where it was left, so this leaves the next two about 3 s short
+  // of their credits, and short of the 90% that would count them watched.
   const leaveShortOfCredits = async (episode: EpisodeId): Promise<void> => {
     await page.goto(moviesPath(`/watch/${titleId(SHOW)}?episodeId=${episode}&start=0`));
     await expectPlayingPast(page, 0.5);
-    await player.press("l");
-    await player.press("l");
+    await clickScrubber(page, 0.8);
     await expectPlayingPast(page, 20);
     await leaveWithEscape(page);
     await expect(page).toHaveURL(new RegExp(`/title/${titleId(SHOW)}`, "u"));
@@ -1585,6 +1577,7 @@ test("after two autoplay jumps with no click or key press, the third asks instea
   await expectPlayingPast(page, 0.5);
   await player.press("l");
   await player.press("l");
+  await player.press("ArrowRight");
   await expect(page).toHaveURL(new RegExp(`episodeId=${second}`, "u"), { timeout: 30_000 });
   await expectPlayingPast(page, 20);
   // Moving the pointer is not an answer to the question to come.

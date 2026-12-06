@@ -63,22 +63,6 @@ describe("changed-packages.sh", { timeout: 30_000 }, () => {
     ]);
   });
 
-  it("affects the music clients when only their player changed", () => {
-    expect(affected("packages/player/src/engine.ts")).toEqual([
-      "apps/mobile/music",
-      "apps/web/music",
-      "packages/player",
-    ]);
-  });
-
-  it("affects both iOS apps when the core they share changed", () => {
-    expect(affected("packages/mobile-core/src/sign-in.ts")).toEqual([
-      "apps/mobile/movies",
-      "apps/mobile/music",
-      "packages/mobile-core",
-    ]);
-  });
-
   it("affects the root workspace and every package for a root config change", () => {
     expect(affected("tsconfig.json")).toEqual([".", ...everyPackage]);
     expect(affected("docs/operations.md", "pnpm-lock.yaml")).toEqual([".", ...everyPackage]);

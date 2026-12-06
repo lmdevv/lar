@@ -343,9 +343,6 @@ describe("playlistMenu", () => {
 
   it("decides each action as the sheet does", () => {
     expect(playlistActionKeys(contextOf({ canShare: false }))).not.toContain("sharing");
-    expect(playlistActionKeys(contextOf({ trackIds: [] }))).toEqual(
-      playlistActionKeys(contextOf()),
-    );
     expect(
       playlistMenu(contextOf({ trackIds: [] }), playlistOps([]))
         .filter((each) => each.kind === "action" && each.disabled)

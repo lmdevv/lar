@@ -12,7 +12,7 @@ import type { Clock } from "../../../convex/core/together/model";
 import { inOrder } from "../../../convex/core/lib/inOrder";
 import type { Member } from "../../devices";
 import type { CoreStack } from "../../stack-env";
-import { repeat, sleep } from "../../together";
+import { sleep } from "../../together";
 
 /** The samples a member keeps for its estimate of the server's clock, as movies' rooms keep. */
 const SAMPLES_KEPT = 10;
@@ -68,7 +68,22 @@ export const laneMember = async (
   const samples: Array<ClockSample> = [];
   let offset: ClockOffset | undefined;
   let applied: Clock | null = null;
-  let running = true;
+  const stopping = new AbortController();
+
+  const halted = new Promise<void>((resolve) => {
+    stopping.signal.addEventListener("abort", () => resolve(), { once: true });
+  });
+
+  /** Waits `gapMs`, then runs `step`, again and again until the member stops, which ends a wait. */
+  const every = async (gapMs: number, step: () => Promise<void>): Promise<void> => {
+    await Promise.race([sleep(gapMs), halted]);
+
+    if (stopping.signal.aborted) return;
+
+    await step();
+
+    return every(gapMs, step);
+  };
 
   const localAt = (at: number): number => at * (1 + device.driftPpm * 1e-6) + device.skewMs;
 
@@ -107,19 +122,11 @@ export const laneMember = async (
 
   await burst();
 
-  const beating = sleep(HEARTBEAT_MS).then(async () =>
-    repeat(
-      () => running,
-      HEARTBEAT_MS,
-      async () => {
-        await client.mutation(api.core.together.heartbeat, { domain });
-      },
-    ),
-  );
+  const beating = every(HEARTBEAT_MS, async () => {
+    await client.mutation(api.core.together.heartbeat, { domain });
+  });
 
-  const bursting = sleep(BURST_EVERY_MS).then(async () =>
-    repeat(() => running, BURST_EVERY_MS, burst),
-  );
+  const bursting = every(BURST_EVERY_MS, burst);
 
   return {
     shownAt: (at) =>
@@ -142,7 +149,7 @@ export const laneMember = async (
       return clock;
     },
     stop: async () => {
-      running = false;
+      stopping.abort();
       await Promise.all([beating, bursting]);
       await client.close();
     },

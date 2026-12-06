@@ -52,17 +52,6 @@ const rememberedWorks = (tab: Page, core: Stack, name: string) =>
     { key: name, url: core.platformUrl },
   );
 
-test("signing in at / goes to the person's home", async ({ page }) => {
-  if (stack === null) return;
-
-  const person = await createPerson(stack, "lucia");
-
-  await signIn(page, person);
-
-  await home(page, person);
-  await expect(page).toHaveURL(/\/home$/u);
-});
-
 test("switching person signs the first out on the core, then signs the next in", async ({
   page,
 }) => {

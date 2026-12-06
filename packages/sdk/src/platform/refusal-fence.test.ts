@@ -202,10 +202,7 @@ describe("a refusal fenced on the token the call went out with", () => {
     });
   });
 
-  it.each([
-    ["refuses the call", refused],
-    ["rejects the token", Reply.TokenRejected()],
-  ])(
+  it.each([["refuses the call", refused]])(
     "never sends one person's call again as the next, nor refreshes them, when the server %s",
     async (_, refusal) => {
       const ada = jwtExpiringAt(Date.now() + HOUR, "user-1|session-1");

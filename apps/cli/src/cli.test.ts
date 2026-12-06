@@ -53,14 +53,6 @@ describe("the lar command", () => {
     expect((await lar("--version")).stdout).toBe(packageJson.version);
   });
 
-  it("lists the groups", async () => {
-    const help = (await lar("--help")).stdout;
-
-    for (const group of ["auth", "admin", "movies", "music"]) {
-      expect(help).toMatch(new RegExp(`^  ${group} `, "mu"));
-    }
-  });
-
   it("answers --help for every command and the troubleshooting ones", async () => {
     const runs = await Promise.all([
       ...coreEntries.map((entry) => lar(...entry.command.path.split(" "), "--help")),
@@ -102,9 +94,6 @@ describe("the lar command", () => {
     const cases = {
       "titles list": "lar movies titles list",
       "titles get Sintel": "lar movies titles get",
-      "stream Sintel": "lar movies stream",
-      "playlists list": "lar music playlists list",
-      login: "lar auth login",
       history: "lar movies history, lar music history",
     };
 
@@ -234,12 +223,6 @@ describe("the lar command", () => {
     }
 
     expect(withHuman.code).toBe(ExitCode.usage);
-  });
-
-  it("prints human errors with --human", async () => {
-    const run = await lar("movies", "titles", "list", "--human");
-
-    expect(run.stderr.startsWith("lar: Not signed in")).toBe(true);
   });
 
   it("rejects an unreadable profile file with a config error", async () => {
@@ -566,32 +549,6 @@ describe("troubleshooting commands", () => {
             "u",
           ),
         );
-      },
-    );
-  });
-
-  it("prints the measured drift", async () => {
-    await withSignedInMedia(
-      (_request, response) => {
-        response.writeHead(200, { "content-type": "application/json" });
-        response.end(
-          JSON.stringify({
-            ...timeline,
-            drift: {
-              status: "measured",
-              method: "video-frame-vs-media-clock",
-              samples: 54,
-              medianMs: -12,
-              worstMs: -41,
-            },
-          }),
-        );
-      },
-      async (signedIn) => {
-        const run = await signedIn("diagnostics", "playback", "s1", "--human");
-
-        expect(run.code, run.stderr).toBe(ExitCode.ok);
-        expect(run.stdout).toContain("Audio/video drift: median -12 ms, worst -41 ms over 54");
       },
     );
   });

@@ -40,10 +40,6 @@ const line = (index: number): LyricLine => ({
   voice: null,
 });
 
-/**
- * What a client shows of `sets`, as the core's `music.lyrics.get` picks it: the first synced main
- * set, a file's before a tag's, else the first plain one. Enough for these sets, which never tie.
- */
 /** A lyric file beside the song beats a tag inside it. */
 const originRank = (set: LocalLyricSet): number =>
   LocalLyricOrigin.guards.Sidecar(set.origin) ? 0 : 1;

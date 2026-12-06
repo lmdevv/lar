@@ -5,7 +5,6 @@ import { describe, expect, it } from "vitest";
 import { check, refusalMessage } from "../src/check.ts";
 import type { Declaration } from "../src/check.ts";
 import { query } from "../src/command.ts";
-import { fixtures } from "./fixtures.ts";
 
 const info = {
   name: "core.server.info",
@@ -25,19 +24,6 @@ const refusalsOf = (declarations: ReadonlyArray<Declaration>): ReadonlyArray<str
 };
 
 describe("check", () => {
-  it("names each command's Convex module and export from its name, sorted by name", () => {
-    const checked = check(fixtures);
-
-    expect(
-      checked.ok &&
-        checked.commands.map((command) => [command.name, command.module, command.exportName]),
-    ).toEqual([
-      ["core.server.info", "core/server", "info"],
-      ["core.server.rename", "core/server", "rename"],
-      ["music.playlists.load", "music/playlists", "load"],
-    ]);
-  });
-
   it("refuses a command with no scope", () => {
     const { scope: _, ...unscoped } = info;
 

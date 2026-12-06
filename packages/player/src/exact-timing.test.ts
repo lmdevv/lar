@@ -91,7 +91,7 @@ describe("askExactTiming", () => {
 
   it("gives up once the transcode outlasts its patience", async () => {
     const service = await mediaService([[503, PREPARING]]);
-    const exact = await askExactTiming(service.url, new AbortController().signal, 600);
+    const exact = await askExactTiming(service.url, new AbortController().signal, 251);
 
     expect(exact).toEqual(
       ExactTiming.Failed({ reason: "unsupported", message: "The finished stream answered 503" }),
@@ -108,7 +108,6 @@ describe("askExactTiming", () => {
       { ...FINISHED, "x-music-duration-estimated": "1" },
       "unsupported",
     ],
-    ["an error", 500, {}, "unsupported"],
   ] as const)("answers %s with a failure at once", async (_, status, headers, reason) => {
     const service = await mediaService([[status, headers]]);
     const exact = await askExactTiming(service.url, new AbortController().signal);

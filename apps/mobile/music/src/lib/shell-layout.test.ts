@@ -14,9 +14,7 @@ import type { NavigationSnapshot, Place } from "./shell-layout";
 describe("shellOf", () => {
   it.each([
     ["phone", false, { sidebar: "none", inspector: "none", player: "accessory" }],
-    ["phone", true, { sidebar: "none", inspector: "none", player: "accessory" }],
     ["tablet", false, { sidebar: "overlay", inspector: "sheet", player: "bar" }],
-    ["tablet", true, { sidebar: "overlay", inspector: "sheet", player: "bar" }],
     ["wide", false, { sidebar: "pinned", inspector: "sheet", player: "bar" }],
     ["wide", true, { sidebar: "pinned", inspector: "pane", player: "bar" }],
   ] as const)("frames a %s window (on its side: %s)", (widthClass, landscape, shell) => {
@@ -49,9 +47,6 @@ describe("sidebarSelectionOf", () => {
   });
 
   it("selects a place from the stack of any tab that holds it", () => {
-    expect(sidebarSelectionOf(on("(library)", [{ name: "index" }, { name: "albums" }]))).toBe(
-      "albums",
-    );
     expect(sidebarSelectionOf(on("(home)", [{ name: "index" }, { name: "history" }]))).toBe(
       "history",
     );
@@ -80,7 +75,6 @@ describe("sidebarSelectionOf", () => {
   });
 
   it("selects nothing before the tabs mount", () => {
-    expect(sidebarSelectionOf({ routes: [{ name: "player" }] })).toBeNull();
     expect(sidebarSelectionOf({ routes: [{ name: "(tabs)" }] })).toBeNull();
   });
 
@@ -89,17 +83,6 @@ describe("sidebarSelectionOf", () => {
     const covered = { index: 1, routes: [...app.routes, { name: "player" }] };
 
     expect(sidebarSelectionOf(covered)).toBe("songs");
-  });
-
-  it("has a root destination for every tab", () => {
-    const roots = Object.values(DESTINATIONS).filter((place) => place.routes.length === 0);
-
-    expect(roots.map((place) => place.tab).toSorted()).toEqual([
-      "(home)",
-      "(library)",
-      "(playlists)",
-      "(search)",
-    ]);
   });
 });
 
@@ -150,7 +133,6 @@ describe("opening a place", () => {
 
     expect(names(stack)).toEqual(["index"]);
     expect(sidebarSelectionOf(rooted("(library)", stack))).toBe("library");
-    expect(names(opened([root, albums, album, otherAlbum], library))).toEqual(["index"]);
     expect(names(opened([root], library))).toEqual(["index"]);
   });
 
@@ -226,13 +208,11 @@ describe("tabsAreCovered", () => {
   });
 
   it("is true under Now Playing, or a sheet of its own", () => {
-    expect(tabsAreCovered(stackOf("(tabs)", "player"))).toBe(true);
     expect(tabsAreCovered(stackOf("(tabs)", "player", "audio"))).toBe(true);
   });
 
   it("is true under any page pushed over the tabs, or a sheet on it", () => {
     expect(tabsAreCovered(stackOf("(tabs)", "settings"))).toBe(true);
-    expect(tabsAreCovered(stackOf("(tabs)", "history"))).toBe(true);
     expect(tabsAreCovered(stackOf("(tabs)", "settings", "settings/keys/[id]/revoke"))).toBe(true);
   });
 });

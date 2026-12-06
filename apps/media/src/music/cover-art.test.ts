@@ -889,19 +889,15 @@ describe("music cover art", { timeout: 120_000 }, () => {
   it("serves the stored cover, unkept, to first requests past 16 copies under way", async () => {
     // The bound is MAX_COVER_COPIES: two copies encode and the rest wait for an encoder.
     const bound = 16;
-    const counting = await countingFfmpeg("admission", { seconds: 1 });
+    const counting = await countingFfmpeg("admission", { seconds: 0.5 });
     const data = join(work, "admission-data");
     const server = await startServer(data, { ffmpegPath: counting.path });
 
+    const fine = await run(Files.readWholeFile(join(COVERS, "fine-text.jpg")));
+
     const covers = await Promise.all(
       Array.from({ length: bound + 8 }, async (_, index) => {
-        const file = join(work, `distinct-${String(index)}.jpg`);
-        const size = `${String(300 + index)}x${String(300 + index)}`;
-
-        await ffmpeg(
-          ["-f", "lavfi", "-i", `testsrc=size=${size}`, "-frames:v", "1", "-q:v", "1"].concat(file),
-        );
-        const original = await run(Files.readWholeFile(file));
+        const original = withSegment(fine, 0xfe, Buffer.from(`cover ${String(index)}`, "latin1"));
         const hash = await run(saveArt(data, original).pipe(Effect.map(Option.getOrThrow)));
 
         return {

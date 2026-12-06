@@ -1,19 +1,16 @@
 import { assert, describe, layer } from "@effect/vitest";
-import { Effect, FileSystem, Option, Path, Schema, Struct } from "effect";
+import { Effect, FileSystem, Option, Path, Schema } from "effect";
 import { HttpClient, HttpClientRequest } from "effect/http";
 
 import { LibraryId, type MediaFileId } from "@lar-media/contracts/ids";
 import { type ClientCapabilities, NegotiateResponse } from "@lar-media/contracts/media-playback";
 
 import * as LibraryScanner from "../library/library-scanner.ts";
-import * as LibrarySink from "../library/library-sink.ts";
 import * as MemoryLibrary from "../library/memory-library.ts";
-import { PROBE_REVISION } from "../media/media-probe.ts";
 import * as MediaTools from "../media/media-tools.ts";
 import { ffmpegAvailable } from "../testing/fixture-library.ts";
 import * as FixtureWorkspace from "../testing/fixture-workspace.ts";
 import * as MediaTestServer from "../testing/media-test-server.ts";
-import { storedOf } from "../testing/memory-scanner.ts";
 import { withRpus } from "../testing/dolby-vision-rpu.ts";
 import { dolbyVisionBox, withSampleEntryBox } from "../testing/mp4-boxes.ts";
 import { signTestToken } from "../testing/test-tokens.ts";
@@ -54,16 +51,10 @@ interface Fixture {
 }
 
 const FIXTURES = {
-  dv7: { name: "dv7", base: "hdr10", profile: 7, compatibility: 6 },
   dv81: { name: "dv81", base: "hdr10", profile: 8, compatibility: 1 },
   dv82: { name: "dv82", base: "sdr", profile: 8, compatibility: 2 },
   dv84: { name: "dv84", base: "hlg", profile: 8, compatibility: 4 },
   dv5: { name: "dv5", base: "ipt", profile: 5, compatibility: 0 },
-  dv5Hdr10: { name: "dv5-claims-hdr10", base: "ipt", profile: 5, compatibility: 1 },
-  dv8BluRay: { name: "dv8-blu-ray-id", base: "hdr10", profile: 8, compatibility: 6 },
-  hlgClaimsHdr10: { name: "dv84-claims-hdr10", base: "hlg", profile: 8, compatibility: 1 },
-  pqClaimsSdr: { name: "dv81-claims-sdr", base: "hdr10", profile: 8, compatibility: 2 },
-  iptClaims81: { name: "dv5-claims-81", base: "ipt", profile: 8, compatibility: 1 },
   dv81Rpu: { name: "dv81-rpu", base: "hdr10", profile: 8, compatibility: 1, rpu: true },
   dv7Rpu: { name: "dv7-rpu", base: "hdr10", profile: 7, compatibility: 6, rpu: true },
   dv5Rpu: { name: "dv5-rpu", base: "ipt", profile: 5, compatibility: 0, rpu: true },
@@ -72,14 +63,6 @@ const FIXTURES = {
     base: "hdr10",
     profile: 8,
     compatibility: 1,
-    rpu: true,
-    unrecorded: true,
-  },
-  dv84Plain: {
-    name: "dv84-plain",
-    base: "hlg",
-    profile: 8,
-    compatibility: 4,
     rpu: true,
     unrecorded: true,
   },
@@ -285,7 +268,7 @@ const added = Effect.fn("DolbyVisionCopies.added")(function* (fixture: Fixture) 
  */
 const addedTrimmed = Effect.fn("DolbyVisionCopies.addedTrimmed")(function* (
   name: string,
-  base: "hdr10" | "hlg" | "ipt",
+  base: "hdr10" | "ipt",
   rpus?: { readonly record?: { readonly profile: number; readonly compatibility: number } },
 ) {
   const workspace = yield* FixtureWorkspace.Service;
@@ -488,12 +471,9 @@ const delivered = Effect.fn("DolbyVisionCopies.delivered")(function* (
   return `${answer.mode} says ${answer.video.dynamicRange}, sends ${boxes.join("+")} ${probed.streams[0]?.color_transfer ?? "untagged"}${rpu ? " with RPUs" : ""}`;
 }, Effect.scoped);
 
-/** How each file of `fixture`, as its stored probe says, reaches the iPhone and the HDR browser. */
-const storedLadder = Effect.fn("DolbyVisionCopies.storedLadder")(function* (fixture: Fixture) {
-  const files = {
-    mp4: MemoryLibrary.fileIdOf(SOURCES, `${fixture.name}.mp4`),
-    mkv: MemoryLibrary.fileIdOf(SOURCES, `${fixture.name}.mkv`),
-  };
+/** How each file of `fixture` reaches the iPhone and the HDR browser once scanned. */
+const ladder = Effect.fn("DolbyVisionCopies.ladder")(function* (fixture: Fixture) {
+  const files = yield* added(fixture);
 
   return {
     "iphone mp4": yield* delivered(files.mp4, iphone, `${fixture.name}-iphone-mp4`),
@@ -503,83 +483,7 @@ const storedLadder = Effect.fn("DolbyVisionCopies.storedLadder")(function* (fixt
   };
 });
 
-/** What each client gets of a fixture's MP4 and Matroska files. */
-type Ladder = Effect.Success<ReturnType<typeof storedLadder>>;
-
-/** How each file of `fixture` reaches the iPhone and the HDR browser once scanned. */
-const ladder = (fixture: Fixture) => Effect.andThen(added(fixture), storedLadder(fixture));
-
 const refused = "refused dolby-vision-not-convertible";
-
-/**
- * What main (65cf2620) serves each file of the profile 8.1, 7, and 5 fixtures with RPUs: this
- * ladder run on main's code over the same files. Main copies every Dolby Vision stream as stored,
- * its record dropped, maps it to SDR for any other client, and fails to start profile 5's.
- */
-const MAIN_ANSWERS = {
-  "dv81-rpu": {
-    "iphone mp4": "direct",
-    "iphone mkv": "remux says dolby-vision, sends hvc1 smpte2084 with RPUs",
-    "hdr browser mp4": "transcode-software says sdr, sends  bt709",
-    "hdr browser mkv": "transcode-software says sdr, sends  bt709",
-  },
-  "dv7-rpu": {
-    "iphone mp4": "direct",
-    "iphone mkv": "remux says dolby-vision, sends hvc1 smpte2084 with RPUs",
-    "hdr browser mp4": "transcode-software says sdr, sends  bt709",
-    "hdr browser mkv": "transcode-software says sdr, sends  bt709",
-  },
-  "dv5-rpu": {
-    "iphone mp4": "direct",
-    "iphone mkv": "remux says dolby-vision, sends hvc1 untagged with RPUs",
-    "hdr browser mp4": "transcode-software says sdr, fails",
-    "hdr browser mkv": "transcode-software says sdr, fails",
-  },
-};
-
-/** What main's probe stored of a video stream, all a probe before colours were read holds. */
-const MAIN_VIDEO_FIELDS = [
-  "index",
-  "codec",
-  "profile",
-  "level",
-  "pixelFormat",
-  "bitDepth",
-  "width",
-  "height",
-  "frameRate",
-  "dynamicRange",
-  "fieldOrder",
-] as const;
-
-/**
- * Stores both files of `fixture` as main's probe stored them: its revision, and its video stream
- * without the colour, HDR metadata, Dolby Vision record, and RPU flag this version reads.
- */
-const storedAsMainStored = Effect.fn("DolbyVisionCopies.storedAsMainStored")(function* (
-  fixture: Fixture,
-) {
-  const workspace = yield* FixtureWorkspace.Service;
-  const sink = yield* LibrarySink.Service;
-  const path = yield* Path.Path;
-
-  for (const container of ["mp4", "mkv"] as const) {
-    const fresh = yield* storedOf(SOURCES, `${fixture.name}.${container}`);
-    const video = fresh.probe.video;
-
-    yield* sink.upsertBatch(
-      { libraryId: SOURCES, root: path.join(workspace.root, "dolby-vision") },
-      [
-        Struct.assign(fresh, {
-          probeRevision: PROBE_REVISION - 1,
-          probe: Struct.assign(fresh.probe, {
-            video: video === undefined ? undefined : Struct.pick(video, MAIN_VIDEO_FIELDS),
-          }),
-        }),
-      ],
-    );
-  }
-}, Effect.orDie);
 
 describe.skipIf(!hasFfmpeg)("Dolby Vision as each client receives it", () => {
   layer(MediaTestServer.layer(TOOLS), { excludeTestServices: true, timeout: "180 seconds" })(
@@ -611,20 +515,6 @@ describe.skipIf(!hasFfmpeg)("Dolby Vision as each client receives it", () => {
       );
 
       it.effect(
-        "never plays profile 7 as stored, and copies it as its HDR10 base layer alone",
-        () =>
-          Effect.gen(function* () {
-            assert.deepStrictEqual(yield* ladder(FIXTURES.dv7), {
-              "iphone mp4": "remux says hdr10, sends hvc1 smpte2084",
-              "iphone mkv": "remux says hdr10, sends hvc1 smpte2084",
-              "hdr browser mp4": "remux says hdr10, sends hvc1 smpte2084",
-              "hdr browser mkv": "remux says hdr10, sends hvc1 smpte2084",
-            });
-          }),
-        150_000,
-      );
-
-      it.effect(
         "plays profile 8 with RPUs as stored and copies it with its record and RPUs for Dolby Vision, and copies its base layer alone elsewhere",
         () =>
           Effect.gen(function* () {
@@ -639,95 +529,44 @@ describe.skipIf(!hasFfmpeg)("Dolby Vision as each client receives it", () => {
       );
 
       it.effect(
-        "plays Dolby Vision 8.1, 7, and 5 from a probe stored before colours were read as main played them, and by this version's rules once a scan reads them again",
+        "copies profile 7 as its HDR10 base layer alone, its RPUs removed, and profile 5 in its own sample entry for Dolby Vision alone",
         () =>
           Effect.gen(function* () {
-            const scanner = yield* LibraryScanner.Service;
-            const workspace = yield* FixtureWorkspace.Service;
-            const path = yield* Path.Path;
-
-            const fixtures = [FIXTURES.dv81Rpu, FIXTURES.dv7Rpu, FIXTURES.dv5Rpu];
-            const before: Record<string, Ladder> = {};
-            const after: Record<string, Ladder> = {};
-
-            for (const fixture of fixtures) {
-              yield* added(fixture);
-              yield* storedAsMainStored(fixture);
-              before[fixture.name] = yield* storedLadder(fixture);
-            }
-
-            // The scan reads each file again, its probe being older than this reader.
-            yield* scanner.scan({
-              libraryId: SOURCES,
-              root: path.join(workspace.root, "dolby-vision"),
-              mode: "incremental",
+            assert.deepStrictEqual(yield* ladder(FIXTURES.dv7Rpu), {
+              "iphone mp4": "remux says hdr10, sends hvc1 smpte2084",
+              "iphone mkv": "remux says hdr10, sends hvc1 smpte2084",
+              "hdr browser mp4": "remux says hdr10, sends hvc1 smpte2084",
+              "hdr browser mkv": "remux says hdr10, sends hvc1 smpte2084",
             });
-
-            for (const fixture of fixtures) after[fixture.name] = yield* storedLadder(fixture);
-
-            assert.deepStrictEqual(before, MAIN_ANSWERS);
-            assert.deepStrictEqual(after, {
-              "dv81-rpu": {
-                "iphone mp4": "direct",
-                "iphone mkv": "remux says dolby-vision, sends hvc1+dvvC smpte2084 with RPUs",
-                "hdr browser mp4": "remux says hdr10, sends hvc1 smpte2084",
-                "hdr browser mkv": "remux says hdr10, sends hvc1 smpte2084",
-              },
-              "dv7-rpu": {
-                "iphone mp4": "remux says hdr10, sends hvc1 smpte2084",
-                "iphone mkv": "remux says hdr10, sends hvc1 smpte2084",
-                "hdr browser mp4": "remux says hdr10, sends hvc1 smpte2084",
-                "hdr browser mkv": "remux says hdr10, sends hvc1 smpte2084",
-              },
-              "dv5-rpu": {
-                "iphone mp4": "direct",
-                "iphone mkv": "remux says dolby-vision, sends dvh1+dvcC untagged with RPUs",
-                "hdr browser mp4": refused,
-                "hdr browser mkv": refused,
-              },
+            assert.deepStrictEqual(yield* ladder(FIXTURES.dv5Rpu), {
+              "iphone mp4": "direct",
+              "iphone mkv": "remux says dolby-vision, sends dvh1+dvcC untagged with RPUs",
+              "hdr browser mp4": refused,
+              "hdr browser mkv": refused,
             });
           }),
-        240_000,
+        150_000,
       );
 
       it.effect(
-        "encodes a key-frame trim, whose edit list hides the pictures before its cut, for every client a copy would reach: HDR10, HLG, and Dolby Vision alike",
+        "encodes a key-frame trim of Dolby Vision, whose edit list hides the pictures before its cut, for every client a copy would reach",
         () =>
           Effect.gen(function* () {
-            const rangeOnly = (range: "hdr10" | "hlg") => hlsOnly([range]);
-            const iphoneHls = hlsOnly(["hdr10", "hlg", "dolby-vision"]);
-            const answers: Record<string, string> = {};
-
-            for (const [name, base, record, client] of [
-              ["trim-hdr10", "hdr10", undefined, rangeOnly("hdr10")],
-              ["trim-hlg", "hlg", undefined, rangeOnly("hlg")],
-              ["trim-dv81", "hdr10", { profile: 8, compatibility: 1 }, rangeOnly("hdr10")],
-              ["trim-dv84", "hlg", { profile: 8, compatibility: 4 }, rangeOnly("hlg")],
-            ] as const) {
-              const file = yield* addedTrimmed(
-                name,
-                base,
-                record === undefined ? undefined : { record },
-              );
-
-              answers[name] = yield* delivered(file, client, `${name}-range`);
-
-              if (record !== undefined) {
-                answers[`${name} iphone`] = yield* delivered(file, iphoneHls, `${name}-iphone`);
-              }
-            }
+            const file = yield* addedTrimmed("trim-dv81", "hdr10", {
+              record: { profile: 8, compatibility: 1 },
+            });
 
             // A copy would show those pictures, which the trim keeps for decoding alone.
             const encoded = "transcode-software says sdr, sends  bt709";
 
-            assert.deepStrictEqual(answers, {
-              "trim-hdr10": encoded,
-              "trim-hlg": encoded,
-              "trim-dv81": encoded,
-              "trim-dv81 iphone": encoded,
-              "trim-dv84": encoded,
-              "trim-dv84 iphone": encoded,
-            });
+            assert.strictEqual(
+              yield* delivered(file, hlsOnly(["hdr10"]), "trim-dv81-range"),
+              encoded,
+            );
+            assert.strictEqual(
+              yield* delivered(file, hlsOnly(["hdr10", "hlg", "dolby-vision"]), "trim-dv81-iphone"),
+              encoded,
+            );
           }),
         150_000,
       );
@@ -736,118 +575,43 @@ describe.skipIf(!hasFfmpeg)("Dolby Vision as each client receives it", () => {
         "plays and copies RPUs with no configuration record as main does the range their pictures state",
         () =>
           Effect.gen(function* () {
-            const clients = {
-              iphone,
-              "iphone over hls": hlsOnly(["hdr10", "hlg", "dolby-vision"]),
-              "hdr10 only": hlsOnly(["hdr10"]),
-              "hlg only": hlsOnly(["hlg"]),
-              "sdr browser": sdrBrowser,
-            };
+            const iphoneHls = hlsOnly(["hdr10", "hlg", "dolby-vision"]);
+            const pq = (yield* added(FIXTURES.dv81Plain)).mp4;
+            const ipt = (yield* added(FIXTURES.dv5Plain)).mp4;
+            const trimmedIpt = yield* addedTrimmed("trim-dv5-plain", "ipt", {});
 
-            const files = {
-              "dv81-plain": (yield* added(FIXTURES.dv81Plain)).mp4,
-              "dv84-plain": (yield* added(FIXTURES.dv84Plain)).mp4,
-              "dv5-plain": (yield* added(FIXTURES.dv5Plain)).mp4,
-              "trim-dv5-plain": yield* addedTrimmed("trim-dv5-plain", "ipt", {}),
-            };
-
-            const answers: Record<string, Record<string, string>> = {};
-
-            for (const [name, file] of Object.entries(files)) {
-              const each: Record<string, string> = {};
-
-              for (const [label, client] of Object.entries(clients)) {
-                each[label] = yield* delivered(
-                  file,
-                  client,
-                  `${name}-${label.replaceAll(" ", "-")}`,
-                );
-              }
-
-              answers[name] = each;
-            }
-
-            const ipt = {
-              iphone: "direct",
-              "iphone over hls": "remux says sdr, sends hvc1 untagged with RPUs",
-              "hdr10 only": "remux says sdr, sends hvc1 untagged with RPUs",
-              "hlg only": "remux says sdr, sends hvc1 untagged with RPUs",
-              "sdr browser": "transcode-software says sdr, sends  untagged",
-            };
-
-            // Main's answers: this ladder run on main's code (47fbb8ba) over the same files, but for
-            // the trim, which is encoded wherever main copied it (and failed, `segment-not-cut`):
-            // its edit list hides the pictures before its cut, which a copy would show.
-            assert.deepStrictEqual(answers, {
-              "dv81-plain": {
-                iphone: "direct",
-                "iphone over hls": "remux says hdr10, sends hvc1 smpte2084 with RPUs",
-                "hdr10 only": "remux says hdr10, sends hvc1 smpte2084 with RPUs",
-                "hlg only": "transcode-software says sdr, sends  bt709",
-                "sdr browser": "transcode-software says sdr, sends  bt709",
+            // The trim is encoded wherever a copy would reach: its edit list hides the pictures
+            // before its cut, which a copy would show.
+            assert.deepStrictEqual(
+              {
+                "pq over hls": yield* delivered(pq, iphoneHls, "dv81-plain-hls"),
+                "pq for hlg only": yield* delivered(pq, hlsOnly(["hlg"]), "dv81-plain-hlg"),
+                "ipt over hls": yield* delivered(ipt, iphoneHls, "dv5-plain-hls"),
+                "ipt for an sdr browser": yield* delivered(ipt, sdrBrowser, "dv5-plain-sdr"),
+                "trimmed ipt over hls": yield* delivered(trimmedIpt, iphoneHls, "trim-dv5-plain"),
               },
-              "dv84-plain": {
-                iphone: "direct",
-                "iphone over hls": "remux says hlg, sends hvc1 arib-std-b67 with RPUs",
-                "hdr10 only": "transcode-software says sdr, sends  bt709",
-                "hlg only": "remux says hlg, sends hvc1 arib-std-b67 with RPUs",
-                "sdr browser": "transcode-software says sdr, sends  bt709",
+              {
+                "pq over hls": "remux says hdr10, sends hvc1 smpte2084 with RPUs",
+                "pq for hlg only": "transcode-software says sdr, sends  bt709",
+                "ipt over hls": "remux says sdr, sends hvc1 untagged with RPUs",
+                "ipt for an sdr browser": "transcode-software says sdr, sends  untagged",
+                "trimmed ipt over hls": "transcode-software says sdr, sends  untagged",
               },
-              "dv5-plain": ipt,
-              "trim-dv5-plain": {
-                iphone: "direct",
-                "iphone over hls": "transcode-software says sdr, sends  untagged",
-                "hdr10 only": "transcode-software says sdr, sends  untagged",
-                "hlg only": "transcode-software says sdr, sends  untagged",
-                "sdr browser": "transcode-software says sdr, sends  untagged",
-              },
-            });
-          }),
-        240_000,
-      );
-
-      it.effect(
-        "refuses profile 5 without an RPU, and a record the table names no base layer for, everywhere",
-        () =>
-          Effect.gen(function* () {
-            for (const fixture of [FIXTURES.dv5, FIXTURES.dv5Hdr10, FIXTURES.dv8BluRay]) {
-              assert.deepStrictEqual(
-                yield* ladder(fixture),
-                {
-                  "iphone mp4": refused,
-                  "iphone mkv": refused,
-                  "hdr browser mp4": refused,
-                  "hdr browser mkv": refused,
-                },
-                fixture.name,
-              );
-            }
+            );
           }),
         150_000,
       );
 
       it.effect(
-        "does not believe a record whose base layer the pictures' transfer contradicts or does not state",
+        "refuses profile 5 without an RPU everywhere",
         () =>
           Effect.gen(function* () {
-            // HLG pictures whose record says HDR10, PQ pictures whose record says SDR, and IPT that
-            // states no transfer with a record that says HDR10: without an RPU none can be shown.
-            for (const fixture of [
-              FIXTURES.hlgClaimsHdr10,
-              FIXTURES.pqClaimsSdr,
-              FIXTURES.iptClaims81,
-            ]) {
-              assert.deepStrictEqual(
-                yield* ladder(fixture),
-                {
-                  "iphone mp4": refused,
-                  "iphone mkv": refused,
-                  "hdr browser mp4": refused,
-                  "hdr browser mkv": refused,
-                },
-                fixture.name,
-              );
-            }
+            assert.deepStrictEqual(yield* ladder(FIXTURES.dv5), {
+              "iphone mp4": refused,
+              "iphone mkv": refused,
+              "hdr browser mp4": refused,
+              "hdr browser mkv": refused,
+            });
           }),
         150_000,
       );

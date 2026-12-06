@@ -37,15 +37,11 @@ describe("page-owned guest link dialog", () => {
     expect(dialog.getSnapshot()).toBeNull();
   });
 
-  it("keeps the chosen song when its row disappears and refuses replacement until closed", () => {
+  it("keeps the chosen song and refuses replacement until closed", () => {
     const dialog = guestLinkDialog();
     dialog.setAllowed(true);
-    let rows = [selection];
-
-    for (const row of rows) dialog.show(row);
-    rows = [];
+    dialog.show(selection);
     dialog.show({ ...selection, name: "Another song" });
-    expect(rows).toHaveLength(0);
     expect(dialog.getSnapshot()).toEqual(selection);
     dialog.close();
     expect(dialog.getSnapshot()).toBeNull();

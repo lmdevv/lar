@@ -9,7 +9,7 @@ import { logMark, runFunction, usageSince } from "../admin";
 import { retrying } from "../core/jobs/driver";
 import { member, sharedAdmin } from "../devices";
 import type { Member } from "../devices";
-import { seedLibraries, share, song } from "../probe";
+import { importGrants, seedLibraries, song } from "../probe";
 import { unique } from "../sign-in";
 import { coreStackFromEnvFile } from "../stack-env";
 import type { CoreStack } from "../stack-env";
@@ -146,10 +146,12 @@ describe.skipIf(stack === undefined)("movies reads within one call", { timeout: 
 
     await inEveryGroup(stack, viewer);
 
+    // Ids sort at random, so of 50 movies libraries one all but surely sorts after 800 of 950
+    // music libraries.
     const music = await seedLibraries(
       stack,
       manager,
-      Array.from({ length: 1200 }, (_, n) => ({
+      Array.from({ length: 950 }, (_, n) => ({
         name: `walk tunes ${label} ${n}`,
         kind: "music" as const,
         items: [song(`song ${n}`, false)],
@@ -159,7 +161,7 @@ describe.skipIf(stack === undefined)("movies reads within one call", { timeout: 
     const films = await seedMovies(
       stack,
       manager,
-      Array.from({ length: 20 }, (_, n) => ({
+      Array.from({ length: 50 }, (_, n) => ({
         name: `walk films ${label} ${n}`,
         titles: [{ name: `Walk ${label} ${n}`, age: 0, episodes: 0, genres: [`walk${label}`] }],
       })),
@@ -174,10 +176,10 @@ describe.skipIf(stack === undefined)("movies reads within one call", { timeout: 
 
     if (film === undefined) throw new Error("no movies library sorts after 800 music libraries");
 
-    const principal = { kind: "user", userId: viewer.userId } as const;
-
-    await inOrder([...before(film.libraryId).slice(0, 800), film.libraryId], async (libraryId) =>
-      share(manager, libraryId, principal, "view"),
+    importGrants(
+      "view",
+      [viewer.userId],
+      [...before(film.libraryId).slice(0, 800), film.libraryId],
     );
 
     const mark = await logMark(stack);

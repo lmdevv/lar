@@ -92,18 +92,22 @@ const HDR10: Fixture = {
   frameRate: "24.000",
 };
 
-const FIXTURES: ReadonlyArray<Fixture> = [
-  HDR10,
-  {
-    name: "HLG",
-    file: "hlg.mkv",
-    kind: "hlg",
-    transfer: "arib-std-b67",
-    graph: `${picture("24")},${TO_HLG}`,
-    params: "log-level=error:keyint=48",
-    output: [],
-    frameRate: "24.000",
-  },
+const HLG: Fixture = {
+  name: "HLG",
+  file: "hlg.mkv",
+  kind: "hlg",
+  transfer: "arib-std-b67",
+  graph: `${picture("24")},${TO_HLG}`,
+  params: "log-level=error:keyint=48",
+  output: [],
+  frameRate: "24.000",
+};
+
+/**
+ * Sources whose encode runs at another rate than the probe keeps, one in each range. They check
+ * all the plain sources do and the rate besides, so the CPU plays these alone.
+ */
+const RETIMED: ReadonlyArray<Fixture> = [
   // Timed as an iPhone records: MP4 times of 1/30000 s, most frames 1001 long, which ffmpeg reads
   // as a base rate of 30000/1001 and encodes at, while the file's length gives an average of
   // 30.307, the rate the probe keeps.
@@ -130,6 +134,8 @@ const FIXTURES: ReadonlyArray<Fixture> = [
     frameRate: "29.985",
   },
 ];
+
+const FIXTURES: ReadonlyArray<Fixture> = [HDR10, HLG, ...RETIMED];
 
 const RANGE_NAMES = { hdr10: "HDR10", hlg: "HLG" } as const;
 
@@ -590,7 +596,7 @@ const ratelessIsSdr = Effect.fn("HdrKeep.ratelessIsSdr")(function* () {
 describe.skipIf(!hasFfmpeg)("HDR kept on a re-encode", () => {
   layer(MediaTestServer.layer(TOOLS), { excludeTestServices: true, timeout: "180 seconds" })(
     (it) => {
-      for (const fixture of FIXTURES) {
+      for (const fixture of RETIMED) {
         it.effect(
           `serves ${fixture.name} as HEVC Main 10 ${RANGE_NAMES[fixture.kind]} on the CPU`,
           () => keeps(fixture, "cpu"),

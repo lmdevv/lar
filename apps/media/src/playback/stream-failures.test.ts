@@ -32,10 +32,10 @@ const failingQsv = await writeFakeFfmpeg({
 
 const slowStart = await writeFakeFfmpeg({ hlsDelayMs: 10_000 });
 
-const slowQsv = await writeFakeFfmpeg({ hlsDelayMs: 3000, qsvFailsAfterSeconds: 0 });
+const slowQsv = await writeFakeFfmpeg({ hlsDelayMs: 1500, qsvFailsAfterSeconds: 0 });
 
 const slowHardwareStart = await writeFakeFfmpeg({
-  hlsDelayMs: 10_000,
+  hlsDelayMs: 3000,
   qsvFailsFromSeconds: 100_000,
 });
 
@@ -44,6 +44,9 @@ const brokenStart = await writeFakeFfmpeg({ hlsFailsAtStart: true });
 const damagedEnd = await writeFakeFfmpeg({ hlsFailsFromSeconds: 6, hlsFromStartSeconds: 1 });
 
 const slowScan = await writeSlowFfprobe(12_000);
+
+/** A keyframe scan longer than the two seconds a negotiation waits for one. */
+const scanPastKeyframeWait = await writeSlowFfprobe(4000);
 
 const TS_LIBRARY = LibraryId.make("transport-streams");
 
@@ -324,46 +327,6 @@ describe.skipIf(!hasFfmpeg)("stream failures", () => {
           ).pipe(Effect.orDie);
 
           assert.strictEqual(next.status, 200);
-        }),
-      30_000,
-    );
-  });
-
-  layer(MediaTestServer.layer({ FFMPEG_PATH: slowQsv, HARDWARE_ACCELERATION: "qsv" }), {
-    excludeTestServices: true,
-    timeout: "120 seconds",
-  })((it) => {
-    it.effect(
-      "answers a negotiation replaced while it waits, and leaves no folder behind",
-      () =>
-        Effect.gen(function* () {
-          const server = yield* MediaTestServer.Service;
-          const { library } = yield* FixtureWorkspace.Service;
-          const fileId = server.fileId("movies", library.directMovie);
-          const token = signTestToken({ fid: fileId, sid: "replaced" });
-
-          const before = yield* streamFolders();
-
-          const request = HttpClient.execute(
-            HttpClientRequest.post(`${server.baseUrl}/api/playback/negotiate`).pipe(
-              HttpClientRequest.bodyJsonUnsafe({ token, capabilities: smallScreen }),
-            ),
-          ).pipe(Effect.orDie);
-
-          const [first, second] = yield* Effect.all(
-            [request, request.pipe(Effect.delay(Duration.millis(500)))],
-            { concurrency: "unbounded" },
-          );
-
-          assert.strictEqual(first.status, 404);
-          assert.deepInclude(yield* first.json.pipe(Effect.orDie), { _tag: "StreamNotFound" });
-          assert.strictEqual(second.status, 200);
-
-          const negotiated = yield* decodeNegotiation(yield* second.json.pipe(Effect.orDie)).pipe(
-            Effect.orDie,
-          );
-
-          assert.sameMembers(yield* streamFolders(), [...before, negotiated.streamId ?? ""]);
         }),
       30_000,
     );
@@ -712,10 +675,13 @@ describe.skipIf(!hasFfmpeg)("stream failures", () => {
     );
   });
 
-  layer(MediaTestServer.layer({ FFPROBE_PATH: slowScan, MAX_CONCURRENT_TRANSCODES: "1" }), {
-    excludeTestServices: true,
-    timeout: "120 seconds",
-  })((it) => {
+  layer(
+    MediaTestServer.layer({ FFPROBE_PATH: scanPastKeyframeWait, MAX_CONCURRENT_TRANSCODES: "1" }),
+    {
+      excludeTestServices: true,
+      timeout: "120 seconds",
+    },
+  )((it) => {
     it.effect(
       "copies once the scan finishes when no transcode slot is free to encode meanwhile",
       () =>

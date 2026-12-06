@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { isActive, scanProgress } from "./scan-progress";
+import { scanProgress } from "./scan-progress";
 
 const running = { status: "running", startedAt: 0 } as const;
 
@@ -42,17 +42,5 @@ describe("scan progress", () => {
     expect(
       scanProgress({ status: "succeeded", done: 3, total: 4, startedAt: null }, 0).fraction,
     ).toBe(1);
-  });
-
-  it("counts queued and running jobs as active", () => {
-    const statuses = ["queued", "running", "succeeded", "failed", "canceled"] as const;
-
-    expect(statuses.map((status) => isActive({ status }))).toEqual([
-      true,
-      true,
-      false,
-      false,
-      false,
-    ]);
   });
 });

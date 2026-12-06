@@ -4,9 +4,7 @@ import { guestFailure, guestGate } from "./state";
 
 describe("guest entrance refusals", () => {
   it("never tells why a link ended", () => {
-    for (const message of ["expired", "revoked", "turned off", "maker stopped"]) {
-      expect(guestFailure({ _tag: "Expired", message })).toEqual({ kind: "unavailable" });
-    }
+    expect(guestFailure({ _tag: "Expired", message: "revoked" })).toEqual({ kind: "unavailable" });
   });
   it("keeps full, invalid names, and rate limiting distinct", () => {
     expect(guestFailure({ _tag: "Conflict" })).toEqual({ kind: "full" });

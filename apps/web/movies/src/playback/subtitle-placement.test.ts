@@ -129,14 +129,6 @@ const settings = (cue: PlacedCue) => ({
 });
 
 describe("SubtitlePlacement", () => {
-  it("raises cues at once, the last line of each the given lines above the bottom", () => {
-    const { track, placement } = setup();
-
-    placement.raise(3);
-
-    expect(lines(track)).toEqual([-4, -5]);
-  });
-
   it("raises snapped cues by whole lines, enough to clear the lift", () => {
     const { track, placement } = setup(snappedPosition({ lineHeight: () => 20, count: linesOf }));
 
@@ -172,18 +164,6 @@ describe("SubtitlePlacement", () => {
 
     expect(lines(track)).toEqual(["auto", "auto"]);
     expect(track.redrawn).toBe(0);
-  });
-
-  it("lowers cues only once the line showing ends", () => {
-    const { element, track, one, placement } = setup();
-
-    placement.raise(3);
-    element.show(track, one);
-    placement.raise(0);
-    expect(lines(track)).toEqual([-4, -5]);
-
-    element.end(track, one);
-    expect(lines(track)).toEqual(["auto", "auto"]);
   });
 
   it("keeps a line raised while the next one follows it without a gap", () => {

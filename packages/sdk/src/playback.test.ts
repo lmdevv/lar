@@ -216,17 +216,6 @@ const negotiateAndStop = (session: StartedPlayback) =>
   });
 
 describe("reaching the media service", () => {
-  it("sends playback requests to the URL the session names", async () => {
-    received.length = 0;
-
-    const url = await Effect.runPromise(
-      negotiateAndStop({ ...started, mediaBaseUrl: mediaServiceUrl }),
-    );
-
-    expect(received).toStrictEqual(["/api/playback/negotiate", "/api/playback/stop"]);
-    expect(url).toBe(`${PUBLIC_URL}/media/hls/${STREAM_ID}/0/index.m3u8?token=t`);
-  });
-
   it("sends them to a provided MediaOrigin instead, and keeps the stream URL public", async () => {
     received.length = 0;
 

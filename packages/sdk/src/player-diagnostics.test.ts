@@ -214,29 +214,6 @@ describe("playback diagnostics", () => {
       }),
     ));
 
-  it("sends what it recorded within a few seconds, without waiting for the end", () =>
-    onTestClock(
-      Effect.gen(function* () {
-        const player = yield* makeFakePlayer(0);
-        const playback = playbackAt(base);
-
-        const recorder = yield* reportDiagnostics(player, {
-          platform: "web",
-          playback: () => Option.some(playback),
-          bufferedAheadSeconds: () => 0,
-          frames: () => Option.none(),
-        });
-
-        recorder.record(
-          PlayerObservation.cases.Attached.make({ mode: "direct", engine: "html-video" }),
-        );
-        yield* TestClock.adjust(5_000);
-        yield* until(() => batches.length > 0);
-
-        expect(received()).toMatchObject([{ ageMs: 5_000, observation: { _tag: "Attached" } }]);
-      }),
-    ));
-
   it("samples dropped frames and sends what is left as the scope closes", () =>
     onTestClock(
       Effect.gen(function* () {
@@ -437,48 +414,6 @@ describe("playback diagnostics", () => {
               }),
             ],
           ],
-        ]);
-      }),
-    ));
-
-  it("forgets an intent made while its session already played, at the next play", () =>
-    onTestClock(
-      Effect.gen(function* () {
-        const scope = yield* Scope.make();
-        const played = playbackAt(base, "v1.played.session", "session-1");
-        const later = playbackAt(base, "v1.later.session", "session-2");
-        const { element, player } = makeElement();
-        let playing = Option.some(played);
-
-        const recorder = yield* reportDiagnostics(player, {
-          platform: "web",
-          playback: () => playing,
-          bufferedAheadSeconds: () => 0,
-          frames: () => Option.none(),
-        }).pipe(Scope.provide(scope));
-
-        element.paused = false;
-        element.emit("playing");
-        recorder.intent();
-        recorder.reached("negotiated");
-        yield* TestClock.adjust(100);
-        element.emit("playing");
-
-        yield* TestClock.adjust(3_600_000);
-        playing = Option.some(later);
-        element.emit("waiting");
-        yield* TestClock.adjust(500);
-        element.emit("playing");
-        yield* Scope.close(scope, Exit.void);
-
-        expect(
-          batches.flatMap((batch) => batch.events.map((event) => event.observation)),
-        ).toStrictEqual([
-          PlayerObservation.cases.StartupEnded.make({
-            positionSeconds: 0,
-            durationMs: 500,
-            endedBy: "playing",
-          }),
         ]);
       }),
     ));

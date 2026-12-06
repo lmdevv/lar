@@ -261,24 +261,25 @@ describe("telling a cover's kind", () => {
   });
 
   it(
-    "names a cover undecided when telling its kind outlasts two seconds",
+    "names a cover undecided when telling its kind outlasts its time",
     { timeout: 15_000 },
     async () => {
       const fine = cover("fine-text.jpg");
+      const within = Duration.millis(250);
       const started = performance.now();
 
       const kinds = await Effect.runPromise(
         Effect.all(
           [
             // A read that never answers, and reads that answer slowly.
-            coverKind(photo.length, () => Effect.never, WITHIN),
+            coverKind(photo.length, () => Effect.never, within),
             coverKind(
               fine.length,
               (offset, length) =>
                 Effect.sleep(Duration.millis(500)).pipe(
                   Effect.as(fine.subarray(offset, offset + length)),
                 ),
-              WITHIN,
+              within,
             ),
           ],
           { concurrency: 2 },
@@ -288,8 +289,8 @@ describe("telling a cover's kind", () => {
       const elapsed = performance.now() - started;
 
       expect(kinds).toEqual(["undecided", "undecided"]);
-      expect(elapsed).toBeGreaterThanOrEqual(1_900);
-      expect(elapsed).toBeLessThan(4_000);
+      expect(elapsed).toBeGreaterThanOrEqual(240);
+      expect(elapsed).toBeLessThan(2_250);
     },
   );
 });

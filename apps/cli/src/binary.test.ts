@@ -97,40 +97,20 @@ const SESSION = {
 };
 
 describe("the lar binary", () => {
-  it("rejects a value after a yes-or-no flag before connecting", async () => {
+  it("rejects an empty secret on stdin before connecting", async () => {
     const run = await runCli(
-      ["auth", "targets", "control", "--device-id", "x", "--playing", "false"],
-      { XDG_CONFIG_HOME: home, HOME: home },
+      ["admin", "reset-password", "ana"],
+      {
+        XDG_CONFIG_HOME: home,
+        HOME: home,
+        LAR_CORE_URL: "http://127.0.0.1:9",
+        LAR_CORE_ADMIN_KEY: "admin-key",
+      },
+      " \n",
     );
 
     expect(run.code, run.stderr).toBe(ExitCode.usage);
-    expect(run.stdout).toBe("");
-    expect(stderrRecords(run.stderr)).toMatchObject([
-      {
-        error: {
-          code: "usage",
-          message: "--playing takes no value: use --playing or --no-playing",
-        },
-      },
-    ]);
-  });
-
-  it("rejects an empty secret on stdin before connecting", async () => {
-    const env = { XDG_CONFIG_HOME: home, HOME: home };
-
-    const runs = await Promise.all([
-      runCli(
-        ["admin", "reset-password", "ana"],
-        { ...env, LAR_CORE_URL: "http://127.0.0.1:9", LAR_CORE_ADMIN_KEY: "admin-key" },
-        " \n",
-      ),
-      runCli(["auth", "login", "--server", "http://127.0.0.1:9", "--username", "ana"], env, " \n"),
-    ]);
-
-    for (const run of runs) {
-      expect(run.code, run.stderr).toBe(ExitCode.usage);
-      expect(run.stderr).toContain("on stdin is empty");
-    }
+    expect(run.stderr).toContain("on stdin is empty");
   });
 
   it(

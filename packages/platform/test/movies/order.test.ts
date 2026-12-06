@@ -5,11 +5,10 @@ import { describe, expect, it } from "vitest";
 
 import { api, internal } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
-import { inOrder } from "../../convex/core/lib/inOrder";
 import { runFunction } from "../admin";
 import { member } from "../devices";
 import type { Member } from "../devices";
-import { movie, seedLibraries, seedLibrary, share, show, song } from "../probe";
+import { importGrants, movie, seedLibraries, seedLibrary, show, song } from "../probe";
 import { unique } from "../sign-in";
 import { coreStackFromEnvFile } from "../stack-env";
 import type { CoreStack } from "../stack-env";
@@ -131,11 +130,7 @@ describe.skipIf(stack === undefined)("movies lists across libraries", { timeout:
     if (film === undefined) throw new Error("no movies library sorts after 64 music libraries");
 
     const before = musicIds.filter((id) => byCodeUnits(id, film.libraryId) < 0).slice(0, 64);
-    const principal = { kind: "user", userId: viewer.userId } as const;
-
-    await inOrder([...before, film.libraryId], async (libraryId) =>
-      share(manager, libraryId, principal, "view"),
-    );
+    importGrants("view", [viewer.userId], [...before, film.libraryId]);
 
     const [titleId] = film.itemIds;
     const home = await viewer.signedIn.client.query(api.movies.titles.home, {});
