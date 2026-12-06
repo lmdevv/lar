@@ -176,12 +176,14 @@ jobs:
       # hashes what prebuild and Xcode read: the app config and its files, the native modules in
       # this repository, and each linked package's version. The lockfile and patches cover a
       # package's contents, this file the build's own steps, and the Xcode and runner image
-      # versions the toolchain.
+      # versions the toolchain. No Podfile.lock is committed, so prebuild resolves the pods anew
+      # and a pod's patch release can change the build under the same inputs. The key holds the
+      # ISO week, so a build runs at least once a week.
       - id: inputs
         run: |
           fingerprint="$(pnpm --filter "@lar-media/mobile-$APP" exec fingerprint fingerprint:generate --platform ios | jq -er .hash)"
           toolchain="$(xcodebuild -version | tr -s ' \n' '-')$ImageVersion"
-          echo "key=ios-built-$APP-$toolchain-$fingerprint" >> "$GITHUB_OUTPUT"
+          echo "key=ios-built-$APP-$(date -u +%G-%V)-$toolchain-$fingerprint" >> "$GITHUB_OUTPUT"
       - id: built
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
