@@ -20,13 +20,16 @@ let homes = 0;
 
 const CLI = packageJson.version;
 
-const [major = 0, minor = 0] = CLI.split(/[.-]/u).map(Number);
+const [major = 0, minor = 0, patch = 0] = CLI.split(/[.-]/u).map(Number);
 
 /** A newer minor release than this CLI's. */
 const NEWER_MINOR = `${String(major)}.${String(minor + 1)}.0`;
 
 /** An older minor release than this CLI's. */
 const OLDER_MINOR = `${String(major)}.${String(minor - 1)}.0`;
+
+/** Another patch of this CLI's minor release. */
+const NEXT_PATCH = `${String(major)}.${String(minor)}.${String(patch + 1)}`;
 
 const serverAt = (version: string): Reply =>
   Reply.Success({ value: { name: "Lar", version, hasOwner: true } });
@@ -98,9 +101,15 @@ describe("the server's release", () => {
   });
 
   it("says nothing while the server runs the same minor release", async () => {
-    const run = await runAgainst(SEARCH, serverAt(CLI));
+    const runs = await Promise.all([
+      runAgainst(SEARCH, serverAt(NEXT_PATCH)),
+      runAgainst(SEARCH, serverAt(CLI)),
+    ]);
 
-    expect([run.code, run.stderr]).toStrictEqual([ExitCode.ok, ""]);
+    expect(runs.map(({ code, stderr }) => [code, stderr])).toStrictEqual([
+      [ExitCode.ok, ""],
+      [ExitCode.ok, ""],
+    ]);
   });
 
   it("says nothing when the release can't be read, and keeps the command's exit code", async () => {

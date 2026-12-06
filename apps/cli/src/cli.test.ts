@@ -127,13 +127,14 @@ describe("the lar command", () => {
   it("refuses a blank --version or --burn-subtitle, a wild --max-height, or an unknown --client, offline", async () => {
     const runs = await Promise.all([
       lar("movies", "stream", "Alien", "--version", ""),
+      lar("movies", "stream", "Alien", "--version", "   "),
       lar("movies", "stream", "Alien", "--max-height", "9000"),
       lar("movies", "stream"),
       lar("movies", "stream", "Alien", "--burn-subtitle", " "),
       lar("movies", "stream", "Alien", "--client", "television"),
     ]);
 
-    const [blank, height, missing, subtitle, client] = runs;
+    const [blank, , height, missing, subtitle, client] = runs;
 
     for (const run of runs) expect(run.code, run.stderr).toBe(ExitCode.usage);
     expect(blank.stderr).toContain("--version expects a version name or its number");

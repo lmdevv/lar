@@ -58,6 +58,30 @@ const planOf = async (declarations: Parameters<typeof plan>[0]): Promise<Planned
 };
 
 describe("generate", () => {
+  it("writes each output of the fixture list as committed", async () => {
+    const planned = await planOf(fixtures);
+
+    expect(planned.files.map((file) => file.path)).toEqual([
+      "platform/commands/access.ts",
+      "platform/commands/core/server.ts",
+      "platform/commands/music/playlists.ts",
+      "platform/commands/refs.ts",
+      "platform/commands/scopes.ts",
+      "platform/commands/settings.ts",
+      "sdk/generated/commands.ts",
+      "skill/references/core.md",
+      "skill/references/music.md",
+      "cli/generated/groups.ts",
+      "cli/generated/commands.ts",
+    ]);
+
+    await Promise.all(
+      planned.files.map(async (file) =>
+        expect(file.text).toMatchFileSnapshot(`./snapshots/${file.path}.snap`),
+      ),
+    );
+  });
+
   it("orders outputs by code unit and keeps each module's alias distinct", async () => {
     const [info] = fixtures;
 
@@ -86,6 +110,19 @@ describe("generate", () => {
 
     expect(first.written).toHaveLength(planned.files.length);
     expect(second).toEqual({ ok: true, written: [], deleted: [] });
+  });
+
+  it("writes nothing when any declaration is refused", async () => {
+    const { scope: _, ...unscoped } = query("core.server.health", {
+      summary: "Show whether this server is up",
+      scope: "public",
+      args: {},
+      result: fixtures[0].result,
+    });
+
+    const planned = await plan([...fixtures, unscoped], targets);
+
+    expect(planned.ok).toBe(false);
   });
 
   it("finds an edited declaration, a hand edit, a deleted file, and a leftover", async () => {

@@ -16,6 +16,16 @@ describe("check-path-case.sh", () => {
       group: '"apps/Mobile", "apps/mobile"',
     },
     {
+      kind: "ancestors several levels up",
+      paths: ["apps/mobile/Music/library/src/index.ts", "apps/mobile/music/player/views/main.ts"],
+      group: '"apps/mobile/Music", "apps/mobile/music"',
+    },
+    {
+      kind: "a file and a folder",
+      paths: ["docs/Guide", "docs/guide/index.md"],
+      group: '"docs/Guide", "docs/guide"',
+    },
+    {
       kind: "names with newlines",
       paths: ["docs/Line\nBreak.md", "docs/line\nbreak.md"],
       group: '"docs/Line\\nBreak.md", "docs/line\\nbreak.md"',
