@@ -3,57 +3,46 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { MEDIA_ROUTES } from "@lar-media/contracts/media-playback";
-import type { PlaybackMode } from "@lar-media/contracts/models/playback";
 import { Milliseconds } from "@lar-media/contracts/units";
 import { formatTimecode } from "@lar-media/ui/lib/timecode";
 import { devices, expect, test } from "@playwright/test";
-import type { BrowserContext, ConsoleMessage, Page, Request, Route } from "@playwright/test";
+import type { ConsoleMessage, Page, Request, Route } from "@playwright/test";
 
-import { drawStill } from "../stack/fixture-library";
-import { createLibrary, removeLibrary, titlesByName } from "../stack/libraries";
-import type { LibraryId, TitleId } from "../stack/libraries";
 import { loggedAbout } from "../stack/media-logs";
-import { buildMediaService, startMediaService } from "../stack/media-service";
 import type { MediaService } from "../stack/media-service";
-import {
-  NO_STACK,
-  createPerson,
-  moviesPath,
-  reachableStack,
-  signIn,
-  signInClient,
-  signedInPage,
-} from "../stack/people";
+import { NO_STACK, moviesPath, reachableStack, signedInPage } from "../stack/people";
 import type { Client } from "../stack/people";
 import {
   HAVE_CURRENT_DATA,
   capture,
   clickScrubber,
   commandMenu,
-  encodeClip,
-  episodeNfo,
   expectPlayingPast,
   expectPositionNear,
-  firstFrameMs,
   holdKey,
   holdSegments,
   leaveDialog,
   leaveWithEscape,
-  movieNfo,
-  offline,
   revealControls,
-  showNfo,
   videoState,
-  writeText,
 } from "./playback-stack";
 import {
-  askForHevcFirst,
   markSeekAnswers,
   recordConnectionReports,
   recordStreams,
   refuseQualityCaps,
 } from "./negotiated-streams";
 import type { NegotiatedStream } from "./negotiated-streams";
+import {
+  IDLE_MS,
+  MOVIES,
+  SETUP_TIMEOUT_MS,
+  TRACKS,
+  controlsShown,
+  openPlayerStage,
+  writeFilm,
+} from "./player-stage";
+import type { PlayerStage } from "./player-stage";
 
 const stack = await reachableStack();
 
@@ -61,83 +50,21 @@ test.skip(stack === null, NO_STACK);
 
 test.describe.configure({ mode: "serial" });
 
-const SETUP_TIMEOUT_MS = 240_000;
-
-const run = Date.now().toString(36);
-
-const SRT = `1
-00:00:00,500 --> 00:01:00,000
-The lighthouse keeper climbs the stairs.
-
-2
-00:01:00,500 --> 00:02:00,000
-The lamp turns all night.
-`;
-
-const MOVIES = {
-  direct: "Lighthouse Keeper",
-  remux: "Signal Box",
-  audio: "Night Ferry",
-  transcode: "Glass Harbor",
-  /** HEVC long enough that a seek near its end lands past what its stream produced. */
-  long: "Tide Clock",
-  missing: "Lost Reel",
-  pictures: "Paper Lantern",
-} as const;
-
-const VOBSUB = join(
-  import.meta.dirname,
-  "..",
-  "..",
-  "..",
-  "..",
-  "media",
-  "src",
-  "testing",
-  "fixtures",
-  "vobsub.mkv",
-);
-
-const TRACKS = "Audio, subtitles, and quality";
-
-const SHOW = "Tide Tables";
-
-const EPISODES = ["Low Water", "Slack Tide", "Spring Tide"] as const;
-
-const SLACK_TIDE = {
-  plot: "The harbor master's daughter comes home to the lighthouse; the ferry crew argues over the night timetable; the keeper's log goes missing.",
-  runtimeMinutes: 48,
-} as const;
-
-const SEASON_TWO = ["Neap Tide"] as const;
-
-const EPISODE_SECONDS = 30;
-
 let workspace = "";
 
-let media: MediaService | undefined;
+let setup: PlayerStage | undefined;
+
+let media: MediaService;
 
 let owner: Client;
-
-let context: BrowserContext;
 
 let page: Page;
 
 let streams: ReadonlyArray<NegotiatedStream> = [];
 
-const titles = new Map<string, TitleId>();
+let titleId: PlayerStage["titleId"];
 
-type EpisodeId = Awaited<
-  ReturnType<Client["platform"]["movies"]["titles"]["episodes"]>
->["page"][number]["id"];
-
-const libraries: Array<LibraryId> = [];
-
-const episodes: Array<EpisodeId> = [];
-
-const seasonTwo: Array<EpisodeId> = [];
-
-const firstFrames: Array<{ readonly mode: string; readonly ms: number }> = [];
+let playFromStart: PlayerStage["playFromStart"];
 
 test.beforeAll(async ({ browser }) => {
   if (stack === null) return;
@@ -146,154 +73,20 @@ test.beforeAll(async ({ browser }) => {
   workspace = await mkdtemp(join(tmpdir(), "media-web-player-"));
 
   const films = join(workspace, "Films");
-  const shows = join(workspace, "Shows");
-  const folder = (name: string): string => join(films, `${name} (2021)`);
 
-  const showFolder = join(shows, `${SHOW} (2020)`, "Season 01");
-
-  await Promise.all([
-    encodeClip(join(folder(MOVIES.direct), `${MOVIES.direct} (2021).mp4`), {
-      seconds: 120,
-      video: "h264",
-      audio: [
-        { codec: "aac", language: "eng" },
-        { codec: "aac", language: "fra" },
-      ],
-    }),
-    writeText(join(folder(MOVIES.direct), `${MOVIES.direct} (2021).en.srt`), SRT),
-    encodeClip(join(folder(MOVIES.remux), `${MOVIES.remux} (2021).ts`), {
-      seconds: 120,
-      video: "h264",
-      audio: [{ codec: "aac", language: "eng" }],
-    }),
-    encodeClip(join(folder(MOVIES.audio), `${MOVIES.audio} (2021).mkv`), {
-      seconds: 60,
-      video: "h264",
-      audio: [{ codec: "ac3", language: "eng" }],
-    }),
-    encodeClip(join(folder(MOVIES.transcode), `${MOVIES.transcode} (2021).mkv`), {
-      seconds: 120,
-      video: "hevc",
-      audio: [{ codec: "aac", language: "eng" }],
-    }),
-    encodeClip(join(folder(MOVIES.long), `${MOVIES.long} (2021).mkv`), {
-      seconds: 300,
-      video: "hevc",
-      size: "320x180",
-      audio: [{ codec: "aac", language: "eng" }],
-    }),
-    encodeClip(join(folder(MOVIES.pictures), `${MOVIES.pictures} (2021).mkv`), {
-      seconds: 30,
-      video: "h264",
-      size: "1280x720",
-      audio: [{ codec: "aac", language: "eng" }],
-      subtitles: { file: VOBSUB, language: "eng" },
-    }),
-    encodeClip(join(folder(MOVIES.missing), `${MOVIES.missing} (2021).mp4`), {
-      seconds: 10,
-      video: "h264",
-      audio: [{ codec: "aac", language: "eng" }],
-    }),
-    ...Object.values(MOVIES).map((name) =>
-      writeText(join(folder(name), "movie.nfo"), movieNfo(name, 2021)),
-    ),
-    writeText(join(shows, `${SHOW} (2020)`, "tvshow.nfo"), showNfo(SHOW, 2020)),
-    ...EPISODES.flatMap((name, index) => {
-      const stem = join(showFolder, `${SHOW} - S01E0${String(index + 1)}`);
-
-      const second = name === EPISODES[1];
-
-      return [
-        encodeClip(`${stem}.mp4`, {
-          seconds: EPISODE_SECONDS,
-          video: "h264",
-          audio: [{ codec: "aac", language: "eng" }],
-        }),
-        writeText(`${stem}.nfo`, episodeNfo(1, index + 1, name, second ? SLACK_TIDE : {})),
-        ...(second ? [drawStill(browser, name, `${stem}-thumb.jpg`)] : []),
-      ];
-    }),
-    ...SEASON_TWO.flatMap((name, index) => {
-      const stem = join(
-        shows,
-        `${SHOW} (2020)`,
-        "Season 02",
-        `${SHOW} - S02E0${String(index + 1)}`,
-      );
-
-      return [
-        encodeClip(`${stem}.mp4`, {
-          seconds: EPISODE_SECONDS,
-          video: "h264",
-          audio: [{ codec: "aac", language: "eng" }],
-        }),
-        writeText(`${stem}.nfo`, episodeNfo(2, index + 1, name)),
-      ];
-    }),
+  await Promise.all(Object.values(MOVIES).map((name) => writeFilm(films, name)));
+  setup = await openPlayerStage(stack, browser, workspace, [
+    { name: "Playback films", folder: films },
   ]);
-
-  buildMediaService();
-  media = await startMediaService(offline(stack), [workspace]);
-  owner = await signInClient(stack, await createPerson(stack, "admin"));
-
-  const { platform } = owner;
-
-  libraries.push(
-    await createLibrary(platform, { name: `Playback films ${run}`, folders: [films] }),
-    await createLibrary(platform, { name: `Playback shows ${run}`, folders: [shows] }),
-  );
-
-  const scanned = await Promise.all(libraries.map((id) => titlesByName(platform, id)));
-
-  for (const byName of scanned) byName.forEach((id, name) => titles.set(name, id));
-
-  const season = (seasonNumber: number) =>
-    platform.movies.titles.episodes({
-      titleId: titleId(SHOW),
-      seasonNumber,
-      paginationOpts: { numItems: 100, cursor: null },
-    });
-
-  episodes.push(...(await season(1)).page.map((episode) => episode.id));
-  seasonTwo.push(...(await season(2)).page.map((episode) => episode.id));
-  context = await browser.newContext();
-  page = await context.newPage();
-  streams = recordStreams(page);
-  await signIn(page, owner.person);
+  ({ media, owner, page, streams, titleId, playFromStart } = setup);
 });
 
 test.afterAll(async () => {
   if (stack === null) return;
 
-  test.info().annotations.push({
-    type: "first-frame",
-    description: firstFrames.map(({ mode, ms }) => `${mode} ${String(ms)} ms`).join(", "),
-  });
-
-  console.log(`First frame by mode: ${JSON.stringify(firstFrames)}`);
-  await context.close();
-  await Promise.all(libraries.map((libraryId) => removeLibrary(owner.platform, libraryId)));
-  await owner.platform.dispose();
-  await media?.stop();
+  await setup?.close();
   await rm(workspace, { recursive: true, force: true });
 });
-
-function titleId(name: string): TitleId {
-  const id = titles.get(name);
-
-  if (id === undefined) throw new Error(`${name} was not scanned`);
-
-  return id;
-}
-
-const playFromStart = async (name: string, mode: PlaybackMode): Promise<void> => {
-  const before = streams.length;
-
-  await page.goto(moviesPath(`/watch/${titleId(name)}?start=0`));
-  await expectPlayingPast(page, 0.5);
-  await expect.poll(() => streams.slice(before).at(-1)?.mode).toBe(mode);
-  firstFrames.push({ mode, ms: await firstFrameMs(page) });
-};
 
 const showingSubtitle = () =>
   page.getByTestId("player-video").evaluate((element) => {
@@ -1443,169 +1236,6 @@ for (const first of ["reload", "seek"] as const) {
   });
 }
 
-// That the countdown plays the next episode by itself is the still-watching test's first jump.
-test("the next-episode card plays the next episode; Watch credits cancels its countdown", async () => {
-  const [first, second] = episodes;
-
-  if (first === undefined || second === undefined) throw new Error("The show has no episodes");
-
-  await page.goto(moviesPath(`/watch/${titleId(SHOW)}?episodeId=${first}&start=0`));
-  await expectPlayingPast(page, 0.5);
-
-  const player = page.getByTestId("player");
-
-  await player.press("l");
-  await player.press("l");
-  await player.press("ArrowRight");
-  await expect(page.getByRole("button", { name: "Watch credits" })).toBeVisible({
-    timeout: 10_000,
-  });
-
-  const card = page.getByRole("region", { name: "Next episode" });
-  const still = card.locator('[data-slot="next-episode-still"]');
-  const image = still.locator('[data-slot="next-episode-image"]');
-
-  await expect(card.getByRole("heading", { name: EPISODES[1] })).toBeVisible();
-  await expect(card).toContainText("S1:E2 · 48m");
-  await expect(card).toContainText(SLACK_TIDE.plot);
-  await expect(image).toHaveCSS("background-image", /^url\(/u);
-  await expect(card.getByRole("button", { name: "Play next" })).toBeFocused();
-  await expect(card.getByRole("button", { name: "Play next" })).toHaveAccessibleName("Play next");
-  await expect(card.getByRole("button", { name: "Play next" })).toHaveAccessibleDescription(
-    /^Starts in \d+ seconds?$/u,
-  );
-  const frame = await player.boundingBox();
-
-  await expect.poll(() => page.getByTestId("player-video").boundingBox()).toEqual(frame);
-  await capture(page, "07-05-autoplay-next");
-  await card.getByRole("button", { name: "Play next" }).click();
-  await expect(page).toHaveURL(new RegExp(`episodeId=${second}`, "u"));
-  await expectPlayingPast(page, 0.5);
-
-  await player.press("l");
-  await player.press("l");
-  await player.press("ArrowRight");
-
-  const credits = page.getByRole("button", { name: "Watch credits" });
-
-  await expect(credits).toBeVisible({ timeout: 10_000 });
-
-  await expect(card.getByRole("heading", { name: EPISODES[2] })).toBeVisible();
-  await expect(image).toHaveCount(0);
-  await expect(still.locator("svg")).toBeVisible();
-
-  const video = page.getByTestId("player-video");
-  const onCredits = { position: { x: 200, y: 450 } } as const;
-
-  await video.click(onCredits);
-  await expect(card).toBeHidden();
-  await expect.poll(() => controlsShown(page)).toBe(true);
-  await page.waitForTimeout(11_000);
-  await expect(page).toHaveURL(new RegExp(`episodeId=${second}`, "u"));
-  await video.click(onCredits);
-  await expect(credits).toBeVisible();
-
-  await player.press("Escape");
-  await expect(leaveDialog(page)).toBeVisible();
-  await page.waitForTimeout(11_000);
-  await expect(page).toHaveURL(new RegExp(`episodeId=${second}`, "u"));
-  await page.keyboard.press("Escape");
-  await expect(leaveDialog(page)).toBeHidden();
-  await credits.click();
-  await expect(credits).toBeHidden();
-  await expect
-    .poll(async () => (await videoState(page)).currentTime, { timeout: 15_000 })
-    .toBeGreaterThan(29);
-  await expect(page).toHaveURL(new RegExp(`episodeId=${second}`, "u"));
-});
-
-test("with Autoplay off, the card offers the next episode without a countdown", async () => {
-  const [first] = episodes;
-
-  if (first === undefined) throw new Error("The show has no episodes");
-
-  await owner.platform.core.settings.set({ autoplay: false });
-
-  try {
-    await page.goto(moviesPath(`/watch/${titleId(SHOW)}?episodeId=${first}&start=0`));
-    await expectPlayingPast(page, 0.5);
-
-    const player = page.getByTestId("player");
-
-    await player.press("l");
-    await player.press("l");
-    await player.press("ArrowRight");
-
-    const card = page.getByRole("region", { name: "Next episode" });
-    const playNext = card.getByRole("button", { name: "Play next" });
-
-    await expect(playNext).toBeVisible({ timeout: 10_000 });
-    await expect(playNext).toHaveAccessibleDescription("");
-    await expect(card.locator('[data-slot="countdown-seconds"]')).toHaveCount(0);
-    await capture(page, "07-06-autoplay-off");
-    await page.waitForTimeout(11_000);
-    await expect(page).toHaveURL(new RegExp(`episodeId=${first}`, "u"));
-    await expect(card).toBeVisible();
-  } finally {
-    await owner.platform.core.settings.set({ autoplay: true });
-  }
-});
-
-test("after two autoplay jumps with no click or key press, the third asks instead of playing", async () => {
-  test.setTimeout(150_000);
-
-  const [first, second, third] = episodes;
-
-  if (first === undefined || second === undefined || third === undefined) {
-    throw new Error("The show has no episodes");
-  }
-
-  const player = page.getByTestId("player");
-
-  // Autoplay resumes each episode where it was left, so this leaves the next two about 3 s short
-  // of their credits, and short of the 90% that would count them watched.
-  const leaveShortOfCredits = async (episode: EpisodeId): Promise<void> => {
-    await page.goto(moviesPath(`/watch/${titleId(SHOW)}?episodeId=${episode}&start=0`));
-    await expectPlayingPast(page, 0.5);
-    await clickScrubber(page, 0.8);
-    await expectPlayingPast(page, 20);
-    await leaveWithEscape(page);
-    await expect(page).toHaveURL(new RegExp(`/title/${titleId(SHOW)}`, "u"));
-  };
-
-  await leaveShortOfCredits(second);
-  await leaveShortOfCredits(third);
-  await page.goto(moviesPath(`/watch/${titleId(SHOW)}?episodeId=${first}&start=0`));
-  await expectPlayingPast(page, 0.5);
-  await player.press("l");
-  await player.press("l");
-  await player.press("ArrowRight");
-  await expect(page).toHaveURL(new RegExp(`episodeId=${second}`, "u"), { timeout: 30_000 });
-  await expectPlayingPast(page, 20);
-  // Moving the pointer is not an answer to the question to come.
-  await revealControls(page);
-  await expect(page).toHaveURL(new RegExp(`episodeId=${third}`, "u"), { timeout: 30_000 });
-
-  const asking = page.getByRole("dialog", { name: "Are you still watching?" });
-
-  await expect(asking).toBeVisible({ timeout: 30_000 });
-  await expect(page).toHaveURL(new RegExp(`episodeId=${third}`, "u"));
-  await expect.poll(async () => (await videoState(page)).paused).toBe(true);
-  await expect(asking.getByRole("button", { name: "Continue watching" })).toBeFocused();
-  await capture(page, "07-07-still-watching");
-  await asking.getByRole("button", { name: "I'm done" }).click();
-  await expect(page).toHaveURL(new RegExp(`/title/${titleId(SHOW)}`, "u"));
-});
-
-const controlsShown = (target: Page) =>
-  target.locator('[data-slot="player-controls"]').evaluate((element) => {
-    const { opacity } = getComputedStyle(element);
-
-    return opacity === "1";
-  });
-
-const IDLE_MS = 4_000;
-
 test("hovering the volume button opens a slider that sets the level live and stays in step with mute", async () => {
   await playFromStart(MOVIES.direct, "direct");
   await revealControls(page);
@@ -1748,301 +1378,6 @@ test("the volume slider closes when the pointer leaves right after mute swaps it
 
   await swapAndLeave(0);
   expect((await videoState(page)).muted).toBe(false);
-});
-
-test("the episode picker browses seasons and plays earlier and later episodes in the player", async () => {
-  const [first, second] = episodes;
-  const [later] = seasonTwo;
-
-  if (first === undefined || second === undefined || later === undefined) {
-    throw new Error("The show has no episodes");
-  }
-
-  await page.goto(moviesPath(`/watch/${titleId(SHOW)}?episodeId=${second}&start=0`));
-  await expectPlayingPast(page, 0.5);
-
-  const player = page.getByTestId("player");
-  const button = page.getByRole("button", { name: "Episodes", exact: true });
-  const picker = page.getByRole("dialog", { name: "Episodes" });
-  const current = picker.locator('[aria-current="true"]');
-
-  await revealControls(page);
-  await expect(page.getByRole("button", { name: "Next episode" })).toBeVisible();
-  await button.click();
-  await expect(picker).toBeVisible();
-
-  await expect(picker.getByRole("button", { name: "Season 1", exact: true })).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  );
-  await expect(picker.locator('[data-slot="episode-row"]')).toHaveText([
-    new RegExp(`^1\\s*${EPISODES[0]}`, "u"),
-    new RegExp(`^2\\s*${EPISODES[1]}`, "u"),
-    new RegExp(`^3\\s*${EPISODES[2]}`, "u"),
-  ]);
-  await expect(current).toContainText(EPISODES[1]);
-  await expect(current).toBeFocused();
-
-  await page.waitForTimeout(IDLE_MS);
-  expect(await controlsShown(page)).toBe(true);
-  await capture(page, "07-14-episode-picker");
-
-  const volume = (await videoState(page)).volume;
-
-  await page.keyboard.press("ArrowDown");
-  await expect(picker.getByRole("button", { name: new RegExp(EPISODES[2], "u") })).toBeFocused();
-  await page.keyboard.press("ArrowUp");
-  await page.keyboard.press("ArrowUp");
-  await expect(picker.getByRole("button", { name: new RegExp(EPISODES[0], "u") })).toBeFocused();
-  expect((await videoState(page)).volume).toBe(volume);
-
-  await page.keyboard.press("Escape");
-  await expect(picker).toBeHidden();
-  await expect(leaveDialog(page)).toBeHidden();
-  await expect(page).toHaveURL(new RegExp(`episodeId=${second}`, "u"));
-  expect((await videoState(page)).paused).toBe(false);
-
-  await revealControls(page);
-  await button.click();
-  await picker.getByRole("button", { name: "Season 2", exact: true }).click();
-  await expect(picker.locator('[data-slot="episode-row"]')).toHaveText([
-    new RegExp(`^1\\s*${SEASON_TWO[0]}`, "u"),
-  ]);
-  await capture(page, "07-15-episode-picker-season");
-  await picker.getByRole("button", { name: new RegExp(SEASON_TWO[0], "u") }).click();
-  await expect(page).toHaveURL(new RegExp(`episodeId=${later}`, "u"));
-  await expectPlayingPast(page, 0.5);
-
-  await player.press("f");
-  await expect
-    .poll(() => page.evaluate(() => document.fullscreenElement?.getAttribute("data-testid")))
-    .toBe("player");
-  await revealControls(page);
-  await button.click();
-  await expect(current).toContainText(SEASON_TWO[0]);
-  await expect
-    .poll(() =>
-      page.evaluate(
-        () =>
-          document.fullscreenElement?.contains(
-            document.querySelector('[data-slot="episode-list"]'),
-          ) ?? false,
-      ),
-    )
-    .toBe(true);
-
-  await page.keyboard.press("Escape");
-  await expect(picker).toBeHidden();
-  expect(await page.evaluate(() => document.fullscreenElement !== null)).toBe(true);
-  await revealControls(page);
-  await button.click();
-  await picker.getByRole("button", { name: "Season 1", exact: true }).click();
-  await picker.getByRole("button", { name: new RegExp(EPISODES[0], "u") }).click();
-  await expect(page).toHaveURL(new RegExp(`episodeId=${first}`, "u"));
-  await expectPlayingPast(page, 0.5);
-  await page.evaluate(() => document.exitFullscreen().catch(() => undefined));
-
-  await playFromStart(MOVIES.direct, "direct");
-  await revealControls(page);
-  await expect(page.getByRole("button", { name: "Mute", exact: true })).toBeVisible();
-  await expect(button).toHaveCount(0);
-});
-
-test("touch: a tap opens the volume slider before muting, and the picker plays an episode", async ({
-  browser,
-}) => {
-  if (stack === null) return;
-
-  const [first, second] = episodes;
-
-  if (first === undefined || second === undefined) throw new Error("The show has no episodes");
-
-  const touch = await signedInPage(browser, owner.person, {
-    ...devices["Galaxy Tab S9 landscape"],
-  });
-
-  const tablet = touch.context();
-
-  await touch.goto(moviesPath(`/watch/${titleId(SHOW)}?episodeId=${first}&start=0`));
-  await expectPlayingPast(touch, 0.5);
-  await revealControls(touch);
-
-  const slider = touch.getByRole("slider", { name: "Volume" });
-
-  await touch.getByRole("button", { name: "Mute", exact: true }).tap();
-  await expect(slider).toBeVisible();
-  expect((await videoState(touch)).muted).toBe(false);
-  await touch.getByRole("button", { name: "Mute", exact: true }).tap();
-  await expect.poll(async () => (await videoState(touch)).muted).toBe(true);
-  await touch.getByRole("button", { name: "Unmute", exact: true }).tap();
-  await expect.poll(async () => (await videoState(touch)).muted).toBe(false);
-
-  await expect(slider).toHaveCount(0, { timeout: 6_000 });
-
-  await touch.getByRole("button", { name: "Episodes", exact: true }).tap();
-  await expect(slider).toHaveCount(0);
-
-  const picker = touch.getByRole("dialog", { name: "Episodes" });
-
-  await picker.getByRole("button", { name: new RegExp(EPISODES[1], "u") }).tap();
-  await expect(touch).toHaveURL(new RegExp(`episodeId=${second}`, "u"));
-  await expectPlayingPast(touch, 0.5);
-  await tablet.close();
-
-  const handset = await signedInPage(browser, owner.person, { ...devices["iPhone 13 landscape"] });
-  const phone = handset.context();
-
-  await handset.goto(moviesPath(`/watch/${titleId(SHOW)}?episodeId=${second}&start=0`));
-  await expectPlayingPast(handset, 0.5);
-  await handset.getByTestId("player-video").tap();
-  await handset.getByRole("button", { name: "Episodes", exact: true }).tap();
-
-  const phonePicker = handset.getByRole("dialog", { name: "Episodes" });
-
-  await expect(phonePicker.locator('[aria-current="true"]')).toContainText(EPISODES[1]);
-  await expect(phonePicker).toHaveCSS("opacity", "1");
-
-  const pill = await handset.getByRole("button", { name: "Episodes", exact: true }).boundingBox();
-  const panel = await phonePicker.boundingBox();
-
-  if (pill === null || panel === null) throw new Error("The picker is not on screen");
-  expect(panel.y).toBeGreaterThanOrEqual(0);
-  expect(panel.y + panel.height).toBeLessThanOrEqual(pill.y);
-  await capture(handset, "07-16-ios-episode-picker");
-  await phonePicker.getByRole("button", { name: new RegExp(EPISODES[0], "u") }).tap();
-  await expect(handset).toHaveURL(new RegExp(`episodeId=${first}`, "u"));
-  await phone.close();
-});
-
-/** Lists HEVC in Media Source Extensions, as a browser does that names a decoder it cannot use. */
-const listHevc = (): void => {
-  const source = window.MediaSource;
-  const supported = source.isTypeSupported.bind(source);
-
-  source.isTypeSupported = (type) => type.includes("hvc1") || supported(type);
-};
-
-test("a stream that fails in HEVC gives way once to one without it, which plays, and HEVC stays off", async ({
-  browser,
-}) => {
-  if (stack === null) return;
-
-  const viewer = await signedInPage(browser, owner.person);
-  const asked = await askForHevcFirst(viewer);
-  const answered = () => asked.map((each) => each.answered?.codec);
-  const panel = viewer.getByRole("dialog", { name: TRACKS });
-
-  await viewer.context().addInitScript(listHevc);
-  await viewer.goto(moviesPath(`/watch/${titleId(MOVIES.remux)}?start=0`));
-  await expectPlayingPast(viewer, 1, 60_000);
-
-  // This Chromium has no HEVC decoder, so hls.js cannot buffer the HEVC transcode, and the player
-  // asks again without HEVC. It decodes AV1, but not power-efficiently, so H.264 comes next, here
-  // copied from the file; a browser that decodes AV1 efficiently would get AV1 before H.264.
-  expect(answered()).toStrictEqual(["hevc", "h264"]);
-  expect(asked[0]?.codecs).toContain("hevc");
-  expect(asked[1]?.codecs).not.toContain("hevc");
-  expect(asked.map((each) => each.answered?.mode)).toStrictEqual(["transcode-software", "remux"]);
-
-  // Playing on asks for nothing more: the fallback runs once.
-  await expectPlayingPast(viewer, 3);
-  expect(asked).toHaveLength(2);
-
-  // Another quality later in the playback asks without HEVC too.
-  await revealControls(viewer);
-  await viewer.getByRole("button", { name: TRACKS }).click();
-  await panel.getByRole("radio", { name: "480p" }).click();
-  await expect.poll(() => answered()[2]).toBe("h264");
-
-  expect(asked[2]?.codecs).not.toContain("hevc");
-  expect(asked).toHaveLength(3);
-  await viewer.context().close();
-});
-
-test("a seek while the player tries another way plays from where the seek went", async ({
-  browser,
-}) => {
-  if (stack === null) return;
-
-  const viewer = await signedInPage(browser, owner.person);
-  const late = Promise.withResolvers<void>();
-  const asked = await askForHevcFirst(viewer, late.promise);
-
-  await viewer.context().addInitScript(listHevc);
-  await viewer.goto(moviesPath(`/watch/${titleId(MOVIES.remux)}?start=0`));
-
-  // HEVC fails to buffer, and the player asks again without it; that answer waits.
-  await expect.poll(() => asked.length, { timeout: 60_000 }).toBe(2);
-  await expect(viewer.getByText("Trying another way to play")).toBeVisible();
-
-  const from = asked[1]?.startSeconds ?? 0;
-
-  await viewer.keyboard.press("l");
-  await expect(viewer.getByText(`Resuming at ${formatTimecode(from + 10)}`)).toBeVisible();
-  late.resolve();
-
-  // The answer for where the player was goes unused: it asks from 10 s on and plays there.
-  await expect.poll(() => asked.length).toBe(3);
-  expect(asked[2]?.startSeconds ?? Number.NaN).toBeCloseTo(from + 10, 0);
-  expect(asked[2]?.codecs).not.toContain("hevc");
-  await expectPlayingPast(viewer, from + 10);
-  expect((await videoState(viewer)).currentTime).toBeLessThan(from + 20);
-  await viewer.context().close();
-});
-
-test("another title started while the player tries another way plays, and the late answer is stopped unused", async ({
-  browser,
-}) => {
-  if (stack === null) return;
-
-  const viewer = await signedInPage(browser, owner.person);
-  const late = Promise.withResolvers<void>();
-  const asked = await askForHevcFirst(viewer, late.promise);
-  const requested: Array<{ readonly url: string; readonly body: string | null }> = [];
-
-  viewer.on("request", (request) =>
-    requested.push({ url: request.url(), body: request.postData() }),
-  );
-  await viewer.context().addInitScript(listHevc);
-  await viewer.goto(moviesPath(`/watch/${titleId(MOVIES.remux)}?start=0`));
-  await expect.poll(() => asked.length, { timeout: 60_000 }).toBe(2);
-  await expect(viewer.getByText("Trying another way to play")).toBeVisible();
-
-  // Leave and start another title in the same page while that answer waits.
-  await viewer.getByText("Back to details", { exact: true }).click();
-  await expect(viewer).toHaveURL(new RegExp(`/title/${titleId(MOVIES.remux)}$`, "u"));
-  await viewer
-    .getByRole("navigation", { name: "Sections" })
-    .getByRole("link", { name: "Movies" })
-    .click();
-  await viewer.getByRole("link", { name: MOVIES.direct }).first().click();
-  await expect(viewer).toHaveURL(new RegExp(`/title/${titleId(MOVIES.direct)}`, "u"));
-  await viewer.getByRole("link", { name: "Play", exact: true }).click();
-  await expect(viewer).toHaveURL(new RegExp(`/watch/${titleId(MOVIES.direct)}`, "u"));
-  await expect.poll(() => asked[2]?.answered?.mode).toBe("direct");
-  await expectPlayingPast(viewer, 0.5);
-
-  late.resolve();
-  await expect.poll(() => asked[1]?.answered?.streamId).toBeDefined();
-
-  const stale = asked[1]?.answered?.streamId ?? "";
-
-  // The new title plays on; the old player stops the stream it was answered and never loads it.
-  await expect
-    .poll(() =>
-      requested.some(
-        ({ url, body }) => url.endsWith(MEDIA_ROUTES.stop) && (body ?? "").includes(stale),
-      ),
-    )
-    .toBe(true);
-
-  const before = await videoState(viewer);
-
-  await expectPlayingPast(viewer, before.currentTime + 1);
-  await expect(viewer).toHaveURL(new RegExp(`/watch/${titleId(MOVIES.direct)}`, "u"));
-  expect(requested.some(({ url }) => url.includes(`/media/hls/${stale}/`))).toBe(false);
-  expect(asked).toHaveLength(3);
-  await viewer.context().close();
 });
 
 test("a file gone from disk says so instead of playing", async () => {
