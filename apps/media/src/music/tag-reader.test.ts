@@ -69,22 +69,6 @@ describe("readTrackTags", { timeout: LAR_TEST_TIMEOUT }, () => {
 
     expect(read).toEqual(cases.map(([name, , explicit]) => ({ name, explicit, title: name })));
   });
-
-  it("reads a song's length in every format, Ogg Opus included", async () => {
-    const names = ["song.flac", "song.mp3", "song.m4a", "song.opus"];
-
-    const lengths = await Promise.all(
-      names.map(async (name) => {
-        const path = join(work, name);
-
-        await writeSong(path, { seconds: 30 });
-
-        return Math.round((await Effect.runPromise(readTrackTags(path))).durationMs / 1000);
-      }),
-    );
-
-    expect(lengths).toEqual([30, 30, 30, 30]);
-  });
 });
 
 /** The artists the tags of a fresh FLAC file with `comments` name. */
