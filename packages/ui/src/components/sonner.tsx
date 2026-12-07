@@ -11,8 +11,8 @@ import {
 import { Toaster as Sonner, type ToasterProps } from "sonner";
 
 /**
- * Toasts at the bottom center on the player's frosted glass, dark in both themes, with a red pill
- * action ("Reload") and a close button last for a toast that stays until dismissed.
+ * Toasts at the bottom center on the player's frosted glass, dark in both themes, with an accent
+ * pill action ("Reload") and a close button last for a toast that stays until dismissed.
  *
  * The toaster keeps Sonner's default light theme: its dark theme paints the close button and the
  * description over these classes.
@@ -32,7 +32,7 @@ const Toaster = ({ ...props }: ToasterProps) => (
       unstyled: true,
       classNames: {
         toast:
-          "on-media flex w-90 items-center gap-2.5 rounded-card bg-dark-surface-raised/80 py-2.5 pr-3 pl-3.5 font-sans text-body/5 font-medium tracking-tight shadow-glass backdrop-blur-xl backdrop-saturate-180 data-[front=false]:data-[expanded=false]:*:opacity-0",
+          "on-media flex w-90 max-w-vw-inset items-center gap-2.5 rounded-card bg-dark-surface-raised/80 py-2.5 pr-3 pl-3.5 font-sans text-body/5 font-medium tracking-tight shadow-toast backdrop-blur-xl backdrop-saturate-180 data-[front=false]:data-[expanded=false]:*:opacity-0",
         icon: "relative flex size-4 shrink-0 items-center",
         content: "flex min-w-0 grow flex-col gap-0.5",
         description: "text-label/label font-regular text-text-muted",

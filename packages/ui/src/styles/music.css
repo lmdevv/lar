@@ -6,6 +6,7 @@
 @source "../components/guest-unavailable.tsx";
 @source "../components/keys.tsx";
 @source "../components/release-line.tsx";
+@source "../components/sonner.tsx";
 
 @custom-variant dark (&:is(.dark *));
 
@@ -22,6 +23,7 @@
   --color-accent: #fa2d48;
   --color-on-accent: #ffffff;
   --color-success: #30a46c;
+  --color-warning: #b76e00;
   --color-danger: #e5484d;
   --color-art: #7a5c4e;
   --color-dark-bg: #121212;
@@ -34,6 +36,7 @@
   --color-dark-accent: #1ed760;
   --color-dark-on-accent: #000000;
   --color-dark-success: #3dd68c;
+  --color-dark-warning: #f5a623;
   --color-dark-danger: #ff6369;
   --color-dark-art: #3a2a24;
   --color-dark-canvas: #000000;
@@ -159,6 +162,7 @@
   --color-accent: var(--color-dark-accent);
   --color-on-accent: var(--color-dark-on-accent);
   --color-success: var(--color-dark-success);
+  --color-warning: var(--color-dark-warning);
   --color-danger: var(--color-dark-danger);
   --color-art: var(--color-dark-art);
   --color-shadow: var(--color-dark-shadow);
@@ -168,6 +172,12 @@
 
 @theme inline {
   --color-page: var(--color-bg);
+  --color-accent-pressed: color-mix(in oklab, var(--color-accent) 90%, transparent);
+  --text-body: var(--text-base);
+  --text-label: var(--text-sm);
+  --leading-label: var(--leading-xs);
+  --radius-card: var(--radius-lg);
+  --radius-pill: var(--radius-full);
   --text-title: var(--text-xl);
   --leading-title: var(--leading-xl);
   --color-background: var(--color-bg);
@@ -189,6 +199,16 @@
 
 :root {
   --radius: var(--radius-lg);
+}
+
+@utility on-media {
+  --color-text: var(--color-dark-text);
+  --color-text-muted: var(--color-dark-text-muted);
+  --color-border: var(--color-dark-border);
+  --color-success: var(--color-dark-success);
+  --color-warning: var(--color-dark-warning);
+  --color-danger: var(--color-dark-danger);
+  color: var(--color-text);
 }
 
 @utility keycaps {
