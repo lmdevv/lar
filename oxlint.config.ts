@@ -227,6 +227,47 @@ export default defineConfig({
       rules: { "media/no-duplicate-shared-ui": "off" },
     },
     {
+      files: ["apps/mobile/*/src/**"],
+      rules: {
+        "media/no-duplicate-mobile-core": "error",
+        "no-restricted-imports": [
+          "error",
+          {
+            paths: [
+              {
+                name: "@lar-media/mobile-core/scanned-code",
+                importNames: ["readScannedCode"],
+                message:
+                  "Use useQrScanner from @lar-media/mobile-core/scan-action so QR parsing, deduplication, and scan actions stay shared.",
+              },
+              {
+                name: "@lar-media/mobile-core/use-accounts",
+                importNames: ["useMakeSignInInvite"],
+                message:
+                  "Use useSignInQrInvite from @lar-media/mobile-core/sign-in-react instead of wiring sign-in QR invites app-locally.",
+              },
+            ],
+          },
+        ],
+      },
+    },
+    {
+      // App-specific mobile adapters wrapping a same-named module in @lar-media/mobile-core.
+      files: [
+        "apps/mobile/movies/src/lib/app-events.ts",
+        "apps/mobile/movies/src/lib/keychains.ts",
+        "apps/mobile/movies/src/session/download-settings.ts",
+        "apps/mobile/movies/src/session/sign-in.tsx",
+        "apps/mobile/music/src/components/browse/handoff.tsx",
+        "apps/mobile/music/src/components/settings/failure.tsx",
+        "apps/mobile/music/src/lib/app-events.ts",
+        "apps/mobile/music/src/lib/handoff.ts",
+        "apps/mobile/music/src/lib/keychains.ts",
+        "apps/mobile/music/src/session/sign-in.tsx",
+      ],
+      rules: { "media/no-duplicate-mobile-core": "off" },
+    },
+    {
       // The YouTube trailer player needs allow-scripts and allow-same-origin to play. The rule
       // rejects that pair, which only lets a frame of this site's own origin lift its sandbox,
       // and the trailer frame is cross-origin (youtube-nocookie.com).

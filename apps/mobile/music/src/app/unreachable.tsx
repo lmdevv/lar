@@ -1,10 +1,10 @@
+import { displayHost } from "@lar-media/mobile-core/server";
 import { CircleAlert, Wifi } from "lucide-react-native";
 import { useEffect, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Page } from "@/components/ui/page";
-import { displayHost } from "@/lib/server";
 import type { Unreadable } from "@/lib/session-phase";
 import { useConnection, useConnectionControls } from "@/session/connection";
 import { useSessionPhase } from "@/session/session-phase";

@@ -1,3 +1,4 @@
+import { codeLetters, shownCode } from "@lar-media/mobile-core/device-code";
 import { USER_CODE_LENGTH, formatUserCode } from "@lar-media/mobile-core/scanned-code";
 import { router, useLocalSearchParams } from "expo-router";
 import { MonitorSmartphone, ScanQrCode } from "lucide-react-native";
@@ -9,7 +10,6 @@ import { NavGlyph } from "@/components/settings/nav-glyph";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Page } from "@/components/ui/page";
-import { codeLetters, shownCode } from "@/lib/device-code";
 
 const TITLE = "Approve a device";
 

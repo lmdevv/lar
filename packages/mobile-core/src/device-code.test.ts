@@ -1,4 +1,3 @@
-import { USER_CODE_LENGTH, readScannedCode } from "@lar-media/mobile-core/scanned-code";
 import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
@@ -11,6 +10,7 @@ import {
   shownCode,
   spokenCode,
 } from "./device-code";
+import { USER_CODE_LENGTH, readScannedCode } from "./scanned-code";
 
 describe("device code", () => {
   it("splits the code into its groups of boxes", () => {
@@ -29,14 +29,14 @@ describe("device code", () => {
   });
 
   it("links to the approval page, which a scanner reads back as the code on its server", () => {
-    const link = approvalLink("https://music.home", "BCDF-GHJK");
+    const link = approvalLink("https://cinema.home", "BCDF-GHJK");
 
-    expect(link).toBe("https://music.home/device?code=BCDF-GHJK");
-    expect(approvalAddress(link)).toBe("music.home/device");
+    expect(link).toBe("https://cinema.home/device?code=BCDF-GHJK");
+    expect(approvalAddress(link)).toBe("cinema.home/device");
     expect(readScannedCode(link, () => null)).toEqual({
       kind: "device",
       userCode: "BCDF-GHJK",
-      server: "https://music.home",
+      server: "https://cinema.home",
     });
   });
 

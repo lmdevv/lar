@@ -1,4 +1,6 @@
+import { expiresInLine } from "@lar-media/mobile-core/device-code";
 import { isFailure } from "@lar-media/mobile-core/failure";
+import { displayHost } from "@lar-media/mobile-core/server";
 import { usePlatform } from "@lar-media/sdk/react";
 import { useLocalSearchParams } from "expo-router";
 import { Users } from "lucide-react-native";
@@ -19,11 +21,9 @@ import { Notice } from "@/components/ui/notice";
 import { Page } from "@/components/ui/page";
 import { Text } from "@/components/ui/text";
 import { accountFailureLine, passwordProblem } from "@/lib/account-form";
-import { expiresInLine } from "@/lib/device-code";
 import { linkState } from "@/lib/link-state";
 import type { Answer } from "@/lib/models";
 import { useReadSettled } from "@/lib/platform";
-import { displayHost } from "@/lib/server";
 import { useConnection } from "@/session/connection";
 import { useSignIn } from "@/session/sign-in";
 

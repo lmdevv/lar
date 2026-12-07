@@ -1,13 +1,10 @@
-import { Expired, InvalidArgs, NotFound } from "@lar-media/contracts/errors";
 import { waitFor } from "@lar-media/mobile-core/link-wait";
 import type { LinkWait } from "@lar-media/mobile-core/link-wait";
-import { TransportError } from "@lar-media/sdk/effect";
-import type { QueryState } from "@lar-media/sdk/react";
 import { Brand } from "effect";
 import { describe, expect, it } from "vitest";
 
-import { inviteStep, signedInChoice } from "./invite-step";
-import type { InviteOffer, InviteProgress, InviteStep } from "./invite-step";
+import { inviteStep } from "./invite-step";
+import type { InviteProgress, InviteStep } from "./invite-step";
 import type { Me } from "./me";
 import type { SettledPhase } from "./session-phase";
 
@@ -160,69 +157,5 @@ describe("a pending invite", () => {
     expect(stepsThrough([on(null), on(SIGNED_IN)])).toEqual(["a:wait", "a:signedIn"]);
     expect(stepsThrough([on(null), on(SIGNED_OUT)])).toEqual(["a:wait", "a:join"]);
     expect(stepsThrough([on(null), WAITED_OUT])).toEqual(["a:wait", "a:tell"]);
-  });
-});
-
-const answered = (offer: InviteOffer, saved?: true): QueryState<InviteOffer> =>
-  saved === undefined
-    ? { status: "success", data: offer }
-    : { status: "success", data: offer, saved };
-
-const refused = (error: Extract<QueryState<InviteOffer>, { status: "error" }>["error"]) =>
-  ({ status: "error", error, retry: () => undefined }) satisfies QueryState<InviteOffer>;
-
-const SIGN_IN_ALICE: InviteOffer = {
-  kind: "signIn",
-  username: "Alice",
-  invitedBy: "ada",
-  expiresAt: 900_000,
-};
-
-const JOIN: InviteOffer = { kind: "join", role: "member", invitedBy: "ada", expiresAt: 900_000 };
-
-describe("what a signed-in person is asked about an invite", () => {
-  it("offers to switch to the person a sign-in invite names", () => {
-    expect(signedInChoice("ada", answered(SIGN_IN_ALICE))).toEqual({
-      kind: "switch",
-      to: "Alice",
-    });
-  });
-
-  it("offers to switch to someone new for a join invite", () => {
-    expect(signedInChoice("ada", answered(JOIN))).toEqual({ kind: "switch", to: null });
-  });
-
-  it("says the person is already signed in, whatever the username's case", () => {
-    expect(signedInChoice("alice", answered(SIGN_IN_ALICE))).toEqual({ kind: "same" });
-  });
-
-  it("waits for the server's answer rather than a saved one", () => {
-    expect(signedInChoice("ada", { status: "loading" })).toEqual({ kind: "wait" });
-    expect(signedInChoice("ada", answered(SIGN_IN_ALICE, true))).toEqual({ kind: "wait" });
-  });
-
-  it("tells an invite that ran out or was used from a code that never was one", () => {
-    expect(signedInChoice("ada", refused(new Expired({ message: "gone" })))).toEqual({
-      kind: "ended",
-      expired: true,
-    });
-    expect(signedInChoice("ada", refused(new NotFound({ message: "none" })))).toEqual({
-      kind: "ended",
-      expired: false,
-    });
-    expect(signedInChoice("ada", refused(new InvalidArgs({ message: "bad" })))).toEqual({
-      kind: "ended",
-      expired: false,
-    });
-  });
-
-  it("passes on any other failure", () => {
-    const cause = new TransportError({
-      operation: "core.accounts.invites.lookup",
-      message: "offline",
-      cause: null,
-    });
-
-    expect(signedInChoice("ada", refused(cause))).toEqual({ kind: "failed", cause });
   });
 });
