@@ -24,8 +24,9 @@ class TagReadError extends Schema.TaggedError<TagReadError, { readonly brand: un
  * whose row an older reader wrote again whatever its size and modification time, as it does a
  * file whose lyrics an older lyrics reader read (`LYRICS_READER_VERSION`). Version 1 reads
  * separate artist values, which the core credits one by one (ADR 0024, "Artist credits").
+ * Version 3 reads the tags of FLAC in Ogg.
  */
-export const TAGS_READER_VERSION = 2;
+export const TAGS_READER_VERSION = 3;
 
 /** What one file says about itself. Absent tags are `undefined`. */
 interface TrackTags {

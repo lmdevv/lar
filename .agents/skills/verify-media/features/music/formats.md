@@ -50,9 +50,6 @@ Preconditions:
 
 ## Gotchas
 
-- `FLAC in Ogg (.ogg)` has no tags as Lar reads it: music-metadata reads only the first Ogg page of
-  a FLAC stream, and the tags sit on a later one. Its title is its file name, `08 flac`, and the
-  check finds it by that name.
 - `formats-probe` writes with the host's ffmpeg, which needs libmp3lame, libvorbis, libopus, and the
   WMA encoder. The dev shell's has them.
 - The music web app's gapless player asks for `fmp4-flac` or `fmp4-aac` for every song in
