@@ -268,6 +268,10 @@ export default defineConfig({
       rules: { "media/no-duplicate-mobile-core": "off" },
     },
     {
+      files: ["apps/web/account/src/session/*.test.*", "packages/platform/test/**"],
+      rules: { "media/no-flaky-test-waits": "error" },
+    },
+    {
       // The YouTube trailer player needs allow-scripts and allow-same-origin to play. The rule
       // rejects that pair, which only lets a frame of this site's own origin lift its sandbox,
       // and the trailer frame is cross-origin (youtube-nocookie.com).

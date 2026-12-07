@@ -4,12 +4,12 @@ import { describe, expect, it } from "vitest";
 
 import { roleScopes } from "../../../commands/scopes";
 import { api, internal } from "../../../convex/_generated/api";
+import { inOrder } from "../../../convex/core/lib/inOrder";
 import { runFunction } from "../../admin";
 import { createPerson, ensureOwner, refusal, signIn, signInAs, unique } from "../../sign-in";
 import type { Person, SignedIn } from "../../sign-in";
 import { coreStackFromEnvFile } from "../../stack-env";
 import type { CoreStack } from "../../stack-env";
-import { inSequence } from "../jobs/driver";
 
 const stack = coreStackFromEnvFile();
 
@@ -152,7 +152,7 @@ describe.skipIf(stack === undefined)("the owner", { timeout: 120_000 }, () => {
 
     const keyed = await signIn(stack, "apiKey", { key });
 
-    const wrong = await inSequence(
+    const wrong = await inOrder(
       Array.from({ length: 10 }, (_try, index) => index),
       async () =>
         refusal(
