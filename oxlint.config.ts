@@ -202,6 +202,10 @@ export default defineConfig({
       },
     },
     {
+      files: ["apps/web/**"],
+      rules: { "media/no-preload-current-session": "error" },
+    },
+    {
       // The YouTube trailer player needs allow-scripts and allow-same-origin to play. The rule
       // rejects that pair, which only lets a frame of this site's own origin lift its sandbox,
       // and the trailer frame is cross-origin (youtube-nocookie.com).
