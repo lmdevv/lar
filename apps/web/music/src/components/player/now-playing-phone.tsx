@@ -60,7 +60,7 @@ export function PhoneNowPlaying({ track, lyrics, view, onView }: PhoneNowPlaying
     >
       <DialogClose
         aria-label="Close Now Playing"
-        className="flex justify-center pt-1.5 pb-4.5 outline-none"
+        className="flex justify-center rounded-sm pt-1.5 pb-4.5 outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
       >
         <span className="h-1.25 w-9 rounded-2xs bg-text/35" />
       </DialogClose>
@@ -257,7 +257,7 @@ function PlayOnButton({
     <button
       type="button"
       onClick={openPlayOn}
-      className="flex flex-col items-center gap-0.75 text-text/75 outline-none"
+      className="flex flex-col items-center gap-0.75 rounded-sm text-text/75 outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
       aria-label={`Play on another device. Now: ${deviceName}`}
     >
       <AirPlayGlyph />

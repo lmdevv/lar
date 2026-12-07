@@ -56,7 +56,7 @@ function UserMappingRow({
 
             if (next !== undefined) onChoose(next.value);
           }}
-          className="h-9 w-full cursor-pointer appearance-none rounded-control border border-hairline bg-surface pr-8 pl-3 font-sans text-label/label text-text outline-none disabled:cursor-not-allowed disabled:opacity-(--opacity-disabled)"
+          className="h-9 w-full cursor-pointer appearance-none rounded-control border border-hairline bg-surface pr-8 pl-3 font-sans text-label/label text-text disabled:cursor-not-allowed disabled:opacity-(--opacity-disabled)"
         >
           {row.options.map((option) => (
             <option key={option.value} value={option.value}>
