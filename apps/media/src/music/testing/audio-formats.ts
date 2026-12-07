@@ -23,11 +23,6 @@ export interface AudioFormat {
   readonly lossless: boolean;
   /** Whether browsers play the stored file as it is (`isBrowserPlayable`). */
   readonly browser: boolean;
-  /**
-   * Whether the tag reader reads the tags ffmpeg wrote. music-metadata 12.1.0 reads only the first
-   * Ogg page of FLAC in Ogg, and the Vorbis comment sits on a later page.
-   */
-  readonly readsTags: boolean;
 }
 
 /**
@@ -42,7 +37,6 @@ export const AUDIO_FORMATS: ReadonlyArray<AudioFormat> = [
     codec: "flac",
     lossless: true,
     browser: true,
-    readsTags: true,
   },
   {
     file: "song.mp3",
@@ -51,7 +45,6 @@ export const AUDIO_FORMATS: ReadonlyArray<AudioFormat> = [
     codec: "mp3",
     lossless: false,
     browser: true,
-    readsTags: true,
   },
   {
     file: "aac.m4a",
@@ -60,7 +53,6 @@ export const AUDIO_FORMATS: ReadonlyArray<AudioFormat> = [
     codec: "aac",
     lossless: false,
     browser: true,
-    readsTags: true,
   },
   {
     file: "alac.m4a",
@@ -69,7 +61,6 @@ export const AUDIO_FORMATS: ReadonlyArray<AudioFormat> = [
     codec: "alac",
     lossless: true,
     browser: false,
-    readsTags: true,
   },
   {
     file: "song.aac",
@@ -78,7 +69,6 @@ export const AUDIO_FORMATS: ReadonlyArray<AudioFormat> = [
     codec: "aac",
     lossless: false,
     browser: true,
-    readsTags: true,
   },
   {
     file: "song.alac",
@@ -87,7 +77,6 @@ export const AUDIO_FORMATS: ReadonlyArray<AudioFormat> = [
     codec: "alac",
     lossless: true,
     browser: false,
-    readsTags: true,
   },
   {
     file: "vorbis.ogg",
@@ -96,7 +85,6 @@ export const AUDIO_FORMATS: ReadonlyArray<AudioFormat> = [
     codec: "vorbis",
     lossless: false,
     browser: true,
-    readsTags: true,
   },
   {
     file: "flac.ogg",
@@ -105,7 +93,6 @@ export const AUDIO_FORMATS: ReadonlyArray<AudioFormat> = [
     codec: "flac",
     lossless: true,
     browser: true,
-    readsTags: false,
   },
   {
     file: "opus.ogg",
@@ -114,7 +101,6 @@ export const AUDIO_FORMATS: ReadonlyArray<AudioFormat> = [
     codec: "opus",
     lossless: false,
     browser: true,
-    readsTags: true,
   },
   {
     file: "song.opus",
@@ -123,7 +109,6 @@ export const AUDIO_FORMATS: ReadonlyArray<AudioFormat> = [
     codec: "opus",
     lossless: false,
     browser: true,
-    readsTags: true,
   },
   {
     file: "vorbis.oga",
@@ -132,7 +117,6 @@ export const AUDIO_FORMATS: ReadonlyArray<AudioFormat> = [
     codec: "vorbis",
     lossless: false,
     browser: true,
-    readsTags: true,
   },
   {
     file: "s16.wav",
@@ -141,7 +125,6 @@ export const AUDIO_FORMATS: ReadonlyArray<AudioFormat> = [
     codec: "pcm",
     lossless: true,
     browser: true,
-    readsTags: true,
   },
   {
     file: "s24.wav",
@@ -150,7 +133,6 @@ export const AUDIO_FORMATS: ReadonlyArray<AudioFormat> = [
     codec: "pcm",
     lossless: true,
     browser: true,
-    readsTags: true,
   },
   {
     file: "song.aiff",
@@ -159,7 +141,6 @@ export const AUDIO_FORMATS: ReadonlyArray<AudioFormat> = [
     codec: "pcm",
     lossless: true,
     browser: false,
-    readsTags: true,
   },
   {
     file: "song.aif",
@@ -168,7 +149,6 @@ export const AUDIO_FORMATS: ReadonlyArray<AudioFormat> = [
     codec: "pcm",
     lossless: true,
     browser: false,
-    readsTags: true,
   },
   {
     file: "song.wma",
@@ -177,7 +157,6 @@ export const AUDIO_FORMATS: ReadonlyArray<AudioFormat> = [
     codec: "wma",
     lossless: false,
     browser: false,
-    readsTags: true,
   },
 ];
 
@@ -202,13 +181,6 @@ export const FORMATS_ALBUM: ReadonlyArray<FormatSong> = AUDIO_FORMATS.map((forma
   album: "Formats",
   track: index + 1,
 }));
-
-/**
- * The title a scan gives `song`: its title tag, or its file name without the extension when the
- * tag reader reads no tags from its format.
- */
-export const scannedTitle = (song: FormatSong): string =>
-  song.format.readsTags ? song.title : song.name.slice(0, song.name.lastIndexOf("."));
 
 /**
  * Writes `song` to `folder/<name>`: `seconds` of a sine tone in its format, with its title,

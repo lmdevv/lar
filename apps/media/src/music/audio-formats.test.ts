@@ -79,10 +79,10 @@ describe("audio formats", { timeout: LAR_TEST_TIMEOUT }, () => {
       codec: format.codec,
       lossless: format.lossless,
       seconds: SECONDS,
-      title: format.readsTags ? song.title : undefined,
-      artist: format.readsTags ? song.artist : undefined,
-      album: format.readsTags ? song.album : undefined,
-      track: format.readsTags ? song.track : undefined,
+      title: song.title,
+      artist: song.artist,
+      album: song.album,
+      track: song.track,
       browser: format.browser,
     });
     expect(tags.sampleRate).toBeGreaterThan(0);

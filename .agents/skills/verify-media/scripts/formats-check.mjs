@@ -13,7 +13,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 
-import { FORMATS_ALBUM, scannedTitle } from "../../../../apps/media/src/music/testing/audio-formats.ts";
+import { FORMATS_ALBUM } from "../../../../apps/media/src/music/testing/audio-formats.ts";
 
 const { values: flags } = parseArgs({
   strict: true,
@@ -97,7 +97,7 @@ const play = (row, title, trackId) => {
 
 const check = (song) => {
   const { format } = song;
-  const title = scannedTitle(song);
+  const { title } = song;
   const row = { file: song.name, codec: "", durationMs: "", played: "", nowPlaying: "", stream: "", problems: [] };
   try {
     const found = JSON.parse(helper("music library search", "cli", "--", "music", "library", "search", title)).tracks.find(
@@ -123,9 +123,9 @@ const check = (song) => {
   return row;
 };
 
-const verdict = (row, song) => {
+const verdict = (row) => {
   if (row.problems.length > 0) return `FAIL: ${row.problems.join("; ")}`;
-  return song.format.readsTags ? "ok" : "ok (no tags read; titled by file name)";
+  return "ok";
 };
 
 mkdirSync(flags.out, { recursive: true });
@@ -137,7 +137,7 @@ try {
   for (const song of FORMATS_ALBUM) {
     const row = check(song);
     if (row.problems.length > 0) failed += 1;
-    const line = [row.file, row.codec, row.durationMs, row.played, row.nowPlaying, row.stream, verdict(row, song)].join("\t");
+    const line = [row.file, row.codec, row.durationMs, row.played, row.nowPlaying, row.stream, verdict(row)].join("\t");
     lines.push(line);
     console.log(line);
   }
