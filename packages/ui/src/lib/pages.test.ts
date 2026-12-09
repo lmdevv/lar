@@ -1,7 +1,7 @@
 import type { QueryState } from "@lar-media/sdk/react";
 import { describe, expect, it } from "vitest";
 
-import { combinePages, pagedStore } from "./pages";
+import { combinePages, pagedStore, retryOf } from "./pages";
 import type { PageSpan } from "./pages";
 import type { PageOf, Watch } from "./pages";
 
@@ -330,5 +330,29 @@ describe("pagedStore", () => {
     stop();
 
     expect(lower.listening() + rest.listening()).toBe(0);
+  });
+});
+
+const retry = () => undefined;
+
+const failure = { message: "Offline", error: "offline", retry } as const;
+
+describe("retryOf", () => {
+  it("loads the list again after its first page failed", () => {
+    expect(retryOf({ status: "failed", ...failure })).toBe(retry);
+  });
+
+  it("loads the pages after the loaded rows when a later page failed", () => {
+    expect(retryOf({ status: "ready", rows: ["a"], next: { kind: "failed", ...failure } })).toBe(
+      retry,
+    );
+  });
+
+  it("offers nothing while the list loads, has more, or is whole", () => {
+    expect(retryOf({ status: "loading" })).toBeNull();
+    expect(
+      retryOf({ status: "ready", rows: ["a"], next: { kind: "more", load: retry } }),
+    ).toBeNull();
+    expect(retryOf({ status: "ready", rows: ["a"], next: { kind: "done" } })).toBeNull();
   });
 });

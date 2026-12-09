@@ -5,8 +5,7 @@ import { usePlatform } from "@lar-media/sdk/react";
 import { Button } from "@lar-media/ui/components/button";
 import { EpisodeRow } from "@lar-media/ui/components/media-card";
 import { ProgressBar } from "@lar-media/ui/components/progress-bar";
-import { useAllPages } from "@lar-media/ui/lib/pages";
-import type { Paged } from "@lar-media/ui/lib/pages";
+import { retryOf, useAllPages } from "@lar-media/ui/lib/pages";
 import { cn } from "@lar-media/ui/lib/utils";
 import { Link } from "@tanstack/react-router";
 import { ChevronDownIcon } from "lucide-react";
@@ -54,15 +53,6 @@ const episodeCredits = (episode: EpisodeFacts): string | undefined => {
   );
 
   return lines.length === 0 ? undefined : lines.join(" · ");
-};
-
-/** Loads a season again after it failed, or the pages after the rows it loaded; null otherwise. */
-export const retryOf = (episodes: Paged<unknown, unknown>): (() => void) | null => {
-  if (episodes.status === "failed") return episodes.retry;
-
-  return episodes.status === "ready" && episodes.next.kind === "failed"
-    ? episodes.next.retry
-    : null;
 };
 
 /** Says the season's episodes, or some of them, didn't load, and offers to try again. */
