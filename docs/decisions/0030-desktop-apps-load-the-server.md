@@ -1,6 +1,6 @@
 # 0030. The desktop apps load the web clients from the owner's server
 
-- Status: Accepted, 2026-12-08.
+- Status: Accepted, 2026-12-08. Amended 2026-12-09: each release attaches the installers.
 - Decisions: the owner's, 2026-12-08, which have no D-numbers.
 
 ## Context
@@ -45,6 +45,9 @@ their updates. On 2026-12-08 the owner decided:
   and the clients skip the Cast SDK, which casts only from Chrome.
 - **Packages are unsigned for now.** macOS builds are signed ad hoc and not notarized, so the first
   launch needs the Gatekeeper step in `apps/desktop/README.md`. Windows installers are unsigned.
+- **Each release attaches the installers** (amended 2026-12-09, the owner's decision).
+  `release.yml` packs both apps on all three systems as CI does and puts them on the tag's
+  GitHub Release beside the CLI binaries. A failed pack stops npm and the Release.
 
 ### Rejected
 

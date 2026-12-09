@@ -3,6 +3,9 @@ name: Release
 on:
   push:
     tags: ["v*"]
+  # A dry run: builds and checks the binaries and the desktop installers as this run's artifacts,
+  # and publishes nothing.
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -14,15 +17,25 @@ jobs:
   version:
     name: tag matches the package version
     runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.check.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: scripts/check-version.sh "$GITHUB_REF_NAME"
+      - id: check
+        run: |
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            version="$(scripts/check-version.sh "$GITHUB_REF_NAME")"
+          else
+            version="$(scripts/check-version.sh)"
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
 
   image:
     name: the tag's image is published
     needs: version
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 120
     permissions:
@@ -57,9 +70,10 @@ jobs:
 
   npm:
     name: publish @lmdevv/lar to npm
-    # A published version can never be replaced, so it waits until every binary builds and runs
-    # and the image is out.
-    needs: [binaries, image]
+    # A published version can never be replaced, so it waits until every binary builds and runs,
+    # every desktop installer packs, and the image is out.
+    needs: [binaries, desktop, image]
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     # npm trusted publishing: the registry trusts this workflow's OIDC token, so no npm token is
     # stored, and the package gets a provenance attestation. No dependency cache and no install
@@ -109,6 +123,7 @@ jobs:
     runs-on: ${{ matrix.runner }}
     env:
       BINARY: apps/cli/dist/sea/lar-${{ matrix.target }}
+      VERSION: ${{ needs.version.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -120,9 +135,9 @@ jobs:
           package-manager-cache: false
       - run: pnpm install --frozen-lockfile --filter @lmdevv/lar...
       - run: pnpm --filter @lmdevv/lar build:sea
-      - name: The binary runs and reports the tag's version
+      - name: The binary runs and reports the release version
         run: |
-          [ "v$("$BINARY" --version)" = "$GITHUB_REF_NAME" ]
+          [ "$("$BINARY" --version)" = "$VERSION" ]
           "$BINARY" --help | grep -q "Usage: lar"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -136,9 +151,61 @@ jobs:
           path: apps/cli/dist/sea/THIRD_PARTY_LICENSES.md
           if-no-files-found: error
 
+  # Lar Movies and Lar Music, packed as CI's desktop job packs them: a dmg and a zip for Apple
+  # silicon, signed ad hoc, an x64 Windows installer, and an x64 deb.
+  desktop:
+    name: desktop apps (${{ matrix.os }})
+    needs: version
+    strategy:
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            installers: linux-amd64.deb
+          - os: macos-15
+            installers: mac-arm64.dmg mac-arm64.zip
+          - os: windows-2025
+            installers: win-x64.exe
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          package-manager-cache: false
+      - run: pnpm install --frozen-lockfile --filter=@lar-media/desktop...
+      - run: pnpm --filter @lar-media/desktop build
+      - run: pnpm --filter @lar-media/desktop package movies
+      - run: pnpm --filter @lar-media/desktop package music
+      # One flat folder for the Release, which fails here when an installer is missing or names
+      # another version.
+      - name: Each app's installers, named for the release version
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+          INSTALLERS: ${{ matrix.installers }}
+        run: |
+          mkdir installers
+          for app in movies music; do
+            for installer in $INSTALLERS; do
+              cp "apps/desktop/release/$app/lar-$app-$VERSION-$installer" installers/
+            done
+          done
+          ls -l installers
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: desktop-${{ runner.os }}
+          path: installers
+          if-no-files-found: error
+
   release:
     name: GitHub Release
-    needs: [binaries, image]
+    needs: [binaries, desktop, image]
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -191,6 +258,7 @@ jobs:
             \`\`\`
 
             The macOS binary is signed ad hoc, not notarized. macOS quarantines a binary downloaded in a browser, and Gatekeeper then refuses to run it; \`curl\` does not quarantine, or clear it with \`xattr -d com.apple.quarantine lar-darwin-arm64\`.
+          - Desktop apps, each a window onto its client on your server: \`lar-movies-$version-mac-arm64.dmg\` (or \`.zip\`) for macOS on Apple silicon, \`lar-movies-$version-win-x64.exe\` for Windows, and \`lar-movies-$version-linux-amd64.deb\` for Debian and Ubuntu; \`lar-music-$version-…\` likewise. They are not signed with a developer certificate, so the first launch on macOS or Windows needs [one step](https://github.com/lmdevv/lar/blob/$GITHUB_REF_NAME/apps/desktop/README.md#install).
 
           Upgrading a server: [docs/operations.md](https://github.com/lmdevv/lar/blob/$GITHUB_REF_NAME/docs/operations.md#upgrading).
           EOF
