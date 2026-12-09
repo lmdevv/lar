@@ -15,7 +15,7 @@ import { useAccountActions } from "@/session/account";
 import { nameOf, useMe } from "@/session/me";
 
 import { availableOf } from "./admin/updates";
-import { CubeField, TONES } from "./cube";
+import { CubeField, TONES } from "./cube-field";
 import { LarWordmark } from "./lar-mark";
 import { PRODUCTS, ProductCube } from "./products";
 
