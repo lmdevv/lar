@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Writes every icon the apps ship from the Lar marks in brand/: the account client's and the docs
 # site's favicons (the Flat logo), the movies and music web clients' favicons, touch icons, app icons and
-# manifests, and the iOS apps' icons and splash images. Rerun it after a mark changes and commit
+# manifests, the iOS apps' icons and splash images, and the desktop apps' icons. Rerun it after a mark changes and commit
 # the outputs; reruns write identical files.
 #
 # Needs ImageMagick 7 with its librsvg delegate; without `magick` on PATH it reruns itself in a
@@ -59,6 +59,17 @@ ico() {
   magick "$work/ico-16.png" "$work/ico-32.png" "$work/ico-48.png" "$out"
 }
 
+# Packs `svg` at every size Windows shows an app icon, 16 to 256 pixels, into `out`.
+desktop_ico() {
+  local svg="$1" out="$2" size
+  local sizes=(16 24 32 48 64 128 256) pngs=()
+  for size in "${sizes[@]}"; do
+    render "$svg" "$size" "$work/desktop-ico-$size.png"
+    pngs+=("$work/desktop-ico-$size.png")
+  done
+  magick "${pngs[@]}" "$out"
+}
+
 # The account client: the Flat logo, ink on a light browser tab and flat white on a dark one.
 account="$root/apps/web/account/public"
 mkdir -p "$account"
@@ -82,8 +93,8 @@ cp "$account/favicon.svg" "$account/favicon.ico" "$docs/"
 app_icons() {
   local app="$1" name="$2" description="$3" background="$4"
   local tile="$brand/lar-$app.svg" public="$root/apps/web/$app/public"
-  local images="$root/apps/mobile/$app/assets/images"
-  mkdir -p "$public" "$images"
+  local images="$root/apps/mobile/$app/assets/images" desktop="$root/apps/desktop/icons/$app"
+  mkdir -p "$public" "$images" "$desktop"
 
   replace_once "$tile" ' rx="23"' '' "$work/$app-square.svg"
   replace_once "$work/$app-square.svg" '<g id="mark">' \
@@ -100,6 +111,14 @@ app_icons() {
   magick "$work/$app-icon.png" -alpha off -strip -define png:exclude-chunks=date,time \
     "$images/icon.png"
   render "$tile" 600 "$images/splash.png"
+
+  # The desktop apps: macOS sets the tile at 824 of 1024 pixels, as its own app icons are; Windows
+  # and Linux show the tile as is.
+  render "$tile" 824 "$work/$app-mac-tile.png"
+  magick "$work/$app-mac-tile.png" -background none -gravity center -extent 1024x1024 \
+    -strip -define png:exclude-chunks=date,time "$desktop/mac.png"
+  desktop_ico "$tile" "$desktop/windows.ico"
+  render "$tile" 512 "$desktop/linux.png"
 
   cat >"$public/manifest.webmanifest" <<EOF
 {
@@ -132,4 +151,4 @@ app_icons movies "Lar Movies" "Your movies and shows, streamed from your own lib
 app_icons music "Lar Music" "Your own music library, streamed from your server" \
   "$(token "$styles/music.css" dark-bg)"
 
-echo "brand-icons: wrote the web clients' and iOS apps' icons from brand/"
+echo "brand-icons: wrote the web clients', iOS apps', and desktop apps' icons from brand/"
