@@ -65,15 +65,20 @@ const PLAYS: Readonly<
   },
   music: async (page, origin) => {
     await page.goto(`${origin}/music/songs`);
-    // The row's first cell, since its middle can be a link to the song's album or artist.
-    await page
+
+    const row = page
       .getByRole("main")
       .getByRole("row")
       .filter({ has: page.getByRole("cell") })
+      .first();
+
+    // A narrow window shows each row's Play button; a wide one shows it while the pointer is on the row.
+    await row.hover();
+    await row
+      .getByRole("button", { name: /^Play /u })
+      .filter({ visible: true })
       .first()
-      .getByRole("cell")
-      .first()
-      .dblclick();
+      .click();
     await expect(page).toHaveURL(`${origin}/music/songs`);
   },
 };
