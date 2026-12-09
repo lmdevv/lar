@@ -7,6 +7,7 @@ import { api, internal } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { SWEEP_JOBS_MAX } from "../../../convex/core/jobs/cleanup";
 import { JOB_TEXT_MAX } from "../../../convex/core/jobs/machine";
+import { inOrder } from "../../../convex/core/lib/inOrder";
 import { runFunction } from "../../admin";
 import { member } from "../../devices";
 import { JobId, claimJob, finishJob, moviesLibrary, upsert } from "../../movies/catalog";
@@ -15,7 +16,7 @@ import { movieFile, scannedTitle } from "../../movies/scanned";
 import { runServer } from "../../service";
 import { coreStackFromEnvFile } from "../../stack-env";
 import type { CoreStack } from "../../stack-env";
-import { Lease, freshRun, inSequence, retrying, worker } from "./driver";
+import { Lease, freshRun, retrying, worker } from "./driver";
 
 const stack = coreStackFromEnvFile();
 
@@ -131,7 +132,7 @@ describe.skipIf(stack === undefined)("the sweep of finished jobs", { timeout: 18
     const message = "m".repeat(JOB_TEXT_MAX);
     const error = "e".repeat(JOB_TEXT_MAX);
 
-    await inSequence(leases, async (lease) => {
+    await inOrder(leases, async (lease) => {
       await probe.report(lease, { message, leaseMs: LONG_LEASE_MS });
       await probe.finish(lease, { outcome: "failed", error, retry: false });
       await retrying(() => backdate(stack, lease.jobId));

@@ -1,15 +1,29 @@
 /**
  * The React side of `sign-in.ts` shared by every Lar iOS app: the gate that keeps screens waiting
- * between session open and device enrollment, and the `useMobileSignIn` hook that wires every
- * sign-in path through it.
+ * between session open and device enrollment, the `useMobileSignIn` hook that wires every sign-in
+ * path through it, and the shared device-code and sign-in QR invite hooks.
  */
 import type { PlatformInvite, PlatformPassword, PlatformReset } from "@lar-media/sdk/promise";
 import { usePlatform } from "@lar-media/sdk/react";
-import { createContext, createElement, useCallback, useContext, useMemo, useState } from "react";
+import { Predicate } from "effect";
+import {
+  createContext,
+  createElement,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
 import type { ReactNode } from "react";
 
+import type { UserId } from "./accounts";
+import { approvalLink, useSecondClock } from "./device-code";
+import { describeFailure, isFailure } from "./failure";
 import * as SignIn from "./sign-in";
 import type { MobilePendingDeviceSignIn, Phone, SignInPlatform } from "./sign-in";
+import { useMakeSignInInvite } from "./use-accounts";
+import type { MadeInvite } from "./use-accounts";
 
 interface Gate {
   /** True while a sign-in is between its session opening and its device enrolled. */
@@ -100,4 +114,101 @@ export const useMobileSignIn = (phone: Phone): SignIns => {
     () => gatedSignIns(platform, { own, shared, server, deviceName }, hold),
     [platform, own, shared, server, deviceName, hold],
   );
+};
+
+export type DeviceSignInAttempt =
+  | { readonly kind: "starting" }
+  | {
+      readonly kind: "waiting";
+      readonly userCode: string;
+      readonly verificationUrl: string;
+      readonly expiresAt: number;
+    }
+  | { readonly kind: "expired" }
+  | { readonly kind: "failed"; readonly message: string };
+
+/** Starts a device sign-in and waits for approval, aborting cleanly if the screen closes. */
+export const useDeviceSignIn = (
+  startDeviceSignIn: SignIns["startDeviceSignIn"],
+  mediaUrl: string,
+): DeviceSignInAttempt => {
+  const [attempt, setAttempt] = useState<DeviceSignInAttempt>({ kind: "starting" });
+
+  useEffect(() => {
+    const stop = new AbortController();
+
+    void (async () => {
+      try {
+        const pending = await startDeviceSignIn();
+
+        if (stop.signal.aborted) return;
+        setAttempt({
+          kind: "waiting",
+          userCode: pending.userCode,
+          verificationUrl: approvalLink(mediaUrl, pending.userCode),
+          expiresAt: pending.expiresAt,
+        });
+        await pending.complete({ signal: stop.signal });
+      } catch (cause) {
+        if (stop.signal.aborted) return;
+        setAttempt(
+          Predicate.isTagged(cause, "DeviceSignInRefused")
+            ? { kind: "expired" }
+            : { kind: "failed", message: describeFailure(cause) },
+        );
+      }
+    })();
+
+    return () => stop.abort();
+  }, [startDeviceSignIn, mediaUrl]);
+
+  return attempt;
+};
+
+export type SignInQrInviteState =
+  | { readonly status: "making" }
+  | { readonly status: "made"; readonly invite: MadeInvite }
+  | { readonly status: "failed"; readonly message: string; readonly refused: boolean };
+
+/** Creates a one-time sign-in QR invite with a 1-second countdown and retry trigger. */
+export const useSignInQrInvite = (options: {
+  readonly accountUrl: string;
+  readonly userId: UserId;
+  readonly forbidden: string;
+}) => {
+  const { accountUrl, userId, forbidden } = options;
+  const make = useMakeSignInInvite(accountUrl);
+  const [round, setRound] = useState(0);
+  const [state, setState] = useState<SignInQrInviteState>({ status: "making" });
+  const now = useSecondClock(state.status === "made");
+
+  useEffect(() => {
+    const stop = new AbortController();
+
+    setState({ status: "making" });
+    void (async () => {
+      try {
+        const invite = await make(userId);
+
+        if (!stop.signal.aborted) setState({ status: "made", invite });
+      } catch (cause) {
+        if (stop.signal.aborted) return;
+        const refused = isFailure(cause, "Forbidden");
+
+        setState({
+          status: "failed",
+          message: refused ? forbidden : describeFailure(cause),
+          refused,
+        });
+      }
+    })();
+
+    return () => stop.abort();
+  }, [make, userId, forbidden, round]);
+
+  const again = useCallback(() => {
+    setRound((current) => current + 1);
+  }, []);
+
+  return { state, now, again };
 };

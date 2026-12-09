@@ -51,6 +51,4 @@ export const isLocalNetworkUrl = (url: string): boolean => {
   );
 };
 
-/** The host and port people recognize, such as `cinema.home` or `192.168.1.20:8080`. */
-export const displayHost = (url: string): string =>
-  url.replace(/^[a-z][a-z\d+.-]*:\/\//iu, "").replace(/\/.*$/u, "");
+export { displayHost } from "@lar-media/mobile-core/server";

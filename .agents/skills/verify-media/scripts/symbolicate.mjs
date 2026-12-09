@@ -14,6 +14,8 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
+import { logRecords } from "./log-records.mjs";
+
 const BASE64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
 /** The numbers one segment of a source map's `mappings` holds, decoded from base64 VLQ. */
@@ -143,12 +145,9 @@ export const describeFrame = (resolve, frame) => {
     : `${at} → ${found.file}:${String(found.line)}:${String(found.column)}${found.name === null ? "" : ` (${found.name})`}`;
 };
 
-/** Each `Client.error` record in `text` (`lar logs --json`) with its frames resolved. */
+/** Each `Client.error` record in `text` (what `lar logs` prints) with its frames resolved. */
 export const describeRecords = (resolve, text) =>
-  text
-    .split("\n")
-    .filter((line) => line.trim().startsWith("{"))
-    .map((line) => JSON.parse(line))
+  logRecords(text)
     .filter((record) => record.message === "Client.error" && Array.isArray(record.annotations?.frames))
     .map(({ timestamp, annotations }) =>
       [
@@ -161,7 +160,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const [where, ...positions] = process.argv.slice(2);
 
   if (where === undefined) {
-    console.error("usage: node symbolicate.mjs <map file or URL> [<line>:<column>...] < records.ndjson");
+    console.error("usage: node symbolicate.mjs <map file or URL> [<line>:<column>...] < records.json");
     process.exit(2);
   }
 

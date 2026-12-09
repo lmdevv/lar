@@ -27,12 +27,40 @@ const episodesResult = v.object({
   page: v.array(
     v.object({
       id: v.id("episodes"),
+      titleId: v.id("titles"),
+      seasonId: v.id("seasons"),
       seasonNumber: v.number(),
       episodeNumber: v.number(),
       name: v.string(),
       overview: v.union(v.string(), v.null()),
+      airDate: v.union(v.string(), v.null()),
       runtimeMs: v.union(v.number(), v.null()),
       still: v.union(v.string(), v.null()),
+      rating: v.union(v.number(), v.null()),
+      externalIds: v.object({
+        tmdb: v.union(v.string(), v.null()),
+        imdb: v.union(v.string(), v.null()),
+        tvdb: v.union(v.string(), v.null()),
+      }),
+      available: v.boolean(),
+      credits: v.array(
+        v.object({
+          personId: v.id("people"),
+          name: v.string(),
+          kind: v.union(
+            v.literal("actor"),
+            v.literal("guest-star"),
+            v.literal("director"),
+            v.literal("writer"),
+            v.literal("creator"),
+            v.literal("producer"),
+            v.literal("composer"),
+          ),
+          role: v.union(v.string(), v.null()),
+          profile: v.union(v.string(), v.null()),
+          order: v.number(),
+        }),
+      ),
     }),
   ),
   continueCursor: v.string(),
@@ -52,27 +80,140 @@ const getArgs = v.object({
 });
 
 const getResult = v.object({
-  titleId: v.id("titles"),
+  id: v.id("titles"),
   kind: v.union(v.literal("movie"), v.literal("show")),
   name: v.string(),
   year: v.union(v.number(), v.null()),
-  overview: v.union(v.string(), v.null()),
-  runtimeMs: v.union(v.number(), v.null()),
   certification: v.union(v.string(), v.null()),
+  ageRating: v.union(v.number(), v.null()),
+  runtimeMs: v.union(v.number(), v.null()),
+  genres: v.array(v.string()),
   artwork: v.object({
     poster: v.union(v.string(), v.null()),
     backdrop: v.union(v.string(), v.null()),
     logo: v.union(v.string(), v.null()),
   }),
+  available: v.boolean(),
+  addedAt: v.number(),
+  overview: v.union(v.string(), v.null()),
+  tagline: v.union(v.string(), v.null()),
+  externalIds: v.object({
+    tmdb: v.union(v.string(), v.null()),
+    imdb: v.union(v.string(), v.null()),
+    tvdb: v.union(v.string(), v.null()),
+  }),
+  originalName: v.union(v.string(), v.null()),
+  releaseDate: v.union(v.string(), v.null()),
+  status: v.union(
+    v.union(
+      v.literal("returning"),
+      v.literal("ended"),
+      v.literal("canceled"),
+      v.literal("in-production"),
+      v.literal("planned"),
+    ),
+    v.null(),
+  ),
+  originalLanguage: v.union(v.string(), v.null()),
+  studios: v.array(v.string()),
+  countries: v.array(v.string()),
+  ratings: v.object({
+    tmdb: v.union(v.object({ value: v.number(), votes: v.union(v.number(), v.null()) }), v.null()),
+    imdb: v.union(v.object({ value: v.number(), votes: v.union(v.number(), v.null()) }), v.null()),
+    rottenTomatoes: v.union(v.number(), v.null()),
+    metacritic: v.union(v.number(), v.null()),
+  }),
+  trailer: v.union(
+    v.object({ site: v.literal("youtube"), key: v.string(), name: v.union(v.string(), v.null()) }),
+    v.null(),
+  ),
+  cast: v.array(
+    v.object({
+      personId: v.id("people"),
+      name: v.string(),
+      kind: v.union(
+        v.literal("actor"),
+        v.literal("guest-star"),
+        v.literal("director"),
+        v.literal("writer"),
+        v.literal("creator"),
+        v.literal("producer"),
+        v.literal("composer"),
+      ),
+      role: v.union(v.string(), v.null()),
+      profile: v.union(v.string(), v.null()),
+      order: v.number(),
+    }),
+  ),
+  crew: v.array(
+    v.object({
+      personId: v.id("people"),
+      name: v.string(),
+      kind: v.union(
+        v.literal("actor"),
+        v.literal("guest-star"),
+        v.literal("director"),
+        v.literal("writer"),
+        v.literal("creator"),
+        v.literal("producer"),
+        v.literal("composer"),
+      ),
+      role: v.union(v.string(), v.null()),
+      profile: v.union(v.string(), v.null()),
+      order: v.number(),
+    }),
+  ),
+  seasons: v.array(
+    v.object({
+      id: v.id("seasons"),
+      seasonNumber: v.number(),
+      name: v.string(),
+      poster: v.union(v.string(), v.null()),
+      episodeCount: v.number(),
+      externalIds: v.object({
+        tmdb: v.union(v.string(), v.null()),
+        imdb: v.union(v.string(), v.null()),
+        tvdb: v.union(v.string(), v.null()),
+      }),
+    }),
+  ),
   episode: v.union(
     v.object({
       id: v.id("episodes"),
+      titleId: v.id("titles"),
+      seasonId: v.id("seasons"),
       seasonNumber: v.number(),
       episodeNumber: v.number(),
       name: v.string(),
       overview: v.union(v.string(), v.null()),
+      airDate: v.union(v.string(), v.null()),
       runtimeMs: v.union(v.number(), v.null()),
       still: v.union(v.string(), v.null()),
+      rating: v.union(v.number(), v.null()),
+      externalIds: v.object({
+        tmdb: v.union(v.string(), v.null()),
+        imdb: v.union(v.string(), v.null()),
+        tvdb: v.union(v.string(), v.null()),
+      }),
+      available: v.boolean(),
+      credits: v.array(
+        v.object({
+          personId: v.id("people"),
+          name: v.string(),
+          kind: v.union(
+            v.literal("actor"),
+            v.literal("guest-star"),
+            v.literal("director"),
+            v.literal("writer"),
+            v.literal("creator"),
+            v.literal("producer"),
+            v.literal("composer"),
+          ),
+          role: v.union(v.string(), v.null()),
+          profile: v.union(v.string(), v.null()),
+          order: v.number(),
+        }),
+      ),
     }),
     v.null(),
   ),
@@ -123,7 +264,18 @@ const seasonsArgs = v.object({
 
 const seasonsResult = v.object({
   page: v.array(
-    v.object({ seasonNumber: v.number(), name: v.string(), poster: v.union(v.string(), v.null()) }),
+    v.object({
+      id: v.id("seasons"),
+      seasonNumber: v.number(),
+      name: v.string(),
+      poster: v.union(v.string(), v.null()),
+      episodeCount: v.number(),
+      externalIds: v.object({
+        tmdb: v.union(v.string(), v.null()),
+        imdb: v.union(v.string(), v.null()),
+        tvdb: v.union(v.string(), v.null()),
+      }),
+    }),
   ),
   continueCursor: v.string(),
   isDone: v.boolean(),
@@ -142,7 +294,7 @@ export interface Handlers {
     caller: Caller,
   ) => Infer<typeof episodesResult> | Promise<Infer<typeof episodesResult>>;
 
-  /** `movies.playback.get` (query, movies:play): Describe an item you may play, with only its permitted versions and ticketed artwork. */
+  /** `movies.playback.get` (query, movies:play): Describe an item you may play: its title's facts, the episode it names, and only its permitted versions, with ticketed artwork. */
   readonly get: (
     ctx: Omit<QueryCtx, "auth">,
     args: Infer<typeof getArgs>,

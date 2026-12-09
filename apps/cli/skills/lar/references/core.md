@@ -8,6 +8,7 @@ List the other people on this server you can share with, by username: names and 
 
 - CLI: `lar auth directory list`
 - Kind: query
+- Does: reads
 - Scope: signed-in
 - Arguments: `{ paginationOpts: { numItems: number; cursor: string | null; endCursor?: string | null; id?: number; maximumRowsRead?: number; maximumBytesRead?: number } }`
 - Pages: `--limit <n>` (default 100) and `--cursor <continueCursor>`
@@ -19,6 +20,7 @@ Create an invite link code for someone new, who picks their own username and pas
 
 - CLI: `lar admin invites create`
 - Kind: action
+- Does: adds
 - Scope: admin
 - API keys: refused
 - Arguments: `{ role?: "admin" | "member"; expiresInDays?: number }`
@@ -30,6 +32,7 @@ Create a one-time invite link code that signs a person in within 15 minutes: you
 
 - CLI: `lar auth invites create-sign-in`
 - Kind: action
+- Does: adds
 - Scope: account
 - API keys: refused
 - Arguments: `{ userId: Id<"users"> }`
@@ -41,6 +44,7 @@ List the invites that still work, latest to expire first.
 
 - CLI: `lar admin invites list`
 - Kind: query
+- Does: reads
 - Scope: admin
 - Arguments: `{ paginationOpts: { numItems: number; cursor: string | null; endCursor?: string | null; id?: number; maximumRowsRead?: number; maximumBytesRead?: number } }`
 - Pages: `--limit <n>` (default 100) and `--cursor <continueCursor>`
@@ -52,6 +56,7 @@ Show what an invite code offers, or refuse it when it no longer works.
 
 - CLI: `lar auth invites lookup`
 - Kind: query
+- Does: reads
 - Scope: public
 - Arguments: `{ code: string }`
 - Secret: `code` from `LAR_ARG_CODE` or stdin, never a flag
@@ -63,6 +68,7 @@ Revoke an invite so its code stops working.
 
 - CLI: `lar admin invites revoke`
 - Kind: mutation
+- Does: deletes
 - Scope: admin
 - Arguments: `{ inviteId: Id<"invites"> }`
 - Result: `null`
@@ -73,6 +79,7 @@ Change your password and sign out your other password and device sessions.
 
 - CLI: `lar auth me change-password`
 - Kind: action
+- Does: deletes
 - Scope: account
 - API keys: refused
 - Arguments: `{ currentPassword: string; newPassword: string }`
@@ -86,6 +93,7 @@ Change your username; everything you own stays yours.
 
 - CLI: `lar auth me rename`
 - Kind: mutation
+- Does: edits
 - Scope: account
 - API keys: refused
 - Arguments: `{ username: string }`
@@ -97,6 +105,7 @@ Set the name you go by in greetings and lists, or clear it to go by your usernam
 
 - CLI: `lar auth me set-display-name`
 - Kind: mutation
+- Does: edits
 - Scope: account
 - API keys: refused
 - Arguments: `{ displayName: string | null }`
@@ -108,6 +117,7 @@ Create a one-time link code that lets someone set a new password within a day.
 
 - CLI: `lar admin reset-links create`
 - Kind: action
+- Does: adds
 - Scope: admin
 - API keys: refused
 - Arguments: `{ userId: Id<"users"> }`
@@ -119,6 +129,7 @@ Show whose password a reset code sets, or refuse it when it no longer works.
 
 - CLI: `lar auth reset-links lookup`
 - Kind: query
+- Does: reads
 - Scope: public
 - Arguments: `{ code: string }`
 - Secret: `code` from `LAR_ARG_CODE` or stdin, never a flag
@@ -130,6 +141,7 @@ Create a user with a username and password you choose for them.
 
 - CLI: `lar admin users create`
 - Kind: action
+- Does: adds
 - Scope: admin
 - API keys: refused
 - Arguments: `{ username: string; password: string; role?: "admin" | "member" }`
@@ -142,6 +154,7 @@ Hand ownership of this server to another user and stay an admin, as the owner.
 
 - CLI: `lar admin users hand-over-ownership`
 - Kind: mutation
+- Does: edits
 - Scope: admin
 - API keys: refused
 - Arguments: `{ userId: Id<"users"> }`
@@ -153,6 +166,7 @@ List every user with their role, by username.
 
 - CLI: `lar admin users list`
 - Kind: query
+- Does: reads
 - Scope: admin
 - Arguments: `{ paginationOpts: { numItems: number; cursor: string | null; endCursor?: string | null; id?: number; maximumRowsRead?: number; maximumBytesRead?: number } }`
 - Pages: `--limit <n>` (default 100) and `--cursor <continueCursor>`
@@ -164,6 +178,7 @@ Make someone else an admin or a member; the owner's role never changes this way.
 
 - CLI: `lar admin users set-role`
 - Kind: mutation
+- Does: deletes
 - Scope: admin
 - API keys: refused
 - Arguments: `{ userId: Id<"users">; role: "admin" | "member" }`
@@ -175,6 +190,7 @@ Create an API key with some of this session's scopes and show its secret once.
 
 - CLI: `lar auth api-keys create`
 - Kind: action
+- Does: adds
 - Scope: account
 - API keys: refused
 - Arguments: `{ name: string; scopes: Array<"account" | "admin" | "movies:read" | "movies:play" | "movies:edit" | "music:read" | "music:play" | "music:edit">; expiresInDays?: number }`
@@ -186,6 +202,7 @@ Stop every API key you have made so far.
 
 - CLI: `lar auth api-keys end-all`
 - Kind: mutation
+- Does: deletes
 - Scope: account
 - Arguments: none
 - Result: `null`
@@ -196,6 +213,7 @@ List your API keys that still work or ran out, newest first, with their scopes a
 
 - CLI: `lar auth api-keys list`
 - Kind: query
+- Does: reads
 - Scope: account
 - Arguments: `{ paginationOpts: { numItems: number; cursor: string | null; endCursor?: string | null; id?: number; maximumRowsRead?: number; maximumBytesRead?: number } }`
 - Pages: `--limit <n>` (default 100) and `--cursor <continueCursor>`
@@ -207,6 +225,7 @@ Revoke one of your API keys and sign out what it signed in.
 
 - CLI: `lar auth api-keys revoke`
 - Kind: mutation
+- Does: deletes
 - Scope: account
 - Arguments: `{ keyId: Id<"apiKeys"> }`
 - Result: `null`
@@ -217,6 +236,7 @@ Sign a waiting device in as you, with some of this session's scopes.
 
 - CLI: `lar auth device-codes approve`
 - Kind: mutation
+- Does: adds
 - Scope: account
 - API keys: refused
 - Arguments: `{ userCode: string; scopes: Array<"account" | "admin" | "movies:read" | "movies:play" | "movies:edit" | "music:read" | "music:play" | "music:edit"> }`
@@ -228,6 +248,7 @@ Refuse a waiting device.
 
 - CLI: `lar auth device-codes deny`
 - Kind: mutation
+- Does: edits
 - Scope: account
 - Arguments: `{ userCode: string }`
 - Result: `null`
@@ -238,6 +259,7 @@ Show the device waiting on a user code.
 
 - CLI: `lar auth device-codes lookup`
 - Kind: query
+- Does: reads
 - Scope: account
 - Arguments: `{ userCode: string }`
 - Result: `{ clientName: string; state: "pending" | "approved" | "denied" | "redeemed" | "expired"; expiresAt: number }`
@@ -248,6 +270,7 @@ Start a device sign-in and return its user code and secret device code.
 
 - CLI: `lar auth device-codes start`
 - Kind: action
+- Does: adds
 - Scope: public
 - Arguments: `{ clientName: string }`
 - Result: `{ deviceCode: string; userCode: string; expiresAt: number; intervalSeconds: number }`
@@ -258,6 +281,7 @@ Show who is signed in, how, with which scopes, and on which device in what order
 
 - CLI: `lar auth sessions current`
 - Kind: query
+- Does: reads
 - Scope: signed-in
 - Arguments: none
 - Result: `{ userId: Id<"users">; username: string; displayName: string | null; role: "owner" | "admin" | "member" | "guest"; sessionId: Id<"authSessions">; kind: "password" | "apiKey" | "deviceCode" | "tile" | "guest" | "grant"; scopes: Array<"account" | "admin" | "movies:read" | "movies:play" | "movies:edit" | "music:read" | "music:play" | "music:edit">; device: null | { deviceId: Id<"devices">; joinSequence: number } }`
@@ -268,6 +292,7 @@ Sign out one of your sessions.
 
 - CLI: `lar auth sessions end`
 - Kind: mutation
+- Does: deletes
 - Scope: account
 - Arguments: `{ sessionId: Id<"authSessions"> }`
 - Result: `null`
@@ -278,6 +303,7 @@ Sign out every password and device session you have, or every other one.
 
 - CLI: `lar auth sessions end-all`
 - Kind: mutation
+- Does: deletes
 - Scope: account
 - Arguments: `{ keepCurrent: boolean }`
 - Result: `null`
@@ -288,6 +314,7 @@ List your signed-in browsers, apps, devices, and API keys' sign-ins, newest firs
 
 - CLI: `lar auth sessions list`
 - Kind: query
+- Does: reads
 - Scope: account
 - Arguments: `{ paginationOpts: { numItems: number; cursor: string | null; endCursor?: string | null; id?: number; maximumRowsRead?: number; maximumBytesRead?: number } }`
 - Pages: `--limit <n>` (default 100) and `--cursor <continueCursor>`
@@ -299,6 +326,7 @@ End the session a refresh token belongs to, deleting it and every refresh token 
 
 - CLI: `lar auth sessions revoke`
 - Kind: mutation
+- Does: deletes
 - Scope: public
 - Arguments: `{ refreshToken: string }`
 - Secret: `refreshToken` from `LAR_ARG_REFRESH_TOKEN` or stdin, never a flag
@@ -310,6 +338,7 @@ Report what this device plays, where it plays it, and the newest request it has 
 
 - CLI: `lar auth player report`
 - Kind: mutation
+- Does: adds
 - Scope: signed-in
 - Arguments: `{ output: { kind: "local" } | { kind: "cast"; receiver: string | null } | { kind: "airplay"; receiver: string | null }; playback: { item: { domain: "movies"; ref: { type: "title"; id: Id<"titles"> } | { type: "episode"; id: Id<"episodes"> } | { type: "file"; id: Id<"mediaFiles"> } } | { domain: "music"; ref: { type: "track"; id: Id<"tracks"> } | { type: "album"; id: Id<"albums"> } }; playing: boolean; positionMs: number; session?: Id<"togetherSessions"> } | null; applied: number }`
 - Result: `{ reportedAt: number }`
@@ -320,6 +349,7 @@ Show the playback another device asked of this one that it has not applied yet.
 
 - CLI: `lar auth player requested`
 - Kind: query
+- Does: reads
 - Scope: signed-in
 - Arguments: none
 - Result: `null | { revision: number; ask: { kind: "transport"; item: { domain: "movies"; ref: { type: "title"; id: Id<"titles"> } | { type: "episode"; id: Id<"episodes"> } | { type: "file"; id: Id<"mediaFiles"> } } | { domain: "music"; ref: { type: "track"; id: Id<"tracks"> } | { type: "album"; id: Id<"albums"> } }; playing: boolean; positionMs: number; at: number } | { kind: "load"; item: { domain: "movies"; ref: { type: "title"; id: Id<"titles"> } | { type: "episode"; id: Id<"episodes"> } | { type: "file"; id: Id<"mediaFiles"> } } | { domain: "music"; ref: { type: "track"; id: Id<"tracks"> } | { type: "album"; id: Id<"albums"> } }; playing: boolean; positionMs: number; at: number; loadRevision: number } | { kind: "stop"; at: number } }`
@@ -330,6 +360,7 @@ Pause, play, or seek a device you can control; it follows within about a quarter
 
 - CLI: `lar auth targets control`
 - Kind: mutation
+- Does: adds
 - Scope: signed-in
 - Arguments: `{ deviceId: Id<"devices">; playing?: boolean; positionMs?: number }`
 - Result: `{ revision: number }`
@@ -340,6 +371,7 @@ List the online devices you can control with Connect, newest report first, with 
 
 - CLI: `lar auth targets list`
 - Kind: query
+- Does: reads
 - Scope: signed-in
 - Arguments: none
 - Result: `Array<{ deviceId: Id<"devices">; name: string; mode: "personal" | "shared"; output: { kind: "local" } | { kind: "cast"; receiver: string | null } | { kind: "airplay"; receiver: string | null }; playback: null | { domain: "movies" | "music"; item: { domain: "movies"; ref: { type: "title"; id: Id<"titles"> } | { type: "episode"; id: Id<"episodes"> } | { type: "file"; id: Id<"mediaFiles"> } } | { domain: "music"; ref: { type: "track"; id: Id<"tracks"> } | { type: "album"; id: Id<"albums"> } } | null; playing: boolean; positionMs: number; at: number; pending: boolean }; reportedAt: number }>`
@@ -350,6 +382,7 @@ Play something on a device you can control, from a position, when you and the pe
 
 - CLI: `lar auth targets load`
 - Kind: mutation
+- Does: adds
 - Scope: signed-in
 - Arguments: `{ deviceId: Id<"devices">; item: { domain: "movies"; ref: { type: "title"; id: Id<"titles"> } | { type: "episode"; id: Id<"episodes"> } | { type: "file"; id: Id<"mediaFiles"> } } | { domain: "music"; ref: { type: "track"; id: Id<"tracks"> } | { type: "album"; id: Id<"albums"> } }; positionMs?: number }`
 - Result: `{ revision: number }`
@@ -360,6 +393,7 @@ Move what plays on one device you can control to another at the same position; t
 
 - CLI: `lar auth targets move`
 - Kind: mutation
+- Does: adds
 - Scope: signed-in
 - Arguments: `{ from: Id<"devices">; to: Id<"devices"> }`
 - Result: `{ revision: number }`
@@ -370,6 +404,7 @@ Approve opening your tile on a shared device, or as an adult let a kid leave the
 
 - CLI: `lar auth approvals approve`
 - Kind: mutation
+- Does: deletes
 - Scope: account
 - API keys: refused
 - Arguments: `{ approvalId: Id<"tileApprovals"> }`
@@ -381,6 +416,7 @@ Refuse a shared-device approval.
 
 - CLI: `lar auth approvals deny`
 - Kind: mutation
+- Does: edits
 - Scope: account
 - API keys: refused
 - Arguments: `{ approvalId: Id<"tileApprovals"> }`
@@ -392,6 +428,7 @@ List the shared-device approvals you can answer now.
 
 - CLI: `lar auth approvals pending`
 - Kind: query
+- Does: reads
 - Scope: account
 - Arguments: none
 - Result: `Array<{ approvalId: Id<"tileApprovals">; intent: "open" | "leave"; deviceName: string; userId: Id<"users">; username: string; expiresAt: number }>`
@@ -402,6 +439,7 @@ From a shared device, ask someone signed in elsewhere to open their locked tile,
 
 - CLI: `lar auth approvals request`
 - Kind: mutation
+- Does: deletes
 - Scope: public
 - Arguments: `{ device: string; ask: { intent: "open"; userId: Id<"users"> } | { intent: "leave" } }`
 - Secret: `device` from `LAR_ARG_DEVICE` or stdin, never a flag
@@ -413,6 +451,7 @@ Issue the grant this phone or tablet keeps for your other apps, or confirm the o
 
 - CLI: `lar auth device-grants issue`
 - Kind: action
+- Does: deletes
 - Scope: account
 - API keys: refused
 - Arguments: `{ name: string; grant?: string }`
@@ -425,6 +464,7 @@ List your device grants, newest first, with whether each still signs apps in and
 
 - CLI: `lar auth device-grants list`
 - Kind: query
+- Does: reads
 - Scope: account
 - Arguments: `{ paginationOpts: { numItems: number; cursor: string | null; endCursor?: string | null; id?: number; maximumRowsRead?: number; maximumBytesRead?: number } }`
 - Pages: `--limit <n>` (default 100) and `--cursor <continueCursor>`
@@ -436,6 +476,7 @@ Revoke one of your device grants and sign out every app it signed in.
 
 - CLI: `lar auth device-grants revoke`
 - Kind: mutation
+- Does: deletes
 - Scope: account
 - Arguments: `{ grantId: Id<"deviceGrants"> }`
 - Result: `null`
@@ -446,6 +487,7 @@ Show a device's picker: who is signed in on it, or on a shared device who opted 
 
 - CLI: `lar auth picker show`
 - Kind: query
+- Does: reads
 - Scope: public
 - Arguments: `{ device: string }`
 - Secret: `device` from `LAR_ARG_DEVICE` or stdin, never a flag
@@ -457,6 +499,7 @@ Register this app as a personal device, or find it again by its device code, and
 
 - CLI: `lar auth registry enroll`
 - Kind: action
+- Does: deletes
 - Scope: account
 - API keys: refused
 - Arguments: `{ name: string; device?: string }`
@@ -469,6 +512,7 @@ List every registered device and whether it is shared, newest first.
 
 - CLI: `lar admin registry list`
 - Kind: query
+- Does: reads
 - Scope: admin
 - Arguments: `{ paginationOpts: { numItems: number; cursor: string | null; endCursor?: string | null; id?: number; maximumRowsRead?: number; maximumBytesRead?: number } }`
 - Pages: `--limit <n>` (default 100) and `--cursor <continueCursor>`
@@ -480,6 +524,7 @@ Forget a device and sign everyone on it out.
 
 - CLI: `lar admin registry remove`
 - Kind: mutation
+- Does: deletes
 - Scope: admin
 - API keys: refused
 - Arguments: `{ deviceId: Id<"devices"> }`
@@ -491,6 +536,7 @@ Make a device shared, so its picker lists everyone who opted in, or personal aga
 
 - CLI: `lar admin registry set-mode`
 - Kind: mutation
+- Does: deletes
 - Scope: admin
 - API keys: refused
 - Arguments: `{ deviceId: Id<"devices">; mode: "personal" | "shared" }`
@@ -502,6 +548,7 @@ Put yourself on every shared device's picker or take yourself off; an admin deci
 
 - CLI: `lar auth tiles set-listed`
 - Kind: mutation
+- Does: edits
 - Scope: account
 - API keys: refused
 - Arguments: `{ userId: Id<"users">; listed: boolean }`
@@ -513,6 +560,7 @@ Require someone's tile on shared devices to open with a proof, or stop; the lock
 
 - CLI: `lar admin tiles set-lock`
 - Kind: mutation
+- Does: edits
 - Scope: admin
 - API keys: refused
 - Arguments: `{ userId: Id<"users">; locked: boolean }`
@@ -524,6 +572,7 @@ Turn someone's unlock code back on for one shared device after 5 wrong tries.
 
 - CLI: `lar admin unlock-codes reset`
 - Kind: mutation
+- Does: edits
 - Scope: admin
 - API keys: refused
 - Arguments: `{ deviceId: Id<"devices">; userId: Id<"users"> }`
@@ -535,6 +584,7 @@ Set or clear your short unlock code, which opens your tile on shared-device lock
 
 - CLI: `lar auth unlock-codes set`
 - Kind: action
+- Does: edits
 - Scope: account
 - API keys: refused
 - Arguments: `{ code: string | null }`
@@ -547,6 +597,7 @@ Keep an item on this device for offline play at its download quality, within the
 
 - CLI: `lar auth downloads add`
 - Kind: mutation
+- Does: adds
 - Scope: signed-in
 - Arguments: `{ item: { kind: "file"; id: Id<"mediaFiles"> } | { kind: "track"; id: Id<"tracks"> } }`
 - Result: `null`
@@ -557,6 +608,7 @@ Get a 15-minute download ticket for the current version of an item you keep on t
 
 - CLI: `lar auth downloads fetch`
 - Kind: mutation
+- Does: adds
 - Scope: signed-in
 - Arguments: `{ item: { kind: "file"; id: Id<"mediaFiles"> } | { kind: "track"; id: Id<"tracks"> } }`
 - Result: `{ state: "available"; revision: string; quality: "standard" | "high"; bytes: number; resource: { kind: "file" | "track"; id: string }; ticket: string; expiresAt: number } | { state: "expired"; because: "access" | "restricted" | "device" } | { state: "gone" }`
@@ -567,6 +619,7 @@ List what you keep on this device, newest first, and whether each item can still
 
 - CLI: `lar auth downloads list`
 - Kind: query
+- Does: reads
 - Scope: signed-in
 - Arguments: `{ paginationOpts: { numItems: number; cursor: string | null; endCursor?: string | null; id?: number; maximumRowsRead?: number; maximumBytesRead?: number } }`
 - Pages: `--limit <n>` (default 100) and `--cursor <continueCursor>`
@@ -578,6 +631,7 @@ Stop keeping an item on this device and free the space it takes.
 
 - CLI: `lar auth downloads remove`
 - Kind: mutation
+- Does: deletes
 - Scope: signed-in
 - Arguments: `{ item: { kind: "file"; id: Id<"mediaFiles"> } | { kind: "track"; id: Id<"tracks"> } }`
 - Result: `null`
@@ -588,6 +642,7 @@ Set how many bytes of downloads a device may keep for everyone on it, or null fo
 
 - CLI: `lar admin downloads set-cap`
 - Kind: mutation
+- Does: edits
 - Scope: admin
 - Arguments: `{ deviceId: Id<"devices">; bytes: number | null }`
 - Result: `null`
@@ -598,6 +653,7 @@ Show how much of this device's download limit everyone on it uses.
 
 - CLI: `lar auth downloads usage`
 - Kind: query
+- Does: reads
 - Scope: signed-in
 - Arguments: none
 - Result: `{ bytes: number; items: number; capBytes: number; capItems: number }`
@@ -608,6 +664,7 @@ Let a member make guest links, or stop them; stopping signs them out and ends th
 
 - CLI: `lar admin guests allow`
 - Kind: mutation
+- Does: deletes
 - Scope: admin
 - API keys: refused
 - Arguments: `{ userId: Id<"users">; allowed: boolean }`
@@ -619,6 +676,7 @@ Turn guest links on or off; they need the install's guest address, and turning t
 
 - CLI: `lar admin guests configure`
 - Kind: mutation
+- Does: deletes
 - Scope: admin
 - API keys: refused
 - Arguments: `{ enabled: boolean }`
@@ -630,6 +688,7 @@ Show a guest what their share link names, who shared it, and when it stops worki
 
 - CLI: `lar auth guests current`
 - Kind: query
+- Does: reads
 - Scope: signed-in
 - Arguments: none
 - Result: `null | { name: string; sharedBy: string; target: { kind: "item"; item: { domain: "movies"; ref: { type: "title"; id: Id<"titles"> } | { type: "episode"; id: Id<"episodes"> } | { type: "file"; id: Id<"mediaFiles"> } } | { domain: "music"; ref: { type: "track"; id: Id<"tracks"> } | { type: "album"; id: Id<"albums"> } } } | { kind: "session"; domain: "movies" | "music" }; expiresAt: number }`
@@ -640,6 +699,7 @@ List who opened a guest link and when, as its maker or an admin.
 
 - CLI: `lar auth links activity`
 - Kind: query
+- Does: reads
 - Scope: account
 - Arguments: `{ linkId: Id<"shareLinks">; paginationOpts: { numItems: number; cursor: string | null; endCursor?: string | null; id?: number; maximumRowsRead?: number; maximumBytesRead?: number } }`
 - Pages: `--limit <n>` (default 100) and `--cursor <continueCursor>`
@@ -651,6 +711,7 @@ Make a guest link to something you can play or to the group session you host, sh
 
 - CLI: `lar auth links create`
 - Kind: action
+- Does: adds
 - Scope: account
 - API keys: refused
 - Arguments: `{ target: { kind: "item"; item: { domain: "movies"; ref: { type: "title"; id: Id<"titles"> } | { type: "episode"; id: Id<"episodes"> } | { type: "file"; id: Id<"mediaFiles"> } } | { domain: "music"; ref: { type: "track"; id: Id<"tracks"> } | { type: "album"; id: Id<"albums"> } } } | { kind: "session"; domain: "movies" | "music" }; expiresInDays?: number }`
@@ -662,6 +723,7 @@ List the guest links you made, or as an admin everyone's, newest first.
 
 - CLI: `lar auth links list`
 - Kind: query
+- Does: reads
 - Scope: account
 - Arguments: `{ whose: "mine" | "everyone"; target?: { kind: "item"; item: { domain: "movies"; ref: { type: "title"; id: Id<"titles"> } | { type: "episode"; id: Id<"episodes"> } | { type: "file"; id: Id<"mediaFiles"> } } | { domain: "music"; ref: { type: "track"; id: Id<"tracks"> } | { type: "album"; id: Id<"albums"> } } }; paginationOpts: { numItems: number; cursor: string | null; endCursor?: string | null; id?: number; maximumRowsRead?: number; maximumBytesRead?: number } }`
 - Pages: `--limit <n>` (default 100) and `--cursor <continueCursor>`
@@ -673,6 +735,7 @@ Revoke a guest link, yours or as an admin anyone's; its guests are signed out at
 
 - CLI: `lar auth links revoke`
 - Kind: mutation
+- Does: deletes
 - Scope: account
 - Arguments: `{ linkId: Id<"shareLinks"> }`
 - Result: `null`
@@ -683,6 +746,7 @@ Show whether guest links are on, the install's guest address they use, and wheth
 
 - CLI: `lar auth guests status`
 - Kind: query
+- Does: reads
 - Scope: account
 - Arguments: none
 - Result: `{ enabled: boolean; address: string | null; mayShare: boolean }`
@@ -693,6 +757,7 @@ List the server's jobs of every kind, newest first, with their attempts; a libra
 
 - CLI: `lar admin jobs list`
 - Kind: query
+- Does: reads
 - Scope: admin
 - Arguments: `{ status?: "queued" | "running" | "succeeded" | "failed" | "canceled"; paginationOpts: { numItems: number; cursor: string | null; endCursor?: string | null; id?: number; maximumRowsRead?: number; maximumBytesRead?: number } }`
 - Pages: `--limit <n>` (default 100) and `--cursor <continueCursor>`
@@ -704,6 +769,7 @@ Stop a library's scan at the attempt you saw; a finished scan stays as it ended,
 
 - CLI: `lar auth libraries cancel-scan`
 - Kind: mutation
+- Does: edits
 - Scope: signed-in
 - Arguments: `{ jobId: Id<"jobs">; attempt: number }`
 - Result: `{ outcome: "finished"; status: "succeeded" | "failed" | "canceled" } | { outcome: "canceling" } | { outcome: "movedOn" }`
@@ -714,6 +780,7 @@ Create a library of movies or music from folders on the server and scan it.
 
 - CLI: `lar admin libraries create`
 - Kind: mutation
+- Does: adds
 - Scope: admin
 - API keys: refused
 - Arguments: `{ name: string; kind: "movies" | "music"; folders: Array<string> }`
@@ -725,6 +792,7 @@ Show a library, how many items it holds, its latest scan, and to its managers it
 
 - CLI: `lar auth libraries get`
 - Kind: query
+- Does: reads
 - Scope: signed-in
 - Arguments: `{ libraryId: Id<"libraries"> }`
 - Result: `{ libraryId: Id<"libraries">; name: string; kind: "movies" | "music"; level: "view" | "edit" | "manage"; items: number | null; folders: Array<string> | null; scan: { jobId: Id<"jobs">; status: "queued" | "running" | "succeeded" | "failed" | "canceled"; done: number | null; total: number | null; error: string | null; message: string | null; startedAt: number | null; attempt: number; canceling: boolean; finishedAt: number | null } | null }`
@@ -735,6 +803,7 @@ List the libraries shared with you, each with its latest scan.
 
 - CLI: `lar auth libraries list`
 - Kind: query
+- Does: reads
 - Scope: signed-in
 - Arguments: `{ paginationOpts: { numItems: number; cursor: string | null; endCursor?: string | null; id?: number; maximumRowsRead?: number; maximumBytesRead?: number } }`
 - Pages: `--limit <n>` (default 100) and `--cursor <continueCursor>`
@@ -746,6 +815,7 @@ Delete a library you manage and everything it lists; the files on disk stay.
 
 - CLI: `lar auth libraries remove`
 - Kind: mutation
+- Does: deletes
 - Scope: signed-in
 - API keys: refused
 - Arguments: `{ libraryId: Id<"libraries"> }`
@@ -757,6 +827,7 @@ Rename a library you manage.
 
 - CLI: `lar auth libraries rename`
 - Kind: mutation
+- Does: edits
 - Scope: signed-in
 - Arguments: `{ libraryId: Id<"libraries">; name: string }`
 - Result: `null`
@@ -767,6 +838,7 @@ Scan a library for new, changed, and missing files, or join the scan already que
 
 - CLI: `lar auth libraries scan`
 - Kind: mutation
+- Does: adds
 - Scope: signed-in
 - Arguments: `{ libraryId: Id<"libraries">; mode?: "incremental" | "full" }`
 - Result: `{ jobId: Id<"jobs">; created: boolean }`
@@ -777,6 +849,7 @@ Change the folders of a library you manage; what a removed folder held leaves th
 
 - CLI: `lar admin libraries set-folders`
 - Kind: mutation
+- Does: deletes
 - Scope: admin
 - API keys: refused
 - Arguments: `{ libraryId: Id<"libraries">; folders: Array<string> }`
@@ -788,6 +861,7 @@ List who something you manage is shared with, and at which level.
 
 - CLI: `lar auth grants list`
 - Kind: query
+- Does: reads
 - Scope: signed-in
 - Arguments: `{ resource: { type: "library"; id: Id<"libraries"> } | { type: "playlist"; id: Id<"playlists"> }; paginationOpts: { numItems: number; cursor: string | null; endCursor?: string | null; id?: number; maximumRowsRead?: number; maximumBytesRead?: number } }`
 - Pages: `--limit <n>` (default 100) and `--cursor <continueCursor>`
@@ -799,6 +873,7 @@ Stop sharing something you manage with someone, or leave what was shared with yo
 
 - CLI: `lar auth grants remove`
 - Kind: mutation
+- Does: edits
 - Scope: signed-in
 - Arguments: `{ resource: { type: "library"; id: Id<"libraries"> } | { type: "playlist"; id: Id<"playlists"> }; principal: { kind: "user"; userId: Id<"users"> } | { kind: "group"; groupId: Id<"groups"> } | { kind: "household" } }`
 - Result: `null`
@@ -809,6 +884,7 @@ Share something you manage with a person, a group, or everyone, at exactly one l
 
 - CLI: `lar auth grants set`
 - Kind: mutation
+- Does: edits
 - Scope: signed-in
 - API keys: refused
 - Arguments: `{ resource: { type: "library"; id: Id<"libraries"> } | { type: "playlist"; id: Id<"playlists"> }; principal: { kind: "user"; userId: Id<"users"> } | { kind: "group"; groupId: Id<"groups"> } | { kind: "household" }; level: "view" | "edit" | "manage" }`
@@ -820,6 +896,7 @@ Add someone to a group; what is shared with it reaches them on their next call.
 
 - CLI: `lar admin groups add-member`
 - Kind: mutation
+- Does: edits
 - Scope: admin
 - API keys: refused
 - Arguments: `{ groupId: Id<"groups">; userId: Id<"users"> }`
@@ -831,6 +908,7 @@ Create a group of people to share with at once.
 
 - CLI: `lar admin groups create`
 - Kind: mutation
+- Does: adds
 - Scope: admin
 - Arguments: `{ name: string }`
 - Result: `{ groupId: Id<"groups"> }`
@@ -841,6 +919,7 @@ List the groups by name.
 
 - CLI: `lar admin groups list`
 - Kind: query
+- Does: reads
 - Scope: admin
 - Arguments: `{ paginationOpts: { numItems: number; cursor: string | null; endCursor?: string | null; id?: number; maximumRowsRead?: number; maximumBytesRead?: number } }`
 - Pages: `--limit <n>` (default 100) and `--cursor <continueCursor>`
@@ -852,6 +931,7 @@ List the groups someone is in, at most 16, so their page shows what reaches them
 
 - CLI: `lar admin groups member-of`
 - Kind: query
+- Does: reads
 - Scope: admin
 - Arguments: `{ userId: Id<"users">; paginationOpts: { numItems: number; cursor: string | null; endCursor?: string | null; id?: number; maximumRowsRead?: number; maximumBytesRead?: number } }`
 - Pages: `--limit <n>` (default 100) and `--cursor <continueCursor>`
@@ -863,6 +943,7 @@ List the people in a group.
 
 - CLI: `lar admin groups members`
 - Kind: query
+- Does: reads
 - Scope: admin
 - Arguments: `{ groupId: Id<"groups">; paginationOpts: { numItems: number; cursor: string | null; endCursor?: string | null; id?: number; maximumRowsRead?: number; maximumBytesRead?: number } }`
 - Pages: `--limit <n>` (default 100) and `--cursor <continueCursor>`
@@ -874,6 +955,7 @@ Delete a group, so what was shared with it no longer reaches its members.
 
 - CLI: `lar admin groups remove`
 - Kind: mutation
+- Does: deletes
 - Scope: admin
 - Arguments: `{ groupId: Id<"groups"> }`
 - Result: `null`
@@ -884,6 +966,7 @@ Take someone out of a group; what is shared with it stops reaching them at once.
 
 - CLI: `lar admin groups remove-member`
 - Kind: mutation
+- Does: edits
 - Scope: admin
 - Arguments: `{ groupId: Id<"groups">; userId: Id<"users"> }`
 - Result: `null`
@@ -894,6 +977,7 @@ Rename a group.
 
 - CLI: `lar admin groups rename`
 - Kind: mutation
+- Does: edits
 - Scope: admin
 - Arguments: `{ groupId: Id<"groups">; name: string }`
 - Result: `null`
@@ -904,6 +988,7 @@ Show a kid's limits on what they see, yours or as an admin someone else's.
 
 - CLI: `lar auth restrictions get`
 - Kind: query
+- Does: reads
 - Scope: signed-in
 - Arguments: `{ userId: Id<"users"> }`
 - Result: `{ maxMovieAge: number | null; hideUnrated: boolean; hideExplicitMusic: boolean; libraries: Array<Id<"libraries">> | null } | null`
@@ -914,6 +999,7 @@ Limit what a member sees by movie rating, explicit music, and library, or lift t
 
 - CLI: `lar admin restrictions set`
 - Kind: mutation
+- Does: edits
 - Scope: admin
 - API keys: refused
 - Arguments: `{ userId: Id<"users">; restrictions: { maxMovieAge: number | null; hideUnrated: boolean; hideExplicitMusic: boolean; libraries: Array<Id<"libraries">> | null } | null }`
@@ -925,6 +1011,7 @@ Show the backup queued or running now, if any.
 
 - CLI: `lar admin backups active`
 - Kind: query
+- Does: reads
 - Scope: admin
 - Arguments: none
 - Result: `null | { jobId: Id<"jobs">; status: "queued" | "running" }`
@@ -935,6 +1022,7 @@ List the server's database backups, newest first.
 
 - CLI: `lar admin backups list`
 - Kind: query
+- Does: reads
 - Scope: admin
 - Arguments: `{ paginationOpts: { numItems: number; cursor: string | null; endCursor?: string | null; id?: number; maximumRowsRead?: number; maximumBytesRead?: number } }`
 - Pages: `--limit <n>` (default 100) and `--cursor <continueCursor>`
@@ -946,6 +1034,7 @@ Back up the server's database now, or join the backup already queued or running.
 
 - CLI: `lar admin backups run`
 - Kind: mutation
+- Does: adds
 - Scope: admin
 - Arguments: none
 - Result: `{ jobId: Id<"jobs"> }`
@@ -956,6 +1045,7 @@ Show this server's name and version, and whether its owner has set it up.
 
 - CLI: `lar auth server info`
 - Kind: query
+- Does: reads
 - Scope: public
 - Arguments: none
 - Result: `{ name: string; version: string; hasOwner: boolean }`
@@ -966,6 +1056,7 @@ Show what the media server last reported: its version, streams, transcoding devi
 
 - CLI: `lar admin server status`
 - Kind: query
+- Does: reads
 - Scope: admin
 - Arguments: none
 - Result: `null | { version: string; activeStreams: number; runsAwaitingExit: number; startedAt: number; reportedAt: number; transcoding: { build: null | { version: string | null; kernel: string; checkedAt: number }; devices: Array<{ domain: string; node: string; opened: boolean; pci: string | null; kernelDriver: string | null; userDriver: string | null; checkedAt: number }>; capabilities: Array<{ key: string; domain: string; status: "unknown" | "verified" | "unsupported"; source: "listing" | "probe" | null; checkedAt: number | null; reason: string | null; quarantineEndsAt: number | "restart" | null }> } }`
@@ -976,6 +1067,7 @@ Turn the server's daily check for a newer Lar release on or off; off also hides 
 
 - CLI: `lar admin updates configure`
 - Kind: mutation
+- Does: edits
 - Scope: admin
 - Arguments: `{ enabled: boolean }`
 - Result: `null`
@@ -986,6 +1078,7 @@ Show whether the server checks GitHub daily for a newer Lar release, the newer r
 
 - CLI: `lar admin updates status`
 - Kind: query
+- Does: reads
 - Scope: admin
 - Arguments: none
 - Result: `{ enabled: boolean; server: null | { allowed: boolean; install: "docker" | "nixos" | "other"; available: null | string; checkedAt: null | number } }`
@@ -996,6 +1089,7 @@ Show your settings: the ones that follow you to every device, and your own on th
 
 - CLI: `lar auth settings get`
 - Kind: query
+- Does: reads
 - Scope: signed-in
 - Arguments: none
 - Result: `{ user: { subtitleLanguage: string | null; audioLanguage: string | null; subtitleStyle: { size: "small" | "medium" | "large"; color: "white" | "yellow"; backdrop: "none" | "shadow" | "box" }; autoplay: boolean; explicitFilter: boolean; crossfade: number; gapless: boolean }; device: { streamQuality: "auto" | "original" | "high" | "standard" | "low"; downloadQuality: "standard" | "high"; volume: number } | null }`
@@ -1006,6 +1100,7 @@ Change some of your settings; each follows you or stays on this device, as the s
 
 - CLI: `lar auth settings set`
 - Kind: mutation
+- Does: edits
 - Scope: signed-in
 - Arguments: `{ subtitleLanguage?: string | null; audioLanguage?: string | null; subtitleStyle?: { size: "small" | "medium" | "large"; color: "white" | "yellow"; backdrop: "none" | "shadow" | "box" }; autoplay?: boolean; explicitFilter?: boolean; crossfade?: number; gapless?: boolean; streamQuality?: "auto" | "original" | "high" | "standard" | "low"; downloadQuality?: "standard" | "high"; volume?: number }`
 - Result: `{ user: { subtitleLanguage: string | null; audioLanguage: string | null; subtitleStyle: { size: "small" | "medium" | "large"; color: "white" | "yellow"; backdrop: "none" | "shadow" | "box" }; autoplay: boolean; explicitFilter: boolean; crossfade: number; gapless: boolean }; device: { streamQuality: "auto" | "original" | "high" | "standard" | "low"; downloadQuality: "standard" | "high"; volume: number } | null }`
@@ -1016,6 +1111,7 @@ Queue something you can play in your group session, next or at the end.
 
 - CLI: `lar auth together add`
 - Kind: mutation
+- Does: adds
 - Scope: signed-in
 - Arguments: `{ item: { domain: "movies"; ref: { type: "title"; id: Id<"titles"> } | { type: "episode"; id: Id<"episodes"> } | { type: "file"; id: Id<"mediaFiles"> } } | { domain: "music"; ref: { type: "track"; id: Id<"tracks"> } | { type: "album"; id: Id<"albums"> } }; at?: "next" | "end"; revision?: number; sessionId?: Id<"togetherSessions"> }`
 - Result: `{ entryId: Id<"togetherEntries"> }`
@@ -1026,6 +1122,7 @@ Queue items at the end of the group session --session-id names, in order (500 at
 
 - CLI: `lar auth together add-items`
 - Kind: mutation
+- Does: adds
 - Scope: signed-in
 - Arguments: `{ domain: "movies" | "music"; sessionId: Id<"togetherSessions">; items: Array<{ domain: "movies"; ref: { type: "title"; id: Id<"titles"> } | { type: "episode"; id: Id<"episodes"> } | { type: "file"; id: Id<"mediaFiles"> } } | { domain: "music"; ref: { type: "track"; id: Id<"tracks"> } | { type: "album"; id: Id<"albums"> } }> }`
 - Result: `{ taken: number }`
@@ -1036,6 +1133,7 @@ Let someone waiting to join your group session in, as its host.
 
 - CLI: `lar auth together admit`
 - Kind: mutation
+- Does: adds
 - Scope: signed-in
 - Arguments: `{ domain: "movies" | "music"; userId: Id<"users"> }`
 - Result: `null`
@@ -1046,6 +1144,7 @@ Remove someone from your group session or turn their request away, as its host; 
 
 - CLI: `lar auth together block`
 - Kind: action
+- Does: edits
 - Scope: signed-in
 - Arguments: `{ domain: "movies" | "music"; userId: Id<"users"> }`
 - Result: `null`
@@ -1056,6 +1155,7 @@ Set who may join your group session and whether its guests may control playback 
 
 - CLI: `lar auth together configure`
 - Kind: mutation
+- Does: edits
 - Scope: signed-in
 - Arguments: `{ domain: "movies" | "music"; join: "open" | "approval" | "locked"; control: boolean; add: boolean }`
 - Result: `null`
@@ -1066,6 +1166,7 @@ Play, pause, seek, change the speed of, or skip to the next item in your group s
 
 - CLI: `lar auth together control`
 - Kind: mutation
+- Does: adds
 - Scope: signed-in
 - Arguments: `{ domain: "movies" | "music"; op: { kind: "play"; revision?: number } | { kind: "pause"; revision?: number } | { kind: "rate"; playbackRate: number } | { kind: "seek"; positionMs: number; revision: number } | { kind: "next"; revision: number; entryId?: Id<"togetherEntries"> }; sessionId?: Id<"togetherSessions"> }`
 - Result: `{ status: "playing" | "paused"; positionAtAnchorMs: number; anchorServerTime: number; playbackRate: number; revision: number }`
@@ -1076,6 +1177,7 @@ Start a group session on something you can play, leaving any session you are a g
 
 - CLI: `lar auth together create`
 - Kind: action
+- Does: adds
 - Scope: signed-in
 - API keys: refused
 - Arguments: `{ item: { domain: "movies"; ref: { type: "title"; id: Id<"titles"> } | { type: "episode"; id: Id<"episodes"> } | { type: "file"; id: Id<"mediaFiles"> } } | { domain: "music"; ref: { type: "track"; id: Id<"tracks"> } | { type: "album"; id: Id<"albums"> } }; join?: "open" | "approval" | "locked"; control?: boolean; add?: boolean }`
@@ -1087,6 +1189,7 @@ Tell your group session that what it plays finished on your player, as its host:
 
 - CLI: `lar auth together ended`
 - Kind: mutation
+- Does: adds
 - Scope: signed-in
 - Arguments: `{ domain: "movies" | "music"; sessionId: Id<"togetherSessions">; entryId: Id<"togetherEntries"> | null; revision: number }`
 - Result: `{ status: "playing" | "paused"; positionAtAnchorMs: number; anchorServerTime: number; playbackRate: number; revision: number }`
@@ -1097,6 +1200,7 @@ Show your group session in a domain: its clock, item, members, settings, link, a
 
 - CLI: `lar auth together get`
 - Kind: query
+- Does: reads
 - Scope: signed-in
 - Arguments: `{ domain: "movies" | "music" }`
 - Result: `null | { state: "pending"; sessionId: Id<"togetherSessions">; host: string; hostDisplayName: string | null } | { state: "ended"; sessionId: Id<"togetherSessions">; reason: "host-left" | "abandoned" } | { state: "joined"; sessionId: Id<"togetherSessions">; host: string; hostDisplayName: string | null; role: "host" | "guest"; link: string; settings: { join: "open" | "approval" | "locked"; control: boolean; add: boolean }; may: { control: boolean; add: boolean; manage: boolean }; clock: { status: "playing" | "paused"; positionAtAnchorMs: number; anchorServerTime: number; playbackRate: number; revision: number }; item: { domain: "movies"; ref: { type: "title"; id: Id<"titles"> } | { type: "episode"; id: Id<"episodes"> } | { type: "file"; id: Id<"mediaFiles"> } } | { domain: "music"; ref: { type: "track"; id: Id<"tracks"> } | { type: "album"; id: Id<"albums"> } } | null; entryId: Id<"togetherEntries"> | null; lengthMs: number | null; members: Array<{ userId: Id<"users">; username: string; displayName: string | null; role: "host" | "guest"; present: boolean; linkGuest: boolean }>; pending: Array<{ userId: Id<"users">; username: string; displayName: string | null; present: boolean }> | null }`
@@ -1107,6 +1211,7 @@ Keep yourself present in your group session in a domain and read the server cloc
 
 - CLI: `lar auth together heartbeat`
 - Kind: mutation
+- Does: adds
 - Scope: signed-in
 - Arguments: `{ domain: "movies" | "music" }`
 - Result: `{ serverTime: number }`
@@ -1117,6 +1222,7 @@ Join the group session a link opens, or wait for its host to let you in; leaves 
 
 - CLI: `lar auth together join`
 - Kind: mutation
+- Does: adds
 - Scope: signed-in
 - Arguments: `{ domain: "movies" | "music"; link: string }`
 - Secret: `link` from `LAR_ARG_LINK` or stdin, never a flag
@@ -1128,6 +1234,7 @@ Leave your group session in a domain; when you host it, it ends for everyone.
 
 - CLI: `lar auth together leave`
 - Kind: mutation
+- Does: deletes
 - Scope: signed-in
 - Arguments: `{ domain: "movies" | "music" }`
 - Result: `null`
@@ -1138,6 +1245,7 @@ Play something you can play now in the group session --session-id names, from it
 
 - CLI: `lar auth together play-now`
 - Kind: mutation
+- Does: adds
 - Scope: signed-in
 - Arguments: `{ item: { domain: "movies"; ref: { type: "title"; id: Id<"titles"> } | { type: "episode"; id: Id<"episodes"> } | { type: "file"; id: Id<"mediaFiles"> } } | { domain: "music"; ref: { type: "track"; id: Id<"tracks"> } | { type: "album"; id: Id<"albums"> } }; sessionId: Id<"togetherSessions"> }`
 - Result: `{ status: "playing" | "paused"; positionAtAnchorMs: number; anchorServerTime: number; playbackRate: number; revision: number }`
@@ -1148,6 +1256,7 @@ List what plays next in your group session in a domain.
 
 - CLI: `lar auth together queue`
 - Kind: query
+- Does: reads
 - Scope: signed-in
 - Arguments: `{ domain: "movies" | "music"; paginationOpts: { numItems: number; cursor: string | null; endCursor?: string | null; id?: number; maximumRowsRead?: number; maximumBytesRead?: number } }`
 - Pages: `--limit <n>` (default 100) and `--cursor <continueCursor>`
@@ -1159,6 +1268,7 @@ Take an entry out of your group session's queue: any as its host, your own as a 
 
 - CLI: `lar auth together remove`
 - Kind: mutation
+- Does: adds
 - Scope: signed-in
 - Arguments: `{ domain: "movies" | "music"; entryId: Id<"togetherEntries"> }`
 - Result: `null`
@@ -1169,6 +1279,7 @@ Move an entry of your group session's queue to just after another (--after-entry
 
 - CLI: `lar auth together reorder`
 - Kind: mutation
+- Does: adds
 - Scope: signed-in
 - Arguments: `{ domain: "movies" | "music"; entryId: Id<"togetherEntries">; afterEntryId?: Id<"togetherEntries"> }`
 - Result: `null`

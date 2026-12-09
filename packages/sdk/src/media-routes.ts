@@ -49,9 +49,10 @@ interface LogLines {
 
 /**
  * Runs the media service command `command`, named `name` for errors and traces, with the
- * session's token as the bearer.
+ * session's token as the bearer: for a caller that holds the declaration rather than its name,
+ * such as the CLI's command list.
  */
-const runCommand = <Command extends MediaCommand<ArgsSchema, WireSchema>>(
+export const runCommand = <Command extends MediaCommand<ArgsSchema, WireSchema>>(
   options: Options,
   name: string,
   command: Command,
@@ -80,7 +81,11 @@ export const run = <Name extends MediaCommandName>(
 ): Effect.Effect<MediaCommandResult<Name>, MediaRouteError> =>
   runCommand(options, name, mediaCommands[name], args);
 
-/** The media service's retained log, for a session holding the admin scope: what `query` matches. */
+/**
+ * The media service's retained log as NDJSON lines, for a session holding the admin scope: what
+ * `query` matches, followed on request. The `diagnostics.logs` command answers the same records as
+ * one value.
+ */
 export const logs = Effect.fn("MediaRoutes.logs")(function* (options: Options, query: LogQuery) {
   const answer = yield* requestLines({
     operation: "logs",

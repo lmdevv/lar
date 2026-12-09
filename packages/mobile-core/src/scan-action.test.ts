@@ -1,13 +1,11 @@
-import { readScannedCode } from "@lar-media/mobile-core/scanned-code";
 import { describe, expect, it } from "vitest";
 
 import { approvalLink } from "./device-code";
-import { parseEntryLink } from "./entry-link";
-import { inviteLink, resetLink } from "./links";
 import { scanAction } from "./scan-action";
 import type { ScanPlace } from "./scan-action";
+import { readScannedCode } from "./scanned-code";
 
-const HOME = "https://music.home";
+const HOME = "https://cinema.home";
 
 const WELCOME: ScanPlace = { server: null, session: "signedOut" };
 
@@ -17,31 +15,27 @@ const SIGNED_IN: ScanPlace = { server: HOME, session: "approves" };
 
 const LIMITED: ScanPlace = { server: HOME, session: "cannotApprove" };
 
-/** What scanning `data` does at `place`, read the way the scanner reads it. */
+const parseInvite = (text: string): { readonly server: string; readonly code: string } | null => {
+  const match = /^(?<server>https?:\/\/[^?#\s]+?)\/invite#(?<code>[^#\s]+)$/iu.exec(text);
+
+  return match?.groups === undefined
+    ? null
+    : { server: match.groups["server"] ?? "", code: match.groups["code"] ?? "" };
+};
+
 const scan = (data: string, place: ScanPlace) =>
-  scanAction(readScannedCode(data, parseEntryLink), place);
+  scanAction(readScannedCode(data, parseInvite), place);
 
 describe("scanAction", () => {
-  it("opens an invite or reset link wherever the phone stands, its own server or another", () => {
-    const opens = {
-      kind: "openLink",
-      link: { kind: "invite", secret: "mi_abc.def", server: HOME },
-    };
+  it("opens an invite wherever the phone stands, its own server or another", () => {
+    const opens = { kind: "openInvite", invite: { server: HOME, code: "mi_abc.def" } };
 
-    expect(scan(inviteLink(HOME, "mi_abc.def"), WELCOME)).toEqual(opens);
-    expect(scan(inviteLink(HOME, "mi_abc.def"), SIGNED_OUT)).toEqual(opens);
-    expect(scan(inviteLink(HOME, "mi_abc.def"), SIGNED_IN)).toEqual(opens);
-    expect(scan(inviteLink("https://other.home", "mi_abc.def"), SIGNED_IN)).toEqual({
-      kind: "openLink",
-      link: { kind: "invite", secret: "mi_abc.def", server: "https://other.home" },
-    });
-    expect(scan(resetLink(HOME, "mr_tok"), SIGNED_OUT)).toEqual({
-      kind: "openLink",
-      link: { kind: "reset", secret: "mr_tok", server: HOME },
-    });
-    expect(scan("music://invite/mi_abc.def?server=music.home", WELCOME)).toEqual({
-      kind: "openLink",
-      link: { kind: "invite", secret: "mi_abc.def", server: "music.home" },
+    expect(scan(`${HOME}/invite#mi_abc.def`, WELCOME)).toEqual(opens);
+    expect(scan(`${HOME}/invite#mi_abc.def`, SIGNED_OUT)).toEqual(opens);
+    expect(scan(`${HOME}/invite#mi_abc.def`, SIGNED_IN)).toEqual(opens);
+    expect(scan("https://other.home/invite#mi_abc.def", SIGNED_IN)).toEqual({
+      kind: "openInvite",
+      invite: { server: "https://other.home", code: "mi_abc.def" },
     });
   });
 
@@ -78,9 +72,9 @@ describe("scanAction", () => {
       kind: "connect",
       server: "https://other.home",
     });
-    expect(scan("https://music.home/", SIGNED_OUT)).toEqual({
+    expect(scan(`${HOME}/`, SIGNED_OUT)).toEqual({
       kind: "say",
-      message: "Already connected to music.home.",
+      message: "Already connected to cinema.home.",
     });
   });
 

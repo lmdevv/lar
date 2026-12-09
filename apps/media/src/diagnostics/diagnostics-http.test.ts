@@ -2,7 +2,12 @@ import { createServer } from "node:http";
 
 import { NodeHttpServer, NodeServices } from "@effect/platform-node";
 import { assert, layer } from "@effect/vitest";
-import { DiagnosedSession, PlaybackDiagnostics } from "@lar-media/contracts/diagnostics";
+import {
+  DiagnosedSession,
+  LogRecord,
+  PlaybackDiagnostics,
+  RetainedLog,
+} from "@lar-media/contracts/diagnostics";
 import { Forbidden, Unauthenticated } from "@lar-media/contracts/errors";
 import { UserId } from "@lar-media/contracts/ids";
 import {
@@ -178,6 +183,13 @@ const failureOf = decoded(Schema.Struct({ code: Schema.String }));
 
 const timelineOf = decoded(Schema.toCodecJson(PlaybackDiagnostics));
 
+const retainedLogOf = decoded(Schema.toCodecJson(RetainedLog));
+
+const recordOf = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.toCodecJson(LogRecord)));
+
+/** Both routes that read the retained log: the command's one answer, and the NDJSON stream. */
+const LOG_ROUTES = ["/api/diagnostics/logs", "/api/logs"];
+
 const sessionIdsOf = (response: Response) =>
   Effect.map(decoded(Schema.toCodecJson(Schema.Array(DiagnosedSession)))(response), (sessions) =>
     sessions.map((session) => session.sessionId),
@@ -200,33 +212,64 @@ layer(serverLayer, { timeout: 30_000 })("log and diagnostics routes", (it) => {
     }),
   );
 
+  it.effect("serve the retained log to admins as the diagnostics.logs command's one answer", () =>
+    Effect.gen(function* () {
+      const response = yield* post("/api/diagnostics/logs", ADMIN, {});
+      const answer = yield* retainedLogOf(response);
+
+      assert.strictEqual(response.status, 200);
+      assert.deepStrictEqual(
+        answer.records,
+        SEED.map((record) => recordOf(record)),
+      );
+      assert.isFalse(answer.truncated);
+      assert.isNull(answer.unavailableSince);
+
+      const filtered = yield* retainedLogOf(
+        yield* post("/api/diagnostics/logs", ADMIN, { sessionId: "session_a", limit: 1 }),
+      );
+
+      assert.deepStrictEqual(
+        filtered.records.map((record) => record.message),
+        [LogEvent.streamEnded],
+      );
+      assert.isTrue(filtered.truncated);
+    }),
+  );
+
   it.effect("refuse the log to members and to callers without a token", () =>
     Effect.gen(function* () {
-      const member = yield* post("/api/logs", MEMBER, {});
-      const anonymous = yield* post("/api/logs", Option.none(), {});
+      for (const path of LOG_ROUTES) {
+        const member = yield* post(path, MEMBER, {});
+        const anonymous = yield* post(path, Option.none(), {});
 
-      assert.strictEqual(member.status, 403);
-      assert.strictEqual((yield* failureOf(member)).code, "forbidden");
-      assert.strictEqual(anonymous.status, 401);
+        assert.strictEqual(member.status, 403, path);
+        assert.strictEqual((yield* failureOf(member)).code, "forbidden", path);
+        assert.strictEqual(anonymous.status, 401, path);
+      }
     }),
   );
 
   it.effect("reject a query that is not one", () =>
     Effect.gen(function* () {
-      const response = yield* post("/api/logs", ADMIN, { limit: 0 });
+      for (const path of LOG_ROUTES) {
+        const response = yield* post(path, ADMIN, { limit: 0 });
 
-      assert.strictEqual(response.status, 400);
-      assert.strictEqual((yield* failureOf(response)).code, "invalid_args");
+        assert.strictEqual(response.status, 400, path);
+        assert.strictEqual((yield* failureOf(response)).code, "invalid_args", path);
+      }
     }),
   );
 
   it.effect("reject a window that ends before or as it starts", () =>
     Effect.gen(function* () {
-      for (const until of [now - 120_000, now - 60_000]) {
-        const response = yield* post("/api/logs", ADMIN, { since: now - 60_000, until });
+      for (const path of LOG_ROUTES) {
+        for (const until of [now - 120_000, now - 60_000]) {
+          const response = yield* post(path, ADMIN, { since: now - 60_000, until });
 
-        assert.strictEqual(response.status, 400);
-        assert.strictEqual((yield* failureOf(response)).code, "invalid_args");
+          assert.strictEqual(response.status, 400, path);
+          assert.strictEqual((yield* failureOf(response)).code, "invalid_args", path);
+        }
       }
     }),
   );
@@ -502,11 +545,14 @@ layer(serverLayer, { timeout: 30_000 })("log routes without a log folder", (it) 
       yield* fs.writeFileString(directory, "");
 
       const response = yield* post("/api/logs", ADMIN, {});
+      const answer = yield* retainedLogOf(yield* post("/api/diagnostics/logs", ADMIN, {}));
 
       assert.strictEqual(response.status, 200);
       assert.isFalse(
         Number.isNaN(Date.parse(response.headers.get("x-media-log-unavailable-since") ?? "")),
       );
+      assert.deepStrictEqual(answer.records, []);
+      assert.isNotNull(answer.unavailableSince);
     }),
   );
 });

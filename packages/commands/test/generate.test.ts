@@ -12,12 +12,14 @@ import { cliTarget } from "../src/targets/cli.ts";
 import { platformTarget } from "../src/targets/platform.ts";
 import { sdkTarget } from "../src/targets/sdk.ts";
 import { skillTarget } from "../src/targets/skill.ts";
-import { fixtures } from "./fixtures.ts";
+import { toolsTarget } from "../src/targets/tools.ts";
+import { fixtures, mediaFixtures } from "./fixtures.ts";
 
 const targets = [
   platformTarget("platform/commands"),
   sdkTarget("sdk/generated"),
   skillTarget("skill/references"),
+  toolsTarget("tools/generated"),
   cliTarget("cli/generated"),
 ];
 
@@ -50,7 +52,7 @@ const written = async (
 };
 
 const planOf = async (declarations: Parameters<typeof plan>[0]): Promise<Planned> => {
-  const planned = await plan(declarations, targets);
+  const planned = await plan(declarations, mediaFixtures, targets);
 
   if (!planned.ok) throw new Error(planned.refusals.map(refusalMessage).join("\n"));
 
@@ -71,6 +73,8 @@ describe("generate", () => {
       "sdk/generated/commands.ts",
       "skill/references/core.md",
       "skill/references/music.md",
+      "skill/references/media.md",
+      "tools/generated/commands.ts",
       "cli/generated/groups.ts",
       "cli/generated/commands.ts",
     ]);
@@ -120,9 +124,48 @@ describe("generate", () => {
       result: fixtures[0].result,
     });
 
-    const planned = await plan([...fixtures, unscoped], targets);
+    const planned = await plan([...fixtures, unscoped], mediaFixtures, targets);
 
     expect(planned.ok).toBe(false);
+  });
+
+  it("writes nothing when a media command is refused or makes no MCP tool name", async () => {
+    const [restore, connect] = mediaFixtures;
+    const { does: _, ...unlabeled } = restore;
+    const long = `media.backups.${"a".repeat(51)}`;
+    const [credentials] = connect.secrets;
+
+    const refusals = await Promise.all(
+      [
+        plan(fixtures, [unlabeled], targets),
+        plan(fixtures, [{ ...restore, scope: "read" }], targets),
+        plan(fixtures, [{ ...restore, name: "music.playlists.restore" }], targets),
+        plan(fixtures, [{ ...restore, name: long }], targets),
+        plan(fixtures, [restore, restore], targets),
+        plan(fixtures, [{ ...connect, secrets: [{ ...credentials, field: "token" }] }], targets),
+        plan(fixtures, [{ ...connect, secrets: [{ ...credentials, variable: "CREDS" }] }], targets),
+      ].map(async (planned) => {
+        const answer = await planned;
+
+        return answer.ok ? [] : answer.refusals.map(refusalMessage);
+      }),
+    );
+
+    expect(refusals).toEqual([
+      ["media.backups.restore: refused, no does (declare one of: reads, adds, edits, deletes)"],
+      [
+        'media.backups.restore: refused, unknown scope "read" (declare one of: public, signed-in, account, admin, movies:read, movies:play, movies:edit, music:read, music:play, music:edit)',
+      ],
+      [
+        "music.playlists.restore: refused, bad name: a media command is media. and its camelCase name in @lar-media/contracts",
+      ],
+      [
+        `${long}: refused, its MCP tool name ${long.replaceAll(".", "_")} is not 1 to 64 letters, digits, and underscores (shorten or rename it)`,
+      ],
+      ["media.backups.restore: refused, declared more than once"],
+      ["media.imports.connect: refused, its secret token is not a required argument"],
+      ["media.imports.connect: refused, its secret credentials must come from LAR_ARG_CREDENTIALS"],
+    ]);
   });
 
   it("finds an edited declaration, a hand edit, a deleted file, and a leftover", async () => {
@@ -147,6 +190,7 @@ describe("generate", () => {
       { kind: "stale", path: "sdk/generated/commands.ts" },
       { kind: "missing", path: "skill/references/core.md" },
       { kind: "extra", path: "skill/references/music.md" },
+      { kind: "stale", path: "tools/generated/commands.ts" },
     ]);
 
     const report = await written(repo, edited);
@@ -187,7 +231,7 @@ describe("generate", () => {
 
   it("refuses an output folder inside another output's folder", async () => {
     await expect(
-      plan(fixtures, [platformTarget("out"), skillTarget("out/references")]),
+      plan(fixtures, [], [platformTarget("out"), skillTarget("out/references")]),
     ).rejects.toThrow("An output folder holds another output's folder: out/references");
   });
 });

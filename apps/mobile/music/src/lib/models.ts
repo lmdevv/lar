@@ -13,9 +13,6 @@ export type Answer<Method> = Method extends (...args: never) => Promise<infer Re
   ? Result
   : never;
 
-/** What an invite offers, as `core.accounts.invites.lookup` shows it: joining, or signing in as someone. */
-export type InviteOffer = Answer<Core["accounts"]["invites"]["lookup"]>;
-
 export type Row<
   Method extends (...args: never) => Promise<{ readonly page: ReadonlyArray<unknown> }>,
 > = Answer<Method>["page"][number];

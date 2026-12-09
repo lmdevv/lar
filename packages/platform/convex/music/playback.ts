@@ -1,33 +1,12 @@
 import { register } from "../../commands/music/playback";
-import type { Doc } from "../_generated/dataModel";
 import { fail } from "../core/lib/errors";
 import { paginateAtMost } from "../core/lib/paginate";
 import { reachOf } from "../core/permissions/grants";
 import { playableBy } from "../core/permissions/items";
 import { trackPlayer } from "./access";
-import { creditsOf, musicPresenter } from "./present";
+import { musicPresenter } from "./present";
 
 const PAGE_MAX = 50;
-
-/** Whom a song or an album credits, by name alone: a share opens no artist pages. */
-const creditNames = (row: Doc<"tracks"> | Doc<"albums">) =>
-  creditsOf(row).map(({ name }) => ({ name }));
-
-const trackDescription = async (
-  track: Doc<"tracks">,
-  art: ReturnType<typeof musicPresenter>["art"],
-) => ({
-  kind: "track" as const,
-  id: track._id,
-  title: track.title,
-  artist: track.artistName,
-  credits: creditNames(track),
-  album: track.albumTitle,
-  trackNumber: track.trackNumber,
-  discNumber: track.discNumber,
-  durationMs: track.durationMs,
-  artUrl: await art(track.artHash),
-});
 
 export const { get, tracks } = register({
   get: async (ctx, { item }, caller) => {
@@ -41,7 +20,14 @@ export const { get, tracks } = register({
         return fail("not_found", "No such track");
       }
 
-      return trackDescription(track, present.art);
+      // A song shows with its album's header, so the album's facts come with it.
+      const album = (await ctx.db.get(track.albumId)) ?? fail("not_found", "No such track");
+
+      return {
+        kind: "track" as const,
+        ...(await present.albumFacts(album)),
+        track: await present.trackFacts(track),
+      };
     }
 
     if (!(await playableBy(ctx.db, reach)({ domain: "music", ref: item }))) {
@@ -50,17 +36,7 @@ export const { get, tracks } = register({
 
     const album = (await ctx.db.get(item.id)) ?? fail("not_found", "No such album");
 
-    return {
-      kind: "album" as const,
-      id: album._id,
-      title: album.title,
-      artist: album.artistName,
-      credits: creditNames(album),
-      year: album.year,
-      genre: album.genre,
-      format: album.format,
-      artUrl: await present.art(album.artHash),
-    };
+    return { kind: "album" as const, ...(await present.albumFacts(album)) };
   },
   tracks: async (ctx, { albumId, paginationOpts }, caller) => {
     const reach = await reachOf(ctx.db, caller);
@@ -87,7 +63,7 @@ export const { get, tracks } = register({
 
     const permitted = await Promise.all(
       page.page.map(async (track) =>
-        !track.missing && (await decide(track)) ? [await trackDescription(track, present.art)] : [],
+        !track.missing && (await decide(track)) ? [await present.trackFacts(track)] : [],
       ),
     );
 

@@ -1,9 +1,10 @@
 import type { CheckedCommand } from "../check.ts";
 import { cliPath, isPaginated, secretsOf } from "../cli.ts";
 import type { Domain } from "../command.ts";
+import type { CheckedMediaCommand } from "../media.ts";
 import type { Emitted, Target } from "../outputs.ts";
-import { fieldsType, wireType } from "../render.ts";
-import { GENERATED_NOTE } from "../note.ts";
+import { fieldsType, jsonSchemaType, wireType } from "../render.ts";
+import { GENERATED_MARK, GENERATED_NOTE } from "../note.ts";
 
 const TITLES = {
   core: "Core",
@@ -26,6 +27,7 @@ const entry = (command: CheckedCommand): string =>
     [
       `- CLI: ${codeSpan(`lar ${cliPath(command).join(" ")}`)}`,
       `- Kind: ${command.kind}`,
+      `- Does: ${command.does}`,
       `- Scope: ${command.scope}`,
       ...(command.refusesKeys ? ["- API keys: refused"] : []),
       `- Arguments: ${command.args.length === 0 ? "none" : codeSpan(fieldsType(command.args))}`,
@@ -51,11 +53,48 @@ const reference = (domain: Domain, commands: ReadonlyArray<CheckedCommand>): Emi
     .concat("\n"),
 });
 
-/** The agent skill's reference: one file per domain, loaded on demand (ADR 0021). */
+const mediaEntry = (command: CheckedMediaCommand): string =>
+  [
+    `## ${codeSpan(command.name)}`,
+    `${command.summary}.`,
+    [
+      `- CLI: ${codeSpan(`lar call ${command.name}`)}`,
+      `- Kind: ${command.kind}`,
+      `- Does: ${command.does}`,
+      `- Scope: ${command.scope}`,
+      ...(command.refusesKeys ? ["- API keys: refused"] : []),
+      `- Arguments: ${codeSpan(jsonSchemaType(command.args))}`,
+      ...command.secrets.map(
+        (secret) =>
+          `- Secret: ${codeSpan(secret.field)} from ${codeSpan(secret.variable)}${secret.stdin ? " or stdin" : ""}${secret.json ? ", as JSON" : ""}, never a flag`,
+      ),
+      `- Result: ${codeSpan(jsonSchemaType(command.result))}`,
+    ].join("\n"),
+  ].join("\n\n");
+
+/** The media service's commands, which `@lar-media/contracts` declares rather than this list. */
+const mediaReference = (media: ReadonlyArray<CheckedMediaCommand>): Emitted => ({
+  path: "media.md",
+  text: [
+    `<!-- ${GENERATED_MARK} from packages/contracts/src/media-commands.ts. Do not edit: change the media commands there and run \`pnpm --filter @lar-media/commands generate\`. -->`,
+    "# Media service commands",
+    "The media service runs these itself, beside the core. Each takes its arguments as flags or `--json`, like any command.",
+    ...media.map(mediaEntry),
+  ]
+    .join("\n\n")
+    .concat("\n"),
+});
+
+/**
+ * The agent skill's reference: one file per domain and one for the media service's commands,
+ * loaded on demand (ADR 0021).
+ */
 export const skillTarget = (root: string): Target => ({
   root,
-  emit: (commands) =>
-    [...Map.groupBy(commands, (command) => command.domain)].map(([domain, inDomain]) =>
+  emit: (commands, media) => [
+    ...[...Map.groupBy(commands, (command) => command.domain)].map(([domain, inDomain]) =>
       reference(domain, inDomain),
     ),
+    ...(media.length === 0 ? [] : [mediaReference(media)]),
+  ],
 });

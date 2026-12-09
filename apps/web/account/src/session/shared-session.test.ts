@@ -13,6 +13,7 @@ import {
   Scope,
   Stream,
 } from "effect";
+import { TestClock } from "effect/testing";
 import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
@@ -213,8 +214,6 @@ const refreshOnce = (platform: Platform.Interface) =>
     platform.core.accounts.me.changePassword({ currentPassword: "old", newPassword: "new-one" }),
   );
 
-const settle = Effect.sleep(20);
-
 const eventually = <E>(check: Effect.Effect<boolean, E>, within = 1_000) =>
   check.pipe(
     Effect.repeat({ until: (done) => done, schedule: Schedule.spaced(10) }),
@@ -236,22 +235,36 @@ const signedOutRequests = (fake: FakeConvex.FakeConvex) =>
 
 const sameSubject = Option.makeEquivalence<string>((a, b) => a === b);
 
+/** Waits until `platform`'s status reaches `expected`. */
+const untilStatus = (platform: Platform.Interface, expected: "signedIn" | "signedOut") =>
+  Stream.runHead(Stream.filter(platform.session.status, (status) => status === expected));
+
 /**
  * Waits until `platform` is signed in as `subject`, as a tab is once it takes up a session the
  * store holds. Its status turns after its identity, once its connection has the session's token.
  */
 const untilSignedInAs = (platform: Platform.Interface, subject: string) =>
-  Effect.gen(function* () {
-    yield* Stream.runHead(
-      Stream.filter(platform.session.identity, (held) => Option.contains(held, subject)),
-    );
-    yield* Stream.runHead(
-      Stream.filter(platform.session.status, (status) => status === "signedIn"),
-    );
-  });
+  Stream.runHead(
+    Stream.filter(platform.session.identity, (held) => Option.contains(held, subject)),
+  ).pipe(Effect.andThen(untilStatus(platform, "signedIn")));
+
+const untilMatchesStore = (platform: Platform.Interface, reader: TokenStorage.Interface) =>
+  Effect.flatMap(reader.load, (stored) =>
+    Option.match(Option.flatMap(stored, TokenStorage.sessionOf), {
+      onNone: () => untilStatus(platform, "signedOut"),
+      onSome: (subject) => untilSignedInAs(platform, subject),
+    }),
+  );
 
 const run = <A, E>(body: Effect.Effect<A, E, Scope.Scope>): Promise<A> =>
   Effect.runPromise(Effect.scoped(body));
+
+const runWithTestClock = <A, E>(body: Effect.Effect<A, E, Scope.Scope>): Promise<A> =>
+  run(
+    Effect.flatMap(Layer.build(TestClock.layer()), (context) =>
+      Effect.provide(Effect.andThen(TestClock.setTime(Date.now()), body), context),
+    ),
+  );
 
 const tabsOf = (count: number, delivery: "manual" | "at once") =>
   Effect.promise(() => BrowserTabs.makeBrowserTabs({ count, delivery }));
@@ -322,7 +335,7 @@ describe("clients sharing one session store", () => {
   });
 
   it("signs out when the other client signs out, leaving the server to it", async () => {
-    const answer = await run(
+    const answer = await runWithTestClock(
       Effect.gen(function* () {
         const { fake } = yield* fakeCore();
         const tabs = yield* tabsOf(2, "at once");
@@ -333,7 +346,8 @@ describe("clients sharing one session store", () => {
         yield* untilSignedInAs(first, "ada|session-1");
         yield* untilSignedInAs(second, "ada|session-1");
         yield* first.session.signOut;
-        yield* Effect.sleep(1_500);
+        yield* untilStatus(second, "signedOut");
+        yield* TestClock.adjust(1_500);
 
         return {
           second: yield* second.session.currentStatus,
@@ -377,7 +391,8 @@ describe("clients sharing one session store", () => {
         yield* answerSignIns;
         yield* Ref.set(down, false);
         tabs.deliver();
-        yield* settle;
+        yield* untilStatus(first, "signedOut");
+        yield* untilStatus(second, "signedOut");
 
         const observer = yield* openClient(fake, tabs.tab(2));
 
@@ -433,7 +448,7 @@ describe("clients sharing one session store", () => {
         yield* Deferred.succeed(gate.release, undefined);
         yield* Fiber.join(refreshing);
         yield* answerSignIns;
-        yield* settle;
+        yield* untilStatus(second, "signedOut");
 
         const observer = yield* openClient(fake, tabs.tab(2));
 
@@ -487,7 +502,8 @@ describe("clients sharing one session store", () => {
 
         yield* answerSignIns;
         tabs.deliver();
-        yield* settle;
+        yield* untilSignedInAs(first, "bo|session-late");
+        yield* untilSignedInAs(second, "bo|session-late");
 
         const observer = yield* openClient(fake, tabs.tab(2));
 
@@ -644,7 +660,7 @@ describe("two sign-ins at once", () => {
 
 describe("a store that cannot be read", () => {
   it("gives no token meanwhile, ends nothing on the core, and uses the session again once it reads", async () => {
-    const answer = await run(
+    const answer = await runWithTestClock(
       Effect.gen(function* () {
         const { fake, live } = yield* fakeCore();
         const tabs = yield* tabsOf(1, "at once");
@@ -658,7 +674,7 @@ describe("a store that cannot be read", () => {
         const during = yield* bearerOf(client, fake);
 
         yield* refreshOnce(client);
-        yield* Effect.sleep(1_500);
+        yield* TestClock.adjust(1_500);
         tabs.break(false);
 
         return {
@@ -720,7 +736,7 @@ describe("a sign-in answered late", () => {
         const kept = yield* Fiber.join(signingIn);
 
         tabs.deliver();
-        yield* settle;
+        yield* untilStatus(second, "signedOut");
 
         const observer = yield* openClient(fake, tabs.tab(2));
 
@@ -971,6 +987,7 @@ describe("any interleaving of three tabs sharing the browser's one session", () 
                     sequence += 1;
                     yield* on(next.tab)(signInOn(fake, tabs.tab(next.tab), next.person, sequence));
                     lastSignIn = Option.flatMap(yield* reader.load, TokenStorage.sessionOf);
+                    yield* untilMatchesStore(client, reader);
                     break;
                   }
 
@@ -995,17 +1012,16 @@ describe("any interleaving of three tabs sharing the browser's one session", () 
 
                   case "deliver":
                     tabs.deliver(next.tab);
+                    yield* untilMatchesStore(client, reader);
                     break;
                   case "call":
                     check(next.tab, yield* on(next.tab)(bearerOf(client, fake)));
                     break;
                 }
-
-                yield* settle;
               }
 
               tabs.deliver();
-              yield* settle;
+              yield* Effect.forEach(clients, (client) => untilMatchesStore(client, reader));
 
               for (const [index, client] of clients.entries()) {
                 check(index, yield* on(index)(bearerOf(client, fake)));

@@ -13,6 +13,7 @@ const placed = checked.ok ? checked.commands : [];
 const declared = (name: string, scope: string): Declaration => ({
   name,
   kind: "mutation",
+  does: "deletes",
   scope,
   summary: "Do something",
   args: {},

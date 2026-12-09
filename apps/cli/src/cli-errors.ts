@@ -1,6 +1,7 @@
-import type { CommandError, RequestIdentity } from "@lar-media/contracts/errors";
 import { PlaybackApiError } from "@lar-media/contracts/media-playback";
 import { type CallError, TranscodeLabels } from "@lar-media/sdk/effect";
+import type { ErrorReport } from "@lar-media/tools/error-report";
+import { reportOf as callReportOf } from "@lar-media/tools/error-report";
 import { Match, Predicate, Schema } from "effect";
 
 /** The command line was wrong: an unknown command, a missing flag, or a value the schema rejects. */
@@ -106,37 +107,6 @@ export const ExitCode = {
 /** A process exit code. */
 export type ExitCode = (typeof ExitCode)[keyof typeof ExitCode];
 
-/**
- * The stable `code` and readable `message` printed for an error, with the media service's
- * `requestId` when it answered the failed request.
- */
-export interface ErrorReport extends RequestIdentity {
-  readonly code: string;
-  readonly message: string;
-}
-
-const commandCode: (error: CommandError) => string = Match.type<CommandError>().pipe(
-  Match.tagsExhaustive({
-    Unauthenticated: () => "unauthenticated",
-    Forbidden: () => "forbidden",
-    NotFound: () => "not_found",
-    InvalidArgs: () => "invalid_args",
-    Conflict: () => "conflict",
-    Expired: () => "expired",
-    RateLimited: () => "rate_limited",
-    Internal: () => "internal",
-  }),
-);
-
-const requestIdOf = (error: RequestIdentity): RequestIdentity =>
-  error.requestId === undefined ? {} : { requestId: error.requestId };
-
-const commandReport = (error: CommandError): ErrorReport => ({
-  code: commandCode(error),
-  message: error.message,
-  ...requestIdOf(error),
-});
-
 /** Maps an error to its exit code. */
 export const exitCodeOf: (error: CliError) => ExitCode = Match.type<CliError>().pipe(
   Match.tagsExhaustive({
@@ -160,27 +130,22 @@ export const exitCodeOf: (error: CliError) => ExitCode = Match.type<CliError>().
   }),
 );
 
-/** Maps an error to the `{ code, message, requestId }` report printed on stderr. */
+/**
+ * Maps an error to the `{ code, message, requestId }` report printed on stderr. A failed call
+ * reads as an agent tool answers it (`@lar-media/tools`).
+ */
 export const reportOf: (error: CliError) => ErrorReport = Match.type<CliError>().pipe(
   Match.tagsExhaustive({
-    Unauthenticated: commandReport,
-    Forbidden: commandReport,
-    NotFound: commandReport,
-    InvalidArgs: commandReport,
-    Conflict: commandReport,
-    Expired: commandReport,
-    RateLimited: commandReport,
-    Internal: commandReport,
-    TransportError: (error) => ({
-      code: "unavailable",
-      message: error.message,
-      ...requestIdOf(error),
-    }),
-    ProtocolError: (error) => ({
-      code: "protocol_error",
-      message: error.message,
-      ...requestIdOf(error),
-    }),
+    Unauthenticated: callReportOf,
+    Forbidden: callReportOf,
+    NotFound: callReportOf,
+    InvalidArgs: callReportOf,
+    Conflict: callReportOf,
+    Expired: callReportOf,
+    RateLimited: callReportOf,
+    Internal: callReportOf,
+    TransportError: callReportOf,
+    ProtocolError: callReportOf,
     UsageError: (error) => ({ code: "usage", message: error.message }),
     ConfigFileError: (error) => ({ code: "config_error", message: error.message }),
     NotLoggedIn: (error) => ({ code: "not_logged_in", message: error.message }),

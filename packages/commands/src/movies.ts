@@ -303,7 +303,7 @@ const titleCardFields = {
 /** A movie or a show in a row or a list, with an admin's edits applied. */
 const titleCard = v.object(titleCardFields);
 
-const episodeFields = {
+const episodeCardFields = {
   id: v.id("episodes"),
   titleId: v.id("titles"),
   seasonId: v.id("seasons"),
@@ -317,10 +317,15 @@ const episodeFields = {
   rating: nullable(v.number()),
   externalIds,
   available: v.boolean(),
-  progress: nullable(progress),
 };
 
-const episode = v.object(episodeFields);
+/** An episode with your progress. */
+const episode = v.object({ ...episodeCardFields, progress: nullable(progress) });
+
+const episodeFactsFields = { ...episodeCardFields, credits: v.array(credit) };
+
+/** What anyone who may see an episode may see of it: a season's row without anyone's progress. */
+const episodeFacts = v.object(episodeFactsFields);
 
 const season = v.object({
   id: v.id("seasons"),
@@ -331,27 +336,36 @@ const season = v.object({
   externalIds,
 });
 
-const titleDetail = v.object({
+/**
+ * What anyone who may see a title may see of it: a household member's page and a guest's both
+ * show these. Nothing here is a person's own or names the household's library.
+ */
+const titleFactsFields = {
   ...titleCardFields,
-  libraryId: v.id("libraries"),
-  sortName: v.string(),
   overview: nullable(v.string()),
   tagline: nullable(v.string()),
   externalIds,
-  matchStatus,
   originalName: nullable(v.string()),
   releaseDate: nullable(v.string()),
   status: nullable(showStatus),
   originalLanguage: nullable(v.string()),
   studios: v.array(v.string()),
   countries: v.array(v.string()),
-  tags: v.array(v.string()),
   ratings,
   trailer: nullable(trailer),
-  collection: nullable(v.object({ id: v.id("collections"), name: v.string() })),
   cast: v.array(credit),
   crew: v.array(credit),
   seasons: v.array(season),
+};
+
+/** A title's page for a household member: its facts, its library's records, and your progress. */
+const titleDetail = v.object({
+  ...titleFactsFields,
+  libraryId: v.id("libraries"),
+  sortName: v.string(),
+  matchStatus,
+  tags: v.array(v.string()),
+  collection: nullable(v.object({ id: v.id("collections"), name: v.string() })),
   /** A movie's files on disk; a show's are on its episodes. */
   files: v.array(mediaFile),
   versions: v.array(mediaVersion),
@@ -543,35 +557,20 @@ const playbackItem = v.union(
   v.object({ type: v.literal("file"), id: v.id("mediaFiles") }),
 );
 
-const playbackEpisode = v.object({
-  id: v.id("episodes"),
-  seasonNumber: v.number(),
-  episodeNumber: v.number(),
-  name: v.string(),
-  overview: nullable(v.string()),
-  runtimeMs: nullable(v.number()),
-  still: nullable(v.string()),
-});
-
 /**
  * The movies commands (D62). Everything a person keeps (progress,
  * history, their list) is theirs alone (D36); nothing is keyed by a profile.
  */
 export const movies = [
   query("movies.playback.get", {
-    summary: "Describe an item you may play, with only its permitted versions and ticketed artwork",
+    summary:
+      "Describe an item you may play: its title's facts, the episode it names, and only its permitted versions, with ticketed artwork",
     scope: "movies:play",
     args: { item: playbackItem },
     result: v.object({
-      titleId: v.id("titles"),
-      kind: titleKind,
-      name: v.string(),
-      year: nullable(v.number()),
-      overview: nullable(v.string()),
-      runtimeMs: nullable(v.number()),
-      certification: nullable(v.string()),
-      artwork,
-      episode: nullable(playbackEpisode),
+      ...titleFactsFields,
+      /** The episode the item names: an episode, or the episode a file plays; null for a title. */
+      episode: nullable(episodeFacts),
       versions: v.array(mediaVersion),
     }),
   }),
@@ -579,13 +578,7 @@ export const movies = [
     summary: "Page the seasons of a show you may play",
     scope: "movies:play",
     args: { titleId: v.id("titles"), paginationOpts: paginationOptsValidator },
-    result: paginationResultValidator(
-      v.object({
-        seasonNumber: v.number(),
-        name: v.string(),
-        poster: nullable(v.string()),
-      }),
-    ),
+    result: paginationResultValidator(season),
   }),
   query("movies.playback.episodes", {
     summary:
@@ -596,7 +589,7 @@ export const movies = [
       seasonNumber: v.number(),
       paginationOpts: paginationOptsValidator,
     },
-    result: paginationResultValidator(playbackEpisode),
+    result: paginationResultValidator(episodeFacts),
   }),
   query("movies.titles.home", {
     summary:
@@ -699,7 +692,9 @@ export const movies = [
       seasonNumber: v.optional(v.number()),
       paginationOpts: paginationOptsValidator,
     },
-    result: paginationResultValidator(v.object({ ...episodeFields, credits: v.array(credit) })),
+    result: paginationResultValidator(
+      v.object({ ...episodeFactsFields, progress: nullable(progress) }),
+    ),
   }),
   query("movies.titles.episode", {
     summary:
@@ -728,6 +723,7 @@ export const movies = [
   }),
   mutation("movies.people.requestDetails", {
     summary: "Fetch a person's biography and dates when they are missing, at most every six hours",
+    does: "adds",
     scope: "movies:read",
     args: { personId: v.id("people") },
     result: v.null(),
@@ -759,12 +755,14 @@ export const movies = [
   }),
   mutation("movies.myList.add", {
     summary: "Add a title to your list",
+    does: "adds",
     scope: "movies:play",
     args: { titleId: v.id("titles") },
     result: v.null(),
   }),
   mutation("movies.myList.remove", {
     summary: "Take a title off your list",
+    does: "adds",
     scope: "movies:play",
     args: { titleId: v.id("titles") },
     result: v.null(),
@@ -783,12 +781,14 @@ export const movies = [
   }),
   mutation("movies.history.markWatched", {
     summary: "Mark a movie, an episode, or a whole show watched",
+    does: "adds",
     scope: "movies:play",
     args: watchTarget,
     result: v.null(),
   }),
   mutation("movies.history.markUnwatched", {
     summary: "Mark a movie, an episode, or a whole show unwatched",
+    does: "adds",
     scope: "movies:play",
     args: watchTarget,
     result: v.null(),
@@ -796,6 +796,7 @@ export const movies = [
   mutation("movies.play.start", {
     summary:
       "Start a movie or an episode: choose its file, resume your position, and get a stream ticket for this session",
+    does: "adds",
     scope: "movies:play",
     args: {
       titleId: v.id("titles"),
@@ -823,6 +824,7 @@ export const movies = [
   }),
   mutation("movies.play.report", {
     summary: "Save your position in a file you started, marking it watched at the end",
+    does: "adds",
     scope: "movies:play",
     args: {
       fileId: v.id("mediaFiles"),
@@ -838,6 +840,7 @@ export const movies = [
   }),
   mutation("movies.play.reportOffline", {
     summary: "Save progress made while playing a download offline; newer progress elsewhere wins",
+    does: "adds",
     scope: "movies:play",
     args: {
       fileId: v.id("mediaFiles"),
@@ -852,18 +855,21 @@ export const movies = [
   }),
   mutation("movies.metadata.match", {
     summary: "Match a title to a TMDB entry, which rescans then keep",
+    does: "edits",
     scope: "movies:edit",
     args: { titleId: v.id("titles"), provider: v.literal("tmdb"), providerId: v.string() },
     result: v.object({ jobId: v.id("jobs") }),
   }),
   mutation("movies.metadata.refresh", {
     summary: "Fetch a title's details again from its current match",
+    does: "edits",
     scope: "movies:edit",
     args: { titleId: v.id("titles") },
     result: v.object({ jobId: v.id("jobs") }),
   }),
   mutation("movies.metadata.edit", {
     summary: "Set or clear your edits to a title's name, sort name, year, overview, or rating",
+    does: "edits",
     scope: "movies:edit",
     args: {
       titleId: v.id("titles"),
@@ -886,6 +892,7 @@ export const movies = [
   }),
   mutation("movies.imports.cancel", {
     summary: "Stop a Jellyfin or Plex import, as an owner or an admin; what it already wrote stays",
+    does: "edits",
     scope: "movies:edit",
     args: {
       importId: v.id("imports"),

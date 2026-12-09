@@ -44,6 +44,7 @@ packages/
   platform/commands/  generated command contracts that each Convex module registers
   commands/           the command list and its generator
   contracts/          Effect Schema DTOs, errors, the server's HttpApi
+  tools/              every command as a tool run by name: lar call and the MCP servers (ADR 0030)
   sdk/                Effect core with /effect, /react, /promise entry points
   mobile-core/        shared iOS app code: connection, keychains, sign-in, users and invites
   ui/                 shared shadcn base and type scale
@@ -139,7 +140,8 @@ pages, a guest's sign-in and playback, and the streams a link names (ADR 0007).
 ## Decision records
 
 Each row is an ADR in force, under its own title. ADR 0027 supersedes ADR 0026 and ADR 0028
-supersedes ADR 0023; both superseded records stay in [`docs/decisions/`](decisions/).
+supersedes ADR 0023; both superseded records stay in [`docs/decisions/`](decisions/). ADR 0030
+supersedes ADR 0021's rejection of an MCP server, and the rest of ADR 0021 stands.
 
 | ADR                                                                                 | Decision                                                                       | D-numbers                                   |
 | ----------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ | ------------------------------------------- |
@@ -170,7 +172,8 @@ supersedes ADR 0023; both superseded records stay in [`docs/decisions/`](decisio
 | [0027](decisions/0027-run-one-convex-backend-the-cores-in-the-image.md)             | Run one Convex backend, the core's, in the image                               | D03, D30, D32, D49, D50, D52, D54, D58, D62 |
 | [0028](decisions/0028-one-convex-project-and-one-dev-backend.md)                    | One Convex project, and one backend in each dev stack                          | D04, D14, D22, D49                          |
 | [0029](decisions/0029-the-nixos-module-uses-media-names-beside-the-old-installs.md) | The NixOS module uses media names, so it runs beside the old installs          | D03, D58, D69                               |
-| [0030](decisions/0030-desktop-apps-load-the-server.md)                              | The desktop apps load the web clients from the owner's server                  | none                                        |
+| [0030](decisions/0030-agents-reach-every-command-over-mcp.md)                       | Agents reach every command over MCP, as the person who connects them           | ADS-477, ADS-357                            |
+| [0031](decisions/0031-desktop-apps-load-the-server.md)                              | The desktop apps load the web clients from the owner's server                  | none                                        |
 
 D65, D67, D68, D70, D71, D72, D75, D76, and D77 decide how agents work on the repo and the owner's
 host, not how Lar works, so no ADR cites them. They are in the decisions register.

@@ -3,9 +3,9 @@ import { createFileRoute } from "@tanstack/react-router";
 import { HeartIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
-import { CollectionHeader } from "@/components/library/collection-header";
+import { CollectionHeader, householdControls } from "@/components/library/collection-header";
 import { MoreFailed } from "@/components/library/paged";
-import { TrackList, TrackListSkeleton } from "@/components/library/track-list";
+import { TrackList, TrackListSkeleton, householdRows } from "@/components/library/track-list";
 import { formatCount, formatTotal, plural } from "@/lib/format";
 import type { Track } from "@/lib/models";
 import { preloadLikedSongs, useLikedSongs } from "@/lib/use-liked-songs";
@@ -50,6 +50,7 @@ function LikedFrame({
         phoneSubtitle="Private to you"
         badge={<Badge tone="outline">Private</Badge>}
         tracks={tracks}
+        {...householdControls({ tracks, label: "Liked songs" })}
       />
       {children}
     </div>
@@ -83,7 +84,7 @@ function LikedPage() {
           Songs you like show up here. Tap the heart on any song, or press L while it plays.
         </p>
       ) : (
-        <TrackList tracks={tracks} variant="list" label="Liked songs" />
+        <TrackList tracks={tracks} variant="list" label="Liked songs" rowActions={householdRows} />
       )}
       {failed === null ? null : <MoreFailed message={failed.message} retry={failed.retry} />}
     </LikedFrame>

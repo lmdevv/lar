@@ -3,10 +3,12 @@ import type { DirectPlayFile } from "@lar-media/contracts/direct-play";
 
 import type { Handlers as HistoryHandlers } from "../../commands/movies/history";
 import type { Handlers as PlayHandlers } from "../../commands/movies/play";
+import type { Handlers as PlaybackHandlers } from "../../commands/movies/playback";
 import type { Handlers as TitleHandlers } from "../../commands/movies/titles";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { DatabaseReader } from "../_generated/server";
 import { fail } from "../core/lib/errors";
+import { CREDIT_LIMIT, creditsOf } from "./credits";
 import { DOCUMENT_BYTES } from "./fit";
 import { readsOf } from "./reads";
 import type { Reads } from "./reads";
@@ -19,6 +21,12 @@ export type TitleCard = Result<TitleHandlers["search"]>[number];
 
 /** A title's page, as `movies.titles.get` answers it. */
 export type TitleDetail = Result<TitleHandlers["get"]>;
+
+/** What anyone who may see a title may see of it, on a member's page and a guest's alike. */
+export type TitleFacts = Omit<Result<PlaybackHandlers["get"]>, "episode" | "versions">;
+
+/** What anyone who may see an episode may see of it, without anyone's progress. */
+export type EpisodeFacts = Result<PlaybackHandlers["episodes"]>["page"][number];
 
 /** An episode with the caller's progress through it. */
 export type Episode = NonNullable<Result<TitleHandlers["nextEpisode"]>>;
@@ -47,6 +55,10 @@ export type Capabilities = NonNullable<Parameters<PlayHandlers["start"]>[1]["cap
 /** The minimum viewer age a title asks for: an admin's over the scanned one; null is unrated. */
 export const ageRatingOf = (title: Doc<"titles">): number | null =>
   title.overrides?.ageRating ?? title.ageRating;
+
+/** A title's overview, an admin's over the scanned one. */
+export const overviewOf = (title: Doc<"titles">): string | null =>
+  title.overrides?.overview ?? title.overview;
 
 /** A title in a row, with an admin's edits applied. */
 export const presentTitleCard = (title: Doc<"titles">): TitleCard => ({
@@ -136,11 +148,8 @@ export const presentProgress = (row: Doc<"watchProgress">): Progress => ({
   updatedAt: row.updatedAt,
 });
 
-/** An episode with the caller's progress through it. */
-export const presentEpisode = (
-  episode: Doc<"episodes">,
-  watch: Doc<"watchProgress"> | null,
-): Episode => ({
+/** An episode as a row names it, without credits or anyone's progress. */
+const presentEpisodeCard = (episode: Doc<"episodes">): Omit<Episode, "progress"> => ({
   id: episode._id,
   titleId: episode.titleId,
   seasonId: episode.seasonId,
@@ -154,6 +163,14 @@ export const presentEpisode = (
   rating: episode.rating?.value ?? null,
   externalIds: episode.externalIds,
   available: episode.presentFileCount > 0,
+});
+
+/** An episode with the caller's progress through it. */
+export const presentEpisode = (
+  episode: Doc<"episodes">,
+  watch: Doc<"watchProgress"> | null,
+): Episode => ({
+  ...presentEpisodeCard(episode),
   progress: watch === null ? null : presentProgress(watch),
 });
 
@@ -187,6 +204,111 @@ export const presentCreditGroups = async (
           ];
     }),
   );
+};
+
+const CAST_LIMIT = 20;
+
+const CREW_LIMIT = 20;
+
+const CREW_ORDER = ["creator", "director", "writer", "producer", "composer"] as const;
+
+const EPISODE_CREDIT_LIMIT = 12;
+
+const SEASONS_MAX = 200;
+
+const NO_RATINGS = { tmdb: null, imdb: null, rottenTomatoes: null, metacritic: null };
+
+/**
+ * Most episodes one page of a season holds: each reads up to 12 credits and their people, and a
+ * member's page also each one's progress, so a page stays far inside one call's reads.
+ */
+export const EPISODE_PAGE_MAX = 32;
+
+/** What {@link seasonsOf} reads at most: one range of up to `SEASONS_MAX` seasons. */
+export const SEASONS_OF: Reads = readsOf(1, SEASONS_MAX, SEASONS_MAX * DOCUMENT_BYTES.seasons);
+
+/** A title's seasons in order, up to `SEASONS_MAX`. */
+export const seasonsOf = (
+  db: DatabaseReader,
+  titleId: Id<"titles">,
+): Promise<ReadonlyArray<Doc<"seasons">>> =>
+  db
+    .query("seasons")
+    .withIndex("by_title_number", (q) => q.eq("titleId", titleId))
+    .take(SEASONS_MAX);
+
+/** A season as a title's facts and `movies.playback.seasons` list it. */
+export const presentSeason = (season: Doc<"seasons">): TitleFacts["seasons"][number] => ({
+  id: season._id,
+  seasonNumber: season.seasonNumber,
+  name: season.name,
+  poster: season.poster,
+  episodeCount: season.episodeCount,
+  externalIds: season.externalIds,
+});
+
+/**
+ * What anyone who may see `title` may see of it: its card, its metadata, its billed cast and crew
+ * with their photos, and its seasons. A member's page and a guest's both read it here; the caller
+ * has decided that the caller may see `title`.
+ */
+export const presentTitleFacts = async (
+  db: DatabaseReader,
+  title: Doc<"titles">,
+): Promise<TitleFacts> => {
+  const [seasons, rows] = await Promise.all([
+    seasonsOf(db, title._id),
+    creditsOf(db, title._id, null, CREDIT_LIMIT),
+  ]);
+
+  const castRows = rows.filter((row) => row.kind === "actor").slice(0, CAST_LIMIT);
+
+  const crewRows = CREW_ORDER.flatMap((kind) => rows.filter((row) => row.kind === kind)).slice(
+    0,
+    CREW_LIMIT,
+  );
+
+  const [cast = [], crew = []] = await presentCreditGroups(db, [castRows, crewRows]);
+
+  return {
+    ...presentTitleCard(title),
+    overview: overviewOf(title),
+    tagline: title.tagline,
+    externalIds: title.externalIds,
+    originalName: title.originalName ?? null,
+    releaseDate: title.releaseDate ?? null,
+    status: title.status ?? null,
+    originalLanguage: title.originalLanguage ?? null,
+    studios: title.studios ?? [],
+    countries: title.countries ?? [],
+    ratings: title.ratings ?? NO_RATINGS,
+    trailer: title.trailer ?? null,
+    cast: [...cast],
+    crew: [...crew],
+    seasons: seasons.map(presentSeason),
+  };
+};
+
+/**
+ * What anyone who may see `episodes` may see of each, in order, with up to 12 credits each: a
+ * member's season list and a guest's both read it here. The caller has decided that the caller may
+ * see every one of them; all of them belong to `titleId`.
+ */
+export const presentEpisodeFacts = async (
+  db: DatabaseReader,
+  titleId: Id<"titles">,
+  episodes: ReadonlyArray<Doc<"episodes">>,
+): Promise<ReadonlyArray<EpisodeFacts>> => {
+  const rows = await Promise.all(
+    episodes.map(async (episode) => creditsOf(db, titleId, episode._id, EPISODE_CREDIT_LIMIT)),
+  );
+
+  const credits = await presentCreditGroups(db, rows);
+
+  return episodes.map((episode, index) => ({
+    ...presentEpisodeCard(episode),
+    credits: [...(credits[index] ?? [])],
+  }));
 };
 
 const primaryVideo = (file: Doc<"mediaFiles">) => file.probe.video[0];

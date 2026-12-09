@@ -1,4 +1,6 @@
 import { describeFailure } from "@lar-media/mobile-core/failure";
+import { signedInChoice } from "@lar-media/mobile-core/invite-choice";
+import type { SignedInChoice } from "@lar-media/mobile-core/invite-choice";
 import { LINK_WAIT_MS, waitFor } from "@lar-media/mobile-core/link-wait";
 import type { LinkWait } from "@lar-media/mobile-core/link-wait";
 import { usePlatform, usePlatformQuery } from "@lar-media/sdk/react";
@@ -19,8 +21,8 @@ import type { InviteLink } from "@/lib/invite-link";
 import { displayHost } from "@/lib/local-network";
 
 import { useConnection, useServer } from "./connection";
-import { inviteStep, signedInChoice } from "./invite-step";
-import type { InviteProgress, SignedInChoice } from "./invite-step";
+import { inviteStep } from "./invite-step";
+import type { InviteProgress } from "./invite-step";
 import type { SettledPhase } from "./session-phase";
 import { useSignOut } from "./viewer";
 

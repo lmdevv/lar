@@ -71,11 +71,15 @@ const CREDENTIAL = /(?:password|token|secret)$/iu;
  */
 const SECRET_NAMES: ReadonlySet<string> = new Set(["code", "device", "grant", "link"]);
 
+/** The variable a secret argument comes from: `newPassword` is `LAR_ARG_NEW_PASSWORD`. */
+export const secretVariable = (field: string): string =>
+  `LAR_ARG_${kebab(field).replaceAll("-", "_").toUpperCase()}`;
+
 const fieldSecrets = (args: ReadonlyArray<WireField>): ReadonlyArray<Secret> =>
   args.flatMap((field) => {
     if (!CREDENTIAL.test(field.name) && !SECRET_NAMES.has(field.name)) return [];
 
-    const variable = `LAR_ARG_${kebab(field.name).replaceAll("-", "_").toUpperCase()}`;
+    const variable = secretVariable(field.name);
 
     const clearable = isNullableString(field.wire);
 

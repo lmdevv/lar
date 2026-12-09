@@ -2,13 +2,19 @@ import { v } from "convex/values";
 import type { PropertyValidators } from "convex/values";
 import { describe, expect, it } from "vitest";
 
-import { check, refusalMessage } from "../src/check.ts";
+import { listedMediaCommands } from "@lar-media/contracts/media-commands";
+
+import { check, checkMedia, refusalMessage, toolNameRefusals } from "../src/check.ts";
 import type { Declaration } from "../src/check.ts";
 import { query } from "../src/command.ts";
+import { commands } from "../src/index.ts";
+import { mediaDeclarationOf } from "../src/media.ts";
+import { jsonSchemaType } from "../src/render.ts";
 
 const info = {
   name: "core.server.info",
   kind: "query",
+  does: "reads",
   scope: "public",
   summary: "Show this server's name and version",
   args: {},
@@ -36,6 +42,30 @@ describe("check", () => {
     expect(refusalsOf([{ ...info, scope: "photos:read", kind: "subscription" }])).toEqual([
       'core.server.info: refused, unknown kind "subscription" (declare it with query, mutation, or action)',
       'core.server.info: refused, unknown scope "photos:read" (declare one of: public, signed-in, account, admin, movies:read, movies:play, movies:edit, music:read, music:play, music:edit)',
+    ]);
+  });
+
+  it("refuses a command that does not say what it does, or says a word it does not know", () => {
+    const { does: _, ...unlabeled } = info;
+
+    expect(
+      refusalsOf([unlabeled, { ...info, name: "core.server.rename", does: "writes" }]),
+    ).toEqual([
+      "core.server.info: refused, no does (declare one of: reads, adds, edits, deletes)",
+      'core.server.rename: refused, unknown does "writes" (declare one of: reads, adds, edits, deletes)',
+    ]);
+  });
+
+  it("refuses a mutation labeled reads and a query labeled anything else", () => {
+    expect(
+      refusalsOf([
+        { ...info, name: "core.server.rename", kind: "mutation" },
+        { ...info, does: "deletes" },
+        { ...info, name: "core.server.restart", kind: "action" },
+      ]),
+    ).toEqual([
+      "core.server.rename: refused, a mutation changes state, so it cannot be labeled reads (declare adds, edits, or deletes)",
+      "core.server.info: refused, a query only reads, so it cannot be labeled deletes (declare it with mutation or action)",
     ]);
   });
 
@@ -169,5 +199,54 @@ describe("check", () => {
     expect(refusalsOf([info, query("core.server.info", info)])).toEqual([
       "core.server.info: refused, declared more than once",
     ]);
+  });
+});
+
+describe("the media service's commands", () => {
+  const media = listedMediaCommands.map(mediaDeclarationOf);
+
+  it("pass every check a core command is held to", () => {
+    const checked = checkMedia(media);
+
+    expect(checked.ok ? [] : checked.refusals.map(refusalMessage)).toEqual([]);
+  });
+
+  it("each make one MCP tool name, apart from every core command's", () => {
+    expect(toolNameRefusals([...commands, ...media].map((each) => each.name))).toEqual([]);
+  });
+});
+
+describe("toolNameRefusals", () => {
+  it("refuses two names that make one tool name", () => {
+    expect(toolNameRefusals(["core.a.bC", "core.a_b.c", "core.a.b_c"]).map(refusalMessage)).toEqual(
+      [
+        "core.a_b.c: refused, its MCP tool name core_a_b_c is also core.a.b_c's (rename one of them)",
+        "core.a.b_c: refused, its MCP tool name core_a_b_c is also core.a_b.c's (rename one of them)",
+      ],
+    );
+  });
+});
+
+describe("jsonSchemaType", () => {
+  it("writes a definition out in place, and names it where it refers to itself", () => {
+    expect(
+      jsonSchemaType({
+        schema: {
+          type: "object",
+          properties: { root: { $ref: "#/$defs/Folder" }, note: {} },
+          required: ["root"],
+        },
+        definitions: {
+          Folder: {
+            type: "object",
+            properties: {
+              name: { type: "string" },
+              children: { type: "array", items: { $ref: "#/$defs/Folder" } },
+            },
+            required: ["name", "children"],
+          },
+        },
+      }),
+    ).toBe("{ root: { name: string; children: Array<Folder> }; note?: Json }");
   });
 });

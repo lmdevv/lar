@@ -12,6 +12,8 @@ import { withMediaService } from "../testing/media-service";
 import { makeTempDir, readText, removeDir } from "../testing/process";
 import { runInProcess, stderrRecords } from "../testing/run-cli";
 import { coreGroups } from "../generated/groups";
+import { listedMediaCommands } from "@lar-media/contracts/media-commands";
+
 import { coreEntries, isCoreGroup } from "./routes";
 
 const home = await makeTempDir("media-core-test-");
@@ -124,13 +126,14 @@ describe("lar's groups", () => {
     expect(coreGroups.filter((group) => topLevel.has(group))).toEqual([]);
   });
 
-  it("lists every generated command in lar commands with its words and secrets", async () => {
+  it("lists every command in lar commands with its words, what it does, and its secrets", async () => {
     const listed = Schema.decodeSync(
       Schema.fromJsonString(
         Schema.Array(
           Schema.Struct({
             name: Schema.String,
             command: Schema.String,
+            does: Schema.Literals(["reads", "adds", "edits", "deletes"]),
             secrets: Schema.optionalKey(
               Schema.Array(
                 Schema.Struct({
@@ -145,11 +148,107 @@ describe("lar's groups", () => {
       ),
     )((await lar(["commands"])).stdout);
 
+    expect(listed).toHaveLength(coreEntries.length + listedMediaCommands.length);
     expect(listed.find((entry) => entry.name === "core.accounts.users.create")).toEqual({
       name: "core.accounts.users.create",
       command: "lar admin users create",
+      does: "adds",
       secrets: [{ field: "password", variable: "LAR_ARG_PASSWORD", stdin: true }],
     });
+    expect(listed.find((entry) => entry.name === "auth logout")).toEqual({
+      name: "auth logout",
+      command: "lar auth logout",
+      does: "deletes",
+      secrets: [],
+    });
+  });
+
+  it("lists the media service's commands in the same shape as a core command", async () => {
+    const listed = Schema.decodeSync(
+      Schema.fromJsonString(
+        Schema.Array(
+          Schema.Struct({
+            name: Schema.String,
+            command: Schema.String,
+            kind: Schema.String,
+            does: Schema.String,
+            scope: Schema.String,
+            refusesKeys: Schema.Boolean,
+            secrets: Schema.optionalKey(Schema.Array(Schema.Json)),
+            args: Schema.Json,
+          }),
+        ),
+      ),
+    )((await lar(["commands"])).stdout);
+
+    const media = listed.filter((entry) => entry.name.startsWith("media."));
+
+    expect(media.map((entry) => entry.name)).toEqual(
+      listedMediaCommands.map((command) => command.name),
+    );
+    expect(media.find((entry) => entry.name === "media.diagnostics.logs")).toMatchObject({
+      command: "lar call media.diagnostics.logs",
+      kind: "action",
+      does: "reads",
+      scope: "admin",
+      refusesKeys: false,
+      secrets: [],
+      args: { type: "object", properties: { level: {}, grep: {} } },
+    });
+    expect(media.find((entry) => entry.name === "media.backups.restore")).toMatchObject({
+      does: "deletes",
+      scope: "admin",
+    });
+    expect(media.find((entry) => entry.name === "media.libraries.folders")).toMatchObject({
+      scope: "admin",
+    });
+    expect(media.find((entry) => entry.name === "media.imports.connect")).toMatchObject({
+      secrets: [{ field: "credentials", variable: "LAR_ARG_CREDENTIALS", stdin: true, json: true }],
+    });
+    expect((await lar(["call", "media.imports.connect", "--help"])).stdout).toContain(
+      "The credentials comes from LAR_ARG_CREDENTIALS as JSON, or stdin when piped.",
+    );
+    expect(listed.find((entry) => entry.name === "core.accounts.users.create")).toMatchObject({
+      kind: "action",
+      refusesKeys: true,
+    });
+  });
+
+  it("says in a command's help what it does beside its scope", async () => {
+    const [core, media] = await Promise.all([
+      lar(["music", "playlists", "remove", "--help"]),
+      lar(["call", "media.diagnostics.sessions", "--help"]),
+    ]);
+
+    expect(core.stdout).toContain(
+      "Command music.playlists.remove (mutation, deletes, scope music:edit), on the core server.",
+    );
+    expect(media.stdout).toContain(
+      "Command media.diagnostics.sessions (action, reads, scope movies:read), on the media service.",
+    );
+  });
+
+  it("says in a hand-written command's help what it does", async () => {
+    const cases = {
+      "auth login": "adds",
+      "auth logout": "deletes",
+      "admin reset-password": "deletes",
+      "movies stream": "adds",
+      logs: "reads",
+      "diagnostics playback": "reads",
+      "diagnostics sessions": "reads",
+    };
+
+    const runs = await Promise.all(
+      Object.keys(cases).map((path) => lar([...path.split(" "), "--help"])),
+    );
+
+    for (const [index, [path, does]] of Object.entries(cases).entries()) {
+      expect(runs[index]?.code, path).toBe(ExitCode.ok);
+      expect(runs[index]?.stdout, path).toContain(
+        `Command lar ${path} (shortcut, ${does}), written in the CLI.`,
+      );
+    }
   });
 });
 
@@ -197,7 +296,7 @@ describe("a core command", () => {
     },
     {
       argv: ["auth", "targets", "list", "stray"],
-      message: 'Unexpected argument "stray"; pass values with flags',
+      message: "Unexpected argument; pass values with flags",
     },
   ])("rejects unconsumed words in $argv", async ({ argv, message }) => {
     const run = await lar(argv);
@@ -205,6 +304,18 @@ describe("a core command", () => {
     expect(run.code, run.stderr).toBe(ExitCode.usage);
     expect(run.stdout).toBe("");
     expect(stderrRecords(run.stderr)).toMatchObject([{ error: { code: "usage", message } }]);
+  });
+
+  it("never prints back a word it did not expect, which may be a secret in the wrong place", async () => {
+    const runs = await Promise.all([
+      lar(["auth", "targets", "list", "tok-misplaced"]),
+      lar(["auth", "logout", "tok-misplaced"]),
+    ]);
+
+    for (const run of runs) {
+      expect(run.code, run.stderr).toBe(ExitCode.usage);
+      expect(run.stderr).not.toContain("tok-misplaced");
+    }
   });
 
   it("exits as unavailable when the core does not answer", async () => {

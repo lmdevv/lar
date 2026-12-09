@@ -32,6 +32,10 @@ export type ConnectFailure =
 
 const hasSchemePrefix = /^[a-z][a-z\d+.-]*:\/\//iu;
 
+/** The host and port people recognize, such as `cinema.home` or `192.168.1.20:8080`. */
+export const displayHost = (url: string): string =>
+  url.replace(hasSchemePrefix, "").replace(/\/.*$/u, "");
+
 /**
  * Turns typed text into a base URL: trims it, adds `https://` when no scheme is given, and drops
  * trailing slashes. Null when it is not an http or https URL.
@@ -52,6 +56,21 @@ export const normalizeServerUrl = (text: string): string | null => {
   } catch {
     return null;
   }
+};
+
+/**
+ * Whether two media service addresses name the same server. An address without a scheme matches
+ * either `https` or `http`, as discovery tries both.
+ */
+export const sameServer = (left: string, right: string): boolean => {
+  const a = normalizeServerUrl(left);
+  const b = normalizeServerUrl(right);
+
+  if (a === null || b === null) return false;
+
+  return hasSchemePrefix.test(left.trim()) && hasSchemePrefix.test(right.trim())
+    ? a === b
+    : a.replace(hasSchemePrefix, "") === b.replace(hasSchemePrefix, "");
 };
 
 const TIMEOUT_MS = 5000;

@@ -274,7 +274,7 @@ NixOS modules set them for every user on the machine. Home Manager sets them in
 No install stores a credential: each user runs `lar auth login` once, or sets
 `LAR_CORE_API_KEY`. Output is JSON by default. Agents get an API key from the account page and
 follow [apps/cli/skills/lar/SKILL.md](apps/cli/skills/lar/SKILL.md), which loads one generated
-reference per domain. In a checkout, `pnpm --filter @lmdevv/lar build` writes
+reference per domain, or connect over MCP (below). In a checkout, `pnpm --filter @lmdevv/lar build` writes
 `apps/cli/dist/lar.js`.
 
 `lar --help` lists the `auth`, `admin`, `movies`, and `music` groups, then `lar logs` and
@@ -282,6 +282,38 @@ reference per domain. In a checkout, `pnpm --filter @lmdevv/lar build` writes
 `lar admin reset-password [<username>]` sets a new password from the server host with the
 core's admin key (`--env-file`, or `LAR_CORE_URL` and `LAR_CORE_ADMIN_KEY`). In the image,
 `docker compose exec lar lar admin reset-password <username>` derives the key itself.
+
+### Agents over MCP
+
+`lar mcp` serves every command as an MCP tool on stdin and stdout, for an agent that starts it as
+a local MCP server ([ADR 0030](docs/decisions/0030-agents-reach-every-command-over-mcp.md)). A
+tool is a command with its dots as underscores, such as `music_playlists_create`; it takes the
+arguments `lar commands` describes and answers what `lar call` prints. It runs as your
+`lar auth login`, or as `LAR_CORE_API_KEY`, which signs in once for as long as it runs, and lists
+only the tools that session's scopes reach. Give an agent its own API key with only the scopes it
+needs. Edits and deletes are marked destructive, so the agent's client asks before them by its own
+rules.
+
+Claude Code:
+
+```sh
+claude mcp add --scope user lar -- lar mcp
+# or as an API key, with no login:
+claude mcp add --scope user lar -e LAR_CORE_URL=http://nas.tailnet.ts.net:8080/convex \
+  -e LAR_CORE_API_KEY=mk_your_key -- lar mcp
+```
+
+Codex:
+
+```sh
+codex mcp add lar -- lar mcp
+# or as an API key, with no login:
+codex mcp add lar --env LAR_CORE_URL=http://nas.tailnet.ts.net:8080/convex \
+  --env LAR_CORE_API_KEY=mk_your_key -- lar mcp
+```
+
+`claude mcp get lar` and `codex mcp get lar` show what was added. Both clients keep the key in
+their own config file, so set it only on a machine you trust with it.
 
 ## iOS app
 

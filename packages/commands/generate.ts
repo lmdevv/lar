@@ -1,12 +1,35 @@
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
+import { registerHooks } from "node:module";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { refusalMessage } from "./src/check.ts";
 import { commands } from "./src/index.ts";
+import { mediaDeclarationOf } from "./src/media.ts";
 import { drift, driftMessage, plan, write } from "./src/outputs.ts";
 import { targets } from "./src/targets.ts";
+
+/*
+ * `@lar-media/contracts`, which declares the media service's commands, imports its own modules
+ * without file extensions, as bundlers resolve them. Node does not, so a relative import it cannot
+ * find is tried again as a `.ts` file before the contracts load.
+ */
+registerHooks({
+  resolve: (specifier, context, nextResolve) => {
+    try {
+      return nextResolve(specifier, context);
+    } catch (error) {
+      if (specifier.startsWith(".") && !/\.[cm]?[jt]s$/u.test(specifier)) {
+        return nextResolve(`${specifier}.ts`, context);
+      }
+
+      throw error;
+    }
+  },
+});
+
+const { listedMediaCommands } = await import("@lar-media/contracts/media-commands");
 
 const repo = fileURLToPath(new URL("../..", import.meta.url));
 
@@ -37,7 +60,7 @@ const refreshConvexBindings = (): void => {
 };
 
 const run = async (mode: "check" | "write"): Promise<void> => {
-  const planned = await plan(commands, targets);
+  const planned = await plan(commands, listedMediaCommands.map(mediaDeclarationOf), targets);
 
   if (!planned.ok) {
     for (const refusal of planned.refusals) process.stderr.write(`${refusalMessage(refusal)}\n`);

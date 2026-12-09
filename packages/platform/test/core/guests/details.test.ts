@@ -1,10 +1,11 @@
 import type { FunctionArgs } from "convex/server";
 import { beforeAll, describe, expect, it } from "vitest";
 
-import { api } from "../../../convex/_generated/api";
-import { insertByHand, patchByHand } from "../../admin";
+import { api, internal } from "../../../convex/_generated/api";
+import { insertByHand, patchByHand, runFunction } from "../../admin";
 import { member } from "../../devices";
 import { guestsOn, makeLink, openLink } from "../../guests";
+import { PersonId } from "../../movies/catalog";
 import { allPages, at, onAlbum } from "../../music/shelf";
 import { movie, seedLibrary, show } from "../../probe";
 import type { Session } from "../../probe";
@@ -15,6 +16,21 @@ import type { CoreStack } from "../../stack-env";
 const stack = coreStackFromEnvFile();
 
 const page = { numItems: 200, cursor: null };
+
+const TICKETED = /^\/artwork\/a1\..*\?ticket=t1\./u;
+
+/** What `movies.titles.get` answers a household member and never a guest. */
+const MEMBER_ONLY: ReadonlySet<string> = new Set([
+  "libraryId",
+  "sortName",
+  "matchStatus",
+  "tags",
+  "collection",
+  "files",
+  "progress",
+  "nextEpisode",
+  "inMyList",
+]);
 
 const seed = async (core: CoreStack) => {
   const admin = await guestsOn(core);
@@ -74,6 +90,15 @@ const seed = async (core: CoreStack) => {
     overrides: { year: 2021, overview: "Shared summary", certification: "PG-13" },
   });
   await patchByHand(core, "episodes", [episodeId], { still: "a1.c3RpbGw" });
+
+  const castId = await runFunction(
+    core,
+    internal.movies.probe.seedCredits,
+    { name: unique(), titleIds: [movieId, showId] },
+    PersonId,
+  );
+
+  await patchByHand(core, "people", [castId], { profile: "a1.cHJvZmlsZQ" });
 
   const songs = await seedLibrary(core, maker, {
     name: unique(),
@@ -137,6 +162,36 @@ const movieItem = (shelf: Shelf, kind: "movie" | "show" | "episode" | "file"): M
     }
   }
 };
+
+/**
+ * The fields a song's public facts hold, listed by hand so that a field added to the contract has
+ * to be added here on purpose: nothing personal (`liked`) or household-only.
+ */
+const TRACK_FACTS = [
+  "album",
+  "albumId",
+  "artUrl",
+  "artist",
+  "artistId",
+  "bitDepth",
+  "bitrate",
+  "codec",
+  "credits",
+  "discNumber",
+  "durationMs",
+  "id",
+  "lossless",
+  "sampleRate",
+  "title",
+  "trackNumber",
+];
+
+/** The fields an album's public facts hold, and its card's, listed by hand like `TRACK_FACTS`. */
+const ALBUM_FACTS = ["album", "durationMs", "format", "genre"];
+
+const ALBUM_CARD = ["artUrl", "artist", "artistId", "credits", "id", "title", "trackCount", "year"];
+
+const withoutLike = ({ liked: _liked, ...facts }: { readonly liked: boolean }) => facts;
 
 const musicItem = (shelf: Shelf, kind: "track" | "album"): MusicItem =>
   kind === "track" ? { type: "track", id: shelf.trackId } : { type: "album", id: shelf.albumId };
@@ -213,26 +268,27 @@ describe.skipIf(stack === undefined)(
         overview: "Shared summary",
         certification: "PG-13",
       });
-      expect(detail.artwork.poster).toMatch(/^\/artwork\/a1\..*\?ticket=t1\./u);
+      expect(detail.artwork.poster).toMatch(TICKETED);
+      expect(detail.cast.map((credit) => credit.profile)).toEqual([
+        expect.stringMatching(TICKETED),
+      ]);
+
+      const memberView = await shelf.maker.signedIn.client.query(api.movies.titles.get, {
+        titleId: detail.id,
+      });
+
+      expect(Object.keys(detail).filter((field) => MEMBER_ONLY.has(field))).toEqual([]);
       expect(Object.keys(detail).toSorted()).toEqual(
         [
-          "titleId",
-          "kind",
-          "name",
-          "year",
-          "overview",
-          "runtimeMs",
-          "certification",
-          "artwork",
+          ...Object.keys(memberView).filter((field) => !MEMBER_ONLY.has(field)),
           "episode",
-          "versions",
         ].toSorted(),
       );
       expect(detail.versions).toHaveLength({ movie: 2, show: 0, episode: 1, file: 1 }[kind]);
       await Promise.all(
         detail.versions.map(async (version) => {
           const playArgs: FunctionArgs<typeof api.movies.play.start> = {
-            titleId: detail.titleId,
+            titleId: detail.id,
             fileId: version.id,
           };
 
@@ -265,6 +321,7 @@ describe.skipIf(stack === undefined)(
         expect(seasons.rows.map((row) => row.seasonNumber)).toEqual([1, 2, 3]);
         expect(seasons.calls).toBeGreaterThan(1);
         expect(at(seasons.rows, 1).poster).toMatch(/\?ticket=t1\./u);
+        expect(seasons.rows).toEqual(detail.seasons);
 
         const episodes = await allPages((cursor) =>
           client.query(api.movies.playback.episodes, {
@@ -276,6 +333,16 @@ describe.skipIf(stack === undefined)(
 
         expect(episodes.rows.map((row) => row.id)).toEqual(at(shelf.films.episodeIds, 1));
         expect(episodes.calls).toBeGreaterThan(1);
+
+        const memberRows = await shelf.maker.signedIn.client.query(api.movies.titles.episodes, {
+          titleId: shelf.showId,
+          seasonNumber: 1,
+          paginationOpts: page,
+        });
+
+        expect(episodes.rows).toEqual(
+          memberRows.page.map(({ progress: _progress, ...facts }) => facts),
+        );
 
         await Promise.all(
           episodes.rows.map(async (row) => {
@@ -317,6 +384,7 @@ describe.skipIf(stack === undefined)(
 
       if (kind === "episode") {
         expect(detail.episode?.still).toMatch(/\?ticket=t1\./u);
+        expect(Object.keys(detail.episode ?? {})).not.toContain("progress");
         expect(
           await refusal(
             client.query(api.movies.playback.get, { item: { type: "title", id: shelf.showId } }),
@@ -413,12 +481,30 @@ describe.skipIf(stack === undefined)(
       const guest = await openLink(stack, link.code, "Listener");
       const client = guest.signedIn.client;
       const detail = await client.query(api.music.playback.get, { item });
+      const maker = shelf.maker.signedIn.client;
       expect(detail.kind).toBe(kind);
-      expect(detail.artUrl).toMatch(/^\/music\/art\/test-art\?ticket=t1\./u);
-      expect(detail).not.toHaveProperty("artistId");
-      expect(detail).not.toHaveProperty("albumId");
-      // It names whom it credits, without the ids that open their pages.
-      expect(detail.credits).toEqual([{ name: detail.artist }]);
+      // The album's public facts, and a song's for a song link: what the household's own reads
+      // answer, without whether anyone likes the song.
+      expect(Object.keys(detail).toSorted()).toEqual(
+        [...ALBUM_FACTS, "kind", ...(kind === "track" ? ["track"] : [])].toSorted(),
+      );
+      expect(Object.keys(detail.album).toSorted()).toEqual(ALBUM_CARD);
+      expect(detail.album.artUrl).toMatch(/^\/music\/art\/test-art\?ticket=t1\./u);
+      const album = await maker.query(api.music.albums.get, { albumId: shelf.albumId });
+
+      if (detail.kind === "track") {
+        const song = await maker.query(api.music.tracks.get, { trackId: shelf.trackId });
+
+        expect(Object.keys(detail.track).toSorted()).toEqual(TRACK_FACTS);
+        expect(detail).toEqual({ kind: "track", ...album, track: withoutLike(song) });
+      } else {
+        expect(detail).toEqual({ kind: "album", ...album });
+      }
+
+      // The ids the facts carry open nothing: a guest reads no catalog.
+      expect(
+        await refusal(client.query(api.music.artists.get, { artistId: detail.album.artistId })),
+      ).toBe("forbidden");
       expect(
         await refusal(
           client.query(api.music.playback.get, { item: { type: "track", id: shelf.otherTrackId } }),
@@ -455,12 +541,23 @@ describe.skipIf(stack === undefined)(
           shelf.songs.itemIds.slice(0, 3).toSorted(),
         );
         expect(songs.calls).toBeGreaterThan(1);
+
+        const household = await maker.query(api.music.albums.tracks, {
+          albumId: shelf.albumId,
+          paginationOpts: page,
+        });
+
+        expect(songs.rows.map((row) => Object.keys(row).toSorted())).toEqual(
+          songs.rows.map(() => TRACK_FACTS),
+        );
+        expect(songs.rows).toEqual(household.page.map(withoutLike));
         await Promise.all(
           songs.rows.map(async (row) => {
-            expect(
-              (await client.query(api.music.playback.get, { item: { type: "track", id: row.id } }))
-                .id,
-            ).toBe(row.id);
+            const song = await client.query(api.music.playback.get, {
+              item: { type: "track", id: row.id },
+            });
+
+            expect(song.kind === "track" && song.track).toEqual(row);
             expect(await refusal(client.mutation(api.music.play.start, { trackId: row.id }))).toBe(
               "accepted",
             );

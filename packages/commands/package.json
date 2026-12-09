@@ -2,7 +2,7 @@
   "name": "@lar-media/commands",
   "version": "0.13.0",
   "private": true,
-  "description": "The command list and the generator that writes each command's Convex function and skill reference.",
+  "description": "The command list and the generator that writes each command's Convex function and skill reference, with the media service's commands beside them.",
   "type": "module",
   "scripts": {
     "generate": "node generate.ts",
@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@lar-media/contracts": "workspace:*",
     "convex": "catalog:",
     "effect": "catalog:",
     "oxfmt": "catalog:"

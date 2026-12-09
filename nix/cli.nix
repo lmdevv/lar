@@ -34,6 +34,8 @@ let
       ../packages/contracts/tsconfig.json
       ../packages/sdk/src
       ../packages/sdk/tsconfig.json
+      ../packages/tools/src
+      ../packages/tools/tsconfig.json
       ../packages/config
     ];
   };
@@ -54,7 +56,7 @@ stdenvNoCC.mkDerivation (finalAttrs: {
       ;
     pnpm = pnpm_12;
     fetcherVersion = 4;
-    hash = "sha256-P+5E9qadEieccKE/rlxB7wX/qqv/jr43YlM1r1wt6as=";
+    hash = "sha256-jmDkZhUQ9B5M4901kiPofMydsQIhl9Bj5NSGIZGwVrc=";
   };
 
   nativeBuildInputs = [

@@ -31,12 +31,15 @@
 // otherwise the first frame showing the content. `frames` cuts a small sheet of the frames at the
 // given times, to look closer. `judge` prints, per open, both differences and how far apart they
 // are, whether every open with no hitched mark agrees, the spread per screen and cache state, and
-// the ready check (it reads records.ndjson for each open's screen, cache, and ready time).
+// the ready check (it reads records.json, or records.ndjson, for each open's screen, cache, and
+// ready time).
 
 import { execFileSync, spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+
+import { readLogRecords } from "./log-records.mjs";
 
 /** The recording, scaled down this many times, is what the change finder compares. */
 const SCALE = 9;
@@ -432,7 +435,7 @@ export const parseMarks = (text) => {
 
 /**
  * Each open mark of `launches`, by launch and its count in the launch from 1, with the
- * `App.screenOpened` record of the same open from `records` (`lar logs --json` lines, in any
+ * `App.screenOpened` record of the same open from `records` (`lar logs --json` records, in any
  * order): the n-th open mark is the n-th record by time. Without one record per mark, no open has
  * its record.
  */
@@ -573,10 +576,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   } else if (command === "judge" && target !== undefined) {
     const frameMs = Number(frame ?? 1000 / 60);
     const launches = parseMarks(readFileSync(join(target, "marks.ndjson"), "utf8"));
-    const records = readFileSync(join(target, "records.ndjson"), "utf8")
-      .split("\n")
-      .filter((line) => line.trim().startsWith("{"))
-      .map((line) => JSON.parse(line));
+    const records = readLogRecords(target);
     const opens = opensOf(launches, records);
     const rows = judge(launches, parseTruth(readFileSync(join(target, "truth.tsv"), "utf8")), frameMs, opens);
 

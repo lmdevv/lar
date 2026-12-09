@@ -6,7 +6,9 @@
  * the account client refuses it. Parsed with patterns rather than `URL`, whose query support React
  * Native only partly implements.
  */
-import { normalizeServerUrl } from "@lar-media/mobile-core/server";
+import { normalizeServerUrl, sameServer } from "@lar-media/mobile-core/server";
+
+export { sameServer };
 
 /** The server an invite belongs to and its code. */
 export interface InviteLink {
@@ -17,8 +19,6 @@ export interface InviteLink {
   readonly server: string;
   readonly code: string;
 }
-
-const SCHEME = /^[a-z][a-z\d+.-]*:\/\//iu;
 
 const validServer = (server: string | null): string | null =>
   server === null || normalizeServerUrl(server) === null
@@ -89,21 +89,4 @@ export const parseInviteLink = (text: string): InviteLink | null => {
   const trimmed = text.trim();
 
   return /^movies:/iu.test(trimmed) ? parseDeepLink(trimmed) : parseWebLink(trimmed);
-};
-
-const withoutScheme = (url: string): string => url.replace(SCHEME, "");
-
-/**
- * Whether two media service addresses name the same server. An address without a scheme matches
- * either scheme, as discovery tries both.
- */
-export const sameServer = (left: string, right: string): boolean => {
-  const a = normalizeServerUrl(left);
-  const b = normalizeServerUrl(right);
-
-  if (a === null || b === null) return false;
-
-  return SCHEME.test(left.trim()) && SCHEME.test(right.trim())
-    ? a === b
-    : withoutScheme(a) === withoutScheme(b);
 };

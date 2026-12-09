@@ -18,6 +18,7 @@ so they always match the CLI.
 | Movies and shows (`lar movies`): home rows, titles, search, versions, people, collections, continue watching, history, your list, starting playback, imports, and metadata edits                                             | `references/movies.md` |
 | Music (`lar music`): home, albums, artists, songs, search, playlists and sharing them, likes, history, your queue, lyrics, and starting playback                                                                             | `references/music.md`  |
 | Everything else (`lar auth`, `lar admin`): sign-in, sessions, API keys, device sign-ins, your account, libraries and scans, users, roles, invites, reset links, groups, restrictions, backups, downloads, and group sessions | `references/core.md`   |
+| The media service (`lar call media.*`): playback diagnostics, the server log, restoring a backup, importing from Jellyfin or Plex, library folders on the host, and metadata matches                                         | `references/media.md`  |
 
 ## Install
 
@@ -68,7 +69,9 @@ No install holds a credential; sign in as each reference says.
   never invent them.
 - **Passwords never go on the command line.** An argument named like `password` comes from
   `LAR_ARG_<FIELD>` (`newPassword` is `LAR_ARG_NEW_PASSWORD`), or from stdin when it is the
-  command's only one. A flag or `--json` that carries one is refused.
+  command's only one. So do `media.imports.connect`'s `credentials`, as one JSON value such as
+  `{"kind":"token","token":"..."}` in `LAR_ARG_CREDENTIALS` or on stdin. A flag or `--json` that
+  carries one is refused.
 - **Lists come in pages.** `--limit <n>` (default 100) and `--cursor <continueCursor>` from the
   previous page, until `isDone`.
 - **Reset a password on the server host.** `lar admin reset-password [<username>]` sets a new
@@ -115,9 +118,11 @@ printf '%s' "$NEW" | lar admin reset-password ana
   <.streamId>}`.
 - **Why playback stalled.** `lar diagnostics sessions [--since 2d]` lists recent playback
   sessions; `lar diagnostics playback <session-id>` prints one's timeline. `lar logs [--since
-  15m] [--level warn] [--grep <text>] [--follow]` reads the media server's retained log (admins
-  only). A failed answer from the media server carries `requestId`: `lar logs --grep
-  <request-id>` finds its records.
+  15m] [--level warn] [--grep <text>]` reads the media server's retained log (admins only) as
+  one object, `{records, truncated, unavailableSince}`; `--follow` keeps printing new records,
+  one JSON object per line. These are shortcuts for `media.diagnostics.sessions`,
+  `media.diagnostics.playback`, and `media.diagnostics.logs`. A failed answer from the media
+  server carries `requestId`: `lar logs --grep <request-id>` finds its records.
 
 ## Output and exit codes
 
@@ -126,7 +131,8 @@ records go to stderr too, one JSON object per line. A server on another minor re
 adds one last stderr line, `{"warning":{"code","message"}}`, whose code says what to update:
 `update_cli` or `update_server`. It changes neither stdout nor the exit code. `--human` (or
 `--format table`) prints tables and sentences instead. `lar <command> --help` shows any command's
-flags, and `lar commands` lists every command with its flags and argument JSON Schema.
+flags, and `lar commands` lists every command with its flags, its argument JSON Schema, and what
+it does: `reads`, `adds`, `edits`, or `deletes`, the most severe it can do.
 
 | Code | Meaning                                                       | What to do                                    |
 | ---- | ------------------------------------------------------------- | --------------------------------------------- |

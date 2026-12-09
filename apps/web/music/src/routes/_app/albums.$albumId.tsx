@@ -1,4 +1,3 @@
-import { Badge } from "@/components/ui/badge";
 import type { PageOpts } from "@lar-media/ui/lib/pages";
 import { createFileRoute } from "@tanstack/react-router";
 import type { ErrorComponentProps } from "@tanstack/react-router";
@@ -8,12 +7,13 @@ import { DetailError } from "@/components/route-error";
 import type { MissingCopy } from "@/components/route-error";
 
 import { GuestLinkMenuItem } from "@/components/guests/guest-links";
-import { ArtistCredits } from "@/components/library/artist-credits";
-import { Artwork } from "@/components/library/artwork";
-import { CollectionHeader, CollectionHeaderSkeleton } from "@/components/library/collection-header";
+import { AlbumView } from "@/components/library/album-view";
+import {
+  CollectionHeaderSkeleton,
+  householdControls,
+} from "@/components/library/collection-header";
 import { PlayOnMenu } from "@/components/player/play-on-menu";
-import { TrackList, TrackListSkeleton } from "@/components/library/track-list";
-import { formatTotal, plural } from "@/lib/format";
+import { TrackListSkeleton, householdRows } from "@/components/library/track-list";
 import { asAlbumId, asTrackId } from "@/lib/models";
 import type { AlbumId } from "@/lib/models";
 import { preloadAllRows, useAllRows } from "@/lib/pages";
@@ -68,46 +68,19 @@ function AlbumPage() {
   if (detail === undefined || tracks === undefined) return <AlbumSkeleton />;
 
   const { album } = detail;
-  const lossless = tracks.length > 0 && tracks.every((track) => track.lossless);
-
-  const meta = [
-    "Album",
-    album.year === null ? null : String(album.year),
-    plural(album.trackCount, "song"),
-    formatTotal(detail.durationMs),
-  ]
-    .filter((part) => part !== null)
-    .join(" · ");
-
-  const artistLink = <ArtistCredits item={album} />;
 
   return (
-    <div className="flex flex-col gap-8 px-5 pt-safe-top-sm lg:px-12 lg:pt-row">
-      <CollectionHeader
-        cover={
-          <Artwork url={album.artUrl} seed={album.id} className="size-58 rounded-md shadow-cover" />
-        }
-        phoneCover={
-          <Artwork
-            url={album.artUrl}
-            seed={album.id}
-            className="size-67.5 rounded-lg shadow-cover-phone"
-          />
-        }
-        eyebrow={meta}
-        title={album.title}
-        subtitle={artistLink}
-        phoneMeta={[
-          detail.genre,
-          album.year === null ? null : String(album.year),
-          lossless ? "Lossless" : detail.format,
-        ]
-          .filter((part) => part !== null)
-          .join(" · ")}
-        badge={<Badge tone="outline">{detail.format}</Badge>}
-        tracks={tracks}
-        link={{ kind: "album", id: album.id }}
-        menuExtra={
+    <AlbumView
+      detail={detail}
+      tracks={tracks}
+      artistLinks
+      rowActions={householdRows}
+      highlight={highlight === undefined ? null : asTrackId(highlight)}
+      controls={householdControls({
+        tracks,
+        label: album.title,
+        link: { kind: "album", id: album.id },
+        extra: (
           <>
             <GuestLinkMenuItem
               name={album.title}
@@ -118,18 +91,9 @@ function AlbumPage() {
             />
             <PlayOnMenu item={{ domain: "music", ref: { type: "album", id: album.id } }} />
           </>
-        }
-      />
-      <div className="-mx-5 pl-5 lg:mx-0 lg:pl-0">
-        <TrackList
-          tracks={tracks}
-          variant="album"
-          label={`Songs on ${album.title}`}
-          album={album}
-          highlight={highlight === undefined ? null : asTrackId(highlight)}
-        />
-      </div>
-    </div>
+        ),
+      })}
+    />
   );
 }
 
