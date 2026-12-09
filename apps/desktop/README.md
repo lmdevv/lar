@@ -5,6 +5,31 @@ owner's Lar server, `<server>/movies/` or `<server>/music/`, so the client, its 
 updates all come from the server ([ADR 0031](../../docs/decisions/0031-desktop-apps-load-the-server.md)).
 The apps hold no copy of a client.
 
+## Install
+
+Every [Lar release](https://github.com/lmdevv/lar/releases/latest) attaches both apps'
+installers, each named for its app, version, system, and architecture:
+
+| System                  | Lar Movies                                          | Lar Music                                          |
+| ----------------------- | --------------------------------------------------- | -------------------------------------------------- |
+| macOS on Apple silicon  | `lar-movies-<version>-mac-arm64.dmg`, or the `.zip` | `lar-music-<version>-mac-arm64.dmg`, or the `.zip` |
+| Windows on x64          | `lar-movies-<version>-win-x64.exe`                  | `lar-music-<version>-win-x64.exe`                  |
+| Debian or Ubuntu on x64 | `lar-movies-<version>-linux-amd64.deb`              | `lar-music-<version>-linux-amd64.deb`              |
+
+The release's `SHA256SUMS` lists each file's checksum. On Linux, install the deb with
+`sudo apt install ./lar-movies-<version>-linux-amd64.deb`.
+
+The packages are not signed with a developer certificate yet. On macOS the app is signed ad hoc
+and not notarized, so Gatekeeper refuses the first launch. Open the app once and close the
+warning, then choose Open Anyway in System Settings → Privacy & Security, or clear the quarantine
+flag before the first launch:
+
+```sh
+xattr -dr com.apple.quarantine "/Applications/Lar Movies.app"
+```
+
+On Windows, SmartScreen warns about an unknown publisher: choose More info, then Run anyway.
+
 ## How it works
 
 On the first run the app shows its setup page, where a person types the server's address, such
@@ -50,18 +75,17 @@ pnpm --filter @lar-media/desktop package music --dir    # the app folder only, q
 
 Each run packs for the system it runs on: a dmg and a zip for Apple silicon on macOS, an x64
 installer on Windows, and a deb on Linux. CI packs all three on every change and keeps the
-installers as the `desktop-installers-*` artifacts of the run.
+installers as the `desktop-installers-*` artifacts of the run. The release workflow packs them
+the same way for each `v*` tag and attaches them to its GitHub Release; run it on a branch
+(`gh workflow run release.yml --ref <branch>`) to get a release's installers as the
+`desktop-*` artifacts of the run, with nothing published.
 
-The packages are not signed with a developer certificate yet. On macOS the app is signed ad hoc
-and not notarized, so Gatekeeper refuses the first launch. Open the app once and close the
-warning, then choose Open Anyway in System Settings → Privacy & Security, or clear the quarantine
-flag before the first launch:
+On NixOS, electron-builder's own fpm can't run, so a deb needs nixpkgs' fpm:
 
 ```sh
-xattr -dr com.apple.quarantine "/Applications/Lar Movies.app"
+nix shell nixpkgs#fpm nixpkgs#binutils -c env USE_SYSTEM_FPM=true \
+  pnpm --filter @lar-media/desktop package movies
 ```
-
-On Windows, SmartScreen warns about an unknown publisher: choose More info, then Run anyway.
 
 ## Test it
 

@@ -388,7 +388,7 @@ Convex backend upgrades ride along with Lar releases; never change its image on 
 ### Releasing
 
 For maintainers. One version covers the image, the Nix packages, `@lmdevv/lar` on npm, the CLI
-binaries, and the iOS apps. `scripts/check-version.sh`, run by CI and the pre-commit hook, fails
+binaries, the desktop apps, and the iOS apps. `scripts/check-version.sh`, run by CI and the pre-commit hook, fails
 while any workspace package or iOS app's `expo.version` (in `apps/mobile/*/app.json`) carries
 another version, and when the version is not a semantic version without build metadata (`0.5.0`,
 `0.5.0-rc.1`), the only versions the iOS apps compare.
@@ -413,14 +413,21 @@ The tag runs two workflows, and each refuses a tag that does not name the packag
   `org.opencontainers.image.version` with the version.
 - `release.yml` builds the standalone binaries on their own runners (`linux-x64`, `linux-arm64`,
   and `darwin-arm64`, signed ad hoc, from a pinned Node version) and checks each one's
-  `--version`. It then waits for the tag's `image.yml` run. Only once that run has published the
-  image does it publish `@lmdevv/lar` to npm through trusted publishing, with a provenance
-  attestation, and create the GitHub Release with the binaries, `SHA256SUMS`, the third-party
+  `--version`. It packs Lar Movies and Lar Music on macOS, Windows, and Linux as CI does
+  (`apps/desktop/README.md`), and checks each installer carries the version. It then waits for
+  the tag's `image.yml` run. Only once that run has published the image does it publish
+  `@lmdevv/lar` to npm through trusted publishing, with a provenance attestation, and create the
+  GitHub Release with the binaries, the desktop installers, `SHA256SUMS`, the third-party
   licenses (Node.js's among them), install notes, and generated notes.
 
-If the image fails, nothing reaches npm or the Release: fix the cause, rerun `image.yml`, then
-rerun `release.yml`. Every job can run again: npm skips a version it already has, and the release
-replaces its assets and publishes a release an earlier run left as a draft.
+If a binary, an installer, or the image fails, nothing reaches npm or the Release. For the image,
+fix the cause, rerun `image.yml`, then rerun `release.yml`. Every job can run again: npm skips a
+version it already has, and the release replaces its assets and publishes a release an earlier run
+left as a draft.
+
+To try the release builds before tagging, run the workflow on a branch:
+`gh workflow run release.yml --ref <branch>` builds and checks the binaries and the desktop
+installers, keeps them as the run's artifacts, and publishes nothing.
 
 `scripts/release-channel.sh` decides what a version becomes. The highest stable version among the
 `v*` tags is npm's `latest` and the latest GitHub Release. A backport to an older line, such as
