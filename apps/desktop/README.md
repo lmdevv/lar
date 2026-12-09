@@ -63,6 +63,29 @@ xattr -dr com.apple.quarantine "/Applications/Lar Movies.app"
 
 On Windows, SmartScreen warns about an unknown publisher: choose More info, then Run anyway.
 
+## Install it on NixOS
+
+The flake's `lar-movies` and `lar-music` packages (`nix/desktop.nix`) build each app's folder from
+this one and run it with nixpkgs' Electron, with a launcher entry and an icon. To try one once:
+
+```sh
+nix run github:lmdevv/lar#lar-movies    # or #lar-music
+```
+
+To install them, add them to a configuration that has Lar as the flake input `lar`:
+
+```nix
+environment.systemPackages = [
+  inputs.lar.packages.${pkgs.stdenv.hostPlatform.system}.lar-movies
+  inputs.lar.packages.${pkgs.stdenv.hostPlatform.system}.lar-music
+];
+```
+
+Those run the Electron of the nixpkgs that Lar's `flake.lock` pins, which can be a major version
+behind the `electron` in this folder's `package.json`. With `overlays.default`, `pkgs.lar-movies`
+and `pkgs.lar-music` run the system's own Electron instead. Each app keeps its saved data in
+`~/.config/Lar Movies` or `~/.config/Lar Music`, as the deb does.
+
 ## Test it
 
 ```sh

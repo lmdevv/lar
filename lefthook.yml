@@ -23,7 +23,7 @@ pre-commit:
     - name: commands
       run: pnpm --filter @lar-media/commands check
     - name: pnpm-deps-hash
-      glob: ["pnpm-lock.yaml", "pnpm-workspace.yaml", "nix/package.nix", "nix/cli.nix"]
+      glob: ["pnpm-lock.yaml", "pnpm-workspace.yaml", "nix/{package,cli,desktop}.nix"]
       run: scripts/check-pnpm-deps-hash.sh
     - name: verify-media
       glob: [".agents/skills/verify-media/**", "scripts/private-network.sh"]

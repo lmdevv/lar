@@ -44,12 +44,17 @@
           inherit (pkgs.stdenv.hostPlatform) isLinux;
           cli = pkgs.callPackage ./nix/cli.nix { };
           lar = pkgs.callPackage ./nix/package.nix { };
+          desktop = app: pkgs.callPackage ./nix/desktop.nix { inherit app; };
         in
         {
           inherit cli;
           default = if isLinux then lar else cli;
         }
-        // nixpkgs.lib.optionalAttrs isLinux { inherit lar; }
+        // nixpkgs.lib.optionalAttrs isLinux {
+          inherit lar;
+          lar-movies = desktop "movies";
+          lar-music = desktop "music";
+        }
       );
 
       apps = forAllSystems (
@@ -70,6 +75,8 @@
       overlays.default = final: _prev: {
         lar = final.callPackage ./nix/package.nix { };
         lar-cli = final.callPackage ./nix/cli.nix { };
+        lar-movies = final.callPackage ./nix/desktop.nix { app = "movies"; };
+        lar-music = final.callPackage ./nix/desktop.nix { app = "music"; };
       };
 
       # `cli` is a path, like the server module's own import of it, so a system can import both.
@@ -127,7 +134,7 @@
         in
         {
           package = self.packages.${pkgs.stdenv.hostPlatform.system}.lar;
-          inherit (self.packages.${pkgs.stdenv.hostPlatform.system}) cli;
+          inherit (self.packages.${pkgs.stdenv.hostPlatform.system}) cli lar-movies lar-music;
           module = evaluate { };
           module-qsv = evaluate {
             guestUrl = "https://Guests.tailnet.ts.net/";
