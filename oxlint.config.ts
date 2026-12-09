@@ -206,6 +206,27 @@ export default defineConfig({
       rules: { "media/no-preload-current-session": "error" },
     },
     {
+      files: ["apps/web/*/src/components/**"],
+      rules: { "media/no-duplicate-shared-ui": "error" },
+    },
+    {
+      // App-local UI primitives awaiting consolidation into @lar-media/ui; remove each as it moves.
+      files: [
+        "apps/web/account/src/components/page-header.tsx",
+        "apps/web/music/src/components/command/command-menu.tsx",
+        "apps/web/music/src/components/ui/badge.tsx",
+        "apps/web/music/src/components/ui/button.tsx",
+        "apps/web/music/src/components/ui/chip.tsx",
+        "apps/web/music/src/components/ui/dialog.tsx",
+        "apps/web/music/src/components/ui/dropdown-menu.tsx",
+        "apps/web/music/src/components/ui/input.tsx",
+        "apps/web/music/src/components/ui/skeleton.tsx",
+        "apps/web/music/src/components/ui/spinner.tsx",
+        "apps/web/music/src/components/ui/switch.tsx",
+      ],
+      rules: { "media/no-duplicate-shared-ui": "off" },
+    },
+    {
       // The YouTube trailer player needs allow-scripts and allow-same-origin to play. The rule
       // rejects that pair, which only lets a frame of this site's own origin lift its sandbox,
       // and the trailer frame is cross-origin (youtube-nocookie.com).
