@@ -72,16 +72,23 @@ export const layer = (ticketKeys: Redacted.Redacted): Layer.Layer<Passes, PassKe
   );
 
 /**
- * The server's own sign-in with its service key. The server is the boundary, so it passes the
- * sign-in itself, for `SERVER_ADDRESS`, and calls `auth:signIn` straight away.
+ * A sign-in the server sends to `auth:signIn` straight away, passed by the server itself for
+ * `address`, as the boundary would pass it: `/mcp` redeems an API key this way for the client
+ * that sent it.
  */
-export const ownSignIn =
-  (passes: Passes["Service"]) =>
+export const passedSignIn =
+  (passes: Passes["Service"], address: string) =>
   (request: Auth.SignInRequest): Effect.Effect<Auth.SignInRequest> =>
     Effect.gen(function* () {
-      // The server builds its own sign-in, so params that are not JSON are a bug in it.
+      // The server builds these sign-ins, so params that are not JSON are a bug in it.
       const { provider, params } = yield* decodeSignIn(request).pipe(Effect.orDie);
-      const pass = yield* passes.pass(provider, params, SERVER_ADDRESS);
+      const pass = yield* passes.pass(provider, params, address);
 
       return { provider, params: { ...request.params, [PASS_PARAM]: pass } };
     });
+
+/**
+ * The server's own sign-in with its service key. The server is the boundary, so it passes the
+ * sign-in itself, for `SERVER_ADDRESS`, and calls `auth:signIn` straight away.
+ */
+export const ownSignIn = (passes: Passes["Service"]) => passedSignIn(passes, SERVER_ADDRESS);

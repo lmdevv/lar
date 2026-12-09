@@ -1,4 +1,4 @@
-import { admit, canonicalAddress } from "@lar-media/contracts/rate-limit";
+import { addressBudgets, admit, canonicalAddress } from "@lar-media/contracts/rate-limit";
 import type { Admission, AddressBucket, Door } from "@lar-media/contracts/rate-limit";
 import { Clock, Effect, Layer, Option } from "effect";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
@@ -158,6 +158,40 @@ export const makeDoors = (maxBuckets = MAX_BUCKETS) => {
     buckets.keep(key, admission.bucket);
 
     return admission;
+  };
+};
+
+/** The bucket key of `address` at `door`. */
+const doorKey = (door: Door, address: string): string => `${door}\u0000${address}`;
+
+/**
+ * `makeDoors` for calls that cost their address a call only when they fail. `take` spends one up
+ * front, as `makeDoors` does, so concurrent calls cannot all pass a door with one call left, and
+ * `giveBack` returns it once the call worked.
+ */
+export const makeRefundedDoors = (maxBuckets = MAX_BUCKETS) => {
+  const buckets = makeBucketStore<AddressBucket>(maxBuckets);
+
+  return {
+    take: (door: Door, address: string, now: number): Admission => {
+      const key = doorKey(door, address);
+      const admission = admit(door, buckets.take(key), now);
+
+      buckets.keep(key, admission.bucket);
+
+      return admission;
+    },
+    giveBack: (door: Door, address: string): void => {
+      const key = doorKey(door, address);
+      const bucket = buckets.take(key);
+
+      if (bucket !== undefined) {
+        buckets.keep(key, {
+          ...bucket,
+          tokens: Math.min(addressBudgets[door].burst, bucket.tokens + 1),
+        });
+      }
+    },
   };
 };
 

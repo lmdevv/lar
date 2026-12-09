@@ -315,6 +315,53 @@ codex mcp add lar --env LAR_CORE_URL=http://nas.tailnet.ts.net:8080/convex \
 `claude mcp get lar` and `codex mcp get lar` show what was added. Both clients keep the key in
 their own config file, so set it only on a machine you trust with it.
 
+#### Over HTTP: `/mcp`
+
+The media service serves the same tools at `/mcp` on the household's address, over MCP's
+Streamable HTTP (`POST` and `DELETE`; it offers no `GET` stream), for an agent on another machine
+or one that only speaks HTTP, such as Executor.
+It takes only an API key, sent as the bearer token, and runs as that key. Make one with just the
+scopes the agent needs, from a password sign-in (a key cannot make keys); it prints the key once:
+
+```sh
+lar auth api-keys create --name claude-music --scopes music:read,music:play,music:edit
+```
+
+`lar auth api-keys list` shows your keys, and `lar auth api-keys revoke <key-id>` ends one: the
+agent's next request gets 401.
+
+Claude Code:
+
+```sh
+claude mcp add --scope user --transport http lar http://nas.tailnet.ts.net:8080/mcp \
+  --header "Authorization: Bearer mk_your_key"
+```
+
+Codex reads the key from an environment variable, which must be set where Codex starts:
+
+```sh
+codex mcp add lar --url http://nas.tailnet.ts.net:8080/mcp --bearer-token-env-var LAR_MCP_KEY
+export LAR_MCP_KEY=mk_your_key
+```
+
+Codex asks before it runs a tool that changes something. `codex exec` cannot ask, so it refuses
+those tools unless the server's tools are approved up front, with
+`-c mcp_servers.lar.default_tools_approval_mode="approve"` or that line under `[mcp_servers.lar]`
+in `~/.codex/config.toml`; the key's scopes still bound what they can do.
+
+Executor: add a remote MCP server with the same URL. `/mcp` answers a request without a key with a
+`Bearer` challenge, so Executor asks for the key and sends it as `Authorization: Bearer`. Only an
+Executor that runs where it reaches the household's address can use it, a local or self-hosted
+one: Executor Cloud cannot.
+
+`/mcp` is not on the public address yet: the guest address (`LAR_GUEST_URL`) and Tailscale Funnel
+answer 404 there, so an agent away from home reaches it over the tailnet. A browser page may call
+it only from the household's own address (`LAR_BASE_URL`). The server signs each key in to the core
+once, on its first request, and keeps that session for about an hour after the key's last request,
+for at most 32 keys; each key keeps its 16 most recently used MCP sessions. A client whose session
+ended gets 404 and opens a new one, as MCP clients do. A tool call that has not answered after 10
+minutes ends with a failed result whose code is `timeout`.
+
 ## iOS app
 
 `apps/mobile/movies` is the movies iPhone app: Expo, Expo Router, and Uniwind over the platform SDK

@@ -195,6 +195,12 @@ check "a guest who leaves lands on the guest page" \
 check "a request through Tailscale Funnel reaches the guest door whatever host it names" \
   '[[ "$(guest_status -H "Tailscale-Funnel-Request: ?1" "${LAR_BASE_URL}/admin")" == 404 ]] &&
     curl -fsS -H "Tailscale-Funnel-Request: ?1" "${LAR_BASE_URL}/guest" | grep -qF "<title>Lar</title>"'
+# MCP over HTTP for agents with an API key (ADR 0030), on the household's address alone.
+mcp_status() { curl -s -o /dev/null -w "%{http_code}" -X POST -H "content-type: application/json" -d "{}" "$@"; }
+check "/mcp asks for an API key on the household's address, and is not on the guest address or through Funnel" \
+  '[[ "$(curl -s -o /dev/null -w "%{http_code} %header{www-authenticate}" -X POST -H "content-type: application/json" -d "{}" "${LAR_BASE_URL}/mcp")" == "401 Bearer" &&
+    "$(mcp_status "${LAR_GUEST_URL}/mcp")" == 404 &&
+    "$(mcp_status -H "Tailscale-Funnel-Request: ?1" "${LAR_BASE_URL}/mcp")" == 404 ]]'
 check "an app on the guest address is told to reach the core there" \
   'curl -fsS "${LAR_GUEST_URL}/api/client-config" | grep -qF "\"convexUrl\":\"${LAR_GUEST_URL}/convex\""'
 

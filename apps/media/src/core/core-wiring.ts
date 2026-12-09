@@ -16,6 +16,7 @@ import * as SignInPasses from "../http/sign-in-passes.ts";
 import * as FolderRoutes from "../library/folder-routes.ts";
 import * as LibrarySink from "../library/library-sink.ts";
 import * as LogsRoutes from "../logging/logs-routes.ts";
+import * as McpRoute from "../mcp/mcp-route.ts";
 import * as MediaTools from "../media/media-tools.ts";
 import * as MediaConfig from "../media-config.ts";
 import { servicesLayerWith } from "../media-service.ts";
@@ -59,8 +60,9 @@ export interface Options {
 }
 
 /**
- * The server's own routes, each checking its caller against the core, and the sign-in boundary
- * at `coreUrl`, which every client signs in through, and only guests at the guest door (ADR 0007).
+ * The server's own routes, each checking its caller against the core, the sign-in boundary at
+ * `coreUrl`, which every client signs in through, and only guests at the guest door (ADR 0007),
+ * and `/mcp`, every command an API key may run as MCP tools (ADR 0030).
  */
 const commandRoutes = (coreUrl: string, config: MediaConfig.Interface) =>
   Layer.mergeAll(
@@ -77,6 +79,7 @@ const commandRoutes = (coreUrl: string, config: MediaConfig.Interface) =>
     ClientErrors.layer,
     AppEvents.layer,
     MusicRoutes.layer,
+    McpRoute.layer({ coreUrl }),
   );
 
 const jobs = (sealKey: Redacted.Redacted) =>

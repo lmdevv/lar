@@ -95,7 +95,8 @@ const SECRET_VALUES: ReadonlyArray<readonly [RegExp, string]> = [
   [/\b(Bearer|Basic)\s+[\w.~+/=-]+/gi, `$1 ${REDACTED}`],
   [/\bToken="[^"]*"/g, `Token="${REDACTED}"`],
   [/\beyJ[\w-]+\.[\w-]+(?:\.[\w-]+)?/g, REDACTED],
-  [/\bmk_[\w-]{16,}/g, REDACTED],
+  // An API key, `mk_<row id>.<secret>`, and a bare `mk_` secret.
+  [/\bmk_[\w-]{1,64}\.[\w-]{16,}|\bmk_[\w-]{16,}/g, REDACTED],
   // A core ticket (ADR 0011): `t1.<kid>.<aud>.<iat>.<exp>.` and the rest up to its MAC.
   [/\bt1\.[a-z0-9]{1,16}\.[a-z0-9]+\.\d+\.\d+\.[\w.-]+/g, REDACTED],
   // A receiver credential a Cast receiver's URLs carry (ADR 0011).

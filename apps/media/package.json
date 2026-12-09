@@ -26,6 +26,8 @@
     "@lar-media/config": "workspace:*",
     "@lar-media/contracts": "workspace:*",
     "@lar-media/sdk": "workspace:*",
+    "@lar-media/tools": "workspace:*",
+    "@modelcontextprotocol/sdk": "1.32.2",
     "@types/node": "catalog:",
     "esbuild": "0.27.0",
     "fast-check": "4.10.2",
