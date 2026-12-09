@@ -56,12 +56,22 @@ export const normalizeServerUrl = (text: string): string | null => {
 
 const TIMEOUT_MS = 5000;
 
-/** The JSON body of a success answer from `url`, or none when nothing answers that way in time. */
-const getJson = async (url: string): Promise<Option.Option<unknown>> => {
+/** A success answer's JSON body, and the URL that sent it after redirects. */
+interface JsonAnswer {
+  readonly body: unknown;
+  readonly url: string;
+}
+
+/** The success answer from `url`, or none when nothing answers that way in time. */
+const getJson = async (url: string): Promise<Option.Option<JsonAnswer>> => {
   try {
     const response = await fetch(url, { signal: AbortSignal.timeout(TIMEOUT_MS) });
 
-    return response.ok ? Option.some(await response.json()) : Option.none();
+    if (!response.ok) return Option.none();
+
+    const body: unknown = await response.json();
+
+    return Option.some({ body, url: response.url });
   } catch {
     return Option.none();
   }
@@ -89,6 +99,11 @@ const convexAnswers = async (convexUrl: string): Promise<boolean> => {
 
 /** What a Lar server's health check says, once it answered as one. */
 export interface Health {
+  /**
+   * The health check's URL after redirects, such as `https://cinema.home/api/health` when
+   * `http://cinema.home` redirects to https: the address of the server that answered.
+   */
+  readonly url: string;
   /** The release the server runs; none when it names none this app can read. */
   readonly release: Option.Option<Release>;
   /**
@@ -111,8 +126,9 @@ const decodeReport = decoderOf(HealthResponse);
  * this app can't read in full, such as a newer server's, still counts as an answer.
  */
 export const readHealth = async (mediaUrl: string): Promise<Option.Option<Health>> =>
-  Option.flatMap(await getJson(`${mediaUrl}${MEDIA_ROUTES.health}`), (body) =>
+  Option.flatMap(await getJson(`${mediaUrl}${MEDIA_ROUTES.health}`), ({ body, url }) =>
     Option.as(decodeAnswer(body), {
+      url,
       release: Option.map(decodeRelease(body), ({ release }) => release),
       report: decodeReport(body),
     }),
@@ -121,7 +137,11 @@ export const readHealth = async (mediaUrl: string): Promise<Option.Option<Health
 const mediaAnswers = async (mediaUrl: string): Promise<boolean> =>
   Option.isSome(await readHealth(mediaUrl));
 
-const candidatesFor = (text: string): ReadonlyArray<string> | null => {
+/**
+ * The addresses typed `text` may mean, in the order to try them: its normalized URL, then the same
+ * over http when it names no scheme. Null when it is not an address.
+ */
+export const candidatesFor = (text: string): ReadonlyArray<string> | null => {
   const normalized = normalizeServerUrl(text);
 
   if (normalized === null) return null;
@@ -193,7 +213,9 @@ export const discoverServer = async (text: string): Promise<ConnectResult> => {
   if (candidates === null) return { ok: false, failure: "invalid" };
 
   const configs = candidates.map(async (url) =>
-    Option.flatMap(await getJson(`${url}${MEDIA_ROUTES.clientConfig}`), decodeConnectionDetails),
+    Option.flatMap(await getJson(`${url}${MEDIA_ROUTES.clientConfig}`), ({ body }) =>
+      decodeConnectionDetails(body),
+    ),
   );
 
   const mediaUrl = await firstAnswering(candidates, mediaAnswers);
