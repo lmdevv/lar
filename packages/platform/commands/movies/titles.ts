@@ -74,15 +74,6 @@ const episodesResult = v.object({
         tvdb: v.union(v.string(), v.null()),
       }),
       available: v.boolean(),
-      progress: v.union(
-        v.object({
-          positionMs: v.number(),
-          durationMs: v.number(),
-          watched: v.boolean(),
-          updatedAt: v.number(),
-        }),
-        v.null(),
-      ),
       credits: v.array(
         v.object({
           personId: v.id("people"),
@@ -100,6 +91,15 @@ const episodesResult = v.object({
           profile: v.union(v.string(), v.null()),
           order: v.number(),
         }),
+      ),
+      progress: v.union(
+        v.object({
+          positionMs: v.number(),
+          durationMs: v.number(),
+          watched: v.boolean(),
+          updatedAt: v.number(),
+        }),
+        v.null(),
       ),
     }),
   ),
@@ -133,8 +133,6 @@ const getResult = v.object({
   }),
   available: v.boolean(),
   addedAt: v.number(),
-  libraryId: v.id("libraries"),
-  sortName: v.string(),
   overview: v.union(v.string(), v.null()),
   tagline: v.union(v.string(), v.null()),
   externalIds: v.object({
@@ -142,7 +140,6 @@ const getResult = v.object({
     imdb: v.union(v.string(), v.null()),
     tvdb: v.union(v.string(), v.null()),
   }),
-  matchStatus: v.union(v.literal("matched"), v.literal("unmatched"), v.literal("manual")),
   originalName: v.union(v.string(), v.null()),
   releaseDate: v.union(v.string(), v.null()),
   status: v.union(
@@ -158,7 +155,6 @@ const getResult = v.object({
   originalLanguage: v.union(v.string(), v.null()),
   studios: v.array(v.string()),
   countries: v.array(v.string()),
-  tags: v.array(v.string()),
   ratings: v.object({
     tmdb: v.union(v.object({ value: v.number(), votes: v.union(v.number(), v.null()) }), v.null()),
     imdb: v.union(v.object({ value: v.number(), votes: v.union(v.number(), v.null()) }), v.null()),
@@ -169,7 +165,6 @@ const getResult = v.object({
     v.object({ site: v.literal("youtube"), key: v.string(), name: v.union(v.string(), v.null()) }),
     v.null(),
   ),
-  collection: v.union(v.object({ id: v.id("collections"), name: v.string() }), v.null()),
   cast: v.array(
     v.object({
       personId: v.id("people"),
@@ -220,6 +215,11 @@ const getResult = v.object({
       }),
     }),
   ),
+  libraryId: v.id("libraries"),
+  sortName: v.string(),
+  matchStatus: v.union(v.literal("matched"), v.literal("unmatched"), v.literal("manual")),
+  tags: v.array(v.string()),
+  collection: v.union(v.object({ id: v.id("collections"), name: v.string() }), v.null()),
   files: v.array(
     v.object({
       id: v.id("mediaFiles"),

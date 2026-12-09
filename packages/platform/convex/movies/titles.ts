@@ -9,9 +9,8 @@ import { budgetedViewer, requireTitle, titleViewer, walkMovieLibraries } from ".
 import type { BudgetedViewer } from "./access";
 import { registerWithArtworkTickets } from "./artwork";
 import { countGenres, rankBySimilarity, titlePage } from "./browse";
-import { CREDIT_LIMIT, creditsOf } from "./credits";
 import { collectionOf } from "./membership";
-import { featuredDetailOf, overviewOf, playStateOf } from "./playState";
+import { featuredDetailOf, playStateOf } from "./playState";
 import { newestAcross } from "./newest";
 import {
   TITLE_GET,
@@ -26,12 +25,13 @@ import {
 } from "./reads";
 import type { ReadBudget, Reads } from "./reads";
 import {
+  EPISODE_PAGE_MAX,
   filesOnDisk,
-  presentCreditGroups,
-  presentEpisode,
+  presentEpisodeFacts,
   presentMediaFile,
   presentProgress,
   presentTitleCard,
+  presentTitleFacts,
   presentVersion,
 } from "./present";
 import {
@@ -46,12 +46,6 @@ import {
 const ROW_SCAN = 200;
 
 const ROW_LIMIT = 20;
-
-const CAST_LIMIT = 20;
-
-const CREW_LIMIT = 20;
-
-const EPISODE_CREDIT_LIMIT = 12;
 
 const GENRE_SCAN = 1000;
 
@@ -76,16 +70,6 @@ const WALK_SHARE = 0.8;
 
 /** What one entry of a person's list reads: the entry, and its title. */
 const LIST_ENTRY_READS = plus(readsOf(0, 1), TITLE_GET);
-
-/**
- * Most episodes one season page holds: each reads its progress, up to 12 credits, and their
- * people, so a page stays far inside one call's reads.
- */
-const SEASON_PAGE_MAX = 32;
-
-const CREW_ORDER = ["creator", "director", "writer", "producer", "composer"] as const;
-
-const NO_RATINGS = { tmdb: null, imdb: null, rottenTomatoes: null, metacritic: null };
 
 const resultLimit = (wanted: number | undefined, fallback: number, max: number): number =>
   wanted === undefined || !Number.isFinite(wanted)
@@ -374,52 +358,21 @@ export const {
     const { title } = await requireTitle(ctx.db, caller, "view", titleId);
     const { userId } = caller;
 
-    const [{ seasons, files, progress, next, inMyList }, rows, collection] = await Promise.all([
+    const [facts, { files, progress, next, inMyList }, collection] = await Promise.all([
+      presentTitleFacts(ctx.db, title),
       playStateOf(ctx.db, userId, title),
-      creditsOf(ctx.db, titleId, null, CREDIT_LIMIT),
       collectionOf(ctx.db, titleId),
     ]);
 
-    const castRows = rows.filter((row) => row.kind === "actor").slice(0, CAST_LIMIT);
-
-    const crewRows = CREW_ORDER.flatMap((kind) => rows.filter((row) => row.kind === kind)).slice(
-      0,
-      CREW_LIMIT,
-    );
-
-    const [[cast = [], crew = []], upNext] = await Promise.all([
-      presentCreditGroups(ctx.db, [castRows, crewRows]),
-      next === null ? null : presentEpisodeFor(ctx.db, userId, next),
-    ]);
+    const upNext = next === null ? null : await presentEpisodeFor(ctx.db, userId, next);
 
     return {
-      ...presentTitleCard(title),
+      ...facts,
       libraryId: title.libraryId,
       sortName: title.overrides?.sortName ?? title.sortName,
-      overview: overviewOf(title),
-      tagline: title.tagline,
-      externalIds: title.externalIds,
       matchStatus: title.matchStatus,
-      originalName: title.originalName ?? null,
-      releaseDate: title.releaseDate ?? null,
-      status: title.status ?? null,
-      originalLanguage: title.originalLanguage ?? null,
-      studios: title.studios ?? [],
-      countries: title.countries ?? [],
       tags: title.tags ?? [],
-      ratings: title.ratings ?? NO_RATINGS,
-      trailer: title.trailer ?? null,
       collection: collection === null ? null : { id: collection._id, name: collection.name },
-      cast: [...cast],
-      crew: [...crew],
-      seasons: seasons.map((season) => ({
-        id: season._id,
-        seasonNumber: season.seasonNumber,
-        name: season.name,
-        poster: season.poster,
-        episodeCount: season.episodeCount,
-        externalIds: season.externalIds,
-      })),
       files: files.map(presentMediaFile),
       versions: files.map((file) => presentVersion(file, progress?.fileId ?? null)),
       progress: progress === null ? null : presentProgress(progress),
@@ -462,27 +415,23 @@ export const {
         range: (q) => q.eq("titleId", titleId).eq("seasonNumber", seasonNumber),
       },
       paginationOpts,
-      SEASON_PAGE_MAX,
+      EPISODE_PAGE_MAX,
     );
 
-    const [watches, rows] = await Promise.all([
+    const [watches, facts] = await Promise.all([
       Promise.all(
         page.page.map(async (doc) => findProgress(ctx.db, caller.userId, titleId, doc._id)),
       ),
-      Promise.all(
-        page.page.map(async (doc) => creditsOf(ctx.db, titleId, doc._id, EPISODE_CREDIT_LIMIT)),
-      ),
+      presentEpisodeFacts(ctx.db, titleId, page.page),
     ]);
-
-    const credits = await presentCreditGroups(ctx.db, rows);
 
     return {
       ...page,
-      page: page.page.map((doc, index) =>
-        Object.assign(presentEpisode(doc, watches[index] ?? null), {
-          credits: [...(credits[index] ?? [])],
-        }),
-      ),
+      page: facts.map((row, index) => {
+        const watch = watches[index] ?? null;
+
+        return Object.assign(row, { progress: watch === null ? null : presentProgress(watch) });
+      }),
     };
   },
   episode: async (ctx, { episodeId }, caller) => {
