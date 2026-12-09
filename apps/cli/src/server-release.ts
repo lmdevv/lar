@@ -20,6 +20,11 @@ const THIS_CLI = Schema.decodeOption(Release)(packageJson.version);
 export interface ReleaseRead {
   /** Runs `version` in the background; a run reads it once, so a later start does nothing. */
   readonly start: (version: Effect.Effect<string, CallError>) => Effect.Effect<void>;
+  /**
+   * Prints the run's warning now instead of when the command ends, for a command that runs until
+   * it is stopped (`ReleaseCheck.warn`).
+   */
+  readonly warn: (format: Format) => Effect.Effect<void, never, Output>;
 }
 
 /**
@@ -27,7 +32,7 @@ export interface ReleaseRead {
  * default reads nothing, for code that connects outside a run.
  */
 export const ServerReleaseRead = Context.Reference<ReleaseRead>("@lmdevv/lar/ServerReleaseRead", {
-  defaultValue: () => ({ start: () => Effect.void }),
+  defaultValue: () => ({ start: () => Effect.void, warn: () => Effect.void }),
 });
 
 /** A warning for a server whose release doesn't work with this CLI's, as `--format json` prints it. */
@@ -60,7 +65,7 @@ export interface ReleaseCheck {
   /**
    * Prints the warning on stderr, one line in `format`, when the read finished within a second of
    * now and named a release that doesn't work with this CLI's. A failed read, or none, prints
-   * nothing.
+   * nothing, and a run prints it at most once.
    */
   readonly warn: (format: Format) => Effect.Effect<void, never, Output>;
 }
@@ -78,6 +83,8 @@ export const releaseCheck: Effect.Effect<ReleaseCheck, never, Scope.Scope> = Eff
         yield* Ref.set(started, Option.some(yield* Effect.forkIn(version, scope)));
       });
 
+    const warned = yield* Ref.make(false);
+
     const warn = (format: Format): Effect.Effect<void, never, Output> =>
       Effect.gen(function* () {
         const fiber = yield* Ref.get(started);
@@ -88,7 +95,7 @@ export const releaseCheck: Effect.Effect<ReleaseCheck, never, Scope.Scope> = Eff
         const server = Option.flatMap(read, Exit.getSuccess);
         const warning = Option.flatMap(server, releaseWarning);
 
-        if (Option.isNone(warning)) return;
+        if (Option.isNone(warning) || (yield* Ref.getAndSet(warned, true))) return;
 
         const output = yield* Output;
 
@@ -99,6 +106,6 @@ export const releaseCheck: Effect.Effect<ReleaseCheck, never, Scope.Scope> = Eff
         );
       });
 
-    return { read: { start }, warn };
+    return { read: { start, warn }, warn };
   },
 );

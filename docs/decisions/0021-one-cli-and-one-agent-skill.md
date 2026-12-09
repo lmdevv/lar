@@ -2,7 +2,8 @@
 
 - Status: Accepted, 2026-11-03. Amended 2026-11-04 with the CLI shell, 2026-11-11 with one
   config and the movies commands, 2026-11-11 with the refusal fence, 2026-11-12 with the npm
-  package, 2026-12-03 with the rename to Lar, and 2026-12-04 with its settings.
+  package, 2026-12-03 with the rename to Lar, and 2026-12-04 with its settings. Its rejection of
+  an MCP server is superseded by ADR 0030, 2026-12-09: agents reach every command over MCP too.
 - Decisions: D41, D51, D53, D55
 
 ## Context
@@ -35,7 +36,8 @@ for an agent to load.
 
 - One CLI per product, as today.
 - One skill file that holds every domain's reference. Each domain's reference loads on demand.
-- An MCP server. Agents use the CLI and the skill.
+- An MCP server. Agents use the CLI and the skill. Superseded by ADR 0030, which serves every
+  command as an MCP tool beside the CLI and the skill.
 
 ## Edge cases settled
 

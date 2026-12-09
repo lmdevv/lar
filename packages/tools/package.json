@@ -1,0 +1,29 @@
+{
+  "name": "@lar-media/tools",
+  "version": "0.13.0",
+  "private": true,
+  "description": "The one command list as tools an agent calls: each command run by name as one caller, and the MCP tools `lar mcp` and the media service serve.",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    "./command": "./src/command.ts",
+    "./generated/commands": "./src/generated/commands.ts",
+    "./error-report": "./src/error-report.ts",
+    "./tools": "./src/tools.ts",
+    "./mcp": "./src/mcp.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@lar-media/contracts": "workspace:*",
+    "@lar-media/sdk": "workspace:*",
+    "effect": "catalog:"
+  },
+  "devDependencies": {
+    "@lar-media/config": "workspace:*",
+    "@types/node": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "5.0.3"
+  }
+}
