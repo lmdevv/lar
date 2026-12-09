@@ -5,6 +5,7 @@ packages:
   - packages/*
 allowBuilds:
   electron: false
+  electron-winstaller: false
   esbuild: true
   lefthook: true
 catalog:
