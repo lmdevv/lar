@@ -6,7 +6,7 @@
  */
 import { Forbidden } from "@lar-media/contracts/errors";
 import { UserId } from "@lar-media/contracts/ids";
-import type { CommandAccess } from "@lar-media/contracts/scopes";
+import { CORE_SCOPE, type CommandAccess } from "@lar-media/contracts/scopes";
 import { ConvexTransport, ProtocolError } from "@lar-media/sdk/effect";
 import type { CallError } from "@lar-media/sdk/effect";
 import { Context, Effect, Layer, Redacted, Schema } from "effect";
@@ -34,19 +34,11 @@ export interface Caller {
 export const isAdmin = (caller: Caller): boolean =>
   (caller.role === "owner" || caller.role === "admin") && caller.scopes.includes("admin");
 
-/** The core scope each access level a person may hold needs. */
-const SCOPE_OF = {
-  read: "movies:read",
-  play: "movies:play",
-  manage: "movies:edit",
-  account: "account",
-} as const;
-
 /**
  * Whether `caller` holds `access`, the access level a media command names: any session for
- * `public` and `authenticated`, a movies scope for `read`, `play`, and `manage` (`movies:edit`),
- * the core's `account` scope for `account`, an owner's or admin's `admin` scope for `admin`, and
- * never `media-service`, which no person holds.
+ * `public` and `authenticated`, the core scope `CORE_SCOPE` names for `read`, `play`, `manage`, and
+ * `account`, an owner's or admin's `admin` scope for `admin`, and never `media-service`, which no
+ * person holds.
  */
 export const holds = (caller: Caller, access: CommandAccess): boolean =>
   access === "public" || access === "authenticated"
@@ -55,7 +47,7 @@ export const holds = (caller: Caller, access: CommandAccess): boolean =>
       ? isAdmin(caller)
       : access === "media-service"
         ? false
-        : caller.scopes.includes(SCOPE_OF[access]);
+        : caller.scopes.includes(CORE_SCOPE[access]);
 
 const refusal = (access: CommandAccess): string =>
   access === "admin"
@@ -64,7 +56,7 @@ const refusal = (access: CommandAccess): string =>
       ? "Only the media service may do this"
       : access === "public" || access === "authenticated"
         ? "Sign in first"
-        : `This session lacks the ${SCOPE_OF[access]} scope`;
+        : `This session lacks the ${CORE_SCOPE[access]} scope`;
 
 /** Checks who a bearer token belongs to and what it may do. */
 export interface Interface {

@@ -737,9 +737,8 @@ Old movies' Convex project, its SDK client, and its command registry were delete
   on the library's Artist credits page in the account client.
 - Clients cut the tagged string into credited names and joins with `creditLine`. The web client
   links each name to its artist page (`ArtistCredits`), as text inside links and buttons, in phone
-  rows, and for guests, whose `music.playback` reads answer credits by name alone; the iOS app
-  shows text in rows and a native menu of the artists on controls. Artist pages list
-  `music.artists.tracks`.
+  rows, and for guests, who cannot open artist pages; the iOS app shows text in rows and a native
+  menu of the artists on controls. Artist pages list `music.artists.tracks`.
 - The tag reader's version (`TAGS_READER_VERSION`) is kept per song, so the first scan after an
   upgrade reads every file again and adopts rows written before credits, keeping track and album
   ids.
@@ -804,6 +803,14 @@ Old movies' Convex project, its SDK client, and its command registry were delete
 - The command menu's root list is collected from `src/commands/`: each feature exports a
   `use<Feature>Commands` hook, and `src/commands/index.ts` merges them in menu order. Groups with
   the same id merge, so features add rows to "Actions" or "Go to".
+- The music web client's guest page is its album page (`AlbumView`): a song link shows its album's
+  header above that one song. A song's and an album's public facts (`trackFacts` and `albumFacts`
+  in `packages/commands/src/music.ts`) are the household's song and album without `liked`, and
+  one presenter (`musicPresenter`) answers them to `music.albums.get` and `music.albums.tracks` and
+  to the guest's `music.playback` reads. The ids in them open nothing for a guest, whose session
+  holds `music:play` alone. The page takes the household's controls as props: header controls, row
+  actions (like and the song menu), and artist links; it plays through the screen's list player,
+  the household's `PlayerProvider` or the guest's player of the link's songs.
 - Escape on the player does one thing per press. An open menu, popover, or dialog takes it first;
   in full screen it only leaves full screen; otherwise it asks "Leave playback?". Stay, Escape, and
   a click outside keep playing, and repeats of a held Escape never close it.

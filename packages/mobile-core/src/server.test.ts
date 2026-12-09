@@ -4,9 +4,11 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   connectManually,
   discoverServer,
+  displayHost,
   normalizeServerUrl,
   readHealth,
   reachableUrl,
+  sameServer,
 } from "./server";
 import { closeServers, startServer as start } from "./testing/local-server";
 
@@ -35,6 +37,23 @@ describe("normalizeServerUrl", () => {
     expect(normalizeServerUrl("")).toBeNull();
     expect(normalizeServerUrl("ftp://cinema.home")).toBeNull();
     expect(normalizeServerUrl("http://")).toBeNull();
+  });
+});
+
+describe("displayHost and sameServer", () => {
+  it("shows the host and port without scheme or path", () => {
+    expect(displayHost("https://cinema.home")).toBe("cinema.home");
+    expect(displayHost("http://192.168.1.20:8080/movies")).toBe("192.168.1.20:8080");
+  });
+
+  it("matches addresses symmetrically, treating an omitted scheme as either http or https", () => {
+    expect(sameServer("https://cinema.home/", "cinema.home")).toBe(true);
+    expect(sameServer("cinema.home", "https://cinema.home")).toBe(true);
+    expect(sameServer("http://100.94.55.81:8090", "100.94.55.81:8090")).toBe(true);
+    expect(sameServer("http://cinema.home", "https://cinema.home")).toBe(false);
+    expect(sameServer("http://127.0.0.1:13322", "127.0.0.1:13323")).toBe(false);
+    expect(sameServer("other.home", "https://cinema.home")).toBe(false);
+    expect(sameServer("", "https://cinema.home")).toBe(false);
   });
 });
 

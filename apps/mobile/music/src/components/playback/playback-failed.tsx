@@ -1,3 +1,4 @@
+import { displayHost } from "@lar-media/mobile-core/server";
 import { router } from "expo-router";
 import { Server } from "lucide-react-native";
 import { useEffect, useState } from "react";
@@ -7,7 +8,6 @@ import { Button } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
 import { SheetLayout } from "@/components/ui/sheet-layout";
 import { Text } from "@/components/ui/text";
-import { displayHost } from "@/lib/server";
 import { useConnection } from "@/session/connection";
 import { usePlayer, usePlayerActions } from "@/player";
 

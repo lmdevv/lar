@@ -185,7 +185,19 @@ const cleanParseMessage = (message: string): string => {
   return first ?? message;
 };
 
-/** Tokenizes argv against an option table, failing with a usage error for unknown flags. */
+/**
+ * Names how many bare words a command did not expect, never the words: one may be a secret typed
+ * in the wrong place, and stderr is often kept.
+ */
+export const unexpectedWords = (positionals: ReadonlyArray<string>): string =>
+  positionals.length === 1
+    ? "Unexpected argument"
+    : `${String(positionals.length)} unexpected arguments`;
+
+/**
+ * Tokenizes argv against an option table, failing with a usage error for unknown flags and for a
+ * single-value flag given twice, where the first value would be dropped unread.
+ */
 export const tokenize = (
   options: ParseArgsOptionsConfig,
   argv: ReadonlyArray<string>,
@@ -208,8 +220,20 @@ export const tokenize = (
       }),
   }).pipe(
     Effect.flatMap((parsed) => {
+      const given = new Set<string>();
+
       for (const [index, token] of parsed.tokens.entries()) {
         const next = parsed.tokens[index + 1];
+
+        if (token.kind === "option" && options[token.name]?.type === "string") {
+          if (given.has(token.name) && options[token.name]?.multiple !== true) {
+            return Effect.fail(
+              new UsageError({ message: `--${token.name} is given more than once`, command }),
+            );
+          }
+
+          given.add(token.name);
+        }
 
         if (
           token.kind === "option" &&
@@ -372,7 +396,7 @@ const assignPositionals = (
   if (spec === null) {
     return Result.fail(
       new UsageError({
-        message: `Unexpected argument "${positionals.join(" ")}"; pass values with flags`,
+        message: `${unexpectedWords(positionals)}; pass values with flags`,
         command,
       }),
     );

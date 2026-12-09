@@ -49,7 +49,9 @@ export const facts = (...parts: ReadonlyArray<string | number | null | undefined
     .join(" · ");
 
 /** `52m · 41m left`, or `52m · File missing` for an episode with nothing on disk. */
-export const episodeRuntimeFacts = (episode: Episode): string =>
+export const episodeRuntimeFacts = (
+  episode: Pick<Episode, "runtimeMs" | "available" | "progress">,
+): string =>
   facts(
     episode.runtimeMs === null ? null : formatRuntime(episode.runtimeMs),
     episode.available ? progressLabel(episode.progress) : "File missing",

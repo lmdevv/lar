@@ -14,20 +14,21 @@ import type { ReactNode } from "react";
 import { Alert } from "react-native";
 
 import { describeFailure } from "@lar-media/mobile-core/failure";
+import { signedInChoice } from "@lar-media/mobile-core/invite-choice";
+import type { SignedInChoice } from "@lar-media/mobile-core/invite-choice";
 import { LINK_WAIT_MS, waitFor } from "@lar-media/mobile-core/link-wait";
 import type { LinkWait } from "@lar-media/mobile-core/link-wait";
 import {
-  entryLinkStep,
-  entryPath,
-  linkIsFor,
-  parseEntryLink,
-  signedInChoice,
-} from "@/lib/entry-link";
-import type { EntryLink, SignedInChoice } from "@/lib/entry-link";
-import { useQueryState } from "@/lib/platform";
-import { describeConnectFailure, discoverServer } from "@lar-media/mobile-core/server";
+  describeConnectFailure,
+  discoverServer,
+  displayHost,
+  sameServer,
+} from "@lar-media/mobile-core/server";
 import { usePlatform } from "@lar-media/sdk/react";
-import { displayHost, sameServer } from "@/lib/server";
+
+import { entryLinkStep, entryPath, linkIsFor, parseEntryLink } from "@/lib/entry-link";
+import type { EntryLink } from "@/lib/entry-link";
+import { useQueryState } from "@/lib/platform";
 import type { SettledPhase } from "@/lib/session-phase";
 import { DEVICE_FAMILY } from "@/lib/this-device";
 import { useConnection, useConnectionControls } from "@/session/connection";

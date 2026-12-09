@@ -2,6 +2,7 @@ import { TICKET_PARAM, artworkTicketId } from "@lar-media/contracts/ticket";
 
 import type { Handlers as AlbumHandlers } from "../../commands/music/albums";
 import type { Handlers as ArtistHandlers } from "../../commands/music/artists";
+import type { Handlers as PlaybackHandlers } from "../../commands/music/playback";
 import type { Handlers as PlaylistHandlers } from "../../commands/music/playlists";
 import type { Handlers as TrackHandlers } from "../../commands/music/tracks";
 import type { Doc, Id } from "../_generated/dataModel";
@@ -16,6 +17,12 @@ type Result<H> = H extends (...args: never) => infer Answer ? Awaited<Answer> : 
 
 /** A song as the music commands answer it. */
 export type Track = Result<TrackHandlers["list"]>["page"][number];
+
+/** A song's public facts, which a guest who may play it sees too. */
+export type TrackFacts = Result<PlaybackHandlers["tracks"]>["page"][number];
+
+/** An album's public facts, which a guest who may play it sees too. */
+export type AlbumFacts = Result<AlbumHandlers["get"]>;
 
 /** An album in a row or a list. */
 export type AlbumCard = Result<AlbumHandlers["list"]>["page"][number];
@@ -46,8 +53,13 @@ const artPath = async (hash: string): Promise<string> => {
 /** Presents catalog rows for one call, signing each artwork it names once. */
 export interface MusicPresenter {
   readonly art: (hash: string | null) => Promise<string | null>;
+  /** A song's public facts, for a household read and a guest's alike. */
+  readonly trackFacts: (track: Doc<"tracks">) => Promise<TrackFacts>;
+  /** A song's facts with whether the caller likes it. */
   readonly track: (track: Doc<"tracks">, liked: boolean) => Promise<Track>;
   readonly album: (album: Doc<"albums">) => Promise<AlbumCard>;
+  /** An album's public facts, for a household read and a guest's alike. */
+  readonly albumFacts: (album: Doc<"albums">) => Promise<AlbumFacts>;
   /** An artist with the artwork to show for them: their own, or their newest album's. */
   readonly artist: (artist: Doc<"artists">, artHash: string | null) => Promise<ArtistCard>;
 }
@@ -83,36 +95,46 @@ export const musicPresenter = (): MusicPresenter => {
     return path;
   };
 
+  const trackFacts = async (track: Doc<"tracks">): Promise<TrackFacts> => ({
+    id: track._id,
+    title: track.title,
+    artist: track.artistName,
+    artistId: track.artistId,
+    credits: creditsOf(track),
+    album: track.albumTitle,
+    albumId: track.albumId,
+    trackNumber: track.trackNumber,
+    discNumber: track.discNumber,
+    durationMs: track.durationMs,
+    codec: track.codec,
+    lossless: track.lossless,
+    bitrate: track.bitrate,
+    sampleRate: track.sampleRate,
+    bitDepth: track.bitDepth,
+    artUrl: await art(track.artHash),
+  });
+
+  const album = async (row: Doc<"albums">): Promise<AlbumCard> => ({
+    id: row._id,
+    title: row.title,
+    artist: row.artistName,
+    artistId: row.artistId,
+    credits: creditsOf(row),
+    year: row.year,
+    artUrl: await art(row.artHash),
+    trackCount: row.trackCount,
+  });
+
   return {
     art,
-    track: async (track, liked) => ({
-      id: track._id,
-      title: track.title,
-      artist: track.artistName,
-      artistId: track.artistId,
-      credits: creditsOf(track),
-      album: track.albumTitle,
-      albumId: track.albumId,
-      trackNumber: track.trackNumber,
-      discNumber: track.discNumber,
-      durationMs: track.durationMs,
-      codec: track.codec,
-      lossless: track.lossless,
-      bitrate: track.bitrate,
-      sampleRate: track.sampleRate,
-      bitDepth: track.bitDepth,
-      artUrl: await art(track.artHash),
-      liked,
-    }),
-    album: async (album) => ({
-      id: album._id,
-      title: album.title,
-      artist: album.artistName,
-      artistId: album.artistId,
-      credits: creditsOf(album),
-      year: album.year,
-      artUrl: await art(album.artHash),
-      trackCount: album.trackCount,
+    trackFacts,
+    track: async (track, liked) => ({ ...(await trackFacts(track)), liked }),
+    album,
+    albumFacts: async (row) => ({
+      album: await album(row),
+      durationMs: row.durationMs,
+      genre: row.genre,
+      format: row.format,
     }),
     artist: async (artist, artHash) => ({
       id: artist._id,

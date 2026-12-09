@@ -1,16 +1,26 @@
+import { listedMediaCommands } from "@lar-media/contracts/media-commands";
 import { Data, Option } from "effect";
 
 import { generatedCommands } from "../generated/commands";
 import { authCommands } from "./auth-commands";
-import type { CoreCatalogEntry, CoreCommand, CoreGroup, CoreShortcut } from "./command";
+import type { CatalogEntry, CoreGroup, CoreShortcut, ListedCommand, ListedGroup } from "./command";
 import { coreGroups } from "../generated/groups";
-import { catalogEntry, pad, shortcutSynopsis } from "./command";
+import { catalogEntry, mediaCommand, pad, shortcutSynopsis } from "./command";
 import { hostCommands } from "./host";
 import { moviesCommands } from "./stream";
 
+const mediaListed: ReadonlyArray<ListedCommand> = listedMediaCommands.map(mediaCommand);
+
+/**
+ * The one command list: every core command the generator wrote, then every media command
+ * `@lar-media/contracts` declares. `lar call` runs any of them by name, and `lar commands` lists
+ * them all.
+ */
+const listedCommands: ReadonlyArray<ListedCommand> = [...generatedCommands, ...mediaListed];
+
 /** A command in a core group: generated from the command list, or written by hand. */
 export type CoreEntry = Data.TaggedEnum<{
-  Generated: { readonly command: CoreCommand };
+  Generated: { readonly command: ListedCommand };
   HandWritten: { readonly command: CoreShortcut };
 }>;
 
@@ -27,7 +37,7 @@ export const coreEntries: ReadonlyArray<CoreEntry> = [
 
 const pathOf = (entry: CoreEntry): string => entry.command.path;
 
-const groupOf = (entry: CoreEntry): CoreGroup => entry.command.group;
+const groupOf = (entry: CoreEntry): ListedGroup => entry.command.group;
 
 const table: ReadonlyMap<string, CoreEntry> = new Map(
   coreEntries.map((entry) => [pathOf(entry), entry] as const),
@@ -60,9 +70,9 @@ export const resolveCore = (
   );
 };
 
-/** The generated command named `name`, for `lar call`. */
-export const coreCommandNamed = (name: string): Option.Option<CoreCommand> =>
-  Option.fromNullishOr(generatedCommands.find((command) => command.name === name));
+/** The listed command named `name`, for `lar call`. */
+export const listedCommandNamed = (name: string): Option.Option<ListedCommand> =>
+  Option.fromNullishOr(listedCommands.find((command) => command.name === name));
 
 const SUMMARIES = {
   auth: "Sign in, and manage your sessions, API keys, device sign-ins, and account",
@@ -124,18 +134,24 @@ export const prefixHelp = (words: ReadonlyArray<string>): Option.Option<string> 
       );
 };
 
-/** The core commands' `lar commands` entries. */
-export const coreCatalog = (): ReadonlyArray<CoreCatalogEntry> =>
-  coreEntries.map((entry) =>
+/**
+ * `lar commands`: the core groups' commands, hand-written first, then the media service's. A
+ * hand-written command lists the scope as `varies`, and none refuses a session signed in with an
+ * API key.
+ */
+export const catalog = (): ReadonlyArray<CatalogEntry> => [
+  ...coreEntries.map((entry) =>
     CoreEntry.$match(entry, {
       Generated: ({ command }) => catalogEntry(command),
-      HandWritten: ({ command }): CoreCatalogEntry => ({
+      HandWritten: ({ command }): CatalogEntry => ({
         name: command.path,
         command: `lar ${command.path}`,
         synopsis: `lar ${shortcutSynopsis(command)}`,
         group: command.group,
         kind: "shortcut",
+        does: command.does,
         scope: "varies",
+        refusesKeys: false,
         summary: command.summary,
         positional: null,
         flags: Object.entries(command.options).map(([flag, option]) => ({
@@ -148,4 +164,6 @@ export const coreCatalog = (): ReadonlyArray<CoreCatalogEntry> =>
         secrets: [],
       }),
     }),
-  );
+  ),
+  ...mediaListed.map(catalogEntry),
+];

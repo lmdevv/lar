@@ -1,4 +1,4 @@
-import type { Track } from "@/lib/models";
+import type { Track, TrackFacts } from "@/lib/models";
 import { Button } from "@/components/ui/button";
 import { Skeleton, SkeletonLine } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
@@ -12,12 +12,21 @@ import { glassClassName } from "@/components/shell/phone-chrome";
 import { useUi } from "@/components/shell/ui-state";
 import type { LinkTarget } from "@/lib/use-copy-link";
 
-import { usePlayTracks } from "./cards";
+import { useListPlay } from "./list-player";
+
+/** The header's own controls besides Play and Shuffle, which differ for a guest. */
+export interface CollectionControls {
+  /** On a desktop, after Shuffle: the menu, and buttons such as Share. */
+  readonly actions?: ReactNode;
+  /** The phone header's top bar, above the cover; none leaves the cover at the top. */
+  readonly phoneBar?: ReactNode;
+}
 
 /**
  * The album-style header (album, playlist, liked songs): a large cover beside a mono
- * eyebrow, the display title, a subtitle, and Play / Shuffle / more. Phones center it iOS-style
- * with Play and Shuffle pills.
+ * eyebrow, the display title, a subtitle, and Play / Shuffle with the controls it is given.
+ * Phones center it iOS-style with Play and Shuffle pills. Play and Shuffle start the songs on the
+ * screen's list player (`ListPlayerProvider`).
  */
 export function CollectionHeader({
   cover,
@@ -29,10 +38,9 @@ export function CollectionHeader({
   phoneMeta,
   badge,
   tracks,
-  link,
-  menuExtra,
   actions,
-}: {
+  phoneBar,
+}: CollectionControls & {
   readonly cover: ReactNode;
   readonly phoneCover: ReactNode;
   readonly eyebrow: string;
@@ -41,16 +49,9 @@ export function CollectionHeader({
   readonly phoneSubtitle?: ReactNode;
   readonly phoneMeta?: string;
   readonly badge?: ReactNode;
-  readonly tracks: ReadonlyArray<Track>;
-  /** What the menu's "Copy link" links to. */
-  readonly link?: LinkTarget | undefined;
-  readonly menuExtra?: ReactNode;
-  /** Buttons after the menu, such as Share. */
-  readonly actions?: ReactNode;
+  readonly tracks: ReadonlyArray<Pick<TrackFacts, "id">>;
 }) {
-  const play = usePlayTracks();
-  const router = useRouter();
-  const { openNewPlaylist } = useUi();
+  const play = useListPlay();
   const [pending, setPending] = useState<"play" | "shuffle" | null>(null);
   const empty = tracks.length === 0;
 
@@ -93,7 +94,6 @@ export function CollectionHeader({
               <ShuffleIcon />
               Shuffle
             </Button>
-            <CollectionMenu tracks={tracks} label={title} link={link} extra={menuExtra} />
             {actions}
             {badge}
           </div>
@@ -101,41 +101,10 @@ export function CollectionHeader({
       </header>
 
       <header className="flex flex-col items-center pt-1 lg:hidden">
-        <div className="flex justify-between self-stretch">
-          <button
-            type="button"
-            aria-label="Back"
-            onClick={() => router.history.back()}
-            className={cn(
-              "flex size-11 items-center justify-center rounded-full text-text",
-              glassClassName,
-            )}
-          >
-            <ChevronLeftIcon className="size-5.5" strokeWidth={2.2} />
-          </button>
-          <div className="flex gap-2.5">
-            <button
-              type="button"
-              aria-label="Add to a new playlist"
-              disabled={empty}
-              onClick={() => openNewPlaylist(tracks.map((track) => track.id))}
-              className={cn(
-                "flex size-11 items-center justify-center rounded-full text-text",
-                glassClassName,
-              )}
-            >
-              <PlusIcon className="size-5" strokeWidth={2} />
-            </button>
-            <CollectionMenu
-              tracks={tracks}
-              label={title}
-              link={link}
-              extra={menuExtra}
-              className={cn("size-11 border-hairline", glassClassName)}
-            />
-          </div>
-        </div>
-        <div className="mt-3.5">{phoneCover}</div>
+        {phoneBar === undefined ? null : (
+          <div className="flex justify-between self-stretch">{phoneBar}</div>
+        )}
+        <div className={phoneBar === undefined ? undefined : "mt-3.5"}>{phoneCover}</div>
         <div className="flex flex-col items-center gap-0.5 px-6 pt-5 text-center">
           <h1 className="font-sans text-phone-title leading-lg font-bold tracking-snug text-text">
             {title}
@@ -171,6 +140,85 @@ export function CollectionHeader({
         </div>
       </header>
     </>
+  );
+}
+
+/**
+ * A household member's header controls: the collection's menu (Copy link, add to a playlist or the
+ * queue, and `extra`) and `share` on a desktop; Back, Add to a new playlist, and the menu on a
+ * phone.
+ */
+export const householdControls = ({
+  tracks,
+  label,
+  link,
+  extra,
+  share,
+}: {
+  readonly tracks: ReadonlyArray<Track>;
+  readonly label: string;
+  /** What the menu's "Copy link" links to. */
+  readonly link?: LinkTarget | undefined;
+  readonly extra?: ReactNode;
+  /** A button after the menu, such as Share. */
+  readonly share?: ReactNode;
+}): CollectionControls => ({
+  actions: (
+    <>
+      <CollectionMenu tracks={tracks} label={label} link={link} extra={extra} />
+      {share}
+    </>
+  ),
+  phoneBar: (
+    <>
+      <BackButton />
+      <div className="flex gap-2.5">
+        <NewPlaylistButton tracks={tracks} />
+        <CollectionMenu
+          tracks={tracks}
+          label={label}
+          link={link}
+          extra={extra}
+          className={cn("size-11 border-hairline", glassClassName)}
+        />
+      </div>
+    </>
+  ),
+});
+
+const phoneGlassButton = cn(
+  "flex size-11 items-center justify-center rounded-full text-text",
+  glassClassName,
+);
+
+function BackButton() {
+  const router = useRouter();
+
+  return (
+    <button
+      type="button"
+      aria-label="Back"
+      onClick={() => router.history.back()}
+      className={phoneGlassButton}
+    >
+      <ChevronLeftIcon className="size-5.5" strokeWidth={2.2} />
+    </button>
+  );
+}
+
+function NewPlaylistButton({ tracks }: { readonly tracks: ReadonlyArray<Track> }) {
+  const { openNewPlaylist } = useUi();
+
+  return (
+    <button
+      type="button"
+      aria-label="Add to a new playlist"
+      disabled={tracks.length === 0}
+      onClick={() => openNewPlaylist(tracks.map((track) => track.id))}
+      className={phoneGlassButton}
+    >
+      <PlusIcon className="size-5" strokeWidth={2} />
+    </button>
   );
 }
 

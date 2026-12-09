@@ -1,8 +1,7 @@
 import { creditKey, creditsOf } from "@lar-media/contracts/artist-credits";
 import type { CreditedItem } from "@lar-media/contracts/artist-credits";
 import type { ArtistId, TrackId } from "@/lib/models";
-import type { Track } from "@/lib/models";
-import { useCurrentTrack } from "@lar-media/player/react";
+import type { Track, TrackFacts } from "@/lib/models";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { Link } from "@tanstack/react-router";
@@ -25,8 +24,8 @@ import { formatDuration, formatQuality } from "@/lib/format";
 
 import { ArtistCredits, creditText } from "./artist-credits";
 import { Artwork, PlayingBars } from "./artwork";
-import { usePlayTracks } from "./cards";
 import { LikeButton } from "./like-button";
+import { useListPlay, usePlayingSong } from "./list-player";
 import { dropLine } from "@/lib/reorder";
 import type { DropSide } from "@/lib/reorder";
 import { useIsDesktop } from "@/lib/use-media";
@@ -70,11 +69,64 @@ interface RowReorder {
 
 /** The playing song, and whether it plays, as a block's rows see it. */
 interface NowPlaying {
-  readonly trackId: TrackId | null;
+  readonly trackId: string | null;
   readonly playing: boolean;
 }
 
-type RenderRow = (track: Track, index: number, now: NowPlaying) => ReactNode;
+type RenderRow = (track: TrackFacts, index: number, now: NowPlaying) => ReactNode;
+
+/** The menu a row asks for: one for a song that plays, or a shorter one for a song that can't. */
+interface RowMenu {
+  readonly playable: boolean;
+  /** Whether the row stands in for a song you may not know anything about. */
+  readonly withheld: boolean;
+  /** The list's own entries for the row (`menuExtra`). */
+  readonly extra: ReactNode;
+}
+
+/**
+ * What a row offers besides playing its song: a household member's like button and song menu. A
+ * guest's rows offer neither.
+ */
+export interface RowActions<T> {
+  /** The like button, in the desktop column before the time. */
+  readonly like: (track: T) => ReactNode;
+  /** The row's menu, at its end. */
+  readonly menu: (track: T, menu: RowMenu) => ReactNode;
+}
+
+/**
+ * A list's row actions found by a row's place in the list, with the list's own menu entries
+ * folded in, so rows take the same object for as long as the list's songs and actions stay put.
+ */
+interface PlacedActions {
+  readonly like: (index: number) => ReactNode;
+  readonly menu: (index: number, menu: Omit<RowMenu, "extra">) => ReactNode;
+}
+
+/** A household member's rows: like any song, and open its menu of playlist, queue, and go-to. */
+export const householdRows: RowActions<Track> = {
+  like: (track) => (
+    <LikeButton
+      track={track}
+      className={cn(
+        "size-9 opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100",
+        track.liked && "opacity-100",
+      )}
+      iconClassName="size-4.5"
+    />
+  ),
+  menu: (track, { playable, withheld, extra }) => (
+    <TrackMenu
+      track={track}
+      playable={playable}
+      withheld={withheld}
+      extra={extra}
+      className="lg:opacity-0 lg:group-hover/row:opacity-100 lg:focus-visible:opacity-100 lg:data-popup-open:opacity-100"
+      trigger={<MoreHorizontalIcon className="size-5" />}
+    />
+  ),
+};
 
 const ListLengthContext = createContext(0);
 
@@ -82,7 +134,7 @@ const ListLengthContext = createContext(0);
  * Whether a song names artists its album doesn't: another artist string, or a credit the album
  * lacks, such as a featured artist the title names.
  */
-const namesOthers = (track: Track, album: CreditedItem<ArtistId>): boolean => {
+const namesOthers = (track: TrackFacts, album: CreditedItem<ArtistId>): boolean => {
   if (creditKey(track.artist) !== creditKey(album.artist)) return true;
 
   const albumArtists = new Set(creditsOf(album).map((credit) => credit.artistId));
@@ -97,10 +149,10 @@ const coverClassName = "size-11 rounded-xs lg:size-row";
 const formatCell = "hidden w-27.5 shrink-0 font-mono text-xs/xs text-text-muted lg:block";
 
 const useRowPlay = (
-  tracks: ReadonlyArray<Track>,
+  tracks: ReadonlyArray<TrackFacts>,
   unavailable: ((index: number) => string | null) | undefined,
 ) => {
-  const play = usePlayTracks();
+  const play = useListPlay();
 
   return useCallback(
     (index: number) => {
@@ -121,12 +173,15 @@ const useRowPlay = (
 };
 
 /**
- * A list of songs with the track row states: default, hover (play glyph and actions),
- * playing (accent bars and semibold title), plus like and the row menu everywhere.
+ * A list of songs with the track row states: default, hover (play glyph and actions), and playing
+ * (accent bars and semibold title), with the row actions it is given. Rows play on the screen's
+ * list player (`ListPlayerProvider`).
  */
-export function TrackList({
+export function TrackList<T extends TrackFacts>({
   tracks,
   variant,
+  rowActions,
+  artistLinks = true,
   menuExtra,
   label,
   header = true,
@@ -139,9 +194,17 @@ export function TrackList({
   windowing = "long",
   rowKey,
 }: {
-  readonly tracks: ReadonlyArray<Track>;
+  readonly tracks: ReadonlyArray<T>;
   readonly variant: TrackListVariant;
-  readonly menuExtra?: (track: Track, index: number) => ReactNode;
+  /** Each row's like button and menu: `householdRows`, or none for a guest. */
+  readonly rowActions?: RowActions<T> | undefined;
+  /**
+   * Whether artist names link to their pages, which only the household can open. A phone's row
+   * is one play button, so its names are text either way.
+   */
+  readonly artistLinks?: boolean;
+  /** The list's own entries for a row's menu. */
+  readonly menuExtra?: (track: T, index: number) => ReactNode;
   readonly label: string;
   readonly header?: boolean;
   /**
@@ -197,6 +260,27 @@ export function TrackList({
     [mode, rowProps, moveBy],
   );
 
+  const actions = useMemo(
+    (): PlacedActions | undefined =>
+      rowActions === undefined
+        ? undefined
+        : {
+            like: (index) => {
+              const track = tracks[index];
+
+              return track === undefined ? null : rowActions.like(track);
+            },
+            menu: (index, menu) => {
+              const track = tracks[index];
+
+              return track === undefined
+                ? null
+                : rowActions.menu(track, { ...menu, extra: menuExtra?.(track, index) });
+            },
+          },
+    [rowActions, menuExtra, tracks],
+  );
+
   const dragging = reorder?.reorder.dragging ?? null;
   const [probe, setProbe] = useState<HTMLElement | null>(null);
   const rowHeight = useRowHeight(probe);
@@ -222,7 +306,7 @@ export function TrackList({
     return () => cancelAnimationFrame(frame);
   }, [highlight, highlightIndex, rowHeight]);
 
-  const renderRow = (track: Track, index: number, now: NowPlaying) => (
+  const renderRow = (track: TrackFacts, index: number, now: NowPlaying) => (
     <TrackRow
       key={rowKey?.(index) ?? `${index}-${track.id}`}
       track={track}
@@ -234,12 +318,12 @@ export function TrackList({
       withheld={withheld?.(index) ?? false}
       byline={byline?.(index) ?? null}
       artists={variant === "list" || (album !== undefined && namesOthers(track, album))}
-      artistLinks={desktop}
+      artistLinks={artistLinks && desktop}
       highlighted={highlight === track.id}
       reorder={controls}
       dropSide={reorder?.mode === "drag" ? reorder.reorder.dropSide(index) : null}
       onPlay={play}
-      menuExtra={menuExtra}
+      actions={actions}
     />
   );
 
@@ -314,7 +398,7 @@ function WindowedRows({
   pinOneBlock,
   rowHeight,
 }: {
-  readonly tracks: ReadonlyArray<Track>;
+  readonly tracks: ReadonlyArray<TrackFacts>;
   readonly renderRow: RenderRow;
   readonly pinned: ReadonlyArray<number>;
   readonly pinOneBlock: boolean;
@@ -375,7 +459,7 @@ function RowBlock({
   pinned,
   rowHeight,
 }: {
-  readonly tracks: ReadonlyArray<Track>;
+  readonly tracks: ReadonlyArray<TrackFacts>;
   readonly start: number;
   readonly renderRow: RenderRow;
   readonly first: boolean;
@@ -406,12 +490,12 @@ function ShownRows({
   count,
   renderRow,
 }: {
-  readonly tracks: ReadonlyArray<Track>;
+  readonly tracks: ReadonlyArray<TrackFacts>;
   readonly start: number;
   readonly count: number;
   readonly renderRow: RenderRow;
 }) {
-  const { trackId, status } = useCurrentTrack();
+  const { trackId, status } = usePlayingSong();
   const now = { trackId, playing: status === "playing" || status === "buffering" };
 
   return tracks
@@ -479,9 +563,9 @@ const TrackRow = memo(function TrackRow({
   reorder,
   dropSide,
   onPlay,
-  menuExtra,
+  actions,
 }: {
-  readonly track: Track;
+  readonly track: TrackFacts;
   readonly index: number;
   readonly variant: TrackListVariant;
   readonly current: boolean;
@@ -500,10 +584,9 @@ const TrackRow = memo(function TrackRow({
   readonly reorder: RowReorder | undefined;
   readonly dropSide: DropSide | null;
   readonly onPlay: (index: number) => void;
-  readonly menuExtra: ((track: Track, index: number) => ReactNode) | undefined;
+  readonly actions: PlacedActions | undefined;
 }) {
   const number = track.trackNumber ?? index + 1;
-  const extra = menuExtra?.(track, index);
   const playRow = () => onPlay(index);
   const move = movable(reorder, index, dropSide);
 
@@ -514,9 +597,8 @@ const TrackRow = memo(function TrackRow({
         number={number}
         variant={variant}
         reason={unavailable}
-        withheld={withheld}
         byline={byline}
-        menuExtra={extra}
+        menu={actions?.menu(index, { playable: false, withheld })}
         mover={{ reorder, index, dropSide }}
       />
     );
@@ -624,26 +706,14 @@ const TrackRow = memo(function TrackRow({
       ) : null}
 
       <td className="relative hidden w-9 shrink-0 justify-center lg:flex">
-        <LikeButton
-          track={track}
-          className={cn(
-            "size-9 opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100",
-            track.liked && "opacity-100",
-          )}
-          iconClassName="size-4.5"
-        />
+        {actions?.like(index)}
       </td>
       <td className="hidden w-row-touch shrink-0 text-right font-mono text-sm/xs text-text-muted lg:block">
         {formatDuration(track.durationMs)}
       </td>
       <RowMover reorder={reorder} label={track.title} index={index} place="end" />
       <td className="relative flex w-12 shrink-0 justify-center lg:w-9">
-        <TrackMenu
-          track={track}
-          extra={extra}
-          className="lg:opacity-0 lg:group-hover/row:opacity-100 lg:focus-visible:opacity-100 lg:data-popup-open:opacity-100"
-          trigger={<MoreHorizontalIcon className="size-5" />}
-        />
+        {actions?.menu(index, { playable: true, withheld: false })}
       </td>
     </tr>
   );
@@ -654,18 +724,17 @@ function UnavailableRow({
   number,
   variant,
   reason,
-  withheld,
   byline,
-  menuExtra,
+  menu,
   mover,
 }: {
-  readonly track: Track;
+  readonly track: TrackFacts;
   readonly number: number;
   readonly variant: TrackListVariant;
   readonly reason: string;
-  readonly withheld: boolean;
   readonly byline: string | null;
-  readonly menuExtra: ReactNode;
+  /** The row's menu for a song that can't play. */
+  readonly menu: ReactNode;
   readonly mover: {
     readonly reorder: RowReorder | undefined;
     readonly index: number;
@@ -717,16 +786,7 @@ function UnavailableRow({
         </span>
       </td>
       <RowMover reorder={mover.reorder} index={mover.index} label={track.title} place="end" />
-      <td className="relative flex w-12 shrink-0 justify-center lg:w-9">
-        <TrackMenu
-          track={track}
-          playable={false}
-          withheld={withheld}
-          extra={menuExtra}
-          className="lg:opacity-0 lg:group-hover/row:opacity-100 lg:focus-visible:opacity-100 lg:data-popup-open:opacity-100"
-          trigger={<MoreHorizontalIcon className="size-5" />}
-        />
-      </td>
+      <td className="relative flex w-12 shrink-0 justify-center lg:w-9">{menu}</td>
     </tr>
   );
 }

@@ -1,6 +1,6 @@
 import type { ParseArgsOptionsConfig } from "node:util";
 
-import type { AnyCommand } from "@lar-media/contracts/command";
+import type { AnyCommand, Does } from "@lar-media/contracts/command";
 import { Milliseconds } from "@lar-media/contracts/units";
 import { ProtocolError } from "@lar-media/sdk/effect";
 import { Config, Data, Effect, Option, Predicate, Redacted, Schema } from "effect";
@@ -43,6 +43,8 @@ export interface ShortcutCommand {
   /** What follows the command's words in its synopsis, such as `[--server <core-url>]`. */
   readonly usage: string;
   readonly summary: string;
+  /** What it can do, by the rules on `Does` in `@lar-media/commands`, as a listed command says. */
+  readonly does: Does;
   /** Flags beyond the global ones. */
   readonly options: ParseArgsOptionsConfig;
   /** Whether positional words are accepted. */

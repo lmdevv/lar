@@ -524,11 +524,14 @@ during a stream, first on the GPU without it and then in software.
   letters, digits, `_`, or `-`, not shaped like a credential, and not a UUID that could pass for
   the service's own id, the lines carry it as `clientRequestId`. A stop ends open responses after 3 s, such as a direct-play file, which the
   player resumes with a range request; Compose gives the container 30 s to stop.
-- `lar logs` reads the retained log without SSH or `sudo`: `--follow`, `--since 15m` or a time,
-  `--until`, `--level warn`, `--session-id`, `--stream-id`, `--slow 1s`, `--grep`, and `--json` for
-  NDJSON. It needs an admin session. The service streams it as NDJSON from `POST /api/logs` and
-  answers at most 5000 records before following. A follow ends as the service shuts down, and
-  `lar logs --follow` then exits `unavailable`.
+- `lar logs` reads the retained log without SSH or `sudo`: `--since 15m` or a time, `--until`,
+  `--level warn`, `--session-id`, `--stream-id`, `--slow 1s`, `--grep`, and `--follow`. It needs
+  an admin session. It runs the `media.diagnostics.logs` command (`POST /api/diagnostics/logs`),
+  which answers at most 5000 records as one JSON object, `{records, truncated,
+  unavailableSince}`; `--human` prints them as readable lines. `--follow` reads
+  `POST /api/logs`, which streams the same records as NDJSON, prints one JSON record per line
+  (readable lines with `--human`), and keeps printing new ones. A follow ends as the service
+  shuts down, and `lar logs --follow` then exits `unavailable`.
 - A failed media request (any 4xx or 5xx on `/media/`) logs `MediaRoutes.request_failed` at `WARN`
   with its playback session, at most 30 at once and one every 2 s per session (60, then one a
   second, per account), with path parameters cut to 64 characters. A ticket that is signed but

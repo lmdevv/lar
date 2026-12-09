@@ -2,7 +2,7 @@
 
 Two Electron apps for macOS, Windows, and Linux. Each is a window onto its web client on the
 owner's Lar server, `<server>/movies/` or `<server>/music/`, so the client, its sign-in, and its
-updates all come from the server ([ADR 0030](../../docs/decisions/0030-desktop-apps-load-the-server.md)).
+updates all come from the server ([ADR 0031](../../docs/decisions/0031-desktop-apps-load-the-server.md)).
 The apps hold no copy of a client.
 
 ## Install

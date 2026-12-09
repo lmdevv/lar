@@ -94,10 +94,14 @@ const openGuest = async (page: Page, url: string): Promise<void> => {
   await expect(page).toHaveURL(/\/music\/guest$/u);
 };
 
+/** The album header's Play, which starts the shared songs from the first. */
 const play = async (page: Page): Promise<void> => {
-  await page.getByRole("button", { name: "Play", exact: true }).click();
+  await page.getByRole("main").getByRole("button", { name: "Play", exact: true }).click();
   await expect.poll(() => audioSeconds(page)).toBeGreaterThan(0.5);
 };
+
+/** The rows of the album page's song list, by the button that plays each. */
+const songRows = (page: Page) => page.getByRole("main").getByRole("button", { name: /^Play ./u });
 
 const noHouseholdControls = async (page: Page): Promise<void> => {
   await expect(page.getByRole("link")).toHaveCount(0);
@@ -114,8 +118,12 @@ const noHouseholdControls = async (page: Page): Promise<void> => {
       "Start a Jam",
       "Settings",
       "Download",
+      "Back",
+      "Add to a new playlist",
     ].map((name) => expect(page.getByRole("button", { name, exact: true })).toHaveCount(0)),
   );
+  await expect(page.getByRole("button", { name: /^More actions for /u })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^(Like|Unlike) /u })).toHaveCount(0);
 };
 
 test("an album link plays two songs in order with only its permitted queue", async ({ page }) => {
@@ -123,8 +131,9 @@ test("an album link plays two songs in order with only its permitted queue", asy
   page.on("pageerror", (error) => errors.push(error.message));
   const link = await linkFor({ type: "album", id: album.id });
   await openGuest(page, link.url);
-  await expect(page.getByRole("heading", { name: title })).toBeVisible();
-  await expect(page.getByRole("region", { name: "Queue" }).getByRole("button")).toHaveCount(2);
+  await expect(page.getByRole("heading", { name: title, level: 1 })).toBeVisible();
+  await expect(page.getByText(/^Shared by .+ · Ends /u).filter({ visible: true })).toHaveCount(1);
+  await expect(songRows(page)).toHaveCount(2);
   await noHouseholdControls(page);
   await play(page);
   const player = page.getByRole("region", { name: "Player" });
@@ -145,7 +154,7 @@ test("an album link plays two songs in order with only its permitted queue", asy
   expect(errors).toEqual([]);
 });
 
-test("a song link has one song and every household route returns to its share", async ({
+test("a song link shows its album with one song, and every household route returns to its share", async ({
   page,
 }) => {
   const song = songs[0];
@@ -153,8 +162,9 @@ test("a song link has one song and every household route returns to its share", 
   if (song === undefined) throw new Error("Fixture song missing");
   const link = await linkFor({ type: "track", id: song.id });
   await openGuest(page, link.url);
-  await expect(page.getByRole("heading", { name: song.title, exact: true })).toBeVisible();
-  await expect(page.getByRole("region", { name: "Queue" }).getByRole("button")).toHaveCount(1);
+  await expect(page.getByRole("heading", { name: title, level: 1 })).toBeVisible();
+  await expect(songRows(page)).toHaveCount(1);
+  await expect(songRows(page)).toHaveAccessibleName(`Play ${song.title}`);
   await expect(page.getByRole("button", { name: "Next", exact: true })).toBeDisabled();
   await play(page);
   await [
@@ -168,7 +178,7 @@ test("a song link has one song and every household route returns to its share", 
     await previous;
     await page.goto(path);
     await expect(page).toHaveURL(/\/music\/guest$/u);
-    await expect(page.getByRole("heading", { name: song.title, exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: title, level: 1 })).toBeVisible();
   }, Promise.resolve());
   await expect(page.getByRole("button", { name: `Play ${SECOND_SONG}`, exact: true })).toHaveCount(
     0,
@@ -261,7 +271,7 @@ for (const query of ["music/playback:get", "music/playback:tracks"]) {
         await page.getByRole("button", { name: "Try again", exact: true }).click();
       }
 
-      await expect(page.getByRole("heading", { name: title })).toBeVisible();
+      await expect(page.getByRole("heading", { name: title, level: 1 })).toBeVisible();
       expect(refused()).toBe(1);
       await play(page);
     });

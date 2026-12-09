@@ -874,7 +874,8 @@ export function PlayerScreen({
 
   const episodeIdNow = episode?.id ?? null;
   const seasonNow = episode?.seasonNumber ?? null;
-  const seasons = detail !== null && "seasons" in detail ? detail.seasons : null;
+  // A guest's page lists a shared show's episodes itself; the player's picker reads the catalog.
+  const seasons = guest === undefined && title.status === "success" ? title.data.seasons : null;
 
   const picking = useMemo(
     () =>

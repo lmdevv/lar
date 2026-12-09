@@ -492,7 +492,7 @@ playlist, and each unexpected error to `POST /api/app-events`, which writes `App
 `App.screenOpened`, and `Client.error` to the retained log (`@lar-media/mobile-core/app-events`).
 `ios timings` reads those records back with `$S cli -- logs --grep App. --json`, so the numbers are
 the ones the server received, and writes a pass folder, `captures/verify/<run>/<side>/app-timings/`
-by default: `records.ndjson`, the table as `timings.md`, `actions.tsv` (each launch and press with
+by default: `records.json`, the table as `timings.md`, `actions.tsv` (each launch and press with
 the wall clock), `loads.tsv` (both machines' load), and `marks.ndjson` (each frame mark the app
 wrote to the simulator's log, on the app's own clock).
 
@@ -527,7 +527,7 @@ by side per end.
   again from its album; and after Back to Home each app opens the first record again. Each open
   reports its cache state, `fetched` (the screen asked for its content after it mounted) or `kept`
   (the SDK held it), and the table reports the two apart. The log names no record, so a slow
-  sample is found by its screen and cache state, its time in `records.ndjson`, and the probe's
+  sample is found by its screen and cache state, its time in `records.json`, and the probe's
   `actions.tsv`, which names what each press opened.
 
 A cold launch on the dev client includes fetching the bundle from Metro through the ssh forward

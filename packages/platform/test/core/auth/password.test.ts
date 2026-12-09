@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 
 import { roleScopes } from "../../../commands/scopes";
 import { api, internal } from "../../../convex/_generated/api";
+import { inOrder } from "../../../convex/core/lib/inOrder";
 import { runFunction } from "../../admin";
 import { createPerson, refusal, signIn, signInAs, unique } from "../../sign-in";
 import { coreStackFromEnvFile } from "../../stack-env";
@@ -18,25 +19,18 @@ const claimsOf = (token: string): { readonly iat: number; readonly exp: number }
   );
 };
 
-const inSequence = <T>(count: number, task: () => Promise<T>): Promise<ReadonlyArray<T>> =>
-  Array.from({ length: count }).reduce<Promise<ReadonlyArray<T>>>(
-    async (earlier) => [...(await earlier), await task()],
-    Promise.resolve([]),
-  );
-
 describe.skipIf(stack === undefined)("password sign-in", { timeout: 120_000 }, () => {
   it("signs a user in with any case of the username, as the same user", async () => {
     if (stack === undefined) return;
     const person = await createPerson(stack, "Case");
 
-    const callers = await Promise.all(
-      [person.username, person.username.toLowerCase(), person.username.toUpperCase()].map(
-        async (username) => {
-          const signedIn = await signIn(stack, "password", { username, password: person.password });
+    const callers = await inOrder(
+      [person.username, person.username.toLowerCase(), person.username.toUpperCase()],
+      async (username) => {
+        const signedIn = await signIn(stack, "password", { username, password: person.password });
 
-          return signedIn.client.query(api.core.auth.sessions.current, {});
-        },
-      ),
+        return signedIn.client.query(api.core.auth.sessions.current, {});
+      },
     );
 
     expect(new Set(callers.map((caller) => caller.userId)).size).toBe(1);
@@ -94,8 +88,9 @@ describe.skipIf(stack === undefined)("password sign-in", { timeout: 120_000 }, (
     const person = await createPerson(stack);
 
     const wrongTries = (username: string) =>
-      inSequence(11, () =>
-        refusal(signIn(stack, "password", { username, password: "wrong-password" })),
+      inOrder(
+        Array.from({ length: 11 }, (_, index) => index),
+        () => refusal(signIn(stack, "password", { username, password: "wrong-password" })),
       );
 
     const tenWrongThenLimited = [
@@ -112,6 +107,8 @@ describe.skipIf(stack === undefined)("password sign-in", { timeout: 120_000 }, (
     if (stack === undefined) return;
     const person = await createPerson(stack);
 
+    // CONCURRENCY: deliberately races twenty writers on one rateLimits bucket row to prove at most
+    // ten wrong tries reach the password check even under contention.
     const tries = await Promise.all(
       Array.from({ length: 20 }, () =>
         refusal(
@@ -154,7 +151,10 @@ describe.skipIf(stack === undefined)("password sign-in", { timeout: 120_000 }, (
     if (stack === undefined) return;
     const person = await createPerson(stack);
 
-    await inSequence(12, () => signInAs(stack, person));
+    await inOrder(
+      Array.from({ length: 12 }, (_, index) => index),
+      () => signInAs(stack, person),
+    );
 
     expect(
       await refusal(

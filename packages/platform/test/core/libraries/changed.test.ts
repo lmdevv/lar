@@ -3,6 +3,7 @@ import { afterAll, describe, expect, it } from "vitest";
 
 import { api, internal } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
+import { inOrder } from "../../../convex/core/lib/inOrder";
 import { runFunction } from "../../admin";
 import { member } from "../../devices";
 import type { Member } from "../../devices";
@@ -11,7 +12,7 @@ import { runServer, runServerAs } from "../../service";
 import { refusal, unique } from "../../sign-in";
 import { coreStackFromEnvFile } from "../../stack-env";
 import type { CoreStack } from "../../stack-env";
-import { eventually, inSequence } from "../jobs/driver";
+import { eventually } from "../jobs/driver";
 import { scanCalls } from "./scanner";
 
 const stack = coreStackFromEnvFile();
@@ -118,7 +119,7 @@ describe.skipIf(stack === undefined)("rescans after a change", { timeout: 180_00
     const films = await seedLibraries(stack, manager, [movies("A"), movies("B")]);
     const music = await seedLibrary(stack, manager, { name: "M", kind: "music", items: [] });
 
-    await inSequence(films, async ({ libraryId }) =>
+    await inOrder(films, async ({ libraryId }) =>
       moveTo(stack, libraryId, `${root}/films-${libraryId}`),
     );
     await moveTo(stack, music.libraryId, `${root}/music`);
@@ -126,7 +127,7 @@ describe.skipIf(stack === undefined)("rescans after a change", { timeout: 180_00
     expect(await changed(stack, root)).toEqual({ queued: 3 });
     expect(await changed(stack, `${root}/`)).toEqual({ queued: 3 });
 
-    await inSequence(films, async ({ libraryId }) => {
+    await inOrder(films, async ({ libraryId }) => {
       expect(await scanOf(manager, libraryId)).toMatchObject({ status: "queued" });
     });
 
@@ -156,14 +157,12 @@ describe.skipIf(stack === undefined)("rescans after a change", { timeout: 180_00
       Array.from({ length: 70 }, (_, n) => movies(`Shelf ${n}`)),
     );
 
-    await inSequence(many, async ({ libraryId }) =>
-      moveTo(stack, libraryId, `${root}/${libraryId}`),
-    );
+    await inOrder(many, async ({ libraryId }) => moveTo(stack, libraryId, `${root}/${libraryId}`));
 
     expect(await changed(stack, root)).toEqual({ queued: 64 });
 
     await eventually("every library inside the root to be queued", async () => {
-      const scans = await inSequence(many, async ({ libraryId }) => scanOf(manager, libraryId));
+      const scans = await inOrder(many, async ({ libraryId }) => scanOf(manager, libraryId));
 
       return scans.every((scan) => scan !== null) ? scans : null;
     });

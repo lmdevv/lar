@@ -53,3 +53,20 @@ export const CommandAccess = Schema.Union([Scope, Schema.Literals(["public", "au
 
 /** Who may call a command. */
 export type CommandAccess = typeof CommandAccess.Type;
+
+/**
+ * The core's scope that each access level of a media command needs, as the media service checks
+ * it on every call: a movies scope for `read`, `play`, and `manage`. `admin` also needs an owner
+ * or admin role, which the core gives the `admin` scope to alone. The one command list shows each
+ * media command with this scope, so a caller's core scopes decide it as they decide a core command.
+ */
+export const CORE_SCOPE = {
+  public: "public",
+  authenticated: "signed-in",
+  read: "movies:read",
+  play: "movies:play",
+  manage: "movies:edit",
+  account: "account",
+  admin: "admin",
+  "media-service": "media-service",
+} as const satisfies { readonly [Access in CommandAccess]: string };

@@ -17,7 +17,7 @@ import { LazyRouteError } from "@/components/lazy-route-error";
 import "../index.css";
 
 const Toaster = lazy(async () => ({
-  default: (await import("@/components/ui/sonner")).Toaster,
+  default: (await import("@lar-media/ui/components/sonner")).Toaster,
 }));
 
 /** What every route can read from the router context. */
@@ -65,7 +65,7 @@ function RootComponent() {
       </RequireSession>
       <CatchBoundary getResetKey={() => 0} errorComponent={NoToaster}>
         <Suspense fallback={null}>
-          <Toaster />
+          <Toaster offset={112} mobileOffset={{ bottom: 168 }} />
         </Suspense>
       </CatchBoundary>
     </ThemeProvider>

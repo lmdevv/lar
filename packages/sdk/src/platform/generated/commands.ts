@@ -3915,12 +3915,40 @@ const movies_playback_episodes = query({
     page: Schema.Array(
       Schema.Struct({
         id: Schema.String.pipe(Schema.brand("Id<episodes>")),
+        titleId: Schema.String.pipe(Schema.brand("Id<titles>")),
+        seasonId: Schema.String.pipe(Schema.brand("Id<seasons>")),
         seasonNumber: Schema.Finite,
         episodeNumber: Schema.Finite,
         name: Schema.String,
         overview: Schema.Union([Schema.String, Schema.Null]),
+        airDate: Schema.Union([Schema.String, Schema.Null]),
         runtimeMs: Schema.Union([Schema.Finite, Schema.Null]),
         still: Schema.Union([Schema.String, Schema.Null]),
+        rating: Schema.Union([Schema.Finite, Schema.Null]),
+        externalIds: Schema.Struct({
+          tmdb: Schema.Union([Schema.String, Schema.Null]),
+          imdb: Schema.Union([Schema.String, Schema.Null]),
+          tvdb: Schema.Union([Schema.String, Schema.Null]),
+        }),
+        available: Schema.Boolean,
+        credits: Schema.Array(
+          Schema.Struct({
+            personId: Schema.String.pipe(Schema.brand("Id<people>")),
+            name: Schema.String,
+            kind: Schema.Union([
+              Schema.Literal("actor"),
+              Schema.Literal("guest-star"),
+              Schema.Literal("director"),
+              Schema.Literal("writer"),
+              Schema.Literal("creator"),
+              Schema.Literal("producer"),
+              Schema.Literal("composer"),
+            ]),
+            role: Schema.Union([Schema.String, Schema.Null]),
+            profile: Schema.Union([Schema.String, Schema.Null]),
+            order: Schema.Finite,
+          }),
+        ),
       }),
     ),
     continueCursor: Schema.String,
@@ -3956,27 +3984,150 @@ const movies_playback_get = query({
     ]),
   }),
   result: Schema.Struct({
-    titleId: Schema.String.pipe(Schema.brand("Id<titles>")),
+    id: Schema.String.pipe(Schema.brand("Id<titles>")),
     kind: Schema.Union([Schema.Literal("movie"), Schema.Literal("show")]),
     name: Schema.String,
     year: Schema.Union([Schema.Finite, Schema.Null]),
-    overview: Schema.Union([Schema.String, Schema.Null]),
-    runtimeMs: Schema.Union([Schema.Finite, Schema.Null]),
     certification: Schema.Union([Schema.String, Schema.Null]),
+    ageRating: Schema.Union([Schema.Finite, Schema.Null]),
+    runtimeMs: Schema.Union([Schema.Finite, Schema.Null]),
+    genres: Schema.Array(Schema.String),
     artwork: Schema.Struct({
       poster: Schema.Union([Schema.String, Schema.Null]),
       backdrop: Schema.Union([Schema.String, Schema.Null]),
       logo: Schema.Union([Schema.String, Schema.Null]),
     }),
+    available: Schema.Boolean,
+    addedAt: Schema.Finite,
+    overview: Schema.Union([Schema.String, Schema.Null]),
+    tagline: Schema.Union([Schema.String, Schema.Null]),
+    externalIds: Schema.Struct({
+      tmdb: Schema.Union([Schema.String, Schema.Null]),
+      imdb: Schema.Union([Schema.String, Schema.Null]),
+      tvdb: Schema.Union([Schema.String, Schema.Null]),
+    }),
+    originalName: Schema.Union([Schema.String, Schema.Null]),
+    releaseDate: Schema.Union([Schema.String, Schema.Null]),
+    status: Schema.Union([
+      Schema.Union([
+        Schema.Literal("returning"),
+        Schema.Literal("ended"),
+        Schema.Literal("canceled"),
+        Schema.Literal("in-production"),
+        Schema.Literal("planned"),
+      ]),
+      Schema.Null,
+    ]),
+    originalLanguage: Schema.Union([Schema.String, Schema.Null]),
+    studios: Schema.Array(Schema.String),
+    countries: Schema.Array(Schema.String),
+    ratings: Schema.Struct({
+      tmdb: Schema.Union([
+        Schema.Struct({ value: Schema.Finite, votes: Schema.Union([Schema.Finite, Schema.Null]) }),
+        Schema.Null,
+      ]),
+      imdb: Schema.Union([
+        Schema.Struct({ value: Schema.Finite, votes: Schema.Union([Schema.Finite, Schema.Null]) }),
+        Schema.Null,
+      ]),
+      rottenTomatoes: Schema.Union([Schema.Finite, Schema.Null]),
+      metacritic: Schema.Union([Schema.Finite, Schema.Null]),
+    }),
+    trailer: Schema.Union([
+      Schema.Struct({
+        site: Schema.Literal("youtube"),
+        key: Schema.String,
+        name: Schema.Union([Schema.String, Schema.Null]),
+      }),
+      Schema.Null,
+    ]),
+    cast: Schema.Array(
+      Schema.Struct({
+        personId: Schema.String.pipe(Schema.brand("Id<people>")),
+        name: Schema.String,
+        kind: Schema.Union([
+          Schema.Literal("actor"),
+          Schema.Literal("guest-star"),
+          Schema.Literal("director"),
+          Schema.Literal("writer"),
+          Schema.Literal("creator"),
+          Schema.Literal("producer"),
+          Schema.Literal("composer"),
+        ]),
+        role: Schema.Union([Schema.String, Schema.Null]),
+        profile: Schema.Union([Schema.String, Schema.Null]),
+        order: Schema.Finite,
+      }),
+    ),
+    crew: Schema.Array(
+      Schema.Struct({
+        personId: Schema.String.pipe(Schema.brand("Id<people>")),
+        name: Schema.String,
+        kind: Schema.Union([
+          Schema.Literal("actor"),
+          Schema.Literal("guest-star"),
+          Schema.Literal("director"),
+          Schema.Literal("writer"),
+          Schema.Literal("creator"),
+          Schema.Literal("producer"),
+          Schema.Literal("composer"),
+        ]),
+        role: Schema.Union([Schema.String, Schema.Null]),
+        profile: Schema.Union([Schema.String, Schema.Null]),
+        order: Schema.Finite,
+      }),
+    ),
+    seasons: Schema.Array(
+      Schema.Struct({
+        id: Schema.String.pipe(Schema.brand("Id<seasons>")),
+        seasonNumber: Schema.Finite,
+        name: Schema.String,
+        poster: Schema.Union([Schema.String, Schema.Null]),
+        episodeCount: Schema.Finite,
+        externalIds: Schema.Struct({
+          tmdb: Schema.Union([Schema.String, Schema.Null]),
+          imdb: Schema.Union([Schema.String, Schema.Null]),
+          tvdb: Schema.Union([Schema.String, Schema.Null]),
+        }),
+      }),
+    ),
     episode: Schema.Union([
       Schema.Struct({
         id: Schema.String.pipe(Schema.brand("Id<episodes>")),
+        titleId: Schema.String.pipe(Schema.brand("Id<titles>")),
+        seasonId: Schema.String.pipe(Schema.brand("Id<seasons>")),
         seasonNumber: Schema.Finite,
         episodeNumber: Schema.Finite,
         name: Schema.String,
         overview: Schema.Union([Schema.String, Schema.Null]),
+        airDate: Schema.Union([Schema.String, Schema.Null]),
         runtimeMs: Schema.Union([Schema.Finite, Schema.Null]),
         still: Schema.Union([Schema.String, Schema.Null]),
+        rating: Schema.Union([Schema.Finite, Schema.Null]),
+        externalIds: Schema.Struct({
+          tmdb: Schema.Union([Schema.String, Schema.Null]),
+          imdb: Schema.Union([Schema.String, Schema.Null]),
+          tvdb: Schema.Union([Schema.String, Schema.Null]),
+        }),
+        available: Schema.Boolean,
+        credits: Schema.Array(
+          Schema.Struct({
+            personId: Schema.String.pipe(Schema.brand("Id<people>")),
+            name: Schema.String,
+            kind: Schema.Union([
+              Schema.Literal("actor"),
+              Schema.Literal("guest-star"),
+              Schema.Literal("director"),
+              Schema.Literal("writer"),
+              Schema.Literal("creator"),
+              Schema.Literal("producer"),
+              Schema.Literal("composer"),
+            ]),
+            role: Schema.Union([Schema.String, Schema.Null]),
+            profile: Schema.Union([Schema.String, Schema.Null]),
+            order: Schema.Finite,
+          }),
+        ),
       }),
       Schema.Null,
     ]),
@@ -4037,9 +4188,16 @@ const movies_playback_seasons = query({
   result: Schema.Struct({
     page: Schema.Array(
       Schema.Struct({
+        id: Schema.String.pipe(Schema.brand("Id<seasons>")),
         seasonNumber: Schema.Finite,
         name: Schema.String,
         poster: Schema.Union([Schema.String, Schema.Null]),
+        episodeCount: Schema.Finite,
+        externalIds: Schema.Struct({
+          tmdb: Schema.Union([Schema.String, Schema.Null]),
+          imdb: Schema.Union([Schema.String, Schema.Null]),
+          tvdb: Schema.Union([Schema.String, Schema.Null]),
+        }),
       }),
     ),
     continueCursor: Schema.String,
@@ -4124,15 +4282,6 @@ const movies_titles_episodes = query({
           tvdb: Schema.Union([Schema.String, Schema.Null]),
         }),
         available: Schema.Boolean,
-        progress: Schema.Union([
-          Schema.Struct({
-            positionMs: Schema.Finite,
-            durationMs: Schema.Finite,
-            watched: Schema.Boolean,
-            updatedAt: Schema.Finite,
-          }),
-          Schema.Null,
-        ]),
         credits: Schema.Array(
           Schema.Struct({
             personId: Schema.String.pipe(Schema.brand("Id<people>")),
@@ -4151,6 +4300,15 @@ const movies_titles_episodes = query({
             order: Schema.Finite,
           }),
         ),
+        progress: Schema.Union([
+          Schema.Struct({
+            positionMs: Schema.Finite,
+            durationMs: Schema.Finite,
+            watched: Schema.Boolean,
+            updatedAt: Schema.Finite,
+          }),
+          Schema.Null,
+        ]),
       }),
     ),
     continueCursor: Schema.String,
@@ -4195,8 +4353,6 @@ const movies_titles_get = query({
     }),
     available: Schema.Boolean,
     addedAt: Schema.Finite,
-    libraryId: Schema.String.pipe(Schema.brand("Id<libraries>")),
-    sortName: Schema.String,
     overview: Schema.Union([Schema.String, Schema.Null]),
     tagline: Schema.Union([Schema.String, Schema.Null]),
     externalIds: Schema.Struct({
@@ -4204,11 +4360,6 @@ const movies_titles_get = query({
       imdb: Schema.Union([Schema.String, Schema.Null]),
       tvdb: Schema.Union([Schema.String, Schema.Null]),
     }),
-    matchStatus: Schema.Union([
-      Schema.Literal("matched"),
-      Schema.Literal("unmatched"),
-      Schema.Literal("manual"),
-    ]),
     originalName: Schema.Union([Schema.String, Schema.Null]),
     releaseDate: Schema.Union([Schema.String, Schema.Null]),
     status: Schema.Union([
@@ -4224,7 +4375,6 @@ const movies_titles_get = query({
     originalLanguage: Schema.Union([Schema.String, Schema.Null]),
     studios: Schema.Array(Schema.String),
     countries: Schema.Array(Schema.String),
-    tags: Schema.Array(Schema.String),
     ratings: Schema.Struct({
       tmdb: Schema.Union([
         Schema.Struct({ value: Schema.Finite, votes: Schema.Union([Schema.Finite, Schema.Null]) }),
@@ -4242,13 +4392,6 @@ const movies_titles_get = query({
         site: Schema.Literal("youtube"),
         key: Schema.String,
         name: Schema.Union([Schema.String, Schema.Null]),
-      }),
-      Schema.Null,
-    ]),
-    collection: Schema.Union([
-      Schema.Struct({
-        id: Schema.String.pipe(Schema.brand("Id<collections>")),
-        name: Schema.String,
       }),
       Schema.Null,
     ]),
@@ -4302,6 +4445,21 @@ const movies_titles_get = query({
         }),
       }),
     ),
+    libraryId: Schema.String.pipe(Schema.brand("Id<libraries>")),
+    sortName: Schema.String,
+    matchStatus: Schema.Union([
+      Schema.Literal("matched"),
+      Schema.Literal("unmatched"),
+      Schema.Literal("manual"),
+    ]),
+    tags: Schema.Array(Schema.String),
+    collection: Schema.Union([
+      Schema.Struct({
+        id: Schema.String.pipe(Schema.brand("Id<collections>")),
+        name: Schema.String,
+      }),
+      Schema.Null,
+    ]),
     files: Schema.Array(
       Schema.Struct({
         id: Schema.String.pipe(Schema.brand("Id<mediaFiles>")),
@@ -6006,27 +6164,75 @@ const music_playback_get = query({
   }),
   result: Schema.Union([
     Schema.Struct({
-      kind: Schema.Literal("track"),
-      id: Schema.String.pipe(Schema.brand("Id<tracks>")),
-      title: Schema.String,
-      artist: Schema.String,
-      credits: Schema.optionalKey(Schema.Array(Schema.Struct({ name: Schema.String }))),
-      album: Schema.String,
-      trackNumber: Schema.Union([Schema.Finite, Schema.Null]),
-      discNumber: Schema.Union([Schema.Finite, Schema.Null]),
-      durationMs: Schema.Finite,
-      artUrl: Schema.Union([Schema.String, Schema.Null]),
-    }),
-    Schema.Struct({
       kind: Schema.Literal("album"),
-      id: Schema.String.pipe(Schema.brand("Id<albums>")),
-      title: Schema.String,
-      artist: Schema.String,
-      credits: Schema.optionalKey(Schema.Array(Schema.Struct({ name: Schema.String }))),
-      year: Schema.Union([Schema.Finite, Schema.Null]),
+      album: Schema.Struct({
+        id: Schema.String.pipe(Schema.brand("Id<albums>")),
+        title: Schema.String,
+        artist: Schema.String,
+        artistId: Schema.String.pipe(Schema.brand("Id<artists>")),
+        credits: Schema.optionalKey(
+          Schema.Array(
+            Schema.Struct({
+              artistId: Schema.String.pipe(Schema.brand("Id<artists>")),
+              name: Schema.String,
+            }),
+          ),
+        ),
+        year: Schema.Union([Schema.Finite, Schema.Null]),
+        artUrl: Schema.Union([Schema.String, Schema.Null]),
+        trackCount: Schema.Finite,
+      }),
+      durationMs: Schema.Finite,
       genre: Schema.Union([Schema.String, Schema.Null]),
       format: Schema.String,
-      artUrl: Schema.Union([Schema.String, Schema.Null]),
+    }),
+    Schema.Struct({
+      kind: Schema.Literal("track"),
+      album: Schema.Struct({
+        id: Schema.String.pipe(Schema.brand("Id<albums>")),
+        title: Schema.String,
+        artist: Schema.String,
+        artistId: Schema.String.pipe(Schema.brand("Id<artists>")),
+        credits: Schema.optionalKey(
+          Schema.Array(
+            Schema.Struct({
+              artistId: Schema.String.pipe(Schema.brand("Id<artists>")),
+              name: Schema.String,
+            }),
+          ),
+        ),
+        year: Schema.Union([Schema.Finite, Schema.Null]),
+        artUrl: Schema.Union([Schema.String, Schema.Null]),
+        trackCount: Schema.Finite,
+      }),
+      durationMs: Schema.Finite,
+      genre: Schema.Union([Schema.String, Schema.Null]),
+      format: Schema.String,
+      track: Schema.Struct({
+        id: Schema.String.pipe(Schema.brand("Id<tracks>")),
+        title: Schema.String,
+        artist: Schema.String,
+        artistId: Schema.String.pipe(Schema.brand("Id<artists>")),
+        credits: Schema.optionalKey(
+          Schema.Array(
+            Schema.Struct({
+              artistId: Schema.String.pipe(Schema.brand("Id<artists>")),
+              name: Schema.String,
+            }),
+          ),
+        ),
+        album: Schema.String,
+        albumId: Schema.String.pipe(Schema.brand("Id<albums>")),
+        trackNumber: Schema.Union([Schema.Finite, Schema.Null]),
+        discNumber: Schema.Union([Schema.Finite, Schema.Null]),
+        durationMs: Schema.Finite,
+        codec: Schema.String,
+        lossless: Schema.Boolean,
+        bitrate: Schema.Union([Schema.Finite, Schema.Null]),
+        sampleRate: Schema.Union([Schema.Finite, Schema.Null]),
+        bitDepth: Schema.Union([Schema.Finite, Schema.Null]),
+        artUrl: Schema.Union([Schema.String, Schema.Null]),
+      }),
     }),
   ]),
 });
@@ -6048,15 +6254,28 @@ const music_playback_tracks = query({
   result: Schema.Struct({
     page: Schema.Array(
       Schema.Struct({
-        kind: Schema.Literal("track"),
         id: Schema.String.pipe(Schema.brand("Id<tracks>")),
         title: Schema.String,
         artist: Schema.String,
-        credits: Schema.optionalKey(Schema.Array(Schema.Struct({ name: Schema.String }))),
+        artistId: Schema.String.pipe(Schema.brand("Id<artists>")),
+        credits: Schema.optionalKey(
+          Schema.Array(
+            Schema.Struct({
+              artistId: Schema.String.pipe(Schema.brand("Id<artists>")),
+              name: Schema.String,
+            }),
+          ),
+        ),
         album: Schema.String,
+        albumId: Schema.String.pipe(Schema.brand("Id<albums>")),
         trackNumber: Schema.Union([Schema.Finite, Schema.Null]),
         discNumber: Schema.Union([Schema.Finite, Schema.Null]),
         durationMs: Schema.Finite,
+        codec: Schema.String,
+        lossless: Schema.Boolean,
+        bitrate: Schema.Union([Schema.Finite, Schema.Null]),
+        sampleRate: Schema.Union([Schema.Finite, Schema.Null]),
+        bitDepth: Schema.Union([Schema.Finite, Schema.Null]),
         artUrl: Schema.Union([Schema.String, Schema.Null]),
       }),
     ),
@@ -6992,7 +7211,7 @@ export const effectMethods = (method: EffectBuilder) => ({
     playback: {
       /** `movies.playback.episodes` (query, movies:play): Page a playable show's episodes in one season; describe an episode to get its versions. */
       episodes: method.query(movies_playback_episodes),
-      /** `movies.playback.get` (query, movies:play): Describe an item you may play, with only its permitted versions and ticketed artwork. */
+      /** `movies.playback.get` (query, movies:play): Describe an item you may play: its title's facts, the episode it names, and only its permitted versions, with ticketed artwork. */
       get: method.query(movies_playback_get),
       /** `movies.playback.seasons` (query, movies:play): Page the seasons of a show you may play. */
       seasons: method.query(movies_playback_seasons),
@@ -7084,7 +7303,7 @@ export const effectMethods = (method: EffectBuilder) => ({
       start: method.mutation(music_play_start),
     },
     playback: {
-      /** `music.playback.get` (query, music:play): Describe a track or album you may play, with ticketed artwork and no catalog links. */
+      /** `music.playback.get` (query, music:play): Describe the album of a track or album you may play, and the track for a track, with ticketed artwork. */
       get: method.query(music_playback_get),
       /** `music.playback.tracks` (query, music:play): Page only the songs on disk you may play in this album, in disc and track order. */
       tracks: method.query(music_playback_tracks),
@@ -7514,7 +7733,7 @@ export const promiseMethods = (method: PromiseBuilder) => ({
     playback: {
       /** `movies.playback.episodes` (query, movies:play): Page a playable show's episodes in one season; describe an episode to get its versions. */
       episodes: method.query(movies_playback_episodes),
-      /** `movies.playback.get` (query, movies:play): Describe an item you may play, with only its permitted versions and ticketed artwork. */
+      /** `movies.playback.get` (query, movies:play): Describe an item you may play: its title's facts, the episode it names, and only its permitted versions, with ticketed artwork. */
       get: method.query(movies_playback_get),
       /** `movies.playback.seasons` (query, movies:play): Page the seasons of a show you may play. */
       seasons: method.query(movies_playback_seasons),
@@ -7606,7 +7825,7 @@ export const promiseMethods = (method: PromiseBuilder) => ({
       start: method.mutation(music_play_start),
     },
     playback: {
-      /** `music.playback.get` (query, music:play): Describe a track or album you may play, with ticketed artwork and no catalog links. */
+      /** `music.playback.get` (query, music:play): Describe the album of a track or album you may play, and the track for a track, with ticketed artwork. */
       get: method.query(music_playback_get),
       /** `music.playback.tracks` (query, music:play): Page only the songs on disk you may play in this album, in disc and track order. */
       tracks: method.query(music_playback_tracks),

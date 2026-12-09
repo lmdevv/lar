@@ -26,6 +26,7 @@
     "./sign-in": "./src/sign-in.ts",
     "./guest-address": "./src/guest-address.ts",
     "./command": "./src/command.ts",
+    "./command-access": "./src/command-access.ts",
     "./media-commands": "./src/media-commands.ts",
     "./media-api": "./src/media-api.ts",
     "./media-playback": "./src/media-playback.ts",

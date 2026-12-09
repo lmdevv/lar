@@ -2,8 +2,9 @@
  * Retained service logs and playback diagnostics as data.
  *
  * The media service writes every log line it prints, already redacted, to rotating NDJSON files
- * (`LogRecord`). Admins read them back through `POST /api/logs` (`LogQuery`), which answers with
- * NDJSON, one record per line, and keeps the connection open with `follow`. Players report what
+ * (`LogRecord`). Admins read them back with the `diagnostics.logs` media command (`LogFilter`), or
+ * through `POST /api/logs` (`LogQuery`), which answers with NDJSON, one record per line, and keeps
+ * the connection open with `follow`. Players report what
  * they see (stalls, errors, segment loads, recoveries) in batches of `ClientDiagnosticEvent`
  * through `POST /api/playback/diagnostics`, authenticated by their playback token; the service
  * writes them into the same log. `PlaybackDiagnostics` is the timeline of one playback session
@@ -64,14 +65,13 @@ export interface LogRecord extends Schema.Schema.Type<typeof LogRecord> {}
 export const MAX_LOG_LIMIT = 5000;
 
 /**
- * Which retained records to read. Every filter given must match. Without `follow` the answer is
- * the last `limit` matching records in time order; with it, the same and then each new matching
- * record as it is logged, until the client disconnects.
+ * Which retained records to read: every filter given must match, and the answer is the last
+ * `limit` matching records in time order.
  */
-export const LogQuery = Schema.Struct({
+export const LogFilter = Schema.Struct({
   /** Records at or after this instant. */
   since: Schema.optional(EpochMillis),
-  /** Records before this instant; not allowed with `follow`. */
+  /** Records before this instant. */
   until: Schema.optional(EpochMillis),
   /** The least severe level returned. */
   level: Schema.optional(LogLevel),
@@ -84,10 +84,40 @@ export const LogQuery = Schema.Struct({
   limit: Schema.optional(
     Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: MAX_LOG_LIMIT })),
   ),
-  follow: Schema.optional(Schema.Boolean),
 });
 
 /** Which retained records to read. */
+export interface LogFilter extends Schema.Schema.Type<typeof LogFilter> {}
+
+/**
+ * The retained records a `LogFilter` matches, as the `diagnostics.logs` command answers them.
+ */
+export const RetainedLog = Schema.Struct({
+  /** Oldest first. */
+  records: Schema.Array(LogRecord),
+  /** Older records may match too: the filter's limit was reached first. */
+  truncated: Schema.Boolean,
+  /**
+   * Since when the media service has not been able to write or read its retained log; null while
+   * it can. Records logged since then went to its standard output only.
+   */
+  unavailableSince: Schema.NullOr(EpochMillis),
+});
+
+/** The retained records a `LogFilter` matches. */
+export interface RetainedLog extends Schema.Schema.Type<typeof RetainedLog> {}
+
+/**
+ * A `LogFilter` for `POST /api/logs`, which streams its answer as NDJSON. With `follow` it sends
+ * the matching records and then each new matching record as it is logged, until the client
+ * disconnects; `until` is not allowed with it.
+ */
+export const LogQuery = Schema.Struct({
+  ...LogFilter.fields,
+  follow: Schema.optional(Schema.Boolean),
+});
+
+/** A `LogFilter` for `POST /api/logs`, followed on request. */
 export interface LogQuery extends Schema.Schema.Type<typeof LogQuery> {}
 
 /**

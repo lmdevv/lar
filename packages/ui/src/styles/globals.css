@@ -60,6 +60,7 @@
   --breakpoint-desktop: 1440px;
   --container-dialog: 560px;
   --container-content: 1312px;
+  --container-vw-inset: calc(100vw - 2rem);
   --spacing-1: 4px;
   --spacing-2: 8px;
   --spacing-3: 12px;
@@ -196,6 +197,7 @@
   --color-border: var(--color-hairline);
   --color-input: var(--color-hairline);
   --color-ring: var(--color-accent);
+  --shadow-toast: var(--shadow-glass);
 }
 
 :root {

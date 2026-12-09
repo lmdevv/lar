@@ -17,6 +17,12 @@ export type { QueueTrack as QueueEntry } from "@lar-media/player/react";
 /** A song you may see, with whether you like it. */
 export type Track = Answer<Music["tracks"]["get"]>;
 
+/** A song's public facts: a `Track` without whether you like it, which a guest sees too. */
+export type TrackFacts = Row<Music["playback"]["tracks"]>;
+
+/** An album's public facts: its card, length, genre, and format, which a guest sees too. */
+export type AlbumFacts = Answer<Music["albums"]["get"]>;
+
 export type TrackId = Track["id"];
 
 export type AlbumId = Track["albumId"];

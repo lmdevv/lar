@@ -10,6 +10,7 @@ Convex functions stay plain TypeScript with `v` validators, declared in `package
 | `@lar-media/contracts/ids`              | Branded Convex document IDs                                                                           |
 | `@lar-media/contracts/units`            | `Milliseconds`, `EpochMillis`, `Bytes`                                                                |
 | `@lar-media/contracts/scopes`           | The access levels a media command names, and the roles and scopes behind them                         |
+| `@lar-media/contracts/command-access`   | The core's scope rule, which its guards and the agent tools both apply (ADR 0030)                     |
 | `@lar-media/contracts/errors`           | Failure codes, the wire `CommandFailure`, and one tagged error per code                               |
 | `@lar-media/contracts/content-rating`   | Certification to minimum age, and the rating rule                                                     |
 | `@lar-media/contracts/clock`            | Shared clock math, drift classification, and clock offset estimation                                  |

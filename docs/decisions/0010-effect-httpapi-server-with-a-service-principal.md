@@ -105,7 +105,7 @@ old movies adapters in `apps/media/src/convex/`. The server reads one Convex URL
 
 - **Routes served.** The media commands `metadata.searchCandidates`, `imports.connect`,
   `imports.preview`, `imports.start`, `backups.restore`, `libraries.folders` (owners and admins),
-  `diagnostics.playback`, and `diagnostics.sessions`, then `POST /api/logs` and
+  `diagnostics.playback`, `diagnostics.sessions`, and `diagnostics.logs`, then `POST /api/logs` and
   `POST /api/client-errors`. The player's client events, `POST /api/playback/diagnostics`, carry
   their playback ticket in the body, and the server checks that ticket instead of a bearer. The old
   `migration.*` routes are no longer served. `@lar-media/contracts` keeps them for the CLI's old words
