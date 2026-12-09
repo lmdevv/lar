@@ -45,7 +45,7 @@ their updates. On 2026-12-08 the owner decided:
   and the clients skip the Cast SDK, which casts only from Chrome.
 - **Packages are unsigned for now.** macOS builds are signed ad hoc and not notarized, so the first
   launch needs the Gatekeeper step in `apps/desktop/README.md`. Windows installers are unsigned.
-- **Each release attaches the installers** (amended 2026-12-09, the owner's decision).
+- **Each release attaches the installers** (amended 2026-12-09).
   `release.yml` packs both apps on all three systems as CI does and puts them on the tag's
   GitHub Release beside the CLI binaries. A failed pack stops npm and the Release.
 
