@@ -6,22 +6,42 @@ import { messageOf } from "./failure";
 import { GuestQueue } from "./guest-queue";
 import { browserEngines } from "./browser-engine";
 import { setMediaSessionHandlers, showNowPlaying } from "./media-session";
-import type { ControllerSnapshot } from "./playback-controller";
+import type { ControllerSnapshot, QueueState } from "./playback-controller";
 import { PlaybackController } from "./playback-controller";
 import { ticketSources } from "./source-resolver";
 
-type Detail = Awaited<ReturnType<PlatformSdk["music"]["playback"]["get"]>>;
-
-/** A song returned by the playback reads, without catalog or household fields. */
-export type GuestTrack = Extract<Detail, { readonly kind: "track" }>;
+/** A song's public facts, as the guest playback reads answer them: nothing personal to anyone. */
+export type GuestTrack = Awaited<
+  ReturnType<PlatformSdk["music"]["playback"]["tracks"]>
+>["page"][number];
 
 const createGuestPlayer = (
   platform: PlatformSdk,
   tracks: ReadonlyArray<GuestTrack>,
   baseUrl: string,
 ) => {
-  const songs = tracks.map((track) => ({ ...track, codec: "", lossless: false }));
-  const queue = new GuestQueue(songs, (state) => controller.sync(state));
+  const listeners = new Set<() => void>();
+
+  const queue = new GuestQueue(tracks, (state) => {
+    order = state;
+    controller.sync(state);
+
+    for (const listener of listeners) listener();
+  });
+
+  let order = queue.state();
+
+  /** The queue in play order, which shuffling changes, as an external store. */
+  const playOrder = {
+    subscribe: (listener: () => void) => {
+      listeners.add(listener);
+
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    read: () => order,
+  };
 
   const sources = ticketSources(
     async (id) => {
@@ -71,19 +91,26 @@ const createGuestPlayer = (
     },
   );
 
-  return { controller, queue };
+  return { controller, queue, playOrder };
 };
 
 type GuestPlayer = {
   readonly controller: PlaybackController;
   readonly state: ControllerSnapshot;
+  /** The share's songs in the order they play: the share's own, or shuffled. */
+  readonly queue: QueueState<GuestTrack>;
 };
 
 /** Plays only a share's supplied songs, with no settings, Connect, Jam, or catalog subscriptions. */
 export const useGuestPlayer = (tracks: ReadonlyArray<GuestTrack>, baseUrl: string): GuestPlayer => {
   const platform = usePlatform();
-  const [{ controller, queue }] = useState(() => createGuestPlayer(platform, tracks, baseUrl));
+
+  const [{ controller, queue, playOrder }] = useState(() =>
+    createGuestPlayer(platform, tracks, baseUrl),
+  );
+
   const state = useSyncExternalStore(controller.subscribe, controller.getSnapshot);
+  const order = useSyncExternalStore(playOrder.subscribe, playOrder.read);
   useEffect(() => {
     const stop = controller.start();
     controller.sync(queue.state());
@@ -93,7 +120,7 @@ export const useGuestPlayer = (tracks: ReadonlyArray<GuestTrack>, baseUrl: strin
     };
   }, [controller, queue]);
 
-  return { controller, state };
+  return { controller, state, queue: order };
 };
 
 /** Reads the shown entry's position as soon as the controller sets it. */

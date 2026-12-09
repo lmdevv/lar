@@ -19,27 +19,54 @@ const getArgs = v.object({
 
 const getResult = v.union(
   v.object({
-    kind: v.literal("track"),
-    id: v.id("tracks"),
-    title: v.string(),
-    artist: v.string(),
-    credits: v.optional(v.array(v.object({ name: v.string() }))),
-    album: v.string(),
-    trackNumber: v.union(v.number(), v.null()),
-    discNumber: v.union(v.number(), v.null()),
-    durationMs: v.number(),
-    artUrl: v.union(v.string(), v.null()),
-  }),
-  v.object({
     kind: v.literal("album"),
-    id: v.id("albums"),
-    title: v.string(),
-    artist: v.string(),
-    credits: v.optional(v.array(v.object({ name: v.string() }))),
-    year: v.union(v.number(), v.null()),
+    album: v.object({
+      id: v.id("albums"),
+      title: v.string(),
+      artist: v.string(),
+      artistId: v.id("artists"),
+      credits: v.optional(v.array(v.object({ artistId: v.id("artists"), name: v.string() }))),
+      year: v.union(v.number(), v.null()),
+      artUrl: v.union(v.string(), v.null()),
+      trackCount: v.number(),
+    }),
+    durationMs: v.number(),
     genre: v.union(v.string(), v.null()),
     format: v.string(),
-    artUrl: v.union(v.string(), v.null()),
+  }),
+  v.object({
+    kind: v.literal("track"),
+    album: v.object({
+      id: v.id("albums"),
+      title: v.string(),
+      artist: v.string(),
+      artistId: v.id("artists"),
+      credits: v.optional(v.array(v.object({ artistId: v.id("artists"), name: v.string() }))),
+      year: v.union(v.number(), v.null()),
+      artUrl: v.union(v.string(), v.null()),
+      trackCount: v.number(),
+    }),
+    durationMs: v.number(),
+    genre: v.union(v.string(), v.null()),
+    format: v.string(),
+    track: v.object({
+      id: v.id("tracks"),
+      title: v.string(),
+      artist: v.string(),
+      artistId: v.id("artists"),
+      credits: v.optional(v.array(v.object({ artistId: v.id("artists"), name: v.string() }))),
+      album: v.string(),
+      albumId: v.id("albums"),
+      trackNumber: v.union(v.number(), v.null()),
+      discNumber: v.union(v.number(), v.null()),
+      durationMs: v.number(),
+      codec: v.string(),
+      lossless: v.boolean(),
+      bitrate: v.union(v.number(), v.null()),
+      sampleRate: v.union(v.number(), v.null()),
+      bitDepth: v.union(v.number(), v.null()),
+      artUrl: v.union(v.string(), v.null()),
+    }),
   }),
 );
 
@@ -58,15 +85,21 @@ const tracksArgs = v.object({
 const tracksResult = v.object({
   page: v.array(
     v.object({
-      kind: v.literal("track"),
       id: v.id("tracks"),
       title: v.string(),
       artist: v.string(),
-      credits: v.optional(v.array(v.object({ name: v.string() }))),
+      artistId: v.id("artists"),
+      credits: v.optional(v.array(v.object({ artistId: v.id("artists"), name: v.string() }))),
       album: v.string(),
+      albumId: v.id("albums"),
       trackNumber: v.union(v.number(), v.null()),
       discNumber: v.union(v.number(), v.null()),
       durationMs: v.number(),
+      codec: v.string(),
+      lossless: v.boolean(),
+      bitrate: v.union(v.number(), v.null()),
+      sampleRate: v.union(v.number(), v.null()),
+      bitDepth: v.union(v.number(), v.null()),
       artUrl: v.union(v.string(), v.null()),
     }),
   ),
@@ -80,7 +113,7 @@ const tracksResult = v.object({
 
 /** The handlers `convex/music/playback.ts` passes to `register`, one per `music.playback` command. */
 export interface Handlers {
-  /** `music.playback.get` (query, music:play): Describe a track or album you may play, with ticketed artwork and no catalog links. */
+  /** `music.playback.get` (query, music:play): Describe the album of a track or album you may play, and the track for a track, with ticketed artwork. */
   readonly get: (
     ctx: Omit<QueryCtx, "auth">,
     args: Infer<typeof getArgs>,

@@ -27,8 +27,11 @@ const credits = v.optional(v.array(credit));
 /** How a manager corrected a credit: `together` keeps it one artist, `split` always splits it. */
 const creditOverride = v.union(v.literal("together"), v.literal("split"));
 
-/** A song as the music commands answer it, and as a music group session's queue shows it. */
-export const track = v.object({
+/**
+ * A song's public facts: what anyone who may play it sees, a guest included. Nothing in it is
+ * personal to whoever asks.
+ */
+const trackFacts = v.object({
   id: v.id("tracks"),
   title: v.string(),
   /** The artist as the tags name it. */
@@ -47,6 +50,11 @@ export const track = v.object({
   sampleRate: nullable(v.number()),
   bitDepth: nullable(v.number()),
   artUrl,
+});
+
+/** A song as the music commands answer it, and as a music group session's queue shows it. */
+export const track = v.object({
+  ...trackFacts.fields,
   /** Whether you like it. */
   liked: v.boolean(),
 });
@@ -62,6 +70,17 @@ const albumCard = v.object({
   year: nullable(v.number()),
   artUrl,
   trackCount: v.number(),
+});
+
+/**
+ * An album's public facts: its card, length, genre, and format, which anyone who may play it sees,
+ * a guest included.
+ */
+const albumFacts = v.object({
+  album: albumCard,
+  durationMs: v.number(),
+  genre: nullable(v.string()),
+  format: v.string(),
 });
 
 const artistCard = v.object({
@@ -180,32 +199,14 @@ const trackIds = v.array(v.id("tracks"));
 const rest = trackIds;
 
 /**
- * Every artist a song or an album you may play credits, by name, in order, without the ids that
- * open their pages. Absent from a server before credits.
- */
-const creditNames = v.optional(v.array(v.object({ name: v.string() })));
-
-const playbackTrack = v.object({
-  kind: v.literal("track"),
-  id: v.id("tracks"),
-  title: v.string(),
-  artist: v.string(),
-  credits: creditNames,
-  album: v.string(),
-  trackNumber: nullable(v.number()),
-  discNumber: nullable(v.number()),
-  durationMs: v.number(),
-  artUrl: nullable(v.string()),
-});
-
-/**
  * The music commands (D23, D62). What each person keeps (playlists, likes, plays, the queue) is
  * theirs alone; a playlist is shared through the core's grants. Jams and moving playback between
  * devices are the core's group sessions and Connect (`core.ts`).
  */
 export const music = [
   query("music.playback.get", {
-    summary: "Describe a track or album you may play, with ticketed artwork and no catalog links",
+    summary:
+      "Describe the album of a track or album you may play, and the track for a track, with ticketed artwork",
     scope: "music:play",
     args: {
       item: v.union(
@@ -214,25 +215,15 @@ export const music = [
       ),
     },
     result: v.union(
-      playbackTrack,
-      v.object({
-        kind: v.literal("album"),
-        id: v.id("albums"),
-        title: v.string(),
-        artist: v.string(),
-        credits: creditNames,
-        year: nullable(v.number()),
-        genre: nullable(v.string()),
-        format: v.string(),
-        artUrl: nullable(v.string()),
-      }),
+      v.object({ kind: v.literal("album"), ...albumFacts.fields }),
+      v.object({ kind: v.literal("track"), ...albumFacts.fields, track: trackFacts }),
     ),
   }),
   query("music.playback.tracks", {
     summary: "Page only the songs on disk you may play in this album, in disc and track order",
     scope: "music:play",
     args: { albumId: v.id("albums"), paginationOpts: paginationOptsValidator },
-    result: paginationResultValidator(playbackTrack),
+    result: paginationResultValidator(trackFacts),
   }),
   query("music.library.home", {
     summary:
@@ -275,12 +266,7 @@ export const music = [
     summary: "Show an album: its artist, year, length, genre, and format",
     scope: "music:read",
     args: { albumId: v.id("albums") },
-    result: v.object({
-      album: albumCard,
-      durationMs: v.number(),
-      genre: nullable(v.string()),
-      format: v.string(),
-    }),
+    result: albumFacts,
   }),
   query("music.albums.tracks", {
     summary: "List an album's songs on disk in disc and track order",
