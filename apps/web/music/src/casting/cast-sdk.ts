@@ -4,6 +4,8 @@
  * script comes from `www.gstatic.com`, which the media service's content security policy allows
  * for scripts and nothing else.
  */
+import { desktopAppIn } from "@lar-media/ui/lib/desktop-app";
+
 import type { CastFramework, ChromeCast } from "./cast-api";
 
 /** The sender script, which also loads `cast.framework`. */
@@ -16,9 +18,14 @@ export interface CastSdk {
   readonly cast: ChromeCast;
 }
 
-/** Chromium-based browsers (and not Chrome on iOS, which is WebKit) can cast with the SDK. */
+/**
+ * Chromium-based browsers (and not Chrome on iOS, which is WebKit) can cast with the SDK. The Lar
+ * desktop apps cannot: the SDK casts only from Chrome itself.
+ */
 export const castCapableBrowser = (userAgent: string): boolean =>
-  /\bChrom(?:e|ium)\/\d/u.test(userAgent) && !/\b(?:CriOS|FxiOS|Firefox)\//u.test(userAgent);
+  /\bChrom(?:e|ium)\/\d/u.test(userAgent) &&
+  !/\b(?:CriOS|FxiOS|Firefox)\//u.test(userAgent) &&
+  desktopAppIn(userAgent) === null;
 
 /** Both namespaces, once the SDK defined them. */
 const loadedSdk = (): CastSdk | null => {
