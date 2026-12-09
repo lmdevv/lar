@@ -1,5 +1,4 @@
 import { cn } from "@lar-media/ui/lib/utils";
-import type { ReactNode } from "react";
 
 /** The fill classes of a cube's three visible faces. */
 export interface Faces {
@@ -13,36 +12,13 @@ export const TONES = {
   glyph: { top: "fill-glyph-top", left: "fill-glyph-left", right: "fill-glyph-right" },
 } as const satisfies Record<string, Faces>;
 
-/**
- * An isometric cube. `children` draw on its left face, in a 24-unit box such as a Lucide icon's.
- * Decorative: the text beside it names what it stands for.
- */
-export function Cube({
-  faces,
-  className,
-  children,
-}: {
-  readonly faces: Faces;
-  readonly className?: string;
-  readonly children?: ReactNode;
-}) {
+/** An isometric cube. Decorative: the text beside it names what it stands for. */
+export function Cube({ faces, className }: { readonly faces: Faces; readonly className?: string }) {
   return (
     <svg viewBox="0 0 100 100" aria-hidden className={cn("shrink-0", className)}>
       <polygon points="6.7,25 50,0 93.3,25 50,50" className={faces.top} />
       <polygon points="6.7,25 50,50 50,100 6.7,75" className={faces.left} />
       <polygon points="50,50 93.3,25 93.3,75 50,100" className={faces.right} />
-      {children === undefined ? null : (
-        <g
-          transform="matrix(1.335 0.771 0 1.542 12.329 34.75)"
-          fill="none"
-          stroke="white"
-          strokeWidth={2.4}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        >
-          {children}
-        </g>
-      )}
     </svg>
   );
 }

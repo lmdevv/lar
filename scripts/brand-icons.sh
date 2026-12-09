@@ -76,30 +76,32 @@ docs="$root/apps/docs/public"
 mkdir -p "$docs"
 cp "$account/favicon.svg" "$account/favicon.ico" "$docs/"
 
-# Writes app `app`'s icons from brand/lar-<app>.svg: the rounded tile as is, a full-bleed square
-# for iOS and touch icons, which the platform masks, and a maskable icon whose mark stays inside
+# Writes app `app`'s icons from brand/lar-<app>.svg, the bare cube the account client shows for
+# the app: the cube as is where a transparent icon works (browser tabs, installed web apps, the
+# splash), and the cube on the account client's dark ground where the platform needs an opaque
+# square (iOS, touch, and maskable icons). On the ground the cube spans 64% of the square, inside
 # the central circle of 80% diameter that every mask keeps.
 app_icons() {
   local app="$1" name="$2" description="$3" background="$4"
-  local tile="$brand/lar-$app.svg" public="$root/apps/web/$app/public"
+  local cube="$brand/lar-$app.svg" public="$root/apps/web/$app/public"
   local images="$root/apps/mobile/$app/assets/images"
   mkdir -p "$public" "$images"
 
-  replace_once "$tile" ' rx="23"' '' "$work/$app-square.svg"
-  replace_once "$work/$app-square.svg" '<g id="mark">' \
-    '<g id="mark" transform="translate(50 50) scale(.8) translate(-50 -50)">' "$work/$app-maskable.svg"
+  replace_once "$cube" '<g id="mark">' \
+    "<rect width=\"100\" height=\"100\" fill=\"$ground\"/><g id=\"mark\" transform=\"translate(50 50) scale(.64) translate(-50 -50)\">" \
+    "$work/$app-ground.svg"
 
-  cp "$tile" "$public/favicon.svg"
-  ico "$tile" "$public/favicon.ico"
-  render "$tile" 192 "$public/icon-192.png"
-  render "$tile" 512 "$public/icon-512.png"
-  render "$work/$app-maskable.svg" 512 "$public/icon-maskable-512.png"
-  render "$work/$app-square.svg" 180 "$public/apple-touch-icon.png"
+  cp "$cube" "$public/favicon.svg"
+  ico "$cube" "$public/favicon.ico"
+  render "$cube" 192 "$public/icon-192.png"
+  render "$cube" 512 "$public/icon-512.png"
+  render "$work/$app-ground.svg" 512 "$public/icon-maskable-512.png"
+  render "$work/$app-ground.svg" 180 "$public/apple-touch-icon.png"
 
-  render "$work/$app-square.svg" 1024 "$work/$app-icon.png"
+  render "$work/$app-ground.svg" 1024 "$work/$app-icon.png"
   magick "$work/$app-icon.png" -alpha off -strip -define png:exclude-chunks=date,time \
     "$images/icon.png"
-  render "$tile" 600 "$images/splash.png"
+  render "$cube" 600 "$images/splash.png"
 
   cat >"$public/manifest.webmanifest" <<EOF
 {
@@ -127,6 +129,7 @@ EOF
 }
 
 styles="$root/packages/ui/src/styles"
+ground="$(token "$root/apps/web/account/src/index.css" dark-bg)"
 app_icons movies "Lar Movies" "Your movies and shows, streamed from your own library" \
   "$(token "$styles/globals.css" dark-bg)"
 app_icons music "Lar Music" "Your own music library, streamed from your server" \
