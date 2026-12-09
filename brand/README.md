@@ -8,10 +8,13 @@ favicon files from them; rerun it after a change here and commit what it writes.
 | `lar.svg`          | The logo, Bone: the main mark, on a dark ground                   |
 | `lar-flat.svg`     | The logo, Flat: small sizes, favicons, and one-colour use on dark |
 | `lar-flat-ink.svg` | The logo, Flat on a light ground                                  |
-| `lar-movies.svg`   | The Lar Movies app icon                                           |
-| `lar-music.svg`    | The Lar Music app icon                                            |
+| `lar-movies.svg`   | The Lar Movies cube: favicon, app icon, and the account's link    |
+| `lar-music.svg`    | The Lar Music cube: favicon, app icon, and the account's link     |
 
 At 32 and 16 pixels the logo is always Flat.
 
-The pictures in the app icons are Lucide's `play` and `music` icons
+Where a platform needs an opaque square (iOS, touch, and maskable icons), the script sets the app's
+cube on the account client's dark ground.
+
+The pictures on the app cubes are Lucide's `play` and `music` icons
 ([ISC](https://github.com/lucide-icons/lucide/blob/main/LICENSE), © Lucide Contributors).
