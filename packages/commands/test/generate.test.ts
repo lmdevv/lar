@@ -12,12 +12,14 @@ import { cliTarget } from "../src/targets/cli.ts";
 import { platformTarget } from "../src/targets/platform.ts";
 import { sdkTarget } from "../src/targets/sdk.ts";
 import { skillTarget } from "../src/targets/skill.ts";
+import { toolsTarget } from "../src/targets/tools.ts";
 import { fixtures, mediaFixtures } from "./fixtures.ts";
 
 const targets = [
   platformTarget("platform/commands"),
   sdkTarget("sdk/generated"),
   skillTarget("skill/references"),
+  toolsTarget("tools/generated"),
   cliTarget("cli/generated"),
 ];
 
@@ -72,6 +74,7 @@ describe("generate", () => {
       "skill/references/core.md",
       "skill/references/music.md",
       "skill/references/media.md",
+      "tools/generated/commands.ts",
       "cli/generated/groups.ts",
       "cli/generated/commands.ts",
     ]);
@@ -187,6 +190,7 @@ describe("generate", () => {
       { kind: "stale", path: "sdk/generated/commands.ts" },
       { kind: "missing", path: "skill/references/core.md" },
       { kind: "extra", path: "skill/references/music.md" },
+      { kind: "stale", path: "tools/generated/commands.ts" },
     ]);
 
     const report = await written(repo, edited);

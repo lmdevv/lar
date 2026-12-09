@@ -29,6 +29,7 @@ const everyPackage = [
   "packages/platform",
   "packages/player",
   "packages/sdk",
+  "packages/tools",
   "packages/ui",
 ];
 
@@ -60,6 +61,7 @@ describe("changed-packages.sh", { timeout: 30_000 }, () => {
       "packages/platform",
       "packages/player",
       "packages/sdk",
+      "packages/tools",
       "packages/ui",
     ]);
   });

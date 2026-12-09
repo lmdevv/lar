@@ -21,6 +21,7 @@ import type { Interface as OutputInterface } from "./output";
 import { renderResult } from "./render";
 import { releaseCheck, ServerReleaseRead } from "./server-release";
 import { diagnosticsCommands, formatLogLine } from "./diagnostics-commands";
+import { mcpCommand } from "./mcp-command";
 import type { ListedCommand } from "./core/command";
 import {
   commandHelp,
@@ -82,7 +83,7 @@ const splitLeadingGlobals = (argv: ReadonlyArray<string>) => {
 
 const word = (text: string): string => kebabCase(text).toLowerCase();
 
-const topWords = [...coreGroups, "logs", "diagnostics", "commands", "call", "help"];
+const topWords = [...coreGroups, "logs", "diagnostics", "commands", "call", "mcp", "help"];
 
 /** The command, or the prefix of commands, that the leading words name in a group they omit. */
 const inGroup = (group: string, path: ReadonlyArray<string>): Option.Option<string> => {
@@ -139,6 +140,9 @@ const resolve = (argv: ReadonlyArray<string>): Result.Result<Route, UsageError> 
   if (head === "call") return Result.succeed(Route.Call({ rest: restAfter(1) }));
 
   if (head === "commands") return Result.succeed(Route.Commands({ rest: restAfter(1) }));
+
+  if (head === "mcp")
+    return Result.succeed(Route.Shortcut({ command: mcpCommand, rest: restAfter(1) }));
 
   if (isCoreGroup(head)) return resolveInGroup(head, words, restAfter);
   const twoWords = sub === undefined ? undefined : troubleshooting.get(`${head} ${sub}`);
@@ -303,6 +307,9 @@ const rootText = (): string =>
       ],
     ]),
     "",
+    "Agents",
+    ...pad([["lar mcp", "Serve every command you may run as MCP tools on stdin and stdout"]]),
+    "",
     "Global flags",
     ...pad([
       ["--format json|table", "Output format; JSON (the default) for agents, tables for people"],
@@ -397,7 +404,7 @@ const runListed = Effect.fn("Cli.runListed")(function* (
       command.scope === "public" ? "optional" : "required",
     );
 
-    const json = yield* call(connection);
+    const json = yield* connection.signedIn(call(connection));
 
     return Outcome.Result({ json, human: renderResult(command.result, json) });
   }).pipe(verbosity(invocation));

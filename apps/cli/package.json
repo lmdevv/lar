@@ -39,9 +39,12 @@
     "test:stack": "LAR_STACK_TESTS=1 vitest run --root ../.. apps/cli/src/stack"
   },
   "devDependencies": {
+    "@effect/platform-node": "4.0.3",
     "@lar-media/config": "workspace:*",
     "@lar-media/contracts": "workspace:*",
     "@lar-media/sdk": "workspace:*",
+    "@lar-media/tools": "workspace:*",
+    "@modelcontextprotocol/sdk": "1.32.2",
     "@types/node": "catalog:",
     "effect": "catalog:",
     "esbuild": "0.28.2",

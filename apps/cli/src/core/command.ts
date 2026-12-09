@@ -2,13 +2,12 @@ import type { ParseArgsOptionsConfig } from "node:util";
 
 import type { Does } from "@lar-media/contracts/command";
 import type { ListedMediaCommand } from "@lar-media/contracts/media-commands";
-import type { CallError, Platform } from "@lar-media/sdk/effect";
-import { MediaRoutes, ProtocolError } from "@lar-media/sdk/effect";
-import { Config, Effect, Match, Option, Redacted, Schema, SchemaAST } from "effect";
+import type { Command, CommandKind } from "@lar-media/tools/command";
+import { argsJsonSchema, mediaCommand as mediaTool } from "@lar-media/tools/command";
+import { Config, Effect, Match, Option, Redacted, Schema } from "effect";
 
 import { ExitCode } from "../cli-errors";
-import type { ConfigFileError, NotLoggedIn, UsageError } from "../cli-errors";
-import type { Connection } from "../config";
+import type { ConfigFileError, UsageError } from "../cli-errors";
 import type { FlagSet, FlagSpec, WireArgs } from "../flags";
 import {
   buildArgs,
@@ -79,34 +78,6 @@ export const shortcutHelp = (command: ShortcutCommand): string =>
     exitCodeLine,
   ].join("\n");
 
-const toJson = Schema.decodeUnknownSync(Schema.Json);
-
-const dialect = "https://json-schema.org/draft/2020-12/schema";
-
-/**
- * The wire arguments as JSON Schema. Effect describes an empty struct as "anything but null";
- * agents read it better as an object with no properties, which is what the CLI sends.
- */
-const argsJsonSchema = (args: Schema.Top): Schema.Json => {
-  const ast = SchemaAST.toEncoded(args.ast);
-
-  if (
-    SchemaAST.isObjects(ast) &&
-    ast.propertySignatures.length === 0 &&
-    ast.indexSignatures.length === 0
-  ) {
-    return { $schema: dialect, type: "object", properties: {} };
-  }
-
-  const document = Schema.toJsonSchemaDocument(args);
-
-  return toJson(
-    Object.keys(document.definitions).length === 0
-      ? { $schema: dialect, ...document.schema }
-      : { $schema: dialect, ...document.schema, $defs: document.definitions },
-  );
-};
-
 /** A generated command's group word. */
 export type CoreGroup = (typeof coreGroups)[number];
 
@@ -126,23 +97,11 @@ interface Secret {
   readonly json?: true;
 }
 
-type Kind = "query" | "mutation" | "action";
-
-interface Spec<Args, Result> {
-  readonly name: string;
+/** Where a core command sits in the CLI, which the generator writes beside its name. */
+interface Placement {
   readonly path: readonly [CoreGroup, ...Array<string>];
-  readonly kind: Kind;
-  readonly does: Does;
-  readonly scope: string;
-  readonly refusesKeys: boolean;
-  readonly summary: string;
   readonly secrets: ReadonlyArray<Secret>;
   readonly paginated: boolean;
-  readonly args: Schema.Codec<Args, WireArgs>;
-  readonly result: Schema.Codec<Result, unknown>;
-  readonly method: (
-    platform: Platform.Interface,
-  ) => (args: Args) => Effect.Effect<Result, Platform.PlatformError>;
 }
 
 /** A hand-written command in a core group. */
@@ -157,116 +116,43 @@ export const coreShortcut = (
   command: Omit<CoreShortcut, "group" | "path">,
 ): CoreShortcut => ({ ...command, group, path: `${group} ${words}` });
 
-/** Runs a command's decoded arguments over the connection, answering its result as JSON. */
-type Call = (
-  connection: Connection,
-) => Effect.Effect<Schema.Json, CallError | ConfigFileError | NotLoggedIn>;
-
 /**
- * A command of the one command list, the core's or the media service's, as the router, help,
- * `lar commands`, and `lar call` see it. Each decodes its arguments with its own schema in
- * `prepare` and answers its result encoded as JSON with its own schema.
+ * A command of the one command list, the core's or the media service's, at its place in the CLI,
+ * as the router, help, `lar commands`, and `lar call` see it. `prepare` decodes its arguments with
+ * its own schema, and the call answers its result encoded as JSON with its own schema
+ * (`@lar-media/tools`).
  */
-export interface ListedCommand {
-  /** The command list's name, such as `core.accounts.users.list`, which `lar call` takes. */
-  readonly name: string;
+export interface ListedCommand extends Command {
   /**
    * The words after `lar` that run it, such as `admin users list`, or `call media.backups.restore`
    * for a media command, which has no words of its own.
    */
   readonly path: string;
   readonly group: ListedGroup;
-  readonly kind: Kind;
-  readonly does: Does;
-  readonly scope: string;
-  readonly refusesKeys: boolean;
-  readonly summary: string;
   readonly secrets: ReadonlyArray<Secret>;
   readonly paginated: boolean;
-  readonly args: Schema.Top;
-  readonly result: Schema.Top;
-  /** Decodes wire arguments, failing with the schema's issue, into the call that runs them. */
-  readonly prepare: (wire: WireArgs) => Effect.Effect<Call, Schema.SchemaError>;
 }
 
-/** Encodes a command's result as JSON with its result schema. */
-const encoderOf =
-  <Result>(name: string, schema: Schema.Codec<Result, unknown>) =>
-  (result: Result): Effect.Effect<Schema.Json, ProtocolError> =>
-    Schema.encodeUnknownEffect(Schema.toCodecJson(schema))(result).pipe(
-      Effect.mapError(
-        (cause) =>
-          new ProtocolError({
-            operation: name,
-            message: `Protocol error in ${name}: the result could not be printed as JSON`,
-            cause,
-          }),
-      ),
-    );
-
-/** A generated command from its spec. */
-export const coreCommand = <Args, Result>(spec: Spec<Args, Result>): ListedCommand => {
-  const encoded = encoderOf(spec.name, spec.result);
-
-  return {
-    name: spec.name,
-    path: spec.path.join(" "),
-    group: spec.path[0],
-    kind: spec.kind,
-    does: spec.does,
-    scope: spec.scope,
-    refusesKeys: spec.refusesKeys,
-    summary: spec.summary,
-    secrets: spec.secrets,
-    paginated: spec.paginated,
-    args: spec.args,
-    result: spec.result,
-    prepare: (wire) =>
-      Effect.map(
-        Schema.decodeEffect(spec.args)(wire, { errors: "all" }),
-        (args): Call =>
-          (connection) =>
-            connection.signedIn(
-              spec.method(connection.platform)(args).pipe(Effect.flatMap(encoded)),
-            ),
-      ),
-  };
-};
+/** A core command at the place in the CLI the generator gives it. */
+export const cliCommand = (command: Command, placement: Placement): ListedCommand => ({
+  ...command,
+  path: placement.path.join(" "),
+  group: placement.path[0],
+  secrets: placement.secrets,
+  paginated: placement.paginated,
+});
 
 /**
- * A media command of the one list, as `@lar-media/contracts` lists it. Its arguments decode from
- * JSON as the media service decodes its request body, and it runs on the media service through the
- * SDK, which checks the answer against the result schema.
+ * A media command of the one list, as `@lar-media/contracts` lists it, which `lar call` runs by
+ * name and the `media` group lists, with the secrets the CLI reads for it.
  */
-export const mediaCommand = (listed: ListedMediaCommand): ListedCommand => {
-  const { command } = listed;
-  const args = Schema.toCodecJson(command.args);
-  const encoded = encoderOf(listed.name, command.result);
-
-  return {
-    name: listed.name,
-    path: `call ${listed.name}`,
-    group: "media",
-    kind: listed.kind,
-    does: listed.does,
-    scope: listed.scope,
-    refusesKeys: listed.refusesKeys,
-    summary: listed.summary,
-    secrets: listed.secrets,
-    paginated: false,
-    args,
-    result: command.result,
-    prepare: (wire) =>
-      Effect.map(
-        Schema.decodeEffect(args)(wire, { errors: "all" }),
-        (decoded): Call =>
-          (connection) =>
-            connection
-              .media((routes) => MediaRoutes.runCommand(routes, listed.name, command, decoded))
-              .pipe(Effect.flatMap(encoded)),
-      ),
-  };
-};
+export const mediaCommand = (listed: ListedMediaCommand): ListedCommand => ({
+  ...mediaTool(listed),
+  path: `call ${listed.name}`,
+  group: "media",
+  secrets: listed.secrets,
+  paginated: false,
+});
 
 const DEFAULT_LIMIT = 100;
 
@@ -496,7 +382,7 @@ export type CatalogEntry = {
   readonly command: string;
   readonly synopsis: string;
   readonly group: ListedGroup;
-  readonly kind: Kind | "shortcut";
+  readonly kind: CommandKind | "shortcut";
   readonly does: Does;
   readonly scope: string;
   /** Whether a session signed in with an API key is refused. */
