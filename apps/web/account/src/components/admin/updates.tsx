@@ -1,27 +1,14 @@
 import { releaseNotice } from "@lar-media/contracts/release";
 import { Switch } from "@lar-media/ui/components/switch";
-import { ArrowUpRightIcon, CircleArrowUpIcon } from "lucide-react";
+import { CircleArrowUpIcon } from "lucide-react";
 import { useId } from "react";
 
-import { CopyField } from "./parts";
+import { CopyField, OutLink } from "./parts";
 import type { UpdatesStatus } from "./types";
 
 /** The newer release the server found, shown only while the check is on and allowed. */
 export const availableOf = (status: UpdatesStatus): string | null =>
   status.server?.available ?? null;
-
-const LINK =
-  "inline-flex items-center gap-1 font-sans text-label/label font-semibold text-text-muted transition-colors hover:text-text";
-
-/** A link out to GitHub, in a new tab. */
-function OutLink({ href, children }: { readonly href: string; readonly children: string }) {
-  return (
-    <a href={href} target="_blank" rel="noopener noreferrer" className={LINK}>
-      {children}
-      <ArrowUpRightIcon className="size-3.5" strokeWidth={1.75} aria-hidden />
-    </a>
-  );
-}
 
 /** A newer Lar release: its notes and upgrade steps, and the pin that moves this install to it. */
 export function UpdateNotice({ status }: { readonly status: UpdatesStatus }) {

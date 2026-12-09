@@ -11,6 +11,7 @@ import { Route as GuestRouteImport } from './routes/guest'
 import { Route as HomeRouteImport } from './routes/home'
 import { Route as InviteRouteImport } from './routes/invite'
 import { Route as ResetRouteImport } from './routes/reset'
+import { Route as YouAgentsRouteImport } from './routes/_you.agents'
 import { Route as YouApiKeysRouteImport } from './routes/_you.api-keys'
 import { Route as YouDevicesRouteImport } from './routes/_you.devices'
 import { Route as YouSettingsRouteImport } from './routes/_you.settings'
@@ -64,6 +65,11 @@ const ResetRoute = ResetRouteImport.update({
   id: '/reset',
   path: '/reset',
   getParentRoute: () => rootRouteImport,
+} as any)
+const YouAgentsRoute = YouAgentsRouteImport.update({
+  id: '/agents',
+  path: '/agents',
+  getParentRoute: () => YouRoute,
 } as any)
 const YouApiKeysRoute = YouApiKeysRouteImport.update({
   id: '/api-keys',
@@ -145,6 +151,7 @@ export interface FileRoutesByFullPath {
   '/home': typeof HomeRoute
   '/invite': typeof InviteRoute
   '/reset': typeof ResetRoute
+  '/agents': typeof YouAgentsRoute
   '/api-keys': typeof YouApiKeysRoute
   '/devices': typeof YouDevicesRoute
   '/settings': typeof YouSettingsRoute
@@ -167,6 +174,7 @@ export interface FileRoutesByTo {
   '/home': typeof HomeRoute
   '/invite': typeof InviteRoute
   '/reset': typeof ResetRoute
+  '/agents': typeof YouAgentsRoute
   '/api-keys': typeof YouApiKeysRoute
   '/devices': typeof YouDevicesRoute
   '/settings': typeof YouSettingsRoute
@@ -192,6 +200,7 @@ export interface FileRoutesById {
   '/home': typeof HomeRoute
   '/invite': typeof InviteRoute
   '/reset': typeof ResetRoute
+  '/_you/agents': typeof YouAgentsRoute
   '/_you/api-keys': typeof YouApiKeysRoute
   '/_you/devices': typeof YouDevicesRoute
   '/_you/settings': typeof YouSettingsRoute
@@ -217,6 +226,7 @@ export interface FileRouteTypes {
     | '/home'
     | '/invite'
     | '/reset'
+    | '/agents'
     | '/api-keys'
     | '/devices'
     | '/settings'
@@ -239,6 +249,7 @@ export interface FileRouteTypes {
     | '/home'
     | '/invite'
     | '/reset'
+    | '/agents'
     | '/api-keys'
     | '/devices'
     | '/settings'
@@ -263,6 +274,7 @@ export interface FileRouteTypes {
     | '/home'
     | '/invite'
     | '/reset'
+    | '/_you/agents'
     | '/_you/api-keys'
     | '/_you/devices'
     | '/_you/settings'
@@ -348,6 +360,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/reset'
       preLoaderRoute: typeof ResetRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/_you/agents': {
+      id: '/_you/agents'
+      path: '/agents'
+      fullPath: '/agents'
+      preLoaderRoute: typeof YouAgentsRouteImport
+      parentRoute: typeof YouRoute
     }
     '/_you/api-keys': {
       id: '/_you/api-keys'
@@ -451,12 +470,14 @@ declare module '@tanstack/react-router' {
 }
 
 interface YouRouteChildren {
+  YouAgentsRoute: typeof YouAgentsRoute
   YouApiKeysRoute: typeof YouApiKeysRoute
   YouDevicesRoute: typeof YouDevicesRoute
   YouSettingsRoute: typeof YouSettingsRoute
 }
 
 const YouRouteChildren: YouRouteChildren = {
+  YouAgentsRoute: YouAgentsRoute,
   YouApiKeysRoute: YouApiKeysRoute,
   YouDevicesRoute: YouDevicesRoute,
   YouSettingsRoute: YouSettingsRoute,

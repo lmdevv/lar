@@ -90,6 +90,13 @@ test("a person adds a device from Devices, and its sign-in link signs that devic
   await page.getByRole("button", { name: "Add a device" }).click();
   await expect(page.getByRole("img", { name: "Sign-in link as a QR code" })).toBeVisible();
 
+  // On a phone the link is cut off at the screen's edge, and its Copy button stays on screen.
+  const copy = page.getByRole("button", { name: "Copy Sign-in link" });
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await copy.scrollIntoViewIfNeeded();
+  await expect(copy).toBeInViewport({ ratio: 1 });
+
   const link = (await page.getByLabel("Sign-in link", { exact: true }).textContent()) ?? "";
   const phone = await browser.newPage();
 
@@ -147,6 +154,84 @@ test("a person makes an API key, sees it listed with its last use but never its 
     await expect(page.getByText(key.split(".")[1] ?? "")).toBeHidden();
 
     await keys.getByRole("button", { name: "Revoke Home Assistant" }).click();
+    await keys.getByRole("button", { name: "Revoke", exact: true }).click();
+    await expect(page.getByText("No API keys.")).toBeVisible();
+  } finally {
+    await script.dispose();
+  }
+});
+
+test("a person connects an agent from API keys, with a key that holds only the scopes they chose", async ({
+  page,
+}) => {
+  if (stack === null) return;
+
+  const person = await createPerson(stack, "noa");
+  const script = openPlatform(stack);
+
+  try {
+    await signedInHome(page, person);
+    await page.goto("/api-keys");
+    await page.getByRole("link", { name: "Connect an agent" }).click();
+    await expect(page.getByRole("heading", { name: "Connect an agent" })).toBeVisible();
+
+    const mcpUrl = `${stack.mediaUrl === "" ? new URL(page.url()).origin : stack.mediaUrl}/mcp`;
+
+    await expect(page.getByLabel("Sign in", { exact: true })).toHaveText(
+      `lar auth login --server ${stack.platformUrl}`,
+    );
+    await expect(page.getByRole("button", { name: "Copy Sign in" })).toBeVisible();
+
+    await page.getByRole("button", { name: "Codex", exact: true }).click();
+    await page.getByRole("button", { name: "Home or tailnet" }).click();
+
+    const form = page.getByRole("region", { name: "Create key" });
+
+    await expect(form.getByRole("textbox", { name: "Name" })).toHaveValue("Codex");
+    await form.getByRole("checkbox", { name: "Browse movies" }).click();
+    await form.getByRole("checkbox", { name: "Play movies" }).click();
+    await form.getByRole("checkbox", { name: "Browse music" }).click();
+    await expect(page.getByLabel("Key", { exact: true })).toHaveText(
+      "export LAR_MCP_KEY=mk_your_key",
+    );
+    await form.getByRole("button", { name: "Create key" }).click();
+
+    const keyLine = page.getByLabel("Key", { exact: true });
+
+    await expect(keyLine).toHaveText(/^export LAR_MCP_KEY=mk_[a-z0-9]+\.[\w-]{43}$/u);
+    await expect(page.getByRole("button", { name: "Copy Key" })).toBeVisible();
+    await expect(page.getByLabel("Add", { exact: true })).toHaveText(
+      `codex mcp add lar --url ${mcpUrl} --bearer-token-env-var LAR_MCP_KEY`,
+    );
+
+    const key = ((await keyLine.textContent()) ?? "").replace("export LAR_MCP_KEY=", "");
+
+    await script.session.signInWithApiKey(key);
+    expect((await script.core.auth.sessions.current()).scopes).toEqual(["music:read"]);
+
+    await page
+      .getByRole("navigation", { name: "Settings" })
+      .getByRole("link", { name: "API keys" })
+      .click();
+
+    const keys = page.getByRole("list", { name: "API keys" });
+
+    await expect(keys).toContainText("Codex");
+    await expect(keys).toContainText("Browse music");
+    await expect(page.getByText(key.split(".")[1] ?? "")).toBeHidden();
+
+    await page
+      .getByRole("navigation", { name: "Settings" })
+      .getByRole("link", { name: "Agents" })
+      .click();
+    await page.getByRole("button", { name: "Codex", exact: true }).click();
+    await page.getByRole("button", { name: "Home or tailnet" }).click();
+    await expect(page.getByLabel("Key", { exact: true })).toHaveText(
+      "export LAR_MCP_KEY=mk_your_key",
+    );
+
+    await page.goto("/api-keys");
+    await keys.getByRole("button", { name: "Revoke Codex" }).click();
     await keys.getByRole("button", { name: "Revoke", exact: true }).click();
     await expect(page.getByText("No API keys.")).toBeVisible();
   } finally {

@@ -77,8 +77,8 @@ commands, and observable proof.
 - [People and access](./people-and-access.md) covers signing in once at `/` for `/movies`, the
   kid user, a library that a member wasn't shared, and a shared device's picker.
 - [Account and admin](./account-and-admin.md) covers the account client: a person's name, devices,
-  and API keys, approving a device from its code, and an admin's users, kid limits, groups,
-  libraries, jobs, devices, guests, server, and backups.
+  and API keys, connecting an agent, approving a device from its code, and an admin's users, kid
+  limits, groups, libraries, jobs, devices, guests, server, and backups.
 - [My List and Continue watching](./my-list.md) covers adding to My List and the Continue
   watching row with its resume point and next episode.
 - [Casting](./casting.md) covers Chromecast from the player and from `/music`'s Play on, a

@@ -3,7 +3,13 @@ import { QrCode } from "@lar-media/ui/components/qr-code";
 import { Skeleton } from "@lar-media/ui/components/skeleton";
 import { copyText } from "@lar-media/ui/lib/secure-context";
 import { cn } from "@lar-media/ui/lib/utils";
-import { CheckIcon, ChevronDownIcon, CopyIcon, TriangleAlertIcon } from "lucide-react";
+import {
+  ArrowUpRightIcon,
+  CheckIcon,
+  ChevronDownIcon,
+  CopyIcon,
+  TriangleAlertIcon,
+} from "lucide-react";
 import { Fragment, useId, useState } from "react";
 import type { ReactNode } from "react";
 import { toast } from "sonner";
@@ -248,20 +254,34 @@ export function SelectField<Value extends string>({
 
 const COPIED_MS = 2000;
 
-/** `value` with a line break allowed after each `/`, `:`, and `=`, which copying leaves out. */
+/**
+ * `value` with a line break allowed after each `/`, `:`, and `=`, which copying leaves out, and
+ * each word that starts with `-`, a command's flag such as `--scope`, kept on one line.
+ */
 const breakable = (value: string): ReactNode =>
-  value.split(/(?<=[/:=])/u).map((part, at) => (
-    <Fragment key={at}>
-      {part}
-      <wbr />
-    </Fragment>
-  ));
+  value.split(/(\s+)/u).map((word, at) =>
+    word.startsWith("-") ? (
+      <span key={at} className="whitespace-nowrap">
+        {word}
+      </span>
+    ) : (
+      <Fragment key={at}>
+        {word.split(/(?<=[/:=])/u).map((part, index) => (
+          <Fragment key={index}>
+            {part}
+            <wbr />
+          </Fragment>
+        ))}
+      </Fragment>
+    ),
+  );
 
 /**
  * A mono value with a Copy button at its end, such as a link shown once. The value is selectable
  * so it can be copied by hand when the clipboard is unavailable. It keeps to one line, cut off at
- * the end, unless it `wraps`, which shows all of it on as many lines as it needs, breaking after a
- * `/`, `:`, or `=` where it can.
+ * the end however narrow the screen, unless it `wraps`, which shows all of it on as many lines as
+ * it needs, breaking at a space or after a `/`, `:`, or `=` where it can, and never inside a
+ * command's flag. The button reads Copy and is named for what it copies, such as `Copy URL`.
  */
 export function CopyField({
   value,
@@ -302,13 +322,15 @@ export function CopyField({
         aria-label={label}
         className={cn(
           "min-w-0 flex-1 font-mono text-label/label text-text select-all",
-          wraps ? "wrap-anywhere" : "truncate",
+          // Without a width of its own, the one-line value would make the field as wide as all of it.
+          wraps ? "wrap-anywhere" : "w-0 truncate",
         )}
       >
         {wraps ? breakable(value) : value}
       </output>
       <button
         type="button"
+        aria-label={`${copied ? "Copied" : "Copy"} ${label}`}
         onClick={() => void copy()}
         className="flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-control bg-accent px-2.5 font-sans text-label/label font-semibold text-on-accent transition-colors hover:bg-accent-pressed"
       >
@@ -320,6 +342,21 @@ export function CopyField({
         {copied ? "Copied" : "Copy"}
       </button>
     </div>
+  );
+}
+
+/** A link out of Lar, such as to a release on GitHub, opening in a new tab. */
+export function OutLink({ href, children }: { readonly href: string; readonly children: string }) {
+  return (
+    <a
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="inline-flex items-center gap-1 font-sans text-label/label font-semibold text-text-muted transition-colors hover:text-text"
+    >
+      {children}
+      <ArrowUpRightIcon className="size-3.5" strokeWidth={1.75} aria-hidden />
+    </a>
   );
 }
 

@@ -1,3 +1,9 @@
+import {
+  RouterContextProvider,
+  createMemoryHistory,
+  createRootRoute,
+  createRouter,
+} from "@tanstack/react-router";
 import { Brand } from "effect";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
@@ -9,6 +15,7 @@ import {
   DevicesView,
   keyFacts,
   keyPrefix,
+  keyRequest,
   lastUsedLabel,
   scopeLabels,
   sessionFacts,
@@ -158,22 +165,26 @@ describe("API key facts", () => {
   });
 });
 
+const router = createRouter({ routeTree: createRootRoute(), history: createMemoryHistory() });
+
 const keysView = (overrides: Partial<Parameters<typeof ApiKeysView>[0]> = {}) => (
-  <ApiKeysView
-    keys={loaded([key()])}
-    grantable={["account", "movies:read", "movies:play"]}
-    now={NOV_6}
-    creating={false}
-    created={null}
-    revoking={null}
-    running={null}
-    onCreating={noop}
-    onCreate={noop}
-    onDone={noop}
-    onAskRevoke={noop}
-    onRevoke={noop}
-    {...overrides}
-  />
+  <RouterContextProvider router={router}>
+    <ApiKeysView
+      keys={loaded([key()])}
+      grantable={["account", "movies:read", "movies:play"]}
+      now={NOV_6}
+      creating={false}
+      created={null}
+      revoking={null}
+      running={null}
+      onCreating={noop}
+      onCreate={noop}
+      onDone={noop}
+      onAskRevoke={noop}
+      onRevoke={noop}
+      {...overrides}
+    />
+  </RouterContextProvider>
 );
 
 describe("ApiKeysView", () => {
@@ -183,6 +194,12 @@ describe("ApiKeysView", () => {
     expect(text).toContain("backup script");
     expect(text).toContain("Revoke");
     expect(text).toContain("Create key");
+  });
+
+  it("links to Connect an agent", () => {
+    expect(renderToStaticMarkup(keysView())).toMatch(
+      /<a [^>]*href="\/agents"[^>]*>.*?Connect an agent<\/a>/u,
+    );
   });
 
   it("says when there are none", () => {
@@ -212,5 +229,34 @@ describe("ApiKeysView", () => {
     expect(textOf(keysView({ revoking: key().keyId }))).toContain(
       "Anything using backup script stops working and is signed out.",
     );
+  });
+});
+
+describe("keyRequest", () => {
+  const fields = {
+    name: "  Codex ",
+    scopes: ["music:read"],
+    expiry: "30",
+    grantable: ["music:read", "music:play", "movies:read"],
+  } as const;
+
+  it("sends the trimmed name, the chosen scopes, and the expiry in days", () => {
+    expect(keyRequest(fields)).toEqual({
+      name: "Codex",
+      scopes: ["music:read"],
+      expiresInDays: 30,
+    });
+    expect(keyRequest({ ...fields, expiry: "never" })).toEqual({
+      name: "Codex",
+      scopes: ["music:read"],
+    });
+  });
+
+  it("drops a scope this session cannot grant, and sends nothing without a name or a scope", () => {
+    expect(keyRequest({ ...fields, scopes: ["music:read", "admin"] })?.scopes).toEqual([
+      "music:read",
+    ]);
+    expect(keyRequest({ ...fields, scopes: ["admin"] })).toBeNull();
+    expect(keyRequest({ ...fields, name: "  " })).toBeNull();
   });
 });

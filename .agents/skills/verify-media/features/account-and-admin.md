@@ -12,6 +12,8 @@ devices, guests, server, and backups. The `lar` CLI's `auth` and `admin` groups 
 - `account-devices` lists the person's signed-in devices and signs one out.
 - `account-add-device` makes a sign-in link to yourself with its QR code, which signs a phone in.
 - `account-api-key` makes a key with chosen scopes, shows it once, and revokes it.
+- `account-connect-agent` gives the setup lines that connect Claude Code, Codex, Executor, or
+  another MCP client, by `lar mcp` or by `/mcp` with a key made on the page.
 - `account-approve-device` signs a device in from the code it shows.
 - `account-sign-in-phone` signs a browser in from the sign-in page with a code a phone approves.
 - `account-invite-switch` asks before an invite signs out someone else signed in on the browser.
@@ -29,10 +31,10 @@ devices, guests, server, and backups. The `lar` CLI's `auth` and `admin` groups 
 ## How to get to it (user POV)
 
 - `/home` after signing in at `/`, and its `Settings` link. The `Settings` navigation then lists
-  `Settings`, `Devices`, `API keys`, and `Approve a device` under `You`, and for an owner or admin
+  `Settings`, `Devices`, `API keys`, `Agents`, and `Approve a device` under `You`, and for an owner or admin
   `Users`, `Groups`, `Libraries`, `Jobs`, `Devices`, `Guests`, `Server`, and `Backups` under
   `Admin`.
-- Paths: `/settings`, `/devices`, `/api-keys`, `/device`, `/admin`, `/admin/groups`,
+- Paths: `/settings`, `/devices`, `/api-keys`, `/agents`, `/device`, `/admin`, `/admin/groups`,
   `/admin/libraries`, `/admin/jobs`, `/admin/devices`, `/admin/guests`, `/admin/server`, and
   `/admin/backups`.
 - Terminal: `lar auth sessions list`, `lar auth api-keys list`, `lar auth login`,
@@ -68,6 +70,18 @@ Preconditions:
   `$S cli --as probe -- music albums list` exits 4 with `This session lacks the music:read scope`.
   Click `Done`, then `--role button --name "Revoke verify probe"` and the note's `--role button
   --name Revoke --exact`: the page reads `No API keys.`, and the probe's next command exits 3.
+- **Connect an agent.** Open `/agents`, or click `Connect an agent` on `/api-keys`. The group
+  `Agent` holds `Claude Code`, `Codex`, `Executor`, and `Other`, and `Runs on` holds `This
+  computer` and `Home or tailnet` (Executor has only `/mcp`, so no `Runs on`). Each line of the
+  list `Setup` is a status named by its label: read one with `$S browser text --page owner --role
+  status --name Add` (or `Sign in`, `Key`, `URL`, `Header`). On `Home or tailnet` the region
+  `Create key` makes the key, and the lines hold it in place of `mk_your_key` until `Done` or a
+  reload. Run a line only against a throwaway agent home, as `env CLAUDE_CONFIG_DIR=<temp> bash -c
+  "$line"` or `env CODEX_HOME=<temp> bash -c "$line"`: in zsh a prefix assignment on `eval` does
+  not reach the child, and the line then edits the real `~/.claude.json`. A key with only `Browse
+  music` gives no `movies_` tools and only the read `music_` tools. For a screenshot, read every
+  line first, then hide the secret in the page, and open `/agents` again before the next key: a
+  secret hidden in the DOM corrupts the lines React renders next.
 - **Approve a device.** Start a sign-in that waits for its code: `$S cli --as codeprobe -- auth
   login --server http://localhost:<port>/convex`, in the background with its output in a file. Its
   first line is `{"event":"device_code","userCode":"XXXX-XXXX",…}`. On Sam's page open `/device`,
