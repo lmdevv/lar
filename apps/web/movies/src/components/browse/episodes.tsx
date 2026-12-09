@@ -2,9 +2,11 @@ import type { EpisodeFacts, Progress, Season, SeasonEpisode, TitleDetail } from 
 import { useRender } from "@base-ui/react/use-render";
 import { allOfSeason, openingSeason, seasonPageArgs } from "@lar-media/contracts/opening-season";
 import { usePlatform } from "@lar-media/sdk/react";
+import { Button } from "@lar-media/ui/components/button";
 import { EpisodeRow } from "@lar-media/ui/components/media-card";
 import { ProgressBar } from "@lar-media/ui/components/progress-bar";
 import { useAllPages } from "@lar-media/ui/lib/pages";
+import type { Paged } from "@lar-media/ui/lib/pages";
 import { cn } from "@lar-media/ui/lib/utils";
 import { Link } from "@tanstack/react-router";
 import { ChevronDownIcon } from "lucide-react";
@@ -54,12 +56,34 @@ const episodeCredits = (episode: EpisodeFacts): string | undefined => {
   return lines.length === 0 ? undefined : lines.join(" · ");
 };
 
+/** Loads a season again after it failed, or the pages after the rows it loaded; null otherwise. */
+export const retryOf = (episodes: Paged<unknown, unknown>): (() => void) | null => {
+  if (episodes.status === "failed") return episodes.retry;
+
+  return episodes.status === "ready" && episodes.next.kind === "failed"
+    ? episodes.next.retry
+    : null;
+};
+
+/** Says the season's episodes, or some of them, didn't load, and offers to try again. */
+function EpisodesFailed({ retry }: { readonly retry: () => void }) {
+  return (
+    <div role="alert" className="flex items-center gap-4 text-label/label text-text-muted">
+      Episodes didn't load
+      <Button variant="secondary" onClick={retry}>
+        Try again
+      </Button>
+    </div>
+  );
+}
+
 /**
  * The episodes section of a show's page: the season picker, then the season's episodes, each drawn
  * by `children`. The page that holds it reads the season it shows, so a member's page and a
  * guest's each read it their own way.
  *
  * @param rows - The season's episodes, or null while they load.
+ * @param retry - Loads the season's episodes again after they, or the pages after `rows`, failed.
  * @param summary - What sits across from the picker, such as `3 of 8 watched`.
  * @param children - Draws one episode's row, as an {@link EpisodeItem}.
  */
@@ -69,6 +93,7 @@ export function Episodes<Row extends EpisodeFacts>({
   onSeason,
   phone,
   rows,
+  retry,
   summary,
   children,
 }: {
@@ -77,6 +102,7 @@ export function Episodes<Row extends EpisodeFacts>({
   readonly onSeason: (seasonNumber: number) => void;
   readonly phone: boolean;
   readonly rows: ReadonlyArray<Row> | null;
+  readonly retry: (() => void) | null;
   readonly summary?: string | undefined;
   readonly children: (episode: Row) => ReactNode;
 }) {
@@ -107,6 +133,11 @@ export function Episodes<Row extends EpisodeFacts>({
             <li key={episode.id}>{children(episode)}</li>
           ))}
         </ol>
+        {retry === null ? null : (
+          <div className="px-5 pt-4">
+            <EpisodesFailed retry={retry} />
+          </div>
+        )}
       </section>
     );
   }
@@ -131,6 +162,7 @@ export function Episodes<Row extends EpisodeFacts>({
               ))
             : rows.map((episode) => <li key={episode.id}>{children(episode)}</li>)}
         </ol>
+        {retry === null ? null : <EpisodesFailed retry={retry} />}
       </div>
     </section>
   );
@@ -183,6 +215,7 @@ export function MemberEpisodes({
       onSeason={setSeasonNumber}
       phone={phone}
       rows={episodes.status === "loading" ? null : list}
+      retry={retryOf(episodes)}
       summary={ofSeason && list.length > 0 ? `${watched} of ${list.length} watched` : undefined}
     >
       {(episode) => (

@@ -9,7 +9,7 @@ import { useAllPages } from "@lar-media/ui/lib/pages";
 import { LogOutIcon } from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
 
-import { EpisodeItem, Episodes } from "@/components/browse/episodes";
+import { EpisodeItem, Episodes, retryOf } from "@/components/browse/episodes";
 import { KeyHint } from "@/components/browse/key-hint";
 import { TrailerButton, VersionSelect } from "@/components/browse/title-extras";
 import { TitleView } from "@/components/browse/title-view";
@@ -238,6 +238,7 @@ function SharedEpisodes({
       onSeason={setSeasonNumber}
       phone={phone}
       rows={episodes.status === "loading" ? null : list}
+      retry={retryOf(episodes)}
     >
       {(episode) => (
         <EpisodeItem
