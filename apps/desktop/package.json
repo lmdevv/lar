@@ -9,12 +9,15 @@
     "dev": "node scripts/dev.ts",
     "package": "node scripts/package.ts",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run --root ../.. --project other apps/desktop"
+    "test": "vitest run --root ../.. --project other apps/desktop",
+    "test:e2e": "playwright test"
   },
   "devDependencies": {
     "@lar-media/config": "workspace:*",
+    "@lar-media/contracts": "workspace:*",
     "@lar-media/mobile-core": "workspace:*",
     "@lar-media/ui": "workspace:*",
+    "@playwright/test": "1.64.0",
     "@tailwindcss/vite": "^4.3.3",
     "@types/node": "catalog:",
     "@types/react": "catalog:",

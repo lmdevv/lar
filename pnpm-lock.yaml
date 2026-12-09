@@ -235,12 +235,18 @@ importers:
       '@lar-media/config':
         specifier: workspace:*
         version: link:../../packages/config
+      '@lar-media/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
       '@lar-media/mobile-core':
         specifier: workspace:*
         version: link:../../packages/mobile-core
       '@lar-media/ui':
         specifier: workspace:*
         version: link:../../packages/ui
+      '@playwright/test':
+        specifier: 1.64.0
+        version: 1.64.0
       '@tailwindcss/vite':
         specifier: ^4.3.3
         version: 4.3.3(vite@8.3.4(@types/node@26.6.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.2)(yaml@2.9.1))

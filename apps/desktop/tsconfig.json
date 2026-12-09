@@ -9,5 +9,5 @@
       "@lar-media/ui/*": ["../../packages/ui/src/*"]
     }
   },
-  "include": ["src", "scripts", "vite.config.ts"]
+  "include": ["src", "scripts", "e2e", "vite.config.ts", "playwright.config.ts"]
 }
