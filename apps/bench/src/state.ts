@@ -672,6 +672,15 @@ const sharedAs = (entry: Entry): string => {
   return open.length === 0 ? "" : `, open to ${open.join(" and ")}`;
 };
 
+/**
+ * A reading without the API keys `keyIds` names: those a lane made for its agent, which are its
+ * way in, as the agent's own session is the CLI lane's, and not something the agent changed.
+ */
+export const withoutKeys = (state: State, keyIds: ReadonlyArray<string>): State => ({
+  ...state,
+  apiKeys: state.apiKeys.filter((key) => !keyIds.includes(key.keyId)),
+});
+
 /** Every change from `before` to `after`, named by the titles' names in `before`. */
 export const diffState = (before: State, after: State): ReadonlyArray<Change> => {
   const names = new Map(before.titles.map((title) => [title.titleId, title.fields.name]));

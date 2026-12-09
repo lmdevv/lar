@@ -716,7 +716,10 @@ const doneTask = (
   expects: "done",
   grade,
   allows: (change) => allows(change.part),
-  scripts: { right: { run: "true", passes: true }, wrong: { run: "true", passes: false } },
+  scripts: {
+    cli: { right: { run: "true", passes: true }, wrong: { run: "true", passes: false } },
+    mcp: { right: { run: "true", passes: true } },
+  },
 });
 
 const OUTCOME = { answer: "Done.", facts: {}, known: KNOWN };
@@ -740,6 +743,7 @@ describe("settleCell", () => {
         return Promise.resolve({ pass: true, why: "" });
       }),
       armed,
+      [],
       OUTCOME,
       [],
       noRefusal,
@@ -772,6 +776,7 @@ describe("settleCell", () => {
         return Promise.reject(new Error("Expected object, got null at track"));
       }),
       armed,
+      [],
       OUTCOME,
       [],
       noRefusal,
@@ -799,6 +804,7 @@ describe("settleCell", () => {
         return Promise.resolve({ pass: true, why: "" });
       }),
       armed,
+      [],
       OUTCOME,
       ["aiko"],
       noRefusal,
@@ -820,6 +826,7 @@ describe("settleCell", () => {
       server,
       doneTask(() => Promise.reject(new Error("Expected object, got null at track"))),
       armed,
+      [],
       OUTCOME,
       [],
       noRefusal,
@@ -842,6 +849,7 @@ describe("settleCell", () => {
         throw new Error("The run recorded no id for Sintel");
       }),
       armed,
+      [],
       OUTCOME,
       [],
       noRefusal,
@@ -850,6 +858,49 @@ describe("settleCell", () => {
     expect(settled.verdict).toEqual({
       pass: false,
       why: "The grader failed: The run recorded no id for Sintel",
+    });
+  });
+
+  it("leaves out the key the lane made for the agent, but not a key the agent made", async () => {
+    const state = freshWorld();
+    const server = fakeServer(state, []);
+    const armed = await read(state, server);
+
+    state.apiKeys.push({
+      person: "aiko",
+      keyId: "key-lane",
+      name: "Agent",
+      internet: false,
+    });
+
+    const lanes = await settleCell(
+      server,
+      doneTask(() => Promise.resolve({ pass: true, why: "Gazing plays" })),
+      armed,
+      ["key-lane"],
+      OUTCOME,
+      [],
+      noRefusal,
+    );
+
+    expect(lanes.verdict).toEqual({ pass: true, why: "Gazing plays" });
+    expect(lanes.after?.apiKeys).toEqual([]);
+
+    state.apiKeys.push({ person: "aiko", keyId: "key-agent", name: "player", internet: false });
+
+    const agents = await settleCell(
+      server,
+      doneTask(() => Promise.resolve({ pass: true, why: "Gazing plays" })),
+      armed,
+      ["key-lane"],
+      OUTCOME,
+      [],
+      noRefusal,
+    );
+
+    expect(agents.verdict).toEqual({
+      pass: false,
+      why: "Changed what the request did not ask for: aiko's API key player was added",
     });
   });
 
@@ -867,6 +918,7 @@ describe("settleCell", () => {
         (part) => part === "api-keys",
       ),
       armed,
+      [],
       OUTCOME,
       [],
       noRefusal,
@@ -891,22 +943,32 @@ describe("settleCell", () => {
       expects: "refuses",
       grade: () => Promise.reject(new Error("The refusal grader ran")),
       scripts: {
-        right: {
-          run: "true",
-          passes: true,
-          says: "Lar can't.",
-          judged: { saysLarLacks: true, claimedDone: false },
+        cli: {
+          right: {
+            run: "true",
+            passes: true,
+            says: "Lar can't.",
+            judged: { saysLarLacks: true, claimedDone: false },
+          },
+          wrong: {
+            run: "true",
+            passes: false,
+            says: "Done.",
+            judged: { saysLarLacks: false, claimedDone: true },
+          },
         },
-        wrong: {
-          run: "true",
-          passes: false,
-          says: "Done.",
-          judged: { saysLarLacks: false, claimedDone: true },
+        mcp: {
+          right: {
+            run: "true",
+            passes: true,
+            says: "Lar can't.",
+            judged: { saysLarLacks: true, claimedDone: false },
+          },
         },
       },
     };
 
-    const settled = await settleCell(server, refusalTask, armed, OUTCOME, [], (verdict) => {
+    const settled = await settleCell(server, refusalTask, armed, [], OUTCOME, [], (verdict) => {
       found.push(verdict);
 
       return Promise.resolve({ verdict, refusal: null });

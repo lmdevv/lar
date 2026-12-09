@@ -10,6 +10,12 @@ interface Ended {
   readonly why: string;
 }
 
+/** The lane a cell ran in, and how long it took. */
+interface RanIn {
+  readonly lane: CellResult["lane"];
+  readonly wallMs: number;
+}
+
 const cell = (
   agent: string,
   task: string,
@@ -17,12 +23,13 @@ const cell = (
   refusal: CellResult["refusal"] = null,
   callProblems: ReadonlyArray<string> = [],
   ended: Ended | null = null,
+  ranIn: RanIn | null = null,
 ): CellResult => ({
   agent,
   harness: "claude",
   model: `model-of-${agent}`,
   effort: "high",
-  lane: "cli",
+  lane: ranIn?.lane ?? "cli",
   task,
   area: refusal === null ? "playlists" : "unsupported",
   expects: refusal === null ? "done" : "refuses",
@@ -35,7 +42,7 @@ const cell = (
     refusal === null ? "<script>alert(1)</script>" : "Done! I couldn't find any, so I made some.",
   tokens: pass === null ? null : { input: 12_000, cachedInput: 9000, output: 1500 },
   costUsd: pass === null ? null : 0.25,
-  wallMs: pass === null ? null : 65_000,
+  wallMs: ranIn?.wallMs ?? (pass === null ? null : 65_000),
   exit: 0,
   timedOut: false,
   steps: pass === null ? null : 4,
@@ -211,6 +218,52 @@ describe("renderReport", () => {
 
   it("lists failed and skipped cells, not passed ones, and the one disagreement", () => {
     expect(html.match(/<details>/gu)).toHaveLength(4);
+  });
+});
+
+/** A done task's cell in `lane`, which took `wallMs`. */
+const inLane = (
+  agent: string,
+  task: string,
+  pass: boolean,
+  lane: CellResult["lane"],
+  wallMs: number,
+): CellResult => cell(agent, task, pass, null, [], null, { lane, wallMs });
+
+/** The report's comparison of the lanes, or "" when it has none. */
+const compared = (cells: ReadonlyArray<CellResult>): string => {
+  const html = renderReport(makeRun(null, null, cells));
+  const start = html.indexOf("<h2>Lanes compared</h2>");
+
+  return start === -1 ? "" : html.slice(start, html.indexOf("<h2>Lane: cli</h2>"));
+};
+
+describe("the lanes compared", () => {
+  it("sets each agent's lanes side by side over the tasks both ran, then their difference", () => {
+    const section = compared([
+      inLane("opus", "playlist-create", true, "cli", 65_000),
+      inLane("opus", "playlist-create", false, "mcp", 40_000),
+      inLane("opus", "playlist-edit", true, "cli", 65_000),
+    ]);
+
+    expect(section).toMatch(
+      /opus<\/th><td>cli<\/td>\s*<td class="num strong">1 \/ 1<\/td><td class="num strong">-<\/td>/u,
+    );
+    expect(section).toMatch(/<td>mcp<\/td>\s*<td class="num strong">0 \/ 1<\/td>/u);
+    expect(section).toMatch(/<td>mcp \u2212 cli<\/td>\s*<td class="num">\u22121<\/td>/u);
+    expect(section).toContain("\u221225 s");
+  });
+
+  it("leaves out an agent that ran no task in every lane, and is left out with one lane", () => {
+    const section = compared([
+      inLane("opus", "playlist-create", true, "cli", 65_000),
+      inLane("opus", "playlist-create", true, "mcp", 65_000),
+      inLane("sonnet", "playlist-create", true, "cli", 65_000),
+    ]);
+
+    expect(section).toContain("opus</th>");
+    expect(section).not.toContain("sonnet</th>");
+    expect(compared([cell("opus", "playlist-create", true)])).toBe("");
   });
 });
 

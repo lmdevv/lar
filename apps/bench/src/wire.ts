@@ -1,12 +1,12 @@
 /**
  * The JSON the benchmark reads and writes outside its own memory: what `lar` prints, the stack's
- * health answer, the CLI's saved sign-in, the lane's call log, the judge's answer, and the run
- * file.
+ * health answer, the CLI's saved sign-in, the lane's call log, the lane keys' records, the judge's
+ * answer, and the run file.
  */
 import { Option, Schema } from "effect";
 
 import type { Call, CallLog, JudgeVerdict } from "./model.ts";
-import { RunFile } from "./model.ts";
+import { PEOPLE, RunFile } from "./model.ts";
 
 /** Decodes JSON text with `schema`, throwing the schema's message when it does not fit. */
 export const decodeJson = <A>(schema: Schema.Decoder<A>, text: string): A =>
@@ -27,6 +27,26 @@ const CurrentSession = Schema.Struct({ sessionId: Schema.String });
 
 /** The session id `lar auth sessions current` prints. */
 export const readSessionId = (text: string): string => decodeJson(CurrentSession, text).sessionId;
+
+/** The scopes of the session `lar auth sessions current` prints. */
+export const SessionScopes = Schema.Struct({ scopes: Schema.Array(Schema.String) });
+
+/** The key `lar auth api-keys create` prints: its id and, this once, the key itself. */
+export const MadeKey = Schema.Struct({ keyId: Schema.String, key: Schema.String });
+
+/** A lane key's record in a run's folder: the stack it is on, whose it is, and its id. */
+const LaneKeyRecord = Schema.Struct({
+  stack: Schema.String,
+  person: Schema.Literals(PEOPLE),
+  keyId: Schema.String,
+});
+
+/** Reads a lane key's record. */
+export const readLaneKey = (text: string): typeof LaneKeyRecord.Type =>
+  decodeJson(LaneKeyRecord, text);
+
+/** Writes a lane key's record. */
+export const writeLaneKey = (key: typeof LaneKeyRecord.Type): string => `${JSON.stringify(key)}\n`;
 
 const LoggedCall = Schema.Struct({ argv: Schema.Array(Schema.String), exit: Schema.Finite });
 

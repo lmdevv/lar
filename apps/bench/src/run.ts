@@ -9,7 +9,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 
-import { makeCell, removeCell, removeLeftRuns, runFolderName } from "./cell.ts";
+import { leftRunFolders, makeCell, removeCell, removeLeftRuns, runFolderName } from "./cell.ts";
 import { describeCredential, findCredential } from "./credentials.ts";
 import type { Credential, SignedHarness } from "./credentials.ts";
 import { HARNESSES, LIMITS, stopAgents } from "./harnesses.ts";
@@ -17,7 +17,9 @@ import { jailProblem } from "./jail.ts";
 import { inOrder } from "./in-order.ts";
 import { claudeJudge, judgedPass, scriptedJudge } from "./judge.ts";
 import type { Judge } from "./judge.ts";
-import { LANES } from "./lanes.ts";
+import { endSignIn, recordKey, removeRunFolder, revokeLeftKeys } from "./keys.ts";
+import { LANES, revokeLeftKey } from "./lanes.ts";
+import { LANE_IDS } from "./model.ts";
 import type {
   Access,
   AgentRun,
@@ -55,7 +57,7 @@ writes run.json and report.html. See apps/bench/README.md.
   --agents a,b          The agents to run. Default: gpt-6.2-sol, opus, sonnet; with --dry, one
                         scripted agent per script family.
   --tasks a,b           The tasks to run. Default: all.
-  --lanes cli           The lanes to run. Default: all.
+  --lanes a,b           The lanes to run: cli, mcp. Default: both.
   --max-runs N          Run at most N cells.
   --timeout-minutes N   Stop an agent after N minutes. Default: 10.
   --no-judge            Grade answers to requests Lar cannot do by phrase instead of asking the
@@ -136,7 +138,7 @@ const agents = list(flags.agents);
 
 const planned = (() => {
   try {
-    return planCells(TASKS, ["cli"], {
+    return planCells(TASKS, LANE_IDS, {
       agents: agents.length > 0 ? agents : flags.dry ? dryAgents(TASKS) : REAL_AGENTS,
       lanes: lanesOf(flags.lanes),
       tasks: list(flags.tasks),
@@ -191,8 +193,25 @@ const credentialOf = (harness: SignedHarness): Credential => {
 
 const server = await openStack(flags.stack ?? defaultStackState());
 
+// The folders of runs that are gone, listed once: a run that ends after this keeps its folder.
+const leftRuns = leftRunFolders(SCRATCH);
+
+// A run killed before it revoked its lane keys leaves their records in its folder: they go first.
+const swept = await revokeLeftKeys(leftRuns, server.url, async (key) => revokeLeftKey(server, key));
+
+for (const key of swept.revoked) {
+  process.stderr.write(
+    `bench: revoked ${key.person}'s API key ${key.keyId}, which a run that is gone left\n`,
+  );
+}
+
+if (swept.failed !== null) {
+  process.stderr.write(`bench: no cell ran: ${swept.failed}\n`);
+  process.exit(2);
+}
+
 // A run killed before it could remove its folder, its sign-in copies included, leaves it here.
-const cleared = removeLeftRuns(SCRATCH);
+const cleared = removeLeftRuns(leftRuns);
 
 for (const folder of cleared.removed) {
   process.stderr.write(`bench: removed ${folder}, which a run that is gone left\n`);
@@ -256,6 +275,23 @@ const runFile = (finishedAt: Date): RunFile => ({
 /** Set once the run's own end has tried to delete its folder, so the exit does not try again. */
 let ended = false;
 
+/**
+ * Removes the run's folder, its sign-in copies first. While it records lane keys still live, it
+ * keeps those records for the next run's start to revoke, and says which they are. It answers what
+ * it left on disk, or null.
+ */
+const removeRun = (): string | null => {
+  const removed = removeRunFolder(runDir, runSecrets);
+
+  for (const key of removed.liveKeys) {
+    process.stderr.write(
+      `bench: ${key.person}'s API key ${key.keyId} is still live; the next run's start revokes it\n`,
+    );
+  }
+
+  return removed.left;
+};
+
 // However the run ends, it kills its jails and deletes its folder, any sign-in copy first. A
 // folder it cannot delete stops the run with a reason in the run file and a failing exit. Each
 // cell's folder also goes as the cell ends (`runCell`).
@@ -264,7 +300,7 @@ process.on("exit", () => {
 
   if (ended) return;
 
-  const left = removeCell(runDir, runSecrets);
+  const left = removeRun();
 
   if (left === null) return;
 
@@ -293,12 +329,18 @@ abandon("SIGHUP", 129);
 
 const programs = join(runDir, "programs");
 
-const network = await openNetwork(join(runDir, "net"), Number(new URL(server.url).port));
+const stackPort = Number(new URL(server.url).port);
+
+/** The jails' networks, by how much of the stack they reach: the lanes' cells get theirs. */
+const networks = {
+  all: await openNetwork(join(runDir, "net"), stackPort),
+  mcp: await openNetwork(join(runDir, "net-mcp"), stackPort, { reach: "mcp" }),
+} as const;
 
 // Every agent, the scripted ones too, runs only in the jail: a host that cannot start it runs no
 // cell at all.
 const jailed =
-  cells.length === 0 ? null : await jailProblem(join(runDir, "probe"), network, LIMITS);
+  cells.length === 0 ? null : await jailProblem(join(runDir, "probe"), networks.all, LIMITS);
 
 if (jailed !== null) {
   process.stderr.write(`bench: no cell ran, since the jail cannot start here: ${jailed}\n`);
@@ -540,15 +582,37 @@ const agentCell = async (
     return fault(`The lane could not start: ${messageOf(cause)}`);
   }
 
-  try {
+  // The lane's keys are recorded outside the cell until they are revoked, so a run killed before
+  // then leaves them for the next run's start to revoke.
+  const unrecorded = await Promise.all(
+    access.laneKeys.map(async (keyId) =>
+      recordKey(runDir, { stack: server.url, person: cell.task.as, keyId }),
+    ),
+  ).then(
+    () => null,
+    (cause: unknown) => messageOf(cause),
+  );
+
+  if (unrecorded !== null) {
+    const released = await endSignIn(runDir, access, cell.task.as);
+
+    return fault(
+      [`The lane's keys could not be recorded: ${unrecorded}`, released]
+        .filter((why) => why !== null)
+        .join("; "),
+    );
+  }
+
+  const runAndGrade = async (): Promise<CellEnd> => {
     let run: AgentRun;
 
     try {
       run = await HARNESSES[cell.agent.harness].run({
         agent: cell.agent,
         task: cell.task,
+        lane: cell.lane,
         cell: dirs,
-        network,
+        network: networks[LANES[cell.lane].reach],
         access,
         credential: cell.agent.harness === "script" ? null : credentialOf(cell.agent.harness),
         programs,
@@ -560,7 +624,7 @@ const agentCell = async (
       return fault(`The agent could not start: ${messageOf(cause)}`);
     }
 
-    const log = await access.calls();
+    const log = await access.calls(run);
     const ran = { transcript, wallMs: run.wallMs, exit: run.exit };
 
     if (run.notRun !== null) {
@@ -577,7 +641,9 @@ const agentCell = async (
       exit: run.exit,
       timedOut: run.timedOut,
       steps: run.steps,
-      reportedCalls: log.calls.map((call) => ({ argv: [...call.argv], exit: call.exit })),
+      reportedCalls: log.calls.map((call) =>
+        "argv" in call ? { argv: [...call.argv], exit: call.exit } : { ...call },
+      ),
       reportedCallProblems: [...log.problems],
       transcript,
       facts,
@@ -610,6 +676,7 @@ const agentCell = async (
             server,
             cell.task,
             armed,
+            access.laneKeys,
             { answer: run.answer, facts, known },
             renewed.signedOut,
             async (serverVerdict) => gradeRefusal(cell, serverVerdict, run.answer),
@@ -643,13 +710,21 @@ const agentCell = async (
         };
 
     return { result, stop: null, after: graded.after };
-  } finally {
-    await access.release().catch((cause: unknown) => {
-      process.stderr.write(
-        `bench: ${name} could not end the agent's sign-in: ${messageOf(cause)}\n`,
-      );
-    });
-  }
+  };
+
+  const end = await runAndGrade().catch((cause: unknown) =>
+    fault(`The harness failed: ${messageOf(cause)}`),
+  );
+
+  // A sign-in the lane could not end, such as a key it could not revoke, stops the run.
+  const released = await endSignIn(runDir, access, cell.task.as);
+
+  return released === null
+    ? end
+    : {
+        ...end,
+        stop: [end.stop, `${name}: ${released}`].filter((stop) => stop !== null).join(" "),
+      };
 };
 
 /**
@@ -717,7 +792,9 @@ await inOrder(cells, async (cell, index) => {
 
   // The dry mode checks the graders: each script that ran passes or fails as its task says.
   const script =
-    flags.dry && result.status !== "not-run" ? cell.task.scripts[cell.agent.model] : undefined;
+    flags.dry && result.status !== "not-run"
+      ? cell.task.scripts[cell.lane][cell.agent.model]
+      : undefined;
 
   if (script !== undefined && result.pass !== script.passes) {
     const miss = `${cell.agent.id} on ${cell.task.id}: ${result.why}`;
@@ -728,11 +805,11 @@ await inOrder(cells, async (cell, index) => {
   }
 });
 
-await network.close();
+await Promise.all(Object.values(networks).map(async (network) => network.close()));
 
 ended = true;
 
-const left = removeCell(runDir, runSecrets);
+const left = removeRun();
 
 if (left !== null) stops.push(`Stopped with a folder left: ${left}.`);
 

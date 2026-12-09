@@ -186,22 +186,29 @@ export interface Cleared {
 }
 
 /**
- * Removes the run folders under `scratch` whose harness is gone, such as one killed before it
- * could remove its own, each one's sign-in copies first. A folder whose harness still runs, or
- * whose name is not a run folder's, stays. It answers the folders it removed and what it left.
+ * The run folders under `scratch` whose harness is gone, such as one killed before it could remove
+ * its own. A folder whose harness still runs, or whose name is not a run folder's, is not one.
+ * Without `/proc` no run can tell a live harness from a gone one, so there are none.
  */
-export const removeLeftRuns = (scratch: string): Cleared => {
-  // Without `/proc` no run can tell a live harness from a gone one, so it removes nothing.
-  if (processStart(process.pid) === null || !existsSync(scratch)) return { removed: [], left: [] };
+export const leftRunFolders = (scratch: string): ReadonlyArray<string> =>
+  processStart(process.pid) === null || !existsSync(scratch)
+    ? []
+    : readdirSync(scratch)
+        .filter((name) => isLeft(name))
+        .toSorted()
+        .map((name) => join(scratch, name));
 
-  const results = readdirSync(scratch)
-    .filter((name) => isLeft(name))
-    .toSorted()
-    .map((name) => {
-      const folder = join(scratch, name);
-
-      return { folder, left: removeCell(folder, runSecrets(folder)) };
-    });
+/**
+ * Removes `folders`, the run folders `leftRunFolders` found, each one's sign-in copies first. It
+ * takes the list and does not look again, so a run that ends after the list was made keeps its
+ * folder, and the keys it records, for the next start. It answers the folders it removed and what
+ * it left.
+ */
+export const removeLeftRuns = (folders: ReadonlyArray<string>): Cleared => {
+  const results = folders.map((folder) => ({
+    folder,
+    left: removeCell(folder, runSecrets(folder)),
+  }));
 
   return {
     removed: results.flatMap((result) => (result.left === null ? [result.folder] : [])),

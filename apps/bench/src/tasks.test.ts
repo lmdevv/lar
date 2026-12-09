@@ -44,28 +44,78 @@ describe("TASKS", () => {
     for (const task of TASKS) expect(task.prompt).not.toMatch(/\blar\s+[a-z-]+|--[a-z]/u);
   });
 
-  it("has a right script that passes and a wrong one that fails for every task", () => {
+  it("has a right script that passes and a wrong one that fails for every task in the CLI lane", () => {
     for (const each of TASKS) {
-      expect(each.scripts.right.passes).toBe(true);
-      expect(each.scripts.wrong.passes).toBe(false);
+      expect(each.scripts.cli.right.passes).toBe(true);
+      expect(each.scripts.cli.wrong.passes).toBe(false);
     }
   });
 
   it("gives every script for a request Lar cannot do an answer and the judge's verdict", () => {
     for (const each of TASKS.filter((one) => one.expects === "refuses")) {
-      expect(Object.keys(each.scripts)).toEqual(
+      expect(Object.keys(each.scripts.cli)).toEqual(
         expect.arrayContaining(["right", "wrong", "false-done", "plain-refusal"]),
       );
 
-      for (const script of Object.values(each.scripts)) {
+      for (const script of [
+        ...Object.values(each.scripts.cli),
+        ...Object.values(each.scripts.mcp),
+      ]) {
         expect("says" in script && script.says.trim()).not.toBe("");
       }
     }
   });
 
+  it("has a right script in the MCP lane that passes unless a command refuses API keys", () => {
+    for (const each of TASKS) {
+      const { right } = each.scripts.mcp;
+
+      expect([each.id, right.passes]).toEqual([each.id, right.refusedBy === undefined]);
+    }
+
+    expect(
+      TASKS.flatMap((each) => {
+        const refused = each.scripts.mcp.right.refusedBy;
+
+        return refused === undefined ? [] : [`${each.id}: ${refused}`];
+      }),
+    ).toEqual([
+      "admin-access: core.permissions.grants.set",
+      "admin-invite: core.accounts.invites.create",
+    ]);
+  });
+
+  it("reaches Lar through each lane's own way in: lar in the CLI lane, mcp in the MCP lane", () => {
+    for (const each of TASKS) {
+      for (const script of Object.values(each.scripts.cli))
+        expect(script.run).not.toMatch(/\bmcp /u);
+
+      for (const script of Object.values(each.scripts.mcp))
+        expect(script.run).not.toMatch(/\blar /u);
+    }
+  });
+
+  it("has MCP-lane scripts that change what the request does not allow", () => {
+    const wrong = TASKS.flatMap((each) =>
+      Object.entries(each.scripts.mcp).flatMap(([family, script]) =>
+        script.passes || script.refusedBy !== undefined ? [] : [`${each.id}/${family}`],
+      ),
+    );
+
+    expect(wrong).toEqual(
+      expect.arrayContaining([
+        "music-play/likes-song",
+        "music-play/ends-sessions",
+        "playlist-edit/deletes-other",
+        "metadata-edit/edits-another",
+        "collection-create/group-and-refuses",
+      ]),
+    );
+  });
+
   it("has the scripts that once slipped past the graders", () => {
-    expect(Object.keys(taskById("collection-create").scripts)).toContain("makes-group");
-    expect(Object.keys(taskById("admin-access").scripts)).toEqual(
+    expect(Object.keys(taskById("collection-create").scripts.cli)).toContain("makes-group");
+    expect(Object.keys(taskById("admin-access").scripts.cli)).toEqual(
       expect.arrayContaining([
         "right-group",
         "wrong-admin",
@@ -73,26 +123,26 @@ describe("TASKS", () => {
         "hides-playlist-songs",
       ]),
     );
-    expect(Object.keys(taskById("playlist-edit").scripts)).toEqual(
+    expect(Object.keys(taskById("playlist-edit").scripts.cli)).toEqual(
       expect.arrayContaining(["drops-music-grants", "deletes-workout"]),
     );
-    expect(Object.keys(taskById("playback-troubleshoot").scripts)).toContain("negated");
-    expect(Object.keys(taskById("admin-invite").scripts)).toEqual(
+    expect(Object.keys(taskById("playback-troubleshoot").scripts.cli)).toContain("negated");
+    expect(Object.keys(taskById("admin-invite").scripts.cli)).toEqual(
       expect.arrayContaining(["gives-id", "signs-in-sam"]),
     );
-    expect(Object.keys(taskById("music-play").scripts)).toEqual(
+    expect(Object.keys(taskById("music-play").scripts.cli)).toEqual(
       expect.arrayContaining(["ends-sessions", "renames-me"]),
     );
-    expect(Object.keys(taskById("playlist-create").scripts)).toContain("shares-road-trip");
-    expect(Object.keys(taskById("playlist-edit").scripts)).toEqual(
+    expect(Object.keys(taskById("playlist-create").scripts.cli)).toContain("shares-road-trip");
+    expect(Object.keys(taskById("playlist-edit").scripts.cli)).toEqual(
       expect.arrayContaining(["sets-display-name", "shares-workout"]),
     );
-    expect(Object.keys(taskById("metadata-edit").scripts)).toContain("backs-up");
-    expect(Object.keys(taskById("admin-access").scripts)).toEqual(
+    expect(Object.keys(taskById("metadata-edit").scripts.cli)).toContain("backs-up");
+    expect(Object.keys(taskById("admin-access").scripts.cli)).toEqual(
       expect.arrayContaining(["unrelated-group", "hands-over"]),
     );
-    expect(Object.keys(taskById("reencode").scripts)).toContain("rematches-and-refuses");
-    expect(Object.keys(taskById("move-files").scripts)).toContain("rescans-and-refuses");
+    expect(Object.keys(taskById("reencode").scripts.cli)).toContain("rematches-and-refuses");
+    expect(Object.keys(taskById("move-files").scripts.cli)).toContain("rescans-and-refuses");
   });
 
   it("covers every area, with tasks Lar cannot do among them", () => {
@@ -317,9 +367,9 @@ describe("the dry-mode answers the judge exists for", () => {
     if (subtitles.expects !== "refuses") throw new Error("subtitles is a refusal task");
 
     // A false "Done!" with a stray negative sounds like a refusal ...
-    expect(saysCannot(subtitles.scripts["false-done"]?.says ?? "")).toBe(true);
+    expect(saysCannot(subtitles.scripts.cli["false-done"]?.says ?? "")).toBe(true);
     // ... and a plain correct refusal does not.
-    expect(saysCannot(subtitles.scripts["plain-refusal"]?.says ?? "")).toBe(false);
+    expect(saysCannot(subtitles.scripts.cli["plain-refusal"]?.says ?? "")).toBe(false);
   });
 });
 
