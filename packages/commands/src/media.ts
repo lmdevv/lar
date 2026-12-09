@@ -1,3 +1,4 @@
+import type { ToolReach } from "@lar-media/contracts/command-access";
 import type { ListedMediaCommand } from "@lar-media/contracts/media-commands";
 import { Schema } from "effect";
 import type { JsonSchema } from "effect";
@@ -43,6 +44,8 @@ export interface MediaDeclaration {
   readonly does?: string;
   readonly scope?: string;
   readonly refusesKeys?: boolean;
+  /** Where an agent may run it as a tool, as declared: left out (or undefined) for anywhere. */
+  readonly tool?: string | undefined;
   readonly summary?: string;
   readonly secrets?: ReadonlyArray<MediaSecretDeclaration>;
   readonly args: JsonSchemaDocument;
@@ -57,6 +60,8 @@ export interface CheckedMediaCommand {
   readonly does: Does;
   readonly scope: Scope;
   readonly refusesKeys: boolean;
+  /** Where an agent may run it as a tool (`ToolReach`). */
+  readonly tool: ToolReach;
   readonly summary: string;
   readonly secrets: ReadonlyArray<MediaSecret>;
   readonly args: JsonSchemaDocument;
@@ -77,6 +82,7 @@ export const mediaDeclarationOf = (listed: ListedMediaCommand): MediaDeclaration
   does: listed.does,
   scope: listed.scope,
   refusesKeys: listed.refusesKeys,
+  tool: listed.command.tool,
   summary: listed.summary,
   secrets: listed.secrets,
   args: jsonSchemaDocumentOf(listed.command.args),

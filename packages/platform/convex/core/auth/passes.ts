@@ -23,14 +23,24 @@ const SWEEP_BATCH = 1000;
 
 /**
  * The pass a sign-in carried, checked against its key, for the first mutation of its provider to
- * spend: the nonce, when it expires, the provider it was signed for, and its address's digest.
+ * spend: the nonce, when it expires, the provider it was signed for, its address's digest, and the
+ * door the server saw the sign-in come in at.
  */
 export const spentPass = v.object({
   nonce: v.string(),
   expiresAt: v.number(),
   provider: v.string(),
   addressDigest: v.string(),
+  door: v.union(v.literal("household"), v.literal("guest")),
 });
+
+/**
+ * The providers that sign in at the guest door, the public guest address (ADR 0007): a guest
+ * opening a link, and an API key at `/mcp`, which `apiKeys.ts` lets in only with the key's switch
+ * and the admin's setting on. The server refuses every other provider there before it signs a
+ * pass; the core refuses them again.
+ */
+const GUEST_DOOR_PROVIDERS: ReadonlySet<SignInProvider> = new Set(["guest", "apiKey"]);
 
 /** A checked pass, as `spentPass` holds it. */
 export type CheckedPass = Infer<typeof spentPass>;
@@ -38,7 +48,8 @@ export type CheckedPass = Infer<typeof spentPass>;
 /**
  * Checks the pass the server's boundary signed for this sign-in (ADR 0007). Answers the provider's
  * own params, without the pass, and the pass for its first mutation to spend. Every refusal reads
- * the same: `forbidden`.
+ * the same: `forbidden`, a pass for the guest door with a provider that never signs in there
+ * included.
  */
 const checkPass = async (
   provider: SignInProvider,
@@ -50,7 +61,9 @@ const checkPass = async (
     await passKeys()
   ).verify(pass === undefined ? null : convexToJson(pass), provider, convexToJson(own), Date.now());
 
-  return checked.ok ? { own, pass: { ...checked.value, provider } } : fail("forbidden", REFUSED);
+  return checked.ok && (checked.value.door === "household" || GUEST_DOOR_PROVIDERS.has(provider))
+    ? { own, pass: { ...checked.value, provider } }
+    : fail("forbidden", REFUSED);
 };
 
 /**
@@ -77,7 +90,12 @@ export const spendPass = async (
 
   if (seen !== null) return fail("forbidden", REFUSED);
 
-  await ctx.db.insert("signInPasses", pass);
+  await ctx.db.insert("signInPasses", {
+    nonce: pass.nonce,
+    expiresAt: pass.expiresAt,
+    provider: pass.provider,
+    addressDigest: pass.addressDigest,
+  });
 };
 
 /**

@@ -11,6 +11,7 @@ const entry = (command: CheckedCommand): string =>
     `does: ${JSON.stringify(command.does)},`,
     `scope: ${JSON.stringify(command.scope)},`,
     `refusesKeys: ${String(command.refusesKeys)},`,
+    `tool: ${JSON.stringify(command.tool)},`,
     `summary: ${JSON.stringify(command.summary)},`,
     `args: ${fieldsSchema(command.args)},`,
     `result: ${wireSchema(command.result)},`,

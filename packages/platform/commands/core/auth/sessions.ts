@@ -39,6 +39,7 @@ const currentResult = v.object({
     ),
   ),
   device: v.union(v.null(), v.object({ deviceId: v.id("devices"), joinSequence: v.number() })),
+  internet: v.boolean(),
 });
 
 const endArgs = v.object({ sessionId: v.id("authSessions") });

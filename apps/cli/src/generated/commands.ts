@@ -105,6 +105,11 @@ export const generatedCommands = [
     secrets: [],
     paginated: false,
   }),
+  cliCommand(coreCommands["core.auth.apiKeys.setInternet"], {
+    path: ["auth", "api-keys", "set-internet"],
+    secrets: [],
+    paginated: false,
+  }),
   cliCommand(coreCommands["core.auth.deviceCodes.approve"], {
     path: ["auth", "device-codes", "approve"],
     secrets: [],
@@ -437,6 +442,16 @@ export const generatedCommands = [
   }),
   cliCommand(coreCommands["core.restrictions.set"], {
     path: ["admin", "restrictions", "set"],
+    secrets: [],
+    paginated: false,
+  }),
+  cliCommand(coreCommands["core.server.agents.configure"], {
+    path: ["admin", "agents", "configure"],
+    secrets: [],
+    paginated: false,
+  }),
+  cliCommand(coreCommands["core.server.agents.status"], {
+    path: ["auth", "agents", "status"],
     secrets: [],
     paginated: false,
   }),

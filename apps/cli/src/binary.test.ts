@@ -94,6 +94,7 @@ const SESSION = {
   kind: "password",
   scopes: ["account"],
   device: null,
+  internet: false,
 };
 
 describe("the lar binary", () => {

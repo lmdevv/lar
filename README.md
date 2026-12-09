@@ -286,7 +286,8 @@ core's admin key (`--env-file`, or `LAR_CORE_URL` and `LAR_CORE_ADMIN_KEY`). In 
 ### Agents over MCP
 
 `lar mcp` serves every command as an MCP tool on stdin and stdout, for an agent that starts it as
-a local MCP server ([ADR 0030](docs/decisions/0030-agents-reach-every-command-over-mcp.md)). A
+a local MCP server ([ADR 0030](docs/decisions/0030-agents-reach-every-command-over-mcp.md)),
+except the two that open the server to the internet, which are never tools. A
 tool is a command with its dots as underscores, such as `music_playlists_create`; it takes the
 arguments `lar commands` describes and answers what `lar call` prints. It runs as your
 `lar auth login`, or as `LAR_CORE_API_KEY`, which signs in once for as long as it runs, and lists
@@ -318,7 +319,8 @@ their own config file, so set it only on a machine you trust with it.
 
 #### Over HTTP: `/mcp`
 
-The media service serves the same tools at `/mcp` on the household's address, over MCP's
+The media service serves the same tools at `/mcp` on the household's address (at the guest
+address, a restore and the three imports are not tools), over MCP's
 Streamable HTTP (`POST` and `DELETE`; it offers no `GET` stream), for an agent on another machine
 or one that only speaks HTTP, such as Executor.
 It takes only an API key, sent as the bearer token, and runs as that key. Make one with just the
@@ -351,17 +353,44 @@ those tools unless the server's tools are approved up front, with
 in `~/.codex/config.toml`; the key's scopes still bound what they can do.
 
 Executor: adding a remote MCP server by its URL refuses one that needs a key, and `/mcp` needs one.
-What connects is an Executor app that sends `Authorization: Bearer <key>` to the same URL. Only an
-Executor that runs where it reaches the household's address can use it, a local or self-hosted
-one: Executor Cloud cannot.
+What connects is an Executor app that sends `Authorization: Bearer <key>` to the same URL. At the
+household's address only an Executor that reaches it can use it, a local or self-hosted one;
+Executor Cloud reaches the public address instead, as "From the internet" below says.
 
-`/mcp` is not on the public address yet: the guest address (`LAR_GUEST_URL`) and Tailscale Funnel
-answer 404 there, so an agent away from home reaches it over the tailnet. A browser page may call
-it only from the household's own address (`LAR_BASE_URL`). The server signs each key in to the core
-once, on its first request, and keeps that session for about an hour after the key's last request,
-for at most 32 keys; each key keeps its 16 most recently used MCP sessions. A client whose session
-ended gets 404 and opens a new one, as MCP clients do. A tool call that has not answered after 10
-minutes ends with a failed result whose code is `timeout`.
+A browser page may call `/mcp` only from the household's own address (`LAR_BASE_URL`). The server
+signs each key in to the core once, on its first request, and keeps that session for about an hour
+after the key's last request, for at most 32 keys and 8 per person; each key keeps its 16 most
+recently used MCP sessions. A client whose session ended gets 404 and opens a new one, as MCP
+clients do. A tool call that has not answered after 10 minutes ends with a failed result whose code
+is `timeout`.
+
+#### From the internet
+
+`/mcp` is off on the public address until an admin turns it on, and then works only with keys
+switched to it; until then the guest address and Tailscale Funnel answer 404 there, and an agent
+away from home reaches `/mcp` over the tailnet. To let a hosted agent in:
+
+1. Give the server a guest address (`LAR_GUEST_URL`) and publish it, as through Tailscale Funnel
+   ([docs/homelab.md](docs/homelab.md)). Behind Funnel or another proxy, add the proxy to
+   `LAR_TRUSTED_PROXIES` so each client gets its own sign-in budget; otherwise all of them share
+   one.
+2. An admin turns on **Allow agents from the internet** under Admin, Guests, or runs
+   `lar admin agents configure --internet`. The page shows the MCP address.
+3. Switch the agent's key to the internet: **From the internet** on the key form, on API keys or
+   Connect an agent, which makes the key and then switches it, or on the key's row on API keys, or
+   `lar auth api-keys set-internet <key-id> --internet`. No agent can do either step through its
+   MCP tools; they take a person.
+
+The agent connects to `<guest address>/mcp`, such as `https://lar.example.ts.net/mcp`, with the
+header `Authorization: Bearer <key>`, as the commands above do at home; Connect an agent shows it
+as the Internet URL for Executor and Other once the key it made is switched. Executor Cloud
+connects through the Executor app above, sending that header to that URL.
+
+Such a key can do everything its scopes allow from anywhere, apart from restoring a backup and
+importing, which are tools only at home, so give it only the scopes the agent needs. Turning the
+setting or the key's switch off stops it on its next request, while the key keeps working at home.
+Turning the setting off switches every key off: turned on again, each key works from the internet
+only once its owner switches it on again. [docs/security.md](docs/security.md) has the limits.
 
 ## iOS app
 

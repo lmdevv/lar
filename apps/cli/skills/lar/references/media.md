@@ -6,12 +6,13 @@ The media service runs these itself, beside the core. Each takes its arguments a
 
 ## `media.backups.restore`
 
-Restore the database from a backup; every session signs in again.
+Restore the database from a backup; every session signs in again and agents from the internet go off.
 
 - CLI: `lar call media.backups.restore`
 - Kind: action
 - Does: deletes
 - Scope: admin
+- Agent tool: only at the household's address
 - Arguments: `{ backupId: string }`
 - Result: `{ ok: true }`
 
@@ -56,6 +57,7 @@ Connect to a Jellyfin or Plex server to import from.
 - Kind: action
 - Does: adds
 - Scope: admin
+- Agent tool: only at the household's address
 - Arguments: `{ source: "jellyfin" | "plex"; url: string; credentials: { kind: "token"; token: string } | { kind: "password"; username: string; password: string }; pathMappings?: Array<{ from: string; to: string }> }`
 - Secret: `credentials` from `LAR_ARG_CREDENTIALS` or stdin, as JSON, never a flag
 - Result: `{ status: "connected"; connectionId: string; source: "jellyfin" | "plex"; serverName: string; version: string; users: Array<{ sourceUserId: string; name: string; email: string | null; isAdmin: boolean; suggestion: { kind: "user"; userId: string; matchedBy: "name" } | { kind: "invite" }; history: "full" | "plays" }>; libraries: Array<{ sourceLibraryId: string; name: string; kind: "movies" | "shows" | "mixed" | "other"; folders: Array<{ sourcePath: string; localPath: string | null }> }>; pathMappings: Array<{ from: string; to: string; inferred: boolean }>; expiresAt: number } | { status: "failed"; reason: "unreachable" | "auth_failed" | "not_admin" | "version_unsupported" | "unexpected_response"; message: string }`
@@ -68,6 +70,7 @@ Preview what an import would bring in and keep it as the plan imports.start runs
 - Kind: action
 - Does: adds
 - Scope: admin
+- Agent tool: only at the household's address
 - Arguments: `{ connectionId: string; users?: Array<{ sourceUserId: string; userId: string | null }> }`
 - Result: `{ status: "ready"; connectionId: string; source: "jellyfin" | "plex"; serverName: string; createdAt: number; summary: { usersMapped: number; usersUnmapped: number; librariesToAdd: number; librariesExisting: number; itemsByPath: number; itemsByProviderId: number; itemsAwaitingScan: number; itemsUnmatched: number; watched: number; inProgress: number; playCounts: number; favorites: number; collections: number; overrides: number; conflicts: number }; users: Array<{ sourceUserId: string; name: string; userId: string | null; action: "import" | "skip" | "invite" }>; libraries: Array<{ sourceLibraryId: string; name: string; kind: "movies" | "shows" | "mixed"; roots: Array<string>; existingLibraryId: string | null; unmappedFolders: Array<string>; access: { kind: "everyone" } | { kind: "users"; sourceUserIds: Array<string> } }>; unmatchedSamples: Array<{ name: string; path: string | null; reason: "path_unmapped" | "not_in_catalog" | "no_path" }> } | { status: "failed"; reason: "unreachable" | "auth_failed" | "not_admin" | "version_unsupported" | "unexpected_response"; message: string }`
 
@@ -79,6 +82,7 @@ Import libraries, watch history, favorites, collections, and metadata overrides.
 - Kind: action
 - Does: edits
 - Scope: admin
+- Agent tool: only at the household's address
 - Arguments: `{ connectionId: string; users?: Array<{ sourceUserId: string; userId: string | null }> }`
 - Result: `{ status: "queued"; importId: string; jobId: string; created: boolean } | { status: "failed"; reason: "unreachable" | "auth_failed" | "not_admin" | "version_unsupported" | "unexpected_response"; message: string }`
 

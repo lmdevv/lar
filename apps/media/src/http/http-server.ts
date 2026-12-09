@@ -122,24 +122,32 @@ const headsOfLeftClients = HttpRouter.middleware(
 /**
  * `routes` served over the `HttpServer` in context, the way the service serves every request:
  * Effect's INFO request logger off and the DEBUG `accessLog` in its place, and a `HEAD` whose
- * client left never holding up a shutdown.
+ * client left never holding up a shutdown. `first` is built before `routes`, so a global
+ * middleware it adds runs ahead of every one `routes` adds, which the router runs in the order
+ * they were added; `routes` build in no fixed order among themselves.
  */
-export const serve = <E, R>(routes: Layer.Layer<never, E, R>) =>
-  HttpRouter.serve(Layer.mergeAll(routes, headsOfLeftClients), {
+export const serve = <E, R, E2 = never, R2 = never>(
+  routes: Layer.Layer<never, E, R>,
+  first: Layer.Layer<never, E2, R2> = Layer.empty,
+) =>
+  HttpRouter.serve(Layer.mergeAll(routes, headsOfLeftClients).pipe(Layer.provide(first)), {
     disableLogger: true,
     middleware: accessLog,
   }).pipe(Layer.provide(tokenSafeTracing));
 
 /**
  * Serves the common routes plus `commandRoutes` (route groups of registry `media` commands, which
- * need Convex) on `HOST`:`PORT`.
+ * need Convex) on `HOST`:`PORT`, with `first`'s middleware ahead of every other (`serve`).
  */
-export const layer = <E, R>(commandRoutes: Layer.Layer<never, E, R>) =>
+export const layer = <E, R, E2 = never, R2 = never>(
+  commandRoutes: Layer.Layer<never, E, R>,
+  first: Layer.Layer<never, E2, R2> = Layer.empty,
+) =>
   Layer.unwrap(
     Effect.gen(function* () {
       const config = yield* MediaConfig.Service;
 
-      return serve(Layer.mergeAll(routesLayer, commandRoutes)).pipe(
+      return serve(Layer.mergeAll(routesLayer, commandRoutes), first).pipe(
         Layer.provide(
           NodeHttpServer.layer(createServer, {
             port: config.port,

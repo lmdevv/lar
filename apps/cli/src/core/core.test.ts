@@ -174,6 +174,7 @@ describe("lar's groups", () => {
             does: Schema.String,
             scope: Schema.String,
             refusesKeys: Schema.Boolean,
+            tool: Schema.Literals(["anywhere", "household", "never"]),
             secrets: Schema.optionalKey(Schema.Array(Schema.Json)),
             args: Schema.Json,
           }),
@@ -192,12 +193,14 @@ describe("lar's groups", () => {
       does: "reads",
       scope: "admin",
       refusesKeys: false,
+      tool: "anywhere",
       secrets: [],
       args: { type: "object", properties: { level: {}, grep: {} } },
     });
     expect(media.find((entry) => entry.name === "media.backups.restore")).toMatchObject({
       does: "deletes",
       scope: "admin",
+      tool: "household",
     });
     expect(media.find((entry) => entry.name === "media.libraries.folders")).toMatchObject({
       scope: "admin",
@@ -211,7 +214,25 @@ describe("lar's groups", () => {
     expect(listed.find((entry) => entry.name === "core.accounts.users.create")).toMatchObject({
       kind: "action",
       refusesKeys: true,
+      tool: "anywhere",
     });
+    expect(
+      listed
+        .filter((entry) => entry.tool === "never" && entry.kind !== "shortcut")
+        .map((entry) => entry.name),
+    ).toEqual(["core.auth.apiKeys.setInternet", "core.server.agents.configure"]);
+  });
+
+  it("says in a command's help where an agent may run it as a tool", async () => {
+    const [configure, restore] = await Promise.all([
+      lar(["admin", "agents", "configure", "--help"]),
+      lar(["call", "media.backups.restore", "--help"]),
+    ]);
+
+    expect(configure.stdout).toContain("API keys refused, never an agent tool)");
+    expect(restore.stdout).toContain(
+      "(action, deletes, scope admin, an agent tool only at the household's address), on the media service.",
+    );
   });
 
   it("says in a command's help what it does beside its scope", async () => {

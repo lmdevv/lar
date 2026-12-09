@@ -228,7 +228,7 @@ export function BackupsView({
                       </div>
                     }
                   >
-                    {`Everything since ${formatTime(backup.takenAt)} is replaced, and everyone signs in again while the server restarts.`}
+                    {`Everything since ${formatTime(backup.takenAt)} is replaced, everyone signs in again while the server restarts, and agents from the internet go off.`}
                   </Notice>
                 ) : null}
               </ItemRow>

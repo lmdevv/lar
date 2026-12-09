@@ -49,11 +49,14 @@ let
       null
     else
       builtins.match "(https?)://([A-Za-z0-9.-]+)(:[0-9]+)?/?" cfg.guestUrl;
+  # A host as the media service reads one to tell its doors apart (doorHostOf in packages/contracts):
+  # lowercase, without DNS's root dot.
+  doorHost = host: lib.toLower (lib.removeSuffix "." host);
   # The host Caddy serves guest links alone on (ADR 0007). A guest address on the household's own
-  # host is no door of its own: that host stays the household's, as the media service decides.
-  guestHost = lib.toLower (builtins.elemAt guestUrlParts 1);
+  # host would be no door of its own, so evaluation refuses one, as the media service does.
+  guestHost = doorHost (builtins.elemAt guestUrlParts 1);
   publicHostParts = builtins.match "[A-Za-z]+://([^/:]+).*" publicUrl;
-  publicHost = if publicHostParts == null then "" else lib.toLower (lib.head publicHostParts);
+  publicHost = if publicHostParts == null then "" else doorHost (lib.head publicHostParts);
   guestDoorHost = lib.optionalString (guestUrlParts != null && guestHost != publicHost) guestHost;
   coreConvexUrl = "http://127.0.0.1:${toString ports.coreConvex}";
   coreDataDir = "${cfg.dataDir}/core";
@@ -1013,6 +1016,14 @@ in
         message = ''
           services.lar: guestUrl must be an http or https origin with no path, such as
           https://nas.tailnet.ts.net; got ${toString cfg.guestUrl}
+        '';
+      }
+      {
+        assertion = guestUrlParts == null || guestHost != publicHost;
+        message = ''
+          services.lar: guestUrl names the household's host (${publicHost}), which publicUrl
+          already serves; give guestUrl a host of its own, such as https://nas.tailnet.ts.net, or
+          leave it unset; got ${toString cfg.guestUrl}
         '';
       }
       {

@@ -18,7 +18,9 @@ already runs any command by name with its own argument and result schemas.
 ## Decision
 
 - **One tool per command.** Every command of the one command list, the core's and the media
-  service's, is one MCP tool named as the command with its dots as underscores:
+  service's, is one MCP tool, except the two that open the server to the internet, which are never
+  tools, and four that are tools only at the household's door ("Opening to the internet takes a
+  person" below). A tool is named as the command with its dots as underscores:
   `music.playlists.create` is `music_playlists_create`. The full catalog is served; there is no
   search-and-describe step in front of it. The CLI's hand-written commands, such as
   `lar auth login`, are not tools. A command that takes a password or token is a tool: the CLI
@@ -44,16 +46,16 @@ already runs any command by name with its own argument and result schemas.
   text block, with no output schema. A failed command is a result with `isError` carrying the
   `{"error":{"code","message"}}` that `lar call` prints, so the agent can correct itself.
 - **Off the internet by default.** `/mcp` answers on the home network and the tailnet. On the
-  public address it answers only for a key whose "usable from the internet" switch is on, which is
-  off when a key is made. Until that switch is built, the public address (the guest door: the guest
-  address or Tailscale Funnel) answers 404 for `/mcp`.
+  public address (the guest door: the guest address or Tailscale Funnel) it answers only while an
+  admin lets agents in from the internet, and then only for a key whose own switch is on. Both
+  start off; "Agents from the internet" below says how they hold.
 
 ## Two phases
 
 - **Phase A, agent access.** Outside agents reach the whole server: the CLI and the skill, `lar
   mcp`, `/mcp`, and code mode through Executor over MCP, with the SDK published as a preview.
-  `lar mcp`, the table, and `/mcp` on the household's address are built; the internet switch and
-  the published SDK follow.
+  `lar mcp`, the table, `/mcp` on the household's address, and agents from the internet are built;
+  the published SDK follows.
 - **Phase B, Larry.** Lar's own assistant reuses the same tools as the person who talks to it. The
   owner settled these, and none is built yet:
   - one service, separated by identity: the core creates a grant per person, with the scopes the
@@ -65,6 +67,44 @@ already runs any command by name with its own argument and result schemas.
   - kids and guests are off by default;
   - Larry asks before a delete and nothing else, and a person may turn that off when the admin
     allows it; every action it takes shows in the chat.
+
+## Agents from the internet
+
+Added 2026-12-09 (ADS-505), from the owner's agent-access decisions (D4 and D4a).
+
+- **Two switches, both on.** The admin setting, `core.server.agents.configure` (admin only, refuses
+  keys), lives beside the guest-links setting and needs a guest address; clearing the address turns
+  it off. Each API key has its own switch, which only the key's owner may turn on, while the setting
+  is on (`apiKeys.setInternet`, refuses keys); `apiKeys.create` always makes a key that is off.
+  Turning the setting off ends every key's switch, as it ends guest links (the setting's epoch, which
+  each switch records): turned on again, it starts with every key off.
+- **Opening to the internet takes a person.** A command declares where an agent may run it as a
+  tool (`tool`): anywhere, at the household's door only, or never. The setting and a key's switch
+  are never tools, for `lar mcp` and `/mcp` alike, so an agent cannot open the server through its
+  tools; they stay `lar` commands and account-page switches. A restore and the three import
+  commands are tools only at the household's door: a key used from the internet does not see them.
+- **The door is in the pass.** The media service signs each sign-in pass for the door the request
+  came in by, from the request's host as Caddy sets it, never from anything the caller sends. The
+  core redeems a key with a guest-door pass only when the key's switch and the setting are on, and
+  refuses it as it refuses a made-up key otherwise: same answer, a try spent, no session, no last
+  use. `core.auth.sessions.current` answers whether the key may be used from the internet now, and
+  the media service asks it on every request at the guest door, so either switch turned off ends
+  public use on the next request while the household's door carries on.
+- **The media service's own view is only for the 404.** It watches the setting and answers `/mcp`
+  at the guest door with the same 404 as any unserved path while it is off, to every method and body,
+  ahead of its other middleware; Caddy passes on only `POST` and `DELETE` there, and only to the path
+  written `/mcp` exactly, before any decoding. At the guest door the route answers every other
+  spelling its router reads as `/mcp`, such as `/%6Dcp`, as a path it has no route for. The core's
+  checks above decide every key.
+- **Entries by door.** A key's open entry is kept per door, so an entry opened from the household's
+  door never answers the guest door.
+- **Limits.** One sign-in budget per client address (an IPv6 /64) at each door, spent by sign-ins
+  and by refused keys at `/mcp`, and at the guest door also by a working key whose person is past
+  their budget or already holds 8 entries. Every per-address budget is kept per door, so nothing
+  done at the guest door spends the household's. At the guest door, one person's keys share 120
+  requests at once, then 2 a second, and 8 at a time. On both doors, 8 entries per person and 32 in
+  all. `docs/security.md` says how the client address is found for each way of publishing the guest
+  door.
 
 ## Consequences
 

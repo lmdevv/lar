@@ -2,9 +2,10 @@
  * The live entries of `/mcp`, one per API key, kept by the key's digest and never by its text.
  * Each entry owns what its opening acquired, in a scope of its own: the key's core session and its
  * MCP server. An entry lives while requests use it and for `idle` after the last one, then closes.
- * Holding at most `capacity` opened entries, a newly opened one closes the least recently used:
- * only an opening that succeeded counts, so a key that is refused never closes another's entry. A
- * failed opening is not kept, so the next request with that key opens it again.
+ * Holding at most `capacity` opened entries, and at most `group.capacity` of one group's, a newly
+ * opened one closes the least recently used of its own group past that, then the least recently
+ * used of all: only an opening that succeeded counts, so a key that is refused never closes
+ * another's entry. A failed opening is not kept, so the next request with that key opens it again.
  *
  * Closing an entry ends its core session, which waits on the core, so it runs on a fiber of its own
  * that no request and no newly opened entry waits for. When the scope that made the entries
@@ -56,11 +57,15 @@ export interface KeyEntries<A, E> {
   readonly drop: (digest: string, entry: A) => Effect.Effect<void>;
   /** How many entries are open now, not counting openings still running. */
   readonly size: Effect.Effect<number>;
+  /** How many of `group`'s entries are open now, not counting openings still running. */
+  readonly groupSize: (group: string) => Effect.Effect<number>;
 }
 
 /** How many entries to keep and how long an unused one lives. */
-export interface Options {
+export interface Options<A> {
   readonly capacity: number;
+  /** At most `capacity` opened entries of one group, as `of` names an entry's group. */
+  readonly group?: { readonly capacity: number; readonly of: (entry: A) => string } | undefined;
   readonly idle: Duration.Duration;
   /**
    * How long the scope that made the entries waits, as it closes, for their closes to finish. A
@@ -70,7 +75,9 @@ export interface Options {
 }
 
 /** Live entries that close with the scope `make` runs in. */
-export const make = <A, E>(options: Options): Effect.Effect<KeyEntries<A, E>, never, Scope.Scope> =>
+export const make = <A, E>(
+  options: Options<A>,
+): Effect.Effect<KeyEntries<A, E>, never, Scope.Scope> =>
   Effect.gen(function* () {
     const base = yield* Effect.context();
     const own = yield* Effect.scope;
@@ -124,18 +131,36 @@ export const make = <A, E>(options: Options): Effect.Effect<KeyEntries<A, E>, ne
       });
 
     /** The entries whose opening succeeded, least recently used first. */
-    const openedSlots = () => [...slots].filter(([, slot]) => slot.value !== undefined);
+    const openedSlots = () =>
+      [...slots].flatMap(([digest, slot]) =>
+        slot.value === undefined ? [] : [{ digest, slot, value: slot.value }],
+      );
 
-    /** Closes the least recently used opened entries other than `keep` while there are too many. */
-    const evictBeyondCapacity = (keep: string): Effect.Effect<void> =>
+    /**
+     * Closes the least recently used opened entries other than `kept`, `value`'s, while its group
+     * holds too many, then while all do.
+     */
+    const evictBeyondCapacity = (kept: string, value: A): Effect.Effect<void> =>
       Effect.suspend(() => {
-        const opened = openedSlots();
+        const others = openedSlots().filter(({ digest }) => digest !== kept);
+        const { group } = options;
+
+        const ownGroup =
+          group === undefined
+            ? []
+            : others.filter((each) => group.of(each.value) === group.of(value));
+
+        const pastGroup = ownGroup.slice(
+          0,
+          Math.max(0, ownGroup.length + 1 - (group?.capacity ?? Infinity)),
+        );
+
+        const rest = others.filter((each) => !pastGroup.includes(each));
+        const pastAll = rest.slice(0, Math.max(0, rest.length + 1 - options.capacity));
 
         return Effect.forEach(
-          opened
-            .filter(([digest]) => digest !== keep)
-            .slice(0, Math.max(0, opened.length - options.capacity)),
-          ([digest, slot]) => dropSlot(digest, slot),
+          [...pastGroup, ...pastAll],
+          ({ digest, slot }) => dropSlot(digest, slot),
           { discard: true },
         );
       });
@@ -152,7 +177,7 @@ export const make = <A, E>(options: Options): Effect.Effect<KeyEntries<A, E>, ne
             if (Exit.isSuccess(exit)) {
               slot.value = exit.value;
               // Only once the key worked, so a refused key cannot close a working one's entry.
-              yield* evictBeyondCapacity(digest);
+              yield* evictBeyondCapacity(digest, exit.value);
             } else {
               yield* dropSlot(digest, slot);
             }
@@ -238,5 +263,13 @@ export const make = <A, E>(options: Options): Effect.Effect<KeyEntries<A, E>, ne
       use,
       drop,
       size: Effect.sync(() => openedSlots().length),
+      groupSize: (group) =>
+        Effect.sync(() => {
+          const grouping = options.group;
+
+          return grouping === undefined
+            ? 0
+            : openedSlots().filter(({ value }) => grouping.of(value) === group).length;
+        }),
     };
   });

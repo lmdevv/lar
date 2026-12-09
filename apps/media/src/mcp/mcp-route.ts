@@ -1,20 +1,31 @@
 /**
  * `/mcp` (ADR 0030): the commands an API key may run, as MCP tools over Streamable HTTP, for an
- * agent that reaches the household's address with the key as its bearer token. It answers `POST`
- * and `DELETE`; `GET` is 405, as it offers no stream of its own. Every request that reaches the
- * media service passes these checks in order, and the first that fails answers (on the guest
- * address and through Funnel, Caddy answers 404 before any of them):
+ * agent with the key as its bearer token. It answers `POST` and `DELETE`; `GET` is 405, as it
+ * offers no stream of its own. It serves the household's address, and the guest address (and
+ * Tailscale Funnel) only while an admin lets agents in from the internet, and there only to keys
+ * switched to it. Every request passes these checks in order, and the first that fails answers:
  *
- * 1. At the guest door, 404: `/mcp` is the household's alone.
+ * 1. At the guest door, the answer to a path that does not exist, unless agents from the internet
+ *    are on (`InternetAgents`) and the request line writes the path as `/mcp` exactly. The route
+ *    decides on every spelling the router reads as `/mcp` (`/%6Dcp`, `/MCP`, `/mcp/`, `//mcp`,
+ *    `/mcp;x`), and `shutDoor`, which the server runs ahead of every other middleware, answers the
+ *    one spelling while the setting is off, before CORS or the body cap. Caddy passes on to `/mcp`
+ *    only the guest door's `POST` and `DELETE` at that spelling and answers each 404 of it as its
+ *    own bare 404, so the door looks shut.
  * 2. With a browser's `Origin` other than the household address's (`LAR_BASE_URL`), 403.
  * 3. Without a bearer token in an API key's shape, `mk_<row id>.<secret>` in lowercase as the core
  *    issues it, 401.
- * 4. The key's entry, kept by the key's SHA-256, is opened when it is not live: the key is
- *    redeemed into a core session, which answers 429 while the client's address has failed too
- *    many redemptions, 401 when the core refuses the key, and 503 when the core does not answer.
- * 5. The core is asked whether the entry's session still holds. When it ended, the entry is
- *    dropped and opened once more, so a revoked or expired key answers 401, never a stale list.
- * 6. The key's own MCP server answers the request; a tool call that runs past `CALL_TIMEOUT`
+ * 4. The key's entry at this door, kept by the door and the key's SHA-256, is opened when it is not
+ *    live: the key is redeemed into a core session with a pass naming the door, which answers 429
+ *    while the client's address has failed too many sign-ins (`SignInBudget`), 401 when the core
+ *    refuses the key, and 503 when the core does not answer. At the guest door the core refuses a
+ *    key unless its owner switched it to the internet and the admin's setting is on.
+ * 5. At the guest door, 429 past one person's request budget (`PERSON_BUDGET`) or while
+ *    `PERSON_CONCURRENCY` of their requests run.
+ * 6. The core is asked whether the entry's session still holds, and at the guest door whether the
+ *    key may still be used from the internet. When not, the entry is dropped and opened once more,
+ *    so a revoked or expired key, or one switched off, answers 401, never a stale list.
+ * 7. The key's own MCP server answers the request; a tool call that runs past `CALL_TIMEOUT`
  *    answers a failed result with the code `timeout`.
  *
  * Every 401 is the same answer, whatever was wrong with the key.
@@ -32,17 +43,20 @@ import {
   HttpEffect,
   HttpRouter,
   HttpServer,
-  type HttpServerError,
+  HttpServerError,
   HttpServerRequest,
   HttpServerRespondable,
   HttpServerResponse,
 } from "effect/http";
 
+import type { PassDoor } from "@lar-media/contracts/sign-in";
+
 import { doorOf } from "../http/doors.ts";
-import { clientAddress, makeRefundedDoors, retryAfter } from "../http/rate-limit.ts";
+import { clientAddress, makeLimiter, retryAfter, SignInBudget } from "../http/rate-limit.ts";
 import { Passes } from "../http/sign-in-passes.ts";
 import * as MediaConfig from "../media-config.ts";
 import { RELEASE } from "../release.ts";
+import { InternetAgents } from "./internet-agents.ts";
 import * as KeyEntries from "./key-entries.ts";
 import * as KeySession from "./key-session.ts";
 
@@ -50,11 +64,27 @@ import * as KeySession from "./key-session.ts";
 export const MCP_PATH = "/mcp";
 
 /**
- * The most keys with a live entry. A household holds a few people with a few keys each; past this,
- * a newly redeemed key closes the least recently used entry, whose next request redeems its key
- * again. A key the core refuses closes none.
+ * The most live entries, one for each key at each door it is used at. A household holds a few
+ * people with a few keys each; past this, a newly redeemed key closes the least recently used
+ * entry, whose next request redeems its key again. A key the core refuses closes none.
  */
-export const KEYS_MAX = 32;
+export const ENTRIES_MAX = 32;
+
+/**
+ * The most live entries of one person's keys. Past this, a newly redeemed key of theirs closes
+ * their own least recently used entry, so one person's keys never close everyone else's.
+ */
+export const ENTRIES_PER_PERSON = 8;
+
+/**
+ * One person's requests at the guest door, across their keys: a burst, then a steady rate. An agent
+ * sends a few requests per tool call; this lets one run many calls in a row, and stops a stolen key
+ * from keeping the core and the media service busy for the household.
+ */
+export const PERSON_BUDGET = { burst: 120, perSecond: 2 } as const;
+
+/** How many of one person's requests the guest door runs at once, across their keys. */
+export const PERSON_CONCURRENCY = 8;
 
 /**
  * How long an entry stays open after its last request, to within a quarter of it. An agent waits
@@ -66,7 +96,7 @@ const KEY_IDLE = Duration.hours(1);
 /**
  * The most live MCP sessions one key's server keeps. Each agent run opens one and many never end
  * theirs, so past this the least recently used is ended, and its client gets 404 and opens another.
- * With `KEYS_MAX`, the server holds at most 512 sessions.
+ * With `ENTRIES_MAX`, the server holds at most 512 sessions.
  */
 export const SESSIONS_PER_KEY = 16;
 
@@ -107,6 +137,14 @@ class RedemptionsLimited extends Schema.TaggedError<
 >()("RedemptionsLimited", {
   retryAfterSeconds: Schema.Finite,
 }) {}
+
+/** One person's requests at the guest door are past `PERSON_BUDGET` or `PERSON_CONCURRENCY`. */
+class PersonLimited extends Schema.TaggedError<PersonLimited, { readonly brand: unique symbol }>()(
+  "PersonLimited",
+  {
+    retryAfterSeconds: Schema.Finite,
+  },
+) {}
 
 type OpenError = KeySession.KeyRefused | KeySession.CoreUnavailable | RedemptionsLimited;
 
@@ -232,6 +270,49 @@ const endingRequest = (id: string): HttpServerRequest.HttpServerRequest =>
     }),
   );
 
+/** The request line's path as the client wrote it, before any decoding, its query aside. */
+const writtenPath = (request: HttpServerRequest.HttpServerRequest): string =>
+  request.url.split("?", 1)[0] ?? request.url;
+
+/** The router's own answer to a path it has no route for. */
+const notFound = (request: HttpServerRequest.HttpServerRequest) =>
+  Effect.fail(
+    new HttpServerError.HttpServerError({ reason: new HttpServerError.RouteNotFound({ request }) }),
+  );
+
+/**
+ * Step 1's early half, as a global middleware: while agents from the internet are off, `/mcp` at
+ * the guest door, at the one spelling Caddy passes on, answers as a path that does not exist to
+ * every method and body. The server adds it before every other middleware (`HttpServer.serve`),
+ * so it answers before CORS answers a preflight or the body cap a chunked or oversized body, and
+ * the shut door answers one way. The route checks every other spelling itself.
+ */
+export const shutDoor: Layer.Layer<
+  never,
+  never,
+  | HttpRouter.HttpRouter
+  | MediaConfig.Service
+  | InternetAgents
+  | HttpRouter.Request<"GlobalError", HttpServerError.HttpServerError>
+> = HttpRouter.middleware(
+  Effect.gen(function* () {
+    const config = yield* MediaConfig.Service;
+    const agents = yield* InternetAgents;
+
+    return (httpEffect) =>
+      Effect.gen(function* () {
+        const request = yield* HttpServerRequest.HttpServerRequest;
+
+        return doorOf(request.headers["host"], config).kind === "guest" &&
+          writtenPath(request) === MCP_PATH &&
+          !(yield* agents.allowed)
+          ? yield* notFound(request)
+          : yield* httpEffect;
+      });
+  }),
+  { global: true },
+);
+
 /** Options for the route: where the core is, and how long one tool call may run. */
 export interface Options {
   readonly coreUrl: string;
@@ -245,7 +326,13 @@ export const layer = (
 ): Layer.Layer<
   never,
   never,
-  HttpRouter.HttpRouter | HttpServer.HttpServer | MediaConfig.Service | Passes
+  | HttpRouter.HttpRouter
+  | HttpServer.HttpServer
+  | InternetAgents
+  | MediaConfig.Service
+  | Passes
+  | SignInBudget
+  | HttpRouter.Request<"Error", HttpServerError.HttpServerError>
 > =>
   Layer.effectDiscard(
     Effect.gen(function* () {
@@ -253,8 +340,14 @@ export const layer = (
       const config = yield* MediaConfig.Service;
       const server = yield* HttpServer.HttpServer;
       const ownOrigin = new URL(config.mediaBaseUrl).origin;
-      const doors = makeRefundedDoors();
+      const budget = yield* SignInBudget;
+      const agents = yield* InternetAgents;
       const callTimeout = options.callTimeout ?? CALL_TIMEOUT;
+      const personBudgets = makeLimiter();
+      // How many of each person's requests run at the guest door now.
+      const running = new Map<string, number>();
+      // Until when, in epoch milliseconds, each person step 5 last refused stays refused.
+      const limitedUntil = new Map<string, number>();
 
       const redeemOptions: KeySession.Options = {
         coreUrl: options.coreUrl,
@@ -263,7 +356,8 @@ export const layer = (
       };
 
       const entries = yield* KeyEntries.make<Entry, OpenError>({
-        capacity: KEYS_MAX,
+        capacity: ENTRIES_MAX,
+        group: { capacity: ENTRIES_PER_PERSON, of: (entry) => entry.key.userId },
         idle: KEY_IDLE,
         closing: CLOSING,
       });
@@ -295,12 +389,31 @@ export const layer = (
         );
 
       /**
-       * Opens the key's entry in the entry's scope. A redemption costs the client's address one
-       * sign-in through its door only when the core refuses the key.
+       * Whether `userId` has room at the guest door: step 5 is not refusing them, and an entry
+       * opened for them now would close none of their own.
        */
-      const open = (key: Redacted.Redacted, address: string) =>
+      const roomFor = (userId: string) =>
         Effect.gen(function* () {
-          const admission = doors.take("signIn", address, yield* Clock.currentTimeMillis);
+          const now = yield* Clock.currentTimeMillis;
+          const until = limitedUntil.get(userId);
+
+          if (until !== undefined && until <= now) limitedUntil.delete(userId);
+
+          return (
+            (until === undefined || until <= now) &&
+            (yield* entries.groupSize(userId)) < ENTRIES_PER_PERSON
+          );
+        });
+
+      /**
+       * Opens the key's entry at `door` in the entry's scope. A redemption costs the client's
+       * address one try of its sign-in budget at that door when the core refuses the key, and at
+       * the guest door also when the key's person has no room (`roomFor`), so one past their
+       * budget, or cycling more keys than they may hold open, cannot redeem keys for free.
+       */
+      const open = (key: Redacted.Redacted, address: string, door: PassDoor) =>
+        Effect.gen(function* () {
+          const admission = budget.take("signIn", door, address, yield* Clock.currentTimeMillis);
 
           if (!admission.admitted) {
             return yield* new RedemptionsLimited({
@@ -308,15 +421,16 @@ export const layer = (
             });
           }
 
-          const giveBack = Effect.sync(() => doors.giveBack("signIn", address));
+          const giveBack = Effect.sync(() => budget.giveBack("signIn", door, address));
 
-          const session = yield* KeySession.redeem(redeemOptions, key, address).pipe(
-            Effect.tap(() => giveBack),
+          const session = yield* KeySession.redeem(redeemOptions, key, address, door).pipe(
             Effect.tapError((error) =>
               Predicate.isTagged(error, "KeyRefused") ? Effect.void : giveBack,
             ),
             Effect.onInterrupt(() => giveBack),
           );
+
+          if (door === "household" || (yield* roomFor(session.userId))) yield* giveBack;
 
           return {
             key: session,
@@ -356,33 +470,70 @@ export const layer = (
           return response;
         });
 
-      /** Steps 4 to 6 for a key in an API key's shape. */
+      /**
+       * Step 5: holds one of `userId`'s guest-door requests until the caller's scope closes, or
+       * fails while they have too many running or have spent their budget.
+       */
+      const admitPerson = (userId: string) =>
+        Effect.gen(function* () {
+          const held = running.get(userId) ?? 0;
+          const now = yield* Clock.currentTimeMillis;
+
+          const wait =
+            held >= PERSON_CONCURRENCY
+              ? Option.some(1)
+              : personBudgets([[userId, PERSON_BUDGET]], now);
+
+          if (Option.isSome(wait)) {
+            limitedUntil.set(userId, now + wait.value * 1000);
+
+            return yield* new PersonLimited({ retryAfterSeconds: wait.value });
+          }
+
+          running.set(userId, held + 1);
+
+          return yield* Effect.addFinalizer(() =>
+            Effect.sync(() => {
+              const left = (running.get(userId) ?? 1) - 1;
+
+              if (left === 0) running.delete(userId);
+              else running.set(userId, left);
+            }),
+          );
+        });
+
+      /** Steps 4 to 7 for a key in an API key's shape at `door`. */
       const answer = (
+        door: PassDoor,
         key: Redacted.Redacted,
         address: string,
         again: boolean,
       ): Effect.Effect<
         HttpServerResponse.HttpServerResponse,
-        OpenError,
+        OpenError | PersonLimited,
         HttpServerRequest.HttpServerRequest | Scope.Scope
       > =>
         Effect.gen(function* () {
-          const digest = digestOf(key);
-          const entry = yield* entries.use(digest, open(key, address));
+          const digest = `${door}:${digestOf(key)}`;
+          const entry = yield* entries.use(digest, open(key, address, door));
+
+          if (door === "guest" && again) yield* admitPerson(entry.key.userId);
 
           if (yield* entry.key.holds) return yield* serveWith(entry);
 
           yield* entries.drop(digest, entry);
           yield* Effect.logInfo("Mcp.session_ended");
 
-          return again ? yield* answer(key, address, false) : unauthenticated();
+          return again ? yield* answer(door, key, address, false) : unauthenticated();
         });
 
       const handle = Effect.gen(function* () {
         const request = yield* HttpServerRequest.HttpServerRequest;
+        const door = doorOf(request.headers["host"], config).kind;
 
-        if (doorOf(request.headers["host"], config).kind === "guest") {
-          return refusal(404, "not_found", "Not found");
+        // Step 1: the guest door serves one spelling of the path, and only while the setting is on.
+        if (door === "guest" && (writtenPath(request) !== MCP_PATH || !(yield* agents.allowed))) {
+          return yield* notFound(request);
         }
 
         const origin = request.headers["origin"];
@@ -401,7 +552,7 @@ export const layer = (
 
         const address = clientAddress(request.remoteAddress, request.headers["x-forwarded-for"]);
 
-        return yield* answer(key.value, address, true).pipe(
+        return yield* answer(door, key.value, address, true).pipe(
           Effect.catchTags({
             KeyRefused: () => Effect.as(Effect.logInfo("Mcp.key_refused"), unauthenticated()),
             CoreUnavailable: ({ reason }) =>
@@ -410,6 +561,17 @@ export const layer = (
                 retryAfter(
                   refusal(503, "unavailable", "The media service could not reach the core"),
                   5,
+                ),
+              ),
+            PersonLimited: ({ retryAfterSeconds }) =>
+              Effect.succeed(
+                retryAfter(
+                  refusal(
+                    429,
+                    "rate_limited",
+                    `Too many requests with this person's keys; try again in ${String(retryAfterSeconds)} seconds`,
+                  ),
+                  retryAfterSeconds,
                 ),
               ),
             RedemptionsLimited: ({ retryAfterSeconds }) =>

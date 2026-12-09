@@ -148,6 +148,12 @@ const ensureOwner = (): Promise<void> => {
   return setUp;
 };
 
+/** Signs `person` in again over a new client that closes with `scope`, as after a restore. */
+export const signInAgain = async (scope: Scope.Scope, person: Person): Promise<Person> => ({
+  ...person,
+  platform: await signIn(scope, person.username, person.password),
+});
+
 /** Creates a person with `role` and signs them in; the client closes with `scope`. */
 export const personIn = async (
   scope: Scope.Scope,

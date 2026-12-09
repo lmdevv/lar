@@ -5,8 +5,8 @@ import { describe, expect, it } from "vitest";
 import { disabledButton, noop, textOf } from "@/components/admin/testing";
 
 import { ConnectAgentView } from "./agents";
-import type { MadeKey } from "./agents";
-import type { KeyRow } from "./credentials";
+import { SWITCH_FAILED } from "./credentials";
+import type { KeyRow, MadeKey } from "./credentials";
 
 const keyId = Brand.nominal<KeyRow["keyId"]>();
 
@@ -17,6 +17,8 @@ const view = (props: Partial<Parameters<typeof ConnectAgentView>[0]> = {}) => (
     agent="claude"
     way="computer"
     values={{ mcpUrl: "http://lar.test/mcp", coreUrl: "http://lar.test/convex" }}
+    publicAddress={null}
+    madeSwitch={null}
     grantable={["account", "movies:read", "movies:play", "music:read", "music:play"]}
     made={null}
     creating={false}
@@ -32,6 +34,7 @@ const view = (props: Partial<Parameters<typeof ConnectAgentView>[0]> = {}) => (
 const made: MadeKey = {
   request: { name: "Codex", scopes: ["music:read"], expiresInDays: 30 },
   created: { keyId: keyId("k2"), key: SECRET, expiresAt: null },
+  internet: "off",
 };
 
 /** The buttons the view draws pressed. */
@@ -109,6 +112,87 @@ describe("ConnectAgentView", () => {
 
     expect(other).toContain("Header Authorization: Bearer mk_your_key Copy");
     expect(textOf(view({ agent: "other", way: "computer" }))).toContain("Run lar mcp Copy");
+  });
+
+  it("offers the internet switch while agents may come from the internet, and adds /mcp there for a key switched on", () => {
+    const guest = "https://guest.lar.test";
+    const switched: MadeKey = { ...made, internet: "on" };
+
+    expect(textOf(view({ agent: "executor" }))).not.toContain("From the internet");
+    expect(textOf(view({ agent: "executor", publicAddress: guest }))).toContain(
+      "From the internet",
+    );
+
+    const executor = textOf(
+      view({ agent: "executor", publicAddress: guest, made: switched, madeSwitch: true }),
+    );
+
+    expect(executor).toContain("URL http://lar.test/mcp Copy");
+    expect(executor).toContain(`Internet URL ${guest}/mcp Copy`);
+    expect(executor).not.toContain("Works only at home");
+    expect(
+      textOf(
+        view({
+          agent: "other",
+          way: "network",
+          publicAddress: guest,
+          made: switched,
+          madeSwitch: true,
+        }),
+      ),
+    ).toContain(`Internet URL ${guest}/mcp Copy`);
+  });
+
+  it("offers the internet URL only while the key's live switch and the setting are on, else says it works only at home", () => {
+    const guest = "https://guest.lar.test";
+    const switched: MadeKey = { ...made, internet: "on" };
+
+    // Switched when it was made, then switched off in the key list or by the setting going off.
+    const off = textOf(
+      view({ agent: "executor", publicAddress: guest, made: switched, madeSwitch: false }),
+    );
+
+    expect(off).not.toContain("Internet URL");
+    expect(off).toContain("Works only at home.");
+    expect(off).toContain("URL http://lar.test/mcp Copy");
+    expect(
+      textOf(view({ agent: "executor", publicAddress: guest, made, madeSwitch: true })),
+    ).toContain(`Internet URL ${guest}/mcp Copy`);
+
+    // The setting off: no internet line and no words for it, as the key list.
+    const settingOff = textOf(view({ agent: "executor", made: switched, madeSwitch: true }));
+
+    expect(settingOff).not.toContain("Internet URL");
+    expect(settingOff).not.toContain("Works only at home");
+
+    // The key list has not answered yet: neither.
+    const unknown = textOf(
+      view({ agent: "executor", publicAddress: guest, made: switched, madeSwitch: null }),
+    );
+
+    expect(unknown).not.toContain("Internet URL");
+    expect(unknown).not.toContain("Works only at home");
+  });
+
+  it("says a key whose switch failed works only at home, and leaves out the internet URL", () => {
+    const guest = "https://guest.lar.test";
+
+    const failed = textOf(
+      view({
+        agent: "executor",
+        publicAddress: guest,
+        made: { ...made, internet: "failed" },
+        madeSwitch: false,
+      }),
+    );
+
+    expect(failed).toContain(SWITCH_FAILED);
+    expect(failed.split("Works only at home")).toHaveLength(2);
+    expect(failed).toContain("URL http://lar.test/mcp Copy");
+    expect(failed).not.toContain("Internet URL");
+    expect(textOf(view({ agent: "executor", publicAddress: guest, made }))).not.toContain(
+      SWITCH_FAILED,
+    );
   });
 
   it("names each Copy button for the line it copies", () => {

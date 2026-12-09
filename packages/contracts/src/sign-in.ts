@@ -91,7 +91,16 @@ export const SPENT_PASS_KEPT_MS = 60 * 1000;
 /** The address a pass names for the server's own sign-in with its service key. */
 export const SERVER_ADDRESS = "server";
 
-const PASS_VERSION = "p1";
+/**
+ * The install's doors a sign-in can come in at (ADR 0007): the household's address, or the public
+ * guest address, the guest door. The server names the door a request came in at, never the client.
+ */
+export const passDoors = ["household", "guest"] as const;
+
+/** A door a pass names. */
+export type PassDoor = (typeof passDoors)[number];
+
+const PASS_VERSION = "p2";
 
 const PASS_KEY_LABEL = "media sign-in pass v1";
 
@@ -129,7 +138,7 @@ const digestOf = async (provider: string, params: SignInJson): Promise<string> =
     ),
   );
 
-/** What a pass binds: one sign-in, from one address, at one time. */
+/** What a pass binds: one sign-in, from one address at one door, at one time. */
 export interface PassRequest {
   readonly provider: SignInProvider;
   /** The provider's params, without `PASS_PARAM`. */
@@ -140,6 +149,11 @@ export interface PassRequest {
    * one client has one digest however its address is written, and no address is in the pass.
    */
   readonly address: string;
+  /**
+   * The door the sign-in came in at, as the server told it from the request. The core lets only
+   * guests and API keys switched to the internet sign in at the guest door.
+   */
+  readonly door: PassDoor;
   /** When the boundary signs, in milliseconds since the epoch. */
   readonly now: number;
 }
@@ -152,6 +166,8 @@ export interface CheckedPass {
   readonly expiresAt: number;
   /** The digest of the address the pass names, unpadded base64url, as the pass carries it. */
   readonly addressDigest: string;
+  /** The door the pass names. */
+  readonly door: PassDoor;
 }
 
 /** Why the core refused a pass. Every reason reads the same to the client. */
@@ -194,7 +210,7 @@ const signedText = async (
 
 /** A pass as JSON writes it: the pass in quotes, so only a string can match. */
 const PASS_SYNTAX =
-  /^"(?<pass>p1\.(?<kid>[a-z0-9]{1,16})\.(?<issuedAt>\d{1,15})\.(?<nonce>[\w-]{22})\.(?<address>[\w-]{22})\.(?<mac>[\w-]{43}))"$/u;
+  /^"(?<pass>p2\.(?<kid>[a-z0-9]{1,16})\.(?<issuedAt>\d{1,15})\.(?<nonce>[\w-]{22})\.(?<address>[\w-]{22})\.(?<door>household|guest)\.(?<mac>[\w-]{43}))"$/u;
 
 const refuse = (reason: PassRefusal): TicketResult<never, PassRefused> => ({
   ok: false,
@@ -216,7 +232,7 @@ export const loadPassKeys = async (
 
   if (signingKey === undefined) throw new Error("The signing key is missing from its own ring");
 
-  const sign = async ({ provider, params, address, now }: PassRequest): Promise<string> => {
+  const sign = async ({ provider, params, address, door, now }: PassRequest): Promise<string> => {
     if (!Number.isSafeInteger(now) || now < 0) {
       throw new RangeError("now must be whole milliseconds since the epoch");
     }
@@ -227,7 +243,7 @@ export const loadPassKeys = async (
       await crypto.subtle.digest("SHA-256", encoder.encode(canonicalAddress(address))),
     ).slice(0, ADDRESS_DIGEST_BYTES);
 
-    const head = `${PASS_VERSION}.${signingKeyId}.${String(now)}.${nonce}.${toBase64Url(addressDigest)}`;
+    const head = `${PASS_VERSION}.${signingKeyId}.${String(now)}.${nonce}.${toBase64Url(addressDigest)}.${door}`;
 
     const mac = await crypto.subtle.sign(
       "HMAC",
@@ -244,6 +260,7 @@ export const loadPassKeys = async (
     const keyId = groups?.["kid"];
     const nonce = groups?.["nonce"];
     const addressText = groups?.["address"];
+    const door = passDoors.find((known) => known === groups?.["door"]);
     const macText = groups?.["mac"];
     const mac = macText === undefined ? null : fromCanonicalBase64Url(macText, MAC_BYTES);
 
@@ -252,6 +269,7 @@ export const loadPassKeys = async (
       keyId === undefined ||
       nonce === undefined ||
       addressText === undefined ||
+      door === undefined ||
       mac === null ||
       fromCanonicalBase64Url(addressText, ADDRESS_DIGEST_BYTES) === null ||
       fromCanonicalBase64Url(nonce, NONCE_BYTES) === null
@@ -273,7 +291,7 @@ export const loadPassKeys = async (
 
     if (issuedAt > now + PASS_CLOCK_SKEW_MS || now >= expiresAt) return refuse("expired");
 
-    return { ok: true, value: { nonce, expiresAt, addressDigest: addressText } };
+    return { ok: true, value: { nonce, expiresAt, addressDigest: addressText, door } };
   };
 
   return { ok: true, value: Object.freeze({ sign, verify }) };

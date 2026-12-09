@@ -20,6 +20,7 @@ const ME: Me = {
   kind: "password",
   scopes: ["account"],
   device: null,
+  internet: false,
 };
 
 const launch: LaunchView = {

@@ -56,6 +56,9 @@ export type DeviceMode = Device["mode"];
 /** Whether guest links are on and their address. */
 export type GuestStatus = Result<Core["guests"]["status"]>;
 
+/** Whether agents may reach `/mcp` from the internet, and the guest address they reach it at. */
+export type AgentsStatus = Result<Core["server"]["agents"]["status"]>;
+
 /** A guest link as an admin sees it. */
 export type GuestLink = RowOf<Core["guests"]["links"]["list"]>;
 

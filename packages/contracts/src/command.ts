@@ -40,6 +40,11 @@ export interface MediaCommand<Args extends ArgsSchema, Result extends WireSchema
   /** Who may call it; the server enforces this on every call. */
   readonly scope: CommandAccess;
   /**
+   * Where an agent may run it as a tool (`ToolReach`); anywhere when left out. `household` keeps
+   * it from a key used at the guest address.
+   */
+  readonly tool?: "household" | "never";
+  /**
    * Required arguments that never travel on the command line, such as a source's credentials, and
    * how each is written. The CLI reads them from the environment or stdin and refuses them as flags
    * and in `--json`.

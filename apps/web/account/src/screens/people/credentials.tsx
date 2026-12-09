@@ -1,16 +1,17 @@
 import type { PlatformSdk } from "@lar-media/sdk/promise";
-import { usePlatform } from "@lar-media/sdk/react";
+import { usePlatform, usePlatformQuery } from "@lar-media/sdk/react";
 import { Button } from "@lar-media/ui/components/button";
 import { Checkbox } from "@lar-media/ui/components/checkbox";
 import { PageHeader } from "@/components/page-header";
 import { Skeleton } from "@lar-media/ui/components/skeleton";
+import { Switch } from "@lar-media/ui/components/switch";
 import { TextField } from "@lar-media/ui/components/text-field";
 import { useAllPages, usePages } from "@lar-media/ui/lib/pages";
 import type { Paged } from "@lar-media/ui/lib/pages";
 import { buttonVariants } from "@lar-media/ui/lib/button-variants";
 import { Link } from "@tanstack/react-router";
-import { BotIcon, PlusIcon, QrCodeIcon } from "lucide-react";
-import { useState } from "react";
+import { BotIcon, GlobeIcon, PlusIcon, QrCodeIcon } from "lucide-react";
+import { useId, useState } from "react";
 import type { FormEvent } from "react";
 import { toast } from "sonner";
 
@@ -50,10 +51,51 @@ export type KeyRow = RowOf<Auth["apiKeys"]["list"]>;
 export type KeyScope = KeyRow["scopes"][number];
 
 /** A key just made, with its secret, which shows only this once. */
-export type CreatedKey = Result<Auth["apiKeys"]["create"]>;
+type CreatedKey = Result<Auth["apiKeys"]["create"]>;
 
 /** What Create key sends. */
 export type NewKey = Parameters<Auth["apiKeys"]["create"]>[0];
+
+/**
+ * Where a new key's internet switch ended up: `off` when Create key did not ask for it, `on`, or
+ * `failed`, which leaves the key working only at home.
+ */
+type KeySwitch = "off" | "on" | "failed";
+
+/** A key Create key made: what it asked for, the key, whose secret shows only now, and its switch. */
+export interface MadeKey {
+  readonly request: NewKey;
+  readonly created: CreatedKey;
+  readonly internet: KeySwitch;
+}
+
+/** What a key whose switch failed says beside it. */
+/** What a key not switched to the internet says while agents may come from there. */
+export const HOME_ONLY = "Works only at home";
+
+export const SWITCH_FAILED = `${HOME_ONLY}: switching it to the internet failed.`;
+
+/**
+ * Makes the key, which always starts household-only, then switches it to the internet when
+ * `internet` asks. A failed switch leaves the key made, working only at home.
+ */
+export const makeKey = async (
+  keys: Pick<Auth["apiKeys"], "create" | "setInternet">,
+  request: NewKey,
+  internet: boolean,
+): Promise<MadeKey> => {
+  const created = await keys.create(request);
+
+  if (!internet) return { request, created, internet: "off" };
+
+  try {
+    await keys.setInternet({ keyId: created.keyId, internet: true });
+
+    return { request, created, internet: "on" };
+  } catch {
+    return { request, created, internet: "failed" };
+  }
+};
 
 const KIND_LABELS: Readonly<Record<SessionRow["kind"], string>> = {
   password: "Password",
@@ -126,9 +168,17 @@ export const lastUsedLabel = (key: KeyRow, now: number): string => {
   return key.lastUsedAt === null ? "Never used" : `Last used ${formatTime(key.lastUsedAt)}`;
 };
 
-/** A key's facts, the ones a narrow row keeps first: last use, scopes, creation, and prefix. */
-export const keyFacts = (key: KeyRow, now: number): string =>
+/** What a key switched to the internet says it is, beside the switch that does it. */
+const FROM_THE_INTERNET = "From the internet";
+
+/**
+ * A key's facts, the ones a narrow row keeps first: where it works, while the admin lets agents in
+ * from the internet (`agentsFromInternet`) or the key is switched there, then last use, scopes,
+ * creation, and prefix.
+ */
+export const keyFacts = (key: KeyRow, now: number, agentsFromInternet: boolean): string =>
   [
+    ...(key.internet ? [FROM_THE_INTERNET] : agentsFromInternet ? [HOME_ONLY] : []),
     lastUsedLabel(key, now),
     scopeLabels(key.scopes),
     `Created ${formatTime(key.createdAt)}`,
@@ -355,19 +405,23 @@ export const keyRequest = ({
 
   if (name.trim() === "" || chosen.length === 0) return null;
 
-  const base = { name: name.trim(), scopes: chosen };
+  const named = { name: name.trim(), scopes: chosen };
 
-  return expiry === "never" ? base : { ...base, expiresInDays: Number(expiry) };
+  return expiry === "never" ? named : { ...named, expiresInDays: Number(expiry) };
 };
 
-/** API keys: the person's keys without their secrets, Create key, and revoke. */
+/**
+ * API keys: the person's keys without their secrets, Create key, revoke, and each key's switch for
+ * use from the internet while the admin allows agents from there.
+ */
 export function ApiKeysScreen() {
   const platform = usePlatform();
   const me = useMe();
   const keys = usePages(platform.core.auth.apiKeys.list, pageArgs);
-  const actions = useActions<"create" | "revoke">();
+  const agents = usePlatformQuery(platform.core.server.agents.status);
+  const actions = useActions<"create" | "revoke" | "internet">();
   const [creating, setCreating] = useState(false);
-  const [created, setCreated] = useState<CreatedKey | null>(null);
+  const [created, setCreated] = useState<MadeKey | null>(null);
   const [revoking, setRevoking] = useState<KeyRow["keyId"] | null>(null);
   const [now] = useState(Date.now);
 
@@ -375,15 +429,18 @@ export function ApiKeysScreen() {
     <ApiKeysView
       keys={keys}
       grantable={me.scopes.filter(isKeyScope)}
+      agentsFromInternet={agents.status === "success" && agents.data.internet}
       now={now}
       creating={creating}
       created={created}
       revoking={revoking}
       running={actions.running}
       onCreating={setCreating}
-      onCreate={(key) => {
+      onCreate={(key, internet) => {
         void (async () => {
-          const made = await actions.run("create", () => platform.core.auth.apiKeys.create(key));
+          const made = await actions.run("create", () =>
+            makeKey(platform.core.auth.apiKeys, key, internet),
+          );
 
           if (made === undefined) return;
 
@@ -392,6 +449,15 @@ export function ApiKeysScreen() {
         })();
       }}
       onDone={() => setCreated(null)}
+      onInternet={(key, internet) =>
+        void actions.run(
+          "internet",
+          () => platform.core.auth.apiKeys.setInternet({ keyId: key.keyId, internet }),
+          internet
+            ? `${key.name} works from the internet`
+            : `${key.name} stopped working from the internet`,
+        )
+      }
       onAskRevoke={setRevoking}
       onRevoke={(key) => {
         void (async () => {
@@ -422,6 +488,7 @@ export function ApiKeysSkeleton() {
 export function ApiKeysView({
   keys,
   grantable,
+  agentsFromInternet,
   now,
   creating,
   created,
@@ -430,20 +497,24 @@ export function ApiKeysView({
   onCreating,
   onCreate,
   onDone,
+  onInternet,
   onAskRevoke,
   onRevoke,
 }: {
   readonly keys: Paged<KeyRow>;
   /** The scopes this session holds, the only ones a new key may hold. */
   readonly grantable: ReadonlyArray<KeyScope>;
+  /** Whether the admin lets agents in from the internet, which a key's switch needs. */
+  readonly agentsFromInternet: boolean;
   readonly now: number;
   readonly creating: boolean;
-  readonly created: CreatedKey | null;
+  readonly created: MadeKey | null;
   readonly revoking: KeyRow["keyId"] | null;
-  readonly running: "create" | "revoke" | null;
+  readonly running: "create" | "revoke" | "internet" | null;
   readonly onCreating: (open: boolean) => void;
-  readonly onCreate: (key: NewKey) => void;
+  readonly onCreate: (key: NewKey, internet: boolean) => void;
   readonly onDone: () => void;
+  readonly onInternet: (key: KeyRow, internet: boolean) => void;
   readonly onAskRevoke: (keyId: KeyRow["keyId"] | null) => void;
   readonly onRevoke: (key: KeyRow) => void;
 }) {
@@ -472,12 +543,13 @@ export function ApiKeysView({
             <span className="font-sans text-label/label font-medium text-text-muted">
               Your new key
             </span>
-            <CopyField value={created.key} label="Your new key" />
+            <CopyField value={created.created.key} label="Your new key" />
             <Muted>
-              {created.expiresAt === null
+              {created.created.expiresAt === null
                 ? "It never expires. It shows only this once."
-                : `Works until ${formatTime(created.expiresAt)}. It shows only this once.`}
+                : `Works until ${formatTime(created.created.expiresAt)}. It shows only this once.`}
             </Muted>
+            {created.internet === "failed" ? <Notice>{SWITCH_FAILED}</Notice> : null}
             <div>
               <Button variant="ghost" size="xs" onClick={onDone}>
                 Done
@@ -489,6 +561,7 @@ export function ApiKeysView({
       {creating ? (
         <CreateKeyForm
           grantable={grantable}
+          agentsFromInternet={agentsFromInternet}
           pending={running === "create"}
           onCancel={() => onCreating(false)}
           onCreate={onCreate}
@@ -498,18 +571,31 @@ export function ApiKeysView({
         {(key) => (
           <ItemRow
             title={key.name}
-            facts={keyFacts(key, now)}
+            facts={keyFacts(key, now, agentsFromInternet)}
             actions={
               revoking === key.keyId ? null : (
-                <Button
-                  variant="ghost"
-                  size="row"
-                  disabled={running !== null}
-                  aria-label={`Revoke ${key.name}`}
-                  onClick={() => onAskRevoke(key.keyId)}
-                >
-                  Revoke
-                </Button>
+                <>
+                  {agentsFromInternet || key.internet ? (
+                    <span className="flex items-center gap-2">
+                      <GlobeIcon className="size-4 text-text-muted" strokeWidth={2} aria-hidden />
+                      <Switch
+                        aria-label={`${key.name} ${FROM_THE_INTERNET.toLowerCase()}`}
+                        checked={key.internet}
+                        disabled={running !== null}
+                        onCheckedChange={(on) => onInternet(key, on)}
+                      />
+                    </span>
+                  ) : null}
+                  <Button
+                    variant="ghost"
+                    size="row"
+                    disabled={running !== null}
+                    aria-label={`Revoke ${key.name}`}
+                    onClick={() => onAskRevoke(key.keyId)}
+                  >
+                    Revoke
+                  </Button>
+                </>
               )
             }
           >
@@ -542,27 +628,35 @@ export function ApiKeysView({
 }
 
 /**
- * Create key: a name, the scopes among those this session may grant, and how long it works. The
- * API keys page opens it with Cancel; Connect an agent keeps it open under the agent's name.
+ * Create key: a name, the scopes among those this session may grant, how long it works, and, while
+ * the admin lets agents in from the internet, whether it works from there too, off by default; the
+ * screen makes the key, then switches it ({@link makeKey}). The API keys page opens it with Cancel;
+ * Connect an agent keeps it open under the agent's name.
  */
 export function CreateKeyForm({
   grantable,
+  agentsFromInternet,
   pending,
   defaultName = "",
   onCancel,
   onCreate,
 }: {
   readonly grantable: ReadonlyArray<KeyScope>;
+  /** Whether the admin lets agents in from the internet; the form offers the switch only then. */
+  readonly agentsFromInternet: boolean;
   readonly pending: boolean;
   /** The name the form starts with. */
   readonly defaultName?: string;
   /** Closes the form; without it the form has no Cancel. */
   readonly onCancel?: () => void;
-  readonly onCreate: (key: NewKey) => void;
+  /** Makes `key`, then switches it to the internet when `internet` is true. */
+  readonly onCreate: (key: NewKey, internet: boolean) => void;
 }) {
+  const internetId = useId();
   const [name, setName] = useState(defaultName);
   const [scopes, setScopes] = useState<ReadonlyArray<KeyScope>>(DEFAULT_KEY_SCOPES);
   const [expiry, setExpiry] = useState<Expiry>("90");
+  const [internet, setInternet] = useState(false);
   const offered = SCOPE_ORDER.filter(isKeyScope).filter((scope) => grantable.includes(scope));
   const request = keyRequest({ name, scopes, expiry, grantable: offered });
   const ready = request !== null && !pending;
@@ -570,7 +664,7 @@ export function CreateKeyForm({
   const submit = (event: FormEvent<HTMLFormElement>): void => {
     event.preventDefault();
 
-    if (ready) onCreate(request);
+    if (ready) onCreate(request, agentsFromInternet && internet);
   };
 
   return (
@@ -609,6 +703,18 @@ export function CreateKeyForm({
           options={EXPIRY_CHOICES}
           onChange={setExpiry}
         />
+        {agentsFromInternet ? (
+          <div className="flex h-10 items-center justify-between gap-4">
+            <label
+              htmlFor={internetId}
+              className="flex items-center gap-3 font-sans text-label/label text-text"
+            >
+              <GlobeIcon className="size-4 text-text-muted" strokeWidth={2} aria-hidden />
+              {FROM_THE_INTERNET}
+            </label>
+            <Switch id={internetId} checked={internet} onCheckedChange={setInternet} />
+          </div>
+        ) : null}
         <div className="flex gap-2">
           {onCancel === undefined ? null : (
             <Button type="button" variant="ghost" size="sm" onClick={onCancel}>

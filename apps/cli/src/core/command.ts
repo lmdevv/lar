@@ -1,6 +1,7 @@
 import type { ParseArgsOptionsConfig } from "node:util";
 
 import type { Does } from "@lar-media/contracts/command";
+import type { ToolReach } from "@lar-media/contracts/command-access";
 import type { ListedMediaCommand } from "@lar-media/contracts/media-commands";
 import type { Command, CommandKind } from "@lar-media/tools/command";
 import { argsJsonSchema, mediaCommand as mediaTool } from "@lar-media/tools/command";
@@ -328,6 +329,12 @@ const access = (command: ListedCommand): string =>
       Match.orElse((scope) => `scope ${scope}`),
     ),
     ...(command.refusesKeys ? ["API keys refused"] : []),
+    ...Match.value(command.tool).pipe(
+      Match.when("anywhere", () => []),
+      Match.when("household", () => ["an agent tool only at the household's address"]),
+      Match.when("never", () => ["never an agent tool"]),
+      Match.exhaustive,
+    ),
   ].join(", ");
 
 const secretLine = (command: ListedCommand): ReadonlyArray<string> =>
@@ -387,6 +394,11 @@ export type CatalogEntry = {
   readonly scope: string;
   /** Whether a session signed in with an API key is refused. */
   readonly refusesKeys: boolean;
+  /**
+   * Where an agent may run it as a tool: `anywhere`, `household` (not with a key used at the guest
+   * address), or `never`.
+   */
+  readonly tool: ToolReach;
   readonly summary: string;
   readonly positional: string | null;
   readonly flags: ReadonlyArray<{
@@ -413,6 +425,7 @@ export const catalogEntry = (command: ListedCommand): CatalogEntry => {
     does: command.does,
     scope: command.scope,
     refusesKeys: command.refusesKeys,
+    tool: command.tool,
     summary: command.summary,
     positional: positional === null ? null : `--${positional.flag}`,
     flags: [

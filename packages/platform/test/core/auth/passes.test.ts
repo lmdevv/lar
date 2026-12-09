@@ -83,7 +83,13 @@ describe.skipIf(stack === undefined)("the sign-in boundary", { timeout: 120_000 
     const keys = await keysOf(deploymentTicketKeysText());
     const address = newClientAddress();
 
-    const pass = await keys.sign({ provider: "password", params, address, now: Date.now() });
+    const pass = await keys.sign({
+      provider: "password",
+      params,
+      address,
+      door: "household",
+      now: Date.now(),
+    });
 
     expect(await refusal(straight(stack, "password", { ...params, [PASS_PARAM]: pass }))).toBe(
       "accepted",
@@ -93,7 +99,14 @@ describe.skipIf(stack === undefined)("the sign-in boundary", { timeout: 120_000 
       "forbidden",
     );
 
-    const another = await keys.sign({ provider: "password", params, address, now: Date.now() });
+    const another = await keys.sign({
+      provider: "password",
+      params,
+      address,
+      door: "household",
+      now: Date.now(),
+    });
+
     const otherPerson = await createPerson(stack, "other");
 
     expect(
@@ -114,6 +127,7 @@ describe.skipIf(stack === undefined)("the sign-in boundary", { timeout: 120_000 
       provider: "password",
       params,
       address,
+      door: "household",
       now: Date.now() - PASS_LIFETIME_MS - 1000,
     });
 
@@ -123,7 +137,7 @@ describe.skipIf(stack === undefined)("the sign-in boundary", { timeout: 120_000 
 
     const forged = await (
       await keysOf(strangerKeys())
-    ).sign({ provider: "password", params, address, now: Date.now() });
+    ).sign({ provider: "password", params, address, door: "household", now: Date.now() });
 
     expect(await refusal(straight(stack, "password", { ...params, [PASS_PARAM]: forged }))).toBe(
       "forbidden",
@@ -181,6 +195,7 @@ describe.skipIf(stack === undefined)("the sign-in boundary", { timeout: 120_000 
       provider: "password",
       params,
       address: newClientAddress(),
+      door: "household",
       now: Date.now() - PASS_LIFETIME_MS + lifetimeLeftMs,
     });
 
@@ -221,6 +236,7 @@ describe.skipIf(stack === undefined)("the sign-in boundary", { timeout: 120_000 
       provider: "password",
       params,
       address: newClientAddress(),
+      door: "household",
       now: Date.now(),
     });
 
@@ -258,6 +274,7 @@ describe.skipIf(stack === undefined)("the sign-in boundary", { timeout: 120_000 
       provider: "apiKey",
       params,
       address: newClientAddress(),
+      door: "household",
       now: Date.now(),
     });
 
@@ -291,6 +308,7 @@ describe.skipIf(stack === undefined)("the sign-in boundary", { timeout: 120_000 
       provider: "password",
       params,
       address: newClientAddress(),
+      door: "household",
       now: Date.now(),
     });
 

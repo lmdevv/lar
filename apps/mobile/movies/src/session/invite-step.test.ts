@@ -17,6 +17,7 @@ const ME: Me = {
   kind: "password",
   scopes: ["account"],
   device: null,
+  internet: false,
 };
 
 const SAVED: SettledPhase = { kind: "ready", me: ME, saved: true };

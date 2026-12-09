@@ -118,7 +118,7 @@ test("an admin backs up now, sees it listed, and asks before restoring", async (
     const confirm = row.getByRole("note");
 
     await expect(confirm).toContainText(
-      "is replaced, and everyone signs in again while the server restarts.",
+      "is replaced, everyone signs in again while the server restarts, and agents from the internet go off.",
     );
     await confirm.getByRole("button", { name: "Cancel" }).click();
     await expect(confirm).toBeHidden();

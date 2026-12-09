@@ -12,6 +12,7 @@ const key = (fields: Partial<ApiKey> = {}): ApiKey => ({
   createdAt: NOW - 86_400_000,
   expiresAt: null,
   lastUsedAt: null,
+  internet: false,
   ...fields,
 });
 

@@ -7,6 +7,7 @@
 import { Record, Schema } from "effect";
 
 import type { AnyCommand, Does, SecretForm } from "./command";
+import type { ToolReach } from "./command-access";
 import { DiagnosedSession, LogFilter, PlaybackDiagnostics, RetainedLog } from "./diagnostics";
 import { BackupId, PlaybackSessionId, TitleId } from "./ids";
 import { LibraryRoot, MetadataCandidate, ServerFolders } from "./models/catalog";
@@ -49,10 +50,12 @@ export const mediaCommands = {
     route: { method: "POST", path: "/api/metadata/candidates" },
   },
   "backups.restore": {
-    summary: "Restore the database from a backup; every session signs in again",
+    summary:
+      "Restore the database from a backup; every session signs in again and agents from the internet go off",
     group: "backups",
     does: "deletes",
     scope: "admin",
+    tool: "household",
     args: Schema.Struct({ backupId: BackupId }),
     result: Ok,
     route: { method: "POST", path: "/api/backups/restore" },
@@ -60,13 +63,15 @@ export const mediaCommands = {
   /*
    * The Jellyfin and Plex importer on the core (ADR 0012): the server connects to the source,
    * previews the import, and starts it as the signed-in admin. Runs are read with the core's
-   * `movies.imports.list` and `movies.imports.get`.
+   * `movies.imports.list` and `movies.imports.get`. The server fetches whatever address it is
+   * given, so none of the three is a tool for a key used from the internet.
    */
   "imports.connect": {
     summary: "Connect to a Jellyfin or Plex server to import from",
     group: "migration",
     does: "adds",
     scope: "admin",
+    tool: "household",
     secrets: { credentials: "json" },
     args: MigrationConnectArgs,
     result: ImportConnectResult,
@@ -78,6 +83,7 @@ export const mediaCommands = {
     group: "migration",
     does: "adds",
     scope: "admin",
+    tool: "household",
     args: ImportPlanArgs,
     result: ImportDryRunResult,
     route: { method: "POST", path: "/api/imports/preview" },
@@ -87,6 +93,7 @@ export const mediaCommands = {
     group: "migration",
     does: "edits",
     scope: "admin",
+    tool: "household",
     args: ImportPlanArgs,
     result: ImportStartResult,
     route: { method: "POST", path: "/api/imports/start" },
@@ -174,6 +181,8 @@ export interface ListedMediaCommand {
   readonly does: Does;
   readonly scope: (typeof CORE_SCOPE)[CommandAccess];
   readonly refusesKeys: false;
+  /** Where an agent may run it as a tool, as the command declares. */
+  readonly tool: ToolReach;
   readonly summary: string;
   readonly secrets: ReadonlyArray<ListedSecret>;
   readonly command: AnyCommand;
@@ -192,6 +201,7 @@ export const listedMediaCommands: ReadonlyArray<ListedMediaCommand> = Record.col
       does: command.does,
       scope: CORE_SCOPE[command.scope],
       refusesKeys: false,
+      tool: command.tool ?? "anywhere",
       summary: command.summary,
       secrets: listedSecrets(command.secrets),
       command,

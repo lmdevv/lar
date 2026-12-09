@@ -840,6 +840,12 @@ export const serverFunctions = {
     args: UpdateCheck,
     result: Schema.Null,
   }),
+  internetAgents: serverQuery({
+    name: "core.guests.agents",
+    path: "core/guests/access:agents",
+    args: Schema.Struct({}),
+    result: Schema.Struct({ internet: Schema.Boolean }),
+  }),
   importAllowed: serverQuery({
     name: "movies.imports.mayImport",
     path: "movies/imports:mayImport",

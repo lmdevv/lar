@@ -28,6 +28,7 @@ import type { Refs as core_permissions_grants } from "./core/permissions/grants"
 import type { Refs as core_permissions_groups } from "./core/permissions/groups";
 import type { Refs as core_restrictions } from "./core/restrictions";
 import type { Refs as core_server } from "./core/server";
+import type { Refs as core_server_agents } from "./core/server/agents";
 import type { Refs as core_server_backups } from "./core/server/backups";
 import type { Refs as core_server_updates } from "./core/server/updates";
 import type { Refs as core_settings } from "./core/settings";
@@ -93,6 +94,8 @@ export const commandRefs = {
   "core.auth.apiKeys.endAll": api.core.auth.apiKeys.endAll satisfies core_auth_apiKeys["endAll"],
   "core.auth.apiKeys.list": api.core.auth.apiKeys.list satisfies core_auth_apiKeys["list"],
   "core.auth.apiKeys.revoke": api.core.auth.apiKeys.revoke satisfies core_auth_apiKeys["revoke"],
+  "core.auth.apiKeys.setInternet": api.core.auth.apiKeys
+    .setInternet satisfies core_auth_apiKeys["setInternet"],
   "core.auth.deviceCodes.approve": api.core.auth.deviceCodes
     .approve satisfies core_auth_deviceCodes["approve"],
   "core.auth.deviceCodes.deny": api.core.auth.deviceCodes
@@ -197,6 +200,9 @@ export const commandRefs = {
   "core.restrictions.set": api.core.restrictions.set satisfies core_restrictions["set"],
   "core.server.info": api.core.server.info satisfies core_server["info"],
   "core.server.status": api.core.server.status satisfies core_server["status"],
+  "core.server.agents.configure": api.core.server.agents
+    .configure satisfies core_server_agents["configure"],
+  "core.server.agents.status": api.core.server.agents.status satisfies core_server_agents["status"],
   "core.server.backups.active": api.core.server.backups
     .active satisfies core_server_backups["active"],
   "core.server.backups.list": api.core.server.backups.list satisfies core_server_backups["list"],

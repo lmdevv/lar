@@ -47,6 +47,7 @@ const meOf = (userId: string, sessionId: string, username: string) => ({
   kind: "password",
   scopes: ["account"],
   device: null,
+  internet: false,
 });
 
 const ADA_ME = meOf("user-1", "session-1", "ada");

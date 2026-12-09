@@ -400,6 +400,28 @@ export const core = [
     args: { enabled: v.boolean() },
     result: v.null(),
   }),
+  query("core.server.agents.status", {
+    summary:
+      "Show whether agents may reach /mcp from the internet, at the install's guest address, with API keys switched to it",
+    scope: "account",
+    args: {},
+    result: v.object({
+      /** Whether the guest address serves /mcp to API keys whose own switch is on. */
+      internet: v.boolean(),
+      /** The install's guest address, which the setting needs; null when it has none. */
+      address: v.union(v.string(), v.null()),
+    }),
+  }),
+  mutation("core.server.agents.configure", {
+    summary:
+      "Let agents reach /mcp from the internet at the install's guest address, with API keys switched to it, or stop them at once",
+    does: "edits",
+    scope: "admin",
+    refusesKeys: true,
+    tool: "never",
+    args: { internet: v.boolean() },
+    result: v.null(),
+  }),
 
   query("core.auth.sessions.current", {
     summary: "Show who is signed in, how, with which scopes, and on which device in what order",
@@ -422,6 +444,11 @@ export const core = [
       ),
       scopes: v.array(credentialScope),
       device: v.union(v.null(), v.object({ deviceId: v.id("devices"), joinSequence: v.number() })),
+      /**
+       * Whether an API key signed this session in and may be used from the internet now: the
+       * key's own switch and the admin's setting are both on. False for every other session.
+       */
+      internet: v.boolean(),
     }),
   }),
   query("core.auth.sessions.list", {
@@ -491,7 +518,7 @@ export const core = [
   }),
   query("core.auth.apiKeys.list", {
     summary:
-      "List your API keys that still work or ran out, newest first, with their scopes and last use; never their secrets",
+      "List your API keys that still work or ran out, newest first, with their scopes, last use, and internet switch; never their secrets",
     scope: "account",
     args: { paginationOpts: paginationOptsValidator },
     result: paginationResultValidator(
@@ -503,8 +530,23 @@ export const core = [
         expiresAt: v.union(v.number(), v.null()),
         /** When it last signed in, or null when it never has. */
         lastUsedAt: v.union(v.number(), v.null()),
+        /**
+         * Whether its internet switch is on: switched on since the admin last turned agents from
+         * the internet off, which ends every switch.
+         */
+        internet: v.boolean(),
       }),
     ),
+  }),
+  mutation("core.auth.apiKeys.setInternet", {
+    summary:
+      "Let one of your API keys reach /mcp from the internet while the admin allows that, or stop it; their turning it off stops every key, and a stop takes effect on its next request",
+    does: "edits",
+    scope: "account",
+    refusesKeys: true,
+    tool: "never",
+    args: { keyId: v.id("apiKeys"), internet: v.boolean() },
+    result: v.null(),
   }),
   mutation("core.auth.apiKeys.revoke", {
     summary: "Revoke one of your API keys and sign out what it signed in",

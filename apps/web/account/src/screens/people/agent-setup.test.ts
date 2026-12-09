@@ -37,9 +37,13 @@ const codeSpans = [...setupText.replaceAll(FENCE, "").matchAll(/`([^`\n]+)`/gu)]
 /** The README's example address and its placeholder key. */
 const README_VALUES: SetupValues = {
   mcpUrl: "http://nas.tailnet.ts.net:8080/mcp",
+  publicMcpUrl: null,
   coreUrl: "http://nas.tailnet.ts.net:8080/convex",
   key: null,
 };
+
+/** The README's example guest address, as its "From the internet" section writes `/mcp` there. */
+const README_PUBLIC_MCP = "https://lar.example.ts.net/mcp";
 
 /** The same, with the core's address as the README writes it in `lar auth login --server <url>`. */
 const README_PLACEHOLDERS: SetupValues = { ...README_VALUES, coreUrl: "<url>" };
@@ -92,6 +96,24 @@ describe("the setup lines", () => {
 
       expect(text).not.toContain(KEY_PLACEHOLDER);
     }
+  });
+
+  it("add /mcp at the guest address for Executor and Other once the key works from the internet", () => {
+    const key = "mk_k2abc.s3cr3t";
+    const internet = { ...README_VALUES, publicMcpUrl: README_PUBLIC_MCP, key };
+
+    for (const agent of ["executor", "other"] as const) {
+      expect(setupLines(agent, "network", internet)).toEqual([
+        { label: "URL", text: "http://nas.tailnet.ts.net:8080/mcp", kind: "value" },
+        { label: "Internet URL", text: README_PUBLIC_MCP, kind: "value" },
+        { label: "Header", text: `Authorization: Bearer ${key}`, kind: "value" },
+      ]);
+    }
+
+    expect(setupText).toContain(README_PUBLIC_MCP);
+    expect(setupLines("claude", "network", internet)).toEqual(
+      setupLines("claude", "network", { ...internet, publicMcpUrl: null }),
+    );
   });
 
   it("need no key on this computer, where lar mcp runs as the CLI's sign-in", () => {

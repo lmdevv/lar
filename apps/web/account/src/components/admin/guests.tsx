@@ -3,6 +3,7 @@ import { Button } from "@lar-media/ui/components/button";
 import { Skeleton } from "@lar-media/ui/components/skeleton";
 import { Switch } from "@lar-media/ui/components/switch";
 import { Match } from "effect";
+import { GlobeIcon } from "lucide-react";
 import { useId, useState } from "react";
 import type { ReactNode } from "react";
 
@@ -13,6 +14,7 @@ import { useActions } from "./action";
 import { usePages } from "@lar-media/ui/lib/pages";
 import type { PageOpts, Paged } from "@lar-media/ui/lib/pages";
 import {
+  CopyField,
   Failed,
   ItemRow,
   ListSkeleton,
@@ -22,7 +24,7 @@ import {
   Section,
   formatTime,
 } from "./parts";
-import type { GuestLink, GuestStatus, GuestVisit } from "./types";
+import type { AgentsStatus, GuestLink, GuestStatus, GuestVisit } from "./types";
 
 type LinkId = GuestLink["linkId"];
 
@@ -49,7 +51,10 @@ const DOMAIN_LABELS: Readonly<Record<GuestLink["domain"], string>> = {
   music: "Music",
 };
 
-/** Guests: the switch for guest links and their address, and everyone's links with their activity. */
+/**
+ * Guests: the switches for guest links and for agents from the internet, the guest address both
+ * use, and everyone's links with their activity.
+ */
 export function GuestsScreen() {
   const platform = usePlatform();
   const links = usePages(platform.core.guests.links.list, everyoneLinks);
@@ -58,7 +63,12 @@ export function GuestsScreen() {
 
   return (
     <GuestsView
-      settings={<SavedGuestSettings />}
+      settings={
+        <>
+          <SavedGuestSettings />
+          <SavedAgentSettings />
+        </>
+      }
       links={links}
       open={open}
       revoking={actions.running}
@@ -81,6 +91,7 @@ export function GuestsSkeleton() {
     <>
       <PageHeader title="Guests" />
       <GuestSettingsSkeleton />
+      <AgentSettingsSkeleton />
       <Section title="Everyone's links">
         <ListSkeleton label="Everyone's links" />
       </Section>
@@ -256,6 +267,118 @@ export function GuestSettingsView({
         {turningOff ? <Notice>Every guest link made so far stops working.</Notice> : null}
         <div>
           <Button type="submit" size="xs" disabled={saving || enabled === saved.enabled}>
+            Save
+          </Button>
+        </div>
+      </form>
+    </Section>
+  );
+}
+
+/** The setting for agents from the internet while it loads. */
+function AgentSettingsSkeleton() {
+  return (
+    <Section title="Agents">
+      <Skeleton aria-label="Loading agents" className="h-20 w-full rounded-control md:max-w-120" />
+    </Section>
+  );
+}
+
+/** The setting for agents from the internet once it loads, or why it didn't. */
+function SavedAgentSettings() {
+  const platform = usePlatform();
+  const status = usePlatformQuery(platform.core.server.agents.status);
+
+  return Match.value(status).pipe(
+    Match.discriminatorsExhaustive("status")({
+      loading: () => <AgentSettingsSkeleton />,
+      error: ({ error, retry }) => <Failed message={describeFailure(error)} retry={retry} />,
+      success: ({ data }) => <AgentSettings key={JSON.stringify(data)} saved={data} />,
+    }),
+  );
+}
+
+function AgentSettings({ saved }: { readonly saved: AgentsStatus }) {
+  const platform = usePlatform();
+  const actions = useActions<"save">();
+  const [internet, setInternet] = useState(saved.internet);
+
+  return (
+    <AgentSettingsView
+      saved={saved}
+      internet={internet}
+      saving={actions.running === "save"}
+      onInternet={setInternet}
+      onSave={() =>
+        void actions.run(
+          "save",
+          () => platform.core.server.agents.configure({ internet }),
+          internet ? "Agents from the internet are on" : "Agents from the internet are off",
+        )
+      }
+    />
+  );
+}
+
+/**
+ * Agents from the internet on or off (ADR 0030): while on, the guest address serves `/mcp` to API
+ * keys whose owners switched them to the internet. It needs the guest address, as guest links do.
+ */
+export function AgentSettingsView({
+  saved,
+  internet,
+  saving,
+  onInternet,
+  onSave,
+}: {
+  readonly saved: AgentsStatus;
+  readonly internet: boolean;
+  readonly saving: boolean;
+  readonly onInternet: (internet: boolean) => void;
+  readonly onSave: () => void;
+}) {
+  const switchId = useId();
+  const turningOff = saved.internet && !internet;
+
+  return (
+    <Section title="Agents">
+      <form
+        className="flex flex-col gap-4 md:max-w-120"
+        onSubmit={(event) => {
+          event.preventDefault();
+          onSave();
+        }}
+      >
+        <div className="flex items-center justify-between gap-4">
+          <label
+            htmlFor={switchId}
+            className="flex items-center gap-3 font-sans text-label/label text-text"
+          >
+            <GlobeIcon className="size-4 text-text-muted" strokeWidth={2} aria-hidden />
+            Allow agents from the internet
+          </label>
+          <Switch
+            id={switchId}
+            checked={internet}
+            disabled={saved.address === null && !internet}
+            onCheckedChange={onInternet}
+          />
+        </div>
+        {saved.address === null ? (
+          <Muted>Set LAR_GUEST_URL to allow agents from the internet.</Muted>
+        ) : (
+          <>
+            <Muted>Only keys switched to the internet work there. A restore turns this off.</Muted>
+            {saved.internet ? (
+              <CopyField value={`${saved.address}/mcp`} label="MCP address" />
+            ) : null}
+          </>
+        )}
+        {turningOff ? (
+          <Notice>New requests are refused, and every key's switch goes off.</Notice>
+        ) : null}
+        <div>
+          <Button type="submit" size="xs" disabled={saving || internet === saved.internet}>
             Save
           </Button>
         </div>

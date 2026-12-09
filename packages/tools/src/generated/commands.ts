@@ -13,6 +13,7 @@ export const coreCommands = {
     does: "reads",
     scope: "signed-in",
     refusesKeys: false,
+    tool: "anywhere",
     summary:
       "List the other people on this server you can share with, by username: names and roles, no emails",
     args: Schema.Struct({
@@ -57,6 +58,7 @@ export const coreCommands = {
     does: "adds",
     scope: "admin",
     refusesKeys: true,
+    tool: "anywhere",
     summary:
       "Create an invite link code for someone new, who picks their own username and password",
     args: Schema.Struct({
@@ -76,6 +78,7 @@ export const coreCommands = {
     does: "adds",
     scope: "account",
     refusesKeys: true,
+    tool: "anywhere",
     summary:
       "Create a one-time invite link code that signs a person in within 15 minutes: yourself, or someone whose password you may reset",
     args: Schema.Struct({ userId: Schema.String.pipe(Schema.brand("Id<users>")) }),
@@ -92,6 +95,7 @@ export const coreCommands = {
     does: "reads",
     scope: "admin",
     refusesKeys: false,
+    tool: "anywhere",
     summary: "List the invites that still work, latest to expire first",
     args: Schema.Struct({
       paginationOpts: Schema.Struct({
@@ -141,6 +145,7 @@ export const coreCommands = {
     does: "reads",
     scope: "public",
     refusesKeys: false,
+    tool: "anywhere",
     summary: "Show what an invite code offers, or refuse it when it no longer works",
     args: Schema.Struct({ code: Schema.String }),
     result: Schema.Union([
@@ -165,6 +170,7 @@ export const coreCommands = {
     does: "deletes",
     scope: "admin",
     refusesKeys: false,
+    tool: "anywhere",
     summary: "Revoke an invite so its code stops working",
     args: Schema.Struct({ inviteId: Schema.String.pipe(Schema.brand("Id<invites>")) }),
     result: Schema.Null,
@@ -176,6 +182,7 @@ export const coreCommands = {
     does: "deletes",
     scope: "account",
     refusesKeys: true,
+    tool: "anywhere",
     summary: "Change your password and sign out your other password and device sessions",
     args: Schema.Struct({ currentPassword: Schema.String, newPassword: Schema.String }),
     result: Schema.Null,
@@ -187,6 +194,7 @@ export const coreCommands = {
     does: "edits",
     scope: "account",
     refusesKeys: true,
+    tool: "anywhere",
     summary: "Change your username; everything you own stays yours",
     args: Schema.Struct({ username: Schema.String }),
     result: Schema.Null,
@@ -198,6 +206,7 @@ export const coreCommands = {
     does: "edits",
     scope: "account",
     refusesKeys: true,
+    tool: "anywhere",
     summary: "Set the name you go by in greetings and lists, or clear it to go by your username",
     args: Schema.Struct({ displayName: Schema.Union([Schema.String, Schema.Null]) }),
     result: Schema.Null,
@@ -209,6 +218,7 @@ export const coreCommands = {
     does: "adds",
     scope: "admin",
     refusesKeys: true,
+    tool: "anywhere",
     summary: "Create a one-time link code that lets someone set a new password within a day",
     args: Schema.Struct({ userId: Schema.String.pipe(Schema.brand("Id<users>")) }),
     result: Schema.Struct({ code: Schema.String, expiresAt: Schema.Finite }),
@@ -220,6 +230,7 @@ export const coreCommands = {
     does: "reads",
     scope: "public",
     refusesKeys: false,
+    tool: "anywhere",
     summary: "Show whose password a reset code sets, or refuse it when it no longer works",
     args: Schema.Struct({ code: Schema.String }),
     result: Schema.Struct({ username: Schema.String, expiresAt: Schema.Finite }),
@@ -231,6 +242,7 @@ export const coreCommands = {
     does: "adds",
     scope: "admin",
     refusesKeys: true,
+    tool: "anywhere",
     summary: "Create a user with a username and password you choose for them",
     args: Schema.Struct({
       username: Schema.String,
@@ -246,6 +258,7 @@ export const coreCommands = {
     does: "edits",
     scope: "admin",
     refusesKeys: true,
+    tool: "anywhere",
     summary: "Hand ownership of this server to another user and stay an admin, as the owner",
     args: Schema.Struct({ userId: Schema.String.pipe(Schema.brand("Id<users>")) }),
     result: Schema.Null,
@@ -257,6 +270,7 @@ export const coreCommands = {
     does: "reads",
     scope: "admin",
     refusesKeys: false,
+    tool: "anywhere",
     summary: "List every user with their role, by username",
     args: Schema.Struct({
       paginationOpts: Schema.Struct({
@@ -301,6 +315,7 @@ export const coreCommands = {
     does: "deletes",
     scope: "admin",
     refusesKeys: true,
+    tool: "anywhere",
     summary: "Make someone else an admin or a member; the owner's role never changes this way",
     args: Schema.Struct({
       userId: Schema.String.pipe(Schema.brand("Id<users>")),
@@ -315,6 +330,7 @@ export const coreCommands = {
     does: "adds",
     scope: "account",
     refusesKeys: true,
+    tool: "anywhere",
     summary: "Create an API key with some of this session's scopes and show its secret once",
     args: Schema.Struct({
       name: Schema.String,
@@ -345,6 +361,7 @@ export const coreCommands = {
     does: "deletes",
     scope: "account",
     refusesKeys: false,
+    tool: "anywhere",
     summary: "Stop every API key you have made so far",
     args: Schema.Struct({}),
     result: Schema.Null,
@@ -356,8 +373,9 @@ export const coreCommands = {
     does: "reads",
     scope: "account",
     refusesKeys: false,
+    tool: "anywhere",
     summary:
-      "List your API keys that still work or ran out, newest first, with their scopes and last use; never their secrets",
+      "List your API keys that still work or ran out, newest first, with their scopes, last use, and internet switch; never their secrets",
     args: Schema.Struct({
       paginationOpts: Schema.Struct({
         numItems: Schema.Finite,
@@ -388,6 +406,7 @@ export const coreCommands = {
           createdAt: Schema.Finite,
           expiresAt: Schema.Union([Schema.Finite, Schema.Null]),
           lastUsedAt: Schema.Union([Schema.Finite, Schema.Null]),
+          internet: Schema.Boolean,
         }),
       ),
       continueCursor: Schema.String,
@@ -409,10 +428,27 @@ export const coreCommands = {
     does: "deletes",
     scope: "account",
     refusesKeys: false,
+    tool: "anywhere",
     summary: "Revoke one of your API keys and sign out what it signed in",
     args: Schema.Struct({ keyId: Schema.String.pipe(Schema.brand("Id<apiKeys>")) }),
     result: Schema.Null,
     method: (platform) => platform.core.auth.apiKeys.revoke,
+  }),
+  "core.auth.apiKeys.setInternet": coreCommand({
+    name: "core.auth.apiKeys.setInternet",
+    kind: "mutation",
+    does: "edits",
+    scope: "account",
+    refusesKeys: true,
+    tool: "never",
+    summary:
+      "Let one of your API keys reach /mcp from the internet while the admin allows that, or stop it; their turning it off stops every key, and a stop takes effect on its next request",
+    args: Schema.Struct({
+      keyId: Schema.String.pipe(Schema.brand("Id<apiKeys>")),
+      internet: Schema.Boolean,
+    }),
+    result: Schema.Null,
+    method: (platform) => platform.core.auth.apiKeys.setInternet,
   }),
   "core.auth.deviceCodes.approve": coreCommand({
     name: "core.auth.deviceCodes.approve",
@@ -420,6 +456,7 @@ export const coreCommands = {
     does: "adds",
     scope: "account",
     refusesKeys: true,
+    tool: "anywhere",
     summary: "Sign a waiting device in as you, with some of this session's scopes",
     args: Schema.Struct({
       userCode: Schema.String,
@@ -445,6 +482,7 @@ export const coreCommands = {
     does: "edits",
     scope: "account",
     refusesKeys: false,
+    tool: "anywhere",
     summary: "Refuse a waiting device",
     args: Schema.Struct({ userCode: Schema.String }),
     result: Schema.Null,
@@ -456,6 +494,7 @@ export const coreCommands = {
     does: "reads",
     scope: "account",
     refusesKeys: false,
+    tool: "anywhere",
     summary: "Show the device waiting on a user code",
     args: Schema.Struct({ userCode: Schema.String }),
     result: Schema.Struct({
@@ -477,6 +516,7 @@ export const coreCommands = {
     does: "adds",
     scope: "public",
     refusesKeys: false,
+    tool: "anywhere",
     summary: "Start a device sign-in and return its user code and secret device code",
     args: Schema.Struct({ clientName: Schema.String }),
     result: Schema.Struct({
@@ -493,6 +533,7 @@ export const coreCommands = {
     does: "reads",
     scope: "signed-in",
     refusesKeys: false,
+    tool: "anywhere",
     summary: "Show who is signed in, how, with which scopes, and on which device in what order",
     args: Schema.Struct({}),
     result: Schema.Struct({
@@ -533,6 +574,7 @@ export const coreCommands = {
           joinSequence: Schema.Finite,
         }),
       ]),
+      internet: Schema.Boolean,
     }),
     method: (platform) => platform.core.auth.sessions.current,
   }),
@@ -542,6 +584,7 @@ export const coreCommands = {
     does: "deletes",
     scope: "account",
     refusesKeys: false,
+    tool: "anywhere",
     summary: "Sign out one of your sessions",
     args: Schema.Struct({ sessionId: Schema.String.pipe(Schema.brand("Id<authSessions>")) }),
     result: Schema.Null,
@@ -553,6 +596,7 @@ export const coreCommands = {
     does: "deletes",
     scope: "account",
     refusesKeys: false,
+    tool: "anywhere",
     summary: "Sign out every password and device session you have, or every other one",
     args: Schema.Struct({ keepCurrent: Schema.Boolean }),
     result: Schema.Null,
@@ -564,6 +608,7 @@ export const coreCommands = {
     does: "reads",
     scope: "account",
     refusesKeys: false,
+    tool: "anywhere",
     summary:
       "List your signed-in browsers, apps, devices, and API keys' sign-ins, newest first, with the device each is on",
     args: Schema.Struct({
@@ -631,6 +676,7 @@ export const coreCommands = {
     does: "deletes",
     scope: "public",
     refusesKeys: false,
+    tool: "anywhere",
     summary:
       "End the session a refresh token belongs to, deleting it and every refresh token it has; confirmed even when it had already ended",
     args: Schema.Struct({ refreshToken: Schema.String }),
@@ -643,6 +689,7 @@ export const coreCommands = {
     does: "adds",
     scope: "signed-in",
     refusesKeys: false,
+    tool: "anywhere",
     summary:
       "Report what this device plays, where it plays it, and the newest request it has applied",
     args: Schema.Struct({
@@ -708,6 +755,7 @@ export const coreCommands = {
     does: "reads",
     scope: "signed-in",
     refusesKeys: false,
+    tool: "anywhere",
     summary: "Show the playback another device asked of this one that it has not applied yet",
     args: Schema.Struct({}),
     result: Schema.Union([
@@ -804,6 +852,7 @@ export const coreCommands = {
     does: "adds",
     scope: "signed-in",
     refusesKeys: false,
+    tool: "anywhere",
     summary:
       "Pause, play, or seek a device you can control; it follows within about a quarter second",
     args: Schema.Struct({
@@ -820,6 +869,7 @@ export const coreCommands = {
     does: "reads",
     scope: "signed-in",
     refusesKeys: false,
+    tool: "anywhere",
     summary:
       "List the online devices you can control with Connect, newest report first, with what each plays and where",
     args: Schema.Struct({}),
@@ -895,6 +945,7 @@ export const coreCommands = {
     does: "adds",
     scope: "signed-in",
     refusesKeys: false,
+    tool: "anywhere",
     summary:
       "Play something on a device you can control, from a position, when you and the person on that device can both play it",
     args: Schema.Struct({
@@ -942,6 +993,7 @@ export const coreCommands = {
     does: "adds",
     scope: "signed-in",
     refusesKeys: false,
+    tool: "anywhere",
     summary:
       "Move what plays on one device you can control to another at the same position; the first one stops",
     args: Schema.Struct({
@@ -957,6 +1009,7 @@ export const coreCommands = {
     does: "deletes",
     scope: "account",
     refusesKeys: true,
+    tool: "anywhere",
     summary: "Approve opening your tile on a shared device, or as an adult let a kid leave theirs",
     args: Schema.Struct({ approvalId: Schema.String.pipe(Schema.brand("Id<tileApprovals>")) }),
     result: Schema.Null,
@@ -968,6 +1021,7 @@ export const coreCommands = {
     does: "edits",
     scope: "account",
     refusesKeys: true,
+    tool: "anywhere",
     summary: "Refuse a shared-device approval",
     args: Schema.Struct({ approvalId: Schema.String.pipe(Schema.brand("Id<tileApprovals>")) }),
     result: Schema.Null,
@@ -979,6 +1033,7 @@ export const coreCommands = {
     does: "reads",
     scope: "account",
     refusesKeys: false,
+    tool: "anywhere",
     summary: "List the shared-device approvals you can answer now",
     args: Schema.Struct({}),
     result: Schema.Array(
@@ -999,6 +1054,7 @@ export const coreCommands = {
     does: "deletes",
     scope: "public",
     refusesKeys: false,
+    tool: "anywhere",
     summary:
       "From a shared device, ask someone signed in elsewhere to open their locked tile, or an adult to let a kid leave",
     args: Schema.Struct({
@@ -1023,6 +1079,7 @@ export const coreCommands = {
     does: "deletes",
     scope: "account",
     refusesKeys: true,
+    tool: "anywhere",
     summary:
       "Issue the grant this phone or tablet keeps for your other apps, or confirm the one it keeps, and show it; a grant it keeps for someone else is revoked, signing them out of its apps",
     args: Schema.Struct({ name: Schema.String, grant: Schema.optionalKey(Schema.String) }),
@@ -1038,6 +1095,7 @@ export const coreCommands = {
     does: "reads",
     scope: "account",
     refusesKeys: false,
+    tool: "anywhere",
     summary:
       "List your device grants, newest first, with whether each still signs apps in and the apps signed in with it",
     args: Schema.Struct({
@@ -1084,6 +1142,7 @@ export const coreCommands = {
     does: "deletes",
     scope: "account",
     refusesKeys: false,
+    tool: "anywhere",
     summary: "Revoke one of your device grants and sign out every app it signed in",
     args: Schema.Struct({ grantId: Schema.String.pipe(Schema.brand("Id<deviceGrants>")) }),
     result: Schema.Null,
@@ -1095,6 +1154,7 @@ export const coreCommands = {
     does: "reads",
     scope: "public",
     refusesKeys: false,
+    tool: "anywhere",
     summary:
       "Show a device's picker: who is signed in on it, or on a shared device who opted in, which tiles are locked, and its approval",
     args: Schema.Struct({ device: Schema.String }),
@@ -1170,6 +1230,7 @@ export const coreCommands = {
     does: "deletes",
     scope: "account",
     refusesKeys: true,
+    tool: "anywhere",
     summary:
       "Register this app as a personal device, or find it again by its device code, and sign this session in on it",
     args: Schema.Struct({ name: Schema.String, device: Schema.optionalKey(Schema.String) }),
@@ -1186,6 +1247,7 @@ export const coreCommands = {
     does: "reads",
     scope: "admin",
     refusesKeys: false,
+    tool: "anywhere",
     summary: "List every registered device and whether it is shared, newest first",
     args: Schema.Struct({
       paginationOpts: Schema.Struct({
@@ -1224,6 +1286,7 @@ export const coreCommands = {
     does: "deletes",
     scope: "admin",
     refusesKeys: true,
+    tool: "anywhere",
     summary: "Forget a device and sign everyone on it out",
     args: Schema.Struct({ deviceId: Schema.String.pipe(Schema.brand("Id<devices>")) }),
     result: Schema.Null,
@@ -1235,6 +1298,7 @@ export const coreCommands = {
     does: "deletes",
     scope: "admin",
     refusesKeys: true,
+    tool: "anywhere",
     summary:
       "Make a device shared, so its picker lists everyone who opted in, or personal again; either way everyone on it is signed out",
     args: Schema.Struct({
@@ -1250,6 +1314,7 @@ export const coreCommands = {
     does: "edits",
     scope: "account",
     refusesKeys: true,
+    tool: "anywhere",
     summary:
       "Put yourself on every shared device's picker or take yourself off; an admin decides it for a kid",
     args: Schema.Struct({
@@ -1265,6 +1330,7 @@ export const coreCommands = {
     does: "edits",
     scope: "admin",
     refusesKeys: true,
+    tool: "anywhere",
     summary:
       "Require someone's tile on shared devices to open with a proof, or stop; the lock a listed kid causes stays",
     args: Schema.Struct({
@@ -1280,6 +1346,7 @@ export const coreCommands = {
     does: "edits",
     scope: "admin",
     refusesKeys: true,
+    tool: "anywhere",
     summary: "Turn someone's unlock code back on for one shared device after 5 wrong tries",
     args: Schema.Struct({
       deviceId: Schema.String.pipe(Schema.brand("Id<devices>")),
@@ -1294,6 +1361,7 @@ export const coreCommands = {
     does: "edits",
     scope: "account",
     refusesKeys: true,
+    tool: "anywhere",
     summary:
       "Set or clear your short unlock code, which opens your tile on shared-device lock screens and never signs in",
     args: Schema.Struct({ code: Schema.Union([Schema.String, Schema.Null]) }),
@@ -1306,6 +1374,7 @@ export const coreCommands = {
     does: "adds",
     scope: "signed-in",
     refusesKeys: false,
+    tool: "anywhere",
     summary:
       "Keep an item on this device for offline play at its download quality, within the device's download limit",
     args: Schema.Struct({
@@ -1329,6 +1398,7 @@ export const coreCommands = {
     does: "adds",
     scope: "signed-in",
     refusesKeys: false,
+    tool: "anywhere",
     summary:
       "Get a 15-minute download ticket for the current version of an item you keep on this device",
     args: Schema.Struct({
@@ -1374,6 +1444,7 @@ export const coreCommands = {
     does: "reads",
     scope: "signed-in",
     refusesKeys: false,
+    tool: "anywhere",
     summary:
       "List what you keep on this device, newest first, and whether each item can still play here",
     args: Schema.Struct({
@@ -1459,6 +1530,7 @@ export const coreCommands = {
     does: "deletes",
     scope: "signed-in",
     refusesKeys: false,
+    tool: "anywhere",
     summary: "Stop keeping an item on this device and free the space it takes",
     args: Schema.Struct({
       item: Schema.Union([
@@ -1481,6 +1553,7 @@ export const coreCommands = {
     does: "edits",
     scope: "admin",
     refusesKeys: false,
+    tool: "anywhere",
     summary:
       "Set how many bytes of downloads a device may keep for everyone on it, or null for the default",
     args: Schema.Struct({
@@ -1496,6 +1569,7 @@ export const coreCommands = {
     does: "reads",
     scope: "signed-in",
     refusesKeys: false,
+    tool: "anywhere",
     summary: "Show how much of this device's download limit everyone on it uses",
     args: Schema.Struct({}),
     result: Schema.Struct({
@@ -1512,6 +1586,7 @@ export const coreCommands = {
     does: "deletes",
     scope: "admin",
     refusesKeys: true,
+    tool: "anywhere",
     summary:
       "Let a member make guest links, or stop them; stopping signs them out and ends the links they made",
     args: Schema.Struct({
@@ -1527,6 +1602,7 @@ export const coreCommands = {
     does: "deletes",
     scope: "admin",
     refusesKeys: true,
+    tool: "anywhere",
     summary:
       "Turn guest links on or off; they need the install's guest address, and turning them off ends every link made so far",
     args: Schema.Struct({ enabled: Schema.Boolean }),
@@ -1539,6 +1615,7 @@ export const coreCommands = {
     does: "reads",
     scope: "signed-in",
     refusesKeys: false,
+    tool: "anywhere",
     summary: "Show a guest what their share link names, who shared it, and when it stops working",
     args: Schema.Struct({}),
     result: Schema.Union([
@@ -1598,6 +1675,7 @@ export const coreCommands = {
     does: "reads",
     scope: "account",
     refusesKeys: false,
+    tool: "anywhere",
     summary: "List who opened a guest link and when, as its maker or an admin",
     args: Schema.Struct({
       linkId: Schema.String.pipe(Schema.brand("Id<shareLinks>")),
@@ -1637,6 +1715,7 @@ export const coreCommands = {
     does: "adds",
     scope: "account",
     refusesKeys: true,
+    tool: "anywhere",
     summary:
       "Make a guest link to something you can play or to the group session you host, shown only this once",
     args: Schema.Struct({
@@ -1696,6 +1775,7 @@ export const coreCommands = {
     does: "reads",
     scope: "account",
     refusesKeys: false,
+    tool: "anywhere",
     summary: "List the guest links you made, or as an admin everyone's, newest first",
     args: Schema.Struct({
       whose: Schema.Union([Schema.Literal("mine"), Schema.Literal("everyone")]),
@@ -1825,6 +1905,7 @@ export const coreCommands = {
     does: "deletes",
     scope: "account",
     refusesKeys: false,
+    tool: "anywhere",
     summary:
       "Revoke a guest link, yours or as an admin anyone's; its guests are signed out at once",
     args: Schema.Struct({ linkId: Schema.String.pipe(Schema.brand("Id<shareLinks>")) }),
@@ -1837,6 +1918,7 @@ export const coreCommands = {
     does: "reads",
     scope: "account",
     refusesKeys: false,
+    tool: "anywhere",
     summary:
       "Show whether guest links are on, the install's guest address they use, and whether you may make them",
     args: Schema.Struct({}),
@@ -1853,6 +1935,7 @@ export const coreCommands = {
     does: "reads",
     scope: "admin",
     refusesKeys: false,
+    tool: "anywhere",
     summary:
       "List the server's jobs of every kind, newest first, with their attempts; a library's scan, and a song's lyrics lookup, show only where you see the library",
     args: Schema.Struct({
@@ -1937,6 +2020,7 @@ export const coreCommands = {
     does: "edits",
     scope: "signed-in",
     refusesKeys: false,
+    tool: "anywhere",
     summary:
       "Stop a library's scan at the attempt you saw; a finished scan stays as it ended, and what a scan wrote stays",
     args: Schema.Struct({
@@ -1963,6 +2047,7 @@ export const coreCommands = {
     does: "adds",
     scope: "admin",
     refusesKeys: true,
+    tool: "anywhere",
     summary: "Create a library of movies or music from folders on the server and scan it",
     args: Schema.Struct({
       name: Schema.String,
@@ -1981,6 +2066,7 @@ export const coreCommands = {
     does: "reads",
     scope: "signed-in",
     refusesKeys: false,
+    tool: "anywhere",
     summary:
       "Show a library, how many items it holds, its latest scan, and to its managers its folders",
     args: Schema.Struct({ libraryId: Schema.String.pipe(Schema.brand("Id<libraries>")) }),
@@ -2025,6 +2111,7 @@ export const coreCommands = {
     does: "reads",
     scope: "signed-in",
     refusesKeys: false,
+    tool: "anywhere",
     summary: "List the libraries shared with you, each with its latest scan",
     args: Schema.Struct({
       paginationOpts: Schema.Struct({
@@ -2091,6 +2178,7 @@ export const coreCommands = {
     does: "deletes",
     scope: "signed-in",
     refusesKeys: true,
+    tool: "anywhere",
     summary: "Delete a library you manage and everything it lists; the files on disk stay",
     args: Schema.Struct({ libraryId: Schema.String.pipe(Schema.brand("Id<libraries>")) }),
     result: Schema.Null,
@@ -2102,6 +2190,7 @@ export const coreCommands = {
     does: "edits",
     scope: "signed-in",
     refusesKeys: false,
+    tool: "anywhere",
     summary: "Rename a library you manage",
     args: Schema.Struct({
       libraryId: Schema.String.pipe(Schema.brand("Id<libraries>")),
@@ -2116,6 +2205,7 @@ export const coreCommands = {
     does: "adds",
     scope: "signed-in",
     refusesKeys: false,
+    tool: "anywhere",
     summary:
       "Scan a library for new, changed, and missing files, or join the scan already queued; full reads every file again",
     args: Schema.Struct({
@@ -2136,6 +2226,7 @@ export const coreCommands = {
     does: "deletes",
     scope: "admin",
     refusesKeys: true,
+    tool: "anywhere",
     summary:
       "Change the folders of a library you manage; what a removed folder held leaves the library",
     args: Schema.Struct({
@@ -2153,6 +2244,7 @@ export const coreCommands = {
     does: "reads",
     scope: "signed-in",
     refusesKeys: false,
+    tool: "anywhere",
     summary: "List who something you manage is shared with, and at which level",
     args: Schema.Struct({
       resource: Schema.Union([
@@ -2216,6 +2308,7 @@ export const coreCommands = {
     does: "edits",
     scope: "signed-in",
     refusesKeys: false,
+    tool: "anywhere",
     summary: "Stop sharing something you manage with someone, or leave what was shared with you",
     args: Schema.Struct({
       resource: Schema.Union([
@@ -2249,6 +2342,7 @@ export const coreCommands = {
     does: "edits",
     scope: "signed-in",
     refusesKeys: true,
+    tool: "anywhere",
     summary: "Share something you manage with a person, a group, or everyone, at exactly one level",
     args: Schema.Struct({
       resource: Schema.Union([
@@ -2287,6 +2381,7 @@ export const coreCommands = {
     does: "edits",
     scope: "admin",
     refusesKeys: true,
+    tool: "anywhere",
     summary: "Add someone to a group; what is shared with it reaches them on their next call",
     args: Schema.Struct({
       groupId: Schema.String.pipe(Schema.brand("Id<groups>")),
@@ -2301,6 +2396,7 @@ export const coreCommands = {
     does: "adds",
     scope: "admin",
     refusesKeys: false,
+    tool: "anywhere",
     summary: "Create a group of people to share with at once",
     args: Schema.Struct({ name: Schema.String }),
     result: Schema.Struct({ groupId: Schema.String.pipe(Schema.brand("Id<groups>")) }),
@@ -2312,6 +2408,7 @@ export const coreCommands = {
     does: "reads",
     scope: "admin",
     refusesKeys: false,
+    tool: "anywhere",
     summary: "List the groups by name",
     args: Schema.Struct({
       paginationOpts: Schema.Struct({
@@ -2349,6 +2446,7 @@ export const coreCommands = {
     does: "reads",
     scope: "admin",
     refusesKeys: false,
+    tool: "anywhere",
     summary: "List the groups someone is in, at most 16, so their page shows what reaches them",
     args: Schema.Struct({
       userId: Schema.String.pipe(Schema.brand("Id<users>")),
@@ -2387,6 +2485,7 @@ export const coreCommands = {
     does: "reads",
     scope: "admin",
     refusesKeys: false,
+    tool: "anywhere",
     summary: "List the people in a group",
     args: Schema.Struct({
       groupId: Schema.String.pipe(Schema.brand("Id<groups>")),
@@ -2425,6 +2524,7 @@ export const coreCommands = {
     does: "deletes",
     scope: "admin",
     refusesKeys: false,
+    tool: "anywhere",
     summary: "Delete a group, so what was shared with it no longer reaches its members",
     args: Schema.Struct({ groupId: Schema.String.pipe(Schema.brand("Id<groups>")) }),
     result: Schema.Null,
@@ -2436,6 +2536,7 @@ export const coreCommands = {
     does: "edits",
     scope: "admin",
     refusesKeys: false,
+    tool: "anywhere",
     summary: "Take someone out of a group; what is shared with it stops reaching them at once",
     args: Schema.Struct({
       groupId: Schema.String.pipe(Schema.brand("Id<groups>")),
@@ -2450,6 +2551,7 @@ export const coreCommands = {
     does: "edits",
     scope: "admin",
     refusesKeys: false,
+    tool: "anywhere",
     summary: "Rename a group",
     args: Schema.Struct({
       groupId: Schema.String.pipe(Schema.brand("Id<groups>")),
@@ -2464,6 +2566,7 @@ export const coreCommands = {
     does: "reads",
     scope: "signed-in",
     refusesKeys: false,
+    tool: "anywhere",
     summary: "Show a kid's limits on what they see, yours or as an admin someone else's",
     args: Schema.Struct({ userId: Schema.String.pipe(Schema.brand("Id<users>")) }),
     result: Schema.Union([
@@ -2486,6 +2589,7 @@ export const coreCommands = {
     does: "edits",
     scope: "admin",
     refusesKeys: true,
+    tool: "anywhere",
     summary:
       "Limit what a member sees by movie rating, explicit music, and library, or lift the limits",
     args: Schema.Struct({
@@ -2506,12 +2610,42 @@ export const coreCommands = {
     result: Schema.Null,
     method: (platform) => platform.core.restrictions.set,
   }),
+  "core.server.agents.configure": coreCommand({
+    name: "core.server.agents.configure",
+    kind: "mutation",
+    does: "edits",
+    scope: "admin",
+    refusesKeys: true,
+    tool: "never",
+    summary:
+      "Let agents reach /mcp from the internet at the install's guest address, with API keys switched to it, or stop them at once",
+    args: Schema.Struct({ internet: Schema.Boolean }),
+    result: Schema.Null,
+    method: (platform) => platform.core.server.agents.configure,
+  }),
+  "core.server.agents.status": coreCommand({
+    name: "core.server.agents.status",
+    kind: "query",
+    does: "reads",
+    scope: "account",
+    refusesKeys: false,
+    tool: "anywhere",
+    summary:
+      "Show whether agents may reach /mcp from the internet, at the install's guest address, with API keys switched to it",
+    args: Schema.Struct({}),
+    result: Schema.Struct({
+      internet: Schema.Boolean,
+      address: Schema.Union([Schema.String, Schema.Null]),
+    }),
+    method: (platform) => platform.core.server.agents.status,
+  }),
   "core.server.backups.active": coreCommand({
     name: "core.server.backups.active",
     kind: "query",
     does: "reads",
     scope: "admin",
     refusesKeys: false,
+    tool: "anywhere",
     summary: "Show the backup queued or running now, if any",
     args: Schema.Struct({}),
     result: Schema.Union([
@@ -2529,6 +2663,7 @@ export const coreCommands = {
     does: "reads",
     scope: "admin",
     refusesKeys: false,
+    tool: "anywhere",
     summary: "List the server's database backups, newest first",
     args: Schema.Struct({
       paginationOpts: Schema.Struct({
@@ -2569,6 +2704,7 @@ export const coreCommands = {
     does: "adds",
     scope: "admin",
     refusesKeys: false,
+    tool: "anywhere",
     summary: "Back up the server's database now, or join the backup already queued or running",
     args: Schema.Struct({}),
     result: Schema.Struct({ jobId: Schema.String.pipe(Schema.brand("Id<jobs>")) }),
@@ -2580,6 +2716,7 @@ export const coreCommands = {
     does: "reads",
     scope: "public",
     refusesKeys: false,
+    tool: "anywhere",
     summary: "Show this server's name and version, and whether its owner has set it up",
     args: Schema.Struct({}),
     result: Schema.Struct({
@@ -2595,6 +2732,7 @@ export const coreCommands = {
     does: "reads",
     scope: "admin",
     refusesKeys: false,
+    tool: "anywhere",
     summary:
       "Show what the media server last reported: its version, streams, transcoding devices and capabilities, and when",
     args: Schema.Struct({}),
@@ -2660,6 +2798,7 @@ export const coreCommands = {
     does: "edits",
     scope: "admin",
     refusesKeys: false,
+    tool: "anywhere",
     summary:
       "Turn the server's daily check for a newer Lar release on or off; off also hides a release it found",
     args: Schema.Struct({ enabled: Schema.Boolean }),
@@ -2672,6 +2811,7 @@ export const coreCommands = {
     does: "reads",
     scope: "admin",
     refusesKeys: false,
+    tool: "anywhere",
     summary:
       "Show whether the server checks GitHub daily for a newer Lar release, the newer release it found, and how Lar is installed",
     args: Schema.Struct({}),
@@ -2699,6 +2839,7 @@ export const coreCommands = {
     does: "reads",
     scope: "signed-in",
     refusesKeys: false,
+    tool: "anywhere",
     summary:
       "Show your settings: the ones that follow you to every device, and your own on this device",
     args: Schema.Struct({}),
@@ -2747,6 +2888,7 @@ export const coreCommands = {
     does: "edits",
     scope: "signed-in",
     refusesKeys: false,
+    tool: "anywhere",
     summary:
       "Change some of your settings; each follows you or stays on this device, as the settings table marks it",
     args: Schema.Struct({
@@ -2830,6 +2972,7 @@ export const coreCommands = {
     does: "adds",
     scope: "signed-in",
     refusesKeys: false,
+    tool: "anywhere",
     summary: "Queue something you can play in your group session, next or at the end",
     args: Schema.Struct({
       item: Schema.Union([
@@ -2877,6 +3020,7 @@ export const coreCommands = {
     does: "adds",
     scope: "signed-in",
     refusesKeys: false,
+    tool: "anywhere",
     summary:
       "Queue items at the end of the group session --session-id names, in order (500 at most), as many as one call decides and leaving out any you can't play; send the items after the first taken ones again",
     args: Schema.Struct({
@@ -2926,6 +3070,7 @@ export const coreCommands = {
     does: "adds",
     scope: "signed-in",
     refusesKeys: false,
+    tool: "anywhere",
     summary: "Let someone waiting to join your group session in, as its host",
     args: Schema.Struct({
       domain: Schema.Union([Schema.Literal("movies"), Schema.Literal("music")]),
@@ -2940,6 +3085,7 @@ export const coreCommands = {
     does: "edits",
     scope: "signed-in",
     refusesKeys: false,
+    tool: "anywhere",
     summary:
       "Remove someone from your group session or turn their request away, as its host; its join link no longer lets them in",
     args: Schema.Struct({
@@ -2955,6 +3101,7 @@ export const coreCommands = {
     does: "edits",
     scope: "signed-in",
     refusesKeys: false,
+    tool: "anywhere",
     summary:
       "Set who may join your group session and whether its guests may control playback and add items",
     args: Schema.Struct({
@@ -2976,6 +3123,7 @@ export const coreCommands = {
     does: "adds",
     scope: "signed-in",
     refusesKeys: false,
+    tool: "anywhere",
     summary:
       "Play, pause, seek, change the speed of, or skip to the next item in your group session",
     args: Schema.Struct({
@@ -3018,6 +3166,7 @@ export const coreCommands = {
     does: "adds",
     scope: "signed-in",
     refusesKeys: true,
+    tool: "anywhere",
     summary:
       "Start a group session on something you can play, leaving any session you are a guest in, and get its join link",
     args: Schema.Struct({
@@ -3075,6 +3224,7 @@ export const coreCommands = {
     does: "adds",
     scope: "signed-in",
     refusesKeys: false,
+    tool: "anywhere",
     summary:
       "Tell your group session that what it plays finished on your player, as its host: once its clock agrees, it moves on to what is queued then, or pauses back at the start with nothing queued",
     args: Schema.Struct({
@@ -3098,6 +3248,7 @@ export const coreCommands = {
     does: "reads",
     scope: "signed-in",
     refusesKeys: false,
+    tool: "anywhere",
     summary:
       "Show your group session in a domain: its clock, item, members, settings, link, and what you may do",
     args: Schema.Struct({
@@ -3215,6 +3366,7 @@ export const coreCommands = {
     does: "adds",
     scope: "signed-in",
     refusesKeys: false,
+    tool: "anywhere",
     summary: "Keep yourself present in your group session in a domain and read the server clock",
     args: Schema.Struct({
       domain: Schema.Union([Schema.Literal("movies"), Schema.Literal("music")]),
@@ -3228,6 +3380,7 @@ export const coreCommands = {
     does: "adds",
     scope: "signed-in",
     refusesKeys: false,
+    tool: "anywhere",
     summary:
       "Join the group session a link opens, or wait for its host to let you in; leaves your other session in this domain",
     args: Schema.Struct({
@@ -3245,6 +3398,7 @@ export const coreCommands = {
     does: "deletes",
     scope: "signed-in",
     refusesKeys: false,
+    tool: "anywhere",
     summary: "Leave your group session in a domain; when you host it, it ends for everyone",
     args: Schema.Struct({
       domain: Schema.Union([Schema.Literal("movies"), Schema.Literal("music")]),
@@ -3258,6 +3412,7 @@ export const coreCommands = {
     does: "adds",
     scope: "signed-in",
     refusesKeys: false,
+    tool: "anywhere",
     summary:
       "Play something you can play now in the group session --session-id names, from its start, playing, for everyone",
     args: Schema.Struct({
@@ -3310,6 +3465,7 @@ export const coreCommands = {
     does: "reads",
     scope: "signed-in",
     refusesKeys: false,
+    tool: "anywhere",
     summary: "List what plays next in your group session in a domain",
     args: Schema.Struct({
       domain: Schema.Union([Schema.Literal("movies"), Schema.Literal("music")]),
@@ -3414,6 +3570,7 @@ export const coreCommands = {
     does: "adds",
     scope: "signed-in",
     refusesKeys: false,
+    tool: "anywhere",
     summary:
       "Take an entry out of your group session's queue: any as its host, your own as a guest",
     args: Schema.Struct({
@@ -3429,6 +3586,7 @@ export const coreCommands = {
     does: "adds",
     scope: "signed-in",
     refusesKeys: false,
+    tool: "anywhere",
     summary:
       "Move an entry of your group session's queue to just after another (--after-entry-id), or to the front when none is given: any as its host, your own as a guest who may add",
     args: Schema.Struct({
@@ -3445,6 +3603,7 @@ export const coreCommands = {
     does: "reads",
     scope: "movies:read",
     refusesKeys: false,
+    tool: "anywhere",
     summary: "Show a collection and the titles you may see in it",
     args: Schema.Struct({ collectionId: Schema.String.pipe(Schema.brand("Id<collections>")) }),
     result: Schema.Struct({
@@ -3483,6 +3642,7 @@ export const coreCommands = {
     does: "reads",
     scope: "movies:read",
     refusesKeys: false,
+    tool: "anywhere",
     summary: "List collections by name with the titles you may see in each",
     args: Schema.Struct({
       paginationOpts: Schema.Struct({
@@ -3544,6 +3704,7 @@ export const coreCommands = {
     does: "reads",
     scope: "movies:read",
     refusesKeys: false,
+    tool: "anywhere",
     summary:
       "Show the collection a title's page shows and the titles you may see in it, or null when it is in none you may see",
     args: Schema.Struct({ titleId: Schema.String.pipe(Schema.brand("Id<titles>")) }),
@@ -3586,6 +3747,7 @@ export const coreCommands = {
     does: "reads",
     scope: "movies:edit",
     refusesKeys: false,
+    tool: "anywhere",
     summary:
       "List a library's files by path with their quality, size, match, and whether they are missing",
     args: Schema.Struct({
@@ -3689,6 +3851,7 @@ export const coreCommands = {
     does: "reads",
     scope: "movies:edit",
     refusesKeys: false,
+    tool: "anywhere",
     summary:
       "Count a library's missing files, since when the oldest is missing, and its unmatched titles",
     args: Schema.Struct({ libraryId: Schema.String.pipe(Schema.brand("Id<libraries>")) }),
@@ -3705,6 +3868,7 @@ export const coreCommands = {
     does: "reads",
     scope: "movies:read",
     refusesKeys: false,
+    tool: "anywhere",
     summary: "List what to resume and which episodes come next, most recent first",
     args: Schema.Struct({}),
     result: Schema.Array(
@@ -3777,6 +3941,7 @@ export const coreCommands = {
     does: "reads",
     scope: "movies:read",
     refusesKeys: false,
+    tool: "anywhere",
     summary: "List your watch history, most recently played first",
     args: Schema.Struct({
       paginationOpts: Schema.Struct({
@@ -3867,6 +4032,7 @@ export const coreCommands = {
     does: "adds",
     scope: "movies:play",
     refusesKeys: false,
+    tool: "anywhere",
     summary: "Mark a movie, an episode, or a whole show unwatched",
     args: Schema.Struct({
       titleId: Schema.String.pipe(Schema.brand("Id<titles>")),
@@ -3881,6 +4047,7 @@ export const coreCommands = {
     does: "adds",
     scope: "movies:play",
     refusesKeys: false,
+    tool: "anywhere",
     summary: "Mark a movie, an episode, or a whole show watched",
     args: Schema.Struct({
       titleId: Schema.String.pipe(Schema.brand("Id<titles>")),
@@ -3895,6 +4062,7 @@ export const coreCommands = {
     does: "edits",
     scope: "movies:edit",
     refusesKeys: false,
+    tool: "anywhere",
     summary: "Stop a Jellyfin or Plex import, as an owner or an admin; what it already wrote stays",
     args: Schema.Struct({
       importId: Schema.String.pipe(Schema.brand("Id<imports>")),
@@ -3920,6 +4088,7 @@ export const coreCommands = {
     does: "reads",
     scope: "movies:edit",
     refusesKeys: false,
+    tool: "anywhere",
     summary: "Show one Jellyfin or Plex import, its job, and what it wrote",
     args: Schema.Struct({ importId: Schema.String.pipe(Schema.brand("Id<imports>")) }),
     result: Schema.Struct({
@@ -3973,6 +4142,7 @@ export const coreCommands = {
     does: "reads",
     scope: "movies:edit",
     refusesKeys: false,
+    tool: "anywhere",
     summary: "List Jellyfin and Plex imports, newest first, with their phase and what they wrote",
     args: Schema.Struct({
       paginationOpts: Schema.Struct({
@@ -4049,6 +4219,7 @@ export const coreCommands = {
     does: "edits",
     scope: "movies:edit",
     refusesKeys: false,
+    tool: "anywhere",
     summary: "Set or clear your edits to a title's name, sort name, year, overview, or rating",
     args: Schema.Struct({
       titleId: Schema.String.pipe(Schema.brand("Id<titles>")),
@@ -4082,6 +4253,7 @@ export const coreCommands = {
     does: "edits",
     scope: "movies:edit",
     refusesKeys: false,
+    tool: "anywhere",
     summary: "Match a title to a TMDB entry, which rescans then keep",
     args: Schema.Struct({
       titleId: Schema.String.pipe(Schema.brand("Id<titles>")),
@@ -4097,6 +4269,7 @@ export const coreCommands = {
     does: "edits",
     scope: "movies:edit",
     refusesKeys: false,
+    tool: "anywhere",
     summary: "Fetch a title's details again from its current match",
     args: Schema.Struct({ titleId: Schema.String.pipe(Schema.brand("Id<titles>")) }),
     result: Schema.Struct({ jobId: Schema.String.pipe(Schema.brand("Id<jobs>")) }),
@@ -4108,6 +4281,7 @@ export const coreCommands = {
     does: "adds",
     scope: "movies:play",
     refusesKeys: false,
+    tool: "anywhere",
     summary: "Add a title to your list",
     args: Schema.Struct({ titleId: Schema.String.pipe(Schema.brand("Id<titles>")) }),
     result: Schema.Null,
@@ -4119,6 +4293,7 @@ export const coreCommands = {
     does: "reads",
     scope: "movies:read",
     refusesKeys: false,
+    tool: "anywhere",
     summary: "List your list, most recently added first",
     args: Schema.Struct({
       paginationOpts: Schema.Struct({
@@ -4169,6 +4344,7 @@ export const coreCommands = {
     does: "adds",
     scope: "movies:play",
     refusesKeys: false,
+    tool: "anywhere",
     summary: "Take a title off your list",
     args: Schema.Struct({ titleId: Schema.String.pipe(Schema.brand("Id<titles>")) }),
     result: Schema.Null,
@@ -4180,6 +4356,7 @@ export const coreCommands = {
     does: "reads",
     scope: "movies:read",
     refusesKeys: false,
+    tool: "anywhere",
     summary: "Show a person and the titles you may see them in, newest first",
     args: Schema.Struct({ personId: Schema.String.pipe(Schema.brand("Id<people>")) }),
     result: Schema.Struct({
@@ -4238,6 +4415,7 @@ export const coreCommands = {
     does: "adds",
     scope: "movies:read",
     refusesKeys: false,
+    tool: "anywhere",
     summary: "Fetch a person's biography and dates when they are missing, at most every six hours",
     args: Schema.Struct({ personId: Schema.String.pipe(Schema.brand("Id<people>")) }),
     result: Schema.Null,
@@ -4249,6 +4427,7 @@ export const coreCommands = {
     does: "reads",
     scope: "movies:read",
     refusesKeys: false,
+    tool: "anywhere",
     summary: "Search the cast and crew of the titles you may see by name",
     args: Schema.Struct({ query: Schema.String, limit: Schema.optionalKey(Schema.Finite) }),
     result: Schema.Array(
@@ -4267,6 +4446,7 @@ export const coreCommands = {
     does: "adds",
     scope: "movies:play",
     refusesKeys: false,
+    tool: "anywhere",
     summary: "Save your position in a file you started, marking it watched at the end",
     args: Schema.Struct({
       fileId: Schema.String.pipe(Schema.brand("Id<mediaFiles>")),
@@ -4291,6 +4471,7 @@ export const coreCommands = {
     does: "adds",
     scope: "movies:play",
     refusesKeys: false,
+    tool: "anywhere",
     summary: "Save progress made while playing a download offline; newer progress elsewhere wins",
     args: Schema.Struct({
       fileId: Schema.String.pipe(Schema.brand("Id<mediaFiles>")),
@@ -4308,6 +4489,7 @@ export const coreCommands = {
     does: "adds",
     scope: "movies:play",
     refusesKeys: false,
+    tool: "anywhere",
     summary:
       "Start a movie or an episode: choose its file, resume your position, and get a stream ticket for this session",
     args: Schema.Struct({
@@ -4541,6 +4723,7 @@ export const coreCommands = {
     does: "reads",
     scope: "movies:play",
     refusesKeys: false,
+    tool: "anywhere",
     summary:
       "Page a playable show's episodes in one season; describe an episode to get its versions",
     args: Schema.Struct({
@@ -4614,6 +4797,7 @@ export const coreCommands = {
     does: "reads",
     scope: "movies:play",
     refusesKeys: false,
+    tool: "anywhere",
     summary:
       "Describe an item you may play: its title's facts, the episode it names, and only its permitted versions, with ticketed artwork",
     args: Schema.Struct({
@@ -4832,6 +5016,7 @@ export const coreCommands = {
     does: "reads",
     scope: "movies:play",
     refusesKeys: false,
+    tool: "anywhere",
     summary: "Page the seasons of a show you may play",
     args: Schema.Struct({
       titleId: Schema.String.pipe(Schema.brand("Id<titles>")),
@@ -4878,6 +5063,7 @@ export const coreCommands = {
     does: "reads",
     scope: "movies:play",
     refusesKeys: false,
+    tool: "anywhere",
     summary:
       "Show an episode you can play with its show and your progress, as a group session names it",
     args: Schema.Struct({ episodeId: Schema.String.pipe(Schema.brand("Id<episodes>")) }),
@@ -4917,6 +5103,7 @@ export const coreCommands = {
     does: "reads",
     scope: "movies:read",
     refusesKeys: false,
+    tool: "anywhere",
     summary:
       "List a season's episodes in order with your progress and their credits; without a season, the one the show's page opens on",
     args: Schema.Struct({
@@ -4999,6 +5186,7 @@ export const coreCommands = {
     does: "reads",
     scope: "movies:read",
     refusesKeys: false,
+    tool: "anywhere",
     summary: "List the genres of the titles you may see, most common first",
     args: Schema.Struct({
       kind: Schema.optionalKey(Schema.Union([Schema.Literal("movie"), Schema.Literal("show")])),
@@ -5012,6 +5200,7 @@ export const coreCommands = {
     does: "reads",
     scope: "movies:read",
     refusesKeys: false,
+    tool: "anywhere",
     summary:
       "Show a movie or show with its seasons, versions, cast and crew, and your progress and list",
     args: Schema.Struct({ titleId: Schema.String.pipe(Schema.brand("Id<titles>")) }),
@@ -5371,6 +5560,7 @@ export const coreCommands = {
     does: "reads",
     scope: "movies:read",
     refusesKeys: false,
+    tool: "anywhere",
     summary:
       "Show your home rows: a featured title, continue watching, your list, and the newest movies and shows",
     args: Schema.Struct({}),
@@ -5609,6 +5799,7 @@ export const coreCommands = {
     does: "reads",
     scope: "movies:read",
     refusesKeys: false,
+    tool: "anywhere",
     summary:
       "List the movies and shows you may see, a library at a time, by name unless sorted otherwise",
     args: Schema.Struct({
@@ -5670,6 +5861,7 @@ export const coreCommands = {
     does: "reads",
     scope: "movies:read",
     refusesKeys: false,
+    tool: "anywhere",
     summary: "Show the episode after this one, specials last, or null after the last",
     args: Schema.Struct({ episodeId: Schema.String.pipe(Schema.brand("Id<episodes>")) }),
     result: Schema.Union([
@@ -5711,6 +5903,7 @@ export const coreCommands = {
     does: "reads",
     scope: "movies:read",
     refusesKeys: false,
+    tool: "anywhere",
     summary: "Search the titles you may see by name",
     args: Schema.Struct({ query: Schema.String, limit: Schema.optionalKey(Schema.Finite) }),
     result: Schema.Array(
@@ -5740,6 +5933,7 @@ export const coreCommands = {
     does: "reads",
     scope: "movies:read",
     refusesKeys: false,
+    tool: "anywhere",
     summary: "Show titles like this one that you may see",
     args: Schema.Struct({
       titleId: Schema.String.pipe(Schema.brand("Id<titles>")),
@@ -5772,6 +5966,7 @@ export const coreCommands = {
     does: "reads",
     scope: "movies:read",
     refusesKeys: false,
+    tool: "anywhere",
     summary:
       "List the versions on disk of a movie or an episode, best quality first; for a show without an episode, the one its Play button starts",
     args: Schema.Struct({
@@ -5823,6 +6018,7 @@ export const coreCommands = {
     does: "reads",
     scope: "music:read",
     refusesKeys: false,
+    tool: "anywhere",
     summary: "Show an album: its artist, year, length, genre, and format",
     args: Schema.Struct({ albumId: Schema.String.pipe(Schema.brand("Id<albums>")) }),
     result: Schema.Struct({
@@ -5855,6 +6051,7 @@ export const coreCommands = {
     does: "reads",
     scope: "music:read",
     refusesKeys: false,
+    tool: "anywhere",
     summary: "List the albums you may play, newest first",
     args: Schema.Struct({
       paginationOpts: Schema.Struct({
@@ -5905,6 +6102,7 @@ export const coreCommands = {
     does: "reads",
     scope: "music:read",
     refusesKeys: false,
+    tool: "anywhere",
     summary: "List an album's songs on disk in disc and track order",
     args: Schema.Struct({
       albumId: Schema.String.pipe(Schema.brand("Id<albums>")),
@@ -5965,6 +6163,7 @@ export const coreCommands = {
     does: "reads",
     scope: "music:read",
     refusesKeys: false,
+    tool: "anywhere",
     summary: "List the albums crediting an artist, newest year first",
     args: Schema.Struct({
       artistId: Schema.String.pipe(Schema.brand("Id<artists>")),
@@ -6016,6 +6215,7 @@ export const coreCommands = {
     does: "reads",
     scope: "music:read",
     refusesKeys: false,
+    tool: "anywhere",
     summary: "Show an artist and their top songs",
     args: Schema.Struct({ artistId: Schema.String.pipe(Schema.brand("Id<artists>")) }),
     result: Schema.Struct({
@@ -6063,6 +6263,7 @@ export const coreCommands = {
     does: "reads",
     scope: "music:read",
     refusesKeys: false,
+    tool: "anywhere",
     summary: "List the artists you may play, by name",
     args: Schema.Struct({
       paginationOpts: Schema.Struct({
@@ -6103,6 +6304,7 @@ export const coreCommands = {
     does: "reads",
     scope: "music:read",
     refusesKeys: false,
+    tool: "anywhere",
     summary:
       "List the songs on disk you may play that credit an artist, theirs and the ones they feature on, by title",
     args: Schema.Struct({
@@ -6164,6 +6366,7 @@ export const coreCommands = {
     does: "reads",
     scope: "music:edit",
     refusesKeys: false,
+    tool: "anywhere",
     summary:
       "List the artist credits in a music library you manage that name several artists, how each resolves, and how it was corrected",
     args: Schema.Struct({
@@ -6208,6 +6411,7 @@ export const coreCommands = {
     does: "reads",
     scope: "music:edit",
     refusesKeys: false,
+    tool: "anywhere",
     summary: "List the corrections to artist credits in a music library you manage",
     args: Schema.Struct({
       libraryId: Schema.String.pipe(Schema.brand("Id<libraries>")),
@@ -6246,6 +6450,7 @@ export const coreCommands = {
     does: "edits",
     scope: "music:edit",
     refusesKeys: false,
+    tool: "anywhere",
     summary:
       "Remove a correction to an artist credit in a music library you manage, so the library's evidence decides it again",
     args: Schema.Struct({
@@ -6261,6 +6466,7 @@ export const coreCommands = {
     does: "edits",
     scope: "music:edit",
     refusesKeys: false,
+    tool: "anywhere",
     summary:
       "Correct an artist credit in a music library you manage: together keeps it one artist, also inside longer credits; split always splits it",
     args: Schema.Struct({
@@ -6277,6 +6483,7 @@ export const coreCommands = {
     does: "reads",
     scope: "music:read",
     refusesKeys: false,
+    tool: "anywhere",
     summary: "List the songs you played, most recent first",
     args: Schema.Struct({
       paginationOpts: Schema.Struct({
@@ -6339,6 +6546,7 @@ export const coreCommands = {
     does: "reads",
     scope: "music:read",
     refusesKeys: false,
+    tool: "anywhere",
     summary:
       "Show your music home: recently added and recently played albums, recently played artists, and library totals",
     args: Schema.Struct({}),
@@ -6405,6 +6613,7 @@ export const coreCommands = {
     does: "reads",
     scope: "music:read",
     refusesKeys: false,
+    tool: "anywhere",
     summary: "Search the songs, albums, and artists you may play",
     args: Schema.Struct({ query: Schema.String, limit: Schema.optionalKey(Schema.Finite) }),
     result: Schema.Struct({
@@ -6473,6 +6682,7 @@ export const coreCommands = {
     does: "reads",
     scope: "music:read",
     refusesKeys: false,
+    tool: "anywhere",
     summary: "List the songs you like, newest first",
     args: Schema.Struct({
       paginationOpts: Schema.Struct({
@@ -6532,6 +6742,7 @@ export const coreCommands = {
     does: "adds",
     scope: "music:play",
     refusesKeys: false,
+    tool: "anywhere",
     summary: "Like or unlike a song",
     args: Schema.Struct({
       trackId: Schema.String.pipe(Schema.brand("Id<tracks>")),
@@ -6546,6 +6757,7 @@ export const coreCommands = {
     does: "adds",
     scope: "music:edit",
     refusesKeys: false,
+    tool: "anywhere",
     summary:
       "Look up lyrics on LRCLIB for every song in the music libraries you can read that has no synced lyrics of its own (owners and admins)",
     args: Schema.Struct({}),
@@ -6558,6 +6770,7 @@ export const coreCommands = {
     does: "edits",
     scope: "music:edit",
     refusesKeys: false,
+    tool: "anywhere",
     summary:
       "Turn lyrics lookups on LRCLIB on or off (owners and admins); while off, no request reaches LRCLIB, and lyrics already found keep showing",
     args: Schema.Struct({ remote: Schema.Boolean }),
@@ -6570,6 +6783,7 @@ export const coreCommands = {
     does: "reads",
     scope: "music:play",
     refusesKeys: false,
+    tool: "anywhere",
     summary: "Get a song's lyrics, timed line by line when its lyrics are synced",
     args: Schema.Struct({ trackId: Schema.String.pipe(Schema.brand("Id<tracks>")) }),
     result: Schema.Union([
@@ -6902,6 +7116,7 @@ export const coreCommands = {
     does: "reads",
     scope: "music:edit",
     refusesKeys: false,
+    tool: "anywhere",
     summary:
       "Show whether the server looks up lyrics on LRCLIB for songs without synced lyrics (owners and admins)",
     args: Schema.Struct({}),
@@ -6914,6 +7129,7 @@ export const coreCommands = {
     does: "adds",
     scope: "music:play",
     refusesKeys: false,
+    tool: "anywhere",
     summary: "Record that a song you started is playing, once per start, in your history",
     args: Schema.Struct({
       trackId: Schema.String.pipe(Schema.brand("Id<tracks>")),
@@ -6928,6 +7144,7 @@ export const coreCommands = {
     does: "adds",
     scope: "music:play",
     refusesKeys: false,
+    tool: "anywhere",
     summary:
       "Record songs a device played offline in your history (500 at most); a play sent again records once",
     args: Schema.Struct({
@@ -6948,6 +7165,7 @@ export const coreCommands = {
     does: "adds",
     scope: "music:play",
     refusesKeys: false,
+    tool: "anywhere",
     summary: "Start a song: get a stream ticket for it in this session",
     args: Schema.Struct({ trackId: Schema.String.pipe(Schema.brand("Id<tracks>")) }),
     result: Schema.Struct({
@@ -6965,6 +7183,7 @@ export const coreCommands = {
     does: "reads",
     scope: "music:play",
     refusesKeys: false,
+    tool: "anywhere",
     summary:
       "Describe the album of a track or album you may play, and the track for a track, with ticketed artwork",
     args: Schema.Struct({
@@ -7060,6 +7279,7 @@ export const coreCommands = {
     does: "reads",
     scope: "music:play",
     refusesKeys: false,
+    tool: "anywhere",
     summary: "Page only the songs on disk you may play in this album, in disc and track order",
     args: Schema.Struct({
       albumId: Schema.String.pipe(Schema.brand("Id<albums>")),
@@ -7119,6 +7339,7 @@ export const coreCommands = {
     does: "adds",
     scope: "music:edit",
     refusesKeys: false,
+    tool: "anywhere",
     summary:
       "Add songs to the end of a playlist you own or collaborate on (2,000 songs at most); send any songs left in rest again",
     args: Schema.Struct({
@@ -7137,6 +7358,7 @@ export const coreCommands = {
     does: "adds",
     scope: "music:edit",
     refusesKeys: false,
+    tool: "anywhere",
     summary: "Create a playlist, with songs to start it",
     args: Schema.Struct({
       name: Schema.String,
@@ -7155,6 +7377,7 @@ export const coreCommands = {
     does: "reads",
     scope: "music:read",
     refusesKeys: false,
+    tool: "anywhere",
     summary: "Show a playlist: yours, one shared with you, or one shared with everyone",
     args: Schema.Struct({ playlistId: Schema.String.pipe(Schema.brand("Id<playlists>")) }),
     result: Schema.Struct({
@@ -7185,6 +7408,7 @@ export const coreCommands = {
     does: "reads",
     scope: "music:read",
     refusesKeys: false,
+    tool: "anywhere",
     summary: "List a playlist's songs in order, with the ones you cannot play greyed out",
     args: Schema.Struct({
       playlistId: Schema.String.pipe(Schema.brand("Id<playlists>")),
@@ -7265,6 +7489,7 @@ export const coreCommands = {
     does: "reads",
     scope: "music:read",
     refusesKeys: false,
+    tool: "anywhere",
     summary: "List your playlists, most recently changed first",
     args: Schema.Struct({
       paginationOpts: Schema.Struct({
@@ -7321,6 +7546,7 @@ export const coreCommands = {
     does: "edits",
     scope: "music:edit",
     refusesKeys: false,
+    tool: "anywhere",
     summary:
       "Move a playlist entry to just after another (--after-item-id), or to the top when none is given",
     args: Schema.Struct({
@@ -7337,6 +7563,7 @@ export const coreCommands = {
     does: "deletes",
     scope: "music:edit",
     refusesKeys: false,
+    tool: "anywhere",
     summary: "Delete a playlist you own",
     args: Schema.Struct({ playlistId: Schema.String.pipe(Schema.brand("Id<playlists>")) }),
     result: Schema.Null,
@@ -7348,6 +7575,7 @@ export const coreCommands = {
     does: "edits",
     scope: "music:edit",
     refusesKeys: false,
+    tool: "anywhere",
     summary: "Remove an entry from a playlist you own or collaborate on",
     args: Schema.Struct({
       playlistId: Schema.String.pipe(Schema.brand("Id<playlists>")),
@@ -7362,6 +7590,7 @@ export const coreCommands = {
     does: "edits",
     scope: "music:edit",
     refusesKeys: true,
+    tool: "anywhere",
     summary:
       "Share a playlist you own with someone as a viewer (default) or a collaborator, who adds, removes, and reorders songs",
     args: Schema.Struct({
@@ -7380,6 +7609,7 @@ export const coreCommands = {
     does: "reads",
     scope: "music:read",
     refusesKeys: false,
+    tool: "anywhere",
     summary: "List playlists other people shared with you by name",
     args: Schema.Struct({
       paginationOpts: Schema.Struct({
@@ -7436,6 +7666,7 @@ export const coreCommands = {
     does: "reads",
     scope: "music:edit",
     refusesKeys: false,
+    tool: "anywhere",
     summary: "Show who a playlist you own is shared with",
     args: Schema.Struct({ playlistId: Schema.String.pipe(Schema.brand("Id<playlists>")) }),
     result: Schema.Struct({
@@ -7458,6 +7689,7 @@ export const coreCommands = {
     does: "edits",
     scope: "music:edit",
     refusesKeys: false,
+    tool: "anywhere",
     summary:
       "Stop sharing a playlist with someone, or leave one shared with you; naming no one stops sharing it at all",
     args: Schema.Struct({
@@ -7473,6 +7705,7 @@ export const coreCommands = {
     does: "edits",
     scope: "music:edit",
     refusesKeys: false,
+    tool: "anywhere",
     summary: "Rename a playlist you own or change its description; an empty description clears it",
     args: Schema.Struct({
       playlistId: Schema.String.pipe(Schema.brand("Id<playlists>")),
@@ -7488,6 +7721,7 @@ export const coreCommands = {
     does: "edits",
     scope: "music:edit",
     refusesKeys: true,
+    tool: "anywhere",
     summary:
       "Make a playlist you own private, or shared: everyone on this server can open and play it",
     args: Schema.Struct({
@@ -7503,6 +7737,7 @@ export const coreCommands = {
     does: "adds",
     scope: "music:play",
     refusesKeys: false,
+    tool: "anywhere",
     summary:
       "Add songs to your queue: --next plays them after the current song, otherwise they go after your other queued songs (before autoplay); send any songs left in rest again with --after-item-id set to the last item id added so far",
     args: Schema.Struct({
@@ -7522,6 +7757,7 @@ export const coreCommands = {
     does: "adds",
     scope: "music:play",
     refusesKeys: false,
+    tool: "anywhere",
     summary:
       "Turn autoplay on or off: when the queue runs out, play the same artist, then genre, then era",
     args: Schema.Struct({ on: Schema.Boolean }),
@@ -7534,6 +7770,7 @@ export const coreCommands = {
     does: "adds",
     scope: "music:play",
     refusesKeys: false,
+    tool: "anywhere",
     summary: "Clear everything after the current song",
     args: Schema.Struct({}),
     result: Schema.Null,
@@ -7545,6 +7782,7 @@ export const coreCommands = {
     does: "reads",
     scope: "music:play",
     refusesKeys: false,
+    tool: "anywhere",
     summary:
       "Show your queue: the entry playing, how many there are, shuffle, repeat, and autoplay",
     args: Schema.Struct({}),
@@ -7567,6 +7805,7 @@ export const coreCommands = {
     does: "adds",
     scope: "music:play",
     refusesKeys: false,
+    tool: "anywhere",
     summary: "Make a queue entry the one playing",
     args: Schema.Struct({ itemId: Schema.String.pipe(Schema.brand("Id<playQueueEntries>")) }),
     result: Schema.Null,
@@ -7578,6 +7817,7 @@ export const coreCommands = {
     does: "reads",
     scope: "music:play",
     refusesKeys: false,
+    tool: "anywhere",
     summary: "List your queue's entries in play order",
     args: Schema.Struct({
       paginationOpts: Schema.Struct({
@@ -7642,6 +7882,7 @@ export const coreCommands = {
     does: "adds",
     scope: "music:play",
     refusesKeys: false,
+    tool: "anywhere",
     summary:
       "Move a queue entry to just after another (--after-item-id), or to the top when none is given",
     args: Schema.Struct({
@@ -7657,6 +7898,7 @@ export const coreCommands = {
     does: "adds",
     scope: "music:play",
     refusesKeys: false,
+    tool: "anywhere",
     summary:
       "Replace your queue with songs (2,000 at most, 1,000 kept) and play the one at --index, the first by default; --shuffle or --no-shuffle turns shuffle on or off with it",
     args: Schema.Struct({
@@ -7673,6 +7915,7 @@ export const coreCommands = {
     does: "adds",
     scope: "music:play",
     refusesKeys: false,
+    tool: "anywhere",
     summary: "Remove an entry from your queue",
     args: Schema.Struct({ itemId: Schema.String.pipe(Schema.brand("Id<playQueueEntries>")) }),
     result: Schema.Null,
@@ -7684,6 +7927,7 @@ export const coreCommands = {
     does: "adds",
     scope: "music:play",
     refusesKeys: false,
+    tool: "anywhere",
     summary: "Set repeat to off, all, or one",
     args: Schema.Struct({
       mode: Schema.Union([Schema.Literal("off"), Schema.Literal("all"), Schema.Literal("one")]),
@@ -7697,6 +7941,7 @@ export const coreCommands = {
     does: "adds",
     scope: "music:play",
     refusesKeys: false,
+    tool: "anywhere",
     summary: "Turn shuffle on or off",
     args: Schema.Struct({ on: Schema.Boolean }),
     result: Schema.Null,
@@ -7708,6 +7953,7 @@ export const coreCommands = {
     does: "reads",
     scope: "music:read",
     refusesKeys: false,
+    tool: "anywhere",
     summary: "Show a song you may see: its title, artist, and album",
     args: Schema.Struct({ trackId: Schema.String.pipe(Schema.brand("Id<tracks>")) }),
     result: Schema.Struct({
@@ -7744,6 +7990,7 @@ export const coreCommands = {
     does: "reads",
     scope: "music:read",
     refusesKeys: false,
+    tool: "anywhere",
     summary: "List the songs you may play, by title",
     args: Schema.Struct({
       paginationOpts: Schema.Struct({

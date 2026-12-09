@@ -6,6 +6,7 @@
  * JSON with its own schema.
  */
 import type { Does } from "@lar-media/contracts/command";
+import type { ToolReach } from "@lar-media/contracts/command-access";
 import type { ListedMediaCommand } from "@lar-media/contracts/media-commands";
 import type { Platform } from "@lar-media/sdk/effect";
 import { MediaRoutes, ProtocolError } from "@lar-media/sdk/effect";
@@ -41,6 +42,8 @@ export interface Command {
   readonly scope: string;
   /** Whether a session an API key signed in is refused even when it holds the scope. */
   readonly refusesKeys: boolean;
+  /** Where an agent may run it as a tool: `anywhere`, `household`, or `never`. */
+  readonly tool: ToolReach;
   /** One line, without a closing stop. */
   readonly summary: string;
   /** The arguments as they travel: a JSON object. */
@@ -57,6 +60,7 @@ interface CoreSpec<Args, Result> {
   readonly does: Does;
   readonly scope: string;
   readonly refusesKeys: boolean;
+  readonly tool: ToolReach;
   readonly summary: string;
   readonly args: Schema.Codec<Args, Schema.JsonObject>;
   readonly result: Schema.Codec<Result, unknown>;
@@ -93,6 +97,7 @@ export const coreCommand = <Args, Result>(spec: CoreSpec<Args, Result>): Command
     does: spec.does,
     scope: spec.scope,
     refusesKeys: spec.refusesKeys,
+    tool: spec.tool,
     summary: spec.summary,
     args: spec.args,
     result: spec.result,
@@ -123,6 +128,7 @@ export const mediaCommand = (listed: ListedMediaCommand): Command => {
     does: listed.does,
     scope: listed.scope,
     refusesKeys: listed.refusesKeys,
+    tool: listed.tool,
     summary: listed.summary,
     args,
     result: command.result,

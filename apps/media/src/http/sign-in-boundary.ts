@@ -1,8 +1,8 @@
 /**
  * The sign-in boundary (ADR 0007): every client signs in at `SIGN_IN_PATH`, which resolves the
- * client's address, takes a try from the `signIn` door of `@lar-media/contracts/rate-limit` for it, and
- * relays the sign-in to the core's `auth:signIn` with a pass signed for that one sign-in. The core
- * refuses a sign-in without a good pass, so none skips the limit.
+ * client's address, takes a try from its `signIn` budget (`SignInBudget`, which `/mcp` shares), and
+ * relays the sign-in to the core's `auth:signIn` with a pass signed for that one sign-in at the
+ * door it came in at. The core refuses a sign-in without a good pass, so none skips the limit.
  *
  * The pass never leaves the server: the client gets back only what `auth:signIn` answered. The
  * body, which holds a password, a key, or a link code, is never logged.
@@ -29,7 +29,7 @@ import {
   HttpServerResponse,
 } from "effect/http";
 
-import { clientAddress, makeDoors, retryAfter } from "./rate-limit.ts";
+import { clientAddress, retryAfter, SignInBudget } from "./rate-limit.ts";
 import { Passes, SignInBody } from "./sign-in-passes.ts";
 
 const decodeBody = Schema.decodeUnknownOption(Schema.fromJsonString(SignInBody));
@@ -124,18 +124,23 @@ export interface Options {
  */
 export const layer = (
   options: Options,
-): Layer.Layer<never, never, HttpRouter.HttpRouter | HttpClient.HttpClient | Passes> =>
+): Layer.Layer<
+  never,
+  never,
+  HttpRouter.HttpRouter | HttpClient.HttpClient | Passes | SignInBudget
+> =>
   Layer.effectDiscard(
     Effect.gen(function* () {
       const router = yield* HttpRouter.HttpRouter;
       const passes = yield* Passes;
       const relay = relayTo(yield* HttpClient.HttpClient, options.coreUrl);
-      const take = makeDoors();
+      const budget = yield* SignInBudget;
 
       const signIn = Effect.gen(function* () {
         const request = yield* HttpServerRequest.HttpServerRequest;
         const address = clientAddress(request.remoteAddress, request.headers["x-forwarded-for"]);
-        const admission = take("signIn", address, yield* Clock.currentTimeMillis);
+        const door = options.atGuestDoor(request.headers["host"]) ? "guest" : "household";
+        const admission = budget.take("signIn", door, address, yield* Clock.currentTimeMillis);
 
         if (!admission.admitted) {
           yield* Effect.logDebug("SignInBoundary.limited");
@@ -169,7 +174,7 @@ export const layer = (
 
         const { provider, params } = body.value;
 
-        if (provider !== "guest" && options.atGuestDoor(request.headers["host"])) {
+        if (provider !== "guest" && door === "guest") {
           yield* Effect.logDebug("SignInBoundary.guestDoor").pipe(
             Effect.annotateLogs({ provider }),
           );
@@ -177,7 +182,7 @@ export const layer = (
           return refusalResponse(403, "forbidden", "Only guests sign in at this address");
         }
 
-        const pass = yield* passes.pass(provider, params, address);
+        const pass = yield* passes.pass(provider, params, address, door);
         const answer = yield* relay({ provider, params: { ...params, [PASS_PARAM]: pass } });
 
         yield* Effect.logInfo("SignInBoundary.relayed").pipe(

@@ -1,17 +1,21 @@
 /**
  * A core on `@lar-media/sdk`'s fake Convex deployment that knows API keys as the real one does, for
  * `/mcp`: it redeems a key into a session of its own after checking the boundary pass (keeping the
- * address digest the pass names), keeps a key's newest 100 sessions, renews and ends sessions, ends
- * a revoked key's sessions, answers `core.auth.sessions.current` with the scopes the session holds
- * on that call, and keeps each person's playlists. Its refusals are the core's: one
- * `unauthenticated` message for every key that does not work, `forbidden` for a pass it does not
- * take, and `forbidden` for every call a service principal's session makes.
+ * address digest and door the pass names), redeems a key at the guest door only while the key is
+ * switched to the internet and the admin's setting is on, refuses a switch while the setting is
+ * off and ends every switch when it goes off, notes each redemption as the key's last
+ * use, keeps a key's newest 100 sessions, renews and ends sessions, ends a revoked key's sessions,
+ * answers `core.auth.sessions.current` with the scopes the session holds on that call and whether
+ * its key may be used from the internet then, and keeps each person's playlists. Its refusals are
+ * the core's: one `unauthenticated` message for every key that does not work, a key refused at the
+ * guest door included, `forbidden` for a pass it does not take, and `forbidden` for every call a
+ * service principal's session makes.
  */
 import { createHash } from "node:crypto";
 
 import { canonicalAddress } from "@lar-media/contracts/rate-limit";
 import { loadPassKeys, PASS_PARAM } from "@lar-media/contracts/sign-in";
-import type { PassKeys, SignInJson } from "@lar-media/contracts/sign-in";
+import type { PassDoor, PassKeys, SignInJson } from "@lar-media/contracts/sign-in";
 import type { FakeConvex } from "@lar-media/sdk/testing/fake-convex";
 import { jwtExpiringAt, Reply } from "@lar-media/sdk/testing/fake-convex";
 import { Effect, Option, Schema } from "effect";
@@ -31,6 +35,13 @@ interface Key {
   /** A service principal's key, as the media service's own. */
   readonly service: boolean;
   working: boolean;
+  /**
+   * The setting's epoch when its owner switched it to the internet, or null while switched off. It
+   * holds while the setting is on in that epoch.
+   */
+  internetEpoch: number | null;
+  /** When a redemption last opened a session for it, in epoch milliseconds. */
+  lastUsedAt: number | null;
 }
 
 /** One session a key opened. */
@@ -96,8 +107,22 @@ const playlistRow = (playlist: Playlist, userId: string) => ({
 
 /** The fake core's state and controls. */
 export interface FakeKeyCore {
-  /** Issues a key to `userId` holding `scopes`. */
+  /** Issues a key to `userId` holding `scopes`, for the household's door alone as the core does. */
   readonly issue: (userId: string, scopes: ReadonlyArray<string>) => string;
+  /**
+   * Switches `key` to the internet or off it, as `core.auth.apiKeys.setInternet` does: false when
+   * it refuses to switch one on, while the admin's setting is off.
+   */
+  readonly setInternet: (key: string, internet: boolean) => boolean;
+  /**
+   * Turns the admin's setting on or off, as `core.server.agents.configure` does: off ends every
+   * key's switch.
+   */
+  readonly allowAgents: (internet: boolean) => void;
+  /** When a redemption last opened a session for `key`, or null when none has. */
+  readonly lastUsedOf: (key: string) => number | null;
+  /** The door of every pass a redemption carried. */
+  readonly passDoors: () => ReadonlyArray<PassDoor>;
   /** Issues a key to the service principal `name`, as the core issues the media service's. */
   readonly issueService: (name: string) => string;
   /**
@@ -138,6 +163,14 @@ export const make = (fake: FakeConvex, ring: string): Effect.Effect<FakeKeyCore>
     const refreshTokens = new Map<string, KeySession>();
     const playlists = new Map<string, Array<Playlist>>();
     const addresses: Array<string> = [];
+    const doors: Array<PassDoor> = [];
+    let agents = false;
+    let agentsEpoch = 0;
+
+    /** Whether `key`'s switch holds now: set while the setting was on, in its epoch. */
+    const switchHolds = (key: Key | undefined) =>
+      agents && key !== undefined && key.internetEpoch === agentsEpoch;
+
     const access = new Map<string, ReadonlyArray<string>>();
     const handedOut: Array<string> = [];
     let counter = 0;
@@ -207,6 +240,7 @@ export const make = (fake: FakeConvex, ring: string): Effect.Effect<FakeKeyCore>
         if (!checked.ok) return Reply.Failure({ code: "forbidden", message: BAD_PASS });
 
         addresses.push(checked.value.addressDigest);
+        doors.push(checked.value.door);
 
         const keyText = decodeKeyParams(rest);
         const key = Option.isSome(keyText) ? keys.get(keyText.value.key) : undefined;
@@ -214,6 +248,12 @@ export const make = (fake: FakeConvex, ring: string): Effect.Effect<FakeKeyCore>
         if (Option.isNone(keyText) || key === undefined || !key.working) {
           return Reply.Failure({ code: "unauthenticated", message: BAD_KEY });
         }
+
+        if (checked.value.door === "guest" && !switchHolds(key)) {
+          return Reply.Failure({ code: "unauthenticated", message: BAD_KEY });
+        }
+
+        key.lastUsedAt = Date.now();
 
         return Reply.Success({ value: { tokens: tokensFor(open(keyText.value.key, key)) } });
       });
@@ -304,6 +344,7 @@ export const make = (fake: FakeConvex, ring: string): Effect.Effect<FakeKeyCore>
             kind: "apiKey",
             scopes: [...heldScopes(session)],
             device: null,
+            internet: switchHolds(keys.get(session.key)),
           },
         }),
       ),
@@ -350,17 +391,45 @@ export const make = (fake: FakeConvex, ring: string): Effect.Effect<FakeKeyCore>
       issue: (userId, scopes) => {
         const key = `mk_${nextId("row")}.${crypto.randomUUID().replaceAll("-", "")}`;
 
-        keys.set(key, { userId, scopes, service: false, working: true });
+        keys.set(key, {
+          userId,
+          scopes,
+          service: false,
+          working: true,
+          internetEpoch: null,
+          lastUsedAt: null,
+        });
 
         return key;
       },
       issueService: (name) => {
         const key = `mk_${nextId("row")}.${crypto.randomUUID().replaceAll("-", "")}`;
 
-        keys.set(key, { userId: name, scopes: [], service: true, working: true });
+        keys.set(key, {
+          userId: name,
+          scopes: [],
+          service: true,
+          working: true,
+          internetEpoch: null,
+          lastUsedAt: null,
+        });
 
         return key;
       },
+      setInternet: (keyText, internet) => {
+        const key = keys.get(keyText);
+
+        if (key === undefined || (internet && !agents)) return false;
+        key.internetEpoch = internet ? agentsEpoch : null;
+
+        return true;
+      },
+      allowAgents: (internet) => {
+        if (agents && !internet) agentsEpoch += 1;
+        agents = internet;
+      },
+      lastUsedOf: (keyText) => keys.get(keyText)?.lastUsedAt ?? null,
+      passDoors: () => doors,
       narrowAccess: (userId, scopes) => {
         access.set(userId, scopes);
       },

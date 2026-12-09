@@ -4,6 +4,7 @@ import { internal } from "../_generated/api";
 import type { Doc } from "../_generated/dataModel";
 import { internalMutation } from "../_generated/server";
 import type { MutationCtx } from "../_generated/server";
+import { agentsSwitchedOff, changeGuestAccess } from "./guests/model";
 import { KINDS } from "./jobs/kinds";
 import { applyEvent } from "./jobs/store";
 import { inOrder } from "./lib/inOrder";
@@ -116,10 +117,15 @@ export const settleRestoredJobsFrom = internalMutation({
 });
 
 /**
- * Ends every session, for the restore procedure, after `settleRestoredJobs`: `convex run
- * core/maintenance:endAllSessions '{}'` with the core's admin key. A restored snapshot carries the
- * sessions and refresh tokens it was taken with, ones signed out since included, and they keep
- * working until ended, so everyone signs in again. API keys and device grants stay: the media
+ * Ends every session and turns agents from the internet off, for the restore procedure, after
+ * `settleRestoredJobs`: `convex run core/maintenance:endAllSessions '{}'` with the core's admin key.
+ * A restored snapshot carries the sessions and refresh tokens it was taken with, ones signed out
+ * since included, and they keep working until ended, so everyone signs in again. It also carries
+ * the agents setting and every key's internet switch as they were; turning the setting off ends
+ * those switches (`agentsSwitchedOff`), so the guest address serves `/mcp` to no key until an admin
+ * turns the setting on and each owner switches their key again. Both happen in the call that ends
+ * the first page of sessions, so the restore, which fails when this call does, never reports
+ * success with either left as the snapshot had it. API keys and device grants stay: the media
  * server signs in again with its key, and an app exchanges its device's grant again. Answers how
  * many sessions the first page ended; later pages run as scheduled calls. `before`, when the import
  * started, leaves alone a session opened after it.
@@ -127,7 +133,11 @@ export const settleRestoredJobsFrom = internalMutation({
 export const endAllSessions = internalMutation({
   args: { before: v.optional(v.number()) },
   returns: v.object({ ended: v.number() }),
-  handler: async (ctx, { before }) => ({ ended: await endPage(ctx, before ?? Date.now(), null) }),
+  handler: async (ctx, { before }) => {
+    await changeGuestAccess(ctx.db, agentsSwitchedOff);
+
+    return { ended: await endPage(ctx, before ?? Date.now(), null) };
+  },
 });
 
 /** A later page of `endAllSessions`. */

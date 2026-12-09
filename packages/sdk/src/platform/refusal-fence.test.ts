@@ -41,6 +41,7 @@ const SESSION = {
   kind: "password",
   scopes: ["account"],
   device: null,
+  internet: false,
 };
 
 const refused = Reply.Failure({ code: "unauthenticated", message: "This session has ended" });

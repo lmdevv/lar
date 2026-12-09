@@ -3,10 +3,10 @@ import { describe, expect, it } from "vitest";
 
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { ActivityView, GuestSettingsView, GuestsView } from "./guests";
+import { ActivityView, AgentSettingsView, GuestSettingsView, GuestsView } from "./guests";
 import type { Paged } from "@lar-media/ui/lib/pages";
 import { disabledButton, loaded, noop, textOf } from "./testing";
-import type { GuestLink, GuestStatus, GuestVisit } from "./types";
+import type { AgentsStatus, GuestLink, GuestStatus, GuestVisit } from "./types";
 
 const linkId = Brand.nominal<GuestLink["linkId"]>();
 
@@ -99,6 +99,52 @@ describe("GuestSettingsView", () => {
 
   it("warns that turning links off ends every link", () => {
     expect(textOf(settings(on, false))).toContain("Every guest link made so far stops working.");
+  });
+});
+
+const agents = (saved: AgentsStatus, internet: boolean) => (
+  <AgentSettingsView
+    saved={saved}
+    internet={internet}
+    saving={false}
+    onInternet={noop}
+    onSave={noop}
+  />
+);
+
+describe("AgentSettingsView", () => {
+  const address = "https://media.example.com";
+
+  it("starts off, says only switched keys work and a restore turns it off, and saves only a change of the switch", () => {
+    const off: AgentsStatus = { internet: false, address };
+    const text = textOf(agents(off, false));
+
+    expect(text).toContain("Allow agents from the internet");
+    expect(text).toContain(
+      "Only keys switched to the internet work there. A restore turns this off.",
+    );
+    expect(text).not.toContain(`${address}/mcp`);
+    expect(disabledSwitch(agents(off, false))).toBe(false);
+    expect(disabledButton(agents(off, false), "Save")).toBe(true);
+    expect(disabledButton(agents(off, true), "Save")).toBe(false);
+  });
+
+  it("shows the address agents reach once it is on, and warns that turning it off refuses them", () => {
+    const allowed: AgentsStatus = { internet: true, address };
+
+    expect(textOf(agents(allowed, true))).toContain(`${address}/mcp Copy`);
+    expect(textOf(agents(allowed, false))).toContain(
+      "New requests are refused, and every key's switch goes off.",
+    );
+  });
+
+  it("stays off without a guest address, and says which setting gives one", () => {
+    const unset: AgentsStatus = { internet: false, address: null };
+
+    expect(textOf(agents(unset, false))).toContain(
+      "Set LAR_GUEST_URL to allow agents from the internet.",
+    );
+    expect(disabledSwitch(agents(unset, false))).toBe(true);
   });
 });
 

@@ -68,6 +68,7 @@ const listResult = v.object({
       createdAt: v.number(),
       expiresAt: v.union(v.number(), v.null()),
       lastUsedAt: v.union(v.number(), v.null()),
+      internet: v.boolean(),
     }),
   ),
   continueCursor: v.string(),
@@ -81,6 +82,10 @@ const listResult = v.object({
 const revokeArgs = v.object({ keyId: v.id("apiKeys") });
 
 const revokeResult = v.null();
+
+const setInternetArgs = v.object({ keyId: v.id("apiKeys"), internet: v.boolean() });
+
+const setInternetResult = v.null();
 
 /** The handlers `convex/core/auth/apiKeys.ts` passes to `register`, one per `core.auth.apiKeys` command. */
 export interface Handlers {
@@ -98,7 +103,7 @@ export interface Handlers {
     caller: Caller,
   ) => Infer<typeof endAllResult> | Promise<Infer<typeof endAllResult>>;
 
-  /** `core.auth.apiKeys.list` (query, account): List your API keys that still work or ran out, newest first, with their scopes and last use; never their secrets. */
+  /** `core.auth.apiKeys.list` (query, account): List your API keys that still work or ran out, newest first, with their scopes, last use, and internet switch; never their secrets. */
   readonly list: (
     ctx: Omit<QueryCtx, "auth">,
     args: Infer<typeof listArgs>,
@@ -111,6 +116,13 @@ export interface Handlers {
     args: Infer<typeof revokeArgs>,
     caller: Caller,
   ) => Infer<typeof revokeResult> | Promise<Infer<typeof revokeResult>>;
+
+  /** `core.auth.apiKeys.setInternet` (mutation, account, API keys refused): Let one of your API keys reach /mcp from the internet while the admin allows that, or stop it; their turning it off stops every key, and a stop takes effect on its next request. */
+  readonly setInternet: (
+    ctx: Omit<MutationCtx, "auth">,
+    args: Infer<typeof setInternetArgs>,
+    caller: Caller,
+  ) => Infer<typeof setInternetResult> | Promise<Infer<typeof setInternetResult>>;
 }
 
 /** The `api` reference of each `core.auth.apiKeys` command; `commands/refs.ts` checks them. */
@@ -139,6 +151,12 @@ export interface Refs {
     Infer<typeof revokeArgs>,
     Infer<typeof revokeResult>
   >;
+  readonly setInternet: FunctionReference<
+    "mutation",
+    "public",
+    Infer<typeof setInternetArgs>,
+    Infer<typeof setInternetResult>
+  >;
 }
 
 /** Registers the `core.auth.apiKeys` commands as public Convex functions with their declared arguments and result. */
@@ -163,5 +181,11 @@ export const register = (handlers: Handlers) => ({
     args: revokeArgs,
     returns: revokeResult,
     handler: async (ctx, args) => handlers.revoke(ctx, args, await requireCaller(ctx, "account")),
+  }),
+  setInternet: mutation({
+    args: setInternetArgs,
+    returns: setInternetResult,
+    handler: async (ctx, args) =>
+      handlers.setInternet(ctx, args, refuseKeys(await requireCaller(ctx, "account"))),
   }),
 });

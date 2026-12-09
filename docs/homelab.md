@@ -124,7 +124,8 @@ and set `LAR_BASE_URL=https://nas.tailnet.ts.net` (`publicUrl`). Trust that prox
 Guest links can open on a public address while the household keeps its private one. Lar serves
 that guest address for guest links and nothing else: the guest page, the movies or music guest
 player, and the streams a link names. `/` sends a guest who leaves to the guest page, every other
-path answers 404 there, and only guests sign in (ADR 0007). Anyone with a link plays it from any
+path answers 404 there, and only guests sign in (ADR 0007). An admin may also let agents reach
+`/mcp` there with API keys switched to it (README, "Agents over MCP"). Anyone with a link plays it from any
 network, with no Tailscale of their own.
 
 The guest address needs a host name of its own, apart from the household's `LAR_BASE_URL`. For
@@ -147,15 +148,16 @@ tailnet reaches, and guests reach the host's own name, `https://nas.tailnet.ts.n
    ```
 
 3. Set the guest address to that name and restart Lar: `LAR_GUEST_URL=https://nas.tailnet.ts.net`
-   in `.env` for Compose, or `guestUrl = "https://nas.tailnet.ts.net";` on NixOS. In the image it
-   may not name `127.0.0.1`, where the health check and the CLI reach the container.
+   in `.env` for Compose, or `guestUrl = "https://nas.tailnet.ts.net";` on NixOS. It needs a host
+   other than the household's address (`LAR_BASE_URL`, `publicUrl`), or Lar refuses to start. In
+   the image it may not name `127.0.0.1`, where the health check and the CLI reach the container.
 
 4. Trust Funnel as a proxy, so each guest gets their own sign-in and request limits, as in
    [Trusting a proxy in front](#trusting-a-proxy-in-front): `trustedProxies = [ "127.0.0.1/32" ];`
    on NixOS, `LAR_TRUSTED_PROXIES=172.16.0.0/12` for Compose.
 
 5. Turn guest links on in Admin, Guests, which shows the guest address. Links made from then on
-   open at it.
+   open at it. Agents from the internet are a second switch on the same page.
 
 Lar treats every request that comes through Funnel as one for the guest address, whatever host it
 names. Funnel picks its site by the TLS name and passes the `Host` header on as the client wrote
