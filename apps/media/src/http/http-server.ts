@@ -1,4 +1,4 @@
-import { createServer, ServerResponse } from "node:http";
+import { createServer, type Server, ServerResponse } from "node:http";
 
 import { NodeHttpServer, NodeHttpServerRequest } from "@effect/platform-node";
 import { MusicStreamTimingHeader } from "@lar-media/contracts/music-playback";
@@ -83,6 +83,24 @@ const tokenSafeTracing = Layer.succeed(HttpMiddleware.TracerDisabledWhen)(
 const SHUTDOWN_GRACE = Duration.seconds(3);
 
 /**
+ * How long the server keeps an idle connection open for the client's next request. A proxy in front
+ * reuses an idle connection until its own limit, and a request it sends on one the server is
+ * closing fails: Caddy answers a POST that way with 502, since it resends only a request without a
+ * body. So the server outlasts the proxy: the image's Caddy reuses a connection to the service for
+ * its `keepalive`, which `scripts/check-deploy.sh` holds below this. Node's headers and request
+ * timeouts run from a request's first byte to its end, so the wait between requests counts toward
+ * neither.
+ */
+const IDLE_CONNECTION_TIMEOUT = Duration.seconds(120);
+
+/**
+ * Node's HTTP server as the service runs it, which keeps an idle connection for
+ * `IDLE_CONNECTION_TIMEOUT`.
+ */
+export const createNodeServer = (): Server =>
+  createServer({ keepAliveTimeout: Duration.toMillis(IDLE_CONNECTION_TIMEOUT) });
+
+/**
  * Ends the response to a `HEAD` whose client has gone, so the server finds it sent. Effect 4.0.3's
  * Node server answers a `HEAD` by waiting until its response finishes or closes, and once the client
  * has left neither happens: the request's fiber, interrupted by that leaving, then waits for ever
@@ -149,7 +167,7 @@ export const layer = <E, R, E2 = never, R2 = never>(
 
       return serve(Layer.mergeAll(routesLayer, commandRoutes), first).pipe(
         Layer.provide(
-          NodeHttpServer.layer(createServer, {
+          NodeHttpServer.layer(createNodeServer, {
             port: config.port,
             host: Option.getOrUndefined(config.host),
             gracefulShutdownTimeout: SHUTDOWN_GRACE,
