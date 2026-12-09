@@ -1,7 +1,8 @@
-import { rm, writeFile } from "node:fs/promises";
+import { cp, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { build as bundle } from "esbuild";
+import { build as buildPage } from "vite";
 
 import manifest from "../package.json" with { type: "json" };
 import { APP_IDS, BRANDS } from "../src/brands.ts";
@@ -9,14 +10,18 @@ import type { AppId } from "../src/brands.ts";
 
 /**
  * Builds each app into its own folder, `dist/<app>/`, the folder Electron runs and electron-builder
- * packs as it is: its package.json, and the main process and preload as one CommonJS file each.
- * Everything is bundled, so the folder needs no node_modules.
+ * packs as it is: its package.json, the main process and preload as one CommonJS file each, and
+ * the setup page. Everything is bundled, so the folder needs no node_modules.
  */
 const root = join(import.meta.dirname, "..");
 
 const dist = join(root, "dist");
 
+const setupPage = join(dist, "setup");
+
 await rm(dist, { recursive: true, force: true });
+
+await buildPage({ configFile: join(root, "vite.config.ts"), logLevel: "warn" });
 
 const buildApp = async (id: AppId): Promise<void> => {
   const brand = BRANDS[id];
@@ -38,6 +43,8 @@ const buildApp = async (id: AppId): Promise<void> => {
     logLevel: "warning",
   });
 
+  await cp(setupPage, join(folder, "setup"), { recursive: true });
+
   const appManifest = {
     name: brand.executableName,
     productName: brand.name,
@@ -53,3 +60,5 @@ const buildApp = async (id: AppId): Promise<void> => {
 };
 
 await Promise.all(APP_IDS.map(buildApp));
+
+await rm(setupPage, { recursive: true });

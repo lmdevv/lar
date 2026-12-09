@@ -31,9 +31,13 @@ const convexAuthBan = {
     "Read the caller through requireCaller in convex/core/auth/caller.ts; only convex/auth.ts and convex/core/auth/ use Convex Auth.",
 };
 
-/** Folders holding React components and hooks: the web and iOS apps and their shared packages. */
+/**
+ * Folders holding React components and hooks: the web, desktop, and iOS apps and their shared
+ * packages.
+ */
 const reactCode = [
   "apps/web/**",
+  "apps/desktop/src/setup/**",
   "apps/mobile/**",
   "packages/ui/**",
   "packages/player/**",
@@ -42,7 +46,7 @@ const reactCode = [
 ];
 
 /** Folders that render to the DOM. React Native components take their own accessibility props. */
-const domCode = ["apps/web/**", "packages/ui/**"];
+const domCode = ["apps/web/**", "apps/desktop/src/setup/**", "packages/ui/**"];
 
 export default defineConfig({
   extends: [effectStrict],

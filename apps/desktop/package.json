@@ -14,12 +14,20 @@
     "@lar-media/config": "workspace:*",
     "@lar-media/mobile-core": "workspace:*",
     "@lar-media/ui": "workspace:*",
+    "@tailwindcss/vite": "^4.3.3",
     "@types/node": "catalog:",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "@vitejs/plugin-react": "^6.1.1",
     "effect": "catalog:",
     "electron": "45.6.1",
     "esbuild": "0.28.2",
     "fast-check": "4.10.2",
+    "lucide-react": "catalog:",
+    "react": "catalog:",
+    "react-dom": "catalog:",
     "typescript": "catalog:",
+    "vite": "^8.2.2",
     "vitest": "5.0.3"
   }
 }

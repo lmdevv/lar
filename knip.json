@@ -14,7 +14,7 @@
         "src/music/lyrics/testing/fake-lrclib-main.ts",
         "scripts/*.ts"
       ],
-      "project": ["src/**/*.ts", "scripts/**/*.ts"],
+      "project": ["src/**/*.{ts,tsx,css}", "scripts/**/*.ts"],
       "ignoreBinaries": ["unshare"]
     },
     "apps/web/movies": {},
@@ -43,7 +43,7 @@
     "apps/docs": {},
     "apps/desktop": {
       "entry": ["src/movies.ts", "src/music.ts", "src/preload.ts", "scripts/*.ts"],
-      "project": ["src/**/*.ts", "scripts/**/*.ts"]
+      "project": ["src/**/*.{ts,tsx,css}", "scripts/**/*.ts"]
     }
   }
 }
