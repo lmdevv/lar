@@ -23,6 +23,14 @@ path follows from the name and the scope (ADR 0021): admin-scoped commands go un
 `lar admin`, the core's others under `lar auth`, then the module's last segment and the
 function. `generate` refuses two commands on one path.
 
+The media service's own commands live in `packages/contracts/src/media-commands.ts`, each one
+declaration with its summary, `does`, access, argument and result schemas, and route. `lar
+commands` lists them as `media.<name>`, scope mapped to the core's scope names, and `lar call
+media.<name>` runs them over HTTP. `generate` reads them too: it checks each name, `does`, and
+scope, writes `apps/cli/skills/lar/references/media.md`, and refuses any command, core or media,
+whose MCP tool name (dots as underscores) is not 1 to 64 letters, digits, and underscores or is
+another command's.
+
 Never edit `packages/platform/commands/`, `packages/sdk/src/platform/generated/`,
 `apps/cli/src/generated/`, or `apps/cli/skills/lar/references/`, and keep other files out of
 them. The generator owns all four, and `pnpm --filter @lar-media/commands check` fails the commit

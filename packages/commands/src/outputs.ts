@@ -3,10 +3,11 @@ import { dirname, join, relative, sep } from "node:path";
 
 import { format } from "oxfmt";
 
-import { check } from "./check.ts";
+import { check, checkMedia, toolNameRefusals } from "./check.ts";
 import { byCodeUnits } from "./order.ts";
 import { GENERATED_MARK } from "./note.ts";
 import type { CheckedCommand, Declaration, Refusal } from "./check.ts";
+import type { CheckedMediaCommand, MediaDeclaration } from "./media.ts";
 
 /** A file an output writes, relative to that output's folder, before formatting. */
 export interface Emitted {
@@ -21,7 +22,10 @@ export interface Emitted {
  */
 export interface Target {
   readonly root: string;
-  readonly emit: (commands: ReadonlyArray<CheckedCommand>) => ReadonlyArray<Emitted>;
+  readonly emit: (
+    commands: ReadonlyArray<CheckedCommand>,
+    media: ReadonlyArray<CheckedMediaCommand>,
+  ) => ReadonlyArray<Emitted>;
 }
 
 /** A formatted file and its path relative to the repo, with `/` separators. */
@@ -73,19 +77,28 @@ const formatted = async (path: string, text: string): Promise<string> => {
 };
 
 /**
- * Checks the declarations, emits every output, and formats each file in memory as `pnpm fmt`
- * would. It reads no files, so the same declarations always give the same plan.
+ * Checks the core's declarations and the media service's commands, emits every output, and
+ * formats each file in memory as `pnpm fmt` would. It reads no files, so the same declarations
+ * always give the same plan.
  */
 export const plan = async (
   declarations: ReadonlyArray<Declaration>,
+  media: ReadonlyArray<MediaDeclaration>,
   targets: ReadonlyArray<Target>,
 ): Promise<Plan> => {
   const checked = check(declarations);
+  const checkedMedia = checkMedia(media);
 
-  if (!checked.ok) return checked;
+  const refusals = [
+    ...(checked.ok ? [] : checked.refusals),
+    ...(checkedMedia.ok ? [] : checkedMedia.refusals),
+    ...toolNameRefusals([...declarations, ...media].map((declaration) => declaration.name)),
+  ];
+
+  if (!checked.ok || !checkedMedia.ok || refusals.length > 0) return { ok: false, refusals };
 
   const files = targets.flatMap((target) =>
-    target.emit(checked.commands).map((emitted) => ({
+    target.emit(checked.commands, checkedMedia.media).map((emitted) => ({
       path: `${target.root}/${emitted.path}`,
       text: emitted.text,
     })),

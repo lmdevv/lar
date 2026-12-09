@@ -845,6 +845,9 @@ importers:
 
   packages/commands:
     dependencies:
+      '@lar-media/contracts':
+        specifier: workspace:*
+        version: link:../contracts
       convex:
         specifier: 'catalog:'
         version: 1.46.0(react@19.3.0)

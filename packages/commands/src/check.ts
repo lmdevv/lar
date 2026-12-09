@@ -1,9 +1,15 @@
 import type { GenericValidator, PropertyValidators } from "convex/values";
 import { Match, Predicate } from "effect";
 
-import { cliRefusals } from "./cli.ts";
+import { cliRefusals, secretVariable } from "./cli.ts";
 import { commandKinds, doesLabels, domains } from "./command.ts";
 import type { CommandKind, CommandName, Does, Domain } from "./command.ts";
+import type {
+  CheckedMediaCommand,
+  MediaDeclaration,
+  MediaSecret,
+  MediaSecretDeclaration,
+} from "./media.ts";
 import { byCodeUnits } from "./order.ts";
 import { contentDomains, scopes } from "./scopes.ts";
 import type { ContentDomain, Scope } from "./scopes.ts";
@@ -90,6 +96,12 @@ export type Refusal =
       readonly scope: Scope;
     }
   | { readonly reason: "bad-summary"; readonly name: string }
+  | {
+      readonly reason: "bad-secret";
+      readonly name: string;
+      readonly field: string;
+      readonly detail: string;
+    }
   | { readonly reason: "no-validator"; readonly name: string; readonly at: string }
   | { readonly reason: "args-object"; readonly name: string }
   | { readonly reason: "any-validator"; readonly name: string; readonly at: string }
@@ -105,6 +117,13 @@ export type Refusal =
       readonly name: string;
       readonly other: string;
       readonly path: string;
+    }
+  | { readonly reason: "tool-name"; readonly name: string; readonly tool: string }
+  | {
+      readonly reason: "tool-clash";
+      readonly name: string;
+      readonly other: string;
+      readonly tool: string;
     };
 
 /** The outcome of `check`: every command parsed, or every refusal found. */
@@ -334,6 +353,164 @@ const parseCommand = (declaration: Declaration): Parsed<CheckedCommand> => {
     : { ok: false, refusals };
 };
 
+/** A media command's listed name: `media.` and its camelCase name in `@lar-media/contracts`. */
+const LISTED_MEDIA_NAME = /^media(?:\.[a-z][a-zA-Z0-9]*){2,}$/u;
+
+const requiredArgs = (declaration: MediaDeclaration): ReadonlyArray<unknown> => {
+  const required = declaration.args.schema["required"];
+
+  return Array.isArray(required) ? required : [];
+};
+
+/**
+ * A media command's secret, held to the rule core secrets follow: a required argument, read from
+ * the variable `secretVariable` names.
+ */
+const parseSecret = (
+  declaration: MediaDeclaration,
+  secret: MediaSecretDeclaration,
+): Parsed<MediaSecret> => {
+  const field = secret.field ?? "";
+  const { name } = declaration;
+
+  if (!requiredArgs(declaration).includes(field)) {
+    return {
+      ok: false,
+      refusals: [{ reason: "bad-secret", name, field, detail: "is not a required argument" }],
+    };
+  }
+
+  return secret.variable === secretVariable(field)
+    ? ok({
+        field,
+        variable: secret.variable,
+        stdin: secret.stdin === true,
+        json: secret.json === true,
+      })
+    : {
+        ok: false,
+        refusals: [
+          { reason: "bad-secret", name, field, detail: `must come from ${secretVariable(field)}` },
+        ],
+      };
+};
+
+const parseMedia = (declaration: MediaDeclaration): Parsed<CheckedMediaCommand> => {
+  const { name } = declaration;
+  const kind = commandKinds.find((known) => known === declaration.kind);
+  const does = doesLabels.find((known) => known === declaration.does);
+  const scope = scopes.find((known) => known === declaration.scope);
+  const summary = declaration.summary?.trim() ?? "";
+
+  const secrets = all(
+    (declaration.secrets ?? []).map((secret) => parseSecret(declaration, secret)),
+  );
+
+  const refusals: ReadonlyArray<Refusal> = [
+    ...(LISTED_MEDIA_NAME.test(name)
+      ? []
+      : [
+          {
+            reason: "bad-name",
+            name,
+            detail: "a media command is media. and its camelCase name in @lar-media/contracts",
+          } as const,
+        ]),
+    ...(kind === undefined
+      ? [{ reason: "unknown-kind", name, kind: String(declaration.kind) } as const]
+      : []),
+    ...(declaration.does === undefined
+      ? [{ reason: "no-does", name } as const]
+      : does === undefined
+        ? [{ reason: "unknown-does", name, does: declaration.does } as const]
+        : []),
+    ...(declaration.scope === undefined
+      ? [{ reason: "no-scope", name } as const]
+      : scope === undefined
+        ? [{ reason: "unknown-scope", name, scope: declaration.scope } as const]
+        : []),
+    ...(summary === "" || UNSAFE_SUMMARY.test(summary)
+      ? [{ reason: "bad-summary", name } as const]
+      : []),
+    ...(secrets.ok ? [] : secrets.refusals),
+  ];
+
+  return kind !== undefined &&
+    does !== undefined &&
+    scope !== undefined &&
+    secrets.ok &&
+    refusals.length === 0
+    ? ok({
+        name,
+        kind,
+        does,
+        scope,
+        refusesKeys: declaration.refusesKeys === true,
+        summary,
+        secrets: secrets.value,
+        args: declaration.args,
+        result: declaration.result,
+      })
+    : { ok: false, refusals };
+};
+
+/** The outcome of `checkMedia`: every media command parsed, or every refusal found. */
+export type CheckedMedia =
+  | { readonly ok: true; readonly media: ReadonlyArray<CheckedMediaCommand> }
+  | { readonly ok: false; readonly refusals: ReadonlyArray<Refusal> };
+
+/**
+ * Checks the media service's commands by the rules a core command is held to: one declaration per
+ * name, a known kind, a label from `Does`, a scope the core knows, a plain summary, and secrets
+ * named as core secrets are. They come back sorted by name.
+ */
+export const checkMedia = (media: ReadonlyArray<MediaDeclaration>): CheckedMedia => {
+  const duplicates = [...Map.groupBy(media, (declaration) => declaration.name)].flatMap(
+    ([name, group]): ReadonlyArray<Refusal> =>
+      group.length > 1 ? [{ reason: "duplicate-name", name }] : [],
+  );
+
+  const parsed = all(media.map(parseMedia));
+
+  if (duplicates.length > 0) return { ok: false, refusals: [...duplicates, ...refusalsOf(parsed)] };
+
+  return parsed.ok
+    ? {
+        ok: true,
+        media: parsed.value.toSorted((left, right) => byCodeUnits(left.name, right.name)),
+      }
+    : parsed;
+};
+
+/** What an MCP tool may be named. */
+const TOOL_NAME = /^[a-zA-Z0-9_]{1,64}$/u;
+
+/**
+ * Each command becomes one MCP tool named with its dots as underscores, such as
+ * `music_playlists_create`: refuses a name that makes no valid tool name, and two names that make
+ * one.
+ */
+export const toolNameRefusals = (names: ReadonlyArray<string>): ReadonlyArray<Refusal> => {
+  const byTool = [...Map.groupBy(new Set(names), (name) => name.replaceAll(".", "_"))];
+
+  const invalid = byTool.flatMap(([tool, group]) =>
+    TOOL_NAME.test(tool) ? [] : group.map((name): Refusal => ({ reason: "tool-name", name, tool })),
+  );
+
+  const clashes = byTool.flatMap(([tool, group]) =>
+    group.length > 1
+      ? group.map((name): Refusal => ({
+          reason: "tool-clash",
+          name,
+          other: group.filter((other) => other !== name).join(", "),
+          tool,
+        }))
+      : [],
+  );
+
+  return [...invalid, ...clashes];
+};
+
 /**
  * Parses every declaration and collects every refusal, so one run reports all of them. The
  * commands come back sorted by name, so outputs do not depend on declaration order.
@@ -409,6 +586,8 @@ export const refusalMessage = (refusal: Refusal): string =>
         "a public command has no session to refuse (drop refusesKeys or declare a scope)",
       "bad-summary": () =>
         "the summary must be one line of plain text with no closing punctuation, backticks, */, or leading #",
+      "bad-secret": (secret) =>
+        `its secret ${secret.field === "" ? "(unnamed)" : secret.field} ${secret.detail}`,
       "case-clash": (clash) =>
         `its module differs from ${clash.module} only in case, which is one file on macOS`,
       "no-validator": (missing) => `no Convex validator at ${missing.at}`,
@@ -420,6 +599,10 @@ export const refusalMessage = (refusal: Refusal): string =>
         "the result cannot be optional (return v.union(..., v.null()) instead)",
       "cli-clash": (clash) =>
         `its CLI path \`lar ${clash.path}\` is also ${clash.other}'s (rename a module or function)`,
+      "tool-name": (bad) =>
+        `its MCP tool name ${bad.tool} is not 1 to 64 letters, digits, and underscores (shorten or rename it)`,
+      "tool-clash": (clash) =>
+        `its MCP tool name ${clash.tool} is also ${clash.other}'s (rename one of them)`,
     }),
   )}`;
 

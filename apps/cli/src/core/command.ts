@@ -1,11 +1,14 @@
 import type { ParseArgsOptionsConfig } from "node:util";
 
-import type { Platform } from "@lar-media/sdk/effect";
-import { ProtocolError } from "@lar-media/sdk/effect";
+import type { Does } from "@lar-media/contracts/command";
+import type { ListedMediaCommand } from "@lar-media/contracts/media-commands";
+import type { CallError, Platform } from "@lar-media/sdk/effect";
+import { MediaRoutes, ProtocolError } from "@lar-media/sdk/effect";
 import { Config, Effect, Match, Option, Redacted, Schema, SchemaAST } from "effect";
 
 import { ExitCode } from "../cli-errors";
-import type { ConfigFileError, UsageError } from "../cli-errors";
+import type { ConfigFileError, NotLoggedIn, UsageError } from "../cli-errors";
+import type { Connection } from "../config";
 import type { FlagSet, FlagSpec, WireArgs } from "../flags";
 import {
   buildArgs,
@@ -60,9 +63,21 @@ const flagNote = (spec: FlagSpec): string =>
     ...(FlagType.$is("List")(spec.type) ? ["repeat the flag or separate values with commas"] : []),
   ].join("; ");
 
-/** Help for a hand-written command: its synopsis after `lar`, and its summary. */
-export const shortcutHelp = (synopsis: string, summary: string): string =>
-  [`Usage: lar ${synopsis}`, "", `${summary}.`, "", exitCodeLine].join("\n");
+/** A hand-written command's synopsis, after `lar`. */
+export const shortcutSynopsis = (command: ShortcutCommand): string =>
+  command.usage.length === 0 ? command.path : `${command.path} ${command.usage}`;
+
+/** Help for a hand-written command: its synopsis, its summary, and what it does. */
+export const shortcutHelp = (command: ShortcutCommand): string =>
+  [
+    `Usage: lar ${shortcutSynopsis(command)}`,
+    "",
+    `${command.summary}.`,
+    "",
+    `Command lar ${command.path} (shortcut, ${command.does}), written in the CLI.`,
+    "",
+    exitCodeLine,
+  ].join("\n");
 
 const toJson = Schema.decodeUnknownSync(Schema.Json);
 
@@ -95,6 +110,9 @@ const argsJsonSchema = (args: Schema.Top): Schema.Json => {
 /** A generated command's group word. */
 export type CoreGroup = (typeof coreGroups)[number];
 
+/** Where a listed command belongs: a core group, or `media` for the media service's commands. */
+export type ListedGroup = CoreGroup | "media";
+
 interface Secret {
   readonly field: string;
   readonly variable: string;
@@ -104,12 +122,11 @@ interface Secret {
   readonly optional?: true;
   /** It may also come piped on stdin, by the rule `@lar-media/commands` writes into each command. */
   readonly stdin?: true;
+  /** Its value is one JSON value, such as an object, parsed before the arguments decode. */
+  readonly json?: true;
 }
 
 type Kind = "query" | "mutation" | "action";
-
-/** What a command can do, as `@lar-media/commands` defines it: the most severe it can do. */
-type Does = "reads" | "adds" | "edits" | "deletes";
 
 interface Spec<Args, Result> {
   readonly name: string;
@@ -131,7 +148,6 @@ interface Spec<Args, Result> {
 /** A hand-written command in a core group. */
 export interface CoreShortcut extends ShortcutCommand {
   readonly group: CoreGroup;
-  readonly does: Does;
 }
 
 /** The hand-written command at `lar <group> <words>`. */
@@ -141,19 +157,25 @@ export const coreShortcut = (
   command: Omit<CoreShortcut, "group" | "path">,
 ): CoreShortcut => ({ ...command, group, path: `${group} ${words}` });
 
-/** A hand-written command's synopsis, after `lar`. */
-export const shortcutSynopsis = (command: ShortcutCommand): string =>
-  command.usage.length === 0 ? command.path : `${command.path} ${command.usage}`;
+/** Runs a command's decoded arguments over the connection, answering its result as JSON. */
+type Call = (
+  connection: Connection,
+) => Effect.Effect<Schema.Json, CallError | ConfigFileError | NotLoggedIn>;
 
-type Call = (platform: Platform.Interface) => Effect.Effect<Schema.Json, Platform.PlatformError>;
-
-/** A generated command as the router, help, and `lar commands` see it. */
-export interface CoreCommand {
+/**
+ * A command of the one command list, the core's or the media service's, as the router, help,
+ * `lar commands`, and `lar call` see it. Each decodes its arguments with its own schema in
+ * `prepare` and answers its result encoded as JSON with its own schema.
+ */
+export interface ListedCommand {
   /** The command list's name, such as `core.accounts.users.list`, which `lar call` takes. */
   readonly name: string;
-  /** The words after `lar`, such as `admin users list`. */
+  /**
+   * The words after `lar` that run it, such as `admin users list`, or `call media.backups.restore`
+   * for a media command, which has no words of its own.
+   */
   readonly path: string;
-  readonly group: CoreGroup;
+  readonly group: ListedGroup;
   readonly kind: Kind;
   readonly does: Does;
   readonly scope: string;
@@ -167,19 +189,24 @@ export interface CoreCommand {
   readonly prepare: (wire: WireArgs) => Effect.Effect<Call, Schema.SchemaError>;
 }
 
-/** A generated command from its spec. */
-export const coreCommand = <Args, Result>(spec: Spec<Args, Result>): CoreCommand => {
-  const encoded = (result: Result): Effect.Effect<Schema.Json, ProtocolError> =>
-    Schema.encodeUnknownEffect(Schema.toCodecJson(spec.result))(result).pipe(
+/** Encodes a command's result as JSON with its result schema. */
+const encoderOf =
+  <Result>(name: string, schema: Schema.Codec<Result, unknown>) =>
+  (result: Result): Effect.Effect<Schema.Json, ProtocolError> =>
+    Schema.encodeUnknownEffect(Schema.toCodecJson(schema))(result).pipe(
       Effect.mapError(
         (cause) =>
           new ProtocolError({
-            operation: spec.name,
-            message: `Protocol error in ${spec.name}: the result could not be printed as JSON`,
+            operation: name,
+            message: `Protocol error in ${name}: the result could not be printed as JSON`,
             cause,
           }),
       ),
     );
+
+/** A generated command from its spec. */
+export const coreCommand = <Args, Result>(spec: Spec<Args, Result>): ListedCommand => {
+  const encoded = encoderOf(spec.name, spec.result);
 
   return {
     name: spec.name,
@@ -198,8 +225,45 @@ export const coreCommand = <Args, Result>(spec: Spec<Args, Result>): CoreCommand
       Effect.map(
         Schema.decodeEffect(spec.args)(wire, { errors: "all" }),
         (args): Call =>
-          (platform) =>
-            spec.method(platform)(args).pipe(Effect.flatMap(encoded)),
+          (connection) =>
+            connection.signedIn(
+              spec.method(connection.platform)(args).pipe(Effect.flatMap(encoded)),
+            ),
+      ),
+  };
+};
+
+/**
+ * A media command of the one list, as `@lar-media/contracts` lists it. Its arguments decode from
+ * JSON as the media service decodes its request body, and it runs on the media service through the
+ * SDK, which checks the answer against the result schema.
+ */
+export const mediaCommand = (listed: ListedMediaCommand): ListedCommand => {
+  const { command } = listed;
+  const args = Schema.toCodecJson(command.args);
+  const encoded = encoderOf(listed.name, command.result);
+
+  return {
+    name: listed.name,
+    path: `call ${listed.name}`,
+    group: "media",
+    kind: listed.kind,
+    does: listed.does,
+    scope: listed.scope,
+    refusesKeys: listed.refusesKeys,
+    summary: listed.summary,
+    secrets: listed.secrets,
+    paginated: false,
+    args,
+    result: command.result,
+    prepare: (wire) =>
+      Effect.map(
+        Schema.decodeEffect(args)(wire, { errors: "all" }),
+        (decoded): Call =>
+          (connection) =>
+            connection
+              .media((routes) => MediaRoutes.runCommand(routes, listed.name, command, decoded))
+              .pipe(Effect.flatMap(encoded)),
       ),
   };
 };
@@ -213,7 +277,7 @@ export const pageOptions: ParseArgsOptionsConfig = {
 };
 
 /** The command's flags: its arguments without its secrets and, when paginated, its page options. */
-export const flagsOf = (command: CoreCommand): FlagSet =>
+export const flagsOf = (command: ListedCommand): FlagSet =>
   withoutFields(
     deriveFlags(command.args),
     new Set([
@@ -262,7 +326,7 @@ const required = (
     ? Effect.succeed(given)
     : Effect.fail(usage(invocation, missing));
 
-const stdinSecret = (command: CoreCommand): Secret | undefined =>
+const stdinSecret = (command: ListedCommand): Secret | undefined =>
   command.secrets.find((secret) => secret.stdin === true);
 
 const secretOf = (
@@ -296,9 +360,25 @@ const secretOf = (
         ),
       );
 
+const parseJson = Schema.decodeUnknownEffect(Schema.fromJsonString(Schema.Json));
+
+/** A secret's wire value: its text, or the JSON value it holds, which the command then decodes. */
+const wireSecret = (
+  invocation: Invocation,
+  secret: Secret,
+  given: Redacted.Redacted,
+): Effect.Effect<Schema.Json, UsageError> =>
+  secret.json === true
+    ? parseJson(Redacted.value(given)).pipe(
+        Effect.mapError(() =>
+          usage(invocation, `The ${secret.field} in ${secret.variable} or on stdin is not JSON`),
+        ),
+      )
+    : Effect.succeed(Redacted.value(given));
+
 /** The wire arguments of an invocation, refusing a secret given in `--json`. */
 export const wireArgsOf = Effect.fn("Core.wireArgs")(function* (
-  command: CoreCommand,
+  command: ListedCommand,
   invocation: Invocation,
 ) {
   const flags = flagsOf(command);
@@ -324,12 +404,16 @@ export const wireArgsOf = Effect.fn("Core.wireArgs")(function* (
   const secrets = yield* Effect.forEach(
     command.secrets.filter((secret) => !clears(secret)),
     (secret) =>
-      Effect.map(
+      Effect.flatMap(
         secretOf(invocation, secret, stdinSecret(command) === secret ? "allowed" : "never"),
         (value) =>
-          Option.toArray(
-            Option.map(value, (each) => [secret.field, Redacted.value(each)] as const),
-          ),
+          Option.match(value, {
+            onNone: () => Effect.succeed([]),
+            onSome: (each) =>
+              Effect.map(wireSecret(invocation, secret, each), (wire) => [
+                [secret.field, wire] as const,
+              ]),
+          }),
       ),
   );
 
@@ -338,7 +422,7 @@ export const wireArgsOf = Effect.fn("Core.wireArgs")(function* (
   return wire;
 });
 
-const synopsis = (command: CoreCommand): string => {
+const synopsis = (command: ListedCommand): string => {
   const { flags, positional } = flagsOf(command);
 
   const parts = flags.map((spec) =>
@@ -350,7 +434,7 @@ const synopsis = (command: CoreCommand): string => {
   return ["lar", command.path, ...parts, ...page].join(" ");
 };
 
-const access = (command: CoreCommand): string =>
+const access = (command: ListedCommand): string =>
   [
     Match.value(command.scope).pipe(
       Match.when("public", () => "no sign-in needed"),
@@ -360,17 +444,20 @@ const access = (command: CoreCommand): string =>
     ...(command.refusesKeys ? ["API keys refused"] : []),
   ].join(", ");
 
-const secretLine = (command: CoreCommand): ReadonlyArray<string> =>
+const secretLine = (command: ListedCommand): ReadonlyArray<string> =>
   command.secrets.length === 0
     ? []
     : [
         `${command.secrets
-          .map((secret) => `The ${secret.field} comes from ${secret.variable}`)
+          .map(
+            (secret) =>
+              `The ${secret.field} comes from ${secret.variable}${secret.json === true ? " as JSON" : ""}`,
+          )
           .join("; ")}${stdinSecret(command) === undefined ? "" : ", or stdin when piped"}.`,
       ];
 
 /** `lar admin users create --help`. */
-export const commandHelp = (command: CoreCommand): string => {
+export const commandHelp = (command: ListedCommand): string => {
   const { flags, positional } = flagsOf(command);
 
   return [
@@ -378,7 +465,7 @@ export const commandHelp = (command: CoreCommand): string => {
     "",
     `${command.summary}.`,
     "",
-    `Command ${command.name} (${command.kind}, ${command.does}, ${access(command)}), on the core server.`,
+    `Command ${command.name} (${command.kind}, ${command.does}, ${access(command)}), on the ${command.group === "media" ? "media service" : "core server"}.`,
     ...(positional === null
       ? []
       : [`The ${positionalUsage(positional)} argument fills --${positional.flag}.`]),
@@ -404,14 +491,16 @@ export const commandHelp = (command: CoreCommand): string => {
  * One entry of `lar commands`, with the variables its secrets come from. A type alias so it
  * stays assignable to JSON.
  */
-export type CoreCatalogEntry = {
+export type CatalogEntry = {
   readonly name: string;
   readonly command: string;
   readonly synopsis: string;
-  readonly group: CoreGroup;
+  readonly group: ListedGroup;
   readonly kind: Kind | "shortcut";
   readonly does: Does;
   readonly scope: string;
+  /** Whether a session signed in with an API key is refused. */
+  readonly refusesKeys: boolean;
   readonly summary: string;
   readonly positional: string | null;
   readonly flags: ReadonlyArray<{
@@ -426,7 +515,7 @@ export type CoreCatalogEntry = {
 };
 
 /** The command's `lar commands` entry. */
-export const catalogEntry = (command: CoreCommand): CoreCatalogEntry => {
+export const catalogEntry = (command: ListedCommand): CatalogEntry => {
   const { flags, positional } = flagsOf(command);
 
   return {
@@ -437,6 +526,7 @@ export const catalogEntry = (command: CoreCommand): CoreCatalogEntry => {
     kind: command.kind,
     does: command.does,
     scope: command.scope,
+    refusesKeys: command.refusesKeys,
     summary: command.summary,
     positional: positional === null ? null : `--${positional.flag}`,
     flags: [

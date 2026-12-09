@@ -1,12 +1,13 @@
 /**
  * The media service's own commands, served over HTTP beside the core's Convex functions: each
- * names its route, who may call it, and its argument and result schemas. The server registers a
- * handler per command, and the SDK and CLI call them by name.
+ * names its route, what it can do, who may call it, and its argument and result schemas. The
+ * server registers a handler per command, the SDK and CLI call them by name, and the command
+ * generator lists them in the skill reference.
  */
-import { Schema } from "effect";
+import { Record, Schema } from "effect";
 
-import type { AnyCommand } from "./command";
-import { DiagnosedSession, PlaybackDiagnostics } from "./diagnostics";
+import type { AnyCommand, Does, SecretForm } from "./command";
+import { DiagnosedSession, LogFilter, PlaybackDiagnostics, RetainedLog } from "./diagnostics";
 import { BackupId, PlaybackSessionId, TitleId } from "./ids";
 import { LibraryRoot, MetadataCandidate, ServerFolders } from "./models/catalog";
 import { Ok } from "./models/common";
@@ -17,6 +18,7 @@ import {
   ImportStartResult,
   MigrationConnectArgs,
 } from "./models/migration";
+import { CORE_SCOPE, type CommandAccess } from "./scopes";
 import { EpochMillis } from "./units";
 
 /** Every media command by name. */
@@ -24,7 +26,8 @@ export const mediaCommands = {
   "libraries.folders": {
     summary: "List the media host's folders inside its approved library roots",
     group: "libraries",
-    scope: "manage",
+    does: "reads",
+    scope: "admin",
     args: Schema.Struct({
       /** The folder to list; omit for the approved roots themselves. */
       path: Schema.optionalKey(LibraryRoot),
@@ -35,6 +38,7 @@ export const mediaCommands = {
   "metadata.searchCandidates": {
     summary: "Search the metadata provider for matches for a title",
     group: "metadata",
+    does: "reads",
     scope: "manage",
     args: Schema.Struct({
       titleId: TitleId,
@@ -47,6 +51,7 @@ export const mediaCommands = {
   "backups.restore": {
     summary: "Restore the database from a backup; every session signs in again",
     group: "backups",
+    does: "deletes",
     scope: "admin",
     args: Schema.Struct({ backupId: BackupId }),
     result: Ok,
@@ -60,14 +65,18 @@ export const mediaCommands = {
   "imports.connect": {
     summary: "Connect to a Jellyfin or Plex server to import from",
     group: "migration",
+    does: "adds",
     scope: "admin",
+    secrets: { credentials: "json" },
     args: MigrationConnectArgs,
     result: ImportConnectResult,
     route: { method: "POST", path: "/api/imports/connect" },
   },
   "imports.preview": {
-    summary: "Preview what an import would bring in without writing anything",
+    summary:
+      "Preview what an import would bring in and keep it as the plan imports.start runs for the same user mappings; nothing is imported yet",
     group: "migration",
+    does: "adds",
     scope: "admin",
     args: ImportPlanArgs,
     result: ImportDryRunResult,
@@ -76,6 +85,7 @@ export const mediaCommands = {
   "imports.start": {
     summary: "Import libraries, watch history, favorites, collections, and metadata overrides",
     group: "migration",
+    does: "edits",
     scope: "admin",
     args: ImportPlanArgs,
     result: ImportStartResult,
@@ -85,6 +95,7 @@ export const mediaCommands = {
     summary:
       "Build the timeline of a playback session from the retained logs: streams, slow and failed segments, stalls, player errors, and recoveries",
     group: "diagnostics",
+    does: "reads",
     scope: "read",
     args: Schema.Struct({ sessionId: PlaybackSessionId }),
     result: PlaybackDiagnostics,
@@ -93,6 +104,7 @@ export const mediaCommands = {
   "diagnostics.sessions": {
     summary: "List playback sessions the retained logs mention, newest first",
     group: "diagnostics",
+    does: "reads",
     scope: "read",
     args: Schema.Struct({
       /** Sessions seen at or after this instant; the last day when omitted. */
@@ -101,10 +113,91 @@ export const mediaCommands = {
     result: Schema.Array(DiagnosedSession),
     route: { method: "POST", path: "/api/diagnostics/sessions" },
   },
-} satisfies Record<string, AnyCommand>;
+  /*
+   * `POST /api/logs` streams the same records as NDJSON and follows the log on request, which one
+   * answer cannot; `lar logs --follow` reads it.
+   */
+  "diagnostics.logs": {
+    summary:
+      "Read the media service's retained log, oldest first: the last records that match every filter given",
+    group: "diagnostics",
+    does: "reads",
+    scope: "admin",
+    args: LogFilter,
+    result: RetainedLog,
+    route: { method: "POST", path: "/api/diagnostics/logs" },
+  },
+} satisfies { readonly [name: string]: AnyCommand };
 
 /** A media command name such as `backups.restore`. */
 export type MediaCommandName = keyof typeof mediaCommands;
+
+/** A secret argument as the one command list shows it: where the CLI reads it, and how. */
+export interface ListedSecret {
+  readonly field: string;
+  /** `LAR_ARG_` and the field in upper snake case: `credentials` is `LAR_ARG_CREDENTIALS`. */
+  readonly variable: string;
+  /** It may also come piped on stdin: it is the command's only secret. */
+  readonly stdin?: true;
+  /** Its value is one JSON value, which the CLI parses before it decodes the arguments. */
+  readonly json?: true;
+}
+
+const listedSecrets = (
+  secrets: { readonly [field: string]: SecretForm } = {},
+): ReadonlyArray<ListedSecret> => {
+  const fields = Object.entries(secrets);
+
+  return fields.map(([field, form]) =>
+    Object.assign(
+      {
+        field,
+        variable: `LAR_ARG_${field.replaceAll(/[A-Z]/gu, (upper) => `_${upper}`).toUpperCase()}`,
+      },
+      fields.length === 1 ? ({ stdin: true } as const) : undefined,
+      form === "json" ? ({ json: true } as const) : undefined,
+    ),
+  );
+};
+
+/**
+ * A media command as the one command list shows it beside the core's, for `lar commands`,
+ * `lar call`, and the skill reference: named `media.` and its name here, run once as an action is,
+ * needing the core scope its access level maps to (`CORE_SCOPE`), and taking API keys, since the
+ * media service accepts every session the core accepts.
+ */
+export interface ListedMediaCommand {
+  /** Such as `media.backups.restore`. */
+  readonly name: `media.${MediaCommandName}`;
+  readonly mediaName: MediaCommandName;
+  readonly kind: "action";
+  readonly does: Does;
+  readonly scope: (typeof CORE_SCOPE)[CommandAccess];
+  readonly refusesKeys: false;
+  readonly summary: string;
+  readonly secrets: ReadonlyArray<ListedSecret>;
+  readonly command: AnyCommand;
+}
+
+/** Every media command as the one command list shows it, in the order declared. */
+export const listedMediaCommands: ReadonlyArray<ListedMediaCommand> = Record.collect(
+  mediaCommands,
+  (mediaName, declared): ListedMediaCommand => {
+    const command: AnyCommand = declared;
+
+    return {
+      name: `media.${mediaName}`,
+      mediaName,
+      kind: "action",
+      does: command.does,
+      scope: CORE_SCOPE[command.scope],
+      refusesKeys: false,
+      summary: command.summary,
+      secrets: listedSecrets(command.secrets),
+      command,
+    };
+  },
+);
 
 /** Decoded arguments of a media command. */
 export type MediaCommandArgs<Name extends MediaCommandName> =

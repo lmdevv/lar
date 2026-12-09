@@ -1,6 +1,8 @@
 import { Match, Predicate } from "effect";
+import type { JsonSchema } from "effect";
 
 import type { Wire, WireField } from "./check.ts";
+import type { JsonSchemaDocument } from "./media.ts";
 
 const IDENTIFIER = /^[A-Za-z_$][\w$]*$/u;
 
@@ -98,3 +100,101 @@ export const wireType = (wire: Wire): string =>
       object: (object) => fieldsType(object.fields),
     }),
   );
+
+const isSchema = (value: unknown): value is JsonSchema.JsonSchema =>
+  Predicate.isObject(value) && !Array.isArray(value);
+
+/** The schemas a keyword such as `anyOf` lists in `schema`; none when it is absent. */
+const schemasIn = (
+  schema: JsonSchema.JsonSchema,
+  keyword: "anyOf" | "oneOf" | "prefixItems",
+): ReadonlyArray<JsonSchema.JsonSchema> => {
+  const listed = schema[keyword];
+
+  return Array.isArray(listed) ? listed.filter(isSchema) : [];
+};
+
+const union = (members: ReadonlyArray<string>): string => [...new Set(members)].join(" | ");
+
+const DEFINITION = /^#\/\$defs\/(.+)$/u;
+
+const SIMPLE_TYPES: ReadonlyMap<unknown, string> = new Map([
+  ["string", "string"],
+  ["number", "number"],
+  ["integer", "number"],
+  ["boolean", "boolean"],
+  ["null", "null"],
+]);
+
+/**
+ * A JSON Schema as a TypeScript type, such as `{ since?: number | null }`, for references people
+ * and agents read: the media service's commands, which Effect Schema describes. A value of any JSON
+ * shape is `Json`, and a reference to a definition is written out in place, or named where it
+ * refers to itself.
+ */
+export const jsonSchemaType = (document: JsonSchemaDocument): string => {
+  const typeOf = (schema: JsonSchema.JsonSchema, seen: ReadonlySet<string>): string => {
+    const reference = Predicate.isString(schema["$ref"]) ? DEFINITION.exec(schema["$ref"]) : null;
+    const name = reference?.[1];
+
+    if (name !== undefined) {
+      const definition = document.definitions[name];
+
+      return definition === undefined || seen.has(name)
+        ? name
+        : typeOf(definition, new Set([...seen, name]));
+    }
+
+    if ("const" in schema) return JSON.stringify(schema["const"]);
+
+    if (Array.isArray(schema["enum"])) {
+      return union(schema["enum"].map((value) => JSON.stringify(value)));
+    }
+
+    const members = [...schemasIn(schema, "anyOf"), ...schemasIn(schema, "oneOf")];
+
+    if (members.length > 0) return union(members.map((member) => typeOf(member, seen)));
+
+    const types = Array.isArray(schema["type"]) ? schema["type"] : [schema["type"]];
+
+    const named = types.flatMap((type): ReadonlyArray<string> => {
+      if (type === "array") return [arrayType(schema, seen)];
+
+      if (type === "object") return [objectType(schema, seen)];
+
+      const simple = SIMPLE_TYPES.get(type);
+
+      return simple === undefined ? [] : [simple];
+    });
+
+    return named.length === 0 ? "Json" : union(named);
+  };
+
+  const arrayType = (schema: JsonSchema.JsonSchema, seen: ReadonlySet<string>): string => {
+    const tuple = schemasIn(schema, "prefixItems");
+
+    if (tuple.length > 0) return `[${tuple.map((item) => typeOf(item, seen)).join(", ")}]`;
+
+    return `Array<${isSchema(schema["items"]) ? typeOf(schema["items"], seen) : "Json"}>`;
+  };
+
+  const objectType = (schema: JsonSchema.JsonSchema, seen: ReadonlySet<string>): string => {
+    const properties = isSchema(schema["properties"]) ? Object.entries(schema["properties"]) : [];
+    const required = new Set(Array.isArray(schema["required"]) ? schema["required"] : []);
+
+    if (properties.length > 0) {
+      return `{ ${properties
+        .map(
+          ([field, value]) =>
+            `${key(field)}${required.has(field) ? "" : "?"}: ${isSchema(value) ? typeOf(value, seen) : "Json"}`,
+        )
+        .join("; ")} }`;
+    }
+
+    return isSchema(schema["additionalProperties"])
+      ? `Record<string, ${typeOf(schema["additionalProperties"], seen)}>`
+      : "Record<string, Json>";
+  };
+
+  return typeOf(document.schema, new Set());
+};

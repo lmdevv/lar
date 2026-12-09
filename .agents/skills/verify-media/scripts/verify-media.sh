@@ -1496,7 +1496,7 @@ timing_load() {
 # again, and after Back to Home the first of them again, when the SDK may keep their queries. Each open records its cache state, so the two rounds report
 # apart. The Home button ends each launch and sends its events.
 #
-# The pass folder keeps records.ndjson, loads.tsv (the load at the start, before each launch, and
+# The pass folder keeps records.json, loads.tsv (the load at the start, before each launch, and
 # at the end), marks.ndjson (each frame mark the app wrote to the device's log, on its own clock),
 # and actions.tsv (every launch and press with the wall clock in milliseconds). --record also
 # records the screen to truth.mp4, which app-timings-truth.mjs lines up with actions.tsv.
@@ -1582,7 +1582,7 @@ ios_timings() {
   ((record)) && ios_record_stop >/dev/null
   timing_load "$out/loads.tsv" end
   sleep 2
-  (cmd_cli --side "$side" -- logs --since "$since" --grep App. --json --limit 5000) > "$out/records.ndjson"
+  (cmd_cli --side "$side" -- logs --since "$since" --grep App. --json --limit 5000) > "$out/records.json"
   on_mac "xcrun simctl spawn $id log show --style ndjson --start '$mac_since' --predicate 'subsystem == \"dev.lmdevv.launch-clock\"'" > "$out/marks.ndjson"
   node "$scripts/app-timings.mjs" "$app" "$out" | tee "$out/timings.md"
 }

@@ -2,9 +2,14 @@ import { v } from "convex/values";
 import type { PropertyValidators } from "convex/values";
 import { describe, expect, it } from "vitest";
 
-import { check, refusalMessage } from "../src/check.ts";
+import { listedMediaCommands } from "@lar-media/contracts/media-commands";
+
+import { check, checkMedia, refusalMessage, toolNameRefusals } from "../src/check.ts";
 import type { Declaration } from "../src/check.ts";
 import { query } from "../src/command.ts";
+import { commands } from "../src/index.ts";
+import { mediaDeclarationOf } from "../src/media.ts";
+import { jsonSchemaType } from "../src/render.ts";
 
 const info = {
   name: "core.server.info",
@@ -194,5 +199,54 @@ describe("check", () => {
     expect(refusalsOf([info, query("core.server.info", info)])).toEqual([
       "core.server.info: refused, declared more than once",
     ]);
+  });
+});
+
+describe("the media service's commands", () => {
+  const media = listedMediaCommands.map(mediaDeclarationOf);
+
+  it("pass every check a core command is held to", () => {
+    const checked = checkMedia(media);
+
+    expect(checked.ok ? [] : checked.refusals.map(refusalMessage)).toEqual([]);
+  });
+
+  it("each make one MCP tool name, apart from every core command's", () => {
+    expect(toolNameRefusals([...commands, ...media].map((each) => each.name))).toEqual([]);
+  });
+});
+
+describe("toolNameRefusals", () => {
+  it("refuses two names that make one tool name", () => {
+    expect(toolNameRefusals(["core.a.bC", "core.a_b.c", "core.a.b_c"]).map(refusalMessage)).toEqual(
+      [
+        "core.a_b.c: refused, its MCP tool name core_a_b_c is also core.a.b_c's (rename one of them)",
+        "core.a.b_c: refused, its MCP tool name core_a_b_c is also core.a_b.c's (rename one of them)",
+      ],
+    );
+  });
+});
+
+describe("jsonSchemaType", () => {
+  it("writes a definition out in place, and names it where it refers to itself", () => {
+    expect(
+      jsonSchemaType({
+        schema: {
+          type: "object",
+          properties: { root: { $ref: "#/$defs/Folder" }, note: {} },
+          required: ["root"],
+        },
+        definitions: {
+          Folder: {
+            type: "object",
+            properties: {
+              name: { type: "string" },
+              children: { type: "array", items: { $ref: "#/$defs/Folder" } },
+            },
+            required: ["name", "children"],
+          },
+        },
+      }),
+    ).toBe("{ root: { name: string; children: Array<Folder> }; note?: Json }");
   });
 });

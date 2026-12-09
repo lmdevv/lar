@@ -345,15 +345,26 @@ const sessionList = [
   },
 ];
 
+const retainedLog = (unavailableSince: number | null = null) => ({
+  records: [JSON.parse(hostileRecord)],
+  truncated: false,
+  unavailableSince,
+});
+
 const diagnosticsService = (request: IncomingMessage, response: ServerResponse) => {
-  const body = { "/api/diagnostics/playback": timeline, "/api/diagnostics/sessions": sessionList };
+  const body = {
+    "/api/diagnostics/playback": timeline,
+    "/api/diagnostics/sessions": sessionList,
+    "/api/diagnostics/logs": retainedLog(),
+  };
 
   if (request.url === "/api/logs") {
     response.writeHead(200, { "content-type": "application/x-ndjson" });
     response.end(hostileRecord);
   } else if (
     request.url === "/api/diagnostics/playback" ||
-    request.url === "/api/diagnostics/sessions"
+    request.url === "/api/diagnostics/sessions" ||
+    request.url === "/api/diagnostics/logs"
   ) {
     response.writeHead(200, { "content-type": "application/json" });
     response.end(JSON.stringify(body[request.url]));
@@ -391,7 +402,7 @@ describe("troubleshooting commands", () => {
 
   it("prints no control character a player sent, in logs or a playback timeline", async () => {
     await withSignedInMedia(diagnosticsService, async (signedIn) => {
-      const logs = await signedIn("logs");
+      const logs = await signedIn("logs", "--human");
       const playback = await signedIn("diagnostics", "playback", "s1", "--human");
       const sessions = await signedIn("diagnostics", "sessions", "--human");
 
@@ -409,13 +420,85 @@ describe("troubleshooting commands", () => {
     });
   });
 
+  it("prints JSON by default in logs and diagnostics, as every command does", async () => {
+    await withSignedInMedia(diagnosticsService, async (signedIn) => {
+      const [logs, playback, sessions] = await Promise.all([
+        signedIn("logs"),
+        signedIn("diagnostics", "playback", "s1"),
+        signedIn("diagnostics", "sessions"),
+      ]);
+
+      expect(JSON.parse(logs.stdout)).toStrictEqual(retainedLog());
+      expect(JSON.parse(playback.stdout)).toStrictEqual(timeline);
+      expect(JSON.parse(sessions.stdout)).toStrictEqual(sessionList);
+    });
+  });
+
+  it("runs the media service's commands through lar call, as it runs a core command", async () => {
+    const sent: Array<{ url: string | undefined; body: unknown }> = [];
+
+    await withSignedInMedia(
+      (request, response) => {
+        let body = "";
+
+        request.on("data", (chunk: Buffer) => {
+          body += chunk.toString();
+        });
+        request.on("end", () => {
+          sent.push({ url: request.url, body: JSON.parse(body) });
+          diagnosticsService(request, response);
+        });
+      },
+      async (signedIn) => {
+        const [sessions, playback, logs] = await Promise.all([
+          signedIn("call", "media.diagnostics.sessions"),
+          signedIn("call", "media.diagnostics.playback", "--session-id", "s1"),
+          signedIn("call", "media.diagnostics.logs", "--json", '{"level":"WARN","limit":5}'),
+        ]);
+
+        for (const run of [sessions, playback, logs])
+          expect(run.code, run.stderr).toBe(ExitCode.ok);
+        expect(JSON.parse(sessions.stdout)).toStrictEqual(sessionList);
+        expect(JSON.parse(playback.stdout)).toStrictEqual(timeline);
+        expect(JSON.parse(logs.stdout)).toStrictEqual(retainedLog());
+      },
+    );
+
+    expect(sent.toSorted((a, b) => String(a.url).localeCompare(String(b.url)))).toStrictEqual([
+      { url: "/api/diagnostics/logs", body: { level: "WARN", limit: 5 } },
+      { url: "/api/diagnostics/playback", body: { sessionId: "s1" } },
+      { url: "/api/diagnostics/sessions", body: {} },
+    ]);
+  });
+
+  it("refuses a media command's arguments before connecting, as it does a core command's", async () => {
+    const run = await lar("call", "media.diagnostics.logs", "--json", '{"level":"loud"}');
+
+    expect(run.code).toBe(ExitCode.usage);
+    expect(stderrRecords(run.stderr)).toMatchObject([{ error: { code: "usage" } }]);
+  });
+
+  it("follows the log as one JSON record per line, or lines for people with --human", async () => {
+    await withSignedInMedia(diagnosticsService, async (signedIn) => {
+      const [json, human] = await Promise.all([
+        signedIn("logs", "--follow"),
+        signedIn("logs", "--follow", "--human"),
+      ]);
+
+      expect(json.stdout).toBe(hostileRecord.trim());
+      expect(human.stdout).toMatch(
+        /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.123 WARN  Player\.error/u,
+      );
+    });
+  });
+
   it("takes --json and --human the same way in logs and diagnostics", async () => {
     await withSignedInMedia(diagnosticsService, async (signedIn) => {
       const logs = await signedIn("logs", "--json");
       const playback = await signedIn("diagnostics", "playback", "s1", "--json");
       const sessions = await signedIn("diagnostics", "sessions", "--json");
 
-      expect(logs.stdout).toBe(hostileRecord.trim());
+      expect(JSON.parse(logs.stdout)).toStrictEqual(retainedLog());
       expect(JSON.parse(playback.stdout)).toMatchObject({ sessionId: timeline.sessionId });
       expect(JSON.parse(sessions.stdout)).toMatchObject([{ warnings: 1 }]);
 
@@ -430,20 +513,34 @@ describe("troubleshooting commands", () => {
   });
 
   it("says when the service cannot keep its log, instead of printing nothing", async () => {
+    const since = Date.UTC(2026, 9, 21, 20);
+
     await withSignedInMedia(
-      (_request, response) => {
-        response.writeHead(200, {
-          "content-type": "application/x-ndjson",
-          "x-media-log-unavailable-since": "2026-10-21T20:00:00.000Z",
-        });
-        response.end();
+      (request, response) => {
+        if (request.url === "/api/diagnostics/logs") {
+          response.writeHead(200, { "content-type": "application/json" });
+          response.end(JSON.stringify({ records: [], truncated: false, unavailableSince: since }));
+        } else {
+          response.writeHead(200, {
+            "content-type": "application/x-ndjson",
+            "x-media-log-unavailable-since": new Date(since).toISOString(),
+          });
+          response.end();
+        }
       },
       async (signedIn) => {
-        const runs = await Promise.all([signedIn("logs"), signedIn("logs", "--json")]);
+        const [json, human, follow] = await Promise.all([
+          signedIn("logs"),
+          signedIn("logs", "--human"),
+          signedIn("logs", "--follow"),
+        ]);
 
-        for (const run of runs) {
-          expect(run.code, run.stderr).toBe(ExitCode.ok);
-          expect(run.stdout).toBe("");
+        expect(json.code, json.stderr).toBe(ExitCode.ok);
+        expect(JSON.parse(json.stdout)).toMatchObject({ records: [], unavailableSince: since });
+        expect(human.code, human.stderr).toBe(ExitCode.ok);
+        expect(human.stdout).toBe("");
+
+        for (const run of [human, follow]) {
           expect(run.stderr).toContain(
             "The media service has not been able to write or read its retained log since",
           );
@@ -480,7 +577,7 @@ describe("troubleshooting commands", () => {
   it("prints the request ID of a failed media service answer, to find its log lines", async () => {
     await withSignedInMedia(
       (request, response) => {
-        const refused = request.url === "/api/logs";
+        const refused = request.url === "/api/diagnostics/logs";
 
         response.writeHead(refused ? 403 : 500, {
           "content-type": "application/json",
@@ -516,10 +613,10 @@ describe("troubleshooting commands", () => {
     await withSignedInMedia(
       (_request, response) => {
         response.writeHead(200, {
-          "content-type": "application/x-ndjson",
+          "content-type": "application/json",
           "x-request-id": REQUEST_ID,
         });
-        response.end(hostileRecord);
+        response.end(JSON.stringify(retainedLog()));
       },
       async (signedIn) => {
         const quiet = await signedIn("logs", "--json");
@@ -533,19 +630,19 @@ describe("troubleshooting commands", () => {
 
         for (const run of [verbose, trailing]) {
           expect(run.code, run.stderr).toBe(ExitCode.ok);
-          expect(run.stdout).toBe(hostileRecord.trim());
+          expect(JSON.parse(run.stdout)).toStrictEqual(retainedLog());
           expect(stderrRecords(run.stderr)).toMatchObject([
             {
               message: "MediaHttp.response",
               level: "DEBUG",
-              annotations: { operation: "logs", status: 200, requestId: REQUEST_ID },
+              annotations: { operation: "diagnostics.logs", status: 200, requestId: REQUEST_ID },
             },
           ]);
         }
 
         expect(human.stderr).toMatch(
           new RegExp(
-            `DEBUG MediaHttp\\.response operation=logs status=200 requestId=${REQUEST_ID}`,
+            `DEBUG MediaHttp\\.response operation=diagnostics\\.logs status=200 requestId=${REQUEST_ID}`,
             "u",
           ),
         );
