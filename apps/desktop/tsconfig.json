@@ -1,0 +1,12 @@
+{
+  "extends": "@lar-media/config/tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ESNext", "DOM", "DOM.Iterable"],
+    "types": ["node"],
+    "allowImportingTsExtensions": true,
+    "paths": {
+      "@lar-media/ui/*": ["../../packages/ui/src/*"]
+    }
+  },
+  "include": ["src", "scripts"]
+}

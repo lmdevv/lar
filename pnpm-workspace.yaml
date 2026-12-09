@@ -4,6 +4,7 @@ packages:
   - apps/mobile/*
   - packages/*
 allowBuilds:
+  electron: false
   esbuild: true
   lefthook: true
 catalog:

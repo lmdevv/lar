@@ -1,0 +1,25 @@
+{
+  "name": "@lar-media/desktop",
+  "version": "0.13.0",
+  "private": true,
+  "description": "The Lar Movies and Lar Music desktop apps: a window each that loads its web client from the owner's Lar server.",
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.ts",
+    "dev": "node scripts/dev.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --root ../.. --project other apps/desktop"
+  },
+  "devDependencies": {
+    "@lar-media/config": "workspace:*",
+    "@lar-media/mobile-core": "workspace:*",
+    "@lar-media/ui": "workspace:*",
+    "@types/node": "catalog:",
+    "effect": "catalog:",
+    "electron": "45.6.1",
+    "esbuild": "0.28.2",
+    "fast-check": "4.10.2",
+    "typescript": "catalog:",
+    "vitest": "5.0.3"
+  }
+}
