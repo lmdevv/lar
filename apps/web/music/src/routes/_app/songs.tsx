@@ -7,7 +7,7 @@ import { useDeferredValue, useState } from "react";
 
 import { PageHeader, usePlayTracks } from "@/components/library/cards";
 import { ListTail } from "@/components/library/paged";
-import { TrackList, TrackListSkeleton } from "@/components/library/track-list";
+import { TrackList, TrackListSkeleton, householdRows } from "@/components/library/track-list";
 import { formatTotal, plural } from "@/lib/format";
 import { readPages } from "@/lib/pages";
 import { preloadFirstPage, usePages } from "@lar-media/ui/lib/pages";
@@ -121,7 +121,12 @@ function FilteredSongs({ query }: { readonly query: string }) {
     <div
       className={results === undefined ? "opacity-(--opacity-muted) transition-opacity" : undefined}
     >
-      <TrackList tracks={shown.tracks} variant="list" label={`Songs matching ${query}`} />
+      <TrackList
+        tracks={shown.tracks}
+        variant="list"
+        label={`Songs matching ${query}`}
+        rowActions={householdRows}
+      />
     </div>
   );
 }
@@ -144,7 +149,13 @@ function AllSongs() {
 
   return (
     <div className="flex flex-col">
-      <TrackList tracks={paged.rows} variant="list" label="Songs" windowing="always" />
+      <TrackList
+        tracks={paged.rows}
+        variant="list"
+        label="Songs"
+        windowing="always"
+        rowActions={householdRows}
+      />
       <ListTail paged={paged} skeleton={<TrackListSkeleton />} />
     </div>
   );

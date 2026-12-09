@@ -6164,27 +6164,75 @@ const music_playback_get = query({
   }),
   result: Schema.Union([
     Schema.Struct({
-      kind: Schema.Literal("track"),
-      id: Schema.String.pipe(Schema.brand("Id<tracks>")),
-      title: Schema.String,
-      artist: Schema.String,
-      credits: Schema.optionalKey(Schema.Array(Schema.Struct({ name: Schema.String }))),
-      album: Schema.String,
-      trackNumber: Schema.Union([Schema.Finite, Schema.Null]),
-      discNumber: Schema.Union([Schema.Finite, Schema.Null]),
-      durationMs: Schema.Finite,
-      artUrl: Schema.Union([Schema.String, Schema.Null]),
-    }),
-    Schema.Struct({
       kind: Schema.Literal("album"),
-      id: Schema.String.pipe(Schema.brand("Id<albums>")),
-      title: Schema.String,
-      artist: Schema.String,
-      credits: Schema.optionalKey(Schema.Array(Schema.Struct({ name: Schema.String }))),
-      year: Schema.Union([Schema.Finite, Schema.Null]),
+      album: Schema.Struct({
+        id: Schema.String.pipe(Schema.brand("Id<albums>")),
+        title: Schema.String,
+        artist: Schema.String,
+        artistId: Schema.String.pipe(Schema.brand("Id<artists>")),
+        credits: Schema.optionalKey(
+          Schema.Array(
+            Schema.Struct({
+              artistId: Schema.String.pipe(Schema.brand("Id<artists>")),
+              name: Schema.String,
+            }),
+          ),
+        ),
+        year: Schema.Union([Schema.Finite, Schema.Null]),
+        artUrl: Schema.Union([Schema.String, Schema.Null]),
+        trackCount: Schema.Finite,
+      }),
+      durationMs: Schema.Finite,
       genre: Schema.Union([Schema.String, Schema.Null]),
       format: Schema.String,
-      artUrl: Schema.Union([Schema.String, Schema.Null]),
+    }),
+    Schema.Struct({
+      kind: Schema.Literal("track"),
+      album: Schema.Struct({
+        id: Schema.String.pipe(Schema.brand("Id<albums>")),
+        title: Schema.String,
+        artist: Schema.String,
+        artistId: Schema.String.pipe(Schema.brand("Id<artists>")),
+        credits: Schema.optionalKey(
+          Schema.Array(
+            Schema.Struct({
+              artistId: Schema.String.pipe(Schema.brand("Id<artists>")),
+              name: Schema.String,
+            }),
+          ),
+        ),
+        year: Schema.Union([Schema.Finite, Schema.Null]),
+        artUrl: Schema.Union([Schema.String, Schema.Null]),
+        trackCount: Schema.Finite,
+      }),
+      durationMs: Schema.Finite,
+      genre: Schema.Union([Schema.String, Schema.Null]),
+      format: Schema.String,
+      track: Schema.Struct({
+        id: Schema.String.pipe(Schema.brand("Id<tracks>")),
+        title: Schema.String,
+        artist: Schema.String,
+        artistId: Schema.String.pipe(Schema.brand("Id<artists>")),
+        credits: Schema.optionalKey(
+          Schema.Array(
+            Schema.Struct({
+              artistId: Schema.String.pipe(Schema.brand("Id<artists>")),
+              name: Schema.String,
+            }),
+          ),
+        ),
+        album: Schema.String,
+        albumId: Schema.String.pipe(Schema.brand("Id<albums>")),
+        trackNumber: Schema.Union([Schema.Finite, Schema.Null]),
+        discNumber: Schema.Union([Schema.Finite, Schema.Null]),
+        durationMs: Schema.Finite,
+        codec: Schema.String,
+        lossless: Schema.Boolean,
+        bitrate: Schema.Union([Schema.Finite, Schema.Null]),
+        sampleRate: Schema.Union([Schema.Finite, Schema.Null]),
+        bitDepth: Schema.Union([Schema.Finite, Schema.Null]),
+        artUrl: Schema.Union([Schema.String, Schema.Null]),
+      }),
     }),
   ]),
 });
@@ -6206,15 +6254,28 @@ const music_playback_tracks = query({
   result: Schema.Struct({
     page: Schema.Array(
       Schema.Struct({
-        kind: Schema.Literal("track"),
         id: Schema.String.pipe(Schema.brand("Id<tracks>")),
         title: Schema.String,
         artist: Schema.String,
-        credits: Schema.optionalKey(Schema.Array(Schema.Struct({ name: Schema.String }))),
+        artistId: Schema.String.pipe(Schema.brand("Id<artists>")),
+        credits: Schema.optionalKey(
+          Schema.Array(
+            Schema.Struct({
+              artistId: Schema.String.pipe(Schema.brand("Id<artists>")),
+              name: Schema.String,
+            }),
+          ),
+        ),
         album: Schema.String,
+        albumId: Schema.String.pipe(Schema.brand("Id<albums>")),
         trackNumber: Schema.Union([Schema.Finite, Schema.Null]),
         discNumber: Schema.Union([Schema.Finite, Schema.Null]),
         durationMs: Schema.Finite,
+        codec: Schema.String,
+        lossless: Schema.Boolean,
+        bitrate: Schema.Union([Schema.Finite, Schema.Null]),
+        sampleRate: Schema.Union([Schema.Finite, Schema.Null]),
+        bitDepth: Schema.Union([Schema.Finite, Schema.Null]),
         artUrl: Schema.Union([Schema.String, Schema.Null]),
       }),
     ),
@@ -7242,7 +7303,7 @@ export const effectMethods = (method: EffectBuilder) => ({
       start: method.mutation(music_play_start),
     },
     playback: {
-      /** `music.playback.get` (query, music:play): Describe a track or album you may play, with ticketed artwork and no catalog links. */
+      /** `music.playback.get` (query, music:play): Describe the album of a track or album you may play, and the track for a track, with ticketed artwork. */
       get: method.query(music_playback_get),
       /** `music.playback.tracks` (query, music:play): Page only the songs on disk you may play in this album, in disc and track order. */
       tracks: method.query(music_playback_tracks),
@@ -7764,7 +7825,7 @@ export const promiseMethods = (method: PromiseBuilder) => ({
       start: method.mutation(music_play_start),
     },
     playback: {
-      /** `music.playback.get` (query, music:play): Describe a track or album you may play, with ticketed artwork and no catalog links. */
+      /** `music.playback.get` (query, music:play): Describe the album of a track or album you may play, and the track for a track, with ticketed artwork. */
       get: method.query(music_playback_get),
       /** `music.playback.tracks` (query, music:play): Page only the songs on disk you may play in this album, in disc and track order. */
       tracks: method.query(music_playback_tracks),

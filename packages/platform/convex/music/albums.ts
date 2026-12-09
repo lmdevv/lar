@@ -84,12 +84,7 @@ export const { list, get, tracks } = register({
   get: async (ctx, { albumId }, caller) => {
     const { row: album } = await requireAlbum(ctx.db, await reachOf(ctx.db, caller), albumId);
 
-    return {
-      album: await musicPresenter().album(album),
-      durationMs: album.durationMs,
-      genre: album.genre,
-      format: album.format,
-    };
+    return musicPresenter().albumFacts(album);
   },
   tracks: async (ctx, { albumId, paginationOpts }, caller) => {
     const reach = await reachOf(ctx.db, caller);

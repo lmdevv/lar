@@ -266,14 +266,14 @@ Start a song: get a stream ticket for it in this session.
 
 ## `music.playback.get`
 
-Describe a track or album you may play, with ticketed artwork and no catalog links.
+Describe the album of a track or album you may play, and the track for a track, with ticketed artwork.
 
 - CLI: `lar music playback get`
 - Kind: query
 - Does: reads
 - Scope: music:play
 - Arguments: `{ item: { type: "track"; id: Id<"tracks"> } | { type: "album"; id: Id<"albums"> } }`
-- Result: `{ kind: "track"; id: Id<"tracks">; title: string; artist: string; credits?: Array<{ name: string }>; album: string; trackNumber: number | null; discNumber: number | null; durationMs: number; artUrl: string | null } | { kind: "album"; id: Id<"albums">; title: string; artist: string; credits?: Array<{ name: string }>; year: number | null; genre: string | null; format: string; artUrl: string | null }`
+- Result: `{ kind: "album"; album: { id: Id<"albums">; title: string; artist: string; artistId: Id<"artists">; credits?: Array<{ artistId: Id<"artists">; name: string }>; year: number | null; artUrl: string | null; trackCount: number }; durationMs: number; genre: string | null; format: string } | { kind: "track"; album: { id: Id<"albums">; title: string; artist: string; artistId: Id<"artists">; credits?: Array<{ artistId: Id<"artists">; name: string }>; year: number | null; artUrl: string | null; trackCount: number }; durationMs: number; genre: string | null; format: string; track: { id: Id<"tracks">; title: string; artist: string; artistId: Id<"artists">; credits?: Array<{ artistId: Id<"artists">; name: string }>; album: string; albumId: Id<"albums">; trackNumber: number | null; discNumber: number | null; durationMs: number; codec: string; lossless: boolean; bitrate: number | null; sampleRate: number | null; bitDepth: number | null; artUrl: string | null } }`
 
 ## `music.playback.tracks`
 
@@ -285,7 +285,7 @@ Page only the songs on disk you may play in this album, in disc and track order.
 - Scope: music:play
 - Arguments: `{ albumId: Id<"albums">; paginationOpts: { numItems: number; cursor: string | null; endCursor?: string | null; id?: number; maximumRowsRead?: number; maximumBytesRead?: number } }`
 - Pages: `--limit <n>` (default 100) and `--cursor <continueCursor>`
-- Result: `{ page: Array<{ kind: "track"; id: Id<"tracks">; title: string; artist: string; credits?: Array<{ name: string }>; album: string; trackNumber: number | null; discNumber: number | null; durationMs: number; artUrl: string | null }>; continueCursor: string; isDone: boolean; splitCursor?: string | null; pageStatus?: "SplitRecommended" | "SplitRequired" | null }`
+- Result: `{ page: Array<{ id: Id<"tracks">; title: string; artist: string; artistId: Id<"artists">; credits?: Array<{ artistId: Id<"artists">; name: string }>; album: string; albumId: Id<"albums">; trackNumber: number | null; discNumber: number | null; durationMs: number; codec: string; lossless: boolean; bitrate: number | null; sampleRate: number | null; bitDepth: number | null; artUrl: string | null }>; continueCursor: string; isDone: boolean; splitCursor?: string | null; pageStatus?: "SplitRecommended" | "SplitRequired" | null }`
 
 ## `music.playlists.addTracks`
 
