@@ -44,6 +44,7 @@ playback events are logged. `CONVEX_URL` without the key refuses to start.
 | `POST /api/migration/connect`                            | `migration.connect` command (bearer Convex token, `admin`)          |
 | `POST /api/migration/dry-run`                            | `migration.dryRun` command (bearer Convex token, `admin`)           |
 | `POST /api/migration/import`                             | `migration.import` command (bearer Convex token, `admin`)           |
+| `POST /api/diagnostics/logs`                             | `diagnostics.logs` command: the retained log (bearer, `admin`)      |
 | `POST /api/logs`                                         | Retained log as NDJSON, followed on request (bearer, `admin`)       |
 | `POST /api/diagnostics/playback`                         | `diagnostics.playback` command (bearer, `read`; own sessions)       |
 | `POST /api/diagnostics/sessions`                         | `diagnostics.sessions` command (bearer, `read`; own sessions)       |

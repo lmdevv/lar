@@ -51,19 +51,21 @@ Preconditions:
   `stream-started` with `HLS stream started (audio-transcode)`, `player-attached`, `startup` with
   the time to the first frame, and `stream-ended` with `Stream ended: stopped, the player stopped
   it`. `--human` prints the same as a dated summary and one line per entry.
-- **Log.** `$S cli -- logs --since 10m --limit 3` prints the last three records as
-  `<time> <level> <message> key=value…`, after the note `Older records may match too` when more
-  match. `--json` prints each record as one JSON line. `--session-id <sessionId>` keeps that
+- **Log.** `$S cli -- logs --since 10m --limit 3` prints one JSON object: `records`, the last
+  three, oldest first, then `truncated` (`true` when more match) and `unavailableSince`. `--human`
+  prints them as `<time> <level> <message> key=value…`, after the note `Older records may match
+  too` when more match. `--session-id <sessionId>` keeps that
   session's records, from `Stream.started` to `Stream.ended`; `--grep Stream.started` keeps
   records with that text; `--slow 200ms` keeps timed records at least that long; `--level warn`
   prints nothing on a clean run.
 - **Follow.** Run `timeout 40 $S cli -- logs --follow --since 1s` in the background, with its
   output in a file, and meanwhile play a title past 4 seconds and leave it: the file gains that
-  play's `Player.startup_ended` and `Stream.ended` records as they are logged, and the command
+  play's `Player.startup_ended` and `Stream.ended` records, one JSON object per line, as they are
+  logged, and the command
   exits 124 when its time is up. Give it the whole play and ten seconds more, since the player's
   records arrive late.
-- **Access.** `$S cli --as mateo -- logs --since 10m --limit 1` prints a record, since Mateo is an
-  admin. `$S cli --as aiko -- logs --limit 2` exits 4 with `Only an owner or an admin may do
+- **Access.** `$S cli --as mateo -- logs --since 10m --limit 1` prints one record in `records`,
+  since Mateo is an admin. `$S cli --as aiko -- logs --limit 2` exits 4 with `Only an owner or an admin may do
   this`. `$S cli --as aiko -- diagnostics sessions` prints `[]` until Aiko plays something, and
   `$S cli --as aiko -- diagnostics playback <Lucía's sessionId>` exits 5 with `No playback records
   for session …`, as does a session id that doesn't exist.

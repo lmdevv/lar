@@ -205,7 +205,7 @@ test("the command prints the per-open table from a run's marks, records, and tru
   const dir = mkdtempSync(join(tmpdir(), "app-timings-truth-"));
 
   writeFileSync(join(dir, "marks.ndjson"), LOG);
-  writeFileSync(join(dir, "records.ndjson"), "");
+  writeFileSync(join(dir, "records.json"), "");
   writeFileSync(join(dir, "truth.tsv"), "launch\topen\thome_s\topen_s\n1\t1\t3.2\t7.45\n");
 
   const script = fileURLToPath(new URL("./app-timings-truth.mjs", import.meta.url));

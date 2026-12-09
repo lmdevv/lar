@@ -2,12 +2,13 @@
 // launch or screen-open metric, each metric's median and spread and how many of its samples were
 // hitched, how loaded the two machines were, and how two passes differ. `verify-media.sh ios
 // timings` drives the simulator, writes a pass folder (the records the service received, read with
-// the Lar CLI, as records.ndjson, and the machines' load as loads.tsv), and runs this:
+// the Lar CLI, as records.json (records.ndjson in a folder that has it instead), and the
+// machines' load as loads.tsv), and runs this:
 //
 //   node app-timings.mjs <movies|music> <pass-dir>
 //   node app-timings.mjs compare <movies|music> <pass-1-dir> <pass-2-dir>
 //
-// Each record is one line of `lar logs --json`: `App.launched` with Home's screen and content
+// Each record is one of `lar logs --json`: `App.launched` with Home's screen and content
 // timings, or `App.screenOpened` with `screen`, `cache`, and the content's timings
 // (apps/media/src/diagnostics/app-events.ts). Each timing has two ends, each a refresh the app saw:
 // content ready, the first refresh after the content was committed and laid out, wherever it
@@ -23,6 +24,8 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+
+import { readLogRecords } from "./log-records.mjs";
 
 const launched = (prefix, end) => ({
   read: (record) =>
@@ -277,19 +280,12 @@ export const comparisonTable = (app, rows) =>
     ),
   ].join("\n");
 
-/** The records in `text`, one JSON object per line; blank lines are skipped. */
-export const parseRecords = (text) =>
-  text
-    .split("\n")
-    .filter((line) => line.trim().length > 0)
-    .map((line) => JSON.parse(line));
-
 /** A pass folder's records and load. */
 export const readPass = (dir) => {
   const loads = join(dir, "loads.tsv");
 
   return {
-    records: parseRecords(readFileSync(join(dir, "records.ndjson"), "utf8")),
+    records: readLogRecords(dir),
     load: passLoad(existsSync(loads) ? parseLoads(readFileSync(loads, "utf8")) : []),
   };
 };

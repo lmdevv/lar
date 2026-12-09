@@ -5,9 +5,9 @@ import { mediaCommands } from "./media-commands";
 
 const entries: ReadonlyArray<readonly [string, AnyCommand]> = Object.entries(mediaCommands);
 
-const ADMIN_GROUPS: ReadonlySet<CommandGroup> = new Set(["backups", "migration"]);
+const ADMIN_GROUPS: ReadonlySet<CommandGroup> = new Set(["backups", "libraries", "migration"]);
 
-const MANAGE_GROUPS: ReadonlySet<CommandGroup> = new Set(["libraries", "metadata"]);
+const MANAGE_GROUPS: ReadonlySet<CommandGroup> = new Set(["metadata"]);
 
 describe("media commands", () => {
   it("gives every media command its own route under /api", () => {

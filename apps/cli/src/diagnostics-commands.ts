@@ -23,7 +23,7 @@ import {
   textOutcome,
   usage,
 } from "./invocation";
-import { connect } from "./config";
+import { connect, type Connection } from "./config";
 import { Output } from "./output";
 
 const UNITS: ReadonlyMap<string, number> = new Map([
@@ -96,37 +96,40 @@ const fieldValue = (value: Schema.Json): string =>
 const decodeRecord = Schema.decodeUnknownOption(Schema.fromJsonString(LogRecord));
 
 /**
- * One retained log line for people: local time, level, event, and its fields as `key=value`, with
- * a failure's cause indented below. A line that is not a record prints as it is.
+ * One retained log record for people: local time, level, event, and its fields as `key=value`,
+ * with a failure's cause indented below.
  */
+const formatLogRecord = (record: LogRecord): string => {
+  const time = Date.parse(record.timestamp);
+
+  const message = printable(
+    Predicate.isString(record.message) ? record.message : JSON.stringify(record.message),
+  );
+
+  const fields = Object.entries(record.annotations)
+    .filter(([, value]) => value !== null)
+    .map(([key, value]) => `${printable(key)}=${fieldValue(value)}`);
+
+  const head = [
+    Number.isNaN(time) ? printable(record.timestamp) : clockTime(time),
+    record.level.padEnd(5),
+    message,
+    ...fields,
+  ].join(" ");
+
+  return record.cause === undefined
+    ? head
+    : `${head}\n${record.cause
+        .split("\n")
+        .map((causeLine) => `    ${printable(causeLine)}`)
+        .join("\n")}`;
+};
+
+/** One retained log line for people, as `formatLogRecord`; a line that is not a record prints as it is. */
 export const formatLogLine = (line: string): string =>
   Option.match(decodeRecord(line), {
     onNone: () => printable(line),
-    onSome: (record) => {
-      const time = Date.parse(record.timestamp);
-
-      const message = printable(
-        Predicate.isString(record.message) ? record.message : JSON.stringify(record.message),
-      );
-
-      const fields = Object.entries(record.annotations)
-        .filter(([, value]) => value !== null)
-        .map(([key, value]) => `${printable(key)}=${fieldValue(value)}`);
-
-      const head = [
-        Number.isNaN(time) ? printable(record.timestamp) : clockTime(time),
-        record.level.padEnd(5),
-        message,
-        ...fields,
-      ].join(" ");
-
-      return record.cause === undefined
-        ? head
-        : `${head}\n${record.cause
-            .split("\n")
-            .map((causeLine) => `    ${printable(causeLine)}`)
-            .join("\n")}`;
-    },
+    onSome: formatLogRecord,
   });
 
 const logQuery = Effect.fn("Logs.query")(function* (invocation: Invocation) {
@@ -223,16 +226,56 @@ const logQuery = Effect.fn("Logs.query")(function* (invocation: Invocation) {
   return query;
 });
 
-const printsJson = (invocation: Invocation): boolean =>
-  booleanFlag(invocation.tokens, "json") ||
-  Option.contains(stringFlag(invocation.tokens, "format"), "json");
+/** Says on stderr what a read of the retained log may have missed. */
+const logNotes = (truncated: boolean, unavailableSince: Option.Option<number>) =>
+  Effect.gen(function* () {
+    const output = yield* Output;
+
+    if (Option.isSome(unavailableSince)) {
+      yield* output.err(
+        `The media service has not been able to write or read its retained log since ${clockTime(unavailableSince.value)}: records logged since then are on its standard output only.`,
+      );
+    }
+
+    if (truncated) {
+      yield* output.err(
+        `Older records may match too: narrow it with --since or raise --limit (up to ${String(MAX_LOG_LIMIT)}).`,
+      );
+    }
+  });
+
+/**
+ * Prints the matching records and each new one as it is logged: NDJSON records, or lines for
+ * people with `--human`. The followed log never ends on its own, so its end is a failure.
+ */
+const followLogs = Effect.fn("Logs.follow")(function* (
+  invocation: Invocation,
+  connection: Connection,
+  query: LogQuery,
+) {
+  const output = yield* Output;
+  const found = yield* connection.media((routes) => MediaRoutes.logs(routes, query));
+
+  yield* logNotes(found.truncated, found.unavailableSince);
+
+  yield* Stream.runForEach(found.lines, (line) =>
+    output.out(invocation.format === "json" ? line : formatLogLine(line)),
+  );
+
+  return yield* new TransportError({
+    operation: "logs",
+    message: "Transport failed during logs: the media service ended the followed log",
+    cause: null,
+  });
+});
 
 const logs: ShortcutCommand = {
   path: "logs",
   usage:
     "[--follow] [--since <duration|time>] [--until <duration|time>] [--level trace|debug|info|warn|error|fatal] [--session-id <id>] [--stream-id <id>] [--slow <duration>] [--grep <text>] [--limit <int>] [--json|--human]",
   summary:
-    "Read the media service's retained log, newest last (admin sessions only); --follow keeps printing new records, --since 15m or a time starts there, --slow 1s keeps timed requests at least that long, --json prints the NDJSON records; a followed log the service ends fails as unavailable",
+    "Read the media service's retained log (admin sessions only): media.diagnostics.logs as JSON, its records oldest first, or lines for people with --human; --follow keeps printing new records, one JSON record per line, --since 15m or a time starts there, --slow 1s keeps timed requests at least that long; a followed log the service ends fails as unavailable",
+  does: "reads",
   options: {
     follow: { type: "boolean", short: "f" },
     since: { type: "string" },
@@ -249,34 +292,27 @@ const logs: ShortcutCommand = {
   run: (invocation) =>
     Effect.gen(function* () {
       const output = yield* Output;
-      const query = yield* logQuery(invocation);
-      const json = printsJson(invocation);
+      const { follow, ...filter } = yield* logQuery(invocation);
       const connection = yield* connect(invocation.target, "required");
-      const found = yield* connection.media((routes) => MediaRoutes.logs(routes, query));
 
-      if (Option.isSome(found.unavailableSince)) {
-        yield* output.err(
-          `The media service has not been able to write or read its retained log since ${clockTime(found.unavailableSince.value)}: records logged since then are on its standard output only.`,
-        );
-      }
+      if (follow === true) return yield* followLogs(invocation, connection, { ...filter, follow });
 
-      if (found.truncated) {
-        yield* output.err(
-          `Older records may match too: narrow it with --since or raise --limit (up to ${String(MAX_LOG_LIMIT)}).`,
-        );
-      }
-
-      yield* Stream.runForEach(found.lines, (line) =>
-        output.out(json ? line : formatLogLine(line)),
+      const found = yield* connection.media((routes) =>
+        MediaRoutes.run(routes, "diagnostics.logs", filter),
       );
 
-      if (query.follow === true) {
-        return yield* new TransportError({
-          operation: "logs",
-          message: "Transport failed during logs: the media service ended the followed log",
-          cause: null,
-        });
+      if (invocation.format === "json") {
+        const json = yield* encodeResult(
+          "diagnostics.logs",
+          mediaCommands["diagnostics.logs"],
+          found,
+        );
+
+        return textOutcome(json, "");
       }
+
+      yield* logNotes(found.truncated, Option.fromNullishOr(found.unavailableSince));
+      yield* Effect.forEach(found.records, (record) => output.out(formatLogRecord(record)));
 
       return Outcome.Printed();
     }),
@@ -346,6 +382,7 @@ const renderSessions = (sessions: ReadonlyArray<DiagnosedSession>): string =>
 const playbackTimeline: ShortcutCommand = {
   path: "diagnostics playback",
   usage: "<session-id> [--json|--human]",
+  does: "reads",
   summary:
     "Print a playback session's timeline: streams and why they ended, slow and failed segments with their time split, the player's startup, stalls, errors, and recoveries, audio/video drift where the player measures it, and the evidence that is missing",
   options: { json: { type: "boolean" } },
@@ -382,6 +419,7 @@ const playbackTimeline: ShortcutCommand = {
 const sessions: ShortcutCommand = {
   path: "diagnostics sessions",
   usage: "[--since <duration|time>] [--json|--human]",
+  does: "reads",
   summary:
     "List the playback sessions the retained log mentions (the last day by default), newest first; members see their own",
   options: { since: { type: "string" }, json: { type: "boolean" } },

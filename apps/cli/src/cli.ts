@@ -14,7 +14,7 @@ import type { Interface as OutputInterface } from "./output";
 import { renderResult } from "./render";
 import { releaseCheck, ServerReleaseRead } from "./server-release";
 import { diagnosticsCommands, formatLogLine } from "./diagnostics-commands";
-import type { CoreCommand } from "./core/command";
+import type { ListedCommand } from "./core/command";
 import {
   commandHelp,
   exitCodeLine,
@@ -22,15 +22,14 @@ import {
   pad,
   pageOptions,
   shortcutHelp,
-  shortcutSynopsis,
   wireArgsOf,
 } from "./core/command";
 import {
-  coreCatalog,
-  coreCommandNamed,
+  catalog,
   CoreEntry,
   groupsHelp,
   isCoreGroup,
+  listedCommandNamed,
   prefixHelp,
   resolveCore,
 } from "./core/routes";
@@ -320,7 +319,7 @@ const runShortcut = Effect.fn("Cli.runShortcut")(function* (
   const tokens = yield* tokenize({ ...globalOptions, ...command.options }, rest, command.path);
 
   if (booleanFlag(tokens, "help")) {
-    return yield* output.out(shortcutHelp(shortcutSynopsis(command), command.summary));
+    return yield* output.out(shortcutHelp(command));
   }
 
   if (!command.positionals && tokens.positionals.length > 0) {
@@ -339,7 +338,7 @@ const runShortcut = Effect.fn("Cli.runShortcut")(function* (
 });
 
 /**
- * A generated command's `--json` takes its arguments as an object. Given bare, at the end or
+ * A listed command's `--json` takes its arguments as an object. Given bare, at the end or
  * before another flag, it asks for JSON output, as it does for every other command. Nothing after
  * `--` is a flag, so the rewrite stops there.
  */
@@ -359,8 +358,8 @@ const bareJsonAsFormat = (rest: ReadonlyArray<string>): ReadonlyArray<string> =>
   ];
 };
 
-const runGenerated = Effect.fn("Cli.runGenerated")(function* (
-  command: CoreCommand,
+const runListed = Effect.fn("Cli.runListed")(function* (
+  command: ListedCommand,
   rest: ReadonlyArray<string>,
 ) {
   const output = yield* Output;
@@ -391,7 +390,7 @@ const runGenerated = Effect.fn("Cli.runGenerated")(function* (
       command.scope === "public" ? "optional" : "required",
     );
 
-    const json = yield* connection.signedIn(call(connection.platform));
+    const json = yield* call(connection);
 
     return Outcome.Result({ json, human: renderResult(command.result, json) });
   }).pipe(verbosity(invocation));
@@ -401,7 +400,7 @@ const runGenerated = Effect.fn("Cli.runGenerated")(function* (
 
 const runCore = (entry: CoreEntry, rest: ReadonlyArray<string>) =>
   CoreEntry.$match(entry, {
-    Generated: ({ command }) => runGenerated(command, rest),
+    Generated: ({ command }) => runListed(command, rest),
     HandWritten: ({ command }) => runShortcut(command, rest),
   });
 
@@ -416,16 +415,16 @@ const runCall = Effect.fn("Cli.runCall")(function* (rest: ReadonlyArray<string>)
     );
   }
 
-  const generated = coreCommandNamed(name);
+  const listed = listedCommandNamed(name);
 
-  if (Option.isNone(generated)) {
+  if (Option.isNone(listed)) {
     return yield* new UsageError({
       message: `Unknown command name "${name}"; run lar commands`,
       command: "call",
     });
   }
 
-  return yield* runGenerated(generated.value, [...globals, ...after]);
+  return yield* runListed(listed.value, [...globals, ...after]);
 });
 
 const runCommands = Effect.fn("Cli.runCommands")(function* (rest: ReadonlyArray<string>) {
@@ -433,7 +432,7 @@ const runCommands = Effect.fn("Cli.runCommands")(function* (rest: ReadonlyArray<
   const tokens = yield* tokenize(globalOptions, rest, "commands");
   const format = yield* formatOf(tokens, "commands");
 
-  return yield* output.out(format === "json" ? JSON.stringify(coreCatalog(), null, 2) : rootText());
+  return yield* output.out(format === "json" ? JSON.stringify(catalog(), null, 2) : rootText());
 });
 
 const program = (

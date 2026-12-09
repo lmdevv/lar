@@ -54,6 +54,7 @@ describe("changed-packages.sh", { timeout: 30_000 }, () => {
       "apps/web/account",
       "apps/web/movies",
       "apps/web/music",
+      "packages/commands",
       "packages/contracts",
       "packages/mobile-core",
       "packages/platform",
