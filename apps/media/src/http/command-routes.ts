@@ -12,7 +12,10 @@ import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 import * as CoreCallers from "../core/core-callers.ts";
 import { retryAfter } from "./rate-limit.ts";
 
-/** Implements one media command for an authorized caller. */
+/**
+ * Implements one media command for an authorized caller. A handler gets no request, so it answers
+ * alike at every door and for every client address (`docs/security.md`, "Agents from the internet").
+ */
 export type CommandHandler<Name extends MediaCommandName> = (
   args: MediaCommandArgs<Name>,
   caller: CoreCallers.Caller,

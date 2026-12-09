@@ -76,6 +76,39 @@ describe("media configuration", () => {
       }),
   );
 
+  it.effect(
+    "refuses a guest address on the household's host, case, port, and DNS's root dot aside, naming the setting",
+    () =>
+      Effect.gen(function* () {
+        for (const sameHost of [
+          "http://127.0.0.1:4300",
+          "https://127.0.0.1.:8443",
+          "http://127.0.0.1.",
+        ]) {
+          const refused = yield* guestUrl({ LAR_GUEST_URL: sameHost });
+
+          assert.isTrue(Exit.isFailure(refused), sameHost);
+          assert.include(String(Exit.isFailure(refused) ? refused.cause : ""), "LAR_GUEST_URL");
+          assert.include(
+            String(Exit.isFailure(refused) ? refused.cause : ""),
+            "the household's host",
+          );
+        }
+
+        assert.deepStrictEqual(
+          yield* guestUrl({
+            LAR_BASE_URL: "https://NAS.example.",
+            LAR_GUEST_URL: "https://nas.example",
+          }).pipe(Effect.map(Exit.isFailure)),
+          true,
+        );
+        assert.deepStrictEqual(
+          yield* guestUrl({ LAR_GUEST_URL: "http://localhost:4300" }),
+          Exit.succeed(Option.some("http://localhost:4300")),
+        );
+      }),
+  );
+
   it.effect("reads the core's ticket key ring as a secret, and none when unset", () =>
     Effect.gen(function* () {
       const set = yield* decode({ LAR_TICKET_KEYS: "k1:secret" });

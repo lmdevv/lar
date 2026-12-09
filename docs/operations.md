@@ -88,9 +88,11 @@ The media service (`POST /api/backups/restore`) then:
 1. runs `convex import --replace-all` with the archive (only archives inside the backup folder),
 2. settles the jobs the snapshot caught mid-run (`core/maintenance:settleRestoredJobs`): the
    backup being restored succeeds, and the other jobs go back to the queue,
-3. ends every session opened before the restore (`core/maintenance:endAllSessions`): everyone,
-   including the admin who restored, signs in again. API keys and device grants stay, so the media
-   service signs back in with its key,
+3. ends every session opened before the restore and turns agents from the internet off
+   (`core/maintenance:endAllSessions`): everyone, including the admin who restored, signs in again,
+   and an admin turns the setting on and each owner switches their key again before an agent can
+   use the guest address. API keys and device grants stay, so the media service signs back in with
+   its key,
 4. lists the archives on disk again, since the snapshot's backup list is older.
 
 The restore replaces everything in the core: accounts, libraries, catalogs, history, and settings.

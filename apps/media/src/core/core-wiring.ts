@@ -11,11 +11,13 @@ import * as DiagnosticsRoutes from "../diagnostics/diagnostics-routes.ts";
 import { doorOf } from "../http/doors.ts";
 import * as HttpServer from "../http/http-server.ts";
 import * as MetadataRoutes from "../http/metadata-routes.ts";
+import { signInBudgetLayer } from "../http/rate-limit.ts";
 import * as SignInBoundary from "../http/sign-in-boundary.ts";
 import * as SignInPasses from "../http/sign-in-passes.ts";
 import * as FolderRoutes from "../library/folder-routes.ts";
 import * as LibrarySink from "../library/library-sink.ts";
 import * as LogsRoutes from "../logging/logs-routes.ts";
+import * as InternetAgents from "../mcp/internet-agents.ts";
 import * as McpRoute from "../mcp/mcp-route.ts";
 import * as MediaTools from "../media/media-tools.ts";
 import * as MediaConfig from "../media-config.ts";
@@ -149,7 +151,7 @@ export const layer = (options: Options) =>
       });
 
       return Layer.mergeAll(
-        HttpServer.layer(commandRoutes(options.coreUrl, config)),
+        HttpServer.layer(commandRoutes(options.coreUrl, config), McpRoute.shutDoor),
         CoreJobs.layer(jobs(options.serviceKey)),
         CoreTrickplay.sweepLayer,
         CoreStatus.layer,
@@ -189,10 +191,13 @@ export const layer = (options: Options) =>
             noSharedSink,
           ),
         ),
+        Layer.provide(InternetAgents.layer),
         Layer.provideMerge(
           CoreSession.layer({ convexUrl: options.coreUrl, apiKey: options.serviceKey }),
         ),
-        Layer.provideMerge(SignInPasses.layer(options.ticketKeys)),
+        Layer.provideMerge(
+          Layer.mergeAll(SignInPasses.layer(options.ticketKeys), signInBudgetLayer),
+        ),
       );
     }),
   );

@@ -209,7 +209,7 @@ Stop every API key you have made so far.
 
 ## `core.auth.apiKeys.list`
 
-List your API keys that still work or ran out, newest first, with their scopes and last use; never their secrets.
+List your API keys that still work or ran out, newest first, with their scopes, last use, and internet switch; never their secrets.
 
 - CLI: `lar auth api-keys list`
 - Kind: query
@@ -217,7 +217,7 @@ List your API keys that still work or ran out, newest first, with their scopes a
 - Scope: account
 - Arguments: `{ paginationOpts: { numItems: number; cursor: string | null; endCursor?: string | null; id?: number; maximumRowsRead?: number; maximumBytesRead?: number } }`
 - Pages: `--limit <n>` (default 100) and `--cursor <continueCursor>`
-- Result: `{ page: Array<{ keyId: Id<"apiKeys">; name: string; scopes: Array<"account" | "admin" | "movies:read" | "movies:play" | "movies:edit" | "music:read" | "music:play" | "music:edit">; createdAt: number; expiresAt: number | null; lastUsedAt: number | null }>; continueCursor: string; isDone: boolean; splitCursor?: string | null; pageStatus?: "SplitRecommended" | "SplitRequired" | null }`
+- Result: `{ page: Array<{ keyId: Id<"apiKeys">; name: string; scopes: Array<"account" | "admin" | "movies:read" | "movies:play" | "movies:edit" | "music:read" | "music:play" | "music:edit">; createdAt: number; expiresAt: number | null; lastUsedAt: number | null; internet: boolean }>; continueCursor: string; isDone: boolean; splitCursor?: string | null; pageStatus?: "SplitRecommended" | "SplitRequired" | null }`
 
 ## `core.auth.apiKeys.revoke`
 
@@ -228,6 +228,19 @@ Revoke one of your API keys and sign out what it signed in.
 - Does: deletes
 - Scope: account
 - Arguments: `{ keyId: Id<"apiKeys"> }`
+- Result: `null`
+
+## `core.auth.apiKeys.setInternet`
+
+Let one of your API keys reach /mcp from the internet while the admin allows that, or stop it; their turning it off stops every key, and a stop takes effect on its next request.
+
+- CLI: `lar auth api-keys set-internet`
+- Kind: mutation
+- Does: edits
+- Scope: account
+- API keys: refused
+- Agent tool: never
+- Arguments: `{ keyId: Id<"apiKeys">; internet: boolean }`
 - Result: `null`
 
 ## `core.auth.deviceCodes.approve`
@@ -284,7 +297,7 @@ Show who is signed in, how, with which scopes, and on which device in what order
 - Does: reads
 - Scope: signed-in
 - Arguments: none
-- Result: `{ userId: Id<"users">; username: string; displayName: string | null; role: "owner" | "admin" | "member" | "guest"; sessionId: Id<"authSessions">; kind: "password" | "apiKey" | "deviceCode" | "tile" | "guest" | "grant"; scopes: Array<"account" | "admin" | "movies:read" | "movies:play" | "movies:edit" | "music:read" | "music:play" | "music:edit">; device: null | { deviceId: Id<"devices">; joinSequence: number } }`
+- Result: `{ userId: Id<"users">; username: string; displayName: string | null; role: "owner" | "admin" | "member" | "guest"; sessionId: Id<"authSessions">; kind: "password" | "apiKey" | "deviceCode" | "tile" | "guest" | "grant"; scopes: Array<"account" | "admin" | "movies:read" | "movies:play" | "movies:edit" | "music:read" | "music:play" | "music:edit">; device: null | { deviceId: Id<"devices">; joinSequence: number }; internet: boolean }`
 
 ## `core.auth.sessions.end`
 
@@ -1004,6 +1017,30 @@ Limit what a member sees by movie rating, explicit music, and library, or lift t
 - API keys: refused
 - Arguments: `{ userId: Id<"users">; restrictions: { maxMovieAge: number | null; hideUnrated: boolean; hideExplicitMusic: boolean; libraries: Array<Id<"libraries">> | null } | null }`
 - Result: `null`
+
+## `core.server.agents.configure`
+
+Let agents reach /mcp from the internet at the install's guest address, with API keys switched to it, or stop them at once.
+
+- CLI: `lar admin agents configure`
+- Kind: mutation
+- Does: edits
+- Scope: admin
+- API keys: refused
+- Agent tool: never
+- Arguments: `{ internet: boolean }`
+- Result: `null`
+
+## `core.server.agents.status`
+
+Show whether agents may reach /mcp from the internet, at the install's guest address, with API keys switched to it.
+
+- CLI: `lar auth agents status`
+- Kind: query
+- Does: reads
+- Scope: account
+- Arguments: none
+- Result: `{ internet: boolean; address: string | null }`
 
 ## `core.server.backups.active`
 

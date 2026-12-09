@@ -20,6 +20,11 @@ export const KEY_PLACEHOLDER = "mk_your_key";
 export interface SetupValues {
   /** The media service's `/mcp` at the address this page was opened at. */
   readonly mcpUrl: string;
+  /**
+   * The media service's `/mcp` at the guest address, when the key made on the page works from the
+   * internet while the admin allows agents from there; null otherwise.
+   */
+  readonly publicMcpUrl: string | null;
   /** The core's address, which the CLI signs in to. */
   readonly coreUrl: string;
   /** The key just made on the page, or null for {@link KEY_PLACEHOLDER}. */
@@ -40,7 +45,8 @@ export interface SetupLine {
 
 type Filled = Omit<SetupValues, "key"> & { readonly key: string };
 
-type LineOf = (values: Filled) => SetupLine;
+/** A line for `values`, or null when they leave it out. */
+type LineOf = (values: Filled) => SetupLine | null;
 
 const command =
   (label: string, text: (values: Filled) => string): LineOf =>
@@ -59,6 +65,10 @@ const INSTALL = command("Install", () => "npm install -g @lmdevv/lar");
 const SIGN_IN = command("Sign in", ({ coreUrl }) => `lar auth login --server ${coreUrl}`);
 
 const MCP_URL = value("URL", ({ mcpUrl }) => mcpUrl);
+
+/** `/mcp` at the guest address, for an agent in the cloud, once the key works from the internet. */
+const PUBLIC_MCP_URL: LineOf = ({ publicMcpUrl }) =>
+  publicMcpUrl === null ? null : { label: "Internet URL", text: publicMcpUrl, kind: "value" };
 
 const HEADER = value("Header", ({ key }) => `Authorization: Bearer ${key}`);
 
@@ -100,10 +110,10 @@ const SETUPS: Readonly<
       CODEX_EXEC,
     ],
   },
-  executor: { computer: null, network: [MCP_URL, HEADER] },
+  executor: { computer: null, network: [MCP_URL, PUBLIC_MCP_URL, HEADER] },
   other: {
     computer: [INSTALL, SIGN_IN, command("Run", () => "lar mcp")],
-    network: [MCP_URL, HEADER],
+    network: [MCP_URL, PUBLIC_MCP_URL, HEADER],
   },
 };
 
@@ -138,7 +148,7 @@ export const setupLines = (
   const lines = wayFor(agent, way) === "computer" ? (setup.computer ?? []) : setup.network;
   const filled = { ...values, key: values.key ?? KEY_PLACEHOLDER };
 
-  return lines.map((line) => line(filled));
+  return lines.flatMap((line) => line(filled) ?? []);
 };
 
 /** The `lar` agent skill as the release `release` ships it, which teaches an agent the CLI. */

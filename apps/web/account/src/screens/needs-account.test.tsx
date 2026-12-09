@@ -15,6 +15,7 @@ const me = (scopes: Me["scopes"], kind: Me["kind"]): Me => ({
   kind,
   scopes,
   device: null,
+  internet: false,
 });
 
 describe("NeedsAccountScreen", () => {

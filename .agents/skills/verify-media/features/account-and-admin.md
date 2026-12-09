@@ -134,7 +134,15 @@ Preconditions:
   and `Remove`. [People and access](./people-and-access.md) makes one shared and opens its picker.
 - **Guests.** Open `/admin/guests`: the switch `Allow guest links`, the field `Guest address`, and
   under `Everyone's links` the line `Nobody has made a guest link.` Clicking the switch checks it,
-  and clicking it again clears it.
+  and clicking it again clears it. Below, the region `Agents` has the switch
+  `Allow agents from the internet`, disabled with `Set LAR_GUEST_URL to allow agents from the
+  internet.` on a side with no guest address.
+  Saved on, it shows `<guest address>/mcp`, and the key form on `/api-keys` and `/agents` gains
+  the switch `From the internet`, off. A key made on `/agents` with it on is made, then switched,
+  and adds the line `Internet URL`, `<guest address>/mcp`, for Executor and Other; when the switch
+  fails, the key shows `Works only at home: switching it to the internet failed.` and no Internet
+  URL. Turning the setting off reads `Agents stop at once, and every key's switch goes off.` before
+  Save, and after Save every key's row switch reads off, also once the setting is on again.
 - **Server.** Open `/admin/server`: `localhost:<port> · media service running`, `Hardware
   transcoding`, and the terms `Playing now`, `Media service`, and `Database`, each with the side's
   address and version, then `Server address` with the image `Server address as a QR code` and a

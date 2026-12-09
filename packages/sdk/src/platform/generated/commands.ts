@@ -311,6 +311,7 @@ const core_auth_apiKeys_list = query({
         createdAt: Schema.Finite,
         expiresAt: Schema.Union([Schema.Finite, Schema.Null]),
         lastUsedAt: Schema.Union([Schema.Finite, Schema.Null]),
+        internet: Schema.Boolean,
       }),
     ),
     continueCursor: Schema.String,
@@ -330,6 +331,16 @@ const core_auth_apiKeys_revoke = mutation({
   name: "core.auth.apiKeys.revoke",
   path: "core/auth/apiKeys:revoke",
   args: Schema.Struct({ keyId: Schema.String.pipe(Schema.brand("Id<apiKeys>")) }),
+  result: Schema.Null,
+});
+
+const core_auth_apiKeys_setInternet = mutation({
+  name: "core.auth.apiKeys.setInternet",
+  path: "core/auth/apiKeys:setInternet",
+  args: Schema.Struct({
+    keyId: Schema.String.pipe(Schema.brand("Id<apiKeys>")),
+    internet: Schema.Boolean,
+  }),
   result: Schema.Null,
 });
 
@@ -432,6 +443,7 @@ const core_auth_sessions_current = query({
         joinSequence: Schema.Finite,
       }),
     ]),
+    internet: Schema.Boolean,
   }),
 });
 
@@ -2114,6 +2126,23 @@ const core_restrictions_set = mutation({
     ]),
   }),
   result: Schema.Null,
+});
+
+const core_server_agents_configure = mutation({
+  name: "core.server.agents.configure",
+  path: "core/server/agents:configure",
+  args: Schema.Struct({ internet: Schema.Boolean }),
+  result: Schema.Null,
+});
+
+const core_server_agents_status = query({
+  name: "core.server.agents.status",
+  path: "core/server/agents:status",
+  args: Schema.Struct({}),
+  result: Schema.Struct({
+    internet: Schema.Boolean,
+    address: Schema.Union([Schema.String, Schema.Null]),
+  }),
 });
 
 const core_server_backups_active = query({
@@ -6900,10 +6929,12 @@ export const effectMethods = (method: EffectBuilder) => ({
         create: method.action(core_auth_apiKeys_create),
         /** `core.auth.apiKeys.endAll` (mutation, account): Stop every API key you have made so far. */
         endAll: method.mutation(core_auth_apiKeys_endAll),
-        /** `core.auth.apiKeys.list` (query, account): List your API keys that still work or ran out, newest first, with their scopes and last use; never their secrets. */
+        /** `core.auth.apiKeys.list` (query, account): List your API keys that still work or ran out, newest first, with their scopes, last use, and internet switch; never their secrets. */
         list: method.query(core_auth_apiKeys_list),
         /** `core.auth.apiKeys.revoke` (mutation, account): Revoke one of your API keys and sign out what it signed in. */
         revoke: method.mutation(core_auth_apiKeys_revoke),
+        /** `core.auth.apiKeys.setInternet` (mutation, account, API keys refused): Let one of your API keys reach /mcp from the internet while the admin allows that, or stop it; their turning it off stops every key, and a stop takes effect on its next request. */
+        setInternet: method.mutation(core_auth_apiKeys_setInternet),
       },
       deviceCodes: {
         /** `core.auth.deviceCodes.approve` (mutation, account, API keys refused): Sign a waiting device in as you, with some of this session's scopes. */
@@ -7083,6 +7114,12 @@ export const effectMethods = (method: EffectBuilder) => ({
       set: method.mutation(core_restrictions_set),
     },
     server: {
+      agents: {
+        /** `core.server.agents.configure` (mutation, admin, API keys refused): Let agents reach /mcp from the internet at the install's guest address, with API keys switched to it, or stop them at once. */
+        configure: method.mutation(core_server_agents_configure),
+        /** `core.server.agents.status` (query, account): Show whether agents may reach /mcp from the internet, at the install's guest address, with API keys switched to it. */
+        status: method.query(core_server_agents_status),
+      },
       backups: {
         /** `core.server.backups.active` (query, admin): Show the backup queued or running now, if any. */
         active: method.query(core_server_backups_active),
@@ -7422,10 +7459,12 @@ export const promiseMethods = (method: PromiseBuilder) => ({
         create: method.action(core_auth_apiKeys_create),
         /** `core.auth.apiKeys.endAll` (mutation, account): Stop every API key you have made so far. */
         endAll: method.mutation(core_auth_apiKeys_endAll),
-        /** `core.auth.apiKeys.list` (query, account): List your API keys that still work or ran out, newest first, with their scopes and last use; never their secrets. */
+        /** `core.auth.apiKeys.list` (query, account): List your API keys that still work or ran out, newest first, with their scopes, last use, and internet switch; never their secrets. */
         list: method.query(core_auth_apiKeys_list),
         /** `core.auth.apiKeys.revoke` (mutation, account): Revoke one of your API keys and sign out what it signed in. */
         revoke: method.mutation(core_auth_apiKeys_revoke),
+        /** `core.auth.apiKeys.setInternet` (mutation, account, API keys refused): Let one of your API keys reach /mcp from the internet while the admin allows that, or stop it; their turning it off stops every key, and a stop takes effect on its next request. */
+        setInternet: method.mutation(core_auth_apiKeys_setInternet),
       },
       deviceCodes: {
         /** `core.auth.deviceCodes.approve` (mutation, account, API keys refused): Sign a waiting device in as you, with some of this session's scopes. */
@@ -7605,6 +7644,12 @@ export const promiseMethods = (method: PromiseBuilder) => ({
       set: method.mutation(core_restrictions_set),
     },
     server: {
+      agents: {
+        /** `core.server.agents.configure` (mutation, admin, API keys refused): Let agents reach /mcp from the internet at the install's guest address, with API keys switched to it, or stop them at once. */
+        configure: method.mutation(core_server_agents_configure),
+        /** `core.server.agents.status` (query, account): Show whether agents may reach /mcp from the internet, at the install's guest address, with API keys switched to it. */
+        status: method.query(core_server_agents_status),
+      },
       backups: {
         /** `core.server.backups.active` (query, admin): Show the backup queued or running now, if any. */
         active: method.query(core_server_backups_active),

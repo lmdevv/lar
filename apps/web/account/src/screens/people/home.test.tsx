@@ -33,6 +33,7 @@ const person = (kind: Me["kind"], scopes: Me["scopes"]): Me => ({
   kind,
   scopes,
   device: null,
+  internet: false,
 });
 
 const hrefs = (html: string): ReadonlyArray<string> =>

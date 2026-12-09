@@ -267,6 +267,7 @@ describe("Platform", () => {
               kind: "password",
               scopes: ["account"],
               device: null,
+              internet: false,
             },
           }),
         );

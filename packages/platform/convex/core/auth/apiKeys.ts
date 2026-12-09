@@ -22,6 +22,12 @@ import {
 import { endKeySessions, endUserKeys, keyWorks, openSession } from "../sessions";
 import type { SignedIn } from "../sessions";
 import { LIST_CALL_READS } from "../permissions/grants";
+import {
+  agentsFromInternet,
+  guestAccessOf,
+  switchHolds,
+  usableFromInternet,
+} from "../guests/model";
 import { callerUser, refuseKeys, requireCaller } from "./caller";
 import { behindBoundary, spendPass, spentPass } from "./passes";
 import { requireOwnCredential } from "./sessions";
@@ -62,7 +68,10 @@ export const parse = internalQuery({
   handler: (_ctx, args) => args,
 });
 
-/** The API key provider. Every refusal is one `unauthenticated` message. */
+/**
+ * The API key provider. Every refusal is one `unauthenticated` message, a key refused at the guest
+ * door included.
+ */
 export const apiKeyProvider = behindBoundary({
   id: "apiKey",
   authorize: async (params, ctx, pass): Promise<SignedIn> => {
@@ -99,8 +108,10 @@ const retireKeysBefore = async (
 };
 
 /**
- * Signs in with a key into a new session of its own. Null when the key fails. A service's key
- * retires the service's earlier keys, so the first sign-in with a new key completes a rotation.
+ * Signs in with a key into a new session of its own. Null when the key fails, and at the guest
+ * door when it may not be used from the internet (`usableFromInternet`), before it is marked used
+ * or opens a session, so such a key reads as one that does not exist. A service's key retires the
+ * service's earlier keys, so the first sign-in with a new key completes a rotation.
  */
 export const redeem = internalMutation({
   args: {
@@ -121,6 +132,8 @@ export const redeem = internalMutation({
     const now = Date.now();
 
     if (user === null || !keyWorks(key, user, now)) return null;
+
+    if (pass.door === "guest" && !(await usableFromInternet(ctx.db, key))) return null;
 
     if (user.kind === "service") await retireKeysBefore(ctx, key);
 
@@ -248,7 +261,7 @@ export const insert = internalMutation({
   },
 });
 
-export const { create, list, revoke, endAll } = register({
+export const { create, list, setInternet, revoke, endAll } = register({
   create: async (ctx, args) => {
     const secret = randomSecret(32);
 
@@ -267,6 +280,7 @@ export const { create, list, revoke, endAll } = register({
     requireOwnCredential(caller, "list", caller.userId, NO_KEY);
 
     const user = await callerUser(ctx, caller);
+    const access = await guestAccessOf(ctx.db);
 
     const page = await paginateAtMost(
       ctx.db,
@@ -287,11 +301,43 @@ export const { create, list, revoke, endAll } = register({
                 createdAt: key._creationTime,
                 expiresAt: key.expiresAt ?? null,
                 lastUsedAt: key.lastUsedAt ?? null,
+                internet: switchHolds(access, key),
               },
             ]
           : [],
       ),
     };
+  },
+  /**
+   * Switches one of the caller's keys to the internet or off it. On needs the admin's setting on
+   * now, and holds until the setting next goes off (`switchHolds`). Off takes effect on the key's
+   * next request at the guest door, where `/mcp` asks `core.auth.sessions.current` every time.
+   */
+  setInternet: async (ctx, { keyId, internet }, caller) => {
+    const key = (await ctx.db.get(keyId)) ?? fail("not_found", NO_KEY);
+
+    requireOwnCredential(caller, "end", key.userId, NO_KEY);
+
+    if (!internet) {
+      if (key.internetEpoch !== undefined) await ctx.db.patch(keyId, { internetEpoch: undefined });
+
+      return null;
+    }
+
+    const access = await guestAccessOf(ctx.db);
+
+    if (!agentsFromInternet(access)) {
+      return fail(
+        "conflict",
+        "Agents from the internet are off; an admin turns them on in Admin, Guests, then switch the key on",
+      );
+    }
+
+    if (key.internetEpoch !== access.agentsEpoch) {
+      await ctx.db.patch(keyId, { internetEpoch: access.agentsEpoch });
+    }
+
+    return null;
   },
   revoke: async (ctx, { keyId }, caller) => {
     const key = (await ctx.db.get(keyId)) ?? fail("not_found", NO_KEY);

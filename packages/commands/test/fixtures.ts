@@ -18,6 +18,7 @@ export const fixtures = [
     does: "edits",
     scope: "account",
     refusesKeys: true,
+    tool: "never",
     args: { name: v.string(), note: v.optional(v.string()) },
     result: v.null(),
   }),
@@ -46,6 +47,7 @@ export const mediaFixtures = [
     does: "deletes",
     scope: "admin",
     refusesKeys: false,
+    tool: "household",
     summary: "Restore the database from a backup; every session signs in again",
     args: jsonSchemaDocumentOf(
       Schema.Struct({ backupId: Schema.String, note: Schema.optionalKey(Schema.String) }),

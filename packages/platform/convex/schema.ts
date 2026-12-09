@@ -234,6 +234,12 @@ export default defineSchema({
     expiresAt: v.optional(v.number()),
     /** When the key last signed in; absent until it first does. */
     lastUsedAt: v.optional(v.number()),
+    /**
+     * The agents setting's `agentsEpoch` when its owner switched it to the internet, for `/mcp` at
+     * the guest address (ADR 0030); absent while switched off. The switch holds only while that
+     * epoch lasts, so turning the setting off ends it.
+     */
+    internetEpoch: v.optional(v.number()),
   }).index("by_user", ["userId"]),
 
   deviceCodes: defineTable(

@@ -136,8 +136,8 @@ export const prefixHelp = (words: ReadonlyArray<string>): Option.Option<string> 
 
 /**
  * `lar commands`: the core groups' commands, hand-written first, then the media service's. A
- * hand-written command lists the scope as `varies`, and none refuses a session signed in with an
- * API key.
+ * hand-written command lists the scope as `varies`; none refuses a session signed in with an API
+ * key, and none is an agent tool.
  */
 export const catalog = (): ReadonlyArray<CatalogEntry> => [
   ...coreEntries.map((entry) =>
@@ -152,6 +152,7 @@ export const catalog = (): ReadonlyArray<CatalogEntry> => [
         does: command.does,
         scope: "varies",
         refusesKeys: false,
+        tool: "never",
         summary: command.summary,
         positional: null,
         flags: Object.entries(command.options).map(([flag, option]) => ({

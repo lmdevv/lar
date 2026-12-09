@@ -1,6 +1,6 @@
 import { isAbsolute, resolve } from "node:path";
 
-import { guestOrigin } from "@lar-media/contracts/guest-address";
+import { doorHostOf, guestOrigin } from "@lar-media/contracts/guest-address";
 import { Install } from "@lar-media/contracts/release";
 import { DEFAULT_TRICKPLAY_INTERVAL_SECONDS } from "@lar-media/contracts/trickplay";
 import {
@@ -55,6 +55,21 @@ export const GuestUrl = Schema.String.pipe(
 
 /** The guest address as an origin. */
 export type GuestUrl = typeof GuestUrl.Type;
+
+/**
+ * `GuestUrl` on a host other than the household's (`household`, `LAR_BASE_URL`), as `doorHostOf`
+ * compares them, case, port, and DNS's root dot aside. The guest address is a door of its own, told
+ * apart by its host alone, so one on the household's host would leave the household's door serving
+ * as the guest door; the service refuses to start with one instead.
+ */
+const guestUrlBeside = (household: URL) =>
+  GuestUrl.check(
+    Schema.makeFilter((url: string) =>
+      doorHostOf(new URL(url).host) === doorHostOf(household.host)
+        ? `names the household's host (${household.hostname}, from LAR_BASE_URL); set LAR_GUEST_URL to an address on a host of its own, or leave it unset`
+        : true,
+    ),
+  );
 
 /** Typed media service settings. */
 export interface Interface {
@@ -201,7 +216,8 @@ export const layer: Layer.Layer<Service, Config.ConfigError> = Layer.effect(
     const port = yield* Config.Port("PORT").pipe(Config.withDefault(4300));
     const host = yield* Config.option(Config.NonEmptyString("HOST"));
     const mediaBaseUrl = yield* Config.URL("LAR_BASE_URL");
-    const guestUrl = yield* Config.option(Config.schema(GuestUrl, "LAR_GUEST_URL"));
+    const guestUrlHere = guestUrlBeside(mediaBaseUrl);
+    const guestUrl = yield* Config.option(Config.schema(guestUrlHere, "LAR_GUEST_URL"));
 
     const libraryRoots = yield* Config.Array(Schema.NonEmptyString, "LIBRARY_ROOTS").pipe(
       Config.withDefault([]),

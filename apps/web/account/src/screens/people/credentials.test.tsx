@@ -13,16 +13,18 @@ import { disabledButton, loaded, noop, textOf } from "@/components/admin/testing
 import {
   ApiKeysView,
   DevicesView,
+  SWITCH_FAILED,
   keyFacts,
   keyPrefix,
   keyRequest,
   lastUsedLabel,
+  makeKey,
   scopeLabels,
   sessionFacts,
   sessionName,
   signOutNote,
 } from "./credentials";
-import type { KeyRow, SessionRow } from "./credentials";
+import type { KeyRow, MadeKey, SessionRow } from "./credentials";
 
 const sessionId = Brand.nominal<SessionRow["sessionId"]>();
 
@@ -51,6 +53,7 @@ const key = (fields: Partial<KeyRow> = {}): KeyRow => ({
   createdAt: NOV_6,
   expiresAt: null,
   lastUsedAt: null,
+  internet: false,
   ...fields,
 });
 
@@ -159,9 +162,19 @@ describe("API key facts", () => {
     expect(lastUsedLabel(key(), now)).toBe("Never used");
     expect(lastUsedLabel(key({ lastUsedAt: NOV_6 }), now)).toMatch(/^Last used /u);
     expect(lastUsedLabel(key({ expiresAt: now - 1, lastUsedAt: NOV_6 }), now)).toBe("Expired");
-    expect(keyFacts(key(), now)).toMatch(
+    expect(keyFacts(key(), now, false)).toMatch(
       /^Never used · Browse movies, Play movies · Created .* · mk_jd7abcde…$/u,
     );
+  });
+
+  it("says first where a key works while agents may come from the internet, so a narrow row keeps it", () => {
+    expect(keyFacts(key({ internet: true }), NOV_6, true)).toMatch(
+      /^From the internet · Never used · Browse movies/u,
+    );
+    expect(keyFacts(key(), NOV_6, true)).toMatch(
+      /^Works only at home · Never used · Browse movies/u,
+    );
+    expect(keyFacts(key(), NOV_6, false)).toMatch(/^Never used · Browse movies/u);
   });
 });
 
@@ -172,6 +185,7 @@ const keysView = (overrides: Partial<Parameters<typeof ApiKeysView>[0]> = {}) =>
     <ApiKeysView
       keys={loaded([key()])}
       grantable={["account", "movies:read", "movies:play"]}
+      agentsFromInternet={false}
       now={NOV_6}
       creating={false}
       created={null}
@@ -180,12 +194,21 @@ const keysView = (overrides: Partial<Parameters<typeof ApiKeysView>[0]> = {}) =>
       onCreating={noop}
       onCreate={noop}
       onDone={noop}
+      onInternet={noop}
       onAskRevoke={noop}
       onRevoke={noop}
       {...overrides}
     />
   </RouterContextProvider>
 );
+
+/** The switches a view draws, each as its opening tag's attributes. */
+const switches = (node: Parameters<typeof renderToStaticMarkup>[0]) =>
+  renderToStaticMarkup(node).match(/role="switch"[^>]*/gu) ?? [];
+
+/** Whether a view draws the internet switch of the key named "backup script". */
+const rowSwitch = (node: Parameters<typeof renderToStaticMarkup>[0]) =>
+  switches(node).some((tag) => tag.includes('aria-label="backup script from the internet"'));
 
 describe("ApiKeysView", () => {
   it("lists the keys with Revoke and offers Create key", () => {
@@ -222,10 +245,35 @@ describe("ApiKeysView", () => {
     expect(text).not.toContain("Edit movies");
   });
 
+  it("offers the internet switch, off, only while the admin lets agents in from the internet", () => {
+    expect(textOf(keysView({ creating: true }))).not.toContain("From the internet");
+    expect(switches(keysView({ creating: true }))).toEqual([]);
+
+    const allowed = keysView({ creating: true, agentsFromInternet: true, keys: loaded([]) });
+
+    expect(textOf(allowed)).toContain("From the internet");
+    expect(switches(allowed)).toHaveLength(1);
+    expect(switches(allowed)[0]).toContain('aria-checked="false"');
+  });
+
+  it("gives each key its internet switch while the admin allows it, or while the key is on", () => {
+    expect(rowSwitch(keysView())).toBe(false);
+    expect(rowSwitch(keysView({ agentsFromInternet: true }))).toBe(true);
+    expect(rowSwitch(keysView({ keys: loaded([key({ internet: true })]) }))).toBe(true);
+  });
+
   it("shows a new key's secret once, and asks before revoking", () => {
-    const created = { keyId: keyId("k2"), key: "mk_k2.secret", expiresAt: null };
+    const created: MadeKey = {
+      request: { name: "agent", scopes: ["movies:read"] },
+      created: { keyId: keyId("k2"), key: "mk_k2.secret", expiresAt: null },
+      internet: "off",
+    };
 
     expect(textOf(keysView({ created }))).toContain("It never expires. It shows only this once.");
+    expect(textOf(keysView({ created }))).not.toContain(SWITCH_FAILED);
+    expect(textOf(keysView({ created: { ...created, internet: "failed" } }))).toContain(
+      SWITCH_FAILED,
+    );
     expect(textOf(keysView({ revoking: key().keyId }))).toContain(
       "Anything using backup script stops working and is signed out.",
     );
@@ -258,5 +306,53 @@ describe("keyRequest", () => {
     ]);
     expect(keyRequest({ ...fields, scopes: ["admin"] })).toBeNull();
     expect(keyRequest({ ...fields, name: "  " })).toBeNull();
+  });
+});
+
+describe("makeKey", () => {
+  const request = { name: "Codex", scopes: ["music:read"] } as const;
+  const created = { keyId: keyId("k2"), key: "mk_k2.secret", expiresAt: null };
+
+  /** The key API as the core answers it, recording each call; `refuses` fails the switch. */
+  const keysApi = (refuses = false) => {
+    const calls: Array<string> = [];
+
+    const keys: Parameters<typeof makeKey>[0] = {
+      create: async (args) => {
+        calls.push(`create ${args.name}`);
+
+        return created;
+      },
+      setInternet: async ({ keyId: id, internet }) => {
+        calls.push(`setInternet ${id} ${String(internet)}`);
+
+        if (refuses) throw new Error("Agents from the internet are off");
+
+        return null;
+      },
+    };
+
+    return { calls, keys };
+  };
+
+  it("makes a household-only key and switches nothing unless asked", async () => {
+    const { calls, keys } = keysApi();
+
+    expect(await makeKey(keys, request, false)).toEqual({ request, created, internet: "off" });
+    expect(calls).toEqual(["create Codex"]);
+  });
+
+  it("makes the key first, then switches it to the internet", async () => {
+    const { calls, keys } = keysApi();
+
+    expect(await makeKey(keys, request, true)).toEqual({ request, created, internet: "on" });
+    expect(calls).toEqual(["create Codex", "setInternet k2 true"]);
+  });
+
+  it("keeps the key, working only at home, when the switch fails", async () => {
+    const { calls, keys } = keysApi(true);
+
+    expect(await makeKey(keys, request, true)).toEqual({ request, created, internet: "failed" });
+    expect(calls).toEqual(["create Codex", "setInternet k2 true"]);
   });
 });

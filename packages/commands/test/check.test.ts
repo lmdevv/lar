@@ -95,6 +95,39 @@ describe("check", () => {
     ]);
   });
 
+  it("takes a tool reach of household or never, and refuses any other", () => {
+    const rename = { ...info, name: "core.server.rename", scope: "admin" } as const;
+
+    const checked = check([
+      { ...rename, tool: "never" },
+      { ...rename, name: "core.server.restart", tool: "household" },
+      { ...rename, name: "core.server.stop" },
+    ]);
+
+    expect(checked.ok ? checked.commands.map((command) => command.tool) : checked).toEqual([
+      "never",
+      "household",
+      "anywhere",
+    ]);
+    expect(
+      refusalsOf([
+        { ...rename, tool: "guest" },
+        { ...rename, name: "core.server.stop", tool: "anywhere" },
+      ]),
+    ).toEqual([
+      'core.server.rename: refused, unknown tool "guest" (declare household or never, or leave it out for anywhere)',
+      'core.server.stop: refused, unknown tool "anywhere" (declare household or never, or leave it out for anywhere)',
+    ]);
+  });
+
+  it("refuses tool: household on a command that refuses API keys, which no guest-door key reaches", () => {
+    expect(refusalsOf([{ ...info, scope: "admin", refusesKeys: true, tool: "household" }])).toEqual(
+      [
+        "core.server.info: refused, a command that refuses API keys never reaches a key at the guest address (drop tool: household, or declare never)",
+      ],
+    );
+  });
+
   it("refuses v.any() wherever it sits", () => {
     expect(
       refusalsOf([
@@ -209,6 +242,15 @@ describe("the media service's commands", () => {
     const checked = checkMedia(media);
 
     expect(checked.ok ? [] : checked.refusals.map(refusalMessage)).toEqual([]);
+  });
+
+  it("refuse a tool reach they may not declare, as a core command's is refused", () => {
+    const restore = media.find((each) => each.name === "media.backups.restore");
+    const checked = restore === undefined ? undefined : checkMedia([{ ...restore, tool: "guest" }]);
+
+    expect(checked?.ok === false ? checked.refusals.map(refusalMessage) : checked).toEqual([
+      'media.backups.restore: refused, unknown tool "guest" (declare household or never, or leave it out for anywhere)',
+    ]);
   });
 
   it("each make one MCP tool name, apart from every core command's", () => {

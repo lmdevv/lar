@@ -21,15 +21,20 @@ import type { ShortcutCommand } from "./invocation";
 import { Outcome } from "./invocation";
 import { ServerReleaseRead } from "./server-release";
 
-/** Who the connection is signed in as, by the core's own account of its session. */
+/**
+ * Who the connection is signed in as, by the core's own account of its session. `lar mcp` runs
+ * where the person's own CLI runs, so its door is the household's.
+ */
 const callerOf = (
   connection: Connection,
 ): Effect.Effect<Caller, CallError | ConfigFileError | NotLoggedIn> =>
-  connection
-    .signedIn(connection.platform.core.auth.sessions.current({}))
-    .pipe(
-      Effect.map((session) => ({ scopes: session.scopes, viaKey: isKeySession(session.kind) })),
-    );
+  connection.signedIn(connection.platform.core.auth.sessions.current({})).pipe(
+    Effect.map((session): Caller => ({
+      scopes: session.scopes,
+      viaKey: isKeySession(session.kind),
+      door: "household",
+    })),
+  );
 
 /** Runs every tool's call as the connection, failing as `lar call` reports the same failure. */
 const runnerOf = (connection: Connection): Runner => ({

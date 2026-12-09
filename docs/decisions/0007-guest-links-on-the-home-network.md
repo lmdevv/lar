@@ -388,16 +388,21 @@ guest address in "Who may make links": the address is the install's.
   sign-in route, the playback, diagnostics, `client-config`, and health routes, the byte routes
   (`/media`, `/artwork`, `/music/art`), and the core's sync WebSocket with `/convex/api/query`,
   `mutation`, and `action`, which refresh and sign-out use. `/`, where a guest lands on leaving a
-  player, redirects to `/guest`. Everything else answers 404, Convex's
-  admin, dashboard, and deploy routes included. It passes the guest host on as `Host`.
+  player, redirects to `/guest`. `/mcp` goes to the media service, which answers it 404 until an
+  admin lets agents in from the internet (ADR 0030, amended 2026-12-09). Everything else answers
+  404, Convex's admin, dashboard, and deploy routes included. It passes the guest host on as
+  `Host`.
 - The media service tells the doors apart by `Host` (`apps/media/src/http/doors.ts`): the guest
   door is a request for the guest address's host, when that host is not `LAR_BASE_URL`'s. Every
   absolute URL it answers starts with the door's address: negotiated streams and subtitles, a
   seek's playlist, prepared downloads, and `client-config`'s `convexUrl` and `moviesUrl`. The movies
   client's content security policy allows both addresses.
 - The sign-in boundary signs only guests in at the guest door. Any other provider answers `403`
-  with `forbidden` before a pass is signed, so the core never sees a password, key, or device code
-  sent to the public address. The try still counts against that address's budget.
+  with `forbidden` before a pass is signed, so the core never sees a password or device code sent
+  to the public address. The try still counts against that address's budget. Each pass names the
+  door it was signed for, and the core takes a guest-door pass only for a guest or, from `/mcp`, an
+  API key switched to the internet while the admin allows agents from there (ADR 0030, amended
+  2026-12-09).
 - The web clients reach the core at `/convex` on their own page's address (ADR 0027, amended
   2026-12-04), so one build serves both doors.
 

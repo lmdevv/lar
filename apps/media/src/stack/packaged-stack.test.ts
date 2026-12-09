@@ -10,7 +10,7 @@ import { Platform, TokenStorage } from "@lar-media/sdk/effect";
 import { createMediaServer } from "@lar-media/sdk/promise";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
-import { Context, Effect, Exit, Layer, Option, Redacted, Schema, Scope } from "effect";
+import { Context, Effect, Exit, Layer, Option, Predicate, Redacted, Schema, Scope } from "effect";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { runCommand, waitForBody } from "../testing/stack-processes.ts";
@@ -20,6 +20,9 @@ const enabled = process.env["LAR_PACKAGED_STACK"] === "1";
 const convexUrl = process.env["LAR_PACKAGED_CONVEX_URL"] ?? "";
 
 const mediaUrl = process.env["LAR_PACKAGED_SERVER_URL"] ?? "";
+
+/** The install's guest address, `LAR_GUEST_URL`, or empty for an install without one. */
+const guestUrl = process.env["LAR_PACKAGED_GUEST_URL"] ?? "";
 
 const libraryDir = process.env["LAR_PACKAGED_LIBRARY"] ?? "/media/library";
 
@@ -141,6 +144,62 @@ const eventually = <A>(
   return attempt();
 };
 
+/** A raw MCP `tools/list` POST to `url`, with `key` as its bearer and `headers` on top. */
+const raw = (url: string, key: string | undefined, headers: Record<string, string> = {}) => {
+  const sent = {
+    "content-type": "application/json",
+    accept: "application/json, text/event-stream",
+    ...headers,
+  };
+
+  return fetch(url, {
+    method: "POST",
+    headers: key === undefined ? sent : { ...sent, authorization: `Bearer ${key}` },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list", params: {} }),
+  });
+};
+
+/** What a response answers, to compare one answer with another. */
+const answerOf = async (response: Response) => ({
+  status: response.status,
+  type: response.headers.get("content-type"),
+  challenge: response.headers.get("www-authenticate"),
+  body: await response.text(),
+});
+
+/** An MCP client connected to `url`'s `/mcp` with `key` as its bearer. */
+const mcpClient = async (url: string, key: string) => {
+  const client = new Client({ name: "lar-packaged-test", version: "1.0.0" });
+
+  await client.connect(
+    new StreamableHTTPClientTransport(new URL(`${url}/mcp`), {
+      requestInit: { headers: { authorization: `Bearer ${key}` } },
+    }),
+  );
+
+  return client;
+};
+
+const ToolText = Schema.Struct({
+  content: Schema.Tuple([Schema.Struct({ type: Schema.Literal("text"), text: Schema.String })]),
+  isError: Schema.optionalKey(Schema.Boolean),
+});
+
+/** A tool's text answer, failing the test when the tool answers an error. */
+const callText = async (
+  client: Client,
+  name: string,
+  args: { readonly [key: string]: Schema.Json },
+) => {
+  const { content, isError } = Schema.decodeUnknownSync(ToolText)(
+    await client.callTool({ name, arguments: args }),
+  );
+
+  expect(isError, content[0].text).not.toBe(true);
+
+  return content[0].text;
+};
+
 const signIn = (credentials: Platform.Credentials): Promise<Platform.Interface> =>
   run(
     Effect.gen(function* () {
@@ -249,7 +308,7 @@ describe.skipIf(!enabled)("the packaged install", { timeout: 180_000 }, () => {
     expect(session.role).toBe("owner");
   });
 
-  it("serves an API key's tools at /mcp through the proxy, and not through Tailscale Funnel", async () => {
+  it("serves an API key's tools at /mcp through the proxy, and not through Funnel while agents from the internet are off", async () => {
     const { key, keyId } = await run(
       owner.core.auth.apiKeys.create({ name: "packaged agent", scopes: ["music:read"] }),
     );
@@ -292,6 +351,191 @@ describe.skipIf(!enabled)("the packaged install", { timeout: 180_000 }, () => {
 
     await run(owner.core.auth.apiKeys.revoke({ keyId }));
   });
+
+  it.skipIf(guestUrl === "")(
+    "serves /mcp at the guest address only while an admin lets agents in, and only to keys switched to it",
+    async () => {
+      const keyRow = async (keyId: string) =>
+        (
+          await run(
+            owner.core.auth.apiKeys.list({ paginationOpts: { numItems: 200, cursor: null } }),
+          )
+        ).page.find((row) => row.keyId === keyId);
+
+      const keySessions = async (name: string) =>
+        (
+          await run(
+            owner.core.auth.sessions.list({ paginationOpts: { numItems: 200, cursor: null } }),
+          )
+        ).page.filter((session) => session.kind === "apiKey" && session.name === name).length;
+
+      const doorAnswers = (status: number) =>
+        eventually(
+          `the guest address's /mcp answers ${String(status)}`,
+          async () =>
+            (await raw(`${guestUrl}/mcp`, undefined)).status === status
+              ? Option.some(status)
+              : Option.none(),
+          60_000,
+        );
+
+      const shut = await answerOf(await raw(`${guestUrl}/no-such-path`, undefined));
+
+      expect(shut.status).toBe(404);
+
+      const internet = await run(
+        owner.core.auth.apiKeys.create({
+          name: "packaged internet agent",
+          scopes: ["music:read", "music:edit"],
+        }),
+      );
+
+      const plain = await run(
+        owner.core.auth.apiKeys.create({ name: "packaged plain agent", scopes: ["music:read"] }),
+      );
+
+      const admin = await run(
+        owner.core.auth.apiKeys.create({ name: "packaged admin agent", scopes: ["admin"] }),
+      );
+
+      const switchOn = (keyId: typeof internet.keyId) =>
+        run(owner.core.auth.apiKeys.setInternet({ keyId, internet: true }));
+
+      // Off, which every install starts as: /mcp is a path the guest address does not serve, and
+      // no key can be switched to it.
+      expect(await answerOf(await raw(`${guestUrl}/mcp`, internet.key))).toEqual(shut);
+
+      const refused = await run(
+        owner.core.auth.apiKeys
+          .setInternet({ keyId: internet.keyId, internet: true })
+          .pipe(Effect.flip),
+      );
+
+      expect(Predicate.isTagged(refused, "Conflict")).toBe(true);
+
+      await run(owner.core.server.agents.configure({ internet: true }));
+
+      try {
+        await switchOn(internet.keyId);
+        await switchOn(admin.keyId);
+        await doorAnswers(401);
+
+        const variants = ["/mcp/", "//mcp", "/MCP", "/movies/mcp", "/api/mcp", "/mcp/x"];
+
+        const answers = await Promise.all(
+          variants.map(async (path) => [
+            path,
+            await answerOf(await raw(`${guestUrl}${path}`, internet.key)),
+          ]),
+        );
+
+        expect(answers).toEqual(variants.map((path) => [path, shut]));
+
+        // A key switched to the internet: a read, an add, and a delete.
+        const agent = await mcpClient(guestUrl, internet.key);
+        const name = `guest-${crypto.randomUUID()}`;
+        const created = await callText(agent, "music_playlists_create", { name });
+
+        const { playlistId } = Schema.decodeSync(
+          Schema.fromJsonString(Schema.Struct({ playlistId: Schema.String })),
+        )(created);
+
+        expect(
+          await callText(agent, "music_playlists_list", {
+            paginationOpts: { numItems: 50, cursor: null },
+          }),
+        ).toContain(name);
+        await callText(agent, "music_playlists_remove", { playlistId });
+
+        // A key without the switch: the 401 a made-up key gets, no session, no last use.
+        const madeUp = await answerOf(
+          await raw(`${guestUrl}/mcp`, `mk_${"made".repeat(2)}.${"up".repeat(12)}`),
+        );
+
+        expect(madeUp.status).toBe(401);
+        expect(await answerOf(await raw(`${guestUrl}/mcp`, plain.key))).toEqual(madeUp);
+        expect(await keySessions("packaged plain agent")).toBe(0);
+        expect((await keyRow(plain.keyId))?.lastUsedAt).toBeNull();
+
+        // Headers naming another host or client change nothing on the guest side.
+        const forged = await raw(`${guestUrl}/mcp`, plain.key, {
+          "x-forwarded-host": new URL(mediaUrl).host,
+          forwarded: `host=${new URL(mediaUrl).host}`,
+          "x-forwarded-for": "127.0.0.1",
+          "tailscale-user-login": OWNER,
+        });
+
+        expect(await answerOf(forged)).toEqual(madeUp);
+
+        // The household's entry for that key serves the household alone.
+        const atHome = await mcpClient(mediaUrl, plain.key);
+
+        await callText(atHome, "music_playlists_list", {
+          paginationOpts: { numItems: 1, cursor: null },
+        });
+        expect(await answerOf(await raw(`${guestUrl}/mcp`, plain.key))).toEqual(madeUp);
+
+        // Switched off, the key's next request from the internet is refused; at home it carries on.
+        const internetAtHome = await mcpClient(mediaUrl, internet.key);
+
+        await run(owner.core.auth.apiKeys.setInternet({ keyId: internet.keyId, internet: false }));
+        await expect(agent.listTools()).rejects.toMatchObject({ code: 401 });
+        await callText(internetAtHome, "music_playlists_list", {
+          paginationOpts: { numItems: 1, cursor: null },
+        });
+
+        // An admin key from the internet lists no restore and no import, and cannot call them;
+        // at home it has both.
+        const homeOnly = [
+          "media_backups_restore",
+          "media_imports_connect",
+          "media_imports_preview",
+          "media_imports_start",
+        ];
+
+        const adminAway = await mcpClient(guestUrl, admin.key);
+        const adminHome = await mcpClient(mediaUrl, admin.key);
+        const listedAway = (await adminAway.listTools()).tools.map((tool) => tool.name);
+        const listedHome = (await adminHome.listTools()).tools.map((tool) => tool.name);
+
+        expect(listedHome).toEqual(expect.arrayContaining(homeOnly));
+        expect(listedAway.filter((tool) => homeOnly.includes(tool))).toEqual([]);
+        expect(listedAway).toContain("media_diagnostics_logs");
+
+        await expect(
+          adminAway.callTool({ name: "media_backups_restore", arguments: { backupId: "none" } }),
+        ).rejects.toMatchObject({ code: -32602 });
+
+        // Turning the setting off ends every key's switch; on again, the key stays off until its
+        // owner switches it again.
+        await run(owner.core.server.agents.configure({ internet: false }));
+        await run(owner.core.server.agents.configure({ internet: true }));
+        expect((await keyRow(admin.keyId))?.internet).toBe(false);
+        await expect(adminAway.listTools()).rejects.toMatchObject({ code: 401 });
+        await switchOn(admin.keyId);
+
+        const adminAgain = await mcpClient(guestUrl, admin.key);
+
+        expect((await adminAgain.listTools()).tools.length).toBe(listedAway.length);
+
+        await Promise.all(
+          [agent, atHome, internetAtHome, adminAway, adminHome, adminAgain].map((client) =>
+            client.close(),
+          ),
+        );
+      } finally {
+        await run(owner.core.server.agents.configure({ internet: false }));
+        await Promise.all(
+          [internet, plain, admin].map(({ keyId }) =>
+            run(owner.core.auth.apiKeys.revoke({ keyId })),
+          ),
+        );
+      }
+
+      await doorAnswers(404);
+      expect(await answerOf(await raw(`${guestUrl}/mcp`, undefined))).toEqual(shut);
+    },
+  );
 
   it("records how it was installed, and that its settings turn the update check off", async () => {
     const updates = await eventually(

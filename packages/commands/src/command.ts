@@ -60,6 +60,15 @@ export interface Command {
    * link, or a role would let a leaked key outlive its own revocation (ADR 0004).
    */
   readonly refusesKeys?: true;
+  /**
+   * Where an agent may run it as a tool (`ToolReach` in `@lar-media/contracts/command-access`);
+   * anywhere when left out. Anything that opens the server to the internet, such as the agents
+   * setting or a key's internet switch, must be `never`: otherwise an agent holding only tools, a
+   * prompt-injected one included, could open the server and hand out a key that works from the
+   * internet, so only a person does that, with `lar` or the account client. `household` for one a
+   * key used at the guest address must not reach.
+   */
+  readonly tool?: "household" | "never";
   /** One line for the skill reference, CLI help, and the command menu. */
   readonly summary: string;
   /** The arguments, written as Convex `args`. */

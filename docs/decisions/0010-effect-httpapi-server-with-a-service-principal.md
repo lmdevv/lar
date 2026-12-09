@@ -120,7 +120,9 @@ old movies adapters in `apps/media/src/convex/`. The server reads one Convex URL
   3. `core/maintenance:endAllSessions` with the same `before`. It ends every session opened before
      the import, 100 per
      call, and later calls delete their refresh tokens. API keys and device grants stay, so the
-     server signs in again with its key, and an iOS app exchanges its device's grant again.
+     server signs in again with its key, and an iOS app exchanges its device's grant again. The
+     first call also turns agents from the internet off, which ends every key's internet switch
+     (ADR 0030), whatever the archive held; a failure there fails the restore.
   4. The server lists the archives on disk again, since the snapshot's backup list is older.
 - **A restored archive holds only the service keys issued before it was taken.** After restoring
   an archive older than the server's key, or one from another install, the core refuses the key,

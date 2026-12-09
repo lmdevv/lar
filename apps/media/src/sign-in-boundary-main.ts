@@ -12,6 +12,7 @@ import { Config, Effect, Layer } from "effect";
 
 import * as HttpServer from "./http/http-server.ts";
 import * as Outbound from "./http/outbound.ts";
+import { signInBudgetLayer } from "./http/rate-limit.ts";
 import * as SignInBoundary from "./http/sign-in-boundary.ts";
 import * as SignInPasses from "./http/sign-in-passes.ts";
 
@@ -26,7 +27,7 @@ const boundary = Layer.unwrap(
       // The development stack has one address, the household's.
       Layer.mergeAll(SignInBoundary.layer({ coreUrl, atGuestDoor: () => false }), HttpServer.cors),
     ).pipe(
-      Layer.provide(SignInPasses.layer(ticketKeys)),
+      Layer.provide(Layer.mergeAll(SignInPasses.layer(ticketKeys), signInBudgetLayer)),
       Layer.provide(NodeHttpServer.layer(createServer, { port, host })),
     );
   }),

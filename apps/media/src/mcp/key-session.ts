@@ -1,10 +1,11 @@
 /**
- * One API key's session on the core, as `/mcp` holds it for the key's entry: redeemed once, sent
- * straight to the core with a pass for the address that presented the key, its token renewed by
- * the SDK as it runs out, asked about on every request, and ended on the core when the entry
- * closes.
+ * One API key's session on the core, as `/mcp` holds it for the key's entry at one door: redeemed
+ * once, sent straight to the core with a pass for the address that presented the key and the door
+ * it came in at, its token renewed by the SDK as it runs out, asked about on every request, and
+ * ended on the core when the entry closes.
  */
 import { isKeySession } from "@lar-media/contracts/command-access";
+import type { PassDoor } from "@lar-media/contracts/sign-in";
 import type { CallError } from "@lar-media/sdk/effect";
 import { Platform, TokenStorage } from "@lar-media/sdk/effect";
 import type { Session } from "@lar-media/tools/command";
@@ -44,13 +45,16 @@ export class CoreUnavailable extends Schema.TaggedError<
 
 /** One key's session: who it is for the tools, how they run as it, and whether it still holds. */
 export interface KeySession {
+  /** The person the key belongs to. */
+  readonly userId: string;
   /** The session's scopes, signed in by a key. */
   readonly caller: Caller;
   /** The session the key's tools run as. */
   readonly session: Session;
   /**
-   * Whether the core still holds this session with the scopes the tools were listed for. False
-   * once the key or its session ended; the entry is then dropped, never served again.
+   * Whether the core still holds this session with the scopes the tools were listed for, and, for
+   * a session redeemed at the guest door, whether the key may still be used from the internet. False
+   * once any of that changed; the entry is then dropped, never served again.
    */
   readonly holds: Effect.Effect<boolean, CoreUnavailable>;
 }
@@ -90,14 +94,16 @@ const sameScopes = (held: ReadonlyArray<string>, listed: ReadonlyArray<string>):
   held.length === listed.length && Arr.every(held, (scope) => listed.includes(scope));
 
 /**
- * Redeems `key` into a core session, as the client at `address` would through the sign-in boundary,
- * and ends that session on the core when the scope closes. Fails with `KeyRefused` for every key
- * the core refuses, alike, and with `CoreUnavailable` when the core does not say.
+ * Redeems `key` into a core session, as the client at `address` would through the sign-in boundary
+ * at `door`, and ends that session on the core when the scope closes. The core refuses a key at the
+ * guest door unless it may be used from the internet now. Fails with `KeyRefused` for every key the
+ * core refuses, alike, and with `CoreUnavailable` when the core does not say.
  */
 export const redeem = (
   options: Options,
   key: Redacted.Redacted,
   address: string,
+  door: PassDoor,
 ): Effect.Effect<KeySession, KeyRefused | CoreUnavailable, Scope.Scope> =>
   Effect.gen(function* () {
     const built = yield* Layer.build(
@@ -105,7 +111,9 @@ export const redeem = (
         url: options.coreUrl,
         connection: "http",
         storage: TokenStorage.layerMemory,
-        signIn: Platform.SignInRoute.Direct({ prepare: passedSignIn(options.passes, address) }),
+        signIn: Platform.SignInRoute.Direct({
+          prepare: passedSignIn(options.passes, address, door),
+        }),
       }),
     ).pipe(
       // Memory storage cannot fail, and the core's URL is the one the server started with.
@@ -128,15 +136,16 @@ export const redeem = (
       .current({})
       .pipe(Effect.mapError(sessionFailure));
 
-    if (!isKeySession(current.kind)) return yield* new KeyRefused();
+    /** Whether `now` is still this door's use of the session the tools were listed for. */
+    const usable = (now: typeof current): boolean =>
+      isKeySession(now.kind) &&
+      now.sessionId === current.sessionId &&
+      sameScopes(now.scopes, current.scopes) &&
+      (door === "household" || now.internet);
 
-    const ask = platform.core.auth.sessions
-      .current({})
-      .pipe(
-        Effect.map(
-          (now) => now.sessionId === current.sessionId && sameScopes(now.scopes, current.scopes),
-        ),
-      );
+    if (!usable(current)) return yield* new KeyRefused();
+
+    const ask = platform.core.auth.sessions.current({}).pipe(Effect.map(usable));
 
     // A refusal renews the session's token at once when it can (D51), so a refusal of a token
     // that ran out is followed by one more question with the renewed token; a session the core
@@ -156,7 +165,8 @@ export const redeem = (
     );
 
     return {
-      caller: { scopes: current.scopes, viaKey: true },
+      userId: current.userId,
+      caller: { scopes: current.scopes, viaKey: true, door },
       session: { platform, mediaUrl: options.mediaUrl },
       holds,
     };

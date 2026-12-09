@@ -192,15 +192,53 @@ check "the guest address signs only guests in" \
       "${LAR_GUEST_URL}/api/auth/sign-in")" == 403 ]]'
 check "a guest who leaves lands on the guest page" \
   '[[ "$(curl -s -o /dev/null -w "%{http_code} %{redirect_url}" "${LAR_GUEST_URL}/")" == "302 ${LAR_GUEST_URL}/guest" ]]'
+# Before the root dot was stripped, `localhost.` reached the household's door and its /api/logs.
+check "the guest host written with DNS's root dot reaches the guest door, never the household's" \
+  '[[ "$(guest_status -H "Host: localhost.:${port}" "${LAR_BASE_URL}/api/logs")" == 404 &&
+      "$(guest_status -H "Host: localhost.:${port}" "${LAR_BASE_URL}/admin")" == 404 ]] &&
+    curl -fsS -H "Host: localhost.:${port}" "${LAR_BASE_URL}/guest" | grep -qF "<title>Lar</title>"'
 check "a request through Tailscale Funnel reaches the guest door whatever host it names" \
   '[[ "$(guest_status -H "Tailscale-Funnel-Request: ?1" "${LAR_BASE_URL}/admin")" == 404 ]] &&
     curl -fsS -H "Tailscale-Funnel-Request: ?1" "${LAR_BASE_URL}/guest" | grep -qF "<title>Lar</title>"'
-# MCP over HTTP for agents with an API key (ADR 0030), on the household's address alone.
+# MCP over HTTP for agents with an API key (ADR 0030): on the household's address, and on the guest
+# address only once an admin lets agents in from the internet, which no install starts with.
 mcp_status() { curl -s -o /dev/null -w "%{http_code}" -X POST -H "content-type: application/json" -d "{}" "$@"; }
-check "/mcp asks for an API key on the household's address, and is not on the guest address or through Funnel" \
+# The status, body size, and content type of a POST, which a shut path answers as `404 0 `.
+answer_of() { curl -s --path-as-is -o /dev/null -w "%{http_code} %{size_download} %{content_type}" -X POST -d "{}" "$@"; }
+check "/mcp asks for an API key on the household's address, and is shut on the guest address and through Funnel" \
   '[[ "$(curl -s -o /dev/null -w "%{http_code} %header{www-authenticate}" -X POST -H "content-type: application/json" -d "{}" "${LAR_BASE_URL}/mcp")" == "401 Bearer" &&
-    "$(mcp_status "${LAR_GUEST_URL}/mcp")" == 404 &&
-    "$(mcp_status -H "Tailscale-Funnel-Request: ?1" "${LAR_BASE_URL}/mcp")" == 404 ]]'
+    "$(answer_of "${LAR_GUEST_URL}/mcp")" == "404 0 " &&
+    "$(answer_of -H "Tailscale-Funnel-Request: ?1" "${LAR_BASE_URL}/mcp")" == "404 0 " ]]'
+# A whole answer as sent, status line, headers but the date, and body, to compare byte for byte.
+raw_of() { curl -s -i --path-as-is -H "Expect:" "$@" | grep -av "^[Dd]ate: "; }
+unserved="$(raw_of -X POST -d "{}" "${LAR_GUEST_URL}/no-such-path")"
+check "a shut /mcp on the guest address answers a preflight, a chunked body, and an oversized one as an unserved path" \
+  '[[ "$(raw_of -X POST -d "{}" "${LAR_GUEST_URL}/mcp")" == "$unserved" &&
+    "$(raw_of -X OPTIONS -H "Origin: http://evil.test" -H "Access-Control-Request-Method: POST" \
+      -H "Access-Control-Request-Headers: authorization" "${LAR_GUEST_URL}/mcp")" == "$unserved" &&
+    "$(raw_of -X POST -H "Transfer-Encoding: chunked" -H "content-type: application/json" -d "{}" \
+      "${LAR_GUEST_URL}/mcp")" == "$unserved" &&
+    "$(raw_of -X POST -H "content-type: application/json" --data-binary @<(head -c 204800 /dev/zero) \
+      "${LAR_GUEST_URL}/mcp")" == "$unserved" &&
+    "$(raw_of -X GET "${LAR_GUEST_URL}/mcp")" == "$unserved" ]]'
+# The guest door serves /mcp at one spelling, as the request line writes it. Every other answers as
+# an unserved path, setting on or off, whatever key-shaped bearer it carries (ADR 0030).
+other_spellings=(/%6Dcp /m%63p /%2Fmcp /mcp%2F /mcp%3Fx /%256Dcp /MCP /mcp/ //mcp "/mcp;x")
+spelling_key="mk_$(printf 'spelt%.0s' 1 2).$(printf 'path%.0s' {1..8})"
+spellings_unserved() {
+  local spelling
+  for spelling in "${other_spellings[@]}"; do
+    [[ "$(raw_of -X POST -H "content-type: application/json" -H "Authorization: Bearer $spelling_key" \
+      -d "{}" "${LAR_GUEST_URL}${spelling}")" == "$unserved" ]] || return 1
+  done
+}
+check "a shut /mcp on the guest address answers every other spelling of the path as an unserved path" \
+  spellings_unserved
+# The household's address has no switch to pass: /mcp answers there at the spellings Caddy and the
+# media service both read as /mcp, with the same key check.
+check "the household's address serves /mcp written with percent-encoded letters, with the same key check" \
+  '[[ "$(curl -s --path-as-is -o /dev/null -w "%{http_code} %header{www-authenticate}" -X POST -d "{}" "${LAR_BASE_URL}/%6Dcp")" == "401 Bearer" &&
+    "$(curl -s --path-as-is -o /dev/null -w "%{http_code} %header{www-authenticate}" -X POST -d "{}" "${LAR_BASE_URL}/m%63p")" == "401 Bearer" ]]'
 check "an app on the guest address is told to reach the core there" \
   'curl -fsS "${LAR_GUEST_URL}/api/client-config" | grep -qF "\"convexUrl\":\"${LAR_GUEST_URL}/convex\""'
 
@@ -238,6 +276,7 @@ LAR_PACKAGED_STACK=1 \
   LAR_PACKAGED_OWNER="$owner_name" \
   LAR_PACKAGED_PASSWORD="$owner_password" \
   LAR_PACKAGED_RESTART="docker compose ${compose_args[*]} restart lar" \
+  LAR_PACKAGED_GUEST_URL="$LAR_GUEST_URL" \
   pnpm --dir "$root" exec vitest run --root "$root" apps/media/src/stack/packaged-stack.test.ts
 
 # The first value at a path, such as `0.id`, of the JSON on stdin.
@@ -294,6 +333,49 @@ check "the image's CLI signs in to the core" \
   'printf %s "$owner_password" | in_media lar auth login --username "$owner_name" >/dev/null'
 check "the image's CLI calls the core as the owner" \
   '[[ "$(in_media lar auth sessions current | json_at username)" == "$owner_name" ]]'
+
+# Agents from the internet, which the owner lets in: /mcp opens on the guest address at that one
+# path, and every client through Funnel spends one sign-in budget while Funnel's loopback address
+# is untrusted, whatever X-Forwarded-For each sends. Funnel sets that header to its client itself.
+guess_key="mk_$(printf 'made%.0s' 1 2).$(printf 'up%.0s' {1..12})"
+in_media lar admin agents configure --internet >/dev/null
+for _ in $(seq 1 60); do
+  [[ "$(mcp_status "${LAR_GUEST_URL}/mcp")" == 401 ]] && break
+  sleep 1
+done
+check "an admin opens /mcp on the guest address at that path alone" \
+  '[[ "$(curl -s -o /dev/null -w "%{http_code} %header{www-authenticate}" -X POST -d "{}" "${LAR_GUEST_URL}/mcp")" == "401 Bearer" &&
+    "$(answer_of "${LAR_GUEST_URL}/mcp/")" == "404 0 " && "$(answer_of "${LAR_GUEST_URL}//mcp")" == "404 0 " &&
+    "$(answer_of "${LAR_GUEST_URL}/MCP")" == "404 0 " && "$(answer_of "${LAR_GUEST_URL}/movies/mcp")" == "404 0 " &&
+    "$(answer_of "${LAR_GUEST_URL}/api/mcp")" == "404 0 " && "$(answer_of "${LAR_GUEST_URL}/x/../mcp")" == "404 0 " &&
+    "$(guest_status "${LAR_GUEST_URL}/admin")" == 404 && "$(guest_status "${LAR_GUEST_URL}/api/logs")" == 404 ]]'
+check "an open /mcp on the guest address takes POST and DELETE alone, and answers any other method as an unserved path" \
+  '[[ "$(raw_of "${LAR_GUEST_URL}/mcp")" == "$unserved" &&
+    "$(raw_of -X OPTIONS -H "Origin: http://evil.test" -H "Access-Control-Request-Method: POST" \
+      -H "Access-Control-Request-Headers: authorization" "${LAR_GUEST_URL}/mcp")" == "$unserved" &&
+    "$(raw_of -X PUT -d "{}" "${LAR_GUEST_URL}/mcp")" == "$unserved" &&
+    "$(curl -s -o /dev/null -w "%{http_code} %header{www-authenticate}" -X DELETE "${LAR_GUEST_URL}/mcp")" == "401 Bearer" ]]'
+check "an open /mcp on the guest address answers every other spelling of the path as an unserved path" \
+  spellings_unserved
+# Guesses at /mcp through Funnel from the container's loopback, one curl over one connection: each
+# of `$@` is a client address Funnel names in X-Forwarded-For, one guess each, `$count` for the first.
+funnel_guesses() {
+  local count="$1" args=() address i
+  shift
+  for address in "$@"; do
+    for i in $(seq 1 "$count"); do
+      args+=(-s -o /dev/null -w '%{http_code}\n' -X POST -H "Tailscale-Funnel-Request: ?1"
+        -H "X-Forwarded-For: ${address}" -H "authorization: Bearer ${guess_key}" -d "{}"
+        http://127.0.0.1:8080/mcp --next)
+    done
+    count=1
+  done
+  in_media curl "${args[@]:0:${#args[@]}-1}"
+}
+funnel="$(funnel_guesses 1 203.0.113.11 203.0.113.12 203.0.113.13 203.0.113.14 203.0.113.15 \
+  203.0.113.16 203.0.113.17 203.0.113.18 203.0.113.19 203.0.113.20 203.0.113.21 203.0.113.22)"
+check "Funnel's clients through an untrusted loopback spend one sign-in budget" \
+  'grep -qx 401 <<<"$funnel" && [[ "$(tail -n 1 <<<"$funnel")" == 429 ]]'
 ticket="$(cli_ticket "Big Buck Fixture")" ||
   { echo "check failed: the image's CLI starts a play on the core" >&2; exit 1; }
 play_url="$(negotiate "$ticket" 1080)" ||
@@ -396,6 +478,18 @@ done
 outer="$(through_outer_proxy)"
 check "a trusted outer proxy's clients each get their own limit" \
   'grep -qx 429 <<<"$outer" && [[ "$(tail -n 1 <<<"$outer")" == 200 ]]'
+for _ in $(seq 1 60); do
+  [[ "$(mcp_status "${LAR_GUEST_URL}/mcp")" == 401 ]] && break
+  sleep 1
+done
+funnel="$(funnel_guesses 11 203.0.113.50 203.0.113.51)"
+check "Funnel's clients through a trusted loopback each get their own sign-in budget" \
+  '[[ "$(sed -n 11p <<<"$funnel")" == 429 && "$(tail -n 1 <<<"$funnel")" == 401 ]]'
+funnel="$(funnel_guesses 1 2001:db8:1:2::1 2001:db8:1:2::2 2001:db8:1:2::3 2001:db8:1:2::4 \
+  2001:db8:1:2::5 2001:db8:1:2::6 2001:db8:1:2::7 2001:db8:1:2::8 2001:db8:1:2::9 2001:db8:1:2::a \
+  2001:db8:1:2::b 2001:db8:1:3::1)"
+check "Funnel's IPv6 clients spend one sign-in budget for each /64" \
+  '[[ "$(sed -n 11p <<<"$funnel")" == 429 && "$(tail -n 1 <<<"$funnel")" == 401 ]]'
 
 # A styled text track burned in through the service, as a player asks for one: its first segment
 # comes, and no font cache is written anywhere while it runs.

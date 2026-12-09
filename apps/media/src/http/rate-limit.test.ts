@@ -1,22 +1,28 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Option } from "effect";
 
-import { clientAddress, limitRequest, makeDoors, makeLimiter } from "./rate-limit.ts";
+import { clientAddress, limitRequest, makeLimiter, makeRefundedDoors } from "./rate-limit.ts";
 
 const budget = { burst: 3, perSecond: 2 };
 
 const proxy = Option.some("127.0.0.1");
 
-const artwork = (peer: Option.Option<string>, forwardedFor?: string) => ({
+const artwork = (
+  peer: Option.Option<string>,
+  forwardedFor?: string,
+  at: "household" | "guest" = "household",
+) => ({
   pathname: "/artwork/poster.jpg",
   peer,
   forwardedFor,
+  at,
 });
 
 const health = (peer: Option.Option<string>, forwardedFor?: string) => ({
   pathname: "/api/health",
   peer,
   forwardedFor,
+  at: "household" as const,
 });
 
 const refusedOf = (results: ReadonlyArray<Option.Option<number>>) =>
@@ -157,12 +163,80 @@ describe("rate limit", () => {
   });
 
   it("keeps one sign-in bucket per address, with the contract's budget", () => {
-    const take = makeDoors();
-    const burst = Array.from({ length: 11 }, () => take("signIn", "203.0.113.9", 0).admitted);
+    const { take } = makeRefundedDoors();
+
+    const burst = Array.from(
+      { length: 11 },
+      () => take("signIn", "household", "203.0.113.9", 0).admitted,
+    );
 
     assert.deepStrictEqual(burst, [...Array.from({ length: 10 }, () => true), false]);
-    assert.isTrue(take("signIn", "203.0.113.10", 0).admitted);
-    assert.isTrue(take("public", "203.0.113.9", 0).admitted);
-    assert.isTrue(take("signIn", "203.0.113.9", 5000).admitted);
+    assert.isTrue(take("signIn", "household", "203.0.113.10", 0).admitted);
+    assert.isTrue(take("public", "household", "203.0.113.9", 0).admitted);
+    assert.isTrue(take("signIn", "household", "203.0.113.9", 5000).admitted);
+  });
+
+  it("gives back a call that worked, so only failures spend the budget", () => {
+    const doors = makeRefundedDoors();
+
+    for (let call = 0; call < 20; call += 1) {
+      assert.isTrue(doors.take("signIn", "household", "203.0.113.9", 0).admitted);
+      doors.giveBack("signIn", "household", "203.0.113.9");
+    }
+
+    assert.isTrue(doors.take("signIn", "household", "203.0.113.9", 0).admitted);
+  });
+
+  it("keeps each install door's budgets apart, so the guest door never spends the household's", () => {
+    const { take } = makeRefundedDoors();
+
+    const atGuest = Array.from(
+      { length: 11 },
+      () => take("signIn", "guest", "203.0.113.9", 0).admitted,
+    );
+
+    assert.deepStrictEqual(atGuest, [...Array.from({ length: 10 }, () => true), false]);
+    assert.isTrue(take("signIn", "household", "203.0.113.9", 0).admitted);
+
+    const limiter = makeLimiter();
+
+    const guestArtwork = Array.from({ length: 601 }, () =>
+      limitRequest(limiter, artwork(proxy, "203.0.113.9", "guest"), 0),
+    );
+
+    assert.strictEqual(refusedOf(guestArtwork), 1);
+    assert.isTrue(Option.isNone(limitRequest(limiter, artwork(proxy, "203.0.113.9"), 0)));
+  });
+
+  it("counts every address of one IPv6 /64 against one budget, and another /64 apart", () => {
+    const { take } = makeRefundedDoors();
+
+    const burst = Array.from(
+      { length: 11 },
+      (_, host) => take("signIn", "household", `2001:db8:1:2::${host.toString(16)}`, 0).admitted,
+    );
+
+    assert.deepStrictEqual(burst, [...Array.from({ length: 10 }, () => true), false]);
+    assert.isFalse(take("signIn", "household", "2001:db8:1:2:ffff:ffff:ffff:ffff", 0).admitted);
+    assert.isTrue(take("signIn", "household", "2001:db8:1:3::1", 0).admitted);
+  });
+
+  it("limits an unauthenticated route per IPv6 /64, not per address", () => {
+    const take = makeLimiter();
+
+    const answers = Array.from({ length: 61 }, (_, host) =>
+      limitRequest(
+        take,
+        {
+          pathname: "/api/health",
+          peer: Option.some("127.0.0.1"),
+          forwardedFor: `2001:db8:5:6::${host.toString(16)}`,
+          at: "household",
+        },
+        0,
+      ),
+    );
+
+    assert.isTrue(Option.isSome(answers.at(-1) ?? Option.none()));
   });
 });

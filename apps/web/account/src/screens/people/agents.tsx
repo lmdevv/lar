@@ -1,4 +1,4 @@
-import { usePlatform } from "@lar-media/sdk/react";
+import { usePlatform, usePlatformQuery } from "@lar-media/sdk/react";
 import { Button } from "@lar-media/ui/components/button";
 import { THIS_RELEASE } from "@lar-media/ui/lib/server-release";
 import { HouseWifiIcon, LaptopIcon } from "lucide-react";
@@ -6,20 +6,32 @@ import type { LucideIcon } from "lucide-react";
 import { useState } from "react";
 
 import { useActions } from "@/components/admin/action";
-import { CopyField, ItemRow, Muted, OutLink, Section, formatTime } from "@/components/admin/parts";
+import {
+  CopyField,
+  ItemRow,
+  Muted,
+  Notice,
+  OutLink,
+  Section,
+  formatTime,
+} from "@/components/admin/parts";
 import { PageHeader } from "@/components/page-header";
 import { useMe } from "@/session/me";
 
 import { AGENT_NAMES, AGENT_ORDER, setupLines, skillUrl, waysOf, wayFor } from "./agent-setup";
 import type { Agent, SetupValues, Way } from "./agent-setup";
-import { CreateKeyForm, isKeyScope, scopeLabels } from "./credentials";
-import type { CreatedKey, KeyScope, NewKey } from "./credentials";
+import {
+  CreateKeyForm,
+  HOME_ONLY,
+  SWITCH_FAILED,
+  isKeyScope,
+  makeKey,
+  scopeLabels,
+} from "./credentials";
+import type { KeyScope, MadeKey, NewKey } from "./credentials";
 
-/** A key made on the page: what Create key asked for, and the key, whose secret shows only now. */
-export interface MadeKey {
-  readonly request: NewKey;
-  readonly created: CreatedKey;
-}
+/** The key list's first page, newest first, which holds a key this page just made. */
+const NEWEST_KEYS = { paginationOpts: { numItems: 50, cursor: null } };
 
 /** Each way an agent reaches Lar, as its button shows it. */
 const WAYS: Readonly<Record<Way, { readonly label: string; readonly icon: LucideIcon }>> = {
@@ -43,29 +55,44 @@ export function ConnectAgentScreen({
 }) {
   const platform = usePlatform();
   const me = useMe();
+  const agents = usePlatformQuery(platform.core.server.agents.status);
   const actions = useActions<"create">();
   const [agent, setAgent] = useState<Agent>("claude");
   const [way, setWay] = useState<Way>("computer");
   const [made, setMade] = useState<MadeKey | null>(null);
+
+  const keys = usePlatformQuery(
+    platform.core.auth.apiKeys.list,
+    ...(made === null ? (["skip"] as const) : [NEWEST_KEYS]),
+  );
+
+  const listed =
+    keys.status === "success" && made !== null
+      ? keys.data.page.find((key) => key.keyId === made.created.keyId)
+      : undefined;
 
   return (
     <ConnectAgentView
       agent={agent}
       way={way}
       values={{ mcpUrl, coreUrl }}
+      publicAddress={
+        agents.status === "success" && agents.data.internet ? agents.data.address : null
+      }
+      madeSwitch={listed === undefined ? null : listed.internet}
       grantable={me.scopes.filter(isKeyScope)}
       made={made}
       creating={actions.running === "create"}
       release={THIS_RELEASE}
       onAgent={setAgent}
       onWay={setWay}
-      onCreate={(request) => {
+      onCreate={(request, internet) => {
         void (async () => {
           const created = await actions.run("create", () =>
-            platform.core.auth.apiKeys.create(request),
+            makeKey(platform.core.auth.apiKeys, request, internet),
           );
 
-          if (created !== undefined) setMade({ request, created });
+          if (created !== undefined) setMade(created);
         })();
       }}
       onDone={() => setMade(null)}
@@ -81,6 +108,8 @@ export function ConnectAgentView({
   agent,
   way,
   values,
+  publicAddress,
+  madeSwitch,
   grantable,
   made,
   creating,
@@ -93,7 +122,17 @@ export function ConnectAgentView({
   readonly agent: Agent;
   /** The way last picked; Executor shows the network whatever it is. */
   readonly way: Way;
-  readonly values: Omit<SetupValues, "key">;
+  readonly values: Omit<SetupValues, "key" | "publicMcpUrl">;
+  /**
+   * The guest address while the admin lets agents in from the internet, else null: Create key then
+   * offers the switch, and a key switched on adds `/mcp` there to the setup.
+   */
+  readonly publicAddress: string | null;
+  /**
+   * Whether the key just made works from the internet now, by the live key list, which turns it off
+   * when its owner switches it off or the setting goes off; null until the list holds the key.
+   */
+  readonly madeSwitch: boolean | null;
   /** The scopes this session holds, the only ones a new key may hold. */
   readonly grantable: ReadonlyArray<KeyScope>;
   readonly made: MadeKey | null;
@@ -102,12 +141,21 @@ export function ConnectAgentView({
   readonly release: string;
   readonly onAgent: (agent: Agent) => void;
   readonly onWay: (way: Way) => void;
-  readonly onCreate: (key: NewKey) => void;
+  readonly onCreate: (key: NewKey, internet: boolean) => void;
   readonly onDone: () => void;
 }) {
   const shown = wayFor(agent, way);
   const ways = waysOf(agent);
-  const lines = setupLines(agent, shown, { ...values, key: made?.created.key ?? null });
+
+  const publicMcpUrl =
+    publicAddress !== null && made !== null && madeSwitch === true ? `${publicAddress}/mcp` : null;
+
+  // Said as the key list says it, unless the failed switch already says so.
+  const homeOnly =
+    publicAddress !== null && made !== null && madeSwitch === false && made.internet !== "failed";
+
+  const key = made?.created.key ?? null;
+  const lines = setupLines(agent, shown, { ...values, publicMcpUrl, key });
 
   return (
     <>
@@ -136,6 +184,7 @@ export function ConnectAgentView({
         <CreateKeyForm
           key={agent}
           grantable={grantable}
+          agentsFromInternet={publicAddress !== null}
           pending={creating}
           defaultName={AGENT_NAMES[agent].keyName}
           onCreate={onCreate}
@@ -156,7 +205,10 @@ export function ConnectAgentView({
               </Button>
             }
           />
-          <Muted>It shows only this once.</Muted>
+          <Muted>
+            {homeOnly ? `It shows only this once. ${HOME_ONLY}.` : "It shows only this once."}
+          </Muted>
+          {made.internet === "failed" ? <Notice>{SWITCH_FAILED}</Notice> : null}
         </Section>
       )}
       <Section title="Set up">

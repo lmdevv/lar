@@ -15,6 +15,7 @@ import {
 
 import * as MediaConfig from "../media-config.ts";
 import { doorOf } from "./doors.ts";
+import { signInBudgetLayer } from "./rate-limit.ts";
 import * as SignInBoundary from "./sign-in-boundary.ts";
 import * as SignInPasses from "./sign-in-passes.ts";
 
@@ -131,7 +132,7 @@ const boundaryLayerAt = (addresses: Addresses) =>
         disableLogger: true,
         disableListenLog: true,
       }).pipe(
-        Layer.provide(SignInPasses.layer(Redacted.make(RING))),
+        Layer.provide(Layer.mergeAll(SignInPasses.layer(Redacted.make(RING)), signInBudgetLayer)),
         Layer.provideMerge(NodeHttpServer.layer(createServer, { port: 0, host: "127.0.0.1" })),
       );
 
@@ -223,6 +224,7 @@ describe("the sign-in boundary", () => {
         );
 
         assert.deepInclude(checked, { ok: true });
+        assert.strictEqual(checked.ok && checked.value.door, "household");
       }),
     );
 
@@ -376,6 +378,15 @@ describe("the sign-in boundary", () => {
           assert.strictEqual(answered.status, 200);
           assert.strictEqual(core.received.length, before + 1);
           assert.strictEqual(core.received.at(-1)?.args.provider, "guest");
+
+          const { [PASS_PARAM]: pass, ...own } = core.received.at(-1)?.args.params ?? {};
+          const passKeys = yield* keys;
+
+          const checked = yield* Effect.promise(() =>
+            passKeys.verify(pass ?? null, "guest", own, Date.now()),
+          );
+
+          assert.strictEqual(checked.ok && checked.value.door, "guest");
         }),
     );
   });
@@ -395,7 +406,7 @@ describe("the sign-in boundary", () => {
             disableListenLog: true,
           },
         ).pipe(
-          Layer.provide(SignInPasses.layer(Redacted.make(RING))),
+          Layer.provide(Layer.mergeAll(SignInPasses.layer(Redacted.make(RING)), signInBudgetLayer)),
           Layer.provideMerge(NodeHttpServer.layer(createServer, { port: 0, host: "127.0.0.1" })),
         ),
       ),

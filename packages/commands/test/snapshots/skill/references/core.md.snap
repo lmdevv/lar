@@ -22,5 +22,6 @@ Rename this server.
 - Does: edits
 - Scope: account
 - API keys: refused
+- Agent tool: never
 - Arguments: `{ name: string; note?: string }`
 - Result: `null`

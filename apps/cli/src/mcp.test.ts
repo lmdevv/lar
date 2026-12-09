@@ -46,6 +46,7 @@ const currentSession = (kind: "password" | "apiKey", scopes: ReadonlyArray<strin
       kind,
       scopes: [...scopes],
       device: null,
+      internet: false,
     },
   });
 
@@ -452,6 +453,7 @@ const Catalog = Schema.fromJsonString(
       kind: Schema.String,
       does: Schema.String,
       scope: Schema.String,
+      tool: Schema.Literals(["anywhere", "household", "never"]),
     }),
   ),
 );
@@ -465,11 +467,12 @@ const hinted = (does: string) => ({
 });
 
 describe("lar mcp beside lar commands", () => {
-  it("lists one tool per command and hints each by its label, for a session holding every scope", async () => {
-    const { tools, commands } = await withServers(async (fake, mediaUrl) => {
+  it("lists one tool per command but those never a tool, and hints each by its label, for a session holding every scope", async () => {
+    const { tools, commands, never } = await withServers(async (fake, mediaUrl) => {
       const env = await signedInHome(fake, mediaUrl);
       const listed = Schema.decodeSync(Catalog)((await runCli(["commands"], env)).stdout);
-      const callable = listed.filter((entry) => entry.kind !== "shortcut");
+      const commandsListed = listed.filter((entry) => entry.kind !== "shortcut");
+      const callable = commandsListed.filter((entry) => entry.tool !== "never");
 
       await Effect.runPromise(
         fake.reply(
@@ -490,10 +493,18 @@ describe("lar mcp beside lar commands", () => {
 
       await client.close();
 
-      return { tools: served, commands: callable };
+      return {
+        tools: served,
+        commands: callable,
+        never: commandsListed.filter((entry) => entry.tool === "never"),
+      };
     });
 
     expect(commands.length).toBeGreaterThan(200);
+    expect(never.map((command) => command.name).toSorted()).toEqual([
+      "core.auth.apiKeys.setInternet",
+      "core.server.agents.configure",
+    ]);
     expect(Object.fromEntries(tools.map((tool) => [tool.name, tool.annotations]))).toEqual(
       Object.fromEntries(
         commands.map((command) => [command.name.replaceAll(".", "_"), hinted(command.does)]),

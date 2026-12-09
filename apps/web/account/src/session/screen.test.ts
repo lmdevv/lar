@@ -35,6 +35,7 @@ const meAs = (scopes: Me["scopes"], kind: Me["kind"] = "password"): Me => ({
   kind,
   scopes,
   device: null,
+  internet: false,
 });
 
 const deviceId = Brand.nominal<SharedPicker["deviceId"]>()("device-1");

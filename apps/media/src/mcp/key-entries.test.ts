@@ -4,7 +4,7 @@ import { TestClock } from "effect/testing";
 
 import * as KeyEntries from "./key-entries.ts";
 
-const options: KeyEntries.Options = {
+const options = {
   capacity: 2,
   idle: Duration.minutes(60),
   closing: Duration.seconds(2),
@@ -94,6 +94,34 @@ describe("KeyEntries", () => {
 
       assert.deepStrictEqual(yield* Ref.get(closed), ["b"]);
       assert.strictEqual(yield* entries.size, 2);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("closes a group's least recently used entry past the group's capacity first", () =>
+    Effect.gen(function* () {
+      const entries = yield* KeyEntries.make<{ readonly name: string }, never>({
+        ...options,
+        capacity: 4,
+        group: { capacity: 2, of: (entry) => entry.name.slice(0, 1) },
+      });
+
+      const { closed, open } = yield* counted;
+
+      yield* request(entries, "a1", open("a1"));
+      yield* request(entries, "b1", open("b1"));
+      yield* request(entries, "a2", open("a2"));
+      yield* request(entries, "a3", open("a3"));
+
+      // Under the overall capacity, a third entry of group `a` closes that group's oldest.
+      assert.deepStrictEqual(yield* Ref.get(closed), ["a1"]);
+      assert.strictEqual(yield* entries.size, 3);
+
+      yield* request(entries, "c1", open("c1"));
+      yield* request(entries, "d1", open("d1"));
+
+      // Past the overall capacity, the least recently used of all goes, whatever its group.
+      assert.deepStrictEqual(yield* Ref.get(closed), ["a1", "b1"]);
+      assert.strictEqual(yield* entries.size, 4);
     }).pipe(Effect.scoped),
   );
 

@@ -27,6 +27,7 @@ const aiko: Me = {
   kind: "grant",
   scopes: ["account", "music:read", "music:play", "music:edit"],
   device: null,
+  internet: false,
 };
 
 const signedIn: PhaseInputs = {

@@ -153,3 +153,23 @@ export const canonicalAddress = (address: string): string => {
 
   return compressed(hextets);
 };
+
+/** The leading 16-bit groups of an IPv6 address that name its /64 network. */
+const NETWORK_HEXTETS = 4;
+
+/**
+ * The client a per-address budget counts: its canonical address (`canonicalAddress`), or for IPv6
+ * the /64 network it is in, written as `<network>::/64`. One IPv6 host is handed a whole /64 and
+ * picks any address in it, so counting each address alone would give it billions of budgets.
+ * Text that is no IP address is its canonical form.
+ */
+export const budgetAddress = (address: string): string => {
+  const canonical = canonicalAddress(address);
+
+  if (!canonical.includes(":")) return canonical;
+  const hextets = ipv6Hextets(canonical);
+
+  if (hextets === null) return canonical;
+
+  return `${compressed([...hextets.slice(0, NETWORK_HEXTETS), 0, 0, 0, 0])}/64`;
+};

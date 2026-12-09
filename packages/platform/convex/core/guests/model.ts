@@ -95,8 +95,10 @@ export const linkDocument = v.object({
 export type LinkDoc = Doc<"shareLinks">;
 
 /**
- * The admin-wide switch and the guest address, at most one row. No row reads as off. Turning guest
- * links off bumps `epoch`, so turning them on again revives no link.
+ * What the guest address serves, at most one row: the admin-wide switch for guest links, the
+ * address itself, and the admin's setting for agents from the internet. No row reads as all off.
+ * Turning guest links off bumps `epoch`, so turning them on again revives no link, and turning
+ * agents off bumps `agentsEpoch`, so turning them on again revives no key's switch.
  */
 export const guestAccessDocument = v.object({
   enabled: v.boolean(),
@@ -106,20 +108,79 @@ export const guestAccessDocument = v.object({
    * every start writes here (`access.ts`); null when the install has none.
    */
   address: v.union(v.string(), v.null()),
+  /**
+   * The admin's setting for agents from the internet: `true` while the guest address serves
+   * `/mcp` to API keys whose own switch is on (ADR 0030), absent while it does not.
+   */
+  agents: v.optional(v.literal(true)),
+  /** Moves on each time the agents setting goes off; absent reads as 0. */
+  agentsEpoch: v.optional(v.number()),
 });
 
-/** The switch and the guest address as they stand. */
+/** The switches and the guest address as they stand. */
 export interface GuestAccess {
   readonly enabled: boolean;
   readonly epoch: number;
   readonly address: string | null;
+  /** Whether the admin lets agents reach `/mcp` from the internet. */
+  readonly agents: boolean;
+  /** The agents setting's epoch: a key's switch holds only within the epoch it was set in. */
+  readonly agentsEpoch: number;
 }
 
-const OFF: GuestAccess = { enabled: false, epoch: 0, address: null };
+const OFF: GuestAccess = { enabled: false, epoch: 0, address: null, agents: false, agentsEpoch: 0 };
 
-/** The switch row, or off when there is none. */
+/** The switches and the address a switch row holds, or all off for none. */
+const accessOf = (row: Doc<"guestAccess"> | null): GuestAccess =>
+  row === null
+    ? OFF
+    : {
+        enabled: row.enabled,
+        epoch: row.epoch,
+        address: row.address,
+        agents: row.agents === true,
+        agentsEpoch: row.agentsEpoch ?? 0,
+      };
+
+/** The switch row, or all off when there is none. */
 export const guestAccessOf = async (db: DatabaseReader): Promise<GuestAccess> =>
-  (await db.query("guestAccess").first()) ?? OFF;
+  accessOf(await db.query("guestAccess").first());
+
+/**
+ * Whether the guest address serves `/mcp` now: the admin's setting is on and the install has a
+ * guest address. A key also needs its own switch (`switchHolds`).
+ */
+export const agentsFromInternet = (access: GuestAccess): boolean =>
+  access.agents && access.address !== null;
+
+/**
+ * Whether `key`'s internet switch is on: its owner switched it on while the agents setting was on,
+ * and the setting has not gone off since. Turning the setting off ends every switch set before.
+ */
+export const switchHolds = (
+  access: GuestAccess,
+  key: Pick<Doc<"apiKeys">, "internetEpoch">,
+): boolean => access.agents && key.internetEpoch === access.agentsEpoch;
+
+/**
+ * Whether `key` may sign in and be used at the guest door now: its switch holds (`switchHolds`)
+ * and the guest address serves `/mcp` (`agentsFromInternet`).
+ */
+export const usableFromInternet = async (
+  db: DatabaseReader,
+  key: Pick<Doc<"apiKeys">, "internetEpoch">,
+): Promise<boolean> => {
+  const access = await guestAccessOf(db);
+
+  return agentsFromInternet(access) && switchHolds(access, key);
+};
+
+/**
+ * `access` with agents from the internet off. The epoch moves on when they were on, which ends
+ * every key's switch, so turning them on again starts with none.
+ */
+export const agentsSwitchedOff = (access: GuestAccess): GuestAccess =>
+  access.agents ? { ...access, agents: false, agentsEpoch: access.agentsEpoch + 1 } : access;
 
 /**
  * `access` with guest links off. The epoch moves on when they were on, which ends every link made
@@ -134,21 +195,29 @@ export const changeGuestAccess = async (
   change: (access: GuestAccess) => GuestAccess,
 ): Promise<void> => {
   const row = await db.query("guestAccess").first();
-  const current = row ?? OFF;
+  const current = accessOf(row);
   const next = change(current);
 
   if (
     next.enabled === current.enabled &&
     next.epoch === current.epoch &&
-    next.address === current.address
+    next.address === current.address &&
+    next.agents === current.agents &&
+    next.agentsEpoch === current.agentsEpoch
   ) {
     return;
   }
 
-  const fields = { enabled: next.enabled, epoch: next.epoch, address: next.address };
+  const fields = {
+    enabled: next.enabled,
+    epoch: next.epoch,
+    address: next.address,
+    agentsEpoch: next.agentsEpoch,
+  };
 
-  if (row === null) await db.insert("guestAccess", fields);
-  else await db.patch(row._id, fields);
+  if (row === null)
+    await db.insert("guestAccess", next.agents ? { ...fields, agents: true } : fields);
+  else await db.patch(row._id, { ...fields, agents: next.agents ? true : undefined });
 };
 
 /** Whether guest links are on and `link` was made since they last were. */

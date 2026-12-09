@@ -12,6 +12,7 @@ Restore the database from a backup; every session signs in again.
 - Kind: action
 - Does: deletes
 - Scope: admin
+- Agent tool: only at the household's address
 - Arguments: `{ backupId: string; note?: string }`
 - Result: `{ ok: true; restoredAt: number | null; levels: Array<"full" | "partial">; details: Record<string, Json> }`
 

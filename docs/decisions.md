@@ -683,7 +683,7 @@ Old movies' Convex project, its SDK client, and its command registry were delete
   success, pruned past `BACKUP_RETENTION_DAYS` only after a new backup succeeds). `POST
   /api/backups/restore` (admin) runs `convex import --replace-all`, then
   `core/maintenance:settleRestoredJobs` and `core/maintenance:endAllSessions` (a snapshot carries
-  working sessions). Deployment environment variables are not part of an export. The procedure,
+  working sessions; the second also turns agents from the internet off). Deployment environment variables are not part of an export. The procedure,
   including recovery without the media service, is in `docs/operations.md`.
 - Both installs back up before deploying a new version's functions.
 

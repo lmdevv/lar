@@ -100,7 +100,8 @@
 # page, the movies or music client's guest page and files, the sign-in boundary (which signs only
 # guests in here), the playback and diagnostics routes a guest's player calls, the byte routes,
 # which take tickets, and the core's sync WebSocket with the HTTP calls a session refreshes and
-# signs out with. Convex's admin, dashboard, and deploy routes answer 404 here.
+# signs out with; and /mcp, for agents from the internet, which answers only while an admin lets
+# them in. Convex's admin, dashboard, and deploy routes answer 404 here.
 (guest-door) {
 	@guest-convex path /convex/api/*/sync /convex/api/query /convex/api/mutation /convex/api/action
 	handle @guest-convex {
@@ -134,6 +135,25 @@
 	@guest-account path /guest /assets/* /theme.js /favicon.ico /favicon.svg
 	handle @guest-account {
 		import web-client {$LAR_ACCOUNT_DIR:/app/account} ""
+	}
+
+	# MCP over HTTP for agents from the internet (ADR 0030), at the one spelling `/mcp` as the request
+	# line writes it, before any decoding (a query may follow), and only POST and DELETE, the methods
+	# it serves. Any other spelling (`/%6Dcp`, `/MCP`, `/mcp/`) or method answers as an unserved path.
+	# The media service answers 404 here, before reading a body, while an admin has not let agents
+	# in from the internet, and serves only API keys switched to it otherwise. Caddy answers each 404
+	# as it answers any path the guest door does not serve, so a shut /mcp looks like every other.
+	@guest-mcp expression `({http.request.uri} == "/mcp" || {http.request.uri}.startsWith("/mcp?")) && method("POST", "DELETE")`
+	handle @guest-mcp {
+		reverse_proxy {$LAR_SERVICE:127.0.0.1:4300} {
+			header_up Host {$LAR_GUEST_HOST}
+			header_up X-Forwarded-For {client_ip}
+			flush_interval -1
+			@not-found status 404
+			handle_response @not-found {
+				respond 404
+			}
+		}
 	}
 
 	# A guest who leaves a player, or whose link ends, lands on `/`.
@@ -170,7 +190,7 @@
 		import media-service
 	}
 
-	# MCP over HTTP for agents with an API key (ADR 0030). The guest door has no /mcp.
+	# MCP over HTTP for agents with an API key (ADR 0030).
 	handle /mcp {
 		import media-service
 	}
@@ -204,13 +224,14 @@
 	# serves guest links and nothing else. So is every request Tailscale Funnel brings, whatever
 	# host it names: Funnel picks its site by TLS name and passes the Host header on as the client
 	# wrote it, but it sets Tailscale-Funnel-Request on each of its requests and drops a client's
-	# own. With no guest address there is no guest door, and Funnel's requests answer 404.
+	# own. With no guest address there is no guest door, and Funnel's requests answer 404. The host
+	# matches with and without DNS's root dot, `guest.example.`, which names the same host.
 	@guest-door-shut expression `"{$LAR_GUEST_HOST}" == "" && header({"Tailscale-Funnel-Request": "*"})`
 	handle @guest-door-shut {
 		respond 404
 	}
 
-	@guest-door expression `("{$LAR_GUEST_HOST}" != "" && host("{$LAR_GUEST_HOST}")) || header({"Tailscale-Funnel-Request": "*"})`
+	@guest-door expression `("{$LAR_GUEST_HOST}" != "" && host("{$LAR_GUEST_HOST}", "{$LAR_GUEST_HOST}.")) || header({"Tailscale-Funnel-Request": "*"})`
 	handle @guest-door {
 		import guest-door
 	}

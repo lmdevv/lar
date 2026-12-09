@@ -35,6 +35,24 @@ describe("which door a request came in at", () => {
     assert.strictEqual(doorOf(undefined, addresses).kind, "household");
   });
 
+  it("is the guest door for the guest host written with DNS's root dot, and only one", () => {
+    for (const host of ["guests.example.net.", "guests.example.net.:443", "GUESTS.example.net."]) {
+      assert.deepStrictEqual(doorOf(host, addresses), { kind: "guest", baseUrl: GUEST_URL }, host);
+    }
+
+    for (const host of ["guests.example.net..", "media.lan."]) {
+      assert.strictEqual(doorOf(host, addresses).kind, "household", host);
+    }
+
+    assert.strictEqual(
+      doorOf("guests.example.net.", {
+        mediaBaseUrl: "https://guests.example.net.:8443",
+        guestUrl: Option.some(guestUrl),
+      }).kind,
+      "household",
+    );
+  });
+
   it("is the household's for every request when the install has no guest address", () => {
     assert.deepStrictEqual(
       doorOf("guests.example.net", { ...addresses, guestUrl: Option.none() }),

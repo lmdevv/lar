@@ -2,12 +2,15 @@
 set -e
 install -d -m 700 -o caddy -g caddy /run/caddy
 export HOME=/run/caddy XDG_CONFIG_HOME=/run/caddy/config XDG_DATA_HOME=/run/caddy/data
-# The guest address's host, where the Caddyfile serves guest links and nothing else (ADR 0007).
-# A guest address on the household's own host is no door of its own: that host stays the
-# household's, as the media service decides (apps/media/src/http/doors.ts).
+# The guest address's host, where the Caddyfile serves guest links and nothing else (ADR 0007),
+# written as the media service reads a host (doorHostOf in packages/contracts): lowercase, without
+# DNS's root dot. A guest address on the household's own host is no door of its own, and the media
+# service refuses to start with one, so Caddy gets no guest host for it.
 if [ -n "${LAR_GUEST_URL:-}" ]; then
   LAR_GUEST_HOST="$(node -e '
-    const [guest, household] = process.argv.slice(1).map((url) => new URL(url).hostname);
+    const [guest, household] = process.argv
+      .slice(1)
+      .map((url) => new URL(url).hostname.toLowerCase().replace(/\.$/u, ""));
     if (guest !== household) process.stdout.write(guest);
   ' "$LAR_GUEST_URL" "$LAR_BASE_URL")"
   export LAR_GUEST_HOST

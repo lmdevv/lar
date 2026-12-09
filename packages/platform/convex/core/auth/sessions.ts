@@ -3,6 +3,7 @@ import type { Doc, Id } from "../../_generated/dataModel";
 import type { DatabaseReader } from "../../_generated/server";
 import { fail } from "../lib/errors";
 import { PAGE_ROWS_MAX, paginateAtMost } from "../lib/paginate";
+import { usableFromInternet } from "../guests/model";
 import { LIST_CALL_READS } from "../permissions/grants";
 import { can, heldScopes } from "../permissions/policy";
 import { boundDevice, endSession, endUserSessions, liveWithDevice } from "../sessions";
@@ -69,6 +70,11 @@ const nameOf = async (
 };
 
 export const { current, list, end, endAll, revoke } = register({
+  /**
+   * Who the caller is. `/mcp` asks it on every request a key's session makes, so `internet` is
+   * where switching a key off the internet, or the admin's setting off, ends its use at the guest
+   * door.
+   */
   current: async (ctx, _args, caller) => {
     const [session, user] = await Promise.all([
       ctx.db.get(caller.sessionId),
@@ -76,6 +82,7 @@ export const { current, list, end, endAll, revoke } = register({
     ]);
 
     const bound = session !== null && "device" in session ? session.device : undefined;
+    const key = session?.kind === "apiKey" ? await ctx.db.get(session.keyId) : null;
 
     return {
       userId: caller.userId,
@@ -87,6 +94,7 @@ export const { current, list, end, endAll, revoke } = register({
       scopes: caller.scopes,
       // Where the session took a device, and its number there: a later one ends it.
       device: bound === undefined ? null : { deviceId: bound.id, joinSequence: bound.joined },
+      internet: key !== null && (await usableFromInternet(ctx.db, key)),
     };
   },
   /**

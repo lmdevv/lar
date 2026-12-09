@@ -13,6 +13,7 @@ export const coreCommands = {
     does: "reads",
     scope: "public",
     refusesKeys: false,
+    tool: "anywhere",
     summary: "Show this server's name and version",
     args: Schema.Struct({}),
     result: Schema.Struct({ name: Schema.String, version: Schema.String }),
@@ -24,6 +25,7 @@ export const coreCommands = {
     does: "edits",
     scope: "account",
     refusesKeys: true,
+    tool: "never",
     summary: "Rename this server",
     args: Schema.Struct({ name: Schema.String, note: Schema.optionalKey(Schema.String) }),
     result: Schema.Null,
@@ -35,6 +37,7 @@ export const coreCommands = {
     does: "adds",
     scope: "music:edit",
     refusesKeys: false,
+    tool: "anywhere",
     summary: "Load a playlist from a file or another service",
     args: Schema.Struct({
       source: Schema.Union([Schema.Literal("spotify"), Schema.Literal("file")]),

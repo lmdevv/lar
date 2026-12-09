@@ -4,7 +4,8 @@
  * and `/mcp` on the media service, build their tools from this table (`mcp.ts`).
  */
 import type { Does } from "@lar-media/contracts/command";
-import { holdsScope } from "@lar-media/contracts/command-access";
+import { holdsScope, reachesTool } from "@lar-media/contracts/command-access";
+import type { ToolDoor, ToolReach } from "@lar-media/contracts/command-access";
 import { Effect, Predicate, Schema, SchemaIssue } from "effect";
 
 import type { Call, Command, Session } from "./command";
@@ -13,12 +14,15 @@ import { commands } from "./commands";
 import { reportOf } from "./error-report";
 
 /**
- * Who a tool list is for: the credential scopes the caller's session holds now, and whether an
- * API key signed it in. The core checks both again on every call.
+ * Who a tool list is for: the credential scopes the caller's session holds now, whether an API
+ * key signed it in, and the door it came in at. The core checks the first two again on every
+ * call; the door decides which tools exist for it at all.
  */
 export interface Caller {
   readonly scopes: ReadonlyArray<string>;
   readonly viaKey: boolean;
+  /** `guest` for a key used at the guest address (`/mcp` from the internet); else `household`. */
+  readonly door: ToolDoor;
 }
 
 /**
@@ -59,6 +63,8 @@ export interface Tool {
   readonly does: Does;
   readonly scope: string;
   readonly refusesKeys: boolean;
+  /** Where an agent may run it: `anywhere`, `household`, or `never`, which no list offers. */
+  readonly tool: ToolReach;
   readonly summary: string;
   /** JSON Schema (draft 2020-12) of the arguments, the one `lar commands` prints for the command. */
   readonly inputSchema: Schema.Json;
@@ -99,6 +105,7 @@ const toolOf = (command: Command): Tool => ({
   does: command.does,
   scope: command.scope,
   refusesKeys: command.refusesKeys,
+  tool: command.tool,
   summary: command.summary,
   inputSchema: argsJsonSchema(command.args),
   run: (runner, args) =>
@@ -118,11 +125,14 @@ const toolOf = (command: Command): Tool => ({
 export const toolTable = (): ReadonlyArray<Tool> => commands.map(toolOf);
 
 /**
- * Whether `caller` may run `command`, by the core's rule (`holdsScope`): it holds the command's
- * scope, and an API key did not sign it in when the command refuses keys.
+ * Whether `caller` may run `command`: it is a tool at the caller's door (`reachesTool`), and by
+ * the core's rule (`holdsScope`) the caller holds its scope, and an API key did not sign it in
+ * when the command refuses keys.
  */
 const mayRun = (caller: Caller, command: Command): boolean =>
-  holdsScope(caller.scopes, command.scope) && !(command.refusesKeys && caller.viaKey);
+  reachesTool(command.tool, caller.door) &&
+  holdsScope(caller.scopes, command.scope) &&
+  !(command.refusesKeys && caller.viaKey);
 
 /** The tools `caller` may run, in the one list's order; the rest are not listed at all. */
 export const toolsFor = (caller: Caller): ReadonlyArray<Tool> =>

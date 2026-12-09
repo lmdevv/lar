@@ -21,8 +21,13 @@ describe("the tool table", () => {
   });
 
   it("lists a caller only the commands its scopes reach, by the core's rule", () => {
-    const signedIn = toolsFor({ scopes: [], viaKey: false });
-    const musician = toolsFor({ scopes: ["music:read", "music:edit"], viaKey: false });
+    const signedIn = toolsFor({ scopes: [], viaKey: false, door: "household" });
+
+    const musician = toolsFor({
+      scopes: ["music:read", "music:edit"],
+      viaKey: false,
+      door: "household",
+    });
 
     expect(scopesOf(signedIn)).toEqual(new Set(["public", "signed-in"]));
     expect(scopesOf(musician)).toEqual(
@@ -32,12 +37,50 @@ describe("the tool table", () => {
 
   it("leaves out a command that refuses API keys only for a caller a key signed in", () => {
     const scopes = ["account", "music:read", "music:edit"];
-    const byPassword = toolsFor({ scopes, viaKey: false }).map((tool) => tool.name);
-    const byKey = toolsFor({ scopes, viaKey: true });
+
+    const byPassword = toolsFor({ scopes, viaKey: false, door: "household" }).map(
+      (tool) => tool.name,
+    );
+
+    const byKey = toolsFor({ scopes, viaKey: true, door: "household" });
 
     expect(byPassword).toContain("music_playlists_share");
     expect(byKey.map((tool) => tool.name)).not.toContain("music_playlists_share");
     expect(byKey.some((tool) => tool.refusesKeys)).toBe(false);
+  });
+
+  it("never offers the commands that open the server to the internet, whoever signed in", () => {
+    const everything = toolsFor({
+      scopes: ["account", "admin", "music:read", "music:edit"],
+      viaKey: false,
+      door: "household",
+    }).map((tool) => tool.name);
+
+    expect(everything).toContain("core_auth_apiKeys_create");
+    expect(everything).not.toContain("core_server_agents_configure");
+    expect(everything).not.toContain("core_auth_apiKeys_setInternet");
+    expect(
+      toolTable()
+        .filter((tool) => tool.tool === "never")
+        .map((tool) => tool.name),
+    ).toEqual(["core_auth_apiKeys_setInternet", "core_server_agents_configure"]);
+  });
+
+  it("keeps a restore and the imports from a key used at the guest address", () => {
+    const admin = { scopes: ["admin"], viaKey: true } as const;
+    const household = toolsFor({ ...admin, door: "household" }).map((tool) => tool.name);
+    const guest = toolsFor({ ...admin, door: "guest" }).map((tool) => tool.name);
+
+    const homeOnly = [
+      "media_backups_restore",
+      "media_imports_connect",
+      "media_imports_preview",
+      "media_imports_start",
+    ];
+
+    expect(household).toEqual(expect.arrayContaining(homeOnly));
+    expect(guest.filter((name) => homeOnly.includes(name))).toEqual([]);
+    expect(household.filter((name) => !guest.includes(name))).toEqual(homeOnly);
   });
 
   it("takes a secret the CLI reads from the environment as an ordinary argument", () => {

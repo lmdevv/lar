@@ -3,11 +3,18 @@ import { join } from "node:path";
 import { toolsFor } from "@lar-media/tools/tools";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
-import { Effect, Exit, Schema, Scope } from "effect";
+import { Effect, Exit, Option, Schema, Scope } from "effect";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { makeWorkDir, removeDir } from "../testing/core-host.ts";
-import { core, issueServiceKey, personIn, startCoreServer } from "../testing/core-stack.ts";
+import {
+  core,
+  eventually,
+  issueServiceKey,
+  personIn,
+  runHost,
+  startCoreServer,
+} from "../testing/core-stack.ts";
 import type { CoreServer, Person } from "../testing/core-stack.ts";
 
 let scope: Scope.Closeable;
@@ -94,7 +101,9 @@ describe.skipIf(core === undefined)("/mcp on the core", () => {
     const clients = [first, ...(await Promise.all([2, 3].map(() => connect(server.baseUrl, key))))];
     const listed = (await first.listTools()).tools.map((tool) => tool.name);
 
-    expect(listed).toEqual(toolsFor({ scopes: SCOPES, viaKey: true }).map((tool) => tool.name));
+    expect(listed).toEqual(
+      toolsFor({ scopes: SCOPES, viaKey: true, door: "household" }).map((tool) => tool.name),
+    );
     expect(listed).toContain("media_diagnostics_logs");
     expect(listed.some((tool) => tool.startsWith("movies_"))).toBe(false);
 
@@ -159,5 +168,243 @@ describe.skipIf(core === undefined)("/mcp on the core", () => {
     await run(Scope.close(own, Exit.void));
 
     expect(await keySessions(name)).toBe(0);
+  }, 120_000);
+});
+
+/** The guest address the guest-door server is told, and the core stores: this host's loopback name. */
+const GUEST_URL = "http://localhost";
+
+/** The headers every raw MCP POST sends. */
+const MCP_HEADERS = {
+  "content-type": "application/json",
+  accept: "application/json, text/event-stream",
+};
+
+/** A raw MCP `initialize` POST, as a client opens a session. */
+const opening = (url: string, authorization: string | undefined) =>
+  fetch(`${url}/mcp`, {
+    method: "POST",
+    headers: authorization === undefined ? MCP_HEADERS : { ...MCP_HEADERS, authorization },
+    body: JSON.stringify({
+      jsonrpc: "2.0",
+      id: 1,
+      method: "initialize",
+      params: {
+        protocolVersion: "2025-11-25",
+        capabilities: {},
+        clientInfo: { name: "raw", version: "1.0.0" },
+      },
+    }),
+  });
+
+/** What a refusal answers, to compare one refusal with another. */
+const refusalOf = async (response: Response) => ({
+  status: response.status,
+  challenge: response.headers.get("www-authenticate"),
+  session: response.headers.get("mcp-session-id"),
+  body: await response.text(),
+});
+
+/** Sets the core's guest address as the image's init does. */
+const setAddress = (address: string | null) =>
+  runHost("core/guests/access:setAddress", { address }, Schema.Null);
+
+/** The HTTP status an MCP client's failed request carries. */
+const statusOf = Schema.decodeUnknownOption(Schema.Struct({ code: Schema.Finite }));
+
+describe.skipIf(core === undefined)("/mcp at the guest door on the core", () => {
+  let guestScope: Scope.Closeable;
+
+  let guestDir = "";
+
+  let owner: Person;
+
+  let household = "";
+
+  let guest = "";
+
+  let addressBefore: string | null = null;
+
+  const allowAgents = (internet: boolean) =>
+    run(owner.platform.core.server.agents.configure({ internet }));
+
+  /** Waits until the media service heard the setting, as the guest door's `/mcp` answers it. */
+  const doorShows = (internet: boolean) =>
+    eventually(`the guest door's /mcp ${internet ? "opens" : "shuts"}`, async () => {
+      const status = (await opening(guest, undefined)).status;
+
+      return (internet ? status === 401 : status === 404) ? Option.some(status) : Option.none();
+    });
+
+  const lastUsedOf = async (keyId: string) => {
+    const { page } = await run(
+      owner.platform.core.auth.apiKeys.list({ paginationOpts: { numItems: 200, cursor: null } }),
+    );
+
+    return page.find((key) => key.keyId === keyId)?.lastUsedAt;
+  };
+
+  const sessionsOf = async (name: string): Promise<number> => {
+    const { page } = await run(
+      owner.platform.core.auth.sessions.list({ paginationOpts: { numItems: 200, cursor: null } }),
+    );
+
+    return page.filter((session) => session.kind === "apiKey" && session.name === name).length;
+  };
+
+  const keyNamed = (name: string) =>
+    run(owner.platform.core.auth.apiKeys.create({ name, scopes: [...SCOPES] }));
+
+  const switchKey = (
+    keyId: Parameters<Person["platform"]["core"]["auth"]["apiKeys"]["setInternet"]>[0]["keyId"],
+    internet: boolean,
+  ) => run(owner.platform.core.auth.apiKeys.setInternet({ keyId, internet }));
+
+  const switchShows = async (keyId: string) => {
+    const { page } = await run(
+      owner.platform.core.auth.apiKeys.list({ paginationOpts: { numItems: 200, cursor: null } }),
+    );
+
+    return page.find((key) => key.keyId === keyId)?.internet;
+  };
+
+  beforeAll(async () => {
+    guestScope = await run(Scope.make());
+    guestDir = await makeWorkDir("media-mcp-guest-");
+    owner = await personIn(guestScope, "admin");
+    addressBefore = (await run(owner.platform.core.guests.status())).address;
+    await setAddress(GUEST_URL);
+
+    const started = await startCoreServer(guestScope, {
+      serviceKey: await issueServiceKey(),
+      libraryRoot: guestDir,
+      workDir: join(guestDir, "server"),
+      env: { LAR_GUEST_URL: GUEST_URL },
+    });
+
+    household = started.baseUrl;
+    guest = started.baseUrl.replace("127.0.0.1", "localhost");
+  }, 120_000);
+
+  afterAll(async () => {
+    await allowAgents(false);
+    await setAddress(addressBefore);
+    await run(Scope.close(guestScope, Exit.void));
+    await removeDir(guestDir);
+  }, 60_000);
+
+  it("answers 404 until an admin lets agents in, then serves a switched-on key: a read, an add, a delete", async () => {
+    const name = `internet-${crypto.randomUUID().slice(0, 8)}`;
+    const { key, keyId } = await keyNamed(name);
+
+    expect((await opening(guest, `Bearer ${key}`)).status).toBe(404);
+    expect(await sessionsOf(name)).toBe(0);
+
+    await allowAgents(true);
+    await doorShows(true);
+    await switchKey(keyId, true);
+
+    const client = await connect(guest, key);
+    const argument = `guest-${crypto.randomUUID()}`;
+    const created = await call(client, "music_playlists_create", { name: argument });
+
+    expect(created.isError, created.text).toBe(false);
+
+    const listed = await call(client, "music_playlists_list", {
+      paginationOpts: { numItems: 50, cursor: null },
+    });
+
+    expect(listed.text).toContain(argument);
+
+    const { playlistId } = Schema.decodeSync(Created)(created.text);
+
+    expect((await call(client, "music_playlists_remove", { playlistId })).isError).toBe(false);
+    expect(await sessionsOf(name)).toBe(1);
+    expect(await lastUsedOf(keyId)).not.toBeNull();
+
+    await client.close();
+    await run(owner.platform.core.auth.apiKeys.revoke({ keyId }));
+  }, 120_000);
+
+  it("refuses a key not switched to the internet as a made-up key: no session, no last use", async () => {
+    await allowAgents(true);
+    await doorShows(true);
+
+    const name = `plain-${crypto.randomUUID().slice(0, 8)}`;
+    const { key, keyId } = await keyNamed(name);
+
+    const madeUp = await refusalOf(
+      await opening(guest, `Bearer mk_${"x".repeat(8)}.${"y".repeat(24)}`),
+    );
+
+    expect(madeUp.status).toBe(401);
+    expect(await refusalOf(await opening(guest, `Bearer ${key}`))).toEqual(madeUp);
+    expect(await sessionsOf(name)).toBe(0);
+    expect(await lastUsedOf(keyId)).toBeNull();
+
+    // An entry the household's address opened serves the household alone.
+    const atHome = await connect(household, key);
+
+    expect(
+      (
+        await call(atHome, "music_playlists_list", {
+          paginationOpts: { numItems: 1, cursor: null },
+        })
+      ).isError,
+    ).toBe(false);
+    expect(await refusalOf(await opening(guest, `Bearer ${key}`))).toEqual(madeUp);
+    expect(await sessionsOf(name)).toBe(1);
+
+    await atHome.close();
+    await run(owner.platform.core.auth.apiKeys.revoke({ keyId }));
+  }, 120_000);
+
+  it("ends public use on the next request once the key or the setting is off, while the household's carries on", async () => {
+    await allowAgents(true);
+    await doorShows(true);
+
+    const name = `switched-${crypto.randomUUID().slice(0, 8)}`;
+    const { key, keyId } = await keyNamed(name);
+
+    await switchKey(keyId, true);
+    const atGuest = await connect(guest, key);
+    const atHome = await connect(household, key);
+    const listing = { paginationOpts: { numItems: 1, cursor: null } };
+
+    expect((await call(atGuest, "music_playlists_list", listing)).isError).toBe(false);
+    expect(await sessionsOf(name)).toBe(2);
+
+    await switchKey(keyId, false);
+
+    await expect(atGuest.listTools()).rejects.toMatchObject({ code: 401 });
+    expect((await call(atHome, "music_playlists_list", listing)).isError).toBe(false);
+    expect(await sessionsOf(name)).toBe(1);
+
+    await switchKey(keyId, true);
+    const again = await connect(guest, key);
+
+    expect((await call(again, "music_playlists_list", listing)).isError).toBe(false);
+
+    await allowAgents(false);
+
+    // The core refuses the next request whether or not the media service heard yet, and once it
+    // has, the door is shut.
+    const refused = await again.listTools().then(() => Option.none(), statusOf);
+
+    expect([401, 404]).toContain(Option.getOrUndefined(refused)?.code);
+    await doorShows(false);
+    expect((await call(atHome, "music_playlists_list", listing)).isError).toBe(false);
+
+    // Off ended the key's switch: on again, the key stays off until its owner switches it again.
+    await allowAgents(true);
+    await doorShows(true);
+    expect(await switchShows(keyId)).toBe(false);
+    expect((await opening(guest, `Bearer ${key}`)).status).toBe(401);
+    await switchKey(keyId, true);
+    expect((await opening(guest, `Bearer ${key}`)).status).toBe(200);
+    await allowAgents(false);
+
+    await Promise.all([atGuest.close(), atHome.close(), again.close()]);
+    await run(owner.platform.core.auth.apiKeys.revoke({ keyId }));
   }, 120_000);
 });

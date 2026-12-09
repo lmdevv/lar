@@ -9,6 +9,8 @@ import {
   eventually,
   issueServiceKey,
   personIn,
+  runHost,
+  signInAgain,
   startCoreServer,
 } from "../testing/core-stack.ts";
 import type { CoreServer, Person } from "../testing/core-stack.ts";
@@ -86,6 +88,45 @@ const restore = async (person: Person, backupId: string) => {
 
 const Failure = Schema.Struct({ code: Schema.String, message: Schema.String });
 
+/** The guest address the server is told, and the core stores: this host's loopback name. */
+const GUEST_URL = "http://localhost";
+
+/** The status a raw MCP `initialize` POST to `url`'s `/mcp` answers with `key`. */
+const mcpStatus = async (url: string, key: string): Promise<number> =>
+  (
+    await fetch(`${url}/mcp`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        accept: "application/json, text/event-stream",
+        authorization: `Bearer ${key}`,
+      },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 1,
+        method: "initialize",
+        params: {
+          protocolVersion: "2025-11-25",
+          capabilities: {},
+          clientInfo: { name: "raw", version: "1.0.0" },
+        },
+      }),
+    })
+  ).status;
+
+/** Sets the core's guest address as the image's init does. */
+const setAddress = (address: string | null) =>
+  runHost("core/guests/access:setAddress", { address }, Schema.Null);
+
+/** Whether `person`'s key `keyId` reads as switched to the internet in their own key list. */
+const switchShows = async (person: Person, keyId: string) => {
+  const { page } = await run(
+    person.platform.core.auth.apiKeys.list({ paginationOpts: { numItems: 200, cursor: null } }),
+  );
+
+  return page.find((key) => key.keyId === keyId)?.internet;
+};
+
 describe.skipIf(core === undefined)(
   "backups and restores of the core",
   { timeout: 180_000 },
@@ -109,6 +150,7 @@ describe.skipIf(core === undefined)(
           CONVEX_URL: core?.url ?? "",
           CONVEX_SELF_HOSTED_ADMIN_KEY: core?.adminKey ?? "",
           CONVEX_BACKEND_DIR: platformRoot,
+          LAR_GUEST_URL: GUEST_URL,
         },
       });
     }, 180_000);
@@ -197,6 +239,59 @@ describe.skipIf(core === undefined)(
       expect(next.trigger).toBe("manual");
       expect(server.logged().join("\n")).not.toContain(Redacted.value(serviceKey));
       expect(server.logged().join("\n")).not.toContain(core?.adminKey ?? "-");
+    });
+
+    it("comes back from a restore with agents from the internet off and every key's switch off", async () => {
+      const owner = await personIn(scope, "admin", "agents");
+      const guest = server.baseUrl.replace("127.0.0.1", "localhost");
+      const addressBefore = (await run(owner.platform.core.guests.status())).address;
+
+      const allowAgents = (person: Person, internet: boolean) =>
+        run(person.platform.core.server.agents.configure({ internet }));
+
+      /** Waits until the guest door's `/mcp` answers `key` with `status`, as the server heard. */
+      const guestAnswers = (key: string, status: number) =>
+        eventually(`the guest door's /mcp to answer ${status}`, async () =>
+          (await mcpStatus(guest, key)) === status ? Option.some(status) : Option.none(),
+        );
+
+      await setAddress(GUEST_URL);
+      await allowAgents(owner, true);
+
+      const { key, keyId } = await run(
+        owner.platform.core.auth.apiKeys.create({
+          name: `agent-${crypto.randomUUID().slice(0, 8)}`,
+          scopes: ["admin"],
+        }),
+      );
+
+      await run(owner.platform.core.auth.apiKeys.setInternet({ keyId, internet: true }));
+      await guestAnswers(key, 200);
+
+      const taken = await backUp(owner);
+      const restored = await restore(owner, taken.id);
+
+      expect(restored.status, await restored.clone().text()).toBe(200);
+
+      const again = await signInAgain(scope, owner);
+
+      expect(await run(again.platform.core.server.agents.status())).toEqual({
+        internet: false,
+        address: GUEST_URL,
+      });
+      expect(await switchShows(again, keyId)).toBe(false);
+      await guestAnswers(key, 404);
+      expect(await mcpStatus(server.baseUrl, key)).toBe(200);
+
+      // On again, the restored key stays off at the guest door until its owner switches it again.
+      await allowAgents(again, true);
+      await guestAnswers(key, 401);
+      expect(await switchShows(again, keyId)).toBe(false);
+      expect(await mcpStatus(server.baseUrl, key)).toBe(200);
+
+      await allowAgents(again, false);
+      await setAddress(addressBefore);
+      await run(again.platform.core.auth.apiKeys.revoke({ keyId }));
     });
 
     it("refuses a backup whose archive is gone", async () => {

@@ -189,6 +189,13 @@
                   settings.guestUrl = "https://guests.tailnet.ts.net/guest";
                   messagePart = "guestUrl must be an http or https origin";
                 };
+                guest-url-on-household-host = {
+                  settings = {
+                    publicUrl = "http://nas:8080";
+                    guestUrl = "https://NAS.:8443";
+                  };
+                  messagePart = "guestUrl names the household's host (nas)";
+                };
                 runtime-inside-library = {
                   settings.libraryDirs = [ "/run" ];
                   messagePart = "a runtime folder (/run/lar-server) and the library (/run)";
@@ -255,6 +262,48 @@
               wronglyRefused == { }
             ) "services.lar refused folders that overlap nothing: ${builtins.toJSON wronglyRefused}";
             pkgs.writeText "lar-module-overlaps-check" (builtins.toJSON (lib.mapAttrs (_: refused) refusals));
+          # The guest door's host Caddy gets (`LAR_GUEST_HOST`): the guest address's host as the
+          # media service reads one (`doorHostOf`), lowercase and without DNS's root dot.
+          module-guest-host =
+            let
+              inherit (nixpkgs) lib;
+              guestHost =
+                settings:
+                (nixpkgs.lib.nixosSystem {
+                  inherit (pkgs.stdenv.hostPlatform) system;
+                  modules = [
+                    self.nixosModules.default
+                    {
+                      boot.isContainer = true;
+                      system.stateVersion = "26.05";
+                      services.lar = {
+                        enable = true;
+                        publicUrl = "http://nas:8080";
+                      }
+                      // settings;
+                    }
+                  ];
+                }).config.systemd.services.lar-proxy.environment.LAR_GUEST_HOST;
+              actual = lib.mapAttrs (_: guestHost) {
+                none = { };
+                plain.guestUrl = "https://guests.tailnet.ts.net";
+                cased-with-root-dot.guestUrl = "https://Guests.Tailnet.TS.net./";
+                household-with-root-dot = {
+                  publicUrl = "http://NAS.:8080";
+                  guestUrl = "https://guests.tailnet.ts.net:8443";
+                };
+              };
+              expected = {
+                none = "";
+                plain = "guests.tailnet.ts.net";
+                cased-with-root-dot = "guests.tailnet.ts.net";
+                household-with-root-dot = "guests.tailnet.ts.net";
+              };
+            in
+            assert lib.assertMsg (
+              actual == expected
+            ) "services.lar gave Caddy the wrong guest host: ${builtins.toJSON actual}";
+            pkgs.writeText "lar-module-guest-host-check" (builtins.toJSON actual);
           module-vaapi = evaluate {
             hardwareAcceleration = "vaapi";
             vaapiDevice = "/dev/dri/renderD129";

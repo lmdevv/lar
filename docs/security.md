@@ -41,7 +41,8 @@ that argument.
   the internet (`docs/operations.md`), except through the guest door below.
 - The guest door: an install with a guest address (`LAR_GUEST_URL`) may put it on the internet,
   as through Tailscale Funnel. Anyone can reach that address, so it serves guest links only (see
-  "The guest door").
+  "The guest door"), and `/mcp` to API keys switched to the internet while an admin lets agents in
+  from there (see "Agents from the internet").
 - Attackers considered: a stranger who can reach the ports, a signed-in member probing for more
   than their account allows, a child on a shared device trying to leave a restricted account, a
   leaked or over-scoped API key, a hostile Jellyfin or Plex server during migration, crafted files
@@ -55,17 +56,34 @@ that argument.
 The guest address faces the internet, so it carries only what a guest's browser opens from a link
 (ADR 0007, "The guest address as its own door").
 
-- **Routes.** Caddy serves the guest door to requests for the guest address's host and to every
+- **Routes.** Caddy serves the guest door to requests for the guest address's host, written with
+  or without DNS's root dot (`guest.example.`), as the media service also reads it (lowercase,
+  without the root dot, however `LAR_GUEST_URL` writes it). A guest address on the household's own
+  host is refused: the media service does not start, naming `LAR_GUEST_URL`, and the NixOS module
+  does not evaluate, naming `guestUrl`. Caddy also serves the guest door to every
   request Tailscale Funnel brings, whatever host it names, since Funnel passes a client's `Host`
   on unchecked; it tells its requests apart with `Tailscale-Funnel-Request`, which it sets and
   strips from clients. There Caddy routes only the guest pages, the sign-in route, the playback
   routes, the byte routes, and Convex's sync WebSocket with `/api/query`, `/api/mutation`, and
   `/api/action`, and sends `/` to the guest page; every other household page, the admin pages, the
-  other `/api` routes, and Convex's admin, dashboard, deploy, and export routes answer 404. With no
-  guest address, Funnel's requests all answer 404.
+  other `/api` routes, and Convex's admin, dashboard, deploy, and export routes answer 404. `POST`
+  and `DELETE` to `/mcp`, written exactly so in the request line before any decoding (a query may
+  follow), go to the media service, which answers 404 there until an admin lets agents in from the
+  internet; Caddy answers each such 404, every other method there, and every other spelling of the
+  path (`/%6Dcp`, `/MCP`, `/mcp/`), as it answers any other path, with an empty body. With no guest
+  address, Funnel's requests all answer 404.
+- **Clearing the guest address.** It turns guest links and agents from the internet off, and from
+  then on Caddy answers 404 to every request marked as Funnel's, whatever its host. A request that
+  still arrives with the old guest host and no Funnel mark is, like any other unknown host, the
+  household's door: every page, password sign-in, and `/mcp` for any key. So clearing the address
+  does not close a public route the person set up themselves, such as a Tailscale Service, a
+  tunnel, or a port forward; remove the forward first.
 - **Sign-in.** The sign-in boundary refuses every provider but `guest` at the guest door with
-  `forbidden` before it signs a pass, so no password, API key, invite, reset, device code, or tile
-  proof can be tried from the internet. Each try still takes from the address's `signIn` budget.
+  `forbidden` before it signs a pass, so no password, invite, reset, device code, or tile proof can
+  be tried from the internet. Each pass names the door it was signed for, and the core refuses a
+  guest-door pass for every provider but `guest` and `apiKey`, so a pass cannot carry another
+  provider through either. API keys can be tried there only at `/mcp`, while agents from the
+  internet are on. Each try takes from the address's `signIn` budget at the guest door.
 - **What stays reachable.** Convex's public functions answer there as on the household's address,
   each checking its caller's session and scope (ADR 0009). A household session token used from the
   internet works as it does anywhere; tokens are bearer credentials, so a stolen one is as good on
@@ -74,15 +92,121 @@ The guest address faces the internet, so it carries only what a guest's browser 
   password sign-in refused there, and Funnel's header on the household's host.
   `apps/media/src/http/doors.test.ts` and `sign-in-boundary.test.ts` test the media service's side.
 
+## Agents from the internet (2026-12-09)
+
+An admin may let agents reach `/mcp` at the guest address (Admin, Guests, Agents, or
+`lar admin agents configure --internet`), and while it is on each person may switch any of their API
+keys to it (the key's row or the key form, or `lar auth api-keys set-internet`). Both start off,
+and both must be on. A new key is always off; the key form makes it, then switches it.
+
+- **Turning the setting off ends every switch.** As with guest links, each switch records the
+  setting's epoch, and turning the setting off moves it on: turned on again, every key is off until
+  its owner switches it on again, and the key list shows it off. Switching a key on while the
+  setting is off is refused with `conflict`, saying the admin must turn it on first.
+- **A restore turns the setting off.** After any restore the setting is off and every key's switch
+  reads off, whatever the backup held; an admin turns the setting on and each owner switches their
+  keys again. The restore does it in the call that ends the first page of sessions
+  (`core/maintenance:endAllSessions`), and a restore whose call fails reports the failure, not
+  success. A restore also brings back every API key revoked since the backup was taken, at the
+  household's door, as it brings back every other row; revoke them again after restoring.
+- **A person opens the server, never a tool.** The setting and a key's switch are commands no agent
+  is offered as a tool, whoever signed in (`tool: "never"` in their declaration, shown by
+  `lar commands`): `lar mcp` on an admin's own CLI sign-in lists neither, and `apiKeys.create` has
+  no switch of its own. This stops an agent that only has the MCP tools, a prompt-injected one
+  included, from opening the server and handing out a key that works from the internet. It does not
+  stop an agent that also has a shell and the person's CLI sign-in: that agent can run `lar admin
+  agents configure` and `lar auth api-keys set-internet` itself, as the person could.
+- **Reachable with the setting off.** Nothing more than the guest door above: `/mcp` there answers
+  the same empty 404 as any path the guest door does not serve, to every method and body, before
+  its `Origin`, body, or key is read. The media service answers it ahead of CORS and the body cap,
+  so a preflight, a chunked body, and an oversized one get that 404 too, and Caddy passes on only
+  `POST` and `DELETE` there.
+- **Reachable with it on.** `/mcp` written exactly so in the request line; a request line that
+  writes the whole address (`POST http://<guest host>/mcp`) names the same path and is the same
+  request, with the same checks. Every other spelling, the percent-encoded ones included
+  (`/%6Dcp`, `/m%63p`, `/%2Fmcp`, `/mcp%2F`, `/mcp%3Fx`, the double-encoded `/%256Dcp`), `/mcp/`,
+  `//mcp`, `/MCP`, `/movies/mcp`, and every other path keep
+  answering Caddy's own 404, and no other route opens. The media service holds the same line where
+  it handles `/mcp`, on the path its router matched: at the guest door, any spelling its router
+  reads as `/mcp` but the request line does not write so answers as a path it has no route for.
+- **Checks at the guest door, in order.** The setting, as the media service last heard it from the
+  core (404 while off); a browser `Origin` other than the household's (403); a bearer token in a
+  key's shape (401); the key's entry for this door, opened by redeeming the key with a pass naming
+  the guest door, which the core refuses unless the key's switch and the setting are on (401, as a
+  made-up key, with a try spent, no session, and no last use noted); one person's request budget
+  and requests running at once (429); and, on every request, the core's word that the session holds
+  with the same scopes and that the key may still be used from the internet. A key switched off,
+  or the setting turned off, is refused on its next request with the same 401, whatever the media
+  service has cached; its 404 follows once the media service hears of the setting. A request
+  already running then, such as a tool call of up to 10 minutes, finishes; the key's entry closes,
+  and its core session ends, once the last such request lets go of it.
+- **Checks at the household's door.** As "MCP over HTTP" below, with the entry and its pass for the
+  household's door. A key's entries are kept apart by door, so an entry opened from the LAN never
+  serves the guest door, and switching a key or the setting off leaves its household use running.
+- **Budgets per door.** Every client address has one `signIn` budget at each door, `SignInBudget`
+  in the media service: 10 tries at once, then one every 5 seconds. The sign-in boundary spends one
+  on every sign-in, and `/mcp` one on every key the core refuses; at the guest door, `/mcp` also
+  keeps the try of a key the core accepts when the key's person is past their request budget or
+  already holds 8 entries, so cycling keys costs sign-ins. Keys of one person opened at the same
+  moment each check for room before any of them is counted, so such a burst keeps no try for the
+  ones past the eighth; the address's 10 tries at once still bound how many open together. The per-address limits on `/artwork/`,
+  `/api/health`, and `/api/client-config` are kept per door too. The door is Caddy's mark, which no
+  client can pick, so nothing done at the guest door spends a household budget. An IPv6 address
+  counts as its /64.
+- **The client address, per publishing method.** A client that reaches Lar's port itself is its own
+  address. Through Tailscale Funnel, a Tailscale Service, or another proxy, Lar's Caddy sees the
+  proxy: `127.0.0.1` on NixOS, Docker's bridge for Compose. Trusted through `LAR_TRUSTED_PROXIES`
+  (`docs/homelab.md` step 4), Caddy takes the client from `X-Forwarded-For`, which Funnel sets to its
+  client's address in place of any the client sent; untrusted, every client of that proxy shares one
+  guest-door budget, which allows fewer tries in all but lets one client make the others wait. A client that
+  reaches Caddy directly cannot name another address in a header.
+- **What one person can do.** At the guest door, across their keys: 120 requests at once, then 2 a
+  second, and 8 running at once (429 with `Retry-After` past either). At both doors: 8 live entries
+  of their keys (a ninth closes their own oldest, never another person's), 32 entries in all, 16
+  MCP sessions per entry, and 10 minutes per tool call.
+- **What a stolen internet key can do.** Everything its scopes allow as tools at the guest door,
+  from anywhere, until its owner switches it off or revokes it, or an admin turns the setting off;
+  each takes effect on its next request. Commands that refuse keys stay refused, among them making
+  keys, switching a key to the internet, and the setting itself. A restore and the three import
+  commands are household-door tools (`tool: "household"`): a key used from the internet is not
+  offered them and calling one answers as an unknown tool. A key with `admin` can still do every
+  other admin command, such as managing users and libraries, reading every person's diagnostics and
+  logs, and listing the server's folders, so switch only keys whose scopes an agent needs.
+- **`media.*` tools.** The tools send them over loopback, so the media service sees the household's
+  door and a loopback peer. None of its nine commands decide by either: each is a `commandRoute`
+  handler (`apps/media/src/http/command-routes.ts`), which gets the arguments and the caller and no
+  request, and the per-address limits cover only `/artwork/`, `/api/health`, and
+  `/api/client-config`, which no tool calls. So a key at the guest door gets the answers it gets at
+  home from the tools it is offered: `libraries.folders` and `metadata.searchCandidates` (admin or
+  manage), and `diagnostics.playback`, `diagnostics.sessions`, and `diagnostics.logs` (each
+  person's own unless admin). `backups.restore` and `imports.*` are not offered there.
+- **Evidence.** `apps/media/src/mcp/mcp-route.test.ts` (fake core; every spelling of the path
+  answered as a missing path byte for byte, the setting on and off), `mcp-stack.test.ts` (real
+  core), `backup-stack.test.ts` (a restore of a backup taken with the setting on and a switched
+  key: both off after, the key refused at the guest door and served at home),
+  `packages/platform/test/core/auth/internetKeys.test.ts` (the core's checks, the epoch included),
+  `packages/tools/src/tools.test.ts` (the tool reach), and `rate-limit.test.ts` and
+  `doors.test.ts`, each new test shown to fail without its code; `scripts/stack-e2e.sh` and
+  `packaged-stack.test.ts` through the image's Caddy: the shut 404 compared byte for byte for a
+  preflight, a chunked body, and an oversized one, the root-dot host, every other spelling of the
+  path answered as an unserved path with the setting on and off, a switched
+  key's read, add, and delete, an admin key without restore or imports at the guest door, the
+  setting off then on leaving a key off, an unswitched key's refusal with no session or last use, a
+  LAN entry, a key switched off mid-session, forged headers, and Funnel's budgets trusted and
+  untrusted, IPv6 included. No client outside a tailnet and no hosted agent (Executor) was run
+  against it.
+
 ## MCP over HTTP (2026-12-09)
 
 `/mcp` runs commands as the API key a request carries (ADR 0030), so it is the one route where a
 key from a client meets the media service's own memory of sessions.
 
-- **Doors and origins.** Caddy routes `/mcp` on the household's door only; the guest door and
-  Tailscale Funnel answer 404, and so does the media service for a request that names the guest
-  host. A request with a browser `Origin` other than the household's address (`LAR_BASE_URL`)
-  answers 403 before its key is read, so a page elsewhere cannot drive a key a browser holds.
+- **Doors and origins.** Caddy routes `/mcp` on the household's door, and on the guest door and
+  through Tailscale Funnel only as "Agents from the internet" above says. At the household's door
+  the media service serves `/mcp` at every spelling its router reads as that path, such as
+  `/%6Dcp` and `/MCP`, with the same key check, since there is no switch there to get past. A request with a browser
+  `Origin` other than the household's address (`LAR_BASE_URL`) answers 403 before its key is read,
+  so a page elsewhere cannot drive a key a browser holds.
 - **One refusal.** A missing bearer, one not shaped like a key (a session token included, and a
   key whose prefix or row id is not lowercase, which the core never takes), a key the core
   refuses for any reason, and a key whose session the core will not describe (a service
@@ -90,13 +214,14 @@ key from a client meets the media service's own memory of sessions.
   the MCP server; the last one's session is signed out and its try is spent. A core that refuses
   the server's own pass (wrong `LAR_TICKET_KEYS`) or does not answer gets 503, and the try is
   given back.
-- **Guessing.** Each redemption takes one call from a per-address budget the size of the sign-in
-  boundary's `signIn` door, with the client address resolved as the boundary resolves it, and gives
-  it back when the core accepts the key or does not answer, so only refused keys spend it; calls
-  sent at once each spend one before any answer. A key whose entry is open makes no redemption,
-  and only a key the core accepted counts toward the 32 entries, so guesses never close a working
-  key's entry.
-- **What the service keeps.** One core session per key, by the key's SHA-256, never its text,
+- **Guessing.** Each redemption takes one try from the client address's `signIn` budget at its
+  door, the one the sign-in boundary spends, and gives it back when the core accepts the key (at the
+  guest door, only while the key's person has room, as above) or does not answer, so only refused
+  keys spend it; calls sent at once each spend one before any answer, so more than
+  10 first requests at once from one address get 429 for a moment. A key whose entry is open makes
+  no redemption, and only a key the core accepted counts toward the 32 entries (8 per person), so
+  guesses never close a working key's entry.
+- **What the service keeps.** One core session per key and door, by the key's SHA-256, never its text,
   for an hour after its last request; it asks the core about that session on every request and
   forgets it once the session or key has ended. A stop or eviction ends the session on the core. A
   crash leaves it until it expires (30 days, or with the key); the core keeps a key's newest 100
@@ -184,8 +309,9 @@ key from a client meets the media service's own memory of sessions.
 - **Sign-in rate limiting:** Convex Auth refuses an account's password sign-ins with `rate_limited`
   after ten failures, even with the right password, for a while (tried against the dev stack).
   Every sign-in to the core also passes the media service's `/api/auth/sign-in`, which allows one
-  client address 10 sign-ins at once, then one every 5 seconds, and relays each with a one-time
-  pass; the core refuses a sign-in without one, so none reaches it over `/convex` (ADR 0007).
+  client address (an IPv6 /64) 10 sign-ins at once, then one every 5 seconds, from the budget `/mcp`
+  spends on refused keys, and relays each with a one-time pass; the core refuses a sign-in without
+  one, so none reaches it over `/convex` (ADR 0007).
 
 ## Accepted, with reasons
 

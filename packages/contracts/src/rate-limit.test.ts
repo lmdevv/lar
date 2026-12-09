@@ -1,7 +1,7 @@
 import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
-import { addressBudgets, admit, canonicalAddress, doors } from "./rate-limit";
+import { addressBudgets, admit, budgetAddress, canonicalAddress, doors } from "./rate-limit";
 import type { AddressBucket, Door } from "./rate-limit";
 
 const replay = (door: Door, times: ReadonlyArray<number>): ReadonlyArray<boolean> => {
@@ -136,6 +136,47 @@ describe("canonical client addresses", () => {
         expect(canonicalAddress(address.toUpperCase())).toBe(canonical);
         expect(canonicalAddress(`[${address}%eth0]`)).toBe(canonical);
         expect(canonicalAddress(canonical)).toBe(canonical);
+      }),
+    );
+  });
+});
+
+describe("the client a budget counts", () => {
+  it.each([
+    ["203.0.113.9", "203.0.113.9"],
+    ["::ffff:203.0.113.9", "203.0.113.9"],
+    ["2001:db8:1:2:3:4:5:6", "2001:db8:1:2::/64"],
+    ["2001:DB8:1:2:ffff::1", "2001:db8:1:2::/64"],
+    ["[2001:db8:0:0:1::1%eth0]", "2001:db8::/64"],
+    ["::1", "::/64"],
+    ["unknown", "unknown"],
+  ])("counts %j as %j", (written, counted) => {
+    expect(budgetAddress(written)).toBe(counted);
+  });
+
+  it("counts every address of one IPv6 /64 as one client, and other /64s apart", () => {
+    const hextet = fc.integer({ min: 0, max: 0xffff }).map((value) => value.toString(16));
+
+    fc.assert(
+      fc.property(
+        fc.array(hextet, { minLength: 8, maxLength: 8 }),
+        fc.array(hextet, { minLength: 4, maxLength: 4 }),
+        (address, host) => {
+          const network = address.slice(0, 4);
+
+          expect(budgetAddress([...network, ...host].join(":"))).toBe(
+            budgetAddress(address.join(":")),
+          );
+        },
+      ),
+    );
+    expect(budgetAddress("2001:db8:1:2::1")).not.toBe(budgetAddress("2001:db8:1:3::1"));
+  });
+
+  it("counts each IPv4 address alone", () => {
+    fc.assert(
+      fc.property(fc.ipV4(), (address) => {
+        expect(budgetAddress(address)).toBe(canonicalAddress(address));
       }),
     );
   });

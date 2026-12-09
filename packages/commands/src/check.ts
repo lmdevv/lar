@@ -1,3 +1,5 @@
+import { toolReaches } from "@lar-media/contracts/command-access";
+import type { ToolReach } from "@lar-media/contracts/command-access";
 import type { GenericValidator, PropertyValidators } from "convex/values";
 import { Match, Predicate } from "effect";
 
@@ -24,6 +26,7 @@ export interface Declaration {
   readonly does?: string;
   readonly scope?: string;
   readonly refusesKeys?: boolean;
+  readonly tool?: string;
   readonly summary?: string;
   readonly args?: PropertyValidators;
   readonly result?: GenericValidator;
@@ -66,6 +69,7 @@ export interface CheckedCommand {
   readonly does: Does;
   readonly scope: Scope;
   readonly refusesKeys: boolean;
+  readonly tool: ToolReach;
   readonly summary: string;
   readonly args: ReadonlyArray<WireField>;
   readonly result: Wire;
@@ -89,6 +93,8 @@ export type Refusal =
   | { readonly reason: "no-scope"; readonly name: string }
   | { readonly reason: "unknown-scope"; readonly name: string; readonly scope: string }
   | { readonly reason: "public-refuses-keys"; readonly name: string }
+  | { readonly reason: "unknown-tool"; readonly name: string; readonly tool: string }
+  | { readonly reason: "household-refuses-keys"; readonly name: string }
   | {
       readonly reason: "domain-scope";
       readonly name: string;
@@ -277,6 +283,29 @@ const parseWire = (name: string, at: string, validator: GenericValidator): Parse
         }),
       );
 
+/**
+ * A declaration's `tool`: `anywhere` when it leaves it out, else `household` or `never`, which are
+ * the only ones it may write. Undefined for any other value.
+ */
+const toolOf = (declared: string | undefined): ToolReach | undefined =>
+  declared === undefined
+    ? "anywhere"
+    : toolReaches.find((reach) => reach !== "anywhere" && reach === declared);
+
+/** Refusals for a declared `tool`: one it may not write, and `household` where keys are refused. */
+const toolRefusals = (
+  name: string,
+  declared: string | undefined,
+  refusesKeys: boolean,
+): ReadonlyArray<Refusal> => [
+  ...(declared !== undefined && toolOf(declared) === undefined
+    ? [{ reason: "unknown-tool", name, tool: declared } as const]
+    : []),
+  ...(declared === "household" && refusesKeys
+    ? [{ reason: "household-refuses-keys", name } as const]
+    : []),
+];
+
 const parseCommand = (declaration: Declaration): Parsed<CheckedCommand> => {
   const { name } = declaration;
   const named = parseName(name);
@@ -285,6 +314,7 @@ const parseCommand = (declaration: Declaration): Parsed<CheckedCommand> => {
   const scope = scopes.find((known) => known === declaration.scope);
   const summary = declaration.summary?.trim() ?? "";
   const refusesKeys = declaration.refusesKeys === true;
+  const tool = toolOf(declaration.tool);
 
   const args =
     declaration.args === undefined
@@ -323,6 +353,7 @@ const parseCommand = (declaration: Declaration): Parsed<CheckedCommand> => {
     ...(refusesKeys && declaration.scope === "public"
       ? [{ reason: "public-refuses-keys", name } as const]
       : []),
+    ...toolRefusals(name, declaration.tool, refusesKeys),
     ...(summary === "" || UNSAFE_SUMMARY.test(summary)
       ? [{ reason: "bad-summary", name } as const]
       : []),
@@ -337,6 +368,7 @@ const parseCommand = (declaration: Declaration): Parsed<CheckedCommand> => {
     kind !== undefined &&
     does !== undefined &&
     scope !== undefined &&
+    tool !== undefined &&
     args.ok &&
     result.ok &&
     refusals.length === 0
@@ -346,6 +378,7 @@ const parseCommand = (declaration: Declaration): Parsed<CheckedCommand> => {
         does,
         scope,
         refusesKeys,
+        tool,
         summary,
         args: args.value,
         result: result.value,
@@ -401,6 +434,7 @@ const parseMedia = (declaration: MediaDeclaration): Parsed<CheckedMediaCommand> 
   const does = doesLabels.find((known) => known === declaration.does);
   const scope = scopes.find((known) => known === declaration.scope);
   const summary = declaration.summary?.trim() ?? "";
+  const tool = toolOf(declaration.tool);
 
   const secrets = all(
     (declaration.secrets ?? []).map((secret) => parseSecret(declaration, secret)),
@@ -433,11 +467,13 @@ const parseMedia = (declaration: MediaDeclaration): Parsed<CheckedMediaCommand> 
       ? [{ reason: "bad-summary", name } as const]
       : []),
     ...(secrets.ok ? [] : secrets.refusals),
+    ...toolRefusals(name, declaration.tool, declaration.refusesKeys === true),
   ];
 
   return kind !== undefined &&
     does !== undefined &&
     scope !== undefined &&
+    tool !== undefined &&
     secrets.ok &&
     refusals.length === 0
     ? ok({
@@ -446,6 +482,7 @@ const parseMedia = (declaration: MediaDeclaration): Parsed<CheckedMediaCommand> 
         does,
         scope,
         refusesKeys: declaration.refusesKeys === true,
+        tool,
         summary,
         secrets: secrets.value,
         args: declaration.args,
@@ -584,6 +621,10 @@ export const refusalMessage = (refusal: Refusal): string =>
         `${outside.domain === "core" ? "a core command" : `a ${outside.domain} command`} cannot declare ${outside.scope} (declare one of: ${scopesOf(outside.domain).join(", ")})`,
       "public-refuses-keys": () =>
         "a public command has no session to refuse (drop refusesKeys or declare a scope)",
+      "unknown-tool": (unknown) =>
+        `unknown tool "${unknown.tool}" (declare household or never, or leave it out for anywhere)`,
+      "household-refuses-keys": () =>
+        "a command that refuses API keys never reaches a key at the guest address (drop tool: household, or declare never)",
       "bad-summary": () =>
         "the summary must be one line of plain text with no closing punctuation, backticks, */, or leading #",
       "bad-secret": (secret) =>

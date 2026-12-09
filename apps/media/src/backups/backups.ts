@@ -258,7 +258,8 @@ const make = Effect.gen(function* () {
         // The snapshot caught its own backup job, and maybe others, mid-run, and carries the
         // sessions it was taken with. Every session that existed before the import ends, the
         // server's own included; `CoreSession` signs in again with its key, which works only if the
-        // snapshot holds it (ADR 0010).
+        // snapshot holds it (ADR 0010). The same call turns agents from the internet off, every
+        // key's switch with it, so a failure there fails the restore with neither left live.
         const settled = yield* cli.run("core/maintenance:settleRestoredJobs", {
           before: importedFrom,
         });

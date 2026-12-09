@@ -1,3 +1,6 @@
+import type { ToolReach } from "@lar-media/contracts/command-access";
+import { Match } from "effect";
+
 import type { CheckedCommand } from "../check.ts";
 import { cliPath, isPaginated, secretsOf } from "../cli.ts";
 import type { Domain } from "../command.ts";
@@ -20,6 +23,15 @@ const codeSpan = (text: string): string => {
   return longest === 0 ? `${fence}${text}${fence}` : `${fence} ${text} ${fence}`;
 };
 
+/** Where an agent may run a command as a tool, when that is not anywhere its scope allows. */
+const toolLine = (tool: ToolReach): ReadonlyArray<string> =>
+  Match.value(tool).pipe(
+    Match.when("anywhere", () => []),
+    Match.when("household", () => ["- Agent tool: only at the household's address"]),
+    Match.when("never", () => ["- Agent tool: never"]),
+    Match.exhaustive,
+  );
+
 const entry = (command: CheckedCommand): string =>
   [
     `## ${codeSpan(command.name)}`,
@@ -30,6 +42,7 @@ const entry = (command: CheckedCommand): string =>
       `- Does: ${command.does}`,
       `- Scope: ${command.scope}`,
       ...(command.refusesKeys ? ["- API keys: refused"] : []),
+      ...toolLine(command.tool),
       `- Arguments: ${command.args.length === 0 ? "none" : codeSpan(fieldsType(command.args))}`,
       ...secretsOf(command.args).map(
         (secret) =>
@@ -63,6 +76,7 @@ const mediaEntry = (command: CheckedMediaCommand): string =>
       `- Does: ${command.does}`,
       `- Scope: ${command.scope}`,
       ...(command.refusesKeys ? ["- API keys: refused"] : []),
+      ...toolLine(command.tool),
       `- Arguments: ${codeSpan(jsonSchemaType(command.args))}`,
       ...command.secrets.map(
         (secret) =>

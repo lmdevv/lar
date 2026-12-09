@@ -95,6 +95,7 @@ const aiko: Me = {
   kind: "password",
   scopes: ["account", "music:read", "music:play"],
   device: null,
+  internet: false,
 };
 
 const signedIn: PhaseInputs = {
