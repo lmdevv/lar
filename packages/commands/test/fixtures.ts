@@ -12,6 +12,7 @@ export const fixtures = [
   }),
   mutation("core.server.rename", {
     summary: "Rename this server",
+    does: "edits",
     scope: "account",
     refusesKeys: true,
     args: { name: v.string(), note: v.optional(v.string()) },
@@ -19,6 +20,7 @@ export const fixtures = [
   }),
   action("music.playlists.load", {
     summary: "Load a playlist from a file or another service",
+    does: "adds",
     scope: "music:edit",
     args: {
       source: v.union(v.literal("spotify"), v.literal("file")),

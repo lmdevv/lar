@@ -143,6 +143,7 @@ const runInternal = Effect.fn("Core.runInternal")(function* (
 });
 
 const resetPassword = coreShortcut("admin", "reset-password", {
+  does: "deletes",
   usage: "[<username>] [--env-file <path>]",
   summary:
     "On the server host, set a new password for a user, the owner when none is named, and end their sessions, API keys, and links; the password comes from stdin or LAR_ARG_PASSWORD",

@@ -2,8 +2,8 @@ import type { GenericValidator, PropertyValidators } from "convex/values";
 import { Match, Predicate } from "effect";
 
 import { cliRefusals } from "./cli.ts";
-import { commandKinds, domains } from "./command.ts";
-import type { CommandKind, CommandName, Domain } from "./command.ts";
+import { commandKinds, doesLabels, domains } from "./command.ts";
+import type { CommandKind, CommandName, Does, Domain } from "./command.ts";
 import { byCodeUnits } from "./order.ts";
 import { contentDomains, scopes } from "./scopes.ts";
 import type { ContentDomain, Scope } from "./scopes.ts";
@@ -15,6 +15,7 @@ import type { ContentDomain, Scope } from "./scopes.ts";
 export interface Declaration {
   readonly name: string;
   readonly kind?: string;
+  readonly does?: string;
   readonly scope?: string;
   readonly refusesKeys?: boolean;
   readonly summary?: string;
@@ -56,6 +57,7 @@ export interface CheckedCommand {
   /** The function's export in that module, such as `info`; the Convex path is `core/server:info`. */
   readonly exportName: string;
   readonly kind: CommandKind;
+  readonly does: Does;
   readonly scope: Scope;
   readonly refusesKeys: boolean;
   readonly summary: string;
@@ -70,6 +72,14 @@ export type Refusal =
   | { readonly reason: "nested-name"; readonly name: string; readonly inside: string }
   | { readonly reason: "case-clash"; readonly name: string; readonly module: string }
   | { readonly reason: "unknown-kind"; readonly name: string; readonly kind: string }
+  | { readonly reason: "no-does"; readonly name: string }
+  | { readonly reason: "unknown-does"; readonly name: string; readonly does: string }
+  | {
+      readonly reason: "kind-does";
+      readonly name: string;
+      readonly kind: Exclude<CommandKind, "action">;
+      readonly does: Does;
+    }
   | { readonly reason: "no-scope"; readonly name: string }
   | { readonly reason: "unknown-scope"; readonly name: string; readonly scope: string }
   | { readonly reason: "public-refuses-keys"; readonly name: string }
@@ -252,6 +262,7 @@ const parseCommand = (declaration: Declaration): Parsed<CheckedCommand> => {
   const { name } = declaration;
   const named = parseName(name);
   const kind = commandKinds.find((known) => known === declaration.kind);
+  const does = doesLabels.find((known) => known === declaration.does);
   const scope = scopes.find((known) => known === declaration.scope);
   const summary = declaration.summary?.trim() ?? "";
   const refusesKeys = declaration.refusesKeys === true;
@@ -272,6 +283,15 @@ const parseCommand = (declaration: Declaration): Parsed<CheckedCommand> => {
     ...refusalsOf(named),
     ...(kind === undefined
       ? [{ reason: "unknown-kind", name, kind: String(declaration.kind) } as const]
+      : []),
+    ...(declaration.does === undefined
+      ? [{ reason: "no-does", name } as const]
+      : does === undefined
+        ? [{ reason: "unknown-does", name, does: declaration.does } as const]
+        : []),
+    ...((kind === "query" && does !== undefined && does !== "reads") ||
+    (kind === "mutation" && does === "reads")
+      ? [{ reason: "kind-does", name, kind, does } as const]
       : []),
     ...(declaration.scope === undefined
       ? [{ reason: "no-scope", name } as const]
@@ -296,6 +316,7 @@ const parseCommand = (declaration: Declaration): Parsed<CheckedCommand> => {
 
   return named.ok &&
     kind !== undefined &&
+    does !== undefined &&
     scope !== undefined &&
     args.ok &&
     result.ok &&
@@ -303,6 +324,7 @@ const parseCommand = (declaration: Declaration): Parsed<CheckedCommand> => {
     ? ok({
         ...named.value,
         kind,
+        does,
         scope,
         refusesKeys,
         summary,
@@ -371,6 +393,13 @@ export const refusalMessage = (refusal: Refusal): string =>
         `${nested.inside} would make its function a module too (rename one of them)`,
       "unknown-kind": (unknown) =>
         `unknown kind "${unknown.kind}" (declare it with query, mutation, or action)`,
+      "no-does": () => `no does (declare one of: ${doesLabels.join(", ")})`,
+      "unknown-does": (unknown) =>
+        `unknown does "${unknown.does}" (declare one of: ${doesLabels.join(", ")})`,
+      "kind-does": (mismatch) =>
+        mismatch.kind === "query"
+          ? `a query only reads, so it cannot be labeled ${mismatch.does} (declare it with mutation or action)`
+          : "a mutation changes state, so it cannot be labeled reads (declare adds, edits, or deletes)",
       "no-scope": () => `no scope (declare one of: ${scopes.join(", ")})`,
       "unknown-scope": (unknown) =>
         `unknown scope "${unknown.scope}" (declare one of: ${scopes.join(", ")})`,

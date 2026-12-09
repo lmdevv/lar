@@ -135,6 +135,7 @@ export const coreCatalog = (): ReadonlyArray<CoreCatalogEntry> =>
         synopsis: `lar ${shortcutSynopsis(command)}`,
         group: command.group,
         kind: "shortcut",
+        does: command.does,
         scope: "varies",
         summary: command.summary,
         positional: null,

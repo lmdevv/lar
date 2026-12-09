@@ -124,13 +124,14 @@ describe("lar's groups", () => {
     expect(coreGroups.filter((group) => topLevel.has(group))).toEqual([]);
   });
 
-  it("lists every generated command in lar commands with its words and secrets", async () => {
+  it("lists every command in lar commands with its words, what it does, and its secrets", async () => {
     const listed = Schema.decodeSync(
       Schema.fromJsonString(
         Schema.Array(
           Schema.Struct({
             name: Schema.String,
             command: Schema.String,
+            does: Schema.Literals(["reads", "adds", "edits", "deletes"]),
             secrets: Schema.optionalKey(
               Schema.Array(
                 Schema.Struct({
@@ -145,11 +146,25 @@ describe("lar's groups", () => {
       ),
     )((await lar(["commands"])).stdout);
 
+    expect(listed).toHaveLength(coreEntries.length);
     expect(listed.find((entry) => entry.name === "core.accounts.users.create")).toEqual({
       name: "core.accounts.users.create",
       command: "lar admin users create",
+      does: "adds",
       secrets: [{ field: "password", variable: "LAR_ARG_PASSWORD", stdin: true }],
     });
+    expect(listed.find((entry) => entry.name === "auth logout")).toEqual({
+      name: "auth logout",
+      command: "lar auth logout",
+      does: "deletes",
+      secrets: [],
+    });
+  });
+
+  it("says in a command's help what it does beside its scope", async () => {
+    expect((await lar(["music", "playlists", "remove", "--help"])).stdout).toContain(
+      "Command music.playlists.remove (mutation, deletes, scope music:edit), on the core server.",
+    );
   });
 });
 

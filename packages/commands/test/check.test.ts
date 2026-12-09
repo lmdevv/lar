@@ -9,6 +9,7 @@ import { query } from "../src/command.ts";
 const info = {
   name: "core.server.info",
   kind: "query",
+  does: "reads",
   scope: "public",
   summary: "Show this server's name and version",
   args: {},
@@ -36,6 +37,30 @@ describe("check", () => {
     expect(refusalsOf([{ ...info, scope: "photos:read", kind: "subscription" }])).toEqual([
       'core.server.info: refused, unknown kind "subscription" (declare it with query, mutation, or action)',
       'core.server.info: refused, unknown scope "photos:read" (declare one of: public, signed-in, account, admin, movies:read, movies:play, movies:edit, music:read, music:play, music:edit)',
+    ]);
+  });
+
+  it("refuses a command that does not say what it does, or says a word it does not know", () => {
+    const { does: _, ...unlabeled } = info;
+
+    expect(
+      refusalsOf([unlabeled, { ...info, name: "core.server.rename", does: "writes" }]),
+    ).toEqual([
+      "core.server.info: refused, no does (declare one of: reads, adds, edits, deletes)",
+      'core.server.rename: refused, unknown does "writes" (declare one of: reads, adds, edits, deletes)',
+    ]);
+  });
+
+  it("refuses a mutation labeled reads and a query labeled anything else", () => {
+    expect(
+      refusalsOf([
+        { ...info, name: "core.server.rename", kind: "mutation" },
+        { ...info, does: "deletes" },
+        { ...info, name: "core.server.restart", kind: "action" },
+      ]),
+    ).toEqual([
+      "core.server.rename: refused, a mutation changes state, so it cannot be labeled reads (declare adds, edits, or deletes)",
+      "core.server.info: refused, a query only reads, so it cannot be labeled deletes (declare it with mutation or action)",
     ]);
   });
 

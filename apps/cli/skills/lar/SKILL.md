@@ -126,7 +126,8 @@ records go to stderr too, one JSON object per line. A server on another minor re
 adds one last stderr line, `{"warning":{"code","message"}}`, whose code says what to update:
 `update_cli` or `update_server`. It changes neither stdout nor the exit code. `--human` (or
 `--format table`) prints tables and sentences instead. `lar <command> --help` shows any command's
-flags, and `lar commands` lists every command with its flags and argument JSON Schema.
+flags, and `lar commands` lists every command with its flags, its argument JSON Schema, and what
+it does: `reads`, `adds`, `edits`, or `deletes`, the most severe it can do.
 
 | Code | Meaning                                                       | What to do                                    |
 | ---- | ------------------------------------------------------------- | --------------------------------------------- |
