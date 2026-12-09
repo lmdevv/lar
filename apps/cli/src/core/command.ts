@@ -108,10 +108,14 @@ interface Secret {
 
 type Kind = "query" | "mutation" | "action";
 
+/** What a command can do, as `@lar-media/commands` defines it: the most severe it can do. */
+type Does = "reads" | "adds" | "edits" | "deletes";
+
 interface Spec<Args, Result> {
   readonly name: string;
   readonly path: readonly [CoreGroup, ...Array<string>];
   readonly kind: Kind;
+  readonly does: Does;
   readonly scope: string;
   readonly refusesKeys: boolean;
   readonly summary: string;
@@ -127,6 +131,7 @@ interface Spec<Args, Result> {
 /** A hand-written command in a core group. */
 export interface CoreShortcut extends ShortcutCommand {
   readonly group: CoreGroup;
+  readonly does: Does;
 }
 
 /** The hand-written command at `lar <group> <words>`. */
@@ -150,6 +155,7 @@ export interface CoreCommand {
   readonly path: string;
   readonly group: CoreGroup;
   readonly kind: Kind;
+  readonly does: Does;
   readonly scope: string;
   readonly refusesKeys: boolean;
   readonly summary: string;
@@ -180,6 +186,7 @@ export const coreCommand = <Args, Result>(spec: Spec<Args, Result>): CoreCommand
     path: spec.path.join(" "),
     group: spec.path[0],
     kind: spec.kind,
+    does: spec.does,
     scope: spec.scope,
     refusesKeys: spec.refusesKeys,
     summary: spec.summary,
@@ -371,7 +378,7 @@ export const commandHelp = (command: CoreCommand): string => {
     "",
     `${command.summary}.`,
     "",
-    `Command ${command.name} (${command.kind}, ${access(command)}), on the core server.`,
+    `Command ${command.name} (${command.kind}, ${command.does}, ${access(command)}), on the core server.`,
     ...(positional === null
       ? []
       : [`The ${positionalUsage(positional)} argument fills --${positional.flag}.`]),
@@ -403,6 +410,7 @@ export type CoreCatalogEntry = {
   readonly synopsis: string;
   readonly group: CoreGroup;
   readonly kind: Kind | "shortcut";
+  readonly does: Does;
   readonly scope: string;
   readonly summary: string;
   readonly positional: string | null;
@@ -427,6 +435,7 @@ export const catalogEntry = (command: CoreCommand): CoreCatalogEntry => {
     synopsis: synopsis(command),
     group: command.group,
     kind: command.kind,
+    does: command.does,
     scope: command.scope,
     summary: command.summary,
     positional: positional === null ? null : `--${positional.flag}`,

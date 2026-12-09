@@ -72,6 +72,7 @@ const announceDevice = Effect.fn("Core.announceDevice")(function* (
 });
 
 const login = coreShortcut("auth", "login", {
+  does: "adds",
   usage: "[--server <core-url>] [--media-url <url>] [--username <name> | --api-key]",
   summary:
     "Sign in: a device code by default, which a signed-in device approves; --username with the password from stdin or LAR_PASSWORD; --api-key with the key from stdin or LAR_CORE_API_KEY. --media-url names the media server when it is not the core's address without /convex",
@@ -166,6 +167,7 @@ const login = coreShortcut("auth", "login", {
 });
 
 const logout = coreShortcut("auth", "logout", {
+  does: "deletes",
   usage: "",
   summary: "Sign out and forget the session; the profile keeps its server",
   options: {},

@@ -8,6 +8,7 @@ Show an album: its artist, year, length, genre, and format.
 
 - CLI: `lar music albums get`
 - Kind: query
+- Does: reads
 - Scope: music:read
 - Arguments: `{ albumId: Id<"albums"> }`
 - Result: `{ album: { id: Id<"albums">; title: string; artist: string; artistId: Id<"artists">; credits?: Array<{ artistId: Id<"artists">; name: string }>; year: number | null; artUrl: string | null; trackCount: number }; durationMs: number; genre: string | null; format: string }`
@@ -18,6 +19,7 @@ List the albums you may play, newest first.
 
 - CLI: `lar music albums list`
 - Kind: query
+- Does: reads
 - Scope: music:read
 - Arguments: `{ paginationOpts: { numItems: number; cursor: string | null; endCursor?: string | null; id?: number; maximumRowsRead?: number; maximumBytesRead?: number } }`
 - Pages: `--limit <n>` (default 100) and `--cursor <continueCursor>`
@@ -29,6 +31,7 @@ List an album's songs on disk in disc and track order.
 
 - CLI: `lar music albums tracks`
 - Kind: query
+- Does: reads
 - Scope: music:read
 - Arguments: `{ albumId: Id<"albums">; paginationOpts: { numItems: number; cursor: string | null; endCursor?: string | null; id?: number; maximumRowsRead?: number; maximumBytesRead?: number } }`
 - Pages: `--limit <n>` (default 100) and `--cursor <continueCursor>`
@@ -40,6 +43,7 @@ List the albums crediting an artist, newest year first.
 
 - CLI: `lar music artists albums`
 - Kind: query
+- Does: reads
 - Scope: music:read
 - Arguments: `{ artistId: Id<"artists">; paginationOpts: { numItems: number; cursor: string | null; endCursor?: string | null; id?: number; maximumRowsRead?: number; maximumBytesRead?: number } }`
 - Pages: `--limit <n>` (default 100) and `--cursor <continueCursor>`
@@ -51,6 +55,7 @@ Show an artist and their top songs.
 
 - CLI: `lar music artists get`
 - Kind: query
+- Does: reads
 - Scope: music:read
 - Arguments: `{ artistId: Id<"artists"> }`
 - Result: `{ artist: { id: Id<"artists">; name: string; albumCount: number; trackCount?: number; artUrl: string | null }; topTracks: Array<{ id: Id<"tracks">; title: string; artist: string; artistId: Id<"artists">; credits?: Array<{ artistId: Id<"artists">; name: string }>; album: string; albumId: Id<"albums">; trackNumber: number | null; discNumber: number | null; durationMs: number; codec: string; lossless: boolean; bitrate: number | null; sampleRate: number | null; bitDepth: number | null; artUrl: string | null; liked: boolean }> }`
@@ -61,6 +66,7 @@ List the artists you may play, by name.
 
 - CLI: `lar music artists list`
 - Kind: query
+- Does: reads
 - Scope: music:read
 - Arguments: `{ paginationOpts: { numItems: number; cursor: string | null; endCursor?: string | null; id?: number; maximumRowsRead?: number; maximumBytesRead?: number } }`
 - Pages: `--limit <n>` (default 100) and `--cursor <continueCursor>`
@@ -72,6 +78,7 @@ List the songs on disk you may play that credit an artist, theirs and the ones t
 
 - CLI: `lar music artists tracks`
 - Kind: query
+- Does: reads
 - Scope: music:read
 - Arguments: `{ artistId: Id<"artists">; paginationOpts: { numItems: number; cursor: string | null; endCursor?: string | null; id?: number; maximumRowsRead?: number; maximumBytesRead?: number } }`
 - Pages: `--limit <n>` (default 100) and `--cursor <continueCursor>`
@@ -83,6 +90,7 @@ List the artist credits in a music library you manage that name several artists,
 
 - CLI: `lar music credits list`
 - Kind: query
+- Does: reads
 - Scope: music:edit
 - Arguments: `{ libraryId: Id<"libraries">; paginationOpts: { numItems: number; cursor: string | null; endCursor?: string | null; id?: number; maximumRowsRead?: number; maximumBytesRead?: number } }`
 - Pages: `--limit <n>` (default 100) and `--cursor <continueCursor>`
@@ -94,6 +102,7 @@ List the corrections to artist credits in a music library you manage.
 
 - CLI: `lar music credits overrides`
 - Kind: query
+- Does: reads
 - Scope: music:edit
 - Arguments: `{ libraryId: Id<"libraries">; paginationOpts: { numItems: number; cursor: string | null; endCursor?: string | null; id?: number; maximumRowsRead?: number; maximumBytesRead?: number } }`
 - Pages: `--limit <n>` (default 100) and `--cursor <continueCursor>`
@@ -105,6 +114,7 @@ Remove a correction to an artist credit in a music library you manage, so the li
 
 - CLI: `lar music credits remove-override`
 - Kind: mutation
+- Does: edits
 - Scope: music:edit
 - Arguments: `{ libraryId: Id<"libraries">; name: string }`
 - Result: `null`
@@ -115,6 +125,7 @@ Correct an artist credit in a music library you manage: together keeps it one ar
 
 - CLI: `lar music credits set-override`
 - Kind: mutation
+- Does: edits
 - Scope: music:edit
 - Arguments: `{ libraryId: Id<"libraries">; name: string; mode: "together" | "split" }`
 - Result: `null`
@@ -125,6 +136,7 @@ List the songs you played, most recent first.
 
 - CLI: `lar music history list`
 - Kind: query
+- Does: reads
 - Scope: music:read
 - Arguments: `{ paginationOpts: { numItems: number; cursor: string | null; endCursor?: string | null; id?: number; maximumRowsRead?: number; maximumBytesRead?: number } }`
 - Pages: `--limit <n>` (default 100) and `--cursor <continueCursor>`
@@ -136,6 +148,7 @@ Show your music home: recently added and recently played albums, recently played
 
 - CLI: `lar music library home`
 - Kind: query
+- Does: reads
 - Scope: music:read
 - Arguments: none
 - Result: `{ recentlyAdded: Array<{ id: Id<"albums">; title: string; artist: string; artistId: Id<"artists">; credits?: Array<{ artistId: Id<"artists">; name: string }>; year: number | null; artUrl: string | null; trackCount: number }>; recentlyPlayed: Array<{ id: Id<"albums">; title: string; artist: string; artistId: Id<"artists">; credits?: Array<{ artistId: Id<"artists">; name: string }>; year: number | null; artUrl: string | null; trackCount: number }>; recentlyPlayedArtists: Array<{ id: Id<"artists">; name: string; albumCount: number; trackCount?: number; artUrl: string | null }>; stats: { tracks: number; albums: number; artists: number; durationMs: number } }`
@@ -146,6 +159,7 @@ Search the songs, albums, and artists you may play.
 
 - CLI: `lar music library search`
 - Kind: query
+- Does: reads
 - Scope: music:read
 - Arguments: `{ query: string; limit?: number }`
 - Result: `{ tracks: Array<{ id: Id<"tracks">; title: string; artist: string; artistId: Id<"artists">; credits?: Array<{ artistId: Id<"artists">; name: string }>; album: string; albumId: Id<"albums">; trackNumber: number | null; discNumber: number | null; durationMs: number; codec: string; lossless: boolean; bitrate: number | null; sampleRate: number | null; bitDepth: number | null; artUrl: string | null; liked: boolean }>; albums: Array<{ id: Id<"albums">; title: string; artist: string; artistId: Id<"artists">; credits?: Array<{ artistId: Id<"artists">; name: string }>; year: number | null; artUrl: string | null; trackCount: number }>; artists: Array<{ id: Id<"artists">; name: string; albumCount: number; trackCount?: number; artUrl: string | null }> }`
@@ -156,6 +170,7 @@ List the songs you like, newest first.
 
 - CLI: `lar music likes list`
 - Kind: query
+- Does: reads
 - Scope: music:read
 - Arguments: `{ paginationOpts: { numItems: number; cursor: string | null; endCursor?: string | null; id?: number; maximumRowsRead?: number; maximumBytesRead?: number } }`
 - Pages: `--limit <n>` (default 100) and `--cursor <continueCursor>`
@@ -167,6 +182,7 @@ Like or unlike a song.
 
 - CLI: `lar music likes set`
 - Kind: mutation
+- Does: adds
 - Scope: music:play
 - Arguments: `{ trackId: Id<"tracks">; liked: boolean }`
 - Result: `null`
@@ -177,6 +193,7 @@ Look up lyrics on LRCLIB for every song in the music libraries you can read that
 
 - CLI: `lar music lyrics backfill`
 - Kind: mutation
+- Does: adds
 - Scope: music:edit
 - Arguments: none
 - Result: `{ libraries: number }`
@@ -187,6 +204,7 @@ Turn lyrics lookups on LRCLIB on or off (owners and admins); while off, no reque
 
 - CLI: `lar music lyrics configure`
 - Kind: mutation
+- Does: edits
 - Scope: music:edit
 - Arguments: `{ remote: boolean }`
 - Result: `null`
@@ -197,6 +215,7 @@ Get a song's lyrics, timed line by line when its lyrics are synced.
 
 - CLI: `lar music lyrics get`
 - Kind: query
+- Does: reads
 - Scope: music:play
 - Arguments: `{ trackId: Id<"tracks"> }`
 - Result: `{ status: "none" } | { status: "instrumental" } | { status: "pending"; fallback: { kind: "main" | "translation" | "pronunciation"; lang: string | null; origin: { type: "sidecar"; fileName: string; format: "lrc" | "elrc" | "ttml" | "vtt" | "srt" | "txt" | "lyricsfile" } | { type: "embedded"; tag: "id3:USLT" | "id3:SYLT" | "vorbis:LYRICS" | "vorbis:UNSYNCEDLYRICS" | "vorbis:SYNCEDLYRICS" | "mp4:lyr" | "other" } | { type: "lrclib"; recordId: number }; body: { type: "synced"; lines: Array<{ text: string; startMs: number; endMs: number | null; words: Array<{ text: string; startMs: number; endMs: number | null }> | null; voice: string | null }> } | { type: "plain"; text: string } } | null } | { status: "synced"; source: "file" | "lrclib"; main: { kind: "main" | "translation" | "pronunciation"; lang: string | null; origin: { type: "sidecar"; fileName: string; format: "lrc" | "elrc" | "ttml" | "vtt" | "srt" | "txt" | "lyricsfile" } | { type: "embedded"; tag: "id3:USLT" | "id3:SYLT" | "vorbis:LYRICS" | "vorbis:UNSYNCEDLYRICS" | "vorbis:SYNCEDLYRICS" | "mp4:lyr" | "other" } | { type: "lrclib"; recordId: number }; body: { type: "synced"; lines: Array<{ text: string; startMs: number; endMs: number | null; words: Array<{ text: string; startMs: number; endMs: number | null }> | null; voice: string | null }> } | { type: "plain"; text: string } }; extras: Array<{ kind: "main" | "translation" | "pronunciation"; lang: string | null; origin: { type: "sidecar"; fileName: string; format: "lrc" | "elrc" | "ttml" | "vtt" | "srt" | "txt" | "lyricsfile" } | { type: "embedded"; tag: "id3:USLT" | "id3:SYLT" | "vorbis:LYRICS" | "vorbis:UNSYNCEDLYRICS" | "vorbis:SYNCEDLYRICS" | "mp4:lyr" | "other" } | { type: "lrclib"; recordId: number }; body: { type: "synced"; lines: Array<{ text: string; startMs: number; endMs: number | null; words: Array<{ text: string; startMs: number; endMs: number | null }> | null; voice: string | null }> } | { type: "plain"; text: string } }> } | { status: "plain"; source: "file" | "lrclib"; main: { kind: "main" | "translation" | "pronunciation"; lang: string | null; origin: { type: "sidecar"; fileName: string; format: "lrc" | "elrc" | "ttml" | "vtt" | "srt" | "txt" | "lyricsfile" } | { type: "embedded"; tag: "id3:USLT" | "id3:SYLT" | "vorbis:LYRICS" | "vorbis:UNSYNCEDLYRICS" | "vorbis:SYNCEDLYRICS" | "mp4:lyr" | "other" } | { type: "lrclib"; recordId: number }; body: { type: "synced"; lines: Array<{ text: string; startMs: number; endMs: number | null; words: Array<{ text: string; startMs: number; endMs: number | null }> | null; voice: string | null }> } | { type: "plain"; text: string } }; extras: Array<{ kind: "main" | "translation" | "pronunciation"; lang: string | null; origin: { type: "sidecar"; fileName: string; format: "lrc" | "elrc" | "ttml" | "vtt" | "srt" | "txt" | "lyricsfile" } | { type: "embedded"; tag: "id3:USLT" | "id3:SYLT" | "vorbis:LYRICS" | "vorbis:UNSYNCEDLYRICS" | "vorbis:SYNCEDLYRICS" | "mp4:lyr" | "other" } | { type: "lrclib"; recordId: number }; body: { type: "synced"; lines: Array<{ text: string; startMs: number; endMs: number | null; words: Array<{ text: string; startMs: number; endMs: number | null }> | null; voice: string | null }> } | { type: "plain"; text: string } }> }`
@@ -207,6 +226,7 @@ Show whether the server looks up lyrics on LRCLIB for songs without synced lyric
 
 - CLI: `lar music lyrics status`
 - Kind: query
+- Does: reads
 - Scope: music:edit
 - Arguments: none
 - Result: `{ remote: boolean }`
@@ -217,6 +237,7 @@ Record that a song you started is playing, once per start, in your history.
 
 - CLI: `lar music play report`
 - Kind: mutation
+- Does: adds
 - Scope: music:play
 - Arguments: `{ trackId: Id<"tracks">; playbackId: string }`
 - Result: `{ recorded: boolean }`
@@ -227,6 +248,7 @@ Record songs a device played offline in your history (500 at most); a play sent 
 
 - CLI: `lar music play report-offline`
 - Kind: mutation
+- Does: adds
 - Scope: music:play
 - Arguments: `{ plays: Array<{ trackId: Id<"tracks">; playedAt: number }>; sentAt: number }`
 - Result: `{ recorded: number }`
@@ -237,6 +259,7 @@ Start a song: get a stream ticket for it in this session.
 
 - CLI: `lar music play start`
 - Kind: mutation
+- Does: adds
 - Scope: music:play
 - Arguments: `{ trackId: Id<"tracks"> }`
 - Result: `{ trackId: Id<"tracks">; playbackId: string; startedAt: number; ticket: string; expiresAt: number }`
@@ -247,6 +270,7 @@ Describe a track or album you may play, with ticketed artwork and no catalog lin
 
 - CLI: `lar music playback get`
 - Kind: query
+- Does: reads
 - Scope: music:play
 - Arguments: `{ item: { type: "track"; id: Id<"tracks"> } | { type: "album"; id: Id<"albums"> } }`
 - Result: `{ kind: "track"; id: Id<"tracks">; title: string; artist: string; credits?: Array<{ name: string }>; album: string; trackNumber: number | null; discNumber: number | null; durationMs: number; artUrl: string | null } | { kind: "album"; id: Id<"albums">; title: string; artist: string; credits?: Array<{ name: string }>; year: number | null; genre: string | null; format: string; artUrl: string | null }`
@@ -257,6 +281,7 @@ Page only the songs on disk you may play in this album, in disc and track order.
 
 - CLI: `lar music playback tracks`
 - Kind: query
+- Does: reads
 - Scope: music:play
 - Arguments: `{ albumId: Id<"albums">; paginationOpts: { numItems: number; cursor: string | null; endCursor?: string | null; id?: number; maximumRowsRead?: number; maximumBytesRead?: number } }`
 - Pages: `--limit <n>` (default 100) and `--cursor <continueCursor>`
@@ -268,6 +293,7 @@ Add songs to the end of a playlist you own or collaborate on (2,000 songs at mos
 
 - CLI: `lar music playlists add-tracks`
 - Kind: mutation
+- Does: adds
 - Scope: music:edit
 - Arguments: `{ playlistId: Id<"playlists">; trackIds: Array<Id<"tracks">> }`
 - Result: `{ itemIds: Array<Id<"playlistItems">>; rest: Array<Id<"tracks">> }`
@@ -278,6 +304,7 @@ Create a playlist, with songs to start it.
 
 - CLI: `lar music playlists create`
 - Kind: mutation
+- Does: adds
 - Scope: music:edit
 - Arguments: `{ name: string; description?: string; trackIds?: Array<Id<"tracks">> }`
 - Result: `{ playlistId: Id<"playlists">; rest: Array<Id<"tracks">> }`
@@ -288,6 +315,7 @@ Show a playlist: yours, one shared with you, or one shared with everyone.
 
 - CLI: `lar music playlists get`
 - Kind: query
+- Does: reads
 - Scope: music:read
 - Arguments: `{ playlistId: Id<"playlists"> }`
 - Result: `{ id: Id<"playlists">; name: string; description: string | null; trackCount: number; durationMs: number; artUrls: Array<string>; updatedAt: number; owner: { id: Id<"users">; name: string } | null; visibility: "private" | "shared"; sharedWithPeople: boolean; access: "owner" | "collaborator" | "viewer" }`
@@ -298,6 +326,7 @@ List a playlist's songs in order, with the ones you cannot play greyed out.
 
 - CLI: `lar music playlists items`
 - Kind: query
+- Does: reads
 - Scope: music:read
 - Arguments: `{ playlistId: Id<"playlists">; paginationOpts: { numItems: number; cursor: string | null; endCursor?: string | null; id?: number; maximumRowsRead?: number; maximumBytesRead?: number } }`
 - Pages: `--limit <n>` (default 100) and `--cursor <continueCursor>`
@@ -309,6 +338,7 @@ List your playlists, most recently changed first.
 
 - CLI: `lar music playlists list`
 - Kind: query
+- Does: reads
 - Scope: music:read
 - Arguments: `{ paginationOpts: { numItems: number; cursor: string | null; endCursor?: string | null; id?: number; maximumRowsRead?: number; maximumBytesRead?: number } }`
 - Pages: `--limit <n>` (default 100) and `--cursor <continueCursor>`
@@ -320,6 +350,7 @@ Move a playlist entry to just after another (--after-item-id), or to the top whe
 
 - CLI: `lar music playlists move-item`
 - Kind: mutation
+- Does: edits
 - Scope: music:edit
 - Arguments: `{ playlistId: Id<"playlists">; itemId: Id<"playlistItems">; afterItemId?: Id<"playlistItems"> }`
 - Result: `null`
@@ -330,6 +361,7 @@ Delete a playlist you own.
 
 - CLI: `lar music playlists remove`
 - Kind: mutation
+- Does: deletes
 - Scope: music:edit
 - Arguments: `{ playlistId: Id<"playlists"> }`
 - Result: `null`
@@ -340,6 +372,7 @@ Remove an entry from a playlist you own or collaborate on.
 
 - CLI: `lar music playlists remove-item`
 - Kind: mutation
+- Does: edits
 - Scope: music:edit
 - Arguments: `{ playlistId: Id<"playlists">; itemId: Id<"playlistItems"> }`
 - Result: `null`
@@ -350,6 +383,7 @@ Share a playlist you own with someone as a viewer (default) or a collaborator, w
 
 - CLI: `lar music playlists share`
 - Kind: mutation
+- Does: edits
 - Scope: music:edit
 - API keys: refused
 - Arguments: `{ playlistId: Id<"playlists">; userId: Id<"users">; role?: "viewer" | "collaborator" }`
@@ -361,6 +395,7 @@ List playlists other people shared with you by name.
 
 - CLI: `lar music playlists shared`
 - Kind: query
+- Does: reads
 - Scope: music:read
 - Arguments: `{ paginationOpts: { numItems: number; cursor: string | null; endCursor?: string | null; id?: number; maximumRowsRead?: number; maximumBytesRead?: number } }`
 - Pages: `--limit <n>` (default 100) and `--cursor <continueCursor>`
@@ -372,6 +407,7 @@ Show who a playlist you own is shared with.
 
 - CLI: `lar music playlists sharing`
 - Kind: query
+- Does: reads
 - Scope: music:edit
 - Arguments: `{ playlistId: Id<"playlists"> }`
 - Result: `{ visibility: "private" | "shared"; people: Array<{ person: { id: Id<"users">; name: string }; role: "viewer" | "collaborator" }> }`
@@ -382,6 +418,7 @@ Stop sharing a playlist with someone, or leave one shared with you; naming no on
 
 - CLI: `lar music playlists unshare`
 - Kind: mutation
+- Does: edits
 - Scope: music:edit
 - Arguments: `{ playlistId: Id<"playlists">; userId?: Id<"users"> }`
 - Result: `null`
@@ -392,6 +429,7 @@ Rename a playlist you own or change its description; an empty description clears
 
 - CLI: `lar music playlists update`
 - Kind: mutation
+- Does: edits
 - Scope: music:edit
 - Arguments: `{ playlistId: Id<"playlists">; name?: string; description?: string }`
 - Result: `null`
@@ -402,6 +440,7 @@ Make a playlist you own private, or shared: everyone on this server can open and
 
 - CLI: `lar music playlists visibility`
 - Kind: mutation
+- Does: edits
 - Scope: music:edit
 - API keys: refused
 - Arguments: `{ playlistId: Id<"playlists">; visibility: "private" | "shared" }`
@@ -413,6 +452,7 @@ Add songs to your queue: --next plays them after the current song, otherwise the
 
 - CLI: `lar music queue add`
 - Kind: mutation
+- Does: adds
 - Scope: music:play
 - Arguments: `{ trackIds: Array<Id<"tracks">>; next?: boolean; afterItemId?: Id<"playQueueEntries"> }`
 - Result: `{ itemIds: Array<Id<"playQueueEntries">>; rest: Array<Id<"tracks">> }`
@@ -423,6 +463,7 @@ Turn autoplay on or off: when the queue runs out, play the same artist, then gen
 
 - CLI: `lar music queue autoplay`
 - Kind: mutation
+- Does: adds
 - Scope: music:play
 - Arguments: `{ on: boolean }`
 - Result: `null`
@@ -433,6 +474,7 @@ Clear everything after the current song.
 
 - CLI: `lar music queue clear`
 - Kind: mutation
+- Does: adds
 - Scope: music:play
 - Arguments: none
 - Result: `null`
@@ -443,6 +485,7 @@ Show your queue: the entry playing, how many there are, shuffle, repeat, and aut
 
 - CLI: `lar music queue get`
 - Kind: query
+- Does: reads
 - Scope: music:play
 - Arguments: none
 - Result: `{ current: Id<"playQueueEntries"> | null; count: number; shuffle: boolean; repeat: "off" | "all" | "one"; autoplay: boolean; revision: number }`
@@ -453,6 +496,7 @@ Make a queue entry the one playing.
 
 - CLI: `lar music queue jump`
 - Kind: mutation
+- Does: adds
 - Scope: music:play
 - Arguments: `{ itemId: Id<"playQueueEntries"> }`
 - Result: `null`
@@ -463,6 +507,7 @@ List your queue's entries in play order.
 
 - CLI: `lar music queue list`
 - Kind: query
+- Does: reads
 - Scope: music:play
 - Arguments: `{ paginationOpts: { numItems: number; cursor: string | null; endCursor?: string | null; id?: number; maximumRowsRead?: number; maximumBytesRead?: number } }`
 - Pages: `--limit <n>` (default 100) and `--cursor <continueCursor>`
@@ -474,6 +519,7 @@ Move a queue entry to just after another (--after-item-id), or to the top when n
 
 - CLI: `lar music queue move`
 - Kind: mutation
+- Does: adds
 - Scope: music:play
 - Arguments: `{ itemId: Id<"playQueueEntries">; afterItemId?: Id<"playQueueEntries"> }`
 - Result: `null`
@@ -484,6 +530,7 @@ Replace your queue with songs (2,000 at most, 1,000 kept) and play the one at --
 
 - CLI: `lar music queue play`
 - Kind: mutation
+- Does: adds
 - Scope: music:play
 - Arguments: `{ trackIds: Array<Id<"tracks">>; index?: number; shuffle?: boolean }`
 - Result: `{ current: Id<"playQueueEntries"> }`
@@ -494,6 +541,7 @@ Remove an entry from your queue.
 
 - CLI: `lar music queue remove`
 - Kind: mutation
+- Does: adds
 - Scope: music:play
 - Arguments: `{ itemId: Id<"playQueueEntries"> }`
 - Result: `null`
@@ -504,6 +552,7 @@ Set repeat to off, all, or one.
 
 - CLI: `lar music queue repeat`
 - Kind: mutation
+- Does: adds
 - Scope: music:play
 - Arguments: `{ mode: "off" | "all" | "one" }`
 - Result: `null`
@@ -514,6 +563,7 @@ Turn shuffle on or off.
 
 - CLI: `lar music queue shuffle`
 - Kind: mutation
+- Does: adds
 - Scope: music:play
 - Arguments: `{ on: boolean }`
 - Result: `null`
@@ -524,6 +574,7 @@ Show a song you may see: its title, artist, and album.
 
 - CLI: `lar music tracks get`
 - Kind: query
+- Does: reads
 - Scope: music:read
 - Arguments: `{ trackId: Id<"tracks"> }`
 - Result: `{ id: Id<"tracks">; title: string; artist: string; artistId: Id<"artists">; credits?: Array<{ artistId: Id<"artists">; name: string }>; album: string; albumId: Id<"albums">; trackNumber: number | null; discNumber: number | null; durationMs: number; codec: string; lossless: boolean; bitrate: number | null; sampleRate: number | null; bitDepth: number | null; artUrl: string | null; liked: boolean }`
@@ -534,6 +585,7 @@ List the songs you may play, by title.
 
 - CLI: `lar music tracks list`
 - Kind: query
+- Does: reads
 - Scope: music:read
 - Arguments: `{ paginationOpts: { numItems: number; cursor: string | null; endCursor?: string | null; id?: number; maximumRowsRead?: number; maximumBytesRead?: number } }`
 - Pages: `--limit <n>` (default 100) and `--cursor <continueCursor>`

@@ -728,6 +728,7 @@ export const movies = [
   }),
   mutation("movies.people.requestDetails", {
     summary: "Fetch a person's biography and dates when they are missing, at most every six hours",
+    does: "adds",
     scope: "movies:read",
     args: { personId: v.id("people") },
     result: v.null(),
@@ -759,12 +760,14 @@ export const movies = [
   }),
   mutation("movies.myList.add", {
     summary: "Add a title to your list",
+    does: "adds",
     scope: "movies:play",
     args: { titleId: v.id("titles") },
     result: v.null(),
   }),
   mutation("movies.myList.remove", {
     summary: "Take a title off your list",
+    does: "adds",
     scope: "movies:play",
     args: { titleId: v.id("titles") },
     result: v.null(),
@@ -783,12 +786,14 @@ export const movies = [
   }),
   mutation("movies.history.markWatched", {
     summary: "Mark a movie, an episode, or a whole show watched",
+    does: "adds",
     scope: "movies:play",
     args: watchTarget,
     result: v.null(),
   }),
   mutation("movies.history.markUnwatched", {
     summary: "Mark a movie, an episode, or a whole show unwatched",
+    does: "adds",
     scope: "movies:play",
     args: watchTarget,
     result: v.null(),
@@ -796,6 +801,7 @@ export const movies = [
   mutation("movies.play.start", {
     summary:
       "Start a movie or an episode: choose its file, resume your position, and get a stream ticket for this session",
+    does: "adds",
     scope: "movies:play",
     args: {
       titleId: v.id("titles"),
@@ -823,6 +829,7 @@ export const movies = [
   }),
   mutation("movies.play.report", {
     summary: "Save your position in a file you started, marking it watched at the end",
+    does: "adds",
     scope: "movies:play",
     args: {
       fileId: v.id("mediaFiles"),
@@ -838,6 +845,7 @@ export const movies = [
   }),
   mutation("movies.play.reportOffline", {
     summary: "Save progress made while playing a download offline; newer progress elsewhere wins",
+    does: "adds",
     scope: "movies:play",
     args: {
       fileId: v.id("mediaFiles"),
@@ -852,18 +860,21 @@ export const movies = [
   }),
   mutation("movies.metadata.match", {
     summary: "Match a title to a TMDB entry, which rescans then keep",
+    does: "edits",
     scope: "movies:edit",
     args: { titleId: v.id("titles"), provider: v.literal("tmdb"), providerId: v.string() },
     result: v.object({ jobId: v.id("jobs") }),
   }),
   mutation("movies.metadata.refresh", {
     summary: "Fetch a title's details again from its current match",
+    does: "edits",
     scope: "movies:edit",
     args: { titleId: v.id("titles") },
     result: v.object({ jobId: v.id("jobs") }),
   }),
   mutation("movies.metadata.edit", {
     summary: "Set or clear your edits to a title's name, sort name, year, overview, or rating",
+    does: "edits",
     scope: "movies:edit",
     args: {
       titleId: v.id("titles"),
@@ -886,6 +897,7 @@ export const movies = [
   }),
   mutation("movies.imports.cancel", {
     summary: "Stop a Jellyfin or Plex import, as an owner or an admin; what it already wrote stays",
+    does: "edits",
     scope: "movies:edit",
     args: {
       importId: v.id("imports"),

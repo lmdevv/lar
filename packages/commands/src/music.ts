@@ -351,6 +351,7 @@ export const music = [
   }),
   mutation("music.playlists.create", {
     summary: "Create a playlist, with songs to start it",
+    does: "adds",
     scope: "music:edit",
     args: {
       /** 1 to 120 printable characters. */
@@ -364,6 +365,7 @@ export const music = [
   }),
   mutation("music.playlists.update", {
     summary: "Rename a playlist you own or change its description; an empty description clears it",
+    does: "edits",
     scope: "music:edit",
     args: {
       playlistId: v.id("playlists"),
@@ -374,6 +376,7 @@ export const music = [
   }),
   mutation("music.playlists.remove", {
     summary: "Delete a playlist you own",
+    does: "deletes",
     scope: "music:edit",
     args: { playlistId: v.id("playlists") },
     result: v.null(),
@@ -381,12 +384,14 @@ export const music = [
   mutation("music.playlists.addTracks", {
     summary:
       "Add songs to the end of a playlist you own or collaborate on (2,000 songs at most); send any songs left in rest again",
+    does: "adds",
     scope: "music:edit",
     args: { playlistId: v.id("playlists"), trackIds },
     result: v.object({ itemIds: v.array(v.id("playlistItems")), rest }),
   }),
   mutation("music.playlists.removeItem", {
     summary: "Remove an entry from a playlist you own or collaborate on",
+    does: "edits",
     scope: "music:edit",
     args: { playlistId: v.id("playlists"), itemId: v.id("playlistItems") },
     result: v.null(),
@@ -394,6 +399,7 @@ export const music = [
   mutation("music.playlists.moveItem", {
     summary:
       "Move a playlist entry to just after another (--after-item-id), or to the top when none is given",
+    does: "edits",
     scope: "music:edit",
     args: {
       playlistId: v.id("playlists"),
@@ -414,6 +420,7 @@ export const music = [
   mutation("music.playlists.share", {
     summary:
       "Share a playlist you own with someone as a viewer (default) or a collaborator, who adds, removes, and reorders songs",
+    does: "edits",
     scope: "music:edit",
     refusesKeys: true,
     args: {
@@ -426,6 +433,7 @@ export const music = [
   mutation("music.playlists.unshare", {
     summary:
       "Stop sharing a playlist with someone, or leave one shared with you; naming no one stops sharing it at all",
+    does: "edits",
     scope: "music:edit",
     args: { playlistId: v.id("playlists"), userId: v.optional(v.id("users")) },
     result: v.null(),
@@ -433,6 +441,7 @@ export const music = [
   mutation("music.playlists.visibility", {
     summary:
       "Make a playlist you own private, or shared: everyone on this server can open and play it",
+    does: "edits",
     scope: "music:edit",
     refusesKeys: true,
     args: { playlistId: v.id("playlists"), visibility: playlistVisibility },
@@ -446,6 +455,7 @@ export const music = [
   }),
   mutation("music.likes.set", {
     summary: "Like or unlike a song",
+    does: "adds",
     scope: "music:play",
     args: { trackId: v.id("tracks"), liked: v.boolean() },
     result: v.null(),
@@ -496,6 +506,7 @@ export const music = [
   mutation("music.queue.play", {
     summary:
       "Replace your queue with songs (2,000 at most, 1,000 kept) and play the one at --index, the first by default; --shuffle or --no-shuffle turns shuffle on or off with it",
+    does: "adds",
     scope: "music:play",
     args: {
       trackIds,
@@ -508,6 +519,7 @@ export const music = [
   mutation("music.queue.add", {
     summary:
       "Add songs to your queue: --next plays them after the current song, otherwise they go after your other queued songs (before autoplay); send any songs left in rest again with --after-item-id set to the last item id added so far",
+    does: "adds",
     scope: "music:play",
     args: {
       trackIds,
@@ -522,6 +534,7 @@ export const music = [
   }),
   mutation("music.queue.remove", {
     summary: "Remove an entry from your queue",
+    does: "adds",
     scope: "music:play",
     args: { itemId: v.id("playQueueEntries") },
     result: v.null(),
@@ -529,30 +542,35 @@ export const music = [
   mutation("music.queue.move", {
     summary:
       "Move a queue entry to just after another (--after-item-id), or to the top when none is given",
+    does: "adds",
     scope: "music:play",
     args: { itemId: v.id("playQueueEntries"), afterItemId: v.optional(v.id("playQueueEntries")) },
     result: v.null(),
   }),
   mutation("music.queue.clear", {
     summary: "Clear everything after the current song",
+    does: "adds",
     scope: "music:play",
     args: {},
     result: v.null(),
   }),
   mutation("music.queue.jump", {
     summary: "Make a queue entry the one playing",
+    does: "adds",
     scope: "music:play",
     args: { itemId: v.id("playQueueEntries") },
     result: v.null(),
   }),
   mutation("music.queue.shuffle", {
     summary: "Turn shuffle on or off",
+    does: "adds",
     scope: "music:play",
     args: { on: v.boolean() },
     result: v.null(),
   }),
   mutation("music.queue.repeat", {
     summary: "Set repeat to off, all, or one",
+    does: "adds",
     scope: "music:play",
     args: { mode: repeatMode },
     result: v.null(),
@@ -560,6 +578,7 @@ export const music = [
   mutation("music.queue.autoplay", {
     summary:
       "Turn autoplay on or off: when the queue runs out, play the same artist, then genre, then era",
+    does: "adds",
     scope: "music:play",
     args: { on: v.boolean() },
     result: v.null(),
@@ -603,6 +622,7 @@ export const music = [
   mutation("music.lyrics.configure", {
     summary:
       "Turn lyrics lookups on LRCLIB on or off (owners and admins); while off, no request reaches LRCLIB, and lyrics already found keep showing",
+    does: "edits",
     scope: "music:edit",
     args: { remote: v.boolean() },
     result: v.null(),
@@ -610,6 +630,7 @@ export const music = [
   mutation("music.lyrics.backfill", {
     summary:
       "Look up lyrics on LRCLIB for every song in the music libraries you can read that has no synced lyrics of its own (owners and admins)",
+    does: "adds",
     scope: "music:edit",
     args: {},
     result: v.object({ libraries: v.number() }),
@@ -640,6 +661,7 @@ export const music = [
   mutation("music.credits.setOverride", {
     summary:
       "Correct an artist credit in a music library you manage: together keeps it one artist, also inside longer credits; split always splits it",
+    does: "edits",
     scope: "music:edit",
     args: {
       libraryId: v.id("libraries"),
@@ -652,12 +674,14 @@ export const music = [
   mutation("music.credits.removeOverride", {
     summary:
       "Remove a correction to an artist credit in a music library you manage, so the library's evidence decides it again",
+    does: "edits",
     scope: "music:edit",
     args: { libraryId: v.id("libraries"), name: v.string() },
     result: v.null(),
   }),
   mutation("music.play.start", {
     summary: "Start a song: get a stream ticket for it in this session",
+    does: "adds",
     scope: "music:play",
     args: { trackId: v.id("tracks") },
     result: v.object({
@@ -672,6 +696,7 @@ export const music = [
   }),
   mutation("music.play.report", {
     summary: "Record that a song you started is playing, once per start, in your history",
+    does: "adds",
     scope: "music:play",
     args: {
       trackId: v.id("tracks"),
@@ -683,6 +708,7 @@ export const music = [
   mutation("music.play.reportOffline", {
     summary:
       "Record songs a device played offline in your history (500 at most); a play sent again records once",
+    does: "adds",
     scope: "music:play",
     args: {
       plays: v.array(

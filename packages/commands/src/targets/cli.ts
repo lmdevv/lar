@@ -10,6 +10,7 @@ const entry = (command: CheckedCommand): string =>
     `name: ${JSON.stringify(command.name)},`,
     `path: ${JSON.stringify(cliPath(command))},`,
     `kind: ${JSON.stringify(command.kind)},`,
+    `does: ${JSON.stringify(command.does)},`,
     `scope: ${JSON.stringify(command.scope)},`,
     `refusesKeys: ${String(command.refusesKeys)},`,
     `summary: ${JSON.stringify(command.summary)},`,

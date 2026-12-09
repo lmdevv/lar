@@ -365,6 +365,7 @@ export const core = [
   }),
   mutation("core.server.backups.run", {
     summary: "Back up the server's database now, or join the backup already queued or running",
+    does: "adds",
     scope: "admin",
     args: {},
     result: v.object({ jobId: v.id("jobs") }),
@@ -394,6 +395,7 @@ export const core = [
   mutation("core.server.updates.configure", {
     summary:
       "Turn the server's daily check for a newer Lar release on or off; off also hides a release it found",
+    does: "edits",
     scope: "admin",
     args: { enabled: v.boolean() },
     result: v.null(),
@@ -450,6 +452,7 @@ export const core = [
   }),
   mutation("core.auth.sessions.end", {
     summary: "Sign out one of your sessions",
+    does: "deletes",
     scope: "account",
     args: { sessionId: v.id("authSessions") },
     result: v.null(),
@@ -457,12 +460,14 @@ export const core = [
   mutation("core.auth.sessions.revoke", {
     summary:
       "End the session a refresh token belongs to, deleting it and every refresh token it has; confirmed even when it had already ended",
+    does: "deletes",
     scope: "public",
     args: { refreshToken: v.string() },
     result: v.object({ confirmed: v.literal(true) }),
   }),
   mutation("core.auth.sessions.endAll", {
     summary: "Sign out every password and device session you have, or every other one",
+    does: "deletes",
     scope: "account",
     args: { keepCurrent: v.boolean() },
     result: v.null(),
@@ -470,6 +475,7 @@ export const core = [
 
   action("core.auth.apiKeys.create", {
     summary: "Create an API key with some of this session's scopes and show its secret once",
+    does: "adds",
     scope: "account",
     refusesKeys: true,
     args: {
@@ -502,12 +508,14 @@ export const core = [
   }),
   mutation("core.auth.apiKeys.revoke", {
     summary: "Revoke one of your API keys and sign out what it signed in",
+    does: "deletes",
     scope: "account",
     args: { keyId: v.id("apiKeys") },
     result: v.null(),
   }),
   mutation("core.auth.apiKeys.endAll", {
     summary: "Stop every API key you have made so far",
+    does: "deletes",
     scope: "account",
     args: {},
     result: v.null(),
@@ -515,6 +523,7 @@ export const core = [
 
   action("core.auth.deviceCodes.start", {
     summary: "Start a device sign-in and return its user code and secret device code",
+    does: "adds",
     scope: "public",
     args: { clientName: v.string() },
     result: v.object({
@@ -542,6 +551,7 @@ export const core = [
   }),
   mutation("core.auth.deviceCodes.approve", {
     summary: "Sign a waiting device in as you, with some of this session's scopes",
+    does: "adds",
     scope: "account",
     refusesKeys: true,
     args: { userCode: v.string(), scopes: v.array(credentialScope) },
@@ -549,6 +559,7 @@ export const core = [
   }),
   mutation("core.auth.deviceCodes.deny", {
     summary: "Refuse a waiting device",
+    does: "edits",
     scope: "account",
     args: { userCode: v.string() },
     result: v.null(),
@@ -557,6 +568,7 @@ export const core = [
   action("core.accounts.invites.create", {
     summary:
       "Create an invite link code for someone new, who picks their own username and password",
+    does: "adds",
     scope: "admin",
     refusesKeys: true,
     args: { role: v.optional(assignableRole), expiresInDays: v.optional(v.number()) },
@@ -565,6 +577,7 @@ export const core = [
   action("core.accounts.invites.createSignIn", {
     summary:
       "Create a one-time invite link code that signs a person in within 15 minutes: yourself, or someone whose password you may reset",
+    does: "adds",
     scope: "account",
     refusesKeys: true,
     args: { userId: v.id("users") },
@@ -592,6 +605,7 @@ export const core = [
   }),
   mutation("core.accounts.invites.revoke", {
     summary: "Revoke an invite so its code stops working",
+    does: "deletes",
     scope: "admin",
     args: { inviteId: v.id("invites") },
     result: v.null(),
@@ -599,6 +613,7 @@ export const core = [
 
   action("core.accounts.resetLinks.create", {
     summary: "Create a one-time link code that lets someone set a new password within a day",
+    does: "adds",
     scope: "admin",
     refusesKeys: true,
     args: { userId: v.id("users") },
@@ -613,6 +628,7 @@ export const core = [
 
   action("core.accounts.users.create", {
     summary: "Create a user with a username and password you choose for them",
+    does: "adds",
     scope: "admin",
     refusesKeys: true,
     args: { username: v.string(), password: v.string(), role: v.optional(assignableRole) },
@@ -633,6 +649,7 @@ export const core = [
   }),
   mutation("core.accounts.users.setRole", {
     summary: "Make someone else an admin or a member; the owner's role never changes this way",
+    does: "deletes",
     scope: "admin",
     refusesKeys: true,
     args: { userId: v.id("users"), role: assignableRole },
@@ -640,6 +657,7 @@ export const core = [
   }),
   mutation("core.accounts.users.handOverOwnership", {
     summary: "Hand ownership of this server to another user and stay an admin, as the owner",
+    does: "edits",
     scope: "admin",
     refusesKeys: true,
     args: { userId: v.id("users") },
@@ -656,18 +674,21 @@ export const core = [
 
   mutation("core.permissions.groups.create", {
     summary: "Create a group of people to share with at once",
+    does: "adds",
     scope: "admin",
     args: { name: v.string() },
     result: v.object({ groupId: v.id("groups") }),
   }),
   mutation("core.permissions.groups.rename", {
     summary: "Rename a group",
+    does: "edits",
     scope: "admin",
     args: { groupId: v.id("groups"), name: v.string() },
     result: v.null(),
   }),
   mutation("core.permissions.groups.remove", {
     summary: "Delete a group, so what was shared with it no longer reaches its members",
+    does: "deletes",
     scope: "admin",
     args: { groupId: v.id("groups") },
     result: v.null(),
@@ -692,6 +713,7 @@ export const core = [
   }),
   mutation("core.permissions.groups.addMember", {
     summary: "Add someone to a group; what is shared with it reaches them on their next call",
+    does: "edits",
     scope: "admin",
     refusesKeys: true,
     args: { groupId: v.id("groups"), userId: v.id("users") },
@@ -699,6 +721,7 @@ export const core = [
   }),
   mutation("core.permissions.groups.removeMember", {
     summary: "Take someone out of a group; what is shared with it stops reaching them at once",
+    does: "edits",
     scope: "admin",
     args: { groupId: v.id("groups"), userId: v.id("users") },
     result: v.null(),
@@ -706,6 +729,7 @@ export const core = [
 
   mutation("core.libraries.create", {
     summary: "Create a library of movies or music from folders on the server and scan it",
+    does: "adds",
     scope: "admin",
     refusesKeys: true,
     args: { name: v.string(), kind: contentDomain, folders: v.array(v.string()) },
@@ -740,6 +764,7 @@ export const core = [
   }),
   mutation("core.libraries.rename", {
     summary: "Rename a library you manage",
+    does: "edits",
     scope: "signed-in",
     args: { libraryId: v.id("libraries"), name: v.string() },
     result: v.null(),
@@ -747,6 +772,7 @@ export const core = [
   mutation("core.libraries.setFolders", {
     summary:
       "Change the folders of a library you manage; what a removed folder held leaves the library",
+    does: "deletes",
     scope: "admin",
     refusesKeys: true,
     args: { libraryId: v.id("libraries"), folders: v.array(v.string()) },
@@ -755,6 +781,7 @@ export const core = [
   mutation("core.libraries.scan", {
     summary:
       "Scan a library for new, changed, and missing files, or join the scan already queued; full reads every file again",
+    does: "adds",
     scope: "signed-in",
     args: {
       libraryId: v.id("libraries"),
@@ -766,6 +793,7 @@ export const core = [
   mutation("core.libraries.cancelScan", {
     summary:
       "Stop a library's scan at the attempt you saw; a finished scan stays as it ended, and what a scan wrote stays",
+    does: "edits",
     scope: "signed-in",
     args: {
       jobId: v.id("jobs"),
@@ -810,6 +838,7 @@ export const core = [
   }),
   mutation("core.libraries.remove", {
     summary: "Delete a library you manage and everything it lists; the files on disk stay",
+    does: "deletes",
     scope: "signed-in",
     refusesKeys: true,
     args: { libraryId: v.id("libraries") },
@@ -818,6 +847,7 @@ export const core = [
 
   mutation("core.permissions.grants.set", {
     summary: "Share something you manage with a person, a group, or everyone, at exactly one level",
+    does: "edits",
     scope: "signed-in",
     refusesKeys: true,
     args: { resource: resourceRef, principal: grantPrincipal, level },
@@ -825,6 +855,7 @@ export const core = [
   }),
   mutation("core.permissions.grants.remove", {
     summary: "Stop sharing something you manage with someone, or leave what was shared with you",
+    does: "edits",
     scope: "signed-in",
     args: { resource: resourceRef, principal: grantPrincipal },
     result: v.null(),
@@ -854,6 +885,7 @@ export const core = [
   mutation("core.restrictions.set", {
     summary:
       "Limit what a member sees by movie rating, explicit music, and library, or lift the limits",
+    does: "edits",
     scope: "admin",
     refusesKeys: true,
     args: { userId: v.id("users"), restrictions: v.union(restrictions, v.null()) },
@@ -863,6 +895,7 @@ export const core = [
   action("core.devices.registry.enroll", {
     summary:
       "Register this app as a personal device, or find it again by its device code, and sign this session in on it",
+    does: "deletes",
     scope: "account",
     refusesKeys: true,
     args: { name: v.string(), device: v.optional(v.string()) },
@@ -879,6 +912,7 @@ export const core = [
   mutation("core.devices.registry.setMode", {
     summary:
       "Make a device shared, so its picker lists everyone who opted in, or personal again; either way everyone on it is signed out",
+    does: "deletes",
     scope: "admin",
     refusesKeys: true,
     args: { deviceId: v.id("devices"), mode: deviceMode },
@@ -886,6 +920,7 @@ export const core = [
   }),
   mutation("core.devices.registry.remove", {
     summary: "Forget a device and sign everyone on it out",
+    does: "deletes",
     scope: "admin",
     refusesKeys: true,
     args: { deviceId: v.id("devices") },
@@ -930,6 +965,7 @@ export const core = [
   mutation("core.devices.tiles.setListed", {
     summary:
       "Put yourself on every shared device's picker or take yourself off; an admin decides it for a kid",
+    does: "edits",
     scope: "account",
     refusesKeys: true,
     args: { userId: v.id("users"), listed: v.boolean() },
@@ -938,6 +974,7 @@ export const core = [
   mutation("core.devices.tiles.setLock", {
     summary:
       "Require someone's tile on shared devices to open with a proof, or stop; the lock a listed kid causes stays",
+    does: "edits",
     scope: "admin",
     refusesKeys: true,
     args: { userId: v.id("users"), locked: v.boolean() },
@@ -946,6 +983,7 @@ export const core = [
   action("core.devices.unlockCodes.set", {
     summary:
       "Set or clear your short unlock code, which opens your tile on shared-device lock screens and never signs in",
+    does: "edits",
     scope: "account",
     refusesKeys: true,
     args: { code: v.union(v.string(), v.null()) },
@@ -953,6 +991,7 @@ export const core = [
   }),
   mutation("core.devices.unlockCodes.reset", {
     summary: "Turn someone's unlock code back on for one shared device after 5 wrong tries",
+    does: "edits",
     scope: "admin",
     refusesKeys: true,
     args: { deviceId: v.id("devices"), userId: v.id("users") },
@@ -961,6 +1000,7 @@ export const core = [
   mutation("core.devices.approvals.request", {
     summary:
       "From a shared device, ask someone signed in elsewhere to open their locked tile, or an adult to let a kid leave",
+    does: "deletes",
     scope: "public",
     args: {
       device: v.string(),
@@ -988,6 +1028,7 @@ export const core = [
   }),
   mutation("core.devices.approvals.approve", {
     summary: "Approve opening your tile on a shared device, or as an adult let a kid leave theirs",
+    does: "deletes",
     scope: "account",
     refusesKeys: true,
     args: { approvalId: v.id("tileApprovals") },
@@ -995,6 +1036,7 @@ export const core = [
   }),
   mutation("core.devices.approvals.deny", {
     summary: "Refuse a shared-device approval",
+    does: "edits",
     scope: "account",
     refusesKeys: true,
     args: { approvalId: v.id("tileApprovals") },
@@ -1003,6 +1045,7 @@ export const core = [
   action("core.devices.deviceGrants.issue", {
     summary:
       "Issue the grant this phone or tablet keeps for your other apps, or confirm the one it keeps, and show it; a grant it keeps for someone else is revoked, signing them out of its apps",
+    does: "deletes",
     scope: "account",
     refusesKeys: true,
     args: { name: v.string(), grant: v.optional(v.string()) },
@@ -1025,6 +1068,7 @@ export const core = [
   }),
   mutation("core.devices.deviceGrants.revoke", {
     summary: "Revoke one of your device grants and sign out every app it signed in",
+    does: "deletes",
     scope: "account",
     args: { grantId: v.id("deviceGrants") },
     result: v.null(),
@@ -1040,6 +1084,7 @@ export const core = [
   mutation("core.settings.set", {
     summary:
       "Change some of your settings; each follows you or stays on this device, as the settings table marks it",
+    does: "edits",
     scope: "signed-in",
     args: settingFields("all", "optional"),
     result: settingsView,
@@ -1072,6 +1117,7 @@ export const core = [
   mutation("core.connect.targets.control", {
     summary:
       "Pause, play, or seek a device you can control; it follows within about a quarter second",
+    does: "adds",
     scope: "signed-in",
     args: {
       deviceId: v.id("devices"),
@@ -1083,6 +1129,7 @@ export const core = [
   mutation("core.connect.targets.load", {
     summary:
       "Play something on a device you can control, from a position, when you and the person on that device can both play it",
+    does: "adds",
     scope: "signed-in",
     args: { deviceId: v.id("devices"), item: domainItem, positionMs: v.optional(v.number()) },
     result: v.object({ revision: v.number() }),
@@ -1090,6 +1137,7 @@ export const core = [
   mutation("core.connect.targets.move", {
     summary:
       "Move what plays on one device you can control to another at the same position; the first one stops",
+    does: "adds",
     scope: "signed-in",
     args: { from: v.id("devices"), to: v.id("devices") },
     result: v.object({ revision: v.number() }),
@@ -1097,6 +1145,7 @@ export const core = [
   mutation("core.connect.player.report", {
     summary:
       "Report what this device plays, where it plays it, and the newest request it has applied",
+    does: "adds",
     scope: "signed-in",
     args: {
       output: connectOutput,
@@ -1115,6 +1164,7 @@ export const core = [
   mutation("core.downloads.add", {
     summary:
       "Keep an item on this device for offline play at its download quality, within the device's download limit",
+    does: "adds",
     scope: "signed-in",
     args: { item: downloadItem },
     result: v.null(),
@@ -1129,6 +1179,7 @@ export const core = [
   mutation("core.downloads.fetch", {
     summary:
       "Get a 15-minute download ticket for the current version of an item you keep on this device",
+    does: "adds",
     scope: "signed-in",
     args: { item: downloadItem },
     result: v.union(
@@ -1147,6 +1198,7 @@ export const core = [
   }),
   mutation("core.downloads.remove", {
     summary: "Stop keeping an item on this device and free the space it takes",
+    does: "deletes",
     scope: "signed-in",
     args: { item: downloadItem },
     result: v.null(),
@@ -1165,6 +1217,7 @@ export const core = [
   mutation("core.downloads.setCap", {
     summary:
       "Set how many bytes of downloads a device may keep for everyone on it, or null for the default",
+    does: "edits",
     scope: "admin",
     args: { deviceId: v.id("devices"), bytes: v.union(v.number(), v.null()) },
     result: v.null(),
@@ -1172,6 +1225,7 @@ export const core = [
 
   mutation("core.accounts.me.rename", {
     summary: "Change your username; everything you own stays yours",
+    does: "edits",
     scope: "account",
     refusesKeys: true,
     args: { username: v.string() },
@@ -1179,6 +1233,7 @@ export const core = [
   }),
   mutation("core.accounts.me.setDisplayName", {
     summary: "Set the name you go by in greetings and lists, or clear it to go by your username",
+    does: "edits",
     scope: "account",
     refusesKeys: true,
     args: { displayName: v.union(v.string(), v.null()) },
@@ -1186,6 +1241,7 @@ export const core = [
   }),
   action("core.accounts.me.changePassword", {
     summary: "Change your password and sign out your other password and device sessions",
+    does: "deletes",
     scope: "account",
     refusesKeys: true,
     args: { currentPassword: v.string(), newPassword: v.string() },
@@ -1194,6 +1250,7 @@ export const core = [
   action("core.together.create", {
     summary:
       "Start a group session on something you can play, leaving any session you are a guest in, and get its join link",
+    does: "adds",
     scope: "signed-in",
     refusesKeys: true,
     args: {
@@ -1207,6 +1264,7 @@ export const core = [
   mutation("core.together.join", {
     summary:
       "Join the group session a link opens, or wait for its host to let you in; leaves your other session in this domain",
+    does: "adds",
     scope: "signed-in",
     args: { domain: contentDomain, link: v.string() },
     result: v.object({ state: v.union(v.literal("joined"), v.literal("pending")) }),
@@ -1280,6 +1338,7 @@ export const core = [
   }),
   mutation("core.together.heartbeat", {
     summary: "Keep yourself present in your group session in a domain and read the server clock",
+    does: "adds",
     scope: "signed-in",
     args: { domain: contentDomain },
     result: v.object({ serverTime: v.number() }),
@@ -1287,6 +1346,7 @@ export const core = [
   mutation("core.together.control", {
     summary:
       "Play, pause, seek, change the speed of, or skip to the next item in your group session",
+    does: "adds",
     scope: "signed-in",
     args: { domain: contentDomain, op: controlOp, sessionId: togetherSessionFence },
     result: togetherClock,
@@ -1294,6 +1354,7 @@ export const core = [
   mutation("core.together.ended", {
     summary:
       "Tell your group session that what it plays finished on your player, as its host: once its clock agrees, it moves on to what is queued then, or pauses back at the start with nothing queued",
+    does: "adds",
     scope: "signed-in",
     args: {
       domain: contentDomain,
@@ -1312,6 +1373,7 @@ export const core = [
   mutation("core.together.playNow", {
     summary:
       "Play something you can play now in the group session --session-id names, from its start, playing, for everyone",
+    does: "adds",
     scope: "signed-in",
     args: {
       item: domainItem,
@@ -1341,6 +1403,7 @@ export const core = [
   }),
   mutation("core.together.add", {
     summary: "Queue something you can play in your group session, next or at the end",
+    does: "adds",
     scope: "signed-in",
     args: {
       item: domainItem,
@@ -1358,6 +1421,7 @@ export const core = [
   mutation("core.together.addItems", {
     summary:
       "Queue items at the end of the group session --session-id names, in order (500 at most), as many as one call decides and leaving out any you can't play; send the items after the first taken ones again",
+    does: "adds",
     scope: "signed-in",
     args: {
       domain: contentDomain,
@@ -1370,6 +1434,7 @@ export const core = [
   mutation("core.together.remove", {
     summary:
       "Take an entry out of your group session's queue: any as its host, your own as a guest",
+    does: "adds",
     scope: "signed-in",
     args: { domain: contentDomain, entryId: v.id("togetherEntries") },
     result: v.null(),
@@ -1377,6 +1442,7 @@ export const core = [
   mutation("core.together.reorder", {
     summary:
       "Move an entry of your group session's queue to just after another (--after-entry-id), or to the front when none is given: any as its host, your own as a guest who may add",
+    does: "adds",
     scope: "signed-in",
     args: {
       domain: contentDomain,
@@ -1387,6 +1453,7 @@ export const core = [
   }),
   mutation("core.together.admit", {
     summary: "Let someone waiting to join your group session in, as its host",
+    does: "adds",
     scope: "signed-in",
     args: { domain: contentDomain, userId: v.id("users") },
     result: v.null(),
@@ -1394,6 +1461,7 @@ export const core = [
   action("core.together.block", {
     summary:
       "Remove someone from your group session or turn their request away, as its host; its join link no longer lets them in",
+    does: "edits",
     scope: "signed-in",
     args: { domain: contentDomain, userId: v.id("users") },
     result: v.null(),
@@ -1401,12 +1469,14 @@ export const core = [
   mutation("core.together.configure", {
     summary:
       "Set who may join your group session and whether its guests may control playback and add items",
+    does: "edits",
     scope: "signed-in",
     args: { domain: contentDomain, ...togetherSettings },
     result: v.null(),
   }),
   mutation("core.together.leave", {
     summary: "Leave your group session in a domain; when you host it, it ends for everyone",
+    does: "deletes",
     scope: "signed-in",
     args: { domain: contentDomain },
     result: v.null(),
@@ -1425,6 +1495,7 @@ export const core = [
   mutation("core.guests.configure", {
     summary:
       "Turn guest links on or off; they need the install's guest address, and turning them off ends every link made so far",
+    does: "deletes",
     scope: "admin",
     refusesKeys: true,
     args: { enabled: v.boolean() },
@@ -1433,6 +1504,7 @@ export const core = [
   mutation("core.guests.allow", {
     summary:
       "Let a member make guest links, or stop them; stopping signs them out and ends the links they made",
+    does: "deletes",
     scope: "admin",
     refusesKeys: true,
     args: { userId: v.id("users"), allowed: v.boolean() },
@@ -1455,6 +1527,7 @@ export const core = [
   action("core.guests.links.create", {
     summary:
       "Make a guest link to something you can play or to the group session you host, shown only this once",
+    does: "adds",
     scope: "account",
     refusesKeys: true,
     args: { target: shareTarget, expiresInDays: v.optional(v.number()) },
@@ -1493,6 +1566,7 @@ export const core = [
   mutation("core.guests.links.revoke", {
     summary:
       "Revoke a guest link, yours or as an admin anyone's; its guests are signed out at once",
+    does: "deletes",
     scope: "account",
     args: { linkId: v.id("shareLinks") },
     result: v.null(),

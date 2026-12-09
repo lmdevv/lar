@@ -7,7 +7,8 @@ reference from it.
 To add a command:
 
 1. Declare it in `src/<domain>.ts`, such as `query("core.server.info", { ... })`. The name maps to
-   the Convex function `core/server:info`.
+   the Convex function `core/server:info`. A mutation or an action also declares `does`, what it
+   can do, by the rules on `Does` in `src/command.ts`; a query reads.
 2. Run `pnpm --filter @lar-media/commands generate`.
 3. Write its handler in the Convex module the name maps to, such as
    `packages/platform/convex/core/server.ts`, by passing it to that module's `register` from

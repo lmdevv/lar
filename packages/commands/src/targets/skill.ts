@@ -26,6 +26,7 @@ const entry = (command: CheckedCommand): string =>
     [
       `- CLI: ${codeSpan(`lar ${cliPath(command).join(" ")}`)}`,
       `- Kind: ${command.kind}`,
+      `- Does: ${command.does}`,
       `- Scope: ${command.scope}`,
       ...(command.refusesKeys ? ["- API keys: refused"] : []),
       `- Arguments: ${command.args.length === 0 ? "none" : codeSpan(fieldsType(command.args))}`,
