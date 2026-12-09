@@ -297,6 +297,12 @@ importers:
       '@lar-media/sdk':
         specifier: workspace:*
         version: link:../../packages/sdk
+      '@lar-media/tools':
+        specifier: workspace:*
+        version: link:../../packages/tools
+      '@modelcontextprotocol/sdk':
+        specifier: 1.32.2
+        version: 1.32.2(supports-color@8.1.1)(zod@4.6.7)
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.5

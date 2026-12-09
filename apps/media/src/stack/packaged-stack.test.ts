@@ -8,6 +8,8 @@ import {
 } from "@lar-media/contracts/media-playback";
 import { Platform, TokenStorage } from "@lar-media/sdk/effect";
 import { createMediaServer } from "@lar-media/sdk/promise";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { Context, Effect, Exit, Layer, Option, Redacted, Schema, Scope } from "effect";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
@@ -245,6 +247,50 @@ describe.skipIf(!enabled)("the packaged install", { timeout: 180_000 }, () => {
 
     expect(session.username).toBe(OWNER);
     expect(session.role).toBe("owner");
+  });
+
+  it("serves an API key's tools at /mcp through the proxy, and not through Tailscale Funnel", async () => {
+    const { key, keyId } = await run(
+      owner.core.auth.apiKeys.create({ name: "packaged agent", scopes: ["music:read"] }),
+    );
+
+    const client = new Client({ name: "lar-packaged-test", version: "1.0.0" });
+
+    await client.connect(
+      new StreamableHTTPClientTransport(new URL(`${mediaUrl}/mcp`), {
+        requestInit: { headers: { authorization: `Bearer ${key}` } },
+      }),
+    );
+
+    const tools = (await client.listTools()).tools.map((tool) => tool.name);
+
+    expect(tools).toContain("music_playlists_list");
+    expect(tools.filter((tool) => !tool.startsWith("music_") && !tool.startsWith("core_"))).toEqual(
+      [],
+    );
+
+    const listed = await client.callTool({
+      name: "music_playlists_list",
+      arguments: { paginationOpts: { numItems: 5, cursor: null } },
+    });
+
+    expect(listed.isError).not.toBe(true);
+    await client.close();
+
+    const throughFunnel = await fetch(`${mediaUrl}/mcp`, {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${key}`,
+        "content-type": "application/json",
+        accept: "application/json, text/event-stream",
+        "tailscale-funnel-request": "?1",
+      },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list", params: {} }),
+    });
+
+    expect(throughFunnel.status).toBe(404);
+
+    await run(owner.core.auth.apiKeys.revoke({ keyId }));
   });
 
   it("records how it was installed, and that its settings turn the update check off", async () => {

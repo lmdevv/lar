@@ -45,13 +45,15 @@ already runs any command by name with its own argument and result schemas.
   `{"error":{"code","message"}}` that `lar call` prints, so the agent can correct itself.
 - **Off the internet by default.** `/mcp` answers on the home network and the tailnet. On the
   public address it answers only for a key whose "usable from the internet" switch is on, which is
-  off when a key is made.
+  off when a key is made. Until that switch is built, the public address (the guest door: the guest
+  address or Tailscale Funnel) answers 404 for `/mcp`.
 
 ## Two phases
 
 - **Phase A, agent access.** Outside agents reach the whole server: the CLI and the skill, `lar
   mcp`, `/mcp`, and code mode through Executor over MCP, with the SDK published as a preview.
-  `lar mcp` and the table are built; `/mcp`, the internet switch, and the published SDK follow.
+  `lar mcp`, the table, and `/mcp` on the household's address are built; the internet switch and
+  the published SDK follow.
 - **Phase B, Larry.** Lar's own assistant reuses the same tools as the person who talks to it. The
   owner settled these, and none is built yet:
   - one service, separated by identity: the core creates a grant per person, with the scopes the
@@ -69,10 +71,13 @@ already runs any command by name with its own argument and result schemas.
 - A new command is a new tool with no further work, and its label, scope, and key rule carry over.
 - An agent sees about two hundred tools for an admin and fewer for a narrow key. A client that loads
   every tool's schema up front pays for that in context; a narrow key is the way to keep it small.
-- Effect's MCP server is marked unstable; `effect/ai` is allowed in the two packages that use it.
+- Effect's MCP server is marked unstable; `effect/ai` is allowed in the three packages that use it:
+  the tool table, the CLI, and the media service.
 - A server's tool list is fixed when it starts, from the scopes its session holds then. The core
-  checks every call, so a session that later loses access is refused at the call while its tools
-  stay listed until the server starts again.
+  checks every call, so a session of `lar mcp` that later loses access is refused at the call while
+  its tools stay listed until the server starts again. `/mcp` asks the core about the key's session
+  on every request and drops the key's server once the session or key has ended, so a revoked key
+  gets 401, never its old list.
 
 ## Alternatives rejected
 

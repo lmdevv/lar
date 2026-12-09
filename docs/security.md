@@ -74,6 +74,45 @@ The guest address faces the internet, so it carries only what a guest's browser 
   password sign-in refused there, and Funnel's header on the household's host.
   `apps/media/src/http/doors.test.ts` and `sign-in-boundary.test.ts` test the media service's side.
 
+## MCP over HTTP (2026-12-09)
+
+`/mcp` runs commands as the API key a request carries (ADR 0030), so it is the one route where a
+key from a client meets the media service's own memory of sessions.
+
+- **Doors and origins.** Caddy routes `/mcp` on the household's door only; the guest door and
+  Tailscale Funnel answer 404, and so does the media service for a request that names the guest
+  host. A request with a browser `Origin` other than the household's address (`LAR_BASE_URL`)
+  answers 403 before its key is read, so a page elsewhere cannot drive a key a browser holds.
+- **One refusal.** A missing bearer, one not shaped like a key (a session token included, and a
+  key whose prefix or row id is not lowercase, which the core never takes), a key the core
+  refuses for any reason, and a key whose session the core will not describe (a service
+  principal's) all answer the same 401 with `WWW-Authenticate: Bearer`, before anything reaches
+  the MCP server; the last one's session is signed out and its try is spent. A core that refuses
+  the server's own pass (wrong `LAR_TICKET_KEYS`) or does not answer gets 503, and the try is
+  given back.
+- **Guessing.** Each redemption takes one call from a per-address budget the size of the sign-in
+  boundary's `signIn` door, with the client address resolved as the boundary resolves it, and gives
+  it back when the core accepts the key or does not answer, so only refused keys spend it; calls
+  sent at once each spend one before any answer. A key whose entry is open makes no redemption,
+  and only a key the core accepted counts toward the 32 entries, so guesses never close a working
+  key's entry.
+- **What the service keeps.** One core session per key, by the key's SHA-256, never its text,
+  for an hour after its last request; it asks the core about that session on every request and
+  forgets it once the session or key has ended. A stop or eviction ends the session on the core. A
+  crash leaves it until it expires (30 days, or with the key); the core keeps a key's newest 100
+  sessions and ends the oldest at a new sign-in, and an entry whose session was ended that way
+  redeems once more on its next request.
+- **Time limits.** A tool call that runs 10 minutes, Convex's limit on an action, answers a failed
+  result with the code `timeout` and its own request to the core or the media service is
+  cancelled, so a hung call cannot hold its `/mcp` request, or the key's entry, open. Ending a
+  session never holds a request: an entry closes on a fiber of its own, and a stop waits at most
+  2 s for the sign-outs, inside its 5 s.
+- **Logs and traces.** The route logs refusals by kind only, never a key, token, header, or tool
+  argument, and the last-line redaction knows a key's full `mk_<row id>.<secret>` shape.
+- **Evidence.** `apps/media/src/mcp/mcp-route.test.ts` drives the route with the official MCP
+  client against a fake core, `apps/media/src/stack/mcp-stack.test.ts` against the real one, and
+  `scripts/stack-e2e.sh` and `packaged-stack.test.ts` through the image's proxy.
+
 ## Findings and fixes
 
 | #   | Severity   | Finding                                                                                                                                                                                                                                                           | Fix                                                                                                                                                                                                                                                                                                                                                                      | Evidence                                                                   |

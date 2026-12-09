@@ -13,6 +13,8 @@ const base64url = (text: string): string => Buffer.from(text, "utf8").toString("
 const secrets = {
   playbackToken: `${base64url('{"aud":"media"}')}.${base64url("signature-secret")}`,
   apiKey: "mk_AbCdEfGh_0123456789abcdefghijklmnopqrstuv",
+  /** The secret half of an API key as the core issues them, `mk_<row id>.<secret>`. */
+  keySecret: "the-secret-half-of-an-api-key",
   adminKey: "convex-self-hosted|0123456789abcdef0123456789abcdef0123456789abcdef",
   tmdbKey: "tmdb0123456789secretkey",
   plexToken: "plexSecretTokenValue",
@@ -42,6 +44,7 @@ const logEverySecret = Effect.gen(function* () {
     `GET /media/hls/abc/1/0.m4s?ticket=${encodeURIComponent(secrets.coreTicket)}`,
     `a ticket in prose: ${secrets.coreTicket}`,
     `a receiver's credential in prose: ${secrets.receiverCredential}`,
+    `an API key in prose: mk_jd7a2f9c3k4m5n6p7q8r9s0t1v2w3x.${secrets.keySecret}`,
     `https://api.themoviedb.org/3/search/movie?query=x&api_key=${secrets.tmdbKey}`,
     `http://plex.local:32400/library/sections?X-Plex-Token=${secrets.plexToken}`,
     `Authorization: MediaBrowser Client="movies", Token="${secrets.jellyfinToken}"`,

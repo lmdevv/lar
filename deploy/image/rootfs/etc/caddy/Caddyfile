@@ -170,6 +170,11 @@
 		import media-service
 	}
 
+	# MCP over HTTP for agents with an API key (ADR 0030). The guest door has no /mcp.
+	handle /mcp {
+		import media-service
+	}
+
 	redir /movies /movies/ 308
 
 	handle_path /movies/* {
