@@ -81,6 +81,13 @@ export type Paged<Row, Failure = QueryFailure> =
     }
   | { readonly status: "ready"; readonly rows: ReadonlyArray<Row>; readonly next: Next<Failure> };
 
+/** Loads a list again after it failed, or the pages after the rows it loaded; null otherwise. */
+export const retryOf = (paged: Paged<unknown, unknown>): (() => void) | null => {
+  if (paged.status === "failed") return paged.retry;
+
+  return paged.status === "ready" && paged.next.kind === "failed" ? paged.next.retry : null;
+};
+
 /**
  * Folds the states of a list's pages, first to last, into one {@link Paged}. A failed first page
  * fails the list; a later page's failure keeps the rows above it. A page waiting to be split, or a

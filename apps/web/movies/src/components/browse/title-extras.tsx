@@ -1,4 +1,15 @@
-import type { Credit, CreditKind, Ratings, TitleDetail, TitleId, Trailer } from "@/lib/catalog";
+import type {
+  Credit,
+  CreditKind,
+  MediaFileId,
+  MediaVersion,
+  Ratings,
+  TitleFacts,
+  TitleId,
+  Trailer,
+} from "@/lib/catalog";
+import { useRender } from "@base-ui/react/use-render";
+import { Versions } from "@lar-media/sdk/effect";
 import { usePlatform, usePlatformQuery } from "@lar-media/sdk/react";
 import { Avatar } from "@lar-media/ui/components/avatar";
 import { buttonVariants } from "@lar-media/ui/lib/button-variants";
@@ -6,8 +17,9 @@ import { MediaRow } from "@lar-media/ui/components/media-row";
 import { unlessYielding } from "@lar-media/ui/lib/focus-policy";
 import { cn } from "@lar-media/ui/lib/utils";
 import { Link } from "@tanstack/react-router";
-import { ArrowUpRightIcon, ClapperboardIcon, StarIcon } from "lucide-react";
+import { ArrowUpRightIcon, ChevronDownIcon, ClapperboardIcon, StarIcon } from "lucide-react";
 import { Fragment, useRef, useState } from "react";
+import type { ReactElement, ReactNode } from "react";
 
 import { artworkUrl } from "@/lib/artwork";
 import { HOTKEYS } from "@/lib/hotkeys";
@@ -15,8 +27,12 @@ import { useShortcuts } from "@/lib/use-shortcuts";
 import { toastFailure } from "@lar-media/ui/lib/failure";
 import type { ExternalLink } from "@/lib/metadata";
 import { creditLines, creditRole, scoresOf, trailerEmbedUrl } from "@/lib/metadata";
+import { withFacts } from "@/playback/use-version-choice";
+import type { VersionChoice } from "@/playback/use-version-choice";
+import { useScopes } from "@/session/session";
 
 import { KeyHint } from "./key-hint";
+import { SelectMenu } from "./select-menu";
 import { TitleLandscapeCard, TitlePosterCard } from "./title-cards";
 import type { TrailerDialog as TrailerDialogComponent } from "./trailer-dialog";
 
@@ -88,20 +104,69 @@ export function ExternalLinks({ links }: { readonly links: ReadonlyArray<Externa
   );
 }
 
-/** Names that link to people's pages, joined with commas. */
+/**
+ * A name that opens one of the catalog's pages, a person's or a genre's, drawn as `link`. A viewer
+ * who may not browse the catalog, as a guest may not, gets the name alone: those pages need
+ * `movies:read`.
+ *
+ * @param link - The link, without children; `className` and `children` go onto it.
+ */
+function CatalogLink({
+  link,
+  className,
+  children,
+}: {
+  readonly link: ReactElement;
+  readonly className?: string;
+  readonly children: ReactNode;
+}) {
+  const browses = useScopes().has("movies:read");
+
+  return useRender({ render: browses ? link : <span />, props: { className, children } });
+}
+
+/** Names that open people's pages, joined with commas. */
 export function PeopleLinks({ people }: { readonly people: ReadonlyArray<Credit> }) {
   return (
     <>
       {people.map((person, index) => (
         <Fragment key={person.personId}>
           {index === 0 ? null : ", "}
-          <Link
-            to="/person/$personId"
-            params={{ personId: person.personId }}
-            className="underline-offset-4 hover:underline"
+          <CatalogLink
+            link={
+              <Link
+                to="/person/$personId"
+                params={{ personId: person.personId }}
+                className="underline-offset-4 hover:underline"
+              />
+            }
           >
             {person.name}
-          </Link>
+          </CatalogLink>
+        </Fragment>
+      ))}
+    </>
+  );
+}
+
+/** Genres that open their genre's page, joined with commas. */
+export function GenreLinks({ genres }: { readonly genres: ReadonlyArray<string> }) {
+  return (
+    <>
+      {genres.map((genre, index) => (
+        <Fragment key={genre}>
+          {index === 0 ? null : ", "}
+          <CatalogLink
+            link={
+              <Link
+                to="/genre/$genre"
+                params={{ genre }}
+                className="underline-offset-4 hover:underline"
+              />
+            }
+          >
+            {genre}
+          </CatalogLink>
         </Fragment>
       ))}
     </>
@@ -146,10 +211,9 @@ function PersonCard({
   readonly profile: string | null;
 }) {
   return (
-    <Link
-      to="/person/$personId"
-      params={{ personId }}
-      className="group/person flex w-24 shrink-0 snap-start flex-col items-center gap-2 rounded-control text-center"
+    <CatalogLink
+      link={<Link to="/person/$personId" params={{ personId }} className="group/person" />}
+      className="flex w-24 shrink-0 snap-start flex-col items-center gap-2 rounded-control text-center"
     >
       <Avatar
         name={name}
@@ -166,7 +230,7 @@ function PersonCard({
           <span className="line-clamp-2 text-caption/4 text-text-muted">{role}</span>
         )}
       </span>
-    </Link>
+    </CatalogLink>
   );
 }
 
@@ -176,7 +240,7 @@ const roleOf = (credit: Credit): string | null =>
     : creditRole({ kind: credit.kind, role: credit.role, episodeCount: 0 });
 
 /** The cast and crew row: billed actors first, then who made it. */
-export function CastAndCrew({ title }: { readonly title: TitleDetail }) {
+export function CastAndCrew({ title }: { readonly title: TitleFacts }) {
   const seen = new Set<string>();
 
   const people = [...title.cast, ...title.crew]
@@ -314,6 +378,46 @@ export function TrailerButton({
         />
       )}
     </>
+  );
+}
+
+/** Picks one of several versions to play; nothing with fewer than two. */
+export function VersionSelect({
+  versions,
+  choice,
+  phone,
+}: {
+  readonly versions: ReadonlyArray<MediaVersion>;
+  readonly choice: VersionChoice<MediaVersion>;
+  readonly phone: boolean;
+}) {
+  const { chosen, choose } = choice;
+  const listed = withFacts(versions);
+  const chosenFacts = listed.find((each) => each.version === chosen)?.facts;
+
+  if (versions.length < 2 || chosen === null || chosenFacts === undefined) return null;
+
+  return (
+    <SelectMenu<MediaFileId>
+      label="Version"
+      value={chosen.id}
+      options={listed.map((each) => ({
+        value: each.version.id,
+        label: Versions.label(each.facts),
+        detail: Versions.detail(each.facts),
+      }))}
+      onChange={choose}
+      className={cn(
+        "h-12 gap-2.5 border border-hairline bg-surface-raised pr-3.5 pl-4",
+        phone && "w-full",
+      )}
+    >
+      <span className="text-label/label text-text-muted">Version</span>
+      <span className={cn("truncate text-body/label font-semibold", phone && "grow text-left")}>
+        {Versions.label(chosenFacts)}
+      </span>
+      <ChevronDownIcon className="size-4 shrink-0" strokeWidth={1.75} aria-hidden />
+    </SelectMenu>
   );
 }
 

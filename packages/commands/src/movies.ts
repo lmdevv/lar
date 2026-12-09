@@ -303,7 +303,7 @@ const titleCardFields = {
 /** A movie or a show in a row or a list, with an admin's edits applied. */
 const titleCard = v.object(titleCardFields);
 
-const episodeFields = {
+const episodeCardFields = {
   id: v.id("episodes"),
   titleId: v.id("titles"),
   seasonId: v.id("seasons"),
@@ -317,10 +317,15 @@ const episodeFields = {
   rating: nullable(v.number()),
   externalIds,
   available: v.boolean(),
-  progress: nullable(progress),
 };
 
-const episode = v.object(episodeFields);
+/** An episode with your progress. */
+const episode = v.object({ ...episodeCardFields, progress: nullable(progress) });
+
+const episodeFactsFields = { ...episodeCardFields, credits: v.array(credit) };
+
+/** What anyone who may see an episode may see of it: a season's row without anyone's progress. */
+const episodeFacts = v.object(episodeFactsFields);
 
 const season = v.object({
   id: v.id("seasons"),
@@ -331,27 +336,36 @@ const season = v.object({
   externalIds,
 });
 
-const titleDetail = v.object({
+/**
+ * What anyone who may see a title may see of it: a household member's page and a guest's both
+ * show these. Nothing here is a person's own or names the household's library.
+ */
+const titleFactsFields = {
   ...titleCardFields,
-  libraryId: v.id("libraries"),
-  sortName: v.string(),
   overview: nullable(v.string()),
   tagline: nullable(v.string()),
   externalIds,
-  matchStatus,
   originalName: nullable(v.string()),
   releaseDate: nullable(v.string()),
   status: nullable(showStatus),
   originalLanguage: nullable(v.string()),
   studios: v.array(v.string()),
   countries: v.array(v.string()),
-  tags: v.array(v.string()),
   ratings,
   trailer: nullable(trailer),
-  collection: nullable(v.object({ id: v.id("collections"), name: v.string() })),
   cast: v.array(credit),
   crew: v.array(credit),
   seasons: v.array(season),
+};
+
+/** A title's page for a household member: its facts, its library's records, and your progress. */
+const titleDetail = v.object({
+  ...titleFactsFields,
+  libraryId: v.id("libraries"),
+  sortName: v.string(),
+  matchStatus,
+  tags: v.array(v.string()),
+  collection: nullable(v.object({ id: v.id("collections"), name: v.string() })),
   /** A movie's files on disk; a show's are on its episodes. */
   files: v.array(mediaFile),
   versions: v.array(mediaVersion),
@@ -543,35 +557,20 @@ const playbackItem = v.union(
   v.object({ type: v.literal("file"), id: v.id("mediaFiles") }),
 );
 
-const playbackEpisode = v.object({
-  id: v.id("episodes"),
-  seasonNumber: v.number(),
-  episodeNumber: v.number(),
-  name: v.string(),
-  overview: nullable(v.string()),
-  runtimeMs: nullable(v.number()),
-  still: nullable(v.string()),
-});
-
 /**
  * The movies commands (D62). Everything a person keeps (progress,
  * history, their list) is theirs alone (D36); nothing is keyed by a profile.
  */
 export const movies = [
   query("movies.playback.get", {
-    summary: "Describe an item you may play, with only its permitted versions and ticketed artwork",
+    summary:
+      "Describe an item you may play: its title's facts, the episode it names, and only its permitted versions, with ticketed artwork",
     scope: "movies:play",
     args: { item: playbackItem },
     result: v.object({
-      titleId: v.id("titles"),
-      kind: titleKind,
-      name: v.string(),
-      year: nullable(v.number()),
-      overview: nullable(v.string()),
-      runtimeMs: nullable(v.number()),
-      certification: nullable(v.string()),
-      artwork,
-      episode: nullable(playbackEpisode),
+      ...titleFactsFields,
+      /** The episode the item names: an episode, or the episode a file plays; null for a title. */
+      episode: nullable(episodeFacts),
       versions: v.array(mediaVersion),
     }),
   }),
@@ -579,13 +578,7 @@ export const movies = [
     summary: "Page the seasons of a show you may play",
     scope: "movies:play",
     args: { titleId: v.id("titles"), paginationOpts: paginationOptsValidator },
-    result: paginationResultValidator(
-      v.object({
-        seasonNumber: v.number(),
-        name: v.string(),
-        poster: nullable(v.string()),
-      }),
-    ),
+    result: paginationResultValidator(season),
   }),
   query("movies.playback.episodes", {
     summary:
@@ -596,7 +589,7 @@ export const movies = [
       seasonNumber: v.number(),
       paginationOpts: paginationOptsValidator,
     },
-    result: paginationResultValidator(playbackEpisode),
+    result: paginationResultValidator(episodeFacts),
   }),
   query("movies.titles.home", {
     summary:
@@ -699,7 +692,9 @@ export const movies = [
       seasonNumber: v.optional(v.number()),
       paginationOpts: paginationOptsValidator,
     },
-    result: paginationResultValidator(v.object({ ...episodeFields, credits: v.array(credit) })),
+    result: paginationResultValidator(
+      v.object({ ...episodeFactsFields, progress: nullable(progress) }),
+    ),
   }),
   query("movies.titles.episode", {
     summary:
