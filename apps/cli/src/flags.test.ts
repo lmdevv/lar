@@ -43,6 +43,37 @@ describe("flag tokenization", () => {
     }
   });
 
+  it("rejects a single-value flag given twice, so the first value is never dropped unread", () => {
+    const set = deriveFlags(argsOf("movies.titles.search"));
+
+    const twice = (argv: ReadonlyArray<string>) =>
+      Effect.runSync(Effect.result(tokenize(optionsFor(set, {}), argv, "movies titles search")));
+
+    const json = twice(["--json", '{"password":"first"}', "--json", "{}"]);
+    const format = twice(["--format", "json", "--format=table"]);
+
+    expect(Result.isFailure(json) && json.failure.message).toBe("--json is given more than once");
+    expect(Result.isFailure(format) && format.failure.message).toBe(
+      "--format is given more than once",
+    );
+  });
+
+  it("accepts a list flag given more than once", () => {
+    const options = { ...optionsFor(deriveFlags(argsOf("movies.titles.search")), {}) };
+
+    const parsed = Effect.runSync(
+      Effect.result(
+        tokenize(
+          { ...options, tag: { type: "string", multiple: true } },
+          ["--tag", "a", "--tag", "b"],
+          "x",
+        ),
+      ),
+    );
+
+    expect(Result.isSuccess(parsed) && parsed.success.values["tag"]).toStrictEqual(["a", "b"]);
+  });
+
   it("keeps a boolean-looking positional after --", () => {
     const set = deriveFlags(argsOf("core.connect.targets.control"));
 

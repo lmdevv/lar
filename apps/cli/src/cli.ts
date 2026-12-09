@@ -6,7 +6,14 @@ import type { CliError } from "./cli-errors";
 import { ExitCode, exitCodeOf, reportOf, UsageError } from "./cli-errors";
 import { connect, resolveTarget } from "./config";
 import type { ParsedTokens } from "./flags";
-import { describeIssue, globalOptions, kebabCase, optionsFor, tokenize } from "./flags";
+import {
+  describeIssue,
+  globalOptions,
+  kebabCase,
+  optionsFor,
+  tokenize,
+  unexpectedWords,
+} from "./flags";
 import type { Format, Invocation, ShortcutCommand } from "./invocation";
 import { booleanFlag, Outcome, stringFlag } from "./invocation";
 import { Output } from "./output";
@@ -324,7 +331,7 @@ const runShortcut = Effect.fn("Cli.runShortcut")(function* (
 
   if (!command.positionals && tokens.positionals.length > 0) {
     return yield* new UsageError({
-      message: `Unexpected argument "${tokens.positionals.join(" ")}"`,
+      message: unexpectedWords(tokens.positionals),
       command: command.path,
     });
   }

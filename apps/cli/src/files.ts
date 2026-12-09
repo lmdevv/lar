@@ -27,15 +27,18 @@ export const writePrivateFile = async (path: string, text: string): Promise<void
   await rename(temporary, path);
 };
 
-/** Reads all of stdin as UTF-8, for secrets piped in rather than passed as flags. */
+/**
+ * Reads all of stdin as UTF-8, for secrets piped in rather than passed as flags. The bytes are
+ * decoded together, so a character split across two chunks stays whole.
+ */
 export const readStdin = async (): Promise<string> => {
-  let text = "";
+  const chunks: Array<Buffer> = [];
 
   for await (const chunk of process.stdin) {
-    text += Buffer.isBuffer(chunk) ? chunk.toString("utf8") : String(chunk);
+    chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk), "utf8"));
   }
 
-  return text;
+  return Buffer.concat(chunks).toString("utf8");
 };
 
 /** Runs `program` with `args` attached to this terminal and resolves with its exit code. */

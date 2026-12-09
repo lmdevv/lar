@@ -296,7 +296,7 @@ describe("a core command", () => {
     },
     {
       argv: ["auth", "targets", "list", "stray"],
-      message: 'Unexpected argument "stray"; pass values with flags',
+      message: "Unexpected argument; pass values with flags",
     },
   ])("rejects unconsumed words in $argv", async ({ argv, message }) => {
     const run = await lar(argv);
@@ -304,6 +304,18 @@ describe("a core command", () => {
     expect(run.code, run.stderr).toBe(ExitCode.usage);
     expect(run.stdout).toBe("");
     expect(stderrRecords(run.stderr)).toMatchObject([{ error: { code: "usage", message } }]);
+  });
+
+  it("never prints back a word it did not expect, which may be a secret in the wrong place", async () => {
+    const runs = await Promise.all([
+      lar(["auth", "targets", "list", "tok-misplaced"]),
+      lar(["auth", "logout", "tok-misplaced"]),
+    ]);
+
+    for (const run of runs) {
+      expect(run.code, run.stderr).toBe(ExitCode.usage);
+      expect(run.stderr).not.toContain("tok-misplaced");
+    }
   });
 
   it("exits as unavailable when the core does not answer", async () => {

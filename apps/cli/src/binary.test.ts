@@ -305,6 +305,62 @@ describe("the lar binary", () => {
     expect(notJson.stderr).toContain("is not JSON");
   });
 
+  it("keeps a secret's character whole when stdin splits it across two chunks", async () => {
+    const signedIn = join(home, "chunked");
+    const sent: Array<unknown> = [];
+
+    writeProfile(signedIn, {
+      url: "http://127.0.0.1:9",
+      session: { token: RENEWED, refreshToken: "refresh-home" },
+    });
+
+    const run = await withMediaService(
+      (request, response) => {
+        let body = "";
+
+        request.setEncoding("utf8");
+        request.on("data", (chunk: string) => {
+          body += chunk;
+        });
+        request.on("end", () => {
+          sent.push(JSON.parse(body));
+          response.writeHead(200, { "content-type": "application/json" });
+          response.end(
+            JSON.stringify({ status: "failed", reason: "unreachable", message: "No answer" }),
+          );
+        });
+      },
+      async (mediaUrl) => {
+        const running = startCli(
+          [
+            "call",
+            "media.imports.connect",
+            "--source",
+            "jellyfin",
+            "--url",
+            "http://nas.local:8096",
+          ],
+          { XDG_CONFIG_HOME: signedIn, HOME: signedIn, LAR_SERVER_URL: mediaUrl },
+          null,
+        );
+
+        const bytes = Buffer.from('{"kind":"token","token":"tok-é"}', "utf8");
+        const middle = bytes.indexOf(0xc3) + 1;
+
+        running.child.stdin.write(bytes.subarray(0, middle));
+        await new Promise((resolve) => setTimeout(resolve, 200));
+        running.child.stdin.end(bytes.subarray(middle));
+
+        return running.done;
+      },
+    );
+
+    expect(run.code, run.stderr).toBe(ExitCode.ok);
+    expect(sent).toStrictEqual([
+      expect.objectContaining({ credentials: { kind: "token", token: "tok-é" } }),
+    ]);
+  });
+
   it("keeps stdout pure JSON when the SDK warns, printing the warning on stderr as NDJSON", async () => {
     const run = await afterFailedSave("warns", (response) => convexAnswer(response, SESSION));
 
