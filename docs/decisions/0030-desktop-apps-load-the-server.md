@@ -28,12 +28,14 @@ their updates. On 2026-12-08 the owner decided:
   rules for where a link opens.
 - **The setup page reuses the iOS apps' search** (`@lar-media/mobile-core/server`): text without a
   scheme tries https, then http, and the server counts when its health check answers as Lar's.
-  The app keeps the origin that answered, after redirects, in `settings.json` in its folder of
-  saved data.
+  A health check that redirects counts as no answer, since the window keeps to one origin. The
+  app keeps the origin that answered in `settings.json` in its folder of saved data, and lets it
+  go if the window stops the app's page from loading there, as it stops a redirect elsewhere.
 - **The server's pages stay in the window; everything else goes to the browser.** The app's own
   client, the account's pages, and the root stay. The account's app picker (`/home`) sends the
   window back to the app's client, since each app is one product. The other product's client,
-  other sites, and `mailto:` open in the system browser. Any other scheme opens nowhere.
+  other sites, and `mailto:` open in the system browser. Any other scheme opens nowhere. A
+  redirect is the server's doing, not a click, so one that leaves the app's pages stops.
 - **The server's pages get no Node.** The window runs sandboxed with context isolation. The
   preload exposes the setup calls only to the app's own `file:` pages, and the app answers them
   only from those pages. Permission requests are granted only to the saved server's origin, and

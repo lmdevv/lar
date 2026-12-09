@@ -1,8 +1,10 @@
+import { setTimeout } from "node:timers/promises";
+
 import { expect, test } from "@playwright/test";
 
 import manifest from "../package.json" with { type: "json" };
 import { APP_IDS, BRANDS } from "../src/brands";
-import { clickLink, clickMenuItem, connect, freshUserData, launch, recordOpenedUrls } from "./app";
+import { clickLink, clickMenuItem, connect, fakeSystemBrowser, freshUserData, launch } from "./app";
 import { OUTSIDE_URL, silentHost, stalledHost, startFixture } from "./fixture-server";
 
 for (const id of APP_IDS) {
@@ -54,27 +56,67 @@ for (const id of APP_IDS) {
       await fixture.stop();
     });
 
-    test("keeps the server's pages, comes back from the app picker, and sends the rest out", async () => {
+    test("keeps nothing and stays on the setup page when the server sends its app elsewhere", async () => {
       const fixture = await startFixture();
-      const app = await launch(id, freshUserData());
+      const userData = freshUserData();
+      const app = await launch(id, userData);
       const page = await app.firstWindow();
-      const openedUrls = await recordOpenedUrls(app);
 
+      fixture.answerPagesWith("elsewhere");
+      await connect(page, fixture.host);
+      await expect(page.getByText("Can't reach a Lar server at that address.")).toBeVisible();
+      await expect(page.getByLabel("Server")).toBeEnabled();
+      await app.close();
+
+      const relaunched = await launch(id, userData);
+      const reopened = await relaunched.firstWindow();
+
+      await expect(reopened.getByLabel("Server")).toHaveValue("");
+
+      fixture.answerPagesWith("page");
+      await connect(reopened, fixture.host);
+      await expect(reopened).toHaveURL(`${fixture.origin}${brand.path}`);
+
+      await relaunched.close();
+      await fixture.stop();
+    });
+
+    test("answers only the setup page that asked to connect", async () => {
+      const late = await startFixture();
+      const fixture = await startFixture();
+      const userData = freshUserData();
+      const app = await launch(id, userData);
+      const page = await app.firstWindow();
+      const lateHealth = late.holdHealth();
+
+      await connect(page, late.host);
+      await expect(page.getByLabel("Server")).toBeDisabled();
+
+      await clickMenuItem(app, "change-server");
       await connect(page, fixture.host);
       await expect(page).toHaveURL(`${fixture.origin}${brand.path}`);
 
-      const opensOutside = async (name: string, url: string): Promise<void> => {
-        await clickLink(page, name);
-        await expect.poll(async () => (await openedUrls()).at(-1)).toBe(url);
-        expect(page.url()).toBe(`${fixture.origin}${brand.path}`);
-      };
+      await lateHealth.release();
+      // Time for the late answer to reach the app, which would load that server within it.
+      await setTimeout(1000);
+      expect(page.url()).toBe(`${fixture.origin}${brand.path}`);
+      await app.close();
 
-      const otherUrl = `${fixture.origin}${other.path}`;
+      const relaunched = await launch(id, userData);
 
-      await opensOutside(id === "movies" ? "Music" : "Movies", otherUrl);
-      await opensOutside("Outside", OUTSIDE_URL);
-      await opensOutside("Mail", "mailto:owner@example.com");
-      expect(await openedUrls()).toStrictEqual([otherUrl, OUTSIDE_URL, "mailto:owner@example.com"]);
+      await expect(await relaunched.firstWindow()).toHaveURL(`${fixture.origin}${brand.path}`);
+      await relaunched.close();
+      await late.stop();
+      await fixture.stop();
+    });
+
+    test("keeps the server's pages and comes back from the app picker", async () => {
+      const fixture = await startFixture();
+      const app = await launch(id, freshUserData());
+      const page = await app.firstWindow();
+
+      await connect(page, fixture.host);
+      await expect(page).toHaveURL(`${fixture.origin}${brand.path}`);
 
       await clickLink(page, "Account");
       await expect(page).toHaveURL(`${fixture.origin}/`);
@@ -85,7 +127,38 @@ for (const id of APP_IDS) {
       await fixture.stop();
     });
 
-    test("shows the unreachable page when the server stops, and Retry comes back", async () => {
+    test("sends the other app, other sites, and mail to the system browser", async () => {
+      test.skip(
+        process.platform !== "linux",
+        "Electron opens the system browser through xdg-open only on Linux, where the test brings its own",
+      );
+
+      const fixture = await startFixture();
+      const browser = fakeSystemBrowser();
+      const app = await launch(id, freshUserData(), browser);
+      const page = await app.firstWindow();
+
+      await connect(page, fixture.host);
+      await expect(page).toHaveURL(`${fixture.origin}${brand.path}`);
+
+      const opensOutside = async (name: string, url: string): Promise<void> => {
+        await clickLink(page, name);
+        await expect.poll(() => browser.opened().at(-1)).toBe(url);
+        expect(page.url()).toBe(`${fixture.origin}${brand.path}`);
+      };
+
+      const otherUrl = `${fixture.origin}${other.path}`;
+
+      await opensOutside(id === "movies" ? "Music" : "Movies", otherUrl);
+      await opensOutside("Outside", OUTSIDE_URL);
+      await opensOutside("Mail", "mailto:owner@example.com");
+      expect(browser.opened()).toStrictEqual([otherUrl, OUTSIDE_URL, "mailto:owner@example.com"]);
+
+      await app.close();
+      await fixture.stop();
+    });
+
+    test("shows the unreachable page when the server stops or fails, and Retry comes back", async () => {
       const fixture = await startFixture();
       const app = await launch(id, freshUserData());
       const page = await app.firstWindow();
@@ -102,6 +175,18 @@ for (const id of APP_IDS) {
       ).toBeVisible();
 
       await fixture.restart();
+      await page.getByRole("button", { name: "Retry" }).click();
+      await expect(page).toHaveURL(`${fixture.origin}${brand.path}`);
+
+      fixture.answerPagesWith("server-error");
+      await page.evaluate(() => {
+        window.location.reload();
+      });
+      await expect(
+        page.getByRole("heading", { name: `Can't reach ${fixture.host}` }),
+      ).toBeVisible();
+
+      fixture.answerPagesWith("page");
       await page.getByRole("button", { name: "Retry" }).click();
       await expect(page).toHaveURL(`${fixture.origin}${brand.path}`);
 

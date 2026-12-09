@@ -18,6 +18,7 @@ import { Option, Predicate } from "effect";
 import { backgroundOf } from "./brands";
 import type { Brand } from "./brands";
 import { destinationOf } from "./navigation";
+import type { Destination } from "./navigation";
 import { findServer } from "./server-address";
 import type { ServerOrigin } from "./server-address";
 import { readSettings, saveSettings } from "./settings";
@@ -40,6 +41,14 @@ const MINIMUM_SIZE = { minWidth: 480, minHeight: 360 };
 
 /** Chromium's error for a load that another load replaced, which is not a failure to reach the server. */
 const LOAD_ABORTED = -3;
+
+/** HTTP statuses from here up are the server failing, so its page gives way to the unreachable page. */
+const SERVER_ERROR = 500;
+
+const UNREACHABLE: ConnectAnswer = { ok: false, failure: "unreachable" };
+
+const onServer = (url: string, server: ServerOrigin): boolean =>
+  URL.canParse(url) && new URL(url).origin === server;
 
 /** The menu item that shows the setup page, which the end-to-end tests click by this id. */
 const CHANGE_SERVER_ID = "change-server";
@@ -116,6 +125,8 @@ export const start = (brand: Brand): void => {
   let settings = readSettings(userData);
   let window: BrowserWindow | null = null;
   let quitting = false;
+  /** Counts the setup pages shown, so a connect answer applies only to the page that asked. */
+  let setupPages = 0;
 
   const keep = (next: Settings): void => {
     settings = next;
@@ -126,7 +137,10 @@ export const start = (brand: Brand): void => {
   };
 
   const showSetup = (target: BrowserWindow, state: SetupState): void => {
-    void target.loadFile(setupFile, { search: setupSearch({ app: brand.id, state }) });
+    setupPages += 1;
+    target
+      .loadFile(setupFile, { search: setupSearch({ app: brand.id, state }) })
+      .catch(() => undefined);
   };
 
   /** Loads the app's web client; a failure shows the unreachable page through `did-fail-load`. */
@@ -139,33 +153,29 @@ export const start = (brand: Brand): void => {
     else openServer(target, settings.server);
   };
 
+  /** Where `url` goes from this window: nowhere until a server is saved. */
+  const destination = (url: string): Destination["kind"] =>
+    settings.server === null ? "blocked" : destinationOf(brand, settings.server, url).kind;
+
   /** Sends a navigation the page asked for where `destinationOf` says, and says whether to stop it. */
   const routes = (target: BrowserWindow, url: string): boolean => {
-    const server = settings.server;
+    const kind = destination(url);
 
-    if (server === null) return true;
-
-    const { kind } = destinationOf(brand, server, url);
-
-    if (kind === "app") return false;
-
-    if (kind === "home") openServer(target, server);
+    if (kind === "home" && settings.server !== null) openServer(target, settings.server);
 
     if (kind === "browser") void shell.openExternal(url);
 
-    return true;
+    return kind !== "app";
   };
-
-  const goesHome = (url: string): boolean =>
-    settings.server !== null && destinationOf(brand, settings.server, url).kind === "home";
 
   const wire = (target: BrowserWindow, contents: WebContents): void => {
     contents.on("will-navigate", (details) => {
       if (routes(target, details.url)) details.preventDefault();
     });
 
+    // A redirect is the server's doing, not a person's click, so one that leaves the app stops.
     contents.on("will-redirect", (details) => {
-      if (details.isMainFrame && routes(target, details.url)) details.preventDefault();
+      if (details.isMainFrame && destination(details.url) !== "app") details.preventDefault();
     });
 
     contents.setWindowOpenHandler(({ url }) => {
@@ -174,12 +184,17 @@ export const start = (brand: Brand): void => {
       return { action: "deny" };
     });
 
-    contents.on("did-navigate", (_event, url) => {
-      if (goesHome(url) && settings.server !== null) openServer(target, settings.server);
+    contents.on("did-navigate", (_event, url, httpResponseCode) => {
+      const server = settings.server;
+
+      if (server === null || !onServer(url, server)) return;
+
+      if (httpResponseCode >= SERVER_ERROR) showSetup(target, { kind: "unreachable", server });
+      else if (destination(url) === "home") openServer(target, server);
     });
 
     contents.on("did-navigate-in-page", (_event, url, isMainFrame) => {
-      if (isMainFrame && goesHome(url) && settings.server !== null) {
+      if (isMainFrame && destination(url) === "home" && settings.server !== null) {
         openServer(target, settings.server);
       }
     });
@@ -189,9 +204,7 @@ export const start = (brand: Brand): void => {
 
       if (!isMainFrame || code === LOAD_ABORTED || server === null) return;
 
-      if (URL.canParse(url) && new URL(url).origin === server) {
-        showSetup(target, { kind: "unreachable", server });
-      }
+      if (onServer(url, server)) showSetup(target, { kind: "unreachable", server });
     });
   };
 
@@ -298,20 +311,42 @@ export const start = (brand: Brand): void => {
       allowed(origin, permission),
     );
 
+    // Answers only the setup page that asked: once another page replaces it, the answer goes
+    // nowhere and changes nothing.
     ipcMain.handle(SETUP_CHANNELS.connect, async (event, text): Promise<ConnectAnswer> => {
       const target = setupWindow(event);
+      const asking = setupPages;
 
       if (!Predicate.isString(text)) return { ok: false, failure: "invalid" };
 
       // Chromium's network stack, as the window uses: the system's certificates and proxy.
       const found = await findServer(text, (url, init) => net.fetch(url, init));
 
+      if (asking !== setupPages) return UNREACHABLE;
+
       if (!found.ok) return found;
 
-      keep({ ...settings, server: found.origin });
-      openServer(target, found.origin);
+      // Saved before the load, so the window's rules treat the load as the server's: a failure
+      // shows the unreachable page for it.
+      const previous = settings.server;
 
-      return { ok: true };
+      keep({ ...settings, server: found.origin });
+
+      const loaded = await target.loadURL(new URL(brand.path, found.origin).href).then(
+        () => true,
+        () => false,
+      );
+
+      // The unreachable page or a new setup page took the window during the load.
+      if (asking !== setupPages) return UNREACHABLE;
+
+      if (loaded) return { ok: true };
+
+      // The window stopped the load, as it stops a redirect to another site, and still shows
+      // this page, so the server it couldn't open isn't kept.
+      keep({ ...settings, server: previous });
+
+      return UNREACHABLE;
     });
 
     ipcMain.handle(SETUP_CHANNELS.retry, (event) => {

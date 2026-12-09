@@ -14,7 +14,14 @@ export interface FixtureServer {
   readonly stop: () => Promise<void>;
   /** Answers again, on the same port. */
   readonly restart: () => Promise<void>;
+  /** Answers the apps' pages, `/movies/` and `/music/`, this way from now on. */
+  readonly answerPagesWith: (answer: PageAnswer) => void;
+  /** Leaves health checks unanswered until `release`, which resolves once it has answered them. */
+  readonly holdHealth: () => { readonly release: () => Promise<void> };
 }
+
+/** How the fixture answers the apps' pages: with the page, a server error, or a redirect away. */
+type PageAnswer = "page" | "server-error" | "elsewhere";
 
 /** A page outside the server, which the apps open in the browser. */
 export const OUTSIDE_URL = "https://example.com/outside";
@@ -51,11 +58,17 @@ const PAGES: ReadonlyMap<string, string> = new Map([
   ["/music/", page("Music", LINKS)],
 ]);
 
-const answer = (request: IncomingMessage, response: ServerResponse): void => {
+const APP_PAGES: ReadonlySet<string> = new Set(["/movies/", "/music/"]);
+
+const answer = (request: IncomingMessage, response: ServerResponse, pages: PageAnswer): void => {
   const path = request.url ?? "/";
   const html = PAGES.get(path);
 
-  if (path === "/api/health") {
+  if (APP_PAGES.has(path) && pages === "server-error") {
+    response.writeHead(502, { "content-type": "text/html" }).end(page("Bad Gateway", ""));
+  } else if (APP_PAGES.has(path) && pages === "elsewhere") {
+    response.writeHead(302, { location: OUTSIDE_URL }).end();
+  } else if (path === "/api/health") {
     response.writeHead(200, { "content-type": "application/json" }).end(HEALTH);
   } else if (path === "/movies" || path === "/music") {
     response.writeHead(308, { location: `${path}/` }).end();
@@ -68,7 +81,19 @@ const answer = (request: IncomingMessage, response: ServerResponse): void => {
 
 /** Starts a fixture server on a free loopback port. */
 export const startFixture = async (): Promise<FixtureServer> => {
-  const server = createServer(answer);
+  let pages: PageAnswer = "page";
+  let held: Array<() => Promise<void>> | null = null;
+
+  const server = createServer((request, response) => {
+    const send = (): Promise<void> =>
+      new Promise<void>((resolve) => {
+        response.once("close", resolve);
+        answer(request, response, pages);
+      });
+
+    if (held !== null && request.url === "/api/health") held.push(send);
+    else void send();
+  });
 
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const address = server.address();
@@ -89,6 +114,21 @@ export const startFixture = async (): Promise<FixtureServer> => {
       }),
     restart: () =>
       new Promise<void>((resolve) => server.listen(address.port, "127.0.0.1", resolve)),
+    answerPagesWith: (next) => {
+      pages = next;
+    },
+    holdHealth: () => {
+      const waiting: Array<() => Promise<void>> = [];
+
+      held = waiting;
+
+      return {
+        release: async () => {
+          held = null;
+          await Promise.all(waiting.map((send) => send()));
+        },
+      };
+    },
   };
 };
 

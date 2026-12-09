@@ -3,7 +3,7 @@ import type { Brand } from "./brands";
 import type { ServerOrigin } from "./server-address";
 
 /**
- * Where a link, redirect, or new window the page asked for goes:
+ * Where a link or new window the page asked for goes, while a redirect follows only `app`:
  *
  * - `app`: this window, which stays on the server;
  * - `home`: the account's app picker, which this window replaces with its own app, so a person
