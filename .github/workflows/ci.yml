@@ -464,6 +464,7 @@ jobs:
       || contains(fromJSON(needs.changes.outputs.workspaces), 'apps/web/music')
       || contains(fromJSON(needs.changes.outputs.workspaces), 'apps/web/account')
       || contains(fromJSON(needs.changes.outputs.workspaces), 'apps/cli')
+      || contains(fromJSON(needs.changes.outputs.workspaces), 'apps/desktop')
       || contains(fromJSON(needs.changes.outputs.workspaces), 'packages/platform')
     runs-on: ubuntu-latest
     steps:

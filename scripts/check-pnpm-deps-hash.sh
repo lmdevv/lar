@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
-# Checks that the pnpm dependency hashes nix/package.nix and nix/cli.nix pin still match
-# pnpm-lock.yaml, which CI's Nix job otherwise finds only after a push. Nix keeps the output of a
-# hash it already has, so each package's dependencies are fetched again under a placeholder hash.
+# Checks that the pnpm dependency hashes nix/package.nix, nix/cli.nix, and nix/desktop.nix pin
+# still match pnpm-lock.yaml, which CI's Nix job otherwise finds only after a push. Nix keeps the
+# output of a hash it already has, so each package's dependencies are fetched again under a
+# placeholder hash.
 #
 #   scripts/check-pnpm-deps-hash.sh          fail with the hashes to pin
 #   scripts/check-pnpm-deps-hash.sh --write  pin them
 #
-# It needs Nix on Linux, where both packages build, and skips elsewhere or when it cannot reach the
+# It needs Nix on Linux, where every package builds, and skips elsewhere or when it cannot reach the
 # npm registry or the Nix cache. CI's Nix job checks the hashes either way. Any other failure fails.
 set -euo pipefail
 
@@ -41,7 +42,8 @@ system="$(nix eval --impure --raw --expr builtins.currentSystem)"
 logs="$(mktemp -d)"
 trap 'rm -rf "$logs"' EXIT
 
-declare -A files=([lar]=nix/package.nix [cli]=nix/cli.nix)
+# Lar Movies and Lar Music share nix/desktop.nix and its dependencies, so one checks both.
+declare -A files=([lar]=nix/package.nix [cli]=nix/cli.nix [lar-movies]=nix/desktop.nix)
 
 for package in "${!files[@]}"; do
   nix build --impure --no-link --expr "
