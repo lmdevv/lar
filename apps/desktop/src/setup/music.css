@@ -1,0 +1,7 @@
+/* Lar Music's setup page, in the music web client's stylesheet and font. */
+@import "@fontsource-variable/inter";
+@import "@lar-media/ui/music.css";
+@source "./";
+@source "../../../../packages/ui/src/components/button.tsx";
+@source "../../../../packages/ui/src/components/cube.tsx";
+@source "../../../../packages/ui/src/components/text-field.tsx";

@@ -105,7 +105,6 @@ function Unreachable({
       <Heading>Can&apos;t reach {new URL(server).host}</Heading>
       <div className="flex flex-wrap justify-center gap-3">
         <Button
-          autoFocus
           disabled={retrying}
           onClick={() => {
             setRetrying(true);
