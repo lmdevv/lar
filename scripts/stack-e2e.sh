@@ -81,7 +81,11 @@ trap cleanup EXIT
 compose down --volumes --remove-orphans >/dev/null 2>&1 || true
 compose up -d --pull missing --no-build
 
-healthy() { curl -fsS "${LAR_BASE_URL}/api/health" 2>/dev/null | grep -q '"backend":"connected"'; }
+# Whether its input holds a match. It reads all of the input, where `grep -q` stops at its first
+# match: the writer then dies on a closed pipe, and `pipefail` fails a pipe that matched, which
+# fails a check that should pass and passes a `!` check that should fail.
+found() { grep "$@" >/dev/null; }
+healthy() { curl -fsS "${LAR_BASE_URL}/api/health" 2>/dev/null | found '"backend":"connected"'; }
 for _ in $(seq 1 120); do
   healthy && break
   sleep 2
@@ -104,7 +108,7 @@ media_pid() {
 }
 media_pid="$(media_pid)"
 media_uid="$(in_media awk '/^Uid:/ { print $2 }' "/proc/${media_pid}/status")"
-answers() { curl -fsS "${LAR_BASE_URL}$1" 2>/dev/null | grep -qF "$2"; }
+answers() { curl -fsS "${LAR_BASE_URL}$1" 2>/dev/null | found -F "$2"; }
 owners() {
   in_media sh -c 'for p in /proc/[0-9]*; do
     tr "\0" " " <"$p/cmdline" 2>/dev/null | grep -q "^$0" && stat -c %U "$p"
@@ -129,12 +133,12 @@ check "/movies is the movies client" \
 check "/music is the music client, and its art is the media service's" \
   '[[ "$(curl -s -o /dev/null -w "%{http_code} %{redirect_url}" "${LAR_BASE_URL}/music")" == "308 ${LAR_BASE_URL}/music/" ]] &&
     answers /music/ "<title>Lar Music</title>" && answers /music/albums/x "/music/assets/" &&
-    [[ "$(status_of /music/art/0000)" != 200 ]] && ! curl -s "${LAR_BASE_URL}/music/art/0000" | grep -qF "<html"'
+    [[ "$(status_of /music/art/0000)" != 200 ]] && ! curl -s "${LAR_BASE_URL}/music/art/0000" | found -F "<html"'
 check "no web client names an address, so each reaches the core where it is served" \
   '! in_media grep -rqF "${core_convex_url}" /app/account /app/web /app/music'
 check "Convex HTTP actions stay inside the container" \
-  '! curl -fsS "${LAR_BASE_URL}/convex/.well-known/jwks.json" 2>/dev/null | grep -qF "\"keys\"" &&
-    in_media curl -fsS http://127.0.0.1:3211/.well-known/jwks.json | grep -qF "\"keys\""'
+  '! curl -fsS "${LAR_BASE_URL}/convex/.well-known/jwks.json" 2>/dev/null | found -F "\"keys\"" &&
+    in_media curl -fsS http://127.0.0.1:3211/.well-known/jwks.json | found -F "\"keys\""'
 check "the data root has one folder per domain" '[[ "$(in_media ls /data | tr "\n" " ")" == "core server " ]]'
 check "the Convex backend runs unprivileged" '[[ "$(owners /app/convex/convex-local-backend)" == convex ]]'
 check "Caddy runs unprivileged" '[[ "$(owners "caddy run")" == caddy ]]'
@@ -170,19 +174,19 @@ secret_patterns() {
   printf '%s\n' "$secrets/patterns"
 }
 check "the service key and ticket keys stay out of the log" \
-  '! compose logs --no-color lar 2>&1 | grep -qF -f "$(secret_patterns)"'
+  '! compose logs --no-color lar 2>&1 | found -F -f "$(secret_patterns)"'
 check "the library is read-only" '! in_media setpriv --reuid=0 touch /media/library/written 2>/dev/null'
 check "no secret is in the command line" \
-  '! in_media cat "/proc/${media_pid}/cmdline" | tr "\0" "\n" | grep -q "KEY\|SECRET"'
+  '! in_media cat "/proc/${media_pid}/cmdline" | tr "\0" "\n" | found "KEY\|SECRET"'
 check "the admin key is not in the web app" \
   '! in_media sh -c "grep -rqF \"\$(sed -n s/^CONVEX_SELF_HOSTED_ADMIN_KEY=//p /run/lar/media.env)\" /app/account /app/web /app/music"'
 check "Convex refuses admin calls without the key" \
   '[[ "$(status_of /convex/api/check_admin_key)" =~ ^40[13]$ ]]'
 guest_status() { curl -s -o /dev/null -w "%{http_code}" "$@"; }
 check "the guest address serves a guest link's pages and refuses the rest of the install" \
-  'curl -fsS "${LAR_GUEST_URL}/guest" | grep -qF "<title>Lar</title>" &&
-    curl -fsS "${LAR_GUEST_URL}/movies/guest" | grep -qF "<title>Lar Movies</title>" &&
-    curl -fsS "${LAR_GUEST_URL}/music/guest" | grep -qF "<title>Lar Music</title>" &&
+  'curl -fsS "${LAR_GUEST_URL}/guest" | found -F "<title>Lar</title>" &&
+    curl -fsS "${LAR_GUEST_URL}/movies/guest" | found -F "<title>Lar Movies</title>" &&
+    curl -fsS "${LAR_GUEST_URL}/music/guest" | found -F "<title>Lar Music</title>" &&
     [[ "$(guest_status "${LAR_GUEST_URL}/")" == 302 && "$(guest_status "${LAR_GUEST_URL}/admin")" == 404 &&
       "$(guest_status "${LAR_GUEST_URL}/movies/")" == 404 && "$(guest_status "${LAR_GUEST_URL}/api/logs")" == 404 &&
       "$(guest_status "${LAR_GUEST_URL}/convex/api/check_admin_key")" == 404 ]]'
@@ -196,10 +200,10 @@ check "a guest who leaves lands on the guest page" \
 check "the guest host written with DNS's root dot reaches the guest door, never the household's" \
   '[[ "$(guest_status -H "Host: localhost.:${port}" "${LAR_BASE_URL}/api/logs")" == 404 &&
       "$(guest_status -H "Host: localhost.:${port}" "${LAR_BASE_URL}/admin")" == 404 ]] &&
-    curl -fsS -H "Host: localhost.:${port}" "${LAR_BASE_URL}/guest" | grep -qF "<title>Lar</title>"'
+    curl -fsS -H "Host: localhost.:${port}" "${LAR_BASE_URL}/guest" | found -F "<title>Lar</title>"'
 check "a request through Tailscale Funnel reaches the guest door whatever host it names" \
   '[[ "$(guest_status -H "Tailscale-Funnel-Request: ?1" "${LAR_BASE_URL}/admin")" == 404 ]] &&
-    curl -fsS -H "Tailscale-Funnel-Request: ?1" "${LAR_BASE_URL}/guest" | grep -qF "<title>Lar</title>"'
+    curl -fsS -H "Tailscale-Funnel-Request: ?1" "${LAR_BASE_URL}/guest" | found -F "<title>Lar</title>"'
 # MCP over HTTP for agents with an API key (ADR 0030): on the household's address, and on the guest
 # address only once an admin lets agents in from the internet, which no install starts with.
 mcp_status() { curl -s -o /dev/null -w "%{http_code}" -X POST -H "content-type: application/json" -d "{}" "$@"; }
@@ -240,7 +244,7 @@ check "the household's address serves /mcp written with percent-encoded letters,
   '[[ "$(curl -s --path-as-is -o /dev/null -w "%{http_code} %header{www-authenticate}" -X POST -d "{}" "${LAR_BASE_URL}/%6Dcp")" == "401 Bearer" &&
     "$(curl -s --path-as-is -o /dev/null -w "%{http_code} %header{www-authenticate}" -X POST -d "{}" "${LAR_BASE_URL}/m%63p")" == "401 Bearer" ]]'
 check "an app on the guest address is told to reach the core there" \
-  'curl -fsS "${LAR_GUEST_URL}/api/client-config" | grep -qF "\"convexUrl\":\"${LAR_GUEST_URL}/convex\""'
+  'curl -fsS "${LAR_GUEST_URL}/api/client-config" | found -F "\"convexUrl\":\"${LAR_GUEST_URL}/convex\""'
 
 in_media sh -c "kill $media_pid"
 for _ in $(seq 1 60); do
@@ -320,7 +324,7 @@ check "the eleventh fast sign-in from one client gets a rate limit" \
   '[[ "$(head -n 10 <<<"$sign_ins" | sort -u)" == 401 && "$(tail -n 1 <<<"$sign_ins")" == 429 ]]'
 check "the boundary logs its sign-ins without a password" \
   'compose logs --no-color lar 2>&1 | grep -F "SignInBoundary.relayed" >/dev/null &&
-    ! compose logs --no-color lar 2>&1 | grep -qF -e "$owner_password" -e wrong-password'
+    ! compose logs --no-color lar 2>&1 | found -F -e "$owner_password" -e wrong-password'
 
 # A published `main` image is labelled `main` instead, so the label is checked only when this
 # script built the image (and in the Image workflow, which builds it with the version).
@@ -391,7 +395,7 @@ check "the retained log records the streams" \
   'in_media grep -rqF "\"message\":\"Stream.started\"" /data/server/media/logs'
 check "the retained log is private to the lar user" \
   '[[ "$(in_media stat -c "%u %a" /data/server/media/logs)" == "$PUID 700" ]] &&
-    ! in_media find /data/server/media/logs -type f ! -perm 600 | grep -q .'
+    ! in_media find /data/server/media/logs -type f ! -perm 600 | found .'
 
 running_ffmpeg() {
   in_media sh -c 'for p in /proc/[0-9]*; do
@@ -562,5 +566,5 @@ if [[ "${QSV:-0}" == 1 ]]; then
       -i testsrc2=size=320x240:rate=10:duration=1 -vf hwupload=extra_hw_frames=16,format=qsv \
       -c:v h264_qsv -f null -'
   check "no transcode fell back from Quick Sync" \
-    '! compose logs lar | grep -q "TranscodeCapabilities.quarantined\|encoder_failed"'
+    '! compose logs lar | found "TranscodeCapabilities.quarantined\|encoder_failed"'
 fi
