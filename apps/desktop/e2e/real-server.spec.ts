@@ -55,20 +55,26 @@ const PLAYS: Readonly<
   movies: async (page, origin) => {
     await page.goto(`${origin}/movies/movies`);
     await page.locator('main a[href*="/title/"]').first().click();
+    // A title the person started before offers Resume where an unwatched one offers Play.
     await page
-      .getByRole("link", { name: "Play", exact: true })
-      .or(page.getByRole("button", { name: "Play", exact: true }))
+      .getByRole("main")
+      .getByRole("link", { name: /^(?:Play|Resume)\b/u })
       .first()
       .click();
+    await expect(page).toHaveURL(/\/movies\/watch\//u);
   },
   music: async (page, origin) => {
     await page.goto(`${origin}/music/songs`);
+    // The row's first cell, since its middle can be a link to the song's album or artist.
     await page
       .getByRole("main")
       .getByRole("row")
       .filter({ has: page.getByRole("cell") })
       .first()
+      .getByRole("cell")
+      .first()
       .dblclick();
+    await expect(page).toHaveURL(`${origin}/music/songs`);
   },
 };
 
