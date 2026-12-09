@@ -1,0 +1,39 @@
+{
+  "name": "@lar-media/desktop",
+  "version": "0.13.0",
+  "private": true,
+  "description": "The Lar Movies and Lar Music desktop apps: a window each that loads its web client from the owner's Lar server.",
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.ts",
+    "dev": "node scripts/dev.ts",
+    "package": "node scripts/package.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --root ../.. --project other apps/desktop",
+    "test:e2e": "playwright test"
+  },
+  "devDependencies": {
+    "@fontsource-variable/inter": "^5.3.0",
+    "@lar-media/config": "workspace:*",
+    "@lar-media/contracts": "workspace:*",
+    "@lar-media/mobile-core": "workspace:*",
+    "@lar-media/ui": "workspace:*",
+    "@playwright/test": "1.64.0",
+    "@tailwindcss/vite": "^4.3.3",
+    "@types/node": "catalog:",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "@vitejs/plugin-react": "^6.1.1",
+    "effect": "catalog:",
+    "electron": "45.6.1",
+    "electron-builder": "26.18.0",
+    "esbuild": "0.28.2",
+    "fast-check": "4.10.2",
+    "lucide-react": "catalog:",
+    "react": "catalog:",
+    "react-dom": "catalog:",
+    "typescript": "catalog:",
+    "vite": "^8.2.2",
+    "vitest": "5.0.3"
+  }
+}

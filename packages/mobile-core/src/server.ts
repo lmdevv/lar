@@ -75,10 +75,16 @@ export const sameServer = (left: string, right: string): boolean => {
 
 const TIMEOUT_MS = 5000;
 
+/**
+ * Sends one request: the global `fetch`, or another with its shape, such as Electron's `net.fetch`,
+ * which trusts the system's certificates and proxy as the app's pages do.
+ */
+export type Fetch = (url: string, init: { readonly signal: AbortSignal }) => Promise<Response>;
+
 /** The JSON body of a success answer from `url`, or none when nothing answers that way in time. */
-const getJson = async (url: string): Promise<Option.Option<unknown>> => {
+const getJson = async (url: string, send: Fetch = fetch): Promise<Option.Option<unknown>> => {
   try {
-    const response = await fetch(url, { signal: AbortSignal.timeout(TIMEOUT_MS) });
+    const response = await send(url, { signal: AbortSignal.timeout(TIMEOUT_MS) });
 
     return response.ok ? Option.some(await response.json()) : Option.none();
   } catch {
@@ -126,11 +132,15 @@ const decodeRelease = decoderOf(Schema.Struct({ release: Release }));
 const decodeReport = decoderOf(HealthResponse);
 
 /**
- * The health of the Lar server at `mediaUrl`, or none when it does not answer as one. A report
- * this app can't read in full, such as a newer server's, still counts as an answer.
+ * The health of the Lar server at `mediaUrl`, asked with `send`, or none when it does not answer
+ * as one. A report this app can't read in full, such as a newer server's, still counts as an
+ * answer.
  */
-export const readHealth = async (mediaUrl: string): Promise<Option.Option<Health>> =>
-  Option.flatMap(await getJson(`${mediaUrl}${MEDIA_ROUTES.health}`), (body) =>
+export const readHealth = async (
+  mediaUrl: string,
+  send: Fetch = fetch,
+): Promise<Option.Option<Health>> =>
+  Option.flatMap(await getJson(`${mediaUrl}${MEDIA_ROUTES.health}`, send), (body) =>
     Option.as(decodeAnswer(body), {
       release: Option.map(decodeRelease(body), ({ release }) => release),
       report: decodeReport(body),
@@ -140,7 +150,11 @@ export const readHealth = async (mediaUrl: string): Promise<Option.Option<Health
 const mediaAnswers = async (mediaUrl: string): Promise<boolean> =>
   Option.isSome(await readHealth(mediaUrl));
 
-const candidatesFor = (text: string): ReadonlyArray<string> | null => {
+/**
+ * The addresses typed `text` may mean, in the order to try them: its normalized URL, then the same
+ * over http when it names no scheme. Null when it is not an address.
+ */
+export const candidatesFor = (text: string): ReadonlyArray<string> | null => {
   const normalized = normalizeServerUrl(text);
 
   if (normalized === null) return null;

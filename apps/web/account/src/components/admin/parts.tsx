@@ -14,9 +14,10 @@ import { Fragment, useId, useState } from "react";
 import type { ReactNode } from "react";
 import { toast } from "sonner";
 
+import { Cube } from "@lar-media/ui/components/cube";
 import type { PageOpts, Paged } from "@lar-media/ui/lib/pages";
 
-import { Cube, TONES } from "../cube";
+import { TONES } from "../cube-field";
 
 export function Section({
   title,

@@ -1,5 +1,6 @@
 import { usePlatform, usePlatformQuery } from "@lar-media/sdk/react";
 import { Button } from "@lar-media/ui/components/button";
+import { Cube } from "@lar-media/ui/components/cube";
 import { ReleaseLine } from "@lar-media/ui/components/release-line";
 import { TopBar, TopBarLink } from "@lar-media/ui/components/top-bar";
 import { Link } from "@tanstack/react-router";
@@ -14,7 +15,7 @@ import { useAccountActions } from "@/session/account";
 import { nameOf, useMe } from "@/session/me";
 
 import { availableOf } from "./admin/updates";
-import { Cube, CubeField, TONES } from "./cube";
+import { CubeField, TONES } from "./cube-field";
 import { LarWordmark } from "./lar-mark";
 import { PRODUCTS, ProductCube } from "./products";
 

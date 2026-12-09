@@ -41,6 +41,16 @@
     "apps/cli": {
       "entry": ["src/main.ts", "scripts/*.ts"]
     },
-    "apps/docs": {}
+    "apps/docs": {},
+    "apps/desktop": {
+      "entry": [
+        "src/movies.ts",
+        "src/music.ts",
+        "src/preload.ts",
+        "scripts/*.ts",
+        "e2e/**/*.spec.ts"
+      ],
+      "project": ["src/**/*.{ts,tsx,css}", "scripts/**/*.ts", "e2e/**/*.ts"]
+    }
   }
 }

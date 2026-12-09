@@ -15,6 +15,7 @@ const affected = (...paths: ReadonlyArray<string>): ReadonlyArray<string> =>
 
 const everyPackage = [
   "apps/cli",
+  "apps/desktop",
   "apps/docs",
   "apps/media",
   "apps/mobile/movies",
@@ -49,6 +50,7 @@ describe("changed-packages.sh", { timeout: 30_000 }, () => {
   it("affects a shared package and every package that depends on it", () => {
     expect(affected("packages/contracts/src/index.ts")).toEqual([
       "apps/cli",
+      "apps/desktop",
       "apps/media",
       "apps/mobile/movies",
       "apps/mobile/music",

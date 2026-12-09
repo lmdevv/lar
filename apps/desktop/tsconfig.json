@@ -1,0 +1,13 @@
+{
+  "extends": "@lar-media/config/tsconfig.base.json",
+  "compilerOptions": {
+    "jsx": "react-jsx",
+    "lib": ["ESNext", "DOM", "DOM.Iterable"],
+    "types": ["node", "vite/client"],
+    "allowImportingTsExtensions": true,
+    "paths": {
+      "@lar-media/ui/*": ["../../packages/ui/src/*"]
+    }
+  },
+  "include": ["src", "scripts", "e2e", "vite.config.ts", "playwright.config.ts"]
+}

@@ -31,6 +31,8 @@ apps/
   mobile/
     movies/           movies iOS app over @lar-media/mobile-core
     music/            music iOS app over @lar-media/mobile-core
+  desktop/            Lar Movies and Lar Music for macOS, Windows, and Linux: Electron windows
+                      that load the web clients from the server
   media/              @lar-media/server: Effect HttpApi, worker pools, ffmpeg children
   cli/                the `lar` binary and the agent skill, one reference file per domain
 packages/
@@ -171,6 +173,7 @@ supersedes ADR 0021's rejection of an MCP server, and the rest of ADR 0021 stand
 | [0028](decisions/0028-one-convex-project-and-one-dev-backend.md)                    | One Convex project, and one backend in each dev stack                          | D04, D14, D22, D49                          |
 | [0029](decisions/0029-the-nixos-module-uses-media-names-beside-the-old-installs.md) | The NixOS module uses media names, so it runs beside the old installs          | D03, D58, D69                               |
 | [0030](decisions/0030-agents-reach-every-command-over-mcp.md)                       | Agents reach every command over MCP, as the person who connects them           | ADS-477, ADS-357                            |
+| [0031](decisions/0031-desktop-apps-load-the-server.md)                              | The desktop apps load the web clients from the owner's server                  | none                                        |
 
 D65, D67, D68, D70, D71, D72, D75, D76, and D77 decide how agents work on the repo and the owner's
 host, not how Lar works, so no ADR cites them. They are in the decisions register.
