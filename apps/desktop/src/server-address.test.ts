@@ -60,7 +60,7 @@ describe("findServer", () => {
     });
   });
 
-  it("saves the origin that answered after a redirect to another origin", async () => {
+  it("finds nothing where the health check redirects, even to a Lar server", async () => {
     const answering = await larServer();
 
     const redirecting = await serve((request, response) => {
@@ -68,8 +68,8 @@ describe("findServer", () => {
     });
 
     expect(await findServer(`http://${redirecting}`)).toStrictEqual({
-      ok: true,
-      origin: `http://${answering}`,
+      ok: false,
+      failure: "unreachable",
     });
   });
 
@@ -93,7 +93,9 @@ describe("findServer", () => {
   });
 
   it("refuses text that is not an address", async () => {
-    const found = await Promise.all(["", "   ", "ftp://nas", "http://"].map(findServer));
+    const found = await Promise.all(
+      ["", "   ", "ftp://nas", "http://"].map((text) => findServer(text)),
+    );
 
     expect(found).toStrictEqual(
       Array.from({ length: 4 }, () => ({ ok: false, failure: "invalid" })),

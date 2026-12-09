@@ -100,3 +100,27 @@ export const silentHost = async (): Promise<string> => {
 
   return fixture.host;
 };
+
+/**
+ * A loopback address that takes every request and never answers, until `close`, as a server that
+ * hangs does.
+ */
+export const stalledHost = async (): Promise<{
+  readonly host: string;
+  readonly close: () => void;
+}> => {
+  const server = createServer(() => undefined);
+
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const address = server.address();
+
+  if (address === null || Predicate.isString(address)) throw new Error("Not listening on TCP");
+
+  return {
+    host: `127.0.0.1:${address.port}`,
+    close: () => {
+      server.closeAllConnections();
+      server.close();
+    },
+  };
+};

@@ -1,7 +1,17 @@
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
-import { BrowserWindow, Menu, app, ipcMain, nativeTheme, screen, session, shell } from "electron";
+import {
+  BrowserWindow,
+  Menu,
+  app,
+  ipcMain,
+  nativeTheme,
+  net,
+  screen,
+  session,
+  shell,
+} from "electron";
 import type { IpcMainInvokeEvent, MenuItemConstructorOptions, WebContents } from "electron";
 import { Option, Predicate } from "effect";
 
@@ -293,7 +303,8 @@ export const start = (brand: Brand): void => {
 
       if (!Predicate.isString(text)) return { ok: false, failure: "invalid" };
 
-      const found = await findServer(text);
+      // Chromium's network stack, as the window uses: the system's certificates and proxy.
+      const found = await findServer(text, (url, init) => net.fetch(url, init));
 
       if (!found.ok) return found;
 

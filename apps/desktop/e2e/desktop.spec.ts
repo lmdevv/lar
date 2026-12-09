@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 import manifest from "../package.json" with { type: "json" };
 import { APP_IDS, BRANDS } from "../src/brands";
 import { clickLink, clickMenuItem, connect, freshUserData, launch, recordOpenedUrls } from "./app";
-import { OUTSIDE_URL, silentHost, startFixture } from "./fixture-server";
+import { OUTSIDE_URL, silentHost, stalledHost, startFixture } from "./fixture-server";
 
 for (const id of APP_IDS) {
   const brand = BRANDS[id];
@@ -26,6 +26,14 @@ for (const id of APP_IDS) {
 
       await connect(page, await silentHost());
       await expect(page.getByText("Can't reach a Lar server at that address.")).toBeVisible();
+
+      const stalled = await stalledHost();
+
+      await connect(page, stalled.host);
+      await expect(page.getByLabel("Server")).toBeDisabled();
+      await expect(page.getByLabel("Server")).toBeEnabled();
+      await expect(page.getByText("Can't reach a Lar server at that address.")).toBeVisible();
+      stalled.close();
 
       await connect(page, `${fixture.host}${other.path}title/x`);
       await expect(page).toHaveURL(`${fixture.origin}${brand.path}`);

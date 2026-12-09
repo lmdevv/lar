@@ -1,7 +1,5 @@
-import { createServer } from "node:http";
-
-import { Option, Predicate } from "effect";
-import { afterEach, describe, expect, it, onTestFinished } from "vitest";
+import { Option } from "effect";
+import { afterEach, describe, expect, it } from "vitest";
 
 import {
   connectManually,
@@ -68,11 +66,7 @@ describe("readHealth", () => {
     const mediaUrl = await start({ "/api/health": health });
 
     expect(await readHealth(mediaUrl)).toEqual(
-      Option.some({
-        url: `${mediaUrl}/api/health`,
-        release: Option.some("0.9.0"),
-        report: Option.some(report),
-      }),
+      Option.some({ release: Option.some("0.9.0"), report: Option.some(report) }),
     );
   });
 
@@ -86,11 +80,7 @@ describe("readHealth", () => {
     });
 
     expect(await readHealth(mediaUrl)).toEqual(
-      Option.some({
-        url: `${mediaUrl}/api/health`,
-        release: Option.some("0.10.0"),
-        report: Option.none(),
-      }),
+      Option.some({ release: Option.some("0.10.0"), report: Option.none() }),
     );
   });
 
@@ -100,11 +90,7 @@ describe("readHealth", () => {
     });
 
     expect(await readHealth(mediaUrl)).toEqual(
-      Option.some({
-        url: `${mediaUrl}/api/health`,
-        release: Option.some("0.9.0"),
-        report: Option.some(report),
-      }),
+      Option.some({ release: Option.some("0.9.0"), report: Option.some(report) }),
     );
   });
 
@@ -117,40 +103,13 @@ describe("readHealth", () => {
     });
 
     expect(await readHealth(withoutRelease)).toEqual(
-      Option.some({
-        url: `${withoutRelease}/api/health`,
-        release: Option.none(),
-        report: Option.none(),
-      }),
+      Option.some({ release: Option.none(), report: Option.none() }),
     );
     expect(await readHealth(otherRelease)).toEqual(
       Option.some({
-        url: `${otherRelease}/api/health`,
         release: Option.none(),
         report: Option.some({ ...report, release: "nightly" }),
       }),
-    );
-  });
-
-  it("reports the address that answered after a redirect", async () => {
-    const answering = await start({ "/api/health": health });
-
-    const redirecting = createServer((_request, response) => {
-      response.writeHead(308, { location: `${answering}/api/health` }).end();
-    });
-
-    await new Promise<void>((resolve) => redirecting.listen(0, "127.0.0.1", resolve));
-    onTestFinished(() => {
-      redirecting.close();
-    });
-    const address = redirecting.address();
-
-    if (address === null || Predicate.isString(address)) throw new Error("Not listening on TCP");
-
-    const redirected = await readHealth(`http://127.0.0.1:${address.port}`);
-
-    expect(Option.map(redirected, ({ url }) => url)).toEqual(
-      Option.some(`${answering}/api/health`),
     );
   });
 
