@@ -49,12 +49,13 @@ pnpm --filter @lar-media/desktop package music --dir    # the app folder only, q
 ```
 
 Each run packs for the system it runs on: a dmg and a zip for Apple silicon on macOS, an x64
-installer on Windows, and an AppImage and a deb on Linux. CI packs all three on every change and
-keeps the installers as the `desktop-installers-*` artifacts of the run.
+installer on Windows, and a deb on Linux. CI packs all three on every change and keeps the
+installers as the `desktop-installers-*` artifacts of the run.
 
 The packages are not signed with a developer certificate yet. On macOS the app is signed ad hoc
-and not notarized, so Gatekeeper refuses the first launch. Either Control-click the app in
-Applications, choose Open, then Open again, or clear the quarantine flag once:
+and not notarized, so Gatekeeper refuses the first launch. Open the app once and close the
+warning, then choose Open Anyway in System Settings → Privacy & Security, or clear the quarantine
+flag before the first launch:
 
 ```sh
 xattr -dr com.apple.quarantine "/Applications/Lar Movies.app"

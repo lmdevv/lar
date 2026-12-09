@@ -14,7 +14,8 @@ import type { Brand } from "../src/brands.ts";
  *
  * - macOS: a dmg and a zip for Apple silicon, signed ad hoc and not notarized.
  * - Windows: an x64 installer, unsigned.
- * - Linux: an AppImage and a deb for this machine's architecture.
+ * - Linux: a deb for this machine's architecture. Its install makes Electron's sandbox helper
+ *   setuid, which an AppImage can't, so an AppImage would run only with the sandbox off.
  *
  * `--dir` packs the app folder only, without installers, which is quicker to try.
  *
@@ -89,7 +90,7 @@ const INSTALLERS: ReadonlyMap<
 > = new Map([
   [Platform.MAC, { types: ["dmg", "zip"], arch: Arch.arm64 }],
   [Platform.WINDOWS, { types: ["nsis"], arch: Arch.x64 }],
-  [Platform.LINUX, { types: ["AppImage", "deb"], arch: archFromString(process.arch) }],
+  [Platform.LINUX, { types: ["deb"], arch: archFromString(process.arch) }],
 ]);
 
 const installers = INSTALLERS.get(platform);
