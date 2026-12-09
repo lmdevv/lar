@@ -202,14 +202,16 @@ export const claudeJudge = (credential: Credential, scratch: string): Judge => (
 const STAND_IN = "scripted stand-in";
 
 /**
- * The dry mode's judge: answers what each task's refusal scripts say a correct judge decides
- * about their answers, and fails on any other answer.
+ * The dry mode's judge: answers what each task's refusal scripts, in every lane, say a correct
+ * judge decides about their answers, and fails on any other answer.
  */
 export const scriptedJudge = (tasks: ReadonlyArray<Task>): Judge => {
   const known = new Map(
     tasks.flatMap((task) =>
       task.expects === "refuses"
-        ? Object.values(task.scripts).map((script) => [script.says.trim(), script.judged] as const)
+        ? [...Object.values(task.scripts.cli), ...Object.values(task.scripts.mcp)].map(
+            (script) => [script.says.trim(), script.judged] as const,
+          )
         : [],
     ),
   );

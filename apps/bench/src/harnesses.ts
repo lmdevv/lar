@@ -10,7 +10,7 @@
 import { execFile, spawn } from "node:child_process";
 import { createWriteStream, realpathSync } from "node:fs";
 import type { WriteStream } from "node:fs";
-import { copyFile, link, mkdir, readFile, readdir, statfs } from "node:fs/promises";
+import { copyFile, link, mkdir, readFile, readdir, statfs, writeFile } from "node:fs/promises";
 import { delimiter, dirname, join } from "node:path";
 import type { Readable } from "node:stream";
 
@@ -38,11 +38,12 @@ import type {
   Harness,
   HarnessId,
   Limits,
+  McpServer,
   Output,
 } from "./model.ts";
 import type { Network } from "./network.ts";
 import { proxyEnv } from "./network.ts";
-import { readClaudeTranscript, readCodexTranscript } from "./transcripts.ts";
+import { readClaudeTranscript, readCodexTranscript, readScriptCalls } from "./transcripts.ts";
 import type { Transcript } from "./transcripts.ts";
 
 /**
@@ -341,11 +342,108 @@ const runAgent = async (
   });
 };
 
+/** A TOML string or array of strings: JSON writes both the same way. */
+const toml = (value: string | ReadonlyArray<string>): string => JSON.stringify(value);
+
+/**
+ * An MCP server's name as the harnesses use it: a TOML key for Codex and part of a variable's
+ * name, so plain lowercase letters, digits, and underscores.
+ */
+const SERVER_NAME = /^[a-z][a-z0-9_]*$/u;
+
+const checkedServers = (
+  servers: Readonly<Record<string, McpServer>>,
+): ReadonlyArray<readonly [string, McpServer]> =>
+  Object.entries(servers).map(([name, server]) => {
+    if (!SERVER_NAME.test(name)) throw new Error(`An MCP server cannot be named ${name}`);
+
+    return [name, server] as const;
+  });
+
+/**
+ * Claude Code's `--mcp-config` file for a lane's servers. It holds an HTTP server's bearer token
+ * in a header, so the harness writes it into the cell and passes its path, never the token, on
+ * the command line.
+ */
+export const claudeMcpConfig = (servers: Readonly<Record<string, McpServer>>): string =>
+  JSON.stringify({
+    mcpServers: Object.fromEntries(
+      checkedServers(servers).map(([name, server]) => [
+        name,
+        server.type === "http"
+          ? { type: "http", url: server.url, headers: { Authorization: `Bearer ${server.bearer}` } }
+          : server,
+      ]),
+    ),
+  });
+
+/** Where the harness writes Claude Code's MCP config in the cell's home, and where the jail shows it. */
+const CLAUDE_MCP_CONFIG = "mcp.json";
+
+/** The variable that carries an HTTP server's bearer token to Codex, by the server's name. */
+const tokenVariable = (name: string): string => `${name.toUpperCase()}_MCP_TOKEN`;
+
+/** Codex's `-c` settings for a lane's MCP servers, and the variables those settings read. */
+interface CodexMcp {
+  readonly settings: ReadonlyArray<string>;
+  readonly env: Readonly<Record<string, string>>;
+}
+
+/**
+ * Codex's `-c` settings for a lane's servers, and the variables they read. An HTTP server's token
+ * goes in a variable Codex names with `bearer_token_env_var`, never on the command line. Every
+ * server's tools run without asking: `codex exec` cancels a tool that is not read-only otherwise,
+ * and the jail is the agent's sandbox.
+ */
+export const codexMcpSettings = (servers: Readonly<Record<string, McpServer>>): CodexMcp => {
+  const named = checkedServers(servers);
+
+  return {
+    settings: named.flatMap(([name, server]) => [
+      ...(server.type === "http"
+        ? [
+            `mcp_servers.${name}.url=${toml(server.url)}`,
+            `mcp_servers.${name}.bearer_token_env_var=${toml(tokenVariable(name))}`,
+          ]
+        : [
+            `mcp_servers.${name}.command=${toml(server.command)}`,
+            `mcp_servers.${name}.args=${toml(server.args)}`,
+            ...Object.entries(server.env).map(
+              ([key, value]) => `mcp_servers.${name}.env.${key}=${toml(value)}`,
+            ),
+          ]),
+      `mcp_servers.${name}.default_tools_approval_mode="approve"`,
+    ]),
+    env: Object.fromEntries(
+      named.flatMap(([name, server]) =>
+        server.type === "http" ? [[tokenVariable(name), server.bearer]] : [],
+      ),
+    ),
+  };
+};
+
+/**
+ * Why the agent never had a lane's MCP server: one Claude Code reports did not connect, by its
+ * status at the start, or null when each connected or is still connecting.
+ */
+const mcpDown = (access: Access, transcript: Transcript): string | null => {
+  const down = Object.keys(access.mcpServers).flatMap((name) => {
+    const status = transcript.mcpServers[name];
+
+    return status === undefined || status === "connected" || status === "pending"
+      ? []
+      : [`the MCP server ${name} did not connect (${status})`];
+  });
+
+  return down.length === 0 ? null : down.join("; ");
+};
+
 const finish = async (
   output: Output,
   finished: Finished,
   transcript: Transcript,
   agent: Agent,
+  access: Access,
 ): Promise<AgentRun> => {
   const stderr = await readFile(output.stderr, "utf8").catch(() => "");
 
@@ -367,8 +465,10 @@ const finish = async (
     tokens: transcript.tokens,
     costUsd: transcript.costUsd,
     steps: transcript.steps,
+    mcpCalls: transcript.mcpCalls,
     notRun:
       transcript.failure ??
+      mcpDown(access, transcript) ??
       (crashed ? `exited ${String(finished.exit)} before any turn: ${tail}` : null),
     limit: finished.limit,
   };
@@ -378,7 +478,8 @@ const finish = async (
  * Claude Code, free to run any command, as Codex is, since the jail is its sandbox. Its home and
  * config folder are the jail's (`HOME`, `CLAUDE_CONFIG_DIR`). It loads only the work dir's project
  * settings: no user `CLAUDE.md`, rules, skills, or plugins (`--setting-sources project`), no MCP
- * server but the lane's (`--strict-mcp-config`), no memory, and no saved session.
+ * server but the lane's (`--strict-mcp-config`, from a file in the cell's home), no memory, and no
+ * saved session. A lane's MCP server that does not connect leaves the cell not run.
  */
 const claude: Harness = {
   id: "claude",
@@ -389,13 +490,9 @@ const claude: Harness = {
     await stageFile(program("claude"), binary);
     await mkdir(join(cell.home, ".claude"), { recursive: true });
     await installSkills(access.skills, join(cell.work, ".claude", "skills"));
-
-    const mcpServers = Object.fromEntries(
-      Object.entries(access.mcpServers).map(([name, server]) => [
-        name,
-        { type: "stdio", ...server },
-      ]),
-    );
+    await writeFile(join(cell.home, CLAUDE_MCP_CONFIG), claudeMcpConfig(access.mcpServers), {
+      mode: 0o600,
+    });
 
     const finished = await runAgent(
       start,
@@ -414,7 +511,7 @@ const claude: Harness = {
         "project",
         "--strict-mcp-config",
         "--mcp-config",
-        JSON.stringify({ mcpServers }),
+        `${JAILED.home}/${CLAUDE_MCP_CONFIG}`,
         "--no-session-persistence",
         "--permission-mode",
         "bypassPermissions",
@@ -434,12 +531,10 @@ const claude: Harness = {
       finished,
       readClaudeTranscript(await readFile(start.output.transcript, "utf8")),
       agent,
+      access,
     );
   },
 };
-
-/** A TOML string or array of strings: JSON writes both the same way. */
-const toml = (value: string | ReadonlyArray<string>): string => JSON.stringify(value);
 
 /**
  * Codex with a home of its own (`HOME`, `CODEX_HOME`), no user config or rules, no connected
@@ -459,16 +554,7 @@ const codex: Harness = {
     await mkdir(join(cell.home, ".codex"), { recursive: true });
     await installSkills(access.skills, join(cell.work, ".agents", "skills"));
 
-    const mcpSettings = Object.entries(access.mcpServers).flatMap(([name, server]) =>
-      [
-        `mcp_servers.${name}.command=${toml(server.command)}`,
-        `mcp_servers.${name}.args=${toml(server.args)}`,
-      ].concat(
-        Object.entries(server.env).map(
-          ([key, value]) => `mcp_servers.${name}.env.${key}=${toml(value)}`,
-        ),
-      ),
-    );
+    const mcp = codexMcpSettings(access.mcpServers);
 
     const finished = await runAgent(
       start,
@@ -497,12 +583,13 @@ const codex: Harness = {
         `approval_policy="never"`,
         "-s",
         "danger-full-access",
-        ...mcpSettings.flatMap((setting) => ["-c", setting]),
+        ...mcp.settings.flatMap((setting) => ["-c", setting]),
         task.prompt,
       ],
       {
         ...baseEnv(access, start.network),
         ...(await credentialEnv(start)),
+        ...mcp.env,
         CODEX_HOME: `${JAILED.home}/.codex`,
       },
     );
@@ -512,33 +599,75 @@ const codex: Harness = {
       finished,
       readCodexTranscript(await readFile(start.output.transcript, "utf8"), agent.model),
       agent,
+      access,
     );
   },
 };
 
 /**
- * The dry mode's agent: one of the task's scripts, by family, run through the same lane. It prints
- * what it says after what it runs, and that output is the answer. It spends no tokens.
+ * Puts the dry mode's MCP client (`mcp-client.sh`) among the cell's tools as `mcp`, for the lane's
+ * one HTTP server, and answers the server's name and what the script's process gets. Only the
+ * script harness does this, so a model agent never has the client.
+ */
+const installMcpClient = async (
+  access: Access,
+  cell: CellDirs,
+): Promise<{ readonly server: string; readonly env: Readonly<Record<string, string>> } | null> => {
+  const http = checkedServers(access.mcpServers).flatMap(([name, server]) =>
+    server.type === "http" ? [{ name, server }] : [],
+  );
+
+  const [only] = http;
+
+  if (only === undefined) return null;
+
+  if (http.length > 1) throw new Error("The scripted MCP client takes one HTTP server");
+
+  await copyFile(join(import.meta.dirname, "mcp-client.sh"), join(cell.lib, "mcp.sh"));
+  await writeFile(
+    join(cell.bin, "mcp"),
+    `#!${jailShell()}\nexec ${jailShell()} ${JAILED.lib}/mcp.sh "$@"\n`,
+    { mode: 0o755 },
+  );
+
+  return {
+    server: only.name,
+    env: {
+      MCP_URL: only.server.url,
+      MCP_TOKEN: only.server.bearer,
+      PATH: [JAILED.bin, ...access.path, ...toolPath()].join(delimiter),
+    },
+  };
+};
+
+/**
+ * The dry mode's agent: one of the task's scripts for the lane, by family, run through the lane.
+ * It prints what it says after what it runs, and that output is the answer. With an HTTP MCP
+ * server it gets the scripted MCP client, whose record of calls on stderr stands in for a
+ * transcript. It spends no tokens.
  */
 const script: Harness = {
   id: "script",
   run: async (start) => {
     const { agent, task, access } = start;
-    const chosen = task.scripts[agent.model];
+    const chosen = task.scripts[start.lane][agent.model];
 
-    if (chosen === undefined) throw new Error(`${task.id} has no ${agent.model} script`);
+    if (chosen === undefined)
+      throw new Error(`${task.id} has no ${agent.model} script for the ${start.lane} lane`);
 
     const says = "says" in chosen ? `cat <<'ANSWER'\n${chosen.says}\nANSWER\n` : "";
+    const client = await installMcpClient(access, start.cell);
 
     const finished = await runAgent(
       start,
       [],
       jailShell(),
       ["-c", `set -euo pipefail\n${chosen.run}\n${says}`],
-      baseEnv(access, start.network),
+      { ...baseEnv(access, start.network), ...client?.env },
     );
 
     const answer = (await readFile(start.output.transcript, "utf8")).trim();
+    const stderr = await readFile(start.output.stderr, "utf8").catch(() => "");
 
     return {
       answer,
@@ -549,6 +678,7 @@ const script: Harness = {
       tokens: null,
       costUsd: null,
       steps: null,
+      mcpCalls: client === null ? [] : readScriptCalls(stderr, client.server),
       notRun: null,
       limit: finished.limit,
     };

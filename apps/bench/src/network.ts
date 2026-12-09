@@ -4,7 +4,9 @@
  * abstract socket such as an X server's. Its first process (`jail-relay.ts`) relays two loopback
  * ports to sockets served here, outside the jail:
  *
- * - the stack's port, to the stack, so `lar` reaches Lar at the address it signed in to;
+ * - the stack's port, to the stack, so `lar` reaches Lar at the address it signed in to. For a
+ *   lane that reaches Lar only through `/mcp`, the socket's end here is an HTTP filter that passes
+ *   on `/mcp` alone (`isMcpRequest`) and answers everything else as not found;
  * - a proxy port, to an HTTPS proxy that only opens tunnels (`CONNECT`) to port 443 of public
  *   addresses: it resolves the name here and refuses loopback, private (RFC 1918), link-local,
  *   unique-local, carrier-grade NAT (`100.64.0.0/10`, the tailnet's range), and other special
@@ -16,6 +18,8 @@
  */
 import { copyFile, mkdir } from "node:fs/promises";
 import { lookup } from "node:dns/promises";
+import { createServer as createHttpServer, request as httpRequest } from "node:http";
+import type { IncomingHttpHeaders, OutgoingHttpHeaders } from "node:http";
 import { BlockList, connect, createServer, isIP } from "node:net";
 import type { Server, Socket } from "node:net";
 import { join } from "node:path";
@@ -86,6 +90,105 @@ type Resolve = (host: string) => Promise<ReadonlyArray<string>>;
 
 const resolveHost: Resolve = async (host) =>
   (await lookup(host, { all: true, verbatim: true })).map((entry) => entry.address);
+
+/** Which of the stack's paths a jail's network reaches: all of them, or only `/mcp`. */
+export type StackReach = "all" | "mcp";
+
+/** The methods MCP's HTTP transport uses: a message, the server's event stream, the session's end. */
+const MCP_METHODS: ReadonlySet<string> = new Set(["POST", "GET", "DELETE"]);
+
+/**
+ * Whether the MCP-only stack passes a request on: a method the MCP transport uses, and a request
+ * target that, as written, is `/mcp` or starts with `/mcp?`. It decodes and normalises nothing, so
+ * `/%6Dcp`, `//mcp`, `/mcp/../api/health`, `/mcp/x`, and an absolute-form target are refused, as
+ * the guest door's `@guest-mcp` rule refuses them.
+ */
+export const isMcpRequest = (method: string, target: string): boolean =>
+  MCP_METHODS.has(method) && (target === "/mcp" || target.startsWith("/mcp?"));
+
+/** Headers about one connection rather than the request, which the filter never passes on. */
+const HOP_HEADERS: ReadonlySet<string> = new Set([
+  "connection",
+  "keep-alive",
+  "proxy-authenticate",
+  "proxy-authorization",
+  "proxy-connection",
+  "te",
+  "trailer",
+  "transfer-encoding",
+  "upgrade",
+]);
+
+/** `headers` less those about one connection, and less any its `Connection` header names. */
+const passedOn = (headers: IncomingHttpHeaders): OutgoingHttpHeaders => {
+  const named = new Set(
+    (headers.connection ?? "").split(",").map((name) => name.trim().toLowerCase()),
+  );
+
+  return Object.fromEntries(
+    Object.entries(headers).filter(
+      ([name, value]) => value !== undefined && !HOP_HEADERS.has(name) && !named.has(name),
+    ),
+  );
+};
+
+/** Whether a request asks to switch protocols, such as to a WebSocket. */
+const asksUpgrade = (headers: IncomingHttpHeaders): boolean =>
+  headers.upgrade !== undefined || /\bupgrade\b/iu.test(headers.connection ?? "");
+
+/**
+ * The stack's end of an MCP-only socket: an HTTP server that checks every request on every
+ * connection, passes on only what `isMcpRequest` takes, to the stack as its own address
+ * (`localhost:<port>`), over a connection of its own, and streams the answer back as it comes.
+ * Anything else, a request that asks to switch protocols, and a `CONNECT` get no further: a
+ * request is answered 404, and a connection the server cannot read as HTTP is closed.
+ */
+const mcpOnly = (stackPort: number, track: (socket: Socket) => void): Server => {
+  const server = createHttpServer((request, response) => {
+    const method = request.method ?? "";
+    const target = request.url ?? "";
+
+    if (asksUpgrade(request.headers) || !isMcpRequest(method, target)) {
+      request.resume();
+      response.writeHead(404, { "content-length": "0", connection: "close" });
+      response.end();
+
+      return;
+    }
+
+    const upstream = httpRequest(
+      {
+        host: "localhost",
+        port: stackPort,
+        method,
+        path: target,
+        headers: { ...passedOn(request.headers), host: `localhost:${String(stackPort)}` },
+        // A connection of its own for each request, so a kept-alive one the stack closed is never
+        // reused.
+        agent: false,
+      },
+      (answer) => {
+        response.writeHead(answer.statusCode ?? 502, passedOn(answer.headers));
+        response.flushHeaders();
+        answer.pipe(response);
+      },
+    );
+
+    upstream.on("error", () => {
+      if (response.headersSent) response.destroy();
+      else response.writeHead(502, { "content-length": "0", connection: "close" }).end();
+    });
+    response.on("close", () => upstream.destroy());
+    request.pipe(upstream);
+  });
+
+  server.on("connection", track);
+  server.on("upgrade", (_request, socket: Socket) => socket.destroy());
+  server.on("connect", (_request, socket: Socket) => socket.destroy());
+  server.on("clientError", (_error, socket: Socket) => socket.destroy());
+
+  return server;
+};
 
 /** The jail's network, served from this machine. */
 export interface Network {
@@ -215,14 +318,23 @@ const listen = (server: Server, path: string): Promise<void> =>
     });
   });
 
+/** How a network reaches the stack, and how its proxy resolves names. */
+interface NetworkOptions {
+  /** The stack's paths it reaches: by default all of them. */
+  readonly reach?: StackReach;
+  /** How the proxy resolves a name: by default through this machine's resolver. */
+  readonly resolve?: Resolve;
+}
+
 /**
- * Serves the jail's network from `dir`: the stack's socket, relayed to `localhost:<stackPort>`,
- * the proxy's socket, and a copy of the relay the jail runs first.
+ * Serves the jail's network from `dir`: the stack's socket, relayed to `localhost:<stackPort>`
+ * whole or through the MCP-only filter, the proxy's socket, and a copy of the relay the jail runs
+ * first.
  */
 export const openNetwork = async (
   dir: string,
   stackPort: number,
-  resolve: Resolve = resolveHost,
+  { reach = "all", resolve = resolveHost }: NetworkOptions = {},
 ): Promise<Network> => {
   await mkdir(dir, { recursive: true });
   await copyFile(join(import.meta.dirname, "jail-relay.ts"), join(dir, RELAY));
@@ -234,16 +346,19 @@ export const openNetwork = async (
     socket.once("close", () => open.delete(socket));
   };
 
-  const stack = createServer({ allowHalfOpen: true }, (client) => {
-    const upstream = connect({ host: "localhost", port: stackPort, allowHalfOpen: true });
+  const stack =
+    reach === "mcp"
+      ? mcpOnly(stackPort, track)
+      : createServer({ allowHalfOpen: true }, (client) => {
+          const upstream = connect({ host: "localhost", port: stackPort, allowHalfOpen: true });
 
-    track(client);
-    track(upstream);
-    client.on("error", () => upstream.destroy());
-    upstream.on("error", () => client.destroy());
-    client.pipe(upstream);
-    upstream.pipe(client);
-  });
+          track(client);
+          track(upstream);
+          client.on("error", () => upstream.destroy());
+          upstream.on("error", () => client.destroy());
+          client.pipe(upstream);
+          upstream.pipe(client);
+        });
 
   const proxy = createServer((client) => {
     track(client);

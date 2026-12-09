@@ -7,10 +7,11 @@ import { copyFile, cp, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 
 import { readUntrusted } from "./cell.ts";
+import type { LaneKey } from "./keys.ts";
 import { JAILED } from "./jail.ts";
 import type { Access, CallLog, CellDirs, Lane, LaneId, Person, Server } from "./model.ts";
 import { repoRoot, runProcess, signIn } from "./stack.ts";
-import { readCalls, readSessionId } from "./wire.ts";
+import { MadeKey, readCalls, readSessionId, SessionScopes } from "./wire.ts";
 
 /** The CLI's exit code for a session, or anything else, that does not exist. */
 const NOT_FOUND = 5;
@@ -55,6 +56,7 @@ const readCallLog = async (path: string): Promise<CallLog> => {
  */
 const cli: Lane = {
   id: "cli",
+  reach: "all",
   prepare: async (server: Server, person: Person, cell: CellDirs): Promise<Access> => {
     await copyFile(server.cliJs, join(cell.lib, "lar.mjs"));
     await writeFile(
@@ -83,6 +85,7 @@ const cli: Lane = {
       path: [JAILED.bin],
       skills: [join(repoRoot, "apps/cli/skills/lar")],
       mcpServers: {},
+      laneKeys: [],
       calls: () => readCallLog(join(cell.log, "calls.ndjson")),
       release: async () => {
         const ended = await server.attempt(person, [
@@ -102,8 +105,89 @@ const cli: Lane = {
   },
 };
 
+/** The MCP server's name, as the agent's client lists it. */
+const MCP_SERVER = "lar";
+
+/**
+ * Revokes a person's API key by id through verify-media's own sign-in for them, never by running
+ * anything a cell holds. A key already gone, such as one an agent revoked itself, is fine.
+ */
+const revokeKey = async (server: Server, person: Person, keyId: string): Promise<void> => {
+  const revoked = await server.attempt(person, ["auth", "api-keys", "revoke", "--key-id", keyId]);
+
+  if (revoked.code !== 0 && revoked.code !== NOT_FOUND) {
+    throw new Error(`Could not revoke ${person}'s API key ${keyId}: ${revoked.stderr.trim()}`);
+  }
+};
+
+/**
+ * Revokes a key that a run that is gone left. That run's agent may have ended the person's
+ * sign-ins as well, so the harness's own are renewed first.
+ */
+export const revokeLeftKey = async (server: Server, key: LaneKey): Promise<void> => {
+  await server.keepSignedIn();
+  await revokeKey(server, key.person, key.keyId);
+};
+
+/** What the harness names the lane's key in the person's list of keys, as a person would. */
+const KEY_NAME = "Agent";
+
+/** How long the lane's key works, so a key a killed run left ends on its own. */
+const KEY_DAYS = "1";
+
+/**
+ * The media service's `/mcp` over HTTP, as an agent anywhere reaches it (ADR 0030): the stack's
+ * address as the jail shows it, with an API key of the person's as the bearer token. The agent
+ * gets no `lar` and no skill, so it reaches Lar only through the tools the key lists, and a
+ * command that refuses API keys is not one of them.
+ *
+ * The harness makes the key before the agent starts, through verify-media's own sign-in for the
+ * person, with every scope that sign-in holds, and revokes it by id the same way afterwards, so
+ * nothing the agent left in the cell runs on this machine. The calls are the MCP tool calls the
+ * agent's transcript records: the server keeps no record of them.
+ */
+const mcp: Lane = {
+  id: "mcp",
+  reach: "mcp",
+  prepare: async (server: Server, person: Person): Promise<Access> => {
+    const { scopes } = await server.lar(person, ["auth", "sessions", "current"], SessionScopes);
+
+    const made = await server.lar(
+      person,
+      [
+        "auth",
+        "api-keys",
+        "create",
+        "--name",
+        KEY_NAME,
+        "--scopes",
+        scopes.join(","),
+        "--expires-in-days",
+        KEY_DAYS,
+      ],
+      MadeKey,
+    );
+
+    return {
+      env: {},
+      path: [],
+      skills: [],
+      mcpServers: { [MCP_SERVER]: { type: "http", url: `${server.url}/mcp`, bearer: made.key } },
+      laneKeys: [made.keyId],
+      calls: (run) =>
+        Promise.resolve({
+          calls: run.mcpCalls.flatMap((call) =>
+            call.server === MCP_SERVER ? [{ tool: call.tool, failed: call.failed }] : [],
+          ),
+          problems: [],
+        }),
+      release: async () => revokeKey(server, person, made.keyId),
+    };
+  },
+};
+
 /** Every lane, by id. */
-export const LANES: Readonly<Record<LaneId, Lane>> = { cli };
+export const LANES: Readonly<Record<LaneId, Lane>> = { cli, mcp };
 
 /** Copies each skill folder into `dir`, under its own name. */
 export const installSkills = async (skills: ReadonlyArray<string>, dir: string): Promise<void> => {

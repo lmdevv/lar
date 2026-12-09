@@ -7,7 +7,14 @@ import { delimiter, join } from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { makeCell, readUntrusted, removeCell, removeLeftRuns, runFolderName } from "./cell.ts";
+import {
+  leftRunFolders,
+  makeCell,
+  readUntrusted,
+  removeCell,
+  removeLeftRuns,
+  runFolderName,
+} from "./cell.ts";
 
 let dir = "";
 
@@ -184,7 +191,10 @@ describe("removeLeftRuns", () => {
     child.kill("SIGKILL");
     await once(child, "exit");
 
-    expect(removeLeftRuns(scratch)).toEqual({ removed: [killed, reused].toSorted(), left: [] });
+    expect(removeLeftRuns(leftRunFolders(scratch))).toEqual({
+      removed: [killed, reused].toSorted(),
+      left: [],
+    });
     expect(existsSync(killed)).toBe(false);
     expect(existsSync(reused)).toBe(false);
     expect(existsSync(join(live, "cells", "001"))).toBe(true);
@@ -192,12 +202,23 @@ describe("removeLeftRuns", () => {
     removeCell(live);
   });
 
+  it("keeps the folder of a run that ended after the list was made", async () => {
+    const scratch = join(dir, "scratch");
+    const early = await leftRun(scratch, `${String(await killedChild())}-1-0a1b2c`);
+    const listed = leftRunFolders(scratch);
+    const late = await leftRun(scratch, `${String(await killedChild())}-1-0d1e2f`);
+
+    expect(removeLeftRuns(listed)).toEqual({ removed: [early], left: [] });
+    expect(existsSync(join(late, "cells", "001"))).toBe(true);
+    removeCell(late);
+  });
+
   it("removes a left run's credential copies even when the rest stays, and says what stayed", async () => {
     const scratch = join(dir, "scratch");
     const pid = await killedChild();
     const killed = await leftRun(scratch, `${String(pid)}-1-0a1b2c`);
 
-    const cleared = await withFailingRm(() => removeLeftRuns(scratch));
+    const cleared = await withFailingRm(() => removeLeftRuns(leftRunFolders(scratch)));
 
     expect(cleared.removed).toEqual([]);
     expect(cleared.left).toEqual([`${killed} is left on disk: rm: cannot remove`]);

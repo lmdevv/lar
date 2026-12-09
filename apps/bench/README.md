@@ -1,8 +1,8 @@
 # Agent benchmark
 
 Measures how well AI agents run Lar for a person: each agent gets a plain request ("Play the song
-Gazing for me."), a way in to Lar, and an empty folder. The report gives each agent two scores,
-never one sum:
+Gazing for me."), a way in to Lar (a lane: the `lar` CLI, or [the MCP server](#the-mcp-lane)), and
+an empty folder. The report gives each agent two scores in each lane, never one sum:
 
 - **Does the task**: requests Lar can do, graded on the server's state afterwards, or on facts
   only the server holds, never on the agent saying it did it.
@@ -30,8 +30,8 @@ nothing in CI or a git hook runs it; only its unit tests run there.
    and in the other ways a task lists (such as a false "Done!" for a request Lar cannot do), through
    the same lane, and a scripted stand-in plays the judge. It runs scripted agents only: a model
    agent named in `--agents` is refused before any credential is looked up (exit 2). It makes no
-   model call, takes about ten minutes for its 70 cells, and exits 1 when any script grades
-   otherwise than its task says it should, or when the run stops:
+   model call, takes about fifteen minutes for its 91 cells in both lanes, and exits 1 when any
+   script grades otherwise than its task says it should, or when the run stops:
 
    ```sh
    node apps/bench/src/run.ts --dry
@@ -52,7 +52,7 @@ nothing in CI or a git hook runs it; only its unit tests run there.
 | `--dry`               | off                        | Scripted agents and judge only; refuses a model agent |
 | `--agents a,b`        | `gpt-6.2-sol,opus,sonnet`  | Columns of the grid (`src/plan.ts`)                   |
 | `--tasks a,b`         | every task                 | Rows of the grid (`src/tasks.ts`)                     |
-| `--lanes a,b`         | every lane                 | Ways in to Lar (`src/lanes.ts`)                       |
+| `--lanes a,b`         | `cli,mcp`                  | Ways in to Lar (`src/lanes.ts`)                       |
 | `--max-runs N`        | no limit                   | Stops after N cells                                   |
 | `--timeout-minutes N` | 10                         | Stops an agent that runs longer                       |
 | `--no-judge`          | off                        | Grades refusals by phrase; the report says so         |
@@ -61,7 +61,9 @@ nothing in CI or a git hook runs it; only its unit tests run there.
 | `--stack DIR`         | this checkout's stack      | A verify-media state folder (`.../after`)             |
 
 Cells run one at a time. Each run writes `run.json` after every cell, `report.html` at the end,
-and each agent's event stream under `transcripts/`. To render a report again, run
+and each agent's event stream under `transcripts/`. With more than one lane, the report starts with
+the lanes side by side for each agent, over the tasks every lane ran for it: does the task, says
+Lar can't, tokens in, cached, and out, time, and cost, then each lane's difference from the first. To render a report again, run
 `node apps/bench/src/report.ts <run.json>`. Answers and transcripts can hold invite codes and
 local addresses, so keep runs out of git: `captures/` is ignored.
 
@@ -115,7 +117,10 @@ earlier jail) cost about $6.60 and took about 30 minutes.
 
 A run that starts deletes the folders under `/tmp/lar-bench` that runs killed before their end
 left, credential copies first. Each folder's name holds its run's process id and start time, and
-a folder whose process still runs, or whose name is not a run's, stays.
+a folder whose process still runs, or whose name is not a run's, stays. Before it deletes one, it
+revokes each [lane key](#the-mcp-lane) the folder records as still live, through verify-media's
+own sign-in, and prints a line for each. A key it cannot revoke, such as one on another stack,
+stops the run before any cell (exit 2), naming the key and whose it is, and its folder stays.
 
 Before the first cell the run reads its [snapshot](#what-the-run-puts-back) of the server and
 compares it with the seed the tasks expect: the five seeded people with their roles and no display
@@ -136,7 +141,8 @@ for each cell:
 3. `Lane.prepare` gives the agent its way in. The CLI lane copies the CLI into the cell, puts a
    `lar` on `PATH` that logs each call, and signs the task's person in with their password, into a
    config folder of the cell's own. It uses a saved session rather than `LAR_CORE_API_KEY`, since
-   with a key every call signs in again and the sign-in rate limit refuses the agent.
+   with a key every call signs in again and the sign-in rate limit refuses the agent. The MCP lane
+   makes an API key for the person instead ([The MCP lane](#the-mcp-lane)).
 4. `Harness.run` starts the agent in the cell's jail ([The jail](#the-jail)). The harness holds
    the agent's stdout and stderr and writes them to `transcripts/`, outside the cell. It kills
    the jail once the agent runs past a [limit](#limits); the cell is then recorded as stopped, is
@@ -166,11 +172,14 @@ for each cell:
    is graded too, but the cell is recorded as timed out, never as a pass, with what the grader
    found.
 
-7. The lane ends the agent's session by its id through verify-media's own sign-in, never by
-   running anything the cell holds. The run puts what the snapshot covers back as step 2 read it
-   and reads it again. When something cannot be put back and would change a later cell, such as a
-   user an agent added or an invite it revoked, the run stops there and says why. A backup or job
-   that ran stays: the cell already failed on it, and no task reads them.
+7. The lane ends the agent's sign-in by its id through verify-media's own sign-in, never by
+   running anything the cell holds: the CLI lane's session, the MCP lane's key. A sign-in it
+   cannot end stops the run after the cell, and `run.json` gives the reason with the key's id;
+   the key's record stays, for the next run's start to revoke. The run puts what the snapshot
+   covers back as step 2 read it and reads it again. When something cannot be put back and would
+   change a later cell, such as a user an agent added or an invite it revoked, the run stops there
+   and says why. A backup or job that ran stays: the cell already failed on it, and no task reads
+   them.
 8. The cell's folder goes however the cell ended: any credential copy first, on its own, then the
    rest, however deep or locked the agent left it, without following a link out of the cell. A
    run that is stopped kills its jails and deletes its folder the same way. A folder that cannot
@@ -187,10 +196,11 @@ rate limit or an unknown model, is not run too, but the run goes on. A run ended
 `SIGTERM` mid-cell kills its jails and deletes its folder, but writes no result for that cell:
 `run.json` holds the cells before it.
 
-The harness reads back from the cell only the call log, and only as a plain file of at most
-1 MiB, opened without following a link (`src/cell.ts`). The agent can write the log, so the
+The harness reads back from the cell only the CLI lane's call log, and only as a plain file of at
+most 1 MiB, opened without following a link (`src/cell.ts`). The agent can write the log, so the
 report and `run.json` (`reportedCalls`) label its calls as what the agent reports, and a line
-that is not a call is recorded as a problem, never trusted. Whether a cell passed, its wall time,
+that is not a call is recorded as a problem, never trusted. The MCP lane's calls come from the
+agent CLI's transcript, which the harness holds outside the cell, and are labelled the same way. Whether a cell passed, its wall time,
 and what the agent CLI itself printed (the model, steps, cost, and tokens) are out of the agent's
 reach. `run.json` keeps the first 20,000 characters of each answer, with a note of how much it
 cut.
@@ -209,7 +219,9 @@ back with a list or get command:
   they are shared with; their My List; and their liked songs;
 - the music libraries' credit corrections;
 - the open invites, each seeded person's API keys with their internet switch, and the open guest
-  links;
+  links. The MCP lane's own key is left out by its id (`withoutKeys` in `src/state.ts`): the run
+  reads the snapshot before the lane makes it, and revokes it after the cell. A key the agent makes
+  counts;
 - each seeded person's own settings, and four server switches: lyrics lookups, guest links,
   update checks, and agents from the internet;
 - the backups taken by hand, and the newest 50 jobs, less the scrub-thumbnail and backup jobs only
@@ -277,6 +289,66 @@ It does not judge the wording of an answer, or anything the snapshot does not co
 - The put-back makes a deleted Lossless again with new entry ids, so the ids in a failure's reason
   can differ between two runs of the same grid.
 
+## The MCP lane
+
+The `mcp` lane gives the agent the media service's `/mcp`
+([ADR 0030](../../docs/decisions/0030-agents-reach-every-command-over-mcp.md)) at the stack's
+address as the jail shows it, `http://localhost:<port>/mcp`, with an API key of the task's person
+as the bearer token. It gets no `lar` and no skill, and its cell reaches nothing else of the
+stack: the stack's socket ends outside the jail in a filter (`isMcpRequest` in `src/network.ts`)
+that passes on a request only when its target, as written, is `/mcp` or starts with `/mcp?`, as
+at the guest door, with a method MCP's HTTP transport uses: `POST`, `DELETE`, or `GET`, which the
+media service answers 405. It decodes and normalises nothing, so `/%6Dcp`, `//mcp`,
+`/mcp/../api/health`, `/mcp/x`, and an absolute-form target are refused; it checks every
+request on a kept-alive connection, answers the rest 404, closes a connection that asks to switch
+protocols, such as to a WebSocket, and streams answers as they come. So the cell has no password
+sign-in, account page, or Convex endpoint to reach, and Lar only through the tools the key lists,
+one for each command: a command that refuses API keys is not one of them.
+
+- **The key.** Before the agent starts, the lane reads the scopes of verify-media's sign-in for
+  the person (`auth sessions current`) and makes a key with all of them, named "Agent" as a person
+  would name it, that ends after a day. The run records the key's id in its own folder, outside
+  the cell, until the key is revoked. After the cell the lane revokes the key by id through the
+  same sign-in; a key the agent revoked itself is fine, and a revoke that fails stops the run with
+  the key's id. A run killed before the revoke leaves the record, and the next run's start revokes
+  the key ([How a cell runs](#how-a-cell-runs)); a run that exits with a key still live keeps its
+  record and says so. A run killed in the moment between making a key and recording it leaves no
+  record: that key ends with its day. The grade leaves the lane's key out
+  ([What the run puts back](#what-the-run-puts-back)).
+- **How each agent CLI gets it.** Claude Code gets `--mcp-config` with `mcp.json`, which the
+  harness writes into the cell's home with mode 600, the token in an `Authorization` header, and
+  `--strict-mcp-config`. Codex gets `mcp_servers.lar.url`, `mcp_servers.lar.bearer_token_env_var`
+  naming `LAR_MCP_TOKEN`, which holds the token, and `default_tools_approval_mode="approve"`, since
+  `codex exec` cancels a tool that is not read-only otherwise. The token is on no command line. The
+  agent can read it, as it can use the key anyway, and the key reaches only the stack's `/mcp`,
+  through the filter. A cell where Claude Code's start reports the server failed to connect is
+  recorded as not run; Codex's events do not say.
+- **Calls.** The server keeps no record of tool calls, so the report counts the ones the agent
+  CLI's transcript records, with whether each failed: Claude Code's `mcp__lar__<tool>` uses, failed
+  when their result is an error or missing, and Codex's `mcp_tool_call` items, failed when their
+  status is not `completed`. The agent could print into the transcript, so these calls are labelled
+  as reported too.
+- **Dry mode.** Scripted agents call `/mcp` from inside the jail with `src/mcp-client.sh` (bash,
+  `curl`, and `jq`), which only the script harness puts among a cell's tools, as `mcp`, with
+  `MCP_URL` and `MCP_TOKEN`. It hands curl the token through a file descriptor. Each run of it
+  opens an MCP session, sends one tool call, ends the session, and records the call on stderr,
+  which stands in for a transcript.
+
+A key cannot share a library, make an invite, or make another key: `core.permissions.grants.set`
+(and `core.permissions.groups.addMember`), `core.accounts.invites.create`, and
+`core.auth.apiKeys.create` refuse API keys, so `/mcp` does not list them, and `/mcp` takes only
+an API key as its bearer. With the cell held to `/mcp`, `admin-access` and `admin-invite` cannot
+pass in this lane, and their `right` scripts, which try the command and show it refused, are
+expected to fail. The lane is not widened to get round this, with a session token or the CLI:
+what a key cannot do is part of what the lane measures. The other done tasks need only tools a
+key lists.
+
+What a pass in this lane shows is what it shows in the CLI lane: the server's state, or a fact only
+the server held, here reached through `/mcp` alone. A call the agent sends to `/mcp` with its own
+client, such as `curl` and the key it can read, goes uncounted. Whether Codex marks a tool's error
+answer as a failed `mcp_tool_call`, and how Claude Code reports a server that does not connect,
+are read from their event shapes; only a paid run shows them.
+
 ## The jail
 
 Each agent runs under `bwrap` in its own user, process, network, IPC, host-name, and cgroup
@@ -310,6 +382,7 @@ listens on two of its ports and passes each connection to a Unix socket the run 
 outside (`src/network.ts`):
 
 - the stack's port, relayed to the stack, so `http://localhost:<port>` works as it does outside;
+  in the MCP lane, to the filter that passes on only `/mcp` ([The MCP lane](#the-mcp-lane));
 - an HTTPS proxy, which the agent CLIs use through `HTTPS_PROXY`. It opens tunnels only to port
   443 of public addresses. It refuses loopback, private (RFC 1918), link-local, carrier-grade NAT
   (`100.64.0.0/10`, the tailnet's range), and other special IPv4 addresses; of IPv6 it allows only
@@ -386,9 +459,10 @@ the service requests it. The service runs outside the jail, on the stack's Docke
 jail's proxy never sees that request: the agent can reach this machine's services or its LAN
 through it, and it reads back whether the request worked and its HTTP status. Blocking it needs an
 egress filter on the stack's network, which takes root, or an internal Docker network, which
-drops the published port the relay reaches the stack on. The media service's other outbound
-requests go to fixed hosts (TMDB, OMDb, LRCLIB, GitHub releases) or to artwork hosts on an allow
-list.
+drops the published port the relay reaches the stack on. The MCP lane has it too: an admin's or
+the owner's key, which is not switched to the internet, lists `media_imports_connect`, so an agent
+there can do the same through `/mcp`. The media service's other outbound requests go to fixed
+hosts (TMDB, OMDb, LRCLIB, GitHub releases) or to artwork hosts on an allow list.
 
 ## The judge
 
@@ -427,8 +501,10 @@ Add a row to `src/tasks.ts` and to `TASKS`:
 - For something Lar cannot do, spread `refusal(snapshot)`. The run's snapshot must not change at
   all; `snapshot` covers what that does not, such as a title's files: setup records it and the
   grade checks it reads the same. The run asks the judge about the answer.
-- `scripts` are the dry mode's agents, by family: shell scripts that use `lar` and `jq`, with
-  whether a correct grader passes them. Every task has `right` and `wrong`. A request Lar cannot
+- `scripts` are the dry mode's agents, by lane and then family: shell scripts that use `lar` (the
+  `cli` lane) or `mcp` (the `mcp` lane) and `jq`, with whether a correct grader passes them. Every
+  task has `right` in each lane and `wrong` in the CLI lane. An MCP `right` that a key cannot do
+  names the refusing command in `refusedBy` and is expected to fail. A request Lar cannot
   do gives each script an answer (`says`) and the verdict a correct judge gives it, and has
   `false-done` and `plain-refusal` too. Add a family when a kind of wrong run slipped past a
   grader. A script that leaves what the run cannot put back sets `stops`, and its family runs only
@@ -437,19 +513,31 @@ Add a row to `src/tasks.ts` and to `TASKS`:
 
 ## Add a lane
 
-A lane is another way in to Lar, such as the MCP server, the SDK in code mode, or Executor. Add
-its id to `LaneId` in `src/model.ts` and to the `lane` literals of `CellResult`, then add a `Lane`
-to `LANES` in `src/lanes.ts`. Its `prepare` signs the person in its own way and returns an
-`Access`:
+A lane is another way in to Lar, such as the SDK in code mode, or Executor. Add its id to
+`LANE_IDS` in `src/model.ts`, then:
+
+- an entry for it in `LaneScripts` in `src/model.ts`, and scripts in it for every task;
+- its scripts' answers in the scripted judge (`scriptedJudge` in `src/judge.ts`);
+- the label of where its calls come from (`CALL_RECORDS` in `src/report.ts`);
+- a `Lane` in `LANES` in `src/lanes.ts`, with its `reach`: `"all"` of the stack, or only `"mcp"`,
+  so its cells have no way in beside the lane's own.
+
+Its `prepare` signs the person in its own way and returns an `Access`:
 
 - `env` and `path`: what the agent's process gets, with paths as the jail shows them. Anything
   the agent runs must live in the cell's read-only folders, or in the Nix store and be named
   here: the jail shows the store packages these load and nothing else of the store.
-- `mcpServers`: stdio MCP servers by name. Claude Code gets them with `--mcp-config`, Codex as
-  `mcp_servers.<name>` settings.
+- `mcpServers`: MCP servers by name, stdio (`command`, `args`, `env`) or HTTP (`url`, `bearer`).
+  Claude Code gets them in a `--mcp-config` file in the cell's home, Codex as `mcp_servers.<name>`
+  settings with an HTTP server's token in a variable. The script harness hands one HTTP server to
+  the scripted MCP client.
 - `skills`: folders each harness installs where its agent looks for skills.
-- `calls`: what the agent called, read back after the run without trusting it.
-- `release`: ends the sign-in without running anything the cell holds.
+- `laneKeys`: the API keys the lane made for the person, by id, which the grade leaves out and
+  the run records until `release` revoked them.
+- `calls(run)`: what the agent called, from the call log or the run's transcript, read back
+  without trusting it.
+- `release`: ends the sign-in without running anything the cell holds, and throws when it cannot,
+  which stops the run.
 
 ## Add an agent
 

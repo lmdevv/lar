@@ -1,5 +1,6 @@
 /** Which cells a run grades: the agents, lanes, and tasks it was asked for, in a stable order. */
 import type { SignedHarness } from "./credentials.ts";
+import { LANE_IDS } from "./model.ts";
 import type { Agent, LaneId, Task } from "./model.ts";
 
 /** The model agents the grid can have a column for. */
@@ -12,9 +13,16 @@ const MODEL_AGENTS: ReadonlyArray<Agent> = [
 /** The agents a real run grades by default. */
 export const REAL_AGENTS = ["gpt-6.2-sol", "opus", "sonnet"];
 
-/** The dry-mode script families the tasks have, `right` and `wrong` first. */
+/** Every dry-mode script a task has, in each lane. */
+const scriptsOf = (task: Task) => LANE_IDS.flatMap((lane) => Object.entries(task.scripts[lane]));
+
+/** The dry-mode script families the tasks have in any lane, `right` and `wrong` first. */
 const scriptFamilies = (tasks: ReadonlyArray<Task>): ReadonlyArray<string> => [
-  ...new Set(["right", "wrong", ...tasks.flatMap((task) => Object.keys(task.scripts))]),
+  ...new Set([
+    "right",
+    "wrong",
+    ...tasks.flatMap((task) => scriptsOf(task).map(([family]) => family)),
+  ]),
 ];
 
 /** The script agent for one family: it runs each task's script of that family. */
@@ -33,11 +41,16 @@ const allAgents = (tasks: ReadonlyArray<Task>): ReadonlyArray<Agent> => [
 
 /**
  * The agents the dry mode grades by default: one script agent per family the tasks have, but for
- * a family whose script stops the run, which runs only when asked for by name.
+ * a family whose script stops the run in any lane, which runs only when asked for by name.
  */
 export const dryAgents = (tasks: ReadonlyArray<Task>): ReadonlyArray<string> =>
   scriptFamilies(tasks)
-    .filter((family) => !tasks.some((task) => task.scripts[family]?.stops === true))
+    .filter(
+      (family) =>
+        !tasks.some((task) =>
+          scriptsOf(task).some(([name, script]) => name === family && script.stops === true),
+        ),
+    )
     .map((family) => scriptAgent(family).id);
 
 /** One cell to grade. */
@@ -73,9 +86,12 @@ const pick = <A extends { readonly id: string }>(
   return ids.length === 0 ? all : all.filter((item) => ids.includes(item.id));
 };
 
-/** Whether an agent has something to run for a task: a script agent only for its task's families. */
-const hasRun = (agent: Agent, task: Task): boolean =>
-  agent.harness !== "script" || Object.hasOwn(task.scripts, agent.model);
+/**
+ * Whether an agent has something to run for a task in a lane: a script agent only for the
+ * families the task has in that lane.
+ */
+const hasRun = (agent: Agent, task: Task, lane: LaneId): boolean =>
+  agent.harness !== "script" || Object.hasOwn(task.scripts[lane], agent.model);
 
 /**
  * The cells of a selection, task by task with every agent beside it, so each task's agents run
@@ -101,7 +117,7 @@ export const planCells = (
   return ways
     .flatMap((lane) =>
       chosen.flatMap((task) =>
-        agents.flatMap((agent) => (hasRun(agent, task) ? [{ agent, lane, task }] : [])),
+        agents.flatMap((agent) => (hasRun(agent, task, lane) ? [{ agent, lane, task }] : [])),
       ),
     )
     .slice(0, selection.maxRuns);

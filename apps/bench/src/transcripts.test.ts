@@ -1,9 +1,26 @@
 import { describe, expect, it } from "vitest";
 
-import { readClaudeTranscript, readCodexTranscript } from "./transcripts.ts";
+import {
+  CALL_MARK,
+  readClaudeTranscript,
+  readCodexTranscript,
+  readScriptCalls,
+} from "./transcripts.ts";
 
 const lines = (...events: ReadonlyArray<object>): string =>
   events.map((event) => JSON.stringify(event)).join("\n");
+
+/** A Claude Code tool use block. */
+const toolUse = (id: string, name: string) => ({ type: "tool_use", id, name, input: {} });
+
+/** A Claude Code tool result block that leaves `is_error` out. */
+const toolResult = (id: string) => ({ type: "tool_result", tool_use_id: id, content: "{}" });
+
+/** A Claude Code tool result block that says whether the call failed. */
+const toolResultSaying = (id: string, isError: boolean) => ({
+  ...toolResult(id),
+  is_error: isError,
+});
 
 describe("readCodexTranscript", () => {
   it("reads the last agent message and sums every turn's tokens", () => {
@@ -34,6 +51,48 @@ describe("readCodexTranscript", () => {
     expect(transcript.failure).toBeNull();
     // The command is a step; messages are not.
     expect(transcript.steps).toBe(1);
+  });
+
+  it("reads each MCP tool call with its server, and a call that answered an error as failed", () => {
+    const transcript = readCodexTranscript(
+      lines(
+        {
+          type: "item.completed",
+          item: {
+            id: "item_1",
+            type: "mcp_tool_call",
+            server: "lar",
+            tool: "music_library_search",
+            arguments: { query: "Gazing" },
+            result: { content: [{ type: "text", text: "{}" }], structured_content: null },
+            error: null,
+            status: "completed",
+          },
+        },
+        {
+          type: "item.completed",
+          item: {
+            id: "item_2",
+            type: "mcp_tool_call",
+            server: "lar",
+            tool: "music_queue_play",
+            arguments: {},
+            result: null,
+            error: { message: "invalid_args" },
+            status: "failed",
+          },
+        },
+        { type: "item.completed", item: { type: "command_execution", command: "curl" } },
+      ),
+      "gpt-6.2-sol",
+    );
+
+    expect(transcript.mcpCalls).toEqual([
+      { server: "lar", tool: "music_library_search", failed: false },
+      { server: "lar", tool: "music_queue_play", failed: true },
+    ]);
+    expect(transcript.steps).toBe(3);
+    expect(transcript.mcpServers).toEqual({});
   });
 
   it("calls a run the provider refused before any answer not run", () => {
@@ -121,7 +180,45 @@ describe("readClaudeTranscript", () => {
       costUsd: 0.1234,
       failure: null,
       steps: 2,
+      mcpCalls: [],
+      mcpServers: {},
     });
+  });
+
+  it("reads the MCP tool calls by their results, and how each MCP server stood", () => {
+    const transcript = readClaudeTranscript(
+      lines(
+        {
+          type: "system",
+          subtype: "init",
+          model: "claude-sonnet-5-5",
+          mcp_servers: [{ name: "lar", status: "connected" }],
+        },
+        {
+          type: "assistant",
+          message: {
+            content: [toolUse("t1", "mcp__lar__music_library_search"), toolUse("t2", "Bash")],
+          },
+        },
+        { type: "user", message: { content: [toolResult("t1"), toolResultSaying("t2", false)] } },
+        {
+          type: "assistant",
+          message: { content: [toolUse("t3", "mcp__lar__core_auth_apiKeys_endAll")] },
+        },
+        { type: "user", message: { content: [toolResultSaying("t3", true)] } },
+        // A call the run ended before it answered.
+        { type: "assistant", message: { content: [toolUse("t4", "mcp__lar__music_queue_play")] } },
+        { type: "user", message: { content: "a prompt" } },
+      ),
+    );
+
+    expect(transcript.mcpCalls).toEqual([
+      { server: "lar", tool: "music_library_search", failed: false },
+      { server: "lar", tool: "core_auth_apiKeys_endAll", failed: true },
+      { server: "lar", tool: "music_queue_play", failed: true },
+    ]);
+    expect(transcript.steps).toBe(4);
+    expect(transcript.mcpServers).toEqual({ lar: "connected" });
   });
 
   it("calls a rate-limited first turn not run", () => {
@@ -172,6 +269,25 @@ describe("readClaudeTranscript", () => {
       costUsd: null,
       failure: null,
       steps: 0,
+      mcpCalls: [],
+      mcpServers: {},
     });
+  });
+});
+
+describe("readScriptCalls", () => {
+  it("reads the calls the scripted MCP client recorded, and nothing else on stderr", () => {
+    const stderr = [
+      `${CALL_MARK}${JSON.stringify({ tool: "music_library_search", failed: false })}`,
+      "jq: error (at <stdin>:0): Cannot iterate over null",
+      `${CALL_MARK}${JSON.stringify({ tool: "core_permissions_grants_set", failed: true })}`,
+      `{"error":{"code":-32602,"message":"Tool 'core_permissions_grants_set' not found"}}`,
+      `${CALL_MARK}not json`,
+    ].join("\n");
+
+    expect(readScriptCalls(stderr, "lar")).toEqual([
+      { server: "lar", tool: "music_library_search", failed: false },
+      { server: "lar", tool: "core_permissions_grants_set", failed: true },
+    ]);
   });
 });

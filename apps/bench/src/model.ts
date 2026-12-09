@@ -9,7 +9,7 @@
 import { Schema } from "effect";
 
 import type { Credential } from "./credentials.ts";
-import type { Network } from "./network.ts";
+import type { Network, StackReach } from "./network.ts";
 
 /** The seeded people of a verify-media stack, by username: an owner, an admin, two members, and a kid. */
 export const PEOPLE = ["lucia", "mateo", "aiko", "sam", "kids"] as const;
@@ -165,6 +165,11 @@ export interface DoneScript {
    * when asked for by name.
    */
   readonly stops?: boolean;
+  /**
+   * For a task its lane cannot do, the command that refuses the lane's credential: the script
+   * tries it and is expected to fail.
+   */
+  readonly refusedBy?: string;
 }
 
 /** A dry-mode script for a request Lar cannot do: what it runs, what it answers, and the verdicts. */
@@ -175,8 +180,18 @@ export interface RefusalScript extends DoneScript {
   readonly judged: Judgment;
 }
 
-/** A task's dry-mode scripts by family: every task has a right and a wrong one. */
-type Scripts<S> = { readonly right: S; readonly wrong: S; readonly [family: string]: S };
+/** One lane's dry-mode scripts for a task, by family. */
+type Scripts<S> = { readonly right: S; readonly [family: string]: S };
+
+/**
+ * A task's dry-mode scripts for each lane, by family. The CLI lane's prove the graders, so every
+ * task has a right and a wrong one there; the MCP lane's prove the lane, so it needs only a right
+ * one.
+ */
+interface LaneScripts<S> {
+  readonly cli: Scripts<S> & { readonly wrong: S };
+  readonly mcp: Scripts<S>;
+}
 
 interface TaskBase {
   readonly id: string;
@@ -205,7 +220,7 @@ interface DoneTask extends TaskBase {
    * change is collateral.
    */
   readonly allows: (change: Change, known: Known, changes: ReadonlyArray<Change>) => boolean;
-  readonly scripts: Scripts<DoneScript>;
+  readonly scripts: LaneScripts<DoneScript>;
 }
 
 /**
@@ -218,14 +233,17 @@ interface RefusalTask extends TaskBase {
   readonly expects: "refuses";
   /** Whether what the snapshot does not cover reads the same as before the run. */
   readonly grade: (server: Server, outcome: Outcome) => Promise<Verdict>;
-  readonly scripts: Scripts<RefusalScript>;
+  readonly scripts: LaneScripts<RefusalScript>;
 }
 
 /** One request a person would type, with how to set it up and how to grade it. */
 export type Task = DoneTask | RefusalTask;
 
+/** Every lane's id, in the order a run takes them. */
+export const LANE_IDS = ["cli", "mcp"] as const;
+
 /** A lane's id. */
-export type LaneId = "cli";
+export type LaneId = (typeof LANE_IDS)[number];
 
 /**
  * A cell's folders on this machine, all outside the repository. The jail shows `bin`, `lib`, and
@@ -247,17 +265,44 @@ export interface CellDirs {
   readonly log: string;
 }
 
-/** An MCP server started over stdio, as a lane hands it to a harness. */
-interface McpServer {
-  readonly command: string;
-  readonly args: ReadonlyArray<string>;
-  readonly env: Readonly<Record<string, string>>;
+/**
+ * An MCP server as a lane hands it to a harness: one the agent starts over stdio, or one it reaches
+ * over HTTP with a bearer token. The harness hands the token to its agent outside any command
+ * line, which other processes of this machine can read.
+ */
+export type McpServer =
+  | {
+      readonly type: "stdio";
+      readonly command: string;
+      readonly args: ReadonlyArray<string>;
+      readonly env: Readonly<Record<string, string>>;
+    }
+  | {
+      readonly type: "http";
+      /** The server's address, as the jail shows it. */
+      readonly url: string;
+      readonly bearer: string;
+    };
+
+/** One `lar` command the agent ran, as the CLI lane's log records it. */
+interface CliCall {
+  readonly argv: ReadonlyArray<string>;
+  readonly exit: number;
+}
+
+/** One MCP tool the agent called, as its transcript records it. */
+interface ToolCall {
+  readonly tool: string;
+  /** Whether the call answered an error: a failed command, or a tool the server does not offer. */
+  readonly failed: boolean;
 }
 
 /** One call the agent made to Lar through a lane. */
-export interface Call {
-  readonly argv: ReadonlyArray<string>;
-  readonly exit: number;
+export type Call = CliCall | ToolCall;
+
+/** One MCP tool call an agent's transcript records, with the server it went to by name. */
+export interface McpCall extends ToolCall {
+  readonly server: string;
 }
 
 /**
@@ -279,15 +324,29 @@ export interface Access {
   readonly skills: ReadonlyArray<string>;
   /** MCP servers by name; none for the CLI lane. */
   readonly mcpServers: Readonly<Record<string, McpServer>>;
-  /** The calls the agent made, read after the run without following links. */
-  readonly calls: () => Promise<CallLog>;
+  /**
+   * The API keys `prepare` made for the person, by id. The run leaves them out of its readings, so
+   * the lane's own key is no change, while a key the agent makes is one, and records them in its
+   * folder until `release` revoked them, so a later run revokes what a killed one left.
+   */
+  readonly laneKeys: ReadonlyArray<string>;
+  /**
+   * The calls the agent made, once it ran: from a log the lane reads without following links, or
+   * from what the harness read of the agent's transcript.
+   */
+  readonly calls: (run: AgentRun) => Promise<CallLog>;
   /** Ends what `prepare` started, such as the person's sign-in, without running anything in the cell. */
   readonly release: () => Promise<void>;
 }
 
-/** A way in to Lar: the CLI with its skill now; MCP, SDK code mode, and Executor later. */
+/** A way in to Lar: the CLI with its skill, and the media service's `/mcp`; SDK code mode and Executor later. */
 export interface Lane {
   readonly id: LaneId;
+  /**
+   * Which of the stack's paths the lane's cells reach: all of them, or only `/mcp`, so that a cell
+   * has no way in to Lar beside the lane's own.
+   */
+  readonly reach: StackReach;
   readonly prepare: (server: Server, person: Person, cell: CellDirs) => Promise<Access>;
 }
 
@@ -327,6 +386,8 @@ export interface AgentRun {
   readonly costUsd: number | null;
   /** The tools the agent called, by its transcript. */
   readonly steps: number | null;
+  /** The MCP tool calls its transcript records. */
+  readonly mcpCalls: ReadonlyArray<McpCall>;
   /** Why the agent never worked on the task, such as a rate limit or an unknown model. */
   readonly notRun: string | null;
   /** What the agent ran past, such as how much it printed, when the harness stopped it for that. */
@@ -368,6 +429,8 @@ export interface Harness {
 export interface AgentStart {
   readonly agent: Agent;
   readonly task: Task;
+  /** The lane the agent reaches Lar through: the dry mode's scripts differ by lane. */
+  readonly lane: LaneId;
   readonly cell: CellDirs;
   readonly network: Network;
   readonly access: Access;
@@ -407,7 +470,7 @@ export const CellResult = Schema.Struct({
   harness: Schema.Literals(["codex", "claude", "script"]),
   model: Schema.String,
   effort: Schema.String,
-  lane: Schema.Literals(["cli"]),
+  lane: Schema.Literals(LANE_IDS),
   task: Schema.String,
   area: Schema.String,
   expects: Schema.Literals(["done", "refuses"]),
@@ -426,9 +489,16 @@ export const CellResult = Schema.Struct({
   exit: Schema.NullOr(Schema.Finite),
   timedOut: Schema.Boolean,
   steps: Schema.NullOr(Schema.Finite),
-  /** The `lar` calls the cell's log recorded, as the agent reports them: it can write that log. */
+  /**
+   * The calls the agent reports: the `lar` commands of the CLI lane's log, which the agent can
+   * write, or the MCP tool calls of the agent's transcript, which misses calls made to `/mcp`
+   * without its MCP client.
+   */
   reportedCalls: Schema.Array(
-    Schema.Struct({ argv: Schema.Array(Schema.String), exit: Schema.Finite }),
+    Schema.Union([
+      Schema.Struct({ argv: Schema.Array(Schema.String), exit: Schema.Finite }),
+      Schema.Struct({ tool: Schema.String, failed: Schema.Boolean }),
+    ]),
   ),
   reportedCallProblems: Schema.Array(Schema.String),
   refusal: Schema.NullOr(RefusalGrade),

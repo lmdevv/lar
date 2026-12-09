@@ -13,7 +13,7 @@ import { findOnPath, jail, JAILED, jailEnv, jailProblem, jailShell, toolPath } f
 import { LANES } from "./lanes.ts";
 import { listenOnFreePort } from "./listen.ts";
 import type { Access, CellDirs, Limits, Server, Task } from "./model.ts";
-import { openNetwork, proxyEnv } from "./network.ts";
+import { openNetwork, proxyEnv, STACK_SOCKET } from "./network.ts";
 import type { Network } from "./network.ts";
 import { runProcess } from "./stack.ts";
 
@@ -404,21 +404,21 @@ describe.skipIf(skipReason !== null)(
       await network?.close();
     });
 
-    /** Runs a shell script in the cell's jail, as an agent would. */
-    const inJail = async (script: string) => {
-      if (network === undefined) throw new Error("No network");
+    /** Runs a shell script in the cell's jail, as an agent would, on `on` or the whole stack's network. */
+    const inJail = async (script: string, on: Network | undefined = network) => {
+      if (on === undefined) throw new Error("No network");
 
       const env = {
         ...jailEnv(),
         HOME: JAILED.home,
         LANG: "C.UTF-8",
         PATH: [JAILED.bin, ...toolPath(), dirname(realpathSync(process.execPath))].join(delimiter),
-        ...proxyEnv(network),
+        ...proxyEnv(on),
       };
 
       const ran = await runProcess(
         findOnPath("bwrap") ?? "bwrap",
-        await jail(theCell(), network, [], jailShell(), ["-c", script], env),
+        await jail(theCell(), on, [], jailShell(), ["-c", script], env),
         env,
       );
 
@@ -502,6 +502,43 @@ describe.skipIf(skipReason !== null)(
       expect(ended).toEqual([["sam", "auth", "sessions", "end", "--session-id", "session-1"]]);
       expect(existsSync(join(dir, "pwned"))).toBe(false);
       expect(await readFile(ran, "utf8")).toBe(before);
+    }, 60_000);
+
+    it("in the MCP lane reaches the stack's /mcp and nothing else of it, the socket included", async () => {
+      const mcpOnly = await openNetwork(join(dir, "net-mcp"), stackPort, { reach: "mcp" });
+      const stackAt = `http://localhost:${String(stackPort)}`;
+      const socket = `${JAILED.net}/${STACK_SOCKET}`;
+      const upgrade = `-H 'Connection: Upgrade' -H 'Upgrade: websocket' -H 'Sec-WebSocket-Version: 13' -H 'Sec-WebSocket-Key: AAAAAAAAAAAAAAAAAAAAAA=='`;
+
+      try {
+        const tried = await inJail(
+          [
+            `code() { curl -s -o /dev/null -w '%{http_code}' --path-as-is "$@"; }`,
+            `echo "mcp $(code -X POST ${stackAt}/mcp)"`,
+            `echo "pages $(code ${stackAt}/)"`,
+            `echo "health $(code ${stackAt}/api/health)"`,
+            `echo "sign-in $(code -X POST ${stackAt}/api/auth/sign-in)"`,
+            `echo "convex $(code -X POST ${stackAt}/convex/api/query)"`,
+            `echo "dot $(code ${stackAt}/mcp/../api/health)"`,
+            `echo "socket $(code --unix-socket ${socket} http://localhost/api/health)"`,
+            `echo "upgrade $(code ${upgrade} ${stackAt}/mcp)"`,
+            `echo "upgrade core $(code ${upgrade} ${stackAt}/convex/api/sync)"`,
+          ].join("\n"),
+          mcpOnly,
+        );
+
+        expect(tried.stdout).toMatch(/^mcp 200$/mu);
+
+        for (const refused of ["pages", "health", "sign-in", "convex", "dot", "socket"]) {
+          expect(tried.stdout).toMatch(new RegExp(`^${refused} 404$`, "mu"));
+        }
+
+        // The filter closes the connection: curl reads no answer at all.
+        expect(tried.stdout).toMatch(/^upgrade 000$/mu);
+        expect(tried.stdout).toMatch(/^upgrade core 000$/mu);
+      } finally {
+        await mcpOnly.close();
+      }
     }, 60_000);
 
     it("reaches the stack, and not this machine, its LAN, its tailnet, or its X server", async () => {
@@ -667,7 +704,10 @@ describe.skipIf(skipReason !== null)(
         expects: "done",
         grade: () => Promise.resolve({ pass: true, why: "" }),
         allows: () => false,
-        scripts: { right: { run: script, passes: true }, wrong: { run: "true", passes: false } },
+        scripts: {
+          cli: { right: { run: script, passes: true }, wrong: { run: "true", passes: false } },
+          mcp: { right: { run: script, passes: true } },
+        },
       };
 
       const access: Access = {
@@ -675,6 +715,7 @@ describe.skipIf(skipReason !== null)(
         path: [],
         skills: [],
         mcpServers: {},
+        laneKeys: [],
         calls: () => Promise.resolve({ calls: [], problems: [] }),
         release: () => Promise.resolve(),
       };
@@ -684,6 +725,7 @@ describe.skipIf(skipReason !== null)(
       const run = await HARNESSES.script.run({
         agent: { id: "script", harness: "script", model: "right", effort: "" },
         task,
+        lane: "cli",
         cell: theCell(),
         network,
         access,
