@@ -136,20 +136,6 @@ export const eventually = async <Value>(
   return poll();
 };
 
-export const inSequence = async <Item, Result>(
-  items: ReadonlyArray<Item>,
-  run: (item: Item) => Promise<Result>,
-  done: ReadonlyArray<Result> = [],
-): Promise<ReadonlyArray<Result>> => {
-  if (done.length === items.length) return done;
-
-  const item = items[done.length];
-
-  if (item === undefined) throw new Error(`No item at ${done.length}`);
-
-  return inSequence(items, run, [...done, await run(item)]);
-};
-
 export const waitForJob = (
   stack: CoreStack,
   jobId: Id<"jobs">,

@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import { internal } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { CUT_MARK, JOB_TEXT_MAX, LAPSED_ERROR } from "../../../convex/core/jobs/machine";
+import { inOrder } from "../../../convex/core/lib/inOrder";
 import { logMark, runFunction, usageSince } from "../../admin";
 import { coreStackFromEnvFile } from "../../stack-env";
 import type { CoreStack } from "../../stack-env";
@@ -15,7 +16,6 @@ import {
   eventually,
   freshKind,
   freshRun,
-  inSequence,
   jobOf,
   jobItems,
   server,
@@ -219,7 +219,7 @@ describe.skipIf(stack === undefined)("core jobs, live", { timeout: 180_000 }, ()
 
     expect(leases).toHaveLength(2);
 
-    await inSequence(leases, (lease) => back.finish(lease, { outcome: "succeeded" }));
+    await inOrder(leases, (lease) => back.finish(lease, { outcome: "succeeded" }));
 
     const last = await claimed(back.claim(["probe.capped"]));
 
@@ -352,7 +352,7 @@ describe.skipIf(stack === undefined)("core jobs, live", { timeout: 180_000 }, ()
     const jobId = only(await enqueue(stack, "probe.wide", 1));
     const w = worker(stack, "fails");
 
-    const statuses = await inSequence([1, 2, 3], async () => {
+    const statuses = await inOrder([1, 2, 3], async () => {
       const { lease } = await claimed(w.claim(["probe.wide"]));
 
       return w.finish(lease, { outcome: "failed", error: "boom", retry: true });
@@ -430,7 +430,7 @@ describe.skipIf(stack === undefined)("core jobs, live", { timeout: 180_000 }, ()
     const froms = Array.from({ length: Math.ceil(ITEMS / BATCH) }, (_, n) => n * BATCH);
     const throughs = [4000, 8000, 12_000, 16_000, 20_000, 24_000, 28_000, 30_000];
 
-    const appended = await inSequence(froms, (from) => {
+    const appended = await inOrder(froms, (from) => {
       const count = Math.min(BATCH, ITEMS - from);
 
       return w.report(lease, {
@@ -444,7 +444,7 @@ describe.skipIf(stack === undefined)("core jobs, live", { timeout: 180_000 }, ()
       await w.report(lease, { append: { from: 0, items: jobItems(0, 1), sealed: false } }),
     ).toEqual({ outcome: "outOfOrder", appended: ITEMS });
     expect(
-      await inSequence(throughs, (through) => w.report(lease, { leaseMs: 60_000, through })),
+      await inOrder(throughs, (through) => w.report(lease, { leaseMs: 60_000, through })),
     ).toMatchObject(
       throughs.map((through) => ({
         outcome: "held",
