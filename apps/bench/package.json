@@ -1,0 +1,19 @@
+{
+  "name": "@lar-media/bench",
+  "version": "0.13.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "bench": "node src/run.ts",
+    "report": "node src/report.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@lar-media/config": "workspace:*",
+    "@types/node": "catalog:",
+    "effect": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "5.0.3"
+  }
+}
