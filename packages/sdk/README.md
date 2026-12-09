@@ -117,8 +117,9 @@ const folders = await media.run("libraries.folders", {});
 - `createMediaServer` runs a media command by name, reports an app's unexpected errors
   (`reportError`, `reportCaught`), and sends a player's diagnostic events
   (`reportClientEvents`). With `session`, a refused call refreshes once while the session is still
-  the one it went out with. In Effect, `MediaRoutes.run` does the same, and `MediaRoutes.logs`
-  reads the retained log.
+  the one it went out with. In Effect, `MediaRoutes.run` does the same, `MediaRoutes.runCommand`
+  runs a declaration the caller already holds (the CLI's command list), and `MediaRoutes.logs`
+  streams the retained log as NDJSON, following it on request.
 - `Playback`: `negotiate` (a stream of a started playback's file), `seekStream` and
   `inGeneration` (the generation a seek or a reload names, with its mode, picture, and stages),
   `stop` and `stopNow`, `autoplayCountdown`, `PROGRESS_INTERVAL_MS`, and `recoveryFor`, which maps each

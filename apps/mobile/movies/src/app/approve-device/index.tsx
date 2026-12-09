@@ -1,3 +1,4 @@
+import { codeLetters, shownCode } from "@lar-media/mobile-core/device-code";
 import { USER_CODE_LENGTH, formatUserCode } from "@lar-media/mobile-core/scanned-code";
 import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
@@ -7,10 +8,6 @@ import { Button } from "@/components/ui/button";
 import { NavHeader } from "@/components/ui/nav-header";
 import { Screen } from "@/components/ui/screen";
 import { TextField } from "@/components/ui/text-field";
-import { codeLetters } from "@/lib/device-code";
-
-const shown = (letters: string): string =>
-  letters.length > 4 ? `${letters.slice(0, 4)}-${letters.slice(4)}` : letters;
 
 export default function ApproveDevice() {
   const params = useLocalSearchParams<{ code?: string }>();
@@ -28,7 +25,7 @@ export default function ApproveDevice() {
       <View className="h-12" />
       <TextField
         label="Device code"
-        value={shown(letters)}
+        value={shownCode(letters)}
         onChangeText={(typed) => setLetters(codeLetters(typed))}
         autoCapitalize="characters"
         autoComplete="one-time-code"

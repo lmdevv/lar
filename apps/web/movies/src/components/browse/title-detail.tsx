@@ -1,7 +1,5 @@
-import type { MediaFile, MediaFileId, MediaVersion, ShowStatus, TitleDetail } from "@/lib/catalog";
-import { MediaLabels, Versions } from "@lar-media/sdk/effect";
+import type { MediaFile, MediaFileId, MediaVersion, TitleDetail } from "@/lib/catalog";
 import { usePlatform, usePlatformQuery } from "@lar-media/sdk/react";
-import { Badge } from "@lar-media/ui/components/badge";
 import { Button } from "@lar-media/ui/components/button";
 import { buttonVariants } from "@lar-media/ui/lib/button-variants";
 import { PlayGlyph } from "@lar-media/ui/components/icons";
@@ -11,9 +9,7 @@ import { cn } from "@lar-media/ui/lib/utils";
 import { Link, useNavigate, useRouter } from "@tanstack/react-router";
 import {
   CheckIcon,
-  ChevronDownIcon,
   ChevronLeftIcon,
-  HardDriveIcon,
   ListPlusIcon,
   PlusIcon,
   RefreshCwIcon,
@@ -24,76 +20,23 @@ import { useState } from "react";
 import type { ReactNode } from "react";
 import { toast } from "sonner";
 
-import { artworkUrl } from "@/lib/artwork";
 import { HOTKEYS } from "@/lib/hotkeys";
 import { useShortcuts } from "@/lib/use-shortcuts";
 import { toastFailure } from "@lar-media/ui/lib/failure";
-import { facts, formatRemaining, formatRuntime, plural } from "@/lib/format";
-import { fileBadges, trackSummary } from "@/lib/media-facts";
-import { formatDate, languageName, titleLinks } from "@/lib/metadata";
+import { facts, formatRemaining } from "@/lib/format";
+import { fileBadges } from "@/lib/media-facts";
 import { useAddToSession } from "@/together/use-add-to-session";
-import { useVersionChoice, withFacts } from "@/playback/use-version-choice";
-import type { VersionChoice } from "@/playback/use-version-choice";
+import { useVersionChoice } from "@/playback/use-version-choice";
 
 import { useGuestLinkDialog } from "@lar-media/ui/lib/use-guest-links";
 import { TitleGuestLinkDialog, TitleGuestLinks } from "../guests/guest-links";
 
-import { Episodes } from "./episodes";
+import { MemberEpisodes } from "./episodes";
 import { KeyHint } from "./key-hint";
 import { playTarget, useMyListToggle, watchSearch } from "./play-target";
 import type { MyListToggle, PlayTarget } from "./play-target";
-import { SelectMenu } from "./select-menu";
-import {
-  CastAndCrew,
-  CollectionRow,
-  CreditSummary,
-  ExternalLinks,
-  MoreLikeThis,
-  PeopleLinks,
-  Scores,
-  TrailerButton,
-} from "./title-extras";
-
-const LONG_NAME = 12;
-
-const STARRING = 3;
-
-const STATUS_LABELS: Readonly<Record<ShowStatus, string>> = {
-  returning: "Returning series",
-  ended: "Ended",
-  canceled: "Canceled",
-  "in-production": "In production",
-  planned: "Planned",
-};
-
-function GenreLinks({ genres }: { readonly genres: ReadonlyArray<string> }) {
-  return (
-    <>
-      {genres.map((genre, index) => (
-        <span key={genre}>
-          {index === 0 ? null : ", "}
-          <Link
-            to="/genre/$genre"
-            params={{ genre }}
-            className="underline-offset-4 hover:underline"
-          >
-            {genre}
-          </Link>
-        </span>
-      ))}
-    </>
-  );
-}
-
-function TitleRows({ title, phone }: { readonly title: TitleDetail; readonly phone: boolean }) {
-  return (
-    <div className={cn("flex flex-col", phone ? "pt-2" : "gap-11 pb-20")}>
-      <CastAndCrew title={title} />
-      {title.collection === null ? null : <CollectionRow titleId={title.id} phone={phone} />}
-      <MoreLikeThis titleId={title.id} phone={phone} />
-    </div>
-  );
-}
+import { CollectionRow, MoreLikeThis, TrailerButton, VersionSelect } from "./title-extras";
+import { TitleView } from "./title-view";
 
 const mainFile = (title: TitleDetail, chosen: MediaVersion | null): MediaFile | undefined =>
   title.files.find((file) => file.id === chosen?.id) ?? title.files[0];
@@ -112,63 +55,6 @@ const usePlayVersions = (title: TitleDetail): ReadonlyArray<MediaVersion> => {
 
   return versions.status === "success" ? versions.data : NO_VERSIONS;
 };
-
-function VersionSelect({
-  versions,
-  choice,
-  phone,
-}: {
-  readonly versions: ReadonlyArray<MediaVersion>;
-  readonly choice: VersionChoice<MediaVersion>;
-  readonly phone: boolean;
-}) {
-  const { chosen, choose } = choice;
-  const listed = withFacts(versions);
-  const chosenFacts = listed.find((each) => each.version === chosen)?.facts;
-
-  if (versions.length < 2 || chosen === null || chosenFacts === undefined) return null;
-
-  return (
-    <SelectMenu<MediaFileId>
-      label="Version"
-      value={chosen.id}
-      options={listed.map((each) => ({
-        value: each.version.id,
-        label: Versions.label(each.facts),
-        detail: Versions.detail(each.facts),
-      }))}
-      onChange={choose}
-      className={cn(
-        "h-12 gap-2.5 border border-hairline bg-surface-raised pr-3.5 pl-4",
-        phone && "w-full",
-      )}
-    >
-      <span className="text-label/label text-text-muted">Version</span>
-      <span className={cn("truncate text-body/label font-semibold", phone && "grow text-left")}>
-        {Versions.label(chosenFacts)}
-      </span>
-      <ChevronDownIcon className="size-4 shrink-0" strokeWidth={1.75} aria-hidden />
-    </SelectMenu>
-  );
-}
-
-interface DetailParts {
-  readonly title: TitleDetail;
-  readonly shareGuests: (() => void) | null;
-  /** Queues what the main button plays in the person's group session; null outside one. */
-  readonly addToSession: (() => void) | null;
-  readonly canManage: boolean;
-  readonly target: PlayTarget;
-  readonly myList: MyListToggle;
-  readonly versions: ReadonlyArray<MediaVersion>;
-  readonly versionChoice: VersionChoice<MediaVersion>;
-  readonly version: MediaFileId | undefined;
-  readonly file: MediaFile | undefined;
-  readonly badges: ReadonlyArray<string>;
-  readonly backdrop: string | undefined;
-  readonly logo: string | undefined;
-  readonly links: ReturnType<typeof titleLinks>;
-}
 
 export function TitleDetailView({
   title,
@@ -217,35 +103,54 @@ export function TitleDetailView({
     { hotkey: HOTKEYS["title.my-list"], callback: unlessYielding(() => void myList.toggle()) },
   ]);
 
-  const parts: DetailParts = {
-    title,
-    shareGuests: mayShareGuests
-      ? () =>
-          guests.show({
-            name: title.name,
-            target: {
-              kind: "item",
-              item: { domain: "movies", ref: { type: "title", id: title.id } },
-            },
-          })
-      : null,
-    addToSession,
-    canManage,
-    target,
-    myList,
-    versions,
-    versionChoice,
-    version,
-    file,
-    badges: file === undefined ? [] : fileBadges(file),
-    backdrop: artworkUrl(title.artwork.backdrop, "backdrop"),
-    logo: artworkUrl(title.artwork.logo, "card"),
-    links: titleLinks(title.kind, title.externalIds),
-  };
+  const shareGuests = mayShareGuests
+    ? () =>
+        guests.show({
+          name: title.name,
+          target: {
+            kind: "item",
+            item: { domain: "movies", ref: { type: "title", id: title.id } },
+          },
+        })
+    : null;
+
+  const choices: MemberChoices = { title, target, version, myList, shareGuests, addToSession };
 
   return (
     <>
-      {phone ? <PhoneTitleDetail {...parts} /> : <DesktopTitleDetail {...parts} />}
+      <TitleView
+        title={title}
+        phone={phone}
+        corner={<BackButton />}
+        notice={
+          title.available ? null : (
+            <MissingBanner title={title} canManage={canManage} phone={phone} />
+          )
+        }
+        badges={file === undefined ? [] : fileBadges(file)}
+        actions={
+          phone ? (
+            <>
+              <WatchLink title={title} target={target} version={version} start={false} phone />
+              <VersionSelect versions={versions} choice={versionChoice} phone />
+            </>
+          ) : (
+            <DesktopActions {...choices}>
+              <VersionSelect versions={versions} choice={versionChoice} phone={false} />
+            </DesktopActions>
+          )
+        }
+        progress={<WatchProgress title={title} target={target} phone={phone} />}
+        phoneActions={<PhoneActions {...choices} />}
+        file={file}
+        episodes={title.kind === "show" ? <MemberEpisodes show={title} phone={phone} /> : null}
+        rows={
+          <>
+            {title.collection === null ? null : <CollectionRow titleId={title.id} phone={phone} />}
+            <MoreLikeThis titleId={title.id} phone={phone} />
+          </>
+        }
+      />
       {mayShareGuests && guests.selected !== null ? (
         <TitleGuestLinkDialog selected={guests.selected} onClose={guests.close} />
       ) : null}
@@ -253,35 +158,59 @@ export function TitleDetailView({
   );
 }
 
-function FactLine({
-  title,
-  badges,
-}: {
+/** What a member may do from a title's page besides choosing a version. */
+interface MemberChoices {
   readonly title: TitleDetail;
-  readonly badges: ReadonlyArray<string>;
-}) {
-  return (
-    <div className="flex flex-wrap items-center gap-2.5 text-body/body text-text">
-      {title.year === null ? null : <span>{title.year}</span>}
-      {title.certification === null ? null : (
-        <Badge className="border-text/40 font-sans font-semibold">{title.certification}</Badge>
-      )}
-      <span>{lengthFact(title)}</span>
-      {badges.map((badge) => (
-        <Badge key={badge} className="border-text/40">
-          {badge}
-        </Badge>
-      ))}
-    </div>
-  );
+  readonly target: PlayTarget;
+  readonly version: MediaFileId | undefined;
+  readonly myList: MyListToggle;
+  /** Opens the guest link dialog; null when the member may not share with guests. */
+  readonly shareGuests: (() => void) | null;
+  /** Queues what the main button plays in the person's group session; null outside one. */
+  readonly addToSession: (() => void) | null;
 }
 
-const lengthFact = (title: TitleDetail): string | null =>
-  title.kind === "show"
-    ? plural(title.seasons.length, "season", "seasons")
-    : title.runtimeMs === null
-      ? null
-      : formatRuntime(title.runtimeMs);
+function DesktopActions({
+  title,
+  target,
+  version,
+  myList,
+  shareGuests,
+  addToSession,
+  children,
+}: MemberChoices & { readonly children: ReactNode }) {
+  return (
+    <>
+      <WatchLink title={title} target={target} version={version} start={false} phone={false} />
+      {target.resuming ? (
+        <WatchLink title={title} target={target} version={version} start phone={false} />
+      ) : null}
+      {children}
+      {title.trailer === null ? null : (
+        <TrailerButton trailer={title.trailer} name={title.name} phone={false} />
+      )}
+      <KeyHint hotkey={HOTKEYS["title.my-list"].defaultHotkey} label={myListLabel(myList)}>
+        <Button
+          variant="icon"
+          size="icon"
+          className="size-12"
+          aria-pressed={myList.inList}
+          aria-label={myListLabel(myList)}
+          onClick={() => void myList.toggle()}
+        >
+          {myList.inList ? <CheckIcon strokeWidth={1.75} /> : <PlusIcon strokeWidth={1.75} />}
+        </Button>
+      </KeyHint>
+      <TitleGuestLinks onClick={shareGuests} />
+      {addToSession === null ? null : (
+        <Button variant="secondary" size="lg" onClick={addToSession}>
+          <ListPlusIcon strokeWidth={1.75} aria-hidden />
+          Add to Up next
+        </Button>
+      )}
+    </>
+  );
+}
 
 const myListLabel = (myList: MyListToggle): string =>
   myList.inList ? "Remove from My List" : "Add to My List";
@@ -382,111 +311,6 @@ function WatchProgress({
   );
 }
 
-function TitleHeading({
-  title,
-  logo,
-  phone,
-}: {
-  readonly title: TitleDetail;
-  readonly logo: string | undefined;
-  readonly phone: boolean;
-}) {
-  return (
-    <div className="flex flex-col gap-3.5">
-      {logo === undefined ? (
-        <h1
-          className={cn(
-            "font-hero text-text",
-            phone
-              ? "text-hero-card/11 tracking-display"
-              : title.name.length > LONG_NAME
-                ? "text-display/display tracking-display"
-                : "text-hero/26 tracking-hero",
-          )}
-        >
-          {phone || title.name.length <= LONG_NAME ? title.name.toUpperCase() : title.name}
-        </h1>
-      ) : (
-        <img
-          src={logo}
-          alt={title.name}
-          className={cn(
-            "object-contain object-left brightness-0 dark:filter-none",
-            phone ? "h-14 max-w-70" : "h-30 max-w-140",
-          )}
-        />
-      )}
-      {title.tagline === null || phone ? null : (
-        <p className="text-heading/6 font-tagline tracking-spread text-text uppercase">
-          {title.tagline}
-        </p>
-      )}
-    </div>
-  );
-}
-
-function PhoneTitleDetail({
-  title,
-  shareGuests,
-  addToSession,
-  canManage,
-  target,
-  myList,
-  versions,
-  versionChoice,
-  version,
-  badges,
-  backdrop,
-  logo,
-  links,
-}: DetailParts) {
-  return (
-    <div className="flex flex-col pb-36">
-      <PhoneBackdrop backdrop={backdrop}>
-        <TitleHeading title={title} logo={logo} phone />
-      </PhoneBackdrop>
-      <div className="flex flex-col gap-3.5 px-4 pt-1">
-        {title.available ? null : <MissingBanner title={title} canManage={canManage} phone />}
-        <p className="flex flex-wrap items-center gap-2 px-1 text-label/label text-text-muted">
-          {facts(title.year, title.certification, lengthFact(title))}
-          {badges.slice(0, 2).map((badge) => (
-            <Badge key={badge} className="h-4.5 border-text/40 px-1.25 text-tab/3">
-              {badge}
-            </Badge>
-          ))}
-        </p>
-        <WatchLink title={title} target={target} version={version} start={false} phone />
-        <VersionSelect versions={versions} choice={versionChoice} phone />
-        <WatchProgress title={title} target={target} phone />
-        <Scores ratings={title.ratings} className="px-1" />
-        {title.overview === null ? null : (
-          <p className="px-1 text-body/body text-text">{title.overview}</p>
-        )}
-        <CreditSummary
-          credits={[...title.crew, ...title.cast.slice(0, STARRING)]}
-          kinds={["creator", "director"]}
-          className="px-1 text-label/label"
-        />
-      </div>
-      <PhoneActions
-        title={title}
-        shareGuests={shareGuests}
-        target={target}
-        version={version}
-        myList={myList}
-        addToSession={addToSession}
-      />
-      {title.kind === "show" ? <Episodes show={title} phone /> : null}
-      <TitleRows title={title} phone />
-      {links.length === 0 ? null : (
-        <div className="px-5 pt-6">
-          <ExternalLinks links={links} />
-        </div>
-      )}
-    </div>
-  );
-}
-
 function PhoneActions({
   title,
   shareGuests,
@@ -494,16 +318,9 @@ function PhoneActions({
   version,
   myList,
   addToSession,
-}: {
-  readonly title: TitleDetail;
-  readonly shareGuests: (() => void) | null;
-  readonly target: PlayTarget;
-  readonly version: MediaFileId | undefined;
-  readonly myList: MyListToggle;
-  readonly addToSession: (() => void) | null;
-}) {
+}: MemberChoices) {
   return (
-    <div className="flex flex-wrap justify-around gap-y-3 px-6 pt-4.5 pb-1">
+    <>
       <KeyHint hotkey={HOTKEYS["title.my-list"].defaultHotkey} label={myListLabel(myList)}>
         <button
           type="button"
@@ -546,193 +363,23 @@ function PhoneActions({
           Add to Up next
         </button>
       )}
-    </div>
+    </>
   );
 }
 
-function DesktopTitleDetail({
-  title,
-  shareGuests,
-  addToSession,
-  canManage,
-  target,
-  myList,
-  versions,
-  versionChoice,
-  version,
-  file,
-  badges,
-  backdrop,
-  logo,
-  links,
-}: DetailParts) {
-  return (
-    <div className="flex flex-col">
-      <div
-        className="relative isolate flex h-145 flex-col justify-end bg-dark-surface bg-cover bg-center px-16 pb-8"
-        style={backdrop === undefined ? undefined : { backgroundImage: `url("${backdrop}")` }}
-      >
-        <div
-          aria-hidden
-          className="absolute inset-0 -z-10 bg-linear-to-r from-dark-bg/70 to-transparent to-60%"
-        />
-        <div
-          aria-hidden
-          className="absolute inset-0 -z-10 bg-linear-to-b from-dark-bg/55 via-transparent via-20% to-page to-92%"
-        />
-        <div className="mx-auto w-full max-w-content">
-          <TitleHeading title={title} logo={logo} phone={false} />
-        </div>
-      </div>
-      <div className="mx-auto box-content flex w-full max-w-content gap-16 px-16 pb-12">
-        <div className="flex w-200 shrink-0 flex-col gap-5">
-          {title.available ? null : (
-            <MissingBanner title={title} canManage={canManage} phone={false} />
-          )}
-          <FactLine title={title} badges={badges} />
-          <Scores ratings={title.ratings} />
-          <div className="flex items-center gap-3">
-            <WatchLink
-              title={title}
-              target={target}
-              version={version}
-              start={false}
-              phone={false}
-            />
-            {target.resuming ? (
-              <WatchLink title={title} target={target} version={version} start phone={false} />
-            ) : null}
-            <VersionSelect versions={versions} choice={versionChoice} phone={false} />
-            {title.trailer === null ? null : (
-              <TrailerButton trailer={title.trailer} name={title.name} phone={false} />
-            )}
-            <KeyHint hotkey={HOTKEYS["title.my-list"].defaultHotkey} label={myListLabel(myList)}>
-              <Button
-                variant="icon"
-                size="icon"
-                className="size-12"
-                aria-pressed={myList.inList}
-                aria-label={myListLabel(myList)}
-                onClick={() => void myList.toggle()}
-              >
-                {myList.inList ? <CheckIcon strokeWidth={1.75} /> : <PlusIcon strokeWidth={1.75} />}
-              </Button>
-            </KeyHint>
-            <TitleGuestLinks onClick={shareGuests} />
-            {addToSession === null ? null : (
-              <Button variant="secondary" size="lg" onClick={addToSession}>
-                <ListPlusIcon strokeWidth={1.75} aria-hidden />
-                Add to Up next
-              </Button>
-            )}
-          </div>
-          <WatchProgress title={title} target={target} phone={false} />
-          {title.overview === null ? null : (
-            <p className="w-170 pt-2 text-lead/6.75 text-text">{title.overview}</p>
-          )}
-          <CreditSummary credits={title.crew} kinds={["creator", "director", "writer"]} />
-          {file === undefined ? null : (
-            <p className="flex items-center gap-2 pt-1 font-mono text-caption/caption text-text-muted">
-              <HardDriveIcon className="size-3.5" strokeWidth={1.75} aria-hidden />
-              {facts(file.versionName, file.probe.container, MediaLabels.sizeLabel(file.sizeBytes))}
-            </p>
-          )}
-        </div>
-        <TitleMeta title={title} file={file} links={links} />
-      </div>
-      {title.kind === "show" ? <Episodes show={title} phone={false} /> : null}
-      <TitleRows title={title} phone={false} />
-    </div>
-  );
-}
-
-function TitleMeta({
-  title,
-  file,
-  links,
-}: {
-  readonly title: TitleDetail;
-  readonly file: MediaFile | undefined;
-  readonly links: ReturnType<typeof titleLinks>;
-}) {
-  const tracks = file === undefined ? null : trackSummary(file);
-  const show = title.kind === "show";
-
-  return (
-    <dl className="flex grow basis-0 flex-col gap-4.5 pt-0.5">
-      {title.cast.length === 0 ? null : (
-        <Meta label="Starring">
-          <PeopleLinks people={title.cast.slice(0, STARRING)} />
-        </Meta>
-      )}
-      {title.genres.length === 0 ? null : (
-        <Meta label="Genres">
-          <GenreLinks genres={title.genres} />
-        </Meta>
-      )}
-      {title.studios.length === 0 ? null : (
-        <Meta label={show ? "Network" : "Studio"}>{title.studios.join(", ")}</Meta>
-      )}
-      {title.releaseDate === null ? null : (
-        <Meta label={show ? "First aired" : "Released"}>{formatDate(title.releaseDate)}</Meta>
-      )}
-      {title.status === null ? null : <Meta label="Status">{STATUS_LABELS[title.status]}</Meta>}
-      {title.originalLanguage === null ? null : (
-        <Meta label="Original language">
-          {facts(languageName(title.originalLanguage), title.originalName)}
-        </Meta>
-      )}
-      {tracks === null ? null : <Meta label="Audio · Subtitles">{tracks}</Meta>}
-      {links.length === 0 ? null : (
-        <Meta label="Elsewhere">
-          <ExternalLinks links={links} />
-        </Meta>
-      )}
-    </dl>
-  );
-}
-
-function Meta({ label, children }: { readonly label: string; readonly children: ReactNode }) {
-  return (
-    <div className="flex flex-col gap-1">
-      <dt className="text-caption/caption font-semibold tracking-caps text-text-muted uppercase">
-        {label}
-      </dt>
-      <dd className="text-body/body text-text">{children}</dd>
-    </div>
-  );
-}
-
-function PhoneBackdrop({
-  backdrop,
-  children,
-}: {
-  readonly backdrop: string | undefined;
-  readonly children: ReactNode;
-}) {
+/** Goes back to the page before, at the top corner of a phone's backdrop. */
+function BackButton() {
   const router = useRouter();
 
   return (
-    <div
-      className="relative isolate flex h-75 flex-col justify-between bg-dark-surface-raised bg-cover bg-center pt-[max(env(safe-area-inset-top),var(--spacing-12))]"
-      style={backdrop === undefined ? undefined : { backgroundImage: `url("${backdrop}")` }}
+    <button
+      type="button"
+      aria-label="Back"
+      onClick={() => router.history.back()}
+      className="flex size-10 cursor-pointer items-center justify-center rounded-pill border border-text/12 bg-glass backdrop-blur-xl"
     >
-      <div
-        aria-hidden
-        className="absolute inset-0 -z-10 bg-linear-to-b from-dark-bg/50 via-transparent via-30% to-page to-94%"
-      />
-      <div className="on-media flex px-4">
-        <button
-          type="button"
-          aria-label="Back"
-          onClick={() => router.history.back()}
-          className="flex size-10 cursor-pointer items-center justify-center rounded-pill border border-text/12 bg-glass backdrop-blur-xl"
-        >
-          <ChevronLeftIcon className="size-5" strokeWidth={1.75} aria-hidden />
-        </button>
-      </div>
-      <div className="px-5 pb-2">{children}</div>
-    </div>
+      <ChevronLeftIcon className="size-5" strokeWidth={1.75} aria-hidden />
+    </button>
   );
 }
 

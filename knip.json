@@ -36,6 +36,7 @@
     },
     "packages/ui": {},
     "packages/sdk": {},
+    "packages/tools": {},
     "packages/player": {},
     "apps/cli": {
       "entry": ["src/main.ts", "scripts/*.ts"]

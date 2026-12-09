@@ -8,6 +8,7 @@ Load a playlist from a file or another service.
 
 - CLI: `lar music playlists load`
 - Kind: action
+- Does: adds
 - Scope: music:edit
 - Arguments: `{ source: "spotify" | "file"; tracks: Array<{ title: string; seconds: number }>; tags: Record<string, boolean>; owner: Id<"users">; size: bigint; cover?: ArrayBuffer; "dry-run": true; version: 2n }`
 - Result: `{ playlistId: Id<"playlists"> } | null`

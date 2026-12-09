@@ -35,25 +35,38 @@ export type TitleKind = TitleCard["kind"];
 
 export type TitleSort = NonNullable<Parameters<Movies["titles"]["list"]>[0]["sort"]>;
 
+/** A shared item as a guest's page shows it: its title's facts, its episode, and what may play. */
 export type PlaybackDetail = Result<Movies["playback"]["get"]>;
+
+/**
+ * What anyone who may see a title may see of it: what a member's page and a guest's page both
+ * draw. A {@link TitleDetail} holds all of it.
+ */
+export type TitleFacts = Omit<PlaybackDetail, "episode" | "versions">;
+
+/** A season as a title's facts list it. */
+export type Season = TitleFacts["seasons"][number];
 
 /** An episode with your progress. */
 export type Episode = NonNullable<TitleDetail["nextEpisode"]>;
 
-/** An episode as a season's list shows it, with its credits. */
+/** What anyone who may see an episode may see of it, with its credits and without progress. */
+export type EpisodeFacts = RowOf<Movies["playback"]["episodes"]>;
+
+/** An episode as a season's list shows it, with its credits and your progress. */
 export type SeasonEpisode = RowOf<Movies["titles"]["episodes"]>;
 
-export type Credit = TitleDetail["cast"][number];
+export type Credit = TitleFacts["cast"][number];
 
 export type CreditKind = Credit["kind"];
 
-export type ExternalIds = TitleDetail["externalIds"];
+export type ExternalIds = TitleFacts["externalIds"];
 
-export type Ratings = TitleDetail["ratings"];
+export type Ratings = TitleFacts["ratings"];
 
-export type ShowStatus = NonNullable<TitleDetail["status"]>;
+export type ShowStatus = NonNullable<TitleFacts["status"]>;
 
-export type Trailer = NonNullable<TitleDetail["trailer"]>;
+export type Trailer = NonNullable<TitleFacts["trailer"]>;
 
 /** A movie's file on disk with its probe. */
 export type MediaFile = TitleDetail["files"][number];

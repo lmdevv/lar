@@ -1,7 +1,13 @@
-import { describeFailure } from "@lar-media/mobile-core/failure";
-import { Predicate } from "effect";
+import {
+  approvalAddress,
+  codeGroups,
+  expiresInLine,
+  spokenCode,
+  useSecondClock,
+} from "@lar-media/mobile-core/device-code";
+import { useDeviceSignIn } from "@lar-media/mobile-core/sign-in-react";
 import { Lock } from "lucide-react-native";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Share, View } from "react-native";
 
 import { Button } from "@/components/ui/button";
@@ -11,60 +17,8 @@ import { NavHeader } from "@/components/ui/nav-header";
 import { ScanCode } from "@/components/ui/scan-code";
 import { Screen } from "@/components/ui/screen";
 import { Text } from "@/components/ui/text";
-import { approvalAddress, codeGroups, expiresInLine, spokenCode } from "@/lib/device-code";
-import { useSecondClock } from "@/lib/use-second-clock";
 import { useServer } from "@/session/connection";
 import { useSignIn } from "@/session/sign-in";
-
-type Attempt =
-  | { readonly kind: "starting" }
-  | {
-      readonly kind: "waiting";
-      readonly userCode: string;
-      readonly verificationUrl: string;
-      readonly expiresAt: number;
-    }
-  | { readonly kind: "expired" }
-  | { readonly kind: "failed"; readonly message: string };
-
-/** Where a signed-in person approves a code: the account client's device page on the server. */
-const DEVICE_PATH = "/device";
-
-const useDeviceLogin = (): Attempt => {
-  const { startDeviceSignIn } = useSignIn();
-  const { mediaUrl } = useServer();
-  const [attempt, setAttempt] = useState<Attempt>({ kind: "starting" });
-
-  useEffect(() => {
-    const stop = new AbortController();
-
-    void (async () => {
-      try {
-        const login = await startDeviceSignIn();
-
-        if (stop.signal.aborted) return;
-        setAttempt({
-          kind: "waiting",
-          userCode: login.userCode,
-          verificationUrl: `${mediaUrl}${DEVICE_PATH}?code=${encodeURIComponent(login.userCode)}`,
-          expiresAt: login.expiresAt,
-        });
-        await login.complete({ signal: stop.signal });
-      } catch (cause) {
-        if (stop.signal.aborted) return;
-        setAttempt(
-          Predicate.isTagged(cause, "DeviceSignInRefused")
-            ? { kind: "expired" }
-            : { kind: "failed", message: describeFailure(cause) },
-        );
-      }
-    })();
-
-    return () => stop.abort();
-  }, [startDeviceSignIn, mediaUrl]);
-
-  return attempt;
-};
 
 function CodeBoxes({ userCode }: { readonly userCode: string }) {
   return (
@@ -99,7 +53,9 @@ export default function SignInWithCode() {
 }
 
 function DeviceSignIn({ again }: { readonly again: () => void }) {
-  const attempt = useDeviceLogin();
+  const { startDeviceSignIn } = useSignIn();
+  const { mediaUrl } = useServer();
+  const attempt = useDeviceSignIn(startDeviceSignIn, mediaUrl);
   const now = useSecondClock(attempt.kind === "waiting");
 
   if (attempt.kind === "expired" || attempt.kind === "failed") {

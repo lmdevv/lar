@@ -8,6 +8,7 @@ Show a collection and the titles you may see in it.
 
 - CLI: `lar movies collections get`
 - Kind: query
+- Does: reads
 - Scope: movies:read
 - Arguments: `{ collectionId: Id<"collections"> }`
 - Result: `{ id: Id<"collections">; name: string; overview: string | null; artwork: { poster: string | null; backdrop: string | null }; titles: Array<{ id: Id<"titles">; kind: "movie" | "show"; name: string; year: number | null; certification: string | null; ageRating: number | null; runtimeMs: number | null; genres: Array<string>; artwork: { poster: string | null; backdrop: string | null; logo: string | null }; available: boolean; addedAt: number }> }`
@@ -18,6 +19,7 @@ List collections by name with the titles you may see in each.
 
 - CLI: `lar movies collections list`
 - Kind: query
+- Does: reads
 - Scope: movies:read
 - Arguments: `{ paginationOpts: { numItems: number; cursor: string | null; endCursor?: string | null; id?: number; maximumRowsRead?: number; maximumBytesRead?: number } }`
 - Pages: `--limit <n>` (default 100) and `--cursor <continueCursor>`
@@ -29,6 +31,7 @@ Show the collection a title's page shows and the titles you may see in it, or nu
 
 - CLI: `lar movies collections of-title`
 - Kind: query
+- Does: reads
 - Scope: movies:read
 - Arguments: `{ titleId: Id<"titles"> }`
 - Result: `{ id: Id<"collections">; name: string; overview: string | null; artwork: { poster: string | null; backdrop: string | null }; titles: Array<{ id: Id<"titles">; kind: "movie" | "show"; name: string; year: number | null; certification: string | null; ageRating: number | null; runtimeMs: number | null; genres: Array<string>; artwork: { poster: string | null; backdrop: string | null; logo: string | null }; available: boolean; addedAt: number }> } | null`
@@ -39,6 +42,7 @@ List a library's files by path with their quality, size, match, and whether they
 
 - CLI: `lar movies files list`
 - Kind: query
+- Does: reads
 - Scope: movies:edit
 - Arguments: `{ libraryId: Id<"libraries">; filter?: "all" | "missing" | "unmatched"; paginationOpts: { numItems: number; cursor: string | null; endCursor?: string | null; id?: number; maximumRowsRead?: number; maximumBytesRead?: number } }`
 - Pages: `--limit <n>` (default 100) and `--cursor <continueCursor>`
@@ -50,6 +54,7 @@ Count a library's missing files, since when the oldest is missing, and its unmat
 
 - CLI: `lar movies files summary`
 - Kind: query
+- Does: reads
 - Scope: movies:edit
 - Arguments: `{ libraryId: Id<"libraries"> }`
 - Result: `{ missing: number | null; missingSince: number | null; unmatched: number | null }`
@@ -60,6 +65,7 @@ List what to resume and which episodes come next, most recent first.
 
 - CLI: `lar movies history continue-watching`
 - Kind: query
+- Does: reads
 - Scope: movies:read
 - Arguments: none
 - Result: `Array<{ reason: "resume" | "next"; title: { id: Id<"titles">; kind: "movie" | "show"; name: string; year: number | null; certification: string | null; ageRating: number | null; runtimeMs: number | null; genres: Array<string>; artwork: { poster: string | null; backdrop: string | null; logo: string | null }; available: boolean; addedAt: number }; episode: { id: Id<"episodes">; titleId: Id<"titles">; seasonId: Id<"seasons">; seasonNumber: number; episodeNumber: number; name: string; overview: string | null; airDate: string | null; runtimeMs: number | null; still: string | null; rating: number | null; externalIds: { tmdb: string | null; imdb: string | null; tvdb: string | null }; available: boolean; progress: { positionMs: number; durationMs: number; watched: boolean; updatedAt: number } | null } | null; progress: { positionMs: number; durationMs: number; watched: boolean; updatedAt: number } | null }>`
@@ -70,6 +76,7 @@ List your watch history, most recently played first.
 
 - CLI: `lar movies history list`
 - Kind: query
+- Does: reads
 - Scope: movies:read
 - Arguments: `{ paginationOpts: { numItems: number; cursor: string | null; endCursor?: string | null; id?: number; maximumRowsRead?: number; maximumBytesRead?: number } }`
 - Pages: `--limit <n>` (default 100) and `--cursor <continueCursor>`
@@ -81,6 +88,7 @@ Mark a movie, an episode, or a whole show unwatched.
 
 - CLI: `lar movies history mark-unwatched`
 - Kind: mutation
+- Does: adds
 - Scope: movies:play
 - Arguments: `{ titleId: Id<"titles">; episodeId?: Id<"episodes"> }`
 - Result: `null`
@@ -91,6 +99,7 @@ Mark a movie, an episode, or a whole show watched.
 
 - CLI: `lar movies history mark-watched`
 - Kind: mutation
+- Does: adds
 - Scope: movies:play
 - Arguments: `{ titleId: Id<"titles">; episodeId?: Id<"episodes"> }`
 - Result: `null`
@@ -101,6 +110,7 @@ Stop a Jellyfin or Plex import, as an owner or an admin; what it already wrote s
 
 - CLI: `lar movies imports cancel`
 - Kind: mutation
+- Does: edits
 - Scope: movies:edit
 - Arguments: `{ importId: Id<"imports">; attempt: number }`
 - Result: `{ outcome: "finished"; status: "succeeded" | "failed" | "canceled" } | { outcome: "canceling" } | { outcome: "movedOn" }`
@@ -111,6 +121,7 @@ Show one Jellyfin or Plex import, its job, and what it wrote.
 
 - CLI: `lar movies imports get`
 - Kind: query
+- Does: reads
 - Scope: movies:edit
 - Arguments: `{ importId: Id<"imports"> }`
 - Result: `{ importId: Id<"imports">; source: "jellyfin" | "plex"; serverName: string; createdAt: number; phase: "libraries" | "scanning" | "watchState" | "collections" | "overrides" | "done"; users: number; imported: { librariesAdded: number; watched: number; inProgress: number; favorites: number; collections: number; overrides: number; keptLocal: number; unmatched: number }; job: { jobId: Id<"jobs">; status: "queued" | "running" | "succeeded" | "failed" | "canceled"; done: number; total: number | null; message: string | null; error: string | null; startedAt: number | null; attempt: number; canceling: boolean; finishedAt: number | null } }`
@@ -121,6 +132,7 @@ List Jellyfin and Plex imports, newest first, with their phase and what they wro
 
 - CLI: `lar movies imports list`
 - Kind: query
+- Does: reads
 - Scope: movies:edit
 - Arguments: `{ paginationOpts: { numItems: number; cursor: string | null; endCursor?: string | null; id?: number; maximumRowsRead?: number; maximumBytesRead?: number } }`
 - Pages: `--limit <n>` (default 100) and `--cursor <continueCursor>`
@@ -132,6 +144,7 @@ Set or clear your edits to a title's name, sort name, year, overview, or rating.
 
 - CLI: `lar movies metadata edit`
 - Kind: mutation
+- Does: edits
 - Scope: movies:edit
 - Arguments: `{ titleId: Id<"titles">; set: { name?: string; sortName?: string; year?: number; overview?: string; certification?: string; ageRating?: number }; clear?: Array<"name" | "sortName" | "year" | "overview" | "certification" | "ageRating"> }`
 - Result: `null`
@@ -142,6 +155,7 @@ Match a title to a TMDB entry, which rescans then keep.
 
 - CLI: `lar movies metadata match`
 - Kind: mutation
+- Does: edits
 - Scope: movies:edit
 - Arguments: `{ titleId: Id<"titles">; provider: "tmdb"; providerId: string }`
 - Result: `{ jobId: Id<"jobs"> }`
@@ -152,6 +166,7 @@ Fetch a title's details again from its current match.
 
 - CLI: `lar movies metadata refresh`
 - Kind: mutation
+- Does: edits
 - Scope: movies:edit
 - Arguments: `{ titleId: Id<"titles"> }`
 - Result: `{ jobId: Id<"jobs"> }`
@@ -162,6 +177,7 @@ Add a title to your list.
 
 - CLI: `lar movies my-list add`
 - Kind: mutation
+- Does: adds
 - Scope: movies:play
 - Arguments: `{ titleId: Id<"titles"> }`
 - Result: `null`
@@ -172,6 +188,7 @@ List your list, most recently added first.
 
 - CLI: `lar movies my-list list`
 - Kind: query
+- Does: reads
 - Scope: movies:read
 - Arguments: `{ paginationOpts: { numItems: number; cursor: string | null; endCursor?: string | null; id?: number; maximumRowsRead?: number; maximumBytesRead?: number } }`
 - Pages: `--limit <n>` (default 100) and `--cursor <continueCursor>`
@@ -183,6 +200,7 @@ Take a title off your list.
 
 - CLI: `lar movies my-list remove`
 - Kind: mutation
+- Does: adds
 - Scope: movies:play
 - Arguments: `{ titleId: Id<"titles"> }`
 - Result: `null`
@@ -193,6 +211,7 @@ Show a person and the titles you may see them in, newest first.
 
 - CLI: `lar movies people get`
 - Kind: query
+- Does: reads
 - Scope: movies:read
 - Arguments: `{ personId: Id<"people"> }`
 - Result: `{ id: Id<"people">; name: string; profile: string | null; externalIds: { tmdb: string | null; imdb: string | null; tvdb: string | null }; biography: string | null; birthDate: string | null; deathDate: string | null; birthPlace: string | null; knownFor: string | null; detailsPending: boolean; credits: Array<{ title: { id: Id<"titles">; kind: "movie" | "show"; name: string; year: number | null; certification: string | null; ageRating: number | null; runtimeMs: number | null; genres: Array<string>; artwork: { poster: string | null; backdrop: string | null; logo: string | null }; available: boolean; addedAt: number }; kind: "actor" | "guest-star" | "director" | "writer" | "creator" | "producer" | "composer"; role: string | null; episodeCount: number }> }`
@@ -203,6 +222,7 @@ Fetch a person's biography and dates when they are missing, at most every six ho
 
 - CLI: `lar movies people request-details`
 - Kind: mutation
+- Does: adds
 - Scope: movies:read
 - Arguments: `{ personId: Id<"people"> }`
 - Result: `null`
@@ -213,6 +233,7 @@ Search the cast and crew of the titles you may see by name.
 
 - CLI: `lar movies people search`
 - Kind: query
+- Does: reads
 - Scope: movies:read
 - Arguments: `{ query: string; limit?: number }`
 - Result: `Array<{ id: Id<"people">; name: string; profile: string | null; knownFor: string | null }>`
@@ -223,6 +244,7 @@ Save your position in a file you started, marking it watched at the end.
 
 - CLI: `lar movies play report`
 - Kind: mutation
+- Does: adds
 - Scope: movies:play
 - Arguments: `{ fileId: Id<"mediaFiles">; positionMs: number; durationMs?: number; event: "tick" | "pause" | "resume" | "seek" | "ended"; playbackId: string; startedAt: number }`
 - Result: `{ applied: boolean; watched: boolean }`
@@ -233,6 +255,7 @@ Save progress made while playing a download offline; newer progress elsewhere wi
 
 - CLI: `lar movies play report-offline`
 - Kind: mutation
+- Does: adds
 - Scope: movies:play
 - Arguments: `{ fileId: Id<"mediaFiles">; positionMs: number; durationMs: number; playedAt: number; sentAt: number }`
 - Result: `{ applied: boolean; watched: boolean }`
@@ -243,6 +266,7 @@ Start a movie or an episode: choose its file, resume your position, and get a st
 
 - CLI: `lar movies play start`
 - Kind: mutation
+- Does: adds
 - Scope: movies:play
 - Arguments: `{ titleId: Id<"titles">; episodeId?: Id<"episodes">; fileId?: Id<"mediaFiles">; capabilities?: { containers: Array<"mp4" | "mov" | "mkv" | "webm" | "avi" | "ts" | "other">; videoCodecs: Array<{ codec: string; profiles?: Array<string>; maxLevel?: number; maxBitDepth?: number; dynamicRanges?: Array<"sdr" | "hdr10" | "hlg" | "dolby-vision"> }>; audioCodecs: Array<{ codec: string; maxChannels?: number }>; maxWidth: number; maxHeight: number; hls: boolean; mse: boolean } }`
 - Result: `{ titleId: Id<"titles">; episodeId: Id<"episodes"> | null; episode: { id: Id<"episodes">; titleId: Id<"titles">; seasonId: Id<"seasons">; seasonNumber: number; episodeNumber: number; name: string; overview: string | null; airDate: string | null; runtimeMs: number | null; still: string | null; rating: number | null; externalIds: { tmdb: string | null; imdb: string | null; tvdb: string | null }; available: boolean; progress: { positionMs: number; durationMs: number; watched: boolean; updatedAt: number } | null } | null; file: { id: Id<"mediaFiles">; titleId: Id<"titles">; episodeId: Id<"episodes"> | null; versionName: string | null; sizeBytes: number; probe: { container: string; formatName?: string; durationMs: number; startMs?: number; bitRate: number | null; video: Array<{ index: number; codec: string; profile: string | null; level?: number; width: number; height: number; frameRate: number | null; bitDepth: number | null; pixelFormat: string | null; hdr: "none" | "hdr10" | "hdr10plus" | "hlg" | "dolby_vision"; bitRate: number | null; fieldOrder?: "progressive" | "tff" | "bff" | "unknown"; colour?: { transfer?: string; primaries?: string; matrix?: string; range?: "limited" | "full"; chromaLocation?: string; mastering?: { minLuminance: number; maxLuminance: number; primaries?: { red: { x: number; y: number }; green: { x: number; y: number }; blue: { x: number; y: number }; whitePoint: { x: number; y: number } } }; contentLight?: { maxCll: number; maxFall: number } }; dolbyVision?: { profile: number; level: number; compatibility: number }; dolbyVisionRpu?: boolean }>; audio: Array<{ index: number; codec: string; profile: string | null; channels: number; channelLayout: string | null; sampleRate?: number; language: string | null; title: string | null; default: boolean; bitRate: number | null; endMs?: number }>; subtitles: Array<{ index: number; codec: string; kind: "text" | "image"; language: string | null; title: string | null; default: boolean; forced: boolean; hearingImpaired?: boolean }>; chapters: Array<{ startMs: number; endMs: number; title: string | null }> }; externalSubtitles: Array<{ fileName: string; codec: string; language: string | null; title?: string; forced: boolean; hearingImpaired?: boolean; default?: boolean }>; hdr: boolean; trickplay: { version: string; intervalMs: number; tileWidth: number; tileHeight: number; columns: number; rows: number; thumbnailCount: number; sheetCount: number } | null }; resumePositionMs: number; playbackId: string; startedAt: number; ticket: string; expiresAt: number }`
@@ -253,20 +277,22 @@ Page a playable show's episodes in one season; describe an episode to get its ve
 
 - CLI: `lar movies playback episodes`
 - Kind: query
+- Does: reads
 - Scope: movies:play
 - Arguments: `{ titleId: Id<"titles">; seasonNumber: number; paginationOpts: { numItems: number; cursor: string | null; endCursor?: string | null; id?: number; maximumRowsRead?: number; maximumBytesRead?: number } }`
 - Pages: `--limit <n>` (default 100) and `--cursor <continueCursor>`
-- Result: `{ page: Array<{ id: Id<"episodes">; seasonNumber: number; episodeNumber: number; name: string; overview: string | null; runtimeMs: number | null; still: string | null }>; continueCursor: string; isDone: boolean; splitCursor?: string | null; pageStatus?: "SplitRecommended" | "SplitRequired" | null }`
+- Result: `{ page: Array<{ id: Id<"episodes">; titleId: Id<"titles">; seasonId: Id<"seasons">; seasonNumber: number; episodeNumber: number; name: string; overview: string | null; airDate: string | null; runtimeMs: number | null; still: string | null; rating: number | null; externalIds: { tmdb: string | null; imdb: string | null; tvdb: string | null }; available: boolean; credits: Array<{ personId: Id<"people">; name: string; kind: "actor" | "guest-star" | "director" | "writer" | "creator" | "producer" | "composer"; role: string | null; profile: string | null; order: number }> }>; continueCursor: string; isDone: boolean; splitCursor?: string | null; pageStatus?: "SplitRecommended" | "SplitRequired" | null }`
 
 ## `movies.playback.get`
 
-Describe an item you may play, with only its permitted versions and ticketed artwork.
+Describe an item you may play: its title's facts, the episode it names, and only its permitted versions, with ticketed artwork.
 
 - CLI: `lar movies playback get`
 - Kind: query
+- Does: reads
 - Scope: movies:play
 - Arguments: `{ item: { type: "title"; id: Id<"titles"> } | { type: "episode"; id: Id<"episodes"> } | { type: "file"; id: Id<"mediaFiles"> } }`
-- Result: `{ titleId: Id<"titles">; kind: "movie" | "show"; name: string; year: number | null; overview: string | null; runtimeMs: number | null; certification: string | null; artwork: { poster: string | null; backdrop: string | null; logo: string | null }; episode: { id: Id<"episodes">; seasonNumber: number; episodeNumber: number; name: string; overview: string | null; runtimeMs: number | null; still: string | null } | null; versions: Array<{ id: Id<"mediaFiles">; versionName: string | null; width: number | null; height: number | null; hdr: "none" | "hdr10" | "hdr10plus" | "hlg" | "dolby_vision"; videoCodec: string | null; videoProfile: string | null; videoLevel: number | null; videoBitDepth: number | null; dolbyVision?: { profile: number; level: number; compatibility: number }; dolbyVisionRpu?: boolean; videoColour?: { transfer?: string }; audioCodec: string | null; audioChannels: number | null; audioTracks: number; container: string; sizeBytes: number; durationMs: number; lastPlayed: boolean }> }`
+- Result: `{ id: Id<"titles">; kind: "movie" | "show"; name: string; year: number | null; certification: string | null; ageRating: number | null; runtimeMs: number | null; genres: Array<string>; artwork: { poster: string | null; backdrop: string | null; logo: string | null }; available: boolean; addedAt: number; overview: string | null; tagline: string | null; externalIds: { tmdb: string | null; imdb: string | null; tvdb: string | null }; originalName: string | null; releaseDate: string | null; status: "returning" | "ended" | "canceled" | "in-production" | "planned" | null; originalLanguage: string | null; studios: Array<string>; countries: Array<string>; ratings: { tmdb: { value: number; votes: number | null } | null; imdb: { value: number; votes: number | null } | null; rottenTomatoes: number | null; metacritic: number | null }; trailer: { site: "youtube"; key: string; name: string | null } | null; cast: Array<{ personId: Id<"people">; name: string; kind: "actor" | "guest-star" | "director" | "writer" | "creator" | "producer" | "composer"; role: string | null; profile: string | null; order: number }>; crew: Array<{ personId: Id<"people">; name: string; kind: "actor" | "guest-star" | "director" | "writer" | "creator" | "producer" | "composer"; role: string | null; profile: string | null; order: number }>; seasons: Array<{ id: Id<"seasons">; seasonNumber: number; name: string; poster: string | null; episodeCount: number; externalIds: { tmdb: string | null; imdb: string | null; tvdb: string | null } }>; episode: { id: Id<"episodes">; titleId: Id<"titles">; seasonId: Id<"seasons">; seasonNumber: number; episodeNumber: number; name: string; overview: string | null; airDate: string | null; runtimeMs: number | null; still: string | null; rating: number | null; externalIds: { tmdb: string | null; imdb: string | null; tvdb: string | null }; available: boolean; credits: Array<{ personId: Id<"people">; name: string; kind: "actor" | "guest-star" | "director" | "writer" | "creator" | "producer" | "composer"; role: string | null; profile: string | null; order: number }> } | null; versions: Array<{ id: Id<"mediaFiles">; versionName: string | null; width: number | null; height: number | null; hdr: "none" | "hdr10" | "hdr10plus" | "hlg" | "dolby_vision"; videoCodec: string | null; videoProfile: string | null; videoLevel: number | null; videoBitDepth: number | null; dolbyVision?: { profile: number; level: number; compatibility: number }; dolbyVisionRpu?: boolean; videoColour?: { transfer?: string }; audioCodec: string | null; audioChannels: number | null; audioTracks: number; container: string; sizeBytes: number; durationMs: number; lastPlayed: boolean }> }`
 
 ## `movies.playback.seasons`
 
@@ -274,10 +300,11 @@ Page the seasons of a show you may play.
 
 - CLI: `lar movies playback seasons`
 - Kind: query
+- Does: reads
 - Scope: movies:play
 - Arguments: `{ titleId: Id<"titles">; paginationOpts: { numItems: number; cursor: string | null; endCursor?: string | null; id?: number; maximumRowsRead?: number; maximumBytesRead?: number } }`
 - Pages: `--limit <n>` (default 100) and `--cursor <continueCursor>`
-- Result: `{ page: Array<{ seasonNumber: number; name: string; poster: string | null }>; continueCursor: string; isDone: boolean; splitCursor?: string | null; pageStatus?: "SplitRecommended" | "SplitRequired" | null }`
+- Result: `{ page: Array<{ id: Id<"seasons">; seasonNumber: number; name: string; poster: string | null; episodeCount: number; externalIds: { tmdb: string | null; imdb: string | null; tvdb: string | null } }>; continueCursor: string; isDone: boolean; splitCursor?: string | null; pageStatus?: "SplitRecommended" | "SplitRequired" | null }`
 
 ## `movies.titles.episode`
 
@@ -285,6 +312,7 @@ Show an episode you can play with its show and your progress, as a group session
 
 - CLI: `lar movies titles episode`
 - Kind: query
+- Does: reads
 - Scope: movies:play
 - Arguments: `{ episodeId: Id<"episodes"> }`
 - Result: `{ id: Id<"episodes">; titleId: Id<"titles">; seasonId: Id<"seasons">; seasonNumber: number; episodeNumber: number; name: string; overview: string | null; airDate: string | null; runtimeMs: number | null; still: string | null; rating: number | null; externalIds: { tmdb: string | null; imdb: string | null; tvdb: string | null }; available: boolean; progress: { positionMs: number; durationMs: number; watched: boolean; updatedAt: number } | null }`
@@ -295,10 +323,11 @@ List a season's episodes in order with your progress and their credits; without 
 
 - CLI: `lar movies titles episodes`
 - Kind: query
+- Does: reads
 - Scope: movies:read
 - Arguments: `{ titleId: Id<"titles">; seasonNumber?: number; paginationOpts: { numItems: number; cursor: string | null; endCursor?: string | null; id?: number; maximumRowsRead?: number; maximumBytesRead?: number } }`
 - Pages: `--limit <n>` (default 100) and `--cursor <continueCursor>`
-- Result: `{ page: Array<{ id: Id<"episodes">; titleId: Id<"titles">; seasonId: Id<"seasons">; seasonNumber: number; episodeNumber: number; name: string; overview: string | null; airDate: string | null; runtimeMs: number | null; still: string | null; rating: number | null; externalIds: { tmdb: string | null; imdb: string | null; tvdb: string | null }; available: boolean; progress: { positionMs: number; durationMs: number; watched: boolean; updatedAt: number } | null; credits: Array<{ personId: Id<"people">; name: string; kind: "actor" | "guest-star" | "director" | "writer" | "creator" | "producer" | "composer"; role: string | null; profile: string | null; order: number }> }>; continueCursor: string; isDone: boolean; splitCursor?: string | null; pageStatus?: "SplitRecommended" | "SplitRequired" | null }`
+- Result: `{ page: Array<{ id: Id<"episodes">; titleId: Id<"titles">; seasonId: Id<"seasons">; seasonNumber: number; episodeNumber: number; name: string; overview: string | null; airDate: string | null; runtimeMs: number | null; still: string | null; rating: number | null; externalIds: { tmdb: string | null; imdb: string | null; tvdb: string | null }; available: boolean; credits: Array<{ personId: Id<"people">; name: string; kind: "actor" | "guest-star" | "director" | "writer" | "creator" | "producer" | "composer"; role: string | null; profile: string | null; order: number }>; progress: { positionMs: number; durationMs: number; watched: boolean; updatedAt: number } | null }>; continueCursor: string; isDone: boolean; splitCursor?: string | null; pageStatus?: "SplitRecommended" | "SplitRequired" | null }`
 
 ## `movies.titles.genres`
 
@@ -306,6 +335,7 @@ List the genres of the titles you may see, most common first.
 
 - CLI: `lar movies titles genres`
 - Kind: query
+- Does: reads
 - Scope: movies:read
 - Arguments: `{ kind?: "movie" | "show" }`
 - Result: `Array<{ name: string; count: number }>`
@@ -316,9 +346,10 @@ Show a movie or show with its seasons, versions, cast and crew, and your progres
 
 - CLI: `lar movies titles get`
 - Kind: query
+- Does: reads
 - Scope: movies:read
 - Arguments: `{ titleId: Id<"titles"> }`
-- Result: `{ id: Id<"titles">; kind: "movie" | "show"; name: string; year: number | null; certification: string | null; ageRating: number | null; runtimeMs: number | null; genres: Array<string>; artwork: { poster: string | null; backdrop: string | null; logo: string | null }; available: boolean; addedAt: number; libraryId: Id<"libraries">; sortName: string; overview: string | null; tagline: string | null; externalIds: { tmdb: string | null; imdb: string | null; tvdb: string | null }; matchStatus: "matched" | "unmatched" | "manual"; originalName: string | null; releaseDate: string | null; status: "returning" | "ended" | "canceled" | "in-production" | "planned" | null; originalLanguage: string | null; studios: Array<string>; countries: Array<string>; tags: Array<string>; ratings: { tmdb: { value: number; votes: number | null } | null; imdb: { value: number; votes: number | null } | null; rottenTomatoes: number | null; metacritic: number | null }; trailer: { site: "youtube"; key: string; name: string | null } | null; collection: { id: Id<"collections">; name: string } | null; cast: Array<{ personId: Id<"people">; name: string; kind: "actor" | "guest-star" | "director" | "writer" | "creator" | "producer" | "composer"; role: string | null; profile: string | null; order: number }>; crew: Array<{ personId: Id<"people">; name: string; kind: "actor" | "guest-star" | "director" | "writer" | "creator" | "producer" | "composer"; role: string | null; profile: string | null; order: number }>; seasons: Array<{ id: Id<"seasons">; seasonNumber: number; name: string; poster: string | null; episodeCount: number; externalIds: { tmdb: string | null; imdb: string | null; tvdb: string | null } }>; files: Array<{ id: Id<"mediaFiles">; titleId: Id<"titles">; episodeId: Id<"episodes"> | null; versionName: string | null; sizeBytes: number; probe: { container: string; formatName?: string; durationMs: number; startMs?: number; bitRate: number | null; video: Array<{ index: number; codec: string; profile: string | null; level?: number; width: number; height: number; frameRate: number | null; bitDepth: number | null; pixelFormat: string | null; hdr: "none" | "hdr10" | "hdr10plus" | "hlg" | "dolby_vision"; bitRate: number | null; fieldOrder?: "progressive" | "tff" | "bff" | "unknown"; colour?: { transfer?: string; primaries?: string; matrix?: string; range?: "limited" | "full"; chromaLocation?: string; mastering?: { minLuminance: number; maxLuminance: number; primaries?: { red: { x: number; y: number }; green: { x: number; y: number }; blue: { x: number; y: number }; whitePoint: { x: number; y: number } } }; contentLight?: { maxCll: number; maxFall: number } }; dolbyVision?: { profile: number; level: number; compatibility: number }; dolbyVisionRpu?: boolean }>; audio: Array<{ index: number; codec: string; profile: string | null; channels: number; channelLayout: string | null; sampleRate?: number; language: string | null; title: string | null; default: boolean; bitRate: number | null; endMs?: number }>; subtitles: Array<{ index: number; codec: string; kind: "text" | "image"; language: string | null; title: string | null; default: boolean; forced: boolean; hearingImpaired?: boolean }>; chapters: Array<{ startMs: number; endMs: number; title: string | null }> }; externalSubtitles: Array<{ fileName: string; codec: string; language: string | null; title?: string; forced: boolean; hearingImpaired?: boolean; default?: boolean }>; hdr: boolean; trickplay: { version: string; intervalMs: number; tileWidth: number; tileHeight: number; columns: number; rows: number; thumbnailCount: number; sheetCount: number } | null }>; versions: Array<{ id: Id<"mediaFiles">; versionName: string | null; width: number | null; height: number | null; hdr: "none" | "hdr10" | "hdr10plus" | "hlg" | "dolby_vision"; videoCodec: string | null; videoProfile: string | null; videoLevel: number | null; videoBitDepth: number | null; dolbyVision?: { profile: number; level: number; compatibility: number }; dolbyVisionRpu?: boolean; videoColour?: { transfer?: string }; audioCodec: string | null; audioChannels: number | null; audioTracks: number; container: string; sizeBytes: number; durationMs: number; lastPlayed: boolean }>; progress: { positionMs: number; durationMs: number; watched: boolean; updatedAt: number } | null; nextEpisode: { id: Id<"episodes">; titleId: Id<"titles">; seasonId: Id<"seasons">; seasonNumber: number; episodeNumber: number; name: string; overview: string | null; airDate: string | null; runtimeMs: number | null; still: string | null; rating: number | null; externalIds: { tmdb: string | null; imdb: string | null; tvdb: string | null }; available: boolean; progress: { positionMs: number; durationMs: number; watched: boolean; updatedAt: number } | null } | null; inMyList: boolean }`
+- Result: `{ id: Id<"titles">; kind: "movie" | "show"; name: string; year: number | null; certification: string | null; ageRating: number | null; runtimeMs: number | null; genres: Array<string>; artwork: { poster: string | null; backdrop: string | null; logo: string | null }; available: boolean; addedAt: number; overview: string | null; tagline: string | null; externalIds: { tmdb: string | null; imdb: string | null; tvdb: string | null }; originalName: string | null; releaseDate: string | null; status: "returning" | "ended" | "canceled" | "in-production" | "planned" | null; originalLanguage: string | null; studios: Array<string>; countries: Array<string>; ratings: { tmdb: { value: number; votes: number | null } | null; imdb: { value: number; votes: number | null } | null; rottenTomatoes: number | null; metacritic: number | null }; trailer: { site: "youtube"; key: string; name: string | null } | null; cast: Array<{ personId: Id<"people">; name: string; kind: "actor" | "guest-star" | "director" | "writer" | "creator" | "producer" | "composer"; role: string | null; profile: string | null; order: number }>; crew: Array<{ personId: Id<"people">; name: string; kind: "actor" | "guest-star" | "director" | "writer" | "creator" | "producer" | "composer"; role: string | null; profile: string | null; order: number }>; seasons: Array<{ id: Id<"seasons">; seasonNumber: number; name: string; poster: string | null; episodeCount: number; externalIds: { tmdb: string | null; imdb: string | null; tvdb: string | null } }>; libraryId: Id<"libraries">; sortName: string; matchStatus: "matched" | "unmatched" | "manual"; tags: Array<string>; collection: { id: Id<"collections">; name: string } | null; files: Array<{ id: Id<"mediaFiles">; titleId: Id<"titles">; episodeId: Id<"episodes"> | null; versionName: string | null; sizeBytes: number; probe: { container: string; formatName?: string; durationMs: number; startMs?: number; bitRate: number | null; video: Array<{ index: number; codec: string; profile: string | null; level?: number; width: number; height: number; frameRate: number | null; bitDepth: number | null; pixelFormat: string | null; hdr: "none" | "hdr10" | "hdr10plus" | "hlg" | "dolby_vision"; bitRate: number | null; fieldOrder?: "progressive" | "tff" | "bff" | "unknown"; colour?: { transfer?: string; primaries?: string; matrix?: string; range?: "limited" | "full"; chromaLocation?: string; mastering?: { minLuminance: number; maxLuminance: number; primaries?: { red: { x: number; y: number }; green: { x: number; y: number }; blue: { x: number; y: number }; whitePoint: { x: number; y: number } } }; contentLight?: { maxCll: number; maxFall: number } }; dolbyVision?: { profile: number; level: number; compatibility: number }; dolbyVisionRpu?: boolean }>; audio: Array<{ index: number; codec: string; profile: string | null; channels: number; channelLayout: string | null; sampleRate?: number; language: string | null; title: string | null; default: boolean; bitRate: number | null; endMs?: number }>; subtitles: Array<{ index: number; codec: string; kind: "text" | "image"; language: string | null; title: string | null; default: boolean; forced: boolean; hearingImpaired?: boolean }>; chapters: Array<{ startMs: number; endMs: number; title: string | null }> }; externalSubtitles: Array<{ fileName: string; codec: string; language: string | null; title?: string; forced: boolean; hearingImpaired?: boolean; default?: boolean }>; hdr: boolean; trickplay: { version: string; intervalMs: number; tileWidth: number; tileHeight: number; columns: number; rows: number; thumbnailCount: number; sheetCount: number } | null }>; versions: Array<{ id: Id<"mediaFiles">; versionName: string | null; width: number | null; height: number | null; hdr: "none" | "hdr10" | "hdr10plus" | "hlg" | "dolby_vision"; videoCodec: string | null; videoProfile: string | null; videoLevel: number | null; videoBitDepth: number | null; dolbyVision?: { profile: number; level: number; compatibility: number }; dolbyVisionRpu?: boolean; videoColour?: { transfer?: string }; audioCodec: string | null; audioChannels: number | null; audioTracks: number; container: string; sizeBytes: number; durationMs: number; lastPlayed: boolean }>; progress: { positionMs: number; durationMs: number; watched: boolean; updatedAt: number } | null; nextEpisode: { id: Id<"episodes">; titleId: Id<"titles">; seasonId: Id<"seasons">; seasonNumber: number; episodeNumber: number; name: string; overview: string | null; airDate: string | null; runtimeMs: number | null; still: string | null; rating: number | null; externalIds: { tmdb: string | null; imdb: string | null; tvdb: string | null }; available: boolean; progress: { positionMs: number; durationMs: number; watched: boolean; updatedAt: number } | null } | null; inMyList: boolean }`
 
 ## `movies.titles.home`
 
@@ -326,6 +357,7 @@ Show your home rows: a featured title, continue watching, your list, and the new
 
 - CLI: `lar movies titles home`
 - Kind: query
+- Does: reads
 - Scope: movies:read
 - Arguments: none
 - Result: `{ featured: { id: Id<"titles">; kind: "movie" | "show"; name: string; year: number | null; certification: string | null; ageRating: number | null; runtimeMs: number | null; genres: Array<string>; artwork: { poster: string | null; backdrop: string | null; logo: string | null }; available: boolean; addedAt: number } | null; featuredDetail?: { id: Id<"titles">; overview: string | null; seasonCount: number; version: { id: Id<"mediaFiles">; versionName: string | null; width: number | null; height: number | null; hdr: "none" | "hdr10" | "hdr10plus" | "hlg" | "dolby_vision"; videoCodec: string | null; videoProfile: string | null; videoLevel: number | null; videoBitDepth: number | null; dolbyVision?: { profile: number; level: number; compatibility: number }; dolbyVisionRpu?: boolean; videoColour?: { transfer?: string }; audioCodec: string | null; audioChannels: number | null; audioTracks: number; container: string; sizeBytes: number; durationMs: number; lastPlayed: boolean } | null; progress: { positionMs: number; durationMs: number; watched: boolean; updatedAt: number } | null; nextEpisode: { id: Id<"episodes">; titleId: Id<"titles">; seasonId: Id<"seasons">; seasonNumber: number; episodeNumber: number; name: string; overview: string | null; airDate: string | null; runtimeMs: number | null; still: string | null; rating: number | null; externalIds: { tmdb: string | null; imdb: string | null; tvdb: string | null }; available: boolean; progress: { positionMs: number; durationMs: number; watched: boolean; updatedAt: number } | null } | null; inMyList: boolean }; continueWatching: Array<{ reason: "resume" | "next"; title: { id: Id<"titles">; kind: "movie" | "show"; name: string; year: number | null; certification: string | null; ageRating: number | null; runtimeMs: number | null; genres: Array<string>; artwork: { poster: string | null; backdrop: string | null; logo: string | null }; available: boolean; addedAt: number }; episode: { id: Id<"episodes">; titleId: Id<"titles">; seasonId: Id<"seasons">; seasonNumber: number; episodeNumber: number; name: string; overview: string | null; airDate: string | null; runtimeMs: number | null; still: string | null; rating: number | null; externalIds: { tmdb: string | null; imdb: string | null; tvdb: string | null }; available: boolean; progress: { positionMs: number; durationMs: number; watched: boolean; updatedAt: number } | null } | null; progress: { positionMs: number; durationMs: number; watched: boolean; updatedAt: number } | null }>; myList: Array<{ id: Id<"titles">; kind: "movie" | "show"; name: string; year: number | null; certification: string | null; ageRating: number | null; runtimeMs: number | null; genres: Array<string>; artwork: { poster: string | null; backdrop: string | null; logo: string | null }; available: boolean; addedAt: number }>; recentlyAddedMovies: Array<{ id: Id<"titles">; kind: "movie" | "show"; name: string; year: number | null; certification: string | null; ageRating: number | null; runtimeMs: number | null; genres: Array<string>; artwork: { poster: string | null; backdrop: string | null; logo: string | null }; available: boolean; addedAt: number }>; recentlyAddedShows: Array<{ id: Id<"titles">; kind: "movie" | "show"; name: string; year: number | null; certification: string | null; ageRating: number | null; runtimeMs: number | null; genres: Array<string>; artwork: { poster: string | null; backdrop: string | null; logo: string | null }; available: boolean; addedAt: number }> }`
@@ -336,6 +368,7 @@ List the movies and shows you may see, a library at a time, by name unless sorte
 
 - CLI: `lar movies titles list`
 - Kind: query
+- Does: reads
 - Scope: movies:read
 - Arguments: `{ paginationOpts: { numItems: number; cursor: string | null; endCursor?: string | null; id?: number; maximumRowsRead?: number; maximumBytesRead?: number }; libraryId?: Id<"libraries">; kind?: "movie" | "show"; sort?: "name" | "added" | "year"; genre?: string; yearFrom?: number; yearTo?: number; studio?: string; minRating?: number }`
 - Pages: `--limit <n>` (default 100) and `--cursor <continueCursor>`
@@ -347,6 +380,7 @@ Show the episode after this one, specials last, or null after the last.
 
 - CLI: `lar movies titles next-episode`
 - Kind: query
+- Does: reads
 - Scope: movies:read
 - Arguments: `{ episodeId: Id<"episodes"> }`
 - Result: `{ id: Id<"episodes">; titleId: Id<"titles">; seasonId: Id<"seasons">; seasonNumber: number; episodeNumber: number; name: string; overview: string | null; airDate: string | null; runtimeMs: number | null; still: string | null; rating: number | null; externalIds: { tmdb: string | null; imdb: string | null; tvdb: string | null }; available: boolean; progress: { positionMs: number; durationMs: number; watched: boolean; updatedAt: number } | null } | null`
@@ -357,6 +391,7 @@ Search the titles you may see by name.
 
 - CLI: `lar movies titles search`
 - Kind: query
+- Does: reads
 - Scope: movies:read
 - Arguments: `{ query: string; limit?: number }`
 - Result: `Array<{ id: Id<"titles">; kind: "movie" | "show"; name: string; year: number | null; certification: string | null; ageRating: number | null; runtimeMs: number | null; genres: Array<string>; artwork: { poster: string | null; backdrop: string | null; logo: string | null }; available: boolean; addedAt: number }>`
@@ -367,6 +402,7 @@ Show titles like this one that you may see.
 
 - CLI: `lar movies titles similar`
 - Kind: query
+- Does: reads
 - Scope: movies:read
 - Arguments: `{ titleId: Id<"titles">; limit?: number }`
 - Result: `Array<{ id: Id<"titles">; kind: "movie" | "show"; name: string; year: number | null; certification: string | null; ageRating: number | null; runtimeMs: number | null; genres: Array<string>; artwork: { poster: string | null; backdrop: string | null; logo: string | null }; available: boolean; addedAt: number }>`
@@ -377,6 +413,7 @@ List the versions on disk of a movie or an episode, best quality first; for a sh
 
 - CLI: `lar movies titles versions`
 - Kind: query
+- Does: reads
 - Scope: movies:read
 - Arguments: `{ titleId: Id<"titles">; episodeId?: Id<"episodes"> }`
 - Result: `Array<{ id: Id<"mediaFiles">; versionName: string | null; width: number | null; height: number | null; hdr: "none" | "hdr10" | "hdr10plus" | "hlg" | "dolby_vision"; videoCodec: string | null; videoProfile: string | null; videoLevel: number | null; videoBitDepth: number | null; dolbyVision?: { profile: number; level: number; compatibility: number }; dolbyVisionRpu?: boolean; videoColour?: { transfer?: string }; audioCodec: string | null; audioChannels: number | null; audioTracks: number; container: string; sizeBytes: number; durationMs: number; lastPlayed: boolean }>`

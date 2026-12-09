@@ -16,9 +16,13 @@ import { DetailError } from "@/components/route-error";
 import type { MissingCopy } from "@/components/route-error";
 import { ArtistCredits } from "@/components/library/artist-credits";
 import { Artwork } from "@/components/library/artwork";
-import { CollectionHeader, CollectionHeaderSkeleton } from "@/components/library/collection-header";
+import {
+  CollectionHeader,
+  CollectionHeaderSkeleton,
+  householdControls,
+} from "@/components/library/collection-header";
 import { useReorder } from "@/components/library/reorder";
-import { TrackList, TrackListSkeleton } from "@/components/library/track-list";
+import { TrackList, TrackListSkeleton, householdRows } from "@/components/library/track-list";
 import { ShareDialog } from "@/components/playlists/share-dialog";
 import { useAddToPlaylist } from "@/components/playlists/track-menu";
 import { toastFailure, useAction } from "@/lib/action";
@@ -190,17 +194,19 @@ function PlaylistView({
         phoneSubtitle={owner}
         phoneMeta={`${plural(playlist.trackCount, "song")} · updated ${formatAgo(playlist.updatedAt)}`}
         tracks={playable}
-        link={{ kind: "playlist", id: playlist.id }}
         badge={badge === null ? null : <Badge tone="surface">{badge}</Badge>}
-        actions={
-          canShare ? (
+        {...householdControls({
+          tracks: playable,
+          label: playlist.name,
+          link: { kind: "playlist", id: playlist.id },
+          extra: <PlaylistMenuItems playlist={playlist} open={setDialog} />,
+          share: canShare ? (
             <Button variant="secondary" className="pl-4" onClick={() => setDialog("share")}>
               <UsersIcon />
               Share
             </Button>
-          ) : null
-        }
-        menuExtra={<PlaylistMenuItems playlist={playlist} open={setDialog} />}
+          ) : null,
+        })}
       />
       <PlaylistSongs playlist={playlist} items={items} />
       <PlaylistDialogs playlist={playlist} dialog={dialog} setDialog={setDialog} />
@@ -389,6 +395,7 @@ function PlaylistSongs({
         byline={byline}
         reorder={canEdit ? { reorder, mode: reordering ? "buttons" : "drag" } : undefined}
         label={`Songs in ${playlist.name}`}
+        rowActions={householdRows}
         menuExtra={menuExtra}
         rowKey={rowKey}
       />

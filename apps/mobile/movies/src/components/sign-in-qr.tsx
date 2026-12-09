@@ -1,25 +1,15 @@
 import { accountUrlOf } from "@lar-media/mobile-core/accounts";
 import type { UserId } from "@lar-media/mobile-core/accounts";
-import { describeFailure, isFailure } from "@lar-media/mobile-core/failure";
-import { useMakeSignInInvite } from "@lar-media/mobile-core/use-accounts";
-import type { MadeInvite } from "@lar-media/mobile-core/use-accounts";
+import { expiresInLine } from "@lar-media/mobile-core/device-code";
+import { useSignInQrInvite } from "@lar-media/mobile-core/sign-in-react";
 import { QrCode } from "lucide-react-native";
-import { useEffect, useState } from "react";
 import { ActivityIndicator, View } from "react-native";
 
 import { Button } from "@/components/ui/button";
 import { CalmState } from "@/components/ui/calm-state";
 import { ScanCode } from "@/components/ui/scan-code";
 import { Text } from "@/components/ui/text";
-import { expiresInLine } from "@/lib/device-code";
-import { useSecondClock } from "@/lib/use-second-clock";
 import { useServer } from "@/session/connection";
-
-type Made =
-  | { readonly status: "making" }
-  | { readonly status: "made"; readonly invite: MadeInvite }
-  /** `refused` when the core refused this session one, which a new code won't change. */
-  | { readonly status: "failed"; readonly message: string; readonly refused: boolean };
 
 /** Props for `SignInQr`. */
 export interface SignInQrProps {
@@ -36,46 +26,18 @@ export interface SignInQrProps {
  * A sign-in invite for a person as a QR code that another phone scans to sign in as them, once,
  * within 15 minutes. Opening the screen makes it; it counts down, and New Code makes another.
  */
-export function SignInQr(props: SignInQrProps) {
-  const [round, setRound] = useState(0);
-
-  return <SignInQrRound key={round} {...props} again={() => setRound((current) => current + 1)} />;
-}
-
-function SignInQrRound({
-  userId,
-  username,
-  forbidden,
-  hint,
-  again,
-}: SignInQrProps & { readonly again: () => void }) {
+export function SignInQr({ userId, username, forbidden, hint }: SignInQrProps) {
   const { moviesUrl } = useServer();
-  const make = useMakeSignInInvite(accountUrlOf(moviesUrl));
-  const [made, setMade] = useState<Made>({ status: "making" });
-  const now = useSecondClock(made.status === "made");
 
-  useEffect(() => {
-    const stop = new AbortController();
-
-    void (async () => {
-      try {
-        const invite = await make(userId);
-
-        if (!stop.signal.aborted) setMade({ status: "made", invite });
-      } catch (cause) {
-        if (stop.signal.aborted) return;
-        const refused = isFailure(cause, "Forbidden");
-
-        setMade({
-          status: "failed",
-          message: refused ? forbidden : describeFailure(cause),
-          refused,
-        });
-      }
-    })();
-
-    return () => stop.abort();
-  }, [make, userId, forbidden]);
+  const {
+    state: made,
+    now,
+    again,
+  } = useSignInQrInvite({
+    accountUrl: accountUrlOf(moviesUrl),
+    userId,
+    forbidden,
+  });
 
   if (made.status === "making") {
     return <ActivityIndicator className="py-10" colorClassName="accent-text-muted" />;

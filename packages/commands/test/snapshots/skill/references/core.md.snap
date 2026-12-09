@@ -8,6 +8,7 @@ Show this server's name and version.
 
 - CLI: `lar auth server info`
 - Kind: query
+- Does: reads
 - Scope: public
 - Arguments: none
 - Result: `{ name: string; version: string }`
@@ -18,6 +19,7 @@ Rename this server.
 
 - CLI: `lar auth server rename`
 - Kind: mutation
+- Does: edits
 - Scope: account
 - API keys: refused
 - Arguments: `{ name: string; note?: string }`

@@ -1,4 +1,5 @@
 import { getAuthSessionId } from "@convex-dev/auth/server";
+import { holdsScope, isKeySession } from "@lar-media/contracts/command-access";
 import { v } from "convex/values";
 import type { Infer } from "convex/values";
 
@@ -74,7 +75,7 @@ export const callerOfSession = async (
     deviceId: boundDevice(session)?.id ?? null,
   };
 
-  return scope === "signed-in" || caller.scopes.includes(scope)
+  return holdsScope(caller.scopes, scope)
     ? caller
     : fail("forbidden", `This session lacks the ${scope} scope`);
 };
@@ -154,7 +155,7 @@ export const callerUser = async (ctx: Pick<QueryCtx, "db">, caller: Caller): Pro
 };
 
 export const refuseKeys = (caller: Caller): Caller =>
-  caller.sessionKind === "apiKey"
+  isKeySession(caller.sessionKind)
     ? fail("forbidden", "API keys cannot do this; sign in with a password or a device")
     : caller;
 

@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import { api, internal } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
 import { JOB_TEXT_MAX, RESTORED_ERROR } from "../../convex/core/jobs/machine";
+import { inOrder } from "../../convex/core/lib/inOrder";
 import { runFunction } from "../admin";
 import { member } from "../devices";
 import { runServer, runServerAs } from "../service";
@@ -13,16 +14,7 @@ import { refusal, signIn, unique } from "../sign-in";
 import { coreStackFromEnvFile } from "../stack-env";
 import type { CoreStack } from "../stack-env";
 import { KINDS, kindDef } from "../../convex/core/jobs/kinds";
-import {
-  Lease,
-  enqueue,
-  eventually,
-  freshKind,
-  inSequence,
-  retrying,
-  waiting,
-  worker,
-} from "./jobs/driver";
+import { Lease, enqueue, eventually, freshKind, retrying, waiting, worker } from "./jobs/driver";
 import type { ProbeRunKind } from "./jobs/driver";
 
 const stack = coreStackFromEnvFile();
@@ -165,15 +157,15 @@ describe.skipIf(stack === undefined)("restore maintenance", { timeout: 300_000 }
 
     const backupLease = await claimBackup(stack, backupId);
 
-    await inSequence(PROBE_KINDS, async (kind) => freshKind(stack, kind));
+    await inOrder(PROBE_KINDS, async (kind) => freshKind(stack, kind));
 
     // Every probe slot taken, and one job left queued.
-    const queued = await inSequence(PROBE_KINDS, async (kind) =>
+    const queued = await inOrder(PROBE_KINDS, async (kind) =>
       enqueue(stack, kind, kindDef(kind).cap + 1),
     );
 
     const probe = worker(stack, `restore-${unique()}`);
-    const claims = await inSequence(PROBE_SLOTS, async () => probe.claim(PROBE_KINDS));
+    const claims = await inOrder(PROBE_SLOTS, async () => probe.claim(PROBE_KINDS));
     const leases = claims.flatMap((claim) => (claim.outcome === "claimed" ? [claim.lease] : []));
     const running = new Set(leases.map((lease) => lease.jobId));
     const waitingIds = queued.flat().filter((jobId) => !running.has(jobId));
@@ -185,7 +177,7 @@ describe.skipIf(stack === undefined)("restore maintenance", { timeout: 300_000 }
     expect((await settle(stack)).settled).toBeGreaterThanOrEqual(1);
 
     await eventually("every running job to be settled", async () => {
-      const jobs = await inSequence(leases, async (lease) => jobOf(stack, lease.jobId));
+      const jobs = await inOrder(leases, async (lease) => jobOf(stack, lease.jobId));
 
       return jobs.every((job) => job?.status === "queued") ? jobs : null;
     });
@@ -194,7 +186,7 @@ describe.skipIf(stack === undefined)("restore maintenance", { timeout: 300_000 }
       status: "succeeded",
       message: "Restored from this backup",
     });
-    await inSequence(leases, async (lease) => {
+    await inOrder(leases, async (lease) => {
       expect(await jobOf(stack, lease.jobId)).toEqual({
         status: "queued",
         attempts: 1,
@@ -203,7 +195,7 @@ describe.skipIf(stack === undefined)("restore maintenance", { timeout: 300_000 }
         error: RESTORED_ERROR,
       });
     });
-    await inSequence(waitingIds, async (jobId) => {
+    await inOrder(waitingIds, async (jobId) => {
       expect(await jobOf(stack, jobId)).toMatchObject({ status: "queued", attempts: 0 });
     });
     expect(await freeSlots(stack)).toEqual(PROBE_KINDS.map((kind) => kindDef(kind).cap));
@@ -221,7 +213,7 @@ describe.skipIf(stack === undefined)("restore maintenance", { timeout: 300_000 }
 
     if (again.outcome === "claimed") await probe.finish(again.lease, { outcome: "succeeded" });
 
-    await inSequence(PROBE_KINDS, async (kind) => freshKind(stack, kind));
+    await inOrder(PROBE_KINDS, async (kind) => freshKind(stack, kind));
   });
 
   it("settle in one call every running job the caps allow, each with the longest message", async () => {
@@ -242,14 +234,14 @@ describe.skipIf(stack === undefined)("restore maintenance", { timeout: 300_000 }
     const probe = worker(stack, workerId);
     const message = "m".repeat(JOB_TEXT_MAX);
 
-    await inSequence(leases, async (lease) =>
+    await inOrder(leases, async (lease) =>
       probe.report(lease, { message, leaseMs: LONG_LEASE_MS }),
     );
 
     expect(await settle(stack)).toEqual({ settled: RUNNING_MAX });
 
     // Read at once: a job a later call would settle is still running here.
-    await inSequence(jobIds, async (jobId) => {
+    await inOrder(jobIds, async (jobId) => {
       expect(await jobOf(stack, jobId)).toEqual({
         status: "queued",
         attempts: 1,

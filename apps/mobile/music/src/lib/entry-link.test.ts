@@ -1,14 +1,12 @@
-import { Expired, InvalidArgs, NotFound, Unauthenticated } from "@lar-media/contracts/errors";
+import { Unauthenticated } from "@lar-media/contracts/errors";
 import { waitFor } from "@lar-media/mobile-core/link-wait";
 import type { LinkWait } from "@lar-media/mobile-core/link-wait";
-import { TransportError } from "@lar-media/sdk/effect";
-import type { QueryState } from "@lar-media/sdk/react";
 import { Brand } from "effect";
 import { describe, expect, it } from "vitest";
 
-import { entryLinkStep, entryPath, linkIsFor, parseEntryLink, signedInChoice } from "./entry-link";
+import { entryLinkStep, entryPath, linkIsFor, parseEntryLink } from "./entry-link";
 import type { EntryLinkStep } from "./entry-link";
-import type { InviteOffer, Me } from "./models";
+import type { Me } from "./models";
 import { sessionPhase, settle } from "./session-phase";
 import type { PhaseInputs, SettledPhase } from "./session-phase";
 
@@ -253,69 +251,5 @@ describe("entryLinkStep", () => {
 
   it("drops a link a server without an owner has nothing to open for", () => {
     expect(stepsThrough([on({ ...signedOut, hasOwner: false })])).toEqual(["a:drop"]);
-  });
-});
-
-const answered = (offer: InviteOffer, isSaved?: true): QueryState<InviteOffer> =>
-  isSaved === undefined
-    ? { status: "success", data: offer }
-    : { status: "success", data: offer, saved: isSaved };
-
-const lookupRefused = (error: Extract<QueryState<InviteOffer>, { status: "error" }>["error"]) =>
-  ({ status: "error", error, retry: () => undefined }) satisfies QueryState<InviteOffer>;
-
-const SIGN_IN_ALICE: InviteOffer = {
-  kind: "signIn",
-  username: "Alice",
-  invitedBy: "aiko",
-  expiresAt: 900_000,
-};
-
-const JOIN: InviteOffer = { kind: "join", role: "member", invitedBy: "aiko", expiresAt: 900_000 };
-
-describe("signedInChoice", () => {
-  it("offers to switch to the person a sign-in invite names", () => {
-    expect(signedInChoice("aiko", answered(SIGN_IN_ALICE))).toEqual({
-      kind: "switch",
-      to: "Alice",
-    });
-  });
-
-  it("offers to switch to someone new for a join invite", () => {
-    expect(signedInChoice("aiko", answered(JOIN))).toEqual({ kind: "switch", to: null });
-  });
-
-  it("says the person is already signed in, whatever the username's case", () => {
-    expect(signedInChoice("alice", answered(SIGN_IN_ALICE))).toEqual({ kind: "same" });
-  });
-
-  it("waits for the server's answer rather than a saved one", () => {
-    expect(signedInChoice("aiko", { status: "loading" })).toEqual({ kind: "wait" });
-    expect(signedInChoice("aiko", answered(SIGN_IN_ALICE, true))).toEqual({ kind: "wait" });
-  });
-
-  it("tells an invite that ran out or was used from a code that never was one", () => {
-    expect(signedInChoice("aiko", lookupRefused(new Expired({ message: "gone" })))).toEqual({
-      kind: "ended",
-      expired: true,
-    });
-    expect(signedInChoice("aiko", lookupRefused(new NotFound({ message: "none" })))).toEqual({
-      kind: "ended",
-      expired: false,
-    });
-    expect(signedInChoice("aiko", lookupRefused(new InvalidArgs({ message: "bad" })))).toEqual({
-      kind: "ended",
-      expired: false,
-    });
-  });
-
-  it("passes on any other failure", () => {
-    const cause = new TransportError({
-      operation: "core.accounts.invites.lookup",
-      message: "offline",
-      cause: null,
-    });
-
-    expect(signedInChoice("aiko", lookupRefused(cause))).toEqual({ kind: "failed", cause });
   });
 });

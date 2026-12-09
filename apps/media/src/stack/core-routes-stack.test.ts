@@ -91,14 +91,29 @@ describe.skipIf(core === undefined)("the server's own routes on the core's sign-
     const memberToken = await bearerOf(member);
     const adminToken = await bearerOf(admin);
 
-    expect((await post("/api/logs", {}, memberToken)).status).toBe(403);
-    expect((await post("/api/logs", {}, adminToken)).status).toBe(200);
+    const logs = ["/api/diagnostics/logs", "/api/logs"];
+
+    const answers = await Promise.all(
+      logs.flatMap((path) => [post(path, {}, memberToken), post(path, {}, adminToken)]),
+    );
+
+    expect(answers.map((answer) => answer.status)).toEqual([403, 200, 403, 200]);
+
     expect((await post("/api/imports/connect", unreachableJellyfin, memberToken)).status).toBe(403);
 
     const connect = await post("/api/imports/connect", unreachableJellyfin, adminToken);
 
     expect(connect.status, await connect.clone().text()).toBe(200);
     expect(await connect.json()).toMatchObject({ status: "failed", reason: "unreachable" });
+  });
+
+  it("lists playback sessions to members and admins alike, and to no one without a token", async () => {
+    const asMember = await post("/api/diagnostics/sessions", {}, await bearerOf(member));
+    const asAdmin = await post("/api/diagnostics/sessions", {}, await bearerOf(admin));
+
+    expect(asMember.status, await asMember.clone().text()).toBe(200);
+    expect(asAdmin.status, await asAdmin.clone().text()).toBe(200);
+    expect((await post("/api/diagnostics/sessions", {})).status).toBe(401);
   });
 
   it("checks a metadata search's caller with movies:edit before it asks the provider", async () => {

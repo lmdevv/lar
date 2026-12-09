@@ -1,25 +1,14 @@
 import type { UserId } from "@lar-media/mobile-core/accounts";
-import { describeFailure, isFailure } from "@lar-media/mobile-core/failure";
-import { useMakeSignInInvite } from "@lar-media/mobile-core/use-accounts";
-import type { MadeInvite } from "@lar-media/mobile-core/use-accounts";
+import { expiresInLine } from "@lar-media/mobile-core/device-code";
+import { useSignInQrInvite } from "@lar-media/mobile-core/sign-in-react";
 import { QrCode } from "lucide-react-native";
-import { useEffect, useState } from "react";
 import { View } from "react-native";
 
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ScanCode } from "@/components/ui/scan-code";
 import { Text } from "@/components/ui/text";
-import { expiresInLine } from "@/lib/device-code";
 import { useServer } from "@/session/connection";
-
-import { useNow } from "./use-now";
-
-type Made =
-  | { readonly status: "making" }
-  | { readonly status: "made"; readonly invite: MadeInvite }
-  /** `refused` when the core refused this session one, which a new code won't change. */
-  | { readonly status: "failed"; readonly message: string; readonly refused: boolean };
 
 export interface SignInQrProps {
   readonly userId: UserId;
@@ -35,46 +24,18 @@ export interface SignInQrProps {
  * A sign-in invite for a person as a QR code that another phone scans to sign in as them, once,
  * within 15 minutes. Opening the page makes it; it counts down, and New code makes another.
  */
-export function SignInQr(props: SignInQrProps) {
-  const [round, setRound] = useState(0);
-
-  return <SignInQrRound key={round} {...props} again={() => setRound((current) => current + 1)} />;
-}
-
-function SignInQrRound({
-  userId,
-  username,
-  forbidden,
-  hint,
-  again,
-}: SignInQrProps & { readonly again: () => void }) {
+export function SignInQr({ userId, username, forbidden, hint }: SignInQrProps) {
   const { mediaUrl } = useServer();
-  const make = useMakeSignInInvite(mediaUrl);
-  const [made, setMade] = useState<Made>({ status: "making" });
-  const now = useNow(1000);
 
-  useEffect(() => {
-    const stop = new AbortController();
-
-    void (async () => {
-      try {
-        const invite = await make(userId);
-
-        if (!stop.signal.aborted) setMade({ status: "made", invite });
-      } catch (cause) {
-        if (stop.signal.aborted) return;
-        const refused = isFailure(cause, "Forbidden");
-
-        setMade({
-          status: "failed",
-          message: refused ? forbidden : describeFailure(cause),
-          refused,
-        });
-      }
-    })();
-
-    return () => stop.abort();
-  }, [make, userId, forbidden]);
+  const {
+    state: made,
+    now,
+    again,
+  } = useSignInQrInvite({
+    accountUrl: mediaUrl,
+    userId,
+    forbidden,
+  });
 
   if (made.status === "making") return null;
 

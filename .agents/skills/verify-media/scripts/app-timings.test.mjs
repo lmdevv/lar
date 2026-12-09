@@ -12,7 +12,6 @@ import {
   loadLine,
   notComparable,
   parseLoads,
-  parseRecords,
   passLoad,
   separation,
   separationTable,
@@ -196,15 +195,16 @@ test("the command prints a pass's table and load, and compares two quiet passes 
     const dir = join(mkdtempSync(join(tmpdir(), "app-timings-")), name);
 
     mkdirSync(dir);
-    writeFileSync(join(dir, "records.ndjson"), `${JSON.stringify(open("movies", "title", "kept", 812, true))}\n\n`);
+    writeFileSync(
+      join(dir, "records.json"),
+      JSON.stringify({ records: [open("movies", "title", "kept", 812, true)], truncated: false, unavailableSince: null }),
+    );
     writeFileSync(join(dir, "loads.tsv"), `${loadAt("start", mac, 4)}\n${loadAt("end", mac, 4)}\n`);
 
     return dir;
   };
   const quiet = pass("quiet", 1.5);
   const loaded = pass("loaded", 55);
-
-  assert.equal(parseRecords(`${JSON.stringify(open("movies", "title", "kept", 1))}\n`).length, 1);
 
   const script = fileURLToPath(new URL("./app-timings.mjs", import.meta.url));
   const result = spawnSync(process.execPath, [script, "movies", quiet], { encoding: "utf8" });

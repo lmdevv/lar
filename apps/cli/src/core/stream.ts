@@ -353,6 +353,7 @@ const streamAt = (invocation: Invocation, url: string) => {
 };
 
 const stream = coreShortcut("movies", "stream", {
+  does: "adds",
   usage:
     "<title> [--episode-id <id>] [--version <name|number>] [--from <seconds>] [--max-height <lines>] [--burn-subtitle <track>] [--client <desktop|hdr|sdr|hevc-hdr|h264>] [--auto] [--open] | --stalled <url> [--from <seconds>] [--max-height <lines>] [--burn-subtitle <track>] [--client <desktop|hdr|sdr|hevc-hdr|h264>]",
   summary:

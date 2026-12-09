@@ -1,3 +1,4 @@
+import { expiresInLine, useSecondClock } from "@lar-media/mobile-core/device-code";
 import { describeFailure, isFailure } from "@lar-media/mobile-core/failure";
 import type { PlatformSdk } from "@lar-media/sdk/promise";
 import { usePlatform, usePlatformQuery } from "@lar-media/sdk/react";
@@ -15,9 +16,7 @@ import { Screen } from "@/components/ui/screen";
 import { Text } from "@/components/ui/text";
 import { TextField } from "@/components/ui/text-field";
 import { passwordProblem } from "@/lib/account";
-import { expiresInLine } from "@/lib/device-code";
 import { displayHost } from "@/lib/local-network";
-import { useSecondClock } from "@/lib/use-second-clock";
 import { useConnection, useServer } from "@/session/connection";
 import { usePendingInvite } from "@/session/pending-invite";
 import { useSignIn } from "@/session/sign-in";

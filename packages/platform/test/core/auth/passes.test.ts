@@ -7,6 +7,7 @@ import { Schema } from "effect";
 import { describe, expect, it } from "vitest";
 
 import { api, internal } from "../../../convex/_generated/api";
+import { inOrder } from "../../../convex/core/lib/inOrder";
 import { runFunction } from "../../admin";
 import { newestRows } from "../../rows";
 import {
@@ -144,11 +145,9 @@ describe.skipIf(stack === undefined)("the sign-in boundary", { timeout: 120_000 
     const address = newClientAddress();
     const wrong = { username: target.username, password: `wrong-${unique()}` };
 
-    const answers = await Array.from({ length: 20 }).reduce<
-      Promise<ReadonlyArray<{ readonly status: number; readonly text: string }>>
-    >(
-      async (earlier) => [...(await earlier), await postSignIn(stack, "password", wrong, address)],
-      Promise.resolve([]),
+    const answers = await inOrder(
+      Array.from({ length: 20 }, (_, index) => index),
+      () => postSignIn(stack, "password", wrong, address),
     );
 
     const burst = addressBudgets.signIn.burst;

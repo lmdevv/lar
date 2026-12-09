@@ -310,11 +310,16 @@ test("a guest link to a song shows every artist it credits, as text", async ({ b
     await page.goto(link.url);
     await page.getByLabel("Display name").fill("Visitor");
     await page.getByRole("button", { name: "Open", exact: true }).click();
-    await expect(page.getByRole("heading", { name: FEATURED_SONG, level: 1 })).toBeVisible();
+    // A song link shows its album's header above the one song.
+    await expect(page.getByRole("heading", { name: DUETS_ALBUM, level: 1 })).toBeVisible();
+
+    const main = page.getByRole("main");
+
+    await expect(main).toContainText(FEATURED_SONG);
 
     // Only the title names Cora; she follows Ana as signed-in rows show it. A guest opens no
     // artist pages, so neither name links.
-    await expect(page.getByText(`${ANA} & ${CORA}`, { exact: true })).toBeVisible();
+    await expect(main.getByText(`${ANA} & ${CORA}`, { exact: true })).toBeVisible();
     await expect(page.getByRole("link")).toHaveCount(0);
   } finally {
     await setGuestAddress(stack, policy.address);

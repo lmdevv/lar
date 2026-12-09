@@ -1,4 +1,5 @@
 import { describeFailure, isFailure } from "@lar-media/mobile-core/failure";
+import { displayHost } from "@lar-media/mobile-core/server";
 import { router } from "expo-router";
 import { Airplay, Key, ScanQrCode } from "lucide-react-native";
 import { useRef, useState } from "react";
@@ -12,7 +13,6 @@ import { IconButton } from "@/components/ui/icon-button";
 import { Notice } from "@/components/ui/notice";
 import { Page } from "@/components/ui/page";
 import { Row, RowCheck } from "@/components/ui/row";
-import { displayHost } from "@/lib/server";
 import { useConnection } from "@/session/connection";
 import { useSessionPhase } from "@/session/session-phase";
 import { useSignIn } from "@/session/sign-in";

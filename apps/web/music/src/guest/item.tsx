@@ -8,34 +8,34 @@ import { GuestRead } from "@lar-media/ui/components/guest-share";
 import { useAllPages } from "@lar-media/ui/lib/pages";
 import type { Paged } from "@lar-media/ui/lib/pages";
 import { PauseIcon, PlayIcon, SkipBackIcon, SkipForwardIcon } from "lucide-react";
-import { useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 
-import { creditText } from "@/components/library/artist-credits";
+import { AlbumView } from "@/components/library/album-view";
+import { ArtistCredits } from "@/components/library/artist-credits";
+import { Artwork } from "@/components/library/artwork";
+import { ListPlayerProvider } from "@/components/library/list-player";
+import type { ListPlayer } from "@/components/library/list-player";
+import { glassClassName } from "@/components/shell/phone-chrome";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
 import { MEDIA_BASE_URL } from "@/env";
-import { formatDuration } from "@/lib/format";
+import { formatDuration, formatQuality } from "@/lib/format";
+import type { AlbumFacts } from "@/lib/models";
+import { startPlay } from "@/lib/start-play";
+import { cn } from "@/lib/utils";
 import { useSignOut } from "@/session/session";
 import { guestPages } from "./pages";
 
 type Item = Parameters<PlatformSdk["music"]["playback"]["get"]>[0]["item"];
 
-type Detail = Awaited<ReturnType<PlatformSdk["music"]["playback"]["get"]>>;
-
 type Share = { readonly sharedBy: string; readonly expiresAt: number };
 
 /**
- * Every artist a shared song or album credits, as text joined the way signed-in rows show it. A
- * share answers names without artist ids, so each name stands in for its artist's id.
+ * A shell-free share whose reads and playback stay within the link's target: the album page a
+ * household member sees, with the link's songs and none of the household's controls. A song link
+ * shows its album's header with that one song.
  */
-const creditedNames = ({ artist, credits = [] }: Detail): string =>
-  creditText({
-    artist,
-    artistId: artist,
-    credits: credits.map(({ name }) => ({ artistId: name, name })),
-  });
-
-/** A shell-free share whose reads and playback stay within the link's target. */
 export function GuestItem({ item, ...share }: Share & { readonly item: Item }) {
   const platform = usePlatform();
   const result = usePlatformQuery(platform.music.playback.get, { item });
@@ -44,9 +44,9 @@ export function GuestItem({ item, ...share }: Share & { readonly item: Item }) {
     <GuestRead pages={guestPages} state={result}>
       {(detail) =>
         detail.kind === "album" ? (
-          <GuestAlbum detail={detail} {...share} />
+          <GuestAlbumSongs detail={detail} {...share} />
         ) : (
-          <GuestPlayer key={detail.id} detail={detail} tracks={[detail]} {...share} />
+          <GuestAlbum key={detail.track.id} detail={detail} tracks={[detail.track]} {...share} />
         )
       }
     </GuestRead>
@@ -66,23 +66,19 @@ const wholeList = <Row,>(paged: Paged<Row>): QueryState<ReadonlyArray<Row>> => {
     : { status: "loading" };
 };
 
-function GuestAlbum({
-  detail,
-  ...share
-}: Share & { readonly detail: Extract<Detail, { readonly kind: "album" }> }) {
+/** An album link: every song on it the guest may play, read in full before the page shows. */
+function GuestAlbumSongs({ detail, ...share }: Share & { readonly detail: AlbumFacts }) {
   const platform = usePlatform();
 
   const songs = useAllPages(platform.music.playback.tracks, (paginationOpts) => ({
-    albumId: detail.id,
+    albumId: detail.album.id,
     paginationOpts,
   }));
 
-  const list = wholeList(songs);
-
   return (
-    <GuestRead pages={guestPages} state={list}>
+    <GuestRead pages={guestPages} state={wholeList(songs)}>
       {(tracks) => (
-        <GuestPlayer
+        <GuestAlbum
           key={tracks.map((track) => track.id).join(":")}
           detail={detail}
           tracks={tracks}
@@ -93,136 +89,186 @@ function GuestAlbum({
   );
 }
 
-function GuestPlayer({
+function GuestAlbum({
   detail,
   tracks,
   sharedBy,
   expiresAt,
-}: Share & { readonly detail: Detail; readonly tracks: ReadonlyArray<GuestTrack> }) {
-  const leave = useSignOut();
-  const { controller, state } = useGuestPlayer(tracks, MEDIA_BASE_URL);
-  const index = tracks.findIndex((track) => track.id === state.current);
-  const track = tracks[index];
-  const playing = state.engineStatus === "playing" || state.engineStatus === "buffering";
-  const artwork = detail.artUrl === null ? null : `${MEDIA_BASE_URL}${detail.artUrl}`;
+}: Share & { readonly detail: AlbumFacts; readonly tracks: ReadonlyArray<GuestTrack> }) {
+  const { controller, state, queue } = useGuestPlayer(tracks, MEDIA_BASE_URL);
+  const { current, engineStatus } = state;
+
+  const play = useCallback<ListPlayer["play"]>(
+    async (source, options) => startPlay(() => controller, source, options),
+    [controller],
+  );
+
+  const playing = useMemo(
+    () => ({ trackId: current, status: engineStatus }),
+    [current, engineStatus],
+  );
+
+  const at = queue.entries.findIndex((entry) => entry.itemId === current);
 
   return (
-    <main className="min-h-dvh bg-bg px-5 py-8 font-sans text-text md:px-12 md:py-12">
-      <div className="mx-auto flex max-w-content flex-col gap-8">
-        <div className="flex items-start justify-between gap-4">
-          <p className="text-sm/sm text-text-muted">
-            Shared by {sharedBy}
-            <br />
-            Ends {new Date(expiresAt).toLocaleString()}
-          </p>
-          <Button
-            variant="ghost"
-            onClick={() => {
-              void leave().catch(() => undefined);
+    <ListPlayerProvider play={play} playing={playing}>
+      <div className="flex h-dvh flex-col bg-bg font-sans text-text">
+        <main className="min-h-0 grow overflow-y-auto pb-12">
+          <ShareBar
+            sharedBy={sharedBy}
+            expiresAt={expiresAt}
+            className="hidden justify-end gap-4 px-12 pt-6 lg:flex"
+          />
+          <AlbumView
+            detail={detail}
+            tracks={tracks}
+            artistLinks={false}
+            controls={{
+              phoneBar: <ShareBar sharedBy={sharedBy} expiresAt={expiresAt} className="grow" />,
             }}
-          >
-            Leave
-          </Button>
-        </div>
-        <section className="flex flex-col gap-6 md:flex-row md:items-end">
-          {artwork === null ? null : (
-            <img
-              src={artwork}
-              alt=""
-              className="aspect-square w-full rounded-lg object-cover md:w-64"
-            />
-          )}
-          <div className="flex flex-col gap-3">
-            <p className="text-sm/sm text-text-muted">
-              {detail.kind === "album" ? "Album" : "Song"}
-            </p>
-            <h1 className="text-xl/xl font-heavy tracking-tight md:text-2xl/2xl">{detail.title}</h1>
-            <p className="text-md/base text-text-muted">
-              {creditedNames(detail)}
-              {detail.kind === "album" && detail.year !== null ? ` · ${detail.year}` : ""}
-            </p>
-          </div>
-        </section>
-        <section aria-label="Player" className="flex flex-col gap-4 rounded-lg bg-surface p-5">
-          <p aria-live="polite" className="text-md/base font-semibold">
-            {track?.title}
-          </p>
-          <div className="flex items-center justify-center gap-5">
-            <Button
-              variant="icon"
-              size="icon-lg"
-              aria-label="Previous"
-              disabled={track === undefined}
-              onClick={() => {
-                void controller.previous();
-              }}
-            >
-              <SkipBackIcon />
-            </Button>
-            <Button
-              variant="primary"
-              size="icon-lg"
-              aria-label={playing ? "Pause" : "Play"}
-              disabled={track === undefined}
-              onClick={() => {
-                void controller.togglePlay();
-              }}
-            >
-              {playing ? <PauseIcon /> : <PlayIcon />}
-            </Button>
-            <Button
-              variant="icon"
-              size="icon-lg"
-              aria-label="Next"
-              disabled={index < 0 || index >= tracks.length - 1}
-              onClick={() => {
-                void controller.next();
-              }}
-            >
-              <SkipForwardIcon />
-            </Button>
-          </div>
-          <GuestProgress controller={controller} track={track} />
-          {state.error === null ? null : <output className="block">{state.error}</output>}
-        </section>
-        <section aria-label="Queue" className="flex flex-col gap-3">
-          <h2 className="text-lg/lg font-bold">Songs</h2>
-          <ol className="flex flex-col">
-            {tracks.map((song, at) => (
-              <li key={song.id}>
-                <button
-                  type="button"
-                  aria-label={`Play ${song.title}`}
-                  aria-current={song.id === state.current ? "true" : undefined}
-                  className="flex min-h-row w-full cursor-pointer items-center gap-4 rounded-md px-3 py-3 text-left hover:bg-surface"
-                  onClick={() => {
-                    void controller.jump(song.id);
-                  }}
-                >
-                  <span className="w-5 text-sm/sm text-text-muted">{at + 1}</span>
-                  <span className="flex-1 font-medium">{song.title}</span>
-                  <span className="font-mono text-xs/xs text-text-muted">
-                    {formatDuration(song.durationMs)}
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ol>
-        </section>
+          />
+        </main>
+        <GuestPlayerBar
+          controller={controller}
+          track={queue.entries[at]?.track}
+          playing={engineStatus === "playing" || engineStatus === "buffering"}
+          last={at === queue.entries.length - 1}
+          error={state.error}
+        />
       </div>
-    </main>
+    </ListPlayerProvider>
   );
 }
 
-function GuestProgress({
+/** Who shared the link and when it stops working, beside the button that leaves it. */
+function ShareBar({ sharedBy, expiresAt, className }: Share & { readonly className: string }) {
+  const leave = useSignOut();
+
+  const ends = new Date(expiresAt).toLocaleString(undefined, {
+    dateStyle: "medium",
+    timeStyle: "short",
+  });
+
+  return (
+    <div className={cn("flex items-center justify-between gap-4", className)}>
+      <p className="min-w-0 text-sm/xs text-text-muted">
+        Shared by {sharedBy} · Ends {ends}
+      </p>
+      <Button
+        variant="secondary"
+        size="sm"
+        className={cn("max-lg:h-11 max-lg:px-4", glassClassName, "lg:border-0 lg:bg-surface")}
+        onClick={() => {
+          void leave().catch(() => undefined);
+        }}
+      >
+        Leave
+      </Button>
+    </div>
+  );
+}
+
+const roundIcon =
+  "flex shrink-0 items-center justify-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-(--opacity-disabled)";
+
+/**
+ * The share's player, drawn as the household's player bar: the song on the left, Previous, Play
+ * or Pause, Next, and the seek bar in the middle, and its quality on the right. On a phone the seek
+ * bar takes its own line under the song.
+ */
+function GuestPlayerBar({
   controller,
   track,
+  playing,
+  last,
+  error,
 }: {
   readonly controller: PlaybackController;
   readonly track: GuestTrack | undefined;
+  readonly playing: boolean;
+  /** Whether the song is the last one the queue plays, with nothing to skip to. */
+  readonly last: boolean;
+  readonly error: string | null;
 }) {
-  const itemId = track?.id ?? null;
-  const duration = track?.durationMs ?? 0;
+  if (track === undefined) return null;
+
+  return (
+    <section
+      aria-label="Player"
+      className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 border-t border-border bg-bg px-4 pt-3 pb-safe-bottom lg:h-20 lg:flex-nowrap lg:gap-6 lg:px-6 lg:pb-0 dark:border-transparent dark:bg-dark-canvas"
+    >
+      <div className="flex min-w-0 grow basis-0 items-center gap-3 lg:w-80 lg:shrink-0 lg:grow-0 lg:basis-auto">
+        <Artwork url={track.artUrl} seed={track.albumId} className="size-12 rounded-sm" />
+        <div className="flex min-w-0 grow flex-col gap-0.5">
+          <span aria-live="polite" className="truncate text-base/sm font-semibold text-text">
+            {track.title}
+          </span>
+          {error === null ? (
+            <span className="truncate text-sm/xs text-text-muted">
+              <ArtistCredits item={track} links={false} />
+            </span>
+          ) : (
+            <output className="truncate text-sm/xs text-danger">{error}</output>
+          )}
+        </div>
+      </div>
+      <div className="contents lg:flex lg:min-w-0 lg:grow lg:flex-col lg:items-center lg:gap-1.5">
+        <div className="flex items-center gap-5">
+          <button
+            type="button"
+            aria-label="Previous"
+            onClick={() => void controller.previous()}
+            className={cn(roundIcon, "text-text hover:opacity-80")}
+          >
+            <SkipBackIcon className="size-5" fill="currentColor" />
+          </button>
+          <button
+            type="button"
+            aria-label={playing ? "Pause" : "Play"}
+            onClick={() => void controller.togglePlay()}
+            className={cn(roundIcon, "size-10 bg-text text-text-inverse hover:scale-105")}
+          >
+            {playing ? (
+              <PauseIcon className="size-4" fill="currentColor" strokeWidth={0} />
+            ) : (
+              <PlayIcon className="size-4 translate-x-px" fill="currentColor" strokeWidth={0} />
+            )}
+          </button>
+          <button
+            type="button"
+            aria-label="Next"
+            disabled={last}
+            onClick={() => void controller.next()}
+            className={cn(roundIcon, "text-text hover:opacity-80")}
+          >
+            <SkipForwardIcon className="size-5" fill="currentColor" />
+          </button>
+        </div>
+        <GuestProgress
+          controller={controller}
+          track={track}
+          className="order-last basis-full lg:order-none lg:max-w-130 lg:basis-auto"
+        />
+      </div>
+      <div className="hidden w-80 shrink-0 items-center justify-end lg:flex">
+        <Badge tone="accent">{formatQuality(track)}</Badge>
+      </div>
+    </section>
+  );
+}
+
+/** The seek bar between the elapsed and total times; dragging previews and seeks on release. */
+function GuestProgress({
+  controller,
+  track,
+  className,
+}: {
+  readonly controller: PlaybackController;
+  readonly track: GuestTrack;
+  readonly className: string;
+}) {
+  const itemId = track.id;
+  const duration = track.durationMs;
   const position = useGuestPosition(controller, itemId);
 
   const [dragging, setDragging] = useState<{
@@ -231,9 +277,11 @@ function GuestProgress({
   } | null>(null);
 
   const shown = Math.min(dragging?.itemId === itemId ? dragging.position : position, duration);
+  const time = "w-9 shrink-0 font-mono text-xs/xs text-text-muted";
 
   return (
-    <>
+    <div className={cn("flex w-full items-center gap-2.5", className)}>
+      <span className={cn(time, "text-right")}>{formatDuration(shown)}</span>
       <Slider
         aria-label="Seek"
         min={0}
@@ -241,21 +289,14 @@ function GuestProgress({
         step={1000}
         value={shown}
         disabled={duration === 0}
-        onValueChange={(value) => {
-          if (itemId !== null) setDragging({ itemId, position: value });
-        }}
+        onValueChange={(value) => setDragging({ itemId, position: value })}
         onValueCommitted={(value) => {
           setDragging(null);
 
-          if (itemId !== null && controller.getSnapshot().current === itemId) {
-            controller.seek(value);
-          }
+          if (controller.getSnapshot().current === itemId) controller.seek(value);
         }}
       />
-      <div className="flex justify-between font-mono text-xs/xs text-text-muted">
-        <span>{formatDuration(shown)}</span>
-        <span>{formatDuration(duration)}</span>
-      </div>
-    </>
+      <span className={time}>{formatDuration(duration)}</span>
+    </div>
   );
 }
