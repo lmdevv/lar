@@ -292,7 +292,8 @@ arguments `lar commands` describes and answers what `lar call` prints. It runs a
 `lar auth login`, or as `LAR_CORE_API_KEY`, which signs in once for as long as it runs, and lists
 only the tools that session's scopes reach. Give an agent its own API key with only the scopes it
 needs. Edits and deletes are marked destructive, so the agent's client asks before them by its own
-rules.
+rules. The account page's Agents screen (`/agents`) gives the lines below for your server and
+agent, and makes the key that `/mcp` needs.
 
 Claude Code:
 
@@ -349,8 +350,8 @@ those tools unless the server's tools are approved up front, with
 `-c mcp_servers.lar.default_tools_approval_mode="approve"` or that line under `[mcp_servers.lar]`
 in `~/.codex/config.toml`; the key's scopes still bound what they can do.
 
-Executor: add a remote MCP server with the same URL. `/mcp` answers a request without a key with a
-`Bearer` challenge, so Executor asks for the key and sends it as `Authorization: Bearer`. Only an
+Executor: adding a remote MCP server by its URL refuses one that needs a key, and `/mcp` needs one.
+What connects is an Executor app that sends `Authorization: Bearer <key>` to the same URL. Only an
 Executor that runs where it reaches the household's address can use it, a local or self-hosted
 one: Executor Cloud cannot.
 

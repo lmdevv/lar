@@ -7,7 +7,9 @@ import { Skeleton } from "@lar-media/ui/components/skeleton";
 import { TextField } from "@lar-media/ui/components/text-field";
 import { useAllPages, usePages } from "@lar-media/ui/lib/pages";
 import type { Paged } from "@lar-media/ui/lib/pages";
-import { PlusIcon, QrCodeIcon } from "lucide-react";
+import { buttonVariants } from "@lar-media/ui/lib/button-variants";
+import { Link } from "@tanstack/react-router";
+import { BotIcon, PlusIcon, QrCodeIcon } from "lucide-react";
 import { useState } from "react";
 import type { FormEvent } from "react";
 import { toast } from "sonner";
@@ -323,13 +325,40 @@ const EXPIRY_CHOICES: ReadonlyArray<Choice<"30" | "90" | "365" | "never">> = [
   { value: "never", label: "Never" },
 ];
 
-type Expiry = (typeof EXPIRY_CHOICES)[number]["value"];
+/** How long a new key works: a number of days, or `never`. */
+export type Expiry = (typeof EXPIRY_CHOICES)[number]["value"];
 
 /** What a new key holds until the person changes it: browse and play. */
 const DEFAULT_KEY_SCOPES: ReadonlyArray<KeyScope> = ["movies:read", "movies:play"];
 
-const isKeyScope = (scope: string): scope is KeyScope =>
+/** Whether a session's scope is one a key can hold. */
+export const isKeyScope = (scope: string): scope is KeyScope =>
   SCOPE_ORDER.some((known) => known === scope);
+
+/**
+ * What Create key sends for its fields: the trimmed name, the chosen scopes among those this session
+ * may grant, and the expiry in days unless it never expires. Null while the name is blank or no
+ * grantable scope is chosen.
+ */
+export const keyRequest = ({
+  name,
+  scopes,
+  expiry,
+  grantable,
+}: {
+  readonly name: string;
+  readonly scopes: ReadonlyArray<KeyScope>;
+  readonly expiry: Expiry;
+  readonly grantable: ReadonlyArray<KeyScope>;
+}): NewKey | null => {
+  const chosen = scopes.filter((scope) => grantable.includes(scope));
+
+  if (name.trim() === "" || chosen.length === 0) return null;
+
+  const base = { name: name.trim(), scopes: chosen };
+
+  return expiry === "never" ? base : { ...base, expiresInDays: Number(expiry) };
+};
 
 /** API keys: the person's keys without their secrets, Create key, and revoke. */
 export function ApiKeysScreen() {
@@ -423,12 +452,18 @@ export function ApiKeysView({
       <PageHeader
         title="API keys"
         actions={
-          creating ? null : (
-            <Button size="sm" onClick={() => onCreating(true)}>
-              <PlusIcon strokeWidth={2} aria-hidden />
-              Create key
-            </Button>
-          )
+          <>
+            <Link to="/agents" className={buttonVariants({ variant: "ghost", size: "sm" })}>
+              <BotIcon strokeWidth={2} aria-hidden />
+              Connect an agent
+            </Link>
+            {creating ? null : (
+              <Button size="sm" onClick={() => onCreating(true)}>
+                <PlusIcon strokeWidth={2} aria-hidden />
+                Create key
+              </Button>
+            )}
+          </>
         }
       />
       {created === null ? null : (
@@ -506,32 +541,36 @@ export function ApiKeysView({
   );
 }
 
-function CreateKeyForm({
+/**
+ * Create key: a name, the scopes among those this session may grant, and how long it works. The
+ * API keys page opens it with Cancel; Connect an agent keeps it open under the agent's name.
+ */
+export function CreateKeyForm({
   grantable,
   pending,
+  defaultName = "",
   onCancel,
   onCreate,
 }: {
   readonly grantable: ReadonlyArray<KeyScope>;
   readonly pending: boolean;
-  readonly onCancel: () => void;
+  /** The name the form starts with. */
+  readonly defaultName?: string;
+  /** Closes the form; without it the form has no Cancel. */
+  readonly onCancel?: () => void;
   readonly onCreate: (key: NewKey) => void;
 }) {
-  const [name, setName] = useState("");
+  const [name, setName] = useState(defaultName);
   const [scopes, setScopes] = useState<ReadonlyArray<KeyScope>>(DEFAULT_KEY_SCOPES);
   const [expiry, setExpiry] = useState<Expiry>("90");
   const offered = SCOPE_ORDER.filter(isKeyScope).filter((scope) => grantable.includes(scope));
-  const chosen = scopes.filter((scope) => offered.includes(scope));
-  const ready = name.trim() !== "" && chosen.length > 0 && !pending;
+  const request = keyRequest({ name, scopes, expiry, grantable: offered });
+  const ready = request !== null && !pending;
 
   const submit = (event: FormEvent<HTMLFormElement>): void => {
     event.preventDefault();
 
-    if (!ready) return;
-
-    const base = { name: name.trim(), scopes: chosen };
-
-    onCreate(expiry === "never" ? base : { ...base, expiresInDays: Number(expiry) });
+    if (ready) onCreate(request);
   };
 
   return (
@@ -571,9 +610,11 @@ function CreateKeyForm({
           onChange={setExpiry}
         />
         <div className="flex gap-2">
-          <Button type="button" variant="ghost" size="sm" onClick={onCancel}>
-            Cancel
-          </Button>
+          {onCancel === undefined ? null : (
+            <Button type="button" variant="ghost" size="sm" onClick={onCancel}>
+              Cancel
+            </Button>
+          )}
           <Button type="submit" size="sm" disabled={!ready}>
             Create key
           </Button>

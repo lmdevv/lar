@@ -167,6 +167,7 @@ const YOU: ReadonlyArray<NavEntry> = [
   { to: "/settings", label: "Settings" },
   { to: "/devices", label: "Devices" },
   { to: "/api-keys", label: "API keys" },
+  { to: "/agents", label: "Agents" },
   { to: "/device", label: "Approve a device" },
 ];
 
