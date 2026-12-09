@@ -35,10 +35,21 @@
 	grace_period 3s
 }
 
+# How long Caddy reuses an idle connection to the media service: less than the service keeps one
+# open (IDLE_CONNECTION_TIMEOUT in apps/media/src/http/http-server.ts, which scripts/check-deploy.sh
+# holds above this). Caddy answers a request with a body, such as a sign-in or an /mcp call, with
+# 502 when it sends it on a connection the service is closing.
+(media-service-transport) {
+	transport http {
+		keepalive 60s
+	}
+}
+
 # The media service limits unauthenticated routes per client, trusting X-Forwarded-For only from a
 # loopback peer and only its last entry, so set it to the client this server resolved.
 (media-service) {
 	reverse_proxy {$LAR_SERVICE:127.0.0.1:4300} {
+		import media-service-transport
 		header_up X-Forwarded-For {client_ip}
 		flush_interval -1
 	}
@@ -48,6 +59,7 @@
 # answers as the guest door (apps/media/src/http/doors.ts).
 (guest-media-service) {
 	reverse_proxy {$LAR_SERVICE:127.0.0.1:4300} {
+		import media-service-transport
 		header_up Host {$LAR_GUEST_HOST}
 		header_up X-Forwarded-For {client_ip}
 		flush_interval -1
@@ -146,6 +158,7 @@
 	@guest-mcp expression `({http.request.uri} == "/mcp" || {http.request.uri}.startsWith("/mcp?")) && method("POST", "DELETE")`
 	handle @guest-mcp {
 		reverse_proxy {$LAR_SERVICE:127.0.0.1:4300} {
+			import media-service-transport
 			header_up Host {$LAR_GUEST_HOST}
 			header_up X-Forwarded-For {client_ip}
 			flush_interval -1

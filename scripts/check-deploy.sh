@@ -64,6 +64,32 @@ for name in "${image_settings[@]}"; do
   grep -qE "^ +${name} = " nix/module.nix || fail "$name (the image's Caddy) is not set by nix/module.nix"
   grep -qF "{\$${name}}" deploy/image/rootfs/etc/caddy/Caddyfile || fail "$name is not read by the Caddyfile"
 done
+
+# Caddy reuses an idle connection to the media service for less time than the service keeps one,
+# or it can send a request on a connection the service is closing. Every proxy to the service
+# imports the one transport that says how long.
+caddyfile=deploy/image/rootfs/etc/caddy/Caddyfile
+service_idle="$(sed -n 's/^const IDLE_CONNECTION_TIMEOUT = Duration\.seconds(\([0-9]*\));$/\1/p' apps/media/src/http/http-server.ts)"
+caddy_idle="$(sed -n '/^(media-service-transport) {$/,/^}$/s/^[[:space:]]*keepalive \([0-9]*\)s$/\1/p' "$caddyfile")"
+if [[ -z "$service_idle" || -z "$caddy_idle" ]]; then
+  fail "found no IDLE_CONNECTION_TIMEOUT in seconds in http-server.ts or no keepalive in seconds in the Caddyfile's (media-service-transport)"
+elif ((caddy_idle >= service_idle)); then
+  fail "Caddy reuses an idle media service connection for ${caddy_idle}s, not less than the service keeps it open (${service_idle}s)"
+fi
+read -r service_proxies with_transport < <(
+  awk '
+    /reverse_proxy \{\$LAR_SERVICE[:}]/ { proxies++; depth = 0; inside = 1 }
+    inside {
+      if ($0 ~ /^[[:space:]]*import media-service-transport$/) imports++
+      depth += gsub(/\{/, "{") - gsub(/\}/, "}")
+      if (depth <= 0) inside = 0
+    }
+    END { print proxies + 0, imports + 0 }
+  ' "$caddyfile"
+)
+((service_proxies > 0 && service_proxies == with_transport)) ||
+  fail "$((service_proxies - with_transport)) of the Caddyfile's $service_proxies proxies to the media service do not import media-service-transport"
+
 user_facing=(LIBRARY_ROOTS "${entrypoint_forwarded[@]}" "${image_settings[@]}")
 for name in "${user_facing[@]}"; do
   grep -qE "^      ${name}: \\$\\{${name}:-\\}$" deploy/compose/compose.yaml ||
