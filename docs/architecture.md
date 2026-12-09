@@ -31,6 +31,8 @@ apps/
   mobile/
     movies/           movies iOS app over @lar-media/mobile-core
     music/            music iOS app over @lar-media/mobile-core
+  desktop/            Lar Movies and Lar Music for macOS, Windows, and Linux: Electron windows
+                      that load the web clients from the server
   media/              @lar-media/server: Effect HttpApi, worker pools, ffmpeg children
   cli/                the `lar` binary and the agent skill, one reference file per domain
 packages/
@@ -168,6 +170,7 @@ supersedes ADR 0023; both superseded records stay in [`docs/decisions/`](decisio
 | [0027](decisions/0027-run-one-convex-backend-the-cores-in-the-image.md)             | Run one Convex backend, the core's, in the image                               | D03, D30, D32, D49, D50, D52, D54, D58, D62 |
 | [0028](decisions/0028-one-convex-project-and-one-dev-backend.md)                    | One Convex project, and one backend in each dev stack                          | D04, D14, D22, D49                          |
 | [0029](decisions/0029-the-nixos-module-uses-media-names-beside-the-old-installs.md) | The NixOS module uses media names, so it runs beside the old installs          | D03, D58, D69                               |
+| [0030](decisions/0030-desktop-apps-load-the-server.md)                              | The desktop apps load the web clients from the owner's server                  | none                                        |
 
 D65, D67, D68, D70, D71, D72, D75, D76, and D77 decide how agents work on the repo and the owner's
 host, not how Lar works, so no ADR cites them. They are in the decisions register.
