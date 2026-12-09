@@ -1,8 +1,10 @@
 /**
- * Device sign-in codes as the app shows and takes them: Sign in with a code shows this app's code
- * for another device to approve, and Approve a device takes another device's code.
+ * Device sign-in codes as every Lar iOS app shows and takes them: Sign in with a code shows this
+ * app's code for another device to approve, and Approve a device takes another device's code.
  */
-import { USER_CODE_LENGTH } from "@lar-media/mobile-core/scanned-code";
+import { useEffect, useState } from "react";
+
+import { USER_CODE_LENGTH } from "./scanned-code";
 
 /**
  * The code's characters in groups, one box each. Codes such as `BCDF-GHJK` split at their dashes;
@@ -39,7 +41,7 @@ export const expiresInLine = (expiresAt: number, now: number): string => {
 export const approvalLink = (mediaUrl: string, userCode: string): string =>
   `${mediaUrl}/device?code=${encodeURIComponent(userCode)}`;
 
-/** The approval page as people read it, such as `music.home/device`: no scheme, no query. */
+/** The approval page as people read it, such as `cinema.home/device`: no scheme, no query. */
 export const approvalAddress = (link: string): string =>
   link.replace(/^https?:\/\//u, "").replace(/[?#].*$/u, "");
 
@@ -56,3 +58,18 @@ export const codeLetters = (typed: string): string =>
 /** The letters typed so far as the field shows them, with the dash after the fourth: `HD5R-5G`. */
 export const shownCode = (letters: string): string =>
   letters.length > 4 ? `${letters.slice(0, 4)}-${letters.slice(4)}` : letters;
+
+/** The time now, read again every second while `active`, for a countdown on screen. */
+export const useSecondClock = (active: boolean): number => {
+  const [now, setNow] = useState(Date.now);
+
+  useEffect(() => {
+    if (!active) return undefined;
+
+    const timer = setInterval(() => setNow(Date.now()), SECOND_MS);
+
+    return () => clearInterval(timer);
+  }, [active]);
+
+  return now;
+};

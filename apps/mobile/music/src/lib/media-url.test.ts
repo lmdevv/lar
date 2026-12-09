@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 
 import { artSource, resolveMediaUrl } from "./media-url";
-import { displayHost, sameServer } from "./server";
 
 const origin = "http://100.94.55.81:8090";
 
@@ -71,18 +70,5 @@ describe("artSource", () => {
       cacheKey: "file:///vault/art/a1.jpg",
     });
     expect(artSource(origin, null, 144)).toBeNull();
-  });
-});
-
-describe("the server's address", () => {
-  it("reads without its scheme", () => {
-    expect(displayHost("https://cinema.home")).toBe("cinema.home");
-  });
-
-  it("matches a link's server with or without a scheme", () => {
-    expect(sameServer("cinema.home", "https://cinema.home")).toBe(true);
-    expect(sameServer("100.94.55.81:8090", origin)).toBe(true);
-    expect(sameServer("https://100.94.55.81:8090", origin)).toBe(false);
-    expect(sameServer("other.home", "https://cinema.home")).toBe(false);
   });
 });

@@ -1,3 +1,4 @@
+import { displayHost } from "@lar-media/mobile-core/server";
 import { router } from "expo-router";
 import { WifiOff } from "lucide-react-native";
 import { useEffect } from "react";
@@ -22,7 +23,6 @@ import { Text } from "@/components/ui/text";
 import { useHasDownloads } from "@/downloads";
 import { offlineNotice } from "@/lib/offline-notice";
 import type { OfflineNotice as Notice } from "@/lib/offline-notice";
-import { displayHost } from "@/lib/server";
 import { useThemeColor } from "@/lib/theme-color";
 import { useNowPlaying } from "@/player";
 import { useConnection } from "@/session/connection";

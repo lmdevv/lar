@@ -1,4 +1,4 @@
-import { displayHost } from "./server";
+import { displayHost } from "@lar-media/mobile-core/server";
 
 /**
  * The account client's one-time link that signs someone up with an invite code, which a new
