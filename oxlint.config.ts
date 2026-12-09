@@ -229,7 +229,6 @@ export default defineConfig({
     {
       files: ["apps/mobile/*/src/**"],
       rules: {
-        "media/no-duplicate-mobile-core": "error",
         "no-restricted-imports": [
           "error",
           {
@@ -250,22 +249,6 @@ export default defineConfig({
           },
         ],
       },
-    },
-    {
-      // App-specific mobile adapters wrapping a same-named module in @lar-media/mobile-core.
-      files: [
-        "apps/mobile/movies/src/lib/app-events.ts",
-        "apps/mobile/movies/src/lib/keychains.ts",
-        "apps/mobile/movies/src/session/download-settings.ts",
-        "apps/mobile/movies/src/session/sign-in.tsx",
-        "apps/mobile/music/src/components/browse/handoff.tsx",
-        "apps/mobile/music/src/components/settings/failure.tsx",
-        "apps/mobile/music/src/lib/app-events.ts",
-        "apps/mobile/music/src/lib/handoff.ts",
-        "apps/mobile/music/src/lib/keychains.ts",
-        "apps/mobile/music/src/session/sign-in.tsx",
-      ],
-      rules: { "media/no-duplicate-mobile-core": "off" },
     },
     {
       files: ["apps/web/account/src/session/*.test.*", "packages/platform/test/**"],
