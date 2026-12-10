@@ -1,5 +1,8 @@
+import { createMediaServer } from "@lar-media/sdk/promise";
+import type { PlatformSdk } from "@lar-media/sdk/promise";
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
+import { Schema } from "effect";
 
 import { mediaEnv, startMediaServer } from "./media-server";
 import type { MediaServer } from "./media-server";
@@ -18,6 +21,8 @@ test.describe.configure({ mode: "serial" });
 const SETUP_TIMEOUT_MS = 180_000;
 
 const BACKUP_TIMEOUT_MS = 120_000;
+
+const run = Date.now().toString(36);
 
 let media: MediaServer | undefined;
 
@@ -125,5 +130,92 @@ test("an admin backs up now, sees it listed, and asks before restoring", async (
     await expect(row.getByRole("button", { name: /^Restore / })).toBeVisible();
   } finally {
     await platform.dispose();
+  }
+});
+
+const decodeLine = Schema.decodeUnknownSync(
+  Schema.Struct({
+    app: Schema.String,
+    kind: Schema.String,
+    route: Schema.String,
+    errorMessage: Schema.String,
+  }),
+);
+
+/** The apps' error reports in the retained log, as an admin reads them. */
+const keptErrors = async (platform: PlatformSdk) => {
+  if (media === undefined) throw new Error("The media server did not start");
+
+  const server = createMediaServer({ url: media.url, accessToken: platform.session.accessToken });
+  const { records } = await server.run("diagnostics.logs", { grep: "Client.error" });
+
+  return records.map(({ annotations }) => decodeLine(annotations));
+};
+
+/** Throws `message` from a timer on `page`, where nothing catches it. */
+const throwOn = (page: Page, message: string) =>
+  page.evaluate((text) => {
+    setTimeout(() => {
+      throw new Error(text);
+    });
+  }, message);
+
+test("an error the account app's page threw reaches the server's log, named account, with no link secret", async ({
+  browser,
+  page,
+}) => {
+  if (stack === null) return;
+
+  const secret = `InviteSecret${run}`;
+  const deviceCode = "WDJBMJHT";
+  const signedOut = await browser.newContext();
+  const stranger = await signedOut.newPage();
+  const strangerReports: Array<string> = [];
+  const platform = openPlatform(stack);
+
+  stranger.on("request", (request) => {
+    if (request.url().includes("/api/client-errors")) strangerReports.push(request.url());
+  });
+
+  try {
+    await platform.session.signInWithPassword(signedIn());
+
+    await stranger.goto("/");
+    await expect(stranger.getByRole("button", { name: "Sign in", exact: true })).toBeVisible();
+    await throwOn(stranger, `account-signed-out-${run}`);
+
+    const mine = async () =>
+      (await keptErrors(platform))
+        .filter(({ errorMessage }) => errorMessage.endsWith(run))
+        .map(({ app, kind, route, errorMessage }) => `${app} ${kind} ${route} ${errorMessage}`);
+
+    await signInHome(page, signedIn());
+    await page.goto(`/invite#${secret}`);
+    await expect(page).toHaveURL(/\/invite$/u);
+    await throwOn(page, `account-invite-${run}`);
+    // Loading the next page drops a report the page has not sent yet, so this one lands first.
+    await expect.poll(mine).toContain(`account uncaught /invite account-invite-${run}`);
+    await page.goto(`/device?code=${deviceCode}`);
+    await expect(page.getByRole("heading", { name: "Approve a device" })).toBeVisible();
+    await throwOn(page, `account-device-${run}`);
+
+    await expect
+      .poll(mine)
+      .toEqual(
+        expect.arrayContaining([
+          `account uncaught /invite account-invite-${run}`,
+          `account uncaught /device account-device-${run}`,
+        ]),
+      );
+
+    const lines = JSON.stringify(await keptErrors(platform));
+
+    expect(await mine()).toHaveLength(2);
+    expect(lines).not.toContain(secret);
+    expect(lines).not.toContain(deviceCode.slice(0, 4));
+    expect(strangerReports).toStrictEqual([]);
+  } finally {
+    await platform.dispose();
+    await signedOut.close();
   }
 });

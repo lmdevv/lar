@@ -1,6 +1,7 @@
 import type { FollowerPlayer } from "@lar-media/contracts/follower";
 import type { FollowerPlayerEvent } from "@lar-media/contracts/follower-policy";
 import type { MusicStreamProfile } from "@lar-media/contracts/music-playback";
+import { measureClockOffset } from "@lar-media/sdk/promise";
 import { Effect, Exit, Fiber, Result } from "effect";
 
 import type {
@@ -30,6 +31,15 @@ import type { MseSupport, StreamQuality } from "./stream-quality";
 
 /** Save where playback stands this often while it plays, for the next page load. */
 const RESUME_SAVE_MS = 15_000;
+
+/** Keep the playing start again once this much more of it was heard, so a closed page loses less. */
+const KEEP_EVERY_MS = 5_000;
+
+/** Ended starts this device keeps for the listening log at most until they are sent, the newest. */
+const UNSENT_KEPT = 1000;
+
+/** Ended starts one `music.play.end` takes at most, as the core accepts. */
+const LISTENS_PER_CALL = 50;
 
 /** Ask for the following song's ticket this far before the playing one ends. */
 const PRELOAD_LEAD_MS = 20_000;
@@ -239,6 +249,59 @@ export interface MusicCommands {
    * on the rest.
    */
   readonly report: (trackId: string, playbackId: string, startedAt: number) => Promise<void>;
+  /**
+   * `music.play.end`: records how starts ended in the listening log, each once however often it is
+   * sent. `clockOffsetMs` is how far the server's clock runs ahead of this device's, which the
+   * server moves their times by.
+   */
+  readonly end: (listens: ReadonlyArray<EndedListen>, clockOffsetMs: number) => Promise<void>;
+  /** `core.server.time`: the server's clock, in milliseconds since the Unix epoch. */
+  readonly serverTime: () => Promise<number>;
+}
+
+/**
+ * How one start of a song ended: `finished` played to its end, `skipped` gave way to another song
+ * before its end, and `stopped` ended there with nothing after it, as playback moving to another
+ * device, or the page or app closing.
+ */
+export type ListenEnd = "finished" | "skipped" | "stopped";
+
+/** One start of a song as the listening log records it (`music.play.end`), by this device's clock. */
+export interface EndedListen {
+  readonly trackId: string;
+  /** The `music.play.start` playback it first played from; null for a copy on this device. */
+  readonly playbackId: string | null;
+  /** When it first played, in milliseconds since the Unix epoch. */
+  readonly startedAt: number;
+  /** When it ended; for a start a player had open when it closed, when it was last kept. */
+  readonly endedAt: number;
+  /** Song time heard, in whole milliseconds, as the player counts it toward a play. */
+  readonly heardMs: number;
+  readonly end: ListenEnd;
+  /** Added to the queue by autoplay, not by the listener. */
+  readonly autoplay: boolean;
+  /** Played while following a group session. */
+  readonly session: boolean;
+  /** The device's offset from UTC when it first played, in minutes east. */
+  readonly utcOffsetMinutes: number;
+}
+
+/**
+ * Where this device keeps the starts it has not sent to the listening log yet, so a page or app
+ * that closes mid-song loses at most a few seconds of it, and sends the rest at the next launch.
+ */
+export interface ListenStore {
+  /**
+   * Takes what players of this person here left when they closed: the ended starts they had not
+   * sent, and the start each had open, as it stood when last kept. Each goes to one player, and
+   * stays kept until that player keeps its own. An unreadable store answers none. Never rejects.
+   */
+  readonly takeLeft: () => Promise<ReadonlyArray<EndedListen>>;
+  /**
+   * Keeps this player's ended starts not sent yet and its open start as if it stopped now,
+   * replacing what this player kept before.
+   */
+  readonly keep: (listens: ReadonlyArray<EndedListen>) => void;
 }
 
 /** Where playback stood when the page last saved it. */
@@ -279,11 +342,22 @@ export interface ControllerEnvironment {
     readonly load: () => ResumePoint | null;
     readonly save: (point: ResumePoint | null) => void;
   };
+  /** Where this device keeps the starts it has not sent to the listening log yet. */
+  readonly listens: ListenStore;
+  /** The device's offset from UTC at `at`, in minutes east (`-new Date(at).getTimezoneOffset()`). */
+  readonly utcOffsetMinutes: (at: number) => number;
 }
 
+/** How a start began playing, which its row in the listening log keeps. */
+type Began = Pick<
+  EndedListen,
+  "playbackId" | "startedAt" | "autoplay" | "session" | "utcOffsetMinutes"
+>;
+
 /**
- * How much of one start of a song the listener heard, toward recording it in history. A load of
- * the same song that goes on with it, as for a fresh ticket or a move to a receiver, keeps it.
+ * How much of one start of a song the listener heard, toward recording it in history and in the
+ * listening log. A load of the same song that goes on with it, as for a fresh ticket or a move to
+ * a receiver, keeps it.
  */
 interface Listen {
   /** Song time heard so far, in milliseconds, as the engine's reports count it (`heardBetween`). */
@@ -293,14 +367,39 @@ interface Listen {
    * seek: the next report counts what was heard from here.
    */
   readonly fromMs: number;
-  /** When the start first played, in milliseconds since the Unix epoch; null until it plays. */
-  readonly startedAt: number | null;
+  /** How it began, once it first played; null until it plays. */
+  readonly began: Began | null;
   /** Whether history recorded it. */
   readonly recorded: boolean;
+  /**
+   * Whether it ended, as the listening log records it. The song may still play on, as a replay of
+   * the last song of the queue does: that begins no other start until another load.
+   */
+  readonly ended: boolean;
 }
 
 /** A start nothing of which was heard yet. */
-const NEW_LISTEN: Listen = { heardMs: 0, fromMs: 0, startedAt: null, recorded: false };
+const NEW_LISTEN: Listen = { heardMs: 0, fromMs: 0, began: null, recorded: false, ended: false };
+
+/**
+ * The listening log's row for `listen`, a start of `entry`'s song, ended as `end` at `endedAt`;
+ * null for one that never played, or ended already.
+ */
+const endedListen = (
+  entry: QueueEntry,
+  listen: Listen,
+  end: ListenEnd,
+  endedAt: number,
+): EndedListen | null =>
+  listen.began === null || listen.ended
+    ? null
+    : {
+        ...listen.began,
+        trackId: entry.track.id,
+        endedAt,
+        heardMs: Math.round(listen.heardMs),
+        end,
+      };
 
 /** The queue entry the engine holds. */
 interface LoadedEntry {
@@ -480,6 +579,17 @@ export class PlaybackController {
   #unwatchVolume: () => void = () => {};
   #healthFiber: Fiber.Fiber<void, unknown> | null = null;
   #stop: (() => void) | null = null;
+  /** Ended starts not sent to the listening log yet, oldest first; each leaves once it lands. */
+  #unsent: ReadonlyArray<EndedListen> = [];
+  /** The ended starts a `music.play.end` call carries now, which no other call sends meanwhile. */
+  readonly #sending = new Set<EndedListen>();
+  /** The playing start's heard time when it was last kept. */
+  #keptHeardMs = 0;
+  /**
+   * Where this player is in taking what players before it left in the store. It keeps nothing
+   * until it took them, so its own keep can't write over them.
+   */
+  #left: "untaken" | "taking" | "taken" = "untaken";
 
   constructor(
     commands: MusicCommands,
@@ -566,6 +676,11 @@ export class PlaybackController {
     this.#stop?.();
     this.#unsubscribeEngine = this.#engine.subscribe(this.#onEngineEvent);
 
+    if (this.#left === "untaken") {
+      this.#left = "taking";
+      void this.#takeLeft();
+    }
+
     const saves = setInterval(() => {
       if (this.#snapshot.engineStatus === "playing") this.#saveResume();
     }, RESUME_SAVE_MS);
@@ -602,7 +717,7 @@ export class PlaybackController {
       this.#env.nowPlaying.setHandlers(null);
       this.#env.nowPlaying.show(null, false, 0);
       this.#stopHealthProbe();
-      this.#unload();
+      this.#unload("stopped");
       this.#stop = null;
     };
 
@@ -698,7 +813,7 @@ export class PlaybackController {
       return;
     }
 
-    this.#unload();
+    this.#unload("stopped");
     this.#queue = null;
     this.#choose(false);
     this.#update({ current: null, engineStatus: "idle", error: null, autoplayBlocked: false });
@@ -1002,7 +1117,7 @@ export class PlaybackController {
     }
 
     if (this.#loading) {
-      this.#unload();
+      this.#unload("continues");
       void this.#load(loaded.entry, target, loaded.listen);
     } else if (!this.#reloadIfExpired(target)) {
       // A jump is not listening: the engine's report of where it lands counts from there.
@@ -1168,7 +1283,7 @@ export class PlaybackController {
     if (here === null) return;
 
     this.#saveResume();
-    this.#unload();
+    this.#unload("stopped");
     this.#resumeAt = { itemId: here.itemId, positionMs: here.positionMs };
     this.#stamp(here.positionMs, false);
     this.#update({ engineStatus: "idle", error: null, autoplayBlocked: false });
@@ -1303,7 +1418,7 @@ export class PlaybackController {
   #follow(current: string | null): void {
     if (current === null) {
       this.#wantPlaying = false;
-      this.#unload();
+      this.#unload("stopped");
       this.#update({ current: null, engineStatus: "idle", error: null, autoplayBlocked: false });
 
       return;
@@ -1374,7 +1489,7 @@ export class PlaybackController {
     if (entry === null && this.#adopting) return;
 
     if (current === null || entry === null) {
-      if (this.#loaded !== null) this.#unload();
+      if (this.#loaded !== null) this.#unload("stopped");
       this.#wantPlaying = false;
       this.#update({ engineStatus: "idle", error: null, autoplayBlocked: false });
 
@@ -1575,7 +1690,7 @@ export class PlaybackController {
     if (entry === null) {
       // The queue that holds it has not arrived yet; `sync` loads it once it does, unless the
       // song started ahead gets there first.
-      this.#unload();
+      this.#unload("skipped");
 
       if (early !== null) void this.#loadEarly(itemId, early);
     } else if (loaded?.entry.itemId !== itemId || play) {
@@ -1817,12 +1932,12 @@ export class PlaybackController {
    * The start a new load of `entry` goes on with: the loaded one while `entry` is loaded with the
    * same song, as when its source failed and it loads again where it was; else a new start.
    */
-  #ongoing(entry: QueueEntry): Listen {
+  #ongoing(entry: QueueEntry): Listen | undefined {
     const loaded = this.#loaded;
 
     return loaded?.entry.itemId === entry.itemId && loaded.entry.track.id === entry.track.id
       ? loaded.listen
-      : NEW_LISTEN;
+      : undefined;
   }
 
   #saveResume(): void {
@@ -2003,7 +2118,12 @@ export class PlaybackController {
     this.#update({ engine: kind });
   }
 
-  #unload(): void {
+  /**
+   * Lets go of the loaded entry and its source. `end` is how its start ends in the listening log,
+   * or `continues` when a load of the same start follows at once.
+   */
+  #unload(end: ListenEnd | "continues"): void {
+    if (end !== "continues") this.#endListen(end);
     this.#generation += 1;
     this.#loading = false;
     this.#setUnanswered(false);
@@ -2060,10 +2180,11 @@ export class PlaybackController {
   /**
    * Loads `entry` from `startMs` and plays or pauses it as `#wantPlaying` says once its source is in.
    *
-   * @param listen - The start the load goes on with, as for a fresh ticket or a move to a receiver;
-   *   a new start by default.
+   * @param listen - The start the load goes on with, as for a fresh ticket or a move to a receiver.
+   *   Without one the load begins a new start, and the start loaded before it ends as skipped.
    */
-  async #load(entry: QueueEntry, startMs: number, listen = NEW_LISTEN): Promise<void> {
+  async #load(entry: QueueEntry, startMs: number, listen?: Listen): Promise<void> {
+    if (listen === undefined) this.#endListen("skipped");
     this.#generation += 1;
     this.#loading = true;
     const generation = this.#generation;
@@ -2077,7 +2198,7 @@ export class PlaybackController {
         renewAt: null,
         playbackId: null,
         origin: null,
-        listen: { ...listen, fromMs: startMs },
+        listen: { ...(listen ?? NEW_LISTEN), fromMs: startMs },
       };
       this.#stamp(startMs, false);
       // While the media server is away only a copy on this device plays: the song waits for the
@@ -2147,7 +2268,7 @@ export class PlaybackController {
         renewAt: resolved.renewAt,
         playbackId: resolved.playbackId,
         origin: resolved.origin,
-        listen: { ...listen, fromMs: start },
+        listen: { ...(listen ?? NEW_LISTEN), fromMs: start },
       };
 
       this.#setPosition(start);
@@ -2267,15 +2388,116 @@ export class PlaybackController {
       listen: { ...listen, heardMs, fromMs: positionMs, recorded: listen.recorded || due },
     };
 
-    if (due) void this.#report(entry.track.id, playbackId, listen.startedAt ?? this.#env.now());
+    if (due) {
+      void this.#report(entry.track.id, playbackId, listen.began?.startedAt ?? this.#env.now());
+    }
+
+    if (!listen.ended && heardMs - this.#keptHeardMs >= KEEP_EVERY_MS) this.#keepListens();
   }
 
-  /** Notes when the loaded start first played, the time history keeps for it where it can. */
+  /**
+   * Notes how the loaded start began as it first plays: when, the time history keeps for it where
+   * it can, and what the listening log keeps, which this device keeps from now on.
+   */
   #noteStarted(): void {
     const loaded = this.#loaded;
 
-    if (loaded === null || loaded.listen.startedAt !== null) return;
-    this.#loaded = { ...loaded, listen: { ...loaded.listen, startedAt: this.#env.now() } };
+    if (loaded === null || loaded.listen.began !== null) return;
+
+    this.#loaded = {
+      ...loaded,
+      listen: { ...loaded.listen, began: this.#began(loaded.entry, loaded) },
+    };
+
+    this.#keepListens();
+  }
+
+  /** How a start of `entry` from `source` begins now. */
+  #began(entry: QueueEntry, source: Pick<LoadedEntry, "playbackId" | "origin">): Began {
+    const startedAt = this.#env.now();
+
+    return {
+      startedAt,
+      playbackId: source.origin === "local" ? null : source.playbackId,
+      autoplay: entry.autoplay,
+      session: this.#session !== null,
+      utcOffsetMinutes: this.#env.utcOffsetMinutes(startedAt),
+    };
+  }
+
+  /**
+   * Ends the loaded start as `end` in the listening log, once, and sends it. A start that never
+   * played has nothing to record.
+   */
+  #endListen(end: ListenEnd): void {
+    const loaded = this.#loaded;
+
+    const ended =
+      loaded === null ? null : endedListen(loaded.entry, loaded.listen, end, this.#env.now());
+
+    if (loaded === null || ended === null) return;
+    this.#loaded = { ...loaded, listen: { ...loaded.listen, ended: true } };
+    this.#unsent = [...this.#unsent, ended].slice(-UNSENT_KEPT);
+    this.sendListens();
+  }
+
+  /** Keeps the ended starts not sent yet, and the playing one as if it stopped now. */
+  #keepListens(): void {
+    if (this.#left !== "taken") return;
+    const loaded = this.#loaded;
+
+    const open =
+      loaded === null ? null : endedListen(loaded.entry, loaded.listen, "stopped", this.#env.now());
+
+    this.#keptHeardMs = open?.heardMs ?? 0;
+    this.#env.listens.keep(open === null ? this.#unsent : [...this.#unsent, open]);
+  }
+
+  /** Takes what players before this one left in the store, and sends it with this one's own. */
+  async #takeLeft(): Promise<void> {
+    const left = await this.#env.listens.takeLeft();
+
+    this.#left = "taken";
+    this.#unsent = [...left, ...this.#unsent].slice(-UNSENT_KEPT);
+    this.sendListens();
+  }
+
+  /**
+   * Sends the ended starts not sent yet to the listening log, the ones no call carries already, as
+   * once the server answers again. Each leaves the store once its call lands; one whose call fails
+   * waits for the next send: the next start that ends, the next launch, or this.
+   */
+  sendListens(): void {
+    this.#keepListens();
+    const due = this.#unsent.filter((listen) => !this.#sending.has(listen));
+
+    for (let at = 0; at < due.length; at += LISTENS_PER_CALL) {
+      void this.#send(due.slice(at, at + LISTENS_PER_CALL));
+    }
+  }
+
+  /**
+   * Sends `listens` in one `music.play.end`, with the server clock's offset measured first, so the
+   * times it saves don't depend on how long the call waits to be delivered. Its answer only takes
+   * them out of what is unsent, so it changes nothing about the start playing now, however late it
+   * lands.
+   */
+  async #send(listens: ReadonlyArray<EndedListen>): Promise<void> {
+    for (const listen of listens) this.#sending.add(listen);
+
+    try {
+      const clockOffsetMs = await measureClockOffset(this.#commands.serverTime, this.#env.now);
+
+      await this.#commands.end(listens, clockOffsetMs);
+      const sent = new Set(listens);
+
+      this.#unsent = this.#unsent.filter((listen) => !sent.has(listen));
+      this.#keepListens();
+    } catch {
+      // Kept for the next send.
+    } finally {
+      for (const listen of listens) this.#sending.delete(listen);
+    }
   }
 
   /** Records a start in history. A failure shows only while that start is still the one loaded. */
@@ -2458,6 +2680,7 @@ export class PlaybackController {
     const preloaded = this.#preloaded;
 
     if (preloaded === null) return;
+    this.#endListen("finished");
 
     this.#loaded = {
       entry: preloaded.entry,
@@ -2466,9 +2689,10 @@ export class PlaybackController {
       renewAt: preloaded.renewAt,
       playbackId: preloaded.playbackId,
       origin: preloaded.origin,
-      listen: { ...NEW_LISTEN, startedAt: this.#env.now() },
+      listen: { ...NEW_LISTEN, began: this.#began(preloaded.entry, preloaded) },
     };
 
+    this.#keepListens();
     this.#preloaded = null;
     this.#setPosition(0);
 
@@ -2504,6 +2728,8 @@ export class PlaybackController {
 
   #onEnded(): void {
     const loaded = this.#loaded;
+
+    this.#endListen("finished");
 
     // A session's song waits at its end until the session moves on, on its clock.
     if (this.#session !== null) {
@@ -2639,7 +2865,7 @@ export class PlaybackController {
     const positionMs = this.#livePositionMs();
 
     this.#saveResume();
-    this.#unload();
+    this.#unload("stopped");
 
     if (loaded !== null) {
       this.#resumeAt = { itemId: loaded.entry.itemId, positionMs };

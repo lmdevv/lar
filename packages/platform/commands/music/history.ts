@@ -54,6 +54,45 @@ const listResult = v.object({
   ),
 });
 
+const listensArgs = v.object({
+  paginationOpts: v.object({
+    numItems: v.number(),
+    cursor: v.union(v.string(), v.null()),
+    endCursor: v.optional(v.union(v.string(), v.null())),
+    id: v.optional(v.number()),
+    maximumRowsRead: v.optional(v.number()),
+    maximumBytesRead: v.optional(v.number()),
+  }),
+});
+
+const listensResult = v.object({
+  page: v.array(
+    v.object({
+      trackId: v.id("tracks"),
+      albumId: v.id("albums"),
+      title: v.string(),
+      artist: v.string(),
+      album: v.string(),
+      durationMs: v.number(),
+      playbackId: v.union(v.string(), v.null()),
+      startedAt: v.number(),
+      endedAt: v.number(),
+      deviceId: v.union(v.id("devices"), v.null()),
+      heardMs: v.number(),
+      end: v.union(v.literal("finished"), v.literal("skipped"), v.literal("stopped")),
+      autoplay: v.boolean(),
+      session: v.boolean(),
+      utcOffsetMinutes: v.number(),
+    }),
+  ),
+  continueCursor: v.string(),
+  isDone: v.boolean(),
+  splitCursor: v.optional(v.union(v.string(), v.null())),
+  pageStatus: v.optional(
+    v.union(v.literal("SplitRecommended"), v.literal("SplitRequired"), v.null()),
+  ),
+});
+
 /** The handlers `convex/music/history.ts` passes to `register`, one per `music.history` command. */
 export interface Handlers {
   /** `music.history.list` (query, music:read): List the songs you played, most recent first. */
@@ -62,6 +101,13 @@ export interface Handlers {
     args: Infer<typeof listArgs>,
     caller: Caller,
   ) => Infer<typeof listResult> | Promise<Infer<typeof listResult>>;
+
+  /** `music.history.listens` (query, music:read): List every start of a song you played and how it ended, early skips included, most recent start first. */
+  readonly listens: (
+    ctx: Omit<QueryCtx, "auth">,
+    args: Infer<typeof listensArgs>,
+    caller: Caller,
+  ) => Infer<typeof listensResult> | Promise<Infer<typeof listensResult>>;
 }
 
 /** The `api` reference of each `music.history` command; `commands/refs.ts` checks them. */
@@ -72,6 +118,12 @@ export interface Refs {
     Infer<typeof listArgs>,
     Infer<typeof listResult>
   >;
+  readonly listens: FunctionReference<
+    "query",
+    "public",
+    Infer<typeof listensArgs>,
+    Infer<typeof listensResult>
+  >;
 }
 
 /** Registers the `music.history` commands as public Convex functions with their declared arguments and result. */
@@ -80,5 +132,11 @@ export const register = (handlers: Handlers) => ({
     args: listArgs,
     returns: listResult,
     handler: async (ctx, args) => handlers.list(ctx, args, await requireCaller(ctx, "music:read")),
+  }),
+  listens: query({
+    args: listensArgs,
+    returns: listensResult,
+    handler: async (ctx, args) =>
+      handlers.listens(ctx, args, await requireCaller(ctx, "music:read")),
   }),
 });

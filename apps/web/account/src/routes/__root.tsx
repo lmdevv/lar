@@ -51,7 +51,7 @@ function RootComponent() {
   return (
     <>
       <HeadContent />
-      <AccountProvider store={store} platform={platform} url={PLATFORM_URL} signInUrl={SIGN_IN_URL}>
+      <AccountProvider store={store} url={PLATFORM_URL} signInUrl={SIGN_IN_URL}>
         <Gate />
       </AccountProvider>
       <Toaster />

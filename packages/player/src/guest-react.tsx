@@ -7,6 +7,7 @@ import { GuestQueue } from "./guest-queue";
 import { browserEngines } from "./browser-engine";
 import { setMediaSessionHandlers, showNowPlaying } from "./media-session";
 import type { ControllerSnapshot, QueueState } from "./playback-controller";
+import { memoryListens } from "./listen-store";
 import { PlaybackController } from "./playback-controller";
 import { ticketSources } from "./source-resolver";
 
@@ -61,6 +62,17 @@ const createGuestPlayer = (
         const track = await queue.track(id);
         await platform.music.play.report({ trackId: track.id, playbackId });
       },
+      end: async (listens, clockOffsetMs) => {
+        const sent = await Promise.all(
+          listens.map(async (listen) => ({
+            ...listen,
+            trackId: (await queue.track(listen.trackId)).id,
+          })),
+        );
+
+        await platform.music.play.end({ listens: sent, clockOffsetMs });
+      },
+      serverTime: async () => (await platform.core.server.time({})).serverTime,
     },
     sources,
     browserEngines(),
@@ -72,6 +84,9 @@ const createGuestPlayer = (
       saveQuality: () => {},
       saveVolume: () => {},
       resume: { load: () => null, save: () => {} },
+      // A guest keeps nothing past the page, as with its place in the song.
+      listens: memoryListens(),
+      utcOffsetMinutes: (at) => -new Date(at).getTimezoneOffset(),
       describe: messageOf,
       nowPlaying: {
         setHandlers: setMediaSessionHandlers,

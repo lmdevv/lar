@@ -1,6 +1,7 @@
 import { describeFailure } from "@lar-media/mobile-core/failure";
 import { deviceReports } from "@lar-media/player/connect-devices";
 import type { Device } from "@lar-media/player/connect-devices";
+import { memoryListens } from "@lar-media/player/listen-store";
 import { PlaybackController } from "@lar-media/player/playback-controller";
 import type { MusicCommands, QueueEntry, QueueState } from "@lar-media/player/playback-controller";
 import type { SourceResolver } from "@lar-media/player/source-resolver";
@@ -280,6 +281,8 @@ const phone = (resume: { readonly itemId: string; readonly positionMs: number } 
     track: async (trackId) => (trackId === songB.id ? songB : songA),
     jump: async () => {},
     report: async () => {},
+    end: async () => {},
+    serverTime: async () => 0,
   };
 
   const sources: SourceResolver = {
@@ -314,6 +317,8 @@ const phone = (resume: { readonly itemId: string; readonly positionMs: number } 
       saveVolume: () => {},
       nowPlaying: { setHandlers: () => {}, show: () => {}, commanded: () => {} },
       resume: { load: () => resume, save: () => {} },
+      listens: memoryListens(),
+      utcOffsetMinutes: () => 0,
       describe: describeFailure,
     },
   );

@@ -5,7 +5,7 @@ import type {
   PlatformInvite,
   PlatformSdk,
 } from "@lar-media/sdk/promise";
-import { PlatformClientProvider, usePlatform } from "@lar-media/sdk/react";
+import { usePlatform } from "@lar-media/sdk/react";
 import { useNavigate, useRouter } from "@tanstack/react-router";
 import { Match, Predicate } from "effect";
 import { createContext, use, useMemo, useSyncExternalStore } from "react";
@@ -35,17 +35,17 @@ const useAccountContext = (): AccountContext => {
 /** The device this browser keeps, current across tabs; null before its first sign-in. */
 export const useDevice = (): BrowserDevice | null => useAccountContext().device;
 
-/** Provides the platform client on the browser's one session, which every tab follows. */
+/**
+ * Provides the browser's one session, which every tab follows, inside the platform client the
+ * entry point provides on it.
+ */
 export function AccountProvider({
   store,
-  platform,
   url,
   signInUrl,
   children,
 }: {
   readonly store: BrowserStore;
-  /** The page's client on `store`'s session, opened by the entry point. */
-  readonly platform: PlatformSdk;
   readonly url: string;
   /** The media server's sign-in boundary, where every sign-in goes (ADR 0007). */
   readonly signInUrl: string;
@@ -58,11 +58,7 @@ export function AccountProvider({
     [store, url, signInUrl, device],
   );
 
-  return (
-    <Context value={context}>
-      <PlatformClientProvider platform={platform}>{children}</PlatformClientProvider>
-    </Context>
-  );
+  return <Context value={context}>{children}</Context>;
 }
 
 const returnsToStartAfterSignIn = (pathname: string): boolean =>

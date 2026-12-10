@@ -4,13 +4,17 @@ import { Schema } from "effect";
 const decodeClientError = Schema.decodeUnknownSync(
   Schema.fromJsonString(
     Schema.Struct({
-      annotations: Schema.Struct({ kind: Schema.String, errorMessage: Schema.String }),
+      annotations: Schema.Struct({
+        app: Schema.String,
+        kind: Schema.String,
+        errorMessage: Schema.String,
+      }),
     }),
   ),
 );
 
 /**
- * The apps' error reports in the retained log as `<kind> <message>`, read with an admin's core
+ * The apps' error reports in the retained log as `<app> <kind> <message>`, read with an admin's core
  * session token.
  */
 export const clientErrors = async (
@@ -29,5 +33,5 @@ export const clientErrors = async (
     .split("\n")
     .filter((line) => line.length > 0)
     .map((line) => decodeClientError(line).annotations)
-    .map(({ kind, errorMessage }) => `${kind} ${errorMessage}`);
+    .map(({ app, kind, errorMessage }) => `${app} ${kind} ${errorMessage}`);
 };

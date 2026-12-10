@@ -323,6 +323,13 @@ export const core = [
     args: {},
     result: v.object({ name: v.string(), version: v.string(), hasOwner: v.boolean() }),
   }),
+  action("core.server.time", {
+    summary: "Show the server's clock, in milliseconds since the Unix epoch",
+    does: "reads",
+    scope: "public",
+    args: {},
+    result: v.object({ serverTime: v.number() }),
+  }),
   query("core.server.status", {
     summary:
       "Show what the media server last reported: its version, streams, transcoding devices and capabilities, and when",

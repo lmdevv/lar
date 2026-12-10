@@ -140,6 +140,7 @@ const grep = (text: string) =>
 
 const report = {
   platform: "web",
+  app: "movies",
   appVersion: "0.2.0",
   kind: "route",
   route: "/titles/title_1",
@@ -174,6 +175,7 @@ layer(serverLayer, { timeout: 30_000 })("client error reports", (it) => {
         source: "client",
         userId: `user_${id}`,
         platform: "web",
+        app: "movies",
         appVersion: "0.2.0",
         kind: "route",
         route,
@@ -184,6 +186,55 @@ layer(serverLayer, { timeout: 30_000 })("client error reports", (it) => {
         claimedSessionId: "session_victim",
       });
       assert.notProperty(record.annotations, "sessionId");
+    }),
+  );
+
+  it.effect("name each web app on its line, as the iOS apps' errors name theirs", () =>
+    Effect.gen(function* () {
+      const id = unique();
+
+      for (const app of ["movies", "music", "account"]) {
+        const response = yield* post("/api/client-errors", Option.some(`member-${id}`), {
+          ...report,
+          app,
+          route: `/apps/${id}/${app}`,
+        });
+
+        assert.strictEqual(response.status, 204);
+      }
+
+      const records = yield* grep(`/apps/${id}/`);
+
+      assert.deepStrictEqual(
+        records.map((record) => [record.annotations["app"], record.annotations["route"]]),
+        [
+          ["movies", `/apps/${id}/movies`],
+          ["music", `/apps/${id}/music`],
+          ["account", `/apps/${id}/account`],
+        ],
+      );
+    }),
+  );
+
+  it.effect("refuse a report from an app it does not know, or naming none", () =>
+    Effect.gen(function* () {
+      const id = unique();
+      const unnamed = Object.fromEntries(Object.entries(report).filter(([key]) => key !== "app"));
+
+      const unknown = yield* post("/api/client-errors", Option.some(`member-${id}`), {
+        ...report,
+        app: "tv",
+        route: `/unknown/${id}`,
+      });
+
+      const missing = yield* post("/api/client-errors", Option.some(`member-${id}`), {
+        ...unnamed,
+        route: `/unknown/${id}`,
+      });
+
+      assert.deepStrictEqual([unknown.status, missing.status], [400, 400]);
+      assert.strictEqual((yield* failureOf(unknown)).code, "invalid_args");
+      assert.deepStrictEqual(yield* grep(`/unknown/${id}`), []);
     }),
   );
 

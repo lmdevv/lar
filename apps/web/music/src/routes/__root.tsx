@@ -1,4 +1,5 @@
 import type { PlatformSdk } from "@lar-media/sdk/promise";
+import { useReportAppError } from "@lar-media/ui/components/error-reporting";
 import { useFocusPolicy } from "@lar-media/ui/lib/focus-policy";
 import { useReleaseOffer } from "@lar-media/ui/lib/server-release";
 import {
@@ -48,6 +49,8 @@ const NoToaster = () => null;
 function RootComponent() {
   const { platform } = Route.useRouteContext();
 
+  const report = useReportAppError();
+
   useFocusPolicy();
   useReleaseOffer(platform);
 
@@ -63,7 +66,11 @@ function RootComponent() {
       <RequireSession>
         <Outlet />
       </RequireSession>
-      <CatchBoundary getResetKey={() => 0} errorComponent={NoToaster}>
+      <CatchBoundary
+        getResetKey={() => 0}
+        errorComponent={NoToaster}
+        onCatch={(error) => report(error, "render")}
+      >
         <Suspense fallback={null}>
           <Toaster offset={112} mobileOffset={{ bottom: 168 }} />
         </Suspense>
