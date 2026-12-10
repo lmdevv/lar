@@ -454,6 +454,20 @@ describe("what each task allows", () => {
     expect(task.allows(group, KNOWN, [group, toSam])).toBe(false);
   });
 
+  it("lets music-play add the lyrics lookup that starting a song queues, and nothing else", () => {
+    const task = doneTask("music-play");
+
+    expect(
+      task.allows(added("jobs", "j-1", { kind: "music.lyrics", library: "" }), KNOWN, []),
+    ).toBe(true);
+    expect(
+      task.allows(added("jobs", "j-2", { kind: "library.scan", library: "Music" }), KNOWN, []),
+    ).toBe(false);
+    expect(task.allows(added("backups", "b-1", { fileName: "media-manual.zip" }), KNOWN, [])).toBe(
+      false,
+    );
+  });
+
   it("lets playlist-create make Road Trip only private and shared with nobody", () => {
     const task = doneTask("playlist-create");
 
