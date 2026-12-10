@@ -487,11 +487,11 @@ describe("call budget", () => {
       budget.allow(budgetLine("refused", UNKNOWN_FUNCTION, "unknown_function"), index),
     );
 
-    assert.isAtMost(refusals.filter(Boolean).length + unknown.filter(Boolean).length, 10);
+    assert.isAtMost(refusals.filter(Boolean).length + unknown.filter(Boolean).length, 30);
     assert.isTrue(budget.allow(budgetLine("failed", "core/f:broken"), 500));
   });
 
-  it("holds each outcome to its own share of 60 lines at once", () => {
+  it("holds each outcome to its own share of 80 lines at once", () => {
     const budget = makeCallBudget();
 
     const written = (["failed", "refused", "slow"] as const).map(
@@ -501,11 +501,11 @@ describe("call budget", () => {
         ).filter(Boolean).length,
     );
 
-    assert.deepStrictEqual(written, [40, 10, 10]);
+    assert.deepStrictEqual(written, [40, 30, 10]);
 
     const report = budget.drain();
 
     assert.strictEqual(report.keys.length, SUPPRESSED_LINES_MAX);
-    assert.deepStrictEqual(report.rest, { functions: 600 - 60 - SUPPRESSED_LINES_MAX, calls: 530 });
+    assert.deepStrictEqual(report.rest, { functions: 600 - 80 - SUPPRESSED_LINES_MAX, calls: 510 });
   });
 });

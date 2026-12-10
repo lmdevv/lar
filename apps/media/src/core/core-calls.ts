@@ -370,12 +370,13 @@ const ROUTINE_BUDGET: Budget = { burst: 1, perSecond: 1 / 600 };
 
 /**
  * Lines of each outcome together, so a flood of one never takes the room of another: a caller
- * can send malformed calls at will, which are refusals, and they never hold back a failure. All
- * three together write at most 60 lines at once, then 12 a minute.
+ * can send malformed calls at will, which are refusals, and they never hold back a failure. A
+ * media service start and an admin's ordinary use make a few dozen refusals within minutes, which
+ * the refusals' share holds. All three together write at most 80 lines at once, then 16 a minute.
  */
 const OUTCOME_BUDGETS: Readonly<Record<Outcome, Budget>> = {
   failed: { burst: 40, perSecond: 8 / 60 },
-  refused: { burst: 10, perSecond: 2 / 60 },
+  refused: { burst: 30, perSecond: 6 / 60 },
   slow: { burst: 10, perSecond: 2 / 60 },
 };
 

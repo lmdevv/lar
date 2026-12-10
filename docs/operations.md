@@ -616,13 +616,14 @@ during a stream, first on the GPU without it and then in software.
   backend retries after a write conflict gets only a slow line, with `retrying`.
   `lar logs --grep Core.` lists them.
 - Budgets keep a failing function or a misbehaving client from filling the log: each function,
-  outcome, and code gets 5 lines at once, then one a minute, and each outcome has its own share
-  of 60 lines at once, then 12 a minute: failures 40, then 8 a minute; refusals and slow calls 10,
-  then 2 a minute each, so a flood of refusals never holds back a failure. `unauthenticated` and `pending` refusals are routine, since clients meet them
+  outcome, and code gets 5 lines at once, then one a minute, and each outcome has its own share:
+  failures 40 lines at once, then 8 a minute; refusals 30, then 6 a minute; slow calls 10, then 2
+  a minute, so a flood of refusals never holds back a failure. `unauthenticated` and `pending`
+  refusals are routine, since clients meet them
   while signing in (a session that ended refuses every subscription it held, and a device asks
   about its unapproved code every few seconds), so they get one line, then one every 10 minutes.
   Every minute `Core.calls_suppressed` counts what was held back, one line for each of the 10
-  most held-back functions and one for the rest, so the follower writes at most about 17,000 call
+  most held-back functions and one for the rest, so the follower writes at most about 23,000 call
   lines and 16,000 counts a day. A failed call the media service made itself is logged twice:
   `Core.call_failed` is the backend's view, and the service's own line, such as
   `CoreJobs.claim_failed`, its own.
