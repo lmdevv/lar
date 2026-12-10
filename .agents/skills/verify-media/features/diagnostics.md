@@ -20,6 +20,8 @@ reported side by side.
 - `app-events` writes each iOS app's launches, screen opens, and unexpected errors to the log as
   `App.launched`, `App.screenOpened`, and `Client.error`; the skill's [App timings](../SKILL.md#app-timings)
   says how `ios timings` and `ios force-error` drive and read them.
+- `web-errors` writes the movies, music, and account web apps' unexpected errors to the log as
+  `Client.error` with `app`, as a signed-in person; a page that isn't signed in writes nothing.
 
 ## How to get to it (user POV)
 
@@ -69,6 +71,14 @@ Preconditions:
   this`. `$S cli --as aiko -- diagnostics sessions` prints `[]` until Aiko plays something, and
   `$S cli --as aiko -- diagnostics playback <Lucía's sessionId>` exits 5 with `No playback records
   for session …`, as does a session id that doesn't exist.
+- **Web errors.** `$S browser --app music eval --js "setTimeout(() => { throw new Error('x') }); 0"`
+  on the signed-in `music` page, then `$S cli -- logs --grep Client.error --human` prints a line
+  with `platform=web app=music kind=uncaught route=/music/… errorMessage="x"`; a
+  `Promise.reject(new Error('y'))` gives `kind=unhandled-rejection`. On an account page signed in
+  with `$S browser --app account --page mateo sign-in --username mateo --password password123`,
+  the line says `app=account`, and after `open "/invite#<secret>"` its `route` is `/invite`, with
+  no secret anywhere in the line. An account page that isn't signed in, such as `/` on a new page,
+  writes nothing.
 - **Proof.** Save `$S cli -- diagnostics playback <sessionId> --human` to
   `captures/verify/<run>/after/diagnostics/playback.txt`, and take
   `$S browser screenshot --path captures/verify/<run>/after/diagnostics/stream-info.png` with the
