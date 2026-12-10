@@ -70,6 +70,15 @@ const iosCode = [
   "packages/contracts/**",
 ];
 
+/** The Effect workspaces' sources, which read their settings through Effect's Config. */
+const effectCode = [
+  "apps/media/src/**",
+  "apps/cli/src/**",
+  "packages/sdk/src/**",
+  "packages/contracts/src/**",
+  "packages/tools/src/**",
+];
+
 export default defineConfig({
   extends: [effectStrict],
   plugins: ["typescript", "unicorn", "oxc", "import", "promise"],
@@ -308,9 +317,22 @@ export default defineConfig({
       rules: { "media/no-change-array-by-copy": "error" },
     },
     {
-      // Tests and their helpers run in Node.
+      files: effectCode,
+      rules: { "effecttsgo/process-env": "error", "effecttsgo/process-env-in-effect": "error" },
+    },
+    {
+      // Tests and their helpers run in Node and set up the processes they start.
       files: ["**/*.test.ts", "**/*.test.tsx", "**/testing/**"],
-      rules: { "media/no-change-array-by-copy": "off" },
+      rules: {
+        "media/no-change-array-by-copy": "off",
+        "effecttsgo/process-env": "off",
+        "effecttsgo/process-env-in-effect": "off",
+      },
+    },
+    {
+      // It tells an empty variable from an unset one, which Effect's environment provider cannot.
+      files: ["apps/cli/src/invocation.ts"],
+      rules: { "effecttsgo/process-env": "off" },
     },
     {
       // The YouTube trailer player needs allow-scripts and allow-same-origin to play. The rule

@@ -54,6 +54,13 @@ const untypedFailure: Report = {
   message: "Effect.try is called without a `catch` handler",
 };
 
+const readsEnvironment: Report = {
+  rule: "effecttsgo(process-env)",
+  message: "This code reads from `process.env`",
+};
+
+const readsHome = `export const home = process.env["HOME"];\n`;
+
 const importsEffect = `import { Effect } from "effect";\n\nexport const done = Effect.void;\n`;
 
 const importsClone = `import { Schema } from "../../../.repos/effect-smol/packages/effect/src/index.ts";\n\nexport const text = Schema.String;\n`;
@@ -159,6 +166,20 @@ const fixtures: ReadonlyArray<Fixture> = [
     reports: [],
     spares: [untypedFailure],
   },
+  // Effect code reads its settings through Config; tests, their helpers, and other code may not.
+  ...[
+    "apps/media/src/media-config.ts",
+    "apps/cli/src/config.ts",
+    "packages/sdk/src/transport.ts",
+    "packages/tools/src/tools.ts",
+  ].map((path) => ({ path, code: readsHome, reports: [readsEnvironment], spares: [] })),
+  ...[
+    "apps/media/src/http/media-http.test.ts",
+    "apps/media/src/testing/fake-ffmpeg.ts",
+    "apps/cli/src/invocation.ts",
+    "apps/cli/scripts/build-sea.ts",
+    "apps/bench/src/run.ts",
+  ].map((path) => ({ path, code: readsHome, reports: [], spares: [readsEnvironment] })),
 ];
 
 /**
