@@ -324,7 +324,14 @@ const playing = (
     element,
     capabilities,
     streams,
-    { titleId, episodeId: null, fileId: null, start: StartChoice.Beginning(), quality },
+    {
+      titleId,
+      episodeId: null,
+      fileId: null,
+      start: StartChoice.Beginning(),
+      quality,
+      session: () => false,
+    },
   );
 
   void controller.start();

@@ -51,6 +51,7 @@ import type {
   NewDownload,
   Presence,
   PendingProgress,
+  PendingViewing,
   SyncPlan,
 } from "@/lib/downloads/model";
 import {
@@ -636,14 +637,18 @@ export class DownloadEngine {
     clearTimeout(timer);
   }
 
-  /** Records where a download was played to, and sends it on when the server is reachable. */
-  played(id: string, positionMs: number, durationMs: number): void {
+  /**
+   * Records where a download was played to in `viewing`, and sends it on when the server is
+   * reachable.
+   */
+  played(id: string, positionMs: number, durationMs: number, viewing: PendingViewing): void {
     this.#dispatch(
       DownloadEvent.Played({
         id,
         positionMs: Math.max(0, Math.round(positionMs)),
         durationMs: Math.max(0, Math.round(durationMs)),
         at: Date.now(),
+        viewing,
       }),
     );
     void this.sendProgress();
@@ -747,15 +752,19 @@ export class DownloadEngine {
 
     if (entry === undefined) return sent;
 
-    const result = await this.#call(() =>
-      this.#platform.movies.play.reportOffline({
+    const result = await this.#call(() => {
+      const report = {
         fileId: entry.fileId,
         positionMs: entry.positionMs,
         durationMs: entry.durationMs,
         playedAt: entry.playedAt,
         sentAt: Date.now(),
-      }),
-    );
+      };
+
+      return this.#platform.movies.play.reportOffline(
+        entry.viewing === undefined ? report : { ...report, viewing: entry.viewing },
+      );
+    });
 
     if (Result.isFailure(result) && Predicate.isTagged(result.failure, "TransportError"))
       return sent;

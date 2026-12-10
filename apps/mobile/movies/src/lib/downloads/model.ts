@@ -158,11 +158,26 @@ const decodeFileId = Schema.decodeUnknownOption(FileId);
 /** `text` as the ID of a movies file, such as one read back from a folder's name. */
 export const fileIdOf = (text: string): Option.Option<FileId> => decodeFileId(text);
 
+const PendingViewing = Schema.Struct({
+  startedAt: Schema.Finite,
+  fromPositionMs: Schema.Finite,
+  watchedMs: Schema.Finite,
+  utcOffsetMinutes: Schema.Finite,
+});
+
+/**
+ * One time the player opened a download: when it started on the iPhone's clock, which names it
+ * to the server, where the picture first played from, and how long it played.
+ */
+export interface PendingViewing extends Schema.Schema.Type<typeof PendingViewing> {}
+
 const PendingProgress = Schema.Struct({
   fileId: FileId,
   positionMs: Schema.Finite,
   durationMs: Schema.Finite,
   playedAt: Schema.Finite,
+  /** The viewing it belongs to; progress saved without one records no viewing. */
+  viewing: Schema.optionalKey(PendingViewing),
 });
 
 /** Progress made playing a download, waiting to reach the server. */
@@ -309,12 +324,13 @@ export type DownloadEvent = Data.TaggedEnum<{
   Expired: { readonly id: string };
   /** Downloads it again from the first byte: access came back, or the file changed. */
   Refreshed: { readonly id: string };
-  /** Played to `positionMs` at `at`; queues the progress for the server. */
+  /** Played to `positionMs` at `at` in `viewing`; queues the progress for the server. */
   Played: {
     readonly id: string;
     readonly positionMs: number;
     readonly durationMs: number;
     readonly at: number;
+    readonly viewing: PendingViewing;
   };
   /** The server took (or refused for good) the pending progress of these files. */
   ProgressSent: { readonly sent: ReadonlyArray<PendingProgress> };
@@ -443,19 +459,29 @@ export const reduce = (store: DownloadStore, event: DownloadEvent): DownloadStor
       update(store, id, (download) =>
         Struct.assign(download, { ...NOTHING_KEPT, phase: "queued" } as const),
       ),
-    Played: ({ id, positionMs, durationMs, at }) => {
+    Played: ({ id, positionMs, durationMs, at, viewing }) => {
       const played = store.downloads.find((download) => download.id === id);
 
       if (played === undefined) return store;
 
-      const pending: PendingProgress = { fileId: played.id, positionMs, durationMs, playedAt: at };
+      const pending: PendingProgress = {
+        fileId: played.id,
+        positionMs,
+        durationMs,
+        playedAt: at,
+        viewing,
+      };
 
       return {
         downloads: store.downloads.map((download) =>
           download.id === id ? Struct.assign(download, { positionMs }) : download,
         ),
         pendingProgress: [
-          ...store.pendingProgress.filter((entry) => entry.fileId !== pending.fileId),
+          ...store.pendingProgress.filter(
+            (entry) =>
+              entry.fileId !== pending.fileId ||
+              (entry.viewing !== undefined && entry.viewing.startedAt !== viewing.startedAt),
+          ),
           pending,
         ],
       };
@@ -464,7 +490,12 @@ export const reduce = (store: DownloadStore, event: DownloadEvent): DownloadStor
       downloads: store.downloads,
       pendingProgress: store.pendingProgress.filter(
         (entry) =>
-          !sent.some((done) => done.fileId === entry.fileId && done.playedAt >= entry.playedAt),
+          !sent.some(
+            (done) =>
+              done.fileId === entry.fileId &&
+              done.viewing?.startedAt === entry.viewing?.startedAt &&
+              done.playedAt >= entry.playedAt,
+          ),
       ),
     }),
   });

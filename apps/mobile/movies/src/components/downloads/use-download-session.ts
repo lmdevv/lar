@@ -1,6 +1,6 @@
 import { MediaFileNotFound } from "@lar-media/contracts/media-playback";
-import type { PlayerPort } from "@lar-media/sdk/effect";
-import type { Playback } from "@lar-media/sdk/effect";
+import { ProgressReport } from "@lar-media/sdk/effect";
+import type { Playback, PlayerPort } from "@lar-media/sdk/effect";
 import { Result } from "effect";
 import { useEffect, useState } from "react";
 
@@ -12,8 +12,9 @@ const RECORD_EVERY_MS = 10_000;
 
 /**
  * The playback of download `downloadId` and its progress from `player`, which reaches the core
- * later with `movies.play.reportOffline`; null for no download, or while the downloads load. A
- * download that is gone or not ready fails as a missing file.
+ * later with `movies.play.reportOffline`; null for no download, or while the downloads load. Each
+ * time the player opens the download is one viewing (`ProgressReport.meterViewing`). A download
+ * that is gone or not ready fails as a missing file.
  */
 export const useDownloadSession = (
   downloadId: string | null,
@@ -52,10 +53,12 @@ export const useDownloadSession = (
   useEffect(() => {
     if (!playing || engine === null || player === null || downloadId === null) return undefined;
 
+    const meter = ProgressReport.meterViewing(player);
+
     const record = () => {
       const positionMs = player.positionMs();
 
-      if (positionMs > 0) engine.played(downloadId, positionMs, durationMs);
+      if (positionMs > 0) engine.played(downloadId, positionMs, durationMs, meter.viewing());
     };
 
     const unsubscribe = player.subscribe((event) => {
@@ -69,6 +72,7 @@ export const useDownloadSession = (
     return () => {
       unsubscribe();
       clearInterval(timer);
+      meter.stop();
       record();
     };
   }, [playing, engine, player, downloadId, durationMs]);

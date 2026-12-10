@@ -532,6 +532,17 @@ Old movies' Convex project, its SDK client, and its command registry were delete
   second tab cannot drag a newer position back.
 - Reaching 90 percent of the duration, or reporting `ended`, marks the item watched
   (`packages/platform/convex/movies/viewing.ts`).
+- Each start is also one row of the person's viewing history, `viewings`, which its reports keep
+  up to date (`packages/platform/convex/movies/viewings.ts`): how long the picture played
+  (`watchedMs`), where it started and got to, whether any of it followed a group session, the
+  device and its UTC offset, and the movie's or show's and the episode's names as they were. The
+  player counts `watchedMs` (`ProgressReport.meterWatching` in the SDK): only while the picture
+  plays, so pauses, stalls, seeks, and a computer's sleep add nothing. The server keeps it from
+  going down and within the wall time since the start plus 5 seconds, so a report sent twice or
+  late changes nothing it should not, and a report from an older start only touches that start's
+  row. A rewatch is a new row. A purge leaves the rows, and `movies.history.viewings` pages a
+  person's own, newest first. A report without `viewing`, from an app older than the server,
+  saves progress and records no viewing.
 - Versions: `movies.titles.versions` lists a movie's or an episode's files, best quality first.
   The SDK's `Versions.preferredVersion` orders a client's list the same way. Direct play is decided
   by `@lar-media/contracts/direct-play`, which the media service's negotiation, the SDK, and the
@@ -615,7 +626,10 @@ Old movies' Convex project, its SDK client, and its command registry were delete
   shows only what it can check: a download ready to play while its video is there, and one that
   had a folder while that folder is there, never one whose removal it can see.
 - A kept download plays from its local file with no server call, and the progress it makes is sent
-  with `movies.play.reportOffline` when the server answers.
+  with `movies.play.reportOffline` when the server answers. Each time the player opens a download
+  is one viewing (`ProgressReport.meterViewing`), kept unsent beside the others of the same file
+  until the server answers, and named by its start on the iPhone's clock, so a viewing sent twice
+  records once.
 - Downloads stay out of iCloud and computer backups: every launch marks `downloads/` excluded,
   which covers everything in it, including files written or renamed later, and the downloads an
   earlier version kept. A file's own flag would not last: a replaced `.new` file loses it. The

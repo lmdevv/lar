@@ -46,7 +46,13 @@ import {
   spaceToFree,
 } from "@/lib/downloads/model";
 import { sortedBy } from "@/lib/sorted-by";
-import type { Delivery, DownloadStore, FileId, NewDownload } from "@/lib/downloads/model";
+import type {
+  Delivery,
+  DownloadStore,
+  FileId,
+  NewDownload,
+  PendingViewing,
+} from "@/lib/downloads/model";
 import { NodeDisk, NodeRoot } from "@/lib/downloads/node-disk";
 import { markSignedOut, prepareDownloads } from "@/lib/downloads/storage";
 
@@ -97,6 +103,10 @@ class FakeCore implements EnginePlatform {
   serves = false;
   /** Whether it can be reached; one out of reach refuses every remove. */
   online = true;
+  /** Whether it fails every offline report, as a core with a fault does. */
+  refusesReports = false;
+  /** The offline progress sent to it. */
+  readonly reports: Array<Parameters<EnginePlatform["movies"]["play"]["reportOffline"]>[0]> = [];
   /** What it answers every remove with once it refuses them for good; null takes them. */
   refusal: Error | null = null;
   /** The revision and quality of the file its download tickets are for. */
@@ -188,12 +198,25 @@ class FakeCore implements EnginePlatform {
         this.serves && fileId !== undefined
           ? Promise.resolve(startedMovie(fileId))
           : Promise.reject(new Error("This core starts no playback.")),
-      reportOffline: () => Promise.resolve({ applied: true, watched: false }),
+      reportOffline: (report) => {
+        this.reports.push(report);
+
+        return this.refusesReports
+          ? Promise.reject(new Internal({ message: "The core failed." }))
+          : Promise.resolve({ applied: true, watched: false });
+      },
     },
   };
 }
 
 const dune = asMediaFileId("file-dune");
+
+const viewing: PendingViewing = {
+  startedAt: 1_000,
+  fromPositionMs: 0,
+  watchedMs: 60_000,
+  utcOffsetMinutes: 60,
+};
 
 const arrival = asMediaFileId("file-arrival");
 
@@ -395,7 +418,7 @@ describe("DownloadEngine", () => {
     const engine = launch(disk);
 
     disk.full = true;
-    engine.played(dune, 60_000, 9_960_000);
+    engine.played(dune, 60_000, 9_960_000, viewing);
 
     expect(listed(launch(disk))).toStrictEqual([`${dune}:ready`, `${arrival}:ready`]);
   });
@@ -412,7 +435,7 @@ describe("DownloadEngine", () => {
       const engine = launch(disk);
 
       disk.killAt(nth);
-      engine.played(dune, 60_000, 9_960_000);
+      engine.played(dune, 60_000, 9_960_000, viewing);
       const relaunched = launch(new NodeDisk(folder));
 
       return { listed: listed(relaunched), positions: positionsOf(relaunched) };
@@ -431,7 +454,7 @@ describe("DownloadEngine", () => {
 
     engine.subscribe(() => heard.push(engine.getSnapshot().save));
     disk.full = true;
-    engine.played(dune, 60_000, 9_960_000);
+    engine.played(dune, 60_000, 9_960_000, viewing);
 
     expect(engine.getSnapshot().save).toBe("failed");
     expect(heard).toContain("failed");
@@ -590,7 +613,7 @@ describe("DownloadEngine", () => {
     disk.failReads(STORE_FILE, 1);
     const engine = launch(disk);
 
-    engine.played(dune, 60_000, 9_960_000);
+    engine.played(dune, 60_000, 9_960_000, viewing);
     void engine.remove(arrival);
     vi.advanceTimersByTime(30_000);
 
@@ -598,6 +621,35 @@ describe("DownloadEngine", () => {
     expect(listed(launch())).toStrictEqual([`${dune}:ready`]);
     expect(positionsOf(launch())).toStrictEqual([60_000]);
     expect(names(root)).not.toContain(arrival);
+  });
+
+  it("sends each viewing of a download with its progress, and keeps one the core failed", async () => {
+    vi.useFakeTimers();
+    keep([dune]);
+    const engine = launch();
+
+    engine.setNetwork({ connected: true, wifi: true });
+    engine.start();
+    core.lists([dune]);
+    await vi.advanceTimersByTimeAsync(0);
+
+    const rewatch = { startedAt: 90_000, fromPositionMs: 60_000, watchedMs: 30_000 };
+    const later = { ...viewing, ...rewatch };
+
+    core.refusesReports = true;
+    engine.played(dune, 60_000, 9_960_000, viewing);
+    engine.played(dune, 90_000, 9_960_000, later);
+    await vi.advanceTimersByTimeAsync(0);
+    core.refusesReports = false;
+    engine.played(dune, 95_000, 9_960_000, { ...later, watchedMs: 35_000 });
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(core.reports.map((report) => [report.positionMs, report.viewing])).toStrictEqual([
+      [60_000, viewing],
+      [60_000, viewing],
+      [95_000, { ...later, watchedMs: 35_000 }],
+    ]);
+    expect(engine.getSnapshot().store.pendingProgress).toStrictEqual([]);
   });
 
   it("writes each download's own copy after the launch shows, or as it closes", async () => {
@@ -705,7 +757,7 @@ describe("DownloadEngine", () => {
     disk.failReads(STORE_FILE);
     const engine = launch(disk);
 
-    engine.played(dune, 60_000, 9_960_000);
+    engine.played(dune, 60_000, 9_960_000, viewing);
     engine.dispose();
 
     expect(names(root)).toStrictEqual([dune, STORE_FILE]);
@@ -1365,7 +1417,7 @@ describe("DownloadEngine", () => {
       const engine = await removedOffline();
 
       core.online = true;
-      engine.played(dune, 60_000, 9_960_000);
+      engine.played(dune, 60_000, 9_960_000, viewing);
       await vi.advanceTimersByTimeAsync(0);
 
       expect(core.listing()).toStrictEqual([dune]);
@@ -2391,7 +2443,7 @@ describe("DownloadEngine", () => {
       const { engine } = await relaunch("ana", folders);
 
       engine?.add(newDownload(asMediaFileId("file-heat")));
-      engine?.played(dune, 60_000, 9_960_000);
+      engine?.played(dune, 60_000, 9_960_000, viewing);
       await engine?.remove(arrival);
       await settle();
 
