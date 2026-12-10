@@ -619,6 +619,33 @@ describe("the player's reports of a start of a song", () => {
     ]);
   });
 
+  it("time the startup of a song Connect moved here from the listener's press while its ticket is on its way", async () => {
+    const run = setup();
+
+    run.controller.sync(queueOf([one, two], "1"));
+    expect(run.controller.playCurrentAt("a", 0, false)).toBe(true);
+    await settle();
+    run.gates.start.holding = true;
+    run.controller.sync(queueOf([one, two], "2"));
+    await settle();
+    run.pass(2000);
+    const pressed = run.controller.togglePlay();
+    run.pass(300);
+    run.gates.start.release("b");
+    await pressed;
+    await settle();
+
+    expect(run.controller.getSnapshot().engineStatus).toBe("playing");
+    expect(eventsOf(run.flushReports()).filter(Predicate.isTagged("StartupEnded"))).toStrictEqual([
+      StartupEnded.make({
+        positionSeconds: 0,
+        durationMs: 300,
+        endedBy: "playing",
+        stages: { negotiatedMs: 300 },
+      }),
+    ]);
+  });
+
   it("report nothing of a song that follows without a gap, or of a copy on the device", async () => {
     const run = setup({ playCurrent: "1", copies: ["b"] });
 

@@ -1109,7 +1109,7 @@ export class PlaybackController {
       // its own intent matches the choice. A load under way plays as chosen once it lands.
       if (!this.#loading) await this.#enginePlay();
     } else {
-      await this.#playLoaded();
+      await this.#playLoaded(true);
     }
   }
 
@@ -1934,17 +1934,27 @@ export class PlaybackController {
   /**
    * Plays the loaded start once the listener, a session, or Connect set `#wantPlaying`. A start not
    * heard yet counts its startup from here. A resume of a start that played is no wait, since a
-   * stall begins only when the engine waits for data. A load under way plays the start once its
-   * source lands, and a ticket that came due is renewed first.
+   * stall begins only when the engine waits for data. A ticket that came due is renewed first. A
+   * load under way plays the start once its source lands.
+   *
+   * @param fromTap - The listener's own press, which reaches the engine at once even while a load
+   *   is under way. Safari lets an element start on its own only after a tap started it, so the
+   *   press plays the element that still holds the song before, as it always did, and primes any
+   *   element that holds nothing, which the load may fill.
    */
-  #playLoaded(): Promise<void> {
+  #playLoaded(fromTap = false): Promise<void> {
     const loaded = this.#loaded;
 
     if (loaded !== null && loaded.listen.began === null) {
       this.#waitToHear(loaded.entry, loaded.listen);
     }
 
-    if (this.#loading || this.#reloadIfExpired(this.#livePositionMs())) return Promise.resolve();
+    if (this.#loading) {
+      if (!fromTap) return Promise.resolve();
+      this.#engine.unlock?.();
+    } else if (this.#reloadIfExpired(this.#livePositionMs())) {
+      return Promise.resolve();
+    }
 
     return this.#enginePlay();
   }
