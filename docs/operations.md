@@ -616,7 +616,7 @@ during a stream, first on the GPU without it and then in software.
   the host's; `LockScreen.press_ignored` on iOS for a press older than the person's newest
   choice; and `Device.events_dropped` with the count a device left out. A device sends a batch
   every 10 s while it has lines, and at once as the page is hidden or the app leaves the
-  foreground. It sends at most 30 lines in any 60 s, its count of what it left out among them, in
+  foreground, in a request that outlives the page. It sends at most 30 lines in any 60 s, its count of what it left out among them, in
   any order of reports and flushes, keeps the minute's last line for that count while it has one,
   folds lines older than the service's 10 minutes into it, and loses a count still waiting when
   the page or app goes away, and a batch the service refuses. The service takes 120 requests at

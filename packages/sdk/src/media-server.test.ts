@@ -12,7 +12,7 @@ import { PlaybackSessionId } from "@lar-media/contracts/ids";
 import { StartedPlayback } from "@lar-media/contracts/models/playback";
 import { StreamId } from "@lar-media/contracts/media-playback";
 import { Effect, Exit, Option, Predicate, Redacted, Schema, Scope } from "effect";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createMediaServer } from "./media-server";
 import type { Playback } from "./playback";
@@ -278,9 +278,15 @@ const deviceEvents: DeviceEventsRequest = {
 };
 
 describe("device events", () => {
-  it("sends a batch as the signed-in person, whose session names the device", async () => {
+  it("sends a batch as the signed-in person, whose session names the device, that outlives its page", async () => {
+    const sent = vi.spyOn(globalThis, "fetch");
+
     expect(await signedIn().reportDeviceEvents(deviceEvents)).toBe("sent");
 
+    const inits = sent.mock.calls.map(([, init]) => init?.keepalive);
+
+    sent.mockRestore();
+    expect(inits).toStrictEqual([true]);
     expect(received.map((each) => [each.path, each.authorization])).toEqual([
       ["/api/device-events", "Bearer jwt-1"],
     ]);

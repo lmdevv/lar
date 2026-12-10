@@ -107,6 +107,7 @@ const postSignedIn =
     operation: string,
     path: string,
     body: Effect.Effect<Schema.Json>,
+    keepalive = false,
   ) =>
   (bearer: Option.Option<Redacted.Redacted>) =>
     Effect.gen(function* () {
@@ -119,6 +120,7 @@ const postSignedIn =
           method: "POST",
           body: Option.some(yield* body),
           bearer,
+          keepalive,
         },
         Schema.Null,
       );
@@ -190,6 +192,7 @@ export const createMediaServer = (options: MediaServerOptions): MediaServer => {
           encodeJson(AppEventsRequest, request),
         ),
       ),
+    // A batch the page sends as it goes away outlives it; one is at most 32 KiB.
     reportDeviceEvents: (request) =>
       withBearer(
         options,
@@ -198,6 +201,7 @@ export const createMediaServer = (options: MediaServerOptions): MediaServer => {
           "deviceEvents",
           DIAGNOSTICS_ROUTES.deviceEvents,
           encodeJson(DeviceEventsRequest, request),
+          true,
         ),
       ),
   };
