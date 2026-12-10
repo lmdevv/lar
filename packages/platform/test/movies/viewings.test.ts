@@ -21,8 +21,11 @@ const stack = coreStackFromEnvFile();
 /** How far past the wall time since its start the server lets a viewing's watched time go. */
 const WATCHED_SLACK_MS = 5_000;
 
+/** How far the server's clock runs ahead of a device's whose clock is an hour behind. */
+const CLOCK_OFFSET_MS = 3_600_000;
+
 /** A device clock an hour behind the server's. */
-const deviceNow = (): number => Date.now() - 3_600_000;
+const deviceNow = (): number => Date.now() - CLOCK_OFFSET_MS;
 
 type Viewing = FunctionReturnType<typeof api.movies.history.viewings>["page"][number];
 
@@ -168,7 +171,7 @@ describe.skipIf(stack === undefined)("movies viewing history", { timeout: 180_00
   it("record an offline viewing once however often it is sent, on the server's clock", async () => {
     const fileId = fileIn(shelf, "Tears of Steel");
     const startedAt = deviceNow() - 60_000;
-    const since = Date.now() - 120_000;
+    const since = startedAt + CLOCK_OFFSET_MS;
 
     const send = (
       viewingStart: number,
@@ -181,7 +184,7 @@ describe.skipIf(stack === undefined)("movies viewing history", { timeout: 180_00
         positionMs,
         durationMs: 600_000,
         playedAt,
-        sentAt: deviceNow(),
+        clockOffsetMs: CLOCK_OFFSET_MS,
         viewing: {
           startedAt: viewingStart,
           fromPositionMs: 20_000,
@@ -204,14 +207,105 @@ describe.skipIf(stack === undefined)("movies viewing history", { timeout: 180_00
       [true, 20_000, 20_000 + 999_999],
       [true, 20_000, 300_000],
     ]);
-    // Bounded by the 50 seconds it played on the device's clock, give or take each send's latency.
-    expect(rows[0]?.watchedMs).toBeGreaterThan(50_000 + WATCHED_SLACK_MS - 1_000);
-    expect(rows[0]?.watchedMs).toBeLessThan(50_000 + WATCHED_SLACK_MS + 1_000);
+    // Bounded by the 50 seconds it played on the device's clock.
+    expect(rows[0]?.watchedMs).toBe(50_000 + WATCHED_SLACK_MS);
     expect(rows[1]?.watchedMs).toBe(5_000);
-    expect(rows[0]?.startedAt).toBeGreaterThanOrEqual(since);
-    expect(rows[0]?.startedAt).toBeLessThanOrEqual(Date.now() - 59_000);
+    expect(rows.map((row) => [row.startedAt, row.lastAt])).toEqual([
+      [since, since + 50_000],
+      [since - 600_000, since - 580_000],
+    ]);
     expect(rows[0]?.utcOffsetMinutes).toBe(-300);
     expect(rows[0]?.session).toBe(false);
+  });
+
+  it("record an offline viewing as played, however late its calls arrive", async () => {
+    const titleId = titleIn(shelf, "Big Buck Bunny");
+    const fileId = fileIn(shelf, "Big Buck Bunny");
+    // The viewing started 90 seconds ago on the server's clock. The call the phone made 10 seconds
+    // in waited 70 seconds in its Convex client through an outage, and arrives now with the
+    // arguments it was made with; the call made as the viewer left, 19 seconds in, arrives next.
+    const startedAt = Date.now() - 90_000;
+
+    const send = (watchedMs: number) =>
+      shelf.owner.signedIn.client.mutation(api.movies.play.reportOffline, {
+        fileId,
+        positionMs: watchedMs,
+        durationMs: 600_000,
+        playedAt: startedAt - CLOCK_OFFSET_MS + watchedMs,
+        clockOffsetMs: CLOCK_OFFSET_MS,
+        viewing: {
+          startedAt: startedAt - CLOCK_OFFSET_MS,
+          fromPositionMs: 0,
+          watchedMs,
+          utcOffsetMinutes: 60,
+        },
+      });
+
+    expect(await send(10_000)).toEqual({ applied: true, watched: false });
+    expect(await send(19_058)).toEqual({ applied: true, watched: false });
+
+    const rows = await viewingsSince(shelf.owner, fileId, startedAt - 600_000);
+
+    expect(
+      rows.map((row) => [row.offline, row.startedAt, row.lastAt, row.watchedMs, row.toPositionMs]),
+    ).toEqual([[true, startedAt, startedAt + 19_058, 19_058, 19_058]]);
+
+    const resumed = await shelf.owner.signedIn.client.query(
+      api.movies.history.continueWatching,
+      {},
+    );
+
+    expect(resumed.find((item) => item.title.id === titleId)?.progress).toMatchObject({
+      positionMs: 19_058,
+    });
+  });
+
+  it("take an older app's send time, keep every time at or before now, and refuse a clock it cannot read", async () => {
+    const fileId = fileIn(shelf, "Caminandes", 1);
+
+    const send = (clock: { clockOffsetMs?: number; sentAt?: number }, startedAt: number) =>
+      shelf.sam.signedIn.client.mutation(api.movies.play.reportOffline, {
+        fileId,
+        positionMs: 20_000,
+        durationMs: 600_000,
+        playedAt: startedAt + 20_000,
+        ...clock,
+        viewing: { startedAt, fromPositionMs: 0, watchedMs: 20_000, utcOffsetMinutes: 0 },
+      });
+
+    // An app build that sends no offset sends its clock as it sent the call: the server takes the
+    // time since then for its skew.
+    const sentBefore = Date.now();
+    const sentAt = deviceNow();
+
+    await send({ sentAt }, sentAt - 30_000);
+
+    const sentAfter = Date.now();
+
+    // An offset that puts a viewing's times past the server's clock records them as now.
+    await send({ clockOffsetMs: CLOCK_OFFSET_MS }, Date.now());
+
+    const aheadAfter = Date.now();
+
+    expect(
+      await Promise.all(
+        [{}, { clockOffsetMs: 0.5 }, { sentAt: -1 }, { sentAt: 1.5 }].map((clock) =>
+          refusal(send(clock, deviceNow())),
+        ),
+      ),
+    ).toEqual(["invalid_args", "invalid_args", "invalid_args", "invalid_args"]);
+
+    const [ahead, older, ...rest] = await viewingsSince(shelf.sam, fileId, sentBefore - 60_000);
+
+    expect(rest).toEqual([]);
+    expect(older?.startedAt).toBeGreaterThanOrEqual(sentBefore - 30_000);
+    expect(older?.startedAt).toBeLessThanOrEqual(sentAfter - 30_000);
+    expect(older?.lastAt).toBe((older?.startedAt ?? 0) + 20_000);
+    expect(older?.watchedMs).toBe(20_000);
+    expect(ahead?.startedAt).toBeGreaterThanOrEqual(sentAfter);
+    expect(ahead?.startedAt).toBeLessThanOrEqual(aheadAfter);
+    expect(ahead?.lastAt).toBe(ahead?.startedAt);
+    expect(ahead?.watchedMs).toBe(WATCHED_SLACK_MS);
   });
 
   it("page each person's own viewings, newest first, and let no one else write or read them", async () => {

@@ -1,6 +1,7 @@
 import { register } from "../../commands/movies/play";
 import type { Doc } from "../_generated/dataModel";
 import type { DatabaseReader } from "../_generated/server";
+import { deviceSkew } from "../core/lib/deviceClock";
 import { fail } from "../core/lib/errors";
 import { reachOf } from "../core/permissions/grants";
 import { playableBy } from "../core/permissions/items";
@@ -161,7 +162,9 @@ export const { start, report, reportOffline } = registerWithArtworkTickets(regis
     milliseconds(args.positionMs, "Positions");
     milliseconds(args.durationMs, "Durations");
     milliseconds(args.playedAt, "Play times");
-    milliseconds(args.sentAt, "Send times");
+
+    const now = Date.now();
+    const skew = deviceSkew(args, now);
 
     if (args.viewing !== undefined) {
       milliseconds(args.viewing.startedAt, "Start times");
@@ -180,10 +183,7 @@ export const { start, report, reportOffline } = registerWithArtworkTickets(regis
       return fail("not_found", "No such file");
     }
 
-    const now = Date.now();
-
-    const onServerClock = (deviceTime: number) =>
-      Math.min(Math.max(0, deviceTime + (now - args.sentAt)), now);
+    const onServerClock = (deviceTime: number) => Math.min(Math.max(0, deviceTime + skew), now);
 
     const playedAt = onServerClock(args.playedAt);
 

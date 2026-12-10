@@ -63,6 +63,7 @@ import type * as core_jobs_queue from "../core/jobs/queue.js";
 import type * as core_jobs_store from "../core/jobs/store.js";
 import type * as core_jobs_worker from "../core/jobs/worker.js";
 import type * as core_lib_counters from "../core/lib/counters.js";
+import type * as core_lib_deviceClock from "../core/lib/deviceClock.js";
 import type * as core_lib_errors from "../core/lib/errors.js";
 import type * as core_lib_inOrder from "../core/lib/inOrder.js";
 import type * as core_lib_names from "../core/lib/names.js";
@@ -246,6 +247,7 @@ declare const fullApi: ApiFromModules<{
   "core/jobs/store": typeof core_jobs_store;
   "core/jobs/worker": typeof core_jobs_worker;
   "core/lib/counters": typeof core_lib_counters;
+  "core/lib/deviceClock": typeof core_lib_deviceClock;
   "core/lib/errors": typeof core_lib_errors;
   "core/lib/inOrder": typeof core_lib_inOrder;
   "core/lib/names": typeof core_lib_names;

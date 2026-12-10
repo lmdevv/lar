@@ -4,6 +4,7 @@ import type { StartedPlayback } from "@lar-media/contracts/models/playback";
 import { EpochMillis } from "@lar-media/contracts/units";
 import { Downloads } from "@lar-media/sdk/effect";
 import type { DownloadSettings } from "@lar-media/mobile-core/download-settings";
+import { measureClockOffset } from "@lar-media/sdk/promise";
 import type { PlatformSdk } from "@lar-media/sdk/promise";
 import { Effect, Option, Predicate, Result } from "effect";
 
@@ -114,15 +115,15 @@ export interface EngineOptions {
   readonly settings: DownloadSettings;
 }
 
-/** The platform calls an engine makes: the core's list of downloads, and playback. */
+/** The platform calls an engine makes: the core's list of downloads and clock, and playback. */
 export interface EnginePlatform {
   readonly core: {
     readonly downloads: Pick<PlatformSdk["core"]["downloads"], "list" | "add" | "remove" | "fetch">;
+    readonly server: Pick<PlatformSdk["core"]["server"], "time">;
   };
   readonly movies: {
     readonly play: Pick<PlatformSdk["movies"]["play"], "start" | "reportOffline">;
   };
-  readonly onConnection: PlatformSdk["onConnection"];
 }
 
 /** Rows asked for per page of `core.downloads.list`, the most it answers. */
@@ -399,13 +400,6 @@ export class DownloadEngine {
   #syncing = false;
   #syncNext: ListPage | null = null;
   #sending = false;
-  /**
-   * Whether the core's socket is open. Offline progress goes out only then: a call made while it
-   * is shut waits in the client and reaches the core on reconnect, still saying it was sent when
-   * it was made, so the core would move its times on by the whole outage.
-   */
-  #coreOpen = false;
-  #unfollowConnection: (() => Promise<void>) | null = null;
   /** Whether `start` was called, which means the core confirmed the person signed in here. */
   #confirmed = false;
   #started = false;
@@ -541,8 +535,8 @@ export class DownloadEngine {
 
   /**
    * Starts working, once the person is confirmed signed in here: follows the core's list, runs the
-   * first download in line, and sends any progress waiting for the server whenever the core's
-   * socket opens. Until then the engine only shows what is kept.
+   * first download in line, and sends any progress waiting for the server. Until then the engine
+   * only shows what is kept.
    */
   start(): void {
     if (this.#started || this.#disposed) return;
@@ -558,20 +552,13 @@ export class DownloadEngine {
     this.#started = true;
     this.#followList();
     this.#pump();
-    this.#unfollowConnection = this.#platform.onConnection(({ connected }) => {
-      const opened = connected && !this.#coreOpen;
-
-      this.#coreOpen = connected;
-
-      if (opened) void this.sendProgress();
-    });
+    void this.sendProgress();
   }
 
   /** Stops every transfer for good, keeping what was saved; the engine does nothing after. */
   dispose(): void {
     this.#disposed = true;
     this.#unfollowList?.();
-    void this.#unfollowConnection?.();
     clearTimeout(this.#showTimer);
     clearTimeout(this.#readTimer);
     clearTimeout(this.#copyTimer);
@@ -652,10 +639,7 @@ export class DownloadEngine {
     clearTimeout(timer);
   }
 
-  /**
-   * Records where a download was played to in `viewing`, and sends it on while the core's socket
-   * is open.
-   */
+  /** Records where a download was played to in `viewing`, and sends it on to the server. */
   played(id: string, positionMs: number, durationMs: number, viewing: PendingViewing): void {
     this.#dispatch(
       DownloadEvent.Played({
@@ -739,31 +723,49 @@ export class DownloadEngine {
   }
 
   /**
-   * Sends the progress played offline with `movies.play.reportOffline` while the core's socket is
-   * open; what the server took or refused for good leaves the queue. Progress recorded while it
+   * Sends the progress played offline with `movies.play.reportOffline` while the phone has a
+   * network; what the server took or refused for good leaves the queue. Progress recorded while it
    * sends goes out after.
    */
   async sendProgress(): Promise<void> {
-    const pending = this.#snapshot.store.pendingProgress;
+    if (!this.#started || this.#sending || this.#snapshot.store.pendingProgress.length === 0)
+      return;
 
-    if (!this.#started || !this.#coreOpen || this.#sending || pending.length === 0) return;
+    if (!this.#snapshot.network.connected) return;
     this.#sending = true;
 
-    try {
-      const sent = await this.#sendFrom(pending, []);
-
-      if (sent.length > 0) this.#dispatch(DownloadEvent.ProgressSent({ sent }));
-    } finally {
+    const again = await this.#sendRound().finally(() => {
       this.#sending = false;
-    }
+    });
 
-    if (this.#snapshot.store.pendingProgress.some((entry) => !pending.includes(entry))) {
-      await this.sendProgress();
-    }
+    if (again) await this.sendProgress();
+  }
+
+  /**
+   * Measures how far the server's clock runs ahead of this phone's (`measureClockOffset`), then
+   * sends the progress waiting with it, so the times the server saves don't depend on how long a
+   * call waits in the Convex client to be delivered. Without an offset it sends nothing, and the
+   * progress waits for the next send.
+   *
+   * @returns Whether progress recorded during the round waits to be sent.
+   */
+  async #sendRound(): Promise<boolean> {
+    const offset = await this.#call(() =>
+      measureClockOffset(async () => (await this.#platform.core.server.time({})).serverTime),
+    );
+
+    if (Result.isFailure(offset)) return false;
+    const pending = this.#snapshot.store.pendingProgress;
+    const sent = await this.#sendFrom(pending, offset.success, []);
+
+    if (sent.length > 0) this.#dispatch(DownloadEvent.ProgressSent({ sent }));
+
+    return this.#snapshot.store.pendingProgress.some((entry) => !pending.includes(entry));
   }
 
   async #sendFrom(
     pending: ReadonlyArray<PendingProgress>,
+    clockOffsetMs: number,
     sent: ReadonlyArray<PendingProgress>,
   ): Promise<ReadonlyArray<PendingProgress>> {
     const [entry, ...rest] = pending;
@@ -776,7 +778,7 @@ export class DownloadEngine {
         positionMs: entry.positionMs,
         durationMs: entry.durationMs,
         playedAt: entry.playedAt,
-        sentAt: Date.now(),
+        clockOffsetMs,
       };
 
       return this.#platform.movies.play.reportOffline(
@@ -793,7 +795,7 @@ export class DownloadEngine {
       Predicate.isTagged(result.failure, "Forbidden") ||
       Predicate.isTagged(result.failure, "InvalidArgs");
 
-    return this.#sendFrom(rest, taken ? [...sent, entry] : sent);
+    return this.#sendFrom(rest, clockOffsetMs, taken ? [...sent, entry] : sent);
   }
 
   /**

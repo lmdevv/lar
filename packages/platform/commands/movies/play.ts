@@ -35,7 +35,8 @@ const reportOfflineArgs = v.object({
   positionMs: v.number(),
   durationMs: v.number(),
   playedAt: v.number(),
-  sentAt: v.number(),
+  clockOffsetMs: v.optional(v.number()),
+  sentAt: v.optional(v.number()),
   viewing: v.optional(
     v.object({
       startedAt: v.number(),

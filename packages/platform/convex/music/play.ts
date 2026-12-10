@@ -1,6 +1,7 @@
 import { register } from "../../commands/music/play";
 import type { Handlers } from "../../commands/music/play";
 import type { Doc, Id } from "../_generated/dataModel";
+import { clockOffset, deviceSkew } from "../core/lib/deviceClock";
 import { fail } from "../core/lib/errors";
 import { reachOf } from "../core/permissions/grants";
 import { issuePersonalTicket } from "../core/tickets";
@@ -134,27 +135,6 @@ const milliseconds = (value: number, what: string): number =>
   Number.isSafeInteger(value) && value >= 0
     ? value
     : fail("invalid_args", `${what} are whole milliseconds, 0 or more`);
-
-const clockOffset = (value: number): number =>
-  Number.isSafeInteger(value)
-    ? value
-    : fail("invalid_args", "Clock offsets are whole milliseconds");
-
-/**
- * How far the server's clock runs ahead of a device's: the offset it measured, or for an app build
- * that sends only its clock as it sent the call, the time since then, which also counts the call's
- * wait for delivery.
- */
-const deviceSkew = (
-  { clockOffsetMs, sentAt }: { readonly clockOffsetMs?: number; readonly sentAt?: number },
-  now: number,
-): number => {
-  if (clockOffsetMs !== undefined) return clockOffset(clockOffsetMs);
-
-  if (sentAt !== undefined) return now - milliseconds(sentAt, "Send times");
-
-  return fail("invalid_args", "Send clockOffsetMs");
-};
 
 export const { start, report, reportOffline, end } = register({
   start: async (ctx, { trackId }, caller) => {

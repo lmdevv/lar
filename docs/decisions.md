@@ -629,7 +629,11 @@ Old movies' Convex project, its SDK client, and its command registry were delete
   with `movies.play.reportOffline` when the server answers. Each time the player opens a download
   is one viewing (`ProgressReport.meterViewing`), kept unsent beside the others of the same file
   until the server answers, and named by its start on the iPhone's clock, so a viewing sent twice
-  records once.
+  records once. The times stay on the iPhone's clock, and each call carries `clockOffsetMs`, which
+  the downloads engine measures just before it sends (`measureClockOffset`, as music does in ADR
+  0020); the server moves the times by it. A call the Convex client holds through an outage still
+  saves when the picture played: a send time in the call would count that wait as clock skew. With
+  no offset measured, nothing is sent, and the progress waits for the next send.
 - Downloads stay out of iCloud and computer backups: every launch marks `downloads/` excluded,
   which covers everything in it, including files written or renamed later, and the downloads an
   earlier version kept. A file's own flag would not last: a replaced `.new` file loses it. The

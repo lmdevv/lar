@@ -3759,7 +3759,8 @@ const movies_play_reportOffline = mutation({
     positionMs: Schema.Finite,
     durationMs: Schema.Finite,
     playedAt: Schema.Finite,
-    sentAt: Schema.Finite,
+    clockOffsetMs: Schema.optionalKey(Schema.Finite),
+    sentAt: Schema.optionalKey(Schema.Finite),
     viewing: Schema.optionalKey(
       Schema.Struct({
         startedAt: Schema.Finite,

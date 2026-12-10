@@ -898,8 +898,17 @@ export const movies = [
       durationMs: v.number(),
       /** When the device played to `positionMs`, by its clock. */
       playedAt: v.number(),
-      /** The device's clock as it sends this, so the server corrects `playedAt` for its skew. */
-      sentAt: v.number(),
+      /**
+       * How far the server's clock runs ahead of the device's, in whole milliseconds, as the device
+       * measured it on a round trip to `core.server.time`; `playedAt` and the viewing's start move
+       * by it.
+       */
+      clockOffsetMs: v.optional(v.number()),
+      /**
+       * The device's clock as it sent this, from app builds that send no `clockOffsetMs`: the
+       * server takes the time since then for the device's skew.
+       */
+      sentAt: v.optional(v.number()),
       /** The offline viewing this progress belongs to; omitted, the report records no viewing. */
       viewing: v.optional(
         v.object({

@@ -269,7 +269,7 @@ Save progress made playing a download offline and how long it played; newer prog
 - Kind: mutation
 - Does: adds
 - Scope: movies:play
-- Arguments: `{ fileId: Id<"mediaFiles">; positionMs: number; durationMs: number; playedAt: number; sentAt: number; viewing?: { startedAt: number; fromPositionMs: number; watchedMs: number; utcOffsetMinutes: number } }`
+- Arguments: `{ fileId: Id<"mediaFiles">; positionMs: number; durationMs: number; playedAt: number; clockOffsetMs?: number; sentAt?: number; viewing?: { startedAt: number; fromPositionMs: number; watchedMs: number; utcOffsetMinutes: number } }`
 - Result: `{ applied: boolean; watched: boolean }`
 
 ## `movies.play.start`
