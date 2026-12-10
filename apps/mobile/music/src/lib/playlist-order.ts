@@ -13,9 +13,12 @@ export const moveIndex = <T>(
   const moving = list[from];
 
   if (moving === undefined || from === to) return list;
-  const rest = list.toSpliced(from, 1);
+  const moved = [...list];
 
-  return rest.toSpliced(Math.max(0, Math.min(to, rest.length)), 0, moving);
+  moved.splice(from, 1);
+  moved.splice(Math.max(0, Math.min(to, moved.length)), 0, moving);
+
+  return moved;
 };
 
 /** `list` after the server applies `move`; an unknown entry leaves it unchanged. */
@@ -29,7 +32,9 @@ export const applyMove = <Id>(
 
   if (move.afterItemId !== null && after === -1) return list;
 
-  return rest.toSpliced(after + 1, 0, move.itemId);
+  rest.splice(after + 1, 0, move.itemId);
+
+  return rest;
 };
 
 const longestIncreasing = (values: ReadonlyArray<number>): ReadonlySet<number> => {

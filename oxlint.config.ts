@@ -61,6 +61,15 @@ const reactCode = [
 /** Folders that render to the DOM. React Native components take their own accessibility props. */
 const domCode = ["apps/web/**", "packages/ui/**"];
 
+/** Folders the iOS apps run on Hermes: the apps and the packages they import. @lar-media/ui is web only. */
+const iosCode = [
+  "apps/mobile/**",
+  "packages/mobile-core/**",
+  "packages/player/**",
+  "packages/sdk/**",
+  "packages/contracts/**",
+];
+
 export default defineConfig({
   extends: [effectStrict],
   plugins: ["typescript", "unicorn", "oxc", "import", "promise"],
@@ -292,6 +301,15 @@ export default defineConfig({
     {
       files: ["apps/web/account/src/session/*.test.*", "packages/platform/test/**"],
       rules: { "media/no-flaky-test-waits": "error" },
+    },
+    {
+      files: iosCode,
+      rules: { "media/no-change-array-by-copy": "error" },
+    },
+    {
+      // Tests and their helpers run in Node.
+      files: ["**/*.test.ts", "**/*.test.tsx", "**/testing/**"],
+      rules: { "media/no-change-array-by-copy": "off" },
     },
     {
       // The YouTube trailer player needs allow-scripts and allow-same-origin to play. The rule

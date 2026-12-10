@@ -262,9 +262,11 @@ export const sidebarSelectionOf = (app: NavigationSnapshot): SidebarSelection | 
 
   if (tab === undefined) return null;
 
-  const stack = tab.state?.routes ?? [];
+  const newestFirst = [...(tab.state?.routes ?? [])];
 
-  for (const route of stack.toReversed()) {
+  newestFirst.reverse();
+
+  for (const route of newestFirst) {
     const id = route.params?.id;
 
     if (route.name === PLAYLIST_ROUTE && id !== undefined) return playlistSelection(id);

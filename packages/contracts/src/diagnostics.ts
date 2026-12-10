@@ -210,7 +210,9 @@ export interface DriftSummary {
 
 /** The summary of drift samples `values`, in milliseconds; the median is rounded. */
 export const summarizeDrift = (values: readonly [number, ...Array<number>]): DriftSummary => {
-  const sorted = values.toSorted((left, right) => left - right);
+  const sorted = [...values];
+
+  sorted.sort((left, right) => left - right);
 
   const centre = sorted.slice(
     Math.floor((sorted.length - 1) / 2),

@@ -505,7 +505,9 @@ export const addToSession = async (
 ): Promise<void> => {
   if (!view.may.add) throw new Error(NO_ADDS);
 
-  const ordered = next ? trackIds.toReversed() : trackIds;
+  const ordered = [...trackIds];
+
+  if (next) ordered.reverse();
 
   await ordered.reduce(
     (done: Promise<unknown>, id) =>

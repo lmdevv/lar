@@ -42,6 +42,13 @@ const focusReturn: Report = {
   message: "opens an overlay",
 };
 
+const hermes: Report = {
+  rule: "media(no-change-array-by-copy)",
+  message: "Hermes, the iOS apps' JavaScript engine, has no array `toSorted`",
+};
+
+const sortsByCopy = `export const sorted = (items: ReadonlyArray<number>) => items.toSorted();\n`;
+
 const importsEffect = `import { Effect } from "effect";\n\nexport const done = Effect.void;\n`;
 
 const importsClone = `import { Schema } from "../../../.repos/effect-smol/packages/effect/src/index.ts";\n\nexport const text = Schema.String;\n`;
@@ -111,6 +118,21 @@ const fixtures: ReadonlyArray<Fixture> = [
       spares: [],
     }),
   ),
+  // Code the iOS apps run has no array copying methods; tests and the web packages may use them.
+  ...[
+    "apps/mobile/movies/src/lib/browse.ts",
+    "packages/mobile-core/src/pages.ts",
+    "packages/player/src/queue-order.ts",
+    "packages/sdk/src/platform.ts",
+    "packages/contracts/src/diagnostics.ts",
+  ].map((path) => ({ path, code: sortsByCopy, reports: [hermes], spares: [] })),
+  ...[
+    "apps/mobile/movies/src/lib/browse.test.ts",
+    "packages/sdk/src/testing/stack-env.ts",
+    "packages/ui/src/lib/pages.ts",
+    "apps/web/music/src/lib/sorting.ts",
+    "packages/platform/convex/movies/browse.ts",
+  ].map((path) => ({ path, code: sortsByCopy, reports: [], spares: [hermes] })),
 ];
 
 /**
