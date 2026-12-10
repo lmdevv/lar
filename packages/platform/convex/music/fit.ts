@@ -90,6 +90,9 @@ export const TABLE_BYTES = {
   playlistItems: DOCUMENT_BYTES.small,
   likes: DOCUMENT_BYTES.small,
   plays: DOCUMENT_BYTES.small,
+  trackPlays: DOCUMENT_BYTES.small,
+  albumPlays: DOCUMENT_BYTES.small,
+  artistPlays: DOCUMENT_BYTES.small,
   playQueues: DOCUMENT_BYTES.small,
   playQueueEntries: DOCUMENT_BYTES.small,
 } as const satisfies { readonly [Table in keyof typeof musicTables]: number };

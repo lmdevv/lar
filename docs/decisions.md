@@ -743,6 +743,45 @@ Old movies' Convex project, its SDK client, and its command registry were delete
   upgrade reads every file again and adopts rows written before credits, keeping track and album
   ids.
 
+## Music listening stats and Home shelves
+
+- Each play adds to its person's stats rows in the mutation that stores it: one per song
+  (`trackPlays`), album (`albumPlays`), and artist the song credits (`artistPlays`), each holding
+  `count`, `lastPlayedAt`, and `rank`. Plays a call adds are summed per row first, so each row is
+  written once a call. `music/listening.ts` is the only writer.
+- `rank` is `log2(Σ 2^((playedAt − 2026-01-01) / 30 days))` over the row's plays
+  (`music/heat.ts`), so each play's weight halves every 30 days. Rows sort by heat at any moment
+  through one index, a new play adds to a rank in any order, and heat now is
+  `2^(rank − (now − epoch) / 30 days)`. No outside data and no learned model feed the shelves.
+- A stored play carries `counted: true` once it is in the stats. Plays from before the stats,
+  and plays a call cannot pay for (a 500-play offline report over its budget), are stored without
+  it. `music/listening:catchUp` adds them in pages of 200 and marks them in the same
+  transaction, so a play is added exactly once even when catch-ups and live plays run at once.
+  The call that ran short schedules a catch-up, and a 10-minute cron starts one for older plays.
+- Stats rows go with what they count. The purge clears a song's rows before deleting the song.
+  Every catalog batch that deletes albums or artists (scans, credit rewrites, the purge) schedules
+  `music/listening:forget`, which deletes their rows in pages. People are never deleted, so their
+  rows stay.
+- `music.library.personal` (`music:read`) answers Home's shelves, deciding every row again as it
+  reads: library still shared, kid filter, song on disk, album with a song on disk. Someone with
+  no plays gets only Never played. Guests hold no `music:read` and are refused.
+  - Quick picks: the 8 hottest albums.
+  - On repeat: up to 20 songs played 3 times or more and at heat 1 or more.
+  - Top artists: up to 12, one per artist name across libraries, by summed rank.
+  - Forgotten favorites: from the 200 most played songs, up to 20 played 5 times or more and not
+    in the last 60 days.
+  - Never played: up to 12 albums added over 14 days ago with no plays, newest first.
+  - Mixes: up to 6, at most 2 of each kind. Artist mixes come from top artists, genre and decade
+    mixes from the genres and decades of the hottest albums, weighted by heat. Each must fill 15
+    songs the caller may play, and kinds alternate.
+- `music.library.mix` (`kind`, `key`, `day`) answers up to 50 songs the caller may play, shuffled
+  from a seed of person, mix, and day, so a mix stays the same all day.
+  - An artist's mix is up to 25 of the artist's own songs, then songs of the same genre around the
+    same years, then of the same years, picked as autoplay does (`music/picking.ts`).
+  - Genre and decade mixes read albums across the caller's libraries from starting points spread
+    over the years. They top up from the span's start, so a small genre is read whole.
+  - Each album gives at most 3 songs and each artist at most 6 while the pool has others.
+
 ## Web UI kit
 
 - `@lar-media/ui` holds presentational components with typed props and no data access; routes wire

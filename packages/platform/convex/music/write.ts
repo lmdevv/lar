@@ -43,14 +43,14 @@ import type { LocalLyricSet, LrclibAnswer } from "./validators";
 
 /**
  * The music store: the only module that reads or writes the music tables, the catalog's, its
- * artist credits, and the per-person ones (playlists, likes, plays, the queue), in a mutation that
- * writes them. Every insert, patch, and delete goes through here, and each keeps the document
- * within its bound in `fit.ts` (ADR 0024), so reads may reserve those bounds (ADR 0005). The store
- * sets each new row's tie. It charges its meter for each read and write as it makes it, at the
- * size of the documents Convex reads: a query reads each document it returns, and a patch or a
- * delete reads the document again before it writes. A caller holds no other database handle for
- * the music tables, so no read or write goes uncharged. `catalog.ts` decides counts and totals:
- * it is the one caller that changes which tracks a library holds.
+ * artist credits, and the per-person ones (playlists, likes, plays and their listening stats, the
+ * queue), in a mutation that writes them. Every insert, patch, and delete goes through here, and
+ * each keeps the document within its bound in `fit.ts` (ADR 0024), so reads may reserve those
+ * bounds (ADR 0005). The store sets each new row's tie. It charges its meter for each read and
+ * write as it makes it, at the size of the documents Convex reads: a query reads each document it
+ * returns, and a patch or a delete reads the document again before it writes. A caller holds no
+ * other database handle for the music tables, so no read or write goes uncharged. `catalog.ts`
+ * decides counts and totals: it is the one caller that changes which tracks a library holds.
  */
 
 type Db = MutationCtx["db"];
@@ -94,6 +94,12 @@ export type Stored<T extends "artists" | "albums" | "tracks" | "artistCredits"> 
   Doc<T>,
   "_creationTime"
 >;
+
+/** The listening stats tables: one row per person and song, album, or artist (`listening.ts`). */
+export type ListeningTable = "trackPlays" | "albumPlays" | "artistPlays";
+
+/** What a listening stats row keeps of its person's plays: how many, the latest, and their rank. */
+export type ListeningTally = Pick<Doc<ListeningTable>, "count" | "lastPlayedAt" | "rank">;
 
 /** Reading `bytes` of documents through one index range. */
 const readCost = (bytes: number): Cost => cost(1, 0, bytes);
@@ -283,6 +289,20 @@ export interface MusicStore {
   readonly deleteLike: (id: Id<"likes">) => Promise<void>;
   readonly insertPlay: (fields: WithoutSystemFields<Doc<"plays">>) => Promise<Id<"plays">>;
   readonly deletePlay: (id: Id<"plays">) => Promise<void>;
+  /** Marks a play stored before the listening stats as in them now (`listening.ts`). */
+  readonly setPlayCounted: (id: Id<"plays">) => Promise<void>;
+  /** Inserts a person's listening stats row for a song, an album, or an artist. */
+  readonly insertListening: <T extends ListeningTable>(
+    table: T,
+    fields: WithoutSystemFields<Doc<T>>,
+  ) => Promise<void>;
+  /** Writes what a listening stats row keeps of its plays. */
+  readonly setListening: <T extends ListeningTable>(
+    table: T,
+    id: Id<T>,
+    tally: ListeningTally,
+  ) => Promise<void>;
+  readonly deleteListening: <T extends ListeningTable>(table: T, id: Id<T>) => Promise<void>;
 
   readonly insertQueue: (
     fields: WithoutSystemFields<Doc<"playQueues">>,
@@ -626,6 +646,17 @@ export const musicStore = (db: Db, meter: Meter): MusicStore => {
     deleteLike: (id) => remove("likes", id),
     insertPlay: (fields) => insert("plays", fitPlay(fields)),
     deletePlay: (id) => remove("plays", id),
+    setPlayCounted: (id) => patch("plays", id, { counted: true }),
+    insertListening: async (table, fields) => {
+      await insert(table, fields);
+    },
+    setListening: (table, id, tally) =>
+      patch<ListeningTable>(table, id, {
+        count: tally.count,
+        lastPlayedAt: tally.lastPlayedAt,
+        rank: tally.rank,
+      }),
+    deleteListening: (table, id) => remove(table, id),
 
     insertQueue: (fields) => insert("playQueues", fields),
     setQueue: async (queue, fields) => {

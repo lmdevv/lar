@@ -19,6 +19,7 @@ import { requireContent } from "../core/permissions/grants";
 import type { Caller } from "../core/auth/caller";
 import { CALL_COST, cost, meterFrom, repeated, sumCost } from "./budget";
 import { RECREDIT_COST, catalogBatch } from "./catalog";
+import { forgetFor } from "./listening";
 import type { CatalogBatch, Rechecks } from "./catalog";
 import { RESOLVING, creditLedger } from "./creditLedger";
 import { MUSIC_BOUNDS, keyOf } from "./fit";
@@ -250,7 +251,7 @@ export const rewrite = internalMutation({
     if ((await musicLibrary(ctx, libraryId)) === null) return null;
 
     const store = musicStore(ctx.db, meterFrom(FIXED_COST));
-    const batch = catalogBatch(store, libraryId, rechecksFor(ctx, libraryId));
+    const batch = catalogBatch(store, libraryId, rechecksFor(ctx, libraryId), forgetFor(ctx));
     const rewritePage = phase === "tracks" ? rewriteTracks : rewriteAlbums;
     const step = await rewritePage(store, batch, libraryId, creditKey, cursor);
 

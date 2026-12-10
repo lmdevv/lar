@@ -2,14 +2,15 @@ import type { Doc } from "../_generated/dataModel";
 import { inOrder } from "../core/lib/inOrder";
 import { CALL_COST, sumCost, whileBudget } from "./budget";
 import type { Cost } from "./budget";
+import { TRACK_STATS_COST, clearTrackStats } from "./listening";
 import type { MusicStore } from "./write";
 import { atBound } from "./write";
 
 /**
  * What people keep of a track that a purge deletes before it deletes the track: its playlist
- * entries, shrinking each playlist's counts, its likes, its plays, and its queue entries, moving a
- * queue that played one on to the entry after it. Each call clears what its budget admits; a track
- * whose rows are not all gone stays for the next call.
+ * entries, shrinking each playlist's counts, its likes, its plays and their listening stats, and
+ * its queue entries, moving a queue that played one on to the entry after it. Each call clears
+ * what its budget admits; a track whose rows are not all gone stays for the next call.
  */
 
 /** Rows of one table one track's step deletes at most. */
@@ -25,6 +26,7 @@ const QUEUE_SETTLING = sumCost([
 
 /** One track's step at worst, every table holding more rows than it deletes. */
 const STEP_MOST = sumCost([
+  TRACK_STATS_COST,
   atBound.read("playlistItems", ROWS_PER_TABLE),
   atBound.read("likes", ROWS_PER_TABLE),
   atBound.read("plays", ROWS_PER_TABLE),
@@ -119,7 +121,7 @@ const dropEntry = async (store: MusicStore, entry: Doc<"playQueueEntries">) => {
 
 /** Deletes up to `ROWS_PER_TABLE` rows of each kind for one track; answers whether all went. */
 const clearOne = async (store: MusicStore, track: Doc<"tracks">): Promise<boolean> => {
-  const [items, likes, plays, entries] = await Promise.all([
+  const [items, likes, plays, entries, statsGone] = await Promise.all([
     store.take(
       "playlistItems",
       (q) => q.withIndex("by_track", (index) => index.eq("trackId", track._id)),
@@ -140,6 +142,7 @@ const clearOne = async (store: MusicStore, track: Doc<"tracks">): Promise<boolea
       (q) => q.withIndex("by_track", (index) => index.eq("trackId", track._id)),
       ROWS_PER_TABLE,
     ),
+    clearTrackStats(store, track._id),
   ]);
 
   // One at a time: entries of one playlist or queue each read what the one before wrote.
@@ -151,7 +154,7 @@ const clearOne = async (store: MusicStore, track: Doc<"tracks">): Promise<boolea
     ...plays.map(async (play) => store.deletePlay(play._id)),
   ]);
 
-  return [items, likes, plays, entries].every((rows) => rows.length < ROWS_PER_TABLE);
+  return statsGone && [items, likes, plays, entries].every((rows) => rows.length < ROWS_PER_TABLE);
 };
 
 /**

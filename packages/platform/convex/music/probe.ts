@@ -1,5 +1,6 @@
 import { paginationOptsValidator, paginationResultValidator } from "convex/server";
 import { v } from "convex/values";
+import type { Infer } from "convex/values";
 
 import { level } from "../../commands/access";
 import { callerScope } from "../../commands/scopes";
@@ -15,6 +16,7 @@ import { itemCount, withLibraryItems } from "../core/scans";
 import { CALL_COST, NO_COST, cost, meterFrom } from "./budget";
 import { catalogBatch } from "./catalog";
 import { rechecksFor } from "./credits";
+import { forgetFor } from "./listening";
 import { trackFacts } from "./items";
 import { activeJobFor } from "../core/jobs/store";
 import { lookupOf } from "./lyricLookups";
@@ -38,28 +40,46 @@ const seededTrack = v.object({
   explicit: v.boolean(),
   /** The album it files under, `Seed Album` when absent. */
   album: v.optional(v.string()),
+  /** Its artist, `Seed Artist` when absent. */
+  artist: v.optional(v.string()),
+  /** Its artists as separate tag values, two or more, which it credits each of. */
+  artists: v.optional(v.array(v.string())),
+  /** Its genre tag, none when absent. */
+  genre: v.optional(v.string()),
+  /** Its year tag, none when absent. */
+  year: v.optional(v.number()),
 });
 
-/** A seeded song as a scan would send it: one second of FLAC by `Seed Artist`, without lyrics. */
-const scannedOf = (
-  folder: string,
-  track: { readonly name: string; readonly explicit: boolean; readonly album?: string },
-): ScannedTrack => ({
-  path: `${folder}/${track.name}.flac`,
-  size: 1000,
-  mtimeMs: 0,
-  title: track.name,
-  artist: "Seed Artist",
-  album: track.album ?? "Seed Album",
-  durationMs: 1000,
-  codec: "flac",
-  lossless: true,
-  explicit: track.explicit,
-  lyricsFiles: "",
-  lyricsReader: 1,
-  lyrics: [],
-  tagsReader: 1,
-});
+/**
+ * A seeded song as a scan would send it: one second of FLAC by `Seed Artist` unless it names an
+ * artist, without lyrics.
+ */
+const scannedOf = (folder: string, track: Infer<typeof seededTrack>): ScannedTrack => {
+  const scanned: ScannedTrack = {
+    path: `${folder}/${track.name}.flac`,
+    size: 1000,
+    mtimeMs: 0,
+    title: track.name,
+    artist: track.artist ?? "Seed Artist",
+    album: track.album ?? "Seed Album",
+    durationMs: 1000,
+    codec: "flac",
+    lossless: true,
+    explicit: track.explicit,
+    lyricsFiles: "",
+    lyricsReader: 1,
+    lyrics: [],
+    tagsReader: 1,
+  };
+
+  if (track.artists !== undefined) scanned.artists = track.artists;
+
+  if (track.genre !== undefined) scanned.genre = track.genre;
+
+  if (track.year !== undefined) scanned.year = track.year;
+
+  return scanned;
+};
 
 /**
  * Makes music libraries managed by `managerId`, each with a folder of its own and tracks in it,
@@ -107,6 +127,7 @@ export const seed = internalMutation({
           musicStore(ctx.db, meterFrom(NO_COST)),
           libraryId,
           rechecksFor(ctx, libraryId),
+          forgetFor(ctx),
         );
 
         const written = await inOrder(items, async (item) => batch.upsert(scannedOf(folder, item)));
@@ -533,4 +554,139 @@ export const lookupStatuses = internalQuery({
         .withIndex("by_track_status", (q) => q.eq("payload.trackId", trackId))
         .take(16)
     ).map((job) => job.status),
+});
+
+/**
+ * Stores plays as a release before the listening stats did: without `counted`, in no person's
+ * stats, and with no catch-up scheduled, so a test runs `music/listening:catchUp` itself.
+ */
+export const uncountedPlays = internalMutation({
+  args: {
+    userId: v.id("users"),
+    plays: v.array(v.object({ trackId: v.id("tracks"), playedAt: v.number() })),
+  },
+  returns: v.null(),
+  handler: async (ctx, { userId, plays }) => {
+    const store = musicStore(ctx.db, meterFrom(NO_COST));
+
+    await inOrder(plays, async ({ trackId, playedAt }) => {
+      const song = await store.get("tracks", trackId);
+
+      if (song === null) throw new Error(`no track ${trackId}`);
+
+      return store.insertPlay({
+        userId,
+        trackId,
+        albumId: song.albumId,
+        playedAt,
+        playbackId: null,
+        offlineAt: playedAt,
+      });
+    });
+
+    return null;
+  },
+});
+
+const tally = { count: v.number(), lastPlayedAt: v.number(), rank: v.number() };
+
+/**
+ * A person's listening stats as a test checks them: every row of theirs, and how many of their
+ * plays are not in the stats yet.
+ */
+export const listeningOf = internalQuery({
+  args: { userId: v.id("users") },
+  returns: v.object({
+    tracks: v.array(v.object({ id: v.id("tracks"), ...tally })),
+    albums: v.array(v.object({ id: v.id("albums"), ...tally })),
+    artists: v.array(v.object({ id: v.id("artists"), ...tally })),
+    plays: v.number(),
+    uncounted: v.number(),
+  }),
+  handler: async (ctx, { userId }) => {
+    const [tracks, albums, artists, plays] = await Promise.all([
+      ctx.db
+        .query("trackPlays")
+        .withIndex("by_user_track", (q) => q.eq("userId", userId))
+        .collect(),
+      ctx.db
+        .query("albumPlays")
+        .withIndex("by_user_album", (q) => q.eq("userId", userId))
+        .collect(),
+      ctx.db
+        .query("artistPlays")
+        .withIndex("by_user_artist", (q) => q.eq("userId", userId))
+        .collect(),
+      ctx.db
+        .query("plays")
+        .withIndex("by_user_played", (q) => q.eq("userId", userId))
+        .collect(),
+    ]);
+
+    return {
+      tracks: tracks.map((row) => ({
+        id: row.trackId,
+        count: row.count,
+        lastPlayedAt: row.lastPlayedAt,
+        rank: row.rank,
+      })),
+      albums: albums.map((row) => ({
+        id: row.albumId,
+        count: row.count,
+        lastPlayedAt: row.lastPlayedAt,
+        rank: row.rank,
+      })),
+      artists: artists.map((row) => ({
+        id: row.artistId,
+        count: row.count,
+        lastPlayedAt: row.lastPlayedAt,
+        rank: row.rank,
+      })),
+      plays: plays.length,
+      uncounted: plays.filter((play) => play.counted !== true).length,
+    };
+  },
+});
+
+/** How many listening stats rows, every person's, count these songs, albums, and artists. */
+export const statsLeft = internalQuery({
+  args: {
+    trackIds: v.array(v.id("tracks")),
+    albumIds: v.array(v.id("albums")),
+    artistIds: v.array(v.id("artists")),
+  },
+  returns: v.number(),
+  handler: async (ctx, { trackIds, albumIds, artistIds }) => {
+    const counts = await Promise.all([
+      ...trackIds.map(
+        async (trackId) =>
+          (
+            await ctx.db
+              .query("trackPlays")
+              .withIndex("by_track", (q) => q.eq("trackId", trackId))
+              .collect()
+          ).length,
+      ),
+      ...albumIds.map(
+        async (albumId) =>
+          (
+            await ctx.db
+              .query("albumPlays")
+              .withIndex("by_album", (q) => q.eq("albumId", albumId))
+              .collect()
+          ).length,
+      ),
+      ...artistIds.map(
+        async (artistId) =>
+          (
+            await ctx.db
+              .query("artistPlays")
+              .withIndex("by_artist", (q) => q.eq("artistId", artistId))
+              .collect()
+          ).length,
+      ),
+    ]);
+
+    return counts.reduce((sum, count) => sum + count, 0);
+  },
 });

@@ -7,11 +7,13 @@ import { fail } from "../core/lib/errors";
 import { reachOf } from "../core/permissions/grants";
 import type { ItemGate } from "../core/permissions/grants";
 import { callBudget, plus, readsOf, settleRead, times } from "../movies/reads";
-import type { ReadBudget, Reads } from "../movies/reads";
+import type { ReadBudget } from "../movies/reads";
 import { ALBUM_FACTS, budgetedGates, walkMusicLibraries } from "./access";
 import { trackFacts } from "./items";
+import { mixSongs } from "./mixes";
+import { personalShelves } from "./personal";
 import { ARTIST_ART_READS, artistArt, likedAmong, musicPresenter } from "./present";
-import { LIKED_READS, getsOf, rowsOf } from "./reads";
+import { LIKED_READS, getsOf, paid, rowsOf } from "./reads";
 import { totalsOf } from "./totals";
 import type { Totals } from "./totals";
 
@@ -37,21 +39,6 @@ const SEARCH_MAX = 50;
 
 /** The longest search query taken. */
 const QUERY_MAX = 200;
-
-/** Reads `count` docs with `read` when `budget` pays for `cost`, and settles it on what came back. */
-const paid = async <Row extends Parameters<typeof settleRead>[2][number]>(
-  budget: ReadBudget,
-  cost: Reads,
-  read: () => Promise<ReadonlyArray<Row>>,
-): Promise<ReadonlyArray<Row> | null> => {
-  if (!budget.take(cost)) return null;
-
-  const rows = await read();
-
-  settleRead(budget, cost, rows);
-
-  return rows;
-};
 
 const newestOf = async (
   db: DatabaseReader,
@@ -189,7 +176,9 @@ const searchLimit = (limit: number | undefined): number => {
     : fail("invalid_args", `Ask for 1 to ${SEARCH_MAX} results of each kind`);
 };
 
-export const { home, search } = register({
+export const { home, search, personal, mix } = register({
+  personal: personalShelves,
+  mix: mixSongs,
   home: async (ctx, _args, caller) => {
     const reach = await reachOf(ctx.db, caller);
     const budget = callBudget(reach);

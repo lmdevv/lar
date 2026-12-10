@@ -19,6 +19,9 @@ export const MUSIC_TABLE_NAMES = [
   "playlistItems",
   "likes",
   "plays",
+  "trackPlays",
+  "albumPlays",
+  "artistPlays",
   "playQueues",
   "playQueueEntries",
 ] as const;

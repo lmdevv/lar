@@ -1,10 +1,12 @@
 import { register } from "../../commands/music/play";
-import type { Id } from "../_generated/dataModel";
+import type { Doc, Id } from "../_generated/dataModel";
 import { fail } from "../core/lib/errors";
 import { reachOf } from "../core/permissions/grants";
 import { issuePersonalTicket } from "../core/tickets";
 import { cost } from "./budget";
 import { MUSIC_BOUNDS, TABLE_BYTES } from "./fit";
+import { recordPlays } from "./listening";
+import type { NewPlay } from "./listening";
 import { scheduleRequest } from "./lyricLookups";
 import { personMeter, playDecider, readDecided } from "./person";
 import { musicStore } from "./write";
@@ -81,14 +83,9 @@ export const { start, report, reportOffline } = register({
 
     if (recorded !== null) return { recorded: false };
 
-    await store.insertPlay({
-      userId: caller.userId,
-      trackId: track._id,
-      albumId: track.albumId,
-      playedAt: Date.now(),
-      playbackId,
-      offlineAt: null,
-    });
+    await recordPlays(ctx, store, [
+      { userId: caller.userId, track, playedAt: Date.now(), playbackId, offlineAt: null },
+    ]);
 
     return { recorded: true };
   },
@@ -121,17 +118,17 @@ export const { start, report, reportOffline } = register({
       ),
     );
 
-    const playable = new Map<Id<"tracks">, Id<"albums">>(
+    const playable = new Map<Id<"tracks">, Doc<"tracks">>(
       decided.flatMap(({ track, allowed }) =>
-        track !== null && allowed ? [[track._id, track.albumId] as const] : [],
+        track !== null && allowed ? [[track._id, track] as const] : [],
       ),
     );
 
-    const written = await Promise.all(
-      unique.map(async (play) => {
-        const albumId = playable.get(play.trackId);
+    const fresh = await Promise.all(
+      unique.map(async (play): Promise<ReadonlyArray<NewPlay>> => {
+        const track = playable.get(play.trackId);
 
-        if (albumId === undefined) return false;
+        if (track === undefined) return [];
 
         const known = await store.first("plays", (q) =>
           q.withIndex("by_user_track_offline", (index) =>
@@ -142,21 +139,24 @@ export const { start, report, reportOffline } = register({
           ),
         );
 
-        if (known !== null) return false;
+        if (known !== null) return [];
 
-        await store.insertPlay({
-          userId: caller.userId,
-          trackId: play.trackId,
-          albumId,
-          playedAt: Math.min(Math.max(0, play.playedAt + (now - sentAt)), now),
-          playbackId: null,
-          offlineAt: play.playedAt,
-        });
-
-        return true;
+        return [
+          {
+            userId: caller.userId,
+            track,
+            playedAt: Math.min(Math.max(0, play.playedAt + (now - sentAt)), now),
+            playbackId: null,
+            offlineAt: play.playedAt,
+          },
+        ];
       }),
     );
 
-    return { recorded: written.filter(Boolean).length };
+    const recording = fresh.flat();
+
+    await recordPlays(ctx, store, recording);
+
+    return { recorded: recording.length };
   },
 });

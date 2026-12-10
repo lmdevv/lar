@@ -93,6 +93,12 @@ const artistCard = v.object({
   artUrl,
 });
 
+/**
+ * A mix Home offers: an artist's (`key` is the artist's id), a genre's (the genre as tagged), or a
+ * decade's (its first year, such as `1990`).
+ */
+const mixKind = v.union(v.literal("artist"), v.literal("genre"), v.literal("decade"));
+
 /** Someone named on shared things: a playlist's owner, or who added a song. */
 const contributor = v.object({ id: v.id("users"), name: v.string() });
 
@@ -241,6 +247,39 @@ export const music = [
         durationMs: v.number(),
       }),
     }),
+  }),
+  query("music.library.personal", {
+    summary:
+      "Show shelves built from what you play: albums to pick again, songs on repeat, top artists, favorites you have not played in a while, albums you never played, and mixes",
+    scope: "music:read",
+    args: {},
+    result: v.object({
+      /** Up to 8 albums you play most now. */
+      quickPicks: v.array(albumCard),
+      /** Up to 20 songs you played 3 times or more and keep playing now. */
+      onRepeat: v.array(track),
+      /** Up to 12 artists you play most now, one per name across libraries. */
+      topArtists: v.array(artistCard),
+      /** Up to 20 of your 200 most played songs, played 5 times or more, not in the last 60 days. */
+      forgotten: v.array(track),
+      /** Up to 12 albums added over 14 days ago that you never played, newest first. */
+      neverPlayed: v.array(albumCard),
+      /** Up to 6 mixes of what you play, each able to fill 15 songs; play one with music.library.mix. */
+      mixes: v.array(v.object({ kind: mixKind, key: v.string(), title: v.string(), artUrl })),
+    }),
+  }),
+  query("music.library.mix", {
+    summary:
+      "Pick up to 50 songs you may play for a mix from music.library.personal, shuffled the same way all day",
+    scope: "music:read",
+    args: {
+      kind: mixKind,
+      /** The mix's key, as music.library.personal answers it. */
+      key: v.string(),
+      /** Today as YYYY-MM-DD on your device: the same day keeps the same songs and order. */
+      day: v.string(),
+    },
+    result: v.object({ title: v.string(), trackIds: v.array(v.id("tracks")) }),
   }),
   query("music.library.search", {
     summary: "Search the songs, albums, and artists you may play",

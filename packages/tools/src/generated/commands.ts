@@ -6607,6 +6607,159 @@ export const coreCommands = {
     }),
     method: (platform) => platform.music.library.home,
   }),
+  "music.library.mix": coreCommand({
+    name: "music.library.mix",
+    kind: "query",
+    does: "reads",
+    scope: "music:read",
+    refusesKeys: false,
+    tool: "anywhere",
+    summary:
+      "Pick up to 50 songs you may play for a mix from music.library.personal, shuffled the same way all day",
+    args: Schema.Struct({
+      kind: Schema.Union([
+        Schema.Literal("artist"),
+        Schema.Literal("genre"),
+        Schema.Literal("decade"),
+      ]),
+      key: Schema.String,
+      day: Schema.String,
+    }),
+    result: Schema.Struct({
+      title: Schema.String,
+      trackIds: Schema.Array(Schema.String.pipe(Schema.brand("Id<tracks>"))),
+    }),
+    method: (platform) => platform.music.library.mix,
+  }),
+  "music.library.personal": coreCommand({
+    name: "music.library.personal",
+    kind: "query",
+    does: "reads",
+    scope: "music:read",
+    refusesKeys: false,
+    tool: "anywhere",
+    summary:
+      "Show shelves built from what you play: albums to pick again, songs on repeat, top artists, favorites you have not played in a while, albums you never played, and mixes",
+    args: Schema.Struct({}),
+    result: Schema.Struct({
+      quickPicks: Schema.Array(
+        Schema.Struct({
+          id: Schema.String.pipe(Schema.brand("Id<albums>")),
+          title: Schema.String,
+          artist: Schema.String,
+          artistId: Schema.String.pipe(Schema.brand("Id<artists>")),
+          credits: Schema.optionalKey(
+            Schema.Array(
+              Schema.Struct({
+                artistId: Schema.String.pipe(Schema.brand("Id<artists>")),
+                name: Schema.String,
+              }),
+            ),
+          ),
+          year: Schema.Union([Schema.Finite, Schema.Null]),
+          artUrl: Schema.Union([Schema.String, Schema.Null]),
+          trackCount: Schema.Finite,
+        }),
+      ),
+      onRepeat: Schema.Array(
+        Schema.Struct({
+          id: Schema.String.pipe(Schema.brand("Id<tracks>")),
+          title: Schema.String,
+          artist: Schema.String,
+          artistId: Schema.String.pipe(Schema.brand("Id<artists>")),
+          credits: Schema.optionalKey(
+            Schema.Array(
+              Schema.Struct({
+                artistId: Schema.String.pipe(Schema.brand("Id<artists>")),
+                name: Schema.String,
+              }),
+            ),
+          ),
+          album: Schema.String,
+          albumId: Schema.String.pipe(Schema.brand("Id<albums>")),
+          trackNumber: Schema.Union([Schema.Finite, Schema.Null]),
+          discNumber: Schema.Union([Schema.Finite, Schema.Null]),
+          durationMs: Schema.Finite,
+          codec: Schema.String,
+          lossless: Schema.Boolean,
+          bitrate: Schema.Union([Schema.Finite, Schema.Null]),
+          sampleRate: Schema.Union([Schema.Finite, Schema.Null]),
+          bitDepth: Schema.Union([Schema.Finite, Schema.Null]),
+          artUrl: Schema.Union([Schema.String, Schema.Null]),
+          liked: Schema.Boolean,
+        }),
+      ),
+      topArtists: Schema.Array(
+        Schema.Struct({
+          id: Schema.String.pipe(Schema.brand("Id<artists>")),
+          name: Schema.String,
+          albumCount: Schema.Finite,
+          trackCount: Schema.optionalKey(Schema.Finite),
+          artUrl: Schema.Union([Schema.String, Schema.Null]),
+        }),
+      ),
+      forgotten: Schema.Array(
+        Schema.Struct({
+          id: Schema.String.pipe(Schema.brand("Id<tracks>")),
+          title: Schema.String,
+          artist: Schema.String,
+          artistId: Schema.String.pipe(Schema.brand("Id<artists>")),
+          credits: Schema.optionalKey(
+            Schema.Array(
+              Schema.Struct({
+                artistId: Schema.String.pipe(Schema.brand("Id<artists>")),
+                name: Schema.String,
+              }),
+            ),
+          ),
+          album: Schema.String,
+          albumId: Schema.String.pipe(Schema.brand("Id<albums>")),
+          trackNumber: Schema.Union([Schema.Finite, Schema.Null]),
+          discNumber: Schema.Union([Schema.Finite, Schema.Null]),
+          durationMs: Schema.Finite,
+          codec: Schema.String,
+          lossless: Schema.Boolean,
+          bitrate: Schema.Union([Schema.Finite, Schema.Null]),
+          sampleRate: Schema.Union([Schema.Finite, Schema.Null]),
+          bitDepth: Schema.Union([Schema.Finite, Schema.Null]),
+          artUrl: Schema.Union([Schema.String, Schema.Null]),
+          liked: Schema.Boolean,
+        }),
+      ),
+      neverPlayed: Schema.Array(
+        Schema.Struct({
+          id: Schema.String.pipe(Schema.brand("Id<albums>")),
+          title: Schema.String,
+          artist: Schema.String,
+          artistId: Schema.String.pipe(Schema.brand("Id<artists>")),
+          credits: Schema.optionalKey(
+            Schema.Array(
+              Schema.Struct({
+                artistId: Schema.String.pipe(Schema.brand("Id<artists>")),
+                name: Schema.String,
+              }),
+            ),
+          ),
+          year: Schema.Union([Schema.Finite, Schema.Null]),
+          artUrl: Schema.Union([Schema.String, Schema.Null]),
+          trackCount: Schema.Finite,
+        }),
+      ),
+      mixes: Schema.Array(
+        Schema.Struct({
+          kind: Schema.Union([
+            Schema.Literal("artist"),
+            Schema.Literal("genre"),
+            Schema.Literal("decade"),
+          ]),
+          key: Schema.String,
+          title: Schema.String,
+          artUrl: Schema.Union([Schema.String, Schema.Null]),
+        }),
+      ),
+    }),
+    method: (platform) => platform.music.library.personal,
+  }),
   "music.library.search": coreCommand({
     name: "music.library.search",
     kind: "query",

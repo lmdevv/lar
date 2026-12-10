@@ -74,7 +74,8 @@ export const CALL_COST: Cost = {
   lyricBytes: CALL_LYRIC_BYTES,
 };
 
-const within = (spent: Cost, limit: Cost): boolean =>
+/** Whether `spent` stays within `limit` in every measure. */
+export const within = (spent: Cost, limit: Cost): boolean =>
   spent.work.ranges <= limit.work.ranges &&
   spent.work.writes <= limit.work.writes &&
   spent.readBytes <= limit.readBytes &&

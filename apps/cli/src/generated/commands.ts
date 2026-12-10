@@ -830,6 +830,16 @@ export const generatedCommands = [
     secrets: [],
     paginated: false,
   }),
+  cliCommand(coreCommands["music.library.mix"], {
+    path: ["music", "library", "mix"],
+    secrets: [],
+    paginated: false,
+  }),
+  cliCommand(coreCommands["music.library.personal"], {
+    path: ["music", "library", "personal"],
+    secrets: [],
+    paginated: false,
+  }),
   cliCommand(coreCommands["music.library.search"], {
     path: ["music", "library", "search"],
     secrets: [],
