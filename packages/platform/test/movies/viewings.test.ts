@@ -1,0 +1,334 @@
+import { join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
+
+import type { FunctionReturnType } from "convex/server";
+import { beforeAll, describe, expect, it } from "vitest";
+
+import { api } from "../../convex/_generated/api";
+import type { Id } from "../../convex/_generated/dataModel";
+import { eventually } from "../core/jobs/driver";
+import { enroll } from "../devices";
+import type { Member } from "../devices";
+import { refusal } from "../sign-in";
+import { coreStackFromEnvFile } from "../stack-env";
+import { finishJob, hasRows } from "./catalog";
+import { episodeFile, scannedTitle } from "./scanned";
+import { fileIn, scanInto, seasonOf, shelfOf, titleIn } from "./shelf";
+import type { Shelf } from "./shelf";
+
+const stack = coreStackFromEnvFile();
+
+/** How far past the wall time since its start the server lets a viewing's watched time go. */
+const WATCHED_SLACK_MS = 5_000;
+
+/** A device clock an hour behind the server's. */
+const deviceNow = (): number => Date.now() - 3_600_000;
+
+type Viewing = FunctionReturnType<typeof api.movies.history.viewings>["page"][number];
+
+interface Start {
+  readonly playbackId: string;
+  readonly startedAt: number;
+}
+
+interface Played {
+  readonly positionMs: number;
+  readonly watchedMs: number;
+  readonly session?: boolean;
+}
+
+const viewingsOf = async (who: Member): Promise<ReadonlyArray<Viewing>> =>
+  (
+    await who.signedIn.client.query(api.movies.history.viewings, {
+      paginationOpts: { numItems: 200, cursor: null },
+    })
+  ).page;
+
+/** `who`'s viewings of `fileId` that started at or after `since`, newest first. */
+const viewingsSince = async (who: Member, fileId: Id<"mediaFiles">, since: number) =>
+  (await viewingsOf(who)).filter((row) => row.fileId === fileId && row.startedAt >= since);
+
+const startOf = (who: Member, titleId: Id<"titles">): Promise<Start> =>
+  who.signedIn.client.mutation(api.movies.play.start, { titleId });
+
+const reportOf =
+  (who: Member, fileId: Id<"mediaFiles">, start: Start) =>
+  ({ positionMs, watchedMs, session = false }: Played) =>
+    who.signedIn.client.mutation(api.movies.play.report, {
+      fileId,
+      positionMs,
+      durationMs: 600_000,
+      event: "tick",
+      playbackId: start.playbackId,
+      startedAt: start.startedAt,
+      viewing: { watchedMs, session, utcOffsetMinutes: 120 },
+    });
+
+describe.skipIf(stack === undefined)("movies viewing history", { timeout: 180_000 }, () => {
+  let shelf: Shelf;
+
+  beforeAll(async () => {
+    if (stack === undefined) return;
+
+    shelf = await shelfOf(stack, `view-${Math.random().toString(36).slice(2, 8)}`);
+  }, 180_000);
+
+  it("keep one row per start, its watched time never going down, whatever reports repeat or come late", async () => {
+    const titleId = titleIn(shelf, "Sintel");
+    const fileId = fileIn(shelf, "Sintel");
+    const phone = await enroll(shelf.aiko.signedIn, "Phone");
+    const start = await startOf(shelf.aiko, titleId);
+    const report = reportOf(shelf.aiko, fileId, start);
+
+    expect(await report({ positionMs: 30_000, watchedMs: 0 })).toEqual({
+      applied: true,
+      watched: false,
+    });
+    await report({ positionMs: 31_000, watchedMs: 1_000 });
+    await report({ positionMs: 90_000, watchedMs: 2_000, session: true });
+    await report({ positionMs: 90_000, watchedMs: 2_000 });
+    await report({ positionMs: 31_500, watchedMs: 1_500 });
+
+    const rows = await viewingsSince(shelf.aiko, fileId, start.startedAt);
+    const lastAt = rows[0]?.lastAt ?? 0;
+
+    expect(lastAt).toBeGreaterThanOrEqual(start.startedAt);
+    expect(rows).toEqual([
+      {
+        titleId,
+        episodeId: null,
+        fileId,
+        name: "Sintel",
+        episode: null,
+        startedAt: start.startedAt,
+        lastAt,
+        watchedMs: 2_000,
+        fromPositionMs: 30_000,
+        toPositionMs: 90_000,
+        durationMs: 600_000,
+        session: true,
+        offline: false,
+        deviceId: phone.deviceId,
+        utcOffsetMinutes: 120,
+      },
+    ]);
+  });
+
+  it("keep a watched time within the wall time since its start", async () => {
+    const titleId = titleIn(shelf, "Big Buck Bunny");
+    const fileId = fileIn(shelf, "Big Buck Bunny");
+    const start = await startOf(shelf.mateo, titleId);
+    const report = reportOf(shelf.mateo, fileId, start);
+
+    await report({ positionMs: 10_000, watchedMs: 3_600_000 });
+
+    const [bounded] = await viewingsSince(shelf.mateo, fileId, start.startedAt);
+
+    expect(bounded?.watchedMs).toBeLessThanOrEqual(Date.now() - start.startedAt + WATCHED_SLACK_MS);
+    expect(bounded?.watchedMs).toBeGreaterThanOrEqual(WATCHED_SLACK_MS);
+
+    await report({ positionMs: 11_000, watchedMs: 1_000 });
+
+    const [kept] = await viewingsSince(shelf.mateo, fileId, start.startedAt);
+
+    expect(kept?.watchedMs).toBe(bounded?.watchedMs);
+    expect(kept?.toPositionMs).toBe(10_000);
+  });
+
+  it("make a rewatch a second row, and leave a newer start's row and progress to it", async () => {
+    const titleId = titleIn(shelf, "Unrated Short");
+    const fileId = fileIn(shelf, "Unrated Short");
+    const older = await startOf(shelf.owner, titleId);
+
+    // Two starts of one title begin at different times; a millisecond apart is enough.
+    await sleep(5);
+
+    const newer = await startOf(shelf.owner, titleId);
+
+    expect(
+      await reportOf(shelf.owner, fileId, newer)({ positionMs: 40_000, watchedMs: 0 }),
+    ).toEqual({ applied: true, watched: false });
+    expect(
+      await reportOf(shelf.owner, fileId, older)({ positionMs: 10_000, watchedMs: 0 }),
+    ).toEqual({ applied: false, watched: false });
+    expect((await startOf(shelf.owner, titleId)).playbackId).not.toBe(newer.playbackId);
+    expect(
+      (await shelf.owner.signedIn.client.mutation(api.movies.play.start, { titleId }))
+        .resumePositionMs,
+    ).toBe(40_000);
+
+    const rows = await viewingsSince(shelf.owner, fileId, older.startedAt);
+
+    expect(rows.map((row) => [row.startedAt, row.fromPositionMs, row.toPositionMs])).toEqual([
+      [newer.startedAt, 40_000, 40_000],
+      [older.startedAt, 10_000, 10_000],
+    ]);
+  });
+
+  it("record an offline viewing once however often it is sent, on the server's clock", async () => {
+    const fileId = fileIn(shelf, "Tears of Steel");
+    const startedAt = deviceNow() - 60_000;
+    const since = Date.now() - 120_000;
+
+    const send = (viewingStart: number, watchedMs: number, playedAt: number) =>
+      shelf.aiko.signedIn.client.mutation(api.movies.play.reportOffline, {
+        fileId,
+        positionMs: 20_000 + watchedMs,
+        durationMs: 600_000,
+        playedAt,
+        sentAt: deviceNow(),
+        viewing: {
+          startedAt: viewingStart,
+          fromPositionMs: 20_000,
+          watchedMs,
+          utcOffsetMinutes: -300,
+        },
+      });
+
+    await send(startedAt, 40_000, startedAt + 41_000);
+    await send(startedAt, 40_000, startedAt + 41_000);
+    await send(startedAt, 999_999, startedAt + 50_000);
+    await send(startedAt - 600_000, 5_000, startedAt - 590_000);
+
+    const rows = await viewingsSince(shelf.aiko, fileId, since - 600_000);
+
+    expect(rows.map((row) => [row.offline, row.fromPositionMs, row.toPositionMs])).toEqual([
+      [true, 20_000, 20_000 + 999_999],
+      [true, 20_000, 25_000],
+    ]);
+    // Bounded by the 50 seconds it played on the device's clock, give or take each send's latency.
+    expect(rows[0]?.watchedMs).toBeGreaterThan(50_000 + WATCHED_SLACK_MS - 1_000);
+    expect(rows[0]?.watchedMs).toBeLessThan(50_000 + WATCHED_SLACK_MS + 1_000);
+    expect(rows[1]?.watchedMs).toBe(5_000);
+    expect(rows[0]?.startedAt).toBeGreaterThanOrEqual(since);
+    expect(rows[0]?.startedAt).toBeLessThanOrEqual(Date.now() - 59_000);
+    expect(rows[0]?.utcOffsetMinutes).toBe(-300);
+    expect(rows[0]?.session).toBe(false);
+  });
+
+  it("page each person's own viewings, newest first, and let no one else write or read them", async () => {
+    const titleId = titleIn(shelf, "Caminandes");
+    const [episode] = await seasonOf(shelf.aiko.signedIn.client, titleId, 1);
+
+    if (episode === undefined) throw new Error("Caminandes has no first episode");
+
+    const fileId = fileIn(shelf, "Caminandes");
+
+    const first = await shelf.aiko.signedIn.client.mutation(api.movies.play.start, {
+      titleId,
+      episodeId: episode.id,
+    });
+
+    await reportOf(shelf.aiko, fileId, first)({ positionMs: 1_000, watchedMs: 0 });
+    await sleep(5);
+
+    const second = await startOf(shelf.aiko, titleIn(shelf, "Sintel"));
+
+    await reportOf(shelf.aiko, fileIn(shelf, "Sintel"), second)({ positionMs: 0, watchedMs: 0 });
+
+    const pageOne = await shelf.aiko.signedIn.client.query(api.movies.history.viewings, {
+      paginationOpts: { numItems: 1, cursor: null },
+    });
+
+    const pageTwo = await shelf.aiko.signedIn.client.query(api.movies.history.viewings, {
+      paginationOpts: { numItems: 1, cursor: pageOne.continueCursor },
+    });
+
+    expect([...pageOne.page, ...pageTwo.page].map((row) => row.startedAt)).toEqual([
+      second.startedAt,
+      first.startedAt,
+    ]);
+    expect(pageTwo.page[0]).toMatchObject({
+      name: "Caminandes",
+      episodeId: episode.id,
+      episode: { seasonNumber: 1, episodeNumber: 1, name: episode.name },
+    });
+
+    expect(
+      await refusal(reportOf(shelf.outsider, fileId, first)({ positionMs: 2_000, watchedMs: 0 })),
+    ).toBe("not_found");
+    await reportOf(shelf.sam, fileId, first)({ positionMs: 5_000, watchedMs: 1 });
+    expect(
+      await refusal(reportOf(shelf.aiko, fileId, first)({ positionMs: 2_000, watchedMs: -1 })),
+    ).toBe("invalid_args");
+    expect(
+      await refusal(
+        shelf.aiko.signedIn.client.mutation(api.movies.play.report, {
+          fileId,
+          positionMs: 2_000,
+          event: "tick",
+          playbackId: first.playbackId,
+          startedAt: first.startedAt,
+          viewing: { watchedMs: 1, session: false, utcOffsetMinutes: 24 * 60 },
+        }),
+      ),
+    ).toBe("invalid_args");
+
+    const [aikos] = await viewingsSince(shelf.aiko, fileId, first.startedAt);
+    const sams = await viewingsSince(shelf.sam, fileId, first.startedAt);
+
+    expect([aikos?.toPositionMs, aikos?.watchedMs]).toEqual([1_000, 0]);
+    expect(sams.map((row) => [row.toPositionMs, row.watchedMs])).toEqual([[5_000, 1]]);
+    expect(await viewingsSince(shelf.outsider, fileId, first.startedAt)).toEqual([]);
+    expect(
+      (await viewingsOf(shelf.mateo)).filter((row) => row.startedAt === first.startedAt),
+    ).toEqual([]);
+  });
+
+  it("record no viewing for a report that carries none, saving its progress as before", async () => {
+    const titleId = titleIn(shelf, "Pioneer One");
+    const fileId = fileIn(shelf, "Pioneer One");
+    const start = await startOf(shelf.mateo, titleId);
+
+    expect(
+      await shelf.mateo.signedIn.client.mutation(api.movies.play.report, {
+        fileId,
+        positionMs: 590_000,
+        durationMs: 600_000,
+        event: "ended",
+        playbackId: start.playbackId,
+        startedAt: start.startedAt,
+      }),
+    ).toEqual({ applied: true, watched: true });
+    expect(await viewingsSince(shelf.mateo, fileId, start.startedAt)).toEqual([]);
+  });
+
+  it("keep viewings, with the names they had, once their library is removed", async () => {
+    if (stack === undefined) return;
+
+    const show = scannedTitle("show", `nfo:gone-${Math.random()}`, "Gone Show");
+
+    const library = await scanInto(stack, shelf.owner, "Gone", (root) => [
+      episodeFile(join(root, "Gone Show", "1.mkv"), show, 2, 3),
+    ]);
+
+    await finishJob(stack, library.lease);
+
+    const [file] = library.files;
+
+    if (file === undefined) throw new Error("the scan landed no file");
+
+    const fileId = file.fileId;
+    const titleId = file.titleId;
+    const start = await startOf(shelf.owner, titleId);
+
+    await reportOf(shelf.owner, fileId, start)({ positionMs: 1_000, watchedMs: 1_000 });
+
+    const [before] = await viewingsSince(shelf.owner, fileId, start.startedAt);
+
+    await shelf.owner.signedIn.client.mutation(api.core.libraries.remove, {
+      libraryId: library.libraryId,
+    });
+    await eventually(
+      "the removed library's rows to go",
+      async () => ((await hasRows(stack, library.libraryId)) ? null : true),
+      120_000,
+    );
+
+    expect(before).toMatchObject({
+      name: "Gone Show",
+      episode: { seasonNumber: 2, episodeNumber: 3 },
+    });
+    expect(await viewingsSince(shelf.owner, fileId, start.startedAt)).toEqual([before]);
+  });
+});

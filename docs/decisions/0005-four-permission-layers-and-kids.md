@@ -339,7 +339,8 @@ Rejected in this build:
 ## Movies commands (amended 2026-11-09)
 
 The movies commands (ADR 0009) port old movies' actions onto the core. A person's progress,
-history, and list are theirs (D12, D36), in `watchProgress` and `myList` keyed by user.
+history, and list are theirs (D12, D36), in `watchProgress`, `viewings`, and `myList` keyed by
+user.
 
 ### Title commands do not declare their target
 

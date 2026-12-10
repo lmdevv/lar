@@ -391,6 +391,36 @@ const historyEntry = v.object({
   lastPlayedAt: v.number(),
 });
 
+/** One start of a movie or an episode in your viewing history, with the names it had then. */
+const viewing = v.object({
+  titleId: v.id("titles"),
+  episodeId: nullable(v.id("episodes")),
+  fileId: v.id("mediaFiles"),
+  /** The movie's or the show's name when it played. */
+  name: v.string(),
+  /** The episode's place and name when it played; null for a movie. */
+  episode: nullable(
+    v.object({ seasonNumber: v.number(), episodeNumber: v.number(), name: v.string() }),
+  ),
+  startedAt: v.number(),
+  /** When it last played. */
+  lastAt: v.number(),
+  /** How long the picture played: pauses, stalls, and skipped stretches count nothing. */
+  watchedMs: v.number(),
+  /** Where playback was at its first report and at its last. */
+  fromPositionMs: v.number(),
+  toPositionMs: v.number(),
+  durationMs: v.number(),
+  /** Whether any of it played in a group session. */
+  session: v.boolean(),
+  /** Whether it played from a download, offline. */
+  offline: v.boolean(),
+  /** The device it played on, when known. */
+  deviceId: nullable(v.id("devices")),
+  /** The device's offset from UTC as it played, in minutes. */
+  utcOffsetMinutes: v.number(),
+});
+
 const collection = v.object({
   id: v.id("collections"),
   name: v.string(),
@@ -779,6 +809,13 @@ export const movies = [
     args: { paginationOpts: paginationOptsValidator },
     result: paginationResultValidator(historyEntry),
   }),
+  query("movies.history.viewings", {
+    summary:
+      "List your viewings, newest first: each start of a movie or an episode and how long it played",
+    scope: "movies:read",
+    args: { paginationOpts: paginationOptsValidator },
+    result: paginationResultValidator(viewing),
+  }),
   mutation("movies.history.markWatched", {
     summary: "Mark a movie, an episode, or a whole show watched",
     does: "adds",
@@ -823,7 +860,8 @@ export const movies = [
     }),
   }),
   mutation("movies.play.report", {
-    summary: "Save your position in a file you started, marking it watched at the end",
+    summary:
+      "Save your position in a file you started and how long it played, marking it watched at the end",
     does: "adds",
     scope: "movies:play",
     args: {
@@ -835,11 +873,23 @@ export const movies = [
       playbackId: v.string(),
       /** `startedAt` from the same start. */
       startedAt: v.number(),
+      /** What this start's viewing history records; omitted, the report records no viewing. */
+      viewing: v.optional(
+        v.object({
+          /** How long the picture played since the start: pauses, stalls, and seeks add nothing. */
+          watchedMs: v.number(),
+          /** Whether playback follows a group session now. */
+          session: v.boolean(),
+          /** The device's offset from UTC now, in minutes. */
+          utcOffsetMinutes: v.number(),
+        }),
+      ),
     },
     result: progressReceipt,
   }),
   mutation("movies.play.reportOffline", {
-    summary: "Save progress made while playing a download offline; newer progress elsewhere wins",
+    summary:
+      "Save progress made playing a download offline and how long it played; newer progress elsewhere wins",
     does: "adds",
     scope: "movies:play",
     args: {
@@ -850,6 +900,19 @@ export const movies = [
       playedAt: v.number(),
       /** The device's clock as it sends this, so the server corrects `playedAt` for its skew. */
       sentAt: v.number(),
+      /** The offline viewing this progress belongs to; omitted, the report records no viewing. */
+      viewing: v.optional(
+        v.object({
+          /** When the viewing started, by the device's clock: the same viewing sends the same. */
+          startedAt: v.number(),
+          /** Where the viewing started. */
+          fromPositionMs: v.number(),
+          /** How long the picture played by `playedAt`: pauses, stalls, and seeks add nothing. */
+          watchedMs: v.number(),
+          /** The device's offset from UTC as it played, in minutes. */
+          utcOffsetMinutes: v.number(),
+        }),
+      ),
     },
     result: progressReceipt,
   }),

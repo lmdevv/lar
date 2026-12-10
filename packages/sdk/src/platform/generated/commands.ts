@@ -3340,6 +3340,59 @@ const movies_history_markWatched = mutation({
   result: Schema.Null,
 });
 
+const movies_history_viewings = query({
+  name: "movies.history.viewings",
+  path: "movies/history:viewings",
+  args: Schema.Struct({
+    paginationOpts: Schema.Struct({
+      numItems: Schema.Finite,
+      cursor: Schema.Union([Schema.String, Schema.Null]),
+      endCursor: Schema.optionalKey(Schema.Union([Schema.String, Schema.Null])),
+      id: Schema.optionalKey(Schema.Finite),
+      maximumRowsRead: Schema.optionalKey(Schema.Finite),
+      maximumBytesRead: Schema.optionalKey(Schema.Finite),
+    }),
+  }),
+  result: Schema.Struct({
+    page: Schema.Array(
+      Schema.Struct({
+        titleId: Schema.String.pipe(Schema.brand("Id<titles>")),
+        episodeId: Schema.Union([Schema.String.pipe(Schema.brand("Id<episodes>")), Schema.Null]),
+        fileId: Schema.String.pipe(Schema.brand("Id<mediaFiles>")),
+        name: Schema.String,
+        episode: Schema.Union([
+          Schema.Struct({
+            seasonNumber: Schema.Finite,
+            episodeNumber: Schema.Finite,
+            name: Schema.String,
+          }),
+          Schema.Null,
+        ]),
+        startedAt: Schema.Finite,
+        lastAt: Schema.Finite,
+        watchedMs: Schema.Finite,
+        fromPositionMs: Schema.Finite,
+        toPositionMs: Schema.Finite,
+        durationMs: Schema.Finite,
+        session: Schema.Boolean,
+        offline: Schema.Boolean,
+        deviceId: Schema.Union([Schema.String.pipe(Schema.brand("Id<devices>")), Schema.Null]),
+        utcOffsetMinutes: Schema.Finite,
+      }),
+    ),
+    continueCursor: Schema.String,
+    isDone: Schema.Boolean,
+    splitCursor: Schema.optionalKey(Schema.Union([Schema.String, Schema.Null])),
+    pageStatus: Schema.optionalKey(
+      Schema.Union([
+        Schema.Literal("SplitRecommended"),
+        Schema.Literal("SplitRequired"),
+        Schema.Null,
+      ]),
+    ),
+  }),
+});
+
 const movies_imports_cancel = mutation({
   name: "movies.imports.cancel",
   path: "movies/imports:cancel",
@@ -3680,6 +3733,13 @@ const movies_play_report = mutation({
     ]),
     playbackId: Schema.String,
     startedAt: Schema.Finite,
+    viewing: Schema.optionalKey(
+      Schema.Struct({
+        watchedMs: Schema.Finite,
+        session: Schema.Boolean,
+        utcOffsetMinutes: Schema.Finite,
+      }),
+    ),
   }),
   result: Schema.Struct({ applied: Schema.Boolean, watched: Schema.Boolean }),
 });
@@ -3693,6 +3753,14 @@ const movies_play_reportOffline = mutation({
     durationMs: Schema.Finite,
     playedAt: Schema.Finite,
     sentAt: Schema.Finite,
+    viewing: Schema.optionalKey(
+      Schema.Struct({
+        startedAt: Schema.Finite,
+        fromPositionMs: Schema.Finite,
+        watchedMs: Schema.Finite,
+        utcOffsetMinutes: Schema.Finite,
+      }),
+    ),
   }),
   result: Schema.Struct({ applied: Schema.Boolean, watched: Schema.Boolean }),
 });
@@ -7204,6 +7272,8 @@ export const effectMethods = (method: EffectBuilder) => ({
       markUnwatched: method.mutation(movies_history_markUnwatched),
       /** `movies.history.markWatched` (mutation, movies:play): Mark a movie, an episode, or a whole show watched. */
       markWatched: method.mutation(movies_history_markWatched),
+      /** `movies.history.viewings` (query, movies:read): List your viewings, newest first: each start of a movie or an episode and how long it played. */
+      viewings: method.query(movies_history_viewings),
     },
     imports: {
       /** `movies.imports.cancel` (mutation, movies:edit): Stop a Jellyfin or Plex import, as an owner or an admin; what it already wrote stays. */
@@ -7238,9 +7308,9 @@ export const effectMethods = (method: EffectBuilder) => ({
       search: method.query(movies_people_search),
     },
     play: {
-      /** `movies.play.report` (mutation, movies:play): Save your position in a file you started, marking it watched at the end. */
+      /** `movies.play.report` (mutation, movies:play): Save your position in a file you started and how long it played, marking it watched at the end. */
       report: method.mutation(movies_play_report),
-      /** `movies.play.reportOffline` (mutation, movies:play): Save progress made while playing a download offline; newer progress elsewhere wins. */
+      /** `movies.play.reportOffline` (mutation, movies:play): Save progress made playing a download offline and how long it played; newer progress elsewhere wins. */
       reportOffline: method.mutation(movies_play_reportOffline),
       /** `movies.play.start` (mutation, movies:play): Start a movie or an episode: choose its file, resume your position, and get a stream ticket for this session. */
       start: method.mutation(movies_play_start),
@@ -7734,6 +7804,8 @@ export const promiseMethods = (method: PromiseBuilder) => ({
       markUnwatched: method.mutation(movies_history_markUnwatched),
       /** `movies.history.markWatched` (mutation, movies:play): Mark a movie, an episode, or a whole show watched. */
       markWatched: method.mutation(movies_history_markWatched),
+      /** `movies.history.viewings` (query, movies:read): List your viewings, newest first: each start of a movie or an episode and how long it played. */
+      viewings: method.query(movies_history_viewings),
     },
     imports: {
       /** `movies.imports.cancel` (mutation, movies:edit): Stop a Jellyfin or Plex import, as an owner or an admin; what it already wrote stays. */
@@ -7768,9 +7840,9 @@ export const promiseMethods = (method: PromiseBuilder) => ({
       search: method.query(movies_people_search),
     },
     play: {
-      /** `movies.play.report` (mutation, movies:play): Save your position in a file you started, marking it watched at the end. */
+      /** `movies.play.report` (mutation, movies:play): Save your position in a file you started and how long it played, marking it watched at the end. */
       report: method.mutation(movies_play_report),
-      /** `movies.play.reportOffline` (mutation, movies:play): Save progress made while playing a download offline; newer progress elsewhere wins. */
+      /** `movies.play.reportOffline` (mutation, movies:play): Save progress made playing a download offline and how long it played; newer progress elsewhere wins. */
       reportOffline: method.mutation(movies_play_reportOffline),
       /** `movies.play.start` (mutation, movies:play): Start a movie or an episode: choose its file, resume your position, and get a stream ticket for this session. */
       start: method.mutation(movies_play_start),

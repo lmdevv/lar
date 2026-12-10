@@ -144,6 +144,7 @@ import type * as movies_trickplay from "../movies/trickplay.js";
 import type * as movies_trickplayState from "../movies/trickplayState.js";
 import type * as movies_validators from "../movies/validators.js";
 import type * as movies_viewing from "../movies/viewing.js";
+import type * as movies_viewings from "../movies/viewings.js";
 import type * as movies_write from "../movies/write.js";
 import type * as music_access from "../music/access.js";
 import type * as music_albums from "../music/albums.js";
@@ -326,6 +327,7 @@ declare const fullApi: ApiFromModules<{
   "movies/trickplayState": typeof movies_trickplayState;
   "movies/validators": typeof movies_validators;
   "movies/viewing": typeof movies_viewing;
+  "movies/viewings": typeof movies_viewings;
   "movies/write": typeof movies_write;
   "music/access": typeof music_access;
   "music/albums": typeof music_albums;
