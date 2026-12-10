@@ -620,11 +620,15 @@ during a stream, first on the GPU without it and then in software.
   samples thrown away, and moves the Jam refused as the host's, sent only for a 30 s that held a
   correction, an ignored event, a thrown-away sample, a refused move, or a drift past the
   follower's own in-step distance (wider for a player that cannot change its rate), and on leaving
-  for the rest of a window under the same rule, so a Jam followed in step writes none; `LockScreen.press_ignored` on iOS for a press older than the person's newest
+  for the rest of a window under the same rule, so a Jam followed in step writes none within a
+  song: each song change makes one rate nudge on every follower, the host's too, so each song
+  writes one summary per page; `LockScreen.press_ignored` on iOS for a press older than the person's newest
   choice; and `Device.events_dropped` with the count a device left out. A device sends a batch
   every 10 s while it has lines, and at once as the page is hidden or the app leaves the
   foreground, in a request that outlives the page. Each page, every tab of a browser as the iOS
-  app, has its own reports and sends at most 30 lines in any 60 s, its count of what it left out among them, in
+  app, has its own reports and sends at most 30 lines in any 60 s, its count of what it left out
+  and its own `Connect.lead` line among them (30 remote commands within a minute of a page load
+  write 29 `applied` lines and a count of 1), in
   any order of reports and flushes, keeps the minute's last line for that count while it has one,
   folds lines older than the service's 10 minutes into it, and loses a count still waiting when
   the page or app goes away, and a batch the service refuses. Before it asks the core who is

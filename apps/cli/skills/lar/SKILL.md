@@ -133,7 +133,8 @@ printf '%s' "$NEW" | lar admin reset-password ana
   device follows a Jam, or it settled without applying), how late the request reached it, a tap
   there that made pending requests moot, moves that got no answer, how it followed a Jam (blocked
   by autoplay, buffering, detached, held for a stall, left), a 30 s summary of its Jam corrections
-  with median and worst drift (none while it follows in step), and lock-screen presses it ignored. `--device-id` takes an id `lar
+  with median and worst drift (none while it follows in step, one a song for the song change),
+  and lock-screen presses it ignored. `--device-id` takes an id `lar
   auth targets list` prints. Everyone reads only their own devices, an admin too. A song's
   timeline shows the decisions made while one of its playbacks was loaded, as `device` entries.
 
