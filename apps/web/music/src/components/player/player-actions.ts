@@ -79,3 +79,13 @@ export const moveDone = (
 
 /** The repeat mode after the current one when the repeat control is pressed. */
 export const NEXT_REPEAT = { off: "all", all: "one", one: "off" } as const;
+
+/** How far one press of the volume keys moves the volume, out of 1. */
+const VOLUME_STEP = 0.05;
+
+/**
+ * The volume after one press of the volume keys, `direction` 1 for up and -1 for down: a step
+ * further, within 0 to 1, rounded to the slider's hundredths so repeated steps do not drift.
+ */
+export const steppedVolume = (volume: number, direction: 1 | -1): number =>
+  Math.min(1, Math.max(0, Math.round((volume + direction * VOLUME_STEP) * 100) / 100));

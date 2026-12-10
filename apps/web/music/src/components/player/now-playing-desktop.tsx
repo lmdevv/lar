@@ -2,18 +2,18 @@ import type { Track } from "@/lib/models";
 import { lyricsButton, lyricsOffer } from "@lar-media/player/lyrics";
 import { hostName } from "@lar-media/player/session-react";
 import type { LyricsAnswer, LyricsOffer } from "@lar-media/player/lyrics";
-import { Badge } from "@/components/ui/badge";
 import { DialogClose } from "@/components/ui/dialog";
 import { Spinner } from "@/components/ui/spinner";
 import { Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
+import type { Hotkey } from "@tanstack/react-hotkeys";
 import { ChevronDownIcon, ListMusicIcon, MessageCircleIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { ArtistCredits } from "@/components/library/artist-credits";
 import { Artwork } from "@/components/library/artwork";
-import type { NowPlayingView } from "@/components/shell/ui-state";
-import { formatQuality } from "@/lib/format";
+import type { NowPlayingView } from "@/components/shell/views";
+import { HOTKEYS } from "@/lib/hotkeys";
 import { useArtColors } from "@/lib/use-art-colors";
 
 import { JamButton } from "@/components/jam/jam-band";
@@ -51,9 +51,15 @@ export function DesktopNowPlaying({ track, lyrics, view, onView }: DesktopNowPla
       style={background}
     >
       <div className="flex h-row shrink-0 items-center">
-        <DialogClose aria-label="Close Now Playing" className={cn(glassButton, "size-9")}>
-          <ChevronDownIcon className="size-5" />
-        </DialogClose>
+        <Tooltip
+          label="Close Now Playing"
+          shortcut={HOTKEYS["now-playing.toggle"].defaultHotkey}
+          side="bottom"
+        >
+          <DialogClose aria-label="Close Now Playing" className={cn(glassButton, "size-9")}>
+            <ChevronDownIcon className="size-5" />
+          </DialogClose>
+        </Tooltip>
       </div>
 
       {beside ? (
@@ -64,16 +70,13 @@ export function DesktopNowPlaying({ track, lyrics, view, onView }: DesktopNowPla
               seed={track.albumId}
               className="aspect-square w-full rounded-lg shadow-now-playing-art-sm"
             />
-            <div className="flex items-end justify-between gap-3">
-              <div className="flex min-w-0 flex-col gap-0.5">
-                <h2 className="truncate font-sans text-xl/xl font-heavy tracking-tight text-text">
-                  {track.title}
-                </h2>
-                <span className="truncate font-sans text-md/base text-text-muted">
-                  <ArtistCredits item={track} />
-                </span>
-              </div>
-              <Badge tone="accent">{formatQuality(track)}</Badge>
+            <div className="flex min-w-0 flex-col gap-0.5">
+              <h2 className="truncate font-sans text-xl/xl font-heavy tracking-tight text-text">
+                {track.title}
+              </h2>
+              <span className="truncate font-sans text-md/base text-text-muted">
+                <ArtistCredits item={track} />
+              </span>
             </div>
             <Progress
               layout="stacked"
@@ -157,6 +160,7 @@ function ViewToggles({
     <div className="flex shrink-0 items-center justify-center gap-2">
       <ViewButton
         label={button.label}
+        shortcut={HOTKEYS["lyrics.toggle"].defaultHotkey}
         active={lyrics}
         disabled={button.disabled}
         onClick={() => onView(lyrics ? "player" : "lyrics")}
@@ -169,6 +173,7 @@ function ViewToggles({
       </ViewButton>
       <ViewButton
         label={queue ? "Hide queue" : "Queue"}
+        shortcut={HOTKEYS["queue.toggle"].defaultHotkey}
         active={queue}
         onClick={() => onView(queue ? "player" : "queue")}
       >
@@ -180,12 +185,14 @@ function ViewToggles({
 
 function ViewButton({
   label,
+  shortcut,
   active,
   disabled = false,
   onClick,
   children,
 }: {
   readonly label: string;
+  readonly shortcut: Hotkey;
   readonly active: boolean;
   readonly disabled?: boolean;
   readonly onClick: () => void;
@@ -209,7 +216,11 @@ function ViewButton({
     </button>
   );
 
-  return <Tooltip label={label}>{disabled ? <span>{button}</span> : button}</Tooltip>;
+  return (
+    <Tooltip label={label} shortcut={disabled ? undefined : shortcut}>
+      {disabled ? <span>{button}</span> : button}
+    </Tooltip>
+  );
 }
 
 function UpNext() {

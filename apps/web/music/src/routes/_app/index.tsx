@@ -24,7 +24,7 @@ import {
   QuickTile,
   SectionHeader,
 } from "@/components/library/cards";
-import { formatCount, formatTotal, greeting, initial, weekday } from "@/lib/format";
+import { formatCount, greeting, initial, plural } from "@/lib/format";
 import { placeholderAt } from "@/lib/art";
 import { useNow } from "@/lib/use-now";
 
@@ -108,7 +108,7 @@ function HomeScreen() {
           eyebrow={
             scanning && home.stats.tracks === 0
               ? "First scan in progress"
-              : `${weekday(now)} · ${formatCount(home.stats.tracks)} songs · ${formatTotal(home.stats.durationMs)}`
+              : plural(home.stats.tracks, "song")
           }
           title={
             scanning && home.stats.tracks === 0 ? `Welcome, ${name}` : `${greeting(now)}, ${name}`

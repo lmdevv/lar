@@ -123,7 +123,10 @@ export function ShuffleButton({
   if (useJoinedJam() !== null) return null;
 
   return (
-    <Tooltip label={player.shuffle ? "Shuffle is on" : "Shuffle"}>
+    <Tooltip
+      label={player.shuffle ? "Shuffle is on" : "Shuffle"}
+      shortcut={HOTKEYS["player.shuffle"].defaultHotkey}
+    >
       <button
         type="button"
         aria-label="Shuffle"

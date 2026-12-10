@@ -1,43 +1,70 @@
 import { defineAppHotkeys } from "@tanstack/react-hotkeys";
 
-export const GLOBAL_GROUP = "Global";
+const PLAYER = "Player";
+
+const BROWSING = "Browsing";
+
+const COLLECTION_PAGE = "Album, playlist, or artist page";
 
 const COMMAND_MENU = "Command menu";
 
 const TRACK_MENU = "Track menu";
 
 /**
- * Every keyboard shortcut in the web app, by action id. Components bind an entry with TanStack's
- * `useHotkey` and show it with `Keys`, so the key that runs an action and the key drawn beside it
- * come from the same declaration.
+ * Every keyboard shortcut in the web app, by action id, in the order Settings lists them. Components
+ * bind an entry with TanStack's `useHotkey` and show it with `Keys`, so the key that runs an action
+ * and the key drawn beside it come from the same declaration. An action with a second key has a
+ * second entry with the same name and group, which Settings lists on the first one's row.
  */
 export const HOTKEYS = defineAppHotkeys({
-  "player.toggle": { hotkey: "Space", meta: { name: "Play or pause", group: GLOBAL_GROUP } },
+  "player.toggle": { hotkey: "Space", meta: { name: "Play or pause", group: PLAYER } },
+  "player.next": { hotkey: "]", meta: { name: "Next song", group: PLAYER } },
+  "player.next-arrow": { hotkey: "Shift+ArrowRight", meta: { name: "Next song", group: PLAYER } },
+  "player.previous": { hotkey: "[", meta: { name: "Previous song", group: PLAYER } },
+  "player.previous-arrow": {
+    hotkey: "Shift+ArrowLeft",
+    meta: { name: "Previous song", group: PLAYER },
+  },
   "player.seek-back": {
     hotkey: "ArrowLeft",
-    meta: { name: "Seek back 10 seconds", group: GLOBAL_GROUP },
+    meta: { name: "Seek back 10 seconds", group: PLAYER },
   },
   "player.seek-forward": {
     hotkey: "ArrowRight",
-    meta: { name: "Seek forward 10 seconds", group: GLOBAL_GROUP },
+    meta: { name: "Seek forward 10 seconds", group: PLAYER },
   },
-  "player.previous": {
-    hotkey: "Shift+ArrowLeft",
-    meta: { name: "Previous song", group: GLOBAL_GROUP },
-  },
-  "player.next": { hotkey: "Shift+ArrowRight", meta: { name: "Next song", group: GLOBAL_GROUP } },
+  "player.volume-up": { hotkey: "ArrowUp", meta: { name: "Volume up", group: PLAYER } },
+  "player.volume-down": { hotkey: "ArrowDown", meta: { name: "Volume down", group: PLAYER } },
+  "player.shuffle": { hotkey: "S", meta: { name: "Shuffle", group: PLAYER } },
   "player.like": {
-    hotkey: "L",
-    meta: { name: "Like or unlike the playing song", group: GLOBAL_GROUP },
+    hotkey: "Shift+L",
+    meta: { name: "Like or unlike the playing song", group: PLAYER },
   },
-  "search.focus": { hotkey: "/", meta: { name: "Search", group: GLOBAL_GROUP } },
+  "now-playing.toggle": { hotkey: "F", meta: { name: "Now Playing", group: PLAYER } },
+  "queue.toggle": { hotkey: "Q", meta: { name: "Queue", group: PLAYER } },
+  "lyrics.toggle": { hotkey: "L", meta: { name: "Lyrics", group: PLAYER } },
+  "devices.toggle": { hotkey: "D", meta: { name: "Play on another device", group: PLAYER } },
+  "queue.close": { hotkey: "Escape", meta: { name: "Close the queue", group: PLAYER } },
   "command-menu.toggle": {
     hotkey: "Mod+K",
-    meta: { name: "Command menu: search and run any command", group: GLOBAL_GROUP },
+    meta: { name: "Command menu: search and run any command", group: BROWSING },
   },
-  "playlists.new": { hotkey: "N", meta: { name: "New playlist", group: GLOBAL_GROUP } },
-  "devices.toggle": { hotkey: "D", meta: { name: "Play on another device", group: GLOBAL_GROUP } },
-  "queue.close": { hotkey: "Escape", meta: { name: "Close the queue", group: "Queue" } },
+  "search.focus": { hotkey: "/", meta: { name: "Search", group: BROWSING } },
+  "go.home": { hotkey: ["G", "H"], meta: { name: "Home", group: BROWSING } },
+  "go.albums": { hotkey: ["G", "A"], meta: { name: "Albums", group: BROWSING } },
+  "go.artists": { hotkey: ["G", "R"], meta: { name: "Artists", group: BROWSING } },
+  "go.songs": { hotkey: ["G", "S"], meta: { name: "Songs", group: BROWSING } },
+  "go.liked": { hotkey: ["G", "L"], meta: { name: "Liked songs", group: BROWSING } },
+  "playlists.new": { hotkey: "N", meta: { name: "New playlist", group: BROWSING } },
+  "collection.play": { hotkey: "Enter", meta: { name: "Play", group: COLLECTION_PAGE } },
+  "collection.shuffle": {
+    hotkey: "Shift+Enter",
+    meta: { name: "Shuffle", group: COLLECTION_PAGE },
+  },
+  "collection.menu": {
+    hotkey: ".",
+    meta: { name: "More actions: queue, add to a playlist, copy link", group: COLLECTION_PAGE },
+  },
   "command-menu.enter": {
     hotkey: "Enter",
     meta: { name: "Run the selected row's main action", group: COMMAND_MENU },
@@ -62,5 +89,11 @@ export const HOTKEYS = defineAppHotkeys({
     hotkey: "Q",
     meta: { name: "Add the song to the queue", group: TRACK_MENU },
   },
-  "track-menu.like": { hotkey: "L", meta: { name: "Like or unlike the song", group: TRACK_MENU } },
+  "track-menu.like": {
+    hotkey: "Shift+L",
+    meta: { name: "Like or unlike the song", group: TRACK_MENU },
+  },
 });
+
+/** The id of a shortcut in {@link HOTKEYS}. */
+export type HotkeyId = keyof typeof HOTKEYS;

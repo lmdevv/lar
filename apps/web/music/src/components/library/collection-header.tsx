@@ -1,6 +1,7 @@
 import type { Track, TrackFacts } from "@/lib/models";
 import { Button } from "@/components/ui/button";
 import { Skeleton, SkeletonLine } from "@/components/ui/skeleton";
+import { Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { useRouter } from "@tanstack/react-router";
 import { ChevronLeftIcon, PlayIcon, PlusIcon, ShuffleIcon } from "lucide-react";
@@ -10,9 +11,22 @@ import type { ReactNode } from "react";
 import { CollectionMenu } from "@/components/playlists/collection-menu";
 import { glassClassName } from "@/components/shell/phone-chrome";
 import { useUi } from "@/components/shell/ui-state";
+import { HOTKEYS } from "@/lib/hotkeys";
 import type { LinkTarget } from "@/lib/use-copy-link";
 
+import { useCollectionKeys } from "./collection-keys";
 import { useListPlay } from "./list-player";
+
+/**
+ * The desktop title: two lines at most, each as tall as the font's ascent and descent, so the
+ * clamp's clipping never cuts a descender or an accent and the last line clears the subtitle.
+ */
+const titleSize = "font-sans text-2xl leading-12.25 xl:text-display xl:leading-19.5";
+
+const titleClassName = cn("line-clamp-2 font-heavy tracking-display text-text", titleSize);
+
+const phonePillClassName =
+  "flex h-12 grow basis-0 items-center justify-center gap-2 rounded-3xl bg-surface font-sans text-md/base font-semibold text-accent disabled:opacity-(--opacity-disabled)";
 
 /** The header's own controls besides Play and Shuffle, which differ for a guest. */
 export interface CollectionControls {
@@ -25,8 +39,8 @@ export interface CollectionControls {
 /**
  * The album-style header (album, playlist, liked songs): a large cover beside a mono
  * eyebrow, the display title, a subtitle, and Play / Shuffle with the controls it is given.
- * Phones center it iOS-style with Play and Shuffle pills. Play and Shuffle start the songs on the
- * screen's list player (`ListPlayerProvider`).
+ * Phones center it iOS-style with Play and Shuffle pills. Play and Shuffle, and their keys, start
+ * the songs on the screen's list player (`ListPlayerProvider`).
  */
 export function CollectionHeader({
   cover,
@@ -48,6 +62,7 @@ export function CollectionHeader({
   readonly subtitle: ReactNode;
   readonly phoneSubtitle?: ReactNode;
   readonly phoneMeta?: string;
+  /** A note after the controls, such as who a playlist is shared with. */
   readonly badge?: ReactNode;
   readonly tracks: ReadonlyArray<Pick<TrackFacts, "id">>;
 }) {
@@ -61,6 +76,11 @@ export function CollectionHeader({
     setPending(null);
   };
 
+  useCollectionKeys(empty || pending !== null ? null : (shuffle) => void start(shuffle));
+
+  const playShortcut = HOTKEYS["collection.play"].defaultHotkey;
+  const shuffleShortcut = HOTKEYS["collection.shuffle"].defaultHotkey;
+
   return (
     <>
       <header className="hidden items-end gap-8 lg:flex">
@@ -70,30 +90,32 @@ export function CollectionHeader({
             <span className="font-mono text-xs/xs tracking-mono text-text-muted uppercase">
               {eyebrow}
             </span>
-            <h1 className="line-clamp-2 font-sans text-2xl/2xl font-heavy tracking-display text-text xl:text-display/display">
-              {title}
-            </h1>
+            <h1 className={titleClassName}>{title}</h1>
             <div className="font-sans text-lg/lg font-medium text-text">{subtitle}</div>
           </div>
           <div className="flex items-center gap-3">
-            <Button
-              variant="primary"
-              disabled={empty}
-              pending={pending === "play"}
-              onClick={() => void start(false)}
-            >
-              <PlayIcon fill="currentColor" strokeWidth={0} />
-              Play
-            </Button>
-            <Button
-              variant="secondary"
-              disabled={empty}
-              pending={pending === "shuffle"}
-              onClick={() => void start(true)}
-            >
-              <ShuffleIcon />
-              Shuffle
-            </Button>
+            <Tooltip label="Play" shortcut={playShortcut}>
+              <Button
+                variant="primary"
+                disabled={empty}
+                pending={pending === "play"}
+                onClick={() => void start(false)}
+              >
+                <PlayIcon fill="currentColor" strokeWidth={0} />
+                Play
+              </Button>
+            </Tooltip>
+            <Tooltip label="Shuffle" shortcut={shuffleShortcut}>
+              <Button
+                variant="secondary"
+                disabled={empty}
+                pending={pending === "shuffle"}
+                onClick={() => void start(true)}
+              >
+                <ShuffleIcon />
+                Shuffle
+              </Button>
+            </Tooltip>
             {actions}
             {badge}
           </div>
@@ -119,24 +141,28 @@ export function CollectionHeader({
           )}
         </div>
         <div className="flex gap-3.5 self-stretch pt-4.5">
-          <button
-            type="button"
-            disabled={empty}
-            onClick={() => void start(false)}
-            className="flex h-12 grow basis-0 items-center justify-center gap-2 rounded-3xl bg-surface font-sans text-md/base font-semibold text-accent disabled:opacity-(--opacity-disabled)"
-          >
-            <PlayIcon className="size-4" fill="currentColor" strokeWidth={0} />
-            Play
-          </button>
-          <button
-            type="button"
-            disabled={empty}
-            onClick={() => void start(true)}
-            className="flex h-12 grow basis-0 items-center justify-center gap-2 rounded-3xl bg-surface font-sans text-md/base font-semibold text-accent disabled:opacity-(--opacity-disabled)"
-          >
-            <ShuffleIcon className="size-4.5" strokeWidth={2.2} />
-            Shuffle
-          </button>
+          <Tooltip label="Play" shortcut={playShortcut}>
+            <button
+              type="button"
+              disabled={empty}
+              onClick={() => void start(false)}
+              className={phonePillClassName}
+            >
+              <PlayIcon className="size-4" fill="currentColor" strokeWidth={0} />
+              Play
+            </button>
+          </Tooltip>
+          <Tooltip label="Shuffle" shortcut={shuffleShortcut}>
+            <button
+              type="button"
+              disabled={empty}
+              onClick={() => void start(true)}
+              className={phonePillClassName}
+            >
+              <ShuffleIcon className="size-4.5" strokeWidth={2.2} />
+              Shuffle
+            </button>
+          </Tooltip>
         </div>
       </header>
     </>
@@ -242,10 +268,7 @@ export function CollectionHeaderSkeleton({
         <div className="flex min-w-0 grow flex-col gap-4">
           <div className="flex flex-col gap-1">
             <SkeletonLine className="font-mono text-xs/xs" bar="h-3 w-48" />
-            <SkeletonLine
-              className="font-sans text-2xl/2xl xl:text-display/display"
-              bar="h-8 w-96 max-w-full xl:h-12"
-            />
+            <SkeletonLine className={titleSize} bar="h-8 w-96 max-w-full xl:h-12" />
             <SkeletonLine className="font-sans text-lg/lg" bar="h-4 w-40" />
           </div>
           <div className="flex items-center gap-3">

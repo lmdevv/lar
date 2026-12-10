@@ -10,6 +10,7 @@ import { toast } from "sonner";
 import { JamBand } from "@/components/jam/jam-band";
 import { DeviceSheet } from "@/components/player/device-sheet";
 import { PlayerBar } from "@/components/player/player-bar";
+import { PlayingLyricsProvider } from "@/components/player/playing-lyrics";
 import { HOTKEYS } from "@/lib/hotkeys";
 import { ChunkLoadError, lazyChunk } from "@/lib/lazy-chunk";
 import { useOpenedOnce } from "@/lib/use-opened-once";
@@ -122,13 +123,15 @@ function OnDemand({
 export function AppShell({ children }: { readonly children: ReactNode }) {
   return (
     <UiStateProvider>
-      <HotkeysProvider appHotkeys={HOTKEYS}>
-        <TooltipProvider>
-          <Frame>{children}</Frame>
-          <KeyboardShortcuts />
-          <Surfaces />
-        </TooltipProvider>
-      </HotkeysProvider>
+      <PlayingLyricsProvider>
+        <HotkeysProvider appHotkeys={HOTKEYS}>
+          <TooltipProvider>
+            <Frame>{children}</Frame>
+            <KeyboardShortcuts />
+            <Surfaces />
+          </TooltipProvider>
+        </HotkeysProvider>
+      </PlayingLyricsProvider>
     </UiStateProvider>
   );
 }

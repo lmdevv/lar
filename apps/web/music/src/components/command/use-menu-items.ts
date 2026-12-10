@@ -37,7 +37,7 @@ interface MenuItems {
  */
 export const useMenuItems = (query: string, onClose: () => void): MenuItems => {
   const player = usePlayer();
-  const { openPlayOn, openNewPlaylist, setNowPlaying } = useUi();
+  const { openPlayOn, openNewPlaylist, openQueue } = useUi();
   const navigate = useNavigate();
   const music = useMusic();
   const me = useMe();
@@ -120,10 +120,11 @@ export const useMenuItems = (query: string, onClose: () => void): MenuItems => {
         title: "Open the queue",
         detail: "See and change what plays next",
         icon: ListMusicIcon,
+        shortcut: HOTKEYS["queue.toggle"].defaultHotkey,
         label: "Open",
         run: () => {
           onClose();
-          setNowPlaying("queue");
+          openQueue();
         },
       });
     }
@@ -136,6 +137,7 @@ export const useMenuItems = (query: string, onClose: () => void): MenuItems => {
       detail: `Open ${screen.title}`,
       keywords: screen.name,
       icon: screen.icon,
+      shortcut: screen.shortcut === undefined ? undefined : HOTKEYS[screen.shortcut].defaultHotkey,
       label: "Open",
       run: go(screen.destination),
     }));
@@ -150,7 +152,7 @@ export const useMenuItems = (query: string, onClose: () => void): MenuItems => {
     music,
     openPlayOn,
     openNewPlaylist,
-    setNowPlaying,
+    openQueue,
   ]);
 
   const items = useMemo(
