@@ -18,8 +18,11 @@ import type { Shelf } from "./shelf";
 
 const stack = coreStackFromEnvFile();
 
-/** How far past the time its report spans the server lets a viewing's watched time go. */
+/** How far past the server's time since a streamed viewing's start its watched time may go. */
 const WATCHED_SLACK_MS = 5_000;
+
+/** The most watched time one viewing keeps: a day. */
+const COUNT_CEILING_MS = 24 * 3_600_000;
 
 /** How far the server's clock runs ahead of a device's whose clock is an hour behind. */
 const CLOCK_OFFSET_MS = 3_600_000;
@@ -50,6 +53,10 @@ const viewingsOf = async (who: Member): Promise<ReadonlyArray<Viewing>> =>
 /** `who`'s viewings of `fileId` that started at or after `since`, newest first. */
 const viewingsSince = async (who: Member, fileId: Id<"mediaFiles">, since: number) =>
   (await viewingsOf(who)).filter((row) => row.fileId === fileId && row.startedAt >= since);
+
+/** Each viewing's start and last times, watched time, and where it got to. */
+const played = (rows: ReadonlyArray<Viewing>) =>
+  rows.map((row) => [row.startedAt, row.lastAt, row.watchedMs, row.toPositionMs]);
 
 const startOf = (who: Member, titleId: Id<"titles">): Promise<Start> =>
   who.signedIn.client.mutation(api.movies.play.start, { titleId });
@@ -136,6 +143,34 @@ describe.skipIf(stack === undefined)("movies viewing history", { timeout: 180_00
 
     expect(kept?.watchedMs).toBe(bounded?.watchedMs);
     expect(kept?.toPositionMs).toBe(10_000);
+
+    // A report that sends a start a minute earlier than the one the row keeps is still bounded
+    // from the row's start.
+    await reportOf(shelf.mateo, fileId, { ...start, startedAt: start.startedAt - 60_000 })({
+      positionMs: 60_000,
+      watchedMs: 60_000,
+    });
+
+    const [moved, ...rest] = await viewingsSince(shelf.mateo, fileId, start.startedAt);
+
+    expect(rest).toEqual([]);
+    expect(moved?.startedAt).toBe(start.startedAt);
+    expect(moved?.watchedMs).toBeLessThanOrEqual(Date.now() - start.startedAt + WATCHED_SLACK_MS);
+  });
+
+  it("keep a streamed viewing's watched time when its report arrives late", async () => {
+    const titleId = titleIn(shelf, "Tears of Steel");
+    const fileId = fileIn(shelf, "Tears of Steel");
+    const start = await startOf(shelf.mateo, titleId);
+
+    // The player counted 7.5 seconds, more than the slack alone allows, and its report waited
+    // until 8 seconds after the start to arrive.
+    await sleep(8_000);
+    await reportOf(shelf.mateo, fileId, start)({ positionMs: 7_500, watchedMs: 7_500 });
+
+    const [row] = await viewingsSince(shelf.mateo, fileId, start.startedAt);
+
+    expect(row?.watchedMs).toBe(7_500);
   });
 
   it("make a rewatch a second row, and leave a newer start's row and progress to it", async () => {
@@ -207,8 +242,8 @@ describe.skipIf(stack === undefined)("movies viewing history", { timeout: 180_00
       [true, 20_000, 20_000 + 999_999],
       [true, 20_000, 300_000],
     ]);
-    // Bounded by the 50 seconds it played on the device's clock.
-    expect(rows[0]?.watchedMs).toBe(50_000 + WATCHED_SLACK_MS);
+    // A download's count has no clock to check it against: it is kept as the player counted it.
+    expect(rows[0]?.watchedMs).toBe(999_999);
     expect(rows[1]?.watchedMs).toBe(5_000);
     expect(rows.map((row) => [row.startedAt, row.lastAt])).toEqual([
       [since, since + 50_000],
@@ -337,22 +372,110 @@ describe.skipIf(stack === undefined)("movies viewing history", { timeout: 180_00
     expect(first?.startedAt).toBeGreaterThanOrEqual(before);
     expect(first?.lastAt).toBeLessThanOrEqual(firstAfter);
 
-    // A later report of the same viewing grows its watched time by the device's clock, and one
-    // that claims more than its own 40 seconds allows is cut.
+    // A later report of the same viewing grows its watched time.
     await send(30_000, 30_000);
 
-    const [second] = await viewingsSince(shelf.mateo, fileId, before);
-
-    expect(second?.watchedMs).toBe(30_000);
-
-    await send(999_999, 40_000);
-
-    const [cut, ...rest] = await viewingsSince(shelf.mateo, fileId, before);
+    const [second, ...rest] = await viewingsSince(shelf.mateo, fileId, before);
 
     expect(rest).toEqual([]);
-    expect(cut?.watchedMs).toBe(40_000 + WATCHED_SLACK_MS);
-    expect(cut?.startedAt).toBe(first?.startedAt);
-    expect(cut?.lastAt).toBeLessThanOrEqual(Date.now());
+    expect(second?.watchedMs).toBe(30_000);
+    expect(second?.startedAt).toBe(first?.startedAt);
+    expect(second?.lastAt).toBeLessThanOrEqual(Date.now());
+  });
+
+  it("keep an offline viewing's watched time when the phone's clock is set right between two reports", async () => {
+    const fileId = fileIn(shelf, "Pioneer One", 1);
+    // Watched offline on a phone whose clock ran an hour fast. The first report, 10 seconds in,
+    // synced with an offset of an hour back; then the clock was set right, and the viewer stopped
+    // 30 seconds after the start, 20 seconds of it played.
+    const realStart = Date.now() - 60_000;
+    const deviceStart = realStart + CLOCK_OFFSET_MS;
+
+    const send = (watchedMs: number, playedAt: number, clockOffsetMs: number) =>
+      shelf.owner.signedIn.client.mutation(api.movies.play.reportOffline, {
+        fileId,
+        positionMs: watchedMs,
+        durationMs: 600_000,
+        playedAt,
+        clockOffsetMs,
+        viewing: { startedAt: deviceStart, fromPositionMs: 0, watchedMs, utcOffsetMinutes: 0 },
+      });
+
+    const first = () => send(10_000, deviceStart + 10_000, -CLOCK_OFFSET_MS);
+
+    await first();
+    await send(20_000, realStart + 30_000, 0);
+
+    const expected = [[realStart, realStart + 30_000, 20_000, 20_000]];
+
+    expect(played(await viewingsSince(shelf.owner, fileId, realStart))).toEqual(expected);
+
+    // The first report sent again, after the row grew, moves nothing.
+    await first();
+
+    expect(played(await viewingsSince(shelf.owner, fileId, realStart))).toEqual(expected);
+  });
+
+  it("cut an offline viewing's watched time at a day, however far the phone's clock jumps", async () => {
+    const fileId = fileIn(shelf, "Pioneer One", 2);
+    const startedAt = Date.now() - 60_000;
+
+    const send = (watchedMs: number, positionMs: number, playedAt: number, clockOffsetMs = 0) =>
+      shelf.owner.signedIn.client.mutation(api.movies.play.reportOffline, {
+        fileId,
+        positionMs,
+        durationMs: 600_000,
+        playedAt,
+        clockOffsetMs,
+        viewing: { startedAt, fromPositionMs: 0, watchedMs, utcOffsetMinutes: 0 },
+      });
+
+    // Ten seconds in; then the clock jumped an hour ahead and the next report claims far more
+    // than a day.
+    await send(10_000, 10_000, startedAt + 10_000);
+    await send(
+      100 * COUNT_CEILING_MS,
+      20_000,
+      startedAt + CLOCK_OFFSET_MS + 20_000,
+      -CLOCK_OFFSET_MS,
+    );
+
+    const [cut, ...rest] = await viewingsSince(shelf.owner, fileId, startedAt);
+
+    expect(rest).toEqual([]);
+    expect([cut?.watchedMs, cut?.toPositionMs, cut?.lastAt]).toEqual([
+      COUNT_CEILING_MS,
+      20_000,
+      startedAt + 20_000,
+    ]);
+  });
+
+  it("let an older report that claims more than a day move nothing", async () => {
+    const fileId = fileIn(shelf, "Pioneer One");
+    const startedAt = Date.now() - 60_000;
+
+    const send = (watchedMs: number, positionMs: number, playedMs: number) =>
+      shelf.aiko.signedIn.client.mutation(api.movies.play.reportOffline, {
+        fileId,
+        positionMs,
+        durationMs: 600_000,
+        playedAt: startedAt + playedMs,
+        clockOffsetMs: 0,
+        viewing: { startedAt, fromPositionMs: 0, watchedMs, utcOffsetMinutes: 0 },
+      });
+
+    await send(2 * COUNT_CEILING_MS, 20_000, 20_000);
+    // A report from 5 seconds earlier that claims even more: cut to the same day, it is the older.
+    await send(3 * COUNT_CEILING_MS, 15_000, 15_000);
+
+    const [row, ...rest] = await viewingsSince(shelf.aiko, fileId, startedAt);
+
+    expect(rest).toEqual([]);
+    expect([row?.watchedMs, row?.toPositionMs, row?.lastAt]).toEqual([
+      COUNT_CEILING_MS,
+      20_000,
+      startedAt + 20_000,
+    ]);
   });
 
   it("page each person's own viewings, newest first, and let no one else write or read them", async () => {
