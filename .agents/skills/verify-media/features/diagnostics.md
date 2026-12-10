@@ -13,7 +13,9 @@ reported side by side.
 - `diag-sessions` lists playback sessions, newest first: everyone's for an owner or admin, a
   member's own for a member.
 - `diag-playback` prints one session's timeline: the stream's start and why it ended, the player's
-  startup, stalls, errors, and recoveries, and what evidence is missing.
+  startup, stalls, errors, and recoveries, and what evidence is missing. A music playback id
+  prints its song start the same way, every playback of that start joined
+  ([Music playback](./music/playback.md), `play-diagnostics`).
 - `logs-read` prints the retained log, filtered by time, level, session, stream, text, or slowness.
 - `logs-follow` keeps printing new records.
 - `diag-access` refuses a member the log, and hides other people's sessions from them.
@@ -26,7 +28,7 @@ reported side by side.
 ## How to get to it (user POV)
 
 - Movies web: the player's `Stream info` button in the top bar.
-- Terminal: `lar diagnostics sessions`, `lar diagnostics playback <session-id>`, and for
+- Terminal: `lar diagnostics sessions`, `lar diagnostics playback <session-id|playback-id>`, and for
   owners and admins `lar logs`.
 
 ## Driving it with verify-media
