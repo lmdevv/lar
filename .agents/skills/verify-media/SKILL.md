@@ -160,15 +160,7 @@ change, about 20 to start the stack, 60 to 90 for setup and the first scans with
 thumbnails, and 30 to seed. Both sides at once take a little longer each, since they share
 the CPU.
 
-| Flag                            | Use                                                                    |
-| ------------------------------- | ---------------------------------------------------------------------- |
-| `--side before`                 | Start the main side for a before/after comparison                      |
-| `--image IMG`                   | Run another image, such as a release tag, instead of building          |
-| `--library demo\|fixtures\|DIR` | Pick the library. A DIR holds `Movies/`, `Shows/`, and `Music/` (or pass `--no-music`) and must be readable by others (`a+rX`); the fixtures have no music |
-| `--hardware none\|qsv\|vaapi`  | Set `HARDWARE_ACCELERATION`; `qsv` and `vaapi` pass the host's `/dev/dri` through with `compose.qsv.yaml` or `compose.vaapi.yaml`. Without it the side runs the default, `auto`, with no device |
-| `--no-music`                    | Run movies alone, without the Music library                            |
-| `--no-seed`                     | Stop after setup: only Lucía and the libraries                         |
-| `--no-setup`                    | Leave fresh servers, to verify first-run setup itself                   |
+`$S --help` lists `up`'s flags and every other command.
 
 ### Upgrade
 
@@ -284,113 +276,15 @@ again.
 
 ### Browser
 
-`$S browser [--side S] [--app movies|music|account] <command> [flags]` sends one action to the
-open Chromium and prints the result. A failed action exits 1 with Playwright's message. A host
-that doesn't answer makes it exit 124 a second after its `--timeout`, or after 5 minutes without
-one (20 for `setup`). URLs are
-paths inside the page's app: a movies page opens `/title/<id>` at `/movies/title/<id>`.
-
-Each page belongs to one app, which `--app` picks when the page is created: `movies` (the default),
-`music`, or `account`, the account client at `/`. A later command on the page needs no `--app`. With `--app music`, `--page` defaults to
-`music` instead of `main`, and with `--app account` to `account`; `up` signs `music` in as Lucía. A command that names a page with the
-other app fails, so give each app's pages their own names.
-
-Name an element with exactly one of these flags, the way the app's ARIA tree names it:
-
-- `--role R [--name N] [--exact]` is preferred.
-- `--label L`, `--text T`, or `--testid ID`.
-- `--css S` is the last resort, for elements with no accessible name.
-
-Scope with `--in role[=name]`, such as `--in main` or `--in region="Continue watching for aiko"`;
-the name after `=` is matched whole, capitals included.
-Pick one of several matches with `--nth K` (from 0). Without `--nth`, a locator that matches
-several elements fails. Names match by substring unless you pass `--exact`: `Play` without it also
-matches `Play from start`.
-
-| Command                                          | Does                                                         |
-| ------------------------------------------------ | ------------------------------------------------------------ |
-| `open [path]`                                    | Full page load. Prints the URL                               |
-| `click [--button right]`, `hover`                | Acts on the element; `--button right` opens its context menu |
-| `fill --value V`                                 | Replaces a field's value                                     |
-| `select --value V`                               | Picks the option labelled V in a select                      |
-| `type --value V`                                 | Types into whatever has focus, such as a PIN or the command menu |
-| `press --key K` (optionally with a locator)      | Presses a key on the page or on the element                  |
-| `wait <locator> [--hidden]`, `wait --url RE`     | Waits up to 30 s (`--timeout ms`)                            |
-| `text`, `count`, `attr --attr A`                 | Reads the element                                            |
-| `snapshot [locator] [--path F]`                  | Prints the ARIA tree, and saves it with `--path`             |
-| `screenshot --path F [--full]`                   | Centres an element in the window, waits for the posters and backdrops it covers, then saves a PNG of the page or element. Fails when any of them failed to load |
-| `video` (or `audio`)                             | Prints `{"playing","seconds","elements","source","size","requests"}` from the real media element |
-| `wait-video` (or `wait-audio`) `--past S` or `--advance S` | Waits until the media plays past S, or S more seconds |
-| `record-start --path F.mp4 [--show-actions]`     | Records the page to an H.264 MP4                             |
-| `record-stop`                                    | Finishes the recording and prints its path                   |
-| `url`, `pages`, `close-page`, `eval --js`        | Inspects the session, or closes a page and its recording     |
-| `network`                                        | Prints `isolated` or `host` and the Chromium's pid           |
-| `cast --value A` or `cast --advance S`           | Plays the scripted Chromecast's part on a page made with `--cast-fake`: `devicesAppear`, `holdConnection`, `completeConnection`, `finish`, `fail`, `disconnect`, `refetch`, or moves its position to S seconds |
-| `cast-state`                                     | Prints what the scripted Chromecast loaded, fetched, and plays, as JSON |
-| `restart`                                        | Restarts the host after `browser.mjs` changed, or starts one that died; signs `main` and `music` in again as Lucía, and every other page is gone |
-
-Movies, music, and account pages take these. They act in the account client, in the page's own browser context, so the session a movies page
-reads is the one they leave:
-
-| Command                                          | Does                                                         |
-| ------------------------------------------------ | ------------------------------------------------------------ |
-| `sign-in [--username U --password P]`            | Signs the page in at `/`, as `lucia` by default, and waits for `/home`. A movies page then opens `/movies` |
-| `setup [--movies DIR] [--shows DIR] [--music-folder DIR]` | Creates the owner at `/` and adds the libraries from Admin, Libraries |
-| `invite [--invite-role member\|admin]`           | Makes an invite link in Admin, Users (`/admin`) and prints its code |
-| `join --code C --username U [--password P]`      | Accepts an invite at `/invite#<code>` and makes the account  |
-| `create-account --username U [--password P] [--invite-role member\|admin]` | Makes an account with a password in Admin, Users |
-
-Each person, a kid too, is their own user, so sign in as them. A music page's `sign-in` then
-opens `/music`.
-
-`video` reads the page's media elements, not the player's buttons. `source` is `file` when the
-browser plays the original file and `mse` when the HLS player feeds it, and `requests` counts the
-page's `/media/direct/` and `/media/hls/` fetches since it last loaded. The media service's log
-says which way it served the stream: `$S logs | grep Stream.started` shows `"mode":"direct"`,
-`"audio-transcode"`, `"remux"`, or `"transcode-software"`.
-
-`--page NAME` (default `main`, or `music` with `--app music`) picks a browser context, which the
-app sees as its own device with its own sign-in. The first command that names a new page creates
-it. On that first command, `--device "iPhone 15"` (any Playwright device name) makes it a phone,
-and `--width W --height H` sets the window. `--cast-fake` puts the scripted Chromecast the
-Playwright suites cast to (`apps/web/movies/e2e/playback/cast-fake.ts`), named `Living Room TV`, in
-the new page in place of Google's Cast SDK; `cast` and `cast-state` drive and read it. `--tab-of P`
-instead makes it another tab of page P: the same app, context, size, and sign-in, as in `$S browser open / --page aiko-2 --tab-of aiko`, to
-check what a second tab sees. `close-page` on a tab closes that tab alone. Each app follows the system theme: a movies page is
-dark unless `--light`, and a music page is light unless `--dark`, as each app defaults. Only
-`main` (Lucía) and `music` are signed in by `up`, so start a new page with `sign-in`, as in
-`$S browser sign-in --page phone --device "iPhone 15"` or `$S browser sign-in --app music --page music-phone --device "iPhone 15" --dark`.
-
-When you don't know an element's name, run `$S browser snapshot --in main` and read the names
-from the tree.
+`$S browser --help` lists its commands, how to name an element, and the flags that make a page.
+When you don't know an element's name, run `$S browser snapshot --in main` and read the names from
+the tree.
 
 ### CLI
 
-`$S cli [--side S] [--as mateo|aiko|sam|kids] -- <args>` runs `apps/cli/dist/lar.js` against the
-side as Lucía, or as a seeded person, each signed in with their password and their own config. `up`
-builds it from this checkout for the after side. Each signed in to the core with `lar auth login
---username <user>`. The commands are `movies titles list`, `movies titles search --query Q`,
-`movies play start --title-id ID`, `movies my-list list`, `movies history continue-watching`,
-`auth sessions current`, and for admins `admin users list`, and `movies stream <title>` to get a
-stream URL for a local player. A command typed without its group, such as `titles list`, exits 2
-and names the command to use. A command whose arguments nest takes `--json
-'<object>'`. A yes-or-no flag is `--flag` or `--no-flag`: pause with `--no-playing`, and play with
-`--playing`. Value words after a yes-or-no flag are usage errors. Output is JSON. Exit codes: `0` ok, `1` failed, `2` usage, `3`
-unauthenticated, `4` forbidden, `5` notFound, `6` conflict, `7` expired, `8` rateLimited, `9`
-unavailable. `$S cli -- --help` lists every command, and `$S cli -- <group> --help` a group's.
-
-`auth login` may name a config of its own, to verify a sign-in itself:
-`$S cli --as probe -- auth login --server http://localhost:<port>/convex` prints a device code to
-approve at `/device`, and `--api-key` or `--username U` reads the key or password from stdin.
-After `up --no-setup` and the owner step, the same command without `--as` signs Lucía's CLI in.
-A CLI session is on no device, so `auth downloads` and the settings a device keeps refuse it until
-`auth registry enroll <name>` registers it as one; do that on a config of its own.
-
-Music is the Lar CLI's `music` group: `$S cli --as aiko -- music albums list`. `cli` needs no
-`--app`, and refuses `--app music` with that hint.
-
-The CLI is built from this checkout, so on the before side it talks to main's server: a command
-that is new in the checkout fails there.
+`$S cli [--as mateo|aiko|sam|kids] -- <args>` runs this checkout's `lar` as Lucía or a seeded
+person; `$S cli -- --help` lists its commands. On the before side it talks to main's server, so a
+command that is new in the checkout fails there.
 
 ### iOS simulator
 
@@ -402,23 +296,10 @@ makes with `git worktree` under the side's state. The simulator reaches the side
 `localhost:<port>` through ssh forwards for Lar's one port and Metro, so every address
 matches the side's public URLs.
 
-```sh
-$S ios up [--side S] [--app movies|music] [--device "iPhone 17 Pro"] [--udid ID] [--light] [--source DIR] [--no-sign-in] [--js dev|production]
-```
-
-`--js production` has Metro serve production JavaScript (`expo start --no-dev --minify`): no
-React development checks, minified, as a release build runs it, though Hermes still compiles it
-from source at each launch.
-
-`--udid ID` installs and runs the app on a simulator someone else keeps, such as one T3's device
-tools opened, instead of making one; `ios down` then leaves that simulator alone. `--no-sign-in`
-stops once the dev client is installed and Metro runs, and prints the dev client's link to open,
-for a lane whose driver opens the app and signs in itself, such as agent-device through T3's device
-tools (`open dev.lmdevv.lar.music --url <link>`). Both apps share one dev client cache per native
-inputs; the music app's include its local native modules (`modules/`).
-
-`--source DIR` has Metro serve another checkout's JavaScript, such as a PR's worktree, against
-this side's server, so one stack verifies several app branches with this checkout's tooling.
+`$S ios --help` lists `ios up`'s flags and the other `ios` commands. With `--no-sign-in`, a lane
+whose driver opens the app itself, such as agent-device through T3's device tools, opens the
+printed link (`open dev.lmdevv.lar.music --url <link>`). Both apps share one dev client cache per
+native inputs; the music app's include its local native modules (`modules/`).
 
 `ios up` needs the side to be up with setup, and it stops before anything else when the Mac has
 less than 3 GB free, or 10 GB when it must build the dev client. It does these steps in order:
@@ -441,28 +322,7 @@ less than 3 GB free, or 10 GB when it must build the dev client. It does these s
    `ios sign-in --as <person>`. A new simulator's first sign-in brings up iOS's `Save Password?`
    sheet over the app; `ios up` and `ios sign-in` answer `Not Now`.
 
-It prints `ready: ios <side> on simulator <udid>` when the app shows Home. Then:
-
-| Command                                          | Does                                                    |
-| ------------------------------------------------ | ------------------------------------------------------- |
-| `ios describe`                                   | Prints the screen's accessibility tree: `label = value \| type #id \| x,y wxh` |
-| `ios find <label>`                               | Prints where `ios tap --label` would tap, or fails when it's off screen |
-| `ios tap --label L` or `--id ID` or `-x X -y Y`  | Taps an element by its exact accessibility label or id, or a point |
-| `ios type <text>`                                | Replaces the focused field's text                       |
-| `ios sign-in [--as P]`                           | Connects and signs in as Lucía, or person P, from the welcome or sign-in screen |
-| `ios swipe <x1> <y1> <x2> <y2>`                  | Swipes, in points                                       |
-| `ios wait <label> [seconds]`                     | Waits until the label appears in the tree               |
-| `ios shot <path.png>`                            | Saves a screenshot                                      |
-| `ios record start <path.mp4>`, `ios record stop` | Records the screen to an H.264 MP4                      |
-| `ios appearance light\|dark`                     | Switches the system appearance                          |
-| `ios doctor`                                     | Checks the forwards, Metro, the simulator, and that the Mac reaches the web app and Convex |
-| `ios offline on\|off`                            | Cuts the app off from its server, or brings it back, and leaves the app and Metro running: for a download that plays offline. `off` also restarts a forward that died |
-| `ios orientation portrait\|landscape`            | Turns the simulator and checks the app's window turned  |
-| `ios open <path>`                                | Opens an app path with the running app's scheme (`movies://` or `music://`), such as `/title/<id>` or `/jam/<link>`, and accepts iOS's `Open in` prompt |
-| `ios matrix --out DIR [--orientations portrait,landscape] [--screens a,b]` | Movies app only. Screenshots each screen a layout change reaches, in each orientation, as `<device>-<orientation>-<screen>.png` |
-| `ios timings [--runs N] [--out DIR] [--record]`  | Times N cold launches, each opening the records `timing_opens` names twice, then prints each metric's median, spread, and hitched samples from the `App.*` records the server received, and both machines' load; `--record` also records the screen to check the marks against (see [App timings](#app-timings)) |
-| `ios force-error fatal\|rejection\|synthetic\|bundle\|forged` | Throws from a timer in the running app, leaves a promise rejection unhandled, rejects with a made-up name and stack, rejects from inside the bundle's module loader, or rejects with six look-alikes of an SDK error, through Metro's inspector, to check what the app reports |
-| `ios down`                                       | Removes this side's simulator, Metro, and forwards      |
+It prints `ready: ios <side> on simulator <udid>` when the app shows Home.
 
 Read labels from `ios describe` before you tap; never guess coordinates. A label is the whole
 accessibility label. When several elements share a label, `ios tap --label` picks a field or

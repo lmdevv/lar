@@ -1,26 +1,8 @@
 #!/usr/bin/env bash
-# Runs disposable Lar stacks for verification and drives them. See ../SKILL.md.
+# Runs disposable Lar stacks for verification and drives them. `verify-media.sh --help` lists the
+# commands; ../SKILL.md says how to use them.
 #
-#   verify-media.sh up [--side after|before] [--image IMG] [--library demo|fixtures|DIR] [--hardware none|qsv|vaapi] [--no-music] [--no-setup] [--no-seed]
-#   verify-media.sh doctor [--side S]
-#   verify-media.sh upgrade [--side S] --image IMG
-#   verify-media.sh hardware [--side S] none|qsv|vaapi
-#   verify-media.sh hardware-matrix [--side S] [--paths cpu,qsv,vaapi] [--rows ROW,...] [--grid-only]
-#   verify-media.sh apple-check [--side S] [--paths cpu,qsv,vaapi] [--rows ROW,...] | apple-check FILE... | apple-check [--side S] --playlist URL
-#   verify-media.sh transcode-bench [--label L] [--source DIR|REV] [--builds 7.1,9] [--paths P] [--codecs C] [--sizes S] [--scenes ID,...] [--repeat N] | transcode-bench compare [--allow-dirty] A B
-#   verify-media.sh browser [--side S] [--app movies|music|account] <command> [flags]
-#   verify-media.sh cli [--side S] [--as PERSON] -- <lar args>
-#   verify-media.sh logs [--side S] [lines]
-#   verify-media.sh lyrics-probe [--side S]
-#   verify-media.sh formats-probe [--side S]
-#   verify-media.sh formats-check [--side S]
-#   verify-media.sh ios <up|doctor|describe|find|tap|type|swipe|wait|shot|record|appearance|orientation|open|matrix|timings|force-error|offline|sign-in|down> [--side S] ...
-#   verify-media.sh evidence <add|list|clear|publish> ...
-#   verify-media.sh status
-#   verify-media.sh down [--side S] [--purge]
-#
-# LAR_VERIFY_HEALTH_SECONDS bounds how long `up` waits for the stack to answer (default 360).
-# LAR_VERIFY_RUN names the run (default: the checkout's directory name). A run has two sides:
+# A run has two sides:
 # `after` is built from this checkout, `before` from main. Each side is its own Compose project,
 # media-verify-<run>-<side>: that side's own revision of deploy/compose, the all-in-one image on one
 # port, with the account client at /, the core's Convex at /convex, movies at /movies, and music at
@@ -47,6 +29,55 @@ health_seconds="${LAR_VERIFY_HEALTH_SECONDS:-360}"
 
 die() { echo "verify-media: $*" >&2; exit 1; }
 say() { echo "verify-media: $*" >&2; }
+
+usage() {
+  cat <<'USAGE'
+usage: verify-media.sh <command> [--side after|before] ...
+
+Each command acts on the after side, built from this checkout, or with --side before on main's
+image, ghcr.io/lmdevv/lar:main.
+
+  up [--image IMG] [--library demo|fixtures|DIR] [--hardware none|qsv|vaapi] [--no-music] [--no-seed] [--no-setup]
+      Start a side: build media:verify-<run> (the before side pulls main's), run first-run setup as
+      Lucía, and seed the demo people. Ready once it prints `ready: <url> ...`.
+      --image IMG       run IMG, such as a release tag, instead of building
+      --library L       demo (the default), fixtures (the stack tests' short titles, no music), or a
+                        DIR holding Movies/, Shows/, and Music/, readable by others (a+rX)
+      --hardware H      HARDWARE_ACCELERATION; qsv and vaapi pass the host's /dev/dri through
+      --no-music        movies alone
+      --no-seed         stop after setup: Lucía and the libraries only
+      --no-setup        fresh servers, to verify first-run setup itself
+  doctor                check the side; exits non-zero on any FAIL
+  status                each side's apps, phase (ready, starting, failed), and simulator
+  logs [lines]          the container's last lines (80), one JSON record per line
+  browser [--app movies|music|account] <command> [flags]
+                        drive the side's Chromium; `browser --help` lists its commands
+  cli [--as mateo|aiko|sam|kids|NAME] -- <lar args>
+                        this checkout's lar as Lucía or a seeded person, each with their own config;
+                        `cli -- --help` lists lar's commands
+  ios <command> ...     drive an iOS app on a Mac simulator; `ios --help` lists its commands
+  evidence add --label T [--before F] [--after F] | list | clear | publish --pr N [--dry-run]
+                        collect before/after captures and publish them to a PR's description
+  upgrade --image IMG   recreate the side's container from IMG on the same volumes and port
+  hardware none|qsv|vaapi
+                        move a running side to another HARDWARE_ACCELERATION
+  hardware-matrix [--paths cpu,qsv,vaapi] [--rows ROW,...] [--grid-only]
+  apple-check [--paths P] [--rows R] | apple-check FILE... | apple-check --playlist URL
+  transcode-bench [--label L] [--source DIR|REV] [--builds 7.1,9] [--paths P] [--codecs C] [--sizes S] [--scenes ID,...] [--repeat N]
+  transcode-bench compare [--allow-dirty] A B
+                        see features/hardware-transcoding.md
+  lyrics-probe          make two songs with lyrics in the container and print their folder
+  formats-probe         write one song per audio format the scanner accepts and print its folder
+  formats-check         play each formats-probe song from the CLI and in the music web app
+  down [--purge]        remove the side, or both without --side; --purge also removes the iOS build
+                        cache on the Mac
+
+LAR_VERIFY_RUN names the run (the checkout's folder name). LAR_VERIFY_HEALTH_SECONDS bounds up's
+health wait (360). LAR_VERIFY_BROWSER_NETWORK, read at up and browser restart, is auto (a private
+network namespace when the host can make one), isolated (or fail), or host. MAC_HOST is the Mac
+(darwin).
+USAGE
+}
 
 # Pulls a leading --side out of the arguments; the rest stay in `args`.
 side="after"
@@ -522,6 +553,10 @@ cmd_doctor() {
 
 cmd_browser() {
   take_side "$@"
+  if [[ "${args[0]:-}" == help || " ${args[*]} " == *" --help "* ]]; then
+    node "$scripts/browser.mjs" help
+    return
+  fi
   [[ -n "$(read_state port)" ]] || die "no $side side in run $run; run \`up --side $side\`"
   if [[ "${args[0]:-}" == restart ]]; then
     local pid tries=0
@@ -1284,10 +1319,54 @@ ios_sign_in_music() {
   die "the music app did not reach Home after signing in; run \`ios describe --side $side\`"
 }
 
+ios_usage() {
+  cat <<'USAGE'
+usage: verify-media.sh ios <command> [--side after|before] ...
+
+  up [--app movies|music] [--device "iPhone 17 Pro"] [--udid ID] [--light] [--source DIR] [--no-sign-in] [--js dev|production]
+      Run the movies or music iOS app on a simulator on the Mac, with its JavaScript from a Metro
+      here, signed in as Lucía. Ready once it prints `ready: ios <side> ...`.
+      --device NAME       the simulator's device type, such as "iPad mini (A17 Pro)"
+      --udid ID           run on a simulator someone else keeps; `ios down` leaves it alone
+      --light             light appearance (dark by default)
+      --source DIR        Metro serves another checkout's JavaScript, such as a PR's worktree
+      --no-sign-in        stop once the dev client and Metro run, and print the link to open
+      --js production     production JavaScript, as a release runs it; `ios timings` needs it
+  doctor                  check the forwards, Metro, the simulator, and that the Mac reaches the side
+  describe                print the accessibility tree: label = value | type #id | x,y wxh
+  find <label>            print where `tap --label` would tap, or fail when it is off screen
+  tap --label L | --id ID | -x X -y Y
+                          tap an element by its whole accessibility label or id, or a point
+  type <text>             replace the focused field's text (US keyboard characters only)
+  swipe <x1> <y1> <x2> <y2>
+                          swipe, in points
+  wait <label> [seconds]  wait until the label is in the tree (60 s)
+  sign-in [--as PERSON]   connect and sign in as Lucía or PERSON from the welcome screen
+  shot <path.png>         save a screenshot
+  record start <path.mp4> | record stop
+                          record the screen to an H.264 MP4
+  appearance light|dark   switch the system appearance
+  orientation portrait|landscape
+                          turn the simulator and check that the app's window turned
+  open <path>             open an app path, such as /title/<id> or /jam/<link>, with the app's scheme
+  offline on|off          cut the app off from its server, or bring it back; Metro keeps running
+  matrix --out DIR [--orientations portrait,landscape] [--screens a,b]
+                          movies only: screenshot each screen a layout change reaches, as
+                          <device>-<orientation>-<screen>.png
+  timings [--runs N] [--out DIR] [--record] [--allow-dev]
+                          time N cold launches and opens from the App.* records the server received;
+                          --record also records the screen
+  force-error fatal|rejection|synthetic|bundle|forged
+                          make the running app report an error (scripts/app-force-error.mjs)
+  down                    remove this side's simulator, Metro, and forwards
+USAGE
+}
+
 cmd_ios() {
   take_side "$@"
   local sub="${args[0]:-}"
   case "$sub" in
+    help | --help) ios_usage ;;
     up) cmd_ios_up ;;
     doctor)
       local failed=0 id
@@ -1348,7 +1427,7 @@ cmd_ios() {
     force-error)
       node "$scripts/app-force-error.mjs" "$(read_state metro_port)" "${args[1]:?ios force-error fatal|rejection|synthetic|bundle|forged}" ;;
     down) ios_down ;;
-    *) die "ios: unknown command ${sub:-<none>}" ;;
+    *) die "ios: unknown command ${sub:-<none>}; \`ios --help\` lists them" ;;
   esac
 }
 
@@ -1743,7 +1822,8 @@ main() {
     evidence) cmd_evidence "$@" ;;
     status) cmd_status ;;
     down) cmd_down "$@" ;;
-    *) sed -n '2,24p' "$0" >&2; exit 2 ;;
+    help | --help | -h) usage ;;
+    *) usage >&2; exit 2 ;;
   esac
 }
 # Tests source the script to call its functions; run as a command, it runs main.

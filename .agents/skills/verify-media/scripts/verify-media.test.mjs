@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFile, execFileSync, spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -284,7 +284,39 @@ describe("verify-media.sh", () => {
   test("prints its usage without a command", () => {
     const result = helperCommand();
     assert.equal(result.status, 2);
-    assert.match(result.stderr, /verify-media\.sh up \[--side after\|before\]/);
+    assert.match(result.stderr, /^usage: verify-media\.sh <command> \[--side after\|before\]/);
+  });
+
+  test("lists every command and flag its dispatchers accept in its help", () => {
+    const shell = readFileSync(helper, "utf8");
+    const host = readFileSync(browserJs, "utf8");
+    const between = (text, start, end) => text.slice(text.indexOf(start), text.indexOf(end, text.indexOf(start)));
+    // A dispatcher's own case labels, which sit four spaces in; nested cases sit deeper.
+    const labels = (name) => [...between(shell, `\n${name}() {`, "\n}\n").matchAll(/^ {4}([a-z][a-z-]*)\)/gm)].map((match) => match[1]);
+    const help = (...args) => {
+      const result = helperCommand(...args);
+      assert.equal(result.status, 0, result.stderr);
+      return result.stdout;
+    };
+    const [top, ios, browser] = [help("--help"), help("ios", "--help"), help("browser", "--help")];
+    // A command starts a line of the help, alone or after others it shares the line with.
+    const lists = (text, command) => new RegExp(`^ +(?:\\S+ \\| )*${command}(?: |$)`, "m").test(text);
+    const names = (flag) => new RegExp(`(?:^|[\\s[|])${flag}(?![\\w-])`, "m");
+
+    for (const command of labels("main")) assert.ok(lists(top, command), `--help lists ${command}`);
+    for (const command of labels("cmd_ios")) assert.ok(lists(ios, command), `ios --help lists ${command}`);
+    const browserCommands = [
+      ...[...between(host, "const accountCommands = {", "const appCommands = {").matchAll(/^ {4}(?:async )?"?([a-z][a-z-]*)"?(?:\(|: )/gm)],
+      ...[...host.matchAll(/^ {2}commands(?:\.([a-z]+)|\["([a-z-]+)"\]) =/gm)].map((match) => [, match[1] ?? match[2]]),
+      ...[...host.matchAll(/options\.command === "([a-z-]+)"/g)],
+    ].map((match) => match[1]);
+    assert.ok(browserCommands.length > 30, "the browser host's commands were found");
+    for (const command of [...browserCommands, "restart"]) assert.ok(lists(browser, command), `browser --help lists ${command}`);
+
+    for (const [, flag] of shell.matchAll(/^\s+(--?[a-z][a-z-]*)\)/gm)) assert.match(`${top}${ios}`, names(flag), `help names ${flag}`);
+    for (const [, flag] of between(host, "const FLAGS = {", "\n};").matchAll(/^ {2}"?([a-z][a-z-]*)"?: \{/gm)) {
+      assert.match(browser, names(`--${flag}`), `browser --help names --${flag}`);
+    }
   });
 
   test("reports no sides for a run that never started", () => {
