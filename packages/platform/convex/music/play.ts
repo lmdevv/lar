@@ -89,15 +89,16 @@ const clamp = (value: number, least: number, most: number): number =>
   Math.min(most, Math.max(least, value));
 
 /**
- * Song time a start heard, at most the time between its start and its end: a twentieth more for a
- * session's follower catching up, and a second for the engine's last report landing late.
+ * Song time a start heard, at most the time between its start and its end on the device's clock:
+ * a twentieth more for a session's follower catching up, and a second for the engine's last report
+ * landing late.
  */
-const heardWithin = (heardMs: number, startedAt: number, endedAt: number): number =>
-  clamp(Math.round(heardMs), 0, Math.round((endedAt - startedAt) * 1.05) + 1000);
+const heardWithin = ({ heardMs, startedAt, endedAt }: SentListen): number =>
+  clamp(Math.round(heardMs), 0, Math.round(Math.max(0, endedAt - startedAt) * 1.05) + 1000);
 
 /**
  * The listening log row of `listen`, its times moved onto the server's clock by `clockOffsetMs`,
- * and none later than `now`.
+ * and none later than `now`; its heard time fits the time between them as the device sent them.
  */
 const listenRow = (
   userId: Id<"users">,
@@ -118,7 +119,7 @@ const listenRow = (
     offlineAt: listen.playbackId === null ? listen.startedAt : null,
     startedAt,
     endedAt,
-    heardMs: heardWithin(listen.heardMs, startedAt, endedAt),
+    heardMs: heardWithin(listen),
     durationMs: track.durationMs,
     end: listen.end,
     autoplay: listen.autoplay,

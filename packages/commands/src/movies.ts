@@ -402,9 +402,15 @@ const viewing = v.object({
   episode: nullable(
     v.object({ seasonNumber: v.number(), episodeNumber: v.number(), name: v.string() }),
   ),
-  /** When the player started it, before its loading and any resume prompt. */
+  /**
+   * Streamed: the server's time when it started the playback, before loading and any resume
+   * prompt. A download: the phone's meter start on the server's clock, no later than it arrived.
+   */
   startedAt: v.number(),
-  /** When the player last reported on it: as it played, at a pause or a seek, or when it was left. */
+  /**
+   * Streamed: the server's time when it handled the newest report it kept. A download: the
+   * phone's newest checkpoint on the server's clock, no later than it arrived.
+   */
   lastAt: v.number(),
   /** How long the picture played: pauses, stalls, and skipped stretches count nothing. */
   watchedMs: v.number(),

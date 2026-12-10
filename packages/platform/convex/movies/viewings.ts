@@ -4,8 +4,8 @@ import type { DatabaseReader, MutationCtx } from "../_generated/server";
 import { insertViewing, patchViewing } from "./write";
 
 /**
- * How far past the wall time since its start a viewing's watched time may go: the player counts
- * on its own clock, and its report reaches the server a moment after it counted.
+ * How far past the time its report spans a viewing's watched time may go: the player counts on
+ * its own clock, and its report reaches the server a moment after it counted.
  */
 const WATCHED_SLACK_MS = 5_000;
 
@@ -29,6 +29,11 @@ export interface ViewingReport {
   /** When the viewing started and when this report says it played to, both server time. */
   readonly startedAt: number;
   readonly at: number;
+  /**
+   * The time from the viewing's start to this report, read from one clock: the server's for a
+   * streamed report, the device's for a download's, before either time moves onto the server's.
+   */
+  readonly spanMs: number;
   /** Where the viewing started, which only its first report records. */
   readonly fromPositionMs: number;
   readonly positionMs: number;
@@ -59,9 +64,9 @@ const viewingOf = (
         )
         .unique();
 
-/** A reported watched time that never goes down and stays within the wall time since the start. */
-const keptWatched = (reported: number, kept: number, sinceStartMs: number): number =>
-  Math.max(kept, Math.min(reported, Math.max(0, sinceStartMs) + WATCHED_SLACK_MS));
+/** A reported watched time that never goes down and stays within the time its report spans. */
+const keptWatched = (reported: number, kept: number, spanMs: number): number =>
+  Math.max(kept, Math.min(reported, Math.max(0, spanMs) + WATCHED_SLACK_MS));
 
 /**
  * Records a report in its start's viewing: the first report of a start writes its row with the
@@ -88,7 +93,7 @@ export const recordViewing = async (
       offlineAt: key.kind === "offline" ? key.offlineAt : null,
       startedAt: report.startedAt,
       lastAt: report.at,
-      watchedMs: keptWatched(report.watchedMs, 0, report.at - report.startedAt),
+      watchedMs: keptWatched(report.watchedMs, 0, report.spanMs),
       fromPositionMs: report.fromPositionMs,
       toPositionMs: report.positionMs,
       durationMs: report.durationMs,
@@ -114,7 +119,7 @@ export const recordViewing = async (
     (report.watchedMs === existing.watchedMs && report.at >= existing.lastAt);
 
   await patchViewing(ctx.db, existing._id, {
-    watchedMs: keptWatched(report.watchedMs, existing.watchedMs, report.at - existing.startedAt),
+    watchedMs: keptWatched(report.watchedMs, existing.watchedMs, report.spanMs),
     toPositionMs: newest ? report.positionMs : existing.toPositionMs,
     lastAt: newest ? Math.max(existing.lastAt, report.at) : existing.lastAt,
     session: existing.session || report.session,

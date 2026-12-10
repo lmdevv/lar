@@ -538,9 +538,10 @@ Old movies' Convex project, its SDK client, and its command registry were delete
   device and its UTC offset, and the movie's or show's and the episode's names as they were. The
   player counts `watchedMs` (`ProgressReport.meterWatching` in the SDK): only while the picture
   plays, so pauses, stalls, seeks, and a computer's sleep add nothing. The server keeps it from
-  going down and within the wall time since the start plus 5 seconds, so a report sent twice or
-  late changes nothing it should not, and a report from an older start only touches that start's
-  row. A rewatch is a new row. A purge leaves the rows, and `movies.history.viewings` pages a
+  going down and within the time from the start to the report plus 5 seconds, read on one clock:
+  the server's for a stream, the phone's as sent for a download, so a phone clock set right after
+  it played loses nothing. A report sent twice or late changes nothing it should not, and a report
+  from an older start only touches that start's row. A rewatch is a new row. A purge leaves the rows, and `movies.history.viewings` pages a
   person's own, newest first. A report without `viewing`, from an app older than the server,
   saves progress and records no viewing.
 - Versions: `movies.titles.versions` lists a movie's or an episode's files, best quality first.

@@ -320,19 +320,20 @@ export const moviesTables = {
      */
     offlineAt: nullable(v.number()),
     /**
-     * When the player started it, server time, which is before its loading and any resume prompt;
-     * an offline one's device time corrected for its skew.
+     * Streamed: the server's time when it started the playback, before loading and any resume
+     * prompt. A download: the phone's meter start moved onto the server's clock, no later than it
+     * arrived.
      */
     startedAt: v.number(),
     /**
-     * When its newest report was made, on the same clock as `startedAt`. A player reports as it
-     * plays and at a pause, a seek, and when it is left, so a viewing left while paused has a
-     * `lastAt` later than its picture last moved.
+     * Streamed: the server's time when it handled the newest report it kept. A download: the
+     * phone's newest checkpoint moved onto the server's clock, no later than it arrived. A player
+     * reports at a pause and when it is left, so this can be later than the picture last moved.
      */
     lastAt: v.number(),
     /**
      * How long the picture played, as the player counted it: pauses, stalls, seeks, and sleep add
-     * nothing. It never goes down, and stays within the wall time since `startedAt`.
+     * nothing. It never goes down, and stays within the time its newest report spans on one clock.
      */
     watchedMs: v.number(),
     /** Where the first report put playback, and where the newest one did. */
