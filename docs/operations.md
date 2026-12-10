@@ -553,6 +553,45 @@ during a stream, first on the GPU without it and then in software.
   match. `lar diagnostics playback <session-id>` builds a session's timeline from both sides;
   admins read any session and other accounts only their own, a few times a minute. Audio/video drift is not measured:
   no player reports it.
+- The music web app, its guest page, and the iOS music app report each start of a song they stream
+  to the same route, with that song's ticket: how long it took from the ask to play it to the first
+  sound, and how much of it the ticket took; each stall after it played, with its length; the
+  engine's errors (`mse`, `html-audio`, `avplayer`, or `cast`, with the kind and a detail stripped
+  of URLs); a fall back to HTML audio or to a transcode, and why; each ticket renewal (`due`,
+  `refused`, or `expired`) and whether a ticket came or the start ended first; and giving up on a
+  song (`refused` or `failed`). The ask is a press, a group session's play, a Connect request, or
+  autoplay, and a song loaded paused counts from the play that starts it. A stall is a wait for
+  sound of at least 250 ms while the listener wants the song playing. Its first line goes out
+  once it lasts that long, and its length counts from when the wait began. A shorter wait, such as
+  a seek within what the engine holds, reports nothing, and so does a pause. A song that follows
+  another without a gap reports nothing, since it starts without a wait, and a copy on the device
+  reports nothing, since it has no ticket. A player sends one batch
+  per playback every 10 s while it has events, and at once as the page is hidden or closes or the
+  app leaves the foreground. It sends at most 30 lines per start and 60 in any 60 s, the counts
+  of what it left out (`Player.events_dropped`) among them, in any order of reports and flushes,
+  so a player stuck in a loop writes a bounded number of lines however long it runs. Events leave
+  a start's last line for its count, which goes out as the start ends or the page or app goes
+  away. A count that finds no line left in its start, or no room in the minute, joins one count
+  marked `earlierStarts`, since it may hold earlier starts' events. That count goes out under the
+  latest playback once its start has a line and the minute has room. That count also takes the
+  events still queued once they are older than the 10 minutes the service accepts, as after the
+  device slept. A count still waiting when the page or app goes away is lost. A player counts a start's lines until 200 other starts
+  have sent a line since, and then counts that start from 0 again. A player loses a batch
+  the service refuses rather than send it again. A
+  fresh ticket or a fallback starts another playback of the same start, whose batches name the
+  start's first (`startId`). `lar diagnostics playback <playbackId>`, given any of a start's
+  playback ids, joins the start's playbacks of the same account into one timeline with the music
+  stream route's lines: `MusicRoutes.stream` at `INFO` for a request from the song's first byte
+  or for a seek's own encode, at `DEBUG` for later ranges and `HEAD`, and the route's failures,
+  each counted as a failed request: an answer it could not serve, a transcode that failed and
+  answered `502` (`MusicRoutes.transcode_failed`), and one that failed mid-stream and broke the
+  stream off (`MusicResponses.live_failed`). An AAC transcode that failed and was replaced with the
+  original logs `MusicRoutes.transcode_fallback`. Each transcode line names its `profile`. A `503`
+  that asks the player to come back for a finished transcode is not a failure: the gapless player
+  asks that way during every transcoded song. A
+  playback that names another account's start reads alone. Nothing reports a song skipped while
+  the media server was out of reach, or a song whose first ticket was refused: neither holds a
+  ticket to report with.
 - The movies, music, and account web apps report their unexpected errors, a crashed page, an
   error a page's boundary caught, and uncaught errors and unhandled rejections, to
   `POST /api/client-errors` with the signed-in account's token; a signed-out page, such as

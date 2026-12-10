@@ -35,6 +35,8 @@ import {
   useSessionData,
 } from "@lar-media/player/session-react";
 import type { JoinedSession, MusicSession, SessionData } from "@lar-media/player/session-react";
+import { makePlaybackReporter } from "@lar-media/player/playback-reports";
+import type { PlaybackReporter } from "@lar-media/player/playback-reports";
 import { ticketSources } from "@lar-media/player/source-resolver";
 import { settingOfQuality } from "@lar-media/player/stream-quality";
 import type { StreamQuality, StreamQualitySetting } from "@lar-media/player/stream-quality";
@@ -405,6 +407,8 @@ const logTimeline = (mark: TimelineMark): void => {
 
 interface Phone {
   readonly controller: PlaybackController;
+  /** What the player reports of each start of a song it streams, sent to its media service. */
+  readonly reports: PlaybackReporter;
   readonly local: LocalStore;
   /** Whether commands go to the core or to this phone's own queue, read when a command runs. */
   readonly mode: { current: "server" | "local" };
@@ -485,6 +489,7 @@ const createPhone = ({
   );
 
   const local = new LocalStore(appKeychains().own, playsKey);
+  const reports = makePlaybackReporter({ platform: "ios", now: Date.now });
   const mode: Phone["mode"] = { current: "server" };
   const unanswered: Phone["unanswered"] = new Set();
   const handing: Phone["handing"] = { current: null };
@@ -659,10 +664,11 @@ const createPhone = ({
       ),
       utcOffsetMinutes: (at) => -new Date(at).getTimezoneOffset(),
       describe: describeFailure,
+      reports,
     },
   );
 
-  return { controller, local, mode, unanswered, handing };
+  return { controller, reports, local, mode, unanswered, handing };
 };
 
 /** What the actions read at the moment they run. */
@@ -1425,7 +1431,20 @@ export function PlayerProvider({ children }: { readonly children: ReactNode }) {
     };
   }, [phone, controller, local, serverQueue, copies]);
 
-  useEffect(() => controller.start(), [controller]);
+  useEffect(() => {
+    const stop = controller.start();
+
+    // An app that leaves the foreground may be suspended before the reports' timer runs.
+    const leaving = AppState.addEventListener("change", (state) => {
+      if (state !== "active") phone.reports.flush();
+    });
+
+    return () => {
+      leaving.remove();
+      stop();
+      phone.reports.flush();
+    };
+  }, [controller, phone]);
 
   useEffect(() => sessionPlayback.start(), [sessionPlayback]);
 

@@ -330,24 +330,55 @@ const driftLine = (drift: PlaybackDiagnostics["drift"]): string =>
     ? `Audio/video drift: median ${String(drift.medianMs)} ms, worst ${String(drift.worstMs)} ms over ${plural(drift.samples, "sample")} (video frame against the media clock; negative means the picture trails the sound)`
     : `Audio/video drift: not measured. ${printable(drift.reason)}`;
 
-/** The timeline for people: a summary, what is not known, then one line per event. */
+/** The counts a movie's timeline sums up. */
+const movieCounts = ({ counts }: PlaybackDiagnostics): ReadonlyArray<string> => [
+  plural(counts.streams, "stream"),
+  `${plural(counts.stalls, "stall")} (${seconds(counts.stalledMs)})`,
+  plural(counts.slowSegments, "slow segment"),
+  plural(counts.failedRequests, "failed request"),
+  plural(counts.playerErrors, "player error"),
+  plural(counts.recoveries, "recovery", "recoveries"),
+  plural(counts.slowFragments, "slow segment load"),
+  plural(counts.droppedFrames, "dropped frame"),
+];
+
+/** The counts a song's start sums up: no segments or frames, and the playbacks it went on. */
+const songCounts = (
+  { counts }: PlaybackDiagnostics,
+  playbacks: ReadonlyMap<string, number>,
+): ReadonlyArray<string> => [
+  plural(playbacks.size, "playback"),
+  plural(counts.streams, "stream request"),
+  `${plural(counts.stalls, "stall")} (${seconds(counts.stalledMs)})`,
+  plural(counts.failedRequests, "failed request"),
+  plural(counts.playerErrors, "player error"),
+  plural(counts.recoveries, "recovery", "recoveries"),
+];
+
+/**
+ * The timeline for people: a summary, what is not known, then one line per event. A song's start
+ * numbers its playbacks in the order they appear, since a renewed ticket or a fallback starts
+ * another playback of the same start.
+ */
 export const renderTimeline = (diagnostics: PlaybackDiagnostics): string => {
-  const { counts } = diagnostics;
+  const song = diagnostics.app === "music";
+  const playbacks = new Map<string, number>([[diagnostics.sessionId, 1]]);
+
+  for (const entry of diagnostics.entries) {
+    if (!playbacks.has(entry.sessionId)) playbacks.set(entry.sessionId, playbacks.size + 1);
+  }
 
   return [
-    `Playback session ${printable(diagnostics.sessionId)}${diagnostics.platform === null ? "" : ` (${diagnostics.platform})`}`,
+    `${song ? "Song start" : "Playback session"} ${printable(diagnostics.sessionId)}${diagnostics.platform === null ? "" : ` (${diagnostics.platform})`}`,
     `${shortTime(diagnostics.firstSeenAt)} to ${shortTime(diagnostics.lastSeenAt)}`,
-    [
-      plural(counts.streams, "stream"),
-      `${plural(counts.stalls, "stall")} (${seconds(counts.stalledMs)})`,
-      plural(counts.slowSegments, "slow segment"),
-      plural(counts.failedRequests, "failed request"),
-      plural(counts.playerErrors, "player error"),
-      plural(counts.recoveries, "recovery", "recoveries"),
-      plural(counts.slowFragments, "slow segment load"),
-      plural(counts.droppedFrames, "dropped frame"),
-    ].join(", "),
-    driftLine(diagnostics.drift),
+    (song ? songCounts(diagnostics, playbacks) : movieCounts(diagnostics)).join(", "),
+    ...(song ? [] : [driftLine(diagnostics.drift)]),
+    ...(song && playbacks.size > 1
+      ? [
+          "Playbacks:",
+          ...[...playbacks].map(([id, index]) => `  #${String(index)}  ${printable(id)}`),
+        ]
+      : []),
     ...(diagnostics.missing.length === 0
       ? []
       : ["Missing evidence:", ...diagnostics.missing.map((gap) => `  - ${printable(gap)}`)]),
@@ -355,6 +386,7 @@ export const renderTimeline = (diagnostics: PlaybackDiagnostics): string => {
     ...diagnostics.entries.map((entry) =>
       [
         clockTime(entry.at).slice(11),
+        ...(song ? [`#${String(playbacks.get(entry.sessionId) ?? 0)}`] : []),
         entry.source.padEnd(6),
         entry.level.padEnd(5),
         entry.kind.padEnd(17),
@@ -381,10 +413,10 @@ const renderSessions = (sessions: ReadonlyArray<DiagnosedSession>): string =>
 
 const playbackTimeline: ShortcutCommand = {
   path: "diagnostics playback",
-  usage: "<session-id> [--json|--human]",
+  usage: "<session-id|playback-id> [--json|--human]",
   does: "reads",
   summary:
-    "Print a playback session's timeline: streams and why they ended, slow and failed segments with their time split, the player's startup, stalls, errors, and recoveries, audio/video drift where the player measures it, and the evidence that is missing",
+    "Print a playback session's timeline: a movie's streams and why they ended, slow and failed segments with their time split, the player's startup, stalls, errors, and recoveries, and audio/video drift where the player measures it; or a song's start by any of its playback ids, with its stream requests, ticket renewals, fallbacks, and whether the player gave up; then the evidence that is missing",
   options: { json: { type: "boolean" } },
   positionals: true,
   run: (invocation) =>

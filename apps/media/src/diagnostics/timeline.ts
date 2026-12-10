@@ -6,6 +6,7 @@ import {
   type Drift,
   type DriftSummary,
   type LogRecord,
+  type PlaybackApp,
   type PlaybackDiagnostics,
   type TimelineEntry,
   type TimelineKind,
@@ -131,6 +132,27 @@ const REFUSALS = new Map<string, (fields: Annotations) => string>([
   ["TranscodeCapacityReached", (fields) => `every ${text(fields["slots"])} slot is taken`],
   ["InsufficientTranscodeSpace", () => "the transcode folder is out of space"],
 ]);
+
+const RENEWAL_TRIGGERS = new Map([
+  ["due", "it was near its expiry"],
+  ["refused", "the media server refused the stream"],
+  ["expired", "the player found it expired"],
+]);
+
+const UNPLAYABLE_REASONS = new Map([
+  ["refused", "the media server would not serve the song, even on a new ticket"],
+  ["failed", "every way the player tried to play the song failed"],
+]);
+
+const startAt = (fields: Annotations): string =>
+  number(fields["startMs"]) > 0 ? ` from ${position(number(fields["startMs"]) / 1000)}` : "";
+
+/** The line of a music stream request the media service did not serve. */
+const unserved = (why: string): Rule => ({
+  kind: "request-failed",
+  source: "server",
+  summary: () => `Stream not served: ${why}`,
+});
 
 const RULES = new Map<string, Rule>([
   [
@@ -269,7 +291,7 @@ const RULES = new Map<string, Rule>([
       kind: "buffering-started",
       source: "player",
       summary: (fields) =>
-        `Buffering at ${position(fields["positionSeconds"])} with ${number(fields["bufferedAheadSeconds"]).toFixed(1)} s buffered ahead`,
+        `Buffering at ${position(fields["positionSeconds"])}${Predicate.isNumber(fields["bufferedAheadSeconds"]) ? ` with ${fields["bufferedAheadSeconds"].toFixed(1)} s buffered ahead` : ""}`,
     },
   ],
   [
@@ -317,10 +339,86 @@ const RULES = new Map<string, Rule>([
       summary: (fields) => `Recovery: ${text(fields["action"])} (${text(fields["reason"])})`,
     },
   ],
+  [
+    LogEvent.ticketRenewal,
+    {
+      kind: "ticket-renewal",
+      source: "player",
+      summary: (fields) => {
+        const why = RENEWAL_TRIGGERS.get(text(fields["trigger"])) ?? text(fields["trigger"]);
+
+        if (fields["renewed"] === true) return `Renewed the stream's ticket: ${why}`;
+
+        return fields["abandoned"] === true
+          ? `Was renewing the stream's ticket (${why}) when the start ended`
+          : `Could not renew the stream's ticket (${why})`;
+      },
+    },
+  ],
+  [
+    LogEvent.unplayable,
+    {
+      kind: "unplayable",
+      source: "player",
+      summary: (fields) =>
+        `Gave up on the song: ${UNPLAYABLE_REASONS.get(text(fields["reason"])) ?? text(fields["reason"])}`,
+    },
+  ],
+  [
+    LogEvent.eventsDropped,
+    {
+      kind: "events-dropped",
+      source: "player",
+      summary: (fields) =>
+        `Left out ${plural(number(fields["dropped"]), "event")} of this start${fields["earlierStarts"] === true ? " or earlier ones" : ""}, past the player's limits`,
+    },
+  ],
+  [
+    LogEvent.musicStream,
+    {
+      kind: "stream-started",
+      source: "server",
+      summary: (fields) =>
+        `Stream requested: ${text(fields["profile"])}${startAt(fields)}${Predicate.isString(fields["range"]) ? ` (${fields["range"]})` : ""}`,
+    },
+  ],
+  [
+    LogEvent.musicTranscodeFailed,
+    {
+      kind: "request-failed",
+      source: "server",
+      summary: (fields) => `Transcode to ${text(fields["profile"])} failed; answered 502`,
+    },
+  ],
+  [
+    LogEvent.musicLiveFailed,
+    {
+      kind: "request-failed",
+      source: "server",
+      summary: (fields) =>
+        `Transcode to ${text(fields["profile"])} failed mid-stream; the stream broke off`,
+    },
+  ],
+  [
+    LogEvent.musicTranscodeFallback,
+    {
+      kind: "mode-changed",
+      source: "server",
+      summary: (fields) =>
+        `Transcode to ${text(fields["profile"])} failed; served the original instead`,
+    },
+  ],
+  [LogEvent.musicOffsetRunsBusy, unserved("too many seeks are transcoding (503)")],
+  [LogEvent.musicCatalogUnavailable, unserved("the music catalog did not answer (503)")],
+  [LogEvent.musicFileMissing, unserved("the song's file is missing (404)")],
+  [LogEvent.musicFileUnreadable, unserved("the song's file could not be read (500)")],
+  [LogEvent.musicOutsideLibrary, unserved("the song's file is outside its library (404)")],
 ]);
 
 const IDENTITY_FIELDS: ReadonlySet<string> = new Set([
   "sessionId",
+  "startId",
+  "app",
   "userId",
   "source",
   "occurredAt",
@@ -334,17 +432,24 @@ const occurredAt = (record: LogRecord): Option.Option<number> => {
   return Number.isNaN(time) ? Option.none() : Option.some(time);
 };
 
-const messageOf = (record: LogRecord): string =>
-  Predicate.isString(record.message) ? record.message : "";
+/** A record's event name: its message, or the first part of one logged with its error. */
+const messageOf = (record: LogRecord): string => {
+  const { message } = record;
+  const first: unknown = Array.isArray(message) ? message[0] : message;
 
-const entryOf = (record: LogRecord): Option.Option<TimelineEntry> => {
+  return Predicate.isString(first) ? first : "";
+};
+
+const entryOf = (record: LogRecord, sessionId: PlaybackSessionId): Option.Option<TimelineEntry> => {
   const rule = RULES.get(messageOf(record));
   const fields = record.annotations;
+  const named = fields["sessionId"];
 
   if (rule === undefined || (rule.keep !== undefined && !rule.keep(fields))) return Option.none();
 
   return Option.map(occurredAt(record), (at) => ({
     at: EpochMillis.make(at),
+    sessionId: Predicate.isString(named) ? PlaybackSessionId.make(named) : sessionId,
     source: rule.source,
     kind: rule.kind,
     level: record.level,
@@ -420,6 +525,61 @@ const isPlatform = (value: Schema.Json | undefined): value is ClientPlatform =>
 const platformOf = (records: ReadonlyArray<LogRecord>): ClientPlatform | null =>
   records.map((record) => record.annotations["platform"]).find(isPlatform) ?? null;
 
+const TRUNCATED =
+  "Only the latest records fit in one timeline; earlier events of this session are left out.";
+
+const infoDropped = (logLevel: LogLevel.LogLevel, lost: string): string =>
+  `The media service logs at ${logLevel.toUpperCase()} and above (LOG_LEVEL=${logLevel.toLowerCase()}), so it keeps no INFO records: ${lost} are missing. Set LOG_LEVEL=info to keep them.`;
+
+/** What a song's timeline does not hold, as `missingEvidence` says it of a movie's. */
+const missingOfSong = (
+  entries: ReadonlyArray<TimelineEntry>,
+  { fromPlayer, truncated, logLevel }: Pick<Keeping, "fromPlayer" | "truncated" | "logLevel">,
+): ReadonlyArray<string> => {
+  const dropsInfo = LogLevel.isGreaterThan(logLevel, "Info");
+  const dropped = sumOf(entries, "events-dropped", "dropped");
+
+  return [
+    ...(truncated ? [TRUNCATED] : []),
+    ...(dropsInfo
+      ? [
+          infoDropped(
+            logLevel,
+            "stream requests, startups, the start of each stall, stalls under a second, and ticket renewals",
+          ),
+        ]
+      : []),
+    ...(dropsInfo || countOf(entries, "stream-started") > 0
+      ? []
+      : [
+          "The media service logged no stream request for this start: it began before the oldest log file (LOG_RETENTION_DAYS), or its stream never reached this media service.",
+        ]),
+    ...(fromPlayer || dropsInfo
+      ? []
+      : [
+          "The player reported nothing for this start: it played without a wait, a stall, or an error, as a song that follows another without a gap does, or its reports were lost on the way.",
+        ]),
+    ...(countOf(entries, "buffering-started") > 0
+      ? ["Stalls do not say how much was buffered: music players do not report it."]
+      : []),
+    ...(dropped > 0
+      ? [
+          `The player left out ${plural(dropped, "event")} past what it reports for one start or in one minute.`,
+        ]
+      : []),
+  ];
+};
+
+/** Why a song's timeline has no drift: there is no picture. */
+const SONG_DRIFT: Drift = {
+  status: "not-measured",
+  reason: "A song has no picture, so there is no audio/video drift to measure.",
+};
+
+/** The app whose playback `records` show: music when any names it, as music's records all do. */
+const appOf = (records: ReadonlyArray<LogRecord>): PlaybackApp =>
+  records.some((record) => record.annotations["app"] === "music") ? "music" : "movies";
+
 interface Keeping {
   readonly fromPlayer: boolean;
   readonly unplacedLoads: number;
@@ -446,14 +606,13 @@ const missingEvidence = (
   );
 
   return [
-    ...(truncated
-      ? [
-          "Only the latest records fit in one timeline; earlier events of this session are left out.",
-        ]
-      : []),
+    ...(truncated ? [TRUNCATED] : []),
     ...(dropsInfo
       ? [
-          `The media service logs at ${logLevel.toUpperCase()} and above (LOG_LEVEL=${logLevel.toLowerCase()}), so it keeps no INFO records: stream starts, player attaches, startups, the start of each stall, and stalls under a second are missing. Set LOG_LEVEL=info to keep them.`,
+          infoDropped(
+            logLevel,
+            "stream starts, player attaches, startups, the start of each stall, and stalls under a second",
+          ),
         ]
       : []),
     ...(suppressedFailures > 0
@@ -617,6 +776,7 @@ const withStartupLoads = (
   return {
     entries: entries.with(at, {
       at: startup.at,
+      sessionId: startup.sessionId,
       source: startup.source,
       kind: startup.kind,
       level: startup.level,
@@ -639,8 +799,9 @@ const withStartupLoads = (
 
 /**
  * The timeline of session `sessionId` from its records, oldest first; none when no record names a
- * playback event. `truncated` says the records are only the latest of more, and `logLevel` is the
- * least severe level the service logs, which decides what the records can hold.
+ * playback event. A song's records may name each playback its start went on with, and each entry
+ * keeps the one its record names. `truncated` says the records are only the latest of more, and
+ * `logLevel` is the least severe level the service logs, which decides what the records can hold.
  */
 export const timelineOf = (
   sessionId: PlaybackSessionId,
@@ -652,7 +813,7 @@ export const timelineOf = (
 
   const { entries, placed } = withStartupLoads(
     records
-      .flatMap((record) => Option.toArray(entryOf(record)))
+      .flatMap((record) => Option.toArray(entryOf(record, sessionId)))
       .toSorted((left, right) => left.at - right.at),
     loads,
   );
@@ -661,26 +822,31 @@ export const timelineOf = (
   const last = entries.at(-1);
 
   if (first === undefined || last === undefined) return Option.none();
+  const app = appOf(records);
   const platform = platformOf(records);
   const windows = driftWindowsOf(records);
   const fromPlayer = windows.length > 0 || entries.some((entry) => entry.source === "player");
 
   return Option.some({
     sessionId,
+    app,
     firstSeenAt: first.at,
     lastSeenAt: last.at,
     platform,
     counts: countsOf(entries),
-    drift: driftOf(windows, platform, fromPlayer, logLevel),
-    missing: missingEvidence(entries, platform, {
-      fromPlayer,
-      unplacedLoads: placed ? 0 : loads.length,
-      truncated,
-      logLevel,
-      suppressedFailures: records
-        .filter((record) => messageOf(record) === LogEvent.requestFailuresSuppressed)
-        .reduce((total, record) => total + number(record.annotations["failures"]), 0),
-    }),
+    drift: app === "music" ? SONG_DRIFT : driftOf(windows, platform, fromPlayer, logLevel),
+    missing:
+      app === "music"
+        ? missingOfSong(entries, { fromPlayer, truncated, logLevel })
+        : missingEvidence(entries, platform, {
+            fromPlayer,
+            unplacedLoads: placed ? 0 : loads.length,
+            truncated,
+            logLevel,
+            suppressedFailures: records
+              .filter((record) => messageOf(record) === LogEvent.requestFailuresSuppressed)
+              .reduce((total, record) => total + number(record.annotations["failures"]), 0),
+          }),
     truncated,
     entries,
   });

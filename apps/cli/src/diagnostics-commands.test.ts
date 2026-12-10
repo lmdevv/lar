@@ -93,6 +93,7 @@ describe("log lines for people", () => {
 describe("the playback timeline for people", () => {
   const diagnostics = Schema.decodeSync(PlaybackDiagnostics)({
     sessionId: "session_a",
+    app: "movies",
     firstSeenAt: Date.UTC(2026, 9, 21, 20),
     lastSeenAt: Date.UTC(2026, 9, 21, 20, 47),
     platform: "web",
@@ -113,6 +114,7 @@ describe("the playback timeline for people", () => {
     entries: [
       {
         at: Date.UTC(2026, 9, 21, 20, 1),
+        sessionId: "session_a",
         source: "server",
         kind: "slow-segment",
         level: "WARN",
@@ -148,5 +150,53 @@ describe("the playback timeline for people", () => {
     expect(printed).toContain(
       "Audio/video drift: median -12 ms, worst -41 ms over 54 samples (video frame against the media clock; negative means the picture trails the sound)",
     );
+  });
+
+  it("prints a song's start with its playbacks numbered, and no movie counts or drift", () => {
+    const at = Date.UTC(2026, 9, 21, 20, 1);
+
+    const entry = (
+      offsetMs: number,
+      sessionId: string,
+      source: "server" | "player",
+      kind: "stream-started" | "ticket-renewal" | "player-error",
+      summary: string,
+    ) => ({
+      at: at + offsetMs,
+      sessionId,
+      source,
+      kind,
+      level: "INFO" as const,
+      streamId: null,
+      summary,
+      details: {},
+    });
+
+    const printed = renderTimeline(
+      Schema.decodeSync(PlaybackDiagnostics)({
+        ...Schema.encodeSync(PlaybackDiagnostics)(diagnostics),
+        sessionId: "first-start",
+        app: "music",
+        counts: { ...diagnostics.counts, streams: 2, stalls: 0, stalledMs: 0, slowSegments: 0 },
+        drift: { status: "not-measured", reason: "A song has no picture." },
+        missing: [],
+        entries: [
+          entry(0, "first-start", "server", "stream-started", "Stream requested: original"),
+          entry(900, "first-start", "player", "player-error", "mse network error (fatal)"),
+          entry(950, "first-start", "player", "ticket-renewal", "Renewed the stream's ticket"),
+          entry(1000, "renewed-start", "server", "stream-started", "Stream requested: original"),
+        ],
+      }),
+    );
+
+    expect(printed).toContain("Song start first-start (web)");
+    expect(printed).toContain(
+      "2 playbacks, 2 stream requests, 0 stalls (0.0 s), 0 failed requests, 0 player errors, 0 recoveries",
+    );
+    expect(printed).not.toContain("drift");
+    expect(printed).not.toContain("segment");
+    expect(printed).toContain("Playbacks:\n  #1  first-start\n  #2  renewed-start");
+    expect(printed).toMatch(/#1 +player +INFO +ticket-renewal +Renewed the stream's ticket/u);
+    expect(printed).toMatch(/#2 +server +INFO +stream-started +Stream requested: original/u);
   });
 });

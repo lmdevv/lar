@@ -320,6 +320,7 @@ const phone = (resume: { readonly itemId: string; readonly positionMs: number } 
       listens: memoryListens(),
       utcOffsetMinutes: () => 0,
       describe: describeFailure,
+      reports: { report: () => undefined },
     },
   );
 

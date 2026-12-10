@@ -117,6 +117,7 @@ const phoneWithB = () => {
       listens: memoryListens(),
       utcOffsetMinutes: () => 0,
       describe: describeFailure,
+      reports: { report: () => undefined },
     },
   );
 
@@ -277,6 +278,7 @@ const awayInThePocket = () => {
       listens: memoryListens(),
       utcOffsetMinutes: () => 0,
       describe: describeFailure,
+      reports: { report: () => undefined },
     },
   );
 

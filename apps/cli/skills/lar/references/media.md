@@ -29,14 +29,14 @@ Read the media service's retained log, oldest first: the last records that match
 
 ## `media.diagnostics.playback`
 
-Build the timeline of a playback session from the retained logs: streams, slow and failed segments, stalls, player errors, and recoveries.
+Build the timeline of a playback session from the retained logs: a movie's streams, slow and failed segments, stalls, player errors, and recoveries, or a song's start by its playbackId, joined across the playbacks it went on with.
 
 - CLI: `lar call media.diagnostics.playback`
 - Kind: action
 - Does: reads
 - Scope: movies:read
 - Arguments: `{ sessionId: string }`
-- Result: `{ sessionId: string; firstSeenAt: number; lastSeenAt: number; platform: "web" | "ios" | null; counts: { streams: number; stalls: number; stalledMs: number; slowSegments: number; failedRequests: number; playerErrors: number; recoveries: number; slowFragments: number; droppedFrames: number }; drift: { status: "not-measured"; reason: string } | { status: "measured"; method: "video-frame-vs-media-clock"; samples: number; medianMs: number; worstMs: number }; missing: Array<string>; truncated: boolean; entries: Array<{ at: number; source: "server" | "player"; kind: "stream-started" | "stream-moved" | "stream-ended" | "mode-changed" | "encoder-failed" | "slow-segment" | "request-failed" | "player-attached" | "startup" | "buffering-started" | "buffering-ended" | "player-error" | "dropped-frames" | "slow-fragment" | "recovery"; level: "TRACE" | "DEBUG" | "INFO" | "WARN" | "ERROR" | "FATAL"; streamId: string | null; summary: string; details: Record<string, Json> }> }`
+- Result: `{ sessionId: string; app: "movies" | "music"; firstSeenAt: number; lastSeenAt: number; platform: "web" | "ios" | null; counts: { streams: number; stalls: number; stalledMs: number; slowSegments: number; failedRequests: number; playerErrors: number; recoveries: number; slowFragments: number; droppedFrames: number }; drift: { status: "not-measured"; reason: string } | { status: "measured"; method: "video-frame-vs-media-clock"; samples: number; medianMs: number; worstMs: number }; missing: Array<string>; truncated: boolean; entries: Array<{ at: number; sessionId: string; source: "server" | "player"; kind: "stream-started" | "stream-moved" | "stream-ended" | "mode-changed" | "encoder-failed" | "slow-segment" | "request-failed" | "player-attached" | "startup" | "buffering-started" | "buffering-ended" | "player-error" | "dropped-frames" | "slow-fragment" | "recovery" | "ticket-renewal" | "unplayable" | "events-dropped"; level: "TRACE" | "DEBUG" | "INFO" | "WARN" | "ERROR" | "FATAL"; streamId: string | null; summary: string; details: Record<string, Json> }> }`
 
 ## `media.diagnostics.sessions`
 
