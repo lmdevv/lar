@@ -62,7 +62,7 @@ const createGuestPlayer = (
         const track = await queue.track(id);
         await platform.music.play.report({ trackId: track.id, playbackId });
       },
-      end: async (listens, sentAt) => {
+      end: async (listens, clockOffsetMs) => {
         const sent = await Promise.all(
           listens.map(async (listen) => ({
             ...listen,
@@ -70,8 +70,9 @@ const createGuestPlayer = (
           })),
         );
 
-        await platform.music.play.end({ listens: sent, sentAt });
+        await platform.music.play.end({ listens: sent, clockOffsetMs });
       },
+      serverTime: async () => (await platform.core.server.time({})).serverTime,
     },
     sources,
     browserEngines(),

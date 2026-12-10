@@ -40,6 +40,7 @@ import { settingOfQuality } from "@lar-media/player/stream-quality";
 import type { StreamQuality, StreamQualitySetting } from "@lar-media/player/stream-quality";
 import { useConnect } from "@lar-media/player/use-connect";
 import type { ConnectView, MusicItem } from "@lar-media/player/use-connect";
+import { measureClockOffset } from "@lar-media/sdk/promise";
 import type { PlatformSdk } from "@lar-media/sdk/promise";
 import { usePlatform } from "@lar-media/sdk/react";
 import { Option, Schema, Struct } from "effect";
@@ -145,6 +146,10 @@ const RESUME_KEY = "music.resume";
 const OFFLINE_PLAYS_MAX = 500;
 
 const OFFLINE_PLAYS_RETRY_MS = 30_000;
+
+/** The server's clock (`core.server.time`), which the phone measures its own against. */
+const serverTime = async (platform: PlatformSdk): Promise<number> =>
+  (await platform.core.server.time({})).serverTime;
 
 /**
  * How long a hand-back may go unanswered before the phone goes back to its own queue, and how long
@@ -613,16 +618,13 @@ const createPhone = ({
 
       local.update((held) => recordPlay(held, trackId, startedAt));
     },
-    end: async (listens, sentAt) => {
-      // Kept for when the server answers again: a call queued through an outage would land with
-      // this send time, and the server would take the wait for the phone's clock running behind.
-      if (!(await check.current())) throw new Error(SERVER_AWAY);
-
+    end: async (listens, clockOffsetMs) => {
       await platform.music.play.end({
         listens: listens.map((listen) => ({ ...listen, trackId: asTrackId(listen.trackId) })),
-        sentAt,
+        clockOffsetMs,
       });
     },
+    serverTime: () => serverTime(platform),
   };
 
   const controller = new PlaybackController(
@@ -1154,7 +1156,7 @@ const useHandBack = (
     const send = async (): Promise<void> => {
       await platform.music.play.reportOffline({
         plays: sent.map((play) => ({ trackId: asTrackId(play.trackId), playedAt: play.playedAt })),
-        sentAt: Date.now(),
+        clockOffsetMs: await measureClockOffset(() => serverTime(platform)),
       });
       sending.current = false;
       local.update((held) => ({

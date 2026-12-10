@@ -200,6 +200,7 @@ export const commandRefs = {
   "core.restrictions.set": api.core.restrictions.set satisfies core_restrictions["set"],
   "core.server.info": api.core.server.info satisfies core_server["info"],
   "core.server.status": api.core.server.status satisfies core_server["status"],
+  "core.server.time": api.core.server.time satisfies core_server["time"],
   "core.server.agents.configure": api.core.server.agents
     .configure satisfies core_server_agents["configure"],
   "core.server.agents.status": api.core.server.agents.status satisfies core_server_agents["status"],

@@ -193,6 +193,7 @@ const phone = () => {
     },
     report: async () => {},
     end: async () => {},
+    serverTime: async () => 0,
   };
 
   const sources: SourceResolver = {

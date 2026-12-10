@@ -93,6 +93,7 @@ const pausedOfflineOnB = async () => {
     },
     report: async () => {},
     end: async () => {},
+    serverTime: async () => 0,
   };
 
   const remote = ticketSources(

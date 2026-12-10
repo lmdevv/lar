@@ -480,6 +480,11 @@ export const generatedCommands = [
     secrets: [],
     paginated: false,
   }),
+  cliCommand(coreCommands["core.server.time"], {
+    path: ["auth", "server", "time"],
+    secrets: [],
+    paginated: false,
+  }),
   cliCommand(coreCommands["core.server.updates.configure"], {
     path: ["admin", "updates", "configure"],
     secrets: [],

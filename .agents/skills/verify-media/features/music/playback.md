@@ -93,6 +93,10 @@ Preconditions:
   the starts that tab kept are gone. Close a tab with another tab of it open, as above.
 - A tab that comes up after another closed takes what that tab kept, even when it was opened
   first: its player starts a moment after `open` returns.
+- A start's `startedAt` and `endedAt` are when it played on the server's clock, whenever its call
+  landed: the player sends its offset from the server's clock, measured with `core.server.time`
+  just before the send. To check one sent through an outage, note when the song played, cut the
+  server, end the song, restore it, and compare the row with that time, not with when it landed.
 - The before side holds its own playback. Run the same steps on both sides before you compare.
 - `audio` reads only the page's own media elements.
 - An iOS app that kept a session to an earlier stack's server, with downloads from it, opens on

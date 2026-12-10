@@ -1,6 +1,7 @@
 import type { FollowerPlayer } from "@lar-media/contracts/follower";
 import type { FollowerPlayerEvent } from "@lar-media/contracts/follower-policy";
 import type { MusicStreamProfile } from "@lar-media/contracts/music-playback";
+import { measureClockOffset } from "@lar-media/sdk/promise";
 import { Effect, Exit, Fiber, Result } from "effect";
 
 import type {
@@ -250,10 +251,12 @@ export interface MusicCommands {
   readonly report: (trackId: string, playbackId: string, startedAt: number) => Promise<void>;
   /**
    * `music.play.end`: records how starts ended in the listening log, each once however often it is
-   * sent. `sentAt` is this device's clock as it sends them, which the server corrects their times
-   * by.
+   * sent. `clockOffsetMs` is how far the server's clock runs ahead of this device's, which the
+   * server moves their times by.
    */
-  readonly end: (listens: ReadonlyArray<EndedListen>, sentAt: number) => Promise<void>;
+  readonly end: (listens: ReadonlyArray<EndedListen>, clockOffsetMs: number) => Promise<void>;
+  /** `core.server.time`: the server's clock, in milliseconds since the Unix epoch. */
+  readonly serverTime: () => Promise<number>;
 }
 
 /**
@@ -2474,14 +2477,18 @@ export class PlaybackController {
   }
 
   /**
-   * Sends `listens` in one `music.play.end`. Its answer only takes them out of what is unsent, so
-   * it changes nothing about the start playing now, however late it lands.
+   * Sends `listens` in one `music.play.end`, with the server clock's offset measured first, so the
+   * times it saves don't depend on how long the call waits to be delivered. Its answer only takes
+   * them out of what is unsent, so it changes nothing about the start playing now, however late it
+   * lands.
    */
   async #send(listens: ReadonlyArray<EndedListen>): Promise<void> {
     for (const listen of listens) this.#sending.add(listen);
 
     try {
-      await this.#commands.end(listens, this.#env.now());
+      const clockOffsetMs = await measureClockOffset(this.#commands.serverTime, this.#env.now);
+
+      await this.#commands.end(listens, clockOffsetMs);
       const sent = new Set(listens);
 
       this.#unsent = this.#unsent.filter((listen) => !sent.has(listen));

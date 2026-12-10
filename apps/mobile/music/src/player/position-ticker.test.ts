@@ -282,6 +282,7 @@ const phone = (resume: { readonly itemId: string; readonly positionMs: number } 
     jump: async () => {},
     report: async () => {},
     end: async () => {},
+    serverTime: async () => 0,
   };
 
   const sources: SourceResolver = {

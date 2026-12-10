@@ -341,12 +341,13 @@ const createController = ({
       report: async (trackId, playbackId) => {
         await platform.music.play.report({ trackId: asTrackId(trackId), playbackId });
       },
-      end: async (listens, sentAt) => {
+      end: async (listens, clockOffsetMs) => {
         await platform.music.play.end({
           listens: listens.map((listen) => ({ ...listen, trackId: asTrackId(listen.trackId) })),
-          sentAt,
+          clockOffsetMs,
         });
       },
+      serverTime: async () => (await platform.core.server.time({})).serverTime,
     },
     sources,
     browserEngines(engine),

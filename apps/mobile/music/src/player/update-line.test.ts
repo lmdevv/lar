@@ -63,6 +63,7 @@ const player = ({
     jump: async () => {},
     report: async () => {},
     end: async () => {},
+    serverTime: async () => 0,
   };
 
   const controller = new PlaybackController(

@@ -750,8 +750,16 @@ export const music = [
           playedAt: v.number(),
         }),
       ),
-      /** The device's clock as it sends this, so the server corrects each play for its skew. */
-      sentAt: v.number(),
+      /**
+       * How far the server's clock runs ahead of the device's, in whole milliseconds, as the device
+       * measured it on a round trip to `core.server.time`; each play's time moves by it.
+       */
+      clockOffsetMs: v.optional(v.number()),
+      /**
+       * The device's clock as it sent this, from app builds that send no `clockOffsetMs`: the
+       * server takes the time since then for the device's skew.
+       */
+      sentAt: v.optional(v.number()),
     },
     result: v.object({ recorded: v.number() }),
   }),
@@ -776,8 +784,12 @@ export const music = [
           ...listenFacts,
         }),
       ),
-      /** The device's clock as it sends this, so the server corrects each time for its skew. */
-      sentAt: v.number(),
+      /**
+       * How far the server's clock runs ahead of the device's, in whole milliseconds, as the device
+       * measured it on a round trip to `core.server.time`; each time moves by it. 0 for times on
+       * the server's clock.
+       */
+      clockOffsetMs: v.number(),
     },
     result: v.object({ recorded: v.number() }),
   }),

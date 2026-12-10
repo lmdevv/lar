@@ -251,7 +251,7 @@ Record how starts of songs you played ended (50 at most), early skips included; 
 - Kind: mutation
 - Does: adds
 - Scope: music:play
-- Arguments: `{ listens: Array<{ trackId: Id<"tracks">; playbackId: string | null; startedAt: number; endedAt: number; heardMs: number; end: "finished" | "skipped" | "stopped"; autoplay: boolean; session: boolean; utcOffsetMinutes: number }>; sentAt: number }`
+- Arguments: `{ listens: Array<{ trackId: Id<"tracks">; playbackId: string | null; startedAt: number; endedAt: number; heardMs: number; end: "finished" | "skipped" | "stopped"; autoplay: boolean; session: boolean; utcOffsetMinutes: number }>; clockOffsetMs: number }`
 - Result: `{ recorded: number }`
 
 ## `music.play.report`
@@ -273,7 +273,7 @@ Record songs a device played offline in your history (500 at most); a play sent 
 - Kind: mutation
 - Does: adds
 - Scope: music:play
-- Arguments: `{ plays: Array<{ trackId: Id<"tracks">; playedAt: number }>; sentAt: number }`
+- Arguments: `{ plays: Array<{ trackId: Id<"tracks">; playedAt: number }>; clockOffsetMs?: number; sentAt?: number }`
 - Result: `{ recorded: number }`
 
 ## `music.play.start`

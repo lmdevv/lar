@@ -94,17 +94,20 @@ const clamp = (value: number, least: number, most: number): number =>
 const heardWithin = (heardMs: number, startedAt: number, endedAt: number): number =>
   clamp(Math.round(heardMs), 0, Math.round((endedAt - startedAt) * 1.05) + 1000);
 
-/** The listening log row of `listen`, with its times corrected for its device's clock `skew`. */
+/**
+ * The listening log row of `listen`, its times moved onto the server's clock by `clockOffsetMs`,
+ * and none later than `now`.
+ */
 const listenRow = (
   userId: Id<"users">,
   deviceId: Id<"devices"> | null,
   track: Doc<"tracks">,
   listen: SentListen,
-  skew: number,
+  clockOffsetMs: number,
   now: number,
 ) => {
-  const startedAt = clamp(listen.startedAt + skew, 0, now);
-  const endedAt = clamp(listen.endedAt + skew, startedAt, now);
+  const startedAt = clamp(listen.startedAt + clockOffsetMs, 0, now);
+  const endedAt = clamp(listen.endedAt + clockOffsetMs, startedAt, now);
 
   return {
     userId,
@@ -131,6 +134,27 @@ const milliseconds = (value: number, what: string): number =>
   Number.isSafeInteger(value) && value >= 0
     ? value
     : fail("invalid_args", `${what} are whole milliseconds, 0 or more`);
+
+const clockOffset = (value: number): number =>
+  Number.isSafeInteger(value)
+    ? value
+    : fail("invalid_args", "Clock offsets are whole milliseconds");
+
+/**
+ * How far the server's clock runs ahead of a device's: the offset it measured, or for an app build
+ * that sends only its clock as it sent the call, the time since then, which also counts the call's
+ * wait for delivery.
+ */
+const deviceSkew = (
+  { clockOffsetMs, sentAt }: { readonly clockOffsetMs?: number; readonly sentAt?: number },
+  now: number,
+): number => {
+  if (clockOffsetMs !== undefined) return clockOffset(clockOffsetMs);
+
+  if (sentAt !== undefined) return now - milliseconds(sentAt, "Send times");
+
+  return fail("invalid_args", "Send clockOffsetMs");
+};
 
 export const { start, report, reportOffline, end } = register({
   start: async (ctx, { trackId }, caller) => {
@@ -199,18 +223,18 @@ export const { start, report, reportOffline, end } = register({
 
     return { recorded: true };
   },
-  reportOffline: async (ctx, { plays, sentAt }, caller) => {
+  reportOffline: async (ctx, { plays, ...clock }, caller) => {
     if (plays.length > OFFLINE_PLAYS_MAX) {
       return fail("invalid_args", `Report at most ${OFFLINE_PLAYS_MAX} plays at once`);
     }
 
-    milliseconds(sentAt, "Send times");
+    const now = Date.now();
+    const skew = deviceSkew(clock, now);
 
     for (const play of plays) milliseconds(play.playedAt, "Play times");
 
     const reach = await reachOf(ctx.db, caller);
     const store = musicStore(ctx.db, personMeter(reach));
-    const now = Date.now();
 
     const unique = [
       ...new Map(plays.map((play) => [`${play.trackId}@${play.playedAt}`, play])).values(),
@@ -255,7 +279,7 @@ export const { start, report, reportOffline, end } = register({
           userId: caller.userId,
           trackId: play.trackId,
           albumId,
-          playedAt: Math.min(Math.max(0, play.playedAt + (now - sentAt)), now),
+          playedAt: clamp(play.playedAt + skew, 0, now),
           playbackId: null,
           offlineAt: play.playedAt,
         });
@@ -266,13 +290,12 @@ export const { start, report, reportOffline, end } = register({
 
     return { recorded: written.filter(Boolean).length };
   },
-  end: async (ctx, { listens, sentAt }, caller) => {
+  end: async (ctx, { listens, clockOffsetMs }, caller) => {
     if (listens.length > LISTENS_MAX) {
       return fail("invalid_args", `Send at most ${LISTENS_MAX} starts at once`);
     }
 
-    milliseconds(sentAt, "Send times");
-
+    const skew = clockOffset(clockOffsetMs);
     const reach = await reachOf(ctx.db, caller);
     const store = musicStore(ctx.db, personMeter(reach));
     const now = Date.now();
@@ -303,7 +326,7 @@ export const { start, report, reportOffline, end } = register({
         }
 
         await store.insertListen(
-          listenRow(caller.userId, caller.deviceId, track, listen, now - sentAt, now),
+          listenRow(caller.userId, caller.deviceId, track, listen, skew, now),
         );
 
         return true;

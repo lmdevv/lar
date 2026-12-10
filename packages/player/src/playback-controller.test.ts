@@ -1661,7 +1661,7 @@ describe("PlaybackController listening log", () => {
         end: "finished",
       }),
     ]);
-    expect(run.ends.map((call) => call.sentAt)).toStrictEqual([1_200_000]);
+    expect(run.ends.map((call) => call.clockOffsetMs)).toStrictEqual([0]);
     expect(run.listens.kept).toStrictEqual([]);
   });
 
@@ -1702,6 +1702,7 @@ describe("PlaybackController listening log", () => {
     run.controller.seek(190_000);
     await settle();
     run.engine().finish();
+    await settle();
     run.listen(5_000);
     run.stop();
     await settle();

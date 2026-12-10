@@ -88,6 +88,7 @@ const phoneWithB = () => {
     },
     report: async () => {},
     end: async () => {},
+    serverTime: async () => 0,
   };
 
   const remote = ticketSources(
@@ -229,6 +230,7 @@ const awayInThePocket = () => {
     },
     report: async () => {},
     end: async () => {},
+    serverTime: async () => 0,
   };
 
   const remote = ticketSources(

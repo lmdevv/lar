@@ -24,7 +24,7 @@ const endArgs = v.object({
       utcOffsetMinutes: v.number(),
     }),
   ),
-  sentAt: v.number(),
+  clockOffsetMs: v.number(),
 });
 
 const endResult = v.object({ recorded: v.number() });
@@ -35,7 +35,8 @@ const reportResult = v.object({ recorded: v.boolean() });
 
 const reportOfflineArgs = v.object({
   plays: v.array(v.object({ trackId: v.id("tracks"), playedAt: v.number() })),
-  sentAt: v.number(),
+  clockOffsetMs: v.optional(v.number()),
+  sentAt: v.optional(v.number()),
 });
 
 const reportOfflineResult = v.object({ recorded: v.number() });

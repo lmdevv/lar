@@ -1206,4 +1206,5 @@ const silentCommands: MusicCommands = {
   jump: async () => {},
   report: async () => {},
   end: async () => {},
+  serverTime: async () => 0,
 };

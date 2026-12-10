@@ -2260,6 +2260,13 @@ const core_server_status = query({
   ]),
 });
 
+const core_server_time = action({
+  name: "core.server.time",
+  path: "core/server:time",
+  args: Schema.Struct({}),
+  result: Schema.Struct({ serverTime: Schema.Finite }),
+});
+
 const core_server_updates_configure = mutation({
   name: "core.server.updates.configure",
   path: "core/server/updates:configure",
@@ -6209,7 +6216,7 @@ const music_play_end = mutation({
         utcOffsetMinutes: Schema.Finite,
       }),
     ),
-    sentAt: Schema.Finite,
+    clockOffsetMs: Schema.Finite,
   }),
   result: Schema.Struct({ recorded: Schema.Finite }),
 });
@@ -6234,7 +6241,8 @@ const music_play_reportOffline = mutation({
         playedAt: Schema.Finite,
       }),
     ),
-    sentAt: Schema.Finite,
+    clockOffsetMs: Schema.optionalKey(Schema.Finite),
+    sentAt: Schema.optionalKey(Schema.Finite),
   }),
   result: Schema.Struct({ recorded: Schema.Finite }),
 });
@@ -7208,6 +7216,8 @@ export const effectMethods = (method: EffectBuilder) => ({
       info: method.query(core_server_info),
       /** `core.server.status` (query, admin): Show what the media server last reported: its version, streams, transcoding devices and capabilities, and when. */
       status: method.query(core_server_status),
+      /** `core.server.time` (action, public): Show the server's clock, in milliseconds since the Unix epoch. */
+      time: method.action(core_server_time),
       updates: {
         /** `core.server.updates.configure` (mutation, admin): Turn the server's daily check for a newer Lar release on or off; off also hides a release it found. */
         configure: method.mutation(core_server_updates_configure),
@@ -7742,6 +7752,8 @@ export const promiseMethods = (method: PromiseBuilder) => ({
       info: method.query(core_server_info),
       /** `core.server.status` (query, admin): Show what the media server last reported: its version, streams, transcoding devices and capabilities, and when. */
       status: method.query(core_server_status),
+      /** `core.server.time` (action, public): Show the server's clock, in milliseconds since the Unix epoch. */
+      time: method.action(core_server_time),
       updates: {
         /** `core.server.updates.configure` (mutation, admin): Turn the server's daily check for a newer Lar release on or off; off also hides a release it found. */
         configure: method.mutation(core_server_updates_configure),

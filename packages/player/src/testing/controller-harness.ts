@@ -228,10 +228,13 @@ interface Recorded {
   readonly startedAt: number;
 }
 
-/** A `music.play.end` call the controller made: the starts it sent, and its clock as it sent them. */
+/**
+ * A `music.play.end` call the controller made: the starts it sent, and how far it measured the
+ * server's clock ahead of its own.
+ */
 interface EndCall {
   readonly listens: ReadonlyArray<EndedListen>;
-  readonly sentAt: number;
+  readonly clockOffsetMs: number;
 }
 
 /**
@@ -263,7 +266,8 @@ interface SavedListen {
 
 /**
  * The core as a device reaches it over one socket, as a Convex client does: a call made while the
- * socket is shut waits, and runs once it opens, with the arguments it was made with.
+ * socket is shut waits, and runs once it opens, with the arguments it was made with. It carries
+ * `music.play.end` and `core.server.time`.
  */
 class CoreSocket {
   #open = true;
@@ -436,7 +440,7 @@ export const setup = (
 
   const listens = options.listens ?? new DeviceListens();
 
-  /** The socket `music.play.end` reaches the core over. */
+  /** The socket `music.play.end` and `core.server.time` reach the core over. */
   const socket = new CoreSocket();
 
   /** The server's clock now. */
@@ -474,22 +478,25 @@ export const setup = (
       history.push({ trackId, playbackId, startedAt });
       await gates.report.pass(trackId);
     },
-    end: async (sentListens, sentAt) => {
-      ends.push({ listens: sentListens, sentAt });
+    end: async (sentListens, clockOffsetMs) => {
+      ends.push({ listens: sentListens, clockOffsetMs });
       await socket.delivered();
       await gates.end.pass(sentListens.map((listen) => listen.trackId).join(","));
       listened.push(...sentListens);
 
-      // As `music.play.end` does: the server takes the time since `sentAt` for the device's skew.
-      const skew = serverNow() - sentAt;
-
+      // As `music.play.end` does: each time moves onto the server's clock by the offset sent.
       savedListens.push(
         ...sentListens.map((listen) => ({
           trackId: listen.trackId,
-          startedAt: listen.startedAt + skew,
-          endedAt: listen.endedAt + skew,
+          startedAt: listen.startedAt + clockOffsetMs,
+          endedAt: listen.endedAt + clockOffsetMs,
         })),
       );
+    },
+    serverTime: async () => {
+      await socket.delivered();
+
+      return serverNow();
     },
   };
 
