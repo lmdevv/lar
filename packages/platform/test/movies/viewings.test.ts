@@ -18,7 +18,7 @@ import type { Shelf } from "./shelf";
 
 const stack = coreStackFromEnvFile();
 
-/** How far past the wall time since its start the server lets a viewing's watched time go. */
+/** How far past the time its report spans the server lets a viewing's watched time go. */
 const WATCHED_SLACK_MS = 5_000;
 
 /** How far the server's clock runs ahead of a device's whose clock is an hour behind. */
@@ -305,7 +305,54 @@ describe.skipIf(stack === undefined)("movies viewing history", { timeout: 180_00
     expect(ahead?.startedAt).toBeGreaterThanOrEqual(sentAfter);
     expect(ahead?.startedAt).toBeLessThanOrEqual(aheadAfter);
     expect(ahead?.lastAt).toBe(ahead?.startedAt);
-    expect(ahead?.watchedMs).toBe(WATCHED_SLACK_MS);
+    // Its watched time fits the 20 seconds between its times on the device's own clock.
+    expect(ahead?.watchedMs).toBe(20_000);
+  });
+
+  it("keep an offline viewing's watched time when the phone's clock is set right before it is sent", async () => {
+    const fileId = fileIn(shelf, "Pioneer One");
+    // Watched offline for 20 seconds on a phone whose clock ran an hour fast, then set right
+    // before the first send: the offset it measures is about 0, so both times land past now.
+    const startedAt = Date.now() + CLOCK_OFFSET_MS - 20_000;
+
+    const send = (watchedMs: number, playedMs: number) =>
+      shelf.mateo.signedIn.client.mutation(api.movies.play.reportOffline, {
+        fileId,
+        positionMs: watchedMs,
+        durationMs: 600_000,
+        playedAt: startedAt + playedMs,
+        clockOffsetMs: 0,
+        viewing: { startedAt, fromPositionMs: 0, watchedMs, utcOffsetMinutes: 0 },
+      });
+
+    const before = Date.now();
+
+    await send(20_000, 20_000);
+
+    const [first, ...others] = await viewingsSince(shelf.mateo, fileId, before);
+    const firstAfter = Date.now();
+
+    expect(others).toEqual([]);
+    expect(first?.watchedMs).toBe(20_000);
+    expect(first?.startedAt).toBeGreaterThanOrEqual(before);
+    expect(first?.lastAt).toBeLessThanOrEqual(firstAfter);
+
+    // A later report of the same viewing grows its watched time by the device's clock, and one
+    // that claims more than its own 40 seconds allows is cut.
+    await send(30_000, 30_000);
+
+    const [second] = await viewingsSince(shelf.mateo, fileId, before);
+
+    expect(second?.watchedMs).toBe(30_000);
+
+    await send(999_999, 40_000);
+
+    const [cut, ...rest] = await viewingsSince(shelf.mateo, fileId, before);
+
+    expect(rest).toEqual([]);
+    expect(cut?.watchedMs).toBe(40_000 + WATCHED_SLACK_MS);
+    expect(cut?.startedAt).toBe(first?.startedAt);
+    expect(cut?.lastAt).toBeLessThanOrEqual(Date.now());
   });
 
   it("page each person's own viewings, newest first, and let no one else write or read them", async () => {

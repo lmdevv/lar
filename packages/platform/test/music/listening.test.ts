@@ -341,25 +341,29 @@ describe.skipIf(stack === undefined)("music listening", { timeout: 240_000 }, ()
     expect(await listensOf(aiko)).toEqual([]);
   });
 
-  it("records a start its offset moves past the server's clock as ending no later than now", async () => {
+  it("records a start its offset moves past the server's clock as ending no later than now, keeping its heard time", async () => {
     if (stack === undefined) return;
     const aiko = await member(stack, "aiko");
     const shelf = await musicShelf(stack, [aiko], SONGS);
-    const startedAt = Date.now() - 60_000;
+    // Heard offline for 40 seconds on a phone whose clock ran an hour fast, then set right before
+    // the send: the offset it measures is about 0, so both times land past now.
+    const startedAt = Date.now() + 3_600_000 - 40_000;
+    const before = Date.now();
 
     expect(
       await aiko.signedIn.client.mutation(api.music.play.end, {
         listens: [startOf(trackAt(shelf, 0), null, startedAt)],
-        clockOffsetMs: 3_600_000,
+        clockOffsetMs: 0,
       }),
     ).toEqual({ recorded: 1 });
 
     const after = Date.now();
     const [row] = await listensOf(aiko);
 
+    expect(row?.startedAt).toBeGreaterThanOrEqual(before);
     expect(row?.startedAt).toBeLessThanOrEqual(after);
     expect(row?.endedAt).toBe(row?.startedAt);
-    expect(row?.heardMs).toBe(1000);
+    expect(row?.heardMs).toBe(40_000);
   });
 
   it("refuses a start as not_found without a grant, for a kid's explicit song, and when missing", async () => {
