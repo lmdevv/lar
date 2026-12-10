@@ -620,6 +620,13 @@ during a stream, first on the GPU without it and then in software.
   with no message. A slow refusal is a slow line with its code, and an attempt the backend retries
   after a write conflict gets only a slow line, with `retrying`. `lar logs --grep Core.` lists
   them.
+- An entry in the function log holds what its caller sent when the backend quotes it: a
+  signed-out call's refused argument, up to the 16 MiB body the HTTP API takes, is copied whole
+  into its error, so a stranger can make a page of gigabytes. The follower reads each page as it
+  streams in and keeps only the fields it reads, each string cut to its first 512 bytes and an
+  error to its first 4 KiB and last 8 KiB joined by `…`, which keeps the first line and the stack
+  frames that decide its line. The memory it holds stays the same however large the page, and no
+  page or entry is skipped for its size: every entry still gets its line, in order.
 - Who made a call decides its line, by one rule (`isSignedOut` in
   `apps/media/src/core/core-calls.ts`). A call is a signed-out caller's own when its chain began
   with a sign-in entry point, a function of the core's `auth` module (`auth:signIn`,
@@ -689,12 +696,19 @@ during a stream, first on the GPU without it and then in software.
   refuses the key, or has no such route) logs `Core.log_unreadable` at `WARN` once with `source`
   (`log` or `function_list`), the `reason`, and the HTTP `status`, is asked again with backoff up
   to a minute, and logs `Core.log_resumed` when both answer, so it can come up to a minute after
-  the backend answers again. A refused key stays refused until the media service restarts with
-  the right one; the restarted service writes no `Core.log_resumed`, and its first `Core.call_…`
-  line shows the log reads again. Each start of the media service also logs a few signed-out
-  `unauthenticated` refusals (`Core.signed_out_call`), one for each subscription or call it makes
-  before it has signed in. Without `CONVEX_URL` or the admin key the follower does not start and
-  says so once (`Core.log_off`).
+  the backend answers again. Each read gets 75 s (`timeout`); a page whose body breaks off is
+  `unreachable` with status 200, and one that is not a page `malformed`. Nothing stops the
+  follower without a line: when its loop ends, for any reason, or finishes no read of the backend
+  for 3 minutes (a working loop leaves at most 147 s between reads, one backoff wait and one
+  read), it logs `Core.log_stalled` at `WARN` with `reason` (`stopped` or `no_read`) and
+  `sinceReadMs`, the time since a read last ended, counts the log unreadable, and starts again a
+  minute later from the place it holds, so at most one such line comes a minute and
+  `Core.log_resumed` follows the next read that works. A refused key stays refused until the
+  media service restarts with the right one; the restarted service writes no `Core.log_resumed`,
+  and its first `Core.call_…` line shows the log reads again. Each start of the media service
+  also logs a few signed-out `unauthenticated` refusals (`Core.signed_out_call`), one for each
+  subscription or call it makes before it has signed in. Without `CONVEX_URL` or the admin key the
+  follower does not start and says so once (`Core.log_off`).
 - With `OTEL_EXPORTER_OTLP_ENDPOINT` (Compose) or `otlpEndpoint` (NixOS) set to an OTLP/HTTP
   collector, the media service exports traces and logs: library scans, playback negotiation, the
   first HLS segment, seeks, encoder failures and the stages that replaced them, backups and restores, and

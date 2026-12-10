@@ -22,6 +22,11 @@
  * between the two loses that page's lines instead. Each line carries `endedAt`, when the backend
  * logged the call, since calls made while the service was down are written when it reads them.
  *
+ * An entry holds what its caller sent when the backend quotes it, such as arguments it refused, so
+ * a stranger's calls can make a page of gigabytes. The follower reads each page as it streams in
+ * and keeps only the fields it reads, with long strings cut (`function-log-page.ts`), so the
+ * memory it holds stays the same however large the page, and every entry still gets its line.
+ *
  * A page that holds the whole buffer may have lost calls the follower never read, and a cursor
  * file it cannot read leaves it starting after the newest call, as a first start does:
  * `Core.calls_missed` says so, naming the span the lost calls fell in (`reason`, `since`, `until`)
@@ -41,11 +46,18 @@
  * one, since it reads its settings once, and the restarted service writes no `Core.log_resumed`,
  * since it never found the log unreadable. A hard kill loses the counts held since the last
  * minute's report, which a stop writes.
+ *
+ * Nothing stops the follower without a line. A loop that ends, for any reason, or that finishes no
+ * read of the backend for `STALL_LIMIT`, logs `Core.log_stalled` with its `reason` (`stopped` or
+ * `no_read`), and starts again a minute later from the cursor it holds, so at most one such line
+ * comes a minute; the log counts as unreadable until a read succeeds, which writes
+ * `Core.log_resumed`.
  */
 import {
   Clock,
   Duration,
   Effect,
+  Fiber,
   FileSystem,
   Layer,
   Option,
@@ -56,6 +68,7 @@ import {
   Schema,
 } from "effect";
 import { HttpClient, HttpClientRequest } from "effect/http";
+import type { HttpClientResponse } from "effect/http";
 
 import { SLOW_MS } from "../diagnostics/log-events.ts";
 import * as MediaConfig from "../media-config.ts";
@@ -75,6 +88,7 @@ import {
   UNKNOWN_FUNCTION,
   Waiting,
 } from "./core-calls.ts";
+import { readPage } from "./function-log-page.ts";
 
 /** The follower's log messages. */
 const CoreCallEvent = {
@@ -87,6 +101,7 @@ const CoreCallEvent = {
   missed: "Core.calls_missed",
   unreadable: "Core.log_unreadable",
   resumed: "Core.log_resumed",
+  stalled: "Core.log_stalled",
   off: "Core.log_off",
   cursorUnsaved: "Core.cursor_unsaved",
 } as const;
@@ -96,8 +111,24 @@ const LOG_ROUTE = "/api/stream_function_logs";
 /** The calls the backend keeps (its `MAX_UDF_EXECUTION`); a page this full may have lost some. */
 const BUFFER_CALLS = 1000;
 
-/** The backend answers an idle request after 60 s. */
+/**
+ * The backend answers an idle request after 60 s, and sends a page it built at the network's
+ * speed, which the follower reads at gigabytes a second, far past any page the backend can hold.
+ */
 const REQUEST_TIMEOUT = Duration.seconds(75);
+
+/**
+ * How long the loop may go without finishing a read before it is started again. The longest gap a
+ * working loop leaves is one backoff wait, at most 72 s with jitter, then one read, at most
+ * `REQUEST_TIMEOUT`, so 3 minutes passes only when a read or a write never ends.
+ */
+const STALL_LIMIT = Duration.minutes(3);
+
+/** How long the follower waits after it says its loops stalled before it starts them again. */
+const RESTART_GAP = Duration.minutes(1);
+
+/** How long stalled loops get to stop before the next ones start anyway. */
+const STOP_WAIT = Duration.seconds(10);
 
 /** How long the follower waits after an empty page before it asks again. */
 const POLL_GAP = Duration.seconds(1);
@@ -343,18 +374,20 @@ export const make = Effect.fn("CoreCallLog.make")(function* (options: Options) {
     yield* Ref.set(position, { cursor: Option.some(cursor), waiting, savedAt: now });
   });
 
-  /**
-   * What the backend answers `request` with, asked with the admin key, as `schema` reads it;
-   * failing names `source` as what could not be read.
-   */
-  const ask = <A>(
-    request: HttpClientRequest.HttpClientRequest,
-    schema: Schema.Decoder<A>,
-    source: FunctionLogUnreadable["source"],
-  ) => {
-    const malformed = new FunctionLogUnreadable({ source, reason: "malformed", status: 200 });
+  /** When a read of the backend last ended, either way, which the watchdog measures from. */
+  const lastRead = yield* Ref.make(yield* Clock.currentTimeMillis);
 
-    return client
+  const readEnded = Effect.flatMap(Clock.currentTimeMillis, (now) => Ref.set(lastRead, now));
+
+  /**
+   * The backend's 200 answer to `request`, asked with the admin key; failing names `source` as
+   * what could not be read.
+   */
+  const send = (
+    request: HttpClientRequest.HttpClientRequest,
+    source: FunctionLogUnreadable["source"],
+  ): Effect.Effect<HttpClientResponse.HttpClientResponse, FunctionLogUnreadable> =>
+    client
       .execute(
         HttpClientRequest.setHeader(
           request,
@@ -366,41 +399,87 @@ export const make = Effect.fn("CoreCallLog.make")(function* (options: Options) {
         Effect.mapError(
           () => new FunctionLogUnreadable({ source, reason: "unreachable", status: null }),
         ),
-        Effect.flatMap((response) =>
-          response.status === 200
-            ? Effect.mapError(response.json, () => malformed)
-            : Effect.fail(
-                new FunctionLogUnreadable({
-                  source,
-                  reason: statusReason(response.status),
-                  status: response.status,
-                }),
-              ),
+        Effect.filterOrElse(
+          (response) => response.status === 200,
+          (response) =>
+            Effect.fail(
+              new FunctionLogUnreadable({
+                source,
+                reason: statusReason(response.status),
+                status: response.status,
+              }),
+            ),
         ),
-        Effect.flatMap((body) =>
-          Effect.mapError(Schema.decodeEffect(schema)(body), () => malformed),
-        ),
-        Effect.timeoutOrElse({
-          duration: REQUEST_TIMEOUT,
-          orElse: () =>
-            Effect.fail(new FunctionLogUnreadable({ source, reason: "timeout", status: null })),
-        }),
       );
-  };
 
+  /** `body`, as `schema` reads it, within `REQUEST_TIMEOUT`, noting when the read ended. */
+  const decoded = <I, A>(
+    body: Effect.Effect<I, FunctionLogUnreadable>,
+    schema: Schema.Decoder<A>,
+    source: FunctionLogUnreadable["source"],
+  ) =>
+    body.pipe(
+      Effect.flatMap((json) =>
+        Effect.mapError(
+          Schema.decodeEffect(schema)(json),
+          () => new FunctionLogUnreadable({ source, reason: "malformed", status: 200 }),
+        ),
+      ),
+      Effect.timeoutOrElse({
+        duration: REQUEST_TIMEOUT,
+        orElse: () =>
+          Effect.fail(new FunctionLogUnreadable({ source, reason: "timeout", status: null })),
+      }),
+      Effect.ensuring(readEnded),
+    );
+
+  /**
+   * The page after `cursor`, read as it streams in (`readPage`): a body that breaks off is
+   * `unreachable`, and one that is not a page `malformed`.
+   */
   const read = (cursor: number) =>
-    ask(
-      HttpClientRequest.get(`${options.convexUrl}${LOG_ROUTE}`).pipe(
-        HttpClientRequest.setUrlParam("cursor", String(cursor)),
+    decoded(
+      send(
+        HttpClientRequest.get(`${options.convexUrl}${LOG_ROUTE}`).pipe(
+          HttpClientRequest.setUrlParam("cursor", String(cursor)),
+        ),
+        "log",
+      ).pipe(
+        Effect.flatMap((response) => readPage(response.stream)),
+        Effect.catchTags({
+          PageMalformed: () =>
+            Effect.fail(
+              new FunctionLogUnreadable({ source: "log", reason: "malformed", status: 200 }),
+            ),
+          HttpClientError: () =>
+            Effect.fail(
+              new FunctionLogUnreadable({ source: "log", reason: "unreachable", status: 200 }),
+            ),
+        }),
       ),
       Page,
       "log",
     );
 
   const loadNames = (now: number) =>
-    ask(
-      HttpClientRequest.post(`${options.convexUrl}/api/query`).pipe(
-        HttpClientRequest.bodyJsonUnsafe(FUNCTION_LIST_CALL),
+    decoded(
+      send(
+        HttpClientRequest.post(`${options.convexUrl}/api/query`).pipe(
+          HttpClientRequest.bodyJsonUnsafe(FUNCTION_LIST_CALL),
+        ),
+        "function_list",
+      ).pipe(
+        Effect.flatMap((response) =>
+          Effect.mapError(
+            response.json,
+            () =>
+              new FunctionLogUnreadable({
+                source: "function_list",
+                reason: "malformed",
+                status: 200,
+              }),
+          ),
+        ),
       ),
       FunctionList,
       "function_list",
@@ -564,17 +643,62 @@ export const make = Effect.fn("CoreCallLog.make")(function* (options: Options) {
     }),
   );
 
-  yield* Effect.forkScoped(
-    Effect.repeat(Effect.delay(reportSuppressed, SUPPRESSED_REPORT_INTERVAL), Schedule.forever),
-  );
-
-  yield* step.pipe(
+  const follow = step.pipe(
     Effect.tapError(unreadable),
     Effect.retry(backoff),
     Effect.flatMap((more) => (more ? Effect.void : Effect.sleep(POLL_GAP))),
     Effect.forever,
-    Effect.forkScoped,
   );
+
+  const report = Effect.repeat(
+    Effect.delay(reportSuppressed, SUPPRESSED_REPORT_INTERVAL),
+    Schedule.forever,
+  );
+
+  /** Waits until no read has ended for `STALL_LIMIT`. */
+  const stalled = Effect.gen(function* () {
+    for (;;) {
+      const left =
+        Duration.toMillis(STALL_LIMIT) -
+        ((yield* Clock.currentTimeMillis) - (yield* Ref.get(lastRead)));
+
+      if (left <= 0) return;
+
+      yield* Effect.sleep(Duration.millis(left));
+    }
+  });
+
+  /**
+   * Runs the loops for as long as the scope lasts. When they stop, which only a defect does, or
+   * finish no read for `STALL_LIMIT`, it says so, counts the log unreadable until a read succeeds,
+   * and starts them again from the cursor `position` holds after `RESTART_GAP`, giving stalled
+   * loops `STOP_WAIT` of it to stop.
+   */
+  const supervised = Effect.gen(function* () {
+    yield* readEnded;
+
+    const loops = yield* Effect.forkChild(
+      Effect.all([follow, report], { concurrency: "unbounded", discard: true }),
+    );
+
+    const reason = yield* Effect.race(
+      Effect.as(Fiber.await(loops), "stopped" as const),
+      Effect.as(stalled, "no_read" as const),
+    );
+
+    const now = yield* Clock.currentTimeMillis;
+
+    yield* Effect.logWarning(CoreCallEvent.stalled).pipe(
+      Effect.annotateLogs({ reason, sinceReadMs: now - (yield* Ref.get(lastRead)) }),
+    );
+    yield* Ref.update(unreadableSince, (since) => Option.orElse(since, () => Option.some(now)));
+
+    if (reason === "no_read") yield* Effect.timeoutOption(Fiber.interrupt(loops), STOP_WAIT);
+
+    yield* Effect.sleep(RESTART_GAP);
+  });
+
+  yield* Effect.forkScoped(Effect.forever(supervised));
 });
 
 /**

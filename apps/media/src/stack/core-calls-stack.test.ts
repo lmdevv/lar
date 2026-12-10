@@ -738,7 +738,82 @@ describe.skipIf(core === undefined)("the core's calls in the retained log", () =
       }
     },
   );
+
+  it(
+    "writes a failure that comes after a page of strangers' calls too large to read whole",
+    { timeout: 300_000 },
+    async () => {
+      const dataDir = await newDataDir();
+      const rows = marker();
+
+      await (await startFollower(dataDir)).stop();
+
+      try {
+        // The calls land in the one page the follower reads when it starts again, past the longest
+        // string V8 builds, which a page read whole into one string cannot pass.
+        await floodSignedOut(PAST_STRING_LIMIT_CALLS, "C".repeat(LARGEST_ARGUMENT_BYTES));
+        await throwInCore(rows);
+
+        const follower = await startFollower(dataDir);
+
+        try {
+          await waitFor(follower, "the throw's line after the large page", (records) =>
+            withError(records, String(rows)),
+          );
+
+          const records = await follower.records();
+
+          const signedOut = records.filter(
+            (record) =>
+              record.message === "Core.signed_out_call" &&
+              record.annotations["function"] === "music/playlists:list",
+          );
+
+          expect(signedOut.length).toBeGreaterThan(0);
+          expect(
+            signedOut.map((line) => [
+              line.level,
+              line.annotations["code"],
+              line.annotations["error"],
+            ]),
+          ).toEqual(signedOut.map(() => ["INFO", "invalid_args", null]));
+          expect(
+            records.filter(
+              (record) =>
+                record.message === "Core.log_unreadable" || record.message === "Core.log_stalled",
+            ),
+          ).toEqual([]);
+        } finally {
+          await follower.stop();
+        }
+      } finally {
+        // A follower's first start reads the whole buffer; later ones should not read these calls.
+        await countCalls(BUFFER_CALLS + 100);
+      }
+    },
+  );
 });
+
+/** An argument, in bytes, just inside the 16 MiB body the backend's HTTP API takes. */
+const LARGEST_ARGUMENT_BYTES = Math.round(15.9 * 1024 * 1024);
+
+/** Calls of `LARGEST_ARGUMENT_BYTES` whose entries make a page past V8's longest string. */
+const PAST_STRING_LIMIT_CALLS = Math.ceil(0x1fffffe8 / LARGEST_ARGUMENT_BYTES) + 1;
+
+/**
+ * Makes `calls` signed-out calls with `argument`, which the backend refuses and quotes whole in the
+ * call's entry, 4 at a time.
+ */
+const floodSignedOut = async (calls: number, argument: string): Promise<void> => {
+  if (calls <= 0) return;
+
+  await Promise.all(
+    Array.from({ length: Math.min(calls, 4) }, () =>
+      failSignedOut({ path: "music/playlists:list", args: argument, format: "json" }),
+    ),
+  );
+  await floodSignedOut(calls - 4, argument);
+};
 
 /** Twelve songs on each album in `albums`, in a library `managerId` manages, by album. */
 const seedAlbums = async (
