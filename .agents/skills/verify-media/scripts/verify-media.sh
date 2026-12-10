@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Runs disposable Lar stacks for verification and drives them. `verify-media.sh --help` lists the
-# commands; ../SKILL.md says how to use them.
+# commands.
 #
 # A run has two sides:
 # `after` is built from this checkout, `before` from main. Each side is its own Compose project,
@@ -65,7 +65,6 @@ image, ghcr.io/lmdevv/lar:main.
   apple-check [--paths P] [--rows R] | apple-check FILE... | apple-check --playlist URL
   transcode-bench [--label L] [--source DIR|REV] [--builds 7.1,9] [--paths P] [--codecs C] [--sizes S] [--scenes ID,...] [--repeat N]
   transcode-bench compare [--allow-dirty] A B
-                        see features/hardware-transcoding.md
   lyrics-probe          make two songs with lyrics in the container and print their folder
   formats-probe         write one song per audio format the scanner accepts and print its folder
   formats-check         play each formats-probe song from the CLI and in the music web app

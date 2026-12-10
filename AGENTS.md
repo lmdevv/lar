@@ -1,11 +1,7 @@
 # Lar
 
-Read before planning: `docs/architecture.md`, `docs/decisions/` (ADRs), and `docs/development.md`
-for the stack suites.
-
 - **Copyleft code is read-only.** Jellyfin, Silo, Kyoo, Wholphin, Streamyfin, Navidrome, Immich,
   Nextcloud, and Audiobookshelf may be read for ideas; never copy, port, or translate their code.
-- **TypeScript:** follow the `coding-standards` skill; this file wins on conflict.
 - **Effect 4:** read `LLMS.md` in `.repos/effect-smol` before writing Effect code. If missing,
   clone the version `pnpm-workspace.yaml` pins:
   `git clone --depth 1 --branch effect@<version> https://github.com/Effect-TS/effect .repos/effect-smol`.

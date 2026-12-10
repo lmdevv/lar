@@ -50,7 +50,7 @@ route() {
     scripts/dev-stack.sh | deploy/convex-backend.image | deploy/functions-hash.sh) echo packages/platform ;;
     scripts/check-version.sh) echo apps/cli ;;
     docs/* | *.md | LICENSE | .env.example | .gitignore | .dockerignore | deploy/* | scripts/*.sh) ;;
-    .github/* | .agents/* | .claude/* | skills-lock.json) ;;
+    .github/* | .agents/* | .claude/*) ;;
     *) echo . ;;
   esac
 }
