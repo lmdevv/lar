@@ -391,7 +391,7 @@ const timed = (item: { readonly startMs: number; readonly endMs: number | null }
   isMillis(item.startMs) && (item.endMs === null || isMillis(item.endMs));
 
 const setProblem = (set: LyricSet): string | null => {
-  if (set.lang !== null && !LANG.test(set.lang)) return `language ${set.lang} is not a BCP 47 tag`;
+  if (set.lang !== null && !LANG.test(set.lang)) return "a language is not a BCP 47 tag";
 
   if ("fileName" in set.origin && set.origin.fileName.length === 0) {
     return "a lyric file has no name";
@@ -406,7 +406,7 @@ const setProblem = (set: LyricSet): string | null => {
       !timed(one) || (one.words !== null && (one.words.length === 0 || !one.words.every(timed))),
   );
 
-  return line === undefined ? null : `the line "${cut(line.text, 64)}" has a bad time or no words`;
+  return line === undefined ? null : "a synced line has a bad time or no words";
 };
 
 /**

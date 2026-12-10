@@ -1,8 +1,12 @@
 /**
  * Follows the core's Convex function log and writes the calls worth keeping (`core-calls.ts`) to
  * the retained log: `Core.call_failed` at `ERROR`, `Core.call_refused` at `INFO`, and
- * `Core.call_slow` at `WARN`. Each names the function, its kind, what called it, its time, and
- * the refusal's code or the failure's message, never an argument or a result.
+ * `Core.call_slow` at `WARN`. Each names the function, its kind, what called it, its time, and a
+ * code or reason from a closed set; no line holds text a caller chose (`core-calls.ts` says how).
+ * A line names a function only when the core has it: the follower lists the core's functions and
+ * HTTP routes with the backend's `_system/cli/modules:apiSpec` the first time a call names one,
+ * and again at most once a minute while calls name one the list lacks, since a deploy adds
+ * functions; any other name is written `unknown`.
  *
  * The backend keeps its latest 1,000 calls in memory and answers `GET /api/stream_function_logs`
  * with the entries logged after a cursor, the time it logged the last one, waiting up to 60 s for
@@ -16,10 +20,13 @@
  * number its entries. A backend that restarted forgets every call, so calls it made after the
  * last read and before it stopped are lost without a line.
  *
- * Budgets hold back repeats (`makeCallBudget`); every minute `Core.calls_suppressed` counts what
- * they held back, at the level of the lines it stands for. A log the follower cannot read, because
- * the backend is down, refuses the key, or has no such route, logs `Core.log_unreadable` once and
- * is asked again with backoff, and `Core.log_resumed` once it answers.
+ * Budgets hold back repeats and give failures, refusals, and slow calls each their own share
+ * (`makeCallBudget`); every minute `Core.calls_suppressed` counts what they held back, at the level
+ * of the lines it stands for. A log the follower cannot read, because the backend is down, refuses
+ * the key, or has no such route, logs `Core.log_unreadable` once and is asked again with backoff,
+ * and `Core.log_resumed` once it answers. A refused key stays refused until the service restarts
+ * with the right one, since it reads its settings once, and the restarted service writes no
+ * `Core.log_resumed`, since it never found the log unreadable.
  */
 import {
   Clock,
@@ -35,7 +42,7 @@ import {
   Schedule,
   Schema,
 } from "effect";
-import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
+import { HttpClient, HttpClientRequest } from "effect/http";
 
 import { SLOW_MS } from "../diagnostics/log-events.ts";
 import * as MediaConfig from "../media-config.ts";
@@ -44,9 +51,11 @@ import {
   type CallLine,
   classify,
   Completion,
+  type FunctionNames,
   makeCallBudget,
   type Outcome,
   type Suppressed,
+  UNKNOWN_FUNCTION,
 } from "./core-calls.ts";
 
 /** The follower's log messages. */
@@ -85,12 +94,51 @@ const SUPPRESSED_REPORT_INTERVAL = Duration.minutes(1);
 
 const CURSOR_FILE = "core-calls.cursor";
 
+/**
+ * A function the list lacks is looked up again at most this often: a deploy adds functions, and a
+ * caller can name any it likes.
+ */
+const NAMES_STALE_AFTER = Duration.minutes(1);
+
+/** The backend's system query that lists every function and HTTP route, as `convex function-spec` asks. */
+const FUNCTION_LIST_CALL = { path: "_system/cli/modules:apiSpec", args: {}, format: "json" };
+
 const backoff = Schedule.min([
   Schedule.exponential("1 second"),
   Schedule.spaced("60 seconds"),
 ]).pipe(Schedule.jittered);
 
 const Page = Schema.Struct({ newCursor: Schema.Finite, entries: Schema.Array(Schema.Unknown) });
+
+const FunctionList = Schema.Struct({
+  status: Schema.Literal("success"),
+  value: Schema.Array(
+    Schema.Union([
+      Schema.Struct({
+        functionType: Schema.Literals(["Query", "Mutation", "Action"]),
+        identifier: Schema.String,
+      }),
+      Schema.Struct({
+        functionType: Schema.Literal("HttpAction"),
+        method: Schema.String,
+        path: Schema.String,
+      }),
+    ]),
+  ),
+});
+
+/**
+ * The names the function log gives the listed functions: the list names a module by its bundled
+ * file (`core/accounts/users.js:create`), the log without its extension.
+ */
+const namesOf = ({ value }: typeof FunctionList.Type): FunctionNames =>
+  new Set(
+    value.map((listed) =>
+      listed.functionType === "HttpAction"
+        ? `${listed.method} ${listed.path}`
+        : listed.identifier.replace(/\.js:/u, ":"),
+    ),
+  );
 
 const decodeCompletion = Schema.decodeUnknownOption(Completion);
 
@@ -127,6 +175,13 @@ export interface Options {
 
 const iso = (millis: number): string => new Date(millis).toISOString();
 
+const classifyAll = (
+  completions: ReadonlyArray<Completion>,
+  slowMs: number,
+  names: FunctionNames,
+): ReadonlyArray<CallLine> =>
+  completions.flatMap((entry) => Option.toArray(classify(entry, slowMs, names)));
+
 const lineAnnotations = (line: CallLine) => ({
   function: line.function,
   kind: line.kind,
@@ -136,6 +191,7 @@ const lineAnnotations = (line: CallLine) => ({
   endedAt: iso(line.endedAt),
   requestId: line.requestId,
   code: line.code,
+  reason: line.reason,
   error: line.error,
   at: line.at,
   retrying: line.retrying,
@@ -165,6 +221,12 @@ export const make = Effect.fn("CoreCallLog.make")(function* (options: Options) {
 
   const budget = makeCallBudget();
   const unreadableSince = yield* Ref.make(Option.none<number>());
+
+  const known = yield* Ref.make<{ readonly names: FunctionNames; readonly loadedAt: number }>({
+    names: new Set(),
+    loadedAt: Number.NEGATIVE_INFINITY,
+  });
+
   const unsaved = yield* Ref.make(false);
 
   const loadCursor = fs.readFileString(options.cursorFile).pipe(
@@ -198,26 +260,23 @@ export const make = Effect.fn("CoreCallLog.make")(function* (options: Options) {
     yield* Ref.set(position, { cursor: Option.some(cursor), savedAt: now });
   });
 
-  const read = (cursor: number) =>
+  const malformed = new FunctionLogUnreadable({ reason: "malformed", status: 200 });
+
+  /** What the backend answers `request` with, asked with the admin key, as `schema` reads it. */
+  const ask = <A>(request: HttpClientRequest.HttpClientRequest, schema: Schema.Decoder<A>) =>
     client
       .execute(
-        HttpClientRequest.get(`${options.convexUrl}${LOG_ROUTE}`).pipe(
-          HttpClientRequest.setUrlParam("cursor", String(cursor)),
-          HttpClientRequest.setHeader(
-            "authorization",
-            `Convex ${Redacted.value(options.adminKey)}`,
-          ),
+        HttpClientRequest.setHeader(
+          request,
+          "authorization",
+          `Convex ${Redacted.value(options.adminKey)}`,
         ),
       )
       .pipe(
         Effect.mapError(() => new FunctionLogUnreadable({ reason: "unreachable", status: null })),
         Effect.flatMap((response) =>
           response.status === 200
-            ? HttpClientResponse.schemaBodyJson(Page)(response).pipe(
-                Effect.mapError(
-                  () => new FunctionLogUnreadable({ reason: "malformed", status: 200 }),
-                ),
-              )
+            ? Effect.mapError(response.json, () => malformed)
             : Effect.fail(
                 new FunctionLogUnreadable({
                   reason: statusReason(response.status),
@@ -225,35 +284,75 @@ export const make = Effect.fn("CoreCallLog.make")(function* (options: Options) {
                 }),
               ),
         ),
+        Effect.flatMap((body) =>
+          Effect.mapError(Schema.decodeEffect(schema)(body), () => malformed),
+        ),
         Effect.timeoutOrElse({
           duration: REQUEST_TIMEOUT,
           orElse: () => Effect.fail(new FunctionLogUnreadable({ reason: "timeout", status: null })),
         }),
       );
 
+  const read = (cursor: number) =>
+    ask(
+      HttpClientRequest.get(`${options.convexUrl}${LOG_ROUTE}`).pipe(
+        HttpClientRequest.setUrlParam("cursor", String(cursor)),
+      ),
+      Page,
+    );
+
+  const loadNames = (now: number) =>
+    ask(
+      HttpClientRequest.post(`${options.convexUrl}/api/query`).pipe(
+        HttpClientRequest.bodyJsonUnsafe(FUNCTION_LIST_CALL),
+      ),
+      FunctionList,
+    ).pipe(
+      Effect.map(namesOf),
+      Effect.tap((names) => Ref.set(known, { names, loadedAt: now })),
+    );
+
+  /** The lines of `completions`, naming each function the core has, looked up again when stale. */
+  const linesOf = (completions: ReadonlyArray<Completion>, now: number) =>
+    Effect.gen(function* () {
+      const held = yield* Ref.get(known);
+      const lines = classifyAll(completions, options.slowMs, held.names);
+
+      return lines.some((line) => line.function === UNKNOWN_FUNCTION) &&
+        now - held.loadedAt >= Duration.toMillis(NAMES_STALE_AFTER)
+        ? classifyAll(completions, options.slowMs, yield* loadNames(now))
+        : lines;
+    });
+
+  /** Says the log reads again, once, after it was unreadable. */
+  const resumed = (now: number) =>
+    Effect.flatMap(Ref.getAndSet(unreadableSince, Option.none()), (since) =>
+      Option.isSome(since)
+        ? Effect.logInfo(CoreCallEvent.resumed).pipe(
+            Effect.annotateLogs({ unreadableMs: now - since.value }),
+          )
+        : Effect.void,
+    );
+
   const step = Effect.gen(function* () {
     const from = (yield* Ref.get(position)).cursor;
     const page = yield* read(Option.getOrElse(from, () => 0));
     const now = yield* Clock.currentTimeMillis;
-    const since = yield* Ref.getAndSet(unreadableSince, Option.none());
-
-    if (Option.isSome(since)) {
-      yield* Effect.logInfo(CoreCallEvent.resumed).pipe(
-        Effect.annotateLogs({ unreadableMs: now - since.value }),
-      );
-    }
 
     // A first start begins after the newest call the backend holds, so no line carries the time
     // it was read instead of the time of a call that may be hours old.
     if (Option.isNone(from)) {
+      yield* resumed(now);
       yield* saveCursor(page.newCursor, now);
 
       return;
     }
 
     const completions = page.entries.flatMap((entry) => Option.toArray(decodeCompletion(entry)));
-    const lines = completions.flatMap((entry) => Option.toArray(classify(entry, options.slowMs)));
+    const lines = yield* linesOf(completions, now);
     const first = completions.at(0);
+
+    yield* resumed(now);
 
     const missed =
       first !== undefined && page.entries.filter(isCompletion).length >= BUFFER_CALLS

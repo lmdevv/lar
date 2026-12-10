@@ -174,7 +174,7 @@ export const parseClaim = (
 
   const stranger = sent.find((entry) => !folders.includes(entry.folder));
 
-  if (stranger !== undefined) throw new Error(`${stranger.folder} is not a folder of the library`);
+  if (stranger !== undefined) throw new Error("A claim names what is not a folder of the library");
 
   return folders.map((folder) => {
     const matching = sent.filter((entry) => entry.folder === folder);

@@ -236,7 +236,8 @@ export const seedBeforeCredits = internalMutation({
         const filed = track.albumArtist ?? track.artist;
         const artistId = artistIds.get(keyOf(filed));
 
-        if (artistId === undefined) throw new Error(`No artist for ${filed}`);
+        if (artistId === undefined)
+          throw new Error("A track names an artist the probe did not seed");
 
         const albumKey = `${keyOf(filed)}\u0000${keyOf(track.album)}`;
 

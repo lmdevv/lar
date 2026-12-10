@@ -591,22 +591,34 @@ during a stream, first on the GPU without it and then in software.
 - The media service follows the core's Convex function log (`GET /api/stream_function_logs` with
   the core's admin key, at most one request a second, each waiting up to 60 s for a call) and
   keeps three kinds of call in the retained log: an unexpected failure as `Core.call_failed` at
-  `ERROR`, a refusal (a `ConvexError` with one of the core's codes, such as `forbidden`) as
-  `Core.call_refused` at `INFO`, and a call that took 1 s or more as `Core.call_slow` at `WARN`.
-  Other calls write nothing. Each line names the `function`, its `kind` (`query`, `mutation`,
+  `ERROR`, a refusal as `Core.call_refused` at `INFO`, and a call that took 1 s or more as
+  `Core.call_slow` at `WARN`. Other calls write nothing. A refusal is a `ConvexError` with one of
+  the core's codes, such as `forbidden`, wherever it was thrown, including in a query or mutation
+  an action ran, or a malformed call from outside the core: arguments its validator refuses
+  (`invalid_args`) or a function it does not have (`unknown_function`), so a signed-out caller
+  cannot write an `ERROR` line. Each line names the `function`, its `kind` (`query`, `mutation`,
   `action`, `httpAction`), what ran it as `caller` (`client` for a WebSocket, such as an app or
   the media service; `httpApi`, `http`, `scheduler`, `cron`, `action` for a call an action made,
-  `dashboard`), `identity` (`user`, `instance_admin` for the media service and `convex run`,
-  `unknown` when signed out), `elapsedMs`, so `lar logs --slow 1s` lists slow calls, `endedAt`,
-  and the backend's `requestId`, the id a client sees in `[Request ID: …] Server Error`. A
-  refusal adds its `code`; a failure adds its message as `error`, cut before its stack or a
-  value it quotes from the call, redacted, then cut to 300 characters, and `at`, the core's
-  source line that threw. No argument or result is logged. A slow refusal is a slow line with
-  its code, and an attempt the backend retries after a write conflict gets only a slow line, with
-  `retrying`. `lar logs --grep Core.` lists them.
+  `dashboard`, or `other`), `identity` (`user`, `instance_admin` for the media service and
+  `convex run`, `unknown` when signed out, `system`, or `other`), `elapsedMs`, the time the backend ran the function (not the
+  network or the wait to run, so `lar logs --slow 1s` lists slow core code), `endedAt`, and the
+  backend's `requestId`, the id a client sees in `[Request ID: …] Server Error`. A refusal adds
+  its `code` and `at`, the core's source line that refused; a refusal before the function ran,
+  such as `invalid_args`, has no `at`. A failure adds a `reason`: `threw`, with the message of
+  the `Error` the core's code threw as `error` (redacted, then cut to 300 characters) and `at`,
+  the line that threw; `invalid_args` for a malformed call the core made itself; or
+  `write_conflict`, `timeout`, `uncaught`, or `backend`, with no message. No line holds text a
+  caller chose: `function` is one the core has, from the backend's list of the core's functions
+  and HTTP routes, or `unknown`; `requestId` is kept only in the backend's own form; and the
+  backend's own messages, which quote arguments, field names, and function names, are never
+  kept. The core's thrown messages quote no caller text either, though a number or document id
+  in one may come from the call. A slow refusal is a slow line with its code, and an attempt the
+  backend retries after a write conflict gets only a slow line, with `retrying`.
+  `lar logs --grep Core.` lists them.
 - Budgets keep a failing function or a misbehaving client from filling the log: each function,
-  outcome, and code gets 5 lines at once, then one a minute, and all calls together 60 at once,
-  then 12 a minute. `unauthenticated` and `pending` refusals are routine, since clients meet them
+  outcome, and code gets 5 lines at once, then one a minute, and each outcome has its own share
+  of 60 lines at once, then 12 a minute: failures 40, then 8 a minute; refusals and slow calls 10,
+  then 2 a minute each, so a flood of refusals never holds back a failure. `unauthenticated` and `pending` refusals are routine, since clients meet them
   while signing in (a session that ended refuses every subscription it held, and a device asks
   about its unapproved code every few seconds), so they get one line, then one every 10 minutes.
   Every minute `Core.calls_suppressed` counts what was held back, one line for each of the 10
@@ -625,7 +637,10 @@ during a stream, first on the GPU without it and then in software.
   after the follower's last read are lost without a line. A log that cannot be read (the core is
   down, refuses the key, or has no such route) logs `Core.log_unreadable` at `WARN` once with the
   reason, is asked again with backoff up to a minute, and logs `Core.log_resumed` when it
-  answers. Without `CONVEX_URL` or the admin key the follower does not start and says so once
+  answers. A refused key stays refused until the media service restarts with the right one; the
+  restarted service writes no `Core.log_resumed`, and its first `Core.call_…` line shows the log
+  reads again. Each start of the media service also logs a few `unauthenticated` refusals, one
+  for each subscription or call it makes before it has signed in. Without `CONVEX_URL` or the admin key the follower does not start and says so once
   (`Core.log_off`).
 - With `OTEL_EXPORTER_OTLP_ENDPOINT` (Compose) or `otlpEndpoint` (NixOS) set to an OTLP/HTTP
   collector, the media service exports traces and logs: library scans, playback negotiation, the

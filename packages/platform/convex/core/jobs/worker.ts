@@ -12,7 +12,9 @@ const canceledAnswer = v.object({ outcome: v.literal("canceled") });
 const lostAnswer = v.object({ outcome: v.literal("lost") });
 
 const unexpected = (call: string, step: Step): never => {
-  throw new Error(`${call} got an impossible step: ${JSON.stringify(step)}`);
+  throw new Error(
+    `${call} got an impossible step: ${step.ok ? `a ${step.next.status} job` : step.refused}`,
+  );
 };
 
 const leaseRefusal = (

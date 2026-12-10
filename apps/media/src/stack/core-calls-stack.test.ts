@@ -1,6 +1,7 @@
 import { createServer } from "node:http";
-import type { Server, ServerResponse } from "node:http";
+import type { IncomingMessage, Server, ServerResponse } from "node:http";
 import { join } from "node:path";
+import * as consumers from "node:stream/consumers";
 
 import { NodeServices } from "@effect/platform-node";
 import type { LogRecord } from "@lar-media/contracts/diagnostics";
@@ -201,8 +202,10 @@ describe.skipIf(core === undefined)("the core's calls in the retained log", () =
         caller: "httpApi",
         identity: "user",
         code: "forbidden",
-        error: "This session lacks the admin scope",
+        reason: null,
+        error: null,
       });
+      expect(refusal?.annotations["at"]).toMatch(/^core\/[\w/]+\.ts:\d+:\d+$/u);
 
       const [failure] = await waitFor(follower, "the throw's line", (records) =>
         withError(records, String(rows)),
@@ -231,6 +234,79 @@ describe.skipIf(core === undefined)("the core's calls in the retained log", () =
       await clearGroup(group);
     }
   });
+
+  it(
+    "keeps a refused action and a caller's malformed calls as refusals with no caller text",
+    { timeout: 120_000 },
+    async () => {
+      const follower = await startFollower(await newDataDir());
+      const text = `zqxmark${crypto.randomUUID().replaceAll("-", "")}`;
+
+      try {
+        const refused = await run(
+          Effect.flip(member.platform.core.accounts.invites.create({ role: "member" })),
+        );
+
+        expect(Predicate.isTagged(refused, "Forbidden")).toBe(true);
+        await failSignedOut({ path: "music/playlists:list", args: text, format: "json" });
+        await failSignedOut({ path: `music/library:${text}`, args: {}, format: "json" });
+
+        const [action] = await waitFor(follower, "the refused action's line", (records) =>
+          records.filter(
+            (record) =>
+              record.message === "Core.call_refused" &&
+              record.annotations["function"] === "core/accounts/invites:create",
+          ),
+        );
+
+        expect(action?.level).toBe("INFO");
+        expect(action?.annotations).toMatchObject({
+          kind: "action",
+          caller: "httpApi",
+          code: "forbidden",
+          reason: null,
+          error: null,
+        });
+        expect(action?.annotations["at"]).toMatch(/^core\/[\w/]+\.ts:\d+:\d+$/u);
+
+        const malformed = await Promise.all(
+          (
+            [
+              ["music/playlists:list", "invalid_args"],
+              ["unknown", "unknown_function"],
+            ] as const
+          ).map(async ([fn, code]) => {
+            const [line] = await waitFor(follower, `the ${code} line`, (records) =>
+              records.filter(
+                (record) =>
+                  record.message === "Core.call_refused" &&
+                  record.annotations["function"] === fn &&
+                  record.annotations["code"] === code,
+              ),
+            );
+
+            return line;
+          }),
+        );
+
+        for (const line of malformed) {
+          expect(line?.level).toBe("INFO");
+          expect(line?.annotations).toMatchObject({
+            kind: "query",
+            caller: "httpApi",
+            identity: "unknown",
+            reason: null,
+            error: null,
+            at: null,
+          });
+        }
+
+        expect(JSON.stringify(await follower.records())).not.toContain(text);
+      } finally {
+        await follower.stop();
+      }
+    },
+  );
 
   it("resumes after a restart without writing a call twice", { timeout: 120_000 }, async () => {
     const dataDir = await newDataDir();
@@ -394,9 +470,39 @@ interface Proxy {
   readonly close: () => Promise<void>;
 }
 
-const forward = async (url: string, authorization: string, response: ServerResponse) => {
+const CallFailed = Schema.Struct({ status: Schema.Literal("error") });
+
+/** A call of the core's HTTP API. */
+interface ApiCall {
+  readonly path: string;
+  readonly args: Schema.Json;
+  readonly format: "json";
+}
+
+/** Sends `body` to the core's HTTP API as a signed-out query, which the backend fails. */
+const failSignedOut = async (body: ApiCall): Promise<void> => {
+  const response = await fetch(`${core?.url ?? ""}/api/query`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+
+  Schema.decodeUnknownSync(CallFailed)(await response.json());
+};
+
+const forward = async (url: string, request: IncomingMessage, response: ServerResponse) => {
   try {
-    const answer = await fetch(url, { headers: { authorization } });
+    const headers = {
+      authorization: request.headers.authorization ?? "",
+      "content-type": request.headers["content-type"] ?? "application/json",
+    };
+
+    const answer = await fetch(
+      url,
+      request.method === "POST"
+        ? { method: "POST", headers, body: await consumers.text(request) }
+        : { headers },
+    );
 
     response.writeHead(answer.status, { "content-type": "application/json" });
     response.end(await answer.text());
@@ -405,7 +511,10 @@ const forward = async (url: string, authorization: string, response: ServerRespo
   }
 };
 
-/** Forwards to `target`, or answers 404 as a backend without the route would while down. */
+/**
+ * Forwards to `target`, the log's reads and the follower's list of functions, or answers 404 as a
+ * backend without the route would while down.
+ */
 const startProxy = async (target: string): Promise<Proxy> => {
   let down = false;
 
@@ -416,7 +525,7 @@ const startProxy = async (target: string): Promise<Proxy> => {
       return;
     }
 
-    void forward(`${target}${request.url ?? "/"}`, request.headers.authorization ?? "", response);
+    void forward(`${target}${request.url ?? "/"}`, request, response);
   });
 
   const port = await freePort();

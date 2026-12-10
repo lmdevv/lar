@@ -1,9 +1,13 @@
-import { paginationOptsValidator, paginationResultValidator } from "convex/server";
+import {
+  makeFunctionReference,
+  paginationOptsValidator,
+  paginationResultValidator,
+} from "convex/server";
 import type { PaginationResult } from "convex/server";
 import { v } from "convex/values";
 
 import type { Doc } from "../_generated/dataModel";
-import { internalMutation, internalQuery } from "../_generated/server";
+import { internalAction, internalMutation, internalQuery } from "../_generated/server";
 import { incrementCounter, readCounter } from "./lib/counters";
 import { paginate } from "./lib/paginate";
 
@@ -37,6 +41,20 @@ export const seed = internalMutation({
 
     return null;
   },
+});
+
+/** `seed` as an action can call it, with `rows` as text too, which `seed`'s validator refuses. */
+const seedLoosely = makeFunctionReference<
+  "mutation",
+  { group: string; from: number; rows: number | string },
+  null
+>("core/limitsProbe:seed");
+
+/** Runs `seed` from an action, so a failure or a refused argument happens inside the action. */
+export const seedFromAction = internalAction({
+  args: { group: v.string(), from: v.number(), rows: v.union(v.number(), v.string()) },
+  returns: v.null(),
+  handler: (ctx, args): Promise<null> => ctx.runMutation(seedLoosely, args),
 });
 
 export const add = internalMutation({

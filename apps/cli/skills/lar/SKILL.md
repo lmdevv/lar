@@ -124,7 +124,8 @@ printf '%s' "$NEW" | lar admin reset-password ana
   `media.diagnostics.playback`, and `media.diagnostics.logs`. A failed answer from the media
   server carries `requestId`: `lar logs --grep <request-id>` finds its records. When the CLI says
   the server failed while running a function, `lar logs --grep Core.call_failed` names the function,
-  its message, and the core's source line that threw; `--grep Core.` adds refused and slow calls.
+  why it failed (`reason`), the message of an error the core threw, and the core's source line
+  that threw; `--grep Core.` adds refused calls, with their `code`, and slow calls.
 
 ## Output and exit codes
 
