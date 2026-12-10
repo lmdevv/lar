@@ -313,11 +313,14 @@ export const PlayerObservation = Schema.TaggedUnion({
    * A music player asked for a new ticket for the song it plays, and got one or not. `trigger`
    * says why: `due`, the ticket was near its expiry when the song played or seeked; `refused`, the
    * media server refused the stream; `expired`, the engine reported the ticket expired. A new
-   * ticket starts another playback of the same start of the song.
+   * ticket starts another playback of the same start of the song. With `abandoned`, the start
+   * ended while the ticket was on its way, so the player stopped waiting for it; `renewed` is then
+   * false.
    */
   TicketRenewal: {
     trigger: Schema.Literals(["due", "refused", "expired"]),
     renewed: Schema.Boolean,
+    abandoned: Schema.optional(Schema.Literal(true)),
   },
   /**
    * A music player stopped trying to play the song and showed why: `refused`, the media server

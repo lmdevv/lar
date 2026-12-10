@@ -717,6 +717,11 @@ describe("a song's timeline", () => {
     const timeline = song([
       musicStream(0, { profile: "aac-128", startMs: 61_000, range: "bytes=0-" }),
       songPlayer(LogEvent.ticketRenewal, 1000, { trigger: "due", renewed: false }, "WARN"),
+      songPlayer(LogEvent.ticketRenewal, 1500, {
+        trigger: "expired",
+        renewed: false,
+        abandoned: true,
+      }),
       songPlayer(LogEvent.unplayable, 2000, { reason: "refused" }, "ERROR"),
       songPlayer(LogEvent.eventsDropped, 3000, { dropped: 2 }, "WARN"),
       songPlayer(LogEvent.eventsDropped, 4000, { dropped: 30, earlierStarts: true }, "WARN"),
@@ -728,6 +733,10 @@ describe("a song's timeline", () => {
       [
         ["stream-started", "Stream requested: aac-128 from 0:01:01 (bytes=0-)"],
         ["ticket-renewal", "Could not renew the stream's ticket (it was near its expiry)"],
+        [
+          "ticket-renewal",
+          "Was renewing the stream's ticket (the player found it expired) when the start ended",
+        ],
         [
           "unplayable",
           "Gave up on the song: the media server would not serve the song, even on a new ticket",

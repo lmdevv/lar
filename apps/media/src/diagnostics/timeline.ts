@@ -347,8 +347,10 @@ const RULES = new Map<string, Rule>([
       summary: (fields) => {
         const why = RENEWAL_TRIGGERS.get(text(fields["trigger"])) ?? text(fields["trigger"]);
 
-        return fields["renewed"] === true
-          ? `Renewed the stream's ticket: ${why}`
+        if (fields["renewed"] === true) return `Renewed the stream's ticket: ${why}`;
+
+        return fields["abandoned"] === true
+          ? `Was renewing the stream's ticket (${why}) when the start ended`
           : `Could not renew the stream's ticket (${why})`;
       },
     },

@@ -21,6 +21,7 @@ import { heardBetween, heardToCountMs } from "./play-count";
 import {
   attached,
   engineFailed,
+  scheduleWithTimer,
   stallStarted,
   waitEnded,
   type PlaybackReports,
@@ -64,6 +65,14 @@ const STEER_TOLERANCE_MS = 250;
 
 /** How close to its end a song counts as played to its end, as a session's follower counts it. */
 const END_SLACK_MS = 500;
+
+/**
+ * How long a song that played must stay silent, while the listener wants it playing, before the
+ * wait counts as a stall, about the shortest gap a listener notices. An engine waits a few
+ * milliseconds at a seek within what it holds. A seek that opens the stream again waits for a
+ * request and its first audio.
+ */
+const STALL_NOTICE_MS = 250;
 
 const AUTOPLAY_BLOCKED_MESSAGE = "Tap play to start here";
 
@@ -360,6 +369,11 @@ export interface ControllerEnvironment {
   readonly utcOffsetMinutes: (at: number) => number;
   /** Where the player reports what happened to each start of a song it streams. */
   readonly reports: PlaybackReports;
+  /**
+   * Runs `run` once after `ms` and answers how to cancel it, with `setTimeout` by default. A stall's
+   * first line waits on it.
+   */
+  readonly schedule?: (run: () => void, ms: number) => () => void;
 }
 
 /** How a start began playing, which its row in the listening log keeps. */
@@ -511,6 +525,12 @@ interface EarlyStart {
 /** Why the player asked for a fresh ticket for the song it plays, as its report says. */
 type RenewalTrigger = Extract<PlayerObservation, { readonly _tag: "TicketRenewal" }>["trigger"];
 
+/** A fresh ticket the loaded start waits for: why it was asked for, and the playback it renews. */
+interface Renewal {
+  readonly trigger: RenewalTrigger;
+  readonly target: ReportedPlayback;
+}
+
 /**
  * Plays the listener's queue on this device. The core holds the queue and the entry playing
  * (`music.queue.*`); this device holds whether it plays and where in the song (D62). Connect
@@ -570,6 +590,16 @@ export class PlaybackController {
   #early: EarlyStart | null = null;
   /** A wait to hear the loaded start: its startup, or a stall after it played. */
   #wait: StartWait | null = null;
+  /**
+   * Cancels the report that the stall under way began, which goes out once the stall has lasted
+   * `STALL_NOTICE_MS`; null when no stall waits for it.
+   */
+  #stallNotice: (() => void) | null = null;
+  /**
+   * The fresh ticket the loaded start waits for, which a reload of the same start, as after a
+   * seek, goes on waiting for.
+   */
+  #renewal: Renewal | null = null;
   #generation = 0;
   /** The load whose source the engine plays; its events count only while it is `#generation`. */
   #engineGeneration = 0;
@@ -1079,13 +1109,7 @@ export class PlaybackController {
       // its own intent matches the choice. A load under way plays as chosen once it lands.
       if (!this.#loading) await this.#enginePlay();
     } else {
-      // The first play of a start that loaded paused counts its startup from this press. A resume
-      // of a start that played is no wait: a stall begins only when the engine waits for data.
-      if (this.#loaded !== null && this.#loaded.listen.began === null) {
-        this.#waitToHear(this.#loaded.entry, this.#loaded.listen);
-      }
-
-      if (!this.#reloadIfExpired(this.#livePositionMs())) await this.#enginePlay();
+      await this.#playLoaded();
     }
   }
 
@@ -1549,7 +1573,12 @@ export class PlaybackController {
 
     if (this.#loaded?.entry.itemId === entry.itemId) {
       // A load on its way plays or pauses as the session does once it lands.
-      if (this.#loading) this.#wantPlaying = session.startAt(entry.itemId).playing;
+      if (this.#loading) {
+        this.#wantPlaying = session.startAt(entry.itemId).playing;
+
+        if (this.#wantPlaying) void this.#playLoaded();
+      }
+
       this.#refreshLoaded();
 
       return;
@@ -1629,10 +1658,7 @@ export class PlaybackController {
 
     this.#wantPlaying = true;
     this.#update({ autoplayBlocked: false });
-
-    if (this.#loading || this.#reloadIfExpired(this.#livePositionMs())) return;
-
-    await this.#enginePlay();
+    await this.#playLoaded();
 
     if (this.#snapshot.autoplayBlocked) throw new Error(AUTOPLAY_BLOCKED_MESSAGE);
   }
@@ -1886,14 +1912,15 @@ export class PlaybackController {
 
     if (Math.abs(this.#livePositionMs() - target) > STEER_TOLERANCE_MS) this.#seek(target);
 
-    // A load under way plays or pauses as `#wantPlaying` says once its source lands.
-    if (this.#loading) return;
-    const audible = this.#isAudible();
+    // A load under way plays nothing yet. It plays or pauses as `#wantPlaying` says once its source
+    // lands.
+    const audible = !this.#loading && this.#isAudible();
 
     if (playing && !audible) {
       this.#update({ autoplayBlocked: false, error: null });
-
-      if (!this.#reloadIfExpired(this.#livePositionMs())) void this.#enginePlay();
+      void this.#playLoaded();
+    } else if (this.#loading) {
+      return;
     } else if (playing) {
       void this.#enginePlay();
     } else if (audible) {
@@ -1902,6 +1929,24 @@ export class PlaybackController {
     } else if (this.#snapshot.engineStatus === "paused") {
       this.#enginePause();
     }
+  }
+
+  /**
+   * Plays the loaded start once the listener, a session, or Connect set `#wantPlaying`. A start not
+   * heard yet counts its startup from here. A resume of a start that played is no wait, since a
+   * stall begins only when the engine waits for data. A load under way plays the start once its
+   * source lands, and a ticket that came due is renewed first.
+   */
+  #playLoaded(): Promise<void> {
+    const loaded = this.#loaded;
+
+    if (loaded !== null && loaded.listen.began === null) {
+      this.#waitToHear(loaded.entry, loaded.listen);
+    }
+
+    if (this.#loading || this.#reloadIfExpired(this.#livePositionMs())) return Promise.resolve();
+
+    return this.#enginePlay();
   }
 
   #choose(playing: boolean): void {
@@ -2235,6 +2280,12 @@ export class PlaybackController {
     // The playback a load of the same start goes on from: what it reports when no ticket comes.
     const before = listen === undefined ? null : this.#reportTarget();
 
+    if (renewal !== undefined && before !== null) {
+      this.#renewal = { trigger: renewal, target: before };
+    }
+
+    const renewing = this.#renewal;
+
     this.#waitToHear(entry, listen ?? NEW_LISTEN, before);
     this.#generation += 1;
     this.#loading = true;
@@ -2298,10 +2349,15 @@ export class PlaybackController {
         this.#update({ engineStatus: "error", error: requested.failure.message });
         this.#endWait("closed");
 
-        if (renewal !== undefined && before !== null) {
+        if (renewing !== null) {
+          this.#renewal = null;
           this.#tell(
-            () => PlayerObservation.cases.TicketRenewal.make({ trigger: renewal, renewed: false }),
-            before,
+            () =>
+              PlayerObservation.cases.TicketRenewal.make({
+                trigger: renewing.trigger,
+                renewed: false,
+              }),
+            renewing.target,
           );
         }
 
@@ -2340,13 +2396,19 @@ export class PlaybackController {
         },
       };
 
+      // A renewal under way ends here: a ticket came, or a copy on the device plays instead.
+      this.#renewal = null;
+
       if (resolved.origin === "stream") {
         this.#ticketAnswered();
         this.#tell(() => attached(resolved.profile, this.#engine.name));
 
-        if (renewal !== undefined) {
+        if (renewing !== null) {
           this.#tell(() =>
-            PlayerObservation.cases.TicketRenewal.make({ trigger: renewal, renewed: true }),
+            PlayerObservation.cases.TicketRenewal.make({
+              trigger: renewing.trigger,
+              renewed: true,
+            }),
           );
         }
       }
@@ -2510,6 +2572,22 @@ export class PlaybackController {
    * played has nothing to record.
    */
   #endListen(end: ListenEnd): void {
+    const renewing = this.#renewal;
+
+    // A start that ends while its fresh ticket is on its way stops waiting for it.
+    if (renewing !== null) {
+      this.#renewal = null;
+      this.#tell(
+        () =>
+          PlayerObservation.cases.TicketRenewal.make({
+            trigger: renewing.trigger,
+            renewed: false,
+            abandoned: true,
+          }),
+        renewing.target,
+      );
+    }
+
     this.#endWait("closed");
     const loaded = this.#loaded;
 
@@ -3071,7 +3149,11 @@ export class PlaybackController {
 
     if (listen.began !== null) {
       this.#wait = { kind: "stall", since: now, ticketAt: null, target };
-      this.#tell(() => stallStarted(this.#livePositionMs()), target);
+      this.#stallNotice = (this.#env.schedule ?? scheduleWithTimer)(() => {
+        this.#stallNotice = null;
+
+        if (this.#wait !== null) this.#noticeStall(this.#wait);
+      }, STALL_NOTICE_MS);
 
       return;
     }
@@ -3103,13 +3185,34 @@ export class PlaybackController {
     this.#wait = { ...wait, ticketAt, target: this.#reportTarget() };
   }
 
-  /** Ends the wait under way as `endedBy`, reported to the playback the wait reports to. */
+  /**
+   * Reports that `stall` began, at the place it waits now: a seek's wait can begin before the player
+   * takes in where the seek went.
+   */
+  #noticeStall(stall: StartWait): void {
+    this.#tell(() => stallStarted(this.#livePositionMs()), stall.target);
+  }
+
+  /**
+   * Ends the wait under way as `endedBy`, reported to the playback the wait reports to. A stall
+   * shorter than `STALL_NOTICE_MS` reports nothing; one that lasted longer before its first line
+   * could go out reports both lines now.
+   */
   #endWait(endedBy: WaitEndedBy): void {
     const wait = this.#wait;
 
     if (wait === null) return;
     this.#wait = null;
     const now = this.#env.monotonicNow();
+    const unnoticed = this.#stallNotice;
+
+    if (unnoticed !== null) {
+      unnoticed();
+      this.#stallNotice = null;
+
+      if (now - wait.since < STALL_NOTICE_MS) return;
+      this.#noticeStall(wait);
+    }
 
     this.#tell(() => waitEnded(wait, now, this.#livePositionMs(), endedBy), wait.target);
   }

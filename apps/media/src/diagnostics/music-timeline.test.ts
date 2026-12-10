@@ -390,6 +390,15 @@ layer(stackLayer, { timeout: 60_000, excludeTestServices: true })("a song's time
               ageMs: 100,
               observation: { _tag: "Recovery", action: "transcode", reason: "decode" },
             },
+            {
+              ageMs: 75,
+              observation: {
+                _tag: "TicketRenewal",
+                trigger: "due",
+                renewed: false,
+                abandoned: true,
+              },
+            },
             { ageMs: 50, observation: { _tag: "EventsDropped", count: 3 } },
           ],
         });
@@ -422,8 +431,23 @@ layer(stackLayer, { timeout: 60_000, excludeTestServices: true })("a song's time
         assert.deepStrictEqual(kindsOf(timeline.entries, renewed), [
           "server stream-started",
           "player recovery",
+          "player ticket-renewal",
           "player events-dropped",
         ]);
+
+        const abandoned = timeline.entries.filter(
+          (entry) => entry.sessionId === renewed && entry.kind === "ticket-renewal",
+        );
+
+        assert.deepStrictEqual(
+          abandoned.map((entry) => [entry.level, entry.summary]),
+          [
+            [
+              "INFO",
+              "Was renewing the stream's ticket (it was near its expiry) when the start ended",
+            ],
+          ],
+        );
         assert.deepStrictEqual(kindsOf(timeline.entries, forged), []);
 
         const streamed = timeline.entries.find((entry) => entry.kind === "stream-started");

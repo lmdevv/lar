@@ -94,7 +94,9 @@ type Step =
       readonly times: number;
     }
   | { readonly kind: "flush" }
-  | { readonly kind: "wait"; readonly ms: number };
+  | { readonly kind: "wait"; readonly ms: number }
+  /** The clock jumps on with no timer running meanwhile, as a laptop that slept wakes. */
+  | { readonly kind: "jump"; readonly ms: number };
 
 const stepArbitrary: fc.Arbitrary<Step> = fc.oneof(
   {
@@ -112,6 +114,13 @@ const stepArbitrary: fc.Arbitrary<Step> = fc.oneof(
     arbitrary: fc.record({
       kind: fc.constant("wait"),
       ms: fc.oneof(fc.integer({ min: 0, max: 5000 }), fc.integer({ min: 0, max: 300_000 })),
+    }),
+  },
+  {
+    weight: 1,
+    arbitrary: fc.record({
+      kind: fc.constant("jump"),
+      ms: fc.integer({ min: 0, max: 3 * REPORT_LIMITS.maxAgeMs }),
     }),
   },
 );
@@ -167,6 +176,11 @@ const timedReporting = () => {
       undefined,
     );
 
+  /** Moves the clock on by `ms` and runs no timer, which the next `wait` runs once due. */
+  const jump = (ms: number): void => {
+    clock.now += ms;
+  };
+
   /** Moves the clock on by `ms`, running each timer that comes due on the way. */
   const wait = (ms: number): void => {
     const until = clock.now + ms;
@@ -182,7 +196,7 @@ const timedReporting = () => {
     clock.now = until;
   };
 
-  return { reports, lines, wait };
+  return { reports, lines, wait, jump };
 };
 
 /** The events of each request one start stuck in a stall loop for five minutes sends. */
@@ -312,6 +326,23 @@ describe("playback reports", () => {
     ).toStrictEqual([dropped(5)]);
   });
 
+  it("count the events still queued once they are older than the media service takes, as after a device slept", () => {
+    const { reports, clock, sent, tick } = reporting();
+
+    reports.report(FIRST, attached);
+    reports.report(FIRST, started);
+    // The device sleeps past the oldest event the service takes, and its timer runs as it wakes.
+    clock.now += REPORT_LIMITS.maxAgeMs + 1;
+    tick();
+
+    expect(sent.flatMap(({ request }) => request.events)).toStrictEqual([
+      {
+        ageMs: 0,
+        observation: PlayerObservation.cases.EventsDropped.make({ count: 2, earlierStarts: true }),
+      },
+    ]);
+  });
+
   it("keep many short starts in a minute within the minute's lines, counts included", () => {
     const { reports, clock, sent, tick } = reporting();
     let reported = 0;
@@ -360,7 +391,7 @@ describe("playback reports", () => {
   it("keep every start and every minute within its lines, and count each event left out once, whatever the host does", () => {
     fc.assert(
       fc.property(fc.array(stepArbitrary, { maxLength: 120 }), fc.boolean(), (steps, quietEnd) => {
-        const { reports, lines, wait } = timedReporting();
+        const { reports, lines, wait, jump } = timedReporting();
         let reported = 0;
 
         const report = (start: number, index: number): void => {
@@ -373,6 +404,8 @@ describe("playback reports", () => {
             for (let time = 0; time < step.times; time += 1) report(step.start, step.playback);
           } else if (step.kind === "flush") {
             reports.flush();
+          } else if (step.kind === "jump") {
+            jump(step.ms);
           } else {
             wait(step.ms);
           }

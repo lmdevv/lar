@@ -451,6 +451,8 @@ export const setup = (
   const engines: Array<FakeEngine> = [];
   const sent: Array<Sent> = [];
   const clock = { now: 1_000_000, monotonic: 0 };
+  /** The controller's timers, each due at a time on the monotonic clock. */
+  const timers: Array<{ readonly at: number; readonly run: () => void; live: boolean }> = [];
   const saved: Array<ResumePoint | null> = [];
   const systemControls: SystemControls = { handlers: null, commanded: 0 };
   let starts = 0;
@@ -577,10 +579,48 @@ export const setup = (
     return reported;
   };
 
+  /**
+   * Moves both clocks on by `ms`, running each of the controller's timers that comes due on the
+   * way, as time passing does.
+   */
+  const pass = (ms: number): void => {
+    const end = clock.monotonic + ms;
+
+    const nextDue = () =>
+      timers
+        .filter((timer) => timer.live && timer.at <= end)
+        .reduce<(typeof timers)[number] | undefined>(
+          (soonest, timer) => (soonest === undefined || timer.at < soonest.at ? timer : soonest),
+          undefined,
+        );
+
+    for (let due = nextDue(); due !== undefined; due = nextDue()) {
+      // A timer a test moved the clock past runs now.
+      const at = Math.max(due.at, clock.monotonic);
+
+      due.live = false;
+      clock.now += at - clock.monotonic;
+      clock.monotonic = at;
+      due.run();
+    }
+
+    clock.now += end - clock.monotonic;
+    clock.monotonic = end;
+  };
+
   const env: ControllerEnvironment = {
     canPlay: () => true,
     now: () => clock.now,
     monotonicNow: () => clock.monotonic,
+    schedule: (run, ms) => {
+      const timer = { at: clock.monotonic + ms, run, live: true };
+
+      timers.push(timer);
+
+      return () => {
+        timer.live = false;
+      };
+    },
     settings: { quality: "lossless", volume: 1, gapless: options.gapless ?? true },
     saveQuality: () => {},
     saveVolume: () => {},
@@ -680,8 +720,7 @@ export const setup = (
       const step = Math.min(1000, left);
       const playing = engine();
 
-      clock.now += step;
-      clock.monotonic += step;
+      pass(step);
       playing.emit({ type: "time", positionMs: playing.samplePlayback().positionMs + step });
     }
   };
@@ -728,6 +767,7 @@ export const setup = (
     socket,
     savedListens,
     listen,
+    pass,
     lookups,
     clock,
     saved,

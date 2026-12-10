@@ -128,4 +128,44 @@ describe("this phone's playback reports", () => {
       }),
     ]);
   });
+
+  it("report a stall only once AVPlayer waited long enough to notice, with its whole length", async () => {
+    const { controller, outputs, sent, clock, reports } = phone();
+
+    await controller.playTracks(["a"], 0);
+    controller.sync(queue);
+    await vi.waitFor(() => expect(outputs).toHaveLength(1));
+    const output = outputs[0];
+
+    if (output === undefined) throw new Error("No stream opened");
+    output.ready(false, song.durationMs);
+    await vi.waitFor(() => expect(controller.getSnapshot().engineStatus).toBe("playing"));
+    output.advance(30_000);
+    reports.flush();
+    const before = sent.length;
+
+    /** AVPlayer waits for data for `ms`, then plays on. */
+    const waitFor = (ms: number): void => {
+      output.loaded = false;
+      output.tick();
+      clock.monotonic += ms;
+      output.loaded = true;
+      output.tick();
+    };
+
+    waitFor(5);
+    waitFor(1800);
+    reports.flush();
+
+    expect(
+      sent.slice(before).flatMap((request) => request.events.map((event) => event.observation)),
+    ).toEqual([
+      PlayerObservation.cases.BufferingStarted.make({ positionSeconds: 30 }),
+      PlayerObservation.cases.BufferingEnded.make({
+        positionSeconds: 30,
+        durationMs: 1800,
+        endedBy: "playing",
+      }),
+    ]);
+  });
 });

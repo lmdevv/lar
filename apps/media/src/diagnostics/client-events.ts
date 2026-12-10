@@ -170,11 +170,11 @@ const logObservation = (
       Effect.logInfo(LogEvent.driftSampled).pipe(
         Effect.annotateLogs({ ...fields, samples, medianMs, worstMs }),
       ),
-    TicketRenewal: ({ trigger, renewed }) =>
-      (renewed
+    TicketRenewal: ({ trigger, renewed, abandoned }) =>
+      (renewed || abandoned === true
         ? Effect.logInfo(LogEvent.ticketRenewal)
         : Effect.logWarning(LogEvent.ticketRenewal)
-      ).pipe(Effect.annotateLogs({ ...fields, trigger, renewed })),
+      ).pipe(Effect.annotateLogs({ ...fields, trigger, renewed, abandoned: abandoned === true })),
     Unplayable: ({ reason }) =>
       Effect.logError(LogEvent.unplayable).pipe(Effect.annotateLogs({ ...fields, reason })),
     EventsDropped: ({ count, earlierStarts }) =>

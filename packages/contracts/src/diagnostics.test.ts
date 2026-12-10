@@ -56,6 +56,10 @@ const musicBatch = <Fields extends object>(fields: Fields) => ({
       },
     },
     { ageMs: 50, observation: { _tag: "TicketRenewal", trigger: "refused", renewed: true } },
+    {
+      ageMs: 55,
+      observation: { _tag: "TicketRenewal", trigger: "due", renewed: false, abandoned: true },
+    },
     { ageMs: 60, observation: { _tag: "Unplayable", reason: "failed" } },
     { ageMs: 70, observation: { _tag: "EventsDropped", count: 12 } },
   ],
@@ -114,6 +118,18 @@ describe("music diagnostics", () => {
     expect(
       Result.isFailure(
         one(JSON.stringify({ _tag: "TicketRenewal", trigger: "later", renewed: true })),
+      ),
+    ).toBe(true);
+    expect(
+      Result.isFailure(
+        one(
+          JSON.stringify({
+            _tag: "TicketRenewal",
+            trigger: "due",
+            renewed: false,
+            abandoned: false,
+          }),
+        ),
       ),
     ).toBe(true);
     expect(Result.isFailure(one(JSON.stringify({ _tag: "Unplayable", reason: "skipped" })))).toBe(

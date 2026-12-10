@@ -18,7 +18,7 @@ import {
 import type { MusicStreamProfile } from "@lar-media/contracts/music-playback";
 import { TICKET_PARAM } from "@lar-media/contracts/ticket";
 import { PlayerDiagnostics } from "@lar-media/sdk/effect";
-import { Duration, Effect, Option, Redacted, Schema } from "effect";
+import { Duration, Effect, Option, Predicate, Redacted, Schema } from "effect";
 
 import type { EngineErrorReason, EngineName } from "./engine";
 import { mediaBaseUrl } from "./media-health";
@@ -154,6 +154,8 @@ const MINUTE_MS = 60_000;
 
 const decodeStartId = Schema.decodeUnknownOption(MusicPlaybackId);
 
+const isCount = Predicate.isTagged("EventsDropped");
+
 interface Pending {
   readonly playback: ReportedPlayback;
   readonly observation: PlayerObservation;
@@ -181,13 +183,17 @@ const sendThroughSdk: SendBatch = (base, request) =>
     ),
   );
 
-const scheduleWithTimer = (run: () => void, ms: number): (() => void) => {
+/** Runs `run` once after `ms` with `setTimeout`, and answers how to cancel it. */
+export const scheduleWithTimer = (run: () => void, ms: number): (() => void) => {
   const timer = setTimeout(run, ms);
 
   return () => {
     clearTimeout(timer);
   };
 };
+
+/** How long before `now` an event queued at `at` happened, as the media service reads it. */
+const ageOf = (at: number, now: number): number => Math.max(0, Math.round(now - at));
 
 /** The ticket a stream's URL carries, or null for a URL with none, as a copy on the device. */
 const ticketOf = (streamUrl: string): string | null => {
@@ -216,7 +222,9 @@ const batchesOf = (
  * what it left out and sends the count when a report names another start or the host flushes. A
  * count its start has no line left for, or the minute no room for, joins one overflow count, sent
  * under the latest playback once its start has a line and the minute has room; it says it may hold
- * earlier starts' events. A count still waiting when the page or app goes away is lost.
+ * earlier starts' events. An event still queued once it is older than the media service takes, as
+ * after the device slept, joins the overflow count. A count still waiting when the page or app goes
+ * away is lost.
  */
 export const makePlaybackReporter = (options: ReporterOptions): PlaybackReporter => {
   const send = options.send ?? sendThroughSdk;
@@ -301,11 +309,10 @@ export const makePlaybackReporter = (options: ReporterOptions): PlaybackReporter
     if (base === null || ticket === null || head === undefined) return;
     const { playbackId, startId } = head.playback;
 
-    const events = group.flatMap(({ observation, at }): ReadonlyArray<ClientDiagnosticEvent> => {
-      const ageMs = Math.max(0, Math.round(now - at));
-
-      return ageMs > REPORT_LIMITS.maxAgeMs ? [] : [{ ageMs, observation }];
-    });
+    const events = group.map(({ observation, at }): ClientDiagnosticEvent => ({
+      ageMs: ageOf(at, now),
+      observation,
+    }));
 
     // A later playback of the start names the start's first, which the timeline joins it to.
     const start = startId === playbackId ? Option.none() : decodeStartId(startId);
@@ -326,6 +333,16 @@ export const makePlaybackReporter = (options: ReporterOptions): PlaybackReporter
     cancelFlush?.();
     cancelFlush = null;
     const now = options.now();
+    // An event older than the media service takes, as one queued while the device slept, goes out
+    // only in the overflow count, and a count that old adds what it counted.
+    const fresh: Array<Pending> = [];
+
+    for (const each of pending) {
+      if (ageOf(each.at, now) <= REPORT_LIMITS.maxAgeMs) fresh.push(each);
+      else overflow += isCount(each.observation) ? each.observation.count : 1;
+    }
+
+    pending = fresh;
 
     if (leaving && held !== null) {
       countDropped(held, now);

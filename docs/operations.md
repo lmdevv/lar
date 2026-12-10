@@ -554,13 +554,18 @@ during a stream, first on the GPU without it and then in software.
   admins read any session and other accounts only their own, a few times a minute. Audio/video drift is not measured:
   no player reports it.
 - The music web app, its guest page, and the iOS music app report each start of a song they stream
-  to the same route, with that song's ticket: how long it took from the listener's ask to the first
+  to the same route, with that song's ticket: how long it took from the ask to play it to the first
   sound, and how much of it the ticket took; each stall after it played, with its length; the
   engine's errors (`mse`, `html-audio`, `avplayer`, or `cast`, with the kind and a detail stripped
   of URLs); a fall back to HTML audio or to a transcode, and why; each ticket renewal (`due`,
-  `refused`, or `expired`) and whether a ticket came; and giving up on a song (`refused` or
-  `failed`). A song that follows another without a gap reports nothing, since it starts without a
-  wait, and a copy on the device reports nothing, since it has no ticket. A player sends one batch
+  `refused`, or `expired`) and whether a ticket came or the start ended first; and giving up on a
+  song (`refused` or `failed`). The ask is a press, a group session's play, a Connect request, or
+  autoplay, and a song loaded paused counts from the play that starts it. A stall is a wait for
+  sound of at least 250 ms while the listener wants the song playing. Its first line goes out
+  once it lasts that long, and its length counts from when the wait began. A shorter wait, such as
+  a seek within what the engine holds, reports nothing, and so does a pause. A song that follows
+  another without a gap reports nothing, since it starts without a wait, and a copy on the device
+  reports nothing, since it has no ticket. A player sends one batch
   per playback every 10 s while it has events, and at once as the page is hidden or closes or the
   app leaves the foreground. It sends at most 30 lines per start and 60 in any 60 s, the counts
   of what it left out (`Player.events_dropped`) among them, in any order of reports and flushes,
@@ -568,8 +573,9 @@ during a stream, first on the GPU without it and then in software.
   a start's last line for its count, which goes out as the start ends or the page or app goes
   away. A count that finds no line left in its start, or no room in the minute, joins one count
   marked `earlierStarts`, since it may hold earlier starts' events. That count goes out under the
-  latest playback once its start has a line and the minute has room. A count still waiting when
-  the page or app goes away is lost. A player counts a start's lines until 200 other starts
+  latest playback once its start has a line and the minute has room. That count also takes the
+  events still queued once they are older than the 10 minutes the service accepts, as after the
+  device slept. A count still waiting when the page or app goes away is lost. A player counts a start's lines until 200 other starts
   have sent a line since, and then counts that start from 0 again. A player loses a batch
   the service refuses rather than send it again. A
   fresh ticket or a fallback starts another playback of the same start, whose batches name the
