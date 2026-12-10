@@ -14,8 +14,7 @@ for the dev stack, stack suites, and CI.
 - **Effect 4:** read `LLMS.md` in `.repos/effect-smol` before writing Effect code. If missing,
   clone the version `pnpm-workspace.yaml` pins:
   `git clone --depth 1 --branch effect@<version> https://github.com/Effect-TS/effect .repos/effect-smol`.
-- **Never weaken a lint rule or add a suppression to pass checks.** Fix the code or report it.
-  Casts other than `as const` need a `// SAFETY:` comment.
+- **Never weaken a lint rule to pass checks.** Fix the code or report it.
 - **No module mocks.** Test through real seams.
 - **Comments and docs say what the code does now**, not what came before;
   `scripts/check-history.sh` enforces it.
