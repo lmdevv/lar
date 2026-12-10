@@ -67,8 +67,9 @@ const keptWatched = (reported: number, kept: number, sinceStartMs: number): numb
  * Records a report in its start's viewing: the first report of a start writes its row with the
  * names the title and episode have now, and each later one moves its watched time, where it got
  * to, and when, so a report sent twice, late, or out of order changes nothing it should not. A
- * report that counts less than the row already has is an older one: it moves nothing but the
- * session flag.
+ * report that counts less than the row already has, or the same from earlier, as a download's
+ * report sent again after a seek while paused, is an older one: it moves nothing but the session
+ * flag.
  */
 export const recordViewing = async (
   ctx: Pick<MutationCtx, "db">,
@@ -108,7 +109,9 @@ export const recordViewing = async (
     return;
   }
 
-  const newest = report.watchedMs >= existing.watchedMs;
+  const newest =
+    report.watchedMs > existing.watchedMs ||
+    (report.watchedMs === existing.watchedMs && report.at >= existing.lastAt);
 
   await patchViewing(ctx.db, existing._id, {
     watchedMs: keptWatched(report.watchedMs, existing.watchedMs, report.at - existing.startedAt),

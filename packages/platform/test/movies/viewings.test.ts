@@ -170,10 +170,15 @@ describe.skipIf(stack === undefined)("movies viewing history", { timeout: 180_00
     const startedAt = deviceNow() - 60_000;
     const since = Date.now() - 120_000;
 
-    const send = (viewingStart: number, watchedMs: number, playedAt: number) =>
+    const send = (
+      viewingStart: number,
+      watchedMs: number,
+      playedAt: number,
+      positionMs = 20_000 + watchedMs,
+    ) =>
       shelf.aiko.signedIn.client.mutation(api.movies.play.reportOffline, {
         fileId,
-        positionMs: 20_000 + watchedMs,
+        positionMs,
         durationMs: 600_000,
         playedAt,
         sentAt: deviceNow(),
@@ -189,12 +194,15 @@ describe.skipIf(stack === undefined)("movies viewing history", { timeout: 180_00
     await send(startedAt, 40_000, startedAt + 41_000);
     await send(startedAt, 999_999, startedAt + 50_000);
     await send(startedAt - 600_000, 5_000, startedAt - 590_000);
+    // Paused, then moved to 300 s, so the next report counts the same; then the earlier one again.
+    await send(startedAt - 600_000, 5_000, startedAt - 580_000, 300_000);
+    await send(startedAt - 600_000, 5_000, startedAt - 590_000);
 
     const rows = await viewingsSince(shelf.aiko, fileId, since - 600_000);
 
     expect(rows.map((row) => [row.offline, row.fromPositionMs, row.toPositionMs])).toEqual([
       [true, 20_000, 20_000 + 999_999],
-      [true, 20_000, 25_000],
+      [true, 20_000, 300_000],
     ]);
     // Bounded by the 50 seconds it played on the device's clock, give or take each send's latency.
     expect(rows[0]?.watchedMs).toBeGreaterThan(50_000 + WATCHED_SLACK_MS - 1_000);
