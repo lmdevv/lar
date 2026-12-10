@@ -527,6 +527,17 @@ export const downloadOfItem = (
   );
 };
 
+/** The download of a movie (`episodeId` null) or an episode that is ready to play, or none. */
+export const readyDownloadOf = (
+  store: DownloadStore,
+  titleId: DownloadRecord["titleId"],
+  episodeId: DownloadRecord["episodeId"],
+): DownloadRecord | undefined => {
+  const download = downloadOfItem(store, titleId, episodeId);
+
+  return download?.phase === "ready" ? download : undefined;
+};
+
 /** One entry of the core's list of what this device keeps, as the sync reads it. */
 export type ListedDownload =
   | { readonly id: FileId; readonly state: "available"; readonly revision: string }

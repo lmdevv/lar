@@ -21,6 +21,7 @@ import { Text } from "@/components/ui/text";
 import { artworkUrl } from "@/lib/artwork";
 import { asEpisodeId, asMediaFileId, asTitleId } from "@/lib/catalog";
 import type { EpisodeId, SeasonEpisode } from "@/lib/catalog";
+import { readyDownloadOf } from "@/lib/downloads/model";
 import { IOS_CAPABILITIES } from "@/lib/player/capabilities";
 import { screenShowsHdr } from "@/lib/player/hdr-screen";
 import { NEXT_COUNTDOWN, episodeLine, inCredits } from "@/lib/player/next-episode";
@@ -34,6 +35,7 @@ import type { QualityChoice } from "@/lib/player/quality";
 import { chapterRows, scrubTileAt } from "@/lib/player/scrubbing";
 import type { ScrubTile } from "@/lib/player/scrubbing";
 import type { VideoState } from "@/lib/player/video-port";
+import { episodeParams } from "@/lib/routes";
 import type { WatchParams } from "@/lib/routes";
 import { SessionPanel } from "@/components/together/session-panel";
 import { useSessionFollow, useSessionPlayer } from "@/components/together/use-session-player";
@@ -51,6 +53,7 @@ import { usePerson } from "@/session/me";
 import { NO_HOLD, itemOf } from "@/lib/together/session";
 import type { CarriedHold } from "@/lib/together/session";
 import { useServer } from "@/session/connection";
+import { useDownloads } from "@/session/downloads";
 import { useMediaServer } from "@/session/media-server";
 import { usePreferences } from "@/session/preferences";
 
@@ -595,6 +598,7 @@ function PlayerSession({
       : NEXT_COUNTDOWN.totalMs - (countdown.now - countdown.start);
 
   const sessionPlayNow = together.actions.playNow;
+  const { snapshot: downloads } = useDownloads();
 
   const playEpisode = useCallback(
     (episodeId: EpisodeId) => {
@@ -604,9 +608,15 @@ function PlayerSession({
         return;
       }
 
-      router.setParams({ episodeId, fileId: undefined, start: "resume", at: undefined });
+      // A player on a download goes on to the episode's own download; any other streams it.
+      const kept =
+        download === null || downloads === null
+          ? undefined
+          : readyDownloadOf(downloads.store, titleId, episodeId);
+
+      router.setParams(episodeParams(episodeId, kept?.id));
     },
-    [inSession, sessionPlayNow, titleId],
+    [inSession, sessionPlayNow, titleId, download, downloads],
   );
 
   const playNext = next === null ? null : () => playEpisode(next.id);
