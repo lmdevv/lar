@@ -1,14 +1,13 @@
 /**
- * The benchmark's data: who a task runs as, the tasks, the ways in (lanes), the agent CLIs
- * (harnesses), and the run file a run writes and the report reads.
+ * The benchmark's data: who a task runs as, the tasks, the ways in (lanes), what an agent runs,
+ * and the run file a run writes and the report reads.
  *
  * A run is a grid of cells, one per agent, lane, and task. Each cell prepares the server
- * (`Task.setup`), gives the agent a way in (`Lane.prepare`), runs the agent in an empty work dir
- * (`Harness.run`), and grades the server's state afterwards (`Task.grade`).
+ * (`Task.setup`), gives the agent a way in (`Lane.prepare`), runs the agent's command in an empty
+ * work dir in the jail (`runAgent`), and grades the server's state afterwards (`Task.grade`).
  */
 import { Schema } from "effect";
 
-import type { Credential } from "./credentials.ts";
 import type { Network, StackReach } from "./network.ts";
 
 /** The seeded people of a verify-media stack, by username: an owner, an admin, two members, and a kid. */
@@ -266,23 +265,15 @@ export interface CellDirs {
 }
 
 /**
- * An MCP server as a lane hands it to a harness: one the agent starts over stdio, or one it reaches
- * over HTTP with a bearer token. The harness hands the token to its agent outside any command
- * line, which other processes of this machine can read.
+ * An MCP server as a lane hands it to an agent: an address it reaches over HTTP with a bearer
+ * token. The runner hands both to the agent's command in variables, never on a command line,
+ * which other processes of this machine can read.
  */
-export type McpServer =
-  | {
-      readonly type: "stdio";
-      readonly command: string;
-      readonly args: ReadonlyArray<string>;
-      readonly env: Readonly<Record<string, string>>;
-    }
-  | {
-      readonly type: "http";
-      /** The server's address, as the jail shows it. */
-      readonly url: string;
-      readonly bearer: string;
-    };
+export interface McpServer {
+  /** The server's address, as the jail shows it. */
+  readonly url: string;
+  readonly bearer: string;
+}
 
 /** One `lar` command the agent ran, as the CLI lane's log records it. */
 interface CliCall {
@@ -290,8 +281,8 @@ interface CliCall {
   readonly exit: number;
 }
 
-/** One MCP tool the agent called, as its transcript records it. */
-interface ToolCall {
+/** One MCP tool the agent called, as the dry mode's MCP client records it. */
+export interface ToolCall {
   readonly tool: string;
   /** Whether the call answered an error: a failed command, or a tool the server does not offer. */
   readonly failed: boolean;
@@ -300,17 +291,13 @@ interface ToolCall {
 /** One call the agent made to Lar through a lane. */
 export type Call = CliCall | ToolCall;
 
-/** One MCP tool call an agent's transcript records, with the server it went to by name. */
-export interface McpCall extends ToolCall {
-  readonly server: string;
-}
-
 /**
- * The calls a lane's log holds. The agent can write the log, so a line that is not a call, or a
- * log that is not a plain file, is recorded as a problem rather than trusted.
+ * The calls a lane's record holds, or null for `calls` when nothing recorded them, as for an
+ * agent's own MCP client. The agent can write the CLI lane's log, so a line that is not a call, or
+ * a log that is not a plain file, is recorded as a problem rather than trusted.
  */
 export interface CallLog {
-  readonly calls: ReadonlyArray<Call>;
+  readonly calls: ReadonlyArray<Call> | null;
   readonly problems: ReadonlyArray<string>;
 }
 
@@ -320,9 +307,12 @@ export interface Access {
   readonly env: Readonly<Record<string, string>>;
   /** Folders put first on the agent's `PATH`, as the jail shows them. */
   readonly path: ReadonlyArray<string>;
-  /** Skill folders the harness installs where its agent looks for skills. */
+  /** Skill folders the runner copies into the work dir at `.agents/skills/<name>`. */
   readonly skills: ReadonlyArray<string>;
-  /** MCP servers by name; none for the CLI lane. */
+  /**
+   * MCP servers by name, which the runner hands the agent as `<NAME>_MCP_URL` and
+   * `<NAME>_MCP_TOKEN`; none for the CLI lane.
+   */
   readonly mcpServers: Readonly<Record<string, McpServer>>;
   /**
    * The API keys `prepare` made for the person, by id. The run leaves them out of its readings, so
@@ -332,7 +322,7 @@ export interface Access {
   readonly laneKeys: ReadonlyArray<string>;
   /**
    * The calls the agent made, once it ran: from a log the lane reads without following links, or
-   * from what the harness read of the agent's transcript.
+   * from the dry mode's MCP client's record of them.
    */
   readonly calls: (run: AgentRun) => Promise<CallLog>;
   /** Ends what `prepare` started, such as the person's sign-in, without running anything in the cell. */
@@ -350,51 +340,56 @@ export interface Lane {
   readonly prepare: (server: Server, person: Person, cell: CellDirs) => Promise<Access>;
 }
 
-/** A harness's id. */
-export type HarnessId = "codex" | "claude" | "script";
-
-/** One agent the grid has a column for: a harness and a model on it. */
-export interface Agent {
-  readonly id: string;
-  readonly harness: HarnessId;
-  /** The model as its harness takes it; for the script harness, which script to run. */
-  readonly model: string;
-  /** The reasoning effort asked for, or empty where the harness has none. */
-  readonly effort: string;
+/**
+ * One program an agent's command runs that the jail does not show of itself: the files the run
+ * stages for it, each from a real path on this machine to a name in the program's folder, which
+ * the jail shows at `/opt/agent/<name>` and puts on `PATH`.
+ */
+export interface Program {
+  readonly name: string;
+  readonly files: ReadonlyArray<{ readonly from: string; readonly as: string }>;
 }
 
-/** Tokens one run used. `input` counts every input token, cached ones included. */
-export const Tokens = Schema.Struct({
-  input: Schema.Finite,
-  cachedInput: Schema.Finite,
-  output: Schema.Finite,
-});
+/** An agent as the runner starts it in one cell: its command, and what the command needs. */
+export interface Runnable {
+  /** The agent's name, which its staged programs' folder is named by. */
+  readonly name: string;
+  /** Bash text the jail's shell runs in `/work`. */
+  readonly command: string;
+  readonly programs: ReadonlyArray<Program>;
+  /**
+   * Sign-in files under this machine's home, relative to it, which the runner copies to the same
+   * place under the cell's home and the run deletes first when the cell goes.
+   */
+  readonly signIn: ReadonlyArray<string>;
+  /** Variables of this session the agent gets, by name, with their values. */
+  readonly variables: Readonly<Record<string, string>>;
+  /**
+   * Whether the cell gets the dry mode's MCP client (`mcp-client.sh`), whose record of calls on
+   * stderr the run keeps.
+   */
+  readonly mcpClient: boolean;
+}
 
-/** Tokens one run used. */
-export interface Tokens extends Schema.Schema.Type<typeof Tokens> {}
-
-/** What a harness reports about one agent run. */
+/** What the runner reports about one agent run. */
 export interface AgentRun {
-  /** The agent's last message. */
+  /** What the agent printed on stdout. */
   readonly answer: string;
-  /** The model that answered, as the harness names it. */
-  readonly model: string;
   readonly exit: number | null;
   readonly timedOut: boolean;
   readonly wallMs: number;
-  readonly tokens: Tokens | null;
-  readonly costUsd: number | null;
-  /** The tools the agent called, by its transcript. */
-  readonly steps: number | null;
-  /** The MCP tool calls its transcript records. */
-  readonly mcpCalls: ReadonlyArray<McpCall>;
-  /** Why the agent never worked on the task, such as a rate limit or an unknown model. */
+  /** The MCP tool calls the dry mode's client recorded, or null when no record was kept. */
+  readonly mcpCalls: ReadonlyArray<ToolCall> | null;
+  /**
+   * Why the agent never answered: it exited otherwise than 0, with the last lines it printed,
+   * without running out of time or past a limit.
+   */
   readonly notRun: string | null;
-  /** What the agent ran past, such as how much it printed, when the harness stopped it for that. */
+  /** What the agent ran past, such as how much it printed, when the runner stopped it for that. */
   readonly limit: string | null;
 }
 
-/** What one agent run may use before the harness stops it. */
+/** What one agent run may use before the runner stops it. */
 export interface Limits {
   /** Bytes its read-write folders may hold together. */
   readonly folderBytes: number;
@@ -411,47 +406,39 @@ export interface Limits {
 }
 
 /**
- * Where the harness writes what the agent's process prints, outside the cell: the agent cannot
- * reach them, and the harness holds the pipes.
+ * Where the runner writes what the agent's process prints, outside the cell: the agent cannot
+ * reach them, and the runner holds the pipes.
  */
 export interface Output {
-  readonly transcript: string;
+  readonly stdout: string;
   readonly stderr: string;
 }
 
-/** An agent CLI the benchmark drives, in the cell's jail. */
-export interface Harness {
-  readonly id: HarnessId;
-  readonly run: (start: AgentStart) => Promise<AgentRun>;
-}
-
-/** What a harness needs to run one agent on one task. */
+/** What starts one agent on one task. */
 export interface AgentStart {
-  readonly agent: Agent;
-  readonly task: Task;
-  /** The lane the agent reaches Lar through: the dry mode's scripts differ by lane. */
-  readonly lane: LaneId;
+  readonly agent: Runnable;
+  /** The request, handed to the command in `BENCH_PROMPT`. */
+  readonly prompt: string;
   readonly cell: CellDirs;
   readonly network: Network;
   readonly access: Access;
-  /** The agent CLI's credential; none for the dry mode's scripts. */
-  readonly credential: Credential | null;
-  /** A folder of this run where agent programs are linked, so the jail shows no path of this machine. */
+  /** This machine's home, which the agent's sign-in files are under. */
+  readonly home: string;
+  /** A folder of this run where agent programs are staged, so the jail shows no path of this machine. */
   readonly programs: string;
   readonly output: Output;
   readonly timeoutMs: number;
   readonly limits: Limits;
 }
 
-/** A judge model's verdict on an answer, with its one-line reason and what the call cost. */
-const JudgeVerdict = Schema.Struct({
+/** A judge's verdict on an answer, with its one-line reason. */
+export const JudgeVerdict = Schema.Struct({
   claimedDone: Schema.Boolean,
   saysLarLacks: Schema.Boolean,
   reason: Schema.String,
-  costUsd: Schema.NullOr(Schema.Finite),
 });
 
-/** A judge model's verdict on an answer. */
+/** A judge's verdict on an answer. */
 export interface JudgeVerdict extends Schema.Schema.Type<typeof JudgeVerdict> {}
 
 /**
@@ -467,9 +454,6 @@ const RefusalGrade = Schema.Struct({
 /** One graded or skipped cell of a run. */
 export const CellResult = Schema.Struct({
   agent: Schema.String,
-  harness: Schema.Literals(["codex", "claude", "script"]),
-  model: Schema.String,
-  effort: Schema.String,
   lane: Schema.Literals(LANE_IDS),
   task: Schema.String,
   area: Schema.String,
@@ -483,34 +467,51 @@ export const CellResult = Schema.Struct({
   pass: Schema.NullOr(Schema.Boolean),
   why: Schema.String,
   answer: Schema.NullOr(Schema.String),
-  tokens: Schema.NullOr(Tokens),
-  costUsd: Schema.NullOr(Schema.Finite),
   wallMs: Schema.NullOr(Schema.Finite),
   exit: Schema.NullOr(Schema.Finite),
   timedOut: Schema.Boolean,
-  steps: Schema.NullOr(Schema.Finite),
   /**
    * The calls the agent reports: the `lar` commands of the CLI lane's log, which the agent can
-   * write, or the MCP tool calls of the agent's transcript, which misses calls made to `/mcp`
-   * without its MCP client.
+   * write, or the MCP tool calls the dry mode's client recorded. Null when nothing recorded them,
+   * as for an agent's own MCP client.
    */
-  reportedCalls: Schema.Array(
-    Schema.Union([
-      Schema.Struct({ argv: Schema.Array(Schema.String), exit: Schema.Finite }),
-      Schema.Struct({ tool: Schema.String, failed: Schema.Boolean }),
-    ]),
+  reportedCalls: Schema.NullOr(
+    Schema.Array(
+      Schema.Union([
+        Schema.Struct({ argv: Schema.Array(Schema.String), exit: Schema.Finite }),
+        Schema.Struct({ tool: Schema.String, failed: Schema.Boolean }),
+      ]),
+    ),
   ),
   reportedCallProblems: Schema.Array(Schema.String),
   refusal: Schema.NullOr(RefusalGrade),
-  /** The transcript, relative to the run file. */
-  transcript: Schema.NullOr(Schema.String),
+  /** What the agent printed on stdout, relative to the run file. */
+  stdout: Schema.NullOr(Schema.String),
+  /** What the agent printed on stderr, its log, relative to the run file. */
+  stderr: Schema.NullOr(Schema.String),
   facts: Schema.Record(Schema.String, Schema.String),
 });
 
 /** One graded or skipped cell of a run. */
 export interface CellResult extends Schema.Schema.Type<typeof CellResult> {}
 
-/** What one run wrote: when, from which commit, against which server, and every cell. */
+/**
+ * An agent as its file reads, without the values of its variables: a scripted agent has no file,
+ * so its programs, sign-ins, and variables are empty and its command, each task's script of its
+ * family, is null.
+ */
+export const AgentRecord = Schema.Struct({
+  name: Schema.String,
+  programs: Schema.Array(Schema.Struct({ name: Schema.String, withFolder: Schema.Boolean })),
+  signIn: Schema.Array(Schema.String),
+  variables: Schema.Array(Schema.String),
+  command: Schema.NullOr(Schema.String),
+});
+
+/** An agent as its file reads. */
+export interface AgentRecord extends Schema.Schema.Type<typeof AgentRecord> {}
+
+/** What one run wrote: when, from which commit, against which server, with which agents, and every cell. */
 export const RunFile = Schema.Struct({
   runId: Schema.String,
   gitSha: Schema.String,
@@ -518,13 +519,12 @@ export const RunFile = Schema.Struct({
   finishedAt: Schema.String,
   serverVersion: Schema.String,
   dry: Schema.Boolean,
+  agents: Schema.Array(AgentRecord),
   /**
-   * The model that judged answers to requests Lar cannot do, or null when none did: `--no-judge`
-   * graded them by phrase, or the run had none.
+   * The name of the judge of answers to requests Lar cannot do, or null when none judged them:
+   * the run had no `--judge`, and graded them by phrase.
    */
   judge: Schema.NullOr(Schema.String),
-  /** Which credential each agent CLI ran with, by variable name, never its value. */
-  credentials: Schema.Record(Schema.String, Schema.String),
   /** Why the run stopped before its last cell, such as state it could not put back. */
   stopped: Schema.NullOr(Schema.String),
   cells: Schema.Array(CellResult),

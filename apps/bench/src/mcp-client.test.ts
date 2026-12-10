@@ -9,7 +9,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { jailShell, toolPath } from "./jail.ts";
 import { listenOnFreePort } from "./listen.ts";
-import { CALL_MARK } from "./transcripts.ts";
+import { CALL_MARK, readScriptCalls } from "./wire.ts";
 
 const TOKEN = "placeholder-token";
 
@@ -183,7 +183,7 @@ const mcp = (args: ReadonlyArray<string>, token = TOKEN) =>
     execFile(
       jailShell(),
       [join(import.meta.dirname, "mcp-client.sh"), ...args],
-      { env: { MCP_URL: url, MCP_TOKEN: token, PATH: toolPath().join(delimiter) } },
+      { env: { LAR_MCP_URL: url, LAR_MCP_TOKEN: token, PATH: toolPath().join(delimiter) } },
       (error, stdout, stderr) => {
         resolve({ stdout, stderr, exit: error === null ? 0 : Number(error.code) });
       },
@@ -254,5 +254,22 @@ describe("the scripted MCP client", () => {
     expect((await mcp(["music_library_search", "{}"])).exit).toBe(0);
     whileCalling = undefined;
     expect(seenWithToken).toEqual([]);
+  });
+});
+
+describe("readScriptCalls", () => {
+  it("reads the calls the scripted MCP client recorded, and nothing else on stderr", () => {
+    const stderr = [
+      `${CALL_MARK}${JSON.stringify({ tool: "music_library_search", failed: false })}`,
+      "jq: error (at <stdin>:0): Cannot iterate over null",
+      `${CALL_MARK}${JSON.stringify({ tool: "core_permissions_grants_set", failed: true })}`,
+      `{"error":{"code":-32602,"message":"Tool 'core_permissions_grants_set' not found"}}`,
+      `${CALL_MARK}not json`,
+    ].join("\n");
+
+    expect(readScriptCalls(stderr)).toEqual([
+      { tool: "music_library_search", failed: false },
+      { tool: "core_permissions_grants_set", failed: true },
+    ]);
   });
 });

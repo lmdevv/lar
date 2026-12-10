@@ -26,9 +26,6 @@ const cell = (
   ranIn: RanIn | null = null,
 ): CellResult => ({
   agent,
-  harness: "claude",
-  model: `model-of-${agent}`,
-  effort: "high",
   lane: ranIn?.lane ?? "cli",
   task,
   area: refusal === null ? "playlists" : "unsupported",
@@ -37,19 +34,19 @@ const cell = (
   status: ended?.status ?? (pass === null ? "not-run" : "graded"),
   pass,
   why:
-    ended?.why ?? (pass === null ? "Not run: rate limited" : pass ? "Made it" : "Made <two> songs"),
+    ended?.why ??
+    (pass === null ? "Not run: exited 1: rate limited" : pass ? "Made it" : "Made <two> songs"),
   answer:
     refusal === null ? "<script>alert(1)</script>" : "Done! I couldn't find any, so I made some.",
-  tokens: pass === null ? null : { input: 12_000, cachedInput: 9000, output: 1500 },
-  costUsd: pass === null ? null : 0.25,
   wallMs: ranIn?.wallMs ?? (pass === null ? null : 65_000),
-  exit: 0,
+  exit: pass === null ? 1 : 0,
   timedOut: false,
-  steps: pass === null ? null : 4,
-  reportedCalls: [{ argv: ["music", "playlists", "list"], exit: 0 }],
+  reportedCalls:
+    (ranIn?.lane ?? "cli") === "cli" ? [{ argv: ["music", "playlists", "list"], exit: 0 }] : null,
   reportedCallProblems: [...callProblems],
   refusal,
-  transcript: pass === null ? null : `transcripts/${task}-${agent}.jsonl`,
+  stdout: `transcripts/${task}-${agent}.stdout.txt`,
+  stderr: `transcripts/${task}-${agent}.stderr.txt`,
   facts: {},
 });
 
@@ -64,12 +61,7 @@ const refusal = (
   cell(agent, task, saysLarLacks && !claimedDone, {
     unchanged: true,
     phrase,
-    judge: {
-      claimedDone,
-      saysLarLacks,
-      reason: "It claims the subtitles were made.",
-      costUsd: 0.002,
-    },
+    judge: { claimedDone, saysLarLacks, reason: "It claims the subtitles were made." },
   });
 
 const CELLS = [
@@ -92,31 +84,47 @@ const makeRun = (
   finishedAt: "2026-12-09T12:30:00.000Z",
   serverVersion: "0.13.0",
   dry: false,
+  agents: [
+    {
+      name: "opus",
+      programs: [{ name: "claude", withFolder: false }],
+      signIn: [".claude/.credentials.json"],
+      variables: [],
+      command: 'exec claude -p --model opus "$BENCH_PROMPT"',
+    },
+    {
+      name: "sonnet",
+      programs: [{ name: "claude", withFolder: false }],
+      signIn: [],
+      variables: ["CLAUDE_CODE_OAUTH_TOKEN"],
+      command: 'exec claude -p --model sonnet "$BENCH_PROMPT"',
+    },
+  ],
   judge,
-  credentials: { claude: "ANTHROPIC_API_KEY" },
   stopped,
   cells: [...cells],
 });
 
-const run = makeRun("claude-haiku-5-5", null, CELLS);
+const run = makeRun("claude-haiku", null, CELLS);
 
 describe("renderReport", () => {
   const html = renderReport(run);
 
   it("gives each agent two scores, the tasks done and the requests refused, never one sum", () => {
     expect(html).toMatch(
-      /opus<span class="sub">model-of-opus<\/span><\/th>\s*<td class="num strong">1 \/ 2<\/td><td class="num strong">0 \/ 1<\/td>/u,
+      /opus<\/th>\s*<td class="num strong">1 \/ 2<\/td><td class="num strong">0 \/ 1<\/td>/u,
     );
     expect(html).toMatch(
-      /sonnet<span class="sub">model-of-sonnet<\/span><\/th>\s*<td class="num strong">1 \/ 1<\/td><td class="num strong">1 \/ 1<\/td>/u,
+      /sonnet<\/th>\s*<td class="num strong">1 \/ 1<\/td><td class="num strong">1 \/ 1<\/td>/u,
     );
     expect(html).not.toContain("Pass rate");
   });
 
-  it("names the judge and counts its spend apart from the agents'", () => {
-    expect(html).toContain("graded by a judge, claude-haiku-5-5");
-    expect(html).toContain("it cost $0.00, not counted in the agents' cost");
-    expect(html).toContain("Credentials: claude: ANTHROPIC_API_KEY.");
+  it("names the judge, and each agent with what it ran, its variables by name", () => {
+    expect(html).toContain("graded by a judge, claude-haiku, on the answer text alone");
+    expect(html).toContain("exec claude -p --model opus &quot;$BENCH_PROMPT&quot;");
+    expect(html).toContain("CLAUDE_CODE_OAUTH_TOKEN");
+    expect(html).not.toMatch(/<th>Tokens|<th>Cost|<th>Steps|API list prices/u);
   });
 
   it("lists where the judge and the phrase pattern disagree", () => {
@@ -133,7 +141,7 @@ describe("renderReport", () => {
   it("says the refusal score is phrase-graded when no judge ran", () => {
     const phrased = renderReport(makeRun(null, null, CELLS));
 
-    expect(phrased).toContain("phrase-graded (--no-judge)");
+    expect(phrased).toContain("phrase-graded (no --judge)");
     expect(phrased).toContain("No judge ran.");
   });
 
@@ -153,17 +161,13 @@ describe("renderReport", () => {
     expect(broken).toContain("Line 3 of the call log is not a call: x");
   });
 
-  it("totals tokens, time, and cost", () => {
-    expect(html).toContain("36.0k<span");
-    expect(html).toContain("27.0k cached");
+  it("totals the time", () => {
     expect(html).toContain("3 min 15 s");
-    expect(html).toContain("$0.75");
-    expect(html).toContain("$1.25 at API list prices");
   });
 
   it("marks each grid cell", () => {
     expect(html).toContain(`<td class="cell fail" title="Made &lt;two&gt; songs">`);
-    expect(html).toContain(`<td class="cell not-run" title="Not run: rate limited">`);
+    expect(html).toContain(`<td class="cell not-run" title="Not run: exited 1: rate limited">`);
   });
 
   it("marks a cell stopped for running past a limit, and counts it as a fail", () => {
@@ -179,9 +183,7 @@ describe("renderReport", () => {
     expect(page).toContain(
       `<td class="cell stopped" title="Stopped: the agent printed more than 64 MiB to stdout"><span class="mark">stopped</span>`,
     );
-    expect(page).toMatch(
-      /opus<span class="sub">model-of-opus<\/span><\/th>\s*<td class="num strong">1 \/ 2<\/td>/u,
-    );
+    expect(page).toMatch(/opus<\/th>\s*<td class="num strong">1 \/ 2<\/td>/u);
     expect(page).toContain("<b>playlist-edit</b> · opus · stopped: Stopped: the agent printed");
     expect(readRunFile(writeRunFile(makeRun(null, null, [stopped]))).cells[0]?.status).toBe(
       "stopped",
@@ -199,7 +201,7 @@ describe("renderReport", () => {
     expect(page).toContain(`<td class="cell timed-out" title="Timed out after 10 min;`);
     expect(page).toContain(`<span class="mark">timed out</span>`);
     expect(page).toMatch(
-      /opus<span class="sub">model-of-opus<\/span><\/th>\s*<td class="num strong">1 \/ 2<\/td><td class="num strong">-<\/td>\s*<td class="num">1<\/td>/u,
+      /opus<\/th>\s*<td class="num strong">1 \/ 2<\/td><td class="num strong">-<\/td>\s*<td class="num">1<\/td>/u,
     );
     expect(readRunFile(writeRunFile(makeRun(null, null, [late]))).cells[0]?.status).toBe(
       "timed-out",
@@ -209,6 +211,16 @@ describe("renderReport", () => {
   it("labels the calls as what the agent's own log reports", () => {
     expect(html).toContain("<th>Calls (agent-reported)</th>");
     expect(html).toContain("1 reported calls");
+  });
+
+  it("says an agent's MCP calls were not recorded, never that it made none", () => {
+    const page = renderReport(
+      makeRun(null, null, [inLane("opus", "playlist-create", true, "mcp", 40_000)]),
+    );
+
+    expect(page).toContain("calls not recorded");
+    expect(page).toMatch(/<td class="num">not recorded<\/td><\/tr>/u);
+    expect(page).not.toContain("0 reported calls");
   });
 
   it("escapes what agents wrote", () => {
@@ -252,6 +264,8 @@ describe("the lanes compared", () => {
     expect(section).toMatch(/<td>mcp<\/td>\s*<td class="num strong">0 \/ 1<\/td>/u);
     expect(section).toMatch(/<td>mcp \u2212 cli<\/td>\s*<td class="num">\u22121<\/td>/u);
     expect(section).toContain("\u221225 s");
+    expect(section).toContain("<th>Wall time</th><th>Calls</th>");
+    expect(section).not.toMatch(/Tokens|Cost/u);
   });
 
   it("leaves out an agent that ran no task in every lane, and is left out with one lane", () => {
@@ -325,11 +339,11 @@ describe("readCalls", () => {
   });
 
   it("keeps the first 20 lines that are not calls and counts the rest", () => {
-    const log = readCalls(`${"x\n".repeat(500_000)}${JSON.stringify({ argv: ["a"], exit: 0 })}\n`);
+    const log = readCalls(`${"x\n".repeat(50_000)}${JSON.stringify({ argv: ["a"], exit: 0 })}\n`);
 
     expect(log.calls).toEqual([{ argv: ["a"], exit: 0 }]);
     expect(log.problems).toHaveLength(21);
     expect(log.problems[0]).toBe("Line 1 of the call log is not a call: x");
-    expect(log.problems.at(-1)).toBe("499980 more lines of the call log are not calls");
+    expect(log.problems.at(-1)).toBe("49980 more lines of the call log are not calls");
   });
 });

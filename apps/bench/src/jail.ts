@@ -100,9 +100,12 @@ const TOOLS = [
   "unshare",
 ];
 
-/** Where `command` is on this session's `PATH`. */
-export const findOnPath = (command: string): string | undefined =>
-  (process.env["PATH"] ?? "")
+/** Where `command` is on `path`, by default this session's `PATH`. */
+export const findOnPath = (
+  command: string,
+  path: string = process.env["PATH"] ?? "",
+): string | undefined =>
+  path
     .split(delimiter)
     .map((dir) => join(dir, command))
     .find((candidate) => existsSync(candidate));
@@ -195,7 +198,9 @@ export const scopeUnit = (): string => `lar-bench-${randomBytes(6).toString("hex
  * `systemd-run`'s arguments for running `command` in a user scope of its own named `unit`, which
  * holds every process in it to `limits`: the memory they use together, with no swap, and how many
  * processes and threads run at once. A jail it starts is the scope's only process tree, so an
- * agent that runs away takes only its own cell down, not this machine's session.
+ * agent that runs away takes only its own cell down, not this machine's session. It passes `args`
+ * on as written: `systemd-run` would otherwise fill in each `${NAME}` in them from the scope's
+ * environment, putting a variable's value into the agent's command text.
  */
 export const inScope = (
   unit: string,
@@ -206,6 +211,7 @@ export const inScope = (
   "--user",
   "--scope",
   "--quiet",
+  "--expand-environment=no",
   `--unit=${unit}`,
   "-p",
   `MemoryMax=${String(limits.memoryBytes)}`,

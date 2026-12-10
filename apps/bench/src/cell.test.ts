@@ -11,9 +11,12 @@ import {
   leftRunFolders,
   makeCell,
   readUntrusted,
+  recordSignIns,
   removeCell,
   removeLeftRuns,
   runFolderName,
+  runSecrets,
+  signInCopyAt,
 } from "./cell.ts";
 
 let dir = "";
@@ -148,16 +151,25 @@ describe("removeCell", () => {
   });
 });
 
-/** A run folder under `scratch` named `name`, with a cell holding a credential copy in a locked home. */
+/** Where the tests' agents keep a sign-in, under a home: a path no agent file of the repo names. */
+const SIGN_IN = join(".config", "agent", "token.json");
+
+/**
+ * A run folder under `scratch` named `name`, which records its agents' sign-in paths, with a cell
+ * holding a sign-in copy in a locked config folder beside a locked home.
+ */
 const leftRun = async (scratch: string, name: string): Promise<string> => {
   const folder = join(scratch, name);
 
-  await mkdir(join(folder, "cells"), { recursive: true });
+  await mkdir(folder, { recursive: true });
+  await recordSignIns(folder, [SIGN_IN, join(".codex", "auth.json")]);
+  await mkdir(join(folder, "cells"));
 
   const cell = await makeCell(join(folder, "cells", "001"));
 
-  await mkdir(join(cell.home, ".claude"));
-  await writeFile(join(cell.home, ".claude", ".credentials.json"), "{}");
+  await mkdir(join(cell.config, "agent"));
+  await writeFile(join(cell.root, signInCopyAt(SIGN_IN)), "{}");
+  await chmod(cell.config, 0o000);
   await chmod(cell.home, 0o000);
 
   return folder;
@@ -173,6 +185,18 @@ const killedChild = async (): Promise<number> => {
 
   return child.pid ?? 0;
 };
+
+describe("runSecrets", () => {
+  it("names each cell's sign-in copies where the jail shows them: config for .config, home for the rest", async () => {
+    const folder = await leftRun(join(dir, "scratch"), "run");
+
+    expect(runSecrets(folder)).toEqual([
+      join("cells", "001", "config", "agent", "token.json"),
+      join("cells", "001", "home", ".codex", "auth.json"),
+    ]);
+    removeCell(folder);
+  });
+});
 
 describe("removeLeftRuns", () => {
   it("removes the folders of runs whose harness is gone, and keeps a live run's", async () => {
@@ -213,18 +237,25 @@ describe("removeLeftRuns", () => {
     removeCell(late);
   });
 
-  it("removes a left run's credential copies even when the rest stays, and says what stayed", async () => {
+  it("removes the sign-in copies a left run's record names, even when the rest stays, and says what stayed", async () => {
     const scratch = join(dir, "scratch");
     const pid = await killedChild();
     const killed = await leftRun(scratch, `${String(pid)}-1-0a1b2c`);
+    const judged = await makeCell(join(killed, "cells", "001-judge"));
+
+    await mkdir(join(judged.config, "agent"));
+    await writeFile(join(judged.root, signInCopyAt(SIGN_IN)), "{}");
 
     const cleared = await withFailingRm(() => removeLeftRuns(leftRunFolders(scratch)));
 
     expect(cleared.removed).toEqual([]);
     expect(cleared.left).toEqual([`${killed} is left on disk: rm: cannot remove`]);
-    expect(existsSync(join(killed, "cells", "001", "home", ".claude", ".credentials.json"))).toBe(
-      false,
-    );
+    expect(existsSync(join(killed, "cells", "001", signInCopyAt(SIGN_IN)))).toBe(false);
+    expect(existsSync(join(judged.root, signInCopyAt(SIGN_IN)))).toBe(false);
+  });
+
+  it("refuses to record a sign-in path that climbs out of the cell's home", async () => {
+    await expect(recordSignIns(dir, ["../escape.json"])).rejects.toThrow(/escape/u);
   });
 });
 

@@ -8,7 +8,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
-import { removeCell } from "./cell.ts";
+import { removeCell, runSecrets } from "./cell.ts";
 import { inOrder } from "./in-order.ts";
 import type { Access, Person } from "./model.ts";
 import { messageOf } from "./settle.ts";
@@ -158,14 +158,13 @@ export interface RunFolderRemoved {
 }
 
 /**
- * Removes a run's folder, the sign-in copies at `secrets` (relative to it) first, and never
+ * Removes a run's folder, the sign-in copies its record names first (`runSecrets`), and never
  * throws, so an exiting process can call it. While the folder records keys still live, it keeps
  * those records and removes everything else, so the next run's start revokes the keys.
  */
-export const removeRunFolder = (
-  runDir: string,
-  secrets: ReadonlyArray<string>,
-): RunFolderRemoved => {
+export const removeRunFolder = (runDir: string): RunFolderRemoved => {
+  const secrets = runSecrets(runDir);
+
   const records = (() => {
     try {
       return recordedKeys(runDir);

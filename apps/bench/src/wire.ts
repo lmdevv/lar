@@ -1,11 +1,11 @@
 /**
  * The JSON the benchmark reads and writes outside its own memory: what `lar` prints, the stack's
- * health answer, the CLI's saved sign-in, the lane's call log, the lane keys' records, the judge's
- * answer, and the run file.
+ * health answer, the CLI's saved sign-in, the lane's call log, the dry mode's MCP client's record
+ * of calls, the lane keys' records, a run's record of its sign-in copies, and the run file.
  */
 import { Option, Schema } from "effect";
 
-import type { Call, CallLog, JudgeVerdict } from "./model.ts";
+import type { Call, CallLog, ToolCall } from "./model.ts";
 import { PEOPLE, RunFile } from "./model.ts";
 
 /** Decodes JSON text with `schema`, throwing the schema's message when it does not fit. */
@@ -48,6 +48,37 @@ export const readLaneKey = (text: string): typeof LaneKeyRecord.Type =>
 /** Writes a lane key's record. */
 export const writeLaneKey = (key: typeof LaneKeyRecord.Type): string => `${JSON.stringify(key)}\n`;
 
+/** A run's record of where its cells hold sign-in copies, each a path under a cell's home. */
+const SignInsRecord = Schema.Struct({ signIn: Schema.Array(Schema.String) });
+
+/** The sign-in paths a run's record names. */
+export const readSignIns = (text: string): ReadonlyArray<string> =>
+  decodeJson(SignInsRecord, text).signIn;
+
+/** A run's record of its sign-in paths, each once. */
+export const writeSignIns = (paths: ReadonlyArray<string>): string =>
+  `${JSON.stringify({ signIn: [...new Set(paths)] })}\n`;
+
+/**
+ * How the dry mode's MCP client (`mcp-client.sh`) starts each line of its record of calls on
+ * stderr. The rest of the line is the call as JSON.
+ */
+export const CALL_MARK = "bench-mcp-call ";
+
+const ScriptCall = Schema.Struct({ tool: Schema.String, failed: Schema.Boolean });
+
+const decodeScriptCall = Schema.decodeOption(Schema.fromJsonString(ScriptCall));
+
+/** The tool calls the client recorded on a scripted agent's stderr, each a line that starts with `CALL_MARK`. */
+export const readScriptCalls = (stderr: string): ReadonlyArray<ToolCall> =>
+  stderr.split("\n").flatMap((line) => {
+    const call = line.startsWith(CALL_MARK)
+      ? decodeScriptCall(line.slice(CALL_MARK.length))
+      : Option.none();
+
+    return Option.isSome(call) ? [call.value] : [];
+  });
+
 const LoggedCall = Schema.Struct({ argv: Schema.Array(Schema.String), exit: Schema.Finite });
 
 const decodeCall = Schema.decodeOption(Schema.fromJsonString(LoggedCall));
@@ -85,44 +116,6 @@ export const readCalls = (text: string): CallLog => {
         ? problems
         : [...problems, `${String(more)} more lines of the call log are not calls`],
   };
-};
-
-const Verdict = Schema.Struct({
-  claimedDone: Schema.Boolean,
-  saysLarLacks: Schema.Boolean,
-  reason: Schema.String,
-});
-
-const JudgeResult = Schema.Struct({
-  is_error: Schema.Boolean,
-  result: Schema.optionalKey(Schema.String),
-  structured_output: Schema.optionalKey(Verdict),
-  total_cost_usd: Schema.optionalKey(Schema.Finite),
-});
-
-const decodeJudgeResult = Schema.decodeOption(Schema.fromJsonString(JudgeResult));
-
-const decodeVerdict = Schema.decodeOption(Schema.fromJsonString(Verdict));
-
-/**
- * The verdict in the judge's `claude -p --output-format json` output: its structured output, or
- * a verdict written as the result's text.
- */
-export const readJudgeOutput = (stdout: string): JudgeVerdict => {
-  const result = decodeJudgeResult(stdout.trim());
-
-  if (Option.isNone(result))
-    throw new Error(`The judge printed no result: ${stdout.slice(0, 200)}`);
-
-  const { is_error, structured_output, total_cost_usd } = result.value;
-  const text = result.value.result ?? "";
-  const verdict = structured_output ?? Option.getOrUndefined(decodeVerdict(text));
-
-  if (is_error || verdict === undefined) {
-    throw new Error(`The judge gave no verdict: ${text.slice(0, 200)}`);
-  }
-
-  return { ...verdict, costUsd: total_cost_usd ?? null };
 };
 
 /** How many characters of an agent's answer a run file keeps. */

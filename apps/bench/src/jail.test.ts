@@ -1,5 +1,5 @@
 import { existsSync, realpathSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, stat, statfs, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, stat, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { createServer as createSocketServer } from "node:net";
 import { homedir, hostname, networkInterfaces, userInfo } from "node:os";
@@ -8,19 +8,21 @@ import { delimiter, dirname, join } from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { makeCell, removeCell } from "./cell.ts";
-import { HARNESSES, LIMITS } from "./harnesses.ts";
+import { GATE_STACK_PORT, jailSkipReason } from "./jail-gate.ts";
 import { findOnPath, jail, JAILED, jailEnv, jailProblem, jailShell, toolPath } from "./jail.ts";
 import { LANES } from "./lanes.ts";
 import { listenOnFreePort } from "./listen.ts";
-import type { Access, CellDirs, Limits, Server, Task } from "./model.ts";
+import type { CellDirs, Server } from "./model.ts";
 import { openNetwork, proxyEnv, STACK_SOCKET } from "./network.ts";
 import type { Network } from "./network.ts";
+import { LIMITS } from "./runner.ts";
 import { runProcess } from "./stack.ts";
 
 /** A network for tests that only read `jail`'s arguments: nothing listens on it. */
 const NO_NETWORK: Network = {
   dir: "/nonexistent/net",
-  stackPort: 40_773,
+  reach: "all",
+  stackPort: GATE_STACK_PORT,
   proxyPort: 3128,
   close: () => Promise.resolve(),
 };
@@ -230,24 +232,7 @@ describe("jail", () => {
   });
 });
 
-/**
- * Why this machine cannot run the jail the harness builds, or null when it can: the harness's own
- * check (`jailProblem`), which starts that jail and reads what it prints.
- */
-const probeJail = async (): Promise<string | null> => {
-  const root = await mkdtemp("/tmp/bench-gate-");
-  // The relay listens on the stack's port inside the jail, so a port an unprivileged user may take.
-  const network = await openNetwork(join(root, "net"), NO_NETWORK.stackPort);
-
-  try {
-    return await jailProblem(join(root, "cell"), network, LIMITS);
-  } finally {
-    await network.close();
-    removeCell(root);
-  }
-};
-
-const skipReason = await probeJail();
+const skipReason = await jailSkipReason(LIMITS);
 
 /** A `systemd-run` that makes no scope: it runs what follows its "--" as it is. */
 const NO_SCOPE = `while [ "$1" != "--" ]; do shift; done; shift; exec "$@"`;
@@ -690,128 +675,6 @@ describe.skipIf(skipReason !== null)(
       expect(removeCell(c.root)).toBe(null);
       expect(existsSync(c.root)).toBe(false);
       expect((await stat(outside)).mode & 0o777).toBe(0o500);
-    }, 60_000);
-
-    /** Runs `script` as the dry mode's agent in the cell's jail, under `limits`. */
-    const runScript = async (script: string, limits: Limits) => {
-      if (network === undefined) throw new Error("No network");
-
-      const task: Task = {
-        id: "limits",
-        area: "logs",
-        as: "sam",
-        prompt: "",
-        expects: "done",
-        grade: () => Promise.resolve({ pass: true, why: "" }),
-        allows: () => false,
-        scripts: {
-          cli: { right: { run: script, passes: true }, wrong: { run: "true", passes: false } },
-          mcp: { right: { run: script, passes: true } },
-        },
-      };
-
-      const access: Access = {
-        env: {},
-        path: [],
-        skills: [],
-        mcpServers: {},
-        laneKeys: [],
-        calls: () => Promise.resolve({ calls: [], problems: [] }),
-        release: () => Promise.resolve(),
-      };
-
-      const output = { transcript: join(dir, "out.jsonl"), stderr: join(dir, "err.txt") };
-
-      const run = await HARNESSES.script.run({
-        agent: { id: "script", harness: "script", model: "right", effort: "" },
-        task,
-        lane: "cli",
-        cell: theCell(),
-        network,
-        access,
-        credential: null,
-        programs: join(dir, "programs"),
-        output,
-        timeoutMs: 30_000,
-        limits,
-      });
-
-      return { run, printed: (await stat(output.transcript)).size };
-    };
-
-    it("stops an agent that prints past its limit, and keeps only that much", async () => {
-      const { run, printed } = await runScript(`head -c 3000000 /dev/zero | tr '\\0' x; sleep 20`, {
-        ...LIMITS,
-        outputBytes: 1024 ** 2,
-      });
-
-      expect(run.limit).toBe("printed more than 1 MiB to stdout");
-      expect(printed).toBe(1024 ** 2);
-      expect(run.wallMs).toBeLessThan(15_000);
-    }, 60_000);
-
-    it("stops an agent that writes past its folders' limit", async () => {
-      const { run } = await runScript(
-        "head -c 3M /dev/zero > /work/a; head -c 3M /dev/zero > /work/b; sleep 20",
-        { ...LIMITS, folderBytes: 4 * 1024 ** 2 },
-      );
-
-      expect(run.limit).toBe("wrote more than 4 MiB to its folders");
-      expect(run.wallMs).toBeLessThan(15_000);
-    }, 60_000);
-
-    it("stops an agent that makes more files than its folders' limit", async () => {
-      const { run } = await runScript(
-        "mkdir /work/many && cd /work/many && for i in $(seq 3000); do : > $i; done; sleep 20",
-        { ...LIMITS, folderEntries: 2000 },
-      );
-
-      expect(run.limit).toBe("made more than 2000 files and folders");
-      expect(run.wallMs).toBeLessThan(15_000);
-    }, 60_000);
-
-    it("stops an agent that hides a folder from the size check", async () => {
-      const { run } = await runScript(
-        "mkdir /work/hidden && chmod 000 /work/hidden; sleep 20",
-        LIMITS,
-      );
-
-      expect(run.limit).toBe("locked a folder against the harness's size check");
-      expect(run.wallMs).toBeLessThan(15_000);
-    }, 60_000);
-
-    it("stops an agent that fills the disk with a file it deleted but holds open", async () => {
-      // `du` sees no deleted file; the free space on the cell's disk does.
-      const { bavail, bsize } = await statfs(theCell().work);
-
-      const { run } = await runScript(
-        "exec 3> /work/held; head -c 200M /dev/zero >&3; rm /work/held; sleep 20",
-        { ...LIMITS, freeBytes: (Math.floor((bavail * bsize) / 1024 ** 2) - 50) * 1024 ** 2 },
-      );
-
-      expect(run.limit).toMatch(/^left less than \d+ MiB free on its disk$/u);
-      expect(run.wallMs).toBeLessThan(15_000);
-    }, 60_000);
-
-    it("stops an agent that uses more memory than its limit", async () => {
-      // A bounded 256 MiB, so a jail without the limit holds it and goes on, never this machine's all.
-      const { run } = await runScript(
-        `node -e 'const a = []; for (let i = 0; i < 16; i += 1) a.push(Buffer.alloc(16 * 1024 * 1024, 1)); setTimeout(() => {}, 20000)'`,
-        { ...LIMITS, memoryBytes: 64 * 1024 ** 2 },
-      );
-
-      expect(run.limit).toBe("used more than 64 MiB of memory");
-      expect(run.wallMs).toBeLessThan(15_000);
-    }, 60_000);
-
-    it("stops an agent that starts more processes than its limit", async () => {
-      const { run } = await runScript("for i in $(seq 100); do sleep 30 & done; sleep 20", {
-        ...LIMITS,
-        tasks: 32,
-      });
-
-      expect(run.limit).toBe("started more than 32 processes and threads at once");
-      expect(run.wallMs).toBeLessThan(15_000);
     }, 60_000);
 
     it.skipIf(process.env["BENCH_PROBE_INTERNET"] !== "1")(

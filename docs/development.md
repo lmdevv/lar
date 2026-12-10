@@ -98,12 +98,13 @@ fetch saves nothing unless the host lets the page stay fresh for a while.
 ## Agent benchmark
 
 `apps/bench` grades AI agents on Lar tasks, such as playing a song or reading a client error from
-the log, against a verify-media stack, with each agent in a jail on a network of its own. It
+the log, against a verify-media stack, with each agent in a jail on a network of its own. An agent
+is any command in an agent file, such as Claude Code or Codex on the harness's own sign-in. It
 gives two scores: requests Lar can do, graded on the server's state after each run, and requests
-Lar cannot do, graded on an unchanged server and a judge model's reading of the answer. A person
-runs it by hand with bench credentials, since it spends money and changes the stack; CI runs only
-its unit tests, and the real-jail tests only where the jail starts, which GitHub's runners skip.
-See `apps/bench/README.md`.
+Lar cannot do, graded on an unchanged server and a judge agent's reading of the answer, or a
+phrase pattern's without one. A person runs it by hand, since its cells count against the agents'
+plans and change the stack; CI runs only its unit tests, and the real-jail tests only where the
+jail starts, which GitHub's runners skip. See `apps/bench/README.md`.
 
 ## CI
 

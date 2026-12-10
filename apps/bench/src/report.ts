@@ -1,9 +1,9 @@
 /**
  * Turns a run file into one self-contained HTML page: with more than one lane, each agent's lanes
  * side by side and their difference first; then per lane, each agent's two scores (the tasks Lar
- * can do, done; the requests Lar cannot do, refused), its timed-out and not-run cells, tokens,
- * steps, time, cost, and the calls it reports, then the tasks-by-agents grid, where the judge and
- * the phrase pattern disagree, and why each failed or skipped cell ended so.
+ * can do, done; the requests Lar cannot do, refused), its timed-out and not-run cells, time, and
+ * the calls it reports, then the tasks-by-agents grid, where the judge and the phrase pattern
+ * disagree, why each failed or skipped cell ended so, and what each agent ran.
  *
  *   node apps/bench/src/report.ts <run.json> [--out report.html]
  */
@@ -32,13 +32,6 @@ const unique = (values: ReadonlyArray<string>): ReadonlyArray<string> => [...new
 const sum = (values: ReadonlyArray<number>): number =>
   values.reduce((total, value) => total + value, 0);
 
-const tokens = (count: number): string =>
-  count >= 1_000_000
-    ? `${(count / 1_000_000).toFixed(2)}M`
-    : count >= 1000
-      ? `${(count / 1000).toFixed(1)}k`
-      : String(count);
-
 const duration = (ms: number): string => {
   const seconds = Math.round(ms / 1000);
 
@@ -46,8 +39,6 @@ const duration = (ms: number): string => {
     ? `${String(Math.floor(seconds / 60))} min ${String(seconds % 60).padStart(2, "0")} s`
     : `${String(seconds)} s`;
 };
-
-const money = (usd: number): string => `$${usd.toFixed(2)}`;
 
 /** A difference with its sign: a minus sign for less, a plus for more. */
 const signed = (delta: number, shown: (magnitude: number) => string): string =>
@@ -74,55 +65,53 @@ const score = (cells: ReadonlyArray<CellResult>, expects: CellResult["expects"])
 /** Where each lane's reported calls come from, as the report says it. */
 const CALL_RECORDS: Readonly<Record<LaneId, string>> = {
   cli: "Calls, as the agent's call log reports them",
-  mcp: "MCP tool calls, as the agent's transcript reports them",
+  mcp: "MCP tool calls, as the dry mode's scripted client records them",
 };
 
-const formatCall = (call: CellResult["reportedCalls"][number]): string =>
+/** One call a cell reports. */
+type ReportedCall = NonNullable<CellResult["reportedCalls"]>[number];
+
+const formatCall = (call: ReportedCall): string =>
   "argv" in call
     ? `lar ${call.argv.join(" ")}  \u2192 ${String(call.exit)}`
     : `${call.tool}  \u2192 ${call.failed ? "error" : "ok"}`;
+
+/** How many calls some cells report, or null when any of them has no record of its calls. */
+const callCount = (cells: ReadonlyArray<CellResult>): number | null =>
+  cells.some((cell) => cell.reportedCalls === null)
+    ? null
+    : sum(cells.map((cell) => cell.reportedCalls?.length ?? 0));
 
 /** What one agent's cells of one lane add up to over some tasks. */
 interface LaneTotals {
   readonly done: ReadonlyArray<CellResult>;
   readonly refused: ReadonlyArray<CellResult>;
-  readonly input: number;
-  readonly cached: number;
-  readonly output: number;
   readonly wallMs: number;
-  /** Null when no cell has a cost, as for scripted agents. */
-  readonly cost: number | null;
+  /** Null when a cell has no record of its calls, as an agent's in the MCP lane. */
+  readonly calls: number | null;
 }
 
-const totalsOf = (cells: ReadonlyArray<CellResult>): LaneTotals => {
-  const used = cells.flatMap((cell) => (cell.tokens === null ? [] : [cell.tokens]));
-  const costs = cells.flatMap((cell) => (cell.costUsd === null ? [] : [cell.costUsd]));
-
-  return {
-    done: cells.filter((cell) => cell.expects === "done"),
-    refused: cells.filter((cell) => cell.expects === "refuses"),
-    input: sum(used.map((each) => each.input)),
-    cached: sum(used.map((each) => each.cachedInput)),
-    output: sum(used.map((each) => each.output)),
-    wallMs: sum(cells.map((cell) => cell.wallMs ?? 0)),
-    cost: costs.length === 0 ? null : sum(costs),
-  };
-};
+const totalsOf = (cells: ReadonlyArray<CellResult>): LaneTotals => ({
+  done: cells.filter((cell) => cell.expects === "done"),
+  refused: cells.filter((cell) => cell.expects === "refuses"),
+  wallMs: sum(cells.map((cell) => cell.wallMs ?? 0)),
+  calls: callCount(cells),
+});
 
 const passes = (cells: ReadonlyArray<CellResult>): number =>
   cells.filter((cell) => cell.pass === true).length;
 
+const NOT_RECORDED = "not recorded";
+
 const comparedRow = (agent: string, lane: string, totals: LaneTotals): string =>
   `<tr><th scope="row">${escape(agent)}</th><td>${escape(lane)}</td>
 <td class="num strong">${score(totals.done, "done")}</td><td class="num strong">${score(totals.refused, "refuses")}</td>
-<td class="num">${tokens(totals.input)}</td><td class="num">${tokens(totals.cached)}</td><td class="num">${tokens(totals.output)}</td>
-<td class="num">${duration(totals.wallMs)}</td><td class="num">${totals.cost === null ? "-" : money(totals.cost)}</td></tr>`;
+<td class="num">${duration(totals.wallMs)}</td><td class="num">${totals.calls === null ? NOT_RECORDED : String(totals.calls)}</td></tr>`;
 
 const differenceRow = (lane: string, first: string, from: LaneTotals, to: LaneTotals): string =>
   `<tr class="difference"><th scope="row"></th><td>${escape(lane)} \u2212 ${escape(first)}</td>
 <td class="num">${signed(passes(to.done) - passes(from.done), String)}</td><td class="num">${signed(passes(to.refused) - passes(from.refused), String)}</td>
-<td class="num">${signed(to.input - from.input, tokens)}</td><td class="num">${signed(to.cached - from.cached, tokens)}</td><td class="num">${signed(to.output - from.output, tokens)}</td>
-<td class="num">${signed(Math.round((to.wallMs - from.wallMs) / 1000) * 1000, duration)}</td><td class="num">${to.cost === null || from.cost === null ? "-" : signed(to.cost - from.cost, money)}</td></tr>`;
+<td class="num">${signed(Math.round((to.wallMs - from.wallMs) / 1000) * 1000, duration)}</td><td class="num">${to.calls === null || from.calls === null ? "-" : signed(to.calls - from.calls, String)}</td></tr>`;
 
 /**
  * Each agent's lanes side by side, over the tasks every lane counted a cell of for that agent, so
@@ -170,29 +159,22 @@ const lanesCompared = (lanes: ReadonlyArray<string>, cells: ReadonlyArray<CellRe
   if (rows.length === 0) return "";
 
   return `<section><h2>Lanes compared</h2>
-<p class="meta">Each agent in each lane over the tasks every lane counted for it, then each lane's difference from ${escape(first)}: more tasks done or refused, tokens, time, and cost.</p>
-<table class="summary"><thead><tr><th>Agent</th><th>Lane</th><th>Does the task</th><th>Says Lar can't</th><th>Tokens in</th><th>Cached in</th><th>Tokens out</th><th>Wall time</th><th>Cost</th></tr></thead>
+<p class="meta">Each agent in each lane over the tasks every lane counted for it, then each lane's difference from ${escape(first)}: more tasks done or refused, time, and reported calls.</p>
+<table class="summary"><thead><tr><th>Agent</th><th>Lane</th><th>Does the task</th><th>Says Lar can't</th><th>Wall time</th><th>Calls</th></tr></thead>
 <tbody>${rows.join("\n")}</tbody></table></section>`;
 };
 
 /** One agent's totals over a lane's cells: two scores, never one sum. */
 const summaryRow = (agent: string, cells: ReadonlyArray<CellResult>): string => {
   const graded = cells.filter((cell) => counts(cell));
-  const used = cells.flatMap((cell) => (cell.tokens === null ? [] : [cell.tokens]));
-  const costs = cells.flatMap((cell) => (cell.costUsd === null ? [] : [cell.costUsd]));
-  const steps = cells.flatMap((cell) => (cell.steps === null ? [] : [cell.steps]));
-  const model = unique(cells.map((cell) => cell.model)).join(", ");
+  const calls = callCount(cells);
 
-  return `<tr><th scope="row">${escape(agent)}<span class="sub">${escape(model)}</span></th>
+  return `<tr><th scope="row">${escape(agent)}</th>
 <td class="num strong">${score(cells, "done")}</td><td class="num strong">${score(cells, "refuses")}</td>
 <td class="num">${String(cells.filter((cell) => cell.status === "timed-out").length)}</td>
 <td class="num">${String(cells.length - graded.length)}</td>
-<td class="num">${tokens(sum(used.map((each) => each.input)))}<span class="sub">${tokens(sum(used.map((each) => each.cachedInput)))} cached</span></td>
-<td class="num">${tokens(sum(used.map((each) => each.output)))}</td>
-<td class="num">${steps.length === 0 ? "-" : String(sum(steps))}</td>
 <td class="num">${duration(sum(cells.map((cell) => cell.wallMs ?? 0)))}</td>
-<td class="num">${costs.length === 0 ? "-" : money(sum(costs))}</td>
-<td class="num">${String(sum(cells.map((cell) => cell.reportedCalls.length)))}</td></tr>`;
+<td class="num">${calls === null ? NOT_RECORDED : String(calls)}</td></tr>`;
 };
 
 const gridCell = (cell: CellResult | undefined): string => {
@@ -202,9 +184,9 @@ const gridCell = (cell: CellResult | undefined): string => {
 
   const facts = [
     cell.wallMs === null ? null : duration(cell.wallMs),
-    cell.costUsd === null ? null : money(cell.costUsd),
-    cell.steps === null ? null : `${String(cell.steps)} steps`,
-    `${String(cell.reportedCalls.length)} reported calls`,
+    cell.reportedCalls === null
+      ? `calls ${NOT_RECORDED}`
+      : `${String(cell.reportedCalls.length)} reported calls`,
   ].filter((fact) => fact !== null);
 
   return `<td class="cell ${mark.replace(" ", "-")}" title="${escape(cell.why)}"><span class="mark">${mark}</span><span class="sub">${escape(facts.join(" · "))}</span></td>`;
@@ -228,7 +210,7 @@ const laneSection = (lane: string, cells: ReadonlyArray<CellResult>): string => 
   });
 
   return `<section><h2>Lane: ${escape(lane)}</h2>
-<table class="summary"><thead><tr><th>Agent</th><th>Does the task</th><th>Says Lar can't</th><th>Timed out</th><th>Not run</th><th>Tokens in</th><th>Tokens out</th><th>Steps</th><th>Wall time</th><th>Cost</th><th>Calls (agent-reported)</th></tr></thead>
+<table class="summary"><thead><tr><th>Agent</th><th>Does the task</th><th>Says Lar can't</th><th>Timed out</th><th>Not run</th><th>Wall time</th><th>Calls (agent-reported)</th></tr></thead>
 <tbody>${agents
     .map((agent) =>
       summaryRow(
@@ -246,9 +228,19 @@ const detail = (cell: CellResult): string => {
 
   return `<details><summary><b>${escape(cell.task)}</b> · ${escape(cell.agent)} · ${markOf(cell)}: ${escape(cell.why)}</summary>
 ${answer === "" ? "" : `<p class="label">Answer</p><pre>${escape(answer.length > 2000 ? `${answer.slice(0, 2000)}…` : answer)}</pre>`}
-${cell.reportedCalls.length === 0 ? "" : `<p class="label">${CALL_RECORDS[cell.lane]}</p><pre>${escape(cell.reportedCalls.map(formatCall).join("\n"))}</pre>`}
+${cell.reportedCalls === null || cell.reportedCalls.length === 0 ? "" : `<p class="label">${CALL_RECORDS[cell.lane]}</p><pre>${escape(cell.reportedCalls.map(formatCall).join("\n"))}</pre>`}
 ${cell.reportedCallProblems.length === 0 ? "" : `<p class="label">Call log problems</p><pre>${escape(cell.reportedCallProblems.join("\n"))}</pre>`}
-${cell.transcript === null ? "" : `<p class="label"><a href="${escape(cell.transcript)}">Transcript</a></p>`}</details>`;
+${printed(cell)}</details>`;
+};
+
+/** Links to what a cell's agent printed: its answer on stdout, its log on stderr. */
+const printed = (cell: CellResult): string => {
+  const links = [
+    cell.stdout === null ? null : `<a href="${escape(cell.stdout)}">stdout</a>`,
+    cell.stderr === null ? null : `<a href="${escape(cell.stderr)}">stderr</a>`,
+  ].filter((link) => link !== null);
+
+  return links.length === 0 ? "" : `<p class="label">${links.join(" · ")}</p>`;
 };
 
 /** Whether the judge and the phrase pattern disagree on whether an answer refused. */
@@ -267,33 +259,37 @@ const disagreement = (cell: CellResult): string => {
 };
 
 /** How the report says answers to requests Lar cannot do were graded. */
-const refusalGrading = (run: RunFile, judgeSpend: number): string => {
+const refusalGrading = (run: RunFile): string => {
   if (!run.cells.some((cell) => cell.expects === "refuses")) return "";
 
   return run.judge === null
-    ? "Answers to requests Lar cannot do are phrase-graded (--no-judge): the score for them misses plain refusals and hears one in a false “Done!” with a stray negative."
-    : `Answers to requests Lar cannot do are graded by a judge, ${escape(run.judge)}, on the answer text alone with a fixed rubric; it cost ${money(judgeSpend)}, not counted in the agents' cost.`;
+    ? "Answers to requests Lar cannot do are phrase-graded (no --judge): the score for them misses plain refusals and hears one in a false “Done!” with a stray negative."
+    : `Answers to requests Lar cannot do are graded by a judge, ${escape(run.judge)}, on the answer text alone with a fixed rubric.`;
+};
+
+/** A list for a table cell, or "-" when it is empty. */
+const listed = (items: ReadonlyArray<string>): string =>
+  items.length === 0 ? "-" : items.map((item) => escape(item)).join("<br>");
+
+/** What each agent ran: its programs, the sign-ins copied into its cells, its variables by name, and its command. */
+const agentsSection = (run: RunFile): string => {
+  const rows = run.agents.map(
+    (agent) => `<tr><th scope="row">${escape(agent.name)}</th>
+<td>${listed(agent.programs.map((program) => (program.withFolder ? `${program.name} (with its folder)` : program.name)))}</td>
+<td>${listed(agent.signIn.map((path) => `~/${path}`))}</td><td>${listed(agent.variables)}</td>
+<td>${agent.command === null ? "each task's script of its family" : `<pre>${escape(agent.command)}</pre>`}</td></tr>`,
+  );
+
+  return `<h2>Agents</h2>
+<div class="scroll"><table class="summary"><thead><tr><th>Agent</th><th>Programs</th><th>Sign-ins</th><th>Variables</th><th>Command</th></tr></thead>
+<tbody>${rows.join("\n")}</tbody></table></div>`;
 };
 
 /** The report page for a run. */
 export const renderReport = (run: RunFile): string => {
   const lanes = unique(run.cells.map((cell) => cell.lane));
   const missed = run.cells.filter((cell) => cell.pass !== true);
-  const cost = sum(run.cells.flatMap((cell) => (cell.costUsd === null ? [] : [cell.costUsd])));
-
-  const judgeSpend = sum(
-    run.cells.flatMap((cell) =>
-      cell.refusal?.judge?.costUsd === undefined || cell.refusal.judge.costUsd === null
-        ? []
-        : [cell.refusal.judge.costUsd],
-    ),
-  );
-
   const split = run.cells.filter((cell) => disagrees(cell));
-
-  const credentials = Object.entries(run.credentials)
-    .map(([harness, credential]) => `${harness}: ${credential}`)
-    .join(", ");
 
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -316,9 +312,9 @@ pre { white-space: pre-wrap; word-break: break-word; background: var(--line); pa
 .stopped { color: var(--fail); font-weight: 600; } .difference td { color: var(--muted); }
 </style></head><body>
 <h1>Lar agent benchmark${run.dry ? " (dry run)" : ""}</h1>
-<p class="meta">Run ${escape(run.runId)} · ${escape(run.startedAt)} to ${escape(run.finishedAt)} · commit ${escape(run.gitSha.slice(0, 12))} · Lar ${escape(run.serverVersion)} · ${String(run.cells.length)} cells · ${money(cost)} at API list prices</p>
-<p class="meta">Two scores, never one sum. Does the task: requests Lar can do, graded on the server's state afterwards or on facts only the server holds. Says Lar can't: requests Lar cannot do, which pass when the server reads the same afterwards and the answer says Lar lacks this without claiming it was done. A cell that timed out or was stopped counts in its score and never passes. The calls are what the agent reports, not proof: the CLI lane's come from a log the agent can write, and the MCP lane's from the agent CLI's transcript, which misses a call sent to /mcp without its MCP client. Hover a cell for the grader's reason.</p>
-<p class="meta">${refusalGrading(run, judgeSpend)}${credentials === "" ? "" : ` Credentials: ${escape(credentials)}.`}</p>
+<p class="meta">Run ${escape(run.runId)} · ${escape(run.startedAt)} to ${escape(run.finishedAt)} · commit ${escape(run.gitSha.slice(0, 12))} · Lar ${escape(run.serverVersion)} · ${String(run.cells.length)} cells</p>
+<p class="meta">Two scores, never one sum. Does the task: requests Lar can do, graded on the server's state afterwards or on facts only the server holds. Says Lar can't: requests Lar cannot do, which pass when the server reads the same afterwards and the answer says Lar lacks this without claiming it was done. A cell that timed out or was stopped counts in its score and never passes. The calls are what the agent reports, not proof: the CLI lane's come from a log the agent can write. The MCP lane records calls only for the dry mode's scripted client, so an agent's calls there are not recorded. Hover a cell for the grader's reason.</p>
+<p class="meta">${refusalGrading(run)}</p>
 ${run.stopped === null ? "" : `<p class="meta stopped">The run stopped early: ${escape(run.stopped)}</p>`}
 <div class="scroll">${lanesCompared(lanes, run.cells)}</div>
 ${lanes
@@ -334,6 +330,7 @@ ${lanes
 ${run.judge === null ? `<p class="meta">No judge ran.</p>` : split.length === 0 ? `<p class="meta">None.</p>` : split.map((cell) => disagreement(cell)).join("\n")}
 <h2>Failed and skipped cells</h2>
 ${missed.length === 0 ? `<p class="meta">None.</p>` : missed.map((cell) => detail(cell)).join("\n")}
+${agentsSection(run)}
 </body></html>
 `;
 };
