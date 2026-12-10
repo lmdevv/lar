@@ -11,9 +11,9 @@ for the dev stack, stack suites, and CI.
 - **Copyleft code is read-only.** Jellyfin, Silo, Kyoo, Wholphin, Streamyfin, Navidrome, Immich,
   Nextcloud, and Audiobookshelf may be read for ideas; never copy, port, or translate their code.
 - **TypeScript:** load the `coding-standards` skill first. This file wins where they conflict.
-- **Effect 4:** read `LLMS.md` in `.repos/effect-smol` before writing Effect code. If missing:
-  `git clone --depth 1 --branch effect@4.0.3 https://github.com/Effect-TS/effect .repos/effect-smol`
-  (match the version pinned in `pnpm-workspace.yaml`). Never import from or edit it.
+- **Effect 4:** read `LLMS.md` in `.repos/effect-smol` before writing Effect code. If missing,
+  clone the version `pnpm-workspace.yaml` pins:
+  `git clone --depth 1 --branch effect@<version> https://github.com/Effect-TS/effect .repos/effect-smol`.
 - **Never weaken a lint rule or add a suppression to pass checks.** Fix the code or report it.
   Casts other than `as const` need a `// SAFETY:` comment.
 - **No module mocks.** Test through real seams.

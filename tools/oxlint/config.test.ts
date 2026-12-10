@@ -8,53 +8,82 @@ import { beforeAll, describe, expect, it } from "vitest";
 
 const repo = fileURLToPath(new URL("../..", import.meta.url));
 
-/** A file at `path` (from the repository root) holding `code`, and whether the config reports `rule` on it. */
-interface Case {
+/** What the config reports on a file: a rule and a piece of its message. */
+interface Report {
   readonly rule: string;
+  readonly message: string;
+}
+
+/** A file at `path`, from the repository root, holding `code`, and what the config reports on it. */
+interface Fixture {
   readonly path: string;
   readonly code: string;
-  readonly reported: boolean;
+  readonly reports: ReadonlyArray<Report>;
+  readonly spares: ReadonlyArray<Report>;
 }
+
+const plainTypeScript: Report = {
+  rule: "eslint(no-restricted-imports)",
+  message: "Write Convex functions in plain TypeScript",
+};
+
+const referenceClone: Report = {
+  rule: "eslint(no-restricted-imports)",
+  message: "`.repos` holds reference clones",
+};
 
 const importsEffect = `import { Effect } from "effect";\n\nexport const done = Effect.void;\n`;
 
-const cases: ReadonlyArray<Case> = [
-  // Convex functions are plain TypeScript, in every override that restricts their imports.
+const importsClone = `import { Schema } from "../../../.repos/effect-smol/packages/effect/src/index.ts";\n\nexport const text = Schema.String;\n`;
+
+const fixtures: ReadonlyArray<Fixture> = [
+  // Convex functions are plain TypeScript, in every override that restricts their imports, and
+  // `.repos` stays a reference at the root and in each of those overrides.
   ...[
     "packages/platform/convex/movies/titles.ts",
     "packages/platform/convex/core/auth/caller.ts",
     "packages/platform/convex/core/lib/serverFacing.ts",
-  ].map((path) => ({ rule: "eslint(no-restricted-imports)", path, code: importsEffect, reported: true })),
+  ].map((path) => ({
+    path,
+    code: `${importsClone}${importsEffect}`,
+    reports: [plainTypeScript, referenceClone],
+    spares: [],
+  })),
   {
-    rule: "eslint(no-restricted-imports)",
     path: "packages/platform/convex/music/tracks.ts",
     code: `import { NodeRuntime } from "@effect/platform-node";\n\nexport const runtime = NodeRuntime;\n`,
-    reported: true,
+    reports: [plainTypeScript],
+    spares: [],
   },
   {
-    rule: "eslint(no-restricted-imports)",
     path: "packages/platform/convex/music/albums.ts",
     code: `import { v } from "convex/values";\n\nexport const albumId = v.string();\n`,
-    reported: false,
+    reports: [],
+    spares: [plainTypeScript],
   },
   {
-    rule: "eslint(no-restricted-imports)",
     path: "apps/media/src/server.ts",
     code: importsEffect,
-    reported: false,
+    reports: [],
+    spares: [plainTypeScript],
   },
+  ...["apps/media/src/schema.ts", "apps/mobile/music/src/lib/schema.ts"].map((path) => ({
+    path,
+    code: importsClone,
+    reports: [referenceClone],
+    spares: [],
+  })),
 ];
 
 /**
- * The rules the repository's config reports on each of `files`, linted with type information in a
- * scratch folder laid out like the repository, so the config's file patterns match as they do here.
+ * The rule and message of each report the repository's config makes on each of `fixtures`, linted
+ * with type information in a scratch folder laid out like the repository, so the config's file
+ * patterns match as they do here.
  */
-const lint = (files: ReadonlyArray<Pick<Case, "path" | "code">>): ReadonlyMap<string, ReadonlyArray<string>> => {
+const lint = (fixtures: ReadonlyArray<Fixture>): ReadonlyMap<string, ReadonlyArray<Report>> => {
   const scratch = mkdtempSync(join(tmpdir(), "oxlint-config-"));
 
   try {
-    const plugins = pathToFileURL(`${repo}/`).href;
-
     writeFileSync(
       join(scratch, "oxlint.config.mts"),
       [
@@ -63,7 +92,7 @@ const lint = (files: ReadonlyArray<Pick<Case, "path" | "code">>): ReadonlyMap<st
         "  ...config,",
         "  jsPlugins: config.jsPlugins.map((plugin) => ({",
         "    ...plugin,",
-        `    specifier: new URL(plugin.specifier, ${JSON.stringify(plugins)}).pathname,`,
+        `    specifier: new URL(plugin.specifier, ${JSON.stringify(pathToFileURL(`${repo}/`).href)}).pathname,`,
         "  })),",
         "};",
       ].join("\n"),
@@ -82,9 +111,9 @@ const lint = (files: ReadonlyArray<Pick<Case, "path" | "code">>): ReadonlyMap<st
     );
     symlinkSync(join(repo, "node_modules/@types"), join(scratch, "node_modules/@types"));
 
-    for (const file of files) {
-      mkdirSync(dirname(join(scratch, file.path)), { recursive: true });
-      writeFileSync(join(scratch, file.path), file.code);
+    for (const fixture of fixtures) {
+      mkdirSync(dirname(join(scratch, fixture.path)), { recursive: true });
+      writeFileSync(join(scratch, fixture.path), fixture.code);
     }
 
     const env = Object.fromEntries(
@@ -92,7 +121,14 @@ const lint = (files: ReadonlyArray<Pick<Case, "path" | "code">>): ReadonlyMap<st
     );
     const run = spawnSync(
       join(repo, "node_modules/.bin/oxlint"),
-      ["-c", "oxlint.config.mts", "--disable-nested-config", "-f", "json", ...files.map((file) => file.path)],
+      [
+        "-c",
+        "oxlint.config.mts",
+        "--disable-nested-config",
+        "-f",
+        "json",
+        ...fixtures.map((fixture) => fixture.path),
+      ],
       {
         cwd: scratch,
         encoding: "utf8",
@@ -102,29 +138,46 @@ const lint = (files: ReadonlyArray<Pick<Case, "path" | "code">>): ReadonlyMap<st
 
     if (!run.stdout.startsWith("{")) throw new Error(`oxlint failed: ${run.stderr}${run.stdout}`);
 
-    const report: { diagnostics: ReadonlyArray<{ code: string; filename: string }> } = JSON.parse(
-      run.stdout,
-    );
-    const rules = new Map<string, Array<string>>();
+    const output: {
+      diagnostics: ReadonlyArray<{ code: string; message: string; help?: string; filename: string }>;
+    } = JSON.parse(run.stdout);
+    const reports = new Map<string, Array<Report>>();
 
-    for (const { code, filename } of report.diagnostics) {
-      rules.set(filename, [...(rules.get(filename) ?? []), code]);
+    // A rule's own message names what it found; a configured message arrives as the help.
+    for (const { code, message, help, filename } of output.diagnostics) {
+      reports.set(filename, [
+        ...(reports.get(filename) ?? []),
+        { rule: code, message: `${message} ${help ?? ""}` },
+      ]);
     }
 
-    return rules;
+    return reports;
   } finally {
     rmSync(scratch, { recursive: true, force: true });
   }
 };
 
+const matching = (report: Report) =>
+  expect.objectContaining({ rule: report.rule, message: expect.stringContaining(report.message) });
+
 describe("oxlint.config.ts", () => {
-  let reported: ReadonlyMap<string, ReadonlyArray<string>> = new Map();
+  let made: ReadonlyMap<string, ReadonlyArray<Report>> = new Map();
 
   beforeAll(() => {
-    reported = lint(cases);
+    made = lint(fixtures);
   }, 120_000);
 
-  it.each(cases)("$path: $rule reported is $reported", ({ rule, path, reported: expected }) => {
-    expect((reported.get(path) ?? []).includes(rule)).toBe(expected);
-  });
+  it.each(fixtures.flatMap(({ path, reports }) => reports.map((report) => ({ path, report }))))(
+    "$path: reports $report.message",
+    ({ path, report }) => {
+      expect(made.get(path) ?? []).toContainEqual(matching(report));
+    },
+  );
+
+  it.each(fixtures.flatMap(({ path, spares }) => spares.map((report) => ({ path, report }))))(
+    "$path: spares $report.message",
+    ({ path, report }) => {
+      expect(made.get(path) ?? []).not.toContainEqual(matching(report));
+    },
+  );
 });

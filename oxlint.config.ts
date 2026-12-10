@@ -4,6 +4,15 @@ import { defineConfig } from "oxlint";
 const commandOnly =
   "Declare a public function as a command in packages/commands and pass its handler to register from packages/platform/commands, or build a server function with serverQuery or serverMutation from convex/core/lib/serverFacing.ts.";
 
+/**
+ * `.repos` holds reference clones to read. An override's `no-restricted-imports` replaces the root
+ * one, so every override lists this pattern again.
+ */
+const reposBan = {
+  regex: "(^|/)\\.repos/",
+  message: "`.repos` holds reference clones to read; import the package from node_modules.",
+};
+
 const genericBans = {
   paths: [
     {
@@ -12,11 +21,13 @@ const genericBans = {
       message: commandOnly,
     },
   ],
+  patterns: [reposBan],
 };
 
 const builderBans = {
   ...genericBans,
   patterns: [
+    ...genericBans.patterns,
     {
       regex: "_generated/server$",
       importNames: ["query", "mutation", "action"],
@@ -109,6 +120,7 @@ export default defineConfig({
     // Convex names every document's system fields this way.
     "eslint/no-underscore-dangle": ["error", { allow: ["_id", "_creationTime"] }],
     "import/no-unassigned-import": ["error", { allow: ["**/*.css"] }],
+    "no-restricted-imports": ["error", { patterns: [reposBan] }],
 
     "oxc/no-accumulating-spread": "error",
     "anti-slop/no-array-filter-map": "error",
@@ -175,7 +187,7 @@ export default defineConfig({
       rules: {
         "no-restricted-imports": [
           "error",
-          { ...genericBans, patterns: [convexAuthBan, effectBan] },
+          { ...genericBans, patterns: [...genericBans.patterns, convexAuthBan, effectBan] },
         ],
       },
     },
@@ -260,6 +272,7 @@ export default defineConfig({
                   "Use useSignInQrInvite from @lar-media/mobile-core/sign-in-react instead of wiring sign-in QR invites app-locally.",
               },
             ],
+            patterns: [reposBan],
           },
         ],
       },
