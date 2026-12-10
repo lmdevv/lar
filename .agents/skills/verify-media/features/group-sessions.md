@@ -80,8 +80,8 @@ Preconditions:
   and takes one off the host's count. The host's `End session`, in the panel or as the command
   menu's option, shows guests the heading `lucia ended the session`.
 - **Proof.** `$S browser screenshot --path captures/verify/<run>/after/sessions/host-panel.png`
-  with the panel open, and the same on a guest's page. Never capture the `Watch together` dialog
-  or `Copy invite link`'s result: a session link lets anyone in.
+  with the panel open, and the same on a guest's page. The `Watch together` dialog and
+  `Copy invite link`'s result hold the session link; keep them out of every capture.
 
 ## Gotchas
 

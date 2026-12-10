@@ -145,9 +145,8 @@ Preconditions:
 
 ## Gotchas
 
-- A link's address is its secret. Never print `auth links create`'s output, and never capture a
-  page whose address bar or body shows it. The guest entrance removes `/guest#…`'s fragment
-  before rendering; the code stays only in memory until redemption.
+- The guest entrance removes `/guest#…`'s fragment before rendering; the code stays only in
+  memory until redemption.
 - The switch and the address change nothing until `Save`.
 - Stopping a member signs them out everywhere. Never try it on a seeded person: their CLI session
   and pages go with it.

@@ -147,8 +147,6 @@ Preconditions:
   Give `wait-video` a timeout of a minute or more.
 - `HardwareAcceleration.unavailable` warnings in `$S logs` are expected on a host without a GPU;
   the service falls back to `transcode-software`.
-- Playback changes the person's progress, so later recipes see
-  `Resume` on that title.
 - On iOS, the Continue Watching cards past the screen edge can't be tapped until the row is swiped
   (`$S ios swipe 350 729 80 729`), and the posters in `Recently Added` and the Search rows have no
   accessibility labels, so reach a title through Home's featured title or Continue Watching.

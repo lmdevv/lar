@@ -54,4 +54,3 @@ Preconditions:
   episode moves the next card on. Take the row's proof before you play from it.
 - My List and progress are per person. The kid user `kids` has its own, empty, list.
 - The row's cards are links named `Resume <title>`, even for a next episode that hasn't started.
-- Mateo's My List holds `Cosmos Laundromat: First Cycle`, to compare with Aiko's.

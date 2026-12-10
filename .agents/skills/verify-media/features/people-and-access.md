@@ -62,8 +62,5 @@ Preconditions:
   shared.
 - Each page is its own browser, so its sign-in is its own: signing out in `/movies` signs out
   that page's `/` too, and no other page.
-- The seed lists only `kids` on shared devices, so the picker holds one tile.
 - Every page a run signs in is a device, and most are named `Chrome on Linux`, so Admin, Devices
   can't tell them apart. Give the page you mean a device of its own, as above.
-- Unrated titles are hidden from a limited person. The seed rated the demo films; the Feature
-  Test stays `NR`, so the kid never sees it.

@@ -38,4 +38,3 @@ Preconditions:
 
 - The search field is the searchbox `Search your library`, on desktop and on a phone.
 - Results update as you type. Wait for `Top result`, never sleep.
-- `/` types a slash when a field has focus. Press it from a page with focus outside fields.

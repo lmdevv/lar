@@ -206,10 +206,10 @@ const shellWord = (text) => `'${String(text).replaceAll("'", "'\\''")}'`;
 
 const nixOut = (args) => run("nix", ["build", "--no-link", "--print-out-paths", ...args]).trim().split("\n")[0];
 
-// The ffmpeg-full of the repository's own nixpkgs, which CI and the dev shell use.
 // ffmpeg 9 as the NixOS module runs it by default (`ffmpegPackage`, the system's nixpkgs'
 // ffmpeg-full), unless --ffmpeg9 names another: the repository's own nixpkgs may pin another release,
-// whose libplacebo can fail where the server's does not.
+// whose libplacebo can fail where the server's does not (its 9.0.1 fails to start the filter, where
+// the owner's server runs 9.0.2).
 const ffmpeg9 = resolve(flags.ffmpeg9 ?? join(nixOut(["nixpkgs#ffmpeg-full.bin"]), "bin"));
 const commandPath = (name) => spawnSync("sh", ["-c", `command -v ${name}`], { encoding: "utf8" }).stdout.trim();
 const setpriv = commandPath("setpriv") || fail("setpriv (util-linux) is needed to end ffmpeg 9 with the tool");

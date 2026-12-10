@@ -160,6 +160,14 @@ export const restamp = (rate) => `settb=1/1000000,setpts=round(N*1000000/${rate}
  * re-pairing (`repairOf`) compares neighbours. libvmaf runs on one thread: libvmaf 3.0.0 with four
  * aborted 20 of 3,100 runs on corrupted memory (`double free or corruption`, one SIGSEGV), at
  * every size from 160x90 to 852x480, and none of 1,900 with one.
+ *
+ * `vmaf_v0.6.1` is VMAF's default model, trained for a 1080p screen viewed at three picture
+ * heights; its `neg` variant discounts sharpening, and no chain here sharpens. At the output's size
+ * it reaches its ceiling on the fast scene, which the scene's size does not: CPU H.264 at 480 lines
+ * scores 99.97 and 99.95 at 1260 and 1013 kb/s there, and 99.4 and 97.0 at the scene's size (85.4
+ * at 616 kb/s; SSIM 0.977, 0.972, and 0.957). Against the HDR scene's Hable reference,
+ * libplacebo's brighter BT.2390 scores 100.00 with SSIM 0.979: the model takes added contrast for
+ * quality.
  */
 export const scoreGraph = ({ width, height, hdr, rate, vmafLog, ssimLog, shift = 0, frames, sceneSize }) => {
   const size = sceneSize ?? { width, height };
@@ -215,9 +223,13 @@ export const repairGain = (byShift) => {
  * gains up to 0.21 from the best of five scores, on the static scene at 300 kb/s at 480 lines with
  * x264 and x265 (where neighbouring pictures are alike and a starved encoder's skipped blocks carry
  * the picture before), 0.04 at the service's own rates, and 0.02 on the moving scenes down to
- * 300 kb/s. A slip within two pictures gains back what it cost: of the slipped encodes the
- * benchmark's checks built, every one this bound passes reads within 0.25 of its pictures scored
- * against the scene pictures its encoder was given.
+ * 300 kb/s. A slip within two pictures gains back what it cost: of the 392 slipped encodes the
+ * benchmark's checks built on the four SDR scenes (x264, x265, and SVT-AV1 at 480 lines, at the
+ * service's rates and at 300 kb/s), this bound fails 229, and each of the 163 it passes reads
+ * within 0.25 of its pictures scored against the scene pictures its encoder was given. A slip of
+ * three or more pictures at once is read only in part. The bound holds the means: a 5th
+ * percentile, 13 of 256 pictures, moves more for the same pictures (up to 1.8 at the scene's size
+ * in a row that passes at 300 kb/s).
  */
 export const VMAF_REPAIR_BOUND = 0.25;
 

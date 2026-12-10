@@ -152,9 +152,8 @@ Preconditions:
   `media-manual-<time>.zip` with a `Restore…` button, and `$S cli -- admin backups list` shows its
   `fileName` and `sizeBytes`.
 - **Proof.** `$S browser screenshot --page owner --path captures/verify/<run>/after/admin/<page>.png`
-  on each page, with the CLI's output beside it. Never capture `Key created`, a device code, or an
-  invite link: before a screenshot of an invite or sign-in link, blur its copy field and QR code
-  with `eval --js` setting `style.filter = "blur(8px)"` on `output[aria-label$=" link"]` and
+  on each page, with the CLI's output beside it. Before a screenshot of an invite or sign-in link,
+  blur its copy field and QR code with `eval --js` setting `style.filter = "blur(8px)"` on `output[aria-label$=" link"]` and
   `svg[aria-label$=" link as a QR code"]`.
 
 ## Gotchas
@@ -165,7 +164,6 @@ Preconditions:
   name `--in note`.
 - The code field is eight boxes. Click the first, `Code from your device`, before you type;
   `Continue` stays disabled until all eight hold a character, and the page moves on without it.
-- `select --value` takes the option's label, such as `13 · PG-13` or `Film club (group)`.
 - Changing Lucía's name changes every region and heading named for her, such as `Continue watching
   for lucia`. Use another person for the name step.
 - A sign-in of its own, `$S cli --as <name> -- auth login`, keeps its config in the side's state

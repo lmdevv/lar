@@ -281,7 +281,8 @@ function portOf(url, name) {
   return port;
 }
 
-// Why this host can't give the browser a private network namespace, or null when it can.
+// Why this host can't give the browser a private network namespace, or null when it can. The probe
+// fails on Ubuntu 24.04 too, whose AppArmor policy blocks unprivileged user namespaces by default.
 function namespaceUnavailable() {
   if (process.platform !== "linux") return `${process.platform} has no network namespaces`;
   const probe = spawnSync(PRIVATE_NETWORK, ["true"], { encoding: "utf8" });

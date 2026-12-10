@@ -113,8 +113,6 @@ Preconditions:
   `Vienna Blue`. `--nth 0` is the album's own.
 - The pages of one browser context share one device, and only one tab of a browser reports for
   it: the one that played last, and the tab it took over from stops. Use a page per device.
-- A target the browser never let play sound may refuse to start a load; the browser host launches
-  Chromium so that it can.
 - An iOS simulator can't press the lock screen, Control Center, or headphones.
   `scripts/ios-remote-command.m` sends MediaRemote's play, pause, toggle, next, and previous
   inside the simulator as they do, which agent-device can't. Copy it to the Mac's

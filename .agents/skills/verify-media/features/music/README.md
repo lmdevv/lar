@@ -13,34 +13,16 @@ music commands start with `music`; Connect's are `auth targets`.
 - The side holds the demo library's `Music` library: 5 albums by 4 artists, including
   `Vienna Blue` by `Doc & Lena Selyanina`, whose songs include `Wanderer` and `Doppelgänger`.
   Read them from `$S cli -- music albums list`.
-- The side holds the seeded [demo data](../../SKILL.md#demo-data): Lucía, Mateo, Aiko, and Sam,
-  the playlists `Sunday morning`, `Deep focus`, `Lossless`, and `Waltzes`, and their likes.
-- Page `music` is signed in as `lucia`, with the session the account client at `/` keeps. `$S cli`
-  runs as Lucía, and `--as mateo|aiko|sam|kids` as the others.
-- For iOS steps, `$S ios up --app music [--side S]` printed `ready`, or T3's device tools run the
-  app (see [Playback](./playback.md)).
-- Never drive a server that this run did not start.
+- The side holds the seeded people of the [movies map](../README.md), the playlists
+  `Sunday morning`, `Deep focus`, `Lossless`, and `Waltzes`, and their likes.
 
 ## Driving conventions
 
-- Start every recipe from the baseline state unless its preconditions say otherwise.
-- Prefer ARIA roles and accessible names over CSS.
-- Treat every command as literal. Keep quoted names and flags unchanged.
-- Run browser actions through `$S browser --app music` and the CLI through `$S cli -- music`
-  (`$S cli -- auth targets` for Connect).
-- A recipe that changes data (a playlist, a like) leaves it there. Remove it through the app or
-  the CLI when the next recipe needs the baseline. Never remove proof artifacts.
-
-## Proof and skip reporting
-
-- Capture the user action and the resulting state, not only the final screen.
-- UI proof is a screenshot plus an ARIA snapshot (`snapshot --path`).
-- Playback proof is `wait-audio`, which reads real media elements, not the play button's state.
-- CLI proof is the command, its stdout and stderr, and its exit code.
-- Mutation proof is a second, read-only view of the stored value, such as a CLI read.
-- Record the feature ID and entry point with every artifact.
-- Report an unreachable path with the command you tried and the precondition it lacked. Do not
-  report a skipped entry point as verified through a different one.
+- Start every recipe from the baseline state unless its preconditions say otherwise. A recipe
+  that changes data (a playlist, a like) leaves it there. Remove it through the app or the CLI
+  when the next recipe needs the baseline.
+- A shortcut key such as `n` or `/` types into a focused field instead. On `/search` the field
+  has focus, so open a page where focus is outside fields, such as an album, before you press it.
 
 ## Features
 

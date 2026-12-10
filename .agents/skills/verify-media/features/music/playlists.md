@@ -62,7 +62,5 @@ Preconditions:
 
 ## Gotchas
 
-- `n` typed while a field has focus goes into the field. On `/search` the field has focus, so
-  open an album first.
 - Row actions appear on hover. Hover the row before you click its `More actions` button.
 - `Edit details…` and `Delete playlist…` end in an ellipsis character, not three dots.

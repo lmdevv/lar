@@ -78,7 +78,7 @@ Preconditions:
   option under `Titles` before you press `Enter`.
 - A grid's default order, `Recently added`, follows the order the side scanned its files. Pick
   `$S browser click --role button --name Sort`, then `--role menuitemradio --name Name`, for an
-  order that is the same on every side.
+  order that is the same on every side. Home's `Recently added` row differs between sides too.
 - A person's name is two links on a title's page, the credit line's and the cast row's
   (`Colin Levy Director`). `--exact` picks the credit line's.
 - What a page lists depends on who is signed in: the kid and Sam

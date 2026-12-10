@@ -23,8 +23,7 @@ with no sign-in of its own.
 Preconditions:
 
 - A side started with `$S up --no-seed`, or `$S up --no-setup` and then the owner step of
-  [first-run setup](../first-run-setup.md), so Lucía exists. With `--no-seed`, `up` already added
-  the `Music` library; read it instead of adding it.
+  [first-run setup](../first-run-setup.md), so Lucía exists.
 
 Use an account page, `--app account --page owner`, for the account steps:
 
@@ -40,7 +39,6 @@ Use an account page, `--app account --page owner`, for the account steps:
 - **Open.** Run `$S browser sign-in --app music --page owner-music`: it signs in at `/` and opens
   `/music` with that session. `$S browser wait --page owner-music --role heading --name "Recently added"`
   succeeds, with album art under it.
-- **CLI.** `$S cli -- music albums list` lists the 5 demo albums in `page`.
 - **Proof.** `$S browser screenshot --page owner-music --path captures/verify/<run>/after/music/library/home.png`
   and `$S browser snapshot --page owner-music --in main --path captures/verify/<run>/after/music/library/home.aria.txt`.
 
@@ -48,7 +46,5 @@ Use an account page, `--app account --page owner`, for the account steps:
 
 - `up` adds the `Music` library itself unless it ran with `--no-setup`. A second library over the
   same folder shows each album twice.
-- A library is private to whoever made it until it is shared (`music-core-seed.mjs` shares it).
-  Before that, only Lucía sees the albums.
 - The demo library scans in seconds. Lyrics are not looked up on scan; an owner or admin starts
   that with `lar music lyrics backfill`.
