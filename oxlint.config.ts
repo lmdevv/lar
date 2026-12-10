@@ -156,6 +156,7 @@ export default defineConfig({
     "anti-slop-effect/no-manual-tagged-construction": "error",
     "anti-slop-effect/prefer-effect-match": "error",
 
+    "effecttsgo/effect-try-without-catch": "error",
     "timmo-effect/no-try-catch-in-effect-generators": "error",
     "timmo-effect/prefer-platform-services": "error",
   },

@@ -49,6 +49,11 @@ const hermes: Report = {
 
 const sortsByCopy = `export const sorted = (items: ReadonlyArray<number>) => items.toSorted();\n`;
 
+const untypedFailure: Report = {
+  rule: "effecttsgo(effect-try-without-catch)",
+  message: "Effect.try is called without a `catch` handler",
+};
+
 const importsEffect = `import { Effect } from "effect";\n\nexport const done = Effect.void;\n`;
 
 const importsClone = `import { Schema } from "../../../.repos/effect-smol/packages/effect/src/index.ts";\n\nexport const text = Schema.String;\n`;
@@ -133,6 +138,27 @@ const fixtures: ReadonlyArray<Fixture> = [
     "apps/web/music/src/lib/sorting.ts",
     "packages/platform/convex/movies/browse.ts",
   ].map((path) => ({ path, code: sortsByCopy, reports: [], spares: [hermes] })),
+  // Effect.try names its failure.
+  {
+    path: "apps/media/src/parse.ts",
+    code: `import { Effect } from "effect";\n\nexport const parse = (text: string) => Effect.try(() => JSON.parse(text));\n`,
+    reports: [untypedFailure],
+    spares: [],
+  },
+  {
+    path: "apps/cli/src/parse.ts",
+    code: [
+      `import { Data, Effect } from "effect";`,
+      "",
+      `class ParseError extends Data.TaggedError("ParseError")<{ readonly cause: unknown }> {}`,
+      "",
+      "export const parse = (text: string) =>",
+      "  Effect.try({ try: () => JSON.parse(text), catch: (cause) => new ParseError({ cause }) });",
+      "",
+    ].join("\n"),
+    reports: [],
+    spares: [untypedFailure],
+  },
 ];
 
 /**
