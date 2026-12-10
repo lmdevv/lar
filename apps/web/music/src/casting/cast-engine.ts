@@ -26,6 +26,7 @@ import { MUSIC_STREAM_PARAMS, MusicStreamProfile } from "@lar-media/contracts/mu
 import type {
   EngineErrorReason,
   EngineEvent,
+  EngineName,
   EnginePlayback,
   EngineSource,
 } from "@lar-media/player/engine";
@@ -105,6 +106,7 @@ interface Load {
 
 /** A Chromecast as the player's engine. Create one per Cast session, and `dispose` it after. */
 export class CastEngine implements ReceiverEngine {
+  readonly name: EngineName = "cast";
   readonly #sdk: CastSdk;
   readonly #session: CastSession;
   readonly #host: CastEngineHost;

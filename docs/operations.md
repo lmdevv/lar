@@ -553,6 +553,25 @@ during a stream, first on the GPU without it and then in software.
   match. `lar diagnostics playback <session-id>` builds a session's timeline from both sides;
   admins read any session and other accounts only their own, a few times a minute. Audio/video drift is not measured:
   no player reports it.
+- The music web app, its guest page, and the iOS music app report each start of a song they stream
+  to the same route, with that song's ticket: how long it took from the listener's ask to the first
+  sound, and how much of it the ticket took; each stall after it played, with its length; the
+  engine's errors (`mse`, `html-audio`, `avplayer`, or `cast`, with the kind and a detail stripped
+  of URLs); a fall back to HTML audio or to a transcode, and why; each ticket renewal (`due`,
+  `refused`, or `expired`) and whether a ticket came; and giving up on a song (`refused` or
+  `failed`). A song that follows another without a gap reports nothing, since it starts without a
+  wait, and a copy on the device reports nothing, since it has no ticket. A player sends one batch
+  per playback every 10 s while it has events, and at once as the page closes or the app leaves the
+  foreground; it sends at most 30 events per start and 60 a minute, says how many it left out
+  (`Player.events_dropped`), and loses a batch the service refuses rather than send it again. A
+  fresh ticket or a fallback starts another playback of the same start, whose batches name the
+  start's first (`startId`). `lar diagnostics playback <playbackId>`, given any of a start's
+  playback ids, joins the start's playbacks of the same account into one timeline with the music
+  stream route's lines: `MusicRoutes.stream` at `INFO` for a request from the song's first byte
+  or for a seek's own encode, at `DEBUG` for later ranges and `HEAD`, and the route's failures. A
+  playback that names another account's start reads alone. Nothing reports a song skipped while
+  the media server was out of reach, or a song whose first ticket was refused: neither holds a
+  ticket to report with.
 - The movies, music, and account web apps report their unexpected errors, a crashed page, an
   error a page's boundary caught, and uncaught errors and unhandled rejections, to
   `POST /api/client-errors` with the signed-in account's token; a signed-out page, such as

@@ -11,7 +11,13 @@ import { EpochMillis } from "@lar-media/contracts/units";
 import { Clock, Data, Effect, Fiber, ManagedRuntime, Result } from "effect";
 import { TestClock } from "effect/testing";
 
-import type { EngineEvent, EnginePlayback, EngineSource, PlayerEngine } from "../engine";
+import type {
+  EngineEvent,
+  EngineName,
+  EnginePlayback,
+  EngineSource,
+  PlayerEngine,
+} from "../engine";
 import { messageOf } from "../failure";
 import type { MediaSessionHandlers } from "../media-session";
 import { memoryListens } from "../listen-store";
@@ -83,6 +89,7 @@ interface Heard {
  * the end, as the gapless engine does, or ends.
  */
 class TimedEngine implements PlayerEngine {
+  readonly name: EngineName = "html-audio";
   readonly heard: Array<Heard> = [];
   readonly #now: () => number;
   readonly #listeners = new Set<(event: EngineEvent) => void>();
@@ -977,6 +984,8 @@ export const scenario = async (
         listens: memoryListens(),
         utcOffsetMinutes: () => 0,
         describe: messageOf,
+        // A group session's tests hear nothing of the player's diagnostics.
+        reports: { report: () => undefined },
       },
     );
 

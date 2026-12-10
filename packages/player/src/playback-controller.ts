@@ -1,6 +1,8 @@
 import type { FollowerPlayer } from "@lar-media/contracts/follower";
+import { PlayerObservation } from "@lar-media/contracts/diagnostics";
 import type { FollowerPlayerEvent } from "@lar-media/contracts/follower-policy";
 import type { MusicStreamProfile } from "@lar-media/contracts/music-playback";
+import { PlayerDiagnostics } from "@lar-media/sdk/effect";
 import { measureClockOffset } from "@lar-media/sdk/promise";
 import { Effect, Exit, Fiber, Result } from "effect";
 
@@ -16,6 +18,16 @@ import type { PositionSnapshot } from "./live-position";
 import { isStreamRefused, mediaBaseUrl, probeMediaHealth, waitForMedia } from "./media-health";
 import type { MediaSessionHandlers, NowPlayingTrack } from "./media-session";
 import { heardBetween, heardToCountMs } from "./play-count";
+import {
+  attached,
+  engineFailed,
+  stallStarted,
+  waitEnded,
+  type PlaybackReports,
+  type ReportedPlayback,
+  type StartWait,
+  type WaitEndedBy,
+} from "./playback-reports";
 import { followingIndex, nextIndex, previousIndex } from "./queue-order";
 import type { RepeatMode } from "./queue-order";
 import { SourceUnreachable } from "./source-resolver";
@@ -346,6 +358,8 @@ export interface ControllerEnvironment {
   readonly listens: ListenStore;
   /** The device's offset from UTC at `at`, in minutes east (`-new Date(at).getTimezoneOffset()`). */
   readonly utcOffsetMinutes: (at: number) => number;
+  /** Where the player reports what happened to each start of a song it streams. */
+  readonly reports: PlaybackReports;
 }
 
 /** How a start began playing, which its row in the listening log keeps. */
@@ -376,10 +390,23 @@ interface Listen {
    * the last song of the queue does: that begins no other start until another load.
    */
   readonly ended: boolean;
+  /**
+   * The playback of its first stream's ticket, which names the start in diagnostics reports: a
+   * fresh ticket or a fallback starts another playback of the same start. Null until a stream's
+   * ticket answers.
+   */
+  readonly firstPlaybackId: string | null;
 }
 
 /** A start nothing of which was heard yet. */
-const NEW_LISTEN: Listen = { heardMs: 0, fromMs: 0, began: null, recorded: false, ended: false };
+const NEW_LISTEN: Listen = {
+  heardMs: 0,
+  fromMs: 0,
+  began: null,
+  recorded: false,
+  ended: false,
+  firstPlaybackId: null,
+};
 
 /**
  * The listening log's row for `listen`, a start of `entry`'s song, ended as `end` at `endedAt`;
@@ -477,7 +504,12 @@ interface EarlyStart {
   /** The entry `music.queue.play` answered; null until it answers. */
   readonly itemId: string | null;
   readonly started: Promise<{ readonly track: Track; readonly source: Requested } | null>;
+  /** When the listener asked for it, on the monotonic clock: its startup counts from here. */
+  readonly askedAt: number;
 }
+
+/** Why the player asked for a fresh ticket for the song it plays, as its report says. */
+type RenewalTrigger = Extract<PlayerObservation, { readonly _tag: "TicketRenewal" }>["trigger"];
 
 /**
  * Plays the listener's queue on this device. The core holds the queue and the entry playing
@@ -536,6 +568,8 @@ export class PlaybackController {
   #preloading: PreloadRequest | null = null;
   /** The new queue's first song, started ahead; the next load of that song takes it. */
   #early: EarlyStart | null = null;
+  /** A wait to hear the loaded start: its startup, or a stall after it played. */
+  #wait: StartWait | null = null;
   #generation = 0;
   /** The load whose source the engine plays; its events count only while it is `#generation`. */
   #engineGeneration = 0;
@@ -1044,8 +1078,11 @@ export class PlaybackController {
       // A native player that played itself for the system's play: the engine still takes it, so
       // its own intent matches the choice. A load under way plays as chosen once it lands.
       if (!this.#loading) await this.#enginePlay();
-    } else if (!this.#reloadIfExpired(this.#livePositionMs())) {
-      await this.#enginePlay();
+    } else {
+      // The first play of a start that loaded paused counts its startup from this press.
+      if (this.#loaded !== null) this.#waitToHear(this.#loaded.entry, this.#loaded.listen);
+
+      if (!this.#reloadIfExpired(this.#livePositionMs())) await this.#enginePlay();
     }
   }
 
@@ -1721,7 +1758,7 @@ export class PlaybackController {
       () => null,
     );
 
-    return { trackId, itemId: null, started };
+    return { trackId, itemId: null, started, askedAt: this.#env.monotonicNow() };
   }
 
   /**
@@ -2172,7 +2209,7 @@ export class PlaybackController {
     const loaded = this.#loaded;
 
     if (loaded === null || !this.#isExpired(loaded.renewAt)) return false;
-    void this.#load(loaded.entry, positionMs, loaded.listen);
+    void this.#load(loaded.entry, positionMs, loaded.listen, "due");
 
     return true;
   }
@@ -2182,9 +2219,20 @@ export class PlaybackController {
    *
    * @param listen - The start the load goes on with, as for a fresh ticket or a move to a receiver.
    *   Without one the load begins a new start, and the start loaded before it ends as skipped.
+   * @param renewal - Why the load asks for a fresh ticket for the start it goes on with, which its
+   *   report says along with whether one came.
    */
-  async #load(entry: QueueEntry, startMs: number, listen?: Listen): Promise<void> {
+  async #load(
+    entry: QueueEntry,
+    startMs: number,
+    listen?: Listen,
+    renewal?: RenewalTrigger,
+  ): Promise<void> {
     if (listen === undefined) this.#endListen("skipped");
+    // The playback a load of the same start goes on from: what it reports when no ticket comes.
+    const before = listen === undefined ? null : this.#reportTarget();
+
+    this.#waitToHear(entry, listen ?? NEW_LISTEN);
     this.#generation += 1;
     this.#loading = true;
     const generation = this.#generation;
@@ -2245,8 +2293,20 @@ export class PlaybackController {
         this.#engine.unload();
         this.#stamp(startMs, false);
         this.#update({ engineStatus: "error", error: requested.failure.message });
+        this.#endWait("closed", before);
 
-        if (requested.failure instanceof SourceUnreachable) this.#skipUnreachable(entry);
+        if (renewal !== undefined && before !== null) {
+          this.#tell(
+            () => PlayerObservation.cases.TicketRenewal.make({ trigger: renewal, renewed: false }),
+            before,
+          );
+        }
+
+        if (requested.failure instanceof SourceUnreachable) {
+          this.#skipUnreachable(entry);
+        } else if (before !== null) {
+          this.#tell(() => PlayerObservation.cases.Unplayable.make({ reason: "refused" }), before);
+        }
 
         return;
       }
@@ -2268,8 +2328,25 @@ export class PlaybackController {
         renewAt: resolved.renewAt,
         playbackId: resolved.playbackId,
         origin: resolved.origin,
-        listen: { ...(listen ?? NEW_LISTEN), fromMs: start },
+        listen: {
+          ...(listen ?? NEW_LISTEN),
+          fromMs: start,
+          firstPlaybackId:
+            (listen ?? NEW_LISTEN).firstPlaybackId ??
+            (resolved.origin === "stream" ? resolved.playbackId : null),
+        },
       };
+
+      if (resolved.origin === "stream") {
+        this.#ticketAnswered();
+        this.#tell(() => attached(resolved.profile, this.#engine.name));
+
+        if (renewal !== undefined) {
+          this.#tell(() =>
+            PlayerObservation.cases.TicketRenewal.make({ trigger: renewal, renewed: true }),
+          );
+        }
+      }
 
       this.#setPosition(start);
       this.#engineGeneration = generation;
@@ -2430,6 +2507,7 @@ export class PlaybackController {
    * played has nothing to record.
    */
   #endListen(end: ListenEnd): void {
+    this.#endWait("closed");
     const loaded = this.#loaded;
 
     const ended =
@@ -2631,6 +2709,9 @@ export class PlaybackController {
         if (playing) {
           this.#renewed = null;
           this.#skipped.clear();
+          this.#endWait("playing");
+        } else if (!this.#wantPlaying) {
+          this.#endWait("paused");
         }
 
         this.#update(
@@ -2647,6 +2728,11 @@ export class PlaybackController {
       case "waiting": {
         this.#setMoving(false);
         this.#update({ engineStatus: "buffering" });
+
+        if (this.#loaded !== null && this.#loaded.listen.began !== null) {
+          this.#waitToHear(this.#loaded.entry, this.#loaded.listen);
+        }
+
         break;
       }
 
@@ -2669,6 +2755,16 @@ export class PlaybackController {
         // session's follower keeps it, held back, so the person's tap starts it in step.
         const ready = event.reason === "autoplay-blocked" ? this.#snapshot.ready : null;
         this.#update({ engineStatus: "error", ready });
+
+        if (event.reason !== "autoplay-blocked") {
+          this.#tell(() => engineFailed(this.#engine.name, event.reason, event.message));
+
+          // A song that played went silent: the wait for it to play again is a stall.
+          if (this.#loaded !== null && this.#loaded.listen.began !== null) {
+            this.#waitToHear(this.#loaded.entry, this.#loaded.listen);
+          }
+        }
+
         void this.#onError(event.reason, event.message);
         break;
       }
@@ -2689,7 +2785,11 @@ export class PlaybackController {
       renewAt: preloaded.renewAt,
       playbackId: preloaded.playbackId,
       origin: preloaded.origin,
-      listen: { ...NEW_LISTEN, began: this.#began(preloaded.entry, preloaded) },
+      listen: {
+        ...NEW_LISTEN,
+        began: this.#began(preloaded.entry, preloaded),
+        firstPlaybackId: preloaded.origin === "stream" ? preloaded.playbackId : null,
+      },
     };
 
     this.#keepListens();
@@ -2772,6 +2872,7 @@ export class PlaybackController {
         autoplayBlocked: true,
         error: AUTOPLAY_BLOCKED_MESSAGE,
       });
+      this.#endWait("paused");
 
       return;
     }
@@ -2806,25 +2907,30 @@ export class PlaybackController {
 
     const generation = this.#generation;
 
-    const refused =
-      reason === "expired" ||
-      this.#isExpired(loaded.renewAt) ||
-      (url !== null &&
-        loaded.profile === "original" &&
-        reason !== "network" &&
-        (await Effect.runPromise(isStreamRefused(url))));
+    const trigger: RenewalTrigger | null =
+      reason === "expired"
+        ? "expired"
+        : this.#isExpired(loaded.renewAt)
+          ? "due"
+          : url !== null &&
+              loaded.profile === "original" &&
+              reason !== "network" &&
+              (await Effect.runPromise(isStreamRefused(url)))
+            ? "refused"
+            : null;
 
     if (generation !== this.#generation) return;
 
-    if (refused) {
+    if (trigger !== null) {
       if (this.#renewed === loaded.entry.itemId) {
         this.#update({ engineStatus: "error", error: STREAM_REFUSED_MESSAGE });
+        this.#giveUp("refused");
 
         return;
       }
 
       this.#renewed = loaded.entry.itemId;
-      void this.#load(loaded.entry, this.#livePositionMs(), loaded.listen);
+      void this.#load(loaded.entry, this.#livePositionMs(), loaded.listen, trigger);
 
       return;
     }
@@ -2841,6 +2947,9 @@ export class PlaybackController {
 
     if (this.#snapshot.engine === "mse" && reason !== "network") {
       this.#mseFailed = true;
+      this.#tell(() =>
+        PlayerDiagnostics.recovery("html-audio", `The gapless engine failed (${reason})`),
+      );
       void this.#load(loaded.entry, this.#livePositionMs(), loaded.listen);
 
       return;
@@ -2848,12 +2957,16 @@ export class PlaybackController {
 
     if (loaded.profile === "original" && !this.#transcode.has(loaded.entry.track.id)) {
       this.#transcode.add(loaded.entry.track.id);
+      this.#tell(() =>
+        PlayerDiagnostics.recovery("transcode", `The original failed to play (${reason})`),
+      );
       void this.#load(loaded.entry, this.#livePositionMs(), loaded.listen);
 
       return;
     }
 
     this.#update({ engineStatus: "error", error: message });
+    this.#giveUp("failed");
   }
 
   /**
@@ -2905,6 +3018,91 @@ export class PlaybackController {
     if (this.#healthFiber === null) return;
     Effect.runFork(Fiber.interrupt(this.#healthFiber));
     this.#healthFiber = null;
+  }
+
+  /** The loaded playback, when it streams under a ticket its reports can go out with. */
+  #reportTarget(): ReportedPlayback | null {
+    const loaded = this.#loaded;
+
+    if (loaded?.origin !== "stream" || loaded.url === null || loaded.playbackId === null) {
+      return null;
+    }
+
+    return {
+      streamUrl: loaded.url,
+      playbackId: loaded.playbackId,
+      startId: loaded.listen.firstPlaybackId ?? loaded.playbackId,
+    };
+  }
+
+  /**
+   * Reports what `observe` builds to `target`, the loaded playback by default. A report never
+   * breaks playback: one that fails to build is lost.
+   */
+  #tell(
+    observe: () => PlayerObservation,
+    target: ReportedPlayback | null = this.#reportTarget(),
+  ): void {
+    if (target === null) return;
+
+    try {
+      this.#env.reports.report(target, observe());
+    } catch {
+      // Lost, as a report the media service never receives is.
+    }
+  }
+
+  /**
+   * Starts the wait to hear `listen`, a start of `entry`, while the listener wants it playing: its
+   * startup, from when the listener asked for it, until it first plays; or a stall once it played.
+   * A wait under way goes on.
+   */
+  #waitToHear(entry: QueueEntry, listen: Listen): void {
+    if (!this.#wantPlaying || this.#wait !== null) return;
+    const now = this.#env.monotonicNow();
+
+    if (listen.began !== null) {
+      this.#wait = { kind: "stall", since: now, ticketAt: null };
+      this.#tell(() => stallStarted(this.#livePositionMs()));
+
+      return;
+    }
+
+    const early = this.#early;
+
+    const since =
+      early !== null &&
+      early.trackId === entry.track.id &&
+      (early.itemId === null || early.itemId === entry.itemId)
+        ? early.askedAt
+        : now;
+
+    this.#wait = { kind: "startup", since, ticketAt: null };
+  }
+
+  /** The start's ticket answered: a startup under way counts the time it took. */
+  #ticketAnswered(): void {
+    const wait = this.#wait;
+
+    if (wait?.kind !== "startup" || wait.ticketAt !== null) return;
+    this.#wait = { ...wait, ticketAt: this.#env.monotonicNow() };
+  }
+
+  /** Ends the wait under way as `endedBy`, reporting it to `target`, the loaded playback by default. */
+  #endWait(endedBy: WaitEndedBy, target: ReportedPlayback | null = this.#reportTarget()): void {
+    const wait = this.#wait;
+
+    if (wait === null) return;
+    this.#wait = null;
+    const now = this.#env.monotonicNow();
+
+    this.#tell(() => waitEnded(wait, now, this.#livePositionMs(), endedBy), target);
+  }
+
+  /** The player stopped trying to play the loaded song, for `reason`. */
+  #giveUp(reason: "refused" | "failed"): void {
+    this.#endWait("closed");
+    this.#tell(() => PlayerObservation.cases.Unplayable.make({ reason }));
   }
 
   #showNowPlaying(): void {

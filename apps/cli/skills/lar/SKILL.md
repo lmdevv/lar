@@ -117,7 +117,10 @@ printf '%s' "$NEW" | lar admin reset-password ana
   no longer play: `POST <origin>/api/playback/stop` with `{"token": <ticket>, "streamId":
   <.streamId>}`.
 - **Why playback stalled.** `lar diagnostics sessions [--since 2d]` lists recent playback
-  sessions; `lar diagnostics playback <session-id>` prints one's timeline. `lar logs [--since
+  sessions; `lar diagnostics playback <session-id>` prints one's timeline. For a song, pass any
+  playback id of its start (`music.play.start`'s `playbackId`): the timeline joins the start's
+  playbacks after a fresh ticket or a fallback, numbered `#1`, `#2` in the order they appear, with
+  `"app": "music"` and each entry's `sessionId`. `lar logs [--since
   15m] [--level warn] [--grep <text>]` reads the media server's retained log (admins only) as
   one object, `{records, truncated, unavailableSince}`; `--follow` keeps printing new records,
   one JSON object per line. These are shortcuts for `media.diagnostics.sessions`,

@@ -1,6 +1,3 @@
-import { createServer } from "node:http";
-
-import { Schema } from "effect";
 import { describe, expect, it, vi } from "vitest";
 
 import type { EndedListen, QueueEntry, SessionMode } from "./playback-controller";
@@ -11,36 +8,12 @@ import {
   NOT_DOWNLOADED,
   copyUrl,
   entry,
+  mediaServer,
   names,
   queueOf,
   settle,
   setup,
 } from "./testing/controller-harness";
-
-const ListeningAddress = Schema.decodeUnknownSync(Schema.Struct({ port: Schema.Int }));
-
-/** A media server whose health check answers while `healthy` is set, and fails while it is not. */
-const mediaServer = async () => {
-  const state = { healthy: true };
-
-  const server = createServer((request, response) => {
-    response.writeHead(request.url === "/api/health" && state.healthy ? 200 : 503).end();
-  });
-
-  await new Promise<void>((resolve) => {
-    server.listen(0, "127.0.0.1", resolve);
-  });
-
-  const { port } = ListeningAddress(server.address());
-
-  return {
-    baseUrl: `http://127.0.0.1:${port}`,
-    state,
-    close: () => {
-      server.close();
-    },
-  };
-};
 
 const one = entry("a", "1");
 

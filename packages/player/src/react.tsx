@@ -33,9 +33,11 @@ import { DeviceSettingsSaves } from "./device-settings";
 import type { EngineKind, PlayerEngine } from "./engine";
 import { messageOf } from "./failure";
 import { browserEngines } from "./browser-engine";
+import { browserReports, flushOnPageHide } from "./browser-reports";
 import { setMediaSessionHandlers, showNowPlaying } from "./media-session";
 import { PlaybackController } from "./playback-controller";
 import type { PlayerSettings, QueueEntry, QueueState, Receiver } from "./playback-controller";
+import type { PlaybackReports } from "./playback-reports";
 import { queueStateOf, useQueueListing } from "./queue-listing";
 import type { QueueRow } from "./queue-listing";
 import type { RepeatMode } from "./queue-order";
@@ -304,6 +306,7 @@ interface ControllerProps {
   readonly engine: (() => PlayerEngine) | undefined;
   readonly settings: PlayerSettings;
   readonly saves: DeviceSettingsSaves;
+  readonly reports: PlaybackReports;
 }
 
 const createController = ({
@@ -313,6 +316,7 @@ const createController = ({
   engine,
   settings,
   saves,
+  reports,
 }: ControllerProps): PlaybackController => {
   const storage = browserStorage();
   const probe = document.createElement("audio");
@@ -385,6 +389,7 @@ const createController = ({
       listens: browserListens(storage, browserTabs(), person),
       utcOffsetMinutes: (at) => -new Date(at).getTimezoneOffset(),
       describe: messageOf,
+      reports,
     },
   );
 };
@@ -451,6 +456,8 @@ export function PlayerProvider({
     saves.keepsDevice(keepsDeviceSettings);
   }, [saves, keepsDeviceSettings]);
 
+  const [reports] = useState(browserReports);
+
   // State rather than a memo: React may drop a memo, which would build a second controller.
   const [controller] = useState(() =>
     createController({
@@ -460,6 +467,7 @@ export function PlayerProvider({
       engine,
       settings: fallback,
       saves,
+      reports,
     }),
   );
 
@@ -498,7 +506,15 @@ export function PlayerProvider({
   /** The person started the session from this player: its song goes on without a gap. */
   const startedHere = useRef(false);
 
-  useEffect(() => controller.start(), [controller]);
+  useEffect(() => {
+    const stop = controller.start();
+    const stopReporting = flushOnPageHide(reports);
+
+    return () => {
+      stop();
+      stopReporting();
+    };
+  }, [controller, reports]);
 
   useEffect(() => sessionPlayback.start(), [sessionPlayback]);
 

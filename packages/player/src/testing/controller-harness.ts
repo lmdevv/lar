@@ -1,6 +1,9 @@
-import { Result } from "effect";
+import { createServer } from "node:http";
 
-import type { EngineEvent, EngineKind, EngineSource, PlayerEngine } from "../engine";
+import type { ClientDiagnosticsRequest } from "@lar-media/contracts/diagnostics";
+import { Result, Schema } from "effect";
+
+import type { EngineEvent, EngineKind, EngineName, EngineSource, PlayerEngine } from "../engine";
 import { messageOf } from "../failure";
 import type { MediaSessionHandlers } from "../media-session";
 import { PlaybackController } from "../playback-controller";
@@ -13,6 +16,7 @@ import type {
   QueueState,
   ResumePoint,
 } from "../playback-controller";
+import { makePlaybackReporter } from "../playback-reports";
 import { SourceUnreachable, ticketSources } from "../source-resolver";
 import type { PlayStart, SourceResolver } from "../source-resolver";
 
@@ -82,6 +86,13 @@ interface EngineRecord {
   readonly broken: Set<string>;
 }
 
+/** The engine each kind of fake stands in for. */
+const ENGINE_NAMES: Readonly<Record<EngineKind, EngineName>> = {
+  mse: "mse",
+  html: "html-audio",
+  cast: "cast",
+};
+
 type FakeEngine = PlayerEngine & {
   readonly emit: (event: EngineEvent) => void;
   /** Plays the current source to its end: moves on to the preload, as both engines do, or ends. */
@@ -134,6 +145,7 @@ const instantEngine = (kind: EngineKind, record: EngineRecord, held = false): Fa
   record.created.push(kind);
 
   return {
+    name: ENGINE_NAMES[kind],
     emit,
     finish: () => {
       const next = queued;
@@ -215,6 +227,12 @@ const instantEngine = (kind: EngineKind, record: EngineRecord, held = false): Fa
     },
   };
 };
+
+/** One batch of diagnostics the player sent, and the media service it went to. */
+export interface SentBatch {
+  readonly mediaBaseUrl: string;
+  readonly request: ClientDiagnosticsRequest;
+}
 
 interface Sent {
   readonly name: "play" | "jump" | "report" | "start";
@@ -347,6 +365,31 @@ export const until = async (
     setTimeout(resolve, 10);
   });
   await until(ready, deadline);
+};
+
+const ListeningAddress = Schema.decodeUnknownSync(Schema.Struct({ port: Schema.Int }));
+
+/** A media server whose health check answers while `healthy` is set, and fails while it is not. */
+export const mediaServer = async () => {
+  const state = { healthy: true };
+
+  const server = createServer((request, response) => {
+    response.writeHead(request.url === "/api/health" && state.healthy ? 200 : 503).end();
+  });
+
+  await new Promise<void>((resolve) => {
+    server.listen(0, "127.0.0.1", resolve);
+  });
+
+  const { port } = ListeningAddress(server.address());
+
+  return {
+    baseUrl: `http://127.0.0.1:${port}`,
+    state,
+    close: () => {
+      server.close();
+    },
+  };
 };
 
 export const settle = (): Promise<void> =>
@@ -500,6 +543,33 @@ export const setup = (
     },
   };
 
+  /** Every batch of diagnostics the player sent, and where to, in order. */
+  const reported: Array<SentBatch> = [];
+  /** The reports' next flush, which `flushReports` runs as its timer would. */
+  let reportFlush: (() => void) | null = null;
+
+  const reports = makePlaybackReporter({
+    platform: "web",
+    now: () => clock.now,
+    send: async (mediaBaseUrl, request) => {
+      reported.push({ mediaBaseUrl, request });
+    },
+    schedule: (run) => {
+      reportFlush = run;
+
+      return () => {
+        reportFlush = null;
+      };
+    },
+  });
+
+  /** Sends the diagnostics queued so far, as the reports' timer does once it runs out. */
+  const flushReports = (): ReadonlyArray<SentBatch> => {
+    reportFlush?.();
+
+    return reported;
+  };
+
   const env: ControllerEnvironment = {
     canPlay: () => true,
     now: () => clock.now,
@@ -525,6 +595,7 @@ export const setup = (
     },
     listens,
     utcOffsetMinutes: () => 60,
+    reports,
   };
 
   const copies = new Set(options.copies ?? []);
@@ -661,6 +732,8 @@ export const setup = (
     device,
     systemControls,
     receiver,
+    reported,
+    flushReports,
   };
 };
 
