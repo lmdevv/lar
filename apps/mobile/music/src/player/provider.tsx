@@ -614,6 +614,10 @@ const createPhone = ({
       local.update((held) => recordPlay(held, trackId, startedAt));
     },
     end: async (listens, sentAt) => {
+      // Kept for when the server answers again: a call queued through an outage would land with
+      // this send time, and the server would take the wait for the phone's clock running behind.
+      if (!(await check.current())) throw new Error(SERVER_AWAY);
+
       await platform.music.play.end({
         listens: listens.map((listen) => ({ ...listen, trackId: asTrackId(listen.trackId) })),
         sentAt,
