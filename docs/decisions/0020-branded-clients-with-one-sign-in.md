@@ -572,7 +572,9 @@ artboards stays open (`docs/architecture.md`, "Open").
   a session or left one, or the player closed. A song autoplay added and a session's song say so.
   History, its plays, and what reads them are unchanged. The server records a start once by the
   playback it first played from, or a downloaded copy's by its song and start on the device's
-  clock, however often it is sent. It moves each time onto its own clock by `clockOffsetMs`, which
+  clock, however often it is sent. It keeps the heard time as the player counted it, in whole
+  milliseconds up to a day: the start's times are on the device's clock, which can be set at any
+  moment, so they cannot check it. It moves each time onto its own clock by `clockOffsetMs`, which
   the player measures just before each send (`measureClockOffset` in the SDK): it reads
   `core.server.time`, takes the reading as made halfway through the round trip, and reads again
   when a trip took longer than 4 seconds, so the offset is off by 2 seconds at most. The offset

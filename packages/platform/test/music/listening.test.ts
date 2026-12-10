@@ -12,6 +12,9 @@ import { allPages, explicitKid, musicShelf, onAlbum, trackAt } from "./shelf";
 
 const stack = coreStackFromEnvFile();
 
+/** The most heard time one start keeps: a day. */
+const COUNT_CEILING_MS = 24 * 3_600_000;
+
 const SONGS = [
   onAlbum("Listen One", "Opening"),
   onAlbum("Listen One", "Explicit", true),
@@ -247,7 +250,7 @@ describe.skipIf(stack === undefined)("music listening", { timeout: 240_000 }, ()
     ]);
   });
 
-  it("pages your own starts newest first, and keeps heard time within the start's time", async () => {
+  it("pages your own starts newest first, and cuts heard time at a day", async () => {
     if (stack === undefined) return;
     const [aiko, sam] = await Promise.all([member(stack, "aiko"), member(stack, "sam")]);
     const shelf = await musicShelf(stack, [aiko, sam], SONGS);
@@ -255,7 +258,7 @@ describe.skipIf(stack === undefined)("music listening", { timeout: 240_000 }, ()
 
     const listens = [0, 2, 0, 2, 0].map((index, order) =>
       startOf(trackAt(shelf, index), null, now - 600_000 + order * 60_000, {
-        heardMs: order === 4 ? 3_600_000 : 1_000 * order,
+        heardMs: order === 4 ? 100 * COUNT_CEILING_MS : 1_000 * order,
       }),
     );
 
@@ -268,8 +271,8 @@ describe.skipIf(stack === undefined)("music listening", { timeout: 240_000 }, ()
     expect(rows.map((row) => row.startedAt)).toEqual(
       rows.map((row) => row.startedAt).toSorted((a, b) => b - a),
     );
-    // The last start claims an hour heard in 40 seconds: it keeps 40 seconds and a little more.
-    expect(rows.map((row) => row.heardMs)).toEqual([43_000, 3_000, 2_000, 1_000, 0]);
+    // The last start claims far more than a day heard: it keeps a day.
+    expect(rows.map((row) => row.heardMs)).toEqual([COUNT_CEILING_MS, 3_000, 2_000, 1_000, 0]);
     expect(await listensOf(sam)).toEqual([]);
   });
 
@@ -341,25 +344,49 @@ describe.skipIf(stack === undefined)("music listening", { timeout: 240_000 }, ()
     expect(await listensOf(aiko)).toEqual([]);
   });
 
-  it("records a start its offset moves past the server's clock as ending no later than now", async () => {
+  it("records a start its offset moves past the server's clock as ending no later than now, keeping its heard time", async () => {
     if (stack === undefined) return;
     const aiko = await member(stack, "aiko");
     const shelf = await musicShelf(stack, [aiko], SONGS);
-    const startedAt = Date.now() - 60_000;
+    // Heard offline for 40 seconds on a phone whose clock ran an hour fast, then set right before
+    // the send: the offset it measures is about 0, so both times land past now.
+    const startedAt = Date.now() + 3_600_000 - 40_000;
+    const before = Date.now();
 
     expect(
       await aiko.signedIn.client.mutation(api.music.play.end, {
         listens: [startOf(trackAt(shelf, 0), null, startedAt)],
-        clockOffsetMs: 3_600_000,
+        clockOffsetMs: 0,
       }),
     ).toEqual({ recorded: 1 });
 
     const after = Date.now();
     const [row] = await listensOf(aiko);
 
+    expect(row?.startedAt).toBeGreaterThanOrEqual(before);
     expect(row?.startedAt).toBeLessThanOrEqual(after);
     expect(row?.endedAt).toBe(row?.startedAt);
-    expect(row?.heardMs).toBe(1000);
+    expect(row?.heardMs).toBe(40_000);
+  });
+
+  it("keeps a start's heard time when its device's clock is set back during the song", async () => {
+    if (stack === undefined) return;
+    const aiko = await member(stack, "aiko");
+    const shelf = await musicShelf(stack, [aiko], SONGS);
+    // Heard for 40 seconds on a phone whose clock ran an hour fast when the song began and was set
+    // right before it ended.
+    const endedAt = Date.now();
+
+    expect(
+      await aiko.signedIn.client.mutation(api.music.play.end, {
+        listens: [startOf(trackAt(shelf, 0), null, endedAt + 3_600_000 - 40_000, { endedAt })],
+        clockOffsetMs: 0,
+      }),
+    ).toEqual({ recorded: 1 });
+
+    const [row] = await listensOf(aiko);
+
+    expect(row?.heardMs).toBe(40_000);
   });
 
   it("refuses a start as not_found without a grant, for a kid's explicit song, and when missing", async () => {

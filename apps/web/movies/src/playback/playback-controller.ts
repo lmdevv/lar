@@ -7,7 +7,7 @@ import type {
 import type { StartedPlayback } from "@lar-media/contracts/models/playback";
 import { Milliseconds } from "@lar-media/contracts/units";
 import type { CallError } from "@lar-media/sdk/effect";
-import { Playback, PlayerDiagnostics, StallWatchdog } from "@lar-media/sdk/effect";
+import { Playback, PlayerDiagnostics, ProgressReport, StallWatchdog } from "@lar-media/sdk/effect";
 import { Data, Effect, Exit, Option, Predicate, Result, Scope } from "effect";
 
 import type { EpisodeId, MediaFileId, TitleId } from "@/lib/catalog";
@@ -34,8 +34,6 @@ import type { AttachedStream, Observe, StreamAttacher, StreamFailure } from "./s
 import { describeFailure } from "./stream-attachment";
 import { startArgs, startPlay } from "./play-session";
 import type { CoreStart, PlayCommands, StartedPlay } from "./play-session";
-import { reportProgress } from "./progress-reporter";
-import type { StopReporting } from "./progress-reporter";
 import { runSdk } from "./sdk-calls";
 import { SubtitleRetimer, clampSubtitleDelay } from "./subtitle-timing";
 import type { RetimedElement } from "./subtitle-timing";
@@ -65,6 +63,8 @@ export interface PlaybackRequest {
   readonly start: StartChoice;
   /** The quality this browser plays at, as the viewer last chose it. */
   readonly quality: QualityChoice;
+  /** Whether playback follows a group session now, which its progress reports say. */
+  readonly session: () => boolean;
 }
 
 export interface PlaybackServices {
@@ -275,7 +275,7 @@ export class PlaybackController {
   #attached: AttachedStream | null = null;
   #generation = 0;
   #recoveries = 0;
-  #reporting: StopReporting | null = null;
+  #reporting: ProgressReport.StopReporting | null = null;
   #diagnostics: {
     readonly recorder: PlayerDiagnostics.Recorder;
     readonly scope: Scope.Closeable;
@@ -1474,7 +1474,12 @@ export class PlaybackController {
   #startReporting(play: StartedPlay): void {
     if (this.#reporting !== null) return;
 
-    this.#reporting = reportProgress(this.#services.play.report, play.start, this.output);
+    this.#reporting = ProgressReport.reportProgress(
+      this.#services.play.report,
+      play.start,
+      this.output,
+      { session: this.#request.session },
+    );
   }
 
   #startDiagnostics(): void {

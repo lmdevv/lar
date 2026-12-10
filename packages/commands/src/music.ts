@@ -144,7 +144,10 @@ const listenEnd = v.union(v.literal("finished"), v.literal("skipped"), v.literal
 
 /** How the listener played one start of a song, as their device kept it. */
 const listenFacts = {
-  /** Song time heard, in milliseconds: a pause, a stall, or a seek ahead adds nothing. */
+  /**
+   * Song time heard, in milliseconds: a pause, a stall, or a seek ahead adds nothing. The server
+   * keeps it in whole milliseconds up to a day.
+   */
   heardMs: v.number(),
   end: listenEnd,
   /** Added to the queue by autoplay, not by the listener. */

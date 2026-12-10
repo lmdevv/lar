@@ -302,6 +302,62 @@ export const moviesTables = {
     .index("by_user_title_played", ["userId", "titleId", "lastPlayedAt"])
     .index("by_user_played", ["userId", "lastPlayedAt"]),
 
+  /**
+   * One start of a movie or an episode in a person's viewing history, which its progress reports
+   * keep up to date: how long the picture played, and from where to where. A rewatch is a new row.
+   * Rows keep the names they were written with and stay when their title is purged.
+   */
+  viewings: defineTable({
+    userId: v.id("users"),
+    titleId: v.id("titles"),
+    episodeId: nullable(v.id("episodes")),
+    fileId: v.id("mediaFiles"),
+    /** The `movies.play.start` it came from, so a start records once; null when offline. */
+    playbackId: nullable(v.string()),
+    /**
+     * An offline viewing's start by its device's clock, so the same viewing sent again records
+     * once; null when streamed.
+     */
+    offlineAt: nullable(v.number()),
+    /**
+     * Streamed: the server's time when it started the playback, before loading and any resume
+     * prompt. A download: the phone's meter start moved onto the server's clock, no later than it
+     * arrived.
+     */
+    startedAt: v.number(),
+    /**
+     * Streamed: the server's time when it handled the newest report it kept. A download: the
+     * phone's newest checkpoint moved onto the server's clock, no later than it arrived. A player
+     * reports at a pause and when it is left, so this can be later than the picture last moved.
+     */
+    lastAt: v.number(),
+    /**
+     * How long the picture played, as the player counted it: pauses, stalls, seeks, and sleep add
+     * nothing. The highest count its reports gave, each cut at a day and checked
+     * against no clock.
+     */
+    watchedMs: v.number(),
+    /** Where the first report put playback, and where the newest one did. */
+    fromPositionMs: v.number(),
+    toPositionMs: v.number(),
+    durationMs: v.number(),
+    /** Whether any of it played while following a group session. */
+    session: v.boolean(),
+    /** The device it played on, when its sign-in is bound to one. */
+    deviceId: nullable(v.id("devices")),
+    /** The device's offset from UTC as it played, in minutes. */
+    utcOffsetMinutes: v.number(),
+    /** The movie's or the show's name when it played. */
+    name: v.string(),
+    /** The episode's place and name when it played; null for a movie. */
+    episode: nullable(
+      v.object({ seasonNumber: v.number(), episodeNumber: v.number(), name: v.string() }),
+    ),
+  })
+    .index("by_user_started", ["userId", "startedAt"])
+    .index("by_user_playback", ["userId", "playbackId"])
+    .index("by_user_file_offline", ["userId", "fileId", "offlineAt"]),
+
   myList: defineTable({
     userId: v.id("users"),
     titleId: v.id("titles"),

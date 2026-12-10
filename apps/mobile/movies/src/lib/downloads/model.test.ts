@@ -136,6 +136,10 @@ const kept = (id: FileId, revision = "r1"): ReadonlyArray<DownloadEvent> => [
   DownloadEvent.Finished({ id }),
 ];
 
+/** When each viewing with progress in `store`'s queue started, in queue order. */
+const viewingStartsOf = (store: DownloadStore) =>
+  store.pendingProgress.map((entry) => entry.viewing?.startedAt);
+
 describe("the download store", () => {
   it("queues each file once, oldest first", () => {
     const store = run(
@@ -301,33 +305,75 @@ describe("the download store", () => {
     expect(refreshed.downloads[0]?.added).toBe(true);
   });
 
-  it("queues the latest offline position of each file until the server took it", () => {
+  it("queues the latest progress of each viewing of a file until the server took it", () => {
+    const first = { startedAt: 5, fromPositionMs: 0, watchedMs: 1_000, utcOffsetMinutes: 60 };
+    const second = { ...first, startedAt: 40, fromPositionMs: 3_000, watchedMs: 500 };
+
+    const playedTo = (positionMs: number, at: number, viewing: typeof first) =>
+      DownloadEvent.Played({ id: duneFile, positionMs, durationMs: 3_180_000, at, viewing });
+
     const played = run(
       DownloadEvent.Added({ download: movie, at: 1 }),
       ...kept(duneFile),
-      DownloadEvent.Played({ id: duneFile, positionMs: 1_000, durationMs: 3_180_000, at: 10 }),
-      DownloadEvent.Played({ id: duneFile, positionMs: 2_000, durationMs: 3_180_000, at: 20 }),
+      playedTo(1_000, 10, first),
+      playedTo(2_000, 20, { ...first, watchedMs: 2_000 }),
     );
 
     expect(played.pendingProgress).toStrictEqual([
-      { fileId: duneFile, positionMs: 2_000, durationMs: 3_180_000, playedAt: 20 },
+      {
+        fileId: duneFile,
+        positionMs: 2_000,
+        durationMs: 3_180_000,
+        playedAt: 20,
+        viewing: { ...first, watchedMs: 2_000 },
+      },
     ]);
     expect(played.downloads[0]?.positionMs).toBe(2_000);
 
-    const [sent] = played.pendingProgress;
-
-    const later = reduce(
-      played,
-      DownloadEvent.Played({ id: duneFile, positionMs: 3_000, durationMs: 3_180_000, at: 30 }),
-    );
+    const later = reduce(played, playedTo(3_000, 30, { ...first, watchedMs: 3_000 }));
 
     expect(
-      reduce(later, DownloadEvent.ProgressSent({ sent: sent === undefined ? [] : [sent] }))
-        .pendingProgress,
+      reduce(later, DownloadEvent.ProgressSent({ sent: played.pendingProgress })).pendingProgress,
     ).toHaveLength(1);
     expect(
       reduce(played, DownloadEvent.ProgressSent({ sent: played.pendingProgress })).pendingProgress,
     ).toHaveLength(0);
+
+    const rewatched = reduce(later, playedTo(3_500, 45, second));
+
+    expect(viewingStartsOf(rewatched)).toStrictEqual([5, 40]);
+
+    const newestSent = DownloadEvent.ProgressSent({ sent: rewatched.pendingProgress.slice(1) });
+
+    expect(viewingStartsOf(reduce(rewatched, newestSent))).toStrictEqual([5]);
+  });
+
+  it("reads back progress saved without a viewing, and replaces it with the next play", () => {
+    const store = run(DownloadEvent.Added({ download: movie, at: 1 }), ...kept(duneFile));
+
+    const saved: DownloadStore = {
+      downloads: store.downloads,
+      pendingProgress: [
+        { fileId: duneFile, positionMs: 1_000, durationMs: 3_180_000, playedAt: 10 },
+      ],
+    };
+
+    expect(parseIndex(serializeStore(saved))).toStrictEqual(IndexText.AllRows({ store: saved }));
+
+    const viewing = { startedAt: 20, fromPositionMs: 1_000, watchedMs: 500, utcOffsetMinutes: 0 };
+
+    const played = reduce(
+      saved,
+      DownloadEvent.Played({
+        id: duneFile,
+        positionMs: 1_500,
+        durationMs: 3_180_000,
+        at: 21,
+        viewing,
+      }),
+    );
+
+    expect(played.pendingProgress.map((entry) => entry.viewing)).toStrictEqual([viewing]);
   });
 
   it("reads back what it wrote, and skips what it cannot read", () => {

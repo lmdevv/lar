@@ -1,7 +1,7 @@
 import type { ClientDiagnosticsRequest, PlayerObservation } from "@lar-media/contracts/diagnostics";
 import type { ClientCapabilities, SeekResponse } from "@lar-media/contracts/media-playback";
 import { Milliseconds } from "@lar-media/contracts/units";
-import { Playback, PlayerDiagnostics, StallWatchdog } from "@lar-media/sdk/effect";
+import { Playback, PlayerDiagnostics, ProgressReport, StallWatchdog } from "@lar-media/sdk/effect";
 import { Data, Effect, Exit, Option, Result, Scope } from "effect";
 import type { VideoMetadata, VideoPlayer, VideoPlayerEvents, VideoSource } from "expo-video";
 
@@ -23,8 +23,6 @@ import {
   isUnhonoured,
 } from "@/lib/player/policy";
 import type { PlayCommands, StartedPlay } from "@/lib/player/play-session";
-import { reportProgress } from "@/lib/player/progress-reporter";
-import type { ReportedStart, StopReporting } from "@/lib/player/progress-reporter";
 import { lowerQuality, qualityRequest } from "@/lib/player/quality";
 import type { QualityChoice } from "@/lib/player/quality";
 import { clampSubtitleDelay } from "@/lib/player/subtitle-delay";
@@ -168,6 +166,8 @@ export interface PlayerControllerOptions<Video extends StreamVideo = VideoPlayer
   readonly intentAt: number | null;
   /** Whether the first stream plays once it loads, or stays paused there. */
   readonly play: boolean;
+  /** Whether playback follows a group session now, which its progress reports say. */
+  readonly session: () => boolean;
   /** Whether the app is in the background as the player opens, from `AppState.currentState`. */
   readonly background: boolean;
   /**
@@ -205,8 +205,8 @@ export class PlayerController<Video extends StreamVideo = VideoPlayer> {
   /** The streamed start's playback as the media server reads it; null for a kept download. */
   #started: Playback.Playback["started"] | null = null;
   /** The streamed start the progress reports name. */
-  #reported: ReportedStart | null = null;
-  #reporting: StopReporting | null = null;
+  #reported: ProgressReport.ReportedStart | null = null;
+  #reporting: ProgressReport.StopReporting | null = null;
   #kept: Playback.Playback | null = null;
   #startAtMs = 0;
   #playback: Playback.Playback | null = null;
@@ -896,7 +896,12 @@ export class PlayerController<Video extends StreamVideo = VideoPlayer> {
     const reported = this.#reported;
 
     if (reported === null || this.#reporting !== null) return;
-    this.#reporting = reportProgress(this.#options.services.report, reported, this.port);
+    this.#reporting = ProgressReport.reportProgress(
+      this.#options.services.report,
+      reported,
+      this.port,
+      { session: this.#options.session },
+    );
   }
 
   #dropChoices(): boolean {

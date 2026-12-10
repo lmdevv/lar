@@ -42,6 +42,8 @@ export const BOUNDS = {
   fileNameBytes: 255,
   /** A playback's id from `movies.play.start`, which a progress row keeps: a UUID is 36. */
   playbackId: 64,
+  /** A name a viewing keeps: the movie's or the show's, and the episode's. */
+  viewingName: 512,
 } as const;
 
 /**
