@@ -173,7 +173,7 @@ for `logs`, then `down`.
 
 - **Images.** Build each with plain `docker build -f deploy/image/Dockerfile -t <name> .` from
   the checkout it should hold, without the `media.verify.run` label: `down` deletes every image
-  with that label, under every tag. Start with `up --image <first>`, and remove both images
+  labelled with its run and side, under every tag. Start with `up --image <first>`, and remove both images
   yourself when you're done.
 - **Another release.** In a second worktree, `scripts/set-release.sh 0.99.0` stamps every
   manifest with that version, so the image built there reports it.
@@ -381,7 +381,7 @@ A cold launch on the dev client includes fetching the bundle from Metro through 
 relative baseline to compare two builds by, never a phone's numbers. The Mac and this host are
 shared, and load moves these numbers by more than most changes: each pass records both machines'
 one-minute load at the start, before each launch, and at the end, and a pass over 0.4 per CPU on
-the Mac or 0.5 on this host at any of them is **loaded**. `node scripts/app-timings.mjs compare
+the Mac or 0.5 on this host at any of them is **loaded**. `node .agents/skills/verify-media/scripts/app-timings.mjs compare
 <app> <pass-1-dir> <pass-2-dir>` refuses a loaded pass, or one without `loads.tsv`, and prints why
 instead of a difference (exit 3). Quiet is not enough for launches: two quiet passes of one build
 on two simulators and Metro sessions moved the launch median 231 ms, while three passes on one
@@ -393,7 +393,7 @@ of one build move.
 `--record` checks the marks against the screen without the launch's zero, which no recording can
 see. Within each launch, the app's own clock gives the time from Home's content mark to each open's
 mark (`marks.ndjson`), and the recording gives the time between the same two frames; the two
-differences share no zero point. `node scripts/app-timings-truth.mjs sheets <dir>` cuts a
+differences share no zero point. `node .agents/skills/verify-media/scripts/app-timings-truth.mjs sheets <dir>` cuts a
 storyboard of each launch and press from `truth.mp4`, every frame that changed with its time in the
 recording; `frames <truth.mp4> <out.png> <seconds>...` cuts a closer look at chosen frames;
 `settle <dir>` finds, per press, the first frame from which the opened screen stands within a pixel
@@ -401,7 +401,7 @@ of where it rests (`settled.tsv`, `rest_s`). Read off each launch's first frame 
 content and, per open, the first frame showing its content at rest (`rest_s` for a kept open, whose
 content slides in with its screen; for a fetched one, the later of `rest_s` and the frame its
 content appears), write them to `truth.tsv` in the pass folder (`launch`, `open`, `home_s`,
-`open_s`), and run `node scripts/app-timings-truth.mjs judge <dir> [frame-ms]`. A later lane
+`open_s`), and run `node .agents/skills/verify-media/scripts/app-timings-truth.mjs judge <dir> [frame-ms]`. A later lane
 compares main and branch with the same marks, so a steady offset cancels: every open with no
 hitched mark must agree within three frames (50 ms), and the table gives each screen and cache
 state's spread. A push holds the screen 2 px from rest for about 65 ms before it snaps into
@@ -421,7 +421,7 @@ person and puts a title, a file, and a host in its stack (`SYNTHETIC`); `$S cli 
 an SDK tag and its own request id (`FORGED`): its reports name them `NotAnError`, `Other`, or
 `TypeError`, never `TransportError`, and the log holds none of the ids. `bundle` rejects from inside
 Metro's module loader, so its top frames are positions in the bundle: `$S cli -- logs --grep
-Client.error --json | node scripts/symbolicate.mjs <map>` turns them into source lines, with Metro's
+Client.error --json | node .agents/skills/verify-media/scripts/symbolicate.mjs <map>` turns them into source lines, with Metro's
 map of the bundle it served (the bundle's address with `.map` in place of `.bundle`) or, for a
 release build, `main.jsbundle.map` from `scripts/ios-release-bundle.sh` at the release's tag. A
 report goes out only under the account that was signed in when it happened; a sign-out or another
@@ -432,7 +432,7 @@ account drops it.
 `$S hardware [--side S] none|qsv|vaapi` moves a running side to another `HARDWARE_ACCELERATION`:
 Compose recreates its container with the GPU override or without it, keeping the data and the
 port, and the command waits for health as `up` does. `$S hardware-matrix [--side S] [--paths
-cpu,qsv,vaapi] [--rows ROW,...]` plays a fixture per video stage on each path through the
+cpu,qsv,vaapi] [--rows ROW,...] [--grid-only]` plays a fixture per video stage on each path through the
 service's playback negotiation, judges the bytes it serves and where each stage ran, and writes
 `captures/verify/<run>/hardware-matrix/grid.md`, `grid.tsv`, and `grid.json`, with each cell's
 evidence beside them. `$S apple-check [--side S] [--paths P] [--rows R]` has AVFoundation on the

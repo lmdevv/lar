@@ -88,8 +88,7 @@ Preconditions:
 
 - The commands read the log over the network, as the person's CLI session, so they run from the
   host through `$S cli` like any other command.
-- `diagnostics playback` prints JSON unless `--human` is given; `logs` prints lines unless `--json`
-  is.
+- `diagnostics playback` and `logs` print JSON unless `--human` is given.
 - A session shows once the media service has logged it. The player's own records arrive a few
   seconds after they happen, in batches.
 - `$S logs` is the container's whole output, Convex's included. `$S cli -- logs` is the media
