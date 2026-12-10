@@ -553,10 +553,14 @@ during a stream, first on the GPU without it and then in software.
   match. `lar diagnostics playback <session-id>` builds a session's timeline from both sides;
   admins read any session and other accounts only their own, a few times a minute. Audio/video drift is not measured:
   no player reports it.
-- The web apps report their unexpected errors, a crashed page and uncaught errors and unhandled
-  rejections, to `POST /api/client-errors` with the signed-in account's token. Each lands as `Client.error` at `WARN` with the account, platform, app
-  version, page, error name, message, and stack, cut to fixed bounds and redacted like every
-  other line. The SDK request id an error carries is kept as `failedRequestId`, and a playback
+- The movies, music, and account web apps report their unexpected errors, a crashed page, an
+  error a page's boundary caught, and uncaught errors and unhandled rejections, to
+  `POST /api/client-errors` with the signed-in account's token; a signed-out page, such as
+  sign-in, sends nothing. Each lands as `Client.error` at `WARN` with the account, platform, `app`
+  (`movies`, `music`, or `account`, the names the iOS apps' errors carry), app version, page,
+  error name, message, and stack, cut to fixed bounds and redacted like every other line. The
+  page is its path alone: the secret of an invite, reset, or guest link after `#` and a device
+  sign-in's code in the query never leave the browser. The SDK request id an error carries is kept as `failedRequestId`, and a playback
   session the app names as `claimedSessionId`, never as `sessionId`, and `lar diagnostics
   sessions` counts only records that name a session, so error reports never crowd sessions out.
   An app sends a repeated error once per 30 s and, after a `429`, nothing until its

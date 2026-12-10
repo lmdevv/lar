@@ -14,11 +14,8 @@ import type { PlayOnSurface } from "@/components/player/play-on";
 import type { TrackId } from "@/lib/models";
 import { isDesktopNow } from "@/lib/use-media";
 
-/**
- * Which full-screen Now Playing view is open, if any: `player` is the cover on desktop and the full
- * player on phones, `queue` adds the queue, and `lyrics` the playing song's lyrics.
- */
-export type NowPlayingView = "player" | "queue" | "lyrics";
+import { CLOSED, lyricsToggled, nowPlayingToggled, queueChange, shown } from "./views";
+import type { NowPlayingState, NowPlayingView } from "./views";
 
 /**
  * App-wide UI state that several screens open or close.
@@ -26,6 +23,14 @@ export type NowPlayingView = "player" | "queue" | "lyrics";
 export interface UiState {
   readonly nowPlaying: NowPlayingView | null;
   readonly setNowPlaying: (view: NowPlayingView | null) => void;
+  /** Opens Now Playing on the cover, or closes it from any view. */
+  readonly toggleNowPlaying: () => void;
+  /** Opens Now Playing on the lyrics, or leaves them for the view they were opened from. */
+  readonly toggleLyrics: () => void;
+  /** Does what the player's queue button does on the layout shown (see `queueChange`). */
+  readonly toggleQueue: () => void;
+  /** Opens the queue as the queue button would on the layout shown, never closing it. */
+  readonly openQueue: () => void;
   /** The desktop queue panel beside the main column. */
   readonly queueOpen: boolean;
   readonly setQueueOpen: (open: boolean) => void;
@@ -54,7 +59,8 @@ const UiContext = createContext<UiState | null>(null);
 
 /** Holds {@link UiState} for the signed-in app. */
 export function UiStateProvider({ children }: { readonly children: ReactNode }) {
-  const [nowPlaying, setNowPlayingView] = useState<NowPlayingView | null>(null);
+  const [nowPlayingState, setNowPlayingState] = useState<NowPlayingState>(CLOSED);
+  const nowPlaying = nowPlayingState.view;
   const [queueOpen, setQueueOpen] = useState(false);
   const [commandOpen, setCommandOpen] = useState(false);
   const [playOn, setPlayOn] = useState<PlayOnSurface | null>(null);
@@ -69,10 +75,35 @@ export function UiStateProvider({ children }: { readonly children: ReactNode }) 
   }, []);
 
   const setNowPlaying = useCallback((view: NowPlayingView | null) => {
-    setNowPlayingView(view);
-
-    if (view !== null) setPlayOn((opened) => (opened === "popover" ? null : opened));
+    setNowPlayingState((state) => shown(state, view));
   }, []);
+
+  const toggleNowPlaying = useCallback(() => setNowPlayingState(nowPlayingToggled), []);
+
+  const toggleLyrics = useCallback(() => setNowPlayingState(lyricsToggled), []);
+
+  // Now Playing covers the player bar, so opening it closes "Play on" if it is the bar's popover,
+  // before the popover could paint over it.
+  useLayoutEffect(() => {
+    if (nowPlaying !== null) setPlayOn((opened) => (opened === "popover" ? null : opened));
+  }, [nowPlaying]);
+
+  const changeQueue = useCallback(
+    (toggle: boolean) => {
+      const change = queueChange(
+        { view: nowPlaying, panelOpen: queueOpen, desktop: isDesktopNow() },
+        toggle,
+      );
+
+      if (change.kind === "panel") setQueueOpen(change.open);
+      else setNowPlaying(change.view);
+    },
+    [nowPlaying, queueOpen, setNowPlaying],
+  );
+
+  const toggleQueue = useCallback(() => changeQueue(true), [changeQueue]);
+
+  const openQueue = useCallback(() => changeQueue(false), [changeQueue]);
 
   const surface = useRef({ playOnPopoverMounted, nowPlayingOpen: nowPlaying !== null });
 
@@ -103,6 +134,10 @@ export function UiStateProvider({ children }: { readonly children: ReactNode }) 
     (): UiState => ({
       nowPlaying,
       setNowPlaying,
+      toggleNowPlaying,
+      toggleLyrics,
+      toggleQueue,
+      openQueue,
       queueOpen,
       setQueueOpen,
       commandOpen,
@@ -126,6 +161,10 @@ export function UiStateProvider({ children }: { readonly children: ReactNode }) 
       closePlayOn,
       setPlayOnPopoverMounted,
       setNowPlaying,
+      toggleNowPlaying,
+      toggleLyrics,
+      toggleQueue,
+      openQueue,
       jamOpen,
       newPlaylist,
       openNewPlaylist,
@@ -144,3 +183,10 @@ export const useUi = (): UiState => {
 
   return state;
 };
+
+/**
+ * Whether the full-screen Now Playing is open, which covers the page. False on a guest's page,
+ * which sits outside `UiStateProvider` and has no Now Playing, so shared components can ask.
+ */
+export const useNowPlayingOpen = (): boolean =>
+  (useContext(UiContext)?.nowPlaying ?? null) !== null;

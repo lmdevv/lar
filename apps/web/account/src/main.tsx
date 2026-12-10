@@ -1,12 +1,19 @@
 import { createPlatform } from "@lar-media/sdk/promise";
+import { PlatformClientProvider } from "@lar-media/sdk/react";
+import { ErrorReporting } from "@lar-media/ui/components/error-reporting";
+import type { WebApp } from "@lar-media/ui/components/error-reporting";
 import { RouterProvider, createRouter } from "@tanstack/react-router";
 import { StrictMode } from "react";
+import type { ReactNode } from "react";
 import ReactDOM from "react-dom/client";
 
 import { openBrowserSession } from "@lar-media/ui/lib/browser-session";
 import { reloadOnStaleChunk } from "@lar-media/ui/lib/stale-build";
 
-import { PLATFORM_URL, SIGN_IN_URL } from "./env";
+import packageJson from "../package.json" with { type: "json" };
+
+import { MEDIA_BASE_URL, PLATFORM_URL, SIGN_IN_URL } from "./env";
+import { RouteErrorScreen } from "./screens/states";
 import { showsLinkSecret, takeLinkSecret } from "./session/link-secret";
 import { routeTree } from "./routeTree.gen";
 
@@ -19,6 +26,8 @@ const linkSecret = takeLinkSecret(window.location, window.history);
 window.addEventListener("hashchange", () => {
   if (showsLinkSecret(window.location)) window.location.reload();
 });
+
+const app: WebApp = { name: "account", version: packageJson.version, mediaUrl: MEDIA_BASE_URL };
 
 const store = await openBrowserSession();
 
@@ -34,10 +43,18 @@ const router = createRouter({
   defaultPendingMs: 300,
   defaultPendingMinMs: 300,
   scrollRestoration: true,
+  defaultErrorComponent: RouteErrorScreen,
   context: {
     store,
     linkSecret,
     platform,
+  },
+  Wrap: function Providers({ children }: { readonly children: ReactNode }) {
+    return (
+      <PlatformClientProvider platform={platform}>
+        <ErrorReporting app={app}>{children}</ErrorReporting>
+      </PlatformClientProvider>
+    );
   },
 });
 

@@ -70,6 +70,8 @@ export const DOCUMENT_BYTES = {
   playlists: 4 * 1024,
   /** Ids, numbers, and a tie: a person's rows hold no free text but a playback id. */
   small: 1024,
+  /** A listening log row: a song's title, artist, and album at their maximums, and a playback id. */
+  listens: 6 * 1024,
 } as const;
 
 /** Every music table's bound, typed over the schema's tables, so a table added without one fails. */
@@ -90,6 +92,7 @@ export const TABLE_BYTES = {
   playlistItems: DOCUMENT_BYTES.small,
   likes: DOCUMENT_BYTES.small,
   plays: DOCUMENT_BYTES.small,
+  listens: DOCUMENT_BYTES.listens,
   playQueues: DOCUMENT_BYTES.small,
   playQueueEntries: DOCUMENT_BYTES.small,
 } as const satisfies { readonly [Table in keyof typeof musicTables]: number };
@@ -259,6 +262,15 @@ export const descriptionWithin = (description: string | null): string | null =>
 export const fitPlay = (play: Fields<"plays">): Fields<"plays"> => ({
   ...play,
   playbackId: play.playbackId === null ? null : cut(play.playbackId, MUSIC_BOUNDS.playbackId),
+});
+
+/** A listening log row with its names and playback id within their maximums. */
+export const fitListen = (listen: Fields<"listens">): Fields<"listens"> => ({
+  ...listen,
+  playbackId: listen.playbackId === null ? null : cut(listen.playbackId, MUSIC_BOUNDS.playbackId),
+  title: name(listen.title),
+  artist: name(listen.artist),
+  album: name(listen.album),
 });
 
 /** Room a lyrics row's `trackId` and field names take beside its sets, in Convex's measure. */

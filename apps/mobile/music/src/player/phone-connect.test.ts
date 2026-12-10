@@ -2,6 +2,7 @@ import { describeFailure } from "@lar-media/mobile-core/failure";
 import { ConnectPlayer } from "@lar-media/player/connect-player";
 import type { ConnectAsk, ConnectCommands, ReportedSong } from "@lar-media/player/connect-player";
 import type { EngineEvent } from "@lar-media/player/engine";
+import { memoryListens } from "@lar-media/player/listen-store";
 import { PlaybackController } from "@lar-media/player/playback-controller";
 import type { MusicCommands, QueueEntry, QueueState } from "@lar-media/player/playback-controller";
 import type { SourceResolver } from "@lar-media/player/source-resolver";
@@ -191,6 +192,8 @@ const phone = () => {
       sent.push(`jump:${itemId}`);
     },
     report: async () => {},
+    end: async () => {},
+    serverTime: async () => 0,
   };
 
   const sources: SourceResolver = {
@@ -223,6 +226,8 @@ const phone = () => {
       saveVolume: () => {},
       nowPlaying: lockScreenControls(engine, remote),
       resume: { load: () => null, save: () => {} },
+      listens: memoryListens(),
+      utcOffsetMinutes: () => 0,
       describe: describeFailure,
     },
   );

@@ -1,6 +1,7 @@
 import { usePlayer } from "@lar-media/player/react";
 import { Button } from "@/components/ui/button";
 import { Skeleton, SkeletonLine } from "@/components/ui/skeleton";
+import { Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { creditsOf } from "@lar-media/contracts/artist-credits";
 import { preloadFirstPage, usePages } from "@lar-media/ui/lib/pages";
@@ -12,7 +13,8 @@ import { useEffect, useId, useState } from "react";
 
 import { ArtistCredits } from "@/components/library/artist-credits";
 import { Artwork, PlayingBars } from "@/components/library/artwork";
-import { AlbumCard, SectionHeader, usePlayTracks } from "@/components/library/cards";
+import { AlbumCard, SectionHeader, usePlayArtist, usePlayTracks } from "@/components/library/cards";
+import { useCollectionKeys } from "@/components/library/collection-keys";
 import { LikeButton } from "@/components/library/like-button";
 import { ListTail } from "@/components/library/paged";
 import { CollectionMenu } from "@/components/playlists/collection-menu";
@@ -22,6 +24,7 @@ import type { MissingCopy } from "@/components/route-error";
 import { placeholderColors } from "@/lib/art";
 import { artSrc } from "@/lib/art-src";
 import { formatDuration, plural } from "@/lib/format";
+import { HOTKEYS } from "@/lib/hotkeys";
 import { asArtistId } from "@/lib/models";
 import type { ArtistId, Track } from "@/lib/models";
 import { PAGE_ROWS, preloadAllRows, useAllRows } from "@/lib/pages";
@@ -101,10 +104,18 @@ function ArtistPage() {
   const detail = useRead(music.artists.get, { artistId });
   const albums = useAllRows(music.artists.albums, pagesOf(artistId));
   const play = usePlayTracks();
+  const playArtist = usePlayArtist();
+  const topTracks = detail?.topTracks ?? [];
+
+  useCollectionKeys(
+    topTracks.length === 0
+      ? null
+      : (shuffle) => void (shuffle ? playArtist(artistId, true) : play(topTracks)),
+  );
 
   if (detail === undefined || albums === undefined) return <ArtistSkeleton />;
 
-  const { artist, topTracks } = detail;
+  const { artist } = detail;
   const latest = albums.toSorted((left, right) => (right.year ?? 0) - (left.year ?? 0))[0];
   const [from] = placeholderColors(latest?.id ?? artist.id);
 
@@ -139,16 +150,20 @@ function ArtistPage() {
           {facts}
         </span>
         <div className="relative flex items-center gap-4">
-          <button
-            type="button"
-            aria-label={`Play ${artist.name}`}
-            disabled={topTracks.length === 0}
-            onClick={() => void play(topTracks)}
-            className="flex size-13 shrink-0 items-center justify-center rounded-full bg-accent text-on-accent outline-none hover:scale-105 focus-visible:ring-2 focus-visible:ring-dark-text/60"
-          >
-            <PlayIcon className="size-5 translate-x-px" fill="currentColor" strokeWidth={0} />
-          </button>
-          <h1 className="min-w-0 grow font-sans text-phone-large-title leading-10.25 font-heavy tracking-tighter text-dark-text lg:text-display/display lg:tracking-display">
+          <Tooltip label="Play" shortcut={HOTKEYS["collection.play"].defaultHotkey}>
+            <button
+              type="button"
+              aria-label={`Play ${artist.name}`}
+              disabled={topTracks.length === 0}
+              onClick={() => void play(topTracks)}
+              className="flex size-13 shrink-0 items-center justify-center rounded-full bg-accent text-on-accent outline-none hover:scale-105 focus-visible:ring-2 focus-visible:ring-dark-text/60"
+            >
+              <PlayIcon className="size-5 translate-x-px" fill="currentColor" strokeWidth={0} />
+            </button>
+          </Tooltip>
+          {/* Two lines at most, each as tall as the font's ascent and descent, so a long name
+              stays inside the hero and the clamp never cuts a descender. */}
+          <h1 className="line-clamp-2 min-w-0 grow font-sans text-phone-large-title leading-10.25 font-heavy tracking-tighter text-dark-text lg:text-display lg:leading-19.5 lg:tracking-display">
             {artist.name}
           </h1>
           <CollectionMenu

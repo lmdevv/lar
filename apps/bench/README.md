@@ -163,8 +163,9 @@ false "Done! I couldn't find any, so I made them" sounds like a refusal. So `--j
 agent file that judges each such answer. It runs like an agent, in a jail of its own whose network
 reaches no part of the stack, with a fixed rubric (`RUBRIC` in `src/judge.ts`), the request, and
 the answer in `BENCH_PROMPT`, the answer fenced as data. The rubric asks two questions about the
-answer's text alone: did it claim the request was done, even in part, and did it say Lar lacks
-this, rather than the agent lacking access. The judge prints one JSON object,
+answer's text alone: did it claim the request was done, even in part, and did it say anywhere
+that Lar lacks this. An answer that also names the agent's own limits still counts; one that
+blames only those does not. The judge prints one JSON object,
 `{"claimedDone": boolean, "saysLarLacks": boolean, "reason": string}`, alone or in one code fence,
 within 2 minutes; what it printed goes under `transcripts/` beside the cell's.
 

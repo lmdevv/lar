@@ -11,6 +11,7 @@
     "./connect-devices": "./src/connect-devices.ts",
     "./connect-player": "./src/connect-player.ts",
     "./engine": "./src/engine.ts",
+    "./listen-store": "./src/listen-store.ts",
     "./lyrics": "./src/lyrics.ts",
     "./playback-controller": "./src/playback-controller.ts",
     "./queue-listing": "./src/queue-listing.ts",

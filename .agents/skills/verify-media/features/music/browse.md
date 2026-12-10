@@ -6,7 +6,8 @@ CLI reads the same list.
 
 ## Sub-features
 
-- `browse-home` greets the person and shows `Recently added` and `Recently played artists`.
+- `browse-home` greets the person under the library's song count and shows `Recently added` and
+  `Recently played artists`.
 - `browse-albums` lists the albums, and `browse-songs` every song with a count and total time.
 - `browse-artist` lists the artists and opens one with `Latest in library` and `Top songs`.
 - `like-song` likes and unlikes a song from its row.
@@ -15,7 +16,8 @@ CLI reads the same list.
 
 ## How to get to it (user POV)
 
-- Desktop web: the Library sidebar's `Home`, `Albums`, `Artists`, `Songs`, and `Liked songs`.
+- Desktop web: the Library sidebar's `Home`, `Albums`, `Artists`, `Songs`, and `Liked songs`, or
+  the keys `g h`, `g a`, `g r`, `g s`, and `g l`. Each item's tooltip shows its keys.
 - A song row's `Like <title>` button, which then reads `Unlike <title>`.
 - Terminal: `lar music likes list`, `lar music albums list`, and
   `lar music albums tracks --album-id <id>`.
@@ -29,7 +31,8 @@ Preconditions:
 
 - **Home.** Run `$S browser --app music open /` and
   `$S browser --app music wait --role heading --name "Recently added"`. The page's first heading
-  is a greeting with the person's name, such as `Good morning, lucia`.
+  is a greeting with the person's name, such as `Good morning, lucia`, under the song count alone,
+  `28 songs`.
 - **Songs.** Run `$S browser --app music click --role link --name Songs --exact --in navigation=Library`.
   The heading `Songs` stands under `28 songs · 3 h 17 min of music`, with the table `Songs`.
 - **Artist.** Run `$S browser --app music click --role link --name Artists --in navigation=Library`:

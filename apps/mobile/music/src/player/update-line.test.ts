@@ -1,5 +1,6 @@
 import { Forbidden } from "@lar-media/contracts/errors";
 import { describeFailure } from "@lar-media/mobile-core/failure";
+import { memoryListens } from "@lar-media/player/listen-store";
 import { PlaybackController } from "@lar-media/player/playback-controller";
 import type { MusicCommands, QueueState } from "@lar-media/player/playback-controller";
 import { ticketSources } from "@lar-media/player/source-resolver";
@@ -61,6 +62,8 @@ const player = ({
     track: async () => song,
     jump: async () => {},
     report: async () => {},
+    end: async () => {},
+    serverTime: async () => 0,
   };
 
   const controller = new PlaybackController(
@@ -80,6 +83,8 @@ const player = ({
       saveVolume: () => {},
       nowPlaying: { setHandlers: () => {}, show: () => {}, commanded: () => {} },
       resume: { load: () => null, save: () => {} },
+      listens: memoryListens(),
+      utcOffsetMinutes: () => 0,
       describe: describeFailure,
     },
   );

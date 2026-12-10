@@ -9,7 +9,7 @@ import { coreStackFromEnvFile } from "../stack-env";
 
 const stack = coreStackFromEnvFile();
 
-describe.skipIf(stack === undefined)("core.server.info", { timeout: 60_000 }, () => {
+describe.skipIf(stack === undefined)("core.server", { timeout: 60_000 }, () => {
   it("tells a caller with no session the server's name, version, and that it has an owner", async () => {
     if (stack === undefined) return;
 
@@ -22,6 +22,17 @@ describe.skipIf(stack === undefined)("core.server.info", { timeout: 60_000 }, ()
       version: packageJson.version,
       hasOwner: true,
     });
+  });
+
+  it("tells a caller with no session the server's clock as it answers", async () => {
+    if (stack === undefined) return;
+
+    const client = new ConvexHttpClient(stack.url, { logger: false });
+    const before = Date.now();
+    const { serverTime } = await client.action(api.core.server.time, {});
+
+    expect(serverTime).toBeGreaterThanOrEqual(before);
+    expect(serverTime).toBeLessThanOrEqual(Date.now());
   });
 
   it("rejects arguments the declaration does not allow", async () => {

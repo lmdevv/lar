@@ -2,7 +2,7 @@ import { usePlatform } from "@lar-media/sdk/react";
 import { useEffect, useEffectEvent, useMemo, useState, useSyncExternalStore } from "react";
 
 import { MEDIA_BASE_URL } from "@/env";
-import { useMediaServer } from "@/session/error-reporting";
+import { useMediaServer } from "@lar-media/ui/components/error-reporting";
 
 import { browserMediaSupport } from "./browser-support";
 import { answeredCapabilities } from "./capabilities";

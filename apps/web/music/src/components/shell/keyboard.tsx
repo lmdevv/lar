@@ -1,9 +1,13 @@
+import { lyricsButton, lyricsOffer } from "@lar-media/player/lyrics";
 import { usePlayer, usePositionReader } from "@lar-media/player/react";
 import { isTypingTarget, shortcutOptions, unlessYielding } from "@lar-media/ui/lib/focus-policy";
 import { useHotkeys } from "@tanstack/react-hotkeys";
 import { useNavigate } from "@tanstack/react-router";
+import type { LinkProps } from "@tanstack/react-router";
 
-import { perform } from "@/components/player/player-actions";
+import { useJoinedJam } from "@/components/jam/jam";
+import { perform, steppedVolume } from "@/components/player/player-actions";
+import { usePlayingLyrics } from "@/components/player/playing-lyrics";
 import { HOTKEYS } from "@/lib/hotkeys";
 import { useLike } from "@/lib/use-like";
 
@@ -18,6 +22,8 @@ export const SEARCH_INPUT_ID = "search-input";
  * Binds the global shortcuts in {@link HOTKEYS}. They fire whatever button has focus and yield
  * only to text fields, open menus and dialogs, and the keys a focused control uses itself. ⌘K
  * always toggles the command menu. D closes Play on, itself an overlay, unless you type in a field.
+ * Each player key works only while its control is offered: shuffle outside a Jam, volume while
+ * this browser plays, and lyrics while the song has some or they are open.
  */
 export function KeyboardShortcuts() {
   const player = usePlayer();
@@ -25,12 +31,23 @@ export function KeyboardShortcuts() {
   const ui = useUi();
   const navigate = useNavigate();
   const like = useLike(player.track);
+  const lyrics = lyricsButton(lyricsOffer(usePlayingLyrics()), ui.nowPlaying === "lyrics");
+  const jam = useJoinedJam();
   const playable = player.track !== null;
+  const volumeOffered = playable && player.remote === null;
 
   const seekBy = (deltaMs: number) => {
     const target = positionMs() + deltaMs;
     perform(player.seek(Math.min(Math.max(0, target), player.durationMs)));
   };
+
+  const next = unlessYielding(() => perform(player.next()));
+  const previous = unlessYielding(() => perform(player.previous()));
+
+  const stepVolume = (direction: 1 | -1) =>
+    unlessYielding(() => perform(player.setVolume(steppedVolume(player.volume, direction))));
+
+  const go = (to: NonNullable<LinkProps["to"]>) => unlessYielding(() => void navigate({ to }));
 
   useHotkeys(
     [
@@ -56,20 +73,48 @@ export function KeyboardShortcuts() {
         callback: unlessYielding(() => seekBy(SEEK_STEP_MS)),
         options: { enabled: playable },
       },
+      { hotkey: HOTKEYS["player.previous"], callback: previous, options: { enabled: playable } },
       {
-        hotkey: HOTKEYS["player.previous"],
-        callback: unlessYielding(() => perform(player.previous())),
+        hotkey: HOTKEYS["player.previous-arrow"],
+        callback: previous,
         options: { enabled: playable },
       },
+      { hotkey: HOTKEYS["player.next"], callback: next, options: { enabled: playable } },
+      { hotkey: HOTKEYS["player.next-arrow"], callback: next, options: { enabled: playable } },
       {
-        hotkey: HOTKEYS["player.next"],
-        callback: unlessYielding(() => perform(player.next())),
-        options: { enabled: playable },
+        hotkey: HOTKEYS["player.volume-up"],
+        callback: stepVolume(1),
+        options: { enabled: volumeOffered },
+      },
+      {
+        hotkey: HOTKEYS["player.volume-down"],
+        callback: stepVolume(-1),
+        options: { enabled: volumeOffered },
+      },
+      {
+        hotkey: HOTKEYS["player.shuffle"],
+        callback: unlessYielding(() => perform(player.setShuffle(!player.shuffle))),
+        options: { enabled: playable && jam === null },
       },
       {
         hotkey: HOTKEYS["player.like"],
         callback: unlessYielding(() => void like.toggle()),
         options: { enabled: playable },
+      },
+      {
+        hotkey: HOTKEYS["now-playing.toggle"],
+        callback: unlessYielding(ui.toggleNowPlaying),
+        options: { enabled: playable },
+      },
+      {
+        hotkey: HOTKEYS["queue.toggle"],
+        callback: unlessYielding(ui.toggleQueue),
+        options: { enabled: playable },
+      },
+      {
+        hotkey: HOTKEYS["lyrics.toggle"],
+        callback: unlessYielding(ui.toggleLyrics),
+        options: { enabled: playable && !lyrics.disabled },
       },
       {
         hotkey: HOTKEYS["search.focus"],
@@ -80,6 +125,11 @@ export function KeyboardShortcuts() {
           else void navigate({ to: "/search" });
         }),
       },
+      { hotkey: HOTKEYS["go.home"], callback: go("/") },
+      { hotkey: HOTKEYS["go.albums"], callback: go("/albums") },
+      { hotkey: HOTKEYS["go.artists"], callback: go("/artists") },
+      { hotkey: HOTKEYS["go.songs"], callback: go("/songs") },
+      { hotkey: HOTKEYS["go.liked"], callback: go("/liked") },
       {
         hotkey: HOTKEYS["playlists.new"],
         callback: unlessYielding(() => ui.openNewPlaylist()),

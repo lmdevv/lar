@@ -3,7 +3,8 @@
 A user plays an album, pauses, resumes, and skips, and the music really plays: audio advances in
 the browser or on the phone, and the player bar and Now Playing follow. The queue is the
 person's, so the CLI reads the queue the browser started, and each song heard for half its
-length or 30 seconds, whichever is shorter, lands in their history.
+length or 30 seconds, whichever is shorter, lands in their history. Every start, early skips
+included, lands in their listening log once it ends, with the time heard and how it ended.
 
 ## Sub-features
 
@@ -12,14 +13,19 @@ length or 30 seconds, whichever is shorter, lands in their history.
 - `play-next` skips to the next song.
 - `play-now-playing` opens Now Playing from the player bar.
 - `play-cli` reads the queue and the history from the terminal.
+- `play-listens` reads how each start ended from the listening log, a closed tab's too.
 - `play-ios` plays an album in the music iOS app.
 
 ## How to get to it (user POV)
 
-- Desktop web: `Albums` in the Library sidebar, an album, then its `Play` button.
+- Desktop web: `Albums` in the Library sidebar, an album, then its `Play` button or Enter
+  (Shift+Enter shuffles). Settings → Playback lists every key.
 - Phone web: the `Library` tab, an album, then `Play`. The mini player opens Now Playing.
-- The player bar's `Play`/`Pause`, `Next`, and `Open Now Playing` buttons.
-- Terminal: `lar music queue get`, `lar music queue list`, and `lar music history list`.
+- The player bar's `Play`/`Pause`, `Next`, and `Open Now Playing` buttons, or the keys Space, `]`,
+  and `f`. The bar shows no file format; the `FORMAT` column of `Songs` and a playlist's table, and
+  a song's `File info`, do.
+- Terminal: `lar music queue get`, `lar music queue list`, `lar music history list`, and
+  `lar music history listens`.
 - iOS app: the Library tab, an album, then `Play`.
 
 ## Driving it with verify-media
@@ -44,6 +50,15 @@ Preconditions:
   being `Doppelgänger`. `$S cli -- music history list` doesn't list `Wanderer`, skipped after a
   few seconds. After `$S browser --app music wait-audio --advance 31` it lists `Doppelgänger`
   first.
+- **Listening log.** `$S cli -- music history listens --limit 10` lists each start newest first
+  with `heardMs` and `end`. On Prisma, `Zwetschge` (2:00) is the shortest song: hover its row
+  (`hover --role row --name "8 Play Zwetschge" --in main`) to show `Play Zwetschge`, play it, and
+  `wait --role button --name "Crunch Me Beautiful" --exact --in region=Player --timeout 170000`.
+  It lists as `finished` with about 120,700 ms heard; a `Next` 2 seconds into the next song lists
+  it as `skipped` with about 2,000. A closed tab's song lists as `stopped` with what was heard at
+  its last 5-second keep, once a later tab of the same browser comes up: open a tab with
+  `open /albums --page music-2 --tab-of music` and wait for its `Albums` heading before
+  `close-page --page music`, then open another with `--tab-of music-2`.
 - **Phone and Now Playing.** Run `$S browser --app music sign-in --page music-phone --device "iPhone 15" --dark`
   and `$S browser --app music open /albums --page music-phone`, then the album and play steps
   with `--page music-phone`. The mini player is the button `Open Now Playing: <song>`. Then
@@ -73,6 +88,15 @@ Preconditions:
 - History records a song once it was heard for half its length or 30 seconds, whichever is
   shorter. A pause or a seek adds nothing, and a history check right after `Play` finds nothing
   new.
+- A song row's `Play <title>` button shows only while the row is hovered: `hover` the row first.
+- `close-page` on a page with no other tab closes its whole context, local storage included, so
+  the starts that tab kept are gone. Close a tab with another tab of it open, as above.
+- A tab that comes up after another closed takes what that tab kept, even when it was opened
+  first: its player starts a moment after `open` returns.
+- A start's `startedAt` and `endedAt` are when it played on the server's clock, whenever its call
+  landed: the player sends its offset from the server's clock, measured with `core.server.time`
+  just before the send. To check one sent through an outage, note when the song played, cut the
+  server, end the song, restore it, and compare the row with that time, not with when it landed.
 - The before side holds its own playback. Run the same steps on both sides before you compare.
 - `audio` reads only the page's own media elements.
 - An iOS app that kept a session to an earlier stack's server, with downloads from it, opens on

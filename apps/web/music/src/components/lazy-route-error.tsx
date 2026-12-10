@@ -1,6 +1,7 @@
+import { useReportAppError } from "@lar-media/ui/components/error-reporting";
 import { CatchBoundary, useLocation } from "@tanstack/react-router";
 import type { ErrorComponentProps } from "@tanstack/react-router";
-import { Suspense } from "react";
+import { Suspense, useEffect } from "react";
 import type { ReactNode } from "react";
 
 import { ChunkLoadError, lazyChunk } from "@/lib/lazy-chunk";
@@ -44,10 +45,19 @@ function Unloaded({ error }: ErrorComponentProps): ReactNode {
 /**
  * A route's error screen, loaded on demand so it stays out of the entry chunk. If its code can't
  * load, a plain message takes its place instead of a blank page; a new error tries the chunk again.
+ * The route's error goes to the server's log from here, so it is reported even then.
  */
 export function LazyRouteError(props: ErrorComponentProps) {
+  const report = useReportAppError();
+
+  useEffect(() => report(props.error, "route"), [props.error, report]);
+
   return (
-    <CatchBoundary getResetKey={() => props.error} errorComponent={Unloaded}>
+    <CatchBoundary
+      getResetKey={() => props.error}
+      errorComponent={Unloaded}
+      onCatch={(error) => report(error, "render")}
+    >
       <Suspense fallback={null}>
         <RouteError {...props} />
       </Suspense>
@@ -61,9 +71,14 @@ export function LazyRouteError(props: ErrorComponentProps) {
  */
 export function LazyPageNotFound() {
   const { pathname } = useLocation();
+  const report = useReportAppError();
 
   return (
-    <CatchBoundary getResetKey={() => pathname} errorComponent={Unloaded}>
+    <CatchBoundary
+      getResetKey={() => pathname}
+      errorComponent={Unloaded}
+      onCatch={(error) => report(error, "render")}
+    >
       <Suspense fallback={null}>
         <PageNotFound />
       </Suspense>

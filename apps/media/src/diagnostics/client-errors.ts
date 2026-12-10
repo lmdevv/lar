@@ -1,6 +1,7 @@
 /**
- * `POST /api/client-errors`: an app's unexpected error, written to the retained log at `WARN` as
- * `Client.error`. The caller's core session token must belong to a signed-in session.
+ * `POST /api/client-errors`: a web app's unexpected error, written to the retained log at `WARN` as
+ * `Client.error`, with the app that sent it named as the iOS apps' errors name theirs. The caller's
+ * core session token must belong to a signed-in session.
  *
  * Three budgets keep crash loops from rotating the log's history out: one for requests from
  * anyone, checked before the core is asked who is calling; one per account; and one for every
@@ -31,6 +32,7 @@ const annotationsOf = (report: ClientErrorReport, caller: CoreCallers.Caller) =>
   source: "client",
   userId: caller.userId,
   platform: report.platform,
+  app: report.app,
   appVersion: report.appVersion,
   kind: report.kind,
   route: report.route,

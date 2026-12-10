@@ -4,6 +4,7 @@ import { lastPerson } from "@lar-media/mobile-core/sign-in";
 import { moveHere, moveTo, playOn, remoteActions } from "@lar-media/player/connect-actions";
 import type { TransportActions } from "@lar-media/player/connect-actions";
 import type { Device } from "@lar-media/player/connect-devices";
+import { slotListens } from "@lar-media/player/listen-store";
 import { PlaybackController } from "@lar-media/player/playback-controller";
 import type {
   ControllerSnapshot,
@@ -39,6 +40,7 @@ import { settingOfQuality } from "@lar-media/player/stream-quality";
 import type { StreamQuality, StreamQualitySetting } from "@lar-media/player/stream-quality";
 import { useConnect } from "@lar-media/player/use-connect";
 import type { ConnectView, MusicItem } from "@lar-media/player/use-connect";
+import { measureClockOffset } from "@lar-media/sdk/promise";
 import type { PlatformSdk } from "@lar-media/sdk/promise";
 import { usePlatform } from "@lar-media/sdk/react";
 import { Option, Schema, Struct } from "effect";
@@ -104,7 +106,7 @@ import {
 import { withDeadline } from "./deadline";
 import { handOver } from "./hand-over";
 import type { HandBackStep, LocalQueue } from "./local-queue";
-import { LocalStore, offlinePlaysKey } from "./local-store";
+import { LocalStore, offlinePlaysKey, unsentListensKey } from "./local-store";
 import { NativeEngine, observedOpen } from "./native-engine";
 import { showPosition } from "./position-ticker";
 import type { PositionTicker } from "./position-ticker";
@@ -144,6 +146,10 @@ const RESUME_KEY = "music.resume";
 const OFFLINE_PLAYS_MAX = 500;
 
 const OFFLINE_PLAYS_RETRY_MS = 30_000;
+
+/** The server's clock (`core.server.time`), which the phone measures its own against. */
+const serverTime = async (platform: PlatformSdk): Promise<number> =>
+  (await platform.core.server.time({})).serverTime;
 
 /**
  * How long a hand-back may go unanswered before the phone goes back to its own queue, and how long
@@ -450,6 +456,11 @@ interface PhoneProps {
   readonly goLocal: { current: () => void };
   /** Where this server's and person's offline plays wait, or null when no one is known. */
   readonly playsKey: string | null;
+  /**
+   * Where this server's and person's starts not sent to the listening log yet wait, or null when
+   * no one is known.
+   */
+  readonly listensKey: string | null;
 }
 
 const createPhone = ({
@@ -459,6 +470,7 @@ const createPhone = ({
   check,
   goLocal,
   playsKey,
+  listensKey,
 }: PhoneProps): Phone => {
   const remoteCommands = requireNativeModule<
     EventEmitter<RemoteCommandEvents> & Pick<RemoteCommands, "stamp"> & LockScreenPlayers
@@ -606,6 +618,13 @@ const createPhone = ({
 
       local.update((held) => recordPlay(held, trackId, startedAt));
     },
+    end: async (listens, clockOffsetMs) => {
+      await platform.music.play.end({
+        listens: listens.map((listen) => ({ ...listen, trackId: asTrackId(listen.trackId) })),
+        clockOffsetMs,
+      });
+    },
+    serverTime: () => serverTime(platform),
   };
 
   const controller = new PlaybackController(
@@ -628,6 +647,17 @@ const createPhone = ({
       },
       nowPlaying,
       resume: resumeStore,
+      listens: slotListens(
+        listensKey === null
+          ? null
+          : {
+              read: () => appKeychains().own.read(listensKey),
+              write: (text) => {
+                appKeychains().own.write(listensKey, text);
+              },
+            },
+      ),
+      utcOffsetMinutes: (at) => -new Date(at).getTimezoneOffset(),
       describe: describeFailure,
     },
   );
@@ -1110,6 +1140,11 @@ const useHandBack = (
     [],
   );
 
+  // Starts that ended while the server was away go to the listening log once it answers again.
+  useEffect(() => {
+    if (online) controller.sendListens();
+  }, [controller, online]);
+
   // One batch at a time, so a play recorded meanwhile is not sent twice; the batch's removal
   // starts the next.
   useEffect(() => {
@@ -1121,7 +1156,7 @@ const useHandBack = (
     const send = async (): Promise<void> => {
       await platform.music.play.reportOffline({
         plays: sent.map((play) => ({ trackId: asTrackId(play.trackId), playedAt: play.playedAt })),
-        sentAt: Date.now(),
+        clockOffsetMs: await measureClockOffset(() => serverTime(platform)),
       });
       sending.current = false;
       local.update((held) => ({
@@ -1329,6 +1364,7 @@ export function PlayerProvider({ children }: { readonly children: ReactNode }) {
       check,
       goLocal,
       playsKey: person === null ? null : offlinePlaysKey(mediaUrl, person),
+      listensKey: person === null ? null : unsentListensKey(mediaUrl, person),
     }),
   );
 
