@@ -1,32 +1,38 @@
 /**
  * Follows the core's Convex function log and writes the calls worth keeping (`core-calls.ts`) to
  * the retained log: `Core.call_failed` at `ERROR`, `Core.call_refused` at `INFO`, and
- * `Core.call_slow` at `WARN`. Each names the function, its kind, what called it, its time, and a
- * code or reason from a closed set; no line holds text a caller chose (`core-calls.ts` says how).
- * A line names a function only when the core has it: the follower lists the core's functions and
- * HTTP routes with the backend's `_system/cli/modules:apiSpec` the first time a call names one,
- * and again at most once a minute while calls name one the list lacks, since a deploy adds
- * functions; any other name is written `unknown`.
+ * `Core.call_slow` at `WARN`, and a signed-out caller's call of any outcome as
+ * `Core.signed_out_call`, below `ERROR` (`isSignedOut` in `core-calls.ts` states the rule). Each
+ * names the function, its kind, what called it, its time, and a code or reason from a closed set;
+ * no line holds words a caller chose, beyond text read from the error of a call that is not signed
+ * out (`core-calls.ts` says how). A line names a function only when the core has it: the follower
+ * lists the core's functions and HTTP routes with the backend's `_system/cli/modules:apiSpec` the
+ * first time a call names one, and again at most once a minute while calls name one the list
+ * lacks, since a deploy adds functions; any other name is written `unknown`.
  *
  * The backend keeps its latest 1,000 calls in memory and answers `GET /api/stream_function_logs`
  * with the entries logged after a cursor, the time it logged the last one, waiting up to 60 s for
  * a first one. The follower asks with the core's admin key, at most once a second, starting the
- * first time after the newest call the backend holds. Before it writes a page's lines it saves the
- * page's cursor in `DATA_DIR/core-calls.cursor`, so a service that restarts resumes after the last
- * call it wrote and never writes one twice; a crash between the two loses that page's lines
- * instead. Each line carries `endedAt`, when the backend logged the call, since calls made while
- * the service was down are written when it reads them. A page that holds the whole buffer may have lost calls
- * the follower never read: `Core.calls_missed` names the span they fell in, since the log does not
- * number its entries. A backend that restarted forgets every call, so calls it made after the
- * last read and before it stopped are lost without a line.
+ * first time after the newest call the backend holds. A call an action made with no signed-in
+ * identity waits for the call that began its chain, which the backend logs after it (`settle`).
+ * Before it writes a page's lines it saves the page's cursor, with the lines still waiting, in
+ * `DATA_DIR/core-calls.cursor`, so a service that restarts resumes after the last call it wrote,
+ * still waiting on the same calls, and never writes one twice; a crash between the two loses that
+ * page's lines instead. Each line carries `endedAt`, when the backend logged the call, since calls
+ * made while the service was down are written when it reads them. A page that holds the whole
+ * buffer may have lost calls the follower never read: `Core.calls_missed` names the span they fell
+ * in, since the log does not number its entries. A backend that restarted forgets every call, so
+ * calls it made after the last read and before it stopped are lost without a line.
  *
- * Budgets hold back repeats and give failures, refusals, and slow calls each their own share
- * (`makeCallBudget`); every minute `Core.calls_suppressed` counts what they held back, at the level
- * of the lines it stands for. A log the follower cannot read, because the backend is down, refuses
- * the key, or has no such route, logs `Core.log_unreadable` once and is asked again with backoff,
- * and `Core.log_resumed` once it answers. A refused key stays refused until the service restarts
- * with the right one, since it reads its settings once, and the restarted service writes no
- * `Core.log_resumed`, since it never found the log unreadable.
+ * Budgets hold back repeats and give failures, refusals, slow calls, and signed-out calls each
+ * their own share (`makeCallBudget`); every minute `Core.calls_suppressed` counts what they held
+ * back of the first three and `Core.signed_out_calls_suppressed` the last, at the level of the
+ * lines each stands for. A log or function list the follower cannot read, because the backend is
+ * down, refuses the key, or has no such route, logs `Core.log_unreadable` once, naming which
+ * (`source`), and is asked again with backoff, and `Core.log_resumed` once both answer. A refused
+ * key stays refused until the service restarts with the right one, since it reads its settings
+ * once, and the restarted service writes no `Core.log_resumed`, since it never found the log
+ * unreadable.
  */
 import {
   Clock,
@@ -34,7 +40,6 @@ import {
   Effect,
   FileSystem,
   Layer,
-  type LogLevel,
   Option,
   Path,
   Redacted,
@@ -49,13 +54,16 @@ import * as MediaConfig from "../media-config.ts";
 import { isNotFound } from "../platform/file-info.ts";
 import {
   type CallLine,
-  classify,
   Completion,
   type FunctionNames,
+  levelOf,
   makeCallBudget,
-  type Outcome,
+  type Settled,
+  settle,
   type Suppressed,
+  type SuppressedGroup,
   UNKNOWN_FUNCTION,
+  Waiting,
 } from "./core-calls.ts";
 
 /** The follower's log messages. */
@@ -63,19 +71,15 @@ const CoreCallEvent = {
   failed: "Core.call_failed",
   refused: "Core.call_refused",
   slow: "Core.call_slow",
+  signedOut: "Core.signed_out_call",
   suppressed: "Core.calls_suppressed",
+  signedOutSuppressed: "Core.signed_out_calls_suppressed",
   missed: "Core.calls_missed",
   unreadable: "Core.log_unreadable",
   resumed: "Core.log_resumed",
   off: "Core.log_off",
   cursorUnsaved: "Core.cursor_unsaved",
 } as const;
-
-const LEVELS: Readonly<Record<Outcome, LogLevel.Severity>> = {
-  failed: "Error",
-  refused: "Info",
-  slow: "Warn",
-};
 
 const LOG_ROUTE = "/api/stream_function_logs";
 
@@ -144,7 +148,10 @@ const decodeCompletion = Schema.decodeUnknownOption(Completion);
 
 const isCompletion = Schema.is(Schema.Struct({ kind: Schema.Literal("Completion") }));
 
-const SavedCursor = Schema.fromJsonString(Schema.Struct({ cursor: Schema.Finite }));
+/** The saved place in the log, and the lines that waited there. */
+const SavedCursor = Schema.fromJsonString(
+  Schema.Struct({ cursor: Schema.Finite, waiting: Schema.Array(Waiting) }),
+);
 
 const decodeSaved = Schema.decodeUnknownOption(SavedCursor);
 
@@ -154,11 +161,13 @@ class FunctionLogUnreadable extends Schema.TaggedError<
   FunctionLogUnreadable,
   { readonly brand: unique symbol }
 >()("FunctionLogUnreadable", {
+  /** Which read failed: the function log itself, or the list of the core's functions. */
+  source: Schema.Literals(["log", "function_list"]),
   reason: Schema.Literals(["refused", "missing", "status", "unreachable", "timeout", "malformed"]),
   status: Schema.NullOr(Schema.Int),
 }) {
   override get message(): string {
-    return `Core function log unreadable: ${this.reason}${this.status === null ? "" : ` (HTTP ${String(this.status)})`}`;
+    return `Core ${this.source === "log" ? "function log" : "function list"} unreadable: ${this.reason}${this.status === null ? "" : ` (HTTP ${String(this.status)})`}`;
   }
 }
 
@@ -174,13 +183,6 @@ export interface Options {
 }
 
 const iso = (millis: number): string => new Date(millis).toISOString();
-
-const classifyAll = (
-  completions: ReadonlyArray<Completion>,
-  slowMs: number,
-  names: FunctionNames,
-): ReadonlyArray<CallLine> =>
-  completions.flatMap((entry) => Option.toArray(classify(entry, slowMs, names)));
 
 const lineAnnotations = (line: CallLine) => ({
   function: line.function,
@@ -198,14 +200,33 @@ const lineAnnotations = (line: CallLine) => ({
 });
 
 const writeLine = (line: CallLine) =>
-  Effect.logWithLevel(LEVELS[line.outcome])(CoreCallEvent[line.outcome]).pipe(
-    Effect.annotateLogs(lineAnnotations(line)),
-  );
+  line.signedOut
+    ? Effect.logWithLevel(levelOf(line))(CoreCallEvent.signedOut).pipe(
+        Effect.annotateLogs({ outcome: line.outcome, ...lineAnnotations(line) }),
+      )
+    : Effect.logWithLevel(levelOf(line))(CoreCallEvent[line.outcome]).pipe(
+        Effect.annotateLogs(lineAnnotations(line)),
+      );
 
 const writeSuppressed = ({ outcome, function: fn, code, calls }: Suppressed) =>
-  Effect.logWithLevel(LEVELS[outcome])(CoreCallEvent.suppressed).pipe(
+  Effect.logWithLevel(levelOf({ outcome, signedOut: false }))(CoreCallEvent.suppressed).pipe(
     Effect.annotateLogs({ outcome, function: fn, code, calls }),
   );
+
+/** One line for calls counted together, at the level of the most severe outcome among them. */
+const writeGroup = (
+  event: string,
+  signedOut: boolean,
+  { outcome, functions, calls }: SuppressedGroup,
+) =>
+  Effect.logWithLevel(levelOf({ outcome, signedOut }))(event).pipe(
+    Effect.annotateLogs({ outcome, functions, calls }),
+  );
+
+const named = ({ lines, waiting }: Settled): ReadonlyArray<CallLine> => [
+  ...lines,
+  ...waiting.map(({ line }) => line),
+];
 
 /** Follows the log for as long as the scope lasts; never fails. */
 export const make = Effect.fn("CoreCallLog.make")(function* (options: Options) {
@@ -231,23 +252,37 @@ export const make = Effect.fn("CoreCallLog.make")(function* (options: Options) {
 
   const loadCursor = fs.readFileString(options.cursorFile).pipe(
     Effect.map(decodeSaved),
-    Effect.map(Option.map(({ cursor }) => cursor)),
-    Effect.catchIf(isNotFound, () => Effect.succeed(Option.none<number>())),
+    Effect.catchIf(isNotFound, () => Effect.succeed(Option.none<typeof SavedCursor.Type>())),
     Effect.catch((error) =>
-      Effect.logWarning(CoreCallEvent.cursorUnsaved, error).pipe(Effect.as(Option.none<number>())),
+      Effect.logWarning(CoreCallEvent.cursorUnsaved, error).pipe(
+        Effect.as(Option.none<typeof SavedCursor.Type>()),
+      ),
     ),
   );
 
-  const position = yield* Ref.make({ cursor: yield* loadCursor, savedAt: 0 });
+  const saved = yield* loadCursor;
+
+  const position = yield* Ref.make({
+    cursor: Option.map(saved, ({ cursor }) => cursor),
+    waiting: Option.match(saved, {
+      onNone: (): ReadonlyArray<Waiting> => [],
+      onSome: ({ waiting }) => waiting,
+    }),
+    savedAt: 0,
+  });
 
   yield* fs
     .makeDirectory(path.dirname(options.cursorFile), { recursive: true })
     .pipe(Effect.ignore);
 
-  const saveCursor = Effect.fnUntraced(function* (cursor: number, now: number) {
+  const saveCursor = Effect.fnUntraced(function* (
+    cursor: number,
+    waiting: ReadonlyArray<Waiting>,
+    now: number,
+  ) {
     const part = `${options.cursorFile}.part`;
 
-    yield* fs.writeFileString(part, encodeSaved({ cursor })).pipe(
+    yield* fs.writeFileString(part, encodeSaved({ cursor, waiting })).pipe(
       Effect.andThen(fs.rename(part, options.cursorFile)),
       Effect.matchEffect({
         onFailure: (error) =>
@@ -257,14 +292,21 @@ export const make = Effect.fn("CoreCallLog.make")(function* (options: Options) {
         onSuccess: () => Ref.set(unsaved, false),
       }),
     );
-    yield* Ref.set(position, { cursor: Option.some(cursor), savedAt: now });
+    yield* Ref.set(position, { cursor: Option.some(cursor), waiting, savedAt: now });
   });
 
-  const malformed = new FunctionLogUnreadable({ reason: "malformed", status: 200 });
+  /**
+   * What the backend answers `request` with, asked with the admin key, as `schema` reads it;
+   * failing names `source` as what could not be read.
+   */
+  const ask = <A>(
+    request: HttpClientRequest.HttpClientRequest,
+    schema: Schema.Decoder<A>,
+    source: FunctionLogUnreadable["source"],
+  ) => {
+    const malformed = new FunctionLogUnreadable({ source, reason: "malformed", status: 200 });
 
-  /** What the backend answers `request` with, asked with the admin key, as `schema` reads it. */
-  const ask = <A>(request: HttpClientRequest.HttpClientRequest, schema: Schema.Decoder<A>) =>
-    client
+    return client
       .execute(
         HttpClientRequest.setHeader(
           request,
@@ -273,12 +315,15 @@ export const make = Effect.fn("CoreCallLog.make")(function* (options: Options) {
         ),
       )
       .pipe(
-        Effect.mapError(() => new FunctionLogUnreadable({ reason: "unreachable", status: null })),
+        Effect.mapError(
+          () => new FunctionLogUnreadable({ source, reason: "unreachable", status: null }),
+        ),
         Effect.flatMap((response) =>
           response.status === 200
             ? Effect.mapError(response.json, () => malformed)
             : Effect.fail(
                 new FunctionLogUnreadable({
+                  source,
                   reason: statusReason(response.status),
                   status: response.status,
                 }),
@@ -289,9 +334,11 @@ export const make = Effect.fn("CoreCallLog.make")(function* (options: Options) {
         ),
         Effect.timeoutOrElse({
           duration: REQUEST_TIMEOUT,
-          orElse: () => Effect.fail(new FunctionLogUnreadable({ reason: "timeout", status: null })),
+          orElse: () =>
+            Effect.fail(new FunctionLogUnreadable({ source, reason: "timeout", status: null })),
         }),
       );
+  };
 
   const read = (cursor: number) =>
     ask(
@@ -299,6 +346,7 @@ export const make = Effect.fn("CoreCallLog.make")(function* (options: Options) {
         HttpClientRequest.setUrlParam("cursor", String(cursor)),
       ),
       Page,
+      "log",
     );
 
   const loadNames = (now: number) =>
@@ -307,21 +355,29 @@ export const make = Effect.fn("CoreCallLog.make")(function* (options: Options) {
         HttpClientRequest.bodyJsonUnsafe(FUNCTION_LIST_CALL),
       ),
       FunctionList,
+      "function_list",
     ).pipe(
       Effect.map(namesOf),
       Effect.tap((names) => Ref.set(known, { names, loadedAt: now })),
     );
 
-  /** The lines of `completions`, naming each function the core has, looked up again when stale. */
-  const linesOf = (completions: ReadonlyArray<Completion>, now: number) =>
+  /**
+   * What `completions` settle after `waiting`, naming each function the core has, looked up again
+   * when stale.
+   */
+  const linesOf = (
+    waiting: ReadonlyArray<Waiting>,
+    completions: ReadonlyArray<Completion>,
+    now: number,
+  ) =>
     Effect.gen(function* () {
       const held = yield* Ref.get(known);
-      const lines = classifyAll(completions, options.slowMs, held.names);
+      const settled = settle(waiting, completions, options.slowMs, held.names, now);
 
-      return lines.some((line) => line.function === UNKNOWN_FUNCTION) &&
+      return named(settled).some((line) => line.function === UNKNOWN_FUNCTION) &&
         now - held.loadedAt >= Duration.toMillis(NAMES_STALE_AFTER)
-        ? classifyAll(completions, options.slowMs, yield* loadNames(now))
-        : lines;
+        ? settle(waiting, completions, options.slowMs, yield* loadNames(now), now)
+        : settled;
     });
 
   /** Says the log reads again, once, after it was unreadable. */
@@ -335,7 +391,7 @@ export const make = Effect.fn("CoreCallLog.make")(function* (options: Options) {
     );
 
   const step = Effect.gen(function* () {
-    const from = (yield* Ref.get(position)).cursor;
+    const { cursor: from, waiting } = yield* Ref.get(position);
     const page = yield* read(Option.getOrElse(from, () => 0));
     const now = yield* Clock.currentTimeMillis;
 
@@ -343,13 +399,13 @@ export const make = Effect.fn("CoreCallLog.make")(function* (options: Options) {
     // it was read instead of the time of a call that may be hours old.
     if (Option.isNone(from)) {
       yield* resumed(now);
-      yield* saveCursor(page.newCursor, now);
+      yield* saveCursor(page.newCursor, [], now);
 
       return;
     }
 
     const completions = page.entries.flatMap((entry) => Option.toArray(decodeCompletion(entry)));
-    const lines = yield* linesOf(completions, now);
+    const { lines, waiting: stillWaiting } = yield* linesOf(waiting, completions, now);
     const first = completions.at(0);
 
     yield* resumed(now);
@@ -361,7 +417,8 @@ export const make = Effect.fn("CoreCallLog.make")(function* (options: Options) {
 
     const { savedAt } = yield* Ref.get(position);
 
-    // The cursor is saved before the lines are written, and the two are not interrupted apart.
+    // The cursor is saved before the lines are written, and the two are not interrupted apart. A
+    // page left unsaved leaves the file before it, so a restart reads its calls again.
     yield* Effect.uninterruptible(
       Effect.gen(function* () {
         if (
@@ -369,9 +426,13 @@ export const make = Effect.fn("CoreCallLog.make")(function* (options: Options) {
           Option.isSome(missed) ||
           now - savedAt >= Duration.toMillis(CURSOR_SAVE_EVERY)
         ) {
-          yield* saveCursor(page.newCursor, now);
+          yield* saveCursor(page.newCursor, stillWaiting, now);
         } else {
-          yield* Ref.update(position, (held) => ({ ...held, cursor: Option.some(page.newCursor) }));
+          yield* Ref.update(position, (held) => ({
+            ...held,
+            cursor: Option.some(page.newCursor),
+            waiting: stillWaiting,
+          }));
         }
 
         if (Option.isSome(missed)) {
@@ -403,19 +464,27 @@ export const make = Effect.fn("CoreCallLog.make")(function* (options: Options) {
 
       if (Option.isNone(held)) {
         yield* Effect.logWarning(CoreCallEvent.unreadable).pipe(
-          Effect.annotateLogs({ reason: error.reason, status: error.status }),
+          Effect.annotateLogs({ source: error.source, reason: error.reason, status: error.status }),
         );
       }
     });
 
   const reportSuppressed = Effect.suspend(() => {
-    const { keys, rest } = budget.drain();
+    const { keys, rest, signedOut } = budget.drain();
 
     return Effect.forEach(keys, writeSuppressed, { discard: true }).pipe(
       Effect.andThen(
-        rest.calls === 0
-          ? Effect.void
-          : Effect.logWarning(CoreCallEvent.suppressed).pipe(Effect.annotateLogs(rest)),
+        Option.match(rest, {
+          onNone: () => Effect.void,
+          onSome: (group) => writeGroup(CoreCallEvent.suppressed, false, group),
+        }),
+      ),
+      Effect.andThen(
+        Effect.forEach(
+          signedOut,
+          (group) => writeGroup(CoreCallEvent.signedOutSuppressed, true, group),
+          { discard: true },
+        ),
       ),
     );
   });
@@ -423,9 +492,12 @@ export const make = Effect.fn("CoreCallLog.make")(function* (options: Options) {
   // Runs after the fibers below stop: the last page's cursor and counts are kept.
   yield* Effect.addFinalizer(() =>
     Effect.gen(function* () {
-      const { cursor } = yield* Ref.get(position);
+      const { cursor, waiting } = yield* Ref.get(position);
 
-      if (Option.isSome(cursor)) yield* saveCursor(cursor.value, yield* Clock.currentTimeMillis);
+      if (Option.isSome(cursor)) {
+        yield* saveCursor(cursor.value, waiting, yield* Clock.currentTimeMillis);
+      }
+
       yield* reportSuppressed;
     }),
   );

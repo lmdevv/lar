@@ -2,19 +2,27 @@
  * The core's calls as its Convex backend logs them (`/api/stream_function_logs`), and which of
  * them the retained log keeps: an unexpected failure, a refusal, and a call slower than `slowMs`.
  *
- * No line holds text a caller wrote. A caller chooses a call's arguments, so the values and field
- * names the backend quotes when it refuses them; the function's name, which the backend logs as
- * given when the core has no such function; and, over the HTTP API, the request id, which the
- * backend takes from a `Convex-Request-Id` header. So a line keeps only closed-set words (the
- * kind, the caller, the identity, a refusal's code, a failure's reason), a function the core has,
- * a request id in the backend's own form, where in the core's source the call refused or threw
- * (`at`), and the message of an `Error` the core's own code threw. The core never builds such a
- * message from text a caller sent; it can name a number or a document id. A refusal's message is
- * written for the client, which may need what it sent named back (the folder a form marks), so a
- * refusal line keeps its code and `at` only. What the backend raised itself, such as arguments it
- * refused or a write conflict, keeps a reason and none of its text.
+ * Who made a call decides how its line is written, by one rule (`isSignedOut`): a call made from
+ * outside by a caller who is not signed in is that caller's own until proven otherwise. Its line
+ * is a signed-out line, never `ERROR`, with no message and no source location, and draws on a
+ * budget that only signed-out lines share, so nothing a stranger sends takes a line from a call
+ * made by a signed-in person, the media service, an admin key, a scheduled function, or a cron.
+ *
+ * A line holds no words a caller chose, with one exception. A caller chooses a call's arguments,
+ * so the values and field names the backend quotes when it refuses them, and the function's name,
+ * which the backend logs as given when the core has no such function. So a line keeps closed-set
+ * words (the kind, the caller, the identity, a refusal's code, a failure's reason), a function the
+ * core has, and a request id of 16 hex characters, which is the caller's own `Convex-Request-Id`
+ * header when it sends one. The exception is text read from the error a call raised, which only a
+ * line that is not signed out keeps: the message of an `Error` the core's own code threw, which
+ * the core may build from a value the call sent, such as a folder or a path, and where in the
+ * core's source the call refused or threw (`at`), read from the error's stack frames, which a value
+ * with line breaks that an error quotes can imitate. A refusal's message is written for the
+ * client, so a refusal line keeps its code and `at` only. What the backend raised itself, such as
+ * arguments it refused or a write conflict, keeps a reason and none of its text.
  */
 import { Option, Schema } from "effect";
+import type { LogLevel } from "effect";
 
 import { makeLimiter } from "../http/rate-limit.ts";
 import { redactText } from "../observability.ts";
@@ -37,24 +45,30 @@ const CoreCode = Schema.Literals([
  * call the backend refused before the core ran, for arguments its validators refused or for a
  * function the core has none of by that name and kind.
  */
-type Code = typeof CoreCode.Type | "unknown_function";
+const Code = Schema.Union([CoreCode, Schema.Literal("unknown_function")]);
 
-/** Why a call failed. */
-type Reason =
-  /** The core's code threw an `Error`; the line keeps its message. */
-  | "threw"
-  /** A validator refused the arguments of a call the core made, from an action or the scheduler. */
-  | "invalid_args"
-  /** The core called a function it has none of by that name and kind. */
-  | "unknown_function"
-  /** A mutation's reads or writes changed under it on every retry. */
-  | "write_conflict"
-  /** The call ran past the backend's time limit. */
-  | "timeout"
-  /** Another JavaScript error, such as a `TypeError` or a database call the backend refused. */
-  | "uncaught"
-  /** The backend failed the call outside the core's code. */
-  | "backend";
+type Code = typeof Code.Type;
+
+/**
+ * Why a call failed: `threw`, the core's code threw an `Error`, whose message the line keeps;
+ * `invalid_args`, a validator refused the arguments of a call the core made, from an action or the
+ * scheduler; `unknown_function`, the core called a function it has none of by that name and kind;
+ * `write_conflict`, a mutation's reads or writes changed under it on every retry; `timeout`, the
+ * call ran past the backend's time limit; `uncaught`, another JavaScript error, such as a
+ * `TypeError` or a database call the backend refused; `backend`, the backend failed the call
+ * outside the core's code.
+ */
+const Reason = Schema.Literals([
+  "threw",
+  "invalid_args",
+  "unknown_function",
+  "write_conflict",
+  "timeout",
+  "uncaught",
+  "backend",
+]);
+
+type Reason = typeof Reason.Type;
 
 /**
  * Refusals clients meet as part of the protocol, not as a problem: a session that ended
@@ -65,15 +79,18 @@ type Reason =
 const ROUTINE_CODES: ReadonlySet<Code> = new Set(["unauthenticated", "pending"]);
 
 /** What ran a call; `other` for a name of the backend's this does not know. */
-type Caller =
-  | "client"
-  | "httpApi"
-  | "dashboard"
-  | "http"
-  | "cron"
-  | "scheduler"
-  | "action"
-  | "other";
+const Caller = Schema.Literals([
+  "client",
+  "httpApi",
+  "dashboard",
+  "http",
+  "cron",
+  "scheduler",
+  "action",
+  "other",
+]);
+
+type Caller = typeof Caller.Type;
 
 /** What ran a call, by the backend's name for it (`FunctionCaller` in convex-backend). */
 const CALLERS: ReadonlyMap<string, Caller> = new Map<string, Caller>([
@@ -103,7 +120,39 @@ const IDENTITIES = [
   "team_acting_user",
 ] as const;
 
-type Identity = (typeof IDENTITIES)[number] | "other";
+const Identity = Schema.Literals([...IDENTITIES, "other"]);
+
+type Identity = typeof Identity.Type;
+
+/**
+ * The identities the backend gives a caller it found signed in: a person's session, an admin key
+ * (the media service's own and `convex run`), or the backend itself. It tags a caller with no
+ * session, or one it could not read, `unknown`, as it tags a cron and a scheduled function.
+ */
+const SIGNED_IN: ReadonlySet<Identity> = new Set([
+  "user",
+  "instance_admin",
+  "system",
+  "member_acting_user",
+  "team_acting_user",
+]);
+
+/** What the core starts on its own: a cron and a function it scheduled. */
+const STARTED_BY_THE_CORE: ReadonlySet<Caller> = new Set(["cron", "scheduler"]);
+
+/**
+ * The rule: whether a call is a signed-out caller's own. It is when the backend found its caller
+ * not signed in (`identity` is not a signed-in one) and the core did not start it: `started`, what
+ * began the call's chain, is anything but a cron or the scheduler, such as a client's WebSocket,
+ * the HTTP API, or a request to an HTTP action, or a caller the backend names that this does not
+ * know. A call an action made runs with the action's identity, and its chain began with the call
+ * that started the first action, so `auth:store` under a signed-out `auth:signIn` is signed out
+ * and a call a scheduled action made is not. Whatever its outcome and whatever the backend wrote,
+ * a signed-out call's line is written below `ERROR` (`levelOf`), keeps no message and no `at`
+ * (`settled`), and draws on the signed-out budget alone (`makeCallBudget`).
+ */
+const isSignedOut = (started: Caller, identity: Identity): boolean =>
+  !STARTED_BY_THE_CORE.has(started) && !SIGNED_IN.has(identity);
 
 const KINDS = {
   Query: "query",
@@ -111,6 +160,8 @@ const KINDS = {
   Action: "action",
   HttpAction: "httpAction",
 } as const;
+
+const Kind = Schema.Literals(["query", "mutation", "action", "httpAction"]);
 
 /** One finished call or attempt, as the function log's `Completion` entry carries it. */
 export const Completion = Schema.Struct({
@@ -130,8 +181,18 @@ export const Completion = Schema.Struct({
    * call's outcome is its last attempt's.
    */
   willRetry: Schema.Boolean,
-  /** The id a client's error names (`[Request ID: …] Server Error`); a call's retries share it. */
+  /**
+   * The id a client's error names (`[Request ID: …] Server Error`); a call's retries and the calls
+   * an action made share it.
+   */
   requestId: Schema.String,
+  /** The backend's own id for this entry. */
+  executionId: Schema.String,
+  /**
+   * For a call an action made, the action's `executionId`. The backend logs the action after every
+   * call it made, when the action ends.
+   */
+  parentExecutionId: Schema.NullOr(Schema.String),
 });
 
 export type Completion = typeof Completion.Type;
@@ -145,42 +206,76 @@ export type FunctionNames = ReadonlySet<string>;
 /** What a line names in place of a function the core does not have. */
 export const UNKNOWN_FUNCTION = "unknown";
 
+const Outcome = Schema.Literals(["failed", "refused", "slow"]);
+
 /** Which kind of line a call gets. */
-export type Outcome = "failed" | "refused" | "slow";
+type Outcome = typeof Outcome.Type;
 
 /** One kept call: its outcome and the line's annotations. */
-export interface CallLine {
-  readonly outcome: Outcome;
+export const CallLine = Schema.Struct({
+  outcome: Outcome,
   /** A function the core has, or `UNKNOWN_FUNCTION`. */
-  readonly function: string;
-  readonly kind: (typeof KINDS)[keyof typeof KINDS];
-  readonly caller: Caller;
-  readonly identity: Identity;
+  function: Schema.String,
+  kind: Kind,
+  caller: Caller,
+  identity: Identity,
+  /** Whether the call is a signed-out caller's own (`isSignedOut`). */
+  signedOut: Schema.Boolean,
   /**
    * How long the backend ran the function, the log's `executionTime`; the time the call spent on
    * the network or waiting to run is not in it.
    */
-  readonly elapsedMs: number;
+  elapsedMs: Schema.Finite,
   /** When the backend logged the call, in milliseconds since the epoch. */
-  readonly endedAt: number;
-  /** The backend's id for the request, or null when the caller sent one of another form. */
-  readonly requestId: string | null;
+  endedAt: Schema.Finite,
+  /**
+   * The request's id in the backend's form, 16 hex characters: the backend's own, or the caller's
+   * `Convex-Request-Id` header when it sent one of that form; null for a header of another form.
+   */
+  requestId: Schema.NullOr(Schema.String),
   /** Why the call was refused, on a refused line and a slow line of a refused call. */
-  readonly code: Code | null;
+  code: Schema.NullOr(Code),
   /** Why the call failed, on a failed line. */
-  readonly reason: Reason | null;
-  /** The message of the `Error` the core's code threw, redacted and bounded; null otherwise. */
-  readonly error: string | null;
-  /** Where in the core's source the call refused or threw, such as `core/auth/caller.ts:96:32`. */
-  readonly at: string | null;
+  reason: Schema.NullOr(Reason),
+  /**
+   * The message of the `Error` the core's code threw, redacted and bounded; null otherwise, and on
+   * a signed-out line.
+   */
+  error: Schema.NullOr(Schema.String),
+  /**
+   * Where in the core's source the call refused or threw, such as `core/auth/caller.ts:96:32`;
+   * null when the error names no frame in the core, and on a signed-out line.
+   */
+  at: Schema.NullOr(Schema.String),
   /** True for an attempt the backend runs again, which only a slow line reports. */
-  readonly retrying: boolean;
-}
+  retrying: Schema.Boolean,
+});
+
+export type CallLine = typeof CallLine.Type;
+
+const LEVELS: Readonly<Record<Outcome, LogLevel.Severity>> = {
+  failed: "Error",
+  refused: "Info",
+  slow: "Warn",
+};
+
+const SIGNED_OUT_LEVELS: Readonly<Record<Outcome, LogLevel.Severity>> = {
+  failed: "Warn",
+  refused: "Info",
+  slow: "Warn",
+};
+
+/** The level a line of `outcome` is written at: a signed-out caller's never `Error`. */
+export const levelOf = ({
+  outcome,
+  signedOut,
+}: Pick<CallLine, "outcome" | "signedOut">): LogLevel.Severity =>
+  (signedOut ? SIGNED_OUT_LEVELS : LEVELS)[outcome];
 
 /** The most characters of an error message a line keeps, after redaction. */
 export const MESSAGE_MAX = 300;
 
-/** The backend's own request ids: 8 random bytes, or a hash cut to as many, in hex. */
+/** A request id in the backend's form: 8 random bytes, or a hash cut to as many, in hex. */
 const BACKEND_REQUEST_ID = /^[0-9a-f]{16}$/u;
 
 /**
@@ -204,10 +299,17 @@ const decodeRefusal = Schema.decodeUnknownOption(
 
 /**
  * The reasons the backend's own wording gives, matched at its start. Only the reason comes from
- * the match: none of the wording is kept, so wording that matches nothing is still safe.
+ * the match: none of the wording is kept, so wording that matches nothing is still safe. The
+ * malformed calls are every shape a signed-in client can send that the pinned backend refuses
+ * before the core runs: a validator's refusal, arguments that are not a JSON array on the sync
+ * WebSocket (`Invalid arguments provided`), a value nested too deep or a reserved field name, and
+ * arguments over the size limit.
  */
 const BACKEND_REASONS: ReadonlyArray<readonly [RegExp, Reason]> = [
-  [/^(?:ArgumentValidationError: |Invalid arguments for |Arguments for )/u, "invalid_args"],
+  [
+    /^(?:ArgumentValidationError: |Invalid arguments for |Invalid arguments provided|Arguments for )/u,
+    "invalid_args",
+  ],
   [/^(?:Could not find public function |Trying to execute )/u, "unknown_function"],
   [/^Documents read from or written to /u, "write_conflict"],
   [/\btimed out\b/u, "timeout"],
@@ -317,20 +419,37 @@ const verdictOf = (error: string, caller: Caller): Verdict => {
   };
 };
 
+const callerOf = (entry: Completion): Caller => CALLERS.get(entry.caller) ?? "other";
+
 /**
- * The line `entry` gets, if any: a failure or a refusal, as `verdictOf` reads its error, otherwise
- * a slow line when it took at least `slowMs`. A slow refusal is a slow line carrying its code. An
- * attempt the backend retries gets only a slow line. A function not in `functions` is named
- * `UNKNOWN_FUNCTION`.
+ * What began `entry`'s chain, as far as `entry` shows it: its own caller, or `action` for a call
+ * an action made, whose chain began with a call the log writes later.
  */
-export const classify = (
+const startedBy = (entry: Completion): Caller =>
+  entry.parentExecutionId === null ? callerOf(entry) : "action";
+
+/** `line` as it is written once whether it is a signed-out caller's is settled. */
+const settled = (line: CallLine, signedOut: boolean): CallLine => ({
+  ...line,
+  signedOut,
+  error: signedOut ? null : line.error,
+  at: signedOut ? null : line.at,
+});
+
+/**
+ * The line `entry` gets, if any, before whether it is signed out is settled: a failure or a
+ * refusal, as `verdictOf` reads its error, otherwise a slow line when it took at least `slowMs`. A
+ * slow refusal is a slow line carrying its code. An attempt the backend retries gets only a slow
+ * line. A function not in `functions` is named `UNKNOWN_FUNCTION`.
+ */
+const lineOf = (
   entry: Completion,
   slowMs: number,
   functions: FunctionNames,
 ): Option.Option<CallLine> => {
   const elapsedMs = Math.round(entry.executionTime * 1000);
   const slow = elapsedMs >= slowMs;
-  const caller: Caller = CALLERS.get(entry.caller) ?? "other";
+  const caller = callerOf(entry);
   const verdict = entry.willRetry || entry.error === null ? null : verdictOf(entry.error, caller);
 
   if (verdict === null && !slow) return Option.none();
@@ -346,6 +465,7 @@ export const classify = (
     kind: KINDS[entry.udfType],
     caller,
     identity,
+    signedOut: isSignedOut(startedBy(entry), identity),
     elapsedMs,
     endedAt: entry.timestamp * 1000,
     requestId: BACKEND_REQUEST_ID.test(entry.requestId) ? entry.requestId : null,
@@ -355,6 +475,114 @@ export const classify = (
     at: verdict?.at ?? null,
     retrying: entry.willRetry,
   });
+};
+
+/**
+ * The line `entry` gets on its own, if any (`lineOf`). A call an action made with no signed-in
+ * identity is settled as signed out here, as it is when the call that began its chain never shows;
+ * `settle` waits for that call.
+ */
+export const classify = (
+  entry: Completion,
+  slowMs: number,
+  functions: FunctionNames,
+): Option.Option<CallLine> =>
+  Option.map(lineOf(entry, slowMs, functions), (line) => settled(line, line.signedOut));
+
+/**
+ * A line whose call an action made with no signed-in identity: whether it is signed out waits for
+ * the call that began its chain, which the backend logs after it.
+ */
+export const Waiting = Schema.Struct({
+  /** The line, its message and `at` kept until it is settled. */
+  line: CallLine,
+  /** The execution it waits for: its call's parent, then that call's parent, up the chain. */
+  awaiting: Schema.String,
+});
+
+export type Waiting = typeof Waiting.Type;
+
+/**
+ * How long a line waits for the call that began its chain: an action runs at most 10 minutes, so
+ * that call ends within 10 minutes of any call in its chain. One that never shows, because the log
+ * lost it or the backend restarted, leaves its lines signed out.
+ */
+export const ROOT_WAIT_MS = 11 * 60_000;
+
+/** The most lines that wait at once; past it the oldest is settled as signed out. */
+const WAITING_MAX = 10_000;
+
+/** What `settle` decides. */
+export interface Settled {
+  /** The lines to write, in the order they were settled. */
+  readonly lines: ReadonlyArray<CallLine>;
+  /** The lines still waiting for the call that began their chain. */
+  readonly waiting: ReadonlyArray<Waiting>;
+}
+
+/**
+ * The lines `completions` settle, after `waiting` from earlier pages, at `now`. Each completion
+ * first settles the lines waiting on it: the call that began a chain settles them by `isSignedOut`,
+ * and a call an action made passes them on to wait for its own parent. Then its own line is
+ * settled, or waits when it is a call an action made with no signed-in identity. A line that has
+ * waited `ROOT_WAIT_MS` is settled as signed out.
+ */
+export const settle = (
+  waiting: ReadonlyArray<Waiting>,
+  completions: ReadonlyArray<Completion>,
+  slowMs: number,
+  functions: FunctionNames,
+  now: number,
+): Settled => {
+  const byAwaited = new Map<string, Array<CallLine>>();
+  const lines: Array<CallLine> = [];
+
+  const wait = (awaiting: string, more: ReadonlyArray<CallLine>): void => {
+    const already = byAwaited.get(awaiting);
+
+    if (already === undefined) byAwaited.set(awaiting, [...more]);
+    else already.push(...more);
+  };
+
+  for (const held of waiting) wait(held.awaiting, [held.line]);
+
+  for (const entry of completions) {
+    const children = byAwaited.get(entry.executionId) ?? [];
+
+    byAwaited.delete(entry.executionId);
+
+    if (entry.parentExecutionId === null) {
+      const started = callerOf(entry);
+
+      lines.push(...children.map((line) => settled(line, isSignedOut(started, line.identity))));
+    } else if (children.length > 0) {
+      wait(entry.parentExecutionId, children);
+    }
+
+    const own = lineOf(entry, slowMs, functions);
+
+    if (Option.isSome(own)) {
+      if (entry.parentExecutionId !== null && !SIGNED_IN.has(own.value.identity)) {
+        wait(entry.parentExecutionId, [own.value]);
+      } else {
+        lines.push(settled(own.value, own.value.signedOut));
+      }
+    }
+  }
+
+  const held = [...byAwaited]
+    .flatMap(([awaiting, waits]) => waits.map((line) => ({ line, awaiting })))
+    .toSorted((left, right) => left.line.endedAt - right.line.endedAt);
+
+  const keeps = ({ line }: Waiting, index: number): boolean =>
+    now - line.endedAt < ROOT_WAIT_MS && held.length - index <= WAITING_MAX;
+
+  const expired = held.filter((item, index) => !keeps(item, index));
+
+  return {
+    lines: [...lines, ...expired.map(({ line }) => settled(line, true))],
+    waiting: held.filter(keeps),
+  };
 };
 
 interface Budget {
@@ -369,16 +597,22 @@ const KEY_BUDGET: Budget = { burst: 5, perSecond: 1 / 60 };
 const ROUTINE_BUDGET: Budget = { burst: 1, perSecond: 1 / 600 };
 
 /**
- * Lines of each outcome together, so a flood of one never takes the room of another: a caller
- * can send malformed calls at will, which are refusals, and they never hold back a failure. A
- * media service start and an admin's ordinary use make a few dozen refusals within minutes, which
- * the refusals' share holds. All three together write at most 80 lines at once, then 16 a minute.
+ * Lines of each outcome together, so a flood of one never takes the room of another. A media
+ * service start and an admin's ordinary use make a few dozen refusals within minutes, which the
+ * refusals' share holds. All three together write at most 80 lines at once, then 16 a minute.
  */
 const OUTCOME_BUDGETS: Readonly<Record<Outcome, Budget>> = {
   failed: { burst: 40, perSecond: 8 / 60 },
   refused: { burst: 30, perSecond: 6 / 60 },
   slow: { burst: 10, perSecond: 2 / 60 },
 };
+
+/**
+ * Every signed-out line together, of any outcome: 20 at once, then 2 a minute. A sign-in that
+ * fails for everyone still shows as a few lines and a count, and a stranger's flood fills only
+ * this share.
+ */
+const SIGNED_OUT_BUDGET: Budget = { burst: 20, perSecond: 2 / 60 };
 
 /** The most `Core.calls_suppressed` lines one report writes; the rest share one more line. */
 export const SUPPRESSED_LINES_MAX = 10;
@@ -391,24 +625,53 @@ export interface Suppressed {
   readonly calls: number;
 }
 
-/** What one report writes: the most suppressed keys, and the calls of the rest together. */
+/** Calls counted together: how many, of how many functions, and the most severe outcome among them. */
+export interface SuppressedGroup {
+  readonly outcome: Outcome;
+  readonly functions: number;
+  readonly calls: number;
+}
+
+/** What one report writes. */
 interface SuppressedReport {
+  /** The most suppressed keys of calls that are not signed out, the most first. */
   readonly keys: ReadonlyArray<Suppressed>;
-  readonly rest: { readonly functions: number; readonly calls: number };
+  /** The rest of those calls together, at the most severe outcome among them. */
+  readonly rest: Option.Option<SuppressedGroup>;
+  /** Signed-out calls, one group for each outcome, failures first. */
+  readonly signedOut: ReadonlyArray<SuppressedGroup>;
 }
 
 /** Budgets that keep a misbehaving client or a failing function from filling the retained log. */
 export interface CallBudget {
   /** Whether `line` may be written at `now`; counts it when not. */
   readonly allow: (line: CallLine, now: number) => boolean;
-  /** The calls counted since the last report, the most-suppressed first, and forgets them. */
+  /** The calls counted since the last report, and forgets them. */
   readonly drain: () => SuppressedReport;
 }
 
-/** A fresh budget, with every bucket full. */
+/** Outcomes from the most severe: a failure, then a slow call, then a refusal. */
+const BY_SEVERITY: ReadonlyArray<Outcome> = ["failed", "slow", "refused"];
+
+/** `keys` in groups, one for each outcome present, the most severe first. */
+const groupsOf = (keys: ReadonlyArray<Suppressed>): ReadonlyArray<SuppressedGroup> =>
+  BY_SEVERITY.flatMap((outcome) => {
+    const of = keys.filter((key) => key.outcome === outcome);
+
+    return of.length === 0
+      ? []
+      : [{ outcome, functions: of.length, calls: of.reduce((total, key) => total + key.calls, 0) }];
+  });
+
+/**
+ * A fresh budget, with every bucket full. Signed-out lines take from buckets of their own, in a
+ * limiter of their own, so how many of them come never changes whether another line is written.
+ */
 export const makeCallBudget = (): CallBudget => {
-  const take = makeLimiter();
+  const takeTrusted = makeLimiter();
+  const takeSignedOut = makeLimiter();
   const counted = new Map<string, Suppressed>();
+  const countedSignedOut = new Map<string, Suppressed>();
 
   return {
     allow: (line, now) => {
@@ -417,34 +680,53 @@ export const makeCallBudget = (): CallBudget => {
       const routine =
         line.outcome === "refused" && line.code !== null && ROUTINE_CODES.has(line.code);
 
-      const wait = take(
-        [
-          [key, routine ? ROUTINE_BUDGET : KEY_BUDGET],
-          [`outcome\u0000${line.outcome}`, OUTCOME_BUDGETS[line.outcome]],
-        ],
-        now,
-      );
+      const keyBudget = routine ? ROUTINE_BUDGET : KEY_BUDGET;
+
+      const wait = line.signedOut
+        ? takeSignedOut(
+            [
+              [key, keyBudget],
+              ["signed out", SIGNED_OUT_BUDGET],
+            ],
+            now,
+          )
+        : takeTrusted(
+            [
+              [key, keyBudget],
+              [`outcome\u0000${line.outcome}`, OUTCOME_BUDGETS[line.outcome]],
+            ],
+            now,
+          );
 
       if (Option.isNone(wait)) return true;
 
-      counted.set(key, {
+      const counts = line.signedOut ? countedSignedOut : counted;
+
+      counts.set(key, {
         outcome: line.outcome,
         function: line.function,
         code: line.code,
-        calls: (counted.get(key)?.calls ?? 0) + 1,
+        calls: (counts.get(key)?.calls ?? 0) + 1,
       });
 
       return false;
     },
     drain: () => {
       const all = [...counted.values()].toSorted((left, right) => right.calls - left.calls);
-      const rest = all.slice(SUPPRESSED_LINES_MAX);
+      const rest = groupsOf(all.slice(SUPPRESSED_LINES_MAX));
+      const signedOut = groupsOf([...countedSignedOut.values()]);
 
       counted.clear();
+      countedSignedOut.clear();
 
       return {
         keys: all.slice(0, SUPPRESSED_LINES_MAX),
-        rest: { functions: rest.length, calls: rest.reduce((total, key) => total + key.calls, 0) },
+        rest: Option.map(Option.fromNullishOr(rest[0]), ({ outcome }) => ({
+          outcome,
+          functions: rest.reduce((total, group) => total + group.functions, 0),
+          calls: rest.reduce((total, group) => total + group.calls, 0),
+        })),
+        signedOut,
       };
     },
   };

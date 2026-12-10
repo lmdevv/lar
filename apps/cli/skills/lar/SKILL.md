@@ -125,7 +125,8 @@ printf '%s' "$NEW" | lar admin reset-password ana
   server carries `requestId`: `lar logs --grep <request-id>` finds its records. When the CLI says
   the server failed while running a function, `lar logs --grep Core.call_failed` names the function,
   why it failed (`reason`), the message of an error the core threw, and the core's source line
-  that threw; `--grep Core.` adds refused calls, with their `code`, and slow calls.
+  that threw; `--grep Core.` adds refused calls, with their `code`, slow calls, and the calls of
+  callers who were not signed in, as `Core.signed_out_call` with their `outcome` and no message.
 
 ## Output and exit codes
 

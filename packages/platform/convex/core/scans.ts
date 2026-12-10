@@ -140,7 +140,7 @@ const heldScan = (
       const outside = paths.find((path) => !isPlainPath(path) || !keeps(path));
 
       if (outside !== undefined) {
-        throw new Error("A write names what is not a path inside the library's folders");
+        throw new Error(`${outside} is not a path inside the library's folders`);
       }
 
       return paths;

@@ -594,55 +594,81 @@ during a stream, first on the GPU without it and then in software.
   `ERROR`, a refusal as `Core.call_refused` at `INFO`, and a call that took 1 s or more as
   `Core.call_slow` at `WARN`. Other calls write nothing. A refusal is a `ConvexError` with one of
   the core's codes, such as `forbidden`, wherever it was thrown, including in a query or mutation
-  an action ran, or a malformed call from outside the core: arguments its validator refuses
-  (`invalid_args`) or a function it does not have (`unknown_function`), so a signed-out caller
-  cannot write an `ERROR` line. Each line names the `function`, its `kind` (`query`, `mutation`,
-  `action`, `httpAction`), what ran it as `caller` (`client` for a WebSocket, such as an app or
-  the media service; `httpApi`, `http`, `scheduler`, `cron`, `action` for a call an action made,
-  `dashboard`, or `other`), `identity` (`user`, `instance_admin` for the media service and
-  `convex run`, `unknown` when signed out, `system`, or `other`), `elapsedMs`, the time the backend ran the function (not the
-  network or the wait to run, so `lar logs --slow 1s` lists slow core code), `endedAt`, and the
-  backend's `requestId`, the id a client sees in `[Request ID: …] Server Error`. A refusal adds
-  its `code` and `at`, the core's source line that refused; a refusal before the function ran,
-  such as `invalid_args`, has no `at`. A failure adds a `reason`: `threw`, with the message of
-  the `Error` the core's code threw as `error` (redacted, then cut to 300 characters) and `at`,
-  the line that threw; `invalid_args` for a malformed call the core made itself; or
-  `write_conflict`, `timeout`, `uncaught`, or `backend`, with no message. No line holds text a
-  caller chose: `function` is one the core has, from the backend's list of the core's functions
-  and HTTP routes, or `unknown`; `requestId` is kept only in the backend's own form; and the
-  backend's own messages, which quote arguments, field names, and function names, are never
-  kept. The core's thrown messages quote no caller text either, though a number or document id
-  in one may come from the call. A slow refusal is a slow line with its code, and an attempt the
-  backend retries after a write conflict gets only a slow line, with `retrying`.
+  an action ran, or a malformed call from outside the core: arguments its validator refuses or
+  the sync protocol cannot read (`invalid_args`, such as `Invalid arguments provided`), or a
+  function it does not have (`unknown_function`). Backend wording the follower does not know
+  stays a failure with reason `backend`. Each line names the `function`, its `kind` (`query`,
+  `mutation`, `action`, `httpAction`), what ran it as `caller` (`client` for a WebSocket, such as
+  an app or the media service; `httpApi`, `http`, `scheduler`, `cron`, `action` for a call an
+  action made, `dashboard`, or `other`), `identity` (`user`, `instance_admin` for the media
+  service and `convex run`, `unknown` when signed out and for a cron or a scheduled function,
+  `system`, or `other`), `elapsedMs`, the time the backend ran the function (not the network or
+  the wait to run, so `lar logs --slow 1s` lists slow core code), `endedAt`, and `requestId`, the
+  id a client sees in `[Request ID: …] Server Error`. A refusal adds its `code` and `at`, the
+  core's source line that refused; a refusal before the function ran, such as `invalid_args`,
+  has no `at`. A failure adds a `reason`: `threw`, with the message of the `Error` the core's
+  code threw as `error` (redacted, then cut to 300 characters) and `at`, the line that threw;
+  `invalid_args` for a malformed call the core made itself; or `write_conflict`, `timeout`,
+  `uncaught`, or `backend`, with no message. A slow refusal is a slow line with its code, and an
+  attempt the backend retries after a write conflict gets only a slow line, with `retrying`.
   `lar logs --grep Core.` lists them.
+- Who made a call decides its line, by one rule (`isSignedOut` in
+  `apps/media/src/core/core-calls.ts`). A call from outside by a caller who is not signed in is
+  that caller's own: its `identity` is none of `user`, `instance_admin`, `system`,
+  `member_acting_user`, or `team_acting_user`, and its chain was not started by a cron or the
+  scheduler. Its line is `Core.signed_out_call` with its `outcome`: `failed` and `slow` at
+  `WARN`, `refused` at `INFO`, never `ERROR`, and with no `error` or `at`. A call an action made
+  runs as the action and belongs to the chain's first call, so `auth:store` under a signed-out
+  `auth:signIn` is signed out, and a scheduled action's calls are not. The backend tags a cron
+  and a scheduled function `unknown`, as it tags a signed-out caller, and logs an action after the
+  calls it made, so the follower holds the line of a call an action made with no signed-in
+  identity until the chain's first call shows, for up to 11 minutes, since an action runs for at
+  most 10 minutes. A line whose chain's first call never shows is written as signed out.
+- No line holds words a caller chose, with one exception. `function` is one the core has, from
+  the backend's list of the core's functions and HTTP routes, or `unknown`, and the backend's own
+  messages, which quote arguments, field names, and function names, are never kept. `requestId`
+  is kept only in the backend's form, 16 hex characters: the backend makes one, but a caller that
+  sends a `Convex-Request-Id` header of that form chooses its own, and one of another form is
+  written `null`. The exception is text read from a call's error, on a line that is not signed
+  out: the core's thrown messages are kept and can name a value from the call, such as a folder,
+  a path, a language tag, or a lyric line, after redaction and the 300-character cut, since that
+  value is what an admin needs to find what failed. `at` is read from the error's stack frames,
+  so a value with line breaks that an error quotes can imitate one.
 - Budgets keep a failing function or a misbehaving client from filling the log: each function,
   outcome, and code gets 5 lines at once, then one a minute, and each outcome has its own share:
   failures 40 lines at once, then 8 a minute; refusals 30, then 6 a minute; slow calls 10, then 2
   a minute, so a flood of refusals never holds back a failure. `unauthenticated` and `pending`
-  refusals are routine, since clients meet them
-  while signing in (a session that ended refuses every subscription it held, and a device asks
-  about its unapproved code every few seconds), so they get one line, then one every 10 minutes.
-  Every minute `Core.calls_suppressed` counts what was held back, one line for each of the 10
-  most held-back functions and one for the rest, so the follower writes at most about 23,000 call
-  lines and 16,000 counts a day. A failed call the media service made itself is logged twice:
-  `Core.call_failed` is the backend's view, and the service's own line, such as
-  `CoreJobs.claim_failed`, its own.
+  refusals are routine, since clients meet them while signing in (a session that ended refuses
+  every subscription it held, and a device asks about its unapproved code every few seconds), so
+  they get one line, then one every 10 minutes. Signed-out lines share one budget of their own,
+  20 lines at once, then 2 a minute, and take nothing from the others, so a stranger's flood
+  never takes a line from a signed-in person, the media service, a cron, or a scheduled function,
+  and a sign-in that fails for everyone still shows as a few lines and a count. Every minute
+  `Core.calls_suppressed` counts what was held back of the other lines, one line for each of the
+  10 most held-back functions and one for the rest at the level of the most severe outcome among
+  them, and `Core.signed_out_calls_suppressed` counts the signed-out calls held back, one line for
+  each outcome at its level. The follower writes at most about 26,000 call lines and 20,000
+  counts a day. A failed call the media service made itself is logged twice: `Core.call_failed`
+  is the backend's view, and the service's own line, such as `CoreJobs.claim_failed`, its own.
 - The backend keeps only its latest 1,000 calls, in memory. The follower saves its place in
   `core-calls.cursor` in the service's data folder (`/data/server/media` in the Compose volume,
-  `/var/lib/lar/server` on NixOS) before it writes a page's lines, so a media service that
-  restarts resumes after the last call it wrote and writes none twice. With no saved place it
-  starts after the newest call. A place that cannot be saved logs `Core.cursor_unsaved` at `WARN`
-  once until a save works again; a restart in between may write those lines again. A page that holds the whole buffer logs `Core.calls_missed` at
-  `WARN` with the span the lost calls fell in (`since`, `until`); the log does not number its
-  calls, so their count is unknown. A backend that restarts forgets its calls, so calls it made
-  after the follower's last read are lost without a line. A log that cannot be read (the core is
-  down, refuses the key, or has no such route) logs `Core.log_unreadable` at `WARN` once with the
-  reason, is asked again with backoff up to a minute, and logs `Core.log_resumed` when it
-  answers. A refused key stays refused until the media service restarts with the right one; the
-  restarted service writes no `Core.log_resumed`, and its first `Core.call_…` line shows the log
-  reads again. Each start of the media service also logs a few `unauthenticated` refusals, one
-  for each subscription or call it makes before it has signed in. Without `CONVEX_URL` or the admin key the follower does not start and says so once
-  (`Core.log_off`).
+  `/var/lib/lar/server` on NixOS), with the lines still held for their chain's first call, before
+  it writes a page's lines, so a media service that restarts resumes after the last call it
+  wrote, still holding the same lines, and writes none twice. With no saved place it starts
+  after the newest call. A place that cannot be saved logs `Core.cursor_unsaved` at `WARN` once
+  until a save works again; a restart in between may write those lines again. A page that holds
+  the whole buffer logs `Core.calls_missed` at `WARN` with the span the lost calls fell in
+  (`since`, `until`); the log does not number its calls, so their count is unknown. A backend
+  that restarts forgets its calls, so calls it made after the follower's last read are lost
+  without a line. A log or function list that cannot be read (the core is down, refuses the key,
+  or has no such route) logs `Core.log_unreadable` at `WARN` once with `source` (`log` or
+  `function_list`), the `reason`, and the HTTP `status`, is asked again with backoff up to a
+  minute, and logs `Core.log_resumed` when both answer. A refused key stays refused until the
+  media service restarts with the right one; the restarted service writes no `Core.log_resumed`,
+  and its first `Core.call_…` line shows the log reads again. Each start of the media service
+  also logs a few signed-out `unauthenticated` refusals (`Core.signed_out_call`), one for each
+  subscription or call it makes before it has signed in. Without `CONVEX_URL` or the admin key
+  the follower does not start and says so once (`Core.log_off`).
 - With `OTEL_EXPORTER_OTLP_ENDPOINT` (Compose) or `otlpEndpoint` (NixOS) set to an OTLP/HTTP
   collector, the media service exports traces and logs: library scans, playback negotiation, the
   first HLS segment, seeks, encoder failures and the stages that replaced them, backups and restores, and

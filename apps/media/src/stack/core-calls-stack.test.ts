@@ -236,7 +236,7 @@ describe.skipIf(core === undefined)("the core's calls in the retained log", () =
   });
 
   it(
-    "keeps a refused action and a caller's malformed calls as refusals with no caller text",
+    "keeps a refused action, and a signed-out caller's malformed calls as signed-out refusals",
     { timeout: 120_000 },
     async () => {
       const follower = await startFollower(await newDataDir());
@@ -279,7 +279,7 @@ describe.skipIf(core === undefined)("the core's calls in the retained log", () =
             const [line] = await waitFor(follower, `the ${code} line`, (records) =>
               records.filter(
                 (record) =>
-                  record.message === "Core.call_refused" &&
+                  record.message === "Core.signed_out_call" &&
                   record.annotations["function"] === fn &&
                   record.annotations["code"] === code,
               ),
@@ -292,6 +292,7 @@ describe.skipIf(core === undefined)("the core's calls in the retained log", () =
         for (const line of malformed) {
           expect(line?.level).toBe("INFO");
           expect(line?.annotations).toMatchObject({
+            outcome: "refused",
             kind: "query",
             caller: "httpApi",
             identity: "unknown",
@@ -302,6 +303,113 @@ describe.skipIf(core === undefined)("the core's calls in the retained log", () =
         }
 
         expect(JSON.stringify(await follower.records())).not.toContain(text);
+      } finally {
+        await follower.stop();
+      }
+    },
+  );
+
+  it(
+    "writes a signed-out caller's failed sign-in below ERROR, with the call it made",
+    { timeout: 120_000 },
+    async () => {
+      const follower = await startFollower(await newDataDir());
+      // `@convex-dev/auth` quotes a token's first and last five characters in its error.
+      const text = `zqxmark${crypto.randomUUID().replaceAll("-", "")}qzqzq`;
+
+      try {
+        await callSignedOut("action", {
+          path: "auth:signIn",
+          args: { refreshToken: text },
+          format: "json",
+        });
+
+        const signInCalls: ReadonlySet<unknown> = new Set(["auth:signIn", "auth:store"]);
+
+        const lines = await waitFor(follower, "the sign-in's lines", (records) => {
+          const signIn = records.filter(
+            (record) =>
+              record.message === "Core.signed_out_call" &&
+              signInCalls.has(record.annotations["function"]),
+          );
+
+          return signIn.length >= 2 ? signIn : [];
+        });
+
+        expect(lines).toHaveLength(2);
+        expect(
+          lines.map((line) => [
+            line.level,
+            line.annotations["function"],
+            line.annotations["caller"],
+          ]),
+        ).toEqual(
+          expect.arrayContaining([
+            ["WARN", "auth:signIn", "httpApi"],
+            ["WARN", "auth:store", "action"],
+          ]),
+        );
+
+        for (const line of lines) {
+          expect(line.annotations).toMatchObject({
+            outcome: "failed",
+            identity: "unknown",
+            reason: "uncaught",
+            error: null,
+            at: null,
+          });
+        }
+
+        const records = JSON.stringify(await follower.records());
+
+        expect(records).not.toContain("zqxma");
+        expect(records).not.toContain("qzqzq");
+      } finally {
+        await follower.stop();
+      }
+    },
+  );
+
+  it(
+    "writes a failed scheduled function and the call it made at ERROR, with the message",
+    { timeout: 120_000 },
+    async () => {
+      const follower = await startFollower(await newDataDir());
+      const rows = marker();
+
+      try {
+        await runHost(
+          "core/limitsProbe:seedLater",
+          { group: "core-calls", from: 0, rows },
+          Schema.Unknown,
+        );
+
+        const lines = await waitFor(follower, "the scheduled function's lines", (records) => {
+          const failed = withError(records, String(rows));
+
+          return failed.length >= 2 ? failed : [];
+        });
+
+        expect(lines).toHaveLength(2);
+        expect(
+          lines.map((line) => [
+            line.level,
+            line.annotations["function"],
+            line.annotations["kind"],
+            line.annotations["caller"],
+            line.annotations["identity"],
+          ]),
+        ).toEqual(
+          expect.arrayContaining([
+            ["ERROR", "core/limitsProbe:seed", "mutation", "action", "unknown"],
+            ["ERROR", "core/limitsProbe:seedFromAction", "action", "scheduler", "unknown"],
+          ]),
+        );
+
+        for (const line of lines) {
+          expect(line.annotations["reason"]).toBe("threw");
+          expect(line.annotations["at"]).toMatch(/^core\/limitsProbe\.ts:\d+:\d+$/u);
+        }
       } finally {
         await follower.stop();
       }
@@ -392,7 +500,7 @@ describe.skipIf(core === undefined)("the core's calls in the retained log", () =
         );
 
         expect(unreadable.map((record) => record.annotations)).toEqual([
-          { reason: "missing", status: 404 },
+          { source: "log", reason: "missing", status: 404 },
         ]);
         expect(unreadable[0]?.level).toBe("WARN");
 
@@ -405,6 +513,46 @@ describe.skipIf(core === undefined)("the core's calls in the retained log", () =
         const records = await follower.records();
 
         expect(records.filter((record) => record.message === "Core.log_resumed")).toHaveLength(1);
+      } finally {
+        await follower.stop();
+        await proxy.close();
+      }
+    },
+  );
+
+  it(
+    "names the function list when it is the read that fails, and writes the line after",
+    { timeout: 120_000 },
+    async () => {
+      const proxy = await startProxy(core?.url ?? "");
+      const follower = await startFollower(await newDataDir(), { convexUrl: proxy.url });
+      const rows = marker();
+
+      try {
+        proxy.setListDown(true);
+        await throwInCore(rows);
+
+        const [unreadable] = await waitFor(follower, "the unreadable line", (records) =>
+          records.filter((record) => record.message === "Core.log_unreadable"),
+        );
+
+        expect(unreadable?.annotations).toEqual({
+          source: "function_list",
+          reason: "missing",
+          status: 404,
+        });
+        expect(withError(await follower.records(), String(rows))).toEqual([]);
+
+        proxy.setListDown(false);
+
+        const [failure] = await waitFor(follower, "the throw's line after the outage", (records) =>
+          withError(records, String(rows)),
+        );
+
+        expect(failure?.annotations["function"]).toBe("core/limitsProbe:seed");
+        expect(
+          (await follower.records()).filter((record) => record.message === "Core.log_resumed"),
+        ).toHaveLength(1);
       } finally {
         await follower.stop();
         await proxy.close();
@@ -433,7 +581,7 @@ describe.skipIf(core === undefined)("the core's calls in the retained log", () =
         );
 
         expect(unreadable.map((record) => record.annotations)).toEqual([
-          { reason: "refused", status: 401 },
+          { source: "log", reason: "refused", status: 401 },
         ]);
       } finally {
         await follower.stop();
@@ -466,7 +614,10 @@ const clearGroup = async (group: string): Promise<void> => {
 
 interface Proxy {
   readonly url: string;
+  /** Answers every request 404 while down. */
   readonly setDown: (down: boolean) => void;
+  /** Answers the follower's list of functions, a query, 404 while down. */
+  readonly setListDown: (down: boolean) => void;
   readonly close: () => Promise<void>;
 }
 
@@ -479,9 +630,9 @@ interface ApiCall {
   readonly format: "json";
 }
 
-/** Sends `body` to the core's HTTP API as a signed-out query, which the backend fails. */
-const failSignedOut = async (body: ApiCall): Promise<void> => {
-  const response = await fetch(`${core?.url ?? ""}/api/query`, {
+/** Sends `body` to the core's HTTP API as a signed-out call of `kind`, which the backend fails. */
+const callSignedOut = async (kind: "query" | "action", body: ApiCall): Promise<void> => {
+  const response = await fetch(`${core?.url ?? ""}/api/${kind}`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(body),
@@ -489,6 +640,8 @@ const failSignedOut = async (body: ApiCall): Promise<void> => {
 
   Schema.decodeUnknownSync(CallFailed)(await response.json());
 };
+
+const failSignedOut = (body: ApiCall): Promise<void> => callSignedOut("query", body);
 
 const forward = async (url: string, request: IncomingMessage, response: ServerResponse) => {
   try {
@@ -517,9 +670,10 @@ const forward = async (url: string, request: IncomingMessage, response: ServerRe
  */
 const startProxy = async (target: string): Promise<Proxy> => {
   let down = false;
+  let listDown = false;
 
   const server: Server = createServer((request, response) => {
-    if (down) {
+    if (down || (listDown && request.url === "/api/query")) {
       response.writeHead(404).end();
 
       return;
@@ -538,6 +692,9 @@ const startProxy = async (target: string): Promise<Proxy> => {
     url: `http://127.0.0.1:${String(port)}`,
     setDown: (value) => {
       down = value;
+    },
+    setListDown: (value) => {
+      listDown = value;
     },
     close: () =>
       new Promise((resolve) => {
