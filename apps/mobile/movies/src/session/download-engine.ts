@@ -122,6 +122,7 @@ export interface EnginePlatform {
   readonly movies: {
     readonly play: Pick<PlatformSdk["movies"]["play"], "start" | "reportOffline">;
   };
+  readonly onConnection: PlatformSdk["onConnection"];
 }
 
 /** Rows asked for per page of `core.downloads.list`, the most it answers. */
@@ -398,6 +399,13 @@ export class DownloadEngine {
   #syncing = false;
   #syncNext: ListPage | null = null;
   #sending = false;
+  /**
+   * Whether the core's socket is open. Offline progress goes out only then: a call made while it
+   * is shut waits in the client and reaches the core on reconnect, still saying it was sent when
+   * it was made, so the core would move its times on by the whole outage.
+   */
+  #coreOpen = false;
+  #unfollowConnection: (() => Promise<void>) | null = null;
   /** Whether `start` was called, which means the core confirmed the person signed in here. */
   #confirmed = false;
   #started = false;
@@ -533,8 +541,8 @@ export class DownloadEngine {
 
   /**
    * Starts working, once the person is confirmed signed in here: follows the core's list, runs the
-   * first download in line, and sends any progress waiting for the server. Until then the engine
-   * only shows what is kept.
+   * first download in line, and sends any progress waiting for the server whenever the core's
+   * socket opens. Until then the engine only shows what is kept.
    */
   start(): void {
     if (this.#started || this.#disposed) return;
@@ -550,13 +558,20 @@ export class DownloadEngine {
     this.#started = true;
     this.#followList();
     this.#pump();
-    void this.sendProgress();
+    this.#unfollowConnection = this.#platform.onConnection(({ connected }) => {
+      const opened = connected && !this.#coreOpen;
+
+      this.#coreOpen = connected;
+
+      if (opened) void this.sendProgress();
+    });
   }
 
   /** Stops every transfer for good, keeping what was saved; the engine does nothing after. */
   dispose(): void {
     this.#disposed = true;
     this.#unfollowList?.();
+    void this.#unfollowConnection?.();
     clearTimeout(this.#showTimer);
     clearTimeout(this.#readTimer);
     clearTimeout(this.#copyTimer);
@@ -638,8 +653,8 @@ export class DownloadEngine {
   }
 
   /**
-   * Records where a download was played to in `viewing`, and sends it on when the server is
-   * reachable.
+   * Records where a download was played to in `viewing`, and sends it on while the core's socket
+   * is open.
    */
   played(id: string, positionMs: number, durationMs: number, viewing: PendingViewing): void {
     this.#dispatch(
@@ -724,15 +739,13 @@ export class DownloadEngine {
   }
 
   /**
-   * Sends the progress played offline with `movies.play.reportOffline`; what the server took or
-   * refused for good leaves the queue.
+   * Sends the progress played offline with `movies.play.reportOffline` while the core's socket is
+   * open; what the server took or refused for good leaves the queue.
    */
   async sendProgress(): Promise<void> {
     const pending = this.#snapshot.store.pendingProgress;
 
-    if (!this.#started || this.#sending || pending.length === 0) return;
-
-    if (!this.#snapshot.network.connected) return;
+    if (!this.#started || !this.#coreOpen || this.#sending || pending.length === 0) return;
     this.#sending = true;
 
     try {
