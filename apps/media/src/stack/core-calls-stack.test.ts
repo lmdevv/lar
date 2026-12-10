@@ -6,8 +6,10 @@ import * as consumers from "node:stream/consumers";
 import { NodeServices } from "@effect/platform-node";
 import type { LogRecord } from "@lar-media/contracts/diagnostics";
 import {
+  type Brand,
   Effect,
   Exit,
+  Fiber,
   FileSystem,
   Layer,
   Option,
@@ -15,6 +17,7 @@ import {
   Redacted,
   Schema,
   Scope,
+  Stream,
 } from "effect";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
@@ -310,6 +313,68 @@ describe.skipIf(core === undefined)("the core's calls in the retained log", () =
   );
 
   it(
+    "writes an album that replaces a queue a client follows page by page as a refusal",
+    { timeout: 120_000 },
+    async () => {
+      const follower = await startFollower(await newDataDir());
+      const listener = await personIn(personScope, "member", "albums", "websocket");
+      const { userId } = await run(listener.platform.core.auth.sessions.current());
+      const [prisma = [], viennaBlue = []] = await seedAlbums(userId, ["Prisma", "Vienna Blue"]);
+      const pages: Array<number> = [];
+
+      await run(listener.platform.music.queue.play({ trackIds: [...prisma] }));
+
+      const top = await run(
+        listener.platform.music.queue.list({ paginationOpts: { numItems: 5, cursor: null } }),
+      );
+
+      // The apps follow each page of the queue live; a new queue lists another generation, so the
+      // backend refuses the cursor the second page follows, and the app starts over from the top.
+      const second = Effect.runFork(
+        Stream.runForEach(
+          listener.platform.music.queue.list.watch({
+            paginationOpts: { numItems: 5, cursor: top.continueCursor },
+          }),
+          (page) => Effect.sync(() => pages.push(page.page.length)),
+        ).pipe(Effect.exit),
+      );
+
+      try {
+        await eventually("the second page", async () =>
+          pages.length > 0 ? Option.some(true) : Option.none(),
+        );
+        await run(listener.platform.music.queue.play({ trackIds: [...viennaBlue] }));
+
+        const [refusal] = await waitFor(follower, "the refused cursor's line", (records) =>
+          records.filter(
+            (record) =>
+              record.message === "Core.call_refused" &&
+              record.annotations["function"] === "music/queue:list",
+          ),
+        );
+
+        expect(refusal?.level).toBe("INFO");
+        expect(refusal?.annotations).toMatchObject({
+          kind: "query",
+          caller: "client",
+          identity: "user",
+          code: "invalid_cursor",
+          reason: null,
+          error: null,
+        });
+        expect(
+          (await follower.records()).filter(
+            (record) => record.level === "ERROR" || record.message === "Core.call_failed",
+          ),
+        ).toEqual([]);
+      } finally {
+        await run(Fiber.interrupt(second));
+        await follower.stop();
+      }
+    },
+  );
+
+  it(
     "writes a signed-out caller's failed sign-in below ERROR, with the call it made",
     { timeout: 120_000 },
     async () => {
@@ -589,6 +654,38 @@ describe.skipIf(core === undefined)("the core's calls in the retained log", () =
     },
   );
 });
+
+/** Twelve songs on each album in `albums`, in a library `managerId` manages, by album. */
+const seedAlbums = async (
+  managerId: string,
+  albums: ReadonlyArray<string>,
+): Promise<ReadonlyArray<ReadonlyArray<string & Brand.Brand<"Id<tracks>">>>> => {
+  const [library] = await runHost(
+    "music/probe:seed",
+    {
+      managerId,
+      libraries: [
+        {
+          name: `core-calls-${crypto.randomUUID().slice(0, 8)}`,
+          items: albums.flatMap((album) =>
+            Array.from({ length: 12 }, (_, track) => ({
+              name: `${album} ${String(track + 1)}`,
+              explicit: false,
+              album,
+            })),
+          ),
+        },
+      ],
+    },
+    Schema.Array(
+      Schema.Struct({ itemIds: Schema.Array(Schema.String.pipe(Schema.brand("Id<tracks>"))) }),
+    ),
+  );
+
+  const ids = library?.itemIds ?? [];
+
+  return albums.map((_, index) => ids.slice(index * 12, (index + 1) * 12));
+};
 
 /** Makes `calls` successful calls, which the follower reads and never writes, 50 at a time. */
 const countCalls = async (calls: number): Promise<void> => {
