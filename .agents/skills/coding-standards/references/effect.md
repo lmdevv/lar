@@ -12,13 +12,12 @@
 
 ## Configuration
 
-- Read environment config once, through `Config` at the composition root, and pass typed values inward.
-- Read credentials with `Config.Redacted`, and keep them `Redacted` until the final I/O call.
+- Read `Config` once at the composition root, and pass typed values inward.
+- Keep credentials `Redacted` until the final I/O call.
 
 ## Errors
 
 - Define typed failures with `Schema.TaggedError`, not `Data.TaggedError`.
-- Give every `Effect.try` and `Effect.tryPromise` a `catch` that returns a tagged error.
 - Recover typed errors at the narrowest boundary. Catch defects and interrupts only in a supervisor.
 - Translate with `catchTag` per case and pass already-correct errors through. Use `mapError` only when every input error means the same thing.
 - Retry only where repeating is safe, and let exhausted failures surface.

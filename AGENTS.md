@@ -1,7 +1,7 @@
 # Lar
 
 Read before planning: `docs/architecture.md`, `docs/decisions/` (ADRs), and `docs/development.md`
-for the dev stack, stack suites, and CI.
+for the stack suites.
 
 - **Copyleft code is read-only.** Jellyfin, Silo, Kyoo, Wholphin, Streamyfin, Navidrome, Immich,
   Nextcloud, and Audiobookshelf may be read for ideas; never copy, port, or translate their code.
