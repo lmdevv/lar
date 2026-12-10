@@ -744,8 +744,11 @@ describe("DownloadEngine", () => {
     engine.played(dune, 95_000, 9_960_000, { ...later, watchedMs: 35_000 });
     await vi.advanceTimersByTimeAsync(0);
 
+    // The second viewing, recorded while the first went out, goes out after it; both fail.
     expect(core.reports.map(({ report }) => [report.positionMs, report.viewing])).toStrictEqual([
       [60_000, viewing],
+      [60_000, viewing],
+      [90_000, later],
       [60_000, viewing],
       [95_000, { ...later, watchedMs: 35_000 }],
     ]);

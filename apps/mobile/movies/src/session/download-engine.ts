@@ -740,7 +740,8 @@ export class DownloadEngine {
 
   /**
    * Sends the progress played offline with `movies.play.reportOffline` while the core's socket is
-   * open; what the server took or refused for good leaves the queue.
+   * open; what the server took or refused for good leaves the queue. Progress recorded while it
+   * sends goes out after.
    */
   async sendProgress(): Promise<void> {
     const pending = this.#snapshot.store.pendingProgress;
@@ -754,6 +755,10 @@ export class DownloadEngine {
       if (sent.length > 0) this.#dispatch(DownloadEvent.ProgressSent({ sent }));
     } finally {
       this.#sending = false;
+    }
+
+    if (this.#snapshot.store.pendingProgress.some((entry) => !pending.includes(entry))) {
+      await this.sendProgress();
     }
   }
 
