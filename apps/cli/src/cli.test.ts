@@ -273,17 +273,18 @@ describe("the lar command", () => {
 const withSignedInMedia = (
   handler: (request: IncomingMessage, response: ServerResponse) => void,
   run: (signedIn: (...argv: ReadonlyArray<string>) => Promise<CliRun>) => Promise<void>,
+  onOut?: (text: string) => void,
 ) =>
   withMediaService(handler, async (mediaUrl) => {
     const { home: signedIn } = storedHome("http://127.0.0.1:9");
 
     try {
       await run((...argv) =>
-        runInProcess(argv, {
-          XDG_CONFIG_HOME: signedIn,
-          LAR_PROFILE: "home",
-          LAR_SERVER_URL: mediaUrl,
-        }),
+        runInProcess(
+          argv,
+          { XDG_CONFIG_HOME: signedIn, LAR_PROFILE: "home", LAR_SERVER_URL: mediaUrl },
+          onOut,
+        ),
       );
     } finally {
       rmSync(signedIn, { recursive: true, force: true });
@@ -556,11 +557,15 @@ describe("troubleshooting commands", () => {
     };
 
     await Promise.all(
-      Object.entries(ending).map(([how, end]) =>
-        withSignedInMedia(
+      Object.entries(ending).map(([how, end]) => {
+        const printed = Promise.withResolvers<void>();
+
+        return withSignedInMedia(
           (_request, response) => {
             response.writeHead(200, { "content-type": "application/x-ndjson" });
-            response.write(hostileRecord, () => setTimeout(() => end(response), 50));
+            response.write(hostileRecord);
+            // The log ends only once the CLI has printed the record sent before the end.
+            void printed.promise.then(() => end(response));
           },
           async (signedIn) => {
             const run = await signedIn("logs", "--follow");
@@ -569,8 +574,11 @@ describe("troubleshooting commands", () => {
             expect(JSON.parse(run.stderr), how).toMatchObject({ error: { code: "unavailable" } });
             expect(run.stdout, how).toContain("Player.error");
           },
-        ),
-      ),
+          () => {
+            printed.resolve();
+          },
+        );
+      }),
     );
   });
 
