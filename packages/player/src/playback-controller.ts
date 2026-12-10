@@ -1079,8 +1079,11 @@ export class PlaybackController {
       // its own intent matches the choice. A load under way plays as chosen once it lands.
       if (!this.#loading) await this.#enginePlay();
     } else {
-      // The first play of a start that loaded paused counts its startup from this press.
-      if (this.#loaded !== null) this.#waitToHear(this.#loaded.entry, this.#loaded.listen);
+      // The first play of a start that loaded paused counts its startup from this press. A resume
+      // of a start that played is no wait: a stall begins only when the engine waits for data.
+      if (this.#loaded !== null && this.#loaded.listen.began === null) {
+        this.#waitToHear(this.#loaded.entry, this.#loaded.listen);
+      }
 
       if (!this.#reloadIfExpired(this.#livePositionMs())) await this.#enginePlay();
     }

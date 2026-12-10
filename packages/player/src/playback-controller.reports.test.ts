@@ -1,5 +1,5 @@
 import { PlayerObservation } from "@lar-media/contracts/diagnostics";
-import { Redacted } from "effect";
+import { Predicate, Redacted } from "effect";
 import { describe, expect, it, vi } from "vitest";
 
 import { REPORT_LIMITS } from "./playback-reports";
@@ -83,6 +83,57 @@ describe("the player's reports of a start of a song", () => {
         BufferingEnded.make({ positionSeconds: 5, durationMs: 1200, endedBy: "playing" }),
       ],
     });
+  });
+
+  it("report no stall for a pause and a resume of a song that played", async () => {
+    const run = setup({ playCurrent: "1" });
+
+    await run.controller.playTracks(["a"], 0);
+    run.controller.sync(queueOf([one], "1"));
+    await settle();
+    run.listen(5000);
+    const before = run.flushReports().length;
+
+    await run.controller.togglePlay();
+    await settle();
+    run.clock.monotonic += 4000;
+    await run.controller.togglePlay();
+    await settle();
+
+    expect(run.controller.getSnapshot().engineStatus).toBe("playing");
+    expect(linesOf(run.flushReports().slice(before)).flatMap((line) => line.events)).toStrictEqual(
+      [],
+    );
+  });
+
+  it("end a startup wait at a pause asked while the ticket is on its way", async () => {
+    const run = setup({ playCurrent: "1" });
+
+    run.gates.start.holding = true;
+    const asked = run.controller.playTracks(["a", "b"], 0);
+    await settle();
+    run.clock.monotonic += 100;
+    await run.controller.togglePlay();
+    run.clock.monotonic += 3000;
+    run.gates.start.release("a");
+    await asked;
+    run.controller.sync(queueOf([one, two], "1"));
+    await settle();
+
+    expect(run.controller.getSnapshot().engineStatus).toBe("paused");
+
+    // The play that follows counts its startup from its own press, not from the first ask.
+    run.clock.monotonic += 5000;
+    await run.controller.togglePlay();
+    await settle();
+
+    const startups = linesOf(run.flushReports())
+      .flatMap((line) => line.events)
+      .filter(Predicate.isTagged("StartupEnded"));
+
+    expect(startups).toStrictEqual([
+      StartupEnded.make({ positionSeconds: 0, durationMs: 0, endedBy: "playing" }),
+    ]);
   });
 
   it("report an engine's failure, the fall back to a transcode and why, under each playback", async () => {
