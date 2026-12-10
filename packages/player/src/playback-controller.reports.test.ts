@@ -315,11 +315,17 @@ describe("the player's reports of a start of a song", () => {
       run.engine().emit({ type: "playing" });
     }
 
-    const events = linesOf(run.flushReports()).flatMap((line) => line.events);
+    // The timer sends what fits; the count of what the start left out waits for its end.
+    expect(linesOf(run.flushReports()).flatMap((line) => line.events)).toHaveLength(
+      REPORT_LIMITS.perStart - 1,
+    );
 
-    expect(events).toHaveLength(REPORT_LIMITS.perStart + 1);
+    const events = linesOf(run.leavePage()).flatMap((line) => line.events);
+
+    // The count of what it left out is the start's last line.
+    expect(events).toHaveLength(REPORT_LIMITS.perStart);
     expect(events.at(-1)).toStrictEqual(
-      PlayerObservation.cases.EventsDropped.make({ count: 2 + 40 - REPORT_LIMITS.perStart }),
+      PlayerObservation.cases.EventsDropped.make({ count: 2 + 40 - (REPORT_LIMITS.perStart - 1) }),
     );
   });
 });

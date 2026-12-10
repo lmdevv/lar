@@ -326,10 +326,15 @@ export const PlayerObservation = Schema.TaggedUnion({
    */
   Unplayable: { reason: Schema.Literals(["refused", "failed"]) },
   /**
-   * The player left out `count` events of this start of a song since its last report, past the
-   * events it reports for one start or in one minute.
+   * The player left out `count` events of this start of a song, past the lines it sends for one
+   * start or in one minute; it sends the count once, as the start ends or the page or app goes
+   * away. With `earlierStarts`, the count also holds events of earlier starts whose own counts came
+   * in a minute with no room left.
    */
-  EventsDropped: { count: Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)) },
+  EventsDropped: {
+    count: Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)),
+    earlierStarts: Schema.optional(Schema.Literal(true)),
+  },
 });
 
 /** Something a player saw. */

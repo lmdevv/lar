@@ -24,9 +24,26 @@ const RENEWED = playback("p2", "t2", "p1");
 const stall = (positionSeconds: number): PlayerObservation =>
   PlayerObservation.cases.BufferingStarted.make({ positionSeconds });
 
+const stallEnded = (positionSeconds: number): PlayerObservation =>
+  PlayerObservation.cases.BufferingEnded.make({
+    positionSeconds,
+    durationMs: 2000,
+    endedBy: "playing",
+  });
+
+const attached = PlayerObservation.cases.Attached.make({ mode: "direct", engine: "mse" });
+
+const started = PlayerObservation.cases.StartupEnded.make({
+  positionSeconds: 0,
+  durationMs: 300,
+  endedBy: "playing",
+});
+
 interface Sent {
   readonly mediaBaseUrl: string;
   readonly request: ClientDiagnosticsRequest;
+  /** When it was sent, on the test's clock. */
+  readonly at: number;
 }
 
 /** Reports over a clock the test moves, a timer it runs, and a media service that records. */
@@ -39,7 +56,7 @@ const reporting = (options: { readonly failSends?: boolean } = {}) => {
     platform: "ios",
     now: () => clock.now,
     send: async (mediaBaseUrl, request) => {
-      sent.push({ mediaBaseUrl, request });
+      sent.push({ mediaBaseUrl, request, at: clock.now });
 
       if (options.failSends === true) throw new Error("The media service is away");
     },
@@ -65,6 +82,23 @@ const observationsOf = (sent: ReadonlyArray<Sent>): ReadonlyArray<PlayerObservat
 
 const dropped = (count: number): PlayerObservation =>
   PlayerObservation.cases.EventsDropped.make({ count });
+
+/** The events of each request one start stuck in a stall loop for five minutes sends. */
+const stallLoopRequests = (failSends: boolean): ReadonlyArray<ReadonlyArray<PlayerObservation>> => {
+  const { reports, clock, sent, tick } = reporting({ failSends });
+
+  for (let second = 1; second <= 300; second += 1) {
+    clock.now += 1000;
+
+    if (second % 3 === 0) reports.report(FIRST, stall(second));
+
+    if (second % 10 === 0) tick();
+  }
+
+  reports.flush();
+
+  return sent.map(({ request }) => request.events.map((event) => event.observation));
+};
 
 describe("playback reports", () => {
   it("send each playback's events once the timer runs, under its ticket, naming the start", () => {
@@ -107,66 +141,130 @@ describe("playback reports", () => {
     expect(sent.flatMap(({ request }) => request.events)).toHaveLength(2);
   });
 
-  it("cap what one start sends, and say how many events it left out", () => {
-    const { reports, sent, tick } = reporting();
+  it("send one start stuck in a stall loop as a bounded number of lines, its count adding up", () => {
+    const { reports, clock, sent, tick } = reporting();
+    let reported = 0;
 
-    for (let index = 0; index < REPORT_LIMITS.perStart + 5; index += 1) {
-      reports.report(index % 2 === 0 ? FIRST : RENEWED, stall(index));
+    const report = (observation: PlayerObservation): void => {
+      reports.report(FIRST, observation);
+      reported += 1;
+    };
+
+    report(attached);
+    report(started);
+
+    // A stall every 4 s for ten minutes, the timer running every 10 s as it does.
+    for (let second = 1; second <= 600; second += 1) {
+      clock.now += 1000;
+
+      if (second % 4 === 0) {
+        report(stall(second));
+        report(stallEnded(second));
+      }
+
+      if (second % 10 === 0) tick();
     }
 
-    tick();
-    const events = observationsOf(sent);
+    const duringLoop = sent.length;
 
-    expect(events.filter((event) => !Predicate.isTagged(event, "EventsDropped"))).toHaveLength(
-      REPORT_LIMITS.perStart,
+    expect(observationsOf(sent)).toHaveLength(REPORT_LIMITS.perStart - 1);
+    expect(observationsOf(sent).some((event) => Predicate.isTagged(event, "EventsDropped"))).toBe(
+      false,
     );
-    expect(events.filter((event) => Predicate.isTagged(event, "EventsDropped"))).toStrictEqual([
-      dropped(5),
-    ]);
 
-    // Another start of a song sends its own.
+    // Nothing more goes out while the loop goes on, however long.
+    for (let second = 0; second < 300; second += 1) {
+      clock.now += 1000;
+      report(stall(second));
+
+      if (second % 10 === 0) tick();
+    }
+
+    expect(sent).toHaveLength(duringLoop);
+
+    // The next start ends this one: its count goes out once, and adds up.
     reports.report(playback("p3", "t3"), stall(0));
     tick();
+    tick();
 
-    expect(observationsOf(sent.slice(-1))).toStrictEqual([stall(0)]);
+    const ofFirst = observationsOf(
+      sent.filter(({ request }) => Redacted.value(request.token) === "t1"),
+    );
+
+    expect(ofFirst).toHaveLength(REPORT_LIMITS.perStart);
+    expect(ofFirst.at(-1)).toStrictEqual(dropped(reported - (REPORT_LIMITS.perStart - 1)));
   });
 
-  it("cap what all starts send in a minute, and send again the minute after", () => {
-    const { reports, clock, sent, tick } = reporting();
+  it("send what a start left out as the page goes away, once", () => {
+    const { reports, sent } = reporting();
 
-    for (let index = 0; index < REPORT_LIMITS.perMinute + 3; index += 1) {
-      reports.report(playback(`s${String(index)}`, `t${String(index)}`), stall(0));
+    for (let index = 0; index < REPORT_LIMITS.perStart + 4; index += 1) {
+      reports.report(FIRST, stall(index));
     }
 
-    tick();
+    reports.flush();
+    reports.flush();
 
-    expect(observationsOf(sent)).toStrictEqual([
-      ...Array.from({ length: REPORT_LIMITS.perMinute }, () => stall(0)),
-      dropped(1),
-      dropped(1),
-      dropped(1),
-    ]);
+    expect(
+      observationsOf(sent).filter((event) => Predicate.isTagged(event, "EventsDropped")),
+    ).toStrictEqual([dropped(5)]);
+  });
 
-    clock.now += 60_000;
-    reports.report(FIRST, stall(0));
-    tick();
+  it("keep many short starts in a minute within the minute's lines, counts included", () => {
+    const { reports, clock, sent, tick } = reporting();
+    let reported = 0;
 
-    expect(observationsOf(sent.slice(-1))).toStrictEqual([stall(0)]);
+    // 46 starts of two events each in 53 s, as a listener pressing Next would make.
+    for (let index = 0; index < 46; index += 1) {
+      const start = playback(`s${String(index)}`, `t${String(index)}`);
+
+      reports.report(start, attached);
+      reports.report(start, started);
+      reported += 2;
+      clock.now += 1150;
+
+      if (index % 9 === 8) tick();
+    }
+
+    // The timer goes on running, and the page goes away three minutes later.
+    for (let second = 0; second < 180; second += 10) {
+      clock.now += 10_000;
+      tick();
+    }
+
+    reports.flush();
+
+    const lines = sent.flatMap(({ request, at }) =>
+      request.events.map((event) => ({ at: at - event.ageMs, observation: event.observation })),
+    );
+
+    for (const { at } of lines) {
+      expect(
+        lines.filter((line) => line.at >= at && line.at < at + 60_000).length,
+      ).toBeLessThanOrEqual(REPORT_LIMITS.perMinute);
+    }
+
+    const counts = lines.flatMap(({ observation }) =>
+      Predicate.isTagged(observation, "EventsDropped") ? [observation] : [],
+    );
+
+    // Counts that came due in a full minute go out as one, which says it holds earlier starts.
+    expect(counts.some(({ earlierStarts }) => earlierStarts === true)).toBe(true);
+    expect(
+      lines.length - counts.length + counts.reduce((total, { count }) => total + count, 0),
+    ).toBe(reported);
   });
 
   it("lose a batch the media service does not take, without sending it again or failing", async () => {
-    const { reports, sent, tick } = reporting({ failSends: true });
+    const failing = stallLoopRequests(true);
 
-    expect(() => {
-      reports.report(FIRST, stall(1));
-      tick();
-    }).not.toThrow();
+    // The failed sends have settled, and nothing went out again.
     await new Promise((resolve) => {
       setTimeout(resolve, 0);
     });
-    tick();
 
-    expect(sent).toHaveLength(1);
+    expect(failing).toStrictEqual(stallLoopRequests(false));
+    expect(failing.flat()).toHaveLength(REPORT_LIMITS.perStart);
   });
 
   it("send nothing for a stream with no ticket, as a copy on the device", () => {

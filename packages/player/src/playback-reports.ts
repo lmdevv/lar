@@ -131,9 +131,9 @@ export interface ReporterOptions {
 
 /** How much the reports send, and how soon. */
 export const REPORT_LIMITS = {
-  /** Events one start of a song sends; past it, it says how many it left out. */
+  /** Lines one start of a song sends, the count of what it left out included. */
   perStart: 30,
-  /** Events a player sends in any one minute. */
+  /** Lines a player sends in any one minute, counts of what it left out included. */
   perMinute: 60,
   /** Events waiting to go out at once. */
   pending: MAX_CLIENT_EVENTS,
@@ -143,7 +143,7 @@ export const REPORT_LIMITS = {
   sendMs: 10_000,
   /** The oldest event the media service takes, in milliseconds. */
   maxAgeMs: 600_000,
-  /** Starts whose sent events the reports keep counting. */
+  /** Starts whose sent lines the reports keep counting. */
   trackedStarts: 200,
 } as const;
 
@@ -157,6 +157,7 @@ interface Pending {
   readonly at: number;
 }
 
+/** Events left out and not yet counted to the media service, sent under `playback`. */
 interface Dropped {
   readonly playback: ReportedPlayback;
   readonly count: number;
@@ -195,14 +196,25 @@ const batchesOf = (
     events.slice(index * MAX_CLIENT_EVENTS, (index + 1) * MAX_CLIENT_EVENTS),
   );
 
-/** Reports that go to each stream's media service, as `options` says. */
+/**
+ * Reports that go to each stream's media service, as `options` says.
+ *
+ * Every line a player sends counts toward its limits, the counts of what it left out included, so
+ * an engine stuck in a loop sends a bounded number of lines however long it runs. The start being
+ * reported holds what it left out and sends the count once: when a report names another start, or
+ * when its host flushes as the page or app goes away. A count that comes due in a minute with no
+ * room left joins one overflow count, sent once the minute has room; it says it may hold earlier
+ * starts' events.
+ */
 export const makePlaybackReporter = (options: ReporterOptions): PlaybackReporter => {
   const send = options.send ?? sendThroughSdk;
   const schedule = options.schedule ?? scheduleWithTimer;
   const sentPerStart = new Map<string, number>();
-  const dropped = new Map<string, Dropped>();
   let pending: Array<Pending> = [];
   let lastMinute: Array<number> = [];
+  let current: string | null = null;
+  let held: Dropped | null = null;
+  let overflow: Dropped | null = null;
   let cancelFlush: (() => void) | null = null;
   let closed = false;
 
@@ -220,10 +232,49 @@ export const makePlaybackReporter = (options: ReporterOptions): PlaybackReporter
     }
   };
 
-  const drop = (playback: ReportedPlayback): void => {
-    const before = dropped.get(playback.startId)?.count ?? 0;
+  /** Whether one more line fits this minute, past the line an overflow count waits for. */
+  const roomAt = (now: number): boolean => {
+    lastMinute = lastMinute.filter((at) => now - at < MINUTE_MS);
 
-    dropped.set(playback.startId, { playback, count: before + 1 });
+    return lastMinute.length + (overflow === null ? 0 : 1) < REPORT_LIMITS.perMinute;
+  };
+
+  /** Queues `observation` as one of the lines the minute and its start allow. */
+  const take = (playback: ReportedPlayback, observation: PlayerObservation, now: number): void => {
+    count(playback.startId);
+    lastMinute.push(now);
+    pending.push({ playback, observation, at: now });
+  };
+
+  /** Queues the count of `dropped`, or adds it to the overflow when the minute has no room. */
+  const countDropped = (dropped: Dropped, now: number, leaving: boolean): void => {
+    if (leaving || (roomAt(now) && pending.length < REPORT_LIMITS.pending)) {
+      take(
+        dropped.playback,
+        PlayerObservation.cases.EventsDropped.make({ count: dropped.count }),
+        now,
+      );
+    } else {
+      overflow = { playback: dropped.playback, count: (overflow?.count ?? 0) + dropped.count };
+    }
+  };
+
+  /** Queues the overflow count once the minute has room for it, or as the page goes away. */
+  const countOverflow = (now: number, leaving: boolean): void => {
+    const waiting = overflow;
+
+    if (waiting === null) return;
+    overflow = null;
+
+    if (leaving || roomAt(now)) {
+      take(
+        waiting.playback,
+        PlayerObservation.cases.EventsDropped.make({ count: waiting.count, earlierStarts: true }),
+        now,
+      );
+    } else {
+      overflow = waiting;
+    }
   };
 
   const sendGroup = (streamUrl: string, group: ReadonlyArray<Pending>, now: number): void => {
@@ -254,37 +305,36 @@ export const makePlaybackReporter = (options: ReporterOptions): PlaybackReporter
     }
   };
 
-  const flush = (): void => {
+  /** Sends what is queued; `leaving` also sends every count held, as a page that goes away must. */
+  const flush = (leaving: boolean): void => {
     cancelFlush?.();
     cancelFlush = null;
     const now = options.now();
+
+    if (leaving && held !== null) {
+      countDropped(held, now, true);
+      held = null;
+    }
+
+    countOverflow(now, leaving);
+
     const taken = pending;
-    const lost = [...dropped.values()];
 
     pending = [];
-    dropped.clear();
 
     const groups = new Map<string, Array<Pending>>();
 
-    const add = (each: Pending): void => {
+    for (const each of taken) {
       const group = groups.get(each.playback.streamUrl);
 
       if (group === undefined) groups.set(each.playback.streamUrl, [each]);
       else group.push(each);
-    };
-
-    for (const each of taken) add(each);
-
-    // How many events a start left out goes with its playback's batch, as one more event.
-    for (const { playback, count: left } of lost) {
-      add({
-        playback,
-        observation: PlayerObservation.cases.EventsDropped.make({ count: left }),
-        at: now,
-      });
     }
 
     for (const [streamUrl, group] of groups) sendGroup(streamUrl, group, now);
+
+    // An overflow count waits for the minute to have room, which no report may come to start.
+    if (overflow !== null) cancelFlush = schedule(() => flush(false), REPORT_LIMITS.flushMs);
   };
 
   const report = (playback: ReportedPlayback, observation: PlayerObservation): void => {
@@ -292,44 +342,44 @@ export const makePlaybackReporter = (options: ReporterOptions): PlaybackReporter
       if (closed) return;
       const now = options.now();
 
-      lastMinute = lastMinute.filter((at) => now - at < MINUTE_MS);
-
-      if (
-        (sentPerStart.get(playback.startId) ?? 0) >= REPORT_LIMITS.perStart ||
-        lastMinute.length >= REPORT_LIMITS.perMinute ||
-        pending.length >= REPORT_LIMITS.pending
-      ) {
-        drop(playback);
-      } else {
-        count(playback.startId);
-        lastMinute.push(now);
-        pending.push({ playback, observation, at: now });
+      // A report that names another start ends the one before: its count goes out now.
+      if (current !== playback.startId) {
+        if (held !== null) countDropped(held, now, false);
+        held = null;
+        current = playback.startId;
       }
 
-      cancelFlush ??= schedule(flush, REPORT_LIMITS.flushMs);
+      if (
+        (sentPerStart.get(playback.startId) ?? 0) + 1 < REPORT_LIMITS.perStart &&
+        roomAt(now) &&
+        pending.length < REPORT_LIMITS.pending
+      ) {
+        take(playback, observation, now);
+      } else {
+        held = { playback, count: (held?.count ?? 0) + 1 };
+      }
+
+      cancelFlush ??= schedule(() => flush(false), REPORT_LIMITS.flushMs);
     } catch {
       // A report never breaks playback: one that fails is lost.
     }
   };
 
+  const flushSafely = (): void => {
+    try {
+      flush(true);
+    } catch {
+      // As a report: a flush that fails loses its batches.
+    }
+  };
+
   return {
     report,
-    flush: () => {
-      try {
-        flush();
-      } catch {
-        // As a report: a flush that fails loses its batches.
-      }
-    },
+    flush: flushSafely,
     close: () => {
       if (closed) return;
       closed = true;
-
-      try {
-        flush();
-      } catch {
-        // As a report: a flush that fails loses its batches.
-      }
+      flushSafely();
     },
   };
 };

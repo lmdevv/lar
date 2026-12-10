@@ -570,6 +570,13 @@ export const setup = (
     return reported;
   };
 
+  /** Sends the diagnostics queued and held so far, as the host does when its page goes away. */
+  const leavePage = (): ReadonlyArray<SentBatch> => {
+    reports.flush();
+
+    return reported;
+  };
+
   const env: ControllerEnvironment = {
     canPlay: () => true,
     now: () => clock.now,
@@ -734,6 +741,7 @@ export const setup = (
     receiver,
     reported,
     flushReports,
+    leavePage,
   };
 };
 
