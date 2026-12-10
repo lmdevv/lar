@@ -198,4 +198,8 @@ Two measurements shaped the core's helpers:
 - `paginate` reads no more rows than it returns. On the dev stack, a 100-row page read 100
   documents, and a request for 50,000 rows returned 1,000 rows after reading 1,000. A version
   that collects the whole range and slices it read 250 documents for a 25-row page, and 1,500 for
-  a 1,000-row page, and failed both of the core's read tests.
+  a 1,000-row page, and failed both of the core's read tests. Convex fails a page whose
+  `maximumRowsRead` or `maximumBytesRead` is not a whole number of at least 1 (0, -1, and 0.5
+  each failed) and reads a NaN or infinite one as no limit, so `paginate` bounds both first. It
+  ignores both on a page reloaded up to its `endCursor`: such a page read 5,000 rows, and one of
+  20,000 rows ran out of time.

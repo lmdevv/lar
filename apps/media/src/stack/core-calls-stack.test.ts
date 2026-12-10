@@ -377,6 +377,49 @@ describe.skipIf(core === undefined)("the core's calls in the retained log", () =
   );
 
   it(
+    "writes nothing for a member's page with read limits Convex itself refuses",
+    { timeout: 120_000 },
+    async () => {
+      const follower = await startFollower(await newDataDir());
+
+      try {
+        await run(
+          member.platform.music.queue.list({
+            paginationOpts: { numItems: 5, cursor: null, maximumRowsRead: 0 },
+          }),
+        );
+        await run(
+          member.platform.music.queue.list({
+            paginationOpts: { numItems: 5, cursor: null, maximumBytesRead: 0.5 },
+          }),
+        );
+
+        // The follower reads calls in the order they ended, so once it wrote this later refusal it
+        // had read both pages.
+        await run(
+          Effect.flip(
+            member.platform.core.server.backups.list({
+              paginationOpts: { numItems: 1, cursor: null },
+            }),
+          ),
+        );
+        await waitFor(follower, "the later refusal's line", (records) =>
+          records.filter((record) => record.annotations["function"] === "core/server/backups:list"),
+        );
+
+        expect(
+          (await follower.records()).filter(
+            (record) =>
+              record.level === "ERROR" || record.annotations["function"] === "music/queue:list",
+          ),
+        ).toEqual([]);
+      } finally {
+        await follower.stop();
+      }
+    },
+  );
+
+  it(
     "writes a signed-out caller's failed sign-in below ERROR, with the call it made",
     { timeout: 120_000 },
     async () => {

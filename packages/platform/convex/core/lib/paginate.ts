@@ -30,18 +30,32 @@ export interface IndexedList<Table extends TableNames, Index extends IndexNames<
   readonly order?: "asc" | "desc";
 }
 
-/** The rows a page holds for a requested size: at least 1, at most `PAGE_ROWS_MAX`. */
+/**
+ * A caller's count of rows as a whole number from 1 to `PAGE_ROWS_MAX`: a fraction rounds down,
+ * and a count that is not finite becomes `PAGE_ROWS_MAX`.
+ */
 export const pageRows = (requested: number): number =>
   Number.isFinite(requested)
     ? Math.min(Math.max(Math.floor(requested), 1), PAGE_ROWS_MAX)
     : PAGE_ROWS_MAX;
 
 /**
+ * A caller's `maximumBytesRead` as a whole number from 1 to `Number.MAX_SAFE_INTEGER`, which still
+ * reaches Convex as one, or none when it is not finite, which leaves the page to Convex's own limit.
+ */
+const pageBytes = (requested: number | undefined): { readonly maximumBytesRead?: number } =>
+  requested !== undefined && Number.isFinite(requested)
+    ? { maximumBytesRead: Math.min(Math.max(Math.floor(requested), 1), Number.MAX_SAFE_INTEGER) }
+    : {};
+
+/**
  * Reads one page of a list by index, so no list call scans a table (ADR 0013). The page holds at
  * most `PAGE_ROWS_MAX` rows, and the call reads at most `PAGE_ROWS_MAX` rows, or the caller's
  * `maximumRowsRead` when that is smaller. A page that a reactive client reloads up to its
  * `endCursor` may grow past `numItems` rows that way; past `PAGE_ROWS_MAX`, Convex asks the
- * client to split it.
+ * client to split it. Convex fails a call whose read limits are not whole numbers of at least 1,
+ * so the caller's `maximumRowsRead` goes through `pageRows` and its `maximumBytesRead` through
+ * `pageBytes` first.
  */
 export const paginate = <Table extends TableNames, Index extends IndexNames<TableInfo<Table>>>(
   db: DatabaseReader,
@@ -57,10 +71,13 @@ export const paginate = <Table extends TableNames, Index extends IndexNames<Tabl
     .withIndex(list.index, list.range)
     .order(list.order ?? "asc");
 
+  const { maximumBytesRead, ...rest } = options;
+
   return ordered.paginate({
-    ...options,
+    ...rest,
     numItems,
-    maximumRowsRead: Math.min(options.maximumRowsRead ?? PAGE_ROWS_MAX, PAGE_ROWS_MAX),
+    maximumRowsRead: pageRows(options.maximumRowsRead ?? PAGE_ROWS_MAX),
+    ...pageBytes(maximumBytesRead),
   });
 };
 

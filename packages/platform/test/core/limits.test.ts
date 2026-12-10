@@ -1,3 +1,4 @@
+import type { PaginationOptions } from "convex/server";
 import { Schema } from "effect";
 import { describe, expect, it } from "vitest";
 
@@ -21,26 +22,38 @@ const freshGroup = (label: string): string => `${label}-${Math.random().toString
 const countOf = async (core: CoreStack, group: string): Promise<number> =>
   runFunction(core, internal.core.limitsProbe.count, { group }, Schema.Finite);
 
+/** The read limits a caller may add to a page's options. */
+type Limits = Pick<PaginationOptions, "maximumRowsRead" | "maximumBytesRead">;
+
+interface PagedThrough {
+  readonly positions: ReadonlyArray<number>;
+  /** How many rows each page held, in order. */
+  readonly sizes: ReadonlyArray<number>;
+}
+
 const pageThrough = async (
   core: CoreStack,
   group: string,
   numItems: number,
+  limits: Limits = {},
   cursor: string | null = null,
-  positions: ReadonlyArray<number> = [],
-  pages = 0,
-): Promise<{ readonly positions: ReadonlyArray<number>; readonly pages: number }> => {
+  soFar: PagedThrough = { positions: [], sizes: [] },
+): Promise<PagedThrough> => {
   const result = await runFunction(
     core,
     internal.core.limitsProbe.page,
-    { group, paginationOpts: { numItems, cursor } },
+    { group, paginationOpts: { numItems, cursor, ...limits } },
     Page,
   );
 
-  const next = [...positions, ...result.page.map((row) => row.position)];
+  const next = {
+    positions: [...soFar.positions, ...result.page.map((row) => row.position)],
+    sizes: [...soFar.sizes, result.page.length],
+  };
 
   return result.isDone
-    ? { positions: next, pages: pages + 1 }
-    : pageThrough(core, group, numItems, result.continueCursor, next, pages + 1);
+    ? next
+    : pageThrough(core, group, numItems, limits, result.continueCursor, next);
 };
 
 const range = (length: number): ReadonlyArray<number> => Array.from({ length }, (_, n) => n);
@@ -59,9 +72,9 @@ describe.skipIf(stack === undefined)("core limits", { timeout: 120_000 }, () => 
     );
 
     const mark = await logMark(stack);
-    const { positions, pages } = await pageThrough(stack, group, 25);
+    const { positions, sizes } = await pageThrough(stack, group, 25);
 
-    const reads = (await usageSince(stack, mark, internal.core.limitsProbe.page, pages)).map(
+    const reads = (await usageSince(stack, mark, internal.core.limitsProbe.page, sizes.length)).map(
       (call) => call.reads,
     );
 
@@ -90,7 +103,7 @@ describe.skipIf(stack === undefined)("core limits", { timeout: 120_000 }, () => 
       Schema.Struct({ continueCursor: Schema.String, isDone: Schema.Boolean }),
     );
 
-    expect(await pageThrough(stack, group, 25)).toEqual({ positions: [], pages: 1 });
+    expect(await pageThrough(stack, group, 25)).toEqual({ positions: [], sizes: [0] });
     expect(await countOf(stack, group)).toBe(0);
   });
 
@@ -123,6 +136,43 @@ describe.skipIf(stack === undefined)("core limits", { timeout: 120_000 }, () => 
     expect(first.isDone).toBe(false);
     expect(Math.max(...reads)).toBeLessThanOrEqual(PAGE_ROWS_MAX);
   });
+
+  // Convex fails a call whose read limits are not whole numbers of at least 1; the core bounds a
+  // caller's limits first, so a page with any of them still reads.
+  it.each<readonly [string, Limits, number]>([
+    ["no rows", { maximumRowsRead: 0 }, 1],
+    ["a negative count of rows", { maximumRowsRead: -3 }, 1],
+    ["a fraction of a row", { maximumRowsRead: 0.5 }, 1],
+    ["a fractional count of rows", { maximumRowsRead: 2.5 }, 2],
+    ["rows that are not a number", { maximumRowsRead: Number.NaN }, 5],
+    ["endless rows", { maximumRowsRead: Number.POSITIVE_INFINITY }, 5],
+    ["more rows than a page may hold", { maximumRowsRead: 1e12 }, 5],
+    ["no bytes", { maximumBytesRead: 0 }, 1],
+    ["a negative count of bytes", { maximumBytesRead: -1 }, 1],
+    ["a fraction of a byte", { maximumBytesRead: 0.5 }, 1],
+    ["bytes that are not a number", { maximumBytesRead: Number.NaN }, 5],
+    ["endless bytes", { maximumBytesRead: Number.POSITIVE_INFINITY }, 5],
+    ["more bytes than a whole number holds", { maximumBytesRead: 1e300 }, 5],
+  ])(
+    "pages through every row once when the caller asks to read %s",
+    async (_name, limits, most) => {
+      if (stack === undefined) return;
+
+      const group = freshGroup("limits");
+
+      await runFunction(
+        stack,
+        internal.core.limitsProbe.seed,
+        { group, from: 0, rows: 12 },
+        Schema.Null,
+      );
+
+      const { positions, sizes } = await pageThrough(stack, group, 5, limits);
+
+      expect(positions).toEqual(range(12));
+      expect(Math.max(...sizes)).toBe(most);
+    },
+  );
 
   it("reads a total from a few counter documents, however large the set", async () => {
     if (stack === undefined) return;
