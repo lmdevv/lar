@@ -285,8 +285,10 @@ back with a list or get command:
   counts;
 - each seeded person's own settings, and four server switches: lyrics lookups, guest links,
   update checks, and agents from the internet;
-- the backups taken by hand, and the newest 50 jobs, less the scrub-thumbnail and backup jobs only
-  the server starts.
+- the backups taken by hand, and the newest 50 jobs, less the scrub-thumbnail jobs only the server
+  starts and the backup jobs. A backup shows in neither list until its job ends, so the reading
+  first waits for a backup queued or running to end, and fails when one runs past two minutes. The
+  nightly backup, which the server takes on its own, is never a change.
 
 The run also checks, after each agent, that the sign-ins verify-media holds for each seeded person
 still work. The change a cell is failed on is any change to these.
