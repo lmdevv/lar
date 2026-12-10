@@ -254,6 +254,37 @@ export class DeviceListens implements ListenStore {
   };
 }
 
+/** A start as the listening log saved it, its times on the server's clock. */
+interface SavedListen {
+  readonly trackId: string;
+  readonly startedAt: number;
+  readonly endedAt: number;
+}
+
+/**
+ * The core as a device reaches it over one socket, as a Convex client does: a call made while the
+ * socket is shut waits, and runs once it opens, with the arguments it was made with.
+ */
+class CoreSocket {
+  #open = true;
+  readonly #waiting: Array<() => void> = [];
+
+  /** Shuts or opens the socket, as a server going out of reach and coming back does. */
+  setOpen(open: boolean): void {
+    this.#open = open;
+
+    if (open) for (const send of this.#waiting.splice(0)) send();
+  }
+
+  /** Waits until the socket is open. */
+  readonly delivered = (): Promise<void> =>
+    this.#open
+      ? Promise.resolve()
+      : new Promise((resolve) => {
+          this.#waiting.push(resolve);
+        });
+}
+
 interface HeldCall {
   readonly id: string;
   readonly release: () => void;
@@ -340,6 +371,8 @@ export const setup = (
     readonly heldPlayState?: boolean;
     /** The device's store of starts not sent yet; a new, empty one by default. */
     readonly listens?: DeviceListens;
+    /** How far the server's clock runs ahead of the device's; 0 by default. */
+    readonly serverAheadMs?: number;
   } = {},
 ) => {
   const record: EngineRecord = {
@@ -403,6 +436,15 @@ export const setup = (
 
   const listens = options.listens ?? new DeviceListens();
 
+  /** The socket `music.play.end` reaches the core over. */
+  const socket = new CoreSocket();
+
+  /** The server's clock now. */
+  const serverNow = (): number => clock.now + (options.serverAheadMs ?? 0);
+
+  /** Every start the listening log saved, by the server's clock, in the order their calls ran. */
+  const savedListens: Array<SavedListen> = [];
+
   /** The entry `music.queue.play` answers, read as each call answers, so a test can change it. */
   const answer = { current: options.playCurrent ?? "new" };
 
@@ -434,8 +476,20 @@ export const setup = (
     },
     end: async (sentListens, sentAt) => {
       ends.push({ listens: sentListens, sentAt });
+      await socket.delivered();
       await gates.end.pass(sentListens.map((listen) => listen.trackId).join(","));
       listened.push(...sentListens);
+
+      // As `music.play.end` does: the server takes the time since `sentAt` for the device's skew.
+      const skew = serverNow() - sentAt;
+
+      savedListens.push(
+        ...sentListens.map((listen) => ({
+          trackId: listen.trackId,
+          startedAt: listen.startedAt + skew,
+          endedAt: listen.endedAt + skew,
+        })),
+      );
     },
   };
 
@@ -586,6 +640,8 @@ export const setup = (
     ends,
     listened,
     listens,
+    socket,
+    savedListens,
     listen,
     lookups,
     clock,

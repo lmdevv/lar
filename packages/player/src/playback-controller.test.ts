@@ -1978,3 +1978,91 @@ describe("PlaybackController listening log", () => {
     expect(device.kept).toStrictEqual([]);
   });
 });
+
+describe("PlaybackController listening log through an outage", () => {
+  /** How far ahead of the server's clock the device's runs. */
+  const FAST_MS = 180_000;
+
+  /** How far a saved time may land from when it played, however long its call waited. */
+  const WITHIN_MS = 2_000;
+
+  /**
+   * How far each saved start's times land from when it really played on the server's clock, given
+   * its times on the device's clock.
+   */
+  const missedBy = (
+    run: ReturnType<typeof setup>,
+    played: ReadonlyArray<{ readonly startedAt: number; readonly endedAt: number }>,
+  ) =>
+    run.savedListens.map((saved, at) => ({
+      trackId: saved.trackId,
+      startedMs: Math.abs(saved.startedAt - ((played[at]?.startedAt ?? 0) - FAST_MS)),
+      endedMs: Math.abs(saved.endedAt - ((played[at]?.endedAt ?? 0) - FAST_MS)),
+    }));
+
+  const expectWithin = (missed: ReturnType<typeof missedBy>, trackIds: ReadonlyArray<string>) => {
+    expect(missed.map((saved) => saved.trackId)).toStrictEqual(trackIds);
+
+    for (const saved of missed) {
+      expect(saved.startedMs).toBeLessThanOrEqual(WITHIN_MS);
+      expect(saved.endedMs).toBeLessThanOrEqual(WITHIN_MS);
+    }
+  };
+
+  it("saves a downloaded copy's start when it played, however long its call waited for the socket", async () => {
+    const run = setup({ playCurrent: "1", copies: ["a"], serverAheadMs: -FAST_MS });
+
+    run.socket.setOpen(false);
+    await run.controller.playTracks(["a", "b"], 0);
+    run.controller.sync(queueOf([one, two], "1"));
+    await settle();
+    run.listen(35_000);
+    await run.controller.next();
+    await settle();
+    run.listen(60_000);
+    run.socket.setOpen(true);
+    await settle();
+
+    expectWithin(missedBy(run, [{ startedAt: 1_000_000, endedAt: 1_035_000 }]), ["a"]);
+  });
+
+  it("saves a streamed start when it played, however long its call waited for the socket", async () => {
+    const run = await playing([one, two], "off", { serverAheadMs: -FAST_MS });
+
+    run.listen(20_000);
+    run.socket.setOpen(false);
+    run.listen(15_000);
+    await run.controller.next();
+    await settle();
+    run.listen(60_000);
+    run.socket.setOpen(true);
+    await settle();
+
+    expectWithin(missedBy(run, [{ startedAt: 1_000_000, endedAt: 1_035_000 }]), ["a"]);
+  });
+
+  it("saves a start when it played when the socket opens a moment and shuts again before its call lands", async () => {
+    const run = setup({ playCurrent: "1", copies: ["a"], serverAheadMs: -FAST_MS });
+
+    run.socket.setOpen(false);
+    await run.controller.playTracks(["a", "b"], 0);
+    run.controller.sync(queueOf([one, two], "1"));
+    await settle();
+    run.listen(15_000);
+    await run.controller.next();
+    await settle();
+    run.listen(30_000);
+
+    // The server answers for a moment: the call goes out, and the socket shuts before it lands.
+    run.gates.end.holding = true;
+    run.socket.setOpen(true);
+    await settle();
+    run.socket.setOpen(false);
+    run.listen(60_000);
+    run.socket.setOpen(true);
+    run.gates.end.release("a");
+    await settle();
+
+    expectWithin(missedBy(run, [{ startedAt: 1_000_000, endedAt: 1_015_000 }]), ["a"]);
+  });
+});
