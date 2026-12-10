@@ -18,9 +18,6 @@ import type { Shelf } from "./shelf";
 
 const stack = coreStackFromEnvFile();
 
-/** How far past the server's time since a streamed viewing's start its watched time may go. */
-const WATCHED_SLACK_MS = 5_000;
-
 /** The most watched time one viewing keeps: a day. */
 const COUNT_CEILING_MS = 24 * 3_600_000;
 
@@ -124,7 +121,7 @@ describe.skipIf(stack === undefined)("movies viewing history", { timeout: 180_00
     ]);
   });
 
-  it("keep a watched time within the wall time since its start", async () => {
+  it("keep a streamed viewing's watched time as the player counted it, up to a day", async () => {
     const titleId = titleIn(shelf, "Big Buck Bunny");
     const fileId = fileIn(shelf, "Big Buck Bunny");
     const start = await startOf(shelf.mateo, titleId);
@@ -132,45 +129,50 @@ describe.skipIf(stack === undefined)("movies viewing history", { timeout: 180_00
 
     await report({ positionMs: 10_000, watchedMs: 3_600_000 });
 
-    const [bounded] = await viewingsSince(shelf.mateo, fileId, start.startedAt);
+    const [counted] = await viewingsSince(shelf.mateo, fileId, start.startedAt);
 
-    expect(bounded?.watchedMs).toBeLessThanOrEqual(Date.now() - start.startedAt + WATCHED_SLACK_MS);
-    expect(bounded?.watchedMs).toBeGreaterThanOrEqual(WATCHED_SLACK_MS);
+    expect(counted?.watchedMs).toBe(3_600_000);
 
     await report({ positionMs: 11_000, watchedMs: 1_000 });
 
     const [kept] = await viewingsSince(shelf.mateo, fileId, start.startedAt);
 
-    expect(kept?.watchedMs).toBe(bounded?.watchedMs);
-    expect(kept?.toPositionMs).toBe(10_000);
+    expect([kept?.watchedMs, kept?.toPositionMs]).toEqual([3_600_000, 10_000]);
 
-    // A report that sends a start a minute earlier than the one the row keeps is still bounded
-    // from the row's start.
+    // A report that claims 100 days and sends a start a minute earlier than the row's.
     await reportOf(shelf.mateo, fileId, { ...start, startedAt: start.startedAt - 60_000 })({
       positionMs: 60_000,
-      watchedMs: 60_000,
+      watchedMs: 100 * COUNT_CEILING_MS,
     });
 
-    const [moved, ...rest] = await viewingsSince(shelf.mateo, fileId, start.startedAt);
+    const [cut, ...rest] = await viewingsSince(shelf.mateo, fileId, start.startedAt - 60_000);
 
     expect(rest).toEqual([]);
-    expect(moved?.startedAt).toBe(start.startedAt);
-    expect(moved?.watchedMs).toBeLessThanOrEqual(Date.now() - start.startedAt + WATCHED_SLACK_MS);
+    expect([cut?.startedAt, cut?.watchedMs, cut?.toPositionMs]).toEqual([
+      start.startedAt,
+      COUNT_CEILING_MS,
+      60_000,
+    ]);
   });
 
-  it("keep a streamed viewing's watched time when its report arrives late", async () => {
+  it("keep a streamed viewing's watched time when its reports arrive before the start they send", async () => {
     const titleId = titleIn(shelf, "Tears of Steel");
     const fileId = fileIn(shelf, "Tears of Steel");
     const start = await startOf(shelf.mateo, titleId);
 
-    // The player counted 7.5 seconds, more than the slack alone allows, and its report waited
-    // until 8 seconds after the start to arrive.
-    await sleep(8_000);
-    await reportOf(shelf.mateo, fileId, start)({ positionMs: 7_500, watchedMs: 7_500 });
+    // The same arithmetic as a server clock that steps back after the start: each report arrives a
+    // minute before the start it sends.
+    const sentStart = start.startedAt + 60_000;
+    const report = reportOf(shelf.mateo, fileId, { ...start, startedAt: sentStart });
 
-    const [row] = await viewingsSince(shelf.mateo, fileId, start.startedAt);
+    await report({ positionMs: 1_000, watchedMs: 1_000 });
+    await report({ positionMs: 12_000, watchedMs: 12_000 });
 
-    expect(row?.watchedMs).toBe(7_500);
+    const [row, ...rest] = await viewingsSince(shelf.mateo, fileId, start.startedAt);
+
+    expect(rest).toEqual([]);
+    expect([row?.watchedMs, row?.toPositionMs]).toEqual([12_000, 12_000]);
+    expect(row?.startedAt).toBeLessThan(sentStart);
   });
 
   it("make a rewatch a second row, and leave a newer start's row and progress to it", async () => {
