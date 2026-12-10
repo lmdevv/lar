@@ -19,9 +19,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { Conflict, Internal } from "@lar-media/contracts/errors";
-import type { PlatformSdk } from "@lar-media/sdk/promise";
+import type { PlayerEvent, PlayerPort } from "@lar-media/sdk/effect";
+import type { ConnectionState, PlatformSdk } from "@lar-media/sdk/promise";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { recordDownloadViewing } from "@/components/downloads/download-viewing";
 import { asMediaFileId, asTitleId } from "@/lib/catalog";
 import {
   DOWNLOADS_FOLDER,
@@ -65,6 +67,14 @@ type ListPage = Awaited<ReturnType<PlatformSdk["core"]["downloads"]["list"]>>;
 
 type Started = Awaited<ReturnType<EnginePlatform["movies"]["play"]["start"]>>;
 
+type OfflineReport = Parameters<EnginePlatform["movies"]["play"]["reportOffline"]>[0];
+
+/** An offline report as it reached the core, and when on the phone's clock. */
+interface Arrival {
+  readonly report: OfflineReport;
+  readonly at: number;
+}
+
 /** What `movies.play.start` describes for a movie's file, as the core answers it. */
 const startedMovie = (id: FileId): Started => ({
   titleId: asTitleId(`title-${id}`),
@@ -105,8 +115,8 @@ class FakeCore implements EnginePlatform {
   online = true;
   /** Whether it fails every offline report, as a core with a fault does. */
   refusesReports = false;
-  /** The offline progress sent to it. */
-  readonly reports: Array<Parameters<EnginePlatform["movies"]["play"]["reportOffline"]>[0]> = [];
+  /** The offline progress that reached it. */
+  readonly reports: Array<Arrival> = [];
   /** What it answers every remove with once it refuses them for good; null takes them. */
   refusal: Error | null = null;
   /** The revision and quality of the file its download tickets are for. */
@@ -116,6 +126,44 @@ class FakeCore implements EnginePlatform {
   ticketMs = 3_600_000;
   #page: ListPage = { page: [], isDone: true, continueCursor: "" };
   readonly #listeners = new Set<() => void>();
+  /**
+   * Whether its socket is open. An offline report sent while it is shut waits, and goes out once
+   * it opens, as a Convex client keeps a call through an outage and sends it on reconnect.
+   */
+  #open = true;
+  readonly #waiting: Array<() => void> = [];
+  readonly #connections = new Set<(state: ConnectionState) => void>();
+
+  /** Shuts or opens its socket, as a server going out of reach and coming back does. */
+  setOpen(open: boolean): void {
+    this.#open = open;
+
+    if (open) for (const send of this.#waiting.splice(0)) send();
+
+    for (const listener of this.#connections) listener({ connected: open, waitingSince: null });
+  }
+
+  readonly onConnection = (listener: (state: ConnectionState) => void): (() => Promise<void>) => {
+    this.#connections.add(listener);
+    listener({ connected: this.#open, waitingSince: null });
+
+    return () => {
+      this.#connections.delete(listener);
+
+      return Promise.resolve();
+    };
+  };
+
+  /** Runs `call` now while the socket is open, else once it opens. */
+  #whenOpen<A>(call: () => Promise<A>): Promise<A> {
+    if (this.#open) return call();
+
+    return new Promise((resolve) => {
+      this.#waiting.push(() => {
+        resolve(call());
+      });
+    });
+  }
 
   /** Lists `ids` as kept on this device at revision `r1`, and tells the engine. */
   lists(ids: ReadonlyArray<FileId>): void {
@@ -198,13 +246,14 @@ class FakeCore implements EnginePlatform {
         this.serves && fileId !== undefined
           ? Promise.resolve(startedMovie(fileId))
           : Promise.reject(new Error("This core starts no playback.")),
-      reportOffline: (report) => {
-        this.reports.push(report);
+      reportOffline: (report) =>
+        this.#whenOpen(() => {
+          this.reports.push({ report, at: Date.now() });
 
-        return this.refusesReports
-          ? Promise.reject(new Internal({ message: "The core failed." }))
-          : Promise.resolve({ applied: true, watched: false });
-      },
+          return this.refusesReports
+            ? Promise.reject(new Internal({ message: "The core failed." }))
+            : Promise.resolve({ applied: true, watched: false });
+        }),
     },
   };
 }
@@ -290,6 +339,53 @@ const settle = (ms = 5): Promise<void> =>
   new Promise((resolve) => {
     setTimeout(resolve, ms);
   });
+
+/** A player whose picture moves with the clock while it plays, from the start of the video. */
+class FakePlayer implements PlayerPort {
+  #paused = true;
+  #positionMs = 0;
+  #since = Date.now();
+  readonly #listeners = new Set<(event: PlayerEvent) => void>();
+
+  readonly positionMs = (): number =>
+    this.#positionMs + (this.#paused ? 0 : Date.now() - this.#since);
+  readonly isPaused = (): boolean => this.#paused;
+  readonly isBuffering = (): boolean => false;
+  readonly playbackRate = (): number => 1;
+  readonly setPlaybackRate = (): void => undefined;
+  readonly seek = (positionMs: number): void => {
+    this.#move(this.#paused);
+    this.#positionMs = positionMs;
+    this.#emit("seeked");
+  };
+  readonly play = (): Promise<void> => {
+    this.#move(false);
+    this.#emit("playing");
+
+    return Promise.resolve();
+  };
+  readonly pause = (): void => {
+    this.#move(true);
+    this.#emit("paused");
+  };
+  readonly subscribe = (listener: (event: PlayerEvent) => void): (() => void) => {
+    this.#listeners.add(listener);
+
+    return () => {
+      this.#listeners.delete(listener);
+    };
+  };
+
+  #move(paused: boolean): void {
+    this.#positionMs = this.positionMs();
+    this.#since = Date.now();
+    this.#paused = paused;
+  }
+
+  #emit(event: PlayerEvent): void {
+    for (const listener of this.#listeners) listener(event);
+  }
+}
 
 /** A video a little over two pieces long, which ends partway through its third. */
 const SIZE = 2 * PIECE_BYTES + 12 * 1024 ** 2 + 345;
@@ -644,11 +740,46 @@ describe("DownloadEngine", () => {
     engine.played(dune, 95_000, 9_960_000, { ...later, watchedMs: 35_000 });
     await vi.advanceTimersByTimeAsync(0);
 
-    expect(core.reports.map((report) => [report.positionMs, report.viewing])).toStrictEqual([
+    expect(core.reports.map(({ report }) => [report.positionMs, report.viewing])).toStrictEqual([
       [60_000, viewing],
       [60_000, viewing],
       [95_000, { ...later, watchedMs: 35_000 }],
     ]);
+    expect(engine.getSnapshot().store.pendingProgress).toStrictEqual([]);
+  });
+
+  it("sends a viewing played while the core was out of reach once it is back, as sent then", async () => {
+    vi.useFakeTimers();
+    keep([dune]);
+    const engine = launch();
+
+    // The phone has a network, but the server is out of reach: its socket is shut.
+    engine.setNetwork({ connected: true, wifi: true });
+    core.setOpen(false);
+    engine.start();
+    core.lists([dune]);
+    await vi.advanceTimersByTimeAsync(0);
+
+    const player = new FakePlayer();
+    const stop = recordDownloadViewing(engine, player, dune, 9_960_000);
+
+    await player.play();
+    // Past the 10 second record, to 19 seconds in; then the viewer pauses and leaves the player.
+    await vi.advanceTimersByTimeAsync(19_000);
+    player.pause();
+    stop();
+    await vi.advanceTimersByTimeAsync(41_000);
+    core.setOpen(true);
+    await vi.advanceTimersByTimeAsync(0);
+
+    // The server moves a report's times onto its clock by how long ago the report says it was sent.
+    expect(
+      core.reports.map(({ report, at }) => ({
+        sentAgoMs: at - report.sentAt,
+        positionMs: report.positionMs,
+        watchedMs: report.viewing?.watchedMs,
+      })),
+    ).toStrictEqual([{ sentAgoMs: 0, positionMs: 19_000, watchedMs: 19_000 }]);
     expect(engine.getSnapshot().store.pendingProgress).toStrictEqual([]);
   });
 
