@@ -5,7 +5,7 @@ import { libraryGates } from "./access";
 import { DOCUMENT_BYTES } from "./fit";
 import { trackFacts } from "./items";
 import { likedAmong, musicPresenter } from "./present";
-import { TRACK_ROW_BYTES, pageRowsFor } from "./reads";
+import { LIST_PAGE_MAX, TRACK_ROW_BYTES, pageRowsFor } from "./reads";
 
 /**
  * What one play of the list reads besides its library's grants: the play, its track and library,
@@ -13,7 +13,7 @@ import { TRACK_ROW_BYTES, pageRowsFor } from "./reads";
  */
 const PLAY_ROW_READS = 4;
 
-export const { list } = register({
+export const { list, listens } = register({
   list: async (ctx, { paginationOpts }, caller) => {
     const reach = await reachOf(ctx.db, caller);
     const gates = libraryGates(ctx.db, reach, "view");
@@ -58,6 +58,41 @@ export const { list } = register({
           track: await present.track(track, liked.has(track._id)),
         })),
       ),
+    };
+  },
+  listens: async (ctx, { paginationOpts }, caller) => {
+    const page = await paginateAtMost(
+      ctx.db,
+      {
+        table: "listens",
+        index: "by_user_started",
+        range: (q) => q.eq("userId", caller.userId),
+        order: "desc",
+      },
+      paginationOpts,
+      // Each row reads only itself and keeps its song's names, so no track or library is read.
+      LIST_PAGE_MAX,
+    );
+
+    return {
+      ...page,
+      page: page.page.map((row) => ({
+        trackId: row.trackId,
+        albumId: row.albumId,
+        title: row.title,
+        artist: row.artist,
+        album: row.album,
+        durationMs: row.durationMs,
+        playbackId: row.playbackId,
+        startedAt: row.startedAt,
+        endedAt: row.endedAt,
+        deviceId: row.deviceId,
+        heardMs: row.heardMs,
+        end: row.end,
+        autoplay: row.autoplay,
+        session: row.session,
+        utcOffsetMinutes: row.utcOffsetMinutes,
+      })),
     };
   },
 });

@@ -16,9 +16,11 @@ import {
 import type { ReactNode } from "react";
 
 import {
+  browserListens,
   browserResume,
   browserSettings,
   browserStorage,
+  browserTabs,
   saveBrowserQuality,
   saveBrowserVolume,
 } from "./browser-storage";
@@ -297,6 +299,7 @@ const useQueue = (platform: PlatformSdk): QueueState<QueueTrack> | null => {
 
 interface ControllerProps {
   readonly platform: PlatformSdk;
+  readonly person: string;
   readonly mediaBaseUrl: string;
   readonly engine: (() => PlayerEngine) | undefined;
   readonly settings: PlayerSettings;
@@ -305,6 +308,7 @@ interface ControllerProps {
 
 const createController = ({
   platform,
+  person,
   mediaBaseUrl,
   engine,
   settings,
@@ -337,6 +341,13 @@ const createController = ({
       report: async (trackId, playbackId) => {
         await platform.music.play.report({ trackId: asTrackId(trackId), playbackId });
       },
+      end: async (listens, clockOffsetMs) => {
+        await platform.music.play.end({
+          listens: listens.map((listen) => ({ ...listen, trackId: asTrackId(listen.trackId) })),
+          clockOffsetMs,
+        });
+      },
+      serverTime: async () => (await platform.core.server.time({})).serverTime,
     },
     sources,
     browserEngines(engine),
@@ -371,6 +382,8 @@ const createController = ({
         commanded: () => {},
       },
       resume: browserResume(storage),
+      listens: browserListens(storage, browserTabs(), person),
+      utcOffsetMinutes: (at) => -new Date(at).getTimezoneOffset(),
       describe: messageOf,
     },
   );
@@ -400,15 +413,22 @@ function PositionTicker({
 /**
  * Provides `usePlayer`, `usePlayerPosition`, `useCurrentTrack`, `useHasTrack`,
  * `useLatestPlayer`, and `usePositionReader`. Place it inside the platform provider of a
- * signed-in person. It plays the person's queue on this browser with the settings the core keeps
- * for them and this device (D36), starting from this browser's last choice until they answer.
+ * signed-in person, keyed by `person`. It plays the person's queue on this browser with the
+ * settings the core keeps for them and this device (D36), starting from this browser's last choice
+ * until they answer.
  */
 export function PlayerProvider({
   children,
+  person,
   mediaBaseUrl,
   engine,
 }: {
   readonly children: ReactNode;
+  /**
+   * The signed-in person's user id, which keeps the starts this browser has not sent to their
+   * listening log apart from anyone else's who signs in here.
+   */
+  readonly person: string;
   /** The media server's address, which stream and art paths are relative to. */
   readonly mediaBaseUrl: string;
   /**
@@ -435,6 +455,7 @@ export function PlayerProvider({
   const [controller] = useState(() =>
     createController({
       platform,
+      person,
       mediaBaseUrl,
       engine,
       settings: fallback,

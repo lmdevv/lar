@@ -5,8 +5,8 @@ import type { FunctionReference } from "convex/server";
 import { v } from "convex/values";
 import type { Infer } from "convex/values";
 
-import { query } from "../../convex/_generated/server";
-import type { QueryCtx } from "../../convex/_generated/server";
+import { action, query } from "../../convex/_generated/server";
+import type { ActionCtx, QueryCtx } from "../../convex/_generated/server";
 import { requireCaller } from "../../convex/core/auth/caller";
 import type { Caller } from "../../convex/core/auth/caller";
 
@@ -59,6 +59,10 @@ const statusResult = v.union(
   }),
 );
 
+const timeArgs = v.object({});
+
+const timeResult = v.object({ serverTime: v.number() });
+
 /** The handlers `convex/core/server.ts` passes to `register`, one per `core.server` command. */
 export interface Handlers {
   /** `core.server.info` (query, public): Show this server's name and version, and whether its owner has set it up. */
@@ -73,6 +77,12 @@ export interface Handlers {
     args: Record<string, never>,
     caller: Caller,
   ) => Infer<typeof statusResult> | Promise<Infer<typeof statusResult>>;
+
+  /** `core.server.time` (action, public): Show the server's clock, in milliseconds since the Unix epoch. */
+  readonly time: (
+    ctx: Omit<ActionCtx, "auth">,
+    args: Record<string, never>,
+  ) => Infer<typeof timeResult> | Promise<Infer<typeof timeResult>>;
 }
 
 /** The `api` reference of each `core.server` command; `commands/refs.ts` checks them. */
@@ -89,6 +99,12 @@ export interface Refs {
     Record<string, never>,
     Infer<typeof statusResult>
   >;
+  readonly time: FunctionReference<
+    "action",
+    "public",
+    Record<string, never>,
+    Infer<typeof timeResult>
+  >;
 }
 
 /** Registers the `core.server` commands as public Convex functions with their declared arguments and result. */
@@ -102,5 +118,10 @@ export const register = (handlers: Handlers) => ({
     args: statusArgs,
     returns: statusResult,
     handler: async (ctx, args) => handlers.status(ctx, args, await requireCaller(ctx, "admin")),
+  }),
+  time: action({
+    args: timeArgs,
+    returns: timeResult,
+    handler: async (ctx, args) => handlers.time(ctx, args),
   }),
 });

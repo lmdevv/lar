@@ -3,10 +3,11 @@ import { createServer } from "node:http";
 import { Schema } from "effect";
 import { describe, expect, it, vi } from "vitest";
 
-import type { QueueEntry } from "./playback-controller";
+import type { EndedListen, QueueEntry, SessionMode } from "./playback-controller";
 import type { RepeatMode } from "./queue-order";
 import {
   BASE,
+  DeviceListens,
   NOT_DOWNLOADED,
   copyUrl,
   entry,
@@ -1393,8 +1394,12 @@ describe("PlaybackController casting to a receiver", () => {
 });
 
 /** Plays the queue of `entries`, the first of which is entry 1, from its start on the gapless engine. */
-const playing = async (entries: ReadonlyArray<QueueEntry>, repeat: RepeatMode = "off") => {
-  const run = setup({ playCurrent: "1", mse: true });
+const playing = async (
+  entries: ReadonlyArray<QueueEntry>,
+  repeat: RepeatMode = "off",
+  options: Parameters<typeof setup>[0] = {},
+) => {
+  const run = setup({ playCurrent: "1", mse: true, ...options });
 
   await run.controller.playTracks(
     entries.map((queued) => queued.track.id),
@@ -1608,5 +1613,457 @@ describe("PlaybackController play history", () => {
     run.listen(25_000);
 
     expect(run.history.map((play) => [play.trackId, play.playbackId])).toStrictEqual([["b", "p2"]]);
+  });
+});
+
+/** A start as the harness's device sends it to the listening log, an hour east of UTC. */
+const logged = (
+  listen: Pick<
+    EndedListen,
+    "trackId" | "playbackId" | "startedAt" | "endedAt" | "heardMs" | "end"
+  > &
+    Partial<EndedListen>,
+): EndedListen => ({ autoplay: false, session: false, utcOffsetMinutes: 60, ...listen });
+
+/** Each start's song and how it ended, in order. */
+const endsOf = (listens: ReadonlyArray<EndedListen>) =>
+  listens.map((listen) => `${listen.trackId}:${listen.end}`);
+
+const four = entry("d", "4");
+
+/** A group session that plays from its first song's start at once. */
+const jam: SessionMode = {
+  startAt: () => ({ positionMs: 0, playing: true }),
+  controls: {
+    play: () => {},
+    pause: () => {},
+    next: () => {},
+    previous: () => {},
+    seekTo: () => {},
+  },
+};
+
+describe("PlaybackController listening log", () => {
+  it("records a song played to its end as finished, with the song time heard", async () => {
+    const run = await playing([one]);
+
+    run.listen(200_000);
+    run.engine().finish();
+    await settle();
+
+    expect(run.listened).toStrictEqual([
+      logged({
+        trackId: "a",
+        playbackId: "p1",
+        startedAt: 1_000_000,
+        endedAt: 1_200_000,
+        heardMs: 200_000,
+        end: "finished",
+      }),
+    ]);
+    expect(run.ends.map((call) => call.clockOffsetMs)).toStrictEqual([0]);
+    expect(run.listens.kept).toStrictEqual([]);
+  });
+
+  it("records a skip inside 5 seconds and one after 40 seconds as skipped, each with what it heard", async () => {
+    const run = await playing([one, two, three]);
+
+    run.listen(3_000);
+    await run.controller.next();
+    await settle();
+    run.listen(41_000);
+    await run.controller.next();
+    await settle();
+
+    expect(run.listened).toStrictEqual([
+      logged({
+        trackId: "a",
+        playbackId: "p1",
+        startedAt: 1_000_000,
+        endedAt: 1_003_000,
+        heardMs: 3_000,
+        end: "skipped",
+      }),
+      logged({
+        trackId: "b",
+        playbackId: "p2",
+        startedAt: 1_003_000,
+        endedAt: 1_044_000,
+        heardMs: 41_000,
+        end: "skipped",
+      }),
+    ]);
+  });
+
+  it("records the song the engine moves on from by itself as finished, and the next as a start of its own", async () => {
+    const run = await playing([one, two]);
+
+    run.listen(25_000);
+    run.controller.seek(190_000);
+    await settle();
+    run.engine().finish();
+    await settle();
+    run.listen(5_000);
+    run.stop();
+    await settle();
+
+    expect(run.listened).toStrictEqual([
+      logged({
+        trackId: "a",
+        playbackId: "p1",
+        startedAt: 1_000_000,
+        endedAt: 1_025_000,
+        heardMs: 25_000,
+        end: "finished",
+      }),
+      logged({
+        trackId: "b",
+        playbackId: "p2",
+        startedAt: 1_025_000,
+        endedAt: 1_030_000,
+        heardMs: 5_000,
+        end: "stopped",
+      }),
+    ]);
+  });
+
+  it("records each loop of repeat one as a start of its own", async () => {
+    const run = await playing([entry("a", "1", 40_000)], "one");
+
+    run.listen(25_000);
+    run.engine().emit({ type: "ended" });
+    await settle();
+    run.listen(10_000);
+    run.engine().emit({ type: "ended" });
+    await settle();
+
+    expect(
+      run.listened.map((listen) => [listen.playbackId, listen.heardMs, listen.end]),
+    ).toStrictEqual([
+      ["p1", 25_000, "finished"],
+      ["p2", 10_000, "finished"],
+    ]);
+  });
+
+  it("records a downloaded copy's start without a playback id, and a song autoplay added as autoplay", async () => {
+    const run = setup({ playCurrent: "1", copies: ["a"] });
+
+    await run.controller.playTracks(["a", "b"], 0);
+    run.controller.sync(queueOf([one, { ...two, autoplay: true }], "1"));
+    await settle();
+    run.listen(2_000);
+    await run.controller.next();
+    await settle();
+    run.listen(1_000);
+    run.stop();
+    await settle();
+
+    expect(run.listened).toStrictEqual([
+      logged({
+        trackId: "a",
+        playbackId: null,
+        startedAt: 1_000_000,
+        endedAt: 1_002_000,
+        heardMs: 2_000,
+        end: "skipped",
+      }),
+      logged({
+        trackId: "b",
+        playbackId: "p1",
+        startedAt: 1_002_000,
+        endedAt: 1_003_000,
+        heardMs: 1_000,
+        end: "stopped",
+        autoplay: true,
+      }),
+    ]);
+  });
+
+  it("records the listener's own song as stopped when they join a session, and the session's songs as the session's", async () => {
+    const run = await playing([one, two]);
+
+    run.listen(4_000);
+    run.controller.followSession(jam);
+    run.controller.sync(queueOf([entry("s", "s1")], "s1"));
+    await settle();
+    run.listen(6_000);
+    run.controller.followSession(null);
+    await settle();
+
+    expect(
+      run.listened.map((listen) => [listen.trackId, listen.heardMs, listen.end, listen.session]),
+    ).toStrictEqual([
+      ["a", 4_000, "stopped", false],
+      ["s", 6_000, "stopped", true],
+    ]);
+  });
+
+  it("keeps the playing start every 5 seconds of listening, so a player that closes loses at most that", async () => {
+    const run = await playing([one]);
+    const open = { trackId: "a", playbackId: "p1", startedAt: 1_000_000, end: "stopped" } as const;
+
+    expect(run.listens.kept).toStrictEqual([logged({ ...open, endedAt: 1_000_000, heardMs: 0 })]);
+
+    run.listen(4_000);
+
+    expect(run.listens.kept).toStrictEqual([logged({ ...open, endedAt: 1_000_000, heardMs: 0 })]);
+
+    run.listen(8_000);
+
+    expect(run.listens.kept).toStrictEqual([
+      logged({ ...open, endedAt: 1_010_000, heardMs: 10_000 }),
+    ]);
+  });
+
+  it("sends each start once while a call carries it, and again only once that call failed", async () => {
+    const run = await playing([one, two, three, four]);
+
+    run.gates.end.holding = true;
+    run.listen(1_000);
+    await run.controller.next();
+    await settle();
+    run.listen(1_000);
+    await run.controller.next();
+    await settle();
+
+    expect(run.ends.map((call) => call.listens.map((listen) => listen.trackId))).toStrictEqual([
+      ["a"],
+      ["b"],
+    ]);
+
+    run.gates.end.fail("a", "The server went away");
+    await settle();
+
+    expect(endsOf(run.listens.kept)).toStrictEqual(["a:skipped", "b:skipped", "c:stopped"]);
+
+    run.gates.end.release("b");
+    run.gates.end.holding = false;
+    await settle();
+    run.listen(1_000);
+    await run.controller.next();
+    await settle();
+
+    expect(run.ends.map((call) => call.listens.map((listen) => listen.trackId))).toStrictEqual([
+      ["a"],
+      ["b"],
+      ["a", "c"],
+    ]);
+    expect(endsOf(run.listened)).toStrictEqual(["b:skipped", "a:skipped", "c:skipped"]);
+    expect(endsOf(run.listens.kept)).toStrictEqual(["d:stopped"]);
+  });
+
+  it("leaves the playing start as it was when an answer about the start before it lands late", async () => {
+    const run = await playing([one, two]);
+
+    run.gates.end.holding = true;
+    run.listen(2_000);
+    await run.controller.next();
+    await settle();
+    run.listen(10_000);
+    run.gates.end.release("a");
+    await settle();
+    run.gates.end.holding = false;
+
+    expect(run.controller.getSnapshot()).toMatchObject({ current: "2", engineStatus: "playing" });
+    expect(run.listens.kept).toStrictEqual([
+      logged({
+        trackId: "b",
+        playbackId: "p2",
+        startedAt: 1_002_000,
+        endedAt: 1_012_000,
+        heardMs: 10_000,
+        end: "stopped",
+      }),
+    ]);
+
+    run.listen(20_000);
+    run.stop();
+    await settle();
+
+    expect(run.history.map((play) => play.trackId)).toStrictEqual(["b"]);
+    expect(
+      run.listened.map((listen) => [listen.trackId, listen.heardMs, listen.end]),
+    ).toStrictEqual([
+      ["a", 2_000, "skipped"],
+      ["b", 30_000, "stopped"],
+    ]);
+  });
+
+  it("sends at the next launch what a player that closed left, once", async () => {
+    const device = new DeviceListens();
+    const first = await playing([one, two], "off", { listens: device });
+
+    // The first call never answers: the page closes with it out.
+    first.gates.end.holding = true;
+    first.listen(3_000);
+    await first.controller.next();
+    await settle();
+    first.listen(7_000);
+
+    const second = setup({ listens: device });
+    await settle();
+
+    expect(second.listened).toStrictEqual([
+      logged({
+        trackId: "a",
+        playbackId: "p1",
+        startedAt: 1_000_000,
+        endedAt: 1_003_000,
+        heardMs: 3_000,
+        end: "skipped",
+      }),
+      logged({
+        trackId: "b",
+        playbackId: "p2",
+        startedAt: 1_003_000,
+        endedAt: 1_008_000,
+        heardMs: 5_000,
+        end: "stopped",
+      }),
+    ]);
+    expect(device.kept).toStrictEqual([]);
+
+    const third = setup({ listens: device });
+    await settle();
+
+    expect(third.ends).toStrictEqual([]);
+  });
+
+  it("keeps nothing until it took what was left, so a song that plays first writes over none of it", async () => {
+    const device = new DeviceListens();
+
+    const left = logged({
+      trackId: "z",
+      playbackId: null,
+      startedAt: 5_000,
+      endedAt: 6_000,
+      heardMs: 1_000,
+      end: "finished",
+    });
+
+    const reading = Promise.withResolvers<void>();
+
+    device.kept = [left];
+    device.answering = reading.promise;
+    const run = await playing([one], "off", { listens: device });
+    run.listen(6_000);
+
+    expect(device.kept).toStrictEqual([left]);
+
+    reading.resolve();
+    await settle();
+
+    expect(run.listened).toStrictEqual([left]);
+    expect(endsOf(device.kept)).toStrictEqual(["a:stopped"]);
+  });
+
+  it("sends what was left 50 starts to a call", async () => {
+    const device = new DeviceListens();
+
+    device.kept = Array.from({ length: 120 }, (_, at) =>
+      logged({
+        trackId: "a",
+        playbackId: null,
+        startedAt: at * 1_000,
+        endedAt: at * 1_000 + 500,
+        heardMs: 500,
+        end: "finished",
+      }),
+    );
+
+    const run = setup({ listens: device });
+    await settle();
+
+    expect(run.ends.map((call) => call.listens.length)).toStrictEqual([50, 50, 20]);
+    expect(run.listened).toHaveLength(120);
+    expect(device.kept).toStrictEqual([]);
+  });
+});
+
+describe("PlaybackController listening log through an outage", () => {
+  /** How far ahead of the server's clock the device's runs. */
+  const FAST_MS = 180_000;
+
+  /** How far a saved time may land from when it played, however long its call waited. */
+  const WITHIN_MS = 2_000;
+
+  /**
+   * How far each saved start's times land from when it really played on the server's clock, given
+   * its times on the device's clock.
+   */
+  const missedBy = (
+    run: ReturnType<typeof setup>,
+    played: ReadonlyArray<{ readonly startedAt: number; readonly endedAt: number }>,
+  ) =>
+    run.savedListens.map((saved, at) => ({
+      trackId: saved.trackId,
+      startedMs: Math.abs(saved.startedAt - ((played[at]?.startedAt ?? 0) - FAST_MS)),
+      endedMs: Math.abs(saved.endedAt - ((played[at]?.endedAt ?? 0) - FAST_MS)),
+    }));
+
+  const expectWithin = (missed: ReturnType<typeof missedBy>, trackIds: ReadonlyArray<string>) => {
+    expect(missed.map((saved) => saved.trackId)).toStrictEqual(trackIds);
+
+    for (const saved of missed) {
+      expect(saved.startedMs).toBeLessThanOrEqual(WITHIN_MS);
+      expect(saved.endedMs).toBeLessThanOrEqual(WITHIN_MS);
+    }
+  };
+
+  it("saves a downloaded copy's start when it played, however long its call waited for the socket", async () => {
+    const run = setup({ playCurrent: "1", copies: ["a"], serverAheadMs: -FAST_MS });
+
+    run.socket.setOpen(false);
+    await run.controller.playTracks(["a", "b"], 0);
+    run.controller.sync(queueOf([one, two], "1"));
+    await settle();
+    run.listen(35_000);
+    await run.controller.next();
+    await settle();
+    run.listen(60_000);
+    run.socket.setOpen(true);
+    await settle();
+
+    expectWithin(missedBy(run, [{ startedAt: 1_000_000, endedAt: 1_035_000 }]), ["a"]);
+  });
+
+  it("saves a streamed start when it played, however long its call waited for the socket", async () => {
+    const run = await playing([one, two], "off", { serverAheadMs: -FAST_MS });
+
+    run.listen(20_000);
+    run.socket.setOpen(false);
+    run.listen(15_000);
+    await run.controller.next();
+    await settle();
+    run.listen(60_000);
+    run.socket.setOpen(true);
+    await settle();
+
+    expectWithin(missedBy(run, [{ startedAt: 1_000_000, endedAt: 1_035_000 }]), ["a"]);
+  });
+
+  it("saves a start when it played when the socket opens a moment and shuts again before its call lands", async () => {
+    const run = setup({ playCurrent: "1", copies: ["a"], serverAheadMs: -FAST_MS });
+
+    run.socket.setOpen(false);
+    await run.controller.playTracks(["a", "b"], 0);
+    run.controller.sync(queueOf([one, two], "1"));
+    await settle();
+    run.listen(15_000);
+    await run.controller.next();
+    await settle();
+    run.listen(30_000);
+
+    // The server answers for a moment: the call goes out, and the socket shuts before it lands.
+    run.gates.end.holding = true;
+    run.socket.setOpen(true);
+    await settle();
+    run.socket.setOpen(false);
+    run.listen(60_000);
+    run.socket.setOpen(true);
+    run.gates.end.release("a");
+    await settle();
+
+    expectWithin(missedBy(run, [{ startedAt: 1_000_000, endedAt: 1_015_000 }]), ["a"]);
   });
 });

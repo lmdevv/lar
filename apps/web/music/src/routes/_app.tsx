@@ -7,6 +7,8 @@ import { CastProvider } from "@/casting/cast-provider";
 import { HouseholdListPlayer } from "@/components/library/list-player";
 import { AppShell } from "@/components/shell/app-shell";
 import { MEDIA_BASE_URL } from "@/env";
+import { useMe } from "@/lib/platform";
+import { BlankPage } from "@/session/session";
 
 export const Route = createFileRoute("/_app")({
   // Started with every page, so its menus know whether to offer guest links; not waited for.
@@ -18,11 +20,16 @@ export const Route = createFileRoute("/_app")({
 
 /**
  * The signed-in shell: the player for this browser, which plays every screen's lists, and its
- * Chromecast, around every screen.
+ * Chromecast, around every screen. The session gate waited for the person already; a new person
+ * gets a player of their own.
  */
 function AppLayout() {
+  const me = useMe();
+
+  if (me === undefined) return <BlankPage />;
+
   return (
-    <PlayerProvider mediaBaseUrl={MEDIA_BASE_URL}>
+    <PlayerProvider key={me.userId} person={me.userId} mediaBaseUrl={MEDIA_BASE_URL}>
       <CastProvider>
         <GuestLinksProvider>
           <HouseholdListPlayer>

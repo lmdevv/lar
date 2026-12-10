@@ -1,6 +1,8 @@
+import { randomUuid } from "@lar-media/ui/lib/secure-context";
 import { Option, Schema } from "effect";
 
-import type { PlayerSettings, ResumePoint } from "./playback-controller";
+import { memoryListens, readListens, writeListens } from "./listen-store";
+import type { EndedListen, ListenStore, PlayerSettings, ResumePoint } from "./playback-controller";
 import { streamQualities } from "./stream-quality";
 import type { StreamQuality } from "./stream-quality";
 
@@ -10,6 +12,8 @@ const VOLUME_KEY = "music.volume";
 
 const RESUME_KEY = "music.resume.v1";
 
+const LISTENS_KEY = "music.listens.v1";
+
 /** The part of `Storage` the player uses. */
 interface KeyValueStorage {
   readonly getItem: (key: string) => string | null;
@@ -17,11 +21,138 @@ interface KeyValueStorage {
   readonly removeItem: (key: string) => void;
 }
 
+/** A storage that also lists its keys, as `Storage` does. */
+interface ListedStorage extends KeyValueStorage {
+  readonly length: number;
+  readonly key: (index: number) => string | null;
+}
+
+/** The part of the Web Locks API (`navigator.locks`) the listen store uses. */
+export interface ListenLocks {
+  readonly request: (
+    name: string,
+    options: { readonly ifAvailable?: boolean },
+    callback: (lock: { readonly name: string } | null) => Promise<void>,
+  ) => Promise<void>;
+}
+
+/**
+ * How one tab tells the slots of the origin's open tabs from those of closed ones, so a later tab
+ * takes what a closed tab left and never what a live tab keeps.
+ */
+export interface OpenTabs {
+  /**
+   * Marks `slot` as this tab's while the tab lives. Answers false where the browser refuses, which
+   * leaves the tab keeping nothing past itself.
+   */
+  readonly hold: (slot: string) => Promise<boolean>;
+  /** Calls `take` with each of `slots` whose tab has closed. */
+  readonly takeClosed: (
+    slots: ReadonlyArray<string>,
+    take: (slot: string) => void,
+  ) => Promise<void>;
+}
+
+/**
+ * Open tabs by Web Lock, in a secure context: each tab holds a lock named for its slot until it
+ * closes, and a slot whose lock is free belongs to a closed tab. The lock also makes each closed
+ * slot go to one tab.
+ */
+export const lockedTabs = (locks: ListenLocks): OpenTabs => ({
+  // Held until the tab closes. No other tab knows its name, so it is granted at once.
+  hold: (slot) =>
+    new Promise<boolean>((settled) => {
+      void locks
+        .request(slot, {}, () => {
+          settled(true);
+
+          return new Promise<void>(() => {});
+        })
+        .catch(() => {
+          settled(false);
+        });
+    }),
+  takeClosed: async (slots, take) => {
+    await Promise.all(
+      slots.map((slot) =>
+        locks.request(slot, { ifAvailable: true }, async (lock) => {
+          if (lock !== null) take(slot);
+        }),
+      ),
+    );
+  },
+});
+
+/** How long a roll call waits for the open tabs to answer. */
+const ROLL_CALL_MS = 1_000;
+
+const RollCall = Schema.Union([
+  Schema.Struct({ kind: Schema.Literal("asking") }),
+  Schema.Struct({ kind: Schema.Literal("open"), slot: Schema.String }),
+]);
+
+const decodeRollCall = Schema.decodeUnknownOption(RollCall);
+
+type RollCall = typeof RollCall.Type;
+
+/**
+ * Open tabs by roll call on a `BroadcastChannel`, which works without a secure context: a tab asks,
+ * each open tab answers with its slot, and a slot nobody answered for within a second belongs to a
+ * closed tab. A background tab answers at once, since browsers slow its timers and not its
+ * messages. A tab the browser froze can't answer, so its slot goes as it stood when last kept, and
+ * the starts it later sends again record once. Two tabs that open together may both take one
+ * closed slot, which records once too.
+ */
+export const answeringTabs = (channel: BroadcastChannel): OpenTabs => {
+  const open = new Set<string>();
+  let own: string | null = null;
+  const broadcast: (message: RollCall) => void = channel.postMessage.bind(channel);
+
+  channel.addEventListener("message", ({ data }) => {
+    const message = Option.getOrNull(decodeRollCall(data));
+
+    if (message?.kind === "asking" && own !== null) broadcast({ kind: "open", slot: own });
+
+    if (message?.kind === "open") open.add(message.slot);
+  });
+
+  return {
+    hold: (slot) => {
+      own = slot;
+
+      return Promise.resolve(true);
+    },
+    takeClosed: async (slots, take) => {
+      if (slots.length === 0) return;
+
+      open.clear();
+      broadcast({ kind: "asking" });
+      await new Promise((answered) => {
+        setTimeout(answered, ROLL_CALL_MS);
+      });
+
+      for (const slot of slots) if (!open.has(slot)) take(slot);
+    },
+  };
+};
+
+/**
+ * How this browser tells its open tabs apart: by Web Lock in a secure context, by roll call
+ * elsewhere, as on a plain-http address, or not at all without either.
+ */
+export const browserTabs = (): OpenTabs | null => {
+  if ("locks" in navigator) return lockedTabs(navigator.locks);
+
+  if ("BroadcastChannel" in globalThis) return answeringTabs(new BroadcastChannel(LISTENS_KEY));
+
+  return null;
+};
+
 /**
  * The browser's `localStorage`, or null where there is none (outside a browser) or where reading it
  * throws: with cookies blocked, Chrome throws on the `localStorage` getter itself.
  */
-export const browserStorage = (): KeyValueStorage | null => {
+export const browserStorage = (): ListedStorage | null => {
   try {
     return "localStorage" in globalThis ? globalThis.localStorage : null;
   } catch {
@@ -98,3 +229,64 @@ export const browserResume = (storage: KeyValueStorage | null) => ({
     writeItem(storage, RESUME_KEY, point === null ? null : encodeResume(point));
   },
 });
+
+/** The keys `storage` holds that start with `prefix`, or none where listing them throws. */
+const keysStarting = (storage: ListedStorage, prefix: string): ReadonlyArray<string> => {
+  try {
+    return Array.from({ length: storage.length }, (_, at) => storage.key(at)).filter(
+      (key): key is string => key?.startsWith(prefix) === true,
+    );
+  } catch {
+    return [];
+  }
+};
+
+/**
+ * Where this browser keeps `person`'s starts not sent to the listening log yet. Each tab keeps its
+ * own slot, and a later tab takes the slots `tabs` finds closed. Without storage or a way to tell
+ * open tabs, it keeps them only while the tab lives.
+ */
+export const browserListens = (
+  storage: ListedStorage | null,
+  tabs: OpenTabs | null,
+  person: string,
+): ListenStore => {
+  if (storage === null || tabs === null) return memoryListens();
+
+  const prefix = `${LISTENS_KEY}:${person}:`;
+  const own = `${prefix}${randomUuid()}`;
+
+  const read = (key: string): ReadonlyArray<EndedListen> => readListens(readItem(storage, key));
+
+  const write = (key: string, listens: ReadonlyArray<EndedListen>): void => {
+    writeItem(storage, key, writeListens(listens));
+  };
+
+  const holding = tabs.hold(own);
+  // The player keeps only once `takeLeft` settled, which sets this.
+  let held = false;
+
+  return {
+    takeLeft: async () => {
+      held = await holding;
+
+      if (!held) return [];
+      const taken: Array<EndedListen> = [];
+
+      await tabs.takeClosed(
+        keysStarting(storage, prefix).filter((key) => key !== own),
+        (key) => {
+          taken.push(...read(key));
+          // Kept in this tab's slot before the closed tab's goes, so a close now loses none.
+          write(own, taken);
+          writeItem(storage, key, null);
+        },
+      );
+
+      return taken;
+    },
+    keep: (listens) => {
+      if (held) write(own, listens);
+    },
+  };
+};

@@ -6,6 +6,8 @@ import type { MediaSessionHandlers } from "../media-session";
 import { PlaybackController } from "../playback-controller";
 import type {
   ControllerEnvironment,
+  EndedListen,
+  ListenStore,
   MusicCommands,
   QueueEntry,
   QueueState,
@@ -226,6 +228,67 @@ interface Recorded {
   readonly startedAt: number;
 }
 
+/**
+ * A `music.play.end` call the controller made: the starts it sent, and how far it measured the
+ * server's clock ahead of its own.
+ */
+interface EndCall {
+  readonly listens: ReadonlyArray<EndedListen>;
+  readonly clockOffsetMs: number;
+}
+
+/**
+ * A device's store of starts not sent yet, which outlives a player as a page's storage outlives a
+ * page load: hand one to a second `setup` to launch again on the same device.
+ */
+export class DeviceListens implements ListenStore {
+  kept: ReadonlyArray<EndedListen> = [];
+  /** What `takeLeft` waits for before it answers, as a slow keychain read does. */
+  answering: Promise<void> = Promise.resolve();
+
+  readonly takeLeft = async (): Promise<ReadonlyArray<EndedListen>> => {
+    await this.answering;
+
+    return this.kept;
+  };
+
+  readonly keep = (listens: ReadonlyArray<EndedListen>): void => {
+    this.kept = listens;
+  };
+}
+
+/** A start as the listening log saved it, its times on the server's clock. */
+interface SavedListen {
+  readonly trackId: string;
+  readonly startedAt: number;
+  readonly endedAt: number;
+}
+
+/**
+ * The core as a device reaches it over one socket, as a Convex client does: a call made while the
+ * socket is shut waits, and runs once it opens, with the arguments it was made with. It carries
+ * `music.play.end` and `core.server.time`.
+ */
+class CoreSocket {
+  #open = true;
+  readonly #waiting: Array<() => void> = [];
+
+  /** Shuts or opens the socket, as a server going out of reach and coming back does. */
+  setOpen(open: boolean): void {
+    this.#open = open;
+
+    if (open) for (const send of this.#waiting.splice(0)) send();
+  }
+
+  /** Waits until the socket is open. */
+  readonly delivered = (): Promise<void> =>
+    this.#open
+      ? Promise.resolve()
+      : new Promise((resolve) => {
+          this.#waiting.push(resolve);
+        });
+}
+
 interface HeldCall {
   readonly id: string;
   readonly release: () => void;
@@ -310,6 +373,10 @@ export const setup = (
      * an audio element fires `playing` and `pause` a task after `play()` and `pause()`.
      */
     readonly heldPlayState?: boolean;
+    /** The device's store of starts not sent yet; a new, empty one by default. */
+    readonly listens?: DeviceListens;
+    /** How far the server's clock runs ahead of the device's; 0 by default. */
+    readonly serverAheadMs?: number;
   } = {},
 ) => {
   const record: EngineRecord = {
@@ -326,7 +393,8 @@ export const setup = (
 
   /**
    * Hold `music.queue.play` (keyed `play`), `music.tracks.get`, `music.play.start`,
-   * `music.queue.jump` and `music.play.report`, keyed by their id.
+   * `music.queue.jump` and `music.play.report`, keyed by their id, and `music.play.end`, keyed by
+   * the songs it sends joined by commas.
    */
   const gates = {
     play: new Gate(),
@@ -334,6 +402,7 @@ export const setup = (
     start: new Gate(),
     jump: new Gate(),
     report: new Gate(),
+    end: new Gate(),
   };
 
   const engines: Array<FakeEngine> = [];
@@ -362,6 +431,23 @@ export const setup = (
 
   /** Every start recorded in history, in order. */
   const history: Array<Recorded> = [];
+
+  /** Every `music.play.end` call, landed or not, in order. */
+  const ends: Array<EndCall> = [];
+
+  /** Every start the listening log received, in the order their calls landed, sent twice or not. */
+  const listened: Array<EndedListen> = [];
+
+  const listens = options.listens ?? new DeviceListens();
+
+  /** The socket `music.play.end` and `core.server.time` reach the core over. */
+  const socket = new CoreSocket();
+
+  /** The server's clock now. */
+  const serverNow = (): number => clock.now + (options.serverAheadMs ?? 0);
+
+  /** Every start the listening log saved, by the server's clock, in the order their calls ran. */
+  const savedListens: Array<SavedListen> = [];
 
   /** The entry `music.queue.play` answers, read as each call answers, so a test can change it. */
   const answer = { current: options.playCurrent ?? "new" };
@@ -392,6 +478,26 @@ export const setup = (
       history.push({ trackId, playbackId, startedAt });
       await gates.report.pass(trackId);
     },
+    end: async (sentListens, clockOffsetMs) => {
+      ends.push({ listens: sentListens, clockOffsetMs });
+      await socket.delivered();
+      await gates.end.pass(sentListens.map((listen) => listen.trackId).join(","));
+      listened.push(...sentListens);
+
+      // As `music.play.end` does: each time moves onto the server's clock by the offset sent.
+      savedListens.push(
+        ...sentListens.map((listen) => ({
+          trackId: listen.trackId,
+          startedAt: listen.startedAt + clockOffsetMs,
+          endedAt: listen.endedAt + clockOffsetMs,
+        })),
+      );
+    },
+    serverTime: async () => {
+      await socket.delivered();
+
+      return serverNow();
+    },
   };
 
   const env: ControllerEnvironment = {
@@ -417,6 +523,8 @@ export const setup = (
         saved.push(point);
       },
     },
+    listens,
+    utcOffsetMinutes: () => 60,
   };
 
   const copies = new Set(options.copies ?? []);
@@ -536,6 +644,11 @@ export const setup = (
     record,
     sent,
     history,
+    ends,
+    listened,
+    listens,
+    socket,
+    savedListens,
     listen,
     lookups,
     clock,

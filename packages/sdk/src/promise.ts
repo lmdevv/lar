@@ -17,6 +17,8 @@ export type { ErrorContext } from "./client-error-report";
 
 export { openIndexedDb } from "./shared-store";
 
+export { CLOCK_ROUND_TRIP_MAX_MS, ClockUnmeasured, measureClockOffset } from "./server-clock";
+
 export { holdGuestSignIn, holdSignIn, readDevice } from "./token-storage";
 
 export type { BrowserDevice, DeviceOrder, HeldSignIn } from "./token-storage";

@@ -9,10 +9,13 @@ import { artistCredit, creditOverride, localLyricSet, lrclibAnswer } from "./val
 /** How a queue repeats: not at all, the whole queue, or the current song. */
 export const repeatMode = v.union(v.literal("off"), v.literal("all"), v.literal("one"));
 
+/** How one start of a song ended: played to its end, gave way to another song, or stopped there. */
+export const listenEnd = v.union(v.literal("finished"), v.literal("skipped"), v.literal("stopped"));
+
 /**
  * The music catalog (`artists`, `albums`, `tracks`, and `localLyrics`; ADR 0024), the artist
  * credits that link each song and album to every artist it credits, and what each person keeps of
- * it: playlists, likes, plays, and the queue (ADR 0005). A library's track total is its core item
+ * it: playlists, likes, plays, the listening log, and the queue (ADR 0005). A library's track total is its core item
  * count, and its album, artist, and duration totals are counters in `totals.ts`. LRCLIB's answers
  * are in `lrclibLyrics`. Every write goes through `write.ts`, which keeps each document within its
  * bound in `fit.ts`.
@@ -341,6 +344,44 @@ export const musicTables = {
     .index("by_user_playback", ["userId", "playbackId"])
     .index("by_user_track_offline", ["userId", "trackId", "offlineAt"])
     .index("by_track", ["trackId"]),
+
+  /**
+   * How one start of a song ended in a person's listening log, written once when it ended and never
+   * changed. A purge leaves it, so it keeps the song's names as they were: nothing reads it by
+   * track. A start a person heard too little of to count as a play is a row like any other.
+   */
+  listens: defineTable({
+    userId: v.id("users"),
+    trackId: v.id("tracks"),
+    albumId: v.id("albums"),
+    /** The `music.play.start` it first played from, so a start records once; null for a copy. */
+    playbackId: nullable(v.string()),
+    /** A copy's start by its device's clock, so the same start sent again records once. */
+    offlineAt: nullable(v.number()),
+    /** When it began and ended, server time: its device's clock corrected for its skew. */
+    startedAt: v.number(),
+    endedAt: v.number(),
+    /** Song time heard, in milliseconds, as the player counts it toward a play. */
+    heardMs: v.number(),
+    /** The song's length when the start was recorded. */
+    durationMs: v.number(),
+    end: listenEnd,
+    /** Added to the queue by autoplay. */
+    autoplay: v.boolean(),
+    /** Played while following a group session. */
+    session: v.boolean(),
+    /** The device it played on, as its session named it; null for none. */
+    deviceId: nullable(v.id("devices")),
+    /** The device's offset from UTC when the start began, in minutes east. */
+    utcOffsetMinutes: v.number(),
+    /** The song's title, artist, and album when the start was recorded. */
+    title: v.string(),
+    artist: v.string(),
+    album: v.string(),
+  })
+    .index("by_user_started", ["userId", "startedAt"])
+    .index("by_user_playback", ["userId", "playbackId"])
+    .index("by_user_track_offline", ["userId", "trackId", "offlineAt"]),
 
   /**
    * A person's play queue: what plays now, and how the queue goes on. Its entries are rows of
