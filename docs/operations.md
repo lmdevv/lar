@@ -594,8 +594,9 @@ during a stream, first on the GPU without it and then in software.
   ticket to report with.
 - The music web app and the iOS music app report what the device itself decides about Connect
   and Jams to `POST /api/device-events` with the signed-in session's token. The core's answer for
-  that session names the person and the device (the Connect device id); the batch names neither,
-  and a field outside the contract or a word outside its fixed set refuses the whole batch with
+  that session names the person and the device (the Connect device id); the batch names neither.
+  A request with no token gets `401` at once, and a session on no device, such as a share-link
+  guest's, gets `403` and writes nothing; a field outside the contract or a word outside its fixed set refuses the whole batch with
   `400`. Each line names the playback the device had loaded then (`playbackId`, and `startId`
   when that differs), as the device claims it. The lines: `Connect.request` with each request's
   `revision`, `ask` (`transport`, `load`, `stop`), `outcome` (`applied`; `stale` for an older
@@ -626,8 +627,14 @@ during a stream, first on the GPU without it and then in software.
   app, has its own reports and sends at most 30 lines in any 60 s, its count of what it left out among them, in
   any order of reports and flushes, keeps the minute's last line for that count while it has one,
   folds lines older than the service's 10 minutes into it, and loses a count still waiting when
-  the page or app goes away, and a batch the service refuses. The service takes 120 requests at
-  once, then 2 a second, before it asks the core who is calling; then each account 150 events at
+  the page or app goes away, and a batch the service refuses. Before it asks the core who is
+  calling, the service takes 120 requests at once, then 2 a second, from each token the core
+  accepted in the last 10 minutes, and as many from every other token together, so a flood of
+  made-up tokens never holds back a signed-in device. It remembers a token by its SHA-256 for 10
+  minutes after the core last accepted it, longer than a device's quiet spells, and forgets it as
+  soon as the core refuses it; remembering only picks the budget, since the core checks every
+  request. `POST /api/app-events` and `POST /api/client-errors` keep one budget for every token.
+  Then each account 150 events at
   once, then 2 a second, and every account together 600, then 6 a second, in bodies of at most 32
   KiB with a declared length (`411` for a chunked body, `413` for a longer one). The rest answer
   `429` with `Retry-After`, and every 30 s `DeviceEvents.suppressed` counts them by account. `lar

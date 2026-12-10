@@ -4,9 +4,10 @@
  * lead and offline queue (`Connect.lead`, `Connect.local_queue`), a move that got no answer
  * (`Connect.move_unanswered`), how it followed a Jam (`Jam.follow`, `Jam.corrections`), a
  * lock-screen press it ignored (`LockScreen.press_ignored`), and what it left out
- * (`Device.events_dropped`). The caller's core session token must belong to a signed-in session,
- * which names the person and the device the lines carry: the batch names neither. Each line also
- * carries the playback of the song the device had loaded, as the device claims it; a timeline
+ * (`Device.events_dropped`). The caller's core session token must belong to a signed-in session
+ * on a device, which names the person and the device the lines carry: the batch names neither, and
+ * a session on no device, as a share-link guest's or an API key's, is refused with 403. Each line
+ * also carries the playback of the song the device had loaded, as the device claims it; a timeline
  * joins it only to playbacks of the same account.
  *
  * The body's size is settled before anything reads it, as for app events: a body must declare its
@@ -14,10 +15,12 @@
  * with 413. A batch holding any field the contract doesn't name, or any string outside its fixed
  * set, is refused whole with 400.
  *
- * Three budgets keep a device stuck in a loop from rotating the log's history out: one for
- * requests from anyone, checked before the core is asked who is calling; one per account; and one
- * for every account together. The last two count events. Every 30 s `DeviceEvents.suppressed`
- * counts the events each account, or anyone not yet known, sent over.
+ * A request with no token is refused with 401 before anything else. Three budgets keep a device
+ * stuck in a loop from rotating the log's history out: one for requests, checked before the core
+ * is asked who is calling, apart for each token the core accepted lately (`caller-budget.ts`) and
+ * shared by every other; one per account; and one for every account together. The last two count
+ * events. Every 30 s `DeviceEvents.suppressed` counts the events each account, or anyone not yet
+ * known, sent over.
  */
 import {
   DeviceObservation,
@@ -26,19 +29,20 @@ import {
   MAX_DEVICE_EVENTS_BYTES,
   type QueuedDeviceEvent,
 } from "@lar-media/contracts/diagnostics";
-import { RateLimited } from "@lar-media/contracts/errors";
+import { Forbidden, RateLimited } from "@lar-media/contracts/errors";
 import type { PlaybackSessionId, UserId } from "@lar-media/contracts/ids";
 import { Clock, Duration, Effect, Layer, Option, Schedule } from "effect";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 
 import * as CoreCallers from "../core/core-callers.ts";
+import { makeCallerBudget } from "../http/caller-budget.ts";
 import { bearerOf, bodyDecoder, failureResponse } from "../http/command-routes.ts";
 import { makeLimiter } from "../http/rate-limit.ts";
 import { LogEvent } from "./log-events.ts";
 
 const ATTEMPT_BUDGET = { burst: 120, perSecond: 2 };
 
-/** A device sends at most 30 lines a minute; this leaves room for a few devices at once. */
+/** Each page sends at most 30 lines a minute; this leaves room for a few pages at once. */
 const ACCOUNT_BUDGET = { burst: 150, perSecond: 2 };
 
 const ALL_ACCOUNTS_BUDGET = { burst: 600, perSecond: 6 };
@@ -68,11 +72,17 @@ const bodyRefusal = (request: HttpServerRequest.HttpServerRequest) => {
     : refuseBody(413, "The batch is too large");
 };
 
+/** The person and device a batch comes from, as the core names its session. */
+interface Reporter {
+  readonly userId: UserId;
+  readonly deviceId: string;
+}
+
 /** What every line carries: who sent it, from where, when, and the playback loaded then. */
 interface LineFields {
   readonly source: "device";
   readonly userId: UserId;
-  readonly deviceId: string | null;
+  readonly deviceId: string;
   readonly platform: DeviceEventsRequest["platform"];
   readonly app: DeviceEventsRequest["app"];
   readonly occurredAt: string;
@@ -83,13 +93,13 @@ interface LineFields {
 const commonFields = (
   request: DeviceEventsRequest,
   queued: QueuedDeviceEvent,
-  caller: CoreCallers.Caller,
+  reporter: Reporter,
   receivedAt: number,
 ): LineFields => {
   const fields: LineFields = {
     source: "device",
-    userId: caller.userId,
-    deviceId: caller.deviceId,
+    userId: reporter.userId,
+    deviceId: reporter.deviceId,
     platform: request.platform,
     app: request.app,
     occurredAt: new Date(receivedAt - queued.ageMs).toISOString(),
@@ -160,6 +170,7 @@ export const layer: Layer.Layer<never, never, HttpRouter.HttpRouter | CoreCaller
       const router = yield* HttpRouter.HttpRouter;
       const auth = yield* CoreCallers.Service;
       const take = makeLimiter();
+      const callers = makeCallerBudget(ATTEMPT_BUDGET);
       const suppressed = new Map<UserId | null, number>();
 
       const refuse = (userId: UserId | null, events: number, seconds: number) => {
@@ -192,7 +203,9 @@ export const layer: Layer.Layer<never, never, HttpRouter.HttpRouter | CoreCaller
 
       const route = Effect.gen(function* () {
         const request = yield* HttpServerRequest.HttpServerRequest;
-        const attempt = take([["attempts", ATTEMPT_BUDGET]], yield* Clock.currentTimeMillis);
+        const bearer = yield* bearerOf(request);
+        const attemptedAt = yield* Clock.currentTimeMillis;
+        const attempt = callers.take(bearer, attemptedAt);
 
         if (Option.isSome(attempt)) return yield* refuse(null, 1, attempt.value);
 
@@ -200,7 +213,19 @@ export const layer: Layer.Layer<never, never, HttpRouter.HttpRouter | CoreCaller
 
         if (Option.isSome(refusal)) return refusal.value;
 
-        const caller = yield* auth.authorize(yield* bearerOf(request), "authenticated");
+        const caller = yield* callers.checked(
+          bearer,
+          attemptedAt,
+          auth.authorize(bearer, "authenticated"),
+        );
+
+        if (caller.deviceId === null) {
+          return yield* new Forbidden({
+            message: "Only a session on a device reports its decisions",
+          });
+        }
+
+        const reporter: Reporter = { userId: caller.userId, deviceId: caller.deviceId };
         const batch = yield* decodeRequest(request);
         const receivedAt = yield* Clock.currentTimeMillis;
 
@@ -219,7 +244,7 @@ export const layer: Layer.Layer<never, never, HttpRouter.HttpRouter | CoreCaller
 
         yield* Effect.forEach(
           batch.events,
-          (queued) => logEvent(queued.event, commonFields(batch, queued, caller, receivedAt)),
+          (queued) => logEvent(queued.event, commonFields(batch, queued, reporter, receivedAt)),
           { discard: true },
         );
 

@@ -30,6 +30,7 @@ import { FetchHttpClient, HttpServer } from "effect/http";
 import { TestClock } from "effect/testing";
 
 import * as CoreCallers from "../core/core-callers.ts";
+import { REMEMBERED_MS } from "../http/caller-budget.ts";
 import { MAX_REQUEST_BODY_BYTES } from "../http/hardening.ts";
 import { serve } from "../http/http-server.ts";
 import * as LogsRoutes from "../logging/logs-routes.ts";
@@ -39,11 +40,18 @@ import * as DeviceEvents from "./device-events.ts";
 
 const ADMIN_TOKEN = "admin-token";
 
+/** Tokens whose session ended, which the core no longer accepts. */
+const ended = new Set<string>();
+
 /**
  * The admin; a member on device `dev<id>` for every `member-<id>` token, so each test has its own
- * budget; and a member signed in on no device, as an API key is, for every `key-<id>` token.
+ * budget; a member signed in on no device, as an API key is, for every `key-<id>` token; and a
+ * share-link guest, on no device either, for every `guest-<id>` token. The core accepts none in
+ * `ended`.
  */
 const callerOf = (token: string): Option.Option<CoreCallers.Caller> => {
+  if (ended.has(token)) return Option.none();
+
   if (token === ADMIN_TOKEN) {
     return Option.some({
       userId: UserId.make("user_admin"),
@@ -56,6 +64,15 @@ const callerOf = (token: string): Option.Option<CoreCallers.Caller> => {
   const [kind, id] = token.split("-");
 
   if (id === undefined) return Option.none();
+
+  if (kind === "guest") {
+    return Option.some({
+      userId: UserId.make(`user_${id}`),
+      role: "guest",
+      scopes: ["movies:play", "music:play"],
+      deviceId: null,
+    });
+  }
 
   return kind === "member" || kind === "key"
     ? Option.some({
@@ -162,6 +179,23 @@ const postChunked = (body: string, token: string) =>
   });
 
 const unique = () => crypto.randomUUID().slice(0, 8);
+
+/**
+ * Posts with tokens the core does not know until the route refuses one with 429, as a flood of
+ * made-up tokens does; answers that status.
+ */
+const floodUnknownTokens = Effect.gen(function* () {
+  for (let attempt = 0; attempt < 500; attempt += 1) {
+    const response = yield* post(PATH, Option.some(`made-up-${unique()}`), batch([applied(1)]));
+
+    if (response.status !== 401) return response.status;
+  }
+
+  return 401;
+});
+
+/** Lets the budget unknown tokens share fill again, for the tests after. */
+const refillUnknown = TestClock.adjust(Duration.minutes(1));
 
 const decodeRecord = Schema.decodeUnknownSync(Schema.fromJsonString(LogRecord));
 
@@ -322,28 +356,30 @@ layer(serverLayer, { timeout: 30_000 })("device events", (it) => {
     }),
   );
 
-  it.effect("name no device for a session on none, and refuse a batch that names one", () =>
-    Effect.gen(function* () {
-      const id = unique();
-      const token = Option.some(`key-${id}`);
+  it.effect(
+    "refuse a session on no device, and a batch that names a device or person, writing nothing",
+    () =>
+      Effect.gen(function* () {
+        const id = unique();
+        const member = Option.some(`member-${id}`);
 
-      const accepted = yield* post(PATH, token, batch([applied(1)]));
+        const guest = yield* post(PATH, Option.some(`guest-${id}`), batch([applied(1)]));
+        const key = yield* post(PATH, Option.some(`key-${id}`), batch([applied(1)]));
+        const named = yield* post(PATH, member, batch([applied(2)], { deviceId: "k57forged" }));
 
-      const named = yield* post(PATH, token, batch([applied(2)], { deviceId: "k57forged" }));
+        const person = yield* post(
+          PATH,
+          member,
+          batch([{ ...applied(3), userId: "user_someone_else" }]),
+        );
 
-      const person = yield* post(
-        PATH,
-        token,
-        batch([{ ...applied(3), userId: "user_someone_else" }]),
-      );
-
-      assert.deepStrictEqual([accepted.status, named.status, person.status], [204, 400, 400]);
-
-      const records = yield* grep(`user_${id}`);
-
-      assert.strictEqual(records.length, 1);
-      assert.strictEqual(records[0]?.annotations["deviceId"], null);
-    }),
+        assert.deepStrictEqual(
+          [guest.status, key.status, named.status, person.status],
+          [403, 403, 400, 400],
+        );
+        assert.deepInclude(yield* Effect.promise(() => guest.json()), { code: "forbidden" });
+        assert.deepStrictEqual(yield* grep(`user_${id}`), []);
+      }),
   );
 
   it.effect("refuse any text outside the fixed set, and a start without its playback", () =>
@@ -410,6 +446,72 @@ layer(serverLayer, { timeout: 30_000 })("device events", (it) => {
       assert.strictEqual(anonymous.status, 401);
       assert.strictEqual(unknown.status, 401);
     }),
+  );
+
+  it.effect(
+    "answer a post with no token at once, so no burst of them refuses a member's batch",
+    () =>
+      Effect.gen(function* () {
+        const statuses = new Set<number>();
+
+        for (let attempt = 0; attempt < 135; attempt += 1) {
+          statuses.add((yield* post(PATH, Option.none(), batch([applied(1)]))).status);
+        }
+
+        const member = yield* post(PATH, Option.some(`member-${unique()}`), batch([applied(1)]));
+
+        assert.deepStrictEqual([...statuses], [401]);
+        assert.strictEqual(member.status, 204);
+      }),
+  );
+
+  it.effect(
+    "keep a member the core accepted lately apart from a flood of tokens it does not know",
+    () =>
+      Effect.gen(function* () {
+        const known = Option.some(`member-${unique()}`);
+        const first = yield* post(PATH, known, batch([applied(1)]));
+        const flood = yield* floodUnknownTokens;
+        const during = yield* post(PATH, known, batch([applied(2)]));
+        const stranger = yield* post(PATH, Option.some(`member-${unique()}`), batch([applied(1)]));
+
+        yield* refillUnknown;
+
+        assert.deepStrictEqual([first.status, flood, during.status], [204, 429, 204]);
+        // A session the route never saw accepted shares the budget the flood used up.
+        assert.strictEqual(stranger.status, 429);
+      }),
+  );
+
+  it.effect(
+    "forget a token the core refused at once, and one it did not accept for ten minutes",
+    () =>
+      Effect.gen(function* () {
+        const revoked = `member-${unique()}`;
+        const quiet = Option.some(`member-${unique()}`);
+        const before = yield* post(PATH, Option.some(revoked), batch([applied(1)]));
+        const quietBefore = yield* post(PATH, quiet, batch([applied(1)]));
+
+        ended.add(revoked);
+        const refused = yield* post(PATH, Option.some(revoked), batch([applied(2)]));
+
+        yield* floodUnknownTokens;
+        const afterRefusal = yield* post(PATH, Option.some(revoked), batch([applied(3)]));
+        const stillKnown = yield* post(PATH, quiet, batch([applied(2)]));
+
+        yield* TestClock.adjust(Duration.millis(REMEMBERED_MS));
+        yield* floodUnknownTokens;
+        const afterTenMinutes = yield* post(PATH, quiet, batch([applied(3)]));
+
+        yield* refillUnknown;
+
+        assert.deepStrictEqual(
+          [before, quietBefore, refused, afterRefusal, stillKnown, afterTenMinutes].map(
+            (response) => response.status,
+          ),
+          [204, 204, 401, 429, 204, 429],
+        );
+      }),
   );
 
   it.effect("count each account's events, so a device stuck in a loop cannot flood the log", () =>
