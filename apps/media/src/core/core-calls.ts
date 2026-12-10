@@ -41,11 +41,12 @@ const CoreCode = Schema.Literals([
 ]);
 
 /**
- * Why a call was refused: one of the core's codes, or `invalid_args` and `unknown_function` for a
- * call the backend refused before the core ran, for arguments its validators refused or for a
- * function the core has none of by that name and kind.
+ * Why a call was refused: one of the core's codes; `invalid_args` and `unknown_function` for a call
+ * the backend refused before the core ran, for arguments its validators refused or for a function
+ * the core has none of by that name and kind; or `invalid_cursor`, the backend's answer to a
+ * pagination cursor it cannot continue from (`CURSOR_REFUSALS`).
  */
-const Code = Schema.Union([CoreCode, Schema.Literal("unknown_function")]);
+const Code = Schema.Union([CoreCode, Schema.Literals(["unknown_function", "invalid_cursor"])]);
 
 type Code = typeof Code.Type;
 
@@ -73,10 +74,12 @@ type Reason = typeof Reason.Type;
 /**
  * Refusals clients meet as part of the protocol, not as a problem: a session that ended
  * (`unauthenticated`, after which the client signs in again, and every subscription it held reruns
- * and is refused the same way) and a device code nobody approved yet (`pending`, which the
- * signing-in device asks about every few seconds). They get the smaller `ROUTINE_BUDGET`.
+ * and is refused the same way), a device code nobody approved yet (`pending`, which the
+ * signing-in device asks about every few seconds), and a page of a list that changed under the
+ * client (`invalid_cursor`, after which the client lists it again from the top, as the music apps
+ * do whenever an album replaces the queue). They get the smaller `ROUTINE_BUDGET`.
  */
-const ROUTINE_CODES: ReadonlySet<Code> = new Set(["unauthenticated", "pending"]);
+const ROUTINE_CODES: ReadonlySet<Code> = new Set(["unauthenticated", "pending", "invalid_cursor"]);
 
 /** What ran a call; `other` for a name of the backend's this does not know. */
 const Caller = Schema.Literals([
@@ -141,18 +144,29 @@ const SIGNED_IN: ReadonlySet<Identity> = new Set([
 const STARTED_BY_THE_CORE: ReadonlySet<Caller> = new Set(["cron", "scheduler"]);
 
 /**
- * The rule: whether a call is a signed-out caller's own. It is when the backend found its caller
- * not signed in (`identity` is not a signed-in one) and the core did not start it: `started`, what
- * began the call's chain, is anything but a cron or the scheduler, such as a client's WebSocket,
- * the HTTP API, or a request to an HTTP action, or a caller the backend names that this does not
- * know. A call an action made runs with the action's identity, and its chain began with the call
- * that started the first action, so `auth:store` under a signed-out `auth:signIn` is signed out
- * and a call a scheduled action made is not. Whatever its outcome and whatever the backend wrote,
- * a signed-out call's line is written below `ERROR` (`levelOf`), keeps no message and no `at`
- * (`settled`), and draws on the signed-out budget alone (`makeCallBudget`).
+ * The module of the core's sign-in entry points (`convex/auth.ts`): `auth:signIn`, `auth:signOut`,
+ * and the `auth:store` and `auth:libraryStore` they run. A line names a function only when the
+ * backend's own list has it, so a name in this module is one of these.
  */
-const isSignedOut = (started: Caller, identity: Identity): boolean =>
-  !STARTED_BY_THE_CORE.has(started) && !SIGNED_IN.has(identity);
+const SIGN_IN_MODULE = "auth:";
+
+/**
+ * The rule: whether a call is a signed-out caller's own. It is when its chain began with a sign-in
+ * entry point (`startedWith`, a function of `SIGN_IN_MODULE`), whatever identity the caller holds,
+ * since signing in takes what anyone sends, a share-link guest or a session that just ended among
+ * them; and when the backend found its caller not signed in (`identity` is not a signed-in one)
+ * and the core did not start it: `started`, what began the call's chain, is anything but a cron or
+ * the scheduler, such as a client's WebSocket, the HTTP API, or a request to an HTTP action, or a
+ * caller the backend names that this does not know. A call an action made runs with the action's
+ * identity, and its chain began with the call that started the first action, so every call
+ * `auth:signIn` makes is signed out and a call a scheduled action made is not. Whatever its outcome
+ * and whatever the backend wrote, a signed-out call's line is written below `ERROR` (`levelOf`),
+ * keeps no message and no `at` (`settled`), and draws on the signed-out budget alone
+ * (`makeCallBudget`).
+ */
+const isSignedOut = (started: Caller, identity: Identity, startedWith: string): boolean =>
+  startedWith.startsWith(SIGN_IN_MODULE) ||
+  (!STARTED_BY_THE_CORE.has(started) && !SIGNED_IN.has(identity));
 
 const KINDS = {
   Query: "query",
@@ -284,6 +298,20 @@ const BACKEND_REQUEST_ID = /^[0-9a-f]{16}$/u;
  */
 const FRAME = /^\s+at (async )?(?:[^(]*\()?(?:\.\.\/)*([^()\s]+:\d+:\d+)\)?\s*$/u;
 
+/**
+ * The backend's answers to a pagination cursor it cannot continue from, each the whole first line
+ * of the error it raises from the database call the core awaited: a cursor from another query,
+ * such as a page a client follows after the list under it changed, which the backend raises as a
+ * `ConvexError` the client recognises and answers by listing from the top again; and a cursor that
+ * does not parse. The core never throws a `ConvexError` with a string (its `fail` throws an
+ * object), and what the core's code throws carries its own frame first, so text the core's code or
+ * a caller writes cannot take either form (`verdictOf`).
+ */
+const CURSOR_REFUSALS: ReadonlySet<string> = new Set([
+  "Uncaught ConvexError: InvalidCursor: Tried to run a query starting from a cursor, but it looks like this cursor is from a different query.",
+  "Uncaught Error: Failed to parse cursor",
+]);
+
 /** A refusal by the core's `fail`, rethrown unchanged by each action it passed through. */
 const CORE_REFUSAL = /^(?:Uncaught (?:Error|ConvexError): )*Uncaught ConvexError: (\{.*\})$/u;
 
@@ -360,8 +388,10 @@ type Verdict =
  * An error the core's code threw is an `Error` whose message is the first line and whose first
  * frame, on the next, is in the core's own source and not an `await`: a call that failed in the
  * backend surfaces in the core at the `await` that waited for it, behind the runtime's frames,
- * which the backend leaves out. An error the backend raised without running JavaScript, such as
- * arguments it refused before the core ran, has no `Uncaught `.
+ * which the backend leaves out, so an error the backend raised from a call the core awaited has
+ * only `await` frames, and anything the core's code throws has its throw site, not an `await`,
+ * among them. An error the backend raised without running JavaScript, such as arguments it refused
+ * before the core ran, has no `Uncaught `.
  */
 const verdictOf = (error: string, caller: Caller): Verdict => {
   const lines = error.split("\n");
@@ -399,6 +429,16 @@ const verdictOf = (error: string, caller: Caller): Verdict => {
     };
   }
 
+  if (
+    CURSOR_REFUSALS.has(first) &&
+    OUTSIDE_CALLERS.has(caller) &&
+    framesFrom === 1 &&
+    frames.length > 0 &&
+    frames.every(({ awaited }) => awaited)
+  ) {
+    return { outcome: "refused", code: "invalid_cursor", at: firstInCore() };
+  }
+
   const message = THROWN_ERROR.exec(first)?.[1];
   const thrownAt = framesFrom === 1 ? frameOf(lines[1] ?? "") : null;
 
@@ -421,6 +461,10 @@ const verdictOf = (error: string, caller: Caller): Verdict => {
 
 const callerOf = (entry: Completion): Caller => CALLERS.get(entry.caller) ?? "other";
 
+/** The function `entry` ran, when the core has it, else `UNKNOWN_FUNCTION`. */
+const nameOf = (entry: Completion, functions: FunctionNames): string =>
+  functions.has(entry.identifier) ? entry.identifier : UNKNOWN_FUNCTION;
+
 /**
  * What began `entry`'s chain, as far as `entry` shows it: its own caller, or `action` for a call
  * an action made, whose chain began with a call the log writes later.
@@ -440,7 +484,8 @@ const settled = (line: CallLine, signedOut: boolean): CallLine => ({
  * The line `entry` gets, if any, before whether it is signed out is settled: a failure or a
  * refusal, as `verdictOf` reads its error, otherwise a slow line when it took at least `slowMs`. A
  * slow refusal is a slow line carrying its code. An attempt the backend retries gets only a slow
- * line. A function not in `functions` is named `UNKNOWN_FUNCTION`.
+ * line. A function not in `functions` is named `UNKNOWN_FUNCTION`. Its `signedOut` is what `entry`
+ * shows on its own, as if it began its chain.
  */
 const lineOf = (
   entry: Completion,
@@ -455,17 +500,18 @@ const lineOf = (
   if (verdict === null && !slow) return Option.none();
 
   const identity: Identity = IDENTITIES.find((known) => known === entry.identityType) ?? "other";
+  const fn = nameOf(entry, functions);
 
   const outcome: Outcome =
     verdict === null || (verdict.outcome === "refused" && slow) ? "slow" : verdict.outcome;
 
   return Option.some({
     outcome,
-    function: functions.has(entry.identifier) ? entry.identifier : UNKNOWN_FUNCTION,
+    function: fn,
     kind: KINDS[entry.udfType],
     caller,
     identity,
-    signedOut: isSignedOut(startedBy(entry), identity),
+    signedOut: isSignedOut(startedBy(entry), identity, fn),
     elapsedMs,
     endedAt: entry.timestamp * 1000,
     requestId: BACKEND_REQUEST_ID.test(entry.requestId) ? entry.requestId : null,
@@ -478,9 +524,9 @@ const lineOf = (
 };
 
 /**
- * The line `entry` gets on its own, if any (`lineOf`). A call an action made with no signed-in
- * identity is settled as signed out here, as it is when the call that began its chain never shows;
- * `settle` waits for that call.
+ * The line `entry` gets on its own, if any (`lineOf`), as if it began its chain. `settle` decides a
+ * call an action made by the call that began its chain, and settles it as signed out when that
+ * call never shows.
  */
 export const classify = (
   entry: Completion,
@@ -490,8 +536,8 @@ export const classify = (
   Option.map(lineOf(entry, slowMs, functions), (line) => settled(line, line.signedOut));
 
 /**
- * A line whose call an action made with no signed-in identity: whether it is signed out waits for
- * the call that began its chain, which the backend logs after it.
+ * A line whose call an action made: whether it is signed out waits for the call that began its
+ * chain, which the backend logs after it.
  */
 export const Waiting = Schema.Struct({
   /** The line, its message and `at` kept until it is settled. */
@@ -523,9 +569,10 @@ export interface Settled {
 /**
  * The lines `completions` settle, after `waiting` from earlier pages, at `now`. Each completion
  * first settles the lines waiting on it: the call that began a chain settles them by `isSignedOut`,
- * and a call an action made passes them on to wait for its own parent. Then its own line is
- * settled, or waits when it is a call an action made with no signed-in identity. A line that has
- * waited `ROOT_WAIT_MS` is settled as signed out.
+ * from what called it and which function it is, and a call an action made passes them on to wait
+ * for its own parent. Then its own line is settled, or waits when an action made its call. A line
+ * that has waited `ROOT_WAIT_MS` is settled as signed out, as is one whose chain's first call the
+ * log wrote before it.
  */
 export const settle = (
   waiting: ReadonlyArray<Waiting>,
@@ -553,8 +600,11 @@ export const settle = (
 
     if (entry.parentExecutionId === null) {
       const started = callerOf(entry);
+      const startedWith = nameOf(entry, functions);
 
-      lines.push(...children.map((line) => settled(line, isSignedOut(started, line.identity))));
+      lines.push(
+        ...children.map((line) => settled(line, isSignedOut(started, line.identity, startedWith))),
+      );
     } else if (children.length > 0) {
       wait(entry.parentExecutionId, children);
     }
@@ -562,10 +612,10 @@ export const settle = (
     const own = lineOf(entry, slowMs, functions);
 
     if (Option.isSome(own)) {
-      if (entry.parentExecutionId !== null && !SIGNED_IN.has(own.value.identity)) {
-        wait(entry.parentExecutionId, [own.value]);
-      } else {
+      if (entry.parentExecutionId === null) {
         lines.push(settled(own.value, own.value.signedOut));
+      } else {
+        wait(entry.parentExecutionId, [own.value]);
       }
     }
   }
@@ -614,7 +664,10 @@ const OUTCOME_BUDGETS: Readonly<Record<Outcome, Budget>> = {
  */
 const SIGNED_OUT_BUDGET: Budget = { burst: 20, perSecond: 2 / 60 };
 
-/** The most `Core.calls_suppressed` lines one report writes; the rest share one more line. */
+/**
+ * The most `Core.calls_suppressed` lines one report writes for single functions; the rest are
+ * counted in at most one more line for each outcome.
+ */
 export const SUPPRESSED_LINES_MAX = 10;
 
 /** The calls of one function, outcome, and code that got no line of their own. */
@@ -625,7 +678,7 @@ export interface Suppressed {
   readonly calls: number;
 }
 
-/** Calls counted together: how many, of how many functions, and the most severe outcome among them. */
+/** Calls of one outcome counted together: how many, and of how many functions. */
 export interface SuppressedGroup {
   readonly outcome: Outcome;
   readonly functions: number;
@@ -636,8 +689,8 @@ export interface SuppressedGroup {
 interface SuppressedReport {
   /** The most suppressed keys of calls that are not signed out, the most first. */
   readonly keys: ReadonlyArray<Suppressed>;
-  /** The rest of those calls together, at the most severe outcome among them. */
-  readonly rest: Option.Option<SuppressedGroup>;
+  /** The rest of those calls, one group for each outcome, failures first. */
+  readonly rest: ReadonlyArray<SuppressedGroup>;
   /** Signed-out calls, one group for each outcome, failures first. */
   readonly signedOut: ReadonlyArray<SuppressedGroup>;
 }
@@ -660,7 +713,13 @@ const groupsOf = (keys: ReadonlyArray<Suppressed>): ReadonlyArray<SuppressedGrou
 
     return of.length === 0
       ? []
-      : [{ outcome, functions: of.length, calls: of.reduce((total, key) => total + key.calls, 0) }];
+      : [
+          {
+            outcome,
+            functions: new Set(of.map((key) => key.function)).size,
+            calls: of.reduce((total, key) => total + key.calls, 0),
+          },
+        ];
   });
 
 /**
@@ -713,7 +772,6 @@ export const makeCallBudget = (): CallBudget => {
     },
     drain: () => {
       const all = [...counted.values()].toSorted((left, right) => right.calls - left.calls);
-      const rest = groupsOf(all.slice(SUPPRESSED_LINES_MAX));
       const signedOut = groupsOf([...countedSignedOut.values()]);
 
       counted.clear();
@@ -721,13 +779,75 @@ export const makeCallBudget = (): CallBudget => {
 
       return {
         keys: all.slice(0, SUPPRESSED_LINES_MAX),
-        rest: Option.map(Option.fromNullishOr(rest[0]), ({ outcome }) => ({
-          outcome,
-          functions: rest.reduce((total, group) => total + group.functions, 0),
-          calls: rest.reduce((total, group) => total + group.calls, 0),
-        })),
+        rest: groupsOf(all.slice(SUPPRESSED_LINES_MAX)),
         signedOut,
       };
+    },
+  };
+};
+
+/**
+ * Spans in which calls the follower never read may be lost: why, from the last call read before
+ * the first (null when the follower could not read its place) to the first call read after the
+ * last, how many spans, and their total length (null when one has no start).
+ */
+export interface Missed {
+  /**
+   * `buffer_full`, a page held the backend's whole buffer; `cursor_unreadable`, the follower could
+   * not read its saved place and began after the newest call.
+   */
+  readonly reason: "buffer_full" | "cursor_unreadable";
+  readonly since: number | null;
+  readonly until: number;
+  readonly spans: number;
+  readonly gapMs: number | null;
+}
+
+const joinMissed = (held: Missed, next: Missed): Missed => ({
+  reason: held.reason === "cursor_unreadable" ? held.reason : next.reason,
+  since: held.since === null || next.since === null ? null : Math.min(held.since, next.since),
+  until: Math.max(held.until, next.until),
+  spans: held.spans + next.spans,
+  gapMs: held.gapMs === null || next.gapMs === null ? null : held.gapMs + next.gapMs,
+});
+
+/** After a `Core.calls_missed`, the spans that follow are held at least this long. */
+const MISSED_EVERY_MS = 60_000;
+
+/**
+ * Keeps `Core.calls_missed` to one line at once and then one a minute however long the backend
+ * keeps dropping calls: `note` gives the span to write now, or holds it with any held before, and
+ * `drain` gives what was held, for the minute's report.
+ */
+export interface MissedBudget {
+  readonly note: (missed: Missed, now: number) => Option.Option<Missed>;
+  readonly drain: (now: number) => Option.Option<Missed>;
+}
+
+export const makeMissedBudget = (): MissedBudget => {
+  let held: Missed | null = null;
+  let writtenAt = Number.NEGATIVE_INFINITY;
+
+  return {
+    note: (missed, now) => {
+      if (held === null && now - writtenAt >= MISSED_EVERY_MS) {
+        writtenAt = now;
+
+        return Option.some(missed);
+      }
+
+      held = held === null ? missed : joinMissed(held, missed);
+
+      return Option.none();
+    },
+    drain: (now) => {
+      const out = Option.fromNullishOr(held);
+
+      if (held !== null) writtenAt = now;
+
+      held = null;
+
+      return out;
     },
   };
 };

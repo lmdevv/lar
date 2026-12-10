@@ -14,9 +14,18 @@
  * sync WebSocket messages whose arguments are not an array, signed out and as a member, and a
  * member's two arguments; the `scheduled…` entries are `core/limitsProbe:seedLater`'s scheduled
  * `seedFromAction` and the `seed` it ran, with no rows and, on a backend held to 0.15 CPU, 8,000.
+ * The `invalidCursor…` entries are a member's `music/queue:list` page, over the sync WebSocket and
+ * the HTTP API, whose cursor an album played since left from another generation of the queue, and
+ * `music/playlists:list` given a queue cursor; the `unparsedCursor…` entries give the queue a
+ * cursor that is not one. The `signInAsMember…` entries are `auth:signIn` over the HTTP API with a
+ * member's session token: an unknown provider, a refresh token that does not parse (with the
+ * `auth:store` it ran), and an invite sign-in that skips the server, which the core refuses;
+ * `signInEndedSession` is an unknown provider with the token of a session signed out a moment
+ * before, and `signInPassword` and `signInPasswordParse` a signed-out password sign-in through the
+ * server and the first call it ran.
  */
 import * as fc from "fast-check";
-import { Option, Schema } from "effect";
+import { Match, Option, Schema } from "effect";
 import { assert, describe, it } from "vitest";
 
 import {
@@ -26,6 +35,7 @@ import {
   type FunctionNames,
   levelOf,
   makeCallBudget,
+  makeMissedBudget,
   MESSAGE_MAX,
   ROOT_WAIT_MS,
   settle,
@@ -60,6 +70,8 @@ const FUNCTIONS: FunctionNames = new Set([
   "music/playlists:list",
   "music/playlists:create",
   "music/library:search",
+  "music/queue:list",
+  "core/auth/password:parse",
   "movies/titles:get",
   "GET /.well-known/jwks.json",
 ]);
@@ -301,6 +313,90 @@ describe("classify", () => {
     }
   });
 
+  it("refuses a cursor the backend cannot continue from, by the form the backend raises it in", () => {
+    for (const [name, fn, caller] of [
+      ["invalidCursorOverWebsocket", "music/queue:list", "client"],
+      ["invalidCursorOverHttp", "music/queue:list", "httpApi"],
+      ["invalidCursorOtherQuery", "music/playlists:list", "httpApi"],
+      ["unparsedCursorOverWebsocket", "music/queue:list", "client"],
+      ["unparsedCursorOverHttp", "music/queue:list", "httpApi"],
+    ] as const) {
+      const refused = line(name);
+
+      assert.deepInclude(
+        refused,
+        {
+          outcome: "refused",
+          function: fn,
+          caller,
+          identity: "user",
+          signedOut: false,
+          code: "invalid_cursor",
+          reason: null,
+          error: null,
+          at: "core/lib/paginate.ts:81:7",
+        },
+        name,
+      );
+      assert.strictEqual(levelOf(refused), "Info", name);
+    }
+  });
+
+  it("fails the cursor's wording when the core's code throws it, a caller sends it, or the core made the call", () => {
+    const { error } = entry("invalidCursorOverWebsocket");
+    const [backendWording = "", ...frames] = (error ?? "").split("\n");
+    const thrownFrame = (entry("failedThrow").error ?? "").split("\n").slice(1).join("\n");
+    const forgedFrame = frames[0] ?? "";
+
+    const failedAs = (changed: Partial<Completion>): CallLine => {
+      const classified = classify(
+        { ...entry("invalidCursorOverWebsocket"), ...changed },
+        SLOW_MS,
+        FUNCTIONS,
+      );
+
+      assert.isTrue(Option.isSome(classified));
+
+      return Option.getOrThrow(classified);
+    };
+
+    for (const wording of [backendWording, "Uncaught Error: Failed to parse cursor"]) {
+      const sentence = wording.replace(/^Uncaught (?:Convex)?Error: /u, "");
+
+      // The core's code throws the backend's words: its throw site is its first frame.
+      assert.deepInclude(
+        failedAs({ error: `Uncaught Error: ${sentence}\n${thrownFrame}` }),
+        { outcome: "failed", reason: "threw", code: null },
+        wording,
+      );
+      // A caller's text, frames and all, as the whole message the core's code throws.
+      assert.deepInclude(
+        failedAs({ error: `${wording}\n${forgedFrame}\n${thrownFrame}` }),
+        { outcome: "failed", code: null },
+        wording,
+      );
+      // A caller's text, as a value the backend quotes when it refuses the arguments.
+      assert.deepInclude(
+        failedAs({
+          error: `ArgumentValidationError: Value does not match validator.\nPath: .cursor\nValue: ${JSON.stringify(wording)}\n`,
+        }),
+        { outcome: "refused", code: "invalid_args" },
+        wording,
+      );
+    }
+
+    // A stale cursor in a call an action made is the core's own, and so is the action's error.
+    assert.deepInclude(failedAs({ caller: "Action", parentExecutionId: "an action" }), {
+      outcome: "failed",
+      reason: "uncaught",
+      code: null,
+    });
+    assert.deepInclude(
+      failedAs({ udfType: "Action", error: `Uncaught ConvexError: ${error ?? ""}` }),
+      { outcome: "failed", code: null },
+    );
+  });
+
   it("fails a write conflict the backend gave up retrying, without its text", () => {
     assert.deepInclude(line("failedConflict"), {
       outcome: "failed",
@@ -490,6 +586,75 @@ describe("settle", () => {
     );
   });
 
+  it("settles every call a sign-in makes as signed out, whatever identity the caller holds", () => {
+    for (const name of [
+      "signInAsMemberUnknownProvider",
+      "signInAsMemberRefused",
+      "signInEndedSession",
+    ] as const) {
+      const written = line(name);
+
+      assert.deepInclude(
+        written,
+        { function: "auth:signIn", identity: "user", signedOut: true, error: null, at: null },
+        name,
+      );
+      assert.notStrictEqual(levelOf(written), "Error", name);
+    }
+
+    const chain = settled(["signInAsMemberBadRefreshStore", "signInAsMemberBadRefresh"]);
+
+    assert.deepStrictEqual(
+      chain.lines.map((written) => [
+        written.function,
+        written.identity,
+        written.signedOut,
+        levelOf(written),
+      ]),
+      [
+        ["auth:store", "user", true, "Warn"],
+        ["auth:signIn", "user", true, "Warn"],
+      ],
+    );
+
+    // A provider's own call fails under a sign-in from a signed-in socket: the sign-in decides.
+    const refusedBy = entry("refusedRunByAction");
+
+    const signIn = settled(["signInPasswordParse", "signInPassword"]).lines;
+
+    assert.deepStrictEqual(signIn, []);
+
+    const provider = settle(
+      [],
+      [
+        { ...entry("signInPasswordParse"), identityType: "user", error: refusedBy.error },
+        { ...entry("signInPassword"), identityType: "user" },
+      ],
+      SLOW_MS,
+      FUNCTIONS,
+      fixtures.signInPassword.timestamp * 1000,
+    );
+
+    assert.deepInclude(provider.lines[0], {
+      outcome: "refused",
+      caller: "action",
+      identity: "user",
+      signedOut: true,
+      at: null,
+    });
+
+    // The same refusal in a chain a member began is theirs.
+    const member = settled(["refusedRunByAction", "refusedAction"]);
+
+    assert.deepStrictEqual(
+      member.lines.map((written) => [written.function, written.signedOut]),
+      [
+        ["core/auth/caller:check", false],
+        ["core/accounts/invites:create", false],
+      ],
+    );
+  });
+
   it("settles a line as signed out when its chain's start never shows", () => {
     const endedAt = fixtures.scheduledFailedInner.timestamp * 1000;
 
@@ -651,9 +816,13 @@ const SIGNED_IN_TAGS: ReadonlySet<string> = new Set([
   "team_acting_user",
 ]);
 
-/** The rule, as the docs say it: from outside the core's own crons and schedule, not signed in. */
-const signedOutChain = (caller: string, identity: string): boolean =>
-  caller !== "Cron" && caller !== "Scheduler" && !SIGNED_IN_TAGS.has(identity);
+/**
+ * The rule, as the docs say it: begun by a sign-in entry point, or from outside the core's own
+ * crons and schedule, not signed in.
+ */
+const signedOutChain = (caller: string, identity: string, startedWith: string): boolean =>
+  (FUNCTIONS.has(startedWith) && startedWith.startsWith("auth:")) ||
+  (caller !== "Cron" && caller !== "Scheduler" && !SIGNED_IN_TAGS.has(identity));
 
 const CAPTURED_ERRORS = [...new Set(FIXTURES.map((name) => entry(name).error))];
 
@@ -669,7 +838,8 @@ const call = fc.record({
 /**
  * A call the backend started from `caller` as `identity`, and the calls its actions made: each a
  * call of the one before when `nested`, else of the first. The log writes a chain's calls before
- * the call that began it.
+ * the call that began it (`made first`); a chain may also show its first call before the calls it
+ * made, or lose it, as a log that dropped calls does.
  */
 const chain = fc.record({
   caller: fc.constantFrom(...BACKEND_CALLERS),
@@ -677,13 +847,14 @@ const chain = fc.record({
   first: call,
   made: fc.array(call, { maxLength: 3 }),
   nested: fc.boolean(),
+  order: fc.constantFrom("made first", "first first", "first lost"),
 });
 
 type Chain = typeof chain extends fc.Arbitrary<infer A> ? A : never;
 
-/** `chains` as the log writes them, each chain's calls before the call that began it. */
+/** `chains` as the log writes them, each in its `order`. */
 const entriesOf = (chains: ReadonlyArray<Chain>): ReadonlyArray<ReadonlyArray<Completion>> =>
-  chains.map(({ caller, identity, first, made, nested }, index) => {
+  chains.map(({ caller, identity, first, made, nested, order }, index) => {
     const requestId = index.toString(16).padStart(16, "0");
 
     const asEntry = (
@@ -708,7 +879,15 @@ const entriesOf = (chains: ReadonlyArray<Chain>): ReadonlyArray<ReadonlyArray<Co
       asEntry(inner, position + 1, `${requestId}-${String(nested && position > 0 ? position : 0)}`),
     );
 
-    return [...(nested ? madeEntries.toReversed() : madeEntries), asEntry(first, 0, null)];
+    const madeOrder = nested ? madeEntries.toReversed() : madeEntries;
+    const firstEntry = asEntry(first, 0, null);
+
+    return Match.value(order).pipe(
+      Match.when("made first", () => [...madeOrder, firstEntry]),
+      Match.when("first first", () => [firstEntry, ...madeEntries]),
+      Match.when("first lost", () => madeOrder),
+      Match.exhaustive,
+    );
   });
 
 /**
@@ -732,26 +911,34 @@ const interleave = (
   return order;
 };
 
-/** `entries` cut into pages at `cuts`, settled page after page as the follower reads them. */
+/**
+ * `entries` cut into pages at `cuts`, settled page after page as the follower reads them, then once
+ * more with no new calls after `ROOT_WAIT_MS`, when every line still waiting is settled.
+ */
 const settleInPages = (entries: ReadonlyArray<Completion>, cuts: ReadonlyArray<number>) => {
   const ends = [...new Set(cuts.map((cut) => cut % (entries.length + 1))), entries.length].toSorted(
     (left, right) => left - right,
   );
 
-  return ends.reduce<{
+  const read = ends.reduce<{
     lines: ReadonlyArray<CallLine>;
     waiting: ReadonlyArray<Waiting>;
     from: number;
   }>(
-    (read, end) => {
-      const page = entries.slice(read.from, end);
+    (soFar, end) => {
+      const page = entries.slice(soFar.from, end);
       const now = (page.at(-1)?.timestamp ?? 1_800_000_000) * 1000;
-      const next = settle(read.waiting, page, SLOW_MS, FUNCTIONS, now);
+      const next = settle(soFar.waiting, page, SLOW_MS, FUNCTIONS, now);
 
-      return { lines: [...read.lines, ...next.lines], waiting: next.waiting, from: end };
+      return { lines: [...soFar.lines, ...next.lines], waiting: next.waiting, from: end };
     },
     { lines: [], waiting: [], from: 0 },
   );
+
+  const last = (entries.at(-1)?.timestamp ?? 1_800_000_000) * 1000;
+  const late = settle(read.waiting, [], SLOW_MS, FUNCTIONS, last + ROOT_WAIT_MS);
+
+  return { lines: [...read.lines, ...late.lines], waiting: late.waiting };
 };
 
 describe("who made a call decides its line", () => {
@@ -765,7 +952,7 @@ describe("who made a call decides its line", () => {
           const entries = interleave(entriesOf(chains), picks);
           const { lines, waiting } = settleInPages(entries, cuts);
 
-          assert.deepStrictEqual(waiting, [], "every chain's start settles its lines");
+          assert.deepStrictEqual(waiting, [], "every line settles, its chain's start shown or not");
           assert.strictEqual(
             lines.length,
             entries.filter((written) => Option.isSome(classify(written, SLOW_MS, FUNCTIONS)))
@@ -778,11 +965,14 @@ describe("who made a call decides its line", () => {
 
             assert.isDefined(from);
 
-            const signedOut = signedOutChain(from.caller, from.identity);
+            const signedOut = signedOutChain(from.caller, from.identity, from.first.identifier);
 
-            assert.strictEqual(written.signedOut, signedOut);
+            // A chain whose first call shows after the calls it made is settled by it; one that
+            // shows it first or loses it settles the calls it made as signed out.
+            if (from.order === "made first") assert.strictEqual(written.signedOut, signedOut);
+            else if (signedOut) assert.isTrue(written.signedOut);
 
-            if (signedOut) {
+            if (written.signedOut) {
               assert.notStrictEqual(levelOf(written), "Error");
               assert.isNull(written.error);
               assert.isNull(written.at);
@@ -825,7 +1015,7 @@ describe("call budget", () => {
     assert.strictEqual(written.filter(Boolean).length, 5);
     assert.deepStrictEqual(budget.drain(), {
       keys: [{ outcome: "refused", function: "core/f:g", code: "forbidden", calls: 45 }],
-      rest: Option.none(),
+      rest: [],
       signedOut: [],
     });
     assert.isTrue(budget.allow(budgetLine("refused", "core/f:g", "forbidden"), 60_000));
@@ -873,24 +1063,54 @@ describe("call budget", () => {
     const report = budget.drain();
 
     assert.strictEqual(report.keys.length, SUPPRESSED_LINES_MAX);
-    assert.deepStrictEqual(
-      report.rest,
-      Option.some({ outcome: "failed", functions: 600 - 80 - SUPPRESSED_LINES_MAX, calls: 510 }),
-    );
+    assert.deepStrictEqual(report.rest, [
+      {
+        outcome: "failed",
+        functions: 160 - SUPPRESSED_LINES_MAX,
+        calls: 160 - SUPPRESSED_LINES_MAX,
+      },
+      { outcome: "slow", functions: 190, calls: 190 },
+      { outcome: "refused", functions: 170, calls: 170 },
+    ]);
   });
 
-  it("counts the rest of a refusal flood at the refusals' level", () => {
+  it("counts the rest by outcome and distinct function, each count at its own outcome's level", () => {
     const budget = makeCallBudget();
 
-    for (const index of Array.from({ length: 200 }, (_, at) => at)) {
+    for (const index of Array.from({ length: 300 }, (_, at) => at)) {
       budget.allow(budgetLine("refused", `core/f:g${String(index)}`, "forbidden"), 0);
     }
 
-    const { rest } = budget.drain();
+    for (const index of Array.from({ length: 60 }, (_, at) => at)) {
+      budget.allow(budgetLine("failed", `core/f:broken${String(index)}`), 0);
+    }
+
+    for (const index of Array.from({ length: SUPPRESSED_LINES_MAX }, (_, at) => at)) {
+      budget.allow(budgetLine("refused", `core/f:top${String(index)}`, "forbidden"), 0);
+      budget.allow(budgetLine("refused", `core/f:top${String(index)}`, "forbidden"), 0);
+    }
+
+    for (const code of ["pending", "unauthenticated", "invalid_cursor"] as const) {
+      budget.allow(budgetLine("refused", "music/queue:list", code), 0);
+    }
+
+    const { keys, rest } = budget.drain();
+
+    assert.isTrue(keys.every((key) => key.function.startsWith("core/f:top")));
+    assert.deepStrictEqual(
+      rest.map(({ outcome, functions, calls }) => [outcome, functions, calls]),
+      [
+        ["failed", 20, 20],
+        ["refused", 300 - 30 + 1, 300 - 30 + 3],
+      ],
+    );
 
     assert.deepStrictEqual(
-      Option.map(rest, (group) => [group.outcome, levelOf({ ...group, signedOut: false })]),
-      Option.some(["refused", "Info"]),
+      rest.map((group) => [group.outcome, group.calls, levelOf({ ...group, signedOut: false })]),
+      [
+        ["failed", 20, "Error"],
+        ["refused", 300 - 30 + 3, "Info"],
+      ],
     );
   });
 
@@ -991,6 +1211,52 @@ describe("call budget", () => {
         assert.deepStrictEqual({ keys, rest }, { keys: aloneReport.keys, rest: aloneReport.rest });
       }),
       { numRuns: 500 },
+    );
+  });
+});
+
+/** A quarter-second span lost at `second`. */
+const span = (second: number) =>
+  ({
+    reason: "buffer_full",
+    since: second * 1000,
+    until: second * 1000 + 250,
+    spans: 1,
+    gapMs: 250,
+  }) as const;
+
+describe("missed calls", () => {
+  it("writes the first span at once, then what follows at most once a minute", () => {
+    const budget = makeMissedBudget();
+
+    const written = Array.from({ length: 13 }, (_, second) =>
+      budget.note(span(second), second * 1000),
+    );
+
+    assert.deepStrictEqual(
+      written.map((note) => Option.isSome(note)),
+      [true, ...Array.from({ length: 12 }, () => false)],
+    );
+    assert.deepStrictEqual(
+      budget.drain(60_000),
+      Option.some({ reason: "buffer_full", since: 1000, until: 12_250, spans: 12, gapMs: 3000 }),
+    );
+    assert.isTrue(Option.isNone(budget.drain(61_000)), "nothing held twice");
+    assert.isTrue(Option.isNone(budget.note(span(70), 70_000)), "within a minute of the report");
+    assert.isTrue(Option.isSome(budget.drain(120_000)));
+    assert.isTrue(Option.isSome(budget.note(span(200), 200_000)), "after a quiet minute");
+  });
+
+  it("keeps a span with no start as one that may reach back to any call", () => {
+    const budget = makeMissedBudget();
+
+    budget.note({ reason: "buffer_full", since: 0, until: 100, spans: 1, gapMs: 100 }, 0);
+    budget.note({ reason: "cursor_unreadable", since: null, until: 500, spans: 1, gapMs: null }, 1);
+    budget.note({ reason: "buffer_full", since: 600, until: 700, spans: 1, gapMs: 100 }, 2);
+
+    assert.deepStrictEqual(
+      budget.drain(60_000),
+      Option.some({ reason: "cursor_unreadable", since: null, until: 700, spans: 2, gapMs: null }),
     );
   });
 });

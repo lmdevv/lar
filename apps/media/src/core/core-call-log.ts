@@ -12,27 +12,35 @@
  *
  * The backend keeps its latest 1,000 calls in memory and answers `GET /api/stream_function_logs`
  * with the entries logged after a cursor, the time it logged the last one, waiting up to 60 s for
- * a first one. The follower asks with the core's admin key, at most once a second, starting the
- * first time after the newest call the backend holds. A call an action made with no signed-in
- * identity waits for the call that began its chain, which the backend logs after it (`settle`).
- * Before it writes a page's lines it saves the page's cursor, with the lines still waiting, in
- * `DATA_DIR/core-calls.cursor`, so a service that restarts resumes after the last call it wrote,
- * still waiting on the same calls, and never writes one twice; a crash between the two loses that
- * page's lines instead. Each line carries `endedAt`, when the backend logged the call, since calls
- * made while the service was down are written when it reads them. A page that holds the whole
- * buffer may have lost calls the follower never read: `Core.calls_missed` names the span they fell
- * in, since the log does not number its entries. A backend that restarted forgets every call, so
- * calls it made after the last read and before it stopped are lost without a line.
+ * a first one. The follower asks with the core's admin key, starting the first time after the
+ * newest call the backend holds, and asks again at once after a page that held entries, so it
+ * keeps up with the log as fast as the backend hands it over; it waits a second only after an
+ * empty page. A call an action made waits for the call that began its chain, which the backend
+ * logs after it (`settle`). Before it writes a page's lines it saves the page's cursor, with the
+ * lines still waiting, in `DATA_DIR/core-calls.cursor`, so a service that restarts resumes after
+ * the last call it wrote, still waiting on the same calls, and never writes one twice; a crash
+ * between the two loses that page's lines instead. Each line carries `endedAt`, when the backend
+ * logged the call, since calls made while the service was down are written when it reads them.
+ *
+ * A page that holds the whole buffer may have lost calls the follower never read, and a cursor
+ * file it cannot read leaves it starting after the newest call, as a first start does:
+ * `Core.calls_missed` says so, naming the span the lost calls fell in (`reason`, `since`, `until`)
+ * since the log does not number its entries. The first is written at once and the rest at most
+ * once a minute, each counting the spans it covers (`spans`) and their total length (`gapMs`). A
+ * backend that restarted forgets every call, so calls it made after the last read and before it
+ * stopped are lost without a line.
  *
  * Budgets hold back repeats and give failures, refusals, slow calls, and signed-out calls each
  * their own share (`makeCallBudget`); every minute `Core.calls_suppressed` counts what they held
- * back of the first three and `Core.signed_out_calls_suppressed` the last, at the level of the
- * lines each stands for. A log or function list the follower cannot read, because the backend is
- * down, refuses the key, or has no such route, logs `Core.log_unreadable` once, naming which
- * (`source`), and is asked again with backoff, and `Core.log_resumed` once both answer. A refused
- * key stays refused until the service restarts with the right one, since it reads its settings
- * once, and the restarted service writes no `Core.log_resumed`, since it never found the log
- * unreadable.
+ * back of the first three, by function or by outcome, and `Core.signed_out_calls_suppressed` the
+ * last, by outcome, each line at the level of the one outcome it counts. A log or function list
+ * the follower cannot read, because the backend is down, refuses the key, or has no such route,
+ * logs `Core.log_unreadable` once, naming which (`source`), and is asked again with backoff, up to
+ * a minute apart, and `Core.log_resumed` once both answer, so it can come that long after the
+ * backend answers again. A refused key stays refused until the service restarts with the right
+ * one, since it reads its settings once, and the restarted service writes no `Core.log_resumed`,
+ * since it never found the log unreadable. A hard kill loses the counts held since the last
+ * minute's report, which a stop writes.
  */
 import {
   Clock,
@@ -58,6 +66,8 @@ import {
   type FunctionNames,
   levelOf,
   makeCallBudget,
+  makeMissedBudget,
+  type Missed,
   type Settled,
   settle,
   type Suppressed,
@@ -89,6 +99,7 @@ const BUFFER_CALLS = 1000;
 /** The backend answers an idle request after 60 s. */
 const REQUEST_TIMEOUT = Duration.seconds(75);
 
+/** How long the follower waits after an empty page before it asks again. */
 const POLL_GAP = Duration.seconds(1);
 
 /** A cursor no page moved past since this long is saved anyway, for `Core.calls_missed`. */
@@ -155,6 +166,17 @@ const SavedCursor = Schema.fromJsonString(
 
 const decodeSaved = Schema.decodeUnknownOption(SavedCursor);
 
+/**
+ * Where the follower starts: the place it saved, if any, and whether it found a cursor file it
+ * could not read, as garbled, of another shape, or empty.
+ */
+interface Place {
+  readonly saved: Option.Option<typeof SavedCursor.Type>;
+  readonly unreadable: boolean;
+}
+
+const UNREADABLE: Place = { saved: Option.none(), unreadable: true };
+
 const encodeSaved = Schema.encodeSync(SavedCursor);
 
 class FunctionLogUnreadable extends Schema.TaggedError<
@@ -199,6 +221,17 @@ const lineAnnotations = (line: CallLine) => ({
   retrying: line.retrying,
 });
 
+const writeMissed = ({ reason, since, until, spans, gapMs }: Missed) =>
+  Effect.logWarning(CoreCallEvent.missed).pipe(
+    Effect.annotateLogs({
+      reason,
+      since: since === null ? null : iso(since),
+      until: iso(until),
+      spans,
+      gapMs: gapMs === null ? null : Math.round(gapMs),
+    }),
+  );
+
 const writeLine = (line: CallLine) =>
   line.signedOut
     ? Effect.logWithLevel(levelOf(line))(CoreCallEvent.signedOut).pipe(
@@ -213,7 +246,7 @@ const writeSuppressed = ({ outcome, function: fn, code, calls }: Suppressed) =>
     Effect.annotateLogs({ outcome, function: fn, code, calls }),
   );
 
-/** One line for calls counted together, at the level of the most severe outcome among them. */
+/** One line for calls of one outcome counted together, at that outcome's level. */
 const writeGroup = (
   event: string,
   signedOut: boolean,
@@ -250,26 +283,41 @@ export const make = Effect.fn("CoreCallLog.make")(function* (options: Options) {
 
   const unsaved = yield* Ref.make(false);
 
-  const loadCursor = fs.readFileString(options.cursorFile).pipe(
-    Effect.map(decodeSaved),
-    Effect.catchIf(isNotFound, () => Effect.succeed(Option.none<typeof SavedCursor.Type>())),
-    Effect.catch((error) =>
-      Effect.logWarning(CoreCallEvent.cursorUnsaved, error).pipe(
-        Effect.as(Option.none<typeof SavedCursor.Type>()),
-      ),
+  const loadPlace: Effect.Effect<Place> = fs.readFileString(options.cursorFile).pipe(
+    Effect.map((text): Place => {
+      const saved = decodeSaved(text);
+
+      return { saved, unreadable: Option.isNone(saved) };
+    }),
+    Effect.catchIf(isNotFound, () =>
+      Effect.succeed<Place>({ saved: Option.none(), unreadable: false }),
     ),
+    Effect.orElseSucceed(() => UNREADABLE),
   );
 
-  const saved = yield* loadCursor;
+  const place = yield* loadPlace;
+  const placeUnreadable = yield* Ref.make(place.unreadable);
 
   const position = yield* Ref.make({
-    cursor: Option.map(saved, ({ cursor }) => cursor),
-    waiting: Option.match(saved, {
+    cursor: Option.map(place.saved, ({ cursor }) => cursor),
+    waiting: Option.match(place.saved, {
       onNone: (): ReadonlyArray<Waiting> => [],
       onSome: ({ waiting }) => waiting,
     }),
     savedAt: 0,
   });
+
+  const missedBudget = makeMissedBudget();
+
+  const noteMissed = (missed: Missed, now: number) =>
+    Option.match(missedBudget.note(missed, now), {
+      onNone: () => Effect.void,
+      onSome: writeMissed,
+    });
+
+  const reportMissed = Effect.flatMap(Clock.currentTimeMillis, (now) =>
+    Option.match(missedBudget.drain(now), { onNone: () => Effect.void, onSome: writeMissed }),
+  );
 
   yield* fs
     .makeDirectory(path.dirname(options.cursorFile), { recursive: true })
@@ -396,12 +444,26 @@ export const make = Effect.fn("CoreCallLog.make")(function* (options: Options) {
     const now = yield* Clock.currentTimeMillis;
 
     // A first start begins after the newest call the backend holds, so no line carries the time
-    // it was read instead of the time of a call that may be hours old.
+    // it was read instead of the time of a call that may be hours old. One after a cursor file it
+    // could not read says that calls made before then may be missing.
     if (Option.isNone(from)) {
       yield* resumed(now);
       yield* saveCursor(page.newCursor, [], now);
 
-      return;
+      if (yield* Ref.getAndSet(placeUnreadable, false)) {
+        yield* noteMissed(
+          {
+            reason: "cursor_unreadable",
+            since: null,
+            until: page.newCursor,
+            spans: 1,
+            gapMs: null,
+          },
+          now,
+        );
+      }
+
+      return true;
     }
 
     const completions = page.entries.flatMap((entry) => Option.toArray(decodeCompletion(entry)));
@@ -410,9 +472,15 @@ export const make = Effect.fn("CoreCallLog.make")(function* (options: Options) {
 
     yield* resumed(now);
 
-    const missed =
+    const missed: Option.Option<Missed> =
       first !== undefined && page.entries.filter(isCompletion).length >= BUFFER_CALLS
-        ? Option.some({ since: from.value, until: first.timestamp * 1000 })
+        ? Option.some({
+            reason: "buffer_full",
+            since: from.value,
+            until: first.timestamp * 1000,
+            spans: 1,
+            gapMs: first.timestamp * 1000 - from.value,
+          })
         : Option.none();
 
     const { savedAt } = yield* Ref.get(position);
@@ -435,15 +503,7 @@ export const make = Effect.fn("CoreCallLog.make")(function* (options: Options) {
           }));
         }
 
-        if (Option.isSome(missed)) {
-          yield* Effect.logWarning(CoreCallEvent.missed).pipe(
-            Effect.annotateLogs({
-              since: iso(missed.value.since),
-              until: iso(missed.value.until),
-              gapMs: Math.round(missed.value.until - missed.value.since),
-            }),
-          );
-        }
+        if (Option.isSome(missed)) yield* noteMissed(missed.value, now);
 
         yield* Effect.forEach(
           lines.filter((line) => budget.allow(line, now)),
@@ -452,6 +512,8 @@ export const make = Effect.fn("CoreCallLog.make")(function* (options: Options) {
         );
       }),
     );
+
+    return page.entries.length > 0;
   });
 
   const unreadable = (error: FunctionLogUnreadable) =>
@@ -474,11 +536,11 @@ export const make = Effect.fn("CoreCallLog.make")(function* (options: Options) {
 
     return Effect.forEach(keys, writeSuppressed, { discard: true }).pipe(
       Effect.andThen(
-        Option.match(rest, {
-          onNone: () => Effect.void,
-          onSome: (group) => writeGroup(CoreCallEvent.suppressed, false, group),
+        Effect.forEach(rest, (group) => writeGroup(CoreCallEvent.suppressed, false, group), {
+          discard: true,
         }),
       ),
+      Effect.andThen(reportMissed),
       Effect.andThen(
         Effect.forEach(
           signedOut,
@@ -509,7 +571,8 @@ export const make = Effect.fn("CoreCallLog.make")(function* (options: Options) {
   yield* step.pipe(
     Effect.tapError(unreadable),
     Effect.retry(backoff),
-    Effect.repeat(Schedule.spaced(POLL_GAP)),
+    Effect.flatMap((more) => (more ? Effect.void : Effect.sleep(POLL_GAP))),
+    Effect.forever,
     Effect.forkScoped,
   );
 });

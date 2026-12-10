@@ -25,7 +25,7 @@ import * as CoreCallLog from "../core/core-call-log.ts";
 import * as Outbound from "../http/outbound.ts";
 import * as LogReader from "../logging/log-reader.ts";
 import * as Observability from "../observability.ts";
-import { freePort, makeWorkDir, removeDir } from "../testing/core-host.ts";
+import { freePort, makeWorkDir, removeDir, writeText } from "../testing/core-host.ts";
 import { core, eventually, personIn, runHost } from "../testing/core-stack.ts";
 import type { Person } from "../testing/core-stack.ts";
 import { testConfigLayer } from "../testing/test-config.ts";
@@ -43,8 +43,10 @@ let personScope: Scope.Closeable;
 
 /** What `Core.calls_missed` says about the span its calls fell in. */
 const MissedSpan = Schema.Struct({
+  reason: Schema.Literal("buffer_full"),
   since: Schema.String,
   until: Schema.String,
+  spans: Schema.Literal(1),
   gapMs: Schema.Finite,
 });
 
@@ -510,6 +512,46 @@ describe.skipIf(core === undefined)("the core's calls in the retained log", () =
       await second.stop();
     }
   });
+
+  it(
+    "says once that calls may be missing when it cannot read its place, and follows again",
+    { timeout: 120_000 },
+    async () => {
+      const dataDir = await newDataDir();
+      const [whileStopped, after] = [marker(), marker()];
+
+      await (await startFollower(dataDir)).stop();
+      await writeText(join(dataDir, "core-calls.cursor"), "not a place in the log");
+      await throwInCore(whileStopped);
+
+      const follower = await startFollower(dataDir);
+
+      try {
+        await throwInCore(after);
+        await waitFor(follower, "the throw's line after the start", (records) =>
+          withError(records, String(after)),
+        );
+
+        const records = await follower.records();
+        const missed = records.filter((record) => record.message === "Core.calls_missed");
+
+        expect(missed.map((record) => [record.level, record.annotations])).toEqual([
+          [
+            "WARN",
+            expect.objectContaining({
+              reason: "cursor_unreadable",
+              since: null,
+              spans: 1,
+              gapMs: null,
+            }),
+          ],
+        ]);
+        expect(withError(records, String(whileStopped))).toEqual([]);
+      } finally {
+        await follower.stop();
+      }
+    },
+  );
 
   it("says so once when calls it never read are gone", { timeout: 180_000 }, async () => {
     const dataDir = await newDataDir();
