@@ -5,13 +5,6 @@ import { MOST_PLAYED_MS } from "../core/lib/deviceClock";
 import { insertViewing, patchViewing } from "./write";
 
 /**
- * How far past the server's time from its start to its report a streamed viewing's watched time
- * may go: the player counts on its own clock, and its report reaches the server a moment after
- * it counted.
- */
-const WATCHED_SLACK_MS = 5_000;
-
-/**
  * Which start a viewing is: a streamed one by its `movies.play.start` playback id, which
  * `movies.play.report` keeps within `BOUNDS.playbackId`, or an offline one by its file and its
  * start on the device's clock.
@@ -67,12 +60,10 @@ const viewingOf = (
 /**
  * Records a report in its start's viewing: the first report of a start writes its row with the
  * names the title and episode have now, and each later one moves its watched time, where it got
- * to, and when, so a report sent twice, late, or out of order changes nothing it should not. A
- * streamed report's count is cut at the server's time from the row's start to the report, plus
- * the slack; a download's, whose times are on the device's clock, at `MOST_PLAYED_MS`. A report
- * whose cut count is less than the row already has, or the same from earlier, as a download's
- * report sent again after a seek while paused, is an older one: it moves nothing but the session
- * flag.
+ * to, and when. The watched time is the player's count, cut at `MOST_PLAYED_MS`; no clock checks
+ * it. A report whose cut count is less than the row already has, or the same from an earlier
+ * time, moves nothing but the session flag; one with the same count and the same or a later
+ * time moves where the viewing got to and when, as a report after a seek while paused does.
  */
 export const recordViewing = async (
   ctx: Pick<MutationCtx, "db">,
@@ -80,12 +71,7 @@ export const recordViewing = async (
 ): Promise<void> => {
   const { title, episode, file, key } = report;
   const existing = await viewingOf(ctx.db, report.userId, file._id, key);
-  const startedAt = existing?.startedAt ?? report.startedAt;
-
-  const watchedMs = Math.min(
-    report.watchedMs,
-    key.kind === "streamed" ? report.at - startedAt + WATCHED_SLACK_MS : MOST_PLAYED_MS,
-  );
+  const watchedMs = Math.min(report.watchedMs, MOST_PLAYED_MS);
 
   if (existing === null) {
     await insertViewing(ctx.db, {
@@ -95,7 +81,7 @@ export const recordViewing = async (
       fileId: file._id,
       playbackId: key.kind === "streamed" ? key.playbackId : null,
       offlineAt: key.kind === "offline" ? key.offlineAt : null,
-      startedAt,
+      startedAt: report.startedAt,
       lastAt: report.at,
       watchedMs,
       fromPositionMs: report.fromPositionMs,

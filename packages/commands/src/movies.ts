@@ -414,8 +414,8 @@ const viewing = v.object({
   lastAt: v.number(),
   /**
    * How long the picture played, as the player counted it: pauses, stalls, and skipped stretches
-   * count nothing. The highest count its reports gave, each cut first: a streamed report's at the
-   * server's time from `startedAt` to its arrival plus 5 seconds, a download's at a day.
+   * count nothing. The highest count its reports gave, each cut at a day and checked
+   * against no clock.
    */
   watchedMs: v.number(),
   /** Where playback was at its first report and at its last. */
