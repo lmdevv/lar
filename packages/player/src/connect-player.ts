@@ -303,6 +303,7 @@ export class ConnectPlayer {
       }
 
       if (this.#stop === stop) this.#stop = null;
+      this.#trail.stopped();
     };
 
     this.#stop = stop;
@@ -331,8 +332,7 @@ export class ConnectPlayer {
       return;
     }
 
-    const fresh = this.#trail.seen(request);
-
+    this.#trail.seen(request);
     this.#seen = Math.max(this.#seen, request.revision);
 
     if (request.ask.kind === "load") {
@@ -349,7 +349,7 @@ export class ConnectPlayer {
     }
 
     if (request.revision <= Math.max(this.#applied, starting)) {
-      if (fresh) this.#trail.decided(request.revision, "stale");
+      this.#trail.stale(request.revision);
 
       return;
     }
@@ -391,10 +391,7 @@ export class ConnectPlayer {
 
           this.#trail.decided(revision, steered ? "applied" : "steer-refused");
         } else {
-          this.#trail.decided(
-            revision,
-            this.#controller.playingHere() === null ? "nothing-playing" : "other-song",
-          );
+          this.#trail.missed(revision, () => this.#controller.playingHere() === null);
         }
 
         this.#settle(revision);

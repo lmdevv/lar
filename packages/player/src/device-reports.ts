@@ -5,9 +5,9 @@
  * loaded then.
  *
  * The decision code reports and goes on: `report` queues and returns, never blocks or throws, and
- * the reporter keeps no state a decision reads. It caps what one minute sends and says how many
- * events it left out, losing a count it finds no room for before the page goes away, and loses a
- * batch the service does not take rather than send it again.
+ * the reporter keeps no state a decision reads. Each page has its own reporter, which caps what the
+ * page sends in a minute and says how many events it left out, losing a count it finds no room for
+ * before the page goes away, and loses a batch the service does not take rather than send it again.
  */
 import {
   type ClientPlatform,
@@ -32,17 +32,27 @@ export interface DeviceReports {
 export const NO_DEVICE_REPORTS: DeviceReports = { report: () => undefined };
 
 /**
- * Reports the line `build` makes. Building checks the line against the contract, so one that
- * fails, as one naming an id outside its pattern, is lost here and never spoils a batch; nothing
- * about it reaches the caller.
+ * `note` as decision code calls it: it returns nothing, and whatever it throws is lost, so a
+ * report never changes, delays, or stops the decision that made it. Every report a decision makes
+ * goes through one: `tellDevice`, and each of a trail's notes (`ConnectTrail`, `JamTrail`).
  */
-export const tellDevice = (reports: DeviceReports, build: () => DeviceObservation): void => {
-  try {
-    reports.report(build());
-  } catch {
-    // A report never changes a decision: one that fails is lost.
-  }
-};
+export const tap =
+  <A extends ReadonlyArray<unknown>>(note: (...args: A) => void) =>
+  (...args: A): void => {
+    try {
+      note(...args);
+    } catch {
+      // A report never changes a decision: one that fails is lost.
+    }
+  };
+
+/**
+ * Reports the line `build` makes, as a `tap`. Building checks the line against the contract, so
+ * one that fails, as one naming an id outside its pattern, is lost here and never spoils a batch.
+ */
+export const tellDevice = tap((reports: DeviceReports, build: () => DeviceObservation): void => {
+  reports.report(build());
+});
 
 /** The reports as their host holds them: it sends what is queued as its page or app goes away. */
 export interface DeviceReporter extends DeviceReports {
@@ -79,7 +89,10 @@ export interface DeviceReporterOptions {
 
 /** How much the reports send, and how soon. */
 export const DEVICE_REPORT_LIMITS = {
-  /** Lines a device sends in any 60 s, the count of what it left out included. */
+  /**
+   * Lines one page sends in any 60 s, the count of what it left out included: each tab of a
+   * browser keeps its own minute, as the iOS app does.
+   */
   perMinute: 30,
   /** How long an event waits for the batch it goes out with. */
   flushMs: 10_000,

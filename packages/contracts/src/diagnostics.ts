@@ -816,7 +816,8 @@ export type JamFollowState = typeof JamFollowState.Type;
 
 /**
  * How long a `JamCorrections` summary covers at least, but for the last one before the device
- * leaves its Jam: a device sends at most one each this long.
+ * leaves its Jam: a page sends at most one each this long, and none for a window it followed in
+ * step.
  */
 export const JAM_CORRECTIONS_WINDOW_MS = 30_000;
 

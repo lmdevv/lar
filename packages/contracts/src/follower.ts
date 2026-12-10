@@ -138,12 +138,14 @@ export type Hold =
 export interface FollowerWatch {
   /**
    * A correction measured `driftMs` from the shared position, null when it could not, and gave
-   * the player `commands`, while the clock runs at `playbackRate`.
+   * the player `commands`, while the clock runs at `playbackRate`; within `inSyncMs` of the shared
+   * position the follower counts this player in sync, as its tunables set it for the player.
    */
   readonly corrected: (
     driftMs: number | null,
     commands: ReadonlyArray<PlayerCommand>,
     playbackRate: number,
+    inSyncMs: number,
   ) => void;
   /** It ignored a player event: one its own command caused, or one a newer command overtook. */
   readonly ignored: () => void;
@@ -383,7 +385,14 @@ export const run = Effect.fn("Follower.run")(function* <E>(
 
     yield* Ref.set(settledOn, decision.settling ? null : current.clock.revision);
     yield* update((latest) => ({ ...latest, driftMs: decision.driftMs }));
-    tell(() => watcher?.corrected(decision.driftMs, decision.commands, current.clock.playbackRate));
+    tell(() =>
+      watcher?.corrected(
+        decision.driftMs,
+        decision.commands,
+        current.clock.playbackRate,
+        playerNow.fixedRate ? tunables.fixedRateSeekMs : tunables.inSyncMs,
+      ),
+    );
 
     // A player that stands where the clock wants it carried out what it was given. A seek waits
     // for its `seeked` through the seek cooldown, since a slow one may land elsewhere.

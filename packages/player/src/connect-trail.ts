@@ -1,10 +1,12 @@
 /**
  * What a Connect device decided about each request, as lines for its device reports
  * (`device-reports.ts`). `ConnectPlayer` tells it each decision as it makes it; nothing here is
- * read back by a decision. It remembers when the device first saw each request, how late the
- * request was then, and which requests it already told of, so each request gets one line for what
- * finally happened to it, besides one for a tab that saw it while another tab spoke for the
- * device.
+ * read back by a decision. Every public note is a `tap`: it returns nothing, and whatever it
+ * throws is lost, so no edit here can change, delay, or stop a decision. It remembers when the
+ * device first saw each request, how late the request was then, and which requests it already
+ * told of, so each request gets one line for what finally happened to it. A tab that sees requests
+ * while another tab speaks for the device tells only the first of them, once each time it stops
+ * speaking: the tab that speaks tells what it did with every one.
  */
 import {
   type ConnectOutcome,
@@ -13,7 +15,7 @@ import {
 } from "@lar-media/contracts/diagnostics";
 
 import type { ConnectRequest } from "./connect-player";
-import { type DeviceReports, tellDevice } from "./device-reports";
+import { type DeviceReports, tap } from "./device-reports";
 
 /** Requests remembered at most, in each of the trail's sets; the oldest goes first. */
 const REMEMBERED = 64;
@@ -45,8 +47,10 @@ export class ConnectTrail {
   readonly #open = new Map<number, Seen>();
   /** Requests whose outcome it told. */
   readonly #told = new Set<number>();
-  /** Requests it told it saw while another tab spoke for the device. */
-  readonly #notLeading = new Set<number>();
+  /** The request the latest `seen` found new, which `stale` tells of; null for none. */
+  #fresh: number | null = null;
+  /** Whether it told of a request seen while another tab spoke, since this tab last stopped. */
+  #toldNotLeading = false;
 
   /**
    * @param now - This device's clock, in milliseconds since the Unix epoch.
@@ -58,11 +62,13 @@ export class ConnectTrail {
     this.#serverNow = serverNow;
   }
 
-  /** Notes `request` as seen now; answers whether this device had not seen it before. */
-  seen(request: ConnectRequest): boolean {
+  /** Notes `request` as seen now, unless this device saw it before. */
+  readonly seen = tap((request: ConnectRequest): void => {
     const { revision, ask } = request;
 
-    if (this.#open.has(revision) || this.#told.has(revision)) return false;
+    this.#fresh = null;
+
+    if (this.#open.has(revision) || this.#told.has(revision)) return;
     const serverNow = this.#serverNow();
 
     this.#open.set(revision, {
@@ -71,36 +77,52 @@ export class ConnectTrail {
       lagMs: serverNow === null ? null : span(serverNow - ask.at, -MAX_DEVICE_SPAN_MS),
     });
     trim(this.#open);
+    this.#fresh = revision;
+  });
 
-    return true;
-  }
+  /**
+   * Tells that request `revision` came after a newer one was handled, when the latest `seen` found
+   * it new: a request shown again while its own load starts is not stale.
+   */
+  readonly stale = tap((revision: number): void => {
+    if (this.#fresh === revision) this.#decide(revision, "stale");
+  });
 
   /** Tells what finally happened to request `revision`, once. */
-  decided(revision: number, outcome: ConnectOutcome): void {
+  readonly decided = tap((revision: number, outcome: ConnectOutcome): void => {
+    this.#decide(revision, outcome);
+  });
+
+  /**
+   * Tells that request `revision` named a song that does not play here, once; `idle` answers
+   * whether nothing plays.
+   */
+  readonly missed = tap((revision: number, idle: () => boolean): void => {
+    this.#decide(revision, idle() ? "nothing-playing" : "other-song");
+  });
+
+  /**
+   * Tells that request `revision` came while another tab spoke for the device, when it is the
+   * first such request since this tab last stopped speaking.
+   */
+  readonly notLeading = tap((revision: number): void => {
     const seen = this.#open.get(revision);
 
-    if (seen === undefined) return;
-    this.#open.delete(revision);
-    this.#told.add(revision);
-    trim(this.#told);
-    this.#tell(revision, seen, outcome);
-  }
-
-  /** Tells that request `revision` came while another tab spoke for the device, once. */
-  notLeading(revision: number): void {
-    const seen = this.#open.get(revision);
-
-    if (seen === undefined || this.#notLeading.has(revision)) return;
-    this.#notLeading.add(revision);
-    trim(this.#notLeading);
+    if (seen === undefined || this.#toldNotLeading) return;
+    this.#toldNotLeading = true;
     this.#tell(revision, seen, "not-leading");
-  }
+  });
+
+  /** This tab stopped speaking for the device, so `notLeading` tells its next request. */
+  readonly stopped = tap((): void => {
+    this.#toldNotLeading = false;
+  });
 
   /**
    * Tells that a tap here made moot every request seen after `applied`, up to `seen`, and how many
    * of them this device saw.
    */
-  superseded(applied: number, seen: number): void {
+  readonly superseded = tap((applied: number, seen: number): void => {
     if (seen <= applied) return;
     const moot = [...this.#open.keys()].filter((revision) => revision > applied);
 
@@ -110,16 +132,26 @@ export class ConnectTrail {
       trim(this.#told);
     }
 
-    this.#report(() =>
+    this.#reports.report(
       DeviceObservation.cases.ConnectSuperseded.make({
         requests: Math.max(1, moot.length),
         revision: seen,
       }),
     );
+  });
+
+  #decide(revision: number, outcome: ConnectOutcome): void {
+    const seen = this.#open.get(revision);
+
+    if (seen === undefined) return;
+    this.#open.delete(revision);
+    this.#told.add(revision);
+    trim(this.#told);
+    this.#tell(revision, seen, outcome);
   }
 
   #tell(revision: number, seen: Seen, outcome: ConnectOutcome): void {
-    this.#report(() =>
+    this.#reports.report(
       DeviceObservation.cases.ConnectRequest.make({
         revision,
         ask: seen.ask,
@@ -128,9 +160,5 @@ export class ConnectTrail {
         heldMs: span(this.#now() - seen.at, 0),
       }),
     );
-  }
-
-  #report(build: () => DeviceObservation): void {
-    tellDevice(this.#reports, build);
   }
 }

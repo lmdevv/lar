@@ -1,10 +1,13 @@
 /**
  * How a device followed a Jam, as lines for its device reports (`device-reports.ts`): each change
- * in how it follows, and at most one summary of its corrections per `JAM_CORRECTIONS_WINDOW_MS`.
+ * in how it follows, and at most one summary per `JAM_CORRECTIONS_WINDOW_MS` of a window that held
+ * something to tell: a seek or rate nudge, a player event ignored, a clock sample thrown away, a
+ * move refused, or a drift past the follower's in-sync distance. A window in step says nothing.
  * Buffering counts once it lasts `JAM_BUFFERING_NOTICE_MS`, as a stall does in a playback's
  * reports: the short wait after each of the follower's seeks says nothing.
  * `SessionPlayback`, its follower, and `SessionPresence` tell it what they decided as they decide
- * it; nothing here is read back by a decision.
+ * it; nothing here is read back by a decision. Every public note is a `tap`: it returns nothing,
+ * and whatever it throws is lost, so no edit here can change, delay, or stop how a device follows.
  */
 import type { FollowerState, FollowerWatch } from "@lar-media/contracts/follower";
 import { PlayerCommand } from "@lar-media/contracts/follower-policy";
@@ -16,7 +19,7 @@ import {
   MAX_DRIFT_MS,
 } from "@lar-media/contracts/diagnostics";
 
-import { type DeviceReports, tellDevice } from "./device-reports";
+import { type DeviceReports, tap } from "./device-reports";
 import type { SessionTimers } from "./session-playback";
 
 /** How long the follower buffers before a line says so. */
@@ -32,6 +35,8 @@ interface Window {
   ignored: number;
   dropped: number;
   refused: number;
+  /** Whether a drift measured lay past the follower's in-sync distance then. */
+  outOfStep: boolean;
 }
 
 const freshWindow = (startedAt: number): Window => ({
@@ -42,7 +47,13 @@ const freshWindow = (startedAt: number): Window => ({
   ignored: 0,
   dropped: 0,
   refused: 0,
+  outOfStep: false,
 });
+
+/** Whether `window` holds anything a summary tells: a window in step says nothing. */
+const worthTelling = (window: Window): boolean =>
+  window.outOfStep ||
+  window.seeks + window.nudges + window.ignored + window.dropped + window.refused > 0;
 
 /** Puts `value` into `values`, which stay in ascending order: Hermes has no `toSorted`. */
 const insertInOrder = (values: Array<number>, value: number): void => {
@@ -95,18 +106,12 @@ export class JamTrail {
   }
 
   /** The device follows Jam `jamId` from now on. */
-  joined(jamId: string): void {
-    if (this.#jamId === jamId) return;
-
-    if (this.#jamId !== null) this.left(this.#jamId);
-    this.#cancelBuffering();
-    this.#jamId = jamId;
-    this.#told = null;
-    this.#window = freshWindow(this.#now());
-  }
+  readonly joined = tap((jamId: string): void => {
+    this.#join(jamId);
+  });
 
   /** The follower of Jam `jamId` stands at `state`. */
-  followed(jamId: string, state: FollowerState): void {
+  readonly followed = tap((jamId: string, state: FollowerState): void => {
     const follows = followOf(state);
 
     if (follows !== "buffering") {
@@ -115,79 +120,113 @@ export class JamTrail {
       return;
     }
 
-    this.joined(jamId);
+    this.#join(jamId);
 
     if (this.#told === "buffering" || this.#buffering !== null) return;
 
-    this.#buffering = this.#after(JAM_BUFFERING_NOTICE_MS, () => {
-      this.#buffering = null;
+    this.#buffering = this.#after(
+      JAM_BUFFERING_NOTICE_MS,
+      tap(() => {
+        this.#buffering = null;
 
-      if (this.#jamId === jamId) this.#say(jamId, "buffering");
-    });
-  }
+        if (this.#jamId === jamId) this.#say(jamId, "buffering");
+      }),
+    );
+  });
 
   /** Jam `jamId` plays a song this person may not play, so nothing plays here. */
-  unavailable(jamId: string): void {
+  readonly unavailable = tap((jamId: string): void => {
     this.#say(jamId, "unavailable");
-  }
+  });
 
   /** The device stopped following Jam `jamId`: the person left or was removed, or it ended. */
-  left(jamId: string): void {
-    if (this.#jamId !== jamId) return;
+  readonly left = tap((jamId: string): void => {
+    this.#leave(jamId);
+  });
 
-    this.#cancelBuffering();
-    this.#summarize();
-    this.#report(() => DeviceObservation.cases.JamFollow.make({ jamId, state: "left" }));
-    this.#jamId = null;
-    this.#told = null;
-    this.#window = null;
-  }
-
-  /** What a follower of Jam `jamId` tells of its corrections and the events it ignored. */
+  /**
+   * What a follower of Jam `jamId` tells of its corrections and the events it ignored, as two
+   * notes, each a `tap`; it builds them and does nothing else. A drift past the `inSyncMs` the
+   * follower names, its own, puts the window's summary out.
+   */
   watchFor(jamId: string): FollowerWatch {
     return {
-      corrected: (driftMs, commands, playbackRate) => {
-        this.#count(jamId, (window) => {
-          for (const command of commands) {
-            if (PlayerCommand.$is("Seek")(command)) window.seeks += 1;
+      corrected: tap(
+        (
+          driftMs: number | null,
+          commands: ReadonlyArray<PlayerCommand>,
+          playbackRate: number,
+          inSyncMs: number,
+        ): void => {
+          this.#count(jamId, (window) => {
+            for (const command of commands) {
+              if (PlayerCommand.$is("Seek")(command)) window.seeks += 1;
 
-            if (PlayerCommand.$is("SetRate")(command) && command.rate !== playbackRate) {
-              window.nudges += 1;
+              if (PlayerCommand.$is("SetRate")(command) && command.rate !== playbackRate) {
+                window.nudges += 1;
+              }
             }
-          }
 
-          if (driftMs !== null) {
+            if (driftMs === null) return;
+
             insertInOrder(
               window.drifts,
               Math.min(MAX_DRIFT_MS, Math.max(-MAX_DRIFT_MS, Math.round(driftMs))),
             );
-          }
-        });
-      },
-      ignored: () => {
+
+            if (Math.abs(driftMs) > inSyncMs) window.outOfStep = true;
+          });
+        },
+      ),
+      ignored: tap((): void => {
         this.#count(jamId, (window) => {
           window.ignored += 1;
         });
-      },
+      }),
     };
   }
 
   /** The device threw away `count` samples of the server's clock, whose clocks disagreed. */
-  droppedClockSamples(count: number): void {
+  readonly droppedClockSamples = tap((count: number): void => {
     if (this.#jamId === null) return;
 
     this.#count(this.#jamId, (window) => {
       window.dropped += count;
     });
-  }
+  });
 
   /** The Jam refused a move from this person, who may not control it. */
-  refusedMove(): void {
+  readonly refusedMove = tap((): void => {
     if (this.#jamId === null) return;
 
     this.#count(this.#jamId, (window) => {
       window.refused += 1;
     });
+  });
+
+  #join(jamId: string): void {
+    if (this.#jamId === jamId) return;
+
+    if (this.#jamId !== null) this.#leave(this.#jamId);
+    this.#cancelBuffering();
+    this.#jamId = jamId;
+    this.#told = null;
+    this.#window = freshWindow(this.#now());
+  }
+
+  /** Stops following Jam `jamId`, then tells the last window's summary, if any, and leaving. */
+  #leave(jamId: string): void {
+    if (this.#jamId !== jamId) return;
+
+    const window = this.#window;
+
+    this.#cancelBuffering();
+    this.#jamId = null;
+    this.#told = null;
+    this.#window = null;
+
+    if (window !== null) this.#summarize(jamId, window, this.#now());
+    this.#reports.report(DeviceObservation.cases.JamFollow.make({ jamId, state: "left" }));
   }
 
   #cancelBuffering(): void {
@@ -196,12 +235,12 @@ export class JamTrail {
   }
 
   #say(jamId: string, state: JamFollowState): void {
-    this.joined(jamId);
+    this.#join(jamId);
     this.#cancelBuffering();
 
     if (this.#told === state) return;
     this.#told = state;
-    this.#report(() => DeviceObservation.cases.JamFollow.make({ jamId, state }));
+    this.#reports.report(DeviceObservation.cases.JamFollow.make({ jamId, state }));
   }
 
   /** Counts into the window of Jam `jamId`, then closes the window once it ran its length. */
@@ -210,26 +249,18 @@ export class JamTrail {
 
     if (this.#jamId !== jamId || window === null) return;
     add(window);
-
-    if (this.#now() - window.startedAt >= JAM_CORRECTIONS_WINDOW_MS) this.#summarize();
-  }
-
-  /** Reports the window's summary, when it counted anything, and starts the next. */
-  #summarize(): void {
-    const window = this.#window;
-    const jamId = this.#jamId;
     const now = this.#now();
 
-    if (window === null || jamId === null) return;
+    if (now - window.startedAt < JAM_CORRECTIONS_WINDOW_MS) return;
     this.#window = freshWindow(now);
+    this.#summarize(jamId, window, now);
+  }
 
-    const quiet =
-      window.drifts.length === 0 &&
-      window.seeks + window.nudges + window.ignored + window.dropped + window.refused === 0;
+  /** Reports the summary of `window`, closed at `now`, when it holds anything to tell. */
+  #summarize(jamId: string, window: Window, now: number): void {
+    if (!worthTelling(window)) return;
 
-    if (quiet) return;
-
-    this.#report(() =>
+    this.#reports.report(
       DeviceObservation.cases.JamCorrections.make({
         jamId,
         windowMs: Math.min(MAX_DEVICE_SPAN_MS, Math.max(0, Math.round(now - window.startedAt))),
@@ -243,9 +274,5 @@ export class JamTrail {
         refusedMoves: window.refused,
       }),
     );
-  }
-
-  #report(build: () => DeviceObservation): void {
-    tellDevice(this.#reports, build);
   }
 }

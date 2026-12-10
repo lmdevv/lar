@@ -8,6 +8,7 @@ import { DeviceObservation } from "@lar-media/contracts/diagnostics";
 import { makeDeviceReporter, tellDevice } from "@lar-media/player/device-reports";
 import type { DeviceReporter, DeviceReports } from "@lar-media/player/device-reports";
 import { JamTrail } from "@lar-media/player/jam-trail";
+import { useMoveWait } from "@lar-media/player/move-wait";
 import { slotListens } from "@lar-media/player/listen-store";
 import { PlaybackController } from "@lar-media/player/playback-controller";
 import type {
@@ -1277,23 +1278,15 @@ const useDevicesView = (
   /** The device that was to answer the pending move: this phone for a move here. */
   const answerer = pendingTo === HERE ? connect.deviceId : pendingTo;
 
-  useEffect(() => {
-    if (pendingId === null) return undefined;
+  useMoveWait(pendingId, TRANSFER_TIMEOUT_MS, (move) => {
+    dispatch({ type: "timeout", id: move });
 
-    const timer = setTimeout(() => {
-      dispatch({ type: "timeout", id: pendingId });
-
-      if (answerer !== null) {
-        tellDevice(reports, () =>
-          DeviceObservation.cases.MoveUnanswered.make({ targetDeviceId: answerer }),
-        );
-      }
-    }, TRANSFER_TIMEOUT_MS);
-
-    return () => {
-      clearTimeout(timer);
-    };
-  }, [pendingId, answerer, reports]);
+    if (answerer !== null) {
+      tellDevice(reports, () =>
+        DeviceObservation.cases.MoveUnanswered.make({ targetDeviceId: answerer }),
+      );
+    }
+  });
 
   const actions = useMemo(() => {
     const move = async (to: MoveTarget): Promise<void> => {

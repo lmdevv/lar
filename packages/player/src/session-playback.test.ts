@@ -2,6 +2,7 @@ import { positionAt } from "@lar-media/contracts/clock";
 import { DeviceObservation, JAM_CORRECTIONS_WINDOW_MS } from "@lar-media/contracts/diagnostics";
 import type { SessionClock } from "@lar-media/contracts/clock";
 import type { FollowerState } from "@lar-media/contracts/follower";
+import { FOLLOWER_TUNABLES, PlayerCommand } from "@lar-media/contracts/follower-policy";
 import { EpochMillis } from "@lar-media/contracts/units";
 import { Brand } from "effect";
 import { describe, expect, it } from "vitest";
@@ -55,6 +56,53 @@ const statesOf = (lines: ReadonlyArray<DeviceObservation>): ReadonlyArray<string
 
 const summariesOf = (lines: ReadonlyArray<DeviceObservation>) =>
   lines.filter(DeviceObservation.guards.JamCorrections);
+
+/** What `guest` did in `world`, and the answer to the pause the Jam refused it. */
+const whatFollowed = (world: World, guest: Member, refused: string | null) => ({
+  refused,
+  heard: guest.engine.heard,
+  calls: world.calls.map(({ by, op, at, outcome }) => ({ by, kind: op.kind, at, outcome })),
+  here: guest.controller.playingHere(),
+});
+
+/**
+ * What a member did who joins blocked, taps, is refused a pause, and sees the Jam end, with the
+ * trail `trailFor` gives over the world's timers, if any.
+ */
+const followedBlocked = async (trailFor?: (timers: SessionTimers) => JamTrail) => {
+  let done: ReturnType<typeof whatFollowed> | null = null;
+
+  await scenario(song("a", 120), [], async (world) => {
+    const trail = trailFor?.(world.timers);
+
+    world.join("Lucía", { hosting: true });
+    await world.advance(500);
+    world.move("Lucía", { kind: "play" });
+    await world.advance(3_000);
+
+    const guest = world.join(
+      "Aiko",
+      trail === undefined ? { blocksAutoplay: true } : { blocksAutoplay: true, trail },
+    );
+
+    await world.advance(5_000);
+    await guest.engine.tap(() => guest.playback.togglePlay());
+    await world.advance(1_000);
+    const refused = await guest.playback.togglePlay();
+
+    await world.advance(JAM_CORRECTIONS_WINDOW_MS + 5_000);
+    world.hostLeaves();
+    await world.advance(1_000);
+    done = whatFollowed(world, guest, refused);
+  });
+
+  return done;
+};
+
+/** A clock, timer, or report that fails. */
+const broken = (): never => {
+  throw new Error("The trail is broken");
+};
 
 describe("a Jam member's device reports", { timeout: 60_000 }, () => {
   it("tell a player the browser held back, following again after a tap, and leaving", async () => {
@@ -111,6 +159,49 @@ describe("a Jam member's device reports", { timeout: 60_000 }, () => {
       expect(Math.abs(first?.medianDriftMs ?? Number.POSITIVE_INFINITY)).toBeLessThan(120);
       expect(summariesOf(lines)).toHaveLength(1);
     });
+  });
+
+  it("tell no summary for windows a member follows in step", async () => {
+    await scenario(song("a", 300), [], async (world) => {
+      const { lines, trail } = trailOf(world);
+
+      world.join("Lucía", { hosting: true });
+      await world.advance(500);
+      world.move("Lucía", { kind: "play" });
+      await world.advance(1_000);
+      world.join("Aiko", { trail });
+      await world.advance(JAM_CORRECTIONS_WINDOW_MS + 1_000);
+
+      const joining = summariesOf(lines).length;
+
+      await world.advance(120_000);
+
+      expect(summariesOf(lines)).toHaveLength(joining);
+      expect(statesOf(lines)).toStrictEqual(["following"]);
+    });
+  });
+
+  it("follow just as without a trail when the trail's clock, timers, and reports throw", async () => {
+    const lines: Array<DeviceObservation> = [];
+    const plain = await followedBlocked();
+
+    expect(plain).toMatchObject({ refused: NO_CONTROL });
+    expect(
+      await followedBlocked(
+        (timers) => new JamTrail({ report: (line) => lines.push(line) }, timers),
+      ),
+    ).toStrictEqual(plain);
+    // The run told the trail of each kind of decision, so each threw below.
+    expect(statesOf(lines)).toStrictEqual(["blocked", "following", "left"]);
+    expect(summariesOf(lines)).toMatchObject([{ refusedMoves: 1 }]);
+    expect(
+      await followedBlocked((timers) => new JamTrail({ report: broken }, timers)),
+    ).toStrictEqual(plain);
+    expect(
+      await followedBlocked(
+        () => new JamTrail({ report: () => undefined }, { now: broken, after: broken }),
+      ),
+    ).toStrictEqual(plain);
   });
 
   it("tell nothing when no trail is given, and follow just the same", async () => {
@@ -202,6 +293,88 @@ describe("a Jam trail", () => {
     advance(JAM_BUFFERING_NOTICE_MS);
 
     expect(statesOf(lines)).toStrictEqual(["following", "buffering", "following", "left"]);
+  });
+
+  it("sums up only a window that held something to tell, and the rest of one when it leaves", () => {
+    const lines: Array<DeviceObservation> = [];
+    const { timers, advance } = steppedTimers();
+    const trail = new JamTrail({ report: (line) => lines.push(line) }, timers);
+    const watch = trail.watchFor("jam1");
+    const inSync = FOLLOWER_TUNABLES.inSyncMs;
+    const seek = PlayerCommand.Seek({ positionMs: 0 });
+
+    /** Runs one window of drift samples every second, with `extra` told at its middle. */
+    const window = (driftMs: number, extra: () => void = () => undefined): void => {
+      for (let second = 0; second < JAM_CORRECTIONS_WINDOW_MS / 1_000; second += 1) {
+        if (second === 15) extra();
+        advance(1_000);
+        watch.corrected(driftMs, [], 1, inSync);
+      }
+    };
+
+    trail.joined("jam1");
+    window(inSync - 20);
+    window(-inSync);
+    expect(summariesOf(lines)).toStrictEqual([]);
+
+    window(inSync - 20, () => {
+      watch.corrected(inSync + 1, [], 1, inSync);
+    });
+    window(0, () => {
+      watch.corrected(400, [seek], 1, inSync);
+    });
+    window(0, () => {
+      watch.ignored();
+    });
+    window(0, () => {
+      trail.droppedClockSamples(2);
+    });
+    window(0, () => {
+      trail.refusedMove();
+    });
+    window(0);
+
+    expect(
+      summariesOf(lines).map((summary) => [
+        summary.worstDriftMs,
+        summary.seeks,
+        summary.ignoredEvents,
+        summary.droppedClockSamples,
+        summary.refusedMoves,
+      ]),
+    ).toStrictEqual([
+      [inSync + 1, 0, 0, 0, 0],
+      [400, 1, 0, 0, 0],
+      [0, 0, 1, 0, 0],
+      [0, 0, 0, 2, 0],
+      [0, 0, 0, 0, 1],
+    ]);
+
+    advance(5_000);
+    watch.corrected(10, [], 1, inSync);
+    trail.left("jam1");
+    trail.joined("jam1");
+    advance(5_000);
+    watch.corrected(10, [seek], 1, inSync);
+    trail.left("jam1");
+
+    expect(summariesOf(lines)).toHaveLength(6);
+    expect(summariesOf(lines).at(-1)).toMatchObject({ seeks: 1, windowMs: 5_000 });
+    expect(statesOf(lines)).toStrictEqual(["left", "left"]);
+  });
+
+  it("counts a drift a fixed-rate follower tolerates as in step", () => {
+    const lines: Array<DeviceObservation> = [];
+    const { timers, advance } = steppedTimers();
+    const trail = new JamTrail({ report: (line) => lines.push(line) }, timers);
+    const watch = trail.watchFor("jam1");
+
+    trail.joined("jam1");
+    advance(JAM_CORRECTIONS_WINDOW_MS);
+    watch.corrected(FOLLOWER_TUNABLES.inSyncMs * 2, [], 1, FOLLOWER_TUNABLES.fixedRateSeekMs);
+    trail.left("jam1");
+
+    expect(summariesOf(lines)).toStrictEqual([]);
   });
 
   it("tells a song this person may not play once, and how they follow once it changes", () => {

@@ -15,6 +15,7 @@
     "./jam-trail": "./src/jam-trail.ts",
     "./listen-store": "./src/listen-store.ts",
     "./lyrics": "./src/lyrics.ts",
+    "./move-wait": "./src/move-wait.ts",
     "./playback-controller": "./src/playback-controller.ts",
     "./playback-reports": "./src/playback-reports.ts",
     "./queue-listing": "./src/queue-listing.ts",
@@ -42,8 +43,10 @@
   "devDependencies": {
     "@lar-media/config": "workspace:*",
     "@types/react": "catalog:",
+    "@types/react-test-renderer": "19.3.0",
     "fast-check": "4.10.2",
     "react": "catalog:",
+    "react-test-renderer": "19.3.0",
     "typescript": "catalog:",
     "vitest": "5.0.3"
   },

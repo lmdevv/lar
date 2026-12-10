@@ -677,10 +677,12 @@ sign-in yet.
 A member's music player, web or iOS, sends how it follows a Jam to the media service's retained
 log (`docs/operations.md`): each change of the follower's state (following, buffering that lasts
 250 ms, blocked by autoplay, detached, held for a stall, unavailable for a song this person may not
-play, left), and at most once every 30 s while it corrects anything, a summary of its seeks, rate
-nudges, measured drift (median and worst), player events it ignored as stale, clock samples
-presence threw away, and moves the Jam refused as the host's. The follower calls its watch after deciding, and a watch
-that throws is lost, so the report never changes what the follower does.
+play, left), and at most once every 30 s, a summary of its seeks, rate nudges, measured drift
+(median and worst), player events it ignored as stale, clock samples presence threw away, and
+moves the Jam refused as the host's. It sends a summary only for a 30 s that held one of those or
+a drift past the follower's own in-step distance, and on leaving for the rest of a window under
+the same rule, so a Jam followed in step writes nothing. The follower calls its watch after
+deciding, and a watch that throws is lost, so the report never changes what the follower does.
 
 ### Measured
 

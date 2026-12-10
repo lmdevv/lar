@@ -2,12 +2,13 @@ import { localOnly } from "@lar-media/contracts/cast";
 import { DeviceObservation } from "@lar-media/contracts/diagnostics";
 import { deviceKind, outputLabel } from "@lar-media/player/connect-devices";
 import { tellDevice } from "@lar-media/player/device-reports";
+import { useMoveWait } from "@lar-media/player/move-wait";
 import type { Device } from "@lar-media/player/react";
 import { useDeviceReports, usePlayer, usePlayerPosition } from "@lar-media/player/react";
 import { useHotkey } from "@tanstack/react-hotkeys";
 import { AirplayIcon, CastIcon } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { useCast } from "@/casting/cast-provider";
@@ -59,22 +60,16 @@ const useDevices = (): DevicesState => {
   const answerer =
     waiting === null ? null : waiting.target === "here" ? player.deviceId : waiting.target.device;
 
-  useEffect(() => {
-    if (waitingFor === null) return undefined;
+  useMoveWait(waitingFor, TRANSFER_TIMEOUT_MS, (move) => {
+    setPending((current) => (current?.id === move ? null : current));
+    toast.error("That device didn't respond. Check that it's online and try again.");
 
-    const timer = window.setTimeout(() => {
-      setPending((current) => (current?.id === waitingFor ? null : current));
-      toast.error("That device didn't respond. Check that it's online and try again.");
-
-      if (answerer !== null) {
-        tellDevice(reports, () =>
-          DeviceObservation.cases.MoveUnanswered.make({ targetDeviceId: answerer }),
-        );
-      }
-    }, TRANSFER_TIMEOUT_MS);
-
-    return () => window.clearTimeout(timer);
-  }, [waitingFor, answerer, reports]);
+    if (answerer !== null) {
+      tellDevice(reports, () =>
+        DeviceObservation.cases.MoveUnanswered.make({ targetDeviceId: answerer }),
+      );
+    }
+  });
 
   const transfer = (target: MoveTarget) => {
     if (target === "here" && player.here) return;

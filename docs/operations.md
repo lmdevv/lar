@@ -599,24 +599,31 @@ during a stream, first on the GPU without it and then in software.
   `400`. Each line names the playback the device had loaded then (`playbackId`, and `startId`
   when that differs), as the device claims it. The lines: `Connect.request` with each request's
   `revision`, `ask` (`transport`, `load`, `stop`), `outcome` (`applied`; `stale` for an older
-  revision; `not-leading` for a tab another tab of the browser speaks for; `following-jam`;
+  revision; `not-leading` for a request a tab saw while another tab of the browser spoke for the
+  device, told for the first such request each time the tab stops speaking, since the tab that
+  speaks tells what it did with every one; `following-jam`;
   `other-song`, `nothing-playing`, `steer-refused`, `load-gone`, `load-replaced`, or
   `core-settled` for one settled without applying; `queue-write-failed`, `album-fetch-failed`, or
   `unknown-item` for a load dropped), `lagMs` (the server's time when decided minus the
   request's, null until the device has measured the server's clock), and `heldMs` (how long the
   device held it); `Connect.superseded` when a tap on the device made `requests` pending requests
-  moot; `Connect.lead` when a tab gains or loses its device's requests; `Connect.local_queue` when
+  moot; `Connect.lead` when a browser tab gains or loses its device's requests, so each page load
+  that takes them writes one (the iOS app always speaks for its device and writes none);
+  `Connect.local_queue` when
   the iOS app moves onto its own queue of downloads or back (a line made while the server is out
   of reach is lost with its batch); `Connect.move_unanswered` with the `targetDeviceId` of a move
   of playback that got no answer in the app's 10 s; `Jam.follow` with the Jam and the follower's
   state (`following`, `buffering` once it lasts 250 ms, `blocked` by autoplay, `detached`, `held`, `unavailable` for a
-  song this person may not play, `left`); `Jam.corrections`, at most one per 30 s while the
-  follower corrects anything, counting seeks, rate nudges, drift samples with their median and
-  worst, player events ignored as stale, clock samples thrown away, and moves the Jam refused as
-  the host's; `LockScreen.press_ignored` on iOS for a press older than the person's newest
+  song this person may not play, `left`); `Jam.corrections`, at most one per 30 s, counting seeks,
+  rate nudges, drift samples with their median and worst, player events ignored as stale, clock
+  samples thrown away, and moves the Jam refused as the host's, sent only for a 30 s that held a
+  correction, an ignored event, a thrown-away sample, a refused move, or a drift past the
+  follower's own in-step distance (wider for a player that cannot change its rate), and on leaving
+  for the rest of a window under the same rule, so a Jam followed in step writes none; `LockScreen.press_ignored` on iOS for a press older than the person's newest
   choice; and `Device.events_dropped` with the count a device left out. A device sends a batch
   every 10 s while it has lines, and at once as the page is hidden or the app leaves the
-  foreground, in a request that outlives the page. It sends at most 30 lines in any 60 s, its count of what it left out among them, in
+  foreground, in a request that outlives the page. Each page, every tab of a browser as the iOS
+  app, has its own reports and sends at most 30 lines in any 60 s, its count of what it left out among them, in
   any order of reports and flushes, keeps the minute's last line for that count while it has one,
   folds lines older than the service's 10 minutes into it, and loses a count still waiting when
   the page or app goes away, and a batch the service refuses. The service takes 120 requests at
@@ -627,7 +634,10 @@ during a stream, first on the GPU without it and then in software.
   diagnostics device [--device-id <id>] [--since 2h] [--until <time>]` reads the caller's own
   devices' lines by when each decision happened, the last day by default; everyone, an admin too,
   reads only their own. A song's timeline (`lar diagnostics playback`) shows the lines that name
-  one of its start's playbacks as `device` entries, from the start's own account only. Share-link guests send nothing: the music
+  one of its start's playbacks as `device` entries, from the start's own account only. A load's or
+  a move's `applied` line is made before the device starts the song it asks for, so it names the
+  playback loaded before, none on a device that had nothing loaded: find it with `lar diagnostics
+  device`. Share-link guests send nothing: the music
   web app sends a platform guest to the guest page, which runs no Connect or Jam follower, and the
   guest address does not route this path. Connect commands sent to the controlling device
   (`targets control`) have no wait to time out, so only moves report going unanswered.
