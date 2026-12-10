@@ -1,0 +1,376 @@
+/**
+ * Follows the core's Convex function log and writes the calls worth keeping (`core-calls.ts`) to
+ * the retained log: `Core.call_failed` at `ERROR`, `Core.call_refused` at `INFO`, and
+ * `Core.call_slow` at `WARN`. Each names the function, its kind, what called it, its time, and
+ * the refusal's code or the failure's message, never an argument or a result.
+ *
+ * The backend keeps its latest 1,000 calls in memory and answers `GET /api/stream_function_logs`
+ * with the entries logged after a cursor, the time it logged the last one, waiting up to 60 s for
+ * a first one. The follower asks with the core's admin key, at most once a second, starting the
+ * first time after the newest call the backend holds. Before it writes a page's lines it saves the
+ * page's cursor in `DATA_DIR/core-calls.cursor`, so a service that restarts resumes after the last
+ * call it wrote and never writes one twice; a crash between the two loses that page's lines
+ * instead. Each line carries `endedAt`, when the backend logged the call, since calls made while
+ * the service was down are written when it reads them. A page that holds the whole buffer may have lost calls
+ * the follower never read: `Core.calls_missed` names the span they fell in, since the log does not
+ * number its entries. A backend that restarted forgets every call, so calls it made after the
+ * last read and before it stopped are lost without a line.
+ *
+ * Budgets hold back repeats (`makeCallBudget`); every minute `Core.calls_suppressed` counts what
+ * they held back, at the level of the lines it stands for. A log the follower cannot read, because
+ * the backend is down, refuses the key, or has no such route, logs `Core.log_unreadable` once and
+ * is asked again with backoff, and `Core.log_resumed` once it answers.
+ */
+import {
+  Clock,
+  Duration,
+  Effect,
+  FileSystem,
+  Layer,
+  type LogLevel,
+  Option,
+  Path,
+  Redacted,
+  Ref,
+  Schedule,
+  Schema,
+} from "effect";
+import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
+
+import { SLOW_MS } from "../diagnostics/log-events.ts";
+import * as MediaConfig from "../media-config.ts";
+import { isNotFound } from "../platform/file-info.ts";
+import {
+  type CallLine,
+  classify,
+  Completion,
+  makeCallBudget,
+  type Outcome,
+  type Suppressed,
+} from "./core-calls.ts";
+
+/** The follower's log messages. */
+const CoreCallEvent = {
+  failed: "Core.call_failed",
+  refused: "Core.call_refused",
+  slow: "Core.call_slow",
+  suppressed: "Core.calls_suppressed",
+  missed: "Core.calls_missed",
+  unreadable: "Core.log_unreadable",
+  resumed: "Core.log_resumed",
+  off: "Core.log_off",
+  cursorUnsaved: "Core.cursor_unsaved",
+} as const;
+
+const LEVELS: Readonly<Record<Outcome, LogLevel.Severity>> = {
+  failed: "Error",
+  refused: "Info",
+  slow: "Warn",
+};
+
+const LOG_ROUTE = "/api/stream_function_logs";
+
+/** The calls the backend keeps (its `MAX_UDF_EXECUTION`); a page this full may have lost some. */
+const BUFFER_CALLS = 1000;
+
+/** The backend answers an idle request after 60 s. */
+const REQUEST_TIMEOUT = Duration.seconds(75);
+
+const POLL_GAP = Duration.seconds(1);
+
+/** A cursor no page moved past since this long is saved anyway, for `Core.calls_missed`. */
+const CURSOR_SAVE_EVERY = Duration.minutes(1);
+
+const SUPPRESSED_REPORT_INTERVAL = Duration.minutes(1);
+
+const CURSOR_FILE = "core-calls.cursor";
+
+const backoff = Schedule.min([
+  Schedule.exponential("1 second"),
+  Schedule.spaced("60 seconds"),
+]).pipe(Schedule.jittered);
+
+const Page = Schema.Struct({ newCursor: Schema.Finite, entries: Schema.Array(Schema.Unknown) });
+
+const decodeCompletion = Schema.decodeUnknownOption(Completion);
+
+const isCompletion = Schema.is(Schema.Struct({ kind: Schema.Literal("Completion") }));
+
+const SavedCursor = Schema.fromJsonString(Schema.Struct({ cursor: Schema.Finite }));
+
+const decodeSaved = Schema.decodeUnknownOption(SavedCursor);
+
+const encodeSaved = Schema.encodeSync(SavedCursor);
+
+class FunctionLogUnreadable extends Schema.TaggedError<
+  FunctionLogUnreadable,
+  { readonly brand: unique symbol }
+>()("FunctionLogUnreadable", {
+  reason: Schema.Literals(["refused", "missing", "status", "unreachable", "timeout", "malformed"]),
+  status: Schema.NullOr(Schema.Int),
+}) {
+  override get message(): string {
+    return `Core function log unreadable: ${this.reason}${this.status === null ? "" : ` (HTTP ${String(this.status)})`}`;
+  }
+}
+
+const statusReason = (status: number): FunctionLogUnreadable["reason"] =>
+  status === 401 || status === 403 ? "refused" : status === 404 ? "missing" : "status";
+
+/** Where the core's backend is, its admin key, where the cursor lives, and the slow threshold. */
+export interface Options {
+  readonly convexUrl: string;
+  readonly adminKey: Redacted.Redacted;
+  readonly cursorFile: string;
+  readonly slowMs: number;
+}
+
+const iso = (millis: number): string => new Date(millis).toISOString();
+
+const lineAnnotations = (line: CallLine) => ({
+  function: line.function,
+  kind: line.kind,
+  caller: line.caller,
+  identity: line.identity,
+  elapsedMs: line.elapsedMs,
+  endedAt: iso(line.endedAt),
+  requestId: line.requestId,
+  code: line.code,
+  error: line.error,
+  at: line.at,
+  retrying: line.retrying,
+});
+
+const writeLine = (line: CallLine) =>
+  Effect.logWithLevel(LEVELS[line.outcome])(CoreCallEvent[line.outcome]).pipe(
+    Effect.annotateLogs(lineAnnotations(line)),
+  );
+
+const writeSuppressed = ({ outcome, function: fn, code, calls }: Suppressed) =>
+  Effect.logWithLevel(LEVELS[outcome])(CoreCallEvent.suppressed).pipe(
+    Effect.annotateLogs({ outcome, function: fn, code, calls }),
+  );
+
+/** Follows the log for as long as the scope lasts; never fails. */
+export const make = Effect.fn("CoreCallLog.make")(function* (options: Options) {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+
+  const client = (yield* HttpClient.HttpClient).pipe(
+    // An idle install asks every few seconds; a span per ask would bury every other trace.
+    HttpClient.transform((effect) =>
+      Effect.provideService(effect, HttpClient.TracerDisabledWhen, () => true),
+    ),
+  );
+
+  const budget = makeCallBudget();
+  const unreadableSince = yield* Ref.make(Option.none<number>());
+  const unsaved = yield* Ref.make(false);
+
+  const loadCursor = fs.readFileString(options.cursorFile).pipe(
+    Effect.map(decodeSaved),
+    Effect.map(Option.map(({ cursor }) => cursor)),
+    Effect.catchIf(isNotFound, () => Effect.succeed(Option.none<number>())),
+    Effect.catch((error) =>
+      Effect.logWarning(CoreCallEvent.cursorUnsaved, error).pipe(Effect.as(Option.none<number>())),
+    ),
+  );
+
+  const position = yield* Ref.make({ cursor: yield* loadCursor, savedAt: 0 });
+
+  yield* fs
+    .makeDirectory(path.dirname(options.cursorFile), { recursive: true })
+    .pipe(Effect.ignore);
+
+  const saveCursor = Effect.fnUntraced(function* (cursor: number, now: number) {
+    const part = `${options.cursorFile}.part`;
+
+    yield* fs.writeFileString(part, encodeSaved({ cursor })).pipe(
+      Effect.andThen(fs.rename(part, options.cursorFile)),
+      Effect.matchEffect({
+        onFailure: (error) =>
+          Effect.flatMap(Ref.getAndSet(unsaved, true), (already) =>
+            already ? Effect.void : Effect.logWarning(CoreCallEvent.cursorUnsaved, error),
+          ),
+        onSuccess: () => Ref.set(unsaved, false),
+      }),
+    );
+    yield* Ref.set(position, { cursor: Option.some(cursor), savedAt: now });
+  });
+
+  const read = (cursor: number) =>
+    client
+      .execute(
+        HttpClientRequest.get(`${options.convexUrl}${LOG_ROUTE}`).pipe(
+          HttpClientRequest.setUrlParam("cursor", String(cursor)),
+          HttpClientRequest.setHeader(
+            "authorization",
+            `Convex ${Redacted.value(options.adminKey)}`,
+          ),
+        ),
+      )
+      .pipe(
+        Effect.mapError(() => new FunctionLogUnreadable({ reason: "unreachable", status: null })),
+        Effect.flatMap((response) =>
+          response.status === 200
+            ? HttpClientResponse.schemaBodyJson(Page)(response).pipe(
+                Effect.mapError(
+                  () => new FunctionLogUnreadable({ reason: "malformed", status: 200 }),
+                ),
+              )
+            : Effect.fail(
+                new FunctionLogUnreadable({
+                  reason: statusReason(response.status),
+                  status: response.status,
+                }),
+              ),
+        ),
+        Effect.timeoutOrElse({
+          duration: REQUEST_TIMEOUT,
+          orElse: () => Effect.fail(new FunctionLogUnreadable({ reason: "timeout", status: null })),
+        }),
+      );
+
+  const step = Effect.gen(function* () {
+    const from = (yield* Ref.get(position)).cursor;
+    const page = yield* read(Option.getOrElse(from, () => 0));
+    const now = yield* Clock.currentTimeMillis;
+    const since = yield* Ref.getAndSet(unreadableSince, Option.none());
+
+    if (Option.isSome(since)) {
+      yield* Effect.logInfo(CoreCallEvent.resumed).pipe(
+        Effect.annotateLogs({ unreadableMs: now - since.value }),
+      );
+    }
+
+    // A first start begins after the newest call the backend holds, so no line carries the time
+    // it was read instead of the time of a call that may be hours old.
+    if (Option.isNone(from)) {
+      yield* saveCursor(page.newCursor, now);
+
+      return;
+    }
+
+    const completions = page.entries.flatMap((entry) => Option.toArray(decodeCompletion(entry)));
+    const lines = completions.flatMap((entry) => Option.toArray(classify(entry, options.slowMs)));
+    const first = completions.at(0);
+
+    const missed =
+      first !== undefined && page.entries.filter(isCompletion).length >= BUFFER_CALLS
+        ? Option.some({ since: from.value, until: first.timestamp * 1000 })
+        : Option.none();
+
+    const { savedAt } = yield* Ref.get(position);
+
+    // The cursor is saved before the lines are written, and the two are not interrupted apart.
+    yield* Effect.uninterruptible(
+      Effect.gen(function* () {
+        if (
+          lines.length > 0 ||
+          Option.isSome(missed) ||
+          now - savedAt >= Duration.toMillis(CURSOR_SAVE_EVERY)
+        ) {
+          yield* saveCursor(page.newCursor, now);
+        } else {
+          yield* Ref.update(position, (held) => ({ ...held, cursor: Option.some(page.newCursor) }));
+        }
+
+        if (Option.isSome(missed)) {
+          yield* Effect.logWarning(CoreCallEvent.missed).pipe(
+            Effect.annotateLogs({
+              since: iso(missed.value.since),
+              until: iso(missed.value.until),
+              gapMs: Math.round(missed.value.until - missed.value.since),
+            }),
+          );
+        }
+
+        yield* Effect.forEach(
+          lines.filter((line) => budget.allow(line, now)),
+          writeLine,
+          { discard: true },
+        );
+      }),
+    );
+  });
+
+  const unreadable = (error: FunctionLogUnreadable) =>
+    Effect.gen(function* () {
+      const now = yield* Clock.currentTimeMillis;
+
+      const held = yield* Ref.getAndUpdate(unreadableSince, (since) =>
+        Option.orElse(since, () => Option.some(now)),
+      );
+
+      if (Option.isNone(held)) {
+        yield* Effect.logWarning(CoreCallEvent.unreadable).pipe(
+          Effect.annotateLogs({ reason: error.reason, status: error.status }),
+        );
+      }
+    });
+
+  const reportSuppressed = Effect.suspend(() => {
+    const { keys, rest } = budget.drain();
+
+    return Effect.forEach(keys, writeSuppressed, { discard: true }).pipe(
+      Effect.andThen(
+        rest.calls === 0
+          ? Effect.void
+          : Effect.logWarning(CoreCallEvent.suppressed).pipe(Effect.annotateLogs(rest)),
+      ),
+    );
+  });
+
+  // Runs after the fibers below stop: the last page's cursor and counts are kept.
+  yield* Effect.addFinalizer(() =>
+    Effect.gen(function* () {
+      const { cursor } = yield* Ref.get(position);
+
+      if (Option.isSome(cursor)) yield* saveCursor(cursor.value, yield* Clock.currentTimeMillis);
+      yield* reportSuppressed;
+    }),
+  );
+
+  yield* Effect.forkScoped(
+    Effect.repeat(Effect.delay(reportSuppressed, SUPPRESSED_REPORT_INTERVAL), Schedule.forever),
+  );
+
+  yield* step.pipe(
+    Effect.tapError(unreadable),
+    Effect.retry(backoff),
+    Effect.repeat(Schedule.spaced(POLL_GAP)),
+    Effect.forkScoped,
+  );
+});
+
+/**
+ * Follows the core's log at `CONVEX_URL` with `CONVEX_SELF_HOSTED_ADMIN_KEY`, the key backups use;
+ * without either it logs `Core.log_off` once, naming the missing setting, and follows nothing.
+ */
+export const layer: Layer.Layer<
+  never,
+  never,
+  MediaConfig.Service | HttpClient.HttpClient | FileSystem.FileSystem | Path.Path
+> = Layer.effectDiscard(
+  Effect.gen(function* () {
+    const config = yield* MediaConfig.Service;
+    const path = yield* Path.Path;
+
+    if (Option.isNone(config.convexUrl) || Option.isNone(config.convexAdminKey)) {
+      yield* Effect.logInfo(CoreCallEvent.off).pipe(
+        Effect.annotateLogs({
+          missing: Option.isNone(config.convexUrl) ? "CONVEX_URL" : "CONVEX_SELF_HOSTED_ADMIN_KEY",
+        }),
+      );
+
+      return;
+    }
+
+    yield* make({
+      convexUrl: config.convexUrl.value,
+      adminKey: config.convexAdminKey.value,
+      cursorFile: path.join(config.dataDir, CURSOR_FILE),
+      slowMs: SLOW_MS,
+    });
+  }),
+);

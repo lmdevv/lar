@@ -122,7 +122,9 @@ printf '%s' "$NEW" | lar admin reset-password ana
   one object, `{records, truncated, unavailableSince}`; `--follow` keeps printing new records,
   one JSON object per line. These are shortcuts for `media.diagnostics.sessions`,
   `media.diagnostics.playback`, and `media.diagnostics.logs`. A failed answer from the media
-  server carries `requestId`: `lar logs --grep <request-id>` finds its records.
+  server carries `requestId`: `lar logs --grep <request-id>` finds its records. When the CLI says
+  the server failed while running a function, `lar logs --grep Core.call_failed` names the function,
+  its message, and the core's source line that threw; `--grep Core.` adds refused and slow calls.
 
 ## Output and exit codes
 

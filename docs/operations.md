@@ -584,6 +584,45 @@ during a stream, first on the GPU without it and then in software.
   `lar logs --grep Client.error --json | node .agents/skills/verify-media/scripts/symbolicate.mjs <dir>/main.jsbundle.map`.
   The bytecode keeps hermesc's line table, so a `bundle` frame's line and column are a position in
   that JavaScript; the same commit and lockfile give the same bundle in any folder.
+- The media service follows the core's Convex function log (`GET /api/stream_function_logs` with
+  the core's admin key, at most one request a second, each waiting up to 60 s for a call) and
+  keeps three kinds of call in the retained log: an unexpected failure as `Core.call_failed` at
+  `ERROR`, a refusal (a `ConvexError` with one of the core's codes, such as `forbidden`) as
+  `Core.call_refused` at `INFO`, and a call that took 1 s or more as `Core.call_slow` at `WARN`.
+  Other calls write nothing. Each line names the `function`, its `kind` (`query`, `mutation`,
+  `action`, `httpAction`), what ran it as `caller` (`client` for a WebSocket, such as an app or
+  the media service; `httpApi`, `http`, `scheduler`, `cron`, `action` for a call an action made,
+  `dashboard`), `identity` (`user`, `instance_admin` for the media service and `convex run`,
+  `unknown` when signed out), `elapsedMs`, so `lar logs --slow 1s` lists slow calls, `endedAt`,
+  and the backend's `requestId`, the id a client sees in `[Request ID: …] Server Error`. A
+  refusal adds its `code`; a failure adds its message as `error`, cut before its stack or a
+  value it quotes from the call, redacted, then cut to 300 characters, and `at`, the core's
+  source line that threw. No argument or result is logged. A slow refusal is a slow line with
+  its code, and an attempt the backend retries after a write conflict gets only a slow line, with
+  `retrying`. `lar logs --grep Core.` lists them.
+- Budgets keep a failing function or a misbehaving client from filling the log: each function,
+  outcome, and code gets 5 lines at once, then one a minute, and all calls together 60 at once,
+  then 12 a minute. `unauthenticated` and `pending` refusals are routine, since clients meet them
+  while signing in (a session that ended refuses every subscription it held, and a device asks
+  about its unapproved code every few seconds), so they get one line, then one every 10 minutes.
+  Every minute `Core.calls_suppressed` counts what was held back, one line for each of the 10
+  most held-back functions and one for the rest, so the follower writes at most about 17,000 call
+  lines and 16,000 counts a day. A failed call the media service made itself is logged twice:
+  `Core.call_failed` is the backend's view, and the service's own line, such as
+  `CoreJobs.claim_failed`, its own.
+- The backend keeps only its latest 1,000 calls, in memory. The follower saves its place in
+  `core-calls.cursor` in the service's data folder (`/data/server/media` in the Compose volume,
+  `/var/lib/lar/server` on NixOS) before it writes a page's lines, so a media service that
+  restarts resumes after the last call it wrote and writes none twice. With no saved place it
+  starts after the newest call. A place that cannot be saved logs `Core.cursor_unsaved` at `WARN`
+  once until a save works again; a restart in between may write those lines again. A page that holds the whole buffer logs `Core.calls_missed` at
+  `WARN` with the span the lost calls fell in (`since`, `until`); the log does not number its
+  calls, so their count is unknown. A backend that restarts forgets its calls, so calls it made
+  after the follower's last read are lost without a line. A log that cannot be read (the core is
+  down, refuses the key, or has no such route) logs `Core.log_unreadable` at `WARN` once with the
+  reason, is asked again with backoff up to a minute, and logs `Core.log_resumed` when it
+  answers. Without `CONVEX_URL` or the admin key the follower does not start and says so once
+  (`Core.log_off`).
 - With `OTEL_EXPORTER_OTLP_ENDPOINT` (Compose) or `otlpEndpoint` (NixOS) set to an OTLP/HTTP
   collector, the media service exports traces and logs: library scans, playback negotiation, the
   first HLS segment, seeks, encoder failures and the stages that replaced them, backups and restores, and
