@@ -402,8 +402,9 @@ const viewing = v.object({
   episode: nullable(
     v.object({ seasonNumber: v.number(), episodeNumber: v.number(), name: v.string() }),
   ),
+  /** When the player started it, before its loading and any resume prompt. */
   startedAt: v.number(),
-  /** When it last played. */
+  /** When the player last reported on it: as it played, at a pause or a seek, or when it was left. */
   lastAt: v.number(),
   /** How long the picture played: pauses, stalls, and skipped stretches count nothing. */
   watchedMs: v.number(),
