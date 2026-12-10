@@ -99,7 +99,8 @@ const scaleCpu: OpImpl<"Scale"> = {
  * to BT.709. Dynamic HDR metadata, which it does not read, goes first all the same, as before every
  * tone map (`STRIP_DYNAMIC_HDR_METADATA`). The frames leave tagged SDR BT.709 in limited range
  * (`TAG_SDR_BT709`), without the source's HDR metadata (`STRIP_HDR_METADATA`). Needs ffmpeg's
- * `zscale` (libzimg) and `tonemap`.
+ * `zscale` (libzimg) and `tonemap`. Judged against libplacebo's BT.2390 on colour patches, it lies
+ * within CIEDE2000 6.5 and oversaturates bright saturated HLG (9.5 against the kept reference).
  */
 const toneMapCpu: OpImpl<"ToneMap"> = {
   id: ImplId("tonemap.cpu"),

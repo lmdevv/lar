@@ -11,8 +11,7 @@
 
 Music has Connect-style remote state, so one user's devices can see and control each other's
 playback. Movies casts to Chromecast with Google's Default Media Receiver, plays to AirPlay from Safari,
-and has a Jellyfin and Plex importer (`docs/decisions.md`, "Casting and system controls" and
-"Migration from Jellyfin and Plex").
+and has a Jellyfin and Plex importer.
 Self-hosted media servers often add compatibility layers for other clients, such as the Subsonic
 API for music or the Jellyfin API for video.
 

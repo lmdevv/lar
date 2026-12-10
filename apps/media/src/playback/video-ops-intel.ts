@@ -128,10 +128,11 @@ const PLACEBO_FORMATS: ReadonlySet<string | undefined> = new Set(["p010le", "yuv
  * frames it is handed. A chain places it between moves from and back to `domain`'s memory, which
  * the planner inserts and counts, with its own upload and download (`transfers`). On the Arc A380 a
  * Vulkan device could not import VA-API's surfaces in place (VK_ERROR_OUT_OF_DEVICE_MEMORY with a
- * 256 MiB BAR), so the frames go through CPU memory. Intel's tone map, Quick Sync's and VA-API's
- * alike, stands in for it where it cannot run (`fallbackFor`): it maps the HDR10 patches 100 cd/m²
- * to luma 130 and 0.5 cd/m² to 3 where BT.2390 gives 174 and 16 (CIEDE2000 up to 18 in the
- * mid-tones), the near-black the GPU paths crushed.
+ * 256 MiB BAR), and on the image's ffmpeg 7.1 a mapped hand-over draws solid green, so the frames
+ * go through CPU memory. Intel's tone map, Quick Sync's and VA-API's alike, stands in for it where
+ * it cannot run (`fallbackFor`): it maps the HDR10 patches 100 cd/m² to luma 130 and 0.5 cd/m² to 3
+ * where BT.2390 gives 174 and 16 (CIEDE2000 up to 18 in the mid-tones), the near-black the GPU
+ * paths crushed.
  */
 const placeboOn = (domain: GpuDomain): OpImpl<"ToneMap"> => ({
   id: ImplId(`tonemap.${domain}.placebo`),

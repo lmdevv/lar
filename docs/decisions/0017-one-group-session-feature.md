@@ -7,7 +7,7 @@
 
 Both products let people play together, each in its own way. Movies has watch rooms. A room holds
 a shared clock (`positionAtAnchorMs`, `anchorServerTime`), heartbeats keep members present, and the
-host alone controls playback (`docs/decisions.md`, "Watch rooms"). Music has jams. A jam is a live
+host alone controls playback. Music has jams. A jam is a live
 listening session shared from its host's playback, people who join play the host's queue, and jam
 links can make guest accounts.
 

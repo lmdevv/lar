@@ -5,9 +5,6 @@ a branded client for movies and another for music. This page describes Lar as bu
 that hold it together. The decisions behind it are in [`docs/decisions/`](decisions/), one record per
 area, each citing the decision numbers settled with the owner.
 
-`docs/decisions.md` records the concrete choices in the code as it runs now: the core's Convex
-project, the server, the SDK, and the clients.
-
 ## One product on one server
 
 The owner runs one install for the household. It holds one set of users, and each user sees movies
