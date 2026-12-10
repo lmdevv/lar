@@ -61,6 +61,13 @@ const readsEnvironment: Report = {
 
 const readsHome = `export const home = process.env["HOME"];\n`;
 
+const plainSecret: Report = {
+  rule: "media(redacted-secret-config)",
+  message: "`TMDB_API_KEY` names a secret",
+};
+
+const readsApiKey = `import { Config } from "effect";\n\nexport const apiKey = Config.String("TMDB_API_KEY");\n`;
+
 const importsEffect = `import { Effect } from "effect";\n\nexport const done = Effect.void;\n`;
 
 const importsClone = `import { Schema } from "../../../.repos/effect-smol/packages/effect/src/index.ts";\n\nexport const text = Schema.String;\n`;
@@ -180,6 +187,13 @@ const fixtures: ReadonlyArray<Fixture> = [
     "apps/cli/scripts/build-sea.ts",
     "apps/bench/src/run.ts",
   ].map((path) => ({ path, code: readsHome, reports: [], spares: [readsEnvironment] })),
+  // A setting named as a secret stays redacted.
+  ...["apps/media/src/metadata/tmdb-config.ts", "packages/sdk/src/tmdb-config.ts"].map((path) => ({
+    path,
+    code: readsApiKey,
+    reports: [plainSecret],
+    spares: [],
+  })),
 ];
 
 /**

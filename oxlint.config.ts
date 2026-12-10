@@ -318,7 +318,11 @@ export default defineConfig({
     },
     {
       files: effectCode,
-      rules: { "effecttsgo/process-env": "error", "effecttsgo/process-env-in-effect": "error" },
+      rules: {
+        "effecttsgo/process-env": "error",
+        "effecttsgo/process-env-in-effect": "error",
+        "media/redacted-secret-config": "error",
+      },
     },
     {
       // Tests and their helpers run in Node and set up the processes they start.

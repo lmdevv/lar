@@ -9,6 +9,7 @@ import { noHiddenFocusRingRule } from "./rules/no-hidden-focus-ring.ts";
 import { noPreloadCurrentSessionRule } from "./rules/no-preload-current-session.ts";
 import { noPrivilegedFsRule } from "./rules/no-privileged-fs.ts";
 import { overlayFocusReturnRule } from "./rules/overlay-focus-return.ts";
+import { redactedSecretConfigRule } from "./rules/redacted-secret-config.ts";
 
 /** This repo's own Oxlint rules. */
 const mediaPlugin = eslintCompatPlugin({
@@ -23,6 +24,7 @@ const mediaPlugin = eslintCompatPlugin({
     "no-preload-current-session": noPreloadCurrentSessionRule,
     "no-privileged-fs": noPrivilegedFsRule,
     "overlay-focus-return": overlayFocusReturnRule,
+    "redacted-secret-config": redactedSecretConfigRule,
   },
 });
 
