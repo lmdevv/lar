@@ -184,18 +184,20 @@ test("an error the account app's page threw reaches the server's log, named acco
     await expect(stranger.getByRole("button", { name: "Sign in", exact: true })).toBeVisible();
     await throwOn(stranger, `account-signed-out-${run}`);
 
-    await signInHome(page, signedIn());
-    await page.goto(`/invite#${secret}`);
-    await expect(page).toHaveURL(/\/invite$/u);
-    await throwOn(page, `account-invite-${run}`);
-    await page.goto(`/device?code=${deviceCode}`);
-    await expect(page.getByRole("heading", { name: "Approve a device" })).toBeVisible();
-    await throwOn(page, `account-device-${run}`);
-
     const mine = async () =>
       (await keptErrors(platform))
         .filter(({ errorMessage }) => errorMessage.endsWith(run))
         .map(({ app, kind, route, errorMessage }) => `${app} ${kind} ${route} ${errorMessage}`);
+
+    await signInHome(page, signedIn());
+    await page.goto(`/invite#${secret}`);
+    await expect(page).toHaveURL(/\/invite$/u);
+    await throwOn(page, `account-invite-${run}`);
+    // Loading the next page drops a report the page has not sent yet, so this one lands first.
+    await expect.poll(mine).toContain(`account uncaught /invite account-invite-${run}`);
+    await page.goto(`/device?code=${deviceCode}`);
+    await expect(page.getByRole("heading", { name: "Approve a device" })).toBeVisible();
+    await throwOn(page, `account-device-${run}`);
 
     await expect
       .poll(mine)
