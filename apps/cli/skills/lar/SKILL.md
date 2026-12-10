@@ -126,6 +126,16 @@ printf '%s' "$NEW" | lar admin reset-password ana
   one JSON object per line. These are shortcuts for `media.diagnostics.sessions`,
   `media.diagnostics.playback`, and `media.diagnostics.logs`. A failed answer from the media
   server carries `requestId`: `lar logs --grep <request-id>` finds its records.
+- **Why a remote tap did nothing, or a Jam drifted.** `lar diagnostics device [--device-id <id>]
+  [--since 2h] [--until <time>]` prints your own devices' Connect and Jam decisions, oldest first
+  (the last day by default; a shortcut for `media.diagnostics.device`): what each device did with
+  a Connect request and why (applied, already handled, another tab speaks for the device, the
+  device follows a Jam, or it settled without applying), how late the request reached it, a tap
+  there that made pending requests moot, moves that got no answer, how it followed a Jam (blocked
+  by autoplay, buffering, detached, held for a stall, left), a 30 s summary of its Jam corrections
+  with median and worst drift, and lock-screen presses it ignored. `--device-id` takes an id `lar
+  auth targets list` prints. Everyone reads only their own devices, an admin too. A song's
+  timeline shows the decisions made while one of its playbacks was loaded, as `device` entries.
 
 ## Output and exit codes
 

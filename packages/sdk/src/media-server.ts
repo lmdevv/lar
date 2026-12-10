@@ -8,6 +8,7 @@ import {
   ClientDiagnosticsRequest,
   ClientErrorReport,
   DIAGNOSTICS_ROUTES,
+  DeviceEventsRequest,
 } from "@lar-media/contracts/diagnostics";
 import { Clock, Effect, Option, Redacted, Schema } from "effect";
 
@@ -72,6 +73,13 @@ export interface MediaServer {
    * when the server refuses the batch for its budget, `TransportError`, or `ProtocolError`.
    */
   readonly reportAppEvents: (request: AppEventsRequest) => Promise<"sent" | "signed-out">;
+  /**
+   * Sends a batch of a music device's own decisions (Connect requests, Jam following) as the
+   * signed-in person, whose session names the device. Answers `signed-out`, sending nothing, while
+   * signed out. Rejects with `RateLimited` when the server refuses the batch for its budget,
+   * `TransportError`, or `ProtocolError`.
+   */
+  readonly reportDeviceEvents: (request: DeviceEventsRequest) => Promise<"sent" | "signed-out">;
 }
 
 const bearerOf = (token: string | null): Option.Option<Redacted.Redacted> =>
@@ -180,6 +188,16 @@ export const createMediaServer = (options: MediaServerOptions): MediaServer => {
           "appEvents",
           DIAGNOSTICS_ROUTES.appEvents,
           encodeJson(AppEventsRequest, request),
+        ),
+      ),
+    reportDeviceEvents: (request) =>
+      withBearer(
+        options,
+        postSignedIn(
+          options,
+          "deviceEvents",
+          DIAGNOSTICS_ROUTES.deviceEvents,
+          encodeJson(DeviceEventsRequest, request),
         ),
       ),
   };

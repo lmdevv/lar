@@ -50,6 +50,7 @@ const callerOf = (token: string): Option.Option<CoreCallers.Caller> => {
       userId: UserId.make("user_admin"),
       role: "admin",
       scopes: ["account", "admin"],
+      deviceId: null,
     });
   }
 
@@ -58,6 +59,7 @@ const callerOf = (token: string): Option.Option<CoreCallers.Caller> => {
         userId: UserId.make(`user_${token.slice(MEMBER_PREFIX.length)}`),
         role: "member",
         scopes: ["account"],
+        deviceId: null,
       })
     : Option.none();
 };

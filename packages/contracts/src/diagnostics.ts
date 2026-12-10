@@ -12,7 +12,9 @@
  * or of a song's start across its playbacks, that the service assembles from those records. Web apps report their own unexpected errors
  * (`ClientErrorReport`) through `POST /api/client-errors` with the account's Convex auth token, and
  * the iOS apps report their launches, screen opens, and errors in batches of `AppEvent` through
- * `POST /api/app-events` the same way.
+ * `POST /api/app-events` the same way. Music devices report what they decided on their own, Connect
+ * requests and Jam following, in batches of `DeviceObservation` through `POST /api/device-events`,
+ * also as the signed-in person; the session names the device.
  */
 import { Schema } from "effect";
 
@@ -29,6 +31,7 @@ export const DIAGNOSTICS_ROUTES = {
   clientEvents: "/api/playback/diagnostics",
   clientErrors: "/api/client-errors",
   appEvents: "/api/app-events",
+  deviceEvents: "/api/device-events",
 } as const;
 
 /** A log level as a record carries it. */
@@ -735,6 +738,197 @@ export const AppEventsRequest = Schema.Struct({
 /** A batch of an app's events. */
 export interface AppEventsRequest extends Schema.Schema.Type<typeof AppEventsRequest> {}
 
+/** The longest lag or hold a device event carries, in milliseconds; a client clamps to it. */
+export const MAX_DEVICE_SPAN_MS = 86_400_000;
+
+const SpanMs = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: MAX_DEVICE_SPAN_MS }));
+
+const LagMs = Schema.Int.check(
+  Schema.isBetween({ minimum: -MAX_DEVICE_SPAN_MS, maximum: MAX_DEVICE_SPAN_MS }),
+);
+
+/** A core record's id, such as a device's or a Jam's: lowercase letters and digits only. */
+export const CoreRecordId = Schema.String.check(Schema.isPattern(/^[0-9a-z]{1,64}$/u));
+
+/**
+ * What became of a Connect request that reached a playing device (ADR 0018):
+ *
+ * - `applied`: it played, paused, sought, or stopped, or the load it asked for started.
+ * - `stale`: its revision was at or below one this device had already handled.
+ * - `not-leading`: this tab does not speak for the browser's device, or the device had not started.
+ * - `following-jam`: the device follows a Jam, which controls it, so the request applied nothing.
+ * - `other-song`, `nothing-playing`: a play, pause, or seek for another song than the one loaded
+ *   here, or with none loaded, settled without applying.
+ * - `steer-refused`: the player had no song to play, pause, or seek.
+ * - `load-gone`: a load the device had replaced, failed, or moved on from.
+ * - `load-replaced`: a load still starting that a newer request replaced.
+ * - `queue-write-failed`, `album-fetch-failed`: the load's new queue, or its album's songs, failed.
+ * - `unknown-item`: a load of something that is neither a song nor an album.
+ * - `core-settled`: the core settled a load still starting, as after 30 s without a report.
+ */
+export const ConnectOutcome = Schema.Literals([
+  "applied",
+  "stale",
+  "not-leading",
+  "following-jam",
+  "other-song",
+  "nothing-playing",
+  "steer-refused",
+  "load-gone",
+  "load-replaced",
+  "queue-write-failed",
+  "album-fetch-failed",
+  "unknown-item",
+  "core-settled",
+]);
+
+/** What became of a Connect request that reached a playing device. */
+export type ConnectOutcome = typeof ConnectOutcome.Type;
+
+/** What a Connect request asked (ADR 0018). */
+export const ConnectAskKind = Schema.Literals(["transport", "load", "stop"]);
+
+/** What a Connect request asked. */
+export type ConnectAskKind = typeof ConnectAskKind.Type;
+
+/**
+ * How a player in a Jam stands (ADR 0017): `following` the clock, `buffering`, `blocked` by the
+ * browser's autoplay rule until a tap, `detached` by a listener who may not control and paused their
+ * own player, `held` (it paused the Jam for its own stall), `unavailable` (the Jam's song is one
+ * this listener may not play, so nothing follows here), or `left` (the player stopped following:
+ * the person left or was removed, or the Jam ended).
+ */
+export const JamFollowState = Schema.Literals([
+  "following",
+  "buffering",
+  "blocked",
+  "detached",
+  "held",
+  "unavailable",
+  "left",
+]);
+
+/** How a player in a Jam stands. */
+export type JamFollowState = typeof JamFollowState.Type;
+
+/**
+ * How long a `JamCorrections` summary covers at least, but for the last one before the device
+ * leaves its Jam: a device sends at most one each this long.
+ */
+export const JAM_CORRECTIONS_WINDOW_MS = 30_000;
+
+/** A lock-screen, headphone, or Control Center press, as the iOS music app hears it. */
+export const SystemPress = Schema.Literals(["play", "pause", "unplugged", "next", "previous"]);
+
+/** A lock-screen, headphone, or Control Center press. */
+export type SystemPress = typeof SystemPress.Type;
+
+/**
+ * A decision a music device made on its own, for the retained log. Every field is a number, an id,
+ * or a member of a set fixed in the code; the server refuses any other field.
+ */
+export const DeviceObservation = Schema.TaggedUnion({
+  /**
+   * A Connect request reached an outcome on this device. `lagMs` is the server's time when it was
+   * decided minus the request's own server time, null until a report has measured the server's
+   * clock; `heldMs` is how long this device held it from when the core first showed it here.
+   */
+  ConnectRequest: {
+    revision: Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)),
+    ask: ConnectAskKind,
+    outcome: ConnectOutcome,
+    lagMs: Schema.NullOr(LagMs),
+    heldMs: SpanMs,
+  },
+  /** A tap here made `requests` Connect requests moot, up to `revision`. */
+  ConnectSuperseded: {
+    requests: Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)),
+    revision: Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)),
+  },
+  /** This browser tab began or stopped speaking for its device, as another tab took over. */
+  ConnectLead: { leading: Schema.Boolean },
+  /**
+   * The phone began playing its own offline queue, and stopped speaking for itself to Connect, or
+   * handed that queue back and speaks again.
+   */
+  ConnectLocalQueue: { local: Schema.Boolean },
+  /** A move of playback to `targetDeviceId` got no answer within the app's wait for one. */
+  MoveUnanswered: { targetDeviceId: CoreRecordId },
+  /** The player's place in Jam `jamId` changed. */
+  JamFollow: { jamId: CoreRecordId, state: JamFollowState },
+  /**
+   * What the Jam follower corrected over `windowMs` (`JAM_CORRECTIONS_WINDOW_MS` or longer, but for
+   * the last before the device left): seeks, rate nudges, and the drift it measured, with the
+   * player events it ignored as stale, the clock samples it threw away, and the listener's moves
+   * the Jam refused as the host's to make. Drift is the player's position minus the shared one,
+   * positive ahead, clamped to `MAX_DRIFT_MS`.
+   */
+  JamCorrections: {
+    jamId: CoreRecordId,
+    windowMs: SpanMs,
+    seeks: Count,
+    nudges: Count,
+    samples: Count,
+    medianDriftMs: Schema.NullOr(DriftMs),
+    worstDriftMs: Schema.NullOr(DriftMs),
+    ignoredEvents: Count,
+    droppedClockSamples: Count,
+    refusedMoves: Count,
+  },
+  /** A system press came in older than the person's newest choice, so it applied to nothing. */
+  LockScreenIgnored: { press: SystemPress },
+  /** The device left out `count` of these events, past its limit. */
+  EventsDropped: { count: Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)) },
+});
+
+/** A decision a music device made on its own. */
+export type DeviceObservation = typeof DeviceObservation.Type;
+
+/**
+ * A device event as a batch carries it: how long before the batch it happened, and the playback
+ * of the song loaded on the device then, with the start it goes on with when that is another one.
+ */
+export const QueuedDeviceEvent = Schema.Struct({
+  ageMs: AgeMs,
+  playbackId: Schema.optionalKey(MusicPlaybackId),
+  startId: Schema.optionalKey(MusicPlaybackId),
+  event: DeviceObservation,
+}).check(
+  Schema.makeFilter(
+    (queued: { readonly playbackId?: string; readonly startId?: string }) =>
+      queued.startId === undefined || queued.playbackId !== undefined,
+    { title: "a start names the playback that goes on with it" },
+  ),
+);
+
+/** A device event as a batch carries it. */
+export interface QueuedDeviceEvent extends Schema.Schema.Type<typeof QueuedDeviceEvent> {}
+
+/** The most events one batch of device events may carry. */
+export const MAX_DEVICE_EVENTS = 50;
+
+/**
+ * The most bytes a batch of device events may take as JSON. The largest batch the schema accepts
+ * fits inside it; the service stops reading a body at this size.
+ */
+export const MAX_DEVICE_EVENTS_BYTES = 32 * 1024;
+
+/** The apps whose devices send device events. */
+export const DeviceApp = AppName.pick(["music"]);
+
+/**
+ * A batch of a device's events, sent as the signed-in person to `POST /api/device-events`. The
+ * person and the device come from the session that sends it, never from the batch.
+ */
+export const DeviceEventsRequest = Schema.Struct({
+  platform: ClientPlatform,
+  app: DeviceApp,
+  events: Schema.Array(QueuedDeviceEvent).check(Schema.isBetweenLength(1, MAX_DEVICE_EVENTS)),
+});
+
+/** A batch of a device's events. */
+export interface DeviceEventsRequest extends Schema.Schema.Type<typeof DeviceEventsRequest> {}
+
 /** What a timeline entry records. */
 export const TimelineKind = Schema.Literals([
   "stream-started",
@@ -755,6 +949,13 @@ export const TimelineKind = Schema.Literals([
   "ticket-renewal",
   "unplayable",
   "events-dropped",
+  "connect-request",
+  "connect-state",
+  "connect-move",
+  "jam-state",
+  "jam-corrections",
+  "lock-screen",
+  "device-dropped",
 ]);
 
 /** What a timeline entry records. */
@@ -765,7 +966,8 @@ export const TimelineEntry = Schema.Struct({
   at: EpochMillis,
   /** The playback session the record names; a song's timeline holds each playback of its start. */
   sessionId: PlaybackSessionId,
-  source: Schema.Literals(["server", "player"]),
+  /** The media service, the player of the song, or the device's own decisions (`DeviceObservation`). */
+  source: Schema.Literals(["server", "player", "device"]),
   kind: TimelineKind,
   level: LogLevel,
   streamId: Schema.NullOr(Schema.String),
@@ -777,6 +979,35 @@ export const TimelineEntry = Schema.Struct({
 
 /** One thing that happened to a playback session. */
 export interface TimelineEntry extends Schema.Schema.Type<typeof TimelineEntry> {}
+
+/** One decision a device made, as the retained log holds it. */
+export const DeviceEntry = Schema.Struct({
+  at: EpochMillis,
+  /** The device the sending session is on, or null for a session on no device. */
+  deviceId: Schema.NullOr(Schema.String),
+  platform: ClientPlatform,
+  /** The playback of the song loaded on the device then, or null with none. */
+  playbackId: Schema.NullOr(PlaybackSessionId),
+  kind: TimelineKind,
+  level: LogLevel,
+  /** One line for people. */
+  summary: Schema.String,
+  /** The record's fields, such as a Connect request's revision and lag. */
+  details: Schema.Record(Schema.String, Schema.Json),
+});
+
+/** One decision a device made. */
+export interface DeviceEntry extends Schema.Schema.Type<typeof DeviceEntry> {}
+
+/** A person's device decisions from the retained logs, oldest first. */
+export const DeviceDiagnostics = Schema.Struct({
+  entries: Schema.Array(DeviceEntry),
+  /** Older records may match too: the read's limit was reached first. */
+  truncated: Schema.Boolean,
+});
+
+/** A person's device decisions from the retained logs. */
+export interface DeviceDiagnostics extends Schema.Schema.Type<typeof DeviceDiagnostics> {}
 
 /** Totals over a session's timeline. */
 export const DiagnosticsCounts = Schema.Struct({

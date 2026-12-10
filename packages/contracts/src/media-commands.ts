@@ -8,7 +8,14 @@ import { Record, Schema } from "effect";
 
 import type { AnyCommand, Does, SecretForm } from "./command";
 import type { ToolReach } from "./command-access";
-import { DiagnosedSession, LogFilter, PlaybackDiagnostics, RetainedLog } from "./diagnostics";
+import {
+  CoreRecordId,
+  DeviceDiagnostics,
+  DiagnosedSession,
+  LogFilter,
+  PlaybackDiagnostics,
+  RetainedLog,
+} from "./diagnostics";
 import { BackupId, PlaybackSessionId, TitleId } from "./ids";
 import { LibraryRoot, MetadataCandidate, ServerFolders } from "./models/catalog";
 import { Ok } from "./models/common";
@@ -119,6 +126,23 @@ export const mediaCommands = {
     }),
     result: Schema.Array(DiagnosedSession),
     route: { method: "POST", path: "/api/diagnostics/sessions" },
+  },
+  "diagnostics.device": {
+    summary:
+      "Read your own devices' Connect and Jam decisions from the retained logs, oldest first: what a device did with each remote request and how late it was, its tab lead and offline queue, moves that got no answer, how it followed a Jam and the drift it corrected, and lock-screen presses it ignored",
+    group: "diagnostics",
+    does: "reads",
+    scope: "read",
+    args: Schema.Struct({
+      /** One device's decisions; every device of yours when omitted. */
+      deviceId: Schema.optionalKey(CoreRecordId),
+      /** Decisions at or after this instant; the last day when omitted. */
+      since: Schema.optionalKey(EpochMillis),
+      /** Decisions before this instant. */
+      until: Schema.optionalKey(EpochMillis),
+    }),
+    result: DeviceDiagnostics,
+    route: { method: "POST", path: "/api/diagnostics/device" },
   },
   /*
    * `POST /api/logs` streams the same records as NDJSON and follows the log on request, which one

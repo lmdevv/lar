@@ -32,6 +32,7 @@ const caller = (id: string, role: "admin" | "member"): CoreCallers.Caller => ({
   userId: UserId.make(id),
   role,
   scopes: role === "admin" ? ["account", "admin", ...DOMAIN_SCOPES] : ["account", ...DOMAIN_SCOPES],
+  deviceId: null,
 });
 
 const ADMIN_TOKEN = "admin-token";

@@ -1,4 +1,4 @@
-import { PlaybackDiagnostics } from "@lar-media/contracts/diagnostics";
+import { DeviceDiagnostics, PlaybackDiagnostics } from "@lar-media/contracts/diagnostics";
 import { Option, Schema } from "effect";
 import { describe, expect, it } from "vitest";
 
@@ -7,6 +7,7 @@ import {
   parseDuration,
   parseInstant,
   parseLevel,
+  renderDeviceLines,
   renderTimeline,
 } from "./diagnostics-commands";
 
@@ -198,5 +199,54 @@ describe("the playback timeline for people", () => {
     expect(printed).toContain("Playbacks:\n  #1  first-start\n  #2  renewed-start");
     expect(printed).toMatch(/#1 +player +INFO +ticket-renewal +Renewed the stream's ticket/u);
     expect(printed).toMatch(/#2 +server +INFO +stream-started +Stream requested: original/u);
+  });
+});
+
+describe("a person's device decisions for people", () => {
+  const decode = Schema.decodeSync(DeviceDiagnostics);
+
+  it("prints each decision with its device, platform, level, kind, and loaded playback", () => {
+    const printed = renderDeviceLines(
+      decode({
+        entries: [
+          {
+            at: Date.UTC(2026, 9, 21, 20, 1),
+            deviceId: "devicephone",
+            platform: "web",
+            playbackId: "first-start",
+            kind: "connect-request",
+            level: "INFO",
+            summary: "Connect request #4 (transport) applied; held 2 ms, 180 ms after it was made",
+            details: { revision: 4 },
+          },
+          {
+            at: Date.UTC(2026, 9, 21, 20, 2),
+            deviceId: null,
+            platform: "ios",
+            playbackId: null,
+            kind: "jam-state",
+            level: "WARN",
+            summary: "Following the Jam's clock",
+            details: {},
+          },
+        ],
+        truncated: false,
+      }),
+    ).split("\n");
+
+    expect(printed).toHaveLength(2);
+    expect(printed[0]).toMatch(
+      /devicephone {2}web {2}INFO {3}connect-request {2}Connect request #4 \(transport\) applied; held 2 ms, 180 ms after it was made \(playback first-start\)$/u,
+    );
+    expect(printed[1]).toMatch(/ - +ios +WARN +jam-state +Following the Jam's clock$/u);
+  });
+
+  it("says when there is nothing for the window, and when older decisions match too", () => {
+    expect(renderDeviceLines(decode({ entries: [], truncated: false }))).toBe(
+      "No Connect or Jam decisions from your devices in the retained logs for that time.",
+    );
+    expect(renderDeviceLines(decode({ entries: [], truncated: true }))).toMatch(
+      /^Older decisions match too: narrow the window/u,
+    );
   });
 });

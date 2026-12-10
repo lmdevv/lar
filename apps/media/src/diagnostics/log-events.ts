@@ -2,7 +2,7 @@ import type { PlaybackApp } from "@lar-media/contracts/diagnostics";
 
 import type { PlaybackGrant } from "../playback/playback-grants.ts";
 
-/** Log messages of playback events. */
+/** Log messages of playback events, and of the decisions music devices report. */
 export const LogEvent = {
   streamStarted: "Stream.started",
   streamMoved: "Stream.moved",
@@ -41,6 +41,15 @@ export const LogEvent = {
   musicFileUnreadable: "MusicRoutes.file_unreadable",
   musicLiveFailed: "MusicResponses.live_failed",
   musicTranscoded: "Transcoder.transcoded",
+  connectRequest: "Connect.request",
+  connectSuperseded: "Connect.superseded",
+  connectLead: "Connect.lead",
+  connectLocalQueue: "Connect.local_queue",
+  moveUnanswered: "Connect.move_unanswered",
+  jamFollow: "Jam.follow",
+  jamCorrections: "Jam.corrections",
+  lockScreenIgnored: "LockScreen.press_ignored",
+  deviceEventsDropped: "Device.events_dropped",
 } as const;
 
 /** A log message of a playback event. */
