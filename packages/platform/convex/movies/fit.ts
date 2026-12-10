@@ -40,6 +40,8 @@ export const DOCUMENT_BYTES = {
    * literals, and text its writer bounds.
    */
   small: 1024,
+  /** A viewing: a small row with a playback id and two names, each within its bound. */
+  viewings: 4 * 1024,
   /**
    * An import's plan within `IMPORT_BOUNDS`, which `movies/imports:start` checks, at up to 3 bytes
    * a character.
@@ -63,6 +65,7 @@ export const TABLE_BYTES = {
   collections: DOCUMENT_BYTES.collections,
   collectionItems: DOCUMENT_BYTES.small,
   watchProgress: DOCUMENT_BYTES.small,
+  viewings: DOCUMENT_BYTES.viewings,
   myList: DOCUMENT_BYTES.small,
   watchMarks: DOCUMENT_BYTES.small,
   importPlans: DOCUMENT_BYTES.importPlans,
@@ -665,3 +668,18 @@ export const fitProgress = <Fields extends { readonly playId?: string | undefine
   fields.playId === undefined || fields.playId.length <= BOUNDS.playbackId
     ? fields
     : { ...fields, playId: sha256Hex(fields.playId).slice(0, BOUNDS.playbackId) };
+
+type ViewingFields = WithoutSystemFields<Doc<"viewings">>;
+
+/**
+ * A viewing's fields within `DOCUMENT_BYTES.viewings`: its names cut to their bound. Its playback
+ * id is within its own, which `movies.play.report` refuses past.
+ */
+export const fitViewing = (fields: ViewingFields): ViewingFields => ({
+  ...fields,
+  name: cut(fields.name, BOUNDS.viewingName),
+  episode:
+    fields.episode === null
+      ? null
+      : { ...fields.episode, name: cut(fields.episode.name, BOUNDS.viewingName) },
+});

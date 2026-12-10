@@ -168,6 +168,48 @@ const markWatchedArgs = v.object({
 
 const markWatchedResult = v.null();
 
+const viewingsArgs = v.object({
+  paginationOpts: v.object({
+    numItems: v.number(),
+    cursor: v.union(v.string(), v.null()),
+    endCursor: v.optional(v.union(v.string(), v.null())),
+    id: v.optional(v.number()),
+    maximumRowsRead: v.optional(v.number()),
+    maximumBytesRead: v.optional(v.number()),
+  }),
+});
+
+const viewingsResult = v.object({
+  page: v.array(
+    v.object({
+      titleId: v.id("titles"),
+      episodeId: v.union(v.id("episodes"), v.null()),
+      fileId: v.id("mediaFiles"),
+      name: v.string(),
+      episode: v.union(
+        v.object({ seasonNumber: v.number(), episodeNumber: v.number(), name: v.string() }),
+        v.null(),
+      ),
+      startedAt: v.number(),
+      lastAt: v.number(),
+      watchedMs: v.number(),
+      fromPositionMs: v.number(),
+      toPositionMs: v.number(),
+      durationMs: v.number(),
+      session: v.boolean(),
+      offline: v.boolean(),
+      deviceId: v.union(v.id("devices"), v.null()),
+      utcOffsetMinutes: v.number(),
+    }),
+  ),
+  continueCursor: v.string(),
+  isDone: v.boolean(),
+  splitCursor: v.optional(v.union(v.string(), v.null())),
+  pageStatus: v.optional(
+    v.union(v.literal("SplitRecommended"), v.literal("SplitRequired"), v.null()),
+  ),
+});
+
 /** The handlers `convex/movies/history.ts` passes to `register`, one per `movies.history` command. */
 export interface Handlers {
   /** `movies.history.continueWatching` (query, movies:read): List what to resume and which episodes come next, most recent first. */
@@ -197,6 +239,13 @@ export interface Handlers {
     args: Infer<typeof markWatchedArgs>,
     caller: Caller,
   ) => Infer<typeof markWatchedResult> | Promise<Infer<typeof markWatchedResult>>;
+
+  /** `movies.history.viewings` (query, movies:read): List your viewings, newest first: each start of a movie or an episode and how long it played. */
+  readonly viewings: (
+    ctx: Omit<QueryCtx, "auth">,
+    args: Infer<typeof viewingsArgs>,
+    caller: Caller,
+  ) => Infer<typeof viewingsResult> | Promise<Infer<typeof viewingsResult>>;
 }
 
 /** The `api` reference of each `movies.history` command; `commands/refs.ts` checks them. */
@@ -225,6 +274,12 @@ export interface Refs {
     Infer<typeof markWatchedArgs>,
     Infer<typeof markWatchedResult>
   >;
+  readonly viewings: FunctionReference<
+    "query",
+    "public",
+    Infer<typeof viewingsArgs>,
+    Infer<typeof viewingsResult>
+  >;
 }
 
 /** Registers the `movies.history` commands as public Convex functions with their declared arguments and result. */
@@ -251,5 +306,11 @@ export const register = (handlers: Handlers) => ({
     returns: markWatchedResult,
     handler: async (ctx, args) =>
       handlers.markWatched(ctx, args, await requireCaller(ctx, "movies:play")),
+  }),
+  viewings: query({
+    args: viewingsArgs,
+    returns: viewingsResult,
+    handler: async (ctx, args) =>
+      handlers.viewings(ctx, args, await requireCaller(ctx, "movies:read")),
   }),
 });

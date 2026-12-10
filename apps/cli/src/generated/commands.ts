@@ -630,6 +630,11 @@ export const generatedCommands = [
     secrets: [],
     paginated: false,
   }),
+  cliCommand(coreCommands["movies.history.viewings"], {
+    path: ["movies", "history", "viewings"],
+    secrets: [],
+    paginated: true,
+  }),
   cliCommand(coreCommands["movies.imports.cancel"], {
     path: ["movies", "imports", "cancel"],
     secrets: [],

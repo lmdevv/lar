@@ -23,6 +23,9 @@ const reportArgs = v.object({
   ),
   playbackId: v.string(),
   startedAt: v.number(),
+  viewing: v.optional(
+    v.object({ watchedMs: v.number(), session: v.boolean(), utcOffsetMinutes: v.number() }),
+  ),
 });
 
 const reportResult = v.object({ applied: v.boolean(), watched: v.boolean() });
@@ -32,7 +35,16 @@ const reportOfflineArgs = v.object({
   positionMs: v.number(),
   durationMs: v.number(),
   playedAt: v.number(),
-  sentAt: v.number(),
+  clockOffsetMs: v.optional(v.number()),
+  sentAt: v.optional(v.number()),
+  viewing: v.optional(
+    v.object({
+      startedAt: v.number(),
+      fromPositionMs: v.number(),
+      watchedMs: v.number(),
+      utcOffsetMinutes: v.number(),
+    }),
+  ),
 });
 
 const reportOfflineResult = v.object({ applied: v.boolean(), watched: v.boolean() });
@@ -250,14 +262,14 @@ const startResult = v.object({
 
 /** The handlers `convex/movies/play.ts` passes to `register`, one per `movies.play` command. */
 export interface Handlers {
-  /** `movies.play.report` (mutation, movies:play): Save your position in a file you started, marking it watched at the end. */
+  /** `movies.play.report` (mutation, movies:play): Save your position in a file you started and how long it played, marking it watched at the end. */
   readonly report: (
     ctx: Omit<MutationCtx, "auth">,
     args: Infer<typeof reportArgs>,
     caller: Caller,
   ) => Infer<typeof reportResult> | Promise<Infer<typeof reportResult>>;
 
-  /** `movies.play.reportOffline` (mutation, movies:play): Save progress made while playing a download offline; newer progress elsewhere wins. */
+  /** `movies.play.reportOffline` (mutation, movies:play): Save progress made playing a download offline and how long it played; newer progress elsewhere wins. */
   readonly reportOffline: (
     ctx: Omit<MutationCtx, "auth">,
     args: Infer<typeof reportOfflineArgs>,

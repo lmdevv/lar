@@ -1,6 +1,7 @@
 import { register } from "../../commands/music/play";
 import type { Handlers } from "../../commands/music/play";
 import type { Doc, Id } from "../_generated/dataModel";
+import { clockOffset, deviceSkew, MOST_PLAYED_MS } from "../core/lib/deviceClock";
 import { fail } from "../core/lib/errors";
 import { reachOf } from "../core/permissions/grants";
 import { issuePersonalTicket } from "../core/tickets";
@@ -88,15 +89,9 @@ const clamp = (value: number, least: number, most: number): number =>
   Math.min(most, Math.max(least, value));
 
 /**
- * Song time a start heard, at most the time between its start and its end: a twentieth more for a
- * session's follower catching up, and a second for the engine's last report landing late.
- */
-const heardWithin = (heardMs: number, startedAt: number, endedAt: number): number =>
-  clamp(Math.round(heardMs), 0, Math.round((endedAt - startedAt) * 1.05) + 1000);
-
-/**
  * The listening log row of `listen`, its times moved onto the server's clock by `clockOffsetMs`,
- * and none later than `now`.
+ * and none later than `now`; its heard time as the player counted it, in whole milliseconds up to
+ * `MOST_PLAYED_MS`.
  */
 const listenRow = (
   userId: Id<"users">,
@@ -117,7 +112,7 @@ const listenRow = (
     offlineAt: listen.playbackId === null ? listen.startedAt : null,
     startedAt,
     endedAt,
-    heardMs: heardWithin(listen.heardMs, startedAt, endedAt),
+    heardMs: clamp(Math.round(listen.heardMs), 0, MOST_PLAYED_MS),
     durationMs: track.durationMs,
     end: listen.end,
     autoplay: listen.autoplay,
@@ -134,27 +129,6 @@ const milliseconds = (value: number, what: string): number =>
   Number.isSafeInteger(value) && value >= 0
     ? value
     : fail("invalid_args", `${what} are whole milliseconds, 0 or more`);
-
-const clockOffset = (value: number): number =>
-  Number.isSafeInteger(value)
-    ? value
-    : fail("invalid_args", "Clock offsets are whole milliseconds");
-
-/**
- * How far the server's clock runs ahead of a device's: the offset it measured, or for an app build
- * that sends only its clock as it sent the call, the time since then, which also counts the call's
- * wait for delivery.
- */
-const deviceSkew = (
-  { clockOffsetMs, sentAt }: { readonly clockOffsetMs?: number; readonly sentAt?: number },
-  now: number,
-): number => {
-  if (clockOffsetMs !== undefined) return clockOffset(clockOffsetMs);
-
-  if (sentAt !== undefined) return now - milliseconds(sentAt, "Send times");
-
-  return fail("invalid_args", "Send clockOffsetMs");
-};
 
 export const { start, report, reportOffline, end } = register({
   start: async (ctx, { trackId }, caller) => {

@@ -243,6 +243,7 @@ export const commandRefs = {
     .markUnwatched satisfies movies_history["markUnwatched"],
   "movies.history.markWatched": api.movies.history
     .markWatched satisfies movies_history["markWatched"],
+  "movies.history.viewings": api.movies.history.viewings satisfies movies_history["viewings"],
   "movies.imports.cancel": api.movies.imports.cancel satisfies movies_imports["cancel"],
   "movies.imports.get": api.movies.imports.get satisfies movies_imports["get"],
   "movies.imports.list": api.movies.imports.list satisfies movies_imports["list"],

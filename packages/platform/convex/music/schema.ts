@@ -361,7 +361,7 @@ export const musicTables = {
     /** When it began and ended, server time: its device's clock corrected for its skew. */
     startedAt: v.number(),
     endedAt: v.number(),
-    /** Song time heard, in milliseconds, as the player counts it toward a play. */
+    /** Song time heard, in whole milliseconds up to a day, as the player counts it toward a play. */
     heardMs: v.number(),
     /** The song's length when the start was recorded. */
     durationMs: v.number(),

@@ -1,6 +1,7 @@
 import { register } from "../../commands/movies/play";
 import type { Doc } from "../_generated/dataModel";
 import type { DatabaseReader } from "../_generated/server";
+import { deviceSkew } from "../core/lib/deviceClock";
 import { fail } from "../core/lib/errors";
 import { reachOf } from "../core/permissions/grants";
 import { playableBy } from "../core/permissions/items";
@@ -16,6 +17,7 @@ import {
   resolveEpisode,
   writeProgress,
 } from "./viewing";
+import { recordViewing } from "./viewings";
 
 const NO_TITLE = "No such title";
 
@@ -23,6 +25,14 @@ const milliseconds = (value: number, what: string): number =>
   Number.isSafeInteger(value) && value >= 0
     ? value
     : fail("invalid_args", `${what} are whole milliseconds, 0 or more`);
+
+/** The widest offset from UTC a device may report: UTC−18:00 to UTC+18:00, in minutes. */
+const MAX_UTC_OFFSET_MINUTES = 18 * 60;
+
+const utcOffset = (value: number): number =>
+  Number.isSafeInteger(value) && Math.abs(value) <= MAX_UTC_OFFSET_MINUTES
+    ? value
+    : fail("invalid_args", "UTC offsets are whole minutes within 18 hours");
 
 const liveTitle = async (db: DatabaseReader, file: Doc<"mediaFiles">) => {
   const title = await db.get(file.titleId);
@@ -83,7 +93,9 @@ export const { start, report, reportOffline } = registerWithArtworkTickets(regis
       expiresAt: ticket.expiresAt,
     };
   },
-  report: async (ctx, { fileId, positionMs, durationMs, event, playbackId, startedAt }, caller) => {
+  report: async (ctx, args, caller) => {
+    const { fileId, positionMs, durationMs, event, playbackId, startedAt, viewing } = args;
+
     milliseconds(positionMs, "Positions");
     milliseconds(startedAt, "Start times");
 
@@ -92,6 +104,11 @@ export const { start, report, reportOffline } = registerWithArtworkTickets(regis
     }
 
     if (durationMs !== undefined) milliseconds(durationMs, "Durations");
+
+    if (viewing !== undefined) {
+      milliseconds(viewing.watchedMs, "Watched times");
+      utcOffset(viewing.utcOffsetMinutes);
+    }
 
     const file = (await ctx.db.get(fileId)) ?? fail("not_found", "No such file");
     const title = await liveTitle(ctx.db, file);
@@ -120,13 +137,41 @@ export const { start, report, reportOffline } = registerWithArtworkTickets(regis
 
     if (receipt.applied) await nextWatchGeneration(ctx, caller.userId, title._id);
 
+    if (viewing !== undefined) {
+      await recordViewing(ctx, {
+        userId: caller.userId,
+        title,
+        episode,
+        file,
+        key: { kind: "streamed", playbackId },
+        deviceId: caller.deviceId,
+        startedAt: Math.min(startedAt, now),
+        at: now,
+        fromPositionMs: positionMs,
+        positionMs,
+        durationMs: duration,
+        watchedMs: viewing.watchedMs,
+        session: viewing.session,
+        utcOffsetMinutes: viewing.utcOffsetMinutes,
+      });
+    }
+
     return receipt;
   },
   reportOffline: async (ctx, args, caller) => {
     milliseconds(args.positionMs, "Positions");
     milliseconds(args.durationMs, "Durations");
     milliseconds(args.playedAt, "Play times");
-    milliseconds(args.sentAt, "Send times");
+
+    const now = Date.now();
+    const skew = deviceSkew(args, now);
+
+    if (args.viewing !== undefined) {
+      milliseconds(args.viewing.startedAt, "Start times");
+      milliseconds(args.viewing.fromPositionMs, "Positions");
+      milliseconds(args.viewing.watchedMs, "Watched times");
+      utcOffset(args.viewing.utcOffsetMinutes);
+    }
 
     const file = (await ctx.db.get(args.fileId)) ?? fail("not_found", "No such file");
     const title = await liveTitle(ctx.db, file);
@@ -138,8 +183,29 @@ export const { start, report, reportOffline } = registerWithArtworkTickets(regis
       return fail("not_found", "No such file");
     }
 
-    const now = Date.now();
-    const playedAt = Math.min(Math.max(0, args.playedAt + (now - args.sentAt)), now);
+    const onServerClock = (deviceTime: number) => Math.min(Math.max(0, deviceTime + skew), now);
+
+    const playedAt = onServerClock(args.playedAt);
+
+    if (args.viewing !== undefined) {
+      await recordViewing(ctx, {
+        userId: caller.userId,
+        title,
+        episode,
+        file,
+        key: { kind: "offline", offlineAt: args.viewing.startedAt },
+        deviceId: caller.deviceId,
+        startedAt: Math.min(onServerClock(args.viewing.startedAt), playedAt),
+        at: playedAt,
+        fromPositionMs: args.viewing.fromPositionMs,
+        positionMs: args.positionMs,
+        durationMs: args.durationMs,
+        watchedMs: args.viewing.watchedMs,
+        session: false,
+        utcOffsetMinutes: args.viewing.utcOffsetMinutes,
+      });
+    }
+
     const saved = await findProgress(ctx.db, caller.userId, title._id, file.episodeId);
 
     if (saved !== null && saved.lastPlayedAt >= playedAt) {
