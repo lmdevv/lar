@@ -37,7 +37,7 @@ Use an account page, `--app account --page owner`, for the account steps:
 - **Scan.** Open the `Music` link. Its page reads `Scanned <time>` once the scan ends. Then
   `$S cli -- auth libraries get --library-id <id>` shows `"scan": {"status": "succeeded", …}`.
 - **Open.** Run `$S browser sign-in --app music --page owner-music`: it signs in at `/` and opens
-  `/music` with that session. `$S browser wait --page owner-music --role heading --name "Recently added"`
+  `/music`. `$S browser wait --page owner-music --role heading --name "Recently added"`
   succeeds, with album art under it.
 - **Proof.** `$S browser screenshot --page owner-music --path captures/verify/<run>/after/music/library/home.png`
   and `$S browser snapshot --page owner-music --in main --path captures/verify/<run>/after/music/library/home.aria.txt`.

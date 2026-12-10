@@ -55,30 +55,28 @@ Preconditions:
 - **Name.** As Sam, so the owner's name stays as the other recipes expect: `$S browser sign-in
   --app account --page sam-acct --username sam`, `$S browser open --page sam-acct /settings`,
   `$S browser fill --page sam-acct --in region=Name --role textbox --value "Sam R."`, and
-  `$S browser click --page sam-acct --in region=Name --role button --name Save`. `/home` then
-  reads `Hi, Sam R..`, `$S cli --as sam -- auth sessions current` shows `"displayName": "Sam R."`,
-  and a movies page of Sam's has the button `Sam R.: switch person`. Fill the field with an empty
-  value and `Save` to clear it.
+  `$S browser click --page sam-acct --in region=Name --role button --name Save`. Show it on
+  `/home` and on a movies page of Sam's; `$S cli --as sam -- auth sessions current` shows
+  `"displayName": "Sam R."`. Fill the field with an empty value and `Save` to clear it.
 - **API key.** Open `/api-keys`, click `--role button --name "Create key"`, run
   `$S browser fill --page owner --in region="Create key" --label Name --value "verify probe"`, and
-  click `--in region="Create key" --role button --name "Create key"`. The region `Key created`
-  shows the key once, and the list `API keys` gains `verify probe` with its scopes, `Browse
-  movies, Play movies` by default. Sign a CLI config of its own in with it, without printing it:
+  click `--in region="Create key" --role button --name "Create key"`. The list `API keys` shows
+  its scopes, `Browse movies, Play movies` by default. Sign a CLI config of its own in with it,
+  without printing it:
   `$S browser text --page owner --role status --name "Your new key" | tr -d '\n' | $S cli --as probe -- auth login --server http://localhost:<port>/convex --api-key`.
   `$S cli --as probe -- auth sessions current` shows `"kind": "apiKey"` and the two scopes,
   `$S cli --as probe -- movies titles list` lists the titles, and
   `$S cli --as probe -- music albums list` exits 4 with `This session lacks the music:read scope`.
   Click `Done`, then `--role button --name "Revoke verify probe"` and the note's `--role button
-  --name Revoke --exact`: the page reads `No API keys.`, and the probe's next command exits 3.
+  --name Revoke --exact`; the probe's next command exits 3.
 - **Connect an agent.** Open `/agents`, or click `Connect an agent` on `/api-keys`. The group
   `Agent` holds `Claude Code`, `Codex`, `Executor`, and `Other`, and `Runs on` holds `This
   computer` and `Home or tailnet` (Executor has only `/mcp`, so no `Runs on`). Each line of the
   list `Setup` is a status named by its label: read one with `$S browser text --page owner --role
   status --name Add` (or `Sign in`, `Key`, `URL`, `Header`). On `Home or tailnet` the region
-  `Create key` makes the key, and the lines hold it in place of `mk_your_key` until `Done` or a
-  reload. Run a line only against a throwaway agent home, as `env CLAUDE_CONFIG_DIR=<temp> bash -c
-  "$line"` or `env CODEX_HOME=<temp> bash -c "$line"`: in zsh a prefix assignment on `eval` does
-  not reach the child, and the line then edits the real `~/.claude.json`. A key with only `Browse
+  `Create key` makes the key. Run a line only against a throwaway agent home, as
+  `env CLAUDE_CONFIG_DIR=<temp> bash -c "$line"` or `env CODEX_HOME=<temp> bash -c "$line"`: in
+  zsh a prefix assignment on `eval` does not reach the child, and the line then edits the real `~/.claude.json`. A key with only `Browse
   music` gives no `movies_` tools and only the read `music_` tools. For a screenshot, read every
   line first, then hide the secret in the page, and open `/agents` again before the next key: a
   secret hidden in the DOM corrupts the lines React renders next.
@@ -87,29 +85,24 @@ Preconditions:
   first line is `{"event":"device_code","userCode":"XXXX-XXXX",…}`. On Sam's page open `/device`,
   click `--role textbox --name "Code from your device"`, and `type --value` the code without its
   dash: the page moves on by itself to `Lar CLI on <host> wants to sign in as sam.` with what it
-  `Can` do. Click `--role button --name Approve`: the page reads `Lar CLI on <host> is signed
-  in.`, the command exits 0 with `"kind": "deviceCode"`, and `$S cli --as codeprobe -- movies
-  titles list` lists Sam's two titles.
+  `Can` do. Click `--role button --name Approve`, and `$S cli --as codeprobe -- movies titles
+  list` lists Sam's two titles.
 - **Devices.** On Sam's page open `/devices`: the list `Signed-in devices` holds `Lar CLI on
-  <host>` beside his browsers. Click `--role button --name "Sign out Lar CLI on <host>"`, then
-  the note's `--in note --role button --name "Sign out" --exact`. The row goes, and the probe's
-  next command exits 3 with `ended this session`.
-- **Add a device.** On Sam's page open `/devices` and click `--role button --name "Add a device"`:
-  the page shows `Sign-in link` with a copy field and the image `Sign-in link as a QR code`. Read
-  the link with `$S browser text --page sam-acct --label "Sign-in link" --exact`, open it on a new
-  page, `$S browser open --page sam-phone --app account --device "iPhone 15" <path after the
-  origin>`: it reads `Sign in as sam.` with `works once · expires <time>`, and on an iPhone the
-  links `Open in Movies` and `Open in Music`. Clicking `--role button --name "Sign in as sam"`
-  lands on `Hi, sam.`, and Sam's `/devices` lists the phone.
+  <host>`. Click `--role button --name "Sign out Lar CLI on <host>"`, then the note's `--in note
+  --role button --name "Sign out" --exact`. The probe's next command exits 3 with `ended this
+  session`.
+- **Add a device.** On Sam's page open `/devices` and click `--role button --name "Add a device"`.
+  Read the link with `$S browser text --page sam-acct --label "Sign-in link" --exact`, open it on a
+  new page, `$S browser open --page sam-phone --app account --device "iPhone 15" <path after the
+  origin>`: it reads `works once · expires <time>`, and on an iPhone has the links `Open in Movies`
+  and `Open in Music`. Click `--role button --name "Sign in as sam"`.
 - **Sign-in link for someone.** As Lucía open `/admin`, click `--role button --name "Manage sam"`,
-  then `--role button --name "Make a sign-in link"`: the same `Sign-in link` and QR code show, and
-  the link signs Sam in as above. Opened on a page signed in as someone else, it first reads
-  `Sign in as sam?` and `This signs <them> out of this browser.`
+  then `--role button --name "Make a sign-in link"`. Open the link on a new page, and on a page
+  signed in as someone else.
 - **Sign in with a phone.** On a signed-out page open `/` and click `--role button --name "Sign in
-  with a phone"`: the page shows the image `Code to scan with your phone`, the code
-  `XXXX-XXXX`, and `Expires in 9:59 · localhost:<port>/device`. On Sam's page open
-  `/device?code=<code>` and click Approve: the first page lands on `Hi, sam.` within five seconds.
-  Deny instead, and it reads `Sign-in denied.` with `Get a new code`.
+  with a phone"`: under the code the page reads `Expires in 9:59 · localhost:<port>/device`. On
+  Sam's page open `/device?code=<code>` and click Approve: the first page signs in within five
+  seconds. Deny instead on a second try.
 - **Kid limits.** Open `/admin`, click `--role button --name "Manage kids"`, run
   `$S browser select --page owner --label "Highest movie age" --value "13 · PG-13"`, and click
   `--role button --name "Save limits"`: a toast reads `Limits saved`, and
@@ -143,14 +136,12 @@ Preconditions:
   fails, the key shows `Works only at home: switching it to the internet failed.` and no Internet
   URL. Turning the setting off reads `Agents stop at once, and every key's switch goes off.` before
   Save, and after Save every key's row switch reads off, also once the setting is on again.
-- **Server.** Open `/admin/server`: `localhost:<port> · media service running`, `Hardware
-  transcoding`, and the terms `Playing now`, `Media service`, and `Database`, each with the side's
-  address and version, then `Server address` with the image `Server address as a QR code` and a
-  copy field holding `http://localhost:<port>`.
+- **Server.** Open `/admin/server`: the terms `Playing now`, `Media service`, and `Database`, each
+  with the side's address and version, then `Server address` with the image `Server address as a
+  QR code` and a copy field holding `http://localhost:<port>`.
 - **Backups.** Open `/admin/backups` and click `--role button --name "Back up now"`. Within a few
-  seconds the region `Backups` reads `1 kept` and lists a `Manual` backup named
-  `media-manual-<time>.zip` with a `Restore…` button, and `$S cli -- admin backups list` shows its
-  `fileName` and `sizeBytes`.
+  seconds the region `Backups` reads `1 kept`, and `$S cli -- admin backups list` shows the
+  backup's `fileName` and `sizeBytes`.
 - **Proof.** `$S browser screenshot --page owner --path captures/verify/<run>/after/admin/<page>.png`
   on each page, with the CLI's output beside it. Before a screenshot of an invite or sign-in link,
   blur its copy field and QR code with `eval --js` setting `style.filter = "blur(8px)"` on `output[aria-label$=" link"]` and

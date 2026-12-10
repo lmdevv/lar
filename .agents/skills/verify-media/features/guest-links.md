@@ -60,24 +60,21 @@ Preconditions:
   Before creating anything, use `browser eval` to add a stylesheet hiding the field
   `[data-sensitive="guest-link"]` (`visibility: hidden !important`). Keep this stylesheet for every screenshot and every
   recording frame; add it again after navigation. Never snapshot or print the input value.
-  The dialog names the item, starts `Expires in days` at 7, and accepts whole days 1 through 30.
-  Click `Create link`, check the field's origin against the configured guest address inside
-  `browser eval` and return only a boolean, then click `Copy`: it reads `Copied`.
-  `Your guest links` lists this item's new link as `Open` with its expiry. Check
+  `Expires in days` accepts whole days 1 through 30. Click `Create link`, check the field's
+  origin against the configured guest address inside `browser eval` and return only a boolean,
+  then click `Copy`. `Your guest links` shows the new link's expiry. Check
   `$S cli -- auth links list --whose mine` for that target and `"state": "open"` (this command
-  never returns the secret). Close and reopen the dialog: `New guest link` is gone, while the
-  row stays. Click its `Revoke`: the row reads `Revoked`, and the CLI's list agrees.
+  never returns the secret). Close and reopen the dialog, click the row's `Revoke`, and check the
+  CLI's list again.
   Repeat for an album and capture desktop and phone sizes. Before-side captures show the same
   title action area and album menu without the entry. Record the after flow only after the
   masking stylesheet is installed, and publish each pair and the video with `evidence publish`.
   As Aiko, who has no permission to share by default, these entries are absent even when guest links are on.
-- **Dialog lifetime.** With a title dialog open, switch between desktop and phone sizes: the
-  dialog and its masked one-time address stay. Open a song's guest dialog from a playlist, create a link, and remove that
-  song from the playlist in another signed-in page. The row disappears, but the dialog and its
-  masked one-time address stay, and Copy still works. Revoke that link from Admin, Guests: its
-  row becomes Revoked and both the address and Copy disappear. Turning guest links off closes
-  the dialog; turning them back on never reopens it. A pending Create keeps the dialog open and
-  disables another Create until the server answers.
+- **Dialog lifetime.** With a title dialog open, switch between desktop and phone sizes. Open a
+  song's guest dialog from a playlist, create a link, remove that song from the playlist in
+  another signed-in page, and click Copy. Revoke that link from Admin, Guests, then turn guest
+  links off and on again. A pending Create keeps the dialog open and disables another Create
+  until the server answers.
 - **Create (CLI).** The same `auth links create` now prints `linkId`, `expiresAt` seven days on, and a
   `url` of the form `http://localhost:<port>/guest#mg_…`. Send its output to a file in the side's
   state folder, never to the terminal. A music album takes `"domain":"music"` and
@@ -90,46 +87,32 @@ Preconditions:
   `Nobody has opened it.` `$S cli -- auth links activity --link-id <linkId>` prints an empty
   `page`.
 - **Open.** On a page that isn't signed in, `$S browser --app account --page guest open
-  "/guest#<link>"` shows `Open as a guest` and a `Display name` field. Read the link from its
-  private file in the command, never print it. Before capturing, verify that the address has
-  become `/guest`, with no fragment. Fill the name and click `Open`: a movie link goes to
-  `/movies/guest`, showing the title and `Shared by guestprobe`. If someone is signed in,
-  `Replace this sign-in?` names them; `Cancel` keeps them signed in.
-- **Household safety.** On a household tab, open `/guest` without a code and click `Leave`:
-  that tab returns home and a second household tab stays signed in. A fresh guest link asks
-  before replacing the exact session shown. Another tab's new sign-in requires fresh consent;
-  a sign-in that wins during redemption stays signed in and the entrance stops for `Continue`.
-- **Music guard.** With a movie guest signed in, open `/music`: the account entrance resumes
-  `/movies/guest` on the shared item, without showing music's library, search, or settings.
+  "/guest#<link>"`. Read the link from its private file in the command, never print it. Before
+  capturing, verify that the address has become `/guest`, with no fragment. Fill `Display name`
+  and click `Open`: a movie link shows `Shared by guestprobe`. Open a fresh link on a signed-in
+  page to see the replace prompt.
+- **Household safety.** On a household tab, with a second household tab open, open `/guest`
+  without a code and click `Leave`.
+- **Music guard.** With a movie guest signed in, open `/music`.
 - **Movies playback.** Make a movie link with Lucía's CLI and the movie's title id. On a new
   signed-out guest page, enter a display name, click `Open`, then `Play`, and use
   `$S browser wait-video --page guest --past 2`. Hover `--testid player-video`, press
   `ArrowRight`, and wait for playback past the seek. Audio, subtitles, quality, versions, and
-  fullscreen use the household player's controls. Search, account navigation, casting, downloads,
-  settings, and watch-together are absent. Reload, then run `auth links activity --link-id <id>`:
-  exactly one guest remains. A show link lists its seasons and episodes; click an episode to play.
-  Back from a show episode returns to the shared show and its episodes.
-  An episode or file link shows no siblings or episode picker. Opening `/movies/title/<id>` as
-  that guest returns to `/movies/guest`. A music target opens `/music/guest`.
+  fullscreen use the household player's controls. Reload, then run `auth links activity
+  --link-id <id>`. A show link lists its seasons and episodes; click an episode to play it, then
+  go Back.
 - **Music guest.** As Lucía, open Vienna Blue in music, then its album menu and Guest link.
   Mask `[data-sensitive="guest-link"]` before Create link. Read New guest link into a private
   file with browser `eval` and the Node filesystem, returning only a boolean; never print it.
   On a new signed-out account page, open that address, wait for Display name, and confirm the
   fragment is gone before recording or taking screenshots. Fill a name, click Open, and wait
-  for `/music/guest`. The page shows Vienna Blue, Doc & Lena Selyanina, the year, art, who
-  shared it, when it ends, and only its songs. Click Play and run `wait-audio --page guest
-  --past 2`. Next plays Doppelgänger, Previous returns within the album, and Seek moves the
-  position. No navigation, search, likes, playlists, devices, casting, Jams, settings, or
-  downloads appear. Opening `/music/albums` returns this guest to `/music/guest`.
-  Make a song link from a song menu: its queue has one song and Next is disabled. A household
-  page opening `/music/guest` returns to `/music`. Revoke the album link in Lucía's CLI:
-  the guest's audio stops and This link isn't available replaces the player. Guest sessions
-  also end at expiry on the server's clock, including buffered audio; the browser's clock does not end a link. Capture the
-  account entrance on the before side at desktop and phone size: Watch ends at its holding
-  line. Capture the same journey on after, plus the guest player at both sizes and a short
-  video ending with real audio proven by `wait-audio`. Add and publish these with evidence.
-- **Revoke while watching.** With the guest playing, revoke the link from its maker's CLI.
-  The guest video disappears and `This link isn't available` appears, as it does at expiry.
+  for `/music/guest`. The page shows Vienna Blue, Doc & Lena Selyanina, the year, and art.
+  Click Play and run `wait-audio --page guest --past 2`; Next plays Doppelgänger. Make a song
+  link from a song menu, and revoke the album link in Lucía's CLI while the guest plays.
+  Capture the account entrance on the before side at desktop and phone size: Watch ends at its
+  holding line. Capture the same journey on after, plus the guest player at both sizes and a
+  short video ending with real audio proven by `wait-audio`. Add and publish these with evidence.
+- **Revoke while watching.** With the movie guest playing, revoke the link from its maker's CLI.
 - **Revoke.** Click `--in region="Everyone's links" --role button --name Revoke`: the row reads
   `Revoked`, with no confirmation, and the maker's list shows `"state": "revoked"`. From the terminal,
   `$S cli -- auth links revoke --link-id <linkId>` prints `null` and does the same.

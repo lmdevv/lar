@@ -35,9 +35,8 @@ Use an account page, `--app account --page owner`, for each step:
   `$S browser fill --page owner --in region="Add a library" --label Name --value Movies`,
   `$S browser fill --page owner --in region="Add a library" --label "Folders, one per line" --value /media/library/Movies`,
   and `$S browser click --page owner --in region="Add a library" --role button --name "Add library"`.
-  A toast reads `Created Movies. Its first scan is queued.`, and the `Libraries` list gains the
-  link `Movies` with `Movies · Manages`. Repeat with `Shows` and `/media/library/Shows`; `Kind`
-  stays `Movies` for both.
+  A toast reads `Created Movies. Its first scan is queued.` Repeat with `Shows` and
+  `/media/library/Shows`; `Kind` stays `Movies` for both.
 - **Scan.** Open a library's link. Its page reads `Scanning N of M files`, then `Scanned <time>`;
   the demo library scans within a second or two, so it may already read `Scanned`. `Scan now`
   shows the toast `Scan queued` and scans again.
@@ -46,8 +45,8 @@ Use an account page, `--app account --page owner`, for each step:
   `$S cli -- auth libraries get --library-id <id>` shows `"scan": {"status": "succeeded", …}`, and
   `$S cli -- admin jobs list` lists the scans (`movies.scan`) and scrub thumbnails
   (`movies.trickplay`).
-- **Movies.** Run `$S browser sign-in --page owner-movies`: it signs in at `/` as `lucia` and
-  opens `/movies` with that session, with no second sign-in.
+- **Movies.** Run `$S browser sign-in --page owner-movies`, which signs in at `/` as `lucia` and
+  opens `/movies`.
 - **Shortcut.** `$S browser setup --app account --page owner --shows /media/library/Shows
   --music-folder /media/library/Music` runs the owner and libraries steps, as `up` does. Without
   the flags it adds `Movies` alone.

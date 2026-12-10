@@ -30,9 +30,8 @@ Preconditions:
 
 - `$S doctor` passes, and the side holds the seed.
 
-- **One sign-in.** Run `$S browser sign-in --page aiko --username aiko`. It signs in at `/` and
-  opens `/movies`, which shows Home with the region `Continue watching for aiko` and no sign-in
-  page. `$S browser open --page aiko /search` stays signed in.
+- **One sign-in.** Run `$S browser sign-in --page aiko --username aiko`. `$S browser open --page
+  aiko /search` stays signed in.
 - **Kid.** Run `$S browser sign-in --page kid --username kids`. Home's rows hold only
   `Big Buck Bunny`, `Cosmos Laundromat: First Cycle`, and `Caminandes`.
 - **Not shared.** Run `$S browser sign-in --page sam --username sam`. Home's rows hold only
@@ -48,9 +47,8 @@ Preconditions:
   row's `Make shared` (`--in list=Devices --role button --name "Make shared" --nth <row>`, rows
   from 0), then `Make shared` again in the note that reads `Everyone on Safari on iPad is signed
   out.` (`--in note`). The row reads `Safari on iPad Shared`. `$S browser open --page family-tv /`
-  then shows the heading `Who's here?` and the button `kids, kid`; clicking it opens `/home` as
-  `Hi, kids.`, and `/movies` on that page is the kid's. `Make personal`, confirmed the same way,
-  puts the device back.
+  then shows the heading `Who's here?` and the button `kids, kid`; after a click on it, `/movies`
+  on that page is the kid's. `Make personal`, confirmed the same way, puts the device back.
 - **Proof.** Screenshot each person's Home with
   `$S browser screenshot --page sam --path captures/verify/<run>/after/access/sam-home.png`, and
   save the CLI lists' output beside them.

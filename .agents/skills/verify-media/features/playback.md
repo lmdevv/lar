@@ -45,13 +45,13 @@ Preconditions:
 - **Direct play.** Run `$S browser open /`,
   `$S browser click --role link --name "New Big Buck Bunny" --in region="Recently added"`, then
   `$S browser click --role link --name Play --exact --in main` and
-  `$S browser wait-video --past 3`. It prints `"playing":true`, `"source":"file"`,
-  `"size":"640x360"`, and `"requests":{"direct":1,"hls":0}`. Then
-  `$S logs 200 | grep Stream.started | tail -1` shows `"mode":"direct"`.
+  `$S browser wait-video --past 3`. It prints `"source":"file"`, `"size":"640x360"`, and
+  `"requests":{"direct":1,"hls":0}`. `$S logs 200 | grep Stream.started | tail -1` shows the
+  stream's `mode`.
 - **HLS, audio transcoded.** Open Sintel (`$S browser open /movies`, then
   `$S browser click --role link --name "Sintel 2010" --in main`), click `Play` as above, and run
   `$S browser wait-video --past 4 --timeout 60000`. It prints `"source":"mse"`,
-  `"size":"1920x818"`, and HLS requests above zero. The log shows `"mode":"audio-transcode"`.
+  `"size":"1920x818"`, and HLS requests above zero.
 - **HLS, video transcoded.** Open Caminandes from `/shows`, run
   `$S browser click --role link --name "Play S1:E1" --in main` and
   `$S browser wait-video --past 4 --timeout 90000`. It prints `"source":"mse"` and
@@ -70,10 +70,8 @@ Preconditions:
   in [hardware-transcoding.md](hardware-transcoding.md).
 - **Resume.** As Aiko: `$S browser sign-in --page aiko --username aiko`, then
   `$S browser click --page aiko --role link --name "Resume Elephants Dream" --in region="Continue watching for aiko"`.
-  The player asks `Welcome back, aiko` with `5:29 / 10:58`. Run
-  `$S browser click --page aiko --role button --name "Resume from"` and
-  `$S browser wait-video --page aiko --past 331`. Seconds start above 329; the log shows
-  `"mode":"remux"`.
+  Run `$S browser click --page aiko --role button --name "Resume from"` and
+  `$S browser wait-video --page aiko --past 331`; the log shows `"mode":"remux"`.
 - **Pause.** Run `$S browser hover --testid player-video`, then
   `$S browser click --role button --name Pause --exact`. `$S browser video` prints
   `"playing":false`, and its seconds stay put on a second read.

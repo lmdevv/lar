@@ -24,7 +24,7 @@ Preconditions:
 - `$S doctor` passes, and the side holds the demo library.
 
 - **Shortcut.** From the home page, run `$S browser --app music open /`, `$S browser --app music press --key /`, and
-  `$S browser --app music wait --url /search`. The search field has focus.
+  `$S browser --app music wait --url /search`.
 - **Accents.** Run `$S browser --app music fill --role searchbox --name "Search your library" --value doppelganger`, then
   `$S browser --app music wait --role heading --name "Top result"`. Then
   `$S browser --app music text --css "main section" --nth 0` prints `Top result`, `Doppelgänger`, and

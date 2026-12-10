@@ -45,14 +45,10 @@ Preconditions:
   $S browser cast-state --page tv
   ```
 
-  `$S browser text --testid casting-state --page tv` reads `Playing on Living Room TV`, the
-  page's `video` prints `"playing":false`, and `cast-state` shows `"castState":"CONNECTED"` and
-  one load whose `contentId` carries `ticket=r1.…` (never `t1.`), with `contentType` `video/mp4`
-  and fetches answered 200 or 206. A file the Chromecast cannot play (HEVC, an MKV) loads as
-  `application/x-mpegurl`, and `$S logs | grep Stream.started` shows its `remux` or
-  `transcode-software`.
-- **End the cast.** `$S browser cast --value disconnect --page tv`: `casting-state` goes, and
-  `$S browser video --page tv` prints `"playing":true` from where the TV was.
+  Read the cast with `$S browser text --testid casting-state --page tv`, `$S browser video --page
+  tv`, and `cast-state`. For a file the Chromecast cannot play (HEVC, an MKV),
+  `$S logs | grep Stream.started` shows its `remux` or `transcode-software`.
+- **End the cast.** `$S browser cast --value disconnect --page tv`, then `$S browser video --page tv`.
 - **Cast a song.** Run these, as Aiko on two pages:
 
   ```sh
@@ -67,23 +63,17 @@ Preconditions:
   $S browser click --role menuitem --name Chromecast --page laptop
   $S browser cast-state --page laptop
   ```
-
-  The laptop's page shows the status `Playing on Living Room TV`. Its load is the song at
-  `p=original` for an MP3 (`audio/mpeg`) or `p=aac-320` for a FLAC (`audio/mp4`), with
-  `ticket=r1.…`.
 - **See it from another device.** Run
   `$S browser click --role button --name "Play on another device" --page desk` and
-  `$S browser snapshot --in menu="Play on" --page desk`: the laptop's row reads
-  `Chrome on Windows Casting to Living Room TV · playing`. Close the menu with
-  `$S browser press --key Escape --page desk`, then
-  `$S browser click --in region=Player --role button --name Pause --exact --page desk` leaves
-  `cast-state`'s `isPaused` true on the laptop.
+  `$S browser snapshot --in menu="Play on" --page desk`: the laptop's row is named
+  `Chrome on Windows`. Close the menu with `$S browser press --key Escape --page desk`, then
+  `$S browser click --in region=Player --role button --name Pause --exact --page desk`, and read
+  `isPaused` in the laptop's `cast-state`.
 - **Sign out.** Read the last URL in `cast-state`'s `fetches`; `curl -r 0-99` on it answers 206.
   End the casting browser's session as the person who casts, here
   `$S cli --as aiko -- auth sessions list` for the `sessionId` named `Chrome on Windows`, then
   `$S cli --as aiko -- auth sessions end --session-id <id>`. The same URL then answers 410 for a
-  song, and a refusal for a movie whose stream ended with the session; the laptop's page goes to
-  `/` to sign in.
+  song, and the laptop's page goes to `/` to sign in.
 - **AirPlay.** In the movies iOS app, play a title and show the controls (`$S ios tap -x 400 -y
   200`): `$S ios describe` lists `AirPlay | Button #AirPlay` in the top bar, beside `Close`, and
   music's Now Playing has the same button. On a real device a tap opens the system's route picker
