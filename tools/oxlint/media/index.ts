@@ -7,6 +7,7 @@ import { noFlakyTestWaitsRule } from "./rules/no-flaky-test-waits.ts";
 import { noHiddenFocusRingRule } from "./rules/no-hidden-focus-ring.ts";
 import { noPreloadCurrentSessionRule } from "./rules/no-preload-current-session.ts";
 import { noPrivilegedFsRule } from "./rules/no-privileged-fs.ts";
+import { overlayFocusReturnRule } from "./rules/overlay-focus-return.ts";
 
 /** This repo's own Oxlint rules. */
 const mediaPlugin = eslintCompatPlugin({
@@ -19,6 +20,7 @@ const mediaPlugin = eslintCompatPlugin({
     "no-hidden-focus-ring": noHiddenFocusRingRule,
     "no-preload-current-session": noPreloadCurrentSessionRule,
     "no-privileged-fs": noPrivilegedFsRule,
+    "overlay-focus-return": overlayFocusReturnRule,
   },
 });
 

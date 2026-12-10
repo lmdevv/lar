@@ -37,7 +37,12 @@ const callsOut: Report = {
   message: "Convex functions never call out",
 };
 
-const importsEffect =`import { Effect } from "effect";\n\nexport const done = Effect.void;\n`;
+const focusReturn: Report = {
+  rule: "media(overlay-focus-return)",
+  message: "opens an overlay",
+};
+
+const importsEffect = `import { Effect } from "effect";\n\nexport const done = Effect.void;\n`;
 
 const importsClone = `import { Schema } from "../../../.repos/effect-smol/packages/effect/src/index.ts";\n\nexport const text = Schema.String;\n`;
 
@@ -97,6 +102,15 @@ const fixtures: ReadonlyArray<Fixture> = [
     reports: [],
     spares: [callsOut],
   },
+  // Overlays in the DOM apps return focus to their opener only after a keyboard open.
+  ...["apps/web/music/src/components/ui/sheet.tsx", "packages/ui/src/components/sheet.tsx"].map(
+    (path) => ({
+      path,
+      code: `import { Dialog } from "@base-ui/react/dialog";\n\nexport const Sheet = Dialog.Root;\n`,
+      reports: [focusReturn],
+      spares: [],
+    }),
+  ),
 ];
 
 /**
