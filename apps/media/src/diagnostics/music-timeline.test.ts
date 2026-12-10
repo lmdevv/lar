@@ -693,6 +693,9 @@ layer(stackLayer, { timeout: 60_000, excludeTestServices: true })("a song's time
     Effect.gen(function* () {
       const since = Date.now();
 
+      // Past the oldest decision's age, so every decision below happened after `since`.
+      yield* Effect.sleep("150 millis");
+
       assert.strictEqual(
         yield* reportDevice("phone-token", {
           platform: "web",
@@ -778,6 +781,38 @@ layer(stackLayer, { timeout: 60_000, excludeTestServices: true })("a song's time
 
       const empty = yield* deviceLinesOf("listener-token", { since, until: since });
       assert.strictEqual(empty.status, 400, empty.body);
+    }),
+  );
+
+  it.effect("windows a device's decisions by when they happened, not when their batch came", () =>
+    Effect.gen(function* () {
+      const sent = Date.now();
+
+      assert.strictEqual(
+        yield* reportDevice("phone-token", {
+          platform: "web",
+          app: "music",
+          events: [
+            { ageMs: 120_000, event: { _tag: "MoveUnanswered", targetDeviceId: "windowearly" } },
+            { ageMs: 60_000, event: { _tag: "MoveUnanswered", targetDeviceId: "windowinside" } },
+          ],
+        }),
+        204,
+      );
+
+      const answer = yield* deviceLinesOf("phone-token", {
+        since: sent - 90_000,
+        until: sent - 30_000,
+      });
+
+      const targets = decodeDevice(answer.body).entries.flatMap((entry) => {
+        const target = entry.details["targetDeviceId"];
+
+        return target === "windowearly" || target === "windowinside" ? [target] : [];
+      });
+
+      // The batch came after `until`, and its first decision happened before `since`.
+      assert.deepStrictEqual(targets, ["windowinside"]);
     }),
   );
 });

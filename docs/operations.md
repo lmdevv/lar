@@ -625,9 +625,9 @@ during a stream, first on the GPU without it and then in software.
   KiB with a declared length (`411` for a chunked body, `413` for a longer one). The rest answer
   `429` with `Retry-After`, and every 30 s `DeviceEvents.suppressed` counts them by account. `lar
   diagnostics device [--device-id <id>] [--since 2h] [--until <time>]` reads the caller's own
-  devices' lines, the last day by default; everyone, an admin too, reads only their own. A song's
-  timeline (`lar diagnostics playback`) shows the lines that name one of its start's playbacks as
-  `device` entries, from the start's own account only. Share-link guests send nothing: the music
+  devices' lines by when each decision happened, the last day by default; everyone, an admin too,
+  reads only their own. A song's timeline (`lar diagnostics playback`) shows the lines that name
+  one of its start's playbacks as `device` entries, from the start's own account only. Share-link guests send nothing: the music
   web app sends a platform guest to the guest page, which runs no Connect or Jam follower, and the
   guest address does not route this path. Connect commands sent to the controlling device
   (`targets control`) have no wait to time out, so only moves report going unanswered.

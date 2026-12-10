@@ -1,4 +1,9 @@
-import { type LogQuery, type LogRecord, MAX_LOG_LIMIT } from "@lar-media/contracts/diagnostics";
+import {
+  type LogQuery,
+  type LogRecord,
+  MAX_EVENT_AGE_MS,
+  MAX_LOG_LIMIT,
+} from "@lar-media/contracts/diagnostics";
 import { InvalidArgs, NotFound, RateLimited } from "@lar-media/contracts/errors";
 import { PlaybackSessionId } from "@lar-media/contracts/ids";
 import { EpochMillis } from "@lar-media/contracts/units";
@@ -228,12 +233,21 @@ export const layer: Layer.Layer<
           return yield* new InvalidArgs({ message: "since must be before until" });
         }
 
-        const found = yield* read({ since: from, until }, reportedBy(caller.userId, deviceId), [
-          caller.userId,
-        ]);
+        // A batch comes after the decisions it carries, by up to the oldest event the route
+        // takes, so the window applies to when each decision happened, not when its batch came.
+        const found = yield* read(
+          {
+            since: from,
+            until: until === undefined ? undefined : EpochMillis.make(until + MAX_EVENT_AGE_MS),
+          },
+          reportedBy(caller.userId, deviceId),
+          [caller.userId],
+        );
 
         return {
-          entries: deviceEntriesOf(found.matches.map((match) => match.record)),
+          entries: deviceEntriesOf(found.matches.map((match) => match.record)).filter(
+            (entry) => entry.at >= from && (until === undefined || entry.at < until),
+          ),
           truncated: found.truncated,
         };
       }),

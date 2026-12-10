@@ -136,7 +136,10 @@ export const LOG_TRUNCATED_HEADER = "x-media-log-truncated";
  */
 export const LOG_UNAVAILABLE_SINCE_HEADER = "x-media-log-unavailable-since";
 
-const AgeMs = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 600_000 }));
+/** How long before its batch a player's or device's event may have happened, at most. */
+export const MAX_EVENT_AGE_MS = 600_000;
+
+const AgeMs = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: MAX_EVENT_AGE_MS }));
 
 const Seconds = Schema.Finite.check(Schema.isGreaterThanOrEqualTo(0));
 

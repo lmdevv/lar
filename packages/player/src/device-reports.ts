@@ -14,6 +14,7 @@ import {
   DeviceObservation,
   type DeviceEventsRequest,
   MAX_DEVICE_EVENTS,
+  MAX_EVENT_AGE_MS,
   MusicPlaybackId,
   type QueuedDeviceEvent,
 } from "@lar-media/contracts/diagnostics";
@@ -83,7 +84,7 @@ export const DEVICE_REPORT_LIMITS = {
   /** How long an event waits for the batch it goes out with. */
   flushMs: 10_000,
   /** The oldest event the media service takes, in milliseconds. */
-  maxAgeMs: 600_000,
+  maxAgeMs: MAX_EVENT_AGE_MS,
 } as const;
 
 const MINUTE_MS = 60_000;
