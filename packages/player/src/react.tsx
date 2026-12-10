@@ -501,7 +501,7 @@ export function PlayerProvider({
     });
   });
 
-  const [jamTrail] = useState(() => new JamTrail(deviceReports, Date.now));
+  const [jamTrail] = useState(() => new JamTrail(deviceReports, systemTimers));
   const queue = useQueue(platform);
   const local = useSyncExternalStore(controller.subscribe, controller.getSnapshot);
 

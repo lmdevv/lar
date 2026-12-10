@@ -1,6 +1,8 @@
 /**
  * How a device followed a Jam, as lines for its device reports (`device-reports.ts`): each change
  * in how it follows, and at most one summary of its corrections per `JAM_CORRECTIONS_WINDOW_MS`.
+ * Buffering counts once it lasts `JAM_BUFFERING_NOTICE_MS`, as a stall does in a playback's
+ * reports: the short wait after each of the follower's seeks says nothing.
  * `SessionPlayback`, its follower, and `SessionPresence` tell it what they decided as they decide
  * it; nothing here is read back by a decision.
  */
@@ -15,6 +17,10 @@ import {
 } from "@lar-media/contracts/diagnostics";
 
 import { type DeviceReports, tellDevice } from "./device-reports";
+import type { SessionTimers } from "./session-playback";
+
+/** How long the follower buffers before a line says so. */
+export const JAM_BUFFERING_NOTICE_MS = 250;
 
 /** What one window of corrections counted. */
 interface Window {
@@ -72,16 +78,20 @@ const followOf = (state: FollowerState): JamFollowState =>
 export class JamTrail {
   readonly #reports: DeviceReports;
   readonly #now: () => number;
+  readonly #after: SessionTimers["after"];
   /** The Jam this device follows, or null outside one. */
   #jamId: string | null = null;
   /** How it last said it follows that Jam, or null before it said. */
   #told: JamFollowState | null = null;
   #window: Window | null = null;
+  /** Cancels the buffering line waiting for its notice, or null when none waits. */
+  #buffering: (() => void) | null = null;
 
-  /** @param now - This device's clock, in milliseconds since the Unix epoch. */
-  constructor(reports: DeviceReports, now: () => number) {
+  /** @param timers - This device's wall clock, in milliseconds since the Unix epoch, and timers. */
+  constructor(reports: DeviceReports, timers: Pick<SessionTimers, "now" | "after">) {
     this.#reports = reports;
-    this.#now = now;
+    this.#now = timers.now;
+    this.#after = timers.after;
   }
 
   /** The device follows Jam `jamId` from now on. */
@@ -89,6 +99,7 @@ export class JamTrail {
     if (this.#jamId === jamId) return;
 
     if (this.#jamId !== null) this.left(this.#jamId);
+    this.#cancelBuffering();
     this.#jamId = jamId;
     this.#told = null;
     this.#window = freshWindow(this.#now());
@@ -96,7 +107,23 @@ export class JamTrail {
 
   /** The follower of Jam `jamId` stands at `state`. */
   followed(jamId: string, state: FollowerState): void {
-    this.#say(jamId, followOf(state));
+    const follows = followOf(state);
+
+    if (follows !== "buffering") {
+      this.#say(jamId, follows);
+
+      return;
+    }
+
+    this.joined(jamId);
+
+    if (this.#told === "buffering" || this.#buffering !== null) return;
+
+    this.#buffering = this.#after(JAM_BUFFERING_NOTICE_MS, () => {
+      this.#buffering = null;
+
+      if (this.#jamId === jamId) this.#say(jamId, "buffering");
+    });
   }
 
   /** Jam `jamId` plays a song this person may not play, so nothing plays here. */
@@ -108,6 +135,7 @@ export class JamTrail {
   left(jamId: string): void {
     if (this.#jamId !== jamId) return;
 
+    this.#cancelBuffering();
     this.#summarize();
     this.#report(() => DeviceObservation.cases.JamFollow.make({ jamId, state: "left" }));
     this.#jamId = null;
@@ -162,8 +190,14 @@ export class JamTrail {
     });
   }
 
+  #cancelBuffering(): void {
+    this.#buffering?.();
+    this.#buffering = null;
+  }
+
   #say(jamId: string, state: JamFollowState): void {
     this.joined(jamId);
+    this.#cancelBuffering();
 
     if (this.#told === state) return;
     this.#told = state;

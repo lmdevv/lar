@@ -422,6 +422,8 @@ export interface Member {
 /** A session's world: the core, its members, and the test clock they share. */
 export interface World {
   readonly now: () => number;
+  /** The world's clock and one-shot timers, as a device that keeps the server's time sees them. */
+  readonly timers: SessionTimers;
   /** The server's time now. */
   readonly serverNow: () => EpochMillis;
   /** The session's clock as the core keeps it. */
@@ -1077,6 +1079,7 @@ export const scenario = async (
 
   const world: World = {
     now,
+    timers,
     serverNow,
     clock: () => clock,
     playing: () => playing,

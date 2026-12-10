@@ -609,7 +609,7 @@ during a stream, first on the GPU without it and then in software.
   the iOS app moves onto its own queue of downloads or back (a line made while the server is out
   of reach is lost with its batch); `Connect.move_unanswered` with the `targetDeviceId` of a move
   of playback that got no answer in the app's 10 s; `Jam.follow` with the Jam and the follower's
-  state (`following`, `buffering`, `blocked` by autoplay, `detached`, `held`, `unavailable` for a
+  state (`following`, `buffering` once it lasts 250 ms, `blocked` by autoplay, `detached`, `held`, `unavailable` for a
   song this person may not play, `left`); `Jam.corrections`, at most one per 30 s while the
   follower corrects anything, counting seeks, rate nudges, drift samples with their median and
   worst, player events ignored as stale, clock samples thrown away, and moves the Jam refused as

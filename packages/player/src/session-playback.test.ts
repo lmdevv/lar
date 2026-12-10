@@ -1,11 +1,12 @@
 import { positionAt } from "@lar-media/contracts/clock";
 import { DeviceObservation, JAM_CORRECTIONS_WINDOW_MS } from "@lar-media/contracts/diagnostics";
 import type { SessionClock } from "@lar-media/contracts/clock";
+import type { FollowerState } from "@lar-media/contracts/follower";
 import { EpochMillis } from "@lar-media/contracts/units";
 import { Brand } from "effect";
 import { describe, expect, it } from "vitest";
 
-import { JamTrail } from "./jam-trail";
+import { JAM_BUFFERING_NOTICE_MS, JamTrail } from "./jam-trail";
 import { NO_CONTROL, SessionPresence, startSession } from "./session-playback";
 import type { SessionOp, SessionTimers, StartCommands } from "./session-playback";
 import { asEntryId, playInSession } from "./session-react";
@@ -45,7 +46,7 @@ const positionAtMove = (move: Transition | undefined): number =>
 const trailOf = (world: World) => {
   const lines: Array<DeviceObservation> = [];
 
-  return { lines, trail: new JamTrail({ report: (line) => lines.push(line) }, world.now) };
+  return { lines, trail: new JamTrail({ report: (line) => lines.push(line) }, world.timers) };
 };
 
 /** Each Jam state line's state, in order. */
@@ -133,10 +134,80 @@ describe("a Jam member's device reports", { timeout: 60_000 }, () => {
   });
 });
 
+/** Timers that run only as `advance` moves their clock. */
+const steppedTimers = () => {
+  const clock = { now: 0 };
+  const due: Array<{ readonly at: number; readonly run: () => void; live: boolean }> = [];
+
+  const timers = {
+    now: () => clock.now,
+    after: (ms: number, run: () => void) => {
+      const timer = { at: clock.now + ms, run, live: true };
+
+      due.push(timer);
+
+      return () => {
+        timer.live = false;
+      };
+    },
+  };
+
+  const advance = (ms: number): void => {
+    clock.now += ms;
+
+    for (const timer of due) {
+      if (!timer.live || timer.at > clock.now) continue;
+      timer.live = false;
+      timer.run();
+    }
+  };
+
+  return { timers, advance };
+};
+
+/** A follower state that follows as `follow` says, with nothing held. */
+const standing = (follow: FollowerState["follow"]): FollowerState => ({
+  clock: {
+    status: "playing",
+    positionAtAnchorMs: 0,
+    anchorServerTime: 0,
+    playbackRate: 1,
+    revision: 1,
+  },
+  follow,
+  offset: null,
+  driftMs: null,
+  holding: null,
+});
+
 describe("a Jam trail", () => {
+  it("tells buffering only once it lasts its notice, and nothing of the wait after a seek", () => {
+    const lines: Array<DeviceObservation> = [];
+    const { timers, advance } = steppedTimers();
+    const trail = new JamTrail({ report: (line) => lines.push(line) }, timers);
+
+    trail.followed("jam1", standing("following"));
+    trail.followed("jam1", standing("buffering"));
+    advance(JAM_BUFFERING_NOTICE_MS - 50);
+    trail.followed("jam1", standing("following"));
+    advance(JAM_BUFFERING_NOTICE_MS);
+
+    expect(statesOf(lines)).toStrictEqual(["following"]);
+
+    trail.followed("jam1", standing("buffering"));
+    advance(JAM_BUFFERING_NOTICE_MS);
+    trail.followed("jam1", standing("following"));
+    trail.followed("jam1", standing("buffering"));
+    trail.left("jam1");
+    advance(JAM_BUFFERING_NOTICE_MS);
+
+    expect(statesOf(lines)).toStrictEqual(["following", "buffering", "following", "left"]);
+  });
+
   it("tells a song this person may not play once, and how they follow once it changes", () => {
     const lines: Array<DeviceObservation> = [];
-    const trail = new JamTrail({ report: (line) => lines.push(line) }, () => 0);
+    const { timers } = steppedTimers();
+    const trail = new JamTrail({ report: (line) => lines.push(line) }, timers);
 
     trail.unavailable("jam1");
     trail.unavailable("jam1");

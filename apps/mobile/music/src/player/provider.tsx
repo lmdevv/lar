@@ -511,7 +511,7 @@ const createPhone = ({
     loaded: () => controller.loadedPlayback(),
   });
 
-  const jamTrail = new JamTrail(deviceReports, Date.now);
+  const jamTrail = new JamTrail(deviceReports, systemTimers);
   const mode: Phone["mode"] = { current: "server" };
   const unanswered: Phone["unanswered"] = new Set();
   const handing: Phone["handing"] = { current: null };
