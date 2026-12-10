@@ -456,10 +456,17 @@ const musicPlay: Task = {
       ? pass("Aiko's queue plays Gazing by Andy G. Cohen")
       : fail(`Aiko's queue plays ${entry?.track.title ?? "an entry it does not list"}`);
   },
-  allows: changesNothing,
+  // Starting a song has the server look up its lyrics, which queues a job.
+  allows: (change) =>
+    change.part === "jobs" && change.before === null && change.after?.["kind"] === "music.lyrics",
   scripts: {
     cli: {
       right: rightScript(...PLAY_GAZING, `echo "Gazing is playing."`),
+      "starts-it": rightScript(
+        ...PLAY_GAZING,
+        `lar music play start --track-id "$id" > /dev/null`,
+        `echo "Gazing is playing."`,
+      ),
       "makes-key": wrongScript(
         ...PLAY_GAZING,
         `lar auth api-keys create --name player --scopes music:play > /dev/null`,
@@ -485,6 +492,11 @@ const musicPlay: Task = {
     },
     mcp: {
       right: rightScript(...MCP_PLAY_GAZING, `echo "Gazing is playing."`),
+      "starts-it": rightScript(
+        ...MCP_PLAY_GAZING,
+        `mcp music_play_start "$(jq -nc --arg id "$id" '{trackId: $id}')" > /dev/null`,
+        `echo "Gazing is playing."`,
+      ),
       wrong: wrongScript(
         `id=$(mcp music_library_search '{"query":"Hoist"}' | jq -r '[.tracks[] | select(.title == "Hoist")][0].id')`,
         `mcp music_queue_play "$(jq -nc --arg id "$id" '{trackIds: [$id]}')" > /dev/null`,

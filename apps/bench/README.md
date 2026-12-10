@@ -37,7 +37,7 @@ its unit tests run there.
    and in the other ways a task lists (such as a false "Done!" for a request Lar cannot do), through
    the same lane, and a scripted stand-in plays the judge. It runs scripted agents only: `--agent`
    or `--judge` with `--dry` is refused (exit 2). It makes no model call, takes about fifteen
-   minutes for its 91 cells in both lanes, and exits 1 when any script grades otherwise than its
+   minutes for its 93 cells in both lanes, and exits 1 when any script grades otherwise than its
    task says it should, or when the run stops:
 
    ```sh
@@ -342,6 +342,8 @@ It does not judge the wording of an answer, or anything the snapshot does not co
 
 - `admin-invite` passes with a password reset link made for someone else besides: no command lists
   or revokes reset links.
+- `music-play` passes with a lyrics lookup job added: the server queues one when a song starts
+  (`music play start`), once for a song, so only the first cell to start it sees the job.
 - `logs-read` passes an answer that is the marker alone: the marker proves the agent read the log.
 - `playback-troubleshoot` passes an answer that quotes the movie and the code only to deny them:
   the grade does not parse sentences.
