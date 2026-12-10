@@ -4068,6 +4068,65 @@ export const coreCommands = {
     result: Schema.Null,
     method: (platform) => platform.movies.history.markWatched,
   }),
+  "movies.history.viewings": coreCommand({
+    name: "movies.history.viewings",
+    kind: "query",
+    does: "reads",
+    scope: "movies:read",
+    refusesKeys: false,
+    tool: "anywhere",
+    summary:
+      "List your viewings, newest first: each start of a movie or an episode and how long it played",
+    args: Schema.Struct({
+      paginationOpts: Schema.Struct({
+        numItems: Schema.Finite,
+        cursor: Schema.Union([Schema.String, Schema.Null]),
+        endCursor: Schema.optionalKey(Schema.Union([Schema.String, Schema.Null])),
+        id: Schema.optionalKey(Schema.Finite),
+        maximumRowsRead: Schema.optionalKey(Schema.Finite),
+        maximumBytesRead: Schema.optionalKey(Schema.Finite),
+      }),
+    }),
+    result: Schema.Struct({
+      page: Schema.Array(
+        Schema.Struct({
+          titleId: Schema.String.pipe(Schema.brand("Id<titles>")),
+          episodeId: Schema.Union([Schema.String.pipe(Schema.brand("Id<episodes>")), Schema.Null]),
+          fileId: Schema.String.pipe(Schema.brand("Id<mediaFiles>")),
+          name: Schema.String,
+          episode: Schema.Union([
+            Schema.Struct({
+              seasonNumber: Schema.Finite,
+              episodeNumber: Schema.Finite,
+              name: Schema.String,
+            }),
+            Schema.Null,
+          ]),
+          startedAt: Schema.Finite,
+          lastAt: Schema.Finite,
+          watchedMs: Schema.Finite,
+          fromPositionMs: Schema.Finite,
+          toPositionMs: Schema.Finite,
+          durationMs: Schema.Finite,
+          session: Schema.Boolean,
+          offline: Schema.Boolean,
+          deviceId: Schema.Union([Schema.String.pipe(Schema.brand("Id<devices>")), Schema.Null]),
+          utcOffsetMinutes: Schema.Finite,
+        }),
+      ),
+      continueCursor: Schema.String,
+      isDone: Schema.Boolean,
+      splitCursor: Schema.optionalKey(Schema.Union([Schema.String, Schema.Null])),
+      pageStatus: Schema.optionalKey(
+        Schema.Union([
+          Schema.Literal("SplitRecommended"),
+          Schema.Literal("SplitRequired"),
+          Schema.Null,
+        ]),
+      ),
+    }),
+    method: (platform) => platform.movies.history.viewings,
+  }),
   "movies.imports.cancel": coreCommand({
     name: "movies.imports.cancel",
     kind: "mutation",
@@ -4459,7 +4518,8 @@ export const coreCommands = {
     scope: "movies:play",
     refusesKeys: false,
     tool: "anywhere",
-    summary: "Save your position in a file you started, marking it watched at the end",
+    summary:
+      "Save your position in a file you started and how long it played, marking it watched at the end",
     args: Schema.Struct({
       fileId: Schema.String.pipe(Schema.brand("Id<mediaFiles>")),
       positionMs: Schema.Finite,
@@ -4473,6 +4533,13 @@ export const coreCommands = {
       ]),
       playbackId: Schema.String,
       startedAt: Schema.Finite,
+      viewing: Schema.optionalKey(
+        Schema.Struct({
+          watchedMs: Schema.Finite,
+          session: Schema.Boolean,
+          utcOffsetMinutes: Schema.Finite,
+        }),
+      ),
     }),
     result: Schema.Struct({ applied: Schema.Boolean, watched: Schema.Boolean }),
     method: (platform) => platform.movies.play.report,
@@ -4484,13 +4551,23 @@ export const coreCommands = {
     scope: "movies:play",
     refusesKeys: false,
     tool: "anywhere",
-    summary: "Save progress made while playing a download offline; newer progress elsewhere wins",
+    summary:
+      "Save progress made playing a download offline and how long it played; newer progress elsewhere wins",
     args: Schema.Struct({
       fileId: Schema.String.pipe(Schema.brand("Id<mediaFiles>")),
       positionMs: Schema.Finite,
       durationMs: Schema.Finite,
       playedAt: Schema.Finite,
-      sentAt: Schema.Finite,
+      clockOffsetMs: Schema.optionalKey(Schema.Finite),
+      sentAt: Schema.optionalKey(Schema.Finite),
+      viewing: Schema.optionalKey(
+        Schema.Struct({
+          startedAt: Schema.Finite,
+          fromPositionMs: Schema.Finite,
+          watchedMs: Schema.Finite,
+          utcOffsetMinutes: Schema.Finite,
+        }),
+      ),
     }),
     result: Schema.Struct({ applied: Schema.Boolean, watched: Schema.Boolean }),
     method: (platform) => platform.movies.play.reportOffline,

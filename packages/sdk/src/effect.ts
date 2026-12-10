@@ -23,6 +23,8 @@ export * as Playback from "./playback";
 
 export * as PlayerDiagnostics from "./player-diagnostics";
 
+export * as ProgressReport from "./progress-report";
+
 export * as StallWatchdog from "./stall-watchdog";
 
 export type { PlayerEvent, PlayerPort } from "./room-sync/player-port";
