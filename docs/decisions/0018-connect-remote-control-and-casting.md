@@ -344,6 +344,17 @@ median under 250 ms, which a stall of a few commands cannot move, and p95 under 
 times the worst CI run. A real slowdown of every command still fails the median, and a command
 that never arrives still fails the p95.
 
+### What a device reports (amended 2026-12-10)
+
+A music device, web or iOS, sends what it decided about each request to the media service's
+retained log (`POST /api/device-events`, `docs/operations.md`): the outcome and why, how late the
+request reached it once it has measured the server's clock, how long it held it, a tap there that
+made pending requests moot, a tab gaining or losing the device's requests, the iOS app moving onto
+its own queue of downloads, a move that got no answer in the app's 10 s, and a lock-screen press
+older than the person's newest choice. The report is a tap on the decision, never part of it:
+the controller calls it after deciding, with no await, it keeps nothing a decision reads, and a
+report that throws is lost. `lar diagnostics device` reads one's own devices' lines.
+
 ### Not built yet
 
 - Remote volume. The device's volume is a per-device setting (ADR 0019), and Connect does not keep

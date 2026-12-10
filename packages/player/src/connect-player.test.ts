@@ -1,3 +1,4 @@
+import { DeviceObservation } from "@lar-media/contracts/diagnostics";
 import { describe, expect, it } from "vitest";
 
 import { ConnectPlayer, HEARTBEAT_MS, ServerClock, positionAt } from "./connect-player";
@@ -9,6 +10,7 @@ import type {
   ConnectOutput,
   ReportedSong,
 } from "./connect-player";
+import type { DeviceReports } from "./device-reports";
 import type { SessionMode } from "./playback-controller";
 import { entry, names, queueOf, settle, setup } from "./testing/controller-harness";
 
@@ -33,10 +35,15 @@ interface HeldAlbum {
 /**
  * A device's controller with Connect running over it: a recording core whose server clock runs
  * `serverAheadMs` ahead of the device, whose queue command answers `playCurrent`, albums it
- * answers, which `albumGate` holds while `holding` is set, and a heartbeat the test fires.
+ * answers, which `albumGate` holds while `holding` is set, a heartbeat the test fires, and
+ * `deviceReports` told what it decides.
  */
 const connected = (
-  options: { readonly serverAheadMs?: number; readonly playCurrent?: string } = {},
+  options: {
+    readonly serverAheadMs?: number;
+    readonly playCurrent?: string;
+    readonly deviceReports?: DeviceReports | undefined;
+  } = {},
 ) => {
   const run = setup({ playCurrent: options.playCurrent ?? "1" });
   const reports: Array<Reported> = [];
@@ -106,7 +113,7 @@ const connected = (
     },
   };
 
-  const connect = new ConnectPlayer(run.controller, commands, clock);
+  const connect = new ConnectPlayer(run.controller, commands, clock, options.deviceReports);
   const stop = connect.start();
 
   return { ...run, connect, reports, outputs, albumGate, beats, stopConnect: stop };
@@ -1033,6 +1040,197 @@ describe("ConnectPlayer on a device that follows a group session", () => {
 
     expect(acted).toBe(0);
     expect(run.record.seeks).toContain(30_000);
+  });
+});
+
+/** Device reports that record what they are told. */
+const told = () => {
+  const lines: Array<DeviceObservation> = [];
+
+  return { lines, reports: { report: (event: DeviceObservation) => lines.push(event) } };
+};
+
+/** Each request line as `<revision> <ask> <outcome>`, each superseded line, and any other line. */
+const outcomes = (lines: ReadonlyArray<DeviceObservation>): ReadonlyArray<string> =>
+  lines.map((line) =>
+    DeviceObservation.matchOrElse(
+      line,
+      {
+        ConnectRequest: (request) =>
+          `${String(request.revision)} ${request.ask} ${request.outcome}`,
+        ConnectSuperseded: (superseded) =>
+          `superseded ${String(superseded.requests)} up to ${String(superseded.revision)}`,
+      },
+      () => "other",
+    ),
+  );
+
+/** What a run decides for a held album load, a newer one, and a song, with `deviceReports`. */
+const decisions = async (deviceReports?: DeviceReports) => {
+  const run = connected({ deviceReports });
+  const loaded = loadOf(album("al"), 1, run.clock.now);
+
+  await playing(run);
+  run.albumGate.holding = true;
+  run.connect.take(ask(1, loaded));
+  await settle();
+  run.connect.take(ask(2, { ...loaded, playing: false }));
+  run.albumGate.release();
+  await settle();
+  run.connect.take(
+    ask(3, {
+      kind: "transport",
+      item: song("c"),
+      playing: true,
+      positionMs: 0,
+      at: run.clock.now,
+    }),
+  );
+  await settle();
+
+  return { reports: run.reports, sent: names(run.sent), here: run.controller.playingHere() };
+};
+
+describe("ConnectPlayer's device reports", () => {
+  it("tell each request's outcome once, how late it reached the device, and how long it waited", async () => {
+    const { lines, reports } = told();
+    const run = connected({ serverAheadMs: 5000, deviceReports: reports });
+
+    await playing(run);
+    const at = run.connect.serverNow() - 1500;
+    const pause = ask(1, { kind: "transport", item: song("a"), playing: false, positionMs: 0, at });
+
+    run.connect.take(pause);
+    run.connect.take(pause);
+    run.connect.take(
+      ask(2, { kind: "transport", item: song("b"), playing: true, positionMs: 0, at }),
+    );
+    run.connect.take(ask(3, { kind: "stop", at }));
+    run.connect.take(
+      ask(4, { kind: "transport", item: song("a"), playing: true, positionMs: 0, at }),
+    );
+    // A request that reaches the device after a later one, as a late answer would.
+    run.connect.take(ask(6, { kind: "stop", at }));
+    run.connect.take(ask(5, { kind: "stop", at }));
+    await settle();
+
+    expect(outcomes(lines)).toStrictEqual([
+      "1 transport applied",
+      "2 transport other-song",
+      "3 stop applied",
+      "4 transport nothing-playing",
+      "6 stop applied",
+      "5 stop stale",
+    ]);
+    expect(lines[0]).toStrictEqual(
+      DeviceObservation.cases.ConnectRequest.make({
+        revision: 1,
+        ask: "transport",
+        outcome: "applied",
+        lagMs: 1500,
+        heldMs: 0,
+      }),
+    );
+  });
+
+  it("say a request's lag is unknown until a report measured the server's clock", () => {
+    const { lines, reports } = told();
+    const run = connected({ serverAheadMs: 5000, deviceReports: reports });
+
+    run.connect.take(ask(1, { kind: "stop", at: run.clock.now }));
+
+    expect(lines).toMatchObject([{ _tag: "ConnectRequest", outcome: "applied", lagMs: null }]);
+  });
+
+  it("tell how long a load waited for its album, and the ask a newer one replaced", async () => {
+    const { lines, reports } = told();
+    const run = connected({ deviceReports: reports });
+    const loaded = loadOf(album("al"), 1, run.clock.now);
+
+    run.albumGate.holding = true;
+    run.connect.take(ask(1, loaded));
+    await settle();
+    run.connect.take(ask(2, { ...loaded, playing: false }));
+    await settle();
+    run.clock.now += 2500;
+    run.albumGate.fail("al");
+    await settle();
+
+    expect(outcomes(lines)).toStrictEqual(["1 load load-replaced", "2 load album-fetch-failed"]);
+    expect(lines[1]).toMatchObject({ heldMs: 2500 });
+  });
+
+  it("tell a queue write that failed, a load the core settled, and a play of a load moved on from", async () => {
+    const { lines, reports } = told();
+    const run = connected({ deviceReports: reports });
+
+    run.gates.play.holding = true;
+    run.connect.take(ask(1, loadOf(song("c"), 1, run.clock.now)));
+    run.controller.sync(queueOf([one, two], "1"));
+    await settle();
+    run.gates.play.fail("play", "The core is away");
+    await settle();
+
+    run.gates.play.holding = false;
+    run.connect.take(ask(2, loadOf(song("d"), 2, run.clock.now)));
+    run.connect.take(null);
+
+    const moved = loadOf(song("a"), 3, run.clock.now);
+
+    run.connect.take(ask(3, moved));
+    await settle();
+    run.connect.supersede();
+    await run.controller.jump("2");
+    await settle();
+    run.connect.take(ask(4, { ...moved, playing: false }));
+    await settle();
+
+    expect(outcomes(lines)).toStrictEqual([
+      "1 load queue-write-failed",
+      "2 load core-settled",
+      "3 load applied",
+      "4 load load-gone",
+    ]);
+  });
+
+  it("count the requests a tap here made moot, and tell a tab that saw them while another spoke", async () => {
+    const { lines, reports } = told();
+    const run = connected({ deviceReports: reports });
+    const loaded = loadOf(album("al"), 7, run.clock.now);
+
+    run.stopConnect();
+    run.connect.take(ask(7, loaded));
+    run.connect.take(ask(8, { ...loaded, playing: false }));
+    run.connect.take(ask(8, { ...loaded, playing: false }));
+    run.connect.supersede();
+    run.connect.supersede();
+
+    expect(outcomes(lines)).toStrictEqual([
+      "7 load not-leading",
+      "8 load not-leading",
+      "superseded 2 up to 8",
+    ]);
+  });
+
+  it("tell that the group session the device follows settled a request", async () => {
+    const { lines, reports } = told();
+    const run = connected({ deviceReports: reports });
+
+    await playing(run);
+    await follow(run);
+    run.connect.take(ask(1, { kind: "stop", at: run.clock.now }));
+
+    expect(outcomes(lines).at(-1)).toBe("1 stop following-jam");
+  });
+
+  it("decide just as without reports when the reports throw", async () => {
+    const throwing: DeviceReports = {
+      report: () => {
+        throw new Error("The reports are broken");
+      },
+    };
+
+    expect(await decisions(throwing)).toStrictEqual(await decisions());
   });
 });
 

@@ -1,9 +1,11 @@
 import { positionAt } from "@lar-media/contracts/clock";
+import { DeviceObservation, JAM_CORRECTIONS_WINDOW_MS } from "@lar-media/contracts/diagnostics";
 import type { SessionClock } from "@lar-media/contracts/clock";
 import { EpochMillis } from "@lar-media/contracts/units";
 import { Brand } from "effect";
 import { describe, expect, it } from "vitest";
 
+import { JamTrail } from "./jam-trail";
 import { NO_CONTROL, SessionPresence, startSession } from "./session-playback";
 import type { SessionOp, SessionTimers, StartCommands } from "./session-playback";
 import { asEntryId, playInSession } from "./session-react";
@@ -38,6 +40,112 @@ const endMoves = (world: World) => world.transitions.filter((change) => change.k
 /** Where the session's clock stood in the song it left when `move` moved it on. */
 const positionAtMove = (move: Transition | undefined): number =>
   move === undefined ? Number.NaN : positionAt(move.before.clock, EpochMillis.make(move.serverAt));
+
+/** A Jam trail over the world's clock, and the lines it tells. */
+const trailOf = (world: World) => {
+  const lines: Array<DeviceObservation> = [];
+
+  return { lines, trail: new JamTrail({ report: (line) => lines.push(line) }, world.now) };
+};
+
+/** Each Jam state line's state, in order. */
+const statesOf = (lines: ReadonlyArray<DeviceObservation>): ReadonlyArray<string> =>
+  lines.flatMap((line) => (DeviceObservation.guards.JamFollow(line) ? [line.state] : []));
+
+const summariesOf = (lines: ReadonlyArray<DeviceObservation>) =>
+  lines.filter(DeviceObservation.guards.JamCorrections);
+
+describe("a Jam member's device reports", { timeout: 60_000 }, () => {
+  it("tell a player the browser held back, following again after a tap, and leaving", async () => {
+    await scenario(song("a", 120), [], async (world) => {
+      const { lines, trail } = trailOf(world);
+
+      world.join("Lucía", { hosting: true });
+      await world.advance(500);
+      world.move("Lucía", { kind: "play" });
+      await world.advance(3_000);
+
+      const guest = world.join("Aiko", { blocksAutoplay: true, trail });
+
+      await world.advance(5_000);
+      await guest.engine.tap(() => guest.playback.togglePlay());
+      await world.advance(3_000);
+      world.hostLeaves();
+      await world.advance(500);
+
+      const states = statesOf(lines);
+
+      expect(states.at(-1)).toBe("left");
+      expect(states.slice(states.indexOf("blocked"))).toStrictEqual([
+        "blocked",
+        "following",
+        "left",
+      ]);
+      expect(lines.every((line) => !("jamId" in line) || line.jamId === world.sessionId())).toBe(
+        true,
+      );
+    });
+  });
+
+  it("sum up each window's corrections and drift, and the moves the Jam refused", async () => {
+    await scenario(song("a", 120), [], async (world) => {
+      const { lines, trail } = trailOf(world);
+
+      world.join("Lucía", { hosting: true });
+      await world.advance(500);
+      world.move("Lucía", { kind: "play" });
+      await world.advance(1_000);
+
+      const guest = world.join("Aiko", { trail });
+
+      await world.advance(2_000);
+      expect(await guest.playback.togglePlay()).toBe(NO_CONTROL);
+      await world.advance(JAM_CORRECTIONS_WINDOW_MS + 1_000);
+
+      const [first] = summariesOf(lines);
+
+      expect(first).toMatchObject({ jamId: world.sessionId(), refusedMoves: 1 });
+      expect(first?.windowMs).toBeGreaterThanOrEqual(JAM_CORRECTIONS_WINDOW_MS);
+      expect(first?.samples).toBeGreaterThan(10);
+      expect(Math.abs(first?.medianDriftMs ?? Number.POSITIVE_INFINITY)).toBeLessThan(120);
+      expect(summariesOf(lines)).toHaveLength(1);
+    });
+  });
+
+  it("tell nothing when no trail is given, and follow just the same", async () => {
+    await scenario(song("a", 60), [], async (world) => {
+      const { lines, trail } = trailOf(world);
+
+      world.join("Lucía", { hosting: true });
+      await world.advance(500);
+      world.move("Lucía", { kind: "play" });
+      await world.advance(1_000);
+
+      const plain = world.join("Aiko", {});
+      const told = world.join("Mateo", { trail });
+
+      await world.advance(10_000);
+
+      expect(lines.length).toBeGreaterThan(0);
+      expect(Math.abs(driftOf(world, plain))).toBeLessThan(120);
+      expect(Math.abs(driftOf(world, told))).toBeLessThan(120);
+    });
+  });
+});
+
+describe("a Jam trail", () => {
+  it("tells a song this person may not play once, and how they follow once it changes", () => {
+    const lines: Array<DeviceObservation> = [];
+    const trail = new JamTrail({ report: (line) => lines.push(line) }, () => 0);
+
+    trail.unavailable("jam1");
+    trail.unavailable("jam1");
+    trail.left("jam2");
+    trail.left("jam1");
+
+    expect(statesOf(lines)).toStrictEqual(["unavailable", "left"]);
+  });
+});
 
 describe("a music session's players", { timeout: 60_000 }, () => {
   it("move on to the next song together at its end, without a gap, and the session follows", async () => {
@@ -872,7 +980,7 @@ describe("starting a music session", () => {
  */
 const SERVER_AHEAD_MS = 4_000;
 
-const presenceDevice = () => {
+const presenceDevice = (dropped?: (count: number) => void) => {
   const clocks = { real: 1_760_000_000_000, wallSet: 0, monotonic: 50_000 };
   const beats: Array<() => void> = [];
   let answer: ((serverTime: number) => void) | null = null;
@@ -916,7 +1024,7 @@ const presenceDevice = () => {
   };
 
   return {
-    presence: new SessionPresence(heartbeat, timers),
+    presence: new SessionPresence(heartbeat, timers, dropped),
     serverNow,
     pass,
     answerAfter,
@@ -970,7 +1078,8 @@ describe("estimating the server's time for a session", () => {
   });
 
   it("measures nothing from a heartbeat whose trip the device slept through", async () => {
-    const device = presenceDevice();
+    const dropped: Array<number> = [];
+    const device = presenceDevice((count) => dropped.push(count));
 
     device.presence.keep("session");
     await device.answerAfter(10);
@@ -982,6 +1091,8 @@ describe("estimating the server's time for a session", () => {
     await device.answerAfter(4);
 
     expect(device.presence.now()).toBeNull();
+    // The sample before and the one the device slept through.
+    expect(dropped).toStrictEqual([2]);
 
     device.pass(5_000);
     device.beat();

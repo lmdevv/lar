@@ -592,6 +592,45 @@ during a stream, first on the GPU without it and then in software.
   playback that names another account's start reads alone. Nothing reports a song skipped while
   the media server was out of reach, or a song whose first ticket was refused: neither holds a
   ticket to report with.
+- The music web app and the iOS music app report what the device itself decides about Connect
+  and Jams to `POST /api/device-events` with the signed-in session's token. The core's answer for
+  that session names the person and the device (the Connect device id); the batch names neither,
+  and a field outside the contract or a word outside its fixed set refuses the whole batch with
+  `400`. Each line names the playback the device had loaded then (`playbackId`, and `startId`
+  when that differs), as the device claims it. The lines: `Connect.request` with each request's
+  `revision`, `ask` (`transport`, `load`, `stop`), `outcome` (`applied`; `stale` for an older
+  revision; `not-leading` for a tab another tab of the browser speaks for; `following-jam`;
+  `other-song`, `nothing-playing`, `steer-refused`, `load-gone`, `load-replaced`, or
+  `core-settled` for one settled without applying; `queue-write-failed`, `album-fetch-failed`, or
+  `unknown-item` for a load dropped), `lagMs` (the server's time when decided minus the
+  request's, null until the device has measured the server's clock), and `heldMs` (how long the
+  device held it); `Connect.superseded` when a tap on the device made `requests` pending requests
+  moot; `Connect.lead` when a tab gains or loses its device's requests; `Connect.local_queue` when
+  the iOS app moves onto its own queue of downloads or back (a line made while the server is out
+  of reach is lost with its batch); `Connect.move_unanswered` with the `targetDeviceId` of a move
+  of playback that got no answer in the app's 10 s; `Jam.follow` with the Jam and the follower's
+  state (`following`, `buffering`, `blocked` by autoplay, `detached`, `held`, `unavailable` for a
+  song this person may not play, `left`); `Jam.corrections`, at most one per 30 s while the
+  follower corrects anything, counting seeks, rate nudges, drift samples with their median and
+  worst, player events ignored as stale, clock samples thrown away, and moves the Jam refused as
+  the host's; `LockScreen.press_ignored` on iOS for a press older than the person's newest
+  choice; and `Device.events_dropped` with the count a device left out. A device sends a batch
+  every 10 s while it has lines, and at once as the page is hidden or the app leaves the
+  foreground. It sends at most 30 lines in any 60 s, its count of what it left out among them, in
+  any order of reports and flushes, keeps the minute's last line for that count while it has one,
+  folds lines older than the service's 10 minutes into it, and loses a count still waiting when
+  the page or app goes away, and a batch the service refuses. The service takes 120 requests at
+  once, then 2 a second, before it asks the core who is calling; then each account 150 events at
+  once, then 2 a second, and every account together 600, then 6 a second, in bodies of at most 32
+  KiB with a declared length (`411` for a chunked body, `413` for a longer one). The rest answer
+  `429` with `Retry-After`, and every 30 s `DeviceEvents.suppressed` counts them by account. `lar
+  diagnostics device [--device-id <id>] [--since 2h] [--until <time>]` reads the caller's own
+  devices' lines, the last day by default; everyone, an admin too, reads only their own. A song's
+  timeline (`lar diagnostics playback`) shows the lines that name one of its start's playbacks as
+  `device` entries, from the start's own account only. Share-link guests send nothing: the music
+  web app sends a platform guest to the guest page, which runs no Connect or Jam follower, and the
+  guest address does not route this path. Connect commands sent to the controlling device
+  (`targets control`) have no wait to time out, so only moves report going unanswered.
 - The movies, music, and account web apps report their unexpected errors, a crashed page, an
   error a page's boundary caught, and uncaught errors and unhandled rejections, to
   `POST /api/client-errors` with the signed-in account's token; a signed-out page, such as

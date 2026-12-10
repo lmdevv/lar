@@ -19,6 +19,7 @@ import type {
   PlayerEngine,
 } from "../engine";
 import { messageOf } from "../failure";
+import type { JamTrail } from "../jam-trail";
 import type { MediaSessionHandlers } from "../media-session";
 import { memoryListens } from "../listen-store";
 import { PlaybackController } from "../playback-controller";
@@ -464,6 +465,8 @@ export interface World {
       readonly phone?: boolean;
       /** Its browser refuses to start playback until the person taps the page. */
       readonly blocksAutoplay?: boolean;
+      /** Told how its player follows the session, for its device reports. */
+      readonly trail?: JamTrail;
     },
   ) => Member;
   /**
@@ -1006,6 +1009,7 @@ export const scenario = async (
       describe: (cause) => (cause instanceof Refused ? cause.message : "failed"),
       timers: deviceClock === undefined ? timers : timersOf(deviceClock, wall),
       runner,
+      trail: seatOptions.trail,
     });
 
     playback.start();

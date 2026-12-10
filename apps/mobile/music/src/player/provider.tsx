@@ -4,6 +4,10 @@ import { lastPerson } from "@lar-media/mobile-core/sign-in";
 import { moveHere, moveTo, playOn, remoteActions } from "@lar-media/player/connect-actions";
 import type { TransportActions } from "@lar-media/player/connect-actions";
 import type { Device } from "@lar-media/player/connect-devices";
+import { DeviceObservation } from "@lar-media/contracts/diagnostics";
+import { makeDeviceReporter, tellDevice } from "@lar-media/player/device-reports";
+import type { DeviceReporter, DeviceReports } from "@lar-media/player/device-reports";
+import { JamTrail } from "@lar-media/player/jam-trail";
 import { slotListens } from "@lar-media/player/listen-store";
 import { PlaybackController } from "@lar-media/player/playback-controller";
 import type {
@@ -22,6 +26,7 @@ import {
   SessionPresence,
   playingKey,
   startSession,
+  systemTimers,
 } from "@lar-media/player/session-playback";
 import {
   MUSIC,
@@ -42,7 +47,7 @@ import { settingOfQuality } from "@lar-media/player/stream-quality";
 import type { StreamQuality, StreamQualitySetting } from "@lar-media/player/stream-quality";
 import { useConnect } from "@lar-media/player/use-connect";
 import type { ConnectView, MusicItem } from "@lar-media/player/use-connect";
-import { measureClockOffset } from "@lar-media/sdk/promise";
+import { createMediaServer, measureClockOffset } from "@lar-media/sdk/promise";
 import type { PlatformSdk } from "@lar-media/sdk/promise";
 import { usePlatform } from "@lar-media/sdk/react";
 import { Option, Schema, Struct } from "effect";
@@ -409,6 +414,13 @@ interface Phone {
   readonly controller: PlaybackController;
   /** What the player reports of each start of a song it streams, sent to its media service. */
   readonly reports: PlaybackReporter;
+  /**
+   * What this phone decides about Connect requests, Jams, and lock-screen presses, sent to the
+   * media service as the person signed in here.
+   */
+  readonly deviceReports: DeviceReporter;
+  /** How this phone follows each Jam it joins, told through `deviceReports`. */
+  readonly jamTrail: JamTrail;
   readonly local: LocalStore;
   /** Whether commands go to the core or to this phone's own queue, read when a command runs. */
   readonly mode: { current: "server" | "local" };
@@ -490,11 +502,21 @@ const createPhone = ({
 
   const local = new LocalStore(appKeychains().own, playsKey);
   const reports = makePlaybackReporter({ platform: "ios", now: Date.now });
+  const server = createMediaServer({ url: mediaUrl, session: platform.session });
+
+  const deviceReports = makeDeviceReporter({
+    platform: "ios",
+    now: Date.now,
+    send: (request) => server.reportDeviceEvents(request),
+    loaded: () => controller.loadedPlayback(),
+  });
+
+  const jamTrail = new JamTrail(deviceReports, Date.now);
   const mode: Phone["mode"] = { current: "server" };
   const unanswered: Phone["unanswered"] = new Set();
   const handing: Phone["handing"] = { current: null };
 
-  const controls = lockScreenControls(engine, remoteCommands);
+  const controls = lockScreenControls(engine, remoteCommands, deviceReports);
 
   const artFor = (artUrl: string | null): string | null => resolveMediaUrl(mediaUrl, artUrl);
 
@@ -668,7 +690,7 @@ const createPhone = ({
     },
   );
 
-  return { controller, reports, local, mode, unanswered, handing };
+  return { controller, reports, deviceReports, jamTrail, local, mode, unanswered, handing };
 };
 
 /** What the actions read at the moment they run. */
@@ -1235,6 +1257,7 @@ const useDevicesView = (
   controller: PlaybackController,
   connect: ConnectView,
   latest: { readonly current: Latest },
+  reports: DeviceReports,
 ): DevicesView => {
   const [transfer, dispatch] = useReducer(nextTransfer, idleTransfer);
   const active = activeOf(connect);
@@ -1250,18 +1273,27 @@ const useDevicesView = (
   }
 
   const pendingId = transfer.state === "pending" ? transfer.move.id : null;
+  const pendingTo = transfer.state === "pending" ? transfer.move.to.target : null;
+  /** The device that was to answer the pending move: this phone for a move here. */
+  const answerer = pendingTo === HERE ? connect.deviceId : pendingTo;
 
   useEffect(() => {
     if (pendingId === null) return undefined;
 
     const timer = setTimeout(() => {
       dispatch({ type: "timeout", id: pendingId });
+
+      if (answerer !== null) {
+        tellDevice(reports, () =>
+          DeviceObservation.cases.MoveUnanswered.make({ targetDeviceId: answerer }),
+        );
+      }
     }, TRANSFER_TIMEOUT_MS);
 
     return () => {
       clearTimeout(timer);
     };
-  }, [pendingId]);
+  }, [pendingId, answerer, reports]);
 
   const actions = useMemo(() => {
     const move = async (to: MoveTarget): Promise<void> => {
@@ -1374,12 +1406,19 @@ export function PlayerProvider({ children }: { readonly children: ReactNode }) {
     }),
   );
 
-  const { controller, local } = phone;
+  const { controller, local, jamTrail } = phone;
   const serverQueue = useServerQueue(platform);
   const localQueue = useSyncExternalStore(local.subscribe, local.getSnapshot);
 
   const [presence] = useState(
-    () => new SessionPresence(() => platform.core.together.heartbeat({ domain: MUSIC })),
+    () =>
+      new SessionPresence(
+        () => platform.core.together.heartbeat({ domain: MUSIC }),
+        systemTimers,
+        (count) => {
+          jamTrail.droppedClockSamples(count);
+        },
+      ),
   );
 
   const [sessionPlayback] = useState(
@@ -1389,6 +1428,7 @@ export function PlayerProvider({ children }: { readonly children: ReactNode }) {
         commands: sessionCommands(platform),
         serverTime: presence,
         describe: describeFailure,
+        trail: jamTrail,
       }),
   );
 
@@ -1436,13 +1476,16 @@ export function PlayerProvider({ children }: { readonly children: ReactNode }) {
 
     // An app that leaves the foreground may be suspended before the reports' timer runs.
     const leaving = AppState.addEventListener("change", (state) => {
-      if (state !== "active") phone.reports.flush();
+      if (state === "active") return;
+      phone.reports.flush();
+      phone.deviceReports.flush();
     });
 
     return () => {
       leaving.remove();
       stop();
       phone.reports.flush();
+      phone.deviceReports.flush();
     };
   }, [controller, phone]);
 
@@ -1487,6 +1530,13 @@ export function PlayerProvider({ children }: { readonly children: ReactNode }) {
     if (follow !== null) startedHere.current = false;
   }, [sessionPlayback, follow]);
 
+  const hiddenIn = follow !== null && sessionData.playingHidden ? follow.sessionId : null;
+
+  // A song this person may not play leaves nothing to follow, which no follower can tell.
+  useEffect(() => {
+    if (hiddenIn !== null) jamTrail.unavailable(hiddenIn);
+  }, [jamTrail, hiddenIn]);
+
   const localView = useMemo(() => playingView(localQueue), [localQueue]);
   const queue = mode === "local" ? localView : serverQueue;
 
@@ -1525,6 +1575,7 @@ export function PlayerProvider({ children }: { readonly children: ReactNode }) {
     locks: undefined,
     onCore: mode === "server",
     output,
+    diagnostics: phone.deviceReports,
   });
 
   const inSession = follow === null ? null : sessionView?.state === "joined" ? sessionView : null;
@@ -1708,7 +1759,7 @@ export function PlayerProvider({ children }: { readonly children: ReactNode }) {
     ticker.update({ playing: shownPlaying, foreground });
   }, [ticker, shownPlaying, foreground]);
 
-  const devices = useDevicesView(platform, controller, connect, latest);
+  const devices = useDevicesView(platform, controller, connect, latest, phone.deviceReports);
 
   const queueCommands = useMemo(
     () => inSessionCommands(platform, latestSession, commands),

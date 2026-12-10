@@ -1,3 +1,4 @@
+import { DeviceObservation } from "@lar-media/contracts/diagnostics";
 import { usePlatformQuery } from "@lar-media/sdk/react";
 import type { PlatformSdk } from "@lar-media/sdk/promise";
 import { Brand } from "effect";
@@ -7,6 +8,7 @@ import { activeDevice, deviceReports, ownDevices, yieldsTo } from "./connect-dev
 import type { ConnectTarget, Device, DevicePlayback } from "./connect-devices";
 import { ConnectPlayer, systemConnectClock } from "./connect-player";
 import type { ConnectCommands, ConnectOutput } from "./connect-player";
+import { type DeviceReports, NO_DEVICE_REPORTS, tellDevice } from "./device-reports";
 import type { ControllerSnapshot, PlaybackController } from "./playback-controller";
 import { speakForDevice } from "./tab-lead";
 import type { TabLead, TabLocks } from "./tab-lead";
@@ -117,6 +119,12 @@ export interface ConnectHost {
    * its reports name (ADR 0018).
    */
   readonly output: ConnectOutput;
+  /**
+   * Where it tells what it did with each Connect request, when a tab took or lost its device's
+   * requests, and when a phone played its own queue; nowhere by default. Read once, as the hook
+   * first runs, so no change of it reruns anything Connect decides.
+   */
+  readonly diagnostics?: DeviceReports;
 }
 
 /** Connect as the player sees it: this device, the listener's other devices, and the one it follows. */
@@ -197,15 +205,28 @@ export const useConnect = (
   platform: Sdk,
   controller: PlaybackController,
   local: ControllerSnapshot,
-  { locks, onCore, output }: ConnectHost,
+  { locks, onCore, output, diagnostics: given = NO_DEVICE_REPORTS }: ConnectHost,
 ): ConnectView => {
+  const [diagnostics] = useState(given);
   const me = usePlatformQuery(platform.core.auth.sessions.current);
   const deviceId = me.status === "success" ? (me.data.device?.deviceId ?? null) : null;
   const speaks = deviceId !== null && onCore;
 
   const [player] = useState(
-    () => new ConnectPlayer(controller, connectCommands(platform), systemConnectClock),
+    () => new ConnectPlayer(controller, connectCommands(platform), systemConnectClock, diagnostics),
   );
+
+  // A phone that plays its own queue of downloads takes no request until it hands it back; it
+  // starts out on the core's.
+  const onCoreBefore = useRef(true);
+
+  useEffect(() => {
+    if (onCoreBefore.current === onCore) return;
+    onCoreBefore.current = onCore;
+    tellDevice(diagnostics, () =>
+      DeviceObservation.cases.ConnectLocalQueue.make({ local: !onCore }),
+    );
+  }, [onCore, diagnostics]);
 
   useEffect(() => {
     player.setOutput(output);
@@ -216,7 +237,18 @@ export const useConnect = (
 
   useEffect(() => {
     if (!speaks) return undefined;
-    const lead = speakForDevice(locks, LEAD_LOCK, { player, controller }, setLeading);
+    let told = false;
+
+    // Only a browser's tabs take the lead from each other; a phone always speaks for its device.
+    const onLeading = (now: boolean): void => {
+      setLeading(now);
+
+      if (locks === undefined || now === told) return;
+      told = now;
+      tellDevice(diagnostics, () => DeviceObservation.cases.ConnectLead.make({ leading: now }));
+    };
+
+    const lead = speakForDevice(locks, LEAD_LOCK, { player, controller }, onLeading);
 
     election.current = lead;
 
@@ -224,7 +256,7 @@ export const useConnect = (
       lead.stop();
       election.current = null;
     };
-  }, [speaks, locks, player, controller]);
+  }, [speaks, locks, player, controller, diagnostics]);
 
   // Every tab follows the requests, so a tap in a tab that does not lead makes moot the ones it
   // saw; only the tab that leads applies them.

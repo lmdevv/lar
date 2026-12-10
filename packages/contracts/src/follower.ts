@@ -130,6 +130,25 @@ export type Hold =
   | { readonly kind: "pausing"; readonly landed: Effect.Effect<SessionClock | null> }
   | { readonly kind: "held"; readonly revision: number };
 
+/**
+ * What a follower tells of its decisions as it makes them, for a player's diagnostics
+ * (`FollowerOptions.watch`). It is called in the middle of a decision, so it only notes: nothing
+ * it does, or throws, changes what the follower does.
+ */
+export interface FollowerWatch {
+  /**
+   * A correction measured `driftMs` from the shared position, null when it could not, and gave
+   * the player `commands`, while the clock runs at `playbackRate`.
+   */
+  readonly corrected: (
+    driftMs: number | null,
+    commands: ReadonlyArray<PlayerCommand>,
+    playbackRate: number,
+  ) => void;
+  /** It ignored a player event: one its own command caused, or one a newer command overtook. */
+  readonly ignored: () => void;
+}
+
 /** What to follow, with what. */
 export interface FollowerOptions<E> {
   readonly player: FollowerPlayer;
@@ -153,6 +172,8 @@ export interface FollowerOptions<E> {
    */
   readonly resumeHold?: Hold | null;
   readonly tunables?: FollowerTunables;
+  /** Told what the follower decides; none by default. */
+  readonly watch?: FollowerWatch | undefined;
 }
 
 /** A running follower. It stops when its scope closes. */
@@ -186,6 +207,15 @@ interface Heard {
   readonly command: number;
 }
 
+/** Calls `note` on a watch, which never changes what the follower does, so a throw is dropped. */
+const tell = (note: () => void): void => {
+  try {
+    note();
+  } catch {
+    // A watch only notes; one that fails notes nothing.
+  }
+};
+
 /** The clock move a viewer's move asks for, against the clock at `revision`. */
 const asMove = (move: ViewerMove, revision: number): ClockMove =>
   move.kind === "seek" ? { kind: "seek", positionMs: move.positionMs, revision } : move;
@@ -207,7 +237,7 @@ export const takenOver = (hold: Hold | null, clock: SessionClock): Hold | null =
 export const run = Effect.fn("Follower.run")(function* <E>(
   options: FollowerOptions<E>,
 ): Effect.fn.Return<Follower<E>, never, Scope.Scope> {
-  const { player, port, durationMs, pausesForStalls } = options;
+  const { player, port, durationMs, pausesForStalls, watch: watcher } = options;
   const tunables = options.tunables ?? FOLLOWER_TUNABLES;
   const samples = yield* Ref.make<ReadonlyArray<ClockSample>>([]);
   const lastSeekAt = yield* Ref.make(Option.none<number>());
@@ -353,6 +383,7 @@ export const run = Effect.fn("Follower.run")(function* <E>(
 
     yield* Ref.set(settledOn, decision.settling ? null : current.clock.revision);
     yield* update((latest) => ({ ...latest, driftMs: decision.driftMs }));
+    tell(() => watcher?.corrected(decision.driftMs, decision.commands, current.clock.playbackRate));
 
     // A player that stands where the clock wants it carried out what it was given. A seek waits
     // for its `seeked` through the seek cooldown, since a slow one may land elsewhere.
@@ -685,6 +716,7 @@ export const run = Effect.fn("Follower.run")(function* <E>(
       const superseded = latest !== heard.command;
 
       if (heard.origin === "catching-up" || (superseded && heard.origin === "change")) {
+        tell(() => watcher?.ignored());
         yield* Effect.logDebug("Follower.eventIgnored").pipe(
           Effect.annotateLogs({
             event: heard.event,
