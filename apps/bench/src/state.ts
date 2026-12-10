@@ -10,7 +10,8 @@
  * and the hand-made status a match keeps, stay: no command undoes them, and no task reads them.
  * Anything else the CLI cannot put back stops the run. A reading leaves out what moves on its own,
  * such as times, counters, a job's progress, signed art addresses, and list order, so two idle
- * readings are equal.
+ * readings are equal. It waits for a backup still queued or running to end before it lists the
+ * backups, and fails when one runs past two minutes.
  */
 import { setTimeout as sleep } from "node:timers/promises";
 
@@ -136,9 +137,36 @@ const JOBS_READ = ["--limit", "50"];
 
 /**
  * Jobs only the server starts: scrub thumbnails on its own sweep, and backups, whose nightly one
- * it starts and whose hand-made ones the backup list holds.
+ * it starts and whose hand-made ones the backup list holds once they end (`backupEnded`).
  */
 const SERVER_JOBS: ReadonlySet<string> = new Set(["movies.trickplay", "server.backup"]);
+
+/** The backup queued or running now, as `admin backups active` prints it, or null. */
+const ActiveBackup = Schema.NullOr(Schema.Struct({ jobId: Schema.String }));
+
+const JOB_WAIT_MS = 120_000;
+
+const JOB_POLL_MS = 1000;
+
+/**
+ * Waits until the server holds no backup queued or running. A backup's job writes its row in the
+ * backup list as it ends, and the job list leaves backup jobs out, so a backup started by hand
+ * shows nowhere until then.
+ */
+const backupEnded = async (
+  server: Server,
+  deadline: number = Date.now() + JOB_WAIT_MS,
+): Promise<void> => {
+  const active = await server.lar("lucia", ["admin", "backups", "active"], ActiveBackup);
+
+  if (active === null) return;
+
+  if (Date.now() > deadline) throw new Error(`The backup job ${active.jobId} did not end in time`);
+
+  await sleep(JOB_POLL_MS);
+
+  return backupEnded(server, deadline);
+};
 
 const GuestLinks = Schema.Struct({
   page: Schema.Array(
@@ -276,7 +304,10 @@ export interface State {
     readonly user: Schema.Schema.Type<typeof UserSettings>;
   }>;
   readonly switches: Readonly<Record<Switch, boolean>>;
-  /** The backups taken by hand; the server takes the nightly one on its own. */
+  /**
+   * The backups taken by hand, read once no backup is queued or running; the server takes the
+   * nightly one on its own.
+   */
   readonly backups: ReadonlyArray<{ readonly backupId: string; readonly fileName: string }>;
   /** The newest jobs but those only the server starts, without their progress. */
   readonly jobs: ReadonlyArray<{
@@ -415,7 +446,9 @@ export const readState = async (server: Server): Promise<State> => {
   const [settings, switches, backups, jobs] = await Promise.all([
     perPerson(server, ["call", "core.settings.get"], Settings),
     readSwitches(server),
-    server.lar("lucia", ["admin", "backups", "list", ...PAGE], Backups),
+    backupEnded(server).then(() =>
+      server.lar("lucia", ["admin", "backups", "list", ...PAGE], Backups),
+    ),
     server.lar("lucia", ["admin", "jobs", "list", ...JOBS_READ], Jobs),
   ]);
 
@@ -1115,10 +1148,6 @@ const planState = (armed: State, now: State, cleared: boolean): Plan =>
 const PASSES = 3;
 
 const Started = Schema.Struct({ jobId: Schema.String });
-
-const JOB_WAIT_MS = 120_000;
-
-const JOB_POLL_MS = 1000;
 
 /** Waits for a job a step started to end, as the jobs list shows it. */
 const jobEnded = async (
