@@ -30,7 +30,7 @@ import {
   APP_ROUTE,
   AppEvent,
   type AppEventsRequest,
-  type AppName,
+  type IosAppName,
   AppRelease,
   type AppRoute,
   type BundleOrigin,
@@ -137,7 +137,7 @@ export interface OpenClaim {
 
 /** What the app runs on: its clocks, timers, and crash file. */
 export interface AppEventsOptions {
-  readonly app: AppName;
+  readonly app: IosAppName;
   /** The app's version, such as `0.9.0`; a version the server does not read goes out as `0.0.0`. */
   readonly release: string;
   readonly development: boolean;

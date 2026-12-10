@@ -8,6 +8,7 @@ import type { ErrorContext } from "./client-error-report";
 
 const context: ErrorContext = {
   platform: "web",
+  app: "movies",
   appVersion: "0.2.0",
   kind: "route",
   route: "/titles/title_1",

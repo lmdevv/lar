@@ -11,6 +11,7 @@ import { mediaServerOf } from "./media-server";
 
 const REPORT = {
   platform: "ios",
+  app: "movies",
   appVersion: "test",
   kind: "render",
   route: "/",

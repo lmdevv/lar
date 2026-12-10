@@ -5,7 +5,7 @@ import vm from "node:vm";
 import { MOVIES_ROUTES, MUSIC_ROUTES } from "@lar-media/contracts/app-routes";
 import {
   AppEvent,
-  AppName,
+  IosAppName,
   AppRelease,
   AppEventsRequest,
   BundleOrigin,
@@ -1260,7 +1260,7 @@ describe("what goes out", () => {
   const FIXED = new Set<string>([
     ...Object.keys(AppEvent.cases),
     ...ClientPlatform.literals,
-    ...AppName.literals,
+    ...IosAppName.literals,
     ...BundleOrigin.literals,
     ...ContentSource.literals,
     ...TimedScreen.literals,
@@ -1425,7 +1425,7 @@ describe("what goes out", () => {
   it("never sends a string outside its fixed set, whatever the app reads or throws", async () => {
     await fc.assert(
       fc.asyncProperty(
-        fc.constantFrom(...AppName.literals),
+        fc.constantFrom(...IosAppName.literals),
         fc.array(action, { minLength: 1, maxLength: 12 }),
         async (app, actions) => {
           const phone = device();

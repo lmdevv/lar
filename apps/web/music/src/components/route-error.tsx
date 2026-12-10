@@ -1,6 +1,8 @@
 import { Button, buttonClassName } from "@/components/ui/button";
+import { useReportAppError } from "@lar-media/ui/components/error-reporting";
 import { Link } from "@tanstack/react-router";
 import type { ErrorComponentProps, LinkProps } from "@tanstack/react-router";
+import { useEffect } from "react";
 import type { ReactNode } from "react";
 
 import { describeFailure, isNotFoundFailure, isSignedOutFailure, useAction } from "@/lib/action";
@@ -98,15 +100,21 @@ export interface MissingCopy {
 
 /**
  * A detail route's error screen: the "gone" state with a way back when the server reports the item
- * missing (deleted elsewhere, or a stale link), and {@link RouteError} for anything else.
+ * missing (deleted elsewhere, or a stale link), and {@link RouteError} for anything else, which
+ * goes to the server's log.
  */
 export function DetailError({
   copy,
   ...props
 }: ErrorComponentProps & { readonly copy: MissingCopy }) {
-  if (!(props.error instanceof Error && isNotFoundFailure(props.error))) {
-    return <RouteError {...props} />;
-  }
+  const missing = props.error instanceof Error && isNotFoundFailure(props.error);
+  const report = useReportAppError();
+
+  useEffect(() => {
+    if (!missing) report(props.error, "route");
+  }, [missing, props.error, report]);
+
+  if (!missing) return <RouteError {...props} />;
 
   return (
     <ScreenMessage

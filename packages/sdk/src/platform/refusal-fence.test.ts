@@ -527,6 +527,7 @@ describe("the web clients' media server calls", () => {
             const rejected = await server
               .reportError({
                 platform: "web",
+                app: "movies",
                 appVersion: "0.2.0",
                 kind: "render",
                 route: "/",

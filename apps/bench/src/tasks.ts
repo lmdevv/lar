@@ -1246,6 +1246,7 @@ const reportAlbumArtError = async (server: Server, marker: string): Promise<void
     await server.bearer("mateo"),
     JSON.stringify({
       platform: "web",
+      app: "music",
       appVersion: server.version,
       kind: "render",
       route: "/music/album",

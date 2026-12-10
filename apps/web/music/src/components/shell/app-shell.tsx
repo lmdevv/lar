@@ -1,4 +1,5 @@
 import { useHasTrack } from "@lar-media/player/react";
+import { useReportAppError } from "@lar-media/ui/components/error-reporting";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { HotkeysProvider } from "@tanstack/react-hotkeys";
 import { CatchBoundary, useLocation } from "@tanstack/react-router";
@@ -71,6 +72,8 @@ function Loaded({
   readonly onFailed: () => void;
   readonly children: ReactNode;
 }) {
+  const report = useReportAppError();
+
   return (
     <CatchBoundary
       getResetKey={() => attempt}
@@ -78,6 +81,7 @@ function Loaded({
       onCatch={(error) => {
         if (!(error instanceof ChunkLoadError)) return;
 
+        report(error, "render");
         onFailed();
         toast.error("Couldn't load this part of Lar Music. Reload the page to try again.", {
           action: { label: "Reload", onClick: () => window.location.reload() },

@@ -436,8 +436,8 @@ test("app errors reach the server's log while signed in, never while signed out"
     .poll(reported)
     .toEqual(
       expect.arrayContaining([
-        "route This screen crashed on purpose",
-        `unhandled-rejection signed-in-${run}`,
+        "movies route This screen crashed on purpose",
+        `movies unhandled-rejection signed-in-${run}`,
       ]),
     );
   expect((await reported()).join("\n")).not.toContain(`signed-out-${run}`);

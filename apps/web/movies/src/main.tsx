@@ -1,4 +1,6 @@
 import { createPlatform } from "@lar-media/sdk/promise";
+import { ErrorReporting } from "@lar-media/ui/components/error-reporting";
+import type { WebApp } from "@lar-media/ui/components/error-reporting";
 import { Spinner } from "@lar-media/ui/components/spinner";
 import { RouterProvider, createRouter } from "@tanstack/react-router";
 import { StrictMode } from "react";
@@ -9,16 +11,19 @@ import { NotFoundPage, RouteErrorPage } from "./components/shell/route-states";
 import { openBrowserSession } from "@lar-media/ui/lib/browser-session";
 import { reloadOnStaleChunk } from "@lar-media/ui/lib/stale-build";
 
-import { PLATFORM_URL, SIGN_IN_URL } from "./env";
+import packageJson from "../package.json" with { type: "json" };
+
+import { MEDIA_BASE_URL, PLATFORM_URL, SIGN_IN_URL } from "./env";
 import { parseSearch, stringifySearch } from "./lib/search-params";
 import { routeTree } from "./routeTree.gen";
-import { ReportUnhandledErrors } from "./session/error-reporting";
 import { MoviesSession } from "./session/session";
 
 reloadOnStaleChunk();
 
 /** The origin's one session store, shared with the account client at `/` (ADR 0020). */
 const store = await openBrowserSession();
+
+const app: WebApp = { name: "movies", version: packageJson.version, mediaUrl: MEDIA_BASE_URL };
 
 const platform = createPlatform({
   url: PLATFORM_URL,
@@ -46,8 +51,7 @@ const router = createRouter({
   Wrap: function Providers({ children }: { readonly children: ReactNode }) {
     return (
       <MoviesSession platform={platform}>
-        <ReportUnhandledErrors />
-        {children}
+        <ErrorReporting app={app}>{children}</ErrorReporting>
       </MoviesSession>
     );
   },

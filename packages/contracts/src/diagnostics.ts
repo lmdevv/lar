@@ -364,9 +364,25 @@ export const ClientErrorKind = Schema.Literals([
 /** Where an app caught an error. */
 export type ClientErrorKind = typeof ClientErrorKind.Type;
 
+/**
+ * Which Lar app sent a report: movies and music, on the web and on iOS, and the account app, on the
+ * web only. Error reports and app events name it the same way, as `app` on each log line.
+ */
+export const AppName = Schema.Literals(["movies", "music", "account"]);
+
+/** Which Lar app sent a report. */
+export type AppName = typeof AppName.Type;
+
+/** The Lar apps that run on iOS and send app events. */
+export const IosAppName = AppName.pick(["movies", "music"]);
+
+/** The Lar apps that run on iOS. */
+export type IosAppName = typeof IosAppName.Type;
+
 /** An unexpected error an app caught, for the retained log. */
 export const ClientErrorReport = Schema.Struct({
   platform: ClientPlatform,
+  app: AppName,
   appVersion: Text(CLIENT_ERROR_LIMITS.appVersion),
   kind: ClientErrorKind,
   /** The path or screen the app showed, such as `/titles/abc`. */
@@ -384,12 +400,6 @@ export const ClientErrorReport = Schema.Struct({
 
 /** An unexpected error an app caught. */
 export interface ClientErrorReport extends Schema.Schema.Type<typeof ClientErrorReport> {}
-
-/** Which Lar app sent an app event. */
-export const AppName = Schema.Literals(["movies", "music"]);
-
-/** Which Lar app sent an app event. */
-export type AppName = typeof AppName.Type;
 
 /**
  * An app's release as it reports it: three numbers, and a pre-release of `alpha`, `beta`, or `rc`
@@ -493,7 +503,7 @@ export const AppRoute = Schema.Union([MoviesRoute, MusicRoute]);
 export type AppRoute = typeof AppRoute.Type;
 
 /** Each app's own route patterns, with `unknown`. */
-export const APP_ROUTE: Readonly<Record<AppName, Schema.Schema<AppRoute>>> = {
+export const APP_ROUTE: Readonly<Record<IosAppName, Schema.Schema<AppRoute>>> = {
   movies: MoviesRoute,
   music: MusicRoute,
 };
@@ -642,7 +652,7 @@ export const MAX_APP_EVENTS_BYTES = 96 * 1024;
 
 /** Whether every error report in `request` names one of its own app's route patterns. */
 const routesAreTheApps = (request: {
-  readonly app: AppName;
+  readonly app: IosAppName;
   readonly events: ReadonlyArray<{ readonly event: AppEvent }>;
 }): boolean =>
   request.events.every(
@@ -653,7 +663,7 @@ const routesAreTheApps = (request: {
 /** A batch of an app's events, sent as the signed-in person to `POST /api/app-events`. */
 export const AppEventsRequest = Schema.Struct({
   platform: ClientPlatform,
-  app: AppName,
+  app: IosAppName,
   release: AppRelease,
   bundle: BundleOrigin,
   /** The app runs development JavaScript, whose timings run several times slower than a release's. */

@@ -13,6 +13,8 @@ export { createMediaServer } from "./media-server";
 
 export type { MediaServer, MediaServerOptions, MediaServerSession } from "./media-server";
 
+export type { ErrorContext } from "./client-error-report";
+
 export { openIndexedDb } from "./shared-store";
 
 export { holdGuestSignIn, holdSignIn, readDevice } from "./token-storage";
