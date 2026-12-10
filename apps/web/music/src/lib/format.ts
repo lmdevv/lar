@@ -97,11 +97,6 @@ export const formatAgo = (ms: number, now: number = Date.now()): string => {
   return formatDate(ms);
 };
 
-const weekdays = new Intl.DateTimeFormat("en-US", { weekday: "long" });
-
-/** The day of the week in capitals for the Home eyebrow, such as `FRIDAY`. */
-export const weekday = (ms: number): string => weekdays.format(ms).toUpperCase();
-
 /** `Good morning`, `Good afternoon`, or `Good evening` for the local hour. */
 export const greeting = (ms: number): string => {
   const hour = new Date(ms).getHours();

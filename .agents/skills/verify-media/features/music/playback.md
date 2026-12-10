@@ -16,9 +16,12 @@ length or 30 seconds, whichever is shorter, lands in their history.
 
 ## How to get to it (user POV)
 
-- Desktop web: `Albums` in the Library sidebar, an album, then its `Play` button.
+- Desktop web: `Albums` in the Library sidebar, an album, then its `Play` button or Enter
+  (Shift+Enter shuffles). Settings → Playback lists every key.
 - Phone web: the `Library` tab, an album, then `Play`. The mini player opens Now Playing.
-- The player bar's `Play`/`Pause`, `Next`, and `Open Now Playing` buttons.
+- The player bar's `Play`/`Pause`, `Next`, and `Open Now Playing` buttons, or the keys Space, `]`,
+  and `f`. The bar shows no file format; the `FORMAT` column of `Songs` and a playlist's table, and
+  a song's `File info`, do.
 - Terminal: `lar music queue get`, `lar music queue list`, and `lar music history list`.
 - iOS app: the Library tab, an album, then `Play`.
 
