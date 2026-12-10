@@ -4,6 +4,7 @@
  * module needs no client, so a client that only reports errors loads none of the command list.
  */
 import {
+  type AppName,
   CLIENT_ERROR_LIMITS,
   type ClientErrorKind,
   type ClientErrorReport,
@@ -18,6 +19,7 @@ import { decodeTagged } from "./media-http";
 /** Where an app caught an error. */
 export interface ErrorContext {
   readonly platform: ClientPlatform;
+  readonly app: AppName;
   readonly appVersion: string;
   readonly kind: ClientErrorKind;
   /** The path or screen the app showed, such as `/titles/abc`. */
@@ -75,6 +77,7 @@ export const reportOf = (cause: unknown, context: ErrorContext): ClientErrorRepo
 
   return {
     platform: context.platform,
+    app: context.app,
     appVersion: bounded(context.appVersion, CLIENT_ERROR_LIMITS.appVersion, "unknown"),
     kind: context.kind,
     route: bounded(context.route, CLIENT_ERROR_LIMITS.route, "/"),

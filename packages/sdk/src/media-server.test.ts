@@ -91,6 +91,7 @@ const decodeReport = Schema.decodeUnknownSync(
 
 const context = {
   platform: "web",
+  app: "movies",
   appVersion: "0.2.0",
   kind: "render",
   route: "/movies/watch/title-1",
@@ -183,6 +184,12 @@ describe("createMediaServer", () => {
       ["/api/client-errors", "Bearer jwt-1"],
     ]);
     expect(received.map((each) => decodeReport(each.body).message)).toEqual(["Boom", "Another"]);
+  });
+
+  it("sends no caught error while signed out", async () => {
+    await signedOut().reportCaught(new Error("Broke on the sign-in page"), context);
+
+    expect(received).toEqual([]);
   });
 
   it("pauses caught errors after the server refuses one for its budget, and never rejects", async () => {
