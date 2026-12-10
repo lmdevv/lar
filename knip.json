@@ -12,6 +12,7 @@
         "src/main.ts",
         "src/sign-in-boundary-main.ts",
         "src/music/lyrics/testing/fake-lrclib-main.ts",
+        "src/**/*.tear.ts",
         "scripts/*.ts"
       ],
       "project": ["src/**/*.ts", "scripts/**/*.ts"],
