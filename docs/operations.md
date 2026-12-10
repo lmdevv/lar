@@ -561,14 +561,24 @@ during a stream, first on the GPU without it and then in software.
   `refused`, or `expired`) and whether a ticket came; and giving up on a song (`refused` or
   `failed`). A song that follows another without a gap reports nothing, since it starts without a
   wait, and a copy on the device reports nothing, since it has no ticket. A player sends one batch
-  per playback every 10 s while it has events, and at once as the page closes or the app leaves the
-  foreground; it sends at most 30 events per start and 60 a minute, says how many it left out
-  (`Player.events_dropped`), and loses a batch the service refuses rather than send it again. A
+  per playback every 10 s while it has events, and at once as the page is hidden or closes or the
+  app leaves the foreground. It sends at most 30 lines per start and 60 a minute, the counts of
+  what it left out (`Player.events_dropped`) among them, so a player stuck in a loop writes a
+  bounded number of lines however long it runs. A start's count goes out once, as the start ends
+  or the page or app goes away; counts that come due in a minute with no room left go out as one
+  once the minute has room, marked `earlierStarts` since it may hold earlier starts' events. A
+  player loses a batch the service refuses rather than send it again. A
   fresh ticket or a fallback starts another playback of the same start, whose batches name the
   start's first (`startId`). `lar diagnostics playback <playbackId>`, given any of a start's
   playback ids, joins the start's playbacks of the same account into one timeline with the music
   stream route's lines: `MusicRoutes.stream` at `INFO` for a request from the song's first byte
-  or for a seek's own encode, at `DEBUG` for later ranges and `HEAD`, and the route's failures. A
+  or for a seek's own encode, at `DEBUG` for later ranges and `HEAD`, and the route's failures,
+  each counted as a failed request: an answer it could not serve, a transcode that failed and
+  answered `502` (`MusicRoutes.transcode_failed`), and one that failed mid-stream and broke the
+  stream off (`MusicResponses.live_failed`). An AAC transcode that failed and was replaced with the
+  original logs `MusicRoutes.transcode_fallback`. Each transcode line names its `profile`. A `503`
+  that asks the player to come back for a finished transcode is not a failure: the gapless player
+  asks that way during every transcoded song. A
   playback that names another account's start reads alone. Nothing reports a song skipped while
   the media server was out of reach, or a song whose first ticket was refused: neither holds a
   ticket to report with.

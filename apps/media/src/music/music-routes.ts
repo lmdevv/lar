@@ -315,10 +315,22 @@ export const layer: Layer.Layer<
             Effect.as(text(502, "Transcode failed")),
           );
 
+        // Logged from the response's body, which runs outside this handler's annotations.
+        const liveFailed = (error: MusicTranscoder.TranscodeError) =>
+          Effect.logError(LogEvent.musicLiveFailed, error).pipe(
+            Effect.annotateLogs({
+              ...grantAnnotations(grant.success),
+              app: "music",
+              trackId,
+              profile: transcodeProfile,
+            }),
+          );
+
         // A browser plays the original of a song whose AAC transcode failed, when it can play it.
         const failedOrOriginal = (error: MusicTranscoder.TranscodeError) =>
           !isFragmentedProfile(transcodeProfile) && isBrowserPlayable(source.codec, source.path)
             ? Effect.logWarning(LogEvent.musicTranscodeFallback, error).pipe(
+                Effect.annotateLogs({ trackId, profile: transcodeProfile }),
                 Effect.andThen(original),
               )
             : failed(error);
@@ -328,7 +340,7 @@ export const layer: Layer.Layer<
           // never read, which would leave its ffmpeg run blocked and its permit taken.
           if (request.method !== "GET") return text(405, "Offsets need GET", { allow: "GET" });
 
-          return yield* offsetResponse(input, startMs.value, sessionEnded).pipe(
+          return yield* offsetResponse(input, startMs.value, sessionEnded, liveFailed).pipe(
             Effect.catchTags({
               TranscodeError: failed,
               OffsetRunsBusy: (error) =>
@@ -352,7 +364,7 @@ export const layer: Layer.Layer<
           );
         }
 
-        return yield* transcodedResponse(request, input, sessionEnded).pipe(
+        return yield* transcodedResponse(request, input, sessionEnded, liveFailed).pipe(
           Effect.catchTag("TranscodeError", failedOrOriginal),
         );
       }).pipe(

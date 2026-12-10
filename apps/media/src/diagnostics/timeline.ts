@@ -368,7 +368,7 @@ const RULES = new Map<string, Rule>([
       kind: "events-dropped",
       source: "player",
       summary: (fields) =>
-        `Left out ${plural(number(fields["dropped"]), "more event")} of this start, past the player's limits`,
+        `Left out ${plural(number(fields["dropped"]), "event")} of this start${fields["earlierStarts"] === true ? " or earlier ones" : ""}, past the player's limits`,
     },
   ],
   [
@@ -383,9 +383,18 @@ const RULES = new Map<string, Rule>([
   [
     LogEvent.musicTranscodeFailed,
     {
-      kind: "encoder-failed",
+      kind: "request-failed",
       source: "server",
       summary: (fields) => `Transcode to ${text(fields["profile"])} failed; answered 502`,
+    },
+  ],
+  [
+    LogEvent.musicLiveFailed,
+    {
+      kind: "request-failed",
+      source: "server",
+      summary: (fields) =>
+        `Transcode to ${text(fields["profile"])} failed mid-stream; the stream broke off`,
     },
   ],
   [

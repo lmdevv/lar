@@ -177,9 +177,9 @@ const logObservation = (
       ).pipe(Effect.annotateLogs({ ...fields, trigger, renewed })),
     Unplayable: ({ reason }) =>
       Effect.logError(LogEvent.unplayable).pipe(Effect.annotateLogs({ ...fields, reason })),
-    EventsDropped: ({ count }) =>
+    EventsDropped: ({ count, earlierStarts }) =>
       Effect.logWarning(LogEvent.eventsDropped).pipe(
-        Effect.annotateLogs({ ...fields, dropped: count }),
+        Effect.annotateLogs({ ...fields, dropped: count, earlierStarts: earlierStarts === true }),
       ),
   });
 

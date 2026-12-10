@@ -73,7 +73,7 @@ Preconditions:
   of the side's ffmpeg, then play a song of another album each time, so the queue's next song is
   not one you broke:
   - `fail` on `Drifting_Cargo`, then the `Frightening Freighters EP` album's `Play`: the timeline
-    joins two playbacks, `#1` and `#2`: `encoder-failed` (`Transcode to fmp4-flac failed;
+    joins two playbacks, `#1` and `#2`: `request-failed` (`Transcode to fmp4-flac failed;
     answered 502`), `player-error` (`mse fatal error unsupported: The stream answered 502`),
     `recovery` (`Recovery: html-audio`), then `#2`'s `Stream requested: original (bytes=0-)` and
     `startup`. Either playback id prints the same timeline.

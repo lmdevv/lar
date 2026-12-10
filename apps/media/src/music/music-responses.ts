@@ -241,20 +241,23 @@ const finishedFile = (
     sessionEnded,
   });
 
+/**
+ * Logs a transcode that failed after its response's first byte. The response's body runs after
+ * the request's handler returns, outside what the handler annotates its logs with, so the route
+ * builds this with the fields its own lines carry.
+ */
+export type LiveFailed = (error: MusicTranscoder.TranscodeError) => Effect.Effect<void>;
+
 const liveResponse = (
   input: TranscodeInput,
   bytes: Stream.Stream<Uint8Array, MusicTranscoder.TranscodeError>,
   timing: ReadonlyArray<readonly [string, string]>,
   sessionEnded: Effect.Effect<void> | undefined,
+  liveFailed: LiveFailed,
 ) =>
   HttpEffect.scopeTransferToStream(
     HttpServerResponse.stream(
-      untilSessionEnds(
-        bytes.pipe(
-          Stream.tapError((error) => Effect.logError("MusicResponses.live_failed", error)),
-        ),
-        sessionEnded,
-      ),
+      untilSessionEnds(bytes.pipe(Stream.tapError(liveFailed)), sessionEnded),
       {
         headers: {
           "cache-control": "no-store",
@@ -270,7 +273,8 @@ const liveResponse = (
  * being transcoded gets a `200` streamed as ffmpeg writes it, with no `Content-Length`, no `ETag`,
  * and `Cache-Control: no-store`: fragmented profiles as `audio/mp4` with estimated timing headers
  * (`MusicStreamTimingHeader.estimated`), AAC profiles as ADTS (`audio/aac`). A failure after the
- * first byte aborts the response. Other requests wait for the finished file. The live stream holds
+ * first byte aborts the response and is logged with `liveFailed`. Other requests wait for the
+ * finished file. The live stream holds
  * the transcode in the request's scope until its body ends, and keeps the transcode's files in the
  * cache.
  *
@@ -281,6 +285,7 @@ export const transcodedResponse = Effect.fn("MusicResponses.transcoded")(functio
   request: HttpServerRequest.HttpServerRequest,
   input: TranscodeInput,
   sessionEnded: Effect.Effect<void> | undefined,
+  liveFailed: LiveFailed,
 ): Effect.fn.Return<
   HttpServerResponse.HttpServerResponse,
   MusicTranscoder.TranscodeError | Files.FileError,
@@ -312,6 +317,7 @@ export const transcodedResponse = Effect.fn("MusicResponses.transcoded")(functio
           bytes,
           Option.match(timing, { onNone: () => [], onSome: estimatedTimingHeaders }),
           sessionEnded,
+          liveFailed,
         ),
       ),
   });
@@ -359,7 +365,8 @@ export const finishedResponse = Effect.fn("MusicResponses.finished")(function* (
  * transcoded profile) with a fresh encode from that point, whatever the cache holds: a `200`
  * streamed like a live transcode, with `X-Music-Start-Samples`, `X-Music-Priming-Samples`, and
  * `X-Music-Sample-Rate`, plus an estimated `X-Music-Duration-Samples` for the fragmented profiles.
- * Ranges and validators do not apply. ffmpeg stops when the client goes away.
+ * Ranges and validators do not apply. ffmpeg stops when the client goes away; a failure after the
+ * first byte is logged with `liveFailed`.
  *
  * @returns The response, or `TranscodeError` when ffmpeg fails before its first byte, or
  *   `OffsetRunsBusy` when every offset run is taken.
@@ -368,6 +375,7 @@ export const offsetResponse = Effect.fn("MusicResponses.offset")(function* (
   input: TranscodeInput,
   startMs: number,
   sessionEnded: Effect.Effect<void> | undefined,
+  liveFailed: LiveFailed,
 ) {
   const transcoder = yield* MusicTranscoder.Service;
   const opened = yield* transcoder.openAt(input, startMs);
@@ -388,5 +396,6 @@ export const offsetResponse = Effect.fn("MusicResponses.offset")(function* (
       }),
     ],
     sessionEnded,
+    liveFailed,
   );
 });

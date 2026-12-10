@@ -719,6 +719,7 @@ describe("a song's timeline", () => {
       songPlayer(LogEvent.ticketRenewal, 1000, { trigger: "due", renewed: false }, "WARN"),
       songPlayer(LogEvent.unplayable, 2000, { reason: "refused" }, "ERROR"),
       songPlayer(LogEvent.eventsDropped, 3000, { dropped: 2 }, "WARN"),
+      songPlayer(LogEvent.eventsDropped, 4000, { dropped: 30, earlierStarts: true }, "WARN"),
     ]);
 
     assert.strictEqual(timeline.app, "music");
@@ -731,12 +732,16 @@ describe("a song's timeline", () => {
           "unplayable",
           "Gave up on the song: the media server would not serve the song, even on a new ticket",
         ],
-        ["events-dropped", "Left out 2 more events of this start, past the player's limits"],
+        ["events-dropped", "Left out 2 events of this start, past the player's limits"],
+        [
+          "events-dropped",
+          "Left out 30 events of this start or earlier ones, past the player's limits",
+        ],
       ],
     );
     assert.strictEqual(timeline.drift.status, "not-measured");
     assert.deepStrictEqual(timeline.missing, [
-      "The player left out 2 events past what it reports for one start or in one minute.",
+      "The player left out 32 events past what it reports for one start or in one minute.",
     ]);
   });
 
