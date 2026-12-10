@@ -7130,7 +7130,7 @@ export const coreCommands = {
     scope: "music:play",
     refusesKeys: false,
     tool: "anywhere",
-    summary: "Record that a song you started is playing, once per start, in your history",
+    summary: "Record that you listened to a song you started, once per start, in your history",
     args: Schema.Struct({
       trackId: Schema.String.pipe(Schema.brand("Id<tracks>")),
       playbackId: Schema.String,

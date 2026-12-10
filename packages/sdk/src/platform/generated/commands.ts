@@ -7332,7 +7332,7 @@ export const effectMethods = (method: EffectBuilder) => ({
       status: method.query(music_lyrics_status),
     },
     play: {
-      /** `music.play.report` (mutation, music:play): Record that a song you started is playing, once per start, in your history. */
+      /** `music.play.report` (mutation, music:play): Record that you listened to a song you started, once per start, in your history. */
       report: method.mutation(music_play_report),
       /** `music.play.reportOffline` (mutation, music:play): Record songs a device played offline in your history (500 at most); a play sent again records once. */
       reportOffline: method.mutation(music_play_reportOffline),
@@ -7862,7 +7862,7 @@ export const promiseMethods = (method: PromiseBuilder) => ({
       status: method.query(music_lyrics_status),
     },
     play: {
-      /** `music.play.report` (mutation, music:play): Record that a song you started is playing, once per start, in your history. */
+      /** `music.play.report` (mutation, music:play): Record that you listened to a song you started, once per start, in your history. */
       report: method.mutation(music_play_report),
       /** `music.play.reportOffline` (mutation, music:play): Record songs a device played offline in your history (500 at most); a play sent again records once. */
       reportOffline: method.mutation(music_play_reportOffline),

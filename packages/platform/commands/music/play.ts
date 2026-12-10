@@ -33,7 +33,7 @@ const startResult = v.object({
 
 /** The handlers `convex/music/play.ts` passes to `register`, one per `music.play` command. */
 export interface Handlers {
-  /** `music.play.report` (mutation, music:play): Record that a song you started is playing, once per start, in your history. */
+  /** `music.play.report` (mutation, music:play): Record that you listened to a song you started, once per start, in your history. */
   readonly report: (
     ctx: Omit<MutationCtx, "auth">,
     args: Infer<typeof reportArgs>,

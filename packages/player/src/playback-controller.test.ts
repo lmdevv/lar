@@ -3,6 +3,8 @@ import { createServer } from "node:http";
 import { Schema } from "effect";
 import { describe, expect, it, vi } from "vitest";
 
+import type { QueueEntry } from "./playback-controller";
+import type { RepeatMode } from "./queue-order";
 import {
   BASE,
   NOT_DOWNLOADED,
@@ -148,7 +150,7 @@ describe("PlaybackController", () => {
     await settle();
 
     expect(record.loads).toHaveLength(1);
-    expect(names(sent)).toStrictEqual(["play:a,b,0", "start:a", "report:a,p1"]);
+    expect(names(sent)).toStrictEqual(["play:a,b,0", "start:a"]);
   });
 
   it("plays nothing it asked for ahead when the queue command fails, and keeps the song playing", async () => {
@@ -584,21 +586,6 @@ describe("PlaybackController", () => {
     expect(controller.getSnapshot().current).toBe("1");
   });
 
-  it("plays the song again with a new start when repeat is one", async () => {
-    const { controller, sent, engine } = setup({ playCurrent: "1" });
-
-    await controller.playTracks(["a"], 0);
-    controller.sync(queueOf([one], "1", { repeat: "one" }));
-    await settle();
-    engine().emit({ type: "ended" });
-    await settle();
-
-    expect(names(sent).filter((call) => call.startsWith("report"))).toStrictEqual([
-      "report:a,p1",
-      "report:a,p2",
-    ]);
-  });
-
   it("stops at the start of the last song when the queue runs out", async () => {
     const { controller, engine, saved } = setup({ playCurrent: "1" });
 
@@ -669,7 +656,7 @@ describe("PlaybackController", () => {
     await settle();
 
     expect(controller.getSnapshot().current).toBe("2");
-    expect(names(sent).slice(-2)).toStrictEqual(["report:b,p2", "jump:2"]);
+    expect(names(sent).at(-1)).toBe("jump:2");
   });
 
   it("shows position only for its queue entry and publishes consecutive seeks immediately", async () => {
@@ -1067,12 +1054,13 @@ describe("PlaybackController", () => {
   });
 
   it("drops a history report's failure once another song plays", async () => {
-    const { controller, gates } = setup({ playCurrent: "1" });
+    const { controller, gates, listen } = setup({ playCurrent: "1" });
 
     gates.report.holding = true;
     await controller.playTracks(["a", "b"], 0);
     controller.sync(queueOf([one, two], "1"));
     await settle();
+    listen(30_000);
     await controller.next();
     await settle();
     gates.report.fail("a", "History is unavailable");
@@ -1278,7 +1266,7 @@ describe("PlaybackController casting to a receiver", () => {
     await run.controller.playTracks(["a", "b"], 0);
     run.controller.sync(queueOf([one, two], "1"));
     await settle();
-    run.engine().emit({ type: "time", positionMs: 60_000 });
+    run.listen(20_000);
 
     run.controller.castTo(run.receiver("Living Room TV"));
     await settle();
@@ -1286,7 +1274,7 @@ describe("PlaybackController casting to a receiver", () => {
     expect(run.record.loads.at(-1)).toStrictEqual({
       kind: "cast",
       url: `${BASE}/media/music/stream/a?ticket=t2&p=aac-320`,
-      startMs: 60_000,
+      startMs: 20_000,
     });
     expect(run.controller.getSnapshot()).toMatchObject({
       engine: "cast",
@@ -1295,8 +1283,13 @@ describe("PlaybackController casting to a receiver", () => {
       cast: { receiver: "Living Room TV" },
     });
     expect(run.controller.playingHere()).toMatchObject({ trackId: "a", playing: true });
-    // A new ticket for the receiver, and still one play in history.
-    expect(names(run.sent)).toStrictEqual(["play:a,b,0", "start:a", "report:a,p1", "start:a"]);
+
+    // A new ticket for the receiver, and the time heard here counts toward one play in history.
+    run.listen(10_000);
+    run.listen(30_000);
+
+    expect(names(run.sent)).toStrictEqual(["play:a,b,0", "start:a", "start:a", "report:a,p2"]);
+    expect(run.history).toStrictEqual([{ trackId: "a", playbackId: "p2", startedAt: 1_000_000 }]);
     run.stop();
   });
 
@@ -1396,5 +1389,224 @@ describe("PlaybackController casting to a receiver", () => {
 
     expect(run.controller.getSnapshot().volume).toBe(0.8);
     run.stop();
+  });
+});
+
+/** Plays the queue of `entries`, the first of which is entry 1, from its start on the gapless engine. */
+const playing = async (entries: ReadonlyArray<QueueEntry>, repeat: RepeatMode = "off") => {
+  const run = setup({ playCurrent: "1", mse: true });
+
+  await run.controller.playTracks(
+    entries.map((queued) => queued.track.id),
+    0,
+  );
+  run.controller.sync(queueOf(entries, "1", { repeat }));
+  await settle();
+
+  return run;
+};
+
+describe("PlaybackController play history", () => {
+  it("records nothing for a song skipped after 5 seconds", async () => {
+    const run = await playing([one, two]);
+
+    run.listen(5_000);
+    await run.controller.next();
+    await settle();
+
+    expect(run.controller.getSnapshot().current).toBe("2");
+    expect(run.history).toStrictEqual([]);
+  });
+
+  it("records a start once, after 30 seconds of listening, as starting when it began playing", async () => {
+    const run = await playing([one, two]);
+
+    run.listen(29_000);
+
+    expect(run.history).toStrictEqual([]);
+
+    run.listen(1_000);
+
+    expect(run.history).toStrictEqual([{ trackId: "a", playbackId: "p1", startedAt: 1_000_000 }]);
+
+    run.listen(60_000);
+
+    expect(run.history).toHaveLength(1);
+  });
+
+  it("records a 40-second song once half of it was heard", async () => {
+    const run = await playing([entry("a", "1", 40_000)]);
+
+    run.listen(19_000);
+
+    expect(run.history).toStrictEqual([]);
+
+    run.listen(1_000);
+
+    expect(run.history.map((play) => play.playbackId)).toStrictEqual(["p1"]);
+  });
+
+  it("holds the count while paused or buffering", async () => {
+    const run = await playing([one, two]);
+
+    run.listen(10_000);
+    run.engine().emit({ type: "waiting" });
+    run.clock.monotonic += 20_000;
+    run.engine().emit({ type: "time", positionMs: 10_000 });
+    run.engine().emit({ type: "playing" });
+    run.listen(5_000);
+    await run.controller.togglePlay();
+    run.clock.monotonic += 60_000;
+    run.clock.now += 60_000;
+    run.engine().emit({ type: "time", positionMs: 15_000 });
+    await run.controller.togglePlay();
+    run.listen(14_000);
+
+    expect(run.controller.getSnapshot().engineStatus).toBe("playing");
+    expect(run.history).toStrictEqual([]);
+
+    run.listen(1_000);
+
+    expect(run.history.map((play) => play.playbackId)).toStrictEqual(["p1"]);
+  });
+
+  it("counts nothing for a seek ahead", async () => {
+    const run = await playing([one, two]);
+
+    run.listen(10_000);
+    run.controller.seek(150_000);
+    run.listen(19_000);
+
+    expect(run.history).toStrictEqual([]);
+
+    run.listen(1_000);
+
+    expect(run.history.map((play) => play.playbackId)).toStrictEqual(["p1"]);
+  });
+
+  it("counts next to nothing for a jump the engine reports before the seek reaches the player", async () => {
+    const run = await playing([one, two]);
+
+    run.listen(25_000);
+    // A lock-screen scrub moves the phone's player before its command reaches the controller.
+    run.engine().emit({ type: "time", positionMs: 150_000 });
+    run.controller.seek(150_000);
+    run.listen(4_000);
+
+    expect(run.history).toStrictEqual([]);
+
+    run.listen(1_000);
+
+    expect(run.history.map((play) => play.playbackId)).toStrictEqual(["p1"]);
+  });
+
+  it("counts what played while the app slept, and nothing for a sleep the song stood still through", async () => {
+    const run = await playing([one, two]);
+
+    run.listen(5_000);
+    // The device slept: its clocks moved on, and the song did not.
+    run.clock.monotonic += 600_000;
+    run.clock.now += 600_000;
+    run.engine().emit({ type: "time", positionMs: 5_000 });
+    run.listen(5_000);
+
+    expect(run.history).toStrictEqual([]);
+
+    // The app slept in the background while the song played on, and hears of it all at once.
+    run.clock.monotonic += 20_000;
+    run.clock.now += 20_000;
+    run.engine().emit({ type: "time", positionMs: 30_000 });
+
+    expect(run.history.map((play) => play.playbackId)).toStrictEqual(["p1"]);
+  });
+
+  it("records each loop of repeat one that is heard enough on its own", async () => {
+    const run = await playing([entry("a", "1", 40_000)], "one");
+
+    run.listen(25_000);
+    run.engine().emit({ type: "ended" });
+    await settle();
+    run.listen(10_000);
+    run.engine().emit({ type: "ended" });
+    await settle();
+    run.listen(19_000);
+
+    expect(run.history.map((play) => play.playbackId)).toStrictEqual(["p1"]);
+
+    run.listen(1_000);
+
+    expect(run.history.map((play) => play.playbackId)).toStrictEqual(["p1", "p3"]);
+  });
+
+  it("starts a new count when the engine moves on to the next song by itself", async () => {
+    const run = await playing([one, two]);
+
+    run.listen(25_000);
+    run.controller.seek(190_000);
+    await settle();
+
+    expect(run.record.preloads.at(-1)?.url).toContain("/stream/b?");
+
+    const advancedAt = run.clock.now;
+
+    run.engine().finish();
+    run.listen(5_000);
+
+    expect(run.controller.getSnapshot().current).toBe("2");
+    expect(run.history).toStrictEqual([]);
+
+    run.listen(25_000);
+
+    expect(run.history).toStrictEqual([{ trackId: "b", playbackId: "p2", startedAt: advancedAt }]);
+  });
+
+  it("keeps the count through a ticket renewal, and records the start once with the new ticket's id", async () => {
+    const run = setup({ playCurrent: "1", ticketMs: 60_000 });
+
+    await run.controller.playTracks(["a"], 0);
+    run.controller.sync(queueOf([one], "1"));
+    await settle();
+    run.listen(20_000);
+    await run.controller.togglePlay();
+    run.clock.now += 20_000;
+    await run.controller.togglePlay();
+    await settle();
+
+    expect(
+      run.record.loads.map((load) => [load.url.match(/ticket=(\w+)/u)?.[1], load.startMs]),
+    ).toStrictEqual([
+      ["t1", 0],
+      ["t2", 20_000],
+    ]);
+
+    run.listen(9_000);
+
+    expect(run.history).toStrictEqual([]);
+
+    run.listen(1_000);
+    run.listen(30_000);
+
+    expect(run.history).toStrictEqual([{ trackId: "a", playbackId: "p2", startedAt: 1_000_000 }]);
+  });
+
+  it("never records a start replaced before it was heard enough, whatever its engine says after", async () => {
+    const run = await playing([one, two]);
+
+    run.listen(20_000);
+    run.gates.start.holding = true;
+    const moving = run.controller.next();
+    await settle();
+    // The song before still sounds while the next one's ticket is on its way.
+    run.listen(20_000);
+    run.gates.start.release("b");
+    await moving;
+    await settle();
+    run.listen(5_000);
+
+    expect(run.history).toStrictEqual([]);
+
+    run.listen(25_000);
+
+    expect(run.history.map((play) => [play.trackId, play.playbackId])).toStrictEqual([["b", "p2"]]);
   });
 });

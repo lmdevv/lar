@@ -2,8 +2,8 @@
 
 A user plays an album, pauses, resumes, and skips, and the music really plays: audio advances in
 the browser or on the phone, and the player bar and Now Playing follow. The queue is the
-person's, so the CLI reads the queue the browser started, and each song that starts playing
-lands in their history.
+person's, so the CLI reads the queue the browser started, and each song heard for half its
+length or 30 seconds, whichever is shorter, lands in their history.
 
 ## Sub-features
 
@@ -41,8 +41,9 @@ Preconditions:
   `$S browser --app music wait-audio --advance 1`. The player bar shows `Doppelgänger`.
 - **CLI.** `$S cli -- music queue get` shows `"count": 7` and the entry playing as `current`,
   and `$S cli -- music queue list` lists the album's songs, the one whose `itemId` is `current`
-  being `Doppelgänger`. `$S cli -- music history list` lists `Doppelgänger` first, then
-  `Wanderer`.
+  being `Doppelgänger`. `$S cli -- music history list` doesn't list `Wanderer`, skipped after a
+  few seconds. After `$S browser --app music wait-audio --advance 31` it lists `Doppelgänger`
+  first.
 - **Phone and Now Playing.** Run `$S browser --app music sign-in --page music-phone --device "iPhone 15" --dark`
   and `$S browser --app music open /albums --page music-phone`, then the album and play steps
   with `--page music-phone`. The mini player is the button `Open Now Playing: <song>`. Then
@@ -69,6 +70,9 @@ Preconditions:
 - The album page has a `Play` button in the header, and each row has a `Play <title>` button.
   Scope it with `--exact --in main --nth 0` for the album's own button.
 - The queue is the person's, but whether a page plays and where in the song is the page's own.
+- History records a song once it was heard for half its length or 30 seconds, whichever is
+  shorter. A pause or a seek adds nothing, and a history check right after `Play` finds nothing
+  new.
 - The before side holds its own playback. Run the same steps on both sides before you compare.
 - `audio` reads only the page's own media elements.
 - An iOS app that kept a session to an earlier stack's server, with downloads from it, opens on

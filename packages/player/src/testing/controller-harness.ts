@@ -219,6 +219,13 @@ interface Sent {
   readonly args: ReadonlyArray<unknown>;
 }
 
+/** A start the controller recorded in history (`music.play.report`), and when it began playing. */
+interface Recorded {
+  readonly trackId: string;
+  readonly playbackId: string;
+  readonly startedAt: number;
+}
+
 interface HeldCall {
   readonly id: string;
   readonly release: () => void;
@@ -353,6 +360,9 @@ export const setup = (
   /** The songs `music.tracks.get` was asked for, in order. */
   const lookups: Array<string> = [];
 
+  /** Every start recorded in history, in order. */
+  const history: Array<Recorded> = [];
+
   /** The entry `music.queue.play` answers, read as each call answers, so a test can change it. */
   const answer = { current: options.playCurrent ?? "new" };
 
@@ -377,8 +387,9 @@ export const setup = (
       sent.push({ name: "jump", args: [itemId] });
       await gates.jump.pass(itemId);
     },
-    report: async (trackId, playbackId) => {
+    report: async (trackId, playbackId, startedAt) => {
       sent.push({ name: "report", args: [trackId, playbackId] });
+      history.push({ trackId, playbackId, startedAt });
       await gates.report.pass(trackId);
     },
   };
@@ -474,6 +485,21 @@ export const setup = (
   const stop = controller.start();
   const engine = (): FakeEngine => engines.at(-1) ?? instantEngine("html", record);
 
+  /**
+   * Plays on for `ms`: moves both clocks on a second at a time, and has the engine report the song
+   * that much further each time, as a playing engine does.
+   */
+  const listen = (ms: number): void => {
+    for (let left = ms; left > 0; left -= 1000) {
+      const step = Math.min(1000, left);
+      const playing = engine();
+
+      clock.now += step;
+      clock.monotonic += step;
+      playing.emit({ type: "time", positionMs: playing.samplePlayback().positionMs + step });
+    }
+  };
+
   /** A Cast receiver named `name` that plays at once, whose engine `engine()` answers from now. */
   const receiver = (name: string | null) => {
     const played = instantEngine("cast", record);
@@ -509,6 +535,8 @@ export const setup = (
     controller,
     record,
     sent,
+    history,
+    listen,
     lookups,
     clock,
     saved,
