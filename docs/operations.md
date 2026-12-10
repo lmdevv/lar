@@ -621,8 +621,8 @@ during a stream, first on the GPU without it and then in software.
   correction, an ignored event, a thrown-away sample, a refused move, or a drift past the
   follower's own in-step distance (wider for a player that cannot change its rate), and on leaving
   for the rest of a window under the same rule, so a Jam followed in step writes none within a
-  song: each song change makes one rate nudge on every follower, the host's too, so each song
-  writes one summary per page; `LockScreen.press_ignored` on iOS for a press older than the person's newest
+  song: a song change can make one rate nudge on a follower, the host's too, so a song writes at
+  most one summary per page; `LockScreen.press_ignored` on iOS for a press older than the person's newest
   choice; and `Device.events_dropped` with the count a device left out. A device sends a batch
   every 10 s while it has lines, and at once as the page is hidden or the app leaves the
   foreground, in a request that outlives the page. Each page, every tab of a browser as the iOS
@@ -636,10 +636,13 @@ during a stream, first on the GPU without it and then in software.
   accepted a token of, and as many from every other token together. A core token is a JWT whose
   subject names its person and session, and a page swaps in a new one about 9 minutes into each
   token's 10; the service remembers the session, so a swapped-in token keeps its session's budget,
-  and a flood of made-up tokens holds back only a session it has not yet seen accepted: a page's
-  first batch after sign-in, or after the service restarts. It reads a token's claim without
-  checking its signature, so a forged token draws on, and once the core refuses it ends, only the
-  budget of the session it names, person and session as only that session's tokens carry them. It
+  and a flood of made-up tokens holds back only a session it has not yet seen accepted: a page
+  that signs in during the flood, or sends its first batch after the service restarts, until one
+  of its batches gets through, which a steady flood can put off for as long as it lasts. It reads
+  a token's claim without checking its signature, so a forged token draws on, and once the core
+  refuses it ends, only the budget of the session it names, person and session both. Only that
+  session's tokens and its media tickets carry the two ids, so whoever holds one of a person's
+  stream addresses can hold back that session's lines, and nothing else of it. It
   forgets a session when the core refuses a token naming it, and keeps at most 32 sessions a
   person and 10,000 in all, forgetting the one accepted longest ago, so one person signing in again
   and again pushes out only their own. Remembering only picks the budget: the core checks every
