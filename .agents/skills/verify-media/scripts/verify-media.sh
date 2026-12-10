@@ -216,11 +216,17 @@ start_browser() {
   local music=()
   music_core && music=(--music "$(music_url)")
   # Its own session where setsid(1) exists, so a harness that stops the process group of the command
-  # that ran `up` leaves the host running.
+  # that ran `up` leaves the host running. It keeps none of the descriptors `up` inherited, so a
+  # lock that flock(1) holds around `up` frees when `up` ends.
   local own_session=()
   command -v setsid >/dev/null && own_session=(setsid)
-  CHROMIUM_PATH="$(chromium_path)" nohup "${own_session[@]}" node "$scripts/browser.mjs" serve --state "$state" \
-    --base "$(movies_url)/" --account "$(url)" "${music[@]}" > "$state/browser.log" 2>&1 &
+  (
+    for fd in /dev/fd/*; do fd="${fd##*/}"; ((fd > 2)) && eval "exec $fd>&-"; done
+    export CHROMIUM_PATH
+    CHROMIUM_PATH="$(chromium_path)"
+    exec nohup "${own_session[@]}" node "$scripts/browser.mjs" serve --state "$state" \
+      --base "$(movies_url)/" --account "$(url)" "${music[@]}" > "$state/browser.log" 2>&1
+  ) &
   write_state browser.pid "$!"
   for _ in $(seq 1 100); do
     if [[ -S "$state/browser.sock" ]]; then
@@ -295,6 +301,9 @@ cmd_up() {
       *) die "up: unknown flag $1" ;;
     esac
   done
+  # The seeds give the demo library's titles and albums to the demo people and check what each sees.
+  [[ -z "$library" || "$library" == demo ]] || ((seed == 0)) ||
+    die "the seed needs the demo library's titles and albums; pass --no-seed with --library $library"
   [[ -z "$hardware" ]] || hardware_usable "$hardware"
   [[ -z "$(docker ps -aq --filter "label=com.docker.compose.project=$project")" && ! -d "$state" ]] ||
     die "$project already exists; run \`down --side $side\` first"
@@ -440,7 +449,6 @@ YAML
     timing "setup and the first scans"
   fi
   if ((seed)); then
-    [[ "$library" == "$demo_image" ]] || say "the seed expects the demo library's titles and albums"
     say "seeding the demo people, the kid user, library grants, and watching on the core"
     within 900 "seeding movies" core_seed seed --server "$(convex_url)" --cli "$cli_js" --browser "$scripts/browser.mjs" >&2
     if music_core; then
@@ -1068,6 +1076,7 @@ cmd_ios_up() {
   [[ -z "$(read_state ios_udid)" ]] || die "the $side side already has a simulator; run \`ios down --side $side\`"
   ((sign_in == 0)) || on_mac "test -x $axe" || die "AXe is missing on $mac at ~/media-ios/tools/axe/axe; unpack the release from github.com/cameroncooke/AXe there"
   write_state ios_app "$name"
+  write_state ios_js "$js"
   # The Mac's disk runs nearly full, and a full disk fails a build or a boot halfway with errors
   # that don't say why. A simulator needs about 2 GB; a first build also needs about 7 GB for the
   # synced checkout and its derived data.
@@ -1501,15 +1510,20 @@ timing_load() {
 # and actions.tsv (every launch and press with the wall clock in milliseconds). --record also
 # records the screen to truth.mp4, which app-timings-truth.mjs lines up with actions.tsv.
 ios_timings() {
-  local runs=10 out="$evidence_root/$side/app-timings" record=0
+  local runs=10 out="$evidence_root/$side/app-timings" record=0 allow_dev=0
   while (($#)); do
     case "$1" in
       --runs) runs="$2"; shift 2 ;;
       --out) out="$2"; shift 2 ;;
       --record) record=1; shift ;;
-      *) die "ios timings [--runs N] [--out DIR] [--record]" ;;
+      --allow-dev) allow_dev=1; shift ;;
+      *) die "ios timings [--runs N] [--out DIR] [--record] [--allow-dev]" ;;
     esac
   done
+  # Development JavaScript runs several times slower than a release's, so its timings show nothing a
+  # person sees.
+  [[ "$(read_state ios_js)" == production ]] || ((allow_dev)) ||
+    die "ios timings measures production JavaScript; run \`ios down\` and \`ios up --js production\`, or pass --allow-dev"
   local app id since mac_since launch round opens open point label first_pressed=""
   app="$(ios_app)"
   id="$(udid)"
@@ -1517,6 +1531,8 @@ ios_timings() {
   since="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
   mac_since="$(on_mac "date '+%Y-%m-%d %H:%M:%S'")"
   mkdir -p "$out"
+  # How the pass ran: \`app-timings.mjs compare\` compares two passes only when these match.
+  printf 'js\t%s\ndevice\t%s\nruns\t%s\n' "$(read_state ios_js)" "$(read_state ios_device)" "$runs" > "$out/pass.tsv"
   : > "$out/actions.tsv"
   : > "$out/loads.tsv"
   stamp() { printf '%s\t%s\t%s\n' "$(date +%s%3N)" "$1" "$2" >> "$out/actions.tsv"; }
@@ -1643,7 +1659,7 @@ ios_down() {
   fi
   forward_stop forward_pid
   forward_stop server_forward_pid
-  rm -f "$state/ios_udid" "$state/ios_device" "$state/ios_owned" "$state/ios_app" "$state/metro_pid" \
+  rm -f "$state/ios_udid" "$state/ios_device" "$state/ios_owned" "$state/ios_app" "$state/ios_js" "$state/metro_pid" \
     "$state/metro_port" "$state/forward_pid" "$state/server_forward_pid" "$state/forward_pid.log" \
     "$state/server_forward_pid.log" "$state/ios_offline" "$state/ios_record"
 }
@@ -1651,6 +1667,12 @@ ios_down() {
 # ----------------------------------------------------------------------------------------- evidence
 
 cmd_evidence() {
+  # An after capture shows the image `up` built, so the checkout must not have moved on since.
+  if [[ "${1:-}" == add && " $* " == *" --after "* ]]; then
+    take_side --side after
+    [[ "$(read_state built)" != 1 || "$(read_state rev)" == "$(checkout_rev)" ]] ||
+      die "the checkout changed since the after side's up, so its captures show the old code; run \`down --side after\` and \`up\`, then capture again"
+  fi
   node "$scripts/evidence.mjs" "$@" --root "$root" --run "$run" --evidence "$evidence_root"
 }
 

@@ -167,7 +167,7 @@ Preconditions:
   whole `grid.md` in a PR comment. Keep `start.mp4` and `seek.mp4` out of the PR; they are the demo
   films' frames, at a few MB each.
 
-## Measuring speed and quality
+### Measuring speed and quality
 
 The grid says whether each stage works; `$S transcode-bench` measures how well and how fast each
 encoder does it. It needs no side and no stack: it plans each encode with the service's own code

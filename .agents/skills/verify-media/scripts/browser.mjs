@@ -753,7 +753,11 @@ async function drive({ base, account, music }, network, launchArgs) {
       if (options.path) writeFileSync(output(options, options.path), `${tree}\n`);
       return tree;
     },
-    async screenshot({ page }, options) {
+    async screenshot({ page, recording }, options) {
+      // --show-actions draws a pointer and step titles on the page, which a still would keep.
+      if (recording?.actions) {
+        throw new Error("this page is recording with --show-actions, which draws on the page; take stills after record-stop");
+      }
       const path = output(options, options.path);
       // An element below the fold scrolls into view first, so its images count as in view. It
       // scrolls to the middle of the window: at an edge, a phone's fixed tab bar covers it.

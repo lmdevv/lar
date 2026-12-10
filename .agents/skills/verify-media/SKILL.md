@@ -170,18 +170,6 @@ the CPU.
 | `--no-seed`                     | Stop after setup: only Lucía and the libraries                         |
 | `--no-setup`                    | Leave fresh servers, to verify first-run setup itself                   |
 
-`up` leaves the browser host running in the background, in a session of its own where `setsid(1)`
-exists, so a harness that stops a finished command's process group leaves it running. It keeps
-every file descriptor `up` inherited. Under `flock(1)`, that is the lock, held until `down`: take
-it with `flock -o`, which closes it for the command, or run `$S browser restart` outside the lock
-after `up`. When the host is gone anyway (`doctor` fails `browser host answers`),
-`$S browser restart` starts it again on the running stack.
-
-The image holds the checkout as it was at `up`. After you change code, run `down --side after`
-and `up` again. `doctor` fails when the checkout has moved on since the build. Changes only to
-the paths `.dockerignore` leaves out (`.agents`, `.claude`, `docs`, `nix`) don't count, since the
-image doesn't hold them.
-
 ### Upgrade
 
 `$S upgrade [--side S] --image IMG` updates a running side to another image, as an owner updates
@@ -261,8 +249,7 @@ personal or unlicensed.
 Sign a movies page in as anyone with `$S browser sign-in --page aiko --username aiko` (at `/`,
 then `/movies`), and a music page with `$S browser sign-in --app
 music --page aiko-music --username aiko`. `--library fixtures` generates the stack tests' short
-fixture titles instead (`Big Buck Fixture`, `Fixture Show`), with no music. It needs no download,
-but the seeds need the demo titles and songs, so pair it with `--no-seed`.
+fixture titles instead (`Big Buck Fixture`, `Fixture Show`), with no music and no download.
 
 ## Doctor
 
@@ -421,8 +408,7 @@ $S ios up [--side S] [--app movies|music] [--device "iPhone 17 Pro"] [--udid ID]
 
 `--js production` has Metro serve production JavaScript (`expo start --no-dev --minify`): no
 React development checks, minified, as a release build runs it, though Hermes still compiles it
-from source at each launch. Measure timings with it; the default, `dev`, runs several times
-slower.
+from source at each launch.
 
 `--udid ID` installs and runs the app on a simulator someone else keeps, such as one T3's device
 tools opened, instead of making one; `ios down` then leaves that simulator alone. `--no-sign-in`
@@ -539,8 +525,7 @@ the Mac or 0.5 on this host at any of them is **loaded**. `node scripts/app-timi
 <app> <pass-1-dir> <pass-2-dir>` refuses a loaded pass, or one without `loads.tsv`, and prints why
 instead of a difference (exit 3). Quiet is not enough for launches: two quiet passes of one build
 on two simulators and Metro sessions moved the launch median 231 ms, while three passes on one
-simulator spread 57 ms and opens moved under 10 ms either way. Compare runs made with the same
-`--js` mode, device, and run count; to compare two builds, interleave their passes on one stack,
+simulator spread 57 ms and opens moved under 10 ms either way. To compare two builds, interleave their passes on one stack,
 one simulator, and one Metro (`ios up --source <main checkout>`, then the branch, then main
 again), discard every loaded pass, and trust a change only when it beats how far two quiet passes
 of one build move.
@@ -615,15 +600,14 @@ Proof standards:
 - Verify the side effect behind what's visible: real video or audio with `wait-video` or
   `wait-audio`, the stream's mode in `$S logs`, stored data with `$S cli -- <command>` (such as
   `$S cli -- music history list`), or files in the container with `docker exec`.
-- For a change, capture the same journey on both sides, at the same size, theme, and data. The
+- For a change, capture the same journey on both sides, with the same theme and data. The
   before side is the parent's behavior; a difference you can't explain is a finding.
 
 ### Put it on the PR
 
 A PR that changes what a user sees ships before and after screenshots of each changed screen, at
 desktop and phone size for the web, and a short video of the changed flow. A new screen has only an
-after. Add each pair to the run's manifest, then publish. The manifest outlives `down`, so start
-each PR with `evidence clear`, which empties it and keeps the files:
+after. Add each pair to the run's manifest, then publish:
 
 ```sh
 $S evidence clear
@@ -723,8 +707,6 @@ drive it, and add to the map when a change adds a feature.
 - `Recently added` follows the order each side scanned its files, so Home's row and a grid's
   default order differ between two sides with the same data. Pick `Sort`, `Name` before you compare
   a grid, and expect that row to differ.
-- `--show-actions` draws a pointer and step titles on the page while a recording runs, and they
-  also show in screenshots taken then. Take stills outside a recording.
 - A recording runs in real time, and scripted steps finish in about a second, too fast to follow.
   Pause a second or two after each step's result (`sleep 2` between commands) and before
   `record-stop`, so a reviewer sees each state. A still page holds its last frame.

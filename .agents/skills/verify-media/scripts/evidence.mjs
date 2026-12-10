@@ -36,6 +36,10 @@ const VIDEO = new Set([".mp4", ".mov", ".webm", ".m4v"]);
 
 const root = flags.root;
 const manifest = join(flags.evidence, "manifest.tsv");
+// The manifest outlives `down`, and a run is named for its checkout, so a later PR from the same
+// worktree would publish the last PR's pairs. The first publish records its PR here, and `clear`
+// removes it.
+const publishedTo = join(flags.evidence, "manifest.pr");
 
 const fail = (message) => {
   console.error(`evidence: ${message}`);
@@ -67,6 +71,12 @@ const rows = () =>
         })
     : [];
 
+// A PNG's width from its IHDR chunk, or null for any other image.
+const pngWidth = (file) => {
+  const head = readFileSync(join(root, file)).subarray(0, 24);
+  return head.toString("latin1", 1, 4) === "PNG" && head.toString("latin1", 12, 16) === "IHDR" ? head.readUInt32BE(16) : null;
+};
+
 const add = () => {
   if (!flags.label) fail("add needs --label");
   if (!flags.before && !flags.after) fail("add needs --before, --after, or both");
@@ -74,6 +84,14 @@ const add = () => {
   const after = flags.after ? fromRoot(flags.after) : "";
   if (before && after && kind(before) !== kind(after)) {
     fail("a pair's before and after must both be images or both be videos");
+  }
+  // A pair shows one screen at one window size. A full-page shot's height follows its content, so
+  // only the widths must match.
+  if (before && after && kind(before) === "image") {
+    const [beforeWidth, afterWidth] = [pngWidth(before), pngWidth(after)];
+    if (beforeWidth !== null && afterWidth !== null && beforeWidth !== afterWidth) {
+      fail(`${before} is ${beforeWidth} px wide and ${after} is ${afterWidth}; capture both at the same window size`);
+    }
   }
   mkdirSync(flags.evidence, { recursive: true });
   appendFileSync(manifest, `${flags.label.replaceAll("\t", " ")}\t${before}\t${after}\n`);
@@ -141,6 +159,10 @@ const readBody = () => gh(["pr", "view", flags.pr, "--json", "body", "--jq", ".b
 
 const publish = () => {
   if (!flags.pr && !flags["dry-run"]) fail("publish needs --pr");
+  const earlier = existsSync(publishedTo) ? readFileSync(publishedTo, "utf8").trim() : "";
+  if (flags.pr && earlier && earlier !== flags.pr) {
+    fail(`these pairs went to PR ${earlier}; run \`evidence clear\` and add PR ${flags.pr}'s pairs first`);
+  }
   const items = rows().map((row, index) => {
     const type = kind(row.before ?? row.after);
     const prepare = (file, side) => {
@@ -172,6 +194,7 @@ const publish = () => {
   }
 
   gh(["pr", "edit", flags.pr, "--body-file", bodyFile, ...files.flatMap((file) => ["--attach", `./${file}`])]);
+  writeFileSync(publishedTo, `${flags.pr}\n`);
 
   // Read the body back: every local reference must now be an uploaded asset, and a video must be
   // a bare URL on its own line, which is the form GitHub plays inline.
@@ -192,10 +215,10 @@ const publish = () => {
   console.log(gh(["pr", "view", flags.pr, "--json", "url", "--jq", ".url"]).trim());
 };
 
-// The manifest outlives `down`, and a run is named for its checkout, so a later PR from the same
-// worktree starts from the last one's pairs until they're cleared. The captured files stay.
+// Empties the manifest for the next PR. The captured files stay.
 const clear = () => {
   rmSync(manifest, { force: true });
+  rmSync(publishedTo, { force: true });
   console.log(`cleared ${relative(root, manifest)}`);
 };
 
