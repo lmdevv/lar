@@ -1,8 +1,10 @@
 /**
  * Follows the core's Convex function log and writes the calls worth keeping (`core-calls.ts`) to
- * the retained log: `Core.call_failed` at `ERROR`, `Core.call_refused` at `INFO`, and
- * `Core.call_slow` at `WARN`, and a signed-out caller's call of any outcome as
- * `Core.signed_out_call`, below `ERROR` (`isSignedOut` in `core-calls.ts` states the rule). Each
+ * the retained log: `Core.call_failed` at `ERROR`, `Core.call_refused` at `INFO`,
+ * `Core.call_slow` at `WARN`, `Core.cron_runs_skipped` at `INFO` with the number of runs (`runs`)
+ * of a cron the backend skipped when it was not running, and a signed-out caller's call of any
+ * outcome as `Core.signed_out_call`, below `ERROR` (`isSignedOut` in `core-calls.ts` states the
+ * rule). Each
  * names the function, its kind, what called it, its time, and a code or reason from a closed set;
  * no line holds words a caller chose, beyond text read from the error of a call that is not signed
  * out (`core-calls.ts` says how). A line names a function only when the core has it: the follower
@@ -27,9 +29,11 @@
  * and keeps only the fields it reads, with long strings cut (`function-log-page.ts`), so the
  * memory it holds stays the same however large the page, and every entry still gets its line.
  *
- * A page that holds the whole buffer may have lost calls the follower never read, and a cursor
- * file it cannot read leaves it starting after the newest call, as a first start does:
- * `Core.calls_missed` says so, naming the span the lost calls fell in (`reason`, `since`, `until`)
+ * A page that holds the whole buffer may have lost calls the follower never read, a cursor file it
+ * cannot read leaves it starting after the newest call, as a first start does, and so does a
+ * cursor ahead of the clock and of every call the backend holds, which the backend would log no
+ * call after until its clock passed it; the follower finds one at the first empty page, within the
+ * backend's 60 s wait. `Core.calls_missed` says so, naming the span the lost calls fell in (`reason`, `since`, `until`)
  * since the log does not number its entries. The first is written at once and the rest at most
  * once a minute, each counting the spans it covers (`spans`) and their total length (`gapMs`). A
  * backend that restarted forgets every call, so calls it made after the last read and before it
@@ -95,6 +99,7 @@ const CoreCallEvent = {
   failed: "Core.call_failed",
   refused: "Core.call_refused",
   slow: "Core.call_slow",
+  skipped: "Core.cron_runs_skipped",
   signedOut: "Core.signed_out_call",
   suppressed: "Core.calls_suppressed",
   signedOutSuppressed: "Core.signed_out_calls_suppressed",
@@ -135,6 +140,14 @@ const POLL_GAP = Duration.seconds(1);
 
 /** A cursor no page moved past since this long is saved anyway, for `Core.calls_missed`. */
 const CURSOR_SAVE_EVERY = Duration.minutes(1);
+
+/**
+ * How far a cursor may run ahead of the follower's clock before an empty page after it means the
+ * backend logs no call after it. The backend stamps each call with its own clock, never earlier
+ * than the call before, and runs on the follower's host, so a cursor it gave is behind the clock
+ * by the time the follower reads it; the margin covers a clock that is slewed or a few seconds off.
+ */
+const AHEAD_MARGIN = Duration.seconds(10);
 
 const SUPPRESSED_REPORT_INTERVAL = Duration.minutes(1);
 
@@ -237,20 +250,25 @@ export interface Options {
 
 const iso = (millis: number): string => new Date(millis).toISOString();
 
-const lineAnnotations = (line: CallLine) => ({
-  function: line.function,
-  kind: line.kind,
-  caller: line.caller,
-  identity: line.identity,
-  elapsedMs: line.elapsedMs,
-  endedAt: iso(line.endedAt),
-  requestId: line.requestId,
-  code: line.code,
-  reason: line.reason,
-  error: line.error,
-  at: line.at,
-  retrying: line.retrying,
-});
+/** A line's annotations; `runs` only on a line of skipped cron runs, the one line that has it. */
+const lineAnnotations = (line: CallLine) => {
+  const annotations = {
+    function: line.function,
+    kind: line.kind,
+    caller: line.caller,
+    identity: line.identity,
+    elapsedMs: line.elapsedMs,
+    endedAt: iso(line.endedAt),
+    requestId: line.requestId,
+    code: line.code,
+    reason: line.reason,
+    error: line.error,
+    at: line.at,
+    retrying: line.retrying,
+  };
+
+  return line.runs === null ? annotations : { ...annotations, runs: line.runs };
+};
 
 const writeMissed = ({ reason, since, until, spans, gapMs }: Missed) =>
   Effect.logWarning(CoreCallEvent.missed).pipe(
@@ -517,6 +535,31 @@ export const make = Effect.fn("CoreCallLog.make")(function* (options: Options) {
         : Effect.void,
     );
 
+  /**
+   * Whether the newest call the backend holds is behind `cursor`, in which case the follower now
+   * begins after it, and says calls before it may be missing when there are any.
+   */
+  const aheadOfNewest = Effect.fnUntraced(function* (
+    cursor: number,
+    waiting: ReadonlyArray<Waiting>,
+    now: number,
+  ) {
+    const newest = yield* read(0);
+
+    if (newest.newCursor >= cursor) return false;
+
+    yield* saveCursor(newest.newCursor, waiting, now);
+
+    if (newest.entries.length > 0) {
+      yield* noteMissed(
+        { reason: "cursor_ahead", since: null, until: newest.newCursor, spans: 1, gapMs: null },
+        now,
+      );
+    }
+
+    return true;
+  });
+
   const step = Effect.gen(function* () {
     const { cursor: from, waiting } = yield* Ref.get(position);
     const page = yield* read(Option.getOrElse(from, () => 0));
@@ -542,6 +585,20 @@ export const make = Effect.fn("CoreCallLog.make")(function* (options: Options) {
         );
       }
 
+      return true;
+    }
+
+    // The backend answers a cursor ahead of every call it holds only with calls stamped after it,
+    // which a backend stamping by a clock behind the cursor never makes: a hand-set cursor file,
+    // or a backend that restarted after its clock stepped back. When the newest call is behind it,
+    // the follower begins after that call, as a first start does, and says calls may be missing.
+    // One whose cursors run ahead of the clock as far, as they do after a step back while it ran,
+    // still logs calls after the cursor, and the follower keeps its place.
+    if (
+      page.entries.length === 0 &&
+      from.value - now > Duration.toMillis(AHEAD_MARGIN) &&
+      (yield* aheadOfNewest(from.value, waiting, now))
+    ) {
       return true;
     }
 

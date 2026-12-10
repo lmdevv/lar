@@ -1,6 +1,7 @@
 /**
  * The core's calls as its Convex backend logs them (`/api/stream_function_logs`), and which of
- * them the retained log keeps: an unexpected failure, a refusal, and a call slower than `slowMs`.
+ * them the retained log keeps: an unexpected failure, a refusal, a call slower than `slowMs`, and
+ * the runs of a cron the backend skipped.
  *
  * Who made a call decides how its line is written, by one rule (`isSignedOut`): a call made from
  * outside by a caller who is not signed in is that caller's own until proven otherwise. Its line
@@ -19,7 +20,8 @@
  * core's source the call refused or threw (`at`), read from the error's stack frames, which a value
  * with line breaks that an error quotes can imitate. A refusal's message is written for the
  * client, so a refusal line keeps its code and `at` only. What the backend raised itself, such as
- * arguments it refused or a write conflict, keeps a reason and none of its text.
+ * arguments it refused or a write conflict, keeps a reason and none of its text; a skipped cron
+ * keeps how many runs it skipped.
  */
 import { Option, Schema } from "effect";
 import type { LogLevel } from "effect";
@@ -220,9 +222,12 @@ export type FunctionNames = ReadonlySet<string>;
 /** What a line names in place of a function the core does not have. */
 export const UNKNOWN_FUNCTION = "unknown";
 
-const Outcome = Schema.Literals(["failed", "refused", "slow"]);
+const Outcome = Schema.Literals(["failed", "refused", "slow", "skipped"]);
 
-/** Which kind of line a call gets. */
+/**
+ * Which kind of line a call gets: `skipped` for runs of a cron the backend skipped, which ran
+ * nothing (`BACKEND_ENDED`).
+ */
 type Outcome = typeof Outcome.Type;
 
 /** One kept call: its outcome and the line's annotations. */
@@ -263,6 +268,8 @@ export const CallLine = Schema.Struct({
   at: Schema.NullOr(Schema.String),
   /** True for an attempt the backend runs again, which only a slow line reports. */
   retrying: Schema.Boolean,
+  /** How many runs of a cron the backend skipped, on a skipped line. */
+  runs: Schema.NullOr(Schema.Int),
 });
 
 export type CallLine = typeof CallLine.Type;
@@ -271,12 +278,14 @@ const LEVELS: Readonly<Record<Outcome, LogLevel.Severity>> = {
   failed: "Error",
   refused: "Info",
   slow: "Warn",
+  skipped: "Info",
 };
 
 const SIGNED_OUT_LEVELS: Readonly<Record<Outcome, LogLevel.Severity>> = {
   failed: "Warn",
   refused: "Info",
   slow: "Warn",
+  skipped: "Info",
 };
 
 /** The level a line of `outcome` is written at: a signed-out caller's never `Error`. */
@@ -346,6 +355,48 @@ const BACKEND_REASONS: ReadonlyArray<readonly [RegExp, Reason]> = [
 const backendReason = (message: string): Reason | null =>
   BACKEND_REASONS.find(([wording]) => wording.test(message))?.[1] ?? null;
 
+/** A call the backend ended or never ran while nothing failed (`BACKEND_ENDED`). */
+type Ended = { readonly outcome: "skipped"; readonly runs: number } | { readonly outcome: "none" };
+
+/**
+ * What the backend writes on its own, outside any function's code, for a call it ended or never
+ * ran while nothing failed. Each is matched against the whole error, which the backend writes with
+ * one trailing line break, and only from the one caller it comes from; the same words from any
+ * other caller, or with anything around them, keep the class `verdictOf` gives them otherwise.
+ *
+ * - Runs of a cron that fell due while the backend was stopped, paused, or busy, which it skips
+ *   when it next runs the cron (`SkippingPastScheduledRuns` in convex-backend), and runs on its
+ *   schedule from then on. Nothing ran, so it is no failure: its line says how many runs were
+ *   skipped, the only part of the text it keeps. The job id in the text is the cron's own
+ *   document id.
+ * - An HTTP action whose caller hung up before it answered (`ClientDisconnect`), which the backend
+ *   itself logs at info. It writes no line of its own; a slow one still gets a slow line.
+ */
+const BACKEND_ENDED: ReadonlyArray<
+  readonly [Caller, RegExp, (match: RegExpExecArray) => Ended | null]
+> = [
+  [
+    "cron",
+    /^Skipping (\d{1,9}) run\(s\) of job [0-9a-z]+ because multiple scheduled runs are in the past\n?$/u,
+    (match) => {
+      const runs = Number(match[1]);
+
+      return runs > 0 ? { outcome: "skipped", runs } : null;
+    },
+  ],
+  ["http", /^Client disconnected\n?$/u, () => ({ outcome: "none" })],
+];
+
+const endedOf = (error: string, caller: Caller): Ended | null => {
+  for (const [from, wording, ended] of BACKEND_ENDED) {
+    const match = from === caller ? wording.exec(error) : null;
+
+    if (match !== null) return ended(match);
+  }
+
+  return null;
+};
+
 interface Frame {
   readonly awaited: boolean;
   /** Where the frame is in the core's source, or null outside it. */
@@ -372,6 +423,7 @@ const frameOf = (line: string): Frame | null => {
 const REFUSING_FILE = "core/lib/errors.ts:";
 
 type Verdict =
+  | { readonly outcome: "skipped"; readonly runs: number }
   | { readonly outcome: "refused"; readonly code: Code; readonly at: string | null }
   | {
       readonly outcome: "failed";
@@ -391,9 +443,14 @@ type Verdict =
  * which the backend leaves out, so an error the backend raised from a call the core awaited has
  * only `await` frames, and anything the core's code throws has its throw site, not an `await`,
  * among them. An error the backend raised without running JavaScript, such as arguments it refused
- * before the core ran, has no `Uncaught `.
+ * before the core ran, has no `Uncaught `. A call the backend ended or never ran while nothing
+ * failed (`BACKEND_ENDED`) is skipped, or has no verdict.
  */
-const verdictOf = (error: string, caller: Caller): Verdict => {
+const verdictOf = (error: string, caller: Caller): Verdict | null => {
+  const ended = endedOf(error, caller);
+
+  if (ended !== null) return ended.outcome === "none" ? null : ended;
+
   const lines = error.split("\n");
   const first = lines[0] ?? "";
 
@@ -505,6 +562,8 @@ const lineOf = (
   const outcome: Outcome =
     verdict === null || (verdict.outcome === "refused" && slow) ? "slow" : verdict.outcome;
 
+  const at = verdict?.outcome === "refused" || verdict?.outcome === "failed" ? verdict.at : null;
+
   return Option.some({
     outcome,
     function: fn,
@@ -518,8 +577,9 @@ const lineOf = (
     code: verdict?.outcome === "refused" ? verdict.code : null,
     reason: verdict?.outcome === "failed" ? verdict.reason : null,
     error: verdict?.outcome === "failed" ? verdict.error : null,
-    at: verdict?.at ?? null,
+    at,
     retrying: entry.willRetry,
+    runs: verdict?.outcome === "skipped" ? verdict.runs : null,
   });
 };
 
@@ -649,12 +709,14 @@ const ROUTINE_BUDGET: Budget = { burst: 1, perSecond: 1 / 600 };
 /**
  * Lines of each outcome together, so a flood of one never takes the room of another. A media
  * service start and an admin's ordinary use make a few dozen refusals within minutes, which the
- * refusals' share holds. All three together write at most 80 lines at once, then 16 a minute.
+ * refusals' share holds, and a backend back after an outage skips runs of each of the core's six
+ * crons at most once. All four together write at most 90 lines at once, then 18 a minute.
  */
 const OUTCOME_BUDGETS: Readonly<Record<Outcome, Budget>> = {
   failed: { burst: 40, perSecond: 8 / 60 },
   refused: { burst: 30, perSecond: 6 / 60 },
   slow: { burst: 10, perSecond: 2 / 60 },
+  skipped: { burst: 10, perSecond: 2 / 60 },
 };
 
 /**
@@ -703,8 +765,8 @@ export interface CallBudget {
   readonly drain: () => SuppressedReport;
 }
 
-/** Outcomes from the most severe: a failure, then a slow call, then a refusal. */
-const BY_SEVERITY: ReadonlyArray<Outcome> = ["failed", "slow", "refused"];
+/** Outcomes from the most severe: a failure, a slow call, a refusal, then skipped cron runs. */
+const BY_SEVERITY: ReadonlyArray<Outcome> = ["failed", "slow", "refused", "skipped"];
 
 /** `keys` in groups, one for each outcome present, the most severe first. */
 const groupsOf = (keys: ReadonlyArray<Suppressed>): ReadonlyArray<SuppressedGroup> =>
@@ -794,9 +856,11 @@ export const makeCallBudget = (): CallBudget => {
 export interface Missed {
   /**
    * `buffer_full`, a page held the backend's whole buffer; `cursor_unreadable`, the follower could
-   * not read its saved place and began after the newest call.
+   * not read its saved place and began after the newest call; `cursor_ahead`, its place was ahead
+   * of every call the backend held and of the clock, so the backend would log no call after it for
+   * as long as the two differ, and it began after the newest call.
    */
-  readonly reason: "buffer_full" | "cursor_unreadable";
+  readonly reason: "buffer_full" | "cursor_unreadable" | "cursor_ahead";
   readonly since: number | null;
   readonly until: number;
   readonly spans: number;
@@ -804,7 +868,7 @@ export interface Missed {
 }
 
 const joinMissed = (held: Missed, next: Missed): Missed => ({
-  reason: held.reason === "cursor_unreadable" ? held.reason : next.reason,
+  reason: held.reason === "buffer_full" ? next.reason : held.reason,
   since: held.since === null || next.since === null ? null : Math.min(held.since, next.since),
   until: Math.max(held.until, next.until),
   spans: held.spans + next.spans,

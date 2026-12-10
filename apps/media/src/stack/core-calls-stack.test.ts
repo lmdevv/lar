@@ -2,6 +2,7 @@ import { createServer } from "node:http";
 import type { IncomingMessage, Server, ServerResponse } from "node:http";
 import { join } from "node:path";
 import * as consumers from "node:stream/consumers";
+import { setTimeout as sleep } from "node:timers/promises";
 
 import { NodeServices } from "@effect/platform-node";
 import type { LogRecord } from "@lar-media/contracts/diagnostics";
@@ -740,6 +741,50 @@ describe.skipIf(core === undefined)("the core's calls in the retained log", () =
   );
 
   it(
+    "writes the runs of crons the backend skipped while it was paused as INFO lines, and no failure",
+    { timeout: 120_000 },
+    async () => {
+      const follower = await startFollower(await newDataDir());
+
+      // A paused backend runs no cron, as a stopped one does, and skips the runs that fell due when
+      // it runs each again: 25 s holds at least two runs of the core's two 10 s crons.
+      try {
+        await setPaused(true);
+        await sleep(25_000);
+      } finally {
+        await setPaused(false);
+      }
+
+      const skipped = await eventually("both 10 s crons' skipped runs", async () => {
+        const found = (await follower.records()).filter(
+          (record) => record.message === "Core.cron_runs_skipped",
+        );
+
+        const functions = new Set(found.map((record) => record.annotations["function"]));
+
+        return functions.has("core/jobs/leases:releaseExpired") &&
+          functions.has("core/together/presence:sweep")
+          ? Option.some(found)
+          : Option.none();
+      });
+
+      expect(
+        skipped.every(
+          (record) =>
+            record.level === "INFO" &&
+            record.annotations["caller"] === "cron" &&
+            Number(record.annotations["runs"]) >= 1,
+        ),
+      ).toBe(true);
+      expect(
+        (await follower.records()).filter((record) => record.message === "Core.call_failed"),
+      ).toEqual([]);
+
+      await follower.stop();
+    },
+  );
+
+  it(
     "writes a failure that comes after a page of strangers' calls too large to read whole",
     { timeout: 300_000 },
     async () => {
@@ -899,6 +944,23 @@ const callSignedOut = async (kind: "query" | "action", body: ApiCall): Promise<v
 };
 
 const failSignedOut = (body: ApiCall): Promise<void> => callSignedOut("query", body);
+
+/** Pauses or resumes the stack's backend with the admin key, as `npx convex deployment` can. */
+const setPaused = async (paused: boolean): Promise<void> => {
+  const response = await fetch(
+    `${core?.url ?? ""}/api/v1/${paused ? "pause" : "unpause"}_deployment`,
+    {
+      method: "POST",
+      headers: {
+        authorization: `Convex ${core?.adminKey ?? ""}`,
+        "content-type": "application/json",
+      },
+      body: "{}",
+    },
+  );
+
+  expect(response.status).toBe(200);
+};
 
 const forward = async (url: string, request: IncomingMessage, response: ServerResponse) => {
   try {

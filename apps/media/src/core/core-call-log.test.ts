@@ -90,13 +90,20 @@ interface Run {
 
 /**
  * Follows a fake backend that answers the log's reads with `answers` in turn, then with empty
- * pages at the cursor asked, until the test's scope ends.
+ * pages at the cursor asked, until the test's scope ends; from `saved` when given, as a cursor
+ * file holds it.
  */
-const follow = (answers: ReadonlyArray<Answer>) =>
+const follow = (answers: ReadonlyArray<Answer>, saved?: number) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const directory = yield* fs.makeTempDirectoryScoped({ prefix: "media-core-call-log-" });
+    const cursorFile = path.join(directory, "core-calls.cursor");
+
+    if (saved !== undefined) {
+      yield* fs.writeFileString(cursorFile, JSON.stringify({ cursor: saved, waiting: [] }));
+    }
+
     const logged: Array<LogRecord> = [];
     const cursors: Array<number> = [];
     const askedAt: Array<number> = [];
@@ -121,7 +128,7 @@ const follow = (answers: ReadonlyArray<Answer>) =>
     yield* CoreCallLog.make({
       convexUrl: "http://core.test",
       adminKey: Redacted.make("admin-key"),
-      cursorFile: path.join(directory, "core-calls.cursor"),
+      cursorFile,
       slowMs: 1000,
     }).pipe(
       Effect.provideService(HttpClient.HttpClient, client),
@@ -162,6 +169,9 @@ const failedSeed = (run: Run): ReadonlyArray<LogRecord> =>
   lines(run, "Core.call_failed").filter(
     (record) => record.annotations["function"] === "core/limitsProbe:seed",
   );
+
+/** Five minutes past the test clock's start, as a cursor file set ahead of the clock holds. */
+const AHEAD = 300_000;
 
 layer(NodeServices.layer, { excludeTestServices: true })("the follower, in real time", (it) => {
   it.effect(
@@ -280,6 +290,91 @@ layer(NodeServices.layer)("the follower, on the test clock", (it) => {
         expect(run.cursors.slice(0, 3)).toEqual([0, 10, 10]);
         expect(gapAfterSecondRead(run)).toBeGreaterThanOrEqual(180_000 + 60_000);
         expect(lines(run, "Core.log_resumed")).toHaveLength(1);
+      }).pipe(Effect.scoped),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "says calls may be missing and begins after the newest call when it starts from a cursor ahead of the clock",
+    () =>
+      Effect.gen(function* () {
+        const run = yield* follow(
+          [page([], AHEAD), page([fixtures.cron], 120_000), page([fixtures.failedThrow], 121_000)],
+          AHEAD,
+        );
+
+        yield* until(
+          "the failure's line",
+          () => failedSeed(run).length > 0,
+          TestClock.adjust("1 second"),
+        );
+
+        const [missed, ...more] = lines(run, "Core.calls_missed");
+
+        expect(more).toEqual([]);
+        expect(missed?.level).toBe("WARN");
+        expect(missed?.annotations).toMatchObject({
+          reason: "cursor_ahead",
+          since: null,
+          until: new Date(120_000).toISOString(),
+        });
+        expect(run.cursors.slice(0, 3)).toEqual([AHEAD, 0, 120_000]);
+      }).pipe(Effect.scoped),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "says calls may be missing when a backend that restarted logs every call behind its cursor",
+    () =>
+      Effect.gen(function* () {
+        // The backend's clock ran ahead, then it restarted on the right time: its new calls are
+        // stamped behind the cursor the follower holds, and no page after the cursor holds them.
+        const run = yield* follow([
+          page([], 10),
+          page([fixtures.cron], AHEAD),
+          page([], AHEAD),
+          page([fixtures.cron], 50_000),
+          page([fixtures.failedThrow], 51_000),
+        ]);
+
+        yield* until(
+          "the failure's line",
+          () => failedSeed(run).length > 0,
+          TestClock.adjust("1 second"),
+        );
+
+        expect(
+          lines(run, "Core.calls_missed").map((record) => [
+            record.annotations["reason"],
+            record.annotations["until"],
+          ]),
+        ).toEqual([["cursor_ahead", new Date(50_000).toISOString()]]);
+        expect(run.cursors.slice(0, 5)).toEqual([0, 10, AHEAD, 0, 50_000]);
+      }).pipe(Effect.scoped),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "keeps its place, with no line, while the backend still logs calls after a cursor ahead of the clock",
+    () =>
+      Effect.gen(function* () {
+        // A clock that stepped back while the backend ran: it stamps each call after the last.
+        const run = yield* follow([
+          page([], 10),
+          page([fixtures.cron], AHEAD),
+          page([], AHEAD),
+          page([fixtures.cron], AHEAD),
+          page([fixtures.failedThrow], AHEAD + 1),
+        ]);
+
+        yield* until(
+          "the failure's line",
+          () => failedSeed(run).length > 0,
+          TestClock.adjust("1 second"),
+        );
+
+        expect(lines(run, "Core.calls_missed")).toEqual([]);
+        expect(run.cursors.slice(0, 5)).toEqual([0, 10, AHEAD, 0, AHEAD]);
       }).pipe(Effect.scoped),
     { timeout: 60_000 },
   );

@@ -59,6 +59,7 @@ const FUNCTIONS: FunctionNames = new Set([
   "core/limitsProbe:add",
   "core/limitsProbe:seedFromAction",
   "core/jobs/leases:releaseExpired",
+  "core/together/presence:sweep",
   "core/sessions:purge",
   "core/auth/apiKeys:issueServiceKey",
   "core/auth/apiKeys:storeServiceKey",
@@ -118,6 +119,7 @@ const budgetLine = (
   error: null,
   at: null,
   retrying: false,
+  runs: null,
 });
 
 describe("classify", () => {
@@ -137,6 +139,7 @@ describe("classify", () => {
       error: null,
       at: "core/auth/caller.ts:96:32",
       retrying: false,
+      runs: null,
     });
 
     assert.include(line("refusedSignedOutOverHttp"), {
@@ -404,7 +407,86 @@ describe("classify", () => {
       error: null,
       at: null,
       retrying: false,
+      runs: null,
     });
+  });
+
+  it("writes the runs of a cron the backend skipped after an outage as one INFO line, not a failure", () => {
+    for (const [name, fn, runs] of [
+      ["cronRunsSkippedAfterStop", "core/jobs/leases:releaseExpired", 4],
+      ["cronRunsSkippedAfterPause", "core/together/presence:sweep", 3],
+    ] as const) {
+      const written = line(name);
+
+      assert.deepInclude(
+        written,
+        {
+          outcome: "skipped",
+          function: fn,
+          kind: "mutation",
+          caller: "cron",
+          signedOut: false,
+          runs,
+          code: null,
+          reason: null,
+          error: null,
+          at: null,
+        },
+        name,
+      );
+      assert.strictEqual(levelOf(written), "Info", name);
+    }
+  });
+
+  it("keeps a skip's class for its words from another caller, changed, or with more around them", () => {
+    const skip = entry("cronRunsSkippedAfterStop");
+    const words = skip.error ?? "";
+
+    const classes = [
+      { ...skip, caller: "SyncWorker", identityType: "user" },
+      { ...skip, caller: "Scheduler" },
+      { ...skip, error: `${words}more` },
+      { ...skip, error: `Uncaught Error: ${words}` },
+      { ...skip, error: words.replace("Skipping 4", "Skipping 0") },
+      { ...skip, error: words.replace("of job", "of a job") },
+    ].map((changed) => {
+      const written = Option.getOrThrow(classify(changed, SLOW_MS, FUNCTIONS));
+
+      return [written.outcome, written.runs];
+    });
+
+    assert.deepStrictEqual(classes, [
+      ["failed", null],
+      ["failed", null],
+      ["failed", null],
+      ["failed", null],
+      ["failed", null],
+      ["failed", null],
+    ]);
+  });
+
+  it("writes no failure for an HTTP action whose caller hung up, and a slow line when slow", () => {
+    // The backend's own words for it (`ClientDisconnect` in convex-backend), on the captured HTTP
+    // action as a signed-in caller: the core's routes answer in about a millisecond, so no caller
+    // of them hangs up in time to capture one.
+    const hungUp = {
+      ...entry("httpAction"),
+      identityType: "user",
+      error: "Client disconnected\n",
+    };
+
+    assert.isTrue(Option.isNone(classify(hungUp, SLOW_MS, FUNCTIONS)));
+    assert.deepInclude(
+      Option.getOrThrow(classify({ ...hungUp, executionTime: 2 }, SLOW_MS, FUNCTIONS)),
+      {
+        outcome: "slow",
+        reason: null,
+      },
+    );
+    assert.deepInclude(
+      Option.getOrThrow(classify({ ...hungUp, caller: "SyncWorker" }, SLOW_MS, FUNCTIONS)),
+      { outcome: "failed", reason: "backend" },
+    );
   });
 
   it("names a function or route the core does not have unknown", () => {
@@ -1048,17 +1130,17 @@ describe("call budget", () => {
     assert.isTrue(budget.allow(budgetLine("failed", "core/f:broken"), 500));
   });
 
-  it("holds each outcome to its own share of 80 lines at once", () => {
+  it("holds each outcome to its own share of 90 lines at once", () => {
     const budget = makeCallBudget();
 
-    const written = (["failed", "refused", "slow"] as const).map(
+    const written = (["failed", "refused", "slow", "skipped"] as const).map(
       (outcome) =>
         Array.from({ length: 200 }, (_, index) =>
           budget.allow(budgetLine(outcome, `core/f:g${String(index)}`), 0),
         ).filter(Boolean).length,
     );
 
-    assert.deepStrictEqual(written, [40, 30, 10]);
+    assert.deepStrictEqual(written, [40, 30, 10, 10]);
 
     const report = budget.drain();
 
@@ -1071,6 +1153,7 @@ describe("call budget", () => {
       },
       { outcome: "slow", functions: 190, calls: 190 },
       { outcome: "refused", functions: 170, calls: 170 },
+      { outcome: "skipped", functions: 190, calls: 190 },
     ]);
   });
 

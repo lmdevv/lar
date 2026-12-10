@@ -591,9 +591,10 @@ during a stream, first on the GPU without it and then in software.
 - The media service follows the core's Convex function log (`GET /api/stream_function_logs` with
   the core's admin key, each request waiting up to 60 s for a call). It asks again at once after a
   page that held calls, so it reads as fast as the backend answers, and waits a second after an
-  empty page. It keeps three kinds of call in the retained log: an unexpected failure as
-  `Core.call_failed` at `ERROR`, a refusal as `Core.call_refused` at `INFO`, and a call that took
-  1 s or more as `Core.call_slow` at `WARN`. Other calls write nothing. A refusal is a
+  empty page. It keeps four kinds of call in the retained log: an unexpected failure as
+  `Core.call_failed` at `ERROR`, a refusal as `Core.call_refused` at `INFO`, a call that took
+  1 s or more as `Core.call_slow` at `WARN`, and runs of a cron the backend skipped as
+  `Core.cron_runs_skipped` at `INFO`. Other calls write nothing. A refusal is a
   `ConvexError` with one of the core's codes, such as `forbidden`, wherever it was thrown,
   including in a query or mutation an action ran, or a malformed call from outside the core:
   arguments its validator refuses or the sync protocol cannot read (`invalid_args`, such as
@@ -603,8 +604,16 @@ during a stream, first on the GPU without it and then in software.
   from the top again. The follower knows that answer only by the backend's exact wording, for a
   cursor from another query or one that does not parse, from a caller outside the core, raised
   from a database call the core's code awaited. The same words thrown by the core's code, sent by a
-  caller, or met by a call the core made stay a failure. Backend wording the follower does not
-  know stays a failure with reason `backend`. Each line names the `function`, its `kind`
+  caller, or met by a call the core made stay a failure. A cron's runs that fell due while the
+  backend was stopped, paused, or busy are skipped when it runs the cron again (`Skipping N
+  run(s) of job … because multiple scheduled runs are in the past`); nothing ran, so the line is
+  `Core.cron_runs_skipped` with `runs`, the number skipped, and says the server was away. A cron
+  skips once it missed two runs, so a backend down or asleep for more than about 20 s writes one
+  for each of the core's 10 s crons, and one for its 1-minute cron after about 2 minutes. An HTTP
+  action whose caller hung up before it answered (`Client disconnected`) writes no
+  line unless it was slow. The follower knows both only by the backend's exact words, from a cron
+  and from an HTTP route; anything else in those words keeps its class. Backend wording the
+  follower does not know stays a failure with reason `backend`. Each line names the `function`, its `kind`
   (`query`, `mutation`, `action`, `httpAction`), what ran it as `caller` (`client` for a
   WebSocket, such as an app or the media service; `httpApi`, `http`, `scheduler`, `cron`,
   `action` for a call an action made, `dashboard`, or `other`), `identity` (`user`,
@@ -657,8 +666,8 @@ during a stream, first on the GPU without it and then in software.
   so a value with line breaks that an error quotes can imitate one.
 - Budgets keep a failing function or a misbehaving client from filling the log: each function,
   outcome, and code gets 5 lines at once, then one a minute, and each outcome has its own share:
-  failures 40 lines at once, then 8 a minute; refusals 30, then 6 a minute; slow calls 10, then 2
-  a minute, so a flood of refusals never holds back a failure. `unauthenticated`, `pending`, and
+  failures 40 lines at once, then 8 a minute; refusals 30, then 6 a minute; slow calls and
+  skipped cron runs 10 each, then 2 a minute, so a flood of refusals never holds back a failure. `unauthenticated`, `pending`, and
   `invalid_cursor` refusals are routine, since healthy clients meet them (a session that ended
   refuses every subscription it held, a device asks about its unapproved code every few seconds,
   and a queue an album replaced refuses the next page a client asks for), so they get one line,
@@ -684,11 +693,19 @@ during a stream, first on the GPU without it and then in software.
   until a save works again; a restart in between may write those lines again. A hard kill loses
   the counts held since the last minute's report, which a stop writes. `Core.calls_missed` at
   `WARN` says the follower may have lost calls, with a `reason`. `buffer_full` is a page that held
-  the whole buffer, so calls between the last read and the page's first call may be lost. A test
-  stack first lost calls at about 20,000 calls a second. `cursor_unreadable` is a place file that is
-  garbled, of another shape, or empty, so the follower starts after the newest call and calls
-  before then may be missing. Each line has `since` and `until`, the span the lost calls fell in
-  (`since` is `null` for `cursor_unreadable`), `spans`, the number of such spans, and `gapMs`, their
+  the whole buffer, so calls between the last read and the page's first call may be lost. On the
+  all-in-one image, with a second reader on the same log, calls were first lost at about 10,000
+  calls a second; past the rate the follower keeps up with, each span it could not read writes
+  `buffer_full`. `cursor_unreadable` is a place file that is garbled, of another shape, or empty,
+  so the follower starts after the newest call and calls before then may be missing.
+  `cursor_ahead` is a place more than 10 s ahead of the clock and of every call the backend holds,
+  as a hand-set place file or a backend that restarted after its clock stepped back leaves; the
+  backend would log no call after it until its clock caught up. The follower finds one at the
+  first empty page, within the backend's 60 s wait, and starts after the newest call; calls
+  before then may be missing. A backend that still logs calls after the place, as one does whose
+  clock stepped back while it ran, keeps the follower's place and writes no line. Each line has
+  `since` and `until`, the span the lost calls fell in (`since` is `null` for `cursor_unreadable`
+  and `cursor_ahead`), `spans`, the number of such spans, and `gapMs`, their
   total length, or `null` when one has no start. The first is written at once, then at most one a
   minute, joining the spans in between. The log does not number its calls, so their count is
   unknown. A backend that restarts forgets its calls, so calls it made after the follower's last
