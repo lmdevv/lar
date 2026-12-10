@@ -17,8 +17,9 @@
  *
  * A request with no token is refused with 401 before anything else. Three budgets keep a device
  * stuck in a loop from rotating the log's history out: one for requests, checked before the core
- * is asked who is calling, apart for each token the core accepted lately (`caller-budget.ts`) and
- * shared by every other; one per account; and one for every account together. The last two count
+ * is asked who is calling, apart for each session the core accepted a token of, whatever token of
+ * it comes next (`caller-budget.ts`), and shared by every other token; one per account; and one
+ * for every account together. The last two count
  * events. Every 30 s `DeviceEvents.suppressed` counts the events each account, or anyone not yet
  * known, sent over.
  */
@@ -213,11 +214,7 @@ export const layer: Layer.Layer<never, never, HttpRouter.HttpRouter | CoreCaller
 
         if (Option.isSome(refusal)) return refusal.value;
 
-        const caller = yield* callers.checked(
-          bearer,
-          attemptedAt,
-          auth.authorize(bearer, "authenticated"),
-        );
+        const caller = yield* callers.checked(bearer, auth.authorize(bearer, "authenticated"));
 
         if (caller.deviceId === null) {
           return yield* new Forbidden({

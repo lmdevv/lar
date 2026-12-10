@@ -30,7 +30,6 @@ import { FetchHttpClient, HttpServer } from "effect/http";
 import { TestClock } from "effect/testing";
 
 import * as CoreCallers from "../core/core-callers.ts";
-import { REMEMBERED_MS } from "../http/caller-budget.ts";
 import { MAX_REQUEST_BODY_BYTES } from "../http/hardening.ts";
 import { serve } from "../http/http-server.ts";
 import * as LogsRoutes from "../logging/logs-routes.ts";
@@ -38,21 +37,57 @@ import * as RetainedLogs from "../logging/retained-logs.ts";
 import { redactedLine } from "../observability.ts";
 import * as DeviceEvents from "./device-events.ts";
 
-const ADMIN_TOKEN = "admin-token";
-
-/** Tokens whose session ended, which the core no longer accepts. */
+/** Sessions the core ended: it accepts no token of theirs. */
 const ended = new Set<string>();
 
-/**
- * The admin; a member on device `dev<id>` for every `member-<id>` token, so each test has its own
- * budget; a member signed in on no device, as an API key is, for every `key-<id>` token; and a
- * share-link guest, on no device either, for every `guest-<id>` token. The core accepts none in
- * `ended`.
- */
-const callerOf = (token: string): Option.Option<CoreCallers.Caller> => {
-  if (ended.has(token)) return Option.none();
+let issued = 0;
 
-  if (token === ADMIN_TOKEN) {
+const encoded = (value: Schema.Json): string =>
+  Buffer.from(JSON.stringify(value)).toString("base64url");
+
+/**
+ * A new token of `person`'s session `session`, their only one unless named, shaped as the core's: a
+ * JWT whose subject names the person and the session. Each call issues another, as a page's
+ * refresh does. A `forged` one is not signed by the core's key, so the core refuses it.
+ */
+const tokenOf = (person: string, session = `session_${person}`, forged = false): string => {
+  issued += 1;
+
+  return [
+    encoded({ alg: "RS256", typ: "JWT" }),
+    encoded({ sub: `${person}|${session}`, iat: issued }),
+    forged ? "forged" : "signed",
+  ].join(".");
+};
+
+const ADMIN_TOKEN = tokenOf("admin");
+
+const decodeSubject = Schema.decodeUnknownOption(
+  Schema.fromJsonString(Schema.Struct({ sub: Schema.String })),
+);
+
+/** The person and session of a token the core signed and whose session it has not ended. */
+const liveClaim = (token: string): Option.Option<readonly [string, string]> => {
+  const [, payload = "", signature] = token.split(".");
+
+  if (signature !== "signed") return Option.none();
+
+  return decodeSubject(Buffer.from(payload, "base64url").toString("utf8")).pipe(
+    Option.flatMap(({ sub }) => {
+      const [person = "", session = ""] = sub.split("|");
+
+      return ended.has(session) ? Option.none() : Option.some([person, session] as const);
+    }),
+  );
+};
+
+/**
+ * The admin; a member on device `dev<id>` for every `member-<id>`, so each test has its own
+ * budget; a member signed in on no device, as an API key is, for every `key-<id>`; and a share-link
+ * guest, on no device either, for every `guest-<id>`.
+ */
+const callerOfPerson = (person: string): Option.Option<CoreCallers.Caller> => {
+  if (person === "admin") {
     return Option.some({
       userId: UserId.make("user_admin"),
       role: "admin",
@@ -61,7 +96,7 @@ const callerOf = (token: string): Option.Option<CoreCallers.Caller> => {
     });
   }
 
-  const [kind, id] = token.split("-");
+  const [kind, id] = person.split("-");
 
   if (id === undefined) return Option.none();
 
@@ -83,6 +118,10 @@ const callerOf = (token: string): Option.Option<CoreCallers.Caller> => {
       })
     : Option.none();
 };
+
+/** Who the core says a token is: none for a token it did not sign or whose session ended. */
+const callerOf = (token: string): Option.Option<CoreCallers.Caller> =>
+  liveClaim(token).pipe(Option.flatMap(([person]) => callerOfPerson(person)));
 
 const authLayer = Layer.succeed(
   CoreCallers.Service,
@@ -265,7 +304,7 @@ layer(serverLayer, { timeout: 30_000 })("device events", (it) => {
 
       const response = yield* post(
         PATH,
-        Option.some(`member-${id}`),
+        Option.some(tokenOf(`member-${id}`)),
         batch([
           { ...applied(7), playbackId: PLAYBACK, startId: START },
           {
@@ -361,10 +400,10 @@ layer(serverLayer, { timeout: 30_000 })("device events", (it) => {
     () =>
       Effect.gen(function* () {
         const id = unique();
-        const member = Option.some(`member-${id}`);
+        const member = Option.some(tokenOf(`member-${id}`));
 
-        const guest = yield* post(PATH, Option.some(`guest-${id}`), batch([applied(1)]));
-        const key = yield* post(PATH, Option.some(`key-${id}`), batch([applied(1)]));
+        const guest = yield* post(PATH, Option.some(tokenOf(`guest-${id}`)), batch([applied(1)]));
+        const key = yield* post(PATH, Option.some(tokenOf(`key-${id}`)), batch([applied(1)]));
         const named = yield* post(PATH, member, batch([applied(2)], { deviceId: "k57forged" }));
 
         const person = yield* post(
@@ -385,7 +424,7 @@ layer(serverLayer, { timeout: 30_000 })("device events", (it) => {
   it.effect("refuse any text outside the fixed set, and a start without its playback", () =>
     Effect.gen(function* () {
       const id = unique();
-      const token = Option.some(`member-${id}`);
+      const token = Option.some(tokenOf(`member-${id}`));
 
       const outcome = yield* post(
         PATH,
@@ -418,7 +457,7 @@ layer(serverLayer, { timeout: 30_000 })("device events", (it) => {
 
   it.effect("refuse a body past the cap, or of no declared length, before reading it", () =>
     Effect.gen(function* () {
-      const token = `member-${unique()}`;
+      const token = tokenOf(`member-${unique()}`);
       const oversize = `{"pad":"${"a".repeat(MAX_DEVICE_EVENTS_BYTES)}"}`;
 
       const declared = yield* postRaw(oversize, token);
@@ -458,7 +497,11 @@ layer(serverLayer, { timeout: 30_000 })("device events", (it) => {
           statuses.add((yield* post(PATH, Option.none(), batch([applied(1)]))).status);
         }
 
-        const member = yield* post(PATH, Option.some(`member-${unique()}`), batch([applied(1)]));
+        const member = yield* post(
+          PATH,
+          Option.some(tokenOf(`member-${unique()}`)),
+          batch([applied(1)]),
+        );
 
         assert.deepStrictEqual([...statuses], [401]);
         assert.strictEqual(member.status, 204);
@@ -466,52 +509,92 @@ layer(serverLayer, { timeout: 30_000 })("device events", (it) => {
   );
 
   it.effect(
-    "keep a member the core accepted lately apart from a flood of tokens it does not know",
+    "keep a member's session apart from a flood of tokens the core does not know, through each token the session swaps in",
     () =>
       Effect.gen(function* () {
-        const known = Option.some(`member-${unique()}`);
-        const first = yield* post(PATH, known, batch([applied(1)]));
+        const id = unique();
+        const member = `member-${id}`;
+        const first = yield* post(PATH, Option.some(tokenOf(member)), batch([applied(1)]));
         const flood = yield* floodUnknownTokens;
-        const during = yield* post(PATH, known, batch([applied(2)]));
-        const stranger = yield* post(PATH, Option.some(`member-${unique()}`), batch([applied(1)]));
+        // The page swaps in a new token of the same session, as it does every few minutes.
+        const swapped = yield* post(PATH, Option.some(tokenOf(member)), batch([applied(2)]));
+
+        const stranger = yield* post(
+          PATH,
+          Option.some(tokenOf(`member-${unique()}`)),
+          batch([applied(1)]),
+        );
 
         yield* refillUnknown;
+        const written = yield* grep(`user_${id}`);
 
-        assert.deepStrictEqual([first.status, flood, during.status], [204, 429, 204]);
+        assert.deepStrictEqual([first.status, flood, swapped.status], [204, 429, 204]);
         // A session the route never saw accepted shares the budget the flood used up.
         assert.strictEqual(stranger.status, 429);
+        assert.deepStrictEqual(
+          written.map((record) => record.annotations["revision"]),
+          [1, 2],
+        );
       }),
   );
 
   it.effect(
-    "forget a token the core refused at once, and one it did not accept for ten minutes",
+    "refuse a forged token that names a member's session, write nothing of it, and forget that session",
     () =>
       Effect.gen(function* () {
-        const revoked = `member-${unique()}`;
-        const quiet = Option.some(`member-${unique()}`);
-        const before = yield* post(PATH, Option.some(revoked), batch([applied(1)]));
-        const quietBefore = yield* post(PATH, quiet, batch([applied(1)]));
-
-        ended.add(revoked);
-        const refused = yield* post(PATH, Option.some(revoked), batch([applied(2)]));
+        const id = unique();
+        const member = `member-${id}`;
+        const first = yield* post(PATH, Option.some(tokenOf(member)), batch([applied(1)]));
 
         yield* floodUnknownTokens;
-        const afterRefusal = yield* post(PATH, Option.some(revoked), batch([applied(3)]));
-        const stillKnown = yield* post(PATH, quiet, batch([applied(2)]));
 
-        yield* TestClock.adjust(Duration.millis(REMEMBERED_MS));
-        yield* floodUnknownTokens;
-        const afterTenMinutes = yield* post(PATH, quiet, batch([applied(3)]));
+        const forged = yield* post(
+          PATH,
+          Option.some(tokenOf(member, undefined, true)),
+          batch([applied(66)]),
+        );
+
+        // The core refused a token naming the session, so its next token shares the flooded budget.
+        const next = yield* post(PATH, Option.some(tokenOf(member)), batch([applied(2)]));
 
         yield* refillUnknown;
+        const accepted = yield* post(PATH, Option.some(tokenOf(member)), batch([applied(3)]));
+        const written = yield* grep(`user_${id}`);
 
         assert.deepStrictEqual(
-          [before, quietBefore, refused, afterRefusal, stillKnown, afterTenMinutes].map(
-            (response) => response.status,
-          ),
-          [204, 204, 401, 429, 204, 429],
+          [first, forged, next, accepted].map((response) => response.status),
+          [204, 401, 429, 204],
+        );
+        assert.deepStrictEqual(
+          written.map((record) => record.annotations["revision"]),
+          [1, 3],
         );
       }),
+  );
+
+  it.effect("forget a session the core ended, and keep every other session's own budget", () =>
+    Effect.gen(function* () {
+      const leaving = `member-${unique()}`;
+      const staying = `member-${unique()}`;
+      const before = yield* post(PATH, Option.some(tokenOf(leaving)), batch([applied(1)]));
+      const stayingBefore = yield* post(PATH, Option.some(tokenOf(staying)), batch([applied(1)]));
+
+      ended.add(`session_${leaving}`);
+      const refused = yield* post(PATH, Option.some(tokenOf(leaving)), batch([applied(2)]));
+
+      yield* floodUnknownTokens;
+      const afterRefusal = yield* post(PATH, Option.some(tokenOf(leaving)), batch([applied(3)]));
+      const stillKnown = yield* post(PATH, Option.some(tokenOf(staying)), batch([applied(2)]));
+
+      yield* refillUnknown;
+
+      assert.deepStrictEqual(
+        [before, stayingBefore, refused, afterRefusal, stillKnown].map(
+          (response) => response.status,
+        ),
+        [204, 204, 401, 429, 204],
+      );
+    }),
   );
 
   it.effect("count each account's events, so a device stuck in a loop cannot flood the log", () =>
@@ -521,7 +604,7 @@ layer(serverLayer, { timeout: 30_000 })("device events", (it) => {
       const statuses: Array<number> = [];
 
       for (let attempt = 0; attempt < 10; attempt += 1) {
-        const response = yield* post(PATH, Option.some(`member-${id}`), batch(fifty));
+        const response = yield* post(PATH, Option.some(tokenOf(`member-${id}`)), batch(fifty));
 
         statuses.push(response.status);
 

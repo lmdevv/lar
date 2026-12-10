@@ -632,11 +632,17 @@ during a stream, first on the GPU without it and then in software.
   any order of reports and flushes, keeps the minute's last line for that count while it has one,
   folds lines older than the service's 10 minutes into it, and loses a count still waiting when
   the page or app goes away, and a batch the service refuses. Before it asks the core who is
-  calling, the service takes 120 requests at once, then 2 a second, from each token the core
-  accepted in the last 10 minutes, and as many from every other token together, so a flood of
-  made-up tokens never holds back a signed-in device. It remembers a token by its SHA-256 for 10
-  minutes after the core last accepted it, longer than a device's quiet spells, and forgets it as
-  soon as the core refuses it; remembering only picks the budget, since the core checks every
+  calling, the service takes 120 requests at once, then 2 a second, from each session the core
+  accepted a token of, and as many from every other token together. A core token is a JWT whose
+  subject names its person and session, and a page swaps in a new one about 9 minutes into each
+  token's 10; the service remembers the session, so a swapped-in token keeps its session's budget,
+  and a flood of made-up tokens holds back only a session it has not yet seen accepted: a page's
+  first batch after sign-in, or after the service restarts. It reads a token's claim without
+  checking its signature, so a forged token draws on, and once the core refuses it ends, only the
+  budget of the session it names, person and session as only that session's tokens carry them. It
+  forgets a session when the core refuses a token naming it, and keeps at most 32 sessions a
+  person and 10,000 in all, forgetting the one accepted longest ago, so one person signing in again
+  and again pushes out only their own. Remembering only picks the budget: the core checks every
   request. `POST /api/app-events` and `POST /api/client-errors` keep one budget for every token.
   Then each account 150 events at
   once, then 2 a second, and every account together 600, then 6 a second, in bodies of at most 32
