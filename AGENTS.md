@@ -14,8 +14,6 @@ for the dev stack, stack suites, and CI.
 - **Effect 4:** read `LLMS.md` in `.repos/effect-smol` before writing Effect code. If missing:
   `git clone --depth 1 --branch effect@4.0.3 https://github.com/Effect-TS/effect .repos/effect-smol`
   (match the version pinned in `pnpm-workspace.yaml`). Never import from or edit it.
-- **Convex functions are plain TypeScript** with `v` validators. Effect lives in the media
-  service, contracts, SDK, and CLI.
 - **Never weaken a lint rule or add a suppression to pass checks.** Fix the code or report it.
   Casts other than `as const` need a `// SAFETY:` comment.
 - **No module mocks.** Test through real seams.

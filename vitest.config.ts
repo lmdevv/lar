@@ -25,6 +25,7 @@ export default defineConfig({
             "packages/commands/test/**/*.test.ts",
             "packages/platform/test/**/*.test.ts",
             "scripts/*.test.ts",
+            "tools/oxlint/*.test.ts",
             "tools/oxlint/media/**/*.test.ts",
           ],
           exclude: [...configDefaults.exclude, media],

@@ -31,6 +31,12 @@ const convexAuthBan = {
     "Read the caller through requireCaller in convex/core/auth/caller.ts; only convex/auth.ts and convex/core/auth/ use Convex Auth.",
 };
 
+const effectBan = {
+  regex: "^(effect(/|$)|@effect/)",
+  message:
+    "Write Convex functions in plain TypeScript with `v` validators; Effect belongs to the media service, contracts, SDK, and CLI.",
+};
+
 /** Folders holding React components and hooks: the web and iOS apps and their shared packages. */
 const reactCode = [
   "apps/web/**",
@@ -142,7 +148,7 @@ export default defineConfig({
       rules: {
         "no-restricted-imports": [
           "error",
-          { ...builderBans, patterns: [...builderBans.patterns, convexAuthBan] },
+          { ...builderBans, patterns: [...builderBans.patterns, convexAuthBan, effectBan] },
         ],
       },
     },
@@ -156,13 +162,21 @@ export default defineConfig({
     },
     {
       files: ["packages/platform/convex/auth.ts", "packages/platform/convex/core/auth/**"],
-      rules: { "no-restricted-imports": ["error", builderBans] },
+      rules: {
+        "no-restricted-imports": [
+          "error",
+          { ...builderBans, patterns: [...builderBans.patterns, effectBan] },
+        ],
+      },
     },
     {
       // The media-service guard: the only module in convex/ that builds public functions itself.
       files: ["packages/platform/convex/core/lib/serverFacing.ts"],
       rules: {
-        "no-restricted-imports": ["error", { ...genericBans, patterns: [convexAuthBan] }],
+        "no-restricted-imports": [
+          "error",
+          { ...genericBans, patterns: [convexAuthBan, effectBan] },
+        ],
       },
     },
     {
