@@ -562,12 +562,16 @@ during a stream, first on the GPU without it and then in software.
   `failed`). A song that follows another without a gap reports nothing, since it starts without a
   wait, and a copy on the device reports nothing, since it has no ticket. A player sends one batch
   per playback every 10 s while it has events, and at once as the page is hidden or closes or the
-  app leaves the foreground. It sends at most 30 lines per start and 60 a minute, the counts of
-  what it left out (`Player.events_dropped`) among them, so a player stuck in a loop writes a
-  bounded number of lines however long it runs. A start's count goes out once, as the start ends
-  or the page or app goes away; counts that come due in a minute with no room left go out as one
-  once the minute has room, marked `earlierStarts` since it may hold earlier starts' events. A
-  player loses a batch the service refuses rather than send it again. A
+  app leaves the foreground. It sends at most 30 lines per start and 60 in any 60 s, the counts
+  of what it left out (`Player.events_dropped`) among them, in any order of reports and flushes,
+  so a player stuck in a loop writes a bounded number of lines however long it runs. Events leave
+  a start's last line for its count, which goes out as the start ends or the page or app goes
+  away. A count that finds no line left in its start, or no room in the minute, joins one count
+  marked `earlierStarts`, since it may hold earlier starts' events. That count goes out under the
+  latest playback once its start has a line and the minute has room. A count still waiting when
+  the page or app goes away is lost. A player counts a start's lines until 200 other starts
+  have sent a line since, and then counts that start from 0 again. A player loses a batch
+  the service refuses rather than send it again. A
   fresh ticket or a fallback starts another playback of the same start, whose batches name the
   start's first (`startId`). `lar diagnostics playback <playbackId>`, given any of a start's
   playback ids, joins the start's playbacks of the same account into one timeline with the music

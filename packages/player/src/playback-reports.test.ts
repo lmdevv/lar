@@ -1,5 +1,6 @@
 import { type ClientDiagnosticsRequest, PlayerObservation } from "@lar-media/contracts/diagnostics";
 import { Predicate, Redacted } from "effect";
+import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -82,6 +83,107 @@ const observationsOf = (sent: ReadonlyArray<Sent>): ReadonlyArray<PlayerObservat
 
 const dropped = (count: number): PlayerObservation =>
   PlayerObservation.cases.EventsDropped.make({ count });
+
+/** One thing a host does with its reports. */
+type Step =
+  | {
+      readonly kind: "report";
+      readonly start: number;
+      readonly playback: number;
+      /** Reports in a row, as an engine stuck in a loop makes. */
+      readonly times: number;
+    }
+  | { readonly kind: "flush" }
+  | { readonly kind: "wait"; readonly ms: number };
+
+const stepArbitrary: fc.Arbitrary<Step> = fc.oneof(
+  {
+    weight: 6,
+    arbitrary: fc.record({
+      kind: fc.constant("report"),
+      start: fc.integer({ min: 0, max: 4 }),
+      playback: fc.integer({ min: 0, max: 2 }),
+      times: fc.integer({ min: 1, max: 40 }),
+    }),
+  },
+  { weight: 2, arbitrary: fc.constant({ kind: "flush" } as const) },
+  {
+    weight: 3,
+    arbitrary: fc.record({
+      kind: fc.constant("wait"),
+      ms: fc.oneof(fc.integer({ min: 0, max: 5000 }), fc.integer({ min: 0, max: 300_000 })),
+    }),
+  },
+);
+
+/** Playback `index` of start `start`, whose ticket names both. */
+const playbackOf = (start: number, index: number): ReportedPlayback =>
+  playback(
+    `s${String(start)}p${String(index)}`,
+    `s${String(start)}-${String(index)}`,
+    `s${String(start)}p0`,
+  );
+
+interface Line {
+  /** When it was sent, on the reports' clock. */
+  readonly at: number;
+  /** The start whose ticket it went under. */
+  readonly start: string;
+  readonly observation: PlayerObservation;
+}
+
+/** Reports over a clock that only waits move, each timer run as the clock reaches it. */
+const timedReporting = () => {
+  const clock = { now: 1_000_000 };
+  const timers: Array<{ readonly at: number; readonly run: () => void; live: boolean }> = [];
+  const lines: Array<Line> = [];
+
+  const reports = makePlaybackReporter({
+    platform: "web",
+    now: () => clock.now,
+    send: async (_, request) => {
+      const [start = ""] = Redacted.value(request.token).split("-");
+
+      for (const { observation } of request.events)
+        lines.push({ at: clock.now, start, observation });
+    },
+    schedule: (run, ms) => {
+      const timer = { at: clock.now + ms, run, live: true };
+
+      timers.push(timer);
+
+      return () => {
+        timer.live = false;
+      };
+    },
+  });
+
+  const nextDue = (until: number) =>
+    timers.reduce<(typeof timers)[number] | undefined>(
+      (soonest, timer) =>
+        timer.live && timer.at <= until && (soonest === undefined || timer.at < soonest.at)
+          ? timer
+          : soonest,
+      undefined,
+    );
+
+  /** Moves the clock on by `ms`, running each timer that comes due on the way. */
+  const wait = (ms: number): void => {
+    const until = clock.now + ms;
+    let due = nextDue(until);
+
+    while (due !== undefined) {
+      due.live = false;
+      clock.now = Math.max(clock.now, due.at);
+      due.run();
+      due = nextDue(until);
+    }
+
+    clock.now = until;
+  };
+
+  return { reports, lines, wait };
+};
 
 /** The events of each request one start stuck in a stall loop for five minutes sends. */
 const stallLoopRequests = (failSends: boolean): ReadonlyArray<ReadonlyArray<PlayerObservation>> => {
@@ -253,6 +355,63 @@ describe("playback reports", () => {
     expect(
       lines.length - counts.length + counts.reduce((total, { count }) => total + count, 0),
     ).toBe(reported);
+  });
+
+  it("keep every start and every minute within its lines, and count each event left out once, whatever the host does", () => {
+    fc.assert(
+      fc.property(fc.array(stepArbitrary, { maxLength: 120 }), fc.boolean(), (steps, quietEnd) => {
+        const { reports, lines, wait } = timedReporting();
+        let reported = 0;
+
+        const report = (start: number, index: number): void => {
+          reports.report(playbackOf(start, index), stall(reported));
+          reported += 1;
+        };
+
+        for (const step of steps) {
+          if (step.kind === "report") {
+            for (let time = 0; time < step.times; time += 1) report(step.start, step.playback);
+          } else if (step.kind === "flush") {
+            reports.flush();
+          } else {
+            wait(step.ms);
+          }
+        }
+
+        // A quiet two minutes and a new start leave room for every count still waiting.
+        if (quietEnd) {
+          wait(120_000);
+          report(9, 0);
+          reports.flush();
+        }
+
+        reports.close();
+
+        for (const start of new Set(lines.map((line) => line.start))) {
+          expect(lines.filter((line) => line.start === start).length).toBeLessThanOrEqual(
+            REPORT_LIMITS.perStart,
+          );
+        }
+
+        for (const { at } of lines) {
+          expect(
+            lines.filter((line) => line.at >= at && line.at < at + 60_000).length,
+          ).toBeLessThanOrEqual(REPORT_LIMITS.perMinute);
+        }
+
+        const counts = lines.flatMap(({ observation }) =>
+          Predicate.isTagged(observation, "EventsDropped") ? [observation.count] : [],
+        );
+
+        const accounted =
+          lines.length - counts.length + counts.reduce((sum, count) => sum + count, 0);
+
+        // Nothing is counted twice or made up; a count still waiting as the page goes is lost.
+        if (quietEnd) expect(accounted).toBe(reported);
+        else expect(accounted).toBeLessThanOrEqual(reported);
+      }),
+      { numRuns: 300 },
+    );
   });
 
   it("lose a batch the media service does not take, without sending it again or failing", async () => {

@@ -337,6 +337,32 @@ describe("the player's reports of a start of a song", () => {
     ]);
   });
 
+  it("end a stall at a skip while its renewed ticket is on its way, under the playback it began in", async () => {
+    const run = setup({ playCurrent: "1", ticketMs: 60_000 });
+
+    await run.controller.playTracks(["a", "b"], 0);
+    run.controller.sync(queueOf([one, two], "1"));
+    await settle();
+    await run.controller.togglePlay();
+    run.flushReports();
+    run.clock.now += 31_000;
+    run.gates.start.holding = true;
+    await run.controller.togglePlay();
+    await settle();
+    run.clock.monotonic += 2000;
+    void run.controller.next();
+    await settle();
+
+    expect(linesOf(run.flushReports()).at(-1)).toStrictEqual({
+      ticket: "t1",
+      startId: null,
+      events: [
+        BufferingStarted.make({ positionSeconds: 0 }),
+        BufferingEnded.make({ positionSeconds: 0, durationMs: 2000, endedBy: "closed" }),
+      ],
+    });
+  });
+
   it("report nothing of a song that follows without a gap, or of a copy on the device", async () => {
     const run = setup({ playCurrent: "1", copies: ["b"] });
 

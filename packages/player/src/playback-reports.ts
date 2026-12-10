@@ -4,8 +4,8 @@
  *
  * The controller decides what happened, as plain observations; this module only sends them. It
  * never blocks or breaks playback: `report` queues and returns. It caps what one start of a song
- * and one minute send, says how many events it left out, and loses a batch the service does not
- * take rather than send it again.
+ * and one minute send and says how many events it left out, losing a count it finds no room for
+ * before the page goes away, and loses a batch the service does not take rather than send it again.
  */
 import {
   type ClientDiagnosticEvent,
@@ -30,6 +30,11 @@ export interface StartWait {
   readonly since: number;
   /** When the start's ticket answered during its startup, on the same clock; null until then. */
   readonly ticketAt: number | null;
+  /**
+   * The playback the wait's end is reported to: the start's playback as it began, then each later
+   * playback of the start once its ticket answers; null while the start has none.
+   */
+  readonly target: ReportedPlayback | null;
 }
 
 /** How a wait ended: the song played, the listener paused, or the start ended first. */
@@ -109,9 +114,9 @@ export interface PlaybackReports {
 
 /** The reports as their host holds them: it sends what is queued as its page or app goes away. */
 export interface PlaybackReporter extends PlaybackReports {
-  /** Sends what is queued now, as a page that is closing must. */
+  /** Sends what is queued now, and the counts held for it that the limits have room for. */
   readonly flush: () => void;
-  /** Sends what is queued and reports nothing more. */
+  /** Flushes and reports nothing more. */
   readonly close: () => void;
 }
 
@@ -131,19 +136,17 @@ export interface ReporterOptions {
 
 /** How much the reports send, and how soon. */
 export const REPORT_LIMITS = {
-  /** Lines one start of a song sends, the count of what it left out included. */
+  /** Lines one start of a song sends, the counts of what it left out included. */
   perStart: 30,
-  /** Lines a player sends in any one minute, counts of what it left out included. */
+  /** Lines a player sends in any 60 s, the counts of what it left out included. */
   perMinute: 60,
-  /** Events waiting to go out at once. */
-  pending: MAX_CLIENT_EVENTS,
   /** How long an event waits for the batch it goes out with. */
   flushMs: 10_000,
   /** How long one batch may take before it is given up. */
   sendMs: 10_000,
   /** The oldest event the media service takes, in milliseconds. */
   maxAgeMs: 600_000,
-  /** Starts whose sent lines the reports keep counting. */
+  /** Starts whose lines the reports keep counting; one forgotten after this many counts from 0. */
   trackedStarts: 200,
 } as const;
 
@@ -157,11 +160,18 @@ interface Pending {
   readonly at: number;
 }
 
-/** Events left out and not yet counted to the media service, sent under `playback`. */
+/** Events a start left out and has not counted yet, whose count goes under `playback`. */
 interface Dropped {
   readonly playback: ReportedPlayback;
   readonly count: number;
 }
+
+/**
+ * The kinds of line a report sends. An event leaves its start's last line for the start's count,
+ * and every line but the overflow count leaves the minute's next line for the overflow count while
+ * it waits.
+ */
+type LineKind = "event" | "count" | "overflow";
 
 const sendThroughSdk: SendBatch = (base, request) =>
   Effect.runPromise(
@@ -199,22 +209,27 @@ const batchesOf = (
 /**
  * Reports that go to each stream's media service, as `options` says.
  *
- * Every line a player sends counts toward its limits, the counts of what it left out included, so
- * an engine stuck in a loop sends a bounded number of lines however long it runs. The start being
- * reported holds what it left out and sends the count once: when a report names another start, or
- * when its host flushes as the page or app goes away. A count that comes due in a minute with no
- * room left joins one overflow count, sent once the minute has room; it says it may hold earlier
- * starts' events.
+ * Every line counts toward both limits, the counts of what was left out included, and no order of
+ * `report`, `flush`, and `close` gets past either: a start sends at most `perStart` lines while the
+ * reports keep counting it, and no 60 s holds more than `perMinute`, since a line counts against
+ * the minute from when it is queued until 60 s after it is sent. The start being reported holds
+ * what it left out and sends the count when a report names another start or the host flushes. A
+ * count its start has no line left for, or the minute no room for, joins one overflow count, sent
+ * under the latest playback once its start has a line and the minute has room; it says it may hold
+ * earlier starts' events. A count still waiting when the page or app goes away is lost.
  */
 export const makePlaybackReporter = (options: ReporterOptions): PlaybackReporter => {
   const send = options.send ?? sendThroughSdk;
   const schedule = options.schedule ?? scheduleWithTimer;
   const sentPerStart = new Map<string, number>();
+  /** When each line sent in the last minute went. */
+  let sentAt: Array<number> = [];
   let pending: Array<Pending> = [];
-  let lastMinute: Array<number> = [];
-  let current: string | null = null;
+  /** The playback the last report named, which carries the overflow count. */
+  let latest: ReportedPlayback | null = null;
   let held: Dropped | null = null;
-  let overflow: Dropped | null = null;
+  /** Events left out that no start's count has counted yet. */
+  let overflow = 0;
   let cancelFlush: (() => void) | null = null;
   let closed = false;
 
@@ -232,49 +247,50 @@ export const makePlaybackReporter = (options: ReporterOptions): PlaybackReporter
     }
   };
 
-  /** Whether one more line fits this minute, past the line an overflow count waits for. */
-  const roomAt = (now: number): boolean => {
-    lastMinute = lastMinute.filter((at) => now - at < MINUTE_MS);
+  /** Whether `startId` has a line left for a line of `kind`. */
+  const startHasRoom = (kind: LineKind, startId: string): boolean =>
+    (sentPerStart.get(startId) ?? 0) + (kind === "event" ? 1 : 0) < REPORT_LIMITS.perStart;
 
-    return lastMinute.length + (overflow === null ? 0 : 1) < REPORT_LIMITS.perMinute;
+  /** Whether the minute at `now` has room for a line of `kind`, the lines still queued counted. */
+  const minuteHasRoom = (kind: LineKind, now: number): boolean => {
+    sentAt = sentAt.filter((at) => now - at < MINUTE_MS);
+
+    const reserved = kind !== "overflow" && overflow > 0 ? 1 : 0;
+
+    return sentAt.length + pending.length + reserved < REPORT_LIMITS.perMinute;
   };
 
-  /** Queues `observation` as one of the lines the minute and its start allow. */
-  const take = (playback: ReportedPlayback, observation: PlayerObservation, now: number): void => {
+  /** Queues `observation` as a line of `kind` when its start and the minute have room for it. */
+  const take = (
+    kind: LineKind,
+    playback: ReportedPlayback,
+    observation: PlayerObservation,
+    now: number,
+  ): boolean => {
+    if (!startHasRoom(kind, playback.startId) || !minuteHasRoom(kind, now)) return false;
     count(playback.startId);
-    lastMinute.push(now);
     pending.push({ playback, observation, at: now });
+
+    return true;
   };
 
-  /** Queues the count of `dropped`, or adds it to the overflow when the minute has no room. */
-  const countDropped = (dropped: Dropped, now: number, leaving: boolean): void => {
-    if (leaving || (roomAt(now) && pending.length < REPORT_LIMITS.pending)) {
-      take(
-        dropped.playback,
-        PlayerObservation.cases.EventsDropped.make({ count: dropped.count }),
-        now,
-      );
-    } else {
-      overflow = { playback: dropped.playback, count: (overflow?.count ?? 0) + dropped.count };
-    }
+  /** Queues the count of `dropped` on its start's line, or adds it to the overflow count. */
+  const countDropped = (dropped: Dropped, now: number): void => {
+    const counted = PlayerObservation.cases.EventsDropped.make({ count: dropped.count });
+
+    if (!take("count", dropped.playback, counted, now)) overflow += dropped.count;
   };
 
-  /** Queues the overflow count once the minute has room for it, or as the page goes away. */
-  const countOverflow = (now: number, leaving: boolean): void => {
-    const waiting = overflow;
+  /** Queues the overflow count under the latest playback, when its start and the minute have room. */
+  const countOverflow = (now: number): void => {
+    if (overflow === 0 || latest === null) return;
 
-    if (waiting === null) return;
-    overflow = null;
+    const counted = PlayerObservation.cases.EventsDropped.make({
+      count: overflow,
+      earlierStarts: true,
+    });
 
-    if (leaving || roomAt(now)) {
-      take(
-        waiting.playback,
-        PlayerObservation.cases.EventsDropped.make({ count: waiting.count, earlierStarts: true }),
-        now,
-      );
-    } else {
-      overflow = waiting;
-    }
+    if (take("overflow", latest, counted, now)) overflow = 0;
   };
 
   const sendGroup = (streamUrl: string, group: ReadonlyArray<Pending>, now: number): void => {
@@ -305,22 +321,23 @@ export const makePlaybackReporter = (options: ReporterOptions): PlaybackReporter
     }
   };
 
-  /** Sends what is queued; `leaving` also sends every count held, as a page that goes away must. */
+  /** Sends what is queued; `leaving` also counts what the start being reported left out. */
   const flush = (leaving: boolean): void => {
     cancelFlush?.();
     cancelFlush = null;
     const now = options.now();
 
     if (leaving && held !== null) {
-      countDropped(held, now, true);
+      countDropped(held, now);
       held = null;
     }
 
-    countOverflow(now, leaving);
+    countOverflow(now);
 
     const taken = pending;
 
     pending = [];
+    sentAt = [...sentAt, ...taken.map(() => now)];
 
     const groups = new Map<string, Array<Pending>>();
 
@@ -333,8 +350,11 @@ export const makePlaybackReporter = (options: ReporterOptions): PlaybackReporter
 
     for (const [streamUrl, group] of groups) sendGroup(streamUrl, group, now);
 
-    // An overflow count waits for the minute to have room, which no report may come to start.
-    if (overflow !== null) cancelFlush = schedule(() => flush(false), REPORT_LIMITS.flushMs);
+    // An overflow count that waits only for the minute to have room goes once it has, which no
+    // report may come to start.
+    if (overflow > 0 && latest !== null && startHasRoom("overflow", latest.startId)) {
+      cancelFlush = schedule(() => flush(false), REPORT_LIMITS.flushMs);
+    }
   };
 
   const report = (playback: ReportedPlayback, observation: PlayerObservation): void => {
@@ -343,19 +363,14 @@ export const makePlaybackReporter = (options: ReporterOptions): PlaybackReporter
       const now = options.now();
 
       // A report that names another start ends the one before: its count goes out now.
-      if (current !== playback.startId) {
-        if (held !== null) countDropped(held, now, false);
+      if (held !== null && held.playback.startId !== playback.startId) {
+        countDropped(held, now);
         held = null;
-        current = playback.startId;
       }
 
-      if (
-        (sentPerStart.get(playback.startId) ?? 0) + 1 < REPORT_LIMITS.perStart &&
-        roomAt(now) &&
-        pending.length < REPORT_LIMITS.pending
-      ) {
-        take(playback, observation, now);
-      } else {
+      latest = playback;
+
+      if (!take("event", playback, observation, now)) {
         held = { playback, count: (held?.count ?? 0) + 1 };
       }
 

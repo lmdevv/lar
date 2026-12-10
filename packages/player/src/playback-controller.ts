@@ -2235,7 +2235,7 @@ export class PlaybackController {
     // The playback a load of the same start goes on from: what it reports when no ticket comes.
     const before = listen === undefined ? null : this.#reportTarget();
 
-    this.#waitToHear(entry, listen ?? NEW_LISTEN);
+    this.#waitToHear(entry, listen ?? NEW_LISTEN, before);
     this.#generation += 1;
     this.#loading = true;
     const generation = this.#generation;
@@ -2296,7 +2296,7 @@ export class PlaybackController {
         this.#engine.unload();
         this.#stamp(startMs, false);
         this.#update({ engineStatus: "error", error: requested.failure.message });
-        this.#endWait("closed", before);
+        this.#endWait("closed");
 
         if (renewal !== undefined && before !== null) {
           this.#tell(
@@ -3058,15 +3058,20 @@ export class PlaybackController {
   /**
    * Starts the wait to hear `listen`, a start of `entry`, while the listener wants it playing: its
    * startup, from when the listener asked for it, until it first plays; or a stall once it played.
-   * A wait under way goes on.
+   * The wait reports to `target`, the start's playback, which is the loaded one by default. A wait
+   * under way goes on.
    */
-  #waitToHear(entry: QueueEntry, listen: Listen): void {
+  #waitToHear(
+    entry: QueueEntry,
+    listen: Listen,
+    target: ReportedPlayback | null = this.#reportTarget(),
+  ): void {
     if (!this.#wantPlaying || this.#wait !== null) return;
     const now = this.#env.monotonicNow();
 
     if (listen.began !== null) {
-      this.#wait = { kind: "stall", since: now, ticketAt: null };
-      this.#tell(() => stallStarted(this.#livePositionMs()));
+      this.#wait = { kind: "stall", since: now, ticketAt: null, target };
+      this.#tell(() => stallStarted(this.#livePositionMs()), target);
 
       return;
     }
@@ -3080,26 +3085,33 @@ export class PlaybackController {
         ? early.askedAt
         : now;
 
-    this.#wait = { kind: "startup", since, ticketAt: null };
+    this.#wait = { kind: "startup", since, ticketAt: null, target };
   }
 
-  /** The start's ticket answered: a startup under way counts the time it took. */
+  /**
+   * A ticket for the loaded start answered: the wait under way reports to its playback from now on,
+   * and a startup counts the time its first ticket took.
+   */
   #ticketAnswered(): void {
     const wait = this.#wait;
 
-    if (wait?.kind !== "startup" || wait.ticketAt !== null) return;
-    this.#wait = { ...wait, ticketAt: this.#env.monotonicNow() };
+    if (wait === null) return;
+
+    const ticketAt =
+      wait.kind === "startup" && wait.ticketAt === null ? this.#env.monotonicNow() : wait.ticketAt;
+
+    this.#wait = { ...wait, ticketAt, target: this.#reportTarget() };
   }
 
-  /** Ends the wait under way as `endedBy`, reporting it to `target`, the loaded playback by default. */
-  #endWait(endedBy: WaitEndedBy, target: ReportedPlayback | null = this.#reportTarget()): void {
+  /** Ends the wait under way as `endedBy`, reported to the playback the wait reports to. */
+  #endWait(endedBy: WaitEndedBy): void {
     const wait = this.#wait;
 
     if (wait === null) return;
     this.#wait = null;
     const now = this.#env.monotonicNow();
 
-    this.#tell(() => waitEnded(wait, now, this.#livePositionMs(), endedBy), target);
+    this.#tell(() => waitEnded(wait, now, this.#livePositionMs(), endedBy), wait.target);
   }
 
   /** The player stopped trying to play the loaded song, for `reason`. */
