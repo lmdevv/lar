@@ -12,6 +12,7 @@ import type { PlaybackGrant } from "../playback/playback-grants.ts";
 import * as PlaybackToken from "../playback/playback-grants.ts";
 import * as StreamOwners from "../playback/stream-owners.ts";
 import {
+  appOf,
   grantAnnotations,
   LogEvent,
   SLOW_MS,
@@ -40,20 +41,36 @@ const SESSION_BUDGET = { burst: 300, perSecond: 2 };
 
 const USER_BUDGET = { burst: 400, perSecond: 4 * SESSION_BUDGET.perSecond };
 
+/**
+ * The start of a song a music batch says its playback goes on with, when it names another
+ * playback than its own. It is the player's claim: the timeline joins it only to playbacks of the
+ * same account.
+ */
+const startOf = (request: ClientDiagnosticsRequest, grant: PlaybackGrant) =>
+  appOf(grant) === "music" && request.startId !== undefined && request.startId !== grant.sessionId
+    ? { startId: request.startId }
+    : {};
+
 const commonFields = (
   event: ClientDiagnosticEvent,
   grant: PlaybackGrant,
-  platform: ClientDiagnosticsRequest["platform"],
+  request: ClientDiagnosticsRequest,
   receivedAt: number,
   ownStream: boolean,
 ) => ({
   source: "player",
-  platform,
+  platform: request.platform,
+  app: appOf(grant),
   occurredAt: new Date(receivedAt - event.ageMs).toISOString(),
   ...grantAnnotations(grant),
+  ...startOf(request, grant),
   streamId: ownStream ? (event.streamId ?? null) : null,
   claimedStreamId: ownStream ? null : (event.streamId ?? null),
 });
+
+/** What a stall's record says the player held buffered, when its player says. */
+const bufferedOf = (bufferedAheadSeconds: number | undefined) =>
+  bufferedAheadSeconds === undefined ? {} : { bufferedAheadSeconds };
 
 const logObservation = (
   observation: PlayerObservation,
@@ -91,7 +108,7 @@ const logObservation = (
       ),
     BufferingStarted: ({ positionSeconds, bufferedAheadSeconds }) =>
       Effect.logInfo(LogEvent.bufferingStarted).pipe(
-        Effect.annotateLogs({ ...fields, positionSeconds, bufferedAheadSeconds }),
+        Effect.annotateLogs({ ...fields, positionSeconds, ...bufferedOf(bufferedAheadSeconds) }),
       ),
     BufferingEnded: ({ positionSeconds, bufferedAheadSeconds, durationMs, endedBy }) =>
       (durationMs >= SLOW_MS
@@ -101,7 +118,7 @@ const logObservation = (
         Effect.annotateLogs({
           ...fields,
           positionSeconds,
-          bufferedAheadSeconds,
+          ...bufferedOf(bufferedAheadSeconds),
           stalledMs: durationMs,
           endedBy,
         }),
@@ -152,6 +169,17 @@ const logObservation = (
     DriftSampled: ({ samples, medianMs, worstMs }) =>
       Effect.logInfo(LogEvent.driftSampled).pipe(
         Effect.annotateLogs({ ...fields, samples, medianMs, worstMs }),
+      ),
+    TicketRenewal: ({ trigger, renewed }) =>
+      (renewed
+        ? Effect.logInfo(LogEvent.ticketRenewal)
+        : Effect.logWarning(LogEvent.ticketRenewal)
+      ).pipe(Effect.annotateLogs({ ...fields, trigger, renewed })),
+    Unplayable: ({ reason }) =>
+      Effect.logError(LogEvent.unplayable).pipe(Effect.annotateLogs({ ...fields, reason })),
+    EventsDropped: ({ count }) =>
+      Effect.logWarning(LogEvent.eventsDropped).pipe(
+        Effect.annotateLogs({ ...fields, dropped: count }),
       ),
   });
 
@@ -213,7 +241,7 @@ const make = Effect.gen(function* () {
           (ownStream) =>
             logObservation(
               event.observation,
-              commonFields(event, grant, request.platform, receivedAt, ownStream),
+              commonFields(event, grant, request, receivedAt, ownStream),
               admitStartup(grant.sessionId, event.observation),
             ),
         ),

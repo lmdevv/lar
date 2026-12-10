@@ -1,3 +1,5 @@
+import type { PlaybackApp } from "@lar-media/contracts/diagnostics";
+
 import type { PlaybackGrant } from "../playback/playback-grants.ts";
 
 /** Log messages of playback events. */
@@ -25,6 +27,20 @@ export const LogEvent = {
   fragmentLoaded: "Player.fragment_loaded",
   recovery: "Player.recovery",
   driftSampled: "Player.drift_sampled",
+  ticketRenewal: "Player.ticket_renewal",
+  unplayable: "Player.unplayable",
+  eventsDropped: "Player.events_dropped",
+  musicStream: "MusicRoutes.stream",
+  musicTicketRefused: "MusicRoutes.ticket_refused",
+  musicOutsideLibrary: "MusicRoutes.outside_library",
+  musicTranscodeFailed: "MusicRoutes.transcode_failed",
+  musicTranscodeFallback: "MusicRoutes.transcode_fallback",
+  musicOffsetRunsBusy: "MusicRoutes.offset_runs_busy",
+  musicCatalogUnavailable: "MusicRoutes.catalog_unavailable",
+  musicFileMissing: "MusicRoutes.file_missing",
+  musicFileUnreadable: "MusicRoutes.file_unreadable",
+  musicLiveFailed: "MusicResponses.live_failed",
+  musicTranscoded: "Transcoder.transcoded",
 } as const;
 
 /** A log message of a playback event. */
@@ -48,3 +64,7 @@ export const grantAnnotations = (grant: Pick<PlaybackGrant, "sessionId" | "userI
   sessionId: grant.sessionId,
   userId: grant.userId,
 });
+
+/** The app a grant's ticket plays for: a music track's ticket is music's, a file's movies'. */
+export const appOf = (grant: Pick<PlaybackGrant, "resource">): PlaybackApp =>
+  grant.resource === "track" ? "music" : "movies";

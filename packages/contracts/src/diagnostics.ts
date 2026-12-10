@@ -7,8 +7,9 @@
  * the connection open with `follow`. Players report what
  * they see (stalls, errors, segment loads, recoveries) in batches of `ClientDiagnosticEvent`
  * through `POST /api/playback/diagnostics`, authenticated by their playback token; the service
- * writes them into the same log. `PlaybackDiagnostics` is the timeline of one playback session
- * that the service assembles from those records. Web apps report their own unexpected errors
+ * writes them into the same log. Music players report each start of a song the same way, with
+ * the ticket of the stream it plays. `PlaybackDiagnostics` is the timeline of one playback session,
+ * or of a song's start across its playbacks, that the service assembles from those records. Web apps report their own unexpected errors
  * (`ClientErrorReport`) through `POST /api/client-errors` with the account's Convex auth token, and
  * the iOS apps report their launches, screen opens, and errors in batches of `AppEvent` through
  * `POST /api/app-events` the same way.
@@ -138,13 +139,28 @@ const Seconds = Schema.Finite.check(Schema.isGreaterThanOrEqualTo(0));
 
 const Count = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
 
-/** How a player plays the stream. */
-export const PlayerEngine = Schema.Literals(["hls.js", "html-video", "avplayer"]);
+/**
+ * How a player plays the stream: hls.js or the browser's video element in the movies web app,
+ * AVPlayer on iOS, and in the music web app its gapless `mse` engine, plain `html-audio`, or a
+ * `cast` receiver it drives.
+ */
+export const PlayerEngine = Schema.Literals([
+  "hls.js",
+  "html-video",
+  "avplayer",
+  "mse",
+  "html-audio",
+  "cast",
+]);
 
 /** How a player plays the stream. */
 export type PlayerEngine = typeof PlayerEngine.Type;
 
-/** What a player did to get playing again, or the recovery the SDK chose. */
+/**
+ * What a player did to get playing again, or the recovery the SDK chose. A music player plays a
+ * `transcode` once a song's original failed, and plays through `html-audio` once its gapless
+ * engine failed.
+ */
 export const RecoveryAction = Schema.Literals([
   "reload-playlist",
   "renegotiate",
@@ -153,6 +169,8 @@ export const RecoveryAction = Schema.Literals([
   "retry-later",
   "try-another-way",
   "media-error-recovery",
+  "transcode",
+  "html-audio",
 ]);
 
 /** What a player did to get playing again. */
@@ -241,19 +259,20 @@ export const PlayerObservation = Schema.TaggedUnion({
   },
   /**
    * Playback stopped to wait for data while the viewer wanted it to play, after the playback
-   * session had played.
+   * session had played. Music players leave out what they hold buffered, which their engines do
+   * not say.
    */
-  BufferingStarted: { positionSeconds: Seconds, bufferedAheadSeconds: Seconds },
+  BufferingStarted: { positionSeconds: Seconds, bufferedAheadSeconds: Schema.optional(Seconds) },
   /** Playback went on after a stall, the viewer paused instead, or the player closed during it. */
   BufferingEnded: {
     positionSeconds: Seconds,
-    bufferedAheadSeconds: Seconds,
+    bufferedAheadSeconds: Schema.optional(Seconds),
     durationMs: Count,
     endedBy: WaitEndedBy,
   },
   /** A media, decoder, or network error the player reported. */
   PlayerError: {
-    source: Schema.Literals(["html-video", "hls.js", "avplayer"]),
+    source: PlayerEngine,
     kind: Schema.String.check(Schema.isBetweenLength(1, 64)),
     detail: Schema.String.check(Schema.isMaxLength(300)),
     fatal: Schema.Boolean,
@@ -290,6 +309,27 @@ export const PlayerObservation = Schema.TaggedUnion({
     /** The sample furthest from zero, with its sign. */
     worstMs: DriftMs,
   },
+  /**
+   * A music player asked for a new ticket for the song it plays, and got one or not. `trigger`
+   * says why: `due`, the ticket was near its expiry when the song played or seeked; `refused`, the
+   * media server refused the stream; `expired`, the engine reported the ticket expired. A new
+   * ticket starts another playback of the same start of the song.
+   */
+  TicketRenewal: {
+    trigger: Schema.Literals(["due", "refused", "expired"]),
+    renewed: Schema.Boolean,
+  },
+  /**
+   * A music player stopped trying to play the song and showed why: `refused`, the media server
+   * would not give or serve a stream for it, even on a new ticket; `failed`, every way the player
+   * tried to play it failed.
+   */
+  Unplayable: { reason: Schema.Literals(["refused", "failed"]) },
+  /**
+   * The player left out `count` events of this start of a song since its last report, past the
+   * events it reports for one start or in one minute.
+   */
+  EventsDropped: { count: Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)) },
 });
 
 /** Something a player saw. */
@@ -315,11 +355,24 @@ export const ClientPlatform = Schema.Literals(["web", "ios"]);
 /** The platform a player runs on. */
 export type ClientPlatform = typeof ClientPlatform.Type;
 
+/**
+ * The playback id a music ticket signs (`music.play.start`'s `playbackId`): lowercase letters,
+ * digits, and dashes, so no other text can ride in it.
+ */
+export const MusicPlaybackId = PlaybackSessionId.check(Schema.isPattern(/^[a-z0-9-]{1,64}$/u));
+
 /** A batch of a player's events for the session its playback token names. */
 export const ClientDiagnosticsRequest = Schema.Struct({
   /** The session's playback token; a session that has ended still accepts its last events. */
   token: Schema.Redacted(Schema.String),
   platform: ClientPlatform,
+  /**
+   * The first playback of the start of a song this session goes on with, from a music player
+   * that started another playback of the same start: to renew its ticket, or to play a transcode
+   * or another engine after a failure. Absent for a start's first playback. The timeline of a
+   * start joins its playbacks of the same account.
+   */
+  startId: Schema.optionalKey(MusicPlaybackId),
   events: Schema.Array(ClientDiagnosticEvent).check(Schema.isBetweenLength(1, MAX_CLIENT_EVENTS)),
 });
 
@@ -691,6 +744,9 @@ export const TimelineKind = Schema.Literals([
   "dropped-frames",
   "slow-fragment",
   "recovery",
+  "ticket-renewal",
+  "unplayable",
+  "events-dropped",
 ]);
 
 /** What a timeline entry records. */
@@ -699,6 +755,8 @@ export type TimelineKind = typeof TimelineKind.Type;
 /** One thing that happened to a playback session, from the service's or the player's side. */
 export const TimelineEntry = Schema.Struct({
   at: EpochMillis,
+  /** The playback session the record names; a song's timeline holds each playback of its start. */
+  sessionId: PlaybackSessionId,
   source: Schema.Literals(["server", "player"]),
   kind: TimelineKind,
   level: LogLevel,
@@ -754,12 +812,20 @@ export const Drift = Schema.Union([DriftNotMeasured, DriftMeasured]);
 /** Audio/video drift of a playback session. */
 export type Drift = typeof Drift.Type;
 
+/** The app whose playback a timeline shows. */
+export const PlaybackApp = AppName.pick(["movies", "music"]);
+
+/** The app whose playback a timeline shows. */
+export type PlaybackApp = typeof PlaybackApp.Type;
+
 /**
- * The timeline of one playback session from the retained logs. `missing` names evidence the logs
- * do not hold, so an empty part of the timeline is never mistaken for a clean one.
+ * The timeline of one playback session from the retained logs: a movie's session, or a song's
+ * start with every playback it went on with. `missing` names evidence the logs do not hold, so
+ * an empty part of the timeline is never mistaken for a clean one.
  */
 export const PlaybackDiagnostics = Schema.Struct({
   sessionId: PlaybackSessionId,
+  app: PlaybackApp,
   firstSeenAt: EpochMillis,
   lastSeenAt: EpochMillis,
   platform: Schema.NullOr(ClientPlatform),

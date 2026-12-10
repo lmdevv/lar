@@ -35,6 +35,7 @@ import * as ArtworkStore from "../artwork/artwork-store.ts";
 import * as MediaConfig from "../media-config.ts";
 import { isNotFound } from "../platform/file-info.ts";
 import { realPathInsideApprovedRoots } from "../playback/file-resolver.ts";
+import { grantAnnotations, LogEvent } from "../diagnostics/log-events.ts";
 import * as PlaybackToken from "../playback/playback-grants.ts";
 import { artPath, imageContentType, isArtHash } from "./art-store.ts";
 import { contentTypeFor, isBrowserPlayable } from "./audio-format.ts";
@@ -231,9 +232,17 @@ export const layer: Layer.Layer<
           ? grant.failure.error
           : grant.failure;
 
-        yield* Effect.logDebug("MusicRoutes.ticket_refused").pipe(
+        const signed = Predicate.isTagged(grant.failure, "TokenRefused")
+          ? Option.getOrUndefined(grant.failure.sessionForLog)
+          : undefined;
+
+        const refused = Effect.logDebug(LogEvent.musicTicketRefused).pipe(
           Effect.annotateLogs({ trackId, reason: refusal.message }),
         );
+
+        yield* signed === undefined
+          ? refused
+          : refused.pipe(Effect.annotateLogs({ ...grantAnnotations(signed), app: "music" }));
 
         return Predicate.isTagged(refusal, "PlaybackSessionEnded")
           ? text(410, "This sign-in ended")
@@ -246,104 +255,125 @@ export const layer: Layer.Layer<
         return text(403, "This ticket is for another song");
       }
 
-      const found = yield* sources.resolve(trackId);
+      // Every line from here names the playback the ticket signs (`music.play.start`'s
+      // `playbackId`), so it joins that start's timeline. A request from the stream's first byte,
+      // or a seek that starts its own encode, logs at INFO; later ranges and HEADs at DEBUG.
+      const range = request.headers["range"];
 
-      if (Option.isNone(found)) return text(404, "Track not found");
+      const opening =
+        request.method === "GET" && (range === undefined || range.startsWith("bytes=0-"));
 
-      const source = found.value;
-      const real = yield* realFileOf(source.path, source.roots);
-
-      if (Option.isNone(real)) {
-        yield* Effect.logWarning("MusicRoutes.outside_library").pipe(
-          Effect.annotateLogs({ trackId }),
-        );
-
-        return text(404, "Track not found");
-      }
-
-      const original = fileResponse(request, real.value, {
-        contentType: contentTypeFor(source.path),
-        sessionEnded,
-      });
-
-      if (profile.value === "original") return yield* original;
-
-      const transcodeProfile = profile.value;
-
-      const input = {
-        trackId: TrackId.make(trackId),
-        profile: transcodeProfile,
-        source: real.value,
-        mtimeMs: source.mtimeMs,
-        codec: source.codec,
-      };
-
-      const failed = (error: MusicTranscoder.TranscodeError) =>
-        Effect.logError("MusicRoutes.transcode_failed", error).pipe(
-          Effect.annotateLogs({ trackId, profile: transcodeProfile }),
-          Effect.as(text(502, "Transcode failed")),
-        );
-
-      // A browser plays the original of a song whose AAC transcode failed, when it can play it.
-      const failedOrOriginal = (error: MusicTranscoder.TranscodeError) =>
-        !isFragmentedProfile(transcodeProfile) && isBrowserPlayable(source.codec, source.path)
-          ? Effect.logWarning("MusicRoutes.transcode_fallback", error).pipe(
-              Effect.andThen(original),
-            )
-          : failed(error);
-
-      if (startMs.value > 0) {
-        // An offset is a fresh encode that only a reading GET may own: a HEAD response's body is
-        // never read, which would leave its ffmpeg run blocked and its permit taken.
-        if (request.method !== "GET") return text(405, "Offsets need GET", { allow: "GET" });
-
-        return yield* offsetResponse(input, startMs.value, sessionEnded).pipe(
-          Effect.catchTags({
-            TranscodeError: failed,
-            OffsetRunsBusy: (error) =>
-              Effect.logWarning("MusicRoutes.offset_runs_busy", error).pipe(
-                Effect.as(
-                  text(503, "Too many seeks are transcoding; retry shortly", {
-                    "retry-after": "2",
-                  }),
-                ),
-              ),
+      return yield* Effect.gen(function* () {
+        yield* (
+          opening ? Effect.logInfo(LogEvent.musicStream) : Effect.logDebug(LogEvent.musicStream)
+        ).pipe(
+          Effect.annotateLogs({
+            trackId,
+            profile: profile.value,
+            method: request.method,
+            startMs: startMs.value,
+            finished: finished.value,
+            range: range ?? null,
           }),
         );
-      }
 
-      // A HEAD answers as `&finished=1` does, from the cache or with `503` and `Retry-After`, and
-      // never waits for the encoder: a player asks for a song's exact timing while ffmpeg may be
-      // minutes from the end, and goes away when it moves on.
-      if (finished.value || request.method === "HEAD") {
-        return yield* finishedResponse(request, input, sessionEnded).pipe(
-          Effect.catchTag("TranscodeError", finished.value ? failed : failedOrOriginal),
-        );
-      }
+        const found = yield* sources.resolve(trackId);
 
-      return yield* transcodedResponse(request, input, sessionEnded).pipe(
-        Effect.catchTag("TranscodeError", failedOrOriginal),
-      );
-    }).pipe(
-      Effect.catchTags({
-        TrackSourcesUnavailable: (error) =>
-          Effect.logError("MusicRoutes.catalog_unavailable", error).pipe(
-            Effect.as(text(503, "Library unavailable")),
-          ),
-        FileError: (error) =>
-          error.missing
-            ? Effect.logWarning("MusicRoutes.file_missing", error).pipe(
-                Effect.andThen(HttpRouter.params),
-                Effect.flatMap(({ trackId = "" }) => sources.forget(trackId)),
-                Effect.as(text(404, "File not found")),
+        if (Option.isNone(found)) return text(404, "Track not found");
+
+        const source = found.value;
+        const real = yield* realFileOf(source.path, source.roots);
+
+        if (Option.isNone(real)) {
+          yield* Effect.logWarning(LogEvent.musicOutsideLibrary).pipe(
+            Effect.annotateLogs({ trackId }),
+          );
+
+          return text(404, "Track not found");
+        }
+
+        const original = fileResponse(request, real.value, {
+          contentType: contentTypeFor(source.path),
+          sessionEnded,
+        });
+
+        if (profile.value === "original") return yield* original;
+
+        const transcodeProfile = profile.value;
+
+        const input = {
+          trackId: TrackId.make(trackId),
+          profile: transcodeProfile,
+          source: real.value,
+          mtimeMs: source.mtimeMs,
+          codec: source.codec,
+        };
+
+        const failed = (error: MusicTranscoder.TranscodeError) =>
+          Effect.logError(LogEvent.musicTranscodeFailed, error).pipe(
+            Effect.annotateLogs({ trackId, profile: transcodeProfile }),
+            Effect.as(text(502, "Transcode failed")),
+          );
+
+        // A browser plays the original of a song whose AAC transcode failed, when it can play it.
+        const failedOrOriginal = (error: MusicTranscoder.TranscodeError) =>
+          !isFragmentedProfile(transcodeProfile) && isBrowserPlayable(source.codec, source.path)
+            ? Effect.logWarning(LogEvent.musicTranscodeFallback, error).pipe(
+                Effect.andThen(original),
               )
-            : Effect.logError("MusicRoutes.file_unreadable", error).pipe(
-                Effect.as(text(500, "File unreadable")),
-              ),
-      }),
-      services,
-      Effect.withSpan("MusicRoutes.stream"),
-    );
+            : failed(error);
+
+        if (startMs.value > 0) {
+          // An offset is a fresh encode that only a reading GET may own: a HEAD response's body is
+          // never read, which would leave its ffmpeg run blocked and its permit taken.
+          if (request.method !== "GET") return text(405, "Offsets need GET", { allow: "GET" });
+
+          return yield* offsetResponse(input, startMs.value, sessionEnded).pipe(
+            Effect.catchTags({
+              TranscodeError: failed,
+              OffsetRunsBusy: (error) =>
+                Effect.logWarning(LogEvent.musicOffsetRunsBusy, error).pipe(
+                  Effect.as(
+                    text(503, "Too many seeks are transcoding; retry shortly", {
+                      "retry-after": "2",
+                    }),
+                  ),
+                ),
+            }),
+          );
+        }
+
+        // A HEAD answers as `&finished=1` does, from the cache or with `503` and `Retry-After`, and
+        // never waits for the encoder: a player asks for a song's exact timing while ffmpeg may be
+        // minutes from the end, and goes away when it moves on.
+        if (finished.value || request.method === "HEAD") {
+          return yield* finishedResponse(request, input, sessionEnded).pipe(
+            Effect.catchTag("TranscodeError", finished.value ? failed : failedOrOriginal),
+          );
+        }
+
+        return yield* transcodedResponse(request, input, sessionEnded).pipe(
+          Effect.catchTag("TranscodeError", failedOrOriginal),
+        );
+      }).pipe(
+        Effect.catchTags({
+          TrackSourcesUnavailable: (error) =>
+            Effect.logError(LogEvent.musicCatalogUnavailable, error).pipe(
+              Effect.as(text(503, "Library unavailable")),
+            ),
+          FileError: (error) =>
+            error.missing
+              ? Effect.logWarning(LogEvent.musicFileMissing, error).pipe(
+                  Effect.andThen(sources.forget(trackId)),
+                  Effect.as(text(404, "File not found")),
+                )
+              : Effect.logError(LogEvent.musicFileUnreadable, error).pipe(
+                  Effect.as(text(500, "File unreadable")),
+                ),
+        }),
+        Effect.annotateLogs({ ...grantAnnotations(grant.success), app: "music" }),
+      );
+    }).pipe(services, Effect.withSpan("MusicRoutes.stream"));
 
     const art = Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;

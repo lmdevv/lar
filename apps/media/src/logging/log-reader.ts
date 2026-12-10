@@ -41,8 +41,17 @@ export type Keep = (record: LogRecord) => boolean;
 
 const keepAll: Keep = () => true;
 
-const matchLine = (query: LogQuery, keep: Keep, line: string): Option.Option<Match> => {
+/** Texts a line must contain one of to be decoded at all; every line when omitted. */
+export type Mentions = ReadonlyArray<string> | undefined;
+
+const matchLine = (
+  query: LogQuery,
+  keep: Keep,
+  mentions: Mentions,
+  line: string,
+): Option.Option<Match> => {
   if (
+    (mentions !== undefined && !mentions.some((text) => line.includes(text))) ||
     !mayMatch(query, line) ||
     !Option.exists(decodeRecord(line), (raw) => keep(raw) && matchesFields(query, raw, line))
   ) {
@@ -64,9 +73,14 @@ const nothingFound = () => ({ kept: Array.of<Match>(), total: 0 });
 
 /**
  * Reads the retained log for `query`, counting only records `keep` accepts toward its limit;
- * following lasts as long as the scope.
+ * following lasts as long as the scope. A line that contains none of `mentions`, such as the IDs
+ * `keep` looks for, is skipped before it is decoded, as a `sessionId` filter skips lines.
  */
-export const read = Effect.fn("LogReader.read")(function* (query: LogQuery, keep: Keep = keepAll) {
+export const read = Effect.fn("LogReader.read")(function* (
+  query: LogQuery,
+  keep: Keep = keepAll,
+  mentions?: Mentions,
+) {
   const retained = yield* RetainedLogs.Service;
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
@@ -78,7 +92,7 @@ export const read = Effect.fn("LogReader.read")(function* (query: LogQuery, keep
     fs.stream(path.join(snapshot.directory, file.name), { bytesToRead: file.sizeBytes }).pipe(
       Stream.decodeText(),
       Stream.splitLines,
-      Stream.map((line) => matchLine(query, keep, line)),
+      Stream.map((line) => matchLine(query, keep, mentions, line)),
       Stream.filter(Option.isSome),
       Stream.runFold(
         () => ({ kept: Array.of<Match>(), total: 0 }),
@@ -122,7 +136,7 @@ export const read = Effect.fn("LogReader.read")(function* (query: LogQuery, keep
     live:
       query.follow === true
         ? Stream.fromSubscription(snapshot.live).pipe(
-            Stream.map((line) => matchLine(query, keep, line)),
+            Stream.map((line) => matchLine(query, keep, mentions, line)),
             Stream.filter(Option.isSome),
             Stream.map((match) => match.value.line),
           )

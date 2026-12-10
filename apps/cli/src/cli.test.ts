@@ -304,6 +304,7 @@ const hostileRecord = `${JSON.stringify({
 
 const timeline = {
   sessionId: `session${hostile}`,
+  app: "movies",
   firstSeenAt: Date.UTC(2026, 9, 21, 20),
   lastSeenAt: Date.UTC(2026, 9, 21, 20, 47),
   platform: "web",
@@ -324,6 +325,7 @@ const timeline = {
   entries: [
     {
       at: Date.UTC(2026, 9, 21, 20, 1),
+      sessionId: `session${hostile}`,
       source: "player",
       kind: "player-error",
       level: "WARN",
