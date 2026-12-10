@@ -40,25 +40,8 @@ $S up --side before    # the before side: pull ghcr.io/lmdevv/lar:main
 ```
 
 A warm `up` takes two to three minutes; a cold image build adds several. `$S --help` lists `up`'s
-flags and every other command.
-
-### Upgrade
-
-`$S upgrade [--side S] --image IMG` recreates a side's container from another image on the same
-data, as an owner updates Lar; open pages keep the build they loaded.
-
-- **Images.** Build each with plain `docker build -f deploy/image/Dockerfile -t <name> .` from
-  the checkout it should hold, without the `media.verify.run` label: `down` deletes every image
-  labelled with its run and side, under every tag. Start with `up --image <first>`, and remove both
-  images yourself when you're done.
-- **Another release.** In a second worktree, `scripts/set-release.sh 0.99.0` stamps every
-  manifest with that version, so the image built there reports it.
-
-### Demo data
-
-Every side starts from the same library and people, so evidence from any machine looks alike and
-shows nothing personal. [features/README.md](features/README.md) lists who sees what, and
-[docs/demo-library.md](../../../docs/demo-library.md) lists the library.
+flags and every other command. Every side starts from the same demo library and people, which
+[features/README.md](features/README.md) lists.
 
 ## Doctor
 
@@ -82,38 +65,8 @@ person; `$S cli -- --help` lists its commands.
 
 ### iOS simulator
 
-The movies iOS app (`apps/mobile/movies`), or with `--app music` the music iOS app
-(`apps/mobile/music`), runs on a simulator on `darwin` (set `MAC_HOST` for another Mac). The app's
-JavaScript comes from a Metro on this machine; for the before side, Metro serves a main checkout
-that `ios up` makes with `git worktree` under the side's state. The simulator reaches the side as
-`localhost:<port>` through ssh forwards, so every address matches the side's public URLs.
-
-`$S ios --help` lists `ios up`'s flags and the other `ios` commands. With `--no-sign-in`, a lane
-whose driver opens the app itself, such as agent-device through T3's device tools, opens the
-printed link (`open dev.lmdevv.lar.music --url <link>`). Both apps share one dev client cache per
-native inputs; the music app's include its local native modules (`modules/`).
-
-Read labels from `ios describe` before you tap; never guess coordinates.
-
-### App timings
-
-`$S ios timings` times cold launches and screen opens from the `App.*` records the server
-received; `scripts/app-timings.mjs`, `scripts/app-timings-truth.mjs`, and
-`scripts/app-force-error.mjs` say what each number and forced error means. The numbers are a
-relative baseline to compare two builds by, never a phone's. To compare two builds, interleave
-their passes on one stack, one simulator, and one Metro (`ios up --source <main checkout>`, then
-the branch, then main again), discard every loaded pass, and trust a change only when it beats how
-far two quiet passes of one build move.
-
-To see a forced error arrive: `ios force-error rejection`, then the Home button, which sends the
-batch; or `ios force-error fatal`, then `ios up`'s link again (or `ios timings --runs 1`), which
-sends the saved report after Home's first frame. A report goes out only under the account that was
-signed in when it happened.
-
-### Hardware paths
-
-[features/hardware-transcoding.md](features/hardware-transcoding.md) says how to run
-`hardware`, `hardware-matrix`, `apple-check`, and `transcode-bench` for a PR and how to read them.
+`$S ios up [--app music]` runs the movies or music iOS app on a simulator on the Mac; read
+[features/ios.md](features/ios.md) before you drive it.
 
 ## Evidence
 
@@ -153,7 +106,9 @@ when you no longer need it.
 
 `features/README.md` indexes what movies and the account client do and what proves each feature
 works, and `features/music/README.md` does the same for music. Read the feature's file before you
-drive it, and add to the map when a change adds a feature.
+drive it, and add to the map when a change adds a feature. Two guides cover a tool rather than a
+feature: [features/app-timings.md](features/app-timings.md) times the iOS apps, and
+[features/upgrade.md](features/upgrade.md) updates a running side to another image.
 
 ## Gotchas
 
@@ -167,13 +122,3 @@ drive it, and add to the map when a change adds a feature.
   beside that evidence.
 - Music's app scrolls inside its own panels, not the page, so `screenshot --full` captures only
   the window there. To show something below the fold, screenshot its element.
-- On an iPad the tab bar sits at the top as a toolbar of radio buttons (`Home = 1 | RadioButton`),
-  so look for those, not `Tab Bar`.
-- AXe describes a point in portrait coordinates but taps in the screen's current ones, so in
-  landscape a point from `ios describe` is not where `describe-ui --point` looks.
-- `ios open` answers iOS's prompts through agent-device's `alert` command, which also reports the
-  app's own sheets (such as Seasons). `ios matrix` therefore stops only on system prompts, which
-  end in a question or ask for permission. Compare two matrices only when both ran the same
-  `--screens` list: a screen opened after a sheet can open inside it.
-- iOS's own sheets, such as `Save Password?`, aren't in `ios describe`, which lists the app's
-  elements only. When taps stop doing anything, take an `ios shot` and look.

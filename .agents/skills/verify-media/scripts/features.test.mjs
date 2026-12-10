@@ -1,7 +1,8 @@
 // The feature map's shape: each feature file the indexes list reads the same way, so an agent finds
-// a recipe's preconditions, commands, and traps where it expects them.
+// a recipe's preconditions, commands, and traps where it expects them, and every link between the
+// skill's files leads somewhere.
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -36,11 +37,33 @@ test("each indexed feature file has a title, a paragraph, and the four sections 
   }
 });
 
+const featureDocs = readdirSync(features, { recursive: true })
+  .filter((file) => file.endsWith(".md"))
+  .map((file) => join(features, file));
+
 test("every file under features/ is linked from SKILL.md or an index", () => {
   const linked = new Set([join(skill, "SKILL.md"), ...indexes].flatMap((file) => links(file)));
-  const files = readdirSync(features, { recursive: true }).filter((file) => file.endsWith(".md"));
-  for (const file of files) {
-    const path = join(features, file);
-    if (!indexes.includes(path)) assert.ok(linked.has(path), `features/${file} is linked from SKILL.md or an index`);
+  for (const path of featureDocs) {
+    if (!indexes.includes(path)) assert.ok(linked.has(path), `${relative(skill, path)} is linked from SKILL.md or an index`);
+  }
+});
+
+// A heading's anchor as GitHub writes it: lower case, punctuation dropped, spaces to hyphens.
+const anchor = (heading) =>
+  heading
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N} _-]/gu, "")
+    .replaceAll(" ", "-");
+
+test("every link in the skill's prose names a file and heading that exist", () => {
+  for (const file of [join(skill, "SKILL.md"), ...featureDocs]) {
+    for (const [, target, hash] of readFileSync(file, "utf8").matchAll(/\]\(([^)#:\s]+\.md)(?:#([^)]*))?\)/g)) {
+      const path = resolve(dirname(file), target);
+      const where = `${relative(skill, file)} links ${target}${hash ? `#${hash}` : ""}`;
+      assert.ok(existsSync(path), `${where}, which does not exist`);
+      if (!hash) continue;
+      const headings = [...readFileSync(path, "utf8").matchAll(/^#+ (.+)$/gm)].map((match) => anchor(match[1]));
+      assert.ok(headings.includes(hash), `${where}, which has no such heading`);
+    }
   }
 });
