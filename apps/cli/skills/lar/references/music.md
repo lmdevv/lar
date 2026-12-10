@@ -233,7 +233,7 @@ Show whether the server looks up lyrics on LRCLIB for songs without synced lyric
 
 ## `music.play.report`
 
-Record that a song you started is playing, once per start, in your history.
+Record that you listened to a song you started, once per start, in your history.
 
 - CLI: `lar music play report`
 - Kind: mutation

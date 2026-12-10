@@ -681,7 +681,7 @@ export const music = [
     }),
   }),
   mutation("music.play.report", {
-    summary: "Record that a song you started is playing, once per start, in your history",
+    summary: "Record that you listened to a song you started, once per start, in your history",
     does: "adds",
     scope: "music:play",
     args: {

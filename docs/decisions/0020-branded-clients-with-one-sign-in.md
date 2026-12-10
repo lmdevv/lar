@@ -559,8 +559,12 @@ artboards stays open (`docs/architecture.md`, "Open").
 - Each load starts the song with `music.play.start` and streams it with that start's ticket. The
   controller renews the ticket before it expires, worked out from the ticket's own lifetime so a
   skewed device clock still renews in time, and once more after the server refuses it (`401`), as
-  old music renewed its signed URLs (ADR 0010). A start that plays is reported once with
-  `music.play.report`.
+  old music renewed its signed URLs (ADR 0010). A start is reported once with `music.play.report`,
+  once the listener heard half the song or 30 seconds of it, whichever is shorter
+  (`play-count.ts`). Heard time is how far the engine's reports say the song moved on, never
+  further than the player's own clock allows, so a pause, a stall, or a seek adds nothing, and a
+  song skipped sooner is no play. A fresh ticket or a move to a Cast receiver goes on with the same
+  start; repeat one and a gapless move to the next song start a new one.
 - Quality, volume, and gapless come from the synced settings (D36): `streamQuality` and `volume`
   for this device, `gapless` for the person. Old music's three qualities map onto the core's tiers
   (`lossless` from `auto` and `original`, `high` from `high` and `standard`, `data-saver` from
@@ -658,11 +662,12 @@ questions, and `@lar-media/mobile-core/qr-code` drawn black on white. It differs
 - Quality and volume are the core's device settings, gapless the person's. A phone's `auto` plays
   `high` (AAC 320 kbps), as old music's phone started: lossless is a choice in settings.
 - While the server cannot be reached, the player plays the phone's own queue of downloaded songs,
-  seeded from the core's last queue, as old music's local session did. Its plays go to history
-  with `music.play.reportOffline` once the server answers, and a queue changed here replaces the
-  core's at the next pause. The app finds the server gone by asking the media server's health
-  check, since the platform client does not say how its connection stands; a new queue that goes
-  unanswered for 4 seconds asks at once.
+  seeded from the core's last queue, as old music's local session did. Its plays, counted as on
+  the web and each stamped with when it started, go to history with `music.play.reportOffline`
+  once the server answers, and a queue changed here replaces the core's at the next pause. The
+  app finds the server gone by asking the media server's health check, since the platform client
+  does not say how its connection stands; a new queue that goes unanswered for 4 seconds asks at
+  once.
 
 ### Downloads (ADR 0019)
 

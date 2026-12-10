@@ -14,6 +14,7 @@ import { livePosition } from "./live-position";
 import type { PositionSnapshot } from "./live-position";
 import { isStreamRefused, mediaBaseUrl, probeMediaHealth, waitForMedia } from "./media-health";
 import type { MediaSessionHandlers, NowPlayingTrack } from "./media-session";
+import { heardBetween, heardToCountMs } from "./play-count";
 import { followingIndex, nextIndex, previousIndex } from "./queue-order";
 import type { RepeatMode } from "./queue-order";
 import { SourceUnreachable } from "./source-resolver";
@@ -231,8 +232,13 @@ export interface MusicCommands {
   readonly track: (trackId: string) => Promise<Track>;
   /** `music.queue.jump`: makes an entry the one playing. */
   readonly jump: (itemId: string) => Promise<void>;
-  /** `music.play.report`: records a start that is playing in the listener's history. */
-  readonly report: (trackId: string, playbackId: string) => Promise<void>;
+  /**
+   * `music.play.report`: records a start the listener heard enough of in their history
+   * (`heardToCountMs`). `startedAt` is when that start began playing, in milliseconds since the
+   * Unix epoch, for a play a device keeps until the server answers; the server stamps its own time
+   * on the rest.
+   */
+  readonly report: (trackId: string, playbackId: string, startedAt: number) => Promise<void>;
 }
 
 /** Where playback stood when the page last saved it. */
@@ -275,6 +281,27 @@ export interface ControllerEnvironment {
   };
 }
 
+/**
+ * How much of one start of a song the listener heard, toward recording it in history. A load of
+ * the same song that goes on with it, as for a fresh ticket or a move to a receiver, keeps it.
+ */
+interface Listen {
+  /** Song time heard so far, in milliseconds, as the engine's reports count it (`heardBetween`). */
+  readonly heardMs: number;
+  /**
+   * Where the song stood at the engine's last report, or where the player put it by a load or a
+   * seek: the next report counts what was heard from here.
+   */
+  readonly fromMs: number;
+  /** When the start first played, in milliseconds since the Unix epoch; null until it plays. */
+  readonly startedAt: number | null;
+  /** Whether history recorded it. */
+  readonly recorded: boolean;
+}
+
+/** A start nothing of which was heard yet. */
+const NEW_LISTEN: Listen = { heardMs: 0, fromMs: 0, startedAt: null, recorded: false };
+
 /** The queue entry the engine holds. */
 interface LoadedEntry {
   readonly entry: QueueEntry;
@@ -287,8 +314,8 @@ interface LoadedEntry {
   readonly playbackId: string | null;
   /** See `ResolvedSource.origin`; null until its source resolves. */
   readonly origin: ResolvedSource["origin"] | null;
-  /** Whether its start is recorded in history. */
-  readonly reported: boolean;
+  /** How much of its start the listener heard, and whether history recorded it. */
+  readonly listen: Listen;
 }
 
 interface PreloadedEntry extends ResolvedSource {
@@ -450,8 +477,6 @@ export class PlaybackController {
   #receiver: Receiver | null = null;
   /** The volume of this device's own engine, which a receiver's volume never replaces. */
   #localVolume: number;
-  /** The entry whose play goes on through another output; its next load records no new play. */
-  #continuing: string | null = null;
   #unwatchVolume: () => void = () => {};
   #healthFiber: Fiber.Fiber<void, unknown> | null = null;
   #stop: (() => void) | null = null;
@@ -886,7 +911,7 @@ export class PlaybackController {
       this.#unlockOutput();
       this.#choose(true);
       this.#update({ autoplayBlocked: false, error: null });
-      await this.#load(entry, this.#startPositionFor(entry));
+      await this.#load(entry, this.#startPositionFor(entry), this.#ongoing(entry));
 
       return;
     }
@@ -978,8 +1003,13 @@ export class PlaybackController {
 
     if (this.#loading) {
       this.#unload();
-      void this.#load(loaded.entry, target);
-    } else if (!this.#reloadIfExpired(target)) this.#engine.seek(target);
+      void this.#load(loaded.entry, target, loaded.listen);
+    } else if (!this.#reloadIfExpired(target)) {
+      // A jump is not listening: the engine's report of where it lands counts from there.
+      this.#loaded = { ...loaded, listen: { ...loaded.listen, fromMs: target } };
+      this.#engine.seek(target);
+    }
+
     this.#setPosition(target);
     this.#update({ seeks: this.#snapshot.seeks + 1 });
     this.#showNowPlaying();
@@ -1218,8 +1248,7 @@ export class PlaybackController {
     }
 
     this.#loaded = null;
-    this.#continuing = loaded.reported ? loaded.entry.itemId : null;
-    void this.#load(loaded.entry, positionMs);
+    void this.#load(loaded.entry, positionMs, loaded.listen);
   }
 
   /** Saves the quality setting. It applies from the next song so the current one never skips. */
@@ -1694,7 +1723,7 @@ export class PlaybackController {
     if (this.#needsSource(loaded.entry)) {
       if (playing) {
         this.#update({ autoplayBlocked: false, error: null });
-        void this.#load(loaded.entry, target);
+        void this.#load(loaded.entry, target, loaded.listen);
       } else this.#stamp(target, false);
 
       return;
@@ -1780,7 +1809,20 @@ export class PlaybackController {
   async #loadCurrent(): Promise<void> {
     const entry = this.#currentEntry();
 
-    if (entry !== null) await this.#load(entry, this.#startPositionFor(entry));
+    if (entry !== null)
+      await this.#load(entry, this.#startPositionFor(entry), this.#ongoing(entry));
+  }
+
+  /**
+   * The start a new load of `entry` goes on with: the loaded one while `entry` is loaded with the
+   * same song, as when its source failed and it loads again where it was; else a new start.
+   */
+  #ongoing(entry: QueueEntry): Listen {
+    const loaded = this.#loaded;
+
+    return loaded?.entry.itemId === entry.itemId && loaded.entry.track.id === entry.track.id
+      ? loaded.listen
+      : NEW_LISTEN;
   }
 
   #saveResume(): void {
@@ -2010,20 +2052,22 @@ export class PlaybackController {
     const loaded = this.#loaded;
 
     if (loaded === null || !this.#isExpired(loaded.renewAt)) return false;
-    void this.#load(loaded.entry, positionMs);
+    void this.#load(loaded.entry, positionMs, loaded.listen);
 
     return true;
   }
 
-  async #load(entry: QueueEntry, startMs: number): Promise<void> {
+  /**
+   * Loads `entry` from `startMs` and plays or pauses it as `#wantPlaying` says once its source is in.
+   *
+   * @param listen - The start the load goes on with, as for a fresh ticket or a move to a receiver;
+   *   a new start by default.
+   */
+  async #load(entry: QueueEntry, startMs: number, listen = NEW_LISTEN): Promise<void> {
     this.#generation += 1;
     this.#loading = true;
     const generation = this.#generation;
     const { track } = entry;
-
-    const continuing = this.#continuing === entry.itemId;
-
-    this.#continuing = null;
 
     try {
       this.#loaded = {
@@ -2033,7 +2077,7 @@ export class PlaybackController {
         renewAt: null,
         playbackId: null,
         origin: null,
-        reported: continuing,
+        listen: { ...listen, fromMs: startMs },
       };
       this.#stamp(startMs, false);
       // While the media server is away only a copy on this device plays: the song waits for the
@@ -2088,16 +2132,6 @@ export class PlaybackController {
 
       const resolved = requested.success;
 
-      this.#loaded = {
-        entry,
-        profile: resolved.profile,
-        url: resolved.source.url,
-        renewAt: resolved.renewAt,
-        playbackId: resolved.playbackId,
-        origin: resolved.origin,
-        reported: continuing,
-      };
-
       // The song starts where the listener left it, however long its ticket took: no clock is
       // shared with another player that kept time meanwhile. A group session's clock is, so a
       // session's song starts where that clock stands once the ticket is in.
@@ -2105,6 +2139,17 @@ export class PlaybackController {
         this.#session === null ? startMs : this.#session.startAt(entry.itemId).positionMs;
 
       const start = Math.min(wanted, Math.max(0, track.durationMs - 1000));
+
+      this.#loaded = {
+        entry,
+        profile: resolved.profile,
+        url: resolved.source.url,
+        renewAt: resolved.renewAt,
+        playbackId: resolved.playbackId,
+        origin: resolved.origin,
+        listen: { ...listen, fromMs: start },
+      };
+
       this.#setPosition(start);
       this.#engineGeneration = generation;
       await this.#engine.load(resolved.source, start, this.#wantPlaying);
@@ -2129,10 +2174,6 @@ export class PlaybackController {
       }
     } finally {
       if (generation === this.#generation) this.#loading = false;
-    }
-
-    if (generation === this.#generation && this.#snapshot.engineStatus === "playing") {
-      this.#reportPlay();
     }
   }
 
@@ -2203,21 +2244,44 @@ export class PlaybackController {
   }
 
   /**
-   * Records the loaded entry's start in history once it plays, once per start. A failure shows
-   * only while that start is still the one loaded.
+   * Counts what the engine's report of the song at `positionMs` says the listener heard of the
+   * loaded start, bounded by where the player's own clock puts the song before the report moves
+   * it, and records the start in history once that reaches its share of the song
+   * (`heardToCountMs`), once per start. No timer is involved, so a report the app hears late, as
+   * after the phone held its JavaScript in the background, still counts what played meanwhile.
    */
-  #reportPlay(): void {
+  #hear(positionMs: number): void {
     const loaded = this.#loaded;
 
-    if (loaded === null || loaded.reported || loaded.playbackId === null) return;
+    if (loaded === null) return;
+    const { entry, playbackId, listen } = loaded;
 
-    this.#loaded = { ...loaded, reported: true };
-    void this.#report(loaded.entry.track.id, loaded.playbackId);
+    const heardMs =
+      listen.heardMs + heardBetween(listen.fromMs, positionMs, this.#livePositionMs());
+
+    const due =
+      !listen.recorded && playbackId !== null && heardMs >= heardToCountMs(entry.track.durationMs);
+
+    this.#loaded = {
+      ...loaded,
+      listen: { ...listen, heardMs, fromMs: positionMs, recorded: listen.recorded || due },
+    };
+
+    if (due) void this.#report(entry.track.id, playbackId, listen.startedAt ?? this.#env.now());
   }
 
-  async #report(trackId: string, playbackId: string): Promise<void> {
+  /** Notes when the loaded start first played, the time history keeps for it where it can. */
+  #noteStarted(): void {
+    const loaded = this.#loaded;
+
+    if (loaded === null || loaded.listen.startedAt !== null) return;
+    this.#loaded = { ...loaded, listen: { ...loaded.listen, startedAt: this.#env.now() } };
+  }
+
+  /** Records a start in history. A failure shows only while that start is still the one loaded. */
+  async #report(trackId: string, playbackId: string, startedAt: number): Promise<void> {
     try {
-      await this.#commands.report(trackId, playbackId);
+      await this.#commands.report(trackId, playbackId, startedAt);
     } catch (error) {
       if (this.#loaded?.playbackId === playbackId)
         this.#update({ error: this.#env.describe(error) });
@@ -2326,7 +2390,10 @@ export class PlaybackController {
   #handleEngineEvent(event: EngineEvent): void {
     switch (event.type) {
       case "time": {
-        this.#setPosition(this.#engine.samplePlayback().positionMs);
+        const { positionMs } = this.#engine.samplePlayback();
+
+        this.#hear(positionMs);
+        this.#setPosition(positionMs);
         void this.#preloadFollowing();
         break;
       }
@@ -2351,7 +2418,7 @@ export class PlaybackController {
         );
         this.#showNowPlaying();
 
-        if (playing && !this.#loading) this.#reportPlay();
+        if (playing) this.#noteStarted();
         break;
       }
 
@@ -2399,7 +2466,7 @@ export class PlaybackController {
       renewAt: preloaded.renewAt,
       playbackId: preloaded.playbackId,
       origin: preloaded.origin,
-      reported: false,
+      listen: { ...NEW_LISTEN, startedAt: this.#env.now() },
     };
 
     this.#preloaded = null;
@@ -2415,7 +2482,6 @@ export class PlaybackController {
         ready: { itemId: preloaded.entry.itemId, load: this.#generation },
       });
       this.#showNowPlaying();
-      this.#reportPlay();
 
       return;
     }
@@ -2423,7 +2489,6 @@ export class PlaybackController {
     const pending = this.#sendMove(preloaded.entry.itemId);
     this.#update({ current: preloaded.entry.itemId });
     this.#showNowPlaying();
-    this.#reportPlay();
     void this.#confirmJump(pending);
   }
 
@@ -2500,7 +2565,7 @@ export class PlaybackController {
         return;
       }
 
-      void this.#load(loaded.entry, this.#livePositionMs());
+      void this.#load(loaded.entry, this.#livePositionMs(), loaded.listen);
 
       return;
     }
@@ -2533,7 +2598,7 @@ export class PlaybackController {
       }
 
       this.#renewed = loaded.entry.itemId;
-      void this.#load(loaded.entry, this.#livePositionMs());
+      void this.#load(loaded.entry, this.#livePositionMs(), loaded.listen);
 
       return;
     }
@@ -2550,14 +2615,14 @@ export class PlaybackController {
 
     if (this.#snapshot.engine === "mse" && reason !== "network") {
       this.#mseFailed = true;
-      void this.#load(loaded.entry, this.#livePositionMs());
+      void this.#load(loaded.entry, this.#livePositionMs(), loaded.listen);
 
       return;
     }
 
     if (loaded.profile === "original" && !this.#transcode.has(loaded.entry.track.id)) {
       this.#transcode.add(loaded.entry.track.id);
-      void this.#load(loaded.entry, this.#livePositionMs());
+      void this.#load(loaded.entry, this.#livePositionMs(), loaded.listen);
 
       return;
     }

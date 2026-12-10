@@ -579,7 +579,7 @@ const createPhone = ({
 
       await platform.music.queue.jump({ itemId: asQueueItemId(itemId) });
     },
-    report: async (trackId, playbackId) => {
+    report: async (trackId, playbackId, startedAt) => {
       if (!playbackId.startsWith("local:")) {
         await platform.music.play.report({ trackId: asTrackId(trackId), playbackId });
 
@@ -587,7 +587,7 @@ const createPhone = ({
       }
 
       // A downloaded song plays from its file; history still hears of it, now or once the
-      // server answers again.
+      // server answers again, as starting when it started.
       if (mode.current === "server") {
         const started = await withDeadline(
           platform.music.play.start({ trackId: asTrackId(trackId) }),
@@ -604,7 +604,7 @@ const createPhone = ({
         }
       }
 
-      local.update((held) => recordPlay(held, trackId, Date.now()));
+      local.update((held) => recordPlay(held, trackId, startedAt));
     },
   };
 
