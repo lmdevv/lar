@@ -166,7 +166,18 @@ export default defineConfig({
     },
     {
       files: ["packages/platform/convex/**"],
-      rules: { "media/movies-writer": "error", "media/music-writer": "error" },
+      rules: {
+        "media/movies-writer": "error",
+        "media/music-writer": "error",
+        "no-restricted-globals": [
+          "error",
+          {
+            name: "fetch",
+            message:
+              "Convex functions never call out: the media service signs in as a service principal and subscribes to the core (ADR 0010).",
+          },
+        ],
+      },
     },
     {
       files: ["apps/media/**"],

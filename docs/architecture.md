@@ -101,8 +101,6 @@ only (ADR 0017).
 - **The server owns streams.** Per-device streams, ffmpeg processes, worker pools, and temporary
   segments belong to `@lar-media/server`. One server-wide transcode limit covers every domain, and each
   domain has its own worker caps (ADR 0014).
-- **Convex never calls the server.** The server signs in as a service principal with a scoped API
-  key and subscribes outward (ADR 0010).
 - **Every access check confirms a live session.** A JWT alone is not enough (ADR 0004).
 - **Admins manage accounts, not content.** A private resource stays invisible to admins in the
   apps (ADR 0005).

@@ -32,7 +32,12 @@ const referenceClone: Report = {
   message: "`.repos` holds reference clones",
 };
 
-const importsEffect = `import { Effect } from "effect";\n\nexport const done = Effect.void;\n`;
+const callsOut: Report = {
+  rule: "eslint(no-restricted-globals)",
+  message: "Convex functions never call out",
+};
+
+const importsEffect =`import { Effect } from "effect";\n\nexport const done = Effect.void;\n`;
 
 const importsClone = `import { Schema } from "../../../.repos/effect-smol/packages/effect/src/index.ts";\n\nexport const text = Schema.String;\n`;
 
@@ -73,6 +78,25 @@ const fixtures: ReadonlyArray<Fixture> = [
     reports: [referenceClone],
     spares: [],
   })),
+  // Convex never calls the media service; a binding of its own named `fetch` is no call out.
+  {
+    path: "packages/platform/convex/core/backups.ts",
+    code: `export const ping = async () => fetch("http://127.0.0.1:3000/api/health");\n`,
+    reports: [callsOut],
+    spares: [],
+  },
+  {
+    path: "packages/platform/convex/core/downloads.ts",
+    code: `const fetch = (item: string) => item;\n\nexport const item = fetch("track");\n`,
+    reports: [],
+    spares: [callsOut],
+  },
+  {
+    path: "apps/media/src/health.ts",
+    code: `export const ping = async () => fetch("http://127.0.0.1:3000/api/health");\n`,
+    reports: [],
+    spares: [callsOut],
+  },
 ];
 
 /**
