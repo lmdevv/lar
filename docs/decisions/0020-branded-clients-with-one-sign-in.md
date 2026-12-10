@@ -574,9 +574,12 @@ artboards stays open (`docs/architecture.md`, "Open").
   playback it first played from, or a downloaded copy's by its song and start, however often it
   is sent, and corrects its times by the device's clock as it sent them. The browser keeps the
   starts it has not sent, and the playing one every 5 seconds, in local storage: a slot per tab
-  and person, which the tab holds a Web Lock on while it lives. The next tab of that person takes
-  a closed tab's slot and sends it, so closing a tab mid-song loses at most 5 seconds of it. A
-  guest's page keeps them only while it is open.
+  and person. The next tab of that person takes a closed tab's slot and sends it, so closing a tab
+  mid-song loses at most 5 seconds of it. A tab tells live slots by the Web Lock each tab holds on
+  its own, or, over plain http where browsers give no Web Locks, by asking the other tabs on a
+  `BroadcastChannel`: a slot no tab answers for within a second is a closed tab's. A frozen tab
+  can't answer, so its slot goes as last kept, and the start records once with what was heard
+  then. A guest's page keeps them only while it is open.
 - Quality, volume, and gapless come from the synced settings (D36): `streamQuality` and `volume`
   for this device, `gapless` for the person. Old music's three qualities map onto the core's tiers
   (`lossless` from `auto` and `original`, `high` from `high` and `standard`, `data-saver` from

@@ -1,7 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 
-import { browserListens } from "./browser-storage";
-import type { ListenLocks } from "./browser-storage";
+import { answeringTabs, browserListens, lockedTabs } from "./browser-storage";
+import type { ListenLocks, OpenTabs } from "./browser-storage";
 import type { EndedListen } from "./playback-controller";
 
 /** `localStorage` as one origin's tabs share it. */
@@ -35,8 +35,10 @@ class BrowserLocks {
   readonly #waiting = new Map<string, Array<() => void>>();
   readonly #closes = new Map<string, PromiseWithResolvers<void>>();
 
-  /** The locks as the tab named `tab` reaches them. */
-  tab = (tab: string): ListenLocks => ({
+  /** The open tabs as the tab named `tab` tells them apart with these locks. */
+  tab = (tab: string): OpenTabs => lockedTabs(this.#locks(tab));
+
+  #locks = (tab: string): ListenLocks => ({
     request: async (name, options, callback) => {
       if (this.#holders.has(name)) {
         if (options.ifAvailable === true) {
@@ -157,21 +159,59 @@ describe("browserListens", () => {
       request: () => Promise.reject(new DOMException("Refused", "SecurityError")),
     };
 
-    const kept = browserListens(storage, refusing, "ana");
+    const kept = browserListens(storage, lockedTabs(refusing), "ana");
 
     expect(await kept.takeLeft()).toStrictEqual([]);
     kept.keep([listenTo("a")]);
     expect(storage.length).toBe(0);
   });
 
-  it("keeps starts only while the tab lives without Web Locks", async () => {
+  it("keeps starts only while the tab lives without a way to tell open tabs", async () => {
     const storage = new MemoryStorage();
-    const kept = browserListens(storage, undefined, "ana");
+    const kept = browserListens(storage, null, "ana");
 
     kept.keep([listenTo("a")]);
 
     expect(await kept.takeLeft()).toStrictEqual([listenTo("a")]);
-    expect(await browserListens(storage, undefined, "ana").takeLeft()).toStrictEqual([]);
+    expect(await browserListens(storage, null, "ana").takeLeft()).toStrictEqual([]);
     expect(storage.length).toBe(0);
+  });
+});
+
+describe("browserListens without Web Locks, as on plain http", () => {
+  const channels: Array<BroadcastChannel> = [];
+
+  /** A tab of the origin, with its own channel to the others; closing it closes the channel. */
+  const openTab = () => {
+    const channel = new BroadcastChannel("music.listens.v1");
+
+    channels.push(channel);
+
+    return { tabs: answeringTabs(channel), close: () => channel.close() };
+  };
+
+  afterEach(() => {
+    for (const channel of channels.splice(0)) channel.close();
+  });
+
+  it("gives a later tab what a closed tab kept, and never what a live tab keeps", async () => {
+    const storage = new MemoryStorage();
+    const first = openTab();
+    const firstStore = browserListens(storage, first.tabs, "ana");
+
+    expect(await firstStore.takeLeft()).toStrictEqual([]);
+    firstStore.keep([listenTo("a")]);
+
+    const secondStore = browserListens(storage, openTab().tabs, "ana");
+
+    expect(await secondStore.takeLeft()).toStrictEqual([]);
+    secondStore.keep([listenTo("b")]);
+
+    first.close();
+
+    expect(await browserListens(storage, openTab().tabs, "ana").takeLeft()).toStrictEqual([
+      listenTo("a"),
+    ]);
+    expect(await browserListens(storage, openTab().tabs, "ana").takeLeft()).toStrictEqual([]);
   });
 });

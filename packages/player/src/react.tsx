@@ -20,6 +20,7 @@ import {
   browserResume,
   browserSettings,
   browserStorage,
+  browserTabs,
   saveBrowserQuality,
   saveBrowserVolume,
 } from "./browser-storage";
@@ -380,7 +381,7 @@ const createController = ({
         commanded: () => {},
       },
       resume: browserResume(storage),
-      listens: browserListens(storage, "locks" in navigator ? navigator.locks : undefined, person),
+      listens: browserListens(storage, browserTabs(), person),
       utcOffsetMinutes: (at) => -new Date(at).getTimezoneOffset(),
       describe: messageOf,
     },
