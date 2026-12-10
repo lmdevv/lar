@@ -825,6 +825,11 @@ export const generatedCommands = [
     secrets: [],
     paginated: true,
   }),
+  cliCommand(coreCommands["music.history.listens"], {
+    path: ["music", "history", "listens"],
+    secrets: [],
+    paginated: true,
+  }),
   cliCommand(coreCommands["music.library.home"], {
     path: ["music", "library", "home"],
     secrets: [],
@@ -862,6 +867,11 @@ export const generatedCommands = [
   }),
   cliCommand(coreCommands["music.lyrics.status"], {
     path: ["music", "lyrics", "status"],
+    secrets: [],
+    paginated: false,
+  }),
+  cliCommand(coreCommands["music.play.end"], {
+    path: ["music", "play", "end"],
     secrets: [],
     paginated: false,
   }),

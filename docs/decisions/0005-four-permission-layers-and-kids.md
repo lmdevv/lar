@@ -543,10 +543,10 @@ music (playlists, likes, plays, the queue) is theirs, keyed by user, as old musi
 - A person's music mutations charge the music meter (`music/budget.ts`, ADR 0024) for everything
   they read and write, the core's grant reads and writes included. A command that takes songs
   (`music.queue.play`, `music.queue.add`, `music.playlists.create`, `music.playlists.addTracks`,
-  `music.play.reportOffline`) reads and decides them a chunk at a time (`readDecided` in
-  `music/person.ts`): each chunk as large as what is left pays for at the track bound with each
-  decision's worst case, each read charged at its real size, so a call never passes Convex's
-  limits. `music.queue.add` and the playlist adds take the leading songs the meter pays for and
+  `music.play.reportOffline`, `music.play.end`) reads and decides them a chunk at a time
+  (`readDecided` in `music/person.ts`): each chunk as large as what is left pays for at the track
+  bound with each decision's worst case, each read charged at its real size, so a call never
+  passes Convex's limits. `music.queue.add` and the playlist adds take the leading songs the meter pays for and
   answer the rest for the client to send again (`readDecidedLeading`); the others take all of them
   or are refused with `invalid_args` before they write. An add whose place in the queue is too
   narrow renumbers the queue first, so the songs are read with what the renumber left.

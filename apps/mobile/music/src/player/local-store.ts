@@ -18,6 +18,13 @@ export const offlinePlaysKey = (mediaUrl: string, person: string): string =>
   keychainKey("music.offlinePlays", mediaUrl, person);
 
 /**
+ * Where the starts of `person` on the server at `mediaUrl` not sent to the listening log yet wait,
+ * one key per pair.
+ */
+export const unsentListensKey = (mediaUrl: string, person: string): string =>
+  keychainKey("music.listens", mediaUrl, person);
+
+/**
  * The phone's own queue. Its offline plays are also kept in this app's keychain under `playsKey`
  * (`offlinePlaysKey`), so a relaunch or a later outage does not lose them before they reach the
  * server. No key when no one is known.

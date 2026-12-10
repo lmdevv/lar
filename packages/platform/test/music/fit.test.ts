@@ -13,6 +13,7 @@ import {
   fitAlbum,
   fitArtist,
   fitCredit,
+  fitListen,
   fitLyrics,
   fitTrack,
   keyOf,
@@ -26,12 +27,12 @@ const wide = (count: number): string => "語".repeat(count);
 
 // SAFETY: a type predicate over a fixed string. Convex ids are opaque strings of 32 characters,
 // and these documents are only measured, never written.
-const isId = <Table extends "libraries" | "albums" | "artists" | "tracks">(
+const isId = <Table extends "libraries" | "albums" | "artists" | "tracks" | "users" | "devices">(
   _table: Table,
   value: string,
 ): value is Id<Table> => value.length === 32;
 
-const idOf = <Table extends "libraries" | "albums" | "artists" | "tracks">(
+const idOf = <Table extends "libraries" | "albums" | "artists" | "tracks" | "users" | "devices">(
   table: Table,
 ): Id<Table> => {
   const value = "k".repeat(32);
@@ -150,6 +151,31 @@ describe("music document bounds", () => {
 
     expect(getDocumentSize(album)).toBeLessThanOrEqual(TABLE_BYTES.albums);
     expect(getDocumentSize(artist)).toBeLessThanOrEqual(TABLE_BYTES.artists);
+  });
+
+  it("keep a listening log row within its bound, its names and playback id at their maximums", () => {
+    const row = fitListen({
+      userId: idOf("users"),
+      trackId: idOf("tracks"),
+      albumId: idOf("albums"),
+      playbackId: wide(10_000),
+      offlineAt: Number.MAX_SAFE_INTEGER,
+      startedAt: Number.MAX_SAFE_INTEGER,
+      endedAt: Number.MAX_SAFE_INTEGER,
+      heardMs: Number.MAX_SAFE_INTEGER,
+      durationMs: Number.MAX_SAFE_INTEGER,
+      end: "finished",
+      autoplay: true,
+      session: true,
+      deviceId: idOf("devices"),
+      utcOffsetMinutes: -840,
+      title: wide(10_000),
+      artist: wide(10_000),
+      album: wide(10_000),
+    });
+
+    expect(row.title).toHaveLength(MUSIC_BOUNDS.name);
+    expect(getDocumentSize(row)).toBeLessThanOrEqual(TABLE_BYTES.listens);
   });
 
   it("keep a credit string and the rows that find it again within their bounds", () => {

@@ -1,4 +1,5 @@
 import { describeFailure } from "@lar-media/mobile-core/failure";
+import { memoryListens } from "@lar-media/player/listen-store";
 import { PlaybackController } from "@lar-media/player/playback-controller";
 import type { MusicCommands, QueueState } from "@lar-media/player/playback-controller";
 import { ticketSources } from "@lar-media/player/source-resolver";
@@ -91,6 +92,7 @@ const pausedOfflineOnB = async () => {
       }
     },
     report: async () => {},
+    end: async () => {},
   };
 
   const remote = ticketSources(
@@ -116,6 +118,8 @@ const pausedOfflineOnB = async () => {
       saveVolume: () => {},
       nowPlaying: { setHandlers: () => {}, show: () => {}, commanded: () => {} },
       resume: { load: () => null, save: () => {} },
+      listens: memoryListens(),
+      utcOffsetMinutes: () => 0,
       describe: describeFailure,
     },
   );

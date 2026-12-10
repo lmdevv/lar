@@ -14,6 +14,7 @@ import { TestClock } from "effect/testing";
 import type { EngineEvent, EnginePlayback, EngineSource, PlayerEngine } from "../engine";
 import { messageOf } from "../failure";
 import type { MediaSessionHandlers } from "../media-session";
+import { memoryListens } from "../listen-store";
 import { PlaybackController } from "../playback-controller";
 import type { MusicCommands, NowPlayingControls, Track } from "../playback-controller";
 import { SessionPlayback, SessionPresence } from "../session-playback";
@@ -973,6 +974,8 @@ export const scenario = async (
             ? { setHandlers: () => {}, show: () => {}, commanded: () => {} }
             : phoneNowPlaying(phone),
         resume: { load: () => null, save: () => {} },
+        listens: memoryListens(),
+        utcOffsetMinutes: () => 0,
         describe: messageOf,
       },
     );
@@ -1202,4 +1205,5 @@ const silentCommands: MusicCommands = {
   track: async (trackId) => song(trackId, 60),
   jump: async () => {},
   report: async () => {},
+  end: async () => {},
 };

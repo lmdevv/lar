@@ -1,4 +1,5 @@
 import { describeFailure } from "@lar-media/mobile-core/failure";
+import { memoryListens } from "@lar-media/player/listen-store";
 import { PlaybackController } from "@lar-media/player/playback-controller";
 import type { MusicCommands, QueueState } from "@lar-media/player/playback-controller";
 import { ticketSources } from "@lar-media/player/source-resolver";
@@ -86,6 +87,7 @@ const phoneWithB = () => {
       }
     },
     report: async () => {},
+    end: async () => {},
   };
 
   const remote = ticketSources(
@@ -111,6 +113,8 @@ const phoneWithB = () => {
       saveVolume: () => {},
       nowPlaying: { setHandlers: () => {}, show: () => {}, commanded: () => {} },
       resume: { load: () => null, save: () => {} },
+      listens: memoryListens(),
+      utcOffsetMinutes: () => 0,
       describe: describeFailure,
     },
   );
@@ -224,6 +228,7 @@ const awayInThePocket = () => {
       await new Promise<never>(() => {});
     },
     report: async () => {},
+    end: async () => {},
   };
 
   const remote = ticketSources(
@@ -267,6 +272,8 @@ const awayInThePocket = () => {
       saveVolume: () => {},
       nowPlaying: { setHandlers: () => {}, show: () => {}, commanded: () => {} },
       resume: { load: () => null, save: () => {} },
+      listens: memoryListens(),
+      utcOffsetMinutes: () => 0,
       describe: describeFailure,
     },
   );

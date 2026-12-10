@@ -6,6 +6,8 @@ import type { MediaSessionHandlers } from "../media-session";
 import { PlaybackController } from "../playback-controller";
 import type {
   ControllerEnvironment,
+  EndedListen,
+  ListenStore,
   MusicCommands,
   QueueEntry,
   QueueState,
@@ -226,6 +228,32 @@ interface Recorded {
   readonly startedAt: number;
 }
 
+/** A `music.play.end` call the controller made: the starts it sent, and its clock as it sent them. */
+interface EndCall {
+  readonly listens: ReadonlyArray<EndedListen>;
+  readonly sentAt: number;
+}
+
+/**
+ * A device's store of starts not sent yet, which outlives a player as a page's storage outlives a
+ * page load: hand one to a second `setup` to launch again on the same device.
+ */
+export class DeviceListens implements ListenStore {
+  kept: ReadonlyArray<EndedListen> = [];
+  /** What `takeLeft` waits for before it answers, as a slow keychain read does. */
+  answering: Promise<void> = Promise.resolve();
+
+  readonly takeLeft = async (): Promise<ReadonlyArray<EndedListen>> => {
+    await this.answering;
+
+    return this.kept;
+  };
+
+  readonly keep = (listens: ReadonlyArray<EndedListen>): void => {
+    this.kept = listens;
+  };
+}
+
 interface HeldCall {
   readonly id: string;
   readonly release: () => void;
@@ -310,6 +338,8 @@ export const setup = (
      * an audio element fires `playing` and `pause` a task after `play()` and `pause()`.
      */
     readonly heldPlayState?: boolean;
+    /** The device's store of starts not sent yet; a new, empty one by default. */
+    readonly listens?: DeviceListens;
   } = {},
 ) => {
   const record: EngineRecord = {
@@ -326,7 +356,8 @@ export const setup = (
 
   /**
    * Hold `music.queue.play` (keyed `play`), `music.tracks.get`, `music.play.start`,
-   * `music.queue.jump` and `music.play.report`, keyed by their id.
+   * `music.queue.jump` and `music.play.report`, keyed by their id, and `music.play.end`, keyed by
+   * the songs it sends joined by commas.
    */
   const gates = {
     play: new Gate(),
@@ -334,6 +365,7 @@ export const setup = (
     start: new Gate(),
     jump: new Gate(),
     report: new Gate(),
+    end: new Gate(),
   };
 
   const engines: Array<FakeEngine> = [];
@@ -362,6 +394,14 @@ export const setup = (
 
   /** Every start recorded in history, in order. */
   const history: Array<Recorded> = [];
+
+  /** Every `music.play.end` call, landed or not, in order. */
+  const ends: Array<EndCall> = [];
+
+  /** Every start the listening log received, in the order their calls landed, sent twice or not. */
+  const listened: Array<EndedListen> = [];
+
+  const listens = options.listens ?? new DeviceListens();
 
   /** The entry `music.queue.play` answers, read as each call answers, so a test can change it. */
   const answer = { current: options.playCurrent ?? "new" };
@@ -392,6 +432,11 @@ export const setup = (
       history.push({ trackId, playbackId, startedAt });
       await gates.report.pass(trackId);
     },
+    end: async (sentListens, sentAt) => {
+      ends.push({ listens: sentListens, sentAt });
+      await gates.end.pass(sentListens.map((listen) => listen.trackId).join(","));
+      listened.push(...sentListens);
+    },
   };
 
   const env: ControllerEnvironment = {
@@ -417,6 +462,8 @@ export const setup = (
         saved.push(point);
       },
     },
+    listens,
+    utcOffsetMinutes: () => 60,
   };
 
   const copies = new Set(options.copies ?? []);
@@ -536,6 +583,9 @@ export const setup = (
     record,
     sent,
     history,
+    ends,
+    listened,
+    listens,
     listen,
     lookups,
     clock,

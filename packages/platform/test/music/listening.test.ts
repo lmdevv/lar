@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
 import { eventually } from "../core/jobs/driver";
-import { member } from "../devices";
+import { enroll, member } from "../devices";
 import type { Member } from "../devices";
 import { guestOf } from "../guests";
 import { refusal, signIn, unique } from "../sign-in";
@@ -37,6 +37,33 @@ const albumOf = async (who: Member, trackId: Id<"tracks">): Promise<Id<"albums">
 
   return found.albumId;
 };
+
+const listensOf = async (who: Member) =>
+  (
+    await allPages((cursor) =>
+      who.signedIn.client.query(api.music.history.listens, {
+        paginationOpts: { numItems: 2, cursor },
+      }),
+    )
+  ).rows;
+
+/** A start of `trackId` as a device sends it to `music.play.end`, by that device's clock. */
+const startOf = (
+  trackId: Id<"tracks">,
+  playbackId: string | null,
+  startedAt: number,
+  fields: { readonly heardMs?: number; readonly endedAt?: number } = {},
+) => ({
+  trackId,
+  playbackId,
+  startedAt,
+  endedAt: fields.endedAt ?? startedAt + 40_000,
+  heardMs: fields.heardMs ?? 40_000,
+  end: "skipped" as const,
+  autoplay: false,
+  session: false,
+  utcOffsetMinutes: -300,
+});
 
 const historyOf = async (who: Member) =>
   (
@@ -120,6 +147,176 @@ describe.skipIf(stack === undefined)("music listening", { timeout: 240_000 }, ()
     ]);
   });
 
+  it("records how a start ended once, its times corrected for its device's clock", async () => {
+    if (stack === undefined) return;
+    const aiko = await member(stack, "aiko");
+    const shelf = await musicShelf(stack, [aiko], SONGS);
+    const trackId = trackAt(shelf, 0);
+    const { playbackId } = await aiko.signedIn.client.mutation(api.music.play.start, { trackId });
+    const { deviceId } = await enroll(aiko.signedIn, "Kitchen speaker");
+    // The device's clock runs an hour behind the server's.
+    const sentAt = Date.now() - 3_600_000;
+
+    const ended = {
+      ...startOf(trackId, playbackId, sentAt - 50_000, { endedAt: sentAt - 10_000 }),
+      end: "finished" as const,
+      autoplay: true,
+      session: true,
+    };
+
+    const before = Date.now();
+
+    expect(
+      await aiko.signedIn.client.mutation(api.music.play.end, { listens: [ended], sentAt }),
+    ).toEqual({ recorded: 1 });
+
+    const after = Date.now();
+
+    // A resend, as after a reconnect or a relaunch, and a resend in another batch, record nothing.
+    expect(
+      await aiko.signedIn.client.mutation(api.music.play.end, {
+        listens: [ended, { ...ended, heardMs: 5_000, end: "stopped" }],
+        sentAt,
+      }),
+    ).toEqual({ recorded: 0 });
+
+    const [row, ...rest] = await listensOf(aiko);
+
+    expect(rest).toEqual([]);
+    expect(row).toMatchObject({
+      trackId,
+      title: "Opening",
+      artist: "Seed Artist",
+      album: "Listen One",
+      durationMs: 1000,
+      playbackId,
+      heardMs: 40_000,
+      end: "finished",
+      autoplay: true,
+      session: true,
+      deviceId,
+      utcOffsetMinutes: -300,
+    });
+    expect(row?.startedAt).toBeGreaterThanOrEqual(before - 50_000);
+    expect(row?.startedAt).toBeLessThanOrEqual(after - 50_000);
+    expect((row?.endedAt ?? 0) - (row?.startedAt ?? 0)).toBe(40_000);
+  });
+
+  it("records each downloaded copy's start once by its song and start, however often its batch is sent", async () => {
+    if (stack === undefined) return;
+    const aiko = await member(stack, "aiko");
+    const shelf = await musicShelf(stack, [aiko], SONGS);
+    const trackId = trackAt(shelf, 2);
+    const sentAt = Date.now();
+
+    const listens = [
+      startOf(trackId, null, sentAt - 300_000, { heardMs: 3_000 }),
+      startOf(trackId, null, sentAt - 200_000),
+      startOf(trackId, null, sentAt - 200_000),
+    ];
+
+    expect(await aiko.signedIn.client.mutation(api.music.play.end, { listens, sentAt })).toEqual({
+      recorded: 2,
+    });
+    expect(await aiko.signedIn.client.mutation(api.music.play.end, { listens, sentAt })).toEqual({
+      recorded: 0,
+    });
+
+    expect(
+      (await listensOf(aiko)).map((row) => [row.trackId, row.playbackId, row.heardMs, row.end]),
+    ).toEqual([
+      [trackId, null, 40_000, "skipped"],
+      [trackId, null, 3_000, "skipped"],
+    ]);
+  });
+
+  it("pages your own starts newest first, and keeps heard time within the start's time", async () => {
+    if (stack === undefined) return;
+    const [aiko, sam] = await Promise.all([member(stack, "aiko"), member(stack, "sam")]);
+    const shelf = await musicShelf(stack, [aiko, sam], SONGS);
+    const sentAt = Date.now();
+
+    const listens = [0, 2, 0, 2, 0].map((index, order) =>
+      startOf(trackAt(shelf, index), null, sentAt - 600_000 + order * 60_000, {
+        heardMs: order === 4 ? 3_600_000 : 1_000 * order,
+      }),
+    );
+
+    expect(await aiko.signedIn.client.mutation(api.music.play.end, { listens, sentAt })).toEqual({
+      recorded: 5,
+    });
+
+    const rows = await listensOf(aiko);
+
+    expect(rows.map((row) => row.startedAt)).toEqual(
+      rows.map((row) => row.startedAt).toSorted((a, b) => b - a),
+    );
+    // The last start claims an hour heard in 40 seconds: it keeps 40 seconds and a little more.
+    expect(rows.map((row) => row.heardMs)).toEqual([43_000, 3_000, 2_000, 1_000, 0]);
+    expect(await listensOf(sam)).toEqual([]);
+  });
+
+  it("leaves out starts it cannot record, and refuses a batch too large or a key that cannot play", async () => {
+    if (stack === undefined) return;
+    const [aiko, sam] = await Promise.all([member(stack, "aiko"), member(stack, "sam")]);
+    const kid = await explicitKid(stack, "kid");
+    const shelf = await musicShelf(stack, [aiko, kid], SONGS);
+    const sentAt = Date.now();
+    const at = sentAt - 60_000;
+
+    // A song Sam may not play, a kid's explicit song, and a playback id no start made.
+    expect(
+      await sam.signedIn.client.mutation(api.music.play.end, {
+        listens: [startOf(trackAt(shelf, 0), null, at)],
+        sentAt,
+      }),
+    ).toEqual({ recorded: 0 });
+    expect(
+      await kid.signedIn.client.mutation(api.music.play.end, {
+        listens: [startOf(trackAt(shelf, 1), null, at), startOf(trackAt(shelf, 0), null, at)],
+        sentAt,
+      }),
+    ).toEqual({ recorded: 1 });
+    expect(
+      await aiko.signedIn.client.mutation(api.music.play.end, {
+        listens: [
+          startOf(trackAt(shelf, 0), "x".repeat(65), at),
+          startOf(trackAt(shelf, 0), "", at),
+          startOf(trackAt(shelf, 0), null, -1),
+        ],
+        sentAt,
+      }),
+    ).toEqual({ recorded: 0 });
+
+    expect(
+      await refusal(
+        aiko.signedIn.client.mutation(api.music.play.end, {
+          listens: Array.from({ length: 51 }, (_, index) =>
+            startOf(trackAt(shelf, 0), null, at - index),
+          ),
+          sentAt,
+        }),
+      ),
+    ).toBe("invalid_args");
+
+    const { key } = await aiko.signedIn.client.action(api.core.auth.apiKeys.create, {
+      name: `read-${unique()}`,
+      scopes: ["music:read"],
+    });
+
+    const reader = await signIn(stack, "apiKey", { key });
+
+    expect(
+      await refusal(
+        reader.client.mutation(api.music.play.end, {
+          listens: [startOf(trackAt(shelf, 0), null, at)],
+          sentAt,
+        }),
+      ),
+    ).toBe("forbidden");
+    expect(await listensOf(aiko)).toEqual([]);
+  });
+
   it("refuses a start as not_found without a grant, for a kid's explicit song, and when missing", async () => {
     if (stack === undefined) return;
     const [aiko, sam] = await Promise.all([member(stack, "aiko"), member(stack, "sam")]);
@@ -175,9 +372,24 @@ describe.skipIf(stack === undefined)("music listening", { timeout: 240_000 }, ()
       ref: { type: "album", id: albumId },
     });
 
-    expect(
-      (await guest.signedIn.client.mutation(api.music.play.start, { trackId: opening })).trackId,
-    ).toBe(opening);
+    const started = await guest.signedIn.client.mutation(api.music.play.start, {
+      trackId: opening,
+    });
+
+    expect(started.trackId).toBe(opening);
+
+    // A guest's starts record under their own guest row, as their plays do.
+    const ended = {
+      listens: [startOf(opening, started.playbackId, Date.now() - 60_000)],
+      sentAt: Date.now(),
+    };
+
+    expect(await guest.signedIn.client.mutation(api.music.play.end, ended)).toEqual({
+      recorded: 1,
+    });
+    expect(await guest.signedIn.client.mutation(api.music.play.end, ended)).toEqual({
+      recorded: 0,
+    });
     expect(
       await refusal(
         guest.signedIn.client.mutation(api.music.play.start, { trackId: trackAt(shelf, 2) }),
@@ -192,7 +404,7 @@ describe.skipIf(stack === undefined)("music listening", { timeout: 240_000 }, ()
     ).toBe("forbidden");
   });
 
-  it("deletes a removed library's songs from likes, history, playlists, and queues", async () => {
+  it("deletes a removed library's songs from likes, history, playlists, and queues, and keeps their starts", async () => {
     if (stack === undefined) return;
     const admin = await member(stack, "purge-admin", "admin");
     const aiko = await member(stack, "aiko");
@@ -208,6 +420,10 @@ describe.skipIf(stack === undefined)("music listening", { timeout: 240_000 }, ()
     await aiko.signedIn.client.mutation(api.music.play.report, {
       trackId: gone,
       playbackId: started.playbackId,
+    });
+    await aiko.signedIn.client.mutation(api.music.play.end, {
+      listens: [startOf(gone, started.playbackId, Date.now() - 60_000)],
+      sentAt: Date.now(),
     });
 
     const { playlistId } = await aiko.signedIn.client.mutation(api.music.playlists.create, {
@@ -236,6 +452,10 @@ describe.skipIf(stack === undefined)("music listening", { timeout: 240_000 }, ()
 
     expect(await likedIds(aiko)).not.toContain(gone);
     expect((await historyOf(aiko)).map((entry) => entry.track.id)).not.toContain(gone);
+    // The listening log keeps the start, and the song's names with it.
+    expect(
+      (await listensOf(aiko)).map((row) => [row.trackId, row.title, row.album, row.end]),
+    ).toEqual([[gone, "Opening", "Listen One", "skipped"]]);
 
     const queue = await aiko.signedIn.client.query(api.music.queue.get, {});
 

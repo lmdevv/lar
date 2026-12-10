@@ -565,6 +565,18 @@ artboards stays open (`docs/architecture.md`, "Open").
   further than the player's own clock allows, so a pause, a stall, or a seek adds nothing, and a
   song skipped sooner is no play. A fresh ticket or a move to a Cast receiver goes on with the same
   start; repeat one and a gapless move to the next song start a new one.
+- Every start that played also goes to the person's listening log once it ends, early skips
+  included, with `music.play.end`: when it began and ended, the song time heard as counted for a
+  play, and how it ended. `finished` played to the song's end, `skipped` gave way to another song,
+  and `stopped` ended with nothing after it: playback moved to another device, the person joined
+  a session or left one, or the player closed. A song autoplay added and a session's song say so.
+  History, its plays, and what reads them are unchanged. The server records a start once by the
+  playback it first played from, or a downloaded copy's by its song and start, however often it
+  is sent, and corrects its times by the device's clock as it sent them. The browser keeps the
+  starts it has not sent, and the playing one every 5 seconds, in local storage: a slot per tab
+  and person, which the tab holds a Web Lock on while it lives. The next tab of that person takes
+  a closed tab's slot and sends it, so closing a tab mid-song loses at most 5 seconds of it. A
+  guest's page keeps them only while it is open.
 - Quality, volume, and gapless come from the synced settings (D36): `streamQuality` and `volume`
   for this device, `gapless` for the person. Old music's three qualities map onto the core's tiers
   (`lossless` from `auto` and `original`, `high` from `high` and `standard`, `data-saver` from
@@ -668,6 +680,9 @@ questions, and `@lar-media/mobile-core/qr-code` drawn black on white. It differs
   app finds the server gone by asking the media server's health check, since the platform client
   does not say how its connection stands; a new queue that goes unanswered for 4 seconds asks at
   once.
+- Starts go to the listening log as on the web. The phone keeps the ones not sent, and the playing
+  one every 5 seconds, in its keychain for the person and server, and sends them at the next
+  launch and each time the server answers again.
 
 ### Downloads (ADR 0019)
 

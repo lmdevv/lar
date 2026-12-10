@@ -6540,6 +6540,62 @@ export const coreCommands = {
     }),
     method: (platform) => platform.music.history.list,
   }),
+  "music.history.listens": coreCommand({
+    name: "music.history.listens",
+    kind: "query",
+    does: "reads",
+    scope: "music:read",
+    refusesKeys: false,
+    tool: "anywhere",
+    summary:
+      "List every start of a song you played and how it ended, early skips included, most recent start first",
+    args: Schema.Struct({
+      paginationOpts: Schema.Struct({
+        numItems: Schema.Finite,
+        cursor: Schema.Union([Schema.String, Schema.Null]),
+        endCursor: Schema.optionalKey(Schema.Union([Schema.String, Schema.Null])),
+        id: Schema.optionalKey(Schema.Finite),
+        maximumRowsRead: Schema.optionalKey(Schema.Finite),
+        maximumBytesRead: Schema.optionalKey(Schema.Finite),
+      }),
+    }),
+    result: Schema.Struct({
+      page: Schema.Array(
+        Schema.Struct({
+          trackId: Schema.String.pipe(Schema.brand("Id<tracks>")),
+          albumId: Schema.String.pipe(Schema.brand("Id<albums>")),
+          title: Schema.String,
+          artist: Schema.String,
+          album: Schema.String,
+          durationMs: Schema.Finite,
+          playbackId: Schema.Union([Schema.String, Schema.Null]),
+          startedAt: Schema.Finite,
+          endedAt: Schema.Finite,
+          deviceId: Schema.Union([Schema.String.pipe(Schema.brand("Id<devices>")), Schema.Null]),
+          heardMs: Schema.Finite,
+          end: Schema.Union([
+            Schema.Literal("finished"),
+            Schema.Literal("skipped"),
+            Schema.Literal("stopped"),
+          ]),
+          autoplay: Schema.Boolean,
+          session: Schema.Boolean,
+          utcOffsetMinutes: Schema.Finite,
+        }),
+      ),
+      continueCursor: Schema.String,
+      isDone: Schema.Boolean,
+      splitCursor: Schema.optionalKey(Schema.Union([Schema.String, Schema.Null])),
+      pageStatus: Schema.optionalKey(
+        Schema.Union([
+          Schema.Literal("SplitRecommended"),
+          Schema.Literal("SplitRequired"),
+          Schema.Null,
+        ]),
+      ),
+    }),
+    method: (platform) => platform.music.history.listens,
+  }),
   "music.library.home": coreCommand({
     name: "music.library.home",
     kind: "query",
@@ -7122,6 +7178,38 @@ export const coreCommands = {
     args: Schema.Struct({}),
     result: Schema.Struct({ remote: Schema.Boolean }),
     method: (platform) => platform.music.lyrics.status,
+  }),
+  "music.play.end": coreCommand({
+    name: "music.play.end",
+    kind: "mutation",
+    does: "adds",
+    scope: "music:play",
+    refusesKeys: false,
+    tool: "anywhere",
+    summary:
+      "Record how starts of songs you played ended (50 at most), early skips included; a start sent again records once",
+    args: Schema.Struct({
+      listens: Schema.Array(
+        Schema.Struct({
+          trackId: Schema.String.pipe(Schema.brand("Id<tracks>")),
+          playbackId: Schema.Union([Schema.String, Schema.Null]),
+          startedAt: Schema.Finite,
+          endedAt: Schema.Finite,
+          heardMs: Schema.Finite,
+          end: Schema.Union([
+            Schema.Literal("finished"),
+            Schema.Literal("skipped"),
+            Schema.Literal("stopped"),
+          ]),
+          autoplay: Schema.Boolean,
+          session: Schema.Boolean,
+          utcOffsetMinutes: Schema.Finite,
+        }),
+      ),
+      sentAt: Schema.Finite,
+    }),
+    result: Schema.Struct({ recorded: Schema.Finite }),
+    method: (platform) => platform.music.play.end,
   }),
   "music.play.report": coreCommand({
     name: "music.play.report",
