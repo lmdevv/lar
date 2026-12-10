@@ -115,6 +115,8 @@ class FakeCore implements EnginePlatform {
   online = true;
   /** Whether it fails every offline report, as a core with a fault does. */
   refusesReports = false;
+  /** How long it takes to answer an offline report, as over a slow network. */
+  answerMs = 0;
   /** The offline progress that reached it. */
   readonly reports: Array<Arrival> = [];
   /** What it answers every remove with once it refuses them for good; null takes them. */
@@ -247,12 +249,14 @@ class FakeCore implements EnginePlatform {
           ? Promise.resolve(startedMovie(fileId))
           : Promise.reject(new Error("This core starts no playback.")),
       reportOffline: (report) =>
-        this.#whenOpen(() => {
+        this.#whenOpen(async () => {
           this.reports.push({ report, at: Date.now() });
 
-          return this.refusesReports
-            ? Promise.reject(new Internal({ message: "The core failed." }))
-            : Promise.resolve({ applied: true, watched: false });
+          if (this.answerMs > 0) await settle(this.answerMs);
+
+          if (this.refusesReports) throw new Internal({ message: "The core failed." });
+
+          return { applied: true, watched: false };
         }),
     },
   };
@@ -780,6 +784,36 @@ describe("DownloadEngine", () => {
         watchedMs: report.viewing?.watchedMs,
       })),
     ).toStrictEqual([{ sentAgoMs: 0, positionMs: 19_000, watchedMs: 19_000 }]);
+    expect(engine.getSnapshot().store.pendingProgress).toStrictEqual([]);
+  });
+
+  it("sends a viewing's last progress, recorded while its earlier report waited for an answer", async () => {
+    vi.useFakeTimers();
+    keep([dune]);
+    const engine = launch();
+
+    engine.setNetwork({ connected: true, wifi: true });
+    engine.start();
+    core.lists([dune]);
+    await vi.advanceTimersByTimeAsync(0);
+    core.answerMs = 2_000;
+
+    const player = new FakePlayer();
+    const stop = recordDownloadViewing(engine, player, dune, 9_960_000);
+
+    await player.play();
+    // The 10 second record waits two seconds for its answer; the viewer leaves a second in.
+    await vi.advanceTimersByTimeAsync(11_000);
+    player.pause();
+    stop();
+    await vi.advanceTimersByTimeAsync(4_000);
+
+    expect(
+      core.reports.map(({ report }) => [report.positionMs, report.viewing?.watchedMs]),
+    ).toStrictEqual([
+      [10_000, 10_000],
+      [11_000, 11_000],
+    ]);
     expect(engine.getSnapshot().store.pendingProgress).toStrictEqual([]);
   });
 
