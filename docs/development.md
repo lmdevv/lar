@@ -43,11 +43,6 @@ With the stack up:
   skips the real-Jellyfin case silently, but the web migration spec starts Jellyfin anyway,
   pulling the image or failing.
 
-Repeat runs: `playwright test --repeat-each=20`, and for Vitest, fresh processes that stop at the
-first failure: `(for run in $(seq 20); do pnpm test <paths> || exit; done)`. Don't use Vitest's
-`--repeats`: `@effect/vitest` 4.0.3 counts each repeat as a finished test and closes a
-`layer(...)` early, which fails with missing files or `ECONNREFUSED`, not a product bug.
-
 ## The docs site
 
 `apps/docs` is the public documentation site, built with Astro and Starlight: a landing page,
