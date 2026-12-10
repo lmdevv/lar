@@ -217,6 +217,26 @@ also sets up a real Jellyfin in Docker over the
 fixture library (about 15 seconds) and imports from it with a password sign-in. The suites run one
 file at a time because each starts the service on the stack's media port.
 
+## Model tests with tear
+
+`src/playback/encoder-slots.tear.ts` is a model test for the encoder slot pool. It runs under
+[tear](https://github.com/anomalyco/tear), a dev dependency, not under Vitest. tear drives the
+pool through seeded sequences of claims, renewals, stops, and give-ups, two actions at a time. It
+checks the encoder limit, the guest line, and household priority after every step. Bun must be on
+`PATH`.
+
+```sh
+pnpm --filter @lar-media/server test:tear
+pnpm --filter @lar-media/server exec tear test src/playback/encoder-slots.tear.ts --runs 2000
+```
+
+A failure prints the shortest sequence that breaks a rule and a `replay:` command with a `tpbt1_`
+token. Run that command from `apps/media` to reproduce the failure exactly.
+
+The pool's fibers run on Effect's own scheduler. tear's `EffectHostScheduler` would let tear
+pick the fiber order, but the pinned `@anomaly/tear` loads `effect/crypto/WebCrypto`, which Effect
+4.0.3 does not have.
+
 ## Effect unstable modules
 
 Effect 4.0.3 marks its HTTP, platform, process, observability, and some core modules
