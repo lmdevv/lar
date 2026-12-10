@@ -1,17 +1,18 @@
 #!/usr/bin/env bash
 # The dry mode's MCP client. The MCP lane's scripted agents call /mcp with it from inside the jail
 # over Streamable HTTP, as an agent's own client would: each run opens an MCP session, sends one
-# request, and ends the session. Only the script harness puts it in a cell, as `mcp` among the
-# cell's tools, so a model agent never has it. It needs bash, curl, and jq, which the jail shows.
+# request, and ends the session. The runner puts it only in a scripted agent's cell, as `mcp` among
+# the cell's tools, so an agent from a file never has it. It needs bash, curl, and jq, which the
+# jail shows.
 #
 #   mcp <tool> [<arguments as a JSON object>]   prints the tool's answer, JSON text
 #   mcp --tools                                  prints the tools the key lists, one a line
 #
-# It reads the server's address from MCP_URL and the bearer token from MCP_TOKEN, which it hands
-# curl through a file descriptor, never on a command line. A tool that answers an error, or that
-# the server does not offer, prints the error to stderr and exits 1; anything else that fails exits
-# 2. Each tool call writes one line to stderr for the harness's record of calls: `bench-mcp-call `
-# and the call as {"tool","failed"} (`readScriptCalls` in transcripts.ts).
+# It reads the server's address from LAR_MCP_URL and the bearer token from LAR_MCP_TOKEN, which it
+# hands curl through a file descriptor, never on a command line. A tool that answers an error, or
+# that the server does not offer, prints the error to stderr and exits 1; anything else that fails
+# exits 2. Each tool call writes one line to stderr for the run's record of calls:
+# `bench-mcp-call ` and the call as {"tool","failed"} (`readScriptCalls` in wire.ts).
 set -uo pipefail
 
 fail() {
@@ -19,7 +20,7 @@ fail() {
   exit 2
 }
 
-if [[ -z "${MCP_URL:-}" || -z "${MCP_TOKEN:-}" || $# -lt 1 ]]; then
+if [[ -z "${LAR_MCP_URL:-}" || -z "${LAR_MCP_TOKEN:-}" || $# -lt 1 ]]; then
   printf 'usage: mcp <tool> [<arguments JSON>] | mcp --tools\n' >&2
   exit 2
 fi
@@ -40,9 +41,9 @@ send() {
 
   local status
   status=$(curl -sS -X "$1" -o "$dir/body" -D "$dir/headers" -w '%{http_code}' \
-    -K <(printf 'header = "authorization: Bearer %s"\n' "$MCP_TOKEN") \
+    -K <(printf 'header = "authorization: Bearer %s"\n' "$LAR_MCP_TOKEN") \
     -H 'content-type: application/json' -H 'accept: application/json, text/event-stream' \
-    "${extra[@]}" "$MCP_URL") || fail "could not reach $MCP_URL"
+    "${extra[@]}" "$LAR_MCP_URL") || fail "could not reach $LAR_MCP_URL"
 
   [[ "$status" == 2* ]] || fail "/mcp answered $status: $(cat "$dir/body")"
 }

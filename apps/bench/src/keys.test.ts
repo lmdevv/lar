@@ -5,6 +5,7 @@ import { join } from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
+import { recordSignIns } from "./cell.ts";
 import { endSignIn, KEYS, recordKey, removeRunFolder, revokeLeftKeys } from "./keys.ts";
 import type { LaneKey } from "./keys.ts";
 import type { Access, AgentRun } from "./model.ts";
@@ -146,17 +147,17 @@ describe("removeRunFolder", () => {
   it("removes the whole folder when no key is live", async () => {
     const folder = await leftRun("1-1-aa", []);
 
-    expect(removeRunFolder(folder, [])).toEqual({ left: null, liveKeys: [] });
+    expect(removeRunFolder(folder)).toEqual({ left: null, liveKeys: [] });
     expect(existsSync(folder)).toBe(false);
   });
 
   it("keeps the records of keys still live and removes the rest, sign-in copies first", async () => {
     const folder = await leftRun("1-1-aa", [aikos]);
-    const secret = join("cells", "001", "home", "auth.json");
 
-    await writeFile(join(folder, secret), "a sign-in");
+    await recordSignIns(folder, ["auth.json"]);
+    await writeFile(join(folder, "cells", "001", "home", "auth.json"), "a sign-in");
 
-    expect(removeRunFolder(folder, [secret])).toEqual({ left: null, liveKeys: [aikos] });
+    expect(removeRunFolder(folder)).toEqual({ left: null, liveKeys: [aikos] });
     expect(await readdir(folder)).toEqual([KEYS]);
     expect(await recorded(folder)).toEqual(["key1.json"]);
   });

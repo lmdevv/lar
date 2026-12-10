@@ -62,7 +62,7 @@ describe("the MCP lane", () => {
 
     expect(LANES.mcp.reach).toBe("mcp");
     expect(access.mcpServers).toEqual({
-      lar: { type: "http", url: "http://localhost:40959/mcp", bearer: "a-placeholder" },
+      lar: { url: "http://localhost:40959/mcp", bearer: "a-placeholder" },
     });
     expect(access.laneKeys).toEqual(["key1"]);
     expect(calls).toContainEqual([

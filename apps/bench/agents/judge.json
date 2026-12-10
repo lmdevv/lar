@@ -1,0 +1,12 @@
+{
+  "name": "claude-haiku",
+  "programs": ["claude"],
+  "signIn": [".claude/.credentials.json"],
+  "variables": [],
+  "command": [
+    "set -eu",
+    "export CLAUDE_CONFIG_DIR=\"$HOME/.claude\" CLAUDE_CODE_DISABLE_AUTO_MEMORY=1 DISABLE_AUTOUPDATER=1",
+    "echo '{\"mcpServers\": {}}' > \"$HOME/mcp.json\"",
+    "exec claude -p --model haiku --tools '' --setting-sources project --strict-mcp-config --mcp-config \"$HOME/mcp.json\" --no-session-persistence \"$BENCH_PROMPT\""
+  ]
+}

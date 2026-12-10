@@ -1,6 +1,7 @@
 /**
  * The ways in to Lar an agent gets. Each lane signs the task's person in its own way and hands
- * the harness an `Access`; the harness turns it into its agent's flags.
+ * the runner an `Access`, which the runner hands the agent's command as variables, `PATH`, and
+ * skill folders (`runner.ts`).
  */
 import { realpathSync } from "node:fs";
 import { copyFile, cp, writeFile } from "node:fs/promises";
@@ -105,7 +106,7 @@ const cli: Lane = {
   },
 };
 
-/** The MCP server's name, as the agent's client lists it. */
+/** The MCP server's name, which names its variables: `LAR_MCP_URL` and `LAR_MCP_TOKEN`. */
 const MCP_SERVER = "lar";
 
 /**
@@ -143,8 +144,9 @@ const KEY_DAYS = "1";
  *
  * The harness makes the key before the agent starts, through verify-media's own sign-in for the
  * person, with every scope that sign-in holds, and revokes it by id the same way afterwards, so
- * nothing the agent left in the cell runs on this machine. The calls are the MCP tool calls the
- * agent's transcript records: the server keeps no record of them.
+ * nothing the agent left in the cell runs on this machine. The server keeps no record of tool
+ * calls, so the calls are those the dry mode's MCP client records; an agent's own client's go
+ * unrecorded.
  */
 const mcp: Lane = {
   id: "mcp",
@@ -172,15 +174,9 @@ const mcp: Lane = {
       env: {},
       path: [],
       skills: [],
-      mcpServers: { [MCP_SERVER]: { type: "http", url: `${server.url}/mcp`, bearer: made.key } },
+      mcpServers: { [MCP_SERVER]: { url: `${server.url}/mcp`, bearer: made.key } },
       laneKeys: [made.keyId],
-      calls: (run) =>
-        Promise.resolve({
-          calls: run.mcpCalls.flatMap((call) =>
-            call.server === MCP_SERVER ? [{ tool: call.tool, failed: call.failed }] : [],
-          ),
-          problems: [],
-        }),
+      calls: (run) => Promise.resolve({ calls: run.mcpCalls, problems: [] }),
       release: async () => revokeKey(server, person, made.keyId),
     };
   },

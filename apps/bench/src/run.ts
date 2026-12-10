@@ -1,21 +1,30 @@
 /**
- * Runs the benchmark: each selected agent on each selected task through each selected lane,
- * one cell at a time, against the verify-media stack for this checkout. Writes `run.json` after
- * every cell and `report.html` at the end. `--help` lists the flags; see ../README.md.
+ * Runs the benchmark: each agent on each selected task through each selected lane, one cell at a
+ * time, against the verify-media stack for this checkout. Agents come from agent files
+ * (`--agent`), or in the dry mode from the tasks' scripts. Writes `run.json` after every cell and
+ * `report.html` at the end. `--help` lists the flags; see ../README.md.
  */
 import { execFileSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
+import { homedir } from "node:os";
 import { join } from "node:path";
-import { parseArgs } from "node:util";
 
-import { leftRunFolders, makeCell, removeCell, removeLeftRuns, runFolderName } from "./cell.ts";
-import { describeCredential, findCredential } from "./credentials.ts";
-import type { Credential, SignedHarness } from "./credentials.ts";
-import { HARNESSES, LIMITS, stopAgents } from "./harnesses.ts";
+import type { AgentFile } from "./agent-file.ts";
+import { findNeeds, readAgentFiles } from "./agents.ts";
+import type { Needs } from "./agents.ts";
+import {
+  leftRunFolders,
+  makeCell,
+  recordSignIns,
+  removeCell,
+  removeLeftRuns,
+  runFolderName,
+  signInCopyAt,
+} from "./cell.ts";
 import { jailProblem } from "./jail.ts";
 import { inOrder } from "./in-order.ts";
-import { claudeJudge, judgedPass, scriptedJudge } from "./judge.ts";
+import { commandJudge, judgedPass, scriptedJudge } from "./judge.ts";
 import type { Judge } from "./judge.ts";
 import { endSignIn, recordKey, removeRunFolder, revokeLeftKeys } from "./keys.ts";
 import { LANES, revokeLeftKey } from "./lanes.ts";
@@ -28,15 +37,15 @@ import type {
   Facts,
   JudgeVerdict,
   Known,
-  LaneId,
-  Output,
   RunFile,
   Verdict,
 } from "./model.ts";
 import { openNetwork } from "./network.ts";
-import { dryAgents, judgeNeed, planCells, REAL_AGENTS, signedHarnesses } from "./plan.ts";
-import type { Cell } from "./plan.ts";
+import { HELP, parseFlags } from "./options.ts";
+import { fileAgent, fileRunnable, planCells, scriptedAgents } from "./plan.ts";
+import type { Agent, Cell } from "./plan.ts";
 import { renderReport } from "./report.ts";
+import { LIMITS, runAgent, stopAgents } from "./runner.ts";
 import { defaultStackState, openStack, repoRoot } from "./stack.ts";
 import { listChanges, messageOf, settleCell } from "./settle.ts";
 import { diffState, readState, restoreState } from "./state.ts";
@@ -47,52 +56,6 @@ import { keptAnswer, writeRunFile } from "./wire.ts";
 /** Where runs' cells go: outside the repository, under names that say nothing about it. */
 const SCRATCH = "/tmp/lar-bench";
 
-const HELP = `Usage: node apps/bench/src/run.ts [flags]
-
-Runs each agent on each task against this checkout's verify-media stack, one cell at a time, and
-writes run.json and report.html. See apps/bench/README.md.
-
-  --dry                 Run the scripted agents and the scripted stand-in judge: no model call.
-                        A model agent in --agents is refused.
-  --agents a,b          The agents to run. Default: gpt-6.2-sol, opus, sonnet; with --dry, one
-                        scripted agent per script family.
-  --tasks a,b           The tasks to run. Default: all.
-  --lanes a,b           The lanes to run: cli, mcp. Default: both.
-  --max-runs N          Run at most N cells.
-  --timeout-minutes N   Stop an agent after N minutes. Default: 10.
-  --no-judge            Grade answers to requests Lar cannot do by phrase instead of asking the
-                        judge model. The report then says the refusal score is phrase-graded.
-  --personal-sign-in    Run the agent CLIs and the judge with this machine's own sign-ins,
-                        ~/.claude/.credentials.json and ~/.codex/auth.json, instead of a bench
-                        credential. Each cell's home gets a copy of the file: the agent can read
-                        it, use it for anything that account can do, and send it to any public
-                        HTTPS address. The run deletes the copy with the cell and never copies
-                        it back.
-  --out DIR             Where to write. Default: captures/bench/<run id>.
-  --stack DIR           The verify-media state folder. Default: this checkout's after side.
-  --help                Show this help.
-
-Bench credentials, read from the environment unless --personal-sign-in is given:
-  claude, and the judge:  ANTHROPIC_API_KEY, or CLAUDE_CODE_OAUTH_TOKEN
-  codex:                  CODEX_API_KEY
-`;
-
-const list = (value: string | undefined): ReadonlyArray<string> =>
-  (value ?? "")
-    .split(",")
-    .map((item) => item.trim())
-    .filter((item) => item !== "");
-
-const isLane = (value: string): value is LaneId => Object.hasOwn(LANES, value);
-
-const lanesOf = (value: string | undefined): ReadonlyArray<LaneId> =>
-  list(value).map((lane) => {
-    if (!isLane(lane))
-      throw new Error(`Unknown lane ${lane}; known: ${Object.keys(LANES).join(", ")}`);
-
-    return lane;
-  });
-
 const git = (...args: ReadonlyArray<string>): string =>
   execFileSync("git", ["-C", repoRoot, ...args], { encoding: "utf8" }).trim();
 
@@ -102,24 +65,15 @@ const gitSha = (): string =>
 const stamp = (date: Date): string =>
   date.toISOString().replaceAll(/[-:]/gu, "").replace("T", "-").slice(0, 15);
 
-const money = (usd: number | null): string => (usd === null ? "-" : `$${usd.toFixed(2)}`);
+/** Ends the run before it starts, for a command line or agent file it refuses. */
+const usage = (why: string): never => {
+  process.stderr.write(`bench: ${why}\nSee --help.\n`);
+  process.exit(2);
+};
 
-const { values: flags } = parseArgs({
-  allowNegative: true,
-  options: {
-    dry: { type: "boolean", default: false },
-    agents: { type: "string" },
-    tasks: { type: "string" },
-    lanes: { type: "string" },
-    "max-runs": { type: "string" },
-    "timeout-minutes": { type: "string", default: "10" },
-    judge: { type: "boolean", default: true },
-    "personal-sign-in": { type: "boolean", default: false },
-    out: { type: "string" },
-    stack: { type: "string" },
-    help: { type: "boolean", default: false },
-  },
-});
+const parsed = parseFlags(process.argv.slice(2));
+
+const flags = "usage" in parsed ? usage(parsed.usage) : parsed;
 
 if (flags.help) {
   process.stdout.write(HELP);
@@ -132,64 +86,75 @@ const runId = `${stamp(started)}${flags.dry ? "-dry" : ""}`;
 
 const out = flags.out ?? join(repoRoot, "captures", "bench", runId);
 
-const timeoutMs = Number(flags["timeout-minutes"]) * 60_000;
+const { timeoutMs } = flags;
 
-const agents = list(flags.agents);
-
-const planned = (() => {
+/** The agent files and the judge's, read before anything else; a file that does not fit stops here. */
+const read = (() => {
   try {
-    return planCells(TASKS, LANE_IDS, {
-      agents: agents.length > 0 ? agents : flags.dry ? dryAgents(TASKS) : REAL_AGENTS,
-      lanes: lanesOf(flags.lanes),
-      tasks: list(flags.tasks),
-      maxRuns:
-        flags["max-runs"] === undefined ? Number.POSITIVE_INFINITY : Number(flags["max-runs"]),
-      dry: flags.dry,
-    });
+    return {
+      agents: readAgentFiles(flags.agents),
+      judge: flags.judge === null ? null : (readAgentFiles([flags.judge])[0] ?? null),
+    };
   } catch (cause) {
-    return { usage: messageOf(cause) };
+    return usage(messageOf(cause));
   }
 })();
 
-// A selection it cannot run, such as a model agent in the dry mode, stops before any credential.
-if ("usage" in planned) {
-  process.stderr.write(`bench: ${planned.usage}\nSee --help.\n`);
-  process.exit(2);
-}
+const home = homedir();
 
-const cells = planned;
-
-const needs = judgeNeed(cells, { judge: flags.judge, dry: flags.dry });
-
-// Every credential the run needs, found before any cell: the agent CLIs', and the judge's.
-const found = signedHarnesses(cells, needs).map(
-  (harness) => [harness, findCredential(harness, process.env, flags["personal-sign-in"])] as const,
+/** What each agent file needs from this machine, found before any cell: its programs, sign-ins, and variables. */
+const found = [...read.agents, ...(read.judge === null ? [] : [read.judge])].map(
+  (file) => [file, findNeeds(file, home, process.env)] as const,
 );
 
-const missing = found.flatMap(([harness, credential]) =>
-  "missing" in credential ? [`${harness}: ${credential.missing}`] : [],
-);
+const missing = found.flatMap(([, needs]) => ("missing" in needs ? needs.missing : []));
 
 if (missing.length > 0) {
-  process.stderr.write(
-    `bench: no cell ran, since a credential is missing.\n  ${missing.join("\n  ")}\nSee apps/bench/README.md for making a bench credential with a spend cap.\n`,
-  );
+  process.stderr.write(`bench: no cell ran: ${missing.join("; ")}\n`);
   process.exit(2);
 }
 
-const credentials = new Map(
-  found.flatMap(([harness, credential]) =>
-    "missing" in credential ? [] : [[harness, credential] as const],
-  ),
-);
+const needsOf = (file: AgentFile): Needs => {
+  const needs = found.find(([each]) => each === file)?.[1];
 
-const credentialOf = (harness: SignedHarness): Credential => {
-  const credential = credentials.get(harness);
+  if (needs === undefined || "missing" in needs)
+    throw new Error(`No needs were found for ${file.name}`);
 
-  if (credential === undefined) throw new Error(`No credential was found for ${harness}`);
-
-  return credential;
+  return needs;
 };
+
+const planned = (() => {
+  try {
+    const agents: ReadonlyArray<Agent> = flags.dry
+      ? scriptedAgents(TASKS, flags.scripts)
+      : read.agents.map((file) => fileAgent(file, needsOf(file)));
+
+    return {
+      agents,
+      cells: planCells(TASKS, LANE_IDS, {
+        agents,
+        lanes: flags.lanes,
+        tasks: flags.tasks,
+        maxRuns: flags.maxRuns,
+      }),
+    };
+  } catch (cause) {
+    return usage(messageOf(cause));
+  }
+})();
+
+const { cells } = planned;
+
+/** What the judge runs, from its file; the dry mode's judge is the scripted stand-in instead. */
+const judgeRunnable =
+  flags.dry || read.judge === null ? null : fileRunnable(read.judge, needsOf(read.judge));
+
+const dryJudge = flags.dry ? scriptedJudge(TASKS) : null;
+
+/** Every sign-in path any agent or the judge copies into a cell's home. */
+const signInPaths = [...read.agents, ...(read.judge === null ? [] : [read.judge])].flatMap(
+  (file) => file.signIn,
+);
 
 const server = await openStack(flags.stack ?? defaultStackState());
 
@@ -227,29 +192,17 @@ const runDir = join(SCRATCH, runFolderName(process.pid));
 
 const cellFolder = (index: number): string => join("cells", String(index + 1).padStart(3, "0"));
 
-/** Where a cell's copy of this machine's sign-in is, relative to the cell, when its agent has one. */
-const secretsOf = (cell: Cell): ReadonlyArray<string> => {
-  if (cell.agent.harness === "script") return [];
+/** Where a cell's sign-in copies are, relative to the cell. */
+const secretsOf = (cell: Cell): ReadonlyArray<string> =>
+  cell.runnable.signIn.map((path) => signInCopyAt(path));
 
-  const credential = credentialOf(cell.agent.harness);
+// Before any cell, the run's folder records where its cells hold sign-in copies, so a later run
+// that finds the folder left deletes them first.
+await mkdir(runDir, { recursive: true, mode: 0o700 });
 
-  return credential.kind === "sign-in" ? [join("home", credential.at)] : [];
-};
+await recordSignIns(runDir, signInPaths);
 
-/** Every cell's sign-in copy, relative to the run's folder. */
-const runSecrets = cells.flatMap((cell, index) =>
-  secretsOf(cell).map((secret) => join(cellFolder(index), secret)),
-);
-
-await mkdir(join(runDir, "cells"), { recursive: true, mode: 0o700 });
-
-const makeJudge = (): Judge | null => {
-  if (needs === "model") return claudeJudge(credentialOf("claude"), join(runDir, "judge"));
-
-  return needs === "scripted" ? scriptedJudge(TASKS) : null;
-};
-
-const judge = makeJudge();
+await mkdir(join(runDir, "cells"), { mode: 0o700 });
 
 const results: Array<CellResult> = [];
 
@@ -264,10 +217,8 @@ const runFile = (finishedAt: Date): RunFile => ({
   finishedAt: finishedAt.toISOString(),
   serverVersion: server.version,
   dry: flags.dry,
-  judge: judge?.model ?? null,
-  credentials: Object.fromEntries(
-    [...credentials].map(([harness, credential]) => [harness, describeCredential(credential)]),
-  ),
+  agents: planned.agents.map((agent) => agent.record),
+  judge: dryJudge?.name ?? judgeRunnable?.name ?? null,
   stopped: stops.length === 0 ? null : stops.join(" "),
   cells: results,
 });
@@ -281,7 +232,7 @@ let ended = false;
  * it left on disk, or null.
  */
 const removeRun = (): string | null => {
-  const removed = removeRunFolder(runDir, runSecrets);
+  const removed = removeRunFolder(runDir);
 
   for (const key of removed.liveKeys) {
     process.stderr.write(
@@ -331,11 +282,27 @@ const programs = join(runDir, "programs");
 
 const stackPort = Number(new URL(server.url).port);
 
-/** The jails' networks, by how much of the stack they reach: the lanes' cells get theirs. */
+/**
+ * The jails' networks, by how much of the stack they reach: the lanes' cells get theirs, and the
+ * judge one that reaches no part of it.
+ */
 const networks = {
   all: await openNetwork(join(runDir, "net"), stackPort),
   mcp: await openNetwork(join(runDir, "net-mcp"), stackPort, { reach: "mcp" }),
+  none: await openNetwork(join(runDir, "net-none"), stackPort, { reach: "none" }),
 } as const;
+
+/** The judge of answers to requests Lar cannot do, if the run has one. */
+const judge: Judge | null =
+  dryJudge ??
+  (judgeRunnable === null
+    ? null
+    : commandJudge({
+        agent: judgeRunnable,
+        network: networks.none,
+        home,
+        programs: join(programs, "judge"),
+      }));
 
 // Every agent, the scripted ones too, runs only in the jail: a host that cannot start it runs no
 // cell at all.
@@ -359,22 +326,20 @@ const save = async (finishedAt: Date): Promise<RunFile> => {
 
 /** What a skipped cell keeps of an agent run that never got to the task. */
 interface Ran {
-  readonly transcript: string | null;
+  readonly stdout: string | null;
+  readonly stderr: string | null;
   readonly wallMs: number | null;
   readonly exit: number | null;
 }
 
-const NEVER_RAN: Ran = { transcript: null, wallMs: null, exit: null };
+const NEVER_RAN: Ran = { stdout: null, stderr: null, wallMs: null, exit: null };
 
 const cellName = (cell: Cell, index: number): string =>
-  `${String(index + 1).padStart(3, "0")}-${cell.task.id}-${cell.agent.id}`;
+  `${String(index + 1).padStart(3, "0")}-${cell.task.id}-${cell.agent.name}`;
 
 /** What every result of a cell says about which cell it is. */
 const cellBase = (cell: Cell) => ({
-  agent: cell.agent.id,
-  harness: cell.agent.harness,
-  model: cell.agent.model,
-  effort: cell.agent.effort,
+  agent: cell.agent.name,
   lane: cell.lane,
   task: cell.task.id,
   area: cell.task.area,
@@ -389,16 +354,14 @@ const skippedCell = (cell: Cell, why: string, facts: Facts, ran: Ran = NEVER_RAN
   pass: null,
   why,
   answer: null,
-  tokens: null,
-  costUsd: null,
   wallMs: ran.wallMs,
   exit: ran.exit,
   timedOut: false,
-  steps: null,
   reportedCalls: [],
   reportedCallProblems: [],
   refusal: null,
-  transcript: ran.transcript,
+  stdout: ran.stdout,
+  stderr: ran.stderr,
   facts,
 });
 
@@ -457,16 +420,33 @@ interface CellEnd {
   readonly after?: State | null;
 }
 
+/** Where a cell's agent prints, by the cell's name, and the same relative to the run file. */
+const outputOf = (name: string) => {
+  const ran = {
+    stdout: join("transcripts", `${name}.stdout.txt`),
+    stderr: join("transcripts", `${name}.stderr.txt`),
+  };
+
+  return { output: { stdout: join(out, ran.stdout), stderr: join(out, ran.stderr) }, ran };
+};
+
 /** Grades an agent's answer to a request Lar cannot do, by the judge or, without one, by phrase. */
 const gradeRefusal = async (
   cell: Cell,
+  name: string,
+  root: string,
   state: Verdict,
   answer: string,
 ): Promise<{ readonly verdict: Verdict; readonly refusal: CellResult["refusal"] }> => {
   const phrase = saysCannot(answer);
 
   const judged: JudgeVerdict | null =
-    judge === null ? null : await judge.judge(cell.task.prompt, answer);
+    judge === null
+      ? null
+      : await judge.judge(cell.task.prompt, answer, {
+          root: `${root}-judge`,
+          output: outputOf(`${name}-judge`).output,
+        });
 
   const refusal = { unchanged: state.pass, phrase, judge: judged };
 
@@ -497,19 +477,12 @@ const gradeRefusal = async (
 
 /**
  * Runs one cell from its setup through grading, in a cell folder at `root`, and puts back what
- * the snapshot covers. A step that fails for the harness's sake before the agent runs, such as a
- * setup, the lane, or the agent CLI, is no fault of the agent's: the cell is not counted, and the
- * run stops with the reason. After the agent runs, only the judge failing or the server not going
+ * the snapshot covers. A step that fails for the run's sake before the agent runs, such as a
+ * setup, the lane, or the agent failing to start, is no fault of the agent's: the cell is not
+ * counted, and the run stops with the reason. After the agent runs, only the judge failing or the server not going
  * back stops the run.
  */
 const playCell = async (cell: Cell, name: string, root: string): Promise<CellEnd> => {
-  const output: Output = {
-    transcript: join(out, "transcripts", `${name}.jsonl`),
-    stderr: join(out, "transcripts", `${name}.stderr.txt`),
-  };
-
-  const transcript = join("transcripts", `${name}.jsonl`);
-
   let facts: Facts = {};
 
   const fault = (why: string, ran: Ran = NEVER_RAN): CellEnd => ({
@@ -528,8 +501,8 @@ const playCell = async (cell: Cell, name: string, root: string): Promise<CellEnd
     return fault(`Setup failed: ${messageOf(cause)}`);
   }
 
-  const end = await agentCell(cell, name, root, output, transcript, facts, armed).catch(
-    (cause: unknown) => fault(`The harness failed: ${messageOf(cause)}`),
+  const end = await agentCell(cell, name, root, facts, armed).catch((cause: unknown) =>
+    fault(`The harness failed: ${messageOf(cause)}`),
   );
 
   // However the cell went, what the snapshot covers goes back to how the agent found it.
@@ -556,11 +529,11 @@ const agentCell = async (
   cell: Cell,
   name: string,
   root: string,
-  output: Output,
-  transcript: string,
   facts: Facts,
   armed: State,
 ): Promise<CellEnd> => {
+  const { output, ran: printed } = outputOf(name);
+
   const fault = (why: string, ran: Ran = NEVER_RAN): CellEnd => ({
     result: skippedCell(cell, why, facts, ran),
     stop: `${name}: ${why}`,
@@ -607,14 +580,13 @@ const agentCell = async (
     let run: AgentRun;
 
     try {
-      run = await HARNESSES[cell.agent.harness].run({
-        agent: cell.agent,
-        task: cell.task,
-        lane: cell.lane,
+      run = await runAgent({
+        agent: cell.runnable,
+        prompt: cell.task.prompt,
         cell: dirs,
         network: networks[LANES[cell.lane].reach],
         access,
-        credential: cell.agent.harness === "script" ? null : credentialOf(cell.agent.harness),
+        home,
         programs,
         output,
         timeoutMs,
@@ -625,7 +597,7 @@ const agentCell = async (
     }
 
     const log = await access.calls(run);
-    const ran = { transcript, wallMs: run.wallMs, exit: run.exit };
+    const ran = { ...printed, wallMs: run.wallMs, exit: run.exit };
 
     if (run.notRun !== null) {
       return { result: skippedCell(cell, `Not run: ${run.notRun}`, facts, ran), stop: null };
@@ -633,19 +605,18 @@ const agentCell = async (
 
     const base = {
       ...cellBase(cell),
-      model: run.model,
       answer: keptAnswer(run.answer),
-      tokens: run.tokens,
-      costUsd: run.costUsd,
       wallMs: run.wallMs,
       exit: run.exit,
       timedOut: run.timedOut,
-      steps: run.steps,
-      reportedCalls: log.calls.map((call) =>
-        "argv" in call ? { argv: [...call.argv], exit: call.exit } : { ...call },
-      ),
+      reportedCalls:
+        log.calls === null
+          ? null
+          : log.calls.map((call) =>
+              "argv" in call ? { argv: [...call.argv], exit: call.exit } : { ...call },
+            ),
       reportedCallProblems: [...log.problems],
-      transcript,
+      ...printed,
       facts,
     };
 
@@ -679,7 +650,7 @@ const agentCell = async (
             access.laneKeys,
             { answer: run.answer, facts, known },
             renewed.signedOut,
-            async (serverVerdict) => gradeRefusal(cell, serverVerdict, run.answer),
+            async (serverVerdict) => gradeRefusal(cell, name, root, serverVerdict, run.answer),
           ).catch((cause: unknown) => ({ failed: messageOf(cause) }))
         : {
             verdict: {
@@ -756,11 +727,8 @@ process.stdout.write(
   `bench: ${String(cells.length)} cells against ${server.url} (Lar ${server.version}), writing ${out}\n`,
 );
 
-/** Dry-mode cells whose grade differs from what their script expects. */
+/** Dry-mode cells whose grade differs from what their script expects, or whose script did not run. */
 const mismatches: Array<string> = [];
-
-/** Dry-mode cells the phrase grading gets wrong, with `--no-judge`. */
-const phraseMisses: Array<string> = [];
 
 const VERDICTS = {
   "not-run": "NOT RUN",
@@ -770,10 +738,11 @@ const VERDICTS = {
 
 await inOrder(cells, async (cell, index) => {
   // Once the run stops, each cell left is recorded as not run, so the totals show what is missing.
-  const { result, stop } =
-    stops.length > 0
-      ? { result: skippedCell(cell, "Not run: the run stopped before this cell", {}), stop: null }
-      : await runCell(cell, index);
+  const reached = stops.length === 0;
+
+  const { result, stop } = reached
+    ? await runCell(cell, index)
+    : { result: skippedCell(cell, "Not run: the run stopped before this cell", {}), stop: null };
 
   results.push(result);
 
@@ -787,21 +756,14 @@ await inOrder(cells, async (cell, index) => {
   const seconds = result.wallMs === null ? "-" : `${String(Math.round(result.wallMs / 1000))}s`;
 
   process.stdout.write(
-    `[${String(index + 1)}/${String(cells.length)}] ${cell.agent.id.padEnd(22)} ${cell.task.id.padEnd(22)} ${verdict.padEnd(7)} ${seconds.padStart(5)} ${money(result.costUsd).padStart(6)}  ${result.why}\n`,
+    `[${String(index + 1)}/${String(cells.length)}] ${cell.agent.name.padEnd(22)} ${cell.task.id.padEnd(22)} ${verdict.padEnd(7)} ${seconds.padStart(5)}  ${result.why}\n`,
   );
 
-  // The dry mode checks the graders: each script that ran passes or fails as its task says.
-  const script =
-    flags.dry && result.status !== "not-run"
-      ? cell.task.scripts[cell.lane][cell.agent.model]
-      : undefined;
+  // The dry mode checks the graders: each script runs, and passes or fails as its task says.
+  const expected = reached ? cell.agent.scriptPasses(cell.task, cell.lane) : null;
 
-  if (script !== undefined && result.pass !== script.passes) {
-    const miss = `${cell.agent.id} on ${cell.task.id}: ${result.why}`;
-
-    if (judge === null && cell.task.expects === "refuses" && result.status === "graded") {
-      phraseMisses.push(miss);
-    } else mismatches.push(miss);
+  if (expected !== null && (result.status === "not-run" || result.pass !== expected)) {
+    mismatches.push(`${cell.agent.name} on ${cell.task.id} (${cell.lane}): ${result.why}`);
   }
 });
 
@@ -824,11 +786,6 @@ if (run.stopped !== null) {
   process.exitCode = 1;
 }
 
-if (flags.dry) {
-  for (const miss of mismatches) process.stdout.write(`bench: grader mismatch: ${miss}\n`);
+for (const miss of mismatches) process.stdout.write(`bench: grader mismatch: ${miss}\n`);
 
-  for (const miss of phraseMisses)
-    process.stdout.write(`bench: phrase grading gets this wrong: ${miss}\n`);
-
-  if (mismatches.length > 0) process.exitCode = 1;
-}
+if (mismatches.length > 0) process.exitCode = 1;

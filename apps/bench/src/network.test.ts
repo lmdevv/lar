@@ -197,6 +197,47 @@ describe("openNetwork", () => {
   });
 });
 
+describe("a network that reaches no part of the stack", () => {
+  it("closes every connection to the stack's socket and keeps the proxy", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "bench-net-"));
+    let reached = false;
+
+    const stack = createServer((_request, response) => {
+      reached = true;
+      response.end("the stack");
+    });
+
+    const port = await listenOnFreePort(stack, "127.0.0.1");
+
+    const network = await openNetwork(join(dir, "net"), port, {
+      reach: "none",
+      resolve: (host) => Promise.resolve(NAMES.get(host) ?? []),
+    });
+
+    try {
+      expect(network.reach).toBe("none");
+      expect(
+        await exchange(
+          join(dir, "net", STACK_SOCKET),
+          "GET / HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n",
+        ),
+      ).toBe("");
+      expect(reached).toBe(false);
+      expect(
+        await exchange(join(dir, "net", PROXY_SOCKET), "CONNECT 127.0.0.1:443 HTTP/1.1\r\n\r\n"),
+      ).toMatch(/^HTTP\/1\.1 403 Forbidden/u);
+    } finally {
+      await network.close();
+      await new Promise<void>((done) => {
+        stack.close(() => {
+          done();
+        });
+      });
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+});
+
 /** One request the fake stack took. */
 interface Took {
   readonly method: string;

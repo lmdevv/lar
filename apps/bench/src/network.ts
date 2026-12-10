@@ -6,7 +6,8 @@
  *
  * - the stack's port, to the stack, so `lar` reaches Lar at the address it signed in to. For a
  *   lane that reaches Lar only through `/mcp`, the socket's end here is an HTTP filter that passes
- *   on `/mcp` alone (`isMcpRequest`) and answers everything else as not found;
+ *   on `/mcp` alone (`isMcpRequest`) and answers everything else as not found. For the judge,
+ *   which reaches no part of the stack, it closes every connection;
  * - a proxy port, to an HTTPS proxy that only opens tunnels (`CONNECT`) to port 443 of public
  *   addresses: it resolves the name here and refuses loopback, private (RFC 1918), link-local,
  *   unique-local, carrier-grade NAT (`100.64.0.0/10`, the tailnet's range), and other special
@@ -91,8 +92,8 @@ type Resolve = (host: string) => Promise<ReadonlyArray<string>>;
 const resolveHost: Resolve = async (host) =>
   (await lookup(host, { all: true, verbatim: true })).map((entry) => entry.address);
 
-/** Which of the stack's paths a jail's network reaches: all of them, or only `/mcp`. */
-export type StackReach = "all" | "mcp";
+/** Which of the stack's paths a jail's network reaches: all of them, only `/mcp`, or none. */
+export type StackReach = "all" | "mcp" | "none";
 
 /** The methods MCP's HTTP transport uses: a message, the server's event stream, the session's end. */
 const MCP_METHODS: ReadonlySet<string> = new Set(["POST", "GET", "DELETE"]);
@@ -194,6 +195,8 @@ const mcpOnly = (stackPort: number, track: (socket: Socket) => void): Server => 
 export interface Network {
   /** The folder holding the sockets and the relay, which the jail shows read-only. */
   readonly dir: string;
+  /** Which of the stack's paths it reaches. */
+  readonly reach: StackReach;
   /** The stack's port, which the jail relays to the stack. */
   readonly stackPort: number;
   /** The proxy's port in the jail. */
@@ -328,8 +331,8 @@ interface NetworkOptions {
 
 /**
  * Serves the jail's network from `dir`: the stack's socket, relayed to `localhost:<stackPort>`
- * whole or through the MCP-only filter, the proxy's socket, and a copy of the relay the jail runs
- * first.
+ * whole or through the MCP-only filter, or closing every connection, the proxy's socket, and a
+ * copy of the relay the jail runs first.
  */
 export const openNetwork = async (
   dir: string,
@@ -346,19 +349,30 @@ export const openNetwork = async (
     socket.once("close", () => open.delete(socket));
   };
 
-  const stack =
-    reach === "mcp"
-      ? mcpOnly(stackPort, track)
-      : createServer({ allowHalfOpen: true }, (client) => {
-          const upstream = connect({ host: "localhost", port: stackPort, allowHalfOpen: true });
+  const stacks: Readonly<Record<StackReach, () => Server>> = {
+    all: () =>
+      createServer({ allowHalfOpen: true }, (client) => {
+        const upstream = connect({ host: "localhost", port: stackPort, allowHalfOpen: true });
 
-          track(client);
-          track(upstream);
-          client.on("error", () => upstream.destroy());
-          upstream.on("error", () => client.destroy());
-          client.pipe(upstream);
-          upstream.pipe(client);
-        });
+        track(client);
+        track(upstream);
+        client.on("error", () => upstream.destroy());
+        upstream.on("error", () => client.destroy());
+        client.pipe(upstream);
+        upstream.pipe(client);
+      }),
+    mcp: () => mcpOnly(stackPort, track),
+    // It reads what the client sends and drops it, so the client sees its connection end, not fail.
+    none: () =>
+      createServer((client) => {
+        track(client);
+        client.on("error", () => client.destroy());
+        client.resume();
+        client.end();
+      }),
+  };
+
+  const stack = stacks[reach]();
 
   const proxy = createServer((client) => {
     track(client);
@@ -370,6 +384,7 @@ export const openNetwork = async (
 
   return {
     dir,
+    reach,
     stackPort,
     proxyPort: stackPort === PROXY_PORT ? PROXY_PORT + 1 : PROXY_PORT,
     close: async () => {

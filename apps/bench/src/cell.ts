@@ -15,11 +15,11 @@ import {
   readFileSync,
   unlinkSync,
 } from "node:fs";
-import { mkdir, open } from "node:fs/promises";
+import { mkdir, open, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
-import { SIGN_IN_FILES } from "./credentials.ts";
 import type { CellDirs } from "./model.ts";
+import { readSignIns, writeSignIns } from "./wire.ts";
 
 /** Makes a cell's folders under `root`, which must not exist yet. */
 export const makeCell = async (root: string): Promise<CellDirs> => {
@@ -118,7 +118,7 @@ const REMOVAL = [
 
 /**
  * Removes a cell and everything in it, even folders the agent locked against its owner or nested
- * past the longest path. The credential copies at `secrets`, relative to the cell, go first and on
+ * past the longest path. The sign-in copies at `secrets`, relative to the cell, go first and on
  * their own, so they go even when the rest cannot. It waits for the removal and never throws, so
  * an exiting process can call it too: it answers which folder it left and why, or null when
  * nothing is left.
@@ -161,11 +161,69 @@ export const runFolderName = (pid: number): string =>
 
 const RUN_FOLDER = /^(?<pid>\d+)-(?<start>\d+)-[\da-f]+$/u;
 
-/** Where each cell of a run folder can hold a sign-in copy, relative to the folder. */
-const runSecrets = (folder: string): ReadonlyArray<string> => {
+/**
+ * Whether `path` names a file under a home without leaving it: relative, with no empty, `.`, or
+ * `..` part.
+ */
+export const isHomePath = (path: string): boolean =>
+  path !== "" &&
+  !path.startsWith("/") &&
+  path.split("/").every((part) => part !== "" && part !== "." && part !== "..");
+
+/**
+ * Where a cell holds its copy of the sign-in file at `path` under a home, relative to the cell:
+ * in `config` for a file under `.config`, since the jail shows the cell's `config` folder there,
+ * and in `home` at the same place otherwise.
+ */
+export const signInCopyAt = (path: string): string => {
+  const [first, ...rest] = path.split("/");
+
+  return first === ".config" && rest.length > 0 ? join("config", ...rest) : join("home", path);
+};
+
+/** The file in a run's folder that names where its cells hold sign-in copies. */
+const SIGN_INS = "sign-ins.json";
+
+/**
+ * Records in a run's folder, before any cell is made, where its agents' sign-in copies go under a
+ * cell's home, so a later run that finds the folder left deletes them first. It writes the record
+ * whole or not at all.
+ */
+export const recordSignIns = async (
+  runDir: string,
+  paths: ReadonlyArray<string>,
+): Promise<void> => {
+  const escaping = paths.find((path) => !isHomePath(path));
+
+  if (escaping !== undefined) throw new Error(`${escaping} would escape a cell's home`);
+
+  const draft = join(runDir, `${SIGN_INS}.draft`);
+
+  await writeFile(draft, writeSignIns(paths), { mode: 0o600 });
+  await rename(draft, join(runDir, SIGN_INS));
+};
+
+/** Where a run's cells hold sign-in copies, by its record, or none when it has no record to read. */
+const recordedSignIns = (folder: string): ReadonlyArray<string> => {
+  try {
+    return readSignIns(readFileSync(join(folder, SIGN_INS), "utf8")).filter((path) =>
+      isHomePath(path),
+    );
+  } catch {
+    return [];
+  }
+};
+
+/**
+ * Where each cell of a run folder can hold a sign-in copy, relative to the folder, by the run's
+ * record of its agents' sign-in paths.
+ */
+export const runSecrets = (folder: string): ReadonlyArray<string> => {
+  const signIns = recordedSignIns(folder);
+
   try {
     return readdirSync(join(folder, "cells")).flatMap((cell) =>
-      SIGN_IN_FILES.map((file) => join("cells", cell, "home", file)),
+      signIns.map((path) => join("cells", cell, signInCopyAt(path))),
     );
   } catch {
     return [];
@@ -199,7 +257,8 @@ export const leftRunFolders = (scratch: string): ReadonlyArray<string> =>
         .map((name) => join(scratch, name));
 
 /**
- * Removes `folders`, the run folders `leftRunFolders` found, each one's sign-in copies first. It
+ * Removes `folders`, the run folders `leftRunFolders` found, each one's sign-in copies first, as
+ * its record names them (`recordSignIns`). It
  * takes the list and does not look again, so a run that ends after the list was made keeps its
  * folder, and the keys it records, for the next start. It answers the folders it removed and what
  * it left.

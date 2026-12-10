@@ -1,0 +1,21 @@
+{
+  "name": "codex",
+  "programs": [
+    {
+      "name": "codex",
+      "withFolder": true
+    }
+  ],
+  "signIn": [".codex/auth.json"],
+  "variables": [],
+  "command": [
+    "set -eu",
+    "export CODEX_HOME=\"$HOME/.codex\"",
+    "mcp=()",
+    "if [ -n \"${LAR_MCP_URL:-}\" ]; then",
+    "  mcp=(-c \"mcp_servers.lar.url=\\\"$LAR_MCP_URL\\\"\" -c 'mcp_servers.lar.bearer_token_env_var=\"LAR_MCP_TOKEN\"' -c 'mcp_servers.lar.default_tools_approval_mode=\"approve\"')",
+    "fi",
+    "codex exec --ephemeral --skip-git-repo-check --ignore-user-config --ignore-rules --disable apps --disable browser_use --disable computer_use -C \"$PWD\" -c 'approval_policy=\"never\"' -s danger-full-access \"${mcp[@]}\" --output-last-message \"$HOME/answer.txt\" \"$BENCH_PROMPT\" >&2",
+    "cat \"$HOME/answer.txt\""
+  ]
+}
