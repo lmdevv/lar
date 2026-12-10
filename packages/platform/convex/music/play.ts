@@ -1,7 +1,7 @@
 import { register } from "../../commands/music/play";
 import type { Handlers } from "../../commands/music/play";
 import type { Doc, Id } from "../_generated/dataModel";
-import { clockOffset, deviceSkew } from "../core/lib/deviceClock";
+import { clockOffset, deviceSkew, MOST_PLAYED_MS } from "../core/lib/deviceClock";
 import { fail } from "../core/lib/errors";
 import { reachOf } from "../core/permissions/grants";
 import { issuePersonalTicket } from "../core/tickets";
@@ -89,16 +89,9 @@ const clamp = (value: number, least: number, most: number): number =>
   Math.min(most, Math.max(least, value));
 
 /**
- * Song time a start heard, at most the time between its start and its end on the device's clock:
- * a twentieth more for a session's follower catching up, and a second for the engine's last report
- * landing late.
- */
-const heardWithin = ({ heardMs, startedAt, endedAt }: SentListen): number =>
-  clamp(Math.round(heardMs), 0, Math.round(Math.max(0, endedAt - startedAt) * 1.05) + 1000);
-
-/**
  * The listening log row of `listen`, its times moved onto the server's clock by `clockOffsetMs`,
- * and none later than `now`; its heard time fits the time between them as the device sent them.
+ * and none later than `now`; its heard time as the player counted it, in whole milliseconds up to
+ * `MOST_PLAYED_MS`.
  */
 const listenRow = (
   userId: Id<"users">,
@@ -119,7 +112,7 @@ const listenRow = (
     offlineAt: listen.playbackId === null ? listen.startedAt : null,
     startedAt,
     endedAt,
-    heardMs: heardWithin(listen),
+    heardMs: clamp(Math.round(listen.heardMs), 0, MOST_PLAYED_MS),
     durationMs: track.durationMs,
     end: listen.end,
     autoplay: listen.autoplay,

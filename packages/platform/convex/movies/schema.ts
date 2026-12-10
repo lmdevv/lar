@@ -333,7 +333,8 @@ export const moviesTables = {
     lastAt: v.number(),
     /**
      * How long the picture played, as the player counted it: pauses, stalls, seeks, and sleep add
-     * nothing. It never goes down, and stays within the time its newest report spans on one clock.
+     * nothing. The highest count its reports gave, each cut first: a streamed report's at the
+     * server's time from `startedAt` to its arrival plus 5 seconds, a download's at a day.
      */
     watchedMs: v.number(),
     /** Where the first report put playback, and where the newest one did. */

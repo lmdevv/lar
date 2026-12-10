@@ -412,7 +412,11 @@ const viewing = v.object({
    * phone's newest checkpoint on the server's clock, no later than it arrived.
    */
   lastAt: v.number(),
-  /** How long the picture played: pauses, stalls, and skipped stretches count nothing. */
+  /**
+   * How long the picture played, as the player counted it: pauses, stalls, and skipped stretches
+   * count nothing. The highest count its reports gave, each cut first: a streamed report's at the
+   * server's time from `startedAt` to its arrival plus 5 seconds, a download's at a day.
+   */
   watchedMs: v.number(),
   /** Where playback was at its first report and at its last. */
   fromPositionMs: v.number(),

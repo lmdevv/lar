@@ -537,13 +537,15 @@ Old movies' Convex project, its SDK client, and its command registry were delete
   (`watchedMs`), where it started and got to, whether any of it followed a group session, the
   device and its UTC offset, and the movie's or show's and the episode's names as they were. The
   player counts `watchedMs` (`ProgressReport.meterWatching` in the SDK): only while the picture
-  plays, so pauses, stalls, seeks, and a computer's sleep add nothing. The server keeps it from
-  going down and within the time from the start to the report plus 5 seconds, read on one clock:
-  the server's for a stream, the phone's as sent for a download, so a phone clock set right after
-  it played loses nothing. A report sent twice or late changes nothing it should not, and a report
-  from an older start only touches that start's row. A rewatch is a new row. A purge leaves the rows, and `movies.history.viewings` pages a
-  person's own, newest first. A report without `viewing`, from an app older than the server,
-  saves progress and records no viewing.
+  plays, so pauses, stalls, seeks, and a computer's sleep add nothing. The server keeps the
+  highest count, each report's cut first. A stream's is cut at the server's time from the start
+  the row keeps to the report's arrival, plus 5 seconds. A download's comes with only the phone's
+  times, and its clock can be set at any moment, so they cannot check it: it is cut at a day
+  (`MOST_PLAYED_MS`), as is a song's heard time, and a phone clock set mid-viewing loses nothing.
+  A report sent twice or late changes nothing it should not, and a report from an older start
+  only touches that start's row. A rewatch is a new row. A purge leaves the rows, and
+  `movies.history.viewings` pages a person's own, newest first. A report without `viewing`, from
+  an app older than the server, saves progress and records no viewing.
 - Versions: `movies.titles.versions` lists a movie's or an episode's files, best quality first.
   The SDK's `Versions.preferredVersion` orders a client's list the same way. Direct play is decided
   by `@lar-media/contracts/direct-play`, which the media service's negotiation, the SDK, and the

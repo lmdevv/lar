@@ -1,11 +1,13 @@
 import type { Handlers as HistoryHandlers } from "../../commands/movies/history";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { DatabaseReader, MutationCtx } from "../_generated/server";
+import { MOST_PLAYED_MS } from "../core/lib/deviceClock";
 import { insertViewing, patchViewing } from "./write";
 
 /**
- * How far past the time its report spans a viewing's watched time may go: the player counts on
- * its own clock, and its report reaches the server a moment after it counted.
+ * How far past the server's time from its start to its report a streamed viewing's watched time
+ * may go: the player counts on its own clock, and its report reaches the server a moment after
+ * it counted.
  */
 const WATCHED_SLACK_MS = 5_000;
 
@@ -26,14 +28,12 @@ export interface ViewingReport {
   readonly file: Doc<"mediaFiles">;
   readonly key: ViewingKey;
   readonly deviceId: Id<"devices"> | null;
-  /** When the viewing started and when this report says it played to, both server time. */
+  /**
+   * When the viewing started and when this report says it played to, both server time: a streamed
+   * report's `at` is when it arrived.
+   */
   readonly startedAt: number;
   readonly at: number;
-  /**
-   * The time from the viewing's start to this report, read from one clock: the server's for a
-   * streamed report, the device's for a download's, before either time moves onto the server's.
-   */
-  readonly spanMs: number;
   /** Where the viewing started, which only its first report records. */
   readonly fromPositionMs: number;
   readonly positionMs: number;
@@ -64,15 +64,13 @@ const viewingOf = (
         )
         .unique();
 
-/** A reported watched time that never goes down and stays within the time its report spans. */
-const keptWatched = (reported: number, kept: number, spanMs: number): number =>
-  Math.max(kept, Math.min(reported, Math.max(0, spanMs) + WATCHED_SLACK_MS));
-
 /**
  * Records a report in its start's viewing: the first report of a start writes its row with the
  * names the title and episode have now, and each later one moves its watched time, where it got
  * to, and when, so a report sent twice, late, or out of order changes nothing it should not. A
- * report that counts less than the row already has, or the same from earlier, as a download's
+ * streamed report's count is cut at the server's time from the row's start to the report, plus
+ * the slack; a download's, whose times are on the device's clock, at `MOST_PLAYED_MS`. A report
+ * whose cut count is less than the row already has, or the same from earlier, as a download's
  * report sent again after a seek while paused, is an older one: it moves nothing but the session
  * flag.
  */
@@ -82,6 +80,12 @@ export const recordViewing = async (
 ): Promise<void> => {
   const { title, episode, file, key } = report;
   const existing = await viewingOf(ctx.db, report.userId, file._id, key);
+  const startedAt = existing?.startedAt ?? report.startedAt;
+
+  const watchedMs = Math.min(
+    report.watchedMs,
+    key.kind === "streamed" ? report.at - startedAt + WATCHED_SLACK_MS : MOST_PLAYED_MS,
+  );
 
   if (existing === null) {
     await insertViewing(ctx.db, {
@@ -91,9 +95,9 @@ export const recordViewing = async (
       fileId: file._id,
       playbackId: key.kind === "streamed" ? key.playbackId : null,
       offlineAt: key.kind === "offline" ? key.offlineAt : null,
-      startedAt: report.startedAt,
+      startedAt,
       lastAt: report.at,
-      watchedMs: keptWatched(report.watchedMs, 0, report.spanMs),
+      watchedMs,
       fromPositionMs: report.fromPositionMs,
       toPositionMs: report.positionMs,
       durationMs: report.durationMs,
@@ -115,11 +119,11 @@ export const recordViewing = async (
   }
 
   const newest =
-    report.watchedMs > existing.watchedMs ||
-    (report.watchedMs === existing.watchedMs && report.at >= existing.lastAt);
+    watchedMs > existing.watchedMs ||
+    (watchedMs === existing.watchedMs && report.at >= existing.lastAt);
 
   await patchViewing(ctx.db, existing._id, {
-    watchedMs: keptWatched(report.watchedMs, existing.watchedMs, report.spanMs),
+    watchedMs: Math.max(existing.watchedMs, watchedMs),
     toPositionMs: newest ? report.positionMs : existing.toPositionMs,
     lastAt: newest ? Math.max(existing.lastAt, report.at) : existing.lastAt,
     session: existing.session || report.session,
