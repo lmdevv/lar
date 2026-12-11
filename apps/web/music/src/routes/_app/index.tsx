@@ -1,7 +1,10 @@
+import { homeShelves } from "@lar-media/player/home-shelves";
+import type { HomeShelf, Personal } from "@lar-media/player/home-shelves";
 import { usePlayer } from "@lar-media/player/react";
 import { buttonClassName } from "@/components/ui/button";
 import { Skeleton, SkeletonLine } from "@/components/ui/skeleton";
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { Match } from "effect";
 import { DiscIcon, FolderIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
@@ -9,13 +12,16 @@ import { ArtistCredits } from "@/components/library/artist-credits";
 import { Artwork } from "@/components/library/artwork";
 import { ProgressBar, useActiveScan } from "@/components/library/scans";
 import type { ActiveScan } from "@/components/library/scans";
+import { MixShelf, PHONE_RAIL, SHELF_TITLES, Shelf, SongShelf } from "@/components/library/shelves";
 import { ACCOUNT_LIBRARIES } from "@/lib/account-links";
 import { jobEta, jobPercent } from "@/lib/job-progress";
 import type { AlbumCard as Album } from "@/lib/models";
 import type { PageOpts } from "@lar-media/ui/lib/pages";
 import { preloadAllRows, useAllRows } from "@/lib/pages";
 import { can } from "@/lib/permissions";
-import { nameOf, useMe, useMusic, useRead } from "@/lib/platform";
+import { nameOf, useMe, useMusic, useQueryState, useRead } from "@/lib/platform";
+import { quickTiles } from "@/lib/quick-tiles";
+import { settledWithin } from "@/lib/settled-within";
 import {
   AlbumCard,
   AlbumRowSkeleton,
@@ -30,6 +36,12 @@ import { useNow } from "@/lib/use-now";
 
 const playlistsPage = (paginationOpts: PageOpts) => ({ paginationOpts });
 
+/**
+ * How long Home waits for the shelves built from what the person plays before it opens without
+ * them: about as long as the skeleton shows before its shortest stay ends.
+ */
+const PERSONAL_WAIT_MS = 1000;
+
 export const Route = createFileRoute("/_app/")({
   loader: async ({ context: { platform } }) => {
     // The signed-in shell owns the session query, which the greeting reads, and its failure screen.
@@ -37,6 +49,10 @@ export const Route = createFileRoute("/_app/")({
       platform.music.library.home.preload({}),
       // The quick tiles mix playlists with albums, so they wait for both rather than reshuffle.
       preloadAllRows(platform.music.playlists.list, playlistsPage),
+      // What the person plays decides which shelves Home shows, so Home waits for it rather than
+      // push the page down when it lands, but only briefly: when it is slow or fails, Home opens
+      // with the shelves its own answer gives (`usePersonal`).
+      settledWithin(PERSONAL_WAIT_MS, platform.music.library.personal.preload({})),
     ]);
   },
   pendingComponent: HomeSkeleton,
@@ -45,10 +61,34 @@ export const Route = createFileRoute("/_app/")({
 
 const firstName = (name: string): string => name.split(/\s+/)[0] ?? "";
 
+const TILE_LINK =
+  "absolute inset-0 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/50";
+
+/** How many albums or artists a desktop shelf shows: one row at the widest. */
+const DESKTOP_ROW = 6;
+
+/** Recently added's title on the desktop while a scan runs. */
+const JUST_FOUND = "Just found";
+
+/**
+ * The shelves built from what the person plays, or `undefined` while they load or after they
+ * failed, which never takes Home down: Home then shows what its own answer gives.
+ */
+const usePersonal = (): Personal | undefined => {
+  const state = useQueryState(useMusic().library.personal, {});
+
+  return state.status === "success" ? state.data : undefined;
+};
+
+/** The albums of Home's Back in rotation shelf, which the desktop shows as quick tiles. */
+const rotationOf = (shelves: ReadonlyArray<HomeShelf>): ReadonlyArray<Album> =>
+  shelves.flatMap((shelf) => (shelf.kind === "rotation" ? shelf.albums : []));
+
 function HomeScreen() {
   const active = useActiveScan();
   const music = useMusic();
   const home = useRead(music.library.home, {});
+  const personal = usePersonal();
   const me = useMe();
   const playlists = useAllRows(music.playlists.list, playlistsPage);
   const player = usePlayer();
@@ -66,40 +106,13 @@ function HomeScreen() {
   if (home.stats.tracks === 0 && scan === undefined)
     return <EmptyLibrary admin={can(me.role, "admin")} />;
 
-  const tiles: ReadonlyArray<{
-    readonly key: string;
-    readonly title: string;
-    readonly artUrl: string | null;
-    readonly seed: string;
-    readonly link: ReactNode;
-    readonly playing: boolean;
-  }> = [
-    ...home.recentlyPlayed.map((album) =>
-      albumTile(album, player.track?.albumId === album.id && player.status === "playing"),
-    ),
-    ...(playlists ?? []).map((playlist) => ({
-      key: playlist.id,
-      title: playlist.name,
-      artUrl: playlist.artUrls[0] ?? null,
-      seed: playlist.id,
-      playing: false,
-      link: (
-        <Link
-          to="/playlists/$playlistId"
-          params={{ playlistId: playlist.id }}
-          aria-label={playlist.name}
-          className="absolute inset-0 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
-        />
-      ),
-    })),
-    ...home.recentlyAdded.map((album) => albumTile(album, false)),
-  ]
-    .filter((tile, index, all) => all.findIndex((other) => other.key === tile.key) === index)
-    .slice(0, 6);
-
-  const artists = home.recentlyPlayedArtists.slice(0, 6);
-
+  const shelves = homeShelves(home, personal);
+  const rotation = rotationOf(shelves);
+  const playingAlbum = player.status === "playing" ? player.track?.albumId : undefined;
   const scanning = scan !== undefined;
+  const tiles = quickTiles(rotation, playlists ?? [], home.recentlyAdded);
+  // While a scan runs, Recently added shows what it found; the first scan's starts out empty.
+  const found = scanning && !shelves.some((shelf) => shelf.kind === "added");
 
   return (
     <>
@@ -115,66 +128,129 @@ function HomeScreen() {
           }
         />
         {scan === undefined ? null : <ScanBanner job={scan} />}
-        {tiles.length > 0 && !(scanning && home.recentlyPlayed.length === 0) ? (
+        {tiles.length > 0 && !(scanning && rotation.length === 0) ? (
           <div className="grid grid-cols-2 gap-2 xl:grid-cols-3">
-            {tiles.map((tile) => (
-              <QuickTile
-                key={tile.key}
-                title={tile.title}
-                artUrl={tile.artUrl}
-                seed={tile.seed}
-                to={tile.link}
-                playing={tile.playing}
-              />
-            ))}
+            {tiles.map((tile) =>
+              tile.kind === "album" ? (
+                <QuickTile
+                  key={tile.album.id}
+                  title={tile.album.title}
+                  artUrl={tile.album.artUrl}
+                  seed={tile.album.id}
+                  playing={tile.album.id === playingAlbum}
+                  to={
+                    <Link
+                      to="/albums/$albumId"
+                      params={{ albumId: tile.album.id }}
+                      aria-label={tile.album.title}
+                      className={TILE_LINK}
+                    />
+                  }
+                />
+              ) : (
+                <QuickTile
+                  key={tile.playlist.id}
+                  title={tile.playlist.name}
+                  artUrl={tile.playlist.artUrls[0] ?? null}
+                  seed={tile.playlist.id}
+                  playing={false}
+                  to={
+                    <Link
+                      to="/playlists/$playlistId"
+                      params={{ playlistId: tile.playlist.id }}
+                      aria-label={tile.playlist.name}
+                      className={TILE_LINK}
+                    />
+                  }
+                />
+              ),
+            )}
           </div>
         ) : null}
-        <section className="flex flex-col gap-4">
-          <SectionHeader title={scanning ? "Just found" : "Recently added"} to="/albums" />
-          <div className="grid grid-cols-3 gap-5 xl:grid-cols-6">
-            {home.recentlyAdded.slice(0, 6).map((album) => (
-              <AlbumCard key={album.id} album={album} />
-            ))}
-          </div>
-        </section>
-        {scanning ? <AlbumRowSkeleton /> : null}
-        {artists.length > 0 && !scanning ? (
-          <section className="flex flex-col gap-4">
-            <SectionHeader title="Recently played artists" to="/artists" />
-            <div className="grid grid-cols-3 gap-5 xl:grid-cols-6">
-              {artists.map((artist) => (
-                <ArtistCircle key={artist.id} artist={artist} />
-              ))}
-            </div>
-          </section>
-        ) : null}
+        {shelves.map((shelf) => (
+          <DesktopShelf key={shelf.kind} shelf={shelf} scanning={scanning} />
+        ))}
+        {found ? <JustFound /> : null}
       </div>
       <PhoneHome
         name={nameOf(me)}
-        picks={home.recentlyPlayed.length > 0 ? home.recentlyPlayed : home.recentlyAdded}
-        picksLabel={home.recentlyPlayed.length > 0 ? "Recently played" : "Recently added"}
-        recent={home.recentlyAdded}
+        shelves={shelves}
         scan={scan === undefined ? null : <ScanBanner job={scan} />}
       />
     </>
   );
 }
 
-const albumTile = (album: Album, playing: boolean) => ({
-  key: album.id,
-  title: album.title,
-  artUrl: album.artUrl,
-  seed: album.id,
-  playing,
-  link: (
-    <Link
-      to="/albums/$albumId"
-      params={{ albumId: album.id }}
-      aria-label={album.title}
-      className="absolute inset-0 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
-    />
-  ),
-});
+/** A desktop shelf of albums: one row of album covers. */
+function AlbumShelf({
+  title,
+  albums,
+  to,
+}: {
+  readonly title: string;
+  readonly albums: ReadonlyArray<Album>;
+  readonly to?: "/albums";
+}) {
+  return (
+    <Shelf title={title} to={to}>
+      <div className="grid grid-cols-3 gap-5 xl:grid-cols-6">
+        {albums.slice(0, DESKTOP_ROW).map((album) => (
+          <AlbumCard key={album.id} album={album} />
+        ))}
+      </div>
+    </Shelf>
+  );
+}
+
+/**
+ * The desktop's view of one Home shelf. Back in rotation is the quick tiles above the shelves. While
+ * a scan runs, Recently added is titled for what the scan found, with a row still loading under it.
+ */
+function DesktopShelf({
+  shelf,
+  scanning,
+}: {
+  readonly shelf: HomeShelf;
+  readonly scanning: boolean;
+}) {
+  return Match.value(shelf).pipe(
+    Match.discriminatorsExhaustive("kind")({
+      rotation: () => null,
+      onRepeat: ({ songs }) => <SongShelf title={SHELF_TITLES.onRepeat} songs={songs} />,
+      topArtists: ({ artists }) => (
+        <Shelf title={SHELF_TITLES.topArtists} to="/artists">
+          <div className="grid grid-cols-3 gap-5 xl:grid-cols-6">
+            {artists.slice(0, DESKTOP_ROW).map((artist) => (
+              <ArtistCircle key={artist.id} artist={artist} />
+            ))}
+          </div>
+        </Shelf>
+      ),
+      mixes: ({ mixes }) => <MixShelf mixes={mixes} />,
+      added: ({ albums }) =>
+        scanning ? (
+          <>
+            <AlbumShelf title={JUST_FOUND} albums={albums} to="/albums" />
+            <AlbumRowSkeleton />
+          </>
+        ) : (
+          <AlbumShelf title={SHELF_TITLES.added} albums={albums} to="/albums" />
+        ),
+      forgotten: ({ songs }) => <SongShelf title={SHELF_TITLES.forgotten} songs={songs} />,
+      neverPlayed: ({ albums }) => <AlbumShelf title={SHELF_TITLES.neverPlayed} albums={albums} />,
+    }),
+  );
+}
+
+/** Recently added while the first scan has found nothing yet: its title over a loading row. */
+function JustFound() {
+  return (
+    <>
+      <SectionHeader title={JUST_FOUND} to="/albums" />
+      <AlbumRowSkeleton />
+    </>
+  );
+}
 
 function ScanBanner({ job }: { readonly job: ActiveScan }) {
   const now = useNow(1000, job.status === "running");
@@ -296,10 +372,7 @@ function HomeSkeleton() {
           {phoneSectionTitle}
           <div className="flex gap-3 overflow-hidden px-5">
             {SIX.slice(0, 2).map((index) => (
-              <div key={index} className="flex w-62.5 shrink-0 flex-col gap-2">
-                <SkeletonLine className="font-sans text-sm/xs" bar="h-2.5 w-24" />
-                <Skeleton className="h-80 w-62.5 rounded-phone-card" />
-              </div>
+              <Skeleton key={index} className="h-80 w-62.5 shrink-0 rounded-phone-card" />
             ))}
           </div>
         </div>
@@ -322,17 +395,105 @@ function HomeSkeleton() {
   );
 }
 
+/** The phone's large album cards, with the title and artist on the cover. */
+function PhoneCards({ albums }: { readonly albums: ReadonlyArray<Album> }) {
+  return (
+    <div className="flex snap-x snap-mandatory gap-3 overflow-x-auto scroll-px-5 px-5 [scrollbar-width:none]">
+      {albums.slice(0, 8).map((album) => (
+        <Link
+          key={album.id}
+          to="/albums/$albumId"
+          params={{ albumId: album.id }}
+          className="shrink-0 snap-start"
+        >
+          <Artwork
+            url={album.artUrl}
+            seed={album.id}
+            className="flex h-80 w-62.5 flex-col justify-end rounded-phone-card p-4"
+          >
+            <span
+              aria-hidden
+              className="absolute inset-x-0 bottom-0 h-1/2 bg-linear-to-t from-dark-canvas/65 to-transparent"
+            />
+            <span className="relative font-sans text-phone-card leading-lg font-heavy tracking-snug text-dark-text drop-shadow-sm">
+              {album.title}
+            </span>
+            <span className="relative pt-1 font-sans text-sm/sm text-dark-text/75">
+              <ArtistCredits item={album} links={false} />
+            </span>
+          </Artwork>
+        </Link>
+      ))}
+    </div>
+  );
+}
+
+/** The phone's row of album covers, each with its title and artist under it. */
+function PhoneCovers({ albums }: { readonly albums: ReadonlyArray<Album> }) {
+  return (
+    <div className={PHONE_RAIL}>
+      {albums.map((album) => (
+        <Link
+          key={album.id}
+          to="/albums/$albumId"
+          params={{ albumId: album.id }}
+          className="flex w-42.5 shrink-0 snap-start flex-col gap-1.5"
+        >
+          <Artwork url={album.artUrl} seed={album.id} className="size-42.5 rounded-phone-art" />
+          <span className="flex flex-col">
+            <span className="truncate font-sans text-sm/sm text-text">{album.title}</span>
+            <span className="truncate font-sans text-sm/sm text-text-muted">
+              <ArtistCredits item={album} links={false} />
+            </span>
+          </span>
+        </Link>
+      ))}
+    </div>
+  );
+}
+
+/** The phone's view of one Home shelf: large cards for Back in rotation, rows of the rest. */
+function PhoneShelf({ shelf }: { readonly shelf: HomeShelf }) {
+  return Match.value(shelf).pipe(
+    Match.discriminatorsExhaustive("kind")({
+      rotation: ({ albums }) => (
+        <Shelf title={SHELF_TITLES.rotation} to="/albums" phone>
+          <PhoneCards albums={albums} />
+        </Shelf>
+      ),
+      onRepeat: ({ songs }) => <SongShelf title={SHELF_TITLES.onRepeat} songs={songs} phone />,
+      topArtists: ({ artists }) => (
+        <Shelf title={SHELF_TITLES.topArtists} to="/artists" phone>
+          <div className={PHONE_RAIL}>
+            {artists.map((artist) => (
+              <ArtistCircle key={artist.id} artist={artist} className="w-28 shrink-0 snap-start" />
+            ))}
+          </div>
+        </Shelf>
+      ),
+      mixes: ({ mixes }) => <MixShelf mixes={mixes} phone />,
+      added: ({ albums }) => (
+        <Shelf title={SHELF_TITLES.added} to="/albums" phone>
+          <PhoneCovers albums={albums} />
+        </Shelf>
+      ),
+      forgotten: ({ songs }) => <SongShelf title={SHELF_TITLES.forgotten} songs={songs} phone />,
+      neverPlayed: ({ albums }) => (
+        <Shelf title={SHELF_TITLES.neverPlayed} phone>
+          <PhoneCovers albums={albums} />
+        </Shelf>
+      ),
+    }),
+  );
+}
+
 function PhoneHome({
   name,
-  picks,
-  picksLabel,
-  recent,
+  shelves,
   scan,
 }: {
   readonly name: string;
-  readonly picks: ReadonlyArray<Album>;
-  readonly picksLabel: string;
-  readonly recent: ReadonlyArray<Album>;
+  readonly shelves: ReadonlyArray<HomeShelf>;
   readonly scan: ReactNode;
 }) {
   return (
@@ -351,68 +512,9 @@ function PhoneHome({
         </Link>
       </div>
       {scan === null ? null : <div className="px-5">{scan}</div>}
-      {picks.length > 0 ? (
-        <section className="flex flex-col gap-3">
-          <SectionHeader title="Top Picks" to="/albums" className="px-5" />
-          <div className="flex snap-x snap-mandatory gap-3 overflow-x-auto scroll-px-5 px-5 [scrollbar-width:none]">
-            {picks.slice(0, 8).map((album, index) => (
-              <Link
-                key={album.id}
-                to="/albums/$albumId"
-                params={{ albumId: album.id }}
-                className="flex w-62.5 shrink-0 snap-start flex-col gap-2"
-              >
-                <span className="font-sans text-sm/xs text-text-muted">
-                  {index === 0 ? picksLabel : <ArtistCredits item={album} links={false} />}
-                </span>
-                <Artwork
-                  url={album.artUrl}
-                  seed={album.id}
-                  className="flex h-80 w-62.5 flex-col justify-end rounded-phone-card p-4"
-                >
-                  <span
-                    aria-hidden
-                    className="absolute inset-x-0 bottom-0 h-1/2 bg-linear-to-t from-dark-canvas/65 to-transparent"
-                  />
-                  <span className="relative font-sans text-phone-card leading-lg font-heavy tracking-snug text-dark-text drop-shadow-sm">
-                    {album.title}
-                  </span>
-                  <span className="relative pt-1 font-sans text-sm/sm text-dark-text/75">
-                    <ArtistCredits item={album} links={false} />
-                  </span>
-                </Artwork>
-              </Link>
-            ))}
-          </div>
-        </section>
-      ) : null}
-      {recent.length > 0 ? (
-        <section className="flex flex-col gap-3">
-          <SectionHeader title="Recently Added" to="/albums" className="px-5" />
-          <div className="flex snap-x gap-3 overflow-x-auto scroll-px-5 px-5 [scrollbar-width:none]">
-            {recent.map((album) => (
-              <Link
-                key={album.id}
-                to="/albums/$albumId"
-                params={{ albumId: album.id }}
-                className="flex w-42.5 shrink-0 snap-start flex-col gap-1.5"
-              >
-                <Artwork
-                  url={album.artUrl}
-                  seed={album.id}
-                  className="size-42.5 rounded-phone-art"
-                />
-                <span className="flex flex-col">
-                  <span className="truncate font-sans text-sm/sm text-text">{album.title}</span>
-                  <span className="truncate font-sans text-sm/sm text-text-muted">
-                    <ArtistCredits item={album} links={false} />
-                  </span>
-                </span>
-              </Link>
-            ))}
-          </div>
-        </section>
-      ) : null}
+      {shelves.map((shelf) => (
+        <PhoneShelf key={shelf.kind} shelf={shelf} />
+      ))}
     </div>
   );
 }

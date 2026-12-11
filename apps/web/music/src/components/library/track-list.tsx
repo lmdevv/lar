@@ -179,6 +179,7 @@ const useRowPlay = (
  */
 export function TrackList<T extends TrackFacts>({
   tracks,
+  rows,
   variant,
   rowActions,
   artistLinks = true,
@@ -195,6 +196,11 @@ export function TrackList<T extends TrackFacts>({
   rowKey,
 }: {
   readonly tracks: ReadonlyArray<T>;
+  /**
+   * Shows only the first `rows` songs, as a shelf of a longer list does; a row still plays all of
+   * `tracks` from its song. Without it every song has a row.
+   */
+  readonly rows?: number | undefined;
   readonly variant: TrackListVariant;
   /** Each row's like button and menu: `householdRows`, or none for a guest. */
   readonly rowActions?: RowActions<T> | undefined;
@@ -377,7 +383,7 @@ export function TrackList<T extends TrackFacts>({
         </thead>
         <ListLengthContext value={tracks.length}>
           <WindowedRows
-            tracks={tracks}
+            tracks={rows === undefined ? tracks : tracks.slice(0, rows)}
             renderRow={renderRow}
             pinned={[highlightIndex, dragging ?? -1]}
             pinOneBlock={windowing === "long"}

@@ -123,6 +123,10 @@ export interface FixtureSong {
   readonly track: number;
   readonly seconds: number;
   readonly frequency: number;
+  /** The genre tag, which genre mixes go by; none when absent. */
+  readonly genre?: string;
+  /** The year tag, which decade mixes go by; none when absent. */
+  readonly year?: number;
 }
 
 /** Writes each song under `root` in an album artist and album folder, as FLAC with its tags. */
@@ -157,10 +161,21 @@ export const writeSongs = async (
         `album=${song.album}`,
         "-metadata",
         `track=${String(song.track)}`,
+        ...(song.genre === undefined ? [] : ["-metadata", `genre=${song.genre}`]),
+        ...(song.year === undefined ? [] : ["-metadata", `date=${String(song.year)}`]),
         join(folder, `${String(song.track).padStart(2, "0")} ${song.title}.flac`),
       ]);
     }),
   );
+};
+
+/** Writes `songs` into a new folder, as `writeSongs` does, and returns the folder. */
+export const writeLibraryFolder = async (songs: ReadonlyArray<FixtureSong>): Promise<string> => {
+  const root = mkdtempSync(join(tmpdir(), "music-e2e-"));
+
+  await writeSongs(root, songs);
+
+  return root;
 };
 
 /**
