@@ -8,9 +8,9 @@ import { patchByHand } from "../admin";
 import { member, sharedAdmin } from "../devices";
 import type { Member } from "../devices";
 import { guestOf } from "../guests";
-import { unshare } from "../probe";
+import { seedLibraries, share, unshare } from "../probe";
 import type { Song } from "../probe";
-import { refusal } from "../sign-in";
+import { refusal, unique } from "../sign-in";
 import { coreStackFromEnvFile } from "../stack-env";
 import type { CoreStack } from "../stack-env";
 import { albumsByTitle, allPages, at, musicShelf, onAlbum, trackAt } from "./shelf";
@@ -399,6 +399,50 @@ describe.skipIf(stack === undefined)("music home shelves", { timeout: 300_000 },
     expect(ofPop0.trackIds.length - others.length).toBe(15);
     expect(most(others, (id) => spec(id).album ?? "")).toBeLessThanOrEqual(3);
     expect(most(others, (id) => spec(id).artist ?? "")).toBeLessThanOrEqual(6);
+  });
+
+  it("offers a mix of what only a library past the first 24 holds, and opens it full every day", async () => {
+    if (stack === undefined) return;
+    const [aiko, manager] = await Promise.all([member(stack, "aiko"), member(stack, "mixer")]);
+
+    // 29 libraries of one song from 1950, and one of 20 Polka songs from 1985.
+    const libraries = await seedLibraries(stack, manager, [
+      ...Array.from({ length: 29 }, (_, n) => ({
+        name: `filler-${unique()}`,
+        kind: "music" as const,
+        items: [...songsBy(`Filler ${n}`, "Filler", 1950, 1)],
+      })),
+      {
+        name: `polka-${unique()}`,
+        kind: "music" as const,
+        items: [...songsBy("Polka", "Polka", 1985, 20)],
+      },
+    ]);
+
+    await Promise.all(
+      libraries.map(async (library) =>
+        share(manager, library.libraryId, { kind: "user", userId: aiko.userId }, "view"),
+      ),
+    );
+
+    const polka = at(libraries, 29).itemIds;
+
+    await playedAgo(aiko, playsOf(at(polka, 0), 1));
+
+    const offered = (await shelvesOf(aiko)).mixes.map((mix) => mix.title);
+
+    expect(offered).toEqual(expect.arrayContaining(["Polka mix", "80s mix"]));
+
+    const month = Array.from({ length: 31 }, (_, n) => `2030-01-${String(n + 1).padStart(2, "0")}`);
+
+    const opened = await Promise.all(
+      month.flatMap((day) => [
+        mixOf(aiko, "genre", "Polka", day),
+        mixOf(aiko, "decade", "1980", day),
+      ]),
+    );
+
+    expect(opened.map((mix) => mix.trackIds.length)).toEqual(opened.map(() => 20));
   });
 
   it("refuses a mix it cannot name, and an artist the caller does not see", async () => {

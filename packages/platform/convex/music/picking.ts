@@ -147,6 +147,22 @@ export const songsOfArtists = async (
   return songs.flat();
 };
 
+/** Up to `count` albums of `genre` in a library, of any year, those with no year first. */
+export const genreAnyYear = (
+  rows: Rows,
+  libraryId: Id<"libraries">,
+  genre: string,
+  count: number,
+): Promise<ReadonlyArray<Doc<"albums">>> =>
+  rows.take(
+    "albums",
+    (q) =>
+      q.withIndex("by_library_genre", (index) =>
+        index.eq("libraryId", libraryId).eq("genre", genre),
+      ),
+    count,
+  );
+
 /**
  * Up to `count` albums of `genre` in a library: half from `year` on and half before it, or any
  * year when `year` is null.
@@ -158,16 +174,7 @@ export const genreAlbums = async (
   year: number | null,
   count: number,
 ): Promise<ReadonlyArray<Doc<"albums">>> => {
-  if (year === null) {
-    return rows.take(
-      "albums",
-      (q) =>
-        q.withIndex("by_library_genre", (index) =>
-          index.eq("libraryId", libraryId).eq("genre", genre),
-        ),
-      count,
-    );
-  }
+  if (year === null) return genreAnyYear(rows, libraryId, genre, count);
 
   const half = Math.ceil(count / 2);
 
