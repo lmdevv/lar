@@ -106,6 +106,69 @@ const most = (ids: ReadonlyArray<string>, keyOf: (id: string) => string): number
   return Math.max(0, ...counts.values());
 };
 
+/** Whether `ids` are the songs of `songs`, each once. */
+const isSetOf = (ids: ReadonlyArray<string>, songs: ReadonlySet<string>): boolean =>
+  ids.length === songs.size && new Set(ids).size === songs.size && ids.every((id) => songs.has(id));
+
+/** `count` days as `music.library.mix` takes them, from 2027-01-01 on. */
+const daysFrom2027 = (count: number): ReadonlyArray<string> =>
+  Array.from({ length: count }, (_, n) =>
+    new Date(Date.UTC(2027, 0, 1 + n)).toISOString().slice(0, 10),
+  );
+
+/**
+ * Of 120 days from 2027-01-01, those whose mix of `genre` or of the decade from `decade` is not
+ * `songs`, each with the songs both held.
+ */
+const shortDays = async (
+  who: Member,
+  genre: string,
+  decade: string,
+  songs: ReadonlySet<string>,
+): Promise<ReadonlyArray<readonly [string, number, number]>> => {
+  const opened = await Promise.all(
+    daysFrom2027(120).map(async (day) => ({
+      day,
+      genre: (await mixOf(who, "genre", genre, day)).trackIds,
+      decade: (await mixOf(who, "decade", decade, day)).trackIds,
+    })),
+  );
+
+  return opened.flatMap((day) =>
+    isSetOf(day.genre, songs) && isSetOf(day.decade, songs)
+      ? []
+      : [[day.day, day.genre.length, day.decade.length] as const],
+  );
+};
+
+/** `count` songs of one album each, by `artist`, all explicit or all clean. */
+const singles = (
+  artist: string,
+  genre: string,
+  years: (n: number) => number,
+  count: number,
+  explicit: boolean,
+): ReadonlyArray<Song> =>
+  Array.from({ length: count }, (_, n) => ({
+    name: `${artist} ${n}`,
+    explicit,
+    album: `${artist} single ${n}`,
+    artist,
+    genre,
+    year: years(n),
+  }));
+
+/** `count` clean songs by `artist`, ten to an album. */
+const tens = (artist: string, genre: string, year: number, count: number): ReadonlyArray<Song> =>
+  Array.from({ length: count }, (_, n) => ({
+    name: `${artist} ${n}`,
+    explicit: false,
+    album: `${artist} album ${Math.floor(n / 10)}`,
+    artist,
+    genre,
+    year,
+  }));
+
 describe.skipIf(stack === undefined)("music home shelves", { timeout: 300_000 }, () => {
   it("answers only albums never played to someone with no plays, newest first, added over two weeks ago", async () => {
     if (stack === undefined) return;
@@ -580,6 +643,66 @@ describe.skipIf(stack === undefined)("music home shelves", { timeout: 300_000 },
     );
 
     expect(opened.map((mix) => mix.trackIds.length)).toEqual(opened.map(() => 20));
+  });
+
+  it("opens a genre's and a decade's mix Home offers with songs every day under the explicit filter, and offers no mix of an artist the caller can play nothing of", async () => {
+    if (stack === undefined) return;
+    const kid = await member(stack, "kid");
+
+    // 35 explicit one-song albums from 1990, all by Rude, and 20 clean songs on two albums of 1991.
+    const songs: ReadonlyArray<Song> = [
+      ...singles("Rude", "Shuffle", () => 1990, 35, true),
+      ...tens("Neat", "Shuffle", 1991, 20),
+    ];
+
+    const shelf = await musicShelf(stack, [kid], songs);
+    const cleanIds = shelf.library.itemIds.slice(35);
+    const clean = new Set(cleanIds);
+
+    await playedAgo(kid, [...playsOf(at(cleanIds, 0), 3), ...playsOf(trackAt(shelf, 0), 3)]);
+    await filterExplicit(stack, kid);
+
+    // Every day's genre and decade mix holds the 20 clean songs, 2027-04-11 among them.
+    expect(await shortDays(kid, "Shuffle", "1990", clean)).toEqual([]);
+
+    const shelves = await shelvesOf(kid);
+
+    const rude = must(
+      shelves.topArtists.find((artist) => artist.name === "Rude"),
+      "artist Rude",
+    ).id;
+
+    const titles = shelves.mixes.map((mix) => mix.title);
+
+    expect(shelves.topArtists.map((artist) => artist.name)).toEqual(
+      expect.arrayContaining(["Rude", "Neat"]),
+    );
+    expect(titles).toEqual(expect.arrayContaining(["Neat mix", "Shuffle mix", "90s mix"]));
+    expect(titles).not.toContain("Rude mix");
+    expect((await mixOf(kid, "artist", rude)).trackIds).toEqual([]);
+  });
+
+  it("opens a genre's and a decade's mix with the songs Home offered it by on days the day's albums hold none the caller may play", async () => {
+    if (stack === undefined) return;
+    const kid = await member(stack, "kid");
+
+    // 20 clean songs on two albums from 1990, the first albums of the genre and the decade, then
+    // 200 explicit one-song albums over 1991 to 1999 that most days' starting points land among.
+    const songs: ReadonlyArray<Song> = [
+      ...tens("Early", "Sparse", 1990, 20),
+      ...singles("Late", "Sparse", (n) => 1991 + (n % 9), 200, true),
+    ];
+
+    const shelf = await musicShelf(stack, [kid], songs);
+    const clean = new Set(shelf.library.itemIds.slice(0, 20));
+
+    await playedAgo(kid, playsOf(trackAt(shelf, 0), 3));
+    await filterExplicit(stack, kid);
+
+    expect(await shortDays(kid, "Sparse", "1990", clean)).toEqual([]);
+    expect((await shelvesOf(kid)).mixes.map((mix) => mix.title)).toEqual(
+      expect.arrayContaining(["Sparse mix", "90s mix"]),
+    );
   });
 
   it("refuses a mix it cannot name, and an artist the caller does not see", async () => {

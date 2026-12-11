@@ -793,14 +793,22 @@ Old movies' Convex project, its SDK client, and its command registry were delete
     in the last 60 days.
   - Never played: up to 12 albums added over 14 days ago with no plays, newest first.
   - Mixes: up to 6, at most 2 of each kind. Artist mixes come from top artists, genre and decade
-    mixes from the genres and decades of the hottest albums, weighted by heat. Each must fill 15
-    songs the caller may play, and kinds alternate.
+    mixes from the genres and decades of the hottest albums, weighted by heat, and kinds
+    alternate. Home offers a mix only when its day-free read finds 15 songs the caller may play:
+    an artist's as its mix reads it, from a seed of person and mix; a genre's or decade's from the
+    first albums of its range in each library holding it, 60 shared among them.
 - `music.library.mix` (`kind`, `key`, `day`) answers up to 50 songs the caller may play, shuffled
   from a seed of person, mix, and day, so a mix stays the same all day.
   - An artist's mix is up to 25 of the artist's own songs, then songs of the same genre around the
     same years, then of the same years, picked as autoplay does (`music/picking.ts`).
   - Genre and decade mixes read albums across the caller's libraries from starting points spread
-    over the years. They top up from the span's start, so a small genre is read whole.
+    over the years. They top up from the span's start, so a small genre is read whole. Each
+    library keeps its share of 30 albums with a song the caller may play, from twice as many it
+    reads, so albums the caller may play none of leave their places to others.
+  - A day's sample and Home's day-free read are separate reads, and a day's starting points can
+    miss every song the caller may play, so nothing relies on the two agreeing: a mix whose day's
+    sample finds fewer than 15 songs adds the day-free read's songs. A mix Home offers opens with at
+    least 15 songs on every day.
   - Each album gives at most 3 songs and each artist at most 6 while the pool has others.
 
 ## Web UI kit
