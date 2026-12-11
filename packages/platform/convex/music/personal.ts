@@ -9,7 +9,7 @@ import { ALBUM_FACTS, budgetedGates, walkMusicLibraries } from "./access";
 import type { Gates, Walked } from "./access";
 import { addRanks, rankAtHeat } from "./heat";
 import { trackFacts } from "./items";
-import { decadeOf, decadeTarget, genreTarget, mixFills, mixKey, mixTitle } from "./mixes";
+import { albumMix, mixFills, mixKey, mixTitle } from "./mixes";
 import type { MixCall, MixTarget } from "./mixes";
 import { ARTIST_ART_READS, artistArt, likedAmong, musicPresenter } from "./present";
 import type { AlbumCard, ArtistCard, MusicPresenter, Track } from "./present";
@@ -398,17 +398,18 @@ const fillingMixes = async (
 /**
  * The genre or decade mixes of the person's hottest albums, each weighed by its albums' heat
  * relative to the hottest, heaviest first, with the artwork of its hottest album that has some.
- * An album `targetOf` finds no mix for counts toward none.
+ * Each is the mix its key names (`albumMix`), so the mix Home checks is the one the key opens; an
+ * album whose key names no mix counts toward none.
  */
 const weighed = (
   albums: ReadonlyArray<Ranked<Doc<"albums">>>,
-  targetOf: (album: Doc<"albums">) => MixTarget | null,
+  kind: "genre" | "decade",
 ): ReadonlyArray<{ readonly target: MixTarget; readonly art: string | null }> => {
   const top = albums[0]?.rank ?? 0;
   const groups = new Map<string, { target: MixTarget; weight: number; art: string | null }>();
 
   for (const { rank, doc } of albums) {
-    const target = targetOf(doc);
+    const target = albumMix(kind, doc);
 
     if (target === null) continue;
 
@@ -449,21 +450,16 @@ const mixesFor = async (
     })),
   );
 
-  const candidates = async (targetOf: (album: Doc<"albums">) => MixTarget | null) =>
+  const candidates = async (kind: "genre" | "decade") =>
     Promise.all(
-      weighed(albums, targetOf).map(async ({ target, art }) => ({
+      weighed(albums, kind).map(async ({ target, art }) => ({
         target,
         artUrl: await present.art(art),
       })),
     );
 
-  const genres = await candidates((album) =>
-    album.genre === null ? null : genreTarget(album.genre),
-  );
-
-  const decades = await candidates((album) =>
-    album.year === null ? null : decadeTarget(decadeOf(album.year)),
-  );
+  const genres = await candidates("genre");
+  const decades = await candidates("decade");
 
   const genreMixes = await fillingMixes(call, userId, genres);
   const decadeMixes = await fillingMixes(call, userId, decades);
