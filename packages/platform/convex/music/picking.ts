@@ -126,6 +126,48 @@ export const sameNameArtists = async (
   return [artist, ...sameName.filter((entry) => entry._id !== artist._id)].slice(0, most);
 };
 
+/**
+ * Up to `total` songs crediting any of `entries`, an equal share from each: the songs each one's
+ * credits link it to (`trackArtists`), then songs a release before artist credits filed under it
+ * as their artist, which have no credits to link, as an artist's page reads them. A credit whose
+ * song is gone is skipped.
+ */
+export const songsCrediting = async (
+  rows: Rows,
+  entries: ReadonlyArray<Doc<"artists">>,
+  total: number,
+): Promise<ReadonlyArray<Doc<"tracks">>> => {
+  const each = share(total, entries.length);
+
+  const songs = await Promise.all(
+    entries.map(async (entry) => {
+      const links = await rows.take(
+        "trackArtists",
+        (q) => q.withIndex("by_artist_title", (index) => index.eq("artistId", entry._id)),
+        each,
+      );
+
+      const [linked, before] = await Promise.all([
+        Promise.all(links.map(async (link) => rows.get("tracks", link.trackId))),
+        links.length < each
+          ? rows.take(
+              "tracks",
+              (q) =>
+                q.withIndex("by_artist", (index) =>
+                  index.eq("artistId", entry._id).eq("tagsReader", undefined),
+                ),
+              each - links.length,
+            )
+          : [],
+      ]);
+
+      return [...linked.filter((track) => track !== null), ...before];
+    }),
+  );
+
+  return [...new Map(songs.flat().map((track) => [track._id, track])).values()];
+};
+
 /** Up to `total` songs whose first credit is one of `entries`, an equal share from each. */
 export const songsOfArtists = async (
   rows: Rows,

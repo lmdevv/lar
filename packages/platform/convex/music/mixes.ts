@@ -21,16 +21,17 @@ import {
   seededRandom,
   share,
   shuffled,
-  songsOfArtists,
+  songsCrediting,
   yearAlbums,
 } from "./picking";
 import type { Rows } from "./picking";
+import { creditsOf } from "./present";
 
 /**
  * Mixes: up to 50 songs a person may play, picked by rules from their libraries and played like a
- * station. An artist's mix is about half the artist's own songs, then songs of the same genre
- * around the same years, then of the same years, as autoplay picks (`picking.ts`). A genre's mix
- * is songs of its albums across the person's libraries, and a decade's of albums from its ten
+ * station. An artist's mix is about half the songs crediting the artist, then songs of the same
+ * genre around the same years, then of the same years, as autoplay picks (`picking.ts`). A genre's
+ * mix is songs of its albums across the person's libraries, and a decade's of albums from its ten
  * years, each spread over the years by starting points the day picks. Each reads the first
  * libraries, in the order the walk finds them, that hold anything it picks, so the day changes
  * which songs a mix picks and never which libraries it reads. The same person, mix, and day always
@@ -581,7 +582,7 @@ const artistPool = async (
   const taken = new Set<Id<"tracks">>();
   const entries = await sameNameArtists(rows, artist, ARTIST_ENTRIES);
   const entryIds = new Set(entries.map((entry) => entry._id));
-  const read = await songsOfArtists(rows, entries, ARTIST_SONGS_READ);
+  const read = await songsCrediting(rows, entries, ARTIST_SONGS_READ);
   const playable = await keep(reader, read, taken, () => false);
   const own = shuffled(playable, random);
 
@@ -593,7 +594,9 @@ const artistPool = async (
 
   if (seed === null) return { own, others: [] };
 
-  const byArtist = (track: Doc<"tracks">): boolean => entryIds.has(track.artistId);
+  const byArtist = (track: Doc<"tracks">): boolean =>
+    creditsOf(track).some((credit) => entryIds.has(credit.artistId));
+
   const { genre, year } = seed;
 
   const fromGenre =

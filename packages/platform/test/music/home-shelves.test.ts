@@ -475,6 +475,39 @@ describe.skipIf(stack === undefined)("music home shelves", { timeout: 300_000 },
     );
   });
 
+  it("makes an artist's mix of every song crediting them, and offers it on Home", async () => {
+    if (stack === undefined) return;
+    const aiko = await member(stack, "aiko");
+
+    const songs: ReadonlyArray<Song> = Array.from({ length: 16 }, (_, n) => ({
+      name: `Duet ${n}`,
+      explicit: false,
+      album: `Duets ${Math.floor(n / 8)}`,
+      artists: ["Lead", "Guest"],
+      genre: "Soul",
+      year: 1999,
+    }));
+
+    const shelf = await musicShelf(stack, [aiko], songs);
+
+    await playedAgo(
+      aiko,
+      shelf.library.itemIds.flatMap((id) => playsOf(id, 1)),
+    );
+
+    const shelves = await shelvesOf(aiko);
+
+    const guest = must(
+      shelves.topArtists.find((artist) => artist.name === "Guest"),
+      "artist Guest",
+    );
+
+    expect(shelves.mixes.map((mix) => mix.title)).toContain("Guest mix");
+    expect(new Set((await mixOf(aiko, "artist", guest.id)).trackIds)).toEqual(
+      new Set(shelf.library.itemIds),
+    );
+  });
+
   it("gives a genre's mix every album of a small genre, dated or not", async () => {
     if (stack === undefined) return;
     const aiko = await member(stack, "aiko");
