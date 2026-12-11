@@ -802,8 +802,9 @@ Old movies' Convex project, its SDK client, and its command registry were delete
     longer set the allowance aside for is skipped, so a Home crowded with libraries, or with
     candidates nothing is playable in, offers fewer mixes, never one that opens short.
 - `music.library.mix` (`kind`, `key`, `day`) answers up to 50 songs the caller may play, shuffled
-  from a seed of person, mix, and day, so a mix stays the same all day. A `day` that is not a date
-  on the calendar is refused as `invalid_args`. A genre no visible library holds, or a decade with
+  from a seed of person, mix, and day, so a mix stays the same all day; an artist's mix starts
+  with the first of the artist's own songs in that order. A `day` that is not a date on the
+  calendar is refused as `invalid_args`. A genre no visible library holds, or a decade with
   no albums, gives a mix with no songs.
   - An artist's mix reads up to 100 songs crediting the artist or an artist of the same name in a
     library the caller sees, shared among those entries, so artists of the same name in libraries

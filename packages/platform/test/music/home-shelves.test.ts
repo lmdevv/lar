@@ -1057,6 +1057,44 @@ describe.skipIf(stack === undefined)("music home shelves", { timeout: 300_000 },
     expect(short).toEqual([]);
   });
 
+  it("opens an artist's mix with one of the artist's own songs on every day", async () => {
+    if (stack === undefined) return;
+    const aiko = await member(stack, "aiko");
+
+    // Lead has one album of 5 songs, beside 20 albums of five songs by 20 other artists, all Lute
+    // from 1970, so the mix fills 45 of its 50 songs with others.
+    const songs: ReadonlyArray<Song> = [
+      ...songsBy("Lead", "Lute", 1970, 5),
+      ...Array.from({ length: 20 }, (_, n) => songsBy(`Lute band ${n}`, "Lute", 1970, 5)).flat(),
+    ];
+
+    const shelf = await musicShelf(stack, [aiko], songs);
+    const lead = new Set(shelf.library.itemIds.slice(0, 5));
+    const leadId = await artistNamed(aiko, "Lead");
+    const month = daysFrom2027(30);
+
+    const opened = await Promise.all(
+      month.map(async (day) => ({
+        day,
+        first: await mixOf(aiko, "artist", leadId, day),
+        again: await mixOf(aiko, "artist", leadId, day),
+      })),
+    );
+
+    expect(
+      opened
+        .filter(({ first }) => !lead.has(must(first.trackIds[0], "first song")))
+        .map(({ day }) => day),
+    ).toEqual([]);
+    expect(
+      opened.every(({ first, again }) => first.trackIds.join() === again.trackIds.join()),
+    ).toBe(true);
+    expect(opened.map(({ first }) => first.trackIds.length)).toEqual(month.map(() => 50));
+    expect(opened.map(({ first }) => first.trackIds.filter((id) => lead.has(id)).length)).toEqual(
+      month.map(() => 5),
+    );
+  });
+
   it("decides every row as it reads it: a kid's filter, an unshared library, and a guest", async () => {
     if (stack === undefined) return;
     const maker = await member(stack, "link-maker", "admin");

@@ -1120,14 +1120,18 @@ const capped = (
  * A mix's songs from its pool: up to `OWN_SONGS` of the artist's own, in their order, which takes
  * the artist's albums in turn (`albumsInTurn`), outside the caps; the others within the caps; and
  * when the others run short, more of the artist's own, in the same order, so still album by album
- * in turn, up to `MIX_SONGS` in all; all shuffled by `random`.
+ * in turn, up to `MIX_SONGS` in all; all shuffled by `random`, then the first of the artist's own
+ * in that order moved to the front, so an artist's mix starts with the artist.
  */
 const chosen = (pool: Pool, random: () => number): ReadonlyArray<Id<"tracks">> => {
   const own = pool.own.slice(0, OWN_SONGS);
   const others = capped(pool.others, MIX_SONGS - own.length);
   const more = pool.own.slice(own.length, MIX_SONGS - others.length);
+  const ids = shuffled([...own, ...others, ...more], random).map((track) => track._id);
+  const owned = new Set(pool.own.map((track) => track._id));
+  const lead = ids.find((id) => owned.has(id));
 
-  return shuffled([...own, ...others, ...more], random).map((track) => track._id);
+  return lead === undefined ? ids : [lead, ...ids.filter((id) => id !== lead)];
 };
 
 const sizeOf = (pool: Pool): number => pool.own.length + pool.others.length;
