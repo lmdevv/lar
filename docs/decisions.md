@@ -794,8 +794,11 @@ Old movies' Convex project, its SDK client, and its command registry were delete
   - Never played: up to 12 albums added over 14 days ago with no plays, newest first.
   - Mixes: up to 6, at most 2 of each kind. Artist mixes come from top artists, genre and decade
     mixes from the genres and decades of the hottest albums, weighted by heat, and kinds
-    alternate. Home offers a mix only when its day-free read finds 15 songs the caller may play,
-    read under that read's fixed allowance and never more. A candidate the call's budget can no
+    alternate. Home offers only genres and decades `music.library.mix` can name: a genre tag that
+    is not blank and fits a label, and a decade from 0 to 9990, keyed by its first year in four
+    digits (`0990`). Albums with a blank genre or a year outside that range give no such mix. Home
+    offers a mix only when its day-free read finds 15 songs the caller may play, read under that
+    read's fixed allowance and never more. A candidate the call's budget can no
     longer set the allowance aside for is skipped, so a Home crowded with libraries, or with
     candidates nothing is playable in, offers fewer mixes, never one that opens short.
 - `music.library.mix` (`kind`, `key`, `day`) answers up to 50 songs the caller may play, shuffled
@@ -804,10 +807,12 @@ Old movies' Convex project, its SDK client, and its command registry were delete
   no albums, gives a mix with no songs.
   - An artist's mix reads up to 100 songs crediting the artist or an artist of the same name in a
     library the caller sees, shared among those entries, so artists of the same name in libraries
-    the caller does not see take none of them. It holds 25 of the artist's own songs and fills the
-    rest with songs of the same genre around the same years, then of the same years, picked as
-    autoplay does (`music/picking.ts`). When those run short, more of the artist's own songs
-    complete it, up to 50.
+    the caller does not see take none of them. It finds those entries among the first 12 by name,
+    the artist's own first, before it checks which libraries the caller sees, so artists of the
+    same name in libraries the caller does not see can crowd a visible one out. It holds 25 of the
+    artist's own songs and fills the rest with songs of the same genre around the same years, then
+    of the same years, picked as autoplay does (`music/picking.ts`). When those run short, more of
+    the artist's own songs complete it, up to 50.
   - Genre and decade mixes read albums across the caller's libraries from starting points spread
     over the years. They top up from the span's start, so a small genre is read whole. Each
     library keeps its share of 30 albums with a song the caller may play, from twice as many it

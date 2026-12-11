@@ -151,6 +151,9 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/u;
 /** A decade's key: its first year, four digits. */
 const DECADE = /^\d{4}$/u;
 
+/** The last decade a four-digit key names. */
+const LAST_DECADE = 9990;
+
 /** What a mix picks songs like: an artist's, a genre's, or a decade's. */
 export type MixTarget =
   | { readonly kind: "artist"; readonly artist: Doc<"artists"> }
@@ -251,7 +254,7 @@ export const mixKey = (target: MixTarget): string => {
       return target.genre;
 
     case "decade":
-      return String(target.from);
+      return String(target.from).padStart(4, "0");
 
     default: {
       const exhaustive: never = target;
@@ -263,6 +266,26 @@ export const mixKey = (target: MixTarget): string => {
 
 /** The first year of the decade `year` is in. */
 export const decadeOf = (year: number): number => Math.floor(year / DECADE_YEARS) * DECADE_YEARS;
+
+/**
+ * The mix of `genre`, or null when it names none: a genre is a tag that is not blank and fits
+ * `MUSIC_BOUNDS.label`.
+ */
+export const genreTarget = (
+  genre: string,
+): { readonly kind: "genre"; readonly genre: string } | null =>
+  genre.trim().length === 0 || genre.length > MUSIC_BOUNDS.label ? null : { kind: "genre", genre };
+
+/**
+ * The mix of the decade from `from`, or null when it names none: a decade starts at a multiple of
+ * `DECADE_YEARS` from 0 to `LAST_DECADE`, the years its four-digit key can carry.
+ */
+export const decadeTarget = (
+  from: number,
+): { readonly kind: "decade"; readonly from: number } | null =>
+  Number.isInteger(from) && from % DECADE_YEARS === 0 && from >= 0 && from <= LAST_DECADE
+    ? { kind: "decade", from }
+    : null;
 
 const unique = <Row extends { readonly _id: string }>(
   rows: ReadonlyArray<Row>,
@@ -1223,17 +1246,16 @@ const targetOf = async (
     }
 
     case "genre":
-      return key.length === 0 || key.length > MUSIC_BOUNDS.label
-        ? fail("invalid_args", `Name a genre of 1 to ${MUSIC_BOUNDS.label} characters`)
-        : { kind, genre: key };
+      return (
+        genreTarget(key) ??
+        fail("invalid_args", `Name a genre of 1 to ${MUSIC_BOUNDS.label} characters`)
+      );
 
-    case "decade": {
-      const from = Number(key);
-
-      return DECADE.test(key) && from % DECADE_YEARS === 0
-        ? { kind, from }
-        : fail("invalid_args", "Name a decade by its first year, such as 1990");
-    }
+    case "decade":
+      return (
+        (DECADE.test(key) ? decadeTarget(Number(key)) : null) ??
+        fail("invalid_args", "Name a decade by its first year, such as 1990")
+      );
 
     default: {
       const exhaustive: never = kind;
