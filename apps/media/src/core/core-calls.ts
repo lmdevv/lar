@@ -709,7 +709,7 @@ const ROUTINE_BUDGET: Budget = { burst: 1, perSecond: 1 / 600 };
 /**
  * Lines of each outcome together, so a flood of one never takes the room of another. A media
  * service start and an admin's ordinary use make a few dozen refusals within minutes, which the
- * refusals' share holds, and a backend back after an outage skips runs of each of the core's six
+ * refusals' share holds, and a backend back after an outage skips runs of each of the core's
  * crons at most once. All four together write at most 90 lines at once, then 18 a minute.
  */
 const OUTCOME_BUDGETS: Readonly<Record<Outcome, Budget>> = {

@@ -613,7 +613,10 @@ during a stream, first on the GPU without it and then in software.
   action whose caller hung up before it answered (`Client disconnected`) writes no
   line unless it was slow. The follower knows both only by the backend's exact words, from a cron
   and from an HTTP route; anything else in those words keeps its class. Backend wording the
-  follower does not know stays a failure with reason `backend`. Each line names the `function`, its `kind`
+  follower does not know stays a failure with reason `backend`. A call that fails while a restore
+  replaces the core's tables is one: a restore with a song playing writes one or two
+  `Core.call_failed` lines for the playing device's status report, between
+  `Backups.restore_started` and `Backups.restored`. Each line names the `function`, its `kind`
   (`query`, `mutation`, `action`, `httpAction`), what ran it as `caller` (`client` for a
   WebSocket, such as an app or the media service; `httpApi`, `http`, `scheduler`, `cron`,
   `action` for a call an action made, `dashboard`, or `other`), `identity` (`user`,
@@ -680,7 +683,7 @@ during a stream, first on the GPU without it and then in software.
   among the rest, with `functions`, how many functions it covers, and `calls`. Each line is at the
   level of its outcome. `Core.signed_out_calls_suppressed` has one line for each outcome of the
   signed-out calls held back, with `functions` and `calls`, at that outcome's level below `ERROR`.
-  The follower writes at most about 26,000 call lines, 23,000 counts, and 1,440
+  The follower writes at most about 29,000 call lines, 24,500 counts, and 1,440
   `Core.calls_missed` lines a day. A failed call the media service made itself is logged twice:
   `Core.call_failed` is the backend's view, and the service's own line, such as
   `CoreJobs.claim_failed`, its own.
@@ -702,7 +705,8 @@ during a stream, first on the GPU without it and then in software.
   as a hand-set place file or a backend that restarted after its clock stepped back leaves; the
   backend would log no call after it until its clock caught up. The follower finds one at the
   first empty page, within the backend's 60 s wait, and starts after the newest call; calls
-  before then may be missing. A backend that still logs calls after the place, as one does whose
+  before then may be missing. A place ahead by 10 s or less is waited out, and calls stamped
+  before it are lost without a line. A backend that still logs calls after the place, as one does whose
   clock stepped back while it ran, keeps the follower's place and writes no line. Each line has
   `since` and `until`, the span the lost calls fell in (`since` is `null` for `cursor_unreadable`
   and `cursor_ahead`), `spans`, the number of such spans, and `gapMs`, their
