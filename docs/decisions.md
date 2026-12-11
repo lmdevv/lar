@@ -809,7 +809,9 @@ Old movies' Convex project, its SDK client, and its command registry were delete
     miss every song the caller may play, so nothing relies on the two agreeing: a mix whose day's
     sample finds fewer than 15 songs adds the day-free read's songs. A mix Home offers opens with at
     least 15 songs on every day.
-  - Each album gives at most 3 songs and each artist at most 6 while the pool has others.
+  - Each album gives at most 3 songs and each artist at most 6 while the pool has others. An
+    artist's own songs in their mix are outside both caps: up to 25, taken from the artist's albums
+    in turn in the day's order, so one album gives most of them only when the artist has no other.
 
 ## Web UI kit
 

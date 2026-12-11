@@ -97,14 +97,21 @@ const artistNamed = async (who: Member, name: string): Promise<string> => {
   ).id;
 };
 
-/** How many of `ids` each key of `keyOf` holds, the most of any key. */
-const most = (ids: ReadonlyArray<string>, keyOf: (id: string) => string): number => {
+/** How many of `ids` each key of `keyOf` holds. */
+const countsBy = (
+  ids: ReadonlyArray<string>,
+  keyOf: (id: string) => string,
+): ReadonlyMap<string, number> => {
   const counts = new Map<string, number>();
 
   for (const id of ids) counts.set(keyOf(id), (counts.get(keyOf(id)) ?? 0) + 1);
 
-  return Math.max(0, ...counts.values());
+  return counts;
 };
+
+/** How many of `ids` each key of `keyOf` holds, the most of any key. */
+const most = (ids: ReadonlyArray<string>, keyOf: (id: string) => string): number =>
+  Math.max(0, ...countsBy(ids, keyOf).values());
 
 /** Whether `ids` are the songs of `songs`, each once. */
 const isSetOf = (ids: ReadonlyArray<string>, songs: ReadonlySet<string>): boolean =>
@@ -703,6 +710,61 @@ describe.skipIf(stack === undefined)("music home shelves", { timeout: 300_000 },
     expect((await shelvesOf(kid)).mixes.map((mix) => mix.title)).toEqual(
       expect.arrayContaining(["Sparse mix", "90s mix"]),
     );
+  });
+
+  it("spreads an artist's own songs in their mix over the artist's albums in turn, outside the caps", async () => {
+    if (stack === undefined) return;
+    const aiko = await member(stack, "aiko");
+
+    // Quad has four albums of ten songs and Solo one album of nine, beside 20 albums of five songs
+    // by 20 other artists, all Swing from 1960.
+    const songs: ReadonlyArray<Song> = [
+      ...tens("Quad", "Swing", 1960, 40),
+      ...Array.from({ length: 9 }, (_, n) => ({
+        name: `Solo ${n}`,
+        explicit: false,
+        album: "Solo album",
+        artist: "Solo",
+        genre: "Swing",
+        year: 1960,
+      })),
+      ...Array.from({ length: 20 }, (_, n) => songsBy(`Band ${n}`, "Swing", 1960, 5)).flat(),
+    ];
+
+    const shelf = await musicShelf(stack, [aiko], songs);
+
+    const specOf = new Map<string, Song>(shelf.library.itemIds.map((id, n) => [id, at(songs, n)]));
+
+    const spec = (id: string): Song => must(specOf.get(id), `song ${id}`);
+    const [quad, solo] = await Promise.all([artistNamed(aiko, "Quad"), artistNamed(aiko, "Solo")]);
+    const week = daysFrom2027(7);
+
+    const quadMixes = await Promise.all(week.map(async (day) => mixOf(aiko, "artist", quad, day)));
+
+    for (const mix of quadMixes) {
+      const own = mix.trackIds.filter((id) => spec(id).artist === "Quad");
+      const others = mix.trackIds.filter((id) => spec(id).artist !== "Quad");
+      const perAlbum = [...countsBy(own, (id) => spec(id).album ?? "").values()];
+
+      expect(mix.trackIds).toHaveLength(50);
+      expect(own).toHaveLength(25);
+      expect(perAlbum).toHaveLength(4);
+      expect(Math.max(...perAlbum) - Math.min(...perAlbum)).toBeLessThanOrEqual(1);
+      expect(most(others, (id) => spec(id).album ?? "")).toBeLessThanOrEqual(3);
+      expect(most(others, (id) => spec(id).artist ?? "")).toBeLessThanOrEqual(6);
+    }
+
+    const soloMix = await mixOf(aiko, "artist", solo, at(week, 0));
+    const soloOwn = soloMix.trackIds.filter((id) => spec(id).artist === "Solo");
+
+    expect(soloMix.trackIds).toHaveLength(50);
+    expect(soloOwn).toHaveLength(9);
+    expect(
+      most(
+        soloMix.trackIds.filter((id) => spec(id).artist !== "Solo"),
+        (id) => spec(id).album ?? "",
+      ),
+    ).toBeLessThanOrEqual(3);
   });
 
   it("refuses a mix it cannot name, and an artist the caller does not see", async () => {

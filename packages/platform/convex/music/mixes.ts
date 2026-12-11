@@ -56,10 +56,17 @@ const MIX_POOL = 3 * MIX_SONGS;
 /** The artist's own songs an artist's mix holds at most: about half of it. */
 const OWN_SONGS = MIX_SONGS / 2;
 
-/** Songs of one album a mix holds at most while its pool has others. */
+/**
+ * Songs of one album a genre or decade mix, or an artist's mix's other songs, hold at most while
+ * its pool has others. An artist's own songs in their mix are spread over their albums instead
+ * (`albumsInTurn`).
+ */
 const ALBUM_CAP = 3;
 
-/** Songs of one artist a genre or decade mix, or an artist's mix's other songs, hold at most. */
+/**
+ * Songs of one artist a genre or decade mix, or an artist's mix's other songs, hold at most while
+ * its pool has others. The artist an artist's mix is of holds up to `OWN_SONGS`.
+ */
 const ARTIST_CAP = 6;
 
 /** Artists sharing the mix artist's name across libraries whose songs it reads. */
@@ -622,6 +629,26 @@ const mostCommonAlbum = (tracks: ReadonlyArray<Doc<"tracks">>): Id<"albums"> | n
 };
 
 /**
+ * `tracks` album by album in turn, each album's in their order, the albums in the order of their
+ * first songs: any first songs of it hold as many of each album as one another, give or take one,
+ * while each album has songs left.
+ */
+const albumsInTurn = (tracks: ReadonlyArray<Doc<"tracks">>): ReadonlyArray<Doc<"tracks">> => {
+  const byAlbum = new Map<Id<"albums">, ReadonlyArray<Doc<"tracks">>>();
+
+  for (const track of tracks) {
+    byAlbum.set(track.albumId, [...(byAlbum.get(track.albumId) ?? []), track]);
+  }
+
+  const albums = [...byAlbum.values()];
+  const rounds = Math.max(0, ...albums.map((songs) => songs.length));
+
+  return Array.from({ length: rounds }, (_, round) =>
+    albums.flatMap((songs) => songs.slice(round, round + 1)),
+  ).flat();
+};
+
+/**
  * Up to `MIX_ALBUMS` albums for one fill step, read by `read`: half from `home`, the library of
  * the artist's album the step starts from, the rest shared by the first other libraries `holds`
  * finds any in, as autoplay shares its steps; all from `home` when no other holds any.
@@ -660,7 +687,7 @@ const artistPool = async (
   const entryIds = new Set(entries.map((entry) => entry._id));
   const read = await songsCrediting(rows, entries, ARTIST_SONGS_READ);
   const playable = await keep(reader, read, taken, () => false);
-  const own = shuffled(playable, random);
+  const own = albumsInTurn(shuffled(playable, random));
 
   if (own.length >= want) return { own, others: [] };
 
@@ -780,8 +807,9 @@ const capped = (
 };
 
 /**
- * A mix's songs from its pool: up to `OWN_SONGS` of the artist's own, the others within the caps,
- * more of the artist's own when the others run short, all shuffled by `random`.
+ * A mix's songs from its pool: up to `OWN_SONGS` of the artist's own, in their order, which takes
+ * the artist's albums in turn (`albumsInTurn`), outside the caps; the others within the caps; more
+ * of the artist's own when the others run short; all shuffled by `random`.
  */
 const chosen = (pool: Pool, random: () => number): ReadonlyArray<Id<"tracks">> => {
   const own = pool.own.slice(0, OWN_SONGS);
