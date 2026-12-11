@@ -168,6 +168,8 @@ interface MixReader {
   readonly rows: Rows;
   /** Whether the caller may play a song: on disk, in a library they play, past a kid's filter. */
   readonly playable: (track: Doc<"tracks">) => Promise<boolean>;
+  /** Whether the caller sees a library's artists and albums. */
+  readonly sees: (libraryId: Id<"libraries">) => Promise<boolean>;
   /** The caller's music libraries, which the genre, decade, and fill steps read albums from. */
   readonly libraries: ReadonlyArray<Id<"libraries">>;
 }
@@ -184,13 +186,20 @@ const NO_SONGS: Pool = { own: [], others: [] };
  * A reader for `call`'s caller that reads rows through `rows`, and decides libraries at the levels
  * the call's walk read, a library past a walk that stopped short through `beyond` (null for none).
  */
-const readerOf = (call: MixCall, rows: Rows, beyond: Gates | null): MixReader => {
-  const plays = walkedGates(call.walked, call.reach.principal, "play", beyond);
+const readerOf = (
+  call: MixCall,
+  rows: Rows,
+  beyond: { readonly play: Gates; readonly view: Gates } | null,
+): MixReader => {
+  const { principal } = call.reach;
+  const plays = walkedGates(call.walked, principal, "play", beyond?.play ?? null);
+  const views = walkedGates(call.walked, principal, "view", beyond?.view ?? null);
 
   return {
     rows,
     playable: async (track) =>
       !track.missing && (await plays(track.libraryId))?.admits(trackFacts(track)) === true,
+    sees: async (libraryId) => (await views(libraryId))?.admits(ALBUM_FACTS) === true,
     libraries: call.walked.gates.map((gate) => gate.library._id),
   };
 };
@@ -200,11 +209,10 @@ const readerOf = (call: MixCall, rows: Rows, beyond: Gates | null): MixReader =>
  * stopped short is decided by reading its grants, as the call's budget pays for them.
  */
 const dayReader = (call: MixCall): MixReader =>
-  readerOf(
-    call,
-    budgetedRows(call.db, call.budget),
-    budgetedGates(call.db, call.reach, "play", call.budget),
-  );
+  readerOf(call, budgetedRows(call.db, call.budget), {
+    play: budgetedGates(call.db, call.reach, "play", call.budget),
+    view: budgetedGates(call.db, call.reach, "view", call.budget),
+  });
 
 /** A mix's title: `<Artist> mix`, `<Genre> mix`, or `90s mix`. */
 export const mixTitle = (target: MixTarget): string => {
@@ -834,8 +842,9 @@ interface OwnSongs {
 }
 
 /**
- * Up to `total` songs crediting `artist` or an artist of the same name, `ARTIST_ENTRIES` entries
- * read, shared among them.
+ * Up to `total` songs crediting `artist` or an artist of the same name in a library the caller
+ * sees, `ARTIST_ENTRIES` entries read, shared among those the caller sees, so artists of the same
+ * name in libraries they do not see take none of `total`. The caller sees `artist` itself.
  */
 const ownSongs = async (
   reader: MixReader,
@@ -843,7 +852,13 @@ const ownSongs = async (
   artist: Doc<"artists">,
   total: number,
 ): Promise<OwnSongs> => {
-  const entries = await sameNameArtists(reader.rows, artist, ARTIST_ENTRIES);
+  const named = await sameNameArtists(reader.rows, artist, ARTIST_ENTRIES);
+
+  const seen = await Promise.all(
+    named.map(async (entry) => entry._id === artist._id || reader.sees(entry.libraryId)),
+  );
+
+  const entries = named.filter((_, index) => seen[index] === true);
   const entryIds = new Set(entries.map((entry) => entry._id));
   const taken = new Set<Id<"tracks">>();
   const read = await songsCrediting(reader.rows, entries, total);

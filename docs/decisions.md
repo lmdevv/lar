@@ -800,8 +800,11 @@ Old movies' Convex project, its SDK client, and its command registry were delete
   from a seed of person, mix, and day, so a mix stays the same all day. A `day` that is not a date
   on the calendar is refused as `invalid_args`. A genre no visible library holds, or a decade with
   no albums, gives a mix with no songs.
-  - An artist's mix is up to 25 of the artist's own songs, then songs of the same genre around the
-    same years, then of the same years, picked as autoplay does (`music/picking.ts`).
+  - An artist's mix reads up to 100 songs crediting the artist or an artist of the same name in a
+    library the caller sees, shared among those entries, so artists of the same name in libraries
+    the caller does not see take none of them. It holds up to 25 of the artist's own songs, then
+    songs of the same genre around the same years, then of the same years, picked as autoplay does
+    (`music/picking.ts`).
   - Genre and decade mixes read albums across the caller's libraries from starting points spread
     over the years. They top up from the span's start, so a small genre is read whole. Each
     library keeps its share of 30 albums with a song the caller may play, from twice as many it

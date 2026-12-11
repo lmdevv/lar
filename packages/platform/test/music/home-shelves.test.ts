@@ -1185,4 +1185,54 @@ describe.skipIf(stack === undefined)("music home shelves", { timeout: 300_000 },
       ).toEqual([]);
     },
   );
+
+  it("leaves an artist's mix and its Home offer alone when libraries the caller cannot see hold artists of the same name", async () => {
+    if (stack === undefined) return;
+    const aiko = await member(stack, "aiko");
+    const name = `Namesake ${unique()}`;
+    const day = "2031-03-01";
+
+    const songs: ReadonlyArray<Song> = Array.from({ length: 20 }, (_, n) => ({
+      name: `${name} ${n}`,
+      explicit: false,
+      album: `${name} album`,
+      artist: name,
+    }));
+
+    const shelf = await musicShelf(stack, [aiko], songs);
+
+    await playedAgo(aiko, playsOf(trackAt(shelf, 0), 3));
+
+    const artist = await artistNamed(aiko, name);
+
+    const seen = async () => ({
+      offered: (await shelvesOf(aiko)).mixes.map((mix) => mix.title),
+      mix: await mixOf(aiko, "artist", artist, day),
+    });
+
+    const before = await seen();
+
+    expect(before.offered).toEqual([`${name} mix`]);
+    expect(new Set(before.mix.trackIds)).toEqual(new Set(shelf.library.itemIds));
+
+    // Six libraries aiko does not see, each with one song by an artist of the same name.
+    await inOrder(
+      Array.from({ length: 6 }, (_, n) => n),
+      async (n) =>
+        musicShelf(
+          stack,
+          [],
+          [
+            {
+              name: `${name} hidden ${n}`,
+              explicit: false,
+              album: `${name} hidden ${n}`,
+              artist: name,
+            },
+          ],
+        ),
+    );
+
+    expect(await seen()).toEqual(before);
+  });
 });
