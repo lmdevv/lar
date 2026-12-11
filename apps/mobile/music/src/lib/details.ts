@@ -1,4 +1,5 @@
 import { useAllPages, useFirstRows } from "@lar-media/mobile-core/pages";
+import type { Personal } from "@lar-media/player/home-shelves";
 import type { PlatformSdk } from "@lar-media/sdk/promise";
 import type { PagedQuery, PageOpts, Paged } from "@lar-media/mobile-core/pages";
 import { useMemo } from "react";
@@ -9,7 +10,6 @@ import type {
   ArtistDetail,
   ArtistId,
   HistoryEntry,
-  Personal,
   PlaylistDetail,
   PlaylistId,
 } from "./models";

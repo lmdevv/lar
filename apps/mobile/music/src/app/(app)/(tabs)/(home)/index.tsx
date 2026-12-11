@@ -1,4 +1,6 @@
 import type { OfflineAlbum } from "@/downloads/sync";
+import { homeShelves } from "@lar-media/player/home-shelves";
+import type { HomeShelf, MusicHome } from "@lar-media/player/home-shelves";
 import { router } from "expo-router";
 
 import { AlbumRail } from "@/components/browse/album-rail";
@@ -14,9 +16,6 @@ import { HomeLaunchMarks } from "@/lib/app-events";
 import { LIBRARY_HOME, RECENT_PLAYS, useHistory, usePersonal } from "@/lib/details";
 import { homeStats } from "@/lib/format";
 import { distinctSongs } from "@/lib/history";
-import { homeShelves } from "@/lib/home-shelves";
-import type { HomeShelf } from "@/lib/home-shelves";
-import type { Home as HomeAnswer } from "@/lib/models";
 import { cardOf } from "@/lib/offline-library";
 import { DEVICE_FAMILY } from "@/lib/this-device";
 import { useMusic, useReadAnswer } from "@/lib/platform";
@@ -25,45 +24,51 @@ import { useServerReach } from "@/session/server-reach";
 /** How many songs a song shelf shows; its rows still play the whole list. */
 const SHELF_SONGS = 5;
 
-const ALBUM_ACTIONS: Readonly<
-  Record<"rotation" | "added" | "neverPlayed", SectionAction | undefined>
-> = {
-  rotation: { kind: "chevron", onPress: () => router.push("/albums") },
-  added: { kind: "link", label: "See all", onPress: () => router.push("/albums") },
-  neverPlayed: undefined,
+/** Each shelf's heading; the web Home names them the same. */
+const TITLES: Readonly<Record<HomeShelf["kind"], string>> = {
+  rotation: "Back in rotation",
+  onRepeat: "On repeat",
+  topArtists: "Top artists",
+  mixes: "Made for you",
+  added: "Recently added",
+  forgotten: "Forgotten favorites",
+  neverPlayed: "Never played",
 };
 
+const ALL_ALBUMS: SectionAction = { kind: "chevron", onPress: () => router.push("/albums") };
+
 function Shelf({ shelf, first }: { readonly shelf: HomeShelf; readonly first: boolean }) {
-  if (shelf.kind === "albums") {
-    return (
-      <AlbumRail
-        first={first}
-        title={shelf.title}
-        albums={shelf.albums}
-        action={ALBUM_ACTIONS[shelf.key]}
-      />
-    );
+  const title = TITLES[shelf.kind];
+
+  if (shelf.kind === "rotation" || shelf.kind === "added") {
+    return <AlbumRail first={first} title={title} albums={shelf.albums} action={ALL_ALBUMS} />;
   }
 
-  if (shelf.kind === "songs") {
-    return <SongShelf first={first} title={shelf.title} songs={shelf.songs} rows={SHELF_SONGS} />;
+  if (shelf.kind === "neverPlayed") {
+    return <AlbumRail first={first} title={title} albums={shelf.albums} />;
   }
 
-  if (shelf.kind === "artists") {
-    return <ArtistRail first={first} title={shelf.title} artists={shelf.artists} />;
+  if (shelf.kind === "onRepeat" || shelf.kind === "forgotten") {
+    return <SongShelf first={first} title={title} songs={shelf.songs} rows={SHELF_SONGS} />;
   }
 
-  return <MixRail first={first} title={shelf.title} mixes={shelf.mixes} />;
+  if (shelf.kind === "topArtists") {
+    return <ArtistRail first={first} title={title} artists={shelf.artists} />;
+  }
+
+  return <MixRail first={first} title={title} mixes={shelf.mixes} />;
 }
 
 /**
  * Home's shelves, from Home's own answer and, once they answer, the shelves built from what the
  * person plays, which Home never waits for.
  */
-function Shelves({ home }: { readonly home: HomeAnswer }) {
+function Shelves({ home }: { readonly home: MusicHome }) {
   const shelves = homeShelves(home, usePersonal());
 
-  return shelves.map((shelf, index) => <Shelf key={shelf.key} shelf={shelf} first={index === 0} />);
+  return shelves.map((shelf, index) => (
+    <Shelf key={shelf.kind} shelf={shelf} first={index === 0} />
+  ));
 }
 
 function RecentlyPlayed() {

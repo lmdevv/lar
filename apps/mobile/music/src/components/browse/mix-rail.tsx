@@ -1,18 +1,17 @@
-import { describeFailure } from "@lar-media/mobile-core/failure";
+import { localDay, mixId } from "@lar-media/player/home-shelves";
+import type { Mix } from "@lar-media/player/home-shelves";
 import { useRef, useState } from "react";
 import { ActivityIndicator, Alert, FlatList, Pressable, View } from "react-native";
 
 import { Artwork } from "@/components/ui/artwork";
 import { SectionHeader } from "@/components/ui/section-header";
 import { Text } from "@/components/ui/text";
-import { localDay, mixId } from "@/lib/home-shelves";
-import type { Mix } from "@/lib/models";
+import { tapMix } from "@/lib/mix-play";
 import { useMusic } from "@/lib/platform";
 import { useThemeColor } from "@/lib/theme-color";
+import { useServerReach } from "@/session/server-reach";
 
 import { usePlayList } from "./play";
-
-const EMPTY_MIX = "There are no songs to play in this mix right now.";
 
 /** Which mix is reading its songs, and the tap that plays a mix. */
 interface MixPlayer {
@@ -28,6 +27,7 @@ interface MixPlayer {
  */
 const useMixPlayer = (): MixPlayer => {
   const music = useMusic();
+  const online = useServerReach() === "online";
   const { playAll } = usePlayList();
   const [reading, setReading] = useState<string | null>(null);
   // Two taps can land before the first one's render, so the guard can't wait for `reading`.
@@ -41,25 +41,20 @@ const useMixPlayer = (): MixPlayer => {
       busy.current = true;
       setReading(mixId(mix));
 
-      const read = async (): Promise<void> => {
-        try {
-          const { trackIds } = await music.library.mix({
-            kind: mix.kind,
-            key: mix.key,
-            day: localDay(Date.now()),
-          });
+      const read = () =>
+        music.library.mix({ kind: mix.kind, key: mix.key, day: localDay(Date.now()) });
 
-          if (trackIds.length === 0) Alert.alert(mix.title, EMPTY_MIX);
-          else playAll(trackIds, false);
-        } catch (cause) {
-          Alert.alert(mix.title, describeFailure(cause));
-        } finally {
-          busy.current = false;
-          setReading(null);
-        }
+      const run = async (): Promise<void> => {
+        const tap = await tapMix(read, online);
+
+        busy.current = false;
+        setReading(null);
+
+        if (tap.kind === "play") playAll(tap.trackIds, false);
+        else Alert.alert(mix.title, tap.message);
       };
 
-      void read();
+      void run();
     },
   };
 };
@@ -88,7 +83,7 @@ function MixTile({
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={mix.title}
-      accessibilityHint="Plays the mix"
+      accessibilityHint="Plays the mix."
       accessibilityState={{ busy: reading }}
       onPress={onPress}
       className="w-ios-168 gap-2 active:opacity-70"

@@ -11,7 +11,7 @@ import { useArtistVoiceOver, usePageRow } from "./rows";
  * One artist as a round tile: their art in a circle, their name under it. A tap opens the artist;
  * touching and holding shows the artist's menu over a preview of their page.
  */
-export function ArtistTile({ artist }: { readonly artist: ArtistCard }) {
+function ArtistTile({ artist }: { readonly artist: ArtistCard }) {
   const row = usePageRow("artist", artist, { kind: "artist", artist });
   const voiceOver = useArtistVoiceOver(artist);
 

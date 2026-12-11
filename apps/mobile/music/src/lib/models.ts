@@ -34,12 +34,6 @@ type AlbumFacts = Answer<Music["albums"]["get"]>;
 
 export type Home = Answer<Music["library"]["home"]>;
 
-/** The shelves built from what you play (`music.library.personal`). */
-export type Personal = Answer<Music["library"]["personal"]>;
-
-/** A mix Home offers, which `music.library.mix` fills with songs for the day. */
-export type Mix = Personal["mixes"][number];
-
 export type SearchResults = Answer<Music["library"]["search"]>;
 
 export type Playlist = Answer<Music["playlists"]["get"]>;
