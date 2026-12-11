@@ -187,6 +187,27 @@ describe.skipIf(stack === undefined)("music home shelves", { timeout: 300_000 },
     expect(idsOf((await shelvesOf(aiko)).onRepeat)).toEqual([song("Steady"), song("Just warm")]);
   });
 
+  it("finds On repeat's songs behind any number of hotter songs played twice", async () => {
+    if (stack === undefined) return;
+    const aiko = await member(stack, "aiko");
+
+    const songs = [
+      onAlbum("Repeat", "Three times"),
+      ...Array.from({ length: 100 }, (_, n) => onAlbum(`Twice ${n % 10}`, `Twice ${n}`)),
+    ];
+
+    const shelf = await musicShelf(stack, [aiko], songs);
+    const song = (name: string) => named(shelf, songs, name);
+
+    await playedAgo(aiko, [
+      // Heat 3 · 2^(−20/30) ≈ 1.9, below each song played twice today, about 2.
+      ...playsOf(song("Three times"), 3, days(20)),
+      ...songs.slice(1).flatMap((twice) => playsOf(song(twice.name), 2)),
+    ]);
+
+    expect(idsOf((await shelvesOf(aiko)).onRepeat)).toEqual([song("Three times")]);
+  });
+
   it("brings back songs played 5 times and not in 60 days as Forgotten favorites, most played first, at most 20", async () => {
     if (stack === undefined) return;
     const [aiko, ben] = await Promise.all([member(stack, "aiko"), member(stack, "ben")]);

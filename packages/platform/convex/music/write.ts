@@ -103,6 +103,12 @@ export type ListeningTable = "trackPlays" | "albumPlays" | "artistPlays";
 /** What a listening stats row keeps of its person's plays: how many, the latest, and their rank. */
 export type ListeningTally = Pick<Doc<ListeningTable>, "count" | "lastPlayedAt" | "rank">;
 
+/** What a play moves on a listening stats row of `T`: its tally, and a song's `often`. */
+export type ListeningFields<T extends ListeningTable> = Omit<
+  WithoutSystemFields<Doc<T>>,
+  "userId" | "trackId" | "albumId" | "artistId"
+>;
+
 /** Reading `bytes` of documents through one index range. */
 const readCost = (bytes: number): Cost => cost(1, 0, bytes);
 
@@ -302,7 +308,7 @@ export interface MusicStore {
   readonly setListening: <T extends ListeningTable>(
     table: T,
     id: Id<T>,
-    tally: ListeningTally,
+    fields: ListeningFields<T>,
   ) => Promise<void>;
   readonly deleteListening: <T extends ListeningTable>(table: T, id: Id<T>) => Promise<void>;
   /** Writes how a start ended in a person's listening log; nothing changes or deletes it after. */
@@ -654,12 +660,7 @@ export const musicStore = (db: Db, meter: Meter): MusicStore => {
     insertListening: async (table, fields) => {
       await insert(table, fields);
     },
-    setListening: (table, id, tally) =>
-      patch<ListeningTable>(table, id, {
-        count: tally.count,
-        lastPlayedAt: tally.lastPlayedAt,
-        rank: tally.rank,
-      }),
+    setListening: (table, id, fields) => patch<ListeningTable>(table, id, fields),
     deleteListening: (table, id) => remove(table, id),
     insertListen: (fields) => insert("listens", fitListen(fields)),
 

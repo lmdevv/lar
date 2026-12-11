@@ -363,9 +363,11 @@ export const musicTables = {
     count: v.number(),
     lastPlayedAt: v.number(),
     rank: v.number(),
+    /** Whether it has the plays On repeat needs (`OFTEN_PLAYS`), which On repeat reads by rank. */
+    often: v.boolean(),
   })
     .index("by_user_track", ["userId", "trackId"])
-    .index("by_user_rank", ["userId", "rank"])
+    .index("by_user_often_rank", ["userId", "often", "rank"])
     .index("by_user_count", ["userId", "count"])
     .index("by_track", ["trackId"]),
 

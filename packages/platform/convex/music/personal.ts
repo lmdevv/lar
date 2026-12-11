@@ -36,9 +36,10 @@ const ON_REPEAT = 20;
 
 const ON_REPEAT_READ = 60;
 
-/** The plays a song needs for On repeat, and how hot it must be now: about one play this month. */
-const ON_REPEAT_PLAYS = 3;
-
+/**
+ * How hot a song played often (`OFTEN_PLAYS` in `listening.ts`) must be now for On repeat: about
+ * one play this month.
+ */
 const ON_REPEAT_HEAT = 1;
 
 /** Artists Top artists shows, and the artist rows it reads for them. */
@@ -183,7 +184,10 @@ const hottestAlbums = async (
   return visible(rows, albums, async (album) => seesAlbum(sees, album));
 };
 
-/** Songs played `ON_REPEAT_PLAYS` times or more and at least `ON_REPEAT_HEAT` hot now. */
+/**
+ * Songs played `OFTEN_PLAYS` times or more and at least `ON_REPEAT_HEAT` hot now, hottest
+ * first.
+ */
 const onRepeat = async (
   db: DatabaseReader,
   budget: ReadBudget,
@@ -191,18 +195,16 @@ const onRepeat = async (
   sees: Gates,
   now: number,
 ): Promise<ReadonlyArray<Doc<"tracks">>> => {
-  const hot: ReadonlyArray<TrackRow> =
+  const rows: ReadonlyArray<TrackRow> =
     (await paid(budget, rowsOf("trackPlays", ON_REPEAT_READ), async () =>
       db
         .query("trackPlays")
-        .withIndex("by_user_rank", (q) =>
-          q.eq("userId", userId).gte("rank", rankAtHeat(ON_REPEAT_HEAT, now)),
+        .withIndex("by_user_often_rank", (q) =>
+          q.eq("userId", userId).eq("often", true).gte("rank", rankAtHeat(ON_REPEAT_HEAT, now)),
         )
         .order("desc")
         .take(ON_REPEAT_READ),
     )) ?? [];
-
-  const rows = hot.filter((row) => row.count >= ON_REPEAT_PLAYS);
 
   const tracks = await getAll(
     db,

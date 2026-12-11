@@ -11,7 +11,7 @@ import { TABLE_BYTES } from "./fit";
 import { addRanks, playRank } from "./heat";
 import { creditsOf } from "./present";
 import { atBound, musicStore } from "./write";
-import type { ListeningTally, MusicStore } from "./write";
+import type { ListeningFields, ListeningTally, MusicStore } from "./write";
 
 /**
  * Each person's listening stats: one row per person and song, album, and artist they played
@@ -64,6 +64,9 @@ const SCHEDULING = cost(0, 1, 0, 1024);
 
 /** Plays one catch-up page reads. */
 const CATCH_UP_PLAYS = 200;
+
+/** The plays that make a song one its person plays often, as On repeat needs (`often`). */
+const OFTEN_PLAYS = 3;
 
 /** Songs, albums, and artists one forget page goes through. */
 const FORGET_SUBJECTS = 100;
@@ -128,6 +131,12 @@ const merged = (left: ListeningTally, right: ListeningTally): ListeningTally => 
   rank: addRanks(left.rank, right.rank),
 });
 
+/** What a song's row keeps of `tally`: the tally, and whether its plays make it played often. */
+const songFields = (tally: ListeningTally): ListeningFields<"trackPlays"> => ({
+  ...tally,
+  often: tally.count >= OFTEN_PLAYS,
+});
+
 /** Adds `tally` to `userId`'s row for `subject`, inserting the row when there is none. */
 const addTo = async (
   store: MusicStore,
@@ -144,8 +153,8 @@ const addTo = async (
       );
 
       return row === null
-        ? store.insertListening("trackPlays", { userId, trackId: subject.id, ...tally })
-        : store.setListening("trackPlays", row._id, merged(row, tally));
+        ? store.insertListening("trackPlays", { userId, trackId: subject.id, ...songFields(tally) })
+        : store.setListening("trackPlays", row._id, songFields(merged(row, tally)));
     }
 
     case "albumPlays": {
