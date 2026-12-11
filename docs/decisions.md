@@ -795,7 +795,9 @@ Old movies' Convex project, its SDK client, and its command registry were delete
   - Mixes: up to 6, at most 2 of each kind. Artist mixes come from top artists, genre and decade
     mixes from the genres and decades of the hottest albums, weighted by heat, and kinds
     alternate. Home offers a mix only when its day-free read finds 15 songs the caller may play,
-    read under that read's fixed allowance and never more.
+    read under that read's fixed allowance and never more. A candidate the call's budget can no
+    longer set the allowance aside for is skipped, so a Home crowded with libraries, or with
+    candidates nothing is playable in, offers fewer mixes, never one that opens short.
 - `music.library.mix` (`kind`, `key`, `day`) answers up to 50 songs the caller may play, shuffled
   from a seed of person, mix, and day, so a mix stays the same all day. A `day` that is not a date
   on the calendar is refused as `invalid_args`. A genre no visible library holds, or a decade with
