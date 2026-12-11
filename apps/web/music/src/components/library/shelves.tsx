@@ -79,6 +79,7 @@ export function SongShelf({
           tracks={songs}
           rows={SHELF_SONGS}
           variant="list"
+          format={false}
           header={false}
           label={title}
           rowActions={householdRows}

@@ -576,3 +576,42 @@ test("Home opens with the shelves its own answer gives when the personal shelves
     page.getByRole("main").getByRole("link", { name: ROTATION.album }).first(),
   ).toBeVisible();
 });
+
+test("a song shelf leaves out the file format that a playlist's rows show", async ({ page }) => {
+  if (stack === null || ana === undefined) return;
+
+  const platform = await signInClient(stack, ana);
+  const trackId = songId("Spin 1");
+
+  try {
+    // The format cell reads "FLAC 16/48": the codec, then its depth and rate or its bitrate.
+    const codec = (await platform.music.tracks.get({ trackId })).codec.toUpperCase();
+    const format = new RegExp(`^${codec}( |$)`, "u");
+
+    const { playlistId } = await platform.music.playlists.create({
+      name: `Formats ${run}`,
+      trackIds: [trackId],
+    });
+
+    try {
+      await signIn(page, ana);
+      await page.goto("/music/");
+
+      const shelf = page.getByRole("table", { name: "On repeat" });
+
+      await expect(shelf.getByRole("row", { name: /Spin 1/u })).toBeVisible();
+      await expect(shelf.getByText(format)).toHaveCount(0);
+      await expect(
+        page.getByRole("table", { name: "Forgotten favorites" }).getByText(format),
+      ).toHaveCount(0);
+
+      await page.goto(`/music/playlists/${playlistId}`);
+      await expect(page.getByRole("columnheader", { name: "FORMAT" })).toBeVisible();
+      await expect(page.getByRole("row", { name: /Spin 1/u }).getByText(format)).toBeVisible();
+    } finally {
+      await platform.music.playlists.remove({ playlistId });
+    }
+  } finally {
+    await platform.dispose();
+  }
+});
