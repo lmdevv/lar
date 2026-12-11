@@ -1057,6 +1057,88 @@ describe.skipIf(stack === undefined)("music home shelves", { timeout: 300_000 },
     expect(short).toEqual([]);
   });
 
+  it("offers no decade mix of albums a scan dated negative zero, and opens every mix it offers", async () => {
+    if (stack === undefined) return;
+    const admin = await member(stack, "zero-admin", "admin");
+    const aiko = await member(stack, "aiko");
+    const library = await musicLibrary(admin, `Zero ${unique()}`);
+    const lease = await claimScan(stack, library.scanJobId);
+    const root = must(library.roots[0], "library folder");
+
+    // Two albums of 10 and 5 songs dated -0, which the index sorts before the decade from 0.
+    const tracks = Array.from({ length: 15 }, (_, n) =>
+      musicTrack(`${root}/Zero ${n < 10 ? 0 : 1}/Zero ${n}.flac`, 1000, 0, {
+        artist: "Zero",
+        genre: "Zero",
+        year: -0,
+      }),
+    );
+
+    await upsertAll(stack, lease, tracks);
+    await finishScan(stack, lease);
+    await share(admin, library.libraryId, { kind: "user", userId: aiko.userId }, "view");
+
+    const played = await trackIdsAt(stack, library.libraryId, [
+      at(tracks, 0).path,
+      at(tracks, 10).path,
+    ]);
+
+    const years = await Promise.all(
+      played.map(async (id) => {
+        const track = await aiko.signedIn.client.query(api.music.tracks.get, {
+          trackId: must(id ?? undefined, "scanned song"),
+        });
+
+        const { album } = await aiko.signedIn.client.query(api.music.albums.get, {
+          albumId: track.albumId,
+        });
+
+        return album.year;
+      }),
+    );
+
+    expect(years.map((year) => Object.is(year, -0))).toEqual([true, true]);
+
+    await playedAgo(aiko, playsOf(must(played[0] ?? undefined, "scanned song"), 3));
+
+    const { mixes } = await shelvesOf(aiko);
+
+    expect(mixes.filter((mix) => mix.kind === "decade")).toEqual([]);
+    expect(await openedOffers(aiko, daysFrom2027(7))).toEqual({
+      offered: mixes.map((mix) => mix.title),
+      short: [],
+    });
+  });
+
+  it("offers a mix of 15 songs from the years 0 to 9 as 0000, and opens it full", async () => {
+    if (stack === undefined) return;
+    const aiko = await member(stack, "aiko");
+    const genre = `First ${unique()}`;
+
+    const songs: ReadonlyArray<Song> = [
+      ...cleanAlbum("Naught", "Naught zero", genre, 0, 5),
+      ...cleanAlbum("Naught", "Naught five", genre, 5, 5),
+      ...cleanAlbum("Naught", "Naught nine", genre, 9, 5),
+    ];
+
+    const shelf = await musicShelf(stack, [aiko], songs);
+
+    await playedAgo(aiko, playsOf(trackAt(shelf, 0), 3));
+
+    const { mixes } = await shelvesOf(aiko);
+
+    const decade = must(
+      mixes.find((mix) => mix.kind === "decade"),
+      "decade mix",
+    );
+
+    expect({ key: decade.key, title: decade.title }).toEqual({ key: "0000", title: "0s mix" });
+    expect(await openedOffers(aiko, daysFrom2027(7))).toEqual({
+      offered: mixes.map((mix) => mix.title),
+      short: [],
+    });
+  });
+
   it("opens an artist's mix with one of the artist's own songs on every day", async () => {
     if (stack === undefined) return;
     const aiko = await member(stack, "aiko");
