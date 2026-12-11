@@ -15,8 +15,8 @@ import { trackFacts } from "./items";
 import {
   albumSongs,
   budgetedRows,
-  genreAlbums,
   genreAnyYear,
+  genreNear,
   sameNameArtists,
   seededRandom,
   share,
@@ -541,14 +541,22 @@ const mostCommonAlbum = (tracks: ReadonlyArray<Doc<"tracks">>): Id<"albums"> | n
 };
 
 /**
- * Up to `MIX_ALBUMS` albums for one fill step, read by `read`: half from the artist's own
- * library, the rest shared by the others, as autoplay shares its steps.
+ * Up to `MIX_ALBUMS` albums for one fill step, read by `read`: half from `home`, the library of
+ * the artist's album the step starts from, the rest shared by the first other libraries `holds`
+ * finds any in, as autoplay shares its steps; all from `home` when no other holds any.
  */
 const fillAlbums = async (
-  libraries: readonly [Id<"libraries">, ...ReadonlyArray<Id<"libraries">>],
+  reader: MixReader,
+  home: Id<"libraries">,
+  holds: Holds,
   read: (libraryId: Id<"libraries">, count: number) => Promise<ReadonlyArray<Doc<"albums">>>,
 ): Promise<ReadonlyArray<Doc<"albums">>> => {
-  const [home, ...others] = libraries;
+  const others = await holdingLibraries(
+    reader.libraries.filter((libraryId) => libraryId !== home),
+    holds,
+    MIX_LIBRARIES - 1,
+  );
+
   const half = MIX_ALBUMS / 2;
 
   const found = await Promise.all([
@@ -579,22 +587,17 @@ const artistPool = async (
 
   if (seed === null) return { own, others: [] };
 
-  const libraries = [
-    seed.libraryId,
-    ...shuffled(
-      reader.libraries.filter((libraryId) => libraryId !== seed.libraryId),
-      random,
-    ).slice(0, MIX_LIBRARIES - 1),
-  ] as const;
-
   const byArtist = (track: Doc<"tracks">): boolean => entryIds.has(track.artistId);
   const { genre, year } = seed;
 
   const fromGenre =
     genre === null
       ? []
-      : await fillAlbums(libraries, async (libraryId, count) =>
-          genreAlbums(rows, libraryId, genre, year, count),
+      : await fillAlbums(
+          reader,
+          seed.libraryId,
+          holdsGenre(rows, genre),
+          async (libraryId, count) => genreNear(rows, libraryId, genre, year, count),
         );
 
   const genreSongs = await songsOf(
@@ -609,8 +612,13 @@ const artistPool = async (
     return { own, others: shuffled(genreSongs, random) };
   }
 
-  const fromEra = await fillAlbums(libraries, async (libraryId, count) =>
-    yearAlbums(rows, libraryId, year - YEAR_RANGE, year + YEAR_RANGE, count),
+  const [eraFrom, eraTo] = [year - YEAR_RANGE, year + YEAR_RANGE];
+
+  const fromEra = await fillAlbums(
+    reader,
+    seed.libraryId,
+    holdsYears(rows, eraFrom, eraTo),
+    async (libraryId, count) => yearAlbums(rows, libraryId, eraFrom, eraTo, count),
   );
 
   const eraSongs = await songsOf(
