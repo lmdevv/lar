@@ -69,7 +69,10 @@ function Reading() {
   );
 }
 
-/** One mix as a tile: its art and title. A tap plays it and opens nothing. */
+/**
+ * One mix as a tile: its art and title, which may take the two lines an album tile's title and
+ * artist take, so a long name keeps its "mix". A tap plays it and opens nothing.
+ */
 function MixTile({
   mix,
   reading,
@@ -92,7 +95,7 @@ function MixTile({
         <Artwork url={mix.artUrl} recyclingKey={mixId(mix)} className="size-full" />
         {reading ? <Reading /> : null}
       </View>
-      <Text variant="bodyStrong" numberOfLines={1}>
+      <Text variant="bodyStrong" numberOfLines={2}>
         {mix.title}
       </Text>
     </Pressable>
