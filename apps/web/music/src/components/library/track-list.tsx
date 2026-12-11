@@ -41,8 +41,8 @@ export interface ListReorder {
 }
 
 /**
- * `album` is the numbered Apple-style list (album detail); `list` is the songs table with covers,
- * album, and format columns (Songs, playlists, Liked songs).
+ * `album` is the numbered Apple-style list (album detail); `list` is the songs table with covers
+ * and album and format columns (Songs, playlists, Liked songs, and Home's shelves without format).
  */
 export type TrackListVariant = "album" | "list";
 
@@ -179,7 +179,9 @@ const useRowPlay = (
  */
 export function TrackList<T extends TrackFacts>({
   tracks,
+  rows,
   variant,
+  format = true,
   rowActions,
   artistLinks = true,
   menuExtra,
@@ -195,7 +197,17 @@ export function TrackList<T extends TrackFacts>({
   rowKey,
 }: {
   readonly tracks: ReadonlyArray<T>;
+  /**
+   * Shows only the first `rows` songs, as a shelf of a longer list does; a row still plays all of
+   * `tracks` from its song. Without it every song has a row.
+   */
+  readonly rows?: number | undefined;
   readonly variant: TrackListVariant;
+  /**
+   * Whether a `list` row shows the song's file format in a column after its album. Home's shelves
+   * leave it out.
+   */
+  readonly format?: boolean;
   /** Each row's like button and menu: `householdRows`, or none for a guest. */
   readonly rowActions?: RowActions<T> | undefined;
   /**
@@ -312,6 +324,7 @@ export function TrackList<T extends TrackFacts>({
       track={track}
       index={index}
       variant={variant}
+      format={format}
       current={track.id === now.trackId}
       playing={track.id === now.trackId && now.playing}
       unavailable={unavailable?.(index) ?? null}
@@ -363,9 +376,11 @@ export function TrackList<T extends TrackFacts>({
                 <th scope="col" className={cn(headerCell, "grow-[1.4] basis-0")}>
                   ALBUM
                 </th>
-                <th scope="col" className={cn(headerCell, "w-27.5 shrink-0")}>
-                  FORMAT
-                </th>
+                {format ? (
+                  <th scope="col" className={cn(headerCell, "w-27.5 shrink-0")}>
+                    FORMAT
+                  </th>
+                ) : null}
               </>
             )}
             <td aria-hidden className="w-9 shrink-0" />
@@ -377,7 +392,7 @@ export function TrackList<T extends TrackFacts>({
         </thead>
         <ListLengthContext value={tracks.length}>
           <WindowedRows
-            tracks={tracks}
+            tracks={rows === undefined ? tracks : tracks.slice(0, rows)}
             renderRow={renderRow}
             pinned={[highlightIndex, dragging ?? -1]}
             pinOneBlock={windowing === "long"}
@@ -552,6 +567,7 @@ const TrackRow = memo(function TrackRow({
   track,
   index,
   variant,
+  format,
   current,
   playing,
   unavailable,
@@ -568,6 +584,8 @@ const TrackRow = memo(function TrackRow({
   readonly track: TrackFacts;
   readonly index: number;
   readonly variant: TrackListVariant;
+  /** Whether a `list` row shows the song's file format. */
+  readonly format: boolean;
   readonly current: boolean;
   readonly playing: boolean;
   readonly unavailable: string | null;
@@ -596,6 +614,7 @@ const TrackRow = memo(function TrackRow({
         track={track}
         number={number}
         variant={variant}
+        format={format}
         reason={unavailable}
         byline={byline}
         menu={actions?.menu(index, { playable: false, withheld })}
@@ -701,7 +720,7 @@ const TrackRow = memo(function TrackRow({
               {track.album}
             </Link>
           </td>
-          <td className={formatCell}>{formatQuality(track)}</td>
+          {format ? <td className={formatCell}>{formatQuality(track)}</td> : null}
         </>
       ) : null}
 
@@ -723,6 +742,7 @@ function UnavailableRow({
   track,
   number,
   variant,
+  format,
   reason,
   byline,
   menu,
@@ -731,6 +751,7 @@ function UnavailableRow({
   readonly track: TrackFacts;
   readonly number: number;
   readonly variant: TrackListVariant;
+  readonly format: boolean;
   readonly reason: string;
   readonly byline: string | null;
   /** The row's menu for a song that can't play. */
@@ -777,7 +798,7 @@ function UnavailableRow({
             <span className="hidden min-w-0 grow-[1.4] basis-0 truncate font-sans text-sm/xs text-text-muted lg:block">
               {track.album}
             </span>
-            <span className={formatCell}>{formatQuality(track)}</span>
+            {format ? <span className={formatCell}>{formatQuality(track)}</span> : null}
           </>
         ) : null}
         <span aria-hidden className="hidden w-9 shrink-0 lg:block" />
