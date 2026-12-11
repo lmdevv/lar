@@ -754,6 +754,10 @@ drive it, and add to the map when a change adds a feature.
   typing drops characters in the app's fields. It sends US keyboard characters only.
 - `ios record` captures the whole screen at device resolution. `evidence publish` shrinks a clip
   over 10 MB to 720 pixels wide; keep iOS clips under a minute.
+- agent-device's `record stop` through T3's device tools can fail on a recording over about 40 MB
+  (`Remote artifact download timed out`, or `aborted`) after the recording itself finished. The
+  clip is at `/private/tmp/agent-device-recording-*.mp4` on the Mac: copy it with `scp`, then
+  delete it there.
 - The Mac's disk is nearly full. A dev client build takes about 7 GB there (3 for the synced
   checkout, 4 for the build, deleted once the app is copied out). `down --purge` frees the
   checkout and this checkout's dev client, which other runs with the same native inputs share.

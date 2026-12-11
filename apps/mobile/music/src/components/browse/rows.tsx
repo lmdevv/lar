@@ -211,11 +211,11 @@ export const openPlaylistActions = (playlist: Pick<Playlist, "id">): void => {
 };
 
 /**
- * VoiceOver's actions on an artist row: the artist page's More menu, the same entries its menu
- * offers. The row holds none of the artist's songs, so an action reads their top songs as it runs,
- * from the query the artist page reads, and does nothing for an artist without any.
+ * VoiceOver's actions on an artist row or tile: the artist page's More menu, the same entries its
+ * menu offers. The row holds none of the artist's songs, so an action reads their top songs as it
+ * runs, from the query the artist page reads, and does nothing for an artist without any.
  */
-const useArtistVoiceOver = (artist: ArtistLine): ReadonlyArray<AccessibilityAction> => {
+export const useArtistVoiceOver = (artist: ArtistLine): ReadonlyArray<AccessibilityAction> => {
   const music = useMusic();
   const { playNext } = usePlayerActions();
   const { playAll } = usePlayList();
