@@ -511,6 +511,11 @@ export const personalShelves: Handlers["personal"] = async (ctx, _args, caller) 
   const favorites = await forgotten(ctx.db, budget, userId, sees, now);
   const unheard = await neverPlayed(ctx.db, budget, userId, walked, now);
 
+  // The shelves' songs take their likes before the mixes are looked for, so a search for mixes
+  // that uses up the read budget never shows a liked song as not liked.
+  const onRepeatSongs = await presentTracks(ctx.db, budget, userId, present, repeat);
+  const forgottenSongs = await presentTracks(ctx.db, budget, userId, present, favorites);
+
   const reader = mixReader(
     ctx.db,
     reach,
@@ -525,9 +530,9 @@ export const personalShelves: Handlers["personal"] = async (ctx, _args, caller) 
       present,
       hottest.slice(0, QUICK_PICKS).map(({ doc }) => doc),
     ),
-    onRepeat: [...(await presentTracks(ctx.db, budget, userId, present, repeat))],
+    onRepeat: [...onRepeatSongs],
     topArtists: artists.map(({ card }) => card),
-    forgotten: [...(await presentTracks(ctx.db, budget, userId, present, favorites))],
+    forgotten: [...forgottenSongs],
     neverPlayed: await presentAlbums(present, unheard),
     mixes: [...mixes],
   };
