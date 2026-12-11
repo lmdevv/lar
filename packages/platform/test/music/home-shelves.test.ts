@@ -1235,4 +1235,52 @@ describe.skipIf(stack === undefined)("music home shelves", { timeout: 300_000 },
 
     expect(await seen()).toEqual(before);
   });
+
+  it("completes an artist's mix with more of the artist's own songs, album by album in turn, when other songs run short", async () => {
+    if (stack === undefined) return;
+    const aiko = await member(stack, "aiko");
+    const [quad, solo] = [`Quartet ${unique()}`, `Single ${unique()}`];
+
+    // Four albums of 20 songs by one artist and one of 40 by another, with no genre or year to
+    // fill a mix from.
+    const songs: ReadonlyArray<Song> = [
+      ...Array.from({ length: 80 }, (_, n) => ({
+        name: `${quad} ${n}`,
+        explicit: false,
+        album: `${quad} album ${Math.floor(n / 20)}`,
+        artist: quad,
+      })),
+      ...Array.from({ length: 40 }, (_, n) => ({
+        name: `${solo} ${n}`,
+        explicit: false,
+        album: `${solo} album`,
+        artist: solo,
+      })),
+    ];
+
+    const shelf = await musicShelf(stack, [aiko], songs);
+
+    const albumOf = new Map<string, string>(
+      shelf.library.itemIds.map((id, n) => [id, at(songs, n).album ?? ""]),
+    );
+
+    const [quadId, soloId] = await Promise.all([artistNamed(aiko, quad), artistNamed(aiko, solo)]);
+    const week = daysFrom2027(7);
+
+    const quadMixes = await Promise.all(
+      week.map(async (day) => mixOf(aiko, "artist", quadId, day)),
+    );
+
+    for (const mix of quadMixes) {
+      const perAlbum = [...countsBy(mix.trackIds, (id) => albumOf.get(id) ?? "").values()];
+
+      expect(mix.trackIds).toHaveLength(50);
+      expect(new Set(mix.trackIds).size).toBe(50);
+      expect(perAlbum.toSorted((left, right) => left - right)).toEqual([12, 12, 13, 13]);
+    }
+
+    const soloMix = await mixOf(aiko, "artist", soloId, at(week, 0));
+
+    expect(new Set(soloMix.trackIds)).toEqual(new Set(shelf.library.itemIds.slice(80)));
+  });
 });

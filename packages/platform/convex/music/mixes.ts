@@ -59,7 +59,10 @@ export const MIX_MIN_SONGS = 15;
 /** Songs a mix chooses its 50 from at most: three times as many, so the caps can hold. */
 const MIX_POOL = 3 * MIX_SONGS;
 
-/** The artist's own songs an artist's mix holds at most: about half of it. */
+/**
+ * The artist's own songs an artist's mix holds while other songs fill the rest: about half of it.
+ * When the others run short, more of the artist's own complete the mix up to `MIX_SONGS`.
+ */
 const OWN_SONGS = MIX_SONGS / 2;
 
 /**
@@ -71,7 +74,8 @@ const ALBUM_CAP = 3;
 
 /**
  * Songs of one artist a genre or decade mix, or an artist's mix's other songs, hold at most while
- * its pool has others. The artist an artist's mix is of holds up to `OWN_SONGS`.
+ * its pool has others. The artist an artist's mix is of holds `OWN_SONGS`, and more when the
+ * others run short.
  */
 const ARTIST_CAP = 6;
 
@@ -1090,8 +1094,9 @@ const capped = (
 
 /**
  * A mix's songs from its pool: up to `OWN_SONGS` of the artist's own, in their order, which takes
- * the artist's albums in turn (`albumsInTurn`), outside the caps; the others within the caps; more
- * of the artist's own when the others run short; all shuffled by `random`.
+ * the artist's albums in turn (`albumsInTurn`), outside the caps; the others within the caps; and
+ * when the others run short, more of the artist's own, in the same order, so still album by album
+ * in turn, up to `MIX_SONGS` in all; all shuffled by `random`.
  */
 const chosen = (pool: Pool, random: () => number): ReadonlyArray<Id<"tracks">> => {
   const own = pool.own.slice(0, OWN_SONGS);
@@ -1103,9 +1108,9 @@ const chosen = (pool: Pool, random: () => number): ReadonlyArray<Id<"tracks">> =
 
 const sizeOf = (pool: Pool): number => pool.own.length + pool.others.length;
 
-/** `pool`'s songs, then those of `more` it does not hold. */
+/** `pool`'s songs, then those of `more` it does not hold; the artist's own album by album in turn. */
 const joined = (pool: Pool, more: Pool): Pool => {
-  const own = unique([...pool.own, ...more.own]);
+  const own = albumsInTurn(unique([...pool.own, ...more.own]));
   const owned = new Set(own.map((track) => track._id));
 
   return {

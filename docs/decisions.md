@@ -802,9 +802,10 @@ Old movies' Convex project, its SDK client, and its command registry were delete
   no albums, gives a mix with no songs.
   - An artist's mix reads up to 100 songs crediting the artist or an artist of the same name in a
     library the caller sees, shared among those entries, so artists of the same name in libraries
-    the caller does not see take none of them. It holds up to 25 of the artist's own songs, then
-    songs of the same genre around the same years, then of the same years, picked as autoplay does
-    (`music/picking.ts`).
+    the caller does not see take none of them. It holds 25 of the artist's own songs and fills the
+    rest with songs of the same genre around the same years, then of the same years, picked as
+    autoplay does (`music/picking.ts`). When those run short, more of the artist's own songs
+    complete it, up to 50.
   - Genre and decade mixes read albums across the caller's libraries from starting points spread
     over the years. They top up from the span's start, so a small genre is read whole. Each
     library keeps its share of 30 albums with a song the caller may play, from twice as many it
@@ -820,8 +821,9 @@ Old movies' Convex project, its SDK client, and its command registry were delete
     fewer than 15. A mix Home offers opens with at least 15 songs on every day while the data and
     permissions stay as they were.
   - Each album gives at most 3 songs and each artist at most 6 while the pool has others. An
-    artist's own songs in their mix are outside both caps: up to 25, taken from the artist's albums
-    in turn in the day's order, so one album gives most of them only when the artist has no other.
+    artist's own songs in their mix are outside both caps, taken from the artist's albums in turn
+    in the day's order, the first 25 and any more after them, so one album gives most of them only
+    when the artist has no other.
 
 ## Web UI kit
 
