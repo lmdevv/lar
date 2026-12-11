@@ -1,6 +1,6 @@
 {
   "name": "@lar-media/commands",
-  "version": "0.13.0",
+  "version": "0.14.0",
   "private": true,
   "description": "The command list and the generator that writes each command's Convex function and skill reference, with the media service's commands beside them.",
   "type": "module",
