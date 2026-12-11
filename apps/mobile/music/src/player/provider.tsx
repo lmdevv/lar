@@ -4,6 +4,12 @@ import { lastPerson } from "@lar-media/mobile-core/sign-in";
 import { moveHere, moveTo, playOn, remoteActions } from "@lar-media/player/connect-actions";
 import type { TransportActions } from "@lar-media/player/connect-actions";
 import type { Device } from "@lar-media/player/connect-devices";
+import { DeviceObservation } from "@lar-media/contracts/diagnostics";
+import { makeDeviceReporter, tellDevice } from "@lar-media/player/device-reports";
+import type { DeviceReporter, DeviceReports } from "@lar-media/player/device-reports";
+import { JamTrail } from "@lar-media/player/jam-trail";
+import { useMoveWait } from "@lar-media/player/move-wait";
+import { slotListens } from "@lar-media/player/listen-store";
 import { PlaybackController } from "@lar-media/player/playback-controller";
 import type {
   ControllerSnapshot,
@@ -21,6 +27,7 @@ import {
   SessionPresence,
   playingKey,
   startSession,
+  systemTimers,
 } from "@lar-media/player/session-playback";
 import {
   MUSIC,
@@ -34,11 +41,14 @@ import {
   useSessionData,
 } from "@lar-media/player/session-react";
 import type { JoinedSession, MusicSession, SessionData } from "@lar-media/player/session-react";
+import { makePlaybackReporter } from "@lar-media/player/playback-reports";
+import type { PlaybackReporter } from "@lar-media/player/playback-reports";
 import { ticketSources } from "@lar-media/player/source-resolver";
 import { settingOfQuality } from "@lar-media/player/stream-quality";
 import type { StreamQuality, StreamQualitySetting } from "@lar-media/player/stream-quality";
 import { useConnect } from "@lar-media/player/use-connect";
 import type { ConnectView, MusicItem } from "@lar-media/player/use-connect";
+import { createMediaServer, measureClockOffset } from "@lar-media/sdk/promise";
 import type { PlatformSdk } from "@lar-media/sdk/promise";
 import { usePlatform } from "@lar-media/sdk/react";
 import { Option, Schema, Struct } from "effect";
@@ -104,7 +114,7 @@ import {
 import { withDeadline } from "./deadline";
 import { handOver } from "./hand-over";
 import type { HandBackStep, LocalQueue } from "./local-queue";
-import { LocalStore, offlinePlaysKey } from "./local-store";
+import { LocalStore, offlinePlaysKey, unsentListensKey } from "./local-store";
 import { NativeEngine, observedOpen } from "./native-engine";
 import { showPosition } from "./position-ticker";
 import type { PositionTicker } from "./position-ticker";
@@ -144,6 +154,10 @@ const RESUME_KEY = "music.resume";
 const OFFLINE_PLAYS_MAX = 500;
 
 const OFFLINE_PLAYS_RETRY_MS = 30_000;
+
+/** The server's clock (`core.server.time`), which the phone measures its own against. */
+const serverTime = async (platform: PlatformSdk): Promise<number> =>
+  (await platform.core.server.time({})).serverTime;
 
 /**
  * How long a hand-back may go unanswered before the phone goes back to its own queue, and how long
@@ -399,6 +413,15 @@ const logTimeline = (mark: TimelineMark): void => {
 
 interface Phone {
   readonly controller: PlaybackController;
+  /** What the player reports of each start of a song it streams, sent to its media service. */
+  readonly reports: PlaybackReporter;
+  /**
+   * What this phone decides about Connect requests, Jams, and lock-screen presses, sent to the
+   * media service as the person signed in here.
+   */
+  readonly deviceReports: DeviceReporter;
+  /** How this phone follows each Jam it joins, told through `deviceReports`. */
+  readonly jamTrail: JamTrail;
   readonly local: LocalStore;
   /** Whether commands go to the core or to this phone's own queue, read when a command runs. */
   readonly mode: { current: "server" | "local" };
@@ -450,6 +473,11 @@ interface PhoneProps {
   readonly goLocal: { current: () => void };
   /** Where this server's and person's offline plays wait, or null when no one is known. */
   readonly playsKey: string | null;
+  /**
+   * Where this server's and person's starts not sent to the listening log yet wait, or null when
+   * no one is known.
+   */
+  readonly listensKey: string | null;
 }
 
 const createPhone = ({
@@ -459,6 +487,7 @@ const createPhone = ({
   check,
   goLocal,
   playsKey,
+  listensKey,
 }: PhoneProps): Phone => {
   const remoteCommands = requireNativeModule<
     EventEmitter<RemoteCommandEvents> & Pick<RemoteCommands, "stamp"> & LockScreenPlayers
@@ -473,11 +502,22 @@ const createPhone = ({
   );
 
   const local = new LocalStore(appKeychains().own, playsKey);
+  const reports = makePlaybackReporter({ platform: "ios", now: Date.now });
+  const server = createMediaServer({ url: mediaUrl, session: platform.session });
+
+  const deviceReports = makeDeviceReporter({
+    platform: "ios",
+    now: Date.now,
+    send: (request) => server.reportDeviceEvents(request),
+    loaded: () => controller.loadedPlayback(),
+  });
+
+  const jamTrail = new JamTrail(deviceReports, systemTimers);
   const mode: Phone["mode"] = { current: "server" };
   const unanswered: Phone["unanswered"] = new Set();
   const handing: Phone["handing"] = { current: null };
 
-  const controls = lockScreenControls(engine, remoteCommands);
+  const controls = lockScreenControls(engine, remoteCommands, deviceReports);
 
   const artFor = (artUrl: string | null): string | null => resolveMediaUrl(mediaUrl, artUrl);
 
@@ -579,7 +619,7 @@ const createPhone = ({
 
       await platform.music.queue.jump({ itemId: asQueueItemId(itemId) });
     },
-    report: async (trackId, playbackId) => {
+    report: async (trackId, playbackId, startedAt) => {
       if (!playbackId.startsWith("local:")) {
         await platform.music.play.report({ trackId: asTrackId(trackId), playbackId });
 
@@ -587,7 +627,7 @@ const createPhone = ({
       }
 
       // A downloaded song plays from its file; history still hears of it, now or once the
-      // server answers again.
+      // server answers again, as starting when it started.
       if (mode.current === "server") {
         const started = await withDeadline(
           platform.music.play.start({ trackId: asTrackId(trackId) }),
@@ -604,8 +644,15 @@ const createPhone = ({
         }
       }
 
-      local.update((held) => recordPlay(held, trackId, Date.now()));
+      local.update((held) => recordPlay(held, trackId, startedAt));
     },
+    end: async (listens, clockOffsetMs) => {
+      await platform.music.play.end({
+        listens: listens.map((listen) => ({ ...listen, trackId: asTrackId(listen.trackId) })),
+        clockOffsetMs,
+      });
+    },
+    serverTime: () => serverTime(platform),
   };
 
   const controller = new PlaybackController(
@@ -628,11 +675,23 @@ const createPhone = ({
       },
       nowPlaying,
       resume: resumeStore,
+      listens: slotListens(
+        listensKey === null
+          ? null
+          : {
+              read: () => appKeychains().own.read(listensKey),
+              write: (text) => {
+                appKeychains().own.write(listensKey, text);
+              },
+            },
+      ),
+      utcOffsetMinutes: (at) => -new Date(at).getTimezoneOffset(),
       describe: describeFailure,
+      reports,
     },
   );
 
-  return { controller, local, mode, unanswered, handing };
+  return { controller, reports, deviceReports, jamTrail, local, mode, unanswered, handing };
 };
 
 /** What the actions read at the moment they run. */
@@ -1110,6 +1169,11 @@ const useHandBack = (
     [],
   );
 
+  // Starts that ended while the server was away go to the listening log once it answers again.
+  useEffect(() => {
+    if (online) controller.sendListens();
+  }, [controller, online]);
+
   // One batch at a time, so a play recorded meanwhile is not sent twice; the batch's removal
   // starts the next.
   useEffect(() => {
@@ -1121,7 +1185,7 @@ const useHandBack = (
     const send = async (): Promise<void> => {
       await platform.music.play.reportOffline({
         plays: sent.map((play) => ({ trackId: asTrackId(play.trackId), playedAt: play.playedAt })),
-        sentAt: Date.now(),
+        clockOffsetMs: await measureClockOffset(() => serverTime(platform)),
       });
       sending.current = false;
       local.update((held) => ({
@@ -1194,6 +1258,7 @@ const useDevicesView = (
   controller: PlaybackController,
   connect: ConnectView,
   latest: { readonly current: Latest },
+  reports: DeviceReports,
 ): DevicesView => {
   const [transfer, dispatch] = useReducer(nextTransfer, idleTransfer);
   const active = activeOf(connect);
@@ -1209,18 +1274,19 @@ const useDevicesView = (
   }
 
   const pendingId = transfer.state === "pending" ? transfer.move.id : null;
+  const pendingTo = transfer.state === "pending" ? transfer.move.to.target : null;
+  /** The device that was to answer the pending move: this phone for a move here. */
+  const answerer = pendingTo === HERE ? connect.deviceId : pendingTo;
 
-  useEffect(() => {
-    if (pendingId === null) return undefined;
+  useMoveWait(pendingId, TRANSFER_TIMEOUT_MS, (move) => {
+    dispatch({ type: "timeout", id: move });
 
-    const timer = setTimeout(() => {
-      dispatch({ type: "timeout", id: pendingId });
-    }, TRANSFER_TIMEOUT_MS);
-
-    return () => {
-      clearTimeout(timer);
-    };
-  }, [pendingId]);
+    if (answerer !== null) {
+      tellDevice(reports, () =>
+        DeviceObservation.cases.MoveUnanswered.make({ targetDeviceId: answerer }),
+      );
+    }
+  });
 
   const actions = useMemo(() => {
     const move = async (to: MoveTarget): Promise<void> => {
@@ -1329,15 +1395,23 @@ export function PlayerProvider({ children }: { readonly children: ReactNode }) {
       check,
       goLocal,
       playsKey: person === null ? null : offlinePlaysKey(mediaUrl, person),
+      listensKey: person === null ? null : unsentListensKey(mediaUrl, person),
     }),
   );
 
-  const { controller, local } = phone;
+  const { controller, local, jamTrail } = phone;
   const serverQueue = useServerQueue(platform);
   const localQueue = useSyncExternalStore(local.subscribe, local.getSnapshot);
 
   const [presence] = useState(
-    () => new SessionPresence(() => platform.core.together.heartbeat({ domain: MUSIC })),
+    () =>
+      new SessionPresence(
+        () => platform.core.together.heartbeat({ domain: MUSIC }),
+        systemTimers,
+        (count) => {
+          jamTrail.droppedClockSamples(count);
+        },
+      ),
   );
 
   const [sessionPlayback] = useState(
@@ -1347,6 +1421,7 @@ export function PlayerProvider({ children }: { readonly children: ReactNode }) {
         commands: sessionCommands(platform),
         serverTime: presence,
         describe: describeFailure,
+        trail: jamTrail,
       }),
   );
 
@@ -1389,7 +1464,23 @@ export function PlayerProvider({ children }: { readonly children: ReactNode }) {
     };
   }, [phone, controller, local, serverQueue, copies]);
 
-  useEffect(() => controller.start(), [controller]);
+  useEffect(() => {
+    const stop = controller.start();
+
+    // An app that leaves the foreground may be suspended before the reports' timer runs.
+    const leaving = AppState.addEventListener("change", (state) => {
+      if (state === "active") return;
+      phone.reports.flush();
+      phone.deviceReports.flush();
+    });
+
+    return () => {
+      leaving.remove();
+      stop();
+      phone.reports.flush();
+      phone.deviceReports.flush();
+    };
+  }, [controller, phone]);
 
   useEffect(() => sessionPlayback.start(), [sessionPlayback]);
 
@@ -1432,6 +1523,13 @@ export function PlayerProvider({ children }: { readonly children: ReactNode }) {
     if (follow !== null) startedHere.current = false;
   }, [sessionPlayback, follow]);
 
+  const hiddenIn = follow !== null && sessionData.playingHidden ? follow.sessionId : null;
+
+  // A song this person may not play leaves nothing to follow, which no follower can tell.
+  useEffect(() => {
+    if (hiddenIn !== null) jamTrail.unavailable(hiddenIn);
+  }, [jamTrail, hiddenIn]);
+
   const localView = useMemo(() => playingView(localQueue), [localQueue]);
   const queue = mode === "local" ? localView : serverQueue;
 
@@ -1470,6 +1568,7 @@ export function PlayerProvider({ children }: { readonly children: ReactNode }) {
     locks: undefined,
     onCore: mode === "server",
     output,
+    diagnostics: phone.deviceReports,
   });
 
   const inSession = follow === null ? null : sessionView?.state === "joined" ? sessionView : null;
@@ -1653,7 +1752,7 @@ export function PlayerProvider({ children }: { readonly children: ReactNode }) {
     ticker.update({ playing: shownPlaying, foreground });
   }, [ticker, shownPlaying, foreground]);
 
-  const devices = useDevicesView(platform, controller, connect, latest);
+  const devices = useDevicesView(platform, controller, connect, latest, phone.deviceReports);
 
   const queueCommands = useMemo(
     () => inSessionCommands(platform, latestSession, commands),

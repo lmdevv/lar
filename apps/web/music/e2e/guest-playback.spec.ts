@@ -154,6 +154,27 @@ test("an album link plays two songs in order with only its permitted queue", asy
   expect(errors).toEqual([]);
 });
 
+test("Enter plays a shared album, and the household's keys do nothing for a guest", async ({
+  page,
+}) => {
+  const errors: Array<string> = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  const link = await linkFor({ type: "album", id: album.id });
+  await openGuest(page, link.url);
+  await expect(page.getByRole("heading", { name: title, level: 1 })).toBeVisible();
+  await page.keyboard.press("Enter");
+  await expect.poll(() => audioSeconds(page)).toBeGreaterThan(0.5);
+  await expect(page.getByRole("region", { name: "Player" })).toContainText(FIRST_SONG);
+  // Now Playing, the queue, lyrics, the "…" menu, Go to, shuffle, Play on, and Search.
+  await page.keyboard.type("fql.ghsd/");
+  await page.keyboard.press("Shift+L");
+  await expect(page).toHaveURL(/\/music\/guest$/u);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByRole("menu")).toHaveCount(0);
+  await expect.poll(() => audioSeconds(page)).toBeGreaterThan(0.5);
+  expect(errors).toEqual([]);
+});
+
 test("a song link shows its album with one song, and every household route returns to its share", async ({
   page,
 }) => {

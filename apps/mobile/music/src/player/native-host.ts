@@ -1,3 +1,9 @@
+import { DeviceObservation, type SystemPress as PressKind } from "@lar-media/contracts/diagnostics";
+import {
+  type DeviceReports,
+  NO_DEVICE_REPORTS,
+  tellDevice,
+} from "@lar-media/player/device-reports";
 import type { NowPlayingControls } from "@lar-media/player/playback-controller";
 
 import type { LockScreenInfo, NativeEngine } from "./native-engine";
@@ -54,13 +60,14 @@ type SystemHandlers = NonNullable<Parameters<NowPlayingControls["setHandlers"]>[
  * it comes, and the app takes a number from the same sequence as each choice starts
  * (`NowPlayingControls.commanded`), so both share one order though a press reaches JavaScript
  * later. A press applies only if it is newer than every choice so far. An older one means the
- * person chose again since, here or through Connect, and applies to nothing (ADR 0018). Presses
+ * person chose again since, here or through Connect, and applies to nothing (ADR 0018); the
+ * device's reports say so as `LockScreenIgnored`, after the decision. Presses
  * never order each other: the module sends them in the order they came, but a decided play or
  * pause one main-queue turn later than the rest.
  */
 interface CommandOrder {
-  /** Runs `apply` for the press stamped `stamp`, unless the person chose again after it. */
-  readonly apply: (stamp: number, apply: () => void) => void;
+  /** Runs `apply` for the `press` stamped `stamp`, unless the person chose again after it. */
+  readonly apply: (press: PressKind, stamp: number, apply: () => void) => void;
   /**
    * A choice of the person's starts. One the controller starts while applying a press is that
    * press, which already has its stamp.
@@ -68,13 +75,18 @@ interface CommandOrder {
   readonly commanded: () => void;
 }
 
-const commandOrder = (commands: RemoteCommands): CommandOrder => {
+const commandOrder = (commands: RemoteCommands, reports: DeviceReports): CommandOrder => {
   let newest = 0;
   let applying = false;
 
   return {
-    apply: (stamp, apply) => {
-      if (stamp < newest) return;
+    apply: (press, stamp, apply) => {
+      if (stamp < newest) {
+        tellDevice(reports, () => DeviceObservation.cases.LockScreenIgnored.make({ press }));
+
+        return;
+      }
+
       applying = true;
 
       try {
@@ -100,29 +112,29 @@ const listenForCommands = (
   const subscriptions = [
     commands.addListener("play", ({ player, stamp }) => {
       if (!engine.isCurrentPlayer(player)) return;
-      order.apply(stamp, () => {
+      order.apply("play", stamp, () => {
         handlers.play();
       });
     }),
     commands.addListener("pause", ({ stamp }) => {
-      order.apply(stamp, () => {
+      order.apply("pause", stamp, () => {
         handlers.pause();
       });
     }),
     // An unplug pauses a song meant to play, never what the person left paused or idle.
     commands.addListener("unplugged", ({ stamp }) => {
       if (!engine.meansToPlay()) return;
-      order.apply(stamp, () => {
+      order.apply("unplugged", stamp, () => {
         handlers.pause();
       });
     }),
     commands.addListener("nextTrack", ({ stamp }) => {
-      order.apply(stamp, () => {
+      order.apply("next", stamp, () => {
         handlers.next();
       });
     }),
     commands.addListener("previousTrack", ({ stamp }) => {
-      order.apply(stamp, () => {
+      order.apply("previous", stamp, () => {
         handlers.previous();
       });
     }),
@@ -157,13 +169,15 @@ const sameInfo = (a: LockScreenInfo | null, b: LockScreenInfo | null): boolean =
  * play. Each of these, and next and previous, applies only if the person made no choice after it,
  * and the scrubber while the player it moved holds the song (ADR 0018). The controller's seek
  * lands on the place expo-audio moved the AVPlayer to. The cover shown is the URL the controller passes: a downloaded song's
- * file when this phone holds one, so it shows without the server.
+ * file when this phone holds one, so it shows without the server. `reports` hears each press that
+ * came older than the person's newest choice.
  */
 export const lockScreenControls = (
   engine: NativeEngine,
   commands: RemoteCommands,
+  reports: DeviceReports = NO_DEVICE_REPORTS,
 ): NowPlayingControls => {
-  const order = commandOrder(commands);
+  const order = commandOrder(commands, reports);
   let shown: LockScreenInfo | null = null;
   let stopListening = nothingToStop;
 

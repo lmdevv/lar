@@ -5,8 +5,10 @@ import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { messageOf } from "./failure";
 import { GuestQueue } from "./guest-queue";
 import { browserEngines } from "./browser-engine";
+import { browserReports, flushOnPageHide } from "./browser-reports";
 import { setMediaSessionHandlers, showNowPlaying } from "./media-session";
 import type { ControllerSnapshot, QueueState } from "./playback-controller";
+import { memoryListens } from "./listen-store";
 import { PlaybackController } from "./playback-controller";
 import { ticketSources } from "./source-resolver";
 
@@ -21,6 +23,7 @@ const createGuestPlayer = (
   baseUrl: string,
 ) => {
   const listeners = new Set<() => void>();
+  const reports = browserReports();
 
   const queue = new GuestQueue(tracks, (state) => {
     order = state;
@@ -61,6 +64,17 @@ const createGuestPlayer = (
         const track = await queue.track(id);
         await platform.music.play.report({ trackId: track.id, playbackId });
       },
+      end: async (listens, clockOffsetMs) => {
+        const sent = await Promise.all(
+          listens.map(async (listen) => ({
+            ...listen,
+            trackId: (await queue.track(listen.trackId)).id,
+          })),
+        );
+
+        await platform.music.play.end({ listens: sent, clockOffsetMs });
+      },
+      serverTime: async () => (await platform.core.server.time({})).serverTime,
     },
     sources,
     browserEngines(),
@@ -72,7 +86,12 @@ const createGuestPlayer = (
       saveQuality: () => {},
       saveVolume: () => {},
       resume: { load: () => null, save: () => {} },
+      // A guest keeps nothing past the page, as with its place in the song.
+      listens: memoryListens(),
+      utcOffsetMinutes: (at) => -new Date(at).getTimezoneOffset(),
       describe: messageOf,
+      // A guest's ticket carries its reports, as a listener's does.
+      reports,
       nowPlaying: {
         setHandlers: setMediaSessionHandlers,
         commanded: () => {},
@@ -91,7 +110,7 @@ const createGuestPlayer = (
     },
   );
 
-  return { controller, queue, playOrder };
+  return { controller, queue, playOrder, reports };
 };
 
 type GuestPlayer = {
@@ -105,7 +124,7 @@ type GuestPlayer = {
 export const useGuestPlayer = (tracks: ReadonlyArray<GuestTrack>, baseUrl: string): GuestPlayer => {
   const platform = usePlatform();
 
-  const [{ controller, queue, playOrder }] = useState(() =>
+  const [{ controller, queue, playOrder, reports }] = useState(() =>
     createGuestPlayer(platform, tracks, baseUrl),
   );
 
@@ -113,12 +132,14 @@ export const useGuestPlayer = (tracks: ReadonlyArray<GuestTrack>, baseUrl: strin
   const order = useSyncExternalStore(playOrder.subscribe, playOrder.read);
   useEffect(() => {
     const stop = controller.start();
+    const stopReporting = flushOnPageHide(reports);
     controller.sync(queue.state());
 
     return () => {
       stop();
+      stopReporting();
     };
-  }, [controller, queue]);
+  }, [controller, queue, reports]);
 
   return { controller, state, queue: order };
 };

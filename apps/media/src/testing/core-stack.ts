@@ -70,14 +70,17 @@ export const issueServiceKey = async (): Promise<Redacted.Redacted> => {
   return Redacted.make(key);
 };
 
+/** How a person's client reaches the core: one call at a time, or a lasting sync connection. */
+type Connection = "http" | "websocket";
+
 /** Signs `username` in over a new client that closes with `scope`. */
-const signIn = (scope: Scope.Scope, username: string, password: string) =>
+const signIn = (scope: Scope.Scope, username: string, password: string, connection: Connection) =>
   Effect.runPromise(
     Effect.gen(function* () {
       const context = yield* Layer.buildWithScope(
         Platform.layer({
           url: coreUrl(),
-          connection: "http",
+          connection,
           storage: TokenStorage.layerMemory,
           signIn: Platform.SignInRoute.Boundary({
             url: core?.signInUrl ?? "",
@@ -151,14 +154,18 @@ const ensureOwner = (): Promise<void> => {
 /** Signs `person` in again over a new client that closes with `scope`, as after a restore. */
 export const signInAgain = async (scope: Scope.Scope, person: Person): Promise<Person> => ({
   ...person,
-  platform: await signIn(scope, person.username, person.password),
+  platform: await signIn(scope, person.username, person.password, "http"),
 });
 
-/** Creates a person with `role` and signs them in; the client closes with `scope`. */
+/**
+ * Creates a person with `role` and signs them in over HTTP, or over the sync WebSocket the apps
+ * use for `connection: "websocket"`; the client closes with `scope`.
+ */
 export const personIn = async (
   scope: Scope.Scope,
   role: "admin" | "member",
   name: string = role,
+  connection: Connection = "http",
 ): Promise<Person> => {
   const person = {
     username: `${name}${crypto.randomUUID().slice(0, 8)}`,
@@ -170,7 +177,7 @@ export const personIn = async (
   await ensureOwner();
   await runHost("core/accounts/host:createUser", { username, password, role }, Schema.String);
 
-  const platform = await signIn(scope, username, password);
+  const platform = await signIn(scope, username, password, connection);
 
   return { username, password, platform };
 };

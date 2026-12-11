@@ -22,6 +22,7 @@ import {
   ACCOUNT_LIBRARIES,
   ACCOUNT_PEOPLE,
 } from "@/lib/account-links";
+import type { HotkeyId } from "@/lib/hotkeys";
 import { can } from "@/lib/permissions";
 import type { Me } from "@/lib/platform";
 
@@ -41,6 +42,8 @@ interface Screen {
   readonly icon: LucideIcon;
   /** Who is offered it: anyone, anyone but guests, or admins. */
   readonly offered: "user" | "share" | "admin";
+  /** The key that opens it too, drawn on its row. */
+  readonly shortcut?: HotkeyId;
 }
 
 const route = (to: Route): Destination => ({ kind: "route", to });
@@ -48,13 +51,21 @@ const route = (to: Route): Destination => ({ kind: "route", to });
 const account = (href: string): Destination => ({ kind: "account", href });
 
 const SCREENS: ReadonlyArray<Screen> = [
-  { name: "library.home", title: "Home", destination: route("/"), icon: HomeIcon, offered: "user" },
+  {
+    name: "library.home",
+    title: "Home",
+    destination: route("/"),
+    icon: HomeIcon,
+    offered: "user",
+    shortcut: "go.home",
+  },
   {
     name: "search",
     title: "Search",
     destination: route("/search"),
     icon: SearchIcon,
     offered: "user",
+    shortcut: "search.focus",
   },
   {
     name: "albums.list",
@@ -62,6 +73,7 @@ const SCREENS: ReadonlyArray<Screen> = [
     destination: route("/albums"),
     icon: DiscIcon,
     offered: "user",
+    shortcut: "go.albums",
   },
   {
     name: "artists.list",
@@ -69,6 +81,7 @@ const SCREENS: ReadonlyArray<Screen> = [
     destination: route("/artists"),
     icon: UserRoundIcon,
     offered: "user",
+    shortcut: "go.artists",
   },
   {
     name: "tracks.list",
@@ -76,6 +89,7 @@ const SCREENS: ReadonlyArray<Screen> = [
     destination: route("/songs"),
     icon: MusicIcon,
     offered: "user",
+    shortcut: "go.songs",
   },
   {
     name: "likes.list",
@@ -83,6 +97,7 @@ const SCREENS: ReadonlyArray<Screen> = [
     destination: route("/liked"),
     icon: HeartIcon,
     offered: "user",
+    shortcut: "go.liked",
   },
   {
     name: "playlists.list",

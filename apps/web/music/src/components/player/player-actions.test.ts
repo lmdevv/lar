@@ -1,7 +1,8 @@
 import type { Device } from "@lar-media/player/connect-devices";
+import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
-import { moveDone, thisBrowserKind } from "./player-actions";
+import { moveDone, steppedVolume, thisBrowserKind } from "./player-actions";
 import type { PendingMove } from "./player-actions";
 
 describe("thisBrowserKind", () => {
@@ -47,5 +48,38 @@ describe("moveDone", () => {
 
     expect(moveDone(here, { here: false, devices: [desk(false)] })).toBe(false);
     expect(moveDone(here, { here: true, devices: [] })).toBe(true);
+  });
+});
+
+describe("steppedVolume", () => {
+  it("moves the volume a twentieth up or down", () => {
+    expect(steppedVolume(0.5, 1)).toBe(0.55);
+    expect(steppedVolume(0.5, -1)).toBe(0.45);
+    expect(steppedVolume(0.7, 1)).toBe(0.75);
+  });
+
+  it("stops at silence and full volume", () => {
+    expect(steppedVolume(1, 1)).toBe(1);
+    expect(steppedVolume(0.98, 1)).toBe(1);
+    expect(steppedVolume(0, -1)).toBe(0);
+    expect(steppedVolume(0.02, -1)).toBe(0);
+  });
+
+  it("stays within 0 to 1 on the slider's hundredths, and a step up undoes a step down", () => {
+    const volume = fc.integer({ min: 0, max: 100 }).map((hundredths) => hundredths / 100);
+
+    fc.assert(
+      fc.property(volume, fc.constantFrom(1 as const, -1 as const), (start, direction) => {
+        const next = steppedVolume(start, direction);
+
+        expect(next).toBeGreaterThanOrEqual(0);
+        expect(next).toBeLessThanOrEqual(1);
+        expect(Math.round(next * 100) / 100).toBe(next);
+
+        if (start >= 0.05 && start <= 0.95) {
+          expect(steppedVolume(next, direction === 1 ? -1 : 1)).toBe(start);
+        }
+      }),
+    );
   });
 });

@@ -265,13 +265,14 @@ string dispatchers that took `v.any()` arguments (D23).
   last, or into an empty queue. The other commands that take songs (`music.queue.play`,
   `music.play.reportOffline`) still take all of them or refuse with `invalid_args` before they
   write.
-- **Per-person tables.** `playlists`, `playlistItems`, `likes`, `plays`, `playQueues`, and
-  `playQueueEntries` are in `music/schema.ts`, written only through the music store
+- **Per-person tables.** `playlists`, `playlistItems`, `likes`, `plays`, `listens`, `playQueues`,
+  and `playQueueEntries` are in `music/schema.ts`, written only through the music store
   (`music/write.ts`), which bounds each document and charges the call's meter, and which the
   `media/music-writer` lint rule enforces. Old music's `playlistShares` and playlist visibility
   are the core's grants (ADR 0005). A playlist holds at most 2,000 entries and a queue 1,000, as
-  in old music; likes and plays grow without limit, so their lists page and each write reads and
-  writes a row or two.
+  in old music; likes, plays, and listens grow without limit, so their lists page and each write
+  reads and writes a row or two. `listens`, the listening log, keeps a row for every start of a
+  song, written once when the start ends, with the song's names copied into it.
 - **The queue is a row per entry.** Old music kept a person's queue as one array that every
   command rewrote. Each entry is now its own row with an order key between its neighbours and a
   unique tie, and `listOrder` keeps the order before shuffle, so an add, a move, or a remove
@@ -293,7 +294,8 @@ string dispatchers that took `v.any()` arguments (D23).
 - **Purges.** Removing a library's songs deletes what people kept of them, as old music's purge
   did: their playlist entries, shrinking each playlist's counts, their likes, their plays, and
   their queue entries, moving a queue that played one on to the next entry (`music/dependents.ts`,
-  in half of each purge call's budget, before the songs go).
+  in half of each purge call's budget, before the songs go). The listening log keeps its rows,
+  which name the song themselves.
 - **Artwork.** A result names a song's, album's, or artist's artwork as
   `/music/art/<hash>?ticket=<ticket>`, a shareable `image` ticket for `artworkTicketId(hash)`
   (ADR 0011), which the server's music routes serve (p5-music-server).

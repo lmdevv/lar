@@ -553,10 +553,122 @@ during a stream, first on the GPU without it and then in software.
   match. `lar diagnostics playback <session-id>` builds a session's timeline from both sides;
   admins read any session and other accounts only their own, a few times a minute. Audio/video drift is not measured:
   no player reports it.
-- The web apps report their unexpected errors, a crashed page and uncaught errors and unhandled
-  rejections, to `POST /api/client-errors` with the signed-in account's token. Each lands as `Client.error` at `WARN` with the account, platform, app
-  version, page, error name, message, and stack, cut to fixed bounds and redacted like every
-  other line. The SDK request id an error carries is kept as `failedRequestId`, and a playback
+- The music web app, its guest page, and the iOS music app report each start of a song they stream
+  to the same route, with that song's ticket: how long it took from the ask to play it to the first
+  sound, and how much of it the ticket took; each stall after it played, with its length; the
+  engine's errors (`mse`, `html-audio`, `avplayer`, or `cast`, with the kind and a detail stripped
+  of URLs); a fall back to HTML audio or to a transcode, and why; each ticket renewal (`due`,
+  `refused`, or `expired`) and whether a ticket came or the start ended first; and giving up on a
+  song (`refused` or `failed`). The ask is a press, a group session's play, a Connect request, or
+  autoplay, and a song loaded paused counts from the play that starts it. A stall is a wait for
+  sound of at least 250 ms while the listener wants the song playing. Its first line goes out
+  once it lasts that long, and its length counts from when the wait began. A shorter wait, such as
+  a seek within what the engine holds, reports nothing, and so does a pause. A song that follows
+  another without a gap reports nothing, since it starts without a wait, and a copy on the device
+  reports nothing, since it has no ticket. A player sends one batch
+  per playback every 10 s while it has events, and at once as the page is hidden or closes or the
+  app leaves the foreground. It sends at most 30 lines per start and 60 in any 60 s, the counts
+  of what it left out (`Player.events_dropped`) among them, in any order of reports and flushes,
+  so a player stuck in a loop writes a bounded number of lines however long it runs. Events leave
+  a start's last line for its count, which goes out as the start ends or the page or app goes
+  away. A count that finds no line left in its start, or no room in the minute, joins one count
+  marked `earlierStarts`, since it may hold earlier starts' events. That count goes out under the
+  latest playback once its start has a line and the minute has room. That count also takes the
+  events still queued once they are older than the 10 minutes the service accepts, as after the
+  device slept. A count still waiting when the page or app goes away is lost. A player counts a start's lines until 200 other starts
+  have sent a line since, and then counts that start from 0 again. A player loses a batch
+  the service refuses rather than send it again. A
+  fresh ticket or a fallback starts another playback of the same start, whose batches name the
+  start's first (`startId`). `lar diagnostics playback <playbackId>`, given any of a start's
+  playback ids, joins the start's playbacks of the same account into one timeline with the music
+  stream route's lines: `MusicRoutes.stream` at `INFO` for a request from the song's first byte
+  or for a seek's own encode, at `DEBUG` for later ranges and `HEAD`, and the route's failures,
+  each counted as a failed request: an answer it could not serve, a transcode that failed and
+  answered `502` (`MusicRoutes.transcode_failed`), and one that failed mid-stream and broke the
+  stream off (`MusicResponses.live_failed`). An AAC transcode that failed and was replaced with the
+  original logs `MusicRoutes.transcode_fallback`. Each transcode line names its `profile`. A `503`
+  that asks the player to come back for a finished transcode is not a failure: the gapless player
+  asks that way during every transcoded song. A
+  playback that names another account's start reads alone. Nothing reports a song skipped while
+  the media server was out of reach, or a song whose first ticket was refused: neither holds a
+  ticket to report with.
+- The music web app and the iOS music app report what the device itself decides about Connect
+  and Jams to `POST /api/device-events` with the signed-in session's token. The core's answer for
+  that session names the person and the device (the Connect device id); the batch names neither.
+  A request with no token gets `401` at once, and a session on no device, such as a share-link
+  guest's, gets `403` and writes nothing; a field outside the contract or a word outside its fixed set refuses the whole batch with
+  `400`. Each line names the playback the device had loaded then (`playbackId`, and `startId`
+  when that differs), as the device claims it. The lines: `Connect.request` with each request's
+  `revision`, `ask` (`transport`, `load`, `stop`), `outcome` (`applied`; `stale` for an older
+  revision; `not-leading` for a request a tab saw while another tab of the browser spoke for the
+  device, told for the first such request each time the tab stops speaking, since the tab that
+  speaks tells what it did with every one; `following-jam`;
+  `other-song`, `nothing-playing`, `steer-refused`, `load-gone`, `load-replaced`, or
+  `core-settled` for one settled without applying; `queue-write-failed`, `album-fetch-failed`, or
+  `unknown-item` for a load dropped), `lagMs` (the server's time when decided minus the
+  request's, null until the device has measured the server's clock), and `heldMs` (how long the
+  device held it); `Connect.superseded` when a tap on the device made `requests` pending requests
+  moot; `Connect.lead` when a browser tab gains or loses its device's requests, so each page load
+  that takes them writes one (the iOS app always speaks for its device and writes none);
+  `Connect.local_queue` when
+  the iOS app moves onto its own queue of downloads or back (a line made while the server is out
+  of reach is lost with its batch); `Connect.move_unanswered` with the `targetDeviceId` of a move
+  of playback that got no answer in the app's 10 s; `Jam.follow` with the Jam and the follower's
+  state (`following`, `buffering` once it lasts 250 ms, `blocked` by autoplay, `detached`, `held`, `unavailable` for a
+  song this person may not play, `left`); `Jam.corrections`, at most one per 30 s, counting seeks,
+  rate nudges, drift samples with their median and worst, player events ignored as stale, clock
+  samples thrown away, and moves the Jam refused as the host's, sent only for a 30 s that held a
+  correction, an ignored event, a thrown-away sample, a refused move, or a drift past the
+  follower's own in-step distance (wider for a player that cannot change its rate), and on leaving
+  for the rest of a window under the same rule, so a Jam followed in step writes none within a
+  song: a song change can make one rate nudge on a follower, the host's too, so a song writes at
+  most one summary per page; `LockScreen.press_ignored` on iOS for a press older than the person's newest
+  choice; and `Device.events_dropped` with the count a device left out. A device sends a batch
+  every 10 s while it has lines, and at once as the page is hidden or the app leaves the
+  foreground, in a request that outlives the page. Each page, every tab of a browser as the iOS
+  app, has its own reports and sends at most 30 lines in any 60 s, its count of what it left out
+  and its own `Connect.lead` line among them (30 remote commands within a minute of a page load
+  write 29 `applied` lines and a count of 1), in
+  any order of reports and flushes, keeps the minute's last line for that count while it has one,
+  folds lines older than the service's 10 minutes into it, and loses a count still waiting when
+  the page or app goes away, and a batch the service refuses. Before it asks the core who is
+  calling, the service takes 120 requests at once, then 2 a second, from each session the core
+  accepted a token of, and as many from every other token together. A core token is a JWT whose
+  subject names its person and session, and a page swaps in a new one about 9 minutes into each
+  token's 10; the service remembers the session, so a swapped-in token keeps its session's budget,
+  and a flood of made-up tokens holds back only a session it has not yet seen accepted: a page
+  that signs in during the flood, or sends its first batch after the service restarts, until one
+  of its batches gets through, which a steady flood can put off for as long as it lasts. It reads
+  a token's claim without checking its signature, so a forged token draws on, and once the core
+  refuses it ends, only the budget of the session it names, person and session both. Only that
+  session's tokens and its media tickets carry the two ids, so whoever holds one of a person's
+  stream addresses can hold back that session's lines, and nothing else of it. It
+  forgets a session when the core refuses a token naming it, and keeps at most 32 sessions a
+  person and 10,000 in all, forgetting the one accepted longest ago, so one person signing in again
+  and again pushes out only their own. Remembering only picks the budget: the core checks every
+  request. `POST /api/app-events` and `POST /api/client-errors` keep one budget for every token.
+  Then each account 150 events at
+  once, then 2 a second, and every account together 600, then 6 a second, in bodies of at most 32
+  KiB with a declared length (`411` for a chunked body, `413` for a longer one). The rest answer
+  `429` with `Retry-After`, and every 30 s `DeviceEvents.suppressed` counts them by account. `lar
+  diagnostics device [--device-id <id>] [--since 2h] [--until <time>]` reads the caller's own
+  devices' lines by when each decision happened, the last day by default; everyone, an admin too,
+  reads only their own. A song's timeline (`lar diagnostics playback`) shows the lines that name
+  one of its start's playbacks as `device` entries, from the start's own account only. A load's or
+  a move's `applied` line is made before the device starts the song it asks for, so it names the
+  playback loaded before, none on a device that had nothing loaded: find it with `lar diagnostics
+  device`. Share-link guests send nothing: the music
+  web app sends a platform guest to the guest page, which runs no Connect or Jam follower, and the
+  guest address does not route this path. Connect commands sent to the controlling device
+  (`targets control`) have no wait to time out, so only moves report going unanswered.
+- The movies, music, and account web apps report their unexpected errors, a crashed page, an
+  error a page's boundary caught, and uncaught errors and unhandled rejections, to
+  `POST /api/client-errors` with the signed-in account's token; a signed-out page, such as
+  sign-in, sends nothing. Each lands as `Client.error` at `WARN` with the account, platform, `app`
+  (`movies`, `music`, or `account`, the names the iOS apps' errors carry), app version, page,
+  error name, message, and stack, cut to fixed bounds and redacted like every other line. The
+  page is its path alone: the secret of an invite, reset, or guest link after `#` and a device
+  sign-in's code in the query never leave the browser. The SDK request id an error carries is kept as `failedRequestId`, and a playback
   session the app names as `claimedSessionId`, never as `sessionId`, and `lar diagnostics
   sessions` counts only records that name a session, so error reports never crowd sessions out.
   An app sends a repeated error once per 30 s and, after a `429`, nothing until its
@@ -584,6 +696,148 @@ during a stream, first on the GPU without it and then in software.
   `lar logs --grep Client.error --json | node .agents/skills/verify-media/scripts/symbolicate.mjs <dir>/main.jsbundle.map`.
   The bytecode keeps hermesc's line table, so a `bundle` frame's line and column are a position in
   that JavaScript; the same commit and lockfile give the same bundle in any folder.
+- The media service follows the core's Convex function log (`GET /api/stream_function_logs` with
+  the core's admin key, each request waiting up to 60 s for a call). It asks again at once after a
+  page that held calls, so it reads as fast as the backend answers, and waits a second after an
+  empty page. It keeps four kinds of call in the retained log: an unexpected failure as
+  `Core.call_failed` at `ERROR`, a refusal as `Core.call_refused` at `INFO`, a call that took
+  1 s or more as `Core.call_slow` at `WARN`, and runs of a cron the backend skipped as
+  `Core.cron_runs_skipped` at `INFO`. Other calls write nothing. A refusal is a
+  `ConvexError` with one of the core's codes, such as `forbidden`, wherever it was thrown,
+  including in a query or mutation an action ran, or a malformed call from outside the core:
+  arguments its validator refuses or the sync protocol cannot read (`invalid_args`, such as
+  `Invalid arguments provided`), a function it does not have (`unknown_function`), or a page
+  cursor the backend cannot continue from (`invalid_cursor`). A client meets `invalid_cursor` when
+  the list it pages through changes under it, such as an album that replaces the queue, and lists
+  from the top again. The follower knows that answer only by the backend's exact wording, for a
+  cursor from another query or one that does not parse, from a caller outside the core, raised
+  from a database call the core's code awaited. The same words thrown by the core's code, sent by a
+  caller, or met by a call the core made stay a failure. A cron's runs that fell due while the
+  backend was stopped, paused, or busy are skipped when it runs the cron again (`Skipping N
+  run(s) of job … because multiple scheduled runs are in the past`); nothing ran, so the line is
+  `Core.cron_runs_skipped` with `runs`, the number skipped, and says the server was away. A cron
+  skips once it missed two runs, so a backend down or asleep for more than about 20 s writes one
+  for each of the core's 10 s crons, and one for its 1-minute cron after about 2 minutes. An HTTP
+  action whose caller hung up before it answered (`Client disconnected`) writes no
+  line unless it was slow. The follower knows both only by the backend's exact words, from a cron
+  and from an HTTP route; anything else in those words keeps its class. Backend wording the
+  follower does not know stays a failure with reason `backend`. A call that fails while a restore
+  replaces the core's tables is one: a restore with a song playing writes one or two
+  `Core.call_failed` lines for the playing device's status report, between
+  `Backups.restore_started` and `Backups.restored`. Each line names the `function`, its `kind`
+  (`query`, `mutation`, `action`, `httpAction`), what ran it as `caller` (`client` for a
+  WebSocket, such as an app or the media service; `httpApi`, `http`, `scheduler`, `cron`,
+  `action` for a call an action made, `dashboard`, or `other`), `identity` (`user`,
+  `instance_admin` for the media service and `convex run`, `unknown` when signed out and for a
+  cron or a scheduled function, `system`, or `other`), `elapsedMs`, the time the backend ran the
+  function (not the network or the wait to run, so `lar logs --slow 1s` lists slow core code),
+  `endedAt`, and `requestId`, the id a client sees in `[Request ID: …] Server Error`. A refusal
+  adds its `code` and `at`, the core's source line that refused, or for `invalid_cursor` the line
+  that awaited the page; a refusal before the function ran, such as `invalid_args`, has no `at`.
+  A failure adds a `reason`: `threw`, with the message of the `Error` the core's code threw as
+  `error` (redacted, then cut to 300 characters) and `at`, the line that threw; `invalid_args` for
+  a malformed call the core made itself; or `write_conflict`, `timeout`, `uncaught`, or `backend`,
+  with no message. A slow refusal is a slow line with its code, and an attempt the backend retries
+  after a write conflict gets only a slow line, with `retrying`. `lar logs --grep Core.` lists
+  them.
+- An entry in the function log holds what its caller sent when the backend quotes it: a
+  signed-out call's refused argument, up to the 16 MiB body the HTTP API takes, is copied whole
+  into its error, so a stranger can make a page of gigabytes. The follower reads each page as it
+  streams in and keeps only the fields it reads, each string cut to its first 512 bytes and an
+  error to its first 4 KiB and last 8 KiB joined by `…`, which keeps the first line and the stack
+  frames that decide its line. The memory it holds stays the same however large the page, and no
+  page or entry is skipped for its size: every entry still gets its line, in order.
+- Who made a call decides its line, by one rule (`isSignedOut` in
+  `apps/media/src/core/core-calls.ts`). A call is a signed-out caller's own when its chain began
+  with a sign-in entry point, a function of the core's `auth` module (`auth:signIn`,
+  `auth:signOut`, and the `auth:store` and `auth:libraryStore` they run), whatever identity the
+  caller holds, since a sign-in takes what anyone sends. A call is also one when it came from
+  outside by a caller who is not signed in: its `identity` is none of `user`, `instance_admin`,
+  `system`, `member_acting_user`, or `team_acting_user`, and its chain was not started by a cron or
+  the scheduler. Its line is `Core.signed_out_call` with its `outcome`: `failed` and `slow` at
+  `WARN`, `refused` at `INFO`, never `ERROR`, and with no `error` or `at`. A share-link guest
+  holds a session, so a guest's calls are signed in outside a sign-in chain. A returning client
+  whose refresh token expired or whose session ended gets no tokens from `auth:signIn`, which ends
+  without an error, so it writes no line. A call an action made runs as the action and belongs to
+  the chain's first call, so a call under `auth:signIn` is signed out, and a scheduled action's
+  calls are not. The backend tags a cron and a scheduled function `unknown`, as it tags a
+  signed-out caller, and logs an action after the calls it made, so the follower holds the line of
+  every call an action made until the chain's first call shows, for up to 11 minutes, since an
+  action runs for at most 10 minutes. A line whose chain's first call never shows, because it was
+  lost or logged before the line, is written as signed out.
+- No line holds words a caller chose, with one exception. `function` is one the core has, from
+  the backend's list of the core's functions and HTTP routes, or `unknown`, and the backend's own
+  messages, which quote arguments, field names, and function names, are never kept. `requestId`
+  is kept only in the backend's form, 16 hex characters: the backend makes one, but a caller that
+  sends a `Convex-Request-Id` header of that form chooses its own, and one of another form is
+  written `null`. The exception is text read from a call's error, on a line that is not signed
+  out: the core's thrown messages are kept and can name a value from the call, such as a folder,
+  a path, a language tag, or a lyric line, after redaction and the 300-character cut, since that
+  value is what an admin needs to find what failed. `at` is read from the error's stack frames,
+  so a value with line breaks that an error quotes can imitate one.
+- Budgets keep a failing function or a misbehaving client from filling the log: each function,
+  outcome, and code gets 5 lines at once, then one a minute, and each outcome has its own share:
+  failures 40 lines at once, then 8 a minute; refusals 30, then 6 a minute; slow calls and
+  skipped cron runs 10 each, then 2 a minute, so a flood of refusals never holds back a failure. `unauthenticated`, `pending`, and
+  `invalid_cursor` refusals are routine, since healthy clients meet them (a session that ended
+  refuses every subscription it held, a device asks about its unapproved code every few seconds,
+  and a queue an album replaced refuses the next page a client asks for), so they get one line,
+  then one every 10 minutes. Signed-out lines share one budget of their own, 20 lines at once,
+  then 2 a minute, and take nothing from the others, so a stranger's flood never takes a line from
+  a signed-in person, the media service, a cron, or a scheduled function, and a sign-in that fails
+  for everyone still shows as a few lines and a count. Every minute the follower counts what the
+  budgets held back. `Core.calls_suppressed` has one line for each of the 10 most held-back
+  function, outcome, and code groups, with `function` and `code`, and one line for each outcome
+  among the rest, with `functions`, how many functions it covers, and `calls`. Each line is at the
+  level of its outcome. `Core.signed_out_calls_suppressed` has one line for each outcome of the
+  signed-out calls held back, with `functions` and `calls`, at that outcome's level below `ERROR`.
+  The follower writes at most about 29,000 call lines, 24,500 counts, and 1,440
+  `Core.calls_missed` lines a day. A failed call the media service made itself is logged twice:
+  `Core.call_failed` is the backend's view, and the service's own line, such as
+  `CoreJobs.claim_failed`, its own.
+- The backend keeps only its latest 1,000 calls, in memory. The follower saves its place in
+  `core-calls.cursor` in the service's data folder (`/data/server/media` in the Compose volume,
+  `/var/lib/lar/server` on NixOS), with the lines still held for their chain's first call, before
+  it writes a page's lines, so a media service that restarts resumes after the last call it
+  wrote, still holding the same lines, and writes none twice. With no saved place it starts
+  after the newest call. A place that cannot be saved logs `Core.cursor_unsaved` at `WARN` once
+  until a save works again; a restart in between may write those lines again. A hard kill loses
+  the counts held since the last minute's report, which a stop writes. `Core.calls_missed` at
+  `WARN` says the follower may have lost calls, with a `reason`. `buffer_full` is a page that held
+  the whole buffer, so calls between the last read and the page's first call may be lost. On the
+  all-in-one image, with a second reader on the same log, calls were first lost at about 10,000
+  calls a second; past the rate the follower keeps up with, each span it could not read writes
+  `buffer_full`. `cursor_unreadable` is a place file that is garbled, of another shape, or empty,
+  so the follower starts after the newest call and calls before then may be missing.
+  `cursor_ahead` is a place more than 10 s ahead of the clock and of every call the backend holds,
+  as a hand-set place file or a backend that restarted after its clock stepped back leaves; the
+  backend would log no call after it until its clock caught up. The follower finds one at the
+  first empty page, within the backend's 60 s wait, and starts after the newest call; calls
+  before then may be missing. A place ahead by 10 s or less is waited out, and calls stamped
+  before it are lost without a line. A backend that still logs calls after the place, as one does whose
+  clock stepped back while it ran, keeps the follower's place and writes no line. Each line has
+  `since` and `until`, the span the lost calls fell in (`since` is `null` for `cursor_unreadable`
+  and `cursor_ahead`), `spans`, the number of such spans, and `gapMs`, their
+  total length, or `null` when one has no start. The first is written at once, then at most one a
+  minute, joining the spans in between. The log does not number its calls, so their count is
+  unknown. A backend that restarts forgets its calls, so calls it made after the follower's last
+  read are lost without a line. A log or function list that cannot be read (the core is down,
+  refuses the key, or has no such route) logs `Core.log_unreadable` at `WARN` once with `source`
+  (`log` or `function_list`), the `reason`, and the HTTP `status`, is asked again with backoff up
+  to a minute, and logs `Core.log_resumed` when both answer, so it can come up to a minute after
+  the backend answers again. Each read gets 75 s (`timeout`); a page whose body breaks off is
+  `unreachable` with status 200, and one that is not a page `malformed`. Nothing stops the
+  follower without a line: when its loop ends, for any reason, or finishes no read of the backend
+  for 3 minutes (a working loop leaves at most 147 s between reads, one backoff wait and one
+  read), it logs `Core.log_stalled` at `WARN` with `reason` (`stopped` or `no_read`) and
+  `sinceReadMs`, the time since a read last ended, counts the log unreadable, and starts again a
+  minute later from the place it holds, so at most one such line comes a minute and
+  `Core.log_resumed` follows the next read that works. A refused key stays refused until the
+  media service restarts with the right one; the restarted service writes no `Core.log_resumed`,
+  and its first `Core.call_…` line shows the log reads again. Each start of the media service
+  also logs a few signed-out `unauthenticated` refusals (`Core.signed_out_call`), one for each
+  subscription or call it makes before it has signed in. Without `CONVEX_URL` or the admin key the
+  follower does not start and says so once (`Core.log_off`).
 - With `OTEL_EXPORTER_OTLP_ENDPOINT` (Compose) or `otlpEndpoint` (NixOS) set to an OTLP/HTTP
   collector, the media service exports traces and logs: library scans, playback negotiation, the
   first HLS segment, seeks, encoder failures and the stages that replaced them, backups and restores, and

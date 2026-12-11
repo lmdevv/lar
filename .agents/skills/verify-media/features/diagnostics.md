@@ -13,18 +13,22 @@ reported side by side.
 - `diag-sessions` lists playback sessions, newest first: everyone's for an owner or admin, a
   member's own for a member.
 - `diag-playback` prints one session's timeline: the stream's start and why it ended, the player's
-  startup, stalls, errors, and recoveries, and what evidence is missing.
+  startup, stalls, errors, and recoveries, and what evidence is missing. A music playback id
+  prints its song start the same way, every playback of that start joined
+  ([Music playback](./music/playback.md), `play-diagnostics`).
 - `logs-read` prints the retained log, filtered by time, level, session, stream, text, or slowness.
 - `logs-follow` keeps printing new records.
 - `diag-access` refuses a member the log, and hides other people's sessions from them.
 - `app-events` writes each iOS app's launches, screen opens, and unexpected errors to the log as
   `App.launched`, `App.screenOpened`, and `Client.error`; the skill's [App timings](../SKILL.md#app-timings)
   says how `ios timings` and `ios force-error` drive and read them.
+- `web-errors` writes the movies, music, and account web apps' unexpected errors to the log as
+  `Client.error` with `app`, as a signed-in person; a page that isn't signed in writes nothing.
 
 ## How to get to it (user POV)
 
 - Movies web: the player's `Stream info` button in the top bar.
-- Terminal: `lar diagnostics sessions`, `lar diagnostics playback <session-id>`, and for
+- Terminal: `lar diagnostics sessions`, `lar diagnostics playback <session-id|playback-id>`, and for
   owners and admins `lar logs`.
 
 ## Driving it with verify-media
@@ -69,6 +73,14 @@ Preconditions:
   this`. `$S cli --as aiko -- diagnostics sessions` prints `[]` until Aiko plays something, and
   `$S cli --as aiko -- diagnostics playback <Lucía's sessionId>` exits 5 with `No playback records
   for session …`, as does a session id that doesn't exist.
+- **Web errors.** `$S browser --app music eval --js "setTimeout(() => { throw new Error('x') }); 0"`
+  on the signed-in `music` page, then `$S cli -- logs --grep Client.error --human` prints a line
+  with `platform=web app=music kind=uncaught route=/music/… errorMessage="x"`; a
+  `Promise.reject(new Error('y'))` gives `kind=unhandled-rejection`. On an account page signed in
+  with `$S browser --app account --page mateo sign-in --username mateo --password password123`,
+  the line says `app=account`, and after `open "/invite#<secret>"` its `route` is `/invite`, with
+  no secret anywhere in the line. An account page that isn't signed in, such as `/` on a new page,
+  writes nothing.
 - **Proof.** Save `$S cli -- diagnostics playback <sessionId> --human` to
   `captures/verify/<run>/after/diagnostics/playback.txt`, and take
   `$S browser screenshot --path captures/verify/<run>/after/diagnostics/stream-info.png` with the

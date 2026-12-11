@@ -692,3 +692,83 @@ describe("diagnosed sessions", () => {
     assert.strictEqual(sessions[1]?.platform, "web");
   });
 });
+
+const song = (records: ReadonlyArray<LogRecord>, logLevel: "Info" | "Warn" = "Info") =>
+  Option.getOrThrow(timelineOf(SESSION, records, false, logLevel));
+
+const musicStream = (offsetMs: number, annotations: LogRecord["annotations"]) =>
+  record(LogEvent.musicStream, offsetMs, {
+    app: "music",
+    trackId: "track1",
+    method: "GET",
+    finished: false,
+    ...annotations,
+  });
+
+const songPlayer = (
+  message: string,
+  occurredMs: number,
+  annotations: LogRecord["annotations"],
+  level: LogLevel = "INFO",
+) => player(message, occurredMs + 500, occurredMs, { app: "music", ...annotations }, level);
+
+describe("a song's timeline", () => {
+  it("tells a song's stream requests, renewals, and giving up, and measures no drift", () => {
+    const timeline = song([
+      musicStream(0, { profile: "aac-128", startMs: 61_000, range: "bytes=0-" }),
+      songPlayer(LogEvent.ticketRenewal, 1000, { trigger: "due", renewed: false }, "WARN"),
+      songPlayer(LogEvent.ticketRenewal, 1500, {
+        trigger: "expired",
+        renewed: false,
+        abandoned: true,
+      }),
+      songPlayer(LogEvent.unplayable, 2000, { reason: "refused" }, "ERROR"),
+      songPlayer(LogEvent.eventsDropped, 3000, { dropped: 2 }, "WARN"),
+      songPlayer(LogEvent.eventsDropped, 4000, { dropped: 30, earlierStarts: true }, "WARN"),
+    ]);
+
+    assert.strictEqual(timeline.app, "music");
+    assert.deepStrictEqual(
+      timeline.entries.map((entry) => [entry.kind, entry.summary]),
+      [
+        ["stream-started", "Stream requested: aac-128 from 0:01:01 (bytes=0-)"],
+        ["ticket-renewal", "Could not renew the stream's ticket (it was near its expiry)"],
+        [
+          "ticket-renewal",
+          "Was renewing the stream's ticket (the player found it expired) when the start ended",
+        ],
+        [
+          "unplayable",
+          "Gave up on the song: the media server would not serve the song, even on a new ticket",
+        ],
+        ["events-dropped", "Left out 2 events of this start, past the player's limits"],
+        [
+          "events-dropped",
+          "Left out 30 events of this start or earlier ones, past the player's limits",
+        ],
+      ],
+    );
+    assert.strictEqual(timeline.drift.status, "not-measured");
+    assert.deepStrictEqual(timeline.missing, [
+      "The player left out 32 events past what it reports for one start or in one minute.",
+    ]);
+  });
+
+  it("says what a song's start lacks, without movie evidence", () => {
+    const unreported = song([musicStream(0, { profile: "original" })]);
+    const unrequested = song([songPlayer(LogEvent.unplayable, 0, { reason: "failed" }, "ERROR")]);
+
+    const warnOnly = song(
+      [songPlayer(LogEvent.unplayable, 0, { reason: "failed" }, "ERROR")],
+      "Warn",
+    );
+
+    assert.isTrue(
+      unreported.missing.some((gap) => gap.includes("reported nothing for this start")),
+    );
+    assert.isFalse(unreported.missing.some((gap) => gap.includes("segment")));
+    assert.isTrue(unrequested.missing.some((gap) => gap.includes("no stream request")));
+    assert.isTrue(warnOnly.missing.some((gap) => gap.includes("LOG_LEVEL=warn")));
+    assert.isFalse(warnOnly.missing.some((gap) => gap.includes("no stream request")));
+  });
+});

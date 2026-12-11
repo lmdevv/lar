@@ -1,16 +1,22 @@
-import { Result } from "effect";
+import { createServer } from "node:http";
 
-import type { EngineEvent, EngineKind, EngineSource, PlayerEngine } from "../engine";
+import type { ClientDiagnosticsRequest } from "@lar-media/contracts/diagnostics";
+import { Result, Schema } from "effect";
+
+import type { EngineEvent, EngineKind, EngineName, EngineSource, PlayerEngine } from "../engine";
 import { messageOf } from "../failure";
 import type { MediaSessionHandlers } from "../media-session";
 import { PlaybackController } from "../playback-controller";
 import type {
   ControllerEnvironment,
+  EndedListen,
+  ListenStore,
   MusicCommands,
   QueueEntry,
   QueueState,
   ResumePoint,
 } from "../playback-controller";
+import { makePlaybackReporter } from "../playback-reports";
 import { SourceUnreachable, ticketSources } from "../source-resolver";
 import type { PlayStart, SourceResolver } from "../source-resolver";
 
@@ -80,6 +86,13 @@ interface EngineRecord {
   readonly broken: Set<string>;
 }
 
+/** The engine each kind of fake stands in for. */
+const ENGINE_NAMES: Readonly<Record<EngineKind, EngineName>> = {
+  mse: "mse",
+  html: "html-audio",
+  cast: "cast",
+};
+
 type FakeEngine = PlayerEngine & {
   readonly emit: (event: EngineEvent) => void;
   /** Plays the current source to its end: moves on to the preload, as both engines do, or ends. */
@@ -132,6 +145,7 @@ const instantEngine = (kind: EngineKind, record: EngineRecord, held = false): Fa
   record.created.push(kind);
 
   return {
+    name: ENGINE_NAMES[kind],
     emit,
     finish: () => {
       const next = queued;
@@ -214,9 +228,83 @@ const instantEngine = (kind: EngineKind, record: EngineRecord, held = false): Fa
   };
 };
 
+/** One batch of diagnostics the player sent, and the media service it went to. */
+export interface SentBatch {
+  readonly mediaBaseUrl: string;
+  readonly request: ClientDiagnosticsRequest;
+}
+
 interface Sent {
   readonly name: "play" | "jump" | "report" | "start";
   readonly args: ReadonlyArray<unknown>;
+}
+
+/** A start the controller recorded in history (`music.play.report`), and when it began playing. */
+interface Recorded {
+  readonly trackId: string;
+  readonly playbackId: string;
+  readonly startedAt: number;
+}
+
+/**
+ * A `music.play.end` call the controller made: the starts it sent, and how far it measured the
+ * server's clock ahead of its own.
+ */
+interface EndCall {
+  readonly listens: ReadonlyArray<EndedListen>;
+  readonly clockOffsetMs: number;
+}
+
+/**
+ * A device's store of starts not sent yet, which outlives a player as a page's storage outlives a
+ * page load: hand one to a second `setup` to launch again on the same device.
+ */
+export class DeviceListens implements ListenStore {
+  kept: ReadonlyArray<EndedListen> = [];
+  /** What `takeLeft` waits for before it answers, as a slow keychain read does. */
+  answering: Promise<void> = Promise.resolve();
+
+  readonly takeLeft = async (): Promise<ReadonlyArray<EndedListen>> => {
+    await this.answering;
+
+    return this.kept;
+  };
+
+  readonly keep = (listens: ReadonlyArray<EndedListen>): void => {
+    this.kept = listens;
+  };
+}
+
+/** A start as the listening log saved it, its times on the server's clock. */
+interface SavedListen {
+  readonly trackId: string;
+  readonly startedAt: number;
+  readonly endedAt: number;
+}
+
+/**
+ * The core as a device reaches it over one socket, as a Convex client does: a call made while the
+ * socket is shut waits, and runs once it opens, with the arguments it was made with. It carries
+ * `music.play.end` and `core.server.time`.
+ */
+class CoreSocket {
+  #open = true;
+  readonly #waiting: Array<() => void> = [];
+
+  /** Shuts or opens the socket, as a server going out of reach and coming back does. */
+  setOpen(open: boolean): void {
+    this.#open = open;
+
+    if (open) for (const send of this.#waiting.splice(0)) send();
+  }
+
+  /** Waits until the socket is open. */
+  readonly delivered = (): Promise<void> =>
+    this.#open
+      ? Promise.resolve()
+      : new Promise((resolve) => {
+          this.#waiting.push(resolve);
+        });
 }
 
 interface HeldCall {
@@ -279,6 +367,31 @@ export const until = async (
   await until(ready, deadline);
 };
 
+const ListeningAddress = Schema.decodeUnknownSync(Schema.Struct({ port: Schema.Int }));
+
+/** A media server whose health check answers while `healthy` is set, and fails while it is not. */
+export const mediaServer = async () => {
+  const state = { healthy: true };
+
+  const server = createServer((request, response) => {
+    response.writeHead(request.url === "/api/health" && state.healthy ? 200 : 503).end();
+  });
+
+  await new Promise<void>((resolve) => {
+    server.listen(0, "127.0.0.1", resolve);
+  });
+
+  const { port } = ListeningAddress(server.address());
+
+  return {
+    baseUrl: `http://127.0.0.1:${port}`,
+    state,
+    close: () => {
+      server.close();
+    },
+  };
+};
+
 export const settle = (): Promise<void> =>
   new Promise((resolve) => {
     setTimeout(resolve, 0);
@@ -303,6 +416,10 @@ export const setup = (
      * an audio element fires `playing` and `pause` a task after `play()` and `pause()`.
      */
     readonly heldPlayState?: boolean;
+    /** The device's store of starts not sent yet; a new, empty one by default. */
+    readonly listens?: DeviceListens;
+    /** How far the server's clock runs ahead of the device's; 0 by default. */
+    readonly serverAheadMs?: number;
   } = {},
 ) => {
   const record: EngineRecord = {
@@ -319,7 +436,8 @@ export const setup = (
 
   /**
    * Hold `music.queue.play` (keyed `play`), `music.tracks.get`, `music.play.start`,
-   * `music.queue.jump` and `music.play.report`, keyed by their id.
+   * `music.queue.jump` and `music.play.report`, keyed by their id, and `music.play.end`, keyed by
+   * the songs it sends joined by commas.
    */
   const gates = {
     play: new Gate(),
@@ -327,11 +445,14 @@ export const setup = (
     start: new Gate(),
     jump: new Gate(),
     report: new Gate(),
+    end: new Gate(),
   };
 
   const engines: Array<FakeEngine> = [];
   const sent: Array<Sent> = [];
   const clock = { now: 1_000_000, monotonic: 0 };
+  /** The controller's timers, each due at a time on the monotonic clock. */
+  const timers: Array<{ readonly at: number; readonly run: () => void; live: boolean }> = [];
   const saved: Array<ResumePoint | null> = [];
   const systemControls: SystemControls = { handlers: null, commanded: 0 };
   let starts = 0;
@@ -352,6 +473,26 @@ export const setup = (
 
   /** The songs `music.tracks.get` was asked for, in order. */
   const lookups: Array<string> = [];
+
+  /** Every start recorded in history, in order. */
+  const history: Array<Recorded> = [];
+
+  /** Every `music.play.end` call, landed or not, in order. */
+  const ends: Array<EndCall> = [];
+
+  /** Every start the listening log received, in the order their calls landed, sent twice or not. */
+  const listened: Array<EndedListen> = [];
+
+  const listens = options.listens ?? new DeviceListens();
+
+  /** The socket `music.play.end` and `core.server.time` reach the core over. */
+  const socket = new CoreSocket();
+
+  /** The server's clock now. */
+  const serverNow = (): number => clock.now + (options.serverAheadMs ?? 0);
+
+  /** Every start the listening log saved, by the server's clock, in the order their calls ran. */
+  const savedListens: Array<SavedListen> = [];
 
   /** The entry `music.queue.play` answers, read as each call answers, so a test can change it. */
   const answer = { current: options.playCurrent ?? "new" };
@@ -377,16 +518,109 @@ export const setup = (
       sent.push({ name: "jump", args: [itemId] });
       await gates.jump.pass(itemId);
     },
-    report: async (trackId, playbackId) => {
+    report: async (trackId, playbackId, startedAt) => {
       sent.push({ name: "report", args: [trackId, playbackId] });
+      history.push({ trackId, playbackId, startedAt });
       await gates.report.pass(trackId);
     },
+    end: async (sentListens, clockOffsetMs) => {
+      ends.push({ listens: sentListens, clockOffsetMs });
+      await socket.delivered();
+      await gates.end.pass(sentListens.map((listen) => listen.trackId).join(","));
+      listened.push(...sentListens);
+
+      // As `music.play.end` does: each time moves onto the server's clock by the offset sent.
+      savedListens.push(
+        ...sentListens.map((listen) => ({
+          trackId: listen.trackId,
+          startedAt: listen.startedAt + clockOffsetMs,
+          endedAt: listen.endedAt + clockOffsetMs,
+        })),
+      );
+    },
+    serverTime: async () => {
+      await socket.delivered();
+
+      return serverNow();
+    },
+  };
+
+  /** Every batch of diagnostics the player sent, and where to, in order. */
+  const reported: Array<SentBatch> = [];
+  /** The reports' next flush, which `flushReports` runs as its timer would. */
+  let reportFlush: (() => void) | null = null;
+
+  const reports = makePlaybackReporter({
+    platform: "web",
+    now: () => clock.now,
+    send: async (mediaBaseUrl, request) => {
+      reported.push({ mediaBaseUrl, request });
+    },
+    schedule: (run) => {
+      reportFlush = run;
+
+      return () => {
+        reportFlush = null;
+      };
+    },
+  });
+
+  /** Sends the diagnostics queued so far, as the reports' timer does once it runs out. */
+  const flushReports = (): ReadonlyArray<SentBatch> => {
+    reportFlush?.();
+
+    return reported;
+  };
+
+  /** Sends the diagnostics queued and held so far, as the host does when its page goes away. */
+  const leavePage = (): ReadonlyArray<SentBatch> => {
+    reports.flush();
+
+    return reported;
+  };
+
+  /**
+   * Moves both clocks on by `ms`, running each of the controller's timers that comes due on the
+   * way, as time passing does.
+   */
+  const pass = (ms: number): void => {
+    const end = clock.monotonic + ms;
+
+    const nextDue = () =>
+      timers
+        .filter((timer) => timer.live && timer.at <= end)
+        .reduce<(typeof timers)[number] | undefined>(
+          (soonest, timer) => (soonest === undefined || timer.at < soonest.at ? timer : soonest),
+          undefined,
+        );
+
+    for (let due = nextDue(); due !== undefined; due = nextDue()) {
+      // A timer a test moved the clock past runs now.
+      const at = Math.max(due.at, clock.monotonic);
+
+      due.live = false;
+      clock.now += at - clock.monotonic;
+      clock.monotonic = at;
+      due.run();
+    }
+
+    clock.now += end - clock.monotonic;
+    clock.monotonic = end;
   };
 
   const env: ControllerEnvironment = {
     canPlay: () => true,
     now: () => clock.now,
     monotonicNow: () => clock.monotonic,
+    schedule: (run, ms) => {
+      const timer = { at: clock.monotonic + ms, run, live: true };
+
+      timers.push(timer);
+
+      return () => {
+        timer.live = false;
+      };
+    },
     settings: { quality: "lossless", volume: 1, gapless: options.gapless ?? true },
     saveQuality: () => {},
     saveVolume: () => {},
@@ -406,6 +640,9 @@ export const setup = (
         saved.push(point);
       },
     },
+    listens,
+    utcOffsetMinutes: () => 60,
+    reports,
   };
 
   const copies = new Set(options.copies ?? []);
@@ -474,6 +711,20 @@ export const setup = (
   const stop = controller.start();
   const engine = (): FakeEngine => engines.at(-1) ?? instantEngine("html", record);
 
+  /**
+   * Plays on for `ms`: moves both clocks on a second at a time, and has the engine report the song
+   * that much further each time, as a playing engine does.
+   */
+  const listen = (ms: number): void => {
+    for (let left = ms; left > 0; left -= 1000) {
+      const step = Math.min(1000, left);
+      const playing = engine();
+
+      pass(step);
+      playing.emit({ type: "time", positionMs: playing.samplePlayback().positionMs + step });
+    }
+  };
+
   /** A Cast receiver named `name` that plays at once, whose engine `engine()` answers from now. */
   const receiver = (name: string | null) => {
     const played = instantEngine("cast", record);
@@ -509,6 +760,14 @@ export const setup = (
     controller,
     record,
     sent,
+    history,
+    ends,
+    listened,
+    listens,
+    socket,
+    savedListens,
+    listen,
+    pass,
     lookups,
     clock,
     saved,
@@ -520,6 +779,9 @@ export const setup = (
     device,
     systemControls,
     receiver,
+    reported,
+    flushReports,
+    leavePage,
   };
 };
 

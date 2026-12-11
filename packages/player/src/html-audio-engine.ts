@@ -1,5 +1,6 @@
 import { delay, MAX_BUSY_RETRIES } from "./busy-retry";
 import type {
+  EngineName,
   EnginePlayback,
   EngineErrorReason,
   EngineEvent,
@@ -127,6 +128,7 @@ const errorReason = (error: MediaError | null): EngineErrorReason => {
  * asked again after its `Retry-After`, a few times; anything else is reported as an error.
  */
 export class HtmlAudioEngine implements PlayerEngine {
+  readonly name: EngineName = "html-audio";
   readonly #slots: readonly [Slot, Slot];
   readonly #listeners = new Set<(event: EngineEvent) => void>();
   #current = 0;

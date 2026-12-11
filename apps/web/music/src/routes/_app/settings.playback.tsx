@@ -5,9 +5,10 @@ import { Segmented } from "@/components/ui/segmented";
 import { useAppHotkeyList } from "@tanstack/react-hotkeys";
 import { createFileRoute } from "@tanstack/react-router";
 import { useTheme } from "next-themes";
+import { Fragment } from "react";
 
 import { SettingsHeader } from "@/components/settings/settings-ui";
-import { GLOBAL_GROUP } from "@/lib/hotkeys";
+import { shortcutSheet } from "@/lib/shortcut-sheet";
 
 export const Route = createFileRoute("/_app/settings/playback")({ component: PlaybackSettings });
 
@@ -38,9 +39,7 @@ function PlaybackSettings() {
   const { theme, setTheme } = useTheme();
   const { quality, setQuality, engine } = usePlayer();
 
-  const shortcuts = useAppHotkeyList().filter(
-    ({ appHotkey }) => appHotkey.meta?.group === GLOBAL_GROUP,
-  );
+  const shortcuts = shortcutSheet(useAppHotkeyList().map(({ appHotkey }) => appHotkey));
 
   return (
     <div className="flex max-w-180 flex-col gap-7">
@@ -81,17 +80,31 @@ function PlaybackSettings() {
       </div>
       <div className="flex flex-col gap-3">
         <span className="font-sans text-base/sm font-semibold text-text">Keyboard shortcuts</span>
-        <dl className="flex flex-col">
-          {shortcuts.map(({ appHotkey }) => (
-            <div
-              key={appHotkey.id}
-              className="flex h-row items-center justify-between gap-4 border-b border-border"
-            >
-              <dt className="font-sans text-base/sm text-text">{appHotkey.meta?.name}</dt>
-              <dd>{appHotkey.hotkey === null ? null : <Keys hotkey={appHotkey.hotkey} />}</dd>
-            </div>
-          ))}
-        </dl>
+        {shortcuts.map(({ group, rows }) => (
+          <section key={group} aria-label={group} className="flex flex-col pt-3">
+            <h3 className="font-mono text-xs/xs tracking-mono text-text-muted uppercase">
+              {group}
+            </h3>
+            <dl className="flex flex-col">
+              {rows.map(({ name, hotkeys }) => (
+                <div
+                  key={name}
+                  className="flex h-row items-center justify-between gap-4 border-b border-border"
+                >
+                  <dt className="font-sans text-base/sm text-text">{name}</dt>
+                  <dd className="flex items-center gap-2 font-sans text-sm/xs text-text-muted">
+                    {hotkeys.map((hotkey, index) => (
+                      <Fragment key={index}>
+                        {index === 0 ? null : <span>or</span>}
+                        <Keys hotkey={hotkey} />
+                      </Fragment>
+                    ))}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          </section>
+        ))}
       </div>
     </div>
   );

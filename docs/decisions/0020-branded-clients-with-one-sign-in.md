@@ -559,8 +559,36 @@ artboards stays open (`docs/architecture.md`, "Open").
 - Each load starts the song with `music.play.start` and streams it with that start's ticket. The
   controller renews the ticket before it expires, worked out from the ticket's own lifetime so a
   skewed device clock still renews in time, and once more after the server refuses it (`401`), as
-  old music renewed its signed URLs (ADR 0010). A start that plays is reported once with
-  `music.play.report`.
+  old music renewed its signed URLs (ADR 0010). A start is reported once with `music.play.report`,
+  once the listener heard half the song or 30 seconds of it, whichever is shorter
+  (`play-count.ts`). Heard time is how far the engine's reports say the song moved on, never
+  further than the player's own clock allows, so a pause, a stall, or a seek adds nothing, and a
+  song skipped sooner is no play. A fresh ticket or a move to a Cast receiver goes on with the same
+  start; repeat one and a gapless move to the next song start a new one.
+- Every start that played also goes to the person's listening log once it ends, early skips
+  included, with `music.play.end`: when it began and ended, the song time heard as counted for a
+  play, and how it ended. `finished` played to the song's end, `skipped` gave way to another song,
+  and `stopped` ended with nothing after it: playback moved to another device, the person joined
+  a session or left one, or the player closed. A song autoplay added and a session's song say so.
+  History, its plays, and what reads them are unchanged. The server records a start once by the
+  playback it first played from, or a downloaded copy's by its song and start on the device's
+  clock, however often it is sent. It keeps the heard time as the player counted it, in whole
+  milliseconds up to a day: the start's times are on the device's clock, which can be set at any
+  moment, so they cannot check it. It moves each time onto its own clock by `clockOffsetMs`, which
+  the player measures just before each send (`measureClockOffset` in the SDK): it reads
+  `core.server.time`, takes the reading as made halfway through the round trip, and reads again
+  when a trip took longer than 4 seconds, so the offset is off by 2 seconds at most. The offset
+  travels in the call, so a call a Convex client holds through an outage and delivers on
+  reconnect, with the arguments it was made with, still saves the times its starts played; a send
+  time in the call would count that wait as clock skew. The phone's offline plays
+  (`music.play.reportOffline`) send the offset the same way. The browser keeps the
+  starts it has not sent, and the playing one every 5 seconds, in local storage: a slot per tab
+  and person. The next tab of that person takes a closed tab's slot and sends it, so closing a tab
+  mid-song loses at most 5 seconds of it. A tab tells live slots by the Web Lock each tab holds on
+  its own, or, over plain http where browsers give no Web Locks, by asking the other tabs on a
+  `BroadcastChannel`: a slot no tab answers for within a second is a closed tab's. A frozen tab
+  can't answer, so its slot goes as last kept, and the start records once with what was heard
+  then. A guest's page keeps them only while it is open.
 - Quality, volume, and gapless come from the synced settings (D36): `streamQuality` and `volume`
   for this device, `gapless` for the person. Old music's three qualities map onto the core's tiers
   (`lossless` from `auto` and `original`, `high` from `high` and `standard`, `data-saver` from
@@ -658,11 +686,15 @@ questions, and `@lar-media/mobile-core/qr-code` drawn black on white. It differs
 - Quality and volume are the core's device settings, gapless the person's. A phone's `auto` plays
   `high` (AAC 320 kbps), as old music's phone started: lossless is a choice in settings.
 - While the server cannot be reached, the player plays the phone's own queue of downloaded songs,
-  seeded from the core's last queue, as old music's local session did. Its plays go to history
-  with `music.play.reportOffline` once the server answers, and a queue changed here replaces the
-  core's at the next pause. The app finds the server gone by asking the media server's health
-  check, since the platform client does not say how its connection stands; a new queue that goes
-  unanswered for 4 seconds asks at once.
+  seeded from the core's last queue, as old music's local session did. Its plays, counted as on
+  the web and each stamped with when it started, go to history with `music.play.reportOffline`
+  once the server answers, and a queue changed here replaces the core's at the next pause. The
+  app finds the server gone by asking the media server's health check, since the platform client
+  does not say how its connection stands; a new queue that goes unanswered for 4 seconds asks at
+  once.
+- Starts go to the listening log as on the web. The phone keeps the ones not sent, and the playing
+  one every 5 seconds, in its keychain for the person and server, and sends them at the next
+  launch and each time the server answers again.
 
 ### Downloads (ADR 0019)
 

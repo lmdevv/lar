@@ -104,6 +104,18 @@ Mark a movie, an episode, or a whole show watched.
 - Arguments: `{ titleId: Id<"titles">; episodeId?: Id<"episodes"> }`
 - Result: `null`
 
+## `movies.history.viewings`
+
+List your viewings, newest first: each start of a movie or an episode and how long it played.
+
+- CLI: `lar movies history viewings`
+- Kind: query
+- Does: reads
+- Scope: movies:read
+- Arguments: `{ paginationOpts: { numItems: number; cursor: string | null; endCursor?: string | null; id?: number; maximumRowsRead?: number; maximumBytesRead?: number } }`
+- Pages: `--limit <n>` (default 100) and `--cursor <continueCursor>`
+- Result: `{ page: Array<{ titleId: Id<"titles">; episodeId: Id<"episodes"> | null; fileId: Id<"mediaFiles">; name: string; episode: { seasonNumber: number; episodeNumber: number; name: string } | null; startedAt: number; lastAt: number; watchedMs: number; fromPositionMs: number; toPositionMs: number; durationMs: number; session: boolean; offline: boolean; deviceId: Id<"devices"> | null; utcOffsetMinutes: number }>; continueCursor: string; isDone: boolean; splitCursor?: string | null; pageStatus?: "SplitRecommended" | "SplitRequired" | null }`
+
 ## `movies.imports.cancel`
 
 Stop a Jellyfin or Plex import, as an owner or an admin; what it already wrote stays.
@@ -240,24 +252,24 @@ Search the cast and crew of the titles you may see by name.
 
 ## `movies.play.report`
 
-Save your position in a file you started, marking it watched at the end.
+Save your position in a file you started and how long it played, marking it watched at the end.
 
 - CLI: `lar movies play report`
 - Kind: mutation
 - Does: adds
 - Scope: movies:play
-- Arguments: `{ fileId: Id<"mediaFiles">; positionMs: number; durationMs?: number; event: "tick" | "pause" | "resume" | "seek" | "ended"; playbackId: string; startedAt: number }`
+- Arguments: `{ fileId: Id<"mediaFiles">; positionMs: number; durationMs?: number; event: "tick" | "pause" | "resume" | "seek" | "ended"; playbackId: string; startedAt: number; viewing?: { watchedMs: number; session: boolean; utcOffsetMinutes: number } }`
 - Result: `{ applied: boolean; watched: boolean }`
 
 ## `movies.play.reportOffline`
 
-Save progress made while playing a download offline; newer progress elsewhere wins.
+Save progress made playing a download offline and how long it played; newer progress elsewhere wins.
 
 - CLI: `lar movies play report-offline`
 - Kind: mutation
 - Does: adds
 - Scope: movies:play
-- Arguments: `{ fileId: Id<"mediaFiles">; positionMs: number; durationMs: number; playedAt: number; sentAt: number }`
+- Arguments: `{ fileId: Id<"mediaFiles">; positionMs: number; durationMs: number; playedAt: number; clockOffsetMs?: number; sentAt?: number; viewing?: { startedAt: number; fromPositionMs: number; watchedMs: number; utcOffsetMinutes: number } }`
 - Result: `{ applied: boolean; watched: boolean }`
 
 ## `movies.play.start`

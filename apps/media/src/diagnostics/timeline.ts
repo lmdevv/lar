@@ -1,11 +1,13 @@
 import {
   atLeast,
   type ClientPlatform,
+  type DeviceEntry,
   type DiagnosedSession,
   type DiagnosticsCounts,
   type Drift,
   type DriftSummary,
   type LogRecord,
+  type PlaybackApp,
   type PlaybackDiagnostics,
   type TimelineEntry,
   type TimelineKind,
@@ -131,6 +133,156 @@ const REFUSALS = new Map<string, (fields: Annotations) => string>([
   ["TranscodeCapacityReached", (fields) => `every ${text(fields["slots"])} slot is taken`],
   ["InsufficientTranscodeSpace", () => "the transcode folder is out of space"],
 ]);
+
+const RENEWAL_TRIGGERS = new Map([
+  ["due", "it was near its expiry"],
+  ["refused", "the media server refused the stream"],
+  ["expired", "the player found it expired"],
+]);
+
+const UNPLAYABLE_REASONS = new Map([
+  ["refused", "the media server would not serve the song, even on a new ticket"],
+  ["failed", "every way the player tried to play the song failed"],
+]);
+
+const startAt = (fields: Annotations): string =>
+  number(fields["startMs"]) > 0 ? ` from ${position(number(fields["startMs"]) / 1000)}` : "";
+
+/** The line of a music stream request the media service did not serve. */
+const unserved = (why: string): Rule => ({
+  kind: "request-failed",
+  source: "server",
+  summary: () => `Stream not served: ${why}`,
+});
+
+/** Why a Connect request a device took ended as it did, after `Connect request #<n> (<ask>) `. */
+const CONNECT_OUTCOMES: ReadonlyMap<string, string> = new Map([
+  ["applied", "applied"],
+  ["stale", "dropped: this device had already handled it or a later request"],
+  ["not-leading", "not taken: another tab of this browser speaks for the device"],
+  ["following-jam", "dropped: this device follows a Jam, which controls it"],
+  ["other-song", "settled without applying: it was for another song than the one loaded here"],
+  ["nothing-playing", "settled without applying: no song was loaded here"],
+  ["steer-refused", "settled without applying: the player had no song to play, pause, or seek"],
+  ["load-gone", "dropped: the load it asked for was replaced, failed, or moved on from here"],
+  ["load-replaced", "dropped while it started: a newer request replaced it"],
+  ["queue-write-failed", "dropped: writing its new queue failed"],
+  ["album-fetch-failed", "dropped: reading the album's songs failed"],
+  ["unknown-item", "dropped: it named neither a song nor an album"],
+  ["core-settled", "dropped while it started: the core settled it, as after 30 s with no report"],
+]);
+
+const JAM_STATES: ReadonlyMap<string, string> = new Map([
+  ["following", "Following the Jam's clock"],
+  ["buffering", "Buffering in the Jam; it catches up once it plays again"],
+  ["blocked", "The browser blocked autoplay: the Jam plays here only after a tap"],
+  [
+    "detached",
+    "Paused here by a listener who may not control the Jam: not following until they play",
+  ],
+  ["held", "Paused the Jam for this player's stall, until it plays again"],
+  ["unavailable", "The Jam's song is one this listener may not play: nothing plays here"],
+  ["left", "Stopped following the Jam: the person left or was removed, or the Jam ended"],
+]);
+
+/** A request's lag, or why there is none. */
+const lagOf = (fields: Annotations): string =>
+  Predicate.isNumber(fields["lagMs"])
+    ? `${duration(fields["lagMs"])} after it was made`
+    : "lag unknown: the server's clock was not measured yet";
+
+const jamDriftOf = (fields: Annotations): string =>
+  Predicate.isNumber(fields["medianDriftMs"])
+    ? `; drift median ${String(fields["medianDriftMs"])} ms, worst ${text(fields["worstDriftMs"])} ms over ${plural(number(fields["samples"]), "sample")}`
+    : "";
+
+/** The lines of the decisions a music device reports (`DeviceObservation`). */
+const DEVICE_RULES: ReadonlyArray<readonly [string, Rule]> = [
+  [
+    LogEvent.connectRequest,
+    {
+      kind: "connect-request",
+      source: "device",
+      summary: (fields) =>
+        `Connect request #${text(fields["revision"])} (${text(fields["ask"])}) ${CONNECT_OUTCOMES.get(text(fields["outcome"])) ?? text(fields["outcome"])}; held ${duration(fields["heldMs"])}, ${lagOf(fields)}`,
+    },
+  ],
+  [
+    LogEvent.connectSuperseded,
+    {
+      kind: "connect-request",
+      source: "device",
+      summary: (fields) =>
+        `A tap here made ${plural(number(fields["requests"]), "Connect request")} moot, up to #${text(fields["revision"])}`,
+    },
+  ],
+  [
+    LogEvent.connectLead,
+    {
+      kind: "connect-state",
+      source: "device",
+      summary: (fields) =>
+        fields["leading"] === true
+          ? "This tab now speaks for the browser's device: it takes Connect requests"
+          : "Another tab of this browser took over the device's Connect requests",
+    },
+  ],
+  [
+    LogEvent.connectLocalQueue,
+    {
+      kind: "connect-state",
+      source: "device",
+      summary: (fields) =>
+        fields["local"] === true
+          ? "Playing the phone's own offline queue: it takes no Connect requests"
+          : "Back on the server's queue: it takes Connect requests again",
+    },
+  ],
+  [
+    LogEvent.moveUnanswered,
+    {
+      kind: "connect-move",
+      source: "device",
+      summary: (fields) =>
+        `Moving playback to device ${text(fields["targetDeviceId"])} got no answer, and the app gave up`,
+    },
+  ],
+  [
+    LogEvent.jamFollow,
+    {
+      kind: "jam-state",
+      source: "device",
+      summary: (fields) => JAM_STATES.get(text(fields["state"])) ?? text(fields["state"]),
+    },
+  ],
+  [
+    LogEvent.jamCorrections,
+    {
+      kind: "jam-corrections",
+      source: "device",
+      summary: (fields) =>
+        `Over ${duration(fields["windowMs"])} in the Jam: ${plural(number(fields["seeks"]), "seek")}, ${plural(number(fields["nudges"]), "rate nudge")}${jamDriftOf(fields)}; ${plural(number(fields["ignoredEvents"]), "ignored player event")}, ${plural(number(fields["droppedClockSamples"]), "dropped clock sample")}, ${plural(number(fields["refusedMoves"]), "refused move")}`,
+    },
+  ],
+  [
+    LogEvent.lockScreenIgnored,
+    {
+      kind: "lock-screen",
+      source: "device",
+      summary: (fields) =>
+        `A lock-screen ${text(fields["press"])} press was ignored: a newer choice came first`,
+    },
+  ],
+  [
+    LogEvent.deviceEventsDropped,
+    {
+      kind: "device-dropped",
+      source: "device",
+      summary: (fields) =>
+        `The device left out ${plural(number(fields["dropped"]), "Connect or Jam event")}, past its limit`,
+    },
+  ],
+];
 
 const RULES = new Map<string, Rule>([
   [
@@ -269,7 +421,7 @@ const RULES = new Map<string, Rule>([
       kind: "buffering-started",
       source: "player",
       summary: (fields) =>
-        `Buffering at ${position(fields["positionSeconds"])} with ${number(fields["bufferedAheadSeconds"]).toFixed(1)} s buffered ahead`,
+        `Buffering at ${position(fields["positionSeconds"])}${Predicate.isNumber(fields["bufferedAheadSeconds"]) ? ` with ${fields["bufferedAheadSeconds"].toFixed(1)} s buffered ahead` : ""}`,
     },
   ],
   [
@@ -317,10 +469,88 @@ const RULES = new Map<string, Rule>([
       summary: (fields) => `Recovery: ${text(fields["action"])} (${text(fields["reason"])})`,
     },
   ],
+  [
+    LogEvent.ticketRenewal,
+    {
+      kind: "ticket-renewal",
+      source: "player",
+      summary: (fields) => {
+        const why = RENEWAL_TRIGGERS.get(text(fields["trigger"])) ?? text(fields["trigger"]);
+
+        if (fields["renewed"] === true) return `Renewed the stream's ticket: ${why}`;
+
+        return fields["abandoned"] === true
+          ? `Was renewing the stream's ticket (${why}) when the start ended`
+          : `Could not renew the stream's ticket (${why})`;
+      },
+    },
+  ],
+  [
+    LogEvent.unplayable,
+    {
+      kind: "unplayable",
+      source: "player",
+      summary: (fields) =>
+        `Gave up on the song: ${UNPLAYABLE_REASONS.get(text(fields["reason"])) ?? text(fields["reason"])}`,
+    },
+  ],
+  [
+    LogEvent.eventsDropped,
+    {
+      kind: "events-dropped",
+      source: "player",
+      summary: (fields) =>
+        `Left out ${plural(number(fields["dropped"]), "event")} of this start${fields["earlierStarts"] === true ? " or earlier ones" : ""}, past the player's limits`,
+    },
+  ],
+  [
+    LogEvent.musicStream,
+    {
+      kind: "stream-started",
+      source: "server",
+      summary: (fields) =>
+        `Stream requested: ${text(fields["profile"])}${startAt(fields)}${Predicate.isString(fields["range"]) ? ` (${fields["range"]})` : ""}`,
+    },
+  ],
+  [
+    LogEvent.musicTranscodeFailed,
+    {
+      kind: "request-failed",
+      source: "server",
+      summary: (fields) => `Transcode to ${text(fields["profile"])} failed; answered 502`,
+    },
+  ],
+  [
+    LogEvent.musicLiveFailed,
+    {
+      kind: "request-failed",
+      source: "server",
+      summary: (fields) =>
+        `Transcode to ${text(fields["profile"])} failed mid-stream; the stream broke off`,
+    },
+  ],
+  [
+    LogEvent.musicTranscodeFallback,
+    {
+      kind: "mode-changed",
+      source: "server",
+      summary: (fields) =>
+        `Transcode to ${text(fields["profile"])} failed; served the original instead`,
+    },
+  ],
+  [LogEvent.musicOffsetRunsBusy, unserved("too many seeks are transcoding (503)")],
+  [LogEvent.musicCatalogUnavailable, unserved("the music catalog did not answer (503)")],
+  [LogEvent.musicFileMissing, unserved("the song's file is missing (404)")],
+  [LogEvent.musicFileUnreadable, unserved("the song's file could not be read (500)")],
+  [LogEvent.musicOutsideLibrary, unserved("the song's file is outside its library (404)")],
+  ...DEVICE_RULES,
 ]);
 
 const IDENTITY_FIELDS: ReadonlySet<string> = new Set([
   "sessionId",
+  "playbackId",
+  "startId",
+  "app",
   "userId",
   "source",
   "occurredAt",
@@ -334,17 +564,25 @@ const occurredAt = (record: LogRecord): Option.Option<number> => {
   return Number.isNaN(time) ? Option.none() : Option.some(time);
 };
 
-const messageOf = (record: LogRecord): string =>
-  Predicate.isString(record.message) ? record.message : "";
+/** A record's event name: its message, or the first part of one logged with its error. */
+const messageOf = (record: LogRecord): string => {
+  const { message } = record;
+  const first: unknown = Array.isArray(message) ? message[0] : message;
 
-const entryOf = (record: LogRecord): Option.Option<TimelineEntry> => {
+  return Predicate.isString(first) ? first : "";
+};
+
+const entryOf = (record: LogRecord, sessionId: PlaybackSessionId): Option.Option<TimelineEntry> => {
   const rule = RULES.get(messageOf(record));
   const fields = record.annotations;
+  // A device's line names the playback loaded on it then, not a session of its own.
+  const named = fields["sessionId"] ?? fields["playbackId"];
 
   if (rule === undefined || (rule.keep !== undefined && !rule.keep(fields))) return Option.none();
 
   return Option.map(occurredAt(record), (at) => ({
     at: EpochMillis.make(at),
+    sessionId: Predicate.isString(named) ? PlaybackSessionId.make(named) : sessionId,
     source: rule.source,
     kind: rule.kind,
     level: record.level,
@@ -420,6 +658,61 @@ const isPlatform = (value: Schema.Json | undefined): value is ClientPlatform =>
 const platformOf = (records: ReadonlyArray<LogRecord>): ClientPlatform | null =>
   records.map((record) => record.annotations["platform"]).find(isPlatform) ?? null;
 
+const TRUNCATED =
+  "Only the latest records fit in one timeline; earlier events of this session are left out.";
+
+const infoDropped = (logLevel: LogLevel.LogLevel, lost: string): string =>
+  `The media service logs at ${logLevel.toUpperCase()} and above (LOG_LEVEL=${logLevel.toLowerCase()}), so it keeps no INFO records: ${lost} are missing. Set LOG_LEVEL=info to keep them.`;
+
+/** What a song's timeline does not hold, as `missingEvidence` says it of a movie's. */
+const missingOfSong = (
+  entries: ReadonlyArray<TimelineEntry>,
+  { fromPlayer, truncated, logLevel }: Pick<Keeping, "fromPlayer" | "truncated" | "logLevel">,
+): ReadonlyArray<string> => {
+  const dropsInfo = LogLevel.isGreaterThan(logLevel, "Info");
+  const dropped = sumOf(entries, "events-dropped", "dropped");
+
+  return [
+    ...(truncated ? [TRUNCATED] : []),
+    ...(dropsInfo
+      ? [
+          infoDropped(
+            logLevel,
+            "stream requests, startups, the start of each stall, stalls under a second, and ticket renewals",
+          ),
+        ]
+      : []),
+    ...(dropsInfo || countOf(entries, "stream-started") > 0
+      ? []
+      : [
+          "The media service logged no stream request for this start: it began before the oldest log file (LOG_RETENTION_DAYS), or its stream never reached this media service.",
+        ]),
+    ...(fromPlayer || dropsInfo
+      ? []
+      : [
+          "The player reported nothing for this start: it played without a wait, a stall, or an error, as a song that follows another without a gap does, or its reports were lost on the way.",
+        ]),
+    ...(countOf(entries, "buffering-started") > 0
+      ? ["Stalls do not say how much was buffered: music players do not report it."]
+      : []),
+    ...(dropped > 0
+      ? [
+          `The player left out ${plural(dropped, "event")} past what it reports for one start or in one minute.`,
+        ]
+      : []),
+  ];
+};
+
+/** Why a song's timeline has no drift: there is no picture. */
+const SONG_DRIFT: Drift = {
+  status: "not-measured",
+  reason: "A song has no picture, so there is no audio/video drift to measure.",
+};
+
+/** The app whose playback `records` show: music when any names it, as music's records all do. */
+const appOf = (records: ReadonlyArray<LogRecord>): PlaybackApp =>
+  records.some((record) => record.annotations["app"] === "music") ? "music" : "movies";
+
 interface Keeping {
   readonly fromPlayer: boolean;
   readonly unplacedLoads: number;
@@ -446,14 +739,13 @@ const missingEvidence = (
   );
 
   return [
-    ...(truncated
-      ? [
-          "Only the latest records fit in one timeline; earlier events of this session are left out.",
-        ]
-      : []),
+    ...(truncated ? [TRUNCATED] : []),
     ...(dropsInfo
       ? [
-          `The media service logs at ${logLevel.toUpperCase()} and above (LOG_LEVEL=${logLevel.toLowerCase()}), so it keeps no INFO records: stream starts, player attaches, startups, the start of each stall, and stalls under a second are missing. Set LOG_LEVEL=info to keep them.`,
+          infoDropped(
+            logLevel,
+            "stream starts, player attaches, startups, the start of each stall, and stalls under a second",
+          ),
         ]
       : []),
     ...(suppressedFailures > 0
@@ -617,6 +909,7 @@ const withStartupLoads = (
   return {
     entries: entries.with(at, {
       at: startup.at,
+      sessionId: startup.sessionId,
       source: startup.source,
       kind: startup.kind,
       level: startup.level,
@@ -639,8 +932,9 @@ const withStartupLoads = (
 
 /**
  * The timeline of session `sessionId` from its records, oldest first; none when no record names a
- * playback event. `truncated` says the records are only the latest of more, and `logLevel` is the
- * least severe level the service logs, which decides what the records can hold.
+ * playback event. A song's records may name each playback its start went on with, and each entry
+ * keeps the one its record names. `truncated` says the records are only the latest of more, and
+ * `logLevel` is the least severe level the service logs, which decides what the records can hold.
  */
 export const timelineOf = (
   sessionId: PlaybackSessionId,
@@ -652,7 +946,7 @@ export const timelineOf = (
 
   const { entries, placed } = withStartupLoads(
     records
-      .flatMap((record) => Option.toArray(entryOf(record)))
+      .flatMap((record) => Option.toArray(entryOf(record, sessionId)))
       .toSorted((left, right) => left.at - right.at),
     loads,
   );
@@ -661,30 +955,70 @@ export const timelineOf = (
   const last = entries.at(-1);
 
   if (first === undefined || last === undefined) return Option.none();
+  const app = appOf(records);
   const platform = platformOf(records);
   const windows = driftWindowsOf(records);
   const fromPlayer = windows.length > 0 || entries.some((entry) => entry.source === "player");
 
   return Option.some({
     sessionId,
+    app,
     firstSeenAt: first.at,
     lastSeenAt: last.at,
     platform,
     counts: countsOf(entries),
-    drift: driftOf(windows, platform, fromPlayer, logLevel),
-    missing: missingEvidence(entries, platform, {
-      fromPlayer,
-      unplacedLoads: placed ? 0 : loads.length,
-      truncated,
-      logLevel,
-      suppressedFailures: records
-        .filter((record) => messageOf(record) === LogEvent.requestFailuresSuppressed)
-        .reduce((total, record) => total + number(record.annotations["failures"]), 0),
-    }),
+    drift: app === "music" ? SONG_DRIFT : driftOf(windows, platform, fromPlayer, logLevel),
+    missing:
+      app === "music"
+        ? missingOfSong(entries, { fromPlayer, truncated, logLevel })
+        : missingEvidence(entries, platform, {
+            fromPlayer,
+            unplacedLoads: placed ? 0 : loads.length,
+            truncated,
+            logLevel,
+            suppressedFailures: records
+              .filter((record) => messageOf(record) === LogEvent.requestFailuresSuppressed)
+              .reduce((total, record) => total + number(record.annotations["failures"]), 0),
+          }),
     truncated,
     entries,
   });
 };
+
+/**
+ * The decisions devices reported in `records` (`DeviceObservation`), oldest first; records of
+ * anything else are left out.
+ */
+export const deviceEntriesOf = (records: ReadonlyArray<LogRecord>): ReadonlyArray<DeviceEntry> =>
+  records
+    .flatMap((record): ReadonlyArray<DeviceEntry> => {
+      const rule = RULES.get(messageOf(record));
+      const fields = record.annotations;
+      const at = occurredAt(record);
+      const platform = fields["platform"];
+
+      if (rule?.source !== "device" || Option.isNone(at) || !isPlatform(platform)) return [];
+
+      return [
+        {
+          at: EpochMillis.make(at.value),
+          deviceId: Predicate.isString(fields["deviceId"]) ? fields["deviceId"] : null,
+          platform,
+          playbackId: Predicate.isString(fields["playbackId"])
+            ? PlaybackSessionId.make(fields["playbackId"])
+            : null,
+          kind: rule.kind,
+          level: record.level,
+          summary: rule.summary(fields),
+          details: Object.fromEntries(
+            Object.entries(fields).filter(
+              ([key]) => !IDENTITY_FIELDS.has(key) && key !== "deviceId" && key !== "platform",
+            ),
+          ),
+        },
+      ];
+    })
+    .toSorted((left, right) => left.at - right.at);
 
 /** The accounts `records` name, from their `userId` annotations. */
 export const ownersOf = (records: ReadonlyArray<LogRecord>): ReadonlySet<string> =>

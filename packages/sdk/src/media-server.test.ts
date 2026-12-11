@@ -5,12 +5,14 @@ import {
   AppEventsRequest,
   ClientDiagnosticsRequest,
   ClientErrorReport,
+  DeviceEventsRequest,
   PlayerObservation,
 } from "@lar-media/contracts/diagnostics";
+import { PlaybackSessionId } from "@lar-media/contracts/ids";
 import { StartedPlayback } from "@lar-media/contracts/models/playback";
 import { StreamId } from "@lar-media/contracts/media-playback";
 import { Effect, Exit, Option, Predicate, Redacted, Schema, Scope } from "effect";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createMediaServer } from "./media-server";
 import type { Playback } from "./playback";
@@ -91,6 +93,7 @@ const decodeReport = Schema.decodeUnknownSync(
 
 const context = {
   platform: "web",
+  app: "movies",
   appVersion: "0.2.0",
   kind: "render",
   route: "/movies/watch/title-1",
@@ -185,6 +188,12 @@ describe("createMediaServer", () => {
     expect(received.map((each) => decodeReport(each.body).message)).toEqual(["Boom", "Another"]);
   });
 
+  it("sends no caught error while signed out", async () => {
+    await signedOut().reportCaught(new Error("Broke on the sign-in page"), context);
+
+    expect(received).toEqual([]);
+  });
+
   it("pauses caught errors after the server refuses one for its budget, and never rejects", async () => {
     const media = signedIn();
 
@@ -242,5 +251,50 @@ describe("app events", () => {
       _tag: "RateLimited",
       retryAfterSeconds: 60,
     });
+  });
+});
+
+const decodeDeviceEvents = Schema.decodeUnknownSync(
+  Schema.fromJsonString(Schema.toCodecJson(DeviceEventsRequest)),
+);
+
+const deviceEvents: DeviceEventsRequest = {
+  platform: "web",
+  app: "music",
+  events: [
+    {
+      ageMs: 40,
+      playbackId: PlaybackSessionId.make("0f1e2d3c-4b5a-4968-8776-655443322110"),
+      event: {
+        _tag: "ConnectRequest",
+        revision: 7,
+        ask: "transport",
+        outcome: "applied",
+        lagMs: 320,
+        heldMs: 4,
+      },
+    },
+  ],
+};
+
+describe("device events", () => {
+  it("sends a batch as the signed-in person, whose session names the device, that outlives its page", async () => {
+    const sent = vi.spyOn(globalThis, "fetch");
+
+    expect(await signedIn().reportDeviceEvents(deviceEvents)).toBe("sent");
+
+    const inits = sent.mock.calls.map(([, init]) => init?.keepalive);
+
+    sent.mockRestore();
+    expect(inits).toStrictEqual([true]);
+    expect(received.map((each) => [each.path, each.authorization])).toEqual([
+      ["/api/device-events", "Bearer jwt-1"],
+    ]);
+    expect(decodeDeviceEvents(received[0]?.body)).toEqual(deviceEvents);
+  });
+
+  it("sends nothing while signed out, and says so", async () => {
+    expect(await signedOut().reportDeviceEvents(deviceEvents)).toBe("signed-out");
+    expect(received).toEqual([]);
   });
 });

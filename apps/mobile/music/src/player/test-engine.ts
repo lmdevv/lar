@@ -31,6 +31,7 @@ export const instantEngine = (loads: Array<Load>): TestEngine => {
   };
 
   return {
+    name: "avplayer",
     dropStream: () => {
       emit({ type: "error", reason: "network", message: "The network dropped" });
     },

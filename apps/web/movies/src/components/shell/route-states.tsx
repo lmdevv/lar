@@ -1,13 +1,13 @@
 import { Button } from "@lar-media/ui/components/button";
 import { buttonVariants } from "@lar-media/ui/lib/button-variants";
 import { CalmState } from "@lar-media/ui/components/calm-state";
+import { useReportAppError } from "@lar-media/ui/components/error-reporting";
 import { cn } from "@lar-media/ui/lib/utils";
 import { Link, useMatches, useRouter } from "@tanstack/react-router";
 import type { ErrorComponentProps } from "@tanstack/react-router";
 import { createContext, useContext, useEffect } from "react";
 import type { ReactNode } from "react";
 
-import { useReportAppError } from "@/session/error-reporting";
 import { useScopes } from "@/session/session";
 
 import { MoviesMark } from "./movies-mark";

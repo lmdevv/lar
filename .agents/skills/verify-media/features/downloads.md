@@ -78,8 +78,9 @@ Preconditions:
   <n> of 11 songs downloaded`, then `Downloaded. Remove download`, within a minute.
 - **Music, offline.** `$S ios offline on`, then tap the album's `Play` by the point `$S ios find
   Play` prints: the mini player reads `Now playing: Hoist, Andy G. Cohen` with `Pause`, and in Now
-  Playing `Position` advances. `$S cli -- music history list` doesn't list `Hoist` yet; after
-  `$S ios offline off` it lists it first, within a few seconds.
+  Playing `Position` advances. Let it pass `0:30`, the listening history waits for: `$S cli --
+  music history list` still doesn't list `Hoist` while the phone is offline. After `$S ios offline
+  off` it lists it first, within a few seconds, as played when it started.
 - **Music, remove all.** `/settings/downloads` reads `11 songs · 80 MB` under `Storage`.
   `$S ios open /settings/downloads/remove-all` asks `Remove all downloads?` with `Remove 80 MB` and
   `Keep downloads`; `$S ios tap --label "Remove 80 MB"` leaves `Nothing downloaded`, and the

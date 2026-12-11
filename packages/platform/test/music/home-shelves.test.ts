@@ -8,12 +8,12 @@ import { patchByHand } from "../admin";
 import { member, sharedAdmin } from "../devices";
 import type { Member } from "../devices";
 import { guestOf } from "../guests";
-import { unshare } from "../probe";
+import { seedLibraries, share, unshare } from "../probe";
 import type { Song } from "../probe";
-import { refusal } from "../sign-in";
+import { refusal, unique } from "../sign-in";
 import { coreStackFromEnvFile } from "../stack-env";
 import type { CoreStack } from "../stack-env";
-import { allPages, at, musicShelf, onAlbum, trackAt } from "./shelf";
+import { albumsByTitle, allPages, at, musicShelf, onAlbum, trackAt } from "./shelf";
 import type { Shelf } from "./shelf";
 import { addedAgo, catalogOf, dayOf, days, playedAgo, playsOf } from "./stats";
 
@@ -48,15 +48,6 @@ const named = (shelf: Shelf, songs: ReadonlyArray<Song>, name: string): Id<"trac
     songs.findIndex((song) => song.name === name),
   );
 
-/** `who`'s albums by title, read from the album list. */
-const albumsByTitle = async (who: Member): Promise<ReadonlyMap<string, Id<"albums">>> => {
-  const { rows } = await allPages((cursor) =>
-    who.signedIn.client.query(api.music.albums.list, { paginationOpts: { numItems: 200, cursor } }),
-  );
-
-  return new Map(rows.map((album) => [album.title, album.id]));
-};
-
 /** Turns the explicit filter on for `who`, as the shared admin. */
 const filterExplicit = async (core: CoreStack, who: Member): Promise<void> => {
   const admin = await sharedAdmin(core);
@@ -77,6 +68,34 @@ const songsBy = (artist: string, genre: string, year: number, count: number): Re
     genre,
     year,
   }));
+
+/** 10 artists of 2 albums of 8 songs, a year apart from 2001; every fourth song explicit. */
+const popSongs: ReadonlyArray<Song> = Array.from({ length: 160 }, (_, n) => {
+  const album = Math.floor(n / 8);
+
+  return {
+    name: `Pop song ${n}`,
+    explicit: n % 4 === 0,
+    album: `Pop album ${album}`,
+    artist: `Pop ${Math.floor(album / 2)}`,
+    genre: "Pop",
+    year: 2001 + (album % 10),
+  };
+});
+
+/** The id of the artist named `name` among those `who` sees. */
+const artistNamed = async (who: Member, name: string): Promise<string> => {
+  const { rows } = await allPages((cursor) =>
+    who.signedIn.client.query(api.music.artists.list, {
+      paginationOpts: { numItems: 50, cursor },
+    }),
+  );
+
+  return must(
+    rows.find((one) => one.name === name),
+    `artist ${name}`,
+  ).id;
+};
 
 /** How many of `ids` each key of `keyOf` holds, the most of any key. */
 const most = (ids: ReadonlyArray<string>, keyOf: (id: string) => string): number => {
@@ -194,6 +213,27 @@ describe.skipIf(stack === undefined)("music home shelves", { timeout: 300_000 },
     await patchByHand(stack, "tracks", [song("Fresh three")], { missing: true });
 
     expect(idsOf((await shelvesOf(aiko)).onRepeat)).toEqual([song("Steady"), song("Just warm")]);
+  });
+
+  it("finds On repeat's songs behind any number of hotter songs played twice", async () => {
+    if (stack === undefined) return;
+    const aiko = await member(stack, "aiko");
+
+    const songs = [
+      onAlbum("Repeat", "Three times"),
+      ...Array.from({ length: 100 }, (_, n) => onAlbum(`Twice ${n % 10}`, `Twice ${n}`)),
+    ];
+
+    const shelf = await musicShelf(stack, [aiko], songs);
+    const song = (name: string) => named(shelf, songs, name);
+
+    await playedAgo(aiko, [
+      // Heat 3 · 2^(−20/30) ≈ 1.9, below each song played twice today, about 2.
+      ...playsOf(song("Three times"), 3, days(20)),
+      ...songs.slice(1).flatMap((twice) => playsOf(song(twice.name), 2)),
+    ]);
+
+    expect(idsOf((await shelvesOf(aiko)).onRepeat)).toEqual([song("Three times")]);
   });
 
   it("brings back songs played 5 times and not in 60 days as Forgotten favorites, most played first, at most 20", async () => {
@@ -318,26 +358,14 @@ describe.skipIf(stack === undefined)("music home shelves", { timeout: 300_000 },
     if (stack === undefined) return;
     const aiko = await member(stack, "aiko");
     const kid = await member(stack, "kid");
-
-    // 10 artists of 2 albums of 8 songs, a year apart; every fourth song explicit.
-    const songs: ReadonlyArray<Song> = Array.from({ length: 160 }, (_, n) => {
-      const album = Math.floor(n / 8);
-
-      return {
-        name: `Pop song ${n}`,
-        explicit: n % 4 === 0,
-        album: `Pop album ${album}`,
-        artist: `Pop ${Math.floor(album / 2)}`,
-        genre: "Pop",
-        year: 2001 + (album % 10),
-      };
-    });
-
-    const shelf = await musicShelf(stack, [aiko, kid], songs);
+    const shelf = await musicShelf(stack, [aiko, kid], popSongs);
 
     await filterExplicit(stack, kid);
 
-    const specOf = new Map<string, Song>(shelf.library.itemIds.map((id, n) => [id, at(songs, n)]));
+    const specOf = new Map<string, Song>(
+      shelf.library.itemIds.map((id, n) => [id, at(popSongs, n)]),
+    );
+
     const spec = (id: string): Song => must(specOf.get(id), `song ${id}`);
     const gone = trackAt(shelf, 1);
     const [day, nextDay] = ["2030-01-01", "2030-01-02"];
@@ -368,18 +396,7 @@ describe.skipIf(stack === undefined)("music home shelves", { timeout: 300_000 },
     expect(forKid.trackIds.some((id) => spec(id).explicit)).toBe(false);
 
     // An artist's mix: its 15 songs on disk, then others' within the caps.
-    const { rows: artists } = await allPages((cursor) =>
-      aiko.signedIn.client.query(api.music.artists.list, {
-        paginationOpts: { numItems: 50, cursor },
-      }),
-    );
-
-    const pop0 = must(
-      artists.find((one) => one.name === "Pop 0"),
-      "artist Pop 0",
-    );
-
-    const ofPop0 = await mixOf(aiko, "artist", pop0.id, day);
+    const ofPop0 = await mixOf(aiko, "artist", await artistNamed(aiko, "Pop 0"), day);
     const others = ofPop0.trackIds.filter((id) => spec(id).artist !== "Pop 0");
 
     expect(ofPop0.title).toBe("Pop 0 mix");
@@ -387,6 +404,182 @@ describe.skipIf(stack === undefined)("music home shelves", { timeout: 300_000 },
     expect(ofPop0.trackIds.length - others.length).toBe(15);
     expect(most(others, (id) => spec(id).album ?? "")).toBeLessThanOrEqual(3);
     expect(most(others, (id) => spec(id).artist ?? "")).toBeLessThanOrEqual(6);
+  });
+
+  it("fills an artist's mix within the caps every day beside a library with none of its genre or years", async () => {
+    if (stack === undefined) return;
+    const aiko = await member(stack, "aiko");
+    const shelf = await musicShelf(stack, [aiko], popSongs);
+
+    await musicShelf(stack, [aiko], songsBy("Faraway", "Rock", 1975, 10));
+
+    const specOf = new Map<string, Song>(
+      shelf.library.itemIds.map((id, n) => [id, at(popSongs, n)]),
+    );
+
+    const spec = (id: string): Song => must(specOf.get(id), `song ${id}`);
+    const pop0 = await artistNamed(aiko, "Pop 0");
+    const week = Array.from({ length: 7 }, (_, n) => `2030-01-0${n + 1}`);
+    const mixes = await Promise.all(week.map(async (day) => mixOf(aiko, "artist", pop0, day)));
+
+    for (const mix of mixes) {
+      const others = mix.trackIds.filter((id) => spec(id).artist !== "Pop 0");
+
+      expect(mix.trackIds).toHaveLength(50);
+      expect(mix.trackIds.length - others.length).toBe(16);
+      expect(most(others, (id) => spec(id).album ?? "")).toBeLessThanOrEqual(3);
+      expect(most(others, (id) => spec(id).artist ?? "")).toBeLessThanOrEqual(6);
+    }
+  });
+
+  it("seeds an artist's mix only from the artist's songs the caller may play", async () => {
+    if (stack === undefined) return;
+    const aiko = await member(stack, "aiko");
+
+    // The artist's songs aiko sees are Jazz from 1980; the same name has more songs, all on one
+    // Metal album from 2010, in a library aiko does not see.
+    const seen: ReadonlyArray<Song> = [
+      ...Array.from({ length: 3 }, (_, n) => ({
+        name: `Twin ${n}`,
+        explicit: false,
+        album: "Twin jazz",
+        artist: "Twin",
+        genre: "Jazz",
+        year: 1980,
+      })),
+      ...songsBy("Sax", "Jazz", 1980, 10),
+      ...songsBy("Horn", "Jazz", 1981, 10),
+      ...songsBy("Riff", "Metal", 2010, 10),
+      ...songsBy("Shred", "Metal", 2010, 10),
+    ];
+
+    const hidden: ReadonlyArray<Song> = Array.from({ length: 10 }, (_, n) => ({
+      name: `Twin hidden ${n}`,
+      explicit: false,
+      album: "Twin metal",
+      artist: "Twin",
+      genre: "Metal",
+      year: 2010,
+    }));
+
+    const shelf = await musicShelf(stack, [aiko], seen);
+
+    await musicShelf(stack, [], hidden);
+
+    const genreOf = new Map(shelf.library.itemIds.map((id, n) => [id, at(seen, n).genre]));
+    const mix = await mixOf(aiko, "artist", await artistNamed(aiko, "Twin"));
+
+    expect(mix.trackIds.length).toBeGreaterThan(3);
+    expect(new Set(mix.trackIds.map((id) => genreOf.get(id) ?? "not seen"))).toEqual(
+      new Set(["Jazz"]),
+    );
+  });
+
+  it("makes an artist's mix of every song crediting them, and offers it on Home", async () => {
+    if (stack === undefined) return;
+    const aiko = await member(stack, "aiko");
+
+    const songs: ReadonlyArray<Song> = Array.from({ length: 16 }, (_, n) => ({
+      name: `Duet ${n}`,
+      explicit: false,
+      album: `Duets ${Math.floor(n / 8)}`,
+      artists: ["Lead", "Guest"],
+      genre: "Soul",
+      year: 1999,
+    }));
+
+    const shelf = await musicShelf(stack, [aiko], songs);
+
+    await playedAgo(
+      aiko,
+      shelf.library.itemIds.flatMap((id) => playsOf(id, 1)),
+    );
+
+    const shelves = await shelvesOf(aiko);
+
+    const guest = must(
+      shelves.topArtists.find((artist) => artist.name === "Guest"),
+      "artist Guest",
+    );
+
+    expect(shelves.mixes.map((mix) => mix.title)).toContain("Guest mix");
+    expect(new Set((await mixOf(aiko, "artist", guest.id)).trackIds)).toEqual(
+      new Set(shelf.library.itemIds),
+    );
+  });
+
+  it("gives a genre's mix every album of a small genre, dated or not", async () => {
+    if (stack === undefined) return;
+    const aiko = await member(stack, "aiko");
+
+    // One album with a year and 20 without, one song each.
+    const songs: ReadonlyArray<Song> = [
+      {
+        name: "Lute dated",
+        explicit: false,
+        album: "Lute dated",
+        artist: "Lute",
+        genre: "Lute",
+        year: 1990,
+      },
+      ...Array.from({ length: 20 }, (_, n) => ({
+        name: `Lute song ${n}`,
+        explicit: false,
+        album: `Lute album ${n}`,
+        artist: `Lute ${n}`,
+        genre: "Lute",
+      })),
+    ];
+
+    const shelf = await musicShelf(stack, [aiko], songs);
+
+    expect(new Set((await mixOf(aiko, "genre", "Lute")).trackIds)).toEqual(
+      new Set(shelf.library.itemIds),
+    );
+  });
+
+  it("offers a mix of what only a library past the first 24 holds, and opens it full every day", async () => {
+    if (stack === undefined) return;
+    const [aiko, manager] = await Promise.all([member(stack, "aiko"), member(stack, "mixer")]);
+
+    // 29 libraries of one song from 1950, and one of 20 Polka songs from 1985.
+    const libraries = await seedLibraries(stack, manager, [
+      ...Array.from({ length: 29 }, (_, n) => ({
+        name: `filler-${unique()}`,
+        kind: "music" as const,
+        items: [...songsBy(`Filler ${n}`, "Filler", 1950, 1)],
+      })),
+      {
+        name: `polka-${unique()}`,
+        kind: "music" as const,
+        items: [...songsBy("Polka", "Polka", 1985, 20)],
+      },
+    ]);
+
+    await Promise.all(
+      libraries.map(async (library) =>
+        share(manager, library.libraryId, { kind: "user", userId: aiko.userId }, "view"),
+      ),
+    );
+
+    const polka = at(libraries, 29).itemIds;
+
+    await playedAgo(aiko, playsOf(at(polka, 0), 1));
+
+    const offered = (await shelvesOf(aiko)).mixes.map((mix) => mix.title);
+
+    expect(offered).toEqual(expect.arrayContaining(["Polka mix", "80s mix"]));
+
+    const month = Array.from({ length: 31 }, (_, n) => `2030-01-${String(n + 1).padStart(2, "0")}`);
+
+    const opened = await Promise.all(
+      month.flatMap((day) => [
+        mixOf(aiko, "genre", "Polka", day),
+        mixOf(aiko, "decade", "1980", day),
+      ]),
+    );
+
+    expect(opened.map((mix) => mix.trackIds.length)).toEqual(opened.map(() => 20));
   });
 
   it("refuses a mix it cannot name, and an artist the caller does not see", async () => {

@@ -4,6 +4,7 @@ import type { LyricsAnswer, LyricsOffer } from "@lar-media/player/lyrics";
 import { usePlayer } from "@lar-media/player/react";
 import { DialogClose } from "@/components/ui/dialog";
 import { Spinner } from "@/components/ui/spinner";
+import { Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { ListMusicIcon, MessageCircleIcon, MoreHorizontalIcon } from "lucide-react";
 import { useState } from "react";
@@ -15,8 +16,8 @@ import { LikeButton } from "@/components/library/like-button";
 import { TrackMenu } from "@/components/playlists/track-menu";
 import { PhonePauseGlyph, PhonePlayGlyph, PhoneSkipGlyph } from "@/components/shell/phone-chrome";
 import { useUi } from "@/components/shell/ui-state";
-import type { NowPlayingView } from "@/components/shell/ui-state";
-import { formatQuality } from "@/lib/format";
+import type { NowPlayingView } from "@/components/shell/views";
+import { HOTKEYS } from "@/lib/hotkeys";
 import { useArtColors } from "@/lib/use-art-colors";
 
 import { JamButton } from "@/components/jam/jam-band";
@@ -81,18 +82,23 @@ export function PhoneNowPlaying({ track, lyrics, view, onView }: PhoneNowPlaying
           onClick={() => onView(view === "lyrics" ? "player" : "lyrics")}
         />
         <PlayOnButton deviceName={deviceName} showName={view === "player"} />
-        <button
-          type="button"
-          aria-label={queue ? "Hide queue" : "Queue"}
-          aria-pressed={queue}
-          onClick={() => onView(queue ? "player" : "queue")}
-          className={cn(
-            "flex size-row items-center justify-center rounded-full",
-            queue ? "bg-text/90 text-text-inverse" : "text-text/75",
-          )}
+        <Tooltip
+          label={queue ? "Hide queue" : "Queue"}
+          shortcut={HOTKEYS["queue.toggle"].defaultHotkey}
         >
-          <ListMusicIcon className="size-6" />
-        </button>
+          <button
+            type="button"
+            aria-label={queue ? "Hide queue" : "Queue"}
+            aria-pressed={queue}
+            onClick={() => onView(queue ? "player" : "queue")}
+            className={cn(
+              "flex size-row items-center justify-center rounded-full",
+              queue ? "bg-text/90 text-text-inverse" : "text-text/75",
+            )}
+          >
+            <ListMusicIcon className="size-6" />
+          </button>
+        </Tooltip>
       </div>
       <span className="sr-only">{playing ? "Playing" : "Paused"}</span>
     </div>
@@ -117,7 +123,12 @@ function PhonePlayer({ track }: { readonly track: Track }) {
           </span>
         </div>
         <div className="flex gap-3">
-          <LikeButton track={track} className="size-7.5 bg-text/14" iconClassName="size-4" />
+          <LikeButton
+            track={track}
+            className="size-7.5 bg-text/14"
+            iconClassName="size-4"
+            shortcut={HOTKEYS["player.like"].defaultHotkey}
+          />
           <TrackMenu
             track={track}
             className="size-7.5 bg-text/14 hover:bg-text/20"
@@ -126,21 +137,15 @@ function PhonePlayer({ track }: { readonly track: Track }) {
         </div>
       </div>
       <RemotePill className="mt-4" />
-      <div className="flex flex-col gap-2 pt-6.5">
-        <Progress
-          layout="stacked"
-          remaining
-          timeClassName="font-sans text-xs/xs font-semibold text-text/50"
-          fillClassName="bg-text/85"
-          trackClassName="h-1.75 bg-text/22"
-          thumbClassName="hidden"
-        />
-        <div className="-mt-6.5 flex justify-center">
-          <span className="rounded-xs bg-text/12 px-1.5 py-0.5 font-sans text-2xs leading-3.5 font-semibold text-text/75">
-            {track.lossless ? "Lossless" : formatQuality(track)}
-          </span>
-        </div>
-      </div>
+      <Progress
+        layout="stacked"
+        remaining
+        className="pt-6.5"
+        timeClassName="font-sans text-xs/xs font-semibold text-text/50"
+        fillClassName="bg-text/85"
+        trackClassName="h-1.75 bg-text/22"
+        thumbClassName="hidden"
+      />
       <PhoneTransport className="px-9 pt-6.5" big />
       <div className="flex items-center gap-3 pt-8.5">
         <Volume
@@ -201,7 +206,12 @@ function TrackHeader({ track, showLike }: { readonly track: Track; readonly show
         </span>
       </div>
       {showLike ? (
-        <LikeButton track={track} className="size-7.5 bg-text/14" iconClassName="size-4" />
+        <LikeButton
+          track={track}
+          className="size-7.5 bg-text/14"
+          iconClassName="size-4"
+          shortcut={HOTKEYS["player.like"].defaultHotkey}
+        />
       ) : null}
       <TrackMenu
         track={track}
@@ -224,23 +234,25 @@ function LyricsButton({
   const button = lyricsButton(offer, open);
 
   return (
-    <button
-      type="button"
-      aria-label={button.label}
-      aria-pressed={open}
-      disabled={button.disabled}
-      onClick={onClick}
-      className={cn(
-        "flex size-row items-center justify-center rounded-full disabled:opacity-(--opacity-disabled)",
-        open ? "bg-text/90 text-text-inverse" : "text-text/75",
-      )}
-    >
-      {button.loading ? (
-        <Spinner label="Looking for lyrics" className="size-6" />
-      ) : (
-        <MessageCircleIcon className="size-6" />
-      )}
-    </button>
+    <Tooltip label={button.label} shortcut={HOTKEYS["lyrics.toggle"].defaultHotkey}>
+      <button
+        type="button"
+        aria-label={button.label}
+        aria-pressed={open}
+        disabled={button.disabled}
+        onClick={onClick}
+        className={cn(
+          "flex size-row items-center justify-center rounded-full disabled:opacity-(--opacity-disabled)",
+          open ? "bg-text/90 text-text-inverse" : "text-text/75",
+        )}
+      >
+        {button.loading ? (
+          <Spinner label="Looking for lyrics" className="size-6" />
+        ) : (
+          <MessageCircleIcon className="size-6" />
+        )}
+      </button>
+    </Tooltip>
   );
 }
 

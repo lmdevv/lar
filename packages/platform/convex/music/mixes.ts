@@ -15,23 +15,27 @@ import { trackFacts } from "./items";
 import {
   albumSongs,
   budgetedRows,
-  genreAlbums,
+  genreAnyYear,
+  genreNear,
   sameNameArtists,
   seededRandom,
   share,
   shuffled,
-  songsOfArtists,
+  songsCrediting,
   yearAlbums,
 } from "./picking";
 import type { Rows } from "./picking";
+import { creditsOf } from "./present";
 
 /**
  * Mixes: up to 50 songs a person may play, picked by rules from their libraries and played like a
- * station. An artist's mix is about half the artist's own songs, then songs of the same genre
- * around the same years, then of the same years, as autoplay picks (`picking.ts`). A genre's mix
- * is songs of its albums across the person's libraries, and a decade's of albums from its ten
- * years, each spread over the years by starting points the day picks. The same person, mix, and
- * day always give the same songs in the same order (`seededRandom`).
+ * station. An artist's mix is about half the songs crediting the artist, then songs of the same
+ * genre around the same years, then of the same years, as autoplay picks (`picking.ts`). A genre's
+ * mix is songs of its albums across the person's libraries, and a decade's of albums from its ten
+ * years, each spread over the years by starting points the day picks. Each reads the first
+ * libraries, in the order the walk finds them, that hold anything it picks, so the day changes
+ * which songs a mix picks and never which libraries it reads. The same person, mix, and day always
+ * give the same songs in the same order (`seededRandom`).
  */
 
 /** Songs a mix holds at most. */
@@ -67,7 +71,7 @@ const SONGS_PER_ALBUM = 10;
 /** Albums whose songs one read reserves at once, so their worst case stays a small part of a call. */
 const ALBUMS_AT_ONCE = 6;
 
-/** Libraries a mix reads albums from at most. */
+/** Libraries holding what a mix picks that it reads albums from at most. */
 const MIX_LIBRARIES = 24;
 
 /** Starting points a genre's or decade's albums are read from in each library. */
@@ -236,15 +240,15 @@ interface Span {
   readonly to: number;
 }
 
-/** Up to `count` albums read from the start of a span, in order. */
+/** Up to `count` of the first albums a library holds of a genre or decade, in index order. */
 type FromStart = (count: number) => Promise<ReadonlyArray<Doc<"albums">>>;
 
 /**
  * Up to `count` albums from `PIVOTS` starting points spread over the years `from` to `to`, and
- * from a random point among albums with no year when `undated` reads them, topped up from the
- * span's start by `fromStart` when the points found fewer, as they do when their reads overlap;
- * so a span of up to `count` albums gives every one. It draws every starting point before it
- * reads, so the same `random` always reads the same albums.
+ * from a random point among albums with no year when `undated` reads them, topped up by
+ * `fromStart` when the points found fewer, as they do when their reads overlap; so a library of up
+ * to `count` albums of it gives every one. It draws every starting point before it reads, so the
+ * same `random` always reads the same albums.
  */
 const spread = async (
   random: () => number,
@@ -301,7 +305,10 @@ const genreFrom =
     return [...same, ...later];
   };
 
-/** The albums of a genre in one library, read from points spread over its years. */
+/**
+ * Up to `count` albums of a genre in one library: every one, dated or not, when it holds no more,
+ * else read from points spread over its years and among its albums with no year.
+ */
 const genreLibraryAlbums = async (
   reader: MixReader,
   random: () => number,
@@ -310,6 +317,10 @@ const genreLibraryAlbums = async (
   count: number,
 ): Promise<ReadonlyArray<Doc<"albums">>> => {
   const { rows } = reader;
+
+  const opening = await genreAnyYear(rows, libraryId, genre, count + 1);
+
+  if (opening.length <= count) return opening;
 
   const dated = (q: QueryInitializer<NamedTableInfo<DataModel, "albums">>) =>
     q.withIndex("by_library_genre", (index) =>
@@ -373,10 +384,7 @@ const genreLibraryAlbums = async (
     random,
     span,
     count,
-    {
-      fromPoint: genreFrom(rows, libraryId, genre, span),
-      fromStart: async (most) => rows.take("albums", dated, most),
-    },
+    { fromPoint: genreFrom(rows, libraryId, genre, span), fromStart: async () => opening },
     undatedFrom,
   );
 };
@@ -408,33 +416,68 @@ const decadeFrom =
     return [...same, ...later];
   };
 
+/** Whether a library holds anything a mix picks from. */
+type Holds = (libraryId: Id<"libraries">) => Promise<boolean>;
+
+/** Whether a library holds an album of `genre`. */
+const holdsGenre =
+  (rows: Rows, genre: string): Holds =>
+  async (libraryId) =>
+    (await genreAnyYear(rows, libraryId, genre, 1)).length > 0;
+
+/** Whether a library holds an album from the years `from` to `to`. */
+const holdsYears =
+  (rows: Rows, from: number, to: number): Holds =>
+  async (libraryId) =>
+    (await yearAlbums(rows, libraryId, from, to, 1)).length > 0;
+
 /**
- * Shares `MIX_ALBUMS` among the libraries `holds` finds any in, up to `MIX_LIBRARIES` of them in
- * an order `random` picks, and reads each one's share. Each library's read draws from a source of
- * its own, seeded from `random` before any read, so reads that finish in any order draw the same.
+ * The first `most` of `libraries`, in their order, that `holds` finds anything in: checked as many
+ * at a time as are still wanted, so it reads no further than the last one it keeps.
+ */
+const holdingLibraries = async (
+  libraries: ReadonlyArray<Id<"libraries">>,
+  holds: Holds,
+  most: number,
+  found: ReadonlyArray<Id<"libraries">> = [],
+): Promise<ReadonlyArray<Id<"libraries">>> => {
+  if (libraries.length === 0 || found.length >= most) return found;
+
+  const next = libraries.slice(0, most - found.length);
+  const held = await Promise.all(next.map(async (libraryId) => holds(libraryId)));
+
+  return holdingLibraries(libraries.slice(next.length), holds, most, [
+    ...found,
+    ...next.filter((_, index) => held[index] === true),
+  ]);
+};
+
+/**
+ * Shares `MIX_ALBUMS` among the first `MIX_LIBRARIES` of the caller's libraries, in the order the
+ * walk found them, that `holds` finds any in, and reads each one's share. Each library's read draws
+ * from a source of its own, seeded from `random` before any read, so reads that finish in any
+ * order draw the same.
  */
 const acrossLibraries = async (
   reader: MixReader,
   random: () => number,
-  holds: (libraryId: Id<"libraries">) => Promise<boolean>,
+  holds: Holds,
   read: (
     libraryId: Id<"libraries">,
     count: number,
     random: () => number,
   ) => Promise<ReadonlyArray<Doc<"albums">>>,
 ): Promise<ReadonlyArray<Doc<"albums">>> => {
-  const libraries = shuffled(reader.libraries, random).slice(0, MIX_LIBRARIES);
-  const seeds = libraries.map(() => String(random()));
-  const holding = await Promise.all(libraries.map(async (libraryId) => holds(libraryId)));
+  const holding = await holdingLibraries(reader.libraries, holds, MIX_LIBRARIES);
+  const each = share(MIX_ALBUMS, holding.length);
 
-  const having = libraries.flatMap((libraryId, index) =>
-    holding[index] === true ? [{ libraryId, seed: seeds[index] ?? "" }] : [],
-  );
-
-  const each = share(MIX_ALBUMS, having.length);
+  const reads = holding.map((libraryId) => ({
+    libraryId,
+    own: seededRandom(String(random())),
+  }));
 
   const found = await Promise.all(
-    having.map(async ({ libraryId, seed }) => read(libraryId, each, seededRandom(seed))),
+    reads.map(async ({ libraryId, own }) => read(libraryId, each, own)),
   );
 
   return unique(found.flat());
@@ -449,17 +492,7 @@ const genrePool = async (
   const albums = await acrossLibraries(
     reader,
     random,
-    async (libraryId) =>
-      (
-        await reader.rows.take(
-          "albums",
-          (q) =>
-            q.withIndex("by_library_genre", (index) =>
-              index.eq("libraryId", libraryId).eq("genre", genre),
-            ),
-          1,
-        )
-      ).length > 0,
+    holdsGenre(reader.rows, genre),
     async (libraryId, count, own) => genreLibraryAlbums(reader, own, libraryId, genre, count),
   );
 
@@ -479,8 +512,7 @@ const decadePool = async (
   const albums = await acrossLibraries(
     reader,
     random,
-    async (libraryId) =>
-      (await yearAlbums(reader.rows, libraryId, span.from, span.to, 1)).length > 0,
+    holdsYears(reader.rows, span.from, span.to),
     async (libraryId, count, own) =>
       spread(
         own,
@@ -514,14 +546,22 @@ const mostCommonAlbum = (tracks: ReadonlyArray<Doc<"tracks">>): Id<"albums"> | n
 };
 
 /**
- * Up to `MIX_ALBUMS` albums for one fill step, read by `read`: half from the artist's own
- * library, the rest shared by the others, as autoplay shares its steps.
+ * Up to `MIX_ALBUMS` albums for one fill step, read by `read`: half from `home`, the library of
+ * the artist's album the step starts from, the rest shared by the first other libraries `holds`
+ * finds any in, as autoplay shares its steps; all from `home` when no other holds any.
  */
 const fillAlbums = async (
-  libraries: readonly [Id<"libraries">, ...ReadonlyArray<Id<"libraries">>],
+  reader: MixReader,
+  home: Id<"libraries">,
+  holds: Holds,
   read: (libraryId: Id<"libraries">, count: number) => Promise<ReadonlyArray<Doc<"albums">>>,
 ): Promise<ReadonlyArray<Doc<"albums">>> => {
-  const [home, ...others] = libraries;
+  const others = await holdingLibraries(
+    reader.libraries.filter((libraryId) => libraryId !== home),
+    holds,
+    MIX_LIBRARIES - 1,
+  );
+
   const half = MIX_ALBUMS / 2;
 
   const found = await Promise.all([
@@ -542,32 +582,31 @@ const artistPool = async (
   const taken = new Set<Id<"tracks">>();
   const entries = await sameNameArtists(rows, artist, ARTIST_ENTRIES);
   const entryIds = new Set(entries.map((entry) => entry._id));
-  const read = await songsOfArtists(rows, entries, ARTIST_SONGS_READ);
-  const own = shuffled(await keep(reader, read, taken, () => false), random);
+  const read = await songsCrediting(rows, entries, ARTIST_SONGS_READ);
+  const playable = await keep(reader, read, taken, () => false);
+  const own = shuffled(playable, random);
 
   if (own.length >= want) return { own, others: [] };
 
-  const seedId = mostCommonAlbum(read);
+  // The fill starts from an album of the songs the caller may play, never from one they cannot.
+  const seedId = mostCommonAlbum(playable);
   const seed = seedId === null ? null : await rows.get("albums", seedId);
 
   if (seed === null) return { own, others: [] };
 
-  const libraries = [
-    seed.libraryId,
-    ...shuffled(
-      reader.libraries.filter((libraryId) => libraryId !== seed.libraryId),
-      random,
-    ).slice(0, MIX_LIBRARIES - 1),
-  ] as const;
+  const byArtist = (track: Doc<"tracks">): boolean =>
+    creditsOf(track).some((credit) => entryIds.has(credit.artistId));
 
-  const byArtist = (track: Doc<"tracks">): boolean => entryIds.has(track.artistId);
   const { genre, year } = seed;
 
   const fromGenre =
     genre === null
       ? []
-      : await fillAlbums(libraries, async (libraryId, count) =>
-          genreAlbums(rows, libraryId, genre, year, count),
+      : await fillAlbums(
+          reader,
+          seed.libraryId,
+          holdsGenre(rows, genre),
+          async (libraryId, count) => genreNear(rows, libraryId, genre, year, count),
         );
 
   const genreSongs = await songsOf(
@@ -582,8 +621,13 @@ const artistPool = async (
     return { own, others: shuffled(genreSongs, random) };
   }
 
-  const fromEra = await fillAlbums(libraries, async (libraryId, count) =>
-    yearAlbums(rows, libraryId, year - YEAR_RANGE, year + YEAR_RANGE, count),
+  const [eraFrom, eraTo] = [year - YEAR_RANGE, year + YEAR_RANGE];
+
+  const fromEra = await fillAlbums(
+    reader,
+    seed.libraryId,
+    holdsYears(rows, eraFrom, eraTo),
+    async (libraryId, count) => yearAlbums(rows, libraryId, eraFrom, eraTo, count),
   );
 
   const eraSongs = await songsOf(

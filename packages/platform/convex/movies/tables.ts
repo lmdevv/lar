@@ -13,6 +13,7 @@ export const MOVIES_TABLE_NAMES = [
   "collections",
   "collectionItems",
   "watchProgress",
+  "viewings",
   "myList",
   "watchMarks",
   "importPlans",

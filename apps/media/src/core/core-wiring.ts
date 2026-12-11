@@ -7,6 +7,7 @@ import * as ConvexCli from "../backups/convex-cli.ts";
 import * as CachePruner from "../cache-pruner.ts";
 import * as AppEvents from "../diagnostics/app-events.ts";
 import * as ClientErrors from "../diagnostics/client-errors.ts";
+import * as DeviceEvents from "../diagnostics/device-events.ts";
 import * as DiagnosticsRoutes from "../diagnostics/diagnostics-routes.ts";
 import { doorOf } from "../http/doors.ts";
 import * as HttpServer from "../http/http-server.ts";
@@ -37,6 +38,7 @@ import * as PlaybackReporter from "../playback/playback-reporter.ts";
 import * as StreamOwners from "../playback/stream-owners.ts";
 import { RELEASE } from "../release.ts";
 import * as CoreBackups from "./core-backups.ts";
+import * as CoreCallLog from "./core-call-log.ts";
 import * as CoreCallers from "./core-callers.ts";
 import * as CoreFiles from "./core-files.ts";
 import * as CoreJobs from "./core-jobs.ts";
@@ -80,6 +82,7 @@ const commandRoutes = (coreUrl: string, config: MediaConfig.Interface) =>
     DiagnosticsRoutes.layer,
     ClientErrors.layer,
     AppEvents.layer,
+    DeviceEvents.layer,
     MusicRoutes.layer,
     McpRoute.layer({ coreUrl }),
   );
@@ -136,7 +139,8 @@ const noSharedSink: Layer.Layer<LibrarySink.Service> = Layer.succeed(
  * The server on the core: signed in as its service principal, running the core's jobs, serving
  * bytes to core tickets, serving its own routes to people signed in to the core, asking the core
  * to rescan what changes on disk, reporting its status, checking daily for a newer Lar release,
- * and running the Jellyfin and Plex importer's flow (`CoreImports`). The retained log (`RetainedLogs`) comes from outside, as the
+ * keeping the core's failed, refused, and slow calls in the retained log (`CoreCallLog`), and
+ * running the Jellyfin and Plex importer's flow (`CoreImports`). The retained log (`RetainedLogs`) comes from outside, as the
  * process's logging builds it. The core keeps no playback sessions (ADR 0011), so the server only
  * logs a playback's mode reports (`PlaybackReporter.layerLog`).
  */
@@ -162,6 +166,7 @@ export const layer = (options: Options) =>
           url: CoreUpdates.LATEST_RELEASE_URL,
         }),
         CoreRescans.layer,
+        CoreCallLog.layer,
         Backups.layerSyncOnStart,
       ).pipe(
         Layer.provideMerge(CoreImports.layer(options.serviceKey)),

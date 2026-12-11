@@ -69,6 +69,9 @@ export const addFile = async (from: string, to: string): Promise<void> => {
   await writeFile(to, await readFile(from));
 };
 
+/** Writes `text` to the file at `path`, replacing what it held. */
+export const writeText = (path: string, text: string): Promise<void> => writeFile(path, text);
+
 /** Gives the file at `path` the modification time `modified`, as an edit of it would. */
 export const touchFile = (path: string, modified: Date): Promise<void> =>
   utimes(path, modified, modified);

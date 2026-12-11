@@ -286,6 +286,7 @@ text, so a title with an absurd overview could make a call reserve far more than
   | `credits`                                 | 2 KiB  | `fitCredit`                                                          | the bound per credit row (`creditRowsOf`)                                                                                                            |
   | `titleGenres`                             | 1 KiB  | `fitGenreRow`                                                        | 1 KiB per row, as small rows                                                                                                                         |
   | `watchProgress`                           | 1 KiB  | `fitProgress` (its playback id)                                      | 1 KiB per row, as small rows                                                                                                                         |
+  | `viewings`                                | 4 KiB  | `fitViewing` (its two names)                                         | `movies.history.viewings` reads at most 200 a page (800 KiB)                                                                                         |
   | `collectionItems`, `myList`, `watchMarks` | 1 KiB  | none needed: every field is an id, a number, a boolean, or a literal | 1 KiB per row, as small rows                                                                                                                         |
 
   A real document is well under its bound: a title with an overview of a few kilobytes and 256

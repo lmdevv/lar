@@ -1,5 +1,3 @@
-import { Badge } from "@/components/ui/badge";
-
 import { formatTotal, plural } from "@/lib/format";
 import type { AlbumFacts, TrackFacts, TrackId } from "@/lib/models";
 
@@ -36,16 +34,13 @@ export function AlbumView<T extends TrackFacts>({
 }) {
   const { album } = detail;
   const year = album.year === null ? null : String(album.year);
-  const lossless = tracks.length > 0 && tracks.every((track) => track.lossless);
   const durationMs = tracks.reduce((total, track) => total + track.durationMs, 0);
 
   const eyebrow = ["Album", year, plural(tracks.length, "song"), formatTotal(durationMs)]
     .filter((part) => part !== null)
     .join(" · ");
 
-  const phoneMeta = [detail.genre, year, lossless ? "Lossless" : detail.format]
-    .filter((part) => part !== null)
-    .join(" · ");
+  const phoneMeta = [detail.genre, year].filter((part) => part !== null).join(" · ");
 
   return (
     <div className="flex flex-col gap-8 px-5 pt-safe-top-sm lg:px-12 lg:pt-row">
@@ -64,7 +59,6 @@ export function AlbumView<T extends TrackFacts>({
         title={album.title}
         subtitle={<ArtistCredits item={album} links={artistLinks} />}
         phoneMeta={phoneMeta}
-        badge={<Badge tone="outline">{detail.format}</Badge>}
         tracks={tracks}
         {...controls}
       />

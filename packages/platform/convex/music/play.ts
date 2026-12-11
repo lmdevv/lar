@@ -1,15 +1,18 @@
 import { register } from "../../commands/music/play";
+import type { Handlers } from "../../commands/music/play";
 import type { Doc, Id } from "../_generated/dataModel";
+import { clockOffset, deviceSkew, MOST_PLAYED_MS } from "../core/lib/deviceClock";
 import { fail } from "../core/lib/errors";
 import { reachOf } from "../core/permissions/grants";
 import { issuePersonalTicket } from "../core/tickets";
-import { cost } from "./budget";
+import { cost, repeated } from "./budget";
 import { MUSIC_BOUNDS, TABLE_BYTES } from "./fit";
 import { recordPlays } from "./listening";
 import type { NewPlay } from "./listening";
 import { scheduleRequest } from "./lyricLookups";
 import { personMeter, playDecider, readDecided } from "./person";
 import { musicStore } from "./write";
+import type { MusicStore } from "./write";
 
 const NO_TRACK = "No such track";
 
@@ -22,12 +25,114 @@ const OFFLINE_PLAYS_MAX = 500;
  */
 const OFFLINE_PLAY_COST = cost(1, 1, TABLE_BYTES.plays, TABLE_BYTES.plays);
 
+/** Starts one `music.play.end` records at most: a guest's 50 fit one call at their worst. */
+const LISTENS_MAX = 50;
+
+/**
+ * What recording one start costs besides reading its track: the lookup that finds it recorded
+ * already, and its insert.
+ */
+const LISTEN_COST = cost(1, 1, TABLE_BYTES.listens, TABLE_BYTES.listens);
+
+/** The furthest any time zone is from UTC, in minutes. */
+const UTC_OFFSET_MOST = 14 * 60;
+
+/** One start as `music.play.end` takes it. */
+type SentListen = Parameters<Handlers["end"]>[1]["listens"][number];
+
+const wholeMs = (value: number): boolean => Number.isSafeInteger(value) && value >= 0;
+
+/**
+ * Whether a start can be recorded at all: its times are whole milliseconds and its playback id
+ * one `music.play.start` could have made. One that cannot is left out rather than refusing the
+ * call, which would hold back every start sent with it.
+ */
+const recordable = (listen: SentListen): boolean =>
+  wholeMs(listen.startedAt) &&
+  wholeMs(listen.endedAt) &&
+  Number.isFinite(listen.heardMs) &&
+  Number.isFinite(listen.utcOffsetMinutes) &&
+  (listen.playbackId === null ||
+    (listen.playbackId.length > 0 && listen.playbackId.length <= MUSIC_BOUNDS.playbackId));
+
+/** What makes a start the same start when it is sent again: its playback, or a copy's start. */
+const sameStart = (listen: SentListen): string =>
+  listen.playbackId === null
+    ? `copy:${listen.trackId}@${listen.startedAt}`
+    : `playback:${listen.playbackId}`;
+
+const recordedAlready = async (
+  store: MusicStore,
+  userId: Id<"users">,
+  listen: SentListen,
+): Promise<boolean> => {
+  const { playbackId } = listen;
+
+  const found =
+    playbackId === null
+      ? await store.first("listens", (q) =>
+          q.withIndex("by_user_track_offline", (index) =>
+            index
+              .eq("userId", userId)
+              .eq("trackId", listen.trackId)
+              .eq("offlineAt", listen.startedAt),
+          ),
+        )
+      : await store.first("listens", (q) =>
+          q.withIndex("by_user_playback", (index) =>
+            index.eq("userId", userId).eq("playbackId", playbackId),
+          ),
+        );
+
+  return found !== null;
+};
+
+const clamp = (value: number, least: number, most: number): number =>
+  Math.min(most, Math.max(least, value));
+
+/**
+ * The listening log row of `listen`, its times moved onto the server's clock by `clockOffsetMs`,
+ * and none later than `now`; its heard time as the player counted it, in whole milliseconds up to
+ * `MOST_PLAYED_MS`.
+ */
+const listenRow = (
+  userId: Id<"users">,
+  deviceId: Id<"devices"> | null,
+  track: Doc<"tracks">,
+  listen: SentListen,
+  clockOffsetMs: number,
+  now: number,
+) => {
+  const startedAt = clamp(listen.startedAt + clockOffsetMs, 0, now);
+  const endedAt = clamp(listen.endedAt + clockOffsetMs, startedAt, now);
+
+  return {
+    userId,
+    trackId: track._id,
+    albumId: track.albumId,
+    playbackId: listen.playbackId,
+    offlineAt: listen.playbackId === null ? listen.startedAt : null,
+    startedAt,
+    endedAt,
+    heardMs: clamp(Math.round(listen.heardMs), 0, MOST_PLAYED_MS),
+    durationMs: track.durationMs,
+    end: listen.end,
+    autoplay: listen.autoplay,
+    session: listen.session,
+    deviceId,
+    utcOffsetMinutes: clamp(Math.round(listen.utcOffsetMinutes), -UTC_OFFSET_MOST, UTC_OFFSET_MOST),
+    title: track.title,
+    artist: track.artistName,
+    album: track.albumTitle,
+  };
+};
+
 const milliseconds = (value: number, what: string): number =>
   Number.isSafeInteger(value) && value >= 0
     ? value
     : fail("invalid_args", `${what} are whole milliseconds, 0 or more`);
 
-export const { start, report, reportOffline } = register({
+export const { start, report, reportOffline, end } = register({
   start: async (ctx, { trackId }, caller) => {
     const reach = await reachOf(ctx.db, caller);
     const store = musicStore(ctx.db, personMeter(reach));
@@ -89,18 +194,18 @@ export const { start, report, reportOffline } = register({
 
     return { recorded: true };
   },
-  reportOffline: async (ctx, { plays, sentAt }, caller) => {
+  reportOffline: async (ctx, { plays, ...clock }, caller) => {
     if (plays.length > OFFLINE_PLAYS_MAX) {
       return fail("invalid_args", `Report at most ${OFFLINE_PLAYS_MAX} plays at once`);
     }
 
-    milliseconds(sentAt, "Send times");
+    const now = Date.now();
+    const skew = deviceSkew(clock, now);
 
     for (const play of plays) milliseconds(play.playedAt, "Play times");
 
     const reach = await reachOf(ctx.db, caller);
     const store = musicStore(ctx.db, personMeter(reach));
-    const now = Date.now();
 
     const unique = [
       ...new Map(plays.map((play) => [`${play.trackId}@${play.playedAt}`, play])).values(),
@@ -145,7 +250,7 @@ export const { start, report, reportOffline } = register({
           {
             userId: caller.userId,
             track,
-            playedAt: Math.min(Math.max(0, play.playedAt + (now - sentAt)), now),
+            playedAt: clamp(play.playedAt + skew, 0, now),
             playbackId: null,
             offlineAt: play.playedAt,
           },
@@ -158,5 +263,50 @@ export const { start, report, reportOffline } = register({
     await recordPlays(ctx, store, recording);
 
     return { recorded: recording.length };
+  },
+  end: async (ctx, { listens, clockOffsetMs }, caller) => {
+    if (listens.length > LISTENS_MAX) {
+      return fail("invalid_args", `Send at most ${LISTENS_MAX} starts at once`);
+    }
+
+    const skew = clockOffset(clockOffsetMs);
+    const reach = await reachOf(ctx.db, caller);
+    const store = musicStore(ctx.db, personMeter(reach));
+    const now = Date.now();
+
+    const unique = [
+      ...new Map(listens.filter(recordable).map((one) => [sameStart(one), one])).values(),
+    ];
+
+    const decided = await readDecided(
+      store,
+      playDecider(ctx.db, reach, store.meter),
+      unique.map((listen) => listen.trackId),
+      repeated(LISTEN_COST, unique.length),
+    );
+
+    const playable = new Map(
+      decided.flatMap(({ track, allowed }) =>
+        track !== null && allowed ? [[track._id, track] as const] : [],
+      ),
+    );
+
+    const written = await Promise.all(
+      unique.map(async (listen) => {
+        const track = playable.get(listen.trackId);
+
+        if (track === undefined || (await recordedAlready(store, caller.userId, listen))) {
+          return false;
+        }
+
+        await store.insertListen(
+          listenRow(caller.userId, caller.deviceId, track, listen, skew, now),
+        );
+
+        return true;
+      }),
+    );
+
+    return { recorded: written.filter(Boolean).length };
   },
 });

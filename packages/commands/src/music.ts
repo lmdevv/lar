@@ -141,6 +141,29 @@ const playlistEntry = v.object({
 
 const repeatMode = v.union(v.literal("off"), v.literal("all"), v.literal("one"));
 
+/**
+ * How one start of a song ended: `finished` played to its end, `skipped` gave way to another song
+ * before its end, and `stopped` ended there with nothing after it, as a pause that closed the app,
+ * or playback moving to another device.
+ */
+const listenEnd = v.union(v.literal("finished"), v.literal("skipped"), v.literal("stopped"));
+
+/** How the listener played one start of a song, as their device kept it. */
+const listenFacts = {
+  /**
+   * Song time heard, in milliseconds: a pause, a stall, or a seek ahead adds nothing. The server
+   * keeps it in whole milliseconds up to a day.
+   */
+  heardMs: v.number(),
+  end: listenEnd,
+  /** Added to the queue by autoplay, not by the listener. */
+  autoplay: v.boolean(),
+  /** Played while following a group session. */
+  session: v.boolean(),
+  /** The device's offset from UTC when the start began, in minutes east. */
+  utcOffsetMinutes: v.number(),
+};
+
 const lyricTime = { startMs: v.number(), endMs: nullable(v.number()) };
 
 const lyricLine = v.object({
@@ -491,6 +514,32 @@ export const music = [
     args: { paginationOpts: paginationOptsValidator },
     result: paginationResultValidator(v.object({ playedAt: v.number(), track })),
   }),
+  query("music.history.listens", {
+    summary:
+      "List every start of a song you played and how it ended, early skips included, most recent start first",
+    scope: "music:read",
+    args: { paginationOpts: paginationOptsValidator },
+    result: paginationResultValidator(
+      v.object({
+        trackId: v.id("tracks"),
+        albumId: v.id("albums"),
+        /** The song's title, artist, and album as they were when the start was recorded. */
+        title: v.string(),
+        artist: v.string(),
+        album: v.string(),
+        /** The song's length when the start was recorded. */
+        durationMs: v.number(),
+        /** The `music.play.start` it first played from; null for a downloaded copy. */
+        playbackId: nullable(v.string()),
+        /** When it began and ended, server time. */
+        startedAt: v.number(),
+        endedAt: v.number(),
+        /** The device it played on; null for an API key or an app that registered none. */
+        deviceId: nullable(v.id("devices")),
+        ...listenFacts,
+      }),
+    ),
+  }),
   query("music.queue.get", {
     summary:
       "Show your queue: the entry playing, how many there are, shuffle, repeat, and autoplay",
@@ -720,7 +769,7 @@ export const music = [
     }),
   }),
   mutation("music.play.report", {
-    summary: "Record that a song you started is playing, once per start, in your history",
+    summary: "Record that you listened to a song you started, once per start, in your history",
     does: "adds",
     scope: "music:play",
     args: {
@@ -743,8 +792,46 @@ export const music = [
           playedAt: v.number(),
         }),
       ),
-      /** The device's clock as it sends this, so the server corrects each play for its skew. */
-      sentAt: v.number(),
+      /**
+       * How far the server's clock runs ahead of the device's, in whole milliseconds, as the device
+       * measured it on a round trip to `core.server.time`; each play's time moves by it.
+       */
+      clockOffsetMs: v.optional(v.number()),
+      /**
+       * The device's clock as it sent this, from app builds that send no `clockOffsetMs`: the
+       * server takes the time since then for the device's skew.
+       */
+      sentAt: v.optional(v.number()),
+    },
+    result: v.object({ recorded: v.number() }),
+  }),
+  mutation("music.play.end", {
+    summary:
+      "Record how starts of songs you played ended (50 at most), early skips included; a start sent again records once",
+    does: "adds",
+    scope: "music:play",
+    args: {
+      listens: v.array(
+        v.object({
+          trackId: v.id("tracks"),
+          /**
+           * `playbackId` from the `music.play.start` the start first played from, which records it
+           * once; null for a downloaded copy, which records once by its track and `startedAt`.
+           */
+          playbackId: nullable(v.string()),
+          /** When the start began playing, by the device's clock. */
+          startedAt: v.number(),
+          /** When it ended, by the device's clock. */
+          endedAt: v.number(),
+          ...listenFacts,
+        }),
+      ),
+      /**
+       * How far the server's clock runs ahead of the device's, in whole milliseconds, as the device
+       * measured it on a round trip to `core.server.time`; each time moves by it. 0 for times on
+       * the server's clock.
+       */
+      clockOffsetMs: v.number(),
     },
     result: v.object({ recorded: v.number() }),
   }),

@@ -1,6 +1,8 @@
+import type { PlaybackApp } from "@lar-media/contracts/diagnostics";
+
 import type { PlaybackGrant } from "../playback/playback-grants.ts";
 
-/** Log messages of playback events. */
+/** Log messages of playback events, and of the decisions music devices report. */
 export const LogEvent = {
   streamStarted: "Stream.started",
   streamMoved: "Stream.moved",
@@ -25,6 +27,29 @@ export const LogEvent = {
   fragmentLoaded: "Player.fragment_loaded",
   recovery: "Player.recovery",
   driftSampled: "Player.drift_sampled",
+  ticketRenewal: "Player.ticket_renewal",
+  unplayable: "Player.unplayable",
+  eventsDropped: "Player.events_dropped",
+  musicStream: "MusicRoutes.stream",
+  musicTicketRefused: "MusicRoutes.ticket_refused",
+  musicOutsideLibrary: "MusicRoutes.outside_library",
+  musicTranscodeFailed: "MusicRoutes.transcode_failed",
+  musicTranscodeFallback: "MusicRoutes.transcode_fallback",
+  musicOffsetRunsBusy: "MusicRoutes.offset_runs_busy",
+  musicCatalogUnavailable: "MusicRoutes.catalog_unavailable",
+  musicFileMissing: "MusicRoutes.file_missing",
+  musicFileUnreadable: "MusicRoutes.file_unreadable",
+  musicLiveFailed: "MusicResponses.live_failed",
+  musicTranscoded: "Transcoder.transcoded",
+  connectRequest: "Connect.request",
+  connectSuperseded: "Connect.superseded",
+  connectLead: "Connect.lead",
+  connectLocalQueue: "Connect.local_queue",
+  moveUnanswered: "Connect.move_unanswered",
+  jamFollow: "Jam.follow",
+  jamCorrections: "Jam.corrections",
+  lockScreenIgnored: "LockScreen.press_ignored",
+  deviceEventsDropped: "Device.events_dropped",
 } as const;
 
 /** A log message of a playback event. */
@@ -48,3 +73,7 @@ export const grantAnnotations = (grant: Pick<PlaybackGrant, "sessionId" | "userI
   sessionId: grant.sessionId,
   userId: grant.userId,
 });
+
+/** The app a grant's ticket plays for: a music track's ticket is music's, a file's movies'. */
+export const appOf = (grant: Pick<PlaybackGrant, "resource">): PlaybackApp =>
+  grant.resource === "track" ? "music" : "movies";

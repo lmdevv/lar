@@ -50,6 +50,7 @@ import { episodeCode } from "@/lib/format";
 import { HOTKEYS } from "@/lib/hotkeys";
 import { useShortcuts } from "@/lib/use-shortcuts";
 import { audioTrackLabel, subtitleTrackLabels } from "@/lib/media-facts";
+import { useLatest } from "@/lib/use-latest";
 import { volumeIsSettable } from "@/playback/browser-support";
 import { PlaybackPhase, StartChoice } from "@/playback/playback-controller";
 import type { PlaybackRequest } from "@/playback/playback-controller";
@@ -266,6 +267,7 @@ export function PlayerScreen({
   const playerNow = useRef<FollowerPlayer | null>(null);
   const together = useSessionPlayer(watching, playerNow);
   const inSession = together.session !== null;
+  const inSessionNow = useLatest(inSession);
   const sessionStart = together.startAt;
 
   const buildRequest = (): PlaybackRequest => ({
@@ -279,6 +281,7 @@ export function PlayerScreen({
         })
       : startChoice(start),
     quality: deviceQuality === null ? loadQualityChoice() : qualityOfSetting(deviceQuality),
+    session: () => inSessionNow.current,
   });
 
   // Household playback takes the person's saved quality, so it waits for the settings to

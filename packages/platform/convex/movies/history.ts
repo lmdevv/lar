@@ -21,8 +21,15 @@ import {
   watchGeneration,
   writeProgress,
 } from "./viewing";
+import { presentViewing } from "./viewings";
 
 const HISTORY_PAGE_MAX = 200;
+
+/**
+ * Viewings one page lists at most: each is one read within `DOCUMENT_BYTES.viewings` and needs no
+ * other, so a full page stays far inside a query's limits (ADR 0013).
+ */
+const VIEWINGS_PAGE_MAX = 200;
 
 /** What one history row reads besides its grant checks: the row, its title, episode, and library. */
 const HISTORY_ROW_READS = 4;
@@ -155,9 +162,8 @@ export const markRest = internalMutation({
   },
 });
 
-export const { continueWatching, list, markWatched, markUnwatched } = registerWithArtworkTickets(
-  register,
-  {
+export const { continueWatching, list, viewings, markWatched, markUnwatched } =
+  registerWithArtworkTickets(register, {
     continueWatching: async (ctx, _args, caller) => {
       const reach = await reachOf(ctx.db, caller);
       const budget = callBudget(reach);
@@ -202,6 +208,21 @@ export const { continueWatching, list, markWatched, markUnwatched } = registerWi
 
       return { ...page, page: entries.flat() };
     },
+    viewings: async (ctx, { paginationOpts }, caller) => {
+      const page = await paginateAtMost(
+        ctx.db,
+        {
+          table: "viewings",
+          index: "by_user_started",
+          range: (q) => q.eq("userId", caller.userId),
+          order: "desc",
+        },
+        paginationOpts,
+        VIEWINGS_PAGE_MAX,
+      );
+
+      return { ...page, page: page.page.map(presentViewing) };
+    },
     markWatched: async (ctx, { titleId, episodeId }, caller) => {
       const { title } = await requireTitle(ctx.db, caller, "play", titleId);
 
@@ -232,5 +253,4 @@ export const { continueWatching, list, markWatched, markUnwatched } = registerWi
 
       return null;
     },
-  },
-);
+  });

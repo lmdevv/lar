@@ -126,6 +126,48 @@ export const sameNameArtists = async (
   return [artist, ...sameName.filter((entry) => entry._id !== artist._id)].slice(0, most);
 };
 
+/**
+ * Up to `total` songs crediting any of `entries`, an equal share from each: the songs each one's
+ * credits link it to (`trackArtists`), then songs a release before artist credits filed under it
+ * as their artist, which have no credits to link, as an artist's page reads them. A credit whose
+ * song is gone is skipped.
+ */
+export const songsCrediting = async (
+  rows: Rows,
+  entries: ReadonlyArray<Doc<"artists">>,
+  total: number,
+): Promise<ReadonlyArray<Doc<"tracks">>> => {
+  const each = share(total, entries.length);
+
+  const songs = await Promise.all(
+    entries.map(async (entry) => {
+      const links = await rows.take(
+        "trackArtists",
+        (q) => q.withIndex("by_artist_title", (index) => index.eq("artistId", entry._id)),
+        each,
+      );
+
+      const [linked, before] = await Promise.all([
+        Promise.all(links.map(async (link) => rows.get("tracks", link.trackId))),
+        links.length < each
+          ? rows.take(
+              "tracks",
+              (q) =>
+                q.withIndex("by_artist", (index) =>
+                  index.eq("artistId", entry._id).eq("tagsReader", undefined),
+                ),
+              each - links.length,
+            )
+          : [],
+      ]);
+
+      return [...linked.filter((track) => track !== null), ...before];
+    }),
+  );
+
+  return [...new Map(songs.flat().map((track) => [track._id, track])).values()];
+};
+
 /** Up to `total` songs whose first credit is one of `entries`, an equal share from each. */
 export const songsOfArtists = async (
   rows: Rows,
@@ -147,6 +189,58 @@ export const songsOfArtists = async (
   return songs.flat();
 };
 
+/** Up to `count` albums of `genre` in a library from `year` on, the earliest first. */
+const genreFromYear = (
+  rows: Rows,
+  libraryId: Id<"libraries">,
+  genre: string,
+  year: number,
+  count: number,
+): Promise<ReadonlyArray<Doc<"albums">>> =>
+  rows.take(
+    "albums",
+    (q) =>
+      q.withIndex("by_library_genre", (index) =>
+        index.eq("libraryId", libraryId).eq("genre", genre).gte("year", year),
+      ),
+    count,
+  );
+
+/** Up to `count` albums of `genre` in a library earlier than `year`, the latest first. */
+const genreBeforeYear = (
+  rows: Rows,
+  libraryId: Id<"libraries">,
+  genre: string,
+  year: number,
+  count: number,
+): Promise<ReadonlyArray<Doc<"albums">>> =>
+  rows.take(
+    "albums",
+    (q) =>
+      q
+        .withIndex("by_library_genre", (index) =>
+          index.eq("libraryId", libraryId).eq("genre", genre).lt("year", year),
+        )
+        .order("desc"),
+    count,
+  );
+
+/** Up to `count` albums of `genre` in a library, of any year, those with no year first. */
+export const genreAnyYear = (
+  rows: Rows,
+  libraryId: Id<"libraries">,
+  genre: string,
+  count: number,
+): Promise<ReadonlyArray<Doc<"albums">>> =>
+  rows.take(
+    "albums",
+    (q) =>
+      q.withIndex("by_library_genre", (index) =>
+        index.eq("libraryId", libraryId).eq("genre", genre),
+      ),
+    count,
+  );
+
 /**
  * Up to `count` albums of `genre` in a library: half from `year` on and half before it, or any
  * year when `year` is null.
@@ -158,41 +252,41 @@ export const genreAlbums = async (
   year: number | null,
   count: number,
 ): Promise<ReadonlyArray<Doc<"albums">>> => {
-  if (year === null) {
-    return rows.take(
-      "albums",
-      (q) =>
-        q.withIndex("by_library_genre", (index) =>
-          index.eq("libraryId", libraryId).eq("genre", genre),
-        ),
-      count,
-    );
-  }
+  if (year === null) return genreAnyYear(rows, libraryId, genre, count);
 
   const half = Math.ceil(count / 2);
 
   const [later, earlier] = await Promise.all([
-    rows.take(
-      "albums",
-      (q) =>
-        q.withIndex("by_library_genre", (index) =>
-          index.eq("libraryId", libraryId).eq("genre", genre).gte("year", year),
-        ),
-      half,
-    ),
-    rows.take(
-      "albums",
-      (q) =>
-        q
-          .withIndex("by_library_genre", (index) =>
-            index.eq("libraryId", libraryId).eq("genre", genre).lt("year", year),
-          )
-          .order("desc"),
-      half,
-    ),
+    genreFromYear(rows, libraryId, genre, year, half),
+    genreBeforeYear(rows, libraryId, genre, year, half),
   ]);
 
   return [...later, ...earlier].slice(0, count);
+};
+
+/**
+ * Up to `count` albums of `genre` in a library nearest `year`, as `genreAlbums` picks them, but a
+ * side of `year` with fewer than its half leaves the rest to the other side: a library's earliest
+ * or latest years still give `count` albums when it holds them.
+ */
+export const genreNear = async (
+  rows: Rows,
+  libraryId: Id<"libraries">,
+  genre: string,
+  year: number | null,
+  count: number,
+): Promise<ReadonlyArray<Doc<"albums">>> => {
+  if (year === null) return genreAnyYear(rows, libraryId, genre, count);
+
+  const later = await genreFromYear(rows, libraryId, genre, year, count);
+  const fromLater = Math.min(Math.ceil(count / 2), later.length);
+
+  const earlier =
+    fromLater === count
+      ? []
+      : await genreBeforeYear(rows, libraryId, genre, year, count - fromLater);
+
+  return [...later.slice(0, count - earlier.length), ...earlier];
 };
 
 /** Up to `count` albums of a library from the years `from` to `to`, the earliest first. */
