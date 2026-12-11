@@ -125,7 +125,11 @@ printf '%s' "$NEW" | lar admin reset-password ana
   one object, `{records, truncated, unavailableSince}`; `--follow` keeps printing new records,
   one JSON object per line. These are shortcuts for `media.diagnostics.sessions`,
   `media.diagnostics.playback`, and `media.diagnostics.logs`. A failed answer from the media
-  server carries `requestId`: `lar logs --grep <request-id>` finds its records.
+  server carries `requestId`: `lar logs --grep <request-id>` finds its records. When the CLI says
+  the server failed while running a function, `lar logs --grep Core.call_failed` names the function,
+  why it failed (`reason`), the message of an error the core threw, and the core's source line
+  that threw; `--grep Core.` adds refused calls, with their `code`, slow calls, and the calls of
+  callers who were not signed in, as `Core.signed_out_call` with their `outcome` and no message.
 - **Why a remote tap did nothing, or a Jam drifted.** `lar diagnostics device [--device-id <id>]
   [--since 2h] [--until <time>]` prints your own devices' Connect and Jam decisions, oldest first
   (the last day by default; a shortcut for `media.diagnostics.device`): what each device did with
