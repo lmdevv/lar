@@ -16,7 +16,12 @@ const CALLERS: ReadonlyMap<string, CoreCallers.Caller> = new Map([
   // An admin's session that holds `admin` and no movies scope, such as an API key made for it.
   [
     "admin-token",
-    { userId: UserId.make("user_admin"), role: "admin", scopes: ["account", "admin"] },
+    {
+      userId: UserId.make("user_admin"),
+      role: "admin",
+      scopes: ["account", "admin"],
+      deviceId: null,
+    },
   ],
   // An admin's session that holds `movies:edit` and not `admin`.
   [
@@ -25,6 +30,7 @@ const CALLERS: ReadonlyMap<string, CoreCallers.Caller> = new Map([
       userId: UserId.make("user_editor"),
       role: "admin",
       scopes: ["account", "movies:read", "movies:edit"],
+      deviceId: null,
     },
   ],
   [
@@ -33,6 +39,7 @@ const CALLERS: ReadonlyMap<string, CoreCallers.Caller> = new Map([
       userId: UserId.make("user_member"),
       role: "member",
       scopes: ["account", "movies:read", "movies:play", "movies:edit"],
+      deviceId: null,
     },
   ],
 ]);

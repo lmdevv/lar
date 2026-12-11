@@ -1,3 +1,5 @@
+import { ConnectTrail } from "./connect-trail";
+import { type DeviceReports, NO_DEVICE_REPORTS } from "./device-reports";
 import type { PlaybackController, PlayingHere, StartAt } from "./playback-controller";
 
 /**
@@ -124,6 +126,11 @@ export class ServerClock {
     this.#samples = [...this.#samples, sample].slice(-CLOCK_SAMPLES);
   }
 
+  /** Whether a report answered, so `now` reads the server's clock rather than this device's. */
+  get measured(): boolean {
+    return this.#samples.length > 0;
+  }
+
   /** The server's time now; this device's own until a report answers. */
   now(): number {
     const best = this.#samples.reduce<ClockSample | null>(
@@ -209,6 +216,8 @@ export class ConnectPlayer {
   readonly #commands: ConnectCommands;
   readonly #clock: ConnectClock;
   readonly #server: ServerClock;
+  /** What it decided about each request, for its device reports; no decision reads it. */
+  readonly #trail: ConnectTrail;
   /** The newest revision this device handled: applied, or found moot. */
   #applied = 0;
   /** The newest revision the core showed, while started or not, which a tap here makes moot. */
@@ -229,11 +238,20 @@ export class ConnectPlayer {
   #output: ConnectOutput = LOCAL;
   #stop: (() => void) | null = null;
 
-  constructor(controller: PlaybackController, commands: ConnectCommands, clock: ConnectClock) {
+  /** @param reports - Where it tells what it did with each request; nowhere by default. */
+  constructor(
+    controller: PlaybackController,
+    commands: ConnectCommands,
+    clock: ConnectClock,
+    reports: DeviceReports = NO_DEVICE_REPORTS,
+  ) {
     this.#controller = controller;
     this.#commands = commands;
     this.#clock = clock;
     this.#server = new ServerClock(clock.now);
+    this.#trail = new ConnectTrail(reports, clock.now, () =>
+      this.#server.measured ? this.#server.now() : null,
+    );
     // Every action the listener takes here, from any screen or the system media controls.
     controller.onListenerAction(() => {
       this.supersede();
@@ -285,6 +303,7 @@ export class ConnectPlayer {
       }
 
       if (this.#stop === stop) this.#stop = null;
+      this.#trail.stopped();
     };
 
     this.#stop = stop;
@@ -305,11 +324,15 @@ export class ConnectPlayer {
     this.#shown = request;
 
     if (request === null) {
-      if (this.#load?.phase === "starting") this.#load = null;
+      if (this.#load?.phase === "starting") {
+        this.#trail.decided(this.#load.revision, "core-settled");
+        this.#load = null;
+      }
 
       return;
     }
 
+    this.#trail.seen(request);
     this.#seen = Math.max(this.#seen, request.revision);
 
     if (request.ask.kind === "load") {
@@ -319,15 +342,28 @@ export class ConnectPlayer {
     const load = this.#load;
     const starting = load?.phase === "starting" ? load.revision : 0;
 
-    if (!this.started || request.revision <= Math.max(this.#applied, starting)) return;
+    if (!this.started) {
+      this.#trail.notLeading(request.revision);
+
+      return;
+    }
+
+    if (request.revision <= Math.max(this.#applied, starting)) {
+      this.#trail.stale(request.revision);
+
+      return;
+    }
+
     const { revision, ask } = request;
 
     // The group session this device follows controls it, not Connect (ADR 0017, D35): a request
     // settles at once and applies nothing, and the load it asks for never starts.
     if (this.#controller.followsSession) {
+      this.#replaced(this.#load);
       this.#load = null;
 
       if (ask.kind === "load") this.#handledLoad = Math.max(this.#handledLoad, ask.loadRevision);
+      this.#trail.decided(revision, "following-jam");
       this.#settle(revision);
 
       return;
@@ -335,18 +371,27 @@ export class ConnectPlayer {
 
     switch (ask.kind) {
       case "stop": {
+        this.#replaced(this.#load);
         this.#load = null;
         this.#controller.release();
+        this.#trail.decided(revision, "applied");
         this.#settle(revision);
         break;
       }
 
       case "transport": {
         // A newer request replaces a load still starting.
-        if (this.#load?.phase === "starting") this.#load = null;
+        if (this.#load?.phase === "starting") {
+          this.#replaced(this.#load);
+          this.#load = null;
+        }
 
         if (this.#plays(ask.item)) {
-          this.#controller.steer(ask.playing, positionAt(ask, this.serverNow()));
+          const steered = this.#controller.steer(ask.playing, positionAt(ask, this.serverNow()));
+
+          this.#trail.decided(revision, steered ? "applied" : "steer-refused");
+        } else {
+          this.#trail.missed(revision, () => this.#controller.playingHere() === null);
         }
 
         this.#settle(revision);
@@ -369,7 +414,13 @@ export class ConnectPlayer {
   supersede(): void {
     if (this.#load?.phase === "starting") this.#load = null;
     this.#handledLoad = Math.max(this.#handledLoad, this.#seenLoad);
+    this.#trail.superseded(this.#applied, this.#seen);
     this.#settle(this.#seen);
+  }
+
+  /** Tells that a newer request replaced `load` while it started; a started load was told. */
+  #replaced(load: Load | null): void {
+    if (load?.phase === "starting") this.#trail.decided(load.revision, "load-replaced");
   }
 
   /** Where the load `loadRevision` stands now, right before a `load` request for it applies. */
@@ -398,6 +449,7 @@ export class ConnectPlayer {
 
     switch (standing.kind) {
       case "new": {
+        this.#replaced(this.#load);
         this.#handledLoad = ask.loadRevision;
         this.#runs += 1;
 
@@ -417,17 +469,21 @@ export class ConnectPlayer {
 
       case "starting": {
         // A play, pause, or seek of the load starting here: it starts with this ask instead.
+        this.#replaced(standing.load);
         this.#load = { ...standing.load, ask, revision };
         break;
       }
 
       case "playing": {
-        this.#controller.steer(ask.playing, positionAt(ask, this.serverNow()));
+        const steered = this.#controller.steer(ask.playing, positionAt(ask, this.serverNow()));
+
+        this.#trail.decided(revision, steered ? "applied" : "steer-refused");
         this.#settle(revision);
         break;
       }
 
       case "gone": {
+        this.#trail.decided(revision, "load-gone");
         this.#settle(revision);
         break;
       }
@@ -450,6 +506,7 @@ export class ConnectPlayer {
     }
 
     this.#load = null;
+    this.#trail.decided(load.revision, "unknown-item");
     this.#settle(load.revision);
   }
 
@@ -474,11 +531,14 @@ export class ConnectPlayer {
 
     if (current.kind === "entry" && current.trackId === trackId) {
       this.#load = { phase: "started", loadRevision: load.loadRevision, itemId: current.itemId };
-      this.#controller.playCurrentAt(
+
+      const played = this.#controller.playCurrentAt(
         trackId,
         positionAt(load.ask, this.serverNow()),
         load.ask.playing,
       );
+
+      this.#trail.decided(load.revision, played ? "applied" : "other-song");
       this.#settle(load.revision);
 
       return;
@@ -494,6 +554,7 @@ export class ConnectPlayer {
 
     if (!fetched.outcome.answered) {
       this.#load = null;
+      this.#trail.decided(fetched.load.revision, "album-fetch-failed");
       this.#settle(fetched.load.revision);
 
       return;
@@ -520,6 +581,7 @@ export class ConnectPlayer {
 
     this.#load =
       itemId === null ? null : { phase: "started", loadRevision: load.loadRevision, itemId };
+    this.#trail.decided(written.load.revision, itemId === null ? "queue-write-failed" : "applied");
     this.#settle(written.load.revision);
   }
 

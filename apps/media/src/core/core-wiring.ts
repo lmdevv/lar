@@ -7,6 +7,7 @@ import * as ConvexCli from "../backups/convex-cli.ts";
 import * as CachePruner from "../cache-pruner.ts";
 import * as AppEvents from "../diagnostics/app-events.ts";
 import * as ClientErrors from "../diagnostics/client-errors.ts";
+import * as DeviceEvents from "../diagnostics/device-events.ts";
 import * as DiagnosticsRoutes from "../diagnostics/diagnostics-routes.ts";
 import { doorOf } from "../http/doors.ts";
 import * as HttpServer from "../http/http-server.ts";
@@ -81,6 +82,7 @@ const commandRoutes = (coreUrl: string, config: MediaConfig.Interface) =>
     DiagnosticsRoutes.layer,
     ClientErrors.layer,
     AppEvents.layer,
+    DeviceEvents.layer,
     MusicRoutes.layer,
     McpRoute.layer({ coreUrl }),
   );

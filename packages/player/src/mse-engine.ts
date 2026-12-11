@@ -1,5 +1,6 @@
 import { delay, MAX_BUSY_RETRIES, retryAfterMs } from "./busy-retry";
 import type {
+  EngineName,
   EnginePlayback,
   EngineErrorReason,
   EngineEvent,
@@ -181,6 +182,8 @@ const elementErrorReason = (error: MediaError): EngineErrorReason =>
  * `X-Music-*` timing headers and `sidx` index.
  */
 export class MseEngine implements PlayerEngine {
+  readonly name: EngineName = "mse";
+
   /**
    * What this browser's MSE can play, or null when it cannot run the engine (no `MediaSource`
    * and no `ManagedMediaSource`, or no AAC in MP4).

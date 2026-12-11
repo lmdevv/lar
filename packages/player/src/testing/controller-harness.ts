@@ -1,6 +1,9 @@
-import { Result } from "effect";
+import { createServer } from "node:http";
 
-import type { EngineEvent, EngineKind, EngineSource, PlayerEngine } from "../engine";
+import type { ClientDiagnosticsRequest } from "@lar-media/contracts/diagnostics";
+import { Result, Schema } from "effect";
+
+import type { EngineEvent, EngineKind, EngineName, EngineSource, PlayerEngine } from "../engine";
 import { messageOf } from "../failure";
 import type { MediaSessionHandlers } from "../media-session";
 import { PlaybackController } from "../playback-controller";
@@ -13,6 +16,7 @@ import type {
   QueueState,
   ResumePoint,
 } from "../playback-controller";
+import { makePlaybackReporter } from "../playback-reports";
 import { SourceUnreachable, ticketSources } from "../source-resolver";
 import type { PlayStart, SourceResolver } from "../source-resolver";
 
@@ -82,6 +86,13 @@ interface EngineRecord {
   readonly broken: Set<string>;
 }
 
+/** The engine each kind of fake stands in for. */
+const ENGINE_NAMES: Readonly<Record<EngineKind, EngineName>> = {
+  mse: "mse",
+  html: "html-audio",
+  cast: "cast",
+};
+
 type FakeEngine = PlayerEngine & {
   readonly emit: (event: EngineEvent) => void;
   /** Plays the current source to its end: moves on to the preload, as both engines do, or ends. */
@@ -134,6 +145,7 @@ const instantEngine = (kind: EngineKind, record: EngineRecord, held = false): Fa
   record.created.push(kind);
 
   return {
+    name: ENGINE_NAMES[kind],
     emit,
     finish: () => {
       const next = queued;
@@ -215,6 +227,12 @@ const instantEngine = (kind: EngineKind, record: EngineRecord, held = false): Fa
     },
   };
 };
+
+/** One batch of diagnostics the player sent, and the media service it went to. */
+export interface SentBatch {
+  readonly mediaBaseUrl: string;
+  readonly request: ClientDiagnosticsRequest;
+}
 
 interface Sent {
   readonly name: "play" | "jump" | "report" | "start";
@@ -349,6 +367,31 @@ export const until = async (
   await until(ready, deadline);
 };
 
+const ListeningAddress = Schema.decodeUnknownSync(Schema.Struct({ port: Schema.Int }));
+
+/** A media server whose health check answers while `healthy` is set, and fails while it is not. */
+export const mediaServer = async () => {
+  const state = { healthy: true };
+
+  const server = createServer((request, response) => {
+    response.writeHead(request.url === "/api/health" && state.healthy ? 200 : 503).end();
+  });
+
+  await new Promise<void>((resolve) => {
+    server.listen(0, "127.0.0.1", resolve);
+  });
+
+  const { port } = ListeningAddress(server.address());
+
+  return {
+    baseUrl: `http://127.0.0.1:${port}`,
+    state,
+    close: () => {
+      server.close();
+    },
+  };
+};
+
 export const settle = (): Promise<void> =>
   new Promise((resolve) => {
     setTimeout(resolve, 0);
@@ -408,6 +451,8 @@ export const setup = (
   const engines: Array<FakeEngine> = [];
   const sent: Array<Sent> = [];
   const clock = { now: 1_000_000, monotonic: 0 };
+  /** The controller's timers, each due at a time on the monotonic clock. */
+  const timers: Array<{ readonly at: number; readonly run: () => void; live: boolean }> = [];
   const saved: Array<ResumePoint | null> = [];
   const systemControls: SystemControls = { handlers: null, commanded: 0 };
   let starts = 0;
@@ -500,10 +545,82 @@ export const setup = (
     },
   };
 
+  /** Every batch of diagnostics the player sent, and where to, in order. */
+  const reported: Array<SentBatch> = [];
+  /** The reports' next flush, which `flushReports` runs as its timer would. */
+  let reportFlush: (() => void) | null = null;
+
+  const reports = makePlaybackReporter({
+    platform: "web",
+    now: () => clock.now,
+    send: async (mediaBaseUrl, request) => {
+      reported.push({ mediaBaseUrl, request });
+    },
+    schedule: (run) => {
+      reportFlush = run;
+
+      return () => {
+        reportFlush = null;
+      };
+    },
+  });
+
+  /** Sends the diagnostics queued so far, as the reports' timer does once it runs out. */
+  const flushReports = (): ReadonlyArray<SentBatch> => {
+    reportFlush?.();
+
+    return reported;
+  };
+
+  /** Sends the diagnostics queued and held so far, as the host does when its page goes away. */
+  const leavePage = (): ReadonlyArray<SentBatch> => {
+    reports.flush();
+
+    return reported;
+  };
+
+  /**
+   * Moves both clocks on by `ms`, running each of the controller's timers that comes due on the
+   * way, as time passing does.
+   */
+  const pass = (ms: number): void => {
+    const end = clock.monotonic + ms;
+
+    const nextDue = () =>
+      timers
+        .filter((timer) => timer.live && timer.at <= end)
+        .reduce<(typeof timers)[number] | undefined>(
+          (soonest, timer) => (soonest === undefined || timer.at < soonest.at ? timer : soonest),
+          undefined,
+        );
+
+    for (let due = nextDue(); due !== undefined; due = nextDue()) {
+      // A timer a test moved the clock past runs now.
+      const at = Math.max(due.at, clock.monotonic);
+
+      due.live = false;
+      clock.now += at - clock.monotonic;
+      clock.monotonic = at;
+      due.run();
+    }
+
+    clock.now += end - clock.monotonic;
+    clock.monotonic = end;
+  };
+
   const env: ControllerEnvironment = {
     canPlay: () => true,
     now: () => clock.now,
     monotonicNow: () => clock.monotonic,
+    schedule: (run, ms) => {
+      const timer = { at: clock.monotonic + ms, run, live: true };
+
+      timers.push(timer);
+
+      return () => {
+        timer.live = false;
+      };
+    },
     settings: { quality: "lossless", volume: 1, gapless: options.gapless ?? true },
     saveQuality: () => {},
     saveVolume: () => {},
@@ -525,6 +642,7 @@ export const setup = (
     },
     listens,
     utcOffsetMinutes: () => 60,
+    reports,
   };
 
   const copies = new Set(options.copies ?? []);
@@ -602,8 +720,7 @@ export const setup = (
       const step = Math.min(1000, left);
       const playing = engine();
 
-      clock.now += step;
-      clock.monotonic += step;
+      pass(step);
       playing.emit({ type: "time", positionMs: playing.samplePlayback().positionMs + step });
     }
   };
@@ -650,6 +767,7 @@ export const setup = (
     socket,
     savedListens,
     listen,
+    pass,
     lookups,
     clock,
     saved,
@@ -661,6 +779,9 @@ export const setup = (
     device,
     systemControls,
     receiver,
+    reported,
+    flushReports,
+    leavePage,
   };
 };
 

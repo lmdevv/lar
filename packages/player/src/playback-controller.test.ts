@@ -1,6 +1,3 @@
-import { createServer } from "node:http";
-
-import { Schema } from "effect";
 import { describe, expect, it, vi } from "vitest";
 
 import type { EndedListen, QueueEntry, SessionMode } from "./playback-controller";
@@ -11,36 +8,12 @@ import {
   NOT_DOWNLOADED,
   copyUrl,
   entry,
+  mediaServer,
   names,
   queueOf,
   settle,
   setup,
 } from "./testing/controller-harness";
-
-const ListeningAddress = Schema.decodeUnknownSync(Schema.Struct({ port: Schema.Int }));
-
-/** A media server whose health check answers while `healthy` is set, and fails while it is not. */
-const mediaServer = async () => {
-  const state = { healthy: true };
-
-  const server = createServer((request, response) => {
-    response.writeHead(request.url === "/api/health" && state.healthy ? 200 : 503).end();
-  });
-
-  await new Promise<void>((resolve) => {
-    server.listen(0, "127.0.0.1", resolve);
-  });
-
-  const { port } = ListeningAddress(server.address());
-
-  return {
-    baseUrl: `http://127.0.0.1:${port}`,
-    state,
-    close: () => {
-      server.close();
-    },
-  };
-};
 
 const one = entry("a", "1");
 
@@ -790,6 +763,56 @@ describe("PlaybackController", () => {
     controller.primeOutput();
 
     expect(record.unlocks).toBe(unlocks);
+  });
+
+  it("plays the engine inside a press made while a song Connect moved here loads, then plays that song", async () => {
+    const { controller, record, gates } = setup();
+
+    controller.sync(queueOf([one, two], "1"));
+    expect(controller.playCurrentAt("a", 0, false)).toBe(true);
+    await settle();
+    gates.start.holding = true;
+    controller.sync(queueOf([one, two], "2"));
+    await settle();
+
+    expect(controller.getSnapshot()).toMatchObject({ current: "2", engineStatus: "loading" });
+
+    const plays = record.plays;
+    const unlocks = record.unlocks;
+    const pressed = controller.togglePlay();
+
+    // Inside the press, before any await: the element that still holds a plays, so the browser
+    // lets it play b once b's ticket comes, and an element holding nothing is primed.
+    expect(record.plays).toBe(plays + 1);
+    expect(record.unlocks).toBe(unlocks + 1);
+
+    gates.start.release("b");
+    await pressed;
+    await settle();
+
+    expect(record.played.at(-1)).toContain("/stream/b?ticket=");
+    expect(controller.getSnapshot()).toMatchObject({ current: "2", engineStatus: "playing" });
+  });
+
+  it("primes the engine inside a press made while a song Connect started loads into an empty output", async () => {
+    const { controller, record, gates } = setup();
+
+    controller.sync(queueOf([one], "1"));
+    gates.start.holding = true;
+    expect(controller.playCurrentAt("a", 0, false)).toBe(true);
+    await settle();
+
+    const unlocks = record.unlocks;
+    const pressed = controller.togglePlay();
+
+    expect(record.unlocks).toBe(unlocks + 1);
+
+    gates.start.release("a");
+    await pressed;
+    await settle();
+
+    expect(record.played.at(-1)).toContain("/stream/a?ticket=");
+    expect(controller.getSnapshot()).toMatchObject({ current: "1", engineStatus: "playing" });
   });
 
   it("ignores the outgoing song's engine events while the next song's ticket is out", async () => {

@@ -553,6 +553,114 @@ during a stream, first on the GPU without it and then in software.
   match. `lar diagnostics playback <session-id>` builds a session's timeline from both sides;
   admins read any session and other accounts only their own, a few times a minute. Audio/video drift is not measured:
   no player reports it.
+- The music web app, its guest page, and the iOS music app report each start of a song they stream
+  to the same route, with that song's ticket: how long it took from the ask to play it to the first
+  sound, and how much of it the ticket took; each stall after it played, with its length; the
+  engine's errors (`mse`, `html-audio`, `avplayer`, or `cast`, with the kind and a detail stripped
+  of URLs); a fall back to HTML audio or to a transcode, and why; each ticket renewal (`due`,
+  `refused`, or `expired`) and whether a ticket came or the start ended first; and giving up on a
+  song (`refused` or `failed`). The ask is a press, a group session's play, a Connect request, or
+  autoplay, and a song loaded paused counts from the play that starts it. A stall is a wait for
+  sound of at least 250 ms while the listener wants the song playing. Its first line goes out
+  once it lasts that long, and its length counts from when the wait began. A shorter wait, such as
+  a seek within what the engine holds, reports nothing, and so does a pause. A song that follows
+  another without a gap reports nothing, since it starts without a wait, and a copy on the device
+  reports nothing, since it has no ticket. A player sends one batch
+  per playback every 10 s while it has events, and at once as the page is hidden or closes or the
+  app leaves the foreground. It sends at most 30 lines per start and 60 in any 60 s, the counts
+  of what it left out (`Player.events_dropped`) among them, in any order of reports and flushes,
+  so a player stuck in a loop writes a bounded number of lines however long it runs. Events leave
+  a start's last line for its count, which goes out as the start ends or the page or app goes
+  away. A count that finds no line left in its start, or no room in the minute, joins one count
+  marked `earlierStarts`, since it may hold earlier starts' events. That count goes out under the
+  latest playback once its start has a line and the minute has room. That count also takes the
+  events still queued once they are older than the 10 minutes the service accepts, as after the
+  device slept. A count still waiting when the page or app goes away is lost. A player counts a start's lines until 200 other starts
+  have sent a line since, and then counts that start from 0 again. A player loses a batch
+  the service refuses rather than send it again. A
+  fresh ticket or a fallback starts another playback of the same start, whose batches name the
+  start's first (`startId`). `lar diagnostics playback <playbackId>`, given any of a start's
+  playback ids, joins the start's playbacks of the same account into one timeline with the music
+  stream route's lines: `MusicRoutes.stream` at `INFO` for a request from the song's first byte
+  or for a seek's own encode, at `DEBUG` for later ranges and `HEAD`, and the route's failures,
+  each counted as a failed request: an answer it could not serve, a transcode that failed and
+  answered `502` (`MusicRoutes.transcode_failed`), and one that failed mid-stream and broke the
+  stream off (`MusicResponses.live_failed`). An AAC transcode that failed and was replaced with the
+  original logs `MusicRoutes.transcode_fallback`. Each transcode line names its `profile`. A `503`
+  that asks the player to come back for a finished transcode is not a failure: the gapless player
+  asks that way during every transcoded song. A
+  playback that names another account's start reads alone. Nothing reports a song skipped while
+  the media server was out of reach, or a song whose first ticket was refused: neither holds a
+  ticket to report with.
+- The music web app and the iOS music app report what the device itself decides about Connect
+  and Jams to `POST /api/device-events` with the signed-in session's token. The core's answer for
+  that session names the person and the device (the Connect device id); the batch names neither.
+  A request with no token gets `401` at once, and a session on no device, such as a share-link
+  guest's, gets `403` and writes nothing; a field outside the contract or a word outside its fixed set refuses the whole batch with
+  `400`. Each line names the playback the device had loaded then (`playbackId`, and `startId`
+  when that differs), as the device claims it. The lines: `Connect.request` with each request's
+  `revision`, `ask` (`transport`, `load`, `stop`), `outcome` (`applied`; `stale` for an older
+  revision; `not-leading` for a request a tab saw while another tab of the browser spoke for the
+  device, told for the first such request each time the tab stops speaking, since the tab that
+  speaks tells what it did with every one; `following-jam`;
+  `other-song`, `nothing-playing`, `steer-refused`, `load-gone`, `load-replaced`, or
+  `core-settled` for one settled without applying; `queue-write-failed`, `album-fetch-failed`, or
+  `unknown-item` for a load dropped), `lagMs` (the server's time when decided minus the
+  request's, null until the device has measured the server's clock), and `heldMs` (how long the
+  device held it); `Connect.superseded` when a tap on the device made `requests` pending requests
+  moot; `Connect.lead` when a browser tab gains or loses its device's requests, so each page load
+  that takes them writes one (the iOS app always speaks for its device and writes none);
+  `Connect.local_queue` when
+  the iOS app moves onto its own queue of downloads or back (a line made while the server is out
+  of reach is lost with its batch); `Connect.move_unanswered` with the `targetDeviceId` of a move
+  of playback that got no answer in the app's 10 s; `Jam.follow` with the Jam and the follower's
+  state (`following`, `buffering` once it lasts 250 ms, `blocked` by autoplay, `detached`, `held`, `unavailable` for a
+  song this person may not play, `left`); `Jam.corrections`, at most one per 30 s, counting seeks,
+  rate nudges, drift samples with their median and worst, player events ignored as stale, clock
+  samples thrown away, and moves the Jam refused as the host's, sent only for a 30 s that held a
+  correction, an ignored event, a thrown-away sample, a refused move, or a drift past the
+  follower's own in-step distance (wider for a player that cannot change its rate), and on leaving
+  for the rest of a window under the same rule, so a Jam followed in step writes none within a
+  song: a song change can make one rate nudge on a follower, the host's too, so a song writes at
+  most one summary per page; `LockScreen.press_ignored` on iOS for a press older than the person's newest
+  choice; and `Device.events_dropped` with the count a device left out. A device sends a batch
+  every 10 s while it has lines, and at once as the page is hidden or the app leaves the
+  foreground, in a request that outlives the page. Each page, every tab of a browser as the iOS
+  app, has its own reports and sends at most 30 lines in any 60 s, its count of what it left out
+  and its own `Connect.lead` line among them (30 remote commands within a minute of a page load
+  write 29 `applied` lines and a count of 1), in
+  any order of reports and flushes, keeps the minute's last line for that count while it has one,
+  folds lines older than the service's 10 minutes into it, and loses a count still waiting when
+  the page or app goes away, and a batch the service refuses. Before it asks the core who is
+  calling, the service takes 120 requests at once, then 2 a second, from each session the core
+  accepted a token of, and as many from every other token together. A core token is a JWT whose
+  subject names its person and session, and a page swaps in a new one about 9 minutes into each
+  token's 10; the service remembers the session, so a swapped-in token keeps its session's budget,
+  and a flood of made-up tokens holds back only a session it has not yet seen accepted: a page
+  that signs in during the flood, or sends its first batch after the service restarts, until one
+  of its batches gets through, which a steady flood can put off for as long as it lasts. It reads
+  a token's claim without checking its signature, so a forged token draws on, and once the core
+  refuses it ends, only the budget of the session it names, person and session both. Only that
+  session's tokens and its media tickets carry the two ids, so whoever holds one of a person's
+  stream addresses can hold back that session's lines, and nothing else of it. It
+  forgets a session when the core refuses a token naming it, and keeps at most 32 sessions a
+  person and 10,000 in all, forgetting the one accepted longest ago, so one person signing in again
+  and again pushes out only their own. Remembering only picks the budget: the core checks every
+  request. `POST /api/app-events` and `POST /api/client-errors` keep one budget for every token.
+  Then each account 150 events at
+  once, then 2 a second, and every account together 600, then 6 a second, in bodies of at most 32
+  KiB with a declared length (`411` for a chunked body, `413` for a longer one). The rest answer
+  `429` with `Retry-After`, and every 30 s `DeviceEvents.suppressed` counts them by account. `lar
+  diagnostics device [--device-id <id>] [--since 2h] [--until <time>]` reads the caller's own
+  devices' lines by when each decision happened, the last day by default; everyone, an admin too,
+  reads only their own. A song's timeline (`lar diagnostics playback`) shows the lines that name
+  one of its start's playbacks as `device` entries, from the start's own account only. A load's or
+  a move's `applied` line is made before the device starts the song it asks for, so it names the
+  playback loaded before, none on a device that had nothing loaded: find it with `lar diagnostics
+  device`. Share-link guests send nothing: the music
+  web app sends a platform guest to the guest page, which runs no Connect or Jam follower, and the
+  guest address does not route this path. Connect commands sent to the controlling device
+  (`targets control`) have no wait to time out, so only moves report going unanswered.
 - The movies, music, and account web apps report their unexpected errors, a crashed page, an
   error a page's boundary caught, and uncaught errors and unhandled rejections, to
   `POST /api/client-errors` with the signed-in account's token; a signed-out page, such as

@@ -17,6 +17,11 @@
  * emit an `error` event with a `reason` and resolve.
  */
 
+import type { PlayerEngine as ReportedEngine } from "@lar-media/contracts/diagnostics";
+
+/** An engine's name in the player's diagnostics reports. */
+export type EngineName = Extract<ReportedEngine, "mse" | "html-audio" | "avplayer" | "cast">;
+
 /** Which of this device's own engines plays the audio. */
 export type LocalEngineKind = "mse" | "html";
 
@@ -81,6 +86,8 @@ export interface EnginePlayback {
  * Source Extensions; `HtmlAudioEngine` is the plain HTML audio fallback.
  */
 export interface PlayerEngine {
+  /** What this engine is, as the player's diagnostics reports name it. */
+  readonly name: EngineName;
   /**
    * Samples current output rather than replaying a possibly delayed event. It shows a `play` or
    * `pause` the engine took at once, before the event that reports it (ADR 0018).

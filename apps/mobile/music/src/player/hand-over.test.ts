@@ -122,6 +122,7 @@ const pausedOfflineOnB = async () => {
       listens: memoryListens(),
       utcOffsetMinutes: () => 0,
       describe: describeFailure,
+      reports: { report: () => undefined },
     },
   );
 

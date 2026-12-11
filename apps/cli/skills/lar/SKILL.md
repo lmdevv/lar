@@ -117,7 +117,10 @@ printf '%s' "$NEW" | lar admin reset-password ana
   no longer play: `POST <origin>/api/playback/stop` with `{"token": <ticket>, "streamId":
   <.streamId>}`.
 - **Why playback stalled.** `lar diagnostics sessions [--since 2d]` lists recent playback
-  sessions; `lar diagnostics playback <session-id>` prints one's timeline. `lar logs [--since
+  sessions; `lar diagnostics playback <session-id>` prints one's timeline. For a song, pass any
+  playback id of its start (`music.play.start`'s `playbackId`): the timeline joins the start's
+  playbacks after a fresh ticket or a fallback, numbered `#1`, `#2` in the order they appear, with
+  `"app": "music"` and each entry's `sessionId`. `lar logs [--since
   15m] [--level warn] [--grep <text>]` reads the media server's retained log (admins only) as
   one object, `{records, truncated, unavailableSince}`; `--follow` keeps printing new records,
   one JSON object per line. These are shortcuts for `media.diagnostics.sessions`,
@@ -127,6 +130,17 @@ printf '%s' "$NEW" | lar admin reset-password ana
   why it failed (`reason`), the message of an error the core threw, and the core's source line
   that threw; `--grep Core.` adds refused calls, with their `code`, slow calls, and the calls of
   callers who were not signed in, as `Core.signed_out_call` with their `outcome` and no message.
+- **Why a remote tap did nothing, or a Jam drifted.** `lar diagnostics device [--device-id <id>]
+  [--since 2h] [--until <time>]` prints your own devices' Connect and Jam decisions, oldest first
+  (the last day by default; a shortcut for `media.diagnostics.device`): what each device did with
+  a Connect request and why (applied, already handled, another tab speaks for the device, the
+  device follows a Jam, or it settled without applying), how late the request reached it, a tap
+  there that made pending requests moot, moves that got no answer, how it followed a Jam (blocked
+  by autoplay, buffering, detached, held for a stall, left), a 30 s summary of its Jam corrections
+  with median and worst drift (none while it follows in step, at most one a song for the song change),
+  and lock-screen presses it ignored. `--device-id` takes an id `lar
+  auth targets list` prints. Everyone reads only their own devices, an admin too. A song's
+  timeline shows the decisions made while one of its playbacks was loaded, as `device` entries.
 
 ## Output and exit codes
 
