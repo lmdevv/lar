@@ -45,9 +45,10 @@ import { getsOf, rowsOf } from "./reads";
  * can make at the writer's bounds (`fit.ts`), so none is refused and its songs depend only on the
  * data, the caller, and the mix. Home offers a mix only when that read finds `MIX_MIN_SONGS` songs
  * the caller may play, and skips the mix when its call cannot set the allowance aside.
- * `music.library.mix` sets the allowance aside first, from a fresh call, makes the same read, and
- * adds its songs to a day whose sample finds fewer. A mix Home offers opens with at least
- * `MIX_MIN_SONGS` songs on every day while the data and permissions stay as they were.
+ * `music.library.mix` sets the allowance aside right after its walk and finding the mix's artist,
+ * which a fresh call always leaves room for, makes the same read, and adds its songs to a day whose
+ * sample finds fewer. A mix Home offers opens with at least `MIX_MIN_SONGS` songs on every day
+ * while the data and permissions stay as they were.
  */
 
 /** Songs a mix holds at most. */
@@ -1244,9 +1245,10 @@ const targetOf = async (
 
 /**
  * `music.library.mix`: up to 50 songs the caller may play for a mix, the same all day. It walks the
- * caller's libraries and finds the mix's artist, then makes the day-free read before anything
- * else can spend the call's budget, then the day's sample with what is left, adding the day-free
- * songs when the sample finds fewer than `MIX_MIN_SONGS`.
+ * caller's libraries, which reads at most a quarter of its budget, and finds the mix's artist,
+ * then makes the day-free read before the day's sample can spend any of the budget, then the
+ * day's sample with what is left, adding the day-free songs when the sample finds fewer than
+ * `MIX_MIN_SONGS`.
  */
 export const mixSongs: Handlers["mix"] = async (ctx, { kind, key, day }, caller) => {
   if (!isCalendarDay(day)) return fail("invalid_args", "Send the day as a date, YYYY-MM-DD");

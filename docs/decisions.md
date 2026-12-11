@@ -818,9 +818,10 @@ Old movies' Convex project, its SDK client, and its command registry were delete
     artist's is their own songs, then other songs from the first albums of their genre and of
     their years; a genre's or decade's is its first albums, library by library in walk order. It
     reads at most 48 libraries for each range, 60 albums, and 80 songs. `music.library.mix` sets
-    the allowance aside and makes this read before anything else can spend the call's budget,
-    reads the day's sample with what is left, and adds the day-free songs when the sample finds
-    fewer than 15. A mix Home offers opens with at least 15 songs on every day while the data and
+    the allowance aside and makes this read right after its walk, which reads at most a quarter
+    of the call's budget, and finding the mix's artist, so the day's sample cannot spend it first.
+    It then reads the day's sample with what is left, and adds the day-free songs when the sample
+    finds fewer than 15. A mix Home offers opens with at least 15 songs on every day while the data and
     permissions stay as they were.
   - Each album gives at most 3 songs and each artist at most 6 while the pool has others. An
     artist's own songs in their mix are outside both caps, taken from the artist's albums in turn
