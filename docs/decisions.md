@@ -824,6 +824,12 @@ Old movies' Convex project, its SDK client, and its command registry were delete
     artist's own songs in their mix are outside both caps, taken from the artist's albums in turn
     in the day's order, the first 25 and any more after them, so one album gives most of them only
     when the artist has no other.
+  - Every call stays within its read budget (`CALL_READS`, ADR 0013): a read the budget cannot pay
+    for finds nothing and never fails the call. Documents stay far inside it. At the writer's
+    bounds, bytes would not: Home's 12 day-free reads alone could take 39 MiB, and a day's sample
+    among albums the caller may not play reads until the budget runs out, so the budget holds each
+    call at 12 MiB. Home then checks only the candidates it can still set an allowance aside for,
+    and a day's sample comes up short and takes the day-free songs.
 
 ## Web UI kit
 
