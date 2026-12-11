@@ -5786,6 +5786,147 @@ const music_library_home = query({
   }),
 });
 
+const music_library_mix = query({
+  name: "music.library.mix",
+  path: "music/library:mix",
+  args: Schema.Struct({
+    kind: Schema.Union([
+      Schema.Literal("artist"),
+      Schema.Literal("genre"),
+      Schema.Literal("decade"),
+    ]),
+    key: Schema.String,
+    day: Schema.String,
+  }),
+  result: Schema.Struct({
+    title: Schema.String,
+    trackIds: Schema.Array(Schema.String.pipe(Schema.brand("Id<tracks>"))),
+  }),
+});
+
+const music_library_personal = query({
+  name: "music.library.personal",
+  path: "music/library:personal",
+  args: Schema.Struct({}),
+  result: Schema.Struct({
+    quickPicks: Schema.Array(
+      Schema.Struct({
+        id: Schema.String.pipe(Schema.brand("Id<albums>")),
+        title: Schema.String,
+        artist: Schema.String,
+        artistId: Schema.String.pipe(Schema.brand("Id<artists>")),
+        credits: Schema.optionalKey(
+          Schema.Array(
+            Schema.Struct({
+              artistId: Schema.String.pipe(Schema.brand("Id<artists>")),
+              name: Schema.String,
+            }),
+          ),
+        ),
+        year: Schema.Union([Schema.Finite, Schema.Null]),
+        artUrl: Schema.Union([Schema.String, Schema.Null]),
+        trackCount: Schema.Finite,
+      }),
+    ),
+    onRepeat: Schema.Array(
+      Schema.Struct({
+        id: Schema.String.pipe(Schema.brand("Id<tracks>")),
+        title: Schema.String,
+        artist: Schema.String,
+        artistId: Schema.String.pipe(Schema.brand("Id<artists>")),
+        credits: Schema.optionalKey(
+          Schema.Array(
+            Schema.Struct({
+              artistId: Schema.String.pipe(Schema.brand("Id<artists>")),
+              name: Schema.String,
+            }),
+          ),
+        ),
+        album: Schema.String,
+        albumId: Schema.String.pipe(Schema.brand("Id<albums>")),
+        trackNumber: Schema.Union([Schema.Finite, Schema.Null]),
+        discNumber: Schema.Union([Schema.Finite, Schema.Null]),
+        durationMs: Schema.Finite,
+        codec: Schema.String,
+        lossless: Schema.Boolean,
+        bitrate: Schema.Union([Schema.Finite, Schema.Null]),
+        sampleRate: Schema.Union([Schema.Finite, Schema.Null]),
+        bitDepth: Schema.Union([Schema.Finite, Schema.Null]),
+        artUrl: Schema.Union([Schema.String, Schema.Null]),
+        liked: Schema.Boolean,
+      }),
+    ),
+    topArtists: Schema.Array(
+      Schema.Struct({
+        id: Schema.String.pipe(Schema.brand("Id<artists>")),
+        name: Schema.String,
+        albumCount: Schema.Finite,
+        trackCount: Schema.optionalKey(Schema.Finite),
+        artUrl: Schema.Union([Schema.String, Schema.Null]),
+      }),
+    ),
+    forgotten: Schema.Array(
+      Schema.Struct({
+        id: Schema.String.pipe(Schema.brand("Id<tracks>")),
+        title: Schema.String,
+        artist: Schema.String,
+        artistId: Schema.String.pipe(Schema.brand("Id<artists>")),
+        credits: Schema.optionalKey(
+          Schema.Array(
+            Schema.Struct({
+              artistId: Schema.String.pipe(Schema.brand("Id<artists>")),
+              name: Schema.String,
+            }),
+          ),
+        ),
+        album: Schema.String,
+        albumId: Schema.String.pipe(Schema.brand("Id<albums>")),
+        trackNumber: Schema.Union([Schema.Finite, Schema.Null]),
+        discNumber: Schema.Union([Schema.Finite, Schema.Null]),
+        durationMs: Schema.Finite,
+        codec: Schema.String,
+        lossless: Schema.Boolean,
+        bitrate: Schema.Union([Schema.Finite, Schema.Null]),
+        sampleRate: Schema.Union([Schema.Finite, Schema.Null]),
+        bitDepth: Schema.Union([Schema.Finite, Schema.Null]),
+        artUrl: Schema.Union([Schema.String, Schema.Null]),
+        liked: Schema.Boolean,
+      }),
+    ),
+    neverPlayed: Schema.Array(
+      Schema.Struct({
+        id: Schema.String.pipe(Schema.brand("Id<albums>")),
+        title: Schema.String,
+        artist: Schema.String,
+        artistId: Schema.String.pipe(Schema.brand("Id<artists>")),
+        credits: Schema.optionalKey(
+          Schema.Array(
+            Schema.Struct({
+              artistId: Schema.String.pipe(Schema.brand("Id<artists>")),
+              name: Schema.String,
+            }),
+          ),
+        ),
+        year: Schema.Union([Schema.Finite, Schema.Null]),
+        artUrl: Schema.Union([Schema.String, Schema.Null]),
+        trackCount: Schema.Finite,
+      }),
+    ),
+    mixes: Schema.Array(
+      Schema.Struct({
+        kind: Schema.Union([
+          Schema.Literal("artist"),
+          Schema.Literal("genre"),
+          Schema.Literal("decade"),
+        ]),
+        key: Schema.String,
+        title: Schema.String,
+        artUrl: Schema.Union([Schema.String, Schema.Null]),
+      }),
+    ),
+  }),
+});
+
 const music_library_search = query({
   name: "music.library.search",
   path: "music/library:search",
@@ -7471,6 +7612,10 @@ export const effectMethods = (method: EffectBuilder) => ({
     library: {
       /** `music.library.home` (query, music:read): Show your music home: recently added and recently played albums, recently played artists, and library totals. */
       home: method.query(music_library_home),
+      /** `music.library.mix` (query, music:read): Pick up to 50 songs you may play for a mix from music.library.personal, shuffled the same way all day. */
+      mix: method.query(music_library_mix),
+      /** `music.library.personal` (query, music:read): Show shelves built from what you play: albums to pick again, songs on repeat, top artists, favorites you have not played in a while, albums you never played, and mixes. */
+      personal: method.query(music_library_personal),
       /** `music.library.search` (query, music:read): Search the songs, albums, and artists you may play. */
       search: method.query(music_library_search),
     },
@@ -8009,6 +8154,10 @@ export const promiseMethods = (method: PromiseBuilder) => ({
     library: {
       /** `music.library.home` (query, music:read): Show your music home: recently added and recently played albums, recently played artists, and library totals. */
       home: method.query(music_library_home),
+      /** `music.library.mix` (query, music:read): Pick up to 50 songs you may play for a mix from music.library.personal, shuffled the same way all day. */
+      mix: method.query(music_library_mix),
+      /** `music.library.personal` (query, music:read): Show shelves built from what you play: albums to pick again, songs on repeat, top artists, favorites you have not played in a while, albums you never played, and mixes. */
+      personal: method.query(music_library_personal),
       /** `music.library.search` (query, music:read): Search the songs, albums, and artists you may play. */
       search: method.query(music_library_search),
     },

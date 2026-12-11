@@ -764,6 +764,84 @@ Old movies' Convex project, its SDK client, and its command registry were delete
   upgrade reads every file again and adopts rows written before credits, keeping track and album
   ids.
 
+## Music listening stats and Home shelves
+
+- Each play adds to its person's stats rows in the mutation that stores it: one per song
+  (`trackPlays`), album (`albumPlays`), and artist the song credits (`artistPlays`), each holding
+  `count`, `lastPlayedAt`, and `rank`. Plays a call adds are summed per row first, so each row is
+  written once a call. `music/listening.ts` is the only writer.
+- `rank` is `log2(Σ 2^((playedAt − 2026-01-01) / 30 days))` over the row's plays
+  (`music/heat.ts`), so each play's weight halves every 30 days. Rows sort by heat at any moment
+  through one index, a new play adds to a rank in any order, and heat now is
+  `2^(rank − (now − epoch) / 30 days)`. No outside data and no learned model feed the shelves.
+- A stored play carries `counted: true` once it is in the stats. Plays from before the stats,
+  and plays a call cannot pay for (a 500-play offline report over its budget), are stored without
+  it. `music/listening:catchUp` adds them in pages of 200 and marks them in the same
+  transaction, so a play is added exactly once even when catch-ups and live plays run at once.
+  The call that ran short schedules a catch-up, and a 10-minute cron starts one for older plays.
+- Stats rows go with what they count. The purge clears a song's rows before deleting the song.
+  Every catalog batch that deletes albums or artists (scans, credit rewrites, the purge) schedules
+  `music/listening:forget`, which deletes their rows in pages. People are never deleted, so their
+  rows stay.
+- `music.library.personal` (`music:read`) answers Home's shelves, deciding every row again as it
+  reads: library still shared, kid filter, song on disk, album with a song on disk. Someone with
+  no plays gets only Never played. Guests hold no `music:read` and are refused.
+  - Quick picks: the 8 hottest albums.
+  - On repeat: up to 20 songs played 3 times or more and at heat 1 or more.
+  - Top artists: up to 12, one per artist name across libraries, by summed rank.
+  - Forgotten favorites: from the 200 most played songs, up to 20 played 5 times or more and not
+    in the last 60 days.
+  - Never played: up to 12 albums added over 14 days ago with no plays, newest first.
+  - Mixes: up to 6, at most 2 of each kind. Artist mixes come from top artists, genre and decade
+    mixes from the genres and decades of the hottest albums, weighted by heat, and kinds
+    alternate. Home offers only genres and decades `music.library.mix` can name: a genre tag that
+    is not blank and fits a label, and a decade from 0 to 9990, keyed by its first year in four
+    digits (`0990`). Albums with a blank genre or a year below 0 or from 10000 up give no such
+    mix. Home checks the mix its key names, read back from the key as `music.library.mix` reads
+    it, so what it offers is what opens. Home offers a mix only when its day-free read finds 15
+    songs the caller may play, read under that read's fixed allowance and never more. A candidate
+    the call's budget can no longer set the allowance aside for is skipped, so a Home crowded with
+    libraries, or with candidates nothing is playable in, offers fewer mixes, never one that opens
+    short.
+- `music.library.mix` (`kind`, `key`, `day`) answers up to 50 songs the caller may play, shuffled
+  from a seed of person, mix, and day, so a mix stays the same all day; an artist's mix starts
+  with the first of the artist's own songs in that order. A `day` that is not a date on the
+  calendar is refused as `invalid_args`. A genre no visible library holds, or a decade with
+  no albums, gives a mix with no songs.
+  - An artist's mix reads up to 100 songs crediting the artist or an artist of the same name in a
+    library the caller sees, shared among those entries, so artists of the same name in libraries
+    the caller does not see take none of them. It finds those entries among the first 12 by name,
+    the artist's own first, before it checks which libraries the caller sees, so artists of the
+    same name in libraries the caller does not see can crowd a visible one out. It holds 25 of the
+    artist's own songs and fills the rest with songs of the same genre around the same years, then
+    of the same years, picked as autoplay does (`music/picking.ts`). When those run short, more of
+    the artist's own songs complete it, up to 50.
+  - Genre and decade mixes read albums across the caller's libraries from starting points spread
+    over the years. They top up from the span's start, so a small genre is read whole. Each
+    library keeps its share of 30 albums with a song the caller may play, from twice as many it
+    reads, so albums the caller may play none of leave their places to others.
+  - Every mix has a day-free read, made under one fixed allowance that covers every read it can
+    make at the writer's bounds (3,342 KiB, 183 documents, 212 index ranges), with libraries
+    decided by the call's walk, so its songs depend only on the data, the caller, and the mix. An
+    artist's is their own songs, then other songs from the first albums of their genre and of
+    their years; a genre's or decade's is its first albums, library by library in walk order. It
+    reads at most 48 libraries for each range, 60 albums, and 80 songs. `music.library.mix` sets
+    the allowance aside and makes this read right after its walk, which reads at most a quarter
+    of the call's budget, and finding the mix's artist, so the day's sample cannot spend it first.
+    It then reads the day's sample with what is left, and adds the day-free songs when the sample
+    finds fewer than 15. A mix Home offers opens with at least 15 songs on every day while the data and
+    permissions stay as they were.
+  - Each album gives at most 3 songs and each artist at most 6 while the pool has others. An
+    artist's own songs in their mix are outside both caps, taken from the artist's albums in turn
+    in the day's order, the first 25 and any more after them, so one album gives most of them only
+    when the artist has no other.
+  - Every call stays within its read budget (`CALL_READS`, ADR 0013): a read the budget cannot pay
+    for finds nothing and never fails the call. Documents stay far inside it. At the writer's
+    bounds, bytes would not: Home's 12 day-free reads alone could take 39 MiB, and a day's sample
+    among albums the caller may not play reads until the budget runs out, so the budget holds each
+    call at 12 MiB. Home then checks only the candidates it can still set an allowance aside for,
+    and a day's sample comes up short and takes the day-free songs.
+
 ## Web UI kit
 
 - `@lar-media/ui` holds presentational components with typed props and no data access; routes wire

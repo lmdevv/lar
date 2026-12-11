@@ -1,7 +1,7 @@
 import { decidableRows } from "../core/permissions/grants";
 import type { Reach } from "../core/permissions/grants";
-import { readsOf } from "../movies/reads";
-import type { Reads } from "../movies/reads";
+import { readsOf, settleRead } from "../movies/reads";
+import type { ReadBudget, Reads } from "../movies/reads";
 import { TABLE_BYTES } from "./fit";
 
 /**
@@ -45,3 +45,21 @@ export const pageRowsFor = (reach: Reach, rowReads: number, rowBytes: number): n
 
 /** The bytes one listed track reads at most: the track, whether it is liked, and its list row. */
 export const TRACK_ROW_BYTES = TABLE_BYTES.tracks + 2 * TABLE_BYTES.likes;
+
+/**
+ * Runs `read` when `budget` pays for `cost`, and settles it on what came back; null, without
+ * reading, when it cannot pay.
+ */
+export const paid = async <Row extends Parameters<typeof settleRead>[2][number]>(
+  budget: ReadBudget,
+  cost: Reads,
+  read: () => Promise<ReadonlyArray<Row>>,
+): Promise<ReadonlyArray<Row> | null> => {
+  if (!budget.take(cost)) return null;
+
+  const rows = await read();
+
+  settleRead(budget, cost, rows);
+
+  return rows;
+};
