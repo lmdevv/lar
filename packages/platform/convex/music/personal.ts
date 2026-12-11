@@ -9,7 +9,7 @@ import { ALBUM_FACTS, budgetedGates, walkMusicLibraries } from "./access";
 import type { Gates, Walked } from "./access";
 import { addRanks, rankAtHeat } from "./heat";
 import { trackFacts } from "./items";
-import { decadeOf, mixFills, mixKey, mixTitle } from "./mixes";
+import { decadeOf, decadeTarget, genreTarget, mixFills, mixKey, mixTitle } from "./mixes";
 import type { MixCall, MixTarget } from "./mixes";
 import { ARTIST_ART_READS, artistArt, likedAmong, musicPresenter } from "./present";
 import type { AlbumCard, ArtistCard, MusicPresenter, Track } from "./present";
@@ -396,34 +396,37 @@ const fillingMixes = async (
 };
 
 /**
- * The genres or decades of the person's hottest albums, each weighed by its albums' heat relative
- * to the hottest, heaviest first, with the artwork of its hottest album that has some.
+ * The genre or decade mixes of the person's hottest albums, each weighed by its albums' heat
+ * relative to the hottest, heaviest first, with the artwork of its hottest album that has some.
+ * An album `targetOf` finds no mix for counts toward none.
  */
-const weighed = <Key extends string | number>(
+const weighed = (
   albums: ReadonlyArray<Ranked<Doc<"albums">>>,
-  keyOf: (album: Doc<"albums">) => Key | null,
-): ReadonlyArray<{ readonly key: Key; readonly art: string | null }> => {
+  targetOf: (album: Doc<"albums">) => MixTarget | null,
+): ReadonlyArray<{ readonly target: MixTarget; readonly art: string | null }> => {
   const top = albums[0]?.rank ?? 0;
-  const groups = new Map<Key, { weight: number; art: string | null }>();
+  const groups = new Map<string, { target: MixTarget; weight: number; art: string | null }>();
 
   for (const { rank, doc } of albums) {
-    const key = keyOf(doc);
+    const target = targetOf(doc);
 
-    if (key === null) continue;
+    if (target === null) continue;
 
+    const key = mixKey(target);
     const known = groups.get(key);
     const weight = 2 ** (rank - top);
 
     groups.set(key, {
+      target,
       weight: (known?.weight ?? 0) + weight,
       art: known?.art ?? doc.artHash,
     });
   }
 
-  return [...groups.entries()]
-    .toSorted(([, left], [, right]) => right.weight - left.weight)
+  return [...groups.values()]
+    .toSorted((left, right) => right.weight - left.weight)
     .slice(0, MIX_CANDIDATES)
-    .map(([key, { art }]) => ({ key, art }));
+    .map(({ target, art }) => ({ target, art }));
 };
 
 /**
@@ -446,20 +449,20 @@ const mixesFor = async (
     })),
   );
 
-  const genres = await Promise.all(
-    weighed(albums, (album) => album.genre).map(async ({ key, art }) => ({
-      target: { kind: "genre" as const, genre: key },
-      artUrl: await present.art(art),
-    })),
+  const candidates = async (targetOf: (album: Doc<"albums">) => MixTarget | null) =>
+    Promise.all(
+      weighed(albums, targetOf).map(async ({ target, art }) => ({
+        target,
+        artUrl: await present.art(art),
+      })),
+    );
+
+  const genres = await candidates((album) =>
+    album.genre === null ? null : genreTarget(album.genre),
   );
 
-  const decades = await Promise.all(
-    weighed(albums, (album) => (album.year === null ? null : decadeOf(album.year))).map(
-      async ({ key, art }) => ({
-        target: { kind: "decade" as const, from: key },
-        artUrl: await present.art(art),
-      }),
-    ),
+  const decades = await candidates((album) =>
+    album.year === null ? null : decadeTarget(decadeOf(album.year)),
   );
 
   const genreMixes = await fillingMixes(call, userId, genres);

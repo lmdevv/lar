@@ -13,6 +13,8 @@ import type { Song } from "../probe";
 import { refusal, unique } from "../sign-in";
 import { coreStackFromEnvFile } from "../stack-env";
 import type { CoreStack } from "../stack-env";
+import { claimScan, finishScan, musicLibrary, trackIdsAt, upsertAll } from "./catalog";
+import { musicTrack } from "./scanned";
 import { albumsByTitle, allPages, at, musicShelf, onAlbum, trackAt } from "./shelf";
 import type { Shelf } from "./shelf";
 import { addedAgo, catalogOf, dayOf, days, playedAgo, playsOf } from "./stats";
@@ -974,11 +976,123 @@ describe.skipIf(stack === undefined)("music home shelves", { timeout: 300_000 },
     expect(await refusal(mixOf(aiko, "genre", "Pop", "2026-1-1"))).toBe("invalid_args");
     expect(await refusal(mixOf(aiko, "decade", "1995"))).toBe("invalid_args");
     expect(await refusal(mixOf(aiko, "genre", ""))).toBe("invalid_args");
+    expect(await refusal(mixOf(aiko, "genre", "   "))).toBe("invalid_args");
+    expect(await refusal(mixOf(aiko, "decade", "990"))).toBe("invalid_args");
+    expect(await refusal(mixOf(aiko, "decade", "-010"))).toBe("invalid_args");
     expect(await refusal(mixOf(aiko, "artist", "not an id"))).toBe("not_found");
     expect(await refusal(mixOf(aiko, "artist", must(hiddenArtist, "hidden artist")))).toBe(
       "not_found",
     );
     expect((await mixOf(aiko, "genre", "Nothing here")).trackIds).toEqual([]);
+  });
+
+  it("offers a mix of albums from the year 999 by a key that opens it full every day", async () => {
+    if (stack === undefined) return;
+    const aiko = await member(stack, "aiko");
+    const genre = `Ancient ${unique()}`;
+
+    const songs: ReadonlyArray<Song> = [
+      ...cleanAlbum("Scop", "Scop first", genre, 999, 8),
+      ...cleanAlbum("Scop", "Scop second", genre, 999, 7),
+    ];
+
+    const shelf = await musicShelf(stack, [aiko], songs);
+
+    await playedAgo(aiko, playsOf(trackAt(shelf, 0), 3));
+
+    const { mixes } = await shelvesOf(aiko);
+
+    const decade = must(
+      mixes.find((mix) => mix.kind === "decade"),
+      "decade mix",
+    );
+
+    expect({ key: decade.key, title: decade.title }).toEqual({ key: "0990", title: "990s mix" });
+
+    const opened = await Promise.all(
+      daysFrom2027(7).map(async (day) => mixOf(aiko, decade.kind, decade.key, day)),
+    );
+
+    expect(opened.map((mix) => mix.trackIds.length)).toEqual(opened.map(() => 15));
+    expect(await openedOffers(aiko, daysFrom2027(7))).toEqual({
+      offered: mixes.map((mix) => mix.title),
+      short: [],
+    });
+  });
+
+  it("offers no genre mix of a blank genre tag from a scan, and opens every mix it does offer", async () => {
+    if (stack === undefined) return;
+    const admin = await member(stack, "blank-admin", "admin");
+    const aiko = await member(stack, "aiko");
+    const library = await musicLibrary(admin, `Blank ${unique()}`);
+    const lease = await claimScan(stack, library.scanJobId);
+    const root = must(library.roots[0], "library folder");
+
+    // 15 songs tagged with an empty genre on two albums, and 15 tagged with spaces on two more.
+    const tracks = Array.from({ length: 30 }, (_, n) =>
+      musicTrack(`${root}/Blank ${Math.floor(n / 8)}/Blank ${n}.flac`, 1000, 0, {
+        artist: "Blank",
+        genre: n < 15 ? "" : "   ",
+        year: 1980,
+      }),
+    );
+
+    await upsertAll(stack, lease, tracks);
+    await finishScan(stack, lease);
+    await share(admin, library.libraryId, { kind: "user", userId: aiko.userId }, "view");
+
+    const played = await trackIdsAt(stack, library.libraryId, [
+      at(tracks, 0).path,
+      at(tracks, 16).path,
+    ]);
+
+    await playedAgo(
+      aiko,
+      played.flatMap((id) => playsOf(must(id ?? undefined, "scanned song"), 3)),
+    );
+
+    const { offered, short } = await openedOffers(aiko, daysFrom2027(7));
+
+    expect(offered).toEqual(["Blank mix", "80s mix"]);
+    expect(short).toEqual([]);
+  });
+
+  it("opens an artist's mix with one of the artist's own songs on every day", async () => {
+    if (stack === undefined) return;
+    const aiko = await member(stack, "aiko");
+
+    // Lead has one album of 5 songs, beside 20 albums of five songs by 20 other artists, all Lute
+    // from 1970, so the mix fills 45 of its 50 songs with others.
+    const songs: ReadonlyArray<Song> = [
+      ...songsBy("Lead", "Lute", 1970, 5),
+      ...Array.from({ length: 20 }, (_, n) => songsBy(`Lute band ${n}`, "Lute", 1970, 5)).flat(),
+    ];
+
+    const shelf = await musicShelf(stack, [aiko], songs);
+    const lead = new Set(shelf.library.itemIds.slice(0, 5));
+    const leadId = await artistNamed(aiko, "Lead");
+    const month = daysFrom2027(30);
+
+    const opened = await Promise.all(
+      month.map(async (day) => ({
+        day,
+        first: await mixOf(aiko, "artist", leadId, day),
+        again: await mixOf(aiko, "artist", leadId, day),
+      })),
+    );
+
+    expect(
+      opened
+        .filter(({ first }) => !lead.has(must(first.trackIds[0], "first song")))
+        .map(({ day }) => day),
+    ).toEqual([]);
+    expect(
+      opened.every(({ first, again }) => first.trackIds.join() === again.trackIds.join()),
+    ).toBe(true);
+    expect(opened.map(({ first }) => first.trackIds.length)).toEqual(month.map(() => 50));
+    expect(opened.map(({ first }) => first.trackIds.filter((id) => lead.has(id)).length)).toEqual(
+      month.map(() => 5),
+    );
   });
 
   it("decides every row as it reads it: a kid's filter, an unshared library, and a guest", async () => {
