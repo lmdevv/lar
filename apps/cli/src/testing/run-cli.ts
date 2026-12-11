@@ -10,10 +10,11 @@ export interface CliRun {
   readonly stderr: string;
 }
 
-/** Runs `media <argv>` with only `env` as its environment. */
+/** Runs `media <argv>` with only `env` as its environment. `onOut` sees stdout as it is printed. */
 export const runInProcess = async (
   argv: ReadonlyArray<string>,
   env: Readonly<Record<string, string>>,
+  onOut?: (text: string) => void,
 ): Promise<CliRun> => {
   const stdout: Array<string> = [];
   const stderr: Array<string> = [];
@@ -22,6 +23,7 @@ export const runInProcess = async (
     out: (text) =>
       Effect.sync(() => {
         stdout.push(text);
+        onOut?.(text);
       }),
     err: (text) =>
       Effect.sync(() => {

@@ -251,7 +251,12 @@ export default defineConfig({
       },
     },
     {
-      files: ["apps/web/account/src/session/*.test.*", "packages/platform/test/**"],
+      files: [
+        "apps/web/account/src/session/*.test.*",
+        "apps/cli/**/*.test.ts",
+        "apps/cli/src/testing/**",
+        "packages/platform/test/**",
+      ],
       rules: { "media/no-flaky-test-waits": "error" },
     },
     {
