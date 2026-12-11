@@ -76,6 +76,31 @@ export const libraryGates = (
 };
 
 /**
+ * The `Gates` for `action` of the libraries `walked` found, decided at the levels the walk read,
+ * with no reads of their own. A library the walk did not find is null when the walk reached the
+ * last library, and is decided through `beyond` when it stopped short; null when `beyond` is null.
+ */
+export const walkedGates = (
+  walked: Walked,
+  principal: Principal,
+  action: ContentAction,
+  beyond: Gates | null,
+): Gates => {
+  const known = new Map(
+    walked.gates.map((gate) => [
+      gate.library._id,
+      gateFor(principal, action, gate.library, gate.level),
+    ]),
+  );
+
+  return async (libraryId) => {
+    if (known.has(libraryId)) return known.get(libraryId) ?? null;
+
+    return walked.complete || beyond === null ? null : beyond(libraryId);
+  };
+};
+
+/**
  * Charges `budget` for each library a query decides, and answers null without reading once the
  * budget cannot pay for another, so a page or an aggregate stops there.
  */

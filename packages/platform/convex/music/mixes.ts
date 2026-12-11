@@ -6,10 +6,10 @@ import type { DatabaseReader } from "../_generated/server";
 import { fail } from "../core/lib/errors";
 import { reachOf } from "../core/permissions/grants";
 import type { Reach } from "../core/permissions/grants";
-import { callBudget } from "../movies/reads";
-import type { ReadBudget } from "../movies/reads";
-import { ALBUM_FACTS, budgetedGates, walkMusicLibraries } from "./access";
-import type { Gates } from "./access";
+import { callBudget, plus, readBudget } from "../movies/reads";
+import type { ReadBudget, Reads } from "../movies/reads";
+import { ALBUM_FACTS, budgetedGates, walkMusicLibraries, walkedGates } from "./access";
+import type { Gates, Walked } from "./access";
 import { MUSIC_BOUNDS } from "./fit";
 import { trackFacts } from "./items";
 import {
@@ -26,6 +26,7 @@ import {
 } from "./picking";
 import type { Rows } from "./picking";
 import { creditsOf } from "./present";
+import { getsOf, rowsOf } from "./reads";
 
 /**
  * Mixes: up to 50 songs a person may play, picked by rules from their libraries and played like a
@@ -37,11 +38,16 @@ import { creditsOf } from "./present";
  * which songs a mix picks and never which libraries it reads. The same person, mix, and day always
  * give the same songs in the same order (`seededRandom`).
  *
- * A day's sample and the read Home offers a mix by are separate reads of different albums, and a
- * day's starting points can land only among albums the caller may play none of, so nothing here
- * relies on the two agreeing. Home offers a mix only when its day-free read (`basePool`) finds
- * `MIX_MIN_SONGS` songs the caller may play, and a mix whose day's sample finds fewer adds that
- * same read's songs: a mix Home offers opens with at least that many on every day.
+ * A day's sample can find too few songs: its starting points can land among albums the caller may
+ * play none of, and its reads share the call's budget. What a mix Home offers opens with rests on
+ * one read instead, the same in both calls. Each mix has a day-free read (`basePool`), made
+ * through a reader of its own under one fixed allowance (`BASE_READS`), which covers every read it
+ * can make at the writer's bounds (`fit.ts`), so none is refused and its songs depend only on the
+ * data, the caller, and the mix. Home offers a mix only when that read finds `MIX_MIN_SONGS` songs
+ * the caller may play, and skips the mix when its call cannot set the allowance aside.
+ * `music.library.mix` sets the allowance aside first, from a fresh call, makes the same read, and
+ * adds its songs to a day whose sample finds fewer. A mix Home offers opens with at least
+ * `MIX_MIN_SONGS` songs on every day while the data and permissions stay as they were.
  */
 
 /** Songs a mix holds at most. */
@@ -87,9 +93,6 @@ const MIX_ALBUMS = 30;
  */
 const READ_PER_KEPT = 2;
 
-/** Albums the day-free read of a genre or decade reads at most, across libraries. */
-const BASE_ALBUMS = READ_PER_KEPT * MIX_ALBUMS;
-
 /** Songs read from each album. */
 const SONGS_PER_ALBUM = 10;
 
@@ -98,6 +101,35 @@ const ALBUMS_AT_ONCE = 6;
 
 /** Libraries holding what a mix picks that it reads albums from at most. */
 const MIX_LIBRARIES = 24;
+
+/** Libraries a day-free read looks for albums in at most, in the walk's order, for each range. */
+const BASE_LIBRARIES = 2 * MIX_LIBRARIES;
+
+/** Albums a day-free read reads at most. */
+const BASE_ALBUMS = 60;
+
+/** Songs a day-free read reads at most, the artist's own and others alike. */
+const BASE_SONGS = 80;
+
+/** The artist's own songs an artist's day-free read reads at most, across their entries. */
+const BASE_OWN_SONGS = 30;
+
+/**
+ * What a day-free read may read, the allowance Home and `music.library.mix` alike make it under:
+ * every read it can make, each at the writer's bound for its table (`fit.ts`). An artist's reads
+ * the most: their entries, their songs' credits and songs, the album its fill starts from, and
+ * two ranges of albums, each looked for in up to `BASE_LIBRARIES` libraries. A genre's or
+ * decade's reads one range of albums and their songs, a part of the same. Each read reserves no
+ * more than its read leaves of these, so the allowance never refuses one: 3,342 KiB, 183
+ * documents, and 212 index ranges, a small part of what a call may read (`CALL_READS`).
+ */
+const BASE_READS: Reads = [
+  rowsOf("artists", ARTIST_ENTRIES),
+  rowsOf("trackArtists", BASE_OWN_SONGS, ARTIST_ENTRIES),
+  rowsOf("tracks", BASE_SONGS, BASE_OWN_SONGS + ARTIST_ENTRIES + BASE_ALBUMS),
+  getsOf("albums", 1),
+  rowsOf("albums", BASE_ALBUMS, 2 * BASE_LIBRARIES),
+].reduce(plus);
 
 /** Starting points a genre's or decade's albums are read from in each library. */
 const PIVOTS = 4;
@@ -120,8 +152,19 @@ export type MixTarget =
   | { readonly kind: "genre"; readonly genre: string }
   | { readonly kind: "decade"; readonly from: number };
 
-/** What picking a mix reads through and decides songs by, for one call. */
-export interface MixReader {
+/**
+ * What a call that reads mixes holds: its database, the caller's reach, the walk of their music
+ * libraries it made first, and its read budget.
+ */
+export interface MixCall {
+  readonly db: DatabaseReader;
+  readonly reach: Reach;
+  readonly walked: Walked;
+  readonly budget: ReadBudget;
+}
+
+/** What picking a mix reads through and decides songs by. */
+interface MixReader {
   readonly rows: Rows;
   /** Whether the caller may play a song: on disk, in a library they play, past a kid's filter. */
   readonly playable: (track: Doc<"tracks">) => Promise<boolean>;
@@ -135,25 +178,33 @@ interface Pool {
   readonly others: ReadonlyArray<Doc<"tracks">>;
 }
 
+const NO_SONGS: Pool = { own: [], others: [] };
+
 /**
- * A reader for the caller of `reach`, charging `budget`: songs decided by `play` on their library,
- * and albums read from `libraries`.
+ * A reader for `call`'s caller that reads rows through `rows`, and decides libraries at the levels
+ * the call's walk read, a library past a walk that stopped short through `beyond` (null for none).
  */
-export const mixReader = (
-  db: DatabaseReader,
-  reach: Reach,
-  budget: ReadBudget,
-  libraries: ReadonlyArray<Id<"libraries">>,
-): MixReader => {
-  const gates = budgetedGates(db, reach, "play", budget);
+const readerOf = (call: MixCall, rows: Rows, beyond: Gates | null): MixReader => {
+  const plays = walkedGates(call.walked, call.reach.principal, "play", beyond);
 
   return {
-    rows: budgetedRows(db, budget),
+    rows,
     playable: async (track) =>
-      !track.missing && ((await gates(track.libraryId))?.admits(trackFacts(track)) ?? false),
-    libraries,
+      !track.missing && (await plays(track.libraryId))?.admits(trackFacts(track)) === true,
+    libraries: call.walked.gates.map((gate) => gate.library._id),
   };
 };
+
+/**
+ * The reader of a mix's day: its reads charge the call's budget, and a library past a walk that
+ * stopped short is decided by reading its grants, as the call's budget pays for them.
+ */
+const dayReader = (call: MixCall): MixReader =>
+  readerOf(
+    call,
+    budgetedRows(call.db, call.budget),
+    budgetedGates(call.db, call.reach, "play", call.budget),
+  );
 
 /** A mix's title: `<Artist> mix`, `<Genre> mix`, or `90s mix`. */
 export const mixTitle = (target: MixTarget): string => {
@@ -595,23 +646,116 @@ const sampledPool = async (
   return { own: [], others: shuffled(found.flat(), random).slice(0, want) };
 };
 
-/**
- * The day-free read of a genre or decade: `BASE_ALBUMS` shared among the libraries holding it, each
- * library's first in index order, read in the walk's order until `MIX_MIN_SONGS` songs the caller
- * may play.
- */
-const startPool = async (reader: MixReader, range: MixRange): Promise<Pool> => {
-  const holding = await holdingRange(reader, range);
-  const each = share(BASE_ALBUMS, holding.length);
+/** Up to `count` of a library's first albums of a range, in index order. */
+type FirstAlbums = (
+  libraryId: Id<"libraries">,
+  count: number,
+) => Promise<ReadonlyArray<Doc<"albums">>>;
 
-  const albums = await Promise.all(
-    holding.map(async (libraryId) => range.fromStart(libraryId, each)),
+/** What a day-free read may still read: songs and albums, each counted as read. */
+interface Room {
+  readonly songs: number;
+  readonly albums: number;
+}
+
+/**
+ * Up to `most` albums of a range: the first of `libraries` gives its first `most`, then each next
+ * library its first of those still wanted. Reads one library at a time, each asking for no more
+ * albums than are still wanted.
+ */
+const albumsInOrder = async (
+  first: FirstAlbums,
+  libraries: ReadonlyArray<Id<"libraries">>,
+  most: number,
+  found: ReadonlyArray<Doc<"albums">> = [],
+): Promise<ReadonlyArray<Doc<"albums">>> => {
+  const [next, ...rest] = libraries;
+
+  if (next === undefined || found.length >= most) return found;
+
+  const albums = await first(next, most - found.length);
+
+  return albumsInOrder(first, rest, most, [...found, ...albums]);
+};
+
+/**
+ * The songs the caller may play of `albums`, in order, that `taken` does not hold and `except` does
+ * not leave out, until `want` of them or until `room` songs are read: up to `SONGS_PER_ALBUM` of
+ * each album, `ALBUMS_AT_ONCE` albums at a time, each time asking for no more songs than `room` has
+ * left. Answers the songs and how many it read.
+ */
+const songsWithin = async (
+  reader: MixReader,
+  albums: ReadonlyArray<Doc<"albums">>,
+  want: number,
+  room: number,
+  taken: Set<Id<"tracks">>,
+  except: (track: Doc<"tracks">) => boolean,
+  found: { readonly songs: ReadonlyArray<Doc<"tracks">>; readonly read: number } = {
+    songs: [],
+    read: 0,
+  },
+): Promise<{ readonly songs: ReadonlyArray<Doc<"tracks">>; readonly read: number }> => {
+  const left = room - found.read;
+
+  const next = albums.slice(0, ALBUMS_AT_ONCE).flatMap((album, index) => {
+    const count = Math.min(SONGS_PER_ALBUM, left - index * SONGS_PER_ALBUM);
+
+    return count > 0 ? [{ album, count }] : [];
+  });
+
+  if (found.songs.length >= want || next.length === 0) return found;
+
+  const read = await Promise.all(
+    next.map(async ({ album, count }) => albumSongs(reader.rows, [album], count)),
   );
 
-  return {
-    own: [],
-    others: await songsOf(reader, albums.flat(), MIX_MIN_SONGS, new Set(), () => false),
-  };
+  const kept = await keep(reader, read.flat(), taken, except);
+
+  return songsWithin(reader, albums.slice(next.length), want, room, taken, except, {
+    songs: [...found.songs, ...kept],
+    read: found.read + read.flat().length,
+  });
+};
+
+/**
+ * Up to `want` songs the caller may play from a range's first albums, as `albumsInOrder` finds them
+ * in the first `BASE_LIBRARIES` of `libraries`, within `room`; and the room left.
+ */
+const firstSongs = async (
+  reader: MixReader,
+  first: FirstAlbums,
+  libraries: ReadonlyArray<Id<"libraries">>,
+  want: number,
+  room: Room,
+  taken: Set<Id<"tracks">>,
+  except: (track: Doc<"tracks">) => boolean,
+): Promise<{ readonly songs: ReadonlyArray<Doc<"tracks">>; readonly room: Room }> => {
+  const albums = await albumsInOrder(first, libraries.slice(0, BASE_LIBRARIES), room.albums);
+  const { songs, read } = await songsWithin(reader, albums, want, room.songs, taken, except);
+
+  return { songs, room: { songs: room.songs - read, albums: room.albums - albums.length } };
+};
+
+/** The room a day-free read starts with. */
+const BASE_ROOM: Room = { songs: BASE_SONGS, albums: BASE_ALBUMS };
+
+/**
+ * The day-free read of a genre or decade: the first `BASE_ALBUMS` of its albums, library by
+ * library in the walk's order, and their songs until `MIX_MIN_SONGS` the caller may play.
+ */
+const rangeBase = async (reader: MixReader, range: MixRange): Promise<Pool> => {
+  const { songs } = await firstSongs(
+    reader,
+    range.fromStart,
+    reader.libraries,
+    MIX_MIN_SONGS,
+    BASE_ROOM,
+    new Set(),
+    () => false,
+  );
+
+  return { own: [], others: songs };
 };
 
 /** The album most of `tracks` are on, the first of them on a tie; null for no tracks. */
@@ -675,6 +819,133 @@ const fillAlbums = async (
   return unique(found.flat());
 };
 
+/** An artist's songs the caller may play, and what an artist's mix fills the rest of it from. */
+interface OwnSongs {
+  /** The artist's songs the caller may play, album by album in turn in the order `random` draws. */
+  readonly own: ReadonlyArray<Doc<"tracks">>;
+  /** The songs it read, which the fill leaves out. */
+  readonly taken: Set<Id<"tracks">>;
+  /** How many songs it read. */
+  readonly read: number;
+  /** Whether a song credits the artist under any of the entries it read. */
+  readonly byArtist: (track: Doc<"tracks">) => boolean;
+  /** The album most of `own` are on, which the fill starts from; null when it holds none. */
+  readonly seed: Id<"albums"> | null;
+}
+
+/**
+ * Up to `total` songs crediting `artist` or an artist of the same name, `ARTIST_ENTRIES` entries
+ * read, shared among them.
+ */
+const ownSongs = async (
+  reader: MixReader,
+  random: () => number,
+  artist: Doc<"artists">,
+  total: number,
+): Promise<OwnSongs> => {
+  const entries = await sameNameArtists(reader.rows, artist, ARTIST_ENTRIES);
+  const entryIds = new Set(entries.map((entry) => entry._id));
+  const taken = new Set<Id<"tracks">>();
+  const read = await songsCrediting(reader.rows, entries, total);
+  const playable = await keep(reader, read, taken, () => false);
+
+  return {
+    own: albumsInTurn(shuffled(playable, random)),
+    taken,
+    read: read.length,
+    byArtist: (track) => creditsOf(track).some((credit) => entryIds.has(credit.artistId)),
+    // The fill starts from an album of the songs the caller may play, never from one they cannot.
+    seed: mostCommonAlbum(playable),
+  };
+};
+
+/** What an artist's day-free read fills from, and how many songs it still wants. */
+interface Fill {
+  readonly reader: MixReader;
+  readonly libraries: ReadonlyArray<Id<"libraries">>;
+  readonly want: number;
+  readonly taken: Set<Id<"tracks">>;
+  readonly except: (track: Doc<"tracks">) => boolean;
+}
+
+/**
+ * Up to `fill.want` songs from the first albums of each of `steps` in turn, each step's shuffled
+ * by `random`, within `room`.
+ */
+const filledFrom = async (
+  fill: Fill,
+  steps: ReadonlyArray<FirstAlbums>,
+  random: () => number,
+  room: Room,
+  found: ReadonlyArray<Doc<"tracks">> = [],
+): Promise<ReadonlyArray<Doc<"tracks">>> => {
+  const [step, ...rest] = steps;
+
+  if (step === undefined || found.length >= fill.want) return found;
+
+  const { reader, libraries, want, taken, except } = fill;
+  const next = await firstSongs(reader, step, libraries, want - found.length, room, taken, except);
+
+  return filledFrom(fill, rest, random, next.room, [...found, ...shuffled(next.songs, random)]);
+};
+
+/**
+ * The day-free read of an artist: up to `BASE_OWN_SONGS` of the songs crediting them, then songs
+ * of other artists from the first albums of the genre of the album most of theirs are on, then of
+ * the years around it, each library by library from that album's library, until `MIX_MIN_SONGS`
+ * songs the caller may play: `BASE_SONGS` songs and `BASE_ALBUMS` albums read in all.
+ */
+const artistBase = async (
+  reader: MixReader,
+  random: () => number,
+  artist: Doc<"artists">,
+): Promise<Pool> => {
+  const {
+    own,
+    taken,
+    read,
+    byArtist,
+    seed: seedId,
+  } = await ownSongs(reader, random, artist, BASE_OWN_SONGS);
+
+  const seed =
+    own.length >= MIX_MIN_SONGS || seedId === null ? null : await reader.rows.get("albums", seedId);
+
+  if (seed === null) return { own, others: [] };
+
+  const libraries = [
+    seed.libraryId,
+    ...reader.libraries.filter((libraryId) => libraryId !== seed.libraryId),
+  ];
+
+  const { genre, year } = seed;
+
+  const steps: ReadonlyArray<FirstAlbums> = [
+    ...(genre === null
+      ? []
+      : [
+          async (libraryId: Id<"libraries">, count: number) =>
+            genreAnyYear(reader.rows, libraryId, genre, count),
+        ]),
+    ...(year === null
+      ? []
+      : [
+          async (libraryId: Id<"libraries">, count: number) =>
+            yearAlbums(reader.rows, libraryId, year - YEAR_RANGE, year + YEAR_RANGE, count),
+        ]),
+  ];
+
+  const fill = { reader, libraries, want: MIX_MIN_SONGS - own.length, taken, except: byArtist };
+
+  return {
+    own,
+    others: await filledFrom(fill, steps, random, {
+      songs: BASE_SONGS - read,
+      albums: BASE_ALBUMS,
+    }),
+  };
+};
+
 const artistPool = async (
   reader: MixReader,
   random: () => number,
@@ -682,23 +953,19 @@ const artistPool = async (
   want: number,
 ): Promise<Pool> => {
   const { rows } = reader;
-  const taken = new Set<Id<"tracks">>();
-  const entries = await sameNameArtists(rows, artist, ARTIST_ENTRIES);
-  const entryIds = new Set(entries.map((entry) => entry._id));
-  const read = await songsCrediting(rows, entries, ARTIST_SONGS_READ);
-  const playable = await keep(reader, read, taken, () => false);
-  const own = albumsInTurn(shuffled(playable, random));
+
+  const {
+    own,
+    taken,
+    byArtist,
+    seed: seedId,
+  } = await ownSongs(reader, random, artist, ARTIST_SONGS_READ);
 
   if (own.length >= want) return { own, others: [] };
 
-  // The fill starts from an album of the songs the caller may play, never from one they cannot.
-  const seedId = mostCommonAlbum(playable);
   const seed = seedId === null ? null : await rows.get("albums", seedId);
 
   if (seed === null) return { own, others: [] };
-
-  const byArtist = (track: Doc<"tracks">): boolean =>
-    creditsOf(track).some((credit) => entryIds.has(credit.artistId));
 
   const { genre, year } = seed;
 
@@ -833,12 +1100,9 @@ const joined = (pool: Pool, more: Pool): Pool => {
 };
 
 /**
- * The day-free read a mix of `target` is offered by and falls back to: an artist's as its mix reads
- * it, from a seed of the person and the mix (`artistPool`), and a genre's or decade's from the
- * first albums of its range in each library holding it (`startPool`), up to `MIX_MIN_SONGS` songs
- * the caller may play. Home offers the mix only when it finds that many, and the mix adds its
- * songs whenever its day's sample finds fewer, calling it with the same arguments; the mix's other
- * reads stay a small part of its call's budget, so it finds there what it found for Home.
+ * The day-free read of a mix of `target`, which Home offers the mix by and its day falls back to:
+ * an artist's from a seed of the person and the mix (`artistBase`), a genre's or decade's from the
+ * first albums of its range (`rangeBase`), each up to `MIX_MIN_SONGS` songs the caller may play.
  */
 const basePool = async (
   reader: MixReader,
@@ -847,18 +1111,17 @@ const basePool = async (
 ): Promise<Pool> => {
   switch (target.kind) {
     case "artist":
-      return artistPool(
+      return artistBase(
         reader,
         seededRandom(`${userId}\u0000${target.kind}\u0000${mixKey(target)}`),
         target.artist,
-        MIX_MIN_SONGS,
       );
 
     case "genre":
-      return startPool(reader, genreRange(reader, target.genre));
+      return rangeBase(reader, genreRange(reader, target.genre));
 
     case "decade":
-      return startPool(reader, decadeRange(reader, target.from));
+      return rangeBase(reader, decadeRange(reader, target.from));
 
     default: {
       const exhaustive: never = target;
@@ -868,12 +1131,47 @@ const basePool = async (
   }
 };
 
-/** Whether Home offers a mix of `target`: its day-free read finds `MIX_MIN_SONGS` songs. */
-export const mixFills = async (
-  reader: MixReader,
+/**
+ * The day-free read of a mix of `target` for `call`'s caller, made under `BASE_READS` alone: it
+ * sets the allowance aside from the call's budget, reads through a budget of its own that holds
+ * exactly the allowance and libraries decided at the levels the call's walk read (no reads of
+ * their own), and gives back what it did not read. So it reads the same in any call that walked
+ * the same libraries, whatever the call spent before it. Null, without reading, when the call's
+ * budget cannot set the allowance aside.
+ */
+const baseRead = async (
+  call: MixCall,
   userId: Id<"users">,
   target: MixTarget,
-): Promise<boolean> => sizeOf(await basePool(reader, userId, target)) >= MIX_MIN_SONGS;
+): Promise<Pool | null> => {
+  if (!call.budget.take(BASE_READS)) return null;
+
+  const allowance = readBudget(BASE_READS);
+
+  const pool = await basePool(
+    readerOf(call, budgetedRows(call.db, allowance), null),
+    userId,
+    target,
+  );
+
+  call.budget.settle(allowance.left());
+
+  return pool;
+};
+
+/**
+ * Whether Home offers `call`'s caller a mix of `target`: its day-free read finds `MIX_MIN_SONGS`
+ * songs they may play. Never when the call's budget cannot set aside the read's allowance.
+ */
+export const mixFills = async (
+  call: MixCall,
+  userId: Id<"users">,
+  target: MixTarget,
+): Promise<boolean> => {
+  const base = await baseRead(call, userId, target);
+
+  return base !== null && sizeOf(base) >= MIX_MIN_SONGS;
+};
 
 /** Whether `day` is a date on the calendar, as YYYY-MM-DD. */
 const isCalendarDay = (day: string): boolean => {
@@ -924,36 +1222,33 @@ const targetOf = async (
   }
 };
 
-/** `music.library.mix`: up to 50 songs the caller may play for a mix, the same all day. */
+/**
+ * `music.library.mix`: up to 50 songs the caller may play for a mix, the same all day. It walks the
+ * caller's libraries and finds the mix's artist, then makes the day-free read before anything
+ * else can spend the call's budget, then the day's sample with what is left, adding the day-free
+ * songs when the sample finds fewer than `MIX_MIN_SONGS`.
+ */
 export const mixSongs: Handlers["mix"] = async (ctx, { kind, key, day }, caller) => {
   if (!isCalendarDay(day)) return fail("invalid_args", "Send the day as a date, YYYY-MM-DD");
 
   const reach = await reachOf(ctx.db, caller);
   const budget = callBudget(reach);
   const walked = await walkMusicLibraries(ctx.db, reach, budget.part(0.25));
-
-  const reader = mixReader(
-    ctx.db,
-    reach,
-    budget,
-    walked.gates.map((gate) => gate.library._id),
-  );
+  const call: MixCall = { db: ctx.db, reach, walked, budget };
+  const reader = dayReader(call);
 
   const target = await targetOf(
     ctx.db,
     reader.rows,
-    budgetedGates(ctx.db, reach, "view", budget),
+    walkedGates(walked, reach.principal, "view", budgetedGates(ctx.db, reach, "view", budget)),
     kind,
     key,
   );
 
+  const base = (await baseRead(call, caller.userId, target)) ?? NO_SONGS;
   const random = seededRandom(`${caller.userId}\u0000${kind}\u0000${key}\u0000${day}`);
   const sampled = await poolOf(reader, random, target, MIX_POOL);
-
-  const pool =
-    sizeOf(sampled) >= MIX_MIN_SONGS
-      ? sampled
-      : joined(sampled, await basePool(reader, caller.userId, target));
+  const pool = sizeOf(sampled) >= MIX_MIN_SONGS ? sampled : joined(sampled, base);
 
   return { title: mixTitle(target), trackIds: [...chosen(pool, random)] };
 };

@@ -794,9 +794,8 @@ Old movies' Convex project, its SDK client, and its command registry were delete
   - Never played: up to 12 albums added over 14 days ago with no plays, newest first.
   - Mixes: up to 6, at most 2 of each kind. Artist mixes come from top artists, genre and decade
     mixes from the genres and decades of the hottest albums, weighted by heat, and kinds
-    alternate. Home offers a mix only when its day-free read finds 15 songs the caller may play:
-    an artist's as its mix reads it, from a seed of person and mix; a genre's or decade's from the
-    first albums of its range in each library holding it, 60 shared among them.
+    alternate. Home offers a mix only when its day-free read finds 15 songs the caller may play,
+    read under that read's fixed allowance and never more.
 - `music.library.mix` (`kind`, `key`, `day`) answers up to 50 songs the caller may play, shuffled
   from a seed of person, mix, and day, so a mix stays the same all day. A `day` that is not a date
   on the calendar is refused as `invalid_args`. A genre no visible library holds, or a decade with
@@ -807,10 +806,16 @@ Old movies' Convex project, its SDK client, and its command registry were delete
     over the years. They top up from the span's start, so a small genre is read whole. Each
     library keeps its share of 30 albums with a song the caller may play, from twice as many it
     reads, so albums the caller may play none of leave their places to others.
-  - A day's sample and Home's day-free read are separate reads, and a day's starting points can
-    miss every song the caller may play, so nothing relies on the two agreeing: a mix whose day's
-    sample finds fewer than 15 songs adds the day-free read's songs. A mix Home offers opens with at
-    least 15 songs on every day.
+  - Every mix has a day-free read, made under one fixed allowance that covers every read it can
+    make at the writer's bounds (3,342 KiB, 183 documents, 212 index ranges), with libraries
+    decided by the call's walk, so its songs depend only on the data, the caller, and the mix. An
+    artist's is their own songs, then other songs from the first albums of their genre and of
+    their years; a genre's or decade's is its first albums, library by library in walk order. It
+    reads at most 48 libraries for each range, 60 albums, and 80 songs. `music.library.mix` sets
+    the allowance aside and makes this read before anything else can spend the call's budget,
+    reads the day's sample with what is left, and adds the day-free songs when the sample finds
+    fewer than 15. A mix Home offers opens with at least 15 songs on every day while the data and
+    permissions stay as they were.
   - Each album gives at most 3 songs and each artist at most 6 while the pool has others. An
     artist's own songs in their mix are outside both caps: up to 25, taken from the artist's albums
     in turn in the day's order, so one album gives most of them only when the artist has no other.
