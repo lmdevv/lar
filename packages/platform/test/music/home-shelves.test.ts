@@ -432,6 +432,49 @@ describe.skipIf(stack === undefined)("music home shelves", { timeout: 300_000 },
     }
   });
 
+  it("seeds an artist's mix only from the artist's songs the caller may play", async () => {
+    if (stack === undefined) return;
+    const aiko = await member(stack, "aiko");
+
+    // The artist's songs aiko sees are Jazz from 1980; the same name has more songs, all on one
+    // Metal album from 2010, in a library aiko does not see.
+    const seen: ReadonlyArray<Song> = [
+      ...Array.from({ length: 3 }, (_, n) => ({
+        name: `Twin ${n}`,
+        explicit: false,
+        album: "Twin jazz",
+        artist: "Twin",
+        genre: "Jazz",
+        year: 1980,
+      })),
+      ...songsBy("Sax", "Jazz", 1980, 10),
+      ...songsBy("Horn", "Jazz", 1981, 10),
+      ...songsBy("Riff", "Metal", 2010, 10),
+      ...songsBy("Shred", "Metal", 2010, 10),
+    ];
+
+    const hidden: ReadonlyArray<Song> = Array.from({ length: 10 }, (_, n) => ({
+      name: `Twin hidden ${n}`,
+      explicit: false,
+      album: "Twin metal",
+      artist: "Twin",
+      genre: "Metal",
+      year: 2010,
+    }));
+
+    const shelf = await musicShelf(stack, [aiko], seen);
+
+    await musicShelf(stack, [], hidden);
+
+    const genreOf = new Map(shelf.library.itemIds.map((id, n) => [id, at(seen, n).genre]));
+    const mix = await mixOf(aiko, "artist", await artistNamed(aiko, "Twin"));
+
+    expect(mix.trackIds.length).toBeGreaterThan(3);
+    expect(new Set(mix.trackIds.map((id) => genreOf.get(id) ?? "not seen"))).toEqual(
+      new Set(["Jazz"]),
+    );
+  });
+
   it("gives a genre's mix every album of a small genre, dated or not", async () => {
     if (stack === undefined) return;
     const aiko = await member(stack, "aiko");

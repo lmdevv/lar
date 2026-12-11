@@ -582,11 +582,13 @@ const artistPool = async (
   const entries = await sameNameArtists(rows, artist, ARTIST_ENTRIES);
   const entryIds = new Set(entries.map((entry) => entry._id));
   const read = await songsOfArtists(rows, entries, ARTIST_SONGS_READ);
-  const own = shuffled(await keep(reader, read, taken, () => false), random);
+  const playable = await keep(reader, read, taken, () => false);
+  const own = shuffled(playable, random);
 
   if (own.length >= want) return { own, others: [] };
 
-  const seedId = mostCommonAlbum(read);
+  // The fill starts from an album of the songs the caller may play, never from one they cannot.
+  const seedId = mostCommonAlbum(playable);
   const seed = seedId === null ? null : await rows.get("albums", seedId);
 
   if (seed === null) return { own, others: [] };
