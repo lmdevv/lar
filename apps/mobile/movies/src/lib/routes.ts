@@ -87,6 +87,15 @@ export const parseWatchParams = (params: RouteParams): Option.Option<WatchParams
     ),
   );
 
+/**
+ * The params that move the player on to `episodeId` of the show it plays, from that episode's
+ * saved progress. They replace everything the route said about the episode before: `download` is
+ * the episode's own download when the player should play that, and without one the server streams
+ * the episode.
+ */
+export const episodeParams = (episodeId: EpisodeId, download: string | undefined) =>
+  ({ episodeId, fileId: undefined, start: "resume", at: undefined, download }) as const;
+
 /** The Downloads list (C19). */
 export const DOWNLOADS_HREF = "/downloads";
 

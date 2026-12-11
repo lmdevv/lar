@@ -25,6 +25,7 @@ import {
   planOf,
   pictureOf,
   planSync,
+  readyDownloadOf,
   reduce,
   serializeRecord,
   serializeStore,
@@ -174,6 +175,19 @@ describe("the download store", () => {
     expect(downloadOfItem(kept(duneFile).reduce(reduce, queued), movie.titleId, null)?.id).toBe(
       duneFile,
     );
+  });
+
+  it("finds only a download that is ready to play", () => {
+    const queued = run(
+      DownloadEvent.Added({ download: movie, at: 1 }),
+      DownloadEvent.Added({ download: show, at: 2 }),
+    );
+
+    const ready = kept(duneFile).reduce(reduce, queued);
+
+    expect(readyDownloadOf(queued, movie.titleId, null)).toBeUndefined();
+    expect(readyDownloadOf(ready, movie.titleId, null)?.id).toBe(duneFile);
+    expect(readyDownloadOf(ready, show.titleId, show.episodeId)).toBeUndefined();
   });
 
   it("names an episode once its playback is described", () => {

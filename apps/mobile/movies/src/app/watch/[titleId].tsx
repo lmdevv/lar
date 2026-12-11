@@ -42,11 +42,11 @@ export default function Watch() {
     );
   }
 
-  const { titleId, episodeId, fileId, start, at } = params;
+  const { titleId, episodeId, fileId, start, at, download } = params;
 
   return (
     <PlayerScreen
-      key={[titleId, episodeId, fileId, start, at].join("|")}
+      key={[titleId, episodeId, fileId, start, at, download].join("|")}
       params={params}
       sleepTimer={sleepTimer}
       stillWatching={stillWatching}

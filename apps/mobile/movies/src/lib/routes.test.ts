@@ -3,7 +3,13 @@ import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
 import { asEpisodeId, asMediaFileId, asTitleId } from "./catalog";
-import { downloadHref, parseWatchParams, playDownloadHref, watchHref } from "./routes";
+import {
+  downloadHref,
+  episodeParams,
+  parseWatchParams,
+  playDownloadHref,
+  watchHref,
+} from "./routes";
 
 const titleId = asTitleId;
 
@@ -127,5 +133,37 @@ describe("parseWatchParams", () => {
     const parsed = parseWatchParams({ titleId: "t", fileId: "", start: "" });
 
     expect(parsed).toStrictEqual(Option.some({ titleId: "t" }));
+  });
+});
+
+describe("episodeParams", () => {
+  const playing = {
+    titleId: "t1",
+    episodeId: "e2",
+    fileId: "f2",
+    start: "beginning",
+    at: "5000",
+    download: "f2",
+  };
+
+  it("streams the next episode from a player on a download this iPhone keeps no next for", () => {
+    const moved = { ...playing, ...episodeParams(episodeId("e3"), undefined) };
+
+    expect(Option.getOrNull(parseWatchParams(moved))).toStrictEqual({
+      titleId: "t1",
+      episodeId: "e3",
+      start: "resume",
+    });
+  });
+
+  it("plays the next episode's own download", () => {
+    const moved = { ...playing, ...episodeParams(episodeId("e3"), "f3") };
+
+    expect(Option.getOrNull(parseWatchParams(moved))).toStrictEqual({
+      titleId: "t1",
+      episodeId: "e3",
+      start: "resume",
+      download: "f3",
+    });
   });
 });
