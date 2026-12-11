@@ -796,11 +796,13 @@ Old movies' Convex project, its SDK client, and its command registry were delete
     mixes from the genres and decades of the hottest albums, weighted by heat, and kinds
     alternate. Home offers only genres and decades `music.library.mix` can name: a genre tag that
     is not blank and fits a label, and a decade from 0 to 9990, keyed by its first year in four
-    digits (`0990`). Albums with a blank genre or a year outside that range give no such mix. Home
-    offers a mix only when its day-free read finds 15 songs the caller may play, read under that
-    read's fixed allowance and never more. A candidate the call's budget can no
-    longer set the allowance aside for is skipped, so a Home crowded with libraries, or with
-    candidates nothing is playable in, offers fewer mixes, never one that opens short.
+    digits (`0990`). Albums with a blank genre or a year below 0 or from 10000 up give no such
+    mix. Home checks the mix its key names, read back from the key as `music.library.mix` reads
+    it, so what it offers is what opens. Home offers a mix only when its day-free read finds 15
+    songs the caller may play, read under that read's fixed allowance and never more. A candidate
+    the call's budget can no longer set the allowance aside for is skipped, so a Home crowded with
+    libraries, or with candidates nothing is playable in, offers fewer mixes, never one that opens
+    short.
 - `music.library.mix` (`kind`, `key`, `day`) answers up to 50 songs the caller may play, shuffled
   from a seed of person, mix, and day, so a mix stays the same all day; an artist's mix starts
   with the first of the artist's own songs in that order. A `day` that is not a date on the

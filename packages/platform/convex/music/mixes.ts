@@ -151,14 +151,14 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/u;
 /** A decade's key: its first year, four digits. */
 const DECADE = /^\d{4}$/u;
 
-/** The last decade a four-digit key names. */
-const LAST_DECADE = 9990;
-
 /** What a mix picks songs like: an artist's, a genre's, or a decade's. */
 export type MixTarget =
   | { readonly kind: "artist"; readonly artist: Doc<"artists"> }
   | { readonly kind: "genre"; readonly genre: string }
   | { readonly kind: "decade"; readonly from: number };
+
+/** A genre's or a decade's mix, which its key names whole. */
+type KeyedTarget = Exclude<MixTarget, { readonly kind: "artist" }>;
 
 /**
  * What a call that reads mixes holds: its database, the caller's reach, the walk of their music
@@ -265,27 +265,58 @@ export const mixKey = (target: MixTarget): string => {
 };
 
 /** The first year of the decade `year` is in. */
-export const decadeOf = (year: number): number => Math.floor(year / DECADE_YEARS) * DECADE_YEARS;
+const decadeOf = (year: number): number => Math.floor(year / DECADE_YEARS) * DECADE_YEARS;
 
 /**
- * The mix of `genre`, or null when it names none: a genre is a tag that is not blank and fits
- * `MUSIC_BOUNDS.label`.
+ * The genre or decade mix `key` names to `music.library.mix`, or null when it names none: a genre
+ * by a tag that is not blank and fits `MUSIC_BOUNDS.label`, a decade by its first year in four
+ * digits (`0990`).
  */
-export const genreTarget = (
-  genre: string,
-): { readonly kind: "genre"; readonly genre: string } | null =>
-  genre.trim().length === 0 || genre.length > MUSIC_BOUNDS.label ? null : { kind: "genre", genre };
+export const keyedTarget = (kind: KeyedTarget["kind"], key: string): KeyedTarget | null => {
+  switch (kind) {
+    case "genre":
+      return key.trim().length === 0 || key.length > MUSIC_BOUNDS.label
+        ? null
+        : { kind, genre: key };
+
+    case "decade":
+      return DECADE.test(key) && Number(key) % DECADE_YEARS === 0
+        ? { kind, from: Number(key) }
+        : null;
+
+    default: {
+      const exhaustive: never = kind;
+
+      return exhaustive;
+    }
+  }
+};
 
 /**
- * The mix of the decade from `from`, or null when it names none: a decade starts at a multiple of
- * `DECADE_YEARS` from 0 to `LAST_DECADE`, the years its four-digit key can carry.
+ * The genre or decade mix Home counts an album toward: the mix the key of its genre or of its
+ * year's decade names (`keyedTarget`), so it is the mix that key opens. Null when the album has no
+ * genre or year, or the key names no mix.
  */
-export const decadeTarget = (
-  from: number,
-): { readonly kind: "decade"; readonly from: number } | null =>
-  Number.isInteger(from) && from % DECADE_YEARS === 0 && from >= 0 && from <= LAST_DECADE
-    ? { kind: "decade", from }
-    : null;
+export const albumMix = (
+  kind: KeyedTarget["kind"],
+  album: Pick<Doc<"albums">, "genre" | "year">,
+): KeyedTarget | null => {
+  switch (kind) {
+    case "genre":
+      return album.genre === null ? null : keyedTarget(kind, album.genre);
+
+    case "decade":
+      return album.year === null
+        ? null
+        : keyedTarget(kind, mixKey({ kind, from: decadeOf(album.year) }));
+
+    default: {
+      const exhaustive: never = kind;
+
+      return exhaustive;
+    }
+  }
+};
 
 const unique = <Row extends { readonly _id: string }>(
   rows: ReadonlyArray<Row>,
@@ -1251,13 +1282,13 @@ const targetOf = async (
 
     case "genre":
       return (
-        genreTarget(key) ??
+        keyedTarget(kind, key) ??
         fail("invalid_args", `Name a genre of 1 to ${MUSIC_BOUNDS.label} characters`)
       );
 
     case "decade":
       return (
-        (DECADE.test(key) ? decadeTarget(Number(key)) : null) ??
+        keyedTarget(kind, key) ??
         fail("invalid_args", "Name a decade by its first year, such as 1990")
       );
 
