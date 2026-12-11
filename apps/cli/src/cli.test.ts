@@ -59,6 +59,7 @@ describe("the lar command", () => {
       lar("logs", "--help"),
       lar("diagnostics", "playback", "--help"),
       lar("diagnostics", "sessions", "--help"),
+      lar("diagnostics", "device", "--help"),
       lar("diagnostics"),
     ]);
 
@@ -347,6 +348,22 @@ const sessionList = [
   },
 ];
 
+const deviceLines = {
+  entries: [
+    {
+      at: Date.UTC(2026, 9, 21, 20, 1),
+      deviceId: `device${hostile}`,
+      platform: "web",
+      playbackId: null,
+      kind: "connect-request",
+      level: "INFO",
+      summary: `Connect request ${hostile}`,
+      details: {},
+    },
+  ],
+  truncated: false,
+};
+
 const retainedLog = (unavailableSince: number | null = null) => ({
   records: [JSON.parse(hostileRecord)],
   truncated: false,
@@ -357,6 +374,7 @@ const diagnosticsService = (request: IncomingMessage, response: ServerResponse) 
   const body = {
     "/api/diagnostics/playback": timeline,
     "/api/diagnostics/sessions": sessionList,
+    "/api/diagnostics/device": deviceLines,
     "/api/diagnostics/logs": retainedLog(),
   };
 
@@ -366,6 +384,7 @@ const diagnosticsService = (request: IncomingMessage, response: ServerResponse) 
   } else if (
     request.url === "/api/diagnostics/playback" ||
     request.url === "/api/diagnostics/sessions" ||
+    request.url === "/api/diagnostics/device" ||
     request.url === "/api/diagnostics/logs"
   ) {
     response.writeHead(200, { "content-type": "application/json" });
@@ -394,6 +413,7 @@ describe("troubleshooting commands", () => {
     const runs = await Promise.all([
       lar("logs", "--since", "1m", "--until", "2m"),
       lar("logs", "--since", "2026-10-21T14:00:00Z", "--until", "2026-10-21T14:00:00Z"),
+      lar("diagnostics", "device", "--since", "1m", "--until", "2m"),
     ]);
 
     for (const run of runs) {
@@ -402,13 +422,21 @@ describe("troubleshooting commands", () => {
     }
   });
 
+  it("refuses a device id that no device could have, before connecting", async () => {
+    const run = await lar("diagnostics", "device", "--device-id", "My Phone");
+
+    expect(run.code).toBe(ExitCode.usage);
+    expect(run.stderr).toContain("--device-id expects a device id");
+  });
+
   it("prints no control character a player sent, in logs or a playback timeline", async () => {
     await withSignedInMedia(diagnosticsService, async (signedIn) => {
       const logs = await signedIn("logs", "--human");
       const playback = await signedIn("diagnostics", "playback", "s1", "--human");
       const sessions = await signedIn("diagnostics", "sessions", "--human");
+      const device = await signedIn("diagnostics", "device", "--human");
 
-      for (const [name, run] of Object.entries({ logs, playback, sessions })) {
+      for (const [name, run] of Object.entries({ logs, playback, sessions, device })) {
         expect(run.code, `${name}: ${run.stderr}`).toBe(ExitCode.ok);
         expect(hasControl(run.stdout), name).toBe(false);
         expect(run.stdout, name).toContain(
@@ -424,15 +452,17 @@ describe("troubleshooting commands", () => {
 
   it("prints JSON by default in logs and diagnostics, as every command does", async () => {
     await withSignedInMedia(diagnosticsService, async (signedIn) => {
-      const [logs, playback, sessions] = await Promise.all([
+      const [logs, playback, sessions, device] = await Promise.all([
         signedIn("logs"),
         signedIn("diagnostics", "playback", "s1"),
         signedIn("diagnostics", "sessions"),
+        signedIn("diagnostics", "device", "--device-id", "devicephone", "--since", "2h"),
       ]);
 
       expect(JSON.parse(logs.stdout)).toStrictEqual(retainedLog());
       expect(JSON.parse(playback.stdout)).toStrictEqual(timeline);
       expect(JSON.parse(sessions.stdout)).toStrictEqual(sessionList);
+      expect(JSON.parse(device.stdout)).toStrictEqual(deviceLines);
     });
   });
 

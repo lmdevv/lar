@@ -5,6 +5,8 @@ import { NodeHttpServer, NodeServices } from "@effect/platform-node";
 import { assert, layer } from "@effect/vitest";
 import {
   ClientDiagnosticsRequest,
+  DeviceDiagnostics,
+  DeviceEventsRequest,
   PlaybackDiagnostics,
   type TimelineEntry,
 } from "@lar-media/contracts/diagnostics";
@@ -47,6 +49,7 @@ import { makeFakeCore, stream } from "../testing/fake-core.ts";
 import { testConfigLayer } from "../testing/test-config.ts";
 import { testArtworkKeysLayer } from "../testing/test-tokens.ts";
 import * as ClientDiagnostics from "./client-events.ts";
+import * as DeviceEvents from "./device-events.ts";
 import * as DiagnosticsRoutes from "./diagnostics-routes.ts";
 
 const HOUR = 60 * 60 * 1000;
@@ -55,16 +58,24 @@ const SONG = "songtrack1";
 
 const SCOPES = ["movies:read", "music:read", "music:play"];
 
-const caller = (id: string, role: "admin" | "member"): CoreCallers.Caller => ({
+const caller = (
+  id: string,
+  role: "admin" | "member",
+  deviceId: string | null = null,
+): CoreCallers.Caller => ({
   userId: UserId.make(id),
   role,
   scopes: role === "admin" ? ["account", "admin", ...SCOPES] : ["account", ...SCOPES],
+  deviceId,
 });
 
 const CALLERS: ReadonlyMap<string, CoreCallers.Caller> = new Map([
   ["admin-token", caller("useradmin", "admin")],
   ["listener-token", caller("usera", "member")],
   ["other-token", caller("userb", "member")],
+  ["phone-token", caller("usera", "member", "devicephone")],
+  ["laptop-token", caller("usera", "member", "devicelaptop")],
+  ["other-phone-token", caller("userb", "member", "deviceother")],
 ]);
 
 const authLayer = Layer.succeed(
@@ -185,7 +196,9 @@ const stackLayer = Layer.unwrap(
       }),
     );
 
-    const routes = serve(Layer.mergeAll(MusicRoutes.layer, DiagnosticsRoutes.layer)).pipe(
+    const routes = serve(
+      Layer.mergeAll(MusicRoutes.layer, DiagnosticsRoutes.layer, DeviceEvents.layer),
+    ).pipe(
       Layer.provideMerge(NodeHttpServer.layer(createServer, { port: 0, host: "127.0.0.1" })),
       Layer.provideMerge(ClientDiagnostics.layer.pipe(Layer.provideMerge(tickets))),
       Layer.provide(sources),
@@ -309,6 +322,53 @@ const timelineOf = (token: string, sessionId: string) =>
         method: "POST",
         headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
         body: JSON.stringify({ sessionId }),
+      });
+
+      return { status: response.status, body: await response.text() };
+    });
+  });
+
+const DeviceJson = Schema.toCodecJson(DeviceEventsRequest);
+
+/** Sends a music device's batch as signed in with `token`, through the device events route. */
+const reportDevice = (token: string, body: (typeof DeviceJson)["Encoded"]) =>
+  Effect.gen(function* () {
+    const { baseUrl } = yield* Stack;
+
+    return yield* Effect.promise(async () => {
+      const response = await fetch(`${baseUrl}/api/device-events`, {
+        method: "POST",
+        headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
+        body: JSON.stringify(body),
+      });
+
+      return response.status;
+    });
+  });
+
+const decodeDevice = Schema.decodeUnknownSync(
+  Schema.fromJsonString(Schema.toCodecJson(DeviceDiagnostics)),
+);
+
+/** What `diagnostics.device` takes, as JSON. */
+interface DeviceRead {
+  readonly deviceId?: string;
+  readonly since?: number;
+  readonly until?: number;
+}
+
+/** Reads `token`'s person's device decisions through `diagnostics.device`. */
+const deviceLinesOf = (token: string, args: DeviceRead = {}) =>
+  Effect.gen(function* () {
+    const { baseUrl, logs } = yield* Stack;
+
+    yield* logs.flush;
+
+    return yield* Effect.promise(async () => {
+      const response = await fetch(`${baseUrl}/api/diagnostics/device`, {
+        method: "POST",
+        headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
+        body: JSON.stringify(args),
       });
 
       return { status: response.status, body: await response.text() };
@@ -546,6 +606,213 @@ layer(stackLayer, { timeout: 60_000, excludeTestServices: true })("a song's time
         ],
       );
       assert.strictEqual(timeline.counts.failedRequests, 2);
+    }),
+  );
+
+  it.effect("joins the decisions a device made while a playback of the start was loaded", () =>
+    Effect.gen(function* () {
+      const first = PlaybackSessionId.make(crypto.randomUUID());
+      const renewed = PlaybackSessionId.make(crypto.randomUUID());
+
+      assert.strictEqual(yield* playStream(yield* ticketFor("usera", first)), 200);
+      assert.strictEqual(
+        yield* reportDevice("phone-token", {
+          platform: "web",
+          app: "music",
+          events: [
+            {
+              ageMs: 500,
+              playbackId: first,
+              event: {
+                _tag: "ConnectRequest",
+                revision: 4,
+                ask: "transport",
+                outcome: "applied",
+                lagMs: 180,
+                heldMs: 2,
+              },
+            },
+            {
+              ageMs: 400,
+              playbackId: renewed,
+              startId: first,
+              event: { _tag: "JamFollow", jamId: "jamone", state: "blocked" },
+            },
+            // A decision made with no song loaded joins no timeline.
+            { ageMs: 300, event: { _tag: "ConnectLead", leading: true } },
+          ],
+        }),
+        204,
+      );
+
+      // Another account's device cannot add its lines to the start, nor keep its owner out.
+      assert.strictEqual(
+        yield* reportDevice("other-phone-token", {
+          platform: "web",
+          app: "music",
+          events: [
+            {
+              ageMs: 200,
+              playbackId: first,
+              event: {
+                _tag: "ConnectRequest",
+                revision: 9,
+                ask: "stop",
+                outcome: "stale",
+                lagMs: null,
+                heldMs: 0,
+              },
+            },
+          ],
+        }),
+        204,
+      );
+
+      const read = yield* timelineOf("listener-token", first);
+
+      assert.strictEqual(read.status, 200, read.body);
+      const timeline = decodeTimeline(read.body);
+
+      assert.deepStrictEqual(kindsOf(timeline.entries, first), [
+        "server stream-started",
+        "device connect-request",
+      ]);
+      assert.deepStrictEqual(kindsOf(timeline.entries, renewed), ["device jam-state"]);
+      assert.deepStrictEqual(
+        timeline.entries.flatMap((entry) => (entry.source === "device" ? [entry.summary] : [])),
+        [
+          "Connect request #4 (transport) applied; held 2 ms, 180 ms after it was made",
+          "The browser blocked autoplay: the Jam plays here only after a tap",
+        ],
+      );
+      assert.strictEqual(timeline.entries.length, 3);
+    }),
+  );
+
+  it.effect("answers a person's own device decisions, from one device and window if asked", () =>
+    Effect.gen(function* () {
+      const since = Date.now();
+
+      // Past the oldest decision's age, so every decision below happened after `since`.
+      yield* Effect.sleep("150 millis");
+
+      assert.strictEqual(
+        yield* reportDevice("phone-token", {
+          platform: "web",
+          app: "music",
+          events: [
+            { ageMs: 90, event: { _tag: "ConnectLead", leading: false } },
+            { ageMs: 80, event: { _tag: "MoveUnanswered", targetDeviceId: "devicelaptop" } },
+          ],
+        }),
+        204,
+      );
+
+      yield* Effect.sleep("20 millis");
+      const between = Date.now();
+      yield* Effect.sleep("20 millis");
+
+      assert.strictEqual(
+        yield* reportDevice("laptop-token", {
+          platform: "ios",
+          app: "music",
+          events: [
+            {
+              ageMs: 10,
+              event: {
+                _tag: "JamCorrections",
+                jamId: "jamone",
+                windowMs: 30_000,
+                seeks: 2,
+                nudges: 5,
+                samples: 12,
+                medianDriftMs: 40,
+                worstDriftMs: -120,
+                ignoredEvents: 3,
+                droppedClockSamples: 1,
+                refusedMoves: 0,
+              },
+            },
+          ],
+        }),
+        204,
+      );
+      assert.strictEqual(
+        yield* reportDevice("other-phone-token", {
+          platform: "web",
+          app: "music",
+          events: [{ ageMs: 5, event: { _tag: "ConnectLocalQueue", local: true } }],
+        }),
+        204,
+      );
+
+      const linesOf = (token: string, args: DeviceRead) =>
+        deviceLinesOf(token, { since, ...args }).pipe(
+          Effect.map((answer) =>
+            decodeDevice(answer.body).entries.map((entry) => [entry.deviceId, entry.summary]),
+          ),
+        );
+
+      assert.deepStrictEqual(yield* linesOf("listener-token", {}), [
+        ["devicephone", "Another tab of this browser took over the device's Connect requests"],
+        [
+          "devicephone",
+          "Moving playback to device devicelaptop got no answer, and the app gave up",
+        ],
+        [
+          "devicelaptop",
+          "Over 30.0 s in the Jam: 2 seeks, 5 rate nudges; drift median 40 ms, worst -120 ms over 12 samples; 3 ignored player events, 1 dropped clock sample, 0 refused moves",
+        ],
+      ]);
+      assert.deepStrictEqual(
+        (yield* linesOf("phone-token", { deviceId: "devicelaptop" })).map(([id]) => id),
+        ["devicelaptop"],
+      );
+      assert.deepStrictEqual(
+        (yield* linesOf("phone-token", { until: between })).map(([id]) => id),
+        ["devicephone", "devicephone"],
+      );
+
+      // Everyone reads only their own devices, an admin included.
+      assert.deepStrictEqual(yield* linesOf("admin-token", {}), []);
+      assert.deepStrictEqual(yield* linesOf("other-token", {}), [
+        ["deviceother", "Playing the phone's own offline queue: it takes no Connect requests"],
+      ]);
+
+      const empty = yield* deviceLinesOf("listener-token", { since, until: since });
+      assert.strictEqual(empty.status, 400, empty.body);
+    }),
+  );
+
+  it.effect("windows a device's decisions by when they happened, not when their batch came", () =>
+    Effect.gen(function* () {
+      const sent = Date.now();
+
+      assert.strictEqual(
+        yield* reportDevice("phone-token", {
+          platform: "web",
+          app: "music",
+          events: [
+            { ageMs: 120_000, event: { _tag: "MoveUnanswered", targetDeviceId: "windowearly" } },
+            { ageMs: 60_000, event: { _tag: "MoveUnanswered", targetDeviceId: "windowinside" } },
+          ],
+        }),
+        204,
+      );
+
+      const answer = yield* deviceLinesOf("phone-token", {
+        since: sent - 90_000,
+        until: sent - 30_000,
+      });
+
+      const targets = decodeDevice(answer.body).entries.flatMap((entry) => {
+        const target = entry.details["targetDeviceId"];
+
+        return target === "windowearly" || target === "windowinside" ? [target] : [];
+      });
+
+      // The batch came after `until`, and its first decision happened before `since`.
+      assert.deepStrictEqual(targets, ["windowinside"]);
     }),
   );
 });

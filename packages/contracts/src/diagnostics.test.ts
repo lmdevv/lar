@@ -2,7 +2,13 @@ import { Redacted, Result, Schema } from "effect";
 import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
-import { ClientDiagnosticsRequest, PlaybackDiagnostics } from "./diagnostics";
+import {
+  ClientDiagnosticsRequest,
+  DeviceEventsRequest,
+  MAX_DEVICE_EVENTS,
+  MAX_DEVICE_SPAN_MS,
+  PlaybackDiagnostics,
+} from "./diagnostics";
 
 /** A batch as a player sends it over the wire, parsed as the media service parses its body. */
 const decodeBatch = Schema.decodeUnknownResult(Schema.toCodecJson(ClientDiagnosticsRequest));
@@ -75,6 +81,158 @@ const one = (observation: string) =>
   decodeBatchText(
     `{"token":"t1.k1","platform":"web","events":[{"ageMs":0,"observation":${observation}}]}`,
   );
+
+const decodeDevice = Schema.decodeUnknownResult(Schema.toCodecJson(DeviceEventsRequest), {
+  onExcessProperty: "error",
+});
+
+const encodeDevice = Schema.encodeSync(Schema.toCodecJson(DeviceEventsRequest));
+
+/** One of every decision a music device reports, in a batch from the music web app. */
+const DEVICE_EVENTS = [
+  {
+    ageMs: 0,
+    playbackId: PLAYBACK,
+    event: {
+      _tag: "ConnectRequest",
+      revision: 7,
+      ask: "load",
+      outcome: "applied",
+      lagMs: 240,
+      heldMs: 3,
+    },
+  },
+  {
+    ageMs: 5,
+    event: {
+      _tag: "ConnectRequest",
+      revision: 8,
+      ask: "transport",
+      outcome: "nothing-playing",
+      lagMs: null,
+      heldMs: 0,
+    },
+  },
+  { ageMs: 10, event: { _tag: "ConnectSuperseded", requests: 2, revision: 9 } },
+  { ageMs: 20, event: { _tag: "ConnectLead", leading: false } },
+  { ageMs: 30, event: { _tag: "ConnectLocalQueue", local: true } },
+  { ageMs: 40, event: { _tag: "MoveUnanswered", targetDeviceId: "k57abc123" } },
+  {
+    ageMs: 50,
+    playbackId: PLAYBACK,
+    startId: PLAYBACK,
+    event: { _tag: "JamFollow", jamId: "jh7xyz", state: "blocked" },
+  },
+  {
+    ageMs: 60,
+    event: {
+      _tag: "JamCorrections",
+      jamId: "jh7xyz",
+      windowMs: 30_000,
+      seeks: 1,
+      nudges: 4,
+      samples: 60,
+      medianDriftMs: 35,
+      worstDriftMs: -210,
+      ignoredEvents: 2,
+      droppedClockSamples: 1,
+      refusedMoves: 0,
+    },
+  },
+  { ageMs: 70, event: { _tag: "LockScreenIgnored", press: "pause" } },
+  { ageMs: 80, event: { _tag: "EventsDropped", count: 3 } },
+];
+
+/** A device batch of `events`, every one of them by default. */
+const deviceBatch = (events: ReadonlyArray<unknown> = DEVICE_EVENTS) => ({
+  platform: "web",
+  app: "music",
+  events,
+});
+
+/** A queued stale stop request held `heldMs` and `lagMs` late. */
+const staleStop = (lagMs: number, heldMs: number) => ({
+  ageMs: 0,
+  event: { _tag: "ConnectRequest", revision: 1, ask: "stop", outcome: "stale", lagMs, heldMs },
+});
+
+describe("device diagnostics", () => {
+  it("takes every decision a music device reports, and gives back what it was sent", () => {
+    const decoded = decodeDevice(deviceBatch());
+
+    expect(Result.isSuccess(decoded)).toBe(true);
+
+    if (Result.isFailure(decoded)) return;
+
+    expect(encodeDevice(decoded.success)).toEqual(deviceBatch());
+  });
+
+  it("refuses anything that could carry text: no free strings, no ids beyond core records", () => {
+    const refused = [
+      { ageMs: 0, event: { _tag: "JamFollow", jamId: "Jam Night", state: "following" } },
+      { ageMs: 0, event: { _tag: "MoveUnanswered", targetDeviceId: "https://x.test/d" } },
+      { ageMs: 0, playbackId: "Song Title", event: { _tag: "ConnectLead", leading: true } },
+      { ageMs: 0, event: { _tag: "ConnectLead", leading: true, reason: "a title" } },
+      { ageMs: 0, event: { _tag: "LockScreenIgnored", press: "seek" } },
+      {
+        ageMs: 0,
+        event: {
+          _tag: "ConnectRequest",
+          revision: 1,
+          ask: "load",
+          outcome: "shrug",
+          lagMs: 0,
+          heldMs: 0,
+        },
+      },
+    ];
+
+    for (const event of refused) {
+      expect(Result.isFailure(decodeDevice(deviceBatch([event]))), JSON.stringify(event)).toBe(
+        true,
+      );
+    }
+  });
+
+  it("refuses a start without the playback it belongs to", () => {
+    const orphan = { ageMs: 0, startId: PLAYBACK, event: { _tag: "ConnectLead", leading: true } };
+
+    expect(Result.isFailure(decodeDevice(deviceBatch([orphan])))).toBe(true);
+  });
+
+  it("refuses spans past a day, an empty batch, a batch past its count, and a movies batch", () => {
+    expect(Result.isSuccess(decodeDevice(deviceBatch([staleStop(-MAX_DEVICE_SPAN_MS, 0)])))).toBe(
+      true,
+    );
+    expect(
+      Result.isFailure(decodeDevice(deviceBatch([staleStop(MAX_DEVICE_SPAN_MS + 1, 0)]))),
+    ).toBe(true);
+    expect(Result.isFailure(decodeDevice(deviceBatch([staleStop(0, -1)])))).toBe(true);
+    expect(Result.isFailure(decodeDevice(deviceBatch([])))).toBe(true);
+    expect(
+      Result.isFailure(
+        decodeDevice(
+          deviceBatch(Array.from({ length: MAX_DEVICE_EVENTS + 1 }, () => staleStop(0, 0))),
+        ),
+      ),
+    ).toBe(true);
+    expect(Result.isFailure(decodeDevice({ ...deviceBatch(), app: "movies" }))).toBe(true);
+  });
+
+  it("takes any playback id a music ticket signs, with the start it goes on with", () => {
+    fc.assert(
+      fc.property(fc.uuid(), fc.uuid(), (playbackId, startId) =>
+        Result.isSuccess(
+          decodeDevice(
+            deviceBatch([
+              { ageMs: 0, playbackId, startId, event: { _tag: "ConnectLead", leading: true } },
+            ]),
+          ),
+        ),
+      ),
+    );
+  });
+});
 
 describe("music diagnostics", () => {
   it("takes a music player's batch: every music event, the start it continues, no buffered amount", () => {

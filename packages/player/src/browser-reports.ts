@@ -20,7 +20,7 @@ export interface PageEvents {
  * sends what is queued, as a player that stops ends its start.
  */
 export const flushOnPageHide = (
-  reports: PlaybackReporter,
+  reports: Pick<PlaybackReporter, "flush">,
   page: PageEvents = { window, document },
 ): (() => void) => {
   const flush = (): void => {

@@ -13,6 +13,7 @@ import type {
   LocalEngineKind,
   PlayerEngine,
 } from "./engine";
+import type { LoadedPlayback } from "./device-reports";
 import { livePosition } from "./live-position";
 import type { PositionSnapshot } from "./live-position";
 import { isStreamRefused, mediaBaseUrl, probeMediaHealth, waitForMedia } from "./media-health";
@@ -1296,6 +1297,16 @@ export class PlaybackController {
    */
   sessionChoice(): void {
     this.#env.nowPlaying.commanded();
+  }
+
+  /**
+   * The playback the loaded song streams under and its start's first, which a device's reports
+   * name (`device-reports.ts`); null with no song loaded, or one played from this device.
+   */
+  loadedPlayback(): LoadedPlayback | null {
+    const target = this.#reportTarget();
+
+    return target === null ? null : { playbackId: target.playbackId, startId: target.startId };
   }
 
   /**

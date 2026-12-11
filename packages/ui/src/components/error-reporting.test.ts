@@ -21,6 +21,7 @@ const recordingServer = () => {
     reportError: unused,
     reportClientEvents: unused,
     reportAppEvents: unused,
+    reportDeviceEvents: unused,
     reportCaught: (cause, context) => {
       caught.push({ cause, context });
 

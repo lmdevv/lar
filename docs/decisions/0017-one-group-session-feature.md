@@ -672,6 +672,19 @@ this browser and the Jam button, as old music's did. A device that follows repor
 plays, without the session: only a guest's decision reads it (D35), and guests have no client
 sign-in yet.
 
+### What a member's device reports (amended 2026-12-10)
+
+A member's music player, web or iOS, sends how it follows a Jam to the media service's retained
+log (`docs/operations.md`): each change of the follower's state (following, buffering that lasts
+250 ms, blocked by autoplay, detached, held for a stall, unavailable for a song this person may not
+play, left), and at most once every 30 s, a summary of its seeks, rate nudges, measured drift
+(median and worst), player events it ignored as stale, clock samples presence threw away, and
+moves the Jam refused as the host's. It sends a summary only for a 30 s that held one of those or
+a drift past the follower's own in-step distance, and on leaving for the rest of a window under
+the same rule, so a Jam followed in step writes nothing within a song; a song change can make one
+rate nudge on a follower, so a song writes at most one summary per player. The follower calls its watch after
+deciding, and a watch that throws is lost, so the report never changes what the follower does.
+
 ### Measured
 
 Live on the image, desktop Chromium pages sampled their audio every 100 ms; the drift is |a - b| at

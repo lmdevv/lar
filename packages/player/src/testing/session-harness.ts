@@ -19,6 +19,7 @@ import type {
   PlayerEngine,
 } from "../engine";
 import { messageOf } from "../failure";
+import type { JamTrail } from "../jam-trail";
 import type { MediaSessionHandlers } from "../media-session";
 import { memoryListens } from "../listen-store";
 import { PlaybackController } from "../playback-controller";
@@ -421,6 +422,8 @@ export interface Member {
 /** A session's world: the core, its members, and the test clock they share. */
 export interface World {
   readonly now: () => number;
+  /** The world's clock and one-shot timers, as a device that keeps the server's time sees them. */
+  readonly timers: SessionTimers;
   /** The server's time now. */
   readonly serverNow: () => EpochMillis;
   /** The session's clock as the core keeps it. */
@@ -464,6 +467,8 @@ export interface World {
       readonly phone?: boolean;
       /** Its browser refuses to start playback until the person taps the page. */
       readonly blocksAutoplay?: boolean;
+      /** Told how its player follows the session, for its device reports. */
+      readonly trail?: JamTrail;
     },
   ) => Member;
   /**
@@ -1006,6 +1011,7 @@ export const scenario = async (
       describe: (cause) => (cause instanceof Refused ? cause.message : "failed"),
       timers: deviceClock === undefined ? timers : timersOf(deviceClock, wall),
       runner,
+      trail: seatOptions.trail,
     });
 
     playback.start();
@@ -1073,6 +1079,7 @@ export const scenario = async (
 
   const world: World = {
     now,
+    timers,
     serverNow,
     clock: () => clock,
     playing: () => playing,
