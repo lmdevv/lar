@@ -50,7 +50,7 @@ Preconditions:
   prints the shelves as Home reads them.
 - **Never played** lists albums added 14 days ago or more, which a fresh side has none of. Move an
   album's add time back by hand, as the Convex dashboard does: `_system/frontend/patchDocumentsFields`
-  on table `albums` with `{"addedAt": <epoch ms>}`, sent with the side's admin key (see Gotchas).
+  on table `albums` with `{"addedAt": <epoch ms>}`, sent with the side's admin key (the request is in Gotchas).
 - **Song shelf.** On desktop, double-click a row in `--in region="On repeat"`; the player then
   plays that song, and `$S cli --as aiko -- music queue list` holds the whole shelf from it.
 - **Mix.** Click `Play <title>` in `--in region="Made for you"`, such as `Play Ambient mix`. The tile
@@ -77,6 +77,12 @@ Preconditions:
 
 - Home waits up to a second for the personal shelves; when they fail it opens with `Recently added`
   and the tiles alone. Plays count as they land, so a shelf can appear or reorder while Home is open.
+- The admin key lives in the side's container. Read it there with
+  `docker exec media-verify-<run>-<side>-lar-1 sh -c "sed -n 's/^CONVEX_SELF_HOSTED_ADMIN_KEY=//p' /run/lar/media.env"`,
+  never by sourcing that file: the key's `|` makes `sh` print its secret half. Write
+  `Authorization: Convex <key>` into a header file, then
+  `curl -H @<file> -H 'Content-Type: application/json' --data '{"path":"_system/frontend/patchDocumentsFields","args":{"table":"albums","ids":["<album id>"],"fields":{"addedAt":<epoch ms>}},"format":"json"}' http://localhost:<port>/convex/api/mutation`
+  answers 200. Delete the file afterwards.
 - `Songs` needs `--exact` in the sidebar: `Liked songs` and each playlist's `<n> songs` hold the
   same word.
 - Likes are per person: Mateo likes `Drifting Cargo`, and Aiko `Neptune` and `Naughty Waltz`.
