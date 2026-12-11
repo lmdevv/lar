@@ -102,7 +102,78 @@ const FLAGS = {
   shows: { type: "string" },
   code: { type: "string" },
   "invite-role": { type: "string" },
+  help: { type: "boolean", default: false },
 };
+
+// `restart` runs in verify-media.sh, which stops this host and serves a new one.
+const HELP = `usage: verify-media.sh browser [--side after|before] [--app movies|music|account] <command> [flags]
+
+Sends one action to the side's Chromium and prints the result. A failed action exits 1 with
+Playwright's message; a host that doesn't answer exits 124 a second after --timeout ms, or after 5
+minutes without one (20 for setup). Paths are inside the page's app: a movies page opens
+/title/<id> at /movies/title/<id>.
+
+Pages. --page NAME picks a page: its own browser context, which the app sees as a device with its
+own sign-in. It defaults to main, or to music or account with that --app. up signs main and music
+in as Lucía. The first command that names a page creates it in its --app, and takes:
+  --device NAME          a Playwright device, such as "iPhone 15"
+  --width W --height H   the window size
+  --light | --dark       the theme (a movies page is dark, a music page light)
+  --cast-fake            the scripted Chromecast, Living Room TV, in place of Google's Cast SDK
+  --tab-of P             another tab of page P: the same app, context, size, and sign-in
+
+Locators. Name an element with exactly one of --role R [--name N] [--exact], --label L, --text T,
+--testid ID, or --css S (the last resort). Names match by substring unless --exact. --in
+role[=name] scopes it, the name matched whole; --nth K picks one of several matches, from 0.
+
+Commands:
+  open [path]                 full page load; prints the URL
+  click [--button left|right|middle]
+                              click the element; right opens its context menu
+  hover                       hover the element
+  fill --value V              replace a field's value
+  select --value V            pick the option labelled V in a select
+  type --value V              type into whatever has focus, such as a PIN or the command menu
+  press --key K               press a key, on the element when a locator names one
+  wait [--hidden] | wait --url RE
+                              wait for the element, its absence, or the URL (--timeout, 30000 ms)
+  text | count | attr --attr A
+                              read the element
+  snapshot [--path F]         print the ARIA tree of the element or the page, and save it to F
+  screenshot --path F [--full]
+                              centre the element, wait for the images it covers, and save a PNG of
+                              it or the page; fails when an image failed to load
+  video | audio               print {"playing","seconds","elements","source","size","requests"} from
+                              the real media elements: source is file (the original) or mse (HLS),
+                              and requests counts /media/direct/ and /media/hls/ fetches since load
+  wait-video | wait-audio --past S | --advance S
+                              wait until the media plays past S, or S more seconds
+  record-start --path F.mp4 [--show-actions]
+                              record the page to an H.264 MP4, with a pointer and step titles
+  record-stop                 finish the recording and print its path
+  eval --js JS                evaluate JS in the page and print the result as JSON
+  url | pages | close-page    the page's URL, every page, or close the page and its recording
+  network                     isolated or host, then the Chromium's pid
+  cast --value A | --advance S
+                              play the scripted Chromecast's part: devicesAppear, holdConnection,
+                              completeConnection, finish, fail, disconnect, refetch; or move it to S
+  cast-state                  what the scripted Chromecast loaded, fetched, and plays, as JSON
+  sign-in [--username U --password P]
+                              sign in at / (lucia, password123 by default) and wait for /home; a
+                              movies or music page then opens its app
+  setup [--movies DIR] [--shows DIR] [--music-folder DIR]
+                              create the owner at / and add the libraries from Admin, Libraries
+  invite [--invite-role member|admin]
+                              make an invite link in Admin, Users and print its code
+  join --code C --username U [--password P]
+                              accept an invite at /invite#<code> and make the account
+  create-account --username U [--password P] [--invite-role member|admin]
+                              make an account with a password in Admin, Users
+  restart                     restart the host, or start one that died; signs main and music in
+                              again, and every other page is gone
+  help | --help               this text
+
+The host itself: node browser.mjs serve --state DIR --base URL --account URL [--music URL].`;
 
 const { values: flags, positionals } = parseArgs({
   allowPositionals: true,
@@ -110,6 +181,10 @@ const { values: flags, positionals } = parseArgs({
   strict: true,
 });
 const [command, ...rest] = positionals;
+if (command === "help" || flags.help) {
+  console.log(HELP);
+  process.exit(0);
+}
 if (!command || !flags.state) {
   console.error("usage: browser.mjs <command> --state <dir> [flags]");
   process.exit(2);
@@ -206,7 +281,8 @@ function portOf(url, name) {
   return port;
 }
 
-// Why this host can't give the browser a private network namespace, or null when it can.
+// Why this host can't give the browser a private network namespace, or null when it can. The probe
+// fails on Ubuntu 24.04 too, whose AppArmor policy blocks unprivileged user namespaces by default.
 function namespaceUnavailable() {
   if (process.platform !== "linux") return `${process.platform} has no network namespaces`;
   const probe = spawnSync(PRIVATE_NETWORK, ["true"], { encoding: "utf8" });
@@ -753,7 +829,11 @@ async function drive({ base, account, music }, network, launchArgs) {
       if (options.path) writeFileSync(output(options, options.path), `${tree}\n`);
       return tree;
     },
-    async screenshot({ page }, options) {
+    async screenshot({ page, recording }, options) {
+      // --show-actions draws a pointer and step titles on the page, which a still would keep.
+      if (recording?.actions) {
+        throw new Error("this page is recording with --show-actions, which draws on the page; take stills after record-stop");
+      }
       const path = output(options, options.path);
       // An element below the fold scrolls into view first, so its images count as in view. It
       // scrolls to the middle of the window: at an edge, a phone's fixed tab bar covers it.

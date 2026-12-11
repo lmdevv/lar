@@ -1,33 +1,15 @@
 # Development
 
-Working on Lar from a checkout: the per-worktree stack, the test suites that need it, the checks
-for deploy and sandbox changes, and how CI is laid out. `AGENTS.md` has the rules and the daily
-commands.
+Working on Lar from a checkout: the suites that need the worktree stack, the docs site, and the
+checks CI leaves to you.
 
 ## The worktree stack
 
-`scripts/dev-stack.sh up` starts the core's self-hosted Convex backend in Docker, deploys and
-configures it, creates the media service's service principal and key, runs the media service's
-sign-in boundary alone in a second container, and writes the `.env.local` files. `env` prints the
-stack's settings, `down` stops it, and `destroy` removes it. Commit the regenerated
-`convex/_generated/`.
+`scripts/dev-stack.sh` runs the per-worktree stack; its header lists the commands and the ports.
+Commit the regenerated `convex/_generated/`.
 
-Ports, the data volume, and the temporary output directory derive from the worktree name. A
-backend published on other ports is recreated on `up`, keeping its data. From the base port:
-
-| Offset | Service                                                    |
-| ------ | ---------------------------------------------------------- |
-| +0     | media service                                              |
-| +1     | movies web                                                 |
-| +2     | the core's Convex API                                      |
-| +3     | its HTTP actions                                           |
-| +4     | account client                                             |
-| +5     | sign-in boundary, which every stack suite signs in through |
-| +6     | music web                                                  |
-
-The stack's backend lifts Convex's 4 MiB/s write limit (`MAX_BYTES_WRITTEN_PER_SECOND`) so
-back-to-back test seeds never meet `TooManyWrites`. The image and the NixOS module keep the
-default, so product code that writes in bulk must still pace or retry as ADR 0012 says.
+Product code that writes in bulk must pace or retry: installs keep Convex's 4 MiB/s write limit,
+which the dev stack lifts (ADR 0012).
 
 ## Stack suites
 
@@ -36,27 +18,15 @@ With the stack up:
 - `pnpm --filter <pkg> test:stack` for `@lar-media/platform`, `@lar-media/sdk`, `@lmdevv/lar`, and
   `@lar-media/server`.
 - `pnpm --filter @lar-media/web-movies exec playwright test`. Each app's Playwright uses `E2E_PORT`,
-  else the stack's port for that app (`MOVIES_PORT`, `MUSIC_PORT`, `ACCOUNT_PORT`), else 3011 or 3012. `E2E_GROUP=<group>` runs one of the groups CI runs in separate jobs, each on its own
-  stack; the groups are in `apps/web/movies/playwright.config.ts`.
+  else the stack's port for that app (`MOVIES_PORT`, `MUSIC_PORT`, `ACCOUNT_PORT`), else port
+  3011 or 3012. `E2E_GROUP=<group>` runs one of the groups CI runs in separate jobs, each on its
+  own stack; the groups are in `apps/web/movies/playwright.config.ts`.
 - Migration suites: `docker pull` the `jellyfin/jellyfin:12.2@sha256:…` reference in
   `.github/workflows/ci.yml` and set `LAR_JELLYFIN_DOCKER=1`. Without the image the media suite
   skips the real-Jellyfin case silently, but the web migration spec starts Jellyfin anyway,
   pulling the image or failing.
 
-Repeat runs: `playwright test --repeat-each=20`, and for Vitest, fresh processes that stop at the
-first failure: `(for run in $(seq 20); do pnpm test <paths> || exit; done)`. Don't use Vitest's
-`--repeats`: `@effect/vitest` 4.0.3 counts each repeat as a finished test and closes a
-`layer(...)` early, which fails with missing files or `ECONNREFUSED`, not a product bug.
-
 ## The docs site
-
-`apps/docs` is the public documentation site, built with Astro and Starlight: a landing page,
-the quick start, and the two install methods. Its pages are MDX in `src/content/docs`, and
-`src/styles/lar.css` gives Starlight the account client's colours and type. The top bar, the
-theme button, search, the site navigation on the left, and the mark in the table of contents on
-the right are its own components in `src/components`; the bar and search are drawn as the
-product's top bar and command menu, and search reads the Pagefind index the build writes, so the dev server lists
-and filters pages only.
 
 ```sh
 pnpm --filter @lar-media/docs dev      # http://localhost:4321, reloading on save
@@ -64,75 +34,15 @@ pnpm --filter @lar-media/docs build    # static files in apps/docs/dist, with th
 pnpm --filter @lar-media/docs serve    # serves that build, search included
 ```
 
-The pages take the release they install from the package's own version, so a release needs no
-edit there. The favicons come from `scripts/brand-icons.sh`.
+`serve` sends `no-cache` for every file, so judge how fast pages load on the deployed site.
 
-A push to `main` that changes the site deploys it to https://lar-docs.lmdev.workers.dev, a
-Cloudflare Worker that serves `dist` as static files (`wrangler.jsonc`,
-`.github/workflows/docs.yml`, with the repository secrets `CLOUDFLARE_API_TOKEN` and
-`CLOUDFLARE_ACCOUNT_ID`). `public/_headers` has Cloudflare send the files under `/_astro/` with
-`Cache-Control: public, max-age=31536000, immutable`: their names carry a hash of their contents.
-`astro preview` sends `no-cache` for every file, so a browser asks for each font, stylesheet, and
-script again on every page, which a slow link shows as a page that draws in stages.
+## Checks to run yourself
 
-A link fetches its page when the pointer rests on it. Over HTTPS, a browser with speculation rules
-renders that page ahead and shows it at the click (`experimental.clientPrerender` in
-`astro.config.ts`). Over plain HTTP on anything but `localhost` browsers refuse that, and the
-fetch saves nothing unless the host lets the page stay fresh for a while.
-
-## Checks for specific changes
-
-- **A new media service setting** goes in `deploy/image/rootfs/app/bin/init`, `deploy/compose`
-  (`compose.yaml`, `.env.example`), the root `.env.example`, `nix/module.nix`, and both READMEs.
-  `scripts/check-deploy.sh` names what is missing.
 - **The packaged stack:** `scripts/stack-e2e.sh` builds the image and smoke-tests it.
   `scripts/nixos-module-e2e.sh` does the same for the NixOS module on a NixOS host, and
   `nix build .#checks.x86_64-linux.vm -L` boots the module in a NixOS VM (needs KVM).
 - **Convex argv:** after a change to `nix/convex-entry.sh`, the module's Convex container, or
   `deploy/image/argv-secret.c`, run `scripts/check-convex-argv.sh`. It checks that the instance
   secret appears on no command line.
-- **Sandbox:** after a change to the media service's file or process handling, its dependencies,
-  or the module's sandbox, run `scripts/check-sandbox.sh`. It runs the media tests under the
-  module's system call filter in a `systemd-run --user` unit that kills on any denied call.
-
-## Agent benchmark
-
-`apps/bench` grades AI agents on Lar tasks, such as playing a song or reading a client error from
-the log, against a verify-media stack, with each agent in a jail on a network of its own. An agent
-is any command in an agent file, such as Claude Code or Codex on the harness's own sign-in. It
-gives two scores: requests Lar can do, graded on the server's state after each run, and requests
-Lar cannot do, graded on an unchanged server and a judge agent's reading of the answer, or a
-phrase pattern's without one. A person runs it by hand, since its cells count against the agents'
-plans and change the stack; CI runs only its unit tests, and the real-jail tests only where the
-jail starts, which GitHub's runners skip. See `apps/bench/README.md`.
-
-## CI
-
-The pre-commit hook and pull request CI run typecheck, lint, and test only over the packages a
-diff affects and their dependents, and everything when a root config file changes;
-`scripts/changed-packages.sh` prints that set. CI on `main` runs everything.
-
-- `check`, and the unit tests of everything but the media service (`--project other` in
-  `vitest.config.ts`).
-- The media job runs the media service's tests once, in four shards, under the module's system
-  call filter (`scripts/check-sandbox.sh`). The few tests that make a namespace, which the filter
-  refuses, run outside it in the first shard.
-- Stack jobs as matrices: the backend one runs the platform's files in four shards and the other
-  packages beside them, the movies one runs each Playwright group, and the music one runs its
-  spec files in two shards.
-- Vitest's `--shard` splits files by the time each took in CI, from `scripts/test-seconds.json`,
-  so the shards of a job take about the same time (`scripts/timed-shards.ts`). A file the list
-  lacks counts as one second. When the suites' times have moved, write the list again from a run
-  of the whole suite: `gh run view <run id> --log | node scripts/test-seconds.ts`.
-- The Nix job.
-- Two jobs per iOS app. `iOS bundle` exports the production JavaScript bundle on Linux. `iOS
-  build` runs `expo prebuild` and an unsigned Debug simulator build on macOS, whose runners can
-  queue for half an hour.
-
-On a PR, the `changed workspaces` job skips each stack job, the media job, and the Nix job when
-the diff does not reach the workspaces they test. `scripts/ios-apps.sh` scopes the iOS jobs:
-`iOS bundle` runs for each app the diff affects, and `iOS build` only when the diff can change
-the native app, as the script's header lists. A change to TypeScript or CSS alone never builds. `CI passed` fails when any job fails or is
-cancelled, and `main` requires it. A new push to a PR cancels its older run. PRs matching the
-`paths` in `.github/workflows/image.yml` also run its `build and smoke-test`, which `main` does
-not require, so check it yourself before merging.
+- **Before merging:** `main` does not require `.github/workflows/image.yml`'s `build and
+  smoke-test`; check it on a PR it runs on.

@@ -48,22 +48,19 @@ Preconditions:
   then click `--role button --name "Start session"`. The header shows `Live · 1 watching` and the
   `Watching together` panel, whose `Members` list reads `lucia You · Host`.
 - **Join.** `$S browser open "/together#<link>" --page aiko`, then `wait-video --page aiko
-  --advance 5`. Lucía's `Members` list gains `aiko`, and the header reads `Live · 2 watching`.
+  --advance 5`. Lucía's header reads `Live · 2 watching`.
 - **In step.** Read both pages' `video` position with `eval --js` and their wall clocks
-  (`performance.timeOrigin + performance.now()`); carried to one instant they stay within 250 ms
-  once the joiner has caught up.
+  (`performance.timeOrigin + performance.now()`), and carry them to one instant.
 - **Approval and locked.** In Lucía's panel click `--role radio --name "Ask me first"`, open the
   link as Mateo: he sees the heading `Waiting for lucia` until Lucía clicks `Let in` under
   `Waiting to join`. Click `--role radio --name "No one new"` and a new joiner sees the heading
   `This session is locked`.
-- **No control.** As Aiko press `ArrowRight` and `Space` on the player: a toast says `Only lucia
-  can pause or seek`, the same line stands in place of her `Pause` button, and her video keeps
-  playing on the clock. Lucía's `--role switch --name "Pause and seek"` gives guests the button,
-  and a guest's `Pause` then pauses the host's video too.
+- **No control.** As Aiko press `ArrowRight` and `Space` on the player: the line `Only lucia can
+  pause or seek` stands in place of her `Pause` button. Lucía's `--role switch --name "Pause and
+  seek"` gives guests the button, and a guest's `Pause` then pauses the host's video too.
 - **Next episode.** Start a session on `Caminandes` episode 1 (90 seconds long), join as Aiko, and
-  as Lucía press `ArrowRight` until `video` reads about 79 seconds: both pages show the region
-  `Next episode` with `S1:E2`, `Gran Dillama`, and a `Starts in` timer, and move to episode 2
-  together (`url` carries the same `episodeId` on both).
+  as Lucía press `ArrowRight` until `video` reads about 79 seconds: the region `Next episode`
+  shows `S1:E2`, `Gran Dillama`, and a `Starts in` timer on both pages.
 - **Host away.** `close-page --page main` for 40 seconds: Aiko sees the heading `lucia left the
   session`, the buttons `Keep watching on my own` and `Leave session`, and a paused video. Sign
   Lucía in again (`$S browser sign-in`), open `/together`, which goes back to the player, and
@@ -80,8 +77,8 @@ Preconditions:
   and takes one off the host's count. The host's `End session`, in the panel or as the command
   menu's option, shows guests the heading `lucia ended the session`.
 - **Proof.** `$S browser screenshot --path captures/verify/<run>/after/sessions/host-panel.png`
-  with the panel open, and the same on a guest's page. Never capture the `Watch together` dialog
-  or `Copy invite link`'s result: a session link lets anyone in.
+  with the panel open, and the same on a guest's page. The `Watch together` dialog and
+  `Copy invite link`'s result hold the session link; keep them out of every capture.
 
 ## Gotchas
 

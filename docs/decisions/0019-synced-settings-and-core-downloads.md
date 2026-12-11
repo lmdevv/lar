@@ -8,8 +8,8 @@
 
 Users move between a phone, a laptop, an iPad, and a TV, and expect their preferences to follow
 them. Some settings only make sense on one device, such as stream quality on a weak connection or
-the volume. Movies has downloads for offline playback with expiry and storage rules
-(`docs/decisions.md`, "Downloads"). Music clients also keep files offline. Each product decides
+the volume. Movies has downloads for offline playback with expiry and storage rules.
+Music clients also keep files offline. Each product decides
 today, in its own code, what follows the user and what stays on the device.
 
 ## Decision

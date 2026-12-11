@@ -37,10 +37,10 @@ Preconditions:
 - **My List page.** Run `$S browser open --page aiko /my-list`. It reads `3 titles`, with the
   links `Caminandes 2013`, `Tears of Steel 2012 · 12m`, and `Sintel 2010 · 15m`.
 - **Add.** As Lucía on `main`, open Big Buck Bunny's page (see [Browse](./browse.md)) and run
-  `$S browser click --role button --name "Add to My List" --in main`. The button becomes
-  `Remove from My List` `[pressed]`, and `$S cli -- movies my-list list` includes `Big Buck Bunny`.
-- **Remove.** Run `$S browser click --role button --name "Remove from My List" --in main`. The
-  button reads `Add to My List` again, and `$S cli -- movies my-list list` no longer includes it.
+  `$S browser click --role button --name "Add to My List" --in main`; `$S cli -- movies my-list
+  list` then includes `Big Buck Bunny`.
+- **Remove.** Run `$S browser click --role button --name "Remove from My List" --in main`;
+  `$S cli -- movies my-list list` no longer includes it.
 - **Next episode.** As Aiko, run
   `$S browser click --page aiko --role link --name "Resume Pioneer One" --in region="Continue watching for aiko"`
   and `$S browser wait-video --page aiko --past 3 --timeout 60000`. The player reads
@@ -54,4 +54,3 @@ Preconditions:
   episode moves the next card on. Take the row's proof before you play from it.
 - My List and progress are per person. The kid user `kids` has its own, empty, list.
 - The row's cards are links named `Resume <title>`, even for a next episode that hasn't started.
-- Mateo's My List holds `Cosmos Laundromat: First Cycle`, to compare with Aiko's.

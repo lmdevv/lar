@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFile, execFileSync, spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -166,6 +166,20 @@ for (const network of ["isolated", "host"]) {
       assert.equal(JSON.parse(played.stdout).playing, true);
     });
 
+    test("refuses a still while a --show-actions recording draws on the page", async () => {
+      assert.equal((await browser("--page", "actions", "open", "/")).status, 0);
+      const started = await browser("--page", "actions", "record-start", "--path", join(state, "actions.mp4"), "--show-actions");
+      assert.equal(started.status, 0, started.stderr);
+      const still = await browser("--page", "actions", "screenshot", "--path", join(state, "still.png"));
+      assert.equal(still.status, 1);
+      assert.match(still.stderr, /this page is recording with --show-actions/);
+      assert.equal(existsSync(join(state, "still.png")), false);
+      const stopped = await browser("--page", "actions", "record-stop");
+      assert.equal(stopped.status, 0, stopped.stderr);
+      const after = await browser("--page", "actions", "screenshot", "--path", join(state, "still.png"));
+      assert.equal(after.status, 0, after.stderr);
+    });
+
     test("refuses an app it doesn't know", async () => {
       const result = await browser("--app", "jazz", "open", "/");
       assert.equal(result.status, 2);
@@ -191,6 +205,7 @@ describe("evidence", () => {
       execFileSync("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=size=320x240", "-frames:v", "1", file]);
     frame(join(evidence, "before", "home.png"));
     frame(join(evidence, "after", "home.png"));
+    execFileSync("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=size=640x240", "-frames:v", "1", join(evidence, "after", "wide.png")]);
     execFileSync("ffmpeg", [
       "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=size=320x240:duration=1", "-c:v", "mpeg4",
       join(evidence, "after", "music", "play.mp4"),
@@ -222,6 +237,42 @@ describe("evidence", () => {
     assert.equal(result.status, 1);
     assert.match(result.stderr, /publish needs --pr/);
   });
+
+  test("refuses an image pair taken at two window widths", () => {
+    assert.equal(evidenceCommand("clear").status, 0);
+    const result = evidenceCommand("add", "--label", "Home", "--before", "captures/verify/evidence-test/before/home.png",
+      "--after", "captures/verify/evidence-test/after/wide.png");
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /before\/home\.png is 320 px wide and .*after\/wide\.png is 640; capture both at the same window size/);
+    assert.equal(evidenceCommand("list").stdout, "", "nothing was added");
+  });
+
+  test("publishes a manifest to one PR until it is cleared", () => {
+    // A stand-in for gh: the PR's body is empty, an edit succeeds, and the URL names the PR.
+    const bin = join(scratch, "gh-bin");
+    mkdirSync(bin, { recursive: true });
+    writeFileSync(join(bin, "gh"), '#!/usr/bin/env bash\n[[ "$*" == *"--json url"* ]] && echo "https://github.com/o/r/pull/$3"\nexit 0\n', { mode: 0o755 });
+    const withGh = (...args) =>
+      spawnSync("node", [evidenceJs, ...args, "--root", root, "--run", run, "--evidence", evidence], {
+        cwd: root,
+        encoding: "utf8",
+        env: { ...process.env, PATH: `${bin}:${process.env.PATH}` },
+      });
+    const addHome = () => withGh("add", "--label", "Home", "--after", "captures/verify/evidence-test/after/home.png");
+    assert.equal(withGh("clear").status, 0);
+    assert.equal(addHome().status, 0);
+    const first = withGh("publish", "--pr", "1");
+    assert.equal(first.status, 0, first.stderr);
+    assert.match(first.stdout, /pull\/1$/m);
+    assert.equal(withGh("publish", "--pr", "1").status, 0, "the same PR again");
+    const other = withGh("publish", "--pr", "2");
+    assert.equal(other.status, 1);
+    assert.match(other.stderr, /these pairs went to PR 1; run `evidence clear` and add PR 2's pairs first/);
+    assert.equal(withGh("clear").status, 0);
+    assert.equal(addHome().status, 0);
+    const second = withGh("publish", "--pr", "2");
+    assert.equal(second.status, 0, second.stderr);
+  });
 });
 
 describe("verify-media.sh", () => {
@@ -233,7 +284,39 @@ describe("verify-media.sh", () => {
   test("prints its usage without a command", () => {
     const result = helperCommand();
     assert.equal(result.status, 2);
-    assert.match(result.stderr, /verify-media\.sh up \[--side after\|before\]/);
+    assert.match(result.stderr, /^usage: verify-media\.sh <command> \[--side after\|before\]/);
+  });
+
+  test("lists every command and flag its dispatchers accept in its help", () => {
+    const shell = readFileSync(helper, "utf8");
+    const host = readFileSync(browserJs, "utf8");
+    const between = (text, start, end) => text.slice(text.indexOf(start), text.indexOf(end, text.indexOf(start)));
+    // A dispatcher's own case labels, which sit four spaces in; nested cases sit deeper.
+    const labels = (name) => [...between(shell, `\n${name}() {`, "\n}\n").matchAll(/^ {4}([a-z][a-z-]*)\)/gm)].map((match) => match[1]);
+    const help = (...args) => {
+      const result = helperCommand(...args);
+      assert.equal(result.status, 0, result.stderr);
+      return result.stdout;
+    };
+    const [top, ios, browser] = [help("--help"), help("ios", "--help"), help("browser", "--help")];
+    // A command starts a line of the help, alone or after others it shares the line with.
+    const lists = (text, command) => new RegExp(`^ +(?:\\S+ \\| )*${command}(?: |$)`, "m").test(text);
+    const names = (flag) => new RegExp(`(?:^|[\\s[|])${flag}(?![\\w-])`, "m");
+
+    for (const command of labels("main")) assert.ok(lists(top, command), `--help lists ${command}`);
+    for (const command of labels("cmd_ios")) assert.ok(lists(ios, command), `ios --help lists ${command}`);
+    const browserCommands = [
+      ...[...between(host, "const accountCommands = {", "const appCommands = {").matchAll(/^ {4}(?:async )?"?([a-z][a-z-]*)"?(?:\(|: )/gm)],
+      ...[...host.matchAll(/^ {2}commands(?:\.([a-z]+)|\["([a-z-]+)"\]) =/gm)].map((match) => [, match[1] ?? match[2]]),
+      ...[...host.matchAll(/options\.command === "([a-z-]+)"/g)],
+    ].map((match) => match[1]);
+    assert.ok(browserCommands.length > 30, "the browser host's commands were found");
+    for (const command of [...browserCommands, "restart"]) assert.ok(lists(browser, command), `browser --help lists ${command}`);
+
+    for (const [, flag] of shell.matchAll(/^\s+(--?[a-z][a-z-]*)\)/gm)) assert.match(`${top}${ios}`, names(flag), `help names ${flag}`);
+    for (const [, flag] of between(host, "const FLAGS = {", "\n};").matchAll(/^ {2}"?([a-z][a-z-]*)"?: \{/gm)) {
+      assert.match(browser, names(`--${flag}`), `browser --help names --${flag}`);
+    }
   });
 
   test("reports no sides for a run that never started", () => {
@@ -676,6 +759,61 @@ esac
     assert.doesNotMatch(docker, /^compose /m, "no stack started");
   });
 
+  test("refuses another library with the seed on before it touches Docker", () => {
+    const bin = join(scratch, "seed-docker");
+    const calls = join(bin, "calls");
+    const library = join(scratch, "seed-library");
+    mkdirSync(join(library, "Movies"), { recursive: true });
+    mkdirSync(bin, { recursive: true });
+    writeFileSync(join(bin, "docker"), '#!/usr/bin/env bash\necho "$*" >> "$FAKE_DOCKER_CALLS"\nexit 1\n', { mode: 0o755 });
+    const run = `seed-${process.pid}`;
+    const result = spawnSync(helper, ["up", "--image", "media:x", "--library", library, "--no-music"], {
+      encoding: "utf8",
+      env: { ...env, PATH: `${bin}:${process.env.PATH}`, LAR_VERIFY_RUN: run, FAKE_DOCKER_CALLS: calls },
+      timeout: 60_000,
+    });
+    rmSync(here(`../../../../captures/verify/${run}`), { recursive: true, force: true });
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /the seed needs the demo library's titles and albums; pass --no-seed with --library /);
+    assert.equal(existsSync(calls), false, "Docker was not called");
+  });
+
+  test("refuses an after capture once the checkout has moved on from the after side's image", () => {
+    const add = 'checkout_rev() { echo now; }; write_state built 1; cmd_evidence add --label Home --after missing.png';
+    const stale = withSide(`write_state rev then; ${add}`);
+    assert.equal(stale.status, 1);
+    assert.match(stale.stderr, /the checkout changed since the after side's up, so its captures show the old code; run `down --side after` and `up`/);
+    const current = withSide(`write_state rev now; ${add}`);
+    assert.equal(current.status, 1);
+    assert.match(current.stderr, /evidence: missing\.png does not exist/, "a current image reaches the manifest's own checks");
+    const before = withSide(`write_state rev then; ${add.replace("--after", "--before")}`);
+    assert.match(before.stderr, /evidence: missing\.png does not exist/, "a before capture comes from main's image");
+  });
+
+  test("frees a lock held around up once up returns, while the browser host runs on", () => {
+    // A stand-in for the browser host: it makes the control socket and keeps running.
+    const fake = join(scratch, "fake-host");
+    mkdirSync(fake, { recursive: true });
+    writeFileSync(
+      join(fake, "browser.mjs"),
+      'import { createServer } from "node:net";\nconst state = process.argv[process.argv.indexOf("--state") + 1];\ncreateServer().listen(`${state}/browser.sock`);\n',
+    );
+    const lock = join(scratch, "up.lock");
+    const up = `source "$1"; take_side --side after; mkdir -p "$state"; write_state port 4100; scripts=${JSON.stringify(fake)}; start_browser die; read_state browser.pid`;
+    const started = spawnSync("bash", ["-c", 'flock "$1" bash -c "$2" side-test "$3"', "lock-test", lock, up, helper], {
+      encoding: "utf8",
+      env: { ...env, LAR_VERIFY_RUN: `lock-${process.pid}` },
+    });
+    assert.equal(started.status, 0, started.stderr);
+    const host = Number(started.stdout.trim());
+    try {
+      assert.doesNotThrow(() => process.kill(host, 0), "the browser host still runs");
+      assert.equal(spawnSync("bash", ["-c", 'flock --nonblock "$1" true', "lock-test", lock]).status, 0, "the lock is free");
+    } finally {
+      process.kill(host);
+    }
+  });
+
   test("sends a music CLI call to the Lar CLI's music group", () => {
     const result = withSide("write_state music_core 1; cmd_cli --side after --app music -- albums list");
     assert.equal(result.status, 1);
@@ -812,6 +950,14 @@ esac
     const result = withSideOffline("args=(up --app tv); mac=nowhere.invalid cmd_ios_up");
     assert.equal(result.status, 1, result.stderr);
     assert.match(result.stderr, /ios up --app must be movies or music, not tv/);
+  });
+
+  test("times launches of production JavaScript only, unless told to time development's", () => {
+    const dev = withSideOffline("write_state ios_js dev; ios_timings");
+    assert.equal(dev.status, 1);
+    assert.match(dev.stderr, /ios timings measures production JavaScript; run `ios down` and `ios up --js production`, or pass --allow-dev/);
+    const allowed = withSideOffline("write_state ios_js dev; ios_timings --allow-dev");
+    assert.match(allowed.stderr, /no simulator on the after side/, "it goes on to the simulator");
   });
 
   test("refuses a JavaScript mode it does not know", () => {

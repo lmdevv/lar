@@ -2,8 +2,8 @@
 // launch or screen-open metric, each metric's median and spread and how many of its samples were
 // hitched, how loaded the two machines were, and how two passes differ. `verify-media.sh ios
 // timings` drives the simulator, writes a pass folder (the records the service received, read with
-// the Lar CLI, as records.json (records.ndjson in a folder that has it instead), and the
-// machines' load as loads.tsv), and runs this:
+// the Lar CLI, as records.json (records.ndjson in a folder that has it instead), the machines' load
+// as loads.tsv, and how it ran as pass.tsv), and runs this:
 //
 //   node app-timings.mjs <movies|music> <pass-dir>
 //   node app-timings.mjs compare <movies|music> <pass-1-dir> <pass-2-dir>
@@ -280,13 +280,37 @@ export const comparisonTable = (app, rows) =>
     ),
   ].join("\n");
 
-/** A pass folder's records and load. */
+// How a pass ran, from its pass.tsv: the JavaScript mode, the simulator's device, and the number of
+// launches. Launch medians moved 231 ms between two quiet passes of one build on two simulators, so
+// passes compare only when all three match.
+const SETUP = ["js", "device", "runs"];
+
+/**
+ * Why two passes ran differently: either has no pass.tsv, or a setting differs. Empty when they
+ * match.
+ */
+export const differentSetup = (first, second) => {
+  const missing = [
+    ["pass 1", first],
+    ["pass 2", second],
+  ].flatMap(([name, setup]) => (setup ? [] : [`${name}: no pass.tsv, so how it ran is unknown`]));
+
+  return missing.length > 0
+    ? missing
+    : SETUP.filter((key) => first[key] !== second[key]).map((key) => `${key}: pass 1 ran ${first[key]}, pass 2 ${second[key]}`);
+};
+
+/** A pass folder's records, load, and setup. */
 export const readPass = (dir) => {
   const loads = join(dir, "loads.tsv");
+  const setup = join(dir, "pass.tsv");
 
   return {
     records: readLogRecords(dir),
     load: passLoad(existsSync(loads) ? parseLoads(readFileSync(loads, "utf8")) : []),
+    setup: existsSync(setup)
+      ? Object.fromEntries(readFileSync(setup, "utf8").split("\n").filter(Boolean).map((line) => line.split("\t")))
+      : null,
   };
 };
 
@@ -308,7 +332,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
 
     if (!isApp(app) || first === undefined || second === undefined) usage();
     const [one, two] = [readPass(first), readPass(second)];
-    const refusals = notComparable(one.load, two.load);
+    const refusals = [...notComparable(one.load, two.load), ...differentSetup(one.setup, two.setup)];
 
     if (refusals.length > 0) {
       console.log(`Not comparable, so no difference is reported:\n${refusals.map((each) => `- ${each}`).join("\n")}`);

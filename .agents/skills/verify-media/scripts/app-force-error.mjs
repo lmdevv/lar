@@ -2,7 +2,7 @@
 // it (`verify-media.sh ios force-error`). It runs one line of JavaScript in the app's runtime through
 // Metro's inspector proxy, the way a debugger would:
 //
-//   node app-force-error.mjs <metro-port> <fatal|rejection|synthetic|bundle>
+//   node app-force-error.mjs <metro-port> <fatal|rejection|synthetic|bundle|forged>
 //
 // `fatal` throws from a timer, which React Native hands to its global handler as fatal; `rejection`
 // rejects a promise nobody handles. Each error's text names a made-up person, title, file, and

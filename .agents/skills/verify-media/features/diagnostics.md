@@ -20,8 +20,8 @@ reported side by side.
 - `logs-follow` keeps printing new records.
 - `diag-access` refuses a member the log, and hides other people's sessions from them.
 - `app-events` writes each iOS app's launches, screen opens, and unexpected errors to the log as
-  `App.launched`, `App.screenOpened`, and `Client.error`; the skill's [App timings](../SKILL.md#app-timings)
-  says how `ios timings` and `ios force-error` drive and read them.
+  `App.launched`, `App.screenOpened`, and `Client.error`; [App timings](./app-timings.md) says how
+  `ios timings` and `ios force-error` drive and read them.
 - `web-errors` writes the movies, music, and account web apps' unexpected errors to the log as
   `Client.error` with `app`, as a signed-in person; a page that isn't signed in writes nothing.
 
@@ -41,20 +41,18 @@ Preconditions:
   `click --role button --name "Back to details"`, which ends the stream.
 
 - **Stream info.** While Sintel plays, run `$S browser hover --testid player-video` and
-  `$S browser click --role button --name "Stream info"`. The region `Stream info` holds the list
-  `Playback mode` (`Direct`, `Remux`, `Transcode`) and the terms `Video` (`H.264 · 818p · SDR`),
-  `Audio` (`AAC 2.0 · converted`), `Container` (`MKV → HLS fMP4`), and `Bitrate`. A transcode
-  adds `Stages`, one line per stage with where it ran (`Decode · QSV`, `Move · QSV → CPU`,
-  `Encode · CPU`), and after a failure `Changed` (`21:04 · probe failed too · tonemap.qsv`). `Close
-  stream info` closes it.
+  `$S browser click --role button --name "Stream info"`. The region `Stream info` holds the terms
+  `Video` (`H.264 · 818p · SDR`), `Container` (`MKV → HLS fMP4`), and `Bitrate`. On a GPU side a
+  transcode's `Stages` name where each stage ran (`Decode · QSV`, `Move · QSV → CPU`,
+  `Encode · CPU`), and after a failure `Changed` names it (`21:04 · probe failed too ·
+  tonemap.qsv`).
 - **Sessions.** `$S cli -- diagnostics sessions` prints a JSON list, newest first; the first entry
   has a `sessionId`, Lucía's `userId`, `"platform": "web"`, and `"warnings": 0`. `--human` prints
   one line per session.
 - **Timeline.** `$S cli -- diagnostics playback <sessionId>` prints `counts` (`"streams": 1`, no
-  stalls or failed requests), `drift` (`not-measured` for a play under 10 seconds), and `entries`:
-  `stream-started` with `HLS stream started (audio-transcode)`, `player-attached`, `startup` with
-  the time to the first frame, and `stream-ended` with `Stream ended: stopped, the player stopped
-  it`. `--human` prints the same as a dated summary and one line per entry.
+  stalls or failed requests) and `entries`, from `stream-started` with `HLS stream started
+  (audio-transcode)` to `stream-ended` with `Stream ended: stopped, the player stopped it`.
+  `--human` prints the same as a dated summary and one line per entry.
 - **Log.** `$S cli -- logs --since 10m --limit 3` prints one JSON object: `records`, the last
   three, oldest first, then `truncated` (`true` when more match) and `unavailableSince`. `--human`
   prints them as `<time> <level> <message> key=value…`, after the note `Older records may match
@@ -74,13 +72,10 @@ Preconditions:
   `$S cli --as aiko -- diagnostics playback <Lucía's sessionId>` exits 5 with `No playback records
   for session …`, as does a session id that doesn't exist.
 - **Web errors.** `$S browser --app music eval --js "setTimeout(() => { throw new Error('x') }); 0"`
-  on the signed-in `music` page, then `$S cli -- logs --grep Client.error --human` prints a line
-  with `platform=web app=music kind=uncaught route=/music/… errorMessage="x"`; a
-  `Promise.reject(new Error('y'))` gives `kind=unhandled-rejection`. On an account page signed in
-  with `$S browser --app account --page mateo sign-in --username mateo --password password123`,
-  the line says `app=account`, and after `open "/invite#<secret>"` its `route` is `/invite`, with
-  no secret anywhere in the line. An account page that isn't signed in, such as `/` on a new page,
-  writes nothing.
+  on the signed-in `music` page, or `Promise.reject(new Error('y'))`, then read the line with
+  `$S cli -- logs --grep Client.error --human`. For the account app, sign a page in with
+  `$S browser --app account --page mateo sign-in --username mateo --password password123` and
+  `open "/invite#<secret>"` before the throw.
 - **Proof.** Save `$S cli -- diagnostics playback <sessionId> --human` to
   `captures/verify/<run>/after/diagnostics/playback.txt`, and take
   `$S browser screenshot --path captures/verify/<run>/after/diagnostics/stream-info.png` with the
@@ -88,10 +83,7 @@ Preconditions:
 
 ## Gotchas
 
-- The commands read the log over the network, as the person's CLI session, so they run from the
-  host through `$S cli` like any other command.
-- `diagnostics playback` prints JSON unless `--human` is given; `logs` prints lines unless `--json`
-  is.
+- `diagnostics playback` and `logs` print JSON unless `--human` is given.
 - A session shows once the media service has logged it. The player's own records arrive a few
   seconds after they happen, in batches.
 - `$S logs` is the container's whole output, Convex's included. `$S cli -- logs` is the media

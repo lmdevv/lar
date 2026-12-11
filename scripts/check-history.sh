@@ -9,7 +9,7 @@
 # and other ignored files are never searched. For any other path it reads every file. A symlink is
 # skipped for its target.
 #
-# Decision records (docs/decisions/, docs/decisions.md), node_modules, generated Convex code,
+# Decision records (docs/decisions/), node_modules, generated Convex code,
 # .git, the .repos reference clones, and this script are always skipped.
 set -euo pipefail
 
@@ -19,7 +19,7 @@ if [[ $# -eq 0 ]]; then
 fi
 
 pattern='\bold (movies|music)|\[(movies|music)\] v0\.|\bv0\.[23]\b|\b0\.3\.0\b|\b0\.4\.0\b|cutover|(movies|music) port|\bp[0-9]-[a-z]+-[a-z-]+|earlier naming|from before|before .* was kept'
-skipped='^([^:]*/)?(docs/decisions/|docs/decisions\.md:|node_modules/|convex/_generated/|\.git/|\.repos/|scripts/check-history\.sh:)'
+skipped='^([^:]*/)?(docs/decisions/|node_modules/|convex/_generated/|\.git/|\.repos/|scripts/check-history\.sh:)'
 
 files="$(mktemp)"
 trap 'rm -f "$files"' EXIT

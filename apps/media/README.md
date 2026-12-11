@@ -174,8 +174,7 @@ The tests use the in-memory `MemoryLibrary` (`LibrarySink` + `FileResolver`) and
 
 ## Migration
 
-`src/migration/` imports from Jellyfin and Plex (decisions in `docs/decisions.md`, "Migration from
-Jellyfin and Plex").
+`src/migration/` imports from Jellyfin and Plex.
 
 - `source-plugin.ts`: the migration-source plugin contract (manifest, source-neutral records,
   typed `Source*` errors) and the request guard. `jellyfin.ts` and `plex.ts` implement it over

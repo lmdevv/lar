@@ -183,7 +183,7 @@ routes run on the server's Effect HTTP router beside movies' (D24).
 - Clients, the SDK, and the server share one typed description of every HTTP route.
 - The server's Convex access is limited to the scopes on its key, and the key can be rotated.
 - Music's routes were rewritten onto the server's Effect HTTP router in the music port (above).
-- Convex still never calls the server. The server subscribes outward (`docs/architecture.md`).
+- Convex still never calls the server. The server subscribes outward.
 
 ## Alternatives rejected
 

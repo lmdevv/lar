@@ -251,11 +251,10 @@ const stages: ReadonlyMap<string, Stage> = new Map([
             /\bMEDIA_(?=[A-Z*])(?!(?:ROUTES|EXTENSIONS|ROW_ATTRIBUTE|OFFLINE_MESSAGE)\b|ERR_|[A-Z0-9_]*\+)/gu,
           replacement: "LAR_",
           // The web clients' MEDIA_BASE_URL is a constant, the media service's address in the
-          // browser. Three decision records and the spikes' log name settings of the products
-          // before the merge. The core's configure script reads the ticket keys' old name to move
-          // them.
+          // browser. Three decision records name settings of the products before the merge. The
+          // core's configure script reads the ticket keys' old name to move them.
           except:
-            /^(?:apps\/web\/[^/]+\/src\/|docs\/decisions\/00(?:10|14|16)-|docs\/spikes\.md$|packages\/platform\/scripts\/configure\.ts$)/u,
+            /^(?:apps\/web\/[^/]+\/src\/|docs\/decisions\/00(?:10|14|16)-|packages\/platform\/scripts\/configure\.ts$)/u,
         },
         // The account client names the guest address's setting, which turns guest links on.
         { pattern: /\bMEDIA_(?=GUEST_URL\b)/gu, replacement: "LAR_" },

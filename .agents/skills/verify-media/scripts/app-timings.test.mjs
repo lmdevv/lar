@@ -191,10 +191,11 @@ describe("load", () => {
 });
 
 test("the command prints a pass's table and load, and compares two quiet passes only", () => {
-  const pass = (name, mac) => {
+  const pass = (name, mac, js = "production") => {
     const dir = join(mkdtempSync(join(tmpdir(), "app-timings-")), name);
 
     mkdirSync(dir);
+    writeFileSync(join(dir, "pass.tsv"), `js\t${js}\ndevice\tiPhone 17 Pro\nruns\t10\n`);
     writeFileSync(
       join(dir, "records.json"),
       JSON.stringify({ records: [open("movies", "title", "kept", 812, true)], truncated: false, unavailableSince: null }),
@@ -229,4 +230,12 @@ test("the command prints a pass's table and load, and compares two quiet passes 
   assert.equal(refused.status, 3);
   assert.match(refused.stdout, /^Not comparable, so no difference is reported:\n- pass 2: .*LOADED/u);
   assert.doesNotMatch(refused.stdout, /moved/u);
+
+  const development = spawnSync(process.execPath, [script, "compare", "movies", quiet, pass("dev", 1.5, "dev")], {
+    encoding: "utf8",
+  });
+
+  assert.equal(development.status, 3);
+  assert.match(development.stdout, /^- js: pass 1 ran production, pass 2 dev$/mu);
+  assert.doesNotMatch(development.stdout, /\| title open/u);
 });

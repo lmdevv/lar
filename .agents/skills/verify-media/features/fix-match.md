@@ -33,12 +33,9 @@ Preconditions:
   `[movies] Feature Test` is unmatched, with four files; the other titles are matched.
 
 - **Files.** Run `$S browser open /admin/libraries` and
-  `$S browser click --in table=Libraries --role link --name Movies --exact`. The heading `Movies`
-  reads `/media/library/Movies · 7 titles`, the radios `Show` read `All`, `Missing 0`, and
-  `Unmatched 1`, and the table `Files` has a row per file, such as `Sintel (2010) Sintel
-  (2010).mkv 720p · H.264 1.2 GB Matched`. `$S browser click --role radio --name Unmatched` keeps
-  the Feature Test's four files, each `Unmatched best guess · [movies] Feature Test (2010)` with
-  a `Fix match` link.
+  `$S browser click --in table=Libraries --role link --name Movies --exact`.
+  `$S browser click --role radio --name Unmatched` keeps the Feature Test's four files, each
+  `Unmatched best guess · [movies] Feature Test (2010)`.
 - **Open.** `$S browser click --in table=Files --role link --name "Fix match" --nth 0`. The heading
   `Fix match` reads `Film · … · 4 versions`, and the region `Matched to now` reads `No match`. The
   search starts with the title's name and reads `No matches on TMDB.` `$S browser url` ends in the

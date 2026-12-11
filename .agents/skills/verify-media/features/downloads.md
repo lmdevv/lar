@@ -90,9 +90,6 @@ Preconditions:
 
 ## Gotchas
 
-- Metro and the server each have an ssh forward of their own. `ios offline on` stops the
-  server's alone, so the dev client keeps its code, and `ios offline off` starts whichever isn't
-  running, which also repairs a forward the Mac dropped.
 - `ios open` puts a screen on top of the one before, so `ios describe` lists both. Read the last
   matching lines, and tap a button two screens share by point.
 - A CLI session is on no device until `auth registry enroll`, which no seeded person's CLI has
@@ -102,5 +99,4 @@ Preconditions:
 - A Mac busy with someone else's build drops the ssh forward and taps: a download then sits on
   `Cancel download, waiting to download` or `waiting for a connection to the server`. Check
   `$S ios doctor`, run `$S ios offline off`, and try again before you call it a bug.
-- One side holds one simulator: `ios down`, then `ios up --app music`, to change apps.
 - The simulator is the Mac's disk. A movie download is the size its row shows.

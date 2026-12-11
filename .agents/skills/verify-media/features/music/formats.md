@@ -31,37 +31,20 @@ Preconditions:
   folder as a library of kind `Music` named `Formats`, as in [Music library](./library.md), and
   wait for its page to read `Scanned`.
 
-- **Check.** `$S formats-check` opens a tab of its own beside the signed-in `music` page
-  (`formats`, closed after), then reads each song from `$S cli -- music library search "<title>"`
-  and plays it there, loading the tab afresh for each song so each starts a new player:
-  `/search`, the title in `Search your library`, Enter on the button `Play <title>`,
-  `wait-audio --advance 3`, and `Open Now Playing`. It prints a tab-separated row per format: the
-  file, the stored `codec` and `durationMs`, the second the audio reached, Now Playing's elapsed
-  and remaining times, the stream profiles the page asked the server for (`fmp4-flac`,
-  `fmp4-aac`, `aac-320`, or `original`) with the audio element's source and length, and a
-  verdict. It exits 1 when any row fails: no song by that title, a codec other than the table's,
-  no length, audio that doesn't advance 3 seconds, `−0:00` remaining while it plays, or a gapless
-  stream that failed so that HTML audio asked for the song again.
+- **Check.** `$S formats-check` plays each song through the CLI's search and the music web app
+  (`scripts/formats-check.mjs`), prints a row per format, and exits 1 when any row fails. Its rows
+  and a Now Playing screenshot per format land in `captures/verify/<run>/<side>/music/formats/`.
 - **One by hand.** With `Open Now Playing` on a song, the `Now Playing` dialog shows two times
   beside the seek bar, such as `0:03` and `−0:26`.
-- **Proof.** The check writes its rows to
-  `captures/verify/<run>/<side>/music/formats/formats.tsv` and a Now Playing screenshot per format
-  beside them, such as `04-alac.m4a.png`.
 
 ## Gotchas
 
 - `formats-probe` writes with the host's ffmpeg, which needs libmp3lame, libvorbis, libopus, and the
   WMA encoder. The dev shell's has them.
-- The music web app's gapless player asks for `fmp4-flac` or `fmp4-aac` for every song in
-  Chromium, so the check reaches the `aac-320` that HTML audio asks for only after a gapless stream
-  failed. Music's unit tests (`apps/media/src/music/audio-formats.test.ts`) transcode every format
-  to its gapless profile, and to `aac-320` when browsers can't play the file.
 - The `Formats` library is Lucía's alone until it is shared. Its songs show in her search, Songs
   page, and counts: remove the library from its page in the account client before a recipe that
   counts songs.
 - A song plays from the server's cache of transcodes after its first play. A fragmented stream
   fails, if it does, while the server still encodes it, so run the check on a library scanned
   for it: a second run over the same songs can pass where the first failed.
-- Search can rank another format first, as `Opus in Ogg (.opus)` for `Opus in Ogg (.ogg)`. Its
-  row's `Play` button shows to the pointer only on hover, so the check presses Enter on it.
 - A run takes about a minute and a half.

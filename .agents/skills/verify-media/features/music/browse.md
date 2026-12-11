@@ -54,4 +54,3 @@ Preconditions:
 
 - `Songs` needs `--exact` in the sidebar: `Liked songs` and each playlist's `<n> songs` hold the
   same word.
-- Likes are per person: Mateo likes `Drifting Cargo`, and Aiko `Neptune` and `Naughty Waltz`.

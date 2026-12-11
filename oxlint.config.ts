@@ -4,6 +4,15 @@ import { defineConfig } from "oxlint";
 const commandOnly =
   "Declare a public function as a command in packages/commands and pass its handler to register from packages/platform/commands, or build a server function with serverQuery or serverMutation from convex/core/lib/serverFacing.ts.";
 
+/**
+ * `.repos` holds reference clones to read. An override's `no-restricted-imports` replaces the root
+ * one, so every override lists this pattern again.
+ */
+const reposBan = {
+  regex: "(^|/)\\.repos/",
+  message: "`.repos` holds reference clones to read; import the package from node_modules.",
+};
+
 const genericBans = {
   paths: [
     {
@@ -12,11 +21,13 @@ const genericBans = {
       message: commandOnly,
     },
   ],
+  patterns: [reposBan],
 };
 
 const builderBans = {
   ...genericBans,
   patterns: [
+    ...genericBans.patterns,
     {
       regex: "_generated/server$",
       importNames: ["query", "mutation", "action"],
@@ -31,6 +42,12 @@ const convexAuthBan = {
     "Read the caller through requireCaller in convex/core/auth/caller.ts; only convex/auth.ts and convex/core/auth/ use Convex Auth.",
 };
 
+const effectBan = {
+  regex: "^(effect(/|$)|@effect/)",
+  message:
+    "Write Convex functions in plain TypeScript with `v` validators; Effect belongs to the media service, contracts, SDK, and CLI.",
+};
+
 /** Folders holding React components and hooks: the web and iOS apps and their shared packages. */
 const reactCode = [
   "apps/web/**",
@@ -43,6 +60,24 @@ const reactCode = [
 
 /** Folders that render to the DOM. React Native components take their own accessibility props. */
 const domCode = ["apps/web/**", "packages/ui/**"];
+
+/** Folders the iOS apps run on Hermes: the apps and the packages they import. @lar-media/ui is web only. */
+const iosCode = [
+  "apps/mobile/**",
+  "packages/mobile-core/**",
+  "packages/player/**",
+  "packages/sdk/**",
+  "packages/contracts/**",
+];
+
+/** The Effect workspaces' sources, which read their settings through Effect's Config. */
+const effectCode = [
+  "apps/media/src/**",
+  "apps/cli/src/**",
+  "packages/sdk/src/**",
+  "packages/contracts/src/**",
+  "packages/tools/src/**",
+];
 
 export default defineConfig({
   extends: [effectStrict],
@@ -103,6 +138,7 @@ export default defineConfig({
     // Convex names every document's system fields this way.
     "eslint/no-underscore-dangle": ["error", { allow: ["_id", "_creationTime"] }],
     "import/no-unassigned-import": ["error", { allow: ["**/*.css"] }],
+    "no-restricted-imports": ["error", { patterns: [reposBan] }],
 
     "oxc/no-accumulating-spread": "error",
     "anti-slop/no-array-filter-map": "error",
@@ -129,6 +165,7 @@ export default defineConfig({
     "anti-slop-effect/no-manual-tagged-construction": "error",
     "anti-slop-effect/prefer-effect-match": "error",
 
+    "effecttsgo/effect-try-without-catch": "error",
     "timmo-effect/no-try-catch-in-effect-generators": "error",
     "timmo-effect/prefer-platform-services": "error",
   },
@@ -142,13 +179,24 @@ export default defineConfig({
       rules: {
         "no-restricted-imports": [
           "error",
-          { ...builderBans, patterns: [...builderBans.patterns, convexAuthBan] },
+          { ...builderBans, patterns: [...builderBans.patterns, convexAuthBan, effectBan] },
         ],
       },
     },
     {
       files: ["packages/platform/convex/**"],
-      rules: { "media/movies-writer": "error", "media/music-writer": "error" },
+      rules: {
+        "media/movies-writer": "error",
+        "media/music-writer": "error",
+        "no-restricted-globals": [
+          "error",
+          {
+            name: "fetch",
+            message:
+              "Convex functions never call out: the media service signs in as a service principal and subscribes to the core (ADR 0010).",
+          },
+        ],
+      },
     },
     {
       files: ["apps/media/**"],
@@ -156,13 +204,21 @@ export default defineConfig({
     },
     {
       files: ["packages/platform/convex/auth.ts", "packages/platform/convex/core/auth/**"],
-      rules: { "no-restricted-imports": ["error", builderBans] },
+      rules: {
+        "no-restricted-imports": [
+          "error",
+          { ...builderBans, patterns: [...builderBans.patterns, effectBan] },
+        ],
+      },
     },
     {
       // The media-service guard: the only module in convex/ that builds public functions itself.
       files: ["packages/platform/convex/core/lib/serverFacing.ts"],
       rules: {
-        "no-restricted-imports": ["error", { ...genericBans, patterns: [convexAuthBan] }],
+        "no-restricted-imports": [
+          "error",
+          { ...genericBans, patterns: [...genericBans.patterns, convexAuthBan, effectBan] },
+        ],
       },
     },
     {
@@ -199,6 +255,7 @@ export default defineConfig({
         // Roles stay where a native element would change the layout, such as flex rows.
         "jsx-a11y/prefer-tag-over-role": "off",
         "media/no-hidden-focus-ring": "error",
+        "media/overlay-focus-return": "error",
       },
     },
     {
@@ -246,6 +303,7 @@ export default defineConfig({
                   "Use useSignInQrInvite from @lar-media/mobile-core/sign-in-react instead of wiring sign-in QR invites app-locally.",
               },
             ],
+            patterns: [reposBan],
           },
         ],
       },
@@ -253,6 +311,32 @@ export default defineConfig({
     {
       files: ["apps/web/account/src/session/*.test.*", "packages/platform/test/**"],
       rules: { "media/no-flaky-test-waits": "error" },
+    },
+    {
+      files: iosCode,
+      rules: { "media/no-change-array-by-copy": "error" },
+    },
+    {
+      files: effectCode,
+      rules: {
+        "effecttsgo/process-env": "error",
+        "effecttsgo/process-env-in-effect": "error",
+        "media/redacted-secret-config": "error",
+      },
+    },
+    {
+      // Tests and their helpers run in Node and set up the processes they start.
+      files: ["**/*.test.ts", "**/*.test.tsx", "**/testing/**"],
+      rules: {
+        "media/no-change-array-by-copy": "off",
+        "effecttsgo/process-env": "off",
+        "effecttsgo/process-env-in-effect": "off",
+      },
+    },
+    {
+      // It tells an empty variable from an unset one, which Effect's environment provider cannot.
+      files: ["apps/cli/src/invocation.ts"],
+      rules: { "effecttsgo/process-env": "off" },
     },
     {
       // The YouTube trailer player needs allow-scripts and allow-same-origin to play. The rule

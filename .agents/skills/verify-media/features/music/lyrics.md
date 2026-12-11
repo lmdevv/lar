@@ -27,11 +27,10 @@ on LRCLIB.
 Preconditions:
 
 - `$S doctor` passes, with `ok    /music is the music client`, and the side holds the seed.
-- Songs with lyrics. The demo library's have none, so run `$S lyrics-probe`, which makes
-  `/media/lyrics-probe` inside the side's container, with two 40-second songs by `Verify Media`:
-  `Timed Probe`, with four timed lines at 0:00, 0:05, 0:10, and 0:20, and `Plain Probe`, with two
-  plain lines. Add that folder as a library of kind `Music` named `Lyrics probe`, as in
-  [Music library](./library.md), and wait for its page to read `Scanned`.
+- Songs with lyrics: add the folder `$S lyrics-probe` prints as a library of kind `Music` named
+  `Lyrics probe`, as in [Music library](./library.md), and wait for its page to read `Scanned`.
+  `Timed Probe` has timed lines at 0:00, 0:05, 0:10, and 0:20; `Plain Probe` has two plain
+  lines.
 
 - **Read.** With the song's id from `$S cli -- music library search "Timed Probe"`
   (`tracks[0].id`), `$S cli -- music lyrics get --track-id <id>` prints `"status": "synced"`,

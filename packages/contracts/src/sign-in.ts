@@ -117,10 +117,15 @@ const byCodeUnits = (
   [right]: readonly [string, SignInJson],
 ) => (left < right ? -1 : left > right ? 1 : 0);
 
-const sortedKeys = (_key: string, entry: SignInJson): SignInJson =>
-  entry === null || Array.isArray(entry) || !(entry instanceof Object)
-    ? entry
-    : Object.fromEntries(Object.entries(entry).toSorted(byCodeUnits));
+const sortedKeys = (_key: string, entry: SignInJson): SignInJson => {
+  if (entry === null || Array.isArray(entry) || !(entry instanceof Object)) return entry;
+
+  const entries = Object.entries(entry);
+
+  entries.sort(byCodeUnits);
+
+  return Object.fromEntries(entries);
+};
 
 /**
  * `value` as JSON with every object's keys in code unit order, so the server and the core write

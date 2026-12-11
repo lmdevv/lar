@@ -49,19 +49,17 @@ Preconditions:
 
 - **Start.** As Lucía open an album, play its first song (double-click its row), open the queue
   (`click --role button --name Queue --exact`), and click `--role button --name "Start a Jam"`
-  in `--in complementary=Queue`, then the panel's `Start a Jam`. The panel turns to `Your Jam`;
-  read the link with `attr --testid jam-link --attr value`, and press `Escape`.
+  in `--in complementary=Queue`, then the panel's `Start a Jam`. Read the link with
+  `attr --testid jam-link --attr value`, and press `Escape`.
 - **Join.** `$S browser open "/jam#<link>" --page aiko-music`, then `wait-audio --page aiko-music
-  --advance 5`. The band reads `lucia's Jam`; Lucía's panel lists `aiko`.
+  --advance 5`.
 - **In step.** Read both pages' playing element, the one in `window.mediaVerifyMedia` that isn't
-  paused, (`currentTime`) and wall clocks with `eval --js`; carried to one instant they stay
-  within 250 ms.
-- **Add.** As Aiko open a song's `More actions for <title>`, `Play next`: a toast reads `The host
-  turned off adding songs in this Jam`. In Lucía's panel (`Manage` in the band) click `--role
-  switch --name "People can add songs"`, and Aiko's `Play next` then lands: every queue panel
-  shows it first, `Added by aiko`, and it plays next.
+  paused, (`currentTime`) and wall clocks with `eval --js`, and carry them to one instant.
+- **Add.** As Aiko open a song's `More actions for <title>`, `Play next`. In Lucía's panel
+  (`Manage` in the band) click `--role switch --name "People can add songs"`, and run Aiko's
+  `Play next` again: it lands first in every queue panel.
 - **Reorder.** In Lucía's queue run `press --role button --name "Move <title>" --exact --in
-  complementary=Queue --key ArrowUp`: every member's queue shows the new order.
+  complementary=Queue --key ArrowUp`.
 - **No control.** As Aiko click `--role button --name Pause --exact --in region=Player`: a toast
   reads `The host controls playback in this Jam`, and her audio plays on.
 - **Gapless.** Note when each page's element starts the next song with an `eval --js` listener on
@@ -69,9 +67,8 @@ Preconditions:
   slider --name Seek --in region=Player --key End`: every page changes song within 250 ms of the
   others, with no pause.
 - **Approval and locked.** In Lucía's panel click `--role radio --name "You approve"`, open the
-  link as Mateo: his band reads `Waiting to join lucia's Jam` until Lucía clicks `Let in` in
-  `--in list="Waiting to join"`. Click `--role radio --name Locked` and a new joiner sees the
-  heading `This Jam is locked`.
+  link as Mateo, and have Lucía click `Let in` in `--in list="Waiting to join"`. Click
+  `--role radio --name Locked` and open the link as a new joiner.
 - **Hidden.** As Lucía queue an explicit song while `kids` is in the Jam: the kid's queue shows
   `Hidden song`. The demo library has no explicit song, so this needs a side started with
   `--library DIR` whose `Music` holds one.

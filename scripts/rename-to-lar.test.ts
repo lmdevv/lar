@@ -715,11 +715,6 @@ const files: ReadonlyArray<Fixture> = [
     ].join("\n"),
   },
   {
-    path: "docs/spikes.md",
-    before:
-      "  variables (JWT keys, `PLAYBACK_TOKEN_SECRET`, `MEDIA_SERVICE_API_KEY`, `SITE_URL`,\n",
-  },
-  {
     path: "packages/platform/scripts/configure.ts",
     before: 'if (!names.has(TICKET_KEYS_SETTING) && names.has("MEDIA_TICKET_KEYS")) {\n',
   },

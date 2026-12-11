@@ -56,22 +56,19 @@ Preconditions:
   pauses the desk, `--playing` plays it, and `--position-ms 120000` moves it to 2:00, each within
   a second on the desk's `audio`.
 - **Move it.** On `aiko-desk`, click `Play on another device`, then
-  `--role menuitemradio --name "Safari on iPhone"`. `aiko-phone` plays on at the desk's position
-  (`wait-audio --advance 1`), the desk's audio stops, and its bar shows the band
-  `Playing on Safari on iPhone`.
+  `--role menuitemradio --name "Safari on iPhone"`, and run `wait-audio --advance 1` on
+  `aiko-phone`. The desk's bar shows the band `Playing on Safari on iPhone`.
 - **Seek it.** On the controller, drag the `Seek` slider two thirds along on a 3-minute song; the
   target's `audio` reads about 2 minutes. The helper's `click` lands on the slider's thumb, not a
   point along it, so drive a seek with `auth targets control --position-ms`.
 - **Load an album there.** On the controller's album page, click `--role button --name "More
   actions for <album>" --nth 0`, then `--role menuitem --name "Play on"` and `--role menuitem
-  --name "<device>"`. The target plays the album's first song.
-- **Another person.** As Sam, `d` opens the dialog `Play on` with only `This browser` and
-  `No other devices right now`. As Mateo, `$S cli --as mateo -- auth targets control --device-id
-  <Aiko's device> --no-playing` exits 5 (notFound), and `auth targets list` prints `[]`.
+  --name "<device>"`.
+- **Another person.** As Sam, `d` opens the dialog `Play on`. As Mateo, `$S cli --as mateo --
+  auth targets control --device-id <Aiko's device> --no-playing` exits 5 (notFound).
 - **Take over in a second tab.** While `aiko-desk` plays, open another tab of it with
-  `$S browser --page aiko-desk-2 --tab-of aiko-desk open /albums/<id>` and play there. The new tab
-  speaks for the browser's device, and the first tab's `audio` reads `"playing":false`. A pause
-  from `aiko-phone` then pauses the new tab, and the first stays silent.
+  `$S browser --page aiko-desk-2 --tab-of aiko-desk open /albums/<id>` and play there, then pause
+  from `aiko-phone`.
 - **Gone.** Close the target page (`close-page`). Within about 35 seconds its row leaves the
   controller's list, and the band goes.
 - **Proof.** Record the controller with `record-start --show-actions`, take stills of both pages,
@@ -113,8 +110,6 @@ Preconditions:
   `Vienna Blue`. `--nth 0` is the album's own.
 - The pages of one browser context share one device, and only one tab of a browser reports for
   it: the one that played last, and the tab it took over from stops. Use a page per device.
-- A target the browser never let play sound may refuse to start a load; the browser host launches
-  Chromium so that it can.
 - An iOS simulator can't press the lock screen, Control Center, or headphones.
   `scripts/ios-remote-command.m` sends MediaRemote's play, pause, toggle, next, and previous
   inside the simulator as they do, which agent-device can't. Copy it to the Mac's

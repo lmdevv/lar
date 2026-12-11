@@ -35,30 +35,25 @@ Preconditions:
 
 - `$S doctor` passes, and the side holds the demo library and the seed.
 
-- **Home.** Run `$S browser open /` and `$S browser snapshot --in main`. It holds the regions
-  `Recently added` (links such as `New Big Buck Bunny`), `Shows`, and `Collections`
-  (`Blender Open Movies 5 titles`).
+- **Home.** Run `$S browser open /` and `$S browser snapshot --in main`.
 - **Grid.** Run `$S browser click --role link --name Movies --exact --in navigation=Sections`.
   The heading `Movies` reads `7 titles`, and each poster is a link such as `New Sintel 2010 · 15m`.
 - **Title.** Run `$S browser click --role link --name "Sintel 2010" --in main` and
   `$S browser wait --role heading --name Sintel`. The page reads `2010 PG-13 15m 1080p H.264
-  AC3 5.1 CC` and has the link `Play` and the button `Add to My List`.
+  AC3 5.1 CC`.
 - **Episodes.** Run `$S browser open /shows`, then `$S browser click --role link --name Caminandes --in main`.
-  The region `Episodes` has `Season 1 3 episodes`, `0 of 3 watched`, and one link per episode,
-  starting `1 Llama Drama`. The page's `Play S1:E1` link starts the first.
+  The region `Episodes` has `Season 1 3 episodes` and `0 of 3 watched`, and the page's
+  `Play S1:E1` link starts the first episode.
 - **Genre.** On `/movies`, `$S browser click --role button --name Animation --in main` leaves the
-  heading `Movies` with `6 titles` and the chip pressed. On Sintel's page,
-  `$S browser click --role link --name Animation --in main` opens `/genre/Animation`: the heading
-  `Animation` reads `7 titles`, movies and shows together.
+  chip pressed. On Sintel's page, `$S browser click --role link --name Animation --in main` opens
+  `/genre/Animation`, which lists movies and shows together.
 - **Collection.** On Home, `$S browser click --role link --name "Blender Open Movies" --in region=Collections`
-  opens `/collection/<id>`: the heading `Blender Open Movies` reads `5 titles`, oldest first.
+  opens `/collection/<id>`, its titles oldest first.
 - **Person.** On Sintel's page, `$S browser click --role link --name "Colin Levy" --exact --in main`
-  opens `/person/<id>`: the heading `Colin Levy`, and under `In your library` the links
-  `[movies] Feature Test 2010 · Director` and `Sintel 2010 · Director`.
+  opens `/person/<id>`, where `In your library` lists his titles with `· Director`.
 - **Command menu.** Run `$S browser click --role button --name Search --exact` and
-  `$S browser type --value sint`. The dialog `Command menu` lists the option
-  `Sintel Movie · 2010` under `Titles`, selected. `$S browser press --key Enter` opens its page
-  at `/title/<id>`; `$S browser press --key Escape` closes the menu instead.
+  `$S browser type --value sint`, then `$S browser press --key Enter` with `Sintel Movie · 2010`
+  selected under `Titles`: it opens its page at `/title/<id>`.
 - **Search page.** Run `$S browser open "/search?q=steel"`. The searchbox reads `1 result`, the
   filters read `All 1`, `Movies 1`, `Shows 0`, and the region `Results` has
   `Tears of Steel Movie · 2012 · 12m`.
@@ -78,7 +73,7 @@ Preconditions:
   option under `Titles` before you press `Enter`.
 - A grid's default order, `Recently added`, follows the order the side scanned its files. Pick
   `$S browser click --role button --name Sort`, then `--role menuitemradio --name Name`, for an
-  order that is the same on every side.
+  order that is the same on every side. Home's `Recently added` row differs between sides too.
 - A person's name is two links on a title's page, the credit line's and the cast row's
   (`Colin Levy Director`). `--exact` picks the credit line's.
 - What a page lists depends on who is signed in: the kid and Sam

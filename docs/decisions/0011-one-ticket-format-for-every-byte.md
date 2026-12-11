@@ -15,7 +15,7 @@ formats.
 - Movies' playback tokens are `v1.<payload>.<signature>`, an HMAC-SHA256 over a JSON payload that
   names the audience, user, profile, file, playback session, purpose, and expiry. They last six
   hours. The media service refuses a token whose playback session has ended, even before it
-  expires, by watching the session in Convex (`docs/decisions.md`, "Playback tokens").
+  expires, by watching the session in Convex.
 - Music signs a stream or an artwork hash with an expiry, using HMAC-SHA256
   (`legacy/music/packages/commands/src/signed-url.ts`). Artwork URLs name no user, so images
   cache.

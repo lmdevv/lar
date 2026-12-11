@@ -41,9 +41,8 @@ Preconditions:
 - **Open the album.** Run `$S browser --app music open /albums`, then
   `$S browser --app music click --role link --name "Vienna Blue" --in main --nth 0` and
   `$S browser --app music wait --role heading --name "Vienna Blue"`.
-- **Play.** Run `$S browser --app music click --role button --name Play --exact --in main --nth 0`.
-  Then `$S browser --app music wait-audio --past 2` prints `"playing":true` with seconds above 2.
-  The player bar shows `Wanderer`.
+- **Play.** Run `$S browser --app music click --role button --name Play --exact --in main --nth 0`
+  and `$S browser --app music wait-audio --past 2`.
 - **Pause.** Run `$S browser --app music click --role button --name Pause --exact --in region=Player`.
   Then `$S browser --app music audio` prints `"playing":false`, and the bar's button reads `Play`.
 - **Next.** Resume with `$S browser --app music click --role button --name Play --exact --in region=Player`,

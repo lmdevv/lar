@@ -7,13 +7,10 @@ before you drive the app, then use the matching feature file as the recipe.
 ## Baseline preconditions
 
 - A side is up through `$S up [--side S]`, and `$S doctor [--side S]` passes.
-- The side holds the demo library: the `Movies` library at `/media/library/Movies` with seven
-  titles (`Big Buck Bunny`, `Elephants Dream`, `Sintel`, `Tears of Steel`,
-  `Cosmos Laundromat: First Cycle`, `[movies] Feature Test`, and `Sol Levante`), and the `Shows`
-  library at `/media/library/Shows` with `Caminandes` (3 episodes) and `Pioneer One` (6
-  episodes). With the fixture library the names differ. Read them from
-  `$S cli -- movies titles list`.
-- The side holds the seeded [demo data](../SKILL.md#demo-data). Each person sees exactly this:
+- The side holds the demo library ([docs/demo-library.md](../../../../docs/demo-library.md)):
+  `Movies` and `Shows`, 9 titles in all, which `$S cli -- movies titles list` lists.
+- The side holds the seeded people, each a core user with the password `password123`. Each sees
+  exactly this:
 
   | Who                   | Sees                                                    | Watching                                                                           |
   | --------------------- | ------------------------------------------------------- | ---------------------------------------------------------------------------------- |
@@ -23,46 +20,15 @@ before you drive the app, then use the matching feature file as the recipe.
   | Aiko (`aiko`, member, shared `Movies`) | all 9 titles                           | Continue watching: `Pioneer One · S1:E3` and `Elephants Dream` at 5:29; My List: `Sintel`, `Tears of Steel`, `Caminandes` |
   | Sam (`sam`, member)   | `Caminandes` and `Pioneer One` only                     | nothing                                                                            |
 
-- Page `main` is signed in as `lucia` at `/` and opens `/movies` with that session. `$S cli`
-  runs as Lucía, and `--as mateo|aiko|sam|kids` as the others, with the `movies …`,
-  `auth …`, and `admin …` commands.
-- For iOS steps, `$S ios up [--side S]` printed `ready` and `$S ios doctor` passes.
-- Never drive a stack or simulator that this run did not start.
-
 ## Driving conventions
 
-- Start every recipe from the baseline state unless its preconditions say otherwise.
-- Prefer ARIA roles and accessible names over CSS. On iOS, use labels from `$S ios describe`.
-- Treat every command as literal. Keep quoted names and flags unchanged.
-- Run browser actions through `$S browser`, the CLI through `$S cli --`, and the simulator
-  through `$S ios`.
-- Watching changes the baseline: a title played past its start shows `Resume` and joins
-  Continue watching for that person. Run a recipe that needs a clean slate first, or as another
-  person. Never remove proof artifacts.
-
-## Proof and skip reporting
-
-- Capture the user action and the resulting state, not only the final screen.
-- UI proof is a screenshot plus an ARIA snapshot (`snapshot --path`) or `ios describe`.
-- Playback proof is `wait-video`, which reads the real video element's `currentTime`, not the
-  player's buttons, plus the stream's `mode` from `$S logs`.
-- CLI proof is the command, its stdout and stderr, and its exit code.
-- Mutation proof is a second, read-only view of the stored value, such as a CLI read.
-- Record the feature ID and entry point with every artifact.
-- Report an unreachable path with the command you tried and the precondition it lacked. Do not
-  report a skipped entry point as verified through a different one.
+- Start every recipe from the baseline state unless its preconditions say otherwise. Watching
+  changes it: a title played past its start shows `Resume` and joins Continue watching for that
+  person. Run a recipe that needs a clean slate first, or as another person.
 
 ## Feature entry contract
 
-Each feature file starts with an H1 title and one paragraph describing the user-visible behavior.
-It then uses exactly four H2 sections in this order:
-
-1. `Sub-features` lists short IDs with one line for each behavior.
-2. `How to get to it (user POV)` lists every user entry point.
-3. `Driving it with verify-media` starts with `Preconditions:` and uses labeled bullets that pair
-   each user action with an exact command and observable result.
-4. `Gotchas` lists traps that can waste or invalidate a verification run.
-
+Copy an existing feature file's shape; `scripts/features.test.mjs` checks it, here and in music.
 Keep implementation details out of the map. Name only user paths, stable handles, required state,
 commands, and observable proof.
 

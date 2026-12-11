@@ -431,6 +431,8 @@ export const FIXTURES = {
   },
   "dv5-apple": {
     about: "HEVC Main 10 Dolby Vision 5 (IPT-PQ-c2, no compatible base layer), 1920x1080 at 23.976 fps, 33 s: Apple's HLS example rendition (fetched), with a tone",
+    // Read as HDR10, its own IPT samples come out green and purple, so the reference tone map reads
+    // Apple's HDR10+ rendition of the same pictures.
     reference: "dv5-apple-hdr10plus",
     generate: {
       title: "Verify Fixture Dolby Vision 5",
@@ -530,6 +532,8 @@ const ANY_TONE_MAP = /(^|[\s,;\]])tonemap=|zscale=[^,;\s]*t=linear/;
  * `bytes` is an encoder's fingerprint that must, or (`false`) must not, be in the output.
  */
 export const WORK = {
+  // Decode and encode share the video engine, so a GPU decode is told by its -hwaccel flags, which
+  // fail the run, not fall back, when the GPU can't decode the source.
   decode: {
     cpu: { uses: [], avoids: [/-hwaccel\s/], engine: "none" },
     // Quick Sync decodes through oneVPL's decoder, as older images render it, or through VA-API's
@@ -657,7 +661,11 @@ export const REFERENCE_TONE_MAP =
  * How far a tone-mapped patch may lie from the reference's (`colour-patches.mjs`): 10 in CIEDE2000,
  * where colours look the same with a different tone curve and a cast, a range fault, or a lost
  * gamut does not; and 8 codes of luma for a dark patch, where CIEDE2000 hardly tells a crushed
- * black from a right one. Stated before any path was measured, not fitted to one.
+ * black from a right one. Stated before any path was measured, not fitted to one. Measured on
+ * ffmpeg 7.1 and 9 alike: the CPU's Hable lies within 6.5 (HDR10) and 9.6 (HLG) of the reference;
+ * Intel's own tone map, Quick Sync's and VA-API's identical, lies up to 18 in the HDR10 mid-tones
+ * (`video-ops-intel.ts` has its curve) and within 9.6 on HLG; libplacebo on the GPU is the
+ * reference itself.
  */
 const TONE_MAPPED = { deltaE: 10, dark: 8 };
 
@@ -696,6 +704,8 @@ const toneMapped = (id, paths, fixture, reference) => ({
  * How far a kept HDR patch may lie from the source's own: 3 in ΔE ITP (ITU-R BT.2124, where 1 is
  * about the smallest difference a viewer sees, and one code of 10-bit PQ luma is 0.8), the scale's
  * and the encoder's loss, since nothing is converted. Stated before any path was measured.
+ * Ffmpeg 7.1's Quick Sync scale, left to convert HDR10 to BT.709's matrix under BT.2020 tags,
+ * reads 14 on the saturated patches.
  */
 const HDR_KEPT = { deltaItp: 3 };
 
@@ -1078,6 +1088,10 @@ export const COMMON_CHECKS = [
   { check: "duration", tolerance: 1 },
   { check: "timeline" },
   { check: "keyframes" },
+  // `pictured: 10` clears the highest source spread at which a served frame showed no picture to
+  // match, 6.78 over 8,160 frames of every path (both GPU tone maps in the Feature Test's fade-in;
+  // the CPU 2.25, the plain scales 0.52 at most). `share: 0.6` sits under every row's fetches, each
+  // pictured in 90 % of its frames or more (the least, the burn-in seek at 104 s, 90 to 93 %).
   { check: "picture-time", frames: 1, minMatch: 0.7, tolerance: 0.01, flat: 1, pictured: 10, share: 0.6 },
   { check: "audio-start" },
 ];
@@ -1789,7 +1803,8 @@ export const CHECKS = {
     },
   },
   // Every frame of each fetch against the source's picture for its time: left alone, Quick Sync's
-  // filters on ffmpeg 7.1 hold a first picture for 41 to 666 frames, every timestamp in place.
+  // filters on ffmpeg 7.1 hold a first picture for 41 frames (1.7 s, Matroska) to 666 (27.7 s, the
+  // Feature Test's MP4), every timestamp in place, which the other checks pass.
   "picture-time": {
     class: "output",
     run: (obs, params) => {
@@ -2049,7 +2064,11 @@ export const CHECKS = {
   },
   // The multivariant playlist Apple's players present HDR from: one variant whose VIDEO-RANGE is
   // the stream's, whose CODECS names the init segment's own hvcC and the audio, and whose
-  // RESOLUTION and FRAME-RATE are the stream's.
+  // RESOLUTION and FRAME-RATE are the stream's. AVPlayer (macOS 27 on an M4) refuses a PQ stream
+  // whose variant states no VIDEO-RANGE, or SDR or HLG (CoreMedia -12927), and any variant without
+  // BANDWIDTH (-12642) or FRAME-RATE (-1002); it plays an HLG stream whatever its variant says, read
+  // as the range the variant states. CODECS, RESOLUTION, and AVERAGE-BANDWIDTH changed nothing it
+  // played.
   variant: {
     class: "output",
     run: (obs, params) => {

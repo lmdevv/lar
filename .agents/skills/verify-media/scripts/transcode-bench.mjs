@@ -13,7 +13,9 @@
  * three. They were chosen by ITU-T P.910's spatial (SI) and temporal (TI) information, measured per
  * frame at half size over each title (`transcode-bench-scenes.mjs`; `why` gives each stretch's
  * mean SI and TI over its span, and its frames at a scene cut): the corners of that plane, where
- * rate control fails differently, plus the two sources that are not clean animation.
+ * rate control fails differently, plus the two sources that are not clean animation. Each corner's
+ * stretch is one of the two windows `rank` lists first for it, picked by hand: `fast` its first,
+ * the other three their second (`grain`'s holds one cut frame, where `rank` asks for none).
  */
 export const SCENES = [
   {
@@ -63,7 +65,11 @@ export const SCENES = [
   },
 ];
 
-/** The output heights measured: each caps the source's 818 lines or less, as a viewer's cap does. */
+/**
+ * The output heights measured: each caps the source's 818 lines or less, as a viewer's cap does.
+ * No scene is taller than 818 lines, so the 1440 and 2160-line caps go unmeasured; Sol Levante, the
+ * library's 2160-line HDR10 title, is in none.
+ */
 export const SIZES = [480, 720, 1080];
 
 /** The paths, as `HARDWARE_ACCELERATION` names them in the service (`none` for the CPU). */
@@ -251,7 +257,11 @@ export const segmentBytes = (packets, starts, end, tolerance = 0.001) =>
  * frame and a half, the frame after; `missing`, the starts with neither; `extra`, the key packets
  * near no start (a keyframe on a run's second frame, or one the encoder placed itself). The
  * service starts each segment it serves at the first keyframe in it, so a late keyframe moves a
- * segment's first picture by a frame, and a missing one leaves the segment empty.
+ * segment's first picture by a frame, and a missing one leaves the segment empty. The service
+ * forces each planned start written to six decimals, so on a clip ffmpeg 9 cuts, whose first
+ * picture is at 0.041667 s (a multiple of 1/24 s, no whole microsecond), a start is forced a third
+ * of a microsecond after its frame and keys a frame late, as for any such source; the image's 7.1
+ * cuts the same pictures to start at 0.041000 s, under the frame's slot, and they key on time.
  */
 export const keyframesAt = (packets, starts, frameDuration) => {
   const keys = packets.filter((packet) => packet.key).map((packet) => packet.time);
@@ -540,6 +550,8 @@ export const SUMMARY_NOTES = [
   "Means are over the SDR scenes that measured (`scenes`); `not measured` names the others, whose reasons the rows give. The HDR scene's VMAF stands apart (`HDR VMAF vs CPU tone map`): its reference is a copy of the CPU path's tone map, so on a GPU row it measures that path's tone curve against the CPU's as well as its encode.",
   "Each clip is a session's start: segments of 1, 1, 2, 2, 2 s and the rest, six keyframes in 12 s where steady playback's 4 s segments have three, so `kb/s` is a start's rate. `peak/cap` is the highest segment's rate over `-maxrate`; a 1 s segment opening with a keyframe may hold the 2 s buffer as well, up to three times the cap within the VBV.",
   "At the table's caps the GPU paths' HDR rows sit at VMAF's ceiling: libplacebo's map scores 100.00 at 2000 kb/s, where the CPU path's own map scores 98.22, and 99.25 at half that rate, so neither the HDR column nor the HDR rows (`vs CPU tone map`) rank the paths: each compares one path before and after a change.",
+  // A single reading repeats only to within a factor of two: of 60 GPU rows run twice with the same
+  // bytes, 5 differed by more than half.
   "`video s/s` is the GPU engine's busy seconds a second of video, the median of each encode's runs; between two runs of identical bytes the medians still differed up to 2.5 times (16 of 167 GPU rows by more than 1.5 times), so it shows where a GPU spends its time and decides nothing.",
   "VMAF (vmaf_v0.6.1) and SSIM are at the output's own size against the scene scaled to it; `VMAF at scene size` scores the output scaled up to the scene's own, and moves on the fast scene where VMAF at the output's size reaches the model's ceiling: it decides a rate control change, and VMAF at the output's size stays as what the encode lost at its own size. `fps` is the encode's own pictures a second, `steady fps` those after the first fragment; `first s` includes the program's start-up, given per build above.",
 ];

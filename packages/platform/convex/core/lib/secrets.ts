@@ -7,7 +7,10 @@ const toHex = (bytes: ArrayBuffer): string =>
 export const sha256Hex = async (value: string): Promise<string> =>
   toHex(await crypto.subtle.digest("SHA-256", encoder.encode(value)));
 
-/** `byteCount` random bytes as base64url without padding. Call it from an action. */
+/**
+ * `byteCount` random bytes as base64url without padding. Call it from an action: Convex seeds a
+ * query's and a mutation's randomness for determinism, so a secret minted there could be predicted.
+ */
 export const randomSecret = (byteCount: number): string => {
   const binary = Array.from(crypto.getRandomValues(new Uint8Array(byteCount)), (byte) =>
     String.fromCodePoint(byte),
