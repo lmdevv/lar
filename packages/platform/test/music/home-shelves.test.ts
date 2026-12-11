@@ -432,6 +432,36 @@ describe.skipIf(stack === undefined)("music home shelves", { timeout: 300_000 },
     }
   });
 
+  it("gives a genre's mix every album of a small genre, dated or not", async () => {
+    if (stack === undefined) return;
+    const aiko = await member(stack, "aiko");
+
+    // One album with a year and 20 without, one song each.
+    const songs: ReadonlyArray<Song> = [
+      {
+        name: "Lute dated",
+        explicit: false,
+        album: "Lute dated",
+        artist: "Lute",
+        genre: "Lute",
+        year: 1990,
+      },
+      ...Array.from({ length: 20 }, (_, n) => ({
+        name: `Lute song ${n}`,
+        explicit: false,
+        album: `Lute album ${n}`,
+        artist: `Lute ${n}`,
+        genre: "Lute",
+      })),
+    ];
+
+    const shelf = await musicShelf(stack, [aiko], songs);
+
+    expect(new Set((await mixOf(aiko, "genre", "Lute")).trackIds)).toEqual(
+      new Set(shelf.library.itemIds),
+    );
+  });
+
   it("offers a mix of what only a library past the first 24 holds, and opens it full every day", async () => {
     if (stack === undefined) return;
     const [aiko, manager] = await Promise.all([member(stack, "aiko"), member(stack, "mixer")]);

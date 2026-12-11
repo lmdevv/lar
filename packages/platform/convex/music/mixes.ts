@@ -239,15 +239,15 @@ interface Span {
   readonly to: number;
 }
 
-/** Up to `count` albums read from the start of a span, in order. */
+/** Up to `count` of the first albums a library holds of a genre or decade, in index order. */
 type FromStart = (count: number) => Promise<ReadonlyArray<Doc<"albums">>>;
 
 /**
  * Up to `count` albums from `PIVOTS` starting points spread over the years `from` to `to`, and
- * from a random point among albums with no year when `undated` reads them, topped up from the
- * span's start by `fromStart` when the points found fewer, as they do when their reads overlap;
- * so a span of up to `count` albums gives every one. It draws every starting point before it
- * reads, so the same `random` always reads the same albums.
+ * from a random point among albums with no year when `undated` reads them, topped up by
+ * `fromStart` when the points found fewer, as they do when their reads overlap; so a library of up
+ * to `count` albums of it gives every one. It draws every starting point before it reads, so the
+ * same `random` always reads the same albums.
  */
 const spread = async (
   random: () => number,
@@ -304,7 +304,10 @@ const genreFrom =
     return [...same, ...later];
   };
 
-/** The albums of a genre in one library, read from points spread over its years. */
+/**
+ * Up to `count` albums of a genre in one library: every one, dated or not, when it holds no more,
+ * else read from points spread over its years and among its albums with no year.
+ */
 const genreLibraryAlbums = async (
   reader: MixReader,
   random: () => number,
@@ -313,6 +316,10 @@ const genreLibraryAlbums = async (
   count: number,
 ): Promise<ReadonlyArray<Doc<"albums">>> => {
   const { rows } = reader;
+
+  const opening = await genreAnyYear(rows, libraryId, genre, count + 1);
+
+  if (opening.length <= count) return opening;
 
   const dated = (q: QueryInitializer<NamedTableInfo<DataModel, "albums">>) =>
     q.withIndex("by_library_genre", (index) =>
@@ -376,10 +383,7 @@ const genreLibraryAlbums = async (
     random,
     span,
     count,
-    {
-      fromPoint: genreFrom(rows, libraryId, genre, span),
-      fromStart: async (most) => rows.take("albums", dated, most),
-    },
+    { fromPoint: genreFrom(rows, libraryId, genre, span), fromStart: async () => opening },
     undatedFrom,
   );
 };
