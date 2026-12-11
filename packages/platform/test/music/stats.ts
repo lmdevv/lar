@@ -1,10 +1,11 @@
-import { Schema } from "effect";
+import { Option, Schema } from "effect";
 
 import { api, internal } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
 import { inOrder } from "../../convex/core/lib/inOrder";
 import { patchByHand, runFunction } from "../admin";
 import type { Member } from "../devices";
+import { newestScheduledRuns } from "../rows";
 import type { CoreStack } from "../stack-env";
 
 // SAFETY: a type predicate, not checked by the compiler. A Convex id is an opaque string, and the
@@ -125,6 +126,24 @@ export const storeUncounted = (
 /** Runs one catch-up page, as the cron or a call that could not count its plays starts it. */
 export const catchUpPage = (stack: CoreStack) =>
   runFunction(stack, internal.music.listening.catchUp, {}, Schema.Null);
+
+const ScheduledRun = Schema.fromJsonString(
+  Schema.Struct({ name: Schema.String, _creationTime: Schema.Finite }),
+);
+
+/**
+ * How many catch-up pages a call or another page scheduled at `since` or after. The cron's runs
+ * are not scheduled functions, so they never count here.
+ */
+export const catchUpsScheduledSince = (since: number): number =>
+  newestScheduledRuns(500)
+    .map((line) => Schema.decodeOption(ScheduledRun)(line))
+    .filter(
+      (run) =>
+        Option.isSome(run) &&
+        run.value.name.endsWith(":catchUp") &&
+        run.value._creationTime >= since,
+    ).length;
 
 /** The albums and artists of a library's songs on disk, up to 500 songs. */
 export const catalogOf = (stack: CoreStack, libraryId: Id<"libraries">) =>

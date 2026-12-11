@@ -19,6 +19,7 @@ import {
   OFFLINE_PLAYS_MAX,
   catalogOf,
   catchUpPage,
+  catchUpsScheduledSince,
   dayOf,
   days,
   listeningOf,
@@ -220,15 +221,14 @@ describe.skipIf(stack === undefined)("music listening stats", { timeout: 300_000
     expect(stored.tracks).toHaveLength(0);
 
     const fresh = [3, 4, 5].flatMap((n) => playsOf(trackAt(shelf, n), 20, days(n)));
+    const started = Date.now();
 
-    await Promise.all([
-      catchUpPage(stack),
-      catchUpPage(stack),
-      playedAgo(aiko, fresh),
-      catchUpPage(stack),
-    ]);
+    // One page takes 200 of the 330; only the pages it schedules can count the rest.
+    await Promise.all([catchUpPage(stack), playedAgo(aiko, fresh)]);
 
     const counted = await allCounted(stack, aiko);
+
+    expect(catchUpsScheduledSince(started)).toBeGreaterThan(0);
 
     expect(counted.plays).toBe(390);
     expect(sum(counted.tracks)).toBe(390);
