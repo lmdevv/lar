@@ -11,7 +11,6 @@ import { addRanks, rankAtHeat } from "./heat";
 import { trackFacts } from "./items";
 import { decadeOf, mixFills, mixKey, mixReader, mixTitle } from "./mixes";
 import type { MixReader, MixTarget } from "./mixes";
-import { seededRandom } from "./picking";
 import { ARTIST_ART_READS, artistArt, likedAmong, musicPresenter } from "./present";
 import type { AlbumCard, ArtistCard, MusicPresenter, Track } from "./present";
 import { LIKED_READS, getsOf, paid, rowsOf } from "./reads";
@@ -368,8 +367,8 @@ const neverPlayed = async (
 type Mix = Awaited<ReturnType<Handlers["personal"]>>["mixes"][number];
 
 /**
- * Of `candidates` in order, the first `MIXES_PER_KIND` whose mix can hold `MIX_MIN_SONGS` songs
- * the caller may play, each with its artwork.
+ * Of `candidates` in order, the first `MIXES_PER_KIND` whose day-free read finds `MIX_MIN_SONGS`
+ * songs the caller may play (`mixFills`), each with its artwork.
  */
 const fillingMixes = async (
   reader: MixReader,
@@ -384,11 +383,7 @@ const fillingMixes = async (
   const { target, artUrl } = next;
   const key = mixKey(target);
 
-  const fills = await mixFills(
-    reader,
-    seededRandom(`${userId}\u0000${target.kind}\u0000${key}`),
-    target,
-  );
+  const fills = await mixFills(reader, userId, target);
 
   const mix: ReadonlyArray<Mix> = fills
     ? [{ kind: target.kind, key, title: mixTitle(target), artUrl }]
@@ -516,6 +511,11 @@ export const personalShelves: Handlers["personal"] = async (ctx, _args, caller) 
   const favorites = await forgotten(ctx.db, budget, userId, sees, now);
   const unheard = await neverPlayed(ctx.db, budget, userId, walked, now);
 
+  // The shelves' songs take their likes before the mixes are looked for, so a search for mixes
+  // that uses up the read budget never shows a liked song as not liked.
+  const onRepeatSongs = await presentTracks(ctx.db, budget, userId, present, repeat);
+  const forgottenSongs = await presentTracks(ctx.db, budget, userId, present, favorites);
+
   const reader = mixReader(
     ctx.db,
     reach,
@@ -530,9 +530,9 @@ export const personalShelves: Handlers["personal"] = async (ctx, _args, caller) 
       present,
       hottest.slice(0, QUICK_PICKS).map(({ doc }) => doc),
     ),
-    onRepeat: [...(await presentTracks(ctx.db, budget, userId, present, repeat))],
+    onRepeat: [...onRepeatSongs],
     topArtists: artists.map(({ card }) => card),
-    forgotten: [...(await presentTracks(ctx.db, budget, userId, present, favorites))],
+    forgotten: [...forgottenSongs],
     neverPlayed: await presentAlbums(present, unheard),
     mixes: [...mixes],
   };
