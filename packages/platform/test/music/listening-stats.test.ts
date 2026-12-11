@@ -4,7 +4,7 @@ import { api } from "../../convex/_generated/api";
 import { inOrder } from "../../convex/core/lib/inOrder";
 import { addRanks, playRank, rankOf } from "../../convex/music/heat";
 import { seededRandom } from "../../convex/music/picking";
-import { logMark, usageSince } from "../admin";
+import { logMark, patchByHand, usageSince } from "../admin";
 import type { CallUsage } from "../admin";
 import { eventually } from "../core/jobs/driver";
 import { member } from "../devices";
@@ -14,7 +14,7 @@ import type { Song } from "../probe";
 import { unique } from "../sign-in";
 import { coreStackFromEnvFile } from "../stack-env";
 import type { CoreStack } from "../stack-env";
-import { at, musicShelf, onAlbum, trackAt } from "./shelf";
+import { albumsByTitle, at, musicShelf, onAlbum, trackAt } from "./shelf";
 import {
   OFFLINE_PLAYS_MAX,
   catalogOf,
@@ -253,6 +253,38 @@ describe.skipIf(stack === undefined)("music listening stats", { timeout: 300_000
     await catchUpPage(stack);
 
     expect(await listeningOf(stack, aiko.userId)).toEqual(counted);
+  });
+
+  it("adds a play the catch-up finds to the album it was played on, though its song moved since", async () => {
+    if (stack === undefined) return;
+    const aiko = await member(stack, "aiko");
+
+    const shelf = await musicShelf(
+      stack,
+      [aiko],
+      [onAlbum("Filed", "Refiled"), onAlbum("Moved to", "Stays")],
+    );
+
+    const song = trackAt(shelf, 0);
+    const albums = await albumsByTitle(aiko);
+    const [filed, moved] = [albums.get("Filed"), albums.get("Moved to")];
+
+    if (filed === undefined || moved === undefined) throw new Error("no albums");
+
+    const now = Date.now();
+
+    await storeUncounted(stack, aiko.userId, [
+      { trackId: song, playedAt: now - days(2) },
+      { trackId: song, playedAt: now - days(1) },
+    ]);
+    await patchByHand(stack, "tracks", [song], { albumId: moved });
+    await catchUpPage(stack);
+
+    const stats = await allCounted(stack, aiko);
+
+    expect(countOf(stats.tracks, song)).toBe(2);
+    expect(countOf(stats.albums, filed)).toBe(2);
+    expect(countOf(stats.albums, moved)).toBeUndefined();
   });
 
   it("counts a 500-play offline report within a call's limits, and a resend adds nothing", async () => {

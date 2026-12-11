@@ -24,15 +24,23 @@ import type { ListeningTally, MusicStore } from "./write";
  * calls and by a cron. A row goes when its song, album, or artist is deleted.
  */
 
-/** A play to add to its person's listening stats: who made it, its song as read, and when. */
-export interface Listened {
+/**
+ * A play to add to its person's listening stats: who made it, its song as read, the album it was
+ * stored with, and when. A song may move to another album after its play is stored; the play still
+ * counts toward the album it was played on, as Recently played shows it.
+ */
+interface Listened {
   readonly userId: Id<"users">;
   readonly track: Doc<"tracks">;
+  readonly albumId: Id<"albums">;
   readonly playedAt: number;
 }
 
-/** A play to store: its listening, and what keeps it stored once. */
-export interface NewPlay extends Listened {
+/** A play to store: who made it, its song as read, when, and what keeps it stored once. */
+export interface NewPlay {
+  readonly userId: Id<"users">;
+  readonly track: Doc<"tracks">;
+  readonly playedAt: number;
   /** The `music.play.start` it came from; null for an offline play. */
   readonly playbackId: string | null;
   /** An offline play's start by its device's clock; null for a play reported live. */
@@ -64,9 +72,9 @@ const FORGET_SUBJECTS = 100;
 const FORGET_ROWS = 20;
 
 /** The rows a play adds to: its song's, its album's, and each credited artist's once. */
-const subjectsOf = (track: Doc<"tracks">): ReadonlyArray<Subject> => [
+const subjectsOf = ({ track, albumId }: Listened): ReadonlyArray<Subject> => [
   { table: "trackPlays", id: track._id },
-  { table: "albumPlays", id: track.albumId },
+  { table: "albumPlays", id: albumId },
   ...[...new Set(creditsOf(track).map((credit) => credit.artistId))].map((id): Subject => ({
     table: "artistPlays",
     id,
@@ -95,7 +103,7 @@ const affordable = (
 
   for (const [index, play] of plays.entries()) {
     const fresh = new Set(
-      subjectsOf(play.track)
+      subjectsOf(play)
         .map((subject) => keyOf(play.userId, subject))
         .filter((key) => !keys.has(key)),
     );
@@ -182,7 +190,7 @@ const addPlays = async (store: MusicStore, plays: ReadonlyArray<Listened>): Prom
   for (const play of plays) {
     const one = { count: 1, lastPlayedAt: play.playedAt, rank: playRank(play.playedAt) };
 
-    for (const subject of subjectsOf(play.track)) {
+    for (const subject of subjectsOf(play)) {
       const key = keyOf(play.userId, subject);
       const known = rows.get(key);
 
@@ -212,20 +220,22 @@ export const recordPlays = async (
   plays: ReadonlyArray<NewPlay>,
   limit: Cost = CALL_COST,
 ): Promise<void> => {
+  const listened = plays.map((play) => ({ ...play, albumId: play.track.albumId }));
+
   const counted = affordable(
     store.meter,
-    plays,
+    listened,
     addCost(repeated(PLAY_INSERT, plays.length), SCHEDULING),
     NO_COST,
     limit,
   );
 
   await Promise.all(
-    plays.map(async (play, index) => {
+    listened.map(async (play, index) => {
       const fields: WithoutSystemFields<Doc<"plays">> = {
         userId: play.userId,
         trackId: play.track._id,
-        albumId: play.track.albumId,
+        albumId: play.albumId,
         playedAt: play.playedAt,
         playbackId: play.playbackId,
         offlineAt: play.offlineAt,
@@ -239,7 +249,7 @@ export const recordPlays = async (
 
   await addPlays(
     store,
-    plays.filter((_, index) => counted.has(index)),
+    listened.filter((_, index) => counted.has(index)),
   );
 
   if (counted.size < plays.length) {
@@ -252,8 +262,9 @@ export const recordPlays = async (
  * One page of the catch-up: adds up to 200 plays that have no `counted` to the listening stats,
  * as many as the call can pay for, and marks them counted in the same mutation, so a play is
  * added once however often this runs, concurrently with itself or with new plays, and wherever it
- * stops. A play whose song is gone is marked counted with nothing to add to. It schedules its
- * next page while it found a full page or left plays for one, and made progress.
+ * stops. Each play counts toward the album it was stored with. A play whose song is gone is marked
+ * counted with nothing to add to. It schedules its next page while it found a full page or left
+ * plays for one, and made progress.
  */
 export const catchUp = internalMutation({
   args: {},
@@ -278,7 +289,19 @@ export const catchUp = internalMutation({
     const known = plays.flatMap((play) => {
       const track = songs.get(play.trackId);
 
-      return track === undefined ? [] : [{ play, listened: { ...play, track } }];
+      return track === undefined
+        ? []
+        : [
+            {
+              play,
+              listened: {
+                userId: play.userId,
+                track,
+                albumId: play.albumId,
+                playedAt: play.playedAt,
+              },
+            },
+          ];
     });
 
     const orphans = plays.filter((play) => !songs.has(play.trackId));

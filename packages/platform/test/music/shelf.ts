@@ -88,6 +88,15 @@ export const allPages = async <Row>(
     : allPages(read, page.continueCursor, next, calls + 1);
 };
 
+/** `who`'s albums by title, read from the album list. */
+export const albumsByTitle = async (who: Member): Promise<ReadonlyMap<string, Id<"albums">>> => {
+  const { rows } = await allPages((cursor) =>
+    who.signedIn.client.query(api.music.albums.list, { paginationOpts: { numItems: 200, cursor } }),
+  );
+
+  return new Map(rows.map((album) => [album.title, album.id]));
+};
+
 /** The value at `index`, or a test failure. */
 export const at = <T>(values: ReadonlyArray<T>, index: number): T => {
   const value = values[index];

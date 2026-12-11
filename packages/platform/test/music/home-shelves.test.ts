@@ -13,7 +13,7 @@ import type { Song } from "../probe";
 import { refusal } from "../sign-in";
 import { coreStackFromEnvFile } from "../stack-env";
 import type { CoreStack } from "../stack-env";
-import { allPages, at, musicShelf, onAlbum, trackAt } from "./shelf";
+import { albumsByTitle, allPages, at, musicShelf, onAlbum, trackAt } from "./shelf";
 import type { Shelf } from "./shelf";
 import { addedAgo, catalogOf, dayOf, days, playedAgo, playsOf } from "./stats";
 
@@ -47,15 +47,6 @@ const named = (shelf: Shelf, songs: ReadonlyArray<Song>, name: string): Id<"trac
     shelf,
     songs.findIndex((song) => song.name === name),
   );
-
-/** `who`'s albums by title, read from the album list. */
-const albumsByTitle = async (who: Member): Promise<ReadonlyMap<string, Id<"albums">>> => {
-  const { rows } = await allPages((cursor) =>
-    who.signedIn.client.query(api.music.albums.list, { paginationOpts: { numItems: 200, cursor } }),
-  );
-
-  return new Map(rows.map((album) => [album.title, album.id]));
-};
 
 /** Turns the explicit filter on for `who`, as the shared admin. */
 const filterExplicit = async (core: CoreStack, who: Member): Promise<void> => {
