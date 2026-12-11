@@ -9,8 +9,8 @@ import { ALBUM_FACTS, budgetedGates, walkMusicLibraries } from "./access";
 import type { Gates, Walked } from "./access";
 import { addRanks, rankAtHeat } from "./heat";
 import { trackFacts } from "./items";
-import { decadeOf, mixFills, mixKey, mixReader, mixTitle } from "./mixes";
-import type { MixReader, MixTarget } from "./mixes";
+import { decadeOf, decadeTarget, genreTarget, mixFills, mixKey, mixTitle } from "./mixes";
+import type { MixCall, MixTarget } from "./mixes";
 import { ARTIST_ART_READS, artistArt, likedAmong, musicPresenter } from "./present";
 import type { AlbumCard, ArtistCard, MusicPresenter, Track } from "./present";
 import { LIKED_READS, getsOf, paid, rowsOf } from "./reads";
@@ -368,10 +368,13 @@ type Mix = Awaited<ReturnType<Handlers["personal"]>>["mixes"][number];
 
 /**
  * Of `candidates` in order, the first `MIXES_PER_KIND` whose day-free read finds `MIX_MIN_SONGS`
- * songs the caller may play (`mixFills`), each with its artwork.
+ * songs the caller may play (`mixFills`), each with its artwork. Each candidate's read runs under
+ * the same fixed allowance as when the mix opens, never more; a candidate the call's budget cannot
+ * set that allowance aside for is not offered, so a crowded Home offers fewer mixes, never one
+ * that opens short.
  */
 const fillingMixes = async (
-  reader: MixReader,
+  call: MixCall,
   userId: Id<"users">,
   candidates: ReadonlyArray<{ readonly target: MixTarget; readonly artUrl: string | null }>,
   found: ReadonlyArray<Mix> = [],
@@ -383,44 +386,47 @@ const fillingMixes = async (
   const { target, artUrl } = next;
   const key = mixKey(target);
 
-  const fills = await mixFills(reader, userId, target);
+  const fills = await mixFills(call, userId, target);
 
   const mix: ReadonlyArray<Mix> = fills
     ? [{ kind: target.kind, key, title: mixTitle(target), artUrl }]
     : [];
 
-  return fillingMixes(reader, userId, rest, [...found, ...mix]);
+  return fillingMixes(call, userId, rest, [...found, ...mix]);
 };
 
 /**
- * The genres or decades of the person's hottest albums, each weighed by its albums' heat relative
- * to the hottest, heaviest first, with the artwork of its hottest album that has some.
+ * The genre or decade mixes of the person's hottest albums, each weighed by its albums' heat
+ * relative to the hottest, heaviest first, with the artwork of its hottest album that has some.
+ * An album `targetOf` finds no mix for counts toward none.
  */
-const weighed = <Key extends string | number>(
+const weighed = (
   albums: ReadonlyArray<Ranked<Doc<"albums">>>,
-  keyOf: (album: Doc<"albums">) => Key | null,
-): ReadonlyArray<{ readonly key: Key; readonly art: string | null }> => {
+  targetOf: (album: Doc<"albums">) => MixTarget | null,
+): ReadonlyArray<{ readonly target: MixTarget; readonly art: string | null }> => {
   const top = albums[0]?.rank ?? 0;
-  const groups = new Map<Key, { weight: number; art: string | null }>();
+  const groups = new Map<string, { target: MixTarget; weight: number; art: string | null }>();
 
   for (const { rank, doc } of albums) {
-    const key = keyOf(doc);
+    const target = targetOf(doc);
 
-    if (key === null) continue;
+    if (target === null) continue;
 
+    const key = mixKey(target);
     const known = groups.get(key);
     const weight = 2 ** (rank - top);
 
     groups.set(key, {
+      target,
       weight: (known?.weight ?? 0) + weight,
       art: known?.art ?? doc.artHash,
     });
   }
 
-  return [...groups.entries()]
-    .toSorted(([, left], [, right]) => right.weight - left.weight)
+  return [...groups.values()]
+    .toSorted((left, right) => right.weight - left.weight)
     .slice(0, MIX_CANDIDATES)
-    .map(([key, { art }]) => ({ key, art }));
+    .map(({ target, art }) => ({ target, art }));
 };
 
 /**
@@ -428,14 +434,14 @@ const weighed = <Key extends string | number>(
  * their hottest albums, each able to fill `MIX_MIN_SONGS` songs, shown one of each kind in turn.
  */
 const mixesFor = async (
-  reader: MixReader,
+  call: MixCall,
   userId: Id<"users">,
   present: MusicPresenter,
   artists: ReadonlyArray<{ readonly doc: Doc<"artists">; readonly card: ArtistCard }>,
   albums: ReadonlyArray<Ranked<Doc<"albums">>>,
 ): Promise<ReadonlyArray<Mix>> => {
   const artistMixes = await fillingMixes(
-    reader,
+    call,
     userId,
     artists.slice(0, MIX_CANDIDATES).map(({ doc, card }) => ({
       target: { kind: "artist", artist: doc },
@@ -443,24 +449,24 @@ const mixesFor = async (
     })),
   );
 
-  const genres = await Promise.all(
-    weighed(albums, (album) => album.genre).map(async ({ key, art }) => ({
-      target: { kind: "genre" as const, genre: key },
-      artUrl: await present.art(art),
-    })),
-  );
-
-  const decades = await Promise.all(
-    weighed(albums, (album) => (album.year === null ? null : decadeOf(album.year))).map(
-      async ({ key, art }) => ({
-        target: { kind: "decade" as const, from: key },
+  const candidates = async (targetOf: (album: Doc<"albums">) => MixTarget | null) =>
+    Promise.all(
+      weighed(albums, targetOf).map(async ({ target, art }) => ({
+        target,
         artUrl: await present.art(art),
-      }),
-    ),
+      })),
+    );
+
+  const genres = await candidates((album) =>
+    album.genre === null ? null : genreTarget(album.genre),
   );
 
-  const genreMixes = await fillingMixes(reader, userId, genres);
-  const decadeMixes = await fillingMixes(reader, userId, decades);
+  const decades = await candidates((album) =>
+    album.year === null ? null : decadeTarget(decadeOf(album.year)),
+  );
+
+  const genreMixes = await fillingMixes(call, userId, genres);
+  const decadeMixes = await fillingMixes(call, userId, decades);
 
   return Array.from({ length: MIXES_PER_KIND }, (_, index) =>
     [artistMixes[index], genreMixes[index], decadeMixes[index]].filter((mix) => mix !== undefined),
@@ -516,14 +522,13 @@ export const personalShelves: Handlers["personal"] = async (ctx, _args, caller) 
   const onRepeatSongs = await presentTracks(ctx.db, budget, userId, present, repeat);
   const forgottenSongs = await presentTracks(ctx.db, budget, userId, present, favorites);
 
-  const reader = mixReader(
-    ctx.db,
-    reach,
-    budget,
-    walked.gates.map((gate) => gate.library._id),
+  const mixes = await mixesFor(
+    { db: ctx.db, reach, walked, budget },
+    userId,
+    present,
+    artists,
+    hottest,
   );
-
-  const mixes = await mixesFor(reader, userId, present, artists, hottest);
 
   return {
     quickPicks: await presentAlbums(
