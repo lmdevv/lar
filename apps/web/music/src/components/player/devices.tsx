@@ -1,11 +1,14 @@
 import { localOnly } from "@lar-media/contracts/cast";
+import { DeviceObservation } from "@lar-media/contracts/diagnostics";
 import { deviceKind, outputLabel } from "@lar-media/player/connect-devices";
+import { tellDevice } from "@lar-media/player/device-reports";
+import { useMoveWait } from "@lar-media/player/move-wait";
 import type { Device } from "@lar-media/player/react";
-import { usePlayer, usePlayerPosition } from "@lar-media/player/react";
+import { useDeviceReports, usePlayer, usePlayerPosition } from "@lar-media/player/react";
 import { useHotkey } from "@tanstack/react-hotkeys";
 import { AirplayIcon, CastIcon } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { useCast } from "@/casting/cast-provider";
@@ -38,10 +41,11 @@ interface DevicesState {
 
 /**
  * The devices you can play on, which one plays, and a move in progress. A move waits until the
- * device it went to answers it, and gives up after 10 seconds.
+ * device it went to answers it, and gives up after 10 seconds, which this device's reports tell.
  */
 const useDevices = (): DevicesState => {
   const player = usePlayer();
+  const reports = useDeviceReports();
   const [pending, setPending] = useState<PendingMove | null>(null);
   const moves = useRef(0);
   const activeId = player.remote?.id ?? null;
@@ -52,16 +56,20 @@ const useDevices = (): DevicesState => {
   const waiting = arrived ? null : pending;
   const waitingFor = waiting?.id ?? null;
 
-  useEffect(() => {
-    if (waitingFor === null) return undefined;
+  // The device that should answer: the one playback moves to, this one for a move here.
+  const answerer =
+    waiting === null ? null : waiting.target === "here" ? player.deviceId : waiting.target.device;
 
-    const timer = window.setTimeout(() => {
-      setPending((current) => (current?.id === waitingFor ? null : current));
-      toast.error("That device didn't respond. Check that it's online and try again.");
-    }, TRANSFER_TIMEOUT_MS);
+  useMoveWait(waitingFor, TRANSFER_TIMEOUT_MS, (move) => {
+    setPending((current) => (current?.id === move ? null : current));
+    toast.error("That device didn't respond. Check that it's online and try again.");
 
-    return () => window.clearTimeout(timer);
-  }, [waitingFor]);
+    if (answerer !== null) {
+      tellDevice(reports, () =>
+        DeviceObservation.cases.MoveUnanswered.make({ targetDeviceId: answerer }),
+      );
+    }
+  });
 
   const transfer = (target: MoveTarget) => {
     if (target === "here" && player.here) return;

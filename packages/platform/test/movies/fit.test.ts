@@ -17,6 +17,7 @@ import {
   fitProbeBeside,
   fitSeason,
   fitTitle,
+  fitViewing,
 } from "../../convex/movies/fit";
 
 type Table =
@@ -28,7 +29,8 @@ type Table =
   | "collections"
   | "mediaFiles"
   | "users"
-  | "imports";
+  | "imports"
+  | "devices";
 
 // SAFETY: a type predicate, not checked by the compiler. These tests read no table; the strings
 // only stand in for ids, and no validator sees them.
@@ -194,6 +196,7 @@ const ids = {
   fileId: idOf("mediaFiles", "k57fileidforaboundtestxxxxxxxxxx"),
   userId: idOf("users", "k57useridforaboundtestxxxxxxxxxx"),
   importId: idOf("imports", "k57importidforaboundtestxxxxxxxx"),
+  deviceId: idOf("devices", "k57deviceidforaboundtestxxxxxxxx"),
 };
 
 /** A tie as the writer makes it: a UUID. */
@@ -220,6 +223,7 @@ const MOVIES_TABLES = [
   "collections",
   "collectionItems",
   "watchProgress",
+  "viewings",
   "myList",
   "watchMarks",
   "importPlans",
@@ -392,6 +396,25 @@ const floor = (text: number): Floor => {
       playId: wide(BOUNDS.playbackId),
       playStartedAt: 1e12,
     },
+    viewings: {
+      userId: ids.userId,
+      titleId: ids.titleId,
+      episodeId: ids.episodeId,
+      fileId: ids.fileId,
+      playbackId: wide(BOUNDS.playbackId),
+      offlineAt: 1e12,
+      startedAt: 1e12,
+      lastAt: 1e12,
+      watchedMs: 1e12,
+      fromPositionMs: 1e12,
+      toPositionMs: 1e12,
+      durationMs: 1e12,
+      session: true,
+      deviceId: ids.deviceId,
+      utcOffsetMinutes: -1_080,
+      name: wide(BOUNDS.viewingName),
+      episode: { seasonNumber: 1_000, episodeNumber: 1_000_000, name: wide(BOUNDS.viewingName) },
+    },
     myList: { userId: ids.userId, titleId: ids.titleId, addedAt: 1e12 },
     collectionItems: {
       collectionId: ids.collectionId,
@@ -443,6 +466,36 @@ const floor = (text: number): Floor => {
     },
   };
 };
+
+describe("a viewing's names", () => {
+  it("are cut to their bound, so a viewing of the longest names fits", () => {
+    const viewing = fitViewing({
+      userId: ids.userId,
+      titleId: ids.titleId,
+      episodeId: ids.episodeId,
+      fileId: ids.fileId,
+      playbackId: "6f1c2a3e-0b4d-4e5f-8a9b-0c1d2e3f4a5b",
+      offlineAt: null,
+      startedAt: 1,
+      lastAt: 2,
+      watchedMs: 1,
+      fromPositionMs: 0,
+      toPositionMs: 1,
+      durationMs: 10,
+      session: false,
+      deviceId: null,
+      utcOffsetMinutes: 60,
+      name: wide(100_000),
+      episode: { seasonNumber: 1, episodeNumber: 2, name: wide(100_000) },
+    });
+
+    expect(getDocumentSize(viewing)).toBeLessThanOrEqual(DOCUMENT_BYTES.viewings);
+    expect([viewing.name.length, viewing.episode?.name.length]).toEqual([
+      BOUNDS.viewingName,
+      BOUNDS.viewingName,
+    ]);
+  });
+});
 
 describe("the movies fitters reach their targets", () => {
   it("fit every table's document at its floor within its bound", () => {

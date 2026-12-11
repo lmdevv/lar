@@ -142,6 +142,18 @@ List the songs you played, most recent first.
 - Pages: `--limit <n>` (default 100) and `--cursor <continueCursor>`
 - Result: `{ page: Array<{ playedAt: number; track: { id: Id<"tracks">; title: string; artist: string; artistId: Id<"artists">; credits?: Array<{ artistId: Id<"artists">; name: string }>; album: string; albumId: Id<"albums">; trackNumber: number | null; discNumber: number | null; durationMs: number; codec: string; lossless: boolean; bitrate: number | null; sampleRate: number | null; bitDepth: number | null; artUrl: string | null; liked: boolean } }>; continueCursor: string; isDone: boolean; splitCursor?: string | null; pageStatus?: "SplitRecommended" | "SplitRequired" | null }`
 
+## `music.history.listens`
+
+List every start of a song you played and how it ended, early skips included, most recent start first.
+
+- CLI: `lar music history listens`
+- Kind: query
+- Does: reads
+- Scope: music:read
+- Arguments: `{ paginationOpts: { numItems: number; cursor: string | null; endCursor?: string | null; id?: number; maximumRowsRead?: number; maximumBytesRead?: number } }`
+- Pages: `--limit <n>` (default 100) and `--cursor <continueCursor>`
+- Result: `{ page: Array<{ trackId: Id<"tracks">; albumId: Id<"albums">; title: string; artist: string; album: string; durationMs: number; playbackId: string | null; startedAt: number; endedAt: number; deviceId: Id<"devices"> | null; heardMs: number; end: "finished" | "skipped" | "stopped"; autoplay: boolean; session: boolean; utcOffsetMinutes: number }>; continueCursor: string; isDone: boolean; splitCursor?: string | null; pageStatus?: "SplitRecommended" | "SplitRequired" | null }`
+
 ## `music.library.home`
 
 Show your music home: recently added and recently played albums, recently played artists, and library totals.
@@ -253,9 +265,20 @@ Show whether the server looks up lyrics on LRCLIB for songs without synced lyric
 - Arguments: none
 - Result: `{ remote: boolean }`
 
+## `music.play.end`
+
+Record how starts of songs you played ended (50 at most), early skips included; a start sent again records once.
+
+- CLI: `lar music play end`
+- Kind: mutation
+- Does: adds
+- Scope: music:play
+- Arguments: `{ listens: Array<{ trackId: Id<"tracks">; playbackId: string | null; startedAt: number; endedAt: number; heardMs: number; end: "finished" | "skipped" | "stopped"; autoplay: boolean; session: boolean; utcOffsetMinutes: number }>; clockOffsetMs: number }`
+- Result: `{ recorded: number }`
+
 ## `music.play.report`
 
-Record that a song you started is playing, once per start, in your history.
+Record that you listened to a song you started, once per start, in your history.
 
 - CLI: `lar music play report`
 - Kind: mutation
@@ -272,7 +295,7 @@ Record songs a device played offline in your history (500 at most); a play sent 
 - Kind: mutation
 - Does: adds
 - Scope: music:play
-- Arguments: `{ plays: Array<{ trackId: Id<"tracks">; playedAt: number }>; sentAt: number }`
+- Arguments: `{ plays: Array<{ trackId: Id<"tracks">; playedAt: number }>; clockOffsetMs?: number; sentAt?: number }`
 - Result: `{ recorded: number }`
 
 ## `music.play.start`

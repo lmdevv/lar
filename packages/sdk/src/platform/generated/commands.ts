@@ -2260,6 +2260,13 @@ const core_server_status = query({
   ]),
 });
 
+const core_server_time = action({
+  name: "core.server.time",
+  path: "core/server:time",
+  args: Schema.Struct({}),
+  result: Schema.Struct({ serverTime: Schema.Finite }),
+});
+
 const core_server_updates_configure = mutation({
   name: "core.server.updates.configure",
   path: "core/server/updates:configure",
@@ -3340,6 +3347,59 @@ const movies_history_markWatched = mutation({
   result: Schema.Null,
 });
 
+const movies_history_viewings = query({
+  name: "movies.history.viewings",
+  path: "movies/history:viewings",
+  args: Schema.Struct({
+    paginationOpts: Schema.Struct({
+      numItems: Schema.Finite,
+      cursor: Schema.Union([Schema.String, Schema.Null]),
+      endCursor: Schema.optionalKey(Schema.Union([Schema.String, Schema.Null])),
+      id: Schema.optionalKey(Schema.Finite),
+      maximumRowsRead: Schema.optionalKey(Schema.Finite),
+      maximumBytesRead: Schema.optionalKey(Schema.Finite),
+    }),
+  }),
+  result: Schema.Struct({
+    page: Schema.Array(
+      Schema.Struct({
+        titleId: Schema.String.pipe(Schema.brand("Id<titles>")),
+        episodeId: Schema.Union([Schema.String.pipe(Schema.brand("Id<episodes>")), Schema.Null]),
+        fileId: Schema.String.pipe(Schema.brand("Id<mediaFiles>")),
+        name: Schema.String,
+        episode: Schema.Union([
+          Schema.Struct({
+            seasonNumber: Schema.Finite,
+            episodeNumber: Schema.Finite,
+            name: Schema.String,
+          }),
+          Schema.Null,
+        ]),
+        startedAt: Schema.Finite,
+        lastAt: Schema.Finite,
+        watchedMs: Schema.Finite,
+        fromPositionMs: Schema.Finite,
+        toPositionMs: Schema.Finite,
+        durationMs: Schema.Finite,
+        session: Schema.Boolean,
+        offline: Schema.Boolean,
+        deviceId: Schema.Union([Schema.String.pipe(Schema.brand("Id<devices>")), Schema.Null]),
+        utcOffsetMinutes: Schema.Finite,
+      }),
+    ),
+    continueCursor: Schema.String,
+    isDone: Schema.Boolean,
+    splitCursor: Schema.optionalKey(Schema.Union([Schema.String, Schema.Null])),
+    pageStatus: Schema.optionalKey(
+      Schema.Union([
+        Schema.Literal("SplitRecommended"),
+        Schema.Literal("SplitRequired"),
+        Schema.Null,
+      ]),
+    ),
+  }),
+});
+
 const movies_imports_cancel = mutation({
   name: "movies.imports.cancel",
   path: "movies/imports:cancel",
@@ -3680,6 +3740,13 @@ const movies_play_report = mutation({
     ]),
     playbackId: Schema.String,
     startedAt: Schema.Finite,
+    viewing: Schema.optionalKey(
+      Schema.Struct({
+        watchedMs: Schema.Finite,
+        session: Schema.Boolean,
+        utcOffsetMinutes: Schema.Finite,
+      }),
+    ),
   }),
   result: Schema.Struct({ applied: Schema.Boolean, watched: Schema.Boolean }),
 });
@@ -3692,7 +3759,16 @@ const movies_play_reportOffline = mutation({
     positionMs: Schema.Finite,
     durationMs: Schema.Finite,
     playedAt: Schema.Finite,
-    sentAt: Schema.Finite,
+    clockOffsetMs: Schema.optionalKey(Schema.Finite),
+    sentAt: Schema.optionalKey(Schema.Finite),
+    viewing: Schema.optionalKey(
+      Schema.Struct({
+        startedAt: Schema.Finite,
+        fromPositionMs: Schema.Finite,
+        watchedMs: Schema.Finite,
+        utcOffsetMinutes: Schema.Finite,
+      }),
+    ),
   }),
   result: Schema.Struct({ applied: Schema.Boolean, watched: Schema.Boolean }),
 });
@@ -5599,6 +5675,56 @@ const music_history_list = query({
   }),
 });
 
+const music_history_listens = query({
+  name: "music.history.listens",
+  path: "music/history:listens",
+  args: Schema.Struct({
+    paginationOpts: Schema.Struct({
+      numItems: Schema.Finite,
+      cursor: Schema.Union([Schema.String, Schema.Null]),
+      endCursor: Schema.optionalKey(Schema.Union([Schema.String, Schema.Null])),
+      id: Schema.optionalKey(Schema.Finite),
+      maximumRowsRead: Schema.optionalKey(Schema.Finite),
+      maximumBytesRead: Schema.optionalKey(Schema.Finite),
+    }),
+  }),
+  result: Schema.Struct({
+    page: Schema.Array(
+      Schema.Struct({
+        trackId: Schema.String.pipe(Schema.brand("Id<tracks>")),
+        albumId: Schema.String.pipe(Schema.brand("Id<albums>")),
+        title: Schema.String,
+        artist: Schema.String,
+        album: Schema.String,
+        durationMs: Schema.Finite,
+        playbackId: Schema.Union([Schema.String, Schema.Null]),
+        startedAt: Schema.Finite,
+        endedAt: Schema.Finite,
+        deviceId: Schema.Union([Schema.String.pipe(Schema.brand("Id<devices>")), Schema.Null]),
+        heardMs: Schema.Finite,
+        end: Schema.Union([
+          Schema.Literal("finished"),
+          Schema.Literal("skipped"),
+          Schema.Literal("stopped"),
+        ]),
+        autoplay: Schema.Boolean,
+        session: Schema.Boolean,
+        utcOffsetMinutes: Schema.Finite,
+      }),
+    ),
+    continueCursor: Schema.String,
+    isDone: Schema.Boolean,
+    splitCursor: Schema.optionalKey(Schema.Union([Schema.String, Schema.Null])),
+    pageStatus: Schema.optionalKey(
+      Schema.Union([
+        Schema.Literal("SplitRecommended"),
+        Schema.Literal("SplitRequired"),
+        Schema.Null,
+      ]),
+    ),
+  }),
+});
+
 const music_library_home = query({
   name: "music.library.home",
   path: "music/library:home",
@@ -6279,6 +6405,32 @@ const music_lyrics_status = query({
   result: Schema.Struct({ remote: Schema.Boolean }),
 });
 
+const music_play_end = mutation({
+  name: "music.play.end",
+  path: "music/play:end",
+  args: Schema.Struct({
+    listens: Schema.Array(
+      Schema.Struct({
+        trackId: Schema.String.pipe(Schema.brand("Id<tracks>")),
+        playbackId: Schema.Union([Schema.String, Schema.Null]),
+        startedAt: Schema.Finite,
+        endedAt: Schema.Finite,
+        heardMs: Schema.Finite,
+        end: Schema.Union([
+          Schema.Literal("finished"),
+          Schema.Literal("skipped"),
+          Schema.Literal("stopped"),
+        ]),
+        autoplay: Schema.Boolean,
+        session: Schema.Boolean,
+        utcOffsetMinutes: Schema.Finite,
+      }),
+    ),
+    clockOffsetMs: Schema.Finite,
+  }),
+  result: Schema.Struct({ recorded: Schema.Finite }),
+});
+
 const music_play_report = mutation({
   name: "music.play.report",
   path: "music/play:report",
@@ -6299,7 +6451,8 @@ const music_play_reportOffline = mutation({
         playedAt: Schema.Finite,
       }),
     ),
-    sentAt: Schema.Finite,
+    clockOffsetMs: Schema.optionalKey(Schema.Finite),
+    sentAt: Schema.optionalKey(Schema.Finite),
   }),
   result: Schema.Struct({ recorded: Schema.Finite }),
 });
@@ -7273,6 +7426,8 @@ export const effectMethods = (method: EffectBuilder) => ({
       info: method.query(core_server_info),
       /** `core.server.status` (query, admin): Show what the media server last reported: its version, streams, transcoding devices and capabilities, and when. */
       status: method.query(core_server_status),
+      /** `core.server.time` (action, public): Show the server's clock, in milliseconds since the Unix epoch. */
+      time: method.action(core_server_time),
       updates: {
         /** `core.server.updates.configure` (mutation, admin): Turn the server's daily check for a newer Lar release on or off; off also hides a release it found. */
         configure: method.mutation(core_server_updates_configure),
@@ -7345,6 +7500,8 @@ export const effectMethods = (method: EffectBuilder) => ({
       markUnwatched: method.mutation(movies_history_markUnwatched),
       /** `movies.history.markWatched` (mutation, movies:play): Mark a movie, an episode, or a whole show watched. */
       markWatched: method.mutation(movies_history_markWatched),
+      /** `movies.history.viewings` (query, movies:read): List your viewings, newest first: each start of a movie or an episode and how long it played. */
+      viewings: method.query(movies_history_viewings),
     },
     imports: {
       /** `movies.imports.cancel` (mutation, movies:edit): Stop a Jellyfin or Plex import, as an owner or an admin; what it already wrote stays. */
@@ -7379,9 +7536,9 @@ export const effectMethods = (method: EffectBuilder) => ({
       search: method.query(movies_people_search),
     },
     play: {
-      /** `movies.play.report` (mutation, movies:play): Save your position in a file you started, marking it watched at the end. */
+      /** `movies.play.report` (mutation, movies:play): Save your position in a file you started and how long it played, marking it watched at the end. */
       report: method.mutation(movies_play_report),
-      /** `movies.play.reportOffline` (mutation, movies:play): Save progress made while playing a download offline; newer progress elsewhere wins. */
+      /** `movies.play.reportOffline` (mutation, movies:play): Save progress made playing a download offline and how long it played; newer progress elsewhere wins. */
       reportOffline: method.mutation(movies_play_reportOffline),
       /** `movies.play.start` (mutation, movies:play): Start a movie or an episode: choose its file, resume your position, and get a stream ticket for this session. */
       start: method.mutation(movies_play_start),
@@ -7449,6 +7606,8 @@ export const effectMethods = (method: EffectBuilder) => ({
     history: {
       /** `music.history.list` (query, music:read): List the songs you played, most recent first. */
       list: method.query(music_history_list),
+      /** `music.history.listens` (query, music:read): List every start of a song you played and how it ended, early skips included, most recent start first. */
+      listens: method.query(music_history_listens),
     },
     library: {
       /** `music.library.home` (query, music:read): Show your music home: recently added and recently played albums, recently played artists, and library totals. */
@@ -7477,7 +7636,9 @@ export const effectMethods = (method: EffectBuilder) => ({
       status: method.query(music_lyrics_status),
     },
     play: {
-      /** `music.play.report` (mutation, music:play): Record that a song you started is playing, once per start, in your history. */
+      /** `music.play.end` (mutation, music:play): Record how starts of songs you played ended (50 at most), early skips included; a start sent again records once. */
+      end: method.mutation(music_play_end),
+      /** `music.play.report` (mutation, music:play): Record that you listened to a song you started, once per start, in your history. */
       report: method.mutation(music_play_report),
       /** `music.play.reportOffline` (mutation, music:play): Record songs a device played offline in your history (500 at most); a play sent again records once. */
       reportOffline: method.mutation(music_play_reportOffline),
@@ -7807,6 +7968,8 @@ export const promiseMethods = (method: PromiseBuilder) => ({
       info: method.query(core_server_info),
       /** `core.server.status` (query, admin): Show what the media server last reported: its version, streams, transcoding devices and capabilities, and when. */
       status: method.query(core_server_status),
+      /** `core.server.time` (action, public): Show the server's clock, in milliseconds since the Unix epoch. */
+      time: method.action(core_server_time),
       updates: {
         /** `core.server.updates.configure` (mutation, admin): Turn the server's daily check for a newer Lar release on or off; off also hides a release it found. */
         configure: method.mutation(core_server_updates_configure),
@@ -7879,6 +8042,8 @@ export const promiseMethods = (method: PromiseBuilder) => ({
       markUnwatched: method.mutation(movies_history_markUnwatched),
       /** `movies.history.markWatched` (mutation, movies:play): Mark a movie, an episode, or a whole show watched. */
       markWatched: method.mutation(movies_history_markWatched),
+      /** `movies.history.viewings` (query, movies:read): List your viewings, newest first: each start of a movie or an episode and how long it played. */
+      viewings: method.query(movies_history_viewings),
     },
     imports: {
       /** `movies.imports.cancel` (mutation, movies:edit): Stop a Jellyfin or Plex import, as an owner or an admin; what it already wrote stays. */
@@ -7913,9 +8078,9 @@ export const promiseMethods = (method: PromiseBuilder) => ({
       search: method.query(movies_people_search),
     },
     play: {
-      /** `movies.play.report` (mutation, movies:play): Save your position in a file you started, marking it watched at the end. */
+      /** `movies.play.report` (mutation, movies:play): Save your position in a file you started and how long it played, marking it watched at the end. */
       report: method.mutation(movies_play_report),
-      /** `movies.play.reportOffline` (mutation, movies:play): Save progress made while playing a download offline; newer progress elsewhere wins. */
+      /** `movies.play.reportOffline` (mutation, movies:play): Save progress made playing a download offline and how long it played; newer progress elsewhere wins. */
       reportOffline: method.mutation(movies_play_reportOffline),
       /** `movies.play.start` (mutation, movies:play): Start a movie or an episode: choose its file, resume your position, and get a stream ticket for this session. */
       start: method.mutation(movies_play_start),
@@ -7983,6 +8148,8 @@ export const promiseMethods = (method: PromiseBuilder) => ({
     history: {
       /** `music.history.list` (query, music:read): List the songs you played, most recent first. */
       list: method.query(music_history_list),
+      /** `music.history.listens` (query, music:read): List every start of a song you played and how it ended, early skips included, most recent start first. */
+      listens: method.query(music_history_listens),
     },
     library: {
       /** `music.library.home` (query, music:read): Show your music home: recently added and recently played albums, recently played artists, and library totals. */
@@ -8011,7 +8178,9 @@ export const promiseMethods = (method: PromiseBuilder) => ({
       status: method.query(music_lyrics_status),
     },
     play: {
-      /** `music.play.report` (mutation, music:play): Record that a song you started is playing, once per start, in your history. */
+      /** `music.play.end` (mutation, music:play): Record how starts of songs you played ended (50 at most), early skips included; a start sent again records once. */
+      end: method.mutation(music_play_end),
+      /** `music.play.report` (mutation, music:play): Record that you listened to a song you started, once per start, in your history. */
       report: method.mutation(music_play_report),
       /** `music.play.reportOffline` (mutation, music:play): Record songs a device played offline in your history (500 at most); a play sent again records once. */
       reportOffline: method.mutation(music_play_reportOffline),

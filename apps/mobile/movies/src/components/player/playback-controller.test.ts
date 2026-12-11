@@ -356,6 +356,7 @@ const playing = (base: string, hdrScreen = false, quality: QualityChoice = "auto
       sendDiagnostics: () => Promise.resolve(),
     },
     onNewSession: () => undefined,
+    session: () => false,
     quality,
     intentAt: null,
     play: true,

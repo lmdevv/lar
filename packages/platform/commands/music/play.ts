@@ -10,13 +10,33 @@ import type { MutationCtx } from "../../convex/_generated/server";
 import { requireCaller } from "../../convex/core/auth/caller";
 import type { Caller } from "../../convex/core/auth/caller";
 
+const endArgs = v.object({
+  listens: v.array(
+    v.object({
+      trackId: v.id("tracks"),
+      playbackId: v.union(v.string(), v.null()),
+      startedAt: v.number(),
+      endedAt: v.number(),
+      heardMs: v.number(),
+      end: v.union(v.literal("finished"), v.literal("skipped"), v.literal("stopped")),
+      autoplay: v.boolean(),
+      session: v.boolean(),
+      utcOffsetMinutes: v.number(),
+    }),
+  ),
+  clockOffsetMs: v.number(),
+});
+
+const endResult = v.object({ recorded: v.number() });
+
 const reportArgs = v.object({ trackId: v.id("tracks"), playbackId: v.string() });
 
 const reportResult = v.object({ recorded: v.boolean() });
 
 const reportOfflineArgs = v.object({
   plays: v.array(v.object({ trackId: v.id("tracks"), playedAt: v.number() })),
-  sentAt: v.number(),
+  clockOffsetMs: v.optional(v.number()),
+  sentAt: v.optional(v.number()),
 });
 
 const reportOfflineResult = v.object({ recorded: v.number() });
@@ -33,7 +53,14 @@ const startResult = v.object({
 
 /** The handlers `convex/music/play.ts` passes to `register`, one per `music.play` command. */
 export interface Handlers {
-  /** `music.play.report` (mutation, music:play): Record that a song you started is playing, once per start, in your history. */
+  /** `music.play.end` (mutation, music:play): Record how starts of songs you played ended (50 at most), early skips included; a start sent again records once. */
+  readonly end: (
+    ctx: Omit<MutationCtx, "auth">,
+    args: Infer<typeof endArgs>,
+    caller: Caller,
+  ) => Infer<typeof endResult> | Promise<Infer<typeof endResult>>;
+
+  /** `music.play.report` (mutation, music:play): Record that you listened to a song you started, once per start, in your history. */
   readonly report: (
     ctx: Omit<MutationCtx, "auth">,
     args: Infer<typeof reportArgs>,
@@ -57,6 +84,12 @@ export interface Handlers {
 
 /** The `api` reference of each `music.play` command; `commands/refs.ts` checks them. */
 export interface Refs {
+  readonly end: FunctionReference<
+    "mutation",
+    "public",
+    Infer<typeof endArgs>,
+    Infer<typeof endResult>
+  >;
   readonly report: FunctionReference<
     "mutation",
     "public",
@@ -79,6 +112,11 @@ export interface Refs {
 
 /** Registers the `music.play` commands as public Convex functions with their declared arguments and result. */
 export const register = (handlers: Handlers) => ({
+  end: mutation({
+    args: endArgs,
+    returns: endResult,
+    handler: async (ctx, args) => handlers.end(ctx, args, await requireCaller(ctx, "music:play")),
+  }),
   report: mutation({
     args: reportArgs,
     returns: reportResult,

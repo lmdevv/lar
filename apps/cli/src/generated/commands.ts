@@ -480,6 +480,11 @@ export const generatedCommands = [
     secrets: [],
     paginated: false,
   }),
+  cliCommand(coreCommands["core.server.time"], {
+    path: ["auth", "server", "time"],
+    secrets: [],
+    paginated: false,
+  }),
   cliCommand(coreCommands["core.server.updates.configure"], {
     path: ["admin", "updates", "configure"],
     secrets: [],
@@ -624,6 +629,11 @@ export const generatedCommands = [
     path: ["movies", "history", "mark-watched"],
     secrets: [],
     paginated: false,
+  }),
+  cliCommand(coreCommands["movies.history.viewings"], {
+    path: ["movies", "history", "viewings"],
+    secrets: [],
+    paginated: true,
   }),
   cliCommand(coreCommands["movies.imports.cancel"], {
     path: ["movies", "imports", "cancel"],
@@ -825,6 +835,11 @@ export const generatedCommands = [
     secrets: [],
     paginated: true,
   }),
+  cliCommand(coreCommands["music.history.listens"], {
+    path: ["music", "history", "listens"],
+    secrets: [],
+    paginated: true,
+  }),
   cliCommand(coreCommands["music.library.home"], {
     path: ["music", "library", "home"],
     secrets: [],
@@ -872,6 +887,11 @@ export const generatedCommands = [
   }),
   cliCommand(coreCommands["music.lyrics.status"], {
     path: ["music", "lyrics", "status"],
+    secrets: [],
+    paginated: false,
+  }),
+  cliCommand(coreCommands["music.play.end"], {
+    path: ["music", "play", "end"],
     secrets: [],
     paginated: false,
   }),

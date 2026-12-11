@@ -132,6 +132,7 @@ describe.skipIf(core === undefined)("the server's own routes on the core's sign-
       "/api/client-errors",
       {
         platform: "web",
+        app: "movies",
         appVersion: "test",
         kind: "render",
         route: "/movies",

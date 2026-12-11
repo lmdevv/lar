@@ -226,6 +226,7 @@ function PlayerSession({
   const restart = useRef(onRestart);
   const attemptIntent = useRef(attempt.intentAt);
   const attemptPlay = useRef(attempt.play);
+  const inSessionNow = useRef(false);
   const titleId = asTitleId(params.titleId);
   const download = params.download ?? null;
   const [args] = useState(() => (download === null ? startArgsOf(params) : null));
@@ -262,6 +263,7 @@ function PlayerSession({
       quality: startQuality,
       intentAt: attemptIntent.current,
       play: attemptPlay.current,
+      session: () => inSessionNow.current,
       // The app may already be away when the player opens; a start then opens no stream.
       background: AppState.currentState === "background",
       hdrScreen: screenShowsHdr(),
@@ -356,6 +358,10 @@ function PlayerSession({
   const inSession = together.session !== null && download === null;
   const sessionMode = download === null ? together.mode : "solo";
   const sessionStart = together.startAt;
+
+  useEffect(() => {
+    inSessionNow.current = inSession;
+  }, [inSession]);
 
   useEffect(() => {
     if (controller === null) return;

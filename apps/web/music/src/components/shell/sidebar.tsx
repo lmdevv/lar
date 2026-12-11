@@ -19,6 +19,7 @@ import type { LucideIcon } from "lucide-react";
 import { Artwork } from "@/components/library/artwork";
 import { initial, plural } from "@/lib/format";
 import { HOTKEYS } from "@/lib/hotkeys";
+import type { HotkeyId } from "@/lib/hotkeys";
 
 import { useAllRows } from "@/lib/pages";
 import { nameOf, useMe, useMusic } from "@/lib/platform";
@@ -29,13 +30,15 @@ const NAV: ReadonlyArray<{
   readonly to: NonNullable<LinkProps["to"]>;
   readonly label: string;
   readonly icon: LucideIcon;
+  /** The key that goes there too, which the item's tooltip shows. */
+  readonly shortcut: HotkeyId;
 }> = [
-  { to: "/", label: "Home", icon: HomeIcon },
-  { to: "/search", label: "Search", icon: SearchIcon },
-  { to: "/albums", label: "Albums", icon: DiscIcon },
-  { to: "/artists", label: "Artists", icon: UserRoundIcon },
-  { to: "/songs", label: "Songs", icon: MusicIcon },
-  { to: "/liked", label: "Liked songs", icon: HeartIcon },
+  { to: "/", label: "Home", icon: HomeIcon, shortcut: "go.home" },
+  { to: "/search", label: "Search", icon: SearchIcon, shortcut: "search.focus" },
+  { to: "/albums", label: "Albums", icon: DiscIcon, shortcut: "go.albums" },
+  { to: "/artists", label: "Artists", icon: UserRoundIcon, shortcut: "go.artists" },
+  { to: "/songs", label: "Songs", icon: MusicIcon, shortcut: "go.songs" },
+  { to: "/liked", label: "Liked songs", icon: HeartIcon, shortcut: "go.liked" },
 ];
 
 const itemClassName =
@@ -103,16 +106,22 @@ export function Sidebar() {
       </div>
       <div className="flex flex-col gap-0.5">
         {NAV.map((item) => (
-          <Link
+          <Tooltip
             key={item.label}
-            to={item.to}
-            activeOptions={{ exact: item.to === "/" }}
-            className={itemClassName}
-            activeProps={{ className: activeClassName, "aria-current": "page" }}
+            label={item.label}
+            shortcut={HOTKEYS[item.shortcut].defaultHotkey}
+            side="right"
           >
-            <item.icon aria-hidden />
-            {item.label}
-          </Link>
+            <Link
+              to={item.to}
+              activeOptions={{ exact: item.to === "/" }}
+              className={itemClassName}
+              activeProps={{ className: activeClassName, "aria-current": "page" }}
+            >
+              <item.icon aria-hidden />
+              {item.label}
+            </Link>
+          </Tooltip>
         ))}
       </div>
       <div className="flex min-h-0 grow flex-col gap-0.5">

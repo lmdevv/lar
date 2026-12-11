@@ -19,9 +19,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { Conflict, Internal } from "@lar-media/contracts/errors";
+import type { PlayerEvent, PlayerPort } from "@lar-media/sdk/effect";
 import type { PlatformSdk } from "@lar-media/sdk/promise";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { recordDownloadViewing } from "@/components/downloads/download-viewing";
 import { asMediaFileId, asTitleId } from "@/lib/catalog";
 import {
   DOWNLOADS_FOLDER,
@@ -46,7 +48,13 @@ import {
   spaceToFree,
 } from "@/lib/downloads/model";
 import { sortedBy } from "@/lib/sorted-by";
-import type { Delivery, DownloadStore, FileId, NewDownload } from "@/lib/downloads/model";
+import type {
+  Delivery,
+  DownloadStore,
+  FileId,
+  NewDownload,
+  PendingViewing,
+} from "@/lib/downloads/model";
 import { NodeDisk, NodeRoot } from "@/lib/downloads/node-disk";
 import { markSignedOut, prepareDownloads } from "@/lib/downloads/storage";
 
@@ -58,6 +66,32 @@ import type { ReadyMediaService } from "./ready-media-service";
 type ListPage = Awaited<ReturnType<PlatformSdk["core"]["downloads"]["list"]>>;
 
 type Started = Awaited<ReturnType<EnginePlatform["movies"]["play"]["start"]>>;
+
+type OfflineReport = Parameters<EnginePlatform["movies"]["play"]["reportOffline"]>[0];
+
+/** An offline report as it reached the core, and when on the core's clock. */
+interface Arrival {
+  readonly report: OfflineReport;
+  readonly at: number;
+}
+
+/**
+ * The times the core takes from an offline report, on its own clock: the phone's moved by the
+ * clock offset the report carries, or, from an app build that sends its clock as it sent the
+ * report instead, by the time since then.
+ */
+const onCoreClock = ({ report, at }: Arrival) => {
+  const skew = report.clockOffsetMs ?? at - (report.sentAt ?? Number.NaN);
+
+  return {
+    startedAt: (report.viewing?.startedAt ?? Number.NaN) + skew,
+    playedAt: report.playedAt + skew,
+    watchedMs: report.viewing?.watchedMs,
+  };
+};
+
+/** How far the core's clock runs ahead of a phone whose clock is an hour behind. */
+const PHONE_BEHIND_MS = 3_600_000;
 
 /** What `movies.play.start` describes for a movie's file, as the core answers it. */
 const startedMovie = (id: FileId): Started => ({
@@ -97,6 +131,21 @@ class FakeCore implements EnginePlatform {
   serves = false;
   /** Whether it can be reached; one out of reach refuses every remove. */
   online = true;
+  /** Whether it fails every offline report, as a core with a fault does. */
+  refusesReports = false;
+  /** How long it takes to answer an offline report, as over a slow network. */
+  answerMs = 0;
+  /** How far its clock runs ahead of the phone's. */
+  aheadMs = 0;
+  /** How long a reading of its clock takes to come back; it reads the clock halfway. */
+  readingMs = 0;
+  /**
+   * Whether its socket shuts with the next offline report on its way, so the report waits for it
+   * to open again, as a Convex client sends a call again with its arguments on reconnect.
+   */
+  shutsWithReport = false;
+  /** The offline progress that reached it. */
+  readonly reports: Array<Arrival> = [];
   /** What it answers every remove with once it refuses them for good; null takes them. */
   refusal: Error | null = null;
   /** The revision and quality of the file its download tickets are for. */
@@ -106,6 +155,30 @@ class FakeCore implements EnginePlatform {
   ticketMs = 3_600_000;
   #page: ListPage = { page: [], isDone: true, continueCursor: "" };
   readonly #listeners = new Set<() => void>();
+  /**
+   * Whether its socket is open. An offline report sent while it is shut waits, and goes out once
+   * it opens, as a Convex client keeps a call through an outage and sends it on reconnect.
+   */
+  #open = true;
+  readonly #waiting: Array<() => void> = [];
+
+  /** Shuts or opens its socket, as a server going out of reach and coming back does. */
+  setOpen(open: boolean): void {
+    this.#open = open;
+
+    if (open) for (const send of this.#waiting.splice(0)) send();
+  }
+
+  /** Runs `call` now while the socket is open, else once it opens. */
+  #whenOpen<A>(call: () => Promise<A>): Promise<A> {
+    if (this.#open) return call();
+
+    return new Promise((resolve) => {
+      this.#waiting.push(() => {
+        resolve(call());
+      });
+    });
+  }
 
   /** Lists `ids` as kept on this device at revision `r1`, and tells the engine. */
   lists(ids: ReadonlyArray<FileId>): void {
@@ -135,6 +208,17 @@ class FakeCore implements EnginePlatform {
   }
 
   readonly core: EnginePlatform["core"] = {
+    server: {
+      time: () =>
+        this.#whenOpen(async () => {
+          if (this.readingMs > 0) await settle(this.readingMs / 2);
+          const serverTime = this.#serverNow();
+
+          if (this.readingMs > 0) await settle(this.readingMs / 2);
+
+          return { serverTime };
+        }),
+    },
     downloads: {
       list: Object.assign(() => Promise.resolve(this.#page), {
         watch: () => ({
@@ -188,12 +272,38 @@ class FakeCore implements EnginePlatform {
         this.serves && fileId !== undefined
           ? Promise.resolve(startedMovie(fileId))
           : Promise.reject(new Error("This core starts no playback.")),
-      reportOffline: () => Promise.resolve({ applied: true, watched: false }),
+      reportOffline: (report) => {
+        if (this.shutsWithReport) {
+          this.shutsWithReport = false;
+          this.setOpen(false);
+        }
+
+        return this.#whenOpen(async () => {
+          this.reports.push({ report, at: this.#serverNow() });
+
+          if (this.answerMs > 0) await settle(this.answerMs);
+
+          if (this.refusesReports) throw new Internal({ message: "The core failed." });
+
+          return { applied: true, watched: false };
+        });
+      },
     },
   };
+
+  #serverNow(): number {
+    return Date.now() + this.aheadMs;
+  }
 }
 
 const dune = asMediaFileId("file-dune");
+
+const viewing: PendingViewing = {
+  startedAt: 1_000,
+  fromPositionMs: 0,
+  watchedMs: 60_000,
+  utcOffsetMinutes: 60,
+};
 
 const arrival = asMediaFileId("file-arrival");
 
@@ -267,6 +377,53 @@ const settle = (ms = 5): Promise<void> =>
   new Promise((resolve) => {
     setTimeout(resolve, ms);
   });
+
+/** A player whose picture moves with the clock while it plays, from the start of the video. */
+class FakePlayer implements PlayerPort {
+  #paused = true;
+  #positionMs = 0;
+  #since = Date.now();
+  readonly #listeners = new Set<(event: PlayerEvent) => void>();
+
+  readonly positionMs = (): number =>
+    this.#positionMs + (this.#paused ? 0 : Date.now() - this.#since);
+  readonly isPaused = (): boolean => this.#paused;
+  readonly isBuffering = (): boolean => false;
+  readonly playbackRate = (): number => 1;
+  readonly setPlaybackRate = (): void => undefined;
+  readonly seek = (positionMs: number): void => {
+    this.#move(this.#paused);
+    this.#positionMs = positionMs;
+    this.#emit("seeked");
+  };
+  readonly play = (): Promise<void> => {
+    this.#move(false);
+    this.#emit("playing");
+
+    return Promise.resolve();
+  };
+  readonly pause = (): void => {
+    this.#move(true);
+    this.#emit("paused");
+  };
+  readonly subscribe = (listener: (event: PlayerEvent) => void): (() => void) => {
+    this.#listeners.add(listener);
+
+    return () => {
+      this.#listeners.delete(listener);
+    };
+  };
+
+  #move(paused: boolean): void {
+    this.#positionMs = this.positionMs();
+    this.#since = Date.now();
+    this.#paused = paused;
+  }
+
+  #emit(event: PlayerEvent): void {
+    for (const listener of this.#listeners) listener(event);
+  }
+}
 
 /** A video a little over two pieces long, which ends partway through its third. */
 const SIZE = 2 * PIECE_BYTES + 12 * 1024 ** 2 + 345;
@@ -395,7 +552,7 @@ describe("DownloadEngine", () => {
     const engine = launch(disk);
 
     disk.full = true;
-    engine.played(dune, 60_000, 9_960_000);
+    engine.played(dune, 60_000, 9_960_000, viewing);
 
     expect(listed(launch(disk))).toStrictEqual([`${dune}:ready`, `${arrival}:ready`]);
   });
@@ -412,7 +569,7 @@ describe("DownloadEngine", () => {
       const engine = launch(disk);
 
       disk.killAt(nth);
-      engine.played(dune, 60_000, 9_960_000);
+      engine.played(dune, 60_000, 9_960_000, viewing);
       const relaunched = launch(new NodeDisk(folder));
 
       return { listed: listed(relaunched), positions: positionsOf(relaunched) };
@@ -431,7 +588,7 @@ describe("DownloadEngine", () => {
 
     engine.subscribe(() => heard.push(engine.getSnapshot().save));
     disk.full = true;
-    engine.played(dune, 60_000, 9_960_000);
+    engine.played(dune, 60_000, 9_960_000, viewing);
 
     expect(engine.getSnapshot().save).toBe("failed");
     expect(heard).toContain("failed");
@@ -590,7 +747,7 @@ describe("DownloadEngine", () => {
     disk.failReads(STORE_FILE, 1);
     const engine = launch(disk);
 
-    engine.played(dune, 60_000, 9_960_000);
+    engine.played(dune, 60_000, 9_960_000, viewing);
     void engine.remove(arrival);
     vi.advanceTimersByTime(30_000);
 
@@ -598,6 +755,177 @@ describe("DownloadEngine", () => {
     expect(listed(launch())).toStrictEqual([`${dune}:ready`]);
     expect(positionsOf(launch())).toStrictEqual([60_000]);
     expect(names(root)).not.toContain(arrival);
+  });
+
+  it("sends each viewing of a download with its progress, and keeps one the core failed", async () => {
+    vi.useFakeTimers();
+    keep([dune]);
+    const engine = launch();
+
+    engine.setNetwork({ connected: true, wifi: true });
+    engine.start();
+    core.lists([dune]);
+    await vi.advanceTimersByTimeAsync(0);
+
+    const rewatch = { startedAt: 90_000, fromPositionMs: 60_000, watchedMs: 30_000 };
+    const later = { ...viewing, ...rewatch };
+
+    core.refusesReports = true;
+    engine.played(dune, 60_000, 9_960_000, viewing);
+    engine.played(dune, 90_000, 9_960_000, later);
+    await vi.advanceTimersByTimeAsync(0);
+    core.refusesReports = false;
+    engine.played(dune, 95_000, 9_960_000, { ...later, watchedMs: 35_000 });
+    await vi.advanceTimersByTimeAsync(0);
+
+    // The second viewing, recorded while the engine read the core's clock, goes out with the
+    // first; both fail.
+    expect(core.reports.map(({ report }) => [report.positionMs, report.viewing])).toStrictEqual([
+      [60_000, viewing],
+      [90_000, later],
+      [60_000, viewing],
+      [95_000, { ...later, watchedMs: 35_000 }],
+    ]);
+    expect(engine.getSnapshot().store.pendingProgress).toStrictEqual([]);
+  });
+
+  it("sends a viewing played while the core was out of reach once it is back, on the core's clock", async () => {
+    vi.useFakeTimers();
+    keep([dune]);
+    const engine = launch();
+
+    core.aheadMs = PHONE_BEHIND_MS;
+    // The phone has a network, but the server is out of reach: its socket is shut.
+    engine.setNetwork({ connected: true, wifi: true });
+    core.setOpen(false);
+    engine.start();
+    core.lists([dune]);
+    await vi.advanceTimersByTimeAsync(0);
+
+    const player = new FakePlayer();
+    const startedAt = Date.now();
+    const stop = recordDownloadViewing(engine, player, dune, 9_960_000);
+
+    await player.play();
+    // Past the 10 second record, to 19 seconds in; then the viewer pauses and leaves the player.
+    await vi.advanceTimersByTimeAsync(19_000);
+    player.pause();
+    stop();
+    await vi.advanceTimersByTimeAsync(41_000);
+    core.setOpen(true);
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(core.reports.map(onCoreClock)).toStrictEqual([
+      {
+        startedAt: startedAt + PHONE_BEHIND_MS,
+        playedAt: startedAt + 19_000 + PHONE_BEHIND_MS,
+        watchedMs: 19_000,
+      },
+    ]);
+    expect(engine.getSnapshot().store.pendingProgress).toStrictEqual([]);
+  });
+
+  it("sends a viewing's times on the core's clock, though a report waits through an outage on its way", async () => {
+    vi.useFakeTimers();
+    keep([dune]);
+    const engine = launch();
+
+    core.aheadMs = PHONE_BEHIND_MS;
+    engine.setNetwork({ connected: true, wifi: true });
+    engine.start();
+    core.lists([dune]);
+    await vi.advanceTimersByTimeAsync(0);
+
+    const player = new FakePlayer();
+    const startedAt = Date.now();
+    const stop = recordDownloadViewing(engine, player, dune, 9_960_000);
+
+    // The socket shuts with the 10 second record on its way; the viewer leaves 19 seconds in, and
+    // the server is back 70 seconds later.
+    core.shutsWithReport = true;
+    await player.play();
+    await vi.advanceTimersByTimeAsync(19_000);
+    player.pause();
+    stop();
+    await vi.advanceTimersByTimeAsync(70_000);
+    core.setOpen(true);
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(core.reports.map(onCoreClock)).toStrictEqual(
+      [10_000, 19_000].map((watchedMs) => ({
+        startedAt: startedAt + PHONE_BEHIND_MS,
+        playedAt: startedAt + watchedMs + PHONE_BEHIND_MS,
+        watchedMs,
+      })),
+    );
+    expect(engine.getSnapshot().store.pendingProgress).toStrictEqual([]);
+  });
+
+  it("keeps progress unsent while the core's clock cannot be measured, and sends it once it can", async () => {
+    vi.useFakeTimers();
+    keep([dune]);
+    const engine = launch();
+
+    core.aheadMs = PHONE_BEHIND_MS;
+    engine.setNetwork({ connected: true, wifi: true });
+    engine.start();
+    core.lists([dune]);
+    await vi.advanceTimersByTimeAsync(0);
+
+    // Every reading of the core's clock takes 5 seconds to come back, too long to tell its offset.
+    core.readingMs = 5_000;
+    const playedAt = Date.now();
+
+    engine.played(dune, 60_000, 9_960_000, viewing);
+    await vi.advanceTimersByTimeAsync(30_000);
+
+    expect(core.reports).toStrictEqual([]);
+    expect(engine.getSnapshot().store.pendingProgress).toStrictEqual([
+      { fileId: dune, positionMs: 60_000, durationMs: 9_960_000, playedAt, viewing },
+    ]);
+
+    core.readingMs = 0;
+    engine.setNetwork({ connected: true, wifi: true });
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(core.reports.map(onCoreClock)).toStrictEqual([
+      {
+        startedAt: viewing.startedAt + PHONE_BEHIND_MS,
+        playedAt: playedAt + PHONE_BEHIND_MS,
+        watchedMs: viewing.watchedMs,
+      },
+    ]);
+    expect(engine.getSnapshot().store.pendingProgress).toStrictEqual([]);
+  });
+
+  it("sends a viewing's last progress, recorded while its earlier report waited for an answer", async () => {
+    vi.useFakeTimers();
+    keep([dune]);
+    const engine = launch();
+
+    engine.setNetwork({ connected: true, wifi: true });
+    engine.start();
+    core.lists([dune]);
+    await vi.advanceTimersByTimeAsync(0);
+    core.answerMs = 2_000;
+
+    const player = new FakePlayer();
+    const stop = recordDownloadViewing(engine, player, dune, 9_960_000);
+
+    await player.play();
+    // The 10 second record waits two seconds for its answer; the viewer leaves a second in.
+    await vi.advanceTimersByTimeAsync(11_000);
+    player.pause();
+    stop();
+    await vi.advanceTimersByTimeAsync(4_000);
+
+    expect(
+      core.reports.map(({ report }) => [report.positionMs, report.viewing?.watchedMs]),
+    ).toStrictEqual([
+      [10_000, 10_000],
+      [11_000, 11_000],
+    ]);
+    expect(engine.getSnapshot().store.pendingProgress).toStrictEqual([]);
   });
 
   it("writes each download's own copy after the launch shows, or as it closes", async () => {
@@ -705,7 +1033,7 @@ describe("DownloadEngine", () => {
     disk.failReads(STORE_FILE);
     const engine = launch(disk);
 
-    engine.played(dune, 60_000, 9_960_000);
+    engine.played(dune, 60_000, 9_960_000, viewing);
     engine.dispose();
 
     expect(names(root)).toStrictEqual([dune, STORE_FILE]);
@@ -1365,7 +1693,7 @@ describe("DownloadEngine", () => {
       const engine = await removedOffline();
 
       core.online = true;
-      engine.played(dune, 60_000, 9_960_000);
+      engine.played(dune, 60_000, 9_960_000, viewing);
       await vi.advanceTimersByTimeAsync(0);
 
       expect(core.listing()).toStrictEqual([dune]);
@@ -2391,7 +2719,7 @@ describe("DownloadEngine", () => {
       const { engine } = await relaunch("ana", folders);
 
       engine?.add(newDownload(asMediaFileId("file-heat")));
-      engine?.played(dune, 60_000, 9_960_000);
+      engine?.played(dune, 60_000, 9_960_000, viewing);
       await engine?.remove(arrival);
       await settle();
 

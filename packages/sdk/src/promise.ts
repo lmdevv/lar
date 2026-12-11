@@ -13,7 +13,11 @@ export { createMediaServer } from "./media-server";
 
 export type { MediaServer, MediaServerOptions, MediaServerSession } from "./media-server";
 
+export type { ErrorContext } from "./client-error-report";
+
 export { openIndexedDb } from "./shared-store";
+
+export { CLOCK_ROUND_TRIP_MAX_MS, ClockUnmeasured, measureClockOffset } from "./server-clock";
 
 export { holdGuestSignIn, holdSignIn, readDevice } from "./token-storage";
 

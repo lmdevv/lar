@@ -1,6 +1,6 @@
 import { getFunctionName } from "convex/server";
 import type { FunctionArgs, FunctionReference, WithoutSystemFields } from "convex/server";
-import { ConvexError } from "convex/values";
+import { ConvexError, convexToJson } from "convex/values";
 import type { Value } from "convex/values";
 import { Option, Schema } from "effect";
 
@@ -40,9 +40,10 @@ export class FunctionRefused extends Error {
 /**
  * Sends one function call over HTTP with `authorization` and decodes its result: the admin key
  * (`Convex <key>`) through `/api/function`, which reaches internal functions too, or a session's
- * `Bearer <token>` (or none) through `/api/run`, as a client reaches public ones. A refusal the
- * function failed with comes back as the `ConvexError` a client gets, so `refusal` reads its code;
- * a refusal before or instead of committing comes back as `FunctionRefused`.
+ * `Bearer <token>` (or none) through `/api/run`, as a client reaches public ones. The arguments go
+ * as Convex's clients encode them, so a call can carry numbers JSON has none of, such as NaN. A
+ * refusal the function failed with comes back as the `ConvexError` a client gets, so `refusal`
+ * reads its code; a refusal before or instead of committing comes back as `FunctionRefused`.
  */
 export const callFunction = async <
   Callable extends AdminCallable,
@@ -56,6 +57,7 @@ export const callFunction = async <
 ): Promise<Result["Type"]> => {
   const path = getFunctionName(callable);
   const admin = authorization.startsWith("Convex ");
+  const encoded = convexToJson(args);
 
   const response = await fetch(
     admin ? `${url}/api/function` : `${url}/api/run/${path.replace(":", "/")}`,
@@ -66,7 +68,9 @@ export const callFunction = async <
           ? { "Content-Type": "application/json" }
           : { "Content-Type": "application/json", Authorization: authorization },
       ),
-      body: JSON.stringify(admin ? { path, args, format: "json" } : { args, format: "json" }),
+      body: JSON.stringify(
+        admin ? { path, args: encoded, format: "json" } : { args: encoded, format: "json" },
+      ),
     },
   );
 

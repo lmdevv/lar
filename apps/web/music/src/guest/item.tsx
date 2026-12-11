@@ -16,11 +16,10 @@ import { Artwork } from "@/components/library/artwork";
 import { ListPlayerProvider } from "@/components/library/list-player";
 import type { ListPlayer } from "@/components/library/list-player";
 import { glassClassName } from "@/components/shell/phone-chrome";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
 import { MEDIA_BASE_URL } from "@/env";
-import { formatDuration, formatQuality } from "@/lib/format";
+import { formatDuration } from "@/lib/format";
 import type { AlbumFacts } from "@/lib/models";
 import { startPlay } from "@/lib/start-play";
 import { cn } from "@/lib/utils";
@@ -172,9 +171,9 @@ const roundIcon =
   "flex shrink-0 items-center justify-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-(--opacity-disabled)";
 
 /**
- * The share's player, drawn as the household's player bar: the song on the left, Previous, Play
- * or Pause, Next, and the seek bar in the middle, and its quality on the right. On a phone the seek
- * bar takes its own line under the song.
+ * The share's player, drawn as the household's player bar: the song on the left, and Previous,
+ * Play or Pause, Next, and the seek bar in the middle. On a phone the seek bar takes its own line
+ * under the song.
  */
 function GuestPlayerBar({
   controller,
@@ -250,9 +249,8 @@ function GuestPlayerBar({
           className="order-last basis-full lg:order-none lg:max-w-130 lg:basis-auto"
         />
       </div>
-      <div className="hidden w-80 shrink-0 items-center justify-end lg:flex">
-        <Badge tone="accent">{formatQuality(track)}</Badge>
-      </div>
+      {/* Balances the song's column, so the controls stay centred. */}
+      <div aria-hidden className="hidden w-80 shrink-0 lg:block" />
     </section>
   );
 }

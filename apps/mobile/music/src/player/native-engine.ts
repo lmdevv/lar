@@ -1,6 +1,7 @@
 import { delay, MAX_BUSY_RETRIES } from "@lar-media/player/busy-retry";
 import type {
   EngineErrorReason,
+  EngineName,
   EnginePlayback,
   EngineEvent,
   EngineSource,
@@ -235,6 +236,7 @@ const streamStartFor = (positionMs: number): number =>
  * when it pauses.
  */
 export class NativeEngine implements PlayerEngine {
+  readonly name: EngineName = "avplayer";
   readonly #open: OpenOutput;
   readonly #timeline: Timeline | null;
   readonly #slots: readonly [Slot, Slot] = [emptySlot(), emptySlot()];

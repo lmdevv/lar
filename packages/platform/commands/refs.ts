@@ -200,6 +200,7 @@ export const commandRefs = {
   "core.restrictions.set": api.core.restrictions.set satisfies core_restrictions["set"],
   "core.server.info": api.core.server.info satisfies core_server["info"],
   "core.server.status": api.core.server.status satisfies core_server["status"],
+  "core.server.time": api.core.server.time satisfies core_server["time"],
   "core.server.agents.configure": api.core.server.agents
     .configure satisfies core_server_agents["configure"],
   "core.server.agents.status": api.core.server.agents.status satisfies core_server_agents["status"],
@@ -242,6 +243,7 @@ export const commandRefs = {
     .markUnwatched satisfies movies_history["markUnwatched"],
   "movies.history.markWatched": api.movies.history
     .markWatched satisfies movies_history["markWatched"],
+  "movies.history.viewings": api.movies.history.viewings satisfies movies_history["viewings"],
   "movies.imports.cancel": api.movies.imports.cancel satisfies movies_imports["cancel"],
   "movies.imports.get": api.movies.imports.get satisfies movies_imports["get"],
   "movies.imports.list": api.movies.imports.list satisfies movies_imports["list"],
@@ -284,6 +286,7 @@ export const commandRefs = {
     .removeOverride satisfies music_credits["removeOverride"],
   "music.credits.setOverride": api.music.credits.setOverride satisfies music_credits["setOverride"],
   "music.history.list": api.music.history.list satisfies music_history["list"],
+  "music.history.listens": api.music.history.listens satisfies music_history["listens"],
   "music.library.home": api.music.library.home satisfies music_library["home"],
   "music.library.mix": api.music.library.mix satisfies music_library["mix"],
   "music.library.personal": api.music.library.personal satisfies music_library["personal"],
@@ -294,6 +297,7 @@ export const commandRefs = {
   "music.lyrics.configure": api.music.lyrics.configure satisfies music_lyrics["configure"],
   "music.lyrics.get": api.music.lyrics.get satisfies music_lyrics["get"],
   "music.lyrics.status": api.music.lyrics.status satisfies music_lyrics["status"],
+  "music.play.end": api.music.play.end satisfies music_play["end"],
   "music.play.report": api.music.play.report satisfies music_play["report"],
   "music.play.reportOffline": api.music.play.reportOffline satisfies music_play["reportOffline"],
   "music.play.start": api.music.play.start satisfies music_play["start"],

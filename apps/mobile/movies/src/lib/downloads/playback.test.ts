@@ -98,7 +98,13 @@ describe("downloadPlayback", () => {
 
     const later = reduce(
       ready,
-      DownloadEvent.Played({ id: fileId, positionMs: 300_000, durationMs: 600_000, at: 2 }),
+      DownloadEvent.Played({
+        id: fileId,
+        positionMs: 300_000,
+        durationMs: 600_000,
+        at: 2,
+        viewing: { startedAt: 1, fromPositionMs: 0, watchedMs: 300_000, utcOffsetMinutes: 0 },
+      }),
     );
 
     expect(downloadPlayback(later.downloads[0] ?? fail(), files, 1_000)?.stream.startSeconds).toBe(

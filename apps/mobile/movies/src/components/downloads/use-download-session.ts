@@ -1,6 +1,5 @@
 import { MediaFileNotFound } from "@lar-media/contracts/media-playback";
-import type { PlayerPort } from "@lar-media/sdk/effect";
-import type { Playback } from "@lar-media/sdk/effect";
+import type { Playback, PlayerPort } from "@lar-media/sdk/effect";
 import { Result } from "effect";
 import { useEffect, useState } from "react";
 
@@ -8,12 +7,13 @@ import { downloadFor } from "@/lib/downloads/model";
 import { downloadPlayback } from "@/lib/downloads/playback";
 import { useDownloads } from "@/session/downloads";
 
-const RECORD_EVERY_MS = 10_000;
+import { recordDownloadViewing } from "./download-viewing";
 
 /**
  * The playback of download `downloadId` and its progress from `player`, which reaches the core
- * later with `movies.play.reportOffline`; null for no download, or while the downloads load. A
- * download that is gone or not ready fails as a missing file.
+ * later with `movies.play.reportOffline`; null for no download, or while the downloads load. Each
+ * time the player opens the download is one viewing (`recordDownloadViewing`). A download that is
+ * gone or not ready fails as a missing file.
  */
 export const useDownloadSession = (
   downloadId: string | null,
@@ -52,25 +52,7 @@ export const useDownloadSession = (
   useEffect(() => {
     if (!playing || engine === null || player === null || downloadId === null) return undefined;
 
-    const record = () => {
-      const positionMs = player.positionMs();
-
-      if (positionMs > 0) engine.played(downloadId, positionMs, durationMs);
-    };
-
-    const unsubscribe = player.subscribe((event) => {
-      if (event !== "waiting") record();
-    });
-
-    const timer = setInterval(() => {
-      if (!player.isPaused()) record();
-    }, RECORD_EVERY_MS);
-
-    return () => {
-      unsubscribe();
-      clearInterval(timer);
-      record();
-    };
+    return recordDownloadViewing(engine, player, downloadId, durationMs);
   }, [playing, engine, player, downloadId, durationMs]);
 
   return result;

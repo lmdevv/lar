@@ -45,7 +45,8 @@ export type Item =
       /** More words search matches, never shown, such as a screen's command name. */
       readonly keywords?: string;
       readonly icon: LucideIcon;
-      readonly shortcut?: Hotkey;
+      /** The key that runs it outside the menu too, drawn at the row's right edge. */
+      readonly shortcut?: Hotkey | undefined;
       readonly label: string;
       readonly run: () => void;
     };

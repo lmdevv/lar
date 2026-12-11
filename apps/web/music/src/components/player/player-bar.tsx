@@ -11,7 +11,6 @@ import { ArtistCredits } from "@/components/library/artist-credits";
 import { Artwork } from "@/components/library/artwork";
 import { LikeButton } from "@/components/library/like-button";
 import { useUi } from "@/components/shell/ui-state";
-import { formatQuality } from "@/lib/format";
 import { HOTKEYS } from "@/lib/hotkeys";
 import { useIsDesktop } from "@/lib/use-media";
 
@@ -30,13 +29,13 @@ import { shownSurface } from "./play-on";
 
 /**
  * The desktop player bar: the song on the left, transport and progress in the middle,
- * quality, queue, device, and volume on the right. It shows the buffering, stream error, media
+ * queue, device, and volume on the right. It shows the buffering, stream error, media
  * offline, and remote control states. Volume stays with the device that plays, as Connect keeps no
  * remote volume (ADR 0018), so the bar hides it while another device plays.
  */
 export function PlayerBar() {
   const player = usePlayer();
-  const { setNowPlaying, queueOpen, setQueueOpen } = useUi();
+  const { setNowPlaying, queueOpen, toggleQueue } = useUi();
   const track = player.track;
   const { remote } = player;
 
@@ -64,18 +63,20 @@ export function PlayerBar() {
             offline && "opacity-(--opacity-disabled)",
           )}
         >
-          <button
-            type="button"
-            aria-label="Open Now Playing"
-            onClick={() => setNowPlaying("player")}
-            className="shrink-0 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
-          >
-            <Artwork
-              url={track.artUrl}
-              seed={track.albumId}
-              className={cn("size-12 rounded-sm", failed && "opacity-(--opacity-disabled)")}
-            />
-          </button>
+          <Tooltip label="Now Playing" shortcut={HOTKEYS["now-playing.toggle"].defaultHotkey}>
+            <button
+              type="button"
+              aria-label="Open Now Playing"
+              onClick={() => setNowPlaying("player")}
+              className="shrink-0 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+            >
+              <Artwork
+                url={track.artUrl}
+                seed={track.albumId}
+                className={cn("size-12 rounded-sm", failed && "opacity-(--opacity-disabled)")}
+              />
+            </button>
+          </Tooltip>
           <div className="flex min-w-0 grow flex-col gap-0.5">
             <button
               type="button"
@@ -137,19 +138,20 @@ export function PlayerBar() {
             <span className="font-mono text-xs/xs tracking-mono text-text-muted">BUFFERING…</span>
           ) : (
             <>
-              {remote === null ? (
-                <Badge tone="accent">{formatQuality(track)}</Badge>
-              ) : (
+              {remote === null ? null : (
                 <Badge tone="surface" className="max-w-40 text-text">
                   <span className="truncate">On {remote.name}</span>
                 </Badge>
               )}
-              <Tooltip label={queueOpen ? "Hide queue" : "Queue"}>
+              <Tooltip
+                label={queueOpen ? "Hide queue" : "Queue"}
+                shortcut={HOTKEYS["queue.toggle"].defaultHotkey}
+              >
                 <button
                   type="button"
                   aria-label="Queue"
                   aria-pressed={queueOpen}
-                  onClick={() => setQueueOpen(!queueOpen)}
+                  onClick={toggleQueue}
                   className={cn(
                     "rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
                     queueOpen ? "text-accent" : "text-text",

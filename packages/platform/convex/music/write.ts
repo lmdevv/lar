@@ -30,6 +30,7 @@ import {
   resolvedWithin,
   fitLrclibLyrics,
   descriptionWithin,
+  fitListen,
   fitPlay,
   fitTrack,
   labelWithin,
@@ -44,13 +45,14 @@ import type { LocalLyricSet, LrclibAnswer } from "./validators";
 /**
  * The music store: the only module that reads or writes the music tables, the catalog's, its
  * artist credits, and the per-person ones (playlists, likes, plays and their listening stats, the
- * queue), in a mutation that writes them. Every insert, patch, and delete goes through here, and
- * each keeps the document within its bound in `fit.ts` (ADR 0024), so reads may reserve those
- * bounds (ADR 0005). The store sets each new row's tie. It charges its meter for each read and
- * write as it makes it, at the size of the documents Convex reads: a query reads each document it
- * returns, and a patch or a delete reads the document again before it writes. A caller holds no
- * other database handle for the music tables, so no read or write goes uncharged. `catalog.ts`
- * decides counts and totals: it is the one caller that changes which tracks a library holds.
+ * listening log, the queue), in a mutation that writes them. Every insert, patch, and delete goes
+ * through here, and each keeps the document within its bound in `fit.ts` (ADR 0024), so reads may
+ * reserve those bounds (ADR 0005). The store sets each new row's tie. It charges its meter for each
+ * read and write as it makes it, at the size of the documents Convex reads: a query reads each
+ * document it returns, and a patch or a delete reads the document again before it writes. A caller
+ * holds no other database handle for the music tables, so no read or write goes uncharged.
+ * `catalog.ts` decides counts and totals: it is the one caller that changes which tracks a library
+ * holds.
  */
 
 type Db = MutationCtx["db"];
@@ -303,6 +305,8 @@ export interface MusicStore {
     tally: ListeningTally,
   ) => Promise<void>;
   readonly deleteListening: <T extends ListeningTable>(table: T, id: Id<T>) => Promise<void>;
+  /** Writes how a start ended in a person's listening log; nothing changes or deletes it after. */
+  readonly insertListen: (fields: WithoutSystemFields<Doc<"listens">>) => Promise<Id<"listens">>;
 
   readonly insertQueue: (
     fields: WithoutSystemFields<Doc<"playQueues">>,
@@ -657,6 +661,7 @@ export const musicStore = (db: Db, meter: Meter): MusicStore => {
         rank: tally.rank,
       }),
     deleteListening: (table, id) => remove(table, id),
+    insertListen: (fields) => insert("listens", fitListen(fields)),
 
     insertQueue: (fields) => insert("playQueues", fields),
     setQueue: async (queue, fields) => {

@@ -1,4 +1,5 @@
 import { useHasTrack } from "@lar-media/player/react";
+import { useReportAppError } from "@lar-media/ui/components/error-reporting";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { HotkeysProvider } from "@tanstack/react-hotkeys";
 import { CatchBoundary, useLocation } from "@tanstack/react-router";
@@ -10,6 +11,7 @@ import { toast } from "sonner";
 import { JamBand } from "@/components/jam/jam-band";
 import { DeviceSheet } from "@/components/player/device-sheet";
 import { PlayerBar } from "@/components/player/player-bar";
+import { PlayingLyricsProvider } from "@/components/player/playing-lyrics";
 import { HOTKEYS } from "@/lib/hotkeys";
 import { ChunkLoadError, lazyChunk } from "@/lib/lazy-chunk";
 import { useOpenedOnce } from "@/lib/use-opened-once";
@@ -70,6 +72,8 @@ function Loaded({
   readonly onFailed: () => void;
   readonly children: ReactNode;
 }) {
+  const report = useReportAppError();
+
   return (
     <CatchBoundary
       getResetKey={() => attempt}
@@ -77,6 +81,7 @@ function Loaded({
       onCatch={(error) => {
         if (!(error instanceof ChunkLoadError)) return;
 
+        report(error, "render");
         onFailed();
         toast.error("Couldn't load this part of Lar Music. Reload the page to try again.", {
           action: { label: "Reload", onClick: () => window.location.reload() },
@@ -122,13 +127,15 @@ function OnDemand({
 export function AppShell({ children }: { readonly children: ReactNode }) {
   return (
     <UiStateProvider>
-      <HotkeysProvider appHotkeys={HOTKEYS}>
-        <TooltipProvider>
-          <Frame>{children}</Frame>
-          <KeyboardShortcuts />
-          <Surfaces />
-        </TooltipProvider>
-      </HotkeysProvider>
+      <PlayingLyricsProvider>
+        <HotkeysProvider appHotkeys={HOTKEYS}>
+          <TooltipProvider>
+            <Frame>{children}</Frame>
+            <KeyboardShortcuts />
+            <Surfaces />
+          </TooltipProvider>
+        </HotkeysProvider>
+      </PlayingLyricsProvider>
     </UiStateProvider>
   );
 }

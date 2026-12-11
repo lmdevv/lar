@@ -9,7 +9,14 @@ import { TestClock } from "effect/testing";
 import { positionAt } from "../clock";
 import type { SessionClock } from "../clock";
 import { run } from "../follower";
-import type { ClockMove, Follower, FollowerPlayer, Hold, SessionPort } from "../follower";
+import type {
+  ClockMove,
+  Follower,
+  FollowerPlayer,
+  FollowerWatch,
+  Hold,
+  SessionPort,
+} from "../follower";
 import { EpochMillis } from "../units";
 
 /** When every scenario starts, in device milliseconds. */
@@ -158,6 +165,7 @@ export const follower = (
     readonly pausesForStalls?: boolean;
     readonly resumeHold?: Hold;
     readonly clock?: SessionClock;
+    readonly watch?: FollowerWatch;
   } = {},
 ): Effect.Effect<Follower<Refused>, never, Scope.Scope> =>
   Effect.gen(function* () {
@@ -170,6 +178,7 @@ export const follower = (
         controls: options.controls ?? false,
         pausesForStalls: options.pausesForStalls ?? false,
         resumeHold: options.resumeHold ?? null,
+        watch: options.watch,
       }),
     );
 

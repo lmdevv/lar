@@ -13,6 +13,7 @@ import {
   fitProgress,
   fitSeason,
   fitTitle,
+  fitViewing,
 } from "./fit";
 import { countMissing, countUnmatched } from "./totals";
 
@@ -264,6 +265,18 @@ export const patchProgress = async (
   id: Id<"watchProgress">,
   fields: Patch<Doc<"watchProgress">>,
 ): Promise<void> => db.patch(id, fitProgress(fields));
+
+export const insertViewing = async (
+  db: Db,
+  fields: WithoutSystemFields<Doc<"viewings">>,
+): Promise<Id<"viewings">> => db.insert("viewings", fitViewing(fields));
+
+/** Moves a viewing on: only its counted fields change after it is written. */
+export const patchViewing = async (
+  db: Db,
+  id: Id<"viewings">,
+  fields: Pick<Doc<"viewings">, "watchedMs" | "toPositionMs" | "lastAt" | "session">,
+): Promise<void> => db.patch(id, fields);
 
 export const insertListEntry = async (
   db: Db,
