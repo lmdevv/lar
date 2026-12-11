@@ -108,7 +108,7 @@ const YEAR_RANGE = 2;
 /** Years in a decade. */
 const DECADE_YEARS = 10;
 
-/** A day as a client sends it. */
+/** A day as a client sends it, YYYY-MM-DD. */
 const DAY = /^\d{4}-\d{2}-\d{2}$/u;
 
 /** A decade's key: its first year, four digits. */
@@ -875,6 +875,15 @@ export const mixFills = async (
   target: MixTarget,
 ): Promise<boolean> => sizeOf(await basePool(reader, userId, target)) >= MIX_MIN_SONGS;
 
+/** Whether `day` is a date on the calendar, as YYYY-MM-DD. */
+const isCalendarDay = (day: string): boolean => {
+  if (!DAY.test(day)) return false;
+
+  const date = new Date(`${day}T00:00:00Z`);
+
+  return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(day);
+};
+
 /** What `music.library.mix` picks from: the artist, genre, or decade its key names. */
 const targetOf = async (
   db: DatabaseReader,
@@ -917,7 +926,7 @@ const targetOf = async (
 
 /** `music.library.mix`: up to 50 songs the caller may play for a mix, the same all day. */
 export const mixSongs: Handlers["mix"] = async (ctx, { kind, key, day }, caller) => {
-  if (!DAY.test(day)) return fail("invalid_args", "Send the day as YYYY-MM-DD");
+  if (!isCalendarDay(day)) return fail("invalid_args", "Send the day as a date, YYYY-MM-DD");
 
   const reach = await reachOf(ctx.db, caller);
   const budget = callBudget(reach);

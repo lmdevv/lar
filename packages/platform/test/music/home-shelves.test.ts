@@ -767,6 +767,26 @@ describe.skipIf(stack === undefined)("music home shelves", { timeout: 300_000 },
     ).toBeLessThanOrEqual(3);
   });
 
+  it("refuses a day that is not on the calendar, and answers a genre or decade with nothing to play with no songs", async () => {
+    if (stack === undefined) return;
+    const aiko = await member(stack, "aiko");
+
+    await musicShelf(stack, [aiko], songsBy("Leap", "Leap", 1990, 5));
+
+    expect(await refusal(mixOf(aiko, "genre", "Leap", "2027-02-30"))).toBe("invalid_args");
+    expect(await refusal(mixOf(aiko, "genre", "Leap", "2027-99-99"))).toBe("invalid_args");
+    expect(await refusal(mixOf(aiko, "genre", "Leap", "2027-00-10"))).toBe("invalid_args");
+    expect((await mixOf(aiko, "genre", "Leap", "2028-02-29")).trackIds).toHaveLength(5);
+    expect(await mixOf(aiko, "genre", "No such genre", "2027-04-01")).toEqual({
+      title: "No such genre mix",
+      trackIds: [],
+    });
+    expect(await mixOf(aiko, "decade", "1880", "2027-04-01")).toEqual({
+      title: "1880s mix",
+      trackIds: [],
+    });
+  });
+
   it("refuses a mix it cannot name, and an artist the caller does not see", async () => {
     if (stack === undefined) return;
     const aiko = await member(stack, "aiko");
