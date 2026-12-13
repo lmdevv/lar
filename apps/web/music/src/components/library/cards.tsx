@@ -112,25 +112,37 @@ export function PageHeader({
   );
 }
 
-/** A section title with an optional "See all" link. Phones show the iOS chevron instead. */
+/**
+ * A section title with an optional "See all" link. Phones show the iOS chevron instead.
+ *
+ * @param id - The title's id, for a section named by it (`aria-labelledby`).
+ */
 export function SectionHeader({
   title,
   to,
+  id,
   className,
 }: {
   readonly title: string;
   readonly to?: LinkProps["to"];
+  readonly id?: string;
   readonly className?: string;
 }) {
   return (
     <div className={cn("flex items-baseline justify-between gap-4", className)}>
       {to === undefined ? (
-        <h2 className="font-sans text-phone-title leading-lg font-bold tracking-snug text-text lg:text-lg/lg lg:font-semibold lg:tracking-tight">
+        <h2
+          id={id}
+          className="font-sans text-phone-title leading-lg font-bold tracking-snug text-text lg:text-lg/lg lg:font-semibold lg:tracking-tight"
+        >
           {title}
         </h2>
       ) : (
         <Link to={to} className="group flex items-center gap-1 lg:pointer-events-none">
-          <h2 className="font-sans text-phone-title leading-lg font-bold tracking-snug text-text lg:text-lg/lg lg:font-semibold lg:tracking-tight">
+          <h2
+            id={id}
+            className="font-sans text-phone-title leading-lg font-bold tracking-snug text-text lg:text-lg/lg lg:font-semibold lg:tracking-tight"
+          >
             {title}
           </h2>
           <ChevronRightIcon
