@@ -15,10 +15,10 @@ export const listenEnd = v.union(v.literal("finished"), v.literal("skipped"), v.
 /**
  * The music catalog (`artists`, `albums`, `tracks`, and `localLyrics`; ADR 0024), the artist
  * credits that link each song and album to every artist it credits, and what each person keeps of
- * it: playlists, likes, plays, the listening log, and the queue (ADR 0005). A library's track total is its core item
- * count, and its album, artist, and duration totals are counters in `totals.ts`. LRCLIB's answers
- * are in `lrclibLyrics`. Every write goes through `write.ts`, which keeps each document within its
- * bound in `fit.ts`.
+ * it: playlists, likes, plays, their listening stats, the listening log, and the queue (ADR 0005).
+ * A library's track total is its core item count, and its album, artist, and duration totals are
+ * counters in `totals.ts`. LRCLIB's answers are in `lrclibLyrics`. Every write goes through
+ * `write.ts`, which keeps each document within its bound in `fit.ts`.
  *
  * Rows a release before artist credits wrote lack the credit fields, which are optional until
  * every install's first scan after it rewrote them (ADR 0012, "a shape change to stored rows").
@@ -339,11 +339,64 @@ export const musicTables = {
     playbackId: nullable(v.string()),
     /** An offline play's start by its device's clock, so the same play sent again records once. */
     offlineAt: nullable(v.number()),
+    /**
+     * Set when the play is in its person's listening stats (`listening.ts`), in the mutation that
+     * added it; absent on a play stored before the stats, which `music/listening:catchUp` adds.
+     */
+    counted: v.optional(v.literal(true)),
   })
     .index("by_user_played", ["userId", "playedAt"])
     .index("by_user_playback", ["userId", "playbackId"])
     .index("by_user_track_offline", ["userId", "trackId", "offlineAt"])
+    .index("by_track", ["trackId"])
+    /** Plays not in the listening stats yet: those with no `counted`. */
+    .index("by_counted", ["counted"]),
+
+  /**
+   * How much one person played one song: their plays of it, the latest, and its rank, the plays'
+   * heat as `heat.ts` keeps it, so rows sort by how much they are played now. One row per person
+   * and song, written with each play (`listening.ts`); it goes when the song is deleted.
+   */
+  trackPlays: defineTable({
+    userId: v.id("users"),
+    trackId: v.id("tracks"),
+    count: v.number(),
+    lastPlayedAt: v.number(),
+    rank: v.number(),
+    /** Whether it has the plays On repeat needs (`OFTEN_PLAYS`), which On repeat reads by rank. */
+    often: v.boolean(),
+  })
+    .index("by_user_track", ["userId", "trackId"])
+    .index("by_user_often_rank", ["userId", "often", "rank"])
+    .index("by_user_count", ["userId", "count"])
     .index("by_track", ["trackId"]),
+
+  /** How much one person played one album's songs, as `trackPlays`; it goes with the album. */
+  albumPlays: defineTable({
+    userId: v.id("users"),
+    albumId: v.id("albums"),
+    count: v.number(),
+    lastPlayedAt: v.number(),
+    rank: v.number(),
+  })
+    .index("by_user_album", ["userId", "albumId"])
+    .index("by_user_rank", ["userId", "rank"])
+    .index("by_album", ["albumId"]),
+
+  /**
+   * How much one person played the songs crediting one artist, each song once for each artist it
+   * credits, as `trackPlays`; it goes with the artist.
+   */
+  artistPlays: defineTable({
+    userId: v.id("users"),
+    artistId: v.id("artists"),
+    count: v.number(),
+    lastPlayedAt: v.number(),
+    rank: v.number(),
+  })
+    .index("by_user_artist", ["userId", "artistId"])
+    .index("by_user_rank", ["userId", "rank"])
+    .index("by_artist", ["artistId"]),
 
   /**
    * How one start of a song ended in a person's listening log, written once when it ended and never

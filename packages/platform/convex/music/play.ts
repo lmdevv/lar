@@ -7,6 +7,8 @@ import { reachOf } from "../core/permissions/grants";
 import { issuePersonalTicket } from "../core/tickets";
 import { cost, repeated } from "./budget";
 import { MUSIC_BOUNDS, TABLE_BYTES } from "./fit";
+import { recordPlays } from "./listening";
+import type { NewPlay } from "./listening";
 import { scheduleRequest } from "./lyricLookups";
 import { personMeter, playDecider, readDecided } from "./person";
 import { musicStore } from "./write";
@@ -186,14 +188,9 @@ export const { start, report, reportOffline, end } = register({
 
     if (recorded !== null) return { recorded: false };
 
-    await store.insertPlay({
-      userId: caller.userId,
-      trackId: track._id,
-      albumId: track.albumId,
-      playedAt: Date.now(),
-      playbackId,
-      offlineAt: null,
-    });
+    await recordPlays(ctx, store, [
+      { userId: caller.userId, track, playedAt: Date.now(), playbackId, offlineAt: null },
+    ]);
 
     return { recorded: true };
   },
@@ -226,17 +223,17 @@ export const { start, report, reportOffline, end } = register({
       ),
     );
 
-    const playable = new Map<Id<"tracks">, Id<"albums">>(
+    const playable = new Map<Id<"tracks">, Doc<"tracks">>(
       decided.flatMap(({ track, allowed }) =>
-        track !== null && allowed ? [[track._id, track.albumId] as const] : [],
+        track !== null && allowed ? [[track._id, track] as const] : [],
       ),
     );
 
-    const written = await Promise.all(
-      unique.map(async (play) => {
-        const albumId = playable.get(play.trackId);
+    const fresh = await Promise.all(
+      unique.map(async (play): Promise<ReadonlyArray<NewPlay>> => {
+        const track = playable.get(play.trackId);
 
-        if (albumId === undefined) return false;
+        if (track === undefined) return [];
 
         const known = await store.first("plays", (q) =>
           q.withIndex("by_user_track_offline", (index) =>
@@ -247,22 +244,25 @@ export const { start, report, reportOffline, end } = register({
           ),
         );
 
-        if (known !== null) return false;
+        if (known !== null) return [];
 
-        await store.insertPlay({
-          userId: caller.userId,
-          trackId: play.trackId,
-          albumId,
-          playedAt: clamp(play.playedAt + skew, 0, now),
-          playbackId: null,
-          offlineAt: play.playedAt,
-        });
-
-        return true;
+        return [
+          {
+            userId: caller.userId,
+            track,
+            playedAt: clamp(play.playedAt + skew, 0, now),
+            playbackId: null,
+            offlineAt: play.playedAt,
+          },
+        ];
       }),
     );
 
-    return { recorded: written.filter(Boolean).length };
+    const recording = fresh.flat();
+
+    await recordPlays(ctx, store, recording);
+
+    return { recorded: recording.length };
   },
   end: async (ctx, { listens, clockOffsetMs }, caller) => {
     if (listens.length > LISTENS_MAX) {

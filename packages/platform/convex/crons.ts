@@ -30,6 +30,13 @@ crons.interval(
 
 crons.interval("delete week-old finished jobs", { hours: 1 }, internal.core.jobs.cleanup.sweep, {});
 
+crons.interval(
+  "add plays stored before the listening stats to them",
+  { minutes: 10 },
+  internal.music.listening.catchUp,
+  {},
+);
+
 crons.daily(
   "request the nightly backup",
   { hourUTC: 3, minuteUTC: 0 },

@@ -11,7 +11,7 @@ import { reachOf } from "../core/permissions/grants";
 import type { Reach } from "../core/permissions/grants";
 import type { Principal } from "../core/permissions/policy";
 import { trackPlayer } from "./access";
-import { AUTOPLAY_BATCH, autoplaySongs, shuffled } from "./autoplay";
+import { AUTOPLAY_BATCH, autoplaySongs } from "./autoplay";
 import { NO_COST, addCost, cost, meterFrom } from "./budget";
 import type { Cost } from "./budget";
 import { DOCUMENT_BYTES, TABLE_BYTES } from "./fit";
@@ -25,6 +25,7 @@ import {
 } from "./person";
 import type { Decider } from "./person";
 import { likedAmong, musicPresenter } from "./present";
+import { shuffled } from "./picking";
 import { TRACK_ROW_BYTES, pageRowsFor } from "./reads";
 import { musicStore } from "./write";
 import type { MusicStore } from "./write";

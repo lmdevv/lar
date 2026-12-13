@@ -33,6 +33,8 @@ import {
   namesWithin,
   titleKeyOf,
 } from "./fit";
+import { forgetCost } from "./listening";
+import type { Forget } from "./listening";
 import { LYRICS_ROWS_READ, atBound } from "./write";
 import type { MusicStore, Stored } from "./write";
 import type { ArtistCredit, LocalLyricSet, ScannedLyrics, ScannedTrack } from "./validators";
@@ -506,9 +508,10 @@ export interface CatalogBatch {
    * Settles the call: patches each album and artist whose counts moved, moves the library's
    * album, artist, and duration totals, deletes each album the call left without any track,
    * settles the credit strings whose uses moved and asks for a recheck of those whose evidence
-   * changed, and deletes each artist the call left credited by nothing. Answers the tracks on
-   * disk it added and removed, for the core's item count, and the artwork some row stopped using,
-   * which the server checks with `music/art:inUse` before it deletes any.
+   * changed, and deletes each artist the call left credited by nothing, then asks to forget the
+   * listening stats of the albums and artists it deleted. Answers the tracks on disk it added and
+   * removed, for the core's item count, and the artwork some row stopped using, which the server
+   * checks with `music/art:inUse` before it deletes any.
    */
   readonly finish: () => Promise<Counted<ReadonlyArray<string>>>;
 }
@@ -522,12 +525,14 @@ export interface BatchOptions {
 
 /**
  * Starts the catalog writes of one mutation in `libraryId`, which ask `rechecks` for the
- * rechecks the credit evidence they changed needs. Call `finish` once at the end.
+ * rechecks the credit evidence they changed needs, and `forget` to delete the listening stats of
+ * the albums and artists they deleted. Call `finish` once at the end.
  */
 export const catalogBatch = (
   store: MusicStore,
   libraryId: Id<"libraries">,
   rechecks: Rechecks,
+  forget: Forget,
   options: BatchOptions = {},
 ): CatalogBatch => {
   const artists = new Map<string, Stored<"artists"> | null>();
@@ -544,6 +549,9 @@ export const catalogBatch = (
   const bare = new Set<Id<"artists">>();
   const owed = new Set<string>();
   const released = new Set<string>();
+  /** Albums and artists the call deleted, whose listening stats go after it. */
+  const goneAlbums: Array<Id<"albums">> = [];
+  const goneArtists: Array<Id<"artists">> = [];
   let added = 0;
   let removed = 0;
   let durationMs = 0;
@@ -1300,6 +1308,7 @@ export const catalogBatch = (
     if (albumLink !== null || trackLink !== null || album !== null || track !== null) return null;
 
     await store.deleteArtist(artistId);
+    goneArtists.push(artistId);
 
     return artist.artHash;
   };
@@ -1323,6 +1332,7 @@ export const catalogBatch = (
     await Promise.all(links.map(async (link) => store.deleteAlbumArtist(link._id)));
     mayBeBare(album.artistId);
     await store.deleteAlbum(album._id);
+    goneAlbums.push(album._id);
     release(album.artHash, null);
   };
 
@@ -1428,6 +1438,11 @@ export const catalogBatch = (
     const freed = await inOrder([...bare], deleteIfBare);
 
     for (const artHash of freed) release(artHash, null);
+
+    const gone = { albumIds: goneAlbums, artistIds: goneArtists };
+
+    store.meter.charge(forgetCost(gone));
+    await forget(gone);
 
     return { value: [...released], added, removed };
   };

@@ -28,7 +28,8 @@
     "./stream-offset": "./src/stream-offset.ts",
     "./stream-quality": "./src/stream-quality.ts",
     "./use-connect": "./src/use-connect.ts",
-    "./guest-react": "./src/guest-react.tsx"
+    "./guest-react": "./src/guest-react.tsx",
+    "./home-shelves": "./src/home-shelves.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

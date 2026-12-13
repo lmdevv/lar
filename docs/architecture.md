@@ -86,8 +86,9 @@ group sessions and downloads.
 
 - **Movies** owns titles, files, metadata, trickplay, and the Jellyfin and Plex importer. Its
   clients are `apps/web/movies` and `apps/mobile/movies`.
-- **Music** owns tracks, albums, playlists, lyrics, crossfade, and gapless playback. Its clients
-  are `apps/web/music` and `apps/mobile/music`.
+- **Music** owns tracks, albums, playlists, lyrics, crossfade, gapless playback, and each
+  person's listening stats, which Home's personal shelves and mixes read. Its clients are
+  `apps/web/music` and `apps/mobile/music`.
 
 Each client searches its own catalog only (ADR 0020), and runs group sessions for its own domain
 only (ADR 0017).
