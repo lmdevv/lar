@@ -10,6 +10,15 @@ export type SheetSong = Pick<
   "id" | "title" | "artist" | "artistId" | "credits" | "album" | "albumId" | "liked"
 >;
 
+/** Where Song actions was opened from: a song row, or Now Playing (which also offers Jam). */
+export type SongSheetOrigin = "row" | "player";
+
+/** The parsed song actions route: the song and where its sheet was opened from. */
+export interface SongSheet {
+  readonly song: SheetSong;
+  readonly origin: SongSheetOrigin;
+}
+
 const SheetParams = Schema.Struct({
   id: TrackId,
   title: Schema.String,
@@ -20,24 +29,34 @@ const SheetParams = Schema.Struct({
   album: Schema.String,
   albumId: AlbumId,
   liked: Schema.Literals(["1", "0"]),
+  origin: Schema.optionalKey(Schema.Literals(["row", "player"])),
 });
 
 const decodeParams = Schema.decodeUnknownOption(SheetParams);
 
 const encodeParams = Schema.encodeSync(SheetParams);
 
-/** The route params that open the sheet for `song`. */
-export const songSheetParams = (song: SheetSong): typeof SheetParams.Encoded =>
-  encodeParams({
+/** Only Now Playing sets the origin. A link without one opens the regular song actions. */
+export const songSheetParams = (
+  song: SheetSong,
+  origin: SongSheetOrigin = "row",
+): typeof SheetParams.Encoded => {
+  const base = {
     ...Struct.pick(song, ["id", "title", "artist", "artistId", "credits", "album", "albumId"]),
-    liked: song.liked ? "1" : "0",
-  });
+    liked: song.liked ? ("1" as const) : ("0" as const),
+  };
+
+  return encodeParams(origin === "player" ? { ...base, origin } : base);
+};
 
 /** Route params as Expo Router reads them. */
 type RouteParams = Readonly<Record<string, string | ReadonlyArray<string> | undefined>>;
 
-/** The song the sheet's params describe, or null when they don't describe one. */
-export const parseSongSheet = (params: RouteParams): SheetSong | null =>
+/** The song and origin the sheet's params describe, or null when they don't describe one. */
+export const parseSongSheet = (params: RouteParams): SongSheet | null =>
   Option.getOrNull(
-    Option.map(decodeParams(params), ({ liked, ...song }) => ({ ...song, liked: liked === "1" })),
+    Option.map(decodeParams(params), ({ liked, origin, ...song }) => ({
+      song: { ...song, liked: liked === "1" },
+      origin: origin ?? "row",
+    })),
   );

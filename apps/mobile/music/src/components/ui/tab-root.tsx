@@ -108,7 +108,7 @@ export function TabRoot({ title, children, action, figures }: TabRootProps) {
         scrollEventThrottle={16}
         stickyHeaderIndices={STICKY_BAR}
         contentInsetAdjustmentBehavior="never"
-        className="flex-1 bg-content"
+        className="flex-1 overflow-visible bg-content"
         contentContainerClassName="pb-page-foot"
       >
         {beside ? (

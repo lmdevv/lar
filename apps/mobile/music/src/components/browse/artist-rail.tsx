@@ -9,7 +9,7 @@ import { useArtistVoiceOver, usePageRow } from "./rows";
 
 /**
  * One artist as a round tile: their art in a circle, their name under it. A tap opens the artist;
- * touching and holding shows the artist's menu over a preview of their page.
+ * touching and holding shows the artist's menu over a compact preview card.
  */
 function ArtistTile({ artist }: { readonly artist: ArtistCard }) {
   const row = usePageRow("artist", artist, { kind: "artist", artist });
@@ -65,7 +65,8 @@ export function ArtistRail({
         keyExtractor={(artist) => artist.id}
         renderItem={({ item }) => <ArtistTile artist={item} />}
         showsHorizontalScrollIndicator={false}
-        className="bleed-page"
+        removeClippedSubviews={false}
+        className="bleed-page overflow-visible"
         contentContainerClassName="gap-3 px-page tablet:gap-4"
         initialNumToRender={4}
         windowSize={3}
