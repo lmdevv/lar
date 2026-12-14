@@ -25,11 +25,11 @@ export const { list, add, remove } = registerWithArtworkTickets(register, {
     const sees = titleViewer(ctx.db, caller, reach);
 
     const page = await paginateAtMost(
-      ctx.db,
+      ctx,
       {
         table: "myList",
         index: "by_user_added",
-        range: (q) => q.eq("userId", caller.userId),
+        where: [["userId", caller.userId]],
         order: "desc",
       },
       paginationOpts,

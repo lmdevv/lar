@@ -1416,7 +1416,7 @@ export const { list, get, cancel } = registerWithArtworkTickets(register, {
     requireImporter(caller);
 
     const page = await paginateAtMost(
-      ctx.db,
+      ctx,
       { table: "imports", index: "by_creation_time", order: "desc" },
       paginationOpts,
       RUNS_PAGE_MAX,

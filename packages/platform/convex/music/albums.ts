@@ -91,8 +91,8 @@ export const { list, get, tracks } = register({
     const { row: album, gate } = await requireAlbum(ctx.db, reach, albumId);
 
     const page = await paginateAtMost(
-      ctx.db,
-      { table: "tracks", index: "by_album", range: (q) => q.eq("albumId", album._id) },
+      ctx,
+      { table: "tracks", index: "by_album", where: [["albumId", album._id]] },
       paginationOpts,
       pageRowsFor(reach, ALBUM_TRACK_READS, TRACK_ROW_BYTES),
     );
