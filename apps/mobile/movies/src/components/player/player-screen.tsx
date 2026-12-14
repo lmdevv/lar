@@ -231,6 +231,7 @@ function PlayerSession({
   const networkHold = useRef<{
     readonly positionMs: number;
     readonly play: boolean;
+    readonly quality: QualityChoice;
     readonly tracks: NonNullable<StartChoices["tracks"]>;
     readonly episodeId: EpisodeId | null;
   } | null>(null);
@@ -278,7 +279,7 @@ function PlayerSession({
           },
         });
       },
-      quality: startQuality,
+      quality: networkHold.current?.quality ?? startQuality,
       qualityOverride: () => qualityOverride.current,
       intentAt: attemptIntent.current,
       play: networkHold.current?.play ?? attemptPlay.current,
@@ -297,6 +298,7 @@ function PlayerSession({
         networkHold.current = {
           positionMs: created.port.positionMs(),
           play: created.port.wantsToPlay(),
+          quality: current.quality,
           tracks: { audioStreamIndex: current.audioStreamIndex, subtitleId: current.subtitleId },
           episodeId:
             current.playback.started.episode === null
