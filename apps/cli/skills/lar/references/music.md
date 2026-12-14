@@ -533,7 +533,7 @@ Show your queue: the entry playing, how many there are, shuffle, repeat, and aut
 - Does: reads
 - Scope: music:play
 - Arguments: none
-- Result: `{ current: Id<"playQueueEntries"> | null; count: number; shuffle: boolean; repeat: "off" | "all" | "one"; autoplay: boolean; revision: number }`
+- Result: `{ current: Id<"playQueueEntries"> | null; count: number; shuffle: boolean; repeat: "off" | "all" | "one"; autoplay: boolean; revision: number; jumpReturnsRevision?: boolean }`
 
 ## `music.queue.jump`
 
@@ -543,8 +543,8 @@ Make a queue entry the one playing.
 - Kind: mutation
 - Does: adds
 - Scope: music:play
-- Arguments: `{ itemId: Id<"playQueueEntries"> }`
-- Result: `null`
+- Arguments: `{ itemId: Id<"playQueueEntries">; withRevision?: boolean }`
+- Result: `number | null`
 
 ## `music.queue.list`
 

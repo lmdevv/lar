@@ -32,6 +32,7 @@ export interface QueueInfo {
   readonly autoplay: boolean;
   /** The revision of the queue the core read. */
   readonly revision: number;
+  readonly jumpReturnsRevision?: boolean;
 }
 
 /** A `music.queue.list` page as the core answers it, with the revision of the queue it read. */
@@ -171,7 +172,7 @@ export const queueStateOf = <Row, T extends Track>(
   entries: listing.rows.map(entryOf),
   complete: listing.revision === info.revision,
   current: info.current,
-  revision: info.revision,
+  revision: info.jumpReturnsRevision === true ? info.revision : undefined,
   shuffle: info.shuffle,
   repeat: info.repeat,
   autoplay: info.autoplay,

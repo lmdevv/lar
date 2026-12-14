@@ -364,7 +364,10 @@ describe.skipIf(stack === undefined)("music command limits", { timeout: 300_000 
 
     const mark = await logMark(stack);
 
-    await client.mutation(api.music.queue.jump, { itemId: last });
+    const revision = await client.mutation(api.music.queue.jump, {
+      itemId: last,
+      withRevision: true,
+    });
 
     const topped = await allPages((cursor) =>
       client.query(api.music.queue.list, { paginationOpts: { numItems: 200, cursor } }),
@@ -379,6 +382,7 @@ describe.skipIf(stack === undefined)("music command limits", { timeout: 300_000 
     ]);
     expect(await client.query(api.music.queue.get, {})).toMatchObject({
       current: last,
+      revision,
       count: 1000,
     });
     expect(withinLimits(await usageSince(stack, mark, api.music.queue.jump, 1))).toBe(true);

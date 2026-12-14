@@ -8127,6 +8127,7 @@ export const coreCommands = {
       repeat: Schema.Union([Schema.Literal("off"), Schema.Literal("all"), Schema.Literal("one")]),
       autoplay: Schema.Boolean,
       revision: Schema.Finite,
+      jumpReturnsRevision: Schema.optionalKey(Schema.Boolean),
     }),
     method: (platform) => platform.music.queue.get,
   }),
@@ -8138,8 +8139,11 @@ export const coreCommands = {
     refusesKeys: false,
     tool: "anywhere",
     summary: "Make a queue entry the one playing",
-    args: Schema.Struct({ itemId: Schema.String.pipe(Schema.brand("Id<playQueueEntries>")) }),
-    result: Schema.Null,
+    args: Schema.Struct({
+      itemId: Schema.String.pipe(Schema.brand("Id<playQueueEntries>")),
+      withRevision: Schema.optionalKey(Schema.Boolean),
+    }),
+    result: Schema.Union([Schema.Finite, Schema.Null]),
     method: (platform) => platform.music.queue.jump,
   }),
   "music.queue.list": coreCommand({

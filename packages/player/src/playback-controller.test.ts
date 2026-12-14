@@ -476,58 +476,8 @@ describe("PlaybackController", () => {
     expect(record.loads).toHaveLength(2);
   });
 
-  it("keeps the latest skip when the core echoes an earlier jump to the same song", async () => {
-    const { controller, gates } = setup();
-    const first = queueOf([one, two], "1");
-    const second = queueOf([one, two], "2");
-
-    controller.sync(first);
-    await controller.next();
-    await controller.previous();
-    gates.jump.holding = true;
-
-    const forward = controller.next();
-
-    controller.sync({ ...second, complete: false });
-    controller.sync(second);
-    gates.jump.release("2");
-    await forward;
-    controller.sync(first);
-
-    const back = controller.previous();
-
-    controller.sync(second);
-
-    expect(controller.getSnapshot().current).toBe("1");
-
-    // The last jump reaches the queue before its command answers. A later change still wins.
-    controller.sync(queueOf([one, two], "1"));
-    controller.sync(second);
-    gates.jump.release("1");
-    await back;
-
-    expect(controller.getSnapshot().current).toBe("2");
-  });
-
-  it("ignores a remote jump sent before the current sequence of skips", async () => {
-    const { controller, sent } = setup();
-    const tracks = [one, two, three];
-
-    controller.sync(queueOf(tracks, "1", { revision: 2 }));
-    await controller.next();
-    await controller.previous();
-    controller.sync(queueOf(tracks, "3", { revision: 3 }));
-    await controller.next();
-
-    expect(names(sent).filter((name) => name.startsWith("jump:"))).toEqual([
-      "jump:2",
-      "jump:1",
-      "jump:2",
-    ]);
-  });
-
-  it("keeps the fourth skip when a remote jump and the first skip both reach the second song", async () => {
-    const { controller, gates, sent } = setup({ readQueue: async () => ({ revision: 7 }) });
+  it("keeps the fourth skip when the remote jump and first skip both reach song two", async () => {
+    const { controller, gates, sent } = setup({ jumpRevisions: [4, 5, 6, 7] });
 
     controller.sync(queueAt("1", 2));
     gates.jump.holding = true;
@@ -538,79 +488,61 @@ describe("PlaybackController", () => {
     controller.sync(queueAt("2", 3));
     gates.jump.release("2");
     await first;
+    controller.sync({ ...queueAt("2", 4), complete: false });
     controller.sync(queueAt("2", 4));
     gates.jump.release("1");
     await second;
     controller.sync(queueAt("1", 5));
+    expect(controller.getSnapshot().current).toBe("2");
+    gates.jump.release("2");
+    await third;
 
-    const fourth = controller.previous();
-
+    gates.jump.holding = false;
+    await controller.previous();
     expect(names(sent).filter((name) => name.startsWith("jump:"))).toEqual([
       "jump:2",
       "jump:1",
       "jump:2",
       "jump:1",
     ]);
-    gates.jump.release("2");
-    await third;
-    gates.jump.release("1");
-    await fourth;
     controller.sync(queueAt("2", 6));
     expect(controller.getSnapshot().current).toBe("1");
     controller.sync(queueAt("1", 7));
+    expect(controller.getSnapshot().current).toBe("1");
     controller.sync(queueAt("3", 8));
     expect(controller.getSnapshot().current).toBe("3");
   });
 
-  it("keeps a successful skip when the queue read fails before the subscription updates", async () => {
-    const { controller } = setup({
-      readQueue: async () => Promise.reject(new Error("Disconnected")),
-    });
+  it("follows a later remote move delivered before the jump answers", async () => {
+    const { controller, gates } = setup({ jumpRevisions: [4] });
+
+    controller.sync(queueAt("1", 1));
+    gates.jump.holding = true;
+    const next = controller.next();
+
+    // A remote return from the same destination preceded this jump.
+    controller.sync(queueAt("2", 2));
+    controller.sync(queueAt("1", 3));
+    expect(controller.getSnapshot().current).toBe("2");
+
+    // Only the subsequent remote move is delivered on reconnect.
+    controller.sync(queueAt("3", 5));
+    gates.jump.release("2");
+    await next;
+    expect(controller.getSnapshot()).toMatchObject({ current: "3", error: null });
+  });
+
+  it("ignores a remote jump sent before the skips and follows one after reconnect", async () => {
+    const { controller } = setup({ jumpRevisions: [4, 5, 6] });
 
     controller.sync(queueAt("1", 2));
     await controller.next();
-    expect(controller.getSnapshot().current).toBe("2");
-    controller.sync(queueAt("2", 3));
-    controller.sync(queueAt("3", 4));
-    expect(controller.getSnapshot().current).toBe("3");
-  });
-
-  it.each([
-    { result: "succeeds", readQueue: async () => ({ revision: 5 }) },
-    { result: "fails", readQueue: async () => Promise.reject(new Error("Disconnected")) },
-  ])(
-    "follows a later remote move delivered before the jump answers when the read $result",
-    async ({ readQueue }) => {
-      const { controller, gates } = setup({ readQueue });
-
-      controller.sync(queueAt("1", 1));
-      gates.jump.holding = true;
-      const next = controller.next();
-
-      // A remote return from the same destination preceded this jump.
-      controller.sync(queueAt("2", 2));
-      controller.sync(queueAt("1", 3));
-      expect(controller.getSnapshot().current).toBe("2");
-
-      // Only the subsequent remote move is delivered on reconnect.
-      controller.sync(queueAt("3", 5));
-      gates.jump.release("2");
-      await next;
-      expect(controller.getSnapshot()).toMatchObject({ current: "3", error: null });
-    },
-  );
-
-  it("follows a remote move after reconnection coalesces repeated skips", async () => {
-    const { controller } = setup();
-    const tracks = [one, two, three];
-
-    controller.sync(queueOf(tracks, "1", { revision: 1 }));
-    await controller.next();
     await controller.previous();
+    controller.sync(queueAt("3", 3));
     await controller.next();
-    controller.sync(queueOf(tracks, "2", { revision: 4 }));
-    controller.sync(queueOf(tracks, "1", { revision: 5 }));
-
+    expect(controller.getSnapshot().current).toBe("2");
+    controller.sync(queueAt("2", 6));
+    controller.sync(queueAt("1", 7));
     expect(controller.getSnapshot().current).toBe("1");
   });
 

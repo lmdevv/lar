@@ -357,10 +357,8 @@ const createController = ({
         return platform.music.queue.play(shuffle === undefined ? started : { ...started, shuffle });
       },
       track: (trackId) => platform.music.tracks.get({ trackId: asTrackId(trackId) }),
-      readQueue: platform.music.queue.get,
-      jump: async (itemId) => {
-        await platform.music.queue.jump({ itemId: asItemId(itemId) });
-      },
+      jump: (itemId, options) =>
+        platform.music.queue.jump({ itemId: asItemId(itemId), ...options }),
       report: async (trackId, playbackId) => {
         await platform.music.play.report({ trackId: asTrackId(trackId), playbackId });
       },

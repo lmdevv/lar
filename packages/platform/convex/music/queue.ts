@@ -595,6 +595,7 @@ export const { get, list, play, add, remove, move, clear, jump, shuffle, repeat,
         repeat: queue.repeat,
         autoplay: queue.autoplay,
         revision: queue.revision,
+        jumpReturnsRevision: true,
       };
     },
     list: async (ctx, { paginationOpts }, caller) => {
@@ -864,13 +865,13 @@ export const { get, list, play, add, remove, move, clear, jump, shuffle, repeat,
 
       return null;
     },
-    jump: async (ctx, { itemId }, caller) => {
+    jump: async (ctx, { itemId, withRevision }, caller) => {
       const { session, queue } = await open(ctx, caller);
       const entry = await entryOf(session, queue, itemId);
 
-      await toppedUp(session, await saved(session, queue, { current: entry._id }));
+      const written = await toppedUp(session, await saved(session, queue, { current: entry._id }));
 
-      return null;
+      return withRevision === true ? written.revision : null;
     },
     shuffle: async (ctx, { on }, caller) => {
       const { session, queue } = await open(ctx, caller);
