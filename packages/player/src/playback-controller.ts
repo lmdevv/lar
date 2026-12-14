@@ -171,6 +171,7 @@ export interface LoadedReady {
  * where each entry starts and whether it plays, and the system's media controls move it.
  */
 export interface SessionMode {
+  readonly sessionId?: string;
   /** Where `itemId` stands now on the session's clock, and whether the session plays. */
   readonly startAt: (itemId: string) => SessionStart;
   /** The lock screen's and media keys' moves, which go to the session. */
@@ -1321,6 +1322,10 @@ export class PlaybackController {
     const target = this.#reportTarget();
 
     return target === null ? null : { playbackId: target.playbackId, startId: target.startId };
+  }
+
+  get sessionId(): string | undefined {
+    return this.#session?.sessionId;
   }
 
   /**

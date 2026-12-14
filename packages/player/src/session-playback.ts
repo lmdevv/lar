@@ -498,7 +498,11 @@ export class SessionPlayback<T extends Track = Track> {
       this.#stopFollower();
       this.#movingOn = null;
       this.#controller.followSession(
-        { startAt: (itemId) => this.#startAt(itemId), controls: this.#controls },
+        {
+          sessionId: view.sessionId,
+          startAt: (itemId) => this.#startAt(itemId),
+          controls: this.#controls,
+        },
         started,
       );
     }
