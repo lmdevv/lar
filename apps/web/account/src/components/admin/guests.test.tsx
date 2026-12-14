@@ -79,6 +79,12 @@ describe("GuestsView", () => {
       "Hide activity Revoke activity of s1",
     );
   });
+
+  it("shows an expiry date only for open and expired links", () => {
+    expect(textOf(links(loaded([open])))).toContain(" · ends ");
+    expect(textOf(links(loaded([{ ...open, state: "expired" }])))).toContain(" · ended ");
+    expect(textOf(links(loaded([revoked, { ...open, state: "dead" }])))).not.toMatch(/ · end/u);
+  });
 });
 
 describe("GuestSettingsView", () => {
