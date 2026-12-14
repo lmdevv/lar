@@ -184,12 +184,20 @@ export const nextEpisodeAfter = async (
 
   if (sameSeason !== null || episode.seasonNumber === 0) return sameSeason;
 
-  return db
+  const laterSeason = await db
     .query("episodes")
     .withIndex("by_title_order", (q) =>
       q.eq("titleId", episode.titleId).gt("seasonNumber", episode.seasonNumber),
     )
     .first();
+
+  return (
+    laterSeason ??
+    db
+      .query("episodes")
+      .withIndex("by_title_order", (q) => q.eq("titleId", episode.titleId).eq("seasonNumber", 0))
+      .first()
+  );
 };
 
 const firstEpisode = async (
@@ -296,24 +304,18 @@ const firstUnwatched = async (
 const SCAN_BATCH = 10;
 
 /**
- * The first episode after `episode` the person has not watched, past at most `maxSkipped`
- * watched ones; with `giveUp`, the one after those when all of them were watched. Each episode
- * query and progress lookup is charged first, empty ones included, and a scan the charge refuses
- * finds nothing.
+ * The first episode after `episode` the person has not watched, past at most
+ * `MAX_SKIPPED_EPISODES` watched ones. Each episode query and progress lookup is charged first.
  */
 const scanUnwatched = async (
   db: DatabaseReader,
   userId: Id<"users">,
   episode: ScanStart,
-  maxSkipped: number,
-  giveUp: boolean,
   charge: Charge,
   settle: Settle = NO_SETTLE,
 ): Promise<Doc<"episodes"> | null> => {
-  const step = async (after: ScanStart, skipped: number): Promise<Doc<"episodes"> | null> => {
-    const left = maxSkipped - skipped;
-    const wanted = left <= SCAN_BATCH ? left + 1 : SCAN_BATCH;
-
+  const step = async (after: ScanStart, left: number): Promise<Doc<"episodes"> | null> => {
+    const wanted = Math.min(left, SCAN_BATCH);
     const reserved = episodesOf(wanted, 2);
 
     if (!charge(reserved)) return null;
@@ -321,20 +323,18 @@ const scanUnwatched = async (
     const batch = await followingEpisodes(db, after, wanted);
 
     settle(reserved, batch);
-    const found = await firstUnwatched(db, userId, batch.slice(0, left), 0, charge);
+    const found = await firstUnwatched(db, userId, batch, 0, charge);
 
     if (found.episode !== null || found.spent) return found.episode;
 
-    if (batch.length < wanted) return null;
-
-    if (found.examined >= left) return giveUp ? (batch[left] ?? null) : null;
+    if (batch.length < wanted || found.examined >= left) return null;
 
     const last = batch.at(-1);
 
-    return last === undefined ? null : step(last, skipped + found.examined);
+    return last === undefined ? null : step(last, left - found.examined);
   };
 
-  return step(episode, 0);
+  return step(episode, MAX_SKIPPED_EPISODES + 1);
 };
 
 const latestShowProgress = async (
@@ -371,15 +371,8 @@ export const upNextEpisode = async (
   if (!isFinished(latest)) return episode;
 
   return (
-    (await scanUnwatched(db, userId, episode, MAX_SKIPPED_EPISODES, true, UNBOUNDED)) ??
-    (await scanUnwatched(
-      db,
-      userId,
-      regularStart(titleId),
-      MAX_SKIPPED_EPISODES,
-      false,
-      UNBOUNDED,
-    )) ??
+    (await scanUnwatched(db, userId, episode, UNBOUNDED)) ??
+    (await scanUnwatched(db, userId, regularStart(titleId), UNBOUNDED)) ??
     firstEpisode(db, titleId)
   );
 };
@@ -447,9 +440,11 @@ export const openingSeasonOf = async (
  * What one {@link scanUnwatched} reads at most: past up to `MAX_SKIPPED_EPISODES` watched episodes,
  * `SCAN_BATCH` at a time over two ranges each, with each one's progress.
  */
+const SCAN_EPISODES = MAX_SKIPPED_EPISODES + 1;
+
 const SCAN_READS: Reads = plus(
-  episodesOf(MAX_SKIPPED_EPISODES + 1, 2 * Math.ceil(MAX_SKIPPED_EPISODES / SCAN_BATCH)),
-  times(queryOf(1), MAX_SKIPPED_EPISODES),
+  episodesOf(SCAN_EPISODES, 2 * Math.ceil(SCAN_EPISODES / SCAN_BATCH)),
+  times(queryOf(1), SCAN_EPISODES),
 );
 
 /**
@@ -532,14 +527,8 @@ const nextItemOf = async (
   episode: Doc<"episodes">,
   budget: ReadBudget,
 ): Promise<ContinueItem | null> => {
-  const next = await scanUnwatched(
-    db,
-    userId,
-    episode,
-    MAX_SKIPPED_EPISODES,
-    true,
-    budget.take,
-    (reserved, read) => settleRead(budget, reserved, read),
+  const next = await scanUnwatched(db, userId, episode, budget.take, (reserved, read) =>
+    settleRead(budget, reserved, read),
   );
 
   if (next === null || next.presentFileCount === 0 || !budget.take(queryOf(1))) return null;

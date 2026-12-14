@@ -1,7 +1,9 @@
 import { v } from "convex/values";
 
 import { register } from "../../commands/movies/metadata";
+import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
+import { internalMutation } from "../_generated/server";
 import type { DatabaseReader } from "../_generated/server";
 import { leaseAnswer, withJobLease } from "../core/jobs/held";
 import type { HeldJob } from "../core/jobs/held";
@@ -455,6 +457,30 @@ const checkedOverrides = (overrides: Overrides): Overrides => {
 
   return broken === undefined ? overrides : fail("invalid_args", broken.message);
 };
+
+/** Moves older year overrides into the title and genre browsing indexes in bounded batches. */
+export const indexYearOverrides = internalMutation({
+  args: {},
+  returns: v.null(),
+  handler: async (ctx): Promise<null> => {
+    const batchSize = 10;
+
+    const titles = await ctx.db
+      .query("titles")
+      .withIndex("by_source_year_override", (q) =>
+        q.eq("sourceYear", undefined).gt("overrides.year", undefined),
+      )
+      .take(batchSize);
+
+    await Promise.all(titles.map((title) => writeOverrides(ctx.db, title, title.overrides ?? {})));
+
+    if (titles.length === batchSize) {
+      await ctx.scheduler.runAfter(1_000, internal.movies.metadata.indexYearOverrides, {});
+    }
+
+    return null;
+  },
+});
 
 /**
  * The metadata commands. Each needs `movies:edit` and an `edit` grant on the title's library,

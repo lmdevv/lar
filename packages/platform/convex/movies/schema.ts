@@ -39,7 +39,10 @@ export const moviesTables = {
     sortName: v.string(),
     /** Lowercased sort name for ordering; an admin's sort name wins over the scanned one. */
     sortKey: v.string(),
+    /** The year used for browsing, including a metadata override when one is set. */
     year: nullable(v.number()),
+    /** Provider or scanner year to restore when a year override is cleared. */
+    sourceYear: v.optional(nullable(v.number())),
     overview: nullable(v.string()),
     tagline: nullable(v.string()),
     genres: v.array(v.string()),
@@ -109,6 +112,7 @@ export const moviesTables = {
     .index("by_kind_sort", ["kind", "sortKey"])
     .index("by_kind_added", ["kind", "addedAt"])
     .index("by_kind_year", ["kind", "year"])
+    .index("by_source_year_override", ["sourceYear", "overrides.year"])
     .searchIndex("search_text", { searchField: "searchText", filterFields: ["libraryId", "kind"] }),
 
   /**
