@@ -127,7 +127,7 @@ describe("PlaybackController", () => {
     expect(names(sent)).toStrictEqual(["play:a,b,0", "start:a"]);
   });
 
-  it("stays idle when another device changes the queue after a failed play", async () => {
+  it("stays idle when another device changes the queue during and after a failed play", async () => {
     const { controller, gates } = setup({ playCurrent: "1" });
 
     controller.sync(queueOf([one], "1"));
@@ -136,6 +136,9 @@ describe("PlaybackController", () => {
     const pending = controller.playTracks(["b"], 0);
 
     await settle();
+    controller.sync(queueOf([three], "3"));
+    await settle();
+    expect(controller.getSnapshot().engineStatus).toBe("idle");
     gates.play.fail("play", "The queue is full");
     await pending;
     controller.sync(queueOf([two], "2"));
@@ -303,6 +306,9 @@ describe("PlaybackController", () => {
     const playing = controller.playTracks(["b"], 0);
     await settle();
     controller.sync(queueOf([one], "1"));
+    await settle();
+    expect(controller.getSnapshot().engineStatus).toBe("idle");
+    await controller.togglePlay();
     await settle();
     gates.play.release("play");
     await playing;

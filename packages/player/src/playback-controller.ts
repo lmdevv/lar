@@ -1512,8 +1512,11 @@ export class PlaybackController {
       return;
     }
 
-    // A replacement queue can reach the subscription before its command answers.
-    if (this.#early?.itemId === null) this.#wantPlaying = this.#chosen;
+    // A paused Connect load can arrive before its write answers. Only the answer can start
+    // an idle player, since a subscription can also carry another device's edit.
+    if (this.#early?.itemId === null && this.#early.trackId === entry.track.id && !this.#chosen) {
+      this.#wantPlaying = false;
+    }
 
     // A device that holds a song, paused included, takes the new entry, so Connect still finds it
     // playing the queue and a remote's play reaches it (ADR 0018).
