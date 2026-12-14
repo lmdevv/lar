@@ -119,7 +119,7 @@ const pendingTracks = () => {
 
 interface VisibleCounts {
   readonly album: (album: Doc<"albums">, view: "card" | "detail") => Promise<TrackTotals>;
-  readonly artist: (artist: Doc<"artists">) => Promise<number>;
+  readonly artist: (artist: Doc<"artists">) => Promise<number | undefined>;
 }
 
 /** Visible song totals for cards and details that have already passed the library access check. */
@@ -197,7 +197,7 @@ export const visibleCounts = (db: DatabaseReader, reach: Reach): VisibleCounts =
 
       const library = await inLibrary(artist.libraryId);
 
-      if (library === null) return 0;
+      if (library === null) return undefined;
 
       const waiting = library.filter(
         (track) => track.credits?.some((credit) => credit.artistId === artist._id) === true,

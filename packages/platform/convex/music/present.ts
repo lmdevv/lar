@@ -156,13 +156,18 @@ export const catalogPresenter = (db: DatabaseReader, reach: Reach): CatalogPrese
         format: row.format,
       };
     },
-    artist: async (artist, artHash) => ({
-      id: artist._id,
-      name: artist.name,
-      albumCount: artist.albumCount,
-      trackCount: await counts.artist(artist),
-      artUrl: await present.art(artHash),
-    }),
+    artist: async (artist, artHash) => {
+      const trackCount = await counts.artist(artist);
+
+      const card = {
+        id: artist._id,
+        name: artist.name,
+        albumCount: artist.albumCount,
+        artUrl: await present.art(artHash),
+      };
+
+      return trackCount === undefined ? card : { ...card, trackCount };
+    },
   };
 };
 

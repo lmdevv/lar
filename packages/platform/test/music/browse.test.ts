@@ -359,6 +359,29 @@ describe.skipIf(stack === undefined)("music browsing", { timeout: 180_000 }, () 
     await runFunction(stack, internal.music.explicitTotals.catchUp, {}, Schema.Null);
     await runFunction(stack, internal.music.explicitTotals.catchUp, {}, Schema.Null);
     await check();
+
+    // An unrelated backlog must leave the client's full-song-list fallback available.
+    await runFunction(
+      stack,
+      internal.music.creditsProbe.seedBeforeCredits,
+      {
+        libraryId,
+        tracks: Array.from({ length: 65 }, (_, i) => ({
+          path: `${folder}/pending-${i}.flac`,
+          title: `Pending ${i}`,
+          artist: "Other",
+          album: "Pending",
+          explicit: true,
+        })),
+      },
+      Schema.Array(TrackId),
+    );
+
+    const artist = () => client.query(api.music.artists.get, { artistId });
+
+    expect((await artist()).artist.trackCount).toBeUndefined();
+    await runFunction(stack, internal.music.explicitTotals.catchUp, {}, Schema.Null);
+    expect((await artist()).artist.trackCount).toBe(1);
   });
 
   it("refuses catalog reads to a key without music:read", async () => {
