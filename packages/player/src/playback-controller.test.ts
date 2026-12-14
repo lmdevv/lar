@@ -131,6 +131,26 @@ describe("PlaybackController", () => {
     expect(names(sent)).toStrictEqual(["play:a,b,0", "start:a"]);
   });
 
+  it("stays idle when another device changes the queue during and after a failed play", async () => {
+    const { controller, gates } = setup({ playCurrent: "1" });
+
+    controller.sync(queueOf([one], "1"));
+    await settle();
+    gates.play.holding = true;
+    const pending = controller.playTracks(["b"], 0);
+
+    await settle();
+    controller.sync(queueOf([three], "3"));
+    await settle();
+    expect(controller.getSnapshot().engineStatus).toBe("idle");
+    gates.play.fail("play", "The queue is full");
+    await pending;
+    controller.sync(queueOf([two], "2"));
+    await settle();
+
+    expect(controller.getSnapshot().engineStatus).toBe("idle");
+  });
+
   it("plays nothing it asked for ahead when the queue command fails, and keeps the song playing", async () => {
     const { controller, record, gates } = setup({ playCurrent: "1" });
 
@@ -192,6 +212,29 @@ describe("PlaybackController", () => {
 
     expect(run.controller.playingHere()).toMatchObject({ trackId: "c", playing: true });
     expect(run.controller.getSnapshot().engineStatus).toBe("playing");
+  });
+
+  it("keeps a paused album silent when its first song is missing and sync beats the write", async () => {
+    const run = setup({ playCurrent: "1" });
+
+    await run.controller.playTracks(["a"], 0);
+    run.controller.sync(queueOf([one], "1"));
+    await settle();
+    run.answer.current = "3";
+    run.gates.play.holding = true;
+
+    const replacing = run.controller.playTracksAt(["b", "c"], () => ({
+      positionMs: 4_000,
+      playing: false,
+    }));
+
+    run.controller.sync(queueOf([three], "3"));
+    await settle();
+    expect(run.controller.playingHere()).toMatchObject({ trackId: "c", playing: false });
+    run.gates.play.release("play");
+    await replacing;
+    await settle();
+    expect(run.engine().samplePlayback()).toStrictEqual({ positionMs: 4_000, playing: false });
   });
 
   it("starts a new queue where and as its newest ask says when the queue loaded its song before the write answered", async () => {
@@ -290,6 +333,9 @@ describe("PlaybackController", () => {
     const playing = controller.playTracks(["b"], 0);
     await settle();
     controller.sync(queueOf([one], "1"));
+    await settle();
+    expect(controller.getSnapshot().engineStatus).toBe("idle");
+    await controller.togglePlay();
     await settle();
     gates.play.release("play");
     await playing;
@@ -1840,6 +1886,43 @@ describe("PlaybackController listening log", () => {
       }),
     ]);
   });
+
+  it("counts the song the host brings into a session as one session listen", async () => {
+    const run = await playing([one]);
+
+    run.listen(4_000);
+    run.controller.followSession(jam, true);
+    run.controller.sync(queueOf([entry("a", "s1")], "s1"));
+    await settle();
+    expect(run.listens.kept).toMatchObject([{ session: true, heardMs: 4_000 }]);
+    run.listen(6_000);
+    run.controller.followSession(null);
+    await settle();
+
+    expect(run.listened).toMatchObject([
+      { trackId: "a", startedAt: 1_000_000, heardMs: 10_000, session: true },
+    ]);
+  });
+
+  it.each(["a", "b"])(
+    "checks the Jam track %s when the host finishes before it arrives",
+    async (id) => {
+      const run = await playing([entry("a", "1", 5_000)]);
+
+      run.listen(4_000);
+      run.controller.followSession(jam, true);
+      run.controller.sync(queueOf([], "s1"));
+      run.listen(1_000);
+      run.engine().finish();
+      await settle();
+      run.controller.sync(queueOf([entry(id, "s1")], "s1"));
+      await settle();
+
+      expect(run.listened).toMatchObject([
+        { trackId: "a", heardMs: 5_000, end: "finished", session: id === "a" },
+      ]);
+    },
+  );
 
   it("records the listener's own song as stopped when they join a session, and the session's songs as the session's", async () => {
     const run = await playing([one, two]);

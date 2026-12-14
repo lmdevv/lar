@@ -517,6 +517,7 @@ type Requested = Result.Result<ResolvedSource, StreamRefused | SourceUnreachable
  * before.
  */
 interface EarlyStart {
+  readonly pausedFor: (trackId: string) => boolean;
   /** The song guessed: the one at the index the play named. */
   readonly trackId: string;
   /** The entry `music.queue.play` answered; null until it answers. */
@@ -636,6 +637,8 @@ export class PlaybackController {
    * a session from it, until the session's first entry arrives.
    */
   #adopting = false;
+  /** A song that ended before the Jam named the track it adopted. */
+  #adoptionEnd: number | null = null;
   #rate = 1;
   /** Session followers listening for the events of the entry each follows. */
   readonly #followers = new Set<FollowerListener>();
@@ -996,10 +999,14 @@ export class PlaybackController {
     this.#env.nowPlaying.commanded();
     this.#unlockOutput();
     this.#skipped.clear();
-    this.#choose(startAt()?.playing ?? true);
+    this.#chosen = startAt()?.playing ?? true;
     this.#update({ error: null });
     const picked = trackIds[index ?? 0];
-    const early = picked === undefined ? null : this.#startEarly(picked);
+
+    const pausedFor = (id: string) =>
+      !(startAt()?.playing ?? this.#chosen) && trackIds.includes(id);
+
+    const early = picked === undefined ? null : this.#startEarly(picked, pausedFor);
 
     this.#early = early;
     const releases = this.#handOffs;
@@ -1534,6 +1541,12 @@ export class PlaybackController {
       return;
     }
 
+    // A paused Connect load can arrive before its write answers. Only the answer can start
+    // an idle player, since a subscription can also carry another device's edit.
+    if (this.#early?.itemId === null && this.#early.pausedFor(entry.track.id)) {
+      this.#wantPlaying = false;
+    }
+
     // A device that holds a song, paused included, takes the new entry, so Connect still finds it
     // playing the queue and a remote's play reaches it (ADR 0018).
     if (this.#wantPlaying || this.#loaded !== null) {
@@ -1600,7 +1613,13 @@ export class PlaybackController {
     this.#adopting = false;
 
     if (adopted !== null && adopted.entry.track.id === entry.track.id) {
-      this.#loaded = { ...adopted, entry };
+      const { listen } = adopted;
+      const began = listen.began === null ? null : { ...listen.began, session: true };
+
+      this.#loaded = { ...adopted, entry, listen: { ...listen, began } };
+
+      if (this.#adoptionEnd !== null) this.#endListen("finished");
+      else this.#keepListens();
       this.#update({ ready: { itemId: entry.itemId, load: this.#generation } });
 
       return;
@@ -1809,7 +1828,7 @@ export class PlaybackController {
    * Asks for `trackId`'s details and then its ticket, while the core writes the queue that opens
    * on it. `music.play.start` does not need the queue, so the song can play as soon as both answer.
    */
-  #startEarly(trackId: string): EarlyStart {
+  #startEarly(trackId: string, pausedFor: EarlyStart["pausedFor"]): EarlyStart {
     const started = this.#commands.track(trackId).then(
       async (track) => ({
         track,
@@ -1822,7 +1841,7 @@ export class PlaybackController {
       () => null,
     );
 
-    return { trackId, itemId: null, started, askedAt: this.#env.monotonicNow() };
+    return { trackId, pausedFor, itemId: null, started, askedAt: this.#env.monotonicNow() };
   }
 
   /**
@@ -2639,11 +2658,23 @@ export class PlaybackController {
     this.#endWait("closed");
     const loaded = this.#loaded;
 
+    const finishedAt = this.#adoptionEnd;
+
+    this.#adoptionEnd = null;
+
     const ended =
-      loaded === null ? null : endedListen(loaded.entry, loaded.listen, end, this.#env.now());
+      loaded === null
+        ? null
+        : endedListen(
+            loaded.entry,
+            loaded.listen,
+            finishedAt === null ? end : "finished",
+            finishedAt ?? this.#env.now(),
+          );
 
     if (loaded === null || ended === null) return;
     this.#loaded = { ...loaded, listen: { ...loaded.listen, ended: true } };
+
     this.#unsent = [...this.#unsent, ended].slice(-UNSENT_KEPT);
     this.sendListens();
   }
@@ -2958,7 +2989,8 @@ export class PlaybackController {
   #onEnded(): void {
     const loaded = this.#loaded;
 
-    this.#endListen("finished");
+    if (this.#adopting) this.#adoptionEnd ??= this.#env.now();
+    else this.#endListen("finished");
 
     // A session's song waits at its end until the session moves on, on its clock.
     if (this.#session !== null) {
