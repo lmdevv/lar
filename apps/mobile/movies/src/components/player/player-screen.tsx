@@ -169,6 +169,7 @@ interface PlayerSessionProps {
   readonly attempt: Attempt;
   readonly onRestart: (restart: Restart) => void;
   readonly choices: StartChoices;
+  readonly data: MobileDataGate;
   /** The screen's stall hold, which outlives each attempt so the next one plays the session on. */
   readonly carriedRef: RefObject<CarriedHold>;
   /** The watch screen's sleep timer, which outlives each episode's player. */
@@ -211,6 +212,7 @@ function PlayerSession({
   attempt,
   onRestart,
   choices,
+  data,
   carriedRef,
   sleepTimer,
   stillWatching,
@@ -222,13 +224,23 @@ function PlayerSession({
   const { mediaUrl } = useServer();
   const preferences = usePreferences();
   const [startPreferences] = useState(preferences);
+  const download = params.download ?? null;
+  const allowed = download !== null || data.step === "play";
+  const qualityOverride = useRef<QualityChoice | null>(null);
+
+  const networkHold = useRef<{
+    readonly positionMs: number;
+    readonly play: boolean;
+    readonly tracks: NonNullable<StartChoices["tracks"]>;
+    readonly episodeId: EpisodeId | null;
+  } | null>(null);
+
   const [controller, setController] = useState<PlayerController | null>(null);
   const restart = useRef(onRestart);
   const attemptIntent = useRef(attempt.intentAt);
   const attemptPlay = useRef(attempt.play);
   const inSessionNow = useRef(false);
   const titleId = asTitleId(params.titleId);
-  const download = params.download ?? null;
   const [args] = useState(() => (download === null ? startArgsOf(params) : null));
 
   useEffect(() => {
@@ -240,6 +252,12 @@ function PlayerSession({
   }, [attempt.intentAt]);
 
   useEffect(() => {
+    qualityOverride.current = data.saveData ? DATA_SAVER_QUALITY : null;
+  }, [data.saveData]);
+
+  useEffect(() => {
+    if (!allowed) return undefined;
+
     const created = new PlayerController({
       createVideo: createVideoPlayer,
       services: {
@@ -261,8 +279,9 @@ function PlayerSession({
         });
       },
       quality: startQuality,
+      qualityOverride: () => qualityOverride.current,
       intentAt: attemptIntent.current,
-      play: attemptPlay.current,
+      play: networkHold.current?.play ?? attemptPlay.current,
       session: () => inSessionNow.current,
       // The app may already be away when the player opens; a start then opens no stream.
       background: AppState.currentState === "background",
@@ -272,10 +291,24 @@ function PlayerSession({
     setController(created);
 
     return () => {
+      const current = created.getSnapshot();
+
+      if (current.playback !== null) {
+        networkHold.current = {
+          positionMs: created.port.positionMs(),
+          play: created.port.wantsToPlay(),
+          tracks: { audioStreamIndex: current.audioStreamIndex, subtitleId: current.subtitleId },
+          episodeId:
+            current.playback.started.episode === null
+              ? null
+              : asEpisodeId(current.playback.started.episode.id),
+        };
+      }
+
       created.dispose();
       setController(null);
     };
-  }, [platform, mediaServer, startQuality]);
+  }, [allowed, platform, mediaServer, startQuality]);
 
   useEffect(() => {
     if (controller === null) return undefined;
@@ -287,7 +320,7 @@ function PlayerSession({
     return () => subscription.remove();
   }, [controller]);
 
-  const online = usePlayStart(args);
+  const online = usePlayStart(allowed ? args : null);
   const offline = useDownloadSession(download, controller?.port ?? null);
 
   let startStep: PlaybackStep | null = null;
@@ -336,7 +369,9 @@ function PlayerSession({
 
   const seasonEpisodes = useSeasonEpisodes(titleId, episode?.seasonNumber ?? null);
 
-  const startedEpisode = episode === null ? null : asEpisodeId(episode.id);
+  const startedEpisode =
+    episode === null ? (networkHold.current?.episodeId ?? null) : asEpisodeId(episode.id);
+
   const routeEpisode = params.episodeId === undefined ? null : asEpisodeId(params.episodeId);
 
   const watching = useMemo(
@@ -364,7 +399,7 @@ function PlayerSession({
   }, [inSession]);
 
   useEffect(() => {
-    if (controller === null) return;
+    if (!allowed || controller === null) return;
 
     if (download !== null) {
       if (offline !== null && Result.isSuccess(offline)) {
@@ -380,19 +415,25 @@ function PlayerSession({
     const durationMs = begun.file.probe.durationMs;
 
     const begin = sessionMode === "session" ? sessionStart() : null;
-    const atMs = begin?.positionMs ?? attempt.startAtMs ?? begun.resumePositionMs;
+
+    const atMs =
+      begin?.positionMs ??
+      networkHold.current?.positionMs ??
+      attempt.startAtMs ??
+      begun.resumePositionMs;
 
     controller.start(
       PlaySource.Streamed({
         play: online.play,
         atMs: durationMs > 0 ? Math.min(atMs, durationMs) : atMs,
         audioStreamIndex:
-          startTracks?.audioStreamIndex ??
+          (networkHold.current?.tracks ?? startTracks)?.audioStreamIndex ??
           preferredTracks(startPreferences, begun.file.probe.audio, []).audioStreamIndex,
       }),
       begin === null ? {} : { play: begin.play },
     );
   }, [
+    allowed,
     controller,
     download,
     offline,
@@ -483,10 +524,12 @@ function PlayerSession({
     if (subtitlesFor.current === playback.started.sessionId) return;
     subtitlesFor.current = playback.started.sessionId;
 
+    const tracks = networkHold.current?.tracks ?? startTracks;
+
     const subtitleId =
-      startTracks === null
+      tracks === null
         ? preferredTracks(startPreferences, [], playback.stream.subtitles).subtitleId
-        : startTracks.subtitleId;
+        : tracks.subtitleId;
 
     if (subtitleId !== null) controller.selectSubtitle(subtitleId);
   }, [playing, controller, snapshot.playback, startPreferences, startTracks]);
@@ -494,7 +537,7 @@ function PlayerSession({
   const next = nextEpisode.status === "success" ? nextEpisode.data : null;
 
   const follow = useSessionFollow(together, {
-    player: playing && inSession ? (controller?.port ?? null) : null,
+    player: allowed && playing && inSession ? (controller?.port ?? null) : null,
     durationMs: durationSeconds > 0 ? durationSeconds * 1000 : null,
     nextEpisode: next,
     carriedRef,
@@ -741,6 +784,21 @@ function PlayerSession({
 
   // The screen lock or a next-episode card takes the controls' place.
   const covered = locked || showNext || shownCard !== null;
+
+  if (!allowed) {
+    return (
+      <MobileDataPanel
+        step={data.step}
+        following={inSession && !together.hosting}
+        onPlay={(saveData) => {
+          if (networkHold.current !== null)
+            networkHold.current = { ...networkHold.current, play: true };
+          attemptIntent.current = Date.now();
+          data.allow(saveData);
+        }}
+      />
+    );
+  }
 
   return (
     <View className="flex-1 bg-dark-bg" onTouchStart={stillWatching.acted}>
@@ -1126,54 +1184,100 @@ function StoppedPanel({
 const connectionOf = (state: Network.NetworkState): Connection => {
   if (state.type === Network.NetworkStateType.CELLULAR) return "cellular";
 
-  return state.type === undefined || state.type === Network.NetworkStateType.UNKNOWN
+  return state.type === undefined ||
+    state.type === Network.NetworkStateType.UNKNOWN ||
+    state.type === Network.NetworkStateType.NONE
     ? "unknown"
     : "other";
 };
 
 interface MobileDataGate {
-  readonly step: MobileDataStep | "checking";
-  readonly allow: () => void;
+  readonly step: MobileDataStep;
+  readonly saveData: boolean;
+  readonly allow: (saveData: boolean) => void;
 }
 
-const useMobileDataGate = (): MobileDataGate => {
+const useMobileDataGate = (streamed: boolean): MobileDataGate => {
   const { mobileData } = usePreferences();
   const [preference] = useState(mobileData);
-  const [step, setStep] = useState<MobileDataStep | "checking">("checking");
+
+  const [gate, setGate] = useState<{
+    readonly connection: Connection | null;
+    readonly step: MobileDataStep;
+    readonly saveData: boolean;
+  }>({ connection: null, step: "checking", saveData: false });
 
   useEffect(() => {
-    let live = true;
+    if (!streamed) return undefined;
 
-    const read = async (): Promise<Connection> => {
-      try {
-        return connectionOf(await Network.getNetworkStateAsync());
-      } catch {
-        return "unknown";
-      }
+    let live = true;
+    let heard = false;
+
+    const apply = (connection: Connection): void => {
+      if (!live) return;
+
+      setGate((current) => {
+        if (connection === current.connection) return current;
+
+        if (connection === "unknown" && current.connection !== null) return current;
+
+        return {
+          connection,
+          step: mobileDataStep(preference, connection, current.step),
+          saveData: false,
+        };
+      });
     };
 
-    void read().then((connection) => {
-      if (live) setStep(mobileDataStep(preference, connection));
+    const subscription = Network.addNetworkStateListener((state) => {
+      const connection = connectionOf(state);
 
-      return undefined;
+      if (connection === "unknown") return;
+      heard = true;
+      apply(connection);
     });
+
+    void Network.getNetworkStateAsync().then(
+      (state) => {
+        if (!heard) apply(connectionOf(state));
+
+        return undefined;
+      },
+      () => {
+        if (!heard) apply("unknown");
+      },
+    );
 
     return () => {
       live = false;
+      subscription.remove();
     };
-  }, [preference]);
+  }, [preference, streamed]);
 
-  return { step, allow: () => setStep("play") };
+  return {
+    step: gate.step,
+    saveData: gate.saveData,
+    allow: (saveData) =>
+      setGate((current) => {
+        if (current.step === "resume") return { ...current, step: "play" };
+
+        if (current.step !== "ask") return current;
+
+        return { ...current, step: "play", saveData };
+      }),
+  };
 };
 
 const closePlayer = (): void => router.back();
 
 function MobileDataPanel({
   step,
+  following,
   onPlay,
 }: {
-  readonly step: Exclude<MobileDataStep, "play"> | "checking";
-  readonly onPlay: (quality: QualityChoice | null) => void;
+  readonly step: Exclude<MobileDataStep, "play">;
+  readonly following: boolean;
+  readonly onPlay: (saveData: boolean) => void;
 }) {
   if (step === "checking") {
     return (
@@ -1187,12 +1291,12 @@ function MobileDataPanel({
     return (
       <View className="flex-1 bg-dark-bg">
         <ProblemPanel
-          title="Play on mobile data?"
-          description="This iPhone isn't on Wi-Fi. Streaming uses mobile data."
-          primary={{ label: "Play", retry: false, onPress: () => onPlay(null) }}
+          title={following ? "Can’t follow the session" : "Play on mobile data?"}
+          description="This iPhone is on mobile data. Choose a playback option to continue."
+          primary={{ label: "Play", retry: false, onPress: () => onPlay(false) }}
           secondary={{
             label: `Play at ${DATA_SAVER_QUALITY} to Save Data`,
-            onPress: () => onPlay(DATA_SAVER_QUALITY),
+            onPress: () => onPlay(true),
           }}
           onClose={closePlayer}
         />
@@ -1203,9 +1307,23 @@ function MobileDataPanel({
   return (
     <View className="flex-1 bg-dark-bg">
       <ProblemPanel
-        title="Wi-Fi only"
-        description="App Settings streams on Wi-Fi only, and this iPhone is on mobile data."
-        primary={{ label: "Close", retry: false, onPress: closePlayer }}
+        title={
+          following
+            ? "Can’t follow the session"
+            : step === "resume"
+              ? "Wi-Fi connected"
+              : "Waiting for Wi-Fi"
+        }
+        description={
+          step === "resume"
+            ? "You can resume playback on Wi-Fi."
+            : "App Settings streams on Wi-Fi only."
+        }
+        primary={
+          step === "resume"
+            ? { label: "Resume", retry: false, onPress: () => onPlay(false) }
+            : { label: "Close", retry: false, onPress: closePlayer }
+        }
         secondary={null}
         onClose={closePlayer}
       />
@@ -1229,6 +1347,7 @@ export function PlayerScreen({
   readonly stillWatching: StillWatchingControl;
 }) {
   const preferences = usePreferences();
+  const data = useMobileDataGate(params.download === undefined);
 
   const [choices, setChoices] = useState<StartChoices>({
     quality: preferences.quality,
@@ -1268,25 +1387,8 @@ export function PlayerScreen({
     );
   }, []);
 
-  const data = useMobileDataGate();
-
   // The player's own safe area: the modal turns to landscape, where the app's provider would still
   // report the portrait insets.
-  if (data.step !== "play" && params.download === undefined) {
-    return (
-      <SafeAreaProvider>
-        <MobileDataPanel
-          step={data.step}
-          onPlay={(quality) => {
-            if (quality !== null) setChoices((current) => ({ ...current, quality }));
-            setAttempt((current) => ({ ...current, intentAt: Date.now() }));
-            data.allow();
-          }}
-        />
-      </SafeAreaProvider>
-    );
-  }
-
   return (
     <SafeAreaProvider>
       <PlayerSession
@@ -1295,6 +1397,7 @@ export function PlayerScreen({
         attempt={attempt}
         onRestart={restart}
         choices={choices}
+        data={data}
         carriedRef={carriedRef}
         sleepTimer={sleepTimer}
         stillWatching={stillWatching}
