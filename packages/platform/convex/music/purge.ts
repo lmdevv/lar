@@ -7,7 +7,7 @@ import type { MutationCtx } from "../_generated/server";
 import { purgeStep } from "../core/scans";
 import { CALL_COST, NO_COST, cost, meterFrom } from "./budget";
 import type { Cost } from "./budget";
-import { catalogBatch } from "./catalog";
+import { REMOVE_COST, catalogBatch } from "./catalog";
 import { rechecksFor } from "./credits";
 import { forgetFor } from "./listening";
 import { clearDependents } from "./dependents";
@@ -79,7 +79,7 @@ export const tracksPage = (
       limit,
     });
 
-    const deleted = await batch.each(cleared, batch.remove);
+    const deleted = await batch.each(cleared, batch.remove, REMOVE_COST);
 
     const settled = await batch.finish();
 

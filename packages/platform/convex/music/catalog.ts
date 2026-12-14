@@ -332,18 +332,15 @@ export const RECREDIT_COST = sumCost([
  * of the track it replaces, and of the new credits settled, each artist a link left checked, the
  * credit strings its tags gained and lost and those of the track left missing at the old path
  * settled, and the credit strings its album gains and loses and the two others lose. Every other
- * write costs less.
+ * write costs less. A removal never looks up replacement artwork.
  */
-const WRITE_MOST = sumCost([
+export const REMOVE_COST = sumCost([
   atBound.read("tracks"),
   atBound.read("tracks"),
   atBound.read("albums"),
   atBound.read("artists"),
   atBound.read("albums", 4),
   atBound.patch("tracks"),
-  // One fallback per song and album credit. Only the former lead can read the track itself.
-  repeated(atBound.read("tracks"), 2 * CREDITS),
-  atBound.read("tracks"),
   atBound.read("tracks", 2),
   atBound.patch("albums"),
   atBound.patch("tracks"),
@@ -370,6 +367,13 @@ const WRITE_MOST = sumCost([
   ALBUM_SETTLING,
   EMPTYING,
   EMPTYING,
+]);
+
+const WRITE_MOST = sumCost([
+  REMOVE_COST,
+  // One fallback per song and album credit. Only the former lead can read the track itself.
+  repeated(atBound.read("tracks"), 2 * CREDITS),
+  atBound.read("tracks"),
 ]);
 
 /** A change in an album's tracks on disk and their length. */
