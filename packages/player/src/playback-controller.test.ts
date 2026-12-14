@@ -562,6 +562,19 @@ describe("PlaybackController", () => {
     expect(controller.getSnapshot().current).toBe("3");
   });
 
+  it("keeps a successful skip when the queue read fails before the subscription updates", async () => {
+    const { controller } = setup({
+      readQueue: async () => Promise.reject(new Error("Disconnected")),
+    });
+
+    controller.sync(queueAt("1", 2));
+    await controller.next();
+    expect(controller.getSnapshot().current).toBe("2");
+    controller.sync(queueAt("2", 3));
+    controller.sync(queueAt("3", 4));
+    expect(controller.getSnapshot().current).toBe("3");
+  });
+
   it.each([
     { result: "succeeds", readQueue: async () => ({ revision: 5 }) },
     { result: "fails", readQueue: async () => Promise.reject(new Error("Disconnected")) },

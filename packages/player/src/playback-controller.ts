@@ -1770,22 +1770,22 @@ export class PlaybackController {
 
   /** The subscription can deliver any number of earlier moves before this write answers. */
   async #writeJump(pending: PendingJump): Promise<void> {
-    const read = this.#queue?.revision === undefined ? undefined : this.#commands.readQueue;
+    const before = this.#queue?.revision;
+    const read = this.#commands.readQueue;
 
-    if (read !== undefined) pending.confirmAt = "writing";
+    if (before === undefined || read === undefined) return this.#commands.jump(pending.itemId);
+
+    pending.confirmAt = "writing";
     await this.#commands.jump(pending.itemId);
 
-    if (read === undefined || this.#pendingJump !== pending) return;
+    if (this.#pendingJump !== pending) return;
 
-    // Convex has applied the mutation by the time this read starts. React may have
-    // delivered that revision already, or may still be rendering an earlier one.
     const queue = await read().catch(() => null);
 
     if (this.#pendingJump !== pending) return;
 
-    // A failed read cannot undo a successful jump. Keep following the subscription.
-    if (queue === null) this.#pendingJump = null;
-    else pending.confirmAt = queue.revision;
+    // Every jump advances the revision. A failed read must not replay the pre-jump queue.
+    pending.confirmAt = Math.max(before + 1, queue?.revision ?? 0);
 
     if (this.#queue !== null) this.sync(this.#queue);
   }
