@@ -66,6 +66,8 @@ export type Revocation = "none" | "pending" | "confirmed" | "missing";
 
 /** Persists the current session's tokens. */
 export interface Interface {
+  /** Another client can update this store and notify us after an unreadable initial session. */
+  readonly shared?: boolean;
   /** The current session; none when the store holds no usable session. */
   readonly load: Effect.Effect<Option.Option<StoredSession>, TokenStorageError>;
   /**
@@ -478,6 +480,7 @@ export const layerShared = (store: SharedStore): Layer.Layer<TokenStorage> => {
   return Layer.succeed(
     TokenStorage,
     TokenStorage.of({
+      shared: true,
       load: attempt("load", "read", async (tx) => {
         const held = await sessionIn(tx);
         const id = Option.getOrNull(Option.flatMap(held, sessionOf));

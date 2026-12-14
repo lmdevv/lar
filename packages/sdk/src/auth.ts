@@ -1241,10 +1241,11 @@ export const makeEngine = Effect.fn("Auth.makeEngine")(function* (options: Optio
     return yield* revoked;
   });
 
-  // A client can open without a stored session when the browser cannot read its storage.
   const stored = yield* storage.load.pipe(
     Effect.catchTag("TokenStorageError", (error) =>
-      logStorageFailure(error).pipe(Effect.as(Option.none<StoredSession>())),
+      storage.shared === true
+        ? logStorageFailure(error).pipe(Effect.as(Option.none<StoredSession>()))
+        : Effect.fail(error),
     ),
   );
 

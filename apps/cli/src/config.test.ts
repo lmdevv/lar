@@ -49,6 +49,17 @@ const targetOf = (
   );
 
 describe("target resolution", () => {
+  it("reports a profile corrupted between resolution and connection", async () => {
+    const dir = await homeWith({ url: "http://localhost:3210", session: SESSION });
+    const target = await targetOf({ XDG_CONFIG_HOME: dir });
+
+    await writePrivateFile(target.path, "{");
+
+    const error = await Effect.runPromise(Effect.scoped(Effect.flip(connect(target, "required"))));
+
+    expect(error).toMatchObject({ _tag: "ConfigFileError" });
+  });
+
   it("prefers the flag, then LAR_PROFILE, then default, each in its own file", async () => {
     const dir = await homeWith();
     const flag = await targetOf({ XDG_CONFIG_HOME: dir, LAR_PROFILE: "env" }, Option.some("tv"));
