@@ -633,6 +633,8 @@ export class PlaybackController {
    * a session from it, until the session's first entry arrives.
    */
   #adopting = false;
+  /** A song that ended before the Jam named the track it adopted. */
+  #adoptionEnd: number | null = null;
   #rate = 1;
   /** Session followers listening for the events of the entry each follows. */
   readonly #followers = new Set<FollowerListener>();
@@ -1583,7 +1585,9 @@ export class PlaybackController {
       const began = listen.began === null ? null : { ...listen.began, session: true };
 
       this.#loaded = { ...adopted, entry, listen: { ...listen, began } };
-      this.#keepListens();
+
+      if (this.#adoptionEnd !== null) this.#endListen("finished");
+      else this.#keepListens();
       this.#update({ ready: { itemId: entry.itemId, load: this.#generation } });
 
       return;
@@ -2619,15 +2623,24 @@ export class PlaybackController {
     this.#endWait("closed");
     const loaded = this.#loaded;
 
+    const finishedAt = this.#adoptionEnd;
+
+    this.#adoptionEnd = null;
+
     const ended =
-      loaded === null ? null : endedListen(loaded.entry, loaded.listen, end, this.#env.now());
+      loaded === null
+        ? null
+        : endedListen(
+            loaded.entry,
+            loaded.listen,
+            finishedAt === null ? end : "finished",
+            finishedAt ?? this.#env.now(),
+          );
 
     if (loaded === null || ended === null) return;
     this.#loaded = { ...loaded, listen: { ...loaded.listen, ended: true } };
 
-    const listen = this.#adopting && end === "finished" ? { ...ended, session: true } : ended;
-
-    this.#unsent = [...this.#unsent, listen].slice(-UNSENT_KEPT);
+    this.#unsent = [...this.#unsent, ended].slice(-UNSENT_KEPT);
     this.sendListens();
   }
 
@@ -2941,7 +2954,8 @@ export class PlaybackController {
   #onEnded(): void {
     const loaded = this.#loaded;
 
-    this.#endListen("finished");
+    if (this.#adopting) this.#adoptionEnd ??= this.#env.now();
+    else this.#endListen("finished");
 
     // A session's song waits at its end until the session moves on, on its clock.
     if (this.#session !== null) {

@@ -1836,6 +1836,26 @@ describe("PlaybackController listening log", () => {
     ]);
   });
 
+  it.each(["a", "b"])(
+    "checks the Jam track %s when the host finishes before it arrives",
+    async (id) => {
+      const run = await playing([entry("a", "1", 5_000)]);
+
+      run.listen(4_000);
+      run.controller.followSession(jam, true);
+      run.controller.sync(queueOf([], "s1"));
+      run.listen(1_000);
+      run.engine().finish();
+      await settle();
+      run.controller.sync(queueOf([entry(id, "s1")], "s1"));
+      await settle();
+
+      expect(run.listened).toMatchObject([
+        { trackId: "a", heardMs: 5_000, end: "finished", session: id === "a" },
+      ]);
+    },
+  );
+
   it("records the listener's own song as stopped when they join a session, and the session's songs as the session's", async () => {
     const run = await playing([one, two]);
 
