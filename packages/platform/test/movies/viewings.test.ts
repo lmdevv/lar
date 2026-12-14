@@ -6,6 +6,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
+import { insertByHand } from "../admin";
 import { eventually } from "../core/jobs/driver";
 import { enroll } from "../devices";
 import type { Member } from "../devices";
@@ -154,6 +155,49 @@ describe.skipIf(stack === undefined)("movies viewing history", { timeout: 180_00
 
     expect(rest).toEqual([]);
     expect([kept?.watchedMs, kept?.toPositionMs]).toEqual([1_000, 11_000]);
+  });
+
+  it("allows report jitter once for a stream already playing at upgrade", async () => {
+    if (stack === undefined) return;
+
+    const name = "Big Buck Bunny";
+    const fileId = fileIn(shelf, name);
+    const lastAt = Date.now();
+    const startedAt = lastAt - 120_650;
+    const playbackId = `upgrade-${lastAt}`;
+
+    await insertByHand(stack, "viewings", [
+      {
+        name,
+        userId: shelf.kid.userId,
+        fileId,
+        titleId: titleIn(shelf, name),
+        episodeId: null,
+        episode: null,
+        deviceId: null,
+        offlineAt: null,
+        session: false,
+        utcOffsetMinutes: 0,
+        playbackId,
+        startedAt,
+        lastAt,
+        watchedMs: 120_000,
+        fromPositionMs: 0,
+        toPositionMs: 120_000,
+        durationMs: 600_000,
+      },
+    ]);
+
+    const report = reportOf(shelf.kid, fileId, { startedAt, playbackId });
+
+    await report({ positionMs: 120_650, watchedMs: 120_650 });
+    await report({ positionMs: 122_000, watchedMs: 122_000 });
+    await report({ positionMs: 124_000, watchedMs: 124_000 });
+
+    expect((await viewingsSince(shelf.kid, fileId, startedAt))[0]).toMatchObject({
+      watchedMs: 122_000,
+      toPositionMs: 122_000,
+    });
   });
 
   it("keeps elapsed picture time from a delayed streamed report and its retry", async () => {

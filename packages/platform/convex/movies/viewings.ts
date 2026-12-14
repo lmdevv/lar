@@ -6,7 +6,7 @@ import type { Doc, Id } from "../_generated/dataModel";
 import { internalMutation } from "../_generated/server";
 import type { DatabaseReader, MutationCtx } from "../_generated/server";
 import { MOST_PLAYED_MS } from "../core/lib/deviceClock";
-import { deletePlaybackStart, insertViewing, patchViewing } from "./write";
+import { deletePlaybackStart, insertPlaybackStart, insertViewing, patchViewing } from "./write";
 
 /**
  * Which start a viewing is: a streamed one by its `movies.play.start` playback id, which
@@ -120,16 +120,25 @@ export const recordViewing = async (
 
   if (existing !== null && existing.fileId !== file._id) return;
 
-  const observedStart = start?.startedAt ?? existing?._creationTime ?? report.at;
+  const observedStart =
+    start?.startedAt ??
+    (existing === null
+      ? report.at
+      : Math.min(existing._creationTime, existing.lastAt - existing.watchedMs));
+
+  // Anchor an older stream once so report jitter cannot earn a new allowance with every tick.
+  if (key.kind === "streamed" && start === null) {
+    await insertPlaybackStart(ctx.db, {
+      userId: report.userId,
+      fileId: file._id,
+      playbackId: key.playbackId,
+      startedAt: observedStart,
+    });
+  }
+
   const streamLimit = Math.max(0, report.at - observedStart) + STREAM_CLOCK_ALLOWANCE_MS;
-
-  const carried =
-    start === null && existing !== null
-      ? existing.watchedMs + Math.max(0, report.at - existing.lastAt)
-      : 0;
-
   const claimed = Math.min(report.watchedMs, MOST_PLAYED_MS);
-  const plausible = key.kind === "offline" || claimed <= Math.max(streamLimit, carried);
+  const plausible = key.kind === "offline" || claimed <= streamLimit;
   const watchedMs = plausible ? claimed : (existing?.watchedMs ?? 0);
 
   if (existing === null) {
