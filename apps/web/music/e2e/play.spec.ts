@@ -70,6 +70,40 @@ test("one sign-in at / opens /music signed in; a song plays and moves on to the 
   await expect.poll(() => audioSeconds(page), { timeout: 30_000 }).toBeGreaterThan(0.5);
 });
 
+test("a missing Albums route chunk leaves the song playing", async ({ page }) => {
+  if (stack === null) return;
+
+  await watchMedia(page);
+  await signIn(page, await createPerson(stack, "stale-tab", "member"));
+  await page.goto("/music/songs");
+
+  const song = page.getByRole("row", { name: new RegExp(`${FIRST_SONG}.*${album}`, "u") });
+
+  await song.dblclick();
+  await expect.poll(() => audioSeconds(page)).toBeGreaterThan(0.5);
+  await expect
+    .poll(() => page.evaluate(() => navigator.mediaSession.playbackState))
+    .toBe("playing");
+
+  const start = await audioSeconds(page);
+  const documentStarted = await page.evaluate(() => performance.timeOrigin);
+  const albumChunk = (url: URL) =>
+    (/\/albums\.index\.tsx$/u.test(url.pathname) &&
+      url.searchParams.get("tsr-split") === "component") ||
+    /\/assets\/albums\.index-[\w-]+\.js$/u.test(url.pathname);
+
+  await page.route(albumChunk, (route) => route.fulfill({ status: 404 }), { times: 1 });
+  const missing = page.waitForResponse(
+    (response) => albumChunk(new URL(response.url())) && response.status() === 404,
+  );
+
+  await page.getByRole("link", { name: "Albums", exact: true }).click();
+  await missing;
+  await expect.poll(() => page.evaluate(() => performance.timeOrigin)).toBe(documentStarted);
+  await expect(page.getByRole("button", { name: "Reload", exact: true })).toBeVisible();
+  await expect.poll(() => audioSeconds(page)).toBeGreaterThan(start + 0.5);
+});
+
 test("a member shares her private playlist with someone she picks, who then plays it", async ({
   browser,
   baseURL,
