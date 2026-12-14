@@ -1444,8 +1444,16 @@ describe.skipIf(!hasFfmpeg)("TranscodeCapabilities", () => {
           const capabilities = yield* TranscodeCapabilities.Service;
           const vp9: SourceVideo = { ...JPEG_RANGE, codec: "vp9", pixelFormat: "yuv420p" };
           const asked = request(vp9, "vp9", yield* vp9File);
-          const snapshot = yield* capabilities.resolve(asked);
           const key = capabilityKey(ImplId("decode.qsv"), "vp9/yuv420p");
+
+          yield* capabilities.inventory.pipe(
+            Effect.repeat({
+              schedule: Schedule.spaced("200 millis"),
+              until: (inventory) => Inventory.capabilityOf(inventory, key).evidence.length > 0,
+            }),
+          );
+
+          const snapshot = yield* capabilities.resolve(asked);
 
           assert.isTrue(snapshot.verified.has(key));
           assert.strictEqual(yield* statusOf(key), "unknown");

@@ -989,9 +989,13 @@ const make = Effect.gen(function* () {
   /**
    * Records why `key` cannot be probed while its generated clip `clip` cannot be used and no source
    * proves it, so the key is never unknown for no stated reason: an inconclusive probe with the
-   * clip's code, which puts its next try back as any inconclusive probe does.
+   * clip's code. Warmup leaves a viewer free to try the real source.
    */
-  const clipUnusableFor = Effect.fnUntraced(function* (key: CapabilityKey, clip: ClipName) {
+  const clipUnusableFor = Effect.fnUntraced(function* (
+    key: CapabilityKey,
+    clip: ClipName,
+    background: boolean,
+  ) {
     const reason = (yield* Ref.get(unusableClips)).get(clip);
     const known = yield* Ref.get(inventory);
     const at = yield* now;
@@ -1009,6 +1013,7 @@ const make = Effect.gen(function* () {
           detail: reason.detail,
           millis: 0,
           clip: reason.code,
+          background,
         }),
         Inventory.capabilityOf(known, key).epoch,
       ),
@@ -1039,7 +1044,7 @@ const make = Effect.gen(function* () {
     if (clip === undefined || Option.isSome(yield* clipOf(clip))) return planned;
     const fromSource = plannedProbe(target, snapshot, request, true);
 
-    if (fromSource === undefined) yield* clipUnusableFor(target.key, clip);
+    if (fromSource === undefined) yield* clipUnusableFor(target.key, clip, request === undefined);
 
     return fromSource;
   });
