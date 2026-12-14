@@ -7,12 +7,37 @@ import { copyBytes } from "../testing/byte-copies.ts";
 import * as FixtureWorkspace from "../testing/fixture-workspace.ts";
 import { scannerLayer, scanned } from "../testing/memory-scanner.ts";
 import * as LibraryScanner from "./library-scanner.ts";
+import { ScanActivity } from "./scan-activity.ts";
 import * as MemoryLibrary from "./memory-library.ts";
 
 const hasFfmpeg = await ffmpegAvailable();
 
 describe.skipIf(!hasFfmpeg)("LibraryScanner", () => {
   layer(scannerLayer, { excludeTestServices: true, timeout: "60 seconds" })((it) => {
+    it.effect("signals walk activity through folders without movies", () =>
+      Effect.gen(function* () {
+        const { root } = yield* FixtureWorkspace.Service;
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const scanner = yield* LibraryScanner.Service;
+        const folder = path.join(root, "empty-tree");
+
+        yield* fs.makeDirectory(path.join(folder, "one", "two"), { recursive: true });
+
+        let reads = 0;
+        yield* scanner
+          .scan({ libraryId: LibraryId.make("empty"), root: folder, mode: "incremental" })
+          .pipe(
+            Effect.provideService(ScanActivity, () => {
+              reads += 1;
+            }),
+          );
+
+        // Each of the three folders resolves and lists successfully.
+        assert.isAtLeast(reads, 6);
+      }),
+    );
+
     it.effect("scans movies with probes, NFO metadata, artwork, and sidecar subtitles", () =>
       Effect.gen(function* () {
         const { library } = yield* FixtureWorkspace.Service;

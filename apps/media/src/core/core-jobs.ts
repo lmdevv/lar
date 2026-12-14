@@ -25,6 +25,7 @@ import {
   Stream,
 } from "effect";
 
+import { ScanActivity } from "../library/scan-activity.ts";
 import * as CoreSession from "./core-session.ts";
 
 /** A handler's expected failure, recorded on the job. */
@@ -175,8 +176,8 @@ const RENEW_EVERY = Duration.seconds(15);
 const SCAN_IDLE_LIMIT = Duration.minutes(10);
 
 interface JobProgress {
-  readonly value: Progress;
-  readonly changedAt: number;
+  value: Progress;
+  changedAt: number;
 }
 
 const RESCAN_EVERY = Duration.seconds(30);
@@ -210,15 +211,12 @@ const make = Effect.fn("CoreJobs.make")(function* ({
   // Jobs run in the layer's scope, not in the scope of the stream step that claimed them.
   const scope = yield* Scope.Scope;
 
-  const keepLease = (
-    job: HeldJob<CoreJobKind>,
-    progress: Ref.Ref<JobProgress>,
-  ): Effect.Effect<JobEnd> =>
+  const keepLease = (job: HeldJob<CoreJobKind>, progress: JobProgress): Effect.Effect<JobEnd> =>
     Effect.gen(function* () {
       for (;;) {
         yield* Effect.sleep(RENEW_EVERY);
 
-        const { value: current, changedAt } = yield* Ref.get(progress);
+        const { value: current, changedAt } = progress;
         const now = yield* Clock.currentTimeMillis;
         const kind = job.payload.kind;
 
@@ -287,24 +285,29 @@ const make = Effect.fn("CoreJobs.make")(function* ({
     function* (job: HeldJob<CoreJobKind>, run: AnyHandler) {
       yield* Effect.logInfo("CoreJobs.claimed");
 
-      const progress = yield* Ref.make<JobProgress>({
+      const clock = yield* Clock.Clock;
+
+      const progress: JobProgress = {
         value: { done: 0, total: null },
         changedAt: yield* Clock.currentTimeMillis,
-      });
+      };
 
-      const report = Effect.fnUntraced(function* (next: Progress) {
-        const now = yield* Clock.currentTimeMillis;
+      const recordActivity = () => {
+        progress.changedAt = clock.currentTimeMillisUnsafe();
+      };
 
-        yield* Ref.update(progress, (previous) => {
-          const { done, total, message } = previous.value;
+      const report = (next: Progress) =>
+        Effect.sync(() => {
+          const { done, total, message } = progress.value;
 
-          return done === next.done && total === next.total && message === next.message
-            ? previous
-            : { value: next, changedAt: now };
+          if (done === next.done && total === next.total && message === next.message) return;
+
+          progress.value = next;
+          recordActivity();
         });
-      });
 
       const work = run.run(job, report).pipe(
+        Effect.provideService(ScanActivity, recordActivity),
         Effect.map((result) =>
           result instanceof Settled
             ? JobEnd.Ended({ outcome: result.outcome })

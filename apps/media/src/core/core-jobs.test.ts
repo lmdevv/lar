@@ -7,6 +7,7 @@ import { assert, describe, it } from "@effect/vitest";
 import { Deferred, Effect, Layer, Ref, Schedule, Stream, SubscriptionRef } from "effect";
 import { TestClock } from "effect/testing";
 
+import { ScanActivity } from "../library/scan-activity.ts";
 import { JobFailed } from "./core-jobs.ts";
 import { makeFakeCore, reply, stream } from "../testing/fake-core.ts";
 import * as CoreJobs from "./core-jobs.ts";
@@ -152,7 +153,7 @@ describe("CoreJobs", () => {
     }),
   );
 
-  it.effect("holds a scan that keeps making progress past the idle limit", () =>
+  it.effect("holds a scan through a long walk and subsequent indexing progress", () =>
     Effect.gen(function* () {
       const { fake, finished } = yield* setUp([scan(1)], ["music"]);
 
@@ -160,6 +161,9 @@ describe("CoreJobs", () => {
         kind: "music.scan",
         run: (_job, report) =>
           Effect.gen(function* () {
+            yield* Effect.sleep("9 minutes");
+            const read = yield* ScanActivity;
+            read();
             yield* Effect.sleep("9 minutes");
             yield* report({ done: 1, total: 2 });
             yield* Effect.sleep("9 minutes");
@@ -175,7 +179,7 @@ describe("CoreJobs", () => {
       );
 
       yield* settle;
-      yield* TestClock.adjust("19 minutes");
+      yield* TestClock.adjust("28 minutes");
       yield* settle;
 
       assert.deepStrictEqual(
