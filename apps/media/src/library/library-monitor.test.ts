@@ -1,6 +1,17 @@
 import { NodeServices } from "@effect/platform-node";
 import { assert, describe, layer } from "@effect/vitest";
-import { Context, Duration, Effect, FileSystem, Layer, Option, Path, Ref, Schedule } from "effect";
+import {
+  Context,
+  Deferred,
+  Duration,
+  Effect,
+  FileSystem,
+  Layer,
+  Option,
+  Path,
+  Ref,
+  Schedule,
+} from "effect";
 import { FetchHttpClient } from "effect/http";
 import { test } from "vitest";
 
@@ -328,6 +339,46 @@ describe("change bursts", () => {
           assert.deepStrictEqual(Option.getOrThrow(large).changed, []);
         }),
       60_000,
+    );
+  });
+});
+
+describe("unavailable roots", () => {
+  layer(NodeServices.layer, { excludeTestServices: true })((it) => {
+    it.effect("waits for a missing root before asking to scan", () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const parent = yield* fs.makeTempDirectoryScoped({ prefix: "monitor-missing-" });
+        const root = path.join(parent, "unmounted");
+        const requested = yield* Deferred.make<string>();
+
+        const context = yield* Layer.build(
+          LibraryMonitor.layerWith((_library, reason) => Deferred.succeed(requested, reason)).pipe(
+            Layer.provide(
+              testConfigLayer({
+                LIBRARY_ROOTS: parent,
+                DATA_DIR: parent,
+                LIBRARY_WATCH: "poll",
+                LIBRARY_POLL_SECONDS: "1",
+              }),
+            ),
+          ),
+        );
+
+        const monitor = Context.get(context, LibraryMonitor.Service);
+
+        yield* monitor.track([{ libraryId, roots: [root] }]);
+
+        const early = yield* Deferred.await(requested).pipe(Effect.timeoutOption("500 millis"));
+
+        assert.isTrue(Option.isNone(early));
+
+        yield* fs.makeDirectory(root);
+        yield* fs.writeFileString(path.join(root, "Returned.mkv"), "fixture");
+
+        assert.strictEqual(yield* Deferred.await(requested), "change");
+      }),
     );
   });
 });

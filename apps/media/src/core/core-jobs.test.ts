@@ -4,7 +4,7 @@ import { ContentDomain, serverFunctions } from "@lar-media/contracts/server-func
 import type { CoreJobPayload, Lease } from "@lar-media/contracts/server-functions";
 import { EpochMillis } from "@lar-media/contracts/units";
 import { assert, describe, it } from "@effect/vitest";
-import { Deferred, Effect, Layer, Ref, Stream, SubscriptionRef } from "effect";
+import { Deferred, Effect, Layer, Ref, Schedule, Stream, SubscriptionRef } from "effect";
 import { TestClock } from "effect/testing";
 
 import { JobFailed } from "./core-jobs.ts";
@@ -114,6 +114,77 @@ const caps: CoreJobs.PoolCaps = {
 };
 
 describe("CoreJobs", () => {
+  it.effect("releases a stalled scan even when it keeps reporting the same progress", () =>
+    Effect.gen(function* () {
+      const { fake, finished } = yield* setUp([scan(1)], ["music"]);
+      const started = yield* Deferred.make<void>();
+
+      const handler = CoreJobs.handler({
+        kind: "music.scan",
+        run: (_job, report) =>
+          report({ done: 0, total: null, message: "Walking" }).pipe(
+            Effect.andThen(Deferred.succeed(started, undefined)),
+            Effect.andThen(
+              Effect.repeat(
+                report({ done: 0, total: null, message: "Walking" }),
+                Schedule.spaced("15 seconds"),
+              ),
+            ),
+            Effect.andThen(Effect.never),
+          ),
+      });
+
+      yield* Layer.build(
+        CoreJobs.layer(Effect.succeed({ handlers: [handler], caps })).pipe(
+          Layer.provide([fake.layer, NodeServices.layer]),
+        ),
+      );
+
+      yield* settle;
+      yield* Deferred.await(started);
+      yield* TestClock.adjust("11 minutes");
+      yield* settle;
+
+      assert.deepStrictEqual(
+        (yield* Ref.get(finished)).map(({ end }) => end),
+        [{ outcome: "failed", error: "Library scan made no progress for 10 minutes", retry: true }],
+      );
+    }),
+  );
+
+  it.effect("holds a scan that keeps making progress past the idle limit", () =>
+    Effect.gen(function* () {
+      const { fake, finished } = yield* setUp([scan(1)], ["music"]);
+
+      const handler = CoreJobs.handler({
+        kind: "music.scan",
+        run: (_job, report) =>
+          Effect.gen(function* () {
+            yield* Effect.sleep("9 minutes");
+            yield* report({ done: 1, total: 2 });
+            yield* Effect.sleep("9 minutes");
+
+            return "Scanned";
+          }),
+      });
+
+      yield* Layer.build(
+        CoreJobs.layer(Effect.succeed({ handlers: [handler], caps })).pipe(
+          Layer.provide([fake.layer, NodeServices.layer]),
+        ),
+      );
+
+      yield* settle;
+      yield* TestClock.adjust("19 minutes");
+      yield* settle;
+
+      assert.deepStrictEqual(
+        (yield* Ref.get(finished)).map(({ end }) => end),
+        [{ outcome: "succeeded", message: "Scanned" }],
+      );
+    }),
+  );
+
   it.effect("runs the movies pool only while the movies domain has a library", () =>
     Effect.gen(function* () {
       const ran = yield* Ref.make<ReadonlyArray<string>>([]);

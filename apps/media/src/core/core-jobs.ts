@@ -9,6 +9,7 @@ import type {
 import { serverFunctions } from "@lar-media/contracts/server-functions";
 import {
   Cause,
+  Clock,
   Crypto,
   Data,
   Duration,
@@ -171,6 +172,13 @@ const LEASE_MS = 60_000;
 
 const RENEW_EVERY = Duration.seconds(15);
 
+const SCAN_IDLE_LIMIT = Duration.minutes(10);
+
+interface JobProgress {
+  readonly value: Progress;
+  readonly changedAt: number;
+}
+
 const RESCAN_EVERY = Duration.seconds(30);
 
 const SETTLE_RETRY = Schedule.exponential("500 millis").pipe(Schedule.upTo({ times: 5 }));
@@ -202,12 +210,31 @@ const make = Effect.fn("CoreJobs.make")(function* ({
   // Jobs run in the layer's scope, not in the scope of the stream step that claimed them.
   const scope = yield* Scope.Scope;
 
-  const keepLease = (lease: Lease, progress: Ref.Ref<Progress>): Effect.Effect<JobEnd> =>
+  const keepLease = (
+    job: HeldJob<CoreJobKind>,
+    progress: Ref.Ref<JobProgress>,
+  ): Effect.Effect<JobEnd> =>
     Effect.gen(function* () {
       for (;;) {
         yield* Effect.sleep(RENEW_EVERY);
 
-        const current = yield* Ref.get(progress);
+        const { value: current, changedAt } = yield* Ref.get(progress);
+        const now = yield* Clock.currentTimeMillis;
+        const kind = job.payload.kind;
+
+        if (
+          (kind === "movies.scan" || kind === "music.scan") &&
+          now - changedAt >= Duration.toMillis(SCAN_IDLE_LIMIT)
+        ) {
+          return JobEnd.Failed({
+            error: new JobFailed({
+              message: "Library scan made no progress for 10 minutes",
+              retry: true,
+            }),
+          });
+        }
+
+        const { lease } = job;
         const progressed = { done: current.done, total: current.total };
 
         const renewal =
@@ -259,37 +286,51 @@ const make = Effect.fn("CoreJobs.make")(function* ({
   const runJob = Effect.fn("CoreJobs.runJob")(
     function* (job: HeldJob<CoreJobKind>, run: AnyHandler) {
       yield* Effect.logInfo("CoreJobs.claimed");
-      const progress = yield* Ref.make<Progress>({ done: 0, total: null });
 
-      const work = run
-        .run(job, (next) => Ref.set(progress, next))
-        .pipe(
-          Effect.map((result) =>
-            result instanceof Settled
-              ? JobEnd.Ended({ outcome: result.outcome })
-              : JobEnd.Finished({ message: result }),
-          ),
-          Effect.catchTags({
-            JobFailed: (error) => Effect.succeed(JobEnd.Failed({ error })),
-            JobStopped: ({ outcome }) => Effect.succeed(JobEnd.Stopped({ outcome })),
-          }),
-          Effect.catchCauseIf(
-            (cause) => !Cause.hasInterrupts(cause),
-            (cause) =>
-              Effect.logError("CoreJobs.handler_defect", cause).pipe(
-                Effect.as(
-                  JobEnd.Failed({
-                    error: new JobFailed({
-                      message: "The job stopped on an internal error",
-                      retry: false,
-                    }),
+      const progress = yield* Ref.make<JobProgress>({
+        value: { done: 0, total: null },
+        changedAt: yield* Clock.currentTimeMillis,
+      });
+
+      const report = Effect.fnUntraced(function* (next: Progress) {
+        const now = yield* Clock.currentTimeMillis;
+
+        yield* Ref.update(progress, (previous) => {
+          const { done, total, message } = previous.value;
+
+          return done === next.done && total === next.total && message === next.message
+            ? previous
+            : { value: next, changedAt: now };
+        });
+      });
+
+      const work = run.run(job, report).pipe(
+        Effect.map((result) =>
+          result instanceof Settled
+            ? JobEnd.Ended({ outcome: result.outcome })
+            : JobEnd.Finished({ message: result }),
+        ),
+        Effect.catchTags({
+          JobFailed: (error) => Effect.succeed(JobEnd.Failed({ error })),
+          JobStopped: ({ outcome }) => Effect.succeed(JobEnd.Stopped({ outcome })),
+        }),
+        Effect.catchCauseIf(
+          (cause) => !Cause.hasInterrupts(cause),
+          (cause) =>
+            Effect.logError("CoreJobs.handler_defect", cause).pipe(
+              Effect.as(
+                JobEnd.Failed({
+                  error: new JobFailed({
+                    message: "The job stopped on an internal error",
+                    retry: false,
                   }),
-                ),
+                }),
               ),
-          ),
-        );
+            ),
+        ),
+      );
 
-      const end = yield* Effect.raceFirst(work, keepLease(job.lease, progress));
+      const end = yield* Effect.raceFirst(work, keepLease(job, progress));
 
       yield* settle(job.lease, end);
 
