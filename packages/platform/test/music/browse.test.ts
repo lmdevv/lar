@@ -10,6 +10,7 @@ import { claimScan, finishScan, musicLibrary, trackIdsAt, upsert } from "./catal
 import { musicTrack, plainLyrics } from "./scanned";
 import type { LyricSet } from "./scanned";
 import { allPages, at, explicitKid, musicShelf, ofOurs, onAlbum, trackAt } from "./shelf";
+import { playedAgo, playsOf } from "./stats";
 
 const stack = coreStackFromEnvFile();
 
@@ -147,6 +148,54 @@ describe.skipIf(stack === undefined)("music browsing", { timeout: 180_000 }, () 
     );
 
     expect(samArtists.rows.map((row) => row.id)).not.toContain(alpha.artistId);
+  });
+
+  it("ranks an artist's top songs by this listener's play count before filling by title", async () => {
+    if (stack === undefined) return;
+
+    const [aiko, sam] = await Promise.all([
+      member(stack, "artist-top-aiko"),
+      member(stack, "artist-top-sam"),
+    ]);
+
+    const title = `Top Songs ${unique()}`;
+
+    const songs = Array.from({ length: 25 }, (_, index) =>
+      onAlbum(title, `Song ${String(index).padStart(2, "0")}`),
+    );
+
+    const shelf = await musicShelf(stack, [aiko, sam], songs);
+
+    const album = at(
+      (await albumsOf(aiko)).rows.filter((row) => row.title === title),
+      0,
+    );
+
+    const topTitles = async (who: Member) =>
+      (
+        await who.signedIn.client.query(api.music.artists.get, { artistId: album.artistId })
+      ).topTracks.map((track) => track.title);
+
+    expect(await topTitles(aiko)).toEqual(songs.slice(0, 10).map((song) => song.name));
+    expect(
+      await playedAgo(aiko, [
+        ...playsOf(trackAt(shelf, 24), 3, 600_000),
+        ...playsOf(trackAt(shelf, 23), 2),
+        ...playsOf(trackAt(shelf, 22), 2),
+      ]),
+    ).toBe(7);
+    expect(await playedAgo(sam, playsOf(trackAt(shelf, 21), 1))).toBe(1);
+
+    expect(await topTitles(aiko)).toEqual([
+      "Song 24",
+      "Song 22",
+      "Song 23",
+      ...songs.slice(0, 7).map((song) => song.name),
+    ]);
+    expect(await topTitles(sam)).toEqual([
+      "Song 21",
+      ...songs.slice(0, 9).map((song) => song.name),
+    ]);
   });
 
   it("searches only what each person may play, and hides explicit songs from a kid", async () => {
