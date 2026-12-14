@@ -1,3 +1,5 @@
+import { positionAt } from "@lar-media/contracts/clock";
+import { EpochMillis } from "@lar-media/contracts/units";
 import { usePlatform, usePlatformQuery } from "@lar-media/sdk/react";
 import { createMediaServer } from "@lar-media/sdk/promise";
 import type { PlatformSdk } from "@lar-media/sdk/promise";
@@ -717,18 +719,25 @@ export function PlayerProvider({
     latestPlayer.current = player;
   }, [player]);
 
-  const latestConnect = useRef(connect);
+  const silentClock = connect.leading ? null : (follow?.clock ?? null);
+  const latestPlayback = useRef({ connect, silentClock });
 
   useLayoutEffect(() => {
-    latestConnect.current = connect;
-  }, [connect]);
+    latestPlayback.current = { connect, silentClock };
+  }, [connect, silentClock]);
 
   const readers = useMemo(
     (): PlayerReaders => ({
       player: () => latestPlayer.current,
       positionMs: () => {
-        const current = latestConnect.current;
-        // The player's own remote: none in a group session, which plays here.
+        const { connect: current, silentClock: clock } = latestPlayback.current;
+
+        if (clock !== null) {
+          const now = presence.now() ?? EpochMillis.make(systemTimers.now());
+
+          return Math.round(positionAt(clock, now));
+        }
+
         const { remote } = latestPlayer.current;
         const playback = remote === null ? null : current.playbackOf(remote.id);
 
@@ -739,7 +748,7 @@ export function PlayerProvider({
         );
       },
     }),
-    [controller],
+    [controller, presence],
   );
 
   const trackId = player.track?.id ?? null;
@@ -832,10 +841,12 @@ const sessionPlayerOf = ({
     ...data.entries.map((entry) => ({ key: entry.key, track: entry.track })),
   ];
 
-  const at = Math.max(
-    0,
-    songs.findIndex((song) => song.key === local.current),
-  );
+  const at = connect.leading
+    ? Math.max(
+        0,
+        songs.findIndex((song) => song.key === local.current),
+      )
+    : 0;
 
   const shown = songs
     .slice(at)
