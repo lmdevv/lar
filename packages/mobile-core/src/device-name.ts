@@ -1,4 +1,4 @@
-const MAX_NAME_LENGTH = 80;
+const MAX_NAME_LENGTH = 64;
 
 /** Names an app in the device registry, keeping its label even when the phone's name is long. */
 export const mobileDeviceName = (
@@ -7,11 +7,12 @@ export const mobileDeviceName = (
   app: "Movies" | "Music",
 ): string => {
   const suffix = ` (${app})`;
-  const named = name?.trim() ?? "";
+  const named = name?.normalize("NFKC").trim() ?? "";
+  const room = MAX_NAME_LENGTH - suffix.length;
 
-  const base = (named === "" ? fallback : named)
-    .slice(0, MAX_NAME_LENGTH - suffix.length)
-    .replace(/[\uD800-\uDBFF]$/u, "");
+  const base = Array.from(named === "" ? fallback.normalize("NFKC") : named)
+    .slice(0, room)
+    .join("");
 
   return `${base.trimEnd()}${suffix}`;
 };

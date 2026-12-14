@@ -10,8 +10,20 @@ describe("iOS device registry names", () => {
     );
   });
 
-  it("keeps the app name within the registry’s 80-character limit", () => {
-    expect(mobileDeviceName("i".repeat(80), "iPhone", "Movies")).toBe(`${"i".repeat(71)} (Movies)`);
+  it("reserves room for each label within the registry’s 64 code points", () => {
+    const phone = "i".repeat(57);
+
+    expect(mobileDeviceName(phone, "iPhone", "Movies")).toBe(`${"i".repeat(55)} (Movies)`);
+    expect(mobileDeviceName(phone, "iPhone", "Music")).toBe(`${"i".repeat(56)} (Music)`);
+  });
+
+  it("counts whole code points after NFKC expands the phone name", () => {
+    expect(mobileDeviceName("ﬃ📱".repeat(20), "iPhone", "Music")).toBe(
+      `${"ffi📱".repeat(14)} (Music)`,
+    );
+  });
+
+  it("uses the device family when the phone name is blank", () => {
     expect(mobileDeviceName("  ", "iPad", "Music")).toBe("iPad (Music)");
   });
 });
