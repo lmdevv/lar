@@ -506,6 +506,23 @@ describe("PlaybackController", () => {
     expect(controller.getSnapshot().current).toBe("2");
   });
 
+  it("ignores a remote jump sent before the current sequence of skips", async () => {
+    const { controller, sent } = setup();
+    const tracks = [one, two, three];
+
+    controller.sync(queueOf(tracks, "1", { revision: 2 }));
+    await controller.next();
+    await controller.previous();
+    controller.sync(queueOf(tracks, "3", { revision: 3 }));
+    await controller.next();
+
+    expect(names(sent).filter((name) => name.startsWith("jump:"))).toEqual([
+      "jump:2",
+      "jump:1",
+      "jump:2",
+    ]);
+  });
+
   it("follows a remote move after reconnection coalesces repeated skips", async () => {
     const { controller } = setup();
     const tracks = [one, two, three];

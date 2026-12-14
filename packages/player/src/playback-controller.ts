@@ -505,6 +505,8 @@ interface FollowerListener {
 interface PendingJump {
   readonly itemId: string;
   readonly sentAt: number;
+  /** The destination appeared in a queue update after this request, possibly for an earlier skip. */
+  observed?: boolean;
 }
 
 /** What a load of a song gets: its source, or why nothing can play it. */
@@ -824,10 +826,10 @@ export class PlaybackController {
 
       if (advances > 0 && earlier >= 0) this.#earlierJumps.splice(0, earlier + 1);
 
-      const confirmed =
-        advances > 0 &&
-        earlier < 0 &&
-        (queue.current === pending.itemId || previous?.current === pending.itemId);
+      const matches = queue.current === pending.itemId;
+      const confirmed = advances > 0 && earlier < 0 && (matches || pending.observed === true);
+
+      if (advances > 0) pending.observed = matches;
 
       const stale = this.#env.now() - pending.sentAt > JUMP_GRACE_MS;
 
@@ -1035,6 +1037,8 @@ export class PlaybackController {
 
       if (at !== null) this.#choose(at.playing);
       this.#moveTo(current, this.#chosen, answered, at?.positionMs ?? 0);
+
+      if (this.#queue?.current === current) this.#pendingJump = null;
 
       return current;
     } catch (error) {
