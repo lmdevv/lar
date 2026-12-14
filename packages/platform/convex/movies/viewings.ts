@@ -94,9 +94,9 @@ export const sweepPlaybackStarts = internalMutation({
  * Records a player's cumulative watched time. For a stream, elapsed time runs from the start
  * the server issued through receipt of the report, so queued reports can catch up. Players
  * already divide picture movement by playback rate. An older stream without a start record uses
- * the first report the server observed. A download's count is device-reported and bounded per
- * viewing; its wall clock can jump and upload can be delayed. Lower counts and older retries
- * leave the viewing's watched time and position intact.
+ * the first observed report and carries forward time already recorded. A download's count is
+ * device-reported and bounded per viewing. Its wall clock can jump and upload can be delayed.
+ * Lower counts and older retries leave the viewing's watched time and position intact.
  */
 export const recordViewing = async (
   ctx: Pick<MutationCtx, "db">,
@@ -122,8 +122,14 @@ export const recordViewing = async (
 
   const observedStart = start?.startedAt ?? existing?._creationTime ?? report.at;
   const streamLimit = Math.max(0, report.at - observedStart) + STREAM_CLOCK_ALLOWANCE_MS;
+
+  const carried =
+    start === null && existing !== null
+      ? existing.watchedMs + Math.max(0, report.at - existing.lastAt)
+      : 0;
+
   const claimed = Math.min(report.watchedMs, MOST_PLAYED_MS);
-  const plausible = key.kind === "offline" || claimed <= streamLimit;
+  const plausible = key.kind === "offline" || claimed <= Math.max(streamLimit, carried);
   const watchedMs = plausible ? claimed : (existing?.watchedMs ?? 0);
 
   if (existing === null) {
