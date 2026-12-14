@@ -579,7 +579,11 @@ export function PlayerProvider({
 
   // Before the listener's own queue below: leaving a session first gives the player back to it.
   useEffect(() => {
-    sessionPlayback.update(connect.leading ? follow : null);
+    sessionPlayback.update(
+      connect.leading || follow === null
+        ? follow
+        : { ...follow, hosting: false, playing: { ...follow.playing, track: null } },
+    );
   }, [sessionPlayback, follow, connect.leading]);
 
   const hiddenIn = follow !== null && sessionData.playingHidden ? follow.sessionId : null;
@@ -843,6 +847,8 @@ const sessionPlayerOf = ({
 
   const status = (): PlayerStatus => {
     if (track === null) return data.playingHidden ? "idle" : "loading";
+
+    if (!connect.leading) return view.clock.status;
 
     return local.engineStatus === "idle" ? "paused" : local.engineStatus;
   };
