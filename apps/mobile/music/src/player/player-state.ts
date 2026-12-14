@@ -75,6 +75,8 @@ export interface PlayerView {
   readonly repeat: RepeatMode;
   readonly autoplay: boolean;
   readonly volume: number;
+  /** Whether the media service is answering playback requests. */
+  readonly mediaOnline: boolean;
   /** The last failure to show, such as a refused command or a stream that could not play. */
   readonly error: string | null;
   /** This phone's streaming quality setting; a change applies from the next song. */

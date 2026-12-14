@@ -13,8 +13,8 @@ import { usePlayer, usePlayerActions } from "@/player";
 
 /** The failure sheet over Now Playing. */
 export function PlaybackFailed() {
-  const { status, error } = usePlayer();
-  const { retry } = usePlayerActions();
+  const { status, error, mediaOnline, queue, index, repeat } = usePlayer();
+  const { retry, next } = usePlayerActions();
   const { mediaUrl } = useConnection();
   const [retrying, setRetrying] = useState(false);
 
@@ -24,16 +24,25 @@ export function PlaybackFailed() {
     if (retrying && (status === "playing" || status === "paused")) router.back();
   }, [retrying, status]);
 
+  const heading = mediaOnline
+    ? { title: "Couldn't play this song" }
+    : {
+        title: "Music is taking a moment",
+        subtitle: "The media service isn’t responding. Your queue and place are saved.",
+      };
+
+  const canSkip =
+    mediaOnline && (index < queue.length - 1 || (repeat === "all" && queue.length > 1));
+
   return (
-    <SheetLayout
-      title="Music is taking a moment"
-      subtitle="The media service isn’t responding. Your queue and place are saved."
-    >
-      <Notice
-        icon={Server}
-        title={`${displayHost(mediaUrl)} is connected`}
-        body="Library browsing still works. Playback will return when the media service is available."
-      />
+    <SheetLayout {...heading}>
+      {mediaOnline ? null : (
+        <Notice
+          icon={Server}
+          title={`${displayHost(mediaUrl)} is connected`}
+          body="Library browsing still works. Playback will return when the media service is available."
+        />
+      )}
       {error === null ? null : (
         <Text variant="secondary" tone="muted" className="pt-3" accessibilityLiveRegion="polite">
           {error}
@@ -50,16 +59,28 @@ export function PlaybackFailed() {
             retry();
           }}
         />
-        <Button
-          label="Browse music"
-          variant="secondary"
-          className="flex-1"
-          onPress={() => {
-            router.dismissAll();
-            router.back();
-            router.navigate("/(app)/(tabs)/(library)");
-          }}
-        />
+        {canSkip ? (
+          <Button
+            label="Skip to next"
+            variant="secondary"
+            className="flex-1"
+            onPress={() => {
+              void next();
+              router.back();
+            }}
+          />
+        ) : (
+          <Button
+            label="Browse music"
+            variant="secondary"
+            className="flex-1"
+            onPress={() => {
+              router.dismissAll();
+              router.back();
+              router.navigate("/(app)/(tabs)/(library)");
+            }}
+          />
+        )}
       </View>
     </SheetLayout>
   );
