@@ -119,6 +119,27 @@ describe("seedLocal", () => {
 });
 
 describe("the phone's own queue", () => {
+  it("keeps songs added to the end ahead of autoplay after turning shuffle off", () => {
+    const server: QueueState<Track> = {
+      entries: [
+        { itemId: "a", autoplay: false, track: one },
+        { itemId: "c", autoplay: true, track: three },
+      ],
+      complete: true,
+      current: "a",
+      shuffle: false,
+      repeat: "off",
+      autoplay: true,
+    };
+
+    const held = seedLocal(server, (id) => (id === one.id ? one : three));
+    const added = addLocal(shuffleLocal(held, true, inOrder), [two], false);
+    const expected = [one.title, two.title, three.title];
+
+    expect(titles(added)).toEqual(expected);
+    expect(titles(shuffleLocal(added, false, inOrder))).toEqual(expected);
+  });
+
   it("plays songs from the one picked, with ids it has not used", () => {
     const queue = playLocal(empty, [one, two, three], 1, inOrder);
 
