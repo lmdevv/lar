@@ -350,7 +350,23 @@ const subtitleReading = (command: EncodeSource) => {
 export const hlsCommand = (command: HlsCommand): HlsRun => {
   const start = runStart(command);
   const subtitles = subtitleReading(command);
-  const audioInput = subtitles.seeked && !AudioPlan.$is("None")(command.audio) ? 1 : 0;
+
+  // The MP4 muxer needs an AC-3 or E-AC-3 packet to write the track's configuration.
+  // For a late run, read the tail of that track separately, keeping its original timestamps.
+  const end = command.copiedAudioEnd;
+
+  const audioTail =
+    AudioPlan.$is("Copy")(command.audio) &&
+    (command.audioCodec === "ac3" || command.audioCodec === "eac3") &&
+    start.seek !== undefined &&
+    end !== undefined &&
+    end < command.sourceStart + start.seek + AUDIO_END_MARGIN
+      ? Math.max(0, end - command.sourceStart - AUDIO_END_MARGIN)
+      : undefined;
+
+  const audioInput =
+    audioTail !== undefined || (subtitles.seeked && !AudioPlan.$is("None")(command.audio)) ? 1 : 0;
+
   const video = command.video;
   const encoded = VideoPlan.$is("Encode")(video) ? rendered(command, video) : undefined;
 
@@ -366,7 +382,15 @@ export const hlsCommand = (command: HlsCommand): HlsRun => {
     "-copyts",
     "-i",
     command.input,
-    ...(audioInput === 1 ? [...seekArgs(start.seek), "-copyts", "-i", command.input] : []),
+    ...(audioInput === 1
+      ? [
+          ...seekArgs(audioTail ?? start.seek),
+          ...(audioTail === undefined ? [] : ["-t", seconds(2 * AUDIO_END_MARGIN)]),
+          "-copyts",
+          "-i",
+          command.input,
+        ]
+      : []),
     ...videoArgs(command, encoded),
     ...audioArgs(command, {
       input: audioInput,
