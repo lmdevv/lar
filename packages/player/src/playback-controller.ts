@@ -872,7 +872,17 @@ export class PlaybackController {
     this.#setRate(1);
     this.#adopting = session !== null && adopt && this.#loaded !== null && !this.#loading;
 
-    if (this.#adopting) {
+    if (this.#adopting && this.#loaded !== null) {
+      const { listen } = this.#loaded;
+
+      if (listen.began !== null) {
+        this.#loaded = {
+          ...this.#loaded,
+          listen: { ...listen, began: { ...listen.began, session: true } },
+        };
+        this.#keepListens();
+      }
+
       this.#dropPreload();
 
       return;
@@ -992,7 +1002,7 @@ export class PlaybackController {
     this.#env.nowPlaying.commanded();
     this.#unlockOutput();
     this.#skipped.clear();
-    this.#choose(startAt()?.playing ?? true);
+    this.#chosen = startAt()?.playing ?? true;
     this.#update({ error: null });
     const picked = trackIds[index ?? 0];
     const early = picked === undefined ? null : this.#startEarly(picked);
@@ -1017,11 +1027,7 @@ export class PlaybackController {
 
       return current;
     } catch (error) {
-      if (this.#early === early) {
-        this.#early = null;
-        this.#choose(this.#playsNow());
-      }
-
+      if (this.#early === early) this.#early = null;
       this.#update({ error: this.#env.describe(error) });
 
       return null;
@@ -1580,11 +1586,7 @@ export class PlaybackController {
     this.#adopting = false;
 
     if (adopted !== null && adopted.entry.track.id === entry.track.id) {
-      const { listen } = adopted;
-      const began = listen.began === null ? null : { ...listen.began, session: true };
-
-      this.#loaded = { ...adopted, entry, listen: { ...listen, began } };
-      this.#keepListens();
+      this.#loaded = { ...adopted, entry };
       this.#update({ ready: { itemId: entry.itemId, load: this.#generation } });
 
       return;
