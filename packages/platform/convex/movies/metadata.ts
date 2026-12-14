@@ -507,7 +507,7 @@ export const { match, refresh, edit } = registerWithArtworkTickets(register, {
   },
   edit: async (ctx, { titleId, set, clear }, caller) => {
     const { title } = await requireTitle(ctx.db, caller, "edit", titleId);
-    const merged: Overrides = { ...title.overrides, ...checkedOverrides(set) };
+    const merged: Overrides = { ...title.overrides, ...checkedOverrides(set ?? {}) };
 
     for (const field of clear ?? []) delete merged[field];
 

@@ -3547,14 +3547,16 @@ const movies_metadata_edit = mutation({
   path: "movies/metadata:edit",
   args: Schema.Struct({
     titleId: Schema.String.pipe(Schema.brand("Id<titles>")),
-    set: Schema.Struct({
-      name: Schema.optionalKey(Schema.String),
-      sortName: Schema.optionalKey(Schema.String),
-      year: Schema.optionalKey(Schema.Finite),
-      overview: Schema.optionalKey(Schema.String),
-      certification: Schema.optionalKey(Schema.String),
-      ageRating: Schema.optionalKey(Schema.Finite),
-    }),
+    set: Schema.optionalKey(
+      Schema.Struct({
+        name: Schema.optionalKey(Schema.String),
+        sortName: Schema.optionalKey(Schema.String),
+        year: Schema.optionalKey(Schema.Finite),
+        overview: Schema.optionalKey(Schema.String),
+        certification: Schema.optionalKey(Schema.String),
+        ageRating: Schema.optionalKey(Schema.Finite),
+      }),
+    ),
     clear: Schema.optionalKey(
       Schema.Array(
         Schema.Union([
