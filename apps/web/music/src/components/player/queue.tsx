@@ -2,6 +2,7 @@ import { usePlayer } from "@lar-media/player/react";
 import { hostName, useMusicSession } from "@lar-media/player/session-react";
 import { isOverlayOpen } from "@lar-media/ui/lib/focus-policy";
 import type { SessionEntry } from "@lar-media/player/session-react";
+import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { Switch } from "@/components/ui/switch";
 import { Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
@@ -17,6 +18,7 @@ import { frontOf, upcomingInJam, useJamActions, useJoinedJam } from "@/component
 import type { EntryId } from "@/components/jam/jam";
 import { MoveButtons, ReorderHandle, useReorder } from "@/components/library/reorder";
 import type { Reorder } from "@/components/library/reorder";
+import { TrackMenu } from "@/components/playlists/track-menu";
 import { useUi } from "@/components/shell/ui-state";
 import { toastFailure, useAction } from "@/lib/action";
 import { formatDuration } from "@/lib/format";
@@ -100,54 +102,65 @@ function QueueRow({
   const drag = dragging === null ? {} : dragging.reorder.rowProps(dragging.index);
 
   return (
-    <div
-      data-testid="queue-row"
-      {...drag}
-      className={cn(
-        queueRowClassName(glass, current),
-        reorder === undefined ? null : dropLine(reorder.reorder.dropSide(reorder.index)),
-      )}
+    <TrackMenu
+      track={entry}
+      extra={
+        onRemove === undefined ? undefined : (
+          <DropdownMenuItem onClick={onRemove}>Remove from queue</DropdownMenuItem>
+        )
+      }
     >
-      <button
-        type="button"
-        aria-label={current ? `Now playing: ${entry.title}` : `Play ${entry.title}`}
-        disabled={current || moveButtons !== null}
-        onClick={() => perform(player.jump(entry.itemId))}
-        className="absolute inset-0 rounded-[inherit] outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
-      />
-      {dragging === null ? null : (
-        <ReorderHandle
-          label={entry.title}
-          index={dragging.index}
-          count={dragging.count}
-          reorder={dragging.reorder}
-          className={cn(
-            "-mx-1.5 opacity-0 group-hover/queue:opacity-100 focus-visible:opacity-100",
-            glass && "text-text/60",
-          )}
+      <div
+        data-testid="queue-row"
+        {...drag}
+        className={cn(
+          queueRowClassName(glass, current),
+          reorder === undefined ? null : dropLine(reorder.reorder.dropSide(reorder.index)),
+        )}
+      >
+        <button
+          type="button"
+          aria-label={current ? `Now playing: ${entry.title}` : `Play ${entry.title}`}
+          disabled={current || moveButtons !== null}
+          onClick={() => perform(player.jump(entry.itemId))}
+          className="absolute inset-0 rounded-[inherit] outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
         />
-      )}
-      <Artwork
-        url={entry.artUrl}
-        seed={entry.albumId}
-        className={cn(glass ? "size-11 rounded-sm" : "size-row rounded-xs")}
-      />
-      <QueueRowText entry={entry} glass={glass} current={current} addedBy={addedBy} />
-      <QueueRowEnd
-        entry={entry}
-        glass={glass}
-        current={current}
-        moveButtons={moveButtons}
-        onRemove={onRemove}
-      />
-    </div>
+        {dragging === null ? null : (
+          <ReorderHandle
+            label={entry.title}
+            index={dragging.index}
+            count={dragging.count}
+            reorder={dragging.reorder}
+            className={cn(
+              "-mx-1.5 opacity-0 group-hover/queue:opacity-100 focus-visible:opacity-100",
+              glass && "text-text/60",
+            )}
+          />
+        )}
+        <Artwork
+          url={entry.artUrl}
+          seed={entry.albumId}
+          className={cn(glass ? "size-11 rounded-sm" : "size-row rounded-xs")}
+        />
+        <QueueRowText entry={entry} glass={glass} current={current} addedBy={addedBy} />
+        <QueueRowEnd
+          entry={entry}
+          glass={glass}
+          current={current}
+          moveButtons={moveButtons}
+          onRemove={onRemove}
+        />
+      </div>
+    </TrackMenu>
   );
 }
 
 const queueRowClassName = (glass: boolean, current: boolean): string =>
   cn(
     "group/queue relative flex shrink-0 items-center gap-3 rounded-sm px-2",
-    glass ? "gap-3.5 rounded-md px-3 py-2 hover:bg-text/8" : "hover:bg-surface",
+    glass
+      ? "gap-3.5 rounded-md px-3 py-2 hover:bg-text/8 [[data-popup-open]>&]:bg-text/8"
+      : "hover:bg-surface data-popup-open:bg-surface",
     !glass && (current ? "h-row-touch bg-surface" : "h-13"),
     glass && current && "bg-text/8",
   );

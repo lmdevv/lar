@@ -17,7 +17,7 @@ import { AlbumCard, SectionHeader, usePlayArtist, usePlayTracks } from "@/compon
 import { useCollectionKeys } from "@/components/library/collection-keys";
 import { LikeButton } from "@/components/library/like-button";
 import { ListTail } from "@/components/library/paged";
-import { CollectionMenu } from "@/components/playlists/collection-menu";
+import { AlbumContextMenu, CollectionMenu } from "@/components/playlists/collection-menu";
 import { TrackMenu } from "@/components/playlists/track-menu";
 import { DetailError } from "@/components/route-error";
 import type { MissingCopy } from "@/components/route-error";
@@ -181,25 +181,29 @@ function ArtistPage() {
             <h2 className="font-sans text-lg/lg font-semibold tracking-tight text-text">
               Latest in library
             </h2>
-            <Link
-              to="/albums/$albumId"
-              params={{ albumId: latest.id }}
-              className="flex flex-col gap-3.5"
-            >
-              <Artwork
-                url={latest.artUrl}
-                seed={latest.id}
-                className="aspect-square w-full max-w-sidebar rounded-md"
-              />
-              <span className="flex flex-col gap-0.5">
-                <span className="font-sans text-base/sm font-medium text-text">{latest.title}</span>
-                <span className="font-sans text-sm/xs text-text-muted">
-                  {[latest.year, plural(latest.trackCount, "song")]
-                    .filter((part) => part !== null)
-                    .join(" · ")}
+            <AlbumContextMenu album={latest}>
+              <Link
+                to="/albums/$albumId"
+                params={{ albumId: latest.id }}
+                className="flex flex-col gap-3.5"
+              >
+                <Artwork
+                  url={latest.artUrl}
+                  seed={latest.id}
+                  className="aspect-square w-full max-w-sidebar rounded-md"
+                />
+                <span className="flex flex-col gap-0.5">
+                  <span className="font-sans text-base/sm font-medium text-text">
+                    {latest.title}
+                  </span>
+                  <span className="font-sans text-sm/xs text-text-muted">
+                    {[latest.year, plural(latest.trackCount, "song")]
+                      .filter((part) => part !== null)
+                      .join(" · ")}
+                  </span>
                 </span>
-              </span>
-            </Link>
+              </Link>
+            </AlbumContextMenu>
           </section>
         )}
         <ArtistSongs artistId={artist.id} topTracks={topTracks} />
@@ -320,66 +324,68 @@ function SongRow({
   const shared = creditsOf(track).some((credit) => credit.artistId !== artistId);
 
   return (
-    <div
-      className="group/row relative flex h-13 shrink-0 items-center gap-3 rounded-sm px-2 hover:bg-surface"
-      onDoubleClick={onPlay}
-    >
-      <button
-        type="button"
-        aria-label={`Play ${track.title}`}
-        onClick={onPlay}
-        className="absolute inset-0 lg:hidden"
-      />
-      <Artwork url={track.artUrl} seed={track.albumId} className="size-row rounded-xs">
-        {current ? (
-          <span className="absolute inset-0 flex items-end justify-center pb-2.5">
-            <PlayingBars />
-          </span>
-        ) : (
-          <button
-            type="button"
-            aria-label={`Play ${track.title}`}
-            onClick={onPlay}
-            className="absolute inset-0 flex items-center justify-center bg-dark-canvas/30 text-dark-text outline-none pointer-events-none opacity-0 group-hover/row:pointer-events-auto group-hover/row:opacity-100 focus-visible:pointer-events-auto focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring/50"
+    <TrackMenu track={track}>
+      <div
+        className="group/row relative flex h-13 shrink-0 items-center gap-3 rounded-sm px-2 hover:bg-surface has-[[data-popup-open]]:bg-surface data-popup-open:bg-surface"
+        onDoubleClick={onPlay}
+      >
+        <button
+          type="button"
+          aria-label={`Play ${track.title}`}
+          onClick={onPlay}
+          className="absolute inset-0 lg:hidden"
+        />
+        <Artwork url={track.artUrl} seed={track.albumId} className="size-row rounded-xs">
+          {current ? (
+            <span className="absolute inset-0 flex items-end justify-center pb-2.5">
+              <PlayingBars />
+            </span>
+          ) : (
+            <button
+              type="button"
+              aria-label={`Play ${track.title}`}
+              onClick={onPlay}
+              className="absolute inset-0 flex items-center justify-center bg-dark-canvas/30 text-dark-text outline-none pointer-events-none opacity-0 group-hover/row:pointer-events-auto group-hover/row:opacity-100 focus-visible:pointer-events-auto focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring/50"
+            >
+              <PlayIcon className="size-4" fill="currentColor" strokeWidth={0} />
+            </button>
+          )}
+        </Artwork>
+        <span className="flex min-w-0 grow flex-col gap-px">
+          <span
+            className={cn("truncate font-sans text-base/sm text-text", current && "font-semibold")}
           >
-            <PlayIcon className="size-4" fill="currentColor" strokeWidth={0} />
-          </button>
-        )}
-      </Artwork>
-      <span className="flex min-w-0 grow flex-col gap-px">
-        <span
-          className={cn("truncate font-sans text-base/sm text-text", current && "font-semibold")}
-        >
-          {track.title}
+            {track.title}
+          </span>
+          <span className="truncate font-sans text-sm/xs text-text-muted">
+            {shared ? (
+              <>
+                {/* On a phone the row is one play button, so the names are text and its menu
+                    opens each artist. */}
+                <ArtistCredits item={track} links={desktop} />
+                {" · "}
+              </>
+            ) : null}
+            {track.album}
+          </span>
         </span>
-        <span className="truncate font-sans text-sm/xs text-text-muted">
-          {shared ? (
-            <>
-              {/* On a phone the row is one play button, so the names are text and its menu
-                  opens each artist. */}
-              <ArtistCredits item={track} links={desktop} />
-              {" · "}
-            </>
-          ) : null}
-          {track.album}
+        <LikeButton
+          track={track}
+          className={cn(
+            "relative hidden size-9 opacity-0 group-hover/row:opacity-100 lg:flex",
+            track.liked && "opacity-100",
+          )}
+          iconClassName="size-4.5"
+        />
+        <span className="hidden w-12 shrink-0 text-right font-mono text-sm/xs text-text-muted lg:block">
+          {formatDuration(track.durationMs)}
         </span>
-      </span>
-      <LikeButton
-        track={track}
-        className={cn(
-          "relative hidden size-9 opacity-0 group-hover/row:opacity-100 lg:flex",
-          track.liked && "opacity-100",
-        )}
-        iconClassName="size-4.5"
-      />
-      <span className="hidden w-12 shrink-0 text-right font-mono text-sm/xs text-text-muted lg:block">
-        {formatDuration(track.durationMs)}
-      </span>
-      <TrackMenu
-        track={track}
-        className="relative lg:opacity-0 lg:group-hover/row:opacity-100 lg:data-popup-open:opacity-100"
-      />
-    </div>
+        <TrackMenu
+          track={track}
+          className="relative lg:opacity-0 lg:group-hover/row:opacity-100 lg:data-popup-open:opacity-100"
+        />
+      </div>
+    </TrackMenu>
   );
 }
 
