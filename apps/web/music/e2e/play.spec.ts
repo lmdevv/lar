@@ -70,6 +70,12 @@ test("one sign-in at / opens /music signed in; a song plays and moves on to the 
   await expect.poll(() => audioSeconds(page), { timeout: 30_000 }).toBeGreaterThan(0.5);
 });
 
+/** The Albums component's dynamic import in dev and in a bundled app. */
+const albumChunk = (url: URL) =>
+  (url.pathname.endsWith("/albums.index.tsx") &&
+    url.searchParams.get("tsr-split") === "component") ||
+  /\/assets\/albums\.index-[\w-]+\.js$/u.test(url.pathname);
+
 test("a missing Albums route chunk leaves the song playing", async ({ page }) => {
   if (stack === null) return;
 
@@ -87,12 +93,9 @@ test("a missing Albums route chunk leaves the song playing", async ({ page }) =>
 
   const start = await audioSeconds(page);
   const documentStarted = await page.evaluate(() => performance.timeOrigin);
-  const albumChunk = (url: URL) =>
-    (/\/albums\.index\.tsx$/u.test(url.pathname) &&
-      url.searchParams.get("tsr-split") === "component") ||
-    /\/assets\/albums\.index-[\w-]+\.js$/u.test(url.pathname);
 
   await page.route(albumChunk, (route) => route.fulfill({ status: 404 }), { times: 1 });
+
   const missing = page.waitForResponse(
     (response) => albumChunk(new URL(response.url())) && response.status() === 404,
   );
