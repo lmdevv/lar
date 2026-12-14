@@ -62,7 +62,7 @@ class DirectoryVault implements VaultStore {
   #gateOf(change: VaultChange): Gate | null {
     if (VaultChange.$is("PutArt")(change)) return this.artGate;
 
-    if (VaultChange.$is("PutPin")(change)) return this.pinGate;
+    if (VaultChange.$is("UpdatePin")(change)) return this.pinGate;
 
     return null;
   }
@@ -227,6 +227,52 @@ const manifestOf = (tracks: ReadonlyArray<OfflineTrack>): DownloadManifest => ({
 });
 
 const COVER = "/music/art/cover1";
+
+describe("cancelling a collection download", () => {
+  it.each(["cancelCollection", "remove"] as const)(
+    "ignores a late manifest save after %s",
+    async (action) => {
+      await settled((snapshot) => snapshot.ready);
+      await sync.request(ALBUM, DETAILS);
+      const saving = gate();
+
+      vault.pinGate = saving;
+      sync.offerManifest(pinIdOf(ALBUM), manifestOf([song("t1", "Safe from Harm")]));
+      await eventually(() => {
+        expect(saving.waiting).toBe(true);
+      });
+
+      await sync[action](ALBUM);
+      saving.open();
+      await eventually(() => {
+        expect(saving.passed).toBe(true);
+      });
+
+      expect(sync.getSnapshot().pins).toEqual([]);
+      expect(vault.view.pins.size).toBe(0);
+      expect(core.calls).toEqual([]);
+    },
+  );
+
+  it("keeps completed tracks on the phone after cancelling the remaining transfers", async () => {
+    const finished = song("t1", "Safe from Harm");
+    const waiting = song("t2", "One Love");
+
+    media.serve("/song/t1", "first song");
+    await settled((snapshot) => snapshot.ready);
+    await sync.request(ALBUM, DETAILS);
+    sync.offerManifest(pinIdOf(ALBUM), manifestOf([finished, waiting]));
+    await settled((snapshot) => snapshot.copies.has(finished.id));
+
+    await sync.cancelCollection(ALBUM);
+
+    const target = { kind: "track", id: finished.id } as const;
+
+    expect(sync.getSnapshot().pins.map(({ pin }) => pin.target)).toEqual([target]);
+    expect(sync.localCopy(finished.id)).not.toBeNull();
+    expect(sync.localCopy(waiting.id)).toBeNull();
+  });
+});
 
 /** The album with its one song and that song's cover, under `title`. */
 const withCover = (track: OfflineTrack, title: string): DownloadManifest => ({

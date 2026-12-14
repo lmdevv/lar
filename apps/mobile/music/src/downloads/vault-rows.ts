@@ -24,6 +24,9 @@ export interface VaultDatabase {
   readonly execAsync: (sql: string) => Promise<void>;
   readonly getAllAsync: (sql: string, params: SqlParams) => Promise<ReadonlyArray<SqlRow>>;
   readonly runAsync: (sql: string, params: SqlParams) => Promise<object>;
+  readonly withExclusiveTransactionAsync: (
+    work: (db: Pick<VaultDatabase, "runAsync">) => Promise<void>,
+  ) => Promise<void>;
 }
 
 const LYRICS_PER_STATEMENT = 100;
@@ -248,7 +251,30 @@ export const commitVault = async (db: VaultDatabase, change: VaultChange): Promi
         row.members,
       ]);
     },
+    UpdatePin: ({ pin }) => {
+      const row = encodePin({ pin_id: pin.pin.id, pin: pin.pin, members: pin.members });
+
+      return db.runAsync(
+        "UPDATE pins SET pin = ?, members = ? WHERE pin_id = ? AND json_extract(pin, '$.createdAt') = ?",
+        [row.pin, row.members, row.pin_id, pin.pin.createdAt],
+      );
+    },
     DeletePin: ({ pinId }) => db.runAsync("DELETE FROM pins WHERE pin_id = ?", [pinId]),
+    CancelCollection: ({ pinId, keep }) =>
+      db.withExclusiveTransactionAsync(async (tx) => {
+        await keep.reduce(async (previous, pin) => {
+          await previous;
+          const row = encodePin({ pin_id: pin.pin.id, pin: pin.pin, members: pin.members });
+
+          await tx.runAsync("INSERT OR IGNORE INTO pins (pin_id, pin, members) VALUES (?, ?, ?)", [
+            row.pin_id,
+            row.pin,
+            row.members,
+          ]);
+        }, Promise.resolve());
+
+        await tx.runAsync("DELETE FROM pins WHERE pin_id = ?", [pinId]);
+      }),
     PutCopy: ({ copy }) => {
       const row = encodeCopy({
         track_id: copy.track.id,
