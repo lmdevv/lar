@@ -14,9 +14,9 @@ const hasFfmpeg = await ffmpegAvailable();
 
 describe.skipIf(!hasFfmpeg)("LibraryScanner", () => {
   layer(scannerLayer, { excludeTestServices: true, timeout: "60 seconds" })((it) => {
-    it.effect("signals walk activity through folders without movies", () =>
+    it.effect("signals activity through empty folders and unchanged files", () =>
       Effect.gen(function* () {
-        const { root } = yield* FixtureWorkspace.Service;
+        const { root, library } = yield* FixtureWorkspace.Service;
         const fs = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
         const scanner = yield* LibraryScanner.Service;
@@ -24,17 +24,33 @@ describe.skipIf(!hasFfmpeg)("LibraryScanner", () => {
 
         yield* fs.makeDirectory(path.join(folder, "one", "two"), { recursive: true });
 
-        let reads = 0;
-        yield* scanner
-          .scan({ libraryId: LibraryId.make("empty"), root: folder, mode: "incremental" })
-          .pipe(
-            Effect.provideService(ScanActivity, () => {
-              reads += 1;
-            }),
-          );
+        const request = {
+          libraryId: LibraryId.make("empty"),
+          root: folder,
+          mode: "incremental",
+        } as const;
 
+        let reads = 0;
+
+        const tracked = scanner.scan(request).pipe(
+          Effect.provideService(ScanActivity, () => {
+            reads += 1;
+          }),
+        );
+
+        yield* tracked;
         // Each of the three folders resolves and lists successfully.
         assert.isAtLeast(reads, 6);
+        const walkReads = reads;
+
+        yield* copyBytes(
+          path.join(library.moviesRoot, library.messyMovie),
+          path.join(folder, "film.mkv"),
+        );
+        yield* scanner.scan(request);
+        reads = 0;
+        assert.strictEqual((yield* tracked).unchanged, 1);
+        assert.isAbove(reads, walkReads);
       }),
     );
 

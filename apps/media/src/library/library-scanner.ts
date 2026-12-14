@@ -495,6 +495,9 @@ export const make = Effect.gen(function* () {
         return found;
       };
 
+      const onRead = Effect.tap(Effect.sync(yield* ScanActivity));
+      const statRelative = (relative: string) => fs.stat(absolute(relative)).pipe(onRead);
+
       const folderCompanions = yield* Cache.make({
         capacity: 10_000,
         lookup: (folder: string) =>
@@ -508,7 +511,7 @@ export const make = Effect.gen(function* () {
                   !walked.folders.has(join(folder, name)),
               ),
               (name) =>
-                fs.stat(absolute(join(folder, name))).pipe(
+                statRelative(join(folder, name)).pipe(
                   Effect.map((info) => ({
                     name,
                     line: `${name}\u0000${String(info.size)}\u0000${String(modifiedAtMs(info))}`,
@@ -518,7 +521,7 @@ export const make = Effect.gen(function* () {
               { concurrency: STAT_CONCURRENCY },
             );
 
-            const actors = yield* fs.stat(absolute(join(folder, ".actors"))).pipe(
+            const actors = yield* statRelative(join(folder, ".actors")).pipe(
               Effect.map((info) =>
                 info.type === "Directory"
                   ? [{ name: ".actors", line: `.actors/\u0000${String(modifiedAtMs(info))}` }]
@@ -768,7 +771,7 @@ export const make = Effect.gen(function* () {
         });
 
       const statFile = (relativePath: string) =>
-        Effect.all([fs.stat(absolute(relativePath)), sidecarDigest(relativePath)]).pipe(
+        Effect.all([statRelative(relativePath), sidecarDigest(relativePath)]).pipe(
           Effect.map(([info, digest]): StatResult => ({
             relativePath,
             sizeBytes: Number(info.size),
