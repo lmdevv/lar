@@ -183,6 +183,7 @@ test("a person connects an agent from API keys, with a key that holds only the s
     await expect(page.getByRole("button", { name: "Copy Sign in" })).toBeHidden();
     await expect(prompt).toContainText(`lar auth login --server ${stack.platformUrl}`);
     await expect(prompt).toContainText("claude mcp add");
+    await page.context().grantPermissions(["clipboard-write"]);
     await page.getByRole("button", { name: "Copy setup prompt" }).click();
     await expect(page.getByRole("button", { name: "Copied setup prompt" })).toBeVisible();
     await manual.click();
