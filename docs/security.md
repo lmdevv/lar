@@ -235,7 +235,9 @@ and both must be on. A new key is always off; the key form makes it, then switch
   forgets it once the session or key has ended. A stop or eviction ends the session on the core. A
   crash leaves it until it expires (30 days, or with the key); the core keeps a key's newest 100
   sessions and ends the oldest at a new sign-in, and an entry whose session was ended that way
-  redeems once more on its next request.
+  redeems once more on its next request. OAuth access tokens have separate core sessions capped at
+  token expiry. The MCP server keeps its transport sessions across refresh for the same grant,
+  person, door and scopes. Each tool call uses the core session for the request's bearer token.
 - **Time limits.** A tool call that runs 10 minutes, Convex's limit on an action, answers a failed
   result with the code `timeout` and its own request to the core or the media service is
   cancelled, so a hung call cannot hold its `/mcp` request, or the key's entry, open. Ending a

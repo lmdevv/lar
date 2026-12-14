@@ -602,11 +602,16 @@ describe("MCP OAuth routes", () => {
 
     const mcp = new Client({ name: "executor-test", version: "2.0.0-beta.90" });
 
-    await mcp.connect(
-      new StreamableHTTPClientTransport(new URL(harness.mcpUrl), {
-        requestInit: { headers: { authorization: `Bearer ${tokens.access_token}` } },
-      }),
-    );
+    const headers = { authorization: `Bearer ${tokens.access_token}` };
+
+    const transport = new StreamableHTTPClientTransport(new URL(harness.mcpUrl), {
+      requestInit: { headers },
+    });
+
+    await mcp.connect(transport);
+    const sessionId = transport.sessionId;
+
+    expect(sessionId).toBeTruthy();
 
     const listed = await mcp.listTools();
     const names = listed.tools.map((t) => t.name);
@@ -644,26 +649,21 @@ describe("MCP OAuth routes", () => {
     expect(rotated.refresh_token).not.toBe(tokens.refresh_token);
     harness.registerAccessInCore(grantId, rotated.access_token);
 
-    const staleResp = await fetch(harness.mcpUrl, {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        accept: "application/json, text/event-stream",
-        authorization: `Bearer ${tokens.access_token}`,
-      },
-      body: JSON.stringify({ jsonrpc: "2.0", id: 2, method: "tools/list", params: {} }),
+    headers.authorization = `Bearer ${rotated.access_token}`;
+    expect((await mcp.listTools()).tools.map((t) => t.name)).toEqual(names);
+    expect(transport.sessionId).toBe(sessionId);
+
+    headers.authorization = `Bearer ${tokens.access_token}`;
+    await expect(mcp.listTools()).rejects.toMatchObject({ code: 401 });
+
+    headers.authorization = `Bearer ${rotated.access_token}`;
+
+    const afterRefresh = await mcp.callTool({
+      name: "music_playlists_list",
+      arguments: { paginationOpts: { numItems: 10, cursor: null } },
     });
 
-    expect(staleResp.status).toBe(401);
-
-    const mcp2 = new Client({ name: "executor-refreshed", version: "2.0.0-beta.90" });
-
-    await mcp2.connect(
-      new StreamableHTTPClientTransport(new URL(harness.mcpUrl), {
-        requestInit: { headers: { authorization: `Bearer ${rotated.access_token}` } },
-      }),
-    );
-    expect((await mcp2.listTools()).tools.map((t) => t.name)).toContain("music_playlists_list");
+    expect(afterRefresh.isError).not.toBe(true);
 
     const revoked = await formPost(`${harness.origin}${OAUTH_REVOKE_PATH}`, {
       token: rotated.refresh_token,
@@ -672,17 +672,7 @@ describe("MCP OAuth routes", () => {
 
     expect(revoked.status).toBe(200);
 
-    const afterRevoke = await fetch(harness.mcpUrl, {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        accept: "application/json, text/event-stream",
-        authorization: `Bearer ${rotated.access_token}`,
-      },
-      body: JSON.stringify({ jsonrpc: "2.0", id: 3, method: "tools/list", params: {} }),
-    });
-
-    expect(afterRevoke.status).toBe(401);
+    await expect(mcp.listTools()).rejects.toMatchObject({ code: 401 });
 
     const afterRevokeRefresh = await formPost(`${harness.origin}${OAUTH_TOKEN_PATH}`, {
       grant_type: "refresh_token",
@@ -694,7 +684,45 @@ describe("MCP OAuth routes", () => {
     expect(await afterRevokeRefresh.json()).toMatchObject({ error: "invalid_grant" });
 
     await mcp.close();
-    await mcp2.close();
+  });
+
+  it("keeps MCP sessions separate for grants with the same owner and scopes", async () => {
+    const harness = await start();
+
+    const issue = (grantId: string) => {
+      const token = `moa_${grantId}.${randomBytes(32).toString("base64url")}`;
+
+      harness.core.registerOAuthAccess({
+        token,
+        userId: "ada",
+        scopes: ["music:read", "music:edit"],
+        door: "household",
+        resource: `${HOUSEHOLD}/mcp`,
+        expiresAt: Date.now() + 900_000,
+      });
+
+      return `Bearer ${token}`;
+    };
+
+    const first = issue("first");
+    const headers = { authorization: first };
+    const mcp = new Client({ name: "executor-test", version: "2.0.0-beta.90" });
+
+    await mcp.connect(
+      new StreamableHTTPClientTransport(new URL(harness.mcpUrl), { requestInit: { headers } }),
+    );
+
+    headers.authorization = issue("second");
+    await expect(mcp.listTools()).rejects.toMatchObject({ code: 404 });
+
+    headers.authorization = first;
+    expect((await mcp.listTools()).tools.map((tool) => tool.name)).toContain(
+      "music_playlists_create",
+    );
+
+    harness.core.narrowAccess("ada", ["music:read"]);
+    await expect(mcp.listTools()).rejects.toMatchObject({ code: 404 });
+    await mcp.close();
   });
 
   it("fails invalid callbacks locally, rejects code replay and refresh reuse, and revokes the grant", async () => {

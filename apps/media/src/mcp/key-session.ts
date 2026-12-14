@@ -10,8 +10,17 @@ import type { CallError } from "@lar-media/sdk/effect";
 import { Platform, TokenStorage } from "@lar-media/sdk/effect";
 import type { Session } from "@lar-media/tools/command";
 import type { Caller } from "@lar-media/tools/tools";
-import { Array as Arr, Context, Duration, Effect, Layer, Predicate, Schema } from "effect";
-import type { Redacted, Scope } from "effect";
+import {
+  Array as Arr,
+  Context,
+  Duration,
+  Effect,
+  Layer,
+  Predicate,
+  Redacted,
+  Schema,
+} from "effect";
+import type { Scope } from "effect";
 
 import type { Passes } from "../http/sign-in-passes.ts";
 import { passedSignIn } from "../http/sign-in-passes.ts";
@@ -45,6 +54,8 @@ export class CoreUnavailable extends Schema.TaggedError<
 
 /** One key's session: who it is for the tools, how they run as it, and whether it still holds. */
 export interface KeySession {
+  /** Identifies an MCP server with a fixed caller and tool list. */
+  readonly serverId: string;
   /** The person the key belongs to. */
   readonly userId: string;
   /** The session's scopes, signed in by a key. */
@@ -182,7 +193,21 @@ export const redeem = (
       }),
     );
 
+    // Only the core can authenticate the grant id in `moa_<id>.<secret>`. A refresh changes
+    // the secret and core session, but keeps the transport while the caller's scopes match.
+    const identity =
+      credential.kind === "oauth"
+        ? Redacted.value(credential.token).split(".", 1)[0]
+        : current.sessionId;
+
     return {
+      serverId: JSON.stringify([
+        door,
+        credential.kind,
+        identity,
+        current.userId,
+        current.scopes.toSorted(),
+      ]),
       userId: current.userId,
       caller: { scopes: current.scopes, viaKey: true, door },
       session: { platform, mediaUrl: options.mediaUrl },

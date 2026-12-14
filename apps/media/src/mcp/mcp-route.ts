@@ -25,8 +25,8 @@
  * 6. The core is asked whether the entry's session still holds, and at the guest door whether the
  *    key may still be used from the internet. When not, the entry is dropped and opened once more,
  *    so a revoked or expired key, or one switched off, answers 401, never a stale list.
- * 7. The key's own MCP server answers the request; a tool call that runs past `CALL_TIMEOUT`
- *    answers a failed result with the code `timeout`.
+ * 7. The MCP server for the manual key or OAuth grant runs tools as this request's live core
+ *    session. A call that runs past `CALL_TIMEOUT` answers a failed result with the code `timeout`.
  *
  * Every 401 is the same answer, whatever was wrong with the key.
  */
@@ -34,9 +34,19 @@ import { createHash } from "node:crypto";
 
 import * as McpTools from "@lar-media/tools/mcp";
 import type { Session } from "@lar-media/tools/command";
-import type { Runner } from "@lar-media/tools/tools";
+import type { Caller, Runner } from "@lar-media/tools/tools";
 import { sessionRunner, ToolFailure } from "@lar-media/tools/tools";
-import { Clock, Duration, Effect, Layer, Option, Predicate, Redacted, Schema } from "effect";
+import {
+  Clock,
+  Context,
+  Duration,
+  Effect,
+  Layer,
+  Option,
+  Predicate,
+  Redacted,
+  Schema,
+} from "effect";
 import type { Scope } from "effect";
 import { McpServer } from "effect/ai";
 import {
@@ -159,12 +169,9 @@ class PersonLimited extends Schema.TaggedError<PersonLimited, { readonly brand: 
 
 type OpenError = KeySession.KeyRefused | KeySession.CoreUnavailable | RedemptionsLimited;
 
-/**
- * One key's live entry: its core session, its MCP server, and the server's MCP sessions. It lives
- * in its own scope (`key-entries.ts`), which ends the server and the core session together.
- */
+/** The MCP server owns transport sessions. Each request supplies its own authenticated runner. */
 interface Entry {
-  readonly key: KeySession.KeySession;
+  readonly userId: string;
   /** The key's MCP server, answering the request in context. */
   readonly serve: Effect.Effect<
     HttpServerResponse.HttpServerResponse,
@@ -242,6 +249,20 @@ const timedRunner = (session: Session, timeout: Duration.Duration): Runner => {
         .run(call)
         .pipe(Effect.timeoutOrElse({ duration: timeout, orElse: () => Effect.fail(timedOut) })),
   };
+};
+
+class RequestRunner extends Context.Service<RequestRunner, Runner>()(
+  "@lar-media/server/Mcp/RequestRunner",
+) {}
+
+/** A grant can outlive many access tokens. Never bind its tools to the first token's session. */
+const requestRunner: Runner = {
+  run: (call) =>
+    Effect.flatMap(Effect.serviceOption(RequestRunner), (runner) =>
+      Option.isSome(runner)
+        ? runner.value.run(call)
+        : Effect.die(new Error("MCP tool called outside an authenticated request")),
+    ),
 };
 
 const digestOf = (key: Redacted.Redacted): string =>
@@ -405,21 +426,27 @@ export const layer = (
         passes: yield* Passes,
       };
 
-      const entries = yield* KeyEntries.make<Entry, OpenError>({
+      const limits = {
         capacity: ENTRIES_MAX,
-        group: { capacity: ENTRIES_PER_PERSON, of: (entry) => entry.key.userId },
+        group: {
+          capacity: ENTRIES_PER_PERSON,
+          of: (entry: { readonly userId: string }) => entry.userId,
+        },
         idle: KEY_IDLE,
         closing: CLOSING,
-      });
+      };
+
+      const credentials = yield* KeyEntries.make<KeySession.KeySession, OpenError>(limits);
+      const servers = yield* KeyEntries.make<Entry, never>(limits);
 
       /**
        * The key's MCP server, built afresh. Building a layer reuses what the build in context
        * already built, which would hand this server the service's own router, so it builds with
        * a memo map of its own.
        */
-      const serverOf = (key: KeySession.KeySession) =>
+      const serverOf = (caller: Caller) =>
         HttpRouter.toHttpEffect(
-          McpTools.layer(key.caller, timedRunner(key.session, callTimeout)).pipe(
+          McpTools.layer(caller, requestRunner).pipe(
             Layer.provide(
               McpServer.layerHttp({
                 name: "lar",
@@ -451,7 +478,7 @@ export const layer = (
 
           return (
             (until === undefined || until <= now) &&
-            (yield* entries.groupSize(userId)) < ENTRIES_PER_PERSON
+            (yield* credentials.groupSize(userId)) < ENTRIES_PER_PERSON
           );
         });
 
@@ -501,9 +528,14 @@ export const layer = (
 
           if (door.kind === "household" || (yield* roomFor(session.userId))) yield* giveBack;
 
+          return session;
+        });
+
+      const openServer = (userId: string, caller: Caller) =>
+        Effect.gen(function* () {
           return {
-            key: session,
-            serve: yield* serverOf(session),
+            userId,
+            serve: yield* serverOf(caller),
             sessions: new Set<string>(),
             scope: yield* Effect.scope,
           };
@@ -584,13 +616,19 @@ export const layer = (
       > =>
         Effect.gen(function* () {
           const digest = `${door.kind}:${credential.kind}:${digestOf(credential.token)}`;
-          const entry = yield* entries.use(digest, open(credential, address, door));
+          const key = yield* credentials.use(digest, open(credential, address, door));
 
-          if (door.kind === "guest" && again) yield* admitPerson(entry.key.userId);
+          if (door.kind === "guest" && again) yield* admitPerson(key.userId);
 
-          if (yield* entry.key.holds) return yield* serveWith(entry);
+          if (yield* key.holds) {
+            const entry = yield* servers.use(key.serverId, openServer(key.userId, key.caller));
 
-          yield* entries.drop(digest, entry);
+            return yield* serveWith(entry).pipe(
+              Effect.provideService(RequestRunner, timedRunner(key.session, callTimeout)),
+            );
+          }
+
+          yield* credentials.drop(digest, key);
           yield* Effect.logInfo("Mcp.session_ended");
 
           return again ? yield* answer(door, credential, address, false) : unauthenticated(door);

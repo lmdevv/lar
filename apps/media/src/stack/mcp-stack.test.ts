@@ -276,7 +276,17 @@ describe.skipIf(core === undefined)("/mcp on the core", () => {
     expect(exchangedResp.status).toBe(200);
 
     const tokens = Schema.decodeUnknownSync(OAuthTokens)(await exchangedResp.json());
-    const mcp = await connect(server.baseUrl, tokens.access_token);
+    const headers = { authorization: `Bearer ${tokens.access_token}` };
+    const mcp = new Client({ name: "lar-mcp-stack-test", version: "1.0.0" });
+
+    const transport = new StreamableHTTPClientTransport(new URL(`${server.baseUrl}/mcp`), {
+      requestInit: { headers },
+    });
+
+    await mcp.connect(transport);
+    const sessionId = transport.sessionId;
+
+    expect(sessionId).toBeTruthy();
     const toolNames = (await mcp.listTools()).tools.map((tool) => tool.name);
 
     expect(toolNames).toContain("music_playlists_list");
@@ -308,11 +318,16 @@ describe.skipIf(core === undefined)("/mcp on the core", () => {
 
     await expect(mcp.listTools()).rejects.toMatchObject({ code: 401 });
 
-    const mcp2 = await connect(server.baseUrl, rotated.access_token);
-
-    expect((await mcp2.listTools()).tools.map((tool) => tool.name)).toContain(
-      "music_playlists_list",
-    );
+    headers.authorization = `Bearer ${rotated.access_token}`;
+    expect((await mcp.listTools()).tools.map((tool) => tool.name)).toEqual(toolNames);
+    expect(transport.sessionId).toBe(sessionId);
+    expect(
+      (
+        await call(mcp, "music_playlists_list", {
+          paginationOpts: { numItems: 1, cursor: null },
+        })
+      ).isError,
+    ).toBe(false);
 
     // Revoking from Lar's API keys ends the warm OAuth session immediately.
     const listed = await run(
@@ -327,9 +342,9 @@ describe.skipIf(core === undefined)("/mcp on the core", () => {
       await run(admin.platform.core.auth.apiKeys.revoke({ keyId: oauthRow.keyId }));
     }
 
-    await expect(mcp2.listTools()).rejects.toMatchObject({ code: 401 });
+    await expect(mcp.listTools()).rejects.toMatchObject({ code: 401 });
 
-    await Promise.all([mcp.close(), mcp2.close()]);
+    await mcp.close();
   }, 120_000);
 });
 

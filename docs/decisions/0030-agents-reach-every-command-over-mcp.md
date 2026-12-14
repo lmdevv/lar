@@ -30,7 +30,7 @@ already runs any command by name with its own argument and result schemas.
   media service's. `lar call` and every tool decode arguments with the same schemas, run through
   the SDK's `Platform` (and its media command call for `media.*`), and encode results the same
   way. `lar mcp` serves the table over stdio for an agent on the same machine; the media service
-  serves the same table at `/mcp` over HTTP, one server per bearer credential, built with the same
+  serves the same table at `/mcp` over HTTP, one server per key or OAuth grant, built with the same
   `layer(caller, runner)`.
 - **The caller is a session.** A server's tools are those its caller may run, by the core's own
   rule (`holdsScope` and `isKeySession` in `@lar-media/contracts/command-access`, which the core's
@@ -120,8 +120,8 @@ Added 2026-12-09 (ADS-505), from the owner's agent-access decisions (D4 and D4a)
 - A server's tool list is fixed when it starts, from the scopes its session holds then. The core
   checks every call, so a session of `lar mcp` that later loses access is refused at the call while
   its tools stay listed until the server starts again. `/mcp` asks the core about the key's session
-  on every request and drops the key's server once the session or key has ended, so a revoked key
-  gets 401, never its old list.
+  on every request. A revoked key gets 401. An OAuth refresh keeps the MCP session when the grant,
+  person, door and scopes still match. Tools run with the core session for the token on that request.
 
 ## Alternatives rejected
 
