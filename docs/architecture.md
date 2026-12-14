@@ -132,6 +132,12 @@ The image serves every path from one port.
 signed-out browser to `/` to sign in (ADR 0020). `/music` serves the music client on the same
 session, its player playing the core's queue with tickets (ADR 0020).
 
+The account, movies, and music web apps send bounded error reports with their in-memory session
+token and `fetch`'s `keepalive`. This lets a report start without waiting for browser storage and
+finish after navigation or tab closure. Delivery depends on an available session, network access,
+and space in the browser's shared 64 KiB keepalive budget. Reports are ephemeral, including when
+the browser process is terminated.
+
 Guest links open at the install's guest address, `LAR_GUEST_URL`, which may face the internet,
 as through Tailscale Funnel. There the same port serves guest links and nothing else: the guest
 pages, a guest's sign-in and playback, and the streams a link names (ADR 0007).

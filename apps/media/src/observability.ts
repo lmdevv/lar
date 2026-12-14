@@ -37,6 +37,8 @@ const URL_IN_TEXT = /\b[a-z][a-z\d+.-]*:\/\/[^\s"'<>]+/gi;
 
 const REQUEST_LINE = /\b(GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS) (\/[^\s"'<>]*)/g;
 
+const RELATIVE_URL_IN_TEXT = /(^|[\s"'(`=])((?:[/\\]|%2f|%5c)[^\s"'<>]+)/giu;
+
 const URL_PARTS = /^([a-z][a-z\d+.-]*:\/\/[^/?#]*)?([^?#]*)(?:\?([^#]*))?(#.*)?$/is;
 
 const MAY_HOLD_INVITE = /invite|%|\\/i;
@@ -118,6 +120,13 @@ export const redactText = (text: string): string =>
         REQUEST_LINE,
         (_, method: string, url: string) => `${method} ${redactInviteUrl(url)}`,
       ),
+  );
+
+/** Redacts client error text, including relative invite links the browser may put in a stack. */
+export const redactClientErrorText = (text: string): string =>
+  text.replace(
+    RELATIVE_URL_IN_TEXT,
+    (_, before: string, url: string) => `${before}${redactInviteUrl(url)}`,
   );
 
 const isUrlField = (key: string): boolean => key === QUERY_FIELD || URL_FIELDS.has(key);

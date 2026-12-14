@@ -18,8 +18,11 @@ import { baseUrl, encodeJson, requestJson } from "./media-http";
 
 /** The session a media server call goes out as: `createPlatform`'s `session` is one. */
 export interface MediaServerSession {
-  /** Calls `use` with the session's token under the session's refusal rule. */
-  readonly refreshOnRefusal: <A>(use: (token: string | null) => Promise<A>) => Promise<A>;
+  /** Calls `use` under the session's refusal rule, using the in-memory token if requested. */
+  readonly refreshOnRefusal: <A>(
+    use: (token: string | null) => Promise<A>,
+    useHeldToken?: boolean,
+  ) => Promise<A>;
 }
 
 /** Where the media server answers and the session its calls go out as. */
@@ -92,11 +95,12 @@ const bearerOf = (token: string | null): Option.Option<Redacted.Redacted> =>
 export const withBearer = <A, E>(
   options: MediaServerOptions,
   use: (bearer: Option.Option<Redacted.Redacted>) => Effect.Effect<A, E>,
+  useHeldToken = false,
 ): Promise<A> => {
   const attempt = (token: string | null): Promise<A> => Effect.runPromise(use(bearerOf(token)));
 
   return "session" in options
-    ? options.session.refreshOnRefusal(attempt)
+    ? options.session.refreshOnRefusal(attempt, useHeldToken)
     : options.accessToken().then(attempt);
 };
 
@@ -132,12 +136,14 @@ const postSignedIn =
 export const createMediaServer = (options: MediaServerOptions): MediaServer => {
   const gate = reportGate();
 
+  // A bounded web report fits in a keepalive request and can finish after the page leaves.
   const sendReport = (report: ClientErrorReport) =>
     postSignedIn(
       options,
       "reportError",
       DIAGNOSTICS_ROUTES.clientErrors,
       encodeJson(ClientErrorReport, report),
+      report.platform === "web",
     );
 
   return {
@@ -148,7 +154,11 @@ export const createMediaServer = (options: MediaServerOptions): MediaServer => {
         runMediaCommand(options, name, args),
       ),
     reportError: (report) =>
-      withBearer(options, (bearer) => Effect.asVoid(sendReport(report)(bearer))),
+      withBearer(
+        options,
+        (bearer) => Effect.asVoid(sendReport(report)(bearer)),
+        report.platform === "web",
+      ),
     reportCaught: (cause, context) =>
       Effect.runPromise(
         Effect.gen(function* () {
@@ -159,12 +169,17 @@ export const createMediaServer = (options: MediaServerOptions): MediaServer => {
 
           // A report that cannot go out is dropped below, whatever stopped it.
           yield* Effect.promise(() =>
-            withBearer(options, (bearer) =>
-              sendReport(report)(bearer).pipe(
-                Effect.tapErrorTag("RateLimited", (refused) =>
-                  Effect.sync(() => gate.pause(now, refused.retryAfterSeconds)),
+            withBearer(
+              options,
+              (bearer) =>
+                sendReport(report)(bearer).pipe(
+                  Effect.tapErrorTag("RateLimited", (refused) =>
+                    Clock.currentTimeMillis.pipe(
+                      Effect.map((refusedAt) => gate.pause(refusedAt, refused.retryAfterSeconds)),
+                    ),
+                  ),
                 ),
-              ),
+              report.platform === "web",
             ),
           );
         }).pipe(

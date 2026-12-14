@@ -247,8 +247,8 @@ layer(serverLayer, { timeout: 30_000 })("client error reports", (it) => {
       const response = yield* post("/api/client-errors", Option.some(`member-${id}`), {
         ...report,
         route: "/invite/InviteCodeQ7mZ2xLp",
-        message: `fetch ${id} https://movies.example/media/hls/a/1/index.m3u8?token=${token} failed`,
-        stack: `Error: at https://movies.example/invite/InviteCodeQ7mZ2xLp\n  Bearer ${token}`,
+        message: `fetch ${id} https://movies.example/media/hls/a/1/index.m3u8?token=${token} failed from /invite/RelativeInviteQ7mZ2xLp`,
+        stack: `Error: at https://movies.example/invite/InviteCodeQ7mZ2xLp\n  Bearer ${token}\n  at /invite/RelativeStackQ7mZ2xLp`,
       });
 
       assert.strictEqual(response.status, 204);
@@ -258,6 +258,8 @@ layer(serverLayer, { timeout: 30_000 })("client error reports", (it) => {
 
       assert.isDefined(record);
       assert.notInclude(line, "InviteCodeQ7mZ2xLp");
+      assert.notInclude(line, "RelativeInviteQ7mZ2xLp");
+      assert.notInclude(line, "RelativeStackQ7mZ2xLp");
       assert.notInclude(line, token);
       assert.strictEqual(record.annotations["route"], "/invite/<redacted>");
     }),

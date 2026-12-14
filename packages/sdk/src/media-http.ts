@@ -75,6 +75,10 @@ const decodePlaybackFailure = Schema.decodeUnknownOption(Schema.toCodecJson(Play
 
 const decodeJsonText = Schema.decodeUnknownEffect(Schema.fromJsonString(Schema.Json));
 
+const readJsonText = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Json));
+
+const TOO_MANY_REQUESTS = 429;
+
 const STATUS_CODES: ReadonlyMap<number, ErrorCode> = new Map([
   [400, "invalid_args"],
   [401, "unauthenticated"],
@@ -133,19 +137,21 @@ const readResponse = (
     });
 
     const body =
-      text.length === 0
-        ? null
-        : yield* decodeJsonText(text).pipe(
-            Effect.mapError(
-              (cause) =>
-                new ProtocolError({
-                  operation: request.operation,
-                  message: `Protocol error in ${request.operation}: the media service sent a body that is not JSON`,
-                  cause,
-                  ...identity,
-                }),
-            ),
-          );
+      response.status === TOO_MANY_REQUESTS
+        ? Option.getOrNull(readJsonText(text))
+        : text.length === 0
+          ? null
+          : yield* decodeJsonText(text).pipe(
+              Effect.mapError(
+                (cause) =>
+                  new ProtocolError({
+                    operation: request.operation,
+                    message: `Protocol error in ${request.operation}: the media service sent a body that is not JSON`,
+                    cause,
+                    ...identity,
+                  }),
+              ),
+            );
 
     const retryAfterSeconds = Option.fromNullishOr(response.headers.get("retry-after")).pipe(
       Option.map(Number),
@@ -219,7 +225,12 @@ export const send = (
 const failureOf = (request: MediaRequest, response: MediaResponse): CommandError => {
   const known = decodeCommandFailure(response.body);
 
-  if (Option.isSome(known)) return commandError(known.value, response.identity);
+  if (
+    Option.isSome(known) &&
+    (response.status !== TOO_MANY_REQUESTS || known.value.code === "rate_limited")
+  ) {
+    return commandError(known.value, response.identity);
+  }
 
   const reason = Option.match(decodeTagged(response.body), {
     onNone: () => `HTTP ${String(response.status)}`,

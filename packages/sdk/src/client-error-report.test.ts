@@ -3,7 +3,7 @@ import { NotFound } from "@lar-media/contracts/errors";
 import { PlaybackSessionId } from "@lar-media/contracts/ids";
 import { describe, expect, it } from "vitest";
 
-import { reportOf } from "./client-error-report";
+import { reportGate, reportOf } from "./client-error-report";
 import type { ErrorContext } from "./client-error-report";
 
 const context: ErrorContext = {
@@ -13,6 +13,19 @@ const context: ErrorContext = {
   kind: "route",
   route: "/titles/title_1",
 };
+
+describe("reportGate", () => {
+  it("resumes after one hour when a server asks for a much longer pause", () => {
+    const gate = reportGate();
+    const report = reportOf(new Error("Boom"), context);
+    const now = 10_000;
+
+    gate.pause(now, 999_999_999);
+
+    expect(gate.admits(report, now + 3_599_999)).toBe(false);
+    expect(gate.admits(report, now + 3_600_000)).toBe(true);
+  });
+});
 
 describe("reportOf", () => {
   it("keeps an error's name, message, and stack", () => {
