@@ -241,7 +241,7 @@ export const {
     if (libraryId !== undefined) await namedLibrary(ctx.db, caller, libraryId);
 
     const page = await titlePage(
-      ctx.db,
+      ctx,
       { libraryId, kind: filter.kind },
       sort ?? "name",
       filter,
@@ -408,11 +408,14 @@ export const {
     const seasonNumber = named ?? (await openingSeasonOf(ctx.db, caller.userId, title));
 
     const page = await paginateAtMost(
-      ctx.db,
+      ctx,
       {
         table: "episodes",
         index: "by_title_order",
-        range: (q) => q.eq("titleId", titleId).eq("seasonNumber", seasonNumber),
+        where: [
+          ["titleId", titleId],
+          ["seasonNumber", seasonNumber],
+        ],
       },
       paginationOpts,
       EPISODE_PAGE_MAX,

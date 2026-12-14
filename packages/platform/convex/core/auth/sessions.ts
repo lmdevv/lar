@@ -108,11 +108,11 @@ export const { current, list, end, endAll, revoke } = register({
     const now = Date.now();
 
     const page = await paginateAtMost(
-      ctx.db,
+      ctx,
       {
         table: "authSessions",
         index: "userId",
-        range: (q) => q.eq("userId", user._id),
+        where: [["userId", user._id]],
         order: "desc",
       },
       paginationOpts,

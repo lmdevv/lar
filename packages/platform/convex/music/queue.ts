@@ -609,11 +609,14 @@ export const { get, list, play, add, remove, move, clear, jump, shuffle, repeat,
       const { generation } = queue;
 
       const page = await paginateAtMost(
-        ctx.db,
+        ctx,
         {
           table: "playQueueEntries",
           index: "by_queue_order",
-          range: (q) => q.eq("userId", caller.userId).eq("generation", generation),
+          where: [
+            ["userId", caller.userId],
+            ["generation", generation],
+          ],
         },
         paginationOpts,
         pageRowsFor(reach, reach.lent === null ? 4 : 10, TRACK_ROW_BYTES + 2 * TABLE_BYTES.tracks),

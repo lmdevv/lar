@@ -168,11 +168,11 @@ export const { list, get, albums, tracks } = register({
       paginationOpts,
       async (options) => {
         const found = await paginateAtMost(
-          ctx.db,
+          ctx,
           {
             table: "albumArtists",
             index: "by_artist_year",
-            range: (q) => q.eq("artistId", artist._id),
+            where: [["artistId", artist._id]],
             order: "desc",
           },
           options,
@@ -185,11 +185,14 @@ export const { list, get, albums, tracks } = register({
       },
       async (options) =>
         paginateAtMost(
-          ctx.db,
+          ctx,
           {
             table: "albums",
             index: "by_artist_year",
-            range: (q) => q.eq("artistId", artist._id).eq("artistKey", undefined),
+            where: [
+              ["artistId", artist._id],
+              ["artistKey", undefined],
+            ],
             order: "desc",
           },
           options,
@@ -217,11 +220,11 @@ export const { list, get, albums, tracks } = register({
       paginationOpts,
       async (options) => {
         const found = await paginateAtMost(
-          ctx.db,
+          ctx,
           {
             table: "trackArtists",
             index: "by_artist_title",
-            range: (q) => q.eq("artistId", artist._id),
+            where: [["artistId", artist._id]],
           },
           options,
           rows,
@@ -233,11 +236,14 @@ export const { list, get, albums, tracks } = register({
       },
       async (options) =>
         paginateAtMost(
-          ctx.db,
+          ctx,
           {
             table: "tracks",
             index: "by_artist",
-            range: (q) => q.eq("artistId", artist._id).eq("tagsReader", undefined),
+            where: [
+              ["artistId", artist._id],
+              ["tagsReader", undefined],
+            ],
           },
           options,
           rows,

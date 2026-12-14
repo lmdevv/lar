@@ -283,8 +283,8 @@ export const { create, list, setInternet, revoke, endAll } = register({
     const access = await guestAccessOf(ctx.db);
 
     const page = await paginateAtMost(
-      ctx.db,
-      { table: "apiKeys", index: "by_user", range: (q) => q.eq("userId", user._id), order: "desc" },
+      ctx,
+      { table: "apiKeys", index: "by_user", where: [["userId", user._id]], order: "desc" },
       paginationOpts,
       LIST_ROWS,
     );

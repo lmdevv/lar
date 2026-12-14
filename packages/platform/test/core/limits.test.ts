@@ -15,6 +15,10 @@ const Page = Schema.Struct({
   page: Schema.Array(Schema.Struct({ position: Schema.Finite })),
   isDone: Schema.Boolean,
   continueCursor: Schema.String,
+  splitCursor: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  pageStatus: Schema.optionalKey(
+    Schema.NullOr(Schema.Literals(["SplitRecommended", "SplitRequired"])),
+  ),
 });
 
 const freshGroup = (label: string): string => `${label}-${Math.random().toString(36).slice(2, 8)}`;
@@ -135,6 +139,61 @@ describe.skipIf(stack === undefined)("core limits", { timeout: 120_000 }, () => 
     expect(first.page).toHaveLength(PAGE_ROWS_MAX);
     expect(first.isDone).toBe(false);
     expect(Math.max(...reads)).toBeLessThanOrEqual(PAGE_ROWS_MAX);
+  });
+
+  it.each([1, 2, 10])("splits a pinned page with a row budget of %i", async (rows) => {
+    if (stack === undefined) return;
+
+    const group = freshGroup("pinned");
+    const probe = internal.core.limitsProbe;
+
+    await runFunction(stack, probe.seed, { group, from: 0, rows: 50 }, Schema.Null);
+
+    const initial = await runFunction(
+      stack,
+      probe.page,
+      { group, paginationOpts: { cursor: null, numItems: 40 } },
+      Page,
+    );
+
+    const mark = await logMark(stack);
+
+    const readPinned = async (
+      cursor: string | null,
+      endCursor: string,
+    ): Promise<ReadonlyArray<number>> => {
+      const page = await runFunction(
+        stack,
+        probe.page,
+        {
+          group,
+          rows,
+          paginationOpts: { cursor, endCursor, numItems: 5 },
+        },
+        Page,
+      );
+
+      expect(page.page.length).toBeLessThanOrEqual(rows);
+
+      if (page.pageStatus !== "SplitRequired") return page.page.map(({ position }) => position);
+
+      const split = page.splitCursor;
+
+      if (split === undefined || split === null || split === cursor || split === endCursor) {
+        throw new Error("A pinned page needs an interior split cursor");
+      }
+
+      return [...(await readPinned(cursor, split)), ...(await readPinned(split, endCursor))];
+    };
+
+    expect(await readPinned(null, initial.continueCursor)).toEqual(range(40));
+
+    const usage = await usageSince(stack, mark, probe.page, 1);
+
+    // Convex charges the read that detects overflow. The smallest caps need a one-row split probe.
+    const maxReads = rows <= 2 ? rows + 2 : rows + 1;
+
+    expect(Math.max(...usage.map((call) => call.reads))).toBeLessThanOrEqual(maxReads);
   });
 
   // Convex fails a call whose read limits are not whole numbers of at least 1; the core bounds a

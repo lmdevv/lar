@@ -10,7 +10,7 @@ import { internal } from "../_generated/api";
 import type { Doc } from "../_generated/dataModel";
 import { internalAction, internalMutation, internalQuery } from "../_generated/server";
 import { incrementCounter, readCounter } from "./lib/counters";
-import { paginate } from "./lib/paginate";
+import { PAGE_ROWS_MAX, paginate, paginateAtMost } from "./lib/paginate";
 
 /** Most rows one `seed` call adds, inside the 16,000 documents one call may write (ADR 0013). */
 const SEED_ROWS_MAX = 8000;
@@ -118,16 +118,24 @@ export const count = internalQuery({
 });
 
 export const page = internalQuery({
-  args: { group: v.string(), paginationOpts: paginationOptsValidator },
+  args: {
+    group: v.string(),
+    paginationOpts: paginationOptsValidator,
+    rows: v.optional(v.number()),
+  },
   returns: paginationResultValidator(probeRow),
-  handler: (ctx, { group, paginationOpts }): Promise<PaginationResult<Doc<"limitsProbeRows">>> =>
-    paginate(
-      ctx.db,
+  handler: (
+    ctx,
+    { group, paginationOpts, rows },
+  ): Promise<PaginationResult<Doc<"limitsProbeRows">>> =>
+    paginateAtMost(
+      ctx,
       {
         table: "limitsProbeRows",
         index: "by_group_position",
-        range: (q) => q.eq("group", group),
+        where: [["group", group]],
       },
       paginationOpts,
+      rows ?? PAGE_ROWS_MAX,
     ),
 });
