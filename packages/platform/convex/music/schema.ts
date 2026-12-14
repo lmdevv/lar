@@ -230,10 +230,13 @@ export const musicTables = {
     libraryId: v.id("libraries"),
     artistId: v.id("artists"),
     trackId: v.id("tracks"),
+    /** Artwork on disk. Absent until a scan writes the link. */
+    artHash: v.optional(nullable(v.string())),
     /** The track's `titleKey`, kept with it. */
     titleKey: v.string(),
     tie: v.string(),
   })
+    .index("by_artist_art", ["artistId", "artHash"])
     .index("by_artist_title", ["artistId", "titleKey", "tie"])
     .index("by_track", ["trackId"]),
 

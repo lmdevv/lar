@@ -219,6 +219,7 @@ describe("music document bounds", () => {
         artistId: idOf("artists"),
         trackId: idOf("tracks"),
         titleKey: wide(MUSIC_BOUNDS.sortKey),
+        artHash: wide(MUSIC_BOUNDS.artHash),
         tie: crypto.randomUUID(),
       }),
     ).toBeLessThanOrEqual(TABLE_BYTES.trackArtists);
