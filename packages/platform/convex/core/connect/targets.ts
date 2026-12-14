@@ -359,6 +359,7 @@ export const { list, control, load, move } = register({
 
     if (
       item.domain === "music" &&
+      target.device.mode === "personal" &&
       reporter.userId === person._id &&
       player.playback?.session === undefined
     ) {

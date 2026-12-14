@@ -280,6 +280,22 @@ describe.skipIf(stack === undefined)("loading and moving playback", { timeout: 1
     );
   });
 
+  it("keeps personal music playing when the listener loads their own shared tile", async () => {
+    if (stack === undefined) return;
+    const admin = await sharedAdmin(stack);
+    const aiko = await listed.adult(await items.share(await member(stack, "aiko")));
+    const phone = await personalDevice(await signInAs(stack, aiko.person), "Phone");
+    const tv = await sharedDevice(stack, admin);
+    const tile = await openTile(stack, tv, aiko.userId);
+
+    await report(tile, idle());
+    await report(phone.signedIn, playing(items.song, 42_000));
+    await load(aiko.signedIn, tv.deviceId, items.next);
+
+    expect(await requested(phone.signedIn)).toBeNull();
+    expect((await requested(tile))?.ask.kind).toBe("load");
+  });
+
   it("stops the same listener's playing music device on a load", async () => {
     if (stack === undefined) return;
     const aiko = await items.share(await member(stack, "aiko"));
