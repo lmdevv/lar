@@ -473,6 +473,38 @@ describe("PlaybackController", () => {
     expect(record.loads).toHaveLength(2);
   });
 
+  it("keeps the latest skip when the core echoes an earlier jump to the same song", async () => {
+    const { controller, gates } = setup();
+    const first = queueOf([one, two], "1");
+    const second = queueOf([one, two], "2");
+
+    controller.sync(first);
+    await controller.next();
+    await controller.previous();
+    gates.jump.holding = true;
+
+    const forward = controller.next();
+
+    controller.sync(second);
+    controller.sync(first);
+
+    const back = controller.previous();
+
+    gates.jump.release("2");
+    await forward;
+    controller.sync(second);
+
+    expect(controller.getSnapshot().current).toBe("1");
+
+    // The last jump reaches the queue before its command answers. A later change still wins.
+    controller.sync(queueOf([one, two], "1"));
+    gates.jump.release("1");
+    await back;
+    controller.sync(second);
+
+    expect(controller.getSnapshot().current).toBe("2");
+  });
+
   it("follows a move made elsewhere: loads it while playing, shows it while paused", async () => {
     const playing = setup({ playCurrent: "1" });
 

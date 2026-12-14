@@ -562,6 +562,7 @@ export class PlaybackController {
 
   #queue: QueueState | null = null;
   #pendingJump: PendingJump | null = null;
+  #writingJump: PendingJump | null = null;
   /** The last move sent from here, even once the core's sync no longer waits for it. */
   #latestMove: PendingJump | null = null;
   #wantPlaying = false;
@@ -807,7 +808,8 @@ export class PlaybackController {
     const pending = this.#pendingJump;
 
     if (pending !== null) {
-      const confirmed = queue.current === pending.itemId;
+      // A quick skip back and forth can bring an earlier jump to the same entry through here.
+      const confirmed = pending !== this.#writingJump && queue.current === pending.itemId;
       const stale = this.#env.now() - pending.sentAt > JUMP_GRACE_MS;
 
       if (confirmed || stale) this.#pendingJump = null;
@@ -1731,9 +1733,17 @@ export class PlaybackController {
   /** Moves to `itemId` here at once and tells the core, which confirms it with the next sync. */
   async #jumpTo(itemId: string, play: boolean): Promise<void> {
     const pending = this.#moveTo(itemId, play);
+    const before = this.#queue;
+
+    this.#writingJump = pending;
 
     try {
       await this.#commands.jump(itemId);
+
+      // A local queue can sync during the write. The queue we started from cannot confirm it.
+      const synced = this.#queue !== before && this.#queue?.current === itemId;
+
+      if (synced && this.#pendingJump === pending) this.#pendingJump = null;
     } catch (error) {
       // A later move replaced this one, so this failure no longer describes what plays here.
       if (this.#latestMove !== pending) return;
@@ -1741,6 +1751,8 @@ export class PlaybackController {
       this.#update({ error: this.#env.describe(error) });
 
       if (this.#queue !== null) this.sync(this.#queue);
+    } finally {
+      if (this.#writingJump === pending) this.#writingJump = null;
     }
   }
 
