@@ -333,7 +333,6 @@ describe.skipIf(stack === undefined)("music queue", { timeout: 240_000 }, () => 
     );
 
     const addedIds = added.flat();
-
     const before = await entriesOf(aiko);
 
     expect(before).toHaveLength(12);
@@ -400,6 +399,7 @@ describe.skipIf(stack === undefined)("music queue", { timeout: 240_000 }, () => 
     const { current } = await client.mutation(api.music.queue.play, {
       trackIds: [trackAt(shelf, 0)],
     });
+
     const before = await entriesOf(aiko);
 
     expect(before.length).toBeGreaterThan(1);
