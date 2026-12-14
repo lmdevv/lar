@@ -1013,7 +1013,8 @@ const make = Effect.gen(function* () {
           detail: reason.detail,
           millis: 0,
           clip: reason.code,
-          background,
+          background:
+            background && VIDEO_OPS.find((entry) => entry.id === implOf(key))?.op === "Decode",
         }),
         Inventory.capabilityOf(known, key).epoch,
       ),

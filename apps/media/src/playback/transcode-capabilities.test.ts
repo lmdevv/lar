@@ -736,6 +736,23 @@ describe.skipIf(!hasFfmpeg)("TranscodeCapabilities", () => {
           Effect.gen(function* () {
             const capabilities = yield* TranscodeCapabilities.Service;
 
+            const warm = yield* capabilities.inventory.pipe(
+              Effect.repeat({
+                schedule: Schedule.spaced("200 millis"),
+                until: (inventory) =>
+                  Inventory.capabilityOf(inventory, TONE_MAP_QSV).evidence.length > 0,
+              }),
+            );
+
+            assert.isFalse(
+              Inventory.probeable(
+                warm,
+                TONE_MAP_QSV,
+                yield* Clock.currentTimeMillis,
+                undefined,
+                "demand",
+              ),
+            );
             yield* capabilities.resolve(request(HDR));
             const known = yield* capabilities.inventory;
             const at = yield* Clock.currentTimeMillis;
