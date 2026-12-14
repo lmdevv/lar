@@ -313,6 +313,22 @@ describe.skipIf(!hasFfmpeg)("downloads over HTTP", () => {
                 );
 
                 assert.strictEqual(Option.getOrThrow(outcome).annotations["status"], 200);
+
+                const truncated = yield* get(url);
+
+                yield* fs.truncate(output, 0);
+                yield* truncated.stream.pipe(
+                  Stream.runDrain,
+                  Effect.timeout("3 seconds"),
+                  Effect.exit,
+                );
+
+                const served = server
+                  .logged()
+                  .filter((event) => event.message === LogEvent.downloadServed);
+
+                assert.notStrictEqual(served.at(-1), Option.getOrThrow(outcome));
+                assert.strictEqual(served.at(-1)?.annotations["completed"], false);
               }),
             () => fs.truncate(output, ready.sizeBytes).pipe(Effect.orDie),
           );

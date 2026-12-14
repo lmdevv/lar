@@ -408,22 +408,29 @@ export const layer: Layer.Layer<
                   ),
                 );
 
+          let sent = 0;
+
           const responseStream = download
             ? stream.pipe(
-                Stream.onExit((exit) =>
-                  (Exit.isSuccess(exit)
-                    ? Effect.logDebug(LogEvent.downloadServed)
-                    : Effect.logInfo(LogEvent.downloadServed)
-                  ).pipe(
+                Stream.tap((chunk) =>
+                  Effect.sync(() => {
+                    sent += chunk.byteLength;
+                  }),
+                ),
+                Stream.onExit((exit) => {
+                  const completed = Exit.isSuccess(exit) && sent === bytes;
+                  const log = completed ? Effect.logDebug : Effect.logInfo;
+
+                  return log(LogEvent.downloadServed).pipe(
                     Effect.annotateLogs({
                       status,
                       offset,
                       bytes,
-                      completed: Exit.isSuccess(exit),
+                      completed,
                       ...grantAnnotations(grant),
                     }),
-                  ),
-                ),
+                  );
+                }),
               )
             : stream;
 
