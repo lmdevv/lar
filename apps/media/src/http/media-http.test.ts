@@ -1251,17 +1251,31 @@ describe.skipIf(!hasFfmpeg)("media service over HTTP", () => {
           const path = yield* Path.Path;
           const fileId = server.fileId("movies", library.remuxMovie);
 
-          const revivedAudio = Effect.fn(function* (capabilities: ClientCapabilities) {
+          const revivedAudio = Effect.fn(function* (
+            capabilities: ClientCapabilities,
+            resumeSeconds: number,
+          ) {
             const token = signTestToken({ fid: fileId, sid: `revived-${crypto.randomUUID()}` });
             const stream = yield* negotiated({ token, capabilities });
             const playlistUrl = local(server.baseUrl, stream.url);
             const segments = yield* playlistSegments(playlistUrl);
-            const index = segments.findLastIndex((segment) => segment.start <= 7);
+            const index = segments.findLastIndex((segment) => segment.start <= resumeSeconds);
             const before = yield* fetchSegment(playlistUrl, index - 1);
 
             yield* released(stream.streamId);
 
             const after = yield* fetchSegment(playlistUrl, index);
+
+            assert.strictEqual(after.segment.status, 200);
+
+            // The copied-audio trim applies at the revived encode's first segment.
+            const checkedIndex = stream.mode === "transcode-software" ? index - 1 : index;
+
+            const audioSegment =
+              checkedIndex === index
+                ? after.segment
+                : yield* streamFile(playlistUrl, `${checkedIndex}.m4s`);
+
             const init = yield* bytes(before.init);
 
             const resumed = server
@@ -1301,16 +1315,15 @@ describe.skipIf(!hasFfmpeg)("media service over HTTP", () => {
 
             return {
               mode: stream.mode,
-              planned: segments[index]?.start ?? 0,
+              planned: segments[checkedIndex]?.start ?? 0,
               firstFragment: Math.min(...starts),
               before: spanOf(yield* audioPackets(concat(init, yield* bytes(before.segment)))),
-              after: spanOf(yield* audioPackets(concat(init, yield* bytes(after.segment)))),
+              after: spanOf(yield* audioPackets(concat(init, yield* bytes(audioSegment)))),
             };
           });
 
-          // Remux with AC-3 to AAC: the revived run seeks from the segment before, not the file's
-          // start, and its AAC frames continue the earlier run's.
-          const remux = yield* revivedAudio(browser);
+          // Leave room for the preceding segment and a copy seek that lands a keyframe early.
+          const remux = yield* revivedAudio(browser, 9);
 
           assert.strictEqual(remux.mode, "audio-transcode");
           assert.isAbove(remux.firstFragment, 0);
@@ -1318,7 +1331,7 @@ describe.skipIf(!hasFfmpeg)("media service over HTTP", () => {
 
           // Encode with AC-3 copied: the revived run drops the copied audio its seek landed before,
           // which it can only do knowing the track runs on.
-          const encode = yield* revivedAudio(smallScreenWithDolbyAudio);
+          const encode = yield* revivedAudio(smallScreenWithDolbyAudio, 7);
 
           assert.strictEqual(encode.mode, "transcode-software");
           assert.isAtMost(encode.planned - encode.after.start, 0.033);
