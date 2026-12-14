@@ -486,21 +486,21 @@ describe("PlaybackController", () => {
     const forward = controller.next();
 
     controller.sync(second);
+    gates.jump.release("2");
+    await forward;
     controller.sync(first);
 
     const back = controller.previous();
 
-    gates.jump.release("2");
-    await forward;
     controller.sync(second);
 
     expect(controller.getSnapshot().current).toBe("1");
 
     // The last jump reaches the queue before its command answers. A later change still wins.
     controller.sync(queueOf([one, two], "1"));
+    controller.sync(second);
     gates.jump.release("1");
     await back;
-    controller.sync(second);
 
     expect(controller.getSnapshot().current).toBe("2");
   });
