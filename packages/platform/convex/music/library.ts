@@ -13,7 +13,7 @@ import { visibleLibraryTotals } from "./explicitTotals";
 import { trackFacts } from "./items";
 import { mixSongs } from "./mixes";
 import { personalShelves } from "./personal";
-import { ARTIST_ART_READS, artistArt, likedAmong, musicPresenter } from "./present";
+import { ARTIST_ART_READS, artistArt, likedAmong, catalogPresenter } from "./present";
 import { LIKED_READS, getsOf, paid, rowsOf } from "./reads";
 import { totalsOf } from "./totals";
 import type { Totals } from "./totals";
@@ -211,7 +211,7 @@ export const { home, search, personal, mix } = register({
       return gate?.admits(ALBUM_FACTS) === true;
     });
 
-    const present = musicPresenter();
+    const present = catalogPresenter(ctx.db, reach);
 
     const artists = await Promise.all(
       recent.artists.map(async (artist) =>
@@ -259,7 +259,7 @@ export const { home, search, personal, mix } = register({
         )
       : new Set<Id<"tracks">>();
 
-    const present = musicPresenter();
+    const present = catalogPresenter(ctx.db, reach);
 
     return {
       tracks: await Promise.all(

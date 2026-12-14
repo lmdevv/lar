@@ -545,7 +545,7 @@ export const catalogBatch = (
   /** An album's credits when the call first changed them: null for an album the call made. */
   const albumStart = new Map<Id<"albums">, AlbumCredits | null>();
   /** How the call moved each artist's tracks on disk that credit them. */
-  const artistTracks = new Map<Id<"artists">, number>();
+  const artistTracks = new Map<Id<"artists">, { tracks: number; explicit: number }>();
   /** Artists the call took a link or a first credit from, which may be credited by nothing now. */
   const bare = new Set<Id<"artists">>();
   const owed = new Set<string>();
@@ -630,11 +630,21 @@ export const catalogBatch = (
     durationMs += step * track.durationMs;
   };
 
-  /** Moves the tracks on disk crediting each of `artistIds` by `step`. */
-  const countTracks = (artistIds: ReadonlyArray<Id<"artists">>, step: 1 | -1): void => {
-    for (const artistId of artistIds) {
+  /** Only tracks with credits contribute to artist counts. */
+  const countTracks = (
+    track: Pick<Doc<"tracks">, "explicit" | "explicitCreditsCounted" | "missing" | "credits">,
+    step: 1 | -1,
+  ): void => {
+    if (track.missing) return;
+
+    for (const { artistId } of track.credits ?? []) {
       owe(`artist:${artistId}`, ARTIST_SETTLING);
-      artistTracks.set(artistId, (artistTracks.get(artistId) ?? 0) + step);
+      const previous = artistTracks.get(artistId);
+      artistTracks.set(artistId, {
+        tracks: (previous?.tracks ?? 0) + step,
+        explicit:
+          (previous?.explicit ?? 0) + (track.explicit && track.explicitCreditsCounted ? step : 0),
+      });
     }
   };
 
@@ -1088,16 +1098,16 @@ export const catalogBatch = (
       artistId: credits.first.artistId,
       credits: [...credits.all],
       explicitCounted: true as const,
+      explicitCreditsCounted: true as const,
     };
 
-    const creditIds = credits.all.map((credit) => credit.artistId);
     const sources = songSources(song);
 
     if (existing === null) {
       const trackId = await store.insertTrack(placed, sets);
 
       await linkTrack(trackId, credits.all, fields.titleKey, true);
-      countTracks(creditIds, 1);
+      countTracks(placed, 1);
       await ledger.use({ trackId, gained: sources, lost: [] });
       adjust(filedAlbum._id, 1, fields.durationMs);
       adjustExplicit(placed, 1);
@@ -1113,8 +1123,8 @@ export const catalogBatch = (
     release(existing.artHash, fields.artHash);
     await linkTrack(existing._id, credits.all, fields.titleKey, false);
 
-    if (!existing.missing) countTracks(existing.credits?.map((one) => one.artistId) ?? [], -1);
-    countTracks(creditIds, 1);
+    countTracks(existing, -1);
+    countTracks(placed, 1);
 
     if (existing.artistId !== credits.first.artistId) mayBeBare(existing.artistId);
 
@@ -1158,7 +1168,7 @@ export const catalogBatch = (
 
     await store.setTrackMissing(track._id);
     await ledger.use({ trackId: track._id, gained: [], lost: storedSongSources(track) });
-    countTracks(track.credits?.map((credit) => credit.artistId) ?? [], -1);
+    countTracks(track, -1);
     adjust(track.albumId, -1, -track.durationMs);
     adjustExplicit(track, -1);
     mayEmpty(track.albumId);
@@ -1242,7 +1252,7 @@ export const catalogBatch = (
     mayEmpty(track.albumId);
 
     if (!track.missing) {
-      countTracks(track.credits?.map((credit) => credit.artistId) ?? [], -1);
+      countTracks(track, -1);
       adjust(track.albumId, -1, -track.durationMs);
       adjustExplicit(track, -1);
       present(track, -1);
@@ -1271,16 +1281,8 @@ export const catalogBatch = (
 
     await linkTrack(track._id, credits.all, track.titleKey, false);
 
-    if (!track.missing) {
-      countTracks(
-        track.credits.map((credit) => credit.artistId),
-        -1,
-      );
-      countTracks(
-        credits.all.map((credit) => credit.artistId),
-        1,
-      );
-    }
+    countTracks(track, -1);
+    countTracks({ ...track, credits: [...credits.all] }, 1);
 
     if (track.artistId !== credits.first.artistId) mayBeBare(track.artistId);
 
@@ -1430,16 +1432,19 @@ export const catalogBatch = (
     await Promise.all(
       [...new Set([...artistAlbums.keys(), ...artistTracks.keys()])].map(async (artistId) => {
         const albumStep = artistAlbums.get(artistId) ?? 0;
-        const trackStep = artistTracks.get(artistId) ?? 0;
+        const { tracks, explicit } = artistTracks.get(artistId) ?? { tracks: 0, explicit: 0 };
 
         const artist =
-          albumStep === 0 && trackStep === 0 ? null : await store.get("artists", artistId);
+          albumStep === 0 && tracks === 0 && explicit === 0
+            ? null
+            : await store.get("artists", artistId);
 
         if (artist === null) return;
 
         const counts = {
           albumCount: artist.albumCount + albumStep,
-          trackCount: (artist.trackCount ?? 0) + trackStep,
+          trackCount: (artist.trackCount ?? 0) + tracks,
+          explicitTrackCount: (artist.explicitTrackCount ?? 0) + explicit,
         };
 
         await store.setArtistCounts(artistId, counts);

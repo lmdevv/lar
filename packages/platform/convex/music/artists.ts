@@ -13,6 +13,7 @@ import {
   ARTIST_ART_ALBUMS,
   ARTIST_ART_READS,
   artistArt,
+  catalogPresenter,
   likedAmong,
   musicPresenter,
 } from "./present";
@@ -89,7 +90,7 @@ export const { list, get, albums, tracks } = register({
   list: async (ctx, { paginationOpts }, caller) => {
     const reach = await reachOf(ctx.db, caller);
     const page = await libraryPage(ctx.db, reach, byName(ctx.db), paginationOpts);
-    const present = musicPresenter();
+    const present = catalogPresenter(ctx.db, reach);
 
     return {
       ...page,
@@ -99,11 +100,8 @@ export const { list, get, albums, tracks } = register({
     };
   },
   get: async (ctx, { artistId }, caller) => {
-    const { row: artist, gate } = await requireArtist(
-      ctx.db,
-      await reachOf(ctx.db, caller),
-      artistId,
-    );
+    const reach = await reachOf(ctx.db, caller);
+    const { row: artist, gate } = await requireArtist(ctx.db, reach, artistId);
 
     const [links, before] = await Promise.all([
       ctx.db
@@ -150,7 +148,7 @@ export const { list, get, albums, tracks } = register({
       top.map((track) => track._id),
     );
 
-    const present = musicPresenter();
+    const present = catalogPresenter(ctx.db, reach);
 
     return {
       artist: await present.artist(artist, await artistArt(ctx.db, artist)),
@@ -197,7 +195,7 @@ export const { list, get, albums, tracks } = register({
         ),
     );
 
-    const present = musicPresenter();
+    const present = catalogPresenter(ctx.db, reach);
 
     return {
       ...page,

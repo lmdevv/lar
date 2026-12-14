@@ -34,6 +34,8 @@ export const musicTables = {
     albumCount: v.number(),
     /** Tracks on disk crediting this artist; absent, as 0, on a row no credit has touched yet. */
     trackCount: v.optional(v.number()),
+    /** Explicit songs included in this artist's track count. */
+    explicitTrackCount: v.optional(v.number()),
     artHash: nullable(v.string()),
     /** The name folded for accent-insensitive search. */
     searchText: v.string(),
@@ -151,6 +153,8 @@ export const musicTables = {
     explicit: v.boolean(),
     /** The filtered totals account for this track's explicit flag and presence on disk. */
     explicitCounted: v.optional(v.literal(true)),
+    /** Every credited artist's explicit count includes this track when it is on disk and explicit. */
+    explicitCreditsCounted: v.optional(v.literal(true)),
     /** A scan did not find the file; the row stays, so likes and playlists keep pointing at it. */
     missing: v.boolean(),
     /** Title, artist, and album, folded for accent-insensitive search. */
@@ -163,6 +167,7 @@ export const musicTables = {
     .index("by_title", ["missing", "titleKey", "tie"])
     .index("by_album", ["albumId", "discNumber", "trackNumber", "tie"])
     .index("by_album_explicit", ["albumId", "explicit", "missing", "explicitCounted"])
+    .index("by_uncounted_credits", ["explicit", "missing", "explicitCreditsCounted", "libraryId"])
     .index("by_uncounted_explicit", ["explicit", "missing", "explicitCounted", "libraryId"])
     /** Tracks by first credited artist; with no `tagsReader`, those written before credits. */
     .index("by_artist", ["artistId", "tagsReader"])

@@ -167,7 +167,7 @@ export interface MusicStore {
   /** Writes an artist's albums and tracks on disk that credit them. */
   readonly setArtistCounts: (
     id: Id<"artists">,
-    counts: { readonly albumCount: number; readonly trackCount: number },
+    counts: Required<Pick<Fields<"artists">, "albumCount" | "trackCount" | "explicitTrackCount">>,
   ) => Promise<void>;
   readonly deleteArtist: (id: Id<"artists">) => Promise<void>;
 
@@ -504,7 +504,8 @@ export const musicStore = (db: Db, meter: Meter): MusicStore => {
     },
     writeTrack: (id, fields) => patch("tracks", id, fitTrack(fields)),
     setTrackMissing: (id) => patch("tracks", id, { missing: true }),
-    setTrackExplicitCounted: (id) => patch("tracks", id, { explicitCounted: true }),
+    setTrackExplicitCounted: (id) =>
+      patch("tracks", id, { explicitCounted: true, explicitCreditsCounted: true }),
     setTrackCredits: (id, credits) =>
       patch("tracks", id, { artistId: credits.artistId, credits: creditsWithin(credits.credits) }),
     setTrackLyrics: (id, lyrics) =>
