@@ -383,8 +383,6 @@ interface ArtChange {
   readonly previous: string | null;
   /** The artwork the scan found for it. */
   readonly next: string | null;
-  /** The folder cover beside it was replaced, added, or removed since the last scan. */
-  readonly coverChanged: boolean;
 }
 
 /**
@@ -401,9 +399,7 @@ const keptArt = async (
 
   if (current !== art.previous || art.next === art.previous) return current;
 
-  if (art.next === null) return fallback();
-
-  return art.coverChanged ? art.next : current;
+  return art.next ?? fallback();
 };
 
 /** The artwork of the first of `tracks` that is not `except`. */
@@ -1054,7 +1050,6 @@ export const catalogBatch = (
     const art: ArtChange = {
       previous: existing?.artHash ?? null,
       next: fields.artHash,
-      coverChanged: existing !== null && existing.folderArt !== fields.folderArt,
     };
 
     const names = await songNamesOf(song);

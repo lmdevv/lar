@@ -251,6 +251,32 @@ describe.skipIf(stack === undefined)("music scanner", { timeout: 180_000 }, () =
     await finishScan(stack, lease);
   });
 
+  it("releases the old album and artist cover after retagging embedded artwork", async () => {
+    if (stack === undefined) return;
+    const admin = await member(stack, "embedded-art-admin", "admin");
+    const { lease, root } = await heldScan(stack, admin, "Embedded covers");
+    const song = first(album(root, "Painter", "Embedded covers", 1));
+    const original = freshArt();
+    const replacement = freshArt();
+
+    await upsertAll(stack, lease, [{ ...song, artHash: original }]);
+
+    const retagged = await upsert(stack, lease, [
+      { ...song, mtimeMs: song.mtimeMs + 1, artHash: replacement },
+    ]);
+
+    expect(retagged.outcome === "held" ? retagged.value.released : null).toContain(original);
+    expect(
+      await runServer(
+        stack,
+        api.music.art.inUse,
+        { hashes: [original, replacement] },
+        Schema.Struct({ inUse: Schema.Array(Schema.String) }),
+      ),
+    ).toEqual({ inUse: [replacement] });
+    await finishScan(stack, lease);
+  });
+
   it("follow a replaced cover, and fall back to another track's art when one goes", async () => {
     if (stack === undefined) return;
     const admin = await member(stack, "art-admin", "admin");
