@@ -6,24 +6,31 @@ repository a role's line here wins over that file, and a role missing here falls
 
 One line per role. Delete a line to fall back to the user-wide file.
 
-- `<model> <effort>` with `opus`, `sonnet`, `haiku`, or `fable`: a native `Agent` subagent with
-  `model` and `effort` set to those values.
-- `codex:<model> <effort>`: a T3 `delegate_task` child task with `providerInstanceId: "codex"`,
-  that `model`, and the `reasoningEffort` option set to `<effort>`.
-- `inherit-parent` or `auto`: the role runs on the parent chat model (omit `model`). Alias entries
-  in a panel list still count toward its fan-out.
+In Codex, use native subagents for `codex:<model> <effort>`. In Claude Code, use T3
+`delegate_task` with providerInstanceId `codex`, the model and options.reasoningEffort.
 
-The effort is always the last token, so poteto-mode's per-job raise and lower steps apply to it.
-If a configured target is rejected, run the seat on another entry's family and say so.
+In Claude Code, use native agents for `opus`, `sonnet`, `haiku` and `fable`. In Codex,
+use T3 `delegate_task` with providerInstanceId `claudeAgent` and options.effort.
+`fable` selects `claude-fable-5-2`.
+
+For `cursor:<model> <effort>`, use T3 `delegate_task` with providerInstanceId `cursor`,
+the model after the prefix and options.reasoning_effort for Gemini 4 Neon.
+
+`inherit-parent` and `auto` use the parent chat model. Each panel entry counts as one agent.
+
+Single-task alternates are available on request. Run only the primary by default.
+The alternate for `feature, refactoring` is codex:gpt-6.3-astra high.
+The `hillclimb` and `judgment and prose` roles can also use cursor:gemini-4-neon high.
+Keep high effort for every listed model, including Gemini 4 Neon on panels.
 
 # defaults: 3
-# budget: large (xhigh)
-feature, refactoring: opus xhigh
-bug-fix: opus xhigh
-perf-issue: opus xhigh
-hillclimb: opus xhigh
-judgment and prose: opus xhigh
-arena runners: fable high, opus high, codex:gpt-6.2-sol high
-arena cross-judge pool: opus high, codex:gpt-6.2-sol high
-swarm workers: codex:gpt-6.2-sol high
-interrogate reviewers: fable high, opus xhigh, codex:gpt-6.2-sol xhigh
+# budget: medium (high)
+feature, refactoring: cursor:gemini-4-neon high
+bug-fix: cursor:gemini-4-neon high
+perf-issue: cursor:gemini-4-neon high
+hillclimb: codex:gpt-6.3-astra high
+judgment and prose: codex:gpt-6.3-astra high
+arena runners: codex:gpt-6.3-astra high, cursor:gemini-4-neon high
+arena cross-judge pool: codex:gpt-6.3-astra high, fable high, cursor:gemini-4-neon high
+swarm workers: codex:gpt-6.3-astra high
+interrogate reviewers: codex:gpt-6.3-astra high, cursor:gemini-4-neon high, fable high
