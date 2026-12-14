@@ -11,37 +11,35 @@ import {
   useSyncExternalStore,
 } from "react";
 import type { ReactElement, ReactNode } from "react";
-import { Alert } from "react-native";
+import { Alert, View } from "react-native";
 
+import { Artwork } from "@/components/ui/artwork";
+import { Text } from "@/components/ui/text";
 import { useAlbumDetail, useArtistDetail } from "@/lib/details";
 import type { AlbumLine, ArtistLine } from "@/lib/handoff";
 import type { Playlist } from "@/lib/models";
 import { albumMenu, artistMenu, playlistMenu, settleEntries, songMenu } from "@/lib/row-actions";
 import type { MenuEntry } from "@/lib/row-actions";
 import { artistOpsOf, playableTrackIds } from "@/lib/row-ops";
+import { previewCardOf } from "@/lib/row-preview";
+import type { PreviewTarget } from "@/lib/row-preview";
 import { createArmedMenus } from "@/lib/armed-menus";
 import type { ArmedMenus } from "@/lib/armed-menus";
 import type { SheetSong } from "@/lib/song-sheet";
+import { useThemeColor, useThemeLength } from "@/lib/theme-color";
 import { usePlaylist } from "@/components/playlists/use-playlist";
 import { can } from "@/lib/capabilities";
 import { useMaybeMe } from "@/session/me";
 
 import { FROM_MENU, useAlbumOps, usePlaylistOps, useRowSeams, useSongOps } from "./row-ops";
 
+export type { PreviewTarget };
+
 /** The armed row menus of the app. */
 type RowMenus = ArmedMenus<MenuTarget, ReadonlyArray<MenuEntry>>;
 
 /** What a row's touch and hold acts on. */
-export type MenuTarget =
-  | { readonly kind: "song"; readonly song: SheetSong }
-  | { readonly kind: "album"; readonly album: AlbumLine }
-  | { readonly kind: "artist"; readonly artist: ArtistLine }
-  | {
-      readonly kind: "playlist";
-      readonly playlist: Playlist;
-      /** Whether it is shared with the viewer by name, as the Shared shelf's rows are. */
-      readonly sharedByName: boolean;
-    };
+export type MenuTarget = { readonly kind: "song"; readonly song: SheetSong } | PreviewTarget;
 
 const ArmedMenuContext = createContext<RowMenus | null>(null);
 
@@ -250,10 +248,52 @@ const UNARMED = (
   </Link.MenuAction>
 );
 
+function PreviewCard({
+  target,
+  width,
+  height,
+  background,
+}: {
+  readonly target: PreviewTarget;
+  readonly width: number;
+  readonly height: number;
+  readonly background: string;
+}) {
+  const card = previewCardOf(target);
+  const circle = card.crop === "circle";
+
+  return (
+    <View
+      style={{ width, height, backgroundColor: background }}
+      className="items-center justify-center gap-3 p-4"
+    >
+      <Artwork
+        url={card.artUrl}
+        recyclingKey={card.recyclingKey}
+        className={`size-ios-192 ${circle ? "rounded-full" : "rounded-lg"}`}
+      />
+      <View className={`w-full gap-0.5 ${circle ? "items-center" : ""}`}>
+        <Text variant="bodyStrong" numberOfLines={1} className={circle ? "text-center" : ""}>
+          {card.title}
+        </Text>
+        <Text
+          variant="secondary"
+          tone="muted"
+          numberOfLines={1}
+          className={circle ? "text-center" : ""}
+        >
+          {card.subtitle}
+        </Text>
+      </View>
+    </View>
+  );
+}
+
 /**
- * The native touch-and-hold menu around a row's content, with a preview of `href` when `preview`.
- * Put it inside the row's `Pressable`, which stays the button VoiceOver reads: content inside a
- * `Link.Trigger` loses its own accessibility element. The trigger takes no press of its own.
+ * The native touch-and-hold menu around a row's content, with a compact opaque preview card when
+ * `preview` is an album, artist, or playlist, and no preview when null (songs). Put it inside the
+ * row's `Pressable`, which stays the button VoiceOver reads: content inside a `Link.Trigger` loses
+ * its own accessibility element. The trigger takes no press of its own.
  */
 export function RowMenuLink({
   href,
@@ -262,15 +302,23 @@ export function RowMenuLink({
   children,
 }: {
   readonly href: Href;
-  readonly preview: boolean;
+  readonly preview: PreviewTarget | null;
   readonly entries: ReadonlyArray<MenuEntry> | null;
   /** One view, the row's content. */
   readonly children: ReactElement;
 }) {
+  const surface = useThemeColor("--color-surface");
+  const width = useThemeLength("--spacing-ios-224");
+  const height = useThemeLength("--spacing-ios-288");
+
   return (
     <Link href={href} asChild>
       <Link.Trigger>{children}</Link.Trigger>
-      {preview ? <Link.Preview /> : null}
+      {preview === null ? null : (
+        <Link.Preview style={{ width, height, backgroundColor: surface }}>
+          <PreviewCard target={preview} width={width} height={height} background={surface} />
+        </Link.Preview>
+      )}
       <Link.Menu>{entries === null ? UNARMED : entries.map(element)}</Link.Menu>
     </Link>
   );

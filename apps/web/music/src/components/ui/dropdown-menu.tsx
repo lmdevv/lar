@@ -14,8 +14,9 @@ export const DropdownMenuTrigger = MenuPrimitive.Trigger;
 /** A nested menu, such as "Add to playlist". */
 export const DropdownMenuSub = MenuPrimitive.SubmenuRoot;
 
-const popupClassName =
-  "flex max-h-(--available-height) min-w-62 origin-(--transform-origin) flex-col overflow-y-auto rounded-md border border-border bg-surface-raised p-1.5 text-text shadow-menu outline-none data-closed:animate-out data-closed:fade-out-0 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95";
+/** Music's raised popup styling, shared by dropdown and context menus. */
+export const menuPopupClassName =
+  "flex max-h-(--available-height) min-w-62 origin-(--transform-origin) flex-col overflow-y-auto rounded-md border border-border bg-surface-raised p-1.5 font-sans text-text shadow-menu outline-none data-closed:animate-out data-closed:fade-out-0 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95";
 
 export function DropdownMenuContent({
   className,
@@ -40,7 +41,7 @@ export function DropdownMenuContent({
         alignOffset={alignOffset}
       >
         <MenuPrimitive.Popup
-          className={cn(popupClassName, className)}
+          className={cn(menuPopupClassName, className)}
           {...props}
           {...focusReturn}
         />
@@ -101,7 +102,7 @@ export function DropdownMenuSubContent({ className, ...props }: MenuPrimitive.Po
         alignOffset={-6}
       >
         <MenuPrimitive.Popup
-          className={cn(popupClassName, "min-w-70 gap-0.5", className)}
+          className={cn(menuPopupClassName, "min-w-70 gap-0.5", className)}
           {...props}
         />
       </MenuPrimitive.Positioner>

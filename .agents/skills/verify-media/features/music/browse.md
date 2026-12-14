@@ -20,6 +20,7 @@ own.
 - `browse-albums` lists the albums, and `browse-songs` every song with a count and total time.
 - `browse-artist` lists the artists and opens one with `Latest in library` and `Top songs`.
 - `like-song` likes and unlikes a song from its row.
+- `browse-actions` opens actions for the selected song, album, artist, or playlist in place.
 - `liked-page` lists the liked songs, newest first, at `/liked`.
 - `liked-cli` reads the likes with `lar music likes list`.
 
@@ -28,6 +29,7 @@ own.
 - Desktop web: the Library sidebar's `Home`, `Albums`, `Artists`, `Songs`, and `Liked songs`, or
   the keys `g h`, `g a`, `g r`, `g s`, and `g l`. Each item's tooltip shows its keys.
 - A song row's `Like <title>` button, which then reads `Unlike <title>`.
+- On desktop, right-click a song row, album, artist, or playlist. On iOS, touch and hold it.
 - Terminal: `lar music likes list`, `lar music albums list`, and
   `lar music albums tracks --album-id <id>`.
 
@@ -99,6 +101,14 @@ Preconditions:
   `$S browser --app music click --role button --name "Like Decapod" --in main`.
   `$S cli -- music likes list` then lists `Decapod` first. Take it off again with
   `$S browser --app music click --role button --name "Unlike Decapod" --in main`.
+- **Context menus.** On Liked songs, run
+  `$S browser --app music click --button right --role row --name Wanderer --in main`.
+  Choose `File info` and check that the dialog names `Wanderer`. Right-click the album
+  `Vienna Blue` on Albums and check that `Play next` becomes available without leaving Albums.
+- **iOS previews.** Touch and hold the first album at the edge of the Home shelf and the Albums
+  grid. Check the edges as the card lifts. The preview shows the cover and title above the
+  actions. The list behind it stays hidden inside the card. Repeat with an artist and a playlist.
+  Tap the preview to open the same item.
 - **Proof.** `$S browser --app music screenshot --path captures/verify/<run>/after/music/browse/liked.png`
   on Liked songs, and save `$S cli -- music likes list` beside it.
 
