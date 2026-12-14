@@ -8,6 +8,7 @@ import { Suspense, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { toast } from "sonner";
 
+import { useHiddenJam } from "@/components/jam/jam";
 import { JamBand } from "@/components/jam/jam-band";
 import { DeviceSheet } from "@/components/player/device-sheet";
 import { PlayerBar } from "@/components/player/player-bar";
@@ -180,6 +181,7 @@ function Surfaces() {
 function Frame({ children }: { readonly children: ReactNode }) {
   const { queueOpen, setQueueOpen } = useUi();
   const hasTrack = useHasTrack();
+  const hasPlayer = useHiddenJam() !== null || hasTrack;
 
   return (
     <div className="flex h-dvh flex-col bg-bg dark:bg-dark-canvas">
@@ -190,12 +192,12 @@ function Frame({ children }: { readonly children: ReactNode }) {
           <JamBand />
           <main
             id="main"
-            className={`relative min-h-0 grow overflow-y-auto overscroll-contain ${hasTrack ? "pb-50" : "pb-35"} lg:pb-0`}
+            className={`relative min-h-0 grow overflow-y-auto overscroll-contain ${hasPlayer ? "pb-50" : "pb-35"} lg:pb-0`}
           >
             {children}
           </main>
         </div>
-        {queueOpen && hasTrack ? (
+        {queueOpen && hasPlayer ? (
           <Loaded attempt={0} onFailed={() => setQueueOpen(false)}>
             <QueuePanel />
           </Loaded>

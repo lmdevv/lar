@@ -9,11 +9,18 @@ const artistsCounter = (libraryId: Id<"libraries">): string => `music.artists:${
 
 const durationCounter = (libraryId: Id<"libraries">): string => `music.duration:${libraryId}`;
 
-/** The names of a library's album, artist, and duration counters. */
+const explicitTracks = (libraryId: Id<"libraries">): string => `music.explicitTracks:${libraryId}`;
+
+const explicitDuration = (libraryId: Id<"libraries">): string =>
+  `music.explicitDuration:${libraryId}`;
+
+/** The names of a library's music counters. */
 export const totalNames = (libraryId: Id<"libraries">): ReadonlyArray<string> => [
   albumsCounter(libraryId),
   artistsCounter(libraryId),
   durationCounter(libraryId),
+  explicitTracks(libraryId),
+  explicitDuration(libraryId),
 ];
 
 /**
@@ -28,7 +35,10 @@ export interface Totals {
 }
 
 /** How a write moved a library's album, artist, and duration totals. */
-export type Moved = Omit<Totals, "tracks">;
+export type Moved = Omit<Totals, "tracks"> & { readonly explicit?: TrackTotals };
+
+/** A count of tracks and their total length in milliseconds. */
+export type TrackTotals = Pick<Totals, "tracks" | "durationMs">;
 
 export const nothingMoved: Moved = { albums: 0, artists: 0, durationMs: 0 };
 
@@ -49,6 +59,33 @@ export const moveTotals = async (
   if (moved.durationMs !== 0) {
     await incrementCounter(db, durationCounter(libraryId), moved.durationMs);
   }
+
+  if (moved.explicit !== undefined) await moveExplicitTotals(db, libraryId, moved.explicit);
+};
+
+const moveExplicitTotals = async (
+  db: DatabaseWriter,
+  libraryId: Id<"libraries">,
+  moved: TrackTotals,
+): Promise<void> => {
+  if (moved.tracks !== 0) await incrementCounter(db, explicitTracks(libraryId), moved.tracks);
+
+  if (moved.durationMs !== 0) {
+    await incrementCounter(db, explicitDuration(libraryId), moved.durationMs);
+  }
+};
+
+/** Totals for a library's explicit tracks already included in the counters. */
+export const explicitTotalsOf = async (
+  db: DatabaseReader,
+  libraryId: Id<"libraries">,
+): Promise<TrackTotals> => {
+  const [tracks, durationMs] = await Promise.all([
+    readCounter(db, explicitTracks(libraryId)),
+    readCounter(db, explicitDuration(libraryId)),
+  ]);
+
+  return { tracks, durationMs };
 };
 
 /** A library's totals, from four counters of at most 16 shards each. */

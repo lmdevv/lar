@@ -57,6 +57,13 @@ export const useJoinedJam = (): JoinedSession | null => {
   return view?.state === "joined" ? view : null;
 };
 
+/** The joined Jam while its current song is hidden from this listener. */
+export const useHiddenJam = (): JoinedSession | null => {
+  const { view, playingHidden } = useMusicSession();
+
+  return view?.state === "joined" && playingHidden ? view : null;
+};
+
 /** What the host and every member can do about the Jam; each rejects with the core's refusal. */
 export interface JamActions {
   /** Leaves the Jam, or as its host ends it for everyone; also stops waiting to join. */

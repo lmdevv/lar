@@ -37,6 +37,13 @@ crons.interval(
   {},
 );
 
+crons.interval(
+  "count explicit songs in music totals",
+  { minutes: 1 },
+  internal.music.explicitTotals.catchUp,
+  {},
+);
+
 crons.daily(
   "request the nightly backup",
   { hourUTC: 3, minuteUTC: 0 },

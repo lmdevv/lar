@@ -138,8 +138,8 @@ export const LYRICS_ROWS_READ = 2;
 /** A counter shard row of a library's totals, in Convex's measure: a short name and two numbers. */
 const COUNTER_BYTES = 256;
 
-/** Moving a library's three totals: each reads one shard and patches or inserts it. */
-const TOTALS_COST = cost(6, 3, 3 * 2 * COUNTER_BYTES, 3 * COUNTER_BYTES);
+/** Moving a library's five totals: each reads one shard and patches or inserts it. */
+const TOTALS_COST = cost(10, 5, 5 * 2 * COUNTER_BYTES, 5 * COUNTER_BYTES);
 
 /** A tie for a new row: unique, and never changed after its insert (ADR 0005). */
 const newTie = (): string => crypto.randomUUID();
@@ -179,7 +179,7 @@ export interface MusicStore {
   ) => Promise<void>;
   readonly setAlbumCounts: (
     id: Id<"albums">,
-    counts: Pick<Fields<"albums">, "trackCount" | "durationMs">,
+    counts: Pick<Fields<"albums">, "trackCount" | "durationMs" | "explicitTotals">,
   ) => Promise<void>;
   /** Writes whom an album credits, and the album artist, and its key, it files under. */
   readonly setAlbumCredits: (
@@ -202,6 +202,8 @@ export interface MusicStore {
   /** Writes every field of a track but its tie, as a scan read the file again. */
   readonly writeTrack: (id: Id<"tracks">, fields: Fields<"tracks">) => Promise<void>;
   readonly setTrackMissing: (id: Id<"tracks">) => Promise<void>;
+  /** Marks an older song accounted for in the explicit totals. */
+  readonly setTrackExplicitCounted: (id: Id<"tracks">) => Promise<void>;
   /** Writes whom a track credits, as its credit strings resolve now. */
   readonly setTrackCredits: (
     id: Id<"tracks">,
@@ -502,6 +504,7 @@ export const musicStore = (db: Db, meter: Meter): MusicStore => {
     },
     writeTrack: (id, fields) => patch("tracks", id, fitTrack(fields)),
     setTrackMissing: (id) => patch("tracks", id, { missing: true }),
+    setTrackExplicitCounted: (id) => patch("tracks", id, { explicitCounted: true }),
     setTrackCredits: (id, credits) =>
       patch("tracks", id, { artistId: credits.artistId, credits: creditsWithin(credits.credits) }),
     setTrackLyrics: (id, lyrics) =>

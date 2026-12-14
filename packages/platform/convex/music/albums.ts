@@ -5,6 +5,7 @@ import { paginateAtMost } from "../core/lib/paginate";
 import { reachOf } from "../core/permissions/grants";
 import { readsOf } from "../movies/reads";
 import { ALBUM_FACTS, requireAlbum } from "./access";
+import { visibleAlbumTotals } from "./explicitTotals";
 import { TABLE_BYTES } from "./fit";
 import { trackFacts } from "./items";
 import { libraryPage } from "./merged";
@@ -82,9 +83,10 @@ export const { list, get, tracks } = register({
     };
   },
   get: async (ctx, { albumId }, caller) => {
-    const { row: album } = await requireAlbum(ctx.db, await reachOf(ctx.db, caller), albumId);
+    const { row: album, gate } = await requireAlbum(ctx.db, await reachOf(ctx.db, caller), albumId);
+    const { tracks: trackCount, durationMs } = await visibleAlbumTotals(ctx.db, gate, album);
 
-    return musicPresenter().albumFacts(album);
+    return musicPresenter().albumFacts({ ...album, trackCount, durationMs });
   },
   tracks: async (ctx, { albumId, paginationOpts }, caller) => {
     const reach = await reachOf(ctx.db, caller);

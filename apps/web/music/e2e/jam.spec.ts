@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+
 import { expect, test } from "@playwright/test";
 import type { Browser, Page } from "@playwright/test";
 
@@ -124,7 +126,7 @@ const queueAlbum = async (stackEnv: StackEnv, person: Person, length: number): P
 test.beforeAll(async () => {
   if (stack === null) return;
 
-  const library = await writeMusicLibrary();
+  const library = await writeMusicLibrary(undefined, true);
 
   album = library.album;
   media = await startMediaService(stack, library.root);
@@ -215,6 +217,71 @@ const openJam = async (page: Page) => {
 
   return page.getByRole("dialog", { name: "Your Jam" });
 };
+
+test("a kid can pause and skip a hidden song in a Jam with shared controls", async ({
+  browser,
+  baseURL,
+}) => {
+  if (stack === null) return;
+
+  const [admin, hostPerson] = await Promise.all([
+    createPerson(stack, "jam-kid-admin", "admin"),
+    createPerson(stack, "jam-kid-host", "member"),
+  ]);
+
+  const kidPerson = { username: `jam-kid-${randomUUID().slice(0, 8)}`, password: randomUUID() };
+  const adminPlatform = await signInClient(stack, admin);
+
+  try {
+    const { userId } = await adminPlatform.core.accounts.users.create(kidPerson);
+
+    await adminPlatform.core.restrictions.set({
+      userId,
+      restrictions: {
+        maxMovieAge: null,
+        hideUnrated: false,
+        hideExplicitMusic: true,
+        libraries: null,
+      },
+    });
+  } finally {
+    await adminPlatform.dispose();
+  }
+
+  await queueAlbum(stack, hostPerson, 2);
+
+  const host = await pageFor(browser, baseURL, hostPerson);
+  const kid = await pageFor(browser, baseURL, kidPerson);
+
+  try {
+    await host.page.goto("/music/");
+
+    const link = await startJamFromPlayer(host.page);
+    const panel = await openJam(host.page);
+    const control = panel.getByRole("switch", { name: "People can play, pause, skip, and seek" });
+
+    await control.click();
+    await expect(control).toBeChecked();
+    await host.page.keyboard.press("Escape");
+    await kid.page.goto(link);
+
+    const kidPlayer = kid.page.getByRole("region", { name: "Player" });
+    const hostPlayer = host.page.getByRole("region", { name: "Player" });
+
+    await expect(kidPlayer.getByText("Hidden song", { exact: true })).toBeVisible();
+    await expect(kidPlayer.getByText(FIRST_SONG)).toHaveCount(0);
+    await kidPlayer.getByRole("button", { name: "Queue", exact: true }).click();
+    await expect(kid.page.getByRole("complementary", { name: "Queue" })).toContainText(SECOND_SONG);
+    await kidPlayer.getByRole("button", { name: "Play", exact: true }).click();
+    await expect(kidPlayer.getByRole("button", { name: "Pause", exact: true })).toBeVisible();
+    await kidPlayer.getByRole("button", { name: "Pause", exact: true }).click();
+    await expect(hostPlayer.getByRole("button", { name: "Play", exact: true })).toBeVisible();
+    await kidPlayer.getByRole("button", { name: "Next", exact: true }).click();
+    await expect(kidPlayer.getByText(SECOND_SONG, { exact: true })).toBeVisible();
+  } finally {
+    await Promise.all([host.close(), kid.close()]);
+  }
+});
 
 test("two members join a Jam by its link, play in step, add, reorder, and move on together", async ({
   browser,

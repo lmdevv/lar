@@ -539,6 +539,7 @@ export const catalogBatch = (
   const albums = new Map<string, Stored<"albums"> | null>();
   const madeArtists = new Set<Id<"artists">>();
   const deltas = new Map<Id<"albums">, AlbumDelta>();
+  const explicitDeltas = new Map<Id<"albums">, AlbumDelta>();
   const losing = new Set<Id<"albums">>();
   const recredited = new Set<Id<"albums">>();
   /** An album's credits when the call first changed them: null for an album the call made. */
@@ -594,6 +595,23 @@ export const catalogBatch = (
     deltas.set(albumId, {
       tracks: previous.tracks + tracks,
       durationMs: previous.durationMs + length,
+    });
+  };
+
+  const adjustExplicit = (
+    track: Pick<
+      Doc<"tracks">,
+      "albumId" | "explicit" | "explicitCounted" | "missing" | "durationMs"
+    >,
+    step: 1 | -1,
+  ): void => {
+    if (track.missing || !track.explicit || track.explicitCounted !== true) return;
+
+    const previous = explicitDeltas.get(track.albumId) ?? { tracks: 0, durationMs: 0 };
+
+    explicitDeltas.set(track.albumId, {
+      tracks: previous.tracks + step,
+      durationMs: previous.durationMs + step * track.durationMs,
     });
   };
 
@@ -1069,6 +1087,7 @@ export const catalogBatch = (
       albumId: filedAlbum._id,
       artistId: credits.first.artistId,
       credits: [...credits.all],
+      explicitCounted: true as const,
     };
 
     const creditIds = credits.all.map((credit) => credit.artistId);
@@ -1081,12 +1100,15 @@ export const catalogBatch = (
       countTracks(creditIds, 1);
       await ledger.use({ trackId, gained: sources, lost: [] });
       adjust(filedAlbum._id, 1, fields.durationMs);
+      adjustExplicit(placed, 1);
       present(fields, 1);
 
       return trackId;
     }
 
     await store.writeTrack(existing._id, placed);
+    adjustExplicit(existing, -1);
+    adjustExplicit(placed, 1);
     await store.writeLyrics(existing._id, sets);
     release(existing.artHash, fields.artHash);
     await linkTrack(existing._id, credits.all, fields.titleKey, false);
@@ -1138,6 +1160,7 @@ export const catalogBatch = (
     await ledger.use({ trackId: track._id, gained: [], lost: storedSongSources(track) });
     countTracks(track.credits?.map((credit) => credit.artistId) ?? [], -1);
     adjust(track.albumId, -1, -track.durationMs);
+    adjustExplicit(track, -1);
     mayEmpty(track.albumId);
     present(track, -1);
 
@@ -1221,6 +1244,7 @@ export const catalogBatch = (
     if (!track.missing) {
       countTracks(track.credits?.map((credit) => credit.artistId) ?? [], -1);
       adjust(track.albumId, -1, -track.durationMs);
+      adjustExplicit(track, -1);
       present(track, -1);
     }
   };
@@ -1358,12 +1382,24 @@ export const catalogBatch = (
         if (album === null) return;
 
         const delta = deltas.get(album._id) ?? { tracks: 0, durationMs: 0 };
+        const explicit = explicitDeltas.get(album._id) ?? { tracks: 0, durationMs: 0 };
         const trackCount = album.trackCount + delta.tracks;
 
-        if (delta.tracks !== 0 || delta.durationMs !== 0) {
+        if (
+          delta.tracks !== 0 ||
+          delta.durationMs !== 0 ||
+          explicit.tracks !== 0 ||
+          explicit.durationMs !== 0
+        ) {
+          const explicitTotals = {
+            tracks: (album.explicitTotals?.tracks ?? 0) + explicit.tracks,
+            durationMs: (album.explicitTotals?.durationMs ?? 0) + explicit.durationMs,
+          };
+
           await store.setAlbumCounts(album._id, {
             trackCount,
             durationMs: album.durationMs + delta.durationMs,
+            explicitTotals,
           });
         }
 
@@ -1418,6 +1454,13 @@ export const catalogBatch = (
         albums: albumsMoved,
         artists: artistsMoved,
         durationMs,
+        explicit: [...explicitDeltas.values()].reduce(
+          (sum, delta) => ({
+            tracks: sum.tracks + delta.tracks,
+            durationMs: sum.durationMs + delta.durationMs,
+          }),
+          { tracks: 0, durationMs: 0 },
+        ),
       });
     }
 
