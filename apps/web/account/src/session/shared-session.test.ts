@@ -670,6 +670,7 @@ describe("a store that cannot be read", () => {
 
         yield* signInOn(fake, tabs.tab(0), "ada", 1);
         tabs.deliver();
+
         const client = yield* openClient(fake, {
           ...store,
           read: (read) =>
@@ -682,6 +683,7 @@ describe("a store that cannot be read", () => {
                   const fail = first && key === "lar.session" && failNextLoad;
 
                   first = false;
+
                   if (fail) {
                     failNextLoad = false;
                     Deferred.doneUnsafe(failed, Effect.void);
@@ -693,6 +695,7 @@ describe("a store that cannot be read", () => {
               });
             }),
         });
+
         yield* untilSignedInAs(client, "ada|session-1");
 
         failNextLoad = true;
