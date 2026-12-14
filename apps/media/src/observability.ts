@@ -37,8 +37,6 @@ const URL_IN_TEXT = /\b[a-z][a-z\d+.-]*:\/\/[^\s"'<>]+/gi;
 
 const REQUEST_LINE = /\b(GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS) (\/[^\s"'<>]*)/g;
 
-const RELATIVE_URL_IN_TEXT = /(^|[\s"'(`=])((?:[/\\]|%2f|%5c)[^\s"'<>]+)/giu;
-
 const URL_PARTS = /^([a-z][a-z\d+.-]*:\/\/[^/?#]*)?([^?#]*)(?:\?([^#]*))?(#.*)?$/is;
 
 const MAY_HOLD_INVITE = /invite|%|\\/i;
@@ -82,7 +80,9 @@ const redactInviteUrl = (url: string): string => {
   if (!MAY_HOLD_INVITE.test(url)) return url;
   const [, origin = "", path = "", query, fragment = ""] = URL_PARTS.exec(url) ?? [];
 
-  return `${origin}${redactInvitePath(path)}${query === undefined ? "" : `?${redactInviteQuery(query)}`}${fragment}`;
+  const hash = fragment && /(?:^|[/\\])invite[/\\]*$/i.test(path) ? `#${REDACTED}` : fragment;
+
+  return `${origin}${redactInvitePath(path)}${query === undefined ? "" : `?${redactInviteQuery(query)}`}${hash}`;
 };
 
 const SECRET_VALUES: ReadonlyArray<readonly [RegExp, string]> = [
@@ -124,10 +124,7 @@ export const redactText = (text: string): string =>
 
 /** Redacts client error text, including relative invite links the browser may put in a stack. */
 export const redactClientErrorText = (text: string): string =>
-  text.replace(
-    RELATIVE_URL_IN_TEXT,
-    (_, before: string, url: string) => `${before}${redactInviteUrl(url)}`,
-  );
+  text.replace(/[^\s"'<>]+/gu, redactInviteUrl);
 
 const isUrlField = (key: string): boolean => key === QUERY_FIELD || URL_FIELDS.has(key);
 
