@@ -129,6 +129,7 @@ export interface ConnectHost {
 
 /** Connect as the player sees it: this device, the listener's other devices, and the one it follows. */
 export interface ConnectView {
+  readonly leading: boolean;
   /** This client's device; null until the core says, or for a session on no device. */
   readonly deviceId: string | null;
   /** The listener's other own devices that are online, newest report first. */
@@ -322,6 +323,7 @@ export const useConnect = (
   return useMemo(
     () => ({
       deviceId,
+      leading: (me.status === "success" && !speaks) || leading,
       devices,
       remote,
       here,
@@ -331,7 +333,7 @@ export const useConnect = (
       onPlayback: reports.subscribe,
       serverNow: () => player.serverNow(),
     }),
-    [deviceId, devices, remote, here, player, reports],
+    [deviceId, devices, remote, here, player, reports, speaks, leading, me.status],
   );
 };
 
