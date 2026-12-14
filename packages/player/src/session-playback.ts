@@ -467,15 +467,10 @@ export class SessionPlayback<T extends Track = Track> {
    * null. A new clock reaches the running follower, which applies only a newer one.
    */
   update(view: SessionFollow<T> | null): void {
-    const started = this.#started;
+    const pending = this.#started;
+    const started = view !== null && pending?.sessionId === view.sessionId;
 
-    if (
-      view !== null &&
-      started?.sessionId === view.sessionId &&
-      view.clock.revision < started.revision
-    ) {
-      return;
-    }
+    if (started && view.clock.revision < pending.revision) return;
 
     if (view !== null) this.#started = null;
 
@@ -504,7 +499,7 @@ export class SessionPlayback<T extends Track = Track> {
       this.#movingOn = null;
       this.#controller.followSession(
         { startAt: (itemId) => this.#startAt(itemId), controls: this.#controls },
-        started?.sessionId === view.sessionId,
+        started,
       );
     }
 
