@@ -37,6 +37,13 @@ crons.interval(
   {},
 );
 
+crons.interval(
+  "index movie metadata year overrides",
+  { minutes: 10 },
+  internal.movies.metadata.indexYearOverrides,
+  {},
+);
+
 crons.daily(
   "request the nightly backup",
   { hourUTC: 3, minuteUTC: 0 },
