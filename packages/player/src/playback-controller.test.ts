@@ -210,6 +210,29 @@ describe("PlaybackController", () => {
     expect(run.controller.getSnapshot().engineStatus).toBe("playing");
   });
 
+  it("keeps a paused album silent when its first song is missing and sync beats the write", async () => {
+    const run = setup({ playCurrent: "1" });
+
+    await run.controller.playTracks(["a"], 0);
+    run.controller.sync(queueOf([one], "1"));
+    await settle();
+    run.answer.current = "3";
+    run.gates.play.holding = true;
+
+    const replacing = run.controller.playTracksAt(["b", "c"], () => ({
+      positionMs: 4_000,
+      playing: false,
+    }));
+
+    run.controller.sync(queueOf([three], "3"));
+    await settle();
+    expect(run.controller.playingHere()).toMatchObject({ trackId: "c", playing: false });
+    run.gates.play.release("play");
+    await replacing;
+    await settle();
+    expect(run.engine().samplePlayback()).toStrictEqual({ positionMs: 4_000, playing: false });
+  });
+
   it("starts a new queue where and as its newest ask says when the queue loaded its song before the write answered", async () => {
     const run = setup({ playCurrent: "1" });
     const asked = { now: { positionMs: 0, playing: true } };

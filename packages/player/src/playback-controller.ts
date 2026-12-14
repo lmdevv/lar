@@ -514,6 +514,7 @@ type Requested = Result.Result<ResolvedSource, StreamRefused | SourceUnreachable
  * before.
  */
 interface EarlyStart {
+  readonly pausedFor: (trackId: string) => boolean;
   /** The song guessed: the one at the index the play named. */
   readonly trackId: string;
   /** The entry `music.queue.play` answered; null until it answers. */
@@ -997,7 +998,11 @@ export class PlaybackController {
     this.#chosen = startAt()?.playing ?? true;
     this.#update({ error: null });
     const picked = trackIds[index ?? 0];
-    const early = picked === undefined ? null : this.#startEarly(picked);
+
+    const pausedFor = (id: string) =>
+      !(startAt()?.playing ?? this.#chosen) && trackIds.includes(id);
+
+    const early = picked === undefined ? null : this.#startEarly(picked, pausedFor);
 
     this.#early = early;
     const releases = this.#handOffs;
@@ -1514,7 +1519,7 @@ export class PlaybackController {
 
     // A paused Connect load can arrive before its write answers. Only the answer can start
     // an idle player, since a subscription can also carry another device's edit.
-    if (this.#early?.itemId === null && this.#early.trackId === entry.track.id && !this.#chosen) {
+    if (this.#early?.itemId === null && this.#early.pausedFor(entry.track.id)) {
       this.#wantPlaying = false;
     }
 
@@ -1799,7 +1804,7 @@ export class PlaybackController {
    * Asks for `trackId`'s details and then its ticket, while the core writes the queue that opens
    * on it. `music.play.start` does not need the queue, so the song can play as soon as both answer.
    */
-  #startEarly(trackId: string): EarlyStart {
+  #startEarly(trackId: string, pausedFor: EarlyStart["pausedFor"]): EarlyStart {
     const started = this.#commands.track(trackId).then(
       async (track) => ({
         track,
@@ -1812,7 +1817,7 @@ export class PlaybackController {
       () => null,
     );
 
-    return { trackId, itemId: null, started, askedAt: this.#env.monotonicNow() };
+    return { trackId, pausedFor, itemId: null, started, askedAt: this.#env.monotonicNow() };
   }
 
   /**
