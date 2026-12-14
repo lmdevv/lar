@@ -320,6 +320,7 @@ export const layer: Layer.Layer<
 
         const original = fileResponse(request, real.value, {
           contentType: contentTypeFor(source.path),
+          openBeforeServing: true,
           sessionEnded,
         });
 
