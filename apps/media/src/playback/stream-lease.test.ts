@@ -398,6 +398,7 @@ describe.skipIf(!hasFfmpeg)("stream liveness", () => {
           yield* stop(other);
 
           assert.strictEqual(yield* status(stream.file("3.m4s")), 200, "the resumed segment");
+          assert.strictEqual(yield* status(stream.file("2.m4s")), 200, "the preceding segment");
           assert.strictEqual(yield* activeStreams(), 1, "active again once resumed");
 
           const resumed = yield* logsOf("Stream.resumed", stream.streamId);

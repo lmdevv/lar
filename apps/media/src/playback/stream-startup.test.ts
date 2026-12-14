@@ -28,6 +28,17 @@ const qsvFailsAfterFirstFragment = await writeFakeFfmpeg({
   qsvFailsAfterFirstFragmentBefore: 1_000_000,
 });
 
+/** The first picture arrives a segment late, as it can when a seek lands in a gap. */
+const lateQuickSyncPicture = (real: MediaTools.Interface): MediaTools.Interface => ({
+  ...real,
+  startFfmpeg: (args) =>
+    real.startFfmpeg(
+      args.includes("hls") && args.includes("h264_qsv")
+        ? [...args.slice(0, -1), "-output_ts_offset", "4", ...args.slice(-1)]
+        : args,
+    ),
+});
+
 const failsAfterFirstFragment = await writeFakeFfmpeg({ hlsFailsAfterFirstFragment: true });
 
 const stallsAfterTwoFragments = await writeFakeFfmpeg({ hlsStallsAfterFragments: 2 });
@@ -127,46 +138,53 @@ describe.skipIf(!hasFfmpeg)("stream startup", () => {
     );
   });
 
-  layer(
-    MediaTestServer.layer({
-      FFMPEG_PATH: qsvFailsAfterFirstFragment,
-      HARDWARE_ACCELERATION: "qsv",
-    }),
-    { excludeTestServices: true, timeout: "60 seconds" },
-  )((it) => {
-    it.effect(
-      "falls back to software before serving when Quick Sync fails after its first fragment",
-      () =>
-        Effect.gen(function* () {
-          const server = yield* MediaTestServer.Service;
-          const { library } = yield* FixtureWorkspace.Service;
-          const recording = yield* PlaybackReporter.Recording;
-          const token = signTestToken({ fid: server.fileId("movies", library.directMovie) });
+  for (const picture of ["on time", "after the next segment boundary"] as const) {
+    const probeTimeout = Duration.seconds(30);
 
-          const negotiated = yield* HttpClient.execute(
-            HttpClientRequest.post(`${server.baseUrl}/api/playback/negotiate`).pipe(
-              HttpClientRequest.bodyJsonUnsafe({ token, capabilities: smallScreen }),
-            ),
-          ).pipe(
-            Effect.flatMap((response) => response.json),
-            Effect.flatMap(decodeNegotiation),
-            Effect.orDie,
-          );
+    layer(
+      MediaTestServer.layer(
+        { FFMPEG_PATH: qsvFailsAfterFirstFragment, HARDWARE_ACCELERATION: "qsv" },
+        picture === "on time"
+          ? { probeTimeout }
+          : { probeTimeout, mediaTools: lateQuickSyncPicture },
+      ),
+      { excludeTestServices: true, timeout: "60 seconds" },
+    )((it) => {
+      it.effect(
+        `falls back to software when Quick Sync fails after its first fragment with picture ${picture}`,
+        () =>
+          Effect.gen(function* () {
+            const server = yield* MediaTestServer.Service;
+            const { library } = yield* FixtureWorkspace.Service;
+            const recording = yield* PlaybackReporter.Recording;
+            const token = signTestToken({ fid: server.fileId("movies", library.directMovie) });
 
-          assert.strictEqual(negotiated.mode, "transcode-software");
+            const negotiated = yield* HttpClient.execute(
+              HttpClientRequest.post(`${server.baseUrl}/api/playback/negotiate`).pipe(
+                HttpClientRequest.bodyJsonUnsafe({ token, capabilities: smallScreen }),
+              ),
+            ).pipe(
+              Effect.flatMap((response) => response.json),
+              Effect.flatMap(decodeNegotiation),
+              Effect.orDie,
+            );
 
-          const changes = (yield* recording.events).filter(
-            PlaybackReporter.PlaybackEvent.guards.ModeChanged,
-          );
+            assert.strictEqual(negotiated.mode, "transcode-software");
+            assert.strictEqual(negotiated.generation, 2);
 
-          assert.deepStrictEqual(
-            changes.map((change) => [change.from, change.to, change.reason]),
-            [["transcode-qsv", "transcode-software", "hardware-unavailable"]],
-          );
-        }),
-      60_000,
-    );
-  });
+            const changes = (yield* recording.events).filter(
+              PlaybackReporter.PlaybackEvent.guards.ModeChanged,
+            );
+
+            assert.deepStrictEqual(
+              changes.map((change) => [change.from, change.to, change.reason]),
+              [["transcode-qsv", "transcode-software", "hardware-unavailable"]],
+            );
+          }),
+        60_000,
+      );
+    });
+  }
 
   layer(
     MediaTestServer.layer({ FFMPEG_PATH: startsLateThenStalls }).pipe(
