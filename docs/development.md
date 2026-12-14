@@ -51,7 +51,7 @@ first failure: `(for run in $(seq 20); do pnpm test <paths> || exit; done)`. Don
 ## The docs site
 
 `apps/docs` is the public documentation site, built with Astro and Starlight: a landing page,
-the quick start, and the two install methods. Its pages are MDX in `src/content/docs`, and
+the quick start, installation guides and agent setup. Its pages are MDX in `src/content/docs`, and
 `src/styles/lar.css` gives Starlight the account client's colours and type. The top bar, the
 theme button, search, the site navigation on the left, and the mark in the table of contents on
 the right are its own components in `src/components`; the bar and search are drawn as the

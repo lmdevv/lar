@@ -34,6 +34,7 @@ export default defineConfig({
             { label: "NixOS", slug: "install/nixos" },
           ],
         },
+        { label: "Connect an agent", slug: "agents" },
       ],
       customCss: ["./src/styles/lar.css"],
       components: {

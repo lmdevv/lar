@@ -285,6 +285,11 @@ core's admin key (`--env-file`, or `LAR_CORE_URL` and `LAR_CORE_ADMIN_KEY`). In 
 
 ### Agents over MCP
 
+Open **Agents** at `/agents` and choose your client. For local setup, choose **This computer**,
+select **Copy setup prompt** and paste it into your coding agent. Confirm the device code and
+permissions in Lar. Expand **Manual setup** to run the commands yourself. The
+[agent guide](https://lar-docs.lmdev.workers.dev/agents/) covers sign-in, testing and revocation.
+
 `lar mcp` serves every command as an MCP tool on stdin and stdout, for an agent that starts it as
 a local MCP server ([ADR 0030](docs/decisions/0030-agents-reach-every-command-over-mcp.md)),
 except commands that enable internet access or handle OAuth consent. A
@@ -337,6 +342,19 @@ Both your browser and Executor must be able to reach the household address. Othe
 that support OAuth discovery, dynamic registration, and S256 PKCE can use the same URL.
 To end access, open **API keys** in Lar and select **Revoke** beside the connection.
 Connections expire after 30 days without a token refresh or at the expiry you chose, whichever comes first.
+
+**Connect Claude Code or Codex with browser sign-in**
+
+Choose **Home or tailnet** in Lar. For Claude Code, add the server and open `/mcp` to sign in.
+For Codex, add the server and run `codex mcp login lar` if sign-in does not start.
+
+```sh
+# Claude Code
+claude mcp add --scope user --transport http lar http://nas.tailnet.ts.net:8080/mcp
+
+# Codex
+codex mcp add lar --url http://nas.tailnet.ts.net:8080/mcp
+```
 
 **Connect with a manual key**
 

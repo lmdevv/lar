@@ -177,16 +177,35 @@ test("a person connects an agent from API keys, with a key that holds only the s
 
     const mcpUrl = `${stack.mediaUrl === "" ? new URL(page.url()).origin : stack.mediaUrl}/mcp`;
 
+    const prompt = page.getByRole("status", { name: "Setup prompt" });
+    const manual = page.getByText("Manual setup", { exact: true });
+
+    await expect(page.getByRole("button", { name: "Copy Sign in" })).toBeHidden();
+    await expect(prompt).toContainText(`lar auth login --server ${stack.platformUrl}`);
+    await expect(prompt).toContainText("claude mcp add");
+    await page.getByRole("button", { name: "Copy setup prompt" }).click();
+    await expect(page.getByRole("button", { name: "Copied setup prompt" })).toBeVisible();
+    await manual.click();
     await expect(page.getByLabel("Sign in", { exact: true })).toHaveText(
       `lar auth login --server ${stack.platformUrl}`,
     );
     await expect(page.getByRole("button", { name: "Copy Sign in" })).toBeVisible();
 
     await page.getByRole("button", { name: "Codex", exact: true }).click();
+    await expect(prompt).toContainText("codex mcp add");
+    await page.getByRole("button", { name: "Executor" }).click();
+    await expect(page.getByLabel("MCP URL", { exact: true })).toHaveText(mcpUrl);
+    await expect(page.getByText(/Connect new account/u)).toBeVisible();
+    await page.getByRole("button", { name: "Codex", exact: true }).click();
     await page.getByRole("button", { name: "Home or tailnet" }).click();
+    await expect(page.getByLabel("OAuth command", { exact: true })).toHaveText(
+      `codex mcp add lar --url ${mcpUrl}`,
+    );
 
     const form = page.getByRole("region", { name: "Create key" });
 
+    await expect(form).toBeHidden();
+    await page.getByText("Use an API key instead").click();
     await expect(form.getByRole("textbox", { name: "Name" })).toHaveValue("Codex");
     await form.getByRole("checkbox", { name: "Browse movies" }).click();
     await form.getByRole("checkbox", { name: "Play movies" }).click();
@@ -226,6 +245,7 @@ test("a person connects an agent from API keys, with a key that holds only the s
       .click();
     await page.getByRole("button", { name: "Codex", exact: true }).click();
     await page.getByRole("button", { name: "Home or tailnet" }).click();
+    await page.getByText("Use an API key instead").click();
     await expect(page.getByLabel("Key", { exact: true })).toHaveText(
       "export LAR_MCP_KEY=mk_your_key",
     );
