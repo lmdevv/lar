@@ -14,7 +14,13 @@ export function ConnectionBanners() {
   const player = usePlayer();
   const [connection, setConnection] = useState<ConnectionState | null>(null);
 
-  useEffect(() => platform.onConnection(setConnection), [platform]);
+  useEffect(() => {
+    const stop = platform.onConnection(setConnection);
+
+    return () => {
+      void stop();
+    };
+  }, [platform]);
 
   if (connection?.connected === false) {
     return (
