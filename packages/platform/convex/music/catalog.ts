@@ -282,7 +282,7 @@ const ALBUM_LINKS = sumCost([
   repeated(atBound.patch("albumArtists"), CREDITS),
 ]);
 
-/** Finding or making the artists of one list of credits. */
+/** Finding each credited artist and either creating it or updating its cover. */
 const CREDITED_ARTISTS = repeated(
   sumCost([atBound.read("artists"), atBound.patch("artists")]),
   CREDITS,
@@ -341,8 +341,9 @@ const WRITE_MOST = sumCost([
   atBound.read("artists"),
   atBound.read("albums", 4),
   atBound.patch("tracks"),
-  atBound.read("tracks", 2),
-  atBound.patch("artists"),
+  // One fallback per song and album credit. Only the former lead can read the track itself.
+  repeated(atBound.read("tracks"), 2 * CREDITS),
+  atBound.read("tracks"),
   atBound.read("tracks", 2),
   atBound.patch("albums"),
   atBound.patch("tracks"),
@@ -377,7 +378,7 @@ interface AlbumDelta {
   readonly durationMs: number;
 }
 
-/** How one upsert changes the artwork of the album and first artist a track files under. */
+/** The track artwork change shared by its album and all song and album artists. */
 interface ArtChange {
   /** The track's row before the upsert, or null for a new one. */
   readonly previous: string | null;
@@ -470,7 +471,7 @@ export interface CatalogBatch {
   ) => Promise<ReadonlyArray<Result>>;
   /**
    * Inserts or updates one scanned file, its album and the artists it and its album credit, and
-   * its own lyrics. An album or first artist whose art came from this file's old art follows a
+   * its own lyrics. An album or credited artist whose art came from this file follows a
    * replaced or removed cover.
    */
   readonly upsert: (scanned: ScannedTrack) => Promise<Id<"tracks">>;
@@ -779,7 +780,7 @@ export const catalogBatch = (
           q.withIndex("by_artist_art", (index) =>
             index.eq("artistId", artistId).eq("missing", false).gt("artHash", ""),
           ),
-        2,
+        except === null ? 1 : 2,
       ),
       except,
     );
@@ -798,10 +799,9 @@ export const catalogBatch = (
       except,
     );
 
-  /** The artwork of a song's first artist after an upsert (`keptArt`). */
+  /** The artwork of a credited artist after an upsert (`keptArt`). */
   const followArt = async (
-    artistId: Id<"artists">,
-    name: string,
+    { artistId, name }: ArtistCredit,
     art: ArtChange,
     except: Id<"tracks"> | null,
   ): Promise<void> => {
@@ -1056,7 +1056,13 @@ export const catalogBatch = (
     const filedAlbum = await albumFor(scanned, filing, art, except);
     const credits = await creditsOf(names, fields.artistName, art.next);
 
-    await followArt(credits.first.artistId, credits.first.name, art, except);
+    const artistsForArt = [...credits.all, ...unlinked(credits.all, filedAlbum.credits ?? [])];
+
+    await Promise.all(
+      artistsForArt.map((credit) =>
+        followArt(credit, art, credit.artistId === existing?.artistId ? existing._id : null),
+      ),
+    );
 
     const placed = {
       ...fields,
