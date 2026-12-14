@@ -266,6 +266,16 @@ export const patchProgress = async (
   fields: Patch<Doc<"watchProgress">>,
 ): Promise<void> => db.patch(id, fitProgress(fields));
 
+/** Records the server's start time for this issued playback ID. */
+export const insertPlaybackStart = async (
+  db: Db,
+  fields: WithoutSystemFields<Doc<"moviePlaybackStarts">>,
+): Promise<Id<"moviePlaybackStarts">> => db.insert("moviePlaybackStarts", fields);
+
+/** Removes a playback start after its reporting window. */
+export const deletePlaybackStart = (db: Db, id: Id<"moviePlaybackStarts">): Promise<void> =>
+  db.delete(id);
+
 export const insertViewing = async (
   db: Db,
   fields: WithoutSystemFields<Doc<"viewings">>,

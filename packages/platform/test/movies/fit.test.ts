@@ -223,6 +223,7 @@ const MOVIES_TABLES = [
   "collections",
   "collectionItems",
   "watchProgress",
+  "moviePlaybackStarts",
   "viewings",
   "myList",
   "watchMarks",
@@ -395,6 +396,12 @@ const floor = (text: number): Floor => {
       lastPlayedAt: 1e12,
       playId: wide(BOUNDS.playbackId),
       playStartedAt: 1e12,
+    },
+    moviePlaybackStarts: {
+      userId: ids.userId,
+      fileId: ids.fileId,
+      playbackId: "0f1e2d3c-4b5a-4968-8776-655443322110",
+      startedAt: 1e12,
     },
     viewings: {
       userId: ids.userId,

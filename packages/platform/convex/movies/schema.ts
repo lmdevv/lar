@@ -302,6 +302,14 @@ export const moviesTables = {
     .index("by_user_title_played", ["userId", "titleId", "lastPlayedAt"])
     .index("by_user_played", ["userId", "lastPlayedAt"]),
 
+  /** When the server started a stream for a viewer, before its first progress report. */
+  moviePlaybackStarts: defineTable({
+    userId: v.id("users"),
+    fileId: v.id("mediaFiles"),
+    playbackId: v.string(),
+    startedAt: v.number(),
+  }).index("by_user_playback", ["userId", "playbackId"]),
+
   /**
    * One start of a movie or an episode in a person's viewing history, which its progress reports
    * keep up to date: how long the picture played, and from where to where. A rewatch is a new row.
@@ -333,8 +341,8 @@ export const moviesTables = {
     lastAt: v.number(),
     /**
      * How long the picture played, as the player counted it: pauses, stalls, seeks, and sleep add
-     * nothing. The highest count its reports gave, each cut at a day and checked
-     * against no clock.
+     * nothing. The highest accepted count, bounded by elapsed server time for streams and by a
+     * day per viewing.
      */
     watchedMs: v.number(),
     /** Where the first report put playback, and where the newest one did. */

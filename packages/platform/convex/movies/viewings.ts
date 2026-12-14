@@ -1,8 +1,12 @@
+import { v } from "convex/values";
+
 import type { Handlers as HistoryHandlers } from "../../commands/movies/history";
+import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
+import { internalMutation } from "../_generated/server";
 import type { DatabaseReader, MutationCtx } from "../_generated/server";
 import { MOST_PLAYED_MS } from "../core/lib/deviceClock";
-import { insertViewing, patchViewing } from "./write";
+import { deletePlaybackStart, insertViewing, patchViewing } from "./write";
 
 /**
  * Which start a viewing is: a streamed one by its `movies.play.start` playback id, which
@@ -57,21 +61,70 @@ const viewingOf = (
         )
         .unique();
 
+/** Allows for coarse player readings and short differences between wall and monotonic clocks. */
+const STREAM_CLOCK_ALLOWANCE_MS = 2_000;
+
 /**
- * Records a report in its start's viewing: the first report of a start writes its row with the
- * names the title and episode have now, and each later one moves its watched time, where it got
- * to, and when. The watched time is the player's count, cut at `MOST_PLAYED_MS`; no clock checks
- * it. A report whose cut count is less than the row already has, or the same from an earlier
- * time, moves nothing but the session flag; one with the same count and the same or a later
- * time moves where the viewing got to and when, as a report after a seek while paused does.
+ * Drops start records after the longest count plus a day for late reports. Viewing history keeps
+ * its own start and last-report times.
+ */
+export const sweepPlaybackStarts = internalMutation({
+  args: {},
+  returns: v.null(),
+  handler: async (ctx): Promise<null> => {
+    const batchSize = 500;
+    const cutoff = Date.now() - 2 * MOST_PLAYED_MS;
+
+    const expired = await ctx.db
+      .query("moviePlaybackStarts")
+      .withIndex("by_creation_time", (q) => q.lt("_creationTime", cutoff))
+      .take(batchSize);
+
+    await Promise.all(expired.map((start) => deletePlaybackStart(ctx.db, start._id)));
+
+    if (expired.length === batchSize) {
+      await ctx.scheduler.runAfter(1_000, internal.movies.viewings.sweepPlaybackStarts, {});
+    }
+
+    return null;
+  },
+});
+
+/**
+ * Records a player's cumulative watched time. For a stream, elapsed time runs from the start
+ * the server issued through receipt of the report, so queued reports can catch up. Players
+ * already divide picture movement by playback rate. An older stream without a start record uses
+ * the first report the server observed. A download's count is device-reported and bounded per
+ * viewing; its wall clock can jump and upload can be delayed. Lower counts and older retries
+ * leave the viewing's watched time and position intact.
  */
 export const recordViewing = async (
   ctx: Pick<MutationCtx, "db">,
   report: ViewingReport,
 ): Promise<void> => {
   const { title, episode, file, key } = report;
-  const existing = await viewingOf(ctx.db, report.userId, file._id, key);
-  const watchedMs = Math.min(report.watchedMs, MOST_PLAYED_MS);
+
+  const [existing, start] = await Promise.all([
+    viewingOf(ctx.db, report.userId, file._id, key),
+    key.kind === "streamed"
+      ? ctx.db
+          .query("moviePlaybackStarts")
+          .withIndex("by_user_playback", (q) =>
+            q.eq("userId", report.userId).eq("playbackId", key.playbackId),
+          )
+          .unique()
+      : null,
+  ]);
+
+  if (start !== null && start.fileId !== file._id) return;
+
+  if (existing !== null && existing.fileId !== file._id) return;
+
+  const observedStart = start?.startedAt ?? existing?._creationTime ?? report.at;
+  const streamLimit = Math.max(0, report.at - observedStart) + STREAM_CLOCK_ALLOWANCE_MS;
+  const claimed = Math.min(report.watchedMs, MOST_PLAYED_MS);
+  const plausible = key.kind === "offline" || claimed <= streamLimit;
+  const watchedMs = plausible ? claimed : (existing?.watchedMs ?? 0);
 
   if (existing === null) {
     await insertViewing(ctx.db, {
@@ -81,7 +134,7 @@ export const recordViewing = async (
       fileId: file._id,
       playbackId: key.kind === "streamed" ? key.playbackId : null,
       offlineAt: key.kind === "offline" ? key.offlineAt : null,
-      startedAt: report.startedAt,
+      startedAt: Math.min(start?.startedAt ?? report.startedAt, report.at),
       lastAt: report.at,
       watchedMs,
       fromPositionMs: report.fromPositionMs,
@@ -105,8 +158,9 @@ export const recordViewing = async (
   }
 
   const newest =
-    watchedMs > existing.watchedMs ||
-    (watchedMs === existing.watchedMs && report.at >= existing.lastAt);
+    plausible &&
+    (watchedMs > existing.watchedMs ||
+      (watchedMs === existing.watchedMs && report.at >= existing.lastAt));
 
   await patchViewing(ctx.db, existing._id, {
     watchedMs: Math.max(existing.watchedMs, watchedMs),
