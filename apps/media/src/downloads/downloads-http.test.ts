@@ -1,5 +1,16 @@
 import { assert, describe, layer } from "@effect/vitest";
-import { Clock, Duration, Effect, FileSystem, Path, Predicate, Schedule, Schema } from "effect";
+import {
+  Clock,
+  Duration,
+  Effect,
+  FileSystem,
+  Option,
+  Path,
+  Predicate,
+  Schedule,
+  Schema,
+  Stream,
+} from "effect";
 import { HttpClient, HttpClientRequest, type HttpClientResponse } from "effect/http";
 
 import {
@@ -8,6 +19,7 @@ import {
   PrepareDownloadResponse,
 } from "@lar-media/contracts/media-playback";
 
+import { LogEvent } from "../diagnostics/log-events.ts";
 import * as MediaTools from "../media/media-tools.ts";
 import { parseFfprobeJson } from "../media/media-probe.ts";
 import { capabilityOf } from "../playback/capability-inventory.ts";
@@ -157,7 +169,10 @@ const probeBytes = Effect.fn(function* (data: Uint8Array) {
 });
 
 describe.skipIf(!hasFfmpeg)("downloads over HTTP", () => {
-  layer(MediaTestServer.layer(), { excludeTestServices: true, timeout: "120 seconds" })((it) => {
+  layer(MediaTestServer.layer({ LOG_LEVEL: "debug" }), {
+    excludeTestServices: true,
+    timeout: "120 seconds",
+  })((it) => {
     it.effect(
       "keeps a file the device plays within the quality as it is",
       () =>
@@ -233,6 +248,21 @@ describe.skipIf(!hasFfmpeg)("downloads over HTTP", () => {
 
           const whole = yield* bytes(yield* get(url));
 
+          const completed = server
+            .logged()
+            .filter((record) => record.message === LogEvent.downloadServed);
+
+          assert.deepStrictEqual(
+            completed.map((record) => [
+              record.annotations["status"],
+              record.annotations["completed"],
+            ]),
+            [
+              [206, true],
+              [200, true],
+            ],
+          );
+
           assert.strictEqual(whole.length, ready.sizeBytes);
           const probe = yield* probeBytes(whole);
 
@@ -253,6 +283,39 @@ describe.skipIf(!hasFfmpeg)("downloads over HTTP", () => {
           );
 
           assert.strictEqual(again.sizeBytes, ready.sizeBytes);
+
+          const fs = yield* FileSystem.FileSystem;
+          const path = yield* Path.Path;
+          const name = new URL(ready.url).pathname.split("/").at(-1) ?? "";
+          const output = path.join(server.transcodeDir, "downloads", fileId, name);
+
+          yield* Effect.acquireUseRelease(
+            fs.truncate(output, 64 * 1024 * 1024),
+            () =>
+              Effect.gen(function* () {
+                const interrupted = yield* get(url);
+
+                yield* interrupted.stream.pipe(Stream.take(1), Stream.runDrain);
+
+                const outcome = yield* Effect.sync(() =>
+                  Option.fromUndefinedOr(
+                    server
+                      .logged()
+                      .find(
+                        (record) =>
+                          record.message === LogEvent.downloadServed &&
+                          record.annotations["completed"] === false,
+                      ),
+                  ),
+                ).pipe(
+                  Effect.repeat({ until: Option.isSome, schedule: Schedule.spaced("50 millis") }),
+                  Effect.timeout("5 seconds"),
+                );
+
+                assert.strictEqual(Option.getOrThrow(outcome).annotations["status"], 200);
+              }),
+            () => fs.truncate(output, ready.sizeBytes).pipe(Effect.orDie),
+          );
         }),
       120_000,
     );

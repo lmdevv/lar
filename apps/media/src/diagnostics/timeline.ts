@@ -616,26 +616,18 @@ const streamsOf = (entries: ReadonlyArray<TimelineEntry>): number =>
     ),
   ).size;
 
-const neverStarted = (
-  entries: ReadonlyArray<TimelineEntry>,
-): ReadonlyMap<string, string | undefined> => {
+const startsMissing = (entries: ReadonlyArray<TimelineEntry>): ReadonlySet<string> => {
   const started = new Set(
     entries.flatMap((entry) => (entry.kind === "stream-started" ? [entry.streamId] : [])),
   );
 
-  const ended = new Map<string, string | undefined>();
-
-  for (const entry of entries) {
-    if (entry.streamId === null || started.has(entry.streamId)) continue;
-
-    if (entry.kind === "stream-ended") {
-      ended.set(entry.streamId, END_REASON_TEXTS.get(text(entry.details["reason"])));
-    } else if (entry.kind === "encoder-failed" && !ended.has(entry.streamId)) {
-      ended.set(entry.streamId, STREAM_END_REASONS.failed);
-    }
-  }
-
-  return ended;
+  return new Set(
+    entries.flatMap((entry) =>
+      STREAM_KINDS.has(entry.kind) && entry.streamId !== null && !started.has(entry.streamId)
+        ? [entry.streamId]
+        : [],
+    ),
+  );
 };
 
 const countsOf = (entries: ReadonlyArray<TimelineEntry>): DiagnosticsCounts => ({
@@ -760,9 +752,8 @@ const missingEvidence = (
         ]),
     ...(dropsInfo || truncated
       ? []
-      : [...neverStarted(entries)].map(
-          ([streamId, why]) =>
-            `Stream ${streamId} never started${why === undefined ? "" : `: ${why}`}. Its entries below are all the log holds of it.`,
+      : [...startsMissing(entries)].map(
+          (streamId) => `The retained logs have no start for stream ${streamId}.`,
         )),
     ...(fromPlayer || dropsInfo
       ? []

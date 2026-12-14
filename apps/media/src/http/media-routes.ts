@@ -344,7 +344,7 @@ export const layer: Layer.Layer<
         request: HttpServerRequest.HttpServerRequest,
         file: string,
         contentType: string,
-        sessionEnded: Effect.Effect<void> | undefined,
+        grant: PlaybackToken.PlaybackGrant,
       ) {
         const info = yield* fs.stat(file);
         const size = Number(info.size);
@@ -373,40 +373,67 @@ export const layer: Layer.Layer<
 
         // A response admitted for a session stops when that session ends, mid-body included
         // (ADR 0011): its bytes stream from the file and fail then, which aborts the response.
-        const body = (
-          options: { readonly status: number; readonly offset: number; readonly bytes: number },
+        const body = Effect.fnUntraced(function* (
+          {
+            status,
+            offset,
+            bytes,
+          }: {
+            readonly status: number;
+            readonly offset: number;
+            readonly bytes: number;
+          },
           bodyHeaders: Readonly<Record<string, string>>,
-        ) =>
-          sessionEnded === undefined
-            ? platform.fileResponse(file, {
-                status: options.status,
-                offset: options.offset,
-                bytesToRead: options.bytes,
-                headers: bodyHeaders,
-              })
-            : Effect.succeed(
-                HttpServerResponse.stream(
-                  fs
-                    .stream(file, {
-                      offset: options.offset,
-                      bytesToRead: options.bytes,
-                      chunkSize: READ_CHUNK,
-                    })
-                    .pipe(
-                      Stream.interruptWhen(
-                        sessionEnded.pipe(
-                          Effect.andThen(Effect.fail(new SessionEndedMidResponse())),
-                        ),
-                      ),
-                    ),
-                  {
-                    status: options.status,
-                    headers: bodyHeaders,
-                    contentType,
-                    contentLength: options.bytes,
-                  },
+        ) {
+          const { sessionEnded } = grant;
+          const download = grant.purpose === "download" && request.method === "GET";
+
+          if (sessionEnded === undefined && !download) {
+            return yield* platform.fileResponse(file, {
+              status,
+              offset,
+              bytesToRead: bytes,
+              headers: bodyHeaders,
+            });
+          }
+
+          const input = fs.stream(file, { offset, bytesToRead: bytes, chunkSize: READ_CHUNK });
+
+          const stream =
+            sessionEnded === undefined
+              ? input
+              : input.pipe(
+                  Stream.interruptWhen(
+                    sessionEnded.pipe(Effect.andThen(Effect.fail(new SessionEndedMidResponse()))),
+                  ),
+                );
+
+          const responseStream = download
+            ? stream.pipe(
+                Stream.onExit((exit) =>
+                  (Exit.isSuccess(exit)
+                    ? Effect.logDebug(LogEvent.downloadServed)
+                    : Effect.logInfo(LogEvent.downloadServed)
+                  ).pipe(
+                    Effect.annotateLogs({
+                      status,
+                      offset,
+                      bytes,
+                      completed: Exit.isSuccess(exit),
+                      ...grantAnnotations(grant),
+                    }),
+                  ),
                 ),
-              );
+              )
+            : stream;
+
+          return HttpServerResponse.stream(responseStream, {
+            status,
+            headers: bodyHeaders,
+            contentType,
+            contentLength: bytes,
+          });
+        });
 
         const response = yield* ByteRange.$match(range, {
           Full: () => body({ status: 200, offset: 0, bytes: size }, headers),
@@ -456,7 +483,7 @@ export const layer: Layer.Layer<
               request,
               file.path,
               CONTENT_TYPES[file.probe.container],
-              grant.sessionEnded,
+              grant,
             );
           }),
         );
@@ -487,12 +514,7 @@ export const layer: Layer.Layer<
             if (Option.isNone(output))
               return yield* new MediaFileNotFound({ fileId: grant.fileId });
 
-            return yield* fileResponse(
-              request,
-              output.value,
-              CONTENT_TYPES.mp4,
-              grant.sessionEnded,
-            );
+            return yield* fileResponse(request, output.value, CONTENT_TYPES.mp4, grant);
           }),
         );
       }),
