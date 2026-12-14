@@ -191,7 +191,7 @@ const AC3_TS: Source = {
 /** AC-3 that ends several segments before the video. */
 const AC3_SHORT: Source = {
   name: "ac3-short",
-  audioArgs: [...sine(48_000, 7.5), "-c:a", "ac3"],
+  audioArgs: ["-itsoffset", "1.6", ...sine(48_000, 7.5), "-c:a", "ac3"],
   container: "mkv",
   seconds: 32,
 };
@@ -199,7 +199,7 @@ const AC3_SHORT: Source = {
 const EAC3_SHORT: Source = {
   ...AC3_SHORT,
   name: "eac3-short",
-  audioArgs: [...sine(48_000, 7.5), "-c:a", "eac3", "-ac", "6"],
+  audioArgs: ["-itsoffset", "1.6", ...sine(48_000, 7.5), "-c:a", "eac3", "-ac", "6"],
 };
 
 /** MPEG-TS whose AC-3 ends several segments before the video. */
