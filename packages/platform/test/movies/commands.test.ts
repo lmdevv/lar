@@ -10,7 +10,7 @@ import { api, internal } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
 import type { Member } from "../devices";
 import { movie, seedLibrary, share, unshare } from "../probe";
-import { runFunction } from "../admin";
+import { patchByHand, runFunction } from "../admin";
 import { failureOf, refusal, unique } from "../sign-in";
 import { coreStackFromEnvFile } from "../stack-env";
 import { finishJob } from "./catalog";
@@ -488,9 +488,14 @@ describe.skipIf(stack === undefined)("movies browse commands", { timeout: 180_00
     const [s1e1, s1e2, s1e3] = await seasonOf(client, titleId, 1);
     const [finale] = await seasonOf(client, titleId, 2);
 
-    if ([special, s1e1, s1e2, s1e3, finale].includes(undefined)) {
+    if (special === undefined || finale === undefined || [s1e1, s1e2, s1e3].includes(undefined)) {
       throw new Error("the scan landed too few episodes");
     }
+
+    expect((await client.query(api.movies.titles.nextEpisode, { episodeId: finale.id }))?.id).toBe(
+      special.id,
+    );
+    expect(await client.query(api.movies.titles.nextEpisode, { episodeId: special.id })).toBeNull();
 
     /** What Play starts, as the title page, the versions list, and a bare start all answer it. */
     const playStarts = async () => {
@@ -518,7 +523,7 @@ describe.skipIf(stack === undefined)("movies browse commands", { timeout: 180_00
     expect(await playStarts()).toBe("S1:E2");
 
     // The finale has nothing after it, so Play goes back to the first episode not yet watched.
-    await watch(finale?.id);
+    await watch(finale.id);
 
     expect(await playStarts()).toBe("S1:E2");
 
@@ -527,7 +532,7 @@ describe.skipIf(stack === undefined)("movies browse commands", { timeout: 180_00
     expect(await playStarts()).toBe("S1:E2");
 
     // A special sits outside the order, so past one Play heads back into the regular seasons.
-    await watch(special?.id);
+    await watch(special.id);
 
     expect(await playStarts()).toBe("S1:E2");
 
@@ -734,6 +739,67 @@ describe.skipIf(stack === undefined)("movies browse commands", { timeout: 180_00
     });
 
     expect(firstPage.page.every((entry) => entry.titles.length > 0)).toBe(true);
+  });
+
+  it("sort by the effective year in title and genre lists, including after clearing an edit", async () => {
+    if (stack === undefined) return;
+
+    const label = unique();
+    const genre = `Year ${label}`;
+
+    const scanned = await scanInto(stack, shelf.owner, genre, (root) =>
+      [2000, 2010].map((year) =>
+        movieFile(join(root, `${year}.mkv`), 1, 1, {
+          ...scannedTitle("movie", `nfo:${label}:${year}`, String(year)),
+          year,
+          genres: [genre],
+        }),
+      ),
+    );
+
+    await finishJob(stack, scanned.lease);
+
+    const titleId = scanned.files[0]?.titleId;
+
+    if (titleId === undefined) throw new Error("no title scanned");
+
+    const client = shelf.owner.signedIn.client;
+    const { libraryId } = scanned;
+
+    const years = async () => {
+      const all = await listedNames(shelf.owner, { libraryId, sort: "year", numItems: 1 });
+
+      const inGenre = await listedNames(shelf.owner, {
+        libraryId,
+        genre,
+        sort: "year",
+        numItems: 1,
+      });
+
+      return [all.names, inGenre.names];
+    };
+
+    expect(await years()).toEqual([
+      ["2010", "2000"],
+      ["2010", "2000"],
+    ]);
+    await patchByHand(stack, "titles", [titleId], { overrides: { year: 2020 } });
+    await runFunction(stack, internal.movies.metadata.indexYearOverrides, {}, Schema.Null);
+    expect(await years()).toEqual([
+      ["2000", "2010"],
+      ["2000", "2010"],
+    ]);
+    await client.mutation(api.movies.metadata.edit, { titleId, set: {}, clear: ["year"] });
+    await client.mutation(api.movies.metadata.edit, { titleId, set: { year: 2020 } });
+    expect(await years()).toEqual([
+      ["2000", "2010"],
+      ["2000", "2010"],
+    ]);
+    await client.mutation(api.movies.metadata.edit, { titleId, set: {}, clear: ["year"] });
+    expect(await years()).toEqual([
+      ["2010", "2000"],
+      ["2010", "2000"],
+    ]);
   });
 
   it("edit and match metadata only with an edit grant on the title's library", async () => {

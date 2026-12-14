@@ -992,6 +992,11 @@ export function NowPlayingScreen() {
               show(null);
             }}
           >
+            {status === "reconnecting" ? (
+              <Text variant="secondary" tone="muted" accessibilityLiveRegion="polite">
+                Reconnecting to the server…
+              </Text>
+            ) : null}
             {remote === null ? <VolumeRow /> : null}
             <ActionRow
               remote={remote}

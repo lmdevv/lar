@@ -398,6 +398,25 @@ test("a member without control whose browser blocks autoplay joins a playing Jam
       // The tap played only the member's own player: the Jam played on for the host throughout.
       await expect(hostPlayer.getByRole("button", { name: "Pause", exact: true })).toBeVisible();
       await expect(guestPlayer.getByText("The host controls playback in this Jam")).toHaveCount(0);
+
+      const other = await host.page.context().newPage();
+
+      await watchMedia(other);
+      await other.goto("/music/");
+      await expect(other.getByRole("status", { name: "Jam" })).toBeVisible();
+
+      const controls = other.getByRole("region", { name: "Player" });
+
+      await controls.getByRole("button", { name: "Pause", exact: true }).click();
+      await expect(hostPlayer.getByRole("button", { name: "Play", exact: true })).toBeVisible();
+      await controls.getByRole("button", { name: "Play", exact: true }).click();
+      await expect(hostPlayer.getByRole("button", { name: "Pause", exact: true })).toBeVisible();
+      expect((await audioAt(other)).seconds).toBe(0);
+
+      await host.page.close();
+      await expect
+        .poll(async () => (await audioAt(other)).seconds, { timeout: 30_000 })
+        .toBeGreaterThan(0.5);
     } finally {
       await guest.close();
     }

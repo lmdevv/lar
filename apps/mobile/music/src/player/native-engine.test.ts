@@ -553,6 +553,38 @@ describe("NativeEngine", () => {
     expect(types(events)).not.toContain("paused");
   });
 
+  it("starts the preloaded song when the current player keeps playing past its duration", async () => {
+    const { engine, media, output, events } = await setup();
+    const loaded = engine.load(media.source("a"), 0, true);
+    output(0).ready(false);
+    await loaded;
+    engine.preload(media.source("b"));
+    await eventually(() => expect(output(1).url).toBe(media.source("b").url));
+    output(1).ready(false);
+
+    output(0).advance(200_000);
+    expect(output(1).wantsPlay).toBe(false);
+    output(0).advance(8_000);
+
+    expect(events).toContainEqual({ type: "advanced", key: "b" });
+    expect(output(1).wantsPlay).toBe(true);
+    expect(output(0).released).toBe(true);
+  });
+
+  it("stops an overrun and emits one end when nothing is preloaded", async () => {
+    const { engine, media, output, events } = await setup();
+    const loaded = engine.load(media.source("a"), 0, true);
+    output(0).ready(false);
+    await loaded;
+
+    output(0).advance(208_000);
+    output(0).finish();
+
+    expect(events.filter((event) => event.type === "ended")).toHaveLength(1);
+    expect(output(0).wantsPlay).toBe(false);
+    expect(types(events).at(-1)).toBe("ended");
+  });
+
   it("moves on when a live stream plays to the song's end", async () => {
     const { engine, media, outputs, output, events } = await setup();
     const transcoding = deferred();

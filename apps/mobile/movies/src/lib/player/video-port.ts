@@ -411,6 +411,8 @@ export class VideoPort implements PlayerPort {
       if (move.signal.aborted) return;
       this.#move = null;
       this.#pending = null;
+
+      if (this.#loadingAt !== null) this.#loadingAt = target;
       this.#playhead = placed(target, this.#played());
       this.#emit("seeked");
       this.#changed();

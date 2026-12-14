@@ -7,6 +7,7 @@ import type { HttpClientError, HttpClientRequest } from "effect/http";
 import { TestClock } from "effect/testing";
 
 import { decodeRecord } from "../logging/log-query.ts";
+import * as RetainedLogs from "../logging/retained-logs.ts";
 import * as CoreCallLog from "./core-call-log.ts";
 import fixtures from "./function-log-fixtures/entries.json" with { type: "json" };
 
@@ -86,6 +87,7 @@ interface Run {
   readonly cursors: ReadonlyArray<number>;
   /** When the follower asked for each page, by the clock it runs on. */
   readonly askedAt: ReadonlyArray<number>;
+  readonly checkpointedLogs: ReadonlyArray<string>;
 }
 
 /**
@@ -93,12 +95,22 @@ interface Run {
  * pages at the cursor asked, until the test's scope ends; from `saved` when given, as a cursor
  * file holds it.
  */
-const follow = (answers: ReadonlyArray<Answer>, saved?: number) =>
+const follow = (
+  answers: ReadonlyArray<Answer>,
+  saved?: number,
+  options?: { readonly recordCheckpoints: boolean },
+) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const directory = yield* fs.makeTempDirectoryScoped({ prefix: "media-core-call-log-" });
     const cursorFile = path.join(directory, "core-calls.cursor");
+    const logDirectory = path.join(directory, "logs");
+
+    const retained = yield* RetainedLogs.make({
+      directory: logDirectory,
+      retention: { maxBytes: 64 * 1024 * 1024, maxAgeMs: 7 * 24 * 60 * 60 * 1000 },
+    });
 
     if (saved !== undefined) {
       yield* fs.writeFileString(cursorFile, JSON.stringify({ cursor: saved, waiting: [] }));
@@ -107,9 +119,29 @@ const follow = (answers: ReadonlyArray<Answer>, saved?: number) =>
     const logged: Array<LogRecord> = [];
     const cursors: Array<number> = [];
     const askedAt: Array<number> = [];
+    const checkpointedLogs: Array<string> = [];
+
+    const cursorFs = FileSystem.FileSystem.of({
+      ...fs,
+      rename: (from, to) =>
+        Effect.gen(function* () {
+          const files = yield* fs.readDirectory(logDirectory);
+
+          const logs = yield* Effect.forEach(files, (file) =>
+            fs.readFileString(path.join(logDirectory, file)),
+          );
+
+          checkpointedLogs.push(logs.join("\n"));
+
+          yield* fs.rename(from, to);
+        }),
+    });
 
     const capture = Logger.map(Logger.formatJson, (line) => {
-      logged.push(...Option.toArray(decodeRecord(line)));
+      for (const record of Option.toArray(decodeRecord(line))) {
+        retained.append(line, Date.parse(record.timestamp));
+        logged.push(record);
+      }
     });
 
     const client = HttpClient.make((request, url) => {
@@ -132,10 +164,15 @@ const follow = (answers: ReadonlyArray<Answer>, saved?: number) =>
       slowMs: 1000,
     }).pipe(
       Effect.provideService(HttpClient.HttpClient, client),
+      Effect.provideService(
+        FileSystem.FileSystem,
+        options?.recordCheckpoints === true ? cursorFs : fs,
+      ),
+      Effect.provideService(RetainedLogs.Service, retained),
       Effect.provideService(Logger.CurrentLoggers, new Set([capture])),
     );
 
-    return { logged, cursors, askedAt } satisfies Run;
+    return { logged, cursors, askedAt, checkpointedLogs } satisfies Run;
   });
 
 /** Lets real time pass, for the follower's file writes, whatever clock the test runs on. */
@@ -263,6 +300,8 @@ layer(NodeServices.layer)("the follower, on the test clock", (it) => {
       Effect.gen(function* () {
         const release = yield* Deferred.make<void>();
 
+        yield* TestClock.setTime(1000);
+
         const run = yield* follow([
           page([fixtures.cron], 10),
           (request) =>
@@ -294,12 +333,42 @@ layer(NodeServices.layer)("the follower, on the test clock", (it) => {
     { timeout: 60_000 },
   );
 
+  it.effect("checks a cursor only a few seconds ahead before starting the long poll", () =>
+    Effect.gen(function* () {
+      const cursor = 5000;
+      yield* TestClock.setTime(1000);
+
+      const run = yield* follow([page([fixtures.cron], 1), page([], 1)], cursor);
+
+      yield* until("the second read", () => run.cursors.length >= 2);
+
+      expect(run.cursors.slice(0, 2)).toEqual([0, 1]);
+      expect(lines(run, "Core.calls_missed")).toHaveLength(1);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("flushes the retained page before advancing the cursor", () =>
+    Effect.gen(function* () {
+      yield* TestClock.setTime(1000);
+
+      const run = yield* follow([page([fixtures.failedThrow], 11), page([], 11)], 10, {
+        recordCheckpoints: true,
+      });
+
+      yield* until("a read after the failure", () => run.cursors.includes(11));
+
+      expect(run.checkpointedLogs[0]).toContain("Core.call_failed");
+    }).pipe(Effect.scoped),
+  );
+
   it.effect(
     "says calls may be missing and begins after the newest call when it starts from a cursor ahead of the clock",
     () =>
       Effect.gen(function* () {
+        yield* TestClock.setTime(150_000);
+
         const run = yield* follow(
-          [page([], AHEAD), page([fixtures.cron], 120_000), page([fixtures.failedThrow], 121_000)],
+          [page([fixtures.cron], 120_000), page([fixtures.failedThrow], 121_000)],
           AHEAD,
         );
 
@@ -318,7 +387,7 @@ layer(NodeServices.layer)("the follower, on the test clock", (it) => {
           since: null,
           until: new Date(120_000).toISOString(),
         });
-        expect(run.cursors.slice(0, 3)).toEqual([AHEAD, 0, 120_000]);
+        expect(run.cursors.slice(0, 2)).toEqual([0, 120_000]);
       }).pipe(Effect.scoped),
     { timeout: 60_000 },
   );
@@ -329,10 +398,11 @@ layer(NodeServices.layer)("the follower, on the test clock", (it) => {
       Effect.gen(function* () {
         // The backend's clock ran ahead, then it restarted on the right time: its new calls are
         // stamped behind the cursor the follower holds, and no page after the cursor holds them.
+        yield* TestClock.setTime(150_000);
+
         const run = yield* follow([
           page([], 10),
           page([fixtures.cron], AHEAD),
-          page([], AHEAD),
           page([fixtures.cron], 50_000),
           page([fixtures.failedThrow], 51_000),
         ]);
@@ -349,7 +419,7 @@ layer(NodeServices.layer)("the follower, on the test clock", (it) => {
             record.annotations["until"],
           ]),
         ).toEqual([["cursor_ahead", new Date(50_000).toISOString()]]);
-        expect(run.cursors.slice(0, 5)).toEqual([0, 10, AHEAD, 0, 50_000]);
+        expect(run.cursors.slice(0, 4)).toEqual([0, 10, 0, 50_000]);
       }).pipe(Effect.scoped),
     { timeout: 60_000 },
   );
@@ -359,12 +429,14 @@ layer(NodeServices.layer)("the follower, on the test clock", (it) => {
     () =>
       Effect.gen(function* () {
         // A clock that stepped back while the backend ran: it stamps each call after the last.
+        yield* TestClock.setTime(150_000);
+
         const run = yield* follow([
           page([], 10),
           page([fixtures.cron], AHEAD),
-          page([], AHEAD),
           page([fixtures.cron], AHEAD),
           page([fixtures.failedThrow], AHEAD + 1),
+          () => Effect.never,
         ]);
 
         yield* until(
@@ -374,7 +446,7 @@ layer(NodeServices.layer)("the follower, on the test clock", (it) => {
         );
 
         expect(lines(run, "Core.calls_missed")).toEqual([]);
-        expect(run.cursors.slice(0, 5)).toEqual([0, 10, AHEAD, 0, AHEAD]);
+        expect(run.cursors.slice(0, 4)).toEqual([0, 10, 0, AHEAD]);
       }).pipe(Effect.scoped),
     { timeout: 60_000 },
   );
@@ -383,6 +455,8 @@ layer(NodeServices.layer)("the follower, on the test clock", (it) => {
     "says so and starts again from its cursor when its loop dies",
     () =>
       Effect.gen(function* () {
+        yield* TestClock.setTime(1000);
+
         const run = yield* follow([
           page([fixtures.cron], 10),
           () => Effect.die(new Error("a defect in the read")),

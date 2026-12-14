@@ -477,6 +477,7 @@ export const musicTables = {
   })
     .index("by_queue_order", ["userId", "generation", "order", "tie"])
     .index("by_queue_list", ["userId", "generation", "listOrder", "tie"])
+    .index("by_queue_list_autoplay", ["userId", "generation", "autoplay", "listOrder", "tie"])
     .index("by_queue_autoplay", ["userId", "generation", "autoplay", "order", "tie"])
     .index("by_track", ["trackId"]),
 } satisfies Record<MusicTableName, TableDefinition>;

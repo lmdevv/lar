@@ -224,7 +224,7 @@ function GuestPlayerBar({
           <button
             type="button"
             aria-label={playing ? "Pause" : "Play"}
-            onClick={() => void controller.togglePlay()}
+            onClick={() => void controller.togglePlay({ duringOutage: "play" })}
             className={cn(roundIcon, "size-10 bg-text text-text-inverse hover:scale-105")}
           >
             {playing ? (

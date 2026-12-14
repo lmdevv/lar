@@ -321,11 +321,14 @@ export const { list, overrides, setOverride, removeOverride } = register({
     await managedLibrary(ctx, caller, libraryId);
 
     const page = await paginateAtMost(
-      ctx.db,
+      ctx,
       {
         table: "artistCredits",
         index: "by_library_combined",
-        range: (q) => q.eq("libraryId", libraryId).eq("combined", true),
+        where: [
+          ["libraryId", libraryId],
+          ["combined", true],
+        ],
       },
       paginationOpts,
       CREDITS_PAGE,
@@ -354,11 +357,11 @@ export const { list, overrides, setOverride, removeOverride } = register({
     await managedLibrary(ctx, caller, libraryId);
 
     const page = await paginateAtMost(
-      ctx.db,
+      ctx,
       {
         table: "creditOverrides",
         index: "by_library_key",
-        range: (q) => q.eq("libraryId", libraryId),
+        where: [["libraryId", libraryId]],
       },
       paginationOpts,
       MAX_CREDIT_OVERRIDES,

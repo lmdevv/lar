@@ -158,7 +158,7 @@ Set or clear your edits to a title's name, sort name, year, overview, or rating.
 - Kind: mutation
 - Does: edits
 - Scope: movies:edit
-- Arguments: `{ titleId: Id<"titles">; set: { name?: string; sortName?: string; year?: number; overview?: string; certification?: string; ageRating?: number }; clear?: Array<"name" | "sortName" | "year" | "overview" | "certification" | "ageRating"> }`
+- Arguments: `{ titleId: Id<"titles">; set?: { name?: string; sortName?: string; year?: number; overview?: string; certification?: string; ageRating?: number }; clear?: Array<"name" | "sortName" | "year" | "overview" | "certification" | "ageRating"> }`
 - Result: `null`
 
 ## `movies.metadata.match`

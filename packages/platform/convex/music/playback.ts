@@ -48,11 +48,11 @@ export const { get, tracks } = register({
     }
 
     const page = await paginateAtMost(
-      ctx.db,
+      ctx,
       {
         table: "tracks",
         index: "by_album",
-        range: (q) => q.eq("albumId", albumId),
+        where: [["albumId", albumId]],
       },
       paginationOpts,
       PAGE_MAX,

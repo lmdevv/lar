@@ -24,11 +24,11 @@ export const { list, set } = register({
     const gates = libraryGates(ctx.db, reach, "view");
 
     const page = await paginateAtMost(
-      ctx.db,
+      ctx,
       {
         table: "likes",
         index: "by_user_liked",
-        range: (q) => q.eq("userId", caller.userId),
+        where: [["userId", caller.userId]],
         order: "desc",
       },
       paginationOpts,

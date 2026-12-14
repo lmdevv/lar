@@ -61,7 +61,7 @@ import { declaredLength, estimatedLength, measureTiming, SampleTiming } from "./
 
 const MAX_CONCURRENT_TRANSCODES = 2;
 
-const PREPARE_RUNS = 1;
+const PREPARE_RUNS = 2;
 
 /**
  * How long a detached run is held while nobody asks about it; then it stops like a stream nobody

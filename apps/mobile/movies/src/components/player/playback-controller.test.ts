@@ -706,6 +706,50 @@ describe("PlayerController when a stream stands still", () => {
     ]);
     controller.dispose();
   });
+
+  it.each(["loading", "ready"])(
+    "keeps stall backoff when seeking while the replacement is %s",
+    async (state) => {
+      fakeWatchdogClock();
+
+      const service = await mediaService((base) => [
+        { stream: copy(base, "4k-1") },
+        { stream: copy(base, "4k-2") },
+        { stream: copy(base, "4k-3") },
+      ]);
+
+      const { controller, videos } = playing(service.base);
+
+      try {
+        await settles(() => videos.length === 1);
+        videos[0]?.fireStatus("readyToPlay");
+        controller.showedFrame();
+
+        if (state === "loading") videos[0]?.fireStatus("loading");
+        vi.advanceTimersByTime(8_000);
+        await settles(() => videos.length === 2);
+        expect(controller.getSnapshot().recovering).toBe(true);
+        expect(controller.port.wantsToPlay()).toBe(true);
+
+        if (state === "ready") videos[1]?.fireStatus("readyToPlay");
+        controller.seek(12_000);
+        await settles(() => videos[1]?.currentTime === 12);
+
+        if (state === "loading") videos[1]?.fireStatus("readyToPlay");
+
+        vi.advanceTimersByTime(1_000);
+        expect(controller.getSnapshot().recovering).toBe(true);
+        vi.advanceTimersByTime(28_000);
+        expect(controller.getSnapshot().recovering).toBe(true);
+        expect(service.negotiations).toHaveLength(2);
+        vi.advanceTimersByTime(1_000);
+        await settles(() => service.negotiations.length === 3);
+        expect(service.negotiations.map((request) => request.startSeconds)).toEqual([0, 0, 12]);
+      } finally {
+        controller.dispose();
+      }
+    },
+  );
 });
 
 describe("PlayerController when a quality change is refused", () => {

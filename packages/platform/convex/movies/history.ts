@@ -176,11 +176,11 @@ export const { continueWatching, list, viewings, markWatched, markUnwatched } =
       const sees = titleViewer(ctx.db, caller, reach);
 
       const page = await paginateAtMost(
-        ctx.db,
+        ctx,
         {
           table: "watchProgress",
           index: "by_user_played",
-          range: (q) => q.eq("userId", caller.userId),
+          where: [["userId", caller.userId]],
           order: "desc",
         },
         paginationOpts,
@@ -210,11 +210,11 @@ export const { continueWatching, list, viewings, markWatched, markUnwatched } =
     },
     viewings: async (ctx, { paginationOpts }, caller) => {
       const page = await paginateAtMost(
-        ctx.db,
+        ctx,
         {
           table: "viewings",
           index: "by_user_started",
-          range: (q) => q.eq("userId", caller.userId),
+          where: [["userId", caller.userId]],
           order: "desc",
         },
         paginationOpts,
