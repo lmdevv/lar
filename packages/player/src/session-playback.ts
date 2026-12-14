@@ -372,6 +372,7 @@ export class SessionPlayback<T extends Track = Track> {
   readonly #trail: JamTrail | undefined;
   readonly #listeners = new Set<() => void>();
   #view: SessionFollow<T> | null = null;
+  #started: Pick<Started, "sessionId" | "revision"> | null = null;
   #running: Running | null = null;
   /** The stall hold a follower left, which the next follower of the same session takes over. */
   #hold: Hold | null = null;
@@ -456,11 +457,28 @@ export class SessionPlayback<T extends Track = Track> {
     };
   }
 
+  /** Keep the host's song playing until the session query includes the starting seek. */
+  adopt({ sessionId, revision }: Started): void {
+    this.#started = { sessionId, revision };
+  }
+
   /**
    * Follows `view`, the person's music session as it is now, or goes back to their own queue with
    * null. A new clock reaches the running follower, which applies only a newer one.
    */
-  update(view: SessionFollow<T> | null, started = false): void {
+  update(view: SessionFollow<T> | null): void {
+    const started = this.#started;
+
+    if (
+      view !== null &&
+      started?.sessionId === view.sessionId &&
+      view.clock.revision < started.revision
+    ) {
+      return;
+    }
+
+    if (view !== null) this.#started = null;
+
     const before = this.#view;
 
     this.#view = view;
@@ -486,7 +504,7 @@ export class SessionPlayback<T extends Track = Track> {
       this.#movingOn = null;
       this.#controller.followSession(
         { startAt: (itemId) => this.#startAt(itemId), controls: this.#controls },
-        started,
+        started?.sessionId === view.sessionId,
       );
     }
 
@@ -1001,6 +1019,8 @@ export interface StartCommands {
 
 /** A started session: its join link, and the queue filling behind it. */
 export interface Started {
+  readonly sessionId: string;
+  readonly revision: number;
   readonly link: string;
   /**
    * Settles once the songs queued after the first are in the session's queue, with how many it
@@ -1026,12 +1046,12 @@ export const startSession = async (from: StartFrom, commands: StartCommands): Pr
 
   // A new session's clock starts paused at 0, at revision 0. It plays first and seeks after, so
   // the seek, sent with the song's position read just before, anchors where the song is.
-  const played = from.playing ? await commands.control({ kind: "play" }, sessionId) : null;
+  let clock = from.playing ? await commands.control({ kind: "play" }, sessionId) : null;
   const positionMs = Math.max(0, Math.round(from.positionNow()));
 
   if (positionMs > 0) {
-    await commands.control(
-      { kind: "seek", positionMs, revision: played?.revision ?? 0 },
+    clock = await commands.control(
+      { kind: "seek", positionMs, revision: clock?.revision ?? 0 },
       sessionId,
     );
   }
@@ -1044,5 +1064,10 @@ export const startSession = async (from: StartFrom, commands: StartCommands): Pr
     return taken === 0 ? done : fill(rest.slice(taken), done + taken);
   };
 
-  return { link, queued: fill(from.upcoming.slice(0, SESSION_QUEUE_MAX), 0) };
+  return {
+    sessionId,
+    revision: clock?.revision ?? 0,
+    link,
+    queued: fill(from.upcoming.slice(0, SESSION_QUEUE_MAX), 0),
+  };
 };

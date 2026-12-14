@@ -543,8 +543,6 @@ export function PlayerProvider({
   const sessionData = useSessionData(platform, pagedStore);
   const following = useSyncExternalStore(sessionPlayback.subscribe, sessionPlayback.getSnapshot);
   const [starting, setStarting] = useState(false);
-  /** The person started the session from this player: its song goes on without a gap. */
-  const startedHere = useRef(false);
 
   useEffect(() => {
     const stop = controller.start();
@@ -581,10 +579,8 @@ export function PlayerProvider({
 
   // Before the listener's own queue below: leaving a session first gives the player back to it.
   useEffect(() => {
-    sessionPlayback.update(follow, startedHere.current);
-
-    if (follow !== null) startedHere.current = false;
-  }, [sessionPlayback, follow]);
+    sessionPlayback.update(connect.leading ? follow : null);
+  }, [sessionPlayback, follow, connect.leading]);
 
   const hiddenIn = follow !== null && sessionData.playingHidden ? follow.sessionId : null;
 
@@ -767,7 +763,7 @@ export function PlayerProvider({
         startCommands(platform),
       );
 
-      startedHere.current = true;
+      sessionPlayback.adopt(started);
       // The queue fills behind the start; the core refuses its rest once the session is over.
       started.queued.catch(() => undefined);
 
@@ -775,7 +771,7 @@ export function PlayerProvider({
     } finally {
       setStarting(false);
     }
-  }, [controller, platform, readers]);
+  }, [controller, platform, readers, sessionPlayback]);
 
   const musicSession = useMemo(
     (): MusicSession => ({ ...sessionData, following: following.follower, starting, start }),

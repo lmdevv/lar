@@ -267,6 +267,7 @@ const twoDevices = async (
           if (device === null) throw new Error("The desk follows no device");
 
           const view: ConnectView = {
+            leading: true,
             deviceId: DESK,
             devices,
             remote: device,

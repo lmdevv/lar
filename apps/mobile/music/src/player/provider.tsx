@@ -1428,8 +1428,6 @@ export function PlayerProvider({ children }: { readonly children: ReactNode }) {
   const sessionData = useSessionData(platform, pagedStore);
   const following = useSyncExternalStore(sessionPlayback.subscribe, sessionPlayback.getSnapshot);
   const [starting, setStarting] = useState(false);
-  /** The person started the session from this phone's song: it goes on without a gap. */
-  const startedHere = useRef(false);
 
   const snapshot: ControllerSnapshot = useSyncExternalStore(
     controller.subscribe,
@@ -1518,9 +1516,7 @@ export function PlayerProvider({ children }: { readonly children: ReactNode }) {
 
   // Before the queue below: leaving a session first gives the player back to the person's queue.
   useEffect(() => {
-    sessionPlayback.update(follow, startedHere.current);
-
-    if (follow !== null) startedHere.current = false;
+    sessionPlayback.update(follow);
   }, [sessionPlayback, follow]);
 
   const hiddenIn = follow !== null && sessionData.playingHidden ? follow.sessionId : null;
@@ -1784,7 +1780,7 @@ export function PlayerProvider({ children }: { readonly children: ReactNode }) {
         startCommands(platform),
       );
 
-      startedHere.current = true;
+      sessionPlayback.adopt(started);
       // The queue fills behind the start; the core refuses its rest once the session is over.
       started.queued.catch(() => undefined);
 
@@ -1792,7 +1788,7 @@ export function PlayerProvider({ children }: { readonly children: ReactNode }) {
     } finally {
       setStarting(false);
     }
-  }, [platform, controller, readPosition]);
+  }, [platform, controller, readPosition, sessionPlayback]);
 
   const musicSession = useMemo(
     (): MusicSession => ({ ...sessionData, following: following.follower, starting, start }),
