@@ -48,6 +48,8 @@ export type Credentials = Data.TaggedEnum<{
   Password: { readonly username: string; readonly password: Redacted.Redacted };
   /** An API key, as `core.auth.apiKeys.create` shows it once. */
   ApiKey: { readonly key: Redacted.Redacted };
+  /** An opaque MCP OAuth access token redeemed only at `/mcp` with its canonical resource URI. */
+  McpOAuth: { readonly token: Redacted.Redacted; readonly resource: string };
   /** The server's first account, which becomes its owner. Accepted only while it has none. */
   Setup: { readonly username: string; readonly password: Redacted.Redacted };
   /** A new account from an invite code, as `core.accounts.invites.create` shows it once. */
@@ -423,6 +425,10 @@ const make = Effect.fn("Platform.make")(function* (url: string, signInRoute: Aut
           params: { username, password: Redacted.value(password) },
         }),
         ApiKey: ({ key }) => ({ provider: "apiKey", params: { key: Redacted.value(key) } }),
+        McpOAuth: ({ token, resource }) => ({
+          provider: "mcpOAuth",
+          params: { token: Redacted.value(token), resource },
+        }),
         Setup: ({ username, password }) => ({
           provider: "setup",
           params: { username, password: Redacted.value(password) },

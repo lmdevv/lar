@@ -1,6 +1,6 @@
 /**
- * `/mcp` (ADR 0030): the commands an API key may run, as MCP tools over Streamable HTTP, for an
- * agent with the key as its bearer token. It answers `POST` and `DELETE`; `GET` is 405, as it
+ * `/mcp` (ADR 0030): an agent runs the commands its API key or OAuth grant allows as MCP tools
+ * over Streamable HTTP. It answers `POST` and `DELETE`; `GET` is 405, as it
  * offers no stream of its own. It serves the household's address, and the guest address (and
  * Tailscale Funnel) only while an admin lets agents in from the internet, and there only to keys
  * switched to it. Every request passes these checks in order, and the first that fails answers:
@@ -13,8 +13,8 @@
  *    only the guest door's `POST` and `DELETE` at that spelling and answers each 404 of it as its
  *    own bare 404, so the door looks shut.
  * 2. With a browser's `Origin` other than the household address's (`LAR_BASE_URL`), 403.
- * 3. Without a bearer token in an API key's shape, `mk_<row id>.<secret>` in lowercase as the core
- *    issues it, 401.
+ * 3. Without a Lar API key or MCP access token, 401. The household challenge includes
+ *    the protected resource metadata URL for OAuth clients.
  * 4. The key's entry at this door, kept by the door and the key's SHA-256, is opened when it is not
  *    live: the key is redeemed into a core session with a pass naming the door, which answers 429
  *    while the client's address has failed too many sign-ins (`SignInBudget`), 401 when the core
@@ -25,8 +25,8 @@
  * 6. The core is asked whether the entry's session still holds, and at the guest door whether the
  *    key may still be used from the internet. When not, the entry is dropped and opened once more,
  *    so a revoked or expired key, or one switched off, answers 401, never a stale list.
- * 7. The key's own MCP server answers the request; a tool call that runs past `CALL_TIMEOUT`
- *    answers a failed result with the code `timeout`.
+ * 7. The MCP server for the manual key or OAuth grant runs tools as this request's live core
+ *    session. A call that runs past `CALL_TIMEOUT` answers a failed result with the code `timeout`.
  *
  * Every 401 is the same answer, whatever was wrong with the key.
  */
@@ -34,9 +34,19 @@ import { createHash } from "node:crypto";
 
 import * as McpTools from "@lar-media/tools/mcp";
 import type { Session } from "@lar-media/tools/command";
-import type { Runner } from "@lar-media/tools/tools";
+import type { Caller, Runner } from "@lar-media/tools/tools";
 import { sessionRunner, ToolFailure } from "@lar-media/tools/tools";
-import { Clock, Duration, Effect, Layer, Option, Predicate, Redacted, Schema } from "effect";
+import {
+  Clock,
+  Context,
+  Duration,
+  Effect,
+  Layer,
+  Option,
+  Predicate,
+  Redacted,
+  Schema,
+} from "effect";
 import type { Scope } from "effect";
 import { McpServer } from "effect/ai";
 import {
@@ -49,9 +59,20 @@ import {
   HttpServerResponse,
 } from "effect/http";
 
-import type { PassDoor } from "@lar-media/contracts/sign-in";
+import {
+  canonicalMcpResource,
+  OAUTH_ACCESS_TOKEN_PATTERN,
+  OAUTH_AUTH_SERVER_METADATA_PATH,
+  OAUTH_AUTHORIZE_PATH,
+  OAUTH_PROTECTED_RESOURCE_MCP_PATH,
+  OAUTH_PROTECTED_RESOURCE_PATH,
+  OAUTH_REGISTER_PATH,
+  OAUTH_REVOKE_PATH,
+  OAUTH_TOKEN_PATH,
+} from "@lar-media/contracts/mcp-oauth";
 
 import { doorOf } from "../http/doors.ts";
+import type { Door } from "../http/doors.ts";
 import { clientAddress, makeLimiter, retryAfter, SignInBudget } from "../http/rate-limit.ts";
 import { Passes } from "../http/sign-in-passes.ts";
 import * as MediaConfig from "../media-config.ts";
@@ -148,12 +169,9 @@ class PersonLimited extends Schema.TaggedError<PersonLimited, { readonly brand: 
 
 type OpenError = KeySession.KeyRefused | KeySession.CoreUnavailable | RedemptionsLimited;
 
-/**
- * One key's live entry: its core session, its MCP server, and the server's MCP sessions. It lives
- * in its own scope (`key-entries.ts`), which ends the server and the core session together.
- */
+/** The MCP server owns transport sessions. Each request supplies its own authenticated runner. */
 interface Entry {
-  readonly key: KeySession.KeySession;
+  readonly userId: string;
   /** The key's MCP server, answering the request in context. */
   readonly serve: Effect.Effect<
     HttpServerResponse.HttpServerResponse,
@@ -176,19 +194,41 @@ const refusal = (
     { status, headers: { "cache-control": "no-store", ...headers } },
   );
 
-const unauthenticated = () =>
-  refusal(401, "unauthenticated", "Send a working Lar API key as the bearer token", {
-    "www-authenticate": "Bearer",
-  });
+const unauthenticated = (door: Door) =>
+  refusal(
+    401,
+    "unauthenticated",
+    door.kind === "household"
+      ? "Sign in with Lar or send a Lar API key as the bearer token"
+      : "Send a working Lar API key as the bearer token",
+    {
+      "www-authenticate":
+        door.kind === "household"
+          ? `Bearer resource_metadata="${door.baseUrl}${OAUTH_PROTECTED_RESOURCE_MCP_PATH}"`
+          : "Bearer",
+    },
+  );
 
 const methodNotAllowed = () =>
   HttpServerResponse.empty({ status: 405, headers: { allow: "POST, DELETE" } });
 
-/** The key in `authorization`, when it holds a bearer token in an API key's shape. */
-const keyOf = (authorization: string | undefined): Option.Option<Redacted.Redacted> =>
+/** A parsed bearer token in either an API key's shape (`mk_...`) or an OAuth access token's (`moa_...`). */
+type BearerCredential =
+  | { readonly kind: "apiKey"; readonly token: Redacted.Redacted }
+  | { readonly kind: "oauth"; readonly token: Redacted.Redacted };
+
+/** The credential in `authorization`, when it holds a bearer token in a recognized Lar shape. */
+const credentialOf = (authorization: string | undefined): Option.Option<BearerCredential> =>
   Option.fromNullishOr(BEARER.exec(authorization ?? "")?.[1]).pipe(
-    Option.filter((token) => API_KEY.test(token)),
-    Option.map(Redacted.make),
+    Option.flatMap((token): Option.Option<BearerCredential> => {
+      if (API_KEY.test(token)) return Option.some({ kind: "apiKey", token: Redacted.make(token) });
+
+      if (OAUTH_ACCESS_TOKEN_PATTERN.test(token)) {
+        return Option.some({ kind: "oauth", token: Redacted.make(token) });
+      }
+
+      return Option.none();
+    }),
   );
 
 /**
@@ -209,6 +249,20 @@ const timedRunner = (session: Session, timeout: Duration.Duration): Runner => {
         .run(call)
         .pipe(Effect.timeoutOrElse({ duration: timeout, orElse: () => Effect.fail(timedOut) })),
   };
+};
+
+class RequestRunner extends Context.Service<RequestRunner, Runner>()(
+  "@lar-media/server/Mcp/RequestRunner",
+) {}
+
+/** A grant can outlive many access tokens. Never bind its tools to the first token's session. */
+const requestRunner: Runner = {
+  run: (call) =>
+    Effect.flatMap(Effect.serviceOption(RequestRunner), (runner) =>
+      Option.isSome(runner)
+        ? runner.value.run(call)
+        : Effect.die(new Error("MCP tool called outside an authenticated request")),
+    ),
 };
 
 const digestOf = (key: Redacted.Redacted): string =>
@@ -280,12 +334,25 @@ const notFound = (request: HttpServerRequest.HttpServerRequest) =>
     new HttpServerError.HttpServerError({ reason: new HttpServerError.RouteNotFound({ request }) }),
   );
 
+/** OAuth paths that are never served at the guest door. */
+const GUEST_SHUT_OAUTH_PATHS: ReadonlySet<string> = new Set([
+  OAUTH_PROTECTED_RESOURCE_MCP_PATH,
+  OAUTH_PROTECTED_RESOURCE_PATH,
+  OAUTH_AUTH_SERVER_METADATA_PATH,
+  OAUTH_REGISTER_PATH,
+  OAUTH_AUTHORIZE_PATH,
+  OAUTH_TOKEN_PATH,
+  OAUTH_REVOKE_PATH,
+]);
+
 /**
  * Step 1's early half, as a global middleware: while agents from the internet are off, `/mcp` at
  * the guest door, at the one spelling Caddy passes on, answers as a path that does not exist to
- * every method and body. The server adds it before every other middleware (`HttpServer.serve`),
- * so it answers before CORS answers a preflight or the body cap a chunked or oversized body, and
- * the shut door answers one way. The route checks every other spelling itself.
+ * every method and body. Every OAuth discovery and protocol path answers as missing at the guest
+ * door unconditionally, so the guest door never exposes household sign-in or private addresses.
+ * The server adds it before every other middleware (`HttpServer.serve`), so it answers before CORS
+ * answers a preflight or the body cap a chunked or oversized body, and the shut door answers one
+ * way. The route checks every other spelling itself.
  */
 export const shutDoor: Layer.Layer<
   never,
@@ -303,9 +370,13 @@ export const shutDoor: Layer.Layer<
       Effect.gen(function* () {
         const request = yield* HttpServerRequest.HttpServerRequest;
 
-        return doorOf(request.headers["host"], config).kind === "guest" &&
-          writtenPath(request) === MCP_PATH &&
-          !(yield* agents.allowed)
+        if (doorOf(request.headers["host"], config).kind !== "guest") return yield* httpEffect;
+
+        const path = writtenPath(request);
+
+        if (GUEST_SHUT_OAUTH_PATHS.has(path)) return yield* notFound(request);
+
+        return path === MCP_PATH && !(yield* agents.allowed)
           ? yield* notFound(request)
           : yield* httpEffect;
       });
@@ -355,21 +426,27 @@ export const layer = (
         passes: yield* Passes,
       };
 
-      const entries = yield* KeyEntries.make<Entry, OpenError>({
+      const limits = {
         capacity: ENTRIES_MAX,
-        group: { capacity: ENTRIES_PER_PERSON, of: (entry) => entry.key.userId },
+        group: {
+          capacity: ENTRIES_PER_PERSON,
+          of: (entry: { readonly userId: string }) => entry.userId,
+        },
         idle: KEY_IDLE,
         closing: CLOSING,
-      });
+      };
+
+      const credentials = yield* KeyEntries.make<KeySession.KeySession, OpenError>(limits);
+      const servers = yield* KeyEntries.make<Entry, never>(limits);
 
       /**
        * The key's MCP server, built afresh. Building a layer reuses what the build in context
        * already built, which would hand this server the service's own router, so it builds with
        * a memo map of its own.
        */
-      const serverOf = (key: KeySession.KeySession) =>
+      const serverOf = (caller: Caller) =>
         HttpRouter.toHttpEffect(
-          McpTools.layer(key.caller, timedRunner(key.session, callTimeout)).pipe(
+          McpTools.layer(caller, requestRunner).pipe(
             Layer.provide(
               McpServer.layerHttp({
                 name: "lar",
@@ -401,7 +478,7 @@ export const layer = (
 
           return (
             (until === undefined || until <= now) &&
-            (yield* entries.groupSize(userId)) < ENTRIES_PER_PERSON
+            (yield* credentials.groupSize(userId)) < ENTRIES_PER_PERSON
           );
         });
 
@@ -411,9 +488,14 @@ export const layer = (
        * the guest door also when the key's person has no room (`roomFor`), so one past their
        * budget, or cycling more keys than they may hold open, cannot redeem keys for free.
        */
-      const open = (key: Redacted.Redacted, address: string, door: PassDoor) =>
+      const open = (credential: BearerCredential, address: string, door: Door) =>
         Effect.gen(function* () {
-          const admission = budget.take("signIn", door, address, yield* Clock.currentTimeMillis);
+          const admission = budget.take(
+            "signIn",
+            door.kind,
+            address,
+            yield* Clock.currentTimeMillis,
+          );
 
           if (!admission.admitted) {
             return yield* new RedemptionsLimited({
@@ -421,20 +503,39 @@ export const layer = (
             });
           }
 
-          const giveBack = Effect.sync(() => budget.giveBack("signIn", door, address));
+          const giveBack = Effect.sync(() => budget.giveBack("signIn", door.kind, address));
 
-          const session = yield* KeySession.redeem(redeemOptions, key, address, door).pipe(
+          const keyCredential: KeySession.Credential =
+            credential.kind === "apiKey"
+              ? { kind: "apiKey", key: credential.token }
+              : {
+                  kind: "oauth",
+                  token: credential.token,
+                  resource: canonicalMcpResource(door.baseUrl),
+                };
+
+          const session = yield* KeySession.redeem(
+            redeemOptions,
+            keyCredential,
+            address,
+            door.kind,
+          ).pipe(
             Effect.tapError((error) =>
               Predicate.isTagged(error, "KeyRefused") ? Effect.void : giveBack,
             ),
             Effect.onInterrupt(() => giveBack),
           );
 
-          if (door === "household" || (yield* roomFor(session.userId))) yield* giveBack;
+          if (door.kind === "household" || (yield* roomFor(session.userId))) yield* giveBack;
 
+          return session;
+        });
+
+      const openServer = (userId: string, caller: Caller) =>
+        Effect.gen(function* () {
           return {
-            key: session,
-            serve: yield* serverOf(session),
+            userId,
+            serve: yield* serverOf(caller),
             sessions: new Set<string>(),
             scope: yield* Effect.scope,
           };
@@ -502,10 +603,10 @@ export const layer = (
           );
         });
 
-      /** Steps 4 to 7 for a key in an API key's shape at `door`. */
+      /** Steps 4 to 7 for a recognized bearer credential at `door`. */
       const answer = (
-        door: PassDoor,
-        key: Redacted.Redacted,
+        door: Door,
+        credential: BearerCredential,
         address: string,
         again: boolean,
       ): Effect.Effect<
@@ -514,25 +615,34 @@ export const layer = (
         HttpServerRequest.HttpServerRequest | Scope.Scope
       > =>
         Effect.gen(function* () {
-          const digest = `${door}:${digestOf(key)}`;
-          const entry = yield* entries.use(digest, open(key, address, door));
+          const digest = `${door.kind}:${credential.kind}:${digestOf(credential.token)}`;
+          const key = yield* credentials.use(digest, open(credential, address, door));
 
-          if (door === "guest" && again) yield* admitPerson(entry.key.userId);
+          if (door.kind === "guest" && again) yield* admitPerson(key.userId);
 
-          if (yield* entry.key.holds) return yield* serveWith(entry);
+          if (yield* key.holds) {
+            const entry = yield* servers.use(key.serverId, openServer(key.userId, key.caller));
 
-          yield* entries.drop(digest, entry);
+            return yield* serveWith(entry).pipe(
+              Effect.provideService(RequestRunner, timedRunner(key.session, callTimeout)),
+            );
+          }
+
+          yield* credentials.drop(digest, key);
           yield* Effect.logInfo("Mcp.session_ended");
 
-          return again ? yield* answer(door, key, address, false) : unauthenticated();
+          return again ? yield* answer(door, credential, address, false) : unauthenticated(door);
         });
 
       const handle = Effect.gen(function* () {
         const request = yield* HttpServerRequest.HttpServerRequest;
-        const door = doorOf(request.headers["host"], config).kind;
+        const door = doorOf(request.headers["host"], config);
 
         // Step 1: the guest door serves one spelling of the path, and only while the setting is on.
-        if (door === "guest" && (writtenPath(request) !== MCP_PATH || !(yield* agents.allowed))) {
+        if (
+          door.kind === "guest" &&
+          (writtenPath(request) !== MCP_PATH || !(yield* agents.allowed))
+        ) {
           return yield* notFound(request);
         }
 
@@ -546,15 +656,19 @@ export const layer = (
           );
         }
 
-        const key = keyOf(request.headers["authorization"]);
+        const credential = credentialOf(request.headers["authorization"]);
 
-        if (Option.isNone(key)) return unauthenticated();
+        if (
+          Option.isNone(credential) ||
+          (door.kind === "guest" && credential.value.kind === "oauth")
+        )
+          return unauthenticated(door);
 
         const address = clientAddress(request.remoteAddress, request.headers["x-forwarded-for"]);
 
-        return yield* answer(door, key.value, address, true).pipe(
+        return yield* answer(door, credential.value, address, true).pipe(
           Effect.catchTags({
-            KeyRefused: () => Effect.as(Effect.logInfo("Mcp.key_refused"), unauthenticated()),
+            KeyRefused: () => Effect.as(Effect.logInfo("Mcp.key_refused"), unauthenticated(door)),
             CoreUnavailable: ({ reason }) =>
               Effect.as(
                 Effect.logWarning("Mcp.core_unavailable").pipe(Effect.annotateLogs({ reason })),

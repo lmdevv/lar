@@ -130,6 +130,21 @@ export const generatedCommands = [
     secrets: [],
     paginated: false,
   }),
+  cliCommand(coreCommands["core.auth.oauth.approve"], {
+    path: ["auth", "oauth", "approve"],
+    secrets: [],
+    paginated: false,
+  }),
+  cliCommand(coreCommands["core.auth.oauth.deny"], {
+    path: ["auth", "oauth", "deny"],
+    secrets: [],
+    paginated: false,
+  }),
+  cliCommand(coreCommands["core.auth.oauth.lookup"], {
+    path: ["auth", "oauth", "lookup"],
+    secrets: [],
+    paginated: false,
+  }),
   cliCommand(coreCommands["core.auth.sessions.current"], {
     path: ["auth", "sessions", "current"],
     secrets: [],

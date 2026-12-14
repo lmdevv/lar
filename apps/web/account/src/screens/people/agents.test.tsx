@@ -201,7 +201,12 @@ describe("ConnectAgentView", () => {
       "Copy Sign in",
       "Copy Add",
     ]);
-    expect(copyNames(renderToStaticMarkup(view({ agent: "executor" })))).toEqual([
+    const executor = textOf(view({ agent: "executor" }));
+    expect(executor).toContain("Sign in with Lar");
+    expect(executor).toContain("Connect new account");
+    expect(executor).not.toContain("mk_your_key");
+    expect(copyNames(renderToStaticMarkup(view({ agent: "executor" })))).toEqual(["Copy URL"]);
+    expect(copyNames(renderToStaticMarkup(view({ agent: "executor", made })))).toEqual([
       "Copy URL",
       "Copy Header",
     ]);

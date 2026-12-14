@@ -132,3 +132,21 @@ export const PersonId = Schema.NonEmptyString.pipe(Schema.brand("PersonId")).ann
 
 /** A person ID. */
 export type PersonId = typeof PersonId.Type;
+
+/** A dynamically registered MCP OAuth client. */
+export const OAuthClientId = Schema.NonEmptyString.pipe(Schema.brand("OAuthClientId")).annotate({
+  [CONVEX_TABLE_ANNOTATION]: "oauthClients",
+});
+
+/** A dynamically registered MCP OAuth client ID. */
+export type OAuthClientId = typeof OAuthClientId.Type;
+
+/** A pending, approved, denied, or consumed MCP OAuth authorization request. */
+export const OAuthAuthRequestId = Schema.NonEmptyString.pipe(
+  Schema.brand("OAuthAuthRequestId"),
+).annotate({
+  [CONVEX_TABLE_ANNOTATION]: "oauthAuthRequests",
+});
+
+/** An MCP OAuth authorization request ID. */
+export type OAuthAuthRequestId = typeof OAuthAuthRequestId.Type;

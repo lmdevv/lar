@@ -25,12 +25,16 @@ interface WaitingDevice {
   readonly scopes: ReadonlyArray<string>;
 }
 
-/** What the person's answer to a waiting device is doing. */
+/** What an in-flight approve or deny call is doing. */
 export type Answer =
   | { readonly kind: "idle" }
   | { readonly kind: "approving" }
   | { readonly kind: "denying" }
   | { readonly kind: "failed"; readonly message: string };
+
+/** Whether an approve or deny call is currently in flight. */
+export const isAnswerBusy = (answer: Answer): boolean =>
+  answer.kind === "approving" || answer.kind === "denying";
 
 /** Each step of approving a device sign-in. */
 export type DeviceStep =
@@ -69,42 +73,46 @@ export function DeviceApprovalView({
       ),
       checking: () => <Spinner className="size-6 text-text" label="Checking the code" />,
       unreachable: ({ message }) => (
-        <Outcome title="Can't check that code." line={message}>
+        <ApprovalOutcome title="Can't check that code." line={message}>
           <Button size="lg" onClick={actions.onRetry}>
             Try again
           </Button>
-        </Outcome>
+        </ApprovalOutcome>
       ),
       decide: ({ device, answer }) => <Decide device={device} answer={answer} actions={actions} />,
       approved: ({ clientName, username }) => (
-        <Outcome title={`${clientName} is signed in.`} line={`It signed in as ${username}.`}>
+        <ApprovalOutcome
+          title={`${clientName} is signed in.`}
+          line={`It signed in as ${username}.`}
+        >
           <Button variant="subtle" size="lg" onClick={actions.onStartOver}>
             Approve another device
           </Button>
-        </Outcome>
+        </ApprovalOutcome>
       ),
       denied: ({ clientName }) => (
-        <Outcome
+        <ApprovalOutcome
           title={`${clientName} was denied.`}
           line="It can't sign in with this code. Start again on the device to try once more."
         >
           <Button variant="subtle" size="lg" onClick={actions.onStartOver}>
             Enter another code
           </Button>
-        </Outcome>
+        </ApprovalOutcome>
       ),
     }),
   );
 }
 
-function Outcome({
+/** Result screen for an approval flow: heading, explanation, and optional next action. */
+export function ApprovalOutcome({
   title,
   line,
   children,
 }: {
   readonly title: string;
   readonly line: string;
-  readonly children: ReactNode;
+  readonly children?: ReactNode;
 }) {
   return (
     <section className="flex flex-col items-start gap-6">
@@ -114,6 +122,50 @@ function Outcome({
       </div>
       {children}
     </section>
+  );
+}
+
+/** Deny and Approve buttons with any submission error shown beneath them. */
+export function ApprovalActions({
+  answer,
+  canApprove = true,
+  onDeny,
+  onApprove,
+}: {
+  readonly answer: Answer;
+  /** Whether Approve may be pressed while not busy. */
+  readonly canApprove?: boolean;
+  readonly onDeny: () => void;
+  /** Click handler outside a form; omit to submit an enclosing form. */
+  readonly onApprove?: () => void;
+}) {
+  const busy = isAnswerBusy(answer);
+
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="flex gap-3">
+        <Button
+          type="button"
+          variant="ghost"
+          size="lg"
+          className="flex-1 sm:flex-none"
+          disabled={busy}
+          onClick={onDeny}
+        >
+          Deny
+        </Button>
+        <Button
+          type={onApprove === undefined ? "submit" : "button"}
+          size="lg"
+          className="flex-1 sm:flex-none"
+          disabled={busy || !canApprove}
+          onClick={onApprove}
+        >
+          Approve
+        </Button>
+      </div>
+      {answer.kind === "failed" ? <FieldError>{answer.message}</FieldError> : null}
+    </div>
   );
 }
 
@@ -190,8 +242,6 @@ function Decide({
   readonly answer: Answer;
   readonly actions: DeviceActions;
 }) {
-  const busy = answer.kind === "approving" || answer.kind === "denying";
-
   return (
     <section className="flex flex-col gap-6">
       <h2 className="text-heading/heading font-bold text-text">
@@ -206,28 +256,7 @@ function Decide({
           <span className="font-mono text-label/label">{device.scopes.join(" · ")}</span>
         </Row>
       </dl>
-      <div className="flex flex-col gap-3">
-        <div className="flex gap-3">
-          <Button
-            variant="ghost"
-            size="lg"
-            className="flex-1 sm:flex-none"
-            disabled={busy}
-            onClick={actions.onDeny}
-          >
-            Deny
-          </Button>
-          <Button
-            size="lg"
-            className="flex-1 sm:flex-none"
-            disabled={busy}
-            onClick={actions.onApprove}
-          >
-            Approve
-          </Button>
-        </div>
-        {answer.kind === "failed" ? <FieldError>{answer.message}</FieldError> : null}
-      </div>
+      <ApprovalActions answer={answer} onDeny={actions.onDeny} onApprove={actions.onApprove} />
     </section>
   );
 }

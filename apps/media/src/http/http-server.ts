@@ -51,8 +51,8 @@ export const routesLayer = Layer.mergeAll(
 
 const SPAN_BASE = "http://media.invalid";
 
-/** The paths whose URLs carry tickets: movies' and music's media bytes, and music's art. */
-const TICKETED_PATHS = ["/media/", "/music/"] as const;
+/** The paths whose URLs carry tickets or OAuth parameters, never recorded in automatic spans. */
+const TICKETED_PATHS = ["/media/", "/music/", "/api/oauth/"] as const;
 
 /**
  * Whether Effect's automatic server span may record request URL `url`: never for `/media/` and

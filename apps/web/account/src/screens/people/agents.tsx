@@ -156,6 +156,18 @@ export function ConnectAgentView({
 
   const key = made?.created.key ?? null;
   const lines = setupLines(agent, shown, { ...values, publicMcpUrl, key });
+  const browserSignIn = agent === "executor" && made === null;
+
+  const keyForm = (
+    <CreateKeyForm
+      key={agent}
+      grantable={grantable}
+      agentsFromInternet={publicAddress !== null}
+      pending={creating}
+      defaultName={AGENT_NAMES[agent].keyName}
+      onCreate={onCreate}
+    />
+  );
 
   return (
     <>
@@ -181,14 +193,29 @@ export function ConnectAgentView({
         )}
       </Section>
       {shown === "computer" ? null : made === null ? (
-        <CreateKeyForm
-          key={agent}
-          grantable={grantable}
-          agentsFromInternet={publicAddress !== null}
-          pending={creating}
-          defaultName={AGENT_NAMES[agent].keyName}
-          onCreate={onCreate}
-        />
+        browserSignIn ? (
+          <>
+            <Section title="Sign in with Lar">
+              <Muted>
+                In Executor, choose Add app, then From an MCP server. Paste this household URL and
+                select Connect new account. Sign in to Lar and choose the permissions to share.
+              </Muted>
+              <CopyField value={values.mcpUrl} label="URL" wraps />
+              <Muted>
+                Open this page at your server’s configured household address. Executor must be able
+                to reach that address.
+              </Muted>
+            </Section>
+            <details className="border-t border-hairline pt-6">
+              <summary className="cursor-pointer text-label/label font-medium text-text">
+                Use an API key instead
+              </summary>
+              <div className="mt-6">{keyForm}</div>
+            </details>
+          </>
+        ) : (
+          keyForm
+        )
       ) : (
         <Section title="Key created">
           <ItemRow
@@ -211,23 +238,25 @@ export function ConnectAgentView({
           {made.internet === "failed" ? <Notice>{SWITCH_FAILED}</Notice> : null}
         </Section>
       )}
-      <Section title="Set up">
-        <ol aria-label="Setup" className="flex min-w-0 flex-col gap-3">
-          {lines.map((line) => (
-            <li key={line.label} className="flex min-w-0 flex-col gap-1.5">
-              <span className="font-sans text-label/label font-medium text-text-muted">
-                {line.label}
-              </span>
-              <CopyField value={line.text} label={line.label} wraps />
-            </li>
-          ))}
-        </ol>
-        {shown === "computer" ? (
-          <div>
-            <OutLink href={skillUrl(release)}>Skill</OutLink>
-          </div>
-        ) : null}
-      </Section>
+      {browserSignIn ? null : (
+        <Section title="Set up">
+          <ol aria-label="Setup" className="flex min-w-0 flex-col gap-3">
+            {lines.map((line) => (
+              <li key={line.label} className="flex min-w-0 flex-col gap-1.5">
+                <span className="font-sans text-label/label font-medium text-text-muted">
+                  {line.label}
+                </span>
+                <CopyField value={line.text} label={line.label} wraps />
+              </li>
+            ))}
+          </ol>
+          {shown === "computer" ? (
+            <div>
+              <OutLink href={skillUrl(release)}>Skill</OutLink>
+            </div>
+          ) : null}
+        </Section>
+      )}
     </>
   );
 }

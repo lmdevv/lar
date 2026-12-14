@@ -101,10 +101,10 @@ export const createPerson = async (
   return person;
 };
 
-/** Signs `person` in at `/` through the sign-in form. */
-export const signIn = async (page: Page, person: Person): Promise<void> => {
+/** Signs `person` in through the form at the requested page. */
+export const signIn = async (page: Page, person: Person, path = "/"): Promise<void> => {
   await asOwnClient(page);
-  await page.goto("/");
+  await page.goto(path);
   await page.getByLabel("Username").fill(person.username);
   await page.getByLabel("Password", { exact: true }).fill(person.password);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
