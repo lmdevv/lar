@@ -14,6 +14,8 @@ export type VaultRows = VaultView;
 /** One change to the vault's rows, applied in one transaction. */
 export type VaultChange = Data.TaggedEnum<{
   PutPin: { readonly pin: StoredPin };
+  /** Refreshes a manifest only while the pin that requested it is still present. */
+  UpdatePin: { readonly pin: StoredPin };
   DeletePin: { readonly pinId: DownloadPinId };
   /** Removes a collection pin and keeps its completed songs through individual pins. */
   CancelCollection: { readonly pinId: DownloadPinId; readonly keep: ReadonlyArray<StoredPin> };
@@ -70,6 +72,10 @@ export interface VaultStore {
 export const applyChange = (view: VaultRows, change: VaultChange): VaultRows =>
   VaultChange.$match(change, {
     PutPin: ({ pin }) => ({ ...view, pins: new Map(view.pins).set(pin.pin.id, pin) }),
+    UpdatePin: ({ pin }) =>
+      view.pins.get(pin.pin.id)?.pin.createdAt === pin.pin.createdAt
+        ? { ...view, pins: new Map(view.pins).set(pin.pin.id, pin) }
+        : view,
     DeletePin: ({ pinId }) => {
       const pins = new Map(view.pins);
       pins.delete(pinId);

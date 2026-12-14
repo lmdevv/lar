@@ -251,6 +251,14 @@ export const commitVault = async (db: VaultDatabase, change: VaultChange): Promi
         row.members,
       ]);
     },
+    UpdatePin: ({ pin }) => {
+      const row = encodePin({ pin_id: pin.pin.id, pin: pin.pin, members: pin.members });
+
+      return db.runAsync(
+        "UPDATE pins SET pin = ?, members = ? WHERE pin_id = ? AND json_extract(pin, '$.createdAt') = ?",
+        [row.pin, row.members, row.pin_id, pin.pin.createdAt],
+      );
+    },
     DeletePin: ({ pinId }) => db.runAsync("DELETE FROM pins WHERE pin_id = ?", [pinId]),
     CancelCollection: ({ pinId, keep }) =>
       db.withExclusiveTransactionAsync(async (tx) => {

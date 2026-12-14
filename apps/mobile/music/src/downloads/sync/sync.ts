@@ -780,7 +780,7 @@ export class DownloadSync {
     await Promise.all([
       ...steps.map((step) =>
         SyncStep.$match(step, {
-          SavePin: ({ pin }) => this.#commit(VaultChange.PutPin({ pin })),
+          SavePin: ({ pin }) => this.#commit(VaultChange.UpdatePin({ pin })),
           ForgetPin: ({ pinId }) => this.#commit(VaultChange.DeletePin({ pinId })),
           Refresh: ({ copy }) => this.#commit(VaultChange.UpdateCopy({ copy })),
           Drop: ({ copy }) => this.#drop(copy),
@@ -803,7 +803,8 @@ export class DownloadSync {
       if (this.#lyrics.get(trackId) === change) this.#lyrics.delete(trackId);
     }
 
-    if (this.#stopped) return;
+    // A cancellation during the saves can leave this plan with unwanted transfers.
+    if (this.#stopped || this.#replan) return;
     this.#release(keptSongs(desired, this.#view));
     this.#follow(fetches, covers);
     const free = this.#options.vault.freeBytes();

@@ -216,23 +216,45 @@ describe("the vault's rows", () => {
     expect(rows.pins.get(pinId)?.members).toEqual([{ trackId: SONG, state: "fetchable" }]);
   });
 
+  const collection = {
+    pin: {
+      id: DownloadPinId.make("collection"),
+      target: { kind: "album", id: AlbumId.make("blue-lines") } as const,
+      createdAt: 1,
+      available: true,
+      title: "Blue Lines",
+      subtitle: "Massive Attack",
+      artUrl: null,
+      artHash: null,
+    },
+    members: [{ trackId: SONG, state: "fetchable" } as const],
+  };
+
+  it("refreshes only the pin that requested the manifest", async () => {
+    const { db } = sqlite();
+    await prepareVault(db);
+
+    const { pin } = collection;
+    const refresh = VaultChange.UpdatePin({ pin: collection });
+    const requested = { pin: { ...pin, title: "Original" }, members: [] };
+
+    await commitVault(db, VaultChange.PutPin({ pin: requested }));
+    await commitVault(db, refresh);
+    expect((await loadVault(db)).pins.get(pin.id)).toEqual(collection);
+
+    await commitVault(db, VaultChange.CancelCollection({ pinId: pin.id, keep: [] }));
+    await commitVault(db, refresh);
+    expect((await loadVault(db)).pins.has(pin.id)).toBe(false);
+
+    const next = { ...requested, pin: { ...requested.pin, createdAt: 2 } };
+    await commitVault(db, VaultChange.PutPin({ pin: next }));
+    await commitVault(db, refresh);
+    expect((await loadVault(db)).pins.get(pin.id)).toEqual(next);
+  });
+
   it("keeps the collection and adds no song pins if cancellation rolls back", async () => {
     const { db, raw } = sqlite();
     await prepareVault(db);
-
-    const collection = {
-      pin: {
-        id: DownloadPinId.make("collection"),
-        target: { kind: "album", id: AlbumId.make("blue-lines") } as const,
-        createdAt: 1,
-        available: true,
-        title: "Blue Lines",
-        subtitle: "Massive Attack",
-        artUrl: null,
-        artHash: null,
-      },
-      members: [{ trackId: SONG, state: "fetchable" } as const],
-    };
 
     const song = {
       pin: {
