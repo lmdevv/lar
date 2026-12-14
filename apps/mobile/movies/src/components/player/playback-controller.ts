@@ -558,7 +558,8 @@ export class PlayerController<Video extends StreamVideo = VideoPlayer> {
       },
     });
 
-    this.#retire(this.#video);
+    const previous = this.#video;
+
     this.#video = video;
     this.#playback = playback;
     this.#generationStart = positionMs / 1000;
@@ -568,6 +569,8 @@ export class PlayerController<Video extends StreamVideo = VideoPlayer> {
         playback.started.file.probe.durationMs > 0 ? playback.started.file.probe.durationMs : null,
       seeker: stream.mode === "direct" ? NATIVE_SEEKER : this.#hlsSeeker(),
     });
+    // The port must stop listening to the old video before its pause can look like a viewer action.
+    this.#retire(previous);
     this.#update({ video, playback, audioStreamIndex: stream.audio?.streamIndex ?? null });
     this.#observe(PlayerDiagnostics.attached(playback, "avplayer"));
   }
