@@ -972,7 +972,7 @@ const addAll = async (
  */
 const localActions = (controller: PlaybackController): TransportActions => ({
   playTracks: (ids, at, shuffle) => controller.playTracks(ids, at, shuffle),
-  togglePlay: () => controller.togglePlay(),
+  togglePlay: () => controller.togglePlay({ duringOutage: "play" }),
   next: () => controller.next(),
   previous: () => controller.previous(),
   seek: async (positionMs) => {
