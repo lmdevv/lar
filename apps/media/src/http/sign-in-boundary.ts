@@ -174,6 +174,10 @@ export const layer = (
 
         const { provider, params } = body.value;
 
+        if (provider === "mcpOAuth") {
+          return refusalResponse(403, "forbidden", "MCP OAuth tokens work only at /mcp");
+        }
+
         if (provider !== "guest" && door === "guest") {
           yield* Effect.logDebug("SignInBoundary.guestDoor").pipe(
             Effect.annotateLogs({ provider }),

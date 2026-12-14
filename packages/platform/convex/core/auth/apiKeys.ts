@@ -90,7 +90,10 @@ export const apiKeyProvider = behindBoundary({
   },
 });
 
-const deleteKey = async (ctx: Pick<MutationCtx, "db">, keyId: Id<"apiKeys">): Promise<void> => {
+export const deleteKey = async (
+  ctx: Pick<MutationCtx, "db">,
+  keyId: Id<"apiKeys">,
+): Promise<void> => {
   await endKeySessions(ctx, keyId);
   await ctx.db.delete(keyId);
 };
@@ -126,7 +129,9 @@ export const redeem = internalMutation({
     const id = ctx.db.normalizeId("apiKeys", keyId);
     const key = id === null ? null : await ctx.db.get(id);
 
-    if (key === null || !constantTimeEqual(key.secretHash, secretHash)) return null;
+    if (key === null || "kind" in key || !constantTimeEqual(key.secretHash, secretHash)) {
+      return null;
+    }
 
     const user = await ctx.db.get(key.userId);
     const now = Date.now();
@@ -299,9 +304,12 @@ export const { create, list, setInternet, revoke, endAll } = register({
                 name: key.name,
                 scopes: key.scopes.filter(isCredentialScope),
                 createdAt: key._creationTime,
-                expiresAt: key.expiresAt ?? null,
+                expiresAt: "kind" in key ? key.refreshTokenExpiresAt : (key.expiresAt ?? null),
                 lastUsedAt: key.lastUsedAt ?? null,
                 internet: switchHolds(access, key),
+                kind: "kind" in key ? ("oauth" as const) : ("apiKey" as const),
+                oauth:
+                  "kind" in key ? { redirectOrigin: key.redirectOrigin, door: key.door } : null,
               },
             ]
           : [],
@@ -322,6 +330,13 @@ export const { create, list, setInternet, revoke, endAll } = register({
       if (key.internetEpoch !== undefined) await ctx.db.patch(keyId, { internetEpoch: undefined });
 
       return null;
+    }
+
+    if ("kind" in key && key.door === "household") {
+      return fail(
+        "conflict",
+        "This OAuth connection is bound to the household address and cannot be used from the internet",
+      );
     }
 
     const access = await guestAccessOf(ctx.db);

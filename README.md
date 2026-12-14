@@ -287,14 +287,14 @@ core's admin key (`--env-file`, or `LAR_CORE_URL` and `LAR_CORE_ADMIN_KEY`). In 
 
 `lar mcp` serves every command as an MCP tool on stdin and stdout, for an agent that starts it as
 a local MCP server ([ADR 0030](docs/decisions/0030-agents-reach-every-command-over-mcp.md)),
-except the two that open the server to the internet, which are never tools. A
+except commands that enable internet access or handle OAuth consent. A
 tool is a command with its dots as underscores, such as `music_playlists_create`; it takes the
 arguments `lar commands` describes and answers what `lar call` prints. It runs as your
 `lar auth login`, or as `LAR_CORE_API_KEY`, which signs in once for as long as it runs, and lists
 only the tools that session's scopes reach. Give an agent its own API key with only the scopes it
 needs. Edits and deletes are marked destructive, so the agent's client asks before them by its own
 rules. The account page's Agents screen (`/agents`) gives the lines below for your server and
-agent, and makes the key that `/mcp` needs.
+agent. You can also create a manual key there.
 
 Claude Code:
 
@@ -323,8 +323,25 @@ The media service serves the same tools at `/mcp` on the household's address (at
 address, a restore and the three imports are not tools), over MCP's
 Streamable HTTP (`POST` and `DELETE`; it offers no `GET` stream), for an agent on another machine
 or one that only speaks HTTP, such as Executor.
-It takes only an API key, sent as the bearer token, and runs as that key. Make one with just the
-scopes the agent needs, from a password sign-in (a key cannot make keys); it prints the key once:
+
+**Connect Executor Local with browser sign-in**
+
+1. Open **Agents** in Lar at the household address configured as `LAR_BASE_URL`. Choose **Executor**.
+2. In Executor, choose **Add app** and **From an MCP server**. Enter a name and paste the
+   household URL, such as `http://nas.tailnet.ts.net:8080/mcp`. Select **Add app**.
+3. Choose **Connect new account** and start the connection. Sign in to Lar if prompted.
+4. Check the callback address, choose the permissions and expiration, and select **Approve**.
+   Executor can now list and call the tools those permissions allow.
+
+Both your browser and Executor must be able to reach the household address. Other MCP clients
+that support OAuth discovery, dynamic registration, and S256 PKCE can use the same URL.
+To end access, open **API keys** in Lar and select **Revoke** beside the connection.
+Connections expire after 30 days without a token refresh or at the expiry you chose, whichever comes first.
+
+**Connect with a manual key**
+
+For a client that sends a bearer header, make a key with just the scopes the agent needs.
+Sign in with your password to create it. Lar shows the key once.
 
 ```sh
 lar auth api-keys create --name claude-music --scopes music:read,music:play,music:edit
@@ -352,10 +369,8 @@ those tools unless the server's tools are approved up front, with
 `-c mcp_servers.lar.default_tools_approval_mode="approve"` or that line under `[mcp_servers.lar]`
 in `~/.codex/config.toml`; the key's scopes still bound what they can do.
 
-Executor: adding a remote MCP server by its URL refuses one that needs a key, and `/mcp` needs one.
-What connects is an Executor app that sends `Authorization: Bearer <key>` to the same URL. At the
-household's address only an Executor that reaches it can use it, a local or self-hosted one;
-Executor Cloud reaches the public address instead, as "From the internet" below says.
+For Executor Cloud, use an app that sends `Authorization: Bearer <key>` to the public address.
+Follow the internet access steps below. Browser sign-in is available only on the household address.
 
 A browser page may call `/mcp` only from the household's own address (`LAR_BASE_URL`). The server
 signs each key in to the core once, on its first request, and keeps that session for about an hour

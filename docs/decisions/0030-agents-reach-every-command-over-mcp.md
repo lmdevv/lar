@@ -18,8 +18,8 @@ already runs any command by name with its own argument and result schemas.
 ## Decision
 
 - **One tool per command.** Every command of the one command list, the core's and the media
-  service's, is one MCP tool, except the two that open the server to the internet, which are never
-  tools, and four that are tools only at the household's door ("Opening to the internet takes a
+  service's, is one MCP tool, except the commands that open the server to the internet or handle
+  OAuth consent. Four commands are tools only at the household's door ("Opening to the internet takes a
   person" below). A tool is named as the command with its dots as underscores:
   `music.playlists.create` is `music_playlists_create`. The full catalog is served; there is no
   search-and-describe step in front of it. The CLI's hand-written commands, such as
@@ -30,15 +30,19 @@ already runs any command by name with its own argument and result schemas.
   media service's. `lar call` and every tool decode arguments with the same schemas, run through
   the SDK's `Platform` (and its media command call for `media.*`), and encode results the same
   way. `lar mcp` serves the table over stdio for an agent on the same machine; the media service
-  serves the same table at `/mcp` over HTTP, one server per API key, built with the same
+  serves the same table at `/mcp` over HTTP, one server per bearer credential, built with the same
   `layer(caller, runner)`.
 - **The caller is a session.** A server's tools are those its caller may run, by the core's own
   rule (`holdsScope` and `isKeySession` in `@lar-media/contracts/command-access`, which the core's
   guards use too): the caller holds the command's scope, and an API key did not sign it in when the
   command refuses keys. Any other tool is not listed, and calling it answers as an unknown tool
   does. The core checks every call again. `lar mcp` runs as the CLI's saved sign-in or
-  `LAR_CORE_API_KEY`; `/mcp` runs as the scoped API key the request carries as its bearer token, so
-  the admin decides what an agent reaches by the scopes the key holds.
+  `LAR_CORE_API_KEY`. Over HTTP, the bearer token identifies a scoped API key or an OAuth grant.
+- **Browser approval on the household address.** An MCP client can register a callback and open
+  Lar for consent. The account holder chooses permissions and an expiry. The core binds the grant
+  to the client and the household MCP resource. It uses the same permission checks and revocation
+  list as manual keys. The guest address offers no OAuth endpoints, so it neither publishes the
+  household address nor accepts household passwords.
 - **Labels are hints.** `reads` is read-only. `adds` is not destructive. `edits` and `deletes` are
   destructive. The other two hints keep the protocol's defaults: not idempotent, open world. A
   client decides what to ask a person before a call; the server asks nothing.

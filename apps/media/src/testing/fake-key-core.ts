@@ -13,6 +13,7 @@
  */
 import { createHash } from "node:crypto";
 
+import { matchesMcpResource } from "@lar-media/contracts/mcp-oauth";
 import { canonicalAddress } from "@lar-media/contracts/rate-limit";
 import { loadPassKeys, PASS_PARAM } from "@lar-media/contracts/sign-in";
 import type { PassDoor, PassKeys, SignInJson } from "@lar-media/contracts/sign-in";
@@ -34,6 +35,14 @@ interface Key {
   readonly scopes: ReadonlyArray<string>;
   /** A service principal's key, as the media service's own. */
   readonly service: boolean;
+  /** Whether this key is an MCP OAuth access token bound to `door` and `resource`. */
+  readonly oauth?:
+    | {
+        readonly door: PassDoor;
+        readonly resource: string;
+        expiresAt: number;
+      }
+    | undefined;
   working: boolean;
   /**
    * The setting's epoch when its owner switched it to the internet, or null while switched off. It
@@ -61,13 +70,15 @@ interface Playlist {
 }
 
 const SignIn = Schema.Struct({
-  provider: Schema.Literal("apiKey"),
+  provider: Schema.Literals(["apiKey", "mcpOAuth"]),
   params: Schema.Record(Schema.String, Schema.Json),
 });
 
 const Refresh = Schema.Struct({ refreshToken: Schema.String });
 
 const KeyParams = Schema.Struct({ key: Schema.String });
+
+const OAuthParams = Schema.Struct({ token: Schema.String, resource: Schema.String });
 
 const Create = Schema.Struct({ name: Schema.String });
 
@@ -78,6 +89,8 @@ const decodeSignIn = Schema.decodeUnknownOption(SignIn);
 const decodeRefresh = Schema.decodeUnknownOption(Refresh);
 
 const decodeKeyParams = Schema.decodeUnknownOption(KeyParams);
+
+const decodeOAuthParams = Schema.decodeUnknownOption(OAuthParams);
 
 const decodeCreate = Schema.decodeUnknownSync(Create);
 
@@ -109,6 +122,17 @@ const playlistRow = (playlist: Playlist, userId: string) => ({
 export interface FakeKeyCore {
   /** Issues a key to `userId` holding `scopes`, for the household's door alone as the core does. */
   readonly issue: (userId: string, scopes: ReadonlyArray<string>) => string;
+  /** Registers an opaque MCP OAuth access token bound to `door`, `resource`, and `expiresAt`. */
+  readonly registerOAuthAccess: (options: {
+    readonly token: string;
+    readonly userId: string;
+    readonly scopes: ReadonlyArray<string>;
+    readonly door: PassDoor;
+    readonly resource: string;
+    readonly expiresAt: number;
+  }) => void;
+  /** Expires an OAuth access token immediately (and ends its warm sessions). */
+  readonly expireOAuthAccess: (token: string) => void;
   /**
    * Switches `key` to the internet or off it, as `core.auth.apiKeys.setInternet` does: false when
    * it refuses to switch one on, while the admin's setting is off.
@@ -224,7 +248,10 @@ export const make = (fake: FakeConvex, ring: string): Effect.Effect<FakeKeyCore>
         : session.scopes.filter((scope) => allowed.includes(scope));
     };
 
-    const redeem = (params: Readonly<Record<string, Schema.Json>>) =>
+    const redeem = (
+      provider: "apiKey" | "mcpOAuth",
+      params: Readonly<Record<string, Schema.Json>>,
+    ) =>
       Effect.gen(function* () {
         const { [PASS_PARAM]: pass, ...rest } = params;
 
@@ -234,7 +261,7 @@ export const make = (fake: FakeConvex, ring: string): Effect.Effect<FakeKeyCore>
         const own = rest as SignInJson;
 
         const checked = yield* Effect.promise(() =>
-          passKeys.verify(pass, "apiKey", own, Date.now()),
+          passKeys.verify(pass, provider, own, Date.now()),
         );
 
         if (!checked.ok) return Reply.Failure({ code: "forbidden", message: BAD_PASS });
@@ -242,10 +269,42 @@ export const make = (fake: FakeConvex, ring: string): Effect.Effect<FakeKeyCore>
         addresses.push(checked.value.addressDigest);
         doors.push(checked.value.door);
 
+        if (provider === "mcpOAuth") {
+          const parsed = decodeOAuthParams(rest);
+          const key = Option.isSome(parsed) ? keys.get(parsed.value.token) : undefined;
+
+          if (
+            Option.isNone(parsed) ||
+            key === undefined ||
+            !key.working ||
+            key.oauth === undefined ||
+            key.oauth.expiresAt <= Date.now() ||
+            key.oauth.door !== checked.value.door ||
+            !matchesMcpResource(parsed.value.resource, key.oauth.resource)
+          ) {
+            return Reply.Failure({ code: "unauthenticated", message: BAD_KEY });
+          }
+
+          if (checked.value.door === "guest" && !switchHolds(key)) {
+            return Reply.Failure({ code: "unauthenticated", message: BAD_KEY });
+          }
+
+          key.lastUsedAt = Date.now();
+
+          return Reply.Success({
+            value: { tokens: tokensFor(open(parsed.value.token, key)) },
+          });
+        }
+
         const keyText = decodeKeyParams(rest);
         const key = Option.isSome(keyText) ? keys.get(keyText.value.key) : undefined;
 
-        if (Option.isNone(keyText) || key === undefined || !key.working) {
+        if (
+          Option.isNone(keyText) ||
+          key === undefined ||
+          !key.working ||
+          key.oauth !== undefined
+        ) {
           return Reply.Failure({ code: "unauthenticated", message: BAD_KEY });
         }
 
@@ -279,7 +338,7 @@ export const make = (fake: FakeConvex, ring: string): Effect.Effect<FakeKeyCore>
         const signInArgs = decodeSignIn(args);
 
         return Option.isSome(signInArgs)
-          ? redeem(signInArgs.value.params)
+          ? redeem(signInArgs.value.provider, signInArgs.value.params)
           : Effect.succeed(Reply.Failure({ code: "invalid_args", message: "Unknown sign-in" }));
       });
 
@@ -401,6 +460,26 @@ export const make = (fake: FakeConvex, ring: string): Effect.Effect<FakeKeyCore>
         });
 
         return key;
+      },
+      registerOAuthAccess: ({ token, userId, scopes, door, resource, expiresAt }) => {
+        keys.set(token, {
+          userId,
+          scopes,
+          service: false,
+          oauth: { door, resource, expiresAt },
+          working: true,
+          internetEpoch: null,
+          lastUsedAt: null,
+        });
+      },
+      expireOAuthAccess: (token) => {
+        const key = keys.get(token);
+
+        if (key?.oauth !== undefined) key.oauth.expiresAt = Date.now() - 1;
+
+        for (const session of sessions) {
+          if (session.key === token) session.live = false;
+        }
       },
       issueService: (name) => {
         const key = `mk_${nextId("row")}.${crypto.randomUUID().replaceAll("-", "")}`;

@@ -54,6 +54,8 @@ const key = (fields: Partial<KeyRow> = {}): KeyRow => ({
   expiresAt: null,
   lastUsedAt: null,
   internet: false,
+  kind: "apiKey",
+  oauth: null,
   ...fields,
 });
 
@@ -354,5 +356,30 @@ describe("makeKey", () => {
 
     expect(await makeKey(keys, request, true)).toEqual({ request, created, internet: "failed" });
     expect(calls).toEqual(["create Codex", "setInternet k2 true"]);
+  });
+});
+
+describe("OAuth connections in ApiKeysView", () => {
+  it("shows the OAuth callback origin instead of a key prefix and hides the internet switch for household grants", () => {
+    const oauthKey = key({
+      keyId: keyId("oauth1"),
+      name: "Executor",
+      scopes: ["movies:read"],
+      kind: "oauth",
+      oauth: { redirectOrigin: "http://127.0.0.1:41234", door: "household" },
+    });
+
+    const html = renderToStaticMarkup(
+      keysView({
+        keys: loaded([oauthKey]),
+        agentsFromInternet: true,
+      }),
+    );
+
+    expect(html).toContain("Executor");
+    expect(html).toContain("OAuth · http://127.0.0.1:41234");
+    expect(html).not.toContain("mk_oauth1");
+    expect(html).not.toContain("Executor from the internet");
+    expect(html).toContain("Revoke Executor");
   });
 });

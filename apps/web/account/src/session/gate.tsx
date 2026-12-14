@@ -75,7 +75,11 @@ const render: (screen: Screen) => ReactNode = Match.type<Screen>().pipe(
 export function Gate() {
   const route = useRouterState({ select: (state) => state.matches.at(-1)?.routeId });
 
-  return route === "/guest" ? <Outlet /> : <HouseholdGate deviceEntrance={route === "/device"} />;
+  return route === "/guest" ? (
+    <Outlet />
+  ) : (
+    <HouseholdGate deviceEntrance={route === "/device" || route === "/oauth/approve"} />
+  );
 }
 
 function HouseholdGate({ deviceEntrance }: { readonly deviceEntrance: boolean }) {

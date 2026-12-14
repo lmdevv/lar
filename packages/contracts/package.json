@@ -24,6 +24,7 @@
     "./ticket-vectors": "./src/ticket-vectors.ts",
     "./rate-limit": "./src/rate-limit.ts",
     "./sign-in": "./src/sign-in.ts",
+    "./mcp-oauth": "./src/mcp-oauth.ts",
     "./guest-address": "./src/guest-address.ts",
     "./command": "./src/command.ts",
     "./command-access": "./src/command-access.ts",

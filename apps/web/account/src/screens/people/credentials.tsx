@@ -116,7 +116,7 @@ export const sessionName = (session: SessionRow): string => {
 };
 
 /** Every scope's label, in the order Create key lists them. */
-const SCOPE_LABELS: Readonly<Record<KeyScope, string>> = {
+export const SCOPE_LABELS: Readonly<Record<KeyScope, string>> = {
   "movies:read": "Browse movies",
   "movies:play": "Play movies",
   "movies:edit": "Edit movies",
@@ -127,7 +127,8 @@ const SCOPE_LABELS: Readonly<Record<KeyScope, string>> = {
   admin: "Admin",
 };
 
-const SCOPE_ORDER = Object.keys(SCOPE_LABELS);
+/** The display order for credential scopes across Create key and OAuth approval. */
+export const SCOPE_ORDER = Object.keys(SCOPE_LABELS);
 
 const scopeRank = (scope: KeyScope): number => SCOPE_ORDER.indexOf(scope);
 
@@ -174,15 +175,21 @@ const FROM_THE_INTERNET = "From the internet";
 /**
  * A key's facts, the ones a narrow row keeps first: where it works, while the admin lets agents in
  * from the internet (`agentsFromInternet`) or the key is switched there, then last use, scopes,
- * creation, and prefix.
+ * creation, and either its OAuth origin or manual key prefix.
  */
 export const keyFacts = (key: KeyRow, now: number, agentsFromInternet: boolean): string =>
   [
-    ...(key.internet ? [FROM_THE_INTERNET] : agentsFromInternet ? [HOME_ONLY] : []),
+    ...(key.internet
+      ? [FROM_THE_INTERNET]
+      : agentsFromInternet && !(key.kind === "oauth" && key.oauth?.door === "household")
+        ? [HOME_ONLY]
+        : []),
     lastUsedLabel(key, now),
     scopeLabels(key.scopes),
     `Created ${formatTime(key.createdAt)}`,
-    keyPrefix(key),
+    key.kind === "oauth" && key.oauth !== null
+      ? `OAuth · ${key.oauth.redirectOrigin}`
+      : keyPrefix(key),
   ].join(" · ");
 
 /**
@@ -368,7 +375,8 @@ export function DevicesView({
   );
 }
 
-const EXPIRY_CHOICES: ReadonlyArray<Choice<"30" | "90" | "365" | "never">> = [
+/** Expiry choices shared by Create key and OAuth approval. */
+export const EXPIRY_CHOICES: ReadonlyArray<Choice<"30" | "90" | "365" | "never">> = [
   { value: "30", label: "30 days" },
   { value: "90", label: "90 days" },
   { value: "365", label: "1 year" },
@@ -379,7 +387,7 @@ const EXPIRY_CHOICES: ReadonlyArray<Choice<"30" | "90" | "365" | "never">> = [
 export type Expiry = (typeof EXPIRY_CHOICES)[number]["value"];
 
 /** What a new key holds until the person changes it: browse and play. */
-const DEFAULT_KEY_SCOPES: ReadonlyArray<KeyScope> = ["movies:read", "movies:play"];
+export const DEFAULT_KEY_SCOPES: ReadonlyArray<KeyScope> = ["movies:read", "movies:play"];
 
 /** Whether a session's scope is one a key can hold. */
 export const isKeyScope = (scope: string): scope is KeyScope =>
@@ -575,7 +583,8 @@ export function ApiKeysView({
             actions={
               revoking === key.keyId ? null : (
                 <>
-                  {agentsFromInternet || key.internet ? (
+                  {(agentsFromInternet || key.internet) &&
+                  !(key.kind === "oauth" && key.oauth?.door === "household") ? (
                     <span className="flex items-center gap-2">
                       <GlobeIcon className="size-4 text-text-muted" strokeWidth={2} aria-hidden />
                       <Switch

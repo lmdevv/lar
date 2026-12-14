@@ -94,14 +94,24 @@ const sameScopes = (held: ReadonlyArray<string>, listed: ReadonlyArray<string>):
   held.length === listed.length && Arr.every(held, (scope) => listed.includes(scope));
 
 /**
- * Redeems `key` into a core session, as the client at `address` would through the sign-in boundary
- * at `door`, and ends that session on the core when the scope closes. The core refuses a key at the
- * guest door unless it may be used from the internet now. Fails with `KeyRefused` for every key the
- * core refuses, alike, and with `CoreUnavailable` when the core does not say.
+ * A bearer credential `/mcp` redeems on the core: either a manual API key (`mk_...`) or an opaque
+ * MCP OAuth access token (`moa_...`) bound to the door's canonical MCP resource URI.
+ */
+export type Credential =
+  | { readonly kind: "apiKey"; readonly key: Redacted.Redacted }
+  | { readonly kind: "oauth"; readonly token: Redacted.Redacted; readonly resource: string };
+
+/**
+ * Redeems `credential` into a core session, as the client at `address` would through the sign-in
+ * boundary at `door`, and ends that session on the core when the scope closes. The core refuses a
+ * credential at the guest door unless it may be used from the internet now, and refuses an OAuth
+ * access token unless its door, canonical resource, and access deadline all hold. Fails with
+ * `KeyRefused` for every refused credential, alike, and with `CoreUnavailable` when the core does
+ * not say.
  */
 export const redeem = (
   options: Options,
-  key: Redacted.Redacted,
+  credential: Credential,
   address: string,
   door: PassDoor,
 ): Effect.Effect<KeySession, KeyRefused | CoreUnavailable, Scope.Scope> =>
@@ -122,7 +132,15 @@ export const redeem = (
 
     const platform = Context.get(built, Platform.Platform);
 
-    yield* platform.session.signIn(Platform.Credentials.ApiKey({ key })).pipe(
+    const signInCredentials =
+      credential.kind === "apiKey"
+        ? Platform.Credentials.ApiKey({ key: credential.key })
+        : Platform.Credentials.McpOAuth({
+            token: credential.token,
+            resource: credential.resource,
+          });
+
+    yield* platform.session.signIn(signInCredentials).pipe(
       // Memory storage cannot fail.
       Effect.catchTag("TokenStorageError", Effect.die),
       Effect.mapError(signInFailure),

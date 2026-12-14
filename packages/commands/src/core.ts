@@ -542,6 +542,16 @@ export const core = [
          * the internet off, which ends every switch.
          */
         internet: v.boolean(),
+        /** Whether this credential is a manual API key or an MCP OAuth connection. */
+        kind: v.union(v.literal("apiKey"), v.literal("oauth")),
+        /** OAuth connection details when `kind` is `"oauth"`, else null. */
+        oauth: v.union(
+          v.null(),
+          v.object({
+            redirectOrigin: v.string(),
+            door: v.union(v.literal("household"), v.literal("guest")),
+          }),
+        ),
       }),
     ),
   }),
@@ -612,6 +622,57 @@ export const core = [
     scope: "account",
     args: { userCode: v.string() },
     result: v.null(),
+  }),
+
+  query("core.auth.oauth.lookup", {
+    summary: "Show an MCP OAuth authorization request waiting for approval",
+    scope: "account",
+    refusesKeys: true,
+    tool: "never",
+    args: { requestId: v.string() },
+    result: v.object({
+      requestId: v.id("oauthAuthRequests"),
+      clientName: v.string(),
+      redirectUri: v.string(),
+      redirectOrigin: v.string(),
+      resource: v.string(),
+      door: v.union(v.literal("household"), v.literal("guest")),
+      requestedScopes: v.array(v.string()),
+      state: v.union(
+        v.literal("pending"),
+        v.literal("approved"),
+        v.literal("denied"),
+        v.literal("consumed"),
+        v.literal("expired"),
+      ),
+      expiresAt: v.number(),
+      internetAvailable: v.boolean(),
+    }),
+  }),
+  action("core.auth.oauth.approve", {
+    summary:
+      "Approve a pending MCP OAuth authorization request with chosen scopes and return its callback redirect URL",
+    does: "adds",
+    scope: "account",
+    refusesKeys: true,
+    tool: "never",
+    args: {
+      requestId: v.string(),
+      scopes: v.array(credentialScope),
+      expiresInDays: v.optional(v.number()),
+      internet: v.optional(v.boolean()),
+    },
+    result: v.object({ redirectUrl: v.string() }),
+  }),
+  mutation("core.auth.oauth.deny", {
+    summary:
+      "Deny a pending MCP OAuth authorization request and return its callback error redirect URL",
+    does: "edits",
+    scope: "account",
+    refusesKeys: true,
+    tool: "never",
+    args: { requestId: v.string() },
+    result: v.object({ redirectUrl: v.string() }),
   }),
 
   action("core.accounts.invites.create", {

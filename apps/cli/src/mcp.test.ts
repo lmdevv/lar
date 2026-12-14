@@ -503,6 +503,9 @@ describe("lar mcp beside lar commands", () => {
     expect(commands.length).toBeGreaterThan(200);
     expect(never.map((command) => command.name).toSorted()).toEqual([
       "core.auth.apiKeys.setInternet",
+      "core.auth.oauth.approve",
+      "core.auth.oauth.deny",
+      "core.auth.oauth.lookup",
       "core.server.agents.configure",
     ]);
     expect(Object.fromEntries(tools.map((tool) => [tool.name, tool.annotations]))).toEqual(

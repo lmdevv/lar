@@ -61,6 +61,43 @@ const personFields = {
   tileLock: v.optional(v.literal(true)),
 };
 
+const apiKeyBaseFields = {
+  userId: v.id("users"),
+  name: v.string(),
+  scopes: v.array(keyScope),
+  /** The user's `keyGeneration` when the key was made. */
+  generation: v.number(),
+  expiresAt: v.optional(v.number()),
+  /** When the key last signed in; absent until it first does. */
+  lastUsedAt: v.optional(v.number()),
+  /**
+   * The agents setting's `agentsEpoch` when its owner switched it to the internet, for `/mcp` at
+   * the guest address (ADR 0030); absent while switched off. The switch holds only while that
+   * epoch lasts, so turning the setting off ends it.
+   */
+  internetEpoch: v.optional(v.number()),
+};
+
+const oauthDoor = v.union(v.literal("household"), v.literal("guest"));
+
+const oauthRequestFields = {
+  clientId: v.id("oauthClients"),
+  /** Exact registered callback URI bound to this authorization request. */
+  redirectUri: v.string(),
+  /** Canonical MCP resource URI (`<origin>/mcp`) bound to this request. */
+  resource: v.string(),
+  /** Install door where authorization started (`household` or `guest`). */
+  door: oauthDoor,
+  /** PKCE S256 code challenge (43-char unpadded base64url). */
+  codeChallenge: v.string(),
+  /** Client's opaque state parameter, returned unchanged to the callback. */
+  clientState: v.optional(v.string()),
+  /** Normalized requested scope tokens (e.g. `["mcp"]`). */
+  requestedScopes: v.array(v.string()),
+  /** When this authorization request expires while pending, or code expiry once approved. */
+  expiresAt: v.number(),
+};
+
 const deviceCodeFields = {
   /** SHA-256 of the secret half of the device code, hex. */
   secretHash: v.string(),
@@ -224,23 +261,91 @@ export default defineSchema({
     .index("by_identifier", ["identifier"])
     .index("by_last_attempt", ["lastAttemptTime"]),
 
-  apiKeys: defineTable({
-    userId: v.id("users"),
+  apiKeys: defineTable(
+    v.union(
+      /** Manual or service API key (`mk_<keyId>.<secret>`). */
+      v.object({
+        ...apiKeyBaseFields,
+        secretHash: v.string(),
+      }),
+      /** MCP OAuth grant (`moa_<keyId>.<secret>` access, `mor_<keyId>.<secret>` refresh). */
+      v.object({
+        ...apiKeyBaseFields,
+        kind: v.literal("oauth"),
+        oauthClientId: v.id("oauthClients"),
+        oauthScope: v.string(),
+        /** Callback origin registered for this grant, shown on the API keys page. */
+        redirectOrigin: v.string(),
+        /** Canonical MCP resource URI (`<origin>/mcp`) this grant is bound to. */
+        resource: v.string(),
+        /** Install door this grant is bound to (`household` or `guest`). */
+        door: oauthDoor,
+        /** SHA-256 hex digest of the current opaque access token secret. */
+        accessTokenHash: v.string(),
+        /** When the current access token expires (epoch ms). */
+        accessTokenExpiresAt: v.number(),
+        /** SHA-256 hex digest of the current rotating opaque refresh token secret. */
+        refreshTokenHash: v.string(),
+        /** When the current refresh token expires (epoch ms). */
+        refreshTokenExpiresAt: v.number(),
+        /**
+         * Bounded ring of previously rotated refresh token digests. Presenting any digest here
+         * indicates refresh token reuse and revokes the grant and its sessions at once.
+         */
+        usedRefreshTokenHashes: v.array(v.string()),
+      }),
+    ),
+  ).index("by_user", ["userId"]),
+
+  /** Dynamically registered public OAuth clients for MCP (RFC 7591). */
+  oauthClients: defineTable({
+    /** Self-reported display name (unverified; render as untrusted text). */
     name: v.string(),
-    secretHash: v.string(),
-    scopes: v.array(keyScope),
-    /** The user's `keyGeneration` when the key was made. */
-    generation: v.number(),
-    expiresAt: v.optional(v.number()),
-    /** When the key last signed in; absent until it first does. */
-    lastUsedAt: v.optional(v.number()),
-    /**
-     * The agents setting's `agentsEpoch` when its owner switched it to the internet, for `/mcp` at
-     * the guest address (ADR 0030); absent while switched off. The switch holds only while that
-     * epoch lasts, so turning the setting off ends it.
-     */
-    internetEpoch: v.optional(v.number()),
-  }).index("by_user", ["userId"]),
+    /** Exact registered callback URIs (HTTPS or HTTP loopback). */
+    redirectUris: v.array(v.string()),
+    applicationType: v.union(v.literal("native"), v.literal("web")),
+    door: oauthDoor,
+    lastUsedAt: v.number(),
+  }).index("by_last_used", ["lastUsedAt"]),
+
+  /** Expiring MCP OAuth authorization requests, typed by lifecycle state. */
+  oauthAuthRequests: defineTable(
+    v.union(
+      v.object({
+        ...oauthRequestFields,
+        state: v.literal("pending"),
+      }),
+      v.object({
+        ...oauthRequestFields,
+        state: v.literal("approved"),
+        approvedBy: v.id("users"),
+        scopes: v.array(credentialScope),
+        expiresInDays: v.optional(v.number()),
+        sessionGeneration: v.number(),
+        keyGeneration: v.number(),
+        internetEpoch: v.optional(v.number()),
+        /** SHA-256 hex digest of the one-time authorization code secret. */
+        codeHash: v.string(),
+        /** Short-lived deadline for exchanging the authorization code. */
+        codeExpiresAt: v.number(),
+      }),
+      v.object({
+        ...oauthRequestFields,
+        state: v.literal("denied"),
+      }),
+      v.object({
+        ...oauthRequestFields,
+        state: v.literal("consumed"),
+        codeHash: v.string(),
+        approvedBy: v.id("users"),
+        /** Grant created when the code was consumed, revoked immediately if the code is replayed. */
+        keyId: v.id("apiKeys"),
+        consumedAt: v.number(),
+      }),
+    ),
+  )
+    .index("by_expiration", ["expiresAt"])
+    .index("by_state_expiration", ["state", "expiresAt"]),
 
   deviceCodes: defineTable(
     v.union(
