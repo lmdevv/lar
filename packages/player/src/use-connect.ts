@@ -53,7 +53,9 @@ const asTrackId = Brand.nominal<TrackRef["id"]>();
 
 const asAlbumId = Brand.nominal<AlbumId>();
 
-const connectCommands = (platform: Sdk): ConnectCommands => ({
+const asSessionId = Brand.nominal<NonNullable<ReportedPlayback["session"]>>();
+
+const connectCommands = (platform: Sdk, controller: PlaybackController): ConnectCommands => ({
   report: async (song, applied, output) => {
     const playback: ReportedPlayback | null =
       song === null
@@ -64,9 +66,14 @@ const connectCommands = (platform: Sdk): ConnectCommands => ({
             positionMs: song.positionMs,
           };
 
+    const { sessionId } = controller;
+
     const { reportedAt } = await platform.core.connect.player.report({
       output,
-      playback,
+      playback:
+        playback === null || sessionId === undefined
+          ? playback
+          : { ...playback, session: asSessionId(sessionId) },
       applied,
     });
 
@@ -213,7 +220,13 @@ export const useConnect = (
   const speaks = deviceId !== null && onCore;
 
   const [player] = useState(
-    () => new ConnectPlayer(controller, connectCommands(platform), systemConnectClock, diagnostics),
+    () =>
+      new ConnectPlayer(
+        controller,
+        connectCommands(platform, controller),
+        systemConnectClock,
+        diagnostics,
+      ),
   );
 
   // A phone that plays its own queue of downloads takes no request until it hands it back; it
