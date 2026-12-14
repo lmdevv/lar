@@ -164,10 +164,11 @@ const encode = (domain: "qsv" | "vaapi" | "software", options: EncodeOptions) =>
   return VideoPlan.Encode({ intent, ...planned.success });
 };
 
-const dvd = (from: number) =>
+const dvd = (from: number, copiedAudioEnd?: number) =>
   hlsCommandArgs({
     ...command(AudioPlan.Copy({ index: 1 }), "aac"),
     from,
+    copiedAudioEnd,
     video: encode("software", { burnSubtitle: 3, subtitleCodec: "dvd_subtitle" }),
   });
 
@@ -780,8 +781,8 @@ describe("hlsCommandArgs", () => {
     expect(after(fromStart, "-filter_complex")).not.toContain("trim");
   });
 
-  it("reads picture and subtitle together from earlier after a seek, and audio at the seek", () => {
-    const seeked = dvd(61.4);
+  it.each([undefined, 61.8])("seeks separately for copied AAC ending at %s", (end) => {
+    const seeked = dvd(61.4, end);
 
     expect(inputs(seeked)).toStrictEqual([
       "-canvas_size",
@@ -843,6 +844,52 @@ describe("hlsCommandArgs", () => {
     ]);
     expect(args).toContain("-an");
   });
+
+  it("reads copied audio with the subtitle when packets can be dropped through the seek", () => {
+    const args = dvd(61.4, 61.9);
+
+    expect(inputs(args)).toStrictEqual([
+      "-canvas_size",
+      "720x576",
+      "-ss",
+      "30.000000",
+      "-copyts",
+      "-i",
+      "/media/Film (2021).ts",
+    ]);
+    expect(audioPart(args)).toStrictEqual([
+      "-map",
+      "0:1",
+      "-c:a",
+      "copy",
+      "-bsf:a",
+      "aac_adtstoasc,noise=drop=lte((pts+d)*tb\\,61.400000)",
+    ]);
+  });
+
+  it.each(["ac3", "eac3"])(
+    "keeps a separate bounded %s tail for the init after a subtitle seek",
+    (codec) => {
+      const args = hlsCommandArgs({
+        ...command(AudioPlan.Copy({ index: 1 }), codec),
+        from: 61.4,
+        copiedAudioEnd: 51.4,
+        video: encode("software", { burnSubtitle: 3 }),
+      });
+
+      expect(inputs(args).slice(-7)).toStrictEqual([
+        "-ss",
+        "49.500000",
+        "-t",
+        "1.000000",
+        "-copyts",
+        "-i",
+        "/media/Film (2021).ts",
+      ]);
+      expect(args).toContain("1:1");
+      expect(args).not.toContain("-bsf:a");
+    },
+  );
 
   it("keeps a converted track's timing on its own reading after a seek", () => {
     const burned = hlsCommandArgs({
