@@ -706,6 +706,35 @@ describe("PlayerController when a stream stands still", () => {
     ]);
     controller.dispose();
   });
+
+  it("keeps the stall recovery count when a seek crosses the recovery threshold", async () => {
+    fakeWatchdogClock();
+
+    const service = await mediaService((base) => [
+      { stream: copy(base, "4k-1") },
+      { stream: copy(base, "4k-2") },
+      { stream: copy(base, "4k-3") },
+    ]);
+
+    const { controller, videos } = playing(service.base);
+
+    try {
+      await settles(() => videos.length === 1);
+      vi.advanceTimersByTime(12_000);
+      await settles(() => videos.length === 2);
+      expect(controller.getSnapshot().recovering).toBe(true);
+
+      videos[1]?.fireStatus("readyToPlay");
+      controller.seek(600_000);
+      await settles(() => !controller.port.settling());
+      expect(controller.port.positionMs()).toBe(600_000);
+      vi.advanceTimersByTime(1_000);
+
+      expect(controller.getSnapshot().recovering).toBe(true);
+    } finally {
+      controller.dispose();
+    }
+  });
 });
 
 describe("PlayerController when a quality change is refused", () => {
