@@ -1,4 +1,5 @@
 import { useReportAppError } from "@lar-media/ui/components/error-reporting";
+import { RouteChunkError } from "@lar-media/ui/lib/stale-build";
 import { CatchBoundary, useLocation } from "@tanstack/react-router";
 import type { ErrorComponentProps } from "@tanstack/react-router";
 import { Suspense, useEffect } from "react";
@@ -51,6 +52,10 @@ export function LazyRouteError(props: ErrorComponentProps) {
   const report = useReportAppError();
 
   useEffect(() => report(props.error, "route"), [props.error, report]);
+
+  if (props.error instanceof RouteChunkError) {
+    return <PlainMessage description="Reload to get the latest version of Lar Music." />;
+  }
 
   return (
     <CatchBoundary

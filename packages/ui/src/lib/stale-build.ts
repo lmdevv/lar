@@ -23,6 +23,30 @@ const PROBE_GAP_MS = 2_000;
 
 const SERVER_WAIT_MS = 5 * 60_000;
 
+/** A route's code could not be fetched, such as after the server updated. */
+export class RouteChunkError extends Error {
+  override readonly name = "RouteChunkError";
+}
+
+/**
+ * Wraps the import for a code-split route before TanStack handles it. Vite handles a failed fetch
+ * through `reloadOnStaleChunk` and can resolve the import without a module while it probes the
+ * server. Either way, the router sees a route error instead of starting a reload of its own.
+ */
+export const guardRouteImport =
+  <Module>(load: () => Promise<Module>) =>
+  async (): Promise<Module> => {
+    try {
+      const module = await load();
+
+      if (module !== undefined) return module;
+    } catch (cause) {
+      throw new RouteChunkError("The screen's code didn't load", { cause });
+    }
+
+    throw new RouteChunkError("The screen's code didn't load");
+  };
+
 const browserPage = (): Page => ({
   events: window,
   storage: () => window.sessionStorage,
