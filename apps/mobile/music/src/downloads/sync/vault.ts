@@ -15,6 +15,8 @@ export type VaultRows = VaultView;
 export type VaultChange = Data.TaggedEnum<{
   PutPin: { readonly pin: StoredPin };
   DeletePin: { readonly pinId: DownloadPinId };
+  /** Removes a collection pin and keeps its completed songs through individual pins. */
+  CancelCollection: { readonly pinId: DownloadPinId; readonly keep: ReadonlyArray<StoredPin> };
   /** Adds a song's copy, or replaces the row of the copy it held. */
   PutCopy: { readonly copy: StoredCopy };
   /**
@@ -70,6 +72,17 @@ export const applyChange = (view: VaultRows, change: VaultChange): VaultRows =>
     PutPin: ({ pin }) => ({ ...view, pins: new Map(view.pins).set(pin.pin.id, pin) }),
     DeletePin: ({ pinId }) => {
       const pins = new Map(view.pins);
+      pins.delete(pinId);
+
+      return { ...view, pins };
+    },
+    CancelCollection: ({ pinId, keep }) => {
+      const pins = new Map(view.pins);
+
+      for (const song of keep) {
+        if (!pins.has(song.pin.id)) pins.set(song.pin.id, song);
+      }
+
       pins.delete(pinId);
 
       return { ...view, pins };

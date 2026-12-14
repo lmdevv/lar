@@ -228,6 +228,27 @@ const manifestOf = (tracks: ReadonlyArray<OfflineTrack>): DownloadManifest => ({
 
 const COVER = "/music/art/cover1";
 
+describe("cancelling a collection download", () => {
+  it("keeps completed tracks on the phone after cancelling the remaining transfers", async () => {
+    const finished = song("t1", "Safe from Harm");
+    const waiting = song("t2", "One Love");
+
+    media.serve("/song/t1", "first song");
+    await settled((snapshot) => snapshot.ready);
+    await sync.request(ALBUM, DETAILS);
+    sync.offerManifest(pinIdOf(ALBUM), manifestOf([finished, waiting]));
+    await settled((snapshot) => snapshot.copies.has(finished.id));
+
+    await sync.cancelCollection(ALBUM);
+
+    const target = { kind: "track", id: finished.id } as const;
+
+    expect(sync.getSnapshot().pins.map(({ pin }) => pin.target)).toEqual([target]);
+    expect(sync.localCopy(finished.id)).not.toBeNull();
+    expect(sync.localCopy(waiting.id)).toBeNull();
+  });
+});
+
 /** The album with its one song and that song's cover, under `title`. */
 const withCover = (track: OfflineTrack, title: string): DownloadManifest => ({
   pin: {

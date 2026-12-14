@@ -34,6 +34,7 @@ import type {
   StoredArt,
   StoredCopy,
   StoredMember,
+  StoredPin,
   SyncPolicy,
 } from "./plan";
 import { transferGate } from "./transfer-gate";
@@ -474,6 +475,47 @@ export class DownloadSync {
 
     this.#manifests.delete(id);
     await this.#commit(VaultChange.DeletePin({ pinId: id }));
+    this.#plan();
+  }
+
+  /** Stops a collection download and keeps the songs whose files already arrived. */
+  async cancelCollection(
+    target: Extract<DownloadTarget, { kind: "album" | "playlist" }>,
+  ): Promise<void> {
+    const pinId = pinIdOf(target);
+    const collection = this.#view.pins.get(pinId);
+
+    if (collection === undefined) return;
+
+    const desired = { ...this.#desired(), removing: new Set([targetKey(target)]) };
+    const heldElsewhere = keptSongs(desired, this.#view);
+    const keep: Array<StoredPin> = [];
+
+    for (const { trackId } of collection.members) {
+      const copy = this.#view.copies.get(trackId);
+
+      if (copy === undefined || heldElsewhere.has(trackId) || this.#discarded.has(copy.file))
+        continue;
+
+      const song = { kind: "track", id: trackId } as const;
+
+      keep.push({
+        pin: {
+          id: pinIdOf(song),
+          target: song,
+          createdAt: collection.pin.createdAt,
+          available: true,
+          title: copy.track.title,
+          subtitle: copy.track.artist,
+          artUrl: copy.track.artUrl,
+          artHash: copy.artHash,
+        },
+        members: [{ trackId, state: "held" }],
+      });
+    }
+
+    await this.#commit(VaultChange.CancelCollection({ pinId, keep }));
+    this.#manifests.delete(pinId);
     this.#plan();
   }
 
