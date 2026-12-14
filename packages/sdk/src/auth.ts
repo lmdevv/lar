@@ -683,7 +683,11 @@ export const makeEngine = Effect.fn("Auth.makeEngine")(function* (options: Optio
     state: TokenStorage.Revocation,
   ) {
     if (Option.exists(yield* heldSession, (held) => isSameSession(held, revoked))) {
-      const stored = yield* storage.load.pipe(Effect.orElseSucceed(() => Option.none()));
+      const stored = yield* storage.load.pipe(
+        Effect.catchTag("TokenStorageError", (error) =>
+          logStorageFailure(error).pipe(Effect.as(Option.none<StoredSession>())),
+        ),
+      );
 
       yield* Ref.set(lastStored, stored);
       yield* adopt(Option.filter(stored, (held) => !isSameSession(held, revoked)));
@@ -761,7 +765,7 @@ export const makeEngine = Effect.fn("Auth.makeEngine")(function* (options: Optio
           }
 
           return Option.none<Redacted.Redacted>();
-        }).pipe(Effect.tapError(() => adopt(Option.none()))),
+        }),
       Kept: () => Effect.succeedSome(seen.token),
       Stalled: () => runSignedOut(seen).pipe(Effect.as(Option.none<Redacted.Redacted>())),
     });
@@ -1237,13 +1241,21 @@ export const makeEngine = Effect.fn("Auth.makeEngine")(function* (options: Optio
     return yield* revoked;
   });
 
-  const stored = yield* storage.load;
+  // A client can open without a stored session when the browser cannot read its storage.
+  const stored = yield* storage.load.pipe(
+    Effect.catchTag("TokenStorageError", (error) =>
+      logStorageFailure(error).pipe(Effect.as(Option.none<StoredSession>())),
+    ),
+  );
 
   yield* Ref.set(lastStored, stored);
   yield* adopt(stored);
   yield* Effect.forkIn(
     Stream.runForEach(storage.changed, () =>
-      follow().pipe(Effect.catchTag("TokenStorageError", logStorageFailure)),
+      follow().pipe(
+        Effect.retry({ times: 1, schedule: Schedule.spaced(Duration.seconds(1)) }),
+        Effect.catchTag("TokenStorageError", logStorageFailure),
+      ),
     ),
     scope,
   );

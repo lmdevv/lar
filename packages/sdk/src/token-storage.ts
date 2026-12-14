@@ -66,7 +66,7 @@ export type Revocation = "none" | "pending" | "confirmed" | "missing";
 
 /** Persists the current session's tokens. */
 export interface Interface {
-  /** The current session; none when signed out, when it was revoked, or when it is unreadable. */
+  /** The current session; none when the store holds no usable session. */
   readonly load: Effect.Effect<Option.Option<StoredSession>, TokenStorageError>;
   /**
    * Makes a new sign-in the current session. The browser's shared store refuses it: a session
@@ -445,8 +445,7 @@ export const holdGuestSignIn = async (
  * - `lar.revoked:<session>` records a sign-out and is never deleted, and
  *   `lar.signOut:<session>` holds it until the core confirms, for any client to finish.
  *
- * A store that cannot be read loads no session, and a token check that cannot read it counts the
- * session as revoked.
+ * A failed read leaves the stored session unknown.
  */
 export const layerShared = (store: SharedStore): Layer.Layer<TokenStorage> => {
   const attempt = <A>(
@@ -484,7 +483,7 @@ export const layerShared = (store: SharedStore): Layer.Layer<TokenStorage> => {
         const id = Option.getOrNull(Option.flatMap(held, sessionOf));
 
         return id === null || (await isRevoked(tx, id)) ? Option.none<StoredSession>() : held;
-      }).pipe(Effect.orElseSucceed(() => Option.none<StoredSession>())),
+      }),
       save: () =>
         Effect.fail(
           new TokenStorageError({

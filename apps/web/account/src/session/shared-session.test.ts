@@ -659,6 +659,58 @@ describe("two sign-ins at once", () => {
 });
 
 describe("a store that cannot be read", () => {
+  it("keeps its session when the final read after a notification fails", async () => {
+    const answer = await runWithTestClock(
+      Effect.gen(function* () {
+        const { fake } = yield* fakeCore();
+        const tabs = yield* tabsOf(2, "manual");
+        const store = tabs.tab(1);
+        const failed = yield* Deferred.make<void>();
+        let failNextLoad = false;
+
+        yield* signInOn(fake, tabs.tab(0), "ada", 1);
+        tabs.deliver();
+        const client = yield* openClient(fake, {
+          ...store,
+          read: (read) =>
+            store.read((tx) => {
+              let first = true;
+
+              return read({
+                ...tx,
+                get: async (key) => {
+                  const fail = first && key === "lar.session" && failNextLoad;
+
+                  first = false;
+                  if (fail) {
+                    failNextLoad = false;
+                    Deferred.doneUnsafe(failed, Effect.void);
+                    throw new Error("IndexedDB aborted the session read");
+                  }
+
+                  return tx.get(key);
+                },
+              });
+            }),
+        });
+        yield* untilSignedInAs(client, "ada|session-1");
+
+        failNextLoad = true;
+        yield* Effect.promise(() => tabs.tab(0).write(async () => undefined));
+        tabs.deliver(1);
+        yield* Deferred.await(failed);
+        yield* TestClock.adjust(1_000);
+
+        return {
+          bearer: yield* bearerOf(client, fake),
+          status: yield* client.session.currentStatus,
+        };
+      }),
+    );
+
+    expect(answer).toEqual({ bearer: Option.some("ada|session-1"), status: "signedIn" });
+  }, 15_000);
+
   it("gives no token meanwhile, ends nothing on the core, and uses the session again once it reads", async () => {
     const answer = await runWithTestClock(
       Effect.gen(function* () {
