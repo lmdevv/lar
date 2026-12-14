@@ -1,7 +1,49 @@
 import { Conflict, Expired } from "@lar-media/contracts/errors";
 import { describe, expect, it } from "vitest";
 
-import { accountFailureLine, passwordProblem } from "./account-form";
+import { accountFailureLine, passwordProblem, passwordResetSubmission } from "./account-form";
+
+describe("password reset submission", () => {
+  it("ignores repeated submission while the first reset is waiting", async () => {
+    const submit = passwordResetSubmission();
+    const reply = Promise.withResolvers<void>();
+    const sent: Array<string> = [];
+
+    const reset = (): Promise<void> => {
+      sent.push("reset");
+
+      return reply.promise;
+    };
+
+    const fromButton = submit(reset);
+    const fromReturn = submit(reset);
+
+    reply.resolve();
+    await Promise.all([fromButton, fromReturn]);
+    await submit(reset);
+
+    expect(sent).toEqual(["reset"]);
+  });
+
+  it("accepts a new submission after a failure", async () => {
+    const submit = passwordResetSubmission();
+    const problem = new Error("Server unavailable");
+    const sent: Array<string> = [];
+
+    await expect(
+      submit(async () => {
+        sent.push("first");
+        throw problem;
+      }),
+    ).rejects.toThrow(problem);
+
+    await submit(async () => {
+      sent.push("retry");
+    });
+
+    expect(sent).toEqual(["first", "retry"]);
+  });
+});
 
 describe("passwordProblem", () => {
   it("asks for 8 to 256 characters, counted in their NFKC form", () => {

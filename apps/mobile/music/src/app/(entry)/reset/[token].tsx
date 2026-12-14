@@ -11,7 +11,7 @@ import { Icon } from "@/components/ui/icon";
 import { Notice } from "@/components/ui/notice";
 import { Page } from "@/components/ui/page";
 import { Text } from "@/components/ui/text";
-import { accountFailureLine, passwordProblem } from "@/lib/account-form";
+import { accountFailureLine, passwordProblem, passwordResetSubmission } from "@/lib/account-form";
 import { linkState } from "@/lib/link-state";
 import type { Answer } from "@/lib/models";
 import { useReadSettled } from "@/lib/platform";
@@ -66,8 +66,11 @@ function ResetForm({
   const [password, setPassword] = useState("");
   const [pending, setPending] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
+  const [submitOnce] = useState(passwordResetSubmission);
 
   const submit = async () => {
+    if (pending) return;
+
     const problem = passwordProblem(password);
 
     if (problem !== null) {
@@ -76,12 +79,13 @@ function ResetForm({
       return;
     }
 
-    setPending(true);
-    setFailure(null);
-    onResetting(reset);
-
     try {
-      await signIn.resetPassword({ code: token, password });
+      await submitOnce(async () => {
+        setPending(true);
+        setFailure(null);
+        onResetting(reset);
+        await signIn.resetPassword({ code: token, password });
+      });
     } catch (cause) {
       onResetting(null);
       setFailure(accountFailureLine(cause));
