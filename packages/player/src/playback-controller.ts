@@ -1036,11 +1036,16 @@ export class PlaybackController {
     this.#unlockOutput();
   }
 
-  /** Plays or pauses. The engine reacts at once, inside the tap, which satisfies autoplay rules. */
-  async togglePlay(): Promise<void> {
+  /**
+   * Plays or pauses inside the tap for autoplay rules. Controls that show Play throughout an
+   * outage request playback explicitly. Other controls toggle whether the song will resume.
+   */
+  async togglePlay(options?: { readonly duringOutage: "play" | "toggle" }): Promise<void> {
     this.#listenerActed();
     this.#env.nowPlaying.commanded();
-    await this.#playOrPause("toggle");
+    const waiting = !this.#snapshot.mediaOnline && this.#snapshot.engineStatus === "error";
+
+    await this.#playOrPause(waiting ? (options?.duringOutage ?? "toggle") : "toggle");
   }
 
   /**

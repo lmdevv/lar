@@ -1119,6 +1119,16 @@ describe("PlaybackController", () => {
       expect(controller.getSnapshot().current).toBe("1");
     });
 
+    it("keeps playing after an outage when the web button offers Play", async () => {
+      const { record } = await outage(async ({ controller }) => {
+        await controller.togglePlay({ duringOutage: "play" });
+
+        expect(controller.getSnapshot().resumeAfterOutage).toBe(true);
+      });
+
+      expect(record.loads.at(-1)).toMatchObject({ startMs: 60_000 });
+    });
+
     it("holds a pause requested during an outage when the same song comes back", async () => {
       const { controller, record } = await outage(async ({ controller: during }) => {
         expect(during.getSnapshot().resumeAfterOutage).toBe(true);
