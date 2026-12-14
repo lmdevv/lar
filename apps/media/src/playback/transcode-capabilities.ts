@@ -121,9 +121,12 @@ export interface Interface {
   /**
    * Waits for the devices' identities and probes the unknown keys the cheapest chain for
    * `request` would use, all within the negotiation budget, then answers what planning may use.
-   * A device or a key still unknown at the deadline stays out.
+   * A device or a key still unknown at the deadline stays out, as do the keys in `setAside`.
    */
-  readonly resolve: (request: Request) => Effect.Effect<CapabilitySnapshot>;
+  readonly resolve: (
+    request: Request,
+    setAside?: ReadonlySet<CapabilityKey>,
+  ) => Effect.Effect<CapabilitySnapshot>;
   /**
    * Re-probes what a failed run points at, within five seconds, records what that shows, and
    * answers it. A failure that is not about video changes nothing.
@@ -189,8 +192,6 @@ interface ClipUnusable {
   readonly code: Inventory.ClipFailure;
   readonly detail: string;
 }
-
-type Priority = "warmup" | "demand";
 
 /** The key a step exercises, the domain it runs in, and what it needs from the build. */
 type Target = Pick<Step, "on" | "needs"> & { readonly key: CapabilityKey };
@@ -865,7 +866,7 @@ const make = Effect.gen(function* () {
   const runProbe = Effect.fnUntraced(function* (
     plan: ProbePlan,
     request: Request | undefined,
-    priority: Priority,
+    priority: Inventory.ProbePriority,
   ) {
     const input = yield* ProbeInput.$match(plan.input, {
       Clip: ({ clip }) =>
@@ -1050,7 +1051,7 @@ const make = Effect.gen(function* () {
    */
   const ensure = (
     target: Target,
-    priority: Priority,
+    priority: Inventory.ProbePriority,
     request: Request | undefined,
     depth = 0,
   ): Effect.Effect<void> =>
@@ -1083,7 +1084,8 @@ const make = Effect.gen(function* () {
       const sourceScope = planned.scope;
       const at = yield* now;
 
-      if (!Inventory.probeable(yield* Ref.get(inventory), target.key, at, sourceScope)) return;
+      if (!Inventory.probeable(yield* Ref.get(inventory), target.key, at, sourceScope, priority))
+        return;
 
       // The probe runs to its end in the service's scope, so a caller that stops waiting for it,
       // as at a negotiation's deadline, still leaves its evidence behind; a second caller of the
@@ -1091,7 +1093,7 @@ const make = Effect.gen(function* () {
       const probe = Effect.gen(function* () {
         const known = yield* Ref.get(inventory);
 
-        if (!Inventory.probeable(known, target.key, yield* now, sourceScope)) {
+        if (!Inventory.probeable(known, target.key, yield* now, sourceScope, priority)) {
           return Option.none();
         }
 
@@ -1116,6 +1118,7 @@ const make = Effect.gen(function* () {
               source: sourceScope,
               detail: shown.detail,
               millis: shown.millis,
+              background: priority === "warmup",
               vulkan: shown.vulkan,
             }),
             epoch,
@@ -1195,7 +1198,10 @@ const make = Effect.gen(function* () {
     return yield* snapshotFor(request);
   });
 
-  const resolve = Effect.fn("TranscodeCapabilities.resolve")(function* (request: Request) {
+  const resolve = Effect.fn("TranscodeCapabilities.resolve")(function* (
+    request: Request,
+    setAside: ReadonlySet<CapabilityKey> = new Set(),
+  ) {
     // The listings and device identities run in the service's scope. The listings get their own
     // wait, and the probe budget starts once they answer; a device not identified by the deadline
     // is left out of this plan.
@@ -1210,10 +1216,12 @@ const make = Effect.gen(function* () {
     for (let round = 0; round <= targets.size; round += 1) {
       const known = yield* Ref.get(inventory);
       const at = yield* now;
-      const snapshot = yield* snapshotFor(request);
+      const snapshot = { ...(yield* snapshotFor(request)), setAside };
 
       const unknown = [...targets.keys()].filter(
-        (key) => !snapshot.verified.has(key) && Inventory.probeable(known, key, at, request.scope),
+        (key) =>
+          !snapshot.verified.has(key) &&
+          Inventory.probeable(known, key, at, request.scope, "demand"),
       );
 
       if (unknown.length === 0) return snapshot;
@@ -1243,10 +1251,10 @@ const make = Effect.gen(function* () {
         ),
       ).pipe(Effect.timeoutOption(Duration.millis(left)));
 
-      if (Option.isNone(settled)) return yield* snapshotFor(request);
+      if (Option.isNone(settled)) return { ...(yield* snapshotFor(request)), setAside };
     }
 
-    return yield* snapshotFor(request);
+    return { ...(yield* snapshotFor(request)), setAside };
   });
 
   const reopenIfStruck = Effect.fnUntraced(function* (domain: Domain, at: number) {
