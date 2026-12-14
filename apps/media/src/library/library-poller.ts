@@ -1,10 +1,8 @@
 /**
  * Change detection for folders that send no file events: NFS, SMB/CIFS, 9p, and FUSE mounts such
  * as sshfs report changes made on the server or another client to nobody. A snapshot holds each
- * folder's modification time and subfolders; a folder's time changes when an entry is added,
- * removed, or renamed in it. Polling costs one `stat` per folder, and reads a folder again only
- * when its time moved. A file rewritten in place keeps its folder's time; the periodic
- * reconciliation scan catches that.
+ * folder's modification time, subfolders, and file metadata. Polling reuses a folder's entry
+ * names while its time is unchanged, and stats known files to detect in-place edits.
  */
 import { Data, Effect, FileSystem, Option, Path } from "effect";
 
@@ -14,6 +12,7 @@ import { modifiedAtMs } from "../platform/file-info.ts";
 interface FolderState {
   readonly modifiedAt: number;
   readonly folders: ReadonlyArray<string>;
+  readonly files: ReadonlyMap<string, string | undefined>;
 }
 
 class FolderUnlistable extends Data.TaggedError("FolderUnlistable")<{
@@ -44,9 +43,8 @@ const NETWORK_FILE_SYSTEMS: ReadonlySet<number> = new Set([
 export const isNetworkFileSystem = (type: number): boolean => NETWORK_FILE_SYSTEMS.has(type);
 
 /**
- * Takes a snapshot of `root`, reusing `previous` for every folder whose modification time did not
- * change. Returns the snapshot and whether anything differs from `previous`. A folder that cannot
- * be read (an unmounted share) is left out, which counts as a change once it comes back.
+ * Compares folder and file metadata under `root` with `previous`. A folder that cannot be read
+ * (an unmounted share) is left out, which counts as a change once it comes back.
  */
 export const snapshot = Effect.fn("LibraryPoller.snapshot")(function* (
   root: string,
@@ -65,25 +63,65 @@ export const snapshot = Effect.fn("LibraryPoller.snapshot")(function* (
     const time = modifiedAtMs(info.value);
     const known = previous.get(folder);
 
-    const state: FolderState =
-      known !== undefined && known.modifiedAt === time
-        ? known
-        : {
-            modifiedAt: time,
-            folders: (yield* Effect.tryPromise({
-              try: () => listEntries(folder),
-              catch: (cause) => new FolderUnlistable({ cause }),
-            }).pipe(Effect.orElseSucceed(() => [])))
-              .filter((entry) => entry.kind === "directory" && !entry.name.startsWith("."))
-              .map((entry) => path.join(folder, entry.name)),
-          };
+    let folders: ReadonlyArray<string>;
+    let names: Iterable<string>;
 
-    if (state !== known) changed = true;
-    next.set(folder, state);
-    pending.push(...state.folders);
+    if (known !== undefined && known.modifiedAt === time) {
+      folders = known.folders;
+      names = known.files.keys();
+    } else {
+      const entries = yield* Effect.tryPromise({
+        try: () => listEntries(folder),
+        catch: (cause) => new FolderUnlistable({ cause }),
+      }).pipe(Effect.option);
+
+      if (Option.isNone(entries)) continue;
+
+      const subfolders: Array<string> = [];
+      const files: Array<string> = [];
+
+      for (const entry of entries.value) {
+        if (entry.name.startsWith(".")) continue;
+
+        if (entry.kind === "directory") subfolders.push(path.join(folder, entry.name));
+
+        if (entry.kind === "file") files.push(path.join(folder, entry.name));
+      }
+
+      folders = subfolders;
+      names = files;
+      changed = true;
+    }
+
+    const files = new Map(
+      yield* Effect.forEach(
+        names,
+        (file) =>
+          fs.stat(file).pipe(
+            Effect.option,
+            Effect.map(
+              (stat) =>
+                [
+                  file,
+                  Option.isSome(stat) && stat.value.type === "File"
+                    ? `${modifiedAtMs(stat.value)}:${String(stat.value.size)}`
+                    : undefined,
+                ] as const,
+            ),
+          ),
+        { concurrency: 4 },
+      ),
+    );
+
+    for (const [file, stamp] of files) {
+      if (stamp !== known?.files.get(file)) changed = true;
+    }
+
+    next.set(folder, { modifiedAt: time, folders, files });
+    pending.push(...folders);
   }
 
-  if (!changed && next.size !== previous.size) changed = true;
+  if (next.size !== previous.size) changed = true;
 
   return { snapshot: next satisfies Snapshot, changed };
 });
