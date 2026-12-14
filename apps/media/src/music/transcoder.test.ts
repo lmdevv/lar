@@ -533,7 +533,7 @@ describe("Transcoder", { timeout: LAR_TEST_TIMEOUT }, () => {
       }),
     ));
 
-  it("prepares transcodes in the background in a lane of its own, one at a time", () =>
+  it("prepares a second file alongside a stalled download without using playback slots", () =>
     runScoped(
       Effect.gen(function* () {
         const scratch = yield* temporaryDirectory("ffmpeg");
@@ -571,7 +571,16 @@ describe("Transcoder", { timeout: LAR_TEST_TIMEOUT }, () => {
         expect(yield* downloaded.prepare(yield* song("hang-download"))).toMatchObject({
           _tag: "Pending",
         });
-        expect(yield* downloaded.prepare(yield* song("queued"))).toMatchObject({
+        const next = yield* song("second-download");
+
+        expect(yield* downloaded.prepare(next)).toMatchObject({ _tag: "Pending" });
+        expect(yield* settledPrepare(downloaded, next)).toMatchObject({ _tag: "Ready" });
+
+        expect(yield* downloaded.prepare(yield* song("hang-second-download"))).toMatchObject({
+          _tag: "Pending",
+        });
+        expect(yield* eventually(started, (runs) => runs >= before + 3)).toBe(before + 3);
+        expect(yield* downloaded.prepare(yield* song("queued-download"))).toMatchObject({
           _tag: "Pending",
         });
 
@@ -582,7 +591,7 @@ describe("Transcoder", { timeout: LAR_TEST_TIMEOUT }, () => {
         );
 
         expect(played).toHaveLength(2);
-        expect(yield* started).toBe(before + 3);
+        expect(yield* started).toBe(before + 5);
       }),
     ));
 
