@@ -103,6 +103,7 @@ import {
   handBack,
   jumpLocal,
   moveLocal,
+  canSwitchToOfflineQueue,
   playingView,
   playLocal,
   recordPlay,
@@ -1485,8 +1486,8 @@ export function PlayerProvider({ children }: { readonly children: ReactNode }) {
   useEffect(() => sessionPlayback.start(), [sessionPlayback]);
 
   useEffect(() => {
-    if (!online) goLocal.current();
-  }, [online]);
+    if (!online && canSwitchToOfflineQueue(controller)) goLocal.current();
+  }, [controller, online]);
 
   useSettings(platform, controller);
 

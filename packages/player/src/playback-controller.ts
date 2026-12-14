@@ -123,6 +123,8 @@ export interface ControllerSnapshot {
   readonly engineStatus: EngineStatus;
   readonly error: string | null;
   readonly mediaOnline: boolean;
+  /** Whether the current song should play when the media server answers again. */
+  readonly resumeAfterOutage: boolean;
   readonly quality: StreamQuality;
   readonly autoplayBlocked: boolean;
   /** The engine that plays (or will play) the audio: one of this device's own, or `cast`. */
@@ -677,6 +679,7 @@ export class PlaybackController {
       engineStatus: "idle",
       error: null,
       mediaOnline: true,
+      resumeAfterOutage: false,
       quality: env.settings.quality,
       autoplayBlocked: false,
       engine,
@@ -1079,6 +1082,12 @@ export class PlaybackController {
     this.#skipped.clear();
 
     if (this.#needsSource(entry)) {
+      if (!this.#snapshot.mediaOnline && this.#loaded?.entry.itemId === entry.itemId) {
+        this.#choose(ask === "toggle" ? !this.#wantPlaying : ask === "play");
+
+        return;
+      }
+
       if (ask === "pause") {
         // Nothing loaded plays: the song loads paused when it loads.
         this.#choose(false);
@@ -1456,7 +1465,12 @@ export class PlaybackController {
     if (this.#snapshot.engineStatus !== "error") return;
     this.#skipped.clear();
     this.#stopHealthProbe();
-    this.#update({ mediaOnline: true, engineStatus: "idle", error: null });
+    this.#update({
+      mediaOnline: true,
+      resumeAfterOutage: false,
+      engineStatus: "idle",
+      error: null,
+    });
     void this.#loadCurrent();
   }
 
@@ -1973,6 +1987,8 @@ export class PlaybackController {
   #choose(playing: boolean): void {
     this.#chosen = playing;
     this.#wantPlaying = playing;
+
+    if (!this.#snapshot.mediaOnline) this.#update({ resumeAfterOutage: playing });
   }
 
   #entryOf(itemId: string | null): QueueEntry | null {
@@ -2081,6 +2097,7 @@ export class PlaybackController {
       next.engineStatus === current.engineStatus &&
       next.error === current.error &&
       next.mediaOnline === current.mediaOnline &&
+      next.resumeAfterOutage === current.resumeAfterOutage &&
       next.quality === current.quality &&
       next.autoplayBlocked === current.autoplayBlocked &&
       next.engine === current.engine &&
@@ -2228,7 +2245,7 @@ export class PlaybackController {
    * Lets go of the loaded entry and its source. `end` is how its start ends in the listening log,
    * or `continues` when a load of the same start follows at once.
    */
-  #unload(end: ListenEnd | "continues"): void {
+  #unload(end: ListenEnd | "continues", positionMs = 0): void {
     if (end !== "continues") this.#endListen(end);
     this.#generation += 1;
     this.#loading = false;
@@ -2237,7 +2254,7 @@ export class PlaybackController {
     this.#loaded = null;
     this.#preloaded = null;
     this.#preloading = null;
-    this.#stamp(0, false);
+    this.#stamp(positionMs, false);
     this.#update({ ready: null });
   }
 
@@ -3080,14 +3097,27 @@ export class PlaybackController {
     const positionMs = this.#livePositionMs();
 
     this.#saveResume();
-    this.#unload("stopped");
+    this.#endWait("closed");
+    this.#unload("continues", positionMs);
 
     if (loaded !== null) {
-      this.#resumeAt = { itemId: loaded.entry.itemId, positionMs };
-      this.#stamp(positionMs, false);
+      this.#loaded = {
+        entry: loaded.entry,
+        profile: null,
+        url: null,
+        renewAt: null,
+        playbackId: null,
+        origin: null,
+        listen: { ...loaded.listen, fromMs: positionMs },
+      };
     }
 
-    this.#update({ mediaOnline: false, engineStatus: "error", error: MEDIA_OFFLINE_MESSAGE });
+    this.#update({
+      mediaOnline: false,
+      resumeAfterOutage: this.#wantPlaying,
+      engineStatus: "error",
+      error: MEDIA_OFFLINE_MESSAGE,
+    });
     this.#stopHealthProbe();
 
     this.#healthFiber = Effect.runFork(
@@ -3098,12 +3128,17 @@ export class PlaybackController {
 
             // A copy on this device that plays meanwhile goes on.
             if (this.#loaded?.origin === "local") {
-              this.#update({ mediaOnline: true });
+              this.#update({ mediaOnline: true, resumeAfterOutage: false });
 
               return;
             }
 
-            this.#update({ mediaOnline: true, engineStatus: "idle", error: null });
+            this.#update({
+              mediaOnline: true,
+              resumeAfterOutage: false,
+              engineStatus: "idle",
+              error: null,
+            });
             void this.#loadCurrent();
           }),
         ),

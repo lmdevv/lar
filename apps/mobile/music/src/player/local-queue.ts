@@ -1,8 +1,22 @@
-import type { QueueEntry, QueueState, Track } from "@lar-media/player/playback-controller";
+import type {
+  PlaybackController,
+  QueueEntry,
+  QueueState,
+  Track,
+} from "@lar-media/player/playback-controller";
 import type { RepeatMode } from "@lar-media/player/queue-order";
 
 /** Songs a queue keeps at most, as the core's `music.queue.play` keeps 1,000. */
 const MAX_QUEUE = 1000;
+
+/** Whether reach loss should hand off to downloads before the current stream can recover. */
+export const canSwitchToOfflineQueue = (
+  controller: Pick<PlaybackController, "getSnapshot" | "loadedPlayback">,
+): boolean => {
+  const { current, mediaOnline } = controller.getSnapshot();
+
+  return current === null || (mediaOnline && controller.loadedPlayback() === null);
+};
 
 /** One play this phone made without the server, for `music.play.reportOffline`. */
 interface OfflinePlay {

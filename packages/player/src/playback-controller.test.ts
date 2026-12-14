@@ -25,7 +25,10 @@ const three = entry("c", "3");
  * Plays A until the media server stops answering, runs `during` through the outage, and waits
  * until playback starts again once the server is back.
  */
-const outage = async (during: (run: ReturnType<typeof setup>) => Promise<void>) => {
+const outage = async (
+  during: (run: ReturnType<typeof setup>) => Promise<void>,
+  recovered = "playing",
+) => {
   const media = await mediaServer();
   const run = setup({ playCurrent: "1", baseUrl: media.baseUrl });
 
@@ -33,7 +36,7 @@ const outage = async (during: (run: ReturnType<typeof setup>) => Promise<void>) 
     await run.controller.playTracks(["a", "b"], 0);
     run.controller.sync(queueOf([one, two], "1"));
     await settle();
-    run.engine().emit({ type: "time", positionMs: 60_000 });
+    run.listen(60_000);
     media.state.healthy = false;
     run.engine().emit({ type: "error", reason: "network", message: "network" });
 
@@ -46,7 +49,8 @@ const outage = async (during: (run: ReturnType<typeof setup>) => Promise<void>) 
 
     await vi.waitFor(
       () => {
-        expect(run.controller.getSnapshot().engineStatus).toBe("playing");
+        expect(run.controller.getSnapshot().mediaOnline).toBe(true);
+        expect(run.controller.getSnapshot().engineStatus).toBe(recovered);
       },
       { timeout: 5000 },
     );
@@ -1113,6 +1117,31 @@ describe("PlaybackController", () => {
       expect(record.loads.at(-1)).toMatchObject({ startMs: 60_000 });
       expect(record.loads.at(-1)?.url).toContain("/stream/a?");
       expect(controller.getSnapshot().current).toBe("1");
+    });
+
+    it("holds a pause requested during an outage when the same song comes back", async () => {
+      const { controller, record } = await outage(async ({ controller: during }) => {
+        expect(during.getSnapshot().resumeAfterOutage).toBe(true);
+        await during.togglePlay();
+
+        expect(during.getSnapshot().resumeAfterOutage).toBe(false);
+      }, "paused");
+
+      expect(record.loads.at(-1)).toMatchObject({ startMs: 60_000 });
+      expect(controller.getSnapshot().current).toBe("1");
+    });
+
+    it("keeps the current listen open while the media server reconnects", async () => {
+      const recovered = await outage(async (run) => {
+        run.pass(30_000);
+        await settle();
+
+        expect(run.listened).toHaveLength(0);
+      });
+
+      await vi.waitFor(() => {
+        expect(recovered.listened).toMatchObject([{ trackId: "a", heardMs: 60_000 }]);
+      });
     });
 
     it("plays a downloaded song picked after a stream failed, without waiting for the server", async () => {
