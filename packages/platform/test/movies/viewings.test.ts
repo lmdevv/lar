@@ -200,6 +200,22 @@ describe.skipIf(stack === undefined)("movies viewing history", { timeout: 180_00
     });
   });
 
+  it("counts the first playback interval across an upgrade before any reports", async () => {
+    const fileId = fileIn(shelf, "Big Buck Bunny");
+    const startedAt = Date.now() - 10_000;
+    const playbackId = `upgrade-first-${startedAt}`;
+    const report = reportOf(shelf.kid, fileId, { startedAt, playbackId });
+
+    await report({ positionMs: 10_000, watchedMs: 10_000 });
+    await report({ positionMs: 11_000, watchedMs: 11_000 });
+    await report({ positionMs: 60_000, watchedMs: 3_600_000 });
+
+    expect((await viewingsSince(shelf.kid, fileId, startedAt))[0]).toMatchObject({
+      watchedMs: 11_000,
+      toPositionMs: 11_000,
+    });
+  });
+
   it("keeps elapsed picture time from a delayed streamed report and its retry", async () => {
     const titleId = titleIn(shelf, "Big Buck Bunny");
     const fileId = fileIn(shelf, "Big Buck Bunny");

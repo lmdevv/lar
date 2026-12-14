@@ -64,6 +64,9 @@ const viewingOf = (
 /** Allows for coarse player readings and short differences between wall and monotonic clocks. */
 const STREAM_CLOCK_ALLOWANCE_MS = 2_000;
 
+/** One SDK progress interval can precede the first report of a stream started across an upgrade. */
+const FIRST_INTERVAL_MS = 10_000;
+
 /**
  * Drops start records after the longest count plus a day for late reports. Viewing history keeps
  * its own start and last-report times.
@@ -123,7 +126,7 @@ export const recordViewing = async (
   const observedStart =
     start?.startedAt ??
     (existing === null
-      ? report.at
+      ? Math.min(report.at, Math.max(report.startedAt, report.at - FIRST_INTERVAL_MS))
       : Math.min(existing._creationTime, existing.lastAt - existing.watchedMs));
 
   // Anchor an older stream once so report jitter cannot earn a new allowance with every tick.
