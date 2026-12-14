@@ -22,7 +22,7 @@ import {
   Layer,
   Option,
   Path,
-  type PlatformError,
+  PlatformError,
   Predicate,
   Redacted,
   Result,
@@ -85,6 +85,32 @@ const parseFinished = (raw: string | null): Option.Option<boolean> => {
 
 const searchOf = (request: HttpServerRequest.HttpServerRequest): URLSearchParams =>
   new URL(request.url, "http://media.invalid").searchParams;
+
+const fileFailure = (error: Files.FileError) => ({
+  operation: error.operation,
+  reason: PlatformError.isPlatformError(error.cause)
+    ? error.cause.reason["_tag"]
+    : error.missing
+      ? "NotFound"
+      : "Unreadable",
+});
+
+const transcodeFailure = ({ cause }: MusicTranscoder.TranscodeError) => {
+  if (Predicate.isString(cause)) return { reason: cause };
+
+  if (cause instanceof Files.FileError) return fileFailure(cause);
+
+  if (Predicate.isTagged(cause, "MediaToolFailed")) {
+    return {
+      reason: "MediaToolFailed",
+      tool: cause.tool,
+      exitCode: cause.exitCode,
+      signal: cause.signal,
+    };
+  }
+
+  return { reason: cause["_tag"] };
+};
 
 /** Adds music's stream and art routes. */
 export const layer: Layer.Layer<
@@ -310,27 +336,32 @@ export const layer: Layer.Layer<
         };
 
         const failed = (error: MusicTranscoder.TranscodeError) =>
-          Effect.logError(LogEvent.musicTranscodeFailed, error).pipe(
-            Effect.annotateLogs({ trackId, profile: transcodeProfile }),
+          Effect.logError(LogEvent.musicTranscodeFailed).pipe(
+            Effect.annotateLogs({ trackId, profile: transcodeProfile, ...transcodeFailure(error) }),
             Effect.as(text(502, "Transcode failed")),
           );
 
         // Logged from the response's body, which runs outside this handler's annotations.
         const liveFailed = (error: MusicTranscoder.TranscodeError) =>
-          Effect.logError(LogEvent.musicLiveFailed, error).pipe(
+          Effect.logError(LogEvent.musicLiveFailed).pipe(
             Effect.annotateLogs({
               ...grantAnnotations(grant.success),
               app: "music",
               trackId,
               profile: transcodeProfile,
+              ...transcodeFailure(error),
             }),
           );
 
         // A browser plays the original of a song whose AAC transcode failed, when it can play it.
         const failedOrOriginal = (error: MusicTranscoder.TranscodeError) =>
           !isFragmentedProfile(transcodeProfile) && isBrowserPlayable(source.codec, source.path)
-            ? Effect.logWarning(LogEvent.musicTranscodeFallback, error).pipe(
-                Effect.annotateLogs({ trackId, profile: transcodeProfile }),
+            ? Effect.logWarning(LogEvent.musicTranscodeFallback).pipe(
+                Effect.annotateLogs({
+                  trackId,
+                  profile: transcodeProfile,
+                  ...transcodeFailure(error),
+                }),
                 Effect.andThen(original),
               )
             : failed(error);
@@ -375,11 +406,13 @@ export const layer: Layer.Layer<
             ),
           FileError: (error) =>
             error.missing
-              ? Effect.logWarning(LogEvent.musicFileMissing, error).pipe(
+              ? Effect.logWarning(LogEvent.musicFileMissing).pipe(
+                  Effect.annotateLogs({ trackId, ...fileFailure(error) }),
                   Effect.andThen(sources.forget(trackId)),
                   Effect.as(text(404, "File not found")),
                 )
-              : Effect.logError(LogEvent.musicFileUnreadable, error).pipe(
+              : Effect.logError(LogEvent.musicFileUnreadable).pipe(
+                  Effect.annotateLogs({ trackId, ...fileFailure(error) }),
                   Effect.as(text(500, "File unreadable")),
                 ),
         }),

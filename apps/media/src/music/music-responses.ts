@@ -5,10 +5,20 @@
  * (ADR 0011).
  */
 import { MusicStreamTimingHeader } from "@lar-media/contracts/music-playback";
-import { Duration, Effect, FileSystem, Option, Schema, type Scope, Stream } from "effect";
+import {
+  Duration,
+  Effect,
+  FileSystem,
+  Option,
+  type PlatformError,
+  Schema,
+  type Scope,
+  Stream,
+} from "effect";
 import { HttpEffect, type HttpServerRequest, HttpServerResponse } from "effect/http";
 
 import { ByteRange, parseByteRange } from "../http/byte-range.ts";
+import { isNotFound, modifiedAtMs } from "../platform/file-info.ts";
 import { isFragmentedProfile } from "./ffmpeg-args.ts";
 import * as Files from "./music-files.ts";
 import { estimatedTimingHeaders, timingHeaders } from "./sample-timing.ts";
@@ -155,38 +165,28 @@ export const fileResponse = Effect.fn("MusicResponses.file")(function* (
   options: FileResponseOptions,
 ) {
   const fs = yield* FileSystem.FileSystem;
-  const info = yield* Files.statPath(path);
 
-  if (info.kind !== "file") {
+  const failed = (operation: string) => (cause: PlatformError.PlatformError) =>
+    new Files.FileError({ operation, path, missing: isNotFound(cause), cause });
+
+  const info = yield* fs.stat(path).pipe(Effect.mapError(failed("stat")));
+
+  if (info.type !== "File") {
     return yield* new Files.FileError({ operation: "serve", path, missing: true, cause: null });
   }
 
-  return sourceResponse(
-    request,
-    {
-      size: info.size,
-      mtimeMs: info.mtimeMs,
-      bytes: (offset, length) =>
-        fs.stream(path, { offset, bytesToRead: length, chunkSize: READ_CHUNK }),
-    },
-    options,
-  );
+  // Open before promising bytes. A range response for an unreadable file would advertise a
+  // length its body cannot deliver, leaving the player waiting on a broken download.
+  const file = yield* fs.open(path).pipe(Effect.mapError(failed("open")));
+
+  return sourceResponse(request, openSource(file, info), options);
 });
 
-/**
- * Answers `request` with a file the caller opened (`sourceResponse`), read from the open handle, so
- * the bytes are the file's even when its path is removed before the body ends.
- */
-export const openFileResponse = Effect.fn("MusicResponses.open_file")(function* (
-  request: HttpServerRequest.HttpServerRequest,
-  file: FileSystem.File,
-  options: FileResponseOptions,
-) {
-  const info = yield* file.stat;
-
+const openSource = (file: FileSystem.File, info: FileSystem.File.Info): FileSource => {
   const bytes = (offset: number, length: number) =>
     Stream.paginate({ offset, left: length }, ({ offset: at, left }) =>
       file.readAlloc(Math.min(READ_CHUNK, left), { position: BigInt(at) }).pipe(
+        Effect.mapError((error) => `Music file read failed: ${error.reason["_tag"]}`),
         Effect.map((read) => {
           const chunk = Option.getOrElse(read, () => new Uint8Array(0));
           const rest = left - chunk.length;
@@ -201,15 +201,19 @@ export const openFileResponse = Effect.fn("MusicResponses.open_file")(function* 
       ),
     );
 
-  return sourceResponse(
-    request,
-    {
-      size: Number(info.size),
-      mtimeMs: Option.match(info.mtime, { onNone: () => 0, onSome: (date) => date.getTime() }),
-      bytes,
-    },
-    options,
-  );
+  return { size: Number(info.size), mtimeMs: modifiedAtMs(info), bytes };
+};
+
+/**
+ * Answers `request` with a file the caller opened (`sourceResponse`), read from the open handle, so
+ * the bytes are the file's even when its path is removed before the body ends.
+ */
+export const openFileResponse = Effect.fn("MusicResponses.open_file")(function* (
+  request: HttpServerRequest.HttpServerRequest,
+  file: FileSystem.File,
+  options: FileResponseOptions,
+) {
+  return sourceResponse(request, openSource(file, yield* file.stat), options);
 });
 
 const OPENING_RANGE = /^bytes=0-1?$/u;

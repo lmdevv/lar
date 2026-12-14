@@ -631,6 +631,25 @@ describe("NativeEngine", () => {
     expect(events.at(-1)).toMatchObject({ type: "error", message: "The file is damaged" });
   });
 
+  it("reports a song that fails before loading and can play the next song", async () => {
+    const { engine, media, output, events } = await setup();
+    const first = engine.load(media.source("a"), 0, true);
+
+    output(0).fail("The stream could not be opened");
+    await first;
+    expect(events.at(-1)).toMatchObject({
+      type: "error",
+      reason: "unsupported",
+      message: "The stream could not be opened",
+    });
+
+    const next = engine.load(media.source("b"), 0, true);
+
+    output(1).ready(false);
+    await next;
+    expect(output(1).wantsPlay).toBe(true);
+  });
+
   it("shows the song on the lock screen of the player that plays, live while it has no length", async () => {
     const { engine, media, output } = await setup();
     const info = { title: "Song", artist: "Artist", album: "Album", artworkUrl: null };
