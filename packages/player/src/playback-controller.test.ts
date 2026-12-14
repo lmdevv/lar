@@ -303,7 +303,6 @@ describe("PlaybackController", () => {
     const playing = controller.playTracks(["b"], 0);
     await settle();
     controller.sync(queueOf([one], "1"));
-    await controller.togglePlay();
     await settle();
     gates.play.release("play");
     await playing;
@@ -1825,9 +1824,9 @@ describe("PlaybackController listening log", () => {
 
     run.listen(4_000);
     run.controller.followSession(jam, true);
-    expect(run.listens.kept).toMatchObject([{ session: true, heardMs: 4_000 }]);
     run.controller.sync(queueOf([entry("a", "s1")], "s1"));
     await settle();
+    expect(run.listens.kept).toMatchObject([{ session: true, heardMs: 4_000 }]);
     run.listen(6_000);
     run.controller.followSession(null);
     await settle();

@@ -872,17 +872,7 @@ export class PlaybackController {
     this.#setRate(1);
     this.#adopting = session !== null && adopt && this.#loaded !== null && !this.#loading;
 
-    if (this.#adopting && this.#loaded !== null) {
-      const { listen } = this.#loaded;
-
-      if (listen.began !== null) {
-        this.#loaded = {
-          ...this.#loaded,
-          listen: { ...listen, began: { ...listen.began, session: true } },
-        };
-        this.#keepListens();
-      }
-
+    if (this.#adopting) {
       this.#dropPreload();
 
       return;
@@ -1520,6 +1510,9 @@ export class PlaybackController {
       return;
     }
 
+    // A replacement queue can reach the subscription before its command answers.
+    if (this.#early?.itemId === null) this.#wantPlaying = this.#chosen;
+
     // A device that holds a song, paused included, takes the new entry, so Connect still finds it
     // playing the queue and a remote's play reaches it (ADR 0018).
     if (this.#wantPlaying || this.#loaded !== null) {
@@ -1586,7 +1579,11 @@ export class PlaybackController {
     this.#adopting = false;
 
     if (adopted !== null && adopted.entry.track.id === entry.track.id) {
-      this.#loaded = { ...adopted, entry };
+      const { listen } = adopted;
+      const began = listen.began === null ? null : { ...listen.began, session: true };
+
+      this.#loaded = { ...adopted, entry, listen: { ...listen, began } };
+      this.#keepListens();
       this.#update({ ready: { itemId: entry.itemId, load: this.#generation } });
 
       return;
@@ -2627,7 +2624,10 @@ export class PlaybackController {
 
     if (loaded === null || ended === null) return;
     this.#loaded = { ...loaded, listen: { ...loaded.listen, ended: true } };
-    this.#unsent = [...this.#unsent, ended].slice(-UNSENT_KEPT);
+
+    const listen = this.#adopting && end === "finished" ? { ...ended, session: true } : ended;
+
+    this.#unsent = [...this.#unsent, listen].slice(-UNSENT_KEPT);
     this.sendListens();
   }
 
