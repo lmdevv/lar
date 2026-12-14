@@ -1017,7 +1017,11 @@ export class PlaybackController {
 
       return current;
     } catch (error) {
-      if (this.#early === early) this.#early = null;
+      if (this.#early === early) {
+        this.#early = null;
+        this.#choose(this.#playsNow());
+      }
+
       this.#update({ error: this.#env.describe(error) });
 
       return null;
@@ -1576,7 +1580,11 @@ export class PlaybackController {
     this.#adopting = false;
 
     if (adopted !== null && adopted.entry.track.id === entry.track.id) {
-      this.#loaded = { ...adopted, entry };
+      const { listen } = adopted;
+      const began = listen.began === null ? null : { ...listen.began, session: true };
+
+      this.#loaded = { ...adopted, entry, listen: { ...listen, began } };
+      this.#keepListens();
       this.#update({ ready: { itemId: entry.itemId, load: this.#generation } });
 
       return;

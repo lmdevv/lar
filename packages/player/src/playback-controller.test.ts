@@ -127,6 +127,23 @@ describe("PlaybackController", () => {
     expect(names(sent)).toStrictEqual(["play:a,b,0", "start:a"]);
   });
 
+  it("stays idle when another device changes the queue after a failed play", async () => {
+    const { controller, gates } = setup({ playCurrent: "1" });
+
+    controller.sync(queueOf([one], "1"));
+    await settle();
+    gates.play.holding = true;
+    const pending = controller.playTracks(["b"], 0);
+
+    await settle();
+    gates.play.fail("play", "The queue is full");
+    await pending;
+    controller.sync(queueOf([two], "2"));
+    await settle();
+
+    expect(controller.getSnapshot().engineStatus).toBe("idle");
+  });
+
   it("plays nothing it asked for ahead when the queue command fails, and keeps the song playing", async () => {
     const { controller, record, gates } = setup({ playCurrent: "1" });
 
@@ -1799,6 +1816,22 @@ describe("PlaybackController listening log", () => {
         end: "stopped",
         autoplay: true,
       }),
+    ]);
+  });
+
+  it("counts the song the host brings into a session as one session listen", async () => {
+    const run = await playing([one]);
+
+    run.listen(4_000);
+    run.controller.followSession(jam, true);
+    run.controller.sync(queueOf([entry("a", "s1")], "s1"));
+    await settle();
+    run.listen(6_000);
+    run.controller.followSession(null);
+    await settle();
+
+    expect(run.listened).toMatchObject([
+      { trackId: "a", startedAt: 1_000_000, heardMs: 10_000, session: true },
     ]);
   });
 
