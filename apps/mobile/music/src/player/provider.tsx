@@ -610,6 +610,7 @@ const createPhone = ({
 
       return platform.music.tracks.get({ trackId: asTrackId(trackId) });
     },
+    readQueue: platform.music.queue.get,
     jump: async (itemId) => {
       if (mode.current === "local") {
         controller.sync(playingView(local.update((held) => jumpLocal(held, itemId))));

@@ -404,6 +404,7 @@ export const setup = (
     readonly ticketMs?: number;
     readonly resume?: ResumePoint | null;
     readonly playCurrent?: string;
+    readonly readQueue?: MusicCommands["readQueue"];
     readonly baseUrl?: string;
     /** Songs the device holds a copy of, which play from it before any stream. */
     readonly copies?: ReadonlyArray<string>;
@@ -693,7 +694,7 @@ export const setup = (
   };
 
   const controller = new PlaybackController(
-    commands,
+    options.readQueue === undefined ? commands : { ...commands, readQueue: options.readQueue },
     sources,
     {
       mse: options.mse === true ? { flac: true, changeType: true } : null,

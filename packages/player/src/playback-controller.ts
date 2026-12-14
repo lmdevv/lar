@@ -266,6 +266,8 @@ export interface MusicCommands {
   readonly track: (trackId: string) => Promise<Track>;
   /** `music.queue.jump`: makes an entry the one playing. */
   readonly jump: (itemId: string) => Promise<void>;
+  /** Reads the shared queue after a jump. Local queues apply jumps directly. */
+  readonly readQueue?: () => Promise<{ readonly revision: number }>;
   /**
    * `music.play.report`: records a start the listener heard enough of in their history
    * (`heardToCountMs`). `startedAt` is when that start began playing, in milliseconds since the
@@ -507,6 +509,8 @@ interface PendingJump {
   readonly sentAt: number;
   /** The destination appeared in a queue update after this request, possibly for an earlier skip. */
   observed?: boolean;
+  /** A shared queue must catch up to the read made after this write. */
+  confirmAt?: "writing" | number;
 }
 
 /** What a load of a song gets: its source, or why nothing can play it. */
@@ -813,28 +817,7 @@ export class PlaybackController {
 
     const pending = this.#pendingJump;
 
-    if (pending !== null) {
-      // Reconnecting can coalesce several jumps. The listing and state can also report one twice.
-      const advances =
-        previous?.revision !== undefined && queue.revision !== undefined
-          ? queue.revision - previous.revision
-          : Number(previous?.current !== queue.current);
-
-      if (advances > 1) this.#earlierJumps.splice(0, advances - 1);
-
-      const earlier = this.#earlierJumps.findIndex((move) => move.itemId === queue.current);
-
-      if (advances > 0 && earlier >= 0) this.#earlierJumps.splice(0, earlier + 1);
-
-      const matches = queue.current === pending.itemId;
-      const confirmed = advances > 0 && earlier < 0 && (matches || pending.observed === true);
-
-      if (advances > 0) pending.observed = matches;
-
-      const stale = this.#env.now() - pending.sentAt > JUMP_GRACE_MS;
-
-      if (confirmed || stale) this.#pendingJump = null;
-    }
+    if (pending !== null && this.#confirmed(pending, previous, queue)) this.#pendingJump = null;
 
     if (this.#pendingJump === null) this.#follow(queue.current);
     else this.#loadPending();
@@ -842,6 +825,38 @@ export class PlaybackController {
     this.#dropStalePreload();
     this.#showNowPlaying();
     this.#notify();
+  }
+
+  #confirmed(pending: PendingJump, previous: QueueState | null, queue: QueueState): boolean {
+    if (pending.confirmAt !== undefined) {
+      // Switching to the phone's local queue also ends the wait for the server.
+      return (
+        queue.revision === undefined ||
+        (pending.confirmAt !== "writing" && queue.revision >= pending.confirmAt)
+      );
+    }
+
+    // Queues without a read only deliver positions. Count a repeated position once.
+    if (this.#env.now() - pending.sentAt > JUMP_GRACE_MS) return true;
+
+    if (previous?.current === queue.current) return false;
+
+    if (previous?.revision !== undefined && queue.revision !== undefined) {
+      const missed = queue.revision - previous.revision - 1;
+
+      if (missed > 0) this.#earlierJumps.splice(0, missed);
+    }
+
+    const earlier = this.#earlierJumps.findIndex((move) => move.itemId === queue.current);
+
+    if (earlier >= 0) this.#earlierJumps.splice(0, earlier + 1);
+
+    const matches = queue.current === pending.itemId;
+    const confirmed = earlier < 0 && (matches || pending.observed === true);
+
+    pending.observed = matches;
+
+    return confirmed;
   }
 
   /** Follows the settings after they changed on the server or on another device. */
@@ -1753,12 +1768,34 @@ export class PlaybackController {
     else void this.#load(entry, 0);
   }
 
+  /** The subscription can deliver any number of earlier moves before this write answers. */
+  async #writeJump(pending: PendingJump): Promise<void> {
+    const read = this.#queue?.revision === undefined ? undefined : this.#commands.readQueue;
+
+    if (read !== undefined) pending.confirmAt = "writing";
+    await this.#commands.jump(pending.itemId);
+
+    if (read === undefined || this.#pendingJump !== pending) return;
+
+    // Convex has applied the mutation by the time this read starts. React may have
+    // delivered that revision already, or may still be rendering an earlier one.
+    const queue = await read().catch(() => null);
+
+    if (this.#pendingJump !== pending) return;
+
+    // A failed read cannot undo a successful jump. Keep following the subscription.
+    if (queue === null) this.#pendingJump = null;
+    else pending.confirmAt = queue.revision;
+
+    if (this.#queue !== null) this.sync(this.#queue);
+  }
+
   /** Moves to `itemId` here at once and tells the core, which confirms it with the next sync. */
   async #jumpTo(itemId: string, play: boolean): Promise<void> {
     const pending = this.#moveTo(itemId, play);
 
     try {
-      await this.#commands.jump(itemId);
+      await this.#writeJump(pending);
     } catch (error) {
       // A later move replaced this one, so this failure no longer describes what plays here.
       if (this.#latestMove !== pending) {
@@ -1888,7 +1925,8 @@ export class PlaybackController {
   #sendMove(itemId: string): PendingJump {
     const move: PendingJump = { itemId, sentAt: this.#env.now() };
 
-    if (this.#pendingJump === null) this.#earlierJumps = [];
+    if (this.#pendingJump === null || this.#pendingJump.confirmAt !== undefined)
+      this.#earlierJumps = [];
     else {
       this.#earlierJumps.push(this.#pendingJump);
       this.#earlierJumps = this.#earlierJumps.filter(
@@ -2958,7 +2996,7 @@ export class PlaybackController {
 
   async #confirmJump(pending: PendingJump): Promise<void> {
     try {
-      await this.#commands.jump(pending.itemId);
+      await this.#writeJump(pending);
     } catch (error) {
       if (this.#latestMove !== pending) return;
       this.#pendingJump = null;
