@@ -159,6 +159,8 @@ export interface PlayerControllerOptions<Video extends StreamVideo = VideoPlayer
   readonly onNewSession: (positionMs: number, intentAt: number | null, play: boolean) => void;
   /** The quality to start at, from App Settings' Streaming Quality. */
   readonly quality: QualityChoice;
+  /** A temporary data-saving quality to use for the next negotiation. */
+  readonly qualityOverride?: () => QualityChoice | null;
   /**
    * When the viewer asked to play, in milliseconds since the epoch; startup stages count from it.
    * None for a start the player made on its own after one played.
@@ -784,7 +786,7 @@ export class PlayerController<Video extends StreamVideo = VideoPlayer> {
 
   #choices(replacing: Playback.Replacing): Playback.StreamChoices {
     return {
-      ...qualityRequest(this.#snapshot.quality, replacing),
+      ...qualityRequest(this.#options.qualityOverride?.() ?? this.#snapshot.quality, replacing),
       burnInSubtitle: Option.fromNullishOr(this.#burnIn),
     };
   }
