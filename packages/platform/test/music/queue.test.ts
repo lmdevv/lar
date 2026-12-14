@@ -333,6 +333,7 @@ describe.skipIf(stack === undefined)("music queue", { timeout: 240_000 }, () => 
     );
 
     const addedIds = added.flat();
+
     const before = await entriesOf(aiko);
 
     expect(before).toHaveLength(12);
@@ -388,6 +389,31 @@ describe.skipIf(stack === undefined)("music queue", { timeout: 240_000 }, () => 
     await aiko.signedIn.client.mutation(api.music.queue.autoplay, { on: false });
 
     expect(await titlesOf(aiko)).toEqual(["Song 00"]);
+  });
+
+  it("keeps songs added to the end ahead of autoplay after turning shuffle off", async () => {
+    if (stack === undefined) return;
+    const aiko = await member(stack, "aiko-shuffled-autoplay");
+    const shelf = await musicShelf(stack, [aiko], SONGS);
+    const client = aiko.signedIn.client;
+
+    const { current } = await client.mutation(api.music.queue.play, {
+      trackIds: [trackAt(shelf, 0)],
+    });
+    const before = await entriesOf(aiko);
+
+    expect(before.length).toBeGreaterThan(1);
+    await client.mutation(api.music.queue.shuffle, { on: true });
+
+    const { itemIds } = await client.mutation(api.music.queue.add, {
+      trackIds: [trackAt(shelf, 11), trackAt(shelf, 10)],
+    });
+
+    const expected = [current, ...itemIds, ...before.slice(1).map((entry) => entry.itemId)];
+
+    expect((await entriesOf(aiko)).map((entry) => entry.itemId)).toEqual(expected);
+    await client.mutation(api.music.queue.shuffle, { on: false });
+    expect((await entriesOf(aiko)).map((entry) => entry.itemId)).toEqual(expected);
   });
 
   it("tops the queue up on the last call of an add sent in several, though its songs are all missing", async () => {

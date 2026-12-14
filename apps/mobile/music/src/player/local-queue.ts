@@ -296,18 +296,15 @@ export const addLocal = <T extends Track>(
     ...entries.slice(insertAt),
   ].slice(0, MAX_QUEUE);
 
-  const order = queue.unshuffled;
-  const orderAt = order === null || !next ? 0 : order.indexOf(current ?? "") + 1;
+  const listed = listedOrder(entries, queue.unshuffled);
+  const listedAt = indexOf(listed, current);
+  const order = listed.map((entry) => entry.itemId);
+  const orderAt = next ? listedAt + 1 : endOfQueued(listed, listedAt);
 
   const unshuffled =
-    order === null
+    queue.unshuffled === null
       ? null
-      : keptOrder(
-          next
-            ? [...order.slice(0, orderAt), ...created.ids, ...order.slice(orderAt)]
-            : [...order, ...created.ids],
-          kept,
-        );
+      : keptOrder([...order.slice(0, orderAt), ...created.ids, ...order.slice(orderAt)], kept);
 
   return {
     ...edited(queue, kept, current ?? heldFrom(kept, new Set(created.ids), 0), unshuffled),
