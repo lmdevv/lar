@@ -12,7 +12,6 @@ import { Artwork } from "@/components/ui/artwork";
 import { IconButton } from "@/components/ui/icon-button";
 import { Text } from "@/components/ui/text";
 import { creditText } from "@/lib/credits";
-import { formatBadge } from "@/lib/playback-format";
 import { whereItPlays } from "@/lib/this-device";
 import { useWindowLayout } from "@/lib/window-layout";
 import { useNowPlaying } from "@/player";
@@ -67,7 +66,6 @@ export function PlayerBar({ inspector }: { readonly inspector: Inspector }) {
   if (nowPlaying === null) return hidden ? <HiddenSongBar /> : null;
 
   const { gap, song, tools, extras } = widthClass === "wide" ? BAR.wide : BAR.tablet;
-  const badge = extras ? formatBadge(nowPlaying) : null;
   const lit = inspector.open ? inspector.tab : null;
   const lyrics = lyricsButton(inspector.offer, false);
   const artists = creditText(nowPlaying);
@@ -109,13 +107,6 @@ export function PlayerBar({ inspector }: { readonly inspector: Inspector }) {
           <Scrubber inline />
         </View>
         <View className={`shrink-0 flex-row items-center justify-end gap-2 ${tools}`}>
-          {badge === null ? null : (
-            <View className="rounded-xs border border-border px-ios-6 py-ios-3">
-              <Text variant="mono" tone="muted" numberOfLines={1}>
-                {badge}
-              </Text>
-            </View>
-          )}
           <IconButton
             icon={MessageSquareQuote}
             label={lyrics.label}

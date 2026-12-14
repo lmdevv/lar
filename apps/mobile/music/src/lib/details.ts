@@ -1,4 +1,5 @@
 import { useAllPages, useFirstRows } from "@lar-media/mobile-core/pages";
+import type { Personal } from "@lar-media/player/home-shelves";
 import type { PlatformSdk } from "@lar-media/sdk/promise";
 import type { PagedQuery, PageOpts, Paged } from "@lar-media/mobile-core/pages";
 import { useMemo } from "react";
@@ -13,7 +14,7 @@ import type {
   PlaylistId,
 } from "./models";
 import { rowsRead } from "./detail-state";
-import { useMusic, useReadSettled } from "./platform";
+import { useMusic, useQueryState, useReadSettled } from "./platform";
 
 type Music = PlatformSdk["music"];
 
@@ -127,6 +128,22 @@ export const preloadPlaylist = (music: Music, playlistId: PlaylistId): void => {
  * the copy held from launch (`HeldHome`).
  */
 export const LIBRARY_HOME = {};
+
+/**
+ * The arguments every screen reads `music.library.personal` with, so they share one subscription
+ * with the copy held from launch (`HeldHome`).
+ */
+export const LIBRARY_PERSONAL = {};
+
+/**
+ * The shelves built from what you play, or undefined while they load. A failure reads as
+ * undefined too and never throws: Home then shows only what `music.library.home` gives it.
+ */
+export const usePersonal = (): Personal | undefined => {
+  const state = useQueryState(useMusic().library.personal, LIBRARY_PERSONAL);
+
+  return state.status === "success" ? state.data : undefined;
+};
 
 /** How many plays Home and Search read for their recently played songs. */
 export const RECENT_PLAYS = 50;
