@@ -1005,6 +1005,7 @@ const make = Effect.gen(function* () {
     previous: Option.Option<RunScope>,
     number: number,
     startSegment: number,
+    requested = startSegment,
   ) {
     const folder = yield* Ref.updateAndGet(session.runFolders, (made) => made + 1);
     const directory = path.join(session.directory, String(folder));
@@ -1095,7 +1096,7 @@ const make = Effect.gen(function* () {
       paused: yield* Ref.make(false),
     };
 
-    yield* Ref.set(session.requested, startSegment);
+    yield* Ref.set(session.requested, requested);
     const replaced = yield* Ref.getAndSet(session.generation, generation);
 
     if (number > 1 && replaced.number !== number) {
@@ -1831,6 +1832,7 @@ const make = Effect.gen(function* () {
         Option.none(),
         current.number + (lost ? 1 : 0),
         startSegment,
+        index,
       );
     }).pipe(
       Effect.onError(() => beginStop(session, claimed)),

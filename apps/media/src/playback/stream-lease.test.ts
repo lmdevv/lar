@@ -413,6 +413,10 @@ describe.skipIf(!hasFfmpeg)("stream liveness", () => {
           assert.deepStrictEqual(yield* logsOf("Stream.moved", stream.streamId), []);
           assert.deepStrictEqual(yield* endedEvents(stream.streamId), []);
 
+          yield* Effect.sleep(QUIET);
+          const again = yield* logsOf("Stream.released", stream.streamId);
+
+          assert.deepInclude(again[1]?.annotations, { segment: 3 });
           yield* stop(stream);
         }),
       60_000,
