@@ -98,6 +98,8 @@ export interface QueueEntry<T extends Track = Track> {
 
 /** The listener's queue as the core keeps it (`music.queue.get` and every `music.queue.list` page). */
 export interface QueueState<T extends Track = Track> {
+  /** Server queue revision. Local queues apply their moves synchronously. */
+  readonly revision?: number;
   /** Every entry the listener may play, in play order. */
   readonly entries: ReadonlyArray<QueueEntry<T>>;
   /**
@@ -797,6 +799,8 @@ export class PlaybackController {
    * group session the session's (`followSession`).
    */
   sync(queue: QueueState): void {
+    const previous = this.#queue;
+
     this.#queue = queue;
 
     if (this.#session !== null) {
@@ -808,12 +812,23 @@ export class PlaybackController {
     const pending = this.#pendingJump;
 
     if (pending !== null) {
-      // When skips revisit a song, its first echo can belong to an earlier jump.
+      // Reconnecting can coalesce several jumps. The listing and state can also report one twice.
+      const advances =
+        previous?.revision !== undefined && queue.revision !== undefined
+          ? queue.revision - previous.revision
+          : Number(previous?.current !== queue.current);
+
+      if (advances > 1) this.#earlierJumps.splice(0, advances - 1);
+
       const earlier = this.#earlierJumps.findIndex((move) => move.itemId === queue.current);
 
-      if (earlier >= 0) this.#earlierJumps.splice(0, earlier + 1);
+      if (advances > 0 && earlier >= 0) this.#earlierJumps.splice(0, earlier + 1);
 
-      const confirmed = earlier < 0 && queue.current === pending.itemId;
+      const confirmed =
+        advances > 0 &&
+        earlier < 0 &&
+        (queue.current === pending.itemId || previous?.current === pending.itemId);
+
       const stale = this.#env.now() - pending.sentAt > JUMP_GRACE_MS;
 
       if (confirmed || stale) this.#pendingJump = null;
@@ -2837,7 +2852,7 @@ export class PlaybackController {
 
         this.#update(
           playing
-            ? { engineStatus: "playing", error: null, autoplayBlocked: false }
+            ? { engineStatus: "playing", autoplayBlocked: false }
             : { engineStatus: "paused" },
         );
         this.#showNowPlaying();

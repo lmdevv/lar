@@ -171,6 +171,7 @@ export const queueStateOf = <Row, T extends Track>(
   entries: listing.rows.map(entryOf),
   complete: listing.revision === info.revision,
   current: info.current,
+  revision: info.revision,
   shuffle: info.shuffle,
   repeat: info.repeat,
   autoplay: info.autoplay,

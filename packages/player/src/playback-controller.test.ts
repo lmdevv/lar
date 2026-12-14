@@ -485,6 +485,7 @@ describe("PlaybackController", () => {
 
     const forward = controller.next();
 
+    controller.sync({ ...second, complete: false });
     controller.sync(second);
     gates.jump.release("2");
     await forward;
@@ -503,6 +504,20 @@ describe("PlaybackController", () => {
     await back;
 
     expect(controller.getSnapshot().current).toBe("2");
+  });
+
+  it("follows a remote move after reconnection coalesces repeated skips", async () => {
+    const { controller } = setup();
+    const tracks = [one, two, three];
+
+    controller.sync(queueOf(tracks, "1", { revision: 1 }));
+    await controller.next();
+    await controller.previous();
+    await controller.next();
+    controller.sync(queueOf(tracks, "2", { revision: 4 }));
+    controller.sync(queueOf(tracks, "1", { revision: 5 }));
+
+    expect(controller.getSnapshot().current).toBe("1");
   });
 
   it("follows a move made elsewhere: loads it while playing, shows it while paused", async () => {
