@@ -83,13 +83,13 @@ const CLIENT_NAME_MAX = 64;
 export const OAUTH_STATE_MAX = 512;
 
 /** Syntax of an opaque MCP OAuth access token: `moa_<rowId>.<secret>`. */
-export const OAUTH_ACCESS_TOKEN_PATTERN = /^moa_[a-z0-9]{1,64}\.[\w-]{20,128}$/u;
+export const OAUTH_ACCESS_TOKEN_PATTERN = /^moa_([a-z0-9]{1,64})\.([\w-]{20,128})$/u;
 
 /** Syntax of a rotating MCP OAuth refresh token: `mor_<rowId>.<secret>`. */
-export const OAUTH_REFRESH_TOKEN_PATTERN = /^mor_[a-z0-9]{1,64}\.[\w-]{20,128}$/u;
+export const OAUTH_REFRESH_TOKEN_PATTERN = /^mor_([a-z0-9]{1,64})\.([\w-]{20,128})$/u;
 
 /** Syntax of a one-time OAuth authorization code: `moc_<rowId>.<secret>`. */
-export const OAUTH_CODE_PATTERN = /^moc_[a-z0-9]{1,64}\.[\w-]{20,128}$/u;
+export const OAUTH_CODE_PATTERN = /^moc_([a-z0-9]{1,64})\.([\w-]{20,128})$/u;
 
 const CLIENT_ID_PATTERN = /^mc_([a-z0-9]{1,64})$/u;
 
@@ -185,6 +185,45 @@ export const validateRedirectUri = (raw: string): ValidatedRedirectUri | null =>
   }
 
   return null;
+};
+
+/** Checks all registered callbacks before removing duplicates. */
+export const registeredRedirects = (uris: ReadonlyArray<string>) => {
+  if (uris.length === 0 || uris.length > OAUTH_REDIRECT_URIS_MAX)
+    return { error: `Provide 1 to ${String(OAUTH_REDIRECT_URIS_MAX)} redirect URIs` };
+
+  if (uris.some((uri) => validateRedirectUri(uri) === null))
+    return { error: "Redirect URIs must use https or http loopback without fragments" };
+
+  return { redirectUris: [...new Set(uris)] };
+};
+
+// Only the port can vary for a native IP loopback callback (RFC 8252 §7.3).
+const nativeLoopback = /^http:\/\/(?:127\.0\.0\.1|\[::1\])(?::[0-9]+)?(?=[/?]|$)/u;
+
+const withoutLoopbackPort = (uri: string): string =>
+  uri.replace(nativeLoopback, (authority) => authority.replace(/:[0-9]+$/u, ""));
+
+/** Checks registration at authorization time. Code exchange binds the full chosen URI. */
+export const matchesRegisteredRedirect = (
+  client: {
+    readonly applicationType: "native" | "web";
+    readonly redirectUris: ReadonlyArray<string>;
+  },
+  uri: string,
+): boolean => {
+  if (client.redirectUris.includes(uri)) return true;
+
+  if (
+    client.applicationType !== "native" ||
+    !nativeLoopback.test(uri) ||
+    validateRedirectUri(uri) === null
+  )
+    return false;
+
+  const callback = withoutLoopbackPort(uri);
+
+  return client.redirectUris.some((registered) => withoutLoopbackPort(registered) === callback);
 };
 
 /** Canonical MCP resource URI for a door whose base URL is `baseUrl`: `<baseUrl>/mcp`. */

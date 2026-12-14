@@ -78,16 +78,12 @@ const apiKeyBaseFields = {
   internetEpoch: v.optional(v.number()),
 };
 
-const oauthDoor = v.union(v.literal("household"), v.literal("guest"));
-
 const oauthRequestFields = {
   clientId: v.id("oauthClients"),
   /** Exact registered callback URI bound to this authorization request. */
   redirectUri: v.string(),
   /** Canonical MCP resource URI (`<origin>/mcp`) bound to this request. */
   resource: v.string(),
-  /** Install door where authorization started (`household` or `guest`). */
-  door: oauthDoor,
   /** PKCE S256 code challenge (43-char unpadded base64url). */
   codeChallenge: v.string(),
   /** Client's opaque state parameter, returned unchanged to the callback. */
@@ -278,8 +274,6 @@ export default defineSchema({
         redirectOrigin: v.string(),
         /** Canonical MCP resource URI (`<origin>/mcp`) this grant is bound to. */
         resource: v.string(),
-        /** Install door this grant is bound to (`household` or `guest`). */
-        door: oauthDoor,
         /** SHA-256 hex digest of the current opaque access token secret. */
         accessTokenHash: v.string(),
         /** When the current access token expires (epoch ms). */
@@ -304,7 +298,6 @@ export default defineSchema({
     /** Exact registered callback URIs (HTTPS or HTTP loopback). */
     redirectUris: v.array(v.string()),
     applicationType: v.union(v.literal("native"), v.literal("web")),
-    door: oauthDoor,
     lastUsedAt: v.number(),
   }).index("by_last_used", ["lastUsedAt"]),
 
@@ -323,7 +316,6 @@ export default defineSchema({
         expiresInDays: v.optional(v.number()),
         sessionGeneration: v.number(),
         keyGeneration: v.number(),
-        internetEpoch: v.optional(v.number()),
         /** SHA-256 hex digest of the one-time authorization code secret. */
         codeHash: v.string(),
         /** Short-lived deadline for exchanging the authorization code. */

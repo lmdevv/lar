@@ -220,7 +220,7 @@ describe.skipIf(core === undefined)("/mcp on the core", () => {
         client_name: "Executor",
         application_type: "native",
         token_endpoint_auth_method: "none",
-        redirect_uris: [callback],
+        redirect_uris: ["http://127.0.0.1:54321/api/oauth/callback"],
       }),
     });
 

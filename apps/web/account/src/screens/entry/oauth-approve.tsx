@@ -1,51 +1,45 @@
 import { OAUTH_MCP_SCOPE } from "@lar-media/contracts/mcp-oauth";
 import { Button } from "@lar-media/ui/components/button";
-import { Checkbox } from "@lar-media/ui/components/checkbox";
 import { Spinner } from "@lar-media/ui/components/spinner";
-import { Switch } from "@lar-media/ui/components/switch";
-import { FieldError } from "@lar-media/ui/components/text-field";
 import { Match } from "effect";
-import { GlobeIcon } from "lucide-react";
-import { useId, useState } from "react";
+import { useState } from "react";
 import type { FormEvent, ReactNode } from "react";
 
-import { Muted, Notice, SelectField } from "@/components/admin/parts";
+import { Muted } from "@/components/admin/parts";
 import {
   DEFAULT_KEY_SCOPES,
-  EXPIRY_CHOICES,
-  SCOPE_LABELS,
-  SCOPE_ORDER,
+  PermissionFields,
+  expiryDays,
   isKeyScope,
+  orderKeyScopes,
 } from "@/screens/people/credentials";
 import type { Expiry, KeyScope } from "@/screens/people/credentials";
 
+import { ApprovalActions, ApprovalOutcome, isAnswerBusy } from "./device";
+import type { Answer } from "./device";
+
 /** Details of a pending MCP OAuth request shown for explicit approval. */
-export interface PendingOAuth {
+export interface OAuthRequest {
   readonly requestId: string;
   /** Client-supplied name; unverified, shown alongside the verified callback origin. */
   readonly clientName: string;
   readonly redirectUri: string;
   readonly redirectOrigin: string;
   readonly resource: string;
-  readonly door: "household" | "guest";
   readonly requestedScopes: ReadonlyArray<string>;
-  readonly internetAvailable: boolean;
-  readonly username: string;
 }
-
-/** What an in-flight approve or deny call is doing. */
-export type Answer =
-  | { readonly kind: "idle" }
-  | { readonly kind: "approving" }
-  | { readonly kind: "denying" }
-  | { readonly kind: "failed"; readonly message: string };
 
 /** Each step of the MCP OAuth approval page. */
 export type OAuthApproveStep =
   | { readonly kind: "checking" }
   | { readonly kind: "unreachable"; readonly message: string }
   | { readonly kind: "invalid"; readonly title: string; readonly message: string }
-  | { readonly kind: "decide"; readonly request: PendingOAuth; readonly answer: Answer }
+  | {
+      readonly kind: "decide";
+      readonly request: OAuthRequest;
+      readonly username: string;
+      readonly answer: Answer;
+    }
   | {
       readonly kind: "returning";
       readonly outcome: "approved" | "denied";
@@ -56,8 +50,7 @@ export type OAuthApproveStep =
 /** User choices submitted when explicitly approving an OAuth connection. */
 export interface ApprovalSelection {
   readonly scopes: ReadonlyArray<KeyScope>;
-  readonly expiresInDays?: number | undefined;
-  readonly internet?: boolean | undefined;
+  readonly expiresInDays?: number;
 }
 
 /** Callbacks for the OAuth approval view. */
@@ -98,24 +91,25 @@ export function OAuthApproveView({
     Match.discriminatorsExhaustive("kind")({
       checking: () => <Spinner className="size-6 text-text" label="Checking request" />,
       unreachable: ({ message }) => (
-        <Outcome title="Can't check that request." line={message}>
+        <ApprovalOutcome title="Can't check that request." line={message}>
           <Button size="lg" onClick={actions.onRetry}>
             Try again
           </Button>
-        </Outcome>
+        </ApprovalOutcome>
       ),
-      invalid: ({ title, message }) => <Outcome title={title} line={message} />,
-      decide: ({ request, answer }) => (
+      invalid: ({ title, message }) => <ApprovalOutcome title={title} line={message} />,
+      decide: ({ request, username, answer }) => (
         <Decide
           key={request.requestId}
           request={request}
+          username={username}
           grantable={grantable}
           answer={answer}
           actions={actions}
         />
       ),
       returning: ({ outcome, clientName, redirectUrl }) => (
-        <Outcome
+        <ApprovalOutcome
           title={
             outcome === "approved"
               ? `Returning to ${clientName}.`
@@ -129,29 +123,9 @@ export function OAuthApproveView({
           >
             Continue to {clientName}
           </a>
-        </Outcome>
+        </ApprovalOutcome>
       ),
     }),
-  );
-}
-
-function Outcome({
-  title,
-  line,
-  children,
-}: {
-  readonly title: string;
-  readonly line: string;
-  readonly children?: ReactNode;
-}) {
-  return (
-    <section className="flex flex-col items-start gap-6">
-      <div className="flex flex-col gap-2">
-        <h2 className="text-heading/heading font-bold text-text">{title}</h2>
-        <p className="text-body/body text-text-muted">{line}</p>
-      </div>
-      {children}
-    </section>
   );
 }
 
@@ -166,20 +140,21 @@ function Row({ label, children }: { readonly label: string; readonly children: R
 
 function Decide({
   request,
+  username,
   grantable,
   answer,
   actions,
 }: {
-  readonly request: PendingOAuth;
+  readonly request: OAuthRequest;
+  readonly username: string;
   readonly grantable: ReadonlyArray<KeyScope>;
   readonly answer: Answer;
   readonly actions: OAuthApproveActions;
 }) {
-  const internetId = useId();
   const requested = request.requestedScopes.filter((scope) => scope !== OAUTH_MCP_SCOPE);
 
-  const offered = SCOPE_ORDER.filter(isKeyScope).filter(
-    (scope) => grantable.includes(scope) && (requested.length === 0 || requested.includes(scope)),
+  const offered = orderKeyScopes(grantable).filter(
+    (scope) => requested.length === 0 || requested.includes(scope),
   );
 
   const [scopes, setScopes] = useState<ReadonlyArray<KeyScope>>(() =>
@@ -187,32 +162,26 @@ function Decide({
   );
 
   const [expiry, setExpiry] = useState<Expiry>("90");
-  const [internet, setInternet] = useState(false);
-
-  const busy = answer.kind === "approving" || answer.kind === "denying";
+  const busy = isAnswerBusy(answer);
   const chosen = scopes.filter((scope) => offered.includes(scope));
-  const needsInternet = request.door === "guest";
-
-  const canApprove =
-    !busy && chosen.length > 0 && (!needsInternet || (request.internetAvailable && internet));
 
   const submit = (event: FormEvent<HTMLFormElement>): void => {
     event.preventDefault();
 
-    if (!canApprove) return;
+    if (busy || chosen.length === 0) return;
 
-    actions.onApprove({
-      scopes: chosen,
-      expiresInDays: expiry === "never" ? undefined : Number(expiry),
-      internet: needsInternet ? internet : undefined,
-    });
+    const expiresInDays = expiryDays(expiry);
+
+    actions.onApprove(
+      expiresInDays === undefined ? { scopes: chosen } : { scopes: chosen, expiresInDays },
+    );
   };
 
   return (
     <form onSubmit={submit} className="flex max-w-140 flex-col gap-6">
       <div className="flex flex-col gap-2">
         <h2 className="text-heading/heading font-bold text-text">
-          {request.clientName} wants MCP access as {request.username}.
+          {request.clientName} wants MCP access as {username}.
         </h2>
         <Muted>
           The application name is self-reported and unverified. Check the callback address below
@@ -221,7 +190,7 @@ function Decide({
       </div>
 
       <dl className="flex flex-col">
-        <Row label="Account">{request.username}</Row>
+        <Row label="Account">{username}</Row>
         <Row label="Callback">
           <span className="font-mono text-label/label">{request.redirectOrigin}</span>
           <div className="font-mono text-caption/caption break-all text-text-muted">
@@ -233,36 +202,15 @@ function Decide({
         </Row>
       </dl>
 
-      <fieldset className="flex flex-col">
-        <legend className="pb-1 font-sans text-label/label font-medium text-text-muted">
-          Tool permissions
-        </legend>
-        {offered.length === 0 ? (
-          <Notice>Your account cannot grant the requested permissions.</Notice>
-        ) : null}
-        {offered.map((scope) => (
-          <label key={scope} className="flex h-10 cursor-pointer items-center gap-3">
-            <Checkbox
-              checked={scopes.includes(scope)}
-              disabled={busy}
-              onCheckedChange={(on) =>
-                setScopes(
-                  on
-                    ? [...scopes.filter((each) => each !== scope), scope]
-                    : scopes.filter((each) => each !== scope),
-                )
-              }
-            />
-            <span className="font-sans text-label/label text-text">{SCOPE_LABELS[scope]}</span>
-          </label>
-        ))}
-      </fieldset>
-
-      <SelectField
-        label="Expires after"
-        value={expiry}
-        options={EXPIRY_CHOICES}
-        onChange={setExpiry}
+      <PermissionFields
+        legend="Tool permissions"
+        offered={offered}
+        empty="Your account cannot grant the requested permissions."
+        scopes={scopes}
+        expiry={expiry}
+        disabled={busy}
+        onScopesChange={setScopes}
+        onExpiryChange={setExpiry}
       />
 
       <Muted>
@@ -270,46 +218,7 @@ function Decide({
         API keys.
       </Muted>
 
-      {needsInternet ? (
-        request.internetAvailable ? (
-          <div className="flex h-10 items-center justify-between gap-4">
-            <label
-              htmlFor={internetId}
-              className="flex items-center gap-3 font-sans text-label/label text-text"
-            >
-              <GlobeIcon className="size-4 text-text-muted" strokeWidth={2} aria-hidden />
-              Allow from the internet
-            </label>
-            <Switch
-              id={internetId}
-              checked={internet}
-              disabled={busy}
-              onCheckedChange={setInternet}
-            />
-          </div>
-        ) : (
-          <Notice>Agents from the internet are currently turned off by an admin.</Notice>
-        )
-      ) : null}
-
-      <div className="flex flex-col gap-3">
-        <div className="flex gap-3">
-          <Button
-            type="button"
-            variant="ghost"
-            size="lg"
-            className="flex-1 sm:flex-none"
-            disabled={busy}
-            onClick={actions.onDeny}
-          >
-            Deny
-          </Button>
-          <Button type="submit" size="lg" className="flex-1 sm:flex-none" disabled={!canApprove}>
-            Approve
-          </Button>
-        </div>
-        {answer.kind === "failed" ? <FieldError>{answer.message}</FieldError> : null}
-      </div>
+      <ApprovalActions answer={answer} canApprove={chosen.length > 0} onDeny={actions.onDeny} />
     </form>
   );
 }

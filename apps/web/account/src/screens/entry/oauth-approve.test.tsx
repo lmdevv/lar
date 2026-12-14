@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { disabledButton, noop, textOf } from "@/components/admin/testing";
 
 import { initialApprovedScopes, OAuthApproveView } from "./oauth-approve";
-import type { OAuthApproveStep, PendingOAuth } from "./oauth-approve";
+import type { OAuthApproveStep, OAuthRequest } from "./oauth-approve";
 import { oauthApproveStep } from "./oauth-approve-step";
 import type { OAuthLookup } from "./oauth-approve-step";
 
@@ -14,24 +14,18 @@ const lookupData = (fields: Partial<OAuthLookup> = {}): OAuthLookup => ({
   redirectUri: "http://127.0.0.1:41234/api/oauth/callback",
   redirectOrigin: "http://127.0.0.1:41234",
   resource: "http://nas.tailnet.ts.net:8080/mcp",
-  door: "household",
   requestedScopes: ["mcp"],
   state: "pending",
-  expiresAt: Date.UTC(2026, 11, 14, 12, 0),
-  internetAvailable: false,
   ...fields,
 });
 
-const pendingRequest = (fields: Partial<PendingOAuth> = {}): PendingOAuth => ({
+const pendingRequest = (fields: Partial<OAuthRequest> = {}): OAuthRequest => ({
   requestId: "req123",
   clientName: "Executor",
   redirectUri: "http://127.0.0.1:41234/api/oauth/callback",
   redirectOrigin: "http://127.0.0.1:41234",
   resource: "http://nas.tailnet.ts.net:8080/mcp",
-  door: "household",
   requestedScopes: ["mcp"],
-  internetAvailable: false,
-  username: "ada",
   ...fields,
 });
 
@@ -54,18 +48,46 @@ const view = (step: OAuthApproveStep) => (
 );
 
 describe("oauthApproveStep", () => {
-  const me = { username: "ada", scopes: [...GRANTABLE] };
+  const username = "ada";
 
-  it("shows invalid when request id is missing or ended", () => {
+  it("shows checking while the lookup is loading", () => {
+    expect(
+      oauthApproveStep({
+        requestId: "req123",
+        lookup: { status: "loading" },
+        answer: { kind: "idle" },
+        username,
+      }),
+    ).toEqual({ kind: "checking" });
+  });
+
+  it("shows invalid when request id is missing, not found, or ended", () => {
     expect(
       oauthApproveStep({
         requestId: undefined,
         lookup: { status: "loading" },
-        decision: null,
         answer: { kind: "idle" },
-        me,
+        username,
       }),
     ).toMatchObject({ kind: "invalid", title: "Missing authorization request." });
+
+    expect(
+      oauthApproveStep({
+        requestId: "   ",
+        lookup: { status: "loading" },
+        answer: { kind: "idle" },
+        username,
+      }),
+    ).toMatchObject({ kind: "invalid", title: "Missing authorization request." });
+
+    expect(
+      oauthApproveStep({
+        requestId: "req123",
+        lookup: { status: "error", error: { _tag: "NotFound" }, retry: noop },
+        answer: { kind: "idle" },
+        username,
+      }),
+    ).toMatchObject({ kind: "invalid", title: "That authorization request wasn't found." });
 
     for (const [state, title] of [
       ["expired", "This request has expired."],
@@ -77,12 +99,46 @@ describe("oauthApproveStep", () => {
         oauthApproveStep({
           requestId: "req123",
           lookup: { status: "success", data: lookupData({ state }) },
-          decision: null,
           answer: { kind: "idle" },
-          me,
+          username,
         }),
       ).toMatchObject({ kind: "invalid", title });
     }
+  });
+
+  it("shows unreachable when lookup fails for another reason", () => {
+    expect(
+      oauthApproveStep({
+        requestId: "req123",
+        lookup: {
+          status: "error",
+          error: { _tag: "TransportError", message: "down" },
+          retry: noop,
+        },
+        answer: { kind: "idle" },
+        username,
+      }),
+    ).toMatchObject({ kind: "unreachable" });
+  });
+
+  it("keeps the approval form mounted while approve or deny is in flight", () => {
+    expect(
+      oauthApproveStep({
+        requestId: "req123",
+        lookup: { status: "success", data: lookupData({ state: "approved" }) },
+        answer: { kind: "approving" },
+        username,
+      }),
+    ).toMatchObject({ kind: "decide", username, answer: { kind: "approving" } });
+
+    expect(
+      oauthApproveStep({
+        requestId: "req123",
+        lookup: { status: "success", data: lookupData({ state: "denied" }) },
+        answer: { kind: "denying" },
+        username,
+      }),
+    ).toMatchObject({ kind: "decide", username, answer: { kind: "denying" } });
   });
 
   it("transitions to returning once approved or denied", () => {
@@ -90,13 +146,13 @@ describe("oauthApproveStep", () => {
       oauthApproveStep({
         requestId: "req123",
         lookup: { status: "success", data: lookupData({ state: "approved" }) },
-        decision: {
-          kind: "approved",
+        answer: {
+          kind: "returning",
+          outcome: "approved",
           clientName: "Executor",
           redirectUrl: "http://127.0.0.1:41234/api/oauth/callback?code=moc_1.s",
         },
-        answer: { kind: "approving" },
-        me,
+        username,
       }),
     ).toEqual({
       kind: "returning",
@@ -118,6 +174,7 @@ describe("OAuthApproveView", () => {
     const element = view({
       kind: "decide",
       request: pendingRequest(),
+      username: "ada",
       answer: { kind: "idle" },
     });
 
@@ -132,13 +189,16 @@ describe("OAuthApproveView", () => {
     expect(text).toContain("Browse movies");
     expect(text).toContain("Browse music");
     expect(text).toContain("Admin");
+    expect(text).not.toContain("Allow from the internet");
     expect(disabledButton(element, "Approve")).toBe(false);
+    expect(disabledButton(element, "Deny")).toBe(false);
   });
 
   it("limits explicit scope requests to the permissions this account can grant", () => {
     const element = view({
       kind: "decide",
       request: pendingRequest({ requestedScopes: ["mcp", "music:read"] }),
+      username: "ada",
       answer: { kind: "idle" },
     });
 
@@ -149,6 +209,7 @@ describe("OAuthApproveView", () => {
     const unavailable = view({
       kind: "decide",
       request: pendingRequest({ requestedScopes: ["music:edit"] }),
+      username: "ada",
       answer: { kind: "idle" },
     });
 
@@ -156,29 +217,43 @@ describe("OAuthApproveView", () => {
     expect(textOf(unavailable)).toContain("cannot grant");
   });
 
-  it("requires explicit internet approval for guest-door requests", () => {
-    const guestOff = view({
+  it("disables controls while approving or denying and shows submission errors", () => {
+    const busy = view({
       kind: "decide",
-      request: pendingRequest({ door: "guest", internetAvailable: false }),
-      answer: { kind: "idle" },
+      request: pendingRequest(),
+      username: "ada",
+      answer: { kind: "approving" },
     });
 
-    expect(textOf(guestOff)).toContain("Agents from the internet are currently turned off");
-    expect(disabledButton(guestOff, "Approve")).toBe(true);
+    expect(disabledButton(busy, "Approve")).toBe(true);
+    expect(disabledButton(busy, "Deny")).toBe(true);
 
-    const guestOn = view({
+    const failed = view({
       kind: "decide",
-      request: pendingRequest({ door: "guest", internetAvailable: true }),
-      answer: { kind: "idle" },
+      request: pendingRequest(),
+      username: "ada",
+      answer: {
+        kind: "failed",
+        message: "That request has expired. Start again from your MCP client.",
+      },
     });
 
-    expect(textOf(guestOn)).toContain("Allow from the internet");
-    // Unchecked by default, so Approve stays disabled until explicitly toggled on.
-    expect(disabledButton(guestOn, "Approve")).toBe(true);
+    expect(textOf(failed)).toContain("That request has expired. Start again from your MCP client.");
+    expect(disabledButton(failed, "Approve")).toBe(false);
+    expect(disabledButton(failed, "Deny")).toBe(false);
   });
 
-  it("renders a fallback return link after approval or denial", () => {
-    const html = renderToStaticMarkup(
+  it("renders checking, unreachable retry, and fallback return links after approval or denial", () => {
+    expect(renderToStaticMarkup(view({ kind: "checking" }))).toContain(
+      'aria-label="Checking request"',
+    );
+
+    const unreachable = view({ kind: "unreachable", message: "Can't reach the server." });
+
+    expect(textOf(unreachable)).toContain("Can't check that request.");
+    expect(disabledButton(unreachable, "Try again")).toBe(false);
+
+    const approvedHtml = renderToStaticMarkup(
       view({
         kind: "returning",
         outcome: "approved",
@@ -187,9 +262,20 @@ describe("OAuthApproveView", () => {
       }),
     );
 
-    expect(html).toContain("Returning to Executor.");
-    expect(html).toContain(
+    expect(approvedHtml).toContain("Returning to Executor.");
+    expect(approvedHtml).toContain(
       'href="http://127.0.0.1:41234/api/oauth/callback?code=moc_1.s&amp;state=st"',
     );
+
+    const deniedHtml = renderToStaticMarkup(
+      view({
+        kind: "returning",
+        outcome: "denied",
+        clientName: "Executor",
+        redirectUrl: "http://127.0.0.1:41234/api/oauth/callback?error=access_denied",
+      }),
+    );
+
+    expect(deniedHtml).toContain("Denied access for Executor.");
   });
 });

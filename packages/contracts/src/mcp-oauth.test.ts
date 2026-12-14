@@ -8,6 +8,7 @@ import {
   isValidCodeChallenge,
   isValidCodeVerifier,
   matchesMcpResource,
+  matchesRegisteredRedirect,
   normalizeClientName,
   normalizeResourceUri,
   OAUTH_ALLOWED_SCOPES,
@@ -15,6 +16,30 @@ import {
   parseRequestedScopes,
   validateRedirectUri,
 } from "./mcp-oauth";
+
+describe("native callback ports", () => {
+  it.each(["127.0.0.1", "[::1]"])(
+    "allows a new port only for the same native IP callback on %s",
+    (host) => {
+      const registered = `http://${host}:1234/cb?app=lar`;
+      const changed = `http://${host}:5678/cb?app=lar`;
+      const client = { applicationType: "native", redirectUris: [registered] } as const;
+
+      expect(matchesRegisteredRedirect(client, changed)).toBe(true);
+      expect(matchesRegisteredRedirect(client, changed + "2")).toBe(false);
+      expect(matchesRegisteredRedirect(client, changed.replace("/cb", "/other"))).toBe(false);
+      expect(matchesRegisteredRedirect(client, changed.replace(host, "localhost"))).toBe(false);
+      expect(matchesRegisteredRedirect(client, changed.replace("5678", "99999"))).toBe(false);
+      expect(matchesRegisteredRedirect({ ...client, applicationType: "web" }, changed)).toBe(false);
+      expect(
+        matchesRegisteredRedirect(
+          { ...client, redirectUris: ["https://example.org:1234/cb"] },
+          "https://example.org:5678/cb",
+        ),
+      ).toBe(false);
+    },
+  );
+});
 
 describe("validateRedirectUri", () => {
   it("accepts exact HTTPS callbacks and HTTP loopback callbacks", () => {

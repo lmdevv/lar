@@ -11,22 +11,12 @@ import { loadPassKeys, PASS_PARAM } from "@lar-media/contracts/sign-in";
 import type { PassDoor, SignInProvider } from "@lar-media/contracts/sign-in";
 import { ConvexHttpClient } from "convex/browser";
 import { Schema } from "effect";
-import { afterAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import { api, internal } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { runFunction } from "../../admin";
-import { sharedAdmin } from "../../devices";
-import { GUEST_ADDRESS, setGuestAddress } from "../../guests";
-import {
-  createPerson,
-  failureOf,
-  newClientAddress,
-  refusal,
-  signIn,
-  signInAs,
-  unique,
-} from "../../sign-in";
+import { createPerson, newClientAddress, refusal, signIn, signInAs, unique } from "../../sign-in";
 import type { SignedIn } from "../../sign-in";
 import { coreStackFromEnvFile } from "../../stack-env";
 import type { CoreStack } from "../../stack-env";
@@ -35,8 +25,6 @@ import { deploymentTicketKeysText } from "../../ticket-keys";
 const stack = coreStackFromEnvFile();
 
 const HOUSEHOLD_RESOURCE = "http://household.test/mcp";
-
-const GUEST_RESOURCE = `${GUEST_ADDRESS}/mcp`;
 
 const CALLBACK = "http://127.0.0.1:41234/api/oauth/callback";
 
@@ -117,14 +105,6 @@ const parseCode = (redirectUrl: string) => {
 };
 
 describe.skipIf(stack === undefined)("MCP OAuth core", { timeout: 120_000 }, () => {
-  afterAll(async () => {
-    if (stack === undefined) return;
-    const admin = await sharedAdmin(stack);
-
-    await setGuestAddress(stack, GUEST_ADDRESS);
-    await admin.signedIn.client.mutation(api.core.server.agents.configure, { internet: false });
-  });
-
   it("completes registration, explicit approval, S256 PKCE exchange, capped MCP-only redemption, refresh rotation, and revocation", async () => {
     if (stack === undefined) return;
     const service = await signedInService(stack);
@@ -132,9 +112,8 @@ describe.skipIf(stack === undefined)("MCP OAuth core", { timeout: 120_000 }, () 
 
     const reg = await service.client.mutation(api.core.auth.oauth.registerClient, {
       name: "Executor",
-      redirectUris: [CALLBACK],
+      redirectUris: ["http://127.0.0.1:54321/api/oauth/callback"],
       applicationType: "native",
-      door: "household",
     });
 
     expect(reg.outcome).toBe("registered");
@@ -149,7 +128,6 @@ describe.skipIf(stack === undefined)("MCP OAuth core", { timeout: 120_000 }, () 
       clientId,
       redirectUri: CALLBACK,
       resource: HOUSEHOLD_RESOURCE,
-      door: "household",
       codeChallenge: challenge,
       clientState: "exec-state-1",
       requestedScopes: ["music:read"],
@@ -169,7 +147,6 @@ describe.skipIf(stack === undefined)("MCP OAuth core", { timeout: 120_000 }, () 
       redirectUri: CALLBACK,
       redirectOrigin: "http://127.0.0.1:41234",
       resource: HOUSEHOLD_RESOURCE,
-      door: "household",
       state: "pending",
     });
 
@@ -240,7 +217,6 @@ describe.skipIf(stack === undefined)("MCP OAuth core", { timeout: 120_000 }, () 
       clientId,
       redirectUri: CALLBACK,
       resource: HOUSEHOLD_RESOURCE,
-      door: "household" as const,
       codeVerifier: verifier,
       accessTokenHash: sha256Hex(access1Secret),
       refreshTokenHash: sha256Hex(refresh1Secret),
@@ -267,13 +243,6 @@ describe.skipIf(stack === undefined)("MCP OAuth core", { timeout: 120_000 }, () 
       }),
     ).toMatchObject({ outcome: "invalid_grant" });
 
-    expect(
-      await service.client.mutation(api.core.auth.oauth.exchangeCode, {
-        ...baseExchange,
-        door: "guest",
-      }),
-    ).toMatchObject({ outcome: "invalid_grant" });
-
     const exchanged = await service.client.mutation(api.core.auth.oauth.exchangeCode, baseExchange);
 
     expect(exchanged.outcome).toBe("issued");
@@ -293,7 +262,7 @@ describe.skipIf(stack === undefined)("MCP OAuth core", { timeout: 120_000 }, () 
       name: "Executor",
       scopes: ["music:read"],
       kind: "oauth",
-      oauth: { redirectOrigin: "http://127.0.0.1:41234", door: "household" },
+      oauth: { redirectOrigin: "http://127.0.0.1:41234" },
       internet: false,
     });
 
@@ -325,7 +294,7 @@ describe.skipIf(stack === undefined)("MCP OAuth core", { timeout: 120_000 }, () 
           resource: HOUSEHOLD_RESOURCE,
         }),
       ),
-    ).toBe("unauthenticated");
+    ).toBe("forbidden");
 
     const beforeRedeem = Date.now();
 
@@ -358,7 +327,6 @@ describe.skipIf(stack === undefined)("MCP OAuth core", { timeout: 120_000 }, () 
       refreshSecretHash: sha256Hex(refresh1Secret),
       clientId,
       resource: HOUSEHOLD_RESOURCE,
-      door: "household",
       newAccessTokenHash: sha256Hex(access2Secret),
       newRefreshTokenHash: sha256Hex(refresh2Secret),
     });
@@ -383,7 +351,6 @@ describe.skipIf(stack === undefined)("MCP OAuth core", { timeout: 120_000 }, () 
       keyId: exchanged.keyId,
       refreshSecretHash: sha256Hex(refresh1Secret),
       clientId,
-      door: "household",
       newAccessTokenHash: sha256Hex(secret()),
       newRefreshTokenHash: sha256Hex(secret()),
     });
@@ -397,7 +364,6 @@ describe.skipIf(stack === undefined)("MCP OAuth core", { timeout: 120_000 }, () 
         keyId: exchanged.keyId,
         refreshSecretHash: sha256Hex(refresh2Secret),
         clientId,
-        door: "household",
         newAccessTokenHash: sha256Hex(secret()),
         newRefreshTokenHash: sha256Hex(secret()),
       }),
@@ -409,7 +375,6 @@ describe.skipIf(stack === undefined)("MCP OAuth core", { timeout: 120_000 }, () 
         tokenKind: "access",
         keyId: manualKey.keyId,
         secretHash: sha256Hex("anything"),
-        door: "household",
       }),
     ).toEqual({ revoked: false });
     expect(await refusal(manualSession.client.query(api.core.auth.sessions.current, {}))).toBe(
@@ -417,17 +382,15 @@ describe.skipIf(stack === undefined)("MCP OAuth core", { timeout: 120_000 }, () 
     );
   });
 
-  it("handles denial, authorization code replay revocation, and guest-door internet switch checks", async () => {
+  it("handles denial and authorization code replay revocation", async () => {
     if (stack === undefined) return;
     const service = await signedInService(stack);
     const owner = await signInAs(stack, await createPerson(stack, "oauth-edge"));
-    const admin = (await sharedAdmin(stack)).signedIn;
 
     const reg = await service.client.mutation(api.core.auth.oauth.registerClient, {
       name: "Executor",
       redirectUris: [CALLBACK],
       applicationType: "native",
-      door: "household",
     });
 
     if (reg.outcome !== "registered") throw new Error("expected registration");
@@ -439,7 +402,6 @@ describe.skipIf(stack === undefined)("MCP OAuth core", { timeout: 120_000 }, () 
       clientId,
       redirectUri: CALLBACK,
       resource: HOUSEHOLD_RESOURCE,
-      door: "household",
       codeChallenge: challenge,
       clientState: "keep-state",
       requestedScopes: ["mcp"],
@@ -462,7 +424,6 @@ describe.skipIf(stack === undefined)("MCP OAuth core", { timeout: 120_000 }, () 
         codeSecretHash: sha256Hex("anything"),
         clientId,
         redirectUri: CALLBACK,
-        door: "household",
         codeVerifier: verifier,
         accessTokenHash: sha256Hex(secret()),
         refreshTokenHash: sha256Hex(secret()),
@@ -473,7 +434,6 @@ describe.skipIf(stack === undefined)("MCP OAuth core", { timeout: 120_000 }, () 
       clientId,
       redirectUri: CALLBACK,
       resource: HOUSEHOLD_RESOURCE,
-      door: "household",
       codeChallenge: challenge,
       requestedScopes: ["mcp"],
     });
@@ -494,7 +454,6 @@ describe.skipIf(stack === undefined)("MCP OAuth core", { timeout: 120_000 }, () 
       clientId,
       redirectUri: CALLBACK,
       resource: HOUSEHOLD_RESOURCE,
-      door: "household" as const,
       codeVerifier: verifier,
       accessTokenHash: sha256Hex(accessSecret),
       refreshTokenHash: sha256Hex(secret()),
@@ -531,109 +490,5 @@ describe.skipIf(stack === undefined)("MCP OAuth core", { timeout: 120_000 }, () 
     expect(await refusal(session.client.query(api.core.auth.sessions.current, {}))).toBe(
       "unauthenticated",
     );
-
-    await setGuestAddress(stack, GUEST_ADDRESS);
-    await admin.client.mutation(api.core.server.agents.configure, { internet: true });
-
-    const guestReg = await service.client.mutation(api.core.auth.oauth.registerClient, {
-      name: "Cloud Agent",
-      redirectUris: ["https://cloud.executor.dev/callback"],
-      applicationType: "web",
-      door: "guest",
-    });
-
-    if (guestReg.outcome !== "registered") throw new Error("expected guest client");
-    const guestClientId = formatOAuthClientId(guestReg.clientId);
-
-    const guestReq = await service.client.mutation(api.core.auth.oauth.startAuth, {
-      clientId: guestClientId,
-      redirectUri: "https://cloud.executor.dev/callback",
-      resource: GUEST_RESOURCE,
-      door: "guest",
-      codeChallenge: challenge,
-      requestedScopes: ["mcp"],
-    });
-
-    if (guestReq.outcome !== "created") throw new Error("expected guest request");
-
-    expect(
-      (
-        await failureOf(
-          owner.client.action(api.core.auth.oauth.approve, {
-            requestId: guestReq.requestId,
-            scopes: ["movies:read"],
-          }),
-        )
-      ).code,
-    ).toBe("invalid_args");
-
-    const guestApproved = await owner.client.action(api.core.auth.oauth.approve, {
-      requestId: guestReq.requestId,
-      scopes: ["movies:read"],
-      internet: true,
-    });
-
-    const guestParsed = parseCode(guestApproved.redirectUrl);
-    const guestAccessSecret = secret();
-    const guestRefreshSecret = secret();
-
-    const guestIssued = await service.client.mutation(api.core.auth.oauth.exchangeCode, {
-      requestId: guestParsed.requestId,
-      codeSecretHash: sha256Hex(guestParsed.codeSecret),
-      clientId: guestClientId,
-      redirectUri: "https://cloud.executor.dev/callback",
-      resource: GUEST_RESOURCE,
-      door: "guest",
-      codeVerifier: verifier,
-      accessTokenHash: sha256Hex(guestAccessSecret),
-      refreshTokenHash: sha256Hex(guestRefreshSecret),
-    });
-
-    if (guestIssued.outcome !== "issued") throw new Error("expected guest grant");
-
-    const guestAccess = `${OAUTH_ACCESS_PREFIX}_${guestIssued.keyId}.${guestAccessSecret}`;
-
-    const guestSession = await signInAt(stack, "guest", "mcpOAuth", {
-      token: guestAccess,
-      resource: GUEST_RESOURCE,
-    });
-
-    expect((await guestSession.client.query(api.core.auth.sessions.current, {})).internet).toBe(
-      true,
-    );
-
-    await admin.client.mutation(api.core.server.agents.configure, { internet: false });
-    expect((await guestSession.client.query(api.core.auth.sessions.current, {})).internet).toBe(
-      false,
-    );
-    expect(
-      await refusal(
-        signInAt(stack, "guest", "mcpOAuth", { token: guestAccess, resource: GUEST_RESOURCE }),
-      ),
-    ).toBe("unauthenticated");
-    expect(
-      await service.client.mutation(api.core.auth.oauth.refreshGrant, {
-        keyId: guestIssued.keyId,
-        refreshSecretHash: sha256Hex(guestRefreshSecret),
-        clientId: guestClientId,
-        resource: GUEST_RESOURCE,
-        door: "guest",
-        newAccessTokenHash: sha256Hex(secret()),
-        newRefreshTokenHash: sha256Hex(secret()),
-      }),
-    ).toMatchObject({ outcome: "invalid_grant" });
-
-    await admin.client.mutation(api.core.server.agents.configure, { internet: true });
-    expect(
-      await service.client.mutation(api.core.auth.oauth.refreshGrant, {
-        keyId: guestIssued.keyId,
-        refreshSecretHash: sha256Hex(guestRefreshSecret),
-        clientId: guestClientId,
-        resource: GUEST_RESOURCE,
-        door: "guest",
-        newAccessTokenHash: sha256Hex(secret()),
-        newRefreshTokenHash: sha256Hex(secret()),
-      }),
-    ).toMatchObject({ outcome: "invalid_grant" });
   });
 });

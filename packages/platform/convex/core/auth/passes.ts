@@ -40,7 +40,7 @@ export const spentPass = v.object({
  * and the admin's setting on. The server refuses every other provider there before it signs a
  * pass; the core refuses them again.
  */
-const GUEST_DOOR_PROVIDERS: ReadonlySet<SignInProvider> = new Set(["guest", "apiKey", "mcpOAuth"]);
+const GUEST_DOOR_PROVIDERS: ReadonlySet<SignInProvider> = new Set(["guest", "apiKey"]);
 
 /** A checked pass, as `spentPass` holds it. */
 export type CheckedPass = Infer<typeof spentPass>;

@@ -658,7 +658,11 @@ export const layer = (
 
         const credential = credentialOf(request.headers["authorization"]);
 
-        if (Option.isNone(credential)) return unauthenticated(door);
+        if (
+          Option.isNone(credential) ||
+          (door.kind === "guest" && credential.value.kind === "oauth")
+        )
+          return unauthenticated(door);
 
         const address = clientAddress(request.remoteAddress, request.headers["x-forwarded-for"]);
 

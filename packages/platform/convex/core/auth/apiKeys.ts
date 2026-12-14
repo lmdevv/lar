@@ -308,8 +308,7 @@ export const { create, list, setInternet, revoke, endAll } = register({
                 lastUsedAt: key.lastUsedAt ?? null,
                 internet: switchHolds(access, key),
                 kind: "kind" in key ? ("oauth" as const) : ("apiKey" as const),
-                oauth:
-                  "kind" in key ? { redirectOrigin: key.redirectOrigin, door: key.door } : null,
+                oauth: "kind" in key ? { redirectOrigin: key.redirectOrigin } : null,
               },
             ]
           : [],
@@ -332,7 +331,7 @@ export const { create, list, setInternet, revoke, endAll } = register({
       return null;
     }
 
-    if ("kind" in key && key.door === "household") {
+    if ("kind" in key) {
       return fail(
         "conflict",
         "This OAuth connection is bound to the household address and cannot be used from the internet",

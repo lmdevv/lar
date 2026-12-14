@@ -7,9 +7,9 @@ import { useState } from "react";
 import { PageHeader } from "@/components/page-header";
 import { SettingsFrame } from "@/components/shell";
 import { OAuthApproveView } from "@/screens/entry/oauth-approve";
-import type { Answer, ApprovalSelection } from "@/screens/entry/oauth-approve";
+import type { ApprovalSelection } from "@/screens/entry/oauth-approve";
 import { oauthApproveStep } from "@/screens/entry/oauth-approve-step";
-import type { OAuthDecision } from "@/screens/entry/oauth-approve-step";
+import type { OAuthAnswer } from "@/screens/entry/oauth-approve-step";
 import { isKeyScope } from "@/screens/people/credentials";
 import { useMe } from "@/session/me";
 
@@ -22,7 +22,7 @@ export const Route = createFileRoute("/oauth/approve")({
   component: OAuthApprovePage,
 });
 
-const IDLE: Answer = { kind: "idle" };
+const IDLE: OAuthAnswer = { kind: "idle" };
 
 function OAuthApprovePage() {
   const { request } = Route.useSearch();
@@ -38,76 +38,51 @@ function OAuthApprovePage() {
 function OAuthApproval({ requestId }: { readonly requestId: string | undefined }) {
   const me = useMe();
   const oauth = usePlatform().core.auth.oauth;
-  const [answer, setAnswer] = useState<Answer>(IDLE);
-  const [decision, setDecision] = useState<OAuthDecision | null>(null);
+  const [answer, setAnswer] = useState<OAuthAnswer>(IDLE);
+  const trimmed = requestId?.trim() ?? "";
 
   const lookup = usePlatformQuery(
     oauth.lookup,
-    ...(requestId === undefined || requestId.trim() === "" ? (["skip"] as const) : [{ requestId }]),
+    ...(trimmed === "" ? (["skip"] as const) : [{ requestId: trimmed }]),
   );
 
-  const step = oauthApproveStep({ requestId, lookup, decision, answer, me });
+  const step = oauthApproveStep({ requestId: trimmed, lookup, answer, username: me.username });
 
-  const finish = (outcome: "approved" | "denied", clientName: string, redirectUrl: string) => {
-    setDecision({ kind: outcome, clientName, redirectUrl });
-    window.location.assign(redirectUrl);
-  };
-
-  const approve = async (selection: ApprovalSelection): Promise<void> => {
+  const decide = async (
+    outcome: "approved" | "denied",
+    run: (id: string) => Promise<{ readonly redirectUrl: string }>,
+  ): Promise<void> => {
     if (step.kind !== "decide") return;
 
-    const { clientName } = step.request;
+    const { requestId: id, clientName } = step.request;
 
-    setAnswer({ kind: "approving" });
+    setAnswer({ kind: outcome === "approved" ? "approving" : "denying" });
 
     try {
-      const base = {
-        requestId: step.request.requestId,
-        scopes: [...selection.scopes],
-      };
+      const { redirectUrl } = await run(id);
 
-      const withExpiry =
+      setAnswer({ kind: "returning", outcome, clientName, redirectUrl });
+      window.location.assign(redirectUrl);
+    } catch (cause) {
+      setAnswer({
+        kind: "failed",
+        message: isFailure(cause, "Expired")
+          ? "That request has expired. Start again from your MCP client."
+          : describeFailure(cause),
+      });
+    }
+  };
+
+  const approve = (selection: ApprovalSelection): void => {
+    void decide("approved", (id) => {
+      const base = { requestId: id, scopes: [...selection.scopes] };
+
+      return oauth.approve(
         selection.expiresInDays === undefined
           ? base
-          : { ...base, expiresInDays: selection.expiresInDays };
-
-      const args =
-        selection.internet === undefined
-          ? withExpiry
-          : { ...withExpiry, internet: selection.internet };
-
-      const { redirectUrl } = await oauth.approve(args);
-
-      finish("approved", clientName, redirectUrl);
-    } catch (cause) {
-      setAnswer({
-        kind: "failed",
-        message: isFailure(cause, "Expired")
-          ? "That request has expired. Start again from your MCP client."
-          : describeFailure(cause),
-      });
-    }
-  };
-
-  const deny = async (): Promise<void> => {
-    if (step.kind !== "decide") return;
-
-    const { clientName } = step.request;
-
-    setAnswer({ kind: "denying" });
-
-    try {
-      const { redirectUrl } = await oauth.deny({ requestId: step.request.requestId });
-
-      finish("denied", clientName, redirectUrl);
-    } catch (cause) {
-      setAnswer({
-        kind: "failed",
-        message: isFailure(cause, "Expired")
-          ? "That request has expired. Start again from your MCP client."
-          : describeFailure(cause),
-      });
-    }
+          : { ...base, expiresInDays: selection.expiresInDays },
+      );
+    });
   };
 
   return (
@@ -115,8 +90,8 @@ function OAuthApproval({ requestId }: { readonly requestId: string | undefined }
       step={step}
       grantable={me.scopes.filter(isKeyScope)}
       actions={{
-        onApprove: (selection) => void approve(selection),
-        onDeny: () => void deny(),
+        onApprove: approve,
+        onDeny: () => void decide("denied", (id) => oauth.deny({ requestId: id })),
         onRetry: () => {
           if (lookup.status === "error") lookup.retry();
         },

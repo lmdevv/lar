@@ -360,26 +360,46 @@ describe("makeKey", () => {
 });
 
 describe("OAuth connections in ApiKeysView", () => {
-  it("shows the OAuth callback origin instead of a key prefix and hides the internet switch for household grants", () => {
+  it("shows the OAuth callback origin instead of a key prefix and hides the internet switch on every OAuth row while preserving manual keys", () => {
     const oauthKey = key({
       keyId: keyId("oauth1"),
       name: "Executor",
       scopes: ["movies:read"],
       kind: "oauth",
-      oauth: { redirectOrigin: "http://127.0.0.1:41234", door: "household" },
+      oauth: { redirectOrigin: "http://127.0.0.1:41234" },
     });
 
-    const html = renderToStaticMarkup(
-      keysView({
-        keys: loaded([oauthKey]),
-        agentsFromInternet: true,
-      }),
-    );
+    const oauthWithInternetFlag = key({
+      keyId: keyId("oauth2"),
+      name: "Executor 2",
+      scopes: ["movies:read"],
+      internet: true,
+      kind: "oauth",
+      oauth: { redirectOrigin: "http://127.0.0.1:41235" },
+    });
+
+    const manualKey = key({
+      keyId: keyId("manual1"),
+      name: "backup script",
+    });
+
+    expect(keyFacts(oauthKey, NOV_6, true)).not.toContain("Works only at home");
+    expect(keyFacts(oauthWithInternetFlag, NOV_6, true)).not.toContain("From the internet");
+
+    const view = keysView({
+      keys: loaded([oauthKey, oauthWithInternetFlag, manualKey]),
+      agentsFromInternet: true,
+    });
+
+    const html = renderToStaticMarkup(view);
 
     expect(html).toContain("Executor");
     expect(html).toContain("OAuth · http://127.0.0.1:41234");
     expect(html).not.toContain("mk_oauth1");
     expect(html).not.toContain("Executor from the internet");
+    expect(html).not.toContain("Executor 2 from the internet");
     expect(html).toContain("Revoke Executor");
+    expect(rowSwitch(view)).toBe(true);
+    expect(switches(view)).toHaveLength(1);
   });
 });

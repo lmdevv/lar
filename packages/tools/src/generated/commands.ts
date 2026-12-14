@@ -408,13 +408,7 @@ export const coreCommands = {
           lastUsedAt: Schema.Union([Schema.Finite, Schema.Null]),
           internet: Schema.Boolean,
           kind: Schema.Union([Schema.Literal("apiKey"), Schema.Literal("oauth")]),
-          oauth: Schema.Union([
-            Schema.Null,
-            Schema.Struct({
-              redirectOrigin: Schema.String,
-              door: Schema.Union([Schema.Literal("household"), Schema.Literal("guest")]),
-            }),
-          ]),
+          oauth: Schema.Union([Schema.Null, Schema.Struct({ redirectOrigin: Schema.String })]),
         }),
       ),
       continueCursor: Schema.String,
@@ -559,7 +553,6 @@ export const coreCommands = {
         ]),
       ),
       expiresInDays: Schema.optionalKey(Schema.Finite),
-      internet: Schema.optionalKey(Schema.Boolean),
     }),
     result: Schema.Struct({ redirectUrl: Schema.String }),
     method: (platform) => platform.core.auth.oauth.approve,
@@ -592,7 +585,6 @@ export const coreCommands = {
       redirectUri: Schema.String,
       redirectOrigin: Schema.String,
       resource: Schema.String,
-      door: Schema.Union([Schema.Literal("household"), Schema.Literal("guest")]),
       requestedScopes: Schema.Array(Schema.String),
       state: Schema.Union([
         Schema.Literal("pending"),
@@ -602,7 +594,6 @@ export const coreCommands = {
         Schema.Literal("expired"),
       ]),
       expiresAt: Schema.Finite,
-      internetAvailable: Schema.Boolean,
     }),
     method: (platform) => platform.core.auth.oauth.lookup,
   }),

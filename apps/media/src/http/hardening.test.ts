@@ -75,8 +75,21 @@ const postChunked = Effect.fn(function* (path: string = "/echo", bytes: number =
 
   return yield* Effect.callback<number | "reset">((resume) => {
     const outgoing = nodeRequest(`${baseUrl}${path}`, { method: "POST" }, (incoming) => {
-      incoming.resume();
-      resume(Effect.succeed(incoming.statusCode ?? 0));
+      let length = "";
+
+      incoming.setEncoding("utf8");
+      incoming.on("data", (chunk: string) => {
+        length += chunk;
+      });
+      incoming.on("end", () => {
+        if (incoming.statusCode === 200 && length !== String(bytes)) {
+          resume(Effect.die(new Error("The handler did not receive the full chunked body")));
+
+          return;
+        }
+
+        resume(Effect.succeed(incoming.statusCode ?? 0));
+      });
     });
 
     outgoing.on("error", (error) => {

@@ -21,7 +21,6 @@ import {
   TrackId,
   UserId,
 } from "./ids";
-import { passDoors } from "./sign-in";
 import { Artwork, ExternalIds, TitleKind } from "./models/catalog";
 import { BackupArchive, BackupTrigger, MigrationSource } from "./models/jobs";
 import {
@@ -857,7 +856,6 @@ export const serverFunctions = {
       name: Schema.String,
       redirectUris: Schema.Array(Schema.String),
       applicationType: Schema.Literals(["native", "web"]),
-      door: Schema.Literals(passDoors),
     }),
     result: Schema.Union([
       Schema.Struct({
@@ -871,10 +869,6 @@ export const serverFunctions = {
         outcome: Schema.Literal("invalid_redirect_uri"),
         description: Schema.String,
       }),
-      Schema.Struct({
-        outcome: Schema.Literal("invalid_client_metadata"),
-        description: Schema.String,
-      }),
     ]),
   }),
   oauthStartAuth: serverMutation({
@@ -884,7 +878,6 @@ export const serverFunctions = {
       clientId: Schema.String,
       redirectUri: Schema.String,
       resource: Schema.String,
-      door: Schema.Literals(passDoors),
       codeChallenge: Schema.String,
       clientState: Schema.optionalKey(Schema.String),
       requestedScopes: Schema.Array(Schema.String),
@@ -906,7 +899,6 @@ export const serverFunctions = {
     args: Schema.Struct({
       clientId: Schema.String,
       redirectUri: Schema.String,
-      door: Schema.Literals(passDoors),
     }),
     result: Schema.Struct({ valid: Schema.Boolean }),
   }),
@@ -919,7 +911,6 @@ export const serverFunctions = {
       clientId: Schema.String,
       redirectUri: Schema.String,
       resource: Schema.optionalKey(Schema.String),
-      door: Schema.Literals(passDoors),
       codeVerifier: Schema.String,
       accessTokenHash: Schema.String,
       refreshTokenHash: Schema.String,
@@ -943,7 +934,6 @@ export const serverFunctions = {
       refreshSecretHash: Schema.String,
       clientId: Schema.String,
       resource: Schema.optionalKey(Schema.String),
-      door: Schema.Literals(passDoors),
       newAccessTokenHash: Schema.String,
       newRefreshTokenHash: Schema.String,
     }),
@@ -965,7 +955,6 @@ export const serverFunctions = {
       keyId: Schema.String,
       secretHash: Schema.String,
       clientId: Schema.optionalKey(Schema.String),
-      door: Schema.Literals(passDoors),
     }),
     result: Schema.Struct({ revoked: Schema.Boolean }),
   }),

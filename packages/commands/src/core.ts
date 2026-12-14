@@ -549,7 +549,6 @@ export const core = [
           v.null(),
           v.object({
             redirectOrigin: v.string(),
-            door: v.union(v.literal("household"), v.literal("guest")),
           }),
         ),
       }),
@@ -636,7 +635,6 @@ export const core = [
       redirectUri: v.string(),
       redirectOrigin: v.string(),
       resource: v.string(),
-      door: v.union(v.literal("household"), v.literal("guest")),
       requestedScopes: v.array(v.string()),
       state: v.union(
         v.literal("pending"),
@@ -646,7 +644,6 @@ export const core = [
         v.literal("expired"),
       ),
       expiresAt: v.number(),
-      internetAvailable: v.boolean(),
     }),
   }),
   action("core.auth.oauth.approve", {
@@ -660,7 +657,6 @@ export const core = [
       requestId: v.string(),
       scopes: v.array(credentialScope),
       expiresInDays: v.optional(v.number()),
-      internet: v.optional(v.boolean()),
     },
     result: v.object({ redirectUrl: v.string() }),
   }),

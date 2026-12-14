@@ -70,13 +70,7 @@ const listResult = v.object({
       lastUsedAt: v.union(v.number(), v.null()),
       internet: v.boolean(),
       kind: v.union(v.literal("apiKey"), v.literal("oauth")),
-      oauth: v.union(
-        v.null(),
-        v.object({
-          redirectOrigin: v.string(),
-          door: v.union(v.literal("household"), v.literal("guest")),
-        }),
-      ),
+      oauth: v.union(v.null(), v.object({ redirectOrigin: v.string() })),
     }),
   ),
   continueCursor: v.string(),

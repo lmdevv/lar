@@ -25,7 +25,6 @@ const approveArgs = v.object({
     ),
   ),
   expiresInDays: v.optional(v.number()),
-  internet: v.optional(v.boolean()),
 });
 
 const approveResult = v.object({ redirectUrl: v.string() });
@@ -42,7 +41,6 @@ const lookupResult = v.object({
   redirectUri: v.string(),
   redirectOrigin: v.string(),
   resource: v.string(),
-  door: v.union(v.literal("household"), v.literal("guest")),
   requestedScopes: v.array(v.string()),
   state: v.union(
     v.literal("pending"),
@@ -52,7 +50,6 @@ const lookupResult = v.object({
     v.literal("expired"),
   ),
   expiresAt: v.number(),
-  internetAvailable: v.boolean(),
 });
 
 /** The handlers `convex/core/auth/oauth.ts` passes to `register`, one per `core.auth.oauth` command. */

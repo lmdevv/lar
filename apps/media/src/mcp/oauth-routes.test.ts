@@ -5,7 +5,6 @@ import { NodeHttpServer } from "@effect/platform-node";
 import { ApiKeyId, OAuthAuthRequestId, OAuthClientId } from "@lar-media/contracts/ids";
 import {
   computeS256Challenge,
-  matchesMcpResource,
   OAUTH_AUTH_SERVER_METADATA_PATH,
   OAUTH_AUTHORIZE_PATH,
   OAUTH_PROTECTED_RESOURCE_MCP_PATH,
@@ -13,9 +12,8 @@ import {
   OAUTH_REGISTER_PATH,
   OAUTH_REVOKE_PATH,
   OAUTH_TOKEN_PATH,
-  parseOAuthClientId,
 } from "@lar-media/contracts/mcp-oauth";
-import type { PassDoor } from "@lar-media/contracts/sign-in";
+import { EpochMillis } from "@lar-media/contracts/units";
 import * as FakeConvex from "@lar-media/sdk/testing/fake-convex";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
@@ -32,7 +30,7 @@ import { testConfigLayer } from "../testing/test-config.ts";
 import { InternetAgents } from "./internet-agents.ts";
 import * as McpRoute from "./mcp-route.ts";
 import * as OAuthRoutes from "./oauth-routes.ts";
-import { OAuthStore } from "./oauth-store.ts";
+import { OAuthStore, OAuthStoreUnavailable } from "./oauth-store.ts";
 
 const RING = `k1:${Buffer.alloc(32, 7).toString("base64url")}`;
 
@@ -42,47 +40,6 @@ const GUEST_HOST = "localhost";
 
 const EXECUTOR_CALLBACK = "http://127.0.0.1:41234/api/oauth/callback";
 
-const sha256Hex = (value: string): string => createHash("sha256").update(value).digest("hex");
-
-interface MemoryClient {
-  readonly id: OAuthClientId;
-  readonly name: string;
-  readonly redirectUris: ReadonlyArray<string>;
-  readonly applicationType: "native" | "web";
-  readonly door: PassDoor;
-}
-
-interface MemoryRequest {
-  readonly id: OAuthAuthRequestId;
-  readonly clientId: OAuthClientId;
-  readonly redirectUri: string;
-  readonly resource: string;
-  readonly door: PassDoor;
-  readonly codeChallenge: string;
-  readonly clientState: string | undefined;
-  readonly requestedScopes: ReadonlyArray<string>;
-  state: "pending" | "approved" | "denied" | "consumed";
-  userId?: string;
-  scopes?: ReadonlyArray<string>;
-  codeHash?: string;
-  keyId?: ApiKeyId;
-}
-
-interface MemoryGrant {
-  readonly id: ApiKeyId;
-  readonly clientId: OAuthClientId;
-  readonly userId: string;
-  readonly scopes: ReadonlyArray<string>;
-  readonly door: PassDoor;
-  readonly resource: string;
-  accessTokenHash: string;
-  refreshTokenHash: string;
-  usedRefreshTokenHashes: Array<string>;
-  revoked: boolean;
-  /** Latest issued raw access token, tracked only so the test harness can sync FakeKeyCore. */
-  lastAccessToken?: string;
-}
-
 interface Harness {
   readonly origin: string;
   readonly guestOrigin: string;
@@ -90,13 +47,7 @@ interface Harness {
   readonly guestMcpUrl: string;
   readonly core: FakeKeyCore.FakeKeyCore;
   readonly allowAgents: (internet: boolean) => void;
-  readonly approveRequest: (
-    requestId: string,
-    userId: string,
-    scopes: ReadonlyArray<string>,
-  ) => string;
-  readonly registerAccessInCore: (keyId: string, token: string) => void;
-  readonly revokeGrantInLar: (keyId: string) => void;
+  readonly requestsRead: () => number;
   readonly stop: () => Promise<void>;
 }
 
@@ -106,224 +57,39 @@ afterEach(async () => {
   await Promise.all(running.splice(0).map((harness) => harness.stop()));
 });
 
-const start = async (): Promise<Harness> => {
+const start = async (overrides: Partial<OAuthStore["Service"]> = {}): Promise<Harness> => {
   const scope = Scope.makeUnsafe();
   const fake = await Effect.runPromise(Scope.provide(FakeConvex.make, scope));
   const core = await Effect.runPromise(FakeKeyCore.make(fake, RING));
   let watched = false;
-  let seq = 0;
+  let requestsRead = 0;
+  const server = createServer();
 
-  const nextId = (prefix: string) => {
-    seq += 1;
+  server.on("request", (request) => {
+    request.once("end", () => {
+      requestsRead += 1;
+    });
+  });
 
-    return `${prefix}${String(seq)}`;
-  };
-
-  const clients = new Map<string, MemoryClient>();
-  const requests = new Map<string, MemoryRequest>();
-  const grants = new Map<string, MemoryGrant>();
-
-  const revokeGrant = (grant: MemoryGrant) => {
-    grant.revoked = true;
-
-    if (grant.lastAccessToken !== undefined) core.revoke(grant.lastAccessToken);
-  };
-
+  // Convex owns the grant lifecycle. These fixtures pin the HTTP translation of its answers.
   const memoryStore = Layer.succeed(
     OAuthStore,
     OAuthStore.of({
-      registerClient: ({ name, redirectUris, applicationType, door }) =>
-        Effect.sync(() => {
-          const id = OAuthClientId.make(nextId("client"));
-          const record: MemoryClient = { id, name, redirectUris, applicationType, door };
-
-          clients.set(id, record);
-
-          return {
-            outcome: "registered",
-            clientId: id,
-            name,
-            redirectUris,
-            applicationType,
-          };
+      registerClient: (args) =>
+        Effect.succeed({ ...args, outcome: "registered", clientId: OAuthClientId.make("client1") }),
+      verifyClientRedirect: ({ redirectUri }) =>
+        Effect.succeed({ valid: redirectUri === EXECUTOR_CALLBACK }),
+      startAuth: () =>
+        Effect.succeed({
+          outcome: "created",
+          requestId: OAuthAuthRequestId.make("req1"),
+          expiresAt: EpochMillis.make(Date.now() + 600_000),
         }),
-      verifyClientRedirect: ({ clientId, redirectUri, door }) =>
-        Effect.sync(() => {
-          const raw = parseOAuthClientId(clientId);
-          const client = raw === null ? undefined : clients.get(raw);
-
-          return (
-            client !== undefined &&
-            client.door === door &&
-            client.redirectUris.includes(redirectUri)
-          );
-        }),
-      startAuth: ({
-        clientId,
-        redirectUri,
-        resource,
-        door,
-        codeChallenge,
-        clientState,
-        requestedScopes,
-      }) =>
-        Effect.sync(() => {
-          const raw = parseOAuthClientId(clientId);
-          const client = raw === null ? undefined : clients.get(raw);
-
-          if (client === undefined || client.door !== door) return { outcome: "invalid_client" };
-
-          if (!client.redirectUris.includes(redirectUri)) {
-            return { outcome: "invalid_redirect_uri" };
-          }
-
-          const id = OAuthAuthRequestId.make(nextId("req"));
-
-          requests.set(id, {
-            id,
-            clientId: client.id,
-            redirectUri,
-            resource,
-            door,
-            codeChallenge,
-            clientState,
-            requestedScopes,
-            state: "pending",
-          });
-
-          return { outcome: "created", requestId: id, expiresAt: Date.now() + 600_000 };
-        }),
-      exchangeCode: ({
-        requestId,
-        codeSecretHash,
-        clientId,
-        redirectUri,
-        resource,
-        door,
-        codeVerifier,
-        accessTokenHash,
-        refreshTokenHash,
-      }) =>
-        Effect.promise(async () => {
-          const req = requests.get(requestId);
-
-          if (req === undefined) {
-            return { outcome: "invalid_grant" as const, description: "Invalid code" };
-          }
-
-          if (req.state === "consumed") {
-            const grant = req.keyId === undefined ? undefined : grants.get(req.keyId);
-
-            if (grant !== undefined) revokeGrant(grant);
-
-            return { outcome: "invalid_grant" as const, description: "Code already used" };
-          }
-
-          if (req.state !== "approved" || req.codeHash !== codeSecretHash) {
-            return { outcome: "invalid_grant" as const, description: "Invalid code" };
-          }
-
-          const rawClient = parseOAuthClientId(clientId);
-
-          if (rawClient !== req.clientId) {
-            return { outcome: "invalid_client" as const, description: "Client mismatch" };
-          }
-
-          if (req.door !== door || req.redirectUri !== redirectUri) {
-            return { outcome: "invalid_grant" as const, description: "Binding mismatch" };
-          }
-
-          if (resource !== undefined && !matchesMcpResource(resource, req.resource)) {
-            return { outcome: "invalid_grant" as const, description: "Resource mismatch" };
-          }
-
-          if ((await computeS256Challenge(codeVerifier)) !== req.codeChallenge) {
-            return { outcome: "invalid_grant" as const, description: "PKCE failed" };
-          }
-
-          const keyId = ApiKeyId.make(nextId("key"));
-
-          grants.set(keyId, {
-            id: keyId,
-            clientId: req.clientId,
-            userId: req.userId ?? "ada",
-            scopes: req.scopes ?? [],
-            door: req.door,
-            resource: req.resource,
-            accessTokenHash,
-            refreshTokenHash,
-            usedRefreshTokenHashes: [],
-            revoked: false,
-          });
-          req.state = "consumed";
-          req.keyId = keyId;
-
-          return { outcome: "issued" as const, keyId, expiresIn: 900, scope: "mcp" };
-        }),
-      refreshGrant: ({
-        keyId,
-        refreshSecretHash,
-        clientId,
-        resource,
-        door,
-        newAccessTokenHash,
-        newRefreshTokenHash,
-      }) =>
-        Effect.sync(() => {
-          const grant = grants.get(keyId);
-
-          if (grant === undefined || grant.revoked || grant.door !== door) {
-            return { outcome: "invalid_grant" as const, description: "Invalid refresh token" };
-          }
-
-          if (parseOAuthClientId(clientId) !== grant.clientId) {
-            return { outcome: "invalid_grant" as const, description: "Client mismatch" };
-          }
-
-          if (resource !== undefined && !matchesMcpResource(resource, grant.resource)) {
-            return { outcome: "invalid_grant" as const, description: "Resource mismatch" };
-          }
-
-          if (grant.usedRefreshTokenHashes.includes(refreshSecretHash)) {
-            revokeGrant(grant);
-
-            return { outcome: "invalid_grant" as const, description: "Refresh reuse detected" };
-          }
-
-          if (grant.refreshTokenHash !== refreshSecretHash) {
-            return { outcome: "invalid_grant" as const, description: "Invalid refresh token" };
-          }
-
-          grant.usedRefreshTokenHashes.push(grant.refreshTokenHash);
-          grant.accessTokenHash = newAccessTokenHash;
-          grant.refreshTokenHash = newRefreshTokenHash;
-
-          if (grant.lastAccessToken !== undefined) core.revoke(grant.lastAccessToken);
-
-          return { outcome: "issued" as const, keyId: grant.id, expiresIn: 900, scope: "mcp" };
-        }),
-      revokeToken: ({ tokenKind, keyId, secretHash, clientId, door }) =>
-        Effect.sync(() => {
-          const grant = grants.get(keyId);
-
-          if (grant === undefined || grant.revoked || grant.door !== door) return false;
-
-          if (clientId !== undefined && parseOAuthClientId(clientId) !== grant.clientId) {
-            return false;
-          }
-
-          const matched =
-            tokenKind === "access"
-              ? grant.accessTokenHash === secretHash
-              : grant.refreshTokenHash === secretHash ||
-                grant.usedRefreshTokenHashes.includes(secretHash);
-
-          if (!matched) return false;
-
-          revokeGrant(grant);
-
-          return true;
-        }),
+      exchangeCode: () => Effect.succeed({ outcome: "invalid_grant", description: "Invalid code" }),
+      refreshGrant: () =>
+        Effect.succeed({ outcome: "invalid_grant", description: "Invalid refresh token" }),
+      revokeToken: () => Effect.succeed({ revoked: false }),
+      ...overrides,
     }),
   );
 
@@ -348,7 +114,7 @@ const start = async (): Promise<Harness> => {
     ),
     McpRoute.shutDoor,
   ).pipe(
-    Layer.provideMerge(NodeHttpServer.layer(createServer, { port: 0, host: "127.0.0.1" })),
+    Layer.provideMerge(NodeHttpServer.layer(() => server, { port: 0, host: "127.0.0.1" })),
     Layer.provide(
       Layer.mergeAll(
         SignInPasses.layer(Redacted.make(RING)).pipe(Layer.orDie),
@@ -377,40 +143,7 @@ const start = async (): Promise<Harness> => {
       watched = internet;
       core.allowAgents(internet);
     },
-    approveRequest: (requestId, userId, scopes) => {
-      const req = requests.get(requestId);
-
-      if (req === undefined) throw new Error(`Unknown request ${requestId}`);
-
-      const secret = randomBytes(32).toString("base64url");
-
-      req.state = "approved";
-      req.userId = userId;
-      req.scopes = scopes;
-      req.codeHash = sha256Hex(secret);
-
-      return `moc_${requestId}.${secret}`;
-    },
-    registerAccessInCore: (keyId, token) => {
-      const grant = grants.get(keyId);
-
-      if (grant === undefined) throw new Error(`Unknown grant ${keyId}`);
-
-      grant.lastAccessToken = token;
-      core.registerOAuthAccess({
-        token,
-        userId: grant.userId,
-        scopes: grant.scopes,
-        door: grant.door,
-        resource: grant.resource,
-        expiresAt: Date.now() + 900_000,
-      });
-    },
-    revokeGrantInLar: (keyId) => {
-      const grant = grants.get(keyId);
-
-      if (grant !== undefined) revokeGrant(grant);
-    },
+    requestsRead: () => requestsRead,
     stop: () => Effect.runPromise(Scope.close(scope, Exit.void)),
   };
 
@@ -450,14 +183,8 @@ const decodeRegister = Schema.decodeUnknownSync(RegisterResponse);
 
 const decodeTokens = Schema.decodeUnknownSync(TokenResponse);
 
-const keyIdOfToken = (token: string): string => {
-  const after = token.slice(token.indexOf("_") + 1);
-
-  return after.slice(0, after.indexOf("."));
-};
-
 describe("MCP OAuth routes", () => {
-  it("runs the full Executor Local flow: discovery, registration, PKCE S256, scoped MCP tools, refresh rotation, and revocation", async () => {
+  it("advertises discovery, registers a public client and opens the household approval page", async () => {
     const harness = await start();
 
     const challenge = await fetch(harness.mcpUrl, {
@@ -551,138 +278,171 @@ describe("MCP OAuth routes", () => {
     const requestId = approveUrl.searchParams.get("request") ?? "";
 
     expect(requestId).not.toBe("");
+  });
 
-    const code = harness.approveRequest(requestId, "ada", ["music:read"]);
+  it("shares one pending rotation between concurrent retries and sends later reuse to the core", async () => {
+    const release = Promise.withResolvers<void>();
+    let calls = 0;
 
-    const badVerifier = await formPost(`${harness.origin}${OAUTH_TOKEN_PATH}`, {
-      grant_type: "authorization_code",
-      code,
-      code_verifier: "wrong-verifier-with-enough-length-to-pass-syntax-check",
-      redirect_uri: EXECUTOR_CALLBACK,
-      client_id: client.client_id,
-      resource: `${HOUSEHOLD}/mcp`,
+    const harness = await start({
+      refreshGrant: ({ clientId }) =>
+        Effect.gen(function* () {
+          if (clientId !== "mc_client1")
+            return { outcome: "invalid_grant" as const, description: "Client mismatch" };
+
+          calls += 1;
+
+          if (calls > 1)
+            return { outcome: "invalid_grant" as const, description: "Already rotated" };
+
+          yield* Effect.promise(() => release.promise);
+
+          return {
+            outcome: "issued" as const,
+            keyId: ApiKeyId.make("key1"),
+            expiresIn: 900,
+            scope: "mcp",
+          };
+        }),
     });
 
-    expect(badVerifier.status).toBe(400);
-    expect(await badVerifier.json()).toMatchObject({ error: "invalid_grant" });
+    const refresh = (clientId = "mc_client1", resource = `${HOUSEHOLD}/mcp`) =>
+      formPost(`${harness.origin}${OAUTH_TOKEN_PATH}`, {
+        grant_type: "refresh_token",
+        refresh_token: "mor_key1.aaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        client_id: clientId,
+        resource,
+      });
 
-    const wrongResource = await formPost(`${harness.origin}${OAUTH_TOKEN_PATH}`, {
-      grant_type: "authorization_code",
-      code,
-      code_verifier: verifier,
-      redirect_uri: EXECUTOR_CALLBACK,
-      client_id: client.client_id,
-      resource: "http://other.test/mcp",
+    const first = refresh();
+    const second = refresh("mc_client1", `${HOUSEHOLD}/mcp/`);
+
+    try {
+      await expect.poll(harness.requestsRead).toBe(2);
+      expect((await refresh("mc_other")).status).toBe(400);
+    } finally {
+      release.resolve();
+    }
+
+    const pair = await Promise.all([first, second]);
+
+    expect(pair.map((response) => response.status)).toEqual([200, 200]);
+
+    const tokens = await Promise.all(
+      pair.map(async (response) => decodeTokens(await response.json())),
+    );
+
+    expect(tokens[0]).toEqual(tokens[1]);
+    expect(tokens[0]?.refresh_token).toMatch(/^mor_key1\./u);
+    expect(calls).toBe(1);
+    expect((await refresh()).status).toBe(400);
+    expect(calls).toBe(2);
+  });
+
+  it("releases a failed rotation and lets the client retry", async () => {
+    let calls = 0;
+
+    const harness = await start({
+      refreshGrant: () => {
+        calls += 1;
+
+        return calls === 1
+          ? Effect.fail(new OAuthStoreUnavailable({ reason: "Timeout" }))
+          : Effect.succeed({
+              outcome: "issued",
+              keyId: ApiKeyId.make("key1"),
+              expiresIn: 900,
+              scope: "mcp",
+            });
+      },
     });
 
-    expect(wrongResource.status).toBe(400);
-    expect(await wrongResource.json()).toMatchObject({ error: "invalid_target" });
+    const url = `${harness.origin}${OAUTH_TOKEN_PATH}`;
 
-    const exchanged = await formPost(`${harness.origin}${OAUTH_TOKEN_PATH}`, {
-      grant_type: "authorization_code",
-      code,
-      code_verifier: verifier,
-      redirect_uri: EXECUTOR_CALLBACK,
-      client_id: client.client_id,
-      resource: `${HOUSEHOLD}/mcp`,
+    const params = {
+      grant_type: "refresh_token",
+      refresh_token: "mor_key1.aaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    };
+
+    const refresh = () => formPost(url, { ...params, client_id: "mc_client1" });
+
+    expect((await formPost(url, params)).status).toBe(400);
+    expect(
+      (
+        await formPost(url, {
+          ...params,
+          client_id: "mc_client1",
+          resource: "https://other.example/mcp",
+        })
+      ).status,
+    ).toBe(400);
+    expect((await refresh()).status).toBe(503);
+    expect((await refresh()).status).toBe(200);
+  });
+
+  it("sends a digest and client binding to revoke and accepts unknown tokens", async () => {
+    const revoked: Array<unknown> = [];
+
+    const harness = await start({
+      revokeToken: (args) => {
+        revoked.push(args);
+
+        return Effect.succeed({ revoked: true });
+      },
     });
 
-    expect(exchanged.status).toBe(200);
-    const tokens = decodeTokens(await exchanged.json());
+    const revoke = (token: string) =>
+      formPost(`${harness.origin}${OAUTH_REVOKE_PATH}`, { token, client_id: "mc_client1" });
 
-    expect(tokens.token_type).toBe("Bearer");
-    expect(tokens.access_token).toMatch(/^moa_/u);
-    expect(tokens.refresh_token).toMatch(/^mor_/u);
-    expect(tokens.expires_in).toBe(900);
-    expect(tokens.scope).toBe("mcp");
+    expect((await revoke("mor_key1.aaaaaaaaaaaaaaaaaaaaaaaaaaaa")).status).toBe(200);
+    expect((await revoke("unknown")).status).toBe(200);
+    expect(revoked).toEqual([
+      {
+        tokenKind: "refresh",
+        keyId: "key1",
+        clientId: "mc_client1",
+        secretHash: createHash("sha256").update("a".repeat(28)).digest("hex"),
+      },
+    ]);
+  });
 
-    const grantId = keyIdOfToken(tokens.access_token);
+  it("keeps an MCP session after an expired access token is replaced", async () => {
+    const harness = await start();
 
-    harness.registerAccessInCore(grantId, tokens.access_token);
+    const issue = () => {
+      const token = `moa_grant.${randomBytes(32).toString("base64url")}`;
 
-    const mcp = new Client({ name: "executor-test", version: "2.0.0-beta.90" });
+      harness.core.registerOAuthAccess({
+        token,
+        userId: "ada",
+        scopes: ["music:read"],
+        door: "household",
+        resource: `${HOUSEHOLD}/mcp`,
+        expiresAt: Date.now() + 900_000,
+      });
 
-    const headers = { authorization: `Bearer ${tokens.access_token}` };
+      return token;
+    };
+
+    const first = issue();
+    const headers = { authorization: `Bearer ${first}` };
 
     const transport = new StreamableHTTPClientTransport(new URL(harness.mcpUrl), {
       requestInit: { headers },
     });
 
+    const mcp = new Client({ name: "executor-test", version: "2.0.0-beta.90" });
+
     await mcp.connect(transport);
     const sessionId = transport.sessionId;
+    const listed = await mcp.listTools();
 
     expect(sessionId).toBeTruthy();
-
-    const listed = await mcp.listTools();
-    const names = listed.tools.map((t) => t.name);
-
-    expect(names).toContain("music_playlists_list");
-    expect(names).not.toContain("music_playlists_create");
-    expect(names).not.toContain("core_auth_oauth_approve");
-
-    const readResult = await mcp.callTool({
-      name: "music_playlists_list",
-      arguments: { paginationOpts: { numItems: 10, cursor: null } },
-    });
-
-    expect(readResult.isError).not.toBe(true);
-
-    const missingClient = await formPost(`${harness.origin}${OAUTH_TOKEN_PATH}`, {
-      grant_type: "refresh_token",
-      refresh_token: tokens.refresh_token,
-      resource: `${HOUSEHOLD}/mcp`,
-    });
-
-    expect(missingClient.status).toBe(400);
-
-    const refreshed = await formPost(`${harness.origin}${OAUTH_TOKEN_PATH}`, {
-      grant_type: "refresh_token",
-      refresh_token: tokens.refresh_token,
-      client_id: client.client_id,
-      resource: `${HOUSEHOLD}/mcp`,
-    });
-
-    expect(refreshed.status).toBe(200);
-    const rotated = decodeTokens(await refreshed.json());
-
-    expect(rotated.access_token).not.toBe(tokens.access_token);
-    expect(rotated.refresh_token).not.toBe(tokens.refresh_token);
-    harness.registerAccessInCore(grantId, rotated.access_token);
-
-    headers.authorization = `Bearer ${rotated.access_token}`;
-    expect((await mcp.listTools()).tools.map((t) => t.name)).toEqual(names);
+    harness.core.expireOAuthAccess(first);
+    await expect(mcp.listTools()).rejects.toMatchObject({ code: 401 });
+    headers.authorization = `Bearer ${issue()}`;
+    expect(await mcp.listTools()).toEqual(listed);
     expect(transport.sessionId).toBe(sessionId);
-
-    headers.authorization = `Bearer ${tokens.access_token}`;
-    await expect(mcp.listTools()).rejects.toMatchObject({ code: 401 });
-
-    headers.authorization = `Bearer ${rotated.access_token}`;
-
-    const afterRefresh = await mcp.callTool({
-      name: "music_playlists_list",
-      arguments: { paginationOpts: { numItems: 10, cursor: null } },
-    });
-
-    expect(afterRefresh.isError).not.toBe(true);
-
-    const revoked = await formPost(`${harness.origin}${OAUTH_REVOKE_PATH}`, {
-      token: rotated.refresh_token,
-      client_id: client.client_id,
-    });
-
-    expect(revoked.status).toBe(200);
-
-    await expect(mcp.listTools()).rejects.toMatchObject({ code: 401 });
-
-    const afterRevokeRefresh = await formPost(`${harness.origin}${OAUTH_TOKEN_PATH}`, {
-      grant_type: "refresh_token",
-      refresh_token: rotated.refresh_token,
-      client_id: client.client_id,
-    });
-
-    expect(afterRevokeRefresh.status).toBe(400);
-    expect(await afterRevokeRefresh.json()).toMatchObject({ error: "invalid_grant" });
-
     await mcp.close();
   });
 
@@ -725,7 +485,7 @@ describe("MCP OAuth routes", () => {
     await mcp.close();
   });
 
-  it("fails invalid callbacks locally, rejects code replay and refresh reuse, and revokes the grant", async () => {
+  it("rejects invalid client metadata and only sends authorization errors to registered callbacks", async () => {
     const harness = await start();
 
     const badReg = await fetch(`${harness.origin}${OAUTH_REGISTER_PATH}`, {
@@ -793,55 +553,6 @@ describe("MCP OAuth routes", () => {
     expect(errCallback.origin + errCallback.pathname).toBe(EXECUTOR_CALLBACK);
     expect(errCallback.searchParams.get("error")).toBe("invalid_request");
     expect(errCallback.searchParams.get("state")).toBe("keep-me");
-
-    const verifier = randomBytes(32).toString("base64url");
-    const challenge = await computeS256Challenge(verifier);
-    const startUrl = new URL(`${harness.origin}${OAUTH_AUTHORIZE_PATH}`);
-
-    startUrl.searchParams.set("client_id", client_id);
-    startUrl.searchParams.set("redirect_uri", EXECUTOR_CALLBACK);
-    startUrl.searchParams.set("response_type", "code");
-    startUrl.searchParams.set("code_challenge", challenge);
-    startUrl.searchParams.set("code_challenge_method", "S256");
-
-    const startResp = await fetch(startUrl, { redirect: "manual" });
-
-    const reqId =
-      new URL(startResp.headers.get("location") ?? "").searchParams.get("request") ?? "";
-
-    const code = harness.approveRequest(reqId, "ada", ["music:read"]);
-
-    const first = await formPost(`${harness.origin}${OAUTH_TOKEN_PATH}`, {
-      grant_type: "authorization_code",
-      code,
-      code_verifier: verifier,
-      redirect_uri: EXECUTOR_CALLBACK,
-      client_id,
-    });
-
-    expect(first.status).toBe(200);
-    const firstTokens = decodeTokens(await first.json());
-
-    harness.registerAccessInCore(keyIdOfToken(firstTokens.access_token), firstTokens.access_token);
-
-    const replay = await formPost(`${harness.origin}${OAUTH_TOKEN_PATH}`, {
-      grant_type: "authorization_code",
-      code,
-      code_verifier: verifier,
-      redirect_uri: EXECUTOR_CALLBACK,
-      client_id,
-    });
-
-    expect(replay.status).toBe(400);
-    expect(await replay.json()).toMatchObject({ error: "invalid_grant" });
-
-    const deadRefresh = await formPost(`${harness.origin}${OAUTH_TOKEN_PATH}`, {
-      grant_type: "refresh_token",
-      refresh_token: firstTokens.refresh_token,
-      client_id,
-    });
-
-    expect(deadRefresh.status).toBe(400);
   });
 
   it("keeps the guest door completely shut to OAuth discovery and endpoints with no private address exposure", async () => {
@@ -896,46 +607,7 @@ describe("MCP OAuth routes", () => {
     expect(guestChallenge.headers.get("www-authenticate")).toBe("Bearer");
     expect(await guestChallenge.text()).not.toContain(HOUSEHOLD);
 
-    const registered = await fetch(`${harness.origin}${OAUTH_REGISTER_PATH}`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        client_name: "Executor",
-        application_type: "native",
-        token_endpoint_auth_method: "none",
-        redirect_uris: [EXECUTOR_CALLBACK],
-      }),
-    });
-
-    const { client_id } = decodeRegister(await registered.json());
-    const verifier = randomBytes(32).toString("base64url");
-    const challenge = await computeS256Challenge(verifier);
-    const authUrl = new URL(`${harness.origin}${OAUTH_AUTHORIZE_PATH}`);
-
-    authUrl.searchParams.set("client_id", client_id);
-    authUrl.searchParams.set("redirect_uri", EXECUTOR_CALLBACK);
-    authUrl.searchParams.set("response_type", "code");
-    authUrl.searchParams.set("code_challenge", challenge);
-    authUrl.searchParams.set("code_challenge_method", "S256");
-
-    const startResp = await fetch(authUrl, { redirect: "manual" });
-
-    const reqId =
-      new URL(startResp.headers.get("location") ?? "").searchParams.get("request") ?? "";
-
-    const code = harness.approveRequest(reqId, "ada", ["music:read"]);
-
-    const exchanged = await formPost(`${harness.origin}${OAUTH_TOKEN_PATH}`, {
-      grant_type: "authorization_code",
-      code,
-      code_verifier: verifier,
-      redirect_uri: EXECUTOR_CALLBACK,
-      client_id,
-    });
-
-    const { access_token } = decodeTokens(await exchanged.json());
-
-    harness.registerAccessInCore(keyIdOfToken(access_token), access_token);
+    const access_token = `moa_grant.${randomBytes(32).toString("base64url")}`;
 
     const crossDoor = await fetch(harness.guestMcpUrl, {
       method: "POST",

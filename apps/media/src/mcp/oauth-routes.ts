@@ -29,7 +29,7 @@ import {
   OAUTH_MCP_SCOPE,
   OAUTH_PROTECTED_RESOURCE_MCP_PATH,
   OAUTH_PROTECTED_RESOURCE_PATH,
-  OAUTH_REDIRECT_URIS_MAX,
+  registeredRedirects,
   OAUTH_REFRESH_PREFIX,
   OAUTH_REFRESH_TOKEN_PATTERN,
   OAUTH_REGISTER_PATH,
@@ -42,12 +42,13 @@ import {
   validateRedirectUri,
 } from "@lar-media/contracts/mcp-oauth";
 import { budgetAddress } from "@lar-media/contracts/rate-limit";
-import { Clock, Effect, Layer, Match, Option, Schema } from "effect";
+import { Clock, Effect, Fiber, FiberMap, Layer, Match, Option, Schema } from "effect";
 import { HttpRouter, HttpServerError, HttpServerRequest, HttpServerResponse } from "effect/http";
 
 import { doorOf } from "../http/doors.ts";
 import { clientAddress, makeLimiter, retryAfter, SignInBudget } from "../http/rate-limit.ts";
 import * as MediaConfig from "../media-config.ts";
+import type { OAuthStoreUnavailable } from "./oauth-store.ts";
 import { OAuthStore } from "./oauth-store.ts";
 
 /** Rate limit for dynamic client registration, per client address. */
@@ -103,17 +104,13 @@ const randomTokenSecret = (): string => randomBytes(32).toString("base64url");
 
 const parsePrefixedSecret = (
   pattern: RegExp,
-  prefix: string,
   value: string,
 ): { readonly rowId: string; readonly secret: string } | null => {
-  if (!pattern.test(value)) return null;
+  const match = pattern.exec(value);
+  const rowId = match?.[1];
+  const secret = match?.[2];
 
-  const body = value.slice(prefix.length + 1);
-  const dot = body.indexOf(".");
-
-  if (dot <= 0) return null;
-
-  return { rowId: body.slice(0, dot), secret: body.slice(dot + 1) };
+  return rowId === undefined || secret === undefined ? null : { rowId, secret };
 };
 
 const isFormUrlEncoded = (contentType: string | undefined): boolean =>
@@ -142,6 +139,21 @@ const redirectTo = (location: string): HttpServerResponse.HttpServerResponse =>
     status: 302,
     headers: { ...NO_STORE, location },
   });
+
+const unavailable =
+  (operation: string, local = false) =>
+  (error: OAuthStoreUnavailable) => {
+    const message = "The media service could not reach the core";
+
+    const response = local
+      ? localErrorPage(503, message)
+      : oauthError(503, "temporarily_unavailable", message);
+
+    return Effect.logWarning(`OAuth.${operation}_unavailable`).pipe(
+      Effect.annotateLogs({ reason: error.reason }),
+      Effect.as(retryAfter(response, 5)),
+    );
+  };
 
 /**
  * Adds MCP OAuth discovery (`/.well-known/*`), dynamic client registration, authorization,
@@ -296,61 +308,16 @@ export const layer: Layer.Layer<
           );
         }
 
-        if (
-          body.redirect_uris.length === 0 ||
-          body.redirect_uris.length > OAUTH_REDIRECT_URIS_MAX
-        ) {
-          return oauthError(
-            400,
-            "invalid_redirect_uri",
-            `Provide 1 to ${String(OAUTH_REDIRECT_URIS_MAX)} redirect URIs`,
-          );
-        }
+        const callbacks = registeredRedirects(body.redirect_uris);
 
-        const validated: Array<string> = [];
+        if (callbacks.error !== undefined)
+          return oauthError(400, "invalid_redirect_uri", callbacks.error);
 
-        for (const raw of body.redirect_uris) {
-          const checked = validateRedirectUri(raw);
-
-          if (checked === null) {
-            return oauthError(
-              400,
-              "invalid_redirect_uri",
-              "Redirect URIs must use https or http loopback without fragments",
-            );
-          }
-
-          if (!validated.includes(checked.uri)) validated.push(checked.uri);
-        }
-
-        const result = yield* store
-          .registerClient({
-            name: normalizeClientName(body.client_name),
-            redirectUris: validated,
-            applicationType,
-            door: "household",
-          })
-          .pipe(
-            Effect.catchTag("OAuthStoreUnavailable", ({ reason }) =>
-              Effect.as(
-                Effect.logWarning("OAuth.register_unavailable").pipe(
-                  Effect.annotateLogs({ reason }),
-                ),
-                null,
-              ),
-            ),
-          );
-
-        if (result === null) {
-          return retryAfter(
-            oauthError(
-              503,
-              "temporarily_unavailable",
-              "The media service could not reach the core",
-            ),
-            5,
-          );
-        }
+        const result = yield* store.registerClient({
+          name: normalizeClientName(body.client_name),
+          redirectUris: callbacks.redirectUris,
+          applicationType,
+        });
 
         return Match.value(result).pipe(
           Match.discriminatorsExhaustive("outcome")({
@@ -369,11 +336,12 @@ export const layer: Layer.Layer<
               ),
             invalid_redirect_uri: ({ description }) =>
               oauthError(400, "invalid_redirect_uri", description),
-            invalid_client_metadata: ({ description }) =>
-              oauthError(400, "invalid_client_metadata", description),
           }),
         );
-      }).pipe(Effect.withSpan("OAuth.register")),
+      }).pipe(
+        Effect.catchTag("OAuthStoreUnavailable", unavailable("register")),
+        Effect.withSpan("OAuth.register"),
+      ),
     );
 
     const authorize = householdOnly((request, baseUrl) =>
@@ -408,42 +376,29 @@ export const layer: Layer.Layer<
           return localErrorPage(400, "Invalid client_id or redirect_uri");
         }
 
-        const verified = yield* store
-          .verifyClientRedirect({ clientId, redirectUri, door: "household" })
-          .pipe(
-            Effect.catchTag("OAuthStoreUnavailable", ({ reason }) =>
-              Effect.as(
-                Effect.logWarning("OAuth.authorize_verify_unavailable").pipe(
-                  Effect.annotateLogs({ reason }),
-                ),
-                null,
-              ),
-            ),
-          );
-
-        if (verified === null) {
-          return retryAfter(localErrorPage(503, "The media service could not reach the core"), 5);
-        }
-
-        if (!verified) {
-          return localErrorPage(400, "Unknown client_id or unregistered redirect_uri");
-        }
-
+        // Only an error needs a separate lookup. A successful start verifies the callback atomically.
         const callbackError = (error: string, description: string) =>
-          redirectTo(
-            buildCallbackRedirectUrl(redirectUri, {
-              error,
-              error_description: description,
-              state: state !== undefined && state.length <= OAUTH_STATE_MAX ? state : undefined,
-            }),
-          );
+          Effect.gen(function* () {
+            const { valid } = yield* store.verifyClientRedirect({ clientId, redirectUri });
+
+            if (!valid)
+              return localErrorPage(400, "Unknown client_id or unregistered redirect_uri");
+
+            return redirectTo(
+              buildCallbackRedirectUrl(redirectUri, {
+                error,
+                error_description: description,
+                state: state !== undefined && state.length <= OAUTH_STATE_MAX ? state : undefined,
+              }),
+            );
+          });
 
         if (state !== undefined && state.length > OAUTH_STATE_MAX) {
-          return callbackError("invalid_request", "state parameter is too long");
+          return yield* callbackError("invalid_request", "state parameter is too long");
         }
 
         if (responseType !== "code") {
-          return callbackError(
+          return yield* callbackError(
             "unsupported_response_type",
             'Only response_type "code" is supported',
           );
@@ -454,63 +409,137 @@ export const layer: Layer.Layer<
           codeChallenge === undefined ||
           !isValidCodeChallenge(codeChallenge)
         ) {
-          return callbackError("invalid_request", "PKCE S256 code_challenge is required");
+          return yield* callbackError("invalid_request", "PKCE S256 code_challenge is required");
         }
 
         const expectedResource = canonicalMcpResource(baseUrl);
 
         if (resource !== undefined && !matchesMcpResource(resource, expectedResource)) {
-          return callbackError("invalid_target", "resource does not match this MCP server");
+          return yield* callbackError("invalid_target", "resource does not match this MCP server");
         }
 
         const requestedScopes = parseRequestedScopes(scope);
 
         if (requestedScopes === null) {
-          return callbackError("invalid_scope", "Requested scope is not supported");
+          return yield* callbackError("invalid_scope", "Requested scope is not supported");
         }
 
-        const started = yield* store
-          .startAuth({
-            clientId,
-            redirectUri,
-            resource: expectedResource,
-            door: "household",
-            codeChallenge,
-            clientState: state,
-            requestedScopes,
-          })
-          .pipe(
-            Effect.catchTag("OAuthStoreUnavailable", ({ reason }) =>
-              Effect.as(
-                Effect.logWarning("OAuth.authorize_start_unavailable").pipe(
-                  Effect.annotateLogs({ reason }),
-                ),
-                null,
-              ),
-            ),
-          );
+        const requestArgs = {
+          clientId,
+          redirectUri,
+          resource: expectedResource,
+          codeChallenge,
+          requestedScopes,
+        };
 
-        if (started === null) {
-          return callbackError(
-            "temporarily_unavailable",
-            "The media service could not reach the core",
-          );
-        }
-
-        return Match.value(started).pipe(
-          Match.discriminatorsExhaustive("outcome")({
-            created: ({ requestId }) =>
-              redirectTo(
-                `${baseUrl}${OAUTH_APPROVE_PAGE_PATH}?request=${encodeURIComponent(requestId)}`,
-              ),
-            invalid_client: () => localErrorPage(400, "Unknown client_id"),
-            invalid_redirect_uri: () => localErrorPage(400, "Unregistered redirect_uri"),
-            rate_limited: () =>
-              callbackError("temporarily_unavailable", "Too many pending authorization requests"),
-          }),
+        const started = yield* store.startAuth(
+          state === undefined ? requestArgs : { ...requestArgs, clientState: state },
         );
-      }).pipe(Effect.withSpan("OAuth.authorize")),
+
+        if (started.outcome === "rate_limited") {
+          return yield* callbackError(
+            "temporarily_unavailable",
+            "Too many pending authorization requests",
+          );
+        }
+
+        if (started.outcome !== "created")
+          return localErrorPage(400, "Unknown client_id or unregistered redirect_uri");
+
+        return redirectTo(
+          `${baseUrl}${OAUTH_APPROVE_PAGE_PATH}?request=${encodeURIComponent(started.requestId)}`,
+        );
+      }).pipe(
+        Effect.catchTag("OAuthStoreUnavailable", unavailable("authorize", true)),
+        Effect.withSpan("OAuth.authorize"),
+      ),
     );
+
+    const rotations = yield* FiberMap.make<
+      string,
+      HttpServerResponse.HttpServerResponse,
+      OAuthStoreUnavailable
+    >();
+
+    const runRotation = yield* FiberMap.runtime(rotations)();
+
+    const issue = (
+      grantType: "authorization_code" | "refresh_token",
+      params: URLSearchParams,
+      binding: { readonly clientId: string; readonly resource: string },
+    ) =>
+      Effect.gen(function* () {
+        const access = randomTokenSecret();
+        const refresh = randomTokenSecret();
+
+        const result = yield* Effect.gen(function* () {
+          if (grantType === "authorization_code") {
+            const code = nonEmptyParam(params, "code");
+            const codeVerifier = nonEmptyParam(params, "code_verifier");
+            const redirectUri = nonEmptyParam(params, "redirect_uri");
+
+            if (code === undefined || codeVerifier === undefined || redirectUri === undefined) {
+              return {
+                outcome: "invalid_request" as const,
+                description: "code, code_verifier, and redirect_uri are required",
+              };
+            }
+
+            const parsed = parsePrefixedSecret(OAUTH_CODE_PATTERN, code);
+
+            if (parsed === null || !isValidCodeVerifier(codeVerifier)) {
+              return {
+                outcome: "invalid_grant" as const,
+                description: "Invalid authorization code or PKCE verifier",
+              };
+            }
+
+            return yield* store.exchangeCode({
+              ...binding,
+              requestId: parsed.rowId,
+              codeSecretHash: sha256Hex(parsed.secret),
+              redirectUri,
+              codeVerifier,
+              accessTokenHash: sha256Hex(access),
+              refreshTokenHash: sha256Hex(refresh),
+            });
+          }
+
+          const token = nonEmptyParam(params, "refresh_token");
+
+          if (token === undefined)
+            return {
+              outcome: "invalid_request" as const,
+              description: "refresh_token is required",
+            };
+
+          const parsed = parsePrefixedSecret(OAUTH_REFRESH_TOKEN_PATTERN, token);
+
+          if (parsed === null)
+            return { outcome: "invalid_grant" as const, description: "Invalid refresh token" };
+
+          return yield* store.refreshGrant({
+            ...binding,
+            keyId: parsed.rowId,
+            refreshSecretHash: sha256Hex(parsed.secret),
+            newAccessTokenHash: sha256Hex(access),
+            newRefreshTokenHash: sha256Hex(refresh),
+          });
+        });
+
+        if (result.outcome !== "issued") return oauthError(400, result.outcome, result.description);
+
+        return HttpServerResponse.jsonUnsafe(
+          {
+            access_token: `${OAUTH_ACCESS_PREFIX}_${result.keyId}.${access}`,
+            token_type: "Bearer",
+            expires_in: result.expiresIn,
+            refresh_token: `${OAUTH_REFRESH_PREFIX}_${result.keyId}.${refresh}`,
+            scope: result.scope,
+          },
+          { headers: NO_STORE },
+        );
+      });
 
     const token = householdOnly((request, baseUrl) =>
       Effect.gen(function* () {
@@ -554,178 +583,46 @@ export const layer: Layer.Layer<
 
         const params = form.value;
         const grantType = nonEmptyParam(params, "grant_type");
-        const expectedResource = canonicalMcpResource(baseUrl);
-        const requestedResource = nonEmptyParam(params, "resource");
 
-        if (
-          requestedResource !== undefined &&
-          !matchesMcpResource(requestedResource, expectedResource)
-        ) {
-          return oauthError(400, "invalid_target", "resource does not match this MCP server");
-        }
+        if (grantType !== "authorization_code" && grantType !== "refresh_token") {
+          yield* giveBack;
 
-        if (grantType === "authorization_code") {
-          const code = nonEmptyParam(params, "code");
-          const codeVerifier = nonEmptyParam(params, "code_verifier");
-          const redirectUri = nonEmptyParam(params, "redirect_uri");
-          const clientId = nonEmptyParam(params, "client_id");
-
-          if (
-            code === undefined ||
-            codeVerifier === undefined ||
-            redirectUri === undefined ||
-            clientId === undefined
-          ) {
-            return oauthError(
-              400,
-              "invalid_request",
-              "code, code_verifier, redirect_uri, and client_id are required",
-            );
-          }
-
-          const parsedCode = parsePrefixedSecret(OAUTH_CODE_PATTERN, "moc", code);
-
-          if (parsedCode === null || !isValidCodeVerifier(codeVerifier)) {
-            return oauthError(400, "invalid_grant", "Invalid authorization code or PKCE verifier");
-          }
-
-          const accessSecret = randomTokenSecret();
-          const refreshSecret = randomTokenSecret();
-
-          const exchanged = yield* store
-            .exchangeCode({
-              requestId: parsedCode.rowId,
-              codeSecretHash: sha256Hex(parsedCode.secret),
-              clientId,
-              redirectUri,
-              resource: requestedResource,
-              door: "household",
-              codeVerifier,
-              accessTokenHash: sha256Hex(accessSecret),
-              refreshTokenHash: sha256Hex(refreshSecret),
-            })
-            .pipe(
-              Effect.catchTag("OAuthStoreUnavailable", ({ reason }) =>
-                Effect.as(
-                  Effect.logWarning("OAuth.exchange_unavailable").pipe(
-                    Effect.annotateLogs({ reason }),
-                  ),
-                  null,
-                ),
-              ),
-            );
-
-          if (exchanged === null) {
-            yield* giveBack;
-
-            return retryAfter(
-              oauthError(
-                503,
-                "temporarily_unavailable",
-                "The media service could not reach the core",
-              ),
-              5,
-            );
-          }
-
-          if (exchanged.outcome === "issued") {
-            yield* giveBack;
-
-            return HttpServerResponse.jsonUnsafe(
-              {
-                access_token: `${OAUTH_ACCESS_PREFIX}_${exchanged.keyId}.${accessSecret}`,
-                token_type: "Bearer",
-                expires_in: exchanged.expiresIn,
-                refresh_token: `${OAUTH_REFRESH_PREFIX}_${exchanged.keyId}.${refreshSecret}`,
-                scope: exchanged.scope,
-              },
-              { headers: NO_STORE },
-            );
-          }
-
-          return oauthError(400, exchanged.outcome, exchanged.description);
-        }
-
-        if (grantType === "refresh_token") {
-          const refreshToken = nonEmptyParam(params, "refresh_token");
-          const clientId = nonEmptyParam(params, "client_id");
-
-          if (refreshToken === undefined || clientId === undefined) {
-            return oauthError(400, "invalid_request", "refresh_token and client_id are required");
-          }
-
-          const parsedRefresh = parsePrefixedSecret(
-            OAUTH_REFRESH_TOKEN_PATTERN,
-            OAUTH_REFRESH_PREFIX,
-            refreshToken,
+          return oauthError(
+            400,
+            "unsupported_grant_type",
+            "Only authorization_code and refresh_token grant types are supported",
           );
-
-          if (parsedRefresh === null) {
-            return oauthError(400, "invalid_grant", "Invalid refresh token");
-          }
-
-          const newAccessSecret = randomTokenSecret();
-          const newRefreshSecret = randomTokenSecret();
-
-          const refreshed = yield* store
-            .refreshGrant({
-              keyId: parsedRefresh.rowId,
-              refreshSecretHash: sha256Hex(parsedRefresh.secret),
-              clientId,
-              resource: requestedResource,
-              door: "household",
-              newAccessTokenHash: sha256Hex(newAccessSecret),
-              newRefreshTokenHash: sha256Hex(newRefreshSecret),
-            })
-            .pipe(
-              Effect.catchTag("OAuthStoreUnavailable", ({ reason }) =>
-                Effect.as(
-                  Effect.logWarning("OAuth.refresh_unavailable").pipe(
-                    Effect.annotateLogs({ reason }),
-                  ),
-                  null,
-                ),
-              ),
-            );
-
-          if (refreshed === null) {
-            yield* giveBack;
-
-            return retryAfter(
-              oauthError(
-                503,
-                "temporarily_unavailable",
-                "The media service could not reach the core",
-              ),
-              5,
-            );
-          }
-
-          if (refreshed.outcome === "issued") {
-            yield* giveBack;
-
-            return HttpServerResponse.jsonUnsafe(
-              {
-                access_token: `${OAUTH_ACCESS_PREFIX}_${refreshed.keyId}.${newAccessSecret}`,
-                token_type: "Bearer",
-                expires_in: refreshed.expiresIn,
-                refresh_token: `${OAUTH_REFRESH_PREFIX}_${refreshed.keyId}.${newRefreshSecret}`,
-                scope: refreshed.scope,
-              },
-              { headers: NO_STORE },
-            );
-          }
-
-          return oauthError(400, "invalid_grant", refreshed.description);
         }
 
-        yield* giveBack;
+        const clientId = nonEmptyParam(params, "client_id");
+        const requested = nonEmptyParam(params, "resource");
+        const resource = canonicalMcpResource(baseUrl);
 
-        return oauthError(
-          400,
-          "unsupported_grant_type",
-          "Only authorization_code and refresh_token grant types are supported",
+        if (requested !== undefined && !matchesMcpResource(requested, resource))
+          return oauthError(400, "invalid_target", "resource does not match this MCP server");
+
+        if (clientId === undefined)
+          return oauthError(400, "invalid_request", "client_id is required");
+
+        const operation = issue(grantType, params, { clientId, resource });
+
+        // Concurrent retries for the same token and client join only while rotation is running.
+        // FiberMap removes completed rotations so later reuse still reaches the core.
+        const rotate = Effect.suspend(() => {
+          const key = sha256Hex(JSON.stringify([params.get("refresh_token"), clientId, resource]));
+
+          const running = FiberMap.getUnsafe(rotations, key);
+
+          return Fiber.join(Option.getOrElse(running, () => runRotation(key, operation)));
+        });
+
+        const response = yield* (grantType === "refresh_token" ? rotate : operation).pipe(
+          Effect.catchTag("OAuthStoreUnavailable", unavailable("token")),
         );
+
+        if (response.status !== 400) yield* giveBack;
+
+        return response;
       }).pipe(Effect.withSpan("OAuth.token")),
     );
 
@@ -758,12 +655,10 @@ export const layer: Layer.Layer<
           return oauthError(400, "invalid_request", "token is required");
         }
 
-        const access = parsePrefixedSecret(OAUTH_ACCESS_TOKEN_PATTERN, OAUTH_ACCESS_PREFIX, sent);
+        const access = parsePrefixedSecret(OAUTH_ACCESS_TOKEN_PATTERN, sent);
 
         const refresh =
-          access === null
-            ? parsePrefixedSecret(OAUTH_REFRESH_TOKEN_PATTERN, OAUTH_REFRESH_PREFIX, sent)
-            : null;
+          access === null ? parsePrefixedSecret(OAUTH_REFRESH_TOKEN_PATTERN, sent) : null;
 
         const target =
           access !== null
@@ -773,40 +668,21 @@ export const layer: Layer.Layer<
               : null;
 
         if (target !== null) {
-          const ok = yield* store
-            .revokeToken({
-              tokenKind: target.tokenKind,
-              keyId: target.rowId,
-              secretHash: sha256Hex(target.secret),
-              clientId,
-              door: "household",
-            })
-            .pipe(
-              Effect.catchTag("OAuthStoreUnavailable", ({ reason }) =>
-                Effect.as(
-                  Effect.logWarning("OAuth.revoke_unavailable").pipe(
-                    Effect.annotateLogs({ reason }),
-                  ),
-                  null,
-                ),
-              ),
-            );
+          const args = {
+            tokenKind: target.tokenKind,
+            keyId: target.rowId,
+            secretHash: sha256Hex(target.secret),
+          };
 
-          if (ok === null) {
-            return retryAfter(
-              oauthError(
-                503,
-                "temporarily_unavailable",
-                "The media service could not reach the core",
-              ),
-              5,
-            );
-          }
+          yield* store.revokeToken(clientId === undefined ? args : { ...args, clientId });
         }
 
         // RFC 7009 §2.2: unknown or already-revoked tokens answer 200 OK.
         return HttpServerResponse.empty({ status: 200, headers: NO_STORE });
-      }).pipe(Effect.withSpan("OAuth.revoke")),
+      }).pipe(
+        Effect.catchTag("OAuthStoreUnavailable", unavailable("revoke")),
+        Effect.withSpan("OAuth.revoke"),
+      ),
     );
 
     yield* router.add("GET", OAUTH_PROTECTED_RESOURCE_MCP_PATH, protectedResource);

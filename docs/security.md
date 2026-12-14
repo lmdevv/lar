@@ -201,11 +201,14 @@ and both must be on. A new key is always off; the key form makes it, then switch
 `/mcp` runs commands under the permissions of a manual API key or an OAuth grant (ADR 0030).
 
 - **OAuth on the household address.** The Bearer challenge points clients to
-  `/.well-known/oauth-protected-resource/mcp`. Lar registers public clients, checks the exact
-  callback, and requires S256 PKCE. A signed-in person chooses permissions on the account page.
+  `/.well-known/oauth-protected-resource/mcp`. Lar registers public clients and requires S256 PKCE.
+  Native apps can choose a port for a registered IP loopback callback. The code exchange must
+  match the full callback used for authorization. A signed-in person chooses permissions on the account page.
   Client names are self-reported. The guest door serves neither discovery nor approval.
 - **Connection lifetime.** Access tokens work only at `/mcp` for up to 15 minutes. Refresh rotates
-  both tokens and ends the old sessions. Refresh expires after 30 days of inactivity. The user's
+  both tokens and ends the old core sessions. Concurrent requests with the same refresh token,
+  client and resource share one pending rotation. A later replay revokes the grant.
+  Refresh expires after 30 days of inactivity. The user's
   chosen expiry caps both lifetimes. Revoking a connection under **API keys** ends its sessions.
 - **Request bodies.** Household MCP, registration, token, and revocation POSTs accept chunked
   bodies up to 128 KiB. The media service stops reading at the limit.

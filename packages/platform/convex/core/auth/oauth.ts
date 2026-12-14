@@ -4,6 +4,7 @@ import {
   isValidCodeChallenge,
   isValidCodeVerifier,
   matchesMcpResource,
+  matchesRegisteredRedirect,
   normalizeClientName,
   normalizeResourceUri,
   OAUTH_ACCESS_PREFIX,
@@ -11,7 +12,7 @@ import {
   OAUTH_CODE_LIFETIME_MS,
   OAUTH_CODE_PREFIX,
   OAUTH_MCP_SCOPE,
-  OAUTH_REDIRECT_URIS_MAX,
+  registeredRedirects,
   OAUTH_REFRESH_TOKEN_LIFETIME_MS,
   OAUTH_REQUEST_LIFETIME_MS,
   OAUTH_STATE_MAX,
@@ -27,7 +28,7 @@ import { credentialScope } from "../../../commands/scopes";
 import { internal } from "../../_generated/api";
 import type { Doc } from "../../_generated/dataModel";
 import { internalMutation, internalQuery } from "../../_generated/server";
-import { agentsFromInternet, guestAccessOf, usableFromInternet } from "../guests/model";
+import { incrementCounter, readCounter } from "../lib/counters";
 import { fail } from "../lib/errors";
 import {
   constantTimeEqual,
@@ -60,8 +61,6 @@ const USED_REFRESH_HASHES_MAX = 64;
 const BAD_TOKEN = "This API key does not work";
 
 const NO_REQUEST = "No such authorization request";
-
-const oauthDoor = v.union(v.literal("household"), v.literal("guest"));
 
 const oauthApplicationType = v.union(v.literal("native"), v.literal("web"));
 
@@ -109,8 +108,7 @@ export const mcpOAuthProvider = behindBoundary({
 
 /**
  * Redeems an opaque MCP OAuth access token into an `apiKey` session capped at the access token's
- * deadline, checking door binding, canonical resource binding, access expiry, and (at the guest
- * door) both internet switches.
+ * deadline on the household door for the registered resource.
  */
 export const redeemAccessToken = internalMutation({
   args: {
@@ -134,13 +132,11 @@ export const redeemAccessToken = internalMutation({
 
     if (now >= key.accessTokenExpiresAt) return null;
 
-    if (key.door !== pass.door || !matchesMcpResource(resource, key.resource)) return null;
+    if (pass.door !== "household" || !matchesMcpResource(resource, key.resource)) return null;
 
     const user = await ctx.db.get(key.userId);
 
     if (user === null || user.kind !== "person" || !keyWorks(key, user, now)) return null;
-
-    if (pass.door === "guest" && !(await usableFromInternet(ctx.db, key))) return null;
 
     await ctx.db.patch(key._id, { lastUsedAt: now });
 
@@ -151,13 +147,12 @@ export const redeemAccessToken = internalMutation({
   },
 });
 
-/** Dynamically registers a public OAuth client (RFC 7591) for `door`. */
+/** Dynamically registers a public OAuth client (RFC 7591). */
 export const registerClient = serverMutation({
   args: {
     name: v.string(),
     redirectUris: v.array(v.string()),
     applicationType: oauthApplicationType,
-    door: oauthDoor,
   },
   returns: v.union(
     v.object({
@@ -168,50 +163,27 @@ export const registerClient = serverMutation({
       applicationType: oauthApplicationType,
     }),
     v.object({ outcome: v.literal("invalid_redirect_uri"), description: v.string() }),
-    v.object({ outcome: v.literal("invalid_client_metadata"), description: v.string() }),
   ),
-  handler: async (ctx, { name, redirectUris, applicationType, door }) => {
-    if (redirectUris.length === 0 || redirectUris.length > OAUTH_REDIRECT_URIS_MAX) {
-      return {
-        outcome: "invalid_redirect_uri" as const,
-        description: `Provide 1 to ${OAUTH_REDIRECT_URIS_MAX} redirect URIs`,
-      };
-    }
+  handler: async (ctx, { name, redirectUris, applicationType }) => {
+    const callbacks = registeredRedirects(redirectUris);
 
-    const unique: Array<string> = [];
+    if (callbacks.error !== undefined)
+      return { outcome: "invalid_redirect_uri" as const, description: callbacks.error };
 
-    for (const raw of redirectUris) {
-      const checked = validateRedirectUri(raw);
+    if ((await readCounter(ctx.db, "oauthClients")) >= CLIENTS_MAX) {
+      const oldest = await ctx.db.query("oauthClients").withIndex("by_last_used").first();
 
-      if (checked === null) {
-        return {
-          outcome: "invalid_redirect_uri" as const,
-          description: "Redirect URIs must use https or http loopback without fragments",
-        };
-      }
-
-      if (!unique.includes(checked.uri)) unique.push(checked.uri);
-    }
-
-    const existing = await ctx.db
-      .query("oauthClients")
-      .withIndex("by_last_used")
-      .order("asc")
-      .take(CLIENTS_MAX + 1);
-
-    if (existing.length >= CLIENTS_MAX) {
-      const excess = existing.slice(0, existing.length - CLIENTS_MAX + 1);
-
-      await Promise.all(excess.map((row) => ctx.db.delete(row._id)));
+      if (oldest !== null) await ctx.db.delete(oldest._id);
+    } else {
+      await incrementCounter(ctx.db, "oauthClients", 1);
     }
 
     const normalizedName = normalizeClientName(name);
 
     const clientId = await ctx.db.insert("oauthClients", {
       name: normalizedName,
-      redirectUris: unique,
+      redirectUris: callbacks.redirectUris,
       applicationType,
-      door,
       lastUsedAt: Date.now(),
     });
 
@@ -219,38 +191,36 @@ export const registerClient = serverMutation({
       outcome: "registered" as const,
       clientId,
       name: normalizedName,
-      redirectUris: unique,
+      redirectUris: callbacks.redirectUris,
       applicationType,
     };
   },
 });
 
-/** Checks whether `clientId` exists on `door` and registered the exact `redirectUri`. */
+/** Checks whether `clientId` registered the `redirectUri`. */
 export const verifyClientRedirect = serverQuery({
   args: {
     clientId: v.string(),
     redirectUri: v.string(),
-    door: oauthDoor,
   },
   returns: v.object({ valid: v.boolean() }),
-  handler: async (ctx, { clientId, redirectUri, door }) => {
+  handler: async (ctx, { clientId, redirectUri }) => {
     const rawId = parseOAuthClientId(clientId);
     const id = rawId === null ? null : ctx.db.normalizeId("oauthClients", rawId);
     const client = id === null ? null : await ctx.db.get(id);
 
     return {
-      valid: client !== null && client.door === door && client.redirectUris.includes(redirectUri),
+      valid: client !== null && matchesRegisteredRedirect(client, redirectUri),
     };
   },
 });
 
-/** Creates a pending OAuth authorization request bound to exact client, callback, resource, and door. */
+/** Creates a pending OAuth authorization request bound to the client, callback, and resource. */
 export const startAuth = serverMutation({
   args: {
     clientId: v.string(),
     redirectUri: v.string(),
     resource: v.string(),
-    door: oauthDoor,
     codeChallenge: v.string(),
     clientState: v.optional(v.string()),
     requestedScopes: v.array(v.string()),
@@ -267,15 +237,15 @@ export const startAuth = serverMutation({
   ),
   handler: async (
     ctx,
-    { clientId, redirectUri, resource, door, codeChallenge, clientState, requestedScopes },
+    { clientId, redirectUri, resource, codeChallenge, clientState, requestedScopes },
   ) => {
     const rawId = parseOAuthClientId(clientId);
     const id = rawId === null ? null : ctx.db.normalizeId("oauthClients", rawId);
     const client = id === null ? null : await ctx.db.get(id);
 
-    if (client === null || client.door !== door) return { outcome: "invalid_client" as const };
+    if (client === null) return { outcome: "invalid_client" as const };
 
-    if (!client.redirectUris.includes(redirectUri)) {
+    if (!matchesRegisteredRedirect(client, redirectUri)) {
       return { outcome: "invalid_redirect_uri" as const };
     }
 
@@ -307,7 +277,6 @@ export const startAuth = serverMutation({
       clientId: client._id,
       redirectUri,
       resource: normalizedResource,
-      door,
       codeChallenge,
       requestedScopes,
       expiresAt,
@@ -348,7 +317,6 @@ export const approveRequest = internalMutation({
     requestId: v.string(),
     scopes: v.array(credentialScope),
     expiresInDays: v.optional(v.number()),
-    internet: v.optional(v.boolean()),
     codeHash: v.string(),
   },
   returns: v.object({
@@ -356,7 +324,7 @@ export const approveRequest = internalMutation({
     redirectUri: v.string(),
     clientState: v.optional(v.string()),
   }),
-  handler: async (ctx, { requestId, scopes, expiresInDays, internet, codeHash }) => {
+  handler: async (ctx, { requestId, scopes, expiresInDays, codeHash }) => {
     const caller = refuseKeys(await requireCaller(ctx, "account"));
     const user = await callerUser(ctx, caller);
     const id = ctx.db.normalizeId("oauthAuthRequests", requestId);
@@ -396,35 +364,14 @@ export const approveRequest = internalMutation({
       return fail("invalid_args", `Connections expire after 1 to ${EXPIRY_DAYS_MAX} days`);
     }
 
-    let internetEpoch: number | undefined;
-
-    if (request.door === "guest") {
-      if (internet !== true) {
-        return fail("invalid_args", "Explicitly approve internet access for a public connection");
-      }
-
-      const access = await guestAccessOf(ctx.db);
-
-      if (!agentsFromInternet(access)) {
-        return fail("conflict", "Agents from the internet are off");
-      }
-
-      internetEpoch = access.agentsEpoch;
-    }
-
     const codeExpiresAt = now + OAUTH_CODE_LIFETIME_MS;
 
-    const approvedDoc: Extract<AuthRequestDoc, { readonly state: "approved" }> = {
-      _id: request._id,
-      _creationTime: request._creationTime,
-      clientId: request.clientId,
-      redirectUri: request.redirectUri,
-      resource: request.resource,
-      door: request.door,
-      codeChallenge: request.codeChallenge,
-      requestedScopes: request.requestedScopes,
+    const { _id, _creationTime, ...pending } = request;
+
+    const replacement = {
+      ...pending,
       expiresAt: Math.max(request.expiresAt, codeExpiresAt),
-      state: "approved",
+      state: "approved" as const,
       approvedBy: user._id,
       scopes: granted,
       sessionGeneration: user.sessionGeneration,
@@ -433,15 +380,10 @@ export const approveRequest = internalMutation({
       codeExpiresAt,
     };
 
-    const { _id: _omitId, _creationTime: _omitTime, ...replacement } = approvedDoc;
-
-    if (request.clientState !== undefined) replacement.clientState = request.clientState;
-
-    if (expiresInDays !== undefined) replacement.expiresInDays = expiresInDays;
-
-    if (internetEpoch !== undefined) replacement.internetEpoch = internetEpoch;
-
-    await ctx.db.replace(request._id, replacement);
+    await ctx.db.replace(
+      _id,
+      expiresInDays === undefined ? replacement : { ...replacement, expiresInDays },
+    );
 
     return request.clientState === undefined
       ? { requestId: request._id, redirectUri: request.redirectUri }
@@ -466,7 +408,6 @@ export const { lookup, approve, deny } = register({
 
     const now = Date.now();
     const redirectOrigin = validateRedirectUri(request.redirectUri)?.origin ?? request.redirectUri;
-    const access = await guestAccessOf(ctx.db);
 
     return {
       requestId: request._id,
@@ -474,11 +415,9 @@ export const { lookup, approve, deny } = register({
       redirectUri: request.redirectUri,
       redirectOrigin,
       resource: request.resource,
-      door: request.door,
       requestedScopes: request.requestedScopes,
       state: liveRequestState(request, now),
       expiresAt: request.state === "approved" ? request.codeExpiresAt : request.expiresAt,
-      internetAvailable: agentsFromInternet(access),
     };
   },
   approve: async (ctx, args) => {
@@ -529,7 +468,7 @@ export const { lookup, approve, deny } = register({
 
 /**
  * Atomically exchanges an approved one-time authorization code for an OAuth `apiKeys` grant after
- * verifying code digest, PKCE S256 verifier, exact client/callback/resource/door bindings, and
+ * verifying code digest, PKCE S256 verifier, exact client/callback/resource bindings, and
  * approver standing. Replaying a consumed code revokes the grant it issued and all its sessions.
  */
 export const exchangeCode = serverMutation({
@@ -539,7 +478,6 @@ export const exchangeCode = serverMutation({
     clientId: v.string(),
     redirectUri: v.string(),
     resource: v.optional(v.string()),
-    door: oauthDoor,
     codeVerifier: v.string(),
     accessTokenHash: v.string(),
     refreshTokenHash: v.string(),
@@ -562,7 +500,6 @@ export const exchangeCode = serverMutation({
       clientId,
       redirectUri,
       resource,
-      door,
       codeVerifier,
       accessTokenHash,
       refreshTokenHash,
@@ -596,10 +533,6 @@ export const exchangeCode = serverMutation({
 
     if (parsedClientId !== request.clientId) {
       return { outcome: "invalid_client" as const, description: "Client mismatch" };
-    }
-
-    if (request.door !== door) {
-      return { outcome: "invalid_grant" as const, description: "Door mismatch" };
     }
 
     if (request.redirectUri !== redirectUri) {
@@ -645,17 +578,6 @@ export const exchangeCode = serverMutation({
       };
     }
 
-    if (request.door === "guest") {
-      const access = await guestAccessOf(ctx.db);
-
-      if (!agentsFromInternet(access) || request.internetEpoch !== access.agentsEpoch) {
-        return {
-          outcome: "invalid_grant" as const,
-          description: "Internet access is no longer enabled",
-        };
-      }
-    }
-
     const client = await ctx.db.get(request.clientId);
 
     const expiresAt =
@@ -686,7 +608,6 @@ export const exchangeCode = serverMutation({
       oauthScope: grantedScopeString(request.requestedScopes, request.scopes),
       redirectOrigin,
       resource: request.resource,
-      door: request.door,
       accessTokenHash,
       accessTokenExpiresAt,
       refreshTokenHash,
@@ -695,8 +616,6 @@ export const exchangeCode = serverMutation({
     };
 
     if (expiresAt !== undefined) grantDoc.expiresAt = expiresAt;
-
-    if (request.internetEpoch !== undefined) grantDoc.internetEpoch = request.internetEpoch;
 
     const keyId = await ctx.db.insert("apiKeys", grantDoc);
 
@@ -707,7 +626,6 @@ export const exchangeCode = serverMutation({
       clientId: request.clientId,
       redirectUri: request.redirectUri,
       resource: request.resource,
-      door: request.door,
       codeChallenge: request.codeChallenge,
       requestedScopes: request.requestedScopes,
       expiresAt: Math.max(request.expiresAt, now + CONSUMED_REPLAY_WINDOW_MS),
@@ -735,8 +653,8 @@ export const exchangeCode = serverMutation({
 
 /**
  * Rotates an OAuth grant's access and refresh tokens. Detects reuse of any previously rotated
- * refresh token and immediately revokes the grant and its sessions. Rechecks door, resource,
- * client, expiry, user key generation, and (at the guest door) both internet switches.
+ * refresh token and immediately revokes the grant and its sessions. Rechecks the resource,
+ * client, expiry, and user key generation.
  */
 export const refreshGrant = serverMutation({
   args: {
@@ -744,7 +662,6 @@ export const refreshGrant = serverMutation({
     refreshSecretHash: v.string(),
     clientId: v.string(),
     resource: v.optional(v.string()),
-    door: oauthDoor,
     newAccessTokenHash: v.string(),
     newRefreshTokenHash: v.string(),
   },
@@ -759,17 +676,13 @@ export const refreshGrant = serverMutation({
   ),
   handler: async (
     ctx,
-    { keyId, refreshSecretHash, clientId, resource, door, newAccessTokenHash, newRefreshTokenHash },
+    { keyId, refreshSecretHash, clientId, resource, newAccessTokenHash, newRefreshTokenHash },
   ) => {
     const id = ctx.db.normalizeId("apiKeys", keyId);
     const key = id === null ? null : await ctx.db.get(id);
 
     if (key === null || !("kind" in key)) {
       return { outcome: "invalid_grant" as const, description: "Invalid refresh token" };
-    }
-
-    if (key.door !== door) {
-      return { outcome: "invalid_grant" as const, description: "Door mismatch" };
     }
 
     const rawClientId = parseOAuthClientId(clientId);
@@ -805,10 +718,6 @@ export const refreshGrant = serverMutation({
 
     if (user === null || user.kind !== "person" || !keyWorks(key, user, now)) {
       return { outcome: "invalid_grant" as const, description: "Grant is no longer valid" };
-    }
-
-    if (key.door === "guest" && !(await usableFromInternet(ctx.db, key))) {
-      return { outcome: "invalid_grant" as const, description: "Internet access is off" };
     }
 
     const accessTokenExpiresAt = Math.min(
@@ -849,21 +758,20 @@ export const refreshGrant = serverMutation({
   },
 });
 
-/** Revokes an OAuth grant matching `tokenKind` and `secretHash` on `door` (RFC 7009). */
+/** Revokes an OAuth grant matching `tokenKind` and `secretHash` (RFC 7009). */
 export const revokeToken = serverMutation({
   args: {
     tokenKind: v.union(v.literal("access"), v.literal("refresh")),
     keyId: v.string(),
     secretHash: v.string(),
     clientId: v.optional(v.string()),
-    door: oauthDoor,
   },
   returns: v.object({ revoked: v.boolean() }),
-  handler: async (ctx, { tokenKind, keyId, secretHash, clientId, door }) => {
+  handler: async (ctx, { tokenKind, keyId, secretHash, clientId }) => {
     const id = ctx.db.normalizeId("apiKeys", keyId);
     const key = id === null ? null : await ctx.db.get(id);
 
-    if (key === null || !("kind" in key) || key.door !== door) {
+    if (key === null || !("kind" in key)) {
       return { revoked: false };
     }
 

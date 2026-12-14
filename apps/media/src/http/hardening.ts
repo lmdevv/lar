@@ -148,7 +148,7 @@ export const layer: Layer.Layer<never, never, HttpRouter.HttpRouter | MediaConfi
 
             if (
               request.method === "POST" &&
-              request.headers["transfer-encoding"] === "chunked" &&
+              request.headers["transfer-encoding"]?.trim().toLowerCase() === "chunked" &&
               CHUNKED_POST_PATHS.has(request.url.split("?", 1)[0] ?? "") &&
               doorOf(request.headers["host"], config).kind === "household"
             ) {
