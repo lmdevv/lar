@@ -292,6 +292,38 @@ export function CopyField({
   readonly label: string;
   readonly wraps?: boolean;
 }) {
+  return (
+    <div
+      className={cn(
+        "flex min-w-0 items-center gap-3 rounded-control border border-hairline bg-bg pr-0.5 pl-3.5",
+        wraps ? "min-h-9 py-0.5" : "h-9",
+      )}
+    >
+      <output
+        aria-label={label}
+        className={cn(
+          "min-w-0 flex-1 font-mono text-label/label text-text select-all",
+          // Without a width of its own, the one-line value would make the field as wide as all of it.
+          wraps ? "wrap-anywhere" : "w-0 truncate",
+        )}
+      >
+        {wraps ? breakable(value) : value}
+      </output>
+      <CopyButton value={value} label={label} />
+    </div>
+  );
+}
+
+/** Copies a selectable value and confirms success on the button. */
+export function CopyButton({
+  value,
+  label,
+  caption = "Copy",
+}: {
+  readonly value: string;
+  readonly label: string;
+  readonly caption?: string;
+}) {
   const [copiedAt, setCopiedAt] = useState<number | null>(null);
   const copied = copiedAt !== null;
 
@@ -312,36 +344,19 @@ export function CopyField({
   };
 
   return (
-    <div
-      className={cn(
-        "flex min-w-0 items-center gap-3 rounded-control border border-hairline bg-bg pr-0.5 pl-3.5",
-        wraps ? "min-h-9 py-0.5" : "h-9",
-      )}
+    <button
+      type="button"
+      aria-label={`${copied ? "Copied" : "Copy"} ${label}`}
+      onClick={() => void copy()}
+      className="flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-control bg-accent px-2.5 font-sans text-label/label font-semibold text-on-accent transition-colors hover:bg-accent-pressed"
     >
-      <output
-        aria-label={label}
-        className={cn(
-          "min-w-0 flex-1 font-mono text-label/label text-text select-all",
-          // Without a width of its own, the one-line value would make the field as wide as all of it.
-          wraps ? "wrap-anywhere" : "w-0 truncate",
-        )}
-      >
-        {wraps ? breakable(value) : value}
-      </output>
-      <button
-        type="button"
-        aria-label={`${copied ? "Copied" : "Copy"} ${label}`}
-        onClick={() => void copy()}
-        className="flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-control bg-accent px-2.5 font-sans text-label/label font-semibold text-on-accent transition-colors hover:bg-accent-pressed"
-      >
-        {copied ? (
-          <CheckIcon className="size-3.5" strokeWidth={2} aria-hidden />
-        ) : (
-          <CopyIcon className="size-3.5" strokeWidth={2} aria-hidden />
-        )}
-        {copied ? "Copied" : "Copy"}
-      </button>
-    </div>
+      {copied ? (
+        <CheckIcon className="size-3.5" strokeWidth={2} aria-hidden />
+      ) : (
+        <CopyIcon className="size-3.5" strokeWidth={2} aria-hidden />
+      )}
+      {copied ? "Copied" : caption}
+    </button>
   );
 }
 

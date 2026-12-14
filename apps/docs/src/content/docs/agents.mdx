@@ -1,0 +1,71 @@
+---
+title: Connect an agent
+description: Set up Lar in Claude Code, Codex, Executor Local or another MCP client. Approve access, test a search and disconnect when you’re done.
+---
+
+Open **Agents** in your Lar account at `/agents`. Use the household address you normally
+visit at home or on your tailnet. Your agent must be able to reach that address too.
+
+You can let an agent set itself up on your computer or connect it over HTTP. Both use the
+Model Context Protocol (MCP) to give the agent tools for your library.
+
+## Let the agent set itself up
+
+For Claude Code, Codex or another coding agent that can run terminal commands on your computer.
+
+1. Select your agent and **This computer**.
+2. Select **Copy setup prompt** and paste it into the agent’s chat. It includes your server
+   address and setup commands. You don’t need an API key.
+3. The agent installs the Lar CLI if needed and starts device sign-in. Open the link it gives
+   you, or open **Approve a device** in Lar and enter the code.
+4. Check the device, code and permissions. Select **Approve** if they match your request.
+   Leave the sign-in running until the agent confirms it connected.
+
+The agent runs `lar mcp` with the CLI’s saved session. Approving the device gives it the
+permissions shown on the approval screen. To grant only a few permissions, use
+[OAuth](#connect-with-oauth) instead.
+
+Prefer to run the commands yourself? Expand **Manual setup**. Your agent starts `lar mcp`
+when it needs it. You can close the terminal after setup.
+
+## Connect with OAuth
+
+Choose **Executor**, or choose **Home or tailnet** for another agent. Browser sign-in works
+at the household address configured as `LAR_BASE_URL`.
+
+1. In **Executor Local**, choose **Add app** → **From an MCP server**. Name it **Lar**,
+   paste the URL from Lar (for example, `https://lar.example.org/mcp`) and select **Add app**.
+2. Choose **Connect new account**. Sign in to Lar in your browser if prompted.
+3. Check the callback address and your account. Choose the permissions and expiry, then
+   select **Approve**. For a first test, select only **Browse movies**.
+
+For **Claude Code** or **Codex**, run the command under **Connect with OAuth** and follow
+the sign-in instructions there. For another HTTP client, paste the URL into its MCP settings
+and start browser sign-in. The client needs OAuth discovery, dynamic registration and S256 PKCE.
+
+## Use an API key
+
+If your client requires a key, expand **Use an API key instead**. Create a key with just
+the permissions it needs, or replace `mk_your_key` in the example with a key you saved.
+Keep the key and any command containing it out of chat.
+
+- **Claude Code** — Run **Add** in a terminal, then open Claude Code.
+- **Codex** — Run **Add** and **Key** in a terminal. Launch Codex from the same shell
+  so it can read `LAR_MCP_KEY`.
+- **Other HTTP clients** — Set the MCP URL and the `Authorization` header in the client.
+  If it asks for a bearer token alone, enter just the key.
+
+Lar shows a new key once. Copy what you need before selecting **Done**. If you lose it,
+revoke it under **API keys** and create another. Access through the public guest address
+requires both the server’s internet setting for agents and the key’s **From the internet**
+switch.
+
+## Test and disconnect
+
+Ask the agent to use Lar to search for a movie you know is in your library.
+For example, “Use Lar to find Big Buck Bunny and tell me its release year.”
+Look for a call to `movies_titles_search`. If the tool is missing, check for **Browse movies**
+and start a fresh agent session.
+
+Under **API keys**, select **Revoke** beside the OAuth connection or manual key.
+For a local CLI sign-in, run `lar auth logout` or sign out the device under **Devices**.

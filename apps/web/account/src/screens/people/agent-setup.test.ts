@@ -2,7 +2,15 @@ import { readFileSync } from "node:fs";
 
 import { describe, expect, it } from "vitest";
 
-import { AGENT_ORDER, KEY_PLACEHOLDER, setupLines, waysOf, wayFor } from "./agent-setup";
+import {
+  AGENT_ORDER,
+  KEY_PLACEHOLDER,
+  browserSetup,
+  setupLines,
+  setupPrompt,
+  waysOf,
+  wayFor,
+} from "./agent-setup";
 import type { SetupValues } from "./agent-setup";
 
 const readme = readFileSync(new URL("../../../../../../README.md", import.meta.url), "utf8");
@@ -147,5 +155,32 @@ describe("the setup lines", () => {
       setupLines("executor", "network", README_VALUES),
     );
     expect(wayFor("claude", "computer")).toBe("computer");
+  });
+});
+
+describe("setup prompts", () => {
+  it.each(["claude", "codex", "other"] as const)(
+    "uses the local commands for %s and waits for approval",
+    (agent) => {
+      const prompt = setupPrompt(agent, README_VALUES.coreUrl);
+
+      for (const line of setupLines(agent, "computer", README_VALUES)) {
+        expect(prompt).toContain(line.text);
+      }
+
+      expect(prompt).toContain("wait for my approval");
+      expect(prompt).toContain("read-only movie search");
+      expect(prompt).not.toMatch(/mk_|--api-key|--username|--scopes|LAR_CORE_API_KEY/u);
+    },
+  );
+
+  it.each(AGENT_ORDER)("gives %s a household connection without a key", (agent) => {
+    const setup = browserSetup(agent, README_VALUES.mcpUrl);
+
+    expect(setup).toContain(README_VALUES.mcpUrl);
+    expect(setup).not.toMatch(/--header|--bearer-token|mk_/u);
+
+    if (agent === "claude" || agent === "codex") expect(shellLines).toContain(setup);
+    else expect(setup).toBe(README_VALUES.mcpUrl);
   });
 });

@@ -9,7 +9,7 @@ export type Agent = "claude" | "codex" | "executor" | "other";
 
 /**
  * How the agent reaches Lar: `computer` runs `lar mcp` beside it as the CLI's sign-in, with no
- * key; `network` reaches `/mcp` over HTTP from anywhere on the home network or tailnet, as a key.
+ * key; `network` reaches `/mcp` over HTTP from anywhere on the home network or tailnet, with browser sign-in or a key.
  */
 export type Way = "computer" | "network";
 
@@ -56,13 +56,32 @@ const value =
   (label: string, text: (values: Filled) => string): LineOf =>
   (values) => ({ label, text: text(values), kind: "value" });
 
-const INSTALL = command("Install", () => "npm install -g @lmdevv/lar");
+const install = "npm install -g @lmdevv/lar";
+
+const signIn = (coreUrl: string) => `lar auth login --server ${coreUrl}`;
+
+const local = {
+  claude: "claude mcp add --scope user lar -- lar mcp",
+  codex: "codex mcp add lar -- lar mcp",
+  other: "lar mcp",
+};
+
+/** The household connection to register before opening browser sign-in. */
+export const browserSetup = (agent: Agent, mcpUrl: string): string => {
+  if (agent === "claude") return `claude mcp add --scope user --transport http lar ${mcpUrl}`;
+
+  if (agent === "codex") return `codex mcp add lar --url ${mcpUrl}`;
+
+  return mcpUrl;
+};
+
+const INSTALL = command("Install", () => install);
 
 /**
  * The CLI's device-code sign-in: it prints a code and waits until the person approves it from a
  * signed-in device, such as this account page's Approve a device, so it asks for nothing here.
  */
-const SIGN_IN = command("Sign in", ({ coreUrl }) => `lar auth login --server ${coreUrl}`);
+const SIGN_IN = command("Sign in", ({ coreUrl }) => signIn(coreUrl));
 
 const MCP_URL = value("URL", ({ mcpUrl }) => mcpUrl);
 
@@ -72,11 +91,21 @@ const PUBLIC_MCP_URL: LineOf = ({ publicMcpUrl }) =>
 
 const HEADER = value("Header", ({ key }) => `Authorization: Bearer ${key}`);
 
-/** `codex exec` cannot ask before a tool that changes something, so it needs them approved. */
-const CODEX_EXEC = value(
-  "codex exec",
-  () => `-c mcp_servers.lar.default_tools_approval_mode="approve"`,
-);
+/** Only the household address and public commands belong in text pasted into a chat. */
+export const setupPrompt = (agent: keyof typeof local, coreUrl: string): string => {
+  const add =
+    agent === "other"
+      ? "Configure a local MCP server named lar that runs `lar mcp`."
+      : `Add the server with \`${local[agent]}\`.`;
+
+  return [
+    "Set up Lar MCP on this computer.",
+    `If the Lar CLI is missing, run \`${install}\`.`,
+    `Run \`${signIn(coreUrl)}\`. Keep it running, show me the device code and approval link if available, and wait for my approval.`,
+    add,
+    "Test with a read-only movie search. Never ask for a password or API key.",
+  ].join(" ");
+};
 
 /** Each agent's lines for each way it can reach Lar; Executor reaches it only over HTTP. */
 const SETUPS: Readonly<
@@ -86,33 +115,28 @@ const SETUPS: Readonly<
   >
 > = {
   claude: {
-    computer: [
-      INSTALL,
-      SIGN_IN,
-      command("Add", () => "claude mcp add --scope user lar -- lar mcp"),
-    ],
+    computer: [INSTALL, SIGN_IN, command("Add", () => local.claude)],
     network: [
       command(
         "Add",
         ({ mcpUrl, key }) =>
-          `claude mcp add --scope user --transport http lar ${mcpUrl} --header "Authorization: Bearer ${key}"`,
+          `${browserSetup("claude", mcpUrl)} --header "Authorization: Bearer ${key}"`,
       ),
     ],
   },
   codex: {
-    computer: [INSTALL, SIGN_IN, command("Add", () => "codex mcp add lar -- lar mcp"), CODEX_EXEC],
+    computer: [INSTALL, SIGN_IN, command("Add", () => local.codex)],
     network: [
       command(
         "Add",
-        ({ mcpUrl }) => `codex mcp add lar --url ${mcpUrl} --bearer-token-env-var LAR_MCP_KEY`,
+        ({ mcpUrl }) => `${browserSetup("codex", mcpUrl)} --bearer-token-env-var LAR_MCP_KEY`,
       ),
       command("Key", ({ key }) => `export LAR_MCP_KEY=${key}`),
-      CODEX_EXEC,
     ],
   },
   executor: { computer: null, network: [MCP_URL, PUBLIC_MCP_URL, HEADER] },
   other: {
-    computer: [INSTALL, SIGN_IN, command("Run", () => "lar mcp")],
+    computer: [INSTALL, SIGN_IN, command("Run", () => local.other)],
     network: [MCP_URL, PUBLIC_MCP_URL, HEADER],
   },
 };
