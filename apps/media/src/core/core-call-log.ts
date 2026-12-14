@@ -18,10 +18,9 @@
  * newest call the backend holds, and asks again at once after a page that held entries, so it
  * keeps up with the log as fast as the backend hands it over; it waits a second only after an
  * empty page. A call an action made waits for the call that began its chain, which the backend
- * logs after it (`settle`). Before it writes a page's lines it saves the page's cursor, with the
- * lines still waiting, in `DATA_DIR/core-calls.cursor`, so a service that restarts resumes after
- * the last call it wrote, still waiting on the same calls, and never writes one twice; a crash
- * between the two loses that page's lines instead. Each line carries `endedAt`, when the backend
+ * logs after it (`settle`). The follower flushes the retained log before saving the page's cursor
+ * and waiting lines in `DATA_DIR/core-calls.cursor`. A process killed before it saves can replay
+ * the page and write duplicate lines. Each line carries `endedAt`, when the backend
  * logged the call, since calls made while the service was down are written when it reads them.
  *
  * An entry holds what its caller sent when the backend quotes it, such as arguments it refused, so
@@ -32,8 +31,8 @@
  * A page that holds the whole buffer may have lost calls the follower never read, a cursor file it
  * cannot read leaves it starting after the newest call, as a first start does, and so does a
  * cursor ahead of the clock and of every call the backend holds, which the backend would log no
- * call after until its clock passed it; the follower finds one at the first empty page, within the
- * backend's 60 s wait. `Core.calls_missed` says so, naming the span the lost calls fell in (`reason`, `since`, `until`)
+ * call after until its clock passed it. The follower checks the newest call before following a
+ * cursor ahead of the clock. `Core.calls_missed` says so, naming the span the lost calls fell in (`reason`, `since`, `until`)
  * since the log does not number its entries. The first is written at once and the rest at most
  * once a minute, each counting the spans it covers (`spans`) and their total length (`gapMs`). A
  * backend that restarted forgets every call, so calls it made after the last read and before it
@@ -75,6 +74,7 @@ import { HttpClient, HttpClientRequest } from "effect/http";
 import type { HttpClientResponse } from "effect/http";
 
 import { SLOW_MS } from "../diagnostics/log-events.ts";
+import * as RetainedLogs from "../logging/retained-logs.ts";
 import * as MediaConfig from "../media-config.ts";
 import { isNotFound } from "../platform/file-info.ts";
 import {
@@ -140,14 +140,6 @@ const POLL_GAP = Duration.seconds(1);
 
 /** A cursor no page moved past since this long is saved anyway, for `Core.calls_missed`. */
 const CURSOR_SAVE_EVERY = Duration.minutes(1);
-
-/**
- * How far a cursor may run ahead of the follower's clock before an empty page after it means the
- * backend logs no call after it. The backend stamps each call with its own clock, never earlier
- * than the call before, and runs on the follower's host, so a cursor it gave is behind the clock
- * by the time the follower reads it; the margin covers a clock that is slewed or a few seconds off.
- */
-const AHEAD_MARGIN = Duration.seconds(10);
 
 const SUPPRESSED_REPORT_INTERVAL = Duration.minutes(1);
 
@@ -314,6 +306,7 @@ const named = ({ lines, waiting }: Settled): ReadonlyArray<CallLine> => [
 export const make = Effect.fn("CoreCallLog.make")(function* (options: Options) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
+  const retained = yield* RetainedLogs.Service;
 
   const client = (yield* HttpClient.HttpClient).pipe(
     // An idle install asks every few seconds; a span per ask would bury every other trace.
@@ -379,6 +372,7 @@ export const make = Effect.fn("CoreCallLog.make")(function* (options: Options) {
   ) {
     const part = `${options.cursorFile}.part`;
 
+    yield* retained.flush;
     yield* fs.writeFileString(part, encodeSaved({ cursor, waiting })).pipe(
       Effect.andThen(fs.rename(part, options.cursorFile)),
       Effect.matchEffect({
@@ -548,20 +542,29 @@ export const make = Effect.fn("CoreCallLog.make")(function* (options: Options) {
 
     if (newest.newCursor >= cursor) return false;
 
+    yield* noteMissed(
+      { reason: "cursor_ahead", since: null, until: newest.newCursor, spans: 1, gapMs: null },
+      now,
+    );
     yield* saveCursor(newest.newCursor, waiting, now);
-
-    if (newest.entries.length > 0) {
-      yield* noteMissed(
-        { reason: "cursor_ahead", since: null, until: newest.newCursor, spans: 1, gapMs: null },
-        now,
-      );
-    }
 
     return true;
   });
 
   const step = Effect.gen(function* () {
     const { cursor: from, waiting } = yield* Ref.get(position);
+    const requestedAt = yield* Clock.currentTimeMillis;
+
+    // Check a future cursor before the long poll can wait past it. A backend that kept its place
+    // when its clock stepped back still has a newest cursor at or beyond the saved one.
+    if (
+      Option.isSome(from) &&
+      from.value > requestedAt &&
+      (yield* aheadOfNewest(from.value, waiting, requestedAt))
+    ) {
+      return true;
+    }
+
     const page = yield* read(Option.getOrElse(from, () => 0));
     const now = yield* Clock.currentTimeMillis;
 
@@ -570,7 +573,6 @@ export const make = Effect.fn("CoreCallLog.make")(function* (options: Options) {
     // could not read says that calls made before then may be missing.
     if (Option.isNone(from)) {
       yield* resumed(now);
-      yield* saveCursor(page.newCursor, [], now);
 
       if (yield* Ref.getAndSet(placeUnreadable, false)) {
         yield* noteMissed(
@@ -585,20 +587,8 @@ export const make = Effect.fn("CoreCallLog.make")(function* (options: Options) {
         );
       }
 
-      return true;
-    }
+      yield* saveCursor(page.newCursor, [], now);
 
-    // The backend answers a cursor ahead of every call it holds only with calls stamped after it,
-    // which a backend stamping by a clock behind the cursor never makes: a hand-set cursor file,
-    // or a backend that restarted after its clock stepped back. When the newest call is behind it,
-    // the follower begins after that call, as a first start does, and says calls may be missing.
-    // One whose cursors run ahead of the clock as far, as they do after a step back while it ran,
-    // still logs calls after the cursor, and the follower keeps its place.
-    if (
-      page.entries.length === 0 &&
-      from.value - now > Duration.toMillis(AHEAD_MARGIN) &&
-      (yield* aheadOfNewest(from.value, waiting, now))
-    ) {
       return true;
     }
 
@@ -621,10 +611,17 @@ export const make = Effect.fn("CoreCallLog.make")(function* (options: Options) {
 
     const { savedAt } = yield* Ref.get(position);
 
-    // The cursor is saved before the lines are written, and the two are not interrupted apart. A
-    // page left unsaved leaves the file before it, so a restart reads its calls again.
+    // Flush and checkpoint the page after emission. A hard stop can replay an unsaved page.
     yield* Effect.uninterruptible(
       Effect.gen(function* () {
+        if (Option.isSome(missed)) yield* noteMissed(missed.value, now);
+
+        yield* Effect.forEach(
+          lines.filter((line) => budget.allow(line, now)),
+          writeLine,
+          { discard: true },
+        );
+
         if (
           lines.length > 0 ||
           Option.isSome(missed) ||
@@ -638,14 +635,6 @@ export const make = Effect.fn("CoreCallLog.make")(function* (options: Options) {
             waiting: stillWaiting,
           }));
         }
-
-        if (Option.isSome(missed)) yield* noteMissed(missed.value, now);
-
-        yield* Effect.forEach(
-          lines.filter((line) => budget.allow(line, now)),
-          writeLine,
-          { discard: true },
-        );
       }),
     );
 
@@ -692,11 +681,11 @@ export const make = Effect.fn("CoreCallLog.make")(function* (options: Options) {
     Effect.gen(function* () {
       const { cursor, waiting } = yield* Ref.get(position);
 
+      yield* reportSuppressed;
+
       if (Option.isSome(cursor)) {
         yield* saveCursor(cursor.value, waiting, yield* Clock.currentTimeMillis);
       }
-
-      yield* reportSuppressed;
     }),
   );
 
@@ -765,7 +754,11 @@ export const make = Effect.fn("CoreCallLog.make")(function* (options: Options) {
 export const layer: Layer.Layer<
   never,
   never,
-  MediaConfig.Service | HttpClient.HttpClient | FileSystem.FileSystem | Path.Path
+  | MediaConfig.Service
+  | HttpClient.HttpClient
+  | FileSystem.FileSystem
+  | Path.Path
+  | RetainedLogs.Service
 > = Layer.effectDiscard(
   Effect.gen(function* () {
     const config = yield* MediaConfig.Service;
