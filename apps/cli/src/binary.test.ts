@@ -7,7 +7,14 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { ExitCode } from "./cli-errors";
 import { withMediaService } from "./testing/media-service";
-import { buildCli, makeTempDir, removeDir, runCli, startCli } from "./testing/process";
+import {
+  buildCli,
+  makeTempDir,
+  removeDir,
+  runCli,
+  runCliOnFile,
+  startCli,
+} from "./testing/process";
 import { stderrRecords } from "./testing/run-cli";
 
 let home = "";
@@ -308,12 +315,20 @@ describe("the lar binary", () => {
 
   it("keeps a secret's character whole when stdin splits it across two chunks", async () => {
     const signedIn = join(home, "chunked");
+    const stdin = join(signedIn, "credentials.json");
     const sent: Array<unknown> = [];
 
     writeProfile(signedIn, {
       url: "http://127.0.0.1:9",
       session: { token: RENEWED, refreshToken: "refresh-home" },
     });
+
+    // Node reads a file on stdin in 64 KiB chunks. Leading spaces, which the CLI trims, end the
+    // first chunk between the two bytes of the é, however fast or slow the CLI starts.
+    const secret = Buffer.from('{"kind":"token","token":"tok-é"}', "utf8");
+    const padding = Buffer.alloc(64 * 1024 - (secret.indexOf(0xc3) + 1), " ");
+
+    writeFileSync(stdin, Buffer.concat([padding, secret]));
 
     const run = await withMediaService(
       (request, response) => {
@@ -331,8 +346,8 @@ describe("the lar binary", () => {
           );
         });
       },
-      async (mediaUrl) => {
-        const running = startCli(
+      (mediaUrl) =>
+        runCliOnFile(
           [
             "call",
             "media.imports.connect",
@@ -342,18 +357,8 @@ describe("the lar binary", () => {
             "http://nas.local:8096",
           ],
           { XDG_CONFIG_HOME: signedIn, HOME: signedIn, LAR_SERVER_URL: mediaUrl },
-          null,
-        );
-
-        const bytes = Buffer.from('{"kind":"token","token":"tok-é"}', "utf8");
-        const middle = bytes.indexOf(0xc3) + 1;
-
-        running.child.stdin.write(bytes.subarray(0, middle));
-        await new Promise((resolve) => setTimeout(resolve, 200));
-        running.child.stdin.end(bytes.subarray(middle));
-
-        return running.done;
-      },
+          stdin,
+        ),
     );
 
     expect(run.code, run.stderr).toBe(ExitCode.ok);

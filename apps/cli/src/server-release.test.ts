@@ -141,10 +141,7 @@ describe("the server's release", () => {
   it("waits at most a second for the release once the command ends", async () => {
     const started = Date.now();
 
-    const run = await runAgainst(
-      SEARCH,
-      Effect.as(Effect.sleep("10 seconds"), serverAt(NEWER_MINOR)),
-    );
+    const run = await runAgainst(SEARCH, Effect.never);
 
     expect([run.code, run.stdout, run.stderr]).toStrictEqual([ExitCode.ok, "[]", ""]);
     expect(Date.now() - started).toBeLessThan(5_000);
