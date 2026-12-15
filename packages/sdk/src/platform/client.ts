@@ -164,10 +164,12 @@ export interface Session {
    * refused refresh signs it out; read `currentStatus` to tell an ended session from a refusal of
    * the call alone. A refusal of a token the session renewed since, as another call or another tab
    * did, of another person's session, or of a call sent signed out, refreshes and ends nothing.
-   * Other failures leave the session alone.
+   * Other failures leave the session alone. `useHeldToken` uses the token already in memory for
+   * web reports that may need to start before the document unloads.
    */
   readonly refreshOnRefusal: <A, E, R>(
     use: (token: Option.Option<Redacted.Redacted>) => Effect.Effect<A, E, R>,
+    useHeldToken?: boolean,
   ) => Effect.Effect<A, E | TokenStorageError, R>;
 }
 
@@ -364,9 +366,9 @@ const make = Effect.fn("Platform.make")(function* (url: string, signInRoute: Aut
       }),
     );
 
-  const refreshOnRefusal: Session["refreshOnRefusal"] = (use) =>
+  const refreshOnRefusal: Session["refreshOnRefusal"] = (use, useHeldToken = false) =>
     fenced((attached) =>
-      Effect.flatMap(engine.issue, (issued) => {
+      Effect.flatMap(useHeldToken ? engine.held : engine.issue, (issued) => {
         attached(ConvexTransport.SentWith.Token({ issued }));
 
         return use(Option.map(issued, (sent) => Redacted.make(sent.token)));

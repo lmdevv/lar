@@ -53,12 +53,12 @@ const keptErrors = async (platform: PlatformSdk): Promise<ReadonlyArray<string>>
     .map(({ app, kind, errorMessage }) => `${app} ${kind} ${errorMessage}`);
 };
 
-test("an error the music app's page threw reaches the server's log, named music", async ({
-  page,
-}) => {
+test("music reports errors while the page is open and when it unloads", async ({ page }) => {
   if (stack === null || admin === undefined) return;
 
   const platform = await signInClient(stack, admin);
+  const leaving = `music-pagehide-${run}`;
+  const navigating = `music-navigating-${run}`;
 
   try {
     await signIn(page, admin);
@@ -82,6 +82,37 @@ test("an error the music app's page threw reaches the server's log, named music"
           `music unhandled-rejection music-rejection-${run}`,
         ]),
       );
+    const navigated = page.waitForURL((url) => url.pathname === "/");
+
+    await page.evaluate(
+      (messages) => {
+        window.addEventListener(
+          "pagehide",
+          () => {
+            sessionStorage.setItem("e2e-pagehide", messages.leaving);
+            throw new Error(messages.leaving);
+          },
+          { once: true },
+        );
+
+        setTimeout(() => {
+          window.location.assign("/");
+          throw new Error(messages.navigating);
+        });
+      },
+      { leaving, navigating },
+    );
+
+    // Leave the document immediately and look for the report from a separate session.
+    await navigated;
+    expect(await page.evaluate(() => sessionStorage.getItem("e2e-pagehide"))).toBe(leaving);
+    await expect
+      .poll(async () =>
+        (await keptErrors(platform))
+          .filter((line) => line.endsWith(leaving) || line.endsWith(navigating))
+          .toSorted(),
+      )
+      .toEqual([`music uncaught ${navigating}`, `music uncaught ${leaving}`]);
   } finally {
     await platform.dispose();
   }

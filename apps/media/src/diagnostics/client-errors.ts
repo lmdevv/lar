@@ -17,6 +17,7 @@ import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 import * as CoreCallers from "../core/core-callers.ts";
 import { bearerOf, bodyDecoder, failureResponse } from "../http/command-routes.ts";
 import { makeLimiter } from "../http/rate-limit.ts";
+import { redactClientErrorText } from "../observability.ts";
 
 const ATTEMPT_BUDGET = { burst: 120, perSecond: 2 };
 
@@ -37,8 +38,8 @@ const annotationsOf = (report: ClientErrorReport, caller: CoreCallers.Caller) =>
   kind: report.kind,
   route: report.route,
   errorName: report.name,
-  errorMessage: report.message,
-  stack: report.stack ?? null,
+  errorMessage: redactClientErrorText(report.message),
+  stack: report.stack === undefined ? null : redactClientErrorText(report.stack),
   failedRequestId: report.requestId ?? null,
   claimedSessionId: report.sessionId ?? null,
 });

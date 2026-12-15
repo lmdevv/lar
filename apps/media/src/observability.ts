@@ -80,7 +80,9 @@ const redactInviteUrl = (url: string): string => {
   if (!MAY_HOLD_INVITE.test(url)) return url;
   const [, origin = "", path = "", query, fragment = ""] = URL_PARTS.exec(url) ?? [];
 
-  return `${origin}${redactInvitePath(path)}${query === undefined ? "" : `?${redactInviteQuery(query)}`}${fragment}`;
+  const hash = fragment && /(?:^|[/\\])invite[/\\]*$/i.test(path) ? `#${REDACTED}` : fragment;
+
+  return `${origin}${redactInvitePath(path)}${query === undefined ? "" : `?${redactInviteQuery(query)}`}${hash}`;
 };
 
 const SECRET_VALUES: ReadonlyArray<readonly [RegExp, string]> = [
@@ -119,6 +121,10 @@ export const redactText = (text: string): string =>
         (_, method: string, url: string) => `${method} ${redactInviteUrl(url)}`,
       ),
   );
+
+/** Redacts client error text, including relative invite links the browser may put in a stack. */
+export const redactClientErrorText = (text: string): string =>
+  text.replace(/[^\s"'<>]+/gu, redactInviteUrl);
 
 const isUrlField = (key: string): boolean => key === QUERY_FIELD || URL_FIELDS.has(key);
 

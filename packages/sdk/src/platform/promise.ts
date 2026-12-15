@@ -185,9 +185,13 @@ export interface PlatformSession {
    * settles as `use` does. When `use` rejects with `Unauthenticated` and the session and its
    * generation are still the ones the token belongs to, the session refreshes once first; a
    * refusal of a token the session renewed since, or of another person's, refreshes nothing.
+   * `useHeldToken` uses the token already in memory when a request must start before unloading.
    * Never log or store the token.
    */
-  readonly refreshOnRefusal: <A>(use: (token: string | null) => Promise<A>) => Promise<A>;
+  readonly refreshOnRefusal: <A>(
+    use: (token: string | null) => Promise<A>,
+    useHeldToken?: boolean,
+  ) => Promise<A>;
 }
 
 type PromiseMethods = ReturnType<typeof promiseMethods>;
@@ -450,15 +454,20 @@ export const createPlatform = (options: PlatformOptions): PlatformSdk => {
             Option.match(token, { onNone: () => null, onSome: Redacted.value }),
           ),
         ),
-      refreshOnRefusal: (use) =>
+      refreshOnRefusal: (use, useHeldToken) =>
         withClient((client) =>
           client.session
-            .refreshOnRefusal((token) =>
-              Effect.tryPromise({
-                try: () => use(Option.match(token, { onNone: () => null, onSome: Redacted.value })),
-                catch: (rejection) =>
-                  rejection instanceof Unauthenticated ? rejection : new UseRejected({ rejection }),
-              }),
+            .refreshOnRefusal(
+              (token) =>
+                Effect.tryPromise({
+                  try: () =>
+                    use(Option.match(token, { onNone: () => null, onSome: Redacted.value })),
+                  catch: (rejection) =>
+                    rejection instanceof Unauthenticated
+                      ? rejection
+                      : new UseRejected({ rejection }),
+                }),
+              useHeldToken,
             )
             .pipe(
               // Any other rejection goes back to the caller's promise as it came.

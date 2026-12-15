@@ -30,6 +30,8 @@ const received: Array<Received> = [];
 /** How the server answers client errors and app events: accepted, or refused for its budget. */
 const answer = { clientErrors: 204, appEvents: 204 };
 
+let proxyLimited = false;
+
 const server = createServer((request: IncomingMessage, response: ServerResponse) => {
   let body = "";
 
@@ -41,6 +43,13 @@ const server = createServer((request: IncomingMessage, response: ServerResponse)
     const path = request.url ?? "";
 
     received.push({ path, authorization: request.headers.authorization, body });
+
+    if (path === "/api/client-errors" && proxyLimited) {
+      response.writeHead(429, { "content-type": "text/html", "retry-after": "60" });
+      response.end("<html>Too many requests</html>");
+
+      return;
+    }
 
     if (
       (path === "/api/client-errors" && answer.clientErrors === 429) ||
@@ -76,6 +85,7 @@ beforeEach(() => {
   received.length = 0;
   answer.clientErrors = 204;
   answer.appEvents = 204;
+  proxyLimited = false;
 });
 
 const signedIn = () =>
@@ -200,6 +210,17 @@ describe("createMediaServer", () => {
     answer.clientErrors = 429;
     await media.reportCaught(new Error("First"), context);
     answer.clientErrors = 204;
+    await media.reportCaught(new Error("Second"), context);
+
+    expect(received.map((each) => decodeReport(each.body).message)).toEqual(["First"]);
+  });
+
+  it("pauses caught errors after a proxy refuses one with HTML", async () => {
+    const media = signedIn();
+
+    proxyLimited = true;
+    await media.reportCaught(new Error("First"), context);
+    proxyLimited = false;
     await media.reportCaught(new Error("Second"), context);
 
     expect(received.map((each) => decodeReport(each.body).message)).toEqual(["First"]);
