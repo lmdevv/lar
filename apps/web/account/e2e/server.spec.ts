@@ -7,7 +7,7 @@ import { Schema } from "effect";
 
 import { mediaEnv, startMediaServer } from "./media-server";
 import type { MediaServer } from "./media-server";
-import { createPerson, openPlatform, signIn } from "./people";
+import { createPerson, openPlatform, setGuestAddress, signIn } from "./people";
 import type { Person } from "./people";
 import { stackEnv } from "./stack";
 
@@ -104,6 +104,53 @@ test("a signed-out person signs in and approves the requested MCP permissions", 
 
   expect(returned.searchParams.get("state")).toBe("return-to-executor");
   expect(returned.searchParams.has("code")).toBe(true);
+});
+
+test("Executor Cloud copies only the public setup prompt, even with a new API key on screen", async ({
+  page,
+}) => {
+  if (stack === null) return;
+
+  const platform = openPlatform(stack);
+  const guest = "https://guest.example.test";
+
+  try {
+    await platform.session.signInWithPassword(signedIn());
+    const current = await platform.core.server.agents.status();
+    test.skip(current.address !== null, "needs a stack without a configured guest address");
+
+    await setGuestAddress(stack, guest);
+
+    try {
+      await signInHome(page, signedIn());
+      await page.goto("/agents");
+      await page.getByRole("button", { name: "Executor", exact: true }).click();
+      await page.getByRole("button", { name: "Executor Cloud" }).click();
+      await expect(page.getByText(/Allow agents from the internet/u)).toBeVisible();
+      await platform.core.server.agents.configure({ internet: true });
+
+      const prompt = page.getByRole("status", { name: "Setup prompt" });
+      await expect(prompt).toContainText(`${guest}/mcp`);
+      const expected = await prompt.textContent();
+      const form = page.getByRole("region", { name: "Create key" });
+      const create = form.getByRole("button", { name: "Create key" });
+      await expect(create).toBeDisabled();
+      await form.getByRole("switch", { name: "From the internet" }).click();
+      await create.click();
+      await expect(page.getByRole("button", { name: "Copy API key" })).toBeVisible();
+      await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+      await page.getByRole("button", { name: "Copy setup prompt" }).click();
+      await expect(page.getByRole("button", { name: "Copied setup prompt" })).toBeVisible();
+      const copied = await page.evaluate(() => navigator.clipboard.readText());
+      expect(copied === expected && !copied.includes("mk_")).toBe(true);
+      await platform.core.server.agents.configure({ internet: false });
+      await expect(prompt).toBeHidden();
+    } finally {
+      await setGuestAddress(stack, null);
+    }
+  } finally {
+    await platform.dispose();
+  }
 });
 
 test("Server shows the media server running, its GPU or CPU only, and its address", async ({

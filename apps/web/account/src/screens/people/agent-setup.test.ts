@@ -6,6 +6,7 @@ import {
   AGENT_ORDER,
   KEY_PLACEHOLDER,
   browserSetup,
+  executorCloudPrompt,
   setupLines,
   setupPrompt,
   waysOf,
@@ -159,6 +160,17 @@ describe("the setup lines", () => {
 });
 
 describe("setup prompts", () => {
+  it("directs the agent to Executor Cloud’s secure account form and a read-only test", () => {
+    const prompt = executorCloudPrompt(README_PUBLIC_MCP);
+    expect(prompt).toContain(README_PUBLIC_MCP);
+    expect(prompt).toContain("Executor Cloud");
+    expect(prompt).toContain("Authorization: Bearer <key>");
+    expect(prompt).toContain("secure connection link");
+    expect(prompt).toContain("Never ask for it in chat");
+    expect(prompt).toContain("read-only");
+    expect(prompt).not.toMatch(/mk_|lar auth login|convex/u);
+  });
+
   it.each(["claude", "codex", "other"] as const)(
     "uses the local commands for %s and waits for approval",
     (agent) => {

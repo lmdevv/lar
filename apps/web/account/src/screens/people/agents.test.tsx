@@ -16,6 +16,8 @@ const view = (props: Partial<Parameters<typeof ConnectAgentView>[0]> = {}) => (
   <ConnectAgentView
     agent="claude"
     way="computer"
+    executorHost="local"
+    onExecutorHost={noop}
     values={{ mcpUrl: "http://lar.test/mcp", coreUrl: "http://lar.test/convex" }}
     publicAddress={null}
     madeSwitch={null}
@@ -48,6 +50,50 @@ const copyNames = (html: string): ReadonlyArray<string> =>
   [...html.matchAll(/<button[^>]*aria-label="(Copy [^"]*)"/gu)].map((match) => match[1] ?? "");
 
 describe("ConnectAgentView", () => {
+  const cloud = {
+    agent: "executor",
+    executorHost: "cloud",
+    publicAddress: "https://guest.test",
+  } as const;
+
+  it("keeps Executor Local on household OAuth and explains how to enable Cloud", () => {
+    const local = renderToStaticMarkup(view({ agent: "executor" }));
+    expect(pressed(local)).toEqual(["Executor", "Executor Local"]);
+    expect(local).toContain("Connect with OAuth");
+
+    const disabled = renderToStaticMarkup(view({ ...cloud, publicAddress: null }));
+    expect(pressed(disabled)).toEqual(["Executor", "Executor Cloud"]);
+    expect(disabled).toContain("Allow agents from the internet");
+    expect(disabled).not.toMatch(/Copy setup prompt|Create key|OAuth|lar\.test/u);
+  });
+
+  it("offers a Cloud prompt for an existing key and requires opt-in for a new one", () => {
+    const html = renderToStaticMarkup(view(cloud));
+    expect(html).toContain("https://guest.test/mcp");
+    expect(html).not.toMatch(/lar\.test|mk_|Connect with OAuth|Copy Header/u);
+    expect(copyNames(html)).toEqual(["Copy setup prompt"]);
+    expect(html).toContain("From the internet");
+    expect(disabledButton(view(cloud), "Create key")).toBe(true);
+  });
+
+  it("keeps the new key separate from the Cloud prompt and hides the prompt if access stops", () => {
+    const props = { ...cloud, made: { ...made, internet: "on" } } as const;
+    const html = renderToStaticMarkup(view({ ...props, madeSwitch: true }));
+    expect(copyNames(html)).toEqual(["Copy setup prompt", "Copy API key"]);
+    expect(html.split(SECRET)).toHaveLength(2);
+    expect(html).not.toContain("http://lar.test");
+
+    for (const madeSwitch of [false, null]) {
+      const unavailable = renderToStaticMarkup(view({ ...props, madeSwitch }));
+      expect(copyNames(unavailable)).toEqual(["Copy API key"]);
+      expect(unavailable).not.toContain("guest.test");
+    }
+
+    const closed = renderToStaticMarkup(view({ ...props, madeSwitch: true, publicAddress: null }));
+    expect(copyNames(closed)).toEqual(["Copy API key"]);
+    expect(closed).not.toContain("guest.test");
+  });
+
   it("offers the four agents and both ways, the picked ones pressed", () => {
     const html = renderToStaticMarkup(view({ agent: "codex", way: "network" }));
     const text = textOf(view());

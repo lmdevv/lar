@@ -1,10 +1,11 @@
 ---
 title: Connect an agent
-description: Set up Lar in Claude Code, Codex, Executor Local or another MCP client. Approve access, test a search and disconnect when you’re done.
+description: Set up Lar in Claude Code, Codex, Executor Local, Executor Cloud or another MCP client. Approve access, test a search and disconnect when you’re done.
 ---
 
 Open **Agents** in your Lar account at `/agents`. Use the household address you normally
-visit at home or on your tailnet. Your agent must be able to reach that address too.
+visit at home or on your tailnet. Agents on your network use that address too.
+[Executor Cloud](#connect-executor-cloud) uses the public guest address.
 
 You can let an agent set itself up on your computer or connect it over HTTP. Both use the
 Model Context Protocol (MCP) to give the agent tools for your library.
@@ -30,7 +31,7 @@ when it needs it. You can close the terminal after setup.
 
 ## Connect with OAuth
 
-Choose **Executor**, or choose **Home or tailnet** for another agent. Browser sign-in works
+Choose **Executor** → **Executor Local**, or choose **Home or tailnet** for another agent. Browser sign-in works
 at the household address configured as `LAR_BASE_URL`.
 
 1. In **Executor Local**, choose **Add app** → **From an MCP server**. Name it **Lar**,
@@ -42,6 +43,23 @@ at the household address configured as `LAR_BASE_URL`.
 For **Claude Code** or **Codex**, run the command under **Connect with OAuth** and follow
 the sign-in instructions there. For another HTTP client, paste the URL into its MCP settings
 and start browser sign-in. The client needs OAuth discovery, dynamic registration and S256 PKCE.
+
+## Connect Executor Cloud
+
+Executor Cloud connects from outside your tailnet. Lar accepts only API keys at the public
+MCP address. Keep using the household address to manage Lar.
+
+1. An admin must [publish the guest address](https://github.com/lmdevv/lar#from-the-internet)
+   and enable **Allow agents from the internet** under **Admin** → **Guests**.
+2. In Lar, choose **Agents** → **Executor** → **Executor Cloud**. Select **Copy setup prompt**
+   and paste it into an agent that can manage Executor apps. The prompt contains your public
+   MCP URL and no credentials.
+3. Use a saved key with **From the internet** enabled or create one on this page. For a first
+   test, keep **Browse movies** and **30 days**, turn on **From the internet** and select **Create key**.
+4. Enter the key only in the secure Executor account form your agent links to. Lar shows a
+   new key once. Finish connecting before selecting **Done**. Ask the agent to test a search.
+
+To stop internet access for just this key, turn off **From the internet** under **API keys**.
 
 ## Use an API key
 
