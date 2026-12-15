@@ -604,8 +604,8 @@ describe("connection", () => {
     );
 
     expect(seen).toEqual({
-      opened: { connected: true, waitingSince: null },
-      dropped: { connected: false, waitingSince: null },
+      opened: { connected: true, pendingMutations: 0, waitingSince: null },
+      dropped: { connected: false, pendingMutations: 0, waitingSince: null },
     });
   }, 20_000);
 

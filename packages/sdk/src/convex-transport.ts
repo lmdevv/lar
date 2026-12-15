@@ -104,6 +104,8 @@ export type Unsubscribe = () => void;
 export interface ConnectionState {
   /** The socket is open. */
   readonly connected: boolean;
+  /** Changes submitted by this client that the core has yet to acknowledge. */
+  readonly pendingMutations: number;
   /**
    * When the oldest mutation or action still waiting for its answer went out, in epoch
    * milliseconds; null when none waits. One that waits long with the socket open says the server
@@ -790,6 +792,7 @@ const heldCall =
 
 const connectionOf = (state: ClientConnectionState): ConnectionState => ({
   connected: state.isWebSocketConnected,
+  pendingMutations: state.inflightMutations,
   waitingSince: state.timeOfOldestInflightRequest?.getTime() ?? null,
 });
 
