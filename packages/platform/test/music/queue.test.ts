@@ -62,6 +62,7 @@ describe.skipIf(stack === undefined)("music queue", { timeout: 240_000 }, () => 
       repeat: "off",
       autoplay: false,
       revision: state.revision,
+      jumpReturnsRevision: true,
     });
 
     await client.mutation(api.music.queue.add, { trackIds: [trackAt(shelf, 3)], next: true });
@@ -103,7 +104,7 @@ describe.skipIf(stack === undefined)("music queue", { timeout: 240_000 }, () => 
       "not_found",
     );
 
-    await client.mutation(api.music.queue.jump, { itemId: first });
+    expect(await client.mutation(api.music.queue.jump, { itemId: first })).toBeNull();
     await client.mutation(api.music.queue.clear, {});
 
     expect(await titlesOf(aiko)).toEqual(["Song 05", "Song 03", "Song 00"]);

@@ -611,14 +611,14 @@ const createPhone = ({
 
       return platform.music.tracks.get({ trackId: asTrackId(trackId) });
     },
-    jump: async (itemId) => {
+    jump: async (itemId, options) => {
       if (mode.current === "local") {
         controller.sync(playingView(local.update((held) => jumpLocal(held, itemId))));
 
-        return;
+        return null;
       }
 
-      await platform.music.queue.jump({ itemId: asQueueItemId(itemId) });
+      return platform.music.queue.jump({ itemId: asQueueItemId(itemId), ...options });
     },
     report: async (trackId, playbackId, startedAt) => {
       if (!playbackId.startsWith("local:")) {

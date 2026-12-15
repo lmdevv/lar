@@ -7023,14 +7023,18 @@ const music_queue_get = query({
     repeat: Schema.Union([Schema.Literal("off"), Schema.Literal("all"), Schema.Literal("one")]),
     autoplay: Schema.Boolean,
     revision: Schema.Finite,
+    jumpReturnsRevision: Schema.optionalKey(Schema.Boolean),
   }),
 });
 
 const music_queue_jump = mutation({
   name: "music.queue.jump",
   path: "music/queue:jump",
-  args: Schema.Struct({ itemId: Schema.String.pipe(Schema.brand("Id<playQueueEntries>")) }),
-  result: Schema.Null,
+  args: Schema.Struct({
+    itemId: Schema.String.pipe(Schema.brand("Id<playQueueEntries>")),
+    withRevision: Schema.optionalKey(Schema.Boolean),
+  }),
+  result: Schema.Union([Schema.Finite, Schema.Null]),
 });
 
 const music_queue_list = query({

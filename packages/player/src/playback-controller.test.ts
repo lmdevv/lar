@@ -21,6 +21,9 @@ const two = entry("b", "2");
 
 const three = entry("c", "3");
 
+const queueAt = (current: string, revision: number) =>
+  queueOf([one, two, three], current, { revision });
+
 /**
  * Plays A until the media server stops answering, runs `during` through the outage, and waits
  * until playback starts again once the server is back.
@@ -521,6 +524,76 @@ describe("PlaybackController", () => {
 
     expect(controller.getSnapshot().current).toBe("2");
     expect(record.loads).toHaveLength(2);
+  });
+
+  it("keeps the fourth skip when the remote jump and first skip both reach song two", async () => {
+    const { controller, gates, sent } = setup({ jumpRevisions: [4, 5, 6, 7] });
+
+    controller.sync(queueAt("1", 2));
+    gates.jump.holding = true;
+    const first = controller.next();
+    const second = controller.previous();
+    const third = controller.next();
+
+    controller.sync(queueAt("2", 3));
+    gates.jump.release("2");
+    await first;
+    controller.sync({ ...queueAt("2", 4), complete: false });
+    controller.sync(queueAt("2", 4));
+    gates.jump.release("1");
+    await second;
+    controller.sync(queueAt("1", 5));
+    expect(controller.getSnapshot().current).toBe("2");
+    gates.jump.release("2");
+    await third;
+
+    gates.jump.holding = false;
+    await controller.previous();
+    expect(names(sent).filter((name) => name.startsWith("jump:"))).toEqual([
+      "jump:2",
+      "jump:1",
+      "jump:2",
+      "jump:1",
+    ]);
+    controller.sync(queueAt("2", 6));
+    expect(controller.getSnapshot().current).toBe("1");
+    controller.sync(queueAt("1", 7));
+    expect(controller.getSnapshot().current).toBe("1");
+    controller.sync(queueAt("3", 8));
+    expect(controller.getSnapshot().current).toBe("3");
+  });
+
+  it("follows a later remote move delivered before the jump answers", async () => {
+    const { controller, gates } = setup({ jumpRevisions: [4] });
+
+    controller.sync(queueAt("1", 1));
+    gates.jump.holding = true;
+    const next = controller.next();
+
+    // A remote return from the same destination preceded this jump.
+    controller.sync(queueAt("2", 2));
+    controller.sync(queueAt("1", 3));
+    expect(controller.getSnapshot().current).toBe("2");
+
+    // Only the subsequent remote move is delivered on reconnect.
+    controller.sync(queueAt("3", 5));
+    gates.jump.release("2");
+    await next;
+    expect(controller.getSnapshot()).toMatchObject({ current: "3", error: null });
+  });
+
+  it("ignores a remote jump sent before the skips and follows one after reconnect", async () => {
+    const { controller } = setup({ jumpRevisions: [4, 5, 6] });
+
+    controller.sync(queueAt("1", 2));
+    await controller.next();
+    await controller.previous();
+    controller.sync(queueAt("3", 3));
+    await controller.next();
+    expect(controller.getSnapshot().current).toBe("2");
+    controller.sync(queueAt("2", 6));
+    controller.sync(queueAt("1", 7));
+    expect(controller.getSnapshot().current).toBe("1");
   });
 
   it("follows a move made elsewhere: loads it while playing, shows it while paused", async () => {

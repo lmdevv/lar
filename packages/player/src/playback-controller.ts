@@ -98,6 +98,8 @@ export interface QueueEntry<T extends Track = Track> {
 
 /** The listener's queue as the core keeps it (`music.queue.get` and every `music.queue.list` page). */
 export interface QueueState<T extends Track = Track> {
+  /** Queue revision when the server can confirm a jump with its committed revision. */
+  readonly revision?: number | undefined;
   /** Every entry the listener may play, in play order. */
   readonly entries: ReadonlyArray<QueueEntry<T>>;
   /**
@@ -265,8 +267,11 @@ export interface MusicCommands {
    * answers, before the queue that holds it arrives.
    */
   readonly track: (trackId: string) => Promise<Track>;
-  /** `music.queue.jump`: makes an entry the one playing. */
-  readonly jump: (itemId: string) => Promise<void>;
+  /** `music.queue.jump` returns its committed revision when requested. Local queues sync directly. */
+  readonly jump: (
+    itemId: string,
+    options?: { readonly withRevision: true },
+  ) => Promise<number | null | void>;
   /**
    * `music.play.report`: records a start the listener heard enough of in their history
    * (`heardToCountMs`). `startedAt` is when that start began playing, in milliseconds since the
@@ -506,6 +511,8 @@ interface FollowerListener {
 interface PendingJump {
   readonly itemId: string;
   readonly sentAt: number;
+  /** While a shared jump is being written, even its destination can be an earlier skip. */
+  confirmAt?: "writing" | number | undefined;
 }
 
 /** What a load of a song gets: its source, or why nothing can play it. */
@@ -814,10 +821,13 @@ export class PlaybackController {
     const pending = this.#pendingJump;
 
     if (pending !== null) {
-      const confirmed = queue.current === pending.itemId;
-      const stale = this.#env.now() - pending.sentAt > JUMP_GRACE_MS;
+      const confirmed =
+        pending.confirmAt === undefined
+          ? queue.current === pending.itemId || this.#env.now() - pending.sentAt > JUMP_GRACE_MS
+          : queue.revision === undefined ||
+            (pending.confirmAt !== "writing" && queue.revision >= pending.confirmAt);
 
-      if (confirmed || stale) this.#pendingJump = null;
+      if (confirmed) this.#pendingJump = null;
     }
 
     if (this.#pendingJump === null) this.#follow(queue.current);
@@ -1025,6 +1035,8 @@ export class PlaybackController {
 
       if (at !== null) this.#choose(at.playing);
       this.#moveTo(current, this.#chosen, answered, at?.positionMs ?? 0);
+
+      if (this.#queue?.current === current) this.#pendingJump = null;
 
       return current;
     } catch (error) {
@@ -1771,19 +1783,37 @@ export class PlaybackController {
     else void this.#load(entry, 0);
   }
 
+  /** The subscription can deliver any number of earlier moves before this write answers. */
+  async #writeJump(pending: PendingJump): Promise<void> {
+    const shared = this.#queue?.revision !== undefined;
+
+    if (shared) pending.confirmAt = "writing";
+
+    const revision = await this.#commands.jump(
+      pending.itemId,
+      shared ? { withRevision: true } : undefined,
+    );
+
+    if (this.#pendingJump !== pending || !shared) return;
+
+    pending.confirmAt = revision ?? undefined;
+
+    if (this.#queue !== null) this.sync(this.#queue);
+  }
+
   /** Moves to `itemId` here at once and tells the core, which confirms it with the next sync. */
   async #jumpTo(itemId: string, play: boolean): Promise<void> {
     const pending = this.#moveTo(itemId, play);
 
     try {
-      await this.#commands.jump(itemId);
+      await this.#writeJump(pending);
     } catch (error) {
       // A later move replaced this one, so this failure no longer describes what plays here.
       if (this.#latestMove !== pending) return;
       this.#pendingJump = null;
-      this.#update({ error: this.#env.describe(error) });
 
       if (this.#queue !== null) this.sync(this.#queue);
+      this.#update({ error: this.#env.describe(error) });
     }
   }
 
@@ -2876,7 +2906,7 @@ export class PlaybackController {
 
         this.#update(
           playing
-            ? { engineStatus: "playing", error: null, autoplayBlocked: false }
+            ? { engineStatus: "playing", autoplayBlocked: false }
             : { engineStatus: "paused" },
         );
         this.#showNowPlaying();
@@ -2978,7 +3008,7 @@ export class PlaybackController {
 
   async #confirmJump(pending: PendingJump): Promise<void> {
     try {
-      await this.#commands.jump(pending.itemId);
+      await this.#writeJump(pending);
     } catch (error) {
       if (this.#latestMove !== pending) return;
       this.#pendingJump = null;

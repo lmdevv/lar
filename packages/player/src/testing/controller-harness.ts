@@ -404,6 +404,7 @@ export const setup = (
     readonly ticketMs?: number;
     readonly resume?: ResumePoint | null;
     readonly playCurrent?: string;
+    readonly jumpRevisions?: ReadonlyArray<number>;
     readonly baseUrl?: string;
     /** Songs the device holds a copy of, which play from it before any stream. */
     readonly copies?: ReadonlyArray<string>;
@@ -497,6 +498,8 @@ export const setup = (
   /** The entry `music.queue.play` answers, read as each call answers, so a test can change it. */
   const answer = { current: options.playCurrent ?? "new" };
 
+  const revisions = [...(options.jumpRevisions ?? [])];
+
   const commands: MusicCommands = {
     play: async (trackIds, index, shuffle) => {
       // Shuffle shows only when the play sets it, as the command leaves it out otherwise.
@@ -514,9 +517,13 @@ export const setup = (
 
       return entry(trackId, trackId).track;
     },
-    jump: async (itemId) => {
+    jump: async (itemId, request) => {
+      const revision = request?.withRevision ? revisions.shift() : null;
+
       sent.push({ name: "jump", args: [itemId] });
       await gates.jump.pass(itemId);
+
+      return revision;
     },
     report: async (trackId, playbackId, startedAt) => {
       sent.push({ name: "report", args: [trackId, playbackId] });
