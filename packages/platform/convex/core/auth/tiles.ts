@@ -193,7 +193,14 @@ const checkProof = async (
 export const tileProvider = behindBoundary({
   id: "tile",
   authorize: async (params, ctx, pass): Promise<SignedIn> => {
-    const { device, userId, proof } = await ctx.runQuery(parseTileParams, params);
+    const { device, userId, proof } = await ctx.runQuery(parseTileParams, params).catch((error) => {
+      if (error instanceof Error && error.message.includes("ArgumentValidationError")) {
+        return fail("invalid_args", "Invalid tile sign-in fields");
+      }
+
+      throw error;
+    });
+
     const parsed = parseSecret(DEVICE_PREFIX, device.trim()) ?? fail("not_found", NO_DEVICE);
     const key = { deviceId: parsed.rowId, secretHash: await sha256Hex(parsed.secret), userId };
 

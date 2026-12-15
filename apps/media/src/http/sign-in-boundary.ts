@@ -34,6 +34,37 @@ import { Passes, SignInBody } from "./sign-in-passes.ts";
 
 const decodeBody = Schema.decodeUnknownOption(Schema.fromJsonString(SignInBody));
 
+const utf8 = new TextDecoder("utf-8", { fatal: true });
+
+const textBody = Option.liftThrowable((body: ArrayBuffer) => utf8.decode(body));
+
+const Credentials = Schema.Struct({ username: Schema.String, password: Schema.String });
+
+const TileProof = Schema.Union([
+  Schema.Struct({ kind: Schema.Literal("password"), by: Schema.String, password: Schema.String }),
+  Schema.Struct({ kind: Schema.Literal("code"), by: Schema.String, code: Schema.String }),
+  Schema.Struct({ kind: Schema.Literal("approval"), approvalId: Schema.String }),
+]);
+
+const providerParams: Record<Exclude<SignInProvider, "mcpOAuth">, Schema.Decoder<unknown>> = {
+  password: Credentials,
+  setup: Credentials,
+  apiKey: Schema.Struct({ key: Schema.String }),
+  deviceCode: Schema.Struct({ deviceCode: Schema.String }),
+  invite: Schema.Union([
+    Schema.Struct({ code: Schema.String }),
+    Schema.Struct({ code: Schema.String, username: Schema.String, password: Schema.String }),
+  ]),
+  reset: Schema.Struct({ code: Schema.String, password: Schema.String }),
+  tile: Schema.Struct({
+    device: Schema.String,
+    userId: Schema.String,
+    proof: Schema.optionalKey(TileProof),
+  }),
+  guest: Schema.Struct({ code: Schema.String, name: Schema.String }),
+  grant: Schema.Struct({ userId: Schema.String, grant: Schema.String }),
+};
+
 const Tokens = Schema.Struct({ token: Schema.String, refreshToken: Schema.String });
 
 const Refusal = Schema.Struct({
@@ -163,16 +194,16 @@ export const layer = (
           );
         }
 
-        const body = Option.flatMap(
-          Option.getSuccess(yield* Effect.result(request.text)),
-          decodeBody,
+        const body = Option.getSuccess(yield* Effect.result(request.arrayBuffer)).pipe(
+          Option.flatMap(textBody),
+          Option.flatMap(decodeBody),
         );
 
         if (Option.isNone(body)) {
           return refusalResponse(400, "invalid_args", "Send a sign-in as { provider, params }");
         }
 
-        const { provider, params } = body.value;
+        const { provider, params: sent } = body.value;
 
         if (provider === "mcpOAuth") {
           return refusalResponse(403, "forbidden", "MCP OAuth tokens work only at /mcp");
@@ -184,6 +215,16 @@ export const layer = (
           );
 
           return refusalResponse(403, "forbidden", "Only guests sign in at this address");
+        }
+
+        const { [PASS_PARAM]: _sent, ...params } = sent;
+
+        const valid = Schema.decodeOption(providerParams[provider])(params, {
+          onExcessProperty: "error",
+        });
+
+        if (Option.isNone(valid)) {
+          return refusalResponse(400, "invalid_args", "Invalid parameters for this sign-in method");
         }
 
         const pass = yield* passes.pass(provider, params, address, door);
