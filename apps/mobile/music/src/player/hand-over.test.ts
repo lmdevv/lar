@@ -26,17 +26,16 @@ const PAUSED_AT = 60_000;
 
 const uri = (trackId: string): string => `file:///vault/${trackId}.m4a`;
 
-/** The phone holds a copy of both songs. */
-const copies: DownloadedCopies = {
+const copiesOf = (songs: ReadonlyArray<Track>): DownloadedCopies => ({
   find: (trackId) => {
-    const track = [songA, songB].find((song) => song.id === trackId);
+    const track = songs.find((song) => song.id === trackId);
 
     return track === undefined
       ? null
       : { track, uri: uri(trackId), profile: "aac-320", bytes: 1, artUri: null };
   },
   discard: () => {},
-};
+});
 
 /** Where the provider's commands go, read when one runs. */
 interface Mode {
@@ -59,10 +58,11 @@ afterEach(() => {
 
 /**
  * The provider's player with a core whose queue plays A then B: online it plays A, the server goes
- * away, the phone moves on to B on its own queue, and pauses B at 60 s. Once `follow` runs, every
+ * away, the phone skips on its own queue, and pauses at 60 s. Once `follow` runs, every
  * change to the core's queue reaches the player, as the provider's queue subscription does.
  */
-const pausedOfflineOnB = async () => {
+const pausedOffline = async (modeOfPlay: "both" | "repeat A" = "both") => {
+  const downloaded = modeOfPlay === "both" ? [songA, songB] : [songA];
   const loads: Array<Load> = [];
   const mode: Mode = { current: "server" };
 
@@ -74,7 +74,8 @@ const pausedOfflineOnB = async () => {
     complete: true,
     current: "a",
     shuffle: false,
-    repeat: "off",
+    repeat: modeOfPlay === "both" ? "off" : "all",
+    revision: 1,
     autoplay: false,
   };
 
@@ -108,7 +109,7 @@ const pausedOfflineOnB = async () => {
 
   const controller = new PlaybackController(
     commands,
-    phoneSources(copies, remote, mode, () => "id"),
+    phoneSources(copiesOf(downloaded), remote, mode, () => "id"),
     { mse: null, create: () => instantEngine(loads) },
     {
       canPlay: () => true,
@@ -122,6 +123,7 @@ const pausedOfflineOnB = async () => {
       listens: memoryListens(),
       utcOffsetMinutes: () => 0,
       describe: describeFailure,
+      reports: { report: () => undefined },
     },
   );
 
@@ -134,7 +136,7 @@ const pausedOfflineOnB = async () => {
   // The server goes away: the phone plays its own queue, seeded from the core's last answer.
   following = false;
   mode.current = "local";
-  local = seedLocal(server, (id) => [songA, songB].find((song) => song.id === id) ?? null);
+  local = seedLocal(server, (id) => downloaded.find((song) => song.id === id) ?? null);
   controller.sync(playingView(local));
   await controller.next();
   await settle();
@@ -170,8 +172,19 @@ const pausedOfflineOnB = async () => {
 };
 
 describe("handOver", () => {
+  it("follows a remote skip after repeating the only download offline", async () => {
+    const phone = await pausedOffline("repeat A");
+    expect(phone.controller.getSnapshot()).toMatchObject({ current: "a", engineStatus: "paused" });
+    phone.reconnect();
+    phone.land({ ...phone.server(), revision: 2 });
+    phone.follow();
+    phone.land({ ...phone.server(), current: "b", revision: 3 });
+    await settle();
+    expect(phone.controller.getSnapshot().current).toBe("b");
+  });
+
   it("keeps the song paused offline, and its place, while the core takes back the entry played", async () => {
-    const phone = await pausedOfflineOnB();
+    const phone = await pausedOffline();
 
     expect(phone.controller.getSnapshot()).toMatchObject({ current: "b", engineStatus: "paused" });
     expect(phone.controller.positionMs()).toBe(PAUSED_AT);
@@ -223,7 +236,7 @@ describe("handOver", () => {
   });
 
   it("keeps the song and its place when the queue goes back as a new one, under the core's new id", async () => {
-    const phone = await pausedOfflineOnB();
+    const phone = await pausedOffline();
     const loadsBefore = phone.loads.length;
 
     phone.reconnect();
@@ -262,7 +275,7 @@ describe("handOver", () => {
   });
 
   it("loads the core's song when the new queue opened on another one", async () => {
-    const phone = await pausedOfflineOnB();
+    const phone = await pausedOffline();
     const loadsBefore = phone.loads.length;
 
     phone.reconnect();
@@ -293,7 +306,7 @@ describe("handOver", () => {
   });
 
   it("keeps the phone's queue when the server went away again before the hand-back landed", async () => {
-    const phone = await pausedOfflineOnB();
+    const phone = await pausedOffline();
     let followed = false;
 
     phone.reconnect();
@@ -318,7 +331,7 @@ describe("handOver", () => {
   });
 
   it("gives commands back to the phone's queue when the core never answers the hand-back", async () => {
-    const phone = await pausedOfflineOnB();
+    const phone = await pausedOffline();
     const loadsBefore = phone.loads.length;
     let followed = false;
     let released = 0;

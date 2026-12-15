@@ -1,5 +1,6 @@
 import { setTimeout as sleep } from "node:timers/promises";
 
+import { convexToJson, jsonToConvex } from "convex/values";
 import { Schema } from "effect";
 import { describe, expect, it } from "vitest";
 
@@ -87,10 +88,27 @@ const longTrack = (root: string, n: number, lyrics: ReadonlyArray<LyricSet>): Sc
 const manySets = (length: number): ReadonlyArray<LyricSet> =>
   Array.from({ length: 8192 }, (_, n) => plainLyrics(`${n} `.padEnd(length, "la ")));
 
+// SAFETY: a type predicate, not checked by the compiler. It is only given lyric sets that went
+// through convexToJson and jsonToConvex, which give back each value unchanged and change only the
+// order of each object's keys.
+const isLyricSets = (value: unknown): value is ReadonlyArray<LyricSet> => Array.isArray(value);
+
+/**
+ * Lyric sets as a Convex client sends them, each object's keys in sorted order. The music writer
+ * hashes the sets as it receives them, so the order is part of the hash.
+ */
+const asSent = (sets: ReadonlyArray<LyricSet>): ReadonlyArray<LyricSet> => {
+  const sent = jsonToConvex(convexToJson([...sets]));
+
+  if (!isLyricSets(sent)) throw new Error("Convex's encoding of a list is not a list");
+
+  return sent;
+};
+
 /** The lyrics hash each track keeps for its file's lyrics, as the music writer fits them. */
 const hashesOf = (tracks: ReadonlyArray<ScannedTrack>): Promise<ReadonlyArray<string | null>> =>
   Promise.all(
-    tracks.map(async (track) => (await lyricsFieldsOf(fitLyrics(track.lyrics))).lyricsHash),
+    tracks.map(async (track) => (await lyricsFieldsOf(fitLyrics(asSent(track.lyrics)))).lyricsHash),
   );
 
 /** A lyric set as small as one can be: one character of plain text from an unnamed tag. */

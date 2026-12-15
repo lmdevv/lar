@@ -1,3 +1,4 @@
+import { DeviceObservation } from "@lar-media/contracts/diagnostics";
 import { describeFailure } from "@lar-media/mobile-core/failure";
 import { ConnectPlayer } from "@lar-media/player/connect-player";
 import type { ConnectAsk, ConnectCommands, ReportedSong } from "@lar-media/player/connect-player";
@@ -160,6 +161,8 @@ const phone = () => {
   });
 
   const remote = new FakeRemoteCommands();
+  /** What the phone's device reports heard. */
+  const told: Array<DeviceObservation> = [];
 
   engine.subscribe((event) => events.push(event));
 
@@ -224,11 +227,12 @@ const phone = () => {
       settings: { quality: "high", volume: 1, gapless: true },
       saveQuality: () => {},
       saveVolume: () => {},
-      nowPlaying: lockScreenControls(engine, remote),
+      nowPlaying: lockScreenControls(engine, remote, { report: (event) => told.push(event) }),
       resume: { load: () => null, save: () => {} },
       listens: memoryListens(),
       utcOffsetMinutes: () => 0,
       describe: describeFailure,
+      reports: { report: () => undefined },
     },
   );
 
@@ -336,6 +340,7 @@ const phone = () => {
     lockScreen,
     remote,
     reports,
+    told,
     sent,
     gates,
     answer,
@@ -984,6 +989,35 @@ describe("The system's commands on the phone carry their own outcome", () => {
 });
 
 describe("A system command the person chose again after, on the phone", () => {
+  it("reports each press it ignored as older than the person's newest choice, and none it applied", async () => {
+    const run = phone();
+
+    await playingA(run);
+    run.lockScreen.pause();
+    await settle();
+    run.lockScreen.play();
+    await settle();
+
+    expect(run.told).toStrictEqual([]);
+
+    const first = run.outputOf(songA);
+    const pausedAt = run.remote.stamp();
+    const nextAt = run.remote.stamp();
+
+    first.pause();
+    await run.controller.togglePlay();
+    await settle();
+    run.remote.press("pause", first, pausedAt);
+    run.remote.next(nextAt);
+    await settle();
+
+    expect(run.told).toStrictEqual([
+      DeviceObservation.cases.LockScreenIgnored.make({ press: "pause" }),
+      DeviceObservation.cases.LockScreenIgnored.make({ press: "next" }),
+    ]);
+    expect(run.controller.playingHere()).toMatchObject({ trackId: songA.id, playing: true });
+  });
+
   it("keeps an in-app play made after a lock-screen pause whose command reaches the app later", async () => {
     const run = phone();
 

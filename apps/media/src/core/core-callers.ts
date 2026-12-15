@@ -16,6 +16,7 @@ const CurrentSession = Schema.Struct({
   userId: Schema.String,
   role: Schema.Literals(["owner", "admin", "member", "guest"]),
   scopes: Schema.Array(Schema.String),
+  device: Schema.NullOr(Schema.Struct({ deviceId: Schema.String })),
 });
 
 const decodeCurrent = Schema.decodeUnknownEffect(CurrentSession);
@@ -28,6 +29,11 @@ export interface Caller {
   readonly role: typeof CurrentSession.Type.role;
   /** What the session may do, as the core cuts it to the role on each call. */
   readonly scopes: ReadonlyArray<string>;
+  /**
+   * The device the session is on (ADR 0006), the one Connect names it by, or null for a session on
+   * no device, such as an API key's.
+   */
+  readonly deviceId: string | null;
 }
 
 /** Whether `caller` is an owner or an admin whose session holds the core's `admin` scope. */
@@ -106,6 +112,7 @@ export const layer = (coreUrl: string): Layer.Layer<Service> =>
           userId: UserId.make(current.userId),
           role: current.role,
           scopes: current.scopes,
+          deviceId: current.device?.deviceId ?? null,
         };
 
         if (!holds(caller, access)) return yield* new Forbidden({ message: refusal(access) });

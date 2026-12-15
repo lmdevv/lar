@@ -8,8 +8,15 @@ import { creditText } from "../lib/credits";
 import { asQueueItemId } from "../lib/models";
 import type { AlbumId, ArtistId, QueueItemId, Track, TrackId } from "../lib/models";
 
-/** What the player is doing: nothing queued, loading a song, playing, paused, waiting, or failed. */
-export type PlayerStatus = "idle" | "loading" | "playing" | "paused" | "buffering" | "failed";
+/** What the player is doing, including waiting for the server before it can resume. */
+export type PlayerStatus =
+  | "idle"
+  | "loading"
+  | "playing"
+  | "paused"
+  | "buffering"
+  | "reconnecting"
+  | "failed";
 
 /** A song as the player plays it: the core's song, or this phone's copy of it offline. */
 export type PlayerTrack = Track;
@@ -75,6 +82,8 @@ export interface PlayerView {
   readonly repeat: RepeatMode;
   readonly autoplay: boolean;
   readonly volume: number;
+  /** Whether the media service is answering playback requests. */
+  readonly mediaOnline: boolean;
   /** The last failure to show, such as a refused command or a stream that could not play. */
   readonly error: string | null;
   /** This phone's streaming quality setting; a change applies from the next song. */
@@ -148,6 +157,10 @@ export const statusOf = (
   if (remote !== null) return remote.playing ? "playing" : "paused";
 
   if (local.engineStatus === "idle") return "paused";
+
+  if (local.engineStatus === "error" && !local.mediaOnline) {
+    return local.resumeAfterOutage ? "reconnecting" : "paused";
+  }
 
   return local.engineStatus === "error" ? "failed" : local.engineStatus;
 };

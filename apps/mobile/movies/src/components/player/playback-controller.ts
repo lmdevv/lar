@@ -159,6 +159,8 @@ export interface PlayerControllerOptions<Video extends StreamVideo = VideoPlayer
   readonly onNewSession: (positionMs: number, intentAt: number | null, play: boolean) => void;
   /** The quality to start at, from App Settings' Streaming Quality. */
   readonly quality: QualityChoice;
+  /** A temporary data-saving quality to use for the next negotiation. */
+  readonly qualityOverride?: () => QualityChoice | null;
   /**
    * When the viewer asked to play, in milliseconds since the epoch; startup stages count from it.
    * None for a start the player made on its own after one played.
@@ -271,6 +273,8 @@ export class PlayerController<Video extends StreamVideo = VideoPlayer> {
         this.#followLifecycle(this.#lifecycle.playing(true, this.#holds()));
       } else if (event === "paused" || event === "ended") {
         this.#followLifecycle(this.#lifecycle.playing(false, this.#holds()));
+      } else if (event === "seeked") {
+        this.#moveStallWatch(this.port.positionMs());
       }
     });
   }
@@ -500,6 +504,22 @@ export class PlayerController<Video extends StreamVideo = VideoPlayer> {
     this.port.seek(positionMs);
   }
 
+  /** A seek moves the playhead without proving that the recovered stream can play. */
+  #moveStallWatch(positionMs: number): void {
+    const watch = this.#stallWatch;
+
+    if (watch.recoveredAtMs === null) return;
+    const here = { positionMs, atMs: monotonicNow() };
+
+    this.#stallWatch = {
+      ...watch,
+      moved: here,
+      checked: here,
+      still: [],
+      recoveredAtMs: positionMs,
+    };
+  }
+
   #load(playback: Playback.Playback, positionMs: number): void {
     const generation = ++this.#generation;
     const { stream } = playback;
@@ -540,7 +560,8 @@ export class PlayerController<Video extends StreamVideo = VideoPlayer> {
       },
     });
 
-    this.#retire(this.#video);
+    const previous = this.#video;
+
     this.#video = video;
     this.#playback = playback;
     this.#generationStart = positionMs / 1000;
@@ -550,6 +571,8 @@ export class PlayerController<Video extends StreamVideo = VideoPlayer> {
         playback.started.file.probe.durationMs > 0 ? playback.started.file.probe.durationMs : null,
       seeker: stream.mode === "direct" ? NATIVE_SEEKER : this.#hlsSeeker(),
     });
+    // The port must stop listening to the old video before its pause can look like a viewer action.
+    this.#retire(previous);
     this.#update({ video, playback, audioStreamIndex: stream.audio?.streamIndex ?? null });
     this.#observe(PlayerDiagnostics.attached(playback, "avplayer"));
   }
@@ -633,6 +656,7 @@ export class PlayerController<Video extends StreamVideo = VideoPlayer> {
 
         if (playback === null) return;
 
+        this.#moveStallWatch(positionMs);
         const ticket = this.#negotiation;
 
         const moved = await runSdk(Playback.seekStream(playback, Milliseconds.make(positionMs)));
@@ -784,7 +808,7 @@ export class PlayerController<Video extends StreamVideo = VideoPlayer> {
 
   #choices(replacing: Playback.Replacing): Playback.StreamChoices {
     return {
-      ...qualityRequest(this.#snapshot.quality, replacing),
+      ...qualityRequest(this.#options.qualityOverride?.() ?? this.#snapshot.quality, replacing),
       burnInSubtitle: Option.fromNullishOr(this.#burnIn),
     };
   }

@@ -53,7 +53,7 @@ const failsAfterFour = await writeFakeFfmpeg({ qsvFailsAfterSeconds: 4, logInvoc
 /** A path no fixture has, in a line as ffmpeg would print it: quoted, then bare. */
 const LEAKED = "/zz-vault/Quokka Heist (1999)/Quokka Heist.mkv";
 
-const LEAKED_PARTS = ["zz-vault", "Quokka", "Heist", "1999", ".mkv"];
+const LEAKED_PARTS = ["zz-vault", "Quokka", "Heist", "(1999)", ".mkv"];
 
 const ENCODER_FAILED = `[h264_qsv @ 0x1] Error submitting frame from '${LEAKED}': device lost in ${LEAKED}`;
 

@@ -281,9 +281,16 @@ export const rescannedTitle = (scanned: ScannedTitle, existing: Doc<"titles">) =
   const merged = keepKnown(scanned, existing);
   const metadata = titleMetadata(merged);
   const named = { ...metadata, overrides: existing.overrides };
+  const source: Pick<Doc<"titles">, "sourceYear"> = {};
+
+  if (existing.sourceYear !== undefined || existing.overrides?.year !== undefined) {
+    source.sourceYear = metadata.year;
+  }
 
   return {
     ...metadata,
+    ...source,
+    year: existing.overrides?.year ?? metadata.year,
     matchStatus: merged.matchStatus,
     sortKey: sortKeyOf(named),
     searchText: searchTextOf(named),
@@ -317,13 +324,20 @@ export const writeOverrides = async (
   title: Doc<"titles">,
   overrides: Overrides,
 ): Promise<Doc<"titles">> => {
-  const named = { ...title, overrides };
+  const sourceYear = title.sourceYear === undefined ? title.year : title.sourceYear;
+  const named = { ...title, year: sourceYear, overrides };
 
-  return rewriteTitle(db, title, {
+  const fields: Partial<Doc<"titles">> = {
     overrides,
+    year: overrides.year ?? sourceYear,
     sortKey: sortKeyOf(named),
     searchText: searchTextOf(named),
-  });
+  };
+
+  if (title.sourceYear !== undefined || overrides.year !== undefined)
+    fields.sourceYear = sourceYear;
+
+  return rewriteTitle(db, title, fields);
 };
 
 interface Landed<Row> {

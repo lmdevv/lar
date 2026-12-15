@@ -31,6 +31,14 @@ const platform = createPlatform({
   url: PLATFORM_URL,
   signInUrl: SIGN_IN_URL,
   storage: store.sessions,
+  countMutation: (name) =>
+    name.startsWith("music.playlists.") ||
+    name === "music.likes.set" ||
+    (name.startsWith("music.queue.") &&
+      name !== "music.queue.jump" &&
+      name !== "music.queue.play") ||
+    name === "core.settings.set" ||
+    name === "core.accounts.me.setDisplayName",
 });
 
 const router = createRouter({

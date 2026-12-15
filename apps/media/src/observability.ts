@@ -80,7 +80,9 @@ const redactInviteUrl = (url: string): string => {
   if (!MAY_HOLD_INVITE.test(url)) return url;
   const [, origin = "", path = "", query, fragment = ""] = URL_PARTS.exec(url) ?? [];
 
-  return `${origin}${redactInvitePath(path)}${query === undefined ? "" : `?${redactInviteQuery(query)}`}${fragment}`;
+  const hash = fragment && /(?:^|[/\\])invite[/\\]*$/i.test(path) ? `#${REDACTED}` : fragment;
+
+  return `${origin}${redactInvitePath(path)}${query === undefined ? "" : `?${redactInviteQuery(query)}`}${hash}`;
 };
 
 const SECRET_VALUES: ReadonlyArray<readonly [RegExp, string]> = [
@@ -95,8 +97,8 @@ const SECRET_VALUES: ReadonlyArray<readonly [RegExp, string]> = [
   [/\b(Bearer|Basic)\s+[\w.~+/=-]+/gi, `$1 ${REDACTED}`],
   [/\bToken="[^"]*"/g, `Token="${REDACTED}"`],
   [/\beyJ[\w-]+\.[\w-]+(?:\.[\w-]+)?/g, REDACTED],
-  // An API key, `mk_<row id>.<secret>`, and a bare `mk_` secret.
-  [/\bmk_[\w-]{1,64}\.[\w-]{16,}|\bmk_[\w-]{16,}/g, REDACTED],
+  // API keys, MCP OAuth codes and tokens, and bare `mk_` secrets.
+  [/\b(?:mk|mo[acr])_[\w-]{1,64}\.[\w-]{16,}|\bmk_[\w-]{16,}/g, REDACTED],
   // A core ticket (ADR 0011): `t1.<kid>.<aud>.<iat>.<exp>.` and the rest up to its MAC.
   [/\bt1\.[a-z0-9]{1,16}\.[a-z0-9]+\.\d+\.\d+\.[\w.-]+/g, REDACTED],
   // A receiver credential a Cast receiver's URLs carry (ADR 0011).
@@ -119,6 +121,10 @@ export const redactText = (text: string): string =>
         (_, method: string, url: string) => `${method} ${redactInviteUrl(url)}`,
       ),
   );
+
+/** Redacts client error text, including relative invite links the browser may put in a stack. */
+export const redactClientErrorText = (text: string): string =>
+  text.replace(/[^\s"'<>]+/gu, redactInviteUrl);
 
 const isUrlField = (key: string): boolean => key === QUERY_FIELD || URL_FIELDS.has(key);
 

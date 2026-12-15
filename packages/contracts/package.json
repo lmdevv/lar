@@ -1,6 +1,6 @@
 {
   "name": "@lar-media/contracts",
-  "version": "0.13.0",
+  "version": "0.16.0",
   "private": true,
   "description": "Effect Schema DTOs, errors, the media HttpApi, and typed plugin interfaces.",
   "type": "module",
@@ -24,6 +24,7 @@
     "./ticket-vectors": "./src/ticket-vectors.ts",
     "./rate-limit": "./src/rate-limit.ts",
     "./sign-in": "./src/sign-in.ts",
+    "./mcp-oauth": "./src/mcp-oauth.ts",
     "./guest-address": "./src/guest-address.ts",
     "./command": "./src/command.ts",
     "./command-access": "./src/command-access.ts",

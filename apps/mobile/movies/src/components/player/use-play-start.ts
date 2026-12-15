@@ -49,7 +49,12 @@ export const usePlayStart = (args: StartArgs | null): PlayStart => {
   );
 
   useEffect(() => {
-    if (args === null) return undefined;
+    if (args === null) {
+      asked.current = null;
+      setState(STARTING);
+
+      return undefined;
+    }
 
     let live = true;
 

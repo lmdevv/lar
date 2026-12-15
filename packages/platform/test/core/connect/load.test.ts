@@ -280,6 +280,61 @@ describe.skipIf(stack === undefined)("loading and moving playback", { timeout: 1
     );
   });
 
+  it("keeps personal music playing when the listener loads their own shared tile", async () => {
+    if (stack === undefined) return;
+    const admin = await sharedAdmin(stack);
+    const aiko = await listed.adult(await items.share(await member(stack, "aiko")));
+    const phone = await personalDevice(await signInAs(stack, aiko.person), "Phone");
+    const tv = await sharedDevice(stack, admin);
+    const tile = await openTile(stack, tv, aiko.userId);
+
+    await report(tile, idle());
+    await report(phone.signedIn, playing(items.song, 42_000));
+    await load(aiko.signedIn, tv.deviceId, items.next);
+
+    expect(await requested(phone.signedIn)).toBeNull();
+    expect((await requested(tile))?.ask.kind).toBe("load");
+  });
+
+  it("stops the same listener's playing music device on a load", async () => {
+    if (stack === undefined) return;
+    const aiko = await items.share(await member(stack, "aiko"));
+    const phone = await personalDevice(await signInAs(stack, aiko.person), "Phone");
+    const laptop = await personalDevice(await signInAs(stack, aiko.person), "Laptop");
+
+    await report(laptop.signedIn, idle());
+    await report(phone.signedIn, playing(items.song, 42_000));
+    await load(aiko.signedIn, laptop.deviceId, items.next);
+
+    expect((await requested(phone.signedIn))?.ask.kind).toBe("stop");
+    expect(targetIn(await targets(aiko.signedIn), phone.deviceId)?.playback).toBeNull();
+    expect((await requested(laptop.signedIn))?.ask).toMatchObject({
+      kind: "load",
+      item: items.next,
+    });
+  });
+
+  it("pauses the host's Jam clock when its device receives a pause", async () => {
+    if (stack === undefined) return;
+    const host = await items.share(await member(stack, "host"));
+    const phone = await personalDevice(await signInAs(stack, host.person), "Phone");
+    const { sessionId } = await session(host, items.song);
+
+    await host.signedIn.client.mutation(api.core.together.control, {
+      domain: "music",
+      op: { kind: "play" },
+    });
+    await report(phone.signedIn, following(sessionId, items.song, 1_000));
+    await control(host.signedIn, phone.deviceId, { playing: false });
+
+    expect(
+      await host.signedIn.client.query(api.core.together.get, { domain: "music" }),
+    ).toMatchObject({
+      state: "joined",
+      clock: { status: "paused" },
+    });
+  });
+
   it("lane 3: moves playback from one device to another at the source's position", async () => {
     if (stack === undefined) return;
     const aiko = await items.share(await member(stack, "aiko"));

@@ -35,6 +35,8 @@ const MAX_REMEMBERED = 100;
 
 const DEFAULT_PAUSE_SECONDS = 60;
 
+const MAX_PAUSE_SECONDS = 60 * 60;
+
 const cut = (text: string, maxLength: number): string =>
   text.length <= maxLength ? text : `${text.slice(0, maxLength - 1)}…`;
 
@@ -145,7 +147,9 @@ export const reportGate = (): ReportGate => {
         now,
       ),
     pause: (now, retryAfterSeconds) => {
-      paused.until = now + (retryAfterSeconds ?? DEFAULT_PAUSE_SECONDS) * 1000;
+      const seconds = Math.min(retryAfterSeconds ?? DEFAULT_PAUSE_SECONDS, MAX_PAUSE_SECONDS);
+
+      paused.until = Math.max(paused.until, now + seconds * 1000);
     },
   };
 };

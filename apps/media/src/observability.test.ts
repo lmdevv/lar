@@ -44,6 +44,7 @@ const logEverySecret = Effect.gen(function* () {
     `GET /media/hls/abc/1/0.m4s?ticket=${encodeURIComponent(secrets.coreTicket)}`,
     `a ticket in prose: ${secrets.coreTicket}`,
     `a receiver's credential in prose: ${secrets.receiverCredential}`,
+    `MCP OAuth: moc_request.${secrets.keySecret} moa_grant.${secrets.keySecret} mor_grant.${secrets.keySecret}`,
     `an API key in prose: mk_jd7a2f9c3k4m5n6p7q8r9s0t1v2w3x.${secrets.keySecret}`,
     `https://api.themoviedb.org/3/search/movie?query=x&api_key=${secrets.tmdbKey}`,
     `http://plex.local:32400/library/sections?X-Plex-Token=${secrets.plexToken}`,

@@ -8,6 +8,7 @@ import {
   ClientDiagnosticsRequest,
   ClientErrorReport,
   DIAGNOSTICS_ROUTES,
+  DeviceEventsRequest,
 } from "@lar-media/contracts/diagnostics";
 import { Clock, Effect, Option, Redacted, Schema } from "effect";
 
@@ -17,8 +18,11 @@ import { baseUrl, encodeJson, requestJson } from "./media-http";
 
 /** The session a media server call goes out as: `createPlatform`'s `session` is one. */
 export interface MediaServerSession {
-  /** Calls `use` with the session's token under the session's refusal rule. */
-  readonly refreshOnRefusal: <A>(use: (token: string | null) => Promise<A>) => Promise<A>;
+  /** Calls `use` under the session's refusal rule, using the in-memory token if requested. */
+  readonly refreshOnRefusal: <A>(
+    use: (token: string | null) => Promise<A>,
+    useHeldToken?: boolean,
+  ) => Promise<A>;
 }
 
 /** Where the media server answers and the session its calls go out as. */
@@ -72,6 +76,13 @@ export interface MediaServer {
    * when the server refuses the batch for its budget, `TransportError`, or `ProtocolError`.
    */
   readonly reportAppEvents: (request: AppEventsRequest) => Promise<"sent" | "signed-out">;
+  /**
+   * Sends a batch of a music device's own decisions (Connect requests, Jam following) as the
+   * signed-in person, whose session names the device. Answers `signed-out`, sending nothing, while
+   * signed out. Rejects with `RateLimited` when the server refuses the batch for its budget,
+   * `TransportError`, or `ProtocolError`.
+   */
+  readonly reportDeviceEvents: (request: DeviceEventsRequest) => Promise<"sent" | "signed-out">;
 }
 
 const bearerOf = (token: string | null): Option.Option<Redacted.Redacted> =>
@@ -84,11 +95,12 @@ const bearerOf = (token: string | null): Option.Option<Redacted.Redacted> =>
 export const withBearer = <A, E>(
   options: MediaServerOptions,
   use: (bearer: Option.Option<Redacted.Redacted>) => Effect.Effect<A, E>,
+  useHeldToken = false,
 ): Promise<A> => {
   const attempt = (token: string | null): Promise<A> => Effect.runPromise(use(bearerOf(token)));
 
   return "session" in options
-    ? options.session.refreshOnRefusal(attempt)
+    ? options.session.refreshOnRefusal(attempt, useHeldToken)
     : options.accessToken().then(attempt);
 };
 
@@ -99,6 +111,7 @@ const postSignedIn =
     operation: string,
     path: string,
     body: Effect.Effect<Schema.Json>,
+    keepalive = false,
   ) =>
   (bearer: Option.Option<Redacted.Redacted>) =>
     Effect.gen(function* () {
@@ -111,6 +124,7 @@ const postSignedIn =
           method: "POST",
           body: Option.some(yield* body),
           bearer,
+          keepalive,
         },
         Schema.Null,
       );
@@ -122,12 +136,14 @@ const postSignedIn =
 export const createMediaServer = (options: MediaServerOptions): MediaServer => {
   const gate = reportGate();
 
+  // A bounded web report fits in a keepalive request and can finish after the page leaves.
   const sendReport = (report: ClientErrorReport) =>
     postSignedIn(
       options,
       "reportError",
       DIAGNOSTICS_ROUTES.clientErrors,
       encodeJson(ClientErrorReport, report),
+      report.platform === "web",
     );
 
   return {
@@ -138,7 +154,11 @@ export const createMediaServer = (options: MediaServerOptions): MediaServer => {
         runMediaCommand(options, name, args),
       ),
     reportError: (report) =>
-      withBearer(options, (bearer) => Effect.asVoid(sendReport(report)(bearer))),
+      withBearer(
+        options,
+        (bearer) => Effect.asVoid(sendReport(report)(bearer)),
+        report.platform === "web",
+      ),
     reportCaught: (cause, context) =>
       Effect.runPromise(
         Effect.gen(function* () {
@@ -149,12 +169,17 @@ export const createMediaServer = (options: MediaServerOptions): MediaServer => {
 
           // A report that cannot go out is dropped below, whatever stopped it.
           yield* Effect.promise(() =>
-            withBearer(options, (bearer) =>
-              sendReport(report)(bearer).pipe(
-                Effect.tapErrorTag("RateLimited", (refused) =>
-                  Effect.sync(() => gate.pause(now, refused.retryAfterSeconds)),
+            withBearer(
+              options,
+              (bearer) =>
+                sendReport(report)(bearer).pipe(
+                  Effect.tapErrorTag("RateLimited", (refused) =>
+                    Clock.currentTimeMillis.pipe(
+                      Effect.map((refusedAt) => gate.pause(refusedAt, refused.retryAfterSeconds)),
+                    ),
+                  ),
                 ),
-              ),
+              report.platform === "web",
             ),
           );
         }).pipe(
@@ -180,6 +205,18 @@ export const createMediaServer = (options: MediaServerOptions): MediaServer => {
           "appEvents",
           DIAGNOSTICS_ROUTES.appEvents,
           encodeJson(AppEventsRequest, request),
+        ),
+      ),
+    // A batch the page sends as it goes away outlives it; one is at most 32 KiB.
+    reportDeviceEvents: (request) =>
+      withBearer(
+        options,
+        postSignedIn(
+          options,
+          "deviceEvents",
+          DIAGNOSTICS_ROUTES.deviceEvents,
+          encodeJson(DeviceEventsRequest, request),
+          true,
         ),
       ),
   };

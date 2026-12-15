@@ -250,13 +250,16 @@ jobs:
       matrix:
         include:
           - suite: platform 1/4
-            run: pnpm --filter @lar-media/platform test:stack --shard=1/4
+            run: |
+              # Measure Connect on a fresh stack before other suites seed data and run jobs.
+              LAR_STACK_TESTS=1 pnpm test packages/platform/test/core/connect/perf.test.ts
+              pnpm --filter @lar-media/platform test:stack --shard=1/4 --exclude '**/core/connect/perf.test.ts'
           - suite: platform 2/4
-            run: pnpm --filter @lar-media/platform test:stack --shard=2/4
+            run: pnpm --filter @lar-media/platform test:stack --shard=2/4 --exclude '**/core/connect/perf.test.ts'
           - suite: platform 3/4
-            run: pnpm --filter @lar-media/platform test:stack --shard=3/4
+            run: pnpm --filter @lar-media/platform test:stack --shard=3/4 --exclude '**/core/connect/perf.test.ts'
           - suite: platform 4/4
-            run: pnpm --filter @lar-media/platform test:stack --shard=4/4
+            run: pnpm --filter @lar-media/platform test:stack --shard=4/4 --exclude '**/core/connect/perf.test.ts'
           - suite: SDK and CLI
             run: |
               pnpm --filter @lar-media/sdk test:stack

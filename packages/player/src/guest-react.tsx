@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { messageOf } from "./failure";
 import { GuestQueue } from "./guest-queue";
 import { browserEngines } from "./browser-engine";
+import { browserReports, flushOnPageHide } from "./browser-reports";
 import { setMediaSessionHandlers, showNowPlaying } from "./media-session";
 import type { ControllerSnapshot, QueueState } from "./playback-controller";
 import { memoryListens } from "./listen-store";
@@ -22,6 +23,7 @@ const createGuestPlayer = (
   baseUrl: string,
 ) => {
   const listeners = new Set<() => void>();
+  const reports = browserReports();
 
   const queue = new GuestQueue(tracks, (state) => {
     order = state;
@@ -88,6 +90,8 @@ const createGuestPlayer = (
       listens: memoryListens(),
       utcOffsetMinutes: (at) => -new Date(at).getTimezoneOffset(),
       describe: messageOf,
+      // A guest's ticket carries its reports, as a listener's does.
+      reports,
       nowPlaying: {
         setHandlers: setMediaSessionHandlers,
         commanded: () => {},
@@ -106,7 +110,7 @@ const createGuestPlayer = (
     },
   );
 
-  return { controller, queue, playOrder };
+  return { controller, queue, playOrder, reports };
 };
 
 type GuestPlayer = {
@@ -120,7 +124,7 @@ type GuestPlayer = {
 export const useGuestPlayer = (tracks: ReadonlyArray<GuestTrack>, baseUrl: string): GuestPlayer => {
   const platform = usePlatform();
 
-  const [{ controller, queue, playOrder }] = useState(() =>
+  const [{ controller, queue, playOrder, reports }] = useState(() =>
     createGuestPlayer(platform, tracks, baseUrl),
   );
 
@@ -128,12 +132,14 @@ export const useGuestPlayer = (tracks: ReadonlyArray<GuestTrack>, baseUrl: strin
   const order = useSyncExternalStore(playOrder.subscribe, playOrder.read);
   useEffect(() => {
     const stop = controller.start();
+    const stopReporting = flushOnPageHide(reports);
     controller.sync(queue.state());
 
     return () => {
       stop();
+      stopReporting();
     };
-  }, [controller, queue]);
+  }, [controller, queue, reports]);
 
   return { controller, state, queue: order };
 };

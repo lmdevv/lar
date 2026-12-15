@@ -15,10 +15,10 @@ export const listenEnd = v.union(v.literal("finished"), v.literal("skipped"), v.
 /**
  * The music catalog (`artists`, `albums`, `tracks`, and `localLyrics`; ADR 0024), the artist
  * credits that link each song and album to every artist it credits, and what each person keeps of
- * it: playlists, likes, plays, the listening log, and the queue (ADR 0005). A library's track total is its core item
- * count, and its album, artist, and duration totals are counters in `totals.ts`. LRCLIB's answers
- * are in `lrclibLyrics`. Every write goes through `write.ts`, which keeps each document within its
- * bound in `fit.ts`.
+ * it: playlists, likes, plays, their listening stats, the listening log, and the queue (ADR 0005).
+ * A library's track total is its core item count, and its album, artist, and duration totals are
+ * counters in `totals.ts`. LRCLIB's answers are in `lrclibLyrics`. Every write goes through
+ * `write.ts`, which keeps each document within its bound in `fit.ts`.
  *
  * Rows a release before artist credits wrote lack the credit fields, which are optional until
  * every install's first scan after it rewrote them (ADR 0012, "a shape change to stored rows").
@@ -34,6 +34,8 @@ export const musicTables = {
     albumCount: v.number(),
     /** Tracks on disk crediting this artist; absent, as 0, on a row no credit has touched yet. */
     trackCount: v.optional(v.number()),
+    /** Explicit songs included in this artist's track count. */
+    explicitTrackCount: v.optional(v.number()),
     artHash: nullable(v.string()),
     /** The name folded for accent-insensitive search. */
     searchText: v.string(),
@@ -73,6 +75,8 @@ export const musicTables = {
     /** Tracks of this album on disk, and their total length. */
     trackCount: v.number(),
     durationMs: v.number(),
+    /** Explicit tracks included in the album totals and their length, zero when absent. */
+    explicitTotals: v.optional(v.object({ tracks: v.number(), durationMs: v.number() })),
     /** A short format label such as `FLAC 24/96` or `MP3 320`, from the album's first track. */
     format: v.string(),
     addedAt: v.number(),
@@ -147,6 +151,10 @@ export const musicTables = {
     lrclibAt: v.optional(v.number()),
     /** Whether the file's tags mark it explicit, which a kid's explicit filter hides (D17). */
     explicit: v.boolean(),
+    /** The filtered totals account for this track's explicit flag and presence on disk. */
+    explicitCounted: v.optional(v.literal(true)),
+    /** Every credited artist's explicit count includes this track when it is on disk and explicit. */
+    explicitCreditsCounted: v.optional(v.literal(true)),
     /** A scan did not find the file; the row stays, so likes and playlists keep pointing at it. */
     missing: v.boolean(),
     /** Title, artist, and album, folded for accent-insensitive search. */
@@ -158,6 +166,9 @@ export const musicTables = {
     /** Every library's tracks on disk by title, which the song list pages. */
     .index("by_title", ["missing", "titleKey", "tie"])
     .index("by_album", ["albumId", "discNumber", "trackNumber", "tie"])
+    .index("by_album_explicit", ["albumId", "explicit", "missing", "explicitCounted"])
+    .index("by_uncounted_credits", ["explicit", "missing", "explicitCreditsCounted", "libraryId"])
+    .index("by_uncounted_explicit", ["explicit", "missing", "explicitCounted", "libraryId"])
     /** Tracks by first credited artist; with no `tagsReader`, those written before credits. */
     .index("by_artist", ["artistId", "tagsReader"])
     .index("by_album_art", ["albumId", "missing", "artHash"])
@@ -230,10 +241,13 @@ export const musicTables = {
     libraryId: v.id("libraries"),
     artistId: v.id("artists"),
     trackId: v.id("tracks"),
+    /** Artwork on disk. Absent until a scan writes the link. */
+    artHash: v.optional(nullable(v.string())),
     /** The track's `titleKey`, kept with it. */
     titleKey: v.string(),
     tie: v.string(),
   })
+    .index("by_artist_art", ["artistId", "artHash"])
     .index("by_artist_title", ["artistId", "titleKey", "tie"])
     .index("by_track", ["trackId"]),
 
@@ -339,11 +353,64 @@ export const musicTables = {
     playbackId: nullable(v.string()),
     /** An offline play's start by its device's clock, so the same play sent again records once. */
     offlineAt: nullable(v.number()),
+    /**
+     * Set when the play is in its person's listening stats (`listening.ts`), in the mutation that
+     * added it; absent on a play stored before the stats, which `music/listening:catchUp` adds.
+     */
+    counted: v.optional(v.literal(true)),
   })
     .index("by_user_played", ["userId", "playedAt"])
     .index("by_user_playback", ["userId", "playbackId"])
     .index("by_user_track_offline", ["userId", "trackId", "offlineAt"])
+    .index("by_track", ["trackId"])
+    /** Plays not in the listening stats yet: those with no `counted`. */
+    .index("by_counted", ["counted"]),
+
+  /**
+   * How much one person played one song: their plays of it, the latest, and its rank, the plays'
+   * heat as `heat.ts` keeps it, so rows sort by how much they are played now. One row per person
+   * and song, written with each play (`listening.ts`); it goes when the song is deleted.
+   */
+  trackPlays: defineTable({
+    userId: v.id("users"),
+    trackId: v.id("tracks"),
+    count: v.number(),
+    lastPlayedAt: v.number(),
+    rank: v.number(),
+    /** Whether it has the plays On repeat needs (`OFTEN_PLAYS`), which On repeat reads by rank. */
+    often: v.boolean(),
+  })
+    .index("by_user_track", ["userId", "trackId"])
+    .index("by_user_often_rank", ["userId", "often", "rank"])
+    .index("by_user_count", ["userId", "count"])
     .index("by_track", ["trackId"]),
+
+  /** How much one person played one album's songs, as `trackPlays`; it goes with the album. */
+  albumPlays: defineTable({
+    userId: v.id("users"),
+    albumId: v.id("albums"),
+    count: v.number(),
+    lastPlayedAt: v.number(),
+    rank: v.number(),
+  })
+    .index("by_user_album", ["userId", "albumId"])
+    .index("by_user_rank", ["userId", "rank"])
+    .index("by_album", ["albumId"]),
+
+  /**
+   * How much one person played the songs crediting one artist, each song once for each artist it
+   * credits, as `trackPlays`; it goes with the artist.
+   */
+  artistPlays: defineTable({
+    userId: v.id("users"),
+    artistId: v.id("artists"),
+    count: v.number(),
+    lastPlayedAt: v.number(),
+    rank: v.number(),
+  })
+    .index("by_user_artist", ["userId", "artistId"])
+    .index("by_user_rank", ["userId", "rank"])
+    .index("by_artist", ["artistId"]),
 
   /**
    * How one start of a song ended in a person's listening log, written once when it ended and never
@@ -424,6 +491,7 @@ export const musicTables = {
   })
     .index("by_queue_order", ["userId", "generation", "order", "tie"])
     .index("by_queue_list", ["userId", "generation", "listOrder", "tie"])
+    .index("by_queue_list_autoplay", ["userId", "generation", "autoplay", "listOrder", "tie"])
     .index("by_queue_autoplay", ["userId", "generation", "autoplay", "order", "tie"])
     .index("by_track", ["trackId"]),
 } satisfies Record<MusicTableName, TableDefinition>;

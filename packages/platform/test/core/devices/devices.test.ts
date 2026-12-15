@@ -77,6 +77,23 @@ describe.skipIf(stack === undefined)("devices", { timeout: 180_000 }, () => {
     await listed.clear();
   });
 
+  it("rejects malformed tile identifiers as invalid arguments", async () => {
+    if (stack === undefined) return;
+
+    const { userId } = await member(stack, "tile-ids");
+    const tile = { device: "unused", userId };
+
+    const inputs = [
+      { ...tile, userId: "invalid" },
+      { ...tile, proof: { kind: "code", by: "invalid", code: "unused" } },
+      { ...tile, proof: { kind: "approval", approvalId: userId } },
+    ];
+
+    await inOrder(inputs, async (params) => {
+      expect(await refusal(signIn(stack, "tile", params))).toBe("invalid_args");
+    });
+  });
+
   it("registers personal devices that hold one session each: a join ends whoever was signed in", async () => {
     if (stack === undefined) return;
     const ada = await member(stack, "ada");

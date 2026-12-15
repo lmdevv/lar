@@ -4,7 +4,7 @@ import { NodeHttpServer, NodeServices } from "@effect/platform-node";
 import { assert, describe, layer } from "@effect/vitest";
 import { addressBudgets } from "@lar-media/contracts/rate-limit";
 import { loadPassKeys, PASS_PARAM, SIGN_IN_PATH } from "@lar-media/contracts/sign-in";
-import { Context, Effect, Layer, Option, Redacted, Schema } from "effect";
+import { Context, Effect, Layer, Option, Predicate, Redacted, Schema } from "effect";
 import {
   FetchHttpClient,
   HttpClient,
@@ -163,13 +163,15 @@ const newAddress = (): string => {
   return `198.18.0.${String(clients)}`;
 };
 
-const post = Effect.fn(function* (body: string, address: string) {
+const post = Effect.fn(function* (body: string | Uint8Array, address: string) {
   const { url } = yield* Boundary;
 
   const response = yield* HttpClient.execute(
     HttpClientRequest.post(url).pipe(
       HttpClientRequest.setHeader("x-forwarded-for", address),
-      HttpClientRequest.bodyText(body, "application/json"),
+      Predicate.isString(body)
+        ? HttpClientRequest.bodyText(body, "application/json")
+        : HttpClientRequest.bodyUint8Array(body, "application/json"),
     ),
   ).pipe(Effect.orDie);
 
@@ -261,6 +263,23 @@ describe("the sign-in boundary", () => {
       }),
     );
 
+    it.effect("refuses mcpOAuth at the general sign-in route without signing a pass", () =>
+      Effect.gen(function* () {
+        const core = yield* FakeCore;
+        const before = core.received.length;
+
+        const answered = yield* signIn(
+          { token: "moa_k1.abcdefghijklmnopqrstuvwxyz", resource: "http://household.test/mcp" },
+          newAddress(),
+          "mcpOAuth",
+        );
+
+        assert.strictEqual(answered.status, 403);
+        assert.deepInclude(answered.body, { code: "forbidden" });
+        assert.strictEqual(core.received.length, before);
+      }),
+    );
+
     it.effect(
       "answers the eleventh fast sign-in from one address with a rate limit the core never sees",
       () =>
@@ -334,6 +353,17 @@ describe("the sign-in boundary", () => {
           "not json",
           JSON.stringify({ provider: "email", params: {} }),
           JSON.stringify({ provider: "password" }),
+          JSON.stringify({ provider: "password", params: { username: "ana" } }),
+          JSON.stringify({ provider: "password", params: { username: 42, password: false } }),
+          JSON.stringify({ provider: "invite", params: { code: "code", username: "ana" } }),
+          JSON.stringify({ provider: "tile", params: { device: "device", userId: 42 } }),
+          Uint8Array.of(
+            ...new TextEncoder().encode(
+              '{"provider":"password","params":{"username":"ana","password":"',
+            ),
+            0xff,
+            ...new TextEncoder().encode('"}}'),
+          ),
           JSON.stringify({ provider: "password", params: { padding: "x".repeat(20_000) } }),
         ]) {
           const answered = yield* post(body, newAddress());

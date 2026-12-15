@@ -103,7 +103,10 @@ const runInternal = async (path: string, args: Schema.JsonObject) => {
 };
 
 /** Seeds a library of `names` as movies, each with one file, that `managerId` manages and sees. */
-const seedMovies = async (managerId: string, names: ReadonlyArray<string>): Promise<void> => {
+const seedMovies = async (
+  managerId: string,
+  names: ReadonlyArray<string>,
+): Promise<ReadonlyArray<{ readonly titleId: string }>> => {
   const answer = await runInternal("movies/probe:seed", {
     managerId,
     libraries: [
@@ -111,7 +114,11 @@ const seedMovies = async (managerId: string, names: ReadonlyArray<string>): Prom
     ],
   });
 
-  expect(Seeded(answer).value[0]?.titles).toHaveLength(names.length);
+  const titles = Seeded(answer).value[0]?.titles ?? [];
+
+  expect(titles).toHaveLength(names.length);
+
+  return titles;
 };
 
 const Answered = <A>(value: Schema.Codec<A, unknown>) =>
@@ -259,6 +266,38 @@ describe.skipIf(core === undefined)("the Lar CLI against the core", () => {
     expect(await permissions(config)).toBe(0o600);
     expect(JSON.parse(await readText(config))).toMatchObject({ url, session: {} });
   });
+
+  it("clears a title metadata override with only --clear", async () => {
+    const session = await runCli(["auth", "sessions", "current", "--json"], owner);
+    const me = parse(Schema.Struct({ userId: Schema.String }))(session.stdout);
+    const name = `Clearable title ${id}`;
+    const override = `Edited title ${id}`;
+
+    const [title] = await seedMovies(me.userId, [name]);
+
+    if (title === undefined) throw new Error("no title seeded");
+
+    const { titleId } = title;
+
+    const nameOf = async () => {
+      const result = await runCli(["movies", "titles", "get", "--title-id", titleId], owner);
+
+      expect(result.code, result.stderr).toBe(ExitCode.ok);
+
+      return parse(Schema.Struct({ name: Schema.String }))(result.stdout).name;
+    };
+
+    const edit = ["movies", "metadata", "edit", "--title-id", titleId];
+    const set = await runCli([...edit, "--set", JSON.stringify({ name: override })], owner);
+
+    expect(set.code, set.stderr).toBe(ExitCode.ok);
+    expect(await nameOf()).toBe(override);
+
+    const cleared = await runCli([...edit, "--clear", "name"], owner);
+
+    expect(cleared.code, cleared.stderr).toBe(ExitCode.ok);
+    expect(await nameOf()).toBe(name);
+  }, 30_000);
 
   it("opens a title in a local player on a stream its ticket negotiated", async () => {
     const home = await install();

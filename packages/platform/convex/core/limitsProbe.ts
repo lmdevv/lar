@@ -1,11 +1,16 @@
-import { paginationOptsValidator, paginationResultValidator } from "convex/server";
+import {
+  makeFunctionReference,
+  paginationOptsValidator,
+  paginationResultValidator,
+} from "convex/server";
 import type { PaginationResult } from "convex/server";
 import { v } from "convex/values";
 
+import { internal } from "../_generated/api";
 import type { Doc } from "../_generated/dataModel";
-import { internalMutation, internalQuery } from "../_generated/server";
+import { internalAction, internalMutation, internalQuery } from "../_generated/server";
 import { incrementCounter, readCounter } from "./lib/counters";
-import { paginate } from "./lib/paginate";
+import { PAGE_ROWS_MAX, paginate, paginateAtMost } from "./lib/paginate";
 
 /** Most rows one `seed` call adds, inside the 16,000 documents one call may write (ADR 0013). */
 const SEED_ROWS_MAX = 8000;
@@ -34,6 +39,31 @@ export const seed = internalMutation({
     );
 
     await incrementCounter(ctx.db, counterName(group), rows);
+
+    return null;
+  },
+});
+
+/** `seed` as an action can call it, with `rows` as text too, which `seed`'s validator refuses. */
+const seedLoosely = makeFunctionReference<
+  "mutation",
+  { group: string; from: number; rows: number | string },
+  null
+>("core/limitsProbe:seed");
+
+/** Runs `seed` from an action, so a failure or a refused argument happens inside the action. */
+export const seedFromAction = internalAction({
+  args: { group: v.string(), from: v.number(), rows: v.union(v.number(), v.string()) },
+  returns: v.null(),
+  handler: (ctx, args): Promise<null> => ctx.runMutation(seedLoosely, args),
+});
+
+/** Schedules `seedFromAction` to run at once, so it and the `seed` it runs fail or crawl unseen. */
+export const seedLater = internalMutation({
+  args: { group: v.string(), from: v.number(), rows: v.number() },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    await ctx.scheduler.runAfter(0, internal.core.limitsProbe.seedFromAction, args);
 
     return null;
   },
@@ -88,16 +118,24 @@ export const count = internalQuery({
 });
 
 export const page = internalQuery({
-  args: { group: v.string(), paginationOpts: paginationOptsValidator },
+  args: {
+    group: v.string(),
+    paginationOpts: paginationOptsValidator,
+    rows: v.optional(v.number()),
+  },
   returns: paginationResultValidator(probeRow),
-  handler: (ctx, { group, paginationOpts }): Promise<PaginationResult<Doc<"limitsProbeRows">>> =>
-    paginate(
-      ctx.db,
+  handler: (
+    ctx,
+    { group, paginationOpts, rows },
+  ): Promise<PaginationResult<Doc<"limitsProbeRows">>> =>
+    paginateAtMost(
+      ctx,
       {
         table: "limitsProbeRows",
         index: "by_group_position",
-        range: (q) => q.eq("group", group),
+        where: [["group", group]],
       },
       paginationOpts,
+      rows ?? PAGE_ROWS_MAX,
     ),
 });

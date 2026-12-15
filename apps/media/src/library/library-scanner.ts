@@ -40,6 +40,7 @@ type MovieName = Extract<MediaName, { readonly _tag: "Movie" }>;
 type EpisodeName = Extract<MediaName, { readonly _tag: "Episode" }>;
 
 import { type LocalMetadata, type NfoKind, parseNfo } from "./nfo.ts";
+import { ScanActivity } from "./scan-activity.ts";
 import { sidecarSubtitles } from "./sidecar-subtitles.ts";
 
 /** How much of a library a scan re-reads. */
@@ -351,6 +352,7 @@ export const make = Effect.gen(function* () {
   });
 
   const walk = Effect.fn("LibraryScanner.walk")(function* (root: string, realRoot: string) {
+    const onRead = Effect.tap(Effect.sync(yield* ScanActivity));
     const folders = new Map<string, ReadonlyArray<string>>();
     const media: Array<string> = [];
     const visited = new Set<string>();
@@ -358,7 +360,7 @@ export const make = Effect.gen(function* () {
 
     const resolveEntry = Effect.fnUntraced(function* (child: string, kind: EntryKind) {
       if (kind !== "symlink") return kind;
-      const target = yield* fs.realPath(path.join(root, child)).pipe(Effect.option);
+      const target = yield* fs.realPath(path.join(root, child)).pipe(onRead, Effect.option);
 
       if (Option.isNone(target)) return "other" as const;
 
@@ -372,7 +374,7 @@ export const make = Effect.gen(function* () {
         return "other" as const;
       }
 
-      const info = yield* fs.stat(target.value).pipe(Effect.option);
+      const info = yield* fs.stat(target.value).pipe(onRead, Effect.option);
 
       return Option.match(info, {
         onNone: () => "other" as const,
@@ -383,7 +385,7 @@ export const make = Effect.gen(function* () {
     const visit = (relative: string): Effect.Effect<void, LibraryFolderUnreadable> =>
       Effect.gen(function* () {
         const absolute = relative === "" ? root : path.join(root, relative);
-        const real = yield* fs.realPath(absolute).pipe(Effect.option);
+        const real = yield* fs.realPath(absolute).pipe(onRead, Effect.option);
 
         if (Option.isNone(real) || visited.has(real.value)) return;
         visited.add(real.value);
@@ -393,6 +395,7 @@ export const make = Effect.gen(function* () {
           catch: (cause) =>
             new LibraryFolderUnreadable({ folder: relative, code: errorCode(cause) }),
         }).pipe(
+          onRead,
           Effect.asSome,
           Effect.catchIf(
             (error) => relative !== "" && error.code === "ENOENT",
@@ -492,6 +495,9 @@ export const make = Effect.gen(function* () {
         return found;
       };
 
+      const onRead = Effect.tap(Effect.sync(yield* ScanActivity));
+      const statRelative = (relative: string) => fs.stat(absolute(relative)).pipe(onRead);
+
       const folderCompanions = yield* Cache.make({
         capacity: 10_000,
         lookup: (folder: string) =>
@@ -505,7 +511,7 @@ export const make = Effect.gen(function* () {
                   !walked.folders.has(join(folder, name)),
               ),
               (name) =>
-                fs.stat(absolute(join(folder, name))).pipe(
+                statRelative(join(folder, name)).pipe(
                   Effect.map((info) => ({
                     name,
                     line: `${name}\u0000${String(info.size)}\u0000${String(modifiedAtMs(info))}`,
@@ -515,7 +521,7 @@ export const make = Effect.gen(function* () {
               { concurrency: STAT_CONCURRENCY },
             );
 
-            const actors = yield* fs.stat(absolute(join(folder, ".actors"))).pipe(
+            const actors = yield* statRelative(join(folder, ".actors")).pipe(
               Effect.map((info) =>
                 info.type === "Directory"
                   ? [{ name: ".actors", line: `.actors/\u0000${String(modifiedAtMs(info))}` }]
@@ -765,7 +771,7 @@ export const make = Effect.gen(function* () {
         });
 
       const statFile = (relativePath: string) =>
-        Effect.all([fs.stat(absolute(relativePath)), sidecarDigest(relativePath)]).pipe(
+        Effect.all([statRelative(relativePath), sidecarDigest(relativePath)]).pipe(
           Effect.map(([info, digest]): StatResult => ({
             relativePath,
             sizeBytes: Number(info.size),

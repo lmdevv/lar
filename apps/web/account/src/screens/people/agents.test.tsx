@@ -63,6 +63,8 @@ describe("ConnectAgentView", () => {
     const html = renderToStaticMarkup(view());
     const text = textOf(view());
 
+    expect(text).toContain("Paste this into Claude Code");
+    expect(text).toContain("Manual setup");
     expect(text).toContain("npm install -g @lmdevv/lar");
     expect(text).toContain("lar auth login --server http://lar.test/convex Copy");
     expect(text).toContain("claude mcp add --scope user lar -- lar mcp");
@@ -197,11 +199,17 @@ describe("ConnectAgentView", () => {
 
   it("names each Copy button for the line it copies", () => {
     expect(copyNames(renderToStaticMarkup(view()))).toEqual([
+      "Copy setup prompt",
       "Copy Install",
       "Copy Sign in",
       "Copy Add",
     ]);
-    expect(copyNames(renderToStaticMarkup(view({ agent: "executor" })))).toEqual([
+    const executor = textOf(view({ agent: "executor" }));
+    expect(executor).toContain("Connect with OAuth");
+    expect(executor).toContain("Connect new account");
+    expect(executor).toContain("Use an API key instead");
+    expect(copyNames(renderToStaticMarkup(view({ agent: "executor" })))).toContain("Copy MCP URL");
+    expect(copyNames(renderToStaticMarkup(view({ agent: "executor", made })))).toEqual([
       "Copy URL",
       "Copy Header",
     ]);

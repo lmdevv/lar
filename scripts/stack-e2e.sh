@@ -209,10 +209,17 @@ check "a request through Tailscale Funnel reaches the guest door whatever host i
 mcp_status() { curl -s -o /dev/null -w "%{http_code}" -X POST -H "content-type: application/json" -d "{}" "$@"; }
 # The status, body size, and content type of a POST, which a shut path answers as `404 0 `.
 answer_of() { curl -s --path-as-is -o /dev/null -w "%{http_code} %{size_download} %{content_type}" -X POST -d "{}" "$@"; }
-check "/mcp asks for an API key on the household's address, and is shut on the guest address and through Funnel" \
-  '[[ "$(curl -s -o /dev/null -w "%{http_code} %header{www-authenticate}" -X POST -H "content-type: application/json" -d "{}" "${LAR_BASE_URL}/mcp")" == "401 Bearer" &&
+household_challenge="401 Bearer resource_metadata=\"${LAR_BASE_URL}/.well-known/oauth-protected-resource/mcp\""
+check "/mcp advertises OAuth on the household's address, and is shut on the guest address and through Funnel" \
+  '[[ "$(curl -s -o /dev/null -w "%{http_code} %header{www-authenticate}" -X POST -H "content-type: application/json" -d "{}" "${LAR_BASE_URL}/mcp")" == "$household_challenge" &&
     "$(answer_of "${LAR_GUEST_URL}/mcp")" == "404 0 " &&
     "$(answer_of -H "Tailscale-Funnel-Request: ?1" "${LAR_BASE_URL}/mcp")" == "404 0 " ]]'
+check "Executor can discover OAuth and register with a chunked POST on the household address" \
+  'curl -fsS "${LAR_BASE_URL}/.well-known/oauth-protected-resource/mcp" | found -F "${LAR_BASE_URL}/mcp" &&
+    curl -fsS "${LAR_BASE_URL}/.well-known/oauth-authorization-server" | found -F "${LAR_BASE_URL}/api/oauth/register" &&
+    curl -fsS -H "Content-Type: application/json" -H "Transfer-Encoding: chunked" \
+      -d "{\"client_name\":\"Executor Local\",\"redirect_uris\":[\"http://127.0.0.1:18473/api/oauth/callback\"],\"token_endpoint_auth_method\":\"none\",\"application_type\":\"native\"}" \
+      "${LAR_BASE_URL}/api/oauth/register" | found -F "client_id"'
 # A whole answer as sent, status line, headers but the date, and body, to compare byte for byte.
 raw_of() { curl -s -i --path-as-is -H "Expect:" "$@" | grep -av "^[Dd]ate: "; }
 unserved="$(raw_of -X POST -d "{}" "${LAR_GUEST_URL}/no-such-path")"
@@ -241,8 +248,8 @@ check "a shut /mcp on the guest address answers every other spelling of the path
 # The household's address has no switch to pass: /mcp answers there at the spellings Caddy and the
 # media service both read as /mcp, with the same key check.
 check "the household's address serves /mcp written with percent-encoded letters, with the same key check" \
-  '[[ "$(curl -s --path-as-is -o /dev/null -w "%{http_code} %header{www-authenticate}" -X POST -d "{}" "${LAR_BASE_URL}/%6Dcp")" == "401 Bearer" &&
-    "$(curl -s --path-as-is -o /dev/null -w "%{http_code} %header{www-authenticate}" -X POST -d "{}" "${LAR_BASE_URL}/m%63p")" == "401 Bearer" ]]'
+  '[[ "$(curl -s --path-as-is -o /dev/null -w "%{http_code} %header{www-authenticate}" -X POST -d "{}" "${LAR_BASE_URL}/%6Dcp")" == "$household_challenge" &&
+    "$(curl -s --path-as-is -o /dev/null -w "%{http_code} %header{www-authenticate}" -X POST -d "{}" "${LAR_BASE_URL}/m%63p")" == "$household_challenge" ]]'
 check "an app on the guest address is told to reach the core there" \
   'curl -fsS "${LAR_GUEST_URL}/api/client-config" | found -F "\"convexUrl\":\"${LAR_GUEST_URL}/convex\""'
 

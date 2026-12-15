@@ -86,8 +86,9 @@ group sessions and downloads.
 
 - **Movies** owns titles, files, metadata, trickplay, and the Jellyfin and Plex importer. Its
   clients are `apps/web/movies` and `apps/mobile/movies`.
-- **Music** owns tracks, albums, playlists, lyrics, crossfade, and gapless playback. Its clients
-  are `apps/web/music` and `apps/mobile/music`.
+- **Music** owns tracks, albums, playlists, lyrics, crossfade, gapless playback, and each
+  person's listening stats, which Home's personal shelves and mixes read. Its clients are
+  `apps/web/music` and `apps/mobile/music`.
 
 Each client searches its own catalog only (ADR 0020), and runs group sessions for its own domain
 only (ADR 0017).
@@ -130,6 +131,12 @@ The image serves every path from one port.
 `/movies` uses the browser's one session, which the account client at `/` keeps, and sends a
 signed-out browser to `/` to sign in (ADR 0020). `/music` serves the music client on the same
 session, its player playing the core's queue with tickets (ADR 0020).
+
+The account, movies, and music web apps send bounded error reports with their in-memory session
+token and `fetch`'s `keepalive`. This lets a report start without waiting for browser storage and
+finish after navigation or tab closure. Delivery depends on an available session, network access,
+and space in the browser's shared 64 KiB keepalive budget. Reports are ephemeral, including when
+the browser process is terminated.
 
 Guest links open at the install's guest address, `LAR_GUEST_URL`, which may face the internet,
 as through Tailscale Funnel. There the same port serves guest links and nothing else: the guest
@@ -198,4 +205,8 @@ Two measurements shaped the core's helpers:
 - `paginate` reads no more rows than it returns. On the dev stack, a 100-row page read 100
   documents, and a request for 50,000 rows returned 1,000 rows after reading 1,000. A version
   that collects the whole range and slices it read 250 documents for a 25-row page, and 1,500 for
-  a 1,000-row page, and failed both of the core's read tests.
+  a 1,000-row page, and failed both of the core's read tests. Convex fails a page whose
+  `maximumRowsRead` or `maximumBytesRead` is not a whole number of at least 1 (0, -1, and 0.5
+  each failed) and reads a NaN or infinite one as no limit, so `paginate` bounds both first. It
+  ignores both on a page reloaded up to its `endCursor`: such a page read 5,000 rows, and one of
+  20,000 rows ran out of time.

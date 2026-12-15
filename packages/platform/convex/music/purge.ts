@@ -9,6 +9,7 @@ import { CALL_COST, NO_COST, cost, meterFrom } from "./budget";
 import type { Cost } from "./budget";
 import { catalogBatch } from "./catalog";
 import { rechecksFor } from "./credits";
+import { forgetFor } from "./listening";
 import { clearDependents } from "./dependents";
 import { DOCUMENT_BYTES } from "./fit";
 import { dropLookups } from "./lyricLookups";
@@ -45,10 +46,11 @@ export interface PurgeNext {
  * One page of the music purge (ADR 0024): deletes the tracks of a page that no current folder of
  * the library keeps, or every track once the library is gone, with their lyrics, as many as the
  * call's budget admits, through the catalog batch. What people keep of each track (playlist
- * entries, likes, plays, queue entries) goes first, in half the budget (`dependents.ts`), then
- * its queued lyrics lookups, up to three quarters (`dropLookups`). The batch settles the albums and artists those
- * tracks filed under in the same mutation: their counts and the library's totals move, and an
- * album left without any track goes, then each artist nothing credits any more. When the budget
+ * entries, likes, plays and their listening stats, queue entries) goes first, in half the budget
+ * (`dependents.ts`), then its queued lyrics lookups, up to three quarters (`dropLookups`). The
+ * batch settles the albums and artists those tracks filed under in the same mutation: their counts
+ * and the library's totals move, and an album left without any track goes, then each artist
+ * nothing credits any more, and their listening stats go in scheduled pages. When the budget
  * stops it partway, the next call reads the same page again; the tracks it deleted are gone.
  */
 export const tracksPage = (
@@ -72,7 +74,7 @@ export const tracksPage = (
     const leaving = found.page.filter((track) => !scope.keeps(track.path));
     const cleared = await dropLookups(ctx, store.meter, await clearDependents(store, leaving));
 
-    const batch = catalogBatch(store, libraryId, rechecksFor(ctx, libraryId), {
+    const batch = catalogBatch(store, libraryId, rechecksFor(ctx, libraryId), forgetFor(ctx), {
       totals: !scope.gone,
       limit,
     });
@@ -114,10 +116,10 @@ export const tracks = internalMutation({
 
 /**
  * One page of a removed library's last stage: deletes up to 200 of the albums, with their artist
- * links, then the artists,
- * then the credit strings and their parts and songs, that its tracks' purge left, which the
- * catalog batch leaves none of unless a defect did, then up to 200 of its managers' credit
- * corrections, and once none is left, its totals. Answers whether more is left.
+ * links, then the artists, scheduling the deletion of their listening stats, then the credit
+ * strings and their parts and songs, that its tracks' purge left, which the catalog batch leaves
+ * none of unless a defect did, then up to 200 of its managers' credit corrections, and once none
+ * is left, its totals. Answers whether more is left.
  */
 export const restPage = async (ctx: MutationCtx, libraryId: Id<"libraries">): Promise<boolean> => {
   const store = musicStore(ctx.db, meterFrom(NO_COST));
@@ -142,6 +144,8 @@ export const restPage = async (ctx: MutationCtx, libraryId: Id<"libraries">): Pr
       }),
     );
 
+    await forgetFor(ctx)({ albumIds: albums.map((album) => album._id), artistIds: [] });
+
     return true;
   }
 
@@ -153,6 +157,7 @@ export const restPage = async (ctx: MutationCtx, libraryId: Id<"libraries">): Pr
 
   if (artists.length > 0) {
     await Promise.all(artists.map(async (artist) => store.deleteArtist(artist._id)));
+    await forgetFor(ctx)({ albumIds: [], artistIds: artists.map((artist) => artist._id) });
 
     return true;
   }

@@ -7,6 +7,7 @@ import * as ConvexCli from "../backups/convex-cli.ts";
 import * as CachePruner from "../cache-pruner.ts";
 import * as AppEvents from "../diagnostics/app-events.ts";
 import * as ClientErrors from "../diagnostics/client-errors.ts";
+import * as DeviceEvents from "../diagnostics/device-events.ts";
 import * as DiagnosticsRoutes from "../diagnostics/diagnostics-routes.ts";
 import { doorOf } from "../http/doors.ts";
 import * as HttpServer from "../http/http-server.ts";
@@ -19,6 +20,8 @@ import * as LibrarySink from "../library/library-sink.ts";
 import * as LogsRoutes from "../logging/logs-routes.ts";
 import * as InternetAgents from "../mcp/internet-agents.ts";
 import * as McpRoute from "../mcp/mcp-route.ts";
+import * as OAuthRoutes from "../mcp/oauth-routes.ts";
+import * as OAuthStore from "../mcp/oauth-store.ts";
 import * as MediaTools from "../media/media-tools.ts";
 import * as MediaConfig from "../media-config.ts";
 import { servicesLayerWith } from "../media-service.ts";
@@ -37,6 +40,7 @@ import * as PlaybackReporter from "../playback/playback-reporter.ts";
 import * as StreamOwners from "../playback/stream-owners.ts";
 import { RELEASE } from "../release.ts";
 import * as CoreBackups from "./core-backups.ts";
+import * as CoreCallLog from "./core-call-log.ts";
 import * as CoreCallers from "./core-callers.ts";
 import * as CoreFiles from "./core-files.ts";
 import * as CoreJobs from "./core-jobs.ts";
@@ -80,8 +84,10 @@ const commandRoutes = (coreUrl: string, config: MediaConfig.Interface) =>
     DiagnosticsRoutes.layer,
     ClientErrors.layer,
     AppEvents.layer,
+    DeviceEvents.layer,
     MusicRoutes.layer,
     McpRoute.layer({ coreUrl }),
+    OAuthRoutes.layer,
   );
 
 const jobs = (sealKey: Redacted.Redacted) =>
@@ -136,7 +142,8 @@ const noSharedSink: Layer.Layer<LibrarySink.Service> = Layer.succeed(
  * The server on the core: signed in as its service principal, running the core's jobs, serving
  * bytes to core tickets, serving its own routes to people signed in to the core, asking the core
  * to rescan what changes on disk, reporting its status, checking daily for a newer Lar release,
- * and running the Jellyfin and Plex importer's flow (`CoreImports`). The retained log (`RetainedLogs`) comes from outside, as the
+ * keeping the core's failed, refused, and slow calls in the retained log (`CoreCallLog`), and
+ * running the Jellyfin and Plex importer's flow (`CoreImports`). The retained log (`RetainedLogs`) comes from outside, as the
  * process's logging builds it. The core keeps no playback sessions (ADR 0011), so the server only
  * logs a playback's mode reports (`PlaybackReporter.layerLog`).
  */
@@ -162,6 +169,7 @@ export const layer = (options: Options) =>
           url: CoreUpdates.LATEST_RELEASE_URL,
         }),
         CoreRescans.layer,
+        CoreCallLog.layer,
         Backups.layerSyncOnStart,
       ).pipe(
         Layer.provideMerge(CoreImports.layer(options.serviceKey)),
@@ -192,6 +200,7 @@ export const layer = (options: Options) =>
           ),
         ),
         Layer.provide(InternetAgents.layer),
+        Layer.provide(OAuthStore.coreLayer),
         Layer.provideMerge(
           CoreSession.layer({ convexUrl: options.coreUrl, apiKey: options.serviceKey }),
         ),

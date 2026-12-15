@@ -9,6 +9,7 @@ import { ChevronRightIcon, PlayIcon } from "lucide-react";
 import { memo, useCallback } from "react";
 import type { ReactNode } from "react";
 
+import { AlbumContextMenu, ArtistContextMenu } from "@/components/playlists/collection-menu";
 import { toastFailure } from "@/lib/action";
 import { readPages } from "@/lib/pages";
 import { useMusic } from "@/lib/platform";
@@ -112,25 +113,37 @@ export function PageHeader({
   );
 }
 
-/** A section title with an optional "See all" link. Phones show the iOS chevron instead. */
+/**
+ * A section title with an optional "See all" link. Phones show the iOS chevron instead.
+ *
+ * @param id - The title's id, for a section named by it (`aria-labelledby`).
+ */
 export function SectionHeader({
   title,
   to,
+  id,
   className,
 }: {
   readonly title: string;
   readonly to?: LinkProps["to"];
+  readonly id?: string;
   readonly className?: string;
 }) {
   return (
     <div className={cn("flex items-baseline justify-between gap-4", className)}>
       {to === undefined ? (
-        <h2 className="font-sans text-phone-title leading-lg font-bold tracking-snug text-text lg:text-lg/lg lg:font-semibold lg:tracking-tight">
+        <h2
+          id={id}
+          className="font-sans text-phone-title leading-lg font-bold tracking-snug text-text lg:text-lg/lg lg:font-semibold lg:tracking-tight"
+        >
           {title}
         </h2>
       ) : (
         <Link to={to} className="group flex items-center gap-1 lg:pointer-events-none">
-          <h2 className="font-sans text-phone-title leading-lg font-bold tracking-snug text-text lg:text-lg/lg lg:font-semibold lg:tracking-tight">
+          <h2
+            id={id}
+            className="font-sans text-phone-title leading-lg font-bold tracking-snug text-text lg:text-lg/lg lg:font-semibold lg:tracking-tight"
+          >
             {title}
           </h2>
           <ChevronRightIcon
@@ -168,31 +181,33 @@ export const AlbumCard = memo(function AlbumCard({
   const playAlbum = usePlayAlbum();
 
   return (
-    <div className={cn("group/card relative flex min-w-0 flex-col gap-2.5", className)}>
-      <Artwork url={album.artUrl} seed={album.id} className="aspect-square w-full rounded-md">
-        <button
-          type="button"
-          aria-label={`Play ${album.title}`}
-          onClick={() => void playAlbum(album.id)}
-          className="absolute right-2.5 bottom-2.5 z-10 flex size-row items-center justify-center rounded-full bg-text text-text-inverse opacity-0 shadow-md transition-opacity outline-none group-hover/card:opacity-100 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring/50"
-        >
-          <PlayIcon className="size-4 translate-x-px" fill="currentColor" strokeWidth={0} />
-        </button>
-      </Artwork>
-      <div className="flex min-w-0 flex-col gap-0.5">
-        <Link
-          to="/albums/$albumId"
-          params={{ albumId: album.id }}
-          className="truncate font-sans text-base/sm font-medium text-text outline-none after:absolute after:inset-0 focus-visible:underline"
-        >
-          {album.title}
-        </Link>
-        <span className="truncate font-sans text-sm/xs text-text-muted">
-          {/* Each name sits over the card's link to the album and opens its artist. */}
-          {subtitle ?? <ArtistCredits item={album} linkClassName="relative" />}
-        </span>
+    <AlbumContextMenu album={album}>
+      <div className={cn("group/card relative flex min-w-0 flex-col gap-2.5", className)}>
+        <Artwork url={album.artUrl} seed={album.id} className="aspect-square w-full rounded-md">
+          <button
+            type="button"
+            aria-label={`Play ${album.title}`}
+            onClick={() => void playAlbum(album.id)}
+            className="absolute right-2.5 bottom-2.5 z-10 flex size-row items-center justify-center rounded-full bg-text text-text-inverse opacity-0 shadow-md transition-opacity outline-none group-hover/card:opacity-100 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring/50"
+          >
+            <PlayIcon className="size-4 translate-x-px" fill="currentColor" strokeWidth={0} />
+          </button>
+        </Artwork>
+        <div className="flex min-w-0 flex-col gap-0.5">
+          <Link
+            to="/albums/$albumId"
+            params={{ albumId: album.id }}
+            className="truncate font-sans text-base/sm font-medium text-text outline-none after:absolute after:inset-0 focus-visible:underline"
+          >
+            {album.title}
+          </Link>
+          <span className="truncate font-sans text-sm/xs text-text-muted">
+            {/* Each name sits over the card's link to the album and opens its artist. */}
+            {subtitle ?? <ArtistCredits item={album} linkClassName="relative" />}
+          </span>
+        </div>
       </div>
-    </div>
+    </AlbumContextMenu>
   );
 });
 
@@ -205,19 +220,21 @@ export const ArtistCircle = memo(function ArtistCircle({
   readonly className?: string;
 }) {
   return (
-    <Link
-      to="/artists/$artistId"
-      params={{ artistId: artist.id }}
-      className={cn(
-        "flex min-w-0 flex-col items-center gap-2.5 outline-none focus-visible:underline",
-        className,
-      )}
-    >
-      <Artwork url={artist.artUrl} seed={artist.id} round className="aspect-square w-full" />
-      <span className="max-w-full truncate font-sans text-base/sm font-medium text-text">
-        {artist.name}
-      </span>
-    </Link>
+    <ArtistContextMenu artist={artist}>
+      <Link
+        to="/artists/$artistId"
+        params={{ artistId: artist.id }}
+        className={cn(
+          "flex min-w-0 flex-col items-center gap-2.5 outline-none focus-visible:underline",
+          className,
+        )}
+      >
+        <Artwork url={artist.artUrl} seed={artist.id} round className="aspect-square w-full" />
+        <span className="max-w-full truncate font-sans text-base/sm font-medium text-text">
+          {artist.name}
+        </span>
+      </Link>
+    </ArtistContextMenu>
   );
 });
 

@@ -1,4 +1,7 @@
+import { positionAt } from "@lar-media/contracts/clock";
+import { EpochMillis } from "@lar-media/contracts/units";
 import { usePlatform, usePlatformQuery } from "@lar-media/sdk/react";
+import { createMediaServer } from "@lar-media/sdk/promise";
 import type { PlatformSdk } from "@lar-media/sdk/promise";
 import { pagedStore } from "@lar-media/ui/lib/pages";
 import { Brand } from "effect";
@@ -29,17 +32,27 @@ import type { TransportActions } from "./connect-actions";
 import { devicePosition } from "./connect-devices";
 import type { Device } from "./connect-devices";
 import type { ConnectOutput } from "./connect-player";
+import { type DeviceReports, NO_DEVICE_REPORTS, makeDeviceReporter } from "./device-reports";
 import { DeviceSettingsSaves } from "./device-settings";
 import type { EngineKind, PlayerEngine } from "./engine";
 import { messageOf } from "./failure";
 import { browserEngines } from "./browser-engine";
+import { browserReports, flushOnPageHide } from "./browser-reports";
+import { JamTrail } from "./jam-trail";
 import { setMediaSessionHandlers, showNowPlaying } from "./media-session";
 import { PlaybackController } from "./playback-controller";
 import type { PlayerSettings, QueueEntry, QueueState, Receiver } from "./playback-controller";
+import type { PlaybackReports } from "./playback-reports";
 import { queueStateOf, useQueueListing } from "./queue-listing";
 import type { QueueRow } from "./queue-listing";
 import type { RepeatMode } from "./queue-order";
-import { SessionPlayback, SessionPresence, playingKey, startSession } from "./session-playback";
+import {
+  SessionPlayback,
+  SessionPresence,
+  playingKey,
+  startSession,
+  systemTimers,
+} from "./session-playback";
 import {
   MUSIC,
   MusicSessionProvider,
@@ -229,6 +242,8 @@ interface PlayerReaders {
 
 const ReadersContext = createContext<PlayerReaders | null>(null);
 
+const DeviceReportsContext = createContext<DeviceReports>(NO_DEVICE_REPORTS);
+
 const useReaders = (): PlayerReaders => {
   const readers = useContext(ReadersContext);
 
@@ -278,6 +293,13 @@ export const useLatestPlayer = (): (() => Player) => useReaders().player;
  */
 export const usePositionReader = (): (() => number) => useReaders().positionMs;
 
+/**
+ * Where this device's own decisions go, as the media service keeps them for
+ * `lar diagnostics device`: what a screen decided, such as giving up on a move that got no
+ * answer. Nowhere outside `PlayerProvider`.
+ */
+export const useDeviceReports = (): DeviceReports => useContext(DeviceReportsContext);
+
 /** A queue row as the player shows it: its song with the entry's own id and how it joined. */
 const queueTrack = (row: QueueRow): QueueEntry<QueueTrack> => ({
   itemId: row.itemId,
@@ -304,6 +326,7 @@ interface ControllerProps {
   readonly engine: (() => PlayerEngine) | undefined;
   readonly settings: PlayerSettings;
   readonly saves: DeviceSettingsSaves;
+  readonly reports: PlaybackReports;
 }
 
 const createController = ({
@@ -313,6 +336,7 @@ const createController = ({
   engine,
   settings,
   saves,
+  reports,
 }: ControllerProps): PlaybackController => {
   const storage = browserStorage();
   const probe = document.createElement("audio");
@@ -335,9 +359,8 @@ const createController = ({
         return platform.music.queue.play(shuffle === undefined ? started : { ...started, shuffle });
       },
       track: (trackId) => platform.music.tracks.get({ trackId: asTrackId(trackId) }),
-      jump: async (itemId) => {
-        await platform.music.queue.jump({ itemId: asItemId(itemId) });
-      },
+      jump: (itemId, options) =>
+        platform.music.queue.jump({ itemId: asItemId(itemId), ...options }),
       report: async (trackId, playbackId) => {
         await platform.music.play.report({ trackId: asTrackId(trackId), playbackId });
       },
@@ -385,6 +408,7 @@ const createController = ({
       listens: browserListens(storage, browserTabs(), person),
       utcOffsetMinutes: (at) => -new Date(at).getTimezoneOffset(),
       describe: messageOf,
+      reports,
     },
   );
 };
@@ -451,6 +475,8 @@ export function PlayerProvider({
     saves.keepsDevice(keepsDeviceSettings);
   }, [saves, keepsDeviceSettings]);
 
+  const [reports] = useState(browserReports);
+
   // State rather than a memo: React may drop a memo, which would build a second controller.
   const [controller] = useState(() =>
     createController({
@@ -460,9 +486,23 @@ export function PlayerProvider({
       engine,
       settings: fallback,
       saves,
+      reports,
     }),
   );
 
+  // What this device decides about Connect and Jams, sent as the person signed in here.
+  const [deviceReports] = useState(() => {
+    const server = createMediaServer({ url: mediaBaseUrl, session: platform.session });
+
+    return makeDeviceReporter({
+      platform: "web",
+      now: Date.now,
+      send: (request) => server.reportDeviceEvents(request),
+      loaded: () => controller.loadedPlayback(),
+    });
+  });
+
+  const [jamTrail] = useState(() => new JamTrail(deviceReports, systemTimers));
   const queue = useQueue(platform);
   const local = useSyncExternalStore(controller.subscribe, controller.getSnapshot);
 
@@ -476,10 +516,18 @@ export function PlayerProvider({
     locks: browserLocks(),
     onCore: true,
     output,
+    diagnostics: deviceReports,
   });
 
   const [presence] = useState(
-    () => new SessionPresence(() => platform.core.together.heartbeat({ domain: MUSIC })),
+    () =>
+      new SessionPresence(
+        () => platform.core.together.heartbeat({ domain: MUSIC }),
+        systemTimers,
+        (count) => {
+          jamTrail.droppedClockSamples(count);
+        },
+      ),
   );
 
   const [sessionPlayback] = useState(
@@ -489,16 +537,25 @@ export function PlayerProvider({
         commands: sessionCommands(platform),
         serverTime: presence,
         describe: messageOf,
+        trail: jamTrail,
       }),
   );
 
   const sessionData = useSessionData(platform, pagedStore);
   const following = useSyncExternalStore(sessionPlayback.subscribe, sessionPlayback.getSnapshot);
   const [starting, setStarting] = useState(false);
-  /** The person started the session from this player: its song goes on without a gap. */
-  const startedHere = useRef(false);
 
-  useEffect(() => controller.start(), [controller]);
+  useEffect(() => {
+    const stop = controller.start();
+    const stopReporting = flushOnPageHide(reports);
+    const stopDeviceReporting = flushOnPageHide(deviceReports);
+
+    return () => {
+      stop();
+      stopReporting();
+      stopDeviceReporting();
+    };
+  }, [controller, reports, deviceReports]);
 
   useEffect(() => sessionPlayback.start(), [sessionPlayback]);
 
@@ -523,10 +580,19 @@ export function PlayerProvider({
 
   // Before the listener's own queue below: leaving a session first gives the player back to it.
   useEffect(() => {
-    sessionPlayback.update(follow, startedHere.current);
+    sessionPlayback.update(
+      connect.leading || follow === null
+        ? follow
+        : { ...follow, hosting: false, playing: { ...follow.playing, track: null } },
+    );
+  }, [sessionPlayback, follow, connect.leading]);
 
-    if (follow !== null) startedHere.current = false;
-  }, [sessionPlayback, follow]);
+  const hiddenIn = follow !== null && sessionData.playingHidden ? follow.sessionId : null;
+
+  // A song this person may not play leaves nothing to follow, which no follower can tell.
+  useEffect(() => {
+    if (hiddenIn !== null) jamTrail.unavailable(hiddenIn);
+  }, [jamTrail, hiddenIn]);
 
   // Held while the person's session is read, so a session never shows their own song first.
   useEffect(() => {
@@ -652,18 +718,25 @@ export function PlayerProvider({
     latestPlayer.current = player;
   }, [player]);
 
-  const latestConnect = useRef(connect);
+  const silentClock = connect.leading ? null : (follow?.clock ?? null);
+  const latestPlayback = useRef({ connect, silentClock });
 
   useLayoutEffect(() => {
-    latestConnect.current = connect;
-  }, [connect]);
+    latestPlayback.current = { connect, silentClock };
+  }, [connect, silentClock]);
 
   const readers = useMemo(
     (): PlayerReaders => ({
       player: () => latestPlayer.current,
       positionMs: () => {
-        const current = latestConnect.current;
-        // The player's own remote: none in a group session, which plays here.
+        const { connect: current, silentClock: clock } = latestPlayback.current;
+
+        if (clock !== null) {
+          const now = presence.now() ?? EpochMillis.make(systemTimers.now());
+
+          return Math.round(positionAt(clock, now));
+        }
+
         const { remote } = latestPlayer.current;
         const playback = remote === null ? null : current.playbackOf(remote.id);
 
@@ -674,7 +747,7 @@ export function PlayerProvider({
         );
       },
     }),
-    [controller],
+    [controller, presence],
   );
 
   const trackId = player.track?.id ?? null;
@@ -702,7 +775,7 @@ export function PlayerProvider({
         startCommands(platform),
       );
 
-      startedHere.current = true;
+      sessionPlayback.adopt(started);
       // The queue fills behind the start; the core refuses its rest once the session is over.
       started.queued.catch(() => undefined);
 
@@ -710,7 +783,7 @@ export function PlayerProvider({
     } finally {
       setStarting(false);
     }
-  }, [controller, platform, readers]);
+  }, [controller, platform, readers, sessionPlayback]);
 
   const musicSession = useMemo(
     (): MusicSession => ({ ...sessionData, following: following.follower, starting, start }),
@@ -722,9 +795,11 @@ export function PlayerProvider({
       <PlayerContext.Provider value={player}>
         <CurrentTrackContext.Provider value={current}>
           <HasTrackContext.Provider value={trackId !== null}>
-            <MusicSessionProvider value={musicSession}>
-              <PositionTicker read={readers.positionMs}>{children}</PositionTicker>
-            </MusicSessionProvider>
+            <DeviceReportsContext.Provider value={deviceReports}>
+              <MusicSessionProvider value={musicSession}>
+                <PositionTicker read={readers.positionMs}>{children}</PositionTicker>
+              </MusicSessionProvider>
+            </DeviceReportsContext.Provider>
           </HasTrackContext.Provider>
         </CurrentTrackContext.Provider>
       </PlayerContext.Provider>
@@ -765,10 +840,12 @@ const sessionPlayerOf = ({
     ...data.entries.map((entry) => ({ key: entry.key, track: entry.track })),
   ];
 
-  const at = Math.max(
-    0,
-    songs.findIndex((song) => song.key === local.current),
-  );
+  const at = connect.leading
+    ? Math.max(
+        0,
+        songs.findIndex((song) => song.key === local.current),
+      )
+    : 0;
 
   const shown = songs
     .slice(at)
@@ -780,6 +857,8 @@ const sessionPlayerOf = ({
 
   const status = (): PlayerStatus => {
     if (track === null) return data.playingHidden ? "idle" : "loading";
+
+    if (!connect.leading) return view.clock.status;
 
     return local.engineStatus === "idle" ? "paused" : local.engineStatus;
   };
@@ -892,7 +971,7 @@ const addAll = async (
  */
 const localActions = (controller: PlaybackController): TransportActions => ({
   playTracks: (ids, at, shuffle) => controller.playTracks(ids, at, shuffle),
-  togglePlay: () => controller.togglePlay(),
+  togglePlay: () => controller.togglePlay({ duringOutage: "play" }),
   next: () => controller.next(),
   previous: () => controller.previous(),
   seek: async (positionMs) => {

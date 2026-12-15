@@ -406,11 +406,11 @@ export const {
     const reach = await reachOf(ctx.db, caller);
 
     const page = await paginateAtMost(
-      ctx.db,
+      ctx,
       {
         table: "playlists",
         index: "by_owner_updated",
-        range: (q) => q.eq("ownerId", caller.userId),
+        where: [["ownerId", caller.userId]],
         order: "desc",
       },
       paginationOpts,
@@ -430,11 +430,14 @@ export const {
     const reach = await reachOf(ctx.db, caller);
 
     const page = await paginateAtMost(
-      ctx.db,
+      ctx,
       {
         table: "grants",
         index: "by_principal_resource",
-        range: (q) => q.eq("principal", caller.userId).eq("resourceType", "playlist"),
+        where: [
+          ["principal", caller.userId],
+          ["resourceType", "playlist"],
+        ],
       },
       paginationOpts,
       pageRowsFor(reach, 1 + summaryReads(reach), DOCUMENT_BYTES.small + SUMMARY_BYTES),
@@ -467,11 +470,11 @@ export const {
     const gates = libraryGates(ctx.db, reach, "view");
 
     const page = await paginateAtMost(
-      ctx.db,
+      ctx,
       {
         table: "playlistItems",
         index: "by_playlist_position",
-        range: (q) => q.eq("playlistId", playlist._id),
+        where: [["playlistId", playlist._id]],
       },
       paginationOpts,
       pageRowsFor(reach, 5, TRACK_ROW_BYTES + 2 * DOCUMENT_BYTES.small),

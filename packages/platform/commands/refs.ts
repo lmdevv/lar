@@ -10,6 +10,7 @@ import type { Refs as core_accounts_resetLinks } from "./core/accounts/resetLink
 import type { Refs as core_accounts_users } from "./core/accounts/users";
 import type { Refs as core_auth_apiKeys } from "./core/auth/apiKeys";
 import type { Refs as core_auth_deviceCodes } from "./core/auth/deviceCodes";
+import type { Refs as core_auth_oauth } from "./core/auth/oauth";
 import type { Refs as core_auth_sessions } from "./core/auth/sessions";
 import type { Refs as core_connect_player } from "./core/connect/player";
 import type { Refs as core_connect_targets } from "./core/connect/targets";
@@ -104,6 +105,9 @@ export const commandRefs = {
     .lookup satisfies core_auth_deviceCodes["lookup"],
   "core.auth.deviceCodes.start": api.core.auth.deviceCodes
     .start satisfies core_auth_deviceCodes["start"],
+  "core.auth.oauth.approve": api.core.auth.oauth.approve satisfies core_auth_oauth["approve"],
+  "core.auth.oauth.deny": api.core.auth.oauth.deny satisfies core_auth_oauth["deny"],
+  "core.auth.oauth.lookup": api.core.auth.oauth.lookup satisfies core_auth_oauth["lookup"],
   "core.auth.sessions.current": api.core.auth.sessions
     .current satisfies core_auth_sessions["current"],
   "core.auth.sessions.end": api.core.auth.sessions.end satisfies core_auth_sessions["end"],
@@ -288,6 +292,8 @@ export const commandRefs = {
   "music.history.list": api.music.history.list satisfies music_history["list"],
   "music.history.listens": api.music.history.listens satisfies music_history["listens"],
   "music.library.home": api.music.library.home satisfies music_library["home"],
+  "music.library.mix": api.music.library.mix satisfies music_library["mix"],
+  "music.library.personal": api.music.library.personal satisfies music_library["personal"],
   "music.library.search": api.music.library.search satisfies music_library["search"],
   "music.likes.list": api.music.likes.list satisfies music_likes["list"],
   "music.likes.set": api.music.likes.set satisfies music_likes["set"],

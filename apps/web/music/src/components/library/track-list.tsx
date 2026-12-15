@@ -17,7 +17,7 @@ import {
   useRef,
   useState,
 } from "react";
-import type { ReactNode } from "react";
+import type { ReactElement, ReactNode } from "react";
 
 import { TrackMenu } from "@/components/playlists/track-menu";
 import { formatDuration, formatQuality } from "@/lib/format";
@@ -41,8 +41,8 @@ export interface ListReorder {
 }
 
 /**
- * `album` is the numbered Apple-style list (album detail); `list` is the songs table with covers,
- * album, and format columns (Songs, playlists, Liked songs).
+ * `album` is the numbered Apple-style list (album detail); `list` is the songs table with covers
+ * and album and format columns (Songs, playlists, Liked songs, and Home's shelves without format).
  */
 export type TrackListVariant = "album" | "list";
 
@@ -57,7 +57,7 @@ const rowClassName = (variant: TrackListVariant): string =>
     rowHeightClassName(variant),
     "border-t-hairline border-border pr-1 lg:gap-3 lg:border-t-0 lg:px-2",
     variant === "album" ? undefined : "gap-3",
-    "hover:bg-surface has-[[data-popup-open]]:bg-surface",
+    "hover:bg-surface data-popup-open:bg-surface has-[[data-popup-open]]:bg-surface",
   );
 
 /** The rows' reorder controls: the same object while the list's mode is, so rows stay memoized. */
@@ -84,6 +84,11 @@ interface RowMenu {
   readonly extra: ReactNode;
 }
 
+interface RowMenus {
+  readonly button: ReactNode;
+  readonly around: (row: ReactElement) => ReactNode;
+}
+
 /**
  * What a row offers besides playing its song: a household member's like button and song menu. A
  * guest's rows offer neither.
@@ -91,8 +96,8 @@ interface RowMenu {
 export interface RowActions<T> {
   /** The like button, in the desktop column before the time. */
   readonly like: (track: T) => ReactNode;
-  /** The row's menu, at its end. */
-  readonly menu: (track: T, menu: RowMenu) => ReactNode;
+  /** The row's More button and its context menu. */
+  readonly menu: (track: T, menu: RowMenu) => RowMenus;
 }
 
 /**
@@ -101,7 +106,7 @@ export interface RowActions<T> {
  */
 interface PlacedActions {
   readonly like: (index: number) => ReactNode;
-  readonly menu: (index: number, menu: Omit<RowMenu, "extra">) => ReactNode;
+  readonly menu: (index: number, menu: Omit<RowMenu, "extra">) => RowMenus | undefined;
 }
 
 /** A household member's rows: like any song, and open its menu of playlist, queue, and go-to. */
@@ -116,16 +121,21 @@ export const householdRows: RowActions<Track> = {
       iconClassName="size-4.5"
     />
   ),
-  menu: (track, { playable, withheld, extra }) => (
-    <TrackMenu
-      track={track}
-      playable={playable}
-      withheld={withheld}
-      extra={extra}
-      className="lg:opacity-0 lg:group-hover/row:opacity-100 lg:focus-visible:opacity-100 lg:data-popup-open:opacity-100"
-      trigger={<MoreHorizontalIcon className="size-5" />}
-    />
-  ),
+  menu: (track, menu) => ({
+    button: (
+      <TrackMenu
+        track={track}
+        {...menu}
+        className="lg:opacity-0 lg:group-hover/row:opacity-100 lg:focus-visible:opacity-100 lg:data-popup-open:opacity-100"
+        trigger={<MoreHorizontalIcon className="size-5" />}
+      />
+    ),
+    around: (row) => (
+      <TrackMenu track={track} {...menu}>
+        {row}
+      </TrackMenu>
+    ),
+  }),
 };
 
 const ListLengthContext = createContext(0);
@@ -179,7 +189,9 @@ const useRowPlay = (
  */
 export function TrackList<T extends TrackFacts>({
   tracks,
+  rows,
   variant,
+  format = true,
   rowActions,
   artistLinks = true,
   menuExtra,
@@ -195,7 +207,17 @@ export function TrackList<T extends TrackFacts>({
   rowKey,
 }: {
   readonly tracks: ReadonlyArray<T>;
+  /**
+   * Shows only the first `rows` songs, as a shelf of a longer list does; a row still plays all of
+   * `tracks` from its song. Without it every song has a row.
+   */
+  readonly rows?: number | undefined;
   readonly variant: TrackListVariant;
+  /**
+   * Whether a `list` row shows the song's file format in a column after its album. Home's shelves
+   * leave it out.
+   */
+  readonly format?: boolean;
   /** Each row's like button and menu: `householdRows`, or none for a guest. */
   readonly rowActions?: RowActions<T> | undefined;
   /**
@@ -274,7 +296,7 @@ export function TrackList<T extends TrackFacts>({
               const track = tracks[index];
 
               return track === undefined
-                ? null
+                ? undefined
                 : rowActions.menu(track, { ...menu, extra: menuExtra?.(track, index) });
             },
           },
@@ -312,6 +334,7 @@ export function TrackList<T extends TrackFacts>({
       track={track}
       index={index}
       variant={variant}
+      format={format}
       current={track.id === now.trackId}
       playing={track.id === now.trackId && now.playing}
       unavailable={unavailable?.(index) ?? null}
@@ -363,9 +386,11 @@ export function TrackList<T extends TrackFacts>({
                 <th scope="col" className={cn(headerCell, "grow-[1.4] basis-0")}>
                   ALBUM
                 </th>
-                <th scope="col" className={cn(headerCell, "w-27.5 shrink-0")}>
-                  FORMAT
-                </th>
+                {format ? (
+                  <th scope="col" className={cn(headerCell, "w-27.5 shrink-0")}>
+                    FORMAT
+                  </th>
+                ) : null}
               </>
             )}
             <td aria-hidden className="w-9 shrink-0" />
@@ -377,7 +402,7 @@ export function TrackList<T extends TrackFacts>({
         </thead>
         <ListLengthContext value={tracks.length}>
           <WindowedRows
-            tracks={tracks}
+            tracks={rows === undefined ? tracks : tracks.slice(0, rows)}
             renderRow={renderRow}
             pinned={[highlightIndex, dragging ?? -1]}
             pinOneBlock={windowing === "long"}
@@ -552,6 +577,7 @@ const TrackRow = memo(function TrackRow({
   track,
   index,
   variant,
+  format,
   current,
   playing,
   unavailable,
@@ -568,6 +594,8 @@ const TrackRow = memo(function TrackRow({
   readonly track: TrackFacts;
   readonly index: number;
   readonly variant: TrackListVariant;
+  /** Whether a `list` row shows the song's file format. */
+  readonly format: boolean;
   readonly current: boolean;
   readonly playing: boolean;
   readonly unavailable: string | null;
@@ -590,15 +618,18 @@ const TrackRow = memo(function TrackRow({
   const playRow = () => onPlay(index);
   const move = movable(reorder, index, dropSide);
 
+  const menus = actions?.menu(index, { playable: unavailable === null, withheld });
+
   if (unavailable !== null) {
     return (
       <UnavailableRow
         track={track}
         number={number}
         variant={variant}
+        format={format}
         reason={unavailable}
         byline={byline}
-        menu={actions?.menu(index, { playable: false, withheld })}
+        menus={menus}
         mover={{ reorder, index, dropSide }}
       />
     );
@@ -618,7 +649,7 @@ const TrackRow = memo(function TrackRow({
     </button>
   );
 
-  return (
+  const row = (
     <tr
       aria-current={current ? "true" : undefined}
       data-highlighted={highlighted ? "" : undefined}
@@ -701,7 +732,7 @@ const TrackRow = memo(function TrackRow({
               {track.album}
             </Link>
           </td>
-          <td className={formatCell}>{formatQuality(track)}</td>
+          {format ? <td className={formatCell}>{formatQuality(track)}</td> : null}
         </>
       ) : null}
 
@@ -712,29 +743,31 @@ const TrackRow = memo(function TrackRow({
         {formatDuration(track.durationMs)}
       </td>
       <RowMover reorder={reorder} label={track.title} index={index} place="end" />
-      <td className="relative flex w-12 shrink-0 justify-center lg:w-9">
-        {actions?.menu(index, { playable: true, withheld: false })}
-      </td>
+      <td className="relative flex w-12 shrink-0 justify-center lg:w-9">{menus?.button}</td>
     </tr>
   );
+
+  return menus === undefined ? row : menus.around(row);
 });
 
 function UnavailableRow({
   track,
   number,
   variant,
+  format,
   reason,
   byline,
-  menu,
+  menus,
   mover,
 }: {
   readonly track: TrackFacts;
   readonly number: number;
   readonly variant: TrackListVariant;
+  readonly format: boolean;
   readonly reason: string;
   readonly byline: string | null;
   /** The row's menu for a song that can't play. */
-  readonly menu: ReactNode;
+  readonly menus: RowMenus | undefined;
   readonly mover: {
     readonly reorder: RowReorder | undefined;
     readonly index: number;
@@ -743,7 +776,7 @@ function UnavailableRow({
 }) {
   const move = movable(mover.reorder, mover.index, mover.dropSide);
 
-  return (
+  const row = (
     <tr {...move.props} className={cn(rowClassName(variant), "gap-3", move.line)}>
       <RowMover reorder={mover.reorder} index={mover.index} label={track.title} place="start" />
       <td className="flex min-w-0 grow items-center gap-3 opacity-(--opacity-muted)">
@@ -777,7 +810,7 @@ function UnavailableRow({
             <span className="hidden min-w-0 grow-[1.4] basis-0 truncate font-sans text-sm/xs text-text-muted lg:block">
               {track.album}
             </span>
-            <span className={formatCell}>{formatQuality(track)}</span>
+            {format ? <span className={formatCell}>{formatQuality(track)}</span> : null}
           </>
         ) : null}
         <span aria-hidden className="hidden w-9 shrink-0 lg:block" />
@@ -786,9 +819,11 @@ function UnavailableRow({
         </span>
       </td>
       <RowMover reorder={mover.reorder} index={mover.index} label={track.title} place="end" />
-      <td className="relative flex w-12 shrink-0 justify-center lg:w-9">{menu}</td>
+      <td className="relative flex w-12 shrink-0 justify-center lg:w-9">{menus?.button}</td>
     </tr>
   );
+
+  return menus === undefined ? row : menus.around(row);
 }
 
 /**

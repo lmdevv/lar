@@ -13,6 +13,7 @@ import { cost, meterFrom } from "./budget";
 import { catalogBatch } from "./catalog";
 import type { CatalogBatch } from "./catalog";
 import { rechecksFor } from "./credits";
+import { forgetFor } from "./listening";
 import { DOCUMENT_BYTES } from "./fit";
 import { knownTrack, scannedLyrics, scannedTrack } from "./validators";
 import { musicStore } from "./write";
@@ -54,6 +55,7 @@ const scanWrite = <Value>(
       musicStore(ctx.db, meterFrom(FIXED_COST)),
       scan.library._id,
       rechecksFor(ctx, scan.library._id),
+      forgetFor(ctx),
     );
 
     const answer = await write(batch, scan);

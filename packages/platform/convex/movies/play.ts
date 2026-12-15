@@ -18,6 +18,7 @@ import {
   writeProgress,
 } from "./viewing";
 import { recordViewing } from "./viewings";
+import { insertPlaybackStart } from "./write";
 
 const NO_TITLE = "No such title";
 
@@ -80,6 +81,15 @@ export const { start, report, reportOffline } = registerWithArtworkTickets(regis
       purpose: "play",
     });
 
+    const startedAt = Date.now();
+
+    await insertPlaybackStart(ctx.db, {
+      userId: caller.userId,
+      fileId: file._id,
+      playbackId,
+      startedAt,
+    });
+
     return {
       titleId: title._id,
       episodeId: episode?._id ?? null,
@@ -88,7 +98,7 @@ export const { start, report, reportOffline } = registerWithArtworkTickets(regis
       resumePositionMs:
         saved === null || reachedEnd(saved.positionMs, saved.durationMs) ? 0 : saved.positionMs,
       playbackId,
-      startedAt: Date.now(),
+      startedAt,
       ticket: ticket.ticket,
       expiresAt: ticket.expiresAt,
     };

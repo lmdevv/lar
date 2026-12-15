@@ -217,7 +217,7 @@ List your API keys that still work or ran out, newest first, with their scopes, 
 - Scope: account
 - Arguments: `{ paginationOpts: { numItems: number; cursor: string | null; endCursor?: string | null; id?: number; maximumRowsRead?: number; maximumBytesRead?: number } }`
 - Pages: `--limit <n>` (default 100) and `--cursor <continueCursor>`
-- Result: `{ page: Array<{ keyId: Id<"apiKeys">; name: string; scopes: Array<"account" | "admin" | "movies:read" | "movies:play" | "movies:edit" | "music:read" | "music:play" | "music:edit">; createdAt: number; expiresAt: number | null; lastUsedAt: number | null; internet: boolean }>; continueCursor: string; isDone: boolean; splitCursor?: string | null; pageStatus?: "SplitRecommended" | "SplitRequired" | null }`
+- Result: `{ page: Array<{ keyId: Id<"apiKeys">; name: string; scopes: Array<"account" | "admin" | "movies:read" | "movies:play" | "movies:edit" | "music:read" | "music:play" | "music:edit">; createdAt: number; expiresAt: number | null; lastUsedAt: number | null; internet: boolean; kind: "apiKey" | "oauth"; oauth: null | { redirectOrigin: string } }>; continueCursor: string; isDone: boolean; splitCursor?: string | null; pageStatus?: "SplitRecommended" | "SplitRequired" | null }`
 
 ## `core.auth.apiKeys.revoke`
 
@@ -287,6 +287,45 @@ Start a device sign-in and return its user code and secret device code.
 - Scope: public
 - Arguments: `{ clientName: string }`
 - Result: `{ deviceCode: string; userCode: string; expiresAt: number; intervalSeconds: number }`
+
+## `core.auth.oauth.approve`
+
+Approve a pending MCP OAuth authorization request with chosen scopes and return its callback redirect URL.
+
+- CLI: `lar auth oauth approve`
+- Kind: action
+- Does: adds
+- Scope: account
+- API keys: refused
+- Agent tool: never
+- Arguments: `{ requestId: string; scopes: Array<"account" | "admin" | "movies:read" | "movies:play" | "movies:edit" | "music:read" | "music:play" | "music:edit">; expiresInDays?: number }`
+- Result: `{ redirectUrl: string }`
+
+## `core.auth.oauth.deny`
+
+Deny a pending MCP OAuth authorization request and return its callback error redirect URL.
+
+- CLI: `lar auth oauth deny`
+- Kind: mutation
+- Does: edits
+- Scope: account
+- API keys: refused
+- Agent tool: never
+- Arguments: `{ requestId: string }`
+- Result: `{ redirectUrl: string }`
+
+## `core.auth.oauth.lookup`
+
+Show an MCP OAuth authorization request waiting for approval.
+
+- CLI: `lar auth oauth lookup`
+- Kind: query
+- Does: reads
+- Scope: account
+- API keys: refused
+- Agent tool: never
+- Arguments: `{ requestId: string }`
+- Result: `{ requestId: Id<"oauthAuthRequests">; clientName: string; redirectUri: string; redirectOrigin: string; resource: string; requestedScopes: Array<string>; state: "pending" | "approved" | "denied" | "consumed" | "expired"; expiresAt: number }`
 
 ## `core.auth.sessions.current`
 

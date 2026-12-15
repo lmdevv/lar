@@ -1,19 +1,43 @@
 /**
  * Limits and headers every response carries. Request bodies are capped before anything reads
  * them: Effect reads a body whole and has no limit by default, and the playback routes take JSON
- * from callers that have not proven anything yet. A body must declare its length, which Node's
- * parser then enforces, and stay under the cap; chunked bodies are refused. Responses carry a
+ * from callers that have not proven anything yet. Node enforces declared lengths.
+ * Household MCP clients can also stream a POST with the same byte limit. Responses carry a
  * content security policy and the usual hardening headers; the policy matters for the web app
  * this service serves, whose auth tokens live in `localStorage`, and for library-sourced bytes
  * such as SVG artwork.
  */
-import { Effect, Layer, Option } from "effect";
-import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
+import {
+  OAUTH_REGISTER_PATH,
+  OAUTH_REVOKE_PATH,
+  OAUTH_TOKEN_PATH,
+} from "@lar-media/contracts/mcp-oauth";
+import { Brand, Effect, Layer, Option, Result, Schema } from "effect";
+import {
+  HttpIncomingMessage,
+  HttpRouter,
+  HttpServerRequest,
+  HttpServerResponse,
+} from "effect/http";
 
 import * as MediaConfig from "../media-config.ts";
+import { doorOf } from "./doors.ts";
+
+const CHUNKED_POST_PATHS: ReadonlySet<string> = new Set([
+  "/mcp",
+  OAUTH_REGISTER_PATH,
+  OAUTH_TOKEN_PATH,
+  OAUTH_REVOKE_PATH,
+]);
 
 /** The largest request body any route accepts; control and command bodies are a few kilobytes. */
 export const MAX_REQUEST_BODY_BYTES = 128 * 1024;
+
+type BodyLimit = NonNullable<typeof HttpIncomingMessage.MaxBodySize.Service>;
+
+const bodyLimit = Brand.check<BodyLimit>(Schema.isGreaterThanOrEqualToBigInt(0n))(
+  BigInt(MAX_REQUEST_BODY_BYTES),
+);
 
 const refuse = (status: 411 | 413, message: string) =>
   Option.some(
@@ -121,6 +145,32 @@ export const layer: Layer.Layer<never, never, HttpRouter.HttpRouter | MediaConfi
         (httpEffect) =>
           Effect.gen(function* () {
             const request = yield* HttpServerRequest.HttpServerRequest;
+
+            if (
+              request.method === "POST" &&
+              request.headers["transfer-encoding"]?.trim().toLowerCase() === "chunked" &&
+              CHUNKED_POST_PATHS.has(request.url.split("?", 1)[0] ?? "") &&
+              doorOf(request.headers["host"], config).kind === "household"
+            ) {
+              // Executor streams its POSTs. Node caches this bounded read for the route's request.text.
+              const body = yield* Effect.result(
+                Effect.provideService(
+                  request.arrayBuffer,
+                  HttpIncomingMessage.MaxBodySize,
+                  bodyLimit,
+                ),
+              );
+
+              if (Result.isFailure(body)) {
+                return HttpServerResponse.text("Cannot read the request within the body limit", {
+                  status: 413,
+                  headers: { "cache-control": "no-store" },
+                });
+              }
+
+              return yield* httpEffect;
+            }
+
             const refused = bodyRefusal(request.headers);
 
             return Option.isSome(refused) ? refused.value : yield* httpEffect;

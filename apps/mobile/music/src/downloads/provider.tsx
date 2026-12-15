@@ -86,6 +86,8 @@ interface DownloadView {
   readonly freedBytes: number;
   /** Downloads it, or removes it, cancelling what is still to come. */
   readonly toggle: () => Promise<void>;
+  /** Stops a collection download and keeps any completed songs. */
+  readonly cancel: () => Promise<void>;
   /** Tries its failed songs again now. */
   readonly retry: () => void;
 }
@@ -697,6 +699,11 @@ export const useDownload = (target: DownloadTarget, details?: PinDetails): Downl
       await (status.kind === "none"
         ? sync.request(target, details ?? { title: "", subtitle: "", artUrl: null })
         : sync.remove(target));
+    },
+    cancel: async () => {
+      if (sync === null || !canToggle || target.kind === "track") return;
+
+      await sync.cancelCollection(target);
     },
     retry: () => {
       sync?.retry(target);

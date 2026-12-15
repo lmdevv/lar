@@ -10,7 +10,7 @@ import type { DownloadedCopies } from "@/downloads";
 import type { Track } from "@/lib/models";
 import { trackOf } from "@/lib/test-fixtures";
 
-import { jumpLocal, playingView, seedLocal } from "./local-queue";
+import { canSwitchToOfflineQueue, jumpLocal, playingView, seedLocal } from "./local-queue";
 import type { LocalQueue } from "./local-queue";
 import { boundedSources, phoneSources } from "./phone-sources";
 import { instantEngine, settle } from "./test-engine";
@@ -117,6 +117,7 @@ const phoneWithB = () => {
       listens: memoryListens(),
       utcOffsetMinutes: () => 0,
       describe: describeFailure,
+      reports: { report: () => undefined },
     },
   );
 
@@ -133,10 +134,34 @@ const phoneWithB = () => {
       local = seedLocal(server, (id) => songs.find((song) => song.id === id) ?? null);
       controller.sync(playingView(local));
     },
+    loseReach: () => {
+      if (!canSwitchToOfflineQueue(controller)) return;
+
+      mode.current = "local";
+      local = seedLocal(server, (id) => (copies.find(id) === null ? null : songB));
+      controller.sync(playingView(local));
+    },
   };
 };
 
 describe("playing without a connection", () => {
+  it("keeps a streamed song and its position when server reach drops", async () => {
+    const phone = phoneWithB();
+
+    await phone.controller.togglePlay();
+    await eventually(() => expect(phone.loads).toHaveLength(1));
+    phone.controller.seek(25_000);
+    phone.engine.dropStream();
+    await eventually(() => expect(phone.controller.getSnapshot().mediaOnline).toBe(false));
+
+    phone.loseReach();
+    await settle();
+
+    expect(phone.controller.getSnapshot().current).toBe("a");
+    expect(phone.controller.positionMs()).toBe(25_000);
+    expect(phone.loads).toHaveLength(1);
+  });
+
   it("plays a downloaded song picked after the stream playing failed", async () => {
     const phone = phoneWithB();
 
@@ -277,6 +302,7 @@ const awayInThePocket = () => {
       listens: memoryListens(),
       utcOffsetMinutes: () => 0,
       describe: describeFailure,
+      reports: { report: () => undefined },
     },
   );
 

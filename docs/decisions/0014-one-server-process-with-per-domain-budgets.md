@@ -55,7 +55,7 @@ mount media read-only.
   never deletes artwork written in the last ten minutes, which a running scan may not have stored
   yet, so it needs no turn with the scans.
 - **Audio transcodes keep music's caps, outside the video limit.** Old music ran two shared
-  transcodes at once, a lane of one for files prepared in the background (`&finished=1`), and up
+  transcodes at once, a lane of two for files prepared in the background (`&finished=1`), and up
   to eight fresh encodes from an offset, and the port keeps exactly those caps. They do not take
   slots under `MAX_CONCURRENT_TRANSCODES`, which bounds video encoders: an audio encode is a
   fraction of a video one, and sharing the limit would let two movies refuse every song. A guest's

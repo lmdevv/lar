@@ -35,6 +35,16 @@ type Ended = Extract<NonNullable<SessionView>, { readonly state: "ended" }>;
 export const endedLine = (reason: Ended["reason"]): string =>
   reason === "host-left" ? "The host ended it." : "The host was away for half an hour.";
 
+type JamStatus = Pick<NonNullable<SessionView>, "state"> | null | undefined;
+
+/** Whether the person is in a Jam or waiting to be let into one. */
+export const isInJam = (view: JamStatus): boolean =>
+  view?.state === "joined" || view?.state === "pending";
+
+/** The Jam entry label: `Your Jam` while in one or waiting to join, else `Start a Jam`. */
+export const jamEntryLabel = (view: JamStatus): "Your Jam" | "Start a Jam" =>
+  isInJam(view) ? "Your Jam" : "Start a Jam";
+
 /** Names as people say them: `Sam`, `Sam & Alex`, `Sam, Alex & Riley`, `Sam, Alex & 2 others`. */
 export const nameList = (names: ReadonlyArray<string>): string => {
   const [first = "", second = "", third = ""] = names;

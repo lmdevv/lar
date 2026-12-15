@@ -30,10 +30,38 @@ crons.interval(
 
 crons.interval("delete week-old finished jobs", { hours: 1 }, internal.core.jobs.cleanup.sweep, {});
 
+crons.interval(
+  "forget expired movie playback starts",
+  { hours: 1 },
+  internal.movies.viewings.sweepPlaybackStarts,
+  {},
+);
+
+crons.interval(
+  "add plays stored before the listening stats to them",
+  { minutes: 10 },
+  internal.music.listening.catchUp,
+  {},
+);
+
+crons.interval(
+  "index movie metadata year overrides",
+  { minutes: 10 },
+  internal.movies.metadata.indexYearOverrides,
+  {},
+);
+
 crons.daily(
   "request the nightly backup",
   { hourUTC: 3, minuteUTC: 0 },
   internal.core.backups.nightly,
+  {},
+);
+
+crons.interval(
+  "count explicit songs in music totals",
+  { minutes: 1 },
+  internal.music.explicitTotals.catchUp,
   {},
 );
 

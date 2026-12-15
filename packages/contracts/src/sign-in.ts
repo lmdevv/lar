@@ -13,10 +13,11 @@ import type { TicketKeysInvalid, TicketResult } from "./ticket";
 /** The server's route every client signs in through, with `POST` and a `SignInBody`. */
 export const SIGN_IN_PATH = "/api/auth/sign-in";
 
-/** Every sign-in provider of the core. The boundary relays these and no other. */
+/** Every sign-in provider of the core. `mcpOAuth` is accepted only from `/mcp`, never the boundary route. */
 export const signInProviders = [
   "password",
   "apiKey",
+  "mcpOAuth",
   "deviceCode",
   "setup",
   "invite",

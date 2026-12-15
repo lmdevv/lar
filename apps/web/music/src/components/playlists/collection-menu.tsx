@@ -1,4 +1,7 @@
-import type { Track } from "@/lib/models";
+import type { AlbumCard, ArtistCard, Playlist, Track } from "@/lib/models";
+import { ContextMenu } from "@lar-media/ui/components/context-menu";
+import { useAllPages } from "@lar-media/ui/lib/pages";
+import type { PageOpts, PagedQuery } from "@lar-media/ui/lib/pages";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -8,23 +11,108 @@ import {
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
+  menuPopupClassName,
 } from "@/components/ui/dropdown-menu";
 import { Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { shortcutOptions, unlessYielding } from "@lar-media/ui/lib/focus-policy";
 import { useHotkey } from "@tanstack/react-hotkeys";
 import { MoreHorizontalIcon, PlusIcon } from "lucide-react";
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import type { ReactNode } from "react";
 
+import { GuestLinkMenuItem } from "@/components/guests/guest-links";
 import { Artwork } from "@/components/library/artwork";
+import { PlayOnMenu } from "@/components/player/play-on-menu";
 import { useUi } from "@/components/shell/ui-state";
 import { HOTKEYS } from "@/lib/hotkeys";
+import { PAGE_ROWS } from "@/lib/pages";
+import { useMusic, useQueryState } from "@/lib/platform";
+import { playableTracks } from "@/lib/playlist-entries";
 import { useCopyLink } from "@/lib/use-copy-link";
 import type { LinkTarget } from "@/lib/use-copy-link";
+import { useOpenedOnce } from "@/lib/use-opened-once";
 import { useWritablePlaylists } from "@/lib/use-writable-playlists";
 
+import { PlaylistDialogs, PlaylistMenuItems } from "./playlist-actions";
+import type { PlaylistDialog } from "./playlist-actions";
 import { useAddToPlaylist, useQueueActions } from "./track-menu";
+
+const hasExtra = (extra: ReactNode): boolean =>
+  extra !== undefined && extra !== null && extra !== false;
+
+const useLoadedRows = <Args, Row>(
+  query: PagedQuery<Args, Row>,
+  argsAt: (paginationOpts: PageOpts) => Args,
+): ReadonlyArray<Row> | undefined => {
+  const paged = useAllPages(query, argsAt, PAGE_ROWS);
+
+  return paged.status === "ready" && paged.next.kind === "done" ? paged.rows : undefined;
+};
+
+interface CollectionMenuBodyProps {
+  /** An incomplete or failed query gives `undefined`, disabling actions that need every song. */
+  readonly tracks: ReadonlyArray<Track> | undefined;
+  /** What "Copy link" links to; left out when absent. */
+  readonly link?: LinkTarget | undefined;
+  readonly extra?: ReactNode;
+}
+
+function CollectionMenuBody({ tracks, link, extra }: CollectionMenuBodyProps) {
+  const { playNext, addToQueue } = useQueueActions();
+  const { openNewPlaylist } = useUi();
+  const playlists = useWritablePlaylists();
+  const copyLink = useCopyLink();
+  const addToPlaylist = useAddToPlaylist();
+  const list = tracks ?? [];
+  const empty = list.length === 0;
+  const ids = list.map((track) => track.id);
+
+  return (
+    <>
+      <DropdownMenuItem disabled={empty} onClick={() => playNext(list)}>
+        Play next
+      </DropdownMenuItem>
+      <DropdownMenuItem disabled={empty} onClick={() => addToQueue(list)}>
+        Add to queue
+      </DropdownMenuItem>
+      <DropdownMenuSeparator />
+      <DropdownMenuSub>
+        <DropdownMenuSubTrigger disabled={empty}>Add to playlist</DropdownMenuSubTrigger>
+        <DropdownMenuSubContent>
+          <DropdownMenuItem onClick={() => openNewPlaylist(ids)} className="h-9 font-medium">
+            <PlusIcon aria-hidden />
+            New playlist…
+          </DropdownMenuItem>
+          {(playlists ?? []).length > 0 ? <DropdownMenuSeparator className="my-0.5" /> : null}
+          {(playlists ?? []).map((playlist) => (
+            <DropdownMenuItem
+              key={playlist.id}
+              className="h-row"
+              onClick={() => addToPlaylist(playlist, ids)}
+            >
+              <Artwork
+                url={playlist.artUrls[0] ?? null}
+                seed={playlist.id}
+                className="size-6 rounded-2xs"
+              />
+              <span className="grow truncate">{playlist.name}</span>
+            </DropdownMenuItem>
+          ))}
+        </DropdownMenuSubContent>
+      </DropdownMenuSub>
+      {link === undefined ? null : (
+        <DropdownMenuItem onClick={() => copyLink(link)}>Copy link</DropdownMenuItem>
+      )}
+      {hasExtra(extra) ? (
+        <>
+          <DropdownMenuSeparator className="last:hidden" />
+          {extra}
+        </>
+      ) : null}
+    </>
+  );
+}
 
 /**
  * The "…" menu for a whole album, artist, or playlist: queue it, add it to a playlist, copy a
@@ -38,23 +126,14 @@ export function CollectionMenu({
   extra,
   className,
   trigger,
-}: {
+}: CollectionMenuBodyProps & {
   readonly tracks: ReadonlyArray<Track>;
   readonly label: string;
-  /** What "Copy link" links to; left out when absent. */
-  readonly link?: LinkTarget | undefined;
-  readonly extra?: ReactNode;
   readonly className?: string;
   readonly trigger?: ReactNode;
 }) {
-  const { playNext, addToQueue } = useQueueActions();
-  const { openNewPlaylist, nowPlaying } = useUi();
-  const playlists = useWritablePlaylists();
-  const copyLink = useCopyLink();
-  const addToPlaylist = useAddToPlaylist();
+  const { nowPlaying } = useUi();
   const button = useRef<HTMLButtonElement>(null);
-  const empty = tracks.length === 0;
-  const ids = tracks.map((track) => track.id);
 
   useHotkey(
     HOTKEYS["collection.menu"],
@@ -89,47 +168,154 @@ export function CollectionMenu({
         </DropdownMenuTrigger>
       </Tooltip>
       <DropdownMenuContent align="start">
-        <DropdownMenuItem disabled={empty} onClick={() => playNext(tracks)}>
-          Play next
-        </DropdownMenuItem>
-        <DropdownMenuItem disabled={empty} onClick={() => addToQueue(tracks)}>
-          Add to queue
-        </DropdownMenuItem>
-        <DropdownMenuSeparator />
-        <DropdownMenuSub>
-          <DropdownMenuSubTrigger disabled={empty}>Add to playlist</DropdownMenuSubTrigger>
-          <DropdownMenuSubContent>
-            <DropdownMenuItem onClick={() => openNewPlaylist(ids)} className="h-9 font-medium">
-              <PlusIcon aria-hidden />
-              New playlist…
-            </DropdownMenuItem>
-            {(playlists ?? []).length > 0 ? <DropdownMenuSeparator className="my-0.5" /> : null}
-            {(playlists ?? []).map((playlist) => (
-              <DropdownMenuItem
-                key={playlist.id}
-                className="h-row"
-                onClick={() => addToPlaylist(playlist, ids)}
-              >
-                <Artwork
-                  url={playlist.artUrls[0] ?? null}
-                  seed={playlist.id}
-                  className="size-6 rounded-2xs"
-                />
-                <span className="grow truncate">{playlist.name}</span>
-              </DropdownMenuItem>
-            ))}
-          </DropdownMenuSubContent>
-        </DropdownMenuSub>
-        {link === undefined ? null : (
-          <DropdownMenuItem onClick={() => copyLink(link)}>Copy link</DropdownMenuItem>
-        )}
-        {extra === undefined ? null : (
-          <>
-            <DropdownMenuSeparator />
-            {extra}
-          </>
-        )}
+        <CollectionMenuBody tracks={tracks} link={link} extra={extra} />
       </DropdownMenuContent>
     </DropdownMenu>
+  );
+}
+
+function AlbumMenuBody({ album }: { readonly album: Pick<AlbumCard, "id" | "title"> }) {
+  const music = useMusic();
+
+  const tracks = useLoadedRows(music.albums.tracks, (paginationOpts) => ({
+    albumId: album.id,
+    paginationOpts,
+  }));
+
+  return (
+    <CollectionMenuBody
+      tracks={tracks}
+      link={{ kind: "album", id: album.id }}
+      extra={
+        <>
+          <GuestLinkMenuItem
+            name={album.title}
+            target={{
+              kind: "item",
+              item: { domain: "music", ref: { type: "album", id: album.id } },
+            }}
+          />
+          <PlayOnMenu item={{ domain: "music", ref: { type: "album", id: album.id } }} />
+        </>
+      }
+    />
+  );
+}
+
+/**
+ * Wraps an album card or tile in a context menu matching the album header's {@link CollectionMenu}.
+ * Subscribes to the album's tracks only while open.
+ */
+export function AlbumContextMenu({
+  album,
+  children,
+}: {
+  readonly album: Pick<AlbumCard, "id" | "title">;
+  readonly children: ReactNode;
+}) {
+  return (
+    <ContextMenu content={<AlbumMenuBody album={album} />} popupClassName={menuPopupClassName}>
+      {children}
+    </ContextMenu>
+  );
+}
+
+function ArtistMenuBody({ artist }: { readonly artist: Pick<ArtistCard, "id" | "name"> }) {
+  const detail = useQueryState(useMusic().artists.get, { artistId: artist.id });
+  const tracks = detail.status === "success" ? detail.data.topTracks : undefined;
+
+  return <CollectionMenuBody tracks={tracks} link={{ kind: "artist", id: artist.id }} />;
+}
+
+/**
+ * Wraps an artist card or row in a context menu matching the artist header's {@link CollectionMenu}.
+ * Loads the artist's top songs only while open.
+ */
+export function ArtistContextMenu({
+  artist,
+  children,
+}: {
+  readonly artist: Pick<ArtistCard, "id" | "name">;
+  readonly children: ReactNode;
+}) {
+  return (
+    <ContextMenu content={<ArtistMenuBody artist={artist} />} popupClassName={menuPopupClassName}>
+      {children}
+    </ContextMenu>
+  );
+}
+
+function PlaylistMenuBody({
+  playlist,
+  onOpenDialog,
+}: {
+  readonly playlist: Playlist;
+  readonly onOpenDialog: (dialog: PlaylistDialog) => void;
+}) {
+  const music = useMusic();
+
+  const items = useLoadedRows(music.playlists.items, (paginationOpts) => ({
+    playlistId: playlist.id,
+    paginationOpts,
+  }));
+
+  const tracks = items === undefined ? undefined : playableTracks(items);
+
+  return (
+    <CollectionMenuBody
+      tracks={tracks}
+      link={{ kind: "playlist", id: playlist.id }}
+      extra={<PlaylistMenuItems playlist={playlist} open={onOpenDialog} />}
+    />
+  );
+}
+
+/**
+ * Wraps a playlist row, card, or sidebar item in a context menu matching the playlist header's
+ * {@link CollectionMenu}. Loads the playlist's playable tracks only while open and keeps the
+ * playlist dialogs mounted outside the menu portal.
+ */
+export function PlaylistContextMenu({
+  playlist,
+  children,
+}: {
+  readonly playlist: Playlist;
+  readonly children: ReactNode;
+}) {
+  const [dialog, setDialog] = useState<PlaylistDialog | null>(null);
+  const dialogMounted = useOpenedOnce(dialog !== null);
+
+  return (
+    <>
+      <ContextMenu
+        content={<PlaylistMenuBody playlist={playlist} onOpenDialog={setDialog} />}
+        popupClassName={menuPopupClassName}
+      >
+        {children}
+      </ContextMenu>
+      {dialogMounted ? (
+        <PlaylistDialogs playlist={playlist} dialog={dialog} setDialog={setDialog} />
+      ) : null}
+    </>
+  );
+}
+
+const likedPage = (paginationOpts: PageOpts) => ({ paginationOpts });
+
+function LikedMenuBody() {
+  const tracks = useLoadedRows(useMusic().likes.list, likedPage);
+
+  return <CollectionMenuBody tracks={tracks} />;
+}
+
+/**
+ * Wraps a Liked songs entry in a context menu matching the Liked songs header's
+ * {@link CollectionMenu}. Loads liked songs only while open.
+ */
+export function LikedContextMenu({ children }: { readonly children: ReactNode }) {
+  return (
+    <ContextMenu content={<LikedMenuBody />} popupClassName={menuPopupClassName}>
+      {children}
+    </ContextMenu>
   );
 }

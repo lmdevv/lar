@@ -5,6 +5,7 @@ import type { LinkProps } from "@tanstack/react-router";
 import { ListMusicIcon, SearchIcon, XIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
+import { useHiddenJam } from "@/components/jam/jam";
 import { ArtistCredits } from "@/components/library/artist-credits";
 import { Artwork } from "@/components/library/artwork";
 import { perform, playingElsewhere } from "@/components/player/player-actions";
@@ -95,10 +96,16 @@ function MiniPlayer() {
   const player = usePlayer();
   const { setNowPlaying } = useUi();
   const track = player.track;
+  const hiddenJam = useHiddenJam();
 
-  if (track === null) return null;
+  if (track === null && hiddenJam === null) return null;
 
-  const playing = player.status === "playing";
+  const playing =
+    track === null && hiddenJam !== null
+      ? hiddenJam.clock.status === "playing"
+      : player.status === "playing";
+
+  const blocked = track === null && hiddenJam?.may.control !== true;
   const device = playingElsewhere(player);
 
   return (
@@ -108,44 +115,51 @@ function MiniPlayer() {
         glassClassName,
       )}
     >
-      <button
-        type="button"
-        onClick={() => setNowPlaying("player")}
-        aria-label={
-          device === null
-            ? `Open Now Playing: ${track.title}`
-            : `Open Now Playing: ${track.title}, playing on ${device.name}`
-        }
-        className="flex min-w-0 grow items-center gap-3 rounded-full text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
-      >
-        <Artwork url={track.artUrl} seed={track.albumId} className="size-row rounded-md" />
-        <span className="flex min-w-0 grow flex-col">
-          <span className="truncate font-sans text-phone-subhead leading-5 font-medium text-text">
-            {track.title}
-            {device === null ? null : (
-              <span className="font-normal text-text-muted">
-                {" · "}
+      {track === null ? (
+        <span className="min-w-0 grow truncate px-3 font-sans text-phone-subhead font-medium text-text">
+          Hidden song
+        </span>
+      ) : (
+        <button
+          type="button"
+          onClick={() => setNowPlaying("player")}
+          aria-label={
+            device === null
+              ? `Open Now Playing: ${track.title}`
+              : `Open Now Playing: ${track.title}, playing on ${device.name}`
+          }
+          className="flex min-w-0 grow items-center gap-3 rounded-full text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+        >
+          <Artwork url={track.artUrl} seed={track.albumId} className="size-row rounded-md" />
+          <span className="flex min-w-0 grow flex-col">
+            <span className="truncate font-sans text-phone-subhead leading-5 font-medium text-text">
+              {track.title}
+              {device === null ? null : (
+                <span className="font-normal text-text-muted">
+                  {" · "}
+                  <ArtistCredits item={track} links={false} />
+                </span>
+              )}
+            </span>
+            {device === null ? (
+              <span className="truncate font-sans text-sm leading-4.25 text-text-muted">
                 <ArtistCredits item={track} links={false} />
+              </span>
+            ) : (
+              <span className="flex min-w-0 items-center gap-1 font-sans text-sm leading-4.25 font-medium text-accent">
+                <device.Icon aria-hidden className="size-3.5 shrink-0" />
+                <span className="truncate">Playing on {device.name}</span>
               </span>
             )}
           </span>
-          {device === null ? (
-            <span className="truncate font-sans text-sm leading-4.25 text-text-muted">
-              <ArtistCredits item={track} links={false} />
-            </span>
-          ) : (
-            <span className="flex min-w-0 items-center gap-1 font-sans text-sm leading-4.25 font-medium text-accent">
-              <device.Icon aria-hidden className="size-3.5 shrink-0" />
-              <span className="truncate">Playing on {device.name}</span>
-            </span>
-          )}
-        </span>
-      </button>
+        </button>
+      )}
       <button
         type="button"
         aria-label={playing ? "Pause" : "Play"}
+        disabled={blocked}
         onClick={() => perform(player.togglePlay())}
-        className="flex size-9 items-center justify-center text-text"
+        className="flex size-9 items-center justify-center text-text disabled:opacity-(--opacity-disabled)"
       >
         {playing ? (
           <PhonePauseGlyph className="h-5.5 w-5" />
@@ -156,8 +170,9 @@ function MiniPlayer() {
       <button
         type="button"
         aria-label="Next"
+        disabled={blocked}
         onClick={() => perform(player.next())}
-        className="flex size-9 items-center justify-center text-text"
+        className="flex size-9 items-center justify-center text-text disabled:opacity-(--opacity-disabled)"
       >
         <PhoneSkipGlyph direction="next" className="h-4.5 w-6.5" />
       </button>

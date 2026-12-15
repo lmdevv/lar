@@ -2,6 +2,7 @@ import { FlashList } from "@shopify/flash-list";
 import type { ReactNode } from "react";
 import { View } from "react-native";
 
+import { UNCLIPPED_LIST_PROPS } from "@/components/browse/list-page";
 import { openSongActions, useSongRowMenu } from "@/components/browse/rows";
 import { useSongDownloadLine } from "@/components/downloads/song-download";
 import { ContentScroll } from "@/components/ui/content-scroll";
@@ -100,6 +101,7 @@ export function SongListPage({ bar, header, songs, onPlay, onEndReached }: SongL
   return (
     <ContentScroll>
       <FlashList
+        {...UNCLIPPED_LIST_PROPS}
         data={cells}
         extraData={playingId}
         stickyHeaderIndices={STICKY_BAR}

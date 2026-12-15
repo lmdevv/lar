@@ -165,6 +165,28 @@ Show your music home: recently added and recently played albums, recently played
 - Arguments: none
 - Result: `{ recentlyAdded: Array<{ id: Id<"albums">; title: string; artist: string; artistId: Id<"artists">; credits?: Array<{ artistId: Id<"artists">; name: string }>; year: number | null; artUrl: string | null; trackCount: number }>; recentlyPlayed: Array<{ id: Id<"albums">; title: string; artist: string; artistId: Id<"artists">; credits?: Array<{ artistId: Id<"artists">; name: string }>; year: number | null; artUrl: string | null; trackCount: number }>; recentlyPlayedArtists: Array<{ id: Id<"artists">; name: string; albumCount: number; trackCount?: number; artUrl: string | null }>; stats: { tracks: number; albums: number; artists: number; durationMs: number } }`
 
+## `music.library.mix`
+
+Pick up to 50 songs you may play for a mix from music.library.personal, shuffled the same way all day.
+
+- CLI: `lar music library mix`
+- Kind: query
+- Does: reads
+- Scope: music:read
+- Arguments: `{ kind: "artist" | "genre" | "decade"; key: string; day: string }`
+- Result: `{ title: string; trackIds: Array<Id<"tracks">> }`
+
+## `music.library.personal`
+
+Show shelves built from what you play: albums to pick again, songs on repeat, top artists, favorites you have not played in a while, albums you never played, and mixes.
+
+- CLI: `lar music library personal`
+- Kind: query
+- Does: reads
+- Scope: music:read
+- Arguments: none
+- Result: `{ quickPicks: Array<{ id: Id<"albums">; title: string; artist: string; artistId: Id<"artists">; credits?: Array<{ artistId: Id<"artists">; name: string }>; year: number | null; artUrl: string | null; trackCount: number }>; onRepeat: Array<{ id: Id<"tracks">; title: string; artist: string; artistId: Id<"artists">; credits?: Array<{ artistId: Id<"artists">; name: string }>; album: string; albumId: Id<"albums">; trackNumber: number | null; discNumber: number | null; durationMs: number; codec: string; lossless: boolean; bitrate: number | null; sampleRate: number | null; bitDepth: number | null; artUrl: string | null; liked: boolean }>; topArtists: Array<{ id: Id<"artists">; name: string; albumCount: number; trackCount?: number; artUrl: string | null }>; forgotten: Array<{ id: Id<"tracks">; title: string; artist: string; artistId: Id<"artists">; credits?: Array<{ artistId: Id<"artists">; name: string }>; album: string; albumId: Id<"albums">; trackNumber: number | null; discNumber: number | null; durationMs: number; codec: string; lossless: boolean; bitrate: number | null; sampleRate: number | null; bitDepth: number | null; artUrl: string | null; liked: boolean }>; neverPlayed: Array<{ id: Id<"albums">; title: string; artist: string; artistId: Id<"artists">; credits?: Array<{ artistId: Id<"artists">; name: string }>; year: number | null; artUrl: string | null; trackCount: number }>; mixes: Array<{ kind: "artist" | "genre" | "decade"; key: string; title: string; artUrl: string | null }> }`
+
 ## `music.library.search`
 
 Search the songs, albums, and artists you may play.
@@ -511,7 +533,7 @@ Show your queue: the entry playing, how many there are, shuffle, repeat, and aut
 - Does: reads
 - Scope: music:play
 - Arguments: none
-- Result: `{ current: Id<"playQueueEntries"> | null; count: number; shuffle: boolean; repeat: "off" | "all" | "one"; autoplay: boolean; revision: number }`
+- Result: `{ current: Id<"playQueueEntries"> | null; count: number; shuffle: boolean; repeat: "off" | "all" | "one"; autoplay: boolean; revision: number; jumpReturnsRevision?: boolean }`
 
 ## `music.queue.jump`
 
@@ -521,8 +543,8 @@ Make a queue entry the one playing.
 - Kind: mutation
 - Does: adds
 - Scope: music:play
-- Arguments: `{ itemId: Id<"playQueueEntries"> }`
-- Result: `null`
+- Arguments: `{ itemId: Id<"playQueueEntries">; withRevision?: boolean }`
+- Result: `number | null`
 
 ## `music.queue.list`
 

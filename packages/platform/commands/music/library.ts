@@ -54,6 +54,102 @@ const homeResult = v.object({
   }),
 });
 
+const mixArgs = v.object({
+  kind: v.union(v.literal("artist"), v.literal("genre"), v.literal("decade")),
+  key: v.string(),
+  day: v.string(),
+});
+
+const mixResult = v.object({ title: v.string(), trackIds: v.array(v.id("tracks")) });
+
+const personalArgs = v.object({});
+
+const personalResult = v.object({
+  quickPicks: v.array(
+    v.object({
+      id: v.id("albums"),
+      title: v.string(),
+      artist: v.string(),
+      artistId: v.id("artists"),
+      credits: v.optional(v.array(v.object({ artistId: v.id("artists"), name: v.string() }))),
+      year: v.union(v.number(), v.null()),
+      artUrl: v.union(v.string(), v.null()),
+      trackCount: v.number(),
+    }),
+  ),
+  onRepeat: v.array(
+    v.object({
+      id: v.id("tracks"),
+      title: v.string(),
+      artist: v.string(),
+      artistId: v.id("artists"),
+      credits: v.optional(v.array(v.object({ artistId: v.id("artists"), name: v.string() }))),
+      album: v.string(),
+      albumId: v.id("albums"),
+      trackNumber: v.union(v.number(), v.null()),
+      discNumber: v.union(v.number(), v.null()),
+      durationMs: v.number(),
+      codec: v.string(),
+      lossless: v.boolean(),
+      bitrate: v.union(v.number(), v.null()),
+      sampleRate: v.union(v.number(), v.null()),
+      bitDepth: v.union(v.number(), v.null()),
+      artUrl: v.union(v.string(), v.null()),
+      liked: v.boolean(),
+    }),
+  ),
+  topArtists: v.array(
+    v.object({
+      id: v.id("artists"),
+      name: v.string(),
+      albumCount: v.number(),
+      trackCount: v.optional(v.number()),
+      artUrl: v.union(v.string(), v.null()),
+    }),
+  ),
+  forgotten: v.array(
+    v.object({
+      id: v.id("tracks"),
+      title: v.string(),
+      artist: v.string(),
+      artistId: v.id("artists"),
+      credits: v.optional(v.array(v.object({ artistId: v.id("artists"), name: v.string() }))),
+      album: v.string(),
+      albumId: v.id("albums"),
+      trackNumber: v.union(v.number(), v.null()),
+      discNumber: v.union(v.number(), v.null()),
+      durationMs: v.number(),
+      codec: v.string(),
+      lossless: v.boolean(),
+      bitrate: v.union(v.number(), v.null()),
+      sampleRate: v.union(v.number(), v.null()),
+      bitDepth: v.union(v.number(), v.null()),
+      artUrl: v.union(v.string(), v.null()),
+      liked: v.boolean(),
+    }),
+  ),
+  neverPlayed: v.array(
+    v.object({
+      id: v.id("albums"),
+      title: v.string(),
+      artist: v.string(),
+      artistId: v.id("artists"),
+      credits: v.optional(v.array(v.object({ artistId: v.id("artists"), name: v.string() }))),
+      year: v.union(v.number(), v.null()),
+      artUrl: v.union(v.string(), v.null()),
+      trackCount: v.number(),
+    }),
+  ),
+  mixes: v.array(
+    v.object({
+      kind: v.union(v.literal("artist"), v.literal("genre"), v.literal("decade")),
+      key: v.string(),
+      title: v.string(),
+      artUrl: v.union(v.string(), v.null()),
+    }),
+  ),
+});
+
 const searchArgs = v.object({ query: v.string(), limit: v.optional(v.number()) });
 
 const searchResult = v.object({
@@ -110,6 +206,20 @@ export interface Handlers {
     caller: Caller,
   ) => Infer<typeof homeResult> | Promise<Infer<typeof homeResult>>;
 
+  /** `music.library.mix` (query, music:read): Pick up to 50 songs you may play for a mix from music.library.personal, shuffled the same way all day. */
+  readonly mix: (
+    ctx: Omit<QueryCtx, "auth">,
+    args: Infer<typeof mixArgs>,
+    caller: Caller,
+  ) => Infer<typeof mixResult> | Promise<Infer<typeof mixResult>>;
+
+  /** `music.library.personal` (query, music:read): Show shelves built from what you play: albums to pick again, songs on repeat, top artists, favorites you have not played in a while, albums you never played, and mixes. */
+  readonly personal: (
+    ctx: Omit<QueryCtx, "auth">,
+    args: Record<string, never>,
+    caller: Caller,
+  ) => Infer<typeof personalResult> | Promise<Infer<typeof personalResult>>;
+
   /** `music.library.search` (query, music:read): Search the songs, albums, and artists you may play. */
   readonly search: (
     ctx: Omit<QueryCtx, "auth">,
@@ -126,6 +236,18 @@ export interface Refs {
     Record<string, never>,
     Infer<typeof homeResult>
   >;
+  readonly mix: FunctionReference<
+    "query",
+    "public",
+    Infer<typeof mixArgs>,
+    Infer<typeof mixResult>
+  >;
+  readonly personal: FunctionReference<
+    "query",
+    "public",
+    Record<string, never>,
+    Infer<typeof personalResult>
+  >;
   readonly search: FunctionReference<
     "query",
     "public",
@@ -140,6 +262,17 @@ export const register = (handlers: Handlers) => ({
     args: homeArgs,
     returns: homeResult,
     handler: async (ctx, args) => handlers.home(ctx, args, await requireCaller(ctx, "music:read")),
+  }),
+  mix: query({
+    args: mixArgs,
+    returns: mixResult,
+    handler: async (ctx, args) => handlers.mix(ctx, args, await requireCaller(ctx, "music:read")),
+  }),
+  personal: query({
+    args: personalArgs,
+    returns: personalResult,
+    handler: async (ctx, args) =>
+      handlers.personal(ctx, args, await requireCaller(ctx, "music:read")),
   }),
   search: query({
     args: searchArgs,

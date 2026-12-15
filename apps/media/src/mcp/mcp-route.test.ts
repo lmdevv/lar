@@ -574,7 +574,7 @@ describe("/mcp", () => {
     for (const answer of answers) {
       expect(answer).toEqual({
         status: 401,
-        challenge: "Bearer",
+        challenge: `Bearer resource_metadata="${HOUSEHOLD}/.well-known/oauth-protected-resource/mcp"`,
         session: null,
         body: answers[0]?.body,
       });

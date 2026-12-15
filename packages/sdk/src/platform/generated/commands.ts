@@ -312,6 +312,8 @@ const core_auth_apiKeys_list = query({
         expiresAt: Schema.Union([Schema.Finite, Schema.Null]),
         lastUsedAt: Schema.Union([Schema.Finite, Schema.Null]),
         internet: Schema.Boolean,
+        kind: Schema.Union([Schema.Literal("apiKey"), Schema.Literal("oauth")]),
+        oauth: Schema.Union([Schema.Null, Schema.Struct({ redirectOrigin: Schema.String })]),
       }),
     ),
     continueCursor: Schema.String,
@@ -398,6 +400,57 @@ const core_auth_deviceCodes_start = action({
     userCode: Schema.String,
     expiresAt: Schema.Finite,
     intervalSeconds: Schema.Finite,
+  }),
+});
+
+const core_auth_oauth_approve = action({
+  name: "core.auth.oauth.approve",
+  path: "core/auth/oauth:approve",
+  args: Schema.Struct({
+    requestId: Schema.String,
+    scopes: Schema.Array(
+      Schema.Union([
+        Schema.Literal("account"),
+        Schema.Literal("admin"),
+        Schema.Literal("movies:read"),
+        Schema.Literal("movies:play"),
+        Schema.Literal("movies:edit"),
+        Schema.Literal("music:read"),
+        Schema.Literal("music:play"),
+        Schema.Literal("music:edit"),
+      ]),
+    ),
+    expiresInDays: Schema.optionalKey(Schema.Finite),
+  }),
+  result: Schema.Struct({ redirectUrl: Schema.String }),
+});
+
+const core_auth_oauth_deny = mutation({
+  name: "core.auth.oauth.deny",
+  path: "core/auth/oauth:deny",
+  args: Schema.Struct({ requestId: Schema.String }),
+  result: Schema.Struct({ redirectUrl: Schema.String }),
+});
+
+const core_auth_oauth_lookup = query({
+  name: "core.auth.oauth.lookup",
+  path: "core/auth/oauth:lookup",
+  args: Schema.Struct({ requestId: Schema.String }),
+  result: Schema.Struct({
+    requestId: Schema.String.pipe(Schema.brand("Id<oauthAuthRequests>")),
+    clientName: Schema.String,
+    redirectUri: Schema.String,
+    redirectOrigin: Schema.String,
+    resource: Schema.String,
+    requestedScopes: Schema.Array(Schema.String),
+    state: Schema.Union([
+      Schema.Literal("pending"),
+      Schema.Literal("approved"),
+      Schema.Literal("denied"),
+      Schema.Literal("consumed"),
+      Schema.Literal("expired"),
+    ]),
+    expiresAt: Schema.Finite,
   }),
 });
 
@@ -3547,14 +3600,16 @@ const movies_metadata_edit = mutation({
   path: "movies/metadata:edit",
   args: Schema.Struct({
     titleId: Schema.String.pipe(Schema.brand("Id<titles>")),
-    set: Schema.Struct({
-      name: Schema.optionalKey(Schema.String),
-      sortName: Schema.optionalKey(Schema.String),
-      year: Schema.optionalKey(Schema.Finite),
-      overview: Schema.optionalKey(Schema.String),
-      certification: Schema.optionalKey(Schema.String),
-      ageRating: Schema.optionalKey(Schema.Finite),
-    }),
+    set: Schema.optionalKey(
+      Schema.Struct({
+        name: Schema.optionalKey(Schema.String),
+        sortName: Schema.optionalKey(Schema.String),
+        year: Schema.optionalKey(Schema.Finite),
+        overview: Schema.optionalKey(Schema.String),
+        certification: Schema.optionalKey(Schema.String),
+        ageRating: Schema.optionalKey(Schema.Finite),
+      }),
+    ),
     clear: Schema.optionalKey(
       Schema.Array(
         Schema.Union([
@@ -5786,6 +5841,147 @@ const music_library_home = query({
   }),
 });
 
+const music_library_mix = query({
+  name: "music.library.mix",
+  path: "music/library:mix",
+  args: Schema.Struct({
+    kind: Schema.Union([
+      Schema.Literal("artist"),
+      Schema.Literal("genre"),
+      Schema.Literal("decade"),
+    ]),
+    key: Schema.String,
+    day: Schema.String,
+  }),
+  result: Schema.Struct({
+    title: Schema.String,
+    trackIds: Schema.Array(Schema.String.pipe(Schema.brand("Id<tracks>"))),
+  }),
+});
+
+const music_library_personal = query({
+  name: "music.library.personal",
+  path: "music/library:personal",
+  args: Schema.Struct({}),
+  result: Schema.Struct({
+    quickPicks: Schema.Array(
+      Schema.Struct({
+        id: Schema.String.pipe(Schema.brand("Id<albums>")),
+        title: Schema.String,
+        artist: Schema.String,
+        artistId: Schema.String.pipe(Schema.brand("Id<artists>")),
+        credits: Schema.optionalKey(
+          Schema.Array(
+            Schema.Struct({
+              artistId: Schema.String.pipe(Schema.brand("Id<artists>")),
+              name: Schema.String,
+            }),
+          ),
+        ),
+        year: Schema.Union([Schema.Finite, Schema.Null]),
+        artUrl: Schema.Union([Schema.String, Schema.Null]),
+        trackCount: Schema.Finite,
+      }),
+    ),
+    onRepeat: Schema.Array(
+      Schema.Struct({
+        id: Schema.String.pipe(Schema.brand("Id<tracks>")),
+        title: Schema.String,
+        artist: Schema.String,
+        artistId: Schema.String.pipe(Schema.brand("Id<artists>")),
+        credits: Schema.optionalKey(
+          Schema.Array(
+            Schema.Struct({
+              artistId: Schema.String.pipe(Schema.brand("Id<artists>")),
+              name: Schema.String,
+            }),
+          ),
+        ),
+        album: Schema.String,
+        albumId: Schema.String.pipe(Schema.brand("Id<albums>")),
+        trackNumber: Schema.Union([Schema.Finite, Schema.Null]),
+        discNumber: Schema.Union([Schema.Finite, Schema.Null]),
+        durationMs: Schema.Finite,
+        codec: Schema.String,
+        lossless: Schema.Boolean,
+        bitrate: Schema.Union([Schema.Finite, Schema.Null]),
+        sampleRate: Schema.Union([Schema.Finite, Schema.Null]),
+        bitDepth: Schema.Union([Schema.Finite, Schema.Null]),
+        artUrl: Schema.Union([Schema.String, Schema.Null]),
+        liked: Schema.Boolean,
+      }),
+    ),
+    topArtists: Schema.Array(
+      Schema.Struct({
+        id: Schema.String.pipe(Schema.brand("Id<artists>")),
+        name: Schema.String,
+        albumCount: Schema.Finite,
+        trackCount: Schema.optionalKey(Schema.Finite),
+        artUrl: Schema.Union([Schema.String, Schema.Null]),
+      }),
+    ),
+    forgotten: Schema.Array(
+      Schema.Struct({
+        id: Schema.String.pipe(Schema.brand("Id<tracks>")),
+        title: Schema.String,
+        artist: Schema.String,
+        artistId: Schema.String.pipe(Schema.brand("Id<artists>")),
+        credits: Schema.optionalKey(
+          Schema.Array(
+            Schema.Struct({
+              artistId: Schema.String.pipe(Schema.brand("Id<artists>")),
+              name: Schema.String,
+            }),
+          ),
+        ),
+        album: Schema.String,
+        albumId: Schema.String.pipe(Schema.brand("Id<albums>")),
+        trackNumber: Schema.Union([Schema.Finite, Schema.Null]),
+        discNumber: Schema.Union([Schema.Finite, Schema.Null]),
+        durationMs: Schema.Finite,
+        codec: Schema.String,
+        lossless: Schema.Boolean,
+        bitrate: Schema.Union([Schema.Finite, Schema.Null]),
+        sampleRate: Schema.Union([Schema.Finite, Schema.Null]),
+        bitDepth: Schema.Union([Schema.Finite, Schema.Null]),
+        artUrl: Schema.Union([Schema.String, Schema.Null]),
+        liked: Schema.Boolean,
+      }),
+    ),
+    neverPlayed: Schema.Array(
+      Schema.Struct({
+        id: Schema.String.pipe(Schema.brand("Id<albums>")),
+        title: Schema.String,
+        artist: Schema.String,
+        artistId: Schema.String.pipe(Schema.brand("Id<artists>")),
+        credits: Schema.optionalKey(
+          Schema.Array(
+            Schema.Struct({
+              artistId: Schema.String.pipe(Schema.brand("Id<artists>")),
+              name: Schema.String,
+            }),
+          ),
+        ),
+        year: Schema.Union([Schema.Finite, Schema.Null]),
+        artUrl: Schema.Union([Schema.String, Schema.Null]),
+        trackCount: Schema.Finite,
+      }),
+    ),
+    mixes: Schema.Array(
+      Schema.Struct({
+        kind: Schema.Union([
+          Schema.Literal("artist"),
+          Schema.Literal("genre"),
+          Schema.Literal("decade"),
+        ]),
+        key: Schema.String,
+        title: Schema.String,
+        artUrl: Schema.Union([Schema.String, Schema.Null]),
+      }),
+    ),
+  }),
+});
+
 const music_library_search = query({
   name: "music.library.search",
   path: "music/library:search",
@@ -6827,14 +7023,18 @@ const music_queue_get = query({
     repeat: Schema.Union([Schema.Literal("off"), Schema.Literal("all"), Schema.Literal("one")]),
     autoplay: Schema.Boolean,
     revision: Schema.Finite,
+    jumpReturnsRevision: Schema.optionalKey(Schema.Boolean),
   }),
 });
 
 const music_queue_jump = mutation({
   name: "music.queue.jump",
   path: "music/queue:jump",
-  args: Schema.Struct({ itemId: Schema.String.pipe(Schema.brand("Id<playQueueEntries>")) }),
-  result: Schema.Null,
+  args: Schema.Struct({
+    itemId: Schema.String.pipe(Schema.brand("Id<playQueueEntries>")),
+    withRevision: Schema.optionalKey(Schema.Boolean),
+  }),
+  result: Schema.Union([Schema.Finite, Schema.Null]),
 });
 
 const music_queue_list = query({
@@ -7099,6 +7299,14 @@ export const effectMethods = (method: EffectBuilder) => ({
         /** `core.auth.deviceCodes.start` (action, public): Start a device sign-in and return its user code and secret device code. */
         start: method.action(core_auth_deviceCodes_start),
       },
+      oauth: {
+        /** `core.auth.oauth.approve` (action, account, API keys refused): Approve a pending MCP OAuth authorization request with chosen scopes and return its callback redirect URL. */
+        approve: method.action(core_auth_oauth_approve),
+        /** `core.auth.oauth.deny` (mutation, account, API keys refused): Deny a pending MCP OAuth authorization request and return its callback error redirect URL. */
+        deny: method.mutation(core_auth_oauth_deny),
+        /** `core.auth.oauth.lookup` (query, account, API keys refused): Show an MCP OAuth authorization request waiting for approval. */
+        lookup: method.query(core_auth_oauth_lookup),
+      },
       sessions: {
         /** `core.auth.sessions.current` (query, signed-in): Show who is signed in, how, with which scopes, and on which device in what order. */
         current: method.query(core_auth_sessions_current),
@@ -7471,6 +7679,10 @@ export const effectMethods = (method: EffectBuilder) => ({
     library: {
       /** `music.library.home` (query, music:read): Show your music home: recently added and recently played albums, recently played artists, and library totals. */
       home: method.query(music_library_home),
+      /** `music.library.mix` (query, music:read): Pick up to 50 songs you may play for a mix from music.library.personal, shuffled the same way all day. */
+      mix: method.query(music_library_mix),
+      /** `music.library.personal` (query, music:read): Show shelves built from what you play: albums to pick again, songs on repeat, top artists, favorites you have not played in a while, albums you never played, and mixes. */
+      personal: method.query(music_library_personal),
       /** `music.library.search` (query, music:read): Search the songs, albums, and artists you may play. */
       search: method.query(music_library_search),
     },
@@ -7637,6 +7849,14 @@ export const promiseMethods = (method: PromiseBuilder) => ({
         /** `core.auth.deviceCodes.start` (action, public): Start a device sign-in and return its user code and secret device code. */
         start: method.action(core_auth_deviceCodes_start),
       },
+      oauth: {
+        /** `core.auth.oauth.approve` (action, account, API keys refused): Approve a pending MCP OAuth authorization request with chosen scopes and return its callback redirect URL. */
+        approve: method.action(core_auth_oauth_approve),
+        /** `core.auth.oauth.deny` (mutation, account, API keys refused): Deny a pending MCP OAuth authorization request and return its callback error redirect URL. */
+        deny: method.mutation(core_auth_oauth_deny),
+        /** `core.auth.oauth.lookup` (query, account, API keys refused): Show an MCP OAuth authorization request waiting for approval. */
+        lookup: method.query(core_auth_oauth_lookup),
+      },
       sessions: {
         /** `core.auth.sessions.current` (query, signed-in): Show who is signed in, how, with which scopes, and on which device in what order. */
         current: method.query(core_auth_sessions_current),
@@ -8009,6 +8229,10 @@ export const promiseMethods = (method: PromiseBuilder) => ({
     library: {
       /** `music.library.home` (query, music:read): Show your music home: recently added and recently played albums, recently played artists, and library totals. */
       home: method.query(music_library_home),
+      /** `music.library.mix` (query, music:read): Pick up to 50 songs you may play for a mix from music.library.personal, shuffled the same way all day. */
+      mix: method.query(music_library_mix),
+      /** `music.library.personal` (query, music:read): Show shelves built from what you play: albums to pick again, songs on repeat, top artists, favorites you have not played in a while, albums you never played, and mixes. */
+      personal: method.query(music_library_personal),
       /** `music.library.search` (query, music:read): Search the songs, albums, and artists you may play. */
       search: method.query(music_library_search),
     },

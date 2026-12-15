@@ -2,8 +2,8 @@ import { Clock, Effect, Exit, Fiber, Result, Scope } from "effect";
 import { describe, expect, it } from "vitest";
 
 import { run } from "./follower";
-import type { FollowerPlayer, FollowerState } from "./follower";
-import { FOLLOWER_TUNABLES } from "./follower-policy";
+import type { FollowerPlayer, FollowerState, FollowerWatch } from "./follower";
+import { FOLLOWER_TUNABLES, PlayerCommand } from "./follower-policy";
 import type { FollowerPlayerEvent } from "./follower-policy";
 import {
   LATENCY_MS,
@@ -162,6 +162,28 @@ const driftOf = (session: Session, player: FakePlayer) =>
   Effect.map(session.shared, (shared) => player.positionMs() - shared);
 
 const inSync = FOLLOWER_TUNABLES.inSyncMs;
+
+/** A watch that records what the follower told it. */
+const watching = () => {
+  const drifts: Array<number | null> = [];
+  const seeks: Array<number> = [];
+  let ignored = 0;
+
+  const watch: FollowerWatch = {
+    corrected: (driftMs, commands) => {
+      drifts.push(driftMs);
+
+      for (const command of commands) {
+        if (PlayerCommand.$is("Seek")(command)) seeks.push(command.positionMs);
+      }
+    },
+    ignored: () => {
+      ignored += 1;
+    },
+  };
+
+  return { watch, drifts, seeks, ignored: () => ignored };
+};
 
 describe("follower", () => {
   it("estimates the server clock offset from the best round trip", () =>
@@ -915,6 +937,67 @@ describe("follower", () => {
         expect(yield* session.clock).toMatchObject({ status: "paused", revision: paused.revision });
         expect((yield* host.current).holding).toBeNull();
         expect(lucia.isPaused()).toBe(true);
+      }),
+    ));
+});
+
+describe("a follower's watch", () => {
+  it("hears each correction's drift and commands", () =>
+    scenario(playingForAMinute, (session) =>
+      Effect.gen(function* () {
+        const { watch, drifts, seeks } = watching();
+        const player = yield* makePlayer(0);
+
+        yield* follower(session, player, { watch });
+        yield* advance(5_000);
+
+        // The late joiner's catch-up seek, then corrections that find it in step.
+        expect(seeks).toHaveLength(1);
+        expect(drifts.length).toBeGreaterThan(5);
+        expect(Math.abs(drifts.at(-1) ?? Number.POSITIVE_INFINITY)).toBeLessThanOrEqual(inSync);
+      }),
+    ));
+
+  it("hears each player event the follower ignored", () =>
+    scenario(playingForAMinute, (session) =>
+      Effect.gen(function* () {
+        const { watch, ignored } = watching();
+        const player = yield* makePlayer(0);
+
+        yield* follower(session, player, { controls: true, watch });
+        yield* advance(4_000);
+        player.delayEvents();
+        player.sayPlaying();
+        player.lagPauses();
+        yield* meanwhile(session.move({ kind: "pause" }));
+        player.deliverEvents();
+        yield* advance(200);
+        player.catchUp();
+        yield* advance(2_000);
+
+        expect(ignored()).toBeGreaterThan(0);
+      }),
+    ));
+
+  it("changes nothing the follower does when it throws", () =>
+    scenario(playingForAMinute, (session) =>
+      Effect.gen(function* () {
+        const player = yield* makePlayer(0);
+
+        const member = yield* follower(session, player, {
+          watch: {
+            corrected: () => {
+              throw new Error("The watch is broken");
+            },
+            ignored: () => {
+              throw new Error("The watch is broken");
+            },
+          },
+        });
+
+        yield* advance(30_000);
+        expect(Math.abs(yield* driftOf(session, player))).toBeLessThanOrEqual(inSync);
+        expect((yield* member.current).follow).toBe("following");
       }),
     ));
 });

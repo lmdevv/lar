@@ -4,14 +4,14 @@ import { paginateAtMost } from "../core/lib/paginate";
 import { reachOf } from "../core/permissions/grants";
 import { playableBy } from "../core/permissions/items";
 import { trackPlayer } from "./access";
-import { musicPresenter } from "./present";
+import { catalogPresenter, musicPresenter } from "./present";
 
 const PAGE_MAX = 50;
 
 export const { get, tracks } = register({
   get: async (ctx, { item }, caller) => {
     const reach = await reachOf(ctx.db, caller);
-    const present = musicPresenter();
+    const present = catalogPresenter(ctx.db, reach);
 
     if (item.type === "track") {
       const track = await ctx.db.get(item.id);
@@ -48,11 +48,11 @@ export const { get, tracks } = register({
     }
 
     const page = await paginateAtMost(
-      ctx.db,
+      ctx,
       {
         table: "tracks",
         index: "by_album",
-        range: (q) => q.eq("albumId", albumId),
+        where: [["albumId", albumId]],
       },
       paginationOpts,
       PAGE_MAX,

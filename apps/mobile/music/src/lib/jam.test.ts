@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { endedLine, jamWebUrl, nameList, parseJamLink } from "./jam";
+import { endedLine, isInJam, jamEntryLabel, jamWebUrl, nameList, parseJamLink } from "./jam";
 
 const LINK = "mt_k57abc123.Sx9-_ZtqLmno0pQrStUvWxYz";
 
@@ -37,5 +37,17 @@ describe("Jam words", () => {
   it("says why a Jam ended", () => {
     expect(endedLine("host-left")).toBe("The host ended it.");
     expect(endedLine("abandoned")).toBe("The host was away for half an hour.");
+  });
+
+  it("labels the Jam entry as Your Jam while joined or pending, and Start a Jam otherwise", () => {
+    expect(isInJam({ state: "joined" })).toBe(true);
+    expect(jamEntryLabel({ state: "joined" })).toBe("Your Jam");
+    expect(isInJam({ state: "pending" })).toBe(true);
+    expect(jamEntryLabel({ state: "pending" })).toBe("Your Jam");
+
+    for (const view of [undefined, null, { state: "ended" as const }]) {
+      expect(isInJam(view)).toBe(false);
+      expect(jamEntryLabel(view)).toBe("Start a Jam");
+    }
   });
 });

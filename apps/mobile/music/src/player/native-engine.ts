@@ -1,6 +1,7 @@
 import { delay, MAX_BUSY_RETRIES } from "@lar-media/player/busy-retry";
 import type {
   EngineErrorReason,
+  EngineName,
   EnginePlayback,
   EngineEvent,
   EngineSource,
@@ -128,6 +129,9 @@ const MAX_RECOVERIES = 3;
 
 const RECOVERED_MS = 2000;
 
+// Leave room for rounded durations and final status updates on players that report their end.
+const END_OVERRUN_MS = 500;
+
 /** A seek in a stream that can seek, from when it is asked for until the player lands it. */
 interface Seeking {
   /** Where the latest seek takes the player. Until it lands, statuses carry an older position. */
@@ -151,6 +155,8 @@ interface Stream {
    * arrives holds: the song that follows does not start.
    */
   asked: "play" | "pause";
+  /** End inferred from a native clock that keeps running past its duration. */
+  inferredEndMs: number | null;
   /** The seek the player has not landed yet, or null. */
   seeking: Seeking | null;
   /** Calls waiting for the stream to open or fail. */
@@ -231,10 +237,11 @@ const streamStartFor = (positionMs: number): number =>
  * itself (expo-audio's own remote commands), and iOS pauses it when headphones are unplugged. The
  * engine reports such a change only as the player's state: the app's `RemoteCommands` module tells
  * the controller of the command itself, as a play or a pause it decided, with the player it acted
- * on (`native-host.ts`). A song ends only when its player says it finished, whatever its position
- * when it pauses.
+ * on (`native-host.ts`). An end comes from the player's finish report or a loaded file whose
+ * native clock keeps playing past its duration.
  */
 export class NativeEngine implements PlayerEngine {
+  readonly name: EngineName = "avplayer";
   readonly #open: OpenOutput;
   readonly #timeline: Timeline | null;
   readonly #slots: readonly [Slot, Slot] = [emptySlot(), emptySlot()];
@@ -506,6 +513,7 @@ export class NativeEngine implements PlayerEngine {
       status: null,
       reported: null,
       asked: "pause",
+      inferredEndMs: null,
       seeking: null,
       waiters: new Set(),
       shown: null,
@@ -569,6 +577,8 @@ export class NativeEngine implements PlayerEngine {
   }
 
   async #seekStream(slot: Slot, stream: Stream, positionMs: number): Promise<void> {
+    stream.inferredEndMs = null;
+
     if (stream.seeking !== null) {
       stream.seeking.positionMs = positionMs;
 
@@ -607,6 +617,8 @@ export class NativeEngine implements PlayerEngine {
 
     if (stream === null) return 0;
 
+    if (stream.inferredEndMs !== null) return stream.inferredEndMs;
+
     if (stream.seeking !== null) return stream.seeking.positionMs;
     const measured = stream.output.samplePlayback().positionMs;
 
@@ -632,7 +644,7 @@ export class NativeEngine implements PlayerEngine {
   }
 
   #onStatus(slot: Slot, stream: Stream, reported: OutputStatus): void {
-    if (slot.stream !== stream) return;
+    if (slot.stream !== stream || stream.inferredEndMs !== null) return;
     const measured = stream.output.samplePlayback();
 
     const status: OutputStatus = {
@@ -673,6 +685,21 @@ export class NativeEngine implements PlayerEngine {
 
     if (status.finished) {
       this.#onFinished(slot, stream, this.#positionOf(slot));
+
+      return;
+    }
+
+    if (
+      seeking === null &&
+      stream.asked === "play" &&
+      status.control === "playing" &&
+      !isLive(stream) &&
+      status.durationMs !== null &&
+      status.positionMs > status.durationMs + END_OVERRUN_MS
+    ) {
+      stream.inferredEndMs = status.durationMs;
+      stream.output.pause();
+      this.#onFinished(slot, stream, status.durationMs);
 
       return;
     }

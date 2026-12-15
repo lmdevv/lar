@@ -1,12 +1,12 @@
 /** The listener's streaming quality setting on this phone. */
 type Quality = "lossless" | "high" | "data-saver";
 
-/**
- * Whether the play button offers Pause: the player plays, or is loading or buffering a song it
- * will play. Paused, failed, and idle offer Play.
- */
+/** Whether the play button offers Pause: playback is running, preparing, or waiting to resume. */
 export const playsOn = (status: string): boolean =>
-  status === "playing" || status === "buffering" || status === "loading";
+  status === "playing" ||
+  status === "buffering" ||
+  status === "loading" ||
+  status === "reconnecting";
 
 /** `m:ss`, or `h:mm:ss` from an hour, for a position in milliseconds. */
 export const clock = (ms: number): string => {
@@ -75,24 +75,6 @@ export const fileDetails = (file: AudioFile): string => {
     .join(" / ");
 
   return format === "" ? codecName(file.codec) : `${codecName(file.codec)} · ${format}`;
-};
-
-/**
- * The player bar's badge (page 26): `FLAC 24/96` for lossless files, `MP3 320` for lossy ones, or
- * the codec alone when the scanner found nothing more. Null with no codec at all.
- */
-export const formatBadge = (file: AudioFile): string | null => {
-  if (file.codec === "") return null;
-
-  const name = codecName(file.codec).toUpperCase();
-
-  if (!file.lossless) {
-    return file.bitrate === null ? name : `${name} ${Math.round(file.bitrate / 1000)}`;
-  }
-
-  if (file.bitDepth === null || file.sampleRate === null) return name;
-
-  return `${name} ${file.bitDepth}/${kilohertz(file.sampleRate)}`;
 };
 
 /** What VoiceOver reads for each repeat mode. */

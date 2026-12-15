@@ -21,6 +21,7 @@ import {
 } from "effect";
 
 import * as MediaConfig from "../media-config.ts";
+import { isNotFound } from "../platform/file-info.ts";
 import { fileSystemType } from "../platform/node-directories.ts";
 import * as LibraryPoller from "./library-poller.ts";
 import * as LibraryScanner from "./library-scanner.ts";
@@ -69,6 +70,8 @@ interface MonitorTiming {
 
 const DEFAULT_DEBOUNCE = Duration.seconds(3);
 
+const ROOT_CHECK_TIMEOUT = Duration.seconds(5);
+
 const HEALTHY_WATCH = Duration.minutes(10);
 
 /** Failures in a row after a watch that ran `ranMillis` and failed, following `previous`. */
@@ -110,14 +113,48 @@ const make = Effect.fn("LibraryMonitor.make")(function* (
   const watchers = yield* FiberMap.make<string>();
   const tracked = yield* Ref.make<ReadonlySet<string>>(new Set());
 
-  const scan = (library: MonitoredLibrary, reason: ScanReason, changed: ReadonlyArray<string>) =>
-    rescanLibrary(library, reason, changed).pipe(
-      Effect.tapError((error) =>
-        Effect.logWarning("LibraryMonitor.scan_failed", error).pipe(
-          Effect.annotateLogs({ reason }),
+  const scan = Effect.fnUntraced(
+    function* (library: MonitoredLibrary, reason: ScanReason, changed: ReadonlyArray<string>) {
+      yield* Effect.forEach(
+        library.roots,
+        (root) =>
+          fs.stat(root).pipe(
+            Effect.mapError(
+              (error) =>
+                new LibraryScanner.LibraryRootUnavailable({
+                  root,
+                  reason: isNotFound(error) ? "missing" : "unreadable",
+                }),
+            ),
+            Effect.filterOrElse(
+              (info) => info.type === "Directory",
+              () =>
+                Effect.fail(
+                  new LibraryScanner.LibraryRootUnavailable({ root, reason: "not-a-directory" }),
+                ),
+            ),
+            Effect.timeoutOrElse({
+              duration: ROOT_CHECK_TIMEOUT,
+              orElse: () =>
+                Effect.fail(
+                  new LibraryScanner.LibraryRootUnavailable({ root, reason: "unreadable" }),
+                ),
+            }),
+          ),
+        { discard: true },
+      );
+
+      return yield* rescanLibrary(library, reason, changed);
+    },
+    (effect, _library, reason) =>
+      effect.pipe(
+        Effect.tapError((error) =>
+          Effect.logWarning("LibraryMonitor.scan_failed", error).pipe(
+            Effect.annotateLogs({ reason }),
+          ),
         ),
       ),
-    );
+  );
 
   const identity = (root: string) =>
     fs.stat(root).pipe(

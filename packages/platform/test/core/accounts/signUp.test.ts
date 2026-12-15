@@ -14,7 +14,7 @@ describe.skipIf(stack === undefined)("sign-up", { timeout: 120_000 }, () => {
 
     expect(await refusal(signIn(stack, "setup", person))).toBe("conflict");
     expect(await refusal(signIn(stack, "password", { ...person, flow: "signUp" }))).toBe(
-      "internal",
+      "invalid_args",
     );
     expect(
       await refusal(

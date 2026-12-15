@@ -33,6 +33,9 @@ type Status = "unknown" | "verified" | "unsupported";
  */
 export type ProbeOutcome = "passed" | "rejected" | "crashed" | "inconclusive";
 
+/** Whether a probe runs for a viewer or as background warmup. */
+export type ProbePriority = "warmup" | "demand";
+
 /**
  * Why a chain on Vulkan was refused before it ran: ffmpeg opened no Vulkan device, or its device
  * check failed or timed out before naming one (`vulkan-missing`), or the device it opened is not a
@@ -73,6 +76,8 @@ export type Evidence = Data.TaggedEnum<{
     /** A scrubbed line from ffmpeg's output. */
     readonly detail: string;
     readonly millis: number;
+    /** A background result cannot put a viewer's first probe in backoff. */
+    readonly background?: boolean | undefined;
     /** Why a chain on Vulkan was refused without running, when it was. */
     readonly vulkan?: VulkanRefusal | undefined;
     /** Why it did not run on its generated clip, when it did not: inconclusive then. */
@@ -464,13 +469,18 @@ export const probeable = (
   key: CapabilityKey,
   now: number,
   scope?: SourceScope,
+  priority: ProbePriority = "warmup",
 ): boolean => {
   const capability = capabilityOf(inventory, key, scope);
+  const latest = capability.evidence[0];
+
+  const backgroundBackoff =
+    latest !== undefined && Evidence.$is("Probe")(latest) && latest.background === true;
 
   return (
     capability.status === "unknown" &&
     !isQuarantined(capabilityOf(inventory, key), now) &&
-    now >= capability.retryAt
+    (now >= capability.retryAt || (priority === "demand" && backgroundBackoff))
   );
 };
 

@@ -1,7 +1,8 @@
 import type { ConnectionState } from "@lar-media/sdk/promise";
-
 import { ANSWERING, isLost, nextCheck, observe } from "@/lib/server-reach";
 import type { Observation, Reachability } from "@/lib/server-reach";
+
+type CoreReach = Pick<ConnectionState, "connected" | "waitingSince">;
 
 /**
  * How long a call may wait for its answer with the socket open before the server is doubted: one
@@ -46,7 +47,7 @@ export interface ReachWatch {
   /** Takes in what another request said, such as a stream that failed or came back. */
   readonly hear: (observation: Observation) => void;
   /** Takes in how the core's socket stands, from the platform client. */
-  readonly connection: (state: ConnectionState) => void;
+  readonly connection: (state: CoreReach) => void;
   /** Says whether anything waits on the server: the app on screen, or the server's queue playing. */
   readonly need: (needed: boolean) => void;
   /** Lets go of the connection: nothing changes the watch after. */
@@ -66,7 +67,7 @@ export const reachWatch = (
   let needed = false;
   let closed = false;
   /** What the core's socket last said; null until it says anything. */
-  let socket: ConnectionState | null = null;
+  let socket: CoreReach | null = null;
   /** The check `nextCheck` set a timer for, and how far out it was set. */
   let pending: { readonly inMs: number; readonly cancel: () => void } | null = null;
   let cancelStall: (() => void) | null = null;

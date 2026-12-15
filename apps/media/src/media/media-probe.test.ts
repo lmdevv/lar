@@ -200,7 +200,7 @@ describe("parseFfprobeJson", () => {
         language: "eng",
         title: "Atmos",
         default: true,
-        endSeconds: 5400.25,
+        endSeconds: 5399.75,
       });
       assert.deepStrictEqual(
         probe.subtitles.map((track) => [

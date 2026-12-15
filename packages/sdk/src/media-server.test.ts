@@ -5,12 +5,14 @@ import {
   AppEventsRequest,
   ClientDiagnosticsRequest,
   ClientErrorReport,
+  DeviceEventsRequest,
   PlayerObservation,
 } from "@lar-media/contracts/diagnostics";
+import { PlaybackSessionId } from "@lar-media/contracts/ids";
 import { StartedPlayback } from "@lar-media/contracts/models/playback";
 import { StreamId } from "@lar-media/contracts/media-playback";
 import { Effect, Exit, Option, Predicate, Redacted, Schema, Scope } from "effect";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createMediaServer } from "./media-server";
 import type { Playback } from "./playback";
@@ -28,6 +30,8 @@ const received: Array<Received> = [];
 /** How the server answers client errors and app events: accepted, or refused for its budget. */
 const answer = { clientErrors: 204, appEvents: 204 };
 
+let proxyLimited = false;
+
 const server = createServer((request: IncomingMessage, response: ServerResponse) => {
   let body = "";
 
@@ -39,6 +43,13 @@ const server = createServer((request: IncomingMessage, response: ServerResponse)
     const path = request.url ?? "";
 
     received.push({ path, authorization: request.headers.authorization, body });
+
+    if (path === "/api/client-errors" && proxyLimited) {
+      response.writeHead(429, { "content-type": "text/html", "retry-after": "60" });
+      response.end("<html>Too many requests</html>");
+
+      return;
+    }
 
     if (
       (path === "/api/client-errors" && answer.clientErrors === 429) ||
@@ -74,6 +85,7 @@ beforeEach(() => {
   received.length = 0;
   answer.clientErrors = 204;
   answer.appEvents = 204;
+  proxyLimited = false;
 });
 
 const signedIn = () =>
@@ -202,6 +214,17 @@ describe("createMediaServer", () => {
 
     expect(received.map((each) => decodeReport(each.body).message)).toEqual(["First"]);
   });
+
+  it("pauses caught errors after a proxy refuses one with HTML", async () => {
+    const media = signedIn();
+
+    proxyLimited = true;
+    await media.reportCaught(new Error("First"), context);
+    proxyLimited = false;
+    await media.reportCaught(new Error("Second"), context);
+
+    expect(received.map((each) => decodeReport(each.body).message)).toEqual(["First"]);
+  });
 });
 
 const decodeAppEvents = Schema.decodeUnknownSync(
@@ -249,5 +272,50 @@ describe("app events", () => {
       _tag: "RateLimited",
       retryAfterSeconds: 60,
     });
+  });
+});
+
+const decodeDeviceEvents = Schema.decodeUnknownSync(
+  Schema.fromJsonString(Schema.toCodecJson(DeviceEventsRequest)),
+);
+
+const deviceEvents: DeviceEventsRequest = {
+  platform: "web",
+  app: "music",
+  events: [
+    {
+      ageMs: 40,
+      playbackId: PlaybackSessionId.make("0f1e2d3c-4b5a-4968-8776-655443322110"),
+      event: {
+        _tag: "ConnectRequest",
+        revision: 7,
+        ask: "transport",
+        outcome: "applied",
+        lagMs: 320,
+        heldMs: 4,
+      },
+    },
+  ],
+};
+
+describe("device events", () => {
+  it("sends a batch as the signed-in person, whose session names the device, that outlives its page", async () => {
+    const sent = vi.spyOn(globalThis, "fetch");
+
+    expect(await signedIn().reportDeviceEvents(deviceEvents)).toBe("sent");
+
+    const inits = sent.mock.calls.map(([, init]) => init?.keepalive);
+
+    sent.mockRestore();
+    expect(inits).toStrictEqual([true]);
+    expect(received.map((each) => [each.path, each.authorization])).toEqual([
+      ["/api/device-events", "Bearer jwt-1"],
+    ]);
+    expect(decodeDeviceEvents(received[0]?.body)).toEqual(deviceEvents);
+  });
+
+  it("sends nothing while signed out, and says so", async () => {
+    expect(await signedOut().reportDeviceEvents(deviceEvents)).toBe("signed-out");
+    expect(received).toEqual([]);
   });
 });

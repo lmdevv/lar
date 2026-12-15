@@ -9,6 +9,7 @@ import { useEffect, useMemo, useState } from "react";
 import { ArtistCredits } from "@/components/library/artist-credits";
 import { Artwork, PlayingBars } from "@/components/library/artwork";
 import { usePlayAlbum, usePlayArtist, usePlayTracks } from "@/components/library/cards";
+import { AlbumContextMenu, ArtistContextMenu } from "@/components/playlists/collection-menu";
 import { TrackMenu } from "@/components/playlists/track-menu";
 import { SEARCH_INPUT_ID } from "@/components/shell/keyboard";
 import { ACCOUNT_LIBRARIES } from "@/lib/account-links";
@@ -257,7 +258,7 @@ function TopResultCard({
     Match.exhaustive,
   );
 
-  return (
+  const surface = (
     <div className="relative flex h-55 flex-col justify-end gap-4 rounded-lg bg-surface p-5 hover:bg-border/60 dark:hover:bg-surface-raised">
       {card.link}
       {card.art}
@@ -279,6 +280,14 @@ function TopResultCard({
       </div>
     </div>
   );
+
+  if (result.kind === "artist")
+    return <ArtistContextMenu artist={result.artist}>{surface}</ArtistContextMenu>;
+
+  if (result.kind === "album")
+    return <AlbumContextMenu album={result.album}>{surface}</AlbumContextMenu>;
+
+  return <TrackMenu track={result.track}>{surface}</TrackMenu>;
 }
 
 function SongRow({
@@ -295,44 +304,46 @@ function SongRow({
   const current = player.track?.id === track.id;
 
   return (
-    <div
-      className="group/row relative flex h-13 shrink-0 items-center gap-3 rounded-sm px-2 hover:bg-surface"
-      onDoubleClick={() => void play(tracks, { index })}
-    >
-      <Artwork url={track.artUrl} seed={track.albumId} className="size-row rounded-xs">
-        <button
-          type="button"
-          aria-label={`Play ${track.title}`}
-          onClick={() => void play(tracks, { index })}
-          className={cn(
-            "absolute inset-0 flex items-center justify-center bg-dark-canvas/30 text-dark-text outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
-            current
-              ? "bg-dark-canvas/35"
-              : "pointer-events-none opacity-0 group-hover/row:pointer-events-auto group-hover/row:opacity-100 focus-visible:pointer-events-auto focus-visible:opacity-100",
-          )}
-        >
-          {current ? (
-            <PlayingBars />
-          ) : (
-            <PlayIcon className="size-4" fill="currentColor" strokeWidth={0} />
-          )}
-        </button>
-      </Artwork>
-      <span className="flex min-w-0 grow flex-col gap-px">
-        <span
-          className={cn("truncate font-sans text-base/sm text-text", current && "font-semibold")}
-        >
-          {track.title}
+    <TrackMenu track={track}>
+      <div
+        className="group/row relative flex h-13 shrink-0 items-center gap-3 rounded-sm px-2 hover:bg-surface has-[[data-popup-open]]:bg-surface data-popup-open:bg-surface"
+        onDoubleClick={() => void play(tracks, { index })}
+      >
+        <Artwork url={track.artUrl} seed={track.albumId} className="size-row rounded-xs">
+          <button
+            type="button"
+            aria-label={`Play ${track.title}`}
+            onClick={() => void play(tracks, { index })}
+            className={cn(
+              "absolute inset-0 flex items-center justify-center bg-dark-canvas/30 text-dark-text outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
+              current
+                ? "bg-dark-canvas/35"
+                : "pointer-events-none opacity-0 group-hover/row:pointer-events-auto group-hover/row:opacity-100 focus-visible:pointer-events-auto focus-visible:opacity-100",
+            )}
+          >
+            {current ? (
+              <PlayingBars />
+            ) : (
+              <PlayIcon className="size-4" fill="currentColor" strokeWidth={0} />
+            )}
+          </button>
+        </Artwork>
+        <span className="flex min-w-0 grow flex-col gap-px">
+          <span
+            className={cn("truncate font-sans text-base/sm text-text", current && "font-semibold")}
+          >
+            {track.title}
+          </span>
+          <span className="truncate font-sans text-sm/xs text-text-muted">
+            <ArtistCredits item={track} /> · {track.album}
+          </span>
         </span>
-        <span className="truncate font-sans text-sm/xs text-text-muted">
-          <ArtistCredits item={track} /> · {track.album}
+        <span className="font-mono text-sm/xs text-text-muted group-hover/row:hidden">
+          {formatDuration(track.durationMs)}
         </span>
-      </span>
-      <span className="font-mono text-sm/xs text-text-muted group-hover/row:hidden">
-        {formatDuration(track.durationMs)}
-      </span>
-      <TrackMenu track={track} className="hidden group-hover/row:flex data-popup-open:flex" />
-    </div>
+        <TrackMenu track={track} className="hidden group-hover/row:flex data-popup-open:flex" />
+      </div>
+    </TrackMenu>
   );
 }
 
@@ -372,22 +383,24 @@ function DesktopResults({
           <h2 className="font-sans text-lg/md font-semibold tracking-tight text-text">Albums</h2>
           <div className="flex gap-5 overflow-x-auto pb-1">
             {results.albums.map((album) => (
-              <div key={album.id} className="relative flex w-42 shrink-0 flex-col gap-2.5">
-                <Artwork url={album.artUrl} seed={album.id} className="size-42 rounded-md" />
-                <span className="flex flex-col gap-0.5">
-                  <Link
-                    to="/albums/$albumId"
-                    params={{ albumId: album.id }}
-                    className="truncate font-sans text-base/sm font-medium text-text after:absolute after:inset-0"
-                  >
-                    {album.title}
-                  </Link>
-                  <span className="truncate font-sans text-sm/xs text-text-muted">
-                    <ArtistCredits item={album} linkClassName="relative" />
-                    {album.year === null ? null : ` · ${album.year}`}
+              <AlbumContextMenu key={album.id} album={album}>
+                <div className="relative flex w-42 shrink-0 flex-col gap-2.5">
+                  <Artwork url={album.artUrl} seed={album.id} className="size-42 rounded-md" />
+                  <span className="flex flex-col gap-0.5">
+                    <Link
+                      to="/albums/$albumId"
+                      params={{ albumId: album.id }}
+                      className="truncate font-sans text-base/sm font-medium text-text after:absolute after:inset-0"
+                    >
+                      {album.title}
+                    </Link>
+                    <span className="truncate font-sans text-sm/xs text-text-muted">
+                      <ArtistCredits item={album} linkClassName="relative" />
+                      {album.year === null ? null : ` · ${album.year}`}
+                    </span>
                   </span>
-                </span>
-              </div>
+                </div>
+              </AlbumContextMenu>
             ))}
           </div>
         </section>
@@ -397,17 +410,18 @@ function DesktopResults({
           <h2 className="font-sans text-lg/md font-semibold tracking-tight text-text">Artists</h2>
           <div className="flex gap-5 overflow-x-auto pb-1">
             {results.artists.map((artist) => (
-              <Link
-                key={artist.id}
-                to="/artists/$artistId"
-                params={{ artistId: artist.id }}
-                className="flex w-35 shrink-0 flex-col items-center gap-2.5"
-              >
-                <Artwork url={artist.artUrl} seed={artist.id} round className="size-35" />
-                <span className="max-w-full truncate font-sans text-base/sm font-medium text-text">
-                  {artist.name}
-                </span>
-              </Link>
+              <ArtistContextMenu key={artist.id} artist={artist}>
+                <Link
+                  to="/artists/$artistId"
+                  params={{ artistId: artist.id }}
+                  className="flex w-35 shrink-0 flex-col items-center gap-2.5"
+                >
+                  <Artwork url={artist.artUrl} seed={artist.id} round className="size-35" />
+                  <span className="max-w-full truncate font-sans text-base/sm font-medium text-text">
+                    {artist.name}
+                  </span>
+                </Link>
+              </ArtistContextMenu>
             ))}
           </div>
         </section>
@@ -437,17 +451,19 @@ function PhoneResults({ results }: { readonly results: SearchResults }) {
       ? results.artists.map((artist) => ({
           key: artist.id,
           node: (
-            <Link
-              to="/artists/$artistId"
-              params={{ artistId: artist.id }}
-              className="flex h-row-touch items-center gap-3"
-            >
-              <Artwork url={artist.artUrl} seed={artist.id} round className="size-11" />
-              <span className="flex min-w-0 flex-col gap-px">
-                <span className="truncate font-sans text-md/base text-text">{artist.name}</span>
-                <span className="font-sans text-sm/xs text-text-muted">Artist</span>
-              </span>
-            </Link>
+            <ArtistContextMenu artist={artist}>
+              <Link
+                to="/artists/$artistId"
+                params={{ artistId: artist.id }}
+                className="flex h-row-touch items-center gap-3"
+              >
+                <Artwork url={artist.artUrl} seed={artist.id} round className="size-11" />
+                <span className="flex min-w-0 flex-col gap-px">
+                  <span className="truncate font-sans text-md/base text-text">{artist.name}</span>
+                  <span className="font-sans text-sm/xs text-text-muted">Artist</span>
+                </span>
+              </Link>
+            </ArtistContextMenu>
           ),
         }))
       : []),
@@ -455,19 +471,21 @@ function PhoneResults({ results }: { readonly results: SearchResults }) {
       ? results.tracks.map((track, index) => ({
           key: track.id,
           node: (
-            <button
-              type="button"
-              onClick={() => void play(results.tracks, { index })}
-              className="flex h-row-touch w-full items-center gap-3 text-left"
-            >
-              <Artwork url={track.artUrl} seed={track.albumId} className="size-11 rounded-xs" />
-              <span className="flex min-w-0 flex-col gap-px">
-                <span className="truncate font-sans text-md/base text-text">{track.title}</span>
-                <span className="truncate font-sans text-sm/xs text-text-muted">
-                  Song · <ArtistCredits item={track} links={false} />
+            <TrackMenu track={track}>
+              <button
+                type="button"
+                onClick={() => void play(results.tracks, { index })}
+                className="flex h-row-touch w-full items-center gap-3 text-left"
+              >
+                <Artwork url={track.artUrl} seed={track.albumId} className="size-11 rounded-xs" />
+                <span className="flex min-w-0 flex-col gap-px">
+                  <span className="truncate font-sans text-md/base text-text">{track.title}</span>
+                  <span className="truncate font-sans text-sm/xs text-text-muted">
+                    Song · <ArtistCredits item={track} links={false} />
+                  </span>
                 </span>
-              </span>
-            </button>
+              </button>
+            </TrackMenu>
           ),
         }))
       : []),
@@ -475,19 +493,21 @@ function PhoneResults({ results }: { readonly results: SearchResults }) {
       ? results.albums.map((album) => ({
           key: album.id,
           node: (
-            <Link
-              to="/albums/$albumId"
-              params={{ albumId: album.id }}
-              className="flex h-row-touch items-center gap-3"
-            >
-              <Artwork url={album.artUrl} seed={album.id} className="size-11 rounded-xs" />
-              <span className="flex min-w-0 flex-col gap-px">
-                <span className="truncate font-sans text-md/base text-text">{album.title}</span>
-                <span className="truncate font-sans text-sm/xs text-text-muted">
-                  Album{album.year === null ? "" : ` · ${album.year}`}
+            <AlbumContextMenu album={album}>
+              <Link
+                to="/albums/$albumId"
+                params={{ albumId: album.id }}
+                className="flex h-row-touch items-center gap-3"
+              >
+                <Artwork url={album.artUrl} seed={album.id} className="size-11 rounded-xs" />
+                <span className="flex min-w-0 flex-col gap-px">
+                  <span className="truncate font-sans text-md/base text-text">{album.title}</span>
+                  <span className="truncate font-sans text-sm/xs text-text-muted">
+                    Album{album.year === null ? "" : ` · ${album.year}`}
+                  </span>
                 </span>
-              </span>
-            </Link>
+              </Link>
+            </AlbumContextMenu>
           ),
         }))
       : []),

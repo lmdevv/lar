@@ -1,8 +1,22 @@
-import type { QueueEntry, QueueState, Track } from "@lar-media/player/playback-controller";
+import type {
+  PlaybackController,
+  QueueEntry,
+  QueueState,
+  Track,
+} from "@lar-media/player/playback-controller";
 import type { RepeatMode } from "@lar-media/player/queue-order";
 
 /** Songs a queue keeps at most, as the core's `music.queue.play` keeps 1,000. */
 const MAX_QUEUE = 1000;
+
+/** Whether reach loss should hand off to downloads before the current stream can recover. */
+export const canSwitchToOfflineQueue = (
+  controller: Pick<PlaybackController, "getSnapshot" | "loadedPlayback">,
+): boolean => {
+  const { current, mediaOnline } = controller.getSnapshot();
+
+  return current === null || (mediaOnline && controller.loadedPlayback() === null);
+};
 
 /** One play this phone made without the server, for `music.play.reportOffline`. */
 interface OfflinePlay {
@@ -296,18 +310,15 @@ export const addLocal = <T extends Track>(
     ...entries.slice(insertAt),
   ].slice(0, MAX_QUEUE);
 
-  const order = queue.unshuffled;
-  const orderAt = order === null || !next ? 0 : order.indexOf(current ?? "") + 1;
+  const listed = listedOrder(entries, queue.unshuffled);
+  const listedAt = indexOf(listed, current);
+  const order = listed.map((entry) => entry.itemId);
+  const orderAt = next ? listedAt + 1 : endOfQueued(listed, listedAt);
 
   const unshuffled =
-    order === null
+    queue.unshuffled === null
       ? null
-      : keptOrder(
-          next
-            ? [...order.slice(0, orderAt), ...created.ids, ...order.slice(orderAt)]
-            : [...order, ...created.ids],
-          kept,
-        );
+      : keptOrder([...order.slice(0, orderAt), ...created.ids, ...order.slice(orderAt)], kept);
 
   return {
     ...edited(queue, kept, current ?? heldFrom(kept, new Set(created.ids), 0), unshuffled),

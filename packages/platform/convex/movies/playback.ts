@@ -120,11 +120,11 @@ export const { get, seasons, episodes } = registerWithArtworkTickets(register, {
     await requireShow(ctx.db, titleId, playableBy(ctx.db, await reachOf(ctx.db, caller)));
 
     const page = await paginateAtMost(
-      ctx.db,
+      ctx,
       {
         table: "seasons",
         index: "by_title_number",
-        range: (q) => q.eq("titleId", titleId),
+        where: [["titleId", titleId]],
       },
       paginationOpts,
       PAGE_MAX,
@@ -136,11 +136,14 @@ export const { get, seasons, episodes } = registerWithArtworkTickets(register, {
     await requireShow(ctx.db, titleId, playableBy(ctx.db, await reachOf(ctx.db, caller)));
 
     const page = await paginateAtMost(
-      ctx.db,
+      ctx,
       {
         table: "episodes",
         index: "by_title_order",
-        range: (q) => q.eq("titleId", titleId).eq("seasonNumber", seasonNumber),
+        where: [
+          ["titleId", titleId],
+          ["seasonNumber", seasonNumber],
+        ],
       },
       paginationOpts,
       EPISODE_PAGE_MAX,

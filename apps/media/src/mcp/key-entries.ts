@@ -1,13 +1,13 @@
 /**
- * The live entries of `/mcp`, one per API key, kept by the key's digest and never by its text.
- * Each entry owns what its opening acquired, in a scope of its own: the key's core session and its
- * MCP server. An entry lives while requests use it and for `idle` after the last one, then closes.
+ * Each cache at `/mcp` owns either core sessions by credential digest or MCP servers by caller.
+ * Each entry owns what its opening acquired in a scope of its own. It lives while requests use it
+ * and for `idle` after the last one, then closes.
  * Holding at most `capacity` opened entries, and at most `group.capacity` of one group's, a newly
  * opened one closes the least recently used of its own group past that, then the least recently
  * used of all: only an opening that succeeded counts, so a key that is refused never closes
  * another's entry. A failed opening is not kept, so the next request with that key opens it again.
  *
- * Closing an entry ends its core session, which waits on the core, so it runs on a fiber of its own
+ * Closing a credential entry signs out on the core, so closing runs on a fiber of its own
  * that no request and no newly opened entry waits for. When the scope that made the entries
  * closes, it waits for every close still running for at most `closing`, and leaves the rest
  * running.

@@ -37,7 +37,7 @@ whether guests may add songs and play, pause, skip, and seek.
   or `Back to your music`.
 - A Jam link: `/music/jam#<link>` in the browser; `music://jam/<link>` in the iOS app, or Settings,
   `Join a Jam`, to paste one.
-- iOS: Now Playing's `Start a Jam` (`Your Jam`) button, beside the scrubber's row.
+- On iOS, open Now Playing, tap `More`, then choose `Start a Jam` or `Your Jam`.
 
 ## Driving it with verify-media
 

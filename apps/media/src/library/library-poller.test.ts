@@ -6,6 +6,30 @@ import { isNetworkFileSystem, snapshot } from "./library-poller.ts";
 
 describe("library poller", () => {
   layer(NodeServices.layer)((withFs) => {
+    withFs.effect("notices an in-place edit without a directory timestamp change", () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const root = yield* fs.makeTempDirectoryScoped({ prefix: "media-poll-" });
+        const film = path.join(root, "Film.mkv");
+        const before = new Date("2025-01-01T00:00:00Z");
+        const after = new Date("2025-01-01T00:00:05Z");
+
+        yield* fs.writeFileString(film, "original");
+        yield* fs.utimes(film, before, before);
+        yield* fs.utimes(root, before, before);
+        const first = yield* snapshot(root, new Map());
+
+        yield* fs.writeFileString(film, "modified");
+        yield* fs.utimes(film, after, after);
+        yield* fs.utimes(root, before, before);
+        const edited = yield* snapshot(root, first.snapshot);
+
+        assert.isTrue(edited.changed);
+        assert.isFalse((yield* snapshot(root, edited.snapshot)).changed);
+      }),
+    );
+
     withFs.effect("notices added, removed, and renamed entries anywhere below the root", () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;

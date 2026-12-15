@@ -38,6 +38,7 @@ import type {
 import { EpochMillis } from "@lar-media/contracts/units";
 import { Data, Effect, Exit, Fiber, Option, Stream } from "effect";
 
+import type { JamTrail } from "./jam-trail";
 import type { MediaSessionHandlers } from "./media-session";
 import type {
   PlaybackController,
@@ -179,6 +180,8 @@ export interface SessionPlaybackOptions {
   readonly describe: (cause: unknown) => string;
   readonly timers?: SessionTimers;
   readonly runner?: SessionRunner;
+  /** Told how the device follows each session, for its device reports; none by default. */
+  readonly trail?: JamTrail | undefined;
 }
 
 /** The key of the entry a session plays: its queue entry's id, or one for the song it started on. */
@@ -253,6 +256,7 @@ const clocksAgree = (from: Instant, to: Instant): boolean =>
 export class SessionPresence implements ServerTime {
   readonly #heartbeat: () => Promise<{ readonly serverTime: number }>;
   readonly #timers: SessionTimers;
+  readonly #dropped: ((count: number) => void) | undefined;
   readonly #listeners = new Set<() => void>();
   #samples: ReadonlyArray<ClockSample> = [];
   /** When the newest sample was received, on both clocks, or null before one. */
@@ -260,12 +264,15 @@ export class SessionPresence implements ServerTime {
   #beating: string | null = null;
   #stop: (() => void) | null = null;
 
+  /** @param dropped - Told how many samples each answer threw away, for diagnostics. */
   constructor(
     heartbeat: () => Promise<{ readonly serverTime: number }>,
     timers: SessionTimers = systemTimers,
+    dropped?: (count: number) => void,
   ) {
     this.#heartbeat = heartbeat;
     this.#timers = timers;
+    this.#dropped = dropped;
   }
 
   /** Sends heartbeats for `sessionId` while it is set, or stops with null. */
@@ -308,6 +315,14 @@ export class SessionPresence implements ServerTime {
     return { wall: this.#timers.now(), monotonic: this.#timers.monotonic() };
   }
 
+  #tellDropped(count: number): void {
+    try {
+      this.#dropped?.(count);
+    } catch {
+      // Diagnostics only: a count that fails to go out changes nothing here.
+    }
+  }
+
   #beat(): void {
     const sent = this.#instant();
 
@@ -325,11 +340,13 @@ export class SessionPresence implements ServerTime {
         // A trip the clocks disagree about measured nothing; a gap they disagree about since the
         // newest sample leaves the ones before on another time base.
         const kept = before === null || clocksAgree(before, received) ? this.#samples : [];
+        const measured = clocksAgree(sent, received);
+        const thrownAway = this.#samples.length - kept.length + (measured ? 0 : kept.length + 1);
 
-        this.#samples = clocksAgree(sent, received)
-          ? [...kept, sample].slice(-CLOCK_SAMPLING.kept)
-          : [];
+        this.#samples = measured ? [...kept, sample].slice(-CLOCK_SAMPLING.kept) : [];
         this.#sampledAt = received;
+
+        if (thrownAway > 0) this.#tellDropped(thrownAway);
 
         for (const listener of this.#listeners) listener();
 
@@ -352,8 +369,10 @@ export class SessionPlayback<T extends Track = Track> {
   readonly #describe: (cause: unknown) => string;
   readonly #timers: SessionTimers;
   readonly #runner: SessionRunner;
+  readonly #trail: JamTrail | undefined;
   readonly #listeners = new Set<() => void>();
   #view: SessionFollow<T> | null = null;
+  #started: Pick<Started, "sessionId" | "revision"> | null = null;
   #running: Running | null = null;
   /** The stall hold a follower left, which the next follower of the same session takes over. */
   #hold: Hold | null = null;
@@ -373,6 +392,7 @@ export class SessionPlayback<T extends Track = Track> {
     describe,
     timers = systemTimers,
     runner = globalRunner,
+    trail,
   }: SessionPlaybackOptions) {
     this.#controller = controller;
     this.#commands = commands;
@@ -380,6 +400,7 @@ export class SessionPlayback<T extends Track = Track> {
     this.#describe = describe;
     this.#timers = timers;
     this.#runner = runner;
+    this.#trail = trail;
   }
 
   /** The follower's port to the session `sessionId`: each move it makes names that session. */
@@ -436,11 +457,23 @@ export class SessionPlayback<T extends Track = Track> {
     };
   }
 
+  /** Keep the host's song playing until the session query includes the starting seek. */
+  adopt({ sessionId, revision }: Started): void {
+    this.#started = { sessionId, revision };
+  }
+
   /**
    * Follows `view`, the person's music session as it is now, or goes back to their own queue with
    * null. A new clock reaches the running follower, which applies only a newer one.
    */
-  update(view: SessionFollow<T> | null, started = false): void {
+  update(view: SessionFollow<T> | null): void {
+    const pending = this.#started;
+    const started = view !== null && pending?.sessionId === view.sessionId;
+
+    if (started && view.clock.revision < pending.revision) return;
+
+    if (view !== null) this.#started = null;
+
     const before = this.#view;
 
     this.#view = view;
@@ -451,16 +484,25 @@ export class SessionPlayback<T extends Track = Track> {
       this.#listenForEnd();
       this.#hold = null;
 
-      if (before !== null) this.#controller.followSession(null);
+      if (before !== null) {
+        this.#controller.followSession(null);
+        this.#trail?.left(before.sessionId);
+      }
 
       return;
     }
 
     if (before?.sessionId !== view.sessionId) {
+      if (before !== null) this.#trail?.left(before.sessionId);
+      this.#trail?.joined(view.sessionId);
       this.#stopFollower();
       this.#movingOn = null;
       this.#controller.followSession(
-        { startAt: (itemId) => this.#startAt(itemId), controls: this.#controls },
+        {
+          sessionId: view.sessionId,
+          startAt: (itemId) => this.#startAt(itemId),
+          controls: this.#controls,
+        },
         started,
       );
     }
@@ -507,6 +549,8 @@ export class SessionPlayback<T extends Track = Track> {
         return null;
       }
 
+      this.#trail?.refusedMove();
+
       return NO_CONTROL;
     }
 
@@ -526,7 +570,11 @@ export class SessionPlayback<T extends Track = Track> {
     const view = this.#view;
 
     // The view of another session says nothing of this one; the core decides that.
-    if (view?.sessionId === sessionId && !view.mayControl) return NO_CONTROL;
+    if (view?.sessionId === sessionId && !view.mayControl) {
+      this.#trail?.refusedMove();
+
+      return NO_CONTROL;
+    }
 
     this.#controller.sessionChoice();
 
@@ -542,6 +590,8 @@ export class SessionPlayback<T extends Track = Track> {
   /** Seeks the session for everyone, as a member who may control. */
   seek(positionMs: number): Promise<string | null> {
     if (this.#view?.mayControl !== true) {
+      this.#trail?.refusedMove();
+
       return Promise.resolve(NO_CONTROL);
     }
 
@@ -638,6 +688,8 @@ export class SessionPlayback<T extends Track = Track> {
     if (view === null) return Promise.resolve(null);
 
     if (!view.mayControl) {
+      this.#trail?.refusedMove();
+
       return Promise.resolve(NO_CONTROL);
     }
 
@@ -724,7 +776,10 @@ export class SessionPlayback<T extends Track = Track> {
     const took = (state: FollowerState): void => {
       this.#hold = state.holding;
       this.#publish({ follower: state });
+      this.#trail?.followed(view.sessionId, state);
     };
+
+    const watch = this.#trail?.watchFor(view.sessionId);
 
     const running: Running = { key, load, follower: null, fiber: null };
 
@@ -743,6 +798,7 @@ export class SessionPlayback<T extends Track = Track> {
             controls: started.mayControl,
             pausesForStalls: started.hosting,
             resumeHold,
+            watch,
           });
 
           running.follower = following;
@@ -962,6 +1018,8 @@ export interface StartCommands {
 
 /** A started session: its join link, and the queue filling behind it. */
 export interface Started {
+  readonly sessionId: string;
+  readonly revision: number;
   readonly link: string;
   /**
    * Settles once the songs queued after the first are in the session's queue, with how many it
@@ -987,12 +1045,12 @@ export const startSession = async (from: StartFrom, commands: StartCommands): Pr
 
   // A new session's clock starts paused at 0, at revision 0. It plays first and seeks after, so
   // the seek, sent with the song's position read just before, anchors where the song is.
-  const played = from.playing ? await commands.control({ kind: "play" }, sessionId) : null;
+  let clock = from.playing ? await commands.control({ kind: "play" }, sessionId) : null;
   const positionMs = Math.max(0, Math.round(from.positionNow()));
 
   if (positionMs > 0) {
-    await commands.control(
-      { kind: "seek", positionMs, revision: played?.revision ?? 0 },
+    clock = await commands.control(
+      { kind: "seek", positionMs, revision: clock?.revision ?? 0 },
       sessionId,
     );
   }
@@ -1005,5 +1063,10 @@ export const startSession = async (from: StartFrom, commands: StartCommands): Pr
     return taken === 0 ? done : fill(rest.slice(taken), done + taken);
   };
 
-  return { link, queued: fill(from.upcoming.slice(0, SESSION_QUEUE_MAX), 0) };
+  return {
+    sessionId,
+    revision: clock?.revision ?? 0,
+    link,
+    queued: fill(from.upcoming.slice(0, SESSION_QUEUE_MAX), 0),
+  };
 };

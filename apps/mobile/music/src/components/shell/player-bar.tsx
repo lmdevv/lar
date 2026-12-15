@@ -12,7 +12,6 @@ import { Artwork } from "@/components/ui/artwork";
 import { IconButton } from "@/components/ui/icon-button";
 import { Text } from "@/components/ui/text";
 import { creditText } from "@/lib/credits";
-import { formatBadge } from "@/lib/playback-format";
 import { whereItPlays } from "@/lib/this-device";
 import { useWindowLayout } from "@/lib/window-layout";
 import { useNowPlaying } from "@/player";
@@ -26,11 +25,29 @@ const BAR = {
 
 const litClass = (lit: boolean): string => (lit ? "bg-accent/12" : "");
 
+function QueueButton({ inspector }: { readonly inspector: Inspector }) {
+  const selected = inspector.open && inspector.tab === "queue";
+
+  return (
+    <IconButton
+      icon={ListMusic}
+      label="Queue"
+      size="side"
+      tone={selected ? "accent" : "default"}
+      accessibilityState={{ selected }}
+      className={litClass(selected)}
+      onPress={() => {
+        inspector.pressPanel("queue");
+      }}
+    />
+  );
+}
+
 /**
  * The bar while a Jam plays a song this person may not play, as a kid an explicit one: its name
  * hidden, and the Jam's transport.
  */
-function HiddenSongBar() {
+function HiddenSongBar({ inspector }: { readonly inspector: Inspector }) {
   const insets = useSafeAreaInsets();
   const { widthClass } = useWindowLayout();
   const { gap, song, tools } = widthClass === "wide" ? BAR.wide : BAR.tablet;
@@ -52,7 +69,9 @@ function HiddenSongBar() {
         <View className="min-w-0 flex-1 items-center self-stretch">
           <BarTransport modes={false} />
         </View>
-        <View className={`shrink-0 ${tools}`} />
+        <View className={`shrink-0 flex-row justify-end ${tools}`}>
+          <QueueButton inspector={inspector} />
+        </View>
       </View>
     </View>
   );
@@ -64,10 +83,9 @@ export function PlayerBar({ inspector }: { readonly inspector: Inspector }) {
   const insets = useSafeAreaInsets();
   const { widthClass } = useWindowLayout();
 
-  if (nowPlaying === null) return hidden ? <HiddenSongBar /> : null;
+  if (nowPlaying === null) return hidden ? <HiddenSongBar inspector={inspector} /> : null;
 
   const { gap, song, tools, extras } = widthClass === "wide" ? BAR.wide : BAR.tablet;
-  const badge = extras ? formatBadge(nowPlaying) : null;
   const lit = inspector.open ? inspector.tab : null;
   const lyrics = lyricsButton(inspector.offer, false);
   const artists = creditText(nowPlaying);
@@ -109,13 +127,6 @@ export function PlayerBar({ inspector }: { readonly inspector: Inspector }) {
           <Scrubber inline />
         </View>
         <View className={`shrink-0 flex-row items-center justify-end gap-2 ${tools}`}>
-          {badge === null ? null : (
-            <View className="rounded-xs border border-border px-ios-6 py-ios-3">
-              <Text variant="mono" tone="muted" numberOfLines={1}>
-                {badge}
-              </Text>
-            </View>
-          )}
           <IconButton
             icon={MessageSquareQuote}
             label={lyrics.label}
@@ -129,17 +140,7 @@ export function PlayerBar({ inspector }: { readonly inspector: Inspector }) {
               inspector.pressPanel("lyrics");
             }}
           />
-          <IconButton
-            icon={ListMusic}
-            label="Queue"
-            size="side"
-            tone={lit === "queue" ? "accent" : "default"}
-            accessibilityState={{ selected: lit === "queue" }}
-            className={litClass(lit === "queue")}
-            onPress={() => {
-              inspector.pressPanel("queue");
-            }}
-          />
+          <QueueButton inspector={inspector} />
           <IconButton
             icon={Speaker}
             label={whereItPlays(remote)}

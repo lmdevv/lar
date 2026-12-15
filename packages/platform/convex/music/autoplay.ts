@@ -6,6 +6,15 @@ import { CALL_COST, addCost, cost } from "./budget";
 import type { Cost } from "./budget";
 import { DOCUMENT_BYTES, TABLE_BYTES } from "./fit";
 import type { Decider } from "./person";
+import {
+  albumSongs,
+  genreAlbums,
+  sameNameArtists,
+  share,
+  shuffled,
+  songsOfArtists,
+  yearAlbums,
+} from "./picking";
 import type { MusicStore } from "./write";
 
 /**
@@ -39,24 +48,6 @@ const OTHER_LIBRARIES = 12;
 /** How many years either side of the seed's album counts as around the same time. */
 const YEAR_RANGE = 2;
 
-/** Fisher-Yates shuffle into a new array. */
-export const shuffled = <Item>(items: ReadonlyArray<Item>): Array<Item> => {
-  const result = [...items];
-
-  for (let index = result.length - 1; index > 0; index -= 1) {
-    const other = Math.floor(Math.random() * (index + 1));
-    const current = result[index];
-    const swap = result[other];
-
-    if (current === undefined || swap === undefined) continue;
-
-    result[index] = swap;
-    result[other] = current;
-  }
-
-  return result;
-};
-
 const tracksCost = (tracks: number, ranges: number): Cost =>
   cost(ranges, 0, tracks * TABLE_BYTES.tracks);
 
@@ -73,9 +64,6 @@ const ALBUM_STEP = addCost(
 
 const within = (spent: Cost, limit: Cost): boolean =>
   spent.work.ranges <= limit.work.ranges && spent.readBytes <= limit.readBytes;
-
-const share = (total: number, parts: number): number =>
-  Math.max(1, Math.floor(total / Math.max(1, parts)));
 
 /** What autoplay reads besides the store's charged reads: the caller's first page of libraries. */
 const librariesCost = (reach: Reach): Cost => {
@@ -133,50 +121,16 @@ const sameArtist = async (
 
   if (artist === null) return [];
 
-  const sameName = await store.take(
-    "artists",
-    (q) => q.withIndex("by_key", (index) => index.eq("key", artist.key)),
-    ARTIST_ENTRIES,
-  );
+  const entries = await sameNameArtists(store, artist, ARTIST_ENTRIES);
 
-  // The seed's own artist first: the first entries by name may all be in libraries the person
-  // does not see.
-  const entries = [artist, ...sameName.filter((entry) => entry._id !== artist._id)].slice(
-    0,
-    ARTIST_ENTRIES,
-  );
-
-  const perEntry = share(SONGS_PER_ARTIST, entries.length);
-
-  const songs = await Promise.all(
-    entries.map(async (entry) =>
-      store.take(
-        "tracks",
-        (q) => q.withIndex("by_artist", (index) => index.eq("artistId", entry._id)),
-        perEntry,
-      ),
-    ),
-  );
-
-  return playable(picking, songs.flat());
+  return playable(picking, await songsOfArtists(store, entries, SONGS_PER_ARTIST));
 };
 
 const songsOf = async (
   picking: Picking,
   albums: ReadonlyArray<Doc<"albums">>,
-): Promise<ReadonlyArray<Doc<"tracks">>> => {
-  const songs = await Promise.all(
-    albums.map(async (album) =>
-      picking.store.take(
-        "tracks",
-        (q) => q.withIndex("by_album", (index) => index.eq("albumId", album._id)),
-        SONGS_PER_ALBUM,
-      ),
-    ),
-  );
-
-  return playable(picking, songs.flat());
-};
+): Promise<ReadonlyArray<Doc<"tracks">>> =>
+  playable(picking, await albumSongs(picking.store, albums, SONGS_PER_ALBUM));
 
 /** The seed's library with half a step's albums, and the others sharing the rest. */
 const stepLibraries = (
@@ -202,43 +156,9 @@ const sameGenre = async (
   if (genre === null) return [];
 
   const albums = await Promise.all(
-    libraries.map(async ({ libraryId, albums: count }) => {
-      if (year === null) {
-        return picking.store.take(
-          "albums",
-          (q) =>
-            q.withIndex("by_library_genre", (index) =>
-              index.eq("libraryId", libraryId).eq("genre", genre),
-            ),
-          count,
-        );
-      }
-
-      const half = Math.ceil(count / 2);
-
-      const [later, earlier] = await Promise.all([
-        picking.store.take(
-          "albums",
-          (q) =>
-            q.withIndex("by_library_genre", (index) =>
-              index.eq("libraryId", libraryId).eq("genre", genre).gte("year", year),
-            ),
-          half,
-        ),
-        picking.store.take(
-          "albums",
-          (q) =>
-            q
-              .withIndex("by_library_genre", (index) =>
-                index.eq("libraryId", libraryId).eq("genre", genre).lt("year", year),
-              )
-              .order("desc"),
-          half,
-        ),
-      ]);
-
-      return [...later, ...earlier].slice(0, count);
-    }),
+    libraries.map(async ({ libraryId, albums: count }) =>
+      genreAlbums(picking.store, libraryId, genre, year, count),
+    ),
   );
 
   return songsOf(picking, albums.flat());
@@ -255,17 +175,7 @@ const sameEra = async (
 
   const albums = await Promise.all(
     libraries.map(async ({ libraryId, albums: count }) =>
-      picking.store.take(
-        "albums",
-        (q) =>
-          q.withIndex("by_library_year", (index) =>
-            index
-              .eq("libraryId", libraryId)
-              .gte("year", year - YEAR_RANGE)
-              .lte("year", year + YEAR_RANGE),
-          ),
-        count,
-      ),
+      yearAlbums(picking.store, libraryId, year - YEAR_RANGE, year + YEAR_RANGE, count),
     ),
   );
 
@@ -342,7 +252,7 @@ export const autoplaySongs = async (
     return context;
   };
 
-  const albumSongs =
+  const albumStep =
     (step: typeof sameGenre): (() => Promise<ReadonlyArray<Doc<"tracks">>>) =>
     async () => {
       const found = await albumContext();
@@ -359,12 +269,12 @@ export const autoplaySongs = async (
     {
       most: addCost(ALBUM_STEP, librariesCost(reach)),
       songs: ALBUMS_PER_STEP * SONGS_PER_ALBUM,
-      run: albumSongs(sameGenre),
+      run: albumStep(sameGenre),
     },
     {
       most: addCost(ALBUM_STEP, librariesCost(reach)),
       songs: ALBUMS_PER_STEP * SONGS_PER_ALBUM,
-      run: albumSongs(sameEra),
+      run: albumStep(sameEra),
     },
   ];
 

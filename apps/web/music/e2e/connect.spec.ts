@@ -247,6 +247,63 @@ test("a tab that takes over Aiko's browser stops the tab before it, so a remote 
   }
 });
 
+test("a silent Jam tab shows the playing tab's progress and seeks from it", async ({
+  browser,
+  baseURL,
+}) => {
+  if (stack === null) return;
+
+  const aiko = await createPerson(stack, "aiko", "member");
+  const { context, page } = await openBrowser(browser, baseURL, aiko);
+
+  try {
+    await playFirstSong(page);
+    await playerOf(page).getByRole("button", { name: "Queue", exact: true }).click();
+    await page.getByRole("button", { name: "Start a Jam" }).click();
+    await page
+      .getByRole("dialog", { name: "Start a Jam" })
+      .getByRole("button", { name: "Start a Jam" })
+      .click();
+    await expect(page.getByRole("dialog", { name: "Your Jam" })).toBeVisible();
+    await page.keyboard.press("Escape");
+
+    const other = await context.newPage();
+
+    await watchMedia(other);
+    await other.goto("/music/");
+    await expect(playerOf(other).getByRole("button", { name: "Pause", exact: true })).toBeVisible();
+
+    const seek = playerOf(other).getByRole("slider", { name: "Seek" });
+    const position = async () => Number(await seek.inputValue());
+
+    await page.keyboard.press("ArrowRight");
+    await expect.poll(() => audioSeconds(page)).toBeGreaterThan(10);
+    await expect.poll(position).toBeGreaterThan(10_000);
+
+    const shown = await position();
+
+    await expect.poll(position).toBeGreaterThan(shown);
+
+    const before = await audioSeconds(page);
+    const at = performance.now();
+
+    await other.keyboard.press("ArrowRight");
+    await expect
+      .poll(
+        async () => {
+          const after = await audioSeconds(page);
+
+          return after - before - (performance.now() - at) / 1000;
+        },
+        { timeout: 15_000 },
+      )
+      .toBeCloseTo(10, 0);
+    expect(await audioSeconds(other)).toBe(0);
+  } finally {
+    await context.close();
+  }
+});
+
 test("Sam's list holds only his own devices, and Mateo cannot control Aiko's", async ({
   browser,
   baseURL,

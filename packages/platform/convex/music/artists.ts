@@ -13,6 +13,7 @@ import {
   ARTIST_ART_ALBUMS,
   ARTIST_ART_READS,
   artistArt,
+  catalogPresenter,
   likedAmong,
   musicPresenter,
 } from "./present";
@@ -29,9 +30,6 @@ const TOP_TRACKS_BEFORE = 100;
 
 /** Top songs an artist's page shows. */
 const TOP_TRACKS = 10;
-
-/** Songs the top songs read at a time, until the page has enough. */
-const TOP_TRACKS_CHUNK = 20;
 
 /** What one album of an artist's page reads: its link and the album. Its library is the artist's. */
 const ARTIST_ALBUM_READS = 2;
@@ -89,7 +87,7 @@ export const { list, get, albums, tracks } = register({
   list: async (ctx, { paginationOpts }, caller) => {
     const reach = await reachOf(ctx.db, caller);
     const page = await libraryPage(ctx.db, reach, byName(ctx.db), paginationOpts);
-    const present = musicPresenter();
+    const present = catalogPresenter(ctx.db, reach);
 
     return {
       ...page,
@@ -99,11 +97,8 @@ export const { list, get, albums, tracks } = register({
     };
   },
   get: async (ctx, { artistId }, caller) => {
-    const { row: artist, gate } = await requireArtist(
-      ctx.db,
-      await reachOf(ctx.db, caller),
-      artistId,
-    );
+    const reach = await reachOf(ctx.db, caller);
+    const { row: artist, gate } = await requireArtist(ctx.db, reach, artistId);
 
     const [links, before] = await Promise.all([
       ctx.db
@@ -119,30 +114,32 @@ export const { list, get, albums, tracks } = register({
     const shows = (track: Doc<"tracks"> | null): track is Doc<"tracks"> =>
       track !== null && !track.missing && gate.admits(trackFacts(track));
 
-    const shownFrom = async (
-      from: number,
-      found: ReadonlyArray<Doc<"tracks">>,
-    ): Promise<ReadonlyArray<Doc<"tracks">>> => {
-      if (from >= links.length || found.length >= TOP_TRACKS) return found;
+    const linked = await Promise.all(links.map(async (link) => ctx.db.get(link.trackId)));
+    const candidates = [...linked, ...before].filter(shows);
 
-      const songs = await Promise.all(
-        links.slice(from, from + TOP_TRACKS_CHUNK).map(async (link) => ctx.db.get(link.trackId)),
-      );
+    const ranked = await Promise.all(
+      candidates.map(async (track) => {
+        const plays = await ctx.db
+          .query("trackPlays")
+          .withIndex("by_user_track", (q) => q.eq("userId", caller.userId).eq("trackId", track._id))
+          .first();
 
-      return shownFrom(from + TOP_TRACKS_CHUNK, [...found, ...songs.filter(shows)]);
-    };
+        return { track, count: plays?.count ?? 0 };
+      }),
+    );
 
-    const linked = await shownFrom(0, []);
-
-    const top = [...linked, ...before.filter(shows)]
-      .toSorted((left, right) =>
-        left.titleKey === right.titleKey
-          ? left.tie.localeCompare(right.tie)
-          : left.titleKey < right.titleKey
-            ? -1
-            : 1,
+    const top = ranked
+      .toSorted(
+        (left, right) =>
+          right.count - left.count ||
+          (left.track.titleKey === right.track.titleKey
+            ? left.track.tie.localeCompare(right.track.tie)
+            : left.track.titleKey < right.track.titleKey
+              ? -1
+              : 1),
       )
-      .slice(0, TOP_TRACKS);
+      .slice(0, TOP_TRACKS)
+      .map(({ track }) => track);
 
     const liked = await likedAmong(
       ctx.db,
@@ -150,7 +147,7 @@ export const { list, get, albums, tracks } = register({
       top.map((track) => track._id),
     );
 
-    const present = musicPresenter();
+    const present = catalogPresenter(ctx.db, reach);
 
     return {
       artist: await present.artist(artist, await artistArt(ctx.db, artist)),
@@ -168,11 +165,11 @@ export const { list, get, albums, tracks } = register({
       paginationOpts,
       async (options) => {
         const found = await paginateAtMost(
-          ctx.db,
+          ctx,
           {
             table: "albumArtists",
             index: "by_artist_year",
-            range: (q) => q.eq("artistId", artist._id),
+            where: [["artistId", artist._id]],
             order: "desc",
           },
           options,
@@ -185,11 +182,14 @@ export const { list, get, albums, tracks } = register({
       },
       async (options) =>
         paginateAtMost(
-          ctx.db,
+          ctx,
           {
             table: "albums",
             index: "by_artist_year",
-            range: (q) => q.eq("artistId", artist._id).eq("artistKey", undefined),
+            where: [
+              ["artistId", artist._id],
+              ["artistKey", undefined],
+            ],
             order: "desc",
           },
           options,
@@ -197,7 +197,7 @@ export const { list, get, albums, tracks } = register({
         ),
     );
 
-    const present = musicPresenter();
+    const present = catalogPresenter(ctx.db, reach);
 
     return {
       ...page,
@@ -217,11 +217,11 @@ export const { list, get, albums, tracks } = register({
       paginationOpts,
       async (options) => {
         const found = await paginateAtMost(
-          ctx.db,
+          ctx,
           {
             table: "trackArtists",
             index: "by_artist_title",
-            range: (q) => q.eq("artistId", artist._id),
+            where: [["artistId", artist._id]],
           },
           options,
           rows,
@@ -233,11 +233,14 @@ export const { list, get, albums, tracks } = register({
       },
       async (options) =>
         paginateAtMost(
-          ctx.db,
+          ctx,
           {
             table: "tracks",
             index: "by_artist",
-            range: (q) => q.eq("artistId", artist._id).eq("tagsReader", undefined),
+            where: [
+              ["artistId", artist._id],
+              ["tagsReader", undefined],
+            ],
           },
           options,
           rows,

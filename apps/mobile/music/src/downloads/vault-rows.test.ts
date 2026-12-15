@@ -25,6 +25,17 @@ const sqlite = () => {
     },
     getAllAsync: async (sql, params) => decodeRows(raw.prepare(sql).all(...params)),
     runAsync: async (sql, params) => raw.prepare(sql).run(...params),
+    withExclusiveTransactionAsync: async (work) => {
+      raw.exec("BEGIN IMMEDIATE");
+
+      try {
+        await work(db);
+        raw.exec("COMMIT");
+      } catch (error) {
+        raw.exec("ROLLBACK");
+        throw error;
+      }
+    },
   } satisfies VaultDatabase;
 
   return { raw, db };
@@ -203,5 +214,74 @@ describe("the vault's rows", () => {
 
     expect(rows.copies.get(SONG)).toEqual(COPY);
     expect(rows.pins.get(pinId)?.members).toEqual([{ trackId: SONG, state: "fetchable" }]);
+  });
+
+  const collection = {
+    pin: {
+      id: DownloadPinId.make("collection"),
+      target: { kind: "album", id: AlbumId.make("blue-lines") } as const,
+      createdAt: 1,
+      available: true,
+      title: "Blue Lines",
+      subtitle: "Massive Attack",
+      artUrl: null,
+      artHash: null,
+    },
+    members: [{ trackId: SONG, state: "fetchable" } as const],
+  };
+
+  it("refreshes only the pin that requested the manifest", async () => {
+    const { db } = sqlite();
+    await prepareVault(db);
+
+    const { pin } = collection;
+    const refresh = VaultChange.UpdatePin({ pin: collection });
+    const requested = { pin: { ...pin, title: "Original" }, members: [] };
+
+    await commitVault(db, VaultChange.PutPin({ pin: requested }));
+    await commitVault(db, refresh);
+    expect((await loadVault(db)).pins.get(pin.id)).toEqual(collection);
+
+    await commitVault(db, VaultChange.CancelCollection({ pinId: pin.id, keep: [] }));
+    await commitVault(db, refresh);
+    expect((await loadVault(db)).pins.has(pin.id)).toBe(false);
+
+    const next = { ...requested, pin: { ...requested.pin, createdAt: 2 } };
+    await commitVault(db, VaultChange.PutPin({ pin: next }));
+    await commitVault(db, refresh);
+    expect((await loadVault(db)).pins.get(pin.id)).toEqual(next);
+  });
+
+  it("keeps the collection and adds no song pins if cancellation rolls back", async () => {
+    const { db, raw } = sqlite();
+    await prepareVault(db);
+
+    const song = {
+      pin: {
+        ...collection.pin,
+        id: DownloadPinId.make("song"),
+        target: { kind: "track", id: SONG } as const,
+      },
+      members: collection.members,
+    };
+
+    await commitVault(db, VaultChange.PutPin({ pin: collection }));
+    raw.exec(`
+      CREATE TRIGGER refuse_cancel BEFORE DELETE ON pins
+      WHEN OLD.pin_id = 'collection'
+      BEGIN SELECT RAISE(ABORT, 'test cancellation failure'); END;
+    `);
+
+    await expect(
+      commitVault(db, VaultChange.CancelCollection({ pinId: collection.pin.id, keep: [song] })),
+    ).rejects.toThrow("test cancellation failure");
+
+    const afterFailure = await loadVault(db);
+
+    expect([...afterFailure.pins.keys()]).toEqual([collection.pin.id]);
+    raw.exec("DROP TRIGGER refuse_cancel");
+    await commitVault(db, VaultChange.CancelCollection({ pinId: collection.pin.id, keep: [song] }));
+
+    expect([...(await loadVault(db)).pins.keys()]).toEqual([song.pin.id]);
   });
 });

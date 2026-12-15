@@ -26,7 +26,7 @@ import {
 } from "effect";
 import type { Scope } from "effect";
 
-import { encodeJson, mediaUrl, requestPlayback } from "./media-http";
+import { baseUrl, encodeJson, mediaUrl, requestPlayback } from "./media-http";
 import type { PlaybackCallError } from "./media-http";
 import type { Playback } from "./playback";
 import type { PlayerEvent, PlayerPort } from "./room-sync/player-port";
@@ -221,18 +221,25 @@ const batches = <A>(events: ReadonlyArray<A>): ReadonlyArray<ReadonlyArray<A>> =
     events.slice(index * MAX_CLIENT_EVENTS, (index + 1) * MAX_CLIENT_EVENTS),
   );
 
-const postWithToken = (
-  playback: Playback,
-  body: Schema.Json,
+/**
+ * Sends one batch of a player's events to the media service at `mediaBaseUrl` with only the
+ * batch's token, as movies' and music's players both report. `keepalive` lets a small batch go out
+ * while its page closes.
+ */
+export const postClientEvents = (
+  mediaBaseUrl: string,
+  request: ClientDiagnosticsRequest,
+  keepalive = false,
 ): Effect.Effect<void, PlaybackCallError> =>
-  Effect.flatMap(mediaUrl(playback.started, DIAGNOSTICS_ROUTES.clientEvents), (url) =>
+  Effect.flatMap(encodeJson(ClientDiagnosticsRequest, request), (body) =>
     requestPlayback(
       {
         operation: "playback.diagnostics",
-        url,
+        url: `${baseUrl(mediaBaseUrl)}${DIAGNOSTICS_ROUTES.clientEvents}`,
         method: "POST",
         body: Option.some(body),
         bearer: Option.none(),
+        keepalive,
       },
       Schema.Null,
     ),
@@ -256,8 +263,8 @@ const send = (
 
       const sent: Effect.Effect<void, PlaybackCallError> =
         viaServer === undefined
-          ? Effect.flatMap(encodeJson(ClientDiagnosticsRequest, request), (body) =>
-              postWithToken(playback, body),
+          ? Effect.flatMap(mediaUrl(playback.started, ""), (base) =>
+              postClientEvents(base, request),
             )
           : Effect.tryPromise({
               try: () => viaServer(request),

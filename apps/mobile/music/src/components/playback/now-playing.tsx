@@ -39,6 +39,7 @@ import { Icon } from "@/components/ui/icon";
 import { IconButton } from "@/components/ui/icon-button";
 import { Text } from "@/components/ui/text";
 import { creditText } from "@/lib/credits";
+import { isInJam } from "@/lib/jam";
 import { CLOSED, layoutOf, partsOf, pressedPanel } from "@/lib/now-playing-layout";
 import type { NowPlayingLayout, NowPlayingParts, Panel, StageView } from "@/lib/now-playing-layout";
 import type { SheetSong } from "@/lib/song-sheet";
@@ -194,10 +195,7 @@ function Handle({ onClose }: { readonly onClose: (() => void) | null }) {
   );
 }
 
-/**
- * The ellipsis beside the heart: Song actions, or Audio details for a Jam song kept private,
- * which has no song actions.
- */
+/** The ellipsis beside the heart: opens Song actions for the playing song, including Jam. */
 export function MoreButton({
   song,
   size = "nav",
@@ -211,7 +209,7 @@ export function MoreButton({
       label="More"
       size={size}
       onPress={() => {
-        openSongActions(sheetSongOf(song));
+        openSongActions(sheetSongOf(song), "player");
       }}
     />
   );
@@ -353,32 +351,18 @@ function DeviceButton({ remote }: { readonly remote: RemoteDevice | null }) {
       accessibilityLabel={label}
       accessibilityHint="Chooses where the music plays"
       onPress={() => router.push("/player/devices")}
-      className="min-h-hit-target min-w-0 shrink flex-row items-center gap-2 px-2 active:opacity-60"
+      className="min-h-hit-target max-w-full flex-row items-center gap-2 px-2 active:opacity-60"
     >
       <Icon icon={remote === null ? Smartphone : Airplay} size="inline" />
-      <Text variant="secondaryStrong" tone={remote === null ? "muted" : "accent"} numberOfLines={1}>
+      <Text
+        variant="secondaryStrong"
+        tone={remote === null ? "muted" : "accent"}
+        numberOfLines={1}
+        className="shrink"
+      >
         {label}
       </Text>
     </Pressable>
-  );
-}
-
-/** "Start a Jam", or "Your Jam" while the person is in one or waits to be: opens the Jam. */
-function JamButton() {
-  const { view } = useMusicSession();
-  const inJam = view?.state === "joined" || view?.state === "pending";
-
-  return (
-    <IconButton
-      icon={Users}
-      label={inJam ? "Your Jam" : "Start a Jam"}
-      tone={inJam ? "accent" : "default"}
-      onPress={() => {
-        leaveTo(() => {
-          router.push("/jam");
-        });
-      }}
-    />
   );
 }
 
@@ -398,13 +382,14 @@ function ActionRow({
   const inJam = useMusicSession().view?.state === "joined";
 
   return (
-    <View className="flex-row items-center justify-between pt-4">
-      <View className="w-ios-88 flex-row items-center">
+    <View className="flex-row items-center gap-2 pt-4">
+      <View className="min-w-hit-target shrink-0 flex-row items-center">
         {inJam ? null : <AirPlayButton />}
-        <JamButton />
       </View>
-      <DeviceButton remote={remote} />
-      <View className="w-ios-88 flex-row items-center justify-end">
+      <View className="min-w-0 flex-1 items-center">
+        <DeviceButton remote={remote} />
+      </View>
+      <View className="shrink-0 flex-row items-center justify-end">
         {lyrics === null ? null : (
           <LyricsButton
             offer={lyrics}
@@ -447,6 +432,8 @@ const useFailureSheet = (failed: boolean, error: string | null, itemId: string |
 };
 
 function NothingPlaying({ drag }: { readonly drag: SharedValue<number> | null }) {
+  const inJam = isInJam(useMusicSession().view);
+
   const empty = (
     <EmptyState
       icon={Music}
@@ -461,6 +448,20 @@ function NothingPlaying({ drag }: { readonly drag: SharedValue<number> | null })
             });
           }}
         />
+      }
+      secondary={
+        inJam ? (
+          <Button
+            label="Your Jam"
+            variant="secondary"
+            icon={Users}
+            onPress={() => {
+              leaveTo(() => {
+                router.push("/jam");
+              });
+            }}
+          />
+        ) : undefined
       }
     />
   );
@@ -490,7 +491,23 @@ function HiddenSong({
 }) {
   const hidden = (
     <View>
-      <EmptyState icon={Music} title="Hidden song" body="Not available to you" />
+      <EmptyState
+        icon={Music}
+        title="Hidden song"
+        body="Not available to you"
+        primary={
+          <Button
+            label="Your Jam"
+            variant="secondary"
+            icon={Users}
+            onPress={() => {
+              leaveTo(() => {
+                router.push("/jam");
+              });
+            }}
+          />
+        }
+      />
       <Transport />
     </View>
   );
@@ -992,6 +1009,11 @@ export function NowPlayingScreen() {
               show(null);
             }}
           >
+            {status === "reconnecting" ? (
+              <Text variant="secondary" tone="muted" accessibilityLiveRegion="polite">
+                Reconnecting to the server…
+              </Text>
+            ) : null}
             {remote === null ? <VolumeRow /> : null}
             <ActionRow
               remote={remote}

@@ -33,6 +33,8 @@ import {
   namesWithin,
   titleKeyOf,
 } from "./fit";
+import { forgetCost } from "./listening";
+import type { Forget } from "./listening";
 import { LYRICS_ROWS_READ, atBound } from "./write";
 import type { MusicStore, Stored } from "./write";
 import type { ArtistCredit, LocalLyricSet, ScannedLyrics, ScannedTrack } from "./validators";
@@ -280,7 +282,7 @@ const ALBUM_LINKS = sumCost([
   repeated(atBound.patch("albumArtists"), CREDITS),
 ]);
 
-/** Finding or making the artists of one list of credits. */
+/** Finding each credited artist and either creating it or updating its cover. */
 const CREDITED_ARTISTS = repeated(
   sumCost([atBound.read("artists"), atBound.patch("artists")]),
   CREDITS,
@@ -322,7 +324,7 @@ export const RECREDIT_COST = sumCost([
 /**
  * The most one write of a batch costs, with every document at its bound: a move onto a path
  * another track holds, with its lyrics row rewritten (two rows read and the new sets walked), a
- * removed track's LRCLIB answer deleted, and three albums settled at the call's end (the one it
+ * cover change checked, and three albums settled at the call's end (the one it
  * joins, which it may make or adopt from a release before credits, the one it leaves, and the one
  * the other track leaves), two of them perhaps emptied. Its credits add each credit string
  * resolved (its artist, two featured lists, its album artist), the artists of its credits and its
@@ -340,19 +342,28 @@ const WRITE_MOST = sumCost([
   atBound.read("albums", 4),
   atBound.patch("tracks"),
   atBound.read("tracks", 2),
-  atBound.patch("artists"),
-  atBound.read("tracks", 2),
   atBound.patch("albums"),
   atBound.patch("tracks"),
   atBound.read("localLyrics", LYRICS_ROWS_READ),
   atBound.patch("localLyrics"),
   atBound.delete("localLyrics"),
   atBound.lyrics(LYRICS_ROWS_READ + 1),
-  // A removed track's LRCLIB answer, and the second row a defect may have left.
-  atBound.read("lrclibLyrics", LYRICS_ROWS_READ),
-  atBound.delete("lrclibLyrics"),
-  atBound.delete("lrclibLyrics"),
-  atBound.lyrics(LYRICS_ROWS_READ),
+  // Only removals delete LRCLIB answers. Only upserts look for replacement artist artwork.
+  maxCost([
+    sumCost([
+      atBound.read("lrclibLyrics", LYRICS_ROWS_READ),
+      atBound.delete("lrclibLyrics"),
+      atBound.delete("lrclibLyrics"),
+      atBound.lyrics(LYRICS_ROWS_READ),
+    ]),
+    sumCost([
+      TRACK_LINKS, // A move can also mark the displaced song missing.
+      // Per credit, two indexed links, two unscanned links and a track, then two lead tracks.
+      repeated(atBound.read("trackArtists", 2), 4 * CREDITS),
+      repeated(atBound.read("tracks"), 2 * CREDITS),
+      repeated(atBound.read("tracks", 2), 2 * CREDITS),
+    ]),
+  ]),
   repeated(RESOLVING, SONG_STRINGS + 1),
   CREDITED_ARTISTS,
   CREDITED_ARTISTS,
@@ -375,14 +386,12 @@ interface AlbumDelta {
   readonly durationMs: number;
 }
 
-/** How one upsert changes the artwork of the album and first artist a track files under. */
+/** The track artwork change shared by its album and all song and album artists. */
 interface ArtChange {
   /** The track's row before the upsert, or null for a new one. */
   readonly previous: string | null;
   /** The artwork the scan found for it. */
   readonly next: string | null;
-  /** The folder cover beside it was replaced, added, or removed since the last scan. */
-  readonly coverChanged: boolean;
 }
 
 /**
@@ -399,9 +408,7 @@ const keptArt = async (
 
   if (current !== art.previous || art.next === art.previous) return current;
 
-  if (art.next === null) return fallback();
-
-  return art.coverChanged ? art.next : current;
+  return art.next ?? fallback();
 };
 
 /** The artwork of the first of `tracks` that is not `except`. */
@@ -472,7 +479,7 @@ export interface CatalogBatch {
   ) => Promise<ReadonlyArray<Result>>;
   /**
    * Inserts or updates one scanned file, its album and the artists it and its album credit, and
-   * its own lyrics. An album or first artist whose art came from this file's old art follows a
+   * its own lyrics. An album or credited artist whose art came from this file follows a
    * replaced or removed cover.
    */
   readonly upsert: (scanned: ScannedTrack) => Promise<Id<"tracks">>;
@@ -506,9 +513,10 @@ export interface CatalogBatch {
    * Settles the call: patches each album and artist whose counts moved, moves the library's
    * album, artist, and duration totals, deletes each album the call left without any track,
    * settles the credit strings whose uses moved and asks for a recheck of those whose evidence
-   * changed, and deletes each artist the call left credited by nothing. Answers the tracks on
-   * disk it added and removed, for the core's item count, and the artwork some row stopped using,
-   * which the server checks with `music/art:inUse` before it deletes any.
+   * changed, and deletes each artist the call left credited by nothing, then asks to forget the
+   * listening stats of the albums and artists it deleted. Answers the tracks on disk it added and
+   * removed, for the core's item count, and the artwork some row stopped using, which the server
+   * checks with `music/art:inUse` before it deletes any.
    */
   readonly finish: () => Promise<Counted<ReadonlyArray<string>>>;
 }
@@ -522,28 +530,34 @@ export interface BatchOptions {
 
 /**
  * Starts the catalog writes of one mutation in `libraryId`, which ask `rechecks` for the
- * rechecks the credit evidence they changed needs. Call `finish` once at the end.
+ * rechecks the credit evidence they changed needs, and `forget` to delete the listening stats of
+ * the albums and artists they deleted. Call `finish` once at the end.
  */
 export const catalogBatch = (
   store: MusicStore,
   libraryId: Id<"libraries">,
   rechecks: Rechecks,
+  forget: Forget,
   options: BatchOptions = {},
 ): CatalogBatch => {
   const artists = new Map<string, Stored<"artists"> | null>();
   const albums = new Map<string, Stored<"albums"> | null>();
   const madeArtists = new Set<Id<"artists">>();
   const deltas = new Map<Id<"albums">, AlbumDelta>();
+  const explicitDeltas = new Map<Id<"albums">, AlbumDelta>();
   const losing = new Set<Id<"albums">>();
   const recredited = new Set<Id<"albums">>();
   /** An album's credits when the call first changed them: null for an album the call made. */
   const albumStart = new Map<Id<"albums">, AlbumCredits | null>();
   /** How the call moved each artist's tracks on disk that credit them. */
-  const artistTracks = new Map<Id<"artists">, number>();
+  const artistTracks = new Map<Id<"artists">, { tracks: number; explicit: number }>();
   /** Artists the call took a link or a first credit from, which may be credited by nothing now. */
   const bare = new Set<Id<"artists">>();
   const owed = new Set<string>();
   const released = new Set<string>();
+  /** Albums and artists the call deleted, whose listening stats go after it. */
+  const goneAlbums: Array<Id<"albums">> = [];
+  const goneArtists: Array<Id<"artists">> = [];
   let added = 0;
   let removed = 0;
   let durationMs = 0;
@@ -589,6 +603,23 @@ export const catalogBatch = (
     });
   };
 
+  const adjustExplicit = (
+    track: Pick<
+      Doc<"tracks">,
+      "albumId" | "explicit" | "explicitCounted" | "missing" | "durationMs"
+    >,
+    step: 1 | -1,
+  ): void => {
+    if (track.missing || !track.explicit || track.explicitCounted !== true) return;
+
+    const previous = explicitDeltas.get(track.albumId) ?? { tracks: 0, durationMs: 0 };
+
+    explicitDeltas.set(track.albumId, {
+      tracks: previous.tracks + step,
+      durationMs: previous.durationMs + step * track.durationMs,
+    });
+  };
+
   /** An album a track left, which `finish` deletes when no track row points at it any more. */
   const mayEmpty = (albumId: Id<"albums">): void => {
     touchAlbum(albumId);
@@ -604,11 +635,21 @@ export const catalogBatch = (
     durationMs += step * track.durationMs;
   };
 
-  /** Moves the tracks on disk crediting each of `artistIds` by `step`. */
-  const countTracks = (artistIds: ReadonlyArray<Id<"artists">>, step: 1 | -1): void => {
-    for (const artistId of artistIds) {
+  /** Only tracks with credits contribute to artist counts. */
+  const countTracks = (
+    track: Pick<Doc<"tracks">, "explicit" | "explicitCreditsCounted" | "missing" | "credits">,
+    step: 1 | -1,
+  ): void => {
+    if (track.missing) return;
+
+    for (const { artistId } of track.credits ?? []) {
       owe(`artist:${artistId}`, ARTIST_SETTLING);
-      artistTracks.set(artistId, (artistTracks.get(artistId) ?? 0) + step);
+      const previous = artistTracks.get(artistId);
+      artistTracks.set(artistId, {
+        tracks: (previous?.tracks ?? 0) + step,
+        explicit:
+          (previous?.explicit ?? 0) + (track.explicit && track.explicitCreditsCounted ? step : 0),
+      });
     }
   };
 
@@ -699,6 +740,7 @@ export const catalogBatch = (
     trackId: Id<"tracks">,
     credits: ReadonlyArray<ArtistCredit>,
     titleKey: string,
+    artHash: string | null,
     fresh: boolean,
   ): Promise<void> => {
     const links = fresh
@@ -716,10 +758,16 @@ export const catalogBatch = (
     await Promise.all([
       ...stale.map(async (link) => store.deleteTrackArtist(link._id)),
       ...kept
-        .filter((link) => link.titleKey !== titleKey)
-        .map(async (link) => store.setTrackArtistTitle(link._id, titleKey)),
+        .filter((link) => link.titleKey !== titleKey || link.artHash !== artHash)
+        .map(async (link) => store.setTrackArtist(link._id, titleKey, artHash)),
       ...unlinked(kept, credits).map(async (credit) =>
-        store.insertTrackArtist({ libraryId, artistId: credit.artistId, trackId, titleKey }),
+        store.insertTrackArtist({
+          libraryId,
+          artistId: credit.artistId,
+          trackId,
+          titleKey,
+          artHash,
+        }),
       ),
     ]);
   };
@@ -766,9 +814,37 @@ export const catalogBatch = (
     if (!albumStart.has(album._id)) albumStart.set(album._id, album);
   };
 
-  /** Another track's artwork on disk for an artist, at most two tracks read. */
-  const artistArt = async (artistId: Id<"artists">, except: Id<"tracks"> | null) =>
-    firstArt(
+  /** A cover from another credited song, or a lead credit on a track without indexed artwork. */
+  const artistArt = async (artistId: Id<"artists">, except: Id<"tracks"> | null) => {
+    const links = await store.take(
+      "trackArtists",
+      (q) =>
+        q.withIndex("by_artist_art", (index) => index.eq("artistId", artistId).gt("artHash", "")),
+      2,
+    );
+
+    const cover = links.find((link) => link.trackId !== except)?.artHash;
+
+    if (cover !== undefined && cover !== null) return cover;
+
+    const unscanned = await store.take(
+      "trackArtists",
+      (q) =>
+        q.withIndex("by_artist_art", (index) =>
+          index.eq("artistId", artistId).eq("artHash", undefined),
+        ),
+      2,
+    );
+
+    const other = unscanned.find((link) => link.trackId !== except);
+
+    if (other !== undefined) {
+      const track = await store.get("tracks", other.trackId);
+
+      if (track !== null && !track.missing && track.artHash !== null) return track.artHash;
+    }
+
+    return firstArt(
       await store.take(
         "tracks",
         (q) =>
@@ -779,6 +855,7 @@ export const catalogBatch = (
       ),
       except,
     );
+  };
 
   /** Another track's artwork on disk for an album, at most two tracks read. */
   const albumArt = async (albumId: Id<"albums">, except: Id<"tracks"> | null) =>
@@ -794,10 +871,9 @@ export const catalogBatch = (
       except,
     );
 
-  /** The artwork of a song's first artist after an upsert (`keptArt`). */
+  /** The artwork of a credited artist after an upsert (`keptArt`). */
   const followArt = async (
-    artistId: Id<"artists">,
-    name: string,
+    { artistId, name }: ArtistCredit,
     art: ArtChange,
     except: Id<"tracks"> | null,
   ): Promise<void> => {
@@ -1046,14 +1122,15 @@ export const catalogBatch = (
     const art: ArtChange = {
       previous: existing?.artHash ?? null,
       next: fields.artHash,
-      coverChanged: existing !== null && existing.folderArt !== fields.folderArt,
     };
 
     const names = await songNamesOf(song);
     const filedAlbum = await albumFor(scanned, filing, art, except);
     const credits = await creditsOf(names, fields.artistName, art.next);
 
-    await followArt(credits.first.artistId, credits.first.name, art, except);
+    const artistsForArt = [...credits.all, ...unlinked(credits.all, filedAlbum.credits ?? [])];
+
+    await Promise.all(artistsForArt.map((credit) => followArt(credit, art, except)));
 
     const placed = {
       ...fields,
@@ -1061,30 +1138,34 @@ export const catalogBatch = (
       albumId: filedAlbum._id,
       artistId: credits.first.artistId,
       credits: [...credits.all],
+      explicitCounted: true as const,
+      explicitCreditsCounted: true as const,
     };
 
-    const creditIds = credits.all.map((credit) => credit.artistId);
     const sources = songSources(song);
 
     if (existing === null) {
       const trackId = await store.insertTrack(placed, sets);
 
-      await linkTrack(trackId, credits.all, fields.titleKey, true);
-      countTracks(creditIds, 1);
+      await linkTrack(trackId, credits.all, fields.titleKey, fields.artHash, true);
+      countTracks(placed, 1);
       await ledger.use({ trackId, gained: sources, lost: [] });
       adjust(filedAlbum._id, 1, fields.durationMs);
+      adjustExplicit(placed, 1);
       present(fields, 1);
 
       return trackId;
     }
 
     await store.writeTrack(existing._id, placed);
+    adjustExplicit(existing, -1);
+    adjustExplicit(placed, 1);
     await store.writeLyrics(existing._id, sets);
     release(existing.artHash, fields.artHash);
-    await linkTrack(existing._id, credits.all, fields.titleKey, false);
+    await linkTrack(existing._id, credits.all, fields.titleKey, fields.artHash, false);
 
-    if (!existing.missing) countTracks(existing.credits?.map((one) => one.artistId) ?? [], -1);
-    countTracks(creditIds, 1);
+    countTracks(existing, -1);
+    countTracks(placed, 1);
 
     if (existing.artistId !== credits.first.artistId) mayBeBare(existing.artistId);
 
@@ -1127,9 +1208,15 @@ export const catalogBatch = (
     if (track === null || track.missing) return false;
 
     await store.setTrackMissing(track._id);
+
+    if (track.artHash !== null && track.credits !== undefined) {
+      await linkTrack(track._id, track.credits, track.titleKey, null, false);
+    }
+
     await ledger.use({ trackId: track._id, gained: [], lost: storedSongSources(track) });
-    countTracks(track.credits?.map((credit) => credit.artistId) ?? [], -1);
+    countTracks(track, -1);
     adjust(track.albumId, -1, -track.durationMs);
+    adjustExplicit(track, -1);
     mayEmpty(track.albumId);
     present(track, -1);
 
@@ -1211,8 +1298,9 @@ export const catalogBatch = (
     mayEmpty(track.albumId);
 
     if (!track.missing) {
-      countTracks(track.credits?.map((credit) => credit.artistId) ?? [], -1);
+      countTracks(track, -1);
       adjust(track.albumId, -1, -track.durationMs);
+      adjustExplicit(track, -1);
       present(track, -1);
     }
   };
@@ -1237,18 +1325,16 @@ export const catalogBatch = (
       credits: [...credits.all],
     });
 
-    await linkTrack(track._id, credits.all, track.titleKey, false);
+    await linkTrack(
+      track._id,
+      credits.all,
+      track.titleKey,
+      track.missing ? null : track.artHash,
+      false,
+    );
 
-    if (!track.missing) {
-      countTracks(
-        track.credits.map((credit) => credit.artistId),
-        -1,
-      );
-      countTracks(
-        credits.all.map((credit) => credit.artistId),
-        1,
-      );
-    }
+    countTracks(track, -1);
+    countTracks({ ...track, credits: [...credits.all] }, 1);
 
     if (track.artistId !== credits.first.artistId) mayBeBare(track.artistId);
 
@@ -1300,6 +1386,7 @@ export const catalogBatch = (
     if (albumLink !== null || trackLink !== null || album !== null || track !== null) return null;
 
     await store.deleteArtist(artistId);
+    goneArtists.push(artistId);
 
     return artist.artHash;
   };
@@ -1323,6 +1410,7 @@ export const catalogBatch = (
     await Promise.all(links.map(async (link) => store.deleteAlbumArtist(link._id)));
     mayBeBare(album.artistId);
     await store.deleteAlbum(album._id);
+    goneAlbums.push(album._id);
     release(album.artHash, null);
   };
 
@@ -1348,12 +1436,24 @@ export const catalogBatch = (
         if (album === null) return;
 
         const delta = deltas.get(album._id) ?? { tracks: 0, durationMs: 0 };
+        const explicit = explicitDeltas.get(album._id) ?? { tracks: 0, durationMs: 0 };
         const trackCount = album.trackCount + delta.tracks;
 
-        if (delta.tracks !== 0 || delta.durationMs !== 0) {
+        if (
+          delta.tracks !== 0 ||
+          delta.durationMs !== 0 ||
+          explicit.tracks !== 0 ||
+          explicit.durationMs !== 0
+        ) {
+          const explicitTotals = {
+            tracks: (album.explicitTotals?.tracks ?? 0) + explicit.tracks,
+            durationMs: (album.explicitTotals?.durationMs ?? 0) + explicit.durationMs,
+          };
+
           await store.setAlbumCounts(album._id, {
             trackCount,
             durationMs: album.durationMs + delta.durationMs,
+            explicitTotals,
           });
         }
 
@@ -1384,16 +1484,19 @@ export const catalogBatch = (
     await Promise.all(
       [...new Set([...artistAlbums.keys(), ...artistTracks.keys()])].map(async (artistId) => {
         const albumStep = artistAlbums.get(artistId) ?? 0;
-        const trackStep = artistTracks.get(artistId) ?? 0;
+        const { tracks, explicit } = artistTracks.get(artistId) ?? { tracks: 0, explicit: 0 };
 
         const artist =
-          albumStep === 0 && trackStep === 0 ? null : await store.get("artists", artistId);
+          albumStep === 0 && tracks === 0 && explicit === 0
+            ? null
+            : await store.get("artists", artistId);
 
         if (artist === null) return;
 
         const counts = {
           albumCount: artist.albumCount + albumStep,
-          trackCount: (artist.trackCount ?? 0) + trackStep,
+          trackCount: (artist.trackCount ?? 0) + tracks,
+          explicitTrackCount: (artist.explicitTrackCount ?? 0) + explicit,
         };
 
         await store.setArtistCounts(artistId, counts);
@@ -1408,6 +1511,13 @@ export const catalogBatch = (
         albums: albumsMoved,
         artists: artistsMoved,
         durationMs,
+        explicit: [...explicitDeltas.values()].reduce(
+          (sum, delta) => ({
+            tracks: sum.tracks + delta.tracks,
+            durationMs: sum.durationMs + delta.durationMs,
+          }),
+          { tracks: 0, durationMs: 0 },
+        ),
       });
     }
 
@@ -1428,6 +1538,11 @@ export const catalogBatch = (
     const freed = await inOrder([...bare], deleteIfBare);
 
     for (const artHash of freed) release(artHash, null);
+
+    const gone = { albumIds: goneAlbums, artistIds: goneArtists };
+
+    store.meter.charge(forgetCost(gone));
+    await forget(gone);
 
     return { value: [...released], added, removed };
   };

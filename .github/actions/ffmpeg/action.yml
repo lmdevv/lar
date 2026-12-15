@@ -8,7 +8,7 @@ runs:
     - uses: cachix/install-nix-action@13d8dd58da0234aa297dedd986986ccb8e7f3e24 # v31.11.1
     - shell: bash
       run: |
-        ffmpeg="$(nix build --no-link --print-out-paths --inputs-from "$GITHUB_WORKSPACE" nixpkgs#ffmpeg-full.bin)"
+        ffmpeg="$(nix build --option flake-registry '' --no-link --print-out-paths --inputs-from "$GITHUB_WORKSPACE" nixpkgs#ffmpeg-full.bin)"
         echo "$ffmpeg/bin" >> "$GITHUB_PATH"
         # Nix's fontconfig reads its own configuration, which lists none of the runner's fonts;
         # libass needs them.

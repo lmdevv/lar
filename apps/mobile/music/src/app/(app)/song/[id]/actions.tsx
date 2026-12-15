@@ -1,4 +1,5 @@
 import { describeFailure } from "@lar-media/mobile-core/failure";
+import { useMusicSession } from "@lar-media/player/session-react";
 import * as Haptics from "expo-haptics";
 import { router, useLocalSearchParams } from "expo-router";
 import {
@@ -26,10 +27,11 @@ import { Row, RowChevron } from "@/components/ui/row";
 import { SheetLayout } from "@/components/ui/sheet-layout";
 import { Text } from "@/components/ui/text";
 import { creditText } from "@/lib/credits";
+import { isInJam, jamEntryLabel } from "@/lib/jam";
 import { songActionKeys } from "@/lib/row-actions";
 import type { SongActionKey } from "@/lib/row-actions";
 import { parseSongSheet } from "@/lib/song-sheet";
-import type { SheetSong } from "@/lib/song-sheet";
+import type { SheetSong, SongSheetOrigin } from "@/lib/song-sheet";
 
 function ActionRow({
   icon,
@@ -72,8 +74,10 @@ const ICONS = {
   copyLink: Link,
 } as const satisfies Partial<Record<SongActionKey, LucideIcon>>;
 
-function Actions({ song }: { readonly song: SheetSong }) {
+function Actions({ song, origin }: { readonly song: SheetSong; readonly origin: SongSheetOrigin }) {
   const ops = useSongOps(song, FROM_SHEET);
+  const { view } = useMusicSession();
+  const inJam = isInJam(view);
   const [failure, setFailure] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
 
@@ -168,6 +172,19 @@ function Actions({ song }: { readonly song: SheetSong }) {
       {songActionKeys(ops.audio !== null).map((key) => (
         <Fragment key={key}>{rows[key]}</Fragment>
       ))}
+      {origin === "player" ? (
+        <Row
+          title={jamEntryLabel(view)}
+          active={inJam}
+          leading={{ kind: "icon", icon: Users, tone: inJam ? "accent" : "default" }}
+          trailing={<RowChevron />}
+          onPress={() => {
+            FROM_SHEET.leave(() => {
+              router.push("/jam");
+            });
+          }}
+        />
+      ) : null}
       {failure === null ? null : (
         <View className="pt-3">
           <Text variant="calloutMedium" tone="danger" accessibilityLiveRegion="polite">
@@ -180,13 +197,13 @@ function Actions({ song }: { readonly song: SheetSong }) {
 }
 
 export default function SongActions() {
-  const song = parseSongSheet(useLocalSearchParams());
+  const sheet = parseSongSheet(useLocalSearchParams());
 
-  if (song === null) {
+  if (sheet === null) {
     return (
       <SheetLayout title="Song" subtitle="This song couldn’t be opened. Close and try again." />
     );
   }
 
-  return <Actions song={song} />;
+  return <Actions song={sheet.song} origin={sheet.origin} />;
 }

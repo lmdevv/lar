@@ -44,14 +44,15 @@ import type { LocalLyricSet, LrclibAnswer } from "./validators";
 
 /**
  * The music store: the only module that reads or writes the music tables, the catalog's, its
- * artist credits, and the per-person ones (playlists, likes, plays, the listening log, the queue), in a mutation that
- * writes them. Every insert, patch, and delete goes through here, and each keeps the document
- * within its bound in `fit.ts` (ADR 0024), so reads may reserve those bounds (ADR 0005). The store
- * sets each new row's tie. It charges its meter for each read and write as it makes it, at the
- * size of the documents Convex reads: a query reads each document it returns, and a patch or a
- * delete reads the document again before it writes. A caller holds no other database handle for
- * the music tables, so no read or write goes uncharged. `catalog.ts` decides counts and totals:
- * it is the one caller that changes which tracks a library holds.
+ * artist credits, and the per-person ones (playlists, likes, plays and their listening stats, the
+ * listening log, the queue), in a mutation that writes them. Every insert, patch, and delete goes
+ * through here, and each keeps the document within its bound in `fit.ts` (ADR 0024), so reads may
+ * reserve those bounds (ADR 0005). The store sets each new row's tie. It charges its meter for each
+ * read and write as it makes it, at the size of the documents Convex reads: a query reads each
+ * document it returns, and a patch or a delete reads the document again before it writes. A caller
+ * holds no other database handle for the music tables, so no read or write goes uncharged.
+ * `catalog.ts` decides counts and totals: it is the one caller that changes which tracks a library
+ * holds.
  */
 
 type Db = MutationCtx["db"];
@@ -96,6 +97,18 @@ export type Stored<T extends "artists" | "albums" | "tracks" | "artistCredits"> 
   "_creationTime"
 >;
 
+/** The listening stats tables: one row per person and song, album, or artist (`listening.ts`). */
+export type ListeningTable = "trackPlays" | "albumPlays" | "artistPlays";
+
+/** What a listening stats row keeps of its person's plays: how many, the latest, and their rank. */
+export type ListeningTally = Pick<Doc<ListeningTable>, "count" | "lastPlayedAt" | "rank">;
+
+/** What a play moves on a listening stats row of `T`: its tally, and a song's `often`. */
+export type ListeningFields<T extends ListeningTable> = Omit<
+  WithoutSystemFields<Doc<T>>,
+  "userId" | "trackId" | "albumId" | "artistId"
+>;
+
 /** Reading `bytes` of documents through one index range. */
 const readCost = (bytes: number): Cost => cost(1, 0, bytes);
 
@@ -125,8 +138,8 @@ export const LYRICS_ROWS_READ = 2;
 /** A counter shard row of a library's totals, in Convex's measure: a short name and two numbers. */
 const COUNTER_BYTES = 256;
 
-/** Moving a library's three totals: each reads one shard and patches or inserts it. */
-const TOTALS_COST = cost(6, 3, 3 * 2 * COUNTER_BYTES, 3 * COUNTER_BYTES);
+/** Moving a library's five totals: each reads one shard and patches or inserts it. */
+const TOTALS_COST = cost(10, 5, 5 * 2 * COUNTER_BYTES, 5 * COUNTER_BYTES);
 
 /** A tie for a new row: unique, and never changed after its insert (ADR 0005). */
 const newTie = (): string => crypto.randomUUID();
@@ -154,7 +167,7 @@ export interface MusicStore {
   /** Writes an artist's albums and tracks on disk that credit them. */
   readonly setArtistCounts: (
     id: Id<"artists">,
-    counts: { readonly albumCount: number; readonly trackCount: number },
+    counts: Required<Pick<Fields<"artists">, "albumCount" | "trackCount" | "explicitTrackCount">>,
   ) => Promise<void>;
   readonly deleteArtist: (id: Id<"artists">) => Promise<void>;
 
@@ -166,7 +179,7 @@ export interface MusicStore {
   ) => Promise<void>;
   readonly setAlbumCounts: (
     id: Id<"albums">,
-    counts: Pick<Fields<"albums">, "trackCount" | "durationMs">,
+    counts: Pick<Fields<"albums">, "trackCount" | "durationMs" | "explicitTotals">,
   ) => Promise<void>;
   /** Writes whom an album credits, and the album artist, and its key, it files under. */
   readonly setAlbumCredits: (
@@ -189,6 +202,8 @@ export interface MusicStore {
   /** Writes every field of a track but its tie, as a scan read the file again. */
   readonly writeTrack: (id: Id<"tracks">, fields: Fields<"tracks">) => Promise<void>;
   readonly setTrackMissing: (id: Id<"tracks">) => Promise<void>;
+  /** Marks an older song accounted for in the explicit totals. */
+  readonly setTrackExplicitCounted: (id: Id<"tracks">) => Promise<void>;
   /** Writes whom a track credits, as its credit strings resolve now. */
   readonly setTrackCredits: (
     id: Id<"tracks">,
@@ -257,8 +272,11 @@ export interface MusicStore {
   readonly deleteCreditOverride: (id: Id<"creditOverrides">) => Promise<void>;
 
   readonly insertTrackArtist: (fields: Fields<"trackArtists">) => Promise<void>;
-  /** Writes the title key a track's artist link orders by. */
-  readonly setTrackArtistTitle: (id: Id<"trackArtists">, titleKey: string) => Promise<void>;
+  readonly setTrackArtist: (
+    id: Id<"trackArtists">,
+    titleKey: string,
+    artHash: string | null,
+  ) => Promise<void>;
   readonly deleteTrackArtist: (id: Id<"trackArtists">) => Promise<void>;
   readonly insertAlbumArtist: (fields: Fields<"albumArtists">) => Promise<void>;
   /** Writes the year an album's artist link orders by. */
@@ -284,6 +302,20 @@ export interface MusicStore {
   readonly deleteLike: (id: Id<"likes">) => Promise<void>;
   readonly insertPlay: (fields: WithoutSystemFields<Doc<"plays">>) => Promise<Id<"plays">>;
   readonly deletePlay: (id: Id<"plays">) => Promise<void>;
+  /** Marks a play stored before the listening stats as in them now (`listening.ts`). */
+  readonly setPlayCounted: (id: Id<"plays">) => Promise<void>;
+  /** Inserts a person's listening stats row for a song, an album, or an artist. */
+  readonly insertListening: <T extends ListeningTable>(
+    table: T,
+    fields: WithoutSystemFields<Doc<T>>,
+  ) => Promise<void>;
+  /** Writes what a listening stats row keeps of its plays. */
+  readonly setListening: <T extends ListeningTable>(
+    table: T,
+    id: Id<T>,
+    fields: ListeningFields<T>,
+  ) => Promise<void>;
+  readonly deleteListening: <T extends ListeningTable>(table: T, id: Id<T>) => Promise<void>;
   /** Writes how a start ended in a person's listening log; nothing changes or deletes it after. */
   readonly insertListen: (fields: WithoutSystemFields<Doc<"listens">>) => Promise<Id<"listens">>;
 
@@ -475,6 +507,8 @@ export const musicStore = (db: Db, meter: Meter): MusicStore => {
     },
     writeTrack: (id, fields) => patch("tracks", id, fitTrack(fields)),
     setTrackMissing: (id) => patch("tracks", id, { missing: true }),
+    setTrackExplicitCounted: (id) =>
+      patch("tracks", id, { explicitCounted: true, explicitCreditsCounted: true }),
     setTrackCredits: (id, credits) =>
       patch("tracks", id, { artistId: credits.artistId, credits: creditsWithin(credits.credits) }),
     setTrackLyrics: (id, lyrics) =>
@@ -589,7 +623,7 @@ export const musicStore = (db: Db, meter: Meter): MusicStore => {
     insertTrackArtist: async (fields) => {
       await insert("trackArtists", { ...fields, tie: newTie() });
     },
-    setTrackArtistTitle: (id, titleKey) => patch("trackArtists", id, { titleKey }),
+    setTrackArtist: (id, titleKey, artHash) => patch("trackArtists", id, { titleKey, artHash }),
     deleteTrackArtist: (id) => remove("trackArtists", id),
     insertAlbumArtist: async (fields) => {
       await insert("albumArtists", { ...fields, tie: newTie() });
@@ -629,6 +663,12 @@ export const musicStore = (db: Db, meter: Meter): MusicStore => {
     deleteLike: (id) => remove("likes", id),
     insertPlay: (fields) => insert("plays", fitPlay(fields)),
     deletePlay: (id) => remove("plays", id),
+    setPlayCounted: (id) => patch("plays", id, { counted: true }),
+    insertListening: async (table, fields) => {
+      await insert(table, fields);
+    },
+    setListening: (table, id, fields) => patch<ListeningTable>(table, id, fields),
+    deleteListening: (table, id) => remove(table, id),
     insertListen: (fields) => insert("listens", fitListen(fields)),
 
     insertQueue: (fields) => insert("playQueues", fields),
