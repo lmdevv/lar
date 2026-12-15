@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { Effect, HashSet, Ref } from "effect";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
+import { ScanActivity } from "../library/scan-activity.ts";
 import { artPath } from "./art-store.ts";
 import { TAGS_READER_VERSION } from "./tag-reader.ts";
 import {
@@ -84,6 +85,23 @@ describe("pathRanges", () => {
 });
 
 describe("scanLibrary", { timeout: LAR_TEST_TIMEOUT }, () => {
+  it("signals walk activity for directory listings and file stats before indexing", async () => {
+    await writeBytes(join(work, "Album", "cover.png"), PNG);
+    const memory = await Effect.runPromise(memoryCatalog);
+    let reads = 0;
+
+    await Effect.runPromise(
+      scanOnce(memory, [work]).pipe(
+        Effect.provideService(ScanActivity, () => {
+          reads += 1;
+        }),
+      ),
+    );
+
+    // The root stat and real path, both directory listings, and the artwork stat.
+    expect(reads).toBeGreaterThanOrEqual(5);
+  });
+
   it("writes each song with its tags, art, lyrics, and explicit flag, and nothing on a rescan", async () => {
     const root = join(work, "music");
 

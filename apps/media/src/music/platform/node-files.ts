@@ -148,26 +148,37 @@ const SYSTEM_FOLDERS: ReadonlySet<string> = new Set(["lost+found"]);
 export const walk = async (
   root: string,
   include: (name: string) => boolean,
+  recordActivity: () => void,
 ): Promise<ReadonlyArray<WalkedFile>> => {
+  const onRead = <A>(value: A): A => {
+    recordActivity();
+
+    return value;
+  };
+
   const found: Array<WalkedFile> = [];
-  const rootInfo = await stat(root);
+  const rootInfo = await stat(root).then(onRead);
 
   if (!rootInfo.isDirectory()) throw new Error(`Not a directory: ${root}`);
 
-  const base = await realpath(root);
+  const base = await realpath(root).then(onRead);
 
   const linkedFileInside = async (path: string): Promise<boolean> => {
-    const target = await realpath(path).catch(() => null);
+    const target = await realpath(path)
+      .then(onRead)
+      .catch(() => null);
 
     return target !== null && isWithin(base, target);
   };
 
   const visit = async (directory: string, prefix: string): Promise<void> => {
-    const entries = await readdir(directory, { withFileTypes: true }).catch((cause: unknown) => {
-      if (directory !== root && isMissing(cause)) return [];
+    const entries = await readdir(directory, { withFileTypes: true })
+      .then(onRead)
+      .catch((cause: unknown) => {
+        if (directory !== root && isMissing(cause)) return [];
 
-      throw new UnreadableFolder(directory, cause);
-    });
+        throw new UnreadableFolder(directory, cause);
+      });
 
     await Promise.all(
       entries.map(async (entry) => {
@@ -189,7 +200,9 @@ export const walk = async (
 
         if (!candidate || !include(entry.name)) return;
 
-        const info = await stat(absolute).catch(() => null);
+        const info = await stat(absolute)
+          .then(onRead)
+          .catch(() => null);
 
         if (info?.isFile() === true) {
           found.push({ relativePath: relative, size: info.size, mtimeMs: info.mtimeMs });
