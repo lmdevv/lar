@@ -24,7 +24,8 @@ const expectMoviesHome = async (tab: Page, username: string): Promise<void> => {
 
 /** The account client's sign-in form at `/`. */
 const expectSignedOut = async (tab: Page): Promise<void> => {
-  await expect(tab).toHaveURL(/\/$/u);
+  await expect(tab).toHaveURL("/");
+  await tab.waitForLoadState("domcontentloaded");
   await expect(tab.getByLabel("Username")).toBeVisible();
   await expect(tab.getByRole("button", { name: "Sign in", exact: true })).toBeVisible();
 };
