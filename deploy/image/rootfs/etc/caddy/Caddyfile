@@ -203,8 +203,21 @@
 		import media-service
 	}
 
-	# MCP over HTTP for agents with an API key (ADR 0030).
+	# MCP over HTTP for agents with an API key or OAuth token (ADR 0030).
 	handle /mcp {
+		import media-service
+	}
+
+	# MCP OAuth discovery metadata (RFC 9728 and RFC 8414), household door only.
+	handle /.well-known/oauth-protected-resource {
+		import media-service
+	}
+
+	handle /.well-known/oauth-protected-resource/mcp {
+		import media-service
+	}
+
+	handle /.well-known/oauth-authorization-server {
 		import media-service
 	}
 

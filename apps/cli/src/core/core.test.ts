@@ -220,7 +220,13 @@ describe("lar's groups", () => {
       listed
         .filter((entry) => entry.tool === "never" && entry.kind !== "shortcut")
         .map((entry) => entry.name),
-    ).toEqual(["core.auth.apiKeys.setInternet", "core.server.agents.configure"]);
+    ).toEqual([
+      "core.auth.apiKeys.setInternet",
+      "core.auth.oauth.approve",
+      "core.auth.oauth.deny",
+      "core.auth.oauth.lookup",
+      "core.server.agents.configure",
+    ]);
   });
 
   it("says in a command's help where an agent may run it as a tool", async () => {

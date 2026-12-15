@@ -198,8 +198,20 @@ and both must be on. A new key is always off; the key form makes it, then switch
 
 ## MCP over HTTP (2026-12-09)
 
-`/mcp` runs commands as the API key a request carries (ADR 0030), so it is the one route where a
-key from a client meets the media service's own memory of sessions.
+`/mcp` runs commands under the permissions of a manual API key or an OAuth grant (ADR 0030).
+
+- **OAuth on the household address.** The Bearer challenge points clients to
+  `/.well-known/oauth-protected-resource/mcp`. Lar registers public clients and requires S256 PKCE.
+  Native apps can choose a port for a registered IP loopback callback. The code exchange must
+  match the full callback used for authorization. A signed-in person chooses permissions on the account page.
+  Client names are self-reported. The guest door serves neither discovery nor approval.
+- **Connection lifetime.** Access tokens work only at `/mcp` for up to 15 minutes. Refresh rotates
+  both tokens and ends the old core sessions. Concurrent requests with the same refresh token,
+  client and resource share one pending rotation. A later replay revokes the grant.
+  Refresh expires after 30 days of inactivity. The user's
+  chosen expiry caps both lifetimes. Revoking a connection under **API keys** ends its sessions.
+- **Request bodies.** Household MCP, registration, token, and revocation POSTs accept chunked
+  bodies up to 128 KiB. The media service stops reading at the limit.
 
 - **Doors and origins.** Caddy routes `/mcp` on the household's door, and on the guest door and
   through Tailscale Funnel only as "Agents from the internet" above says. At the household's door
@@ -207,10 +219,10 @@ key from a client meets the media service's own memory of sessions.
   `/%6Dcp` and `/MCP`, with the same key check, since there is no switch there to get past. A request with a browser
   `Origin` other than the household's address (`LAR_BASE_URL`) answers 403 before its key is read,
   so a page elsewhere cannot drive a key a browser holds.
-- **One refusal.** A missing bearer, one not shaped like a key (a session token included, and a
+- **One refusal.** A missing bearer, one not shaped like a key or MCP access token (a session token included, and a
   key whose prefix or row id is not lowercase, which the core never takes), a key the core
   refuses for any reason, and a key whose session the core will not describe (a service
-  principal's) all answer the same 401 with `WWW-Authenticate: Bearer`, before anything reaches
+  principal's) all answer the same 401 challenge for that door, before anything reaches
   the MCP server; the last one's session is signed out and its try is spent. A core that refuses
   the server's own pass (wrong `LAR_TICKET_KEYS`) or does not answer gets 503, and the try is
   given back.
@@ -226,7 +238,9 @@ key from a client meets the media service's own memory of sessions.
   forgets it once the session or key has ended. A stop or eviction ends the session on the core. A
   crash leaves it until it expires (30 days, or with the key); the core keeps a key's newest 100
   sessions and ends the oldest at a new sign-in, and an entry whose session was ended that way
-  redeems once more on its next request.
+  redeems once more on its next request. OAuth access tokens have separate core sessions capped at
+  token expiry. The MCP server keeps its transport sessions across refresh for the same grant,
+  person, door and scopes. Each tool call uses the core session for the request's bearer token.
 - **Time limits.** A tool call that runs 10 minutes, Convex's limit on an action, answers a failed
   result with the code `timeout` and its own request to the core or the media service is
   cancelled, so a hung call cannot hold its `/mcp` request, or the key's entry, open. Ending a
@@ -242,7 +256,7 @@ key from a client meets the media service's own memory of sessions.
 
 | #   | Severity   | Finding                                                                                                                                                                                                                                                           | Fix                                                                                                                                                                                                                                                                                                                                                                      | Evidence                                                                   |
 | --- | ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------- |
-| 1   | High       | The media service read request bodies whole with no limit (Effect's default), before any check. A few large POSTs to `/api/playback/negotiate`, which needs no sign-in, exhausted its memory.                                                                     | A global middleware refuses bodies over 128 KiB (413) and chunked bodies (411); Node's parser enforces the declared length.                                                                                                                                                                                                                                              | `apps/media/src/http/hardening.ts`, `hardening.test.ts`                    |
+| 1   | High       | The media service read request bodies whole with no limit (Effect's default), before any check. A few large POSTs to `/api/playback/negotiate`, which needs no sign-in, exhausted its memory.                                                                     | Global middleware limits bodies to 128 KiB. Only household MCP and OAuth POSTs accept chunked bodies.                                                                                                                                                                                                                                                                    | `apps/media/src/http/hardening.ts`, `hardening.test.ts`                    |
 | 2   | Medium     | The web app was served without a content security policy or hardening headers, with an inline script, while its Convex tokens live in `localStorage`, so any XSS would steal sessions.                                                                            | Every response carries a CSP (`script-src 'self'`, connections only to this origin and `CONVEX_PUBLIC_URL` (any `http:`, `https:`, `ws:`, or `wss:` host when that is unset), `frame-ancestors 'none'`, `object-src 'none'`), `nosniff`, `Referrer-Policy: no-referrer`, `X-Frame-Options: DENY`, COOP, and a Permissions-Policy. The theme script is `public/theme.js`. | `hardening.test.ts`; the built app ran under the policy with no violations |
 | 3   | Medium     | ffmpeg and ffprobe inherited the service's whole environment, including `CONVEX_SELF_HOSTED_ADMIN_KEY` and `LAR_SERVICE_API_KEY`. A media file that exploits a decoder would get the database.                                                                    | The tools run with `PATH`, locale, `TZ`, and the VA-API and oneVPL paths only.                                                                                                                                                                                                                                                                                           | `apps/media/src/media/media-tools.test.ts` runs `env` in place of ffprobe  |
 | 4   | Medium     | One member could exhaust the server: remux and audio-only streams had no limit, and a remux ran ffmpeg at disk speed to the end of the file, so every play wrote most of its file into `TRANSCODE_DIR` within minutes (this also threatened ordinary 4K remuxes). | ffmpeg pauses (`SIGSTOP`) once it is `STREAM_BUFFER_AHEAD_SECONDS` (120) ahead of the player and continues when the player catches up.                                                                                                                                                                                                                                   | `apps/media/src/playback/stream-throttle.test.ts`                          |

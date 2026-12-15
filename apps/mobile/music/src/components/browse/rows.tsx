@@ -14,7 +14,7 @@ import { useMusic } from "@/lib/platform";
 import { artistMenu, loadingActions } from "@/lib/row-actions";
 import { artistOpsOf } from "@/lib/row-ops";
 import { songSheetParams } from "@/lib/song-sheet";
-import type { SheetSong } from "@/lib/song-sheet";
+import type { SheetSong, SongSheetOrigin } from "@/lib/song-sheet";
 import { usePlayerActions } from "@/player";
 
 import { useHandoff } from "./handoff";
@@ -22,11 +22,11 @@ import { openPage, pageHref } from "./open-page";
 import type { Press } from "./open-page";
 import { usePlayList } from "./play";
 import { choose, RowMenuLink, useRowMenu } from "./row-menu";
-import type { MenuTarget } from "./row-menu";
+import type { PreviewTarget } from "./row-menu";
 
 /** Opens Song actions (A11) for `song`. */
-export const openSongActions = (song: SheetSong): void => {
-  router.push({ pathname: "/song/[id]/actions", params: songSheetParams(song) });
+export const openSongActions = (song: SheetSong, origin: SongSheetOrigin = "row"): void => {
+  router.push({ pathname: "/song/[id]/actions", params: songSheetParams(song, origin) });
 };
 
 /** The press handlers of a row or card that opens a page. */
@@ -40,7 +40,7 @@ interface OpenPress {
 /** What a row or card that opens a page needs: its presses, and its menu around its content. */
 export interface PageRow {
   readonly press: OpenPress;
-  /** Wraps the content in the menu, with a preview of the page. */
+  /** Wraps the content in the menu, with a preview of the item. */
   readonly menuAround: (content: ReactElement) => ReactElement;
   /** What VoiceOver says after the label. */
   readonly accessibilityHint: string;
@@ -49,14 +49,14 @@ export interface PageRow {
 /**
  * What a control that opens the page of `kind` for `card` spreads and wraps. The finger going down
  * hands the card to the page, starts its queries, and arms the row's menu; touching and holding
- * shows the menu over a preview of the page, which draws from the same card and queries.
+ * shows the menu over a compact preview card of the item, and tapping the preview opens its page.
  * `beforeOpen` runs before the page opens, from a tap or from its preview, such as a search result
  * that remembers the search.
  */
 export const usePageRow = <Kind extends PressedKind>(
   kind: Kind,
   card: PressedCards[Kind],
-  target: MenuTarget,
+  target: Extract<PreviewTarget, { readonly kind: Kind }>,
   beforeOpen?: () => void,
 ): PageRow => {
   const handoff = useHandoff(kind);
@@ -92,7 +92,7 @@ export const usePageRow = <Kind extends PressedKind>(
       },
     },
     menuAround: (content) => (
-      <RowMenuLink href={href} preview entries={menu.entries}>
+      <RowMenuLink href={href} preview={target} entries={menu.entries}>
         {content}
       </RowMenuLink>
     ),
@@ -126,7 +126,7 @@ export const useSongRowMenu = (song: SheetSong | null): SongRowMenu => {
   return {
     onPressIn: menu.arm,
     menuAround: (content) => (
-      <RowMenuLink href={pageHref("album", song.albumId)} preview={false} entries={menu.entries}>
+      <RowMenuLink href={pageHref("album", song.albumId)} preview={null} entries={menu.entries}>
         {content}
       </RowMenuLink>
     ),
@@ -211,11 +211,11 @@ export const openPlaylistActions = (playlist: Pick<Playlist, "id">): void => {
 };
 
 /**
- * VoiceOver's actions on an artist row: the artist page's More menu, the same entries its menu
- * offers. The row holds none of the artist's songs, so an action reads their top songs as it runs,
- * from the query the artist page reads, and does nothing for an artist without any.
+ * VoiceOver's actions on an artist row or tile: the artist page's More menu, the same entries its
+ * menu offers. The row holds none of the artist's songs, so an action reads their top songs as it
+ * runs, from the query the artist page reads, and does nothing for an artist without any.
  */
-const useArtistVoiceOver = (artist: ArtistLine): ReadonlyArray<AccessibilityAction> => {
+export const useArtistVoiceOver = (artist: ArtistLine): ReadonlyArray<AccessibilityAction> => {
   const music = useMusic();
   const { playNext } = usePlayerActions();
   const { playAll } = usePlayList();

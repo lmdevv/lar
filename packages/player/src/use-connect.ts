@@ -53,7 +53,9 @@ const asTrackId = Brand.nominal<TrackRef["id"]>();
 
 const asAlbumId = Brand.nominal<AlbumId>();
 
-const connectCommands = (platform: Sdk): ConnectCommands => ({
+const asSessionId = Brand.nominal<NonNullable<ReportedPlayback["session"]>>();
+
+const connectCommands = (platform: Sdk, controller: PlaybackController): ConnectCommands => ({
   report: async (song, applied, output) => {
     const playback: ReportedPlayback | null =
       song === null
@@ -64,9 +66,14 @@ const connectCommands = (platform: Sdk): ConnectCommands => ({
             positionMs: song.positionMs,
           };
 
+    const { sessionId } = controller;
+
     const { reportedAt } = await platform.core.connect.player.report({
       output,
-      playback,
+      playback:
+        playback === null || sessionId === undefined
+          ? playback
+          : { ...playback, session: asSessionId(sessionId) },
       applied,
     });
 
@@ -129,6 +136,7 @@ export interface ConnectHost {
 
 /** Connect as the player sees it: this device, the listener's other devices, and the one it follows. */
 export interface ConnectView {
+  readonly leading: boolean;
   /** This client's device; null until the core says, or for a session on no device. */
   readonly deviceId: string | null;
   /** The listener's other own devices that are online, newest report first. */
@@ -213,7 +221,13 @@ export const useConnect = (
   const speaks = deviceId !== null && onCore;
 
   const [player] = useState(
-    () => new ConnectPlayer(controller, connectCommands(platform), systemConnectClock, diagnostics),
+    () =>
+      new ConnectPlayer(
+        controller,
+        connectCommands(platform, controller),
+        systemConnectClock,
+        diagnostics,
+      ),
   );
 
   // A phone that plays its own queue of downloads takes no request until it hands it back; it
@@ -322,6 +336,7 @@ export const useConnect = (
   return useMemo(
     () => ({
       deviceId,
+      leading: (me.status === "success" && !speaks) || leading,
       devices,
       remote,
       here,
@@ -331,7 +346,7 @@ export const useConnect = (
       onPlayback: reports.subscribe,
       serverNow: () => player.serverNow(),
     }),
-    [deviceId, devices, remote, here, player, reports],
+    [deviceId, devices, remote, here, player, reports, speaks, leading, me.status],
   );
 };
 

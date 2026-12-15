@@ -10,6 +10,7 @@ import {
   Redacted,
   Schema,
   Stream,
+  SubscriptionRef,
 } from "effect";
 
 import { SignInRoute } from "../auth";
@@ -41,6 +42,8 @@ export interface PlatformOptions {
   readonly signInFetch?: typeof fetch;
   /** `websocket` (default) for apps; `http` for short-lived scripts. */
   readonly connection?: "websocket" | "http";
+  /** Which command names `onConnection` counts in `pendingMutations`. Defaults to all mutations. */
+  readonly countMutation?: (name: string) => boolean;
   /**
    * Where the session's tokens live: a store this client owns, or a `SharedStore` the origin's
    * clients share, such as the browser's IndexedDB (`openIndexedDb`); memory when omitted.
@@ -253,10 +256,27 @@ export const createPlatform = (options: PlatformOptions): PlatformSdk => {
   const withClient = <A, E>(f: (client: Client.Interface) => Effect.Effect<A, E>) =>
     runtime.runPromise(Effect.flatMap(Client.Client, f));
 
+  const counted =
+    options.countMutation === undefined
+      ? null
+      : { includes: options.countMutation, total: Effect.runSync(SubscriptionRef.make(0)) };
+
   const call =
     <Kind extends FunctionKind, Args, Result>(command: Command<Kind, Args, Result>) =>
     (...params: Params<Args>) =>
-      withClient((client) => client.run(command, params));
+      withClient((client) => {
+        const run = client.run(command, params);
+
+        if (command.kind !== "mutation" || counted === null || !counted.includes(command.name)) {
+          return run;
+        }
+
+        return Effect.acquireUseRelease(
+          SubscriptionRef.update(counted.total, (n) => n + 1),
+          () => run,
+          () => SubscriptionRef.update(counted.total, (n) => n - 1),
+        );
+      });
 
   const kept = QueryWatch.keeper(runtime, QueryWatch.DEFAULT_KEEP);
   let sessionChangesInOtherTabs: Fiber.Fiber<void, unknown> | null = null;
@@ -350,11 +370,22 @@ export const createPlatform = (options: PlatformOptions): PlatformSdk => {
   };
 
   const onConnection: PlatformSdk["onConnection"] = (listener) => {
+    const connection = Stream.unwrap(Effect.map(Client.Client, (client) => client.connection));
+
+    const states =
+      counted === null
+        ? connection
+        : Stream.zipLatestWith(
+            connection,
+            SubscriptionRef.changes(counted.total),
+            (state, pendingMutations) => ({
+              ...state,
+              pendingMutations,
+            }),
+          );
+
     const fiber = runtime.runFork(
-      Stream.runForEach(
-        Stream.unwrap(Effect.map(Client.Client, (client) => client.connection)),
-        (state) => Effect.sync(() => listener(state)),
-      ),
+      Stream.runForEach(states, (state) => Effect.sync(() => listener(state))),
     );
 
     return () => Effect.runPromise(Fiber.interrupt(fiber));

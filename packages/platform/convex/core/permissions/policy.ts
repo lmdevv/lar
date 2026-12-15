@@ -358,7 +358,8 @@ const rank = (level: Level): number => levels.indexOf(level);
 const outsideList = (limits: Restrictions, library: LibraryId): boolean =>
   limits.libraries !== null && !limits.libraries.includes(library);
 
-const ratingHides = (limits: Restrictions, facts: ContentFacts): boolean => {
+/** Whether the rating filter hides an item in a library the person can already see. */
+export const ratingHides = (limits: Restrictions, facts: ContentFacts): boolean => {
   if (facts.domain === "music") return facts.explicit && limits.hideExplicitMusic;
 
   return facts.rating.kind === "unrated"

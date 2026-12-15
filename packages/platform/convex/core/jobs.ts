@@ -37,17 +37,17 @@ export const { list } = register({
     const page =
       status === undefined
         ? await paginateAtMost(
-            ctx.db,
+            ctx,
             { table: "jobs", index: "by_creation_time", order: "desc" },
             paginationOpts,
             rows,
           )
         : await paginateAtMost(
-            ctx.db,
+            ctx,
             {
               table: "jobs",
               index: "by_status",
-              range: (q) => q.eq("status", status),
+              where: [["status", status]],
               order: "desc",
             },
             paginationOpts,

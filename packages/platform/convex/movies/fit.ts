@@ -65,6 +65,7 @@ export const TABLE_BYTES = {
   collections: DOCUMENT_BYTES.collections,
   collectionItems: DOCUMENT_BYTES.small,
   watchProgress: DOCUMENT_BYTES.small,
+  moviePlaybackStarts: DOCUMENT_BYTES.small,
   viewings: DOCUMENT_BYTES.viewings,
   myList: DOCUMENT_BYTES.small,
   watchMarks: DOCUMENT_BYTES.small,

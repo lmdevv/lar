@@ -1,10 +1,7 @@
 import { fail } from "./errors";
 
 /**
- * The most play time one start keeps, a viewing's watched time or a listen's heard time. The
- * server keeps the player's count up to this and checks it against no clock: the player counts on
- * its monotonic clock, while the device's wall clock can be set at any moment and the server's can
- * step. No real start plays a day.
+ * The maximum monotonic play-time count for one viewing or listen.
  */
 export const MOST_PLAYED_MS = 24 * 60 * 60 * 1000;
 

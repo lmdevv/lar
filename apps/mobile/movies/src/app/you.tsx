@@ -18,6 +18,7 @@ import { PersonAvatar } from "@/components/profile-avatar";
 import { Icon } from "@/components/ui/icon";
 import { IconButton } from "@/components/ui/icon-button";
 import { ListRow } from "@/components/ui/list-row";
+import { NavHeader } from "@/components/ui/nav-header";
 import { READABLE_COLUMN, Screen } from "@/components/ui/screen";
 import { Text } from "@/components/ui/text";
 import { plural } from "@/lib/browse";
@@ -35,19 +36,16 @@ export default function You() {
     <Screen
       edges={["top"]}
       header={
-        <View className={`h-16 flex-row items-center gap-3 ${READABLE_COLUMN}`}>
-          <Text
-            variant="largeTitle"
-            className="flex-1"
-            numberOfLines={1}
-            accessibilityRole="header"
-          >
-            You
-          </Text>
-          <IconButton
-            icon={Settings2}
-            label="App Settings"
-            onPress={() => router.push("/settings")}
+        <View className={READABLE_COLUMN}>
+          <NavHeader
+            title="You"
+            trailing={
+              <IconButton
+                icon={Settings2}
+                label="App Settings"
+                onPress={() => router.push("/settings")}
+              />
+            }
           />
         </View>
       }

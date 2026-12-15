@@ -1,5 +1,6 @@
 import { describeFailure, isFailure } from "@lar-media/ui/lib/failure";
 
+import { isAnswerBusy } from "./device";
 import type { Answer, CodeProblem, DeviceStep } from "./device";
 import type { Lookup } from "./lookup";
 import { codeLetters } from "./user-code";
@@ -93,8 +94,7 @@ export const deviceStep = (inputs: DeviceInputs): DeviceStep => {
     };
   }
 
-  const busy = answer.kind === "approving" || answer.kind === "denying";
-  const problem = busy ? null : problemOf(submitted, lookup.data.state);
+  const problem = isAnswerBusy(answer) ? null : problemOf(submitted, lookup.data.state);
 
   if (problem === null) {
     return {

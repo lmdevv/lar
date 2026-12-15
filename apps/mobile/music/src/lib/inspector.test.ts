@@ -33,6 +33,11 @@ describe("shownTab", () => {
     expect(shownTab("queue", "ready", "lyrics")).toBe("queue");
     expect(shownTab("about", "none", "queue")).toBe("about");
   });
+
+  it("shows the queue while a Jam song is hidden, then returns to the picked tab", () => {
+    expect(shownTab("about", "none", null, true)).toBe("queue");
+    expect(shownTab("about", "ready", "lyrics", false)).toBe("about");
+  });
 });
 
 const tabsThrough = (

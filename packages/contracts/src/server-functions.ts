@@ -8,11 +8,14 @@ import { Schema } from "effect";
 
 import type { FunctionPath } from "./command";
 import {
+  ApiKeyId,
   BackupId,
   EpisodeId,
   JobId,
   LibraryId,
   MediaFileId,
+  OAuthAuthRequestId,
+  OAuthClientId,
   PersonId,
   TitleId,
   TrackId,
@@ -845,6 +848,115 @@ export const serverFunctions = {
     path: "core/guests/access:agents",
     args: Schema.Struct({}),
     result: Schema.Struct({ internet: Schema.Boolean }),
+  }),
+  oauthRegisterClient: serverMutation({
+    name: "core.auth.oauth.registerClient",
+    path: "core/auth/oauth:registerClient",
+    args: Schema.Struct({
+      name: Schema.String,
+      redirectUris: Schema.Array(Schema.String),
+      applicationType: Schema.Literals(["native", "web"]),
+    }),
+    result: Schema.Union([
+      Schema.Struct({
+        outcome: Schema.Literal("registered"),
+        clientId: OAuthClientId,
+        name: Schema.String,
+        redirectUris: Schema.Array(Schema.String),
+        applicationType: Schema.Literals(["native", "web"]),
+      }),
+      Schema.Struct({
+        outcome: Schema.Literal("invalid_redirect_uri"),
+        description: Schema.String,
+      }),
+    ]),
+  }),
+  oauthStartAuth: serverMutation({
+    name: "core.auth.oauth.startAuth",
+    path: "core/auth/oauth:startAuth",
+    args: Schema.Struct({
+      clientId: Schema.String,
+      redirectUri: Schema.String,
+      resource: Schema.String,
+      codeChallenge: Schema.String,
+      clientState: Schema.optionalKey(Schema.String),
+      requestedScopes: Schema.Array(Schema.String),
+    }),
+    result: Schema.Union([
+      Schema.Struct({
+        outcome: Schema.Literal("created"),
+        requestId: OAuthAuthRequestId,
+        expiresAt: EpochMillis,
+      }),
+      Schema.Struct({ outcome: Schema.Literal("invalid_client") }),
+      Schema.Struct({ outcome: Schema.Literal("invalid_redirect_uri") }),
+      Schema.Struct({ outcome: Schema.Literal("rate_limited") }),
+    ]),
+  }),
+  oauthVerifyClientRedirect: serverQuery({
+    name: "core.auth.oauth.verifyClientRedirect",
+    path: "core/auth/oauth:verifyClientRedirect",
+    args: Schema.Struct({
+      clientId: Schema.String,
+      redirectUri: Schema.String,
+    }),
+    result: Schema.Struct({ valid: Schema.Boolean }),
+  }),
+  oauthExchangeCode: serverMutation({
+    name: "core.auth.oauth.exchangeCode",
+    path: "core/auth/oauth:exchangeCode",
+    args: Schema.Struct({
+      requestId: Schema.String,
+      codeSecretHash: Schema.String,
+      clientId: Schema.String,
+      redirectUri: Schema.String,
+      resource: Schema.optionalKey(Schema.String),
+      codeVerifier: Schema.String,
+      accessTokenHash: Schema.String,
+      refreshTokenHash: Schema.String,
+    }),
+    result: Schema.Union([
+      Schema.Struct({
+        outcome: Schema.Literal("issued"),
+        keyId: ApiKeyId,
+        expiresIn: Schema.Int,
+        scope: Schema.String,
+      }),
+      Schema.Struct({ outcome: Schema.Literal("invalid_grant"), description: Schema.String }),
+      Schema.Struct({ outcome: Schema.Literal("invalid_client"), description: Schema.String }),
+    ]),
+  }),
+  oauthRefreshGrant: serverMutation({
+    name: "core.auth.oauth.refreshGrant",
+    path: "core/auth/oauth:refreshGrant",
+    args: Schema.Struct({
+      keyId: Schema.String,
+      refreshSecretHash: Schema.String,
+      clientId: Schema.String,
+      resource: Schema.optionalKey(Schema.String),
+      newAccessTokenHash: Schema.String,
+      newRefreshTokenHash: Schema.String,
+    }),
+    result: Schema.Union([
+      Schema.Struct({
+        outcome: Schema.Literal("issued"),
+        keyId: ApiKeyId,
+        expiresIn: Schema.Int,
+        scope: Schema.String,
+      }),
+      Schema.Struct({ outcome: Schema.Literal("invalid_grant"), description: Schema.String }),
+    ]),
+  }),
+  oauthRevokeToken: serverMutation({
+    name: "core.auth.oauth.revokeToken",
+    path: "core/auth/oauth:revokeToken",
+    args: Schema.Struct({
+      tokenKind: Schema.Literals(["access", "refresh"]),
+      keyId: Schema.String,
+      secretHash: Schema.String,
+      clientId: Schema.optionalKey(Schema.String),
+    }),
+    result: Schema.Struct({ revoked: Schema.Boolean }),
   }),
   importAllowed: serverQuery({
     name: "movies.imports.mayImport",

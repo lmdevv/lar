@@ -3,12 +3,22 @@ import type { MobileData } from "../preferences";
 /** The network as the player needs to know it; `unknown` when the system can't tell. */
 export type Connection = "cellular" | "other" | "unknown";
 
-/** What happens before a stream starts. */
-export type MobileDataStep = "play" | "ask" | "wifiOnly";
+/** What the player does on the current connection. */
+export type MobileDataStep = "play" | "ask" | "wifiOnly" | "resume" | "checking";
 
-/** The step for `preference` on `connection`. */
-export const mobileDataStep = (preference: MobileData, connection: Connection): MobileDataStep => {
-  if (connection !== "cellular" || preference === "allowStreaming") return "play";
+/** The step on a changed connection, retaining a block while the network is unknown. */
+export const mobileDataStep = (
+  preference: MobileData,
+  connection: Connection,
+  previous: MobileDataStep = "checking",
+): MobileDataStep => {
+  if (preference === "allowStreaming") return "play";
+
+  if (connection === "unknown") return previous === "checking" ? "play" : previous;
+
+  if (connection === "other") {
+    return previous === "wifiOnly" || previous === "resume" ? "resume" : "play";
+  }
 
   return preference === "askFirst" ? "ask" : "wifiOnly";
 };

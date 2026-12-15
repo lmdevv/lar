@@ -7,9 +7,11 @@ import type { Handlers as PlaylistHandlers } from "../../commands/music/playlist
 import type { Handlers as TrackHandlers } from "../../commands/music/tracks";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { DatabaseReader } from "../_generated/server";
+import type { Reach } from "../core/permissions/grants";
 import { issueShareableTicket } from "../core/tickets";
 import { plus } from "../movies/reads";
 import type { Reads } from "../movies/reads";
+import { visibleCounts } from "./explicitTotals";
 import { getsOf, rowsOf } from "./reads";
 import type { ArtistCredit } from "./validators";
 
@@ -57,6 +59,10 @@ export interface MusicPresenter {
   readonly trackFacts: (track: Doc<"tracks">) => Promise<TrackFacts>;
   /** A song's facts with whether the caller likes it. */
   readonly track: (track: Doc<"tracks">, liked: boolean) => Promise<Track>;
+}
+
+/** Album and artist counts reflect the songs visible to this listener. */
+export interface CatalogPresenter extends MusicPresenter {
   readonly album: (album: Doc<"albums">) => Promise<AlbumCard>;
   /** An album's public facts, for a household read and a guest's alike. */
   readonly albumFacts: (album: Doc<"albums">) => Promise<AlbumFacts>;
@@ -114,35 +120,54 @@ export const musicPresenter = (): MusicPresenter => {
     artUrl: await art(track.artHash),
   });
 
-  const album = async (row: Doc<"albums">): Promise<AlbumCard> => ({
+  return {
+    art,
+    trackFacts,
+    track: async (track, liked) => ({ ...(await trackFacts(track)), liked }),
+  };
+};
+
+/** Shares artwork tickets and pending explicit counts across the cards in a call. */
+export const catalogPresenter = (db: DatabaseReader, reach: Reach): CatalogPresenter => {
+  const present = musicPresenter();
+  const counts = visibleCounts(db, reach);
+
+  const album = async (row: Doc<"albums">, trackCount: number): Promise<AlbumCard> => ({
     id: row._id,
     title: row.title,
     artist: row.artistName,
     artistId: row.artistId,
     credits: creditsOf(row),
     year: row.year,
-    artUrl: await art(row.artHash),
-    trackCount: row.trackCount,
+    artUrl: await present.art(row.artHash),
+    trackCount,
   });
 
   return {
-    art,
-    trackFacts,
-    track: async (track, liked) => ({ ...(await trackFacts(track)), liked }),
-    album,
-    albumFacts: async (row) => ({
-      album: await album(row),
-      durationMs: row.durationMs,
-      genre: row.genre,
-      format: row.format,
-    }),
-    artist: async (artist, artHash) => ({
-      id: artist._id,
-      name: artist.name,
-      albumCount: artist.albumCount,
-      trackCount: artist.trackCount ?? 0,
-      artUrl: await art(artHash),
-    }),
+    ...present,
+    album: async (row) => album(row, (await counts.album(row, "card")).tracks),
+    albumFacts: async (row) => {
+      const totals = await counts.album(row, "detail");
+
+      return {
+        album: await album(row, totals.tracks),
+        durationMs: totals.durationMs,
+        genre: row.genre,
+        format: row.format,
+      };
+    },
+    artist: async (artist, artHash) => {
+      const trackCount = await counts.artist(artist);
+
+      const card = {
+        id: artist._id,
+        name: artist.name,
+        albumCount: artist.albumCount,
+        artUrl: await present.art(artHash),
+      };
+
+      return trackCount === undefined ? card : { ...card, trackCount };
+    },
   };
 };
 

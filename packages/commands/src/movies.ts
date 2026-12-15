@@ -956,7 +956,7 @@ export const movies = [
     scope: "movies:edit",
     args: {
       titleId: v.id("titles"),
-      set: metadataOverrides,
+      set: v.optional(metadataOverrides),
       clear: v.optional(v.array(metadataField)),
     },
     result: v.null(),

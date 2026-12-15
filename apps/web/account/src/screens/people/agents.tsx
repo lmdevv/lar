@@ -7,6 +7,7 @@ import { useState } from "react";
 
 import { useActions } from "@/components/admin/action";
 import {
+  CopyButton,
   CopyField,
   ItemRow,
   Muted,
@@ -18,7 +19,16 @@ import {
 import { PageHeader } from "@/components/page-header";
 import { useMe } from "@/session/me";
 
-import { AGENT_NAMES, AGENT_ORDER, setupLines, skillUrl, waysOf, wayFor } from "./agent-setup";
+import {
+  AGENT_NAMES,
+  AGENT_ORDER,
+  browserSetup,
+  setupLines,
+  setupPrompt,
+  skillUrl,
+  waysOf,
+  wayFor,
+} from "./agent-setup";
 import type { Agent, SetupValues, Way } from "./agent-setup";
 import {
   CreateKeyForm,
@@ -100,10 +110,7 @@ export function ConnectAgentScreen({
   );
 }
 
-/**
- * The agent and its way, Create key or the key just made when the way needs one, then the setup
- * lines, each with Copy, and the skill when the agent runs the CLI.
- */
+/** Offers a local setup prompt or browser sign-in, with manual setup for either connection. */
 export function ConnectAgentView({
   agent,
   way,
@@ -157,6 +164,19 @@ export function ConnectAgentView({
   const key = made?.created.key ?? null;
   const lines = setupLines(agent, shown, { ...values, publicMcpUrl, key });
 
+  const manual = (
+    <ol aria-label="Setup" className="flex min-w-0 flex-col gap-3">
+      {lines.map((line) => (
+        <li key={line.label} className="flex min-w-0 flex-col gap-1.5">
+          <span className="font-sans text-label/label font-medium text-text-muted">
+            {line.label}
+          </span>
+          <CopyField value={line.text} label={line.label} wraps />
+        </li>
+      ))}
+    </ol>
+  );
+
   return (
     <>
       <PageHeader title="Connect an agent" />
@@ -180,15 +200,56 @@ export function ConnectAgentView({
           />
         )}
       </Section>
-      {shown === "computer" ? null : made === null ? (
-        <CreateKeyForm
-          key={agent}
-          grantable={grantable}
-          agentsFromInternet={publicAddress !== null}
-          pending={creating}
-          defaultName={AGENT_NAMES[agent].keyName}
-          onCreate={onCreate}
-        />
+      {shown === "computer" && agent !== "executor" ? (
+        <Section title="Setup prompt">
+          <LocalSetup key={agent} agent={agent} coreUrl={values.coreUrl} />
+          <details>
+            <summary className="cursor-pointer text-label/label font-medium text-text">
+              Manual setup
+            </summary>
+            <div className="mt-4 flex min-w-0 flex-col gap-4">
+              {manual}
+              <OutLink href={skillUrl(release)}>CLI skill</OutLink>
+            </div>
+          </details>
+        </Section>
+      ) : made === null ? (
+        <>
+          <Section title="Connect with OAuth">
+            <Muted>{BROWSER_STEPS[agent]}</Muted>
+            <CopyField
+              key={agent}
+              value={browserSetup(agent, values.mcpUrl)}
+              label={agent === "claude" || agent === "codex" ? "OAuth command" : "MCP URL"}
+              wraps
+            />
+            <Muted>
+              Your browser and the agent must both reach this household address. Review the
+              callback, choose permissions and an expiry, then select Approve.
+            </Muted>
+          </Section>
+          <details key={agent} className="border-t border-hairline pt-6">
+            <summary className="cursor-pointer text-label/label font-medium text-text">
+              Use an API key instead
+            </summary>
+            <div className="mt-6 flex min-w-0 flex-col gap-8">
+              <CreateKeyForm
+                grantable={grantable}
+                agentsFromInternet={publicAddress !== null}
+                pending={creating}
+                defaultName={AGENT_NAMES[agent].keyName}
+                onCreate={onCreate}
+              />
+              <Section title="Manual setup">
+                <Muted>
+                  Already have a key? Replace mk_your_key with it. {KEY_STEPS[agent]}
+                  Keep keys out of chat.
+                </Muted>
+                {manual}
+              </Section>
+            </div>
+          </details>
+        </>
       ) : (
         <Section title="Key created">
           <ItemRow
@@ -209,25 +270,56 @@ export function ConnectAgentView({
             {homeOnly ? `It shows only this once. ${HOME_ONLY}.` : "It shows only this once."}
           </Muted>
           {made.internet === "failed" ? <Notice>{SWITCH_FAILED}</Notice> : null}
+          <Muted>{KEY_STEPS[agent]} Keep this key out of chat.</Muted>
+          {manual}
         </Section>
       )}
-      <Section title="Set up">
-        <ol aria-label="Setup" className="flex min-w-0 flex-col gap-3">
-          {lines.map((line) => (
-            <li key={line.label} className="flex min-w-0 flex-col gap-1.5">
-              <span className="font-sans text-label/label font-medium text-text-muted">
-                {line.label}
-              </span>
-              <CopyField value={line.text} label={line.label} wraps />
-            </li>
-          ))}
-        </ol>
-        {shown === "computer" ? (
-          <div>
-            <OutLink href={skillUrl(release)}>Skill</OutLink>
-          </div>
-        ) : null}
-      </Section>
+    </>
+  );
+}
+
+const BROWSER_STEPS: Record<Agent, string> = {
+  claude: "Run this command in a terminal. In Claude Code, open /mcp, select lar and sign in.",
+  codex: "Run this command in a terminal. If your browser doesn’t open, run codex mcp login lar.",
+  executor:
+    "In Executor Local, choose Add app, then From an MCP server. Paste this URL, add the app and select Connect new account.",
+  other:
+    "Paste this URL into your client’s HTTP MCP settings and start browser sign-in. If your client doesn’t support OAuth, use an API key below.",
+};
+
+const KEY_STEPS: Record<Agent, string> = {
+  claude: "Run Add in your terminal, then open Claude Code.",
+  codex: "Run Add and Key in your terminal, then launch Codex from that same shell.",
+  executor:
+    "In Executor, enter the URL and add the Authorization header in the connection settings.",
+  other: "Enter the URL and Authorization header in your client’s MCP settings.",
+};
+
+function LocalSetup({
+  agent,
+  coreUrl,
+}: {
+  readonly agent: Exclude<Agent, "executor">;
+  readonly coreUrl: string;
+}) {
+  const prompt = setupPrompt(agent, coreUrl);
+  const client = agent === "other" ? "your coding agent" : AGENT_NAMES[agent].label;
+
+  return (
+    <>
+      <Muted>
+        Paste this into {client}. Open the link it gives you or choose Approve a device in Lar.
+        Check the code and permissions before approving.
+      </Muted>
+      <div className="flex min-w-0 flex-col items-start gap-4 rounded-control border border-hairline bg-bg p-4">
+        <output
+          aria-label="Setup prompt"
+          className="text-body/body wrap-anywhere text-text select-all"
+        >
+          {prompt}
+        </output>
+        <CopyButton value={prompt} label="setup prompt" caption="Copy setup prompt" />
+      </div>
     </>
   );
 }

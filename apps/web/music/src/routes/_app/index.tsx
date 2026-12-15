@@ -13,6 +13,7 @@ import { Artwork } from "@/components/library/artwork";
 import { ProgressBar, useActiveScan } from "@/components/library/scans";
 import type { ActiveScan } from "@/components/library/scans";
 import { MixShelf, PHONE_RAIL, SHELF_TITLES, Shelf, SongShelf } from "@/components/library/shelves";
+import { AlbumContextMenu, PlaylistContextMenu } from "@/components/playlists/collection-menu";
 import { ACCOUNT_LIBRARIES } from "@/lib/account-links";
 import { jobEta, jobPercent } from "@/lib/job-progress";
 import type { AlbumCard as Album } from "@/lib/models";
@@ -132,37 +133,39 @@ function HomeScreen() {
           <div className="grid grid-cols-2 gap-2 xl:grid-cols-3">
             {tiles.map((tile) =>
               tile.kind === "album" ? (
-                <QuickTile
-                  key={tile.album.id}
-                  title={tile.album.title}
-                  artUrl={tile.album.artUrl}
-                  seed={tile.album.id}
-                  playing={tile.album.id === playingAlbum}
-                  to={
-                    <Link
-                      to="/albums/$albumId"
-                      params={{ albumId: tile.album.id }}
-                      aria-label={tile.album.title}
-                      className={TILE_LINK}
-                    />
-                  }
-                />
+                <AlbumContextMenu key={tile.album.id} album={tile.album}>
+                  <QuickTile
+                    title={tile.album.title}
+                    artUrl={tile.album.artUrl}
+                    seed={tile.album.id}
+                    playing={tile.album.id === playingAlbum}
+                    to={
+                      <Link
+                        to="/albums/$albumId"
+                        params={{ albumId: tile.album.id }}
+                        aria-label={tile.album.title}
+                        className={TILE_LINK}
+                      />
+                    }
+                  />
+                </AlbumContextMenu>
               ) : (
-                <QuickTile
-                  key={tile.playlist.id}
-                  title={tile.playlist.name}
-                  artUrl={tile.playlist.artUrls[0] ?? null}
-                  seed={tile.playlist.id}
-                  playing={false}
-                  to={
-                    <Link
-                      to="/playlists/$playlistId"
-                      params={{ playlistId: tile.playlist.id }}
-                      aria-label={tile.playlist.name}
-                      className={TILE_LINK}
-                    />
-                  }
-                />
+                <PlaylistContextMenu key={tile.playlist.id} playlist={tile.playlist}>
+                  <QuickTile
+                    title={tile.playlist.name}
+                    artUrl={tile.playlist.artUrls[0] ?? null}
+                    seed={tile.playlist.id}
+                    playing={false}
+                    to={
+                      <Link
+                        to="/playlists/$playlistId"
+                        params={{ playlistId: tile.playlist.id }}
+                        aria-label={tile.playlist.name}
+                        className={TILE_LINK}
+                      />
+                    }
+                  />
+                </PlaylistContextMenu>
               ),
             )}
           </div>
@@ -400,29 +403,30 @@ function PhoneCards({ albums }: { readonly albums: ReadonlyArray<Album> }) {
   return (
     <div className="flex snap-x snap-mandatory gap-3 overflow-x-auto scroll-px-5 px-5 [scrollbar-width:none]">
       {albums.slice(0, 8).map((album) => (
-        <Link
-          key={album.id}
-          to="/albums/$albumId"
-          params={{ albumId: album.id }}
-          className="shrink-0 snap-start"
-        >
-          <Artwork
-            url={album.artUrl}
-            seed={album.id}
-            className="flex h-80 w-62.5 flex-col justify-end rounded-phone-card p-4"
+        <AlbumContextMenu key={album.id} album={album}>
+          <Link
+            to="/albums/$albumId"
+            params={{ albumId: album.id }}
+            className="shrink-0 snap-start"
           >
-            <span
-              aria-hidden
-              className="absolute inset-x-0 bottom-0 h-1/2 bg-linear-to-t from-dark-canvas/65 to-transparent"
-            />
-            <span className="relative font-sans text-phone-card leading-lg font-heavy tracking-snug text-dark-text drop-shadow-sm">
-              {album.title}
-            </span>
-            <span className="relative pt-1 font-sans text-sm/sm text-dark-text/75">
-              <ArtistCredits item={album} links={false} />
-            </span>
-          </Artwork>
-        </Link>
+            <Artwork
+              url={album.artUrl}
+              seed={album.id}
+              className="flex h-80 w-62.5 flex-col justify-end rounded-phone-card p-4"
+            >
+              <span
+                aria-hidden
+                className="absolute inset-x-0 bottom-0 h-1/2 bg-linear-to-t from-dark-canvas/65 to-transparent"
+              />
+              <span className="relative font-sans text-phone-card leading-lg font-heavy tracking-snug text-dark-text drop-shadow-sm">
+                {album.title}
+              </span>
+              <span className="relative pt-1 font-sans text-sm/sm text-dark-text/75">
+                <ArtistCredits item={album} links={false} />
+              </span>
+            </Artwork>
+          </Link>
+        </AlbumContextMenu>
       ))}
     </div>
   );
@@ -433,20 +437,21 @@ function PhoneCovers({ albums }: { readonly albums: ReadonlyArray<Album> }) {
   return (
     <div className={PHONE_RAIL}>
       {albums.map((album) => (
-        <Link
-          key={album.id}
-          to="/albums/$albumId"
-          params={{ albumId: album.id }}
-          className="flex w-42.5 shrink-0 snap-start flex-col gap-1.5"
-        >
-          <Artwork url={album.artUrl} seed={album.id} className="size-42.5 rounded-phone-art" />
-          <span className="flex flex-col">
-            <span className="truncate font-sans text-sm/sm text-text">{album.title}</span>
-            <span className="truncate font-sans text-sm/sm text-text-muted">
-              <ArtistCredits item={album} links={false} />
+        <AlbumContextMenu key={album.id} album={album}>
+          <Link
+            to="/albums/$albumId"
+            params={{ albumId: album.id }}
+            className="flex w-42.5 shrink-0 snap-start flex-col gap-1.5"
+          >
+            <Artwork url={album.artUrl} seed={album.id} className="size-42.5 rounded-phone-art" />
+            <span className="flex flex-col">
+              <span className="truncate font-sans text-sm/sm text-text">{album.title}</span>
+              <span className="truncate font-sans text-sm/sm text-text-muted">
+                <ArtistCredits item={album} links={false} />
+              </span>
             </span>
-          </span>
-        </Link>
+          </Link>
+        </AlbumContextMenu>
       ))}
     </div>
   );

@@ -14,7 +14,6 @@ const affected = (...paths: ReadonlyArray<string>): ReadonlyArray<string> =>
   workspaces(["-"], paths.join("\n"));
 
 const everyPackage = [
-  "apps/bench",
   "apps/cli",
   "apps/docs",
   "apps/media",

@@ -8,6 +8,7 @@ import { apiKeyProvider } from "./core/auth/apiKeys";
 import { deviceCodeProvider } from "./core/auth/deviceCodes";
 import { grantProvider } from "./core/auth/deviceGrants";
 import { guestProvider, inviteProvider, resetProvider, setupProvider } from "./core/auth/flows";
+import { mcpOAuthProvider } from "./core/auth/oauth";
 import { passwordProvider } from "./core/auth/password";
 import { decideRefresh, signOutCaller, storeCall } from "./core/auth/store";
 import { tileProvider } from "./core/auth/tiles";
@@ -30,6 +31,7 @@ export const {
   providers: [
     passwordProvider,
     apiKeyProvider,
+    mcpOAuthProvider,
     deviceCodeProvider,
     setupProvider,
     inviteProvider,

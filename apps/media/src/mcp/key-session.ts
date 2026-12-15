@@ -10,8 +10,17 @@ import type { CallError } from "@lar-media/sdk/effect";
 import { Platform, TokenStorage } from "@lar-media/sdk/effect";
 import type { Session } from "@lar-media/tools/command";
 import type { Caller } from "@lar-media/tools/tools";
-import { Array as Arr, Context, Duration, Effect, Layer, Predicate, Schema } from "effect";
-import type { Redacted, Scope } from "effect";
+import {
+  Array as Arr,
+  Context,
+  Duration,
+  Effect,
+  Layer,
+  Predicate,
+  Redacted,
+  Schema,
+} from "effect";
+import type { Scope } from "effect";
 
 import type { Passes } from "../http/sign-in-passes.ts";
 import { passedSignIn } from "../http/sign-in-passes.ts";
@@ -45,6 +54,8 @@ export class CoreUnavailable extends Schema.TaggedError<
 
 /** One key's session: who it is for the tools, how they run as it, and whether it still holds. */
 export interface KeySession {
+  /** Identifies an MCP server with a fixed caller and tool list. */
+  readonly serverId: string;
   /** The person the key belongs to. */
   readonly userId: string;
   /** The session's scopes, signed in by a key. */
@@ -94,14 +105,24 @@ const sameScopes = (held: ReadonlyArray<string>, listed: ReadonlyArray<string>):
   held.length === listed.length && Arr.every(held, (scope) => listed.includes(scope));
 
 /**
- * Redeems `key` into a core session, as the client at `address` would through the sign-in boundary
- * at `door`, and ends that session on the core when the scope closes. The core refuses a key at the
- * guest door unless it may be used from the internet now. Fails with `KeyRefused` for every key the
- * core refuses, alike, and with `CoreUnavailable` when the core does not say.
+ * A bearer credential `/mcp` redeems on the core: either a manual API key (`mk_...`) or an opaque
+ * MCP OAuth access token (`moa_...`) bound to the door's canonical MCP resource URI.
+ */
+export type Credential =
+  | { readonly kind: "apiKey"; readonly key: Redacted.Redacted }
+  | { readonly kind: "oauth"; readonly token: Redacted.Redacted; readonly resource: string };
+
+/**
+ * Redeems `credential` into a core session, as the client at `address` would through the sign-in
+ * boundary at `door`, and ends that session on the core when the scope closes. The core refuses a
+ * credential at the guest door unless it may be used from the internet now, and refuses an OAuth
+ * access token unless its door, canonical resource, and access deadline all hold. Fails with
+ * `KeyRefused` for every refused credential, alike, and with `CoreUnavailable` when the core does
+ * not say.
  */
 export const redeem = (
   options: Options,
-  key: Redacted.Redacted,
+  credential: Credential,
   address: string,
   door: PassDoor,
 ): Effect.Effect<KeySession, KeyRefused | CoreUnavailable, Scope.Scope> =>
@@ -122,7 +143,15 @@ export const redeem = (
 
     const platform = Context.get(built, Platform.Platform);
 
-    yield* platform.session.signIn(Platform.Credentials.ApiKey({ key })).pipe(
+    const signInCredentials =
+      credential.kind === "apiKey"
+        ? Platform.Credentials.ApiKey({ key: credential.key })
+        : Platform.Credentials.McpOAuth({
+            token: credential.token,
+            resource: credential.resource,
+          });
+
+    yield* platform.session.signIn(signInCredentials).pipe(
       // Memory storage cannot fail.
       Effect.catchTag("TokenStorageError", Effect.die),
       Effect.mapError(signInFailure),
@@ -164,7 +193,21 @@ export const redeem = (
       }),
     );
 
+    // Only the core can authenticate the grant id in `moa_<id>.<secret>`. A refresh changes
+    // the secret and core session, but keeps the transport while the caller's scopes match.
+    const identity =
+      credential.kind === "oauth"
+        ? Redacted.value(credential.token).split(".", 1)[0]
+        : current.sessionId;
+
     return {
+      serverId: JSON.stringify([
+        door,
+        credential.kind,
+        identity,
+        current.userId,
+        current.scopes.toSorted(),
+      ]),
       userId: current.userId,
       caller: { scopes: current.scopes, viaKey: true, door },
       session: { platform, mediaUrl: options.mediaUrl },

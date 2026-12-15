@@ -404,7 +404,7 @@ const songOf = (item: DomainItem | null): Id<"tracks"> | null =>
  * on a pause, seek, or skip that leaves its entries as they are (ADR 0017).
  */
 export const queuePage = async (
-  ctx: Pick<QueryCtx, "db">,
+  ctx: Pick<QueryCtx, "db" | "runQuery">,
   caller: Principal,
   domain: ContentDomain,
   options: PaginationOptions,
@@ -414,11 +414,11 @@ export const queuePage = async (
   const playable = playableBy(ctx.db, reach);
 
   const found = await paginateAtMost(
-    ctx.db,
+    ctx,
     {
       table: "togetherEntries",
       index: "by_session_order",
-      range: (q) => q.eq("sessionId", sessionId),
+      where: [["sessionId", sessionId]],
     },
     options,
     decidableRows(reach, domain === "music" ? ENTRY_READS + SONG_READS : ENTRY_READS),

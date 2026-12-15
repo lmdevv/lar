@@ -9,6 +9,7 @@ import { Duration, Effect, FileSystem, Option, Schema, type Scope, Stream } from
 import { HttpEffect, type HttpServerRequest, HttpServerResponse } from "effect/http";
 
 import { ByteRange, parseByteRange } from "../http/byte-range.ts";
+import { isNotFound } from "../platform/file-info.ts";
 import { isFragmentedProfile } from "./ffmpeg-args.ts";
 import * as Files from "./music-files.ts";
 import { estimatedTimingHeaders, timingHeaders } from "./sample-timing.ts";
@@ -57,6 +58,7 @@ const untilSessionEnds = <E>(
 /** How a file response describes its body. */
 interface FileResponseOptions {
   readonly contentType: string;
+  readonly openBeforeServing?: boolean;
   /** Extra headers sent with every status, such as stream timing. */
   readonly headers?: ReadonlyArray<readonly [string, string]>;
   readonly sessionEnded: Effect.Effect<void> | undefined;
@@ -159,6 +161,17 @@ export const fileResponse = Effect.fn("MusicResponses.file")(function* (
 
   if (info.kind !== "file") {
     return yield* new Files.FileError({ operation: "serve", path, missing: true, cause: null });
+  }
+
+  // Reject an unreadable song before advertising a range the player would wait for.
+  if (options.openBeforeServing === true) {
+    return yield* fs.open(path).pipe(
+      Effect.flatMap((file) => openFileResponse(request, file, options)),
+      Effect.mapError(
+        (cause) =>
+          new Files.FileError({ operation: "open", path, missing: isNotFound(cause), cause }),
+      ),
+    );
   }
 
   return sourceResponse(

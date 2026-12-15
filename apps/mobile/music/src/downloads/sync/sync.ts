@@ -34,6 +34,7 @@ import type {
   StoredArt,
   StoredCopy,
   StoredMember,
+  StoredPin,
   SyncPolicy,
 } from "./plan";
 import { transferGate } from "./transfer-gate";
@@ -477,6 +478,47 @@ export class DownloadSync {
     this.#plan();
   }
 
+  /** Stops a collection download and keeps the songs whose files already arrived. */
+  async cancelCollection(
+    target: Extract<DownloadTarget, { kind: "album" | "playlist" }>,
+  ): Promise<void> {
+    const pinId = pinIdOf(target);
+    const collection = this.#view.pins.get(pinId);
+
+    if (collection === undefined) return;
+
+    const desired = { ...this.#desired(), removing: new Set([targetKey(target)]) };
+    const heldElsewhere = keptSongs(desired, this.#view);
+    const keep: Array<StoredPin> = [];
+
+    for (const { trackId } of collection.members) {
+      const copy = this.#view.copies.get(trackId);
+
+      if (copy === undefined || heldElsewhere.has(trackId) || this.#discarded.has(copy.file))
+        continue;
+
+      const song = { kind: "track", id: trackId } as const;
+
+      keep.push({
+        pin: {
+          id: pinIdOf(song),
+          target: song,
+          createdAt: collection.pin.createdAt,
+          available: true,
+          title: copy.track.title,
+          subtitle: copy.track.artist,
+          artUrl: copy.track.artUrl,
+          artHash: copy.artHash,
+        },
+        members: [{ trackId, state: "held" }],
+      });
+    }
+
+    await this.#commit(VaultChange.CancelCollection({ pinId, keep }));
+    this.#manifests.delete(pinId);
+    this.#plan();
+  }
+
   /** Removes every download from this device. */
   async removeAll(): Promise<void> {
     await Promise.all(this.#snapshot.pins.map(({ pin }) => this.remove(pin.target)));
@@ -738,7 +780,7 @@ export class DownloadSync {
     await Promise.all([
       ...steps.map((step) =>
         SyncStep.$match(step, {
-          SavePin: ({ pin }) => this.#commit(VaultChange.PutPin({ pin })),
+          SavePin: ({ pin }) => this.#commit(VaultChange.UpdatePin({ pin })),
           ForgetPin: ({ pinId }) => this.#commit(VaultChange.DeletePin({ pinId })),
           Refresh: ({ copy }) => this.#commit(VaultChange.UpdateCopy({ copy })),
           Drop: ({ copy }) => this.#drop(copy),
@@ -761,7 +803,8 @@ export class DownloadSync {
       if (this.#lyrics.get(trackId) === change) this.#lyrics.delete(trackId);
     }
 
-    if (this.#stopped) return;
+    // A cancellation during the saves can leave this plan with unwanted transfers.
+    if (this.#stopped || this.#replan) return;
     this.#release(keptSongs(desired, this.#view));
     this.#follow(fetches, covers);
     const free = this.#options.vault.freeBytes();

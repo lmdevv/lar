@@ -17,6 +17,7 @@ import {
 import type { LucideIcon } from "lucide-react";
 
 import { Artwork } from "@/components/library/artwork";
+import { LikedContextMenu, PlaylistContextMenu } from "@/components/playlists/collection-menu";
 import { initial, plural } from "@/lib/format";
 import { HOTKEYS } from "@/lib/hotkeys";
 import type { HotkeyId } from "@/lib/hotkeys";
@@ -54,18 +55,24 @@ function PlaylistLink({
   readonly detail: string;
 }) {
   return (
-    <Link
-      to="/playlists/$playlistId"
-      params={{ playlistId: playlist.id }}
-      className="flex h-11 shrink-0 items-center gap-2.5 rounded-sm px-1.5 outline-none hover:bg-bg/60 focus-visible:ring-2 focus-visible:ring-ring/50 dark:hover:bg-surface"
-      activeProps={{ className: "bg-bg dark:bg-surface-raised", "aria-current": "page" }}
-    >
-      <Artwork url={playlist.artUrls[0] ?? null} seed={playlist.id} className="size-8 rounded-xs" />
-      <span className="flex min-w-0 flex-col gap-px">
-        <span className="truncate font-sans text-base/sm text-text">{playlist.name}</span>
-        <span className="truncate font-sans text-xs/xs text-text-muted">{detail}</span>
-      </span>
-    </Link>
+    <PlaylistContextMenu playlist={playlist}>
+      <Link
+        to="/playlists/$playlistId"
+        params={{ playlistId: playlist.id }}
+        className="flex h-11 shrink-0 items-center gap-2.5 rounded-sm px-1.5 outline-none hover:bg-bg/60 focus-visible:ring-2 focus-visible:ring-ring/50 dark:hover:bg-surface [[data-popup-open]>&]:bg-bg/60 dark:[[data-popup-open]>&]:bg-surface"
+        activeProps={{ className: "bg-bg dark:bg-surface-raised", "aria-current": "page" }}
+      >
+        <Artwork
+          url={playlist.artUrls[0] ?? null}
+          seed={playlist.id}
+          className="size-8 rounded-xs"
+        />
+        <span className="flex min-w-0 flex-col gap-px">
+          <span className="truncate font-sans text-base/sm text-text">{playlist.name}</span>
+          <span className="truncate font-sans text-xs/xs text-text-muted">{detail}</span>
+        </span>
+      </Link>
+    </PlaylistContextMenu>
   );
 }
 
@@ -105,24 +112,35 @@ export function Sidebar() {
         </Tooltip>
       </div>
       <div className="flex flex-col gap-0.5">
-        {NAV.map((item) => (
-          <Tooltip
-            key={item.label}
-            label={item.label}
-            shortcut={HOTKEYS[item.shortcut].defaultHotkey}
-            side="right"
-          >
-            <Link
-              to={item.to}
-              activeOptions={{ exact: item.to === "/" }}
-              className={itemClassName}
-              activeProps={{ className: activeClassName, "aria-current": "page" }}
+        {NAV.map((item) => {
+          const link = (
+            <Tooltip
+              key={item.label}
+              label={item.label}
+              shortcut={HOTKEYS[item.shortcut].defaultHotkey}
+              side="right"
             >
-              <item.icon aria-hidden />
-              {item.label}
-            </Link>
-          </Tooltip>
-        ))}
+              <Link
+                to={item.to}
+                activeOptions={{ exact: item.to === "/" }}
+                className={cn(
+                  itemClassName,
+                  "[[data-popup-open]>&]:bg-bg/60 dark:[[data-popup-open]>&]:bg-surface",
+                )}
+                activeProps={{ className: activeClassName, "aria-current": "page" }}
+              >
+                <item.icon aria-hidden />
+                {item.label}
+              </Link>
+            </Tooltip>
+          );
+
+          return item.to === "/liked" ? (
+            <LikedContextMenu key={item.label}>{link}</LikedContextMenu>
+          ) : (
+            link
+          );
+        })}
       </div>
       <div className="flex min-h-0 grow flex-col gap-0.5">
         <div className="flex items-center justify-between px-2.5 pb-1.5">

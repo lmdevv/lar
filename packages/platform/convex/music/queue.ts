@@ -503,8 +503,8 @@ const deleteUpcoming = async (
 /**
  * Where `music.queue.add` puts songs: right after `after` in both orders when it names an entry
  * (the current one for `--next`, or the last one a call before added); at the end of an empty
- * queue; otherwise after the songs people queued and before autoplay's, and at the end of the order
- * before shuffle.
+ * queue; otherwise before the first upcoming autoplay entry, or last if there is none, in each
+ * order.
  */
 const addedSlots =
   (session: Session, queue: Queue, current: Entry | null, after: Entry | null): Place =>
@@ -521,10 +521,9 @@ const addedSlots =
       return { play, list: slotAfter(fresh.listOrder, listNext, (entry) => entry.listOrder) };
     }
 
-    const lastListed = await firstOf(session, queue, "by_queue_list", null, true);
-
     if (current === null) {
       const last = await firstOf(session, queue, "by_queue_order", null, true);
+      const lastListed = await firstOf(session, queue, "by_queue_list", null, true);
 
       return {
         play: { before: last?.order ?? null, after: null },
@@ -551,9 +550,38 @@ const addedSlots =
 
     const play = { before: before?.order ?? fresh.order, after: autoplayed?.order ?? null };
 
+    if (!queue.shuffle) return { play, list: play };
+
+    const listedAutoplay = await session.store.first("playQueueEntries", (q) =>
+      q.withIndex("by_queue_list_autoplay", (index) =>
+        index
+          .eq("userId", session.userId)
+          .eq("generation", queue.generation)
+          .eq("autoplay", true)
+          .gt("listOrder", fresh.listOrder),
+      ),
+    );
+
+    const listedBeforeAutoplay =
+      listedAutoplay === null
+        ? await firstOf(session, queue, "by_queue_list", null, true)
+        : await session.store.first("playQueueEntries", (q) =>
+            q
+              .withIndex("by_queue_list", (index) =>
+                index
+                  .eq("userId", session.userId)
+                  .eq("generation", queue.generation)
+                  .lt("listOrder", listedAutoplay.listOrder),
+              )
+              .order("desc"),
+          );
+
     return {
       play,
-      list: queue.shuffle ? { before: lastListed?.listOrder ?? null, after: null } : play,
+      list: {
+        before: listedBeforeAutoplay?.listOrder ?? fresh.listOrder,
+        after: listedAutoplay?.listOrder ?? null,
+      },
     };
   };
 
@@ -595,6 +623,7 @@ export const { get, list, play, add, remove, move, clear, jump, shuffle, repeat,
         repeat: queue.repeat,
         autoplay: queue.autoplay,
         revision: queue.revision,
+        jumpReturnsRevision: true,
       };
     },
     list: async (ctx, { paginationOpts }, caller) => {
@@ -609,11 +638,14 @@ export const { get, list, play, add, remove, move, clear, jump, shuffle, repeat,
       const { generation } = queue;
 
       const page = await paginateAtMost(
-        ctx.db,
+        ctx,
         {
           table: "playQueueEntries",
           index: "by_queue_order",
-          range: (q) => q.eq("userId", caller.userId).eq("generation", generation),
+          where: [
+            ["userId", caller.userId],
+            ["generation", generation],
+          ],
         },
         paginationOpts,
         pageRowsFor(reach, reach.lent === null ? 4 : 10, TRACK_ROW_BYTES + 2 * TABLE_BYTES.tracks),
@@ -864,13 +896,13 @@ export const { get, list, play, add, remove, move, clear, jump, shuffle, repeat,
 
       return null;
     },
-    jump: async (ctx, { itemId }, caller) => {
+    jump: async (ctx, { itemId, withRevision }, caller) => {
       const { session, queue } = await open(ctx, caller);
       const entry = await entryOf(session, queue, itemId);
 
-      await toppedUp(session, await saved(session, queue, { current: entry._id }));
+      const written = await toppedUp(session, await saved(session, queue, { current: entry._id }));
 
-      return null;
+      return withRevision === true ? written.revision : null;
     },
     shuffle: async (ctx, { on }, caller) => {
       const { session, queue } = await open(ctx, caller);

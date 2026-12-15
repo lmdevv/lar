@@ -1,20 +1,34 @@
 import { assert, describe, layer } from "@effect/vitest";
-import { Clock, Duration, Effect, Schema } from "effect";
+import { Clock, Duration, Effect, Schedule, Schema } from "effect";
 import { HttpClient, HttpClientRequest } from "effect/http";
 
 import { type ClientCapabilities, NegotiateResponse } from "@lar-media/contracts/media-playback";
 
+import type * as MediaTools from "../media/media-tools.ts";
 import { writeFakeFfmpeg } from "../testing/fake-ffmpeg.ts";
 import { ffmpegAvailable } from "../testing/fixture-library.ts";
 import * as FixtureWorkspace from "../testing/fixture-workspace.ts";
 import * as MediaTestServer from "../testing/media-test-server.ts";
 import { signTestToken } from "../testing/test-tokens.ts";
+import { capabilityOf, Evidence } from "./capability-inventory.ts";
+import * as TranscodeCapabilities from "./transcode-capabilities.ts";
+import { capabilityKey, ImplId } from "./video-ops.ts";
 
 const hasFfmpeg = await ffmpegAvailable();
 
 /** Opening the Quick Sync device never returns, as a wedged driver's would not. */
 const wedgedDevice = await writeFakeFfmpeg({
   rules: [{ token: "nullsrc=s=64x64", runs: "any", hang: true }],
+});
+
+const quickSync = await writeFakeFfmpeg({});
+
+const timeOutWarmup = (real: MediaTools.Interface): MediaTools.Interface => ({
+  ...real,
+  ffmpegInBackground: (args, options) =>
+    args.includes("-progress") && args.includes("h264_qsv")
+      ? real.ffmpegInBackground(args, { timeout: Duration.zero })
+      : real.ffmpegInBackground(args, options),
 });
 
 /** A browser that takes MP4 and no AC-3, with a screen `maxHeight` tall. */
@@ -73,6 +87,39 @@ const negotiateTimed = Effect.fn(function* (
 const options = { excludeTestServices: true, timeout: "120 seconds" } as const;
 
 describe.skipIf(!hasFfmpeg)("negotiations and the capability service", () => {
+  layer(
+    MediaTestServer.layer(
+      { FFMPEG_PATH: quickSync, HARDWARE_ACCELERATION: "qsv" },
+      { mediaTools: timeOutWarmup, probeTimeout: Duration.seconds(30) },
+    ),
+    options,
+  )((it) => {
+    it.effect(
+      "probes a Quick Sync encoder on demand after its background probe timed out",
+      () =>
+        Effect.gen(function* () {
+          const service = yield* TranscodeCapabilities.Service;
+          const { library } = yield* FixtureWorkspace.Service;
+          const key = capabilityKey(ImplId("encode.qsv.h264"), "8/cbr");
+
+          yield* service.inventory.pipe(
+            Effect.filterOrFail((known) =>
+              capabilityOf(known, key).evidence.some(
+                (entry) => Evidence.$is("Probe")(entry) && entry.detail.startsWith("timed out"),
+              ),
+            ),
+            Effect.retry(Schedule.spaced("25 millis")),
+            Effect.orDie,
+          );
+
+          const encoded = yield* negotiateTimed(library.directMovie, "warmup-timeout", smallScreen);
+
+          assert.strictEqual(encoded.answer.mode, "transcode-qsv");
+        }),
+      60_000,
+    );
+  });
+
   layer(
     MediaTestServer.layer(
       { FFMPEG_PATH: wedgedDevice, HARDWARE_ACCELERATION: "qsv" },

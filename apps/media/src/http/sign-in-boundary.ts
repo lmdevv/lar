@@ -46,7 +46,7 @@ const TileProof = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("approval"), approvalId: Schema.String }),
 ]);
 
-const providerParams: Record<SignInProvider, Schema.Decoder<unknown>> = {
+const providerParams: Record<Exclude<SignInProvider, "mcpOAuth">, Schema.Decoder<unknown>> = {
   password: Credentials,
   setup: Credentials,
   apiKey: Schema.Struct({ key: Schema.String }),
@@ -204,6 +204,10 @@ export const layer = (
         }
 
         const { provider, params: sent } = body.value;
+
+        if (provider === "mcpOAuth") {
+          return refusalResponse(403, "forbidden", "MCP OAuth tokens work only at /mcp");
+        }
 
         if (provider !== "guest" && door === "guest") {
           yield* Effect.logDebug("SignInBoundary.guestDoor").pipe(

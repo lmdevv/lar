@@ -21,11 +21,17 @@ const two = entry("b", "2");
 
 const three = entry("c", "3");
 
+const queueAt = (current: string, revision: number) =>
+  queueOf([one, two, three], current, { revision });
+
 /**
  * Plays A until the media server stops answering, runs `during` through the outage, and waits
  * until playback starts again once the server is back.
  */
-const outage = async (during: (run: ReturnType<typeof setup>) => Promise<void>) => {
+const outage = async (
+  during: (run: ReturnType<typeof setup>) => Promise<void>,
+  recovered = "playing",
+) => {
   const media = await mediaServer();
   const run = setup({ playCurrent: "1", baseUrl: media.baseUrl });
 
@@ -33,7 +39,7 @@ const outage = async (during: (run: ReturnType<typeof setup>) => Promise<void>) 
     await run.controller.playTracks(["a", "b"], 0);
     run.controller.sync(queueOf([one, two], "1"));
     await settle();
-    run.engine().emit({ type: "time", positionMs: 60_000 });
+    run.listen(60_000);
     media.state.healthy = false;
     run.engine().emit({ type: "error", reason: "network", message: "network" });
 
@@ -46,7 +52,8 @@ const outage = async (during: (run: ReturnType<typeof setup>) => Promise<void>) 
 
     await vi.waitFor(
       () => {
-        expect(run.controller.getSnapshot().engineStatus).toBe("playing");
+        expect(run.controller.getSnapshot().mediaOnline).toBe(true);
+        expect(run.controller.getSnapshot().engineStatus).toBe(recovered);
       },
       { timeout: 5000 },
     );
@@ -127,6 +134,26 @@ describe("PlaybackController", () => {
     expect(names(sent)).toStrictEqual(["play:a,b,0", "start:a"]);
   });
 
+  it("stays idle when another device changes the queue during and after a failed play", async () => {
+    const { controller, gates } = setup({ playCurrent: "1" });
+
+    controller.sync(queueOf([one], "1"));
+    await settle();
+    gates.play.holding = true;
+    const pending = controller.playTracks(["b"], 0);
+
+    await settle();
+    controller.sync(queueOf([three], "3"));
+    await settle();
+    expect(controller.getSnapshot().engineStatus).toBe("idle");
+    gates.play.fail("play", "The queue is full");
+    await pending;
+    controller.sync(queueOf([two], "2"));
+    await settle();
+
+    expect(controller.getSnapshot().engineStatus).toBe("idle");
+  });
+
   it("plays nothing it asked for ahead when the queue command fails, and keeps the song playing", async () => {
     const { controller, record, gates } = setup({ playCurrent: "1" });
 
@@ -188,6 +215,29 @@ describe("PlaybackController", () => {
 
     expect(run.controller.playingHere()).toMatchObject({ trackId: "c", playing: true });
     expect(run.controller.getSnapshot().engineStatus).toBe("playing");
+  });
+
+  it("keeps a paused album silent when its first song is missing and sync beats the write", async () => {
+    const run = setup({ playCurrent: "1" });
+
+    await run.controller.playTracks(["a"], 0);
+    run.controller.sync(queueOf([one], "1"));
+    await settle();
+    run.answer.current = "3";
+    run.gates.play.holding = true;
+
+    const replacing = run.controller.playTracksAt(["b", "c"], () => ({
+      positionMs: 4_000,
+      playing: false,
+    }));
+
+    run.controller.sync(queueOf([three], "3"));
+    await settle();
+    expect(run.controller.playingHere()).toMatchObject({ trackId: "c", playing: false });
+    run.gates.play.release("play");
+    await replacing;
+    await settle();
+    expect(run.engine().samplePlayback()).toStrictEqual({ positionMs: 4_000, playing: false });
   });
 
   it("starts a new queue where and as its newest ask says when the queue loaded its song before the write answered", async () => {
@@ -286,6 +336,9 @@ describe("PlaybackController", () => {
     const playing = controller.playTracks(["b"], 0);
     await settle();
     controller.sync(queueOf([one], "1"));
+    await settle();
+    expect(controller.getSnapshot().engineStatus).toBe("idle");
+    await controller.togglePlay();
     await settle();
     gates.play.release("play");
     await playing;
@@ -471,6 +524,76 @@ describe("PlaybackController", () => {
 
     expect(controller.getSnapshot().current).toBe("2");
     expect(record.loads).toHaveLength(2);
+  });
+
+  it("keeps the fourth skip when the remote jump and first skip both reach song two", async () => {
+    const { controller, gates, sent } = setup({ jumpRevisions: [4, 5, 6, 7] });
+
+    controller.sync(queueAt("1", 2));
+    gates.jump.holding = true;
+    const first = controller.next();
+    const second = controller.previous();
+    const third = controller.next();
+
+    controller.sync(queueAt("2", 3));
+    gates.jump.release("2");
+    await first;
+    controller.sync({ ...queueAt("2", 4), complete: false });
+    controller.sync(queueAt("2", 4));
+    gates.jump.release("1");
+    await second;
+    controller.sync(queueAt("1", 5));
+    expect(controller.getSnapshot().current).toBe("2");
+    gates.jump.release("2");
+    await third;
+
+    gates.jump.holding = false;
+    await controller.previous();
+    expect(names(sent).filter((name) => name.startsWith("jump:"))).toEqual([
+      "jump:2",
+      "jump:1",
+      "jump:2",
+      "jump:1",
+    ]);
+    controller.sync(queueAt("2", 6));
+    expect(controller.getSnapshot().current).toBe("1");
+    controller.sync(queueAt("1", 7));
+    expect(controller.getSnapshot().current).toBe("1");
+    controller.sync(queueAt("3", 8));
+    expect(controller.getSnapshot().current).toBe("3");
+  });
+
+  it("follows a later remote move delivered before the jump answers", async () => {
+    const { controller, gates } = setup({ jumpRevisions: [4] });
+
+    controller.sync(queueAt("1", 1));
+    gates.jump.holding = true;
+    const next = controller.next();
+
+    // A remote return from the same destination preceded this jump.
+    controller.sync(queueAt("2", 2));
+    controller.sync(queueAt("1", 3));
+    expect(controller.getSnapshot().current).toBe("2");
+
+    // Only the subsequent remote move is delivered on reconnect.
+    controller.sync(queueAt("3", 5));
+    gates.jump.release("2");
+    await next;
+    expect(controller.getSnapshot()).toMatchObject({ current: "3", error: null });
+  });
+
+  it("ignores a remote jump sent before the skips and follows one after reconnect", async () => {
+    const { controller } = setup({ jumpRevisions: [4, 5, 6] });
+
+    controller.sync(queueAt("1", 2));
+    await controller.next();
+    await controller.previous();
+    controller.sync(queueAt("3", 3));
+    await controller.next();
+    expect(controller.getSnapshot().current).toBe("2");
+    controller.sync(queueAt("2", 6));
+    controller.sync(queueAt("1", 7));
+    expect(controller.getSnapshot().current).toBe("1");
   });
 
   it("follows a move made elsewhere: loads it while playing, shows it while paused", async () => {
@@ -1113,6 +1236,41 @@ describe("PlaybackController", () => {
       expect(record.loads.at(-1)).toMatchObject({ startMs: 60_000 });
       expect(record.loads.at(-1)?.url).toContain("/stream/a?");
       expect(controller.getSnapshot().current).toBe("1");
+    });
+
+    it("keeps playing after an outage when the web button offers Play", async () => {
+      const { record } = await outage(async ({ controller }) => {
+        await controller.togglePlay({ duringOutage: "play" });
+
+        expect(controller.getSnapshot().resumeAfterOutage).toBe(true);
+      });
+
+      expect(record.loads.at(-1)).toMatchObject({ startMs: 60_000 });
+    });
+
+    it("holds a pause requested during an outage when the same song comes back", async () => {
+      const { controller, record } = await outage(async ({ controller: during }) => {
+        expect(during.getSnapshot().resumeAfterOutage).toBe(true);
+        await during.togglePlay();
+
+        expect(during.getSnapshot().resumeAfterOutage).toBe(false);
+      }, "paused");
+
+      expect(record.loads.at(-1)).toMatchObject({ startMs: 60_000 });
+      expect(controller.getSnapshot().current).toBe("1");
+    });
+
+    it("keeps the current listen open while the media server reconnects", async () => {
+      const recovered = await outage(async (run) => {
+        run.pass(30_000);
+        await settle();
+
+        expect(run.listened).toHaveLength(0);
+      });
+
+      await vi.waitFor(() => {
+        expect(recovered.listened).toMatchObject([{ trackId: "a", heardMs: 60_000 }]);
+      });
     });
 
     it("plays a downloaded song picked after a stream failed, without waiting for the server", async () => {
@@ -1801,6 +1959,43 @@ describe("PlaybackController listening log", () => {
       }),
     ]);
   });
+
+  it("counts the song the host brings into a session as one session listen", async () => {
+    const run = await playing([one]);
+
+    run.listen(4_000);
+    run.controller.followSession(jam, true);
+    run.controller.sync(queueOf([entry("a", "s1")], "s1"));
+    await settle();
+    expect(run.listens.kept).toMatchObject([{ session: true, heardMs: 4_000 }]);
+    run.listen(6_000);
+    run.controller.followSession(null);
+    await settle();
+
+    expect(run.listened).toMatchObject([
+      { trackId: "a", startedAt: 1_000_000, heardMs: 10_000, session: true },
+    ]);
+  });
+
+  it.each(["a", "b"])(
+    "checks the Jam track %s when the host finishes before it arrives",
+    async (id) => {
+      const run = await playing([entry("a", "1", 5_000)]);
+
+      run.listen(4_000);
+      run.controller.followSession(jam, true);
+      run.controller.sync(queueOf([], "s1"));
+      run.listen(1_000);
+      run.engine().finish();
+      await settle();
+      run.controller.sync(queueOf([entry(id, "s1")], "s1"));
+      await settle();
+
+      expect(run.listened).toMatchObject([
+        { trackId: "a", heardMs: 5_000, end: "finished", session: id === "a" },
+      ]);
+    },
+  );
 
   it("records the listener's own song as stopped when they join a session, and the session's songs as the session's", async () => {
     const run = await playing([one, two]);

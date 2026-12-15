@@ -98,6 +98,8 @@ export interface QueueEntry<T extends Track = Track> {
 
 /** The listener's queue as the core keeps it (`music.queue.get` and every `music.queue.list` page). */
 export interface QueueState<T extends Track = Track> {
+  /** Queue revision when the server can confirm a jump with its committed revision. */
+  readonly revision?: number | undefined;
   /** Every entry the listener may play, in play order. */
   readonly entries: ReadonlyArray<QueueEntry<T>>;
   /**
@@ -123,6 +125,8 @@ export interface ControllerSnapshot {
   readonly engineStatus: EngineStatus;
   readonly error: string | null;
   readonly mediaOnline: boolean;
+  /** Whether the current song should play when the media server answers again. */
+  readonly resumeAfterOutage: boolean;
   readonly quality: StreamQuality;
   readonly autoplayBlocked: boolean;
   /** The engine that plays (or will play) the audio: one of this device's own, or `cast`. */
@@ -169,6 +173,7 @@ export interface LoadedReady {
  * where each entry starts and whether it plays, and the system's media controls move it.
  */
 export interface SessionMode {
+  readonly sessionId?: string;
   /** Where `itemId` stands now on the session's clock, and whether the session plays. */
   readonly startAt: (itemId: string) => SessionStart;
   /** The lock screen's and media keys' moves, which go to the session. */
@@ -262,8 +267,11 @@ export interface MusicCommands {
    * answers, before the queue that holds it arrives.
    */
   readonly track: (trackId: string) => Promise<Track>;
-  /** `music.queue.jump`: makes an entry the one playing. */
-  readonly jump: (itemId: string) => Promise<void>;
+  /** `music.queue.jump` returns its committed revision when requested. Local queues sync directly. */
+  readonly jump: (
+    itemId: string,
+    options?: { readonly withRevision: true },
+  ) => Promise<number | null | void>;
   /**
    * `music.play.report`: records a start the listener heard enough of in their history
    * (`heardToCountMs`). `startedAt` is when that start began playing, in milliseconds since the
@@ -503,6 +511,8 @@ interface FollowerListener {
 interface PendingJump {
   readonly itemId: string;
   readonly sentAt: number;
+  /** While a shared jump is being written, even its destination can be an earlier skip. */
+  confirmAt?: "writing" | number | undefined;
 }
 
 /** What a load of a song gets: its source, or why nothing can play it. */
@@ -514,6 +524,7 @@ type Requested = Result.Result<ResolvedSource, StreamRefused | SourceUnreachable
  * before.
  */
 interface EarlyStart {
+  readonly pausedFor: (trackId: string) => boolean;
   /** The song guessed: the one at the index the play named. */
   readonly trackId: string;
   /** The entry `music.queue.play` answered; null until it answers. */
@@ -633,6 +644,8 @@ export class PlaybackController {
    * a session from it, until the session's first entry arrives.
    */
   #adopting = false;
+  /** A song that ended before the Jam named the track it adopted. */
+  #adoptionEnd: number | null = null;
   #rate = 1;
   /** Session followers listening for the events of the entry each follows. */
   readonly #followers = new Set<FollowerListener>();
@@ -677,6 +690,7 @@ export class PlaybackController {
       engineStatus: "idle",
       error: null,
       mediaOnline: true,
+      resumeAfterOutage: false,
       quality: env.settings.quality,
       autoplayBlocked: false,
       engine,
@@ -807,10 +821,13 @@ export class PlaybackController {
     const pending = this.#pendingJump;
 
     if (pending !== null) {
-      const confirmed = queue.current === pending.itemId;
-      const stale = this.#env.now() - pending.sentAt > JUMP_GRACE_MS;
+      const confirmed =
+        pending.confirmAt === undefined
+          ? queue.current === pending.itemId || this.#env.now() - pending.sentAt > JUMP_GRACE_MS
+          : queue.revision === undefined ||
+            (pending.confirmAt !== "writing" && queue.revision >= pending.confirmAt);
 
-      if (confirmed || stale) this.#pendingJump = null;
+      if (confirmed) this.#pendingJump = null;
     }
 
     if (this.#pendingJump === null) this.#follow(queue.current);
@@ -992,10 +1009,14 @@ export class PlaybackController {
     this.#env.nowPlaying.commanded();
     this.#unlockOutput();
     this.#skipped.clear();
-    this.#choose(startAt()?.playing ?? true);
+    this.#chosen = startAt()?.playing ?? true;
     this.#update({ error: null });
     const picked = trackIds[index ?? 0];
-    const early = picked === undefined ? null : this.#startEarly(picked);
+
+    const pausedFor = (id: string) =>
+      !(startAt()?.playing ?? this.#chosen) && trackIds.includes(id);
+
+    const early = picked === undefined ? null : this.#startEarly(picked, pausedFor);
 
     this.#early = early;
     const releases = this.#handOffs;
@@ -1015,6 +1036,8 @@ export class PlaybackController {
       if (at !== null) this.#choose(at.playing);
       this.#moveTo(current, this.#chosen, answered, at?.positionMs ?? 0);
 
+      if (this.#queue?.current === current) this.#pendingJump = null;
+
       return current;
     } catch (error) {
       if (this.#early === early) this.#early = null;
@@ -1033,11 +1056,16 @@ export class PlaybackController {
     this.#unlockOutput();
   }
 
-  /** Plays or pauses. The engine reacts at once, inside the tap, which satisfies autoplay rules. */
-  async togglePlay(): Promise<void> {
+  /**
+   * Plays or pauses inside the tap for autoplay rules. Controls that show Play throughout an
+   * outage request playback explicitly. Other controls toggle whether the song will resume.
+   */
+  async togglePlay(options?: { readonly duringOutage: "play" | "toggle" }): Promise<void> {
     this.#listenerActed();
     this.#env.nowPlaying.commanded();
-    await this.#playOrPause("toggle");
+    const waiting = !this.#snapshot.mediaOnline && this.#snapshot.engineStatus === "error";
+
+    await this.#playOrPause(waiting ? (options?.duringOutage ?? "toggle") : "toggle");
   }
 
   /**
@@ -1079,6 +1107,12 @@ export class PlaybackController {
     this.#skipped.clear();
 
     if (this.#needsSource(entry)) {
+      if (!this.#snapshot.mediaOnline && this.#loaded?.entry.itemId === entry.itemId) {
+        this.#choose(ask === "toggle" ? !this.#wantPlaying : ask === "play");
+
+        return;
+      }
+
       if (ask === "pause") {
         // Nothing loaded plays: the song loads paused when it loads.
         this.#choose(false);
@@ -1309,6 +1343,10 @@ export class PlaybackController {
     return target === null ? null : { playbackId: target.playbackId, startId: target.startId };
   }
 
+  get sessionId(): string | undefined {
+    return this.#session?.sessionId;
+  }
+
   /**
    * Whether this player follows a group session (ADR 0017). The session, not Connect, controls such
    * a device (D35), so Connect's device side takes no request while it does.
@@ -1456,7 +1494,12 @@ export class PlaybackController {
     if (this.#snapshot.engineStatus !== "error") return;
     this.#skipped.clear();
     this.#stopHealthProbe();
-    this.#update({ mediaOnline: true, engineStatus: "idle", error: null });
+    this.#update({
+      mediaOnline: true,
+      resumeAfterOutage: false,
+      engineStatus: "idle",
+      error: null,
+    });
     void this.#loadCurrent();
   }
 
@@ -1508,6 +1551,12 @@ export class PlaybackController {
       this.#refreshLoaded();
 
       return;
+    }
+
+    // A paused Connect load can arrive before its write answers. Only the answer can start
+    // an idle player, since a subscription can also carry another device's edit.
+    if (this.#early?.itemId === null && this.#early.pausedFor(entry.track.id)) {
+      this.#wantPlaying = false;
     }
 
     // A device that holds a song, paused included, takes the new entry, so Connect still finds it
@@ -1576,7 +1625,13 @@ export class PlaybackController {
     this.#adopting = false;
 
     if (adopted !== null && adopted.entry.track.id === entry.track.id) {
-      this.#loaded = { ...adopted, entry };
+      const { listen } = adopted;
+      const began = listen.began === null ? null : { ...listen.began, session: true };
+
+      this.#loaded = { ...adopted, entry, listen: { ...listen, began } };
+
+      if (this.#adoptionEnd !== null) this.#endListen("finished");
+      else this.#keepListens();
       this.#update({ ready: { itemId: entry.itemId, load: this.#generation } });
 
       return;
@@ -1728,19 +1783,37 @@ export class PlaybackController {
     else void this.#load(entry, 0);
   }
 
+  /** The subscription can deliver any number of earlier moves before this write answers. */
+  async #writeJump(pending: PendingJump): Promise<void> {
+    const shared = this.#queue?.revision !== undefined;
+
+    if (shared) pending.confirmAt = "writing";
+
+    const revision = await this.#commands.jump(
+      pending.itemId,
+      shared ? { withRevision: true } : undefined,
+    );
+
+    if (this.#pendingJump !== pending || !shared) return;
+
+    pending.confirmAt = revision ?? undefined;
+
+    if (this.#queue !== null) this.sync(this.#queue);
+  }
+
   /** Moves to `itemId` here at once and tells the core, which confirms it with the next sync. */
   async #jumpTo(itemId: string, play: boolean): Promise<void> {
     const pending = this.#moveTo(itemId, play);
 
     try {
-      await this.#commands.jump(itemId);
+      await this.#writeJump(pending);
     } catch (error) {
       // A later move replaced this one, so this failure no longer describes what plays here.
       if (this.#latestMove !== pending) return;
       this.#pendingJump = null;
-      this.#update({ error: this.#env.describe(error) });
 
       if (this.#queue !== null) this.sync(this.#queue);
+      this.#update({ error: this.#env.describe(error) });
     }
   }
 
@@ -1785,7 +1858,7 @@ export class PlaybackController {
    * Asks for `trackId`'s details and then its ticket, while the core writes the queue that opens
    * on it. `music.play.start` does not need the queue, so the song can play as soon as both answer.
    */
-  #startEarly(trackId: string): EarlyStart {
+  #startEarly(trackId: string, pausedFor: EarlyStart["pausedFor"]): EarlyStart {
     const started = this.#commands.track(trackId).then(
       async (track) => ({
         track,
@@ -1798,7 +1871,7 @@ export class PlaybackController {
       () => null,
     );
 
-    return { trackId, itemId: null, started, askedAt: this.#env.monotonicNow() };
+    return { trackId, pausedFor, itemId: null, started, askedAt: this.#env.monotonicNow() };
   }
 
   /**
@@ -1973,6 +2046,8 @@ export class PlaybackController {
   #choose(playing: boolean): void {
     this.#chosen = playing;
     this.#wantPlaying = playing;
+
+    if (!this.#snapshot.mediaOnline) this.#update({ resumeAfterOutage: playing });
   }
 
   #entryOf(itemId: string | null): QueueEntry | null {
@@ -2081,6 +2156,7 @@ export class PlaybackController {
       next.engineStatus === current.engineStatus &&
       next.error === current.error &&
       next.mediaOnline === current.mediaOnline &&
+      next.resumeAfterOutage === current.resumeAfterOutage &&
       next.quality === current.quality &&
       next.autoplayBlocked === current.autoplayBlocked &&
       next.engine === current.engine &&
@@ -2228,7 +2304,7 @@ export class PlaybackController {
    * Lets go of the loaded entry and its source. `end` is how its start ends in the listening log,
    * or `continues` when a load of the same start follows at once.
    */
-  #unload(end: ListenEnd | "continues"): void {
+  #unload(end: ListenEnd | "continues", positionMs = 0): void {
     if (end !== "continues") this.#endListen(end);
     this.#generation += 1;
     this.#loading = false;
@@ -2237,7 +2313,7 @@ export class PlaybackController {
     this.#loaded = null;
     this.#preloaded = null;
     this.#preloading = null;
-    this.#stamp(0, false);
+    this.#stamp(positionMs, false);
     this.#update({ ready: null });
   }
 
@@ -2612,11 +2688,23 @@ export class PlaybackController {
     this.#endWait("closed");
     const loaded = this.#loaded;
 
+    const finishedAt = this.#adoptionEnd;
+
+    this.#adoptionEnd = null;
+
     const ended =
-      loaded === null ? null : endedListen(loaded.entry, loaded.listen, end, this.#env.now());
+      loaded === null
+        ? null
+        : endedListen(
+            loaded.entry,
+            loaded.listen,
+            finishedAt === null ? end : "finished",
+            finishedAt ?? this.#env.now(),
+          );
 
     if (loaded === null || ended === null) return;
     this.#loaded = { ...loaded, listen: { ...loaded.listen, ended: true } };
+
     this.#unsent = [...this.#unsent, ended].slice(-UNSENT_KEPT);
     this.sendListens();
   }
@@ -2818,7 +2906,7 @@ export class PlaybackController {
 
         this.#update(
           playing
-            ? { engineStatus: "playing", error: null, autoplayBlocked: false }
+            ? { engineStatus: "playing", autoplayBlocked: false }
             : { engineStatus: "paused" },
         );
         this.#showNowPlaying();
@@ -2920,7 +3008,7 @@ export class PlaybackController {
 
   async #confirmJump(pending: PendingJump): Promise<void> {
     try {
-      await this.#commands.jump(pending.itemId);
+      await this.#writeJump(pending);
     } catch (error) {
       if (this.#latestMove !== pending) return;
       this.#pendingJump = null;
@@ -2931,7 +3019,8 @@ export class PlaybackController {
   #onEnded(): void {
     const loaded = this.#loaded;
 
-    this.#endListen("finished");
+    if (this.#adopting) this.#adoptionEnd ??= this.#env.now();
+    else this.#endListen("finished");
 
     // A session's song waits at its end until the session moves on, on its clock.
     if (this.#session !== null) {
@@ -3080,14 +3169,27 @@ export class PlaybackController {
     const positionMs = this.#livePositionMs();
 
     this.#saveResume();
-    this.#unload("stopped");
+    this.#endWait("closed");
+    this.#unload("continues", positionMs);
 
     if (loaded !== null) {
-      this.#resumeAt = { itemId: loaded.entry.itemId, positionMs };
-      this.#stamp(positionMs, false);
+      this.#loaded = {
+        entry: loaded.entry,
+        profile: null,
+        url: null,
+        renewAt: null,
+        playbackId: null,
+        origin: null,
+        listen: { ...loaded.listen, fromMs: positionMs },
+      };
     }
 
-    this.#update({ mediaOnline: false, engineStatus: "error", error: MEDIA_OFFLINE_MESSAGE });
+    this.#update({
+      mediaOnline: false,
+      resumeAfterOutage: this.#wantPlaying,
+      engineStatus: "error",
+      error: MEDIA_OFFLINE_MESSAGE,
+    });
     this.#stopHealthProbe();
 
     this.#healthFiber = Effect.runFork(
@@ -3098,12 +3200,17 @@ export class PlaybackController {
 
             // A copy on this device that plays meanwhile goes on.
             if (this.#loaded?.origin === "local") {
-              this.#update({ mediaOnline: true });
+              this.#update({ mediaOnline: true, resumeAfterOutage: false });
 
               return;
             }
 
-            this.#update({ mediaOnline: true, engineStatus: "idle", error: null });
+            this.#update({
+              mediaOnline: true,
+              resumeAfterOutage: false,
+              engineStatus: "idle",
+              error: null,
+            });
             void this.#loadCurrent();
           }),
         ),

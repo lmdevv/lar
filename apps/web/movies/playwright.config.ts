@@ -215,6 +215,9 @@ export default defineConfig({
       url: `http://localhost:${port}/movies/`,
       reuseExistingServer: true,
       env: {
+        // Vite listens on one localhost address. Under load Node can abandon it mid-connect
+        // and try the other address, dropping an account module before the sign-in form renders.
+        NODE_OPTIONS: `${process.env["NODE_OPTIONS"] ?? ""} --no-network-family-autoselection`,
         VITE_PLATFORM_URL: platformUrl,
         VITE_MEDIA_BASE_URL: mediaUrl,
         VITE_SIGN_IN_URL: signInUrl,

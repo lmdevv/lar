@@ -115,7 +115,7 @@ export const sessionName = (session: SessionRow): string => {
   return session.current ? "This browser" : "Password sign-in";
 };
 
-/** Every scope's label, in the order Create key lists them. */
+/** Every scope's label, in the order Create key and OAuth approval list them. */
 const SCOPE_LABELS: Readonly<Record<KeyScope, string>> = {
   "movies:read": "Browse movies",
   "movies:play": "Play movies",
@@ -128,6 +128,10 @@ const SCOPE_LABELS: Readonly<Record<KeyScope, string>> = {
 };
 
 const SCOPE_ORDER = Object.keys(SCOPE_LABELS);
+
+/** Returns `scopes` ordered in the standard display order for permission checklists. */
+export const orderKeyScopes = (scopes: ReadonlyArray<KeyScope>): ReadonlyArray<KeyScope> =>
+  SCOPE_ORDER.filter(isKeyScope).filter((scope) => scopes.includes(scope));
 
 const scopeRank = (scope: KeyScope): number => SCOPE_ORDER.indexOf(scope);
 
@@ -172,17 +176,25 @@ export const lastUsedLabel = (key: KeyRow, now: number): string => {
 const FROM_THE_INTERNET = "From the internet";
 
 /**
- * A key's facts, the ones a narrow row keeps first: where it works, while the admin lets agents in
- * from the internet (`agentsFromInternet`) or the key is switched there, then last use, scopes,
- * creation, and prefix.
+ * A key's facts, the ones a narrow row keeps first: for manual keys, where it works while the admin
+ * lets agents in from the internet (`agentsFromInternet`) or the key is switched there, then last
+ * use, scopes, creation, and either its OAuth origin or manual key prefix.
  */
 export const keyFacts = (key: KeyRow, now: number, agentsFromInternet: boolean): string =>
   [
-    ...(key.internet ? [FROM_THE_INTERNET] : agentsFromInternet ? [HOME_ONLY] : []),
+    ...(key.kind === "oauth"
+      ? []
+      : key.internet
+        ? [FROM_THE_INTERNET]
+        : agentsFromInternet
+          ? [HOME_ONLY]
+          : []),
     lastUsedLabel(key, now),
     scopeLabels(key.scopes),
     `Created ${formatTime(key.createdAt)}`,
-    keyPrefix(key),
+    key.kind === "oauth" && key.oauth !== null
+      ? `OAuth · ${key.oauth.redirectOrigin}`
+      : keyPrefix(key),
   ].join(" · ");
 
 /**
@@ -378,8 +390,12 @@ const EXPIRY_CHOICES: ReadonlyArray<Choice<"30" | "90" | "365" | "never">> = [
 /** How long a new key works: a number of days, or `never`. */
 export type Expiry = (typeof EXPIRY_CHOICES)[number]["value"];
 
+/** Number of days for `expiry`, or `undefined` when it never expires. */
+export const expiryDays = (expiry: Expiry): number | undefined =>
+  expiry === "never" ? undefined : Number(expiry);
+
 /** What a new key holds until the person changes it: browse and play. */
-const DEFAULT_KEY_SCOPES: ReadonlyArray<KeyScope> = ["movies:read", "movies:play"];
+export const DEFAULT_KEY_SCOPES: ReadonlyArray<KeyScope> = ["movies:read", "movies:play"];
 
 /** Whether a session's scope is one a key can hold. */
 export const isKeyScope = (scope: string): scope is KeyScope =>
@@ -406,8 +422,9 @@ export const keyRequest = ({
   if (name.trim() === "" || chosen.length === 0) return null;
 
   const named = { name: name.trim(), scopes: chosen };
+  const expiresInDays = expiryDays(expiry);
 
-  return expiry === "never" ? named : { ...named, expiresInDays: Number(expiry) };
+  return expiresInDays === undefined ? named : { ...named, expiresInDays };
 };
 
 /**
@@ -575,7 +592,7 @@ export function ApiKeysView({
             actions={
               revoking === key.keyId ? null : (
                 <>
-                  {agentsFromInternet || key.internet ? (
+                  {key.kind !== "oauth" && (agentsFromInternet || key.internet) ? (
                     <span className="flex items-center gap-2">
                       <GlobeIcon className="size-4 text-text-muted" strokeWidth={2} aria-hidden />
                       <Switch
@@ -627,6 +644,62 @@ export function ApiKeysView({
   );
 }
 
+/** Scope checkboxes and expiry selector shared by Create key and OAuth approval. */
+export function PermissionFields({
+  legend = "Scopes",
+  offered,
+  empty,
+  scopes,
+  expiry,
+  disabled = false,
+  onScopesChange,
+  onExpiryChange,
+}: {
+  readonly legend?: string;
+  readonly offered: ReadonlyArray<KeyScope>;
+  /** Notice shown when `offered` is empty. */
+  readonly empty?: string;
+  readonly scopes: ReadonlyArray<KeyScope>;
+  readonly expiry: Expiry;
+  readonly disabled?: boolean;
+  readonly onScopesChange: (scopes: ReadonlyArray<KeyScope>) => void;
+  readonly onExpiryChange: (expiry: Expiry) => void;
+}) {
+  return (
+    <>
+      <fieldset className="flex flex-col">
+        <legend className="pb-1 font-sans text-label/label font-medium text-text-muted">
+          {legend}
+        </legend>
+        {offered.length === 0 && empty !== undefined ? <Notice>{empty}</Notice> : null}
+        {offered.map((scope) => (
+          <label key={scope} className="flex h-10 cursor-pointer items-center gap-3">
+            <Checkbox
+              checked={scopes.includes(scope)}
+              disabled={disabled}
+              onCheckedChange={(on) =>
+                onScopesChange(
+                  on
+                    ? [...scopes.filter((each) => each !== scope), scope]
+                    : scopes.filter((each) => each !== scope),
+                )
+              }
+            />
+            <span className="font-sans text-label/label text-text">{SCOPE_LABELS[scope]}</span>
+          </label>
+        ))}
+      </fieldset>
+      <SelectField
+        label="Expires after"
+        value={expiry}
+        options={EXPIRY_CHOICES}
+        disabled={disabled}
+        onChange={onExpiryChange}
+      />
+    </>
+  );
+}
+
 /**
  * Create key: a name, the scopes among those this session may grant, how long it works, and, while
  * the admin lets agents in from the internet, whether it works from there too, off by default; the
@@ -657,7 +730,7 @@ export function CreateKeyForm({
   const [scopes, setScopes] = useState<ReadonlyArray<KeyScope>>(DEFAULT_KEY_SCOPES);
   const [expiry, setExpiry] = useState<Expiry>("90");
   const [internet, setInternet] = useState(false);
-  const offered = SCOPE_ORDER.filter(isKeyScope).filter((scope) => grantable.includes(scope));
+  const offered = orderKeyScopes(grantable);
   const request = keyRequest({ name, scopes, expiry, grantable: offered });
   const ready = request !== null && !pending;
 
@@ -677,31 +750,12 @@ export function CreateKeyForm({
           value={name}
           onChange={(event) => setName(event.target.value)}
         />
-        <fieldset className="flex flex-col">
-          <legend className="pb-1 font-sans text-label/label font-medium text-text-muted">
-            Scopes
-          </legend>
-          {offered.map((scope) => (
-            <label key={scope} className="flex h-10 cursor-pointer items-center gap-3">
-              <Checkbox
-                checked={scopes.includes(scope)}
-                onCheckedChange={(on) =>
-                  setScopes(
-                    on
-                      ? [...scopes.filter((each) => each !== scope), scope]
-                      : scopes.filter((each) => each !== scope),
-                  )
-                }
-              />
-              <span className="font-sans text-label/label text-text">{SCOPE_LABELS[scope]}</span>
-            </label>
-          ))}
-        </fieldset>
-        <SelectField
-          label="Expires after"
-          value={expiry}
-          options={EXPIRY_CHOICES}
-          onChange={setExpiry}
+        <PermissionFields
+          offered={offered}
+          scopes={scopes}
+          expiry={expiry}
+          onScopesChange={setScopes}
+          onExpiryChange={setExpiry}
         />
         {agentsFromInternet ? (
           <div className="flex h-10 items-center justify-between gap-4">

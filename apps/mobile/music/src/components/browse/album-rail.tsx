@@ -28,7 +28,8 @@ export function AlbumRail({ title, albums, action, first = false, size = "rail" 
         keyExtractor={(album) => album.id}
         renderItem={({ item }) => <AlbumCard album={item} size={size} />}
         showsHorizontalScrollIndicator={false}
-        className="bleed-page"
+        removeClippedSubviews={false}
+        className="bleed-page overflow-visible"
         contentContainerClassName="gap-3 px-page tablet:gap-4"
         initialNumToRender={3}
         windowSize={3}

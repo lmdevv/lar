@@ -34,3 +34,20 @@ export const passwordProblem = (password: string): string | null => {
 
 export const accountFailureLine = (cause: unknown): string =>
   isFailure(cause, "Conflict") ? "That username is taken. Pick another." : describeFailure(cause);
+
+/** Allows a form to spend its reset link once, with another attempt after a failed reset. */
+export const passwordResetSubmission = () => {
+  let submitted = false;
+
+  return async (reset: () => Promise<void>): Promise<void> => {
+    if (submitted) return;
+    submitted = true;
+
+    try {
+      await reset();
+    } catch (error) {
+      submitted = false;
+      throw error;
+    }
+  };
+};

@@ -13,6 +13,7 @@ import type { LucideIcon } from "lucide-react";
 
 import { Artwork } from "@/components/library/artwork";
 import { AlbumCard, PageHeader, SectionHeader } from "@/components/library/cards";
+import { PlaylistContextMenu } from "@/components/playlists/collection-menu";
 import { plural } from "@/lib/format";
 import type { PageOpts } from "@lar-media/ui/lib/pages";
 import { preloadAllRows, useAllRows } from "@/lib/pages";
@@ -105,26 +106,27 @@ function LibraryPage() {
           <SectionHeader title="Shared with you" to="/playlists" />
           <div className={gridClassName}>
             {shared.map((playlist) => (
-              <Link
-                key={playlist.id}
-                to="/playlists/$playlistId"
-                params={{ playlistId: playlist.id }}
-                className="flex min-w-0 flex-col gap-2"
-              >
-                <Artwork
-                  url={playlist.artUrls[0] ?? null}
-                  seed={playlist.id}
-                  className="aspect-square w-full rounded-md"
-                />
-                <span className="flex min-w-0 flex-col gap-px">
-                  <span className="truncate font-sans text-base/sm font-medium text-text">
-                    {playlist.name}
+              <PlaylistContextMenu key={playlist.id} playlist={playlist}>
+                <Link
+                  to="/playlists/$playlistId"
+                  params={{ playlistId: playlist.id }}
+                  className="flex min-w-0 flex-col gap-2"
+                >
+                  <Artwork
+                    url={playlist.artUrls[0] ?? null}
+                    seed={playlist.id}
+                    className="aspect-square w-full rounded-md"
+                  />
+                  <span className="flex min-w-0 flex-col gap-px">
+                    <span className="truncate font-sans text-base/sm font-medium text-text">
+                      {playlist.name}
+                    </span>
+                    <span className="truncate font-sans text-sm/xs text-text-muted">
+                      {playlist.owner?.name ?? "Someone"} · {plural(playlist.trackCount, "song")}
+                    </span>
                   </span>
-                  <span className="truncate font-sans text-sm/xs text-text-muted">
-                    {playlist.owner?.name ?? "Someone"} · {plural(playlist.trackCount, "song")}
-                  </span>
-                </span>
-              </Link>
+                </Link>
+              </PlaylistContextMenu>
             ))}
           </div>
         </section>

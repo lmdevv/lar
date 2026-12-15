@@ -1,5 +1,11 @@
+import { randomBytes } from "node:crypto";
 import { join } from "node:path";
 
+import {
+  computeS256Challenge,
+  OAUTH_AUTH_SERVER_METADATA_PATH,
+  OAUTH_PROTECTED_RESOURCE_MCP_PATH,
+} from "@lar-media/contracts/mcp-oauth";
 import { toolsFor } from "@lar-media/tools/tools";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
@@ -71,6 +77,24 @@ const call = async (client: Client, name: string, args: Arguments = {}) => {
 };
 
 const Created = Schema.fromJsonString(Schema.Struct({ playlistId: Schema.String }));
+
+const OAuthAsMeta = Schema.Struct({
+  issuer: Schema.String,
+  authorization_endpoint: Schema.String,
+  token_endpoint: Schema.String,
+  registration_endpoint: Schema.String,
+  revocation_endpoint: Schema.String,
+});
+
+const OAuthRegistered = Schema.Struct({ client_id: Schema.String });
+
+const OAuthTokens = Schema.Struct({
+  access_token: Schema.String,
+  refresh_token: Schema.String,
+  expires_in: Schema.Finite,
+  token_type: Schema.Literal("Bearer"),
+  scope: Schema.String,
+});
 
 describe.skipIf(core === undefined)("/mcp on the core", () => {
   beforeAll(async () => {
@@ -168,6 +192,159 @@ describe.skipIf(core === undefined)("/mcp on the core", () => {
     await run(Scope.close(own, Exit.void));
 
     expect(await keySessions(name)).toBe(0);
+  }, 120_000);
+
+  it("connects an OAuth MCP client end to end against the real core, rotates tokens, and revokes on a warm session", async () => {
+    const callback = "http://127.0.0.1:41234/api/oauth/callback";
+    const unauth = await opening(server.baseUrl, undefined);
+
+    expect(unauth.status).toBe(401);
+    expect(unauth.headers.get("www-authenticate")).toBe(
+      `Bearer resource_metadata="${server.baseUrl}${OAUTH_PROTECTED_RESOURCE_MCP_PATH}"`,
+    );
+
+    const prm = await fetch(`${server.baseUrl}${OAUTH_PROTECTED_RESOURCE_MCP_PATH}`);
+
+    expect(prm.status).toBe(200);
+
+    const asMeta = Schema.decodeUnknownSync(OAuthAsMeta)(
+      await (await fetch(`${server.baseUrl}${OAUTH_AUTH_SERVER_METADATA_PATH}`)).json(),
+    );
+
+    expect(asMeta.issuer).toBe(server.baseUrl);
+
+    const regResp = await fetch(asMeta.registration_endpoint, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        client_name: "Executor",
+        application_type: "native",
+        token_endpoint_auth_method: "none",
+        redirect_uris: ["http://127.0.0.1:54321/api/oauth/callback"],
+      }),
+    });
+
+    expect(regResp.status).toBe(201);
+
+    const { client_id: clientId } = Schema.decodeUnknownSync(OAuthRegistered)(await regResp.json());
+    const verifier = randomBytes(32).toString("base64url");
+    const challenge = await computeS256Challenge(verifier);
+    const authorizeUrl = new URL(asMeta.authorization_endpoint);
+
+    authorizeUrl.searchParams.set("client_id", clientId);
+    authorizeUrl.searchParams.set("redirect_uri", callback);
+    authorizeUrl.searchParams.set("response_type", "code");
+    authorizeUrl.searchParams.set("scope", "mcp");
+    authorizeUrl.searchParams.set("resource", `${server.baseUrl}/mcp`);
+    authorizeUrl.searchParams.set("code_challenge", challenge);
+    authorizeUrl.searchParams.set("code_challenge_method", "S256");
+    authorizeUrl.searchParams.set("state", "stack-oauth-state");
+
+    const authResp = await fetch(authorizeUrl, { redirect: "manual" });
+
+    expect(authResp.status).toBe(302);
+
+    const approveUrl = new URL(authResp.headers.get("location") ?? "");
+
+    expect(approveUrl.pathname).toBe("/oauth/approve");
+
+    const requestId = approveUrl.searchParams.get("request") ?? "";
+
+    const approved = await run(
+      admin.platform.core.auth.oauth.approve({ requestId, scopes: ["music:read"] }),
+    );
+
+    const returned = new URL(approved.redirectUrl);
+
+    expect(returned.searchParams.get("state")).toBe("stack-oauth-state");
+
+    const code = returned.searchParams.get("code") ?? "";
+
+    const exchangedResp = await fetch(asMeta.token_endpoint, {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        grant_type: "authorization_code",
+        code,
+        code_verifier: verifier,
+        redirect_uri: callback,
+        client_id: clientId,
+        resource: `${server.baseUrl}/mcp`,
+      }).toString(),
+    });
+
+    expect(exchangedResp.status).toBe(200);
+
+    const tokens = Schema.decodeUnknownSync(OAuthTokens)(await exchangedResp.json());
+    const headers = { authorization: `Bearer ${tokens.access_token}` };
+    const mcp = new Client({ name: "lar-mcp-stack-test", version: "1.0.0" });
+
+    const transport = new StreamableHTTPClientTransport(new URL(`${server.baseUrl}/mcp`), {
+      requestInit: { headers },
+    });
+
+    await mcp.connect(transport);
+    const sessionId = transport.sessionId;
+
+    expect(sessionId).toBeTruthy();
+    const toolNames = (await mcp.listTools()).tools.map((tool) => tool.name);
+
+    expect(toolNames).toContain("music_playlists_list");
+    expect(toolNames).not.toContain("music_playlists_create");
+    expect(toolNames).not.toContain("core_auth_oauth_approve");
+    expect(
+      (
+        await call(mcp, "music_playlists_list", {
+          paginationOpts: { numItems: 1, cursor: null },
+        })
+      ).isError,
+    ).toBe(false);
+
+    // Refresh rotates tokens and ends the old access token on the warm session.
+    const refreshedResp = await fetch(asMeta.token_endpoint, {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        grant_type: "refresh_token",
+        refresh_token: tokens.refresh_token,
+        client_id: clientId,
+        resource: `${server.baseUrl}/mcp`,
+      }).toString(),
+    });
+
+    expect(refreshedResp.status).toBe(200);
+
+    const rotated = Schema.decodeUnknownSync(OAuthTokens)(await refreshedResp.json());
+
+    await expect(mcp.listTools()).rejects.toMatchObject({ code: 401 });
+
+    headers.authorization = `Bearer ${rotated.access_token}`;
+    expect((await mcp.listTools()).tools.map((tool) => tool.name)).toEqual(toolNames);
+    expect(transport.sessionId).toBe(sessionId);
+    expect(
+      (
+        await call(mcp, "music_playlists_list", {
+          paginationOpts: { numItems: 1, cursor: null },
+        })
+      ).isError,
+    ).toBe(false);
+
+    // Revoking from Lar's API keys ends the warm OAuth session immediately.
+    const listed = await run(
+      admin.platform.core.auth.apiKeys.list({ paginationOpts: { numItems: 50, cursor: null } }),
+    );
+
+    const oauthRow = listed.page.find((row) => row.kind === "oauth" && row.name === "Executor");
+
+    expect(oauthRow).toBeDefined();
+
+    if (oauthRow !== undefined) {
+      await run(admin.platform.core.auth.apiKeys.revoke({ keyId: oauthRow.keyId }));
+    }
+
+    await expect(mcp.listTools()).rejects.toMatchObject({ code: 401 });
+
+    await mcp.close();
   }, 120_000);
 });
 

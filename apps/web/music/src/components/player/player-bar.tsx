@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils";
 import { ListMusicIcon, SpeakerIcon } from "lucide-react";
 import { useEffect } from "react";
 
+import { useHiddenJam } from "@/components/jam/jam";
 import { ArtistCredits } from "@/components/library/artist-credits";
 import { Artwork } from "@/components/library/artwork";
 import { LikeButton } from "@/components/library/like-button";
@@ -38,14 +39,18 @@ export function PlayerBar() {
   const { setNowPlaying, queueOpen, toggleQueue } = useUi();
   const track = player.track;
   const { remote } = player;
+  const hiddenJam = useHiddenJam();
 
-  if (track === null) return null;
+  if (track === null && hiddenJam === null) return null;
 
-  const tools = barTools({
-    status: player.status,
-    mediaOnline: player.mediaOnline,
-    remote: remote !== null,
-  });
+  const tools =
+    track === null
+      ? "tools"
+      : barTools({
+          status: player.status,
+          mediaOnline: player.mediaOnline,
+          remote: remote !== null,
+        });
 
   const offline = tools === "offline";
   const failed = tools === "error";
@@ -57,48 +62,54 @@ export function PlayerBar() {
         aria-label="Player"
         className="flex h-20 shrink-0 items-center gap-6 border-t border-border bg-bg px-6 dark:border-transparent dark:bg-dark-canvas"
       >
-        <div
-          className={cn(
-            "flex w-80 shrink-0 items-center gap-3",
-            offline && "opacity-(--opacity-disabled)",
-          )}
-        >
-          <Tooltip label="Now Playing" shortcut={HOTKEYS["now-playing.toggle"].defaultHotkey}>
-            <button
-              type="button"
-              aria-label="Open Now Playing"
-              onClick={() => setNowPlaying("player")}
-              className="shrink-0 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
-            >
-              <Artwork
-                url={track.artUrl}
-                seed={track.albumId}
-                className={cn("size-12 rounded-sm", failed && "opacity-(--opacity-disabled)")}
-              />
-            </button>
-          </Tooltip>
-          <div className="flex min-w-0 grow flex-col gap-0.5">
-            <button
-              type="button"
-              onClick={() => setNowPlaying("player")}
-              className="truncate text-left font-sans text-base/sm font-semibold text-text hover:underline"
-            >
-              {track.title}
-            </button>
-            {failed ? (
-              <span className="truncate font-sans text-sm/xs text-danger">
-                Couldn't play this song
-              </span>
-            ) : (
-              <span className="truncate font-sans text-sm/xs text-text-muted">
-                <ArtistCredits item={track} />
-              </span>
+        {track === null ? (
+          <span className="w-80 shrink-0 font-sans text-base/sm font-semibold text-text">
+            Hidden song
+          </span>
+        ) : (
+          <div
+            className={cn(
+              "flex w-80 shrink-0 items-center gap-3",
+              offline && "opacity-(--opacity-disabled)",
+            )}
+          >
+            <Tooltip label="Now Playing" shortcut={HOTKEYS["now-playing.toggle"].defaultHotkey}>
+              <button
+                type="button"
+                aria-label="Open Now Playing"
+                onClick={() => setNowPlaying("player")}
+                className="shrink-0 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+              >
+                <Artwork
+                  url={track.artUrl}
+                  seed={track.albumId}
+                  className={cn("size-12 rounded-sm", failed && "opacity-(--opacity-disabled)")}
+                />
+              </button>
+            </Tooltip>
+            <div className="flex min-w-0 grow flex-col gap-0.5">
+              <button
+                type="button"
+                onClick={() => setNowPlaying("player")}
+                className="truncate text-left font-sans text-base/sm font-semibold text-text hover:underline"
+              >
+                {track.title}
+              </button>
+              {failed ? (
+                <span className="truncate font-sans text-sm/xs text-danger">
+                  Couldn't play this song
+                </span>
+              ) : (
+                <span className="truncate font-sans text-sm/xs text-text-muted">
+                  <ArtistCredits item={track} />
+                </span>
+              )}
+            </div>
+            {failed || offline ? null : (
+              <LikeButton track={track} shortcut={HOTKEYS["player.like"].defaultHotkey} />
             )}
           </div>
-          {failed || offline ? null : (
-            <LikeButton track={track} shortcut={HOTKEYS["player.like"].defaultHotkey} />
-          )}
-        </div>
+        )}
 
         {offline ? (
           <output className="flex grow items-center justify-center gap-3">
@@ -125,7 +136,7 @@ export function PlayerBar() {
               <SkipButton direction="next" />
               <RepeatButton />
             </div>
-            <Progress className="max-w-130" />
+            {track === null ? null : <Progress className="max-w-130" />}
           </div>
         )}
 
@@ -162,8 +173,8 @@ export function PlayerBar() {
               </Tooltip>
             </>
           )}
-          <DevicePickerButton />
-          {tools === "tools" && remote === null ? <Volume /> : null}
+          {track === null ? null : <DevicePickerButton />}
+          {track !== null && tools === "tools" && remote === null ? <Volume /> : null}
         </div>
       </section>
       <RemoteBand />

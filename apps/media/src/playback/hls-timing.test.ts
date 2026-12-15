@@ -111,6 +111,7 @@ interface Case {
   readonly source: Source;
   readonly video: "copy" | "software" | "qsv" | "vaapi";
   readonly audio: "copy" | "aac";
+  readonly resumeSegments?: ReadonlyArray<number>;
   readonly expectedFailures: ReadonlyArray<Property>;
 }
 
@@ -187,19 +188,26 @@ const AC3_TS: Source = {
   container: "ts",
 };
 
-/** AC-3 that ends 4.5 s before the video, so a run can start after the last audio packet. */
+/** AC-3 that ends several segments before the video. */
 const AC3_SHORT: Source = {
   name: "ac3-short",
-  audioArgs: [...sine(48_000, 7.5), "-c:a", "ac3"],
+  audioArgs: ["-itsoffset", "1.6", ...sine(48_000, 7.5), "-c:a", "ac3"],
   container: "mkv",
+  seconds: 32,
 };
 
-/** MPEG-TS whose AC-3 ends before planned segment 2, which is not the last. */
+const EAC3_SHORT: Source = {
+  ...AC3_SHORT,
+  name: "eac3-short",
+  audioArgs: ["-itsoffset", "1.6", ...sine(48_000, 7.5), "-c:a", "eac3", "-ac", "6"],
+};
+
+/** MPEG-TS whose AC-3 ends several segments before the video. */
 const AC3_TS_SHORT: Source = {
   name: "ac3-ts-short",
   audioArgs: [...sine(48_000, 6), "-c:a", "ac3", "-output_ts_offset", "1.4"],
   container: "ts",
-  seconds: 16,
+  seconds: 32,
 };
 
 const AC3_TS_LONG_GOP: Source = {
@@ -309,17 +317,27 @@ const CASES: ReadonlyArray<Case> = [
     expectedFailures: ENCODER_SEAM,
   },
   {
-    name: "software, AC-3 copied, ending 4.5 s before the video",
+    name: "software, short AC-3 copied",
     source: AC3_SHORT,
     video: "software",
     audio: "copy",
+    resumeSegments: [1, 2, 5],
     expectedFailures: ENCODER_SEAM,
   },
   {
-    name: "software, AC-3 copied from MPEG-TS, ending two segments before the video",
+    name: "remux, short E-AC-3 copied",
+    source: EAC3_SHORT,
+    video: "copy",
+    audio: "copy",
+    resumeSegments: [5],
+    expectedFailures: [],
+  },
+  {
+    name: "software, short AC-3 copied from MPEG-TS",
     source: AC3_TS_SHORT,
     video: "software",
     audio: "copy",
+    resumeSegments: [1, 2, 5],
     expectedFailures: ENCODER_SEAM,
   },
   {
@@ -701,7 +719,7 @@ const measure = (testCase: Case) =>
 
       const fromStart = yield* runFrom(testCase, input, probe, plan, 0);
 
-      const resumed = yield* Effect.forEach(RESUME_SEGMENTS, (start) =>
+      const resumed = yield* Effect.forEach(testCase.resumeSegments ?? RESUME_SEGMENTS, (start) =>
         runFrom(testCase, input, probe, plan, start),
       );
 
@@ -745,17 +763,21 @@ const checkPlanned = (testCase: Case, run: Run, label: string, videoStart: numbe
   }
 
   assert.isTrue(
-    (run.segments[0]?.audio.first ?? Number.NaN) >= 0,
+    run.segments.every((segment) => segment.audio.sortedPts.every((pts) => pts >= 0)),
     `${label}: audio starts at ${ms(run.segments[0]?.audio.first ?? Number.NaN)} ms`,
   );
 };
 
 const checkSeams = (stream: "video" | "audio", limit: number) =>
   Effect.gen(function* () {
-    const { fromStart, resumed } = yield* Measured;
+    const { fromStart, resumed, source } = yield* Measured;
 
     for (const run of resumed) {
-      for (const seam of seams(continued(fromStart, run), stream)) {
+      const segments = continued(fromStart, run).filter(
+        (segment) => stream === "video" || segment.planned < source.audio.end,
+      );
+
+      for (const seam of seams(segments, stream)) {
         assert.isAtMost(
           Math.abs(seam.gap),
           limit,

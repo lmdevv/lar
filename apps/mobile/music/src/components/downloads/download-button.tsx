@@ -37,7 +37,7 @@ export function DownloadButton({
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
 
     void save(
-      download.toggle,
+      control.press === "cancel" ? download.cancel : download.toggle,
       control.press === "cancel" ? `${title} is still downloading.` : `${title} isn’t downloading.`,
     );
   };

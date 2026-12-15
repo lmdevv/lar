@@ -6,6 +6,7 @@
  */
 import { Effect, Option, Schema } from "effect";
 
+import { ScanActivity } from "../library/scan-activity.ts";
 import * as NodeFiles from "./platform/node-files.ts";
 
 export type { WalkedFile } from "./platform/node-files.ts";
@@ -129,4 +130,6 @@ export const walkTree = (
   root: string,
   include: (name: string) => boolean,
 ): Effect.Effect<ReadonlyArray<NodeFiles.WalkedFile>, FileError> =>
-  attempt("walk", root, () => NodeFiles.walk(root, include));
+  Effect.flatMap(ScanActivity, (recordActivity) =>
+    attempt("walk", root, () => NodeFiles.walk(root, include, recordActivity)),
+  );

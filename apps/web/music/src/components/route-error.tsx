@@ -1,5 +1,6 @@
 import { Button, buttonClassName } from "@/components/ui/button";
 import { useReportAppError } from "@lar-media/ui/components/error-reporting";
+import { RouteChunkError } from "@lar-media/ui/lib/stale-build";
 import { Link } from "@tanstack/react-router";
 import type { ErrorComponentProps, LinkProps } from "@tanstack/react-router";
 import { useEffect } from "react";
@@ -45,6 +46,20 @@ function BackButton({ back }: { readonly back: BackLink }) {
  * shell, so the sidebar and the player (and its audio) stay.
  */
 export function RouteError({ error, reset }: ErrorComponentProps) {
+  if (error instanceof RouteChunkError) {
+    return (
+      <ScreenMessage
+        title="This screen didn't load"
+        description="Reload to get the latest version of Lar Music."
+        action={
+          <Button variant="solid" onClick={() => window.location.reload()}>
+            Reload
+          </Button>
+        }
+      />
+    );
+  }
+
   if (error instanceof Error && isSignedOutFailure(error)) {
     return <SignedOut message={describeFailure(error)} />;
   }

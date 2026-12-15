@@ -1,6 +1,6 @@
 import { execFile, execFileSync, spawn } from "node:child_process";
 import { mkdtempSync } from "node:fs";
-import { mkdir } from "node:fs/promises";
+import { chmod, mkdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -109,6 +109,21 @@ export const SECOND_SONG = "Second Tone";
 /** The fixture album's artist; each run names its album anew, so earlier runs' albums never match. */
 const ARTIST = "E2E Ensemble";
 
+/** Makes a scanned fixture album's first song unreadable and returns its permission restore. */
+export const makeFirstSongUnreadable = async ({
+  root,
+  album,
+}: {
+  readonly root: string;
+  readonly album: string;
+}): Promise<() => Promise<void>> => {
+  const file = join(root, ARTIST, album, `01 ${FIRST_SONG}.flac`);
+
+  await chmod(file, 0o000);
+
+  return () => chmod(file, 0o600);
+};
+
 const SONGS = [
   { title: FIRST_SONG, seconds: 6, frequency: 330 },
   { title: SECOND_SONG, seconds: 6, frequency: 440 },
@@ -127,6 +142,8 @@ export interface FixtureSong {
   readonly genre?: string;
   /** The year tag, which decade mixes go by; none when absent. */
   readonly year?: number;
+  /** Whether the tags mark this song explicit. */
+  readonly explicit?: boolean;
 }
 
 /** Writes each song under `root` in an album artist and album folder, as FLAC with its tags. */
@@ -163,6 +180,7 @@ export const writeSongs = async (
         `track=${String(song.track)}`,
         ...(song.genre === undefined ? [] : ["-metadata", `genre=${song.genre}`]),
         ...(song.year === undefined ? [] : ["-metadata", `date=${String(song.year)}`]),
+        ...(song.explicit === true ? ["-metadata", "ITUNESADVISORY=1"] : []),
         join(folder, `${String(song.track).padStart(2, "0")} ${song.title}.flac`),
       ]);
     }),
@@ -182,9 +200,11 @@ export const writeLibraryFolder = async (songs: ReadonlyArray<FixtureSong>): Pro
  * Writes the fixture album into a new folder and returns the folder and the album's title.
  *
  * @param seconds - How long each song lasts, 6 seconds unless a test needs time inside a song.
+ * @param explicitFirst - Marks the first song explicit.
  */
 export const writeMusicLibrary = async (
   seconds?: number,
+  explicitFirst = false,
 ): Promise<{
   readonly root: string;
   readonly album: string;
@@ -202,6 +222,7 @@ export const writeMusicLibrary = async (
       track: index + 1,
       seconds: seconds ?? song.seconds,
       frequency: song.frequency,
+      explicit: explicitFirst && index === 0,
     })),
   );
 

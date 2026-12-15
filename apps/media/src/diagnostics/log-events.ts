@@ -13,6 +13,7 @@ export const LogEvent = {
   streamEnded: "Stream.ended",
   modeChanged: "Stream.mode_changed",
   encoderFailed: "StreamSessions.encoder_failed",
+  downloadServed: "MediaRoutes.download",
   segmentServed: "MediaRoutes.segment",
   slowSegment: "MediaRoutes.slow_segment",
   requestFailed: "MediaRoutes.request_failed",

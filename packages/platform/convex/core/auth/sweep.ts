@@ -14,7 +14,7 @@ export const sweep = internalMutation({
   handler: async (ctx) => {
     const now = Date.now();
 
-    const [refreshTokens, deviceCodes, rateLimits, invites, resetLinks, approvals] =
+    const [refreshTokens, deviceCodes, oauthRequests, rateLimits, invites, resetLinks, approvals] =
       await Promise.all([
         ctx.db
           .query("authRefreshTokens")
@@ -22,6 +22,10 @@ export const sweep = internalMutation({
           .take(SWEEP_BATCH),
         ctx.db
           .query("deviceCodes")
+          .withIndex("by_expiration", (q) => q.lt("expiresAt", now - HOUR_MS))
+          .take(SWEEP_BATCH),
+        ctx.db
+          .query("oauthAuthRequests")
           .withIndex("by_expiration", (q) => q.lt("expiresAt", now - HOUR_MS))
           .take(SWEEP_BATCH),
         ctx.db
@@ -42,7 +46,16 @@ export const sweep = internalMutation({
           .take(SWEEP_BATCH),
       ]);
 
-    const batches = [refreshTokens, deviceCodes, rateLimits, invites, resetLinks, approvals];
+    const batches = [
+      refreshTokens,
+      deviceCodes,
+      oauthRequests,
+      rateLimits,
+      invites,
+      resetLinks,
+      approvals,
+    ];
+
     const swept = batches.flat();
 
     await Promise.all(swept.map((row) => ctx.db.delete(row._id)));

@@ -1,3 +1,4 @@
+import { computeS256Challenge } from "@lar-media/contracts/mcp-oauth";
 import { createMediaServer } from "@lar-media/sdk/promise";
 import type { PlatformSdk } from "@lar-media/sdk/promise";
 import { expect, test } from "@playwright/test";
@@ -51,6 +52,59 @@ const signInHome = async (page: Page, person: Person): Promise<void> => {
   await signIn(page, person);
   await expect(page.getByRole("heading", { name: `Hi, ${person.username}.` })).toBeVisible();
 };
+
+test("a signed-out person signs in and approves the requested MCP permissions", async ({
+  page,
+  request,
+}) => {
+  if (media === undefined) throw new Error("The media server did not start");
+
+  const callback = "http://127.0.0.1:41234/api/oauth/callback";
+
+  const registration = await request.post(`${media.url}/api/oauth/register`, {
+    data: {
+      client_name: "Executor",
+      redirect_uris: [callback],
+      token_endpoint_auth_method: "none",
+    },
+  });
+
+  expect(registration.status()).toBe(201);
+
+  const client = Schema.decodeUnknownSync(Schema.Struct({ client_id: Schema.String }))(
+    await registration.json(),
+  );
+
+  const response = await request.get(`${media.url}/api/oauth/authorize`, {
+    maxRedirects: 0,
+    params: {
+      client_id: client.client_id,
+      redirect_uri: callback,
+      response_type: "code",
+      scope: "mcp music:read",
+      resource: `${media.url}/mcp`,
+      code_challenge: await computeS256Challenge("a".repeat(43)),
+      code_challenge_method: "S256",
+      state: "return-to-executor",
+    },
+  });
+
+  expect(response.status()).toBe(302);
+  const approval = new URL(response.headers()["location"] ?? "");
+
+  await page.route(`${callback}**`, (route) => route.fulfill({ body: "Connected" }));
+  await signIn(page, signedIn(), approval.pathname + approval.search);
+  await expect(page.getByRole("heading", { name: /Executor wants MCP access/u })).toBeVisible();
+  await expect(page.getByRole("checkbox", { name: "Browse music" })).toBeChecked();
+  await expect(page.getByRole("checkbox")).toHaveCount(1);
+  await page.getByRole("button", { name: "Approve", exact: true }).click();
+  await page.waitForURL(`${callback}**`);
+
+  const returned = new URL(page.url());
+
+  expect(returned.searchParams.get("state")).toBe("return-to-executor");
+  expect(returned.searchParams.has("code")).toBe(true);
+});
 
 test("Server shows the media server running, its GPU or CPU only, and its address", async ({
   page,

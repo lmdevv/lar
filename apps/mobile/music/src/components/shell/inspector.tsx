@@ -15,7 +15,9 @@ import { ArtistMenu } from "@/components/browse/artist-menu";
 import { AudioDetailRows } from "@/components/playback/audio-details";
 import { EdgeFade } from "@/components/playback/edge-fade";
 import { LikeButton } from "@/components/playback/like-button";
+import { HIDDEN_SONG } from "@/components/playback/mini-player";
 import { MoreButton, PanelBody } from "@/components/playback/now-playing";
+import { QueueList } from "@/components/playback/queue";
 import { useArtTint } from "@/components/playback/use-art-tint";
 import { Artwork } from "@/components/ui/artwork";
 import { IconButton } from "@/components/ui/icon-button";
@@ -163,11 +165,13 @@ function Body({
   inspector,
   background,
 }: {
-  readonly song: NowPlaying;
+  readonly song: NowPlaying | null;
   readonly inspector: Inspector;
   readonly background: string;
 }) {
   const { tab, lyrics, covered } = inspector;
+
+  if (song === null) return <QueueList background={background} place="panel" />;
 
   if (tab === "about") return <About song={song} background={background} />;
 
@@ -183,8 +187,8 @@ function Body({
   );
 }
 
-const usePanelColor = (song: NowPlaying): string => {
-  const tint = useArtTint(song.artUrl);
+const usePanelColor = (song: NowPlaying | null): string => {
+  const tint = useArtTint(song?.artUrl ?? null);
   const player = useThemeColor("--color-player");
 
   return tint ?? player;
@@ -198,7 +202,7 @@ export function InspectorPane({
   song,
   inspector,
 }: {
-  readonly song: NowPlaying;
+  readonly song: NowPlaying | null;
   readonly inspector: Inspector;
 }) {
   const background = usePanelColor(song);
@@ -220,7 +224,7 @@ export function InspectorPane({
         }}
       >
         <Header onHide={inspector.hide} />
-        {short ? null : (
+        {short || song === null ? null : (
           <View className="shrink-0 items-center">
             <Artwork
               url={song.artUrl}
@@ -229,18 +233,22 @@ export function InspectorPane({
             />
           </View>
         )}
-        <View className="shrink-0 flex-row items-center gap-3">
-          {short ? (
-            <Artwork
-              url={song.artUrl}
-              recyclingKey={song.trackId}
-              className="size-16 shrink-0 rounded-md"
-            />
-          ) : null}
-          <SongText song={song} />
-          <SongActions song={song} />
-        </View>
-        <TabSwitch inspector={inspector} />
+        {song === null ? (
+          <Text variant="panelHeading">{HIDDEN_SONG.title}</Text>
+        ) : (
+          <View className="shrink-0 flex-row items-center gap-3">
+            {short ? (
+              <Artwork
+                url={song.artUrl}
+                recyclingKey={song.trackId}
+                className="size-16 shrink-0 rounded-md"
+              />
+            ) : null}
+            <SongText song={song} />
+            <SongActions song={song} />
+          </View>
+        )}
+        {song === null ? null : <TabSwitch inspector={inspector} />}
         <View className="min-h-0 flex-1">
           <Body song={song} inspector={inspector} background={background} />
         </View>
@@ -259,7 +267,7 @@ export function InspectorSheet({
   song,
   inspector,
 }: {
-  readonly song: NowPlaying;
+  readonly song: NowPlaying | null;
   readonly inspector: Inspector;
 }) {
   const background = usePanelColor(song);
@@ -278,7 +286,7 @@ export function InspectorSheet({
         style={{ backgroundColor: background }}
       >
         <View className="h-ios-200 box-content flex-row gap-6 overflow-hidden px-4 py-6">
-          {width < room ? null : (
+          {width < room || song === null ? null : (
             <Artwork
               url={song.artUrl}
               recyclingKey={song.trackId}
@@ -286,12 +294,20 @@ export function InspectorSheet({
             />
           )}
           <View className={`min-w-0 justify-between gap-3 ${wide ? "flex-1" : "w-ios-208"}`}>
-            <Header onHide={inspector.hide}>{wide ? null : <SongActions song={song} />}</Header>
-            <View className="flex-row items-center">
-              <SongText song={song} />
-              {wide ? <SongActions song={song} /> : null}
-            </View>
-            <TabSwitch inspector={inspector} />
+            <Header onHide={inspector.hide}>
+              {wide || song === null ? null : <SongActions song={song} />}
+            </Header>
+            {song === null ? (
+              <Text variant="panelHeading">{HIDDEN_SONG.title}</Text>
+            ) : (
+              <>
+                <View className="flex-row items-center">
+                  <SongText song={song} />
+                  {wide ? <SongActions song={song} /> : null}
+                </View>
+                <TabSwitch inspector={inspector} />
+              </>
+            )}
           </View>
           <View className={`min-h-0 min-w-0 ${wide ? "w-ios-320" : "flex-1"}`}>
             <Body song={song} inspector={inspector} background={background} />

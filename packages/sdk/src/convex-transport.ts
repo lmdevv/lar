@@ -104,6 +104,8 @@ export type Unsubscribe = () => void;
 export interface ConnectionState {
   /** The socket is open. */
   readonly connected: boolean;
+  /** Changes submitted by this client that the core has yet to acknowledge. */
+  readonly pendingMutations: number;
   /**
    * When the oldest mutation or action still waiting for its answer went out, in epoch
    * milliseconds; null when none waits. One that waits long with the socket open says the server
@@ -244,7 +246,13 @@ export const translateFailure = (operation: string, cause: unknown): CallError =
     return new Unauthenticated({ message: "The server rejected the session; sign in again" });
   }
 
-  if (isRejectedId(cause.message)) {
+  if (
+    isRejectedId(cause.message) ||
+    (operation === "core/guests/links:create" &&
+      /ArgumentValidationError: .*\nPath: \.target\nValue: \{item: .*\nValidator: v\.union\(.*v\.id\(/u.test(
+        cause.message,
+      ))
+  ) {
     return new NotFound({ message: "No such item: nothing has that ID" });
   }
 
@@ -784,6 +792,7 @@ const heldCall =
 
 const connectionOf = (state: ClientConnectionState): ConnectionState => ({
   connected: state.isWebSocketConnected,
+  pendingMutations: state.inflightMutations,
   waitingSince: state.timeOfOldestInflightRequest?.getTime() ?? null,
 });
 

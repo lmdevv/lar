@@ -2,8 +2,8 @@ import { Popover } from "@base-ui/react/popover";
 import { keepsShortcutsProps, useKeyboardFocusReturn } from "@lar-media/ui/lib/focus-policy";
 import { formatTimecode } from "@lar-media/ui/lib/timecode";
 import { cn } from "@lar-media/ui/lib/utils";
-import { useState } from "react";
-import type { ReactElement } from "react";
+import { useRef, useState } from "react";
+import type { ReactElement, Ref } from "react";
 
 import { SpriteThumbnail } from "./sprite-thumbnail";
 import type { SpriteTile } from "./sprite-thumbnail";
@@ -27,17 +27,19 @@ export function ChapterList({
   currentId,
   onSelect,
   className,
+  currentRef,
 }: {
   readonly chapters: ReadonlyArray<ChapterOption>;
   readonly currentId: string | null;
   readonly onSelect: (chapter: ChapterOption) => void;
   readonly className?: string;
+  readonly currentRef?: Ref<HTMLButtonElement>;
 }) {
   return (
     <div
       data-slot="chapter-list"
       className={cn(
-        "flex max-h-[min(var(--spacing-chapter-list),70vh)] w-90 flex-col gap-0.5 overflow-y-auto rounded-control border border-hairline bg-surface-raised p-3",
+        "flex w-90 flex-col gap-0.5 overflow-y-auto rounded-control border border-hairline bg-surface-raised p-3",
         className,
       )}
     >
@@ -50,6 +52,7 @@ export function ChapterList({
         return (
           <button
             key={chapter.id}
+            ref={current ? currentRef : undefined}
             type="button"
             aria-current={current || undefined}
             onClick={() => onSelect(chapter)}
@@ -92,11 +95,18 @@ export function ChapterPopover({
   readonly onSelect: (chapter: ChapterOption) => void;
 }) {
   const [open, setOpen] = useState(false);
+  const current = useRef<HTMLButtonElement>(null);
 
   const focusReturn = useKeyboardFocusReturn();
 
   return (
-    <Popover.Root open={open} onOpenChange={setOpen}>
+    <Popover.Root
+      open={open}
+      onOpenChange={setOpen}
+      onOpenChangeComplete={(opened) => {
+        if (opened) current.current?.scrollIntoView({ block: "nearest" });
+      }}
+    >
       <Popover.Trigger render={trigger} />
       <Popover.Portal container={container}>
         <Popover.Positioner
@@ -105,17 +115,21 @@ export function ChapterPopover({
           sideOffset={76}
           alignOffset={-32}
           collisionPadding={16}
+          collisionAvoidance={{ side: "none", align: "shift" }}
           className="z-50"
         >
           <Popover.Popup
             {...keepsShortcutsProps}
             {...focusReturn}
             aria-label="Chapters"
+            initialFocus={(method) => (method === "keyboard" ? (current.current ?? true) : false)}
             className="origin-(--transform-origin) shadow-overlay transition-[opacity,scale] data-ending-style:scale-95 data-ending-style:opacity-0 data-starting-style:scale-95 data-starting-style:opacity-0"
           >
             <ChapterList
               chapters={chapters}
               currentId={currentId}
+              currentRef={current}
+              className="max-h-[min(calc(var(--available-height)-env(safe-area-inset-top)),var(--spacing-chapter-list))] max-w-(--available-width)"
               onSelect={(chapter) => {
                 setOpen(false);
                 onSelect(chapter);

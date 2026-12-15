@@ -78,8 +78,8 @@ export function Shell({
   const beside = layout.sidebar === "pinned" && !hidden;
   const framed = layout.sidebar !== "none";
   const hasBar = layout.player === "bar" && (nowPlaying !== null || songHidden);
-  const inspector = useInspector(layout.inspector, nowPlaying?.trackId ?? null);
-  const panelSong = inspector.open ? nowPlaying : null;
+  const inspector = useInspector(layout.inspector, nowPlaying?.trackId ?? null, songHidden);
+  const panelOpen = inspector.open && (nowPlaying !== null || songHidden);
 
   const control = useMemo<SidebarControl | null>(() => {
     if (layout.sidebar === "none") return null;
@@ -113,12 +113,12 @@ export function Shell({
             </View>
           ) : null}
           <ContentArea framed={framed}>{children}</ContentArea>
-          {panelSong !== null && inspector.placement === "pane" ? (
-            <InspectorPane song={panelSong} inspector={inspector} />
+          {panelOpen && inspector.placement === "pane" ? (
+            <InspectorPane song={nowPlaying} inspector={inspector} />
           ) : null}
         </View>
-        {panelSong !== null && inspector.placement === "sheet" ? (
-          <InspectorSheet song={panelSong} inspector={inspector} />
+        {panelOpen && inspector.placement === "sheet" ? (
+          <InspectorSheet song={nowPlaying} inspector={inspector} />
         ) : null}
         {hasBar ? <PlayerBar inspector={inspector} /> : null}
         {overlaid ? <SidebarOverlay onClose={() => setOverlaid(false)} /> : null}

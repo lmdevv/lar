@@ -17,9 +17,6 @@
       "project": ["src/**/*.ts", "scripts/**/*.ts"],
       "ignoreBinaries": ["unshare"]
     },
-    "apps/bench": {
-      "ignoreBinaries": ["du", "mkfifo"]
-    },
     "apps/web/movies": {},
     "apps/web/account": {},
     "apps/web/music": {},

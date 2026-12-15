@@ -263,6 +263,23 @@ describe("the sign-in boundary", () => {
       }),
     );
 
+    it.effect("refuses mcpOAuth at the general sign-in route without signing a pass", () =>
+      Effect.gen(function* () {
+        const core = yield* FakeCore;
+        const before = core.received.length;
+
+        const answered = yield* signIn(
+          { token: "moa_k1.abcdefghijklmnopqrstuvwxyz", resource: "http://household.test/mcp" },
+          newAddress(),
+          "mcpOAuth",
+        );
+
+        assert.strictEqual(answered.status, 403);
+        assert.deepInclude(answered.body, { code: "forbidden" });
+        assert.strictEqual(core.received.length, before);
+      }),
+    );
+
     it.effect(
       "answers the eleventh fast sign-in from one address with a rate limit the core never sees",
       () =>

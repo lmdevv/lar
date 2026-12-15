@@ -24,6 +24,7 @@ describe("server spans", () => {
       "/./media/hls/abc/1/index.m3u8?token=x",
       "/media/music/stream/abc?ticket=x&p=fmp4-aac",
       "/music/art/0123?ticket=x",
+      "/api/oauth/authorize?client_id=mc_1&state=s",
       "//invite/code",
       "/\\invite/code",
       "\\\\invite/code",

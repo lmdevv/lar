@@ -3,7 +3,7 @@
 import { ContextMenu as ContextMenuPrimitive } from "@base-ui/react/context-menu";
 import { cn } from "@lar-media/ui/lib/utils";
 import { useRef } from "react";
-import type { KeyboardEvent, ReactNode } from "react";
+import type { KeyboardEvent, ReactElement, ReactNode, Ref } from "react";
 
 import { MENU_ITEM_CLASS, MENU_POPUP_CLASS } from "./dropdown-menu";
 
@@ -13,8 +13,8 @@ const opensMenu = (event: KeyboardEvent): boolean =>
 
 /**
  * Our menu in place of the browser's on right click, the Menu key, Shift+F10, or a long press,
- * over whatever `children` render. The trigger adds no box (`display: contents`), so the children
- * keep their place in a row or grid. `content` mounts only while the menu is open.
+ * over whatever `children` render. Pass `render` to attach the trigger to an element such as a
+ * table row that cannot take a wrapper. `content` mounts only while the menu is open.
  *
  * Focus returns to the element that had it only when the keyboard opened the menu; after a pointer
  * open, nothing stays focused.
@@ -22,17 +22,29 @@ const opensMenu = (event: KeyboardEvent): boolean =>
 export function ContextMenu({
   content,
   children,
+  render,
+  popupClassName = MENU_POPUP_CLASS,
+  popupRef,
+  open,
+  onOpenChange,
 }: {
   readonly content: ReactNode;
-  readonly children: ReactNode;
-}) {
+  readonly popupClassName?: string;
+  readonly popupRef?: Ref<HTMLDivElement>;
+  readonly open?: boolean;
+  readonly onOpenChange?: (open: boolean) => void;
+} & (
+  | { readonly children: ReactNode; readonly render?: never }
+  | { readonly render: ReactElement; readonly children?: never }
+)) {
   const menuKey = useRef(false);
   const opener = useRef<HTMLElement | null>(null);
 
   return (
-    <ContextMenuPrimitive.Root>
+    <ContextMenuPrimitive.Root open={open} onOpenChange={onOpenChange}>
       <ContextMenuPrimitive.Trigger
-        className="contents"
+        render={render}
+        className={render === undefined ? "contents" : undefined}
         onKeyDown={(event) => {
           menuKey.current = opensMenu(event);
         }}
@@ -48,8 +60,9 @@ export function ContextMenu({
       <ContextMenuPrimitive.Portal>
         <ContextMenuPrimitive.Positioner className="isolate z-50 outline-none">
           <ContextMenuPrimitive.Popup
+            ref={popupRef}
             data-slot="context-menu-content"
-            className={MENU_POPUP_CLASS}
+            className={popupClassName}
             finalFocus={() => opener.current ?? false}
           >
             {content}

@@ -38,11 +38,15 @@ const getResult = v.object({
   repeat: v.union(v.literal("off"), v.literal("all"), v.literal("one")),
   autoplay: v.boolean(),
   revision: v.number(),
+  jumpReturnsRevision: v.optional(v.boolean()),
 });
 
-const jumpArgs = v.object({ itemId: v.id("playQueueEntries") });
+const jumpArgs = v.object({
+  itemId: v.id("playQueueEntries"),
+  withRevision: v.optional(v.boolean()),
+});
 
-const jumpResult = v.null();
+const jumpResult = v.union(v.number(), v.null());
 
 const listArgs = v.object({
   paginationOpts: v.object({

@@ -20,6 +20,8 @@ import * as LibrarySink from "../library/library-sink.ts";
 import * as LogsRoutes from "../logging/logs-routes.ts";
 import * as InternetAgents from "../mcp/internet-agents.ts";
 import * as McpRoute from "../mcp/mcp-route.ts";
+import * as OAuthRoutes from "../mcp/oauth-routes.ts";
+import * as OAuthStore from "../mcp/oauth-store.ts";
 import * as MediaTools from "../media/media-tools.ts";
 import * as MediaConfig from "../media-config.ts";
 import { servicesLayerWith } from "../media-service.ts";
@@ -85,6 +87,7 @@ const commandRoutes = (coreUrl: string, config: MediaConfig.Interface) =>
     DeviceEvents.layer,
     MusicRoutes.layer,
     McpRoute.layer({ coreUrl }),
+    OAuthRoutes.layer,
   );
 
 const jobs = (sealKey: Redacted.Redacted) =>
@@ -197,6 +200,7 @@ export const layer = (options: Options) =>
           ),
         ),
         Layer.provide(InternetAgents.layer),
+        Layer.provide(OAuthStore.coreLayer),
         Layer.provideMerge(
           CoreSession.layer({ convexUrl: options.coreUrl, apiKey: options.serviceKey }),
         ),

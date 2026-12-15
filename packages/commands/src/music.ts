@@ -558,6 +558,8 @@ export const music = [
        * the same revision lists this queue.
        */
       revision: v.number(),
+      /** Whether jump accepts withRevision and can confirm the exact write. */
+      jumpReturnsRevision: v.optional(v.boolean()),
     }),
   }),
   query("music.queue.list", {
@@ -632,8 +634,8 @@ export const music = [
     summary: "Make a queue entry the one playing",
     does: "adds",
     scope: "music:play",
-    args: { itemId: v.id("playQueueEntries") },
-    result: v.null(),
+    args: { itemId: v.id("playQueueEntries"), withRevision: v.optional(v.boolean()) },
+    result: nullable(v.number()),
   }),
   mutation("music.queue.shuffle", {
     summary: "Turn shuffle on or off",

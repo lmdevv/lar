@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { devices, expect, test } from "@playwright/test";
 import type { BrowserContext, Page } from "@playwright/test";
 
+import { expectAboveTrigger } from "../menu-geometry";
 import { createLibrary, removeLibrary, titlesByName } from "../stack/libraries";
 import type { LibraryId, TitleId } from "../stack/libraries";
 import { buildMediaService, startMediaService } from "../stack/media-service";
@@ -48,6 +49,9 @@ const CHAPTERS = [
   { start: 0, title: "Arrival" },
   { start: 40, title: "Storm" },
   { start: 70, title: "Dawn" },
+  { start: 80, title: "Departure" },
+  { start: 85, title: "Voyage" },
+  { start: 90, title: "Return" },
 ] as const;
 
 let workspace = "";
@@ -150,7 +154,9 @@ const thumbnailStyle = (target: Page) =>
 
 test("hovering the scrubber shows the frame, chapter, and time under the pointer", async () => {
   await openPaused(page);
-  await expect(page.locator('[data-slot="scrubber-chapter-mark"]')).toHaveCount(2);
+  await expect(page.locator('[data-slot="scrubber-chapter-mark"]')).toHaveCount(
+    CHAPTERS.length - 1,
+  );
 
   await hoverScrubber(page, 0.5);
 
@@ -188,13 +194,51 @@ test("the Chapters menu lists each chapter with its frame and plays from its sta
 
   const menu = page.getByRole("dialog", { name: "Chapters" });
 
-  await expect(menu.getByRole("button")).toHaveText([/Arrival/u, /Storm/u, /Dawn/u]);
-  await expect(menu.locator('[data-slot="sprite-thumbnail"]')).toHaveCount(3);
+  await expect(menu.getByRole("button")).toHaveText(
+    CHAPTERS.map(({ title }) => new RegExp(title, "u")),
+  );
+  await expect(menu.locator('[data-slot="sprite-thumbnail"]')).toHaveCount(CHAPTERS.length);
   await capture(page, "chapters-menu");
   await menu.getByRole("button", { name: /Dawn/u }).click();
   await expectPositionNear(page, 70, 1);
   await expect(menu).toBeHidden();
 });
+
+for (const [name, options] of [
+  ["short desktop", { viewport: { width: 800, height: 280 } }],
+  ["landscape phone", devices["iPhone 13 landscape"]],
+] as const) {
+  test(`the Chapters menu fits above the controls on a ${name}`, async ({ browser }) => {
+    const target = await signedInPage(browser, owner.person, options);
+
+    try {
+      await openPaused(target);
+      const box = await target.locator('[data-slot="scrubber"]').boundingBox();
+
+      if (box === null) throw new Error("The scrubber is not on screen");
+      await target.mouse.move(box.x + 4, box.y + box.height / 2);
+      await target.mouse.down();
+      await target.mouse.move(box.x + box.width * 0.92, box.y + box.height / 2, { steps: 5 });
+      await target.mouse.up();
+      await expectPositionNear(target, 92, 2);
+
+      const trigger = target.getByRole("button", { name: "Chapters" });
+      const menu = target.getByRole("dialog", { name: "Chapters" });
+
+      await trigger.click();
+      await expectAboveTrigger(target, menu, trigger);
+      await expect(menu.locator('button[aria-current="true"]')).toHaveText(/Return/u);
+      await expect(menu.locator('button[aria-current="true"]')).toBeInViewport({
+        ratio: 0.95,
+      });
+      await menu.getByRole("button", { name: /Arrival/u }).click();
+      await expectPositionNear(target, 0, 2);
+      await expect(menu).toBeHidden();
+    } finally {
+      await target.context().close();
+    }
+  });
+}
 
 test("a keyboard seek shows its thumbnail for a moment", async () => {
   await openPaused(page);
