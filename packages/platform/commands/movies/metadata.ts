@@ -12,14 +12,16 @@ import type { Caller } from "../../convex/core/auth/caller";
 
 const editArgs = v.object({
   titleId: v.id("titles"),
-  set: v.object({
-    name: v.optional(v.string()),
-    sortName: v.optional(v.string()),
-    year: v.optional(v.number()),
-    overview: v.optional(v.string()),
-    certification: v.optional(v.string()),
-    ageRating: v.optional(v.number()),
-  }),
+  set: v.optional(
+    v.object({
+      name: v.optional(v.string()),
+      sortName: v.optional(v.string()),
+      year: v.optional(v.number()),
+      overview: v.optional(v.string()),
+      certification: v.optional(v.string()),
+      ageRating: v.optional(v.number()),
+    }),
+  ),
   clear: v.optional(
     v.array(
       v.union(

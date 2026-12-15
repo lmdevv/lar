@@ -232,6 +232,37 @@ describe.skipIf(stack === undefined)("movies lists across libraries", { timeout:
     expect(detail.nextEpisode?.id).toBe(episodeId);
   });
 
+  it("does not recommend an unchecked episode after a run of watched episodes", async () => {
+    if (stack === undefined) return;
+
+    const viewer = await member(stack, "long-show-viewer");
+
+    const seeded = await seedLibrary(stack, viewer, {
+      name: `watched episodes ${unique()}`,
+      kind: "movies",
+      items: [show("Long Watched Show", 0, 103)],
+    });
+
+    const [titleId] = seeded.itemIds;
+    const [first, second] = seeded.episodeIds[0] ?? [];
+
+    if (titleId === undefined || first === undefined || second === undefined) {
+      throw new Error("no show seeded");
+    }
+
+    const client = viewer.signedIn.client;
+
+    await client.mutation(api.movies.history.markWatched, { titleId });
+    await waitForRows(stack, viewer.userId, titleId, 103);
+    await client.mutation(api.movies.history.markUnwatched, { titleId, episodeId: first });
+    await client.mutation(api.movies.history.markWatched, { titleId, episodeId: second });
+
+    expect((await client.query(api.movies.titles.get, { titleId })).nextEpisode?.id).toBe(first);
+    expect(
+      (await client.query(api.movies.history.continueWatching, {})).map(({ title }) => title.id),
+    ).not.toContain(titleId);
+  });
+
   it("drop a scheduled page of marking a show once a newer mark moved its history", async () => {
     if (stack === undefined) return;
 

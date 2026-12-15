@@ -247,10 +247,12 @@ export const openSession = async (
   }
 
   if (opening.kind === "apiKey") {
+    const accessCap = "kind" in opening.key ? opening.key.accessTokenExpiresAt : Infinity;
+
     const sessionId = await ctx.db.insert("authSessions", {
       ...fields,
       kind: "apiKey",
-      expirationTime: Math.min(fields.expirationTime, opening.key.expiresAt ?? Infinity),
+      expirationTime: Math.min(fields.expirationTime, opening.key.expiresAt ?? Infinity, accessCap),
       generation: opening.key.generation,
       keyId: opening.key._id,
       scopes: opening.key.scopes,

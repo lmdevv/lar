@@ -219,7 +219,23 @@ describe("playback timeline", () => {
     assert.isFalse(warnings.missing.some((gap) => gap.includes("player sent no diagnostics")));
   });
 
-  it("counts a stream whose encoder failed before it started, and says so", () => {
+  it("treats a stream end without a retained start as missing evidence", () => {
+    const ended = Option.getOrThrow(
+      timelineOf(
+        SESSION,
+        [record(LogEvent.streamEnded, 3000, { streamId: "s9", reason: "idle" })],
+        false,
+      ),
+    );
+
+    assert.strictEqual(ended.counts.streams, 1);
+    assert.isTrue(
+      ended.missing.some((gap) => gap.startsWith("The retained logs have no start for stream s9")),
+      ended.missing.join("\n"),
+    );
+  });
+
+  it("counts a stream with a retained encoder failure but no start", () => {
     const failed = Option.getOrThrow(
       timelineOf(
         SESSION,
@@ -234,7 +250,7 @@ describe("playback timeline", () => {
     assert.strictEqual(failed.counts.streams, 1);
     assert.isFalse(failed.missing.some((gap) => gap.includes("No stream started")));
     assert.isTrue(
-      failed.missing.some((gap) => gap.startsWith("Stream s9 never started: the encoder failed")),
+      failed.missing.some((gap) => gap.startsWith("The retained logs have no start for stream s9")),
       failed.missing.join("\n"),
     );
   });

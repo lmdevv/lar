@@ -518,8 +518,12 @@ const clockSeconds = (text: string | undefined): number => {
 };
 
 const endOf = (stream: FfprobeStream): number | undefined => {
-  const duration = finiteOr(stream.duration, clockSeconds(stream.tags?.DURATION));
-  const end = finiteOr(stream.start_time, Number.NaN) + duration;
+  // FFmpeg's Matroska DURATION tag already includes the track's start offset.
+  const duration = finiteOr(stream.duration, Number.NaN);
+
+  const end = Number.isFinite(duration)
+    ? finiteOr(stream.start_time, Number.NaN) + duration
+    : clockSeconds(stream.tags?.DURATION);
 
   return Number.isFinite(end) ? end : undefined;
 };

@@ -1,8 +1,8 @@
 import type { PaginationOptions, PaginationResult } from "convex/server";
 
 import type { Doc, Id } from "../_generated/dataModel";
-import type { DatabaseReader } from "../_generated/server";
 import { paginateAtMost } from "../core/lib/paginate";
+import type { PageContext } from "../core/lib/paginate";
 import type { TitleViewer } from "./access";
 
 /** The orders a title list offers: by name, newest added, or newest year. */
@@ -56,7 +56,7 @@ interface Scope {
 type Page<Row> = Promise<PaginationResult<Row>>;
 
 const ofLibrary = (
-  db: DatabaseReader,
+  ctx: PageContext,
   libraryId: Id<"libraries">,
   sort: TitleSort,
   options: PaginationOptions,
@@ -64,8 +64,8 @@ const ofLibrary = (
 ): Page<Doc<"titles">> => {
   if (sort === "name") {
     return paginateAtMost(
-      db,
-      { table: "titles", index: "by_library_sort", range: (q) => q.eq("libraryId", libraryId) },
+      ctx,
+      { table: "titles", index: "by_library_sort", where: [["libraryId", libraryId]] },
       options,
       rows,
     );
@@ -73,22 +73,22 @@ const ofLibrary = (
 
   return sort === "added"
     ? paginateAtMost(
-        db,
+        ctx,
         {
           table: "titles",
           index: "by_library_added",
-          range: (q) => q.eq("libraryId", libraryId),
+          where: [["libraryId", libraryId]],
           order: "desc",
         },
         options,
         rows,
       )
     : paginateAtMost(
-        db,
+        ctx,
         {
           table: "titles",
           index: "by_library_year",
-          range: (q) => q.eq("libraryId", libraryId),
+          where: [["libraryId", libraryId]],
           order: "desc",
         },
         options,
@@ -97,7 +97,7 @@ const ofLibrary = (
 };
 
 const ofKind = (
-  db: DatabaseReader,
+  ctx: PageContext,
   kind: Kind,
   sort: TitleSort,
   options: PaginationOptions,
@@ -105,8 +105,8 @@ const ofKind = (
 ): Page<Doc<"titles">> => {
   if (sort === "name") {
     return paginateAtMost(
-      db,
-      { table: "titles", index: "by_kind_sort", range: (q) => q.eq("kind", kind) },
+      ctx,
+      { table: "titles", index: "by_kind_sort", where: [["kind", kind]] },
       options,
       rows,
     );
@@ -114,41 +114,41 @@ const ofKind = (
 
   return sort === "added"
     ? paginateAtMost(
-        db,
+        ctx,
         {
           table: "titles",
           index: "by_kind_added",
-          range: (q) => q.eq("kind", kind),
+          where: [["kind", kind]],
           order: "desc",
         },
         options,
         rows,
       )
     : paginateAtMost(
-        db,
-        { table: "titles", index: "by_kind_year", range: (q) => q.eq("kind", kind), order: "desc" },
+        ctx,
+        { table: "titles", index: "by_kind_year", where: [["kind", kind]], order: "desc" },
         options,
         rows,
       );
 };
 
 const ofEvery = (
-  db: DatabaseReader,
+  ctx: PageContext,
   sort: TitleSort,
   options: PaginationOptions,
   rows: number,
 ): Page<Doc<"titles">> => {
   if (sort === "name") {
-    return paginateAtMost(db, { table: "titles", index: "by_sort" }, options, rows);
+    return paginateAtMost(ctx, { table: "titles", index: "by_sort" }, options, rows);
   }
 
   return sort === "added"
-    ? paginateAtMost(db, { table: "titles", index: "by_added", order: "desc" }, options, rows)
-    : paginateAtMost(db, { table: "titles", index: "by_year", order: "desc" }, options, rows);
+    ? paginateAtMost(ctx, { table: "titles", index: "by_added", order: "desc" }, options, rows)
+    : paginateAtMost(ctx, { table: "titles", index: "by_year", order: "desc" }, options, rows);
 };
 
 const genreOfLibrary = (
-  db: DatabaseReader,
+  ctx: PageContext,
   libraryId: Id<"libraries">,
   genre: string,
   sort: TitleSort,
@@ -157,11 +157,14 @@ const genreOfLibrary = (
 ): Page<Doc<"titleGenres">> => {
   if (sort === "name") {
     return paginateAtMost(
-      db,
+      ctx,
       {
         table: "titleGenres",
         index: "by_library_genre_sort",
-        range: (q) => q.eq("libraryId", libraryId).eq("genre", genre),
+        where: [
+          ["libraryId", libraryId],
+          ["genre", genre],
+        ],
       },
       options,
       rows,
@@ -170,22 +173,28 @@ const genreOfLibrary = (
 
   return sort === "added"
     ? paginateAtMost(
-        db,
+        ctx,
         {
           table: "titleGenres",
           index: "by_library_genre_added",
-          range: (q) => q.eq("libraryId", libraryId).eq("genre", genre),
+          where: [
+            ["libraryId", libraryId],
+            ["genre", genre],
+          ],
           order: "desc",
         },
         options,
         rows,
       )
     : paginateAtMost(
-        db,
+        ctx,
         {
           table: "titleGenres",
           index: "by_library_genre_year",
-          range: (q) => q.eq("libraryId", libraryId).eq("genre", genre),
+          where: [
+            ["libraryId", libraryId],
+            ["genre", genre],
+          ],
           order: "desc",
         },
         options,
@@ -194,7 +203,7 @@ const genreOfLibrary = (
 };
 
 const genreOfKind = (
-  db: DatabaseReader,
+  ctx: PageContext,
   kind: Kind,
   genre: string,
   sort: TitleSort,
@@ -203,11 +212,14 @@ const genreOfKind = (
 ): Page<Doc<"titleGenres">> => {
   if (sort === "name") {
     return paginateAtMost(
-      db,
+      ctx,
       {
         table: "titleGenres",
         index: "by_kind_genre_sort",
-        range: (q) => q.eq("kind", kind).eq("genre", genre),
+        where: [
+          ["kind", kind],
+          ["genre", genre],
+        ],
       },
       options,
       rows,
@@ -216,22 +228,28 @@ const genreOfKind = (
 
   return sort === "added"
     ? paginateAtMost(
-        db,
+        ctx,
         {
           table: "titleGenres",
           index: "by_kind_genre_added",
-          range: (q) => q.eq("kind", kind).eq("genre", genre),
+          where: [
+            ["kind", kind],
+            ["genre", genre],
+          ],
           order: "desc",
         },
         options,
         rows,
       )
     : paginateAtMost(
-        db,
+        ctx,
         {
           table: "titleGenres",
           index: "by_kind_genre_year",
-          range: (q) => q.eq("kind", kind).eq("genre", genre),
+          where: [
+            ["kind", kind],
+            ["genre", genre],
+          ],
           order: "desc",
         },
         options,
@@ -240,7 +258,7 @@ const genreOfKind = (
 };
 
 const genreOfEvery = (
-  db: DatabaseReader,
+  ctx: PageContext,
   genre: string,
   sort: TitleSort,
   options: PaginationOptions,
@@ -248,8 +266,8 @@ const genreOfEvery = (
 ): Page<Doc<"titleGenres">> => {
   if (sort === "name") {
     return paginateAtMost(
-      db,
-      { table: "titleGenres", index: "by_genre_sort", range: (q) => q.eq("genre", genre) },
+      ctx,
+      { table: "titleGenres", index: "by_genre_sort", where: [["genre", genre]] },
       options,
       rows,
     );
@@ -257,22 +275,22 @@ const genreOfEvery = (
 
   return sort === "added"
     ? paginateAtMost(
-        db,
+        ctx,
         {
           table: "titleGenres",
           index: "by_genre_added",
-          range: (q) => q.eq("genre", genre),
+          where: [["genre", genre]],
           order: "desc",
         },
         options,
         rows,
       )
     : paginateAtMost(
-        db,
+        ctx,
         {
           table: "titleGenres",
           index: "by_genre_year",
-          range: (q) => q.eq("genre", genre),
+          where: [["genre", genre]],
           order: "desc",
         },
         options,
@@ -281,7 +299,7 @@ const genreOfEvery = (
 };
 
 const titleRows = async (
-  db: DatabaseReader,
+  ctx: PageContext,
   scope: Scope,
   sort: TitleSort,
   options: PaginationOptions,
@@ -289,15 +307,15 @@ const titleRows = async (
 ): Page<Doc<"titles">> => {
   const { libraryId, kind } = scope;
 
-  if (libraryId !== undefined) return ofLibrary(db, libraryId, sort, options, rows);
+  if (libraryId !== undefined) return ofLibrary(ctx, libraryId, sort, options, rows);
 
   return kind === undefined
-    ? ofEvery(db, sort, options, rows)
-    : ofKind(db, kind, sort, options, rows);
+    ? ofEvery(ctx, sort, options, rows)
+    : ofKind(ctx, kind, sort, options, rows);
 };
 
 const genreRows = async (
-  db: DatabaseReader,
+  ctx: PageContext,
   scope: Scope,
   genre: string,
   sort: TitleSort,
@@ -309,12 +327,15 @@ const genreRows = async (
 
   const found =
     libraryId !== undefined
-      ? await genreOfLibrary(db, libraryId, key, sort, options, rows)
+      ? await genreOfLibrary(ctx, libraryId, key, sort, options, rows)
       : kind === undefined
-        ? await genreOfEvery(db, key, sort, options, rows)
-        : await genreOfKind(db, kind, key, sort, options, rows);
+        ? await genreOfEvery(ctx, key, sort, options, rows)
+        : await genreOfKind(ctx, kind, key, sort, options, rows);
 
-  return { ...found, page: await Promise.all(found.page.map(async (row) => db.get(row.titleId))) };
+  return {
+    ...found,
+    page: await Promise.all(found.page.map(async (row) => ctx.db.get(row.titleId))),
+  };
 };
 
 /**
@@ -325,7 +346,7 @@ const genreRows = async (
  * filters can make a page short or empty while its cursor goes on.
  */
 export const titlePage = async (
-  db: DatabaseReader,
+  ctx: PageContext,
   scope: Scope,
   sort: TitleSort,
   filter: TitleFilter,
@@ -338,8 +359,8 @@ export const titlePage = async (
 
   const found =
     filter.genre === undefined
-      ? await titleRows(db, scoped, sort, options, bounded)
-      : await genreRows(db, scoped, filter.genre, sort, options, bounded);
+      ? await titleRows(ctx, scoped, sort, options, bounded)
+      : await genreRows(ctx, scoped, filter.genre, sort, options, bounded);
 
   const kept = await Promise.all(
     found.page.map(async (title) =>

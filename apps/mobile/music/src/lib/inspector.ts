@@ -29,13 +29,16 @@ export const INSPECTOR_START: InspectorState = {
 
 /**
  * The tab showing for a song whose lyrics are `offer`: the one picked, unless that is lyrics the
- * song lacks, else `fallback`, or the queue while `fallback` waits for the first lyrics answer.
+ * song lacks, else `fallback`, or the queue while the song is hidden or its lyrics are loading.
  */
 export const shownTab = (
   picked: InspectorTab | null,
   offer: LyricsOffer,
   fallback: Panel | null,
+  hidden = false,
 ): InspectorTab => {
+  if (hidden) return "queue";
+
   const following = fallback ?? "queue";
 
   if (picked === null) return following;

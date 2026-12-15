@@ -244,7 +244,13 @@ export const translateFailure = (operation: string, cause: unknown): CallError =
     return new Unauthenticated({ message: "The server rejected the session; sign in again" });
   }
 
-  if (isRejectedId(cause.message)) {
+  if (
+    isRejectedId(cause.message) ||
+    (operation === "core/guests/links:create" &&
+      /ArgumentValidationError: .*\nPath: \.target\nValue: \{item: .*\nValidator: v\.union\(.*v\.id\(/u.test(
+        cause.message,
+      ))
+  ) {
     return new NotFound({ message: "No such item: nothing has that ID" });
   }
 

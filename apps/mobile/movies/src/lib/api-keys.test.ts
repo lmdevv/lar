@@ -13,6 +13,8 @@ const key = (fields: Partial<ApiKey> = {}): ApiKey => ({
   expiresAt: null,
   lastUsedAt: null,
   internet: false,
+  kind: "apiKey",
+  oauth: null,
   ...fields,
 });
 

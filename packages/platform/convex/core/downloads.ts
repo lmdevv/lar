@@ -300,11 +300,14 @@ export const { add, list, fetch, remove, usage, setCap } = register({
     const reach = await reachOf(ctx.db, caller);
 
     const page = await paginateAtMost(
-      ctx.db,
+      ctx,
       {
         table: "downloads",
         index: "by_device_user",
-        range: (q) => q.eq("deviceId", device._id).eq("userId", caller.userId),
+        where: [
+          ["deviceId", device._id],
+          ["userId", caller.userId],
+        ],
         order: "desc",
       },
       paginationOpts,

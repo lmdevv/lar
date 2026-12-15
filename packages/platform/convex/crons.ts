@@ -37,10 +37,24 @@ crons.interval(
   {},
 );
 
+crons.interval(
+  "index movie metadata year overrides",
+  { minutes: 10 },
+  internal.movies.metadata.indexYearOverrides,
+  {},
+);
+
 crons.daily(
   "request the nightly backup",
   { hourUTC: 3, minuteUTC: 0 },
   internal.core.backups.nightly,
+  {},
+);
+
+crons.interval(
+  "count explicit songs in music totals",
+  { minutes: 1 },
+  internal.music.explicitTotals.catchUp,
   {},
 );
 

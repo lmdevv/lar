@@ -312,6 +312,8 @@ const core_auth_apiKeys_list = query({
         expiresAt: Schema.Union([Schema.Finite, Schema.Null]),
         lastUsedAt: Schema.Union([Schema.Finite, Schema.Null]),
         internet: Schema.Boolean,
+        kind: Schema.Union([Schema.Literal("apiKey"), Schema.Literal("oauth")]),
+        oauth: Schema.Union([Schema.Null, Schema.Struct({ redirectOrigin: Schema.String })]),
       }),
     ),
     continueCursor: Schema.String,
@@ -398,6 +400,57 @@ const core_auth_deviceCodes_start = action({
     userCode: Schema.String,
     expiresAt: Schema.Finite,
     intervalSeconds: Schema.Finite,
+  }),
+});
+
+const core_auth_oauth_approve = action({
+  name: "core.auth.oauth.approve",
+  path: "core/auth/oauth:approve",
+  args: Schema.Struct({
+    requestId: Schema.String,
+    scopes: Schema.Array(
+      Schema.Union([
+        Schema.Literal("account"),
+        Schema.Literal("admin"),
+        Schema.Literal("movies:read"),
+        Schema.Literal("movies:play"),
+        Schema.Literal("movies:edit"),
+        Schema.Literal("music:read"),
+        Schema.Literal("music:play"),
+        Schema.Literal("music:edit"),
+      ]),
+    ),
+    expiresInDays: Schema.optionalKey(Schema.Finite),
+  }),
+  result: Schema.Struct({ redirectUrl: Schema.String }),
+});
+
+const core_auth_oauth_deny = mutation({
+  name: "core.auth.oauth.deny",
+  path: "core/auth/oauth:deny",
+  args: Schema.Struct({ requestId: Schema.String }),
+  result: Schema.Struct({ redirectUrl: Schema.String }),
+});
+
+const core_auth_oauth_lookup = query({
+  name: "core.auth.oauth.lookup",
+  path: "core/auth/oauth:lookup",
+  args: Schema.Struct({ requestId: Schema.String }),
+  result: Schema.Struct({
+    requestId: Schema.String.pipe(Schema.brand("Id<oauthAuthRequests>")),
+    clientName: Schema.String,
+    redirectUri: Schema.String,
+    redirectOrigin: Schema.String,
+    resource: Schema.String,
+    requestedScopes: Schema.Array(Schema.String),
+    state: Schema.Union([
+      Schema.Literal("pending"),
+      Schema.Literal("approved"),
+      Schema.Literal("denied"),
+      Schema.Literal("consumed"),
+      Schema.Literal("expired"),
+    ]),
+    expiresAt: Schema.Finite,
   }),
 });
 
@@ -3547,14 +3600,16 @@ const movies_metadata_edit = mutation({
   path: "movies/metadata:edit",
   args: Schema.Struct({
     titleId: Schema.String.pipe(Schema.brand("Id<titles>")),
-    set: Schema.Struct({
-      name: Schema.optionalKey(Schema.String),
-      sortName: Schema.optionalKey(Schema.String),
-      year: Schema.optionalKey(Schema.Finite),
-      overview: Schema.optionalKey(Schema.String),
-      certification: Schema.optionalKey(Schema.String),
-      ageRating: Schema.optionalKey(Schema.Finite),
-    }),
+    set: Schema.optionalKey(
+      Schema.Struct({
+        name: Schema.optionalKey(Schema.String),
+        sortName: Schema.optionalKey(Schema.String),
+        year: Schema.optionalKey(Schema.Finite),
+        overview: Schema.optionalKey(Schema.String),
+        certification: Schema.optionalKey(Schema.String),
+        ageRating: Schema.optionalKey(Schema.Finite),
+      }),
+    ),
     clear: Schema.optionalKey(
       Schema.Array(
         Schema.Union([
@@ -7240,6 +7295,14 @@ export const effectMethods = (method: EffectBuilder) => ({
         /** `core.auth.deviceCodes.start` (action, public): Start a device sign-in and return its user code and secret device code. */
         start: method.action(core_auth_deviceCodes_start),
       },
+      oauth: {
+        /** `core.auth.oauth.approve` (action, account, API keys refused): Approve a pending MCP OAuth authorization request with chosen scopes and return its callback redirect URL. */
+        approve: method.action(core_auth_oauth_approve),
+        /** `core.auth.oauth.deny` (mutation, account, API keys refused): Deny a pending MCP OAuth authorization request and return its callback error redirect URL. */
+        deny: method.mutation(core_auth_oauth_deny),
+        /** `core.auth.oauth.lookup` (query, account, API keys refused): Show an MCP OAuth authorization request waiting for approval. */
+        lookup: method.query(core_auth_oauth_lookup),
+      },
       sessions: {
         /** `core.auth.sessions.current` (query, signed-in): Show who is signed in, how, with which scopes, and on which device in what order. */
         current: method.query(core_auth_sessions_current),
@@ -7781,6 +7844,14 @@ export const promiseMethods = (method: PromiseBuilder) => ({
         lookup: method.query(core_auth_deviceCodes_lookup),
         /** `core.auth.deviceCodes.start` (action, public): Start a device sign-in and return its user code and secret device code. */
         start: method.action(core_auth_deviceCodes_start),
+      },
+      oauth: {
+        /** `core.auth.oauth.approve` (action, account, API keys refused): Approve a pending MCP OAuth authorization request with chosen scopes and return its callback redirect URL. */
+        approve: method.action(core_auth_oauth_approve),
+        /** `core.auth.oauth.deny` (mutation, account, API keys refused): Deny a pending MCP OAuth authorization request and return its callback error redirect URL. */
+        deny: method.mutation(core_auth_oauth_deny),
+        /** `core.auth.oauth.lookup` (query, account, API keys refused): Show an MCP OAuth authorization request waiting for approval. */
+        lookup: method.query(core_auth_oauth_lookup),
       },
       sessions: {
         /** `core.auth.sessions.current` (query, signed-in): Show who is signed in, how, with which scopes, and on which device in what order. */

@@ -26,26 +26,26 @@ const summary = (values: ReadonlyArray<number>): string =>
   `p50 ${percentile(values, 0.5).toFixed(1)} ms, p95 ${percentile(values, 0.95).toFixed(1)} ms, ` +
   `max ${Math.max(...values).toFixed(1)} ms`;
 
-interface Arrival {
-  readonly promise: Promise<number>;
-  readonly resolve: (at: number) => void;
+interface Arrival<Value> {
+  readonly promise: Promise<Value>;
+  readonly resolve: (value: Value) => void;
 }
 
-const arrival = (): Arrival => {
-  const settlers: Array<(at: number) => void> = [];
+const arrival = <Value>(): Arrival<Value> => {
+  const settlers: Array<(value: Value) => void> = [];
 
-  const promise = new Promise<number>((settle) => {
+  const promise = new Promise<Value>((settle) => {
     settlers.push(settle);
   });
 
-  return { promise, resolve: (at) => settlers[0]?.(at) };
+  return { promise, resolve: (value) => settlers[0]?.(value) };
 };
 
 const arrivals = () => {
-  const byKey = new Map<number, Arrival>();
+  const byKey = new Map<number, Arrival<number>>();
 
-  return (key: number): Arrival => {
-    const made = byKey.get(key) ?? arrival();
+  return (key: number): Arrival<number> => {
+    const made = byKey.get(key) ?? arrival<number>();
 
     byKey.set(key, made);
 
@@ -58,7 +58,9 @@ describe.skipIf(stack === undefined)("Connect's delay", { timeout: 600_000 }, ()
     await listed.clear();
   });
 
-  it("pauses and plays a shared TV from a phone within 250 ms", async () => {
+  it("pauses and plays a shared TV from a phone within the latency budget", async ({
+    onTestFinished,
+  }) => {
     if (stack === undefined) return;
     const admin = await sharedAdmin(stack);
     const lucia = await listed.adult(await member(stack, "lucia"));
@@ -66,32 +68,52 @@ describe.skipIf(stack === undefined)("Connect's delay", { timeout: 600_000 }, ()
     const device = await sharedDevice(stack, admin, "Perf TV");
     const tv = live(stack, await openTile(stack, device, lucia.userId));
     const phone = live(stack, aiko.signedIn);
+
+    onTestFinished(async () => {
+      await Promise.all([tv.close(), phone.close()]);
+    });
+
     const { film } = await shelf(stack);
 
     const seen = arrivals();
     const applied = arrivals();
+    const failure = arrival<Error>();
 
     await tv.mutation(api.core.connect.player.report, playing(film, 0));
 
-    const stop = tv.onUpdate(api.core.connect.player.requested, {}, (asked) => {
-      if (asked === null || asked.ask.kind !== "transport") return;
+    const stop = tv.onUpdate(
+      api.core.connect.player.requested,
+      {},
+      (asked) => {
+        if (asked === null || asked.ask.kind !== "transport") return;
 
-      seen(asked.revision).resolve(performance.now());
+        seen(asked.revision).resolve(performance.now());
 
-      void tv
-        .mutation(api.core.connect.player.report, {
-          output: { kind: "local" },
-          playback: {
-            item: asked.ask.item,
-            playing: asked.ask.playing,
-            positionMs: asked.ask.positionMs,
-          },
-          applied: asked.revision,
-        })
-        .then(() => applied(asked.revision).resolve(performance.now()));
-    });
+        void tv
+          .mutation(api.core.connect.player.report, {
+            output: { kind: "local" },
+            playback: {
+              item: asked.ask.item,
+              playing: asked.ask.playing,
+              positionMs: asked.ask.positionMs,
+            },
+            applied: asked.revision,
+          })
+          .then(
+            () => applied(asked.revision).resolve(performance.now()),
+            (cause: unknown) => {
+              failure.resolve(
+                new Error(`TV could not report revision ${asked.revision}`, { cause }),
+              );
+            },
+          );
+      },
+      (error) => failure.resolve(error),
+    );
 
-    const command = async (n: number) => {
+    onTestFinished(stop);
+
+    const measure = async (n: number) => {
       const sent = performance.now();
 
       const { revision } = await phone.mutation(api.core.connect.targets.control, {
@@ -107,6 +129,14 @@ describe.skipIf(stack === undefined)("Connect's delay", { timeout: 600_000 }, ()
       return { seenMs: seenAt - sent, appliedMs: appliedAt - sent };
     };
 
+    const command = (n: number) =>
+      Promise.race([
+        measure(n),
+        failure.promise.then((error) => {
+          throw error;
+        }),
+      ]);
+
     await inOrder(
       Array.from({ length: WARM_UP }, (_, n) => n),
       command,
@@ -116,9 +146,6 @@ describe.skipIf(stack === undefined)("Connect's delay", { timeout: 600_000 }, ()
       Array.from({ length: COMMANDS }, (_, n) => WARM_UP + n),
       command,
     );
-
-    stop();
-    await Promise.all([tv.close(), phone.close()]);
 
     const toTv = delays.map((delay) => delay.seenMs);
     const roundTrip = delays.map((delay) => delay.appliedMs);

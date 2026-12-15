@@ -28,7 +28,7 @@ export type MediaVersion = TitleDetail["versions"][number];
 export type ImportRun = Result<Movies["imports"]["get"]>;
 
 /** The edits `movies.metadata.edit` sets on a title. */
-export type MetadataOverrides = Parameters<Movies["metadata"]["edit"]>[0]["set"];
+export type MetadataOverrides = NonNullable<Parameters<Movies["metadata"]["edit"]>[0]["set"]>;
 
 /** A user here, as the importer maps source users onto them. */
 export type Person = RowOf<Core["accounts"]["users"]["list"]>;

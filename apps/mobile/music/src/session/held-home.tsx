@@ -1,18 +1,22 @@
 import { usePlatformStatus } from "@lar-media/sdk/react";
 
-import { LIBRARY_HOME, RECENT_PLAYS, useHistoryPages } from "@/lib/details";
+import { LIBRARY_HOME, LIBRARY_PERSONAL, RECENT_PLAYS, useHistoryPages } from "@/lib/details";
 import { useMusic, useQueryState } from "@/lib/platform";
 import type { SettledPhase } from "@/lib/session-phase";
 import { useScanning } from "@/lib/use-libraries";
 import { useSetupProgress } from "@/session/session-phase";
 
 /**
- * Keeps open every query Home opens with: its rails, Recently played, and the scan notice's
- * libraries, each with the arguments its screen uses. It renders nothing and applies no answer;
- * it sits above every error boundary, so it reads only through hooks that keep a failure as state.
+ * Keeps open every query Home opens with: its rails, the shelves built from what the person plays,
+ * Recently played, and the scan notice's libraries, each with the arguments its screen uses. It
+ * renders nothing and applies no answer; it sits above every error boundary, so it reads only
+ * through hooks that keep a failure as state.
  */
 function HeldQueries() {
-  useQueryState(useMusic().library.home, LIBRARY_HOME);
+  const music = useMusic();
+
+  useQueryState(music.library.home, LIBRARY_HOME);
+  useQueryState(music.library.personal, LIBRARY_PERSONAL);
   useHistoryPages(RECENT_PLAYS);
   useScanning();
 

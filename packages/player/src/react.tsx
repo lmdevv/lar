@@ -1,3 +1,5 @@
+import { positionAt } from "@lar-media/contracts/clock";
+import { EpochMillis } from "@lar-media/contracts/units";
 import { usePlatform, usePlatformQuery } from "@lar-media/sdk/react";
 import { createMediaServer } from "@lar-media/sdk/promise";
 import type { PlatformSdk } from "@lar-media/sdk/promise";
@@ -543,8 +545,6 @@ export function PlayerProvider({
   const sessionData = useSessionData(platform, pagedStore);
   const following = useSyncExternalStore(sessionPlayback.subscribe, sessionPlayback.getSnapshot);
   const [starting, setStarting] = useState(false);
-  /** The person started the session from this player: its song goes on without a gap. */
-  const startedHere = useRef(false);
 
   useEffect(() => {
     const stop = controller.start();
@@ -581,10 +581,12 @@ export function PlayerProvider({
 
   // Before the listener's own queue below: leaving a session first gives the player back to it.
   useEffect(() => {
-    sessionPlayback.update(follow, startedHere.current);
-
-    if (follow !== null) startedHere.current = false;
-  }, [sessionPlayback, follow]);
+    sessionPlayback.update(
+      connect.leading || follow === null
+        ? follow
+        : { ...follow, hosting: false, playing: { ...follow.playing, track: null } },
+    );
+  }, [sessionPlayback, follow, connect.leading]);
 
   const hiddenIn = follow !== null && sessionData.playingHidden ? follow.sessionId : null;
 
@@ -717,18 +719,25 @@ export function PlayerProvider({
     latestPlayer.current = player;
   }, [player]);
 
-  const latestConnect = useRef(connect);
+  const silentClock = connect.leading ? null : (follow?.clock ?? null);
+  const latestPlayback = useRef({ connect, silentClock });
 
   useLayoutEffect(() => {
-    latestConnect.current = connect;
-  }, [connect]);
+    latestPlayback.current = { connect, silentClock };
+  }, [connect, silentClock]);
 
   const readers = useMemo(
     (): PlayerReaders => ({
       player: () => latestPlayer.current,
       positionMs: () => {
-        const current = latestConnect.current;
-        // The player's own remote: none in a group session, which plays here.
+        const { connect: current, silentClock: clock } = latestPlayback.current;
+
+        if (clock !== null) {
+          const now = presence.now() ?? EpochMillis.make(systemTimers.now());
+
+          return Math.round(positionAt(clock, now));
+        }
+
         const { remote } = latestPlayer.current;
         const playback = remote === null ? null : current.playbackOf(remote.id);
 
@@ -739,7 +748,7 @@ export function PlayerProvider({
         );
       },
     }),
-    [controller],
+    [controller, presence],
   );
 
   const trackId = player.track?.id ?? null;
@@ -767,7 +776,7 @@ export function PlayerProvider({
         startCommands(platform),
       );
 
-      startedHere.current = true;
+      sessionPlayback.adopt(started);
       // The queue fills behind the start; the core refuses its rest once the session is over.
       started.queued.catch(() => undefined);
 
@@ -775,7 +784,7 @@ export function PlayerProvider({
     } finally {
       setStarting(false);
     }
-  }, [controller, platform, readers]);
+  }, [controller, platform, readers, sessionPlayback]);
 
   const musicSession = useMemo(
     (): MusicSession => ({ ...sessionData, following: following.follower, starting, start }),
@@ -832,10 +841,12 @@ const sessionPlayerOf = ({
     ...data.entries.map((entry) => ({ key: entry.key, track: entry.track })),
   ];
 
-  const at = Math.max(
-    0,
-    songs.findIndex((song) => song.key === local.current),
-  );
+  const at = connect.leading
+    ? Math.max(
+        0,
+        songs.findIndex((song) => song.key === local.current),
+      )
+    : 0;
 
   const shown = songs
     .slice(at)
@@ -847,6 +858,8 @@ const sessionPlayerOf = ({
 
   const status = (): PlayerStatus => {
     if (track === null) return data.playingHidden ? "idle" : "loading";
+
+    if (!connect.leading) return view.clock.status;
 
     return local.engineStatus === "idle" ? "paused" : local.engineStatus;
   };
@@ -959,7 +972,7 @@ const addAll = async (
  */
 const localActions = (controller: PlaybackController): TransportActions => ({
   playTracks: (ids, at, shuffle) => controller.playTracks(ids, at, shuffle),
-  togglePlay: () => controller.togglePlay(),
+  togglePlay: () => controller.togglePlay({ duringOutage: "play" }),
   next: () => controller.next(),
   previous: () => controller.previous(),
   seek: async (positionMs) => {

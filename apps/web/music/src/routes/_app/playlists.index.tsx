@@ -5,6 +5,7 @@ import { ChevronRightIcon, HeartIcon, PlusIcon } from "lucide-react";
 
 import { Artwork } from "@/components/library/artwork";
 import { PageHeader } from "@/components/library/cards";
+import { LikedContextMenu, PlaylistContextMenu } from "@/components/playlists/collection-menu";
 import { useUi } from "@/components/shell/ui-state";
 import { formatAgo, plural } from "@/lib/format";
 import type { PageOpts } from "@lar-media/ui/lib/pages";
@@ -28,21 +29,23 @@ export const Route = createFileRoute("/_app/playlists/")({
 });
 
 const rowClassName =
-  "flex h-18 shrink-0 items-center gap-3.5 border-b-hairline border-border pr-1 outline-none focus-visible:bg-surface lg:h-16 lg:rounded-sm lg:border-b-0 lg:px-2 lg:hover:bg-surface";
+  "flex h-18 shrink-0 items-center gap-3.5 border-b-hairline border-border pr-1 outline-none focus-visible:bg-surface lg:h-16 lg:rounded-sm lg:border-b-0 lg:px-2 lg:hover:bg-surface [[data-popup-open]>&]:bg-surface";
 
 const likedRow = (
-  <Link to="/liked" className={rowClassName}>
-    <span className="flex size-14 shrink-0 items-center justify-center rounded-sm bg-text lg:size-12">
-      <HeartIcon aria-hidden className="size-6 text-accent" fill="currentColor" strokeWidth={0} />
-    </span>
-    <span className="flex min-w-0 grow flex-col gap-px">
-      <span className="truncate font-sans text-md/base text-text lg:text-base/sm lg:font-medium">
-        Liked songs
+  <LikedContextMenu>
+    <Link to="/liked" className={rowClassName}>
+      <span className="flex size-14 shrink-0 items-center justify-center rounded-sm bg-text lg:size-12">
+        <HeartIcon aria-hidden className="size-6 text-accent" fill="currentColor" strokeWidth={0} />
       </span>
-      <span className="font-sans text-sm/xs text-text-muted">Private to you</span>
-    </span>
-    <ChevronRightIcon aria-hidden className="size-5 text-text-muted" />
-  </Link>
+      <span className="flex min-w-0 grow flex-col gap-px">
+        <span className="truncate font-sans text-md/base text-text lg:text-base/sm lg:font-medium">
+          Liked songs
+        </span>
+        <span className="font-sans text-sm/xs text-text-muted">Private to you</span>
+      </span>
+      <ChevronRightIcon aria-hidden className="size-5 text-text-muted" />
+    </Link>
+  </LikedContextMenu>
 );
 
 function PlaylistsHeader({ eyebrow }: { readonly eyebrow: string | null }) {
@@ -102,27 +105,28 @@ function PlaylistsPage() {
       <div className="flex flex-col">
         {likedRow}
         {playlists.map((playlist) => (
-          <Link
-            key={playlist.id}
-            to="/playlists/$playlistId"
-            params={{ playlistId: playlist.id }}
-            className={rowClassName}
-          >
-            <Artwork
-              url={playlist.artUrls[0] ?? null}
-              seed={playlist.id}
-              className="size-14 rounded-sm lg:size-12"
-            />
-            <span className="flex min-w-0 grow flex-col gap-px">
-              <span className="truncate font-sans text-md/base text-text lg:text-base/sm lg:font-medium">
-                {playlist.name}
+          <PlaylistContextMenu key={playlist.id} playlist={playlist}>
+            <Link
+              to="/playlists/$playlistId"
+              params={{ playlistId: playlist.id }}
+              className={rowClassName}
+            >
+              <Artwork
+                url={playlist.artUrls[0] ?? null}
+                seed={playlist.id}
+                className="size-14 rounded-sm lg:size-12"
+              />
+              <span className="flex min-w-0 grow flex-col gap-px">
+                <span className="truncate font-sans text-md/base text-text lg:text-base/sm lg:font-medium">
+                  {playlist.name}
+                </span>
+                <span className="truncate font-sans text-sm/xs text-text-muted">
+                  {plural(playlist.trackCount, "song")} · updated {formatAgo(playlist.updatedAt)}
+                </span>
               </span>
-              <span className="truncate font-sans text-sm/xs text-text-muted">
-                {plural(playlist.trackCount, "song")} · updated {formatAgo(playlist.updatedAt)}
-              </span>
-            </span>
-            <ChevronRightIcon aria-hidden className="size-5 text-text-muted" />
-          </Link>
+              <ChevronRightIcon aria-hidden className="size-5 text-text-muted" />
+            </Link>
+          </PlaylistContextMenu>
         ))}
         {playlists.length === 0 ? (
           <p className="py-4 font-sans text-md/md text-text-muted lg:px-2">
@@ -137,29 +141,30 @@ function PlaylistsPage() {
           </h2>
           <div className="flex flex-col">
             {shared.map((playlist) => (
-              <Link
-                key={playlist.id}
-                to="/playlists/$playlistId"
-                params={{ playlistId: playlist.id }}
-                className={rowClassName}
-              >
-                <Artwork
-                  url={playlist.artUrls[0] ?? null}
-                  seed={playlist.id}
-                  className="size-14 rounded-sm lg:size-12"
-                />
-                <span className="flex min-w-0 grow flex-col gap-px">
-                  <span className="truncate font-sans text-md/base text-text lg:text-base/sm lg:font-medium">
-                    {playlist.name}
+              <PlaylistContextMenu key={playlist.id} playlist={playlist}>
+                <Link
+                  to="/playlists/$playlistId"
+                  params={{ playlistId: playlist.id }}
+                  className={rowClassName}
+                >
+                  <Artwork
+                    url={playlist.artUrls[0] ?? null}
+                    seed={playlist.id}
+                    className="size-14 rounded-sm lg:size-12"
+                  />
+                  <span className="flex min-w-0 grow flex-col gap-px">
+                    <span className="truncate font-sans text-md/base text-text lg:text-base/sm lg:font-medium">
+                      {playlist.name}
+                    </span>
+                    <span className="truncate font-sans text-sm/xs text-text-muted">
+                      {playlist.owner?.name ?? "Someone"} ·{" "}
+                      {playlist.access === "collaborator" ? "you can edit" : "view only"} ·{" "}
+                      {plural(playlist.trackCount, "song")}
+                    </span>
                   </span>
-                  <span className="truncate font-sans text-sm/xs text-text-muted">
-                    {playlist.owner?.name ?? "Someone"} ·{" "}
-                    {playlist.access === "collaborator" ? "you can edit" : "view only"} ·{" "}
-                    {plural(playlist.trackCount, "song")}
-                  </span>
-                </span>
-                <ChevronRightIcon aria-hidden className="size-5 text-text-muted" />
-              </Link>
+                  <ChevronRightIcon aria-hidden className="size-5 text-text-muted" />
+                </Link>
+              </PlaylistContextMenu>
             ))}
           </div>
         </section>

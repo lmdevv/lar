@@ -19,11 +19,11 @@ export const { list, listens } = register({
     const gates = libraryGates(ctx.db, reach, "view");
 
     const page = await paginateAtMost(
-      ctx.db,
+      ctx,
       {
         table: "plays",
         index: "by_user_played",
-        range: (q) => q.eq("userId", caller.userId),
+        where: [["userId", caller.userId]],
         order: "desc",
       },
       paginationOpts,
@@ -62,11 +62,11 @@ export const { list, listens } = register({
   },
   listens: async (ctx, { paginationOpts }, caller) => {
     const page = await paginateAtMost(
-      ctx.db,
+      ctx,
       {
         table: "listens",
         index: "by_user_started",
-        range: (q) => q.eq("userId", caller.userId),
+        where: [["userId", caller.userId]],
         order: "desc",
       },
       paginationOpts,

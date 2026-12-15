@@ -10,6 +10,7 @@ import { View } from "react-native";
 import type { SearchBarCommands } from "react-native-screens";
 import { useCSSVariable } from "uniwind";
 
+import { UNCLIPPED_LIST_PROPS } from "@/components/browse/list-page";
 import { usePlayList } from "@/components/browse/play";
 import { useRecentSearches } from "@/components/browse/recent-searches-store";
 import { useFocusOnRequest, useOnSearchActivate } from "@/components/browse/search-activation";
@@ -284,6 +285,7 @@ export default function Search() {
       />
       <FlashList
         ref={list}
+        {...UNCLIPPED_LIST_PROPS}
         scrollToOverflowEnabled
         data={offline ? [] : rows}
         extraData={playingId}

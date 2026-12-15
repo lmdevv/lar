@@ -797,10 +797,10 @@ during a stream, first on the GPU without it and then in software.
   `CoreJobs.claim_failed`, its own.
 - The backend keeps only its latest 1,000 calls, in memory. The follower saves its place in
   `core-calls.cursor` in the service's data folder (`/data/server/media` in the Compose volume,
-  `/var/lib/lar/server` on NixOS), with the lines still held for their chain's first call, before
-  it writes a page's lines, so a media service that restarts resumes after the last call it
-  wrote, still holding the same lines, and writes none twice. With no saved place it starts
-  after the newest call. A place that cannot be saved logs `Core.cursor_unsaved` at `WARN` once
+  `/var/lib/lar/server` on NixOS), with the lines still held for their chain's first call. The
+  follower flushes the retained log before saving its place. A process killed between that flush
+  and the save can replay the page and log some calls twice. With no saved place it starts after
+  the newest call. A place that cannot be saved logs `Core.cursor_unsaved` at `WARN` once
   until a save works again; a restart in between may write those lines again. A hard kill loses
   the counts held since the last minute's report, which a stop writes. `Core.calls_missed` at
   `WARN` says the follower may have lost calls, with a `reason`. `buffer_full` is a page that held
@@ -809,12 +809,11 @@ during a stream, first on the GPU without it and then in software.
   calls a second; past the rate the follower keeps up with, each span it could not read writes
   `buffer_full`. `cursor_unreadable` is a place file that is garbled, of another shape, or empty,
   so the follower starts after the newest call and calls before then may be missing.
-  `cursor_ahead` is a place more than 10 s ahead of the clock and of every call the backend holds,
+  `cursor_ahead` is a place ahead of the clock and of every call the backend holds,
   as a hand-set place file or a backend that restarted after its clock stepped back leaves; the
-  backend would log no call after it until its clock caught up. The follower finds one at the
-  first empty page, within the backend's 60 s wait, and starts after the newest call; calls
-  before then may be missing. A place ahead by 10 s or less is waited out, and calls stamped
-  before it are lost without a line. A backend that still logs calls after the place, as one does whose
+  backend may log calls behind it until its clock catches up. The follower checks the newest
+  call before polling a future cursor and resumes after that call when it is behind the cursor.
+  Calls before then may be missing. A backend that still logs calls after the place, as one does whose
   clock stepped back while it ran, keeps the follower's place and writes no line. Each line has
   `since` and `until`, the span the lost calls fell in (`since` is `null` for `cursor_unreadable`
   and `cursor_ahead`), `spans`, the number of such spans, and `gapMs`, their

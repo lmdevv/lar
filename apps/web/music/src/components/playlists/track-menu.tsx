@@ -1,5 +1,6 @@
 import { creditsOf } from "@lar-media/contracts/artist-credits";
 import { useLatestPlayer } from "@lar-media/player/react";
+import { ContextMenu } from "@lar-media/ui/components/context-menu";
 import { Dialog, DialogContent, DialogFooter, DialogClose } from "@/components/ui/dialog";
 import {
   DropdownMenu,
@@ -10,6 +11,7 @@ import {
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
+  menuPopupClassName,
 } from "@/components/ui/dropdown-menu";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -17,7 +19,7 @@ import { useHotkeys } from "@tanstack/react-hotkeys";
 import { useNavigate } from "@tanstack/react-router";
 import { MoreHorizontalIcon, PlusIcon, SearchIcon } from "lucide-react";
 import { useMemo, useState } from "react";
-import type { ReactNode } from "react";
+import type { ReactElement, ReactNode } from "react";
 import { toast } from "sonner";
 
 import { GuestLinkMenuItem } from "@/components/guests/guest-links";
@@ -211,6 +213,9 @@ function FileInfoDialog({
   );
 }
 
+const hasExtra = (extra: ReactNode): boolean =>
+  extra !== undefined && extra !== null && extra !== false;
+
 /** Binds the track menu's keys on its popup, so they run only while that menu has focus. */
 function TrackMenuKeys({
   popup,
@@ -218,10 +223,10 @@ function TrackMenuKeys({
   addToQueue,
   like,
 }: {
-  readonly popup: HTMLDivElement | null;
+  readonly popup: HTMLDivElement;
   readonly playNext: (() => void) | null;
   readonly addToQueue: (() => void) | null;
-  readonly like: (() => void) | null;
+  readonly like: () => void;
 }) {
   const bindings = [
     { hotkey: HOTKEYS["track-menu.play-next"], callback: playNext },
@@ -263,25 +268,9 @@ function GoToArtist({ track }: { readonly track: Track }) {
   );
 }
 
-/**
- * The track row menu: play next, add to queue, add to a playlist,
- * like, go to the album or artist, and file info. `extra` adds context items such as "Remove from
- * this playlist".
- */
-export function TrackMenu({
-  track,
-  trigger,
-  extra,
-  align = "end",
-  className,
-  playable = true,
-  withheld = false,
-}: {
+interface TrackMenuProps {
   readonly track: Track;
-  readonly trigger?: ReactNode;
   readonly extra?: ReactNode;
-  readonly align?: "start" | "end";
-  readonly className?: string;
   /** False for a song whose file is gone: the menu leaves out the queue actions. */
   readonly playable?: boolean;
   /**
@@ -289,104 +278,157 @@ export function TrackMenu({
    * so the menu has only `extra` (such as removing it from the playlist).
    */
   readonly withheld?: boolean;
+}
+
+function TrackMenuBody({
+  track,
+  extra,
+  playable = true,
+  withheld = false,
+  onOpenInfo,
+  popup,
+  close,
+}: TrackMenuProps & {
+  readonly popup: HTMLDivElement | null;
+  readonly close: () => void;
+  readonly onOpenInfo: () => void;
 }) {
   const navigate = useNavigate();
   const { playNext, addToQueue } = useQueueActions();
   const { liked, toggle } = useLike(track);
   const copyLink = useCopyLink();
-  const [info, setInfo] = useState(false);
-  const infoMounted = useOpenedOnce(info);
-  const [open, setOpen] = useState(false);
-
-  const [popup, setPopup] = useState<HTMLDivElement | null>(null);
 
   const closeAnd = (action: () => void) => () => {
-    setOpen(false);
+    close();
     action();
   };
 
   return (
     <>
-      {open ? (
+      {popup === null || withheld ? null : (
         <TrackMenuKeys
           popup={popup}
           playNext={playable ? closeAnd(() => playNext([track])) : null}
           addToQueue={playable ? closeAnd(() => addToQueue([track])) : null}
-          like={withheld ? null : closeAnd(() => void toggle())}
+          like={closeAnd(() => void toggle())}
         />
+      )}
+      {playable ? (
+        <>
+          <DropdownMenuItem
+            shortcut={HOTKEYS["track-menu.play-next"].defaultHotkey}
+            onClick={() => playNext([track])}
+          >
+            Play next
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            shortcut={HOTKEYS["track-menu.add-to-queue"].defaultHotkey}
+            onClick={() => addToQueue([track])}
+          >
+            Add to queue
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+        </>
       ) : null}
-      <DropdownMenu open={open} onOpenChange={setOpen}>
-        <DropdownMenuTrigger
-          aria-label={`More actions for ${track.title}`}
-          onClick={(event) => event.stopPropagation()}
-          className={cn(
-            "flex size-9 shrink-0 items-center justify-center rounded-full text-text outline-none hover:bg-border/60 focus-visible:ring-2 focus-visible:ring-ring/50 data-popup-open:bg-border/60",
-            className,
-          )}
-        >
-          {trigger ?? <MoreHorizontalIcon className="size-5" />}
-        </DropdownMenuTrigger>
-        <DropdownMenuContent ref={setPopup} align={align}>
-          {playable ? (
+      {withheld ? (
+        extra
+      ) : (
+        <>
+          <PlaylistSubmenu tracks={[track]} />
+          <DropdownMenuItem
+            shortcut={HOTKEYS["track-menu.like"].defaultHotkey}
+            onClick={() => void toggle()}
+          >
+            {liked ? "Unlike" : "Like"}
+          </DropdownMenuItem>
+          {hasExtra(extra) ? (
             <>
-              <DropdownMenuItem
-                shortcut={HOTKEYS["track-menu.play-next"].defaultHotkey}
-                onClick={() => playNext([track])}
-              >
-                Play next
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                shortcut={HOTKEYS["track-menu.add-to-queue"].defaultHotkey}
-                onClick={() => addToQueue([track])}
-              >
-                Add to queue
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
+              <DropdownMenuSeparator className="last:hidden" />
+              {extra}
             </>
           ) : null}
-          {withheld ? (
-            extra
-          ) : (
-            <>
-              <PlaylistSubmenu tracks={[track]} />
-              <DropdownMenuItem
-                shortcut={HOTKEYS["track-menu.like"].defaultHotkey}
-                onClick={() => void toggle()}
-              >
-                {liked ? "Unlike" : "Like"}
-              </DropdownMenuItem>
-              {extra === undefined ? null : (
-                <>
-                  <DropdownMenuSeparator />
-                  {extra}
-                </>
-              )}
-              <DropdownMenuSeparator />
-              <DropdownMenuItem
-                onClick={() =>
-                  void navigate({ to: "/albums/$albumId", params: { albumId: track.albumId } })
-                }
-              >
-                Go to album
-              </DropdownMenuItem>
-              <GoToArtist track={track} />
-              <DropdownMenuItem onClick={() => copyLink({ kind: "track", id: track.id })}>
-                Copy link
-              </DropdownMenuItem>
-              {playable ? (
-                <GuestLinkMenuItem
-                  name={track.title}
-                  target={{
-                    kind: "item",
-                    item: { domain: "music", ref: { type: "track", id: track.id } },
-                  }}
-                />
-              ) : null}
-              <DropdownMenuItem onClick={() => setInfo(true)}>File info</DropdownMenuItem>
-            </>
-          )}
-        </DropdownMenuContent>
-      </DropdownMenu>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem
+            onClick={() =>
+              void navigate({ to: "/albums/$albumId", params: { albumId: track.albumId } })
+            }
+          >
+            Go to album
+          </DropdownMenuItem>
+          <GoToArtist track={track} />
+          <DropdownMenuItem onClick={() => copyLink({ kind: "track", id: track.id })}>
+            Copy link
+          </DropdownMenuItem>
+          {playable ? (
+            <GuestLinkMenuItem
+              name={track.title}
+              target={{
+                kind: "item",
+                item: { domain: "music", ref: { type: "track", id: track.id } },
+              }}
+            />
+          ) : null}
+          <DropdownMenuItem onClick={onOpenInfo}>File info</DropdownMenuItem>
+        </>
+      )}
+    </>
+  );
+}
+
+type TrackTrigger =
+  | { readonly children: ReactElement }
+  | { readonly trigger?: ReactNode; readonly align?: "start" | "end"; readonly className?: string };
+
+/** A context menu on the supplied row, or a More button. Both offer the same song actions. */
+export function TrackMenu(props: TrackMenuProps & TrackTrigger) {
+  const { track, extra, playable = true, withheld = false } = props;
+  const [info, setInfo] = useState(false);
+  const infoMounted = useOpenedOnce(info);
+  const [open, setOpen] = useState(false);
+  const [popup, setPopup] = useState<HTMLDivElement | null>(null);
+
+  if (withheld && !hasExtra(extra)) return "children" in props ? props.children : null;
+
+  const content = (
+    <TrackMenuBody
+      track={track}
+      extra={extra}
+      playable={playable}
+      withheld={withheld}
+      onOpenInfo={() => setInfo(true)}
+      popup={open ? popup : null}
+      close={() => setOpen(false)}
+    />
+  );
+
+  return (
+    <>
+      {"children" in props ? (
+        <ContextMenu
+          render={props.children}
+          open={open}
+          onOpenChange={setOpen}
+          popupRef={setPopup}
+          popupClassName={menuPopupClassName}
+          content={content}
+        />
+      ) : (
+        <DropdownMenu open={open} onOpenChange={setOpen}>
+          <DropdownMenuTrigger
+            aria-label={`More actions for ${track.title}`}
+            onClick={(event) => event.stopPropagation()}
+            className={cn(
+              "flex size-9 shrink-0 items-center justify-center rounded-full text-text outline-none hover:bg-border/60 focus-visible:ring-2 focus-visible:ring-ring/50 data-popup-open:bg-border/60",
+              props.className,
+            )}
+          >
+            {props.trigger ?? <MoreHorizontalIcon className="size-5" />}
+          </DropdownMenuTrigger>
+          <DropdownMenuContent ref={setPopup} align={props.align ?? "end"}>
+            {content}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
       {infoMounted ? <FileInfoDialog track={track} open={info} onOpenChange={setInfo} /> : null}
     </>
   );

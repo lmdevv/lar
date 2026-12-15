@@ -63,7 +63,13 @@ describe("the tool table", () => {
       toolTable()
         .filter((tool) => tool.tool === "never")
         .map((tool) => tool.name),
-    ).toEqual(["core_auth_apiKeys_setInternet", "core_server_agents_configure"]);
+    ).toEqual([
+      "core_auth_apiKeys_setInternet",
+      "core_auth_oauth_approve",
+      "core_auth_oauth_deny",
+      "core_auth_oauth_lookup",
+      "core_server_agents_configure",
+    ]);
   });
 
   it("keeps a restore and the imports from a key used at the guest address", () => {

@@ -63,6 +63,23 @@ describe("record", () => {
     assert.isTrue(probeable(timedOut, TONE_MAP, 30_000));
   });
 
+  it("lets a viewer retry a background timeout while the background probe is in backoff", () => {
+    const backgroundTimeout = {
+      ...probe("inconclusive"),
+      detail: "timed out",
+      background: true,
+    };
+
+    const timedOut = record(empty, TONE_MAP, backgroundTimeout, 0);
+
+    assert.isFalse(probeable(timedOut, TONE_MAP, 1000));
+    assert.isTrue(probeable(timedOut, TONE_MAP, 1000, undefined, "demand"));
+
+    const demandFailed = record(timedOut, TONE_MAP, probe("inconclusive", 1000), 0);
+
+    assert.isFalse(probeable(demandFailed, TONE_MAP, 2000, undefined, "demand"));
+  });
+
   it("sets a key aside on a probe that crashed, as on a reproduced failure, and keeps its evidence", () => {
     const crashedAt = (inventory: Inventory, at: number) =>
       record(inventory, TONE_MAP, probe("crashed", at), capabilityOf(inventory, TONE_MAP).epoch);

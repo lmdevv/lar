@@ -7,12 +7,53 @@ import { copyBytes } from "../testing/byte-copies.ts";
 import * as FixtureWorkspace from "../testing/fixture-workspace.ts";
 import { scannerLayer, scanned } from "../testing/memory-scanner.ts";
 import * as LibraryScanner from "./library-scanner.ts";
+import { ScanActivity } from "./scan-activity.ts";
 import * as MemoryLibrary from "./memory-library.ts";
 
 const hasFfmpeg = await ffmpegAvailable();
 
 describe.skipIf(!hasFfmpeg)("LibraryScanner", () => {
   layer(scannerLayer, { excludeTestServices: true, timeout: "60 seconds" })((it) => {
+    it.effect("signals activity through empty folders and unchanged files", () =>
+      Effect.gen(function* () {
+        const { root, library } = yield* FixtureWorkspace.Service;
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const scanner = yield* LibraryScanner.Service;
+        const folder = path.join(root, "empty-tree");
+
+        yield* fs.makeDirectory(path.join(folder, "one", "two"), { recursive: true });
+
+        const request = {
+          libraryId: LibraryId.make("empty"),
+          root: folder,
+          mode: "incremental",
+        } as const;
+
+        let reads = 0;
+
+        const tracked = scanner.scan(request).pipe(
+          Effect.provideService(ScanActivity, () => {
+            reads += 1;
+          }),
+        );
+
+        yield* tracked;
+        // Each of the three folders resolves and lists successfully.
+        assert.isAtLeast(reads, 6);
+        const walkReads = reads;
+
+        yield* copyBytes(
+          path.join(library.moviesRoot, library.messyMovie),
+          path.join(folder, "film.mkv"),
+        );
+        yield* scanner.scan(request);
+        reads = 0;
+        assert.strictEqual((yield* tracked).unchanged, 1);
+        assert.isAbove(reads, walkReads);
+      }),
+    );
+
     it.effect("scans movies with probes, NFO metadata, artwork, and sidecar subtitles", () =>
       Effect.gen(function* () {
         const { library } = yield* FixtureWorkspace.Service;

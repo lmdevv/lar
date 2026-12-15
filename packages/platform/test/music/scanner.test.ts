@@ -254,7 +254,7 @@ describe.skipIf(stack === undefined)("music scanner", { timeout: 180_000 }, () =
   it("updates embedded artwork for every song and album credit and keeps shared art in use", async () => {
     if (stack === undefined) return;
     const admin = await member(stack, "embedded-art-admin", "admin");
-    const { lease, root } = await heldScan(stack, admin, "Embedded covers");
+    const { lease, root, libraryId } = await heldScan(stack, admin, "Embedded covers");
     const original = freshArt();
     const replacement = freshArt();
 
@@ -291,14 +291,21 @@ describe.skipIf(stack === undefined)("music scanner", { timeout: 180_000 }, () =
       value: { released: [] },
     });
 
+    const client = admin.signedIn.client;
+    const trackId = first(await trackIdsAt(stack, libraryId, [one.path]));
+    const track = await client.query(api.music.tracks.get, { trackId });
+    const { album: record } = await client.query(api.music.albums.get, { albumId: track.albumId });
+    const credits = [...(track.credits ?? []), ...(record.credits ?? [])];
+    const artistIds = new Set(credits.map((credit) => credit.artistId));
+
     const expectCovers = async () => {
-      const artists = await admin.signedIn.client.query(api.music.artists.list, {
-        paginationOpts: { numItems: 10, cursor: null },
-      });
+      const artists = await Promise.all(
+        [...artistIds].map((artistId) => client.query(api.music.artists.get, { artistId })),
+      );
 
-      expect(artists.page.map((artist) => artist.name)).toEqual(["Gallery", "Painter", "Singer"]);
+      expect(artists.map(({ artist }) => artist.name)).toEqual(["Painter", "Singer", "Gallery"]);
 
-      for (const artist of artists.page) {
+      for (const { artist } of artists) {
         expect(artist.artUrl?.split("?")[0], artist.name).toBe(`/music/art/${replacement}`);
       }
     };

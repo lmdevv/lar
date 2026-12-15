@@ -363,6 +363,92 @@ test("Home shows a person's shelves in order: their songs, artists, mixes, and a
   ).toBeVisible();
 });
 
+test("right-clicking a song acts on that song on Home, Liked songs and Songs", async ({ page }) => {
+  if (stack === null || ana === undefined) return;
+
+  await signIn(page, ana);
+  await page.goto("/music/");
+
+  const repeat = page.getByRole("table", { name: "On repeat" });
+
+  await repeat.getByRole("row", { name: /Spin 3/u }).click({ button: "right" });
+  await page.getByRole("menuitem", { name: /^Like\b/u }).click();
+  await expect(page).toHaveURL(/\/music\/$/u);
+  await page.getByRole("link", { name: "Liked songs", exact: true }).click();
+
+  const liked = page.getByRole("table", { name: "Liked songs" });
+
+  await liked.getByRole("row", { name: /Spin 3/u }).click({ button: "right" });
+  await expect(page.getByRole("menuitem", { name: /^Unlike\b/u })).toBeVisible();
+  await page.keyboard.press("Shift+l");
+  await expect(page.getByRole("menu")).toBeHidden();
+  await expect(page.getByText("Songs you like show up here.", { exact: false })).toBeVisible();
+
+  await page.getByRole("link", { name: "Songs", exact: true }).click();
+  await page
+    .getByRole("row", { name: new RegExp(`Spin 2.*${ROTATION.album}`, "u") })
+    .click({ button: "right" });
+  await page.getByRole("menuitem", { name: "File info" }).click();
+  await expect(page.getByRole("dialog", { name: "File info" })).toContainText("Spin 2");
+});
+
+test("collection menus open in place and create a playlist with the selected album", async ({
+  page,
+}) => {
+  if (stack === null || ana === undefined) return;
+
+  await signIn(page, ana);
+  await page.goto("/music/");
+
+  const artist = page
+    .getByRole("region", { name: "Top artists" })
+    .getByRole("link", { name: ROTATION.artist });
+
+  await artist.click({ button: "right" });
+  await expect(page.getByRole("menuitem", { name: "Play next" })).toBeEnabled();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("menu")).toBeHidden();
+  await expect(page.locator("body")).toBeFocused();
+  await expect(page).toHaveURL(/\/music\/$/u);
+
+  const tile = page
+    .getByRole("main")
+    .getByRole("link", { name: ROTATION.album, exact: true })
+    .first();
+
+  await tile.press("Shift+F10");
+  await expect(page.getByRole("menu")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(tile).toBeFocused();
+
+  await page.getByRole("link", { name: "Albums", exact: true }).click();
+  const album = page.getByRole("link", { name: ROTATION.album }).first();
+
+  await album.click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Add to playlist" }).hover();
+  await page.getByRole("menuitem", { name: "New playlist…" }).click();
+
+  const dialog = page.getByRole("dialog", { name: "New playlist" });
+  const name = `My rotation ${run}`;
+
+  await expect(dialog.getByText(`These songs · ${String(ROTATION.count)}`)).toBeVisible();
+  await dialog.getByLabel("Name").fill(name);
+  await dialog.getByRole("button", { name: "Create" }).click();
+  await expect(page.getByRole("heading", { name })).toBeVisible();
+
+  const row = page.getByRole("main").getByRole("row", { name: /Spin 3/u });
+
+  await row.click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Remove from this playlist" }).click();
+  await expect(row).toHaveCount(0);
+  await page.getByRole("link", { name }).click({ button: "right" });
+  await expect(page.getByRole("menuitem", { name: "Add to queue" })).toBeEnabled();
+  await page.getByRole("menuitem", { name: "Edit details…" }).click();
+  await expect(page.getByRole("dialog", { name: "Edit details" }).getByLabel("Name")).toHaveValue(
+    name,
+  );
+});
+
 test("a row of a song shelf plays the whole shelf from its song", async ({ page }) => {
   if (stack === null || ana === undefined) return;
 

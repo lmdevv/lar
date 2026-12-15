@@ -34,6 +34,8 @@ export const musicTables = {
     albumCount: v.number(),
     /** Tracks on disk crediting this artist; absent, as 0, on a row no credit has touched yet. */
     trackCount: v.optional(v.number()),
+    /** Explicit songs included in this artist's track count. */
+    explicitTrackCount: v.optional(v.number()),
     artHash: nullable(v.string()),
     /** The name folded for accent-insensitive search. */
     searchText: v.string(),
@@ -73,6 +75,8 @@ export const musicTables = {
     /** Tracks of this album on disk, and their total length. */
     trackCount: v.number(),
     durationMs: v.number(),
+    /** Explicit tracks included in the album totals and their length, zero when absent. */
+    explicitTotals: v.optional(v.object({ tracks: v.number(), durationMs: v.number() })),
     /** A short format label such as `FLAC 24/96` or `MP3 320`, from the album's first track. */
     format: v.string(),
     addedAt: v.number(),
@@ -147,6 +151,10 @@ export const musicTables = {
     lrclibAt: v.optional(v.number()),
     /** Whether the file's tags mark it explicit, which a kid's explicit filter hides (D17). */
     explicit: v.boolean(),
+    /** The filtered totals account for this track's explicit flag and presence on disk. */
+    explicitCounted: v.optional(v.literal(true)),
+    /** Every credited artist's explicit count includes this track when it is on disk and explicit. */
+    explicitCreditsCounted: v.optional(v.literal(true)),
     /** A scan did not find the file; the row stays, so likes and playlists keep pointing at it. */
     missing: v.boolean(),
     /** Title, artist, and album, folded for accent-insensitive search. */
@@ -158,6 +166,9 @@ export const musicTables = {
     /** Every library's tracks on disk by title, which the song list pages. */
     .index("by_title", ["missing", "titleKey", "tie"])
     .index("by_album", ["albumId", "discNumber", "trackNumber", "tie"])
+    .index("by_album_explicit", ["albumId", "explicit", "missing", "explicitCounted"])
+    .index("by_uncounted_credits", ["explicit", "missing", "explicitCreditsCounted", "libraryId"])
+    .index("by_uncounted_explicit", ["explicit", "missing", "explicitCounted", "libraryId"])
     /** Tracks by first credited artist; with no `tagsReader`, those written before credits. */
     .index("by_artist", ["artistId", "tagsReader"])
     .index("by_album_art", ["albumId", "missing", "artHash"])
@@ -480,6 +491,7 @@ export const musicTables = {
   })
     .index("by_queue_order", ["userId", "generation", "order", "tie"])
     .index("by_queue_list", ["userId", "generation", "listOrder", "tie"])
+    .index("by_queue_list_autoplay", ["userId", "generation", "autoplay", "listOrder", "tie"])
     .index("by_queue_autoplay", ["userId", "generation", "autoplay", "order", "tie"])
     .index("by_track", ["trackId"]),
 } satisfies Record<MusicTableName, TableDefinition>;

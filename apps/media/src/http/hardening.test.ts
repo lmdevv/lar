@@ -20,23 +20,27 @@ import * as Hardening from "./hardening.ts";
 
 class Site extends Context.Service<Site, { readonly baseUrl: string }>()("test/HardeningSite") {}
 
-const echo = HttpRouter.add(
-  "POST",
-  "/echo",
-  Effect.gen(function* () {
-    const request = yield* HttpServerRequest.HttpServerRequest;
-    const body = yield* request.text;
+const echo = (path: `/${string}`) =>
+  HttpRouter.add(
+    "POST",
+    path,
+    Effect.gen(function* () {
+      const request = yield* HttpServerRequest.HttpServerRequest;
+      const body = yield* request.text;
 
-    return HttpServerResponse.text(String(body.length));
-  }).pipe(Effect.orDie),
-);
+      return HttpServerResponse.text(String(body.length));
+    }).pipe(Effect.orDie),
+  );
 
 const siteLayer = Layer.unwrap(
   Effect.sync(() => {
-    const server = HttpRouter.serve(Layer.mergeAll(echo, Hardening.layer), {
-      disableLogger: true,
-      disableListenLog: true,
-    }).pipe(
+    const server = HttpRouter.serve(
+      Layer.mergeAll(echo("/echo"), echo("/api/oauth/register"), echo("/mcp"), Hardening.layer),
+      {
+        disableLogger: true,
+        disableListenLog: true,
+      },
+    ).pipe(
       Layer.provide(
         testConfigLayer({
           LAR_BASE_URL: "http://media.test:4300",
@@ -66,16 +70,35 @@ const postText = Effect.fn(function* (body: string) {
 });
 
 /** Posts a chunked body with Node's client, which `fetch` cannot send without a stream. */
-const postChunked = Effect.fn(function* () {
+const postChunked = Effect.fn(function* (path: string = "/echo", bytes: number = 1024) {
   const { baseUrl } = yield* Site;
 
-  return yield* Effect.callback<number>((resume) => {
-    const outgoing = nodeRequest(`${baseUrl}/echo`, { method: "POST" }, (incoming) => {
-      incoming.resume();
-      resume(Effect.succeed(incoming.statusCode ?? 0));
+  return yield* Effect.callback<number | "reset">((resume) => {
+    const outgoing = nodeRequest(`${baseUrl}${path}`, { method: "POST" }, (incoming) => {
+      let length = "";
+
+      incoming.setEncoding("utf8");
+      incoming.on("data", (chunk: string) => {
+        length += chunk;
+      });
+      incoming.on("end", () => {
+        if (incoming.statusCode === 200 && length !== String(bytes)) {
+          resume(Effect.die(new Error("The handler did not receive the full chunked body")));
+
+          return;
+        }
+
+        resume(Effect.succeed(incoming.statusCode ?? 0));
+      });
     });
 
-    outgoing.write("a".repeat(1024));
+    outgoing.on("error", (error) => {
+      // NodeStream stops reading and destroys the stream once maxBytes is exceeded.
+      if ("code" in error && error.code === "ECONNRESET") resume(Effect.succeed("reset"));
+      else resume(Effect.die(error));
+    });
+
+    outgoing.write("a".repeat(bytes));
     outgoing.end();
   });
 });
@@ -94,6 +117,17 @@ describe("hardening", () => {
           413,
         );
         assert.strictEqual(yield* postChunked(), 411);
+      }),
+    );
+
+    served.effect("reads chunked MCP and registration POSTs within the household body limit", () =>
+      Effect.gen(function* () {
+        assert.strictEqual(yield* postChunked("/api/oauth/register"), 200);
+        assert.strictEqual(yield* postChunked("/mcp", Hardening.MAX_REQUEST_BODY_BYTES), 200);
+        assert.include(
+          [413, "reset"],
+          yield* postChunked("/mcp", Hardening.MAX_REQUEST_BODY_BYTES + 1),
+        );
       }),
     );
 

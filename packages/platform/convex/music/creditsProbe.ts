@@ -190,6 +190,7 @@ const oldTrack = v.object({
   artist: v.string(),
   albumArtist: v.optional(v.string()),
   album: v.string(),
+  explicit: v.optional(v.boolean()),
 });
 
 /**
@@ -294,7 +295,7 @@ export const seedBeforeCredits = internalMutation({
             lyricsBytes: null,
             lyricsHash: null,
             lyricsSynced: false,
-            explicit: false,
+            explicit: track.explicit ?? false,
             missing: false,
             searchText: foldSearchText(`${track.title} ${track.artist} ${track.album}`),
           },

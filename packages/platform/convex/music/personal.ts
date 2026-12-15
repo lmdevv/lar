@@ -11,8 +11,8 @@ import { addRanks, rankAtHeat } from "./heat";
 import { trackFacts } from "./items";
 import { albumMix, mixFills, mixKey, mixTitle } from "./mixes";
 import type { MixCall, MixTarget } from "./mixes";
-import { ARTIST_ART_READS, artistArt, likedAmong, musicPresenter } from "./present";
-import type { AlbumCard, ArtistCard, MusicPresenter, Track } from "./present";
+import { ARTIST_ART_READS, artistArt, likedAmong, catalogPresenter } from "./present";
+import type { AlbumCard, ArtistCard, CatalogPresenter, MusicPresenter, Track } from "./present";
 import { LIKED_READS, getsOf, paid, rowsOf } from "./reads";
 
 /**
@@ -473,7 +473,7 @@ const mixesFor = async (
 const presentArtists = async (
   db: DatabaseReader,
   budget: ReadBudget,
-  present: MusicPresenter,
+  present: CatalogPresenter,
   artists: ReadonlyArray<Doc<"artists">>,
 ): Promise<ReadonlyArray<{ readonly doc: Doc<"artists">; readonly card: ArtistCard }>> =>
   Promise.all(
@@ -486,7 +486,7 @@ const presentArtists = async (
   );
 
 const presentAlbums = async (
-  present: MusicPresenter,
+  present: CatalogPresenter,
   albums: ReadonlyArray<Doc<"albums">>,
 ): Promise<Array<AlbumCard>> => Promise.all(albums.map(async (album) => present.album(album)));
 
@@ -498,7 +498,7 @@ export const personalShelves: Handlers["personal"] = async (ctx, _args, caller) 
   const budget = callBudget(reach);
   const walked = await walkMusicLibraries(ctx.db, reach, budget.part(0.25));
   const sees = viewGates(walked, budgetedGates(ctx.db, reach, "view", budget));
-  const present = musicPresenter();
+  const present = catalogPresenter(ctx.db, reach);
 
   const hottest = await hottestAlbums(ctx.db, budget, userId, sees);
   const repeat = await onRepeat(ctx.db, budget, userId, sees, now);

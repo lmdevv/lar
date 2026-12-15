@@ -13,6 +13,7 @@ import { can } from "../permissions/policy";
 import type { DeviceAction, DeviceResource, PersonDoc, Principal } from "../permissions/policy";
 import { boundDevice, liveOnDevice } from "../sessions";
 import { memberIn } from "../together/access";
+import { control as controlSession } from "../together/clock";
 import { deviceFor, playerOf, reporterOf, requestOf } from "./facts";
 import type { Ask } from "./model";
 import {
@@ -321,6 +322,25 @@ export const { list, control, load, move } = register({
 
     if (current === null) return fail("conflict", "Nothing plays on that device");
 
+    const sessionId = player.playback?.session;
+
+    if (
+      device.mode === "personal" &&
+      sessionId !== undefined &&
+      current.item.domain === "music" &&
+      current.loading === null
+    ) {
+      if (change.positionMs !== undefined) return fail("conflict", "Seek from the Jam player");
+
+      await controlSession(
+        ctx,
+        caller,
+        "music",
+        { kind: change.playing === true ? "play" : "pause" },
+        sessionId,
+      );
+    }
+
     return { revision: await ask(ctx, target, player, () => controlAsk(current, change, now)) };
   },
   load: async (ctx, { deviceId, item, positionMs }, caller) => {
@@ -336,6 +356,44 @@ export const { list, control, load, move } = register({
 
     await requirePlayable(ctx.db, caller, item);
     await requireTheyPlay(ctx.db, reporter, item);
+
+    if (
+      item.domain === "music" &&
+      target.device.mode === "personal" &&
+      reporter.userId === person._id &&
+      player.playback?.session === undefined
+    ) {
+      const devices = await liveBoundBelow(
+        ctx.db,
+        person,
+        null,
+        BOUND_DEVICES_READ,
+        ENDED_DEVICES_SKIPPED,
+        now,
+      );
+
+      await Promise.all(
+        devices.map(async (id) => {
+          if (id === deviceId) return;
+          const source = await targetOf(ctx.db, id);
+          const { player: active, current } = source;
+
+          if (
+            active === null ||
+            source.device.mode !== "personal" ||
+            active.playback?.session !== undefined ||
+            current?.item.domain !== "music" ||
+            !current.playing
+          ) {
+            return;
+          }
+
+          if ((await reporterOf(ctx.db, active, now))?.userId !== person._id) return;
+
+          await ask(ctx, source, active, () => ({ kind: "stop", at: now }));
+        }),
+      );
+    }
 
     return {
       revision: await ask(ctx, target, player, (revision) =>

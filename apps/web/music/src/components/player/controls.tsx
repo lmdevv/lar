@@ -20,7 +20,7 @@ import { useState } from "react";
 import { formatDuration } from "@/lib/format";
 import { HOTKEYS } from "@/lib/hotkeys";
 
-import { useJoinedJam } from "@/components/jam/jam";
+import { useHiddenJam, useJoinedJam } from "@/components/jam/jam";
 
 import { NEXT_REPEAT, perform } from "./player-actions";
 
@@ -38,7 +38,13 @@ export function PlayPauseButton({
   readonly tone?: "solid" | "glass";
 }) {
   const player = usePlayer();
-  const playing = player.status === "playing";
+  const hiddenJam = useHiddenJam();
+
+  const playing =
+    player.track === null && hiddenJam !== null
+      ? hiddenJam.clock.status === "playing"
+      : player.status === "playing";
+
   const waiting = player.status === "buffering" || player.status === "loading";
 
   if (waiting && player.track !== null) {
@@ -54,7 +60,7 @@ export function PlayPauseButton({
       <button
         type="button"
         aria-label={playing ? "Pause" : "Play"}
-        disabled={player.track === null}
+        disabled={player.track === null && hiddenJam?.may.control !== true}
         onClick={() => perform(player.togglePlay())}
         className={cn(
           roundIcon,
@@ -88,6 +94,7 @@ export function SkipButton({
   readonly iconClassName?: string;
 }) {
   const player = usePlayer();
+  const hiddenJam = useHiddenJam();
   const Icon = direction === "previous" ? SkipBackIcon : SkipForwardIcon;
   const label = direction === "previous" ? "Previous" : "Next";
 
@@ -99,7 +106,7 @@ export function SkipButton({
       <button
         type="button"
         aria-label={label}
-        disabled={player.track === null}
+        disabled={player.track === null && hiddenJam?.may.control !== true}
         onClick={() => perform(direction === "previous" ? player.previous() : player.next())}
         className={cn(roundIcon, "text-text hover:opacity-80", className)}
       >

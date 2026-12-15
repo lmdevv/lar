@@ -1165,6 +1165,39 @@ const personalCore = () => {
 };
 
 describe("starting a music session", () => {
+  it("waits for the host's starting seek before following the Jam clock", async () => {
+    await scenario(song("a", 60), [], async (world) => {
+      const { playback, controller } = world.join("Lucía", { hosting: true });
+
+      playback.update(null);
+
+      const sessionId = world.sessionId();
+
+      const view = {
+        sessionId,
+        hosting: true,
+        mayControl: true,
+        clock: world.clock(),
+        playing: world.playing(),
+        entryId: null,
+        lengthMs: 60_000,
+        queued: [],
+        listing: "empty",
+      } as const;
+
+      playback.adopt({ sessionId, revision: 2, link: "", queued: Promise.resolve(0) });
+      playback.update({ ...view, clock: { ...view.clock, revision: 1, status: "playing" } });
+      expect(controller.followsSession).toBe(false);
+
+      playback.update({
+        ...view,
+        clock: { ...view.clock, revision: 2, positionAtAnchorMs: 8_000 },
+      });
+      await world.advance(500);
+      expect(controller.playingHere()).toMatchObject({ playing: false, positionMs: 8_000 });
+    });
+  });
+
   it("stands where the song stood, then queues the songs after it, up to the session's limit", async () => {
     const core = personalCore();
     const upcoming = Array.from({ length: 520 }, (_, at) => `song-${String(at)}`);

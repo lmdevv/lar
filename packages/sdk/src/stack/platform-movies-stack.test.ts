@@ -138,6 +138,18 @@ describe.skipIf(stack === undefined)("platform.movies on the stack", { timeout: 
           item: { domain: "movies", ref: { type: "title", id: titleId } },
         } as const;
 
+        for (const badId of ["typo", userId]) {
+          const id = Schema.String.pipe(Schema.brand("Id<titles>")).make(badId);
+
+          const failure = yield* Effect.flip(
+            sharing.core.guests.links.create({
+              target: { kind: "item", item: { domain: "movies", ref: { type: "title", id } } },
+            }),
+          );
+
+          expect(failure).toMatchObject({ _tag: "NotFound" });
+        }
+
         const link = yield* sharing.core.guests.links.create({ target });
         const code = link.url.slice(link.url.indexOf("#") + 1);
         const values = new Map<string, string>();

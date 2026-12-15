@@ -23,6 +23,7 @@ import { Route as AdminGuestsRouteImport } from './routes/admin.guests'
 import { Route as AdminJobsRouteImport } from './routes/admin.jobs'
 import { Route as AdminLibrariesRouteImport } from './routes/admin.libraries'
 import { Route as AdminServerRouteImport } from './routes/admin.server'
+import { Route as OauthApproveRouteImport } from './routes/oauth.approve'
 import { Route as TileUserIdRouteImport } from './routes/tile.$userId'
 import { Route as AdminLibrariesLibraryIdRouteImport } from './routes/admin.libraries_.$libraryId'
 import { Route as AdminLibrariesLibraryIdCreditsRouteImport } from './routes/admin.libraries_.$libraryId_.credits'
@@ -126,6 +127,11 @@ const AdminServerRoute = AdminServerRouteImport.update({
   path: '/server',
   getParentRoute: () => AdminRoute,
 } as any)
+const OauthApproveRoute = OauthApproveRouteImport.update({
+  id: '/oauth/approve',
+  path: '/oauth/approve',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const TileUserIdRoute = TileUserIdRouteImport.update({
   id: '/tile/$userId',
   path: '/tile/$userId',
@@ -162,6 +168,7 @@ export interface FileRoutesByFullPath {
   '/admin/jobs': typeof AdminJobsRoute
   '/admin/libraries': typeof AdminLibrariesRoute
   '/admin/server': typeof AdminServerRoute
+  '/oauth/approve': typeof OauthApproveRoute
   '/tile/$userId': typeof TileUserIdRoute
   '/admin/': typeof AdminIndexRoute
   '/admin/libraries/$libraryId': typeof AdminLibrariesLibraryIdRoute
@@ -185,6 +192,7 @@ export interface FileRoutesByTo {
   '/admin/jobs': typeof AdminJobsRoute
   '/admin/libraries': typeof AdminLibrariesRoute
   '/admin/server': typeof AdminServerRoute
+  '/oauth/approve': typeof OauthApproveRoute
   '/tile/$userId': typeof TileUserIdRoute
   '/admin': typeof AdminIndexRoute
   '/admin/libraries/$libraryId': typeof AdminLibrariesLibraryIdRoute
@@ -211,6 +219,7 @@ export interface FileRoutesById {
   '/admin/jobs': typeof AdminJobsRoute
   '/admin/libraries': typeof AdminLibrariesRoute
   '/admin/server': typeof AdminServerRoute
+  '/oauth/approve': typeof OauthApproveRoute
   '/tile/$userId': typeof TileUserIdRoute
   '/admin/': typeof AdminIndexRoute
   '/admin/libraries_/$libraryId': typeof AdminLibrariesLibraryIdRoute
@@ -237,6 +246,7 @@ export interface FileRouteTypes {
     | '/admin/jobs'
     | '/admin/libraries'
     | '/admin/server'
+    | '/oauth/approve'
     | '/tile/$userId'
     | '/admin/'
     | '/admin/libraries/$libraryId'
@@ -260,6 +270,7 @@ export interface FileRouteTypes {
     | '/admin/jobs'
     | '/admin/libraries'
     | '/admin/server'
+    | '/oauth/approve'
     | '/tile/$userId'
     | '/admin'
     | '/admin/libraries/$libraryId'
@@ -285,6 +296,7 @@ export interface FileRouteTypes {
     | '/admin/jobs'
     | '/admin/libraries'
     | '/admin/server'
+    | '/oauth/approve'
     | '/tile/$userId'
     | '/admin/'
     | '/admin/libraries_/$libraryId'
@@ -300,6 +312,7 @@ export interface RootRouteChildren {
   HomeRoute: typeof HomeRoute
   InviteRoute: typeof InviteRoute
   ResetRoute: typeof ResetRoute
+  OauthApproveRoute: typeof OauthApproveRoute
   TileUserIdRoute: typeof TileUserIdRoute
 }
 
@@ -445,6 +458,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminServerRouteImport
       parentRoute: typeof AdminRoute
     }
+    '/oauth/approve': {
+      id: '/oauth/approve'
+      path: '/oauth/approve'
+      fullPath: '/oauth/approve'
+      preLoaderRoute: typeof OauthApproveRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/tile/$userId': {
       id: '/tile/$userId'
       path: '/tile/$userId'
@@ -522,6 +542,7 @@ const rootRouteChildren: RootRouteChildren = {
   HomeRoute: HomeRoute,
   InviteRoute: InviteRoute,
   ResetRoute: ResetRoute,
+  OauthApproveRoute: OauthApproveRoute,
   TileUserIdRoute: TileUserIdRoute,
 }
 export const routeTree = rootRouteImport

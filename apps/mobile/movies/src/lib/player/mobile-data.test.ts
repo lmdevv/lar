@@ -24,4 +24,20 @@ describe("mobile data", () => {
     expect(mobileDataStep("wifiOnly", "cellular")).toBe("wifiOnly");
     expect(mobileDataStep("allowStreaming", "cellular")).toBe("play");
   });
+
+  it("offers to resume when Wi-Fi returns after blocking a stream", () => {
+    const waiting = mobileDataStep("wifiOnly", "cellular", "play");
+
+    expect(waiting).toBe("wifiOnly");
+    expect(mobileDataStep("wifiOnly", "other", waiting)).toBe("resume");
+  });
+
+  it("keeps a block when the connection temporarily becomes unknown", () => {
+    expect(mobileDataStep("wifiOnly", "unknown", "wifiOnly")).toBe("wifiOnly");
+    expect(mobileDataStep("askFirst", "unknown", "ask")).toBe("ask");
+  });
+
+  it("clears the Ask First prompt when Wi-Fi returns", () => {
+    expect(mobileDataStep("askFirst", "other", "ask")).toBe("play");
+  });
 });

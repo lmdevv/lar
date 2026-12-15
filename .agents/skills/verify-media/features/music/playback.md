@@ -103,7 +103,8 @@ Preconditions:
   tab, `Albums`, `Vienna Blue, Doc & Lena Selyanina`, then the album's `Play` (`$S ios find Play`
   prints its point, for `ios tap -x X -y Y`). The mini player reads
   `Now playing: Wanderer, Doc & Lena Selyanina` with a `Pause` button; tapping it opens Now
-  Playing, where the `Position` time advances beside `AirPlay`, `Start a Jam`, and `This iPhone`.
+  Playing, where the `Position` time advances. Check that `AirPlay` and `This iPhone` are visible.
+  Tap `More` beside the title to find `Start a Jam`.
 - **Proof.** Record the journey with `$S browser --app music record-start --page music-phone --show-actions --path
   captures/verify/<run>/after/music/playback/phone.mp4` before the first step, and
   `$S browser --app music close-page --page music-phone` at the end. Take stills with

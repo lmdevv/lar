@@ -321,11 +321,14 @@ export const { create, list, activity, revoke } = register({
     const page =
       target !== undefined
         ? await paginateAtMost(
-            ctx.db,
+            ctx,
             {
               table: "shareLinks",
               index: "by_maker_target",
-              range: (q) => q.eq("maker", caller.userId).eq("target", target),
+              where: [
+                ["maker", caller.userId],
+                ["target", target],
+              ],
               order: "desc",
             },
             paginationOpts,
@@ -333,18 +336,18 @@ export const { create, list, activity, revoke } = register({
           )
         : whose === "mine"
           ? await paginateAtMost(
-              ctx.db,
+              ctx,
               {
                 table: "shareLinks",
                 index: "by_maker",
-                range: (q) => q.eq("maker", caller.userId),
+                where: [["maker", caller.userId]],
                 order: "desc",
               },
               paginationOpts,
               LIST_ROWS,
             )
           : await paginateAtMost(
-              ctx.db,
+              ctx,
               { table: "shareLinks", index: "by_creation_time", order: "desc" },
               paginationOpts,
               LIST_ROWS,

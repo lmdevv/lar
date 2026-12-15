@@ -700,10 +700,11 @@ const make = Effect.gen(function* () {
   );
 
   const idleMillis = Duration.toMillis(config.streamIdleTimeout);
+  const replanWait = Duration.times(yield* TranscodeCapabilities.NegotiationBudget, 2);
 
   const startWait = Duration.sum(
     Duration.sum(START_WAIT, config.fileScanTimeout),
-    Duration.sum(STOP_WAIT, FIRST_RUN_WAIT),
+    Duration.sum(replanWait, Duration.sum(STOP_WAIT, FIRST_RUN_WAIT)),
   );
 
   const keptInitOf = (session: Session, generation: number) =>
@@ -1005,6 +1006,7 @@ const make = Effect.gen(function* () {
     previous: Option.Option<RunScope>,
     number: number,
     startSegment: number,
+    requested = startSegment,
   ) {
     const folder = yield* Ref.updateAndGet(session.runFolders, (made) => made + 1);
     const directory = path.join(session.directory, String(folder));
@@ -1095,7 +1097,7 @@ const make = Effect.gen(function* () {
       paused: yield* Ref.make(false),
     };
 
-    yield* Ref.set(session.requested, startSegment);
+    yield* Ref.set(session.requested, requested);
     const replaced = yield* Ref.getAndSet(session.generation, generation);
 
     if (number > 1 && replaced.number !== number) {
@@ -1348,10 +1350,10 @@ const make = Effect.gen(function* () {
         if (Recovery.$is("GiveUp")(next))
           return yield* giveUp(session, generation, index, terminal(reason));
 
-        const snapshot = {
-          ...(yield* capabilities.current({ ...asked, excluded: next.state.excluded })),
-          setAside: next.state.setAside,
-        };
+        const snapshot = yield* capabilities.resolve(
+          { ...asked, excluded: next.state.excluded },
+          next.state.setAside,
+        );
 
         const replanned = replan(stream, video.intent, snapshot);
 
@@ -1443,7 +1445,11 @@ const make = Effect.gen(function* () {
 
       // A fragment that failed to parse this time may belong to the segment, so only an encoder
       // that started the next one proves the segment whole.
-      const ready = readiness === "written" && parsed ? written : followed;
+      // A single GPU fragment can reach several plan boundaries when pictures are far apart.
+      // Wait for evidence the encoder continued, or for it to exit successfully.
+      const ready =
+        (!generation.onGpu || fragments.length > 1) &&
+        (readiness === "written" && parsed ? written : followed);
 
       if (finished) {
         const result = yield* Deferred.await(generation.exit).pipe(Effect.exit);
@@ -1767,6 +1773,7 @@ const make = Effect.gen(function* () {
     released: Encoder & { readonly _tag: "Released" },
     index: number,
     callerGone: Effect.Effect<void>,
+    startSegment: number = index,
   ) {
     yield* unlessEnded(session, index);
     const current = yield* Ref.get(session.generation);
@@ -1825,6 +1832,7 @@ const make = Effect.gen(function* () {
         claimed,
         Option.none(),
         current.number + (lost ? 1 : 0),
+        startSegment,
         index,
       );
     }).pipe(
@@ -1846,7 +1854,7 @@ const make = Effect.gen(function* () {
       Effect.annotateLogs({
         ...annotations,
         generation: run.number,
-        fromSeconds: session.plan.starts[index] ?? session.plan.end,
+        fromSeconds: session.plan.starts[startSegment] ?? session.plan.end,
         releasedForMs: (yield* Clock.currentTimeMillis) - released.since,
       }),
     );
@@ -1857,13 +1865,17 @@ const make = Effect.gen(function* () {
   const ensureCovers = Effect.fn("StreamSessions.ensureCovers")(function* (
     session: Session,
     index: number,
+    part: "segment" | "seek",
   ) {
     return yield* transition(session, (callerGone) =>
       Effect.gen(function* () {
         const encoder = yield* Ref.get(session.encoder);
 
         if (Encoder.$is("Released")(encoder)) {
-          return yield* revive(session, encoder, index, callerGone);
+          // Adjacent segment requests may arrive in either order after an idle release.
+          const start = part === "segment" ? Math.max(0, index - 1) : index;
+
+          return yield* revive(session, encoder, index, callerGone, start);
         }
 
         const current = yield* Ref.get(session.generation);
@@ -2597,7 +2609,7 @@ const make = Effect.gen(function* () {
             Effect.gen(function* () {
               yield* currentGeneration(session, generation);
               yield* Ref.update(session.requested, (furthest) => Math.max(furthest, index));
-              const covering = yield* ensureCovers(session, index);
+              const covering = yield* ensureCovers(session, index, "segment");
 
               if (covering.number !== generation) {
                 return yield* new StreamGenerationGone({
@@ -2630,7 +2642,7 @@ const make = Effect.gen(function* () {
       Effect.gen(function* () {
         yield* Ref.set(session.requests, []);
         const index = indexOf(session);
-        const covering = yield* ensureCovers(session, index);
+        const covering = yield* ensureCovers(session, index, "seek");
         yield* Effect.annotateCurrentSpan({
           streamId,
           segmentIndex: index,
