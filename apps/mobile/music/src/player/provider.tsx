@@ -1639,6 +1639,7 @@ export function PlayerProvider({ children }: { readonly children: ReactNode }) {
         repeat: "off",
         autoplay: false,
         volume: snapshot.volume,
+        mediaOnline: snapshot.mediaOnline,
         error: snapshot.error,
         quality: snapshot.quality,
       };
@@ -1654,6 +1655,7 @@ export function PlayerProvider({ children }: { readonly children: ReactNode }) {
       repeat: queue?.repeat ?? "off",
       autoplay: queue?.autoplay ?? true,
       volume: snapshot.volume,
+      mediaOnline: snapshot.mediaOnline,
       error: snapshot.error,
       quality: snapshot.quality,
     };

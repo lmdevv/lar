@@ -16,6 +16,7 @@ import {
   Duration,
   Effect,
   Exit,
+  FileSystem,
   Layer,
   Option,
   Redacted,
@@ -77,6 +78,8 @@ let scope: Scope.Closeable;
 let status: SubscriptionRef.SubscriptionRef<SessionStatus>;
 
 let tokens: PlaybackToken.Interface;
+
+let fs: FileSystem.FileSystem;
 
 const run = <A, E>(effect: Effect.Effect<A, E>): Promise<A> => Effect.runPromise(effect);
 
@@ -226,12 +229,13 @@ beforeAll(async () => {
     ),
     Layer.provide(MusicTranscoder.layer.pipe(Layer.provide([MediaTools.layer, CachePruner.layer]))),
     Layer.provide(config),
-    Layer.provide(NodeServices.layer),
+    Layer.provideMerge(NodeServices.layer),
   );
 
   const built = await run(Layer.buildWithScope(http, scope));
 
   tokens = Context.get(built, PlaybackToken.Service);
+  fs = Context.get(built, FileSystem.FileSystem);
 
   baseUrl = await run(
     HttpServer.addressFormattedWith((url) => Effect.succeed(url)).pipe(
@@ -246,6 +250,28 @@ afterAll(async () => {
 });
 
 describe("music routes", { timeout: 60_000 }, () => {
+  it.skipIf(process.getuid?.() === 0)(
+    "answers before advertising a range from an unreadable song",
+    async () => {
+      const file = join(library, "Album", "02 Other.flac");
+      const url = streamUrl(OTHER, await issue(OTHER));
+
+      await run(fs.chmod(file, 0o000));
+
+      try {
+        const response = await fetch(url, {
+          headers: { range: "bytes=0-1" },
+          signal: AbortSignal.timeout(5000),
+        });
+
+        expect(response.status).toBe(500);
+        expect(await response.text()).toBe("File unreadable");
+      } finally {
+        await run(fs.chmod(file, 0o600));
+      }
+    },
+  );
+
   it("serve a song's original to its ticket, with ranges, and refuse other tickets", async () => {
     const ticket = await issue(SONG);
     const whole = await fetch(streamUrl(SONG, ticket));

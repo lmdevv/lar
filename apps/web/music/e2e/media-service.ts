@@ -1,6 +1,6 @@
 import { execFile, execFileSync, spawn } from "node:child_process";
 import { mkdtempSync } from "node:fs";
-import { mkdir } from "node:fs/promises";
+import { chmod, mkdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -108,6 +108,21 @@ export const SECOND_SONG = "Second Tone";
 
 /** The fixture album's artist; each run names its album anew, so earlier runs' albums never match. */
 const ARTIST = "E2E Ensemble";
+
+/** Makes a scanned fixture album's first song unreadable and returns its permission restore. */
+export const makeFirstSongUnreadable = async ({
+  root,
+  album,
+}: {
+  readonly root: string;
+  readonly album: string;
+}): Promise<() => Promise<void>> => {
+  const file = join(root, ARTIST, album, `01 ${FIRST_SONG}.flac`);
+
+  await chmod(file, 0o000);
+
+  return () => chmod(file, 0o600);
+};
 
 const SONGS = [
   { title: FIRST_SONG, seconds: 6, frequency: 330 },
