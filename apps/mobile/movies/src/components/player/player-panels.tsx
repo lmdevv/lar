@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { Image } from "@/components/ui/image";
 import { Text } from "@/components/ui/text";
-import type { AudioStream, SeasonEpisode } from "@/lib/catalog";
+import type { AudioStream, PlayerEpisode } from "@/lib/catalog";
 import { formatRuntime } from "@/lib/format";
 import { formatClock } from "@/lib/player/clock";
 import { QUALITY_OPTIONS } from "@/lib/player/quality";
@@ -268,10 +268,10 @@ export function EpisodesPanel({
   onClose,
 }: {
   readonly title: string;
-  readonly episodes: ReadonlyArray<SeasonEpisode>;
+  readonly episodes: ReadonlyArray<PlayerEpisode>;
   readonly playingId: string;
-  readonly stillUrl: (episode: SeasonEpisode) => string | undefined;
-  readonly onEpisode: (episode: SeasonEpisode) => void;
+  readonly stillUrl: (episode: PlayerEpisode) => string | undefined;
+  readonly onEpisode: (episode: PlayerEpisode) => void;
   readonly onClose: () => void;
 }) {
   return (

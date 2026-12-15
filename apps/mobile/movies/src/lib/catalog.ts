@@ -37,6 +37,12 @@ export type TitleSort = NonNullable<Parameters<Movies["titles"]["list"]>[0]["sor
 /** An episode with your progress. */
 export type Episode = NonNullable<TitleDetail["nextEpisode"]>;
 
+/** The fields the player can read from either the catalog or a saved episode. */
+export type PlayerEpisode = Pick<
+  Episode,
+  "id" | "seasonNumber" | "episodeNumber" | "name" | "runtimeMs" | "still" | "available"
+>;
+
 /** An episode as a season's list shows it, with its credits. */
 export type SeasonEpisode = RowOf<Movies["titles"]["episodes"]>;
 

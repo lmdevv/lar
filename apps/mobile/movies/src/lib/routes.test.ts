@@ -146,7 +146,7 @@ describe("episodeParams", () => {
     download: "f2",
   };
 
-  it("streams the next episode from a player on a download this iPhone keeps no next for", () => {
+  it("clears the current download when the next episode must stream", () => {
     const moved = { ...playing, ...episodeParams(episodeId("e3"), undefined) };
 
     expect(Option.getOrNull(parseWatchParams(moved))).toStrictEqual({

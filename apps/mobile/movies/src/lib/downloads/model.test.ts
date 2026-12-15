@@ -7,6 +7,7 @@ import {
   DownloadEvent,
   EMPTY_STORE,
   IndexText,
+  downloadedSeason,
   downloadFor,
   downloadOfItem,
   downloadsOf,
@@ -188,6 +189,50 @@ describe("the download store", () => {
     expect(readyDownloadOf(queued, movie.titleId, null)).toBeUndefined();
     expect(readyDownloadOf(ready, movie.titleId, null)?.id).toBe(duneFile);
     expect(readyDownloadOf(ready, show.titleId, show.episodeId)).toBeUndefined();
+  });
+
+  it("offers only ready episodes in this season and never skips a gap offline", () => {
+    const episode = start.episode ?? fail();
+
+    const add = (number: number, version: string, seasonNumber = 2, titleId = show.titleId) => {
+      const id = asFileId(version);
+      const episodeId = asEpisodeId(`episode-${number}`);
+
+      const described = Option.getOrThrow(
+        keptPlaybackOf({
+          ...start,
+          file: { ...start.file, id, episodeId, titleId },
+          episode: { ...episode, id: episodeId, titleId, seasonNumber, episodeNumber: number },
+        }),
+      );
+
+      return [
+        DownloadEvent.Added({ download: { ...show, id, titleId, episodeId }, at: 1 }),
+        DownloadEvent.Described({ id, playback: described }),
+      ];
+    };
+
+    const store = run(
+      ...add(5, "five"),
+      ...kept(asFileId("five")),
+      ...add(3, "three"),
+      ...kept(asFileId("three")),
+      ...add(3, "another"),
+      ...kept(asFileId("another")),
+      ...add(4, "other-season", 1),
+      ...kept(asFileId("other-season")),
+      ...add(4, "other-show", 2, asTitleId("other")),
+      ...kept(asFileId("other-show")),
+      ...add(4, "four"),
+    );
+
+    const current = downloadFor(store, "three") ?? fail();
+    const gap = downloadedSeason(store, current);
+    expect(gap.episodes.map((row) => row.episodeNumber)).toStrictEqual([3, 5]);
+    expect(gap.next).toBeNull();
+
+    const ready = kept(asFileId("four")).reduce(reduce, store);
+    expect(downloadedSeason(ready, current).next?.id).toBe("episode-4");
   });
 
   it("names an episode once its playback is described", () => {
