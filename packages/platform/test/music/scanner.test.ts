@@ -251,6 +251,76 @@ describe.skipIf(stack === undefined)("music scanner", { timeout: 180_000 }, () =
     await finishScan(stack, lease);
   });
 
+  it("updates embedded artwork for every song and album credit and keeps shared art in use", async () => {
+    if (stack === undefined) return;
+    const admin = await member(stack, "embedded-art-admin", "admin");
+    const { lease, root, libraryId } = await heldScan(stack, admin, "Embedded covers");
+    const original = freshArt();
+    const replacement = freshArt();
+
+    const [one, two] = album(root, "Painter & Singer", "Embedded covers", 2, {
+      artists: ["Painter", "Singer"],
+      albumArtist: "Gallery & Painter",
+      albumArtists: ["Gallery", "Painter"],
+    });
+
+    if (one === undefined || two === undefined) throw new Error("two tracks");
+
+    const used = async () =>
+      (
+        await runServer(
+          stack,
+          api.music.art.inUse,
+          { hashes: [original, replacement] },
+          Schema.Struct({ inUse: Schema.Array(Schema.String) }),
+        )
+      ).inUse;
+
+    await upsertAll(stack, lease, [
+      { ...one, artHash: original },
+      { ...two, artHash: original },
+    ]);
+
+    const retagged = await upsert(stack, lease, [
+      { ...one, mtimeMs: one.mtimeMs + 1, artHash: replacement },
+    ]);
+
+    expect(retagged.outcome === "held" ? retagged.value.released : null).toContain(original);
+    expect(await used()).toEqual([original, replacement]);
+    expect(await upsert(stack, lease, [{ ...two, artHash: original }])).toMatchObject({
+      value: { released: [] },
+    });
+
+    const client = admin.signedIn.client;
+    const trackId = first(await trackIdsAt(stack, libraryId, [one.path]));
+    const track = await client.query(api.music.tracks.get, { trackId });
+    const { album: record } = await client.query(api.music.albums.get, { albumId: track.albumId });
+    const credits = [...(track.credits ?? []), ...(record.credits ?? [])];
+    const artistIds = new Set(credits.map((credit) => credit.artistId));
+
+    const expectCovers = async () => {
+      const artists = await Promise.all(
+        [...artistIds].map((artistId) => client.query(api.music.artists.get, { artistId })),
+      );
+
+      expect(artists.map(({ artist }) => artist.name)).toEqual(["Painter", "Singer", "Gallery"]);
+
+      for (const { artist } of artists) {
+        expect(artist.artUrl?.split("?")[0], artist.name).toBe(`/music/art/${replacement}`);
+      }
+    };
+
+    await expectCovers();
+    await upsertAll(stack, lease, [{ ...two, mtimeMs: two.mtimeMs + 1, artHash: replacement }]);
+    expect(await used()).toEqual([replacement]);
+
+    await upsertAll(stack, lease, [{ ...one, mtimeMs: one.mtimeMs + 2 }]);
+    await expectCovers();
+    await upsertAll(stack, lease, [{ ...two, mtimeMs: two.mtimeMs + 2 }]);
+    expect(await used()).toEqual([]);
+    await finishScan(stack, lease);
+  });
+
   it("follow a replaced cover, and fall back to another track's art when one goes", async () => {
     if (stack === undefined) return;
     const admin = await member(stack, "art-admin", "admin");

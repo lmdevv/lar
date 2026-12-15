@@ -272,8 +272,11 @@ export interface MusicStore {
   readonly deleteCreditOverride: (id: Id<"creditOverrides">) => Promise<void>;
 
   readonly insertTrackArtist: (fields: Fields<"trackArtists">) => Promise<void>;
-  /** Writes the title key a track's artist link orders by. */
-  readonly setTrackArtistTitle: (id: Id<"trackArtists">, titleKey: string) => Promise<void>;
+  readonly setTrackArtist: (
+    id: Id<"trackArtists">,
+    titleKey: string,
+    artHash: string | null,
+  ) => Promise<void>;
   readonly deleteTrackArtist: (id: Id<"trackArtists">) => Promise<void>;
   readonly insertAlbumArtist: (fields: Fields<"albumArtists">) => Promise<void>;
   /** Writes the year an album's artist link orders by. */
@@ -620,7 +623,7 @@ export const musicStore = (db: Db, meter: Meter): MusicStore => {
     insertTrackArtist: async (fields) => {
       await insert("trackArtists", { ...fields, tie: newTie() });
     },
-    setTrackArtistTitle: (id, titleKey) => patch("trackArtists", id, { titleKey }),
+    setTrackArtist: (id, titleKey, artHash) => patch("trackArtists", id, { titleKey, artHash }),
     deleteTrackArtist: (id) => remove("trackArtists", id),
     insertAlbumArtist: async (fields) => {
       await insert("albumArtists", { ...fields, tie: newTie() });
