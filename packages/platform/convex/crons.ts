@@ -31,6 +31,13 @@ crons.interval(
 crons.interval("delete week-old finished jobs", { hours: 1 }, internal.core.jobs.cleanup.sweep, {});
 
 crons.interval(
+  "forget expired movie playback starts",
+  { hours: 1 },
+  internal.movies.viewings.sweepPlaybackStarts,
+  {},
+);
+
+crons.interval(
   "add plays stored before the listening stats to them",
   { minutes: 10 },
   internal.music.listening.catchUp,

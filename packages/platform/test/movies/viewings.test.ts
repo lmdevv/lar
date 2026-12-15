@@ -6,6 +6,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
+import { insertByHand } from "../admin";
 import { eventually } from "../core/jobs/driver";
 import { enroll } from "../devices";
 import type { Member } from "../devices";
@@ -121,58 +122,135 @@ describe.skipIf(stack === undefined)("movies viewing history", { timeout: 180_00
     ]);
   });
 
-  it("keep a streamed viewing's watched time as the player counted it, up to a day", async () => {
+  it("ignores implausible streamed watched time even when the report backdates the start", async () => {
     const titleId = titleIn(shelf, "Big Buck Bunny");
     const fileId = fileIn(shelf, "Big Buck Bunny");
     const start = await startOf(shelf.mateo, titleId);
     const report = reportOf(shelf.mateo, fileId, start);
 
-    await report({ positionMs: 10_000, watchedMs: 3_600_000 });
-
-    const [counted] = await viewingsSince(shelf.mateo, fileId, start.startedAt);
-
-    expect(counted?.watchedMs).toBe(3_600_000);
-
-    await report({ positionMs: 11_000, watchedMs: 1_000 });
-
-    const [kept] = await viewingsSince(shelf.mateo, fileId, start.startedAt);
-
-    expect([kept?.watchedMs, kept?.toPositionMs]).toEqual([3_600_000, 10_000]);
-
-    // A report that claims 100 days and sends a start a minute earlier than the row's.
-    await reportOf(shelf.mateo, fileId, { ...start, startedAt: start.startedAt - 60_000 })({
-      positionMs: 60_000,
-      watchedMs: 100 * COUNT_CEILING_MS,
+    const backdated = reportOf(shelf.mateo, fileId, {
+      ...start,
+      startedAt: start.startedAt - 2 * 3_600_000,
     });
 
-    const [cut, ...rest] = await viewingsSince(shelf.mateo, fileId, start.startedAt - 60_000);
+    expect(await backdated({ positionMs: 10_000, watchedMs: 3_600_000 })).toEqual({
+      applied: true,
+      watched: false,
+    });
+
+    const since = start.startedAt - 2 * 3_600_000;
+    const [counted] = await viewingsSince(shelf.mateo, fileId, since);
+
+    expect(counted).toMatchObject({
+      startedAt: start.startedAt,
+      watchedMs: 0,
+      toPositionMs: 10_000,
+    });
+
+    await report({ positionMs: 11_000, watchedMs: 1_000 });
+    await report({ positionMs: 11_000, watchedMs: 1_000 });
+    await backdated({ positionMs: 60_000, watchedMs: 3_600_000 });
+
+    const [kept, ...rest] = await viewingsSince(shelf.mateo, fileId, since);
 
     expect(rest).toEqual([]);
-    expect([cut?.startedAt, cut?.watchedMs, cut?.toPositionMs]).toEqual([
-      start.startedAt,
-      COUNT_CEILING_MS,
-      60_000,
-    ]);
+    expect([kept?.watchedMs, kept?.toPositionMs]).toEqual([1_000, 11_000]);
   });
 
-  it("keep a streamed viewing's watched time when its reports arrive before the start they send", async () => {
+  it("allows report jitter once for a stream already playing at upgrade", async () => {
+    if (stack === undefined) return;
+
+    const name = "Big Buck Bunny";
+    const fileId = fileIn(shelf, name);
+    const lastAt = Date.now();
+    const startedAt = lastAt - 120_650;
+    const playbackId = `upgrade-${lastAt}`;
+
+    await insertByHand(stack, "viewings", [
+      {
+        name,
+        userId: shelf.kid.userId,
+        fileId,
+        titleId: titleIn(shelf, name),
+        episodeId: null,
+        episode: null,
+        deviceId: null,
+        offlineAt: null,
+        session: false,
+        utcOffsetMinutes: 0,
+        playbackId,
+        startedAt,
+        lastAt,
+        watchedMs: 120_000,
+        fromPositionMs: 0,
+        toPositionMs: 120_000,
+        durationMs: 600_000,
+      },
+    ]);
+
+    const report = reportOf(shelf.kid, fileId, { startedAt, playbackId });
+
+    await report({ positionMs: 120_650, watchedMs: 120_650 });
+    await report({ positionMs: 122_000, watchedMs: 122_000 });
+    await report({ positionMs: 124_000, watchedMs: 124_000 });
+
+    expect((await viewingsSince(shelf.kid, fileId, startedAt))[0]).toMatchObject({
+      watchedMs: 122_000,
+      toPositionMs: 122_000,
+    });
+  });
+
+  it("counts the first playback interval across an upgrade before any reports", async () => {
+    const fileId = fileIn(shelf, "Big Buck Bunny");
+    const startedAt = Date.now() - 10_000;
+    const playbackId = `upgrade-first-${startedAt}`;
+    const report = reportOf(shelf.kid, fileId, { startedAt, playbackId });
+
+    await report({ positionMs: 10_000, watchedMs: 10_000 });
+    await report({ positionMs: 11_000, watchedMs: 11_000 });
+    await report({ positionMs: 60_000, watchedMs: 3_600_000 });
+
+    expect((await viewingsSince(shelf.kid, fileId, startedAt))[0]).toMatchObject({
+      watchedMs: 11_000,
+      toPositionMs: 11_000,
+    });
+  });
+
+  it("keeps elapsed picture time from a delayed streamed report and its retry", async () => {
+    const titleId = titleIn(shelf, "Big Buck Bunny");
+    const fileId = fileIn(shelf, "Big Buck Bunny");
+    const start = await startOf(shelf.aiko, titleId);
+    const report = reportOf(shelf.aiko, fileId, start);
+
+    // The first report arrives after 2.5 seconds at 2× speed.
+    await sleep(2_500);
+    await report({ positionMs: 5_000, watchedMs: 2_500 });
+    await report({ positionMs: 5_000, watchedMs: 2_500 });
+    await report({ positionMs: 80_000, watchedMs: 2_500 });
+
+    const [viewing, ...rest] = await viewingsSince(shelf.aiko, fileId, start.startedAt);
+
+    expect(rest).toEqual([]);
+    expect(viewing).toMatchObject({ watchedMs: 2_500, toPositionMs: 80_000 });
+  });
+
+  it("keeps a plausible streamed count when a report sends a future start time", async () => {
     const titleId = titleIn(shelf, "Tears of Steel");
     const fileId = fileIn(shelf, "Tears of Steel");
     const start = await startOf(shelf.mateo, titleId);
 
-    // The same arithmetic as a server clock that steps back after the start: each report arrives a
-    // minute before the start it sends.
+    // The report's timestamp is a minute ahead of the start the server recorded.
     const sentStart = start.startedAt + 60_000;
     const report = reportOf(shelf.mateo, fileId, { ...start, startedAt: sentStart });
 
     await report({ positionMs: 1_000, watchedMs: 1_000 });
-    await report({ positionMs: 12_000, watchedMs: 12_000 });
+    await report({ positionMs: 12_000, watchedMs: 1_500 });
 
     const [row, ...rest] = await viewingsSince(shelf.mateo, fileId, start.startedAt);
 
     expect(rest).toEqual([]);
-    expect([row?.watchedMs, row?.toPositionMs]).toEqual([12_000, 12_000]);
-    expect(row?.startedAt).toBeLessThan(sentStart);
+    expect([row?.watchedMs, row?.toPositionMs]).toEqual([1_500, 12_000]);
+    expect(row?.startedAt).toBe(start.startedAt);
   });
 
   it("make a rewatch a second row, and leave a newer start's row and progress to it", async () => {
