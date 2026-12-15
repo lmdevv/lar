@@ -736,6 +736,23 @@ describe.skipIf(!hasFfmpeg)("TranscodeCapabilities", () => {
           Effect.gen(function* () {
             const capabilities = yield* TranscodeCapabilities.Service;
 
+            const warm = yield* capabilities.inventory.pipe(
+              Effect.repeat({
+                schedule: Schedule.spaced("200 millis"),
+                until: (inventory) =>
+                  Inventory.capabilityOf(inventory, TONE_MAP_QSV).evidence.length > 0,
+              }),
+            );
+
+            assert.isFalse(
+              Inventory.probeable(
+                warm,
+                TONE_MAP_QSV,
+                yield* Clock.currentTimeMillis,
+                undefined,
+                "demand",
+              ),
+            );
             yield* capabilities.resolve(request(HDR));
             const known = yield* capabilities.inventory;
             const at = yield* Clock.currentTimeMillis;
@@ -1444,8 +1461,16 @@ describe.skipIf(!hasFfmpeg)("TranscodeCapabilities", () => {
           const capabilities = yield* TranscodeCapabilities.Service;
           const vp9: SourceVideo = { ...JPEG_RANGE, codec: "vp9", pixelFormat: "yuv420p" };
           const asked = request(vp9, "vp9", yield* vp9File);
-          const snapshot = yield* capabilities.resolve(asked);
           const key = capabilityKey(ImplId("decode.qsv"), "vp9/yuv420p");
+
+          yield* capabilities.inventory.pipe(
+            Effect.repeat({
+              schedule: Schedule.spaced("200 millis"),
+              until: (inventory) => Inventory.capabilityOf(inventory, key).evidence.length > 0,
+            }),
+          );
+
+          const snapshot = yield* capabilities.resolve(asked);
 
           assert.isTrue(snapshot.verified.has(key));
           assert.strictEqual(yield* statusOf(key), "unknown");

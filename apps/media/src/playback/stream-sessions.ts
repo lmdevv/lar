@@ -700,10 +700,11 @@ const make = Effect.gen(function* () {
   );
 
   const idleMillis = Duration.toMillis(config.streamIdleTimeout);
+  const replanWait = Duration.times(yield* TranscodeCapabilities.NegotiationBudget, 2);
 
   const startWait = Duration.sum(
     Duration.sum(START_WAIT, config.fileScanTimeout),
-    Duration.sum(STOP_WAIT, FIRST_RUN_WAIT),
+    Duration.sum(replanWait, Duration.sum(STOP_WAIT, FIRST_RUN_WAIT)),
   );
 
   const keptInitOf = (session: Session, generation: number) =>
@@ -1349,10 +1350,10 @@ const make = Effect.gen(function* () {
         if (Recovery.$is("GiveUp")(next))
           return yield* giveUp(session, generation, index, terminal(reason));
 
-        const snapshot = {
-          ...(yield* capabilities.current({ ...asked, excluded: next.state.excluded })),
-          setAside: next.state.setAside,
-        };
+        const snapshot = yield* capabilities.resolve(
+          { ...asked, excluded: next.state.excluded },
+          next.state.setAside,
+        );
 
         const replanned = replan(stream, video.intent, snapshot);
 
