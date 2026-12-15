@@ -87,6 +87,10 @@ export const parseWatchParams = (params: RouteParams): Option.Option<WatchParams
     ),
   );
 
+/** Expo Router merges params. Clear every override that belongs to the episode being left. */
+export const episodeParams = (episodeId: EpisodeId, download: string | undefined) =>
+  ({ episodeId, fileId: undefined, start: "resume", at: undefined, download }) as const;
+
 /** The Downloads list (C19). */
 export const DOWNLOADS_HREF = "/downloads";
 

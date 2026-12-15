@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Icon } from "@/components/ui/icon";
 import { Image } from "@/components/ui/image";
 import { Text } from "@/components/ui/text";
-import type { Episode } from "@/lib/catalog";
+import type { PlayerEpisode } from "@/lib/catalog";
 import { nextEpisodeFacts, secondsLeft } from "@/lib/player/next-episode";
 
 /** Props for `NextEpisodeCard`. */
@@ -14,7 +14,7 @@ export interface NextEpisodeCardProps {
   readonly show: string;
   /** The episode playing, such as `S2, E3 · Who Is Alive?`. */
   readonly playing: string | null;
-  readonly next: Episode;
+  readonly next: PlayerEpisode;
   readonly stillUrl: string | undefined;
   readonly countdownMs: number;
   readonly onWatchCredits: () => void;

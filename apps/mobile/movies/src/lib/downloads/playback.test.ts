@@ -83,6 +83,15 @@ describe("downloadPlayback", () => {
     expect(downloadPlayback(kept.downloads[0] ?? fail(), files, 0)).toBeNull();
   });
 
+  it("replays a finished download from the beginning", () => {
+    const ready = reduce(kept, DownloadEvent.Finished({ id: fileId }));
+    const file = ready.downloads[0] ?? fail();
+    const replay = downloadPlayback({ ...file, positionMs: 600_000 }, files, 1_000);
+
+    expect(replay?.stream.startSeconds).toBe(0);
+    expect(replay?.started.resumePositionMs).toBe(0);
+  });
+
   it("streams the local file directly, from the saved position, with local subtitles", () => {
     const ready = reduce(kept, DownloadEvent.Finished({ id: fileId }));
     const played = downloadPlayback(ready.downloads[0] ?? fail(), files, 1_000);

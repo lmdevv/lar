@@ -20,7 +20,8 @@ import { Image } from "@/components/ui/image";
 import { Text } from "@/components/ui/text";
 import { artworkUrl } from "@/lib/artwork";
 import { asEpisodeId, asMediaFileId, asTitleId } from "@/lib/catalog";
-import type { EpisodeId, SeasonEpisode } from "@/lib/catalog";
+import type { EpisodeId, PlayerEpisode } from "@/lib/catalog";
+import { downloadedSeason, downloadFor, readyDownloadOf } from "@/lib/downloads/model";
 import { IOS_CAPABILITIES } from "@/lib/player/capabilities";
 import { screenShowsHdr } from "@/lib/player/hdr-screen";
 import { NEXT_COUNTDOWN, episodeLine, inCredits } from "@/lib/player/next-episode";
@@ -34,6 +35,7 @@ import type { QualityChoice } from "@/lib/player/quality";
 import { chapterRows, scrubTileAt } from "@/lib/player/scrubbing";
 import type { ScrubTile } from "@/lib/player/scrubbing";
 import type { VideoState } from "@/lib/player/video-port";
+import { episodeParams } from "@/lib/routes";
 import type { WatchParams } from "@/lib/routes";
 import { SessionPanel } from "@/components/together/session-panel";
 import { useSessionFollow, useSessionPlayer } from "@/components/together/use-session-player";
@@ -51,7 +53,9 @@ import { usePerson } from "@/session/me";
 import { NO_HOLD, itemOf } from "@/lib/together/session";
 import type { CarriedHold } from "@/lib/together/session";
 import { useServer } from "@/session/connection";
+import { useDownloads } from "@/session/downloads";
 import { useMediaServer } from "@/session/media-server";
+import { useOffline } from "@/session/offline";
 import { usePreferences } from "@/session/preferences";
 
 import { NextEpisodeCard } from "./next-episode-card";
@@ -369,7 +373,21 @@ function PlayerSession({
       : ([{ episodeId: asEpisodeId(episode.id) }] as const)),
   );
 
+  const { engine, snapshot: downloads } = useDownloads();
+
+  const currentDownload =
+    download === null || downloads === null ? undefined : downloadFor(downloads.store, download);
+
+  const offlineMode = useOffline() !== null;
   const seasonEpisodes = useSeasonEpisodes(titleId, episode?.seasonNumber ?? null);
+
+  const localSeason = useMemo(
+    () =>
+      downloads === null || currentDownload === undefined || !offlineMode
+        ? null
+        : downloadedSeason(downloads.store, currentDownload),
+    [downloads, currentDownload, offlineMode],
+  );
 
   const startedEpisode =
     episode === null ? (networkHold.current?.episodeId ?? null) : asEpisodeId(episode.id);
@@ -536,12 +554,13 @@ function PlayerSession({
     if (subtitleId !== null) controller.selectSubtitle(subtitleId);
   }, [playing, controller, snapshot.playback, startPreferences, startTracks]);
 
-  const next = nextEpisode.status === "success" ? nextEpisode.data : null;
+  const serverNext = nextEpisode.status === "success" ? nextEpisode.data : null;
+  const next = localSeason === null ? serverNext : localSeason.next;
 
   const follow = useSessionFollow(together, {
     player: allowed && playing && inSession ? (controller?.port ?? null) : null,
     durationMs: durationSeconds > 0 ? durationSeconds * 1000 : null,
-    nextEpisode: next,
+    nextEpisode: serverNext,
     carriedRef,
   });
 
@@ -649,9 +668,14 @@ function PlayerSession({
         return;
       }
 
-      router.setParams({ episodeId, fileId: undefined, start: "resume", at: undefined });
+      const kept =
+        download === null || downloads === null
+          ? undefined
+          : readyDownloadOf(downloads.store, titleId, episodeId);
+
+      router.setParams(episodeParams(episodeId, kept?.id));
     },
-    [inSession, sessionPlayNow, titleId],
+    [inSession, sessionPlayNow, titleId, download, downloads],
   );
 
   const playNext = next === null ? null : () => playEpisode(next.id);
@@ -752,7 +776,7 @@ function PlayerSession({
       (track) => track.id === snapshot.subtitleId && track.kind === "text",
     )?.url ?? null;
 
-  const name = title?.name ?? "";
+  const name = title?.name ?? currentDownload?.titleName ?? "";
 
   const detailLine = episode === null ? null : episodeLine(episode);
 
@@ -768,8 +792,15 @@ function PlayerSession({
     else controller?.seek(positionMs);
   };
 
-  const stillOf = (item: Pick<SeasonEpisode, "still">): string | undefined =>
-    artworkUrl(mediaUrl, item.still ?? title?.artwork.backdrop, "card");
+  const stillOf = (item: PlayerEpisode): string | undefined => {
+    if (localSeason !== null && downloads !== null) {
+      const kept = readyDownloadOf(downloads.store, titleId, item.id);
+
+      return kept === undefined ? undefined : (engine?.artworkUri(kept) ?? undefined);
+    }
+
+    return artworkUrl(mediaUrl, item.still ?? title?.artwork.backdrop, "card");
+  };
 
   const togglePlay = () => {
     poke();
@@ -1042,7 +1073,7 @@ function PlayerSession({
       {panel === "episodes" && episode !== null ? (
         <EpisodesPanel
           title={`${name} · Season ${String(episode.seasonNumber)}`}
-          episodes={seasonEpisodes}
+          episodes={localSeason?.episodes ?? seasonEpisodes}
           playingId={episode.id}
           stillUrl={stillOf}
           onEpisode={(item) => {

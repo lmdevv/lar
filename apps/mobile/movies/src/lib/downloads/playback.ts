@@ -18,8 +18,8 @@ export interface KeptFiles {
 }
 
 /**
- * The playback of a ready download at its last position here, else the person's saved position
- * when it was downloaded; null for one that is not ready.
+ * Resume a ready file at its local position or the saved position it came with. A file at the
+ * end starts over. Return null until the download is ready.
  */
 export const downloadPlayback = (
   download: DownloadRecord,
@@ -30,7 +30,8 @@ export const downloadPlayback = (
 
   if (download.phase !== "ready" || delivery === null || playback === null) return null;
 
-  const startMs = download.positionMs > 0 ? download.positionMs : playback.resumePositionMs;
+  const savedMs = download.positionMs > 0 ? download.positionMs : playback.resumePositionMs;
+  const startMs = delivery.durationMs > 0 && savedMs >= delivery.durationMs ? 0 : savedMs;
   const expiresAt = now + LOCAL_STREAM_LIFETIME_MS;
 
   const stream: NegotiateResponse = {

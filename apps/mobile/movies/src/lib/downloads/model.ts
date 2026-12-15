@@ -2,6 +2,7 @@ import { StartedPlayback } from "@lar-media/contracts/models/playback";
 import type { PlatformSdk } from "@lar-media/sdk/promise";
 import { Data, Effect, Option, Schema, Struct } from "effect";
 
+import type { PlayerEpisode } from "../catalog";
 import { formatRuntime } from "../format";
 import { sortedBy } from "../sorted-by";
 import { formatBytes, formatPercent } from "../owner-format";
@@ -525,6 +526,53 @@ export const downloadOfItem = (
     versions.find((download) => download.phase === "ready") ??
     sortedBy(versions, (left, right) => right.addedAt - left.addedAt)[0]
   );
+};
+
+/** The download of a movie (`episodeId` null) or an episode that is ready to play, or none. */
+export const readyDownloadOf = (
+  store: DownloadStore,
+  titleId: DownloadRecord["titleId"],
+  episodeId: DownloadRecord["episodeId"],
+): DownloadRecord | undefined => {
+  const download = downloadOfItem(store, titleId, episodeId);
+
+  return download?.phase === "ready" ? download : undefined;
+};
+
+interface DownloadedSeason {
+  readonly episodes: ReadonlyArray<PlayerEpisode>;
+  readonly next: PlayerEpisode | null;
+}
+
+/** Ready episodes of the same show and season, with no autoplay across a missing episode. */
+export const downloadedSeason = (
+  store: DownloadStore,
+  current: DownloadRecord,
+): DownloadedSeason => {
+  const playing = episodeOf(current);
+
+  if (playing === null) return { episodes: [], next: null };
+
+  const rows = new Map<PlayerEpisode["id"], PlayerEpisode>();
+
+  for (const file of store.downloads) {
+    const episode = file.playback?.episode;
+
+    if (
+      file.phase === "ready" &&
+      file.titleId === current.titleId &&
+      file.episodeId !== null &&
+      episode?.seasonNumber === playing.seasonNumber &&
+      !rows.has(file.episodeId)
+    ) {
+      rows.set(file.episodeId, { ...episode, id: file.episodeId, available: true });
+    }
+  }
+
+  const episodes = sortedBy([...rows.values()], (a, b) => a.episodeNumber - b.episodeNumber);
+  const next = episodes.find((row) => row.episodeNumber === playing.episodeNumber + 1) ?? null;
+
+  return { episodes, next };
 };
 
 /** One entry of the core's list of what this device keeps, as the sync reads it. */
