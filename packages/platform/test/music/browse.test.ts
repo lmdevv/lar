@@ -1,12 +1,14 @@
+import { Schema } from "effect";
 import { describe, expect, it } from "vitest";
 
-import { api } from "../../convex/_generated/api";
+import { api, internal } from "../../convex/_generated/api";
+import { patchByHand, runFunction } from "../admin";
 import { member } from "../devices";
 import type { Member } from "../devices";
 import { share } from "../probe";
 import { refusal, signIn, unique } from "../sign-in";
 import { coreStackFromEnvFile } from "../stack-env";
-import { claimScan, finishScan, musicLibrary, trackIdsAt, upsert } from "./catalog";
+import { TrackId, claimScan, finishScan, musicLibrary, trackIdsAt, upsert } from "./catalog";
 import { musicTrack, plainLyrics } from "./scanned";
 import type { LyricSet } from "./scanned";
 import { allPages, at, explicitKid, musicShelf, ofOurs, onAlbum, trackAt } from "./shelf";
@@ -53,6 +55,8 @@ const albumsOf = async (who: Member) =>
       paginationOpts: { numItems: 200, cursor },
     }),
   );
+
+const homeOf = async (who: Member) => who.signedIn.client.query(api.music.library.home, {});
 
 describe.skipIf(stack === undefined)("music browsing", { timeout: 180_000 }, () => {
   it("lists albums, songs, and artists by each person's grants and a kid's explicit filter", async () => {
@@ -121,6 +125,8 @@ describe.skipIf(stack === undefined)("music browsing", { timeout: 180_000 }, () 
       artistId: alpha.artistId,
     });
 
+    expect(artist.artist.trackCount).toBe(5);
+    expect(kidArtist.artist.trackCount).toBe(4);
     expect(kidArtist.topTracks.map((track) => track.id)).not.toContain(loud);
     expect(
       await refusal(sam.signedIn.client.query(api.music.artists.get, { artistId: alpha.artistId })),
@@ -218,6 +224,8 @@ describe.skipIf(stack === undefined)("music browsing", { timeout: 180_000 }, () 
       [...shelf.library.itemIds].toSorted(),
     );
     expect(found.albums.map((album) => album.title)).toEqual([`${word} Album`]);
+    expect(found.albums[0]?.trackCount).toBe(2);
+    expect(kidFound.albums[0]?.trackCount).toBe(1);
     expect(kidFound.tracks.map((track) => track.id)).toEqual([trackAt(shelf, 1)]);
     expect(kidFound.tracks.map((track) => track.id)).not.toContain(loud);
     expect(
@@ -250,6 +258,179 @@ describe.skipIf(stack === undefined)("music browsing", { timeout: 180_000 }, () 
 
     expect(after.recentlyPlayed.map((album) => album.title)).toEqual(["Alpha"]);
     expect(after.recentlyPlayedArtists.map((artist) => artist.name)).toEqual(["Seed Artist"]);
+  });
+
+  it("counts only songs the kid can see on Home, albums, artists and playback", async () => {
+    if (stack === undefined) return;
+
+    const [adult, kid] = await Promise.all([
+      member(stack, "filtered-totals-adult"),
+      explicitKid(stack, "filtered-totals-kid"),
+    ]);
+
+    const [adultBefore, kidBefore] = await Promise.all([homeOf(adult), homeOf(kid)]);
+    const title = `Filtered Totals ${unique()}`;
+
+    await musicShelf(
+      stack,
+      [adult, kid],
+      [onAlbum(title, "Loud Song", true), onAlbum(title, "Quiet Song")],
+    );
+
+    const [adultAfter, kidAfter] = await Promise.all([homeOf(adult), homeOf(kid)]);
+
+    const album = at(
+      adultAfter.recentlyAdded.filter((row) => row.title === title),
+      0,
+    );
+
+    const adultAlbum = await adult.signedIn.client.query(api.music.albums.get, {
+      albumId: album.id,
+    });
+
+    const kidAlbum = await kid.signedIn.client.query(api.music.albums.get, { albumId: album.id });
+
+    const counts = async (who: Member) => {
+      const client = who.signedIn.client;
+      const artistId = album.artistId;
+
+      const artists = await allPages((cursor) =>
+        client.query(api.music.artists.list, { paginationOpts: { numItems: 1, cursor } }),
+      );
+
+      const records = await allPages((cursor) =>
+        client.query(api.music.artists.albums, {
+          artistId,
+          paginationOpts: { numItems: 1, cursor },
+        }),
+      );
+
+      const artist = await client.query(api.music.artists.get, { artistId });
+
+      const playback = await client.query(api.music.playback.get, {
+        item: { type: "album", id: album.id },
+      });
+
+      return {
+        albumList: (await albumsOf(who)).rows.find((row) => row.id === album.id)?.trackCount,
+        artistList: artists.rows.find((row) => row.id === artistId)?.trackCount,
+        artistAlbum: records.rows.find((row) => row.id === album.id)?.trackCount,
+        artist: artist.artist.trackCount,
+        playback: [playback.album.trackCount, playback.durationMs],
+      };
+    };
+
+    expect({
+      adultCard: album.trackCount,
+      kidCard: kidAfter.recentlyAdded.find((row) => row.id === album.id)?.trackCount,
+      adult: await counts(adult),
+      kid: await counts(kid),
+      adultHome: adultAfter.stats.tracks - adultBefore.stats.tracks,
+      adultDuration: adultAfter.stats.durationMs - adultBefore.stats.durationMs,
+      adultAlbum: [adultAlbum.album.trackCount, adultAlbum.durationMs],
+      kidHome: kidAfter.stats.tracks - kidBefore.stats.tracks,
+      kidDuration: kidAfter.stats.durationMs - kidBefore.stats.durationMs,
+      kidAlbum: [kidAlbum.album.trackCount, kidAlbum.durationMs],
+    }).toEqual({
+      adultCard: 2,
+      kidCard: 1,
+      adult: { albumList: 2, artistList: 2, artistAlbum: 2, artist: 2, playback: [2, 2000] },
+      kid: { albumList: 1, artistList: 1, artistAlbum: 1, artist: 1, playback: [1, 1000] },
+      adultHome: 2,
+      adultDuration: 2000,
+      adultAlbum: [2, 2000],
+      kidHome: 1,
+      kidDuration: 1000,
+      kidAlbum: [1, 1000],
+    });
+  });
+
+  it("keeps filtered totals correct as older tracks are counted", async () => {
+    if (stack === undefined) return;
+
+    const kid = await explicitKid(stack, "legacy-totals-kid");
+    const shelf = await musicShelf(stack, [kid], []);
+    const { libraryId, folder } = shelf.library;
+    const title = `Legacy Totals ${unique()}`;
+    const client = kid.signedIn.client;
+    const before = await client.query(api.music.library.home, {});
+
+    const ids = await runFunction(
+      stack,
+      internal.music.creditsProbe.seedBeforeCredits,
+      {
+        libraryId,
+        tracks: [
+          {
+            path: `${folder}/loud.flac`,
+            title: "Loud",
+            artist: "Artist",
+            album: title,
+            explicit: false,
+          },
+          { path: `${folder}/quiet.flac`, title: "Quiet", artist: "Artist", album: title },
+        ],
+      },
+      Schema.Array(TrackId),
+    );
+
+    // Give these rows credits and raw counts before making the song eligible for catch-up.
+    const { artistId } = at(
+      (await albumsOf(kid)).rows.filter((row) => row.title === title),
+      0,
+    );
+
+    await patchByHand(stack, "artists", [artistId], { trackCount: 2 });
+    await patchByHand(stack, "tracks", ids, { credits: [{ artistId, name: "Artist" }] });
+    await patchByHand(stack, "tracks", [at(ids, 0)], { explicit: true });
+
+    const check = async () => {
+      const home = await client.query(api.music.library.home, {});
+
+      const album = at(
+        home.recentlyAdded.filter((row) => row.title === title),
+        0,
+      );
+
+      expect(album.trackCount).toBe(1);
+      expect(await client.query(api.music.artists.get, { artistId })).toMatchObject({
+        artist: { trackCount: 1 },
+      });
+      expect(home.stats.tracks - before.stats.tracks).toBe(1);
+      expect(home.stats.durationMs - before.stats.durationMs).toBe(1000);
+      expect(await client.query(api.music.albums.get, { albumId: album.id })).toMatchObject({
+        album: { trackCount: 1 },
+        durationMs: 1000,
+      });
+    };
+
+    await check();
+    await runFunction(stack, internal.music.explicitTotals.catchUp, {}, Schema.Null);
+    await runFunction(stack, internal.music.explicitTotals.catchUp, {}, Schema.Null);
+    await check();
+
+    // An unrelated backlog must leave the client's full-song-list fallback available.
+    await runFunction(
+      stack,
+      internal.music.creditsProbe.seedBeforeCredits,
+      {
+        libraryId,
+        tracks: Array.from({ length: 65 }, (_, i) => ({
+          path: `${folder}/pending-${i}.flac`,
+          title: `Pending ${i}`,
+          artist: "Other",
+          album: "Pending",
+          explicit: true,
+        })),
+      },
+      Schema.Array(TrackId),
+    );
+
+    const artist = () => client.query(api.music.artists.get, { artistId });
+
+    expect((await artist()).artist.trackCount).toBeUndefined();
+    await runFunction(stack, internal.music.explicitTotals.catchUp, {}, Schema.Null);
+    expect((await artist()).artist.trackCount).toBe(1);
   });
 
   it("refuses catalog reads to a key without music:read", async () => {

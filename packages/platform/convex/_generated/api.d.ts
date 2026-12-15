@@ -159,6 +159,7 @@ import type * as music_creditLedger from "../music/creditLedger.js";
 import type * as music_credits from "../music/credits.js";
 import type * as music_creditsProbe from "../music/creditsProbe.js";
 import type * as music_dependents from "../music/dependents.js";
+import type * as music_explicitTotals from "../music/explicitTotals.js";
 import type * as music_fit from "../music/fit.js";
 import type * as music_heat from "../music/heat.js";
 import type * as music_history from "../music/history.js";
@@ -349,6 +350,7 @@ declare const fullApi: ApiFromModules<{
   "music/credits": typeof music_credits;
   "music/creditsProbe": typeof music_creditsProbe;
   "music/dependents": typeof music_dependents;
+  "music/explicitTotals": typeof music_explicitTotals;
   "music/fit": typeof music_fit;
   "music/heat": typeof music_heat;
   "music/history": typeof music_history;

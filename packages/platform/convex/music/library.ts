@@ -9,10 +9,11 @@ import type { ItemGate } from "../core/permissions/grants";
 import { callBudget, plus, readsOf, settleRead, times } from "../movies/reads";
 import type { ReadBudget } from "../movies/reads";
 import { ALBUM_FACTS, budgetedGates, walkMusicLibraries } from "./access";
+import { visibleLibraryTotals } from "./explicitTotals";
 import { trackFacts } from "./items";
 import { mixSongs } from "./mixes";
 import { personalShelves } from "./personal";
-import { ARTIST_ART_READS, artistArt, likedAmong, musicPresenter } from "./present";
+import { ARTIST_ART_READS, artistArt, likedAmong, catalogPresenter } from "./present";
 import { LIKED_READS, getsOf, paid, rowsOf } from "./reads";
 import { totalsOf } from "./totals";
 import type { Totals } from "./totals";
@@ -185,9 +186,13 @@ export const { home, search, personal, mix } = register({
     const { gates } = await walkMusicLibraries(ctx.db, reach, budget.part(0.25));
 
     const totals = await Promise.all(
-      gates.map(async (gate) =>
-        budget.take(TOTALS_READS) ? [await totalsOf(ctx.db, gate.library._id)] : [],
-      ),
+      gates.map(async (gate) => {
+        if (!budget.take(TOTALS_READS)) return [];
+
+        const full = await totalsOf(ctx.db, gate.library._id);
+
+        return [await visibleLibraryTotals(ctx.db, budget, gate, full)];
+      }),
     );
 
     const newest = await Promise.all(gates.map(async (gate) => newestOf(ctx.db, budget, gate)));
@@ -206,7 +211,7 @@ export const { home, search, personal, mix } = register({
       return gate?.admits(ALBUM_FACTS) === true;
     });
 
-    const present = musicPresenter();
+    const present = catalogPresenter(ctx.db, reach);
 
     const artists = await Promise.all(
       recent.artists.map(async (artist) =>
@@ -254,7 +259,7 @@ export const { home, search, personal, mix } = register({
         )
       : new Set<Id<"tracks">>();
 
-    const present = musicPresenter();
+    const present = catalogPresenter(ctx.db, reach);
 
     return {
       tracks: await Promise.all(

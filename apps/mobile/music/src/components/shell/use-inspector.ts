@@ -29,16 +29,17 @@ export interface Inspector {
   readonly hide: () => void;
 }
 
-/** The panel for the frame's `placement`, for the song `trackId`. */
+/** The panel for the frame's placement and current song, with the queue while it is hidden. */
 export const useInspector = (
   placement: ShellLayout["inspector"],
   trackId: TrackId | null,
+  hidden: boolean,
 ): Inspector => {
   const [state, setState] = useState(INSPECTOR_START);
   const at = placement === "none" ? null : placement;
   const { lyrics, offer, fallback } = useSongLyrics(at === null ? null : trackId);
   const covered = useNavigationState(tabsAreCovered);
-  const tab = shownTab(state.picked, offer, fallback);
+  const tab = shownTab(state.picked, offer, fallback, hidden);
 
   return {
     placement: at,

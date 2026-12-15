@@ -31,7 +31,7 @@ import {
 import type { Lease } from "./catalog";
 import { musicTrack } from "./scanned";
 import type { ScannedTrack } from "./scanned";
-import { allPages, at } from "./shelf";
+import { allPages, at, explicitKid } from "./shelf";
 
 const stack = coreStackFromEnvFile();
 
@@ -473,7 +473,13 @@ describe.skipIf(stack === undefined)("music artist credits", { timeout: 240_000 
     if (stack === undefined) return;
     const admin = await member(stack, "credits-evidence", "admin");
     const { libraryId, lease, root } = await heldScan(stack, admin, "Evidence");
-    const duet = song(root, "Duet", "Calvin Harris & Clementine Douglas", "Blessings");
+    const kid = await explicitKid(stack, "credits-filter");
+
+    const duet = song(root, "Duet", "Calvin Harris & Clementine Douglas", "Blessings", {
+      explicit: true,
+    });
+
+    await share(admin, libraryId, { kind: "user", userId: kid.userId }, "view");
 
     await scan(stack, lease, [duet]);
 
@@ -506,6 +512,29 @@ describe.skipIf(stack === undefined)("music artist credits", { timeout: 240_000 
       albumOf(whole, "Calvin Harris & Clementine Douglas", "Blessings").id,
     );
     await expectExact(stack, libraryId);
+
+    const counts = async () => {
+      const result = await kid.signedIn.client.query(api.music.library.search, { query: "Calvin" });
+
+      const other = await kid.signedIn.client.query(api.music.artists.get, {
+        artistId: artistOf(split, "Clementine Douglas").id,
+      });
+
+      return [
+        result.artists.find((row) => row.id === artistOf(split, "Calvin Harris").id)?.trackCount,
+        other.artist.trackCount,
+      ];
+    };
+
+    expect(await counts()).toEqual([1, 0]);
+    await scan(stack, lease, [{ ...duet, explicit: false }]);
+    expect(await counts()).toEqual([2, 1]);
+    await scan(stack, lease, [duet]);
+    expect(await counts()).toEqual([1, 0]);
+    await markGone(stack, lease, [duet.path]);
+    expect(await counts()).toEqual([1, 0]);
+    await scan(stack, lease, [duet]);
+    expect(await counts()).toEqual([1, 0]);
 
     // The solo song is retagged: its name loses its only whole credit, and the duet is one again.
     await scan(stack, lease, [song(root, "Solo", "Somebody Else", "Solo")]);

@@ -127,6 +127,8 @@ export interface FixtureSong {
   readonly genre?: string;
   /** The year tag, which decade mixes go by; none when absent. */
   readonly year?: number;
+  /** Whether the tags mark this song explicit. */
+  readonly explicit?: boolean;
 }
 
 /** Writes each song under `root` in an album artist and album folder, as FLAC with its tags. */
@@ -163,6 +165,7 @@ export const writeSongs = async (
         `track=${String(song.track)}`,
         ...(song.genre === undefined ? [] : ["-metadata", `genre=${song.genre}`]),
         ...(song.year === undefined ? [] : ["-metadata", `date=${String(song.year)}`]),
+        ...(song.explicit === true ? ["-metadata", "ITUNESADVISORY=1"] : []),
         join(folder, `${String(song.track).padStart(2, "0")} ${song.title}.flac`),
       ]);
     }),
@@ -182,9 +185,11 @@ export const writeLibraryFolder = async (songs: ReadonlyArray<FixtureSong>): Pro
  * Writes the fixture album into a new folder and returns the folder and the album's title.
  *
  * @param seconds - How long each song lasts, 6 seconds unless a test needs time inside a song.
+ * @param explicitFirst - Marks the first song explicit.
  */
 export const writeMusicLibrary = async (
   seconds?: number,
+  explicitFirst = false,
 ): Promise<{
   readonly root: string;
   readonly album: string;
@@ -202,6 +207,7 @@ export const writeMusicLibrary = async (
       track: index + 1,
       seconds: seconds ?? song.seconds,
       frequency: song.frequency,
+      explicit: explicitFirst && index === 0,
     })),
   );
 

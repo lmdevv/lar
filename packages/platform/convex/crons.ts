@@ -51,4 +51,11 @@ crons.daily(
   {},
 );
 
+crons.interval(
+  "count explicit songs in music totals",
+  { minutes: 1 },
+  internal.music.explicitTotals.catchUp,
+  {},
+);
+
 export default crons;

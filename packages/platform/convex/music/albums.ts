@@ -9,7 +9,7 @@ import { TABLE_BYTES } from "./fit";
 import { trackFacts } from "./items";
 import { libraryPage } from "./merged";
 import type { LibraryList } from "./merged";
-import { likedAmong, musicPresenter } from "./present";
+import { catalogPresenter, likedAmong, musicPresenter } from "./present";
 import { TRACK_ROW_BYTES, pageRowsFor } from "./reads";
 
 /** What one album of a list reads besides its library's grants: the album and its library. */
@@ -74,7 +74,7 @@ export const { list, get, tracks } = register({
   list: async (ctx, { paginationOpts }, caller) => {
     const reach = await reachOf(ctx.db, caller);
     const page = await libraryPage(ctx.db, reach, newest(ctx.db), paginationOpts);
-    const present = musicPresenter();
+    const present = catalogPresenter(ctx.db, reach);
 
     return {
       ...page,
@@ -82,9 +82,10 @@ export const { list, get, tracks } = register({
     };
   },
   get: async (ctx, { albumId }, caller) => {
-    const { row: album } = await requireAlbum(ctx.db, await reachOf(ctx.db, caller), albumId);
+    const reach = await reachOf(ctx.db, caller);
+    const { row: album } = await requireAlbum(ctx.db, reach, albumId);
 
-    return musicPresenter().albumFacts(album);
+    return catalogPresenter(ctx.db, reach).albumFacts(album);
   },
   tracks: async (ctx, { albumId, paginationOpts }, caller) => {
     const reach = await reachOf(ctx.db, caller);

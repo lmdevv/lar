@@ -25,11 +25,29 @@ const BAR = {
 
 const litClass = (lit: boolean): string => (lit ? "bg-accent/12" : "");
 
+function QueueButton({ inspector }: { readonly inspector: Inspector }) {
+  const selected = inspector.open && inspector.tab === "queue";
+
+  return (
+    <IconButton
+      icon={ListMusic}
+      label="Queue"
+      size="side"
+      tone={selected ? "accent" : "default"}
+      accessibilityState={{ selected }}
+      className={litClass(selected)}
+      onPress={() => {
+        inspector.pressPanel("queue");
+      }}
+    />
+  );
+}
+
 /**
  * The bar while a Jam plays a song this person may not play, as a kid an explicit one: its name
  * hidden, and the Jam's transport.
  */
-function HiddenSongBar() {
+function HiddenSongBar({ inspector }: { readonly inspector: Inspector }) {
   const insets = useSafeAreaInsets();
   const { widthClass } = useWindowLayout();
   const { gap, song, tools } = widthClass === "wide" ? BAR.wide : BAR.tablet;
@@ -51,7 +69,9 @@ function HiddenSongBar() {
         <View className="min-w-0 flex-1 items-center self-stretch">
           <BarTransport modes={false} />
         </View>
-        <View className={`shrink-0 ${tools}`} />
+        <View className={`shrink-0 flex-row justify-end ${tools}`}>
+          <QueueButton inspector={inspector} />
+        </View>
       </View>
     </View>
   );
@@ -63,7 +83,7 @@ export function PlayerBar({ inspector }: { readonly inspector: Inspector }) {
   const insets = useSafeAreaInsets();
   const { widthClass } = useWindowLayout();
 
-  if (nowPlaying === null) return hidden ? <HiddenSongBar /> : null;
+  if (nowPlaying === null) return hidden ? <HiddenSongBar inspector={inspector} /> : null;
 
   const { gap, song, tools, extras } = widthClass === "wide" ? BAR.wide : BAR.tablet;
   const lit = inspector.open ? inspector.tab : null;
@@ -120,17 +140,7 @@ export function PlayerBar({ inspector }: { readonly inspector: Inspector }) {
               inspector.pressPanel("lyrics");
             }}
           />
-          <IconButton
-            icon={ListMusic}
-            label="Queue"
-            size="side"
-            tone={lit === "queue" ? "accent" : "default"}
-            accessibilityState={{ selected: lit === "queue" }}
-            className={litClass(lit === "queue")}
-            onPress={() => {
-              inspector.pressPanel("queue");
-            }}
-          />
+          <QueueButton inspector={inspector} />
           <IconButton
             icon={Speaker}
             label={whereItPlays(remote)}
