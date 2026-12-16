@@ -50,6 +50,19 @@ class LrclibMalformed extends Schema.TaggedError<
   }
 }
 
+/** LRCLIB rejected this song's lookup with HTTP 400; other songs keep normal pacing. */
+class LrclibBadRequest extends Schema.TaggedError<
+  LrclibBadRequest,
+  { readonly brand: unique symbol }
+>()("LrclibBadRequest", {
+  path: Schema.Literals(["/api/get", "/api/search"]),
+  status: Schema.Literal(400),
+}) {
+  override get message(): string {
+    return `LRCLIB rejected ${this.path} (HTTP ${String(this.status)})`;
+  }
+}
+
 /** How the client paces and bounds its requests. */
 export interface Options {
   /** LRCLIB's address, without a trailing slash. */
@@ -84,7 +97,11 @@ export interface Interface {
   readonly lookup: <E, R>(
     query: LyricsQuery,
     before: Effect.Effect<void, E, R>,
-  ) => Effect.Effect<Option.Option<LrclibLyrics>, LrclibUnavailable | LrclibMalformed | E, R>;
+  ) => Effect.Effect<
+    Option.Option<LrclibLyrics>,
+    LrclibUnavailable | LrclibMalformed | LrclibBadRequest | E,
+    R
+  >;
 }
 
 /** The LRCLIB client. */
@@ -101,6 +118,7 @@ type Fetched = Data.TaggedEnum<{
   Body: { readonly text: string };
   TooLarge: {};
   NotFound: {};
+  BadRequest: {};
   Refused: { readonly status: number; readonly retryAfter: string | null };
 }>;
 
@@ -160,12 +178,14 @@ const fetchOnce = (options: Options, path: string, urlParams: Record<string, str
       if (response.status !== 200) {
         await response.body?.cancel();
 
-        return response.status === 404
-          ? Fetched.NotFound()
-          : Fetched.Refused({
-              status: response.status,
-              retryAfter: response.headers.get("retry-after"),
-            });
+        if (response.status === 404) return Fetched.NotFound();
+
+        if (response.status === 400) return Fetched.BadRequest();
+
+        return Fetched.Refused({
+          status: response.status,
+          retryAfter: response.headers.get("retry-after"),
+        });
       }
 
       const text = await readBounded(response.body, options.maxBodyBytes);
@@ -277,7 +297,7 @@ export const make = (options: Options) =>
       });
 
     const paced = <E, R>(
-      path: string,
+      path: LrclibBadRequest["path"],
       urlParams: Record<string, string>,
       before: Effect.Effect<void, E, R>,
     ) =>
@@ -295,6 +315,10 @@ export const make = (options: Options) =>
           return yield* Fetched.$match(fetched, {
             Body: ({ text }) => answered.pipe(Effect.as(Option.some(text))),
             NotFound: () => answered.pipe(Effect.as(Option.none<string>())),
+            BadRequest: () =>
+              answered.pipe(
+                Effect.andThen(Effect.fail(new LrclibBadRequest({ path, status: 400 }))),
+              ),
             TooLarge: () =>
               answered.pipe(Effect.andThen(Effect.fail(new LrclibMalformed({ path })))),
             Refused: ({ status, retryAfter }) =>
