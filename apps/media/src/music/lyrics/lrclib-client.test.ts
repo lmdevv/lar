@@ -7,12 +7,12 @@ import { LAR_TEST_TIMEOUT, runScoped } from "../testing/music-fixtures.ts";
 import * as LrclibClient from "./lrclib-client.ts";
 import { type FakeLrclibHandler, fakeLrclib, json } from "./testing/fake-lrclib.ts";
 
-const QUERY: LyricsQuery = {
+const QUERY = {
   artist: "Massive Attack",
   title: "Unfinished Sympathy",
   album: "Blue Lines",
   durationS: 308,
-};
+} satisfies LyricsQuery;
 
 const client = (handler: FakeLrclibHandler, options: Partial<LrclibClient.Options> = {}) =>
   Effect.gen(function* () {
@@ -110,16 +110,54 @@ describe("LrclibClient", { timeout: LAR_TEST_TIMEOUT }, () => {
       }),
     ));
 
-  it("treats any 4xx but 404 as LRCLIB unavailable, backing off further each time", () =>
+  it("keeps the normal gap after a 400 and lets the next song through", () =>
     runScoped(
       Effect.gen(function* () {
-        const { client: lrclib, lrclib: fake } = yield* client(() => json(400, { error: "bad" }));
+        const { client: lrclib, lrclib: fake } = yield* client(
+          ({ params }) =>
+            params["track_name"] === QUERY.title
+              ? json(400, { error: "bad" })
+              : json(200, {
+                  id: 2,
+                  instrumental: false,
+                  plainLyrics: null,
+                  syncedLyrics: "[00:01.00]Two",
+                }),
+          {
+            gap: Duration.millis(350),
+            failurePause: Duration.minutes(1),
+            maxFailurePause: Duration.minutes(1),
+          },
+        );
+
+        const first = yield* Effect.result(lrclib.lookup(QUERY, Effect.void));
+
+        const second = yield* lrclib
+          .lookup({ ...QUERY, title: "Two" }, Effect.void)
+          .pipe(Effect.timeout("2 seconds"));
+
+        expect(first).toMatchObject({
+          failure: { _tag: "LrclibBadRequest", path: "/api/get", status: 400 },
+        });
+
+        expect(second).toMatchObject({ value: { _tag: "Found", recordId: 2 } });
+        const requests = fake.requests();
+        expect(requests.map((request) => request.path)).toEqual(["/api/get", "/api/get"]);
+        const [one, two] = requests;
+        expect((two?.at ?? 0) - (one?.at ?? 0)).toBeGreaterThanOrEqual(345);
+      }),
+    ));
+
+  it("backs off further on repeated server errors", () =>
+    runScoped(
+      Effect.gen(function* () {
+        const { client: lrclib, lrclib: fake } = yield* client(() => json(500, { error: "bad" }));
         const first = yield* timed(lrclib.lookup(QUERY, Effect.void));
         const second = yield* timed(lrclib.lookup(QUERY, Effect.void));
 
         expect(first.result).toMatchObject({
           _tag: "Failure",
-          failure: { _tag: "LrclibUnavailable", reason: "rejected", status: 400, pauseMs: 100 },
+          failure: { _tag: "LrclibUnavailable", reason: "server_error", status: 500, pauseMs: 100 },
         });
         expect(second.result).toMatchObject({
           failure: { _tag: "LrclibUnavailable", pauseMs: 200 },
