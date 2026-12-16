@@ -1,6 +1,6 @@
 {
   "name": "@lmdevv/lar",
-  "version": "0.17.0",
+  "version": "0.17.1",
   "description": "Search, play, and manage your self-hosted Lar server from the command line.",
   "keywords": [
     "agent",
