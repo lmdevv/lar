@@ -33,7 +33,7 @@ function PersonSkeleton() {
   return (
     <div
       aria-busy
-      className="mx-auto box-content flex max-w-content flex-col gap-10 px-4 pt-6 pb-20 md:gap-14 md:px-16 md:pt-26"
+      className="mx-auto box-content flex max-w-content flex-col gap-10 px-4 pt-6 pb-20 md:gap-14 md:px-page-gutter md:pt-26"
     >
       <div className="flex flex-col gap-6 md:flex-row md:gap-12">
         <Block className="aspect-2/3 w-40 rounded-poster md:w-72" />
@@ -116,7 +116,7 @@ function PersonPage() {
   const photo = artworkUrl(data.profile, "poster");
 
   return (
-    <div className="mx-auto box-content flex max-w-content flex-col gap-10 px-4 pt-6 pb-20 md:gap-14 md:px-16 md:pt-26">
+    <div className="mx-auto box-content flex max-w-content flex-col gap-10 px-4 pt-6 pb-20 md:gap-14 md:px-page-gutter md:pt-26">
       <title>{`${data.name} · Lar Movies`}</title>
       <section className="flex flex-col gap-6 md:flex-row md:gap-12">
         {photo === undefined ? (

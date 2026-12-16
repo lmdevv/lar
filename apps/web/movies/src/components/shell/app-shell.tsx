@@ -130,7 +130,7 @@ export function AppShell({ children }: { readonly children: ReactNode }) {
     <div className="min-h-svh bg-page text-text">
       <div
         className={cn(
-          "fixed inset-x-0 top-0 z-40 hidden px-16 transition-colors duration-200 md:block",
+          "fixed inset-x-0 top-0 z-40 hidden px-page-gutter transition-colors duration-200 md:block",
           overMedia ? "bg-linear-to-b from-dark-bg/55 to-transparent" : "bg-page",
         )}
       >

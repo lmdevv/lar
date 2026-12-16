@@ -38,7 +38,7 @@ export function HeroSkeleton({ inset = false }: { readonly inset?: boolean }) {
 
   if (inset) {
     return (
-      <div aria-hidden className="px-4 md:px-16">
+      <div aria-hidden className="px-4 md:px-page-gutter">
         <div className="mx-auto flex h-110 w-full max-w-content flex-col justify-end gap-3.5 rounded-card bg-surface-raised p-5 md:h-90 md:rounded-control md:p-10">
           {bars}
         </div>
@@ -49,7 +49,7 @@ export function HeroSkeleton({ inset = false }: { readonly inset?: boolean }) {
   return (
     <div
       aria-hidden
-      className="mx-4 flex h-110 flex-col justify-end rounded-card bg-surface-raised p-5 md:mx-0 md:h-190 md:rounded-none md:px-16 md:pb-30"
+      className="mx-4 flex h-110 flex-col justify-end rounded-card bg-surface-raised p-5 md:mx-0 md:h-190 md:rounded-none md:px-page-gutter md:pb-30"
     >
       <div className="flex w-full flex-col gap-3.5 md:mx-auto md:max-w-content">{bars}</div>
     </div>

@@ -336,7 +336,7 @@ export function SessionPage({
   const Icon = NOTICE_ICONS[notice.kind];
 
   return (
-    <div className="on-media flex min-h-svh flex-col bg-dark-bg bg-radial-[ellipse_60%_50%_at_50%_0%] from-dark-warning/10 to-transparent px-6 pt-4 md:px-16">
+    <div className="on-media flex min-h-svh flex-col bg-dark-bg bg-radial-[ellipse_60%_50%_at_50%_0%] from-dark-warning/10 to-transparent px-6 pt-4 md:px-page-gutter">
       <div className="flex h-17 shrink-0 items-center">
         <MoviesMark />
       </div>

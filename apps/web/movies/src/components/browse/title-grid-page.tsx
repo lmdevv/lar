@@ -285,7 +285,7 @@ export function TitleGridPage({
   const noun = kind === "show" ? ["show", "shows"] : ["title", "titles"];
 
   return (
-    <div className="mx-auto box-content max-w-content px-4 md:px-16">
+    <div className="mx-auto box-content max-w-content px-4 md:px-page-gutter">
       <GridHeader
         title={heading}
         count={
@@ -339,7 +339,7 @@ export function TitleGridPage({
 /** A poster grid page while its first page loads: its heading over blank posters. */
 export function GridPageSkeleton({ heading }: { readonly heading: string }) {
   return (
-    <div aria-busy className="mx-auto box-content max-w-content px-4 md:px-16">
+    <div aria-busy className="mx-auto box-content max-w-content px-4 md:px-page-gutter">
       <GridHeader title={heading} />
       <PosterGridSkeleton />
     </div>
@@ -362,7 +362,7 @@ export function TitleGridSkeleton({
   readonly heading: string;
 }) {
   return (
-    <div aria-busy className="mx-auto box-content max-w-content px-4 md:px-16">
+    <div aria-busy className="mx-auto box-content max-w-content px-4 md:px-page-gutter">
       <GridHeader
         title={heading}
         controls={

@@ -72,7 +72,7 @@ function SettingsNav() {
  */
 export function SettingsFrame({ children }: { readonly children: ReactNode }) {
   return (
-    <div className="px-4 md:px-16">
+    <div className="px-4 md:px-page-gutter">
       <div className="mx-auto flex max-w-content flex-col gap-6 pt-4 md:flex-row md:gap-12 md:pt-8">
         <SettingsNav />
         <div className="flex min-w-0 flex-1 flex-col gap-6 md:max-w-250">{children}</div>

@@ -491,7 +491,7 @@ export function KitGallery() {
         </MediaRow>
       </div>
 
-      <div className="mx-auto mt-20 flex max-w-content flex-col gap-14 px-16 box-content">
+      <div className="mx-auto mt-20 flex max-w-content flex-col gap-14 px-page-gutter box-content">
         <Section title="Top bar">{topBar(false)}</Section>
 
         <Section title="Cards">
