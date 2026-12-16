@@ -75,6 +75,7 @@ describe("generate", () => {
       "skill/references/music.md",
       "skill/references/media.md",
       "tools/generated/commands.ts",
+      "cli/generated/sdk.d.ts",
       "cli/generated/groups.ts",
       "cli/generated/commands.ts",
     ]);
@@ -183,6 +184,7 @@ describe("generate", () => {
 
     expect(await drift(repo, edited)).toEqual([
       { kind: "stale", path: "cli/generated/commands.ts" },
+      { kind: "stale", path: "cli/generated/sdk.d.ts" },
       { kind: "stale", path: "platform/commands/core/server.ts" },
       { kind: "extra", path: "platform/commands/music/playlists.ts" },
       { kind: "stale", path: "platform/commands/refs.ts" },

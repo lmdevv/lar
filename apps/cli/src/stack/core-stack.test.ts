@@ -19,6 +19,7 @@ import {
   readText,
   removeDir,
   runCli,
+  runSdkScript,
   startCli,
   writeExecutable,
 } from "../testing/process";
@@ -266,6 +267,67 @@ describe.skipIf(core === undefined)("the Lar CLI against the core", () => {
     expect(await permissions(config)).toBe(0o600);
     expect(JSON.parse(await readText(config))).toMatchObject({ url, session: {} });
   });
+
+  it("builds a playlist on one SDK session and releases only the API-key session", async () => {
+    const home = await install();
+    expect((await login(home, ownerName)).code).toBe(ExitCode.ok);
+
+    const current = async () =>
+      parse(Schema.Struct({ userId: Schema.String, sessionId: Schema.String }))(
+        (await runCli(["auth", "sessions", "current"], home)).stdout,
+      );
+
+    const me = await current();
+    const query = `Clouds${id}`;
+    const items = ["One", "Two"].map((track) => ({ name: `${query} ${track}`, explicit: false }));
+    Answered(Schema.Array(Schema.Struct({ libraryId: Schema.String })))(
+      await runInternal("music/probe:seed", {
+        managerId: me.userId,
+        libraries: [{ name: query, items }],
+      }),
+    );
+
+    const issued = await runCli(
+      ["auth", "api-keys", "create", "--name", query, "--scopes", "music:read,music:edit"],
+      home,
+    );
+
+    const { key } = parse(Schema.Struct({ key: Schema.String }))(issued.stdout);
+
+    const script = `
+      import assert from "node:assert/strict";
+      import { withLar } from "@lmdevv/lar/sdk";
+
+      await withLar(async lar => {
+        const before = await lar.core.auth.sessions.current();
+        const { tracks } = await lar.music.library.search({ query: process.env.QUERY });
+        assert.equal(tracks.length, 2);
+        const { playlistId } = await lar.music.playlists.create({
+          name: process.env.QUERY,
+          trackIds: tracks.map(track => track.id),
+        });
+        const playlist = await lar.music.playlists.get({ playlistId });
+        assert.equal(playlist.trackCount, 2);
+        const after = await lar.core.auth.sessions.current();
+        assert.equal(after.sessionId, before.sessionId);
+        console.log(after.kind);
+      });
+    `;
+
+    const run = (apiKey: string) =>
+      runSdkScript(script, { ...home, QUERY: query, LAR_CORE_API_KEY: apiKey });
+
+    expect((await run("")).trim()).toBe("password");
+    expect((await run(key)).trim()).toBe("apiKey");
+    expect(await current()).toEqual(me);
+    const listed = await runCli(["auth", "sessions", "list", "--limit", "200"], home);
+
+    const { page } = parse(
+      Schema.Struct({ page: Schema.Array(Schema.Struct({ name: Schema.NullOr(Schema.String) })) }),
+    )(listed.stdout);
+
+    expect(page.map((row) => row.name)).not.toContain(query);
+  }, 60_000);
 
   it("clears a title metadata override with only --clear", async () => {
     const session = await runCli(["auth", "sessions", "current", "--json"], owner);

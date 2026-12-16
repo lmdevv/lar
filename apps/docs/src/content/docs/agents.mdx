@@ -78,6 +78,48 @@ revoke it under **API keys** and create another. Access through the public guest
 requires both the server’s internet setting for agents and the key’s **From the internet**
 switch.
 
+## Write a script with Claude Code or Codex
+
+For one shell command, use `lar call <name> --json`. Run `lar commands` to find command names
+and arguments. For example, this search prints JSON to stdout.
+
+```sh
+lar call music.library.search --json '{"query":"rain","limit":10}'
+```
+
+For several calls, ask your agent to write one Node.js script with the **preview** Promise SDK.
+Its API may change until v1.x. A shell loop with an API key signs in on every invocation and
+can hit sign-in limits. One `withLar` callback shares a session across all its calls.
+
+1. Install Node.js 22 or later. In the script folder, run `npm install @lmdevv/lar`.
+2. Use the CLI’s saved sign-in, or run `npx lar auth login --server https://lar.example.org/convex`
+   with your household address. For a scoped key, set `LAR_CORE_URL` to that same core URL and
+   supply `LAR_CORE_API_KEY` through your environment. Keep the key out of chat and source code.
+   The example needs `music:read` and `music:edit`.
+3. Save this as `playlist.mjs`. Change the search term and playlist name, then run
+   `node playlist.mjs`. Each run with matches creates a playlist.
+
+```js
+import { withLar } from "@lmdevv/lar/sdk";
+
+await withLar(async (lar) => {
+  const { tracks } = await lar.music.library.search({ query: "rain", limit: 10 });
+  if (!tracks.length) throw new Error("No matching tracks");
+
+  const { playlistId } = await lar.music.playlists.create({
+    name: "Rainy day",
+    trackIds: tracks.map((track) => track.id),
+  });
+  const playlist = await lar.music.playlists.get({ playlistId });
+  console.log(playlist.name, playlist.trackCount);
+});
+```
+
+Use the command name for methods under `lar.core`, `lar.movies` and `lar.music`.
+For a media command, drop the `media.` prefix and call
+`await lar.media.run("diagnostics.sessions", {})`. Await every call inside the callback.
+When it ends, Lar signs out the temporary key session and keeps your saved CLI sign-in.
+
 ## Test and disconnect
 
 Ask the agent to use Lar to search for a movie you know is in your library.

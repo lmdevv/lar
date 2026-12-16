@@ -231,7 +231,7 @@ const storageLayer = (storage: KeyValueStore | SharedStore | undefined, key: str
     : TokenStorage.layerKeyValue(storage, key);
 };
 
-const savedLayer = (options: PlatformOptions) =>
+const savedLayer = (options: Pick<PlatformOptions, "saved" | "url">) =>
   options.saved === undefined
     ? SavedAnswers.layerNone
     : SavedAnswers.layer(options.saved, options.url, SavedAnswers.startReading(options.saved.file));
@@ -240,14 +240,22 @@ const savedLayer = (options: PlatformOptions) =>
  * Opens the platform client. The connection opens on the first call, and the file of saved answers
  * is read at once.
  */
-export const createPlatform = (options: PlatformOptions): PlatformSdk => {
+export const createPlatform = (options: PlatformOptions): PlatformSdk =>
+  createPlatformWithStorage({
+    ...options,
+    storage: storageLayer(options.storage, options.storageKey ?? DEFAULT_STORAGE_KEY),
+  });
+
+export const createPlatformWithStorage = (
+  options: Omit<PlatformOptions, "storage" | "storageKey"> & Pick<Client.Options, "storage">,
+): PlatformSdk => {
   const runtime = ManagedRuntime.make(
     savedLayer(options).pipe(
       Layer.provideMerge(
         Client.layer({
           url: options.url,
           connection: options.connection ?? "websocket",
-          storage: storageLayer(options.storage, options.storageKey ?? DEFAULT_STORAGE_KEY),
+          storage: options.storage,
           signIn:
             options.signInFetch === undefined
               ? SignInRoute.Boundary({ url: options.signInUrl })

@@ -1,6 +1,7 @@
 import type { CheckedCommand } from "../check.ts";
 import { cliGroups, cliPath, isPaginated, secretsOf } from "../cli.ts";
 import type { Emitted, Target } from "../outputs.ts";
+import { scriptTypes } from "./sdk.ts";
 import { GENERATED_NOTE } from "../note.ts";
 
 const entry = (command: CheckedCommand): string =>
@@ -15,7 +16,8 @@ const entry = (command: CheckedCommand): string =>
 /** The CLI's generated groups and where each core command sits in them. */
 export const cliTarget = (root: string): Target => ({
   root,
-  emit: (commands) => [
+  emit: (commands, media) => [
+    scriptTypes(commands, media),
     {
       path: "groups.ts",
       text: [

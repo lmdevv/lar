@@ -19,6 +19,8 @@ export * as MediaRoutes from "./media-routes";
 
 export * as Platform from "./platform/platform";
 
+export { createPlatformWithStorage } from "./platform/promise";
+
 export * as Playback from "./playback";
 
 export * as PlayerDiagnostics from "./player-diagnostics";

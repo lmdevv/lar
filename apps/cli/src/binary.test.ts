@@ -7,7 +7,14 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { ExitCode } from "./cli-errors";
 import { withMediaService } from "./testing/media-service";
-import { buildCli, makeTempDir, removeDir, runCli, startCli } from "./testing/process";
+import {
+  buildCli,
+  makeTempDir,
+  removeDir,
+  runCli,
+  runSdkScript,
+  startCli,
+} from "./testing/process";
 import { stderrRecords } from "./testing/run-cli";
 
 let home = "";
@@ -96,6 +103,39 @@ const SESSION = {
   device: null,
   internet: false,
 };
+
+it("runs a media command from the SDK with the CLI profile and its separate media URL", async () => {
+  const dir = join(home, "sdk");
+  const seen: Array<string | undefined> = [];
+
+  const result = await withMediaService(
+    (request, response) => {
+      seen.push(request.url, request.headers.authorization);
+      request.resume();
+      response.writeHead(200, { "content-type": "application/json" });
+      response.end("[]");
+    },
+    (mediaUrl) => {
+      writeProfile(dir, {
+        url: "http://127.0.0.1:9",
+        mediaUrl,
+        session: { token: RENEWED, refreshToken: "refresh" },
+      });
+
+      return runSdkScript(
+        `
+        import { withLar } from "@lmdevv/lar/sdk";
+        const sessions = await withLar(lar => lar.media.run("diagnostics.sessions", {}));
+        console.log(JSON.stringify(sessions));
+      `,
+        { XDG_CONFIG_HOME: dir },
+      );
+    },
+  );
+
+  expect(result.trim()).toBe("[]");
+  expect(seen).toEqual(["/api/diagnostics/sessions", `Bearer ${RENEWED}`]);
+});
 
 describe("the lar binary", () => {
   it("rejects an empty secret on stdin before connecting", async () => {

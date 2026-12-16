@@ -415,15 +415,7 @@ export interface Connection {
   ) => Effect.Effect<A, CallError | ConfigFileError | NotLoggedIn>;
 }
 
-/**
- * Connects to the target's core. `required` fails with `NotLoggedIn` unless a session is stored or
- * `LAR_CORE_API_KEY` signs one in; `optional` connects as is, for public commands.
- * Once connected, it starts reading the server's release beside the command (`ServerReleaseRead`).
- */
-export const connect = Effect.fn("Config.connect")(function* (
-  target: Target,
-  mode: "required" | "optional",
-) {
+export const sessionOptions = Effect.fn("Config.sessionOptions")(function* (target: Target) {
   if (Option.isNone(target.url)) {
     return yield* new NotLoggedIn({
       message:
@@ -433,13 +425,29 @@ export const connect = Effect.fn("Config.connect")(function* (
 
   const url = target.url.value;
 
-  const platform = yield* openPlatform(
-    target,
+  return {
     url,
-    target.storage === "file"
-      ? layerProfileFile(target.path, serverOf(target, url), "stored")
-      : TokenStorage.layerMemory,
-  );
+    signInUrl: Option.getOrElse(target.signInUrl, () => Platform.signInUrlBeside(url)),
+    mediaUrl: Option.getOrElse(target.mediaUrl, () => Platform.serverUrlBeside(url)),
+    connection: "http" as const,
+    storage:
+      target.storage === "file"
+        ? layerProfileFile(target.path, serverOf(target, url), "stored")
+        : TokenStorage.layerMemory,
+  };
+});
+
+/**
+ * Connects to the target's core. `required` fails with `NotLoggedIn` unless a session is stored or
+ * `LAR_CORE_API_KEY` signs one in; `optional` connects as is, for public commands.
+ * Once connected, it starts reading the server's release beside the command (`ServerReleaseRead`).
+ */
+export const connect = Effect.fn("Config.connect")(function* (
+  target: Target,
+  mode: "required" | "optional",
+) {
+  const { url, storage, mediaUrl } = yield* sessionOptions(target);
+  const platform = yield* openPlatform(target, url, storage);
 
   const signedOut = Effect.map(platform.session.currentStatus, (status) => status !== "signedIn");
 
@@ -483,8 +491,6 @@ export const connect = Effect.fn("Config.connect")(function* (
         TokenStorageError: (error) => Effect.fail(storageFailure(target.path)(error)),
       }),
     );
-
-  const mediaUrl = Option.getOrElse(target.mediaUrl, () => Platform.serverUrlBeside(url));
 
   const connection: Connection = {
     platform,
