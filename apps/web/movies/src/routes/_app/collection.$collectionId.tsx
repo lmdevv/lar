@@ -28,14 +28,16 @@ export const Route = createFileRoute("/_app/collection/$collectionId")({
 function CollectionSkeleton() {
   return (
     <div aria-busy className="flex flex-col pb-20">
-      <div className="flex h-110 flex-col justify-end bg-surface-raised px-4 pb-8 md:px-16">
+      <div className="flex h-110 flex-col justify-end bg-surface-raised px-4 pb-8 md:px-page-gutter">
         <div className="mx-auto flex w-full max-w-content flex-col gap-3">
           <Block tone="bar" className="h-14 w-60 rounded-inner md:w-90" />
           <Block tone="bar" className="h-4.5 w-20 rounded-bar" />
         </div>
       </div>
-      <div className="mx-auto box-content w-full max-w-content px-4 pt-6 md:px-16">
-        <PosterGridSkeleton count={7} />
+      <div className="w-full px-4 pt-6 md:px-page-gutter">
+        <div className="mx-auto w-full max-w-content">
+          <PosterGridSkeleton count={7} />
+        </div>
       </div>
     </div>
   );
@@ -82,7 +84,7 @@ function CollectionPage() {
     <div className="flex flex-col pb-20">
       <title>{`${data.name} · Lar Movies`}</title>
       <div
-        className="relative isolate flex h-110 flex-col justify-end bg-dark-surface bg-cover bg-center px-4 pb-8 md:px-16"
+        className="relative isolate flex h-110 flex-col justify-end bg-dark-surface bg-cover bg-center px-4 pb-8 md:px-page-gutter"
         style={backdrop === undefined ? undefined : { backgroundImage: `url("${backdrop}")` }}
       >
         <div
@@ -99,17 +101,19 @@ function CollectionPage() {
           )}
         </div>
       </div>
-      <div className="mx-auto box-content w-full max-w-content px-4 pt-6 md:px-16">
-        <PosterGrid>
-          {data.titles.map((title) => (
-            <TitlePosterCard
-              key={title.id}
-              title={title}
-              subtitle={titleFacts(title) || undefined}
-              className="w-full"
-            />
-          ))}
-        </PosterGrid>
+      <div className="w-full px-4 pt-6 md:px-page-gutter">
+        <div className="mx-auto w-full max-w-content">
+          <PosterGrid>
+            {data.titles.map((title) => (
+              <TitlePosterCard
+                key={title.id}
+                title={title}
+                subtitle={titleFacts(title) || undefined}
+                className="w-full"
+              />
+            ))}
+          </PosterGrid>
+        </div>
       </div>
     </div>
   );

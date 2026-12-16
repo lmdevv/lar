@@ -80,7 +80,7 @@ function SearchPage() {
   const empty = settled && search.results.length === 0;
 
   return (
-    <div className="mx-auto box-content flex max-w-content flex-col gap-4 px-4 pt-[max(env(safe-area-inset-top),var(--spacing-4))] md:gap-7 md:px-16 md:pt-7">
+    <div className="mx-auto box-content flex max-w-content flex-col gap-4 px-4 pt-[max(env(safe-area-inset-top),var(--spacing-4))] md:gap-7 md:px-page-gutter md:pt-7">
       <h1 className="px-1 pt-1.5 text-large-title/10 font-heavy tracking-display text-text md:sr-only">
         Search
       </h1>
@@ -145,7 +145,7 @@ function SearchPage() {
               Top results
             </h2>
           )}
-          <div className="grid grid-cols-2 gap-x-4 gap-y-4.5 md:grid-cols-4 md:gap-x-6 md:gap-y-7">
+          <div className="grid grid-cols-2 gap-x-4 gap-y-4.5 md:grid-cols-[repeat(auto-fill,minmax(var(--spacing-72),1fr))] md:gap-x-6 md:gap-y-7">
             {shown.map((title) => (
               <ResultCard key={title.id} title={title} />
             ))}

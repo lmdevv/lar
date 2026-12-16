@@ -115,9 +115,19 @@
   --spacing-command-list: 30rem;
   --spacing-next-card: 26rem;
   --spacing-guest-artwork: 28rem;
-  /* The side gutter that keeps full-bleed content, such as a row's track, in line with the centered
-     top bar: 64px, widening once the parent is wider than the content. */
-  --spacing-page-inset: max(var(--spacing-16), calc((100% - var(--container-content)) / 2));
+  /* The side gutter on desktop screens: scales fluidly between 32px and 64px while staying clear
+     of landscape safe-area cutouts. */
+  --spacing-page-gutter: max(
+    env(safe-area-inset-left, 0px),
+    env(safe-area-inset-right, 0px),
+    clamp(var(--spacing-8), 4vw, var(--spacing-16))
+  );
+  /* The side gutter that keeps full-bleed content, such as a row's track, in line with the
+     centered top bar: tracks the fluid page gutter, widening past the content ceiling. */
+  --spacing-page-inset: max(
+    var(--spacing-page-gutter),
+    calc((100% - var(--container-content)) / 2)
+  );
   /* Paddings, gaps, margins, and offsets between the theme's spacing steps. The key is the step on
      Tailwind's 4px grid (`gap-1.5` reads `--spacing-1_5`), so classes keep their usual names, and
      the value is in rem, as Tailwind's multiplier drew it, so it follows the text size setting;
@@ -158,6 +168,7 @@
   --spacing-42: 10.5rem;
   --spacing-49: 12.25rem;
   --spacing-56: 14rem;
+  --spacing-72: 18rem;
   --color-page: var(--color-bg);
 }
 
@@ -240,14 +251,16 @@
     @apply border-border;
   }
   html {
-    @apply font-sans;
+    @apply bg-page font-sans;
     color-scheme: light;
+    overscroll-behavior-y: none;
   }
   html.dark {
     color-scheme: dark;
   }
   body {
-    @apply bg-background font-sans text-foreground antialiased;
+    @apply bg-page font-sans text-foreground antialiased;
+    overscroll-behavior-y: none;
   }
   video::cue {
     font-family: var(--font-sans);

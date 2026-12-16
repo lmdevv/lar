@@ -142,15 +142,26 @@ test("a long hero overview shows three lines until Read more opens it", async ({
   );
 });
 
-test("at 1710px and 1280px each row lines up with the top bar, with See all beside its title", async ({
+test("at 1280px, 1710px, and 2560px the top bar, hero, and rows share one edge with no overflow", async ({
   page,
 }) => {
-  await [1710, 1280].reduce(async (previous, width) => {
+  await [1280, 1710, 2560].reduce(async (previous, width) => {
     await previous;
     await page.setViewportSize({ width, height: 1000 });
     await page.goto(moviesPath("/dev/kit"));
 
-    const bar = await edges(page.locator('[data-slot="hero"] [data-slot="top-bar"]'));
+    const hero = page.locator('[data-slot="hero"]');
+    const bar = await edges(hero.locator('[data-slot="top-bar"]'));
+    const play = await edges(hero.getByRole("button", { name: "Play" }));
+
+    expect(play.left).toBe(bar.left);
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+    ).toBe(true);
+
+    if (width === 1710) expect(bar.left).toBeLessThanOrEqual(72);
+
+    if (width === 2560) expect(bar.right - bar.left).toBe(1920);
 
     await Promise.all(
       ["Continue watching for Alex", "Recently added"].map((name) =>
@@ -168,4 +179,29 @@ test("at 1710px and 1280px each row lines up with the top bar, with See all besi
       ),
     );
   }, Promise.resolve());
+});
+
+test("html and body lock vertical overscroll and paint the page surface", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(moviesPath("/dev/kit"));
+
+  const styles = await page.evaluate(() =>
+    [document.documentElement, document.body].map((element) => {
+      const style = getComputedStyle(element);
+
+      return {
+        overscrollBehaviorY: style.overscrollBehaviorY,
+        overscrollBehaviorX: style.overscrollBehaviorX,
+        backgroundColor: style.backgroundColor,
+      };
+    }),
+  );
+
+  const expected = {
+    overscrollBehaviorY: "none",
+    overscrollBehaviorX: "auto",
+    backgroundColor: "rgb(20, 20, 20)",
+  };
+
+  expect(styles).toEqual([expected, expected]);
 });

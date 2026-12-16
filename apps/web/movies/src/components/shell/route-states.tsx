@@ -29,7 +29,7 @@ function StateFrame({ children }: { readonly children: ReactNode }) {
   if (!inShell) {
     return (
       <div className="flex min-h-svh flex-col bg-page font-sans text-text">
-        <header className="flex h-16 shrink-0 items-center px-5 md:h-24 md:px-16">
+        <header className="flex h-16 shrink-0 items-center px-5 md:h-24 md:px-page-gutter">
           <Link to="/" aria-label="Lar Movies home" className="rounded-bar">
             <MoviesMark />
           </Link>

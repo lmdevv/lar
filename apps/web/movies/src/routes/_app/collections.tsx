@@ -25,7 +25,7 @@ function CollectionsPage() {
   const complete = collections.status === "ready" && collections.next.kind === "done";
 
   return (
-    <div className="mx-auto box-content max-w-content px-4 md:px-16">
+    <div className="mx-auto box-content max-w-content px-4 md:px-page-gutter">
       <GridHeader
         title="Collections"
         count={complete ? plural(collections.rows.length, "collection", "collections") : undefined}

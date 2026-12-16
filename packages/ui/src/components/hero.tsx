@@ -47,7 +47,7 @@ export function Hero({
       aria-label={title}
       data-slot="hero"
       className={cn(
-        "on-media relative isolate flex min-h-190 w-full flex-col justify-between overflow-hidden bg-dark-surface bg-cover bg-center px-16 pb-30",
+        "on-media relative isolate flex min-h-190 w-full flex-col justify-between overflow-hidden bg-dark-surface bg-cover bg-center px-page-gutter pb-30",
         className,
       )}
       style={backdrop === undefined ? undefined : { backgroundImage: `url("${backdrop}")` }}

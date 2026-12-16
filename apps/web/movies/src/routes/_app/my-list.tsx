@@ -26,7 +26,7 @@ function MyListPage() {
   const complete = list.status === "ready" && list.next.kind === "done";
 
   return (
-    <div className="mx-auto box-content max-w-content px-4 md:px-16">
+    <div className="mx-auto box-content max-w-content px-4 md:px-page-gutter">
       <GridHeader
         title="My List"
         count={complete ? plural(list.rows.length, "title", "titles") : undefined}

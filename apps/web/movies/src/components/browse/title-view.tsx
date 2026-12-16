@@ -250,7 +250,7 @@ function DesktopTitleView({
   return (
     <div className="flex flex-col">
       <div
-        className="relative isolate flex h-145 flex-col justify-end bg-dark-surface bg-cover bg-center px-16 pb-8"
+        className="relative isolate flex h-145 flex-col justify-end bg-dark-surface bg-cover bg-center px-page-gutter pb-8"
         style={
           look.backdrop === undefined ? undefined : { backgroundImage: `url("${look.backdrop}")` }
         }
@@ -268,25 +268,31 @@ function DesktopTitleView({
           {subheading}
         </div>
       </div>
-      <div className="mx-auto box-content flex w-full max-w-content gap-16 px-16 pb-12">
-        <div className="flex w-200 shrink-0 flex-col gap-5">
-          {notice}
-          <FactLine title={title} badges={badges} />
-          <Scores ratings={title.ratings} />
-          <div className="flex items-center gap-3">{actions}</div>
-          {progress}
-          {title.overview === null ? null : (
-            <p className="w-170 pt-2 text-lead/6.75 text-text">{title.overview}</p>
-          )}
-          <CreditSummary credits={title.crew} kinds={["creator", "director", "writer"]} />
-          {file === undefined ? null : (
-            <p className="flex items-center gap-2 pt-1 font-mono text-caption/caption text-text-muted">
-              <HardDriveIcon className="size-3.5" strokeWidth={1.75} aria-hidden />
-              {facts(file.versionName, file.probe.container, MediaLabels.sizeLabel(file.sizeBytes))}
-            </p>
-          )}
+      <div className="w-full px-page-gutter pb-12">
+        <div className="mx-auto flex w-full max-w-content gap-16">
+          <div className="flex w-200 shrink-0 flex-col gap-5">
+            {notice}
+            <FactLine title={title} badges={badges} />
+            <Scores ratings={title.ratings} />
+            <div className="flex items-center gap-3">{actions}</div>
+            {progress}
+            {title.overview === null ? null : (
+              <p className="w-170 pt-2 text-lead/6.75 text-text">{title.overview}</p>
+            )}
+            <CreditSummary credits={title.crew} kinds={["creator", "director", "writer"]} />
+            {file === undefined ? null : (
+              <p className="flex items-center gap-2 pt-1 font-mono text-caption/caption text-text-muted">
+                <HardDriveIcon className="size-3.5" strokeWidth={1.75} aria-hidden />
+                {facts(
+                  file.versionName,
+                  file.probe.container,
+                  MediaLabels.sizeLabel(file.sizeBytes),
+                )}
+              </p>
+            )}
+          </div>
+          <TitleMeta title={title} file={file} links={look.links} />
         </div>
-        <TitleMeta title={title} file={file} links={look.links} />
       </div>
       {episodes}
       <CastRows title={title} phone={false} rows={rows} />
@@ -307,7 +313,7 @@ function TitleMeta({
   const show = title.kind === "show";
 
   return (
-    <dl className="flex grow basis-0 flex-col gap-4.5 pt-0.5">
+    <dl className="flex max-w-140 grow basis-0 flex-col gap-4.5 pt-0.5">
       {title.cast.length === 0 ? null : (
         <Meta label="Starring">
           <PeopleLinks people={title.cast.slice(0, STARRING)} />

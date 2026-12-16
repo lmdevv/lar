@@ -133,7 +133,7 @@ export function Episodes<Row extends EpisodeFacts>({
   }
 
   return (
-    <section aria-label="Episodes" className="w-full px-16 pt-2 pb-20">
+    <section aria-label="Episodes" className="w-full px-page-gutter pt-2 pb-20">
       <div className="mx-auto flex max-w-content flex-col gap-6">
         <div className="flex items-end gap-8 border-b border-hairline">
           <div className="flex flex-col gap-3">

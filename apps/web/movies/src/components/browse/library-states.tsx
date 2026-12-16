@@ -67,7 +67,7 @@ export function ScanningLibrary({ arrived }: { readonly arrived: ReadonlyArray<T
     <div className="flex flex-col gap-10 pt-4 md:pt-17">
       <HeroSkeleton inset />
       <section aria-label="Recently added" className="flex flex-col gap-3.5 overflow-hidden">
-        <div className="flex items-baseline gap-2.5 px-5 md:px-16">
+        <div className="flex items-baseline gap-2.5 px-5 md:px-page-inset">
           <h2 className="text-heading/heading font-bold tracking-tight text-text">
             Recently added
           </h2>
@@ -77,7 +77,7 @@ export function ScanningLibrary({ arrived }: { readonly arrived: ReadonlyArray<T
             </p>
           )}
         </div>
-        <div className="flex gap-4 px-4 md:px-16">
+        <div className="flex gap-4 px-4 md:px-page-inset">
           {arrived.slice(0, ARRIVING_SLOTS).map((title) => (
             <TitlePosterCard key={title.id} title={title} />
           ))}

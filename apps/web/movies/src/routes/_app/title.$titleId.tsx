@@ -42,19 +42,21 @@ export const Route = createFileRoute("/_app/title/$titleId")({
 function TitleSkeleton() {
   return (
     <div aria-busy className="flex flex-col">
-      <div className="flex h-75 flex-col justify-end bg-surface-raised px-5 pb-2 md:h-145 md:px-16 md:pb-8">
+      <div className="flex h-75 flex-col justify-end bg-surface-raised px-5 pb-2 md:h-145 md:px-page-gutter md:pb-8">
         <div className="mx-auto flex w-full max-w-content flex-col gap-3.5">
           <Block tone="bar" className="h-11 w-60 rounded-inner md:h-26 md:w-140" />
           <Block tone="bar" className="h-6 w-90 rounded-poster max-md:hidden" />
         </div>
       </div>
-      <div className="mx-auto box-content flex w-full max-w-content flex-col gap-3.5 px-4 pt-1 md:gap-5 md:px-16 md:pt-0">
-        <Block tone="bar" className="h-4.5 w-48 rounded-bar md:h-6 md:w-72" />
-        <Block className="h-12.5 w-full rounded-pill md:h-12 md:w-35 md:rounded-control" />
-        <div className="flex flex-col gap-2 md:w-170 md:pt-2">
-          <Block tone="bar" className="h-4 w-full rounded-bar" />
-          <Block tone="bar" className="h-4 w-full rounded-bar" />
-          <Block tone="bar" className="h-4 w-2/3 rounded-bar" />
+      <div className="w-full px-4 pt-1 md:px-page-gutter md:pt-0">
+        <div className="mx-auto flex w-full max-w-content flex-col gap-3.5 md:gap-5">
+          <Block tone="bar" className="h-4.5 w-48 rounded-bar md:h-6 md:w-72" />
+          <Block className="h-12.5 w-full rounded-pill md:h-12 md:w-35 md:rounded-control" />
+          <div className="flex flex-col gap-2 md:w-170 md:pt-2">
+            <Block tone="bar" className="h-4 w-full rounded-bar" />
+            <Block tone="bar" className="h-4 w-full rounded-bar" />
+            <Block tone="bar" className="h-4 w-2/3 rounded-bar" />
+          </div>
         </div>
       </div>
     </div>
