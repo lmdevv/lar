@@ -89,6 +89,25 @@ lar admin users list --human
 printf '%s' "$NEW" | lar admin reset-password ana
 ```
 
+## Write a script
+
+For one call, run `lar call music.library.search --json '{"query":"rain","limit":10}'`.
+For several calls, use Node.js 22+ and install `@lmdevv/lar` in the script directory.
+The Promise SDK is a preview until v1.x. Use one `withLar` callback per script so a key
+signs in once. It also works with the CLI’s saved sign-in. Await every call inside it.
+
+```js
+import { withLar } from "@lmdevv/lar/sdk";
+
+await withLar(async (lar) => {
+  const { tracks } = await lar.music.library.search({ query: "rain", limit: 10 });
+  console.log(tracks.map((track) => track.title));
+});
+```
+
+Use the reference names as methods. For `media.*`, use `lar.media.run("diagnostics.sessions", {})`
+without the `media.` prefix. Keep credentials in the environment.
+
 ## Commands the references do not list
 
 - **Play in mpv or VLC.** `lar movies stream <title> [--episode-id <id>] [--version

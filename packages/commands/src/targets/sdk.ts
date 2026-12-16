@@ -1,7 +1,8 @@
+import type { CheckedMediaCommand } from "../media.ts";
 import type { CheckedCommand } from "../check.ts";
 import type { Emitted, Target } from "../outputs.ts";
 import { GENERATED_NOTE } from "../note.ts";
-import { fieldsSchema, wireSchema } from "../render.ts";
+import { fieldsSchema, fieldsType, jsonSchemaType, wireSchema, wireType } from "../render.ts";
 
 type Node =
   | { readonly kind: "leaf"; readonly command: CheckedCommand }
@@ -35,22 +36,53 @@ const declaration = (command: CheckedCommand): string =>
     `});`,
   ].join("\n");
 
-const methods = (node: Node): string =>
+const methods = (node: Node, leaf: (command: CheckedCommand) => string): string =>
   node.kind === "leaf"
-    ? `method.${node.command.kind}(${declarationName(node.command)})`
+    ? leaf(node.command)
     : `{\n${[...node.children]
         .map(([segment, child]) =>
           child.kind === "leaf"
-            ? `/** \`${child.command.name}\` (${child.command.kind}, ${child.command.scope}${child.command.refusesKeys ? ", API keys refused" : ""}): ${child.command.summary}. */\n${segment}: ${methods(child)},`
-            : `${segment}: ${methods(child)},`,
+            ? `/** \`${child.command.name}\` (${child.command.kind}, ${child.command.scope}${child.command.refusesKeys ? ", API keys refused" : ""}): ${child.command.summary}. */\n${segment}: ${methods(child, leaf)},`
+            : `${segment}: ${methods(child, leaf)},`,
         )
         .join("\n")}\n}`;
 
 const header = `${GENERATED_NOTE.map((line) => `// ${line}`).join("\n")}\n\n`;
 
+export const scriptTypes = (
+  commands: ReadonlyArray<CheckedCommand>,
+  media: ReadonlyArray<CheckedMediaCommand>,
+): Emitted => ({
+  path: "sdk.d.ts",
+  text: [
+    header,
+    "export type Id<Table extends string> = string & { readonly __table: Table };",
+    "",
+    "type Call<Args, Result> = (...params: {} extends Args ? [args?: Args] : [args: Args]) => Promise<Result>;",
+    "",
+    "type Json = null | boolean | number | string | Json[] | { [key: string]: Json };",
+    "",
+    "interface Media {",
+    ...media.map(
+      (command) =>
+        `run(name: ${JSON.stringify(command.name.slice("media.".length))}, args: ${jsonSchemaType(command.args)}): Promise<${jsonSchemaType(command.result)}>;`,
+    ),
+    "}",
+    "",
+    `export type Lar = { media: Media } & ${methods(tree(commands), (command) => `Call<${fieldsType(command.args)}, ${wireType(command.result)}>`)};`,
+    "",
+    "/** Preview. Run a script with one API-key session or the CLI's saved sign-in. */",
+    "export declare function withLar<A>(run: (lar: Lar) => Promise<A>): Promise<A>;",
+  ].join("\n"),
+});
+
 const commandsFile = (commands: ReadonlyArray<CheckedCommand>): Emitted => {
   const kinds = [...new Set(commands.map((command) => command.kind))].toSorted();
-  const root = methods(tree(commands));
+
+  const root = methods(
+    tree(commands),
+    (command) => `method.${command.kind}(${declarationName(command)})`,
+  );
 
   return {
     path: "commands.ts",

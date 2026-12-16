@@ -1,9 +1,10 @@
-import { execFileSync, spawn } from "node:child_process";
+import { execFile, execFileSync, spawn } from "node:child_process";
 import type { ChildProcessWithoutNullStreams } from "node:child_process";
 import { chmod, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
+import { promisify } from "node:util";
 
 const packageRoot = join(import.meta.dirname, "..", "..");
 
@@ -12,6 +13,19 @@ const binary = join(packageRoot, "dist", "lar.js");
 /** Bundles the CLI so tests run the same file users install. */
 export const buildCli = (): void => {
   execFileSync(process.execPath, [join(packageRoot, "scripts", "build.ts")]);
+};
+
+export const runSdkScript = async (
+  script: string,
+  env: Readonly<Record<string, string>>,
+): Promise<string> => {
+  const { stdout } = await promisify(execFile)(
+    process.execPath,
+    ["--input-type=module", "-e", script],
+    { cwd: packageRoot, env },
+  );
+
+  return stdout;
 };
 
 /** The outcome of one `lar` invocation. */

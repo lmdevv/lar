@@ -23,11 +23,20 @@
     "lar": "dist/lar.js"
   },
   "files": [
+    "dist/sdk.js",
+    "src/generated/sdk.d.ts",
     "dist/lar.js",
     "dist/THIRD_PARTY_LICENSES.md",
     "skills"
   ],
   "type": "module",
+  "exports": {
+    "./sdk": {
+      "types": "./src/generated/sdk.d.ts",
+      "import": "./dist/sdk.js"
+    },
+    "./package.json": "./package.json"
+  },
   "publishConfig": {
     "access": "public"
   },

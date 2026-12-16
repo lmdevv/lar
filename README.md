@@ -283,6 +283,14 @@ reference per domain, or connect over MCP (below). In a checkout, `pnpm --filter
 core's admin key (`--env-file`, or `LAR_CORE_URL` and `LAR_CORE_ADMIN_KEY`). In the image,
 `docker compose exec lar lar admin reset-password <username>` derives the key itself.
 
+### Script with the SDK
+
+Run one command with `lar call music.library.search --json '{"query":"rain","limit":10}'`.
+For multiple calls, install `@lmdevv/lar` in your project and import `withLar` from
+`@lmdevv/lar/sdk`. Its Promise API is a preview until v1.x. One callback reuses the CLI’s
+saved sign-in or signs in once with an API key. The [scripting guide](https://lar-docs.lmdev.workers.dev/agents/#write-a-script-with-claude-code-or-codex)
+builds a playlist from search results.
+
 ### Agents over MCP
 
 Open **Agents** at `/agents` and choose your client. For local setup, choose **This computer**,
