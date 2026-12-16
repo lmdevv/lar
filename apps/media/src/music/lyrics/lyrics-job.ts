@@ -93,6 +93,10 @@ export const handler = Effect.gen(function* () {
             Effect.logWarning("LyricsJob.lrclib_malformed", error).pipe(
               Effect.as<LyricsTry>({ outcome: "failed", error: error.message }),
             ),
+          LrclibBadRequest: (error) =>
+            Effect.logWarning("LyricsJob.lrclib_bad_request", error).pipe(
+              Effect.andThen(Effect.fail(new JobFailed({ message: error.message, retry: false }))),
+            ),
         }),
         Effect.flatMap(settle),
         Effect.map(({ saved }) => new Settled({ outcome: saved })),

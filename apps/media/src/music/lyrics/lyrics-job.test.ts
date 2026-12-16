@@ -81,7 +81,7 @@ const runJob = (
       Effect.provideService(LrclibClient.LrclibClient, client),
     );
 
-    const ran = yield* job.run(
+    const attempt = job.run(
       {
         lease: LEASE,
         payload: {
@@ -95,7 +95,7 @@ const runJob = (
     );
 
     return {
-      ran,
+      ran: yield* attempt.pipe(Effect.catchTag("JobFailed", Effect.succeed)),
       settled: yield* Ref.get(settled),
       proceeds: yield* Ref.get(proceeds),
       requests: lrclib.requests(),
@@ -209,6 +209,28 @@ describe("LyricsJob", { timeout: LAR_TEST_TIMEOUT }, () => {
         ]);
       }),
     ));
+
+  it.each(["/api/get", "/api/search"])(
+    "ends a 400 from %s without retrying or storing a miss",
+    (path) =>
+      runScoped(
+        Effect.gen(function* () {
+          const { ran, settled, requests } = yield* runJob(titled("miss"), (request) =>
+            request.path === path ? { status: 400, body: "bad request" } : catalog(request),
+          );
+
+          expect(ran).toMatchObject({
+            _tag: "JobFailed",
+            retry: false,
+            message: `LRCLIB rejected ${path} (HTTP 400)`,
+          });
+          expect(settled).toEqual([]);
+          expect(requests.map((request) => request.path)).toEqual(
+            path === "/api/get" ? [path] : ["/api/get", path],
+          );
+        }),
+      ),
+  );
 
   it("settles LRCLIB's 429 as unavailable for its Retry-After, which pauses every lookup", () =>
     runScoped(
