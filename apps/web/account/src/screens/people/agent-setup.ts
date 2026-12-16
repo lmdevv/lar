@@ -107,6 +107,16 @@ export const setupPrompt = (agent: keyof typeof local, coreUrl: string): string 
   ].join(" ");
 };
 
+/** The Cloud setup prompt takes only the public endpoint. Executor collects the key separately. */
+export const executorCloudPrompt = (publicMcpUrl: string): string =>
+  [
+    `Connect Lar to Executor Cloud at ${publicMcpUrl} using a private MCP app named Lar.`,
+    "Reuse a matching app if one exists. Use mcpRouter from apps/mcp with a per-user API key stored in Executor.",
+    "Send Authorization: Bearer <key> only to this endpoint. Do not use OAuth.",
+    "Give me Executor’s secure connection link and wait for me to enter the key. Never ask for it in chat or put it in code or logs.",
+    "Then list the available tools and test a read-only search if permitted.",
+  ].join(" ");
+
 /** Each agent's lines for each way it can reach Lar; Executor reaches it only over HTTP. */
 const SETUPS: Readonly<
   Record<

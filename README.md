@@ -331,7 +331,7 @@ or one that only speaks HTTP, such as Executor.
 
 **Connect Executor Local with browser sign-in**
 
-1. Open **Agents** in Lar at the household address configured as `LAR_BASE_URL`. Choose **Executor**.
+1. Open **Agents** in Lar at the household address configured as `LAR_BASE_URL`. Choose **Executor** → **Executor Local**.
 2. In Executor, choose **Add app** and **From an MCP server**. Enter a name and paste the
    household URL, such as `http://nas.tailnet.ts.net:8080/mcp`. Select **Add app**.
 3. Choose **Connect new account** and start the connection. Sign in to Lar if prompted.
@@ -387,8 +387,13 @@ those tools unless the server's tools are approved up front, with
 `-c mcp_servers.lar.default_tools_approval_mode="approve"` or that line under `[mcp_servers.lar]`
 in `~/.codex/config.toml`; the key's scopes still bound what they can do.
 
-For Executor Cloud, use an app that sends `Authorization: Bearer <key>` to the public address.
-Follow the internet access steps below. Browser sign-in is available only on the household address.
+**Connect Executor Cloud with an API key**
+
+Follow [From the internet](#from-the-internet) to enable agent access. In Lar, choose **Agents**
+→ **Executor** → **Executor Cloud**. Select **Copy setup prompt** and paste it into an agent that
+can manage Executor apps. The prompt includes the public MCP URL and no credentials. Give the
+key only to Executor’s secure account form. The app sends `Authorization: Bearer <key>` to that
+URL. Browser sign-in is available only on the household address.
 
 A browser page may call `/mcp` only from the household's own address (`LAR_BASE_URL`). The server
 signs each key in to the core once, on its first request, and keeps that session for about an hour
@@ -415,9 +420,9 @@ away from home reaches `/mcp` over the tailnet. To let a hosted agent in:
    MCP tools; they take a person.
 
 The agent connects to `<guest address>/mcp`, such as `https://lar.example.ts.net/mcp`, with the
-header `Authorization: Bearer <key>`, as the commands above do at home; Connect an agent shows it
-as the Internet URL for Executor and Other once the key it made is switched. Executor Cloud
-connects through the Executor app above, sending that header to that URL.
+header `Authorization: Bearer <key>`. The Executor Cloud prompt includes only the public URL.
+Manual setup for Executor Local and Other shows the Internet URL separately once the key
+created on that page works from the internet.
 
 Such a key can do everything its scopes allow from anywhere, apart from restoring a backup and
 importing, which are tools only at home, so give it only the scopes the agent needs. Turning the

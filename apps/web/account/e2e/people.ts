@@ -32,23 +32,29 @@ const HostAnswer = Schema.fromJsonString(
   }),
 );
 
-/** Creates a user with the admin key, as `lar admin` does on the server host. */
-const createUserAsHost = async (
+/** Runs a host operation on the test stack with its admin key. */
+const runAsHost = async (
   stack: Stack,
-  user: Person & { readonly role: "admin" | "member" },
+  ...[path, args]:
+    | ["core/accounts/host:createUser", Person & { readonly role: "admin" | "member" }]
+    | ["core/guests/access:setAddress", { readonly address: string | null }]
 ): Promise<void> => {
   const response = await fetch(`${stack.platformUrl}/api/function`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Convex ${stack.adminKey}` },
-    body: JSON.stringify({ path: "core/accounts/host:createUser", args: user, format: "json" }),
+    body: JSON.stringify({ path, args, format: "json" }),
   });
 
   const answer = Schema.decodeSync(HostAnswer)(await response.text());
 
   if (answer.status !== "success") {
-    throw new Error(`Creating ${user.username} failed: ${answer.errorMessage ?? response.status}`);
+    throw new Error(`${path} failed: ${answer.errorMessage ?? response.status}`);
   }
 };
+
+/** Sets the guest address on a test stack the way the installed server does at startup. */
+export const setGuestAddress = (stack: Stack, address: string | null): Promise<void> =>
+  runAsHost(stack, "core/guests/access:setAddress", { address });
 
 /** A platform client from Node over its own in-memory session, signing in as its own client. */
 export const openPlatform = (stack: Stack): PlatformSdk =>
@@ -96,7 +102,7 @@ export const createPerson = async (
 
   const person = newPerson(label);
 
-  await createUserAsHost(stack, { ...person, role });
+  await runAsHost(stack, "core/accounts/host:createUser", { ...person, role });
 
   return person;
 };

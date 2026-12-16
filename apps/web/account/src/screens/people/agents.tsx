@@ -1,7 +1,7 @@
 import { usePlatform, usePlatformQuery } from "@lar-media/sdk/react";
 import { Button } from "@lar-media/ui/components/button";
 import { THIS_RELEASE } from "@lar-media/ui/lib/server-release";
-import { HouseWifiIcon, LaptopIcon } from "lucide-react";
+import { CloudIcon, HouseWifiIcon, LaptopIcon } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useState } from "react";
 
@@ -23,6 +23,7 @@ import {
   AGENT_NAMES,
   AGENT_ORDER,
   browserSetup,
+  executorCloudPrompt,
   setupLines,
   setupPrompt,
   skillUrl,
@@ -42,6 +43,8 @@ import type { KeyScope, MadeKey, NewKey } from "./credentials";
 
 /** The key list's first page, newest first, which holds a key this page just made. */
 const NEWEST_KEYS = { paginationOpts: { numItems: 50, cursor: null } };
+
+type ExecutorHost = "local" | "cloud";
 
 /** Each way an agent reaches Lar, as its button shows it. */
 const WAYS: Readonly<Record<Way, { readonly label: string; readonly icon: LucideIcon }>> = {
@@ -69,6 +72,7 @@ export function ConnectAgentScreen({
   const actions = useActions<"create">();
   const [agent, setAgent] = useState<Agent>("claude");
   const [way, setWay] = useState<Way>("computer");
+  const [executorHost, setExecutorHost] = useState<ExecutorHost>("local");
   const [made, setMade] = useState<MadeKey | null>(null);
 
   const keys = usePlatformQuery(
@@ -85,6 +89,8 @@ export function ConnectAgentScreen({
     <ConnectAgentView
       agent={agent}
       way={way}
+      executorHost={executorHost}
+      onExecutorHost={setExecutorHost}
       values={{ mcpUrl, coreUrl }}
       publicAddress={
         agents.status === "success" && agents.data.internet ? agents.data.address : null
@@ -110,10 +116,12 @@ export function ConnectAgentScreen({
   );
 }
 
-/** Offers a local setup prompt or browser sign-in, with manual setup for either connection. */
+/** Offers local setup, household OAuth, or a public API-key connection for Executor Cloud. */
 export function ConnectAgentView({
   agent,
   way,
+  executorHost,
+  onExecutorHost,
   values,
   publicAddress,
   madeSwitch,
@@ -127,8 +135,10 @@ export function ConnectAgentView({
   onDone,
 }: {
   readonly agent: Agent;
-  /** The way last picked; Executor shows the network whatever it is. */
+  /** The way last picked for clients other than Executor. */
   readonly way: Way;
+  readonly executorHost: ExecutorHost;
+  readonly onExecutorHost: (host: ExecutorHost) => void;
   readonly values: Omit<SetupValues, "key" | "publicMcpUrl">;
   /**
    * The guest address while the admin lets agents in from the internet, else null: Create key then
@@ -153,16 +163,29 @@ export function ConnectAgentView({
 }) {
   const shown = wayFor(agent, way);
   const ways = waysOf(agent);
+  const cloud = agent === "executor" && executorHost === "cloud";
 
-  const publicMcpUrl =
-    publicAddress !== null && made !== null && madeSwitch === true ? `${publicAddress}/mcp` : null;
+  const internetUrl = publicAddress === null ? null : `${publicAddress}/mcp`;
+  const publicMcpUrl = made !== null && madeSwitch === true ? internetUrl : null;
 
   // Said as the key list says it, unless the failed switch already says so.
   const homeOnly =
     publicAddress !== null && made !== null && madeSwitch === false && made.internet !== "failed";
 
-  const key = made?.created.key ?? null;
-  const lines = setupLines(agent, shown, { ...values, publicMcpUrl, key });
+  const lines = cloud
+    ? []
+    : setupLines(agent, shown, { ...values, publicMcpUrl, key: made?.created.key ?? null });
+
+  const createKey =
+    cloud && internetUrl === null ? null : (
+      <CreateKeyForm
+        grantable={grantable}
+        internetAccess={publicAddress === null ? "hidden" : cloud ? "required" : "optional"}
+        pending={creating}
+        defaultName={cloud ? "Executor Cloud" : AGENT_NAMES[agent].keyName}
+        onCreate={onCreate}
+      />
+    );
 
   const manual = (
     <ol aria-label="Setup" className="flex min-w-0 flex-col gap-3">
@@ -187,7 +210,17 @@ export function ConnectAgentView({
           options={AGENT_ORDER.map((each) => ({ value: each, label: AGENT_NAMES[each].label }))}
           onChange={onAgent}
         />
-        {ways.length < 2 ? null : (
+        {agent === "executor" ? (
+          <Choices
+            label="Runs on"
+            value={executorHost}
+            options={[
+              { value: "local", label: "Executor Local", icon: LaptopIcon },
+              { value: "cloud", label: "Executor Cloud", icon: CloudIcon },
+            ]}
+            onChange={onExecutorHost}
+          />
+        ) : (
           <Choices
             label="Runs on"
             value={shown}
@@ -200,6 +233,11 @@ export function ConnectAgentView({
           />
         )}
       </Section>
+      {cloud ? (
+        <Section title="Setup prompt">
+          <CloudSetup internetUrl={internetUrl} keyReady={made === null || madeSwitch === true} />
+        </Section>
+      ) : null}
       {shown === "computer" && agent !== "executor" ? (
         <Section title="Setup prompt">
           <LocalSetup key={agent} agent={agent} coreUrl={values.coreUrl} />
@@ -213,6 +251,8 @@ export function ConnectAgentView({
             </div>
           </details>
         </Section>
+      ) : made === null && cloud ? (
+        createKey
       ) : made === null ? (
         <>
           <Section title="Connect with OAuth">
@@ -233,13 +273,7 @@ export function ConnectAgentView({
               Use an API key instead
             </summary>
             <div className="mt-6 flex min-w-0 flex-col gap-8">
-              <CreateKeyForm
-                grantable={grantable}
-                agentsFromInternet={publicAddress !== null}
-                pending={creating}
-                defaultName={AGENT_NAMES[agent].keyName}
-                onCreate={onCreate}
-              />
+              {createKey}
               <Section title="Manual setup">
                 <Muted>
                   Already have a key? Replace mk_your_key with it. {KEY_STEPS[agent]}
@@ -270,8 +304,17 @@ export function ConnectAgentView({
             {homeOnly ? `It shows only this once. ${HOME_ONLY}.` : "It shows only this once."}
           </Muted>
           {made.internet === "failed" ? <Notice>{SWITCH_FAILED}</Notice> : null}
-          <Muted>{KEY_STEPS[agent]} Keep this key out of chat.</Muted>
-          {manual}
+          {cloud ? (
+            <>
+              <Muted>Save this key before selecting Done. Keep it out of chat.</Muted>
+              <CopyField value={made.created.key} label="API key" wraps />
+            </>
+          ) : (
+            <>
+              <Muted>{KEY_STEPS[agent]} Keep this key out of chat.</Muted>
+              {manual}
+            </>
+          )}
         </Section>
       )}
     </>
@@ -290,8 +333,7 @@ const BROWSER_STEPS: Record<Agent, string> = {
 const KEY_STEPS: Record<Agent, string> = {
   claude: "Run Add in your terminal, then open Claude Code.",
   codex: "Run Add and Key in your terminal, then launch Codex from that same shell.",
-  executor:
-    "In Executor, enter the URL and add the Authorization header in the connection settings.",
+  executor: "Use the URL and Authorization header in an Executor app that accepts a bearer token.",
   other: "Enter the URL and Authorization header in your client’s MCP settings.",
 };
 
@@ -311,16 +353,53 @@ function LocalSetup({
         Paste this into {client}. Open the link it gives you or choose Approve a device in Lar.
         Check the code and permissions before approving.
       </Muted>
-      <div className="flex min-w-0 flex-col items-start gap-4 rounded-control border border-hairline bg-bg p-4">
-        <output
-          aria-label="Setup prompt"
-          className="text-body/body wrap-anywhere text-text select-all"
-        >
-          {prompt}
-        </output>
-        <CopyButton value={prompt} label="setup prompt" caption="Copy setup prompt" />
-      </div>
+      <PromptBox prompt={prompt} />
     </>
+  );
+}
+
+function CloudSetup({
+  internetUrl,
+  keyReady,
+}: {
+  readonly internetUrl: string | null;
+  readonly keyReady: boolean;
+}) {
+  if (internetUrl === null) {
+    return (
+      <Muted>
+        Executor Cloud needs a public MCP address. Ask an admin to configure the guest address and
+        turn on Allow agents from the internet in Admin → Guests.
+      </Muted>
+    );
+  }
+
+  if (!keyReady) {
+    return <Muted>Check that From the internet is enabled for this key under API keys.</Muted>;
+  }
+
+  return (
+    <>
+      <Muted>
+        Paste this into an agent that can manage Executor Cloud apps. Use a new or saved key with
+        From the internet enabled. Enter the key only in Executor’s secure form.
+      </Muted>
+      <PromptBox key={internetUrl} prompt={executorCloudPrompt(internetUrl)} />
+    </>
+  );
+}
+
+function PromptBox({ prompt }: { readonly prompt: string }) {
+  return (
+    <div className="flex min-w-0 flex-col items-start gap-4 rounded-control border border-hairline bg-bg p-4">
+      <output
+        aria-label="Setup prompt"
+        className="text-body/body wrap-anywhere text-text select-all"
+      >
+        {prompt}
+      </output>
+      <CopyButton value={prompt} label="setup prompt" caption="Copy setup prompt" />
+    </div>
   );
 }
 

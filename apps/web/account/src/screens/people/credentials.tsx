@@ -578,7 +578,7 @@ export function ApiKeysView({
       {creating ? (
         <CreateKeyForm
           grantable={grantable}
-          agentsFromInternet={agentsFromInternet}
+          internetAccess={agentsFromInternet ? "optional" : "hidden"}
           pending={running === "create"}
           onCancel={() => onCreating(false)}
           onCreate={onCreate}
@@ -708,15 +708,15 @@ export function PermissionFields({
  */
 export function CreateKeyForm({
   grantable,
-  agentsFromInternet,
+  internetAccess,
   pending,
   defaultName = "",
   onCancel,
   onCreate,
 }: {
   readonly grantable: ReadonlyArray<KeyScope>;
-  /** Whether the admin lets agents in from the internet; the form offers the switch only then. */
-  readonly agentsFromInternet: boolean;
+  /** A cloud client requires explicit opt-in. The switch stays hidden while access is off. */
+  readonly internetAccess: "hidden" | "optional" | "required";
   readonly pending: boolean;
   /** The name the form starts with. */
   readonly defaultName?: string;
@@ -727,17 +727,22 @@ export function CreateKeyForm({
 }) {
   const internetId = useId();
   const [name, setName] = useState(defaultName);
-  const [scopes, setScopes] = useState<ReadonlyArray<KeyScope>>(DEFAULT_KEY_SCOPES);
-  const [expiry, setExpiry] = useState<Expiry>("90");
+  const requiresInternet = internetAccess === "required";
+
+  const [scopes, setScopes] = useState<ReadonlyArray<KeyScope>>(
+    requiresInternet ? ["movies:read"] : DEFAULT_KEY_SCOPES,
+  );
+
+  const [expiry, setExpiry] = useState<Expiry>(requiresInternet ? "30" : "90");
   const [internet, setInternet] = useState(false);
   const offered = orderKeyScopes(grantable);
   const request = keyRequest({ name, scopes, expiry, grantable: offered });
-  const ready = request !== null && !pending;
+  const ready = request !== null && !pending && (!requiresInternet || internet);
 
   const submit = (event: FormEvent<HTMLFormElement>): void => {
     event.preventDefault();
 
-    if (ready) onCreate(request, agentsFromInternet && internet);
+    if (ready) onCreate(request, internetAccess !== "hidden" && internet);
   };
 
   return (
@@ -757,7 +762,7 @@ export function CreateKeyForm({
           onScopesChange={setScopes}
           onExpiryChange={setExpiry}
         />
-        {agentsFromInternet ? (
+        {internetAccess !== "hidden" ? (
           <div className="flex h-10 items-center justify-between gap-4">
             <label
               htmlFor={internetId}
