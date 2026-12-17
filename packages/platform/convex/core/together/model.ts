@@ -105,6 +105,7 @@ export const beatDocument = v.object({
  */
 export const sweepDocument = v.object({
   scheduledId: v.id("_scheduled_functions"),
+  generation: v.number(),
 });
 
 /** An item queued to play next, in ascending `order`; playing it takes it out of the queue. */

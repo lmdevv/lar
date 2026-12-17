@@ -52,31 +52,35 @@ export const membersIn = async (
 ): Promise<Array<MemberDoc>> => (await seatsIn(ctx.db, sessionId, state, now)).seated;
 
 /**
- * Arms the singleton presence sweep after `delayMs` unless a scheduled sweep is already pending.
- * Reading the single `togetherSweep` row serializes concurrent callers under OCC so at most one
- * sweep chain runs at a time, while backup restores (which omit `_scheduled_functions`) see `null`
- * from `db.system.get` and re-arm cleanly.
+ * Arms the singleton presence sweep after `delayMs` unless another scheduled sweep is already
+ * pending. Passing `executingGeneration` from a running scheduled sweep distinguishes it from a
+ * future pending sweep (Convex keeps scheduled mutations in `pending` until commit), while reading
+ * the single `togetherSweep` row serializes concurrent callers under OCC and backup restores
+ * (which omit `_scheduled_functions`) see `null` from `db.system.get` and re-arm cleanly.
  */
 export const armSweep = async (
   ctx: Pick<MutationCtx, "db" | "scheduler">,
   delayMs: number,
-): Promise<void> => {
+  executingGeneration?: number,
+): Promise<number> => {
   const row = await ctx.db.query("togetherSweep").first();
 
-  if (row !== null) {
+  if (row !== null && row.generation !== executingGeneration) {
     const scheduled = await ctx.db.system.get(row.scheduledId);
 
-    if (scheduled?.state.kind === "pending") return;
+    if (scheduled?.state.kind === "pending") return row.generation;
   }
 
-  const scheduledId = await ctx.scheduler.runAfter(
-    delayMs,
-    internal.core.together.presence.sweep,
-    {},
-  );
+  const generation = (row?.generation ?? 0) + 1;
 
-  if (row === null) await ctx.db.insert("togetherSweep", { scheduledId });
-  else await ctx.db.patch(row._id, { scheduledId });
+  const scheduledId = await ctx.scheduler.runAfter(delayMs, internal.core.together.presence.sweep, {
+    generation,
+  });
+
+  if (row === null) await ctx.db.insert("togetherSweep", { scheduledId, generation });
+  else await ctx.db.patch(row._id, { scheduledId, generation });
+
+  return generation;
 };
 
 /**

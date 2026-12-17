@@ -14,6 +14,11 @@ import { endSession } from "./sessions";
 
 const SWEEP_MAX = 100;
 
+interface SweepArgs {
+  asOf?: number;
+  generation?: number;
+}
+
 /**
  * Keeps the caller present in their session in `domain` and answers the server's clock, which a
  * client samples to place the shared clock on its own. Writes the heartbeat at most once per
@@ -55,9 +60,9 @@ export const heartbeat = async (
  * `SWEEP_INTERVAL_MS` while any `togetherBeats` row remains and stops when none remain.
  */
 export const sweep = internalMutation({
-  args: { asOf: v.optional(v.number()) },
+  args: { asOf: v.optional(v.number()), generation: v.optional(v.number()) },
   returns: v.null(),
-  handler: async (ctx, { asOf }) => {
+  handler: async (ctx, { asOf, generation }) => {
     const now = Date.now();
 
     const silent = await ctx.db
@@ -91,18 +96,20 @@ export const sweep = internalMutation({
     });
 
     if (silent.length === SWEEP_MAX) {
-      await ctx.scheduler.runAfter(
-        0,
-        internal.core.together.presence.sweep,
-        asOf === undefined ? {} : { asOf },
-      );
+      const nextArgs: SweepArgs = {};
+
+      if (asOf !== undefined) nextArgs.asOf = asOf;
+
+      if (generation !== undefined) nextArgs.generation = generation;
+
+      await ctx.scheduler.runAfter(0, internal.core.together.presence.sweep, nextArgs);
 
       return null;
     }
 
     const remaining = await ctx.db.query("togetherBeats").withIndex("by_seen").first();
 
-    if (remaining !== null) await armSweep(ctx, SWEEP_INTERVAL_MS);
+    if (remaining !== null) await armSweep(ctx, SWEEP_INTERVAL_MS, generation);
 
     return null;
   },
@@ -137,6 +144,7 @@ export const sweepState = internalQuery({
     beats: v.number(),
     pendingSweeps: v.number(),
     trackedState: v.union(v.string(), v.null()),
+    generation: v.union(v.number(), v.null()),
   }),
   handler: async (ctx) => {
     const [beats, row, scheduled] = await Promise.all([
@@ -158,6 +166,7 @@ export const sweepState = internalQuery({
       beats: beats.length,
       pendingSweeps,
       trackedState: tracked?.state.kind ?? null,
+      generation: row?.generation ?? null,
     };
   },
 });
@@ -181,5 +190,25 @@ export const cancelSweep = internalMutation({
     await ctx.scheduler.cancel(row.scheduledId);
 
     return true;
+  },
+});
+
+/**
+ * Replaces any tracked pending presence sweep with an immediate scheduled one so stack tests can
+ * verify a real scheduled execution re-arms its successor without waiting 30 seconds.
+ */
+export const scheduleSweepNow = internalMutation({
+  args: {},
+  returns: v.number(),
+  handler: async (ctx) => {
+    const row = await ctx.db.query("togetherSweep").first();
+
+    if (row !== null) {
+      const tracked = await ctx.db.system.get(row.scheduledId);
+
+      if (tracked?.state.kind === "pending") await ctx.scheduler.cancel(row.scheduledId);
+    }
+
+    return armSweep(ctx, 0);
   },
 });

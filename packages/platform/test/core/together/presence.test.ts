@@ -58,6 +58,7 @@ const SweepState = Schema.Struct({
   beats: Schema.Finite,
   pendingSweeps: Schema.Finite,
   trackedState: Schema.NullOr(Schema.String),
+  generation: Schema.NullOr(Schema.Finite),
 });
 
 const readSweepState = (core: CoreStack) =>
@@ -232,6 +233,36 @@ describe.skipIf(stack === undefined)("presence in group sessions", { timeout: 12
     // Calling sweep again while one is already pending must not spawn a second chain.
     await runFunction(stack, internal.core.together.presence.sweep, {}, Schema.Null);
     expect(await readSweepState(stack)).toMatchObject({ beats: 2, pendingSweeps: 1 });
+
+    // An actual scheduled execution must distinguish itself from a future pending sweep and
+    // schedule its successor while beats remain.
+    const scheduledGen = await runFunction(
+      stack,
+      internal.core.together.presence.scheduleSweepNow,
+      {},
+      Schema.Finite,
+    );
+
+    const deadline = Date.now() + 10_000;
+
+    const waitForRearm = async (): Promise<typeof SweepState.Type> => {
+      const current = await readSweepState(stack);
+
+      if ((current.generation ?? 0) > scheduledGen || Date.now() >= deadline) return current;
+
+      await sleep(100);
+
+      return waitForRearm();
+    };
+
+    const rearmed = await waitForRearm();
+
+    expect(rearmed).toMatchObject({
+      beats: 2,
+      pendingSweeps: 1,
+      trackedState: "pending",
+      generation: scheduledGen + 1,
+    });
 
     // Once all beats are swept away and no beats remain, the chain stops with zero pending sweeps.
     await runFunction(stack, internal.core.together.presence.cancelSweep, {}, Schema.Boolean);
