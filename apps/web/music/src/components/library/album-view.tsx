@@ -25,7 +25,7 @@ export function AlbumView<T extends TrackFacts>({
   readonly detail: AlbumFacts;
   /** The songs it lists and plays: the album's, or a song link's one song. */
   readonly tracks: ReadonlyArray<T>;
-  readonly controls: CollectionControls;
+  readonly controls?: CollectionControls | undefined;
   readonly rowActions?: RowActions<T> | undefined;
   /** Whether artist names link to their pages, which only the household can open. */
   readonly artistLinks: boolean;
@@ -40,39 +40,31 @@ export function AlbumView<T extends TrackFacts>({
     .filter((part) => part !== null)
     .join(" · ");
 
-  const phoneMeta = [detail.genre, year].filter((part) => part !== null).join(" · ");
-
   return (
-    <div className="flex flex-col gap-8 px-5 pt-safe-top-sm lg:px-12 lg:pt-row">
+    <div className="flex flex-col gap-8 px-6 pt-6 pb-12 md:px-10 md:pt-row lg:px-12">
       <CollectionHeader
         cover={
-          <Artwork url={album.artUrl} seed={album.id} className="size-58 rounded-md shadow-cover" />
-        }
-        phoneCover={
           <Artwork
             url={album.artUrl}
             seed={album.id}
-            className="size-67.5 rounded-lg shadow-cover-phone"
+            className="size-40 rounded-md shadow-cover sm:size-44 md:size-52 lg:size-58"
           />
         }
         eyebrow={eyebrow}
         title={album.title}
         subtitle={<ArtistCredits item={album} links={artistLinks} />}
-        phoneMeta={phoneMeta}
         tracks={tracks}
         {...controls}
       />
-      <div className="-mx-5 pl-5 lg:mx-0 lg:pl-0">
-        <TrackList
-          tracks={tracks}
-          variant="album"
-          label={`Songs on ${album.title}`}
-          album={album}
-          rowActions={rowActions}
-          artistLinks={artistLinks}
-          highlight={highlight ?? null}
-        />
-      </div>
+      <TrackList
+        tracks={tracks}
+        variant="album"
+        label={`Songs on ${album.title}`}
+        album={album}
+        rowActions={rowActions}
+        artistLinks={artistLinks}
+        highlight={highlight ?? null}
+      />
     </div>
   );
 }

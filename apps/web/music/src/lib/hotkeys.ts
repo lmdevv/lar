@@ -49,6 +49,10 @@ export const HOTKEYS = defineAppHotkeys({
     hotkey: "Mod+K",
     meta: { name: "Command menu: search and run any command", group: BROWSING },
   },
+  "sidebar.toggle": {
+    hotkey: "Mod+B",
+    meta: { name: "Toggle sidebar", group: BROWSING },
+  },
   "search.focus": { hotkey: "/", meta: { name: "Search", group: BROWSING } },
   "go.home": { hotkey: ["G", "H"], meta: { name: "Home", group: BROWSING } },
   "go.albums": { hotkey: ["G", "A"], meta: { name: "Albums", group: BROWSING } },

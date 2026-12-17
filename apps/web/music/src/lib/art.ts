@@ -44,13 +44,6 @@ export const placeholderGradient = (seed: string, angle = 140): string => {
   return `linear-gradient(in oklab ${angle}deg, ${from} 0%, ${to} 100%)`;
 };
 
-/** The placeholder gradient at a fixed position, for decorative art walls. */
-export const placeholderAt = (index: number, angle = 140): string => {
-  const [from, to] = PLACEHOLDERS[index % PLACEHOLDERS.length] ?? pick("");
-
-  return `linear-gradient(in oklab ${angle}deg, ${from} 0%, ${to} 100%)`;
-};
-
 const lightness = (color: string): number => Number(/oklab\(([\d.]+)%/.exec(color)?.[1] ?? "0");
 
 /** The lighter and darker stops of a cover's placeholder, lighter first, to tint Now Playing. */

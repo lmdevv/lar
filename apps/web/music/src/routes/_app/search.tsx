@@ -89,8 +89,9 @@ function SearchPage() {
     void navigate({ to: "/search", search: { q: value }, replace: true });
 
   return (
-    <div className="flex flex-col gap-5 px-5 pt-safe-top lg:gap-8 lg:px-12 lg:pt-8">
-      <label className="hidden h-row-touch shrink-0 items-center gap-3.5 rounded-md border-field border-transparent bg-surface px-4.5 has-focus-visible:border-accent lg:flex">
+    <div className="flex flex-col gap-8 px-6 pt-6 pb-12 md:px-10 md:pt-8 lg:px-12">
+      <h1 className="sr-only">Search</h1>
+      <label className="flex h-row-touch shrink-0 items-center gap-3.5 rounded-md border-field border-transparent bg-surface px-4.5 has-focus-visible:border-accent">
         <SearchIcon aria-hidden className="size-5.5 text-text" />
         <input
           id={SEARCH_INPUT_ID}
@@ -111,12 +112,9 @@ function SearchPage() {
           </span>
         )}
       </label>
-      <h1 className="font-sans text-phone-large-title leading-10.25 font-heavy tracking-tighter text-text lg:hidden">
-        Search
-      </h1>
 
       {q.trim().length === 0 ? (
-        <p className="max-w-dialog font-sans text-md/md text-text-muted lg:pt-row">
+        <p className="max-w-dialog pt-row font-sans text-md/md text-text-muted">
           Search your songs, albums, and artists. Press / anywhere to come back here.
         </p>
       ) : results === null ? (
@@ -128,8 +126,7 @@ function SearchPage() {
           className={cn("transition-opacity", updating && "opacity-(--opacity-muted)")}
           aria-busy={updating}
         >
-          <DesktopResults results={results} query={forQuery} />
-          <PhoneResults results={results} />
+          <SearchResultsView results={results} query={forQuery} />
         </div>
       )}
     </div>
@@ -138,7 +135,7 @@ function SearchPage() {
 
 function NoResults({ query, onClear }: { readonly query: string; readonly onClear: () => void }) {
   return (
-    <div className="flex w-full max-w-dialog flex-col items-start gap-3 lg:pt-row">
+    <div className="flex w-full max-w-dialog flex-col items-start gap-3 pt-row">
       <h2 className="font-sans text-xl/xl font-heavy tracking-tight text-text">
         Not in your library
       </h2>
@@ -318,7 +315,7 @@ function SongRow({
               "absolute inset-0 flex items-center justify-center bg-dark-canvas/30 text-dark-text outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
               current
                 ? "bg-dark-canvas/35"
-                : "pointer-events-none opacity-0 group-hover/row:pointer-events-auto group-hover/row:opacity-100 focus-visible:pointer-events-auto focus-visible:opacity-100",
+                : "pointer-events-none opacity-0 group-hover/row:pointer-events-auto group-hover/row:opacity-100 focus-visible:pointer-events-auto focus-visible:opacity-100 pointer-coarse:pointer-events-auto pointer-coarse:opacity-100",
             )}
           >
             {current ? (
@@ -338,16 +335,19 @@ function SongRow({
             <ArtistCredits item={track} /> · {track.album}
           </span>
         </span>
-        <span className="font-mono text-sm/xs text-text-muted group-hover/row:hidden">
+        <span className="font-mono text-sm/xs text-text-muted group-hover/row:hidden pointer-coarse:hidden">
           {formatDuration(track.durationMs)}
         </span>
-        <TrackMenu track={track} className="hidden group-hover/row:flex data-popup-open:flex" />
+        <TrackMenu
+          track={track}
+          className="hidden group-hover/row:flex data-popup-open:flex pointer-coarse:flex"
+        />
       </div>
     </TrackMenu>
   );
 }
 
-function DesktopResults({
+function SearchResultsView({
   results,
   query,
 }: {
@@ -357,10 +357,10 @@ function DesktopResults({
   const top = topResult(results, query);
 
   return (
-    <div className="hidden flex-col gap-8 lg:flex">
-      <div className="flex gap-8">
+    <div className="flex flex-col gap-8">
+      <div className="flex flex-col gap-8 xl:flex-row">
         {top === null ? null : (
-          <section className="flex w-95 shrink-0 flex-col gap-3.5">
+          <section className="flex w-full shrink-0 flex-col gap-3.5 xl:w-95">
             <h2 className="font-sans text-lg/md font-semibold tracking-tight text-text">
               Top result
             </h2>
@@ -436,105 +436,6 @@ function DesktopResults({
           ))}
         </section>
       ) : null}
-    </div>
-  );
-}
-
-type Scope = "all" | "songs" | "albums" | "artists";
-
-function PhoneResults({ results }: { readonly results: SearchResults }) {
-  const [scope, setScope] = useState<Scope>("all");
-  const play = usePlayTracks();
-
-  const rows = [
-    ...(scope === "all" || scope === "artists"
-      ? results.artists.map((artist) => ({
-          key: artist.id,
-          node: (
-            <ArtistContextMenu artist={artist}>
-              <Link
-                to="/artists/$artistId"
-                params={{ artistId: artist.id }}
-                className="flex h-row-touch items-center gap-3"
-              >
-                <Artwork url={artist.artUrl} seed={artist.id} round className="size-11" />
-                <span className="flex min-w-0 flex-col gap-px">
-                  <span className="truncate font-sans text-md/base text-text">{artist.name}</span>
-                  <span className="font-sans text-sm/xs text-text-muted">Artist</span>
-                </span>
-              </Link>
-            </ArtistContextMenu>
-          ),
-        }))
-      : []),
-    ...(scope === "all" || scope === "songs"
-      ? results.tracks.map((track, index) => ({
-          key: track.id,
-          node: (
-            <TrackMenu track={track}>
-              <button
-                type="button"
-                onClick={() => void play(results.tracks, { index })}
-                className="flex h-row-touch w-full items-center gap-3 text-left"
-              >
-                <Artwork url={track.artUrl} seed={track.albumId} className="size-11 rounded-xs" />
-                <span className="flex min-w-0 flex-col gap-px">
-                  <span className="truncate font-sans text-md/base text-text">{track.title}</span>
-                  <span className="truncate font-sans text-sm/xs text-text-muted">
-                    Song · <ArtistCredits item={track} links={false} />
-                  </span>
-                </span>
-              </button>
-            </TrackMenu>
-          ),
-        }))
-      : []),
-    ...(scope === "all" || scope === "albums"
-      ? results.albums.map((album) => ({
-          key: album.id,
-          node: (
-            <AlbumContextMenu album={album}>
-              <Link
-                to="/albums/$albumId"
-                params={{ albumId: album.id }}
-                className="flex h-row-touch items-center gap-3"
-              >
-                <Artwork url={album.artUrl} seed={album.id} className="size-11 rounded-xs" />
-                <span className="flex min-w-0 flex-col gap-px">
-                  <span className="truncate font-sans text-md/base text-text">{album.title}</span>
-                  <span className="truncate font-sans text-sm/xs text-text-muted">
-                    Album{album.year === null ? "" : ` · ${album.year}`}
-                  </span>
-                </span>
-              </Link>
-            </AlbumContextMenu>
-          ),
-        }))
-      : []),
-  ];
-
-  return (
-    <div className="flex flex-col gap-5 lg:hidden">
-      <fieldset aria-label="Show" className="m-0 flex min-w-0 gap-2 overflow-x-auto border-0 p-0">
-        {(["all", "songs", "albums", "artists"] as const).map((value) => (
-          <Chip
-            key={value}
-            size="sm"
-            selected={scope === value}
-            onClick={() => setScope(value)}
-            className="px-3.5"
-          >
-            {value === "all" ? "All" : value.charAt(0).toUpperCase() + value.slice(1)}
-          </Chip>
-        ))}
-      </fieldset>
-      <div className="flex flex-col">
-        {rows.length === 0 ? (
-          <p className="font-sans text-md/md text-text-muted">No {scope} match.</p>
-        ) : (
-          rows.map((row) => <div key={row.key}>{row.node}</div>)
-        )}
-      </div>
     </div>
   );
 }

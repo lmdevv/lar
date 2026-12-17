@@ -287,11 +287,9 @@ const homeOf = async (
   browser: Browser,
   baseURL: string | undefined,
   person: Person,
-  phone = false,
+  narrow = false,
 ) => {
-  const options: BrowserContextOptions = phone
-    ? { viewport: { width: 393, height: 852 }, hasTouch: true }
-    : {};
+  const options: BrowserContextOptions = narrow ? { viewport: { width: 393, height: 852 } } : {};
 
   if (baseURL !== undefined) options.baseURL = baseURL;
 
@@ -300,11 +298,10 @@ const homeOf = async (
 
   await signIn(page, person);
   await page.goto("/music/");
-  // The desktop's title greets the person; a phone's is the screen's name.
   await expect(
     page.getByRole("heading", {
       level: 1,
-      name: phone ? "Home" : new RegExp(person.username, "u"),
+      name: new RegExp(person.username, "u"),
     }),
   ).toBeVisible();
 
@@ -562,7 +559,7 @@ test("a person who has played nothing sees what is new and what nobody played", 
   }
 });
 
-test("a phone shows the same shelves in the same order, Back in rotation first", async ({
+test("a narrow viewport shows the same web Home shelves in the same order", async ({
   browser,
   baseURL,
 }) => {
@@ -571,7 +568,7 @@ test("a phone shows the same shelves in the same order, Back in rotation first",
   const { page, close } = await homeOf(browser, baseURL, ana, true);
 
   try {
-    await expect.poll(() => shelvesOf(page)).toEqual(["Back in rotation", ...EVERY_SHELF]);
+    await expect.poll(() => shelvesOf(page)).toEqual(EVERY_SHELF);
     await expect.poll(() => rowsOf(page, "On repeat")).toHaveLength(5);
   } finally {
     await close();

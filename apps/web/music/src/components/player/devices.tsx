@@ -124,7 +124,6 @@ interface RowProps {
   readonly active: boolean;
   readonly isPending: boolean;
   readonly playing: boolean;
-  readonly touch: boolean;
   readonly onSelect: () => void;
   /** An action rather than a place to play, such as connecting a Chromecast. */
   readonly action?: boolean;
@@ -138,7 +137,6 @@ function DeviceRow({
   active,
   isPending,
   playing,
-  touch,
   onSelect,
   action = false,
   disabled = false,
@@ -151,27 +149,16 @@ function DeviceRow({
       disabled={disabled}
       onClick={onSelect}
       className={cn(
-        "flex w-full shrink-0 items-center gap-3 rounded-md border-field border-transparent px-3 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-(--opacity-disabled)",
-        touch ? "h-16 gap-3.5 px-3.5" : "h-row-touch",
+        "flex h-row-touch w-full shrink-0 items-center gap-3 rounded-md border-field border-transparent px-3 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-(--opacity-disabled)",
         active && "bg-surface",
         isPending && "border-accent",
         !active && !isPending && "hover:bg-surface",
       )}
     >
-      <Icon
-        className={cn(
-          "shrink-0",
-          touch ? "size-6" : "size-5.5",
-          active ? "text-text" : "text-text-muted",
-        )}
-      />
+      <Icon className={cn("size-5.5 shrink-0", active ? "text-text" : "text-text-muted")} />
       <span className="flex min-w-0 grow flex-col gap-px">
         <span
-          className={cn(
-            "truncate font-sans text-text",
-            touch ? "text-md/base" : "text-base/sm",
-            active && "font-semibold",
-          )}
+          className={cn("truncate font-sans text-base/sm text-text", active && "font-semibold")}
         >
           {name}
         </span>
@@ -192,7 +179,7 @@ const OUTPUT_ICONS = { cast: CastIcon, airplay: AirplayIcon } as const;
  * the row waits for it.
  * A media server open at a local address is out of a Chromecast's reach, which a note says.
  */
-function ChromecastRow({ cast, touch }: { readonly cast: MusicCast; readonly touch: boolean }) {
+function ChromecastRow({ cast }: { readonly cast: MusicCast }) {
   const { device } = cast;
   const { closePlayOn } = useUi();
 
@@ -211,7 +198,6 @@ function ChromecastRow({ cast, touch }: { readonly cast: MusicCast; readonly tou
         active={false}
         isPending={false}
         playing={false}
-        touch={touch}
         action
         disabled={device === null && cast.connecting}
         onSelect={() => {
@@ -232,13 +218,8 @@ function ChromecastRow({ cast, touch }: { readonly cast: MusicCast; readonly tou
   );
 }
 
-/**
- * The "Play on" list shared by the desktop popover and the phone sheet: this browser first, then
- * a Chromecast it can play through, then your other devices, with the playing one marked, each
- * device's Chromecast or AirPlay receiver named, and a move shown as it starts, and the Jam button.
- * A Jam plays here and offers no other device or Chromecast (ADR 0017).
- */
-export function DeviceList({ touch = false }: { readonly touch?: boolean }) {
+/** A Jam plays here and offers no other device or Chromecast (ADR 0017). */
+export function DeviceList() {
   const player = usePlayer();
   const jam = useJoinedJam();
   const position = usePlayerPosition();
@@ -283,11 +264,10 @@ export function DeviceList({ touch = false }: { readonly touch?: boolean }) {
         active={player.here}
         isPending={target === "here"}
         playing={playing}
-        touch={touch}
         onSelect={() => transfer("here")}
       />
       {jam === null && (cast.available || cast.device !== null) ? (
-        <ChromecastRow cast={cast} touch={touch} />
+        <ChromecastRow cast={cast} />
       ) : null}
       {others.map((device) => {
         const active = device.id === activeId;
@@ -316,7 +296,6 @@ export function DeviceList({ touch = false }: { readonly touch?: boolean }) {
             active={active}
             isPending={isPending}
             playing={playing}
-            touch={touch}
             onSelect={() => transfer({ device: device.id })}
           />
         );

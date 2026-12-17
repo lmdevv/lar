@@ -6,7 +6,7 @@ import { LyricsPane } from "./lyrics-view";
 
 /** What the lyrics pane says for `lyrics`, without tags, entities decoded, spaces folded. */
 const shown = (lyrics: TrackLyrics): string =>
-  renderToStaticMarkup(<LyricsPane lyrics={lyrics} layout="desktop" />)
+  renderToStaticMarkup(<LyricsPane lyrics={lyrics} />)
     .replaceAll(/<[^>]+>/gu, " ")
     .replaceAll("&#x27;", "'")
     .replaceAll(/\s+/gu, " ")

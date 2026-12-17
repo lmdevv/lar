@@ -10,18 +10,18 @@ import { toast } from "sonner";
 
 import { useHiddenJam } from "@/components/jam/jam";
 import { JamBand } from "@/components/jam/jam-band";
-import { DeviceSheet } from "@/components/player/device-sheet";
+import { ShellPlayOnDialog } from "@/components/player/play-on-dialog";
 import { PlayerBar } from "@/components/player/player-bar";
 import { PlayingLyricsProvider } from "@/components/player/playing-lyrics";
 import { HOTKEYS } from "@/lib/hotkeys";
 import { ChunkLoadError, lazyChunk } from "@/lib/lazy-chunk";
 import { useOpenedOnce } from "@/lib/use-opened-once";
+import { cn } from "@/lib/utils";
 import { whenSettled } from "@/lib/when-settled";
 
 import { ConnectionBanners } from "./banners";
 import { KeyboardShortcuts } from "./keyboard";
-import { PhoneChrome } from "./phone-chrome";
-import { Sidebar } from "./sidebar";
+import { Sidebar, SidebarBar } from "./sidebar";
 import { UiStateProvider, useUi } from "./ui-state";
 
 const surfaces = {
@@ -120,11 +120,6 @@ function OnDemand({
   ) : null;
 }
 
-/**
- * The signed-in frame. Desktop: sidebar, main column, optional queue panel, and the player bar,
- * inset on white in light mode and as rounded panels on a black canvas in dark mode. Phone: the
- * page with the glass mini player and tab bar floating over it.
- */
 export function AppShell({ children }: { readonly children: ReactNode }) {
   return (
     <UiStateProvider>
@@ -144,7 +139,7 @@ export function AppShell({ children }: { readonly children: ReactNode }) {
 function Surfaces() {
   const ui = useUi();
   const { commandOpen, setCommandOpen, newPlaylist, closeNewPlaylist } = ui;
-  const { nowPlaying, setNowPlaying, jamOpen, setJamOpen } = ui;
+  const { nowPlaying, setNowPlaying, jamOpen, setJamOpen, setSidebarDrawerOpen } = ui;
   const hasTrack = useHasTrack();
   const { pathname } = useLocation();
 
@@ -157,7 +152,8 @@ function Surfaces() {
 
     lastPath.current = pathname;
     setNowPlaying(null);
-  }, [pathname, setNowPlaying]);
+    setSidebarDrawerOpen(false);
+  }, [pathname, setNowPlaying, setSidebarDrawerOpen]);
 
   return (
     <>
@@ -170,7 +166,7 @@ function Surfaces() {
       <OnDemand open={nowPlaying !== null && hasTrack} onFailed={() => setNowPlaying(null)}>
         <NowPlaying />
       </OnDemand>
-      <DeviceSheet />
+      <ShellPlayOnDialog />
       <OnDemand open={jamOpen} onFailed={() => setJamOpen(false)}>
         <JamPanel />
       </OnDemand>
@@ -179,21 +175,21 @@ function Surfaces() {
 }
 
 function Frame({ children }: { readonly children: ReactNode }) {
-  const { queueOpen, setQueueOpen } = useUi();
+  const { sidebarOpen, queueOpen, setQueueOpen } = useUi();
   const hasTrack = useHasTrack();
   const hasPlayer = useHiddenJam() !== null || hasTrack;
 
   return (
     <div className="flex h-dvh flex-col bg-bg dark:bg-dark-canvas">
-      <div className="flex min-h-0 grow lg:pt-2 lg:pl-2 lg:dark:gap-2 lg:dark:p-2">
+      <div
+        className={cn("relative flex min-h-0 grow md:dark:p-2", sidebarOpen && "md:pt-2 md:pl-2")}
+      >
         <Sidebar />
-        <div className="flex min-w-0 grow flex-col overflow-clip lg:dark:rounded-md dark:bg-bg">
+        <div className="flex min-w-0 grow flex-col overflow-clip md:dark:rounded-md dark:bg-bg">
+          <SidebarBar />
           <ConnectionBanners />
           <JamBand />
-          <main
-            id="main"
-            className={`relative min-h-0 grow overflow-y-auto overscroll-contain ${hasPlayer ? "pb-50" : "pb-35"} lg:pb-0`}
-          >
+          <main id="main" className="relative min-h-0 grow overflow-y-auto overscroll-contain">
             {children}
           </main>
         </div>
@@ -204,7 +200,6 @@ function Frame({ children }: { readonly children: ReactNode }) {
         ) : null}
       </div>
       <PlayerBar />
-      <PhoneChrome />
     </div>
   );
 }

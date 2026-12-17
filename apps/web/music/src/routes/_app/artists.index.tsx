@@ -31,18 +31,17 @@ const skeleton = Array.from({ length: 12 }, (_, index) => (
   </div>
 ));
 
-/** The artists screen around its grid: the header, with the artist count once it loads. */
 function ArtistsFrame({
   eyebrow,
   children,
 }: {
-  readonly eyebrow: string | null;
+  readonly eyebrow?: string | undefined;
   readonly children: ReactNode;
 }) {
   return (
-    <div className="flex flex-col gap-7 px-5 pt-safe-top lg:px-12 lg:pt-row">
-      <PageHeader eyebrow={eyebrow} title="Artists" />
-      <div className="grid grid-cols-2 gap-x-3 gap-y-6 sm:grid-cols-3 lg:gap-x-5 lg:gap-y-7 xl:grid-cols-6">
+    <div className="flex flex-col gap-7 px-6 pt-6 pb-12 md:px-10 md:pt-row lg:px-12">
+      <PageHeader eyebrow={eyebrow} reserveEyebrow title="Artists" />
+      <div className="grid grid-cols-2 gap-x-4 gap-y-6 sm:grid-cols-3 md:grid-cols-4 md:gap-x-5 md:gap-y-7 xl:grid-cols-6">
         {children}
       </div>
     </div>
@@ -50,7 +49,7 @@ function ArtistsFrame({
 }
 
 function ArtistsSkeleton() {
-  return <ArtistsFrame eyebrow={null}>{skeleton}</ArtistsFrame>;
+  return <ArtistsFrame>{skeleton}</ArtistsFrame>;
 }
 
 function ArtistsPage() {
@@ -59,7 +58,7 @@ function ArtistsPage() {
   const paged = usePages(music.artists.list, artistsPage, PAGE_SIZE);
 
   return (
-    <ArtistsFrame eyebrow={home === undefined ? null : plural(home.stats.artists, "artist")}>
+    <ArtistsFrame eyebrow={home === undefined ? undefined : plural(home.stats.artists, "artist")}>
       <Paged
         paged={paged}
         skeleton={skeleton}

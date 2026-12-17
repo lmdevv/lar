@@ -5,7 +5,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { Link } from "@tanstack/react-router";
 import type { LinkProps } from "@tanstack/react-router";
-import { ChevronRightIcon, PlayIcon } from "lucide-react";
+import { PlayIcon } from "lucide-react";
 import { memo, useCallback } from "react";
 import type { ReactNode } from "react";
 
@@ -76,19 +76,15 @@ export const usePlayArtist = (): ((artistId: ArtistId, shuffle?: boolean) => Pro
   );
 };
 
-/**
- * The heavy screen title with a mono eyebrow, for desktop headers.
- *
- * @param eyebrow - The line above the title; `null` while it loads, which keeps its line so the
- *   page doesn't move down when it arrives.
- */
 export function PageHeader({
   eyebrow,
+  reserveEyebrow = false,
   title,
   actions,
   className,
 }: {
-  readonly eyebrow?: string | null | undefined;
+  readonly eyebrow?: string | undefined;
+  readonly reserveEyebrow?: boolean;
   readonly title: string;
   readonly actions?: ReactNode;
   readonly className?: string;
@@ -96,15 +92,15 @@ export function PageHeader({
   return (
     <header className={cn("flex flex-wrap items-end justify-between gap-4", className)}>
       <div className="flex min-w-0 flex-col gap-1.5">
-        {eyebrow === undefined ? null : (
+        {eyebrow !== undefined || reserveEyebrow ? (
           <span
-            aria-hidden={eyebrow === null ? true : undefined}
+            aria-hidden={eyebrow === undefined ? true : undefined}
             className="font-mono text-xs/xs tracking-mono text-text-muted uppercase"
           >
             {eyebrow ?? "\u00a0"}
           </span>
-        )}
-        <h1 className="font-sans text-phone-large-title leading-10.25 font-heavy tracking-tighter text-text lg:text-2xl/2xl lg:tracking-display">
+        ) : null}
+        <h1 className="font-sans text-xl/xl font-heavy tracking-display text-text md:text-2xl/2xl">
           {title}
         </h1>
       </div>
@@ -113,11 +109,6 @@ export function PageHeader({
   );
 }
 
-/**
- * A section title with an optional "See all" link. Phones show the iOS chevron instead.
- *
- * @param id - The title's id, for a section named by it (`aria-labelledby`).
- */
 export function SectionHeader({
   title,
   to,
@@ -131,33 +122,11 @@ export function SectionHeader({
 }) {
   return (
     <div className={cn("flex items-baseline justify-between gap-4", className)}>
-      {to === undefined ? (
-        <h2
-          id={id}
-          className="font-sans text-phone-title leading-lg font-bold tracking-snug text-text lg:text-lg/lg lg:font-semibold lg:tracking-tight"
-        >
-          {title}
-        </h2>
-      ) : (
-        <Link to={to} className="group flex items-center gap-1 lg:pointer-events-none">
-          <h2
-            id={id}
-            className="font-sans text-phone-title leading-lg font-bold tracking-snug text-text lg:text-lg/lg lg:font-semibold lg:tracking-tight"
-          >
-            {title}
-          </h2>
-          <ChevronRightIcon
-            aria-hidden
-            className="size-4.5 text-text-muted lg:hidden"
-            strokeWidth={2.5}
-          />
-        </Link>
-      )}
+      <h2 id={id} className="font-sans text-lg/lg font-semibold tracking-tight text-text">
+        {title}
+      </h2>
       {to === undefined ? null : (
-        <Link
-          to={to}
-          className="hidden font-sans text-sm/xs font-medium text-text-muted hover:text-text lg:block"
-        >
+        <Link to={to} className="font-sans text-sm/xs font-medium text-text-muted hover:text-text">
           See all
         </Link>
       )}
@@ -275,7 +244,7 @@ export function AlbumRowSkeleton({
   return (
     <div className="flex flex-col gap-4">
       {title ? <Skeleton className="h-3.5 w-45 rounded-xs" /> : null}
-      <div className="grid grid-cols-2 gap-5 sm:grid-cols-3 xl:grid-cols-6">
+      <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 md:gap-5 xl:grid-cols-6">
         {Array.from({ length: count }, (_, index) => (
           <div key={index} className="flex flex-col gap-2.5">
             <Skeleton className="aspect-square w-full rounded-md" />

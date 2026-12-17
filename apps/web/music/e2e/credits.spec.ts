@@ -230,66 +230,6 @@ test("an admin who doesn't manage the library sees no artist credits to correct"
   await expect(page.getByRole("button", { name: "Correct" })).toHaveCount(0);
 });
 
-test.describe("on a phone", () => {
-  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
-
-  test("a song's names are text in its rows: a tap plays the song, and its menu opens each artist", async ({
-    page,
-  }) => {
-    if (stack === null) return;
-
-    await signIn(page, await createPerson(stack, "phone-listener", "member"));
-    await page.goto(`/music/albums/${duetsAlbumId}`);
-
-    const row = sharedRow(page);
-    const names = row.getByText(DUET, { exact: true });
-    const menu = row.getByRole("button", { name: `More actions for ${SHARED_SONG}` });
-
-    // The whole row is one play button, so the names under it are text: no artist link that a
-    // tap never reaches but Tab does.
-    await expect(names).toBeVisible();
-    await expect(row.getByRole("link")).toHaveCount(0);
-
-    await row.getByRole("button", { name: `Play ${SHARED_SONG}` }).focus();
-    await page.keyboard.press("Tab");
-    await expect(menu).toBeFocused();
-
-    // A tap on the first name plays the song and stays on the album.
-    await names.evaluate((element) => element.scrollIntoView({ block: "center" }));
-
-    const box = await names.boundingBox();
-
-    if (box === null) throw new Error("the names have no box");
-
-    await page.touchscreen.tap(box.x + 4, box.y + box.height / 2);
-    await expect(
-      page.getByRole("button", { name: `Open Now Playing: ${SHARED_SONG}` }),
-    ).toBeVisible();
-    await expect(page).toHaveURL(new RegExp(`/music/albums/${duetsAlbumId}$`, "u"));
-
-    // Up next in Now Playing, the featured song's row plays it and names both artists as text.
-    await page.getByRole("button", { name: `Open Now Playing: ${SHARED_SONG}` }).tap();
-    await page.getByRole("button", { name: "Queue", exact: true }).tap();
-
-    const next = page.getByTestId("queue-row").filter({ hasText: "Night Ride" });
-
-    await expect(next).toContainText(`${ANA} & ${CORA}`);
-    await expect(next.getByRole("link")).toHaveCount(0);
-    await page.getByRole("button", { name: "Close Now Playing" }).tap();
-
-    // The row's menu opens each artist.
-    await menu.tap();
-    await page.getByRole("menuitem", { name: "Go to artist" }).tap();
-    await page.getByRole("menuitem", { name: BRUNO, exact: true }).tap();
-    await expect(page.getByRole("heading", { name: BRUNO, level: 1 })).toBeVisible();
-
-    const songs = page.getByRole("region", { name: "Songs" });
-
-    await expect(songs).toContainText(DUET);
-    await expect(songs.getByRole("link", { name: ANA, exact: true })).toHaveCount(0);
-  });
-});
-
 test("a guest link to a song shows every artist it credits, as text", async ({ browser }) => {
   if (stack === null || library === undefined || featuredSong === undefined) return;
 

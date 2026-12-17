@@ -32,7 +32,7 @@ export function CommandMenu() {
         <DialogBackdrop />
         <DialogPopup
           aria-label="Command menu"
-          className="fixed inset-x-2 top-2 z-50 flex max-h-dvh-inset-sm flex-col overflow-hidden rounded-lg border border-border bg-surface-raised text-text shadow-command outline-none data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 lg:inset-x-auto lg:top-27.5 lg:left-1/2 lg:w-195 lg:-translate-x-1/2"
+          className="fixed inset-x-2 top-2 z-50 flex max-h-dvh-inset-sm flex-col overflow-hidden rounded-lg border border-border bg-surface-raised text-text shadow-command outline-none data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 md:inset-x-auto md:top-27.5 md:left-1/2 md:w-195 md:-translate-x-1/2"
         >
           {commandOpen ? <Menu onClose={close} /> : null}
         </DialogPopup>
@@ -237,7 +237,7 @@ function Menu({ onClose }: { readonly onClose: () => void }) {
           </span>
         </div>
       ) : (
-        <div className="flex min-h-0 grow lg:h-110 lg:grow-0">
+        <div className="flex min-h-0 grow md:h-110 md:grow-0">
           <div
             ref={list}
             id="command-list"
@@ -245,8 +245,8 @@ function Menu({ onClose }: { readonly onClose: () => void }) {
             tabIndex={-1}
             aria-label="Results and commands"
             className={cn(
-              "flex w-full shrink-0 flex-col gap-px overflow-y-auto p-2 lg:w-90 lg:border-r lg:border-border",
-              detail && "max-lg:hidden",
+              "flex w-full shrink-0 flex-col gap-px overflow-y-auto p-2 md:w-90 md:border-r md:border-border",
+              detail && "max-md:hidden",
             )}
           >
             {items.map((item, index) => (
@@ -266,7 +266,7 @@ function Menu({ onClose }: { readonly onClose: () => void }) {
           <div
             className={cn(
               "min-w-0 grow overflow-y-auto",
-              detail ? "flex" : "max-lg:hidden lg:flex",
+              detail ? "flex" : "max-md:hidden md:flex",
             )}
           >
             {current === undefined ? null : (
@@ -282,7 +282,7 @@ function Menu({ onClose }: { readonly onClose: () => void }) {
         </div>
       )}
 
-      <div className="hidden h-11 shrink-0 items-center gap-3.5 border-t border-border bg-surface pr-3 pl-5 lg:flex">
+      <div className="hidden h-11 shrink-0 items-center gap-3.5 border-t border-border bg-surface pr-3 pl-5 md:flex">
         <span className="flex grow">
           <MusicMark className="size-5" />
         </span>

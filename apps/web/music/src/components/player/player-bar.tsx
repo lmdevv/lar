@@ -13,7 +13,6 @@ import { Artwork } from "@/components/library/artwork";
 import { LikeButton } from "@/components/library/like-button";
 import { useUi } from "@/components/shell/ui-state";
 import { HOTKEYS } from "@/lib/hotkeys";
-import { useIsDesktop } from "@/lib/use-media";
 
 import {
   PlayPauseButton,
@@ -26,14 +25,8 @@ import {
 import { perform, playingElsewhere } from "./player-actions";
 import { barTools } from "./bar-tools";
 import { DeviceList } from "./devices";
-import { shownSurface } from "./play-on";
 
-/**
- * The desktop player bar: the song on the left, transport and progress in the middle,
- * queue, device, and volume on the right. It shows the buffering, stream error, media
- * offline, and remote control states. Volume stays with the device that plays, as Connect keeps no
- * remote volume (ADR 0018), so the bar hides it while another device plays.
- */
+/** Volume stays with the playing device because Connect keeps no remote volume (ADR 0018). */
 export function PlayerBar() {
   const player = usePlayer();
   const { setNowPlaying, queueOpen, toggleQueue } = useUi();
@@ -57,19 +50,19 @@ export function PlayerBar() {
   const buffering = tools === "buffering";
 
   return (
-    <div className="hidden shrink-0 flex-col lg:flex">
+    <div className="flex shrink-0 flex-col">
       <section
         aria-label="Player"
-        className="flex h-20 shrink-0 items-center gap-6 border-t border-border bg-bg px-6 dark:border-transparent dark:bg-dark-canvas"
+        className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 border-t border-border bg-bg px-4 py-2.5 md:h-20 md:flex-nowrap md:gap-6 md:px-6 md:py-0 dark:border-transparent dark:bg-dark-canvas"
       >
         {track === null ? (
-          <span className="w-80 shrink-0 font-sans text-base/sm font-semibold text-text">
+          <span className="min-w-0 flex-1 font-sans text-base/sm font-semibold text-text md:w-64 md:flex-none lg:w-80">
             Hidden song
           </span>
         ) : (
           <div
             className={cn(
-              "flex w-80 shrink-0 items-center gap-3",
+              "flex min-w-0 flex-1 items-center gap-3 md:w-64 md:flex-none lg:w-80",
               offline && "opacity-(--opacity-disabled)",
             )}
           >
@@ -83,7 +76,10 @@ export function PlayerBar() {
                 <Artwork
                   url={track.artUrl}
                   seed={track.albumId}
-                  className={cn("size-12 rounded-sm", failed && "opacity-(--opacity-disabled)")}
+                  className={cn(
+                    "size-10 rounded-sm md:size-12",
+                    failed && "opacity-(--opacity-disabled)",
+                  )}
                 />
               </button>
             </Tooltip>
@@ -128,29 +124,37 @@ export function PlayerBar() {
             </Button>
           </div>
         ) : (
-          <div className="flex min-w-0 grow flex-col items-center gap-1.5">
-            <div className="flex items-center gap-5">
-              <ShuffleButton />
+          <div className="contents md:flex md:min-w-0 md:grow md:flex-col md:items-center md:gap-1.5">
+            <div className="flex items-center gap-3 md:gap-5">
+              <span className="hidden sm:contents">
+                <ShuffleButton />
+              </span>
               <SkipButton direction="previous" />
               <PlayPauseButton />
               <SkipButton direction="next" />
-              <RepeatButton />
+              <span className="hidden sm:contents">
+                <RepeatButton />
+              </span>
             </div>
-            {track === null ? null : <Progress className="max-w-130" />}
+            {track === null ? null : (
+              <Progress className="order-last basis-full md:order-none md:max-w-130 md:basis-auto" />
+            )}
           </div>
         )}
 
-        <div className="flex w-80 shrink-0 items-center justify-end gap-4">
+        <div className="flex shrink-0 items-center justify-end gap-3 md:w-64 md:gap-4 lg:w-80">
           {failed ? (
-            <span className="truncate font-mono text-xs/xs tracking-mono text-text-muted">
+            <span className="hidden truncate font-mono text-xs/xs tracking-mono text-text-muted sm:inline">
               {player.error}
             </span>
           ) : offline ? null : buffering ? (
-            <span className="font-mono text-xs/xs tracking-mono text-text-muted">BUFFERING…</span>
+            <span className="hidden font-mono text-xs/xs tracking-mono text-text-muted sm:inline">
+              BUFFERING…
+            </span>
           ) : (
             <>
               {remote === null ? null : (
-                <Badge tone="surface" className="max-w-40 text-text">
+                <Badge tone="surface" className="hidden max-w-40 text-text lg:inline-flex">
                   <span className="truncate">On {remote.name}</span>
                 </Badge>
               )}
@@ -174,7 +178,11 @@ export function PlayerBar() {
             </>
           )}
           {track === null ? null : <DevicePickerButton />}
-          {track !== null && tools === "tools" && remote === null ? <Volume /> : null}
+          {track !== null && tools === "tools" && remote === null ? (
+            <div className="hidden lg:flex">
+              <Volume />
+            </div>
+          ) : null}
         </div>
       </section>
       <RemoteBand />
@@ -185,8 +193,6 @@ export function PlayerBar() {
 function DevicePickerButton() {
   const { playOn, openPlayOn, closePlayOn, setPlayOnPopoverMounted } = useUi();
   const onlineCount = usePlayer().devices.length + 1;
-  const desktop = useIsDesktop();
-  const shown = shownSurface(playOn, desktop);
 
   useEffect(() => {
     setPlayOnPopoverMounted(true);
@@ -196,7 +202,7 @@ function DevicePickerButton() {
 
   return (
     <Popover
-      open={shown === "popover"}
+      open={playOn === "popover"}
       onOpenChange={(open) => (open ? openPlayOn() : closePlayOn())}
     >
       <Tooltip label="Play on another device" shortcut={HOTKEYS["devices.toggle"].defaultHotkey}>
@@ -207,7 +213,7 @@ function DevicePickerButton() {
           <SpeakerIcon className="size-5" />
         </PopoverTrigger>
       </Tooltip>
-      <PopoverContent className="w-95 gap-0.5 p-2">
+      <PopoverContent className="w-95 max-w-[calc(100vw-2rem)] gap-0.5 p-2">
         <div className="flex items-center justify-between px-3 pt-2.5 pb-2">
           <span className="font-sans text-md/base font-semibold text-text">Play on</span>
           <span className="font-mono text-xs/xs tracking-mono text-text-muted">
@@ -228,7 +234,7 @@ function RemoteBand() {
   const { Icon, name } = elsewhere;
 
   return (
-    <output className="flex h-7 shrink-0 items-center justify-end gap-2 bg-accent px-6 text-on-accent">
+    <output className="flex h-7 shrink-0 items-center justify-end gap-2 bg-accent px-4 text-on-accent md:px-6">
       <Icon aria-hidden className="size-3.5" />
       <span className="font-sans text-sm/xs font-semibold">Playing on {name}</span>
     </output>

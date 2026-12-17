@@ -29,10 +29,6 @@ const actionLabel = (view: NonNullable<SessionView>): string => {
   return view.state === "joined" && view.role === "host" ? "Manage" : "Open";
 };
 
-/**
- * The Jam band above the main column, on desktop and phone: whose Jam this is and who is in it, or
- * that the Jam ended. Opens the Jam panel.
- */
 export function JamBand() {
   const { view } = useMusicSession();
   const { setJamOpen } = useUi();

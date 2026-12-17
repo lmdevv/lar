@@ -29,7 +29,6 @@ import { asArtistId } from "@/lib/models";
 import type { ArtistId, Track } from "@/lib/models";
 import { PAGE_ROWS, preloadAllRows, useAllRows } from "@/lib/pages";
 import { useMusic, useRead } from "@/lib/platform";
-import { useIsDesktop } from "@/lib/use-media";
 
 const MISSING: MissingCopy = {
   title: "This artist isn't in your library anymore",
@@ -71,8 +70,8 @@ const TOP_SONGS = 10;
 function ArtistSkeleton() {
   return (
     <div aria-hidden className="flex flex-col gap-8 pb-12">
-      <Skeleton className="h-65 w-full shrink-0 rounded-none lg:h-75" />
-      <div className="flex flex-col gap-12 px-5 lg:flex-row lg:px-12">
+      <Skeleton className="h-65 w-full shrink-0 rounded-none md:h-75" />
+      <div className="flex flex-col gap-12 px-6 md:px-10 lg:flex-row lg:px-12">
         <div className="flex w-full shrink-0 flex-col gap-3.5 lg:w-sidebar">
           <SkeletonLine className="font-sans text-lg/lg" bar="h-4 w-36" />
           <Skeleton className="aspect-square w-full max-w-sidebar rounded-md" />
@@ -134,7 +133,7 @@ function ArtistPage() {
   return (
     <div className="flex flex-col gap-8 pb-12">
       <header
-        className="relative flex h-65 shrink-0 flex-col justify-end gap-3.5 overflow-hidden px-5 pb-7 lg:h-75 lg:px-12"
+        className="relative flex h-65 shrink-0 flex-col justify-end gap-3.5 overflow-hidden px-6 pb-7 md:h-75 md:px-10 lg:px-12"
         style={{
           backgroundImage: `linear-gradient(in oklab 180deg, transparent 30%, color-mix(in oklab, var(--color-dark-hero-scrim) 55%, transparent) 100%), linear-gradient(in oklab 120deg, var(--color-dark-hero-start) 0%, var(--color-dark-hero-end) 60%, ${from} 100%)`,
         }}
@@ -163,7 +162,7 @@ function ArtistPage() {
           </Tooltip>
           {/* Two lines at most, each as tall as the font's ascent and descent, so a long name
               stays inside the hero and the clamp never cuts a descender. */}
-          <h1 className="line-clamp-2 min-w-0 grow font-sans text-phone-large-title leading-10.25 font-heavy tracking-tighter text-dark-text lg:text-display lg:leading-19.5 lg:tracking-display">
+          <h1 className="line-clamp-2 min-w-0 grow font-sans text-xl leading-9 font-heavy tracking-display text-dark-text md:text-2xl md:leading-12.25 xl:text-display xl:leading-19.5">
             {artist.name}
           </h1>
           <CollectionMenu
@@ -175,7 +174,7 @@ function ArtistPage() {
         </div>
       </header>
 
-      <div className="flex flex-col gap-12 px-5 lg:flex-row lg:px-12">
+      <div className="flex flex-col gap-12 px-6 md:px-10 lg:flex-row lg:px-12">
         {latest === undefined ? null : (
           <section className="flex w-full shrink-0 flex-col gap-3.5 lg:w-sidebar">
             <h2 className="font-sans text-lg/lg font-semibold tracking-tight text-text">
@@ -210,9 +209,9 @@ function ArtistPage() {
       </div>
 
       {albums.length > 1 ? (
-        <section className="flex flex-col gap-4 px-5 lg:px-12">
+        <section className="flex flex-col gap-4 px-5 md:px-10 lg:px-12">
           <SectionHeader title="Albums" />
-          <div className="grid grid-cols-2 gap-x-3 gap-y-6 sm:grid-cols-3 lg:gap-5 xl:grid-cols-6">
+          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 md:gap-5 xl:grid-cols-6">
             {albums.map((album) => (
               <AlbumCard
                 key={album.id}
@@ -319,7 +318,6 @@ function SongRow({
   readonly onPlay: () => void;
 }) {
   const player = usePlayer();
-  const desktop = useIsDesktop();
   const current = player.track?.id === track.id;
   const shared = creditsOf(track).some((credit) => credit.artistId !== artistId);
 
@@ -329,12 +327,6 @@ function SongRow({
         className="group/row relative flex h-13 shrink-0 items-center gap-3 rounded-sm px-2 hover:bg-surface has-[[data-popup-open]]:bg-surface data-popup-open:bg-surface"
         onDoubleClick={onPlay}
       >
-        <button
-          type="button"
-          aria-label={`Play ${track.title}`}
-          onClick={onPlay}
-          className="absolute inset-0 lg:hidden"
-        />
         <Artwork url={track.artUrl} seed={track.albumId} className="size-row rounded-xs">
           {current ? (
             <span className="absolute inset-0 flex items-end justify-center pb-2.5">
@@ -345,7 +337,7 @@ function SongRow({
               type="button"
               aria-label={`Play ${track.title}`}
               onClick={onPlay}
-              className="absolute inset-0 flex items-center justify-center bg-dark-canvas/30 text-dark-text outline-none pointer-events-none opacity-0 group-hover/row:pointer-events-auto group-hover/row:opacity-100 focus-visible:pointer-events-auto focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring/50"
+              className="absolute inset-0 flex items-center justify-center bg-dark-canvas/30 text-dark-text outline-none pointer-events-none opacity-0 group-hover/row:pointer-events-auto group-hover/row:opacity-100 focus-visible:pointer-events-auto focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring/50 pointer-coarse:pointer-events-auto pointer-coarse:opacity-100"
             >
               <PlayIcon className="size-4" fill="currentColor" strokeWidth={0} />
             </button>
@@ -360,9 +352,7 @@ function SongRow({
           <span className="truncate font-sans text-sm/xs text-text-muted">
             {shared ? (
               <>
-                {/* On a phone the row is one play button, so the names are text and its menu
-                    opens each artist. */}
-                <ArtistCredits item={track} links={desktop} />
+                <ArtistCredits item={track} links />
                 {" · "}
               </>
             ) : null}
@@ -372,17 +362,17 @@ function SongRow({
         <LikeButton
           track={track}
           className={cn(
-            "relative hidden size-9 opacity-0 group-hover/row:opacity-100 lg:flex",
+            "relative hidden size-9 opacity-0 group-hover/row:opacity-100 sm:flex pointer-coarse:opacity-100",
             track.liked && "opacity-100",
           )}
           iconClassName="size-4.5"
         />
-        <span className="hidden w-12 shrink-0 text-right font-mono text-sm/xs text-text-muted lg:block">
+        <span className="hidden w-12 shrink-0 text-right font-mono text-sm/xs text-text-muted sm:block">
           {formatDuration(track.durationMs)}
         </span>
         <TrackMenu
           track={track}
-          className="relative lg:opacity-0 lg:group-hover/row:opacity-100 lg:data-popup-open:opacity-100"
+          className="relative opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 data-popup-open:opacity-100 pointer-coarse:opacity-100"
         />
       </div>
     </TrackMenu>

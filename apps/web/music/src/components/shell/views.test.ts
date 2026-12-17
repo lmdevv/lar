@@ -61,42 +61,35 @@ describe("lyricsToggled", () => {
 
 describe("queueChange", () => {
   it("switches Now Playing to its queue and back to the cover", () => {
-    expect(queueChange({ view: "player", panelOpen: false, desktop: true }, true)).toEqual({
+    expect(queueChange({ view: "player", panelOpen: false }, true)).toEqual({
       kind: "view",
       view: "queue",
     });
-    expect(queueChange({ view: "lyrics", panelOpen: true, desktop: true }, true)).toEqual({
+    expect(queueChange({ view: "lyrics", panelOpen: true }, true)).toEqual({
       kind: "view",
       view: "queue",
     });
-    expect(queueChange({ view: "queue", panelOpen: false, desktop: false }, true)).toEqual({
+    expect(queueChange({ view: "queue", panelOpen: false }, true)).toEqual({
       kind: "view",
       view: "player",
     });
   });
 
-  it("opens and closes the desktop panel while Now Playing is closed", () => {
-    expect(queueChange({ view: null, panelOpen: false, desktop: true }, true)).toEqual({
+  it("opens and closes the queue panel while Now Playing is closed", () => {
+    expect(queueChange({ view: null, panelOpen: false }, true)).toEqual({
       kind: "panel",
       open: true,
     });
-    expect(queueChange({ view: null, panelOpen: true, desktop: true }, true)).toEqual({
+    expect(queueChange({ view: null, panelOpen: true }, true)).toEqual({
       kind: "panel",
       open: false,
     });
   });
 
-  it("opens Now Playing on the queue on a phone, which has no panel", () => {
-    expect(queueChange({ view: null, panelOpen: false, desktop: false }, true)).toEqual({
-      kind: "view",
-      view: "queue",
-    });
-  });
-
   it("only ever opens the queue when it does not toggle", () => {
     fc.assert(
-      fc.property(view, fc.boolean(), fc.boolean(), (current, panelOpen, desktop) => {
-        const change = queueChange({ view: current, panelOpen, desktop }, false);
+      fc.property(view, fc.boolean(), (current, panelOpen) => {
+        const change = queueChange({ view: current, panelOpen }, false);
 
         expect(change).toEqual(
           change.kind === "view" ? { kind: "view", view: "queue" } : { kind: "panel", open: true },

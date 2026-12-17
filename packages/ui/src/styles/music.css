@@ -70,7 +70,6 @@
   --opacity-disabled: 40%;
   --opacity-tint: 8%;
   --opacity-tint-strong: 18%;
-  --breakpoint-phone: 390px;
   --breakpoint-desktop: 1440px;
   --container-sidebar: 240px;
   --container-dialog: 560px;
@@ -101,33 +100,15 @@
   --color-dark-hero-start: oklab(34.8% 0 0);
   --color-dark-hero-end: oklab(19.6% 0 0);
   --color-dark-hero-scrim: oklab(14.5% 0 0);
-  --text-3xs: 10px;
-  --text-2xs: 11px;
-  --text-phone-subhead: 15px;
-  --text-phone-body: 17px;
-  --text-phone-title: 22px;
-  --text-phone-card: 24px;
-  --text-phone-large-title: 34px;
   --text-lyric: 36px;
-  --text-phone-lyric: 30px;
-  --tracking-snug: -0.01em;
-  --tracking-tighter: -0.02em;
   --radius-3xs: 1px;
   --radius-2xs: 3px;
   --radius-xs: 4px;
-  --radius-phone-art: 10px;
-  --radius-phone-card: 14px;
-  --radius-sheet: 20px;
   --border-width-hairline: 0.5px;
   --border-width-field: 1.5px;
   --blur-scrim: 2px;
-  --spacing-safe-top: max(16px, env(safe-area-inset-top));
-  --spacing-safe-top-sm: max(12px, env(safe-area-inset-top));
-  --spacing-safe-bottom: max(26px, env(safe-area-inset-bottom));
-  --spacing-safe-bottom-lg: max(30px, env(safe-area-inset-bottom));
   --spacing-dvh-inset: calc(100dvh - 2rem);
   --spacing-dvh-inset-sm: calc(100dvh - 1rem);
-  --spacing-dvh-sheet: 85dvh;
   --spacing-dvh-message: 60dvh;
   --spacing-dvh-device-list: min(440px, 60dvh);
   --spacing-now-playing-cover: min(560px, 58vh);
@@ -139,16 +120,13 @@
   --shadow-toast: inset 0 1px 0 rgb(255 255 255 / 14%), 0 10px 30px rgb(0 0 0 / 45%);
   --shadow-segment: 0 1px 3px color-mix(in oklab, var(--color-shadow) 12%, transparent);
   --shadow-cover: 0 20px 48px var(--color-shadow-cover);
-  --shadow-cover-phone: 0 18px 40px rgb(0 0 0 / 22%);
   --shadow-glass: 0 8px 28px var(--color-shadow-glass);
   --shadow-command: 0 1px 2px rgb(0 0 0 / 4%), 0 24px 64px rgb(0 0 0 / 16%);
   --shadow-art-preview: 0 12px 32px rgb(0 0 0 / 22%);
   --shadow-now-playing-art: 0 40px 80px rgb(0 0 0 / 45%);
   --shadow-now-playing-art-sm: 0 32px 64px rgb(0 0 0 / 45%);
-  --shadow-now-playing-art-phone: 0 24px 48px rgb(0 0 0 / 40%);
   --shadow-drop-before: inset 0 2px 0 var(--color-accent);
   --shadow-drop-after: inset 0 -2px 0 var(--color-accent);
-  --shadow-now-playing-thumb: 0 6px 14px rgb(0 0 0 / 35%);
 }
 
 .dark {

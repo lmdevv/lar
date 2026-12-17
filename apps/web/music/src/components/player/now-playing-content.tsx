@@ -27,27 +27,25 @@ import { UpcomingQueue, useClearQueue, useUpNext } from "./queue";
 const glassButton =
   "flex shrink-0 items-center justify-center rounded-full bg-text/10 text-text outline-none hover:bg-text/16 focus-visible:ring-2 focus-visible:ring-ring/50";
 
-interface DesktopNowPlayingProps {
+interface NowPlayingContentProps {
   readonly track: Track;
-  /** `lyrics.get`'s answer for `track`. */
   readonly lyrics: LyricsAnswer;
   readonly view: NowPlayingView;
   readonly onView: (view: NowPlayingView | null) => void;
 }
 
-/**
- * Desktop Now Playing on the radial art-tinted background: the cover first, and the queue or the
- * lyrics beside the player when their toggle is on.
- */
-export function DesktopNowPlaying({ track, lyrics, view, onView }: DesktopNowPlayingProps) {
+export function NowPlayingContent({ track, lyrics, view, onView }: NowPlayingContentProps) {
   const colors = useArtColors(track.artUrl, track.albumId);
-  const background = nowPlayingBackground(colors, "radial");
+  const background = nowPlayingBackground(colors);
   const offer = lyricsOffer(lyrics);
   const beside = view !== "player";
 
   return (
     <div
-      className={cn("flex flex-col px-12 pt-7 pb-row", beside ? "h-full min-h-172" : "min-h-full")}
+      className={cn(
+        "flex flex-col px-6 pt-6 pb-row md:px-12 md:pt-7",
+        beside ? "min-h-full lg:h-full lg:min-h-172" : "min-h-full",
+      )}
       style={background}
     >
       <div className="flex h-row shrink-0 items-center">
@@ -63,8 +61,8 @@ export function DesktopNowPlaying({ track, lyrics, view, onView }: DesktopNowPla
       </div>
 
       {beside ? (
-        <div className="flex min-h-0 grow justify-center gap-24 px-6 py-6">
-          <div className="flex w-now-playing-queue-art shrink-0 flex-col gap-5.5 self-center-safe">
+        <div className="flex min-h-0 grow flex-col items-center justify-center gap-10 py-6 lg:flex-row lg:items-stretch lg:gap-16 lg:px-6 xl:gap-24">
+          <div className="flex w-full max-w-now-playing-queue-art shrink-0 flex-col gap-5.5 self-center-safe lg:w-now-playing-queue-art">
             <Artwork
               url={track.artUrl}
               seed={track.albumId}
@@ -101,8 +99,7 @@ export function DesktopNowPlaying({ track, lyrics, view, onView }: DesktopNowPla
             <LyricsPane
               key={track.id}
               lyrics={lyrics}
-              layout="desktop"
-              className="max-w-155 grow"
+              className="h-dvh-message w-full max-w-155 shrink-0 lg:h-auto lg:min-h-0 lg:grow"
             />
           )}
         </div>
@@ -111,7 +108,7 @@ export function DesktopNowPlaying({ track, lyrics, view, onView }: DesktopNowPla
           <Artwork
             url={track.artUrl}
             seed={track.albumId}
-            className="aspect-square w-now-playing-cover rounded-lg shadow-now-playing-art"
+            className="aspect-square w-now-playing-cover max-w-full rounded-lg shadow-now-playing-art"
           />
           <div className="flex flex-col items-center gap-0.5 text-center">
             <h2 className="font-sans text-xl/xl font-heavy tracking-tight text-text">
@@ -121,7 +118,7 @@ export function DesktopNowPlaying({ track, lyrics, view, onView }: DesktopNowPla
               <ArtistCredits item={track} />
             </span>
           </div>
-          <div className="flex w-140 max-w-full items-center gap-4">
+          <div className="flex w-140 max-w-full flex-wrap items-center justify-center gap-4 sm:flex-nowrap">
             <Progress
               remaining
               className="min-w-0 grow gap-4"
