@@ -9,7 +9,12 @@ import * as LibraryScanner from "../library/library-scanner.ts";
 import * as LibrarySink from "../library/library-sink.ts";
 import * as MemoryLibrary from "../library/memory-library.ts";
 import * as MediaTools from "../media/media-tools.ts";
-import { ffmpegAvailable, qsvUsable, vaapiUsable } from "../testing/fixture-library.ts";
+import {
+  ffmpegAvailable,
+  qsvUsable,
+  testRtx3090,
+  vaapiUsable,
+} from "../testing/fixture-library.ts";
 import * as FixtureWorkspace from "../testing/fixture-workspace.ts";
 import * as MediaTestServer from "../testing/media-test-server.ts";
 import { signTestToken } from "../testing/test-tokens.ts";
@@ -428,7 +433,7 @@ const cellCodes = Effect.fn("HdrKeep.cellCodes")(
  */
 const keeps = Effect.fn("HdrKeep.keeps")(function* (
   fixture: Fixture,
-  path: "cpu" | "qsv" | "vaapi",
+  path: "cpu" | "qsv" | "vaapi" | "nvenc",
 ) {
   const server = yield* MediaTestServer.Service;
   const { fileId, file }: { fileId: MediaFileId; file: string } = yield* added(fixture);
@@ -612,16 +617,19 @@ describe.skipIf(!hasFfmpeg)("HDR kept on a re-encode", () => {
     },
   );
 
-  for (const path of ["qsv", "vaapi"] as const) {
-    const device = path === "qsv" ? process.env["QSV_DEVICE"] : process.env["VAAPI_DEVICE"];
-
-    describe.runIf(path === "qsv" ? hasQsv : hasVaapi)(path, () => {
+  for (const [path, enabled] of [
+    ["qsv", hasQsv],
+    ["vaapi", hasVaapi],
+    ["nvenc", testRtx3090],
+  ] as const) {
+    describe.runIf(enabled)(path, () => {
       layer(
         MediaTestServer.layer({
           ...TOOLS,
           HARDWARE_ACCELERATION: path,
-          QSV_DEVICE: device ?? "/dev/dri/renderD128",
-          VAAPI_DEVICE: device ?? "/dev/dri/renderD128",
+          QSV_DEVICE: process.env["QSV_DEVICE"] ?? "/dev/dri/renderD128",
+          VAAPI_DEVICE: process.env["VAAPI_DEVICE"] ?? "/dev/dri/renderD128",
+          CUDA_DEVICE: process.env["CUDA_DEVICE"] ?? "0",
         }),
         { excludeTestServices: true, timeout: "180 seconds" },
       )((it) => {

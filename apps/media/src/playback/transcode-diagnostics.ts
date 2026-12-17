@@ -47,6 +47,7 @@ export const reasonOf = (diagnosis: Diagnosis): TranscodeReason =>
   Diagnosis.$match(diagnosis, {
     Capability: (): TranscodeReason => "reproduced",
     Source: (): TranscodeReason => "file-only",
+    Capacity: (): TranscodeReason => "encoder-busy",
     Undecided: (): TranscodeReason => "undecided",
     NotVideo: ({ reason }): TranscodeReason => NOT_VIDEO_REASONS[reason],
     Unexplained: (): TranscodeReason => "unexplained",
@@ -267,8 +268,8 @@ const quarantineEndOf = (
     : null;
 
 /**
- * What `inventory` says at `now`, for admins: the build, each device with its render node's name
- * alone, and each shared capability by key with its latest evidence and any quarantine still in
+ * What `inventory` says at `now`, for admins: the build, each device with its PCI identity
+ * and drivers, and each shared capability by key with its latest evidence and any quarantine still in
  * force. Evidence from real files stays out, as do the files a failure kept off a row.
  */
 export const transcodingReport = (inventory: Inventory, now: number): TranscodingReport => ({
@@ -282,15 +283,23 @@ export const transcodingReport = (inventory: Inventory, now: number): Transcodin
   }),
   devices: [...inventory.devices.values()]
     .toSorted((left, right) => byText(left.domain, right.domain))
-    .map((device) => ({
-      domain: device.domain,
-      node: basename(device.node),
-      opened: device.opened,
-      pci: device.pci ?? null,
-      kernelDriver: device.kernelDriver ?? null,
-      userDriver: device.userDriver === undefined ? null : driverOf(device.userDriver),
-      checkedAt: EpochMillis.make(device.at),
-    })),
+    .map((device) => {
+      const reported: Types.Mutable<TranscodingReport["devices"][number]> = {
+        domain: device.domain,
+        node: basename(device.node),
+        opened: device.opened,
+        pci: device.pci ?? null,
+        kernelDriver: device.kernelDriver ?? null,
+        userDriver: device.userDriver === undefined ? null : driverOf(device.userDriver),
+        checkedAt: EpochMillis.make(device.at),
+      };
+
+      if (device.model !== undefined) reported.model = device.model;
+
+      if (device.bus !== undefined) reported.bus = device.bus;
+
+      return reported;
+    }),
   capabilities: [...inventory.capabilities.values()]
     .toSorted((left, right) => byText(left.key, right.key))
     .map((capability) => {

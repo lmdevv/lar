@@ -27,6 +27,7 @@ import {
   capabilityKey,
   ImplId,
   implOf,
+  hdrTarget,
   Op,
   type OutputTarget,
   type Row,
@@ -36,6 +37,8 @@ import {
 import { colourOf, DOLBY_VISION_IPT, HDR10, SDR_BT709 } from "../testing/colours.ts";
 
 const QSV: DomainBinding = { domain: "qsv", device: "/dev/dri/renderD128" };
+
+const NVENC: DomainBinding = { domain: "nvenc", device: "2" };
 
 const VAAPI: DomainBinding = { domain: "vaapi", device: "/dev/dri/renderD128" };
 
@@ -144,13 +147,14 @@ const sourceFrom = (generated: typeof Source.Type): SourceVideo =>
     height: generated.height,
   });
 
-const Domains = Schema.Literals(["none", "qsv", "vaapi", "both"]);
+const Domains = Schema.Literals(["none", "qsv", "vaapi", "nvenc", "all"]);
 
 const DOMAIN_CHOICES: Readonly<Record<typeof Domains.Type, ReadonlyArray<DomainBinding>>> = {
   none: [],
   qsv: [QSV],
   vaapi: [VAAPI],
-  both: [QSV, VAAPI],
+  nvenc: [NVENC],
+  all: [QSV, VAAPI, NVENC],
 };
 
 const Mask = Schema.Array(Schema.Boolean);
@@ -853,6 +857,26 @@ describe("assemble", () => {
     );
   });
 
+  it("counts the Vulkan device even when the tone map takes and returns CPU frames", () => {
+    const video = source({ codec: "hevc", pixelFormat: "yuv420p10le", depth: 10, colour: HDR10 });
+
+    const result = assemble(
+      video,
+      [
+        [Op.Decode({ codec: "hevc" }), row("decode.cpu")],
+        [Op.ToneMap(), row("tonemap.nvenc.placebo")],
+        [
+          Op.Encode({ target: sdrTarget("h264"), bitrate: 8_000_000, level: undefined }),
+          row("encode.qsv.h264"),
+        ],
+      ],
+      everything(video, [QSV, NVENC]),
+      Purpose.Run(),
+    );
+
+    assert.isTrue(Result.isFailure(result) && Rejection.$is("SecondDevice")(result.failure));
+  });
+
   it("refuses a second GPU device context, even across the CPU", () => {
     const video = source();
     const other: DomainBinding = { domain: "vaapi", device: "/dev/dri/renderD129" };
@@ -999,7 +1023,7 @@ describe("probes", () => {
   it("exist for every variant a chain on this table can need, except decoder layouts", () => {
     const video = source({ codec: "hevc", pixelFormat: "yuv420p10le", depth: 10, colour: HDR10 });
     const interlaced = source({ codec: "mpeg2video", scan: "interlaced" });
-    const domains = [QSV, VAAPI];
+    const domains = [QSV, VAAPI, NVENC];
 
     const keys = [
       ...everyKey(video, intentFor(video, { burn: Op.BurnImage({ subtitle }) }), domains),
@@ -1015,5 +1039,149 @@ describe("probes", () => {
     }
 
     assert.isAbove(rowsOf("Decode").length, 2);
+  });
+});
+
+const renderNvidia = (pipeline: VideoPipeline) =>
+  renderVideo(pipeline, {
+    input: 0,
+    stream: 0,
+    trimPicture: undefined,
+    trimSubtitle: undefined,
+    files: {},
+  });
+
+const planNvidia = (
+  video: SourceVideo,
+  overrides: Partial<VideoIntent> = {},
+  missing: ReadonlyArray<string> = [],
+) => {
+  const intent = intentFor(video, overrides);
+  const keys = everyKey(video, intent, [NVENC]).filter((key) => !missing.includes(implOf(key)));
+
+  return planned(video, intent, snapshot([NVENC], keys));
+};
+
+const pq = source({
+  codec: "hevc",
+  depth: 10,
+  pixelFormat: "yuv420p10le",
+  colour: HDR10,
+  width: 3840,
+  height: 2160,
+});
+
+describe("NVIDIA video", () => {
+  it("pins decode and subtitle upload to the same device and preserves deinterlaced timing", () => {
+    const video = source({ scan: "interlaced" });
+    const rendered = renderNvidia(planNvidia(video, { burn: Op.BurnImage({ subtitle }) }));
+
+    assert.deepStrictEqual(rendered.input, [
+      "-init_hw_device",
+      "cuda=cu:2",
+      "-filter_hw_device",
+      "cu",
+      "-hwaccel",
+      "cuda",
+      "-hwaccel_output_format",
+      "cuda",
+      "-hwaccel_device",
+      "cu",
+    ]);
+    assert.include(
+      rendered.graph?.text ?? "",
+      "bwdif_cuda=mode=send_frame:deint=interlaced,scale_cuda=",
+    );
+    assert.include(rendered.graph?.text ?? "", "format=yuva420p,hwupload_cuda=device=2");
+    assert.include(rendered.graph?.text ?? "", "overlay_cuda=");
+    assert.notInclude(rendered.graph?.text ?? "", "fps=");
+    assert.include(impls(planNvidia(video, {}, ["deinterlace.nvenc"])), "deinterlace.nvenc.yadif");
+  });
+
+  it("avoids downloading a mix of CUDA frame pools when the scaler is unavailable", () => {
+    const steps = impls(planNvidia(source({ scan: "interlaced" }), {}, ["scale.nvenc"]));
+
+    assert.include(steps, "deinterlace.cpu");
+    assert.include(steps, "encode.nvenc.h264");
+  });
+
+  it("uses CPU decode for an unproven layout and CPU scaling when CUDA kernels are missing", () => {
+    const ten = source({ depth: 10, pixelFormat: "yuv420p10le" });
+    const hybrid = planNvidia(ten, {}, ["decode.nvenc"]);
+
+    assert.deepStrictEqual(impls(hybrid), [
+      "decode.cpu",
+      "move.cpu>nvenc",
+      "scale.nvenc",
+      "encode.nvenc.h264",
+    ]);
+    assert.include(
+      renderNvidia(hybrid).graph?.text ?? "",
+      "format=p010le,hwupload_cuda=device=2,scale_cuda=",
+    );
+    const partial = planNvidia(ten, {}, ["decode.nvenc", "scale.nvenc"]);
+
+    assert.deepStrictEqual(impls(partial), [
+      "decode.cpu",
+      "scale.cpu",
+      "move.cpu>nvenc",
+      "encode.nvenc.h264",
+    ]);
+    assert.include(renderNvidia(partial).graph?.text ?? "", "format=nv12,hwupload_cuda=device=2");
+  });
+
+  it("keeps 4K Dolby Vision on the GPU, using staged Vulkan only if both device paths fail", () => {
+    const dv = { ...pq, colour: DOLBY_VISION_IPT };
+    const direct = renderNvidia(planNvidia(dv, { frameRate: 60 }));
+
+    assert.include(direct.input, "vulkan=vk@cu");
+    assert.include(direct.graph?.text ?? "", "hwmap=derive_device=vulkan:mode=read+direct");
+    assert.include(direct.graph?.text ?? "", "tonemapping=bt.2390");
+    assert.include(direct.graph?.text ?? "", "apply_dolbyvision=1");
+    assert.include(direct.graph?.text ?? "", "hwmap=derive_device=cuda:mode=read+direct");
+    const copy = renderNvidia(planNvidia(dv, {}, ["tonemap.nvenc.map"]));
+
+    assert.include(copy.graph?.text ?? "", "hwupload=derive_device=vulkan");
+    assert.notInclude(copy.graph?.text ?? "", "hwdownload");
+    const staged = planNvidia(dv, {}, ["tonemap.nvenc.map", "tonemap.nvenc.transfer"]);
+
+    assert.include(impls(staged), "tonemap.nvenc.placebo");
+    assert.include(renderNvidia(staged).graph?.text ?? "", "hwdownload,format=p010le");
+  });
+
+  it("names AV1 level 3.0 explicitly because FFmpeg reads the index 4 as level 4.0", () => {
+    const video = source({ width: 854, height: 480 });
+
+    const pipeline = planNvidia(video, {
+      targets: [{ ...sdrTarget("av1"), level: 4 }],
+      frameRate: 30,
+      maxBitrate: 1_000_000,
+    });
+
+    assert.include(renderNvidia(pipeline).output.join(" "), "-level 3.0");
+  });
+
+  it("renders capped VBR and forced IDRs for each encoder and keeps HEVC Main 10 in the Main tier", () => {
+    for (const target of [sdrTarget("h264"), hdrTarget("hdr10"), sdrTarget("av1")]) {
+      const pipeline = planNvidia(target.depth === 10 ? pq : source(), {
+        targets: [target],
+        maxBitrate: 1_000_000,
+      });
+
+      const { graph, output } = renderNvidia(pipeline);
+
+      assert.strictEqual(output[1], `${target.codec}_nvenc`);
+      assert.include(output.join(" "), "-b:v 1000000 -maxrate 1000000 -bufsize 2000000");
+      assert.include(
+        output.join(" "),
+        "-rc vbr -preset p4 -tune hq -multipass qres -spatial-aq 1 -aq-strength 8 -rc-lookahead 16 -forced-idr 1",
+      );
+
+      if (target.depth === 10) {
+        assert.include(output.join(" "), "-profile:v main10 -tier main");
+        assert.include(graph?.text ?? "", "DYNAMIC_HDR_PLUS");
+        assert.strictEqual(pipeline.steps.at(-1)?.capability, "encode.nvenc.hevc:10/vbr/pq");
+      }
+    }
   });
 });

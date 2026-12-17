@@ -1,10 +1,22 @@
 import { assert, describe, it } from "@effect/vitest";
-import { Clock, Duration, Effect, Exit, Fiber, Predicate, Random, Result, Scope } from "effect";
+import {
+  Clock,
+  Deferred,
+  Duration,
+  Effect,
+  Exit,
+  Fiber,
+  Predicate,
+  Random,
+  Result,
+  Scope,
+} from "effect";
 import { TestClock } from "effect/testing";
 
 import { PlaybackSessionId } from "@lar-media/contracts/ids";
 import { TranscodeCapacityReached } from "@lar-media/contracts/media-playback";
 
+import * as ScopedProcess from "../platform/scoped-process.ts";
 import * as EncoderSlots from "./encoder-slots.ts";
 
 const claimant = (
@@ -28,6 +40,30 @@ const stillRunning = <A, E>(fiber: Fiber.Fiber<A, E>) =>
 const close = (scope: Scope.Closeable) => Scope.close(scope, Exit.void);
 
 const isClosed = (scope: Scope.Scope) => Predicate.isTagged(scope.state, "Closed");
+
+const startPausedProcess = (scope: Scope.Scope) =>
+  Effect.gen(function* () {
+    const child = yield* ScopedProcess.start(
+      process.execPath,
+      ["-e", "setInterval(() => {}, 60_000)"],
+      {
+        env: {},
+        stderrTail: 256,
+        stopSignal: "SIGKILL",
+        forceKillAfter: "2 seconds",
+      },
+    ).pipe(Scope.provide(scope));
+
+    child.signal("SIGSTOP");
+    const reaped = yield* Deferred.make<void>();
+
+    yield* Effect.promise(() => child.exited).pipe(
+      Effect.andThen(Deferred.succeed(reaped, undefined)),
+      Effect.forkDetach,
+    );
+
+    return { child, reaped } as const;
+  });
 
 describe("encoder slots", () => {
   it.effect("a stream's next encoder takes its place and starts once the current one stopped", () =>
@@ -516,6 +552,148 @@ describe("encoder slots", () => {
 
       assert.isTrue(yield* lateGuest.isLost, "the late guest's holder gives up");
     }),
+  );
+
+  it.live(
+    "keeps a SIGSTOP-paused guest counted until killed and reaped when a household stream preempts it",
+    () =>
+      Effect.gen(function* () {
+        const pool = yield* EncoderSlots.make(1);
+        const guestScope = yield* Scope.make("sequential");
+        const guest = yield* pool.guest(guestScope, claimant("guest", 1));
+        yield* guest.ready;
+
+        const { child, reaped } = yield* startPausedProcess(guestScope);
+        const waitingGuestScope = yield* Scope.make("sequential");
+
+        const waitingGuest = yield* Effect.forkChild(
+          pool.guest(waitingGuestScope, claimant("waiting", 2)),
+        );
+
+        assert.isTrue(
+          yield* stillRunning(waitingGuest),
+          "a SIGSTOP-paused encoder still occupies its slot",
+        );
+
+        const householdScope = yield* Scope.make("sequential");
+        const household = yield* pool.household(householdScope, claimant("household", 3));
+        const displaced = yield* Effect.forkChild(guest.displaced);
+
+        const ready = yield* Effect.forkChild(
+          household.ready.pipe(Effect.andThen(Deferred.isDone(reaped))),
+        );
+
+        assert.isFalse(yield* stillRunning(displaced), "preemption signals the paused guest");
+        assert.isTrue(
+          yield* stillRunning(ready),
+          "the household waits until the SIGSTOP-paused process is killed and reaped",
+        );
+        assert.isFalse(yield* Deferred.isDone(reaped), "the paused process is still alive");
+
+        yield* close(guestScope);
+        const reapedBeforeReady = yield* Fiber.join(ready);
+        const exited = yield* Effect.promise(() => child.exited);
+
+        assert.isTrue(
+          reapedBeforeReady,
+          "the SIGSTOP-paused process is reaped before the household may start",
+        );
+        assert.strictEqual(exited.signal, "SIGKILL");
+        assert.isTrue(
+          yield* stillRunning(waitingGuest),
+          "the waiting guest still waits behind the household",
+        );
+
+        yield* close(householdScope);
+        yield* Fiber.join(waitingGuest);
+        yield* close(waitingGuestScope);
+      }),
+    15_000,
+  );
+
+  it.live(
+    "keeps a SIGSTOP-paused household process counted against capacity and renewals until reaped",
+    () =>
+      Effect.gen(function* () {
+        const pool = yield* EncoderSlots.make(1);
+        const currentScope = yield* Scope.make("sequential");
+        const current = yield* pool.household(currentScope, claimant("household", 1));
+        yield* current.ready;
+
+        const { child, reaped } = yield* startPausedProcess(currentScope);
+
+        const refused = yield* pool
+          .household(yield* Scope.make("sequential"), claimant("other", 2))
+          .pipe(Effect.result);
+
+        assert.isTrue(
+          Result.isFailure(refused),
+          "a SIGSTOP-paused household process still counts against the limit",
+        );
+
+        const nextScope = yield* Scope.make("sequential");
+        const renewed = yield* current.renew(nextScope);
+
+        const ready = yield* Effect.forkChild(
+          renewed.ready.pipe(Effect.andThen(Deferred.isDone(reaped))),
+        );
+
+        assert.isTrue(
+          yield* stillRunning(ready),
+          "the renewed encoder waits until the paused process is reaped",
+        );
+
+        yield* close(currentScope);
+        const reapedBeforeReady = yield* Fiber.join(ready);
+        const exited = yield* Effect.promise(() => child.exited);
+
+        assert.isTrue(reapedBeforeReady);
+        assert.strictEqual(exited.signal, "SIGKILL");
+        assert.isFalse(yield* renewed.isLost);
+
+        yield* close(nextScope);
+      }),
+    15_000,
+  );
+
+  it.live(
+    "preempts the newest SIGSTOP-paused guest while keeping an older paused guest running",
+    () =>
+      Effect.gen(function* () {
+        const pool = yield* EncoderSlots.make(2);
+        const olderScope = yield* Scope.make("sequential");
+        const newerScope = yield* Scope.make("sequential");
+
+        const older = yield* pool.guest(olderScope, claimant("older", 1));
+        yield* older.ready;
+        yield* startPausedProcess(olderScope);
+
+        const newer = yield* pool.guest(newerScope, claimant("newer", 2));
+        yield* newer.ready;
+        const { reaped: newerReaped } = yield* startPausedProcess(newerScope);
+
+        const householdScope = yield* Scope.make("sequential");
+        const household = yield* pool.household(householdScope, claimant("household", 3));
+
+        const ready = yield* Effect.forkChild(
+          household.ready.pipe(Effect.andThen(Deferred.isDone(newerReaped))),
+        );
+
+        assert.isTrue(yield* newer.isLost, "the newest paused guest is preempted");
+        assert.isFalse(yield* older.isLost, "the older paused guest keeps its slot");
+        assert.isTrue(
+          yield* stillRunning(ready),
+          "the household waits until the preempted paused guest is reaped",
+        );
+
+        yield* close(newerScope);
+        assert.isTrue(yield* Fiber.join(ready));
+        assert.isFalse(yield* older.isLost);
+
+        yield* close(householdScope);
+        yield* close(olderScope);
+      }),
+    15_000,
   );
 
   it.effect(

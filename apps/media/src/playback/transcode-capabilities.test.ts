@@ -22,9 +22,9 @@ import { type FakeFfmpegBehavior, invocationsOf, writeFakeFfmpeg } from "../test
 import { ffmpegAvailable } from "../testing/fixture-library.ts";
 import { testConfigLayer } from "../testing/test-config.ts";
 import * as Inventory from "./capability-inventory.ts";
-import { clipFileName } from "./probe-clips.ts";
+import { CLIP_FRAMES, clipFileName } from "./probe-clips.ts";
 import * as TranscodeCapabilities from "./transcode-capabilities.ts";
-import { Diagnosis } from "./transcode-recovery.ts";
+import { advance, Diagnosis, fresh, NVENC_ENCODE_ROWS, Recovery } from "./transcode-recovery.ts";
 import { planVideo, samePipeline, type VideoIntent, type VideoPipeline } from "./video-pipeline.ts";
 import {
   type Burn,
@@ -318,6 +318,46 @@ const PROVES_NOTHING: ReadonlyArray<readonly [string, FakeFfmpegBehavior]> = [
     },
   ],
   ["a clean exit with no frames", { rules: [{ token: "tonemap=1", runs: "probe", exitCode: 0 }] }],
+  [
+    "hit NVENC session exhaustion (out of memory)",
+    {
+      rules: [
+        {
+          token: "tonemap=1",
+          runs: "probe",
+          exitCode: 1,
+          stderr: "[h264_nvenc @ 0x1] OpenEncodeSessionEx failed: out of memory (10): (no details)",
+        },
+      ],
+    },
+  ],
+  [
+    "hit NVENC session exhaustion (incompatible client key)",
+    {
+      rules: [
+        {
+          token: "tonemap=1",
+          runs: "probe",
+          exitCode: 1,
+          stderr:
+            "[hevc_nvenc @ 0x1] OpenEncodeSessionEx failed: incompatible client key (21): (no details)",
+        },
+      ],
+    },
+  ],
+  [
+    "could not load CUDA",
+    {
+      rules: [
+        {
+          token: "tonemap=1",
+          runs: "probe",
+          exitCode: 1,
+          stderr: "[AVHWDeviceContext @ 0x1] Cannot load libcuda.so.1",
+        },
+      ],
+    },
+  ],
 ];
 
 const provingNothing = await Promise.all(
@@ -1004,6 +1044,7 @@ describe.skipIf(!hasFfmpeg)("TranscodeCapabilities", () => {
             const known = Inventory.capabilityOf(yield* capabilities.inventory, TONE_MAP_QSV);
 
             assert.strictEqual(known.status, "unknown");
+            assert.isTrue(Option.isNone(known.quarantine));
             assert.deepStrictEqual(
               known.evidence.map((evidence) =>
                 Inventory.Evidence.$is("Probe")(evidence) ? evidence.outcome : "build",
@@ -1397,29 +1438,35 @@ describe.skipIf(!hasFfmpeg)("TranscodeCapabilities", () => {
     );
   });
 
-  layer(
-    servicesOf(realFfmpeg, { QSV_DEVICE: "/dev/dri/no-such-render-node" }),
-    live,
-  )((it) => {
-    it.effect(
-      "probes a forced HARDWARE_ACCELERATION, and leaves a device that will not open out",
-      () =>
-        Effect.gen(function* () {
-          const capabilities = yield* TranscodeCapabilities.Service;
-          const snapshot = yield* capabilities.resolve(request(HDR));
-          const device = (yield* capabilities.inventory).devices.get("qsv");
+  for (const [domain, device] of [
+    ["qsv", { QSV_DEVICE: "/dev/dri/no-such-render-node" }],
+    ["nvenc", { CUDA_DEVICE: "2147483647" }],
+    ["nvenc", { CUDA_DEVICE: "GPU-00000000-0000-0000-0000-000000000000" }],
+  ] as const) {
+    layer(
+      servicesOf(realFfmpeg, { HARDWARE_ACCELERATION: domain, ...device }),
+      live,
+    )((it) => {
+      it.effect(
+        `falls back to software when ${domain} cannot open ${Object.values(device).join()}`,
+        () =>
+          Effect.gen(function* () {
+            const capabilities = yield* TranscodeCapabilities.Service;
+            const snapshot = yield* capabilities.resolve(request(HDR));
+            const identity = (yield* capabilities.inventory).devices.get(domain);
 
-          assert.strictEqual(device?.opened, false);
-          assert.deepStrictEqual(snapshot.domains, []);
-          assert.isUndefined(yield* capabilities.hardwareEncoder);
-          assert.deepStrictEqual(
-            plannedImpls(HDR, snapshot),
-            Result.succeed(["decode.cpu", "scale.cpu", "tonemap.cpu", "encode.cpu.h264"]),
-          );
-        }),
-      60_000,
-    );
-  });
+            assert.strictEqual(identity?.opened, false);
+            assert.deepStrictEqual(snapshot.domains, []);
+            assert.isUndefined(yield* capabilities.hardwareEncoder);
+            assert.deepStrictEqual(
+              plannedImpls(HDR, snapshot),
+              Result.succeed(["decode.cpu", "scale.cpu", "tonemap.cpu", "encode.cpu.h264"]),
+            );
+          }),
+        60_000,
+      );
+    });
+  }
 
   for (const [named, standInOf, driver] of [
     [
@@ -1578,4 +1625,287 @@ describe.skipIf(!hasFfmpeg)("TranscodeCapabilities", () => {
       );
     });
   }
+});
+
+const nvencFailed = (stderrHead: string, stderr = stderrHead) =>
+  new MediaTools.MediaToolFailed({
+    tool: "ffmpeg",
+    exitCode: 1,
+    signal: null,
+    stderr,
+    stderrHead,
+    cause: null,
+  });
+
+describe("TranscodeCapabilities NVENC session exhaustion", () => {
+  const NVENC_H264 = capabilityKey(ImplId("encode.nvenc.h264"), "8/vbr");
+  const NVENC_HEVC_HDR10 = capabilityKey(ImplId("encode.nvenc.hevc"), "10/vbr/pq");
+
+  const NVENC_CODECS = [
+    "Codecs:",
+    " DEV.LS h264                 H.264 (decoders: h264 h264_cuvid) (encoders: libx264 h264_nvenc)",
+    " DEV.LS hevc                 HEVC (decoders: hevc hevc_cuvid) (encoders: libx265 hevc_nvenc)",
+    " DEV.LS av1                  AV1 (decoders: av1 av1_cuvid) (encoders: libsvtav1 av1_nvenc)",
+  ].join("\n");
+
+  const NVENC_FILTERS = [
+    "Filters:",
+    " ... scale             V->V       scale",
+    " ... scale_cuda        V->V       scale_cuda",
+    " ... hwupload          V->V       hwupload",
+    " ... hwupload_cuda     V->V       hwupload_cuda",
+    " ... hwdownload        V->V       hwdownload",
+    " ... format            V->V       format",
+    " ... setparams         V->V       setparams",
+    " ... sidedata          V->V       sidedata",
+    " ... zscale            V->V       zscale",
+    " ... tonemap           V->V       tonemap",
+  ].join("\n");
+
+  const NVENC_HWACCELS = "Hardware acceleration methods:\ncuda\n";
+
+  const makeNvencLayer = (
+    onProbe: (args: ReadonlyArray<string>) => Effect.Effect<string, MediaTools.MediaToolFailed>,
+  ) =>
+    Layer.unwrap(
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const { folder } = yield* Stage;
+
+        const LISTING_OUTPUT: ReadonlyArray<readonly [string, string]> = [
+          ["-version", "ffmpeg version 9.0.2-test\n"],
+          ["-codecs", NVENC_CODECS],
+          ["-filters", NVENC_FILTERS],
+          ["-hwaccels", NVENC_HWACCELS],
+          ["filter=libplacebo", ""],
+          [
+            "encoder=libx265",
+            "Encoder libx265:\n    Supported pixel formats: yuv420p yuv420p10le\n",
+          ],
+        ];
+
+        const runTool = (args: ReadonlyArray<string>) =>
+          Effect.gen(function* () {
+            const listed = LISTING_OUTPUT.find(([flag]) => args.includes(flag));
+
+            if (listed !== undefined) return listed[1];
+
+            if (args.includes("-progress")) return yield* onProbe(args);
+
+            const target = args.at(-1);
+
+            if (target !== undefined && target.endsWith(".mkv")) {
+              yield* fs.writeFileString(target, "clip").pipe(Effect.orDie);
+            }
+
+            return "";
+          });
+
+        const toolsLayer = Layer.succeed(
+          MediaTools.Service,
+          MediaTools.Service.of({
+            ffprobe: () => Effect.succeed(`${String(CLIP_FRAMES)}\n`),
+            ffprobeUntil: () => Effect.succeed(""),
+            ffmpeg: (args) => runTool(args),
+            ffmpegInBackground: (args) => runTool(args),
+            ffmpegLog: () => Effect.succeed(""),
+            startFfmpeg: () => Effect.die("unused"),
+            startFfmpegPiped: () => Effect.die("unused"),
+          }),
+        );
+
+        return TranscodeCapabilities.layer.pipe(
+          Layer.provide(Layer.succeed(TranscodeCapabilities.ProbeTimeout, Duration.seconds(5))),
+          Layer.provide(
+            Layer.succeed(TranscodeCapabilities.NegotiationBudget, Duration.seconds(5)),
+          ),
+          Layer.provide(Layer.succeed(TranscodeCapabilities.DiagnosisBudget, Duration.seconds(5))),
+          Layer.provideMerge(toolsLayer),
+          Layer.provide(
+            testConfigLayer({
+              DATA_DIR: path.join(folder, "data"),
+              HARDWARE_ACCELERATION: "nvenc",
+              CUDA_DEVICE: "0",
+            }),
+          ),
+        );
+      }),
+    ).pipe(Layer.provideMerge(stageLayer), Layer.provideMerge(NodeServices.layer));
+
+  layer(
+    makeNvencLayer((args) => {
+      if (args.includes("h264_nvenc")) {
+        return Effect.fail(
+          nvencFailed(
+            "[h264_nvenc @ 0x1] OpenEncodeSessionEx failed: out of memory (10): (no details)",
+          ),
+        );
+      }
+
+      if (args.includes("hevc_nvenc")) {
+        return Effect.fail(
+          nvencFailed(
+            "[hevc_nvenc @ 0x1] verbose header line",
+            "[hevc_nvenc @ 0x1] OpenEncodeSessionEx failed: incompatible client key (21): (no details)",
+          ),
+        );
+      }
+
+      return Effect.succeed("frame=5\nprogress=end\n");
+    }),
+    live,
+  )((it) => {
+    it.effect(
+      "never marks NVENC encoders unsupported or quarantined when probes hit session exhaustion",
+      () =>
+        Effect.gen(function* () {
+          const capabilities = yield* TranscodeCapabilities.Service;
+
+          yield* capabilities.resolve(request(SDR, "sdr"));
+          yield* capabilities.resolve(keepingHdr);
+
+          const known = yield* capabilities.inventory;
+
+          for (const key of [NVENC_H264, NVENC_HEVC_HDR10]) {
+            const cap = Inventory.capabilityOf(known, key);
+
+            assert.strictEqual(cap.status, "unknown", `${key} stays unknown`);
+            assert.isTrue(Option.isNone(cap.quarantine), `${key} is never quarantined`);
+            assert.isAbove(cap.retryAt, 0, `${key} backs off before retry`);
+            assert.deepStrictEqual(
+              cap.evidence.map((entry) =>
+                Inventory.Evidence.$is("Probe")(entry) ? entry.outcome : "build",
+              ),
+              ["inconclusive"],
+              key,
+            );
+          }
+        }),
+    );
+  });
+
+  const probeCalls = { count: 0, exhaustH264: false };
+
+  layer(
+    makeNvencLayer((args) => {
+      probeCalls.count += 1;
+
+      if (probeCalls.exhaustH264 && args.includes("h264_nvenc")) {
+        return Effect.fail(
+          nvencFailed(
+            "[h264_nvenc @ 0x1] OpenEncodeSessionEx failed: out of memory (10): (no details)",
+          ),
+        );
+      }
+
+      return Effect.succeed("frame=5\nprogress=end\n");
+    }),
+    live,
+  )((it) => {
+    it.effect(
+      "diagnoses runtime NVENC session exhaustion without quarantining or excluding the file, and spills off all NVENC encoders even on HDR",
+      () =>
+        Effect.gen(function* () {
+          const capabilities = yield* TranscodeCapabilities.Service;
+          const sdrAsked = request(SDR, "nvenc-sdr");
+          const sdrSnapshot = yield* capabilities.resolve(sdrAsked);
+          const hdrSnapshot = yield* capabilities.resolve(keepingHdr);
+
+          const sdrPipeline = pipelineOf(SDR, sdrSnapshot);
+          const hdrPlanned = planVideo(HDR, keepingHdr.intent, hdrSnapshot);
+
+          if (Result.isFailure(hdrPlanned)) throw new Error(JSON.stringify(hdrPlanned.failure));
+          const hdrPipeline = hdrPlanned.success.pipeline;
+
+          assert.strictEqual(sdrPipeline.steps.at(-1)?.impl, ImplId("encode.nvenc.h264"));
+          assert.strictEqual(hdrPipeline.steps.at(-1)?.impl, ImplId("encode.nvenc.hevc"));
+
+          const probesBefore = probeCalls.count;
+
+          const sdrDiagnosis = yield* capabilities.diagnose({
+            request: sdrAsked,
+            pipeline: sdrPipeline,
+            owners: ownersOf(sdrPipeline),
+            failure: {
+              exitCode: 1,
+              signal: null,
+              stderrHead:
+                "[h264_nvenc @ 0x1] OpenEncodeSessionEx failed: out of memory (10): (no details)",
+              stderrTail:
+                "[vost#0:0/h264_nvenc @ 0x2] [enc:h264_nvenc @ 0x1] Error while opening encoder",
+            },
+          });
+
+          const hdrDiagnosis = yield* capabilities.diagnose({
+            request: keepingHdr,
+            pipeline: hdrPipeline,
+            owners: ownersOf(hdrPipeline),
+            failure: {
+              exitCode: 1,
+              signal: null,
+              stderrTail:
+                "[hevc_nvenc @ 0x1] OpenEncodeSessionEx failed: incompatible client key (21): (no details)\n[vost#0:0/hevc_nvenc @ 0x2] [enc:hevc_nvenc @ 0x1] Error while opening encoder",
+            },
+          });
+
+          assert.strictEqual(
+            probeCalls.count,
+            probesBefore,
+            "transient NVENC exhaustion runs no re-probes",
+          );
+          assert.deepStrictEqual(sdrDiagnosis, Diagnosis.Capacity({ impls: NVENC_ENCODE_ROWS }));
+          assert.deepStrictEqual(hdrDiagnosis, Diagnosis.Capacity({ impls: NVENC_ENCODE_ROWS }));
+
+          const afterRuntime = yield* capabilities.inventory;
+
+          assert.strictEqual(Inventory.capabilityOf(afterRuntime, NVENC_H264).status, "verified");
+          assert.isTrue(Option.isNone(Inventory.capabilityOf(afterRuntime, NVENC_H264).quarantine));
+          assert.strictEqual(
+            Inventory.capabilityOf(afterRuntime, NVENC_HEVC_HDR10).status,
+            "verified",
+          );
+          assert.isTrue(
+            Option.isNone(Inventory.capabilityOf(afterRuntime, NVENC_HEVC_HDR10).quarantine),
+          );
+          assert.isUndefined(afterRuntime.exclusions.get(sdrAsked.scope));
+          assert.isUndefined(afterRuntime.exclusions.get(keepingHdr.scope));
+
+          const hdrRecovery = advance(fresh, hdrDiagnosis, hdrPipeline);
+
+          assert.isTrue(Recovery.$is("Replan")(hdrRecovery));
+
+          if (Recovery.$is("Replan")(hdrRecovery)) {
+            assert.deepStrictEqual([...hdrRecovery.state.excluded], NVENC_ENCODE_ROWS);
+            assert.isEmpty([...hdrRecovery.state.setAside]);
+          }
+
+          // When an unrelated failure triggers a re-probe that then hits NVENC session exhaustion,
+          // the capability still stays verified and unquarantined.
+          probeCalls.exhaustH264 = true;
+
+          const reprobeDiagnosis = yield* capabilities.diagnose({
+            request: sdrAsked,
+            pipeline: sdrPipeline,
+            owners: ownersOf(sdrPipeline),
+            failure: {
+              exitCode: 1,
+              signal: null,
+              stderrTail: "[h264_nvenc @ 0x1] Generic encoder error",
+            },
+          });
+
+          assert.deepStrictEqual(
+            reprobeDiagnosis,
+            Diagnosis.Undecided({ impls: [ImplId("encode.nvenc.h264")] }),
+          );
+
+          const afterReprobe = yield* capabilities.inventory;
+
+          assert.strictEqual(Inventory.capabilityOf(afterReprobe, NVENC_H264).status, "verified");
+          assert.isTrue(Option.isNone(Inventory.capabilityOf(afterReprobe, NVENC_H264).quarantine));
+          assert.isUndefined(afterReprobe.exclusions.get(sdrAsked.scope));
+        }),
+    );
+  });
 });

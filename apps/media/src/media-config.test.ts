@@ -41,6 +41,30 @@ const install = (env: Readonly<Record<string, string>>) =>
   decode(env).pipe(Effect.map(Exit.map((config) => config.install)));
 
 describe("media configuration", () => {
+  it.effect("accepts one CUDA ordinal or full GPU UUID and defaults to device zero", () =>
+    Effect.gen(function* () {
+      assert.deepStrictEqual(
+        Exit.map(yield* decode({}), (config) => config.cudaDevice),
+        Exit.succeed("0"),
+      );
+
+      for (const device of ["2", "GPU-12345678-abcd-1234-5678-abcdef123456"]) {
+        const config = yield* decode({ HARDWARE_ACCELERATION: "nvenc", CUDA_DEVICE: device });
+        assert.deepStrictEqual(
+          Exit.map(config, ({ hardwareAcceleration, cudaDevice }) => [
+            hardwareAcceleration,
+            cudaDevice,
+          ]),
+          Exit.succeed(["nvenc", device]),
+        );
+      }
+
+      for (const device of ["-1", "4294967296", "0,1", "GPU-1234", "0,primary_ctx=1"]) {
+        assert.isTrue(Exit.isFailure(yield* decode({ CUDA_DEVICE: device })), device);
+      }
+    }),
+  );
+
   it.effect("keeps the retained log at least 8 MiB, so it always holds several files", () =>
     Effect.gen(function* () {
       assert.isTrue(Exit.isFailure(yield* decode({ LOG_MAX_MB: "7" })));

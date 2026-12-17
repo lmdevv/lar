@@ -1560,6 +1560,7 @@ describe.skipIf(!hasFfmpeg)("stream recovery", () => {
             "encode.cpu.hevc:10/crf/pq",
             "encode.qsv.hevc:10/cbr/pq",
             "encode.vaapi.hevc:10/cbr/pq",
+            "encode.nvenc.hevc:10/vbr/pq",
           ]);
           assert.deepStrictEqual(film.transcode?.stages.at(-1)?.insteadOf, {
             impl: "encode.cpu.hevc:10/crf/pq",

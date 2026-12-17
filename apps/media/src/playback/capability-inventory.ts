@@ -113,15 +113,19 @@ export interface Capability {
 /** A GPU device as the service found it. */
 export interface DeviceIdentity {
   readonly domain: GpuDomain;
-  /** Its render node. */
+  /** DRM render node or CUDA ordinal. */
   readonly node: string;
+  /** GPU product name, when the driver publishes it. */
+  readonly model?: string;
+  /** PCI domain, bus, slot, and function for a CUDA device. */
+  readonly bus?: string;
   /** Whether ffmpeg opened it. */
   readonly opened: boolean;
   /** PCI vendor, device, and revision, such as `8086:56a5 rev 05`. */
   readonly pci: string | undefined;
   /** The kernel driver bound to it, such as `i915`. */
   readonly kernelDriver: string | undefined;
-  /** The userspace driver ffmpeg loaded, such as Intel's iHD driver and its version. */
+  /** The driver version reported by FFmpeg or by NVIDIA on a CUDA host. */
   readonly userDriver: string | undefined;
   readonly at: number;
 }

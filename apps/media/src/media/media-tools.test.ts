@@ -18,8 +18,10 @@ const ffmpegLayer = MediaTools.layer.pipe(
   Layer.provide(testConfigLayer({ FFMPEG_PATH: process.env["FFMPEG_PATH"] ?? "ffmpeg" })),
 );
 
+const GPU_UUID = "GPU-12345678-abcd-1234-5678-abcdef123456";
+
 const toolsLayer = MediaTools.layer.pipe(
-  Layer.provide(testConfigLayer({ FFPROBE_PATH: "/usr/bin/env" })),
+  Layer.provide(testConfigLayer({ FFPROBE_PATH: "/usr/bin/env", CUDA_DEVICE: GPU_UUID })),
 );
 
 // Node stands in for ffmpeg: `-e` runs a script with the arguments after `--`.
@@ -89,6 +91,9 @@ describe("media tools", () => {
             .map((line) => line.slice(0, line.indexOf("=")));
 
           assert.include(names, "PATH");
+          assert.include(listed.split("\n"), "CUDA_DEVICE_ORDER=PCI_BUS_ID");
+          assert.include(listed.split("\n"), "CUDA_CACHE_PATH=/nonexistent/data/cuda-cache");
+          assert.include(listed.split("\n"), `CUDA_VISIBLE_DEVICES=${GPU_UUID}`);
           assert.include(
             listed.split("\n"),
             "MESA_SHADER_CACHE_DIR=/nonexistent/data/mesa-shader-cache",

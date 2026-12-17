@@ -536,6 +536,7 @@ const causeOf = (diagnosis: Diagnosis): Diagnosis["_tag"] =>
   Diagnosis.$match(diagnosis, {
     Capability: () => "Capability" as const,
     Source: () => "Source" as const,
+    Capacity: () => "Capacity" as const,
     Undecided: () => "Undecided" as const,
     NotVideo: () => "NotVideo" as const,
     Unexplained: () => "Unexplained" as const,
@@ -1340,6 +1341,7 @@ const make = Effect.gen(function* () {
           failure: {
             exitCode: failure.exitCode,
             signal: failure.signal,
+            stderrHead: failure.stderrHead,
             stderrTail: failure.stderr,
           },
         });

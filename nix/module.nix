@@ -41,6 +41,7 @@ let
   containerUnits = [ "${backend}-lar-core-convex.service" ];
 
   hardware = cfg.hardwareAcceleration != "none";
+  cuda = cfg.hardwareAcceleration == "auto" || cfg.hardwareAcceleration == "nvenc";
   ports = cfg.internalPorts;
   publicUrl = lib.removeSuffix "/" cfg.publicUrl;
   # The guest address's scheme, host, and port, when it is an http or https origin.
@@ -729,16 +730,23 @@ in
         "auto"
         "qsv"
         "vaapi"
+        "nvenc"
         "none"
       ];
       default = "auto";
       description = ''
         GPU transcoding. `auto` gives the service the render nodes and probes Quick Sync, then
-        VA-API, falling back to software encoding; `qsv` also enables the host's Intel media driver
+        VA-API and NVENC, falling back to software encoding; `qsv` also enables the host's Intel media driver
         and oneVPL runtime (Gen12+, Tiger Lake and newer); `vaapi` enables the host's graphics stack
         with the Intel media driver (AMD's VA-API driver comes with Mesa) for GPUs whose ffmpeg
-        lacks Quick Sync; `none` keeps the service away from the GPU.
+        lacks Quick Sync. `nvenc` uses the host's NVIDIA driver. `none` keeps the service off the GPU.
       '';
+    };
+
+    cudaDevice = lib.mkOption {
+      type = lib.types.str;
+      default = "0";
+      description = "NVIDIA GPU index in PCI bus order or full GPU UUID from nvidia-smi.";
     };
 
     vaapiDevice = lib.mkOption {
@@ -1224,6 +1232,7 @@ in
         HARDWARE_ACCELERATION = cfg.hardwareAcceleration;
         QSV_DEVICE = cfg.qsvDevice;
         VAAPI_DEVICE = cfg.vaapiDevice;
+        CUDA_DEVICE = cfg.cudaDevice;
         MAX_CONCURRENT_TRANSCODES = toString cfg.maxConcurrentTranscodes;
         MAX_CONCURRENT_REMUXES = toString cfg.maxConcurrentRemuxes;
         STREAM_IDLE_SECONDS = toString cfg.streamIdleSeconds;
@@ -1298,7 +1307,12 @@ in
         PrivateDevices = !hardware;
         DevicePolicy = "closed";
         # The render nodes (/dev/dri/renderD*) are DRM character devices.
-        DeviceAllow = lib.optionals hardware [ "char-drm rw" ];
+        DeviceAllow =
+          lib.optionals hardware [ "char-drm rw" ]
+          ++ lib.optionals cuda [
+            "char-nvidia rw"
+            "char-nvidia-uvm rw"
+          ];
         SupplementaryGroups = lib.optionals hardware [
           "render"
           "video"

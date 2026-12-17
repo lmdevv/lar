@@ -4,7 +4,7 @@
  * takes, which it emits, the ffmpeg text it renders, and the generated clips that prove it. Rows
  * read and write `Frame` and nothing else, and accept by closed lists, so widening a union never
  * widens an old row. `video-pipeline.ts` joins rows into pipelines; the rows live in
- * `video-ops-cpu.ts` and `video-ops-intel.ts`, one file per backend.
+ * `video-ops-cpu.ts`, `video-ops-intel.ts`, and `video-ops-nvidia.ts`, one file per backend.
  */
 import type { DynamicRange } from "@lar-media/contracts/media-playback";
 import { Brand, Data } from "effect";
@@ -13,7 +13,7 @@ import type * as MediaConfig from "../media-config.ts";
 import { recipeDigest } from "./recipe-digest.ts";
 
 /** Where frames live: CPU memory or one GPU API's surfaces. A backend adds a member. */
-export type Domain = "cpu" | "qsv" | "vaapi";
+export type Domain = "cpu" | "qsv" | "vaapi" | "nvenc";
 
 /** A domain whose frames live on a device. */
 export type GpuDomain = Exclude<Domain, "cpu">;
@@ -149,7 +149,9 @@ export type Scan = "progressive" | "interlaced";
 export interface Frame {
   /** Which kind of memory holds it. */
   readonly memory: Domain;
-  /** The render node of the device that holds it; none in CPU memory. */
+  /** A filter passes some frames through from another hardware pool. */
+  readonly mixedPools?: boolean;
+  /** The render node or CUDA ordinal. Absent in CPU memory. */
   readonly device: string | undefined;
   readonly colour: Colour;
   /** Bits per component: 8, 10, or 12. */
@@ -162,7 +164,7 @@ export interface Frame {
 }
 
 /** A video stream as rows see it before anything decodes it. */
-export interface SourceVideo extends Omit<Frame, "memory" | "device"> {
+export interface SourceVideo extends Omit<Frame, "memory" | "device" | "mixedPools"> {
   /** ffprobe's codec name, such as `h264` or `mpeg2video`. */
   readonly codec: string;
   /**
@@ -784,16 +786,21 @@ const encodesTarget = (codec: OutputCodec, target: OutputTarget): boolean =>
       target.depth === 10 &&
       (target.colour === "hdr10" || target.colour === "hlg")));
 
+const RATE = { cpu: "crf", qsv: "cbr", vaapi: "cbr", nvenc: "vbr" } as const;
+
+/** The rate control recorded in a domain's encode evidence. */
+export const encodeRate = (domain: Domain): "crf" | "cbr" | "vbr" => RATE[domain];
+
 /**
  * The variant an encode row of `codec` exercises encoding `frame` to `op`'s target in `rate` (`crf`
- * on the CPU, `cbr` on a GPU): the depth and rate for SDR, as `8/cbr`, and the transfer after them
+ * on the CPU, `vbr` on NVIDIA, `cbr` on Intel and AMD): the depth and rate for SDR, as `8/cbr`, and the transfer after them
  * for HDR, as `10/cbr/pq`, so an encoder that cannot write HDR loses only that key. None when the
  * row does not take the target, the frame's signal is not the target's, or the frame is not
  * progressive.
  */
 export const encodeVariant = (
   codec: OutputCodec,
-  rate: "crf" | "cbr",
+  rate: "crf" | "cbr" | "vbr",
   op: OpOf<"Encode">,
   frame: Frame,
 ): string | undefined => {
@@ -811,7 +818,7 @@ export const encodeVariant = (
 };
 
 /** The variant of an encode of `target`, whose frames carry `signal`, in `rate`. */
-const variantFor = (target: OutputTarget, rate: "crf" | "cbr", signal: Signal): string => {
+const variantFor = (target: OutputTarget, rate: "crf" | "cbr" | "vbr", signal: Signal): string => {
   const depthRate = `${String(target.depth)}/${rate}`;
 
   return signal === "sdr" ? depthRate : `${depthRate}/${signal}`;
@@ -828,7 +835,7 @@ export const encodeKeyOf = (domain: Domain, target: OutputTarget): CapabilityKey
 
   return capabilityKey(
     encodeRowId(domain, target.codec),
-    variantFor(target, domain === "cpu" ? "crf" : "cbr", signal),
+    variantFor(target, encodeRate(domain), signal),
   );
 };
 

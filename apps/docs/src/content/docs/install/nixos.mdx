@@ -92,8 +92,10 @@ services.lar.environmentFile = "/run/secrets/media.env";
 
 ## GPU transcoding
 
-`hardwareAcceleration` is `"auto"` by default, which probes the render nodes and falls back to
-software. `"qsv"` also sets up Intel Quick Sync on the host; `"none"` keeps Lar off the GPU.
+The default `hardwareAcceleration = "auto"` probes Quick Sync, VA-API, and NVENC, with a software
+fallback. `"qsv"` also sets up Intel Quick Sync on the host. `"nvenc"` uses the host's NVIDIA
+driver. Set `cudaDevice` to a GPU index in PCI bus order or its full UUID from `nvidia-smi -L`.
+Use `"none"` to keep Lar off the GPU.
 
 ## Upgrade
 

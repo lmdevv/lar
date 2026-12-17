@@ -207,8 +207,7 @@ Most plays need no transcoding: Lar streams the original file or remuxes it. Whe
 cannot play the video, the media service transcodes, on the GPU when it can and in software (up
 to 1080p) otherwise. `GET /api/health` reports what it found.
 
-**Intel Quick Sync** (Gen12 and newer iGPUs, Tiger Lake onwards, and Arc cards) is what the
-service uses today.
+**Intel Quick Sync** works on Gen12 and newer iGPUs, including Tiger Lake, and Arc cards.
 
 - Compose: `docker compose -f compose.yaml -f compose.qsv.yaml up -d` passes `/dev/dri` through
   and sets `HARDWARE_ACCELERATION=qsv`. The amd64 image carries Intel's iHD VA-API driver and the
@@ -234,7 +233,7 @@ the driver libva detects.
   `HARDWARE_ACCELERATION=vaapi`; `VAAPI_DEVICE` picks another render node.
 - NixOS: `hardwareAcceleration = "vaapi"` enables `hardware.graphics` with `intel-media-driver`
   (Mesa provides AMD's driver); `vaapiDevice` picks the node.
-- `auto` tries Quick Sync first, then VA-API, then software. A device whose screen shows HDR gets
+- `auto` considers Quick Sync, VA-API, NVENC, and software. A device whose screen shows HDR gets
   an HDR10 or HLG source re-encoded as HEVC Main 10 HDR; for any other, HDR is tone-mapped on the
   GPU, with libplacebo on Vulkan where Mesa's Vulkan driver works, else with the GPU's own tone map
   (`tonemap_vaapi`); a GPU that can do neither fails over to software, which tone-maps with
@@ -244,11 +243,24 @@ the driver libva detects.
   -hwaccel_output_format vaapi -hwaccel_device va -i input.mkv -t 10 -vf
   scale_vaapi=w=1280:h=720:format=nv12 -c:v h264_vaapi -b:v 4000000 -f null -`.
 
-Check the GPU from inside the container:
+Check VA-API inside the container:
 
 ```sh
 docker compose exec -u lar lar vainfo --display drm --device /dev/dri/renderD128
 ```
+
+**NVIDIA NVENC** uses the host's NVIDIA driver with either NVIDIA kernel module.
+Install the driver's CUDA, video, and Vulkan libraries. Lar checks what FFmpeg and the
+card can run together. Run `lar admin server status` to see the results.
+
+- For Compose, configure the NVIDIA Container Toolkit for Docker. Run
+  `docker compose -f compose.yaml -f compose.nvenc.yaml up -d` to give Lar access to the GPUs.
+- On NixOS, use `hardwareAcceleration = "nvenc"` or leave `"auto"` enabled.
+  Both allow the NVIDIA devices through the service sandbox. If libplacebo fails its
+  picture probes, check the [tested FFmpeg builds](nvenc-verification.md) and select a
+  working one with `services.lar.ffmpegPackage`.
+- To choose a card, set `CUDA_DEVICE` in Compose or `cudaDevice` on NixOS to its index in
+  PCI bus order or its full `GPU-` UUID from `nvidia-smi -L`. The default is `0`.
 
 ## Where data lives
 

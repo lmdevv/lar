@@ -18,7 +18,16 @@ import {
 
 import { MIN_LOG_BYTES } from "./logging/log-files.ts";
 
-type HardwareAccelerationMode = "auto" | "qsv" | "vaapi" | "none";
+type HardwareAccelerationMode = "auto" | "qsv" | "vaapi" | "nvenc" | "none";
+
+const CudaDevice = Schema.String.check(
+  Schema.makeFilter(
+    (value) =>
+      (/^(?:0|[1-9]\d*)$/u.test(value) && Number(value) <= 2_147_483_647) ||
+      /^GPU-[a-fA-F0-9]{8}(?:-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}$/u.test(value),
+    { title: "a CUDA device index or full GPU UUID" },
+  ),
+);
 
 type LibraryWatchMode = "auto" | "events" | "poll";
 
@@ -141,6 +150,8 @@ export interface Interface {
   readonly qsvDevice: string;
   /** DRM render node used for VA-API. */
   readonly vaapiDevice: string;
+  /** CUDA ordinal in PCI bus order, or one GPU UUID as printed by nvidia-smi. */
+  readonly cudaDevice: string;
   /**
    * A stream's encoder stops, freeing its slot and segments, after this long with no requests and
    * no playing progress. The stream stays, and its next request restarts the encoder.
@@ -277,7 +288,7 @@ export const layer: Layer.Layer<Service, Config.ConfigError> = Layer.effect(
     );
 
     const hardwareAcceleration = yield* Config.Literals(
-      ["auto", "qsv", "vaapi", "none"],
+      ["auto", "qsv", "vaapi", "nvenc", "none"],
       "HARDWARE_ACCELERATION",
     ).pipe(Config.withDefault("auto"));
 
@@ -287,6 +298,10 @@ export const layer: Layer.Layer<Service, Config.ConfigError> = Layer.effect(
 
     const vaapiDevice = yield* Config.NonEmptyString("VAAPI_DEVICE").pipe(
       Config.withDefault("/dev/dri/renderD128"),
+    );
+
+    const cudaDevice = yield* Config.schema(CudaDevice, "CUDA_DEVICE").pipe(
+      Config.withDefault("0"),
     );
 
     const streamIdleSeconds = yield* Config.schema(PositiveInt, "STREAM_IDLE_SECONDS").pipe(
@@ -383,6 +398,7 @@ export const layer: Layer.Layer<Service, Config.ConfigError> = Layer.effect(
       hardwareAcceleration,
       qsvDevice,
       vaapiDevice,
+      cudaDevice,
       streamIdleTimeout: Duration.seconds(streamIdleSeconds),
       streamBufferAhead: Duration.seconds(streamBufferAheadSeconds),
       minFreeTranscodeBytes: minFreeTranscodeMb * MEBIBYTE,

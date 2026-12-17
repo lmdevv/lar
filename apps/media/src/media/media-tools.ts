@@ -187,12 +187,20 @@ const MESA_SHADER_CACHE_MAX_SIZE = "64M";
 const make = Effect.gen(function* () {
   const config = yield* MediaConfig.Service;
 
-  // Mesa's drivers keep the shaders they compile for libplacebo's Vulkan device under the data
-  // folder, bounded, so a start skips the driver's compile on a build whose libplacebo keeps no
-  // cache of its own (the image's ffmpeg 7.1). Mesa names each entry by its own build and the
-  // device, so another driver never reads one.
+  const inherited = toolEnvironment(process.env);
+
+  // FFmpeg takes an ordinal. With a UUID, CUDA presents that one card as device zero.
+  if (config.cudaDevice.startsWith("GPU-")) inherited["CUDA_VISIBLE_DEVICES"] = config.cudaDevice;
+
   const env = {
-    ...toolEnvironment(process.env),
+    ...inherited,
+    CUDA_DEVICE_ORDER: "PCI_BUS_ID",
+    // The tool has no HOME. CUDA creates this directory to reuse compiled filters across runs.
+    CUDA_CACHE_PATH: join(config.dataDir, "cuda-cache"),
+    // Mesa's drivers keep the shaders they compile for libplacebo's Vulkan device under the data
+    // folder, bounded, so a start skips the driver's compile on a build whose libplacebo keeps no
+    // cache of its own (the image's ffmpeg 7.1). Mesa names each entry by its own build and the
+    // device, so another driver never reads one.
     MESA_SHADER_CACHE_DIR: join(config.dataDir, "mesa-shader-cache"),
     MESA_SHADER_CACHE_MAX_SIZE,
   };

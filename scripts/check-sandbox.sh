@@ -101,7 +101,7 @@ environment=(
   -E "FFPROBE_PATH=$ffmpeg_dir/ffprobe"
   -E "FONTCONFIG_FILE=$fonts_conf"
 )
-for name in TMPDIR QSV_DEVICE VAAPI_DEVICE LIBVA_DRIVER_NAME; do
+for name in TMPDIR QSV_DEVICE VAAPI_DEVICE CUDA_DEVICE LAR_RTX_3090 LIBVA_DRIVER_NAME; do
   if [[ -n "${!name:-}" ]]; then environment+=(-E "$name=${!name}"); fi
 done
 

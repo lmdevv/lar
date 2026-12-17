@@ -297,6 +297,7 @@ export interface TranscodeStage extends Schema.Schema.Type<typeof TranscodeStage
  *
  * - `reproduced`: a probe on a generated clip failed again at a stage the run used.
  * - `file-only`: the stages ran on generated frames; only this file fails there.
+ * - `encoder-busy`: the hardware encoder has no free sessions.
  * - `undecided`: the probes could not tell whether a stage the run used fails: they ran out of
  *   time, proved nothing (as when ffmpeg exited at once with no frames), or could not run.
  * - `unexplained`: a run on the CPU failed and its log named no part.
@@ -312,6 +313,7 @@ export interface TranscodeStage extends Schema.Schema.Type<typeof TranscodeStage
 export const TranscodeReason = Schema.Literals([
   "reproduced",
   "file-only",
+  "encoder-busy",
   "undecided",
   "unexplained",
   "stopped",
@@ -350,7 +352,7 @@ export const TranscodeChange = Schema.Struct({
   generation: Schema.Int,
   /**
    * Why, as a code: `capability` (a probe reproduced a stage's failure), `source` (only this file
-   * fails there), `undecided` (the probes could not tell), `not-video` (the failure was not the
+   * fails there), `capacity` (all sessions in use), `undecided` (the probes could not tell), `not-video` (the failure was not the
    * video's), `unexplained` (a CPU run failed naming nothing), or `capability-lost` (a stage the
    * chain used stopped being verified). A string, so a new cause changes no contract.
    */
@@ -573,7 +575,7 @@ export const HealthResponse = Schema.Struct({
    * here after its stream stopped is stuck, for example on a disk that stopped answering.
    */
   runsAwaitingExit: Schema.Int,
-  hardwareAcceleration: Schema.Literals(["qsv", "vaapi", "none"]),
+  hardwareAcceleration: Schema.Literals(["qsv", "vaapi", "nvenc", "none"]),
   /**
    * `connected` while the service is signed in to Convex and Convex answered it within about a
    * minute; `connecting` while it signs in, or while Convex is not answering; `standalone` when it

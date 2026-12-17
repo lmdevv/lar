@@ -12,7 +12,12 @@ import {
 import * as LibraryScanner from "../library/library-scanner.ts";
 import * as MemoryLibrary from "../library/memory-library.ts";
 import * as MediaTools from "../media/media-tools.ts";
-import { ffmpegAvailable, qsvUsable, vaapiUsable } from "../testing/fixture-library.ts";
+import {
+  ffmpegAvailable,
+  qsvUsable,
+  testRtx3090,
+  vaapiUsable,
+} from "../testing/fixture-library.ts";
 import * as FixtureWorkspace from "../testing/fixture-workspace.ts";
 import * as MediaTestServer from "../testing/media-test-server.ts";
 import { signTestToken } from "../testing/test-tokens.ts";
@@ -169,7 +174,7 @@ interface Fixture {
   /** The steps that write it, each given its output path. */
   readonly runs: (output: string) => ReadonlyArray<Step>;
   readonly client: ClientCapabilities;
-  readonly codec: string;
+  readonly codec: "h264" | "hevc";
   /** The frames a second its stream says it shows, which the output keeps. */
   readonly rate: number;
   /** Whether its frames are fields of a moving box to measure, or progressive pictures. */
@@ -472,6 +477,8 @@ const Packets = Schema.fromJsonString(
         pts_time: Schema.FiniteFromString,
         dts_time: Schema.FiniteFromString,
         flags: Schema.String,
+        pos: Schema.FiniteFromString,
+        size: Schema.FiniteFromString,
       }),
     ),
   }),
@@ -487,7 +494,7 @@ const packetsOf = Effect.fn("Deinterlace.packetsOf")(function* (file: string, ki
     "-select_streams",
     `${kind}:0`,
     "-show_entries",
-    "packet=pts_time,dts_time,flags",
+    "packet=pts_time,dts_time,flags,pos,size",
     "-of",
     "json",
     file,
@@ -495,6 +502,23 @@ const packetsOf = Effect.fn("Deinterlace.packetsOf")(function* (file: string, ki
 
   return (yield* Schema.decodeEffect(Packets)(output)).packets;
 }, Effect.orDie);
+
+/** The fMP4 samples have four-byte NAL lengths. A sync flag alone also permits a non-IDR picture. */
+const hasIdr = (sample: Buffer, codec: Fixture["codec"]): boolean => {
+  for (let at = 0; at + 4 < sample.length; at += 4 + sample.readUInt32BE(at)) {
+    const header = sample.readUInt8(at + 4);
+
+    if (codec === "h264") {
+      if ((header & 31) === 5) return true;
+    } else {
+      const type = (header >> 1) & 63;
+
+      if (type === 19 || type === 20) return true;
+    }
+  }
+
+  return false;
+};
 
 /**
  * The share of `file`'s frames ffmpeg's `idet` finds interlaced, of those it decides either way,
@@ -628,7 +652,7 @@ const psnrAgainst = Effect.fn("Deinterlace.psnrAgainst")(
  */
 const plays = Effect.fn("Deinterlace.plays")(function* (
   fixture: Fixture,
-  path: "cpu" | "qsv" | "vaapi",
+  path: "cpu" | "qsv" | "vaapi" | "nvenc",
 ) {
   const server = yield* MediaTestServer.Service;
   const { fileId, source }: { fileId: MediaFileId; source: string } = yield* added(fixture);
@@ -652,11 +676,21 @@ const plays = Effect.fn("Deinterlace.plays")(function* (
     at,
   );
 
+  if (path === "nvenc") {
+    assert.strictEqual(
+      negotiated.transcode?.stages.at(-1)?.impl,
+      `encode.nvenc.${fixture.codec}`,
+      at,
+    );
+  }
+
   const { init, segments, end } = yield* segmentsOf(local(negotiated.url));
   const initBytes = yield* fetched(init);
   const bodies: Array<Uint8Array> = [];
 
   assert.approximately(end, SECONDS, FRAME, `${at}: the playlist's length`);
+
+  if (path === "nvenc") assert.isAbove(segments.length, 1, `${at}: a forced cut after frame zero`);
 
   for (const segment of segments) {
     const served = yield* fetched(segment.url);
@@ -670,6 +704,13 @@ const plays = Effect.fn("Deinterlace.plays")(function* (
     assert.isDefined(first, opening);
     assert.isTrue(first.flags.startsWith("K"), `${opening} opens on a keyframe`);
     assert.approximately(first.pts_time, segment.start, FRAME / 2, `${opening} starts there`);
+
+    if (path === "nvenc") {
+      const start = first.pos - initBytes.body.length;
+      const sample = Buffer.from(served.body.subarray(start, start + first.size));
+
+      assert.isTrue(hasIdr(sample, fixture.codec), `${opening} opens on an IDR picture`);
+    }
   }
 
   const whole = yield* joined([initBytes.body, ...bodies]);
@@ -808,16 +849,19 @@ describe.skipIf(!hasFfmpeg)("deinterlacing", () => {
     },
   );
 
-  for (const path of ["qsv", "vaapi"] as const) {
-    const device = path === "qsv" ? process.env["QSV_DEVICE"] : process.env["VAAPI_DEVICE"];
-
-    describe.runIf(path === "qsv" ? hasQsv : hasVaapi)(path, () => {
+  for (const [path, enabled] of [
+    ["qsv", hasQsv],
+    ["vaapi", hasVaapi],
+    ["nvenc", testRtx3090],
+  ] as const) {
+    describe.runIf(enabled)(path, () => {
       layer(
         MediaTestServer.layer({
           ...TOOLS,
           HARDWARE_ACCELERATION: path,
-          QSV_DEVICE: device ?? "/dev/dri/renderD128",
-          VAAPI_DEVICE: device ?? "/dev/dri/renderD128",
+          QSV_DEVICE: process.env["QSV_DEVICE"] ?? "/dev/dri/renderD128",
+          VAAPI_DEVICE: process.env["VAAPI_DEVICE"] ?? "/dev/dri/renderD128",
+          CUDA_DEVICE: process.env["CUDA_DEVICE"] ?? "0",
         }),
         { excludeTestServices: true, timeout: "180 seconds" },
       )((it) => {

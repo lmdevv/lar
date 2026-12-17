@@ -14,7 +14,7 @@
  */
 import { Data } from "effect";
 
-import { VIDEO_OPS, type VideoPipeline } from "./video-pipeline.ts";
+import { GPU_PREFERENCE, VIDEO_OPS, type VideoPipeline } from "./video-pipeline.ts";
 import { type CapabilityKey, type Domain, encodeKeyOf, type ImplId, Op } from "./video-ops.ts";
 
 /** How a run ended, as attribution reads it. */
@@ -22,7 +22,8 @@ export interface RunFailure {
   readonly exitCode: number | null;
   /** The signal that ended it, such as `SIGSEGV`; null when it exited or never started. */
   readonly signal: string | null;
-  /** The end of its standard error, paths scrubbed, where the line that ended the run is. */
+  /** The start and end of standard error, paths scrubbed. An encoder may fail before mux diagnostics fill the tail. */
+  readonly stderrHead?: string;
   readonly stderrTail: string;
 }
 
@@ -51,7 +52,33 @@ export const Attribution = Data.taggedEnum<Attribution>();
 
 const TAG = /\[([^\]@[]+?) @ 0x[0-9a-f]+\]/gu;
 
-const DEVICE_TAGS: ReadonlySet<string> = new Set(["VAAPI", "QSV", "AVHWDeviceContext"]);
+const DEVICE_TAGS: ReadonlySet<string> = new Set([
+  "VAAPI",
+  "QSV",
+  "CUDA",
+  "cuda",
+  "cuvid",
+  "CUVID",
+  "nvenc",
+  "NVENC",
+  "h264_nvenc",
+  "hevc_nvenc",
+  "av1_nvenc",
+  "AVHWDeviceContext",
+]);
+
+/**
+ * NVIDIA's driver-enforced concurrent NVENC session cap: drivers report either `out of memory`
+ * from `OpenEncodeSessionEx` or `incompatible client key`. Either is transient capacity pressure,
+ * never a missing or broken encoder capability.
+ */
+export const NVENC_SESSION_EXHAUSTED =
+  /OpenEncodeSessionEx failed:\s*out of memory|incompatible client key/iu;
+
+/** Every NVENC encode row, which all share one GPU's concurrent NVENC session limit. */
+export const NVENC_ENCODE_ROWS: ReadonlyArray<ImplId> = VIDEO_OPS.flatMap((entry) =>
+  entry.on === "nvenc" && entry.op === "Encode" ? [entry.id] : [],
+);
 
 const DEMUXERS = /^(?:in#\d+(?:\/.+)?|matroska,webm|mpegts|mov,mp4,m4a,3gp,3g2,mj2|avi|mpeg)$/u;
 
@@ -264,6 +291,8 @@ export type Diagnosis = Data.TaggedEnum<{
    * signal killed the run and the suspects ran on generated frames.
    */
   Undecided: { readonly impls: ReadonlyArray<ImplId> };
+  /** The driver has no free sessions. Only this stream skips the affected encoders. */
+  Capacity: { readonly impls: ReadonlyArray<ImplId> };
   NotVideo: { readonly reason: NotVideo };
   /** Nothing to suspect: the run was on the CPU and named nothing it owns. */
   Unexplained: {};
@@ -283,7 +312,7 @@ export interface RecoveryState {
 /** A stream that has not failed. */
 export const fresh: RecoveryState = { failures: 0, excluded: new Set(), setAside: new Set() };
 
-const DOMAINS: ReadonlyArray<Domain> = ["cpu", "qsv", "vaapi"];
+const DOMAINS: ReadonlyArray<Domain> = ["cpu", ...GPU_PREFERENCE];
 
 /**
  * The keys of every path's encode of `pipeline`'s HDR target when its encode keeps the source's
@@ -329,7 +358,7 @@ const GPU_ROWS: ReadonlyArray<ImplId> = VIDEO_OPS.flatMap((entry) =>
  * there; a run whose ffmpeg never started gives up at once. A run that kept the source's HDR
  * first falls to SDR on the same path: its HDR target's keys are set aside on every path, not its
  * encoder's row, with whatever else the diagnosis names, so the CPU's HEVC row, its only one,
- * still encodes SDR. Exclusions only grow.
+ * still encodes SDR. A session limit skips all encoders sharing that limit. Exclusions only grow.
  */
 export const advance = (
   state: RecoveryState,
@@ -371,6 +400,7 @@ export const advance = (
     Capability: ({ impls }) => toSdr(impls) ?? targeted(impls),
     Source: ({ impls }) => toSdr(impls) ?? targeted(impls),
     Undecided: ({ impls }) => toSdr(impls) ?? targeted(impls),
+    Capacity: ({ impls }) => targeted(impls),
     // ffmpeg that could not start fails the same under any plan.
     NotVideo: ({ reason }) => (reason === "spawn" ? Recovery.GiveUp() : toCpu),
     Unexplained: () => toSdr([]) ?? toCpu,
