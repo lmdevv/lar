@@ -8,7 +8,6 @@ import { Route as GuestRouteImport } from './routes/guest'
 import { Route as AppIndexRouteImport } from './routes/_app/index'
 import { Route as AppSplatRouteImport } from './routes/_app/$'
 import { Route as AppJamRouteImport } from './routes/_app/jam'
-import { Route as AppLibraryRouteImport } from './routes/_app/library'
 import { Route as AppLikedRouteImport } from './routes/_app/liked'
 import { Route as AppSearchRouteImport } from './routes/_app/search'
 import { Route as AppSettingsRouteImport } from './routes/_app/settings'
@@ -45,11 +44,6 @@ const AppSplatRoute = AppSplatRouteImport.update({
 const AppJamRoute = AppJamRouteImport.update({
   id: '/jam',
   path: '/jam',
-  getParentRoute: () => AppRoute,
-} as any)
-const AppLibraryRoute = AppLibraryRouteImport.update({
-  id: '/library',
-  path: '/library',
   getParentRoute: () => AppRoute,
 } as any)
 const AppLikedRoute = AppLikedRouteImport.update({
@@ -123,7 +117,6 @@ export interface FileRoutesByFullPath {
   '/guest': typeof GuestRoute
   '/$': typeof AppSplatRoute
   '/jam': typeof AppJamRoute
-  '/library': typeof AppLibraryRoute
   '/liked': typeof AppLikedRoute
   '/search': typeof AppSearchRoute
   '/settings': typeof AppSettingsRouteWithChildren
@@ -142,7 +135,6 @@ export interface FileRoutesByTo {
   '/guest': typeof GuestRoute
   '/$': typeof AppSplatRoute
   '/jam': typeof AppJamRoute
-  '/library': typeof AppLibraryRoute
   '/liked': typeof AppLikedRoute
   '/search': typeof AppSearchRoute
   '/songs': typeof AppSongsRoute
@@ -163,7 +155,6 @@ export interface FileRoutesById {
   '/guest': typeof GuestRoute
   '/_app/$': typeof AppSplatRoute
   '/_app/jam': typeof AppJamRoute
-  '/_app/library': typeof AppLibraryRoute
   '/_app/liked': typeof AppLikedRoute
   '/_app/search': typeof AppSearchRoute
   '/_app/settings': typeof AppSettingsRouteWithChildren
@@ -186,7 +177,6 @@ export interface FileRouteTypes {
     | '/guest'
     | '/$'
     | '/jam'
-    | '/library'
     | '/liked'
     | '/search'
     | '/settings'
@@ -205,7 +195,6 @@ export interface FileRouteTypes {
     | '/guest'
     | '/$'
     | '/jam'
-    | '/library'
     | '/liked'
     | '/search'
     | '/songs'
@@ -225,7 +214,6 @@ export interface FileRouteTypes {
     | '/guest'
     | '/_app/$'
     | '/_app/jam'
-    | '/_app/library'
     | '/_app/liked'
     | '/_app/search'
     | '/_app/settings'
@@ -282,13 +270,6 @@ declare module '@tanstack/react-router' {
       path: '/jam'
       fullPath: '/jam'
       preLoaderRoute: typeof AppJamRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/_app/library': {
-      id: '/_app/library'
-      path: '/library'
-      fullPath: '/library'
-      preLoaderRoute: typeof AppLibraryRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/liked': {
@@ -404,7 +385,6 @@ const AppSettingsRouteWithChildren = AppSettingsRoute._addFileChildren(
 interface AppRouteChildren {
   AppSplatRoute: typeof AppSplatRoute
   AppJamRoute: typeof AppJamRoute
-  AppLibraryRoute: typeof AppLibraryRoute
   AppLikedRoute: typeof AppLikedRoute
   AppSearchRoute: typeof AppSearchRoute
   AppSettingsRoute: typeof AppSettingsRouteWithChildren
@@ -421,7 +401,6 @@ interface AppRouteChildren {
 const AppRouteChildren: AppRouteChildren = {
   AppSplatRoute: AppSplatRoute,
   AppJamRoute: AppJamRoute,
-  AppLibraryRoute: AppLibraryRoute,
   AppLikedRoute: AppLikedRoute,
   AppSearchRoute: AppSearchRoute,
   AppSettingsRoute: AppSettingsRouteWithChildren,

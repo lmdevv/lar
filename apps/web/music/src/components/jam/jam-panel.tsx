@@ -11,10 +11,8 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { FieldHint, Input } from "@/components/ui/input";
 import { Segmented } from "@/components/ui/segmented";
-import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { Switch } from "@/components/ui/switch";
 import { toastFailure, useAction } from "@/lib/action";
-import { useIsDesktop } from "@/lib/use-media";
 
 import { Avatar } from "./avatars";
 import { ENDED, jamUrl, useJamActions } from "./jam";
@@ -322,31 +320,17 @@ const titleOf = (view: ReturnType<typeof useMusicSession>["view"]): string => {
   return view.role === "host" ? "Your Jam" : `${hostName(view)}'s Jam`;
 };
 
-/** The Jam panel: a dialog on desktop, a bottom sheet on phones. */
 export function JamPanel() {
   const { jamOpen, setJamOpen } = useUi();
   const { view } = useMusicSession();
-  const desktop = useIsDesktop();
   const title = titleOf(view);
   const close = () => setJamOpen(false);
 
-  if (desktop) {
-    return (
-      <Dialog open={jamOpen} onOpenChange={setJamOpen}>
-        <DialogContent title={title}>
-          <JamBody onDone={close} />
-        </DialogContent>
-      </Dialog>
-    );
-  }
-
   return (
-    <Sheet open={jamOpen} onOpenChange={setJamOpen}>
-      <SheetContent title={title}>
-        <div className="px-1 pb-2">
-          <JamBody onDone={close} />
-        </div>
-      </SheetContent>
-    </Sheet>
+    <Dialog open={jamOpen} onOpenChange={setJamOpen}>
+      <DialogContent title={title}>
+        <JamBody onDone={close} />
+      </DialogContent>
+    </Dialog>
   );
 }

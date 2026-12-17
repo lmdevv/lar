@@ -28,17 +28,10 @@ import { LikeButton } from "./like-button";
 import { useListPlay, usePlayingSong } from "./list-player";
 import { dropLine } from "@/lib/reorder";
 import type { DropSide } from "@/lib/reorder";
-import { useIsDesktop } from "@/lib/use-media";
 import { useWindowed } from "@/lib/use-windowed";
 
-import { MoveButtons, ReorderHandle } from "./reorder";
+import { ReorderHandle } from "./reorder";
 import type { Reorder } from "./reorder";
-
-/** Reordering for a list whose rows can move: drag (desktop) or up/down buttons (phone mode). */
-export interface ListReorder {
-  readonly reorder: Reorder;
-  readonly mode: "drag" | "buttons";
-}
 
 /**
  * `album` is the numbered Apple-style list (album detail); `list` is the songs table with covers
@@ -49,20 +42,16 @@ export type TrackListVariant = "album" | "list";
 const headerCell = "text-left font-mono text-xs/xs font-normal tracking-mono text-text-muted";
 
 const rowHeightClassName = (variant: TrackListVariant): string =>
-  variant === "album" ? "h-12 lg:h-row" : "h-12 lg:h-13";
+  variant === "album" ? "h-row" : "h-13";
 
 const rowClassName = (variant: TrackListVariant): string =>
   cn(
-    "group/row relative flex shrink-0 items-center rounded-sm select-none",
+    "group/row relative flex shrink-0 items-center gap-3 rounded-sm px-2 select-none",
     rowHeightClassName(variant),
-    "border-t-hairline border-border pr-1 lg:gap-3 lg:border-t-0 lg:px-2",
-    variant === "album" ? undefined : "gap-3",
     "hover:bg-surface data-popup-open:bg-surface has-[[data-popup-open]]:bg-surface",
   );
 
-/** The rows' reorder controls: the same object while the list's mode is, so rows stay memoized. */
 interface RowReorder {
-  readonly mode: ListReorder["mode"];
   readonly rowProps: Reorder["rowProps"];
   readonly moveBy: Reorder["moveBy"];
 }
@@ -94,9 +83,7 @@ interface RowMenus {
  * guest's rows offer neither.
  */
 export interface RowActions<T> {
-  /** The like button, in the desktop column before the time. */
   readonly like: (track: T) => ReactNode;
-  /** The row's More button and its context menu. */
   readonly menu: (track: T, menu: RowMenu) => RowMenus;
 }
 
@@ -115,7 +102,7 @@ export const householdRows: RowActions<Track> = {
     <LikeButton
       track={track}
       className={cn(
-        "size-9 opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100",
+        "size-9 opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100",
         track.liked && "opacity-100",
       )}
       iconClassName="size-4.5"
@@ -126,7 +113,7 @@ export const householdRows: RowActions<Track> = {
       <TrackMenu
         track={track}
         {...menu}
-        className="lg:opacity-0 lg:group-hover/row:opacity-100 lg:focus-visible:opacity-100 lg:data-popup-open:opacity-100"
+        className="opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 data-popup-open:opacity-100 pointer-coarse:opacity-100"
         trigger={<MoreHorizontalIcon className="size-5" />}
       />
     ),
@@ -152,11 +139,11 @@ const namesOthers = (track: TrackFacts, album: CreditedItem<ArtistId>): boolean 
   return creditsOf(track).some((credit) => !albumArtists.has(credit.artistId));
 };
 
-const numberCell = "w-7.5 shrink-0 lg:w-7";
+const numberCell = "w-7 shrink-0";
 
-const coverClassName = "size-11 rounded-xs lg:size-row";
+const coverClassName = "size-row rounded-xs";
 
-const formatCell = "hidden w-27.5 shrink-0 font-mono text-xs/xs text-text-muted lg:block";
+const formatCell = "hidden w-27.5 shrink-0 font-mono text-xs/xs text-text-muted xl:block";
 
 const useRowPlay = (
   tracks: ReadonlyArray<TrackFacts>,
@@ -220,10 +207,6 @@ export function TrackList<T extends TrackFacts>({
   readonly format?: boolean;
   /** Each row's like button and menu: `householdRows`, or none for a guest. */
   readonly rowActions?: RowActions<T> | undefined;
-  /**
-   * Whether artist names link to their pages, which only the household can open. A phone's row
-   * is one play button, so its names are text either way.
-   */
   readonly artistLinks?: boolean;
   /** The list's own entries for a row's menu. */
   readonly menuExtra?: (track: T, index: number) => ReactNode;
@@ -249,8 +232,7 @@ export function TrackList<T extends TrackFacts>({
   readonly album?: CreditedItem<ArtistId> | undefined;
   /** A song to highlight and scroll to, from a shared song link. */
   readonly highlight?: TrackId | null;
-  /** Lets rows be moved; the list's order then comes back from the server. */
-  readonly reorder?: ListReorder | undefined;
+  readonly reorder?: Reorder | undefined;
   /**
    * `long` windows lists longer than one block of rows; `always` also windows a single block, for
    * callers that list one page of a longer list per `TrackList` (Songs).
@@ -270,16 +252,13 @@ export function TrackList<T extends TrackFacts>({
       ? -1
       : tracks.findIndex((track) => track.id === highlight);
 
-  const mode = reorder?.mode;
-  const rowProps = reorder?.reorder.rowProps;
-  const moveBy = reorder?.reorder.moveBy;
+  const rowProps = reorder?.rowProps;
+  const moveBy = reorder?.moveBy;
 
   const controls = useMemo(
     (): RowReorder | undefined =>
-      mode === undefined || rowProps === undefined || moveBy === undefined
-        ? undefined
-        : { mode, rowProps, moveBy },
-    [mode, rowProps, moveBy],
+      rowProps === undefined || moveBy === undefined ? undefined : { rowProps, moveBy },
+    [rowProps, moveBy],
   );
 
   const actions = useMemo(
@@ -303,10 +282,9 @@ export function TrackList<T extends TrackFacts>({
     [rowActions, menuExtra, tracks],
   );
 
-  const dragging = reorder?.reorder.dragging ?? null;
+  const dragging = reorder?.dragging ?? null;
   const [probe, setProbe] = useState<HTMLElement | null>(null);
   const rowHeight = useRowHeight(probe);
-  const desktop = useIsDesktop();
   const scrolledTo = useRef<TrackId | null>(null);
 
   useEffect(() => {
@@ -341,10 +319,10 @@ export function TrackList<T extends TrackFacts>({
       withheld={withheld?.(index) ?? false}
       byline={byline?.(index) ?? null}
       artists={variant === "list" || (album !== undefined && namesOthers(track, album))}
-      artistLinks={artistLinks && desktop}
+      artistLinks={artistLinks}
       highlighted={highlight === track.id}
       reorder={controls}
-      dropSide={reorder?.mode === "drag" ? reorder.reorder.dropSide(index) : null}
+      dropSide={reorder === undefined ? null : reorder.dropSide(index)}
       onPlay={play}
       actions={actions}
     />
@@ -352,10 +330,7 @@ export function TrackList<T extends TrackFacts>({
 
   return (
     <div className="relative">
-      {/* Remounts at the desktop breakpoint, so the row height is read again before paint: the
-          probe's resize observer reports a frame later. */}
       <div
-        key={desktop ? "desktop" : "phone"}
         ref={setProbe}
         aria-hidden
         className={cn(rowHeightClassName(variant), "pointer-events-none invisible absolute")}
@@ -365,7 +340,7 @@ export function TrackList<T extends TrackFacts>({
           <tr
             className={cn(
               "hidden h-8 shrink-0 items-center gap-3 border-b border-border px-2",
-              header && "lg:flex",
+              header && "flex",
             )}
           >
             {variant === "album" ? (
@@ -380,21 +355,24 @@ export function TrackList<T extends TrackFacts>({
             ) : (
               <>
                 <td aria-hidden className="w-row shrink-0" />
-                <th scope="col" className={cn(headerCell, "grow-2 basis-0")}>
+                <th scope="col" className={cn(headerCell, "grow md:grow-2 md:basis-0")}>
                   TITLE
                 </th>
-                <th scope="col" className={cn(headerCell, "grow-[1.4] basis-0")}>
+                <th scope="col" className={cn(headerCell, "hidden grow-[1.4] basis-0 md:block")}>
                   ALBUM
                 </th>
                 {format ? (
-                  <th scope="col" className={cn(headerCell, "w-27.5 shrink-0")}>
+                  <th scope="col" className={cn(headerCell, "hidden w-27.5 shrink-0 xl:block")}>
                     FORMAT
                   </th>
                 ) : null}
               </>
             )}
-            <td aria-hidden className="w-9 shrink-0" />
-            <th scope="col" className={cn(headerCell, "w-row-touch shrink-0 text-right")}>
+            <td aria-hidden className="hidden w-9 shrink-0 sm:block" />
+            <th
+              scope="col"
+              className={cn(headerCell, "hidden w-row-touch shrink-0 text-right sm:block")}
+            >
               TIME
             </th>
             <td aria-hidden className="w-9 shrink-0" />
@@ -532,46 +510,32 @@ function RowMover({
   reorder,
   label,
   index,
-  place,
 }: {
   readonly reorder: RowReorder | undefined;
   readonly label: string;
   readonly index: number;
-  readonly place: "start" | "end";
 }) {
   const count = useContext(ListLengthContext);
 
   if (reorder === undefined) return null;
 
-  if (reorder.mode === "drag" && place === "start") {
-    return (
-      <td className="relative hidden shrink-0 lg:flex">
-        <ReorderHandle
-          label={label}
-          index={index}
-          count={count}
-          reorder={reorder}
-          className="-mx-1 opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100"
-        />
-      </td>
-    );
-  }
-
-  if (reorder.mode === "buttons" && place === "end") {
-    return (
-      <td className="relative flex shrink-0">
-        <MoveButtons label={label} index={index} count={count} reorder={reorder} />
-      </td>
-    );
-  }
-
-  return null;
+  return (
+    <td className="relative flex shrink-0">
+      <ReorderHandle
+        label={label}
+        index={index}
+        count={count}
+        reorder={reorder}
+        className="-mx-1 opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100"
+      />
+    </td>
+  );
 }
 
 const movable = (reorder: RowReorder | undefined, index: number, dropSide: DropSide | null) =>
-  reorder?.mode === "drag"
-    ? { props: reorder.rowProps(index), line: dropLine(dropSide) }
-    : { props: {}, line: null };
+  reorder === undefined
+    ? { props: {}, line: null }
+    : { props: reorder.rowProps(index), line: dropLine(dropSide) };
 
 const TrackRow = memo(function TrackRow({
   track,
@@ -603,10 +567,6 @@ const TrackRow = memo(function TrackRow({
   readonly byline: string | null;
   /** Whether the row names the song's artists under its title. */
   readonly artists: boolean;
-  /**
-   * Whether each name links to its artist: on a desktop. On a phone the whole row is one play
-   * button, so the names are text and the row's menu opens each artist.
-   */
   readonly artistLinks: boolean;
   readonly highlighted: boolean;
   readonly reorder: RowReorder | undefined;
@@ -643,9 +603,16 @@ const TrackRow = memo(function TrackRow({
         event.stopPropagation();
         playRow();
       }}
-      className="absolute inset-0 flex items-center justify-center rounded-xs outline-none pointer-events-none opacity-0 group-hover/row:pointer-events-auto group-hover/row:opacity-100 focus-visible:pointer-events-auto focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring/50"
+      className={cn(
+        "absolute inset-0 flex items-center justify-center rounded-xs outline-none pointer-events-none opacity-0 group-hover/row:pointer-events-auto group-hover/row:opacity-100 focus-visible:pointer-events-auto focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring/50 pointer-coarse:pointer-events-auto pointer-coarse:opacity-100",
+        variant === "list" && "pointer-coarse:bg-dark-canvas/30",
+      )}
     >
-      <PlayIcon className="size-3.5 text-text" fill="currentColor" strokeWidth={0} />
+      <PlayIcon
+        className={cn("size-3.5 text-text", variant === "list" && "pointer-coarse:text-dark-text")}
+        fill="currentColor"
+        strokeWidth={0}
+      />
     </button>
   );
 
@@ -661,22 +628,17 @@ const TrackRow = memo(function TrackRow({
         move.line,
       )}
     >
-      <RowMover reorder={reorder} label={track.title} index={index} place="start" />
+      <RowMover reorder={reorder} label={track.title} index={index} />
       {variant === "album" ? (
-        <td className={cn(numberCell, "relative flex h-full items-center lg:justify-end")}>
+        <td className={cn(numberCell, "relative flex h-full items-center justify-end")}>
           {playing ? (
             <PlayingBars />
           ) : (
-            <span
-              className={cn(
-                "font-sans text-md/base text-text-muted lg:font-mono lg:text-sm/xs lg:group-hover/row:invisible lg:group-has-[:focus-visible]/row:invisible",
-                current && "text-accent lg:text-text-muted",
-              )}
-            >
+            <span className="font-mono text-sm/xs text-text-muted group-hover/row:invisible group-has-[:focus-visible]/row:invisible pointer-coarse:invisible">
               {number}
             </span>
           )}
-          {playing ? null : <span className="hidden lg:contents">{playButton}</span>}
+          {playing ? null : playButton}
         </td>
       ) : (
         <td className="relative shrink-0">
@@ -686,7 +648,7 @@ const TrackRow = memo(function TrackRow({
                 <PlayingBars />
               </span>
             ) : (
-              <span className="hidden lg:contents">{playButton}</span>
+              playButton
             )}
           </Artwork>
         </td>
@@ -695,21 +657,11 @@ const TrackRow = memo(function TrackRow({
       <td
         className={cn(
           "flex min-w-0 flex-col gap-px",
-          variant === "album" ? "grow" : "grow lg:grow-2 lg:basis-0",
+          variant === "album" ? "grow" : "grow md:grow-2 md:basis-0",
         )}
       >
-        <button
-          type="button"
-          aria-label={`Play ${track.title}`}
-          onClick={playRow}
-          className="absolute inset-0 lg:hidden"
-        />
         <span
-          className={cn(
-            "truncate font-sans text-text",
-            variant === "album" ? "text-md/base lg:text-base/sm" : "text-md/base lg:text-base/sm",
-            current && "font-semibold max-lg:text-accent max-lg:font-medium",
-          )}
+          className={cn("truncate font-sans text-base/sm text-text", current && "font-semibold")}
         >
           {track.title}
         </span>
@@ -723,7 +675,7 @@ const TrackRow = memo(function TrackRow({
 
       {variant === "list" ? (
         <>
-          <td className="hidden min-w-0 grow-[1.4] basis-0 lg:block">
+          <td className="hidden min-w-0 grow-[1.4] basis-0 md:block">
             <Link
               to="/albums/$albumId"
               params={{ albumId: track.albumId }}
@@ -736,14 +688,13 @@ const TrackRow = memo(function TrackRow({
         </>
       ) : null}
 
-      <td className="relative hidden w-9 shrink-0 justify-center lg:flex">
+      <td className="relative hidden w-9 shrink-0 justify-center sm:flex">
         {actions?.like(index)}
       </td>
-      <td className="hidden w-row-touch shrink-0 text-right font-mono text-sm/xs text-text-muted lg:block">
+      <td className="hidden w-row-touch shrink-0 text-right font-mono text-sm/xs text-text-muted sm:block">
         {formatDuration(track.durationMs)}
       </td>
-      <RowMover reorder={reorder} label={track.title} index={index} place="end" />
-      <td className="relative flex w-12 shrink-0 justify-center lg:w-9">{menus?.button}</td>
+      <td className="relative flex w-9 shrink-0 justify-center">{menus?.button}</td>
     </tr>
   );
 
@@ -778,15 +729,12 @@ function UnavailableRow({
 
   const row = (
     <tr {...move.props} className={cn(rowClassName(variant), "gap-3", move.line)}>
-      <RowMover reorder={mover.reorder} index={mover.index} label={track.title} place="start" />
+      <RowMover reorder={mover.reorder} index={mover.index} label={track.title} />
       <td className="flex min-w-0 grow items-center gap-3 opacity-(--opacity-muted)">
         {variant === "album" ? (
           <span
             aria-hidden
-            className={cn(
-              numberCell,
-              "font-sans text-md/base text-text-muted lg:text-right lg:font-mono lg:text-sm/xs",
-            )}
+            className={cn(numberCell, "text-right font-mono text-sm/xs text-text-muted")}
           >
             {number}
           </span>
@@ -797,29 +745,26 @@ function UnavailableRow({
             className={cn(coverClassName, "shrink-0 grayscale")}
           />
         )}
-        <span className="flex min-w-0 grow flex-col gap-px lg:grow-2 lg:basis-0">
-          <span className="truncate font-sans text-md/base text-text lg:text-base/sm">
-            {track.title}
-          </span>
+        <span className="flex min-w-0 grow flex-col gap-px md:grow-2 md:basis-0">
+          <span className="truncate font-sans text-base/sm text-text">{track.title}</span>
           <span className="truncate font-sans text-sm/xs text-text-muted">
             {[reason, creditText(track), byline].filter((part) => part !== null).join(" · ")}
           </span>
         </span>
         {variant === "list" ? (
           <>
-            <span className="hidden min-w-0 grow-[1.4] basis-0 truncate font-sans text-sm/xs text-text-muted lg:block">
+            <span className="hidden min-w-0 grow-[1.4] basis-0 truncate font-sans text-sm/xs text-text-muted md:block">
               {track.album}
             </span>
             {format ? <span className={formatCell}>{formatQuality(track)}</span> : null}
           </>
         ) : null}
-        <span aria-hidden className="hidden w-9 shrink-0 lg:block" />
-        <span className="hidden w-row-touch shrink-0 text-right font-mono text-sm/xs text-text-muted lg:block">
+        <span aria-hidden className="hidden w-9 shrink-0 sm:block" />
+        <span className="hidden w-row-touch shrink-0 text-right font-mono text-sm/xs text-text-muted sm:block">
           {formatDuration(track.durationMs)}
         </span>
       </td>
-      <RowMover reorder={mover.reorder} index={mover.index} label={track.title} place="end" />
-      <td className="relative flex w-12 shrink-0 justify-center lg:w-9">{menus?.button}</td>
+      <td className="relative flex w-9 shrink-0 justify-center">{menus?.button}</td>
     </tr>
   );
 
@@ -837,12 +782,11 @@ export function TrackListSkeleton({
 }: {
   readonly rows?: number;
   readonly variant?: TrackListVariant;
-  /** Draws the list's desktop column header first, for a skeleton that stands for a whole list. */
   readonly header?: boolean;
 }) {
   return (
     <div aria-hidden className="flex flex-col">
-      {header ? <div className="hidden h-8 shrink-0 border-b border-border lg:block" /> : null}
+      {header ? <div className="h-8 shrink-0 border-b border-border" /> : null}
       {Array.from({ length: rows }, (_, index) => (
         <div
           key={index}
@@ -851,13 +795,13 @@ export function TrackListSkeleton({
           <span className="flex w-7 shrink-0 justify-end">
             <Skeleton className="h-2.5 w-3" />
           </span>
-          <span className={variant === "album" ? "grow" : "grow-2 basis-0"}>
+          <span className={variant === "album" ? "grow" : "grow md:grow-2 md:basis-0"}>
             <Skeleton className="h-2.5 w-45 max-w-full" />
           </span>
-          <span className={cn("hidden grow-[1.4] basis-0", variant === "list" && "lg:block")}>
+          <span className={cn("hidden grow-[1.4] basis-0", variant === "list" && "md:block")}>
             <Skeleton className="h-2.5 w-27.5" />
           </span>
-          <span className="flex w-row-touch shrink-0 justify-end">
+          <span className="hidden w-row-touch shrink-0 justify-end sm:flex">
             <Skeleton className="h-2.5 w-8" />
           </span>
           <span className="w-9 shrink-0" />

@@ -6,10 +6,9 @@ import { PlayGlyph } from "@lar-media/ui/components/icons";
 import { unlessYielding } from "@lar-media/ui/lib/focus-policy";
 import { formatTimecode } from "@lar-media/ui/lib/timecode";
 import { cn } from "@lar-media/ui/lib/utils";
-import { Link, useNavigate, useRouter } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import {
   CheckIcon,
-  ChevronLeftIcon,
   ListPlusIcon,
   PlusIcon,
   RefreshCwIcon,
@@ -23,7 +22,7 @@ import { toast } from "sonner";
 import { HOTKEYS } from "@/lib/hotkeys";
 import { useShortcuts } from "@/lib/use-shortcuts";
 import { toastFailure } from "@lar-media/ui/lib/failure";
-import { facts, formatRemaining } from "@/lib/format";
+import { formatRemaining } from "@/lib/format";
 import { fileBadges } from "@/lib/media-facts";
 import { useAddToSession } from "@/together/use-add-to-session";
 import { useVersionChoice } from "@/playback/use-version-choice";
@@ -60,11 +59,9 @@ export function TitleDetailView({
   title,
   mayShareGuests,
   canManage,
-  phone,
 }: {
   readonly title: TitleDetail;
   readonly canManage: boolean;
-  readonly phone: boolean;
   readonly mayShareGuests: boolean;
 }) {
   const guests = useGuestLinkDialog(mayShareGuests);
@@ -120,34 +117,20 @@ export function TitleDetailView({
     <>
       <TitleView
         title={title}
-        phone={phone}
-        corner={<BackButton />}
-        notice={
-          title.available ? null : (
-            <MissingBanner title={title} canManage={canManage} phone={phone} />
-          )
-        }
+        notice={title.available ? null : <MissingBanner title={title} canManage={canManage} />}
         badges={file === undefined ? [] : fileBadges(file)}
         actions={
-          phone ? (
-            <>
-              <WatchLink title={title} target={target} version={version} start={false} phone />
-              <VersionSelect versions={versions} choice={versionChoice} phone />
-            </>
-          ) : (
-            <DesktopActions {...choices}>
-              <VersionSelect versions={versions} choice={versionChoice} phone={false} />
-            </DesktopActions>
-          )
+          <TitleActions {...choices}>
+            <VersionSelect versions={versions} choice={versionChoice} />
+          </TitleActions>
         }
-        progress={<WatchProgress title={title} target={target} phone={phone} />}
-        phoneActions={<PhoneActions {...choices} />}
+        progress={<WatchProgress title={title} target={target} />}
         file={file}
-        episodes={title.kind === "show" ? <MemberEpisodes show={title} phone={phone} /> : null}
+        episodes={title.kind === "show" ? <MemberEpisodes show={title} /> : null}
         rows={
           <>
-            {title.collection === null ? null : <CollectionRow titleId={title.id} phone={phone} />}
-            <MoreLikeThis titleId={title.id} phone={phone} />
+            {title.collection === null ? null : <CollectionRow titleId={title.id} />}
+            <MoreLikeThis titleId={title.id} />
           </>
         }
       />
@@ -170,7 +153,7 @@ interface MemberChoices {
   readonly addToSession: (() => void) | null;
 }
 
-function DesktopActions({
+function TitleActions({
   title,
   target,
   version,
@@ -181,14 +164,10 @@ function DesktopActions({
 }: MemberChoices & { readonly children: ReactNode }) {
   return (
     <>
-      <WatchLink title={title} target={target} version={version} start={false} phone={false} />
-      {target.resuming ? (
-        <WatchLink title={title} target={target} version={version} start phone={false} />
-      ) : null}
+      <WatchLink title={title} target={target} version={version} start={false} />
+      {target.resuming ? <WatchLink title={title} target={target} version={version} start /> : null}
       {children}
-      {title.trailer === null ? null : (
-        <TrailerButton trailer={title.trailer} name={title.name} phone={false} />
-      )}
+      {title.trailer === null ? null : <TrailerButton trailer={title.trailer} name={title.name} />}
       <KeyHint hotkey={HOTKEYS["title.my-list"].defaultHotkey} label={myListLabel(myList)}>
         <Button
           variant="icon"
@@ -220,13 +199,11 @@ function WatchLink({
   target,
   version,
   start,
-  phone,
 }: {
   readonly title: TitleDetail;
   readonly target: PlayTarget;
   readonly version: MediaFileId | undefined;
   readonly start: boolean;
-  readonly phone: boolean;
 }) {
   const missing = !title.available;
 
@@ -243,14 +220,13 @@ function WatchLink({
       className={cn(
         start
           ? buttonVariants({ variant: "secondary", size: "lg" })
-          : buttonVariants({ size: phone ? "pill" : "lg" }),
-        phone && !start && "h-12.5 w-full",
+          : buttonVariants({ size: "lg" }),
         missing && "pointer-events-none opacity-(--opacity-disabled)",
       )}
     >
       {start ? <RotateCcwIcon strokeWidth={1.75} aria-hidden /> : <PlayGlyph />}
       {start ? "Play from start" : target.label}
-      {!start && target.resuming && target.positionMs !== null && !phone ? (
+      {!start && target.resuming && target.positionMs !== null ? (
         <span className="font-mono text-caption/caption opacity-85">
           {formatTimecode(target.positionMs / 1000)}
         </span>
@@ -282,115 +258,32 @@ const remainingMs = (title: TitleDetail, target: PlayTarget): number | null => {
 function WatchProgress({
   title,
   target,
-  phone,
 }: {
   readonly title: TitleDetail;
   readonly target: PlayTarget;
-  readonly phone: boolean;
 }) {
   if (target.fraction === null) return null;
 
   const remaining = remainingMs(title, target);
 
   return (
-    <div className={cn("flex items-center gap-3", phone ? "px-1" : "w-105")}>
+    <div className="flex w-full max-w-105 items-center gap-3">
       <div className="flex h-1 grow overflow-hidden rounded-bar bg-hairline">
         <div className="h-1 bg-accent" style={{ width: `${Math.round(target.fraction * 100)}%` }} />
       </div>
       {remaining === null ? null : (
-        <span className="text-label/label text-text-muted">
-          {facts(
-            title.kind === "show" && title.nextEpisode !== null && phone
-              ? `S${title.nextEpisode.seasonNumber}:E${title.nextEpisode.episodeNumber}`
-              : null,
-            formatRemaining(remaining),
-          )}
-        </span>
+        <span className="text-label/label text-text-muted">{formatRemaining(remaining)}</span>
       )}
     </div>
-  );
-}
-
-function PhoneActions({
-  title,
-  shareGuests,
-  target,
-  version,
-  myList,
-  addToSession,
-}: MemberChoices) {
-  return (
-    <>
-      <KeyHint hotkey={HOTKEYS["title.my-list"].defaultHotkey} label={myListLabel(myList)}>
-        <button
-          type="button"
-          aria-pressed={myList.inList}
-          onClick={() => void myList.toggle()}
-          className="flex w-26 cursor-pointer flex-col items-center gap-1.5 text-caption/caption text-text-muted"
-        >
-          {myList.inList ? (
-            <CheckIcon className="size-5.5 text-text" strokeWidth={1.75} aria-hidden />
-          ) : (
-            <PlusIcon className="size-5.5 text-text" strokeWidth={1.75} aria-hidden />
-          )}
-          My List
-        </button>
-      </KeyHint>
-      <TitleGuestLinks phone onClick={shareGuests} />
-      {target.resuming ? (
-        <KeyHint hotkey={HOTKEYS["title.play-from-start"].defaultHotkey} label="Play from start">
-          <Link
-            to="/watch/$titleId"
-            params={{ titleId: title.id }}
-            search={watchSearch(target.episodeId, true, version)}
-            className="flex w-26 flex-col items-center gap-1.5 text-caption/caption text-text-muted"
-          >
-            <RotateCcwIcon className="size-5.5 text-text" strokeWidth={1.75} aria-hidden />
-            Play from start
-          </Link>
-        </KeyHint>
-      ) : null}
-      {title.trailer === null ? null : (
-        <TrailerButton trailer={title.trailer} name={title.name} phone />
-      )}
-      {addToSession === null ? null : (
-        <button
-          type="button"
-          onClick={addToSession}
-          className="flex w-26 cursor-pointer flex-col items-center gap-1.5 text-caption/caption text-text-muted"
-        >
-          <ListPlusIcon className="size-5.5 text-text" strokeWidth={1.75} aria-hidden />
-          Add to Up next
-        </button>
-      )}
-    </>
-  );
-}
-
-/** Goes back to the page before, at the top corner of a phone's backdrop. */
-function BackButton() {
-  const router = useRouter();
-
-  return (
-    <button
-      type="button"
-      aria-label="Back"
-      onClick={() => router.history.back()}
-      className="flex size-10 cursor-pointer items-center justify-center rounded-pill border border-text/12 bg-glass backdrop-blur-xl"
-    >
-      <ChevronLeftIcon className="size-5" strokeWidth={1.75} aria-hidden />
-    </button>
   );
 }
 
 function MissingBanner({
   title,
   canManage,
-  phone,
 }: {
   readonly title: TitleDetail;
   readonly canManage: boolean;
-  readonly phone: boolean;
 }) {
   const platform = usePlatform();
   const scan = platform.core.libraries.scan;
@@ -412,10 +305,7 @@ function MissingBanner({
   return (
     <div
       role="alert"
-      className={cn(
-        "flex items-start gap-3.5 rounded-control border border-warning/45 py-4 pr-4 pl-4.5",
-        phone ? "flex-wrap" : "w-200",
-      )}
+      className="flex w-full max-w-200 flex-wrap items-start gap-3.5 rounded-control border border-warning/45 py-4 pr-4 pl-4.5"
     >
       <TriangleAlertIcon className="size-5 shrink-0 text-warning" strokeWidth={1.75} aria-hidden />
       <div className="flex min-w-0 grow basis-0 flex-col gap-1.5">

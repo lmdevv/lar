@@ -59,6 +59,21 @@ export function KeyboardShortcuts() {
         },
       },
       {
+        hotkey: HOTKEYS["sidebar.toggle"],
+        callback: (event) => {
+          if (ui.sidebarDrawerOpen) {
+            if (isTypingTarget(event.target)) return;
+
+            event.preventDefault();
+            ui.setSidebarDrawerOpen(false);
+
+            return;
+          }
+
+          unlessYielding(ui.toggleSidebar)(event);
+        },
+      },
+      {
         hotkey: HOTKEYS["player.toggle"],
         callback: unlessYielding(() => perform(player.togglePlay())),
         options: { enabled: playable },

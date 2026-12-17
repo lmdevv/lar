@@ -1,20 +1,12 @@
 import { useEffect, useState } from "react";
 
 import { scrollRootOf } from "./scroll-root";
-import { useIsDesktop } from "./use-media";
 
 const WINDOW_MARGIN = "150% 0px";
 
-/** Whether a block of a long list is rendered, and the height it keeps while it isn't. */
 export interface Windowed {
-  /** Attach to the block's wrapper. */
   readonly ref: (node: HTMLElement | null) => void;
-  /** True while the block renders its rows: near the visible part of the list, or pinned. */
   readonly shown: boolean;
-  /**
-   * The height in pixels an empty block keeps: its last rendered height, or the estimate when it
-   * hasn't rendered at this size and layout. Null until there is an estimate.
-   */
   readonly height: number | null;
 }
 
@@ -36,14 +28,9 @@ export interface WindowedOptions {
   readonly size: number;
 }
 
-/**
- * A block's rendered height, how many items it held, and the layout it was measured in: rows are
- * taller in the desktop layout, so a height from the other side of the breakpoint is stale.
- */
 interface Measured {
   readonly height: number;
   readonly size: number;
-  readonly desktop: boolean;
 }
 
 /**
@@ -61,7 +48,6 @@ export const useWindowed = ({
   const [node, setNode] = useState<HTMLElement | null>(null);
   const [near, setNear] = useState(initiallyNear);
   const [measured, setMeasured] = useState<Measured | null>(null);
-  const desktop = useIsDesktop();
   const shown = near || pinned;
 
   useEffect(() => {
@@ -88,16 +74,16 @@ export const useWindowed = ({
       const blockSize = entries.at(-1)?.borderBoxSize[0]?.blockSize;
 
       if (blockSize !== undefined && blockSize > 0) {
-        setMeasured({ height: blockSize, size, desktop });
+        setMeasured({ height: blockSize, size });
       }
     });
 
     observer.observe(node);
 
     return () => observer.disconnect();
-  }, [node, shown, size, desktop]);
+  }, [node, shown, size]);
 
-  const current = measured !== null && measured.size === size && measured.desktop === desktop;
+  const current = measured !== null && measured.size === size;
 
   return { ref: setNode, shown, height: current ? measured.height : estimate };
 };

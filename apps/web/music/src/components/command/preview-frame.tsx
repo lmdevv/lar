@@ -13,13 +13,9 @@ import type { ChordActions } from "./menu-keys";
 /** Classes for the large artwork at the top of a preview. */
 export const previewArt = "size-37 rounded-md shadow-art-preview";
 
-/** Props every preview takes from the menu. */
 export interface PreviewProps {
-  /** Closes the whole menu, before navigating or once playback starts. */
   readonly onClose: () => void;
-  /** Returns from the preview to the list on phones, where only one of them shows. */
   readonly onBack: () => void;
-  /** Hands the menu the preview's actions for its chords and footer, or null to clear them. */
   readonly registerActions: (actions: ChordActions | null) => void;
 }
 
@@ -34,11 +30,6 @@ const useRegisterActions = (
   useLayoutEffect(() => () => registerActions(null), [registerActions]);
 };
 
-/**
- * A preview's buttons, the Enter one solid, each with a keycap for its chord where the menu has a
- * keyboard footer (large screens). Registers them with the menu while shown, so the chords pressed
- * in the search field run them.
- */
 export function PreviewActions({
   actions,
   registerActions,
@@ -62,7 +53,7 @@ export function PreviewActions({
             key={chord}
             variant={main ? "solid" : "secondary"}
             size="sm"
-            className={cn(action.icon !== undefined && "pl-3", "lg:pr-2")}
+            className={cn(action.icon !== undefined && "pl-3", "md:pr-2")}
             disabled={action.disabled === true}
             pending={action.pending === true}
             onClick={action.run}
@@ -73,7 +64,7 @@ export function PreviewActions({
               aria-hidden
               hotkey={HOTKEYS[chord].defaultHotkey}
               tone={main ? "inverse" : "default"}
-              className="max-lg:hidden"
+              className="max-md:hidden"
             />
           </Button>
         );
@@ -82,7 +73,6 @@ export function PreviewActions({
   );
 }
 
-/** The preview pane's padded column, with a Back button on phones. */
 export function PreviewFrame({
   children,
   onBack,
@@ -95,7 +85,7 @@ export function PreviewFrame({
       <button
         type="button"
         onClick={onBack}
-        className="flex w-fit items-center gap-1.5 font-sans text-sm/xs font-medium text-text-muted lg:hidden"
+        className="flex w-fit items-center gap-1.5 font-sans text-sm/xs font-medium text-text-muted md:hidden"
       >
         <ArrowLeftIcon className="size-4" />
         Back

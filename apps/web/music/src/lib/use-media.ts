@@ -1,16 +1,14 @@
 import { useSyncExternalStore } from "react";
 
-const DESKTOP = "(min-width: 1024px)";
+const SIDEBAR_INLINE = "(min-width: 768px)";
 
 const subscribe = (onChange: () => void): (() => void) => {
-  const query = window.matchMedia(DESKTOP);
+  const query = window.matchMedia(SIDEBAR_INLINE);
   query.addEventListener("change", onChange);
 
   return () => query.removeEventListener("change", onChange);
 };
 
-/** Whether the window is at the desktop layout width now, for event handlers. */
-export const isDesktopNow = (): boolean => window.matchMedia(DESKTOP).matches;
+export const isSidebarInlineNow = (): boolean => window.matchMedia(SIDEBAR_INLINE).matches;
 
-/** True at the desktop layout width (the `lg` breakpoint), where the sidebar shell is shown. */
-export const useIsDesktop = (): boolean => useSyncExternalStore(subscribe, isDesktopNow);
+export const useSidebarInline = (): boolean => useSyncExternalStore(subscribe, isSidebarInlineNow);

@@ -2,14 +2,14 @@ import { mergeProps } from "@base-ui/react/merge-props";
 import { useRender } from "@base-ui/react/use-render";
 import { cn } from "@lar-media/ui/lib/utils";
 import type { Hotkey } from "@tanstack/hotkeys";
-import { SearchIcon, UsersIcon } from "lucide-react";
+import { SearchIcon } from "lucide-react";
 import type { ComponentProps, ReactNode } from "react";
 
 import { Keys, ariaKeyShortcuts } from "./keys";
 
 /**
- * The desktop top bar: the app's mark and section links on the left; search, the room pill and the
- * avatar on the right.
+ * The top bar: the app's mark and section links on the left; search, the room pill and the avatar
+ * on the right.
  *
  * @param overMedia - The bar floats transparent over a hero backdrop with white chrome. Otherwise it
  *   sits on the page color and follows the theme.
@@ -32,21 +32,24 @@ export function TopBar({
     <header
       data-slot="top-bar"
       className={cn(
-        "flex h-17 w-full items-center justify-between gap-6 font-sans",
+        "flex h-17 w-full items-center justify-between gap-4 font-sans md:gap-6",
         overMedia ? "on-media" : "text-text",
         className,
       )}
     >
-      <div className="flex min-w-0 items-center gap-9">
+      <div className="flex min-w-0 items-center gap-5 md:gap-9">
         {brand}
         {nav === undefined ? null : (
-          <nav aria-label="Sections" className="flex items-center gap-5.5">
+          <nav
+            aria-label="Sections"
+            className="flex min-w-0 items-center gap-3.5 overflow-x-auto scrollbar-none md:gap-5.5"
+          >
             {nav}
           </nav>
         )}
       </div>
       {actions === undefined ? null : (
-        <div className="flex shrink-0 items-center gap-4.5">{actions}</div>
+        <div className="flex shrink-0 items-center gap-3 md:gap-4.5">{actions}</div>
       )}
     </header>
   );
@@ -94,36 +97,33 @@ export function SearchTrigger({
     <button
       data-slot="search-trigger"
       type={type}
+      aria-label="Search"
       aria-haspopup="dialog"
       aria-keyshortcuts={ariaKeyShortcuts(hotkey)}
       className={cn(
-        "flex h-8.5 w-55 shrink-0 cursor-pointer items-center gap-2 rounded-control bg-text/10 pr-2.5 pl-3 text-left text-text-muted transition-colors hover:bg-text/15",
+        "flex h-8.5 w-8.5 shrink-0 cursor-pointer items-center justify-center gap-2 rounded-control bg-text/10 text-left text-text-muted transition-colors hover:bg-text/15 sm:w-44 sm:justify-start sm:pr-2.5 sm:pl-3 md:w-55",
         className,
       )}
       {...props}
     >
       <SearchIcon className="size-4 shrink-0" strokeWidth={1.75} aria-hidden />
-      <span className="flex-1 font-sans text-label/label">Search</span>
-      <Keys aria-hidden hotkey={hotkey} />
+      <span className="hidden flex-1 font-sans text-label/label sm:inline">Search</span>
+      <Keys aria-hidden hotkey={hotkey} className="hidden sm:inline-flex" />
     </button>
   );
 }
 
 /**
  * The "Room · N" pill, shown only while a watch room is active; `count` is how many are in the
- * room. It renders a button; pass the router's link through `render` when it navigates. `compact`
- * is the phone bar's form, an icon and the count, beside the avatar; give it an `aria-label`, as
- * the icon alone names nothing.
+ * room. It renders a button; pass the router's link through `render` when it navigates.
  */
 export function RoomPill({
   count,
-  compact = false,
   className,
   render,
   ...props
 }: useRender.ComponentProps<"button"> & {
   readonly count: number;
-  readonly compact?: boolean;
 }) {
   return useRender({
     defaultTagName: "button",
@@ -132,16 +132,10 @@ export function RoomPill({
       {
         type: render === undefined ? "button" : undefined,
         className: cn(
-          "flex h-7 shrink-0 cursor-pointer items-center rounded-pill border border-accent font-sans transition-colors hover:bg-accent/15",
-          compact ? "gap-1.5 px-2" : "gap-2 px-2.5",
+          "flex h-7 shrink-0 cursor-pointer items-center gap-2 rounded-pill border border-accent px-2.5 font-sans transition-colors hover:bg-accent/15",
           className,
         ),
-        children: compact ? (
-          <>
-            <UsersIcon aria-hidden className="size-3.5 shrink-0 text-accent" strokeWidth={1.75} />
-            <span className="text-caption/4 font-semibold text-text tabular-nums">{count}</span>
-          </>
-        ) : (
+        children: (
           <>
             <span aria-hidden className="size-1.75 shrink-0 rounded-pill bg-accent" />
             <span className="text-caption/4 font-semibold whitespace-nowrap text-text">

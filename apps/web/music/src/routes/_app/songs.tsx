@@ -32,13 +32,13 @@ export const Route = createFileRoute("/_app/songs")({
 
 function SongsSkeleton() {
   return (
-    <div className="flex flex-col gap-7 px-5 pt-safe-top lg:px-12 lg:pt-row">
+    <div className="flex flex-col gap-7 px-6 pt-6 pb-12 md:px-10 md:pt-row lg:px-12">
       <PageHeader
-        eyebrow={null}
+        reserveEyebrow
         title="Songs"
         actions={
-          <div aria-hidden className="flex w-full items-center gap-2 lg:w-auto">
-            <Skeleton className="h-9 w-full min-w-0 shrink grow rounded-sm lg:w-sidebar lg:grow-0" />
+          <div aria-hidden className="flex w-full items-center gap-2 sm:w-auto">
+            <Skeleton className="h-9 w-full min-w-0 shrink grow rounded-sm sm:w-sidebar sm:grow-0" />
             <Skeleton className="h-9 w-30 shrink-0 rounded-full" />
           </div>
         }
@@ -69,16 +69,17 @@ function SongsPage() {
   };
 
   return (
-    <div className="flex flex-col gap-7 px-5 pt-safe-top lg:px-12 lg:pt-row">
+    <div className="flex flex-col gap-7 px-6 pt-6 pb-12 md:px-10 md:pt-row lg:px-12">
       <PageHeader
         eyebrow={
           home === undefined
-            ? null
+            ? undefined
             : `${plural(home.stats.tracks, "song")} · ${formatTotal(home.stats.durationMs)} of music`
         }
+        reserveEyebrow
         title="Songs"
         actions={
-          <div className="flex w-full items-center gap-2 lg:w-auto">
+          <div className="flex w-full items-center gap-2 sm:w-auto">
             <Input
               size="sm"
               type="search"
@@ -86,7 +87,7 @@ function SongsPage() {
               placeholder="Filter songs"
               value={filter}
               onChange={(event) => setFilter(event.target.value)}
-              fieldClassName="h-9 min-w-0 shrink grow rounded-sm lg:w-sidebar lg:grow-0"
+              fieldClassName="h-9 min-w-0 shrink grow rounded-sm sm:w-sidebar sm:grow-0"
               start={<SearchIcon aria-hidden />}
             />
             <Button

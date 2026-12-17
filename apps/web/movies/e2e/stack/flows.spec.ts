@@ -232,7 +232,7 @@ const SECTIONS: ReadonlyArray<Section> = [
   { label: "My List", path: "/my-list" },
 ];
 
-const PHONE = { width: 390, height: 844 };
+const NARROW = { width: 390, height: 844 };
 
 const DESKTOP = { width: 1440, height: 900 };
 
@@ -268,7 +268,7 @@ const inOrder = <T>(items: ReadonlyArray<T>, step: (item: T) => Promise<void>): 
     await step(item);
   }, Promise.resolve());
 
-test("every section opens from every other by the top bar, phone tabs, keys, the menu, and Back", async () => {
+test("every section opens from every other by the top bar, keys, the menu, and Back", async () => {
   test.setTimeout(NAVIGATION_TIMEOUT_MS);
 
   await inOrder(SECTIONS, (from) =>
@@ -299,9 +299,9 @@ test("every section opens from every other by the top bar, phone tabs, keys, the
     await expectSection(HOME, `${from.label} → Home by Back`);
   });
 
-  await page.setViewportSize(PHONE);
+  await page.setViewportSize(NARROW);
   await inOrder([MOVIES, SHOWS], (from) =>
-    navigates(from, HOME, "a phone tab", () => sectionLink(HOME).click()),
+    navigates(from, HOME, "the top bar at narrow width", () => sectionLink(HOME).click()),
   );
   await page.setViewportSize(DESKTOP);
 });

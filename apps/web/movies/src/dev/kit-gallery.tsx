@@ -2,14 +2,13 @@ import { Avatar, EditableAvatar } from "@lar-media/ui/components/avatar";
 import { Badge } from "@lar-media/ui/components/badge";
 import { Button } from "@lar-media/ui/components/button";
 import { CalmState } from "@lar-media/ui/components/calm-state";
-import { Chip, NavChip } from "@lar-media/ui/components/chip";
+import { Chip } from "@lar-media/ui/components/chip";
 import { CodeInput } from "@lar-media/ui/components/code-input";
 import { CommandMenu } from "@lar-media/ui/components/command-menu";
-import { HeroCard, Hero } from "@lar-media/ui/components/hero";
+import { Hero } from "@lar-media/ui/components/hero";
 import { PlayGlyph } from "@lar-media/ui/components/icons";
 import { EpisodeRow, LandscapeCard, PosterCard } from "@lar-media/ui/components/media-card";
 import { MediaRow } from "@lar-media/ui/components/media-row";
-import { CompactTopBar, LargeTitle } from "@lar-media/ui/components/phone-title";
 import {
   PlayerButton,
   PlayerControls,
@@ -18,7 +17,6 @@ import {
 import { AddProfileTile, ProfileTile } from "@lar-media/ui/components/profile-tile";
 import { RoomPanel } from "@lar-media/ui/components/room-panel";
 import { Spinner } from "@lar-media/ui/components/spinner";
-import { TabBar, TabBarItem, TabBarSearch } from "@lar-media/ui/components/tab-bar";
 import { TextField } from "@lar-media/ui/components/text-field";
 import { RoomPill, SearchTrigger, TopBar, TopBarLink } from "@lar-media/ui/components/top-bar";
 import { TrackPanel, TrackPopover } from "@lar-media/ui/components/track-popover";
@@ -28,7 +26,6 @@ import {
   BookmarkIcon,
   CircleXIcon,
   EyeIcon,
-  FilmIcon,
   FolderIcon,
   HouseIcon,
   InfoIcon,
@@ -36,7 +33,6 @@ import {
   RefreshCwIcon,
   SearchIcon,
   Settings2Icon,
-  TvIcon,
   UserRoundIcon,
   CaptionsIcon,
 } from "lucide-react";
@@ -85,13 +81,6 @@ const LANGUAGES: ReadonlyArray<{
   { id: "fr", title: "Français" },
   { id: "ja", title: "日本語" },
 ];
-
-const PHONE_TABS = [
-  { label: "Home", icon: HouseIcon },
-  { label: "Movies", icon: FilmIcon },
-  { label: "Shows", icon: TvIcon },
-  { label: "My List", icon: BookmarkIcon },
-] as const;
 
 const TITLES = [
   { id: "severance", title: "Severance", detail: "Show · 2022", art: ART.severancePoster },
@@ -694,122 +683,6 @@ export function KitGallery() {
               <ProfileTile name="Kids" image={ART.kids} />
               <AddProfileTile />
               <EditableAvatar name="Kids" image={ART.kids} onEdit={() => undefined} />
-            </div>
-          </div>
-        </Section>
-
-        <Section title="Phone · 390">
-          <div className="flex items-start gap-10">
-            <div className="relative h-211 w-97.5 shrink-0 overflow-hidden bg-bg">
-              <LargeTitle
-                title="For Alex"
-                className="pt-12"
-                trailing={<Avatar name="Alex" image={ART.alex} round />}
-              />
-              <div className="flex gap-2 px-5 pb-4">
-                <NavChip href="#">Movies</NavChip>
-                <NavChip href="#">Shows</NavChip>
-                <NavChip href="#" live>
-                  Room live
-                </NavChip>
-              </div>
-              <div className="px-4">
-                <HeroCard
-                  title="Dune"
-                  backdrop={ART.dune}
-                  titleArt={
-                    <p className="font-sans text-hero-card/10.5 font-hero tracking-display">DUNE</p>
-                  }
-                  facts="Sci-fi · Epic · 2024"
-                  actions={
-                    <>
-                      <Button size="pill">
-                        <PlayGlyph className="size-4" />
-                        Resume
-                      </Button>
-                      <Button variant="glass" size="pill">
-                        <PlusIcon strokeWidth={2} aria-hidden />
-                        My List
-                      </Button>
-                    </>
-                  }
-                />
-              </div>
-              <MediaRow title="Continue watching" seeAll={<Link to="/" />}>
-                <LandscapeCard
-                  href="#"
-                  size="phone"
-                  title="S2:E4 · Woe's Hollow"
-                  subtitle="41m left"
-                  image={ART.severance}
-                  progress={0.3}
-                />
-              </MediaRow>
-              <TabBar className="absolute inset-x-4 bottom-6" search={<TabBarSearch />}>
-                {PHONE_TABS.map((tab, index) => (
-                  <TabBarItem
-                    key={tab.label}
-                    href="#"
-                    label={tab.label}
-                    active={index === 0}
-                    icon={<tab.icon strokeWidth={1.75} aria-hidden />}
-                  />
-                ))}
-              </TabBar>
-            </div>
-
-            <div className="relative h-211 w-97.5 shrink-0 overflow-hidden bg-bg">
-              <CompactTopBar
-                title="For Alex"
-                visible
-                className="absolute inset-x-0 top-0 z-10 pt-12"
-                trailing={<Avatar name="Alex" image={ART.alex} size="xs" round />}
-              />
-              <div className="flex flex-col pt-24">
-                <MediaRow title="Recently added" seeAll={<Link to="/movies" />}>
-                  <LandscapeCard
-                    href="#"
-                    size="phone"
-                    title="Arrival"
-                    subtitle="2016 · 1h 56m"
-                    image={ART.arrival}
-                  />
-                  <LandscapeCard
-                    href="#"
-                    size="phone"
-                    title="Poor Things"
-                    subtitle="2023 · 2h 21m"
-                    image={ART.poorThings}
-                  />
-                </MediaRow>
-                <MediaRow title="Because you watched Dune" seeAll={<Link to="/movies" />}>
-                  <LandscapeCard
-                    href="#"
-                    size="phone"
-                    title="Sicario"
-                    subtitle="2015 · 2h 1m"
-                    image={ART.sicario}
-                  />
-                  <LandscapeCard
-                    href="#"
-                    size="phone"
-                    title="Interstellar"
-                    subtitle="2014 · 2h 49m"
-                    image={ART.severance}
-                  />
-                </MediaRow>
-              </div>
-              <TabBar minimized className="absolute inset-x-4 bottom-6" search={<TabBarSearch />}>
-                {PHONE_TABS.map((tab, index) => (
-                  <TabBarItem
-                    key={tab.label}
-                    href="#"
-                    label={tab.label}
-                    active={index === 0}
-                    icon={<tab.icon strokeWidth={1.75} aria-hidden />}
-                  />
-                ))}
-              </TabBar>
             </div>
           </div>
         </Section>

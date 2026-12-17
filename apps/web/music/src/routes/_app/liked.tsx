@@ -40,14 +40,12 @@ function LikedFrame({
   readonly children: ReactNode;
 }) {
   return (
-    <div className="flex flex-col gap-8 px-5 pt-safe-top-sm lg:px-12 lg:pt-row">
+    <div className="flex flex-col gap-8 px-6 pt-6 pb-12 md:px-10 md:pt-row lg:px-12">
       <CollectionHeader
-        cover={<LikedCover size="size-58" />}
-        phoneCover={<LikedCover size="size-67.5 rounded-lg" />}
+        cover={<LikedCover size="size-40 sm:size-44 md:size-52 lg:size-58" />}
         eyebrow={eyebrow}
         title="Liked songs"
         subtitle={<span className="text-text-muted">Private to you. Newest first.</span>}
-        phoneSubtitle="Private to you"
         badge={<Badge tone="outline">Private</Badge>}
         tracks={tracks}
         {...householdControls({ tracks, label: "Liked songs" })}

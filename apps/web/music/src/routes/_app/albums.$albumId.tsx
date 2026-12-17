@@ -49,11 +49,9 @@ export const Route = createFileRoute("/_app/albums/$albumId")({
 
 function AlbumSkeleton() {
   return (
-    <div className="flex flex-col gap-8 px-5 pt-safe-top-sm lg:px-12 lg:pt-row">
+    <div className="flex flex-col gap-8 px-6 pt-6 pb-12 md:px-10 md:pt-row lg:px-12">
       <CollectionHeaderSkeleton />
-      <div className="-mx-5 pl-5 lg:mx-0 lg:pl-0">
-        <TrackListSkeleton variant="album" header />
-      </div>
+      <TrackListSkeleton variant="album" header />
     </div>
   );
 }

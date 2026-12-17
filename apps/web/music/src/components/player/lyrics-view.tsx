@@ -16,29 +16,11 @@ import { formatDuration } from "@/lib/format";
 
 import { perform } from "./player-actions";
 
-/** Which Now Playing shows the lyrics: desktop or phone. */
-export type LyricsLayout = "desktop" | "phone";
-
-const LAYOUTS = {
-  desktop: {
-    line: "font-sans text-lyric leading-2xl font-heavy tracking-tight",
-    lines: "gap-6.5",
-    states: { past: "text-text/28", active: "text-text", upcoming: "text-text/45" },
-    plain: "font-sans text-xl/xl font-heavy tracking-tight text-text",
-    plainLead: "h-12",
-    lead: "h-1/2",
-    anchor: 0.5,
-  },
-  phone: {
-    line: "font-sans text-phone-lyric leading-9 font-heavy tracking-snug",
-    lines: "gap-5.5",
-    states: { past: "text-text/30", active: "text-text", upcoming: "text-text/40" },
-    plain: "font-sans text-phone-title leading-7 font-heavy tracking-snug text-text",
-    plainLead: "h-11",
-    lead: "h-11",
-    anchor: 0.25,
-  },
-} as const;
+const LINE_STATE_CLASS: Readonly<Record<LyricLineState, string>> = {
+  past: "text-text/28",
+  active: "text-text",
+  upcoming: "text-text/45",
+};
 
 const SCROLL_KEYS = new Set(["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End"]);
 
@@ -54,27 +36,19 @@ const prefersReducedMotion = (): boolean =>
  */
 export function LyricsPane({
   lyrics,
-  layout,
   className,
 }: {
   readonly lyrics: LyricsAnswer;
-  readonly layout: LyricsLayout;
   readonly className?: string;
 }) {
   return (
     <section aria-label="Lyrics" className={cn("flex min-h-0 min-w-0 flex-col", className)}>
-      <LyricsBody lyrics={lyrics} layout={layout} />
+      <LyricsBody lyrics={lyrics} />
     </section>
   );
 }
 
-function LyricsBody({
-  lyrics,
-  layout,
-}: {
-  readonly lyrics: LyricsAnswer;
-  readonly layout: LyricsLayout;
-}) {
+function LyricsBody({ lyrics }: { readonly lyrics: LyricsAnswer }) {
   if (lyrics === "loading") return <LyricsMessage looking>Looking for lyrics…</LyricsMessage>;
 
   if (lyrics === "failed") return <LyricsMessage>Couldn't load the lyrics</LyricsMessage>;
@@ -87,16 +61,16 @@ function LyricsBody({
     return lyrics.fallback === null ? (
       <LyricsMessage looking>Looking for lyrics…</LyricsMessage>
     ) : (
-      <PlainLyrics text={plainText(lyrics.fallback.body)} layout={layout} looking />
+      <PlainLyrics text={plainText(lyrics.fallback.body)} looking />
     );
   }
 
   const { body } = lyrics.main;
 
   return body.type === "synced" ? (
-    <SyncedLyrics lines={body.lines} layout={layout} />
+    <SyncedLyrics lines={body.lines} />
   ) : (
-    <PlainLyrics text={body.text} layout={layout} />
+    <PlainLyrics text={body.text} />
   );
 }
 
@@ -132,21 +106,19 @@ function LyricsMessage({
 
 function PlainLyrics({
   text,
-  layout,
   looking = false,
 }: {
   readonly text: string;
-  readonly layout: LyricsLayout;
   /** LRCLIB is still asked for synced lyrics. */
   readonly looking?: boolean;
 }) {
-  const look = LAYOUTS[layout];
-
   return (
     <>
       <div className="flex min-h-0 grow flex-col overflow-y-auto overscroll-contain [scrollbar-width:none]">
-        <div aria-hidden className={cn("shrink-0", look.plainLead)} />
-        <p className={cn("shrink-0 whitespace-pre-line", look.plain)}>{text}</p>
+        <div aria-hidden className="h-12 shrink-0" />
+        <p className="shrink-0 font-sans text-lg/lg font-heavy tracking-tight whitespace-pre-line text-text md:text-xl/xl">
+          {text}
+        </p>
         <div aria-hidden className="h-12 shrink-0" />
       </div>
       {looking ? <SyncedLyricsHint /> : null}
@@ -161,21 +133,21 @@ type Placement =
   | { readonly kind: "released" }
   | { readonly kind: "placed"; readonly top: number; readonly settling: boolean };
 
-const followTop = (element: HTMLElement, started: number, anchor: number): number => {
+const followTop = (element: HTMLElement, started: number): number => {
   const line = started < 0 ? null : element.querySelector<HTMLElement>(`[data-line="${started}"]`);
 
   const top =
-    line === null ? 0 : line.offsetTop + line.offsetHeight / 2 - element.clientHeight * anchor;
+    line === null ? 0 : line.offsetTop + line.offsetHeight / 2 - element.clientHeight * 0.5;
 
   return Math.min(Math.max(0, top), element.scrollHeight - element.clientHeight);
 };
 
-function useLineFollow(started: number, anchor: number) {
+function useLineFollow(started: number) {
   const scroller = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLOListElement>(null);
   const [following, setFollowing] = useState(true);
   const placement = useRef<Placement>({ kind: "initial" });
-  const target = useRef({ started, anchor });
+  const target = useRef(started);
 
   const settle = useCallback((): void => {
     const element = scroller.current;
@@ -193,7 +165,7 @@ function useLineFollow(started: number, anchor: number) {
   }, [settle]);
 
   useLayoutEffect(() => {
-    target.current = { started, anchor };
+    target.current = started;
     const element = scroller.current;
     const placed = placement.current;
 
@@ -209,7 +181,7 @@ function useLineFollow(started: number, anchor: number) {
       return;
     }
 
-    const top = followTop(element, started, anchor);
+    const top = followTop(element, started);
 
     const smooth =
       placed.kind !== "initial" &&
@@ -218,7 +190,7 @@ function useLineFollow(started: number, anchor: number) {
 
     element.scrollTo({ top, behavior: smooth ? "smooth" : "instant" });
     placement.current = { kind: "placed", top, settling: smooth };
-  }, [started, anchor, following, release]);
+  }, [started, following, release]);
 
   useEffect(() => {
     const element = scroller.current;
@@ -236,7 +208,7 @@ function useLineFollow(started: number, anchor: number) {
 
     const resized = new ResizeObserver(() => {
       if (placement.current.kind !== "placed") return;
-      const top = followTop(element, target.current.started, target.current.anchor);
+      const top = followTop(element, target.current);
 
       element.scrollTo({ top, behavior: "instant" });
       placement.current = { kind: "placed", top, settling: false };
@@ -288,18 +260,12 @@ function useLineFollow(started: number, anchor: number) {
   return { scroller, list, following, follow, release };
 }
 
-function SyncedLyrics({
-  lines,
-  layout,
-}: {
-  readonly lines: ReadonlyArray<LyricLine>;
-  readonly layout: LyricsLayout;
-}) {
+function SyncedLyrics({ lines }: { readonly lines: ReadonlyArray<LyricLine> }) {
   const readPosition = usePositionReader();
   const latestPlayer = useLatestPlayer();
   const [moment, setMoment] = useState(() => lyricsMoment(lines, readPosition()));
-  const look = LAYOUTS[layout];
-  const { scroller, list, following, follow, release } = useLineFollow(moment.started, look.anchor);
+
+  const { scroller, list, following, follow, release } = useLineFollow(moment.started);
 
   useEffect(() => {
     let shown: LyricsMoment | null = null;
@@ -339,8 +305,8 @@ function SyncedLyrics({
           }
         }}
       >
-        <div aria-hidden className={cn("shrink-0", look.lead)} />
-        <ol ref={list} className={cn("flex shrink-0 flex-col", look.lines)}>
+        <div aria-hidden className="h-1/2 shrink-0" />
+        <ol ref={list} className="flex shrink-0 flex-col gap-5.5 md:gap-6.5">
           {lines.map((line, index) => {
             const state = lyricLineState(index, moment);
 
@@ -351,7 +317,10 @@ function SyncedLyrics({
                   text={line.text}
                   startMs={line.startMs}
                   state={state}
-                  className={cn(look.line, look.states[state])}
+                  className={cn(
+                    "font-sans text-xl leading-9 font-heavy tracking-tight md:text-lyric md:leading-2xl",
+                    LINE_STATE_CLASS[state],
+                  )}
                   onSeek={seek}
                 />
               </li>

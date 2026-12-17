@@ -11,7 +11,6 @@ import { asTitleId } from "@/lib/catalog";
 import { Block } from "@/components/browse/skeletons";
 import { TitleDetailView } from "@/components/browse/title-detail";
 import { describeFailure, isFailure } from "@lar-media/ui/lib/failure";
-import { usePhone } from "@/lib/use-phone";
 import { useScopes } from "@/session/session";
 
 export const Route = createFileRoute("/_app/title/$titleId")({
@@ -19,7 +18,7 @@ export const Route = createFileRoute("/_app/title/$titleId")({
     parse: (raw) => ({ titleId: asTitleId(raw.titleId) }),
     stringify: (params) => ({ titleId: params.titleId }),
   },
-  staticData: { hero: true, phoneTitle: false },
+  staticData: { hero: true },
   loader: async ({ context: { platform }, params: { titleId } }) => {
     // The page's other queries start with the title's, so they arrive with it rather than a round
     // trip after it. The episodes page is the one the list opens on; a movie's is empty.
@@ -35,24 +34,20 @@ export const Route = createFileRoute("/_app/title/$titleId")({
   component: TitlePage,
 });
 
-/**
- * The title page while its details load: the backdrop with the name over it, then the facts, the
- * Play button, and the overview below, at the sizes of the phone and desktop layouts.
- */
 function TitleSkeleton() {
   return (
     <div aria-busy className="flex flex-col">
-      <div className="flex h-75 flex-col justify-end bg-surface-raised px-5 pb-2 md:h-145 md:px-page-gutter md:pb-8">
+      <div className="flex h-96 flex-col justify-end bg-surface-raised px-4 pb-6 md:h-145 md:px-page-gutter md:pb-8">
         <div className="mx-auto flex w-full max-w-content flex-col gap-3.5">
-          <Block tone="bar" className="h-11 w-60 rounded-inner md:h-26 md:w-140" />
-          <Block tone="bar" className="h-6 w-90 rounded-poster max-md:hidden" />
+          <Block tone="bar" className="h-14 w-64 rounded-inner md:h-26 md:w-140" />
+          <Block tone="bar" className="h-6 w-72 rounded-poster md:w-90" />
         </div>
       </div>
-      <div className="w-full px-4 pt-1 md:px-page-gutter md:pt-0">
-        <div className="mx-auto flex w-full max-w-content flex-col gap-3.5 md:gap-5">
-          <Block tone="bar" className="h-4.5 w-48 rounded-bar md:h-6 md:w-72" />
-          <Block className="h-12.5 w-full rounded-pill md:h-12 md:w-35 md:rounded-control" />
-          <div className="flex flex-col gap-2 md:w-170 md:pt-2">
+      <div className="w-full px-4 pt-4 md:px-page-gutter md:pt-0">
+        <div className="mx-auto flex w-full max-w-content flex-col gap-4 md:gap-5">
+          <Block tone="bar" className="h-6 w-60 rounded-bar md:w-72" />
+          <Block className="h-12 w-35 rounded-control" />
+          <div className="flex max-w-170 flex-col gap-2 pt-2">
             <Block tone="bar" className="h-4 w-full rounded-bar" />
             <Block tone="bar" className="h-4 w-full rounded-bar" />
             <Block tone="bar" className="h-4 w-2/3 rounded-bar" />
@@ -67,7 +62,6 @@ function TitlePage() {
   const platform = usePlatform();
   const { titleId } = Route.useParams();
   const scopes = useScopes();
-  const phone = usePhone();
   const mayShareGuests = useMayShareGuests();
   const title = usePlatformQuery(platform.movies.titles.get, { titleId });
 
@@ -77,7 +71,7 @@ function TitlePage() {
     const missing = isFailure(title.error, "NotFound");
 
     return (
-      <div className="flex min-h-[70svh] items-center justify-center px-6 md:pt-17">
+      <div className="flex min-h-[70svh] items-center justify-center px-6 pt-17">
         <CalmState
           title={missing ? "This title isn't here" : "This title didn't load"}
           description={missing ? undefined : describeFailure(title.error)}
@@ -101,7 +95,6 @@ function TitlePage() {
         key={titleId}
         title={title.data}
         canManage={scopes.has("movies:edit")}
-        phone={phone}
         mayShareGuests={mayShareGuests}
       />
     </>

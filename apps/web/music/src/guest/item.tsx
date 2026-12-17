@@ -15,7 +15,6 @@ import { ArtistCredits } from "@/components/library/artist-credits";
 import { Artwork } from "@/components/library/artwork";
 import { ListPlayerProvider } from "@/components/library/list-player";
 import type { ListPlayer } from "@/components/library/list-player";
-import { glassClassName } from "@/components/shell/phone-chrome";
 import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
 import { MEDIA_BASE_URL } from "@/env";
@@ -112,20 +111,13 @@ function GuestAlbum({
   return (
     <ListPlayerProvider play={play} playing={playing}>
       <div className="flex h-dvh flex-col bg-bg font-sans text-text">
-        <main className="min-h-0 grow overflow-y-auto pb-12">
+        <main className="min-h-0 grow overflow-y-auto">
           <ShareBar
             sharedBy={sharedBy}
             expiresAt={expiresAt}
-            className="hidden justify-end gap-4 px-12 pt-6 lg:flex"
+            className="flex justify-between gap-4 px-6 pt-6 md:justify-end md:px-10 lg:px-12"
           />
-          <AlbumView
-            detail={detail}
-            tracks={tracks}
-            artistLinks={false}
-            controls={{
-              phoneBar: <ShareBar sharedBy={sharedBy} expiresAt={expiresAt} className="grow" />,
-            }}
-          />
+          <AlbumView detail={detail} tracks={tracks} artistLinks={false} />
         </main>
         <GuestPlayerBar
           controller={controller}
@@ -156,7 +148,6 @@ function ShareBar({ sharedBy, expiresAt, className }: Share & { readonly classNa
       <Button
         variant="secondary"
         size="sm"
-        className={cn("max-lg:h-11 max-lg:px-4", glassClassName, "lg:border-0 lg:bg-surface")}
         onClick={() => {
           void leave().catch(() => undefined);
         }}
@@ -170,11 +161,6 @@ function ShareBar({ sharedBy, expiresAt, className }: Share & { readonly classNa
 const roundIcon =
   "flex shrink-0 items-center justify-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-(--opacity-disabled)";
 
-/**
- * The share's player, drawn as the household's player bar: the song on the left, and Previous,
- * Play or Pause, Next, and the seek bar in the middle. On a phone the seek bar takes its own line
- * under the song.
- */
 function GuestPlayerBar({
   controller,
   track,
@@ -194,10 +180,14 @@ function GuestPlayerBar({
   return (
     <section
       aria-label="Player"
-      className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 border-t border-border bg-bg px-4 pt-3 pb-safe-bottom lg:h-20 lg:flex-nowrap lg:gap-6 lg:px-6 lg:pb-0 dark:border-transparent dark:bg-dark-canvas"
+      className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 border-t border-border bg-bg px-4 py-2.5 md:h-20 md:flex-nowrap md:gap-6 md:px-6 md:py-0 dark:border-transparent dark:bg-dark-canvas"
     >
-      <div className="flex min-w-0 grow basis-0 items-center gap-3 lg:w-80 lg:shrink-0 lg:grow-0 lg:basis-auto">
-        <Artwork url={track.artUrl} seed={track.albumId} className="size-12 rounded-sm" />
+      <div className="flex min-w-0 grow basis-0 items-center gap-3 md:w-64 md:shrink-0 md:grow-0 md:basis-auto lg:w-80">
+        <Artwork
+          url={track.artUrl}
+          seed={track.albumId}
+          className="size-10 rounded-sm md:size-12"
+        />
         <div className="flex min-w-0 grow flex-col gap-0.5">
           <span aria-live="polite" className="truncate text-base/sm font-semibold text-text">
             {track.title}
@@ -211,8 +201,8 @@ function GuestPlayerBar({
           )}
         </div>
       </div>
-      <div className="contents lg:flex lg:min-w-0 lg:grow lg:flex-col lg:items-center lg:gap-1.5">
-        <div className="flex items-center gap-5">
+      <div className="contents md:flex md:min-w-0 md:grow md:flex-col md:items-center md:gap-1.5">
+        <div className="flex items-center gap-3 md:gap-5">
           <button
             type="button"
             aria-label="Previous"
@@ -246,11 +236,10 @@ function GuestPlayerBar({
         <GuestProgress
           controller={controller}
           track={track}
-          className="order-last basis-full lg:order-none lg:max-w-130 lg:basis-auto"
+          className="order-last basis-full md:order-none md:max-w-130 md:basis-auto"
         />
       </div>
-      {/* Balances the song's column, so the controls stay centred. */}
-      <div aria-hidden className="hidden w-80 shrink-0 lg:block" />
+      <div aria-hidden className="hidden shrink-0 md:block md:w-64 lg:w-80" />
     </section>
   );
 }

@@ -3,7 +3,6 @@ import type { LucideIcon } from "lucide-react";
 
 import type { HotkeyId } from "@/lib/hotkeys";
 
-/** A top-level section: a top bar link on desktop and a tab on phones. */
 export type Section = {
   readonly to: "/" | "/movies" | "/shows" | "/my-list";
   readonly label: string;

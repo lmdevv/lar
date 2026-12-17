@@ -71,7 +71,7 @@ export const Route = createFileRoute("/_app/playlists/$playlistId")({
 
 function PlaylistSkeleton() {
   return (
-    <div className="flex flex-col gap-8 px-5 pt-safe-top-sm lg:px-12 lg:pt-row">
+    <div className="flex flex-col gap-8 px-6 pt-6 pb-12 md:px-10 md:pt-row lg:px-12">
       <CollectionHeaderSkeleton />
       <TrackListSkeleton header />
     </div>
@@ -176,10 +176,14 @@ function PlaylistView({
     .join(" · ");
 
   return (
-    <div className="flex flex-col gap-8 px-5 pt-safe-top-sm lg:px-12 lg:pt-row">
+    <div className="flex flex-col gap-8 px-6 pt-6 pb-12 md:px-10 md:pt-row lg:px-12">
       <CollectionHeader
-        cover={<PlaylistCover playlist={playlist} className="size-58 shadow-cover" />}
-        phoneCover={<PlaylistCover playlist={playlist} className="size-67.5 rounded-lg" />}
+        cover={
+          <PlaylistCover
+            playlist={playlist}
+            className="size-40 shadow-cover sm:size-44 md:size-52 lg:size-58"
+          />
+        }
         eyebrow={eyebrow}
         title={playlist.name}
         subtitle={
@@ -187,8 +191,6 @@ function PlaylistView({
             {playlist.description ?? `${owner} · updated ${formatAgo(playlist.updatedAt)}`}
           </span>
         }
-        phoneSubtitle={owner}
-        phoneMeta={`${plural(playlist.trackCount, "song")} · updated ${formatAgo(playlist.updatedAt)}`}
         tracks={playable}
         badge={badge === null ? null : <Badge tone="surface">{badge}</Badge>}
         {...householdControls({
@@ -220,7 +222,6 @@ function PlaylistSongs({
   const music = useMusic();
   const remove = music.playlists.removeItem;
   const move = music.playlists.moveItem;
-  const [reordering, setReordering] = useState(false);
   const canEdit = canEditPlaylistItems(playlist.access);
   const byline = useBylines(playlist, items);
 
@@ -287,32 +288,18 @@ function PlaylistSongs({
   }
 
   return (
-    <>
-      {canEdit && items.length > 1 ? (
-        <div className="-mb-4 flex justify-end lg:hidden">
-          <Button
-            variant="secondary"
-            size="sm"
-            aria-pressed={reordering}
-            onClick={() => setReordering((on) => !on)}
-          >
-            {reordering ? "Done" : "Reorder"}
-          </Button>
-        </div>
-      ) : null}
-      <TrackList
-        tracks={tracks}
-        withheld={withheld}
-        variant="list"
-        unavailable={unavailable}
-        byline={byline}
-        reorder={canEdit ? { reorder, mode: reordering ? "buttons" : "drag" } : undefined}
-        label={`Songs in ${playlist.name}`}
-        rowActions={householdRows}
-        menuExtra={menuExtra}
-        rowKey={rowKey}
-      />
-    </>
+    <TrackList
+      tracks={tracks}
+      withheld={withheld}
+      variant="list"
+      unavailable={unavailable}
+      byline={byline}
+      reorder={canEdit ? reorder : undefined}
+      label={`Songs in ${playlist.name}`}
+      rowActions={householdRows}
+      menuExtra={menuExtra}
+      rowKey={rowKey}
+    />
   );
 }
 

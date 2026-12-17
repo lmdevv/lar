@@ -1,14 +1,6 @@
 @import "@lar-media/ui/globals.css";
 
-/* Desktop browse expands to 1920px; toasts sit above the phone tab bar below md, where the scan
-   toast sits too. */
 :root {
   --container-content: 1920px;
-  --toast-bottom: 7rem;
-}
-
-@media (width >= 48rem) {
-  :root {
-    --toast-bottom: 2rem;
-  }
+  --toast-bottom: 2rem;
 }

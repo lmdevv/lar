@@ -27,7 +27,6 @@ import type {
 import { episodeCode, facts } from "@/lib/format";
 import { HOTKEYS } from "@/lib/hotkeys";
 import { versionBadges } from "@/lib/media-facts";
-import { usePhone } from "@/lib/use-phone";
 import { useShortcuts } from "@/lib/use-shortcuts";
 import { useVersionChoice } from "@/playback/use-version-choice";
 import { useSignOut } from "@/session/session";
@@ -51,7 +50,6 @@ const NO_EPISODES: ReadonlyArray<EpisodeFacts> = [];
  */
 export function GuestItem({ item, ...share }: Share & { readonly item: Item }) {
   const platform = usePlatform();
-  const phone = usePhone();
   const [playing, setPlaying] = useState<Playing | null>(null);
   const result = usePlatformQuery(platform.movies.playback.get, { item: playing?.item ?? item });
   const onBack = useCallback(() => setPlaying(null), []);
@@ -69,7 +67,6 @@ export function GuestItem({ item, ...share }: Share & { readonly item: Item }) {
         ) : (
           <GuestDetail
             detail={detail}
-            phone={phone}
             show={item.type === "title" && detail.kind === "show"}
             onPlay={(version) => setPlaying({ item, version })}
             onEpisode={(id) => setPlaying({ item: { type: "episode", id }, version: undefined })}
@@ -89,7 +86,6 @@ export function GuestItem({ item, ...share }: Share & { readonly item: Item }) {
  */
 function GuestDetail({
   detail,
-  phone,
   show,
   sharedBy,
   expiresAt,
@@ -97,7 +93,6 @@ function GuestDetail({
   onEpisode,
 }: Share & {
   readonly detail: PlaybackDetail;
-  readonly phone: boolean;
   readonly show: boolean;
   readonly onPlay: (version: MediaFileId | undefined) => void;
   readonly onEpisode: (id: EpisodeId) => void;
@@ -132,11 +127,7 @@ function GuestDetail({
       )
     ) : (
       <KeyHint hotkey={HOTKEYS["title.play"].defaultHotkey} label="Play">
-        <Button
-          size={phone ? "pill" : "lg"}
-          className={phone ? "h-12.5 w-full" : undefined}
-          onClick={play}
-        >
+        <Button size="lg" onClick={play}>
           <PlayGlyph />
           Play
         </Button>
@@ -144,15 +135,12 @@ function GuestDetail({
     );
 
   const trailer =
-    title.trailer === null ? null : (
-      <TrailerButton trailer={title.trailer} name={title.name} phone={phone} />
-    );
+    title.trailer === null ? null : <TrailerButton trailer={title.trailer} name={title.name} />;
 
   return (
     <main className="min-h-svh bg-page text-text">
       <TitleView
         title={title}
-        phone={phone}
         subheading={
           episode === null ? null : (
             <h2 className="text-heading/heading font-semibold text-text">
@@ -161,43 +149,23 @@ function GuestDetail({
           )
         }
         notice={
-          <p className="text-label/label text-text-muted max-md:px-1">
+          <p className="text-label/label text-text-muted">
             {facts(`Shared by ${sharedBy}`, `Ends ${new Date(expiresAt).toLocaleString()}`)}
           </p>
         }
         badges={choice.chosen === null ? [] : versionBadges(choice.chosen)}
         actions={
-          phone ? (
-            <>
-              {playButton}
-              <VersionSelect versions={versions} choice={choice} phone />
-            </>
-          ) : (
-            <>
-              {playButton}
-              <VersionSelect versions={versions} choice={choice} phone={false} />
-              {trailer}
-              <Button variant="secondary" size="lg" onClick={onLeave}>
-                <LogOutIcon strokeWidth={1.75} aria-hidden />
-                Leave
-              </Button>
-            </>
-          )
-        }
-        phoneActions={
           <>
+            {playButton}
+            <VersionSelect versions={versions} choice={choice} />
             {trailer}
-            <button
-              type="button"
-              onClick={onLeave}
-              className="flex w-26 cursor-pointer flex-col items-center gap-1.5 text-caption/caption text-text-muted"
-            >
-              <LogOutIcon className="size-5.5 text-text" strokeWidth={1.75} aria-hidden />
+            <Button variant="secondary" size="lg" onClick={onLeave}>
+              <LogOutIcon strokeWidth={1.75} aria-hidden />
               Leave
-            </button>
+            </Button>
           </>
         }
-        episodes={show ? <SharedEpisodes show={title} phone={phone} onPlay={onEpisode} /> : null}
+        episodes={show ? <SharedEpisodes show={title} onPlay={onEpisode} /> : null}
       />
     </main>
   );
@@ -206,11 +174,9 @@ function GuestDetail({
 /** A shared show's episodes, a season at a time; picking one plays it in the guest's player. */
 function SharedEpisodes({
   show,
-  phone,
   onPlay,
 }: {
   readonly show: TitleFacts;
-  readonly phone: boolean;
   readonly onPlay: (id: EpisodeId) => void;
 }) {
   const platform = usePlatform();
@@ -236,7 +202,6 @@ function SharedEpisodes({
       seasons={show.seasons}
       seasonNumber={seasonNumber}
       onSeason={setSeasonNumber}
-      phone={phone}
       rows={episodes.status === "loading" ? null : list}
       retry={retryOf(episodes)}
     >
@@ -244,7 +209,6 @@ function SharedEpisodes({
         <EpisodeItem
           episode={episode}
           progress={null}
-          phone={phone}
           next={false}
           render={
             <button

@@ -33,7 +33,7 @@ import { useScopes } from "@/session/session";
 
 import { KeyHint } from "./key-hint";
 import { SelectMenu } from "./select-menu";
-import { TitleLandscapeCard, TitlePosterCard } from "./title-cards";
+import { TitlePosterCard } from "./title-cards";
 import type { TrailerDialog as TrailerDialogComponent } from "./trailer-dialog";
 
 const loadTrailerDialog = () => import("./trailer-dialog");
@@ -275,11 +275,9 @@ export function CastAndCrew({ title }: { readonly title: TitleFacts }) {
 export function TrailerButton({
   trailer,
   name,
-  phone,
 }: {
   readonly trailer: Trailer;
   readonly name: string;
-  readonly phone: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [dialog, setDialog] = useState<typeof TrailerDialogComponent | null>(null);
@@ -351,20 +349,12 @@ export function TrailerButton({
           onPointerEnter={prepare}
           onFocus={prepare}
           onClick={() => void show()}
-          className={
-            phone
-              ? "flex w-26 cursor-pointer flex-col items-center gap-1.5 text-caption/caption text-text-muted aria-busy:cursor-progress"
-              : cn(
-                  buttonVariants({ variant: "secondary", size: "lg" }),
-                  "aria-busy:cursor-progress",
-                )
-          }
+          className={cn(
+            buttonVariants({ variant: "secondary", size: "lg" }),
+            "aria-busy:cursor-progress",
+          )}
         >
-          <ClapperboardIcon
-            className={phone ? "size-5.5 text-text" : undefined}
-            strokeWidth={1.75}
-            aria-hidden
-          />
+          <ClapperboardIcon strokeWidth={1.75} aria-hidden />
           Trailer
         </button>
       </KeyHint>
@@ -385,11 +375,9 @@ export function TrailerButton({
 export function VersionSelect({
   versions,
   choice,
-  phone,
 }: {
   readonly versions: ReadonlyArray<MediaVersion>;
   readonly choice: VersionChoice<MediaVersion>;
-  readonly phone: boolean;
 }) {
   const { chosen, choose } = choice;
   const listed = withFacts(versions);
@@ -407,28 +395,17 @@ export function VersionSelect({
         detail: Versions.detail(each.facts),
       }))}
       onChange={choose}
-      className={cn(
-        "h-12 gap-2.5 border border-hairline bg-surface-raised pr-3.5 pl-4",
-        phone && "w-full",
-      )}
+      className="h-12 gap-2.5 border border-hairline bg-surface-raised pr-3.5 pl-4"
     >
       <span className="text-label/label text-text-muted">Version</span>
-      <span className={cn("truncate text-body/label font-semibold", phone && "grow text-left")}>
-        {Versions.label(chosenFacts)}
-      </span>
+      <span className="truncate text-body/label font-semibold">{Versions.label(chosenFacts)}</span>
       <ChevronDownIcon className="size-4 shrink-0" strokeWidth={1.75} aria-hidden />
     </SelectMenu>
   );
 }
 
 /** "Part of the Alien Collection": the other titles of the collection, in order. */
-export function CollectionRow({
-  titleId,
-  phone,
-}: {
-  readonly titleId: TitleId;
-  readonly phone: boolean;
-}) {
+export function CollectionRow({ titleId }: { readonly titleId: TitleId }) {
   const platform = usePlatform();
   const collection = usePlatformQuery(platform.movies.collections.ofTitle, { titleId });
 
@@ -445,29 +422,19 @@ export function CollectionRow({
       title={`Part of ${collection.data.name}`}
       seeAll={<Link to="/collection/$collectionId" params={{ collectionId: collection.data.id }} />}
     >
-      {collection.data.titles.map((title) =>
-        phone ? (
-          <TitleLandscapeCard key={title.id} title={title} size="phone" />
-        ) : (
-          <TitlePosterCard
-            key={title.id}
-            title={title}
-            badge={title.id === titleId ? "Viewing" : undefined}
-          />
-        ),
-      )}
+      {collection.data.titles.map((title) => (
+        <TitlePosterCard
+          key={title.id}
+          title={title}
+          badge={title.id === titleId ? "Viewing" : undefined}
+        />
+      ))}
     </MediaRow>
   );
 }
 
 /** More like this: recommendations and look-alikes the person may see. */
-export function MoreLikeThis({
-  titleId,
-  phone,
-}: {
-  readonly titleId: TitleId;
-  readonly phone: boolean;
-}) {
+export function MoreLikeThis({ titleId }: { readonly titleId: TitleId }) {
   const platform = usePlatform();
   const similar = usePlatformQuery(platform.movies.titles.similar, { titleId });
 
@@ -475,13 +442,9 @@ export function MoreLikeThis({
 
   return (
     <MediaRow title="More like this">
-      {similar.data.map((title) =>
-        phone ? (
-          <TitleLandscapeCard key={title.id} title={title} size="phone" />
-        ) : (
-          <TitlePosterCard key={title.id} title={title} />
-        ),
-      )}
+      {similar.data.map((title) => (
+        <TitlePosterCard key={title.id} title={title} />
+      ))}
     </MediaRow>
   );
 }

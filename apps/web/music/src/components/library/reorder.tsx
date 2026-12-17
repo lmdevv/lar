@@ -1,5 +1,5 @@
 import { cn } from "@/lib/utils";
-import { ChevronDownIcon, ChevronUpIcon, GripVerticalIcon } from "lucide-react";
+import { GripVerticalIcon } from "lucide-react";
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { DragEvent, KeyboardEvent } from "react";
 
@@ -227,44 +227,5 @@ export function ReorderHandle({
         Position {index + 1} of {count}. Press the up or down arrow to move it.
       </span>
     </>
-  );
-}
-
-/** Up and down buttons for reorder mode on phones, where dragging fights scrolling. */
-export function MoveButtons({
-  label,
-  index,
-  count,
-  reorder,
-}: {
-  readonly label: string;
-  readonly index: number;
-  readonly count: number;
-  readonly reorder: Pick<Reorder, "moveBy">;
-}) {
-  const button =
-    "relative flex size-11 shrink-0 items-center justify-center rounded-full text-text outline-none hover:bg-text/8 focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-(--opacity-disabled)";
-
-  return (
-    <span className="flex shrink-0 items-center">
-      <button
-        type="button"
-        aria-label={`Move ${label} up`}
-        disabled={index === 0}
-        onClick={() => reorder.moveBy(index, -1)}
-        className={button}
-      >
-        <ChevronUpIcon aria-hidden className="size-5" />
-      </button>
-      <button
-        type="button"
-        aria-label={`Move ${label} down`}
-        disabled={index === count - 1}
-        onClick={() => reorder.moveBy(index, 1)}
-        className={button}
-      >
-        <ChevronDownIcon aria-hidden className="size-5" />
-      </button>
-    </span>
   );
 }

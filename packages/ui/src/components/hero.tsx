@@ -12,9 +12,9 @@ type HeroContent = {
 };
 
 /**
- * The full-bleed desktop billboard: backdrop with scrims, title treatment, facts, overview, and the
- * Play and More info buttons. Its chrome stays white over the artwork in both themes, and its
- * bottom edge fades into the page.
+ * The full-bleed billboard: backdrop with scrims, title treatment, facts, overview, and the Play
+ * and More info buttons. Its chrome stays white over the artwork in both themes, and its bottom
+ * edge fades into the page.
  *
  * @param highlight - A short green lead-in to the facts, such as `New this week`.
  * @param facts - Plain facts such as `2024 · 2h 46m · PG-13`.
@@ -47,7 +47,7 @@ export function Hero({
       aria-label={title}
       data-slot="hero"
       className={cn(
-        "on-media relative isolate flex min-h-190 w-full flex-col justify-between overflow-hidden bg-dark-surface bg-cover bg-center px-page-gutter pb-30",
+        "on-media relative isolate flex min-h-130 w-full flex-col justify-between overflow-hidden bg-dark-surface bg-cover bg-center px-4 pb-16 md:min-h-190 md:px-page-gutter md:pb-30",
         className,
       )}
       style={backdrop === undefined ? undefined : { backgroundImage: `url("${backdrop}")` }}
@@ -66,9 +66,11 @@ export function Hero({
       />
       <div className="mx-auto w-full max-w-content">{topBar}</div>
       <div className="mx-auto flex w-full max-w-content flex-col">
-        <div className="flex w-140 flex-col gap-5">
+        <div className="flex w-full max-w-140 flex-col gap-5">
           {titleArt ?? (
-            <h1 className="font-sans text-display/display font-heavy tracking-display">{title}</h1>
+            <h1 className="font-sans text-title/title font-heavy tracking-display md:text-display/display">
+              {title}
+            </h1>
           )}
           {highlight === undefined && facts === undefined && badges === undefined ? null : (
             <div className="flex flex-wrap items-center gap-2.5 pt-1 font-sans text-body/body">
@@ -81,7 +83,7 @@ export function Hero({
           )}
           {overview === undefined ? null : <HeroOverview key={overview} text={overview} />}
           {actions === undefined ? null : (
-            <div className="flex items-center gap-3 pt-2">{actions}</div>
+            <div className="flex flex-wrap items-center gap-3 pt-2">{actions}</div>
           )}
         </div>
       </div>
@@ -110,7 +112,7 @@ function HeroOverview({ text }: { readonly text: string }) {
   }, []);
 
   return (
-    <div className="flex w-125 flex-col items-start gap-1.5">
+    <div className="flex w-full max-w-125 flex-col items-start gap-1.5">
       <p
         id={id}
         ref={expanded ? undefined : watchClamp}
@@ -136,46 +138,5 @@ function HeroOverview({ text }: { readonly text: string }) {
         </button>
       ) : null}
     </div>
-  );
-}
-
-/**
- * The phone billboard: a rounded card with the backdrop, centered title treatment and genre line,
- * and two pill buttons (such as Resume and My List).
- *
- * @param facts - The line under the title, such as `Sci-fi · Epic · 2024`.
- */
-export function HeroCard({
-  title,
-  titleArt,
-  backdrop,
-  facts,
-  actions,
-  className,
-}: HeroContent & { readonly facts?: string | undefined; readonly className?: string }) {
-  return (
-    <section
-      aria-label={title}
-      data-slot="hero-card"
-      className={cn(
-        "on-media relative isolate flex h-110 w-full flex-col justify-end gap-3.5 overflow-hidden rounded-card bg-dark-surface-raised bg-cover bg-center p-5",
-        className,
-      )}
-      style={backdrop === undefined ? undefined : { backgroundImage: `url("${backdrop}")` }}
-    >
-      <div
-        aria-hidden
-        className="absolute inset-0 -z-10 bg-linear-to-b from-transparent from-40% to-dark-bg/85"
-      />
-      <div className="flex flex-col items-center gap-1.5 text-center">
-        {titleArt ?? (
-          <h1 className="font-sans text-title/title font-heavy tracking-display">{title}</h1>
-        )}
-        {facts === undefined ? null : (
-          <p className="font-sans text-label/4 font-medium text-text/75">{facts}</p>
-        )}
-      </div>
-      {actions === undefined ? null : <div className="flex gap-2.5 *:flex-1">{actions}</div>}
-    </section>
   );
 }

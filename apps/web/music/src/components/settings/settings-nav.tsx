@@ -9,11 +9,17 @@ const PAGES = [
 ] as const;
 
 const itemClassName =
-  "flex h-11 shrink-0 items-center justify-between rounded-sm px-2.5 font-sans text-md/base text-text-muted outline-none hover:text-text focus-visible:ring-2 focus-visible:ring-ring/50 lg:h-9 lg:text-base/sm";
+  "flex h-9 shrink-0 items-center justify-between rounded-sm px-2.5 font-sans text-base/sm text-text-muted outline-none hover:text-text focus-visible:ring-2 focus-visible:ring-ring/50";
 
 export function SettingsNav({ className }: { readonly className?: string }) {
   return (
-    <nav aria-label="Settings" className={cn("flex flex-col gap-0.5", className)}>
+    <nav
+      aria-label="Settings"
+      className={cn(
+        "flex flex-row items-center gap-1 md:flex-col md:items-stretch md:gap-0.5",
+        className,
+      )}
+    >
       {PAGES.map((page) => (
         <Link
           key={page.label}
@@ -24,7 +30,7 @@ export function SettingsNav({ className }: { readonly className?: string }) {
           {page.label}
         </Link>
       ))}
-      <ReleaseLine className="h-11 px-2.5 text-xs lg:mt-4 lg:h-9" />
+      <ReleaseLine className="ml-auto h-9 px-2.5 text-xs md:mt-4 md:ml-0" />
     </nav>
   );
 }

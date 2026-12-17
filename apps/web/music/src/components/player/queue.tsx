@@ -16,7 +16,7 @@ import { Artwork, PlayingBars } from "@/components/library/artwork";
 import { JamButton } from "@/components/jam/jam-band";
 import { frontOf, upcomingInJam, useJamActions, useJoinedJam } from "@/components/jam/jam";
 import type { EntryId } from "@/components/jam/jam";
-import { MoveButtons, ReorderHandle, useReorder } from "@/components/library/reorder";
+import { ReorderHandle, useReorder } from "@/components/library/reorder";
 import type { Reorder } from "@/components/library/reorder";
 import { TrackMenu } from "@/components/playlists/track-menu";
 import { useUi } from "@/components/shell/ui-state";
@@ -27,7 +27,6 @@ import { asQueueItemId } from "@/lib/models";
 import type { QueueEntry, QueueItemId } from "@/lib/models";
 import { useMusic } from "@/lib/platform";
 import { dropLine } from "@/lib/reorder";
-import { useIsDesktop } from "@/lib/use-media";
 
 import { perform } from "./player-actions";
 import { focusMove } from "./queue-focus";
@@ -76,7 +75,6 @@ interface RowReorder {
   readonly index: number;
   readonly count: number;
   readonly reorder: Reorder;
-  readonly mode: "drag" | "buttons";
 }
 
 function QueueRow({
@@ -97,9 +95,7 @@ function QueueRow({
 }) {
   const player = usePlayer();
   const glass = tone === "glass";
-  const moveButtons = reorder?.mode === "buttons" ? reorder : null;
-  const dragging = reorder?.mode === "drag" ? reorder : null;
-  const drag = dragging === null ? {} : dragging.reorder.rowProps(dragging.index);
+  const drag = reorder === undefined ? {} : reorder.reorder.rowProps(reorder.index);
 
   return (
     <TrackMenu
@@ -121,18 +117,18 @@ function QueueRow({
         <button
           type="button"
           aria-label={current ? `Now playing: ${entry.title}` : `Play ${entry.title}`}
-          disabled={current || moveButtons !== null}
+          disabled={current}
           onClick={() => perform(player.jump(entry.itemId))}
           className="absolute inset-0 rounded-[inherit] outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
         />
-        {dragging === null ? null : (
+        {reorder === undefined ? null : (
           <ReorderHandle
             label={entry.title}
-            index={dragging.index}
-            count={dragging.count}
-            reorder={dragging.reorder}
+            index={reorder.index}
+            count={reorder.count}
+            reorder={reorder.reorder}
             className={cn(
-              "-mx-1.5 opacity-0 group-hover/queue:opacity-100 focus-visible:opacity-100",
+              "-mx-1.5 opacity-0 group-hover/queue:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100",
               glass && "text-text/60",
             )}
           />
@@ -143,13 +139,7 @@ function QueueRow({
           className={cn(glass ? "size-11 rounded-sm" : "size-row rounded-xs")}
         />
         <QueueRowText entry={entry} glass={glass} current={current} addedBy={addedBy} />
-        <QueueRowEnd
-          entry={entry}
-          glass={glass}
-          current={current}
-          moveButtons={moveButtons}
-          onRemove={onRemove}
-        />
+        <QueueRowEnd entry={entry} glass={glass} current={current} onRemove={onRemove} />
       </div>
     </TrackMenu>
   );
@@ -176,8 +166,6 @@ function QueueRowText({
   readonly current: boolean;
   readonly addedBy: string | null;
 }) {
-  const desktop = useIsDesktop();
-
   return (
     <div className="pointer-events-none flex min-w-0 grow flex-col gap-px">
       <span
@@ -192,9 +180,7 @@ function QueueRowText({
       <span
         className={cn("truncate font-sans text-sm/xs", glass ? "text-text/60" : "text-text-muted")}
       >
-        {/* The row is a button that plays its song. On a phone the names are text; on a
-            desktop each one sits over the button and opens its artist. */}
-        <ArtistCredits item={entry} links={desktop} linkClassName="pointer-events-auto relative" />
+        <ArtistCredits item={entry} links linkClassName="pointer-events-auto relative" />
         {addedBy === null ? null : ` · Added by ${addedBy}`}
       </span>
     </div>
@@ -205,32 +191,19 @@ function QueueRowEnd({
   entry,
   glass,
   current,
-  moveButtons,
   onRemove,
 }: {
   readonly entry: QueueEntry;
   readonly glass: boolean;
   readonly current: boolean;
-  readonly moveButtons: RowReorder | null;
   readonly onRemove: (() => void) | undefined;
 }) {
   if (current) return <PlayingBars />;
 
-  if (moveButtons !== null) {
-    return (
-      <MoveButtons
-        label={entry.title}
-        index={moveButtons.index}
-        count={moveButtons.count}
-        reorder={moveButtons.reorder}
-      />
-    );
-  }
-
   return (
     <>
       {glass ? (
-        <span className="font-mono text-xs/xs text-text/55 group-hover/queue:hidden">
+        <span className="font-mono text-xs/xs text-text/55 group-hover/queue:hidden pointer-coarse:hidden">
           {formatDuration(entry.durationMs)}
         </span>
       ) : null}
@@ -242,7 +215,7 @@ function QueueRowEnd({
             data-queue-remove
             onClick={onRemove}
             className={cn(
-              "relative flex size-7 shrink-0 items-center justify-center rounded-full opacity-0 outline-none group-hover/queue:opacity-100 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring/50",
+              "relative flex size-7 shrink-0 items-center justify-center rounded-full opacity-0 outline-none group-hover/queue:opacity-100 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring/50 pointer-coarse:opacity-100",
               glass
                 ? "text-text/70 hover:bg-text/10"
                 : "text-text-muted hover:bg-border hover:text-text",
@@ -306,44 +279,32 @@ const useQueueRemoval = (itemIds: ReadonlyArray<QueueItemId>) => {
   return { list, remove };
 };
 
-/**
- * The songs after the current one: what people queued, which can be dragged into a new order
- * (or moved with the arrow keys on the handle, or with up/down buttons in reorder mode), then
- * what autoplay added, under a toggle.
- */
 export function UpcomingQueue({
   tone = "plain",
   heading,
   empty,
-  reorderMode = false,
 }: {
   readonly tone?: Tone;
-  /** The heading above the queued songs, with any actions beside it. */
   readonly heading: ReactNode;
-  /** Shown when nothing is queued. */
   readonly empty: ReactNode;
-  /** Phones: show up/down buttons on each row instead of dragging. */
-  readonly reorderMode?: boolean;
 }) {
   const jam = useJoinedJam();
 
   if (jam !== null) {
-    return <JamUpcoming tone={tone} heading={heading} empty={empty} reorderMode={reorderMode} />;
+    return <JamUpcoming tone={tone} heading={heading} empty={empty} />;
   }
 
-  return <OwnUpcoming tone={tone} heading={heading} empty={empty} reorderMode={reorderMode} />;
+  return <OwnUpcoming tone={tone} heading={heading} empty={empty} />;
 }
 
 function OwnUpcoming({
   tone,
   heading,
   empty,
-  reorderMode,
 }: {
   readonly tone: Tone;
   readonly heading: ReactNode;
   readonly empty: ReactNode;
-  readonly reorderMode: boolean;
 }) {
   const move = useMusic().queue.move;
   const { current, queued, autoplay } = useUpNext();
@@ -376,12 +337,7 @@ function OwnUpcoming({
                   entry={entry}
                   tone={tone}
                   onRemove={() => void remove(entry.itemId, index)}
-                  reorder={{
-                    index,
-                    count: queued.length,
-                    reorder,
-                    mode: reorderMode ? "buttons" : "drag",
-                  }}
+                  reorder={{ index, count: queued.length, reorder }}
                 />
               ))}
         </div>
@@ -438,12 +394,10 @@ function JamUpcoming({
   tone,
   heading,
   empty,
-  reorderMode,
 }: {
   readonly tone: Tone;
   readonly heading: ReactNode;
   readonly empty: ReactNode;
-  readonly reorderMode: boolean;
 }) {
   const { entries } = useMusicSession();
   const player = usePlayer();
@@ -493,16 +447,7 @@ function JamUpcoming({
                   tone={tone}
                   addedBy={entry.addedBy}
                   onRemove={remove}
-                  reorder={
-                    entry.removable
-                      ? {
-                          index,
-                          count: upcoming.length,
-                          reorder,
-                          mode: reorderMode ? "buttons" : "drag",
-                        }
-                      : undefined
-                  }
+                  reorder={entry.removable ? { index, count: upcoming.length, reorder } : undefined}
                 />
               );
             })}
@@ -580,7 +525,7 @@ export function QueuePanel() {
   return (
     <aside
       aria-label="Queue"
-      className="hidden w-85 shrink-0 flex-col gap-5 overflow-y-auto border-l border-border bg-bg px-4 py-6 lg:flex dark:rounded-md dark:border-transparent"
+      className="absolute inset-y-0 right-0 z-30 flex w-85 max-w-[90vw] shrink-0 flex-col gap-5 overflow-y-auto border-l border-border bg-bg px-4 py-6 shadow-dialog lg:static lg:z-auto lg:ml-0 lg:shadow-none lg:dark:ml-2 lg:dark:rounded-md lg:dark:border-transparent"
     >
       <div className="flex items-center justify-between gap-2 px-2">
         <h2 className="grow font-sans text-lg/md font-semibold tracking-tight text-text">Queue</h2>

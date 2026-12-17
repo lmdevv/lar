@@ -1,7 +1,3 @@
-/**
- * Which full-screen Now Playing view is open, if any: `player` is the cover on desktop and the full
- * player on phones, `queue` adds the queue, and `lyrics` the playing song's lyrics.
- */
 export type NowPlayingView = "player" | "queue" | "lyrics";
 
 /** Now Playing's view, and the one it showed before its lyrics, which leaving them returns to. */
@@ -30,26 +26,17 @@ export const nowPlayingToggled = (state: NowPlayingState): NowPlayingState =>
 export const lyricsToggled = (state: NowPlayingState): NowPlayingState =>
   shown(state, state.view === "lyrics" ? state.beforeLyrics : "lyrics");
 
-/** What the queue key or command changes: Now Playing's view, or the desktop queue panel. */
 export type QueueChange =
   | { readonly kind: "view"; readonly view: NowPlayingView }
   | { readonly kind: "panel"; readonly open: boolean };
 
-/**
- * What the player's queue button does on the layout shown: inside Now Playing it switches to its
- * queue and back to the cover, on a desktop it opens and closes the panel beside the page, and on
- * a phone, which has no panel, it opens Now Playing on the queue. `toggle: false` only opens it,
- * as a command named "Open the queue" does.
- */
 export const queueChange = (
   {
     view,
     panelOpen,
-    desktop,
   }: {
     readonly view: NowPlayingView | null;
     readonly panelOpen: boolean;
-    readonly desktop: boolean;
   },
   toggle: boolean,
 ): QueueChange => {
@@ -57,7 +44,5 @@ export const queueChange = (
     return { kind: "view", view: toggle && view === "queue" ? "player" : "queue" };
   }
 
-  if (desktop) return { kind: "panel", open: toggle ? !panelOpen : true };
-
-  return { kind: "view", view: "queue" };
+  return { kind: "panel", open: toggle ? !panelOpen : true };
 };

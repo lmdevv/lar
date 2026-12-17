@@ -26,34 +26,23 @@ export const SHELF_TITLES: Readonly<Record<HomeShelf["kind"], string>> = {
   neverPlayed: "Never played",
 };
 
-/** A phone shelf's row of tiles, which scrolls sideways inside the page's gutters. */
-export const PHONE_RAIL =
-  "flex snap-x gap-3 overflow-x-auto scroll-px-5 px-5 [scrollbar-width:none]";
-
 /** How many songs a song shelf shows; a row still plays the whole shelf from its song. */
 const SHELF_SONGS = 5;
 
-/**
- * A titled Home shelf, a region named by its title, laid out for the desktop or, with `phone`, in
- * the phone layout's gutters.
- */
 export function Shelf({
   title,
   to,
-  phone = false,
   children,
 }: {
   readonly title: string;
-  /** The page with all of it, which the title's "See all" link (a chevron on phones) opens. */
   readonly to?: LinkProps["to"];
-  readonly phone?: boolean;
   readonly children: ReactNode;
 }) {
   const id = useId();
 
   return (
-    <section aria-labelledby={id} className={cn("flex flex-col", phone ? "gap-3" : "gap-4")}>
-      <SectionHeader id={id} title={title} to={to} className={phone ? "px-5" : ""} />
+    <section aria-labelledby={id} className="flex flex-col gap-4">
+      <SectionHeader id={id} title={title} to={to} />
       {children}
     </section>
   );
@@ -66,25 +55,21 @@ export function Shelf({
 export function SongShelf({
   title,
   songs,
-  phone = false,
 }: {
   readonly title: string;
   readonly songs: ReadonlyArray<Track>;
-  readonly phone?: boolean;
 }) {
   return (
-    <Shelf title={title} phone={phone}>
-      <div className={phone ? "px-5" : undefined}>
-        <TrackList
-          tracks={songs}
-          rows={SHELF_SONGS}
-          variant="list"
-          format={false}
-          header={false}
-          label={title}
-          rowActions={householdRows}
-        />
-      </div>
+    <Shelf title={title}>
+      <TrackList
+        tracks={songs}
+        rows={SHELF_SONGS}
+        variant="list"
+        format={false}
+        header={false}
+        label={title}
+        rowActions={householdRows}
+      />
     </Shelf>
   );
 }
@@ -131,12 +116,10 @@ const useMixPlayer = (): MixPlayer => {
 const MixTile = memo(function MixTile({
   mix,
   reading,
-  phone,
   onPlay,
 }: {
   readonly mix: Mix;
   readonly reading: boolean;
-  readonly phone: boolean;
   readonly onPlay: (mix: Mix) => void;
 }) {
   return (
@@ -145,18 +128,12 @@ const MixTile = memo(function MixTile({
       aria-label={`Play ${mix.title}`}
       aria-busy={reading ? true : undefined}
       onClick={() => onPlay(mix)}
-      className={cn(
-        "group/mix flex min-w-0 flex-col text-left outline-none",
-        phone ? "w-42.5 shrink-0 snap-start gap-1.5" : "gap-2.5",
-      )}
+      className="group/mix flex min-w-0 flex-col gap-2.5 text-left outline-none"
     >
       <Artwork
         url={mix.artUrl}
         seed={mixId(mix)}
-        className={cn(
-          phone ? "size-42.5 rounded-phone-art" : "aspect-square w-full rounded-md",
-          "group-focus-visible/mix:ring-2 group-focus-visible/mix:ring-ring/50",
-        )}
+        className="aspect-square w-full rounded-md group-focus-visible/mix:ring-2 group-focus-visible/mix:ring-ring/50"
       >
         <span
           aria-hidden
@@ -174,39 +151,20 @@ const MixTile = memo(function MixTile({
           )}
         </span>
       </Artwork>
-      <span
-        className={cn(
-          "truncate font-sans text-text",
-          phone ? "text-sm/sm" : "text-base/sm font-medium",
-        )}
-      >
-        {mix.title}
-      </span>
+      <span className="truncate font-sans text-base/sm font-medium text-text">{mix.title}</span>
     </button>
   );
 });
 
 /** Made for you: a tile for each mix, which plays it. */
-export function MixShelf({
-  mixes,
-  phone = false,
-}: {
-  readonly mixes: ReadonlyArray<Mix>;
-  readonly phone?: boolean;
-}) {
+export function MixShelf({ mixes }: { readonly mixes: ReadonlyArray<Mix> }) {
   const { reading, playMix } = useMixPlayer();
 
   return (
-    <Shelf title={SHELF_TITLES.mixes} phone={phone}>
-      <div className={phone ? PHONE_RAIL : "grid grid-cols-3 gap-5 xl:grid-cols-6"}>
+    <Shelf title={SHELF_TITLES.mixes}>
+      <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 md:gap-5 xl:grid-cols-6">
         {mixes.map((mix) => (
-          <MixTile
-            key={mixId(mix)}
-            mix={mix}
-            reading={reading === mixId(mix)}
-            phone={phone}
-            onPlay={playMix}
-          />
+          <MixTile key={mixId(mix)} mix={mix} reading={reading === mixId(mix)} onPlay={playMix} />
         ))}
       </div>
     </Shelf>

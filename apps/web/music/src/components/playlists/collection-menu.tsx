@@ -140,17 +140,15 @@ export function CollectionMenu({
     (event) => {
       const shown = button.current;
 
-      // A page's desktop and phone headers each draw its menu and CSS hides one: the shown one
-      // answers. A click without pointer detail is how Base UI tells a keyboard press.
-      if (shown === null || shown.getClientRects().length === 0) return;
+      if (shown === null) return;
 
       unlessYielding(() => {
+        // A click without pointer detail is how Base UI recognizes a keyboard press.
         shown.focus();
         shown.click();
       })(event);
     },
-    // Both headers' menus bind the key on purpose; only the shown one acts on it.
-    { ...shortcutOptions, enabled: nowPlaying === null, conflictBehavior: "allow" },
+    { ...shortcutOptions, enabled: nowPlaying === null },
   );
 
   return (

@@ -56,7 +56,6 @@
   --leading-display: 56px;
   --opacity-muted: 60%;
   --opacity-disabled: 40%;
-  --breakpoint-phone: 390px;
   --breakpoint-desktop: 1440px;
   --container-dialog: 560px;
   --container-content: 1312px;
@@ -81,14 +80,12 @@
 @theme {
   --color-media-secondary: rgb(109 109 110 / 70%);
   --color-glass: rgb(44 44 46 / 62%);
-  --text-tab: 10px;
   --text-micro: 11px;
   --text-wordmark: 28px;
   --text-lead: 17px;
   --text-subtitle: 22px;
   --text-search: 28px;
   --text-large-title: 34px;
-  --text-hero-card: 40px;
   --text-hero: 120px;
   --tracking-snug: -0.02em;
   --tracking-hero: -0.04em;
@@ -96,10 +93,8 @@
   --tracking-eyebrow: 0.08em;
   --shadow-overlay: 0 32px 80px var(--color-scrim);
   --shadow-glass: inset 0 1px 0 rgb(255 255 255 / 14%), 0 10px 30px rgb(0 0 0 / 45%);
-  --radius-thumb: 10px;
   --radius-bar: 0.125rem;
   --radius-inner: 0.375rem;
-  --radius-search: 0.75rem;
   --border-width-control: 1.5px;
   --border-width-radio-checked: 5px;
   --text-small: 0.875rem;
@@ -182,13 +177,7 @@
   --color-success: var(--color-dark-success);
   --color-warning: var(--color-dark-warning);
   --color-danger: var(--color-dark-danger);
-  --color-page: var(--color-dark-bg);
-}
-
-@media (width >= 48rem) {
-  .dark {
-    --color-page: var(--color-dark-surface);
-  }
+  --color-page: var(--color-dark-surface);
 }
 
 @theme inline {

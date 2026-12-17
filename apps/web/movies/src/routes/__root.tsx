@@ -21,10 +21,8 @@ export interface RouterAppContext {
 
 declare module "@tanstack/react-router" {
   interface StaticDataRouteOption {
-    /** The route opens on a full-bleed billboard, so the desktop top bar floats over it. */
+    /** The route opens on a full-bleed billboard, so the top bar floats over it. */
     readonly hero?: boolean;
-    /** Set to false for phone screens without the large title, such as a title's detail page. */
-    readonly phoneTitle?: boolean;
   }
 }
 

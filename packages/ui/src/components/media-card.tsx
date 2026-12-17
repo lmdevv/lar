@@ -55,7 +55,6 @@ function Artwork({
  * bar, then the title and a muted line. Pass the router's link through `render`.
  *
  * @param progress - Fraction watched, from 0 to 1; omit to hide the bar.
- * @param size - `desktop` is 288px wide; `phone` is 200px with softer corners.
  * @param action - A second control in the artwork's bottom-right corner, such as an info link. It
  *   sits beside the card's link, not inside it, and shows on hover, on keyboard focus, and always on
  *   touch screens.
@@ -66,7 +65,6 @@ export function LandscapeCard({
   image,
   badge,
   progress,
-  size = "desktop",
   action,
   className,
   render,
@@ -74,36 +72,21 @@ export function LandscapeCard({
 }: CardProps & {
   readonly subtitle?: string | undefined;
   readonly progress?: number | undefined;
-  readonly size?: "desktop" | "phone";
   readonly action?: ReactNode;
 }) {
   const percent = progress === undefined ? undefined : Math.round(progress * 100);
 
-  const frame = cn(
-    "group/card shrink-0 snap-start",
-    size === "desktop" ? "w-72" : "w-50",
-    className,
-  );
+  const frame = cn("group/card w-64 shrink-0 snap-start md:w-72", className);
 
   const link = useRender({
     defaultTagName: "a",
     render,
     props: mergeProps<"a">(
       {
-        className: cn(
-          "flex flex-col rounded-poster",
-          size === "desktop" ? "gap-2" : "gap-1.5",
-          action === undefined && frame,
-        ),
+        className: cn("flex flex-col gap-2 rounded-poster", action === undefined && frame),
         children: (
           <>
-            <Artwork
-              image={image}
-              className={cn(
-                "aspect-video flex-col justify-between",
-                size === "desktop" ? "rounded-poster" : "rounded-thumb",
-              )}
-            >
+            <Artwork image={image} className="aspect-video flex-col justify-between rounded-poster">
               {badge === undefined ? (
                 <span />
               ) : (
@@ -222,15 +205,15 @@ export function EpisodeRow({
     props: mergeProps<"a">(
       {
         className: cn(
-          "group/card flex w-full max-w-190 items-center gap-5 rounded-control bg-surface-raised p-4 text-left transition-colors hover:bg-text/10",
+          "group/card flex w-full max-w-190 flex-col items-start gap-3 rounded-control bg-surface-raised p-4 text-left transition-colors hover:bg-text/10 sm:flex-row sm:items-center sm:gap-5",
           className,
         ),
         children: (
           <>
-            <span className="w-7 shrink-0 text-center font-sans text-heading/6 font-semibold text-text-muted">
+            <span className="hidden w-7 shrink-0 text-center font-sans text-heading/6 font-semibold text-text-muted sm:inline">
               {number}
             </span>
-            <Artwork image={image} className="aspect-video w-44 items-end rounded-poster">
+            <Artwork image={image} className="aspect-video w-full items-end rounded-poster sm:w-44">
               {progress === undefined ? null : <ProgressBar value={progress} />}
             </Artwork>
             <span className="flex min-w-0 flex-1 flex-col gap-1.5">

@@ -32,26 +32,24 @@ const skeleton = Array.from({ length: 12 }, (_, index) => (
   </div>
 ));
 
-/** The albums screen around its grid: the header, with the album count once it loads. */
 function AlbumsFrame({
   eyebrow,
   children,
 }: {
-  readonly eyebrow: string | null;
+  readonly eyebrow?: string | undefined;
   readonly children: ReactNode;
 }) {
   return (
-    <div className="flex flex-col gap-7 px-5 pt-safe-top lg:px-12 lg:pt-row">
+    <div className="flex flex-col gap-7 px-6 pt-6 pb-12 md:px-10 md:pt-row lg:px-12">
       <PageHeader
         eyebrow={eyebrow}
+        reserveEyebrow
         title="Albums"
         actions={
-          <span className="hidden font-sans text-sm/xs font-medium text-text-muted lg:block">
-            Recently added
-          </span>
+          <span className="font-sans text-sm/xs font-medium text-text-muted">Recently added</span>
         }
       />
-      <div className="grid grid-cols-2 gap-x-3 gap-y-6 sm:grid-cols-3 lg:gap-x-5 lg:gap-y-7 xl:grid-cols-6">
+      <div className="grid grid-cols-2 gap-x-4 gap-y-6 sm:grid-cols-3 md:grid-cols-4 md:gap-x-5 md:gap-y-7 xl:grid-cols-6">
         {children}
       </div>
     </div>
@@ -59,7 +57,7 @@ function AlbumsFrame({
 }
 
 function AlbumsSkeleton() {
-  return <AlbumsFrame eyebrow={null}>{skeleton}</AlbumsFrame>;
+  return <AlbumsFrame>{skeleton}</AlbumsFrame>;
 }
 
 function AlbumsPage() {
@@ -68,7 +66,7 @@ function AlbumsPage() {
   const paged = usePages(music.albums.list, albumsPage, PAGE_SIZE);
 
   return (
-    <AlbumsFrame eyebrow={home === undefined ? null : plural(home.stats.albums, "album")}>
+    <AlbumsFrame eyebrow={home === undefined ? undefined : plural(home.stats.albums, "album")}>
       <Paged
         paged={paged}
         skeleton={skeleton}

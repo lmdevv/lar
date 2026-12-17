@@ -49,9 +49,9 @@ export function HeroSkeleton({ inset = false }: { readonly inset?: boolean }) {
   return (
     <div
       aria-hidden
-      className="mx-4 flex h-110 flex-col justify-end rounded-card bg-surface-raised p-5 md:mx-0 md:h-190 md:rounded-none md:px-page-gutter md:pb-30"
+      className="flex h-130 flex-col justify-end bg-surface-raised px-4 pb-16 md:h-190 md:px-page-gutter md:pb-30"
     >
-      <div className="flex w-full flex-col gap-3.5 md:mx-auto md:max-w-content">{bars}</div>
+      <div className="mx-auto flex w-full max-w-content flex-col gap-3.5">{bars}</div>
     </div>
   );
 }
@@ -73,7 +73,7 @@ export function RowSkeleton({
             key={index}
             className={cn(
               "rounded-poster",
-              kind === "poster" ? "aspect-2/3 w-42" : "aspect-video w-50 md:w-72",
+              kind === "poster" ? "aspect-2/3 w-42" : "aspect-video w-64 md:w-72",
             )}
           />
         ))}

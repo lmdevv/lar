@@ -4,21 +4,14 @@ import { Dialog, DialogPopup, DialogPortal } from "@/components/ui/dialog";
 import { useRef } from "react";
 
 import { useUi } from "@/components/shell/ui-state";
-import { useIsDesktop } from "@/lib/use-media";
 
-import { PlayOnSurfaces } from "./device-sheet";
-import { DesktopNowPlaying } from "./now-playing-desktop";
-import { PhoneNowPlaying } from "./now-playing-phone";
+import { NowPlayingContent } from "./now-playing-content";
+import { PlayOnDialog } from "./play-on-dialog";
 import { usePlayingLyrics } from "./playing-lyrics";
 
-/**
- * Now Playing, always on the art-tinted dark background. Desktop opens on the cover and can add the
- * queue or the lyrics beside it; phones get the full-screen player, queue, and lyrics.
- */
 export function NowPlaying() {
   const { nowPlaying, setNowPlaying } = useUi();
   const player = usePlayer();
-  const desktop = useIsDesktop();
   const lyrics = usePlayingLyrics();
   const popup = useRef<HTMLDivElement>(null);
   const open = nowPlaying !== null && player.track !== null;
@@ -38,23 +31,14 @@ export function NowPlaying() {
           {nowPlaying !== null && player.track !== null ? (
             <>
               <div className="h-full">
-                {desktop ? (
-                  <DesktopNowPlaying
-                    track={player.track}
-                    lyrics={lyrics}
-                    view={nowPlaying}
-                    onView={setNowPlaying}
-                  />
-                ) : (
-                  <PhoneNowPlaying
-                    track={player.track}
-                    lyrics={lyrics}
-                    view={nowPlaying}
-                    onView={setNowPlaying}
-                  />
-                )}
+                <NowPlayingContent
+                  track={player.track}
+                  lyrics={lyrics}
+                  view={nowPlaying}
+                  onView={setNowPlaying}
+                />
               </div>
-              <PlayOnSurfaces />
+              <PlayOnDialog />
             </>
           ) : null}
         </DialogPopup>
