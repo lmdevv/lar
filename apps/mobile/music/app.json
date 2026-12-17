@@ -3,7 +3,7 @@
     "name": "music",
     "slug": "music",
     "scheme": "music",
-    "version": "0.18.0",
+    "version": "0.18.1",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
     "ios": {

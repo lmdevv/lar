@@ -1505,6 +1505,8 @@ export type Lar = { media: Media } & {
               domain: string;
               node: string;
               opened: boolean;
+              model?: string;
+              bus?: string;
               pci: string | null;
               kernelDriver: string | null;
               userDriver: string | null;

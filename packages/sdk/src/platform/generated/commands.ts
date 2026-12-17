@@ -2287,6 +2287,8 @@ const core_server_status = query({
             domain: Schema.String,
             node: Schema.String,
             opened: Schema.Boolean,
+            model: Schema.optionalKey(Schema.String),
+            bus: Schema.optionalKey(Schema.String),
             pci: Schema.Union([Schema.String, Schema.Null]),
             kernelDriver: Schema.Union([Schema.String, Schema.Null]),
             userDriver: Schema.Union([Schema.String, Schema.Null]),
