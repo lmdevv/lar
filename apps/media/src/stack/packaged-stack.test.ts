@@ -509,7 +509,9 @@ describe.skipIf(!enabled)("the packaged install", { timeout: 180_000 }, () => {
         // Turning the setting off ends every key's switch; on again, the key stays off until its
         // owner switches it again.
         await run(owner.core.server.agents.configure({ internet: false }));
+        await doorAnswers(404);
         await run(owner.core.server.agents.configure({ internet: true }));
+        await doorAnswers(401);
         expect((await keyRow(admin.keyId))?.internet).toBe(false);
         await expect(adminAway.listTools()).rejects.toMatchObject({ code: 401 });
         await switchOn(admin.keyId);
