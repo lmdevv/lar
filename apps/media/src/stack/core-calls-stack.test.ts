@@ -641,6 +641,8 @@ describe.skipIf(core === undefined)("the core's calls in the retained log", () =
 
       try {
         proxy.setDown(true);
+        // Wake any in-flight long-poll on a quiet backend so the follower immediately hits the 404.
+        await countCalls(1);
         await waitFor(follower, "the unreadable line", (records) =>
           records.filter((record) => record.message === "Core.log_unreadable"),
         );
@@ -754,6 +756,8 @@ describe.skipIf(core === undefined)("the core's calls in the retained log", () =
           ...fixtures.cronRunsSkippedAfterStop,
           timestamp: Date.now() / 1000,
         });
+        // Wake any in-flight long-poll on a quiet backend so the proxy delivers the injected entry.
+        await countCalls(1);
 
         const skipped = await waitFor(follower, "the skipped cron line", (records) =>
           records.filter((record) => record.message === "Core.cron_runs_skipped"),
