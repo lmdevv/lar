@@ -17,7 +17,7 @@ const CAPABILITIES_MAX = 1000;
 /** A capability key, such as `decode.qsv:hevc/yuv420p10le`. */
 const KEY_CHARS_MAX = 80;
 
-/** A domain, render node, PCI id, kernel driver, ffmpeg version, or kernel release. */
+/** A domain, device node, GPU model, PCI address or id, kernel driver, ffmpeg version, or kernel release. */
 const NAME_CHARS_MAX = 64;
 
 /** A userspace driver's name and version. */
@@ -39,6 +39,8 @@ const textsOf = (report: TranscodingReport): ReadonlyArray<readonly [string | nu
   ...report.devices.flatMap((device) => [
     [device.domain, NAME_CHARS_MAX] as const,
     [device.node, NAME_CHARS_MAX] as const,
+    [device.model ?? null, NAME_CHARS_MAX] as const,
+    [device.bus ?? null, NAME_CHARS_MAX] as const,
     [device.pci, NAME_CHARS_MAX] as const,
     [device.kernelDriver, NAME_CHARS_MAX] as const,
     [device.userDriver, DRIVER_CHARS_MAX] as const,

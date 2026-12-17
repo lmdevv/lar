@@ -44,6 +44,17 @@ describe.skipIf(stack === undefined)("server status", { timeout: 60_000 }, () =>
       devices: [
         { ...gpu, domain: "qsv" },
         { ...gpu, domain: "vaapi" },
+        {
+          domain: "nvenc",
+          node: "cuda:0",
+          opened: true,
+          model: "NVIDIA GeForce RTX 3090",
+          bus: "0000:0a:00.0",
+          pci: "10de:2204 rev a1",
+          kernelDriver: "nvidia",
+          userDriver: "NVIDIA - 620.73.04",
+          checkedAt: startedAt,
+        },
       ],
       capabilities: [
         unsupported,
@@ -154,6 +165,8 @@ describe.skipIf(stack === undefined)("server status", { timeout: 60_000 }, () =>
       domain: text(64),
       node: text(64),
       opened: true,
+      model: text(64),
+      bus: text(64),
       pci: text(64),
       kernelDriver: text(64),
       userDriver: text(128),
@@ -197,6 +210,8 @@ describe.skipIf(stack === undefined)("server status", { timeout: 60_000 }, () =>
       { ...transcoding, build: { ...transcoding.build, kernel: text(65) } },
       { ...transcoding, devices: [{ ...device, userDriver: text(129) }] },
       { ...transcoding, devices: [{ ...device, pci: text(65) }] },
+      { ...transcoding, devices: [{ ...device, model: text(65) }] },
+      { ...transcoding, devices: [{ ...device, bus: text(65) }] },
       { ...transcoding, capabilities: [{ ...capability, key: text(81) }] },
       { ...transcoding, capabilities: [{ ...capability, key: "k", domain: text(65) }] },
     ];

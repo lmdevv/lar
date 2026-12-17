@@ -1135,7 +1135,7 @@ Show what the media server last reported: its version, streams, transcoding devi
 - Does: reads
 - Scope: admin
 - Arguments: none
-- Result: `null | { version: string; activeStreams: number; runsAwaitingExit: number; startedAt: number; reportedAt: number; transcoding: { build: null | { version: string | null; kernel: string; checkedAt: number }; devices: Array<{ domain: string; node: string; opened: boolean; pci: string | null; kernelDriver: string | null; userDriver: string | null; checkedAt: number }>; capabilities: Array<{ key: string; domain: string; status: "unknown" | "verified" | "unsupported"; source: "listing" | "probe" | null; checkedAt: number | null; reason: string | null; quarantineEndsAt: number | "restart" | null }> } }`
+- Result: `null | { version: string; activeStreams: number; runsAwaitingExit: number; startedAt: number; reportedAt: number; transcoding: { build: null | { version: string | null; kernel: string; checkedAt: number }; devices: Array<{ domain: string; node: string; opened: boolean; model?: string; bus?: string; pci: string | null; kernelDriver: string | null; userDriver: string | null; checkedAt: number }>; capabilities: Array<{ key: string; domain: string; status: "unknown" | "verified" | "unsupported"; source: "listing" | "probe" | null; checkedAt: number | null; reason: string | null; quarantineEndsAt: number | "restart" | null }> } }`
 
 ## `core.server.time`
 

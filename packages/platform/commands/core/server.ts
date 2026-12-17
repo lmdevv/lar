@@ -38,6 +38,8 @@ const statusResult = v.union(
           domain: v.string(),
           node: v.string(),
           opened: v.boolean(),
+          model: v.optional(v.string()),
+          bus: v.optional(v.string()),
           pci: v.union(v.string(), v.null()),
           kernelDriver: v.union(v.string(), v.null()),
           userDriver: v.union(v.string(), v.null()),
