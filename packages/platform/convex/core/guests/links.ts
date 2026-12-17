@@ -163,7 +163,7 @@ const guestsOf = (db: DatabaseReader, linkId: Id<"shareLinks">): Promise<Array<D
     .take(GUESTS_PER_LINK_MAX);
 
 const seat = async (
-  ctx: Pick<MutationCtx, "db">,
+  ctx: Pick<MutationCtx, "db" | "scheduler">,
   guest: Principal,
   sessionId: Id<"togetherSessions">,
   now: number,

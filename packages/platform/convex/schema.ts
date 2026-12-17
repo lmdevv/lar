@@ -18,6 +18,7 @@ import {
   factsDocument,
   memberDocument,
   sessionDocument,
+  sweepDocument,
 } from "./core/together/model";
 
 const sessionFields = {
@@ -664,6 +665,9 @@ export default defineSchema({
     .index("by_member", ["memberId"])
     .index("by_session", ["sessionId"])
     .index("by_seen", ["seenAt"]),
+
+  /** Singleton row holding the active presence sweep's scheduled function id. */
+  togetherSweep: defineTable(sweepDocument),
 
   togetherEntries: defineTable(entryDocument)
     .index("by_session_order", ["sessionId", "order"])

@@ -9,11 +9,38 @@ import { applyEvent, deleteItemBatch, endPause as endKindPause } from "./store";
 const RELEASE_BATCH = 200;
 
 /**
- * Releases running jobs whose lease expired, oldest expiry first, through `by_status_lease`. Each
- * release is the machine's lapse. A full batch schedules the next one at once, so a burst larger
- * than one batch drains without waiting for the cron. Two chains read the same range and
- * conflict, Convex serializes them, and the later one sees only rows still lapsed, so a job is
- * never released twice.
+ * Releases a single running job once its scheduled lease deadline arrives, fenced on the attempt
+ * and lease expiry it was scheduled for. A job that already finished, moved to a newer attempt, or
+ * renewed its lease to a different deadline safely no-ops.
+ */
+export const lapseIfExpired = internalMutation({
+  args: { jobId: v.id("jobs"), attempt: v.number(), leaseExpiresAt: v.number() },
+  returns: v.boolean(),
+  handler: async (ctx, { jobId, attempt, leaseExpiresAt }) => {
+    const job = await ctx.db.get("jobs", jobId);
+
+    if (
+      job === null ||
+      job.status !== "running" ||
+      job.attempts !== attempt ||
+      job.leaseExpiresAt !== leaseExpiresAt
+    ) {
+      return false;
+    }
+
+    const result = await applyEvent(ctx, job, { type: "lapse" });
+
+    return result.ok && result.changed;
+  },
+});
+
+/**
+ * Reconciles running jobs whose lease expired without their scheduled `lapseIfExpired` running,
+ * such as after a backup restore, oldest expiry first, through `by_status_lease`. Each release is
+ * the machine's lapse. A full batch schedules the next one at once, so a burst larger than one
+ * batch drains without waiting for the cron. Two chains read the same range and conflict, Convex
+ * serializes them, and the later one sees only rows still lapsed, so a job is never released
+ * twice.
  */
 export const releaseExpired = internalMutation({
   args: {},

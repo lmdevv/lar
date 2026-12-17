@@ -1,6 +1,7 @@
 import type { ContentDomain } from "../../../commands/scopes";
 import type { Doc, Id } from "../../_generated/dataModel";
 import type { DatabaseReader, QueryCtx } from "../../_generated/server";
+import { isGuest, linkHolds } from "../guests/standing";
 import type { ErrorCode } from "../lib/errors";
 import { fail } from "../lib/errors";
 import { can } from "../permissions/policy";
@@ -51,6 +52,17 @@ export const refuse = (
   const [code, message] = refusals[decision.because];
 
   return fail(code, message);
+};
+
+/** Whether `userId` is a share-link guest whose link no longer holds at `now`. */
+export const guestLinkDied = async (
+  db: DatabaseReader,
+  userId: Id<"users">,
+  now: number,
+): Promise<boolean> => {
+  const user = await db.get(userId);
+
+  return isGuest(user) && !(await linkHolds(db, user, now));
 };
 
 /** The caller's one row in `domain`: the session they are in, waiting for, or saw end. */

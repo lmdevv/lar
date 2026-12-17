@@ -2,14 +2,14 @@ import { v } from "convex/values";
 
 import type { ContentDomain } from "../../../commands/scopes";
 import { internal } from "../../_generated/api";
-import { internalMutation } from "../../_generated/server";
+import { internalMutation, internalQuery } from "../../_generated/server";
 import type { MutationCtx } from "../../_generated/server";
 import { inOrder } from "../lib/inOrder";
 import type { Principal } from "../permissions/policy";
-import { requireTogether } from "./access";
+import { guestLinkDied, requireTogether } from "./access";
 import { pauseSession } from "./clock";
-import { guestLinkDied } from "./members";
-import { ABANDON_MS, BEAT_WRITE_MS, PRESENT_MS } from "./model";
+import { armSweep, insertBeat } from "./members";
+import { ABANDON_MS, BEAT_WRITE_MS, PRESENT_MS, SWEEP_INTERVAL_MS } from "./model";
 import { endSession } from "./sessions";
 
 const SWEEP_MAX = 100;
@@ -21,7 +21,7 @@ const SWEEP_MAX = 100;
  * so a heartbeat re-runs no one's view. A heartbeat to an ended session writes nothing.
  */
 export const heartbeat = async (
-  ctx: Pick<MutationCtx, "db">,
+  ctx: Pick<MutationCtx, "db" | "scheduler">,
   caller: Principal,
   domain: ContentDomain,
 ): Promise<{ readonly serverTime: number }> => {
@@ -36,11 +36,7 @@ export const heartbeat = async (
     .unique();
 
   if (beat === null) {
-    await ctx.db.insert("togetherBeats", {
-      sessionId: session._id,
-      memberId: member._id,
-      seenAt: now,
-    });
+    await insertBeat(ctx, session._id, member._id, now);
   } else if (now - beat.seenAt >= BEAT_WRITE_MS) {
     await ctx.db.patch(beat._id, { seenAt: now });
   }
@@ -53,9 +49,10 @@ export const heartbeat = async (
 /**
  * Marks away the members silent for `PRESENT_MS` as of `asOf` (now, or a later time a
  * test passes instead of waiting), and drops the people waiting who left and the guests whose
- * share link stopped holding. A host going away
- * pauses a playing session where it is, and the session ends if they stay away `ABANDON_MS`. Writes use the real time; `asOf` only picks
- * who is silent. A full batch runs the next one at once.
+ * share link stopped holding. A host going away pauses a playing session where it is, and the
+ * session ends if they stay away `ABANDON_MS`. Writes use the real time; `asOf` only picks who is
+ * silent. A full batch runs the next one at once; otherwise the sweep re-arms in
+ * `SWEEP_INTERVAL_MS` while any `togetherBeats` row remains and stops when none remain.
  */
 export const sweep = internalMutation({
   args: { asOf: v.optional(v.number()) },
@@ -99,7 +96,13 @@ export const sweep = internalMutation({
         internal.core.together.presence.sweep,
         asOf === undefined ? {} : { asOf },
       );
+
+      return null;
     }
+
+    const remaining = await ctx.db.query("togetherBeats").withIndex("by_seen").first();
+
+    if (remaining !== null) await armSweep(ctx, SWEEP_INTERVAL_MS);
 
     return null;
   },
@@ -121,5 +124,62 @@ export const abandon = internalMutation({
     }
 
     return null;
+  },
+});
+
+/**
+ * Inspects the pending scheduled presence sweeps and active beat count for stack tests verifying
+ * singleton timer arming, deduplication, and idle stop.
+ */
+export const sweepState = internalQuery({
+  args: {},
+  returns: v.object({
+    beats: v.number(),
+    pendingSweeps: v.number(),
+    trackedState: v.union(v.string(), v.null()),
+  }),
+  handler: async (ctx) => {
+    const [beats, row, scheduled] = await Promise.all([
+      ctx.db.query("togetherBeats").withIndex("by_seen").take(500),
+      ctx.db.query("togetherSweep").first(),
+      ctx.db.system.query("_scheduled_functions").order("desc").take(200),
+    ]);
+
+    const tracked = row === null ? null : await ctx.db.system.get(row.scheduledId);
+
+    const pendingSweeps = scheduled.filter(
+      (job) =>
+        job.state.kind === "pending" &&
+        job.name.includes("together/presence") &&
+        job.name.endsWith("sweep"),
+    ).length;
+
+    return {
+      beats: beats.length,
+      pendingSweeps,
+      trackedState: tracked?.state.kind ?? null,
+    };
+  },
+});
+
+/**
+ * Cancels the tracked pending presence sweep to simulate a backup restore losing scheduled jobs,
+ * so tests can verify the reconciliation sweep re-arms cleanly.
+ */
+export const cancelSweep = internalMutation({
+  args: {},
+  returns: v.boolean(),
+  handler: async (ctx) => {
+    const row = await ctx.db.query("togetherSweep").first();
+
+    if (row === null) return false;
+
+    const tracked = await ctx.db.system.get(row.scheduledId);
+
+    if (tracked?.state.kind !== "pending") return false;
+
+    await ctx.scheduler.cancel(row.scheduledId);
+
+    return true;
   },
 });

@@ -10,20 +10,20 @@ crons.interval("forget spent sign-in passes", { minutes: 10 }, internal.core.aut
 
 crons.interval(
   "release expired job leases",
-  { seconds: 10 },
+  { hours: 1 },
   internal.core.jobs.leases.releaseExpired,
 );
 
 crons.interval(
   "mark silent group-session members away",
-  { seconds: 10 },
+  { hours: 1 },
   internal.core.together.presence.sweep,
   {},
 );
 
 crons.interval(
   "wake waiting job retries and end job pauses",
-  { minutes: 1 },
+  { hours: 1 },
   internal.core.jobs.leases.wakeDue,
   {},
 );
@@ -60,7 +60,7 @@ crons.daily(
 
 crons.interval(
   "count explicit songs in music totals",
-  { minutes: 1 },
+  { hours: 1 },
   internal.music.explicitTotals.catchUp,
   {},
 );

@@ -2,7 +2,6 @@ import { createServer } from "node:http";
 import type { IncomingMessage, Server, ServerResponse } from "node:http";
 import { join } from "node:path";
 import * as consumers from "node:stream/consumers";
-import { setTimeout as sleep } from "node:timers/promises";
 
 import { NodeServices } from "@effect/platform-node";
 import type { LogRecord } from "@lar-media/contracts/diagnostics";
@@ -23,6 +22,7 @@ import {
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import * as CoreCallLog from "../core/core-call-log.ts";
+import fixtures from "../core/function-log-fixtures/entries.json" with { type: "json" };
 import * as Outbound from "../http/outbound.ts";
 import * as LogReader from "../logging/log-reader.ts";
 import * as Observability from "../observability.ts";
@@ -742,45 +742,39 @@ describe.skipIf(core === undefined)("the core's calls in the retained log", () =
 
   it(
     "writes the runs of crons the backend skipped while it was paused as INFO lines, and no failure",
-    { timeout: 120_000 },
+    { timeout: 60_000 },
     async () => {
-      const follower = await startFollower(await newDataDir());
+      const proxy = await startProxy(core?.url ?? "");
+      const follower = await startFollower(await newDataDir(), { convexUrl: proxy.url });
 
-      // A paused backend runs no cron, as a stopped one does, and skips the runs that fell due when
-      // it runs each again: 25 s holds at least two runs of the core's two 10 s crons.
       try {
-        await setPaused(true);
-        await sleep(25_000);
-      } finally {
-        await setPaused(false);
-      }
+        // Inject a real backend cron-skipped entry through the log stream so this checks the full
+        // follower pipeline without relying on a high-frequency polling cron.
+        proxy.injectEntry({
+          ...fixtures.cronRunsSkippedAfterStop,
+          timestamp: Date.now() / 1000,
+        });
 
-      const skipped = await eventually("both 10 s crons' skipped runs", async () => {
-        const found = (await follower.records()).filter(
-          (record) => record.message === "Core.cron_runs_skipped",
+        const skipped = await waitFor(follower, "the skipped cron line", (records) =>
+          records.filter((record) => record.message === "Core.cron_runs_skipped"),
         );
 
-        const functions = new Set(found.map((record) => record.annotations["function"]));
-
-        return functions.has("core/jobs/leases:releaseExpired") &&
-          functions.has("core/together/presence:sweep")
-          ? Option.some(found)
-          : Option.none();
-      });
-
-      expect(
-        skipped.every(
-          (record) =>
-            record.level === "INFO" &&
-            record.annotations["caller"] === "cron" &&
-            Number(record.annotations["runs"]) >= 1,
-        ),
-      ).toBe(true);
-      expect(
-        (await follower.records()).filter((record) => record.message === "Core.call_failed"),
-      ).toEqual([]);
-
-      await follower.stop();
+        expect(
+          skipped.every(
+            (record) =>
+              record.level === "INFO" &&
+              record.annotations["caller"] === "cron" &&
+              record.annotations["function"] === "core/jobs/leases:releaseExpired" &&
+              Number(record.annotations["runs"]) >= 1,
+          ),
+        ).toBe(true);
+        expect(
+          (await follower.records()).filter((record) => record.message === "Core.call_failed"),
+        ).toEqual([]);
+      } finally {
+        await follower.stop();
+        await proxy.close();
+      }
     },
   );
 
@@ -920,6 +914,8 @@ interface Proxy {
   readonly setDown: (down: boolean) => void;
   /** Answers the follower's list of functions, a query, 404 while down. */
   readonly setListDown: (down: boolean) => void;
+  /** Appends one log entry to the next `/api/stream_function_logs` response. */
+  readonly injectEntry: (entry: Schema.Json) => void;
   readonly close: () => Promise<void>;
 }
 
@@ -945,24 +941,12 @@ const callSignedOut = async (kind: "query" | "action", body: ApiCall): Promise<v
 
 const failSignedOut = (body: ApiCall): Promise<void> => callSignedOut("query", body);
 
-/** Pauses or resumes the stack's backend with the admin key, as `npx convex deployment` can. */
-const setPaused = async (paused: boolean): Promise<void> => {
-  const response = await fetch(
-    `${core?.url ?? ""}/api/v1/${paused ? "pause" : "unpause"}_deployment`,
-    {
-      method: "POST",
-      headers: {
-        authorization: `Convex ${core?.adminKey ?? ""}`,
-        "content-type": "application/json",
-      },
-      body: "{}",
-    },
-  );
-
-  expect(response.status).toBe(200);
-};
-
-const forward = async (url: string, request: IncomingMessage, response: ServerResponse) => {
+const forward = async (
+  url: string,
+  request: IncomingMessage,
+  response: ServerResponse,
+  injected: Array<Schema.Json>,
+) => {
   try {
     const headers = {
       authorization: request.headers.authorization ?? "",
@@ -976,8 +960,33 @@ const forward = async (url: string, request: IncomingMessage, response: ServerRe
         : { headers },
     );
 
+    const text = await answer.text();
+
+    const shouldInject =
+      injected.length > 0 &&
+      answer.status === 200 &&
+      request.url?.startsWith("/api/stream_function_logs") === true;
+
+    if (shouldInject) {
+      const parsed = Schema.decodeUnknownSync(
+        Schema.Struct({ entries: Schema.Array(Schema.Json), newCursor: Schema.Finite }),
+      )(JSON.parse(text));
+
+      const extras = injected.splice(0);
+
+      response.writeHead(answer.status, { "content-type": "application/json" });
+      response.end(
+        JSON.stringify({
+          entries: [...parsed.entries, ...extras],
+          newCursor: parsed.newCursor,
+        }),
+      );
+
+      return;
+    }
+
     response.writeHead(answer.status, { "content-type": "application/json" });
-    response.end(await answer.text());
+    response.end(text);
   } catch {
     response.writeHead(502).end();
   }
@@ -990,6 +999,7 @@ const forward = async (url: string, request: IncomingMessage, response: ServerRe
 const startProxy = async (target: string): Promise<Proxy> => {
   let down = false;
   let listDown = false;
+  const injected: Array<Schema.Json> = [];
 
   const server: Server = createServer((request, response) => {
     if (down || (listDown && request.url === "/api/query")) {
@@ -998,7 +1008,7 @@ const startProxy = async (target: string): Promise<Proxy> => {
       return;
     }
 
-    void forward(`${target}${request.url ?? "/"}`, request, response);
+    void forward(`${target}${request.url ?? "/"}`, request, response, injected);
   });
 
   const port = await freePort();
@@ -1014,6 +1024,9 @@ const startProxy = async (target: string): Promise<Proxy> => {
     },
     setListDown: (value) => {
       listDown = value;
+    },
+    injectEntry: (entry) => {
+      injected.push(entry);
     },
     close: () =>
       new Promise((resolve) => {
