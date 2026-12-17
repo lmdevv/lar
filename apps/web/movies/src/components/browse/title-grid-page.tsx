@@ -168,7 +168,7 @@ export function GridHeader({
   readonly controls?: ReactNode;
 }) {
   return (
-    <div className="flex items-end justify-between gap-4 pt-2 pb-5 max-md:hidden md:pt-9 md:pb-6">
+    <div className="flex flex-wrap items-end justify-between gap-4 pt-6 pb-5 md:pt-9 md:pb-6">
       <div className="flex items-baseline gap-3.5">
         <h1 className="text-title/title font-heavy tracking-display text-text">{title}</h1>
         {count === undefined ? null : (
@@ -294,7 +294,7 @@ export function TitleGridPage({
             : undefined
         }
         controls={
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <FilterMenu
               label="Year"
               value={filters.decade}
@@ -366,7 +366,7 @@ export function TitleGridSkeleton({
       <GridHeader
         title={heading}
         controls={
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {MENU_WIDTHS.map((width) => (
               <Block key={width} tone="bar" className={cn("h-9 rounded-control", width)} />
             ))}

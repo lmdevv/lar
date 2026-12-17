@@ -13,25 +13,10 @@ function GuestButton({ tone, ...props }: GuestLinkButtonProps) {
 }
 
 /** The title's action uses the page's sharing permission and dialog owner. */
-export function TitleGuestLinks({
-  phone = false,
-  onClick,
-}: {
-  readonly phone?: boolean;
-  readonly onClick: (() => void) | null;
-}) {
+export function TitleGuestLinks({ onClick }: { readonly onClick: (() => void) | null }) {
   if (onClick === null) return null;
 
-  return phone ? (
-    <button
-      type="button"
-      onClick={onClick}
-      className="flex w-26 cursor-pointer flex-col items-center gap-1.5 text-caption/caption text-text-muted"
-    >
-      <LinkIcon className="size-5.5 text-text" aria-hidden />
-      Guest link
-    </button>
-  ) : (
+  return (
     <Button
       variant="icon"
       size="icon"
@@ -44,7 +29,6 @@ export function TitleGuestLinks({
   );
 }
 
-/** Lives above the phone and desktop action layouts so resizing preserves the one-time address. */
 export function TitleGuestLinkDialog({
   selected,
   onClose,

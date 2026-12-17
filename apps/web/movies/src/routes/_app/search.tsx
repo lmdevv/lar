@@ -24,7 +24,6 @@ const SearchParams = Schema.Struct({ q: Schema.optionalKey(Schema.String) });
 
 export const Route = createFileRoute("/_app/search")({
   validateSearch: Schema.toStandardSchemaV1(SearchParams),
-  staticData: { phoneTitle: false },
   head: () => ({ meta: [{ title: "Search · Lar Movies" }] }),
   component: SearchPage,
 });
@@ -80,14 +79,12 @@ function SearchPage() {
   const empty = settled && search.results.length === 0;
 
   return (
-    <div className="mx-auto box-content flex max-w-content flex-col gap-4 px-4 pt-[max(env(safe-area-inset-top),var(--spacing-4))] md:gap-7 md:px-page-gutter md:pt-7">
-      <h1 className="px-1 pt-1.5 text-large-title/10 font-heavy tracking-display text-text md:sr-only">
-        Search
-      </h1>
+    <div className="mx-auto box-content flex max-w-content flex-col gap-6 px-4 pt-7 md:gap-7 md:px-page-gutter">
+      <h1 className="sr-only">Search</h1>
       <div className="flex items-center gap-3">
-        <label className="flex h-11 min-w-0 grow items-center gap-2 rounded-search bg-surface-raised px-3 md:h-18 md:gap-4 md:rounded-control md:border md:border-hairline md:pr-5 md:pl-5.5">
+        <label className="flex h-14 min-w-0 grow items-center gap-3 rounded-control border border-hairline bg-surface-raised pr-4 pl-4.5 md:h-18 md:gap-4 md:pr-5 md:pl-5.5">
           <SearchIcon
-            className="size-4.5 shrink-0 text-text-muted md:size-6"
+            className="size-5 shrink-0 text-text-muted md:size-6"
             strokeWidth={1.75}
             aria-hidden
           />
@@ -104,10 +101,10 @@ function SearchPage() {
             onKeyDown={(event) => {
               if (event.key === "Escape") setText("");
             }}
-            className="h-full min-w-0 grow bg-transparent text-lead/body text-text caret-accent outline-none placeholder:text-text-muted md:text-search/8.5 md:font-semibold md:tracking-tight [&::-webkit-search-cancel-button]:hidden"
+            className="h-full min-w-0 grow bg-transparent text-heading/heading font-semibold tracking-tight text-text caret-accent outline-none placeholder:text-text-muted md:text-search/8.5 [&::-webkit-search-cancel-button]:hidden"
           />
           {search.query === "" ? null : (
-            <span className="shrink-0 text-label/label text-text-muted max-md:hidden">
+            <span className="hidden shrink-0 text-label/label text-text-muted sm:inline">
               {resultCount(empty, search.loading, search.results.length)}
             </span>
           )}

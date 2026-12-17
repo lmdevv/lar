@@ -45,9 +45,6 @@ function SeeAll(props: useRender.ComponentProps<"a">) {
  * same line, and the track bleeds off the right edge and snaps to cards; ←/→ move between cards and
  * `j`/`k` (see `moveRowFocus`) move between rows.
  *
- * In containers narrower than 48rem it uses the phone layout: only the chevron after the title, and
- * tighter insets. It sizes by its container, not the viewport.
- *
  * @param seeAll - The link behind "See all", such as the router's `<Link to="/movies" />`. Its
  *   children and accessible name are supplied.
  */
@@ -69,10 +66,10 @@ export function MediaRow({
       aria-labelledby={headingId}
       className={cn("@container flex w-full flex-col", className)}
     >
-      <div className="flex items-center gap-1 px-5 pt-6 pb-2.5 @3xl:items-baseline @3xl:gap-3 @3xl:px-page-inset @3xl:pt-0 @3xl:pb-3.5">
+      <div className="flex items-baseline gap-3 px-4 pt-6 pb-3 @3xl:px-page-inset @3xl:pt-0 @3xl:pb-3.5">
         <h2
           id={headingId}
-          className="font-sans text-heading/6 font-bold text-text @3xl:text-heading/heading @3xl:tracking-tight"
+          className="font-sans text-heading/heading font-bold tracking-tight text-text"
         >
           {title}
         </h2>
@@ -82,7 +79,7 @@ export function MediaRow({
             aria-label={`See all ${title}`}
             className="flex items-center gap-0.5 font-sans text-label/label font-medium text-text-muted transition-colors hover:text-text"
           >
-            <span className="hidden @3xl:inline">See all</span>
+            <span>See all</span>
             <ChevronRightIcon className="size-4" strokeWidth={2.25} aria-hidden />
           </SeeAll>
         )}
@@ -92,7 +89,7 @@ export function MediaRow({
         // Catches the arrow keys its cards send up; it is no control itself.
         role="presentation"
         onKeyDown={onTrackKeyDown}
-        className="flex snap-x snap-mandatory scroll-px-4 gap-2.5 overflow-x-auto overscroll-x-contain px-4 py-1 scrollbar-none @3xl:scroll-pr-page-gutter @3xl:scroll-pl-page-inset @3xl:gap-4 @3xl:px-page-inset"
+        className="flex snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto overscroll-x-contain px-4 py-1 scrollbar-none @3xl:scroll-pr-page-gutter @3xl:scroll-pl-page-inset @3xl:gap-4 @3xl:px-page-inset"
       >
         {children}
       </div>

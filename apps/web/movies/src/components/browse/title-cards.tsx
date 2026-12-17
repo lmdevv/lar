@@ -7,7 +7,7 @@ import { Link } from "@tanstack/react-router";
 import { InfoIcon } from "lucide-react";
 
 import { artworkUrl } from "@/lib/artwork";
-import { episodeCode, facts, formatRemaining, progressFraction, titleFacts } from "@/lib/format";
+import { episodeCode, facts, formatRemaining, progressFraction } from "@/lib/format";
 
 import { ContinueMenu, TitleMenu } from "./title-menu";
 
@@ -37,36 +37,12 @@ export function TitlePosterCard({
   );
 }
 
-/** A 16:9 card linking to the title's page, with `2016 · 1h 56m` under the name. */
-export function TitleLandscapeCard({
-  title,
-  size = "desktop",
-  className,
-}: {
-  readonly title: TitleCard;
-  readonly size?: "desktop" | "phone";
-  readonly className?: string;
-}) {
-  return (
-    <TitleMenu title={title}>
-      <LandscapeCard
-        title={title.name}
-        subtitle={titleFacts(title) || undefined}
-        image={artworkUrl(title.artwork.backdrop ?? title.artwork.poster, "card")}
-        size={size}
-        className={className}
-        render={<Link to="/title/$titleId" params={{ titleId: title.id }} />}
-      />
-    </TitleMenu>
-  );
-}
-
 interface ContinueText {
   readonly title: string;
   readonly subtitle: string | undefined;
 }
 
-const continueText = (item: ContinueWatchingItem, phone: boolean): ContinueText => {
+const continueText = (item: ContinueWatchingItem): ContinueText => {
   const left =
     item.progress === null || item.progress.watched
       ? undefined
@@ -75,13 +51,6 @@ const continueText = (item: ContinueWatchingItem, phone: boolean): ContinueText 
   if (item.episode === null) return { title: item.title.name, subtitle: left };
 
   const code = episodeCode(item.episode);
-
-  if (phone) {
-    return {
-      title: `${code} · ${item.reason === "next" ? "Next" : item.episode.name}`,
-      subtitle: left ?? item.title.name,
-    };
-  }
 
   return {
     title: `${item.title.name} · ${code}`,
@@ -93,14 +62,8 @@ const continueText = (item: ContinueWatchingItem, phone: boolean): ContinueText 
  * A Continue watching card: resumes the movie or episode in one click, with an info link in the
  * artwork's corner to the title's page.
  */
-export function ContinueCard({
-  item,
-  size = "desktop",
-}: {
-  readonly item: ContinueWatchingItem;
-  readonly size?: "desktop" | "phone";
-}) {
-  const text = continueText(item, size === "phone");
+export function ContinueCard({ item }: { readonly item: ContinueWatchingItem }) {
+  const text = continueText(item);
   const progress = progressFraction(item.progress);
   const platform = usePlatform();
 
@@ -112,7 +75,7 @@ export function ContinueCard({
   };
 
   return (
-    <ContinueMenu item={item} name={continueText(item, false).title}>
+    <ContinueMenu item={item} name={text.title}>
       <LandscapeCard
         title={text.title}
         subtitle={text.subtitle}
@@ -121,7 +84,6 @@ export function ContinueCard({
           "card",
         )}
         progress={progress ?? undefined}
-        size={size}
         action={
           <Link
             to="/title/$titleId"

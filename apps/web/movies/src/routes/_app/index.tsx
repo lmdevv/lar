@@ -13,11 +13,10 @@ import { HomeHero } from "@/components/browse/home-hero";
 import { EmptyLibrary, NothingToWatch, ScanningLibrary } from "@/components/browse/library-states";
 import { HeroSkeleton, RowSkeleton } from "@/components/browse/skeletons";
 import { newBadge } from "@/components/browse/new-badge";
-import { ContinueCard, TitleLandscapeCard, TitlePosterCard } from "@/components/browse/title-cards";
+import { ContinueCard, TitlePosterCard } from "@/components/browse/title-cards";
 import { describeFailure } from "@lar-media/ui/lib/failure";
 import { librariesPage, useActiveScans, useMovieLibraries } from "@/lib/libraries";
 import { nameOf, useMe, useScopes } from "@/session/session";
-import { usePhone } from "@/lib/use-phone";
 
 export const Route = createFileRoute("/_app/")({
   staticData: { hero: true },
@@ -114,39 +113,27 @@ function HomeSkeleton() {
 
 function HomeRows({ home }: { readonly home: Home }) {
   const me = useMe();
-  const phone = usePhone();
   const [now] = useState(Date.now);
-  const size = phone ? "phone" : "desktop";
 
   const titleRow = (titles: ReadonlyArray<TitleCard>) =>
-    titles.map((title) =>
-      phone ? (
-        <TitleLandscapeCard key={title.id} title={title} size="phone" />
-      ) : (
-        <TitlePosterCard key={title.id} title={title} badge={newBadge(title, now)} />
-      ),
-    );
+    titles.map((title) => (
+      <TitlePosterCard key={title.id} title={title} badge={newBadge(title, now)} />
+    ));
 
   return (
     <div className="flex flex-col">
       {home.featured === null ? (
-        <div className="md:h-17" />
+        <div className="h-17" />
       ) : (
-        <HomeHero featured={home.featured} detail={home.featuredDetail} phone={phone} />
+        <HomeHero featured={home.featured} detail={home.featuredDetail} />
       )}
-      <div className="flex flex-col pt-1 md:gap-11">
+      <div className="flex flex-col gap-8 pt-1 md:gap-11">
         {home.continueWatching.length === 0 ? null : (
           <MediaRow
-            title={
-              phone || me === null ? "Continue watching" : `Continue watching for ${nameOf(me)}`
-            }
+            title={me === null ? "Continue watching" : `Continue watching for ${nameOf(me)}`}
           >
             {home.continueWatching.map((item) => (
-              <ContinueCard
-                key={`${item.title.id}:${item.episode?.id ?? ""}`}
-                item={item}
-                size={size}
-              />
+              <ContinueCard key={`${item.title.id}:${item.episode?.id ?? ""}`} item={item} />
             ))}
           </MediaRow>
         )}

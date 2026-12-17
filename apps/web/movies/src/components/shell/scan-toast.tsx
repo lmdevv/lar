@@ -26,7 +26,7 @@ export function ScanToast() {
   return (
     <section
       aria-label="Library scan"
-      className="fixed inset-x-4 bottom-28 z-30 flex flex-col gap-3.5 rounded-control border border-hairline bg-surface-raised px-4.5 pt-4.5 pb-4 shadow-overlay md:inset-x-auto md:right-8 md:bottom-8 md:w-95"
+      className="fixed inset-x-4 bottom-6 z-30 flex flex-col gap-3.5 rounded-control border border-hairline bg-surface-raised px-4.5 pt-4.5 pb-4 shadow-overlay md:inset-x-auto md:right-8 md:bottom-8 md:w-95"
     >
       <div className="flex items-center justify-between gap-3">
         <p className="flex items-center gap-2.5 text-body/5 font-semibold text-text">

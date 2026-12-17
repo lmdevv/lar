@@ -1,7 +1,5 @@
 import { Avatar } from "@lar-media/ui/components/avatar";
 import { CommandMenu } from "@lar-media/ui/components/command-menu";
-import { CompactTopBar, LargeTitle } from "@lar-media/ui/components/phone-title";
-import { TabBar, TabBarItem, TabBarSearch } from "@lar-media/ui/components/tab-bar";
 import { SearchTrigger, TopBar, TopBarLink } from "@lar-media/ui/components/top-bar";
 import { unlessYielding } from "@lar-media/ui/lib/focus-policy";
 import { moveRowFocus } from "@lar-media/ui/lib/row-focus";
@@ -39,16 +37,6 @@ function useScrolledPast(threshold: number): boolean {
   return scrolled;
 }
 
-/**
- * The signed-in app frame. At `md` and up: the Netflix-style top bar, transparent over a route's
- * hero and solid once scrolled. Below `md`: a large title that hands over to a compact glass bar,
- * and the floating glass tab bar with its search circle. It hosts the command menu, the global
- * keyboard shortcuts, the account button that opens it at switching person, and the scanning
- * toast.
- *
- * A route opts into the transparent bar over its billboard with `staticData: { hero: true }`, and
- * out of the phone large title with `staticData: { phoneTitle: false }`.
- */
 export function AppShell({ children }: { readonly children: ReactNode }) {
   const me = useMe();
   const scopes = useScopes();
@@ -61,20 +49,8 @@ export function AppShell({ children }: { readonly children: ReactNode }) {
     select: (matches) => matches.some((match) => match.staticData.hero === true),
   });
 
-  const phoneTitle = useMatches({
-    select: (matches) => !matches.some((match) => match.staticData.phoneTitle === false),
-  });
-
   const scrolled = useScrolledPast(SCROLL_THRESHOLD_PX);
   const current = sectionOf(pathname);
-
-  const title =
-    pathname === "/"
-      ? me === null
-        ? ""
-        : `For ${nameOf(me)}`
-      : (current?.label ?? (pathname.startsWith("/settings") ? "Settings" : ""));
-
   const root = useCommandRoot({ navigate, query, scopes, player: null });
 
   const openMenu = useCallback((start?: string) => {
@@ -82,17 +58,6 @@ export function AppShell({ children }: { readonly children: ReactNode }) {
   }, []);
 
   const name = me === null ? "" : nameOf(me);
-
-  const accountButton = (size: "xs" | "sm", round: boolean) => (
-    <button
-      type="button"
-      aria-label={`${name}: switch person`}
-      onClick={() => openMenu(SWITCH_PERSON_COMMAND)}
-      className={cn("cursor-pointer", round ? "rounded-pill" : "rounded-poster")}
-    >
-      <Avatar name={name} size={size} round={round} decorative />
-    </button>
-  );
 
   useShortcuts([
     {
@@ -130,7 +95,7 @@ export function AppShell({ children }: { readonly children: ReactNode }) {
     <div className="min-h-svh bg-page text-text">
       <div
         className={cn(
-          "fixed inset-x-0 top-0 z-40 hidden px-page-gutter transition-colors duration-200 md:block",
+          "fixed inset-x-0 top-0 z-40 px-4 transition-colors duration-200 md:px-page-gutter",
           overMedia ? "bg-linear-to-b from-dark-bg/55 to-transparent" : "bg-page",
         )}
       >
@@ -138,7 +103,7 @@ export function AppShell({ children }: { readonly children: ReactNode }) {
           overMedia={overMedia}
           className="mx-auto max-w-content"
           brand={
-            <Link to="/" aria-label="Lar Movies home" className="rounded-bar">
+            <Link to="/" aria-label="Lar Movies home" className="shrink-0 rounded-bar">
               <MoviesMark />
             </Link>
           }
@@ -157,52 +122,22 @@ export function AppShell({ children }: { readonly children: ReactNode }) {
                 hotkey={HOTKEYS["command-menu.toggle"].defaultHotkey}
                 onClick={() => openMenu()}
               />
-              {accountButton("sm", false)}
+              <button
+                type="button"
+                aria-label={`${name}: switch person`}
+                onClick={() => openMenu(SWITCH_PERSON_COMMAND)}
+                className="cursor-pointer rounded-poster"
+              >
+                <Avatar name={name} size="sm" decorative />
+              </button>
             </>
           }
         />
       </div>
 
-      {phoneTitle ? (
-        <CompactTopBar
-          title={title}
-          visible={scrolled}
-          className="fixed inset-x-0 top-0 z-40 md:hidden"
-          trailing={accountButton("xs", true)}
-        />
-      ) : null}
-
-      <main className={cn("pb-32 md:pb-20", !hero && "md:pt-17")}>
-        {title === "" || !phoneTitle ? null : (
-          <LargeTitle
-            title={title}
-            className="pt-[max(env(safe-area-inset-top),var(--spacing-4))] md:hidden"
-            trailing={accountButton("sm", true)}
-          />
-        )}
+      <main className={cn("pb-20", !hero && "pt-17")}>
         <InShell>{children}</InShell>
       </main>
-
-      <TabBar
-        minimized={scrolled}
-        className="fixed inset-x-4 bottom-[max(env(safe-area-inset-bottom),var(--spacing-6))] z-40 md:hidden"
-        search={
-          <TabBarSearch
-            onClick={() => void navigate({ to: "/search" })}
-            className={cn(pathname === "/search" && "text-accent")}
-          />
-        }
-      >
-        {SECTIONS.map((section) => (
-          <TabBarItem
-            key={section.to}
-            label={section.label}
-            icon={<section.icon strokeWidth={1.75} aria-hidden />}
-            active={current?.to === section.to}
-            render={<Link to={section.to} />}
-          />
-        ))}
-      </TabBar>
 
       {scopes.has("movies:edit") ? <ScanToast /> : null}
 

@@ -1,10 +1,8 @@
 import type { EpisodeFacts, Progress, Season, SeasonEpisode, TitleDetail } from "@/lib/catalog";
-import { useRender } from "@base-ui/react/use-render";
 import { allOfSeason, openingSeason, seasonPageArgs } from "@lar-media/contracts/opening-season";
 import { usePlatform } from "@lar-media/sdk/react";
 import { Button } from "@lar-media/ui/components/button";
 import { EpisodeRow } from "@lar-media/ui/components/media-card";
-import { ProgressBar } from "@lar-media/ui/components/progress-bar";
 import { retryOf, useAllPages } from "@lar-media/ui/lib/pages";
 import { cn } from "@lar-media/ui/lib/utils";
 import { Link } from "@tanstack/react-router";
@@ -13,14 +11,7 @@ import { useState } from "react";
 import type { ReactElement, ReactNode } from "react";
 
 import { artworkUrl } from "@/lib/artwork";
-import {
-  episodeRuntimeFacts,
-  facts,
-  formatRuntime,
-  plural,
-  progressFraction,
-  progressLabel,
-} from "@/lib/format";
+import { facts, formatRuntime, plural, progressFraction, progressLabel } from "@/lib/format";
 import { creditLines, formatDate } from "@/lib/metadata";
 
 import { SelectMenu } from "./select-menu";
@@ -81,7 +72,6 @@ export function Episodes<Row extends EpisodeFacts>({
   seasons,
   seasonNumber,
   onSeason,
-  phone,
   rows,
   retry,
   summary,
@@ -90,7 +80,6 @@ export function Episodes<Row extends EpisodeFacts>({
   readonly seasons: ReadonlyArray<Season>;
   readonly seasonNumber: number;
   readonly onSeason: (seasonNumber: number) => void;
-  readonly phone: boolean;
   readonly rows: ReadonlyArray<Row> | null;
   readonly retry: (() => void) | null;
   readonly summary?: string | undefined;
@@ -103,7 +92,6 @@ export function Episodes<Row extends EpisodeFacts>({
       seasons={seasons}
       season={season}
       seasonNumber={seasonNumber}
-      phone={phone}
       onChange={onSeason}
     />
   );
@@ -111,29 +99,8 @@ export function Episodes<Row extends EpisodeFacts>({
   const aside =
     summary === undefined ? null : <p className="text-label/label text-text-muted">{summary}</p>;
 
-  if (phone) {
-    return (
-      <section aria-label="Episodes" className="flex flex-col">
-        <div className="flex items-center justify-between px-5 pt-5 pb-2">
-          {picker}
-          {aside}
-        </div>
-        <ol className="flex flex-col gap-4 px-4 pt-2">
-          {(rows ?? []).map((episode) => (
-            <li key={episode.id}>{children(episode)}</li>
-          ))}
-        </ol>
-        {retry === null ? null : (
-          <div className="px-5 pt-4">
-            <EpisodesFailed retry={retry} />
-          </div>
-        )}
-      </section>
-    );
-  }
-
   return (
-    <section aria-label="Episodes" className="w-full px-page-gutter pt-2 pb-20">
+    <section aria-label="Episodes" className="w-full px-4 pt-2 pb-16 md:px-page-gutter md:pb-20">
       <div className="mx-auto flex max-w-content flex-col gap-6">
         <div className="flex items-end gap-8 border-b border-hairline">
           <div className="flex flex-col gap-3">
@@ -141,7 +108,7 @@ export function Episodes<Row extends EpisodeFacts>({
             <span aria-hidden className="h-0.75 bg-accent" />
           </div>
         </div>
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           {seasons.length === 0 ? <span /> : picker}
           {aside}
         </div>
@@ -169,13 +136,7 @@ const openingSeasonOf = (show: TitleDetail): number =>
  * A member's episodes of a show, with their progress and links to play each. Starts on the season
  * of the next episode, else the first regular season, and stays on the season it opened on.
  */
-export function MemberEpisodes({
-  show,
-  phone,
-}: {
-  readonly show: TitleDetail;
-  readonly phone: boolean;
-}) {
+export function MemberEpisodes({ show }: { readonly show: TitleDetail }) {
   const platform = usePlatform();
   const opening = openingSeasonOf(show);
   const [openedOn] = useState(opening);
@@ -203,7 +164,6 @@ export function MemberEpisodes({
       seasons={show.seasons}
       seasonNumber={seasonNumber}
       onSeason={setSeasonNumber}
-      phone={phone}
       rows={episodes.status === "loading" ? null : list}
       retry={retryOf(episodes)}
       summary={ofSeason && list.length > 0 ? `${watched} of ${list.length} watched` : undefined}
@@ -213,7 +173,6 @@ export function MemberEpisodes({
           <EpisodeItem
             episode={episode}
             progress={episode.progress}
-            phone={phone}
             next={episode.id === nextId}
             render={
               <Link
@@ -233,13 +192,11 @@ function SeasonPicker({
   seasons,
   season,
   seasonNumber,
-  phone,
   onChange,
 }: {
   readonly seasons: ReadonlyArray<Season>;
   readonly season: Season | undefined;
   readonly seasonNumber: number;
-  readonly phone: boolean;
   readonly onChange: (seasonNumber: number) => void;
 }) {
   const options = seasons.map((candidate) => ({
@@ -254,33 +211,29 @@ function SeasonPicker({
       value={String(seasonNumber)}
       options={options}
       onChange={(value) => onChange(Number(value))}
-      className={
-        phone
-          ? "gap-1.5 text-heading/heading font-bold tracking-tight"
-          : "h-10 gap-3 border border-hairline bg-surface-raised pr-3.5 pl-4"
-      }
+      className="h-10 gap-3 border border-hairline bg-surface-raised pr-3.5 pl-4"
     >
-      <span className={phone ? undefined : "text-body/label font-semibold"}>
+      <span className="text-body/label font-semibold">
         {season?.name ?? `Season ${seasonNumber}`}
       </span>
-      {phone || season === undefined ? null : (
+      {season === undefined ? null : (
         <span className="text-label/label text-text-muted">
           {plural(season.episodeCount, "episode", "episodes")}
         </span>
       )}
-      <ChevronDownIcon className="size-4" strokeWidth={phone ? 2 : 1.75} aria-hidden />
+      <ChevronDownIcon className="size-4" strokeWidth={1.75} aria-hidden />
     </SelectMenu>
   );
 }
 
 function EpisodeSkeleton() {
   return (
-    <li aria-hidden className="flex items-center gap-6 p-4">
-      <span className="w-7" />
-      <span className="aspect-video w-44 rounded-poster bg-text/5" />
+    <li aria-hidden className="flex flex-col gap-3 p-3 sm:flex-row sm:items-center sm:gap-6 sm:p-4">
+      <span className="hidden w-7 shrink-0 sm:inline" />
+      <span className="aspect-video w-full shrink-0 rounded-poster bg-text/5 sm:w-44" />
       <span className="flex grow flex-col gap-2">
         <span className="h-4 w-48 rounded-bar bg-text/6" />
-        <span className="h-3 w-96 rounded-bar bg-text/5" />
+        <span className="h-3 w-full max-w-96 rounded-bar bg-text/5" />
       </span>
     </li>
   );
@@ -297,19 +250,15 @@ function EpisodeSkeleton() {
 export function EpisodeItem({
   episode,
   progress,
-  phone,
   next,
   render,
 }: {
   readonly episode: EpisodeFacts;
   readonly progress: Progress | null;
-  readonly phone: boolean;
   readonly next: boolean;
   readonly render: ReactElement;
 }) {
-  return phone ? (
-    <PhoneEpisode episode={episode} progress={progress} render={render} />
-  ) : (
+  return (
     <EpisodeRow
       number={episode.episodeNumber}
       title={episode.name}
@@ -321,49 +270,11 @@ export function EpisodeItem({
       progress={progressFraction(progress) ?? undefined}
       aria-current={next ? "true" : undefined}
       className={cn(
-        "max-w-none gap-6 bg-transparent hover:bg-text/6",
+        "max-w-none gap-4 bg-transparent hover:bg-text/6 sm:gap-6",
         next && "bg-surface-raised hover:bg-surface-raised",
         !episode.available && "opacity-(--opacity-muted)",
       )}
       render={render}
     />
   );
-}
-
-function PhoneEpisode({
-  episode,
-  progress,
-  render,
-}: {
-  readonly episode: EpisodeFacts;
-  readonly progress: Progress | null;
-  readonly render: ReactElement;
-}) {
-  const fraction = progressFraction(progress);
-  const still = artworkUrl(episode.still, "card");
-
-  return useRender({
-    render,
-    props: {
-      className: "flex w-full items-center gap-3 rounded-control text-left",
-      children: (
-        <>
-          <span
-            className="relative flex aspect-video w-33 shrink-0 items-end overflow-hidden rounded-control bg-surface-raised bg-cover bg-center"
-            style={still === undefined ? undefined : { backgroundImage: `url("${still}")` }}
-          >
-            {fraction === null ? null : <ProgressBar value={fraction} className="h-0.75" />}
-          </span>
-          <span className="flex min-w-0 grow basis-0 flex-col gap-0.75">
-            <span className="truncate text-body/5 font-semibold text-text">
-              {episode.episodeNumber}. {episode.name}
-            </span>
-            <span className="text-label/label text-text-muted">
-              {episodeRuntimeFacts({ ...episode, progress })}
-            </span>
-          </span>
-        </>
-      ),
-    },
-  });
 }
