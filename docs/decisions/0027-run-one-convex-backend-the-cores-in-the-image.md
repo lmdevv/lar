@@ -1,7 +1,8 @@
 # 0027. Run one Convex backend, the core's, in the image
 
 - Status: Accepted, 2026-11-10. Supersedes ADR 0026. Amended 2026-11-14 with `/music` served,
-  and 2026-12-04 with web clients that reach the core on their page's own address.
+  2026-12-04 with web clients that reach the core on their page's own address, and 2026-12-17 with
+  tickless scheduling for Convex's SQLite MVCC retention.
 - Decisions: D03, D30, D32, D49, D50, D52, D54, D58, D62
 
 ## Context
@@ -168,3 +169,25 @@ are, from `/app/{account,web,music}` and the package's `lib/media/{account,web,m
 copies and rewrites none of them, and a client loaded from any address the install answers on
 signs in there. `/api/client-config` still reports `convexUrl` for the iOS apps, which have no
 page address.
+
+## Tickless scheduling and MVCC write bounds (amended 2026-12-17)
+
+Convex's SQLite backend retains 14 days of MVCC document versions (`DOCUMENT_RETENTION_DELAY` stays
+at its default) and eagerly loads `documents` rows at startup. Every idle cron tick writes
+`_cron_next_run` and inserts/tombstones `_cron_job_logs`, so high-frequency polling crons dominated
+MVCC history and startup RAM (72.6% of `documents` rows on a measured NixOS install).
+
+- **Deadline-driven job leases.** `core/jobs/store.ts` schedules a fenced one-shot
+  `core/jobs/leases:lapseIfExpired({ jobId, attempt, leaseExpiresAt })` at `next.leaseExpiresAt`
+  whenever a job enters `running` or renews its lease. `lapseIfExpired` no-ops if the job finished,
+  moved to a newer attempt, or renewed to a different deadline.
+- **Singleton self-rearming Watch Together presence.** `core/together/members.ts` arms
+  `core/together/presence:sweep` in `PRESENT_MS` only when `togetherBeats` transitions from empty
+  to non-empty, serialized through a single `togetherSweep` row holding the scheduled function id
+  (`_scheduled_functions`). `presence.sweep` re-arms in `SWEEP_INTERVAL_MS` (10 s) while any beat
+  remains and stops completely once `togetherBeats` is empty.
+- **Hourly backup-restore reconciliation.** Convex zip backups do not preserve `_scheduled_functions`.
+  `releaseExpired`, `presence.sweep`, `wakeDue`, and `explicitTotals.catchUp` remain registered in
+  `crons.ts` at `{ hours: 1 }` solely to heal state after a backup restore or missed schedule.
+  Removing idle 10-second and 1-minute ticks eliminates ~98–99.5% of cron MVCC writes; existing
+  14-day history ages out naturally over 14 days without shortening retention.

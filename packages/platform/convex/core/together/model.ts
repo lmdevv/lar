@@ -99,6 +99,15 @@ export const beatDocument = v.object({
   seenAt: v.number(),
 });
 
+/**
+ * Singleton row tracking the scheduled presence sweep so concurrent heartbeats, rapid leave and
+ * rejoin, and the hourly reconciliation cron never spawn duplicate sweep chains.
+ */
+export const sweepDocument = v.object({
+  scheduledId: v.id("_scheduled_functions"),
+  generation: v.number(),
+});
+
 /** An item queued to play next, in ascending `order`; playing it takes it out of the queue. */
 export const entryDocument = v.object({
   sessionId: v.id("togetherSessions"),
@@ -135,6 +144,9 @@ export const HEARTBEAT_MS = 5_000;
 
 /** A member silent this long is away; a host away pauses a playing session. */
 export const PRESENT_MS = 30_000;
+
+/** How often the self-rearming presence sweep runs while any member has an active beat. */
+export const SWEEP_INTERVAL_MS = 10_000;
 
 /** Heartbeats closer than this to the last write write nothing, so a burst of samples is free. */
 export const BEAT_WRITE_MS = 1_000;

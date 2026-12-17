@@ -153,7 +153,7 @@ describe.skipIf(stack === undefined)("core jobs, live", { timeout: 180_000 }, ()
     });
   });
 
-  // The cron releases lapsed leases every 10 s; this and the next wait for it side by side.
+  // Each claim schedules `lapseIfExpired` at `leaseExpiresAt`; this and the next wait side by side.
   it.concurrent("gives a job whose worker stopped renewing to another worker, and fences the first", async () => {
     if (stack === undefined) return;
 
@@ -185,7 +185,7 @@ describe.skipIf(stack === undefined)("core jobs, live", { timeout: 180_000 }, ()
     expect((await jobOf(stack, jobId)).status).toBe("succeeded");
   });
 
-  it.concurrent("frees every slot when the cron releases all of a kind's lapsed leases at once", async () => {
+  it.concurrent("frees every slot when scheduled expiries release all of a kind's lapsed leases", async () => {
     if (stack === undefined) return;
 
     await freshKind(stack, "probe.capped");
@@ -472,5 +472,90 @@ describe.skipIf(stack === undefined)("core jobs, live", { timeout: 180_000 }, ()
     expect(Math.max(...writes.map((call) => call.writes))).toBeGreaterThanOrEqual(BATCH);
     expect(Math.max(...writes.map((call) => call.reads))).toBeLessThanOrEqual(32_000);
     expect(await jobOf(stack, jobId)).toMatchObject({ status: "canceled", done: 30_000 });
+  });
+
+  it("fences lapseIfExpired against renewed, completed, and superseded leases", async () => {
+    if (stack === undefined) return;
+
+    await freshKind(stack, "probe.wide");
+
+    const jobId = only(await enqueue(stack, "probe.wide", 1));
+    const w = worker(stack, "fenced-lapse");
+    const first = await claimed(w.claim(["probe.wide"], 30_000));
+
+    // Renew to a later lease deadline; a stale timer for the original deadline must no-op.
+    await sleep(50);
+
+    const renewed = await w.report(first.lease, { leaseMs: 60_000 });
+
+    if (renewed.outcome !== "held") throw new Error("Expected held after renewal");
+
+    expect(
+      await runFunction(
+        stack,
+        internal.core.jobs.leases.lapseIfExpired,
+        { jobId, attempt: first.lease.attempt, leaseExpiresAt: first.leaseExpiresAt },
+        Schema.Boolean,
+      ),
+    ).toBe(false);
+
+    // Calling before the current deadline also no-ops.
+    expect(
+      await runFunction(
+        stack,
+        internal.core.jobs.leases.lapseIfExpired,
+        { jobId, attempt: first.lease.attempt, leaseExpiresAt: renewed.leaseExpiresAt },
+        Schema.Boolean,
+      ),
+    ).toBe(false);
+
+    expect((await jobOf(stack, jobId)).status).toBe("running");
+
+    // Once completed, even matching attempt and deadline safely no-ops.
+    expect(await w.finish(first.lease, { outcome: "succeeded" })).toEqual({
+      outcome: "settled",
+      status: "succeeded",
+    });
+    expect(
+      await runFunction(
+        stack,
+        internal.core.jobs.leases.lapseIfExpired,
+        { jobId, attempt: first.lease.attempt, leaseExpiresAt: renewed.leaseExpiresAt },
+        Schema.Boolean,
+      ),
+    ).toBe(false);
+    expect((await jobOf(stack, jobId)).status).toBe("succeeded");
+  });
+
+  it("reconciles an expired lease via releaseExpired when a scheduled lapse was missed", async () => {
+    if (stack === undefined) return;
+
+    await freshKind(stack, "probe.wide");
+
+    const jobId = only(await enqueue(stack, "probe.wide", 1));
+    const w = worker(stack, "missed-schedule");
+    const { lease } = await claimed(w.claim(["probe.wide"], 60_000));
+
+    // Simulate a backup restore where the scheduled lapse never fired and the lease is now past due.
+    await runFunction(
+      stack,
+      internal.core.jobs.probe.backdateLease,
+      { jobId, leaseExpiresAt: Date.now() - 1_000 },
+      Schema.Null,
+    );
+
+    const released = await runFunction(
+      stack,
+      internal.core.jobs.leases.releaseExpired,
+      {},
+      Schema.Struct({ released: Schema.Finite, more: Schema.Boolean }),
+    );
+
+    expect(released.released).toBeGreaterThanOrEqual(1);
+    expect(await jobOf(stack, jobId)).toMatchObject({
+      status: "queued",
+      attempts: lease.attempt,
+      error: LAPSED_ERROR,
+    });
   });
 });

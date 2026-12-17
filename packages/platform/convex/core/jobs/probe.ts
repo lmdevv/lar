@@ -97,6 +97,31 @@ export const backdate = internalMutation({
 });
 
 /**
+ * Moves a running probe job's `leaseExpiresAt` to `leaseExpiresAt` without scheduling a new
+ * `lapseIfExpired`, so a test can simulate a missed schedule (such as after a backup restore) and
+ * verify `leases.releaseExpired` reconciles it.
+ *
+ * @throws Error when the job is gone, not a probe job, or not running.
+ */
+export const backdateLease = internalMutation({
+  args: { jobId: v.id("jobs"), leaseExpiresAt: v.number() },
+  returns: v.null(),
+  handler: async (ctx, { jobId, leaseExpiresAt }) => {
+    const job = await ctx.db.get("jobs", jobId);
+
+    if (job === null || !PROBE_KINDS.has(job.payload.kind) || job.status !== "running") {
+      throw new Error(
+        `Only a running probe job's lease is backdated; ${jobId} is ${job?.status ?? "gone"}`,
+      );
+    }
+
+    await ctx.db.patch("jobs", jobId, { leaseExpiresAt });
+
+    return null;
+  },
+});
+
+/**
  * Claims each of `jobIds`, queued probe jobs, whether or not its kind has a free slot, so a test
  * can hold as many running jobs as every kind's cap allows together, past the probe kinds' own.
  *

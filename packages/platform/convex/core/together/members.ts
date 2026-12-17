@@ -1,30 +1,21 @@
 import { v } from "convex/values";
 
 import { contentDomain } from "../../../commands/scopes";
+import { internal } from "../../_generated/api";
 import type { Id } from "../../_generated/dataModel";
 import { internalMutation } from "../../_generated/server";
 import type { DatabaseReader, MutationCtx, QueryCtx } from "../../_generated/server";
 import { requireCaller } from "../auth/caller";
-import { isGuest, linkHolds } from "../guests/standing";
+import { isGuest } from "../guests/standing";
 import { fail } from "../lib/errors";
-import { memberIn, requireTogether } from "./access";
+import { guestLinkDied, memberIn, requireTogether } from "./access";
 import type { MemberDoc, SessionDoc } from "./access";
-import { BLOCKED_MAX, MEMBERS_MAX, PENDING_MAX } from "./model";
+import { BLOCKED_MAX, MEMBERS_MAX, PENDING_MAX, PRESENT_MS } from "./model";
 
 type State = MemberDoc["state"];
 
 const LIMITS = { joined: MEMBERS_MAX, pending: PENDING_MAX } as const satisfies {
   readonly [S in State]: number;
-};
-
-export const guestLinkDied = async (
-  db: DatabaseReader,
-  userId: Id<"users">,
-  now: number,
-): Promise<boolean> => {
-  const user = await db.get(userId);
-
-  return isGuest(user) && !(await linkHolds(db, user, now));
 };
 
 interface Seats {
@@ -59,6 +50,55 @@ export const membersIn = async (
   state: State,
   now: number,
 ): Promise<Array<MemberDoc>> => (await seatsIn(ctx.db, sessionId, state, now)).seated;
+
+/**
+ * Arms the singleton presence sweep after `delayMs` unless another scheduled sweep is already
+ * pending. Passing `executingGeneration` from a running scheduled sweep distinguishes it from a
+ * future pending sweep (Convex keeps scheduled mutations in `pending` until commit), while reading
+ * the single `togetherSweep` row serializes concurrent callers under OCC and backup restores
+ * (which omit `_scheduled_functions`) see `null` from `db.system.get` and re-arm cleanly.
+ */
+export const armSweep = async (
+  ctx: Pick<MutationCtx, "db" | "scheduler">,
+  delayMs: number,
+  executingGeneration?: number,
+): Promise<number> => {
+  const row = await ctx.db.query("togetherSweep").first();
+
+  if (row !== null && row.generation !== executingGeneration) {
+    const scheduled = await ctx.db.system.get(row.scheduledId);
+
+    if (scheduled?.state.kind === "pending") return row.generation;
+  }
+
+  const generation = (row?.generation ?? 0) + 1;
+
+  const scheduledId = await ctx.scheduler.runAfter(delayMs, internal.core.together.presence.sweep, {
+    generation,
+  });
+
+  if (row === null) await ctx.db.insert("togetherSweep", { scheduledId, generation });
+  else await ctx.db.patch(row._id, { scheduledId, generation });
+
+  return generation;
+};
+
+/**
+ * Inserts a member's presence beat and arms the presence sweep in `PRESENT_MS` only when
+ * `togetherBeats` transitions from empty to non-empty.
+ */
+export const insertBeat = async (
+  ctx: Pick<MutationCtx, "db" | "scheduler">,
+  sessionId: Id<"togetherSessions">,
+  memberId: Id<"togetherMembers">,
+  seenAt: number,
+): Promise<void> => {
+  const wasEmpty = (await ctx.db.query("togetherBeats").withIndex("by_seen").first()) === null;
+
+  await ctx.db.insert("togetherBeats", { sessionId, memberId, seenAt });
+
+  if (wasEmpty) await armSweep(ctx, PRESENT_MS);
+};
 
 /** Deletes a member's heartbeat, which exists only while they are present. */
 export const dropBeat = async (
@@ -132,7 +172,7 @@ export const admitMember = async (
  * of the domain goes first, which fails `conflict` while they host that session and it is live.
  */
 export const enter = async (
-  ctx: Pick<MutationCtx, "db">,
+  ctx: Pick<MutationCtx, "db" | "scheduler">,
   session: SessionDoc,
   userId: Id<"users">,
   state: State,
@@ -168,7 +208,7 @@ export const enter = async (
     awaySince: null,
   });
 
-  await ctx.db.insert("togetherBeats", { sessionId: session._id, memberId, seenAt: now });
+  await insertBeat(ctx, session._id, memberId, now);
 
   return state;
 };

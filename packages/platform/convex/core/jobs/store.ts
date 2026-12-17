@@ -208,6 +208,17 @@ export const applyEvent = async (ctx: JobCtx, job: Doc<"jobs">, event: JobEvent)
 
   await inOrder(result.writes, (write) => applyWrite(ctx, job._id, write));
 
+  if (
+    next.status === "running" &&
+    (job.status !== "running" || next.leaseExpiresAt !== job.leaseExpiresAt)
+  ) {
+    await ctx.scheduler.runAt(next.leaseExpiresAt, internal.core.jobs.leases.lapseIfExpired, {
+      jobId: job._id,
+      attempt: next.attempts,
+      leaseExpiresAt: next.leaseExpiresAt,
+    });
+  }
+
   if (next.status === "queued" && next.waitUntil !== undefined) {
     await ctx.scheduler.runAt(next.waitUntil, internal.core.jobs.leases.wake, {
       jobId: job._id,
