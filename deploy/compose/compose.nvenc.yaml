@@ -1,0 +1,14 @@
+# Requires the NVIDIA Container Toolkit on the Docker host.
+#   docker compose -f compose.yaml -f compose.nvenc.yaml up -d
+services:
+  lar:
+    environment:
+      HARDWARE_ACCELERATION: nvenc
+      NVIDIA_DRIVER_CAPABILITIES: compute,video,graphics,utility
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]

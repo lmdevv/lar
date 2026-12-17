@@ -50,6 +50,24 @@ const reportedVersion = (version: string): string | null | undefined =>
   ).build?.version;
 
 describe("the transcoding report's identities", () => {
+  it("reports the selected CUDA card by product name and PCI address", () => {
+    const card = {
+      domain: "nvenc",
+      node: "cuda:0",
+      opened: true,
+      model: "NVIDIA GeForce RTX 3090",
+      bus: "0000:0a:00.0",
+      pci: "10de:2204 rev a1",
+      kernelDriver: "nvidia",
+    } as const;
+
+    const inventory = withDevice(empty, { ...card, userDriver: "NVIDIA - 620.73.04", at: AT });
+
+    assert.deepStrictEqual(transcodingReport(inventory, AT).devices, [
+      { ...card, userDriver: "NVIDIA 620.73.04", checkedAt: EpochMillis.make(AT) },
+    ]);
+  });
+
   it("names a driver by name and version alone, and none past 64 characters", () => {
     assert.strictEqual(
       reportedDriver("Intel iHD driver for Intel(R) Gen Graphics - 25.2.6 (/srv/a.mkv)"),

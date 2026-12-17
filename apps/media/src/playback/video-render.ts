@@ -257,7 +257,16 @@ const naming =
 const pinned = (steps: ReadonlyArray<Step>): ReadonlyArray<Step> => {
   const bound = domainOf(steps);
 
-  if (bound === undefined || !onVulkan(steps)) return steps;
+  if (bound === undefined) return steps;
+
+  if (bound.domain === "nvenc") {
+    const cuda = (call: FilterCall): FilterCall =>
+      call.name === "hwupload_cuda" ? { ...call, args: [["device", bound.device]] } : call;
+
+    return steps.map((step) => ({ ...step, rendering: renamed(step.rendering, cuda) }));
+  }
+
+  if (!onVulkan(steps)) return steps;
   const name = naming(bound.domain);
 
   return steps.map((step) => ({ ...step, rendering: renamed(step.rendering, name) }));

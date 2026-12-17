@@ -294,10 +294,14 @@ const TranscodingBuild = Schema.Struct({
 
 /** A GPU device the media service found, as one GPU API sees it. */
 const TranscodingDevice = Schema.Struct({
-  /** The GPU API: `qsv` or `vaapi`. A string, so a later backend changes no contract. */
+  /** The GPU API, such as `qsv`, `vaapi` or `nvenc`. A string, so a later backend changes no contract. */
   domain: Schema.String,
-  /** The render node's name, such as `renderD128`, without its folder. */
+  /** The DRM render node name or CUDA ordinal, such as `renderD128` or `cuda:0`. */
   node: Schema.String,
+  /** The product name when available from the driver. */
+  model: Schema.optionalKey(Schema.String),
+  /** The PCI address of the CUDA device when available. */
+  bus: Schema.optionalKey(Schema.String),
   /** Whether ffmpeg opened it. */
   opened: Schema.Boolean,
   /** PCI vendor, device, and revision, such as `8086:56a5 rev 05`. */
@@ -356,7 +360,7 @@ export type EvidenceReason = typeof EvidenceReason.Type;
  */
 const TranscodingCapability = Schema.Struct({
   key: Schema.String,
-  /** Where the stage runs: `cpu`, `qsv`, or `vaapi`. */
+  /** Where the stage runs, such as `cpu`, `qsv`, `vaapi`, or `nvenc`. */
   domain: Schema.String,
   status: CapabilityStatus,
   /**

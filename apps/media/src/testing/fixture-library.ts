@@ -358,3 +358,6 @@ export const vaapiUsable = (): Promise<boolean> =>
     "format=nv12,hwupload",
     "h264_vaapi",
   );
+
+/** Run the strict Ampere device checks, including rejection of AV1 encoding, on an RTX 3090. */
+export const testRtx3090 = process.env["LAR_RTX_3090"] === "1";

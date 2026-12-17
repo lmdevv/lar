@@ -4,8 +4,9 @@ import { Clock, Console, Duration, Effect, FileSystem, Layer, Option, Path, Resu
 
 import { MediaFileId } from "@lar-media/contracts/ids";
 
+import { probeFile } from "../media/media-probe.ts";
 import * as MediaTools from "../media/media-tools.ts";
-import { qsvUsable, vaapiUsable } from "../testing/fixture-library.ts";
+import { qsvUsable, testRtx3090, vaapiUsable } from "../testing/fixture-library.ts";
 import * as FixtureWorkspace from "../testing/fixture-workspace.ts";
 import { testConfigLayer } from "../testing/test-config.ts";
 import * as Inventory from "./capability-inventory.ts";
@@ -14,14 +15,17 @@ import * as TranscodeCapabilities from "./transcode-capabilities.ts";
 import {
   type CapabilitySnapshot,
   planVideo,
+  sourceOf,
   ProbeInput,
+  rowOf,
   type VideoIntent,
   VIDEO_OPS,
 } from "./video-pipeline.ts";
-import { probeCommandArgs, probedFrames } from "./video-render.ts";
+import { graphArgs, renderVideo, probeCommandArgs, probedFrames } from "./video-render.ts";
 import {
   capabilityKey,
   type ClipName,
+  encodeRate,
   encodeRowId,
   type GpuDomain,
   hdrTarget,
@@ -33,39 +37,43 @@ import {
   type OutputCodec,
   PROBE_IMAGE_SUBTITLE,
   sdrTarget,
+  shaderCacheFiles,
 } from "./video-ops.ts";
 
-const hasQsv = await qsvUsable();
+const hasQsv = !testRtx3090 && (await qsvUsable());
 
-const hasVaapi = await vaapiUsable();
+const hasVaapi = !testRtx3090 && (await vaapiUsable());
 
 const PROBE_TIMEOUT = Duration.seconds(5);
 
 /**
  * The capability service on this machine's real device: `FFMPEG_PATH` and its drivers, Quick Sync
- * and VA-API on the render nodes `QSV_DEVICE` and `VAAPI_DEVICE` name.
+ * and VA-API on their render nodes, and NVIDIA on `CUDA_DEVICE`.
  */
-const onDevice = Layer.unwrap(
-  Effect.gen(function* () {
-    const workspace = yield* FixtureWorkspace.Service;
-    const path = yield* Path.Path;
+const onDevice = (mode: "auto" | "nvenc") =>
+  Layer.unwrap(
+    Effect.gen(function* () {
+      const workspace = yield* FixtureWorkspace.Service;
+      const path = yield* Path.Path;
 
-    return TranscodeCapabilities.layer.pipe(
-      Layer.provide(Layer.succeed(TranscodeCapabilities.ProbeTimeout, PROBE_TIMEOUT)),
-      Layer.provide(Layer.succeed(TranscodeCapabilities.NegotiationBudget, Duration.minutes(2))),
-      Layer.provideMerge(MediaTools.layer),
-      Layer.provide(
-        testConfigLayer({
-          FFMPEG_PATH: process.env["FFMPEG_PATH"] ?? "ffmpeg",
-          DATA_DIR: path.join(workspace.root, "capabilities"),
-          HARDWARE_ACCELERATION: "auto",
-          QSV_DEVICE: process.env["QSV_DEVICE"] ?? "/dev/dri/renderD128",
-          VAAPI_DEVICE: process.env["VAAPI_DEVICE"] ?? "/dev/dri/renderD128",
-        }),
-      ),
-    );
-  }),
-).pipe(Layer.provideMerge(FixtureWorkspace.layer), Layer.provideMerge(NodeServices.layer));
+      return TranscodeCapabilities.layer.pipe(
+        Layer.provide(Layer.succeed(TranscodeCapabilities.ProbeTimeout, PROBE_TIMEOUT)),
+        Layer.provide(Layer.succeed(TranscodeCapabilities.NegotiationBudget, Duration.minutes(2))),
+        Layer.provideMerge(MediaTools.layer),
+        Layer.provide(
+          testConfigLayer({
+            FFMPEG_PATH: process.env["FFMPEG_PATH"] ?? "ffmpeg",
+            FFPROBE_PATH: process.env["FFPROBE_PATH"] ?? "ffprobe",
+            CUDA_DEVICE: process.env["CUDA_DEVICE"] ?? "0",
+            DATA_DIR: path.join(workspace.root, "capabilities"),
+            HARDWARE_ACCELERATION: mode,
+            QSV_DEVICE: process.env["QSV_DEVICE"] ?? "/dev/dri/renderD128",
+            VAAPI_DEVICE: process.env["VAAPI_DEVICE"] ?? "/dev/dri/renderD128",
+          }),
+        ),
+      );
+    }),
+  ).pipe(Layer.provideMerge(FixtureWorkspace.layer), Layer.provideMerge(NodeServices.layer));
 
 /** The text subtitle a chain draws: the probes' own script, from the source's size. */
 const TEXT = Op.BurnText({
@@ -93,6 +101,45 @@ interface Chain {
   readonly keep?: HdrRange;
 }
 
+const NVIDIA_FALLBACKS: ReadonlyArray<Chain> = [
+  {
+    name: "nvenc: CUDA to Vulkan device transfers",
+    domain: "nvenc",
+    clip: "hevc-pq",
+    without: ["tonemap.nvenc.map"],
+    stages: ["decode.nvenc", "scale.nvenc", "tonemap.nvenc.transfer", "encode.nvenc.h264"],
+  },
+  {
+    name: "nvenc: bitmap subtitles over tone-mapped HDR10",
+    domain: "nvenc",
+    clip: "hevc-pq",
+    burn: "image",
+    without: ["tonemap.nvenc.map"],
+    includes: ["tonemap.nvenc.transfer", "burn-image.nvenc", "encode.nvenc.h264"],
+  },
+  {
+    name: "nvenc: CPU-staged libplacebo",
+    domain: "nvenc",
+    clip: "hevc-hlg",
+    without: ["tonemap.nvenc.map", "tonemap.nvenc.transfer"],
+    includes: ["move.nvenc>cpu", "tonemap.nvenc.placebo", "move.cpu>nvenc"],
+  },
+  {
+    name: "nvenc: software decode and scale without CUDA kernels",
+    domain: "nvenc",
+    clip: "h264-10",
+    without: ["decode.nvenc", "scale.nvenc"],
+    stages: ["decode.cpu", "scale.cpu", "move.cpu>nvenc", "encode.nvenc.h264"],
+  },
+  {
+    name: "nvenc: yadif_cuda",
+    domain: "nvenc",
+    clip: "mpeg2-8-interlaced",
+    without: ["deinterlace.nvenc"],
+    includes: ["deinterlace.nvenc.yadif"],
+  },
+];
+
 /** Chains that between them use every row the table has on each domain. */
 const chainsOn = (domain: GpuDomain): ReadonlyArray<Chain> => [
   { name: `${domain}: H.264 on the GPU`, clip: "h264-8", domain },
@@ -100,13 +147,17 @@ const chainsOn = (domain: GpuDomain): ReadonlyArray<Chain> => [
   // libplacebo where the build and the device prove it, which every verified row's run checks below.
   { name: `${domain}: HDR10 tone-mapped`, clip: "hevc-pq", domain },
   { name: `${domain}: HLG tone-mapped`, clip: "hevc-hlg", domain },
-  {
-    name: `${domain}: HDR10 tone-mapped by the GPU's own tone map`,
-    clip: "hevc-pq",
-    domain,
-    without: [`tonemap.${domain}.placebo`],
-    includes: [`tonemap.${domain}`],
-  },
+  ...(domain === "nvenc"
+    ? NVIDIA_FALLBACKS
+    : [
+        {
+          name: `${domain}: HDR10 tone-mapped by the GPU's own tone map`,
+          clip: "hevc-pq" as const,
+          domain,
+          without: [`tonemap.${domain}.placebo`],
+          includes: [`tonemap.${domain}`],
+        },
+      ]),
   {
     name: `${domain}: 10-bit H.264 decoded on the CPU, scaled and encoded on the GPU`,
     clip: "h264-10",
@@ -118,7 +169,9 @@ const chainsOn = (domain: GpuDomain): ReadonlyArray<Chain> => [
     name: `${domain}: HDR10 tone-mapped on the CPU between GPU stages`,
     clip: "hevc-pq",
     domain,
-    without: [`tonemap.${domain}.placebo`, `tonemap.${domain}`],
+    without: VIDEO_OPS.filter((row) => row.on === domain && row.op === "ToneMap").map(
+      (row) => row.id,
+    ),
     includes: ["tonemap.cpu"],
   },
   {
@@ -173,7 +226,9 @@ const chainsOn = (domain: GpuDomain): ReadonlyArray<Chain> => [
     name: `${domain}: interlaced MPEG-2 deinterlaced on the CPU between GPU stages`,
     clip: "mpeg2-8-interlaced",
     domain,
-    without: [`deinterlace.${domain}`],
+    without: VIDEO_OPS.filter((row) => row.on === domain && row.op === "Deinterlace").map(
+      (row) => row.id,
+    ),
     includes: ["deinterlace.cpu", `move.cpu>${domain}`, `scale.${domain}`, `encode.${domain}.h264`],
   },
 ];
@@ -236,7 +291,7 @@ const report = (inventory: Inventory.Inventory): string =>
   [
     ...[...inventory.devices.values()].map(
       (device) =>
-        `device ${device.domain} ${device.node} opened=${String(device.opened)} pci=${device.pci ?? "?"} kernel=${device.kernelDriver ?? "?"} driver=${device.userDriver ?? "?"}`,
+        `device ${device.domain} ${device.node} opened=${String(device.opened)} model=${device.model ?? "?"} bus=${device.bus ?? "?"} pci=${device.pci ?? "?"} kernel=${device.kernelDriver ?? "?"} driver=${device.userDriver ?? "?"}`,
     ),
     ...[...inventory.capabilities.values()]
       .toSorted((left, right) => left.key.localeCompare(right.key))
@@ -257,10 +312,60 @@ const report = (inventory: Inventory.Inventory): string =>
       }),
   ].join("\n");
 
-describe.runIf(hasQsv || hasVaapi)("TranscodeCapabilities on this machine's GPU", () => {
-  layer(onDevice, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
+const checkRtx3090 = (inventory: Inventory.Inventory) => {
+  const device = inventory.devices.get("nvenc");
+
+  assert.isDefined(device);
+  assert.isTrue(device.opened);
+  assert.strictEqual(device.model, "NVIDIA GeForce RTX 3090");
+  assert.match(device.bus ?? "", /^[0-9a-f]{4}:[0-9a-f]{2}:[0-9a-f]{2}\.[0-7]$/iu);
+  assert.match(device.pci ?? "", /^10de:2204/u);
+  assert.strictEqual(device.kernelDriver, "nvidia");
+  assert.match(device.userDriver ?? "", /^NVIDIA - \d+\.\d+/u);
+
+  for (const [row, variants] of [
+    [
+      "decode.nvenc",
+      ["h264/yuv420p", "hevc/yuv420p", "hevc/yuv420p10le", "av1/yuv420p", "av1/yuv420p10le"],
+    ],
+    ["deinterlace.nvenc", ["8", "10"]],
+    ["scale.nvenc", ["8>8", "10>8", "10>10"]],
+    ["burn-image.nvenc", ["bitmap/nv12"]],
+    ["tonemap.nvenc.transfer", ["pq", "hlg"]],
+    ["tonemap.nvenc.placebo", ["pq", "hlg"]],
+    ["encode.nvenc.h264", ["8/vbr"]],
+    ["encode.nvenc.hevc", ["8/vbr", "10/vbr/pq", "10/vbr/hlg"]],
+  ] as const) {
+    for (const variant of variants) {
+      const key = capabilityKey(ImplId(row), variant);
+      assert.strictEqual(Inventory.capabilityOf(inventory, key).status, "verified", key);
+    }
+  }
+
+  for (const [key, reason] of [
+    [capabilityKey(ImplId("decode.nvenc"), "h264/yuv420p10le"), /lacking required capabilities/iu],
+    [
+      capabilityKey(ImplId("encode.nvenc.av1"), "8/vbr"),
+      /doesn't support required NVENC features/iu,
+    ],
+  ] as const) {
+    const capability = Inventory.capabilityOf(inventory, key);
+    const evidence = capability.evidence.find(Inventory.Evidence.$is("Probe"));
+
+    assert.strictEqual(capability.status, "unsupported", key);
+    assert.isDefined(evidence);
+    assert.strictEqual(evidence.outcome, "rejected", key);
+    assert.match(evidence.detail, reason, key);
+  }
+};
+
+describe.runIf(hasQsv || hasVaapi || testRtx3090)("GPU capabilities", () => {
+  layer(onDevice(testRtx3090 ? "nvenc" : "auto"), {
+    excludeTestServices: true,
+    timeout: "300 seconds",
+  })((it) => {
     it.effect(
-      "ends every probe within its timeout, and runs every verified row in a real chain",
+      "finishes every probe on time and runs each verified row of the selected GPUs in a real chain",
       () =>
         Effect.gen(function* () {
           const capabilities = yield* TranscodeCapabilities.Service;
@@ -272,6 +377,7 @@ describe.runIf(hasQsv || hasVaapi)("TranscodeCapabilities on this machine's GPU"
           const domains = [
             ...(hasQsv ? ["qsv" as const] : []),
             ...(hasVaapi ? ["vaapi" as const] : []),
+            ...(testRtx3090 ? ["nvenc" as const] : []),
           ];
 
           const chains = [...domains.flatMap(chainsOn), ...CPU_CHAINS];
@@ -281,6 +387,8 @@ describe.runIf(hasQsv || hasVaapi)("TranscodeCapabilities on this machine's GPU"
           const inventory = yield* capabilities.inventory;
 
           yield* Console.log(report(inventory));
+
+          if (testRtx3090) checkRtx3090(inventory);
 
           for (const capability of inventory.capabilities.values()) {
             for (const evidence of capability.evidence) {
@@ -355,6 +463,7 @@ describe.runIf(hasQsv || hasVaapi)("TranscodeCapabilities on this machine's GPU"
               );
 
               const run = tools.ffmpeg(args, { timeout: Duration.seconds(30) }).pipe(Effect.result);
+
               const first = yield* run;
 
               // On an Arc A380 with a 256 MiB BAR, iHD 26.3.5's H.264 encoder dies of SIGBUS in a
@@ -404,16 +513,17 @@ describe.runIf(hasQsv || hasVaapi)("TranscodeCapabilities on this machine's GPU"
             ),
           );
 
-          for (const impl of verifiedRows) assert.isTrue(ran.has(impl), `${impl} ran in no chain`);
+          for (const impl of verifiedRows) {
+            // Auto can open CUDA alongside Intel or AMD on a host outside the 3090 suite.
+            if (!testRtx3090 && rowOf(impl)?.on === "nvenc") continue;
+            assert.isTrue(ran.has(impl), `${impl} ran in no chain`);
+          }
 
           // Each encoder is a row of its own, so one this build or device lacks loses only that
           // row, and every one verified ran in a real chain above.
           const encoders = (["cpu", ...domains] as const).flatMap((domain) =>
             OUTPUT_CODECS.map((codec) => {
-              const key = capabilityKey(
-                encodeRowId(domain, codec),
-                `8/${domain === "cpu" ? "crf" : "cbr"}`,
-              );
+              const key = capabilityKey(encodeRowId(domain, codec), `8/${encodeRate(domain)}`);
 
               return `${key} ${Inventory.capabilityOf(inventory, key).status}`;
             }),
@@ -427,7 +537,7 @@ describe.runIf(hasQsv || hasVaapi)("TranscodeCapabilities on this machine's GPU"
             ["pq", "hlg"].map((transfer) => {
               const key = capabilityKey(
                 encodeRowId(domain, "hevc"),
-                `10/${domain === "cpu" ? "crf" : "cbr"}/${transfer}`,
+                `10/${encodeRate(domain)}/${transfer}`,
               );
 
               return `${key} ${Inventory.capabilityOf(inventory, key).status}`;
@@ -463,15 +573,13 @@ describe.runIf(hasQsv || hasVaapi)("TranscodeCapabilities on this machine's GPU"
           // its PQ key, so what this card and build do for it is that key's status, and the CPU
           // refuses it.
           const toneMaps = (["cpu", ...domains] as const).flatMap((domain) =>
-            [
-              ...(domain === "cpu" ? [] : [ImplId(`tonemap.${domain}.placebo`)]),
-              ImplId(`tonemap.${domain}`),
-            ].flatMap((impl) =>
-              ["pq", "hlg"].map((transfer) => {
-                const key = capabilityKey(impl, transfer);
+            VIDEO_OPS.filter((row) => row.on === domain && row.op === "ToneMap").flatMap(
+              ({ id: impl }) =>
+                ["pq", "hlg"].map((transfer) => {
+                  const key = capabilityKey(impl, transfer);
 
-                return `${key} ${Inventory.capabilityOf(inventory, key).status}`;
-              }),
+                  return `${key} ${Inventory.capabilityOf(inventory, key).status}`;
+                }),
             ),
           );
 
@@ -490,3 +598,138 @@ describe.runIf(hasQsv || hasVaapi)("TranscodeCapabilities on this machine's GPU"
     );
   });
 });
+
+const hdr10 = process.env["LAR_NVENC_HDR10"];
+
+const profile5 = process.env["LAR_NVENC_DV5"];
+
+const benchmarkClip = Effect.fnUntraced(function* (file: string, signal: "pq" | "dovi") {
+  const capabilities = yield* TranscodeCapabilities.Service;
+  const workspace = yield* FixtureWorkspace.Service;
+  const path = yield* Path.Path;
+  const tools = yield* MediaTools.Service;
+  const { video } = yield* probeFile(file);
+
+  assert.isDefined(video);
+  const source = sourceOf(video);
+
+  assert.deepInclude(source, { width: 3840, height: 2160, codec: "hevc", depth: 10 });
+  assert.strictEqual(source.colour.signal, signal);
+
+  if (signal === "dovi") {
+    assert.isTrue(video.dolbyVisionRpu);
+    assert.strictEqual(video.dolbyVision?.profile, 5);
+  }
+
+  const intent: VideoIntent = {
+    targets: [sdrTarget("h264")],
+    bounds: source,
+    cpuEncodeBounds: source,
+    frameRate: video.frameRate,
+    maxBitrate: undefined,
+    burn: undefined,
+  };
+
+  const known = yield* capabilities.resolve({
+    path: file,
+    stream: video.index,
+    source,
+    intent,
+    scope: Inventory.sourceScope(MediaFileId.make(signal), 0, 0, 0),
+    excluded: new Set(),
+  });
+
+  const { pipeline } = Result.getOrThrow(planVideo(source, intent, known));
+  const stages = pipeline.steps.map((step) => step.impl).join(" ");
+
+  assert.match(
+    stages,
+    /^decode\.nvenc scale\.nvenc tonemap\.nvenc\.(?:map|transfer) encode\.nvenc\.h264$/u,
+  );
+
+  const options = {
+    input: 0,
+    stream: video.index,
+    trimPicture: undefined,
+    trimSubtitle: undefined,
+    files: shaderCacheFiles(
+      Option.getOrUndefined((yield* capabilities.inventory).build),
+      path.join(workspace.root, "capabilities"),
+    ),
+  };
+
+  const videoArgs = renderVideo(pipeline, options);
+  const out = path.join(workspace.root, `${signal}.mp4`);
+
+  const command = [
+    "-v",
+    "error",
+    "-nostdin",
+    "-y",
+    ...videoArgs.input,
+    "-i",
+    file,
+    ...graphArgs(videoArgs, options),
+    ...videoArgs.output,
+    "-an",
+    "-frames:v",
+    "480",
+    out,
+  ];
+
+  yield* Console.log(signal, stages);
+
+  return Effect.fnUntraced(function* () {
+    const start = yield* Clock.currentTimeMillis;
+    yield* tools.ffmpeg(command, { timeout: Duration.minutes(1) });
+    const elapsed = (yield* Clock.currentTimeMillis) - start;
+    const output = yield* probeFile(out);
+
+    assert.deepInclude(output.video, {
+      width: 3840,
+      height: 2160,
+      codec: "h264",
+      dynamicRange: "sdr",
+    });
+    assert.strictEqual(output.video?.colour?.transfer, "bt709");
+
+    const count = yield* tools.ffprobe([
+      "-v",
+      "error",
+      "-select_streams",
+      "v:0",
+      "-show_entries",
+      "stream=nb_frames",
+      "-of",
+      "csv=p=0",
+      out,
+    ]);
+
+    assert.strictEqual(count.trim(), "480");
+    yield* Console.log(signal, elapsed, "ms", (480000 / elapsed).toFixed(1), "fps");
+  });
+});
+
+if (testRtx3090 && hdr10 !== undefined && profile5 !== undefined) {
+  describe("NVIDIA throughput", () => {
+    layer(onDevice("auto"), { excludeTestServices: true, timeout: "300 seconds" })((it) => {
+      it.effect(
+        "keeps 4K HDR10 and Dolby Vision 5 on the GPU",
+        () =>
+          Effect.gen(function* () {
+            const pq = yield* benchmarkClip(hdr10, "pq");
+            const dv = yield* benchmarkClip(profile5, "dovi");
+
+            yield* settled;
+
+            for (let run = 0; run < 6; run += 1) {
+              yield* Console.log(run === 0 ? "warmup" : `run ${String(run)}`);
+              yield* pq();
+              yield* dv();
+            }
+          }),
+        300_000,
+      );
+    });
+  });
+}

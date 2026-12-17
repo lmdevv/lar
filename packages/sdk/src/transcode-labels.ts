@@ -8,10 +8,11 @@ const DOMAINS: ReadonlyMap<string, string> = new Map([
   ["cpu", "CPU"],
   ["qsv", "QSV"],
   ["vaapi", "VA-API"],
+  ["nvenc", "NVENC"],
   ["vulkan", "Vulkan"],
 ]);
 
-/** `CPU`, `QSV`, `VA-API`, `Vulkan`, or a later backend's domain upper-cased. */
+/** `CPU`, `QSV`, `VA-API`, `NVENC`, `Vulkan`, or a later backend's domain upper-cased. */
 export const domainLabel = (domain: string): string => DOMAINS.get(domain) ?? domain.toUpperCase();
 
 const OPS: ReadonlyMap<string, string> = new Map([
@@ -82,6 +83,7 @@ export const sourceLabel = (source: string): string => SOURCES.get(source) ?? so
 const CAUSES: ReadonlyMap<string, string> = new Map([
   ["capability", "stage failed"],
   ["source", "file failed"],
+  ["capacity", "encoder busy"],
   ["undecided", "unproven"],
   ["not-video", "not the video"],
   ["unexplained", "unexplained"],
@@ -94,6 +96,7 @@ export const causeLabel = (cause: string): string => CAUSES.get(cause) ?? cause;
 const REASONS: Readonly<Record<TranscodeReason, string>> = {
   reproduced: "probe failed too",
   "file-only": "this file only",
+  "encoder-busy": "no free encoder sessions",
   undecided: "probes inconclusive",
   unexplained: "unexplained",
   stopped: "stopped",
@@ -122,6 +125,8 @@ interface ReportedDevice {
   readonly domain: string;
   readonly node: string;
   readonly opened: boolean;
+  readonly model?: string;
+  readonly bus?: string;
   readonly pci: string | null;
   readonly kernelDriver: string | null;
   readonly userDriver: string | null;
@@ -129,9 +134,9 @@ interface ReportedDevice {
 
 /** One GPU, which a report lists once per GPU API. */
 export interface DeviceSummary {
-  /** Its render node's name, such as `renderD128`. */
+  /** Its render node name or CUDA ordinal, such as `renderD128` or `cuda:0`. */
   readonly node: string;
-  /** Its PCI id, else its node, and its kernel driver: `8086:56a5 rev 05 · i915`. */
+  /** Its model, PCI id or node, bus address and kernel driver, where known. For example, `8086:56a5 rev 05 · i915`. */
   readonly label: string;
   /** The GPU APIs ffmpeg opened it through, such as `QSV` and `VA-API`; none when none did. */
   readonly apis: ReadonlyArray<string>;
@@ -139,7 +144,7 @@ export interface DeviceSummary {
   readonly driver: string | null;
 }
 
-/** The GPUs a report lists, one per render node, in the order the report first names them. */
+/** The GPUs a report lists, one per render node or CUDA ordinal, in the order the report first names them. */
 export const devicesOf = (devices: ReadonlyArray<ReportedDevice>): ReadonlyArray<DeviceSummary> => {
   const nodes: Array<string> = [];
 
@@ -152,8 +157,8 @@ export const devicesOf = (devices: ReadonlyArray<ReportedDevice>): ReadonlyArray
 
     return {
       node,
-      label: [first?.pci ?? node, first?.kernelDriver ?? null]
-        .filter((part) => part !== null)
+      label: [first?.model, first?.pci ?? node, first?.bus, first?.kernelDriver]
+        .filter((part) => part !== undefined && part !== null)
         .join(" · "),
       apis: opened.map((device) => domainLabel(device.domain)),
       driver: opened.find((device) => device.userDriver !== null)?.userDriver ?? null,

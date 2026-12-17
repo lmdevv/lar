@@ -8,7 +8,7 @@ import { Episode, MediaFile } from "./catalog";
  * How the media service delivers a session's file to its device: the original file over byte
  * ranges (`direct`), or fMP4 HLS with the video copied (`remux`), only the audio converted
  * (`audio-transcode`), or the video encoded on Intel Quick Sync (`transcode-qsv`), through VA-API
- * on an Intel or AMD GPU (`transcode-vaapi`), or in software (`transcode-software`).
+ * on an Intel or AMD GPU (`transcode-vaapi`), on NVIDIA (`transcode-nvenc`), or in software (`transcode-software`).
  */
 export const PlaybackMode = Schema.Literals([
   "direct",
@@ -16,6 +16,7 @@ export const PlaybackMode = Schema.Literals([
   "audio-transcode",
   "transcode-qsv",
   "transcode-vaapi",
+  "transcode-nvenc",
   "transcode-software",
 ]);
 

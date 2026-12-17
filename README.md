@@ -60,9 +60,10 @@ opens movies at `LAR_BASE_URL/movies` and music at `LAR_BASE_URL/music`.
   data volume, never written to `.env`.
 - The media service runs as `PUID:PGID`, which must be able to read the library. Libraries mount
   read-only; add one line per folder under `volumes:` in `compose.yaml`.
-- Intel Quick Sync: `docker compose -f compose.yaml -f compose.qsv.yaml up -d`; VA-API on Intel or
-  AMD GPUs: `-f compose.vaapi.yaml` instead (GPU setup in
-  [docs/homelab.md](docs/homelab.md#gpu-transcoding)).
+- For Intel Quick Sync, run `docker compose -f compose.yaml -f compose.qsv.yaml up -d`.
+  For VA-API on Intel or AMD, use `-f compose.vaapi.yaml`. For NVIDIA, use
+  `-f compose.nvenc.yaml` with the NVIDIA Container Toolkit. See
+  [GPU transcoding](docs/homelab.md#gpu-transcoding).
 - Upgrade with the checkout at the new release tag, then `docker compose pull && docker compose
   up -d`; each upgrade backs up first ([docs/operations.md](docs/operations.md#upgrading)). An
   install from 0.11 or earlier takes some steps once first
@@ -113,8 +114,9 @@ default. The NixOS options are in brackets.
 | `TMDB_API_KEY`                | TMDB key or read token to use instead of the built-in key (`tmdbApiKeyFile`)                           |
 | `OMDB_API_KEY`                | OMDb key for IMDb, RT, and Metacritic scores (`omdbApiKeyFile`)                                        |
 | `LIBRARY_ROOTS`               | Approved library folders in the container, `/media` (from `libraryDirs`)                               |
-| `HARDWARE_ACCELERATION`       | `auto`, `qsv`, `vaapi`, or `none`, `auto` (`hardwareAcceleration`)                                     |
+| `HARDWARE_ACCELERATION`       | `auto`, `qsv`, `vaapi`, `nvenc`, or `none`, `auto` (`hardwareAcceleration`)                            |
 | `QSV_DEVICE`                  | Render node for Quick Sync, `/dev/dri/renderD128` (`qsvDevice`)                                        |
+| `CUDA_DEVICE`                 | NVIDIA GPU index in PCI bus order or full GPU UUID, `0` (`cudaDevice`)                                 |
 | `VAAPI_DEVICE`                | Render node for VA-API, `/dev/dri/renderD128` (`vaapiDevice`)                                          |
 | `LIBVA_DRIVER_NAME`           | VA-API driver, such as `iHD`; detected when empty (`extraEnvironment`)                                 |
 | `MAX_CONCURRENT_TRANSCODES`   | Simultaneous transcodes, 3 (`maxConcurrentTranscodes`)                                                 |

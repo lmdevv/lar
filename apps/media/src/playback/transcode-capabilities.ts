@@ -53,6 +53,8 @@ import {
   CRASH_SIGNALS,
   Diagnosis,
   type LogOwners,
+  NVENC_ENCODE_ROWS,
+  NVENC_SESSION_EXHAUSTED,
   type RunFailure,
 } from "./transcode-recovery.ts";
 import {
@@ -84,6 +86,7 @@ import {
   type ImplId,
   implOf,
   LISTED_FORMATS,
+  Op,
   SHADER_CACHE_OPTION,
   SHADER_CACHE_NAMES,
   shaderCacheFiles,
@@ -200,7 +203,7 @@ type Target = Pick<Step, "on" | "needs"> & { readonly key: CapabilityKey };
 const NOT_RUN: ReadonlySet<number> = new Set([126, 127]);
 
 const DEVICE_FAILED =
-  /Device creation failed|for option 'init_hw_device'|Failed to (?:open|initialise) VAAPI/u;
+  /Device creation failed|for option 'init_hw_device'|Failed to (?:open|initialise) VAAPI|Cannot load libcuda|Could not dynamically load CUDA|CUDA_ERROR_(?:NO_DEVICE|INVALID_DEVICE|SYSTEM_DRIVER_MISMATCH|NOT_INITIALIZED)|cu(?:Init|DeviceGet|CtxCreate)\([^)]*\) failed/u;
 
 /**
  * The Vulkan device ffmpeg opened, as it logs it at the verbose level:
@@ -284,13 +287,14 @@ const lastLine = (text: string): string => (text.trim().split("\n").at(-1) ?? ""
  * can crash in a fraction of runs only (iHD's H.264 encoder on a small-BAR Arc A380), so a crash
  * sets the key aside for a while rather than refusing it. Anything else proves nothing: a clean
  * exit without frames, a stop by any other signal or ffmpeg's exit on one, a shell that could not
- * run ffmpeg (126, 127), a spawn error, a timeout, or a device that would not open.
+ * run ffmpeg (126, 127), a spawn error, a timeout, a device that would not open, or a transient
+ * NVENC session limit.
  */
 const probeOutcome = (
   result: Result.Result<string, MediaTools.MediaToolFailed>,
 ): Inventory.ProbeOutcome => {
   if (Result.isSuccess(result)) return probedFrames(result.success) > 0 ? "passed" : "inconclusive";
-  const { signal, exitCode, stderrHead } = result.failure;
+  const { signal, exitCode, stderrHead, stderr } = result.failure;
 
   if (signal !== null) return CRASH_SIGNALS.has(signal) ? "crashed" : "inconclusive";
 
@@ -298,7 +302,10 @@ const probeOutcome = (
 
   return firstLine(stderrHead) === "" ||
     ENDED_BY_SIGNAL.test(stderrHead) ||
-    DEVICE_FAILED.test(stderrHead)
+    DEVICE_FAILED.test(stderrHead) ||
+    DEVICE_FAILED.test(stderr) ||
+    NVENC_SESSION_EXHAUSTED.test(stderrHead) ||
+    NVENC_SESSION_EXHAUSTED.test(stderr)
     ? "inconclusive"
     : "rejected";
 };
@@ -503,10 +510,9 @@ const make = Effect.gen(function* () {
       Effect.option,
     );
 
-  const identifyDevice = Effect.fnUntraced(function* (binding: DomainBinding) {
-    const device = path.join("/sys/class/drm", path.basename(binding.device), "device");
+  const pciIdentity = Effect.fnUntraced(function* (device: string) {
     const vendor = yield* readTrimmed(path.join(device, "vendor"));
-    const model = yield* readTrimmed(path.join(device, "device"));
+    const id = yield* readTrimmed(path.join(device, "device"));
     const revision = yield* readTrimmed(path.join(device, "revision"));
 
     const kernelDriver = yield* fs.readLink(path.join(device, "driver")).pipe(
@@ -514,6 +520,65 @@ const make = Effect.gen(function* () {
       Effect.option,
     );
 
+    return {
+      pci:
+        Option.isSome(vendor) && Option.isSome(id)
+          ? `${vendor.value.replace(/^0x/u, "")}:${id.value.replace(/^0x/u, "")}${Option.match(revision, { onNone: () => "", onSome: (rev) => ` rev ${rev.replace(/^0x/u, "")}` })}`
+          : undefined,
+      kernelDriver: Option.getOrUndefined(kernelDriver),
+    };
+  });
+
+  // CUDA_DEVICE_ORDER=PCI_BUS_ID gives CUDA the bus order below. A container may expose
+  // only some of the host's device files. A UUID selects its own card regardless of order.
+  const cudaIdentity = Effect.fnUntraced(function* () {
+    const root = "/proc/driver/nvidia/gpus";
+    const buses = yield* fs.readDirectory(root).pipe(Effect.orElseSucceed(() => []));
+    let skip = Number(config.cudaDevice);
+
+    for (const bus of buses.toSorted((left, right) => left.localeCompare(right))) {
+      if (!/^[0-9a-f]{4}:[0-9a-f]{2}:[0-9a-f]{2}\.[0-7]$/iu.test(bus)) continue;
+      const info = Option.getOrUndefined(yield* readTrimmed(path.join(root, bus, "information")));
+
+      if (info === undefined || /^GPU Excluded:\s+Yes$/mu.test(info)) continue;
+
+      if (config.cudaDevice.startsWith("GPU-")) {
+        const uuid = /^GPU UUID:\s+(\S+)$/mu.exec(info)?.[1];
+
+        if (uuid?.toLowerCase() !== config.cudaDevice.toLowerCase()) continue;
+      } else {
+        const minor = /^Device Minor:\s+(\d+)$/mu.exec(info)?.[1];
+
+        if (
+          minor === undefined ||
+          !(yield* Effect.isSuccess(
+            fs.access(`/dev/nvidia${minor}`, { readable: true, writable: true }),
+          ))
+        )
+          continue;
+
+        if (skip > 0) {
+          skip -= 1;
+          continue;
+        }
+      }
+
+      const model = /^Model:\s+([A-Za-z0-9 ().+-]{1,64})$/mu.exec(info)?.[1];
+      const version = Option.getOrUndefined(yield* readTrimmed("/sys/module/nvidia/version"));
+
+      const card = {
+        ...(yield* pciIdentity(path.join("/sys/bus/pci/devices", bus))),
+        bus,
+        userDriver: version === undefined ? undefined : `NVIDIA - ${version}`,
+      };
+
+      return model === undefined ? card : { ...card, model };
+    }
+
+    return { pci: undefined, kernelDriver: undefined, userDriver: undefined };
+  });
+
+  const identifyDevice = Effect.fnUntraced(function* (binding: DomainBinding) {
     const log = yield* tools
       .ffmpegLog(
         [
@@ -536,16 +601,21 @@ const make = Effect.gen(function* () {
       )
       .pipe(Effect.result);
 
+    const hardware =
+      binding.domain === "nvenc"
+        ? yield* cudaIdentity()
+        : {
+            ...(yield* pciIdentity(
+              path.join("/sys/class/drm", path.basename(binding.device), "device"),
+            )),
+            userDriver: Result.isSuccess(log) ? userDriverOf(log.success) : undefined,
+          };
+
     const identity: Inventory.DeviceIdentity = {
       domain: binding.domain,
-      node: binding.device,
+      node: binding.domain === "nvenc" ? `cuda:${binding.device}` : binding.device,
       opened: Result.isSuccess(log),
-      pci:
-        Option.isSome(vendor) && Option.isSome(model)
-          ? `${vendor.value.replace(/^0x/u, "")}:${model.value.replace(/^0x/u, "")}${Option.match(revision, { onNone: () => "", onSome: (rev) => ` rev ${rev.replace(/^0x/u, "")}` })}`
-          : undefined,
-      kernelDriver: Option.getOrUndefined(kernelDriver),
-      userDriver: Result.isSuccess(log) ? userDriverOf(log.success) : undefined,
+      ...hardware,
       at: yield* now,
     };
 
@@ -554,6 +624,8 @@ const make = Effect.gen(function* () {
         domain: identity.domain,
         node: identity.node,
         opened: identity.opened,
+        model: identity.model,
+        bus: identity.bus,
         pci: identity.pci,
         kernelDriver: identity.kernelDriver,
         userDriver: identity.userDriver,
@@ -904,6 +976,15 @@ const make = Effect.gen(function* () {
     });
 
     const run = priority === "warmup" ? tools.ffmpegInBackground : tools.ffmpeg;
+
+    // The first CUDA filter invocation compiles kernels into the driver cache. A cold
+    // scale on a 3090 takes about five seconds. Negotiation still has its own deadline.
+    const timeout = plan.pipeline.steps.some((step) =>
+      step.needs.some((feature) => feature.startsWith("filter:") && feature.endsWith("_cuda")),
+    )
+      ? Duration.times(probeTimeout, 2)
+      : probeTimeout;
+
     const started = yield* now;
     let probed: Probed | undefined;
     const vulkan = vulkanDeviceArgs(plan.pipeline);
@@ -939,7 +1020,7 @@ const make = Effect.gen(function* () {
 
           if (plan.readback === "glyph")
             yield* fs.writeFileString(script, PROBE_SCRIPT).pipe(Effect.ignore);
-          const ran = yield* run(args, { timeout: probeTimeout }).pipe(Effect.result);
+          const ran = yield* run(args, { timeout }).pipe(Effect.result);
 
           // A row that ran must also have drawn as it should: the picture read back tells.
           const read =
@@ -1281,6 +1362,8 @@ const make = Effect.gen(function* () {
       !identity.opened ||
       before?.userDriver !== identity.userDriver ||
       before?.pci !== identity.pci ||
+      before?.bus !== identity.bus ||
+      before?.model !== identity.model ||
       before?.kernelDriver !== identity.kernelDriver;
 
     yield* update((inventoryNow) => {
@@ -1294,6 +1377,18 @@ const make = Effect.gen(function* () {
   });
 
   const diagnose = Effect.fn("TranscodeCapabilities.diagnose")(function* (failed: FailedRun) {
+    const { failure } = failed;
+
+    if (
+      failure.signal === null &&
+      failure.exitCode !== null &&
+      (NVENC_SESSION_EXHAUSTED.test(failure.stderrHead ?? "") ||
+        NVENC_SESSION_EXHAUSTED.test(failure.stderrTail)) &&
+      failed.pipeline.steps.some((step) => step.on === "nvenc" && Op.$is("Encode")(step.op))
+    ) {
+      return Diagnosis.Capacity({ impls: NVENC_ENCODE_ROWS });
+    }
+
     const attribution = attribute(failed.pipeline, failed.owners, failed.failure);
 
     if (Attribution.$is("NotVideo")(attribution))
@@ -1306,6 +1401,7 @@ const make = Effect.gen(function* () {
     });
 
     if (suspects.length === 0) return Diagnosis.Unexplained();
+
     // Each verdict counts under the epoch its key had when the diagnosis began, so diagnoses of
     // one outage that overlap strike once.
     const began = yield* Ref.get(inventory);
@@ -1465,7 +1561,7 @@ const make = Effect.gen(function* () {
   });
 });
 
-/** The capability service, from `HARDWARE_ACCELERATION`, `QSV_DEVICE`, and `VAAPI_DEVICE`. */
+/** The capability service, from `HARDWARE_ACCELERATION`, `QSV_DEVICE`, `VAAPI_DEVICE` and `CUDA_DEVICE`. */
 export const layer: Layer.Layer<
   Service,
   never,

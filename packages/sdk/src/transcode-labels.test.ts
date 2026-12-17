@@ -90,6 +90,8 @@ describe("TranscodeLabels", () => {
     );
     expect(domainLabel("vaapi")).toBe("VA-API");
     expect(causeLabel("capability")).toBe("stage failed");
+    expect(causeLabel("capacity")).toBe("encoder busy");
+    expect(reasonLabel("encoder-busy")).toBe("no free encoder sessions");
     expect(causeLabel("driver-crash")).toBe("driver-crash");
   });
 
@@ -108,6 +110,30 @@ describe("TranscodeLabels", () => {
     const newer = Schema.decodeSync(TranscodeReasonCode)("driver-reset");
 
     expect(reasonLabel(newer)).toBe(reasonLabel("other"));
+  });
+
+  it("identifies an NVENC device by its model and PCI address", () => {
+    expect(
+      devicesOf([
+        {
+          domain: "nvenc",
+          node: "cuda:0",
+          model: "NVIDIA GeForce RTX 3090",
+          bus: "0000:0a:00.0",
+          pci: "10de:2204 rev a1",
+          kernelDriver: "nvidia",
+          userDriver: "NVIDIA 620.73.04",
+          opened: true,
+        },
+      ]),
+    ).toEqual([
+      {
+        node: "cuda:0",
+        label: "NVIDIA GeForce RTX 3090 · 10de:2204 rev a1 · 0000:0a:00.0 · nvidia",
+        apis: ["NVENC"],
+        driver: "NVIDIA 620.73.04",
+      },
+    ]);
   });
 
   it("lists each GPU once with the APIs that opened it", () => {

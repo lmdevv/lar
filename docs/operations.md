@@ -461,8 +461,8 @@ the internet. It speaks plain HTTP, and every browser and CLI that uses Lar must
 ## Hardware acceleration
 
 The media service runs each video stage (decode, deinterlace, scale, tone map, encode) on Intel
-Quick Sync (QSV) when the device proves it can, then on VA-API (Intel and AMD), and otherwise on the
-CPU. Quick Sync deinterlaces, scales, tone-maps, and encodes through ffmpeg's libvpl; it decodes through VA-API on
+Quick Sync (QSV) when the device proves it can, then VA-API (Intel and AMD), NVIDIA
+NVENC, or the CPU. Quick Sync deinterlaces, scales, tone-maps, and encodes through ffmpeg's libvpl; it decodes through VA-API on
 the same device, and maps the decoded surfaces into Quick Sync's without a copy. HDR and Dolby
 Vision are mapped to SDR with libplacebo on a Vulkan device of the same GPU where it works (Mesa's
 Vulkan driver: the image carries it; on NixOS `hardware.graphics` provides it), else with the GPU's
@@ -479,6 +479,8 @@ during a stream, first on the GPU without it and then in software.
   uses `ffmpeg-full` (the default nixpkgs `ffmpeg` has no libvpl). `"auto"` grants the devices and
   probes them without changing the host's graphics configuration. `"vaapi"` does the same for
   VA-API, with `vaapiDevice` for the render node.
+- For NVIDIA, use `-f compose.nvenc.yaml` with the NVIDIA Container Toolkit or set
+  `hardwareAcceleration = "nvenc"` on NixOS. See [GPU transcoding](homelab.md#gpu-transcoding).
 - Verified on an Arc A380 in both installs (`QSV=1 scripts/stack-e2e.sh`,
   `HARDWARE_ACCELERATION=auto scripts/nixos-module-e2e.sh`).
 - See what it found: `lar admin server status` prints the ffmpeg build, each GPU with its PCI id

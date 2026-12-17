@@ -15,6 +15,7 @@ import { fitLevel, statedLevel } from "./output-levels.ts";
 import { PROBE_CLIPS } from "./probe-clips.ts";
 import { colourWithoutRpu, sourceColour } from "./source-colours.ts";
 import { CPU_ROWS } from "./video-ops-cpu.ts";
+import { NVIDIA_ROWS, NVENC } from "./video-ops-nvidia.ts";
 import { INTEL_ROWS, QSV, VAAPI } from "./video-ops-intel.ts";
 import {
   BITRATE_SHARE,
@@ -46,10 +47,14 @@ import {
 } from "./video-ops.ts";
 
 /** Every row of the table. A backend adds its file's rows here. */
-export const VIDEO_OPS: ReadonlyArray<Row> = [...CPU_ROWS, ...INTEL_ROWS];
+export const VIDEO_OPS: ReadonlyArray<Row> = [...CPU_ROWS, ...INTEL_ROWS, ...NVIDIA_ROWS];
 
 /** What the transcoder knows about each GPU domain besides its rows. A backend adds its entry. */
-export const DOMAINS: Readonly<Record<GpuDomain, DomainSpec>> = { qsv: QSV, vaapi: VAAPI };
+export const DOMAINS: Readonly<Record<GpuDomain, DomainSpec>> = {
+  qsv: QSV,
+  vaapi: VAAPI,
+  nvenc: NVENC,
+};
 
 /** The ffmpeg filter the renderer restates the frame rate with (`video-render.ts`). */
 export const RATE_FILTER = "fps";
@@ -68,7 +73,7 @@ export const leavesUntrustedDurations = (on: Domain, op: Op, rendering: Renderin
   !Op.$is("Move")(op);
 
 /** GPU domains in the order `HARDWARE_ACCELERATION=auto` prefers them. */
-export const GPU_PREFERENCE: ReadonlyArray<GpuDomain> = ["qsv", "vaapi"];
+export const GPU_PREFERENCE: ReadonlyArray<GpuDomain> = ["qsv", "vaapi", "nvenc"];
 
 /** One step of a pipeline: a row doing one operation on one frame. */
 export interface Step {
@@ -292,9 +297,6 @@ const rowById = new Map(VIDEO_OPS.map((entry) => [entry.id, entry]));
 const moveRow = (from: Domain, to: Domain): Row | undefined =>
   rowById.get(ImplId(`move.${from}>${to}`));
 
-const contextOf = (frame: Frame): string | undefined =>
-  frame.memory === "cpu" ? undefined : `${frame.memory}@${frame.device ?? ""}`;
-
 /**
  * Builds the chain for `choices`, inserting moves. Each step's capability must be verified and its
  * row not excluded, except under `Structure`, and except the one key a probe proves.
@@ -306,7 +308,7 @@ const build = (
   checks: Checks,
 ): Result.Result<ReadonlyArray<Step>, Rejection> => {
   const steps: Array<Step> = [];
-  const contexts = new Set<string>();
+  let gpu: GpuDomain | undefined;
   let frame = packetsOf(source);
 
   const deviceOf = (domain: Domain): string | undefined =>
@@ -340,14 +342,14 @@ const build = (
     }
 
     const output: Frame = { ...use.output, device: deviceOf(use.output.memory) };
-    const context = contextOf(output);
 
-    if (context !== undefined) {
-      contexts.add(context);
-
-      if (contexts.size > 1) {
-        return Rejection.SecondDevice({ memory: output.memory, device: output.device ?? "" });
+    // A Vulkan row can take and return CPU frames but still binds its GPU for the whole graph.
+    if (entry.on !== "cpu") {
+      if (gpu !== undefined && gpu !== entry.on) {
+        return Rejection.SecondDevice({ memory: entry.on, device: deviceOf(entry.on) ?? "" });
       }
+
+      gpu = entry.on;
     }
 
     steps.push({
@@ -460,10 +462,23 @@ const fit = (source: Size, bounds: Size): Size => {
   return { width: even(source.width), height: even(source.height) };
 };
 
-const product = <A>(lists: ReadonlyArray<ReadonlyArray<A>>): ReadonlyArray<ReadonlyArray<A>> =>
-  lists.reduce<ReadonlyArray<ReadonlyArray<A>>>(
+/** Only form combinations that can run on the encoder's GPU or, for a CPU encode, one GPU. */
+const combinationsFor = (
+  encode: Row,
+  lists: ReadonlyArray<ReadonlyArray<Row>>,
+): ReadonlyArray<ReadonlyArray<Row>> =>
+  lists.reduce<ReadonlyArray<ReadonlyArray<Row>>>(
     (combinations, list) =>
-      combinations.flatMap((combination) => list.map((item) => [...combination, item])),
+      combinations.flatMap((combination) => {
+        const gpu =
+          encode.on === "cpu" ? combination.find((entry) => entry.on !== "cpu")?.on : encode.on;
+
+        return list.flatMap((entry) =>
+          gpu === undefined || entry.on === "cpu" || entry.on === gpu
+            ? [[...combination, entry]]
+            : [],
+        );
+      }),
     [[]],
   );
 
@@ -543,7 +558,7 @@ const candidates = (
           ...(intent.burn === undefined ? [] : [intent.burn]),
         ];
 
-        return product(ops.map(usable)).map((rows): Candidate => ({
+        return combinationsFor(encode, ops.map(usable)).map((rows): Candidate => ({
           choices: [
             ...ops.flatMap((op, index) => {
               const chosen = rows[index];
@@ -936,8 +951,7 @@ const decodeCpu = rowById.get(ImplId("decode.cpu"));
 /**
  * The choices that feed `entry` doing `op` on `source` and drain it: decoders read their input
  * and, on a GPU, download, so a decoder that fell back to software fails; uploads stop on the
- * device; downloads first upload; subtitle rows on a GPU download after drawing, as their probes
- * read the picture back; other rows read CPU-decoded frames, moved in as they need. ffmpeg's null
+ * device; downloads first upload; rows with a GPU picture readback download after drawing; other rows read CPU-decoded frames, moved in as they need. ffmpeg's null
  * output takes frames in any memory.
  */
 const probeChoices = (
@@ -967,7 +981,7 @@ const probeChoices = (
       : [decoded, [Op.Move({ to: entry.takes }), upload], [op, entry]];
   }
 
-  if ((entry.op === "BurnImage" || entry.op === "BurnText") && entry.on !== "cpu") {
+  if (entry.probes.some((probe) => probe.readback !== undefined) && entry.takes !== "cpu") {
     const download = moveRow(entry.on, "cpu");
 
     return download === undefined

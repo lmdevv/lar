@@ -15,7 +15,13 @@ export interface Claimant {
   readonly ticket: number;
 }
 
-/** A held slot, until the scope it was taken for closes. */
+/**
+ * A held slot, until the scope it was taken for closes. A running encoder stays counted for the
+ * life of its scope—including while paused with `SIGSTOP`—because hardware encoders such as NVENC
+ * keep their driver session open until the process is killed and reaped. Taking the slot on a
+ * sequential scope before spawning the process guarantees the process is reaped before the slot is
+ * released.
+ */
 export interface Held {
   /**
    * Completes once the holder may start its encoder, which is while fewer encoders than the limit

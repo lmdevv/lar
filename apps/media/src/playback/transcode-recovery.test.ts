@@ -8,6 +8,8 @@ import {
   Diagnosis,
   fresh,
   type LogOwners,
+  NVENC_ENCODE_ROWS,
+  NVENC_SESSION_EXHAUSTED,
   Recovery,
   type RecoveryState,
 } from "./transcode-recovery.ts";
@@ -20,6 +22,8 @@ import {
   type VideoPipeline,
 } from "./video-pipeline.ts";
 import {
+  capabilityKey,
+  type GpuDomain,
   hdrTarget,
   ImplId,
   Op,
@@ -29,7 +33,7 @@ import {
   type SourceVideo,
 } from "./video-ops.ts";
 import { renderVideo } from "./video-render.ts";
-import { HDR10, SDR_BT709 } from "../testing/colours.ts";
+import { colourOf, HDR10, SDR_BT709 } from "../testing/colours.ts";
 
 const HDR: SourceVideo = {
   codec: "hevc",
@@ -50,12 +54,12 @@ const row = (id: string): Row => {
 };
 
 const everything = (
-  domain: "qsv" | "vaapi",
+  domain: GpuDomain,
   source: SourceVideo,
   targets: ReadonlyArray<OutputTarget> = [sdrTarget("h264")],
 ): CapabilitySnapshot => {
   const bound = {
-    domains: [{ domain, device: "/dev/dri/renderD128" }],
+    domains: [{ domain, device: domain === "nvenc" ? "0" : "/dev/dri/renderD128" }],
     verified: new Set<never>(),
     excluded: new Set<never>(),
   };
@@ -77,7 +81,7 @@ const everything = (
 };
 
 const chain = (
-  domain: "qsv" | "vaapi",
+  domain: GpuDomain,
   rows: ReadonlyArray<readonly [Op, string]>,
   source: SourceVideo = HDR,
   targets?: ReadonlyArray<OutputTarget>,
@@ -355,6 +359,67 @@ describe("attribute", () => {
     );
   });
 
+  it("attributes CUDA, cuvid, and nvenc device tags to every GPU step, and NVENC session errors to the encoder", () => {
+    const nvencSdr = chain(
+      "nvenc",
+      [
+        [Op.Decode({ codec: "h264" }), "decode.nvenc"],
+        [Op.Scale({ width: 1280, height: 720, depth: 8 }), "scale.nvenc"],
+        [
+          Op.Encode({ target: sdrTarget("h264"), bitrate: 8_000_000, level: undefined }),
+          "encode.nvenc.h264",
+        ],
+      ],
+      { ...HDR, codec: "h264", pixelFormat: "yuv420p", depth: 8, colour: SDR_BT709 },
+    );
+
+    const nvencOwners = ownersOf(nvencSdr);
+
+    for (const line of [
+      "[CUDA @ 0x6040537c4dc0] cu->cuDeviceGet(&hwctx->internal->cuda_device, device_idx) failed -> CUDA_ERROR_INVALID_DEVICE: invalid device ordinal",
+      "[cuda @ 0x6040537c4dc0] Cannot load libcuda.so.1",
+      "[cuvid @ 0x6040537c4dc0] Cannot load libnvcuvid.so.1",
+      "[CUVID @ 0x6040537c4dc0] Failed to create decoder",
+      "[nvenc @ 0x6040537c4dc0] Cannot load libnvidia-encode.so.1",
+      "[NVENC @ 0x6040537c4dc0] Failed to load nvenc library",
+    ]) {
+      assert.deepStrictEqual(
+        attribute(nvencSdr, nvencOwners, failed(line)),
+        Attribution.Video({ named: true, suspects: [0, 1, 2] }),
+        line,
+      );
+    }
+
+    for (const line of [
+      "[h264_nvenc @ 0x55ad7c077300] OpenEncodeSessionEx failed: out of memory (10): (no details)",
+      "[h264_nvenc @ 0x55ad7c077300] OpenEncodeSessionEx failed: incompatible client key (21): (no details)",
+    ]) {
+      assert.isTrue(NVENC_SESSION_EXHAUSTED.test(line), line);
+      assert.deepStrictEqual(
+        attribute(
+          nvencSdr,
+          nvencOwners,
+          failed(
+            [
+              line,
+              "[vost#0:0/h264_nvenc @ 0x55ad7c07dac0] [enc:h264_nvenc @ 0x55ad7bff5f00] Error while opening encoder - maybe incorrect parameters such as bit_rate, rate, width or height.",
+              ...HEADS.aftermath,
+            ].join("\n"),
+          ),
+        ),
+        Attribution.Video({ named: true, suspects: [2] }),
+        line,
+      );
+    }
+
+    assert.isFalse(NVENC_SESSION_EXHAUSTED.test("[libx264 @ 0x1] out of memory"));
+    assert.isTrue(NVENC_SESSION_EXHAUSTED.test("[hevc_nvenc @ 0x1] incompatible client key"));
+    assert.deepStrictEqual(
+      attribute(nvencSdr, nvencOwners, failed("[av1_nvenc @ 0x1] Unknown error")),
+      Attribution.Video({ named: true, suspects: [0, 1, 2] }),
+    );
+  });
+
   it("debits no video capability for audio, the muxer, the input, the disk, a stop, or a run that never started", () => {
     assert.strictEqual(
       suspects(attribute(QSV_CHAIN, QSV_OWNERS, failed(HEADS.audio.join("\n")))),
@@ -557,6 +622,7 @@ describe("attribute", () => {
 });
 
 const AnyDiagnosis = Schema.Literals([
+  "Capacity",
   "Capability",
   "Source",
   "Undecided",
@@ -566,6 +632,7 @@ const AnyDiagnosis = Schema.Literals([
 
 const diagnosisOf = (name: typeof AnyDiagnosis.Type, impl: ImplId): Diagnosis => {
   const diagnoses: Readonly<Record<typeof AnyDiagnosis.Type, Diagnosis>> = {
+    Capacity: Diagnosis.Capacity({ impls: [impl] }),
     Capability: Diagnosis.Capability({ keys: [], impls: [impl] }),
     Source: Diagnosis.Source({ impls: [impl] }),
     Undecided: Diagnosis.Undecided({ impls: [impl] }),
@@ -660,9 +727,108 @@ describe("advance", () => {
       );
       assert.deepStrictEqual(
         [...next.state.setAside],
-        ["encode.cpu.hevc:10/crf/pq", "encode.qsv.hevc:10/cbr/pq", "encode.vaapi.hevc:10/cbr/pq"],
+        [
+          "encode.cpu.hevc:10/crf/pq",
+          "encode.qsv.hevc:10/cbr/pq",
+          "encode.vaapi.hevc:10/cbr/pq",
+          "encode.nvenc.hevc:10/vbr/pq",
+        ],
       );
     }
+  });
+
+  it("spills off every NVENC encoder on session exhaustion for both SDR and HDR runs", () => {
+    const nvencSdr = chain(
+      "nvenc",
+      [
+        [Op.Decode({ codec: "h264" }), "decode.nvenc"],
+        [Op.Scale({ width: 1280, height: 720, depth: 8 }), "scale.nvenc"],
+        [
+          Op.Encode({ target: sdrTarget("h264"), bitrate: 8_000_000, level: undefined }),
+          "encode.nvenc.h264",
+        ],
+      ],
+      { ...HDR, codec: "h264", pixelFormat: "yuv420p", depth: 8, colour: SDR_BT709 },
+    );
+
+    const nvencHdr10 = chain(
+      "nvenc",
+      [
+        [Op.Decode({ codec: "hevc" }), "decode.nvenc"],
+        [Op.Scale({ width: 1280, height: 720, depth: 10 }), "scale.nvenc"],
+        [
+          Op.Encode({ target: hdrTarget("hdr10"), bitrate: 6_000_000, level: undefined }),
+          "encode.nvenc.hevc",
+        ],
+      ],
+      HDR,
+      [hdrTarget("hdr10")],
+    );
+
+    const nvencHlg = chain(
+      "nvenc",
+      [
+        [Op.Decode({ codec: "hevc" }), "decode.nvenc"],
+        [Op.Scale({ width: 1280, height: 720, depth: 10 }), "scale.nvenc"],
+        [
+          Op.Encode({ target: hdrTarget("hlg"), bitrate: 6_000_000, level: undefined }),
+          "encode.nvenc.hevc",
+        ],
+      ],
+      { ...HDR, colour: colourOf("hlg") },
+      [hdrTarget("hlg")],
+    );
+
+    const exhausted = Diagnosis.Capacity({ impls: NVENC_ENCODE_ROWS });
+
+    for (const [label, pipeline] of [
+      ["sdr", nvencSdr],
+      ["hdr10", nvencHdr10],
+      ["hlg", nvencHlg],
+    ] as const) {
+      const next = advance(fresh, exhausted, pipeline);
+
+      assert.isTrue(Recovery.$is("Replan")(next), label);
+
+      if (!Recovery.$is("Replan")(next)) return;
+      assert.deepStrictEqual(
+        [...next.state.excluded],
+        [ImplId("encode.nvenc.h264"), ImplId("encode.nvenc.hevc"), ImplId("encode.nvenc.av1")],
+        `${label}: excludes all NVENC encoders`,
+      );
+      assert.isEmpty([...next.state.setAside], `${label}: keeps HDR targets eligible elsewhere`);
+    }
+
+    // A non-exhaustion HDR failure on NVENC still falls to SDR on the same encoder row.
+    const hdrCapability = advance(
+      fresh,
+      Diagnosis.Capability({ keys: [], impls: [ImplId("encode.nvenc.hevc")] }),
+      nvencHdr10,
+    );
+
+    assert.isTrue(Recovery.$is("Replan")(hdrCapability));
+
+    if (!Recovery.$is("Replan")(hdrCapability)) return;
+    assert.isFalse(hdrCapability.state.excluded.has(ImplId("encode.nvenc.hevc")));
+    assert.isTrue(
+      hdrCapability.state.setAside.has(capabilityKey(ImplId("encode.nvenc.hevc"), "10/vbr/pq")),
+    );
+
+    const hdrCrash = advance(
+      fresh,
+      Diagnosis.Undecided({
+        impls: [ImplId("decode.nvenc"), ImplId("scale.nvenc"), ImplId("encode.nvenc.hevc")],
+      }),
+      nvencHlg,
+    );
+
+    assert.isTrue(Recovery.$is("Replan")(hdrCrash));
+
+    if (!Recovery.$is("Replan")(hdrCrash)) return;
+    assert.isFalse(hdrCrash.state.excluded.has(ImplId("encode.nvenc.hevc")));
+    assert.isTrue(
+      hdrCrash.state.setAside.has(capabilityKey(ImplId("encode.nvenc.hevc"), "10/vbr/hlg")),
+    );
   });
 
   it("goes to the CPU at once for a failure that points at nothing, and gives up on the CPU", () => {

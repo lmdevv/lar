@@ -94,7 +94,7 @@ describe("readHealth", () => {
       "/api/health": JSON.stringify({
         ...report,
         release: "0.10.0",
-        hardwareAcceleration: "nvenc",
+        hardwareAcceleration: "future-accelerator",
       }),
     });
 
@@ -198,7 +198,7 @@ describe("discoverServer", () => {
     const mediaUrl = await start({
       "/api/health": JSON.stringify({
         ...report,
-        hardwareAcceleration: "nvenc",
+        hardwareAcceleration: "future-accelerator",
         storage: { freeBytes: 1 },
       }),
       "/api/client-config": JSON.stringify({ convexUrl }),

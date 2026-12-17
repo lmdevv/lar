@@ -74,7 +74,6 @@ const deinterlaceCpu = (id: string, name: "bwdif" | "yadif"): OpImpl<"Deinterlac
   probes: DEINTERLACE_PROBES,
 });
 
-/** Bicubic scaling that keeps the frames' layout, whatever it is. */
 const scaleCpu: OpImpl<"Scale"> = {
   id: ImplId("scale.cpu"),
   op: "Scale",
@@ -82,14 +81,27 @@ const scaleCpu: OpImpl<"Scale"> = {
   takes: "cpu",
   needs: () => ["filter:scale"],
   variant: (op, input) =>
-    op.depth === input.depth ? `${String(input.depth)}>${String(op.depth)}` : undefined,
-  output: (op, input) => ({ ...input, width: op.width, height: op.height }),
-  render: (op) => ({
+    op.depth === input.depth ||
+    (input.depth === 10 && op.depth === 8 && input.colour.signal === "sdr")
+      ? `${String(input.depth)}>${String(op.depth)}`
+      : undefined,
+  output: (op, input) => ({
+    ...input,
+    width: op.width,
+    height: op.height,
+    depth: op.depth,
+    pixelFormat: op.depth === input.depth ? input.pixelFormat : "nv12",
+  }),
+  render: (op, input) => ({
     ...NOTHING,
-    filters: [filter("scale", String(op.width), String(op.height), ["flags", "bicubic"])],
+    filters: [
+      filter("scale", String(op.width), String(op.height), ["flags", "bicubic"]),
+      ...(op.depth === input.depth ? [] : [filter("format", "nv12")]),
+    ],
   }),
   probes: [
     { op: Op.Scale({ width: 160, height: 120, depth: 8 }), clip: "h264-8", runs: 1 },
+    { op: Op.Scale({ width: 160, height: 120, depth: 8 }), clip: "hevc-10", runs: 1 },
     { op: Op.Scale({ width: 160, height: 120, depth: 10 }), clip: "hevc-10", runs: 1 },
   ],
 };

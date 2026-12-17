@@ -88,9 +88,9 @@ Old movies' Convex project, its SDK client, and its command registry were delete
   `FileResolverUnavailable`, `SegmentNotReady`, transport) → retry later, `UnsupportedPlayback`
   → tell the viewer.
 - Playback modes are one vocabulary everywhere: `direct`, `remux`, `audio-transcode`,
-  `transcode-qsv`, `transcode-vaapi`, `transcode-software`.
-- GPU stages: `HARDWARE_ACCELERATION=auto` considers Quick Sync, then VA-API, then the CPU;
-  `qsv` and `vaapi` consider that one GPU, and `none` the CPU alone. Every stage (decode,
+  `transcode-qsv`, `transcode-vaapi`, `transcode-nvenc`, `transcode-software`.
+- GPU stages: `HARDWARE_ACCELERATION=auto` considers Quick Sync, VA-API, NVENC, and the CPU.
+  `qsv`, `vaapi`, and `nvenc` each select one backend. `none` uses the CPU alone. Every stage (decode,
   deinterlace, scale, tone map, encode, and the moves between CPU and GPU memory) is a capability the media service
   proves through ffmpeg on the device, per codec, pixel format, and depth, and a plan uses only
   proven ones: a 10-bit H.264 source the Arc A380 cannot decode decodes on the CPU and still scales

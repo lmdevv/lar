@@ -104,6 +104,7 @@ Most plays need none. For the rest, start Lar with the override for your GPU:
 ```sh
 docker compose -f compose.yaml -f compose.qsv.yaml up -d      # Intel Quick Sync
 docker compose -f compose.yaml -f compose.vaapi.yaml up -d    # VA-API on Intel or AMD
+docker compose -f compose.yaml -f compose.nvenc.yaml up -d    # NVIDIA with the NVIDIA Container Toolkit
 ```
 
 ## Upgrade
