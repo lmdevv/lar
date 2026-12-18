@@ -10,6 +10,7 @@ import { useServer } from "@/session/connection";
 
 const backdropOf = (collection: Collection): string | null =>
   collection.artwork.backdrop ??
+  collection.artwork.poster ??
   collection.titles.find((title) => title.artwork.backdrop !== null)?.artwork.backdrop ??
   null;
 

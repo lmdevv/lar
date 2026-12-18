@@ -1,3 +1,4 @@
+import { NewCollection } from "@/components/browse/collection-editor";
 import { usePlatform } from "@lar-media/sdk/react";
 import { Button } from "@lar-media/ui/components/button";
 import { CalmState } from "@lar-media/ui/components/calm-state";
@@ -27,6 +28,7 @@ function CollectionsPage() {
   return (
     <div className="mx-auto box-content max-w-content px-4 md:px-page-gutter">
       <GridHeader
+        controls={<NewCollection />}
         title="Collections"
         count={complete ? plural(collections.rows.length, "collection", "collections") : undefined}
       />

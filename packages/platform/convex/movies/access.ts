@@ -6,7 +6,7 @@ import { PAGE_ROWS_MAX } from "../core/lib/paginate";
 import { levelOn, reachOf, visiblePage } from "../core/permissions/grants";
 import type { ItemGate, Reach } from "../core/permissions/grants";
 import { can, contentNeeds, itemOf, resourceOf } from "../core/permissions/policy";
-import type { ContentAction, Principal } from "../core/permissions/policy";
+import type { ContentAction, ContentResource, Principal } from "../core/permissions/policy";
 import { titleFacts } from "./items";
 import { libraryCheck, readsOf } from "./reads";
 import type { ReadBudget } from "./reads";
@@ -115,38 +115,47 @@ const gateFor = (
         admits: (facts) => can(caller, "view", itemOf(library, level, facts)).allowed,
       };
 
-/** The gate of one library for `caller`, or null when it is not a movies library they see. */
-const libraryGate = async (
-  db: DatabaseReader,
-  caller: Principal,
-  reach: Reach,
-  libraryId: Id<"libraries">,
-): Promise<ItemGate | null> => {
-  const library = await db.get(libraryId);
+const movieLibrary = async (db: DatabaseReader, reach: Reach, id: Id<"libraries">) => {
+  const library = await db.get(id);
 
-  return library === null
-    ? null
-    : gateFor(caller, library, await levelOn(db, reach, libraryRef(library)));
+  if (library === null || library.kind !== "movies") return null;
+
+  return { library, level: await levelOn(db, reach, libraryRef(library)) };
 };
 
-/**
- * Whether `caller` may see titles, deciding each library once per call through `can()`. A title
- * being purged or in a library of another domain is not seen.
- */
+/** Load title facts for can(), charging each library and its grants once per call. */
+export const titleItems = (db: DatabaseReader, reach: Reach, budget?: ReadBudget) => {
+  const libraries = new Map<Id<"libraries">, ReturnType<typeof movieLibrary>>();
+  const cost = libraryCheck(reach);
+
+  return async (title: Doc<"titles">): Promise<ContentResource | "hidden" | "spent"> => {
+    if (title.purging === true) return "hidden";
+
+    const known = libraries.get(title.libraryId);
+
+    if (known === undefined && budget !== undefined && !budget.take(cost)) return "spent";
+
+    const pending = known ?? movieLibrary(db, reach, title.libraryId);
+
+    libraries.set(title.libraryId, pending);
+
+    const access = await pending;
+
+    return access === null ? "hidden" : itemOf(access.library, access.level, titleFacts(title));
+  };
+};
+
+/** Whether the caller may see a title. */
 export type TitleViewer = (title: Doc<"titles">) => Promise<boolean>;
 
 /** A `TitleViewer` for one call, reading each library and its grants at most once. */
 export const titleViewer = (db: DatabaseReader, caller: Principal, reach: Reach): TitleViewer => {
-  const gates = new Map<Id<"libraries">, Promise<ItemGate | null>>();
+  const itemFor = titleItems(db, reach);
 
   return async (title) => {
-    if (title.purging === true) return false;
+    const item = await itemFor(title);
 
-    const gate = gates.get(title.libraryId) ?? libraryGate(db, caller, reach, title.libraryId);
-
-    gates.set(title.libraryId, gate);
-
-    return (await gate)?.admits(titleFacts(title)) ?? false;
+    return item !== "hidden" && item !== "spent" && can(caller, "view", item).allowed;
   };
 };
 
@@ -156,31 +165,26 @@ export type Seen = "seen" | "hidden" | "spent";
 /** Decides titles for one call, charging each library's first check to the call's budget. */
 export type BudgetedViewer = (title: Doc<"titles">) => Promise<Seen>;
 
-/**
- * A `TitleViewer` that charges `budget` for each library it decides, once per library, and
- * answers `spent` instead of reading a library the budget cannot pay for.
- */
+/** A `TitleViewer` that answers `spent` when the budget cannot pay for a library. */
 export const budgetedViewer = (
   db: DatabaseReader,
   caller: Principal,
   reach: Reach,
   budget: ReadBudget,
+  onVisible?: (item: ContentResource) => void,
 ): BudgetedViewer => {
-  const gates = new Map<Id<"libraries">, Promise<ItemGate | null>>();
-  const cost = libraryCheck(reach);
+  const itemFor = titleItems(db, reach, budget);
 
   return async (title) => {
-    if (title.purging === true) return "hidden";
+    const item = await itemFor(title);
 
-    const known = gates.get(title.libraryId);
+    if (item === "hidden" || item === "spent") return item;
 
-    if (known === undefined && !budget.take(cost)) return "spent";
+    if (!can(caller, "view", item).allowed) return "hidden";
 
-    const gate = known ?? libraryGate(db, caller, reach, title.libraryId);
+    onVisible?.(item);
 
-    gates.set(title.libraryId, gate);
-
-    return (await gate)?.admits(titleFacts(title)) === true ? "seen" : "hidden";
+    return "seen";
   };
 };
 

@@ -1,3 +1,7 @@
+import { CollectionEditor } from "@/components/browse/collection-editor";
+import { Image } from "@/components/ui/image";
+import { artworkUrl } from "@/lib/artwork";
+import { useServer } from "@/session/connection";
 import { describeFailure, isFailure } from "@lar-media/mobile-core/failure";
 import { usePlatform, usePlatformQuery } from "@lar-media/sdk/react";
 import { router, useLocalSearchParams } from "expo-router";
@@ -35,6 +39,7 @@ export default function CollectionPage() {
 
 function CollectionScreen({ collectionId }: { readonly collectionId: CollectionId }) {
   const platform = usePlatform();
+  const { mediaUrl } = useServer();
   const collection = usePlatformQuery(platform.movies.collections.get, { collectionId });
 
   if (collection.status === "loading") {
@@ -64,6 +69,7 @@ function CollectionScreen({ collectionId }: { readonly collectionId: CollectionI
   }
 
   const { data } = collection;
+  const uri = artworkUrl(mediaUrl, data.artwork.backdrop ?? data.artwork.poster, "card");
   const first = data.titles.find((title) => title.available);
 
   return (
@@ -72,6 +78,11 @@ function CollectionScreen({ collectionId }: { readonly collectionId: CollectionI
         titles={data.titles}
         header={
           <View className="gap-4 px-5 pt-4 pb-1 regular:px-8 wide:px-12">
+            {uri === undefined ? null : (
+              <Image source={{ uri }} contentFit="contain" className="h-48 w-full rounded-card" />
+            )}
+            {data.overview === null ? null : <Text>{data.overview}</Text>}
+            {data.revision === null ? null : <CollectionEditor collection={data} />}
             <Text variant="secondary" tone="muted">
               {titleCount(data.titles)}
             </Text>

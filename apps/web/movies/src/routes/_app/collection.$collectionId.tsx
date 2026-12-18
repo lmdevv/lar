@@ -1,3 +1,4 @@
+import { CollectionEditor } from "@/components/browse/collection-editor";
 import { usePlatform, usePlatformQuery } from "@lar-media/sdk/react";
 import { Button } from "@lar-media/ui/components/button";
 import { buttonVariants } from "@lar-media/ui/lib/button-variants";
@@ -75,6 +76,7 @@ function CollectionPage() {
 
   const backdrop = artworkUrl(
     data.artwork.backdrop ??
+      data.artwork.poster ??
       data.titles.find((title) => title.artwork.backdrop !== null)?.artwork.backdrop ??
       null,
     "backdrop",
@@ -92,12 +94,17 @@ function CollectionPage() {
           className="absolute inset-0 -z-10 bg-linear-to-b from-dark-bg/55 via-transparent via-20% to-page to-92%"
         />
         <div className="mx-auto flex w-full max-w-content flex-col gap-3">
-          <h1 className="text-display/display font-hero tracking-display text-text">{data.name}</h1>
+          <h1 className="line-clamp-2 wrap-anywhere text-display/display font-hero tracking-display text-text">
+            {data.name}
+          </h1>
           <p className="text-label/label text-text-muted">
             {plural(data.titles.length, "title", "titles")}
           </p>
+          {data.revision === null ? null : <CollectionEditor collection={data} />}
           {data.overview === null ? null : (
-            <p className="max-w-170 text-lead/6.75 text-text">{data.overview}</p>
+            <p className="max-h-36 overflow-y-auto wrap-anywhere max-w-170 text-lead/6.75 text-text">
+              {data.overview}
+            </p>
           )}
         </div>
       </div>

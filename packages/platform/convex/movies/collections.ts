@@ -1,4 +1,5 @@
 import { register } from "../../commands/movies/collections";
+import type { Handlers } from "../../commands/movies/collections";
 import type { Doc } from "../_generated/dataModel";
 import type { DatabaseReader } from "../_generated/server";
 import { fail } from "../core/lib/errors";
@@ -6,8 +7,9 @@ import { pageRows } from "../core/lib/paginate";
 import { reachOf } from "../core/permissions/grants";
 import type { Reach } from "../core/permissions/grants";
 import type { Principal } from "../core/permissions/policy";
-import { budgetedViewer, requireTitle } from "./access";
+import { requireTitle } from "./access";
 import { registerWithArtworkTickets } from "./artwork";
+import { collectionViewer, curate, visibleDetails, TITLE_LIMIT } from "./curation";
 import { COLLECTION_OF, collectionOf } from "./membership";
 import { presentTitleCard } from "./present";
 import type { TitleCard } from "./present";
@@ -24,7 +26,7 @@ import {
 } from "./reads";
 import type { ReadBudget, Reads } from "./reads";
 
-const TITLE_LIMIT = 200;
+const MEMBER_WINDOW = TITLE_LIMIT + 1;
 
 const COLLECTIONS_PAGE_MAX = 20;
 
@@ -36,13 +38,7 @@ interface Shown {
   readonly complete: boolean;
   /** How many of the collection's members were decided, counting from its first. */
   readonly decided: number;
-  readonly collection: {
-    readonly id: Doc<"collections">["_id"];
-    readonly name: string;
-    readonly overview: string | null;
-    readonly artwork: { readonly poster: string | null; readonly backdrop: string | null };
-    readonly titles: Array<TitleCard>;
-  };
+  readonly collection: Awaited<ReturnType<Handlers["get"]>>;
 }
 
 interface Context {
@@ -71,7 +67,11 @@ const present = async (
   from = 0,
 ): Promise<Shown> => {
   const { db, caller, reach } = context;
-  const seen = budgetedViewer(db, caller, reach, budget);
+  const viewer = collectionViewer(db, caller, reach, budget);
+
+  const members = budget.take(queryOf(MEMBER_WINDOW))
+    ? await membersOf(db, doc, MEMBER_WINDOW)
+    : null;
 
   const shown = (titles: ReadonlyArray<TitleCard>, decided: number, complete: boolean): Shown => ({
     complete,
@@ -80,21 +80,26 @@ const present = async (
       id: doc._id,
       name: doc.name,
       overview: doc.overview,
-      artwork: { poster: doc.poster, backdrop: doc.backdrop },
+      ...visibleDetails(
+        doc,
+        titles.map((title) => title.id),
+        {
+          editable: complete && from === 0 && viewer.editable(),
+          memberCount: members?.length ?? 0,
+        },
+      ),
       titles: [...titles],
     },
   });
 
-  if (!budget.take(queryOf(TITLE_LIMIT))) return shown([], from, false);
-
-  const members = await membersOf(db, doc, TITLE_LIMIT);
+  if (members === null) return shown([], from, false);
 
   const decide = async (
     start: number,
     titles: ReadonlyArray<TitleCard>,
     ids: ReadonlySet<string>,
   ): Promise<Shown> => {
-    const batch = members.slice(start, start + MEMBER_BATCH);
+    const batch = members.slice(start, Math.min(TITLE_LIMIT, start + MEMBER_BATCH));
 
     if (batch.length === 0) return shown(titles, start, true);
 
@@ -108,7 +113,7 @@ const present = async (
 
         return title === null
           ? { title, seen: "hidden" as const }
-          : { title, seen: await seen(title) };
+          : { title, seen: await viewer.seen(title) };
       }),
     );
 
@@ -215,7 +220,11 @@ const collectionsFrom = async (
   return [...sameKey, ...later];
 };
 
-export const { list, get, ofTitle } = registerWithArtworkTickets(register, {
+/** Browse visible members and atomically curate complete collections. */
+export const { list, get, ofTitle, create, edit, remove } = registerWithArtworkTickets(register, {
+  create: async (ctx, args, caller) => curate(ctx.db, caller, { kind: "create", args }),
+  edit: async (ctx, args, caller) => curate(ctx.db, caller, { kind: "edit", args }),
+  remove: async (ctx, args, caller) => curate(ctx.db, caller, { kind: "delete", args }),
   list: async (ctx, { paginationOpts }, caller) => {
     const reach = await reachOf(ctx.db, caller);
     const budget = callBudget(reach);
@@ -224,7 +233,7 @@ export const { list, get, ofTitle } = registerWithArtworkTickets(register, {
     const start = positionOf(paginationOpts.cursor);
     const end = positionOf(paginationOpts.endCursor);
 
-    const each = plus(plus(collectionsOf(1), queryOf(TITLE_LIMIT)), times(member, TITLE_LIMIT));
+    const each = plus(plus(collectionsOf(1), queryOf(MEMBER_WINDOW)), times(member, TITLE_LIMIT));
 
     const rows = Math.max(
       1,

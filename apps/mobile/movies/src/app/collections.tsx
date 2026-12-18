@@ -1,3 +1,4 @@
+import { NewCollection } from "@/components/browse/collection-editor";
 import { usePages } from "@lar-media/mobile-core/pages";
 import { usePlatform } from "@lar-media/sdk/react";
 import { Library } from "lucide-react-native";
@@ -44,6 +45,7 @@ function CollectionsBody() {
 
   return (
     <FlatList
+      ListHeaderComponent={<NewCollection />}
       data={collections.rows}
       keyExtractor={(collection) => collection.id}
       renderItem={({ item }) => <CollectionCard collection={item} size="wide" />}

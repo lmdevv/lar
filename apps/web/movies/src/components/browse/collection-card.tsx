@@ -7,6 +7,7 @@ import { plural } from "@/lib/format";
 
 const posterOf = (collection: Collection): string | null =>
   collection.artwork.poster ??
+  collection.artwork.backdrop ??
   collection.titles.find((title) => title.artwork.poster !== null)?.artwork.poster ??
   null;
 

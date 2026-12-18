@@ -322,6 +322,30 @@ describe.skipIf(stack === undefined)("movies reads within one call", { timeout: 
 
     const titleIds = (library?.titles ?? []).map((title) => title.titleId);
 
+    const oversized = await runFunction(
+      stack,
+      internal.movies.probe.seedCollection,
+      {
+        name: `Oversized ${label}`,
+        titleIds: [...titleIds, titleOf(library)],
+      },
+      Schema.declare(isId("collections")),
+    );
+
+    const partial = await viewer.signedIn.client.query(api.movies.collections.get, {
+      collectionId: oversized,
+    });
+
+    expect(partial.titles).toHaveLength(200);
+    expect(partial.revision).toBeNull();
+    await expect(
+      viewer.signedIn.client.mutation(api.movies.collections.edit, {
+        collectionId: oversized,
+        revision: "partial",
+        titleIds: [titleOf(library)],
+      }),
+    ).rejects.toThrow();
+
     const made = await inOrder(
       Array.from({ length: 20 }, (_, n) => n),
       async (n) =>

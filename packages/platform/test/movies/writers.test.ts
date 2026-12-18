@@ -180,6 +180,10 @@ describe.skipIf(stack === undefined)("movies writers", { timeout: 180_000 }, () 
 
     const landed = await upsert(stack, scan, [
       movieFile(path, 1, 1, scannedTitle("movie", "tmdb:45745", "Sintel", null)),
+      movieFile(join(roots[0] ?? "", "Bunny.mkv"), 1, 1, {
+        ...scannedTitle("movie", "nfo:bunny", "Bunny"),
+        artwork: { poster: "a1.bunny", backdrop: null, logo: null },
+      }),
     ]);
 
     if (landed.outcome !== "held") throw new Error(`upsert answered ${landed.outcome}`);
@@ -268,7 +272,7 @@ describe.skipIf(stack === undefined)("movies writers", { timeout: 180_000 }, () 
           lease,
           titleId,
           collection: {
-            sourceKey: "tmdb:9",
+            sourceKey: `tmdb:${titleId}`,
             name: "Blender films",
             overview: null,
             poster: null,
@@ -279,6 +283,60 @@ describe.skipIf(stack === undefined)("movies writers", { timeout: 180_000 }, () 
         Done,
       ),
     ).toEqual({ outcome: "held", value: null });
+
+    const client = admin.signedIn.client;
+    const provider = await client.query(api.movies.collections.ofTitle, { titleId });
+
+    if (provider === null || provider.revision === null)
+      throw new Error("Expected an editable provider collection");
+    const collectionId = provider.id;
+    const bunny = landed.value.files[1]?.titleId;
+
+    if (bunny === undefined) throw new Error("Missing second title");
+    await client.mutation(api.movies.collections.edit, {
+      collectionId,
+      revision: provider.revision,
+      name: "My films",
+      overview: "Hand picked",
+      titleIds: [bunny, titleId],
+      artworkTitleId: bunny,
+    });
+
+    const refresh = async (hash: string) =>
+      runServer(
+        stack,
+        api.movies.metadata.applyCollection,
+        {
+          lease,
+          titleId,
+          hash,
+          collection: {
+            sourceKey: `tmdb:${titleId}`,
+            name: "Provider films",
+            overview: "Provider text",
+            poster: "a1.provider",
+            backdrop: null,
+          },
+        },
+        Done,
+      );
+
+    expect(await refresh("provider one")).toEqual({ outcome: "held", value: null });
+    expect(await refresh("provider two")).toEqual({ outcome: "held", value: null });
+    const kept = await client.query(api.movies.collections.get, { collectionId });
+    expect(kept).toMatchObject({
+      name: "My films",
+      overview: "Hand picked",
+      artworkTitleId: bunny,
+      titles: [{ id: bunny }, { id: titleId }],
+    });
+
+    expect(kept.artwork.poster?.split("?")[0]).toContain("/artwork/a1.bunny");
+
+    if (kept.revision === null) throw new Error("Expected an editable collection");
+    await client.mutation(api.movies.collections.remove, { collectionId, revision: kept.revision });
+    expect(await refresh("provider three")).toEqual({ outcome: "held", value: null });
+    expect(await client.query(api.movies.collections.ofTitle, { titleId })).toBeNull();
 
     const details = {
       name: "Halina Reijn",

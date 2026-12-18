@@ -235,10 +235,13 @@ export const commandRefs = {
   "core.together.queue": api.core.together.queue satisfies core_together["queue"],
   "core.together.remove": api.core.together.remove satisfies core_together["remove"],
   "core.together.reorder": api.core.together.reorder satisfies core_together["reorder"],
+  "movies.collections.create": api.movies.collections.create satisfies movies_collections["create"],
+  "movies.collections.edit": api.movies.collections.edit satisfies movies_collections["edit"],
   "movies.collections.get": api.movies.collections.get satisfies movies_collections["get"],
   "movies.collections.list": api.movies.collections.list satisfies movies_collections["list"],
   "movies.collections.ofTitle": api.movies.collections
     .ofTitle satisfies movies_collections["ofTitle"],
+  "movies.collections.remove": api.movies.collections.remove satisfies movies_collections["remove"],
   "movies.files.list": api.movies.files.list satisfies movies_files["list"],
   "movies.files.summary": api.movies.files.summary satisfies movies_files["summary"],
   "movies.history.continueWatching": api.movies.history

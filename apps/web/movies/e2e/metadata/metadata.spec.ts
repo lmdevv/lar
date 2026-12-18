@@ -1,3 +1,4 @@
+import { asCollectionId } from "../../src/lib/catalog";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -6,7 +7,7 @@ import { devices, expect, test } from "@playwright/test";
 import type { Locator, Page } from "@playwright/test";
 
 import { drawPoster, encodeClip } from "../stack/fixture-library";
-import { createLibrary, removeLibrary } from "../stack/libraries";
+import { createLibrary, removeLibrary, waitForScan } from "../stack/libraries";
 import type { LibraryId, TitleId } from "../stack/libraries";
 import { offline } from "../playback/playback-stack";
 import { buildMediaService, startMediaService } from "../stack/media-service";
@@ -645,4 +646,65 @@ test("a touch screen runs a title page's actions without drawing their keys", as
   } finally {
     await page.context().close();
   }
+});
+
+test("curate a collection and keep its order and artwork through a full scan", async ({ page }) => {
+  if (client === undefined || libraryId === undefined) return;
+  test.setTimeout(120_000);
+  const { platform } = client;
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  await page.goto(moviesPath("/collections"));
+  const create = button("New collection");
+  await create.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(create).toBeFocused();
+  await create.click();
+  await page.getByLabel("Name", { exact: true }).fill("Weekend");
+  const search = page.getByLabel("Add movies and shows");
+  await search.fill("Alien");
+  await button("Add Alien Fixture · 1979").click();
+  await search.fill("Aliens");
+  await button("Add Aliens Fixture · 1986").click();
+  await button("Use artwork from Alien Fixture").click();
+  await button("Save collection").click();
+  await expect(page.getByRole("heading", { name: "Weekend" })).toBeVisible();
+  await button("Edit collection").click();
+  await page.getByLabel("Name", { exact: true }).fill("Double bill");
+  await page.getByLabel("Overview").fill("Two films in space");
+  await button("Move Aliens Fixture up").click();
+  await capture(page, "collection-editor");
+  await button("Save collection").click();
+  await expect(page.getByRole("heading", { name: "Double bill" })).toBeVisible();
+  await capture(page, "collection-saved");
+
+  const collectionId = asCollectionId(new URL(page.url()).pathname.split("/").at(-1) ?? "");
+  const read = () => platform.movies.collections.get({ collectionId });
+  const saved = await read();
+
+  expect(saved.titles.map((title) => title.name)).toEqual(["Aliens Fixture", "Alien Fixture"]);
+  expect(saved.artwork.poster).toContain("/artwork/");
+  expect(saved.overview).toBe("Two films in space");
+  await platform.core.libraries.scan({ libraryId, mode: "full" });
+  await waitForScan(platform, libraryId);
+
+  const after = await read();
+  expect(after.artwork.poster?.split("?")[0]).toBe(saved.artwork.poster?.split("?")[0]);
+  expect(after.titles.map((title) => title.id)).toEqual(saved.titles.map((title) => title.id));
+  await page.goto(moviesPath("/collections"));
+  await page.getByRole("link", { name: /Double bill/u }).click();
+  await expect(page.getByRole("heading", { name: "Double bill" })).toBeVisible();
+  await button("Edit collection").click();
+  await button("Remove Alien Fixture").click();
+  await button("Save collection").click();
+  await expect.poll(async () => (await read()).titles.length).toBe(1);
+  await button("Edit collection").click();
+  await button("Delete").click();
+  await button("Delete collection").click();
+  await expect(create).toBeVisible();
+  await expect(read()).rejects.toHaveProperty("_tag", "NotFound");
+  expect((await platform.movies.titles.get({ titleId: titleId("Aliens Fixture") })).name).toBe(
+    "Aliens Fixture",
+  );
 });
