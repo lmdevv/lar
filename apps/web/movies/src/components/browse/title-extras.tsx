@@ -13,6 +13,7 @@ import { Versions } from "@lar-media/sdk/effect";
 import { usePlatform, usePlatformQuery } from "@lar-media/sdk/react";
 import { Avatar } from "@lar-media/ui/components/avatar";
 import { buttonVariants } from "@lar-media/ui/lib/button-variants";
+import { KeyHint } from "@lar-media/ui/components/key-hint";
 import { MediaRow } from "@lar-media/ui/components/media-row";
 import { unlessYielding } from "@lar-media/ui/lib/focus-policy";
 import { cn } from "@lar-media/ui/lib/utils";
@@ -31,7 +32,6 @@ import { withFacts } from "@/playback/use-version-choice";
 import type { VersionChoice } from "@/playback/use-version-choice";
 import { useScopes } from "@/session/session";
 
-import { KeyHint } from "./key-hint";
 import { SelectMenu } from "./select-menu";
 import { TitlePosterCard } from "./title-cards";
 import type { TrailerDialog as TrailerDialogComponent } from "./trailer-dialog";

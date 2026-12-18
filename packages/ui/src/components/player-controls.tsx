@@ -3,6 +3,7 @@ import { useLiveValue } from "@lar-media/ui/lib/live-value";
 import type { LiveValue } from "@lar-media/ui/lib/live-value";
 import { formatTimecode } from "@lar-media/ui/lib/timecode";
 import { cn } from "@lar-media/ui/lib/utils";
+import type { Hotkey } from "@tanstack/hotkeys";
 import {
   CaptionsIcon,
   GalleryVerticalEndIcon,
@@ -20,11 +21,14 @@ import type {
   FocusEvent,
   KeyboardEvent,
   PointerEvent,
+  ReactElement,
   ReactNode,
   Ref,
 } from "react";
 
 import { PauseGlyph, PlayGlyph, SkipNextGlyph } from "./icons";
+import { KeyHint } from "./key-hint";
+import type { KeyHintSpec } from "./key-hint";
 import { SpriteThumbnail } from "./sprite-thumbnail";
 import type { SpriteTile } from "./sprite-thumbnail";
 
@@ -62,7 +66,7 @@ export function PlayerButton({
       type={type}
       data-active={active || undefined}
       className={cn(
-        "relative flex h-7 min-w-7 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-bar text-text transition-opacity before:absolute before:-inset-2 before:rounded-control before:bg-text/14 before:opacity-0 hover:opacity-80 disabled:opacity-(--opacity-disabled) data-active:before:opacity-100 data-popup-open:before:opacity-100 [&_svg]:pointer-events-none [&_svg]:relative [&_svg]:size-6.5",
+        "relative flex h-7 min-w-7 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-bar text-text transition-opacity before:absolute before:-inset-2 before:rounded-control before:bg-text/14 before:opacity-0 hover:opacity-80 disabled:opacity-(--opacity-disabled) data-active:before:opacity-100 aria-expanded:before:opacity-100 [&_svg]:pointer-events-none [&_svg]:relative [&_svg]:size-6.5",
         className,
       )}
       {...props}
@@ -309,9 +313,36 @@ type Reason = "hover" | "focus" | "drag" | "touch";
 
 const percent = (level: number): number => Math.round(Math.min(1, Math.max(0, level)) * 100);
 
+/** Shortcuts shown on the built-in buttons of {@link PlayerControls}. */
+export interface PlayerControlHotkeys {
+  readonly playPause?:
+    | { readonly hotkey: Hotkey; readonly alternatives?: ReadonlyArray<Hotkey> | undefined }
+    | undefined;
+  readonly back?: Hotkey | undefined;
+  readonly forward?: Hotkey | undefined;
+  readonly mute?: Hotkey | undefined;
+  readonly fullscreen?: Hotkey | undefined;
+}
+
+function maybeHint(
+  button: ReactElement,
+  container: HTMLElement | null | undefined,
+  spec: Omit<KeyHintSpec, "className"> | undefined,
+): ReactElement {
+  return spec === undefined ? (
+    button
+  ) : (
+    <KeyHint {...spec} className="dark" container={container}>
+      {button}
+    </KeyHint>
+  );
+}
+
 function VolumeControl({
   volume,
   muted,
+  muteHotkey,
+  tooltipContainer,
   onMuteChange,
   onVolumeChange,
   onVolumeCommit,
@@ -319,6 +350,8 @@ function VolumeControl({
 }: {
   readonly volume: number | null;
   readonly muted: boolean;
+  readonly muteHotkey?: Hotkey | undefined;
+  readonly tooltipContainer?: HTMLElement | null | undefined;
   readonly onMuteChange: (muted: boolean) => void;
   readonly onVolumeChange?: ((volume: number) => void) | undefined;
   readonly onVolumeCommit?: ((volume: number) => void) | undefined;
@@ -537,27 +570,37 @@ function VolumeControl({
       onFocus={focus}
       onBlur={blur}
     >
-      <PlayerButton
-        ref={button}
-        aria-label={silent ? "Unmute" : "Mute"}
-        aria-pressed={silent}
-        onPointerDown={(event) => {
-          pressedWith.current = event.pointerType;
-        }}
-        onKeyDown={(event) => {
-          pressedWith.current = null;
-          onControlKeyDown(event);
-        }}
-        onClick={toggleMute}
-      >
-        {silent ? (
-          <VolumeXIcon strokeWidth={1.75} aria-hidden />
-        ) : volume !== null && volume < 0.5 ? (
-          <Volume1Icon strokeWidth={1.75} aria-hidden />
-        ) : (
-          <Volume2Icon strokeWidth={1.75} aria-hidden />
-        )}
-      </PlayerButton>
+      {maybeHint(
+        <PlayerButton
+          ref={button}
+          aria-label={silent ? "Unmute" : "Mute"}
+          aria-pressed={silent}
+          onPointerDown={(event) => {
+            pressedWith.current = event.pointerType;
+          }}
+          onKeyDown={(event) => {
+            pressedWith.current = null;
+            onControlKeyDown(event);
+          }}
+          onClick={toggleMute}
+        >
+          {silent ? (
+            <VolumeXIcon strokeWidth={1.75} aria-hidden />
+          ) : volume !== null && volume < 0.5 ? (
+            <Volume1Icon strokeWidth={1.75} aria-hidden />
+          ) : (
+            <Volume2Icon strokeWidth={1.75} aria-hidden />
+          )}
+        </PlayerButton>,
+        tooltipContainer,
+        muteHotkey === undefined
+          ? undefined
+          : {
+              hotkey: muteHotkey,
+              label: silent ? "Unmute" : "Mute",
+              side: settable ? "right" : "top",
+            },
+      )}
       {open && settable ? (
         <div className="absolute bottom-full left-1/2 -translate-x-1/2 pb-4">
           <Slider.Root
@@ -624,6 +667,9 @@ function VolumeControl({
  *   ({@link VolumeControl}).
  * @param episodes - The Episodes control, usually an `EpisodePopover` trigger; shows beside next
  *   episode.
+ * @param hotkeys - Shortcuts shown as {@link KeyHint} tooltips on the built-in buttons.
+ * @param tooltipContainer - Where button tooltips render; pass the full-screen container so they
+ *   stay visible there.
  * @param topRowRef - The scrubber row, the topmost of the controls; the space above it is the
  *   gradient's.
  */
@@ -641,6 +687,8 @@ export function PlayerControls({
   scrub,
   locked,
   roomActive = false,
+  hotkeys,
+  tooltipContainer,
   onPlayPause,
   onSeek,
   onSeekCommit,
@@ -670,6 +718,8 @@ export function PlayerControls({
   >;
   readonly locked?: string | undefined;
   readonly roomActive?: boolean;
+  readonly hotkeys?: PlayerControlHotkeys | undefined;
+  readonly tooltipContainer?: HTMLElement | null | undefined;
   readonly onPlayPause: () => void;
   readonly onSeek: (seconds: number) => void;
   readonly onSeekCommit?: ((seconds: number) => void) | undefined;
@@ -708,19 +758,42 @@ export function PlayerControls({
         <div className="flex items-center gap-6.5">
           {locked === undefined ? (
             <>
-              <PlayerButton
-                aria-label={playing ? "Pause" : "Play"}
-                onClick={onPlayPause}
-                className="[&_svg]:size-7"
-              >
-                {playing ? <PauseGlyph /> : <PlayGlyph />}
-              </PlayerButton>
-              <PlayerButton aria-label="Back 10 seconds" onClick={() => skip(-10)}>
-                <RotateCcwIcon strokeWidth={1.75} aria-hidden />
-              </PlayerButton>
-              <PlayerButton aria-label="Forward 10 seconds" onClick={() => skip(10)}>
-                <RotateCwIcon strokeWidth={1.75} aria-hidden />
-              </PlayerButton>
+              {maybeHint(
+                <PlayerButton
+                  aria-label={playing ? "Pause" : "Play"}
+                  onClick={onPlayPause}
+                  className="[&_svg]:size-7"
+                >
+                  {playing ? <PauseGlyph /> : <PlayGlyph />}
+                </PlayerButton>,
+                tooltipContainer,
+                hotkeys?.playPause === undefined
+                  ? undefined
+                  : {
+                      hotkey: hotkeys.playPause.hotkey,
+                      alternatives: hotkeys.playPause.alternatives,
+                      label: playing ? "Pause" : "Play",
+                      side: "top",
+                    },
+              )}
+              {maybeHint(
+                <PlayerButton aria-label="Back 10 seconds" onClick={() => skip(-10)}>
+                  <RotateCcwIcon strokeWidth={1.75} aria-hidden />
+                </PlayerButton>,
+                tooltipContainer,
+                hotkeys?.back === undefined
+                  ? undefined
+                  : { hotkey: hotkeys.back, label: "Back 10 seconds", side: "top" },
+              )}
+              {maybeHint(
+                <PlayerButton aria-label="Forward 10 seconds" onClick={() => skip(10)}>
+                  <RotateCwIcon strokeWidth={1.75} aria-hidden />
+                </PlayerButton>,
+                tooltipContainer,
+                hotkeys?.forward === undefined
+                  ? undefined
+                  : { hotkey: hotkeys.forward, label: "Forward 10 seconds", side: "top" },
+              )}
             </>
           ) : (
             <span className="flex h-9 items-center gap-2.5 rounded-pill bg-text/10 pr-3.5 pl-3 font-sans text-label/caption font-medium text-text">
@@ -732,6 +805,8 @@ export function PlayerControls({
             <VolumeControl
               volume={volume}
               muted={muted}
+              muteHotkey={hotkeys?.mute}
+              tooltipContainer={tooltipContainer}
               onMuteChange={onMuteChange}
               onVolumeChange={onVolumeChange}
               onVolumeCommit={onVolumeCommit}
@@ -760,11 +835,17 @@ export function PlayerControls({
               <UsersIcon strokeWidth={1.75} aria-hidden />
             </PlayerButton>
           )}
-          {onFullscreen === undefined ? null : (
-            <PlayerButton aria-label="Full screen" onClick={onFullscreen}>
-              <FullscreenGlyph />
-            </PlayerButton>
-          )}
+          {onFullscreen === undefined
+            ? null
+            : maybeHint(
+                <PlayerButton aria-label="Full screen" onClick={onFullscreen}>
+                  <FullscreenGlyph />
+                </PlayerButton>,
+                tooltipContainer,
+                hotkeys?.fullscreen === undefined
+                  ? undefined
+                  : { hotkey: hotkeys.fullscreen, label: "Full screen", side: "top" },
+              )}
         </div>
       </div>
     </div>

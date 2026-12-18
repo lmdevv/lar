@@ -35,12 +35,32 @@ function DropdownMenuContent({
   className,
   ref,
   finalFocus,
+  onKeyDown,
   ...props
 }: MenuPrimitive.Popup.Props &
   Pick<MenuPrimitive.Positioner.Props, "align" | "alignOffset" | "side" | "sideOffset"> & {
     readonly container?: HTMLElement | null | undefined;
   }) {
   const focusReturn = useKeyboardFocusReturn(ref, finalFocus);
+  const keepsShortcuts = "data-keeps-shortcuts" in props;
+
+  const handleKeyDown: MenuPrimitive.Popup.Props["onKeyDown"] = (event) => {
+    onKeyDown?.(event);
+
+    if (
+      keepsShortcuts &&
+      !event.defaultPrevented &&
+      event.key.length === 1 &&
+      event.key !== " " &&
+      !event.ctrlKey &&
+      !event.metaKey &&
+      !event.altKey
+    ) {
+      // Base UI's menu typeahead stops propagation on printable keys; skip it when the menu keeps
+      // the screen's shortcuts active.
+      event.preventBaseUIHandler();
+    }
+  };
 
   return (
     <MenuPrimitive.Portal container={container}>
@@ -55,6 +75,7 @@ function DropdownMenuContent({
           data-slot="dropdown-menu-content"
           className={cn(MENU_POPUP_CLASS, className)}
           {...props}
+          onKeyDown={handleKeyDown}
           {...focusReturn}
         />
       </MenuPrimitive.Positioner>
