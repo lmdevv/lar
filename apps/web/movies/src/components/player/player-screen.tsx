@@ -13,12 +13,15 @@ import {
 import { Playback, Versions } from "@lar-media/sdk/effect";
 import { usePlatform, usePlatformQuery } from "@lar-media/sdk/react";
 import { ChapterPopover } from "@lar-media/ui/components/chapter-popover";
+import { KeyHint, KeyHintProvider } from "@lar-media/ui/components/key-hint";
+import type { KeyHintSpec } from "@lar-media/ui/components/key-hint";
 import {
   EpisodesGlyph,
   PlayerButton,
   PlayerControls,
   TracksGlyph,
 } from "@lar-media/ui/components/player-controls";
+import type { PlayerControlHotkeys } from "@lar-media/ui/components/player-controls";
 import { TrackPopover } from "@lar-media/ui/components/track-popover";
 import type { TrackOption } from "@lar-media/ui/components/track-popover";
 import { fixedValue, useLiveValue } from "@lar-media/ui/lib/live-value";
@@ -135,6 +138,31 @@ const OFF = "off";
 
 const TRACKS_LABEL = "Audio, subtitles, and quality";
 
+const PLAYER_CONTROL_HOTKEYS: PlayerControlHotkeys = {
+  playPause: {
+    hotkey: HOTKEYS["player.toggle"].defaultHotkey,
+    alternatives: [HOTKEYS["player.toggle-k"].defaultHotkey],
+  },
+  back: HOTKEYS["player.back-10"].defaultHotkey,
+  forward: HOTKEYS["player.forward-10"].defaultHotkey,
+  mute: HOTKEYS["player.mute"].defaultHotkey,
+  fullscreen: HOTKEYS["player.fullscreen"].defaultHotkey,
+};
+
+const SUBTITLES_HINT: KeyHintSpec = {
+  hotkey: HOTKEYS["player.subtitles"].defaultHotkey,
+  label: "Subtitles",
+  side: "top",
+  className: "dark",
+};
+
+const SLEEP_TIMER_HINT: KeyHintSpec = {
+  hotkey: HOTKEYS["player.sleep-timer"].defaultHotkey,
+  label: "Sleep timer",
+  side: "bottom",
+  className: "dark",
+};
+
 const NO_VERSIONS: ReadonlyArray<MediaVersion> = [];
 
 const STARTING = PlaybackPhase.Starting();
@@ -235,6 +263,7 @@ export function PlayerScreen({
   const [info, setInfo] = useState(false);
   const [episodesOpenIn, setEpisodesOpenIn] = useState<PlayerLayout | null>(null);
   const [volumeOpen, setVolumeOpen] = useState(false);
+  const [sleepOpen, setSleepOpen] = useState(false);
   const [customSleepOpen, setCustomSleepOpen] = useState(false);
 
   const [creditsDismissed, setCreditsDismissed] = useState(false);
@@ -1060,6 +1089,13 @@ export function PlayerScreen({
 
   const streamInfoAvailable = layout === "desktop" && playing !== null && started !== null;
   const infoShown = info && streamInfoAvailable;
+  const showSleepTimer = isPlaying && !inSession;
+  const sleepMenuAvailable = layout === "desktop" && showSleepTimer;
+
+  if (sleepOpen && !sleepMenuAvailable) setSleepOpen(false);
+
+  const sleepMenuOpen = sleepOpen && sleepMenuAvailable;
+  const pipAvailable = isPlaying && pip !== null && casting === null;
 
   const hold =
     !isPlaying ||
@@ -1068,6 +1104,7 @@ export function PlayerScreen({
     menu ||
     episodesShown ||
     (volumeOpen && volumeSettable) ||
+    sleepMenuOpen ||
     customSleepOpen ||
     leaving !== null ||
     showNext ||
@@ -1140,6 +1177,25 @@ export function PlayerScreen({
     {
       hotkey: HOTKEYS["player.subtitles-later"],
       callback: unlessYielding(() => subtitleDelay.stepWithNotice(1)),
+    },
+    {
+      hotkey: HOTKEYS["player.sleep-timer"],
+      callback: unlessYielding(() => {
+        if (sleepMenuAvailable) setSleepOpen((open) => !open);
+      }),
+    },
+    {
+      hotkey: HOTKEYS["player.picture-in-picture"],
+      callback: unlessYielding(() => {
+        if (pipAvailable) pip.toggle();
+      }),
+    },
+    {
+      hotkey: HOTKEYS["player.stream-info"],
+      callback: unlessYielding(() => {
+        if (infoShown) setInfo(false);
+        else if (isPlaying && streamInfoAvailable) setInfo(true);
+      }),
     },
     {
       hotkey: HOTKEYS["player.exit"],
@@ -1243,10 +1299,11 @@ export function PlayerScreen({
   // open only from controls, after the layer has mounted.
   const overlayContainer = overlays ?? undefined;
 
-  const tracks = (trigger: React.ReactElement) => (
+  const tracks = (trigger: React.ReactElement, hint?: KeyHintSpec) => (
     <TrackPopover
       trigger={trigger}
       container={overlayContainer}
+      hint={hint}
       label={TRACKS_LABEL}
       choices={[
         ...(versionOptions.length === 0
@@ -1344,13 +1401,22 @@ export function PlayerScreen({
     <CastMenu trigger={trigger} container={overlayContainer} {...castTargets} />
   );
 
-  const showSleepTimer = isPlaying && !inSession;
   const sleepTimeLeft = sleepTimer.leftMs === null ? null : formatSleepTimeLeft(sleepTimer.leftMs);
 
-  const sleepMenu = (trigger: React.ReactElement) => (
+  const sleepMenu = (
+    trigger: React.ReactElement,
+    options?: {
+      readonly open: boolean;
+      readonly onOpenChange: (open: boolean) => void;
+      readonly hint: KeyHintSpec;
+    },
+  ) => (
     <SleepTimerMenu
       trigger={trigger}
       container={overlayContainer}
+      open={options?.open}
+      onOpenChange={options?.onOpenChange}
+      hint={options?.hint}
       timeLeft={sleepTimeLeft}
       itemKey={episodeId === undefined ? null : sleepKey}
       onChoose={sleepTimer.set}
@@ -1551,7 +1617,7 @@ export function PlayerScreen({
   );
 
   const desktopControls = (
-    <>
+    <KeyHintProvider>
       <header
         className={cn(
           "on-media absolute inset-x-0 top-0 flex h-35 items-start justify-between bg-linear-to-b from-dark-bg/60 to-transparent px-10 py-8 transition-opacity duration-300",
@@ -1561,13 +1627,21 @@ export function PlayerScreen({
         )}
       >
         <div className="flex items-center gap-5">
-          <PlayerButton
-            aria-label="Back to details"
-            onClick={backToDetails}
-            className="[&_svg]:size-7"
+          <KeyHint
+            hotkey={HOTKEYS["player.exit"].defaultHotkey}
+            label="Back to details"
+            side="bottom"
+            container={overlayContainer}
+            className="dark"
           >
-            <ArrowLeftIcon strokeWidth={1.75} aria-hidden />
-          </PlayerButton>
+            <PlayerButton
+              aria-label="Back to details"
+              onClick={backToDetails}
+              className="[&_svg]:size-7"
+            >
+              <ArrowLeftIcon strokeWidth={1.75} aria-hidden />
+            </PlayerButton>
+          </KeyHint>
           {session === null ? null : (
             <SessionChip paused={sessionPaused} watching={session.members.length} />
           )}
@@ -1586,17 +1660,26 @@ export function PlayerScreen({
                     </span>
                   )}
                 </PlayerButton>,
+                { open: sleepMenuOpen, onOpenChange: setSleepOpen, hint: SLEEP_TIMER_HINT },
               )
             : null}
           {isPlaying && pip !== null && casting === null ? (
-            <PlayerButton
-              aria-label="Picture in picture"
-              aria-pressed={pip.active}
-              active={pip.active}
-              onClick={pip.toggle}
+            <KeyHint
+              hotkey={HOTKEYS["player.picture-in-picture"].defaultHotkey}
+              label="Picture in picture"
+              side="bottom"
+              container={overlayContainer}
+              className="dark"
             >
-              <PictureInPicture2Icon strokeWidth={1.75} aria-hidden />
-            </PlayerButton>
+              <PlayerButton
+                aria-label="Picture in picture"
+                aria-pressed={pip.active}
+                active={pip.active}
+                onClick={pip.toggle}
+              >
+                <PictureInPicture2Icon strokeWidth={1.75} aria-hidden />
+              </PlayerButton>
+            </KeyHint>
           ) : null}
           {isPlaying && canCast
             ? castMenu(
@@ -1606,14 +1689,23 @@ export function PlayerScreen({
               )
             : null}
           {isPlaying && playing !== null && started !== null ? (
-            <PlayerButton
-              aria-label="Stream info"
-              aria-pressed={infoShown}
-              active={infoShown}
-              onClick={() => setInfo((open) => !open)}
+            <KeyHint
+              hotkey={HOTKEYS["player.stream-info"].defaultHotkey}
+              label="Stream info"
+              side="bottom"
+              container={overlayContainer}
+              disabled={infoShown}
+              className="dark"
             >
-              <InfoIcon strokeWidth={1.75} aria-hidden />
-            </PlayerButton>
+              <PlayerButton
+                aria-label="Stream info"
+                aria-pressed={infoShown}
+                active={infoShown}
+                onClick={() => setInfo((open) => !open)}
+              >
+                <InfoIcon strokeWidth={1.75} aria-hidden />
+              </PlayerButton>
+            </KeyHint>
           ) : null}
         </div>
       </header>
@@ -1638,10 +1730,13 @@ export function PlayerScreen({
           duration={duration}
           muted={media.muted}
           volume={volumeSettable ? media.volume : null}
+          hotkeys={PLAYER_CONTROL_HOTKEYS}
+          tooltipContainer={overlayContainer}
           tracks={tracks(
             <PlayerButton aria-label={TRACKS_LABEL}>
               <TracksGlyph />
             </PlayerButton>,
+            SUBTITLES_HINT,
           )}
           speed={
             canChangeSpeed
@@ -1690,7 +1785,7 @@ export function PlayerScreen({
           topRowRef={setControlsTop}
         />
       ) : null}
-    </>
+    </KeyHintProvider>
   );
 
   const phoneControls = showChrome ? (

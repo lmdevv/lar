@@ -225,6 +225,7 @@ export const playbackCommands = (player: PlayerCommands | null): CommandContribu
             title: "Stream info",
             keywords: ["codec", "direct", "transcode", "bitrate"],
             leading: { kind: "icon" as const, icon: InfoIcon },
+            hotkey: HOTKEYS["player.stream-info"].defaultHotkey,
             perform: player.showStreamInfo,
           },
         ]),
