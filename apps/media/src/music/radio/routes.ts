@@ -122,7 +122,7 @@ export const layer = Layer.effectDiscard(
           if (route === "test")
             return Response.jsonUnsafe({ contentType: root.contentType }, { headers });
 
-          yield* retain(ticket);
+          yield* retain(ticket, hls.hold(stationId));
 
           return payload(root);
         }

@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import { Effect, Fiber, Redacted, Stream } from "effect";
+import { Effect, Exit, Fiber, Redacted, Scope, Stream } from "effect";
 import { TestClock } from "effect/testing";
 
 import * as Hls from "./hls.ts";
@@ -38,7 +38,7 @@ const textOf = (payload: Hls.Payload): string => Buffer.from(payload.bytes).toSt
 
 const linkOf = (payload: Hls.Payload, index = 0): string => {
   const ids = Array.from(
-    textOf(payload).matchAll(/\/media\/radio\/one\/hls\/([a-f0-9]{64})\?ticket=/gu),
+    textOf(payload).matchAll(/\/media\/radio\/(?:one|two)\/hls\/([a-f0-9]{64})\?ticket=/gu),
   );
 
   assert.isDefined(ids[index]?.[1]);
@@ -119,6 +119,95 @@ describe("HLS radio", () => {
 
         assert.lengthOf(opens, 4);
       }),
+  );
+
+  it.effect(
+    "keeps another station's segment and links through a busy station's playlist churn",
+    () =>
+      Effect.gen(function* () {
+        const opens: Array<string> = [];
+
+        const hls = yield* fixture((url) => {
+          opens.push(url);
+
+          return Effect.succeed({
+            url,
+            contentType: "audio/aac",
+            metaint: null,
+            body: Stream.make(Buffer.from("audio")),
+          });
+        });
+
+        const root = yield* hls.root("one", station, playlist(media), alice);
+        const id = linkOf(root, 1);
+        yield* hls.child("one", station, id, alice);
+
+        for (let batch = 0; batch < 16; batch++) {
+          const lines = Array.from(
+            { length: 256 },
+            (_, index) => "#EXTINF:5,\n" + String(batch) + "-" + String(index) + ".aac",
+          );
+
+          const other = yield* hls.root("two", station, playlist(lines.join("\n")), bob);
+          const link = linkOf(other, 0);
+          yield* hls.child("two", station, link, bob);
+        }
+
+        const segment = yield* hls.child("one", station, id, alice);
+        assert.equal(textOf(segment), "audio");
+        assert.lengthOf(opens, 17);
+      }),
+  );
+
+  it.effect("releases the HLS cache when the last listener leaves", () =>
+    Effect.gen(function* () {
+      const hls = yield* fixture((url) =>
+        Effect.succeed({
+          url,
+          contentType: "audio/aac",
+          metaint: null,
+          body: Stream.make(Buffer.from("audio")),
+        }),
+      );
+
+      const first = yield* Scope.make();
+      const last = yield* Scope.make();
+      yield* Scope.provide(hls.hold("one"), first);
+      yield* Scope.provide(hls.hold("one"), last);
+
+      const root = yield* Effect.scoped(hls.root("one", station, playlist(media), alice));
+      const segment = Effect.scoped(hls.child("one", station, linkOf(root, 1), bob));
+
+      yield* Scope.close(first, Exit.void);
+      assert.equal(textOf(yield* segment), "audio");
+      yield* Scope.close(last, Exit.void);
+      assert.equal((yield* Effect.flip(segment)).reason, "gone");
+    }),
+  );
+
+  it.effect("evicts older large segments once cached audio exceeds four MiB", () =>
+    Effect.gen(function* () {
+      const opens: Array<string> = [];
+
+      const hls = yield* fixture((url) => {
+        opens.push(url);
+
+        return Effect.succeed({
+          url,
+          contentType: "audio/aac",
+          metaint: null,
+          body: Stream.make(new Uint8Array(3 * 1024 * 1024)),
+        });
+      });
+
+      const root = yield* hls.root("one", station, playlist(media), alice);
+
+      for (const index of [0, 1, 1, 0]) {
+        yield* hls.child("one", station, linkOf(root, index), alice);
+      }
+
+      assert.lengthOf(opens, 3);
+    }),
   );
 
   it.effect("requires variants to lead to media and bounds validation time", () =>

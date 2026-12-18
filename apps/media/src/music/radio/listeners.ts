@@ -36,7 +36,10 @@ interface Playback {
 
 interface Request {
   readonly access: Access;
-  readonly retain: (ticket: Redacted.Redacted) => Effect.Effect<void>;
+  readonly retain: (
+    ticket: Redacted.Redacted,
+    hold: Effect.Effect<void, never, Scope.Scope>,
+  ) => Effect.Effect<void>;
 }
 
 const keyOf = (ticket: Redacted.Redacted) =>
@@ -160,9 +163,14 @@ export const make: Effect.Effect<Interface, never, Scope.Scope | CoreSession.Ser
         listeners.add(listener);
 
         // HLS has no open response between segments. Keep watching through that gap.
-        const retain = Effect.fnUntraced(function* (ticket: Redacted.Redacted) {
+        const retain = Effect.fnUntraced(function* (
+          ticket: Redacted.Redacted,
+          hold: Effect.Effect<void, never, Scope.Scope>,
+        ) {
           const key = keyOf(ticket);
           const lastUsed = yield* Clock.currentTimeMillis;
+
+          yield* Scope.provide(hold, listener.scope);
 
           if (hls.has(key)) return;
 

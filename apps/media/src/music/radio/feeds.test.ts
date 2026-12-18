@@ -199,6 +199,36 @@ describe("radio feeds", () => {
     }),
   );
 
+  it.effect("opens a new feed once retries stop, even while old listeners drain", () =>
+    Effect.gen(function* () {
+      let attempts = 0;
+
+      const feeds = yield* feedsWith(() =>
+        Effect.suspend(() => {
+          attempts += 1;
+
+          if (attempts > 1) return Effect.fail(new RadioError({ reason: "dead" }));
+
+          return Effect.succeed({
+            url,
+            contentType: "audio/mpeg",
+            metaint: null,
+            body: Stream.make(Buffer.of(1)),
+          });
+        }),
+      );
+
+      const first = yield* feeds.listen("station", url, "stream");
+      assert.strictEqual((yield* firstChunk(first))[0], 1);
+      yield* TestClock.adjust("30 seconds");
+      assert.strictEqual(attempts, 6);
+
+      const result = yield* Effect.exit(feeds.listen("station", url, "stream"));
+      assert.isTrue(Exit.isFailure(result));
+      assert.strictEqual(attempts, 7);
+    }),
+  );
+
   it.effect("resets the retry budget after sustained playback", () =>
     Effect.gen(function* () {
       let attempts = 0;

@@ -1,9 +1,11 @@
 import { createServer } from "node:http";
 
 import { assert, describe, it as test, layer } from "@effect/vitest";
-import { Effect, Fiber, Predicate, Stream, Tracer } from "effect";
+import { Effect, Fiber, Predicate, Redacted, Stream, Tracer } from "effect";
 import { TestClock } from "effect/testing";
 
+import * as Feeds from "./feeds.ts";
+import * as Hls from "./hls.ts";
 import { readBounded } from "./playlists.ts";
 
 import { publicTarget } from "./public-target.ts";
@@ -108,7 +110,7 @@ const fixture = Effect.gen(function* () {
         return serve("audio/ogg", "OggS");
       case "/geo":
         return response.writeHead(451).end();
-      case "/drm":
+      case "/unauthorized":
         return response.writeHead(401).end();
       case "/timeout":
         return response.writeHead(504).end();
@@ -136,7 +138,7 @@ const fixture = Effect.gen(function* () {
 });
 
 describe("radio upstream", () => {
-  layer(production)((it) => {
+  layer(production([]))((it) => {
     it.effect("refuses special addresses, non-HTTP schemes and credentials before dialing", () =>
       Effect.gen(function* () {
         const service = yield* Service;
@@ -256,6 +258,20 @@ describe("radio upstream", () => {
     }),
   );
 
+  test.effect("blocks the household and guest origins including public DNS aliases", () =>
+    Effect.gen(function* () {
+      for (const name of ["household.test", "guest.test"]) {
+        for (const host of [name, "alias.test", "8.8.8.8"]) {
+          const error = yield* Effect.flip(
+            publicTarget(resolveAlias, "https://" + host, ["https://" + name]),
+          );
+
+          assert.strictEqual(error.reason, "blocked");
+        }
+      }
+    }),
+  );
+
   test.effect("times out a stalled playlist even if the source never ends", () =>
     Effect.gen(function* () {
       const body = Stream.make(Buffer.from("#EXTM3U")).pipe(Stream.concat(Stream.never));
@@ -359,7 +375,7 @@ describe("radio upstream", () => {
             ["/many.m3u", "invalid-playlist"],
             ["/bad-xml.asx", "invalid-playlist"],
             ["/geo", "geo-blocked"],
-            ["/drm", "drm"],
+            ["/unauthorized", "blocked"],
             ["/timeout", "timeout"],
             ["/missing", "dead"],
             ["/ogg", "unsupported"],
@@ -374,6 +390,36 @@ describe("radio upstream", () => {
 
           assert.strictEqual(requests.filter((path) => path === "/loop").length, 7);
           assert.notInclude(requests, "/backup");
+        }),
+    );
+
+    it.effect(
+      "serves overlapping root playlist requests from one upstream with separate tickets",
+      () =>
+        Effect.gen(function* () {
+          const { base, requests } = yield* fixture;
+          const feeds = yield* Feeds.make;
+          const hls = yield* Hls.make;
+          const url = base + "/manifest";
+
+          const render = Effect.fnUntraced(function* (ticket: string) {
+            const feed = yield* feeds.listen("station", url, "stream");
+
+            if (feed.kind !== "hls") return assert.fail("Expected a manifest");
+
+            const response = yield* hls.root("station", url, feed.manifest, Redacted.make(ticket));
+
+            return Buffer.from(response.bytes).toString();
+          });
+
+          const [first, second] = yield* Effect.all([render("alice"), render("bob")], {
+            concurrency: 2,
+          });
+
+          assert.include(first, "?ticket=alice");
+          assert.include(second, "?ticket=bob");
+          assert.notInclude(second, "alice");
+          assert.deepStrictEqual(requests, ["/manifest"]);
         }),
     );
 

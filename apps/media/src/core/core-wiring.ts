@@ -1,4 +1,4 @@
-import { Effect, Layer, type Redacted } from "effect";
+import { Effect, Layer, Option, type Redacted } from "effect";
 
 import * as ArtworkKeys from "../artwork/artwork-keys.ts";
 import * as BackupRoutes from "../backups/backup-routes.ts";
@@ -90,7 +90,9 @@ const commandRoutes = (coreUrl: string, config: MediaConfig.Interface) =>
     AppEvents.layer,
     DeviceEvents.layer,
     MusicRoutes.layer,
-    RadioRoutes.layer.pipe(Layer.provide(RadioUpstream.layer)),
+    RadioRoutes.layer.pipe(
+      Layer.provide(RadioUpstream.layer([config.mediaBaseUrl, ...Option.toArray(config.guestUrl)])),
+    ),
     McpRoute.layer({ coreUrl }),
     OAuthRoutes.layer,
   );

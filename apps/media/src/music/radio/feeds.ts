@@ -43,7 +43,11 @@ const FRAME_BYTES = 16 * 1024;
 
 const retryable = (error: RadioError) => error.reason === "dead" || error.reason === "timeout";
 
-const broadcast = Effect.fnUntraced(function* (source: Source.Interface, station: Station) {
+const broadcast = Effect.fnUntraced(function* (
+  source: Source.Interface,
+  station: Station,
+  retire: Effect.Effect<void>,
+) {
   const connection = yield* Scope.fork(yield* Effect.scope);
   const first = yield* Scope.provide(source.open(station.url, "station"), connection);
 
@@ -118,6 +122,8 @@ const broadcast = Effect.fnUntraced(function* (source: Source.Interface, station
         Effect.forever,
       ),
     ),
+    // Draining listeners can still hold a reference after the retry budget runs out.
+    Effect.tapError(() => retire),
     Effect.onExit((exit) => Effect.all([PubSub.end(audio, exit), PubSub.end(titles, exit)])),
     Effect.forkScoped,
   );
@@ -154,8 +160,8 @@ export const make: Effect.Effect<Interface, never, Source.Service | Scope.Scope>
   function* () {
     const source = yield* Source.Service;
 
-    const stations = yield* RcMap.make({
-      lookup: (station: Station) => broadcast(source, station),
+    const stations: RcMap.RcMap<Station, Broadcast | Hls, RadioError> = yield* RcMap.make({
+      lookup: (station: Station) => broadcast(source, station, RcMap.invalidate(stations, station)),
     });
 
     const listen: Interface["listen"] = Effect.fn("RadioFeeds.listen")(

@@ -81,6 +81,9 @@ const setup = async (path = "/live") => {
     } else if (url === "/audio.aac?key=secret") {
       response.writeHead(200, { "content-type": "audio/aac" });
       response.end("segment");
+    } else if (url === "/empty") {
+      response.writeHead(200, { "content-type": "audio/mpeg" });
+      response.end();
     } else if (url === "/denied") {
       response.writeHead(451);
       response.end("private details");
@@ -296,6 +299,9 @@ describe("signed radio routes", () => {
     expect((await get(link("stream", probe))).status).toBe(401);
     expect((await get(link("test"))).status).toBe(401);
     expect(await (await get(link("test", probe))).json()).toEqual({ contentType: "audio/mpeg" });
+
+    const empty = await setup("/empty");
+    expect((await empty.get(empty.link())).status).toBe(502);
 
     const denied = await setup("/denied");
     const response = await denied.get(denied.link("test", probe));

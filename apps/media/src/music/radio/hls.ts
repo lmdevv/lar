@@ -1,7 +1,17 @@
 import { isUtf8 } from "node:buffer";
 import { createHmac, randomBytes } from "node:crypto";
 
-import { Cache, Duration, Effect, Exit, Option, Predicate, Redacted } from "effect";
+import {
+  Cache,
+  Duration,
+  Effect,
+  Exit,
+  Option,
+  Predicate,
+  RcMap,
+  Redacted,
+  type Scope,
+} from "effect";
 
 import { MANIFEST_BYTES, readBounded } from "./playlists.ts";
 import * as Source from "./source.ts";
@@ -14,7 +24,7 @@ export interface Payload {
 }
 
 /** Each request must already have live access to this station and its current URL. */
-export interface Interface {
+interface Station {
   readonly root: (
     stationId: string,
     url: string,
@@ -202,12 +212,13 @@ const parse = (
 };
 
 /** Keeps child locations on the server. Cached bytes and playlists never include a Lar ticket. */
-export const make: Effect.Effect<Interface, never, Source.Service> = Effect.gen(function* () {
+const makeStation: Effect.Effect<Station, never, Source.Service> = Effect.gen(function* () {
   const source = yield* Source.Service;
   const secret = yield* Effect.sync(() => randomBytes(32));
 
   const locations = yield* Cache.make<string, Target, RadioError>({
-    capacity: 4096,
+    // Four full 256-link playlists per active station.
+    capacity: 1024,
     timeToLive: "2 minutes",
     lookup: () => Effect.fail(gone()),
   });
@@ -306,9 +317,34 @@ export const make: Effect.Effect<Interface, never, Source.Service> = Effect.gen(
       yield* Cache.set(locations, id, target.value);
       const child = yield* Cache.get(children, id);
 
+      // Keep recent segments up to the size of one maximum-length segment.
+      let remaining = SEGMENT_BYTES;
+
+      for (const [key, cached] of Array.from(yield* Cache.entries(children)).toReversed()) {
+        if (cached.kind !== "segment") continue;
+
+        remaining -= cached.payload.bytes.byteLength;
+
+        if (remaining < 0) yield* Cache.invalidate(children, key);
+      }
+
       return child.kind === "segment"
         ? child.payload
         : yield* render(child.lines, stationId, url, ticket);
     }),
-  } satisfies Interface;
+  } satisfies Station;
+});
+
+/** Each HLS listener keeps its station's cache alive between HTTP requests. */
+export const make = Effect.gen(function* () {
+  const stations = yield* RcMap.make({ lookup: (_stationId: string) => makeStation });
+
+  return {
+    hold: (stationId: string): Effect.Effect<void, never, Scope.Scope> =>
+      Effect.asVoid(RcMap.get(stations, stationId)),
+    root: (...args: Parameters<Station["root"]>) =>
+      Effect.flatMap(RcMap.get(stations, args[0]), (station) => station.root(...args)),
+    child: (...args: Parameters<Station["child"]>) =>
+      Effect.flatMap(RcMap.get(stations, args[0]), (station) => station.child(...args)),
+  };
 });

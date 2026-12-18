@@ -100,7 +100,7 @@ const sourceOf = Effect.fnUntraced(function* (
 const classify = (status: number): RadioError["reason"] => {
   if (status === 403 || status === 451) return "geo-blocked";
 
-  if (status === 401 || status === 402) return "drm";
+  if (status === 401 || status === 402) return "blocked";
 
   if (status === 408 || status === 504) return "timeout";
 
@@ -112,9 +112,13 @@ type Agent = (
 ) => Effect.Effect<NodeHttpClient.HttpAgent["Service"], never, Scope.Scope>;
 
 /** A fresh socket at each hop. Neither the request URL nor response headers enter HTTP spans. */
-export const layerWith = (resolve: Resolve, agentFor: Agent): Layer.Layer<Service> => {
+export const layerWith = (
+  resolve: Resolve,
+  agentFor: Agent,
+  blockedOrigins: ReadonlyArray<string> = [],
+): Layer.Layer<Service> => {
   const validate: Interface["validate"] = (url) =>
-    publicTarget(resolve, url).pipe(
+    publicTarget(resolve, url, blockedOrigins).pipe(
       Effect.timeoutOrElse({ duration: TIMEOUT, orElse: () => Effect.fail(expired()) }),
       Effect.asVoid,
     );
@@ -125,7 +129,7 @@ export const layerWith = (resolve: Resolve, agentFor: Agent): Layer.Layer<Servic
       let next = initial;
 
       for (let hop = 0; hop <= MAX_HOPS; hop++) {
-        const target = yield* publicTarget(resolve, next);
+        const target = yield* publicTarget(resolve, next, blockedOrigins);
         const connection = yield* Scope.fork(scope);
 
         const client = yield* Effect.provideServiceEffect(
@@ -181,7 +185,9 @@ export const layerWith = (resolve: Resolve, agentFor: Agent): Layer.Layer<Servic
 };
 
 /** Production radio transport. The scoped Node client follows no redirects automatically. */
-export const layer: Layer.Layer<Service> = layerWith(
-  (host) => lookup(host, { all: true }),
-  (guard) => NodeHttpClient.makeAgent({ keepAlive: false, lookup: guard }),
-);
+export const layer = (blockedOrigins: ReadonlyArray<string>): Layer.Layer<Service> =>
+  layerWith(
+    (host) => lookup(host, { all: true }),
+    (guard) => NodeHttpClient.makeAgent({ keepAlive: false, lookup: guard }),
+    blockedOrigins,
+  );

@@ -76,7 +76,11 @@ const pinnedLookup =
  * Node skips lookup for literals, so check those here too. Keep the URL host for
  * TLS and Host, and give this hop's socket only the checked answers, with no second lookup.
  */
-export const publicTarget = Effect.fnUntraced(function* (resolve: Resolve, raw: string) {
+export const publicTarget = Effect.fnUntraced(function* (
+  resolve: Resolve,
+  raw: string,
+  blockedOrigins: ReadonlyArray<string> = [],
+) {
   const url = URL.parse(raw);
   const blocked = new RadioError({ reason: "blocked" });
 
@@ -108,7 +112,7 @@ export const publicTarget = Effect.fnUntraced(function* (resolve: Resolve, raw: 
     isBlockedConvexTargetResolved(
       url,
       addresses.map((record) => record.address),
-      [],
+      blockedOrigins,
       resolve,
     ),
   );
