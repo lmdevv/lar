@@ -2,8 +2,9 @@ import { Versions, type Playback } from "@lar-media/sdk/effect";
 import { useSubtitleSearch } from "@lar-media/sdk/react";
 import { useState } from "react";
 import { Modal, ScrollView, View } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import type { MediaFileId, MediaVersion } from "@/lib/catalog";
+import { useThemeColor } from "@/lib/theme-color";
 import { useMediaServer } from "@/session/media-server";
 import { Button } from "./ui/button";
 import { TextField } from "./ui/text-field";
@@ -16,6 +17,7 @@ type Target =
 
 /** Lets the viewer pick an edition on a detail page. The player always uses its active file. */
 export function SubtitleSearch(target: Target) {
+  const backgroundColor = useThemeColor("--color-bg");
   const [open, setOpen] = useState(false);
   const [selected, setSelected] = useState<MediaFileId | null>(null);
   const versions = "versions" in target ? target.versions : [];
@@ -39,7 +41,7 @@ export function SubtitleSearch(target: Target) {
         onRequestClose={() => setOpen(false)}
         supportedOrientations={["portrait", "landscape"]}
       >
-        <View className="flex-1 bg-bg">
+        <SafeAreaProvider style={{ backgroundColor }}>
           <SafeAreaView style={{ flex: 1 }}>
             <View className="flex-row items-center justify-between px-5">
               <Text variant="heading">OpenSubtitles</Text>
@@ -71,7 +73,7 @@ export function SubtitleSearch(target: Target) {
               ) : null}
             </ScrollView>
           </SafeAreaView>
-        </View>
+        </SafeAreaProvider>
       </Modal>
     </>
   );
