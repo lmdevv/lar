@@ -22,7 +22,7 @@ import {
 } from "@lar-media/contracts/models/scan";
 import { createHash } from "node:crypto";
 import { Bytes, EpochMillis, Milliseconds } from "@lar-media/contracts/units";
-import { Effect, Option, Schema } from "effect";
+import { Effect, Option, Schema, Struct } from "effect";
 
 import { ArtworkSource } from "../artwork/artwork-keys.ts";
 import type { LibraryFolder, ReprobedFile, ScannedFile } from "../library/library-sink.ts";
@@ -369,7 +369,7 @@ export const toScannedEpisode = Effect.fnUntraced(function* (
   metadata: EpisodeMetadata,
   seal: SealArtwork,
 ) {
-  return {
+  const episode: ScannedEpisode = {
     seasonNumber: metadata.season,
     episodeNumber: metadata.episodes[0],
     name: metadata.title ?? null,
@@ -385,7 +385,11 @@ export const toScannedEpisode = Effect.fnUntraced(function* (
     rating: communityRating(metadata.rating),
     externalIds: idsOrNull(metadata.ids),
     seasonExternalIds: idsOrNull(metadata.seasonIds),
-  } satisfies ScannedEpisode;
+  };
+
+  return metadata.preserveExistingMetadata === true
+    ? Struct.assign(episode, { preserveExistingMetadata: true })
+    : episode;
 });
 
 /** The catalog credits of merged credits, at most `CREDIT_BATCH_LIMIT`. */

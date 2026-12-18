@@ -2,7 +2,9 @@ import {
   Cache,
   Context,
   Data,
+  Duration,
   Effect,
+  Exit,
   FileSystem,
   Layer,
   Match,
@@ -11,6 +13,7 @@ import {
   type PlatformError,
   Schema,
   Stream,
+  Struct,
 } from "effect";
 
 import type { LibraryId } from "@lar-media/contracts/ids";
@@ -39,7 +42,7 @@ type MovieName = Extract<MediaName, { readonly _tag: "Movie" }>;
 
 type EpisodeName = Extract<MediaName, { readonly _tag: "Episode" }>;
 
-import { type LocalMetadata, type NfoKind, parseNfo } from "./nfo.ts";
+import { type ExternalIds, type LocalMetadata, type NfoKind, parseNfo } from "./nfo.ts";
 import { ScanActivity } from "./scan-activity.ts";
 import { sidecarSubtitles } from "./sidecar-subtitles.ts";
 
@@ -200,6 +203,29 @@ const isWithin = (root: string, candidate: string, separator: string): boolean =
 
 const SEASON_FOLDER = /^(?:season|series|staffel|saison|s)[ ._-]*\d{1,3}$|^specials?$/i;
 
+const normaliseTitleIdentity = (title: string): string =>
+  title
+    .normalize("NFKD")
+    .replaceAll(/[\u0300-\u036f]/gu, "")
+    .normalize("NFKC")
+    .toLowerCase()
+    .replaceAll("&", "and")
+    .replaceAll(/[^\p{L}\p{N}]+/gu, " ")
+    .trim()
+    .replace(/^(?:the|a|an) /u, "");
+
+const titleIdentityKey = (
+  kind: "movie" | "show",
+  title: string,
+  year: number | undefined,
+): string | null => {
+  const normalized = normaliseTitleIdentity(title);
+
+  return normalized === ""
+    ? null
+    : `${kind}\u0000${normalized}\u0000${year === undefined ? "" : String(year)}`;
+};
+
 interface WalkResult {
   readonly folders: ReadonlyMap<string, ReadonlyArray<string>>;
   readonly media: ReadonlyArray<string>;
@@ -289,9 +315,54 @@ type Written = Data.TaggedEnum<{
 
 const WrittenFile = Data.taggedEnum<Written>();
 
-interface Described {
-  readonly title: MetadataResolver.TitleMetadata | undefined;
-  readonly episode: MetadataResolver.EpisodeMetadata | undefined;
+type ResolvedShow = Effect.Success<ReturnType<MetadataResolver.Interface["title"]>>;
+
+type ShowCacheKey = readonly [
+  string | undefined,
+  string,
+  number | undefined,
+  string | undefined,
+  string | undefined,
+  string | undefined,
+];
+
+const showKeyId = ([showFolder, showTitle, showYear, tvdb, tmdb, imdb]: ShowCacheKey): string =>
+  JSON.stringify([
+    showFolder ?? null,
+    showTitle,
+    showYear ?? null,
+    tvdb ?? null,
+    tmdb ?? null,
+    imdb ?? null,
+  ]);
+
+const sameExternalIds = (left: ExternalIds, right: ExternalIds): boolean =>
+  left.tvdb === right.tvdb && left.tmdb === right.tmdb && left.imdb === right.imdb;
+
+const idsCompatible = (left: ExternalIds, right: ExternalIds): boolean =>
+  (left.tvdb === undefined || right.tvdb === undefined || left.tvdb === right.tvdb) &&
+  (left.tmdb === undefined || right.tmdb === undefined || left.tmdb === right.tmdb) &&
+  (left.imdb === undefined || right.imdb === undefined || left.imdb === right.imdb);
+
+type DescribeOutcome =
+  | {
+      readonly status: "ready";
+      readonly title: MetadataResolver.TitleMetadata | undefined;
+      readonly episode: MetadataResolver.EpisodeMetadata | undefined;
+    }
+  | { readonly status: "preserveExisting" }
+  | {
+      readonly status: "deferShow";
+      readonly showKey: ShowCacheKey;
+      readonly fallbackShow: ResolvedShow;
+    };
+
+interface DeferredEpisode {
+  readonly file: StatResult;
+  readonly probe: MediaProbe;
+  readonly name: EpisodeName;
+  readonly showKey: ShowCacheKey;
+  readonly fallbackShow: ResolvedShow;
 }
 
 interface Counters {
@@ -438,6 +509,30 @@ export const make = Effect.gen(function* () {
       const previous = new Map(
         (yield* sink.previousIndex(libraryFolder)).map((file) => [file.relativePath, file]),
       );
+
+      const previousFolders = new Set<string>();
+      const previousTitles = new Set<string>();
+
+      for (const relativePath of previous.keys()) {
+        let folder = parentOf(relativePath);
+
+        while (folder !== "") {
+          previousFolders.add(folder);
+          folder = parentOf(folder);
+        }
+
+        const parsed = parseMediaPath(relativePath);
+
+        if (MediaName.guards.Movie(parsed)) {
+          const identity = titleIdentityKey("movie", parsed.title, parsed.year);
+
+          if (identity !== null) previousTitles.add(identity);
+        } else if (MediaName.guards.Episode(parsed)) {
+          const identity = titleIdentityKey("show", parsed.showTitle, parsed.showYear);
+
+          if (identity !== null) previousTitles.add(identity);
+        }
+      }
 
       const counters: Counters = {
         discovered: 0,
@@ -638,23 +733,105 @@ export const make = Effect.gen(function* () {
           listings.map((found) => actorImage(found, name)).find((image) => image !== undefined);
       });
 
-      const showCache = yield* Cache.make({
-        capacity: 10_000,
-        lookup: ([showFolder, showTitle, showYear, tvdb, tmdb, imdb]: readonly [
-          string | undefined,
-          string,
-          number | undefined,
-          string | undefined,
-          string | undefined,
-          string | undefined,
-        ]) =>
+      const resolvedShows = new Map<string, ResolvedShow>();
+      const resolvedShowsByIdentity = new Map<string, Array<ResolvedShow>>();
+      const deferredEpisodes: Array<DeferredEpisode> = [];
+
+      const rememberResolvedShow = (key: ShowCacheKey, resolved: ResolvedShow): void => {
+        resolvedShows.set(showKeyId(key), resolved);
+
+        const [, showTitle, showYear] = key;
+
+        const identities = new Set(
+          [
+            titleIdentityKey("show", showTitle, showYear),
+            ...(resolved.outcome.status === "matched"
+              ? [titleIdentityKey("show", resolved.metadata.title, resolved.metadata.year)]
+              : []),
+          ].filter((identity): identity is string => identity !== null),
+        );
+
+        for (const identity of identities) {
+          const existing = resolvedShowsByIdentity.get(identity);
+
+          if (existing === undefined) {
+            resolvedShowsByIdentity.set(identity, [resolved]);
+            continue;
+          }
+
+          if (resolved.outcome.status === "matched") {
+            const alreadyRecorded = existing.some(
+              (candidate) =>
+                candidate.outcome.status === "matched" &&
+                candidate.providerId === resolved.providerId &&
+                idsCompatible(candidate.metadata.ids, resolved.metadata.ids),
+            );
+
+            if (alreadyRecorded) continue;
+
+            const updated = existing.filter(
+              (candidate) =>
+                candidate.outcome.status === "matched" ||
+                !idsCompatible(candidate.metadata.ids, resolved.metadata.ids),
+            );
+
+            updated.push(resolved);
+            resolvedShowsByIdentity.set(identity, updated);
+            continue;
+          }
+
+          const covered = existing.some((candidate) =>
+            candidate.outcome.status === "matched"
+              ? idsCompatible(candidate.metadata.ids, resolved.metadata.ids)
+              : sameExternalIds(candidate.metadata.ids, resolved.metadata.ids),
+          );
+
+          if (!covered) existing.push(resolved);
+        }
+      };
+
+      const resolveShowForDeferred = (entry: DeferredEpisode): ResolvedShow => {
+        const exact = resolvedShows.get(showKeyId(entry.showKey));
+
+        if (
+          exact !== undefined &&
+          idsCompatible(entry.fallbackShow.metadata.ids, exact.metadata.ids)
+        ) {
+          return exact;
+        }
+
+        const identity = titleIdentityKey(
+          "show",
+          entry.fallbackShow.metadata.title,
+          entry.fallbackShow.metadata.year,
+        );
+
+        if (identity === null) return entry.fallbackShow;
+
+        const candidates = resolvedShowsByIdentity.get(identity);
+
+        if (candidates === undefined) return entry.fallbackShow;
+
+        const compatible = candidates.filter((candidate) =>
+          idsCompatible(entry.fallbackShow.metadata.ids, candidate.metadata.ids),
+        );
+
+        const [match] = compatible;
+
+        return compatible.length === 1 && match !== undefined ? match : entry.fallbackShow;
+      };
+
+      const showCache = yield* Cache.makeWith(
+        (key: ShowCacheKey) =>
           Effect.gen(function* () {
+            const [showFolder, showTitle, showYear, tvdb, tmdb, imdb] = key;
+
             const local =
               showFolder === undefined
                 ? Option.none()
                 : yield* readNfo(showFolder, ["tvshow.nfo"], "show");
 
-            return yield* resolver.title({
+            const resolved = yield* resolver.title({
               kind: "show",
               title: showTitle,
               year: showYear,
@@ -663,8 +840,21 @@ export const make = Effect.gen(function* () {
               artwork: showFolder === undefined ? {} : showArtwork(listing(showFolder)),
               actorImages: yield* actorImagesIn(showFolder === undefined ? [] : [showFolder]),
             });
+
+            if (resolved.outcome.status !== "failed") {
+              rememberResolvedShow(key, resolved);
+            }
+
+            return resolved;
           }),
-      });
+        {
+          capacity: 10_000,
+          timeToLive: (exit) =>
+            Exit.isSuccess(exit) && exit.value.outcome.status !== "failed"
+              ? Duration.infinity
+              : Duration.zero,
+        },
+      );
 
       const ownFolders = new Map<string, boolean>();
 
@@ -683,7 +873,7 @@ export const make = Effect.gen(function* () {
       const describeMovie = Effect.fn("LibraryScanner.describeMovie")(function* (
         relativePath: string,
         name: MovieName,
-      ) {
+      ): Effect.fn.Return<DescribeOutcome> {
         const folder = parentOf(relativePath);
         const stem = stemOf(relativePath);
         const ownFolder = isOwnFolder(folder);
@@ -704,59 +894,118 @@ export const make = Effect.gen(function* () {
           actorImages: yield* actorImagesIn([folder]),
         });
 
-        return { title: resolved.metadata, episode: undefined };
+        const movieIdentity = titleIdentityKey("movie", name.title, name.year);
+
+        const preserveExisting =
+          resolved.outcome.status === "failed" &&
+          (previous.has(relativePath) ||
+            (ownFolder && previousFolders.has(folder)) ||
+            (movieIdentity !== null && previousTitles.has(movieIdentity)));
+
+        return preserveExisting
+          ? { status: "preserveExisting" }
+          : { status: "ready", title: resolved.metadata, episode: undefined };
       });
+
+      const describeEpisodeWithShow = Effect.fn("LibraryScanner.describeEpisodeWithShow")(
+        function* (
+          relativePath: string,
+          name: EpisodeName,
+          show: ResolvedShow,
+        ): Effect.fn.Return<DescribeOutcome> {
+          const folder = parentOf(relativePath);
+          const inSeasonFolder = SEASON_FOLDER.test(folder.split("/").at(-1) ?? "");
+          const showFolderPath = inSeasonFolder ? parentOf(folder) : folder;
+          const showFolder = showFolderPath === "" ? undefined : showFolderPath;
+
+          const local = yield* readNfo(
+            folder,
+            [`${stemOf(relativePath)}.nfo`],
+            "episode",
+            name.episodes[0],
+          );
+
+          const resolvedEpisode = yield* resolver.episode(show.providerId, {
+            name,
+            local: Option.getOrUndefined(local),
+            still: episodeThumb(relativePath, listing(folder)),
+            actorImages: yield* actorImagesIn(
+              showFolder === undefined || showFolder === folder ? [folder] : [folder, showFolder],
+            ),
+            seasonPoster:
+              showFolder === undefined
+                ? undefined
+                : seasonPoster(
+                    name.season,
+                    listing(showFolder),
+                    inSeasonFolder ? listing(folder) : undefined,
+                  ),
+          });
+
+          if (resolvedEpisode.outcome.status === "failed") {
+            if (previous.has(relativePath)) {
+              return { status: "preserveExisting" };
+            }
+
+            return {
+              status: "ready",
+              title: show.metadata,
+              episode: Struct.assign(resolvedEpisode.metadata, {
+                preserveExistingMetadata: true,
+              }),
+            };
+          }
+
+          return { status: "ready", title: show.metadata, episode: resolvedEpisode.metadata };
+        },
+      );
 
       const describeEpisode = Effect.fn("LibraryScanner.describeEpisode")(function* (
         relativePath: string,
         name: EpisodeName,
-      ) {
+      ): Effect.fn.Return<DescribeOutcome> {
         const folder = parentOf(relativePath);
         const inSeasonFolder = SEASON_FOLDER.test(folder.split("/").at(-1) ?? "");
         const showFolderPath = inSeasonFolder ? parentOf(folder) : folder;
         const showFolder = showFolderPath === "" ? undefined : showFolderPath;
 
-        const show = yield* Cache.get(showCache, [
+        const showKey: ShowCacheKey = [
           showFolder,
           name.showTitle,
           name.showYear,
           name.showIds.tvdb,
           name.showIds.tmdb,
           name.showIds.imdb,
-        ] as const);
+        ];
 
-        const local = yield* readNfo(
-          folder,
-          [`${stemOf(relativePath)}.nfo`],
-          "episode",
-          name.episodes[0],
-        );
+        const show = yield* Cache.get(showCache, showKey);
 
-        const episode = yield* resolver.episode(show.providerId, {
-          name,
-          local: Option.getOrUndefined(local),
-          still: episodeThumb(relativePath, listing(folder)),
-          actorImages: yield* actorImagesIn(
-            showFolder === undefined || showFolder === folder ? [folder] : [folder, showFolder],
-          ),
-          seasonPoster:
-            showFolder === undefined
-              ? undefined
-              : seasonPoster(
-                  name.season,
-                  listing(showFolder),
-                  inSeasonFolder ? listing(folder) : undefined,
-                ),
-        });
+        const showIdentity = titleIdentityKey("show", name.showTitle, name.showYear);
 
-        return { title: show.metadata, episode };
+        const existingShow =
+          previous.has(relativePath) ||
+          (showFolder !== undefined && previousFolders.has(showFolder)) ||
+          (showIdentity !== null && previousTitles.has(showIdentity));
+
+        if (show.outcome.status === "failed") {
+          return existingShow
+            ? { status: "preserveExisting" }
+            : { status: "deferShow", showKey, fallbackShow: show };
+        }
+
+        return yield* describeEpisodeWithShow(relativePath, name, show);
       });
 
-      const describe = (relativePath: string, name: MediaName): Effect.Effect<Described> =>
+      const describe = (relativePath: string, name: MediaName): Effect.Effect<DescribeOutcome> =>
         MediaName.match(name, {
           Movie: (movie) => describeMovie(relativePath, movie),
           Episode: (episode) => describeEpisode(relativePath, episode),
-          Extra: () => Effect.succeed<Described>({ title: undefined, episode: undefined }),
+          Extra: () =>
+            Effect.succeed<DescribeOutcome>({
+              status: "ready",
+              title: undefined,
+              episode: undefined,
+            }),
         });
 
       const fail = (relativePath: string, reason: string) =>
@@ -835,6 +1084,28 @@ export const make = Effect.gen(function* () {
           ),
         );
 
+      const toScannedWritten = (
+        file: StatResult,
+        name: MediaName,
+        probe: MediaProbe,
+        title: MetadataResolver.TitleMetadata | undefined,
+        episode: MetadataResolver.EpisodeMetadata | undefined,
+      ): Written =>
+        WrittenFile.Scanned({
+          file: {
+            relativePath: file.relativePath,
+            sizeBytes: file.sizeBytes,
+            modifiedAtMs: file.modifiedAtMs,
+            sidecarDigest: file.sidecarDigest,
+            name,
+            probe,
+            probeRevision: PROBE_REVISION,
+            subtitles: sidecarSubtitles(file.relativePath, listing(parentOf(file.relativePath))),
+            title,
+            episode,
+          },
+        });
+
       const processFile = (file: StatResult) =>
         Effect.gen(function* () {
           const probe = yield* probed(file);
@@ -843,24 +1114,31 @@ export const make = Effect.gen(function* () {
           const name = parseMediaPath(file.relativePath);
           const described = yield* describe(file.relativePath, name);
 
-          return Option.some<Written>(
-            WrittenFile.Scanned({
-              file: {
-                relativePath: file.relativePath,
-                sizeBytes: file.sizeBytes,
-                modifiedAtMs: file.modifiedAtMs,
-                sidecarDigest: file.sidecarDigest,
-                name,
+          if (described.status === "preserveExisting") {
+            yield* fail(
+              file.relativePath,
+              "metadata provider request failed; kept existing title metadata",
+            );
+
+            return Option.none<Written>();
+          }
+
+          if (described.status === "deferShow") {
+            if (MediaName.guards.Episode(name)) {
+              deferredEpisodes.push({
+                file,
                 probe: probe.value,
-                probeRevision: PROBE_REVISION,
-                subtitles: sidecarSubtitles(
-                  file.relativePath,
-                  listing(parentOf(file.relativePath)),
-                ),
-                title: described.title,
-                episode: described.episode,
-              },
-            }),
+                name,
+                showKey: described.showKey,
+                fallbackShow: described.fallbackShow,
+              });
+            }
+
+            return Option.none<Written>();
+          }
+
+          return Option.some(
+            toScannedWritten(file, name, probe.value, described.title, described.episode),
           );
         });
 
@@ -878,6 +1156,38 @@ export const make = Effect.gen(function* () {
         return reading === "reprobe" ? reprobeFile(file) : processFile(file);
       };
 
+      const flushBatch = (batch: ReadonlyArray<Written>) =>
+        Effect.gen(function* () {
+          const scanned = batch.flatMap((written) =>
+            WrittenFile.$is("Scanned")(written) ? [written.file] : [],
+          );
+
+          const reprobed = batch.flatMap((written) =>
+            WrittenFile.$is("Reprobed")(written) ? [written.file] : [],
+          );
+
+          if (scanned.length > 0) yield* sink.upsertBatch(libraryFolder, scanned);
+
+          const stored =
+            reprobed.length > 0
+              ? yield* sink.reprobed(libraryFolder, reprobed)
+              : { written: 0, unfit: [] };
+
+          for (const relativePath of stored.unfit) {
+            yield* Effect.logWarning("LibraryScanner.probe_kept").pipe(
+              Effect.annotateLogs({
+                relativePath,
+                reason: "the new probe does not fit beside the rest of the file's row",
+              }),
+            );
+          }
+
+          counters.processed += scanned.length;
+          counters.reprobed += stored.written;
+          counters.reprobeKept += reprobed.length - stored.written;
+          yield* report("processing");
+        });
+
       yield* Stream.fromIterable(walked.media).pipe(
         Stream.mapEffect(statFile, { concurrency: STAT_CONCURRENCY }),
         Stream.filter(Option.isSome),
@@ -887,39 +1197,52 @@ export const make = Effect.gen(function* () {
         Stream.map((written) => written.value),
         Stream.grouped(BATCH_SIZE),
         Stream.buffer({ capacity: 1 }),
-        Stream.runForEach((batch) =>
+        Stream.runForEach(flushBatch),
+      );
+
+      if (deferredEpisodes.length > 0) {
+        const resolveDeferredEpisode = (entry: DeferredEpisode) =>
           Effect.gen(function* () {
-            const scanned = batch.flatMap((written) =>
-              WrittenFile.$is("Scanned")(written) ? [written.file] : [],
+            const show = resolveShowForDeferred(entry);
+
+            const described = yield* describeEpisodeWithShow(
+              entry.file.relativePath,
+              entry.name,
+              show,
             );
 
-            const reprobed = batch.flatMap((written) =>
-              WrittenFile.$is("Reprobed")(written) ? [written.file] : [],
-            );
-
-            if (scanned.length > 0) yield* sink.upsertBatch(libraryFolder, scanned);
-
-            const stored =
-              reprobed.length > 0
-                ? yield* sink.reprobed(libraryFolder, reprobed)
-                : { written: 0, unfit: [] };
-
-            for (const relativePath of stored.unfit) {
-              yield* Effect.logWarning("LibraryScanner.probe_kept").pipe(
-                Effect.annotateLogs({
-                  relativePath,
-                  reason: "the new probe does not fit beside the rest of the file's row",
-                }),
+            if (described.status !== "ready") {
+              yield* fail(
+                entry.file.relativePath,
+                "metadata provider request failed; kept existing title metadata",
               );
+
+              return Option.none<Written>();
             }
 
-            counters.processed += scanned.length;
-            counters.reprobed += stored.written;
-            counters.reprobeKept += reprobed.length - stored.written;
-            yield* report("processing");
+            return Option.some(
+              toScannedWritten(
+                entry.file,
+                entry.name,
+                entry.probe,
+                described.title,
+                described.episode,
+              ),
+            );
+          });
+
+        yield* Stream.fromIterable(deferredEpisodes).pipe(
+          Stream.mapEffect(resolveDeferredEpisode, {
+            concurrency: PROBE_CONCURRENCY,
+            unordered: true,
           }),
-        ),
-      );
+          Stream.filter(Option.isSome),
+          Stream.map((written) => written.value),
+          Stream.grouped(BATCH_SIZE),
+          Stream.buffer({ capacity: 1 }),
+          Stream.runForEach(flushBatch),
+        );
+      }
 
       const present = new Set(walked.media);
       const missing = [...previous.keys()].filter((relativePath) => !present.has(relativePath));

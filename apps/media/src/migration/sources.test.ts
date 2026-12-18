@@ -1,10 +1,19 @@
+import { createServer } from "node:http";
+import type { AddressInfo, Socket } from "node:net";
+
 import type { MigrationCredentials } from "@lar-media/contracts/models/migration";
 import { assert, layer } from "@effect/vitest";
-import { Effect, Redacted, Schema } from "effect";
-import { FetchHttpClient } from "effect/http";
+import { Effect, Layer, Predicate, Redacted, Schema, type Scope } from "effect";
 
 import type { SourceError, SourceSession } from "./source-plugin.ts";
-import { failureReasonOf } from "./source-plugin.ts";
+import {
+  failureReasonOf,
+  SourceAuthFailed,
+  SourceHostLookup,
+  SourceRequestDenied,
+  SourceUnreachable,
+  validateSourceUrl,
+} from "./source-plugin.ts";
 import { openSource } from "./sources.ts";
 import {
   FIXTURE_API_KEY,
@@ -34,8 +43,13 @@ const password = (username: string, value: string): MigrationCredentials => ({
 
 const withServer = <A, E, R>(
   start: () => Promise<RecordedServer>,
-  use: (server: RecordedServer) => Effect.Effect<A, E, R>,
-) => Effect.acquireUseRelease(Effect.promise(start), use, (server) => Effect.promise(server.close));
+  use: (server: RecordedServer) => Effect.Effect<A, E, R | Scope.Scope>,
+) =>
+  Effect.acquireUseRelease(
+    Effect.promise(start),
+    (server) => Effect.scoped(use(server)),
+    (server) => Effect.promise(server.close),
+  );
 
 const readAll = (session: SourceSession) =>
   Effect.all({
@@ -50,7 +64,7 @@ const reason = <A, R>(effect: Effect.Effect<A, SourceError, R>) =>
   effect.pipe(Effect.flip, Effect.map(failureReasonOf));
 
 const refusal = (source: "jellyfin" | "plex", url: string, credentials: MigrationCredentials) =>
-  reason(openSource(source, { url, credentials }));
+  reason(Effect.scoped(openSource(source, { url, credentials })));
 
 const { ids } = jellyfinRecording;
 
@@ -93,10 +107,50 @@ const withPolicies =
 const dashed = (id: string): string =>
   [id.slice(0, 8), id.slice(8, 12), id.slice(12, 16), id.slice(16, 20), id.slice(20)].join("-");
 
+const failingLookup = async () => {
+  throw Object.assign(new Error("ENOTFOUND"), { code: "ENOTFOUND" });
+};
+
+const emptyLookup = async () => [];
+
+const convexHostLookup = async (hostname: string) => {
+  if (hostname === "convex-backend" || hostname === "convex-alias.internal") {
+    return [{ address: "10.0.0.5", family: 4 }] as const;
+  }
+
+  if (hostname === "convex-mapped-alias.internal") {
+    return [{ address: "::ffff:10.0.0.5", family: 6 }] as const;
+  }
+
+  return [];
+};
+
+const throwingConvexLookup = async (hostname: string) => {
+  if (hostname === "unresolvable-convex.invalid") {
+    throw Object.assign(new Error("ENOTFOUND"), { code: "ENOTFOUND" });
+  }
+
+  if (hostname === "target-alias.internal") {
+    return [{ address: "10.0.0.5", family: 4 }] as const;
+  }
+
+  return [];
+};
+
+const emptyConvexLookup = async (hostname: string) => {
+  if (hostname === "unresolvable-convex.invalid") return [];
+
+  if (hostname === "target-alias.internal") {
+    return [{ address: "10.0.0.5", family: 4 }] as const;
+  }
+
+  return [];
+};
+
 const refusedKey = (server: RecordedServer) =>
   refusal("jellyfin", server.url, token(FIXTURE_API_KEY));
 
-layer(FetchHttpClient.layer, { excludeTestServices: true })(
+layer(Layer.empty, { excludeTestServices: true })(
   "Jellyfin plugin (recorded from Jellyfin 12.2)",
   (it) => {
     it.effect("reads users, libraries, items, watch state, collections, and locked fields", () =>
@@ -290,7 +344,7 @@ layer(FetchHttpClient.layer, { excludeTestServices: true })(
   },
 );
 
-layer(FetchHttpClient.layer, { excludeTestServices: true })(
+layer(Layer.empty, { excludeTestServices: true })(
   "Plex plugin (written from the Plex API documentation)",
   (it) => {
     it.effect(
@@ -418,3 +472,395 @@ layer(FetchHttpClient.layer, { excludeTestServices: true })(
     );
   },
 );
+
+layer(Layer.empty, { excludeTestServices: true })("Migration target URL validation", (it) => {
+  it.effect("rejects cloud metadata addresses and hostnames before issuing requests", () =>
+    Effect.gen(function* () {
+      const blocked = [
+        "http://169.254.169.254/latest/meta-data",
+        "http://169.254.0.1:8096",
+        "http://[::ffff:169.254.169.254]",
+        "http://[fe80::1]:8096",
+        "http://[febf::1]",
+        "http://[fd00:ec2::254]/latest/meta-data",
+        "http://metadata.google.internal/computeMetadata/v1",
+        "http://metadata.google.internal.",
+        "http://metadata.goog",
+        "http://sub.metadata.goog",
+      ];
+
+      for (const url of blocked) {
+        for (const source of ["jellyfin", "plex"] as const) {
+          const error = yield* Effect.scoped(
+            openSource(source, {
+              url,
+              credentials: token("secret"),
+            }),
+          ).pipe(Effect.flip);
+
+          assert.instanceOf(error, SourceRequestDenied, `${source} ${url}`);
+        }
+      }
+    }),
+  );
+
+  it.effect("rejects Lar's own Convex origins while allowing ordinary local and LAN hosts", () =>
+    withServer(startJellyfinFixture, (server) =>
+      Effect.gen(function* () {
+        for (const url of [
+          "http://127.0.0.1:3210",
+          "http://localhost:3210",
+          "http://[::1]:3211",
+          "http://[::ffff:127.0.0.1]:3210",
+        ]) {
+          const error = yield* openSource("jellyfin", {
+            url,
+            credentials: token(FIXTURE_API_KEY),
+          }).pipe(Effect.flip);
+
+          assert.instanceOf(error, SourceRequestDenied, url);
+        }
+
+        const blockedByOption = yield* openSource("jellyfin", {
+          url: server.url,
+          credentials: token(FIXTURE_API_KEY),
+          blockedOrigins: [server.url],
+        }).pipe(Effect.flip);
+
+        assert.instanceOf(blockedByOption, SourceRequestDenied);
+        assert.deepStrictEqual(server.requests, []);
+
+        const previousConvexUrl = process.env["CONVEX_URL"];
+        const previousSiteUrl = process.env["CONVEX_SITE_URL"];
+
+        try {
+          process.env["CONVEX_URL"] = server.url;
+          delete process.env["CONVEX_SITE_URL"];
+
+          const blockedByEnv = yield* openSource("plex", {
+            url: server.url,
+            credentials: token(FIXTURE_PLEX_TOKEN),
+          }).pipe(Effect.flip);
+
+          assert.instanceOf(blockedByEnv, SourceRequestDenied);
+          assert.deepStrictEqual(server.requests, []);
+
+          delete process.env["CONVEX_URL"];
+          process.env["CONVEX_SITE_URL"] = server.url;
+
+          const blockedBySiteEnv = yield* openSource("jellyfin", {
+            url: server.url.replace("127.0.0.1", "localhost"),
+            credentials: token(FIXTURE_API_KEY),
+          }).pipe(Effect.flip);
+
+          assert.instanceOf(blockedBySiteEnv, SourceRequestDenied);
+          assert.deepStrictEqual(server.requests, []);
+
+          const blockedByIpv4MappedEnv = yield* openSource("jellyfin", {
+            url: server.url.replace("127.0.0.1", "[::ffff:127.0.0.1]"),
+            credentials: token(FIXTURE_API_KEY),
+          }).pipe(Effect.flip);
+
+          assert.instanceOf(blockedByIpv4MappedEnv, SourceRequestDenied);
+          assert.deepStrictEqual(server.requests, []);
+
+          process.env["CONVEX_URL"] = "http://10.0.0.5:4567";
+          delete process.env["CONVEX_SITE_URL"];
+
+          const blockedByMappedLanConvex = yield* openSource("plex", {
+            url: "http://[::ffff:10.0.0.5]:4567",
+            credentials: token(FIXTURE_PLEX_TOKEN),
+          }).pipe(Effect.flip);
+
+          assert.instanceOf(blockedByMappedLanConvex, SourceRequestDenied);
+
+          const blockedByMappedDnsConvex = yield* openSource("jellyfin", {
+            url: "http://convex-alias.example:4567",
+            credentials: token(FIXTURE_API_KEY),
+          }).pipe(
+            Effect.provideService(SourceHostLookup, async () => [
+              { address: "::ffff:10.0.0.5", family: 6 },
+            ]),
+            Effect.flip,
+          );
+
+          assert.instanceOf(blockedByMappedDnsConvex, SourceRequestDenied);
+
+          process.env["CONVEX_URL"] = "http://convex-backend:3210";
+          delete process.env["CONVEX_SITE_URL"];
+
+          const blockedByConvexIp = yield* openSource("jellyfin", {
+            url: "http://10.0.0.5:3210",
+            credentials: token(FIXTURE_API_KEY),
+          }).pipe(Effect.provideService(SourceHostLookup, convexHostLookup), Effect.flip);
+
+          assert.instanceOf(blockedByConvexIp, SourceRequestDenied);
+
+          const blockedByConvexMappedIp = yield* openSource("plex", {
+            url: "http://[::ffff:10.0.0.5]:3210",
+            credentials: token(FIXTURE_PLEX_TOKEN),
+          }).pipe(Effect.provideService(SourceHostLookup, convexHostLookup), Effect.flip);
+
+          assert.instanceOf(blockedByConvexMappedIp, SourceRequestDenied);
+
+          const blockedByConvexAlias = yield* openSource("jellyfin", {
+            url: "http://convex-alias.internal:3210",
+            credentials: token(FIXTURE_API_KEY),
+          }).pipe(Effect.provideService(SourceHostLookup, convexHostLookup), Effect.flip);
+
+          assert.instanceOf(blockedByConvexAlias, SourceRequestDenied);
+
+          const blockedByConvexMappedAlias = yield* openSource("plex", {
+            url: "http://convex-mapped-alias.internal:3210",
+            credentials: token(FIXTURE_PLEX_TOKEN),
+          }).pipe(Effect.provideService(SourceHostLookup, convexHostLookup), Effect.flip);
+
+          assert.instanceOf(blockedByConvexMappedAlias, SourceRequestDenied);
+
+          const allowedDifferentPort = yield* validateSourceUrl(
+            "jellyfin",
+            "http://10.0.0.5:8096",
+          ).pipe(Effect.provideService(SourceHostLookup, convexHostLookup));
+
+          assert.strictEqual(allowedDifferentPort.host, "10.0.0.5:8096");
+        } finally {
+          if (previousConvexUrl === undefined) delete process.env["CONVEX_URL"];
+          else process.env["CONVEX_URL"] = previousConvexUrl;
+
+          if (previousSiteUrl === undefined) delete process.env["CONVEX_SITE_URL"];
+          else process.env["CONVEX_SITE_URL"] = previousSiteUrl;
+        }
+
+        const lan = yield* validateSourceUrl("jellyfin", "http://192.168.1.50:8096");
+
+        assert.strictEqual(lan.host, "192.168.1.50:8096");
+
+        const session = yield* openSource("jellyfin", {
+          url: server.url,
+          credentials: token(FIXTURE_API_KEY),
+        });
+
+        assert.strictEqual(session.server.version, jellyfinRecording.version);
+        assert.isAbove(server.requests.length, 0);
+      }),
+    ),
+  );
+
+  it.effect("fails closed with SourceUnreachable when DNS resolution fails", () =>
+    Effect.gen(function* () {
+      const validatedError = yield* validateSourceUrl(
+        "jellyfin",
+        "http://unresolvable.invalid:8096",
+      ).pipe(Effect.provideService(SourceHostLookup, failingLookup), Effect.flip);
+
+      assert.instanceOf(validatedError, SourceUnreachable);
+
+      const openError = yield* Effect.scoped(
+        openSource("jellyfin", {
+          url: "http://unresolvable.invalid:8096",
+          credentials: token(FIXTURE_API_KEY),
+        }),
+      ).pipe(Effect.provideService(SourceHostLookup, failingLookup), Effect.flip);
+
+      assert.instanceOf(openError, SourceUnreachable);
+      assert.strictEqual(failureReasonOf(openError), "unreachable");
+
+      const emptyError = yield* validateSourceUrl("plex", "http://empty-dns.invalid:32400").pipe(
+        Effect.provideService(SourceHostLookup, emptyLookup),
+        Effect.flip,
+      );
+
+      assert.instanceOf(emptyError, SourceUnreachable);
+    }),
+  );
+
+  it.effect(
+    "fails closed with SourceRequestDenied on the same port when a configured Convex hostname lookup fails or returns empty",
+    () =>
+      Effect.gen(function* () {
+        const previousConvexUrl = process.env["CONVEX_URL"];
+        const previousSiteUrl = process.env["CONVEX_SITE_URL"];
+
+        try {
+          process.env["CONVEX_URL"] = "http://unresolvable-convex.invalid:3210";
+          delete process.env["CONVEX_SITE_URL"];
+
+          for (const lookup of [throwingConvexLookup, emptyConvexLookup] as const) {
+            const deniedLiteralIp = yield* openSource("jellyfin", {
+              url: "http://10.0.0.5:3210",
+              credentials: token(FIXTURE_API_KEY),
+            }).pipe(Effect.provideService(SourceHostLookup, lookup), Effect.flip);
+
+            assert.instanceOf(deniedLiteralIp, SourceRequestDenied);
+
+            const deniedMappedIp = yield* validateSourceUrl(
+              "plex",
+              "http://[::ffff:10.0.0.5]:3210",
+            ).pipe(Effect.provideService(SourceHostLookup, lookup), Effect.flip);
+
+            assert.instanceOf(deniedMappedIp, SourceRequestDenied);
+
+            const deniedAlias = yield* openSource("jellyfin", {
+              url: "http://target-alias.internal:3210",
+              credentials: token(FIXTURE_API_KEY),
+            }).pipe(Effect.provideService(SourceHostLookup, lookup), Effect.flip);
+
+            assert.instanceOf(deniedAlias, SourceRequestDenied);
+
+            const allowedLiteralIp = yield* validateSourceUrl(
+              "jellyfin",
+              "http://10.0.0.5:8096",
+            ).pipe(Effect.provideService(SourceHostLookup, lookup));
+
+            assert.strictEqual(allowedLiteralIp.host, "10.0.0.5:8096");
+
+            const allowedAlias = yield* validateSourceUrl(
+              "plex",
+              "http://target-alias.internal:32400",
+            ).pipe(Effect.provideService(SourceHostLookup, lookup));
+
+            assert.strictEqual(allowedAlias.host, "target-alias.internal:32400");
+          }
+        } finally {
+          if (previousConvexUrl === undefined) delete process.env["CONVEX_URL"];
+          else process.env["CONVEX_URL"] = previousConvexUrl;
+
+          if (previousSiteUrl === undefined) delete process.env["CONVEX_SITE_URL"];
+          else process.env["CONVEX_SITE_URL"] = previousSiteUrl;
+        }
+      }),
+  );
+
+  it.effect("rejects a metadata IP returned at connect-time DNS lookup (DNS rebinding)", () =>
+    withServer(startJellyfinFixture, (server) =>
+      Effect.gen(function* () {
+        const port = new URL(server.url).port;
+        let lookups = 0;
+
+        const rebindingLookup = async () => {
+          lookups += 1;
+
+          return lookups === 1
+            ? ([{ address: "127.0.0.1", family: 4 }] as const)
+            : ([{ address: "169.254.169.254", family: 4 }] as const);
+        };
+
+        const denied = yield* openSource("jellyfin", {
+          url: `http://rebind.test:${port}`,
+          credentials: token(FIXTURE_API_KEY),
+        }).pipe(Effect.provideService(SourceHostLookup, rebindingLookup), Effect.flip);
+
+        assert.instanceOf(denied, SourceRequestDenied);
+        assert.strictEqual(lookups, 2);
+        assert.deepStrictEqual(server.requests, []);
+
+        let rebindAfterOpen = false;
+
+        const lateRebindingLookup = async () =>
+          rebindAfterOpen
+            ? ([{ address: "::ffff:169.254.169.254", family: 6 }] as const)
+            : ([{ address: "127.0.0.1", family: 4 }] as const);
+
+        const session = yield* openSource("jellyfin", {
+          url: `http://late-rebind.test:${port}`,
+          credentials: token(FIXTURE_API_KEY),
+        }).pipe(Effect.provideService(SourceHostLookup, lateRebindingLookup));
+
+        rebindAfterOpen = true;
+        const lateDenied = yield* session.items.pipe(Effect.flip);
+
+        assert.instanceOf(lateDenied, SourceRequestDenied);
+      }),
+    ),
+  );
+
+  it.effect(
+    "closes HTTP agents and drains/cancels large 401 response bodies cleanly on scope exit",
+    () =>
+      Effect.gen(function* () {
+        const sockets = new Set<Socket>();
+        const closedWaiters: Array<() => void> = [];
+        const largeBody = Buffer.alloc(2 * 1024 * 1024, "x");
+
+        const server = createServer((_request, response) => {
+          response.writeHead(401, {
+            "content-type": "text/plain",
+            "content-length": String(largeBody.length),
+          });
+          response.end(largeBody);
+        });
+
+        server.on("connection", (socket) => {
+          sockets.add(socket);
+          socket.once("close", () => {
+            sockets.delete(socket);
+
+            if (sockets.size === 0) {
+              for (const resolve of closedWaiters.splice(0)) resolve();
+            }
+          });
+        });
+
+        const url = yield* Effect.promise(
+          () =>
+            new Promise<string>((resolve, reject) => {
+              server.once("error", reject);
+              server.listen(0, "127.0.0.1", () => {
+                const address = server.address();
+
+                if (address === null || Predicate.isString(address)) {
+                  reject(new Error("expected TCP address"));
+
+                  return;
+                }
+
+                const tcp: AddressInfo = address;
+
+                resolve(`http://127.0.0.1:${String(tcp.port)}`);
+              });
+            }),
+        );
+
+        try {
+          const error = yield* Effect.scoped(
+            openSource("plex", {
+              url,
+              credentials: token("bad-token"),
+            }),
+          ).pipe(Effect.flip);
+
+          assert.instanceOf(error, SourceAuthFailed);
+
+          if (sockets.size > 0) {
+            yield* Effect.promise(
+              () =>
+                new Promise<void>((resolve, reject) => {
+                  const timer = setTimeout(() => {
+                    reject(
+                      new Error(
+                        `Expected all sockets to close cleanly, ${String(sockets.size)} still open`,
+                      ),
+                    );
+                  }, 2000);
+
+                  closedWaiters.push(() => {
+                    clearTimeout(timer);
+                    resolve();
+                  });
+                }),
+            );
+          }
+
+          assert.strictEqual(sockets.size, 0);
+        } finally {
+          for (const socket of sockets) socket.destroy();
+          yield* Effect.promise(
+            () =>
+              new Promise<void>((resolve) => {
+                server.close(() => resolve());
+              }),
+          );
+        }
+      }),
+  );
+});

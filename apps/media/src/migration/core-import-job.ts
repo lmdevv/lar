@@ -17,8 +17,7 @@ import {
 } from "@lar-media/contracts/server-functions";
 import type { Lease } from "@lar-media/contracts/server-functions";
 import type { CallError } from "@lar-media/sdk/effect";
-import { Duration, Effect, Match, type Redacted } from "effect";
-import type { HttpClient } from "effect/http";
+import { Duration, Effect, Match, Option, type Redacted } from "effect";
 
 import * as CoreJobs from "../core/core-jobs.ts";
 import type { JobStopped } from "../core/core-jobs.ts";
@@ -152,9 +151,11 @@ const runImport = Effect.fn("CoreImports.run")(function* (
     credentialsBinding(state.serverId, state.plan.sourceUrl),
   ).pipe(Effect.mapError((error) => new JobFailed({ message: error.message, retry: false })));
 
-  const session = yield* openSource(state.source, { url: state.plan.sourceUrl, credentials }).pipe(
-    Effect.mapError((error) => sourceJobFailure(error, state.source)),
-  );
+  const session = yield* openSource(state.source, {
+    url: state.plan.sourceUrl,
+    credentials,
+    blockedOrigins: Option.toArray(config.convexUrl),
+  }).pipe(Effect.mapError((error) => sourceJobFailure(error, state.source)));
 
   const libraries = state.plan.libraries.length;
   let at = state.checkpoint;
@@ -352,7 +353,7 @@ const runImport = Effect.fn("CoreImports.run")(function* (
   yield* report({ done: total, total, message: PHASE_MESSAGES.done });
 
   return doneMessage(imported);
-});
+}, Effect.scoped);
 
 /** The Jellyfin and Plex import kinds' handlers, opening sealed credentials with `sealKey`. */
 export const handlers = (
@@ -360,11 +361,11 @@ export const handlers = (
 ): Effect.Effect<
   ReadonlyArray<CoreJobs.AnyHandler>,
   never,
-  CoreSession.Service | MediaConfig.Service | LibraryScanner.Service | HttpClient.HttpClient
+  CoreSession.Service | MediaConfig.Service | LibraryScanner.Service
 > =>
   Effect.gen(function* () {
     const context = yield* Effect.context<
-      CoreSession.Service | MediaConfig.Service | LibraryScanner.Service | HttpClient.HttpClient
+      CoreSession.Service | MediaConfig.Service | LibraryScanner.Service
     >();
 
     const run = (lease: Lease, report: Parameters<CoreJobs.Handler["run"]>[1]) =>

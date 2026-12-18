@@ -52,12 +52,13 @@ export const routesLayer = Layer.mergeAll(
 const SPAN_BASE = "http://media.invalid";
 
 /** The paths whose URLs carry tickets or OAuth parameters, never recorded in automatic spans. */
-const TICKETED_PATHS = ["/media/", "/music/", "/api/oauth/"] as const;
+const TICKETED_PATHS = ["/media/", "/music/", "/artwork/", "/api/oauth/"] as const;
 
 /**
- * Whether Effect's automatic server span may record request URL `url`: never for `/media/` and
- * `/music/`, whose URLs carry tickets, and never for a URL the span would read with another host,
- * as it reads `//invite/<code>` or `/\invite/<code>`, exporting the code as the whole path.
+ * Whether Effect's automatic server span may record request URL `url`: never for `/media/`,
+ * `/music/`, `/artwork/`, or `/api/oauth/`, whose URLs carry tickets or OAuth parameters, and
+ * never for a URL the span would read with another host, as it reads `//invite/<code>` or
+ * `/\invite/<code>`, exporting the code as the whole path.
  */
 export const tracesRequest = (url: string): boolean => {
   const parsed = URL.parse(url, SPAN_BASE);

@@ -278,6 +278,7 @@ export const scannedEpisode = v.object({
   rating: v.optional(nullable(communityRating)),
   externalIds: v.optional(externalIds),
   seasonExternalIds: v.optional(externalIds),
+  preserveExistingMetadata: v.optional(v.boolean()),
 });
 
 /** A media file the scanner found. */

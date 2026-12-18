@@ -1,4 +1,4 @@
-import { Cache, Context, Duration, Effect, Exit, Layer, Option, Schema } from "effect";
+import { Cache, Context, Duration, Effect, Exit, Layer, Match, Predicate, Schema } from "effect";
 
 import type { Artwork } from "../library/artwork.ts";
 import type { MediaName } from "../library/media-naming.ts";
@@ -115,6 +115,12 @@ export const EpisodeMetadata = Schema.Struct({
   still: Schema.optional(ImageRef),
   seasonPoster: Schema.optional(ImageRef),
   sources: Schema.Array(MetadataSource),
+  /**
+   * True when the season lookup at the provider failed transiently and these fields are a local
+   * fallback; the catalog inserts a new season/episode from them or preserves existing stored
+   * season/episode metadata and credits.
+   */
+  preserveExistingMetadata: Schema.optional(Schema.Boolean),
 });
 
 /** Merged episode metadata. */
@@ -138,9 +144,29 @@ interface EpisodeInput {
   readonly actorImages: (name: string) => string | undefined;
 }
 
+/** Outcome of looking up a title at the active metadata provider. */
+type TitleLookupOutcome =
+  | { readonly status: "matched"; readonly providerId: string }
+  | { readonly status: "notFound" }
+  | { readonly status: "failed"; readonly error: MetadataPlugin.MetadataError };
+
+/** Merged title metadata with the provider match outcome. */
 interface ResolvedTitle {
   readonly metadata: TitleMetadata;
   readonly providerId: string | undefined;
+  readonly outcome: TitleLookupOutcome;
+}
+
+/** Outcome of looking up an episode's season at the active metadata provider. */
+type EpisodeLookupOutcome =
+  | { readonly status: "matched" }
+  | { readonly status: "notFound" }
+  | { readonly status: "failed"; readonly error: MetadataPlugin.MetadataError };
+
+/** Merged episode metadata with the provider season lookup outcome. */
+interface ResolvedEpisode {
+  readonly metadata: EpisodeMetadata;
+  readonly outcome: EpisodeLookupOutcome;
 }
 
 /** Resolves merged metadata. Never fails. */
@@ -149,7 +175,7 @@ export interface Interface {
   readonly episode: (
     showProviderId: string | undefined,
     input: EpisodeInput,
-  ) => Effect.Effect<EpisodeMetadata>;
+  ) => Effect.Effect<ResolvedEpisode>;
 }
 
 /** The metadata resolver. */
@@ -441,25 +467,41 @@ const mergeEpisode = (
 
 const LOOKUP_CACHE = { capacity: 4096, success: Duration.hours(1) };
 
-const cacheSuccessesOnly = <A, E>(exit: Exit.Exit<Option.Option<A>, E>): Duration.Duration =>
-  Exit.isSuccess(exit) && Option.isSome(exit.value) ? LOOKUP_CACHE.success : Duration.zero;
+type CachedLookup<A> =
+  | { readonly status: "matched"; readonly value: A }
+  | { readonly status: "notFound" }
+  | { readonly status: "failed"; readonly error: MetadataPlugin.MetadataError };
+
+const cacheMatchedOnly = <A, E>(exit: Exit.Exit<CachedLookup<A>, E>): Duration.Duration =>
+  Exit.isSuccess(exit) && exit.value.status === "matched" ? LOOKUP_CACHE.success : Duration.zero;
+
+const isNotFound = (error: MetadataPlugin.MetadataError): boolean =>
+  Predicate.isTagged(error, "MetadataRequestFailed") && error.status === 404;
 
 const make = Effect.gen(function* () {
   const plugin = yield* MetadataPlugin.Service;
   const omdb = yield* Omdb.Service;
 
-  const logged =
+  const lookup =
     (operation: string) =>
-    <A>(effect: Effect.Effect<A, MetadataPlugin.MetadataError>): Effect.Effect<Option.Option<A>> =>
+    <A>(
+      effect: Effect.Effect<A | undefined, MetadataPlugin.MetadataError>,
+    ): Effect.Effect<CachedLookup<A>> =>
       effect.pipe(
-        Effect.asSome,
-        Effect.catchTag("MetadataProviderUnavailable", () => Effect.succeedNone),
-        Effect.catch((error) =>
-          Effect.logWarning("MetadataResolver.provider_failed", error).pipe(
-            Effect.annotateLogs({ operation, provider: plugin.manifest.id }),
-            Effect.as(Option.none<A>()),
-          ),
+        Effect.map((value): CachedLookup<A> =>
+          value === undefined ? { status: "notFound" } : { status: "matched", value },
         ),
+        Effect.catchTag("MetadataProviderUnavailable", () =>
+          Effect.succeed<CachedLookup<A>>({ status: "notFound" }),
+        ),
+        Effect.catch((error) => {
+          if (isNotFound(error)) return Effect.succeed<CachedLookup<A>>({ status: "notFound" });
+
+          return Effect.logWarning("MetadataResolver.provider_failed", error).pipe(
+            Effect.annotateLogs({ operation, provider: plugin.manifest.id }),
+            Effect.as<CachedLookup<A>>({ status: "failed", error }),
+          );
+        }),
       );
 
   const providerTitle = Effect.fn("MetadataResolver.providerTitle")(function* (query: TitleQuery) {
@@ -476,22 +518,22 @@ const make = Effect.gen(function* () {
   // Plain objects and arrays are compared structurally by `Equal`, so equal queries share one
   // lookup, including concurrent ones from episodes of the same show.
   const titles = yield* Cache.makeWith(
-    (query: TitleQuery) => logged("title")(providerTitle(query)),
+    (query: TitleQuery) => lookup("title")(providerTitle(query)),
     {
       capacity: LOOKUP_CACHE.capacity,
-      timeToLive: cacheSuccessesOnly,
+      timeToLive: cacheMatchedOnly,
     },
   );
 
   const seasons = yield* Cache.makeWith(
     ([showId, season]: readonly [string, number]) =>
-      logged("season")(plugin.seasonDetails(showId, season)),
-    { capacity: LOOKUP_CACHE.capacity, timeToLive: cacheSuccessesOnly },
+      lookup("season")(plugin.seasonDetails(showId, season)),
+    { capacity: LOOKUP_CACHE.capacity, timeToLive: cacheMatchedOnly },
   );
 
   const collections = yield* Cache.makeWith(
-    (collectionId: string) => logged("collection")(plugin.collectionDetails(collectionId)),
-    { capacity: LOOKUP_CACHE.capacity, timeToLive: cacheSuccessesOnly },
+    (collectionId: string) => lookup("collection")(plugin.collectionDetails(collectionId)),
+    { capacity: LOOKUP_CACHE.capacity, timeToLive: cacheMatchedOnly },
   );
 
   const title = Effect.fn("MetadataResolver.title")(function* (input: TitleInput) {
@@ -512,24 +554,45 @@ const make = Effect.gen(function* () {
       ids,
     };
 
-    const provider = available ? Option.getOrUndefined(yield* Cache.get(titles, query)) : undefined;
+    const titleLookup: CachedLookup<ProviderTitle> = available
+      ? yield* Cache.get(titles, query)
+      : { status: "notFound" };
+
+    const provider = titleLookup.status === "matched" ? titleLookup.value : undefined;
+
+    const outcome: TitleLookupOutcome = Match.value(titleLookup).pipe(
+      Match.when({ status: "matched" }, ({ value }): TitleLookupOutcome => ({
+        status: "matched",
+        providerId: value.providerId,
+      })),
+      Match.when({ status: "failed" }, ({ error }): TitleLookupOutcome => ({
+        status: "failed",
+        error,
+      })),
+      Match.when({ status: "notFound" }, (): TitleLookupOutcome => ({ status: "notFound" })),
+      Match.exhaustive,
+    );
+
     const collectionId = provider?.collection?.providerId;
 
     const imdb = input.local?.ids.imdb ?? input.nameIds.imdb ?? provider?.ids.imdb;
 
-    const [collection, scores] = yield* Effect.all(
+    const [collectionLookup, scores] = yield* Effect.all(
       [
         collectionId === undefined || input.local?.collection?.overview !== undefined
-          ? Effect.succeedNone
+          ? Effect.succeed<CachedLookup<ProviderCollection>>({ status: "notFound" })
           : Cache.get(collections, collectionId),
         imdb === undefined ? Effect.succeed({}) : omdb.ratings(imdb),
       ],
       { concurrency: "unbounded" },
     );
 
+    const collection = collectionLookup.status === "matched" ? collectionLookup.value : undefined;
+
     return {
-      metadata: mergeTitle(input, provider, scores, Option.getOrUndefined(collection)),
+      metadata: mergeTitle(input, provider, scores, collection),
       providerId: provider?.providerId,
+      outcome,
     } satisfies ResolvedTitle;
   });
 
@@ -537,21 +600,34 @@ const make = Effect.gen(function* () {
     showProviderId: string | undefined,
     input: EpisodeInput,
   ) {
-    const season =
+    const seasonLookup: CachedLookup<MetadataPlugin.ProviderSeason> =
       showProviderId === undefined
-        ? undefined
-        : Option.getOrUndefined(
-            yield* Cache.get(seasons, [showProviderId, input.name.season] as const),
-          );
+        ? { status: "notFound" }
+        : yield* Cache.get(seasons, [showProviderId, input.name.season] as const);
+
+    const season = seasonLookup.status === "matched" ? seasonLookup.value : undefined;
+
+    const outcome: EpisodeLookupOutcome = Match.value(seasonLookup).pipe(
+      Match.when({ status: "matched" }, (): EpisodeLookupOutcome => ({ status: "matched" })),
+      Match.when({ status: "failed" }, ({ error }): EpisodeLookupOutcome => ({
+        status: "failed",
+        error,
+      })),
+      Match.when({ status: "notFound" }, (): EpisodeLookupOutcome => ({ status: "notFound" })),
+      Match.exhaustive,
+    );
 
     const providerEpisode = season?.episodes.find(
       (candidate) => candidate.episode === input.name.episodes[0],
     );
 
-    return mergeEpisode(input, providerEpisode, {
-      poster: season?.images.poster,
-      ids: season?.ids ?? {},
-    });
+    return {
+      metadata: mergeEpisode(input, providerEpisode, {
+        poster: season?.images.poster,
+        ids: season?.ids ?? {},
+      }),
+      outcome,
+    } satisfies ResolvedEpisode;
   });
 
   return Service.of({ title, episode });

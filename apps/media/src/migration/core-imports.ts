@@ -23,13 +23,14 @@ import {
   Crypto,
   Duration,
   Effect,
+  Exit,
   FileSystem,
   Layer,
   Option,
   type Redacted,
   Ref,
+  Scope,
 } from "effect";
-import type { HttpClient } from "effect/http";
 
 import * as CoreSession from "../core/core-session.ts";
 import * as LibraryScanner from "../library/library-scanner.ts";
@@ -64,6 +65,7 @@ interface Connection {
   readonly url: string;
   readonly credentials: MigrationCredentials;
   readonly session: SourceSession;
+  readonly scope: Scope.Closeable;
   readonly mappings: ReadonlyArray<PathMapping>;
   readonly view: ImportConnection;
   readonly expiresAt: number;
@@ -294,9 +296,28 @@ const make = (sealKey: Redacted.Redacted) =>
     const scanner = yield* LibraryScanner.Service;
     const fs = yield* FileSystem.FileSystem;
     const crypto = yield* Crypto.Crypto;
-    const context = yield* Effect.context<HttpClient.HttpClient>();
+    const serviceScope = yield* Effect.scope;
     const connections = yield* Ref.make<ReadonlyMap<string, Connection>>(new Map());
     const reads = coreReads(core);
+
+    const closeScopes = (expired: ReadonlyArray<Connection>) =>
+      Effect.forEach(expired, (entry) => Scope.close(entry.scope, Exit.void), { discard: true });
+
+    const pruneExpired = (now: number) =>
+      Ref.modify(connections, (all) => {
+        const live = new Map<string, Connection>();
+        const expired: Array<Connection> = [];
+
+        for (const [id, entry] of all) {
+          if (entry.expiresAt > now) live.set(id, entry);
+          else expired.push(entry);
+        }
+
+        return [{ live, expired }, live] as const;
+      }).pipe(
+        Effect.tap(({ expired }) => closeScopes(expired)),
+        Effect.map(({ live }) => live),
+      );
 
     const newConnectionId = crypto.randomBytes(18).pipe(
       Effect.map((bytes) => Buffer.from(bytes).toString("base64url")),
@@ -317,11 +338,7 @@ const make = (sealKey: Redacted.Redacted) =>
 
     const connectionOf = Effect.fnUntraced(function* (connectionId: string, requester: UserId) {
       const now = yield* Clock.currentTimeMillis;
-
-      const live = yield* Ref.updateAndGet(
-        connections,
-        (all) => new Map([...all].filter(([, entry]) => entry.expiresAt > now)),
-      );
+      const live = yield* pruneExpired(now);
 
       const found = live.get(connectionId);
 
@@ -341,98 +358,121 @@ const make = (sealKey: Redacted.Redacted) =>
       yield* requireImporter(requester);
 
       const url = args.url.replace(/\/+$/u, "");
+      const connectionScope = yield* Scope.fork(serviceScope);
 
-      const opened = yield* openSource(args.source, { url, credentials: args.credentials }).pipe(
-        Effect.provide(context),
+      const opened = yield* openSource(args.source, {
+        url,
+        credentials: args.credentials,
+        blockedOrigins: Option.toArray(config.convexUrl),
+      }).pipe(
+        Scope.provide(connectionScope),
         Effect.map((session) => ({ session })),
         Effect.catchTag(SOURCE_ERROR_TAGS, (error) => Effect.succeed(sourceFailure(error))),
+        Effect.onError(() => Scope.close(connectionScope, Exit.void)),
       );
 
-      if (isSourceFailure(opened)) return opened;
+      if (isSourceFailure(opened)) {
+        yield* Scope.close(connectionScope, Exit.void);
+
+        return opened;
+      }
 
       const { session } = opened;
 
-      const given = (args.pathMappings ?? []).map((mapping) => ({
-        from: normalizePath(mapping.from),
-        to: normalizePath(mapping.to),
-      }));
+      const view = yield* Effect.gen(function* () {
+        const given = (args.pathMappings ?? []).map((mapping) => ({
+          from: normalizePath(mapping.from),
+          to: normalizePath(mapping.to),
+        }));
 
-      const folders = session.libraries
-        .filter((library) => library.kind !== "other")
-        .flatMap((library) => library.paths);
+        const folders = session.libraries
+          .filter((library) => library.kind !== "other")
+          .flatMap((library) => library.paths);
 
-      const inferred = yield* inferMappings(folders, given, config.libraryRoots).pipe(
-        Effect.provideService(FileSystem.FileSystem, fs),
-      );
+        const inferred = yield* inferMappings(folders, given, config.libraryRoots).pipe(
+          Effect.provideService(FileSystem.FileSystem, fs),
+        );
 
-      const mappings = [...given, ...inferred];
+        const mappings = [...given, ...inferred];
 
-      const targets = yield* allPages(
-        (cursor) => core.call(serverFunctions.importTargets, { cursor }),
-        (page) => page.users,
-      );
+        const targets = yield* allPages(
+          (cursor) => core.call(serverFunctions.importTargets, { cursor }),
+          (page) => page.users,
+        );
 
-      const now = yield* Clock.currentTimeMillis;
-      const expiresAt = now + Duration.toMillis(CONNECTION_TTL);
-      const connectionId = yield* newConnectionId;
+        const now = yield* Clock.currentTimeMillis;
+        const expiresAt = now + Duration.toMillis(CONNECTION_TTL);
+        const connectionId = yield* newConnectionId;
 
-      const view: ImportConnection = {
-        status: "connected",
-        connectionId,
-        source: args.source,
-        serverName: session.server.name,
-        version: session.server.version,
-        users: session.users.map((user) => ({
-          sourceUserId: user.userId,
-          name: user.name,
-          email: user.email,
-          isAdmin: user.isAdmin,
-          suggestion: suggestUser(user, targets),
-          history: user.history,
-        })),
-        libraries: session.libraries.map((library) => ({
-          sourceLibraryId: library.libraryId,
-          name: library.name,
-          kind: library.kind,
-          folders: library.paths.map((sourcePath) => ({
-            sourcePath,
-            localPath: toLocalPath(sourcePath, mappings, config.libraryRoots),
-          })),
-        })),
-        pathMappings: [
-          ...given.map((mapping) => ({ from: mapping.from, to: mapping.to, inferred: false })),
-          ...inferred.map((mapping) => ({ from: mapping.from, to: mapping.to, inferred: true })),
-        ],
-        expiresAt: EpochMillis.make(expiresAt),
-      };
-
-      yield* Ref.update(connections, (all) => {
-        const live = new Map([...all].filter(([, entry]) => entry.expiresAt > now));
-
-        live.set(connectionId, {
+        const nextView: ImportConnection = {
+          status: "connected",
           connectionId,
-          requester,
           source: args.source,
-          url,
-          credentials: args.credentials,
-          session,
-          mappings,
-          view,
-          expiresAt,
-          dryRun: Option.none(),
+          serverName: session.server.name,
+          version: session.server.version,
+          users: session.users.map((user) => ({
+            sourceUserId: user.userId,
+            name: user.name,
+            email: user.email,
+            isAdmin: user.isAdmin,
+            suggestion: suggestUser(user, targets),
+            history: user.history,
+          })),
+          libraries: session.libraries.map((library) => ({
+            sourceLibraryId: library.libraryId,
+            name: library.name,
+            kind: library.kind,
+            folders: library.paths.map((sourcePath) => ({
+              sourcePath,
+              localPath: toLocalPath(sourcePath, mappings, config.libraryRoots),
+            })),
+          })),
+          pathMappings: [
+            ...given.map((mapping) => ({ from: mapping.from, to: mapping.to, inferred: false })),
+            ...inferred.map((mapping) => ({ from: mapping.from, to: mapping.to, inferred: true })),
+          ],
+          expiresAt: EpochMillis.make(expiresAt),
+        };
+
+        const expired = yield* Ref.modify(connections, (all) => {
+          const live = new Map<string, Connection>();
+          const stale: Array<Connection> = [];
+
+          for (const [id, entry] of all) {
+            if (entry.expiresAt > now) live.set(id, entry);
+            else stale.push(entry);
+          }
+
+          live.set(connectionId, {
+            connectionId,
+            requester,
+            source: args.source,
+            url,
+            credentials: args.credentials,
+            session,
+            scope: connectionScope,
+            mappings,
+            view: nextView,
+            expiresAt,
+            dryRun: Option.none(),
+          });
+
+          return [stale, live] as const;
         });
 
-        return live;
-      });
+        yield* closeScopes(expired);
 
-      yield* Effect.logInfo("CoreImports.connected").pipe(
-        Effect.annotateLogs({
-          source: args.source,
-          users: view.users.length,
-          libraries: view.libraries.length,
-          inferredMappings: inferred.length,
-        }),
-      );
+        yield* Effect.logInfo("CoreImports.connected").pipe(
+          Effect.annotateLogs({
+            source: args.source,
+            users: nextView.users.length,
+            libraries: nextView.libraries.length,
+            inferredMappings: inferred.length,
+          }),
+        );
+
+        return nextView;
+      }).pipe(Effect.onError(() => Scope.close(connectionScope, Exit.void)));
 
       return view;
     });
@@ -563,5 +603,4 @@ export const layer = (
   | LibraryScanner.Service
   | FileSystem.FileSystem
   | Crypto.Crypto
-  | HttpClient.HttpClient
 > => Layer.effect(Service, make(sealKey));

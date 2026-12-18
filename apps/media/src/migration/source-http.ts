@@ -7,16 +7,20 @@
  * so source requests run with client tracing disabled; each operation records its own span with
  * the request path only.
  */
-import { Duration, Effect, Match, Predicate, Schedule, Schema } from "effect";
+import { NodeHttpClient } from "@effect/platform-node";
+import { Duration, Effect, Match, Predicate, Schedule, Schema, Stream } from "effect";
 import { HttpClient, HttpClientRequest, type HttpClientResponse } from "effect/http";
 
 import type { MigrationSource } from "@lar-media/contracts/models/jobs";
 
 import type { SourceError, SourceManifest } from "./source-plugin.ts";
 import {
+  createGuardedLookup,
   guardSourceRequests,
   SourceAuthFailed,
+  SourceHostLookup,
   SourceNotAdmin,
+  SourceRequestDenied,
   SourceUnexpectedResponse,
   SourceUnreachable,
 } from "./source-plugin.ts";
@@ -58,6 +62,8 @@ export interface SourceHttpOptions {
   readonly manifest: SourceManifest;
   /** Base URL without a trailing slash; paths are appended to it. */
   readonly baseUrl: string;
+  /** Internal origins (such as `CONVEX_URL`) requests may not target. */
+  readonly blockedOrigins?: ReadonlyArray<string> | undefined;
   /** Headers every request carries, such as the auth header. Kept out of spans and errors. */
   readonly headers: Readonly<Record<string, string>>;
   /**
@@ -102,10 +108,26 @@ const queryString = (params: QueryParams): string => {
   return text === "" ? "" : `?${text}`;
 };
 
-/** Builds the boundary over the process's HTTP client. */
+/** Builds the boundary over a Node HTTP client with connect-time DNS validation. */
 export const makeSourceHttp = Effect.fnUntraced(function* (options: SourceHttpOptions) {
-  const base = yield* HttpClient.HttpClient;
-  const client = guardSourceRequests(options.manifest, base);
+  const resolveHost = yield* SourceHostLookup;
+  const blockedOrigins = options.blockedOrigins ?? [];
+  const parsedBase = URL.parse(options.baseUrl);
+
+  const lookup =
+    parsedBase === null
+      ? undefined
+      : createGuardedLookup(options.source, parsedBase, blockedOrigins, resolveHost);
+
+  const agents = yield* NodeHttpClient.makeAgent(
+    lookup === undefined ? { keepAlive: false } : { keepAlive: false, lookup },
+  );
+
+  const base = yield* NodeHttpClient.makeNodeHttp.pipe(
+    Effect.provideService(NodeHttpClient.HttpAgent, agents),
+  );
+
+  const client = guardSourceRequests(options.manifest, base, blockedOrigins);
   const { source } = options;
 
   const unexpected = (operation: string, status: number | null, detail: string) =>
@@ -125,22 +147,37 @@ export const makeSourceHttp = Effect.fnUntraced(function* (options: SourceHttpOp
             Effect.fail(new SourceUnreachable({ source, operation, detail: "timed out" })),
         }),
         Effect.catchTags({
-          HttpClientError: (error) =>
-            Effect.fail(
+          HttpClientError: (error) => {
+            if (
+              Predicate.isTagged(error.reason, "TransportError") &&
+              error.reason.cause instanceof SourceRequestDenied
+            ) {
+              return Effect.fail(error.reason.cause);
+            }
+
+            return Effect.fail(
               Predicate.isTagged(error.reason, "TransportError")
                 ? new SourceUnreachable({ source, operation, detail: "no connection" })
                 : unexpected(operation, error.response?.status ?? null, "request failed"),
-            ),
+            );
+          },
         }),
         Effect.flatMap(
           (response): Effect.Effect<HttpClientResponse.HttpClientResponse, SourceError> => {
-            if (response.status === 401) return Effect.fail(new SourceAuthFailed({ source }));
+            if (response.status >= 200 && response.status < 300) {
+              return Effect.succeed(response);
+            }
 
-            if (response.status === 403) return Effect.fail(new SourceNotAdmin({ source }));
+            const failure: SourceError = Match.value(response.status).pipe(
+              Match.when(401, () => new SourceAuthFailed({ source })),
+              Match.when(403, () => new SourceNotAdmin({ source })),
+              Match.orElse(() => unexpected(operation, response.status, "unexpected status")),
+            );
 
-            return response.status >= 200 && response.status < 300
-              ? Effect.succeed(response)
-              : Effect.fail(unexpected(operation, response.status, "unexpected status"));
+            return Effect.scoped(Stream.toPull(response.stream)).pipe(
+              Effect.ignore,
+              Effect.andThen(Effect.fail(failure)),
+            );
           },
         ),
       );

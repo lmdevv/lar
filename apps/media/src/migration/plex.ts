@@ -12,7 +12,6 @@
  */
 import type { MetadataOverrides } from "@lar-media/contracts/models/catalog";
 import { Effect, Redacted, Schema } from "effect";
-import { HttpClient } from "effect/http";
 
 import { allPages, makeSourceHttp, type SourceHttp } from "./source-http.ts";
 import type {
@@ -27,7 +26,12 @@ import type {
   SourceTarget,
   SourceUser,
 } from "./source-plugin.ts";
-import { SourceAuthFailed, SourceNotAdmin, SourceVersionUnsupported } from "./source-plugin.ts";
+import {
+  SourceAuthFailed,
+  SourceNotAdmin,
+  SourceVersionUnsupported,
+  validateSourceUrl,
+} from "./source-plugin.ts";
 import { isVersionAtLeast } from "./versions.ts";
 
 const MINIMUM_VERSION = "1.24.0";
@@ -231,11 +235,12 @@ interface Listing {
 }
 
 const openSession = Effect.fnUntraced(function* (target: SourceTarget) {
+  const url = yield* validateSourceUrl("plex", target.url, target.blockedOrigins);
+
   if (target.credentials.kind !== "token") {
     return yield* new SourceAuthFailed({ source: "plex" });
   }
 
-  const url = new URL(target.url);
   const manifest = manifestFor(url);
   const token = Redacted.value(target.credentials.token);
 
@@ -243,6 +248,7 @@ const openSession = Effect.fnUntraced(function* (target: SourceTarget) {
     source: "plex",
     manifest,
     baseUrl: target.url,
+    blockedOrigins: target.blockedOrigins,
     headers: {
       "x-plex-token": token,
       "x-plex-product": "Lar migration",
@@ -445,18 +451,8 @@ const openSession = Effect.fnUntraced(function* (target: SourceTarget) {
   return session;
 });
 
-/** The Plex plugin over the process's HTTP client. */
-export const make = Effect.gen(function* () {
-  const client = yield* HttpClient.HttpClient;
-
-  const plugin: MigrationSourcePlugin = {
-    source: "plex",
-    open: (target) =>
-      openSession(target).pipe(
-        Effect.provideService(HttpClient.HttpClient, client),
-        Effect.withSpan("Plex.open"),
-      ),
-  };
-
-  return plugin;
+/** The Plex plugin with connect-time DNS validation. */
+export const make: Effect.Effect<MigrationSourcePlugin> = Effect.succeed({
+  source: "plex",
+  open: (target) => openSession(target).pipe(Effect.withSpan("Plex.open")),
 });

@@ -172,6 +172,7 @@ const fetchOnce = (options: Options, path: string, urlParams: Record<string, str
 
       const response = await fetch(url, {
         signal,
+        redirect: "manual",
         headers: { "user-agent": options.userAgent, accept: "application/json" },
       });
 

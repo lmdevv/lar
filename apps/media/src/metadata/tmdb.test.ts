@@ -48,6 +48,7 @@ const FIXTURES: ReadonlyMap<string, string> = new Map([
   ["/3/search/tv", JSON.stringify(searchTv)],
   ["/3/tv/99999", JSON.stringify(show)],
   ["/3/tv/99999/season/1", JSON.stringify(seasonOne)],
+  ["/3/tv/99999/season/2", JSON.stringify(seasonOne)],
   ["/3/collection/700001", JSON.stringify(collection)],
   ["/3/person/9001", JSON.stringify(person)],
 ]);
@@ -58,6 +59,7 @@ class FixtureServer extends Context.Service<
     readonly baseUrl: string;
     readonly requests: Ref.Ref<ReadonlyArray<string>>;
     readonly throttleNext: Ref.Ref<boolean>;
+    readonly failNext: Ref.Ref<boolean>;
   }
 >()("test/TmdbFixtureServer") {}
 
@@ -65,6 +67,7 @@ const fixtureServer = Layer.unwrap(
   Effect.gen(function* () {
     const requests = yield* Ref.make<ReadonlyArray<string>>([]);
     const throttleNext = yield* Ref.make(false);
+    const failNext = yield* Ref.make(false);
 
     const respond = Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
@@ -98,6 +101,10 @@ const fixtureServer = Layer.unwrap(
         });
       }
 
+      if (yield* Ref.getAndSet(failNext, false)) {
+        return HttpServerResponse.text('{"status_code":11}', { status: 503 });
+      }
+
       if (url.pathname.endsWith("/stalled")) yield* Effect.sleep(Duration.seconds(30));
       const body = FIXTURES.get(url.pathname);
 
@@ -114,7 +121,9 @@ const fixtureServer = Layer.unwrap(
     const service = Layer.effect(
       FixtureServer,
       HttpServer.addressFormattedWith((address) =>
-        Effect.succeed(FixtureServer.of({ baseUrl: `${address}/3`, requests, throttleNext })),
+        Effect.succeed(
+          FixtureServer.of({ baseUrl: `${address}/3`, requests, throttleNext, failNext }),
+        ),
       ),
     );
 
@@ -529,7 +538,7 @@ describe("TMDB plugin", () => {
             });
             assert.deepStrictEqual(resolved.metadata.sources, ["name", "nfo", "provider"]);
 
-            const episode = yield* resolver.episode(resolved.providerId, {
+            const resolvedEpisode = yield* resolver.episode(resolved.providerId, {
               name: {
                 _tag: "Episode",
                 showTitle: "Fixture Show",
@@ -545,6 +554,9 @@ describe("TMDB plugin", () => {
               actorImages: noActorImages,
             });
 
+            const episode = resolvedEpisode.metadata;
+
+            assert.deepStrictEqual(resolvedEpisode.outcome, { status: "matched" });
             assert.strictEqual(episode.title, "Pilot (Local)");
             assert.strictEqual(episode.plot, "Provider episode plot.");
             assert.deepStrictEqual(episode.still, {
@@ -571,6 +583,87 @@ describe("TMDB plugin", () => {
               ["actor", "creator", "producer"],
             );
           }),
+        );
+
+        withResolver.effect(
+          "distinguishes transient provider failures from notFound and does not cache failures",
+          () =>
+            Effect.gen(function* () {
+              const server = yield* FixtureServer;
+              const resolver = yield* MetadataResolver.Service;
+
+              const input = {
+                kind: "movie" as const,
+                title: "Remux Fixture",
+                // Year 2016 avoids the disk-cached 2015 search while still matching 2015 (±1 year).
+                year: 2016,
+                nameIds: {},
+                local: undefined,
+                artwork: {},
+                actorImages: noActorImages,
+              };
+
+              yield* Ref.set(server.failNext, true);
+              const failed = yield* resolver.title(input);
+
+              assert.strictEqual(failed.outcome.status, "failed");
+              assert.isUndefined(failed.providerId);
+
+              const recovered = yield* resolver.title(input);
+
+              assert.deepStrictEqual(recovered.outcome, {
+                status: "matched",
+                providerId: "500001",
+              });
+              assert.strictEqual(recovered.providerId, "500001");
+              assert.strictEqual(recovered.metadata.plot, "Codecs collide.");
+
+              const missing = yield* resolver.title({
+                ...input,
+                title: "Nonexistent Film",
+                year: 1999,
+                nameIds: { tmdb: "404404" },
+              });
+
+              assert.deepStrictEqual(missing.outcome, { status: "notFound" });
+              assert.isUndefined(missing.providerId);
+
+              const episodeInput = {
+                name: {
+                  _tag: "Episode" as const,
+                  showTitle: "Fixture Show",
+                  showYear: 2021,
+                  season: 2,
+                  episodes: [1] as const,
+                  episodeTitle: "Pilot",
+                  showIds: {},
+                },
+                local: undefined,
+                still: undefined,
+                seasonPoster: undefined,
+                actorImages: noActorImages,
+              };
+
+              yield* Ref.set(server.failNext, true);
+              const failedSeason = yield* resolver.episode("99999", episodeInput);
+
+              assert.strictEqual(failedSeason.outcome.status, "failed");
+              assert.deepStrictEqual(failedSeason.metadata.credits, []);
+
+              const recoveredSeason = yield* resolver.episode("99999", episodeInput);
+
+              assert.deepStrictEqual(recoveredSeason.outcome, { status: "matched" });
+              assert.strictEqual(recoveredSeason.metadata.ids.tmdb, "1001");
+              assert.strictEqual(recoveredSeason.metadata.seasonIds.tmdb, "2001");
+              assert.strictEqual(recoveredSeason.metadata.credits.length, 3);
+
+              const missingSeason = yield* resolver.episode("99999", {
+                ...episodeInput,
+                name: { ...episodeInput.name, season: 99 },
+              });
+
+              assert.deepStrictEqual(missingSeason.outcome, { status: "notFound" });
+            }),
         );
       });
     },

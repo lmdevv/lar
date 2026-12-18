@@ -12,18 +12,20 @@ import { createNodeServer, serve, tracesRequest } from "./http-server.ts";
 const run = <A, E>(effect: Effect.Effect<A, E>): Promise<A> => Effect.runPromise(effect);
 
 describe("server spans", () => {
-  it("traces paths on this server outside /media/ and /music/", () => {
+  it("traces paths on this server outside ticketed and OAuth routes", () => {
     for (const url of ["/api/health", "/invite/code", "/%5Cinvite/code", "/sign-in?redirect=x"]) {
       expect(tracesRequest(url), url).toBe(true);
     }
   });
 
-  it("traces no playback URL and no URL a span would read with another host", () => {
+  it("traces no ticketed or OAuth URL and no URL a span would read with another host", () => {
     for (const url of [
       "/media/hls/abc/1/index.m3u8?token=x",
       "/./media/hls/abc/1/index.m3u8?token=x",
       "/media/music/stream/abc?ticket=x&p=fmp4-aac",
       "/music/art/0123?ticket=x",
+      "/artwork/0123?ticket=x",
+      "/./artwork/0123?ticket=x",
       "/api/oauth/authorize?client_id=mc_1&state=s",
       "//invite/code",
       "/\\invite/code",

@@ -1,6 +1,5 @@
 import type { MigrationSource } from "@lar-media/contracts/models/jobs";
-import { Effect } from "effect";
-import type { HttpClient } from "effect/http";
+import { Effect, type Scope } from "effect";
 
 import * as Jellyfin from "./jellyfin.ts";
 import * as Plex from "./plex.ts";
@@ -20,7 +19,7 @@ export const SOURCE_ERROR_TAGS = [
 export const openSource = (
   source: MigrationSource,
   target: SourceTarget,
-): Effect.Effect<SourceSession, SourceError, HttpClient.HttpClient> =>
+): Effect.Effect<SourceSession, SourceError, Scope.Scope> =>
   (source === "jellyfin" ? Jellyfin.make : Plex.make).pipe(
     Effect.flatMap((plugin) => plugin.open(target)),
   );

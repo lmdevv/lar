@@ -214,7 +214,14 @@ const makeSink = Effect.fnUntraced(function* (
           ),
         ];
 
-        if (file.episode === undefined || upserted.episodeId === null) return titleWrites;
+        if (
+          file.episode === undefined ||
+          upserted.episodeId === null ||
+          (file.episode.preserveExistingMetadata === true && upserted.episodeCreditsHash !== null)
+        ) {
+          return titleWrites;
+        }
+
         const episodeCredits = yield* toScannedCredits(folder, file.episode.credits, keys.seal);
         const episodeHash = digestOf(episodeCredits);
 

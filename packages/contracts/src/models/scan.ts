@@ -78,6 +78,11 @@ export const ScannedEpisode = Schema.Struct({
   rating: Schema.optionalKey(Schema.NullOr(CommunityRating)),
   externalIds: Schema.optionalKey(ExternalIds),
   seasonExternalIds: Schema.optionalKey(ExternalIds),
+  /**
+   * True when the episode came from a local fallback during a provider failure; the catalog
+   * inserts a new season/episode from it, or keeps an existing season/episode's stored metadata.
+   */
+  preserveExistingMetadata: Schema.optionalKey(Schema.Boolean),
 });
 
 /** A scanned episode. */

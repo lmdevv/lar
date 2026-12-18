@@ -1217,6 +1217,8 @@ in
 
       environment = {
         NODE_ENV = "production";
+        # Give libuv enough worker threads so concurrent file I/O, DNS, and crypto do not stall behind four.
+        UV_THREADPOOL_SIZE = "64";
         HOST = "127.0.0.1";
         PORT = toString ports.media;
         LAR_BASE_URL = publicUrl;

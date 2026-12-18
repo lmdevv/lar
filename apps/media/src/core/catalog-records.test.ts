@@ -24,6 +24,7 @@ import {
   matchKeyOf,
   toCatalogProbe,
   toResolvedMediaFile,
+  toScannedEpisode,
   toScannedItem,
   versionNameOf,
 } from "./catalog-records.ts";
@@ -162,6 +163,35 @@ describe.skipIf(!hasFfmpeg)("catalog records", () => {
           matchKeyOf({ ...title, kind: "show", ids: { tmdb: "603" } }),
           "show:tmdb:603",
         );
+      }),
+    );
+
+    it.effect("propagates preserveExistingMetadata on degraded episode records only when set", () =>
+      Effect.gen(function* () {
+        const keys = yield* ArtworkKeys.Service;
+        const folder = { libraryId: LibraryId.make("shows"), root: "/shows" };
+
+        const base = {
+          season: 1,
+          episodes: [1] as const,
+          title: "Pilot",
+          ids: {},
+          seasonIds: {},
+          credits: [],
+          sources: ["name" as const],
+        };
+
+        const normal = yield* toScannedEpisode(folder, base, keys.seal);
+
+        assert.isFalse("preserveExistingMetadata" in normal);
+
+        const degraded = yield* toScannedEpisode(
+          folder,
+          { ...base, preserveExistingMetadata: true },
+          keys.seal,
+        );
+
+        assert.isTrue(degraded.preserveExistingMetadata);
       }),
     );
   });

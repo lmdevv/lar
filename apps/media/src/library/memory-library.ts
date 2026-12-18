@@ -4,6 +4,7 @@ import { MediaFileId, type LibraryId } from "@lar-media/contracts/ids";
 import { MediaFileNotFound } from "@lar-media/contracts/media-playback";
 import { Context, Effect, Layer, Ref, Struct } from "effect";
 
+import { matchKeyOf } from "../core/catalog-records.ts";
 import * as FileResolver from "../playback/file-resolver.ts";
 import * as LibrarySink from "./library-sink.ts";
 
@@ -47,6 +48,67 @@ const inFolder =
   (file: StoredFile): boolean =>
     file.folder.libraryId === folder.libraryId && file.folder.root === folder.root;
 
+const mergePreservedEpisode = (
+  files: ReadonlyMap<MediaFileId, StoredFile>,
+  libraryId: LibraryId,
+  record: LibrarySink.ScannedFile,
+): LibrarySink.ScannedFile => {
+  if (record.title === undefined || record.episode?.preserveExistingMetadata !== true) {
+    return record;
+  }
+
+  const showKey = matchKeyOf(record.title);
+  const { season, episodes } = record.episode;
+  const episodeNumber = episodes[0];
+
+  let existingSeason: LibrarySink.ScannedFile["episode"];
+  let existingEpisode: LibrarySink.ScannedFile["episode"];
+
+  for (const stored of files.values()) {
+    if (
+      stored.folder.libraryId !== libraryId ||
+      stored.record.title === undefined ||
+      stored.record.episode === undefined ||
+      matchKeyOf(stored.record.title) !== showKey ||
+      stored.record.episode.season !== season
+    ) {
+      continue;
+    }
+
+    if (
+      existingSeason === undefined ||
+      (existingSeason.preserveExistingMetadata === true &&
+        stored.record.episode.preserveExistingMetadata !== true)
+    ) {
+      existingSeason = stored.record.episode;
+    }
+
+    if (
+      stored.record.episode.episodes[0] === episodeNumber &&
+      (existingEpisode === undefined ||
+        (existingEpisode.preserveExistingMetadata === true &&
+          stored.record.episode.preserveExistingMetadata !== true))
+    ) {
+      existingEpisode = stored.record.episode;
+    }
+  }
+
+  if (existingEpisode !== undefined) {
+    return Struct.assign(record, { episode: existingEpisode });
+  }
+
+  if (existingSeason !== undefined) {
+    return Struct.assign(record, {
+      episode: Struct.assign(record.episode, {
+        seasonIds: existingSeason.seasonIds,
+        seasonPoster: existingSeason.seasonPoster,
+      }),
+    });
+  }
+
+  return record;
+};
+
 /** A fresh, empty store providing `LibrarySink`, `FileResolver`, and this inspection service. */
 export const layer: Layer.Layer<Service | LibrarySink.Service | FileResolver.Service> =
   Layer.effectContext(
@@ -83,7 +145,9 @@ export const layer: Layer.Layer<Service | LibrarySink.Service | FileResolver.Ser
           yield* updateFiles((files) => {
             for (const record of records) {
               const fileId = fileIdOf(folder.libraryId, record.relativePath);
-              files.set(fileId, { fileId, folder, record, missing: false });
+              const merged = mergePreservedEpisode(files, folder.libraryId, record);
+
+              files.set(fileId, { fileId, folder, record: merged, missing: false });
             }
           });
         }),
