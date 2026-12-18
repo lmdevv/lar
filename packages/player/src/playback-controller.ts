@@ -332,6 +332,8 @@ export interface ListenStore {
    * replacing what this player kept before.
    */
   readonly keep: (listens: ReadonlyArray<EndedListen>) => void;
+  /** Releases any browser resources held by this store (such as a `BroadcastChannel`). */
+  readonly close?: () => void;
 }
 
 /** Where playback stood when the page last saved it. */
@@ -668,6 +670,7 @@ export class PlaybackController {
    * until it took them, so its own keep can't write over them.
    */
   #left: "untaken" | "taking" | "taken" = "untaken";
+  #leftRun = 0;
 
   constructor(
     commands: MusicCommands,
@@ -757,7 +760,7 @@ export class PlaybackController {
 
     if (this.#left === "untaken") {
       this.#left = "taking";
-      void this.#takeLeft();
+      void this.#takeLeft(++this.#leftRun);
     }
 
     const saves = setInterval(() => {
@@ -797,6 +800,9 @@ export class PlaybackController {
       this.#env.nowPlaying.show(null, false, 0);
       this.#stopHealthProbe();
       this.#unload("stopped");
+      this.#leftRun += 1;
+      this.#left = "untaken";
+      this.#env.listens.close?.();
       this.#stop = null;
     };
 
@@ -2722,9 +2728,10 @@ export class PlaybackController {
   }
 
   /** Takes what players before this one left in the store, and sends it with this one's own. */
-  async #takeLeft(): Promise<void> {
+  async #takeLeft(run: number): Promise<void> {
     const left = await this.#env.listens.takeLeft();
 
+    if (run !== this.#leftRun) return;
     this.#left = "taken";
     this.#unsent = [...left, ...this.#unsent].slice(-UNSENT_KEPT);
     this.sendListens();

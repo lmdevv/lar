@@ -41,7 +41,13 @@ import { browserReports, flushOnPageHide } from "./browser-reports";
 import { JamTrail } from "./jam-trail";
 import { setMediaSessionHandlers, showNowPlaying } from "./media-session";
 import { PlaybackController } from "./playback-controller";
-import type { PlayerSettings, QueueEntry, QueueState, Receiver } from "./playback-controller";
+import type {
+  ListenStore,
+  PlayerSettings,
+  QueueEntry,
+  QueueState,
+  Receiver,
+} from "./playback-controller";
 import type { PlaybackReports } from "./playback-reports";
 import { queueStateOf, useQueueListing } from "./queue-listing";
 import type { QueueRow } from "./queue-listing";
@@ -329,6 +335,32 @@ interface ControllerProps {
   readonly reports: PlaybackReports;
 }
 
+/**
+ * Opens the browser's `ListenStore` on demand and closes its underlying tab channel when stopped,
+ * so unmounting `PlayerProvider` (or StrictMode effect replays) never leaks a `BroadcastChannel`.
+ */
+const lazyBrowserListens = (
+  storage: ReturnType<typeof browserStorage>,
+  person: string,
+): ListenStore => {
+  let store: ListenStore | null = null;
+
+  const ensure = (): ListenStore => {
+    store ??= browserListens(storage, storage === null ? null : browserTabs(), person);
+
+    return store;
+  };
+
+  return {
+    takeLeft: () => ensure().takeLeft(),
+    keep: (listens) => ensure().keep(listens),
+    close: () => {
+      store?.close?.();
+      store = null;
+    },
+  };
+};
+
 const createController = ({
   platform,
   person,
@@ -405,7 +437,7 @@ const createController = ({
         commanded: () => {},
       },
       resume: browserResume(storage),
-      listens: browserListens(storage, browserTabs(), person),
+      listens: lazyBrowserListens(storage, person),
       utcOffsetMinutes: (at) => -new Date(at).getTimezoneOffset(),
       describe: messageOf,
       reports,

@@ -51,6 +51,8 @@ export interface OpenTabs {
     slots: ReadonlyArray<string>,
     take: (slot: string) => void,
   ) => Promise<void>;
+  /** Releases the channel or lock handle when this player is disposed. */
+  readonly close: () => void;
 }
 
 /**
@@ -58,30 +60,46 @@ export interface OpenTabs {
  * closes, and a slot whose lock is free belongs to a closed tab. The lock also makes each closed
  * slot go to one tab.
  */
-export const lockedTabs = (locks: ListenLocks): OpenTabs => ({
-  // Held until the tab closes. No other tab knows its name, so it is granted at once.
-  hold: (slot) =>
-    new Promise<boolean>((settled) => {
-      void locks
-        .request(slot, {}, () => {
-          settled(true);
+export const lockedTabs = (locks: ListenLocks): OpenTabs => {
+  let closed = false;
+  let release: (() => void) | null = null;
 
-          return new Promise<void>(() => {});
-        })
-        .catch(() => {
-          settled(false);
-        });
-    }),
-  takeClosed: async (slots, take) => {
-    await Promise.all(
-      slots.map((slot) =>
-        locks.request(slot, { ifAvailable: true }, async (lock) => {
-          if (lock !== null) take(slot);
-        }),
-      ),
-    );
-  },
-});
+  return {
+    // Held until the tab or player closes. No other tab knows its name, so it is granted at once.
+    hold: (slot) =>
+      closed
+        ? Promise.resolve(false)
+        : new Promise<boolean>((settled) => {
+            void locks
+              .request(slot, {}, () => {
+                settled(true);
+
+                if (closed) return Promise.resolve();
+
+                return new Promise<void>((resolve) => {
+                  release = resolve;
+                });
+              })
+              .catch(() => {
+                settled(false);
+              });
+          }),
+    takeClosed: async (slots, take) => {
+      await Promise.all(
+        slots.map((slot) =>
+          locks.request(slot, { ifAvailable: true }, async (lock) => {
+            if (lock !== null) take(slot);
+          }),
+        ),
+      );
+    },
+    close: () => {
+      closed = true;
+      release?.();
+      release = null;
+    },
+  };
+};
 
 /** How long a roll call waits for the open tabs to answer. */
 const ROLL_CALL_MS = 1_000;
@@ -106,24 +124,29 @@ type RollCall = typeof RollCall.Type;
 export const answeringTabs = (channel: BroadcastChannel): OpenTabs => {
   const open = new Set<string>();
   let own: string | null = null;
+  let closed = false;
+  const isClosed = (): boolean => closed;
   const broadcast: (message: RollCall) => void = channel.postMessage.bind(channel);
 
-  channel.addEventListener("message", ({ data }) => {
+  const onMessage = ({ data }: MessageEvent): void => {
     const message = Option.getOrNull(decodeRollCall(data));
 
     if (message?.kind === "asking" && own !== null) broadcast({ kind: "open", slot: own });
 
     if (message?.kind === "open") open.add(message.slot);
-  });
+  };
+
+  channel.addEventListener("message", onMessage);
 
   return {
     hold: (slot) => {
+      if (isClosed()) return Promise.resolve(false);
       own = slot;
 
       return Promise.resolve(true);
     },
     takeClosed: async (slots, take) => {
-      if (slots.length === 0) return;
+      if (isClosed() || slots.length === 0) return;
 
       open.clear();
       broadcast({ kind: "asking" });
@@ -131,7 +154,16 @@ export const answeringTabs = (channel: BroadcastChannel): OpenTabs => {
         setTimeout(answered, ROLL_CALL_MS);
       });
 
+      if (isClosed()) return;
+
       for (const slot of slots) if (!open.has(slot)) take(slot);
+    },
+    close: () => {
+      if (isClosed()) return;
+      closed = true;
+      own = null;
+      channel.removeEventListener("message", onMessage);
+      channel.close();
     },
   };
 };
@@ -251,7 +283,13 @@ export const browserListens = (
   tabs: OpenTabs | null,
   person: string,
 ): ListenStore => {
-  if (storage === null || tabs === null) return memoryListens();
+  if (storage === null) {
+    tabs?.close();
+
+    return memoryListens();
+  }
+
+  if (tabs === null) return memoryListens();
 
   const prefix = `${LISTENS_KEY}:${person}:`;
   const own = `${prefix}${randomUuid()}`;
@@ -287,6 +325,10 @@ export const browserListens = (
     },
     keep: (listens) => {
       if (held) write(own, listens);
+    },
+    close: () => {
+      held = false;
+      tabs.close();
     },
   };
 };

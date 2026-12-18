@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { answeringTabs, browserListens, lockedTabs } from "./browser-storage";
 import type { ListenLocks, OpenTabs } from "./browser-storage";
@@ -176,6 +176,21 @@ describe("browserListens", () => {
     expect(await browserListens(storage, null, "ana").takeLeft()).toStrictEqual([]);
     expect(storage.length).toBe(0);
   });
+
+  it("releases a held Web Lock when close() is called", async () => {
+    const storage = new MemoryStorage();
+    const locks = new BrowserLocks();
+    const first = browserListens(storage, locks.tab("first"), "ana");
+
+    expect(await first.takeLeft()).toStrictEqual([]);
+    first.keep([listenTo("a")]);
+    first.close?.();
+    await settle();
+
+    expect(await browserListens(storage, locks.tab("second"), "ana").takeLeft()).toStrictEqual([
+      listenTo("a"),
+    ]);
+  });
 });
 
 describe("browserListens without Web Locks, as on plain http", () => {
@@ -213,5 +228,62 @@ describe("browserListens without Web Locks, as on plain http", () => {
       listenTo("a"),
     ]);
     expect(await browserListens(storage, openTab().tabs, "ana").takeLeft()).toStrictEqual([]);
+  });
+
+  it("closes the BroadcastChannel and detaches its message listener on close()", async () => {
+    const channel = new BroadcastChannel("music.listens.v1.close-test");
+
+    channels.push(channel);
+
+    const addSpy = vi.spyOn(channel, "addEventListener");
+    const removeSpy = vi.spyOn(channel, "removeEventListener");
+    const closeSpy = vi.spyOn(channel, "close");
+
+    const tabs = answeringTabs(channel);
+
+    const messageAdds = addSpy.mock.calls.filter(([type]) => type === "message");
+
+    expect(messageAdds).toHaveLength(1);
+    expect(await tabs.hold("slot-1")).toBe(true);
+
+    tabs.close();
+    tabs.close();
+
+    expect(closeSpy).toHaveBeenCalledTimes(1);
+
+    const messageRemovals = removeSpy.mock.calls.filter(([type]) => type === "message");
+    const post: (message: { readonly kind: "asking" }) => void = channel.postMessage.bind(channel);
+
+    expect(messageRemovals).toHaveLength(1);
+    expect(messageRemovals[0]?.[1]).toBe(messageAdds[0]?.[1]);
+    expect(() => post({ kind: "asking" })).toThrow();
+    expect(await tabs.hold("slot-2")).toBe(false);
+  });
+
+  it("closes the underlying tabs when browserListens.close() runs or storage is unavailable", async () => {
+    const storage = new MemoryStorage();
+    const first = openTab();
+    const firstStore = browserListens(storage, first.tabs, "ana");
+
+    expect(await firstStore.takeLeft()).toStrictEqual([]);
+    firstStore.keep([listenTo("a")]);
+    firstStore.close?.();
+
+    expect(await browserListens(storage, openTab().tabs, "ana").takeLeft()).toStrictEqual([
+      listenTo("a"),
+    ]);
+
+    let closed = false;
+
+    const tracked: OpenTabs = {
+      hold: () => Promise.resolve(true),
+      takeClosed: () => Promise.resolve(),
+      close: () => {
+        closed = true;
+      },
+    };
+
+    browserListens(null, tracked, "ana");
+    expect(closed).toBe(true);
   });
 });
