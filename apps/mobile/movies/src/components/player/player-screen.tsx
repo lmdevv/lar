@@ -29,7 +29,7 @@ import { screenShowsHdr } from "@/lib/player/hdr-screen";
 import { NEXT_COUNTDOWN, episodeLine, inCredits } from "@/lib/player/next-episode";
 import { DATA_SAVER_QUALITY, mobileDataStep } from "@/lib/player/mobile-data";
 import type { Connection, MobileDataStep } from "@/lib/player/mobile-data";
-import { startArgs } from "@/lib/player/play-session";
+import { canWatchTogether, startArgs } from "@/lib/player/play-session";
 import type { StartArgs } from "@/lib/player/play-session";
 import { PlaybackStep, PlaybackStop } from "@/lib/player/policy";
 import { preferredTracks } from "@/lib/player/preferred-tracks";
@@ -409,13 +409,18 @@ function PlayerSession({
     playerNow.current = controller?.port ?? null;
   }, [controller]);
 
+  const participates = canWatchTogether(
+    args,
+    online.status === "started" ? online.play.start : null,
+  );
+
   const together = useSessionPlayer(watching, playerNow, {
-    follows: download === null,
+    follows: participates,
     carriedRef,
   });
 
-  const inSession = together.session !== null && download === null;
-  const sessionMode = download === null ? together.mode : "solo";
+  const inSession = participates && together.session !== null;
+  const sessionMode = participates ? together.mode : "solo";
   const sessionStart = together.startAt;
 
   useEffect(() => {
@@ -472,14 +477,17 @@ function PlayerSession({
   useEffect(() => {
     if (controller === null || title === null) return;
 
-    const metadata: VideoMetadata = { title: episode === null ? title.name : episode.name };
+    const metadata: VideoMetadata = {
+      title: episode === null ? (started?.file.extraTitle ?? title.name) : episode.name,
+    };
+
     const artwork = artworkUrl(mediaUrl, title.artwork.backdrop ?? title.artwork.poster, "card");
 
     if (episode !== null) metadata.artist = title.name;
 
     if (artwork !== undefined) metadata.artwork = artwork;
     controller.setMetadata(metadata);
-  }, [controller, title, episode, mediaUrl]);
+  }, [controller, title, episode, mediaUrl, started?.file.extraTitle]);
 
   const [brightness, setBrightness] = useBrightness();
   const [volume, setVolume] = useState(1);
@@ -558,7 +566,8 @@ function PlayerSession({
     if (subtitleId !== null) controller.selectSubtitle(subtitleId);
   }, [playing, controller, snapshot.playback, startPreferences, startTracks]);
 
-  const itemId = inSession ? undefined : params.playlistItem;
+  const itemId =
+    inSession || started?.file.extraTitle !== undefined ? undefined : params.playlistItem;
 
   const following = useFirstRows(
     platform.movies.playlists.following,
@@ -767,7 +776,7 @@ function PlayerSession({
   );
 
   const more: ReadonlyArray<MoreItem> = [
-    ...(download !== null || (!inSession && (together.mode !== "solo" || together.elsewhere))
+    ...(!participates || (!inSession && (together.mode !== "solo" || together.elsewhere))
       ? []
       : [
           {
@@ -825,7 +834,7 @@ function PlayerSession({
       ? null
       : (subtitle.url ?? null);
 
-  const name = title?.name ?? currentDownload?.titleName ?? "";
+  const name = started?.file.extraTitle ?? title?.name ?? currentDownload?.titleName ?? "";
 
   const detailLine = episode === null ? null : episodeLine(episode);
 
@@ -1092,7 +1101,7 @@ function PlayerSession({
           audio={started.file.probe.audio}
           audioStreamIndex={snapshot.audioStreamIndex}
           search={
-            download === null && !offlineMode ? (
+            download === null && !offlineMode && started.file.extraTitle === undefined ? (
               <SubtitleSearch
                 fileId={asMediaFileId(started.file.id)}
                 onChange={(change) => {

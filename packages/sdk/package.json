@@ -9,6 +9,7 @@
     "./effect": "./src/effect.ts",
     "./react": "./src/react.tsx",
     "./react/collection": "./src/collection.tsx",
+    "./react/extras": "./src/extras.tsx",
     "./react/video-playlist": "./src/video-playlist.tsx",
     "./promise": "./src/promise.ts",
     "./testing/fake-convex": "./src/testing/fake-convex.ts",

@@ -131,6 +131,7 @@ const startResult = v.object({
     id: v.id("mediaFiles"),
     titleId: v.id("titles"),
     episodeId: v.union(v.id("episodes"), v.null()),
+    extraTitle: v.optional(v.string()),
     versionName: v.union(v.string(), v.null()),
     sizeBytes: v.number(),
     probe: v.object({
@@ -276,7 +277,7 @@ export interface Handlers {
     caller: Caller,
   ) => Infer<typeof reportOfflineResult> | Promise<Infer<typeof reportOfflineResult>>;
 
-  /** `movies.play.start` (mutation, movies:play): Start a movie or an episode: choose its file, resume your position, and get a stream ticket for this session. */
+  /** `movies.play.start` (mutation, movies:play): Start a movie or episode, or play a local extra by fileId from movies.extras.list without saving progress. */
   readonly start: (
     ctx: Omit<MutationCtx, "auth">,
     args: Infer<typeof startArgs>,

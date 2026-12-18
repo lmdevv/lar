@@ -27,6 +27,7 @@ import type { Moved } from "./totals";
 import { forgetTrickplay, queueTrickplay } from "./trickplayState";
 import type {
   reprobedFile,
+  scannedExtra,
   scannedEpisode,
   scannedItem,
   scannedTitle,
@@ -720,6 +721,59 @@ export const upsertScannedItem = async (
   return { row: { ...landed, fileId: existingFile._id }, moved: { ...found, files: 0 } };
 };
 
+/** Keep editorial fields on the file even when a new scan changes its probe or parent. */
+export const upsertExtra = async (
+  db: Db,
+  libraryId: Id<"libraries">,
+  item: Infer<typeof scannedExtra>,
+) => {
+  const { path, titleId, file, seasonNumber } = item;
+  const parent = await db.get(titleId);
+
+  if (!parent || parent.purging || parent.libraryId !== libraryId || (file && file.path !== path))
+    return false;
+  const stored = await fileAt(db, libraryId, path);
+
+  if (stored !== null && !stored.extra) return false;
+
+  const extra = {
+    ...(stored?.extra ?? {
+      title: item.title.slice(0, 255),
+      kind: item.kind,
+      order: 0,
+      hidden: false,
+    }),
+    seasonNumber: parent.kind === "show" ? seasonNumber : null,
+  };
+
+  if (file === null) {
+    if (stored) await patchMediaFile(db, stored, { titleId, extra });
+
+    return false;
+  }
+
+  const fields = {
+    ...file,
+    titleId,
+    extra,
+    episodeId: null,
+    missing: false,
+    sidecarDigest: file.sidecarDigest ?? null,
+    hdr: (file.probe.video[0]?.hdr ?? "none") !== "none",
+  };
+
+  if (stored) {
+    const { _id, _creationTime: _time, missingSince: _missing, ...present } = stored;
+    await replaceMediaFile(db, stored, { ...present, ...fields });
+
+    return false;
+  }
+
+  await insertMediaFile(db, { ...fields, libraryId, addedAt: Date.now() });
+
+  return true;
+};
+
 /** The worst case of `refreshProbe`: the file looked up and written. */
 export const REFRESH_COST = work(4, 2);
 
@@ -772,7 +826,8 @@ export const markFileMissing = async (
   const forgotten = await forgetTrickplay(ctx, file);
 
   await patchMediaFile(ctx.db, forgotten, { missing: true, missingSince: Date.now() });
-  await adjustPresent(ctx.db, file.titleId, file.episodeId, -1);
+
+  if (!file.extra) await adjustPresent(ctx.db, file.titleId, file.episodeId, -1);
 
   return true;
 };

@@ -55,18 +55,33 @@ export const { start, report, reportOffline } = registerWithArtworkTickets(regis
       return fail("not_found", NO_TITLE);
     }
 
-    const episode = await resolveEpisode(ctx.db, caller.userId, title, episodeId);
+    const selected =
+      fileId === undefined
+        ? null
+        : ((await ctx.db.get(fileId)) ?? fail("not_found", "No such file for this title"));
 
-    if (title.kind === "show" && episode === null) {
+    const extra = selected?.extra ? selected : null;
+
+    if (extra && (extra.titleId !== titleId || extra.missing || episodeId !== undefined)) {
+      return fail("not_found", "No such extra");
+    }
+
+    const episode = extra ? null : await resolveEpisode(ctx.db, caller.userId, title, episodeId);
+
+    if (!extra && title.kind === "show" && episode === null) {
       return fail("not_found", "This show has no episodes to play");
     }
 
-    const saved = await findProgress(ctx.db, caller.userId, title._id, episode?._id ?? null);
+    const saved = extra
+      ? null
+      : await findProgress(ctx.db, caller.userId, title._id, episode?._id ?? null);
 
-    const file = await choosePlayableFile(ctx.db, title, episode, fileId ?? null, {
-      lastPlayed: saved?.fileId ?? null,
-      client: capabilities ?? null,
-    });
+    const file =
+      extra ??
+      (await choosePlayableFile(ctx.db, title, episode, selected, {
+        lastPlayed: saved?.fileId ?? null,
+        client: capabilities ?? null,
+      }));
 
     if (!(await mayPlayFile(decide, title, episode, file))) {
       return fail("not_found", NO_TITLE);
@@ -83,12 +98,13 @@ export const { start, report, reportOffline } = registerWithArtworkTickets(regis
 
     const startedAt = Date.now();
 
-    await insertPlaybackStart(ctx.db, {
-      userId: caller.userId,
-      fileId: file._id,
-      playbackId,
-      startedAt,
-    });
+    if (!extra)
+      await insertPlaybackStart(ctx.db, {
+        userId: caller.userId,
+        fileId: file._id,
+        playbackId,
+        startedAt,
+      });
 
     return {
       titleId: title._id,
@@ -130,6 +146,7 @@ export const { start, report, reportOffline } = registerWithArtworkTickets(regis
       return fail("not_found", "No such file");
     }
 
+    if (file.extra) return { applied: false, watched: false };
     const now = Date.now();
     const duration = durationMs ?? file.probe.durationMs;
 
@@ -193,6 +210,7 @@ export const { start, report, reportOffline } = registerWithArtworkTickets(regis
       return fail("not_found", "No such file");
     }
 
+    if (file.extra) return { applied: false, watched: false };
     const onServerClock = (deviceTime: number) => Math.min(Math.max(0, deviceTime + skew), now);
 
     const playedAt = onServerClock(args.playedAt);

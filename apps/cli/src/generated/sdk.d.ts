@@ -2040,6 +2040,66 @@ export type Lar = { media: Media } & {
         }
       >;
     };
+    extras: {
+      /** `movies.extras.edit` (mutation, movies:edit): Change a local extra's title, kind, sort order or visibility without touching its file. */
+      edit: Call<
+        {
+          titleId: Id<"titles">;
+          fileId: Id<"mediaFiles">;
+          title?: string;
+          kind?:
+            | "trailer"
+            | "featurette"
+            | "behind-the-scenes"
+            | "deleted-scene"
+            | "interview"
+            | "scene"
+            | "short"
+            | "extra";
+          order?: number;
+          hidden?: boolean;
+        },
+        null
+      >;
+      /** `movies.extras.list` (query, movies:read): List a title's local extras in playback order, including season extras. Editors also see hidden files. */
+      list: Call<
+        {
+          titleId: Id<"titles">;
+          seasonNumber?: number;
+          paginationOpts: {
+            numItems: number;
+            cursor: string | null;
+            endCursor?: string | null;
+            id?: number;
+            maximumRowsRead?: number;
+            maximumBytesRead?: number;
+          };
+        },
+        {
+          page: Array<{
+            fileId: Id<"mediaFiles">;
+            seasonNumber: number | null;
+            title: string;
+            kind:
+              | "trailer"
+              | "featurette"
+              | "behind-the-scenes"
+              | "deleted-scene"
+              | "interview"
+              | "scene"
+              | "short"
+              | "extra";
+            order: number;
+            hidden: boolean;
+            canEdit: boolean;
+          }>;
+          continueCursor: string;
+          isDone: boolean;
+          splitCursor?: string | null;
+          pageStatus?: "SplitRecommended" | "SplitRequired" | null;
+        }
+      >;
+    };
     files: {
       /** `movies.files.list` (query, movies:edit): List a library's files by path with their quality, size, match, and whether they are missing. */
       list: Call<
@@ -2506,7 +2566,7 @@ export type Lar = { media: Media } & {
         },
         { applied: boolean; watched: boolean }
       >;
-      /** `movies.play.start` (mutation, movies:play): Start a movie or an episode: choose its file, resume your position, and get a stream ticket for this session. */
+      /** `movies.play.start` (mutation, movies:play): Start a movie or episode, or play a local extra by fileId from movies.extras.list without saving progress. */
       start: Call<
         {
           titleId: Id<"titles">;
@@ -2556,6 +2616,7 @@ export type Lar = { media: Media } & {
             id: Id<"mediaFiles">;
             titleId: Id<"titles">;
             episodeId: Id<"episodes"> | null;
+            extraTitle?: string;
             versionName: string | null;
             sizeBytes: number;
             probe: {
@@ -3155,6 +3216,7 @@ export type Lar = { media: Media } & {
             id: Id<"mediaFiles">;
             titleId: Id<"titles">;
             episodeId: Id<"episodes"> | null;
+            extraTitle?: string;
             versionName: string | null;
             sizeBytes: number;
             probe: {

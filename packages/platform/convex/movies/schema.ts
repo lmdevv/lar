@@ -9,6 +9,7 @@ import {
   communityRating,
   creditKind,
   externalIds,
+  extraFields,
   savedSubtitle,
   externalSubtitle,
   importCheckpoint,
@@ -240,6 +241,7 @@ export const moviesTables = {
     sizeBytes: v.number(),
     mtimeMs: v.number(),
     probe,
+    extra: v.optional(v.object({ ...extraFields, order: v.number(), hidden: v.boolean() })),
     downloadedSubtitles: v.optional(v.array(savedSubtitle)),
     externalSubtitles: v.array(externalSubtitle),
     versionName: nullable(v.string()),
@@ -258,6 +260,7 @@ export const moviesTables = {
     .index("by_library_path", ["libraryId", "path"])
     .index("by_library_missing", ["libraryId", "missing", "missingSince", "path"])
     .index("by_title", ["titleId"])
+    .index("by_title_extra", ["titleId", "episodeId", "missing", "extra.order"])
     .index("by_episode", ["episodeId"]),
 
   /** Named sets of titles: TMDB collections, NFO sets, and box sets imported from elsewhere. */

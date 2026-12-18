@@ -47,7 +47,7 @@ export const resolveFile = serverQuery({
     const id = ctx.db.normalizeId("mediaFiles", fileId);
     const file = id === null ? null : await ctx.db.get(id);
 
-    if (file === null || file.missing) return null;
+    if (file === null || file.missing || file.extra?.hidden === true) return null;
 
     const [title, library] = await Promise.all([
       ctx.db.get(file.titleId),
@@ -80,7 +80,7 @@ const subtitleFile = async (
 ) => {
   const file = await db.get(fileId);
 
-  if (file === null || file.missing) return fail("not_found", "No such file");
+  if (file === null || file.missing || file.extra) return fail("not_found", "No such file");
   const { title } = await requireTitle(db, caller, edit ? "edit" : "view", file.titleId);
   const episode = file.episodeId === null ? null : await db.get(file.episodeId);
 

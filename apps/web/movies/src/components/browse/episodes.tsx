@@ -17,6 +17,7 @@ import { facts, formatRuntime, plural, progressFraction, progressLabel } from "@
 import { creditLines, formatDate } from "@/lib/metadata";
 
 import { SelectMenu } from "./select-menu";
+import { LocalExtras } from "./local-extras";
 import { EpisodeMenu } from "./title-menu";
 
 const NO_EPISODES: ReadonlyArray<SeasonEpisode> = [];
@@ -204,6 +205,7 @@ export function MemberEpisodes({ show }: { readonly show: TitleDetail }) {
           </div>
         )}
       </Episodes>
+      <LocalExtras titleId={show.id} season={seasonNumber} />
       <Dialog
         open={selected !== null}
         onOpenChange={(open) => {

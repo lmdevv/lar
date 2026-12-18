@@ -1,7 +1,7 @@
 import { MediaFileId as FileId } from "@lar-media/contracts/ids";
 import { subtitleProvider, expectCue } from "./subtitle-provider";
 import { createHash } from "node:crypto";
-import { mkdtemp, rm, readFile, readdir } from "node:fs/promises";
+import { copyFile, mkdir, mkdtemp, rm, readFile, readdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -161,6 +161,19 @@ test.beforeAll(async ({ browser }) => {
     ...SUBTITLE_LANGUAGES.map(async (language) =>
       writeText(join(season, `${SHOW} - S01E01.${language}.srt`), SRT),
     ),
+  ]);
+
+  const clip = join(season, `${SHOW} - S01E01.mp4`);
+  const showFolder = join(shows, `${SHOW} (2020)`);
+  await mkdir(join(showFolder, "Interviews"));
+  await mkdir(join(season, "Featurettes"));
+  await mkdir(join(showFolder, "Specials"));
+  await Promise.all([
+    copyFile(clip, join(film, "Preview-trailer.mp4")),
+    copyFile(clip, join(film, "Preview-sample.mp4")),
+    copyFile(clip, join(showFolder, "Interviews", "Cast interview.mp4")),
+    copyFile(clip, join(season, "Featurettes", "On set.mp4")),
+    copyFile(clip, join(showFolder, "Specials", "01 Reunion.mp4")),
   ]);
 
   buildMediaService();
@@ -454,23 +467,24 @@ test("four columns and thirty-two subtitles stay inside a short full screen and 
   }
 });
 
+const originals = async () => {
+  const directory = join(workspace, "Films", `${MOVIE} (2021)`);
+
+  return Promise.all(
+    (await readdir(directory)).toSorted().map(async (name) => [
+      name,
+      createHash("sha256")
+        .update(await readFile(join(directory, name)))
+        .digest("hex"),
+    ]),
+  );
+};
+
 test("OpenSubtitles searches on demand, plays one edition and enforces live grants", async ({
   browser,
 }) => {
   if (stack === null) return;
   test.setTimeout(120_000);
-  const directory = join(workspace, "Films", `${MOVIE} (2021)`);
-
-  const originals = async () =>
-    Promise.all(
-      (await readdir(directory)).toSorted().map(async (name) => [
-        name,
-        createHash("sha256")
-          .update(await readFile(join(directory, name)))
-          .digest("hex"),
-      ]),
-    );
-
   const before = await originals();
   const edition = fileOf("Remastered");
   const fileId = FileId.make(edition);
@@ -717,4 +731,261 @@ test("a video playlist plays the movie after the episode and stops there", async
   await button("Delete playlist").click();
   await button("Confirm deletion").click();
   await expect(button(/Double bill/u)).toHaveCount(0);
+});
+
+test("local extras follow the parent grant, survive scans and leave progress alone", async () => {
+  if (stack === null) return;
+  test.setTimeout(120_000);
+  const { platform } = owner;
+  const { extras, history, titles, play } = platform.movies;
+  const mediaFiles = await originals();
+  const paginationOpts = { numItems: 50, cursor: null };
+  const film = { titleId: movieId };
+  const show = { titleId: showId };
+  const [libraryId] = libraries;
+  const [trailer] = (await extras.list({ ...film, paginationOpts })).page;
+
+  if (!libraryId || !trailer) throw new Error("Missing trailer");
+  const target = { ...film, fileId: trailer.fileId };
+  expect((await extras.list({ ...film, paginationOpts })).page.map((item) => item.kind)).toEqual([
+    "trailer",
+  ]);
+  expect((await titles.get(film)).versions).toHaveLength(2);
+  expect(
+    (await extras.list({ ...show, paginationOpts })).page.map((item) => item.kind).toSorted(),
+  ).toEqual(["featurette", "interview"]);
+  expect(
+    (await extras.list({ ...show, seasonNumber: 1, paginationOpts })).page.map(
+      (item) => item.title,
+    ),
+  ).toEqual(["On set"]);
+  expect(
+    (
+      await titles.episodes({
+        ...show,
+        seasonNumber: 0,
+        paginationOpts: { numItems: 5, cursor: null },
+      })
+    ).page,
+  ).toHaveLength(1);
+
+  const interview = (await extras.list({ ...show, paginationOpts })).page.find(
+    (item) => item.kind === "interview",
+  );
+
+  if (!interview) throw new Error("Missing interview");
+  await extras.edit({ ...show, fileId: interview.fileId, order: -1 });
+  const season = { ...show, seasonNumber: 1 };
+  const first = await extras.list({ ...season, paginationOpts: { numItems: 1, cursor: null } });
+  expect(first.page).toEqual([]);
+  expect(first.isDone).toBe(false);
+
+  const second = await extras.list({
+    ...season,
+    paginationOpts: { numItems: 1, cursor: first.continueCursor },
+  });
+
+  expect(second.page.map((item) => item.title)).toEqual(["On set"]);
+  await expect(play.start({ ...target, ...show })).rejects.toHaveProperty("_tag", "NotFound");
+
+  const viewer = await signInClient(stack, await createPerson(stack, "viewer", "member"));
+
+  const grant = {
+    resource: { type: "library", id: libraryId },
+    principal: {
+      kind: "user",
+      userId: (await viewer.platform.core.auth.sessions.current()).userId,
+    },
+  } as const;
+
+  const member = viewer.platform.movies;
+
+  try {
+    await expect(member.extras.list({ ...film, paginationOpts })).rejects.toHaveProperty(
+      "_tag",
+      "NotFound",
+    );
+    await platform.core.permissions.grants.set({ ...grant, level: "view" });
+    expect((await member.extras.list({ ...film, paginationOpts })).page[0]?.canEdit).toBe(false);
+    await expect(member.extras.edit({ ...target, hidden: true })).rejects.toHaveProperty(
+      "_tag",
+      "Forbidden",
+    );
+    const start = await member.play.start(target);
+    expect(start.resumePositionMs).toBe(0);
+    expect(
+      await member.play.report({
+        fileId: target.fileId,
+        playbackId: start.playbackId,
+        startedAt: start.startedAt,
+        event: "tick",
+        positionMs: 10000,
+        durationMs: 20000,
+        viewing: { watchedMs: 10000, session: false, utcOffsetMinutes: 0 },
+      }),
+    ).toEqual({ applied: false, watched: false });
+    const now = Date.now();
+    expect(
+      await member.play.reportOffline({
+        fileId: target.fileId,
+        positionMs: 20000,
+        durationMs: 20000,
+        playedAt: now,
+        sentAt: now,
+      }),
+    ).toEqual({ applied: false, watched: false });
+    expect(await member.history.continueWatching()).toEqual([]);
+    expect((await member.history.viewings({ paginationOpts })).page).toEqual([]);
+    await extras.edit({ ...target, title: "First look", kind: "short", order: 5, hidden: true });
+    await platform.core.libraries.scan({ libraryId, mode: "full" });
+    await waitForScan(platform, libraryId);
+    expect((await member.extras.list({ ...film, paginationOpts })).page).toEqual([]);
+    await expect(member.play.start(target)).rejects.toHaveProperty("_tag", "NotFound");
+    expect((await extras.list({ ...film, paginationOpts })).page).toEqual([
+      { ...trailer, title: "First look", kind: "short", order: 5, hidden: true },
+    ]);
+    await page.goto(moviesPath(`/title/${movieId}`));
+    const edit = page.getByRole("button", { name: "Edit First look" });
+    await edit.focus();
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("dialog", { name: "Edit extra" })).toBeVisible();
+    await capture(page, "edit-extra");
+    await page.keyboard.press("Escape");
+    await expect(edit).toBeFocused();
+    await edit.click();
+    await page.getByRole("button", { name: "Restore" }).click();
+    const link = page.getByRole("link", { name: "First look" });
+    await expect(link).toBeVisible();
+    await expect(page.getByRole("dialog", { name: "Edit extra" })).toHaveCount(0);
+    await edit.click();
+    await page.getByLabel("Title", { exact: true }).fill("Opening night");
+    await page.getByLabel("Order", { exact: true }).fill("2");
+    await page.getByRole("button", { name: "Kind", exact: true }).click();
+    await page.getByRole("menuitemradio", { name: "Trailer" }).click();
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    const restored = page.getByRole("link", { name: "Opening night" });
+    await expect(restored).toBeVisible();
+    await expect(page.getByRole("dialog", { name: "Edit extra" })).toHaveCount(0);
+    await restored.scrollIntoViewIfNeeded();
+    await capture(page, "movie-extra");
+
+    const progress = async () => ({
+      movie: (await titles.get(film)).progress,
+      next: (await titles.get(show)).nextEpisode,
+      resume: await history.continueWatching(),
+    });
+
+    const before = await progress();
+    await restored.click();
+    await expectPlayingPast(page, 9.5);
+    await page.keyboard.press("Space");
+    await expect.poll(async () => (await videoState(page)).paused).toBe(true);
+    await capture(page, "extra-halfway");
+    await page.goto(moviesPath(`/title/${showId}`));
+    const featurette = page.getByRole("link", { name: "On set" });
+    await expect(page.getByRole("link", { name: "Cast interview" })).toBeVisible();
+    await featurette.scrollIntoViewIfNeeded();
+    await capture(page, "show-extras");
+    await featurette.click();
+    await expectPlayingPast(page, 1);
+    await page.goBack();
+    await expect(featurette).toBeVisible();
+    expect(await progress()).toEqual(before);
+    expect(await originals()).toEqual(mediaFiles);
+    const seasonPicker = page.getByRole("button", { name: "Season", exact: true });
+    await expect(page.getByRole("region", { name: "Season 1 extras" })).toContainText("On set");
+    await seasonPicker.click();
+    await page.getByRole("menuitemradio", { name: /Specials|Season 0/u }).click();
+    await expect(page.getByRole("region", { name: "Extras", exact: true })).toContainText("On set");
+    await expect(page.getByRole("region", { name: "Episodes" })).toContainText("Reunion");
+    await capture(page, "specials-extras");
+    await platform.core.permissions.grants.remove(grant);
+    await expect(member.play.start(target)).rejects.toHaveProperty("_tag", "NotFound");
+  } finally {
+    await viewer.platform.dispose();
+  }
+});
+
+test("only movie versions can start or follow Watch Together, even with a paused parent session", async () => {
+  const { together } = owner.platform.core;
+
+  const [extra] = (
+    await owner.platform.movies.extras.list({
+      titleId: movieId,
+      paginationOpts: { numItems: 10, cursor: null },
+    })
+  ).page;
+
+  if (!extra) throw new Error("No movie extra");
+
+  const watch = (fileId: MediaFileId) => moviesPath(`/watch/${movieId}?version=${fileId}&start=0`);
+  const start = page.getByRole("button", { name: "Watch together" });
+  const panel = page.getByRole("region", { name: "Watching together" });
+
+  const playExtra = async (url = watch(extra.fileId)) => {
+    await page.goto(url);
+    await expectPlayingPast(page, 1);
+    await revealControls(page);
+    await expect(page.getByText(extra.title, { exact: true }).first()).toBeVisible();
+    await expect(start).toHaveCount(0);
+    await expect(panel).toHaveCount(0);
+  };
+
+  // A link can retain the parent movie's playlist item when it names an extra.
+  const { playlists } = owner.platform.movies;
+  const playlist = await playlists.create({ name: "Movie and episode" });
+
+  try {
+    await playlists.add({ ...playlist, titleId: movieId });
+    await playlists.add({ ...playlist, titleId: showId, seasonNumber: 1 });
+
+    const { page: rows } = await playlists.items({
+      ...playlist,
+      paginationOpts: { numItems: 2, cursor: null },
+    });
+
+    const [movie, episode] = rows;
+
+    if (!movie || !episode?.video) throw new Error("Missing playlist entries");
+
+    await playExtra(`${watch(extra.fileId)}&playlistItem=${movie.itemId}`);
+    await page.getByTestId("player-video").evaluate((video) => {
+      if (video instanceof HTMLVideoElement) video.currentTime = video.duration - 1;
+    });
+    await expect.poll(async () => (await videoState(page)).paused).toBe(true);
+    await expect(page.getByRole("region", { name: "Up next in playlist" })).toHaveCount(0);
+    await capture(page, "extra-outside-playlist");
+  } finally {
+    await playlists.remove(playlist);
+  }
+
+  await page.goto(watch(fileOf("Standard")));
+  await expectPlayingPast(page, 1);
+  await revealControls(page);
+  await start.click();
+
+  try {
+    await expect(page.getByLabel("Session link")).toContainText("/together#mt_");
+    await page.getByRole("button", { name: "Start session" }).click();
+    await expect(panel).toBeVisible();
+    const current = () => together.get({ domain: "movies" });
+
+    await expect.poll(current).toMatchObject({ state: "joined", clock: { status: "playing" } });
+    await page.getByTestId("player").press("k");
+    await expect.poll(current).toMatchObject({ state: "joined", clock: { status: "paused" } });
+    const session = await current();
+
+    if (session?.state !== "joined") throw new Error("Missing parent session");
+
+    await playExtra();
+    await capture(page, "extra-outside-session");
+    expect(await current()).toMatchObject({ sessionId: session.sessionId, clock: session.clock });
+    await page.goto(watch(fileOf("Remastered")));
+    await expect(panel).toBeVisible();
+    await expect.poll(async () => (await videoState(page)).readyState).toBeGreaterThan(1);
+    await expect.poll(async () => (await videoState(page)).paused).toBe(true);
+    await capture(page, "version-in-session");
+  } finally {
+    await together.leave({ domain: "movies" });
+  }
 });

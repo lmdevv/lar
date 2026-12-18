@@ -9,6 +9,17 @@ import { canceled } from "./core.ts";
 const nullable = <T, FieldPaths extends string>(validator: Validator<T, "required", FieldPaths>) =>
   v.union(validator, v.null());
 
+const extraKind = v.union(
+  v.literal("trailer"),
+  v.literal("featurette"),
+  v.literal("behind-the-scenes"),
+  v.literal("deleted-scene"),
+  v.literal("interview"),
+  v.literal("scene"),
+  v.literal("short"),
+  v.literal("extra"),
+);
+
 const titleKind = v.union(v.literal("movie"), v.literal("show"));
 
 const matchStatus = v.union(v.literal("matched"), v.literal("unmatched"), v.literal("manual"));
@@ -207,6 +218,7 @@ const mediaFile = v.object({
   id: v.id("mediaFiles"),
   titleId: v.id("titles"),
   episodeId: nullable(v.id("episodes")),
+  extraTitle: v.optional(v.string()),
   versionName: nullable(v.string()),
   sizeBytes: v.number(),
   probe,
@@ -1011,16 +1023,52 @@ export const movies = [
     args: watchTarget,
     result: v.null(),
   }),
+  query("movies.extras.list", {
+    summary:
+      "List a title's local extras in playback order, including season extras. Editors also see hidden files",
+    scope: "movies:read",
+    args: {
+      titleId: v.id("titles"),
+      seasonNumber: v.optional(v.number()),
+      paginationOpts: paginationOptsValidator,
+    },
+    result: paginationResultValidator(
+      v.object({
+        fileId: v.id("mediaFiles"),
+        seasonNumber: nullable(v.number()),
+        title: v.string(),
+        kind: extraKind,
+        order: v.number(),
+        hidden: v.boolean(),
+        canEdit: v.boolean(),
+      }),
+    ),
+  }),
+  mutation("movies.extras.edit", {
+    summary:
+      "Change a local extra's title, kind, sort order or visibility without touching its file",
+    scope: "movies:edit",
+    does: "edits",
+    args: {
+      titleId: v.id("titles"),
+      fileId: v.id("mediaFiles"),
+      title: v.optional(v.string()),
+      kind: v.optional(extraKind),
+      order: v.optional(v.number()),
+      hidden: v.optional(v.boolean()),
+    },
+    result: v.null(),
+  }),
   mutation("movies.play.start", {
     summary:
-      "Start a movie or an episode: choose its file, resume your position, and get a stream ticket for this session",
+      "Start a movie or episode, or play a local extra by fileId from movies.extras.list without saving progress",
     does: "adds",
     scope: "movies:play",
     args: {
       titleId: v.id("titles"),
       /** An episode of the show; omit for a movie, or for the episode the show's Play button starts. */
       episodeId: v.optional(v.id("episodes")),
-      /** A version from `movies.titles.versions`; omit for the one you last played, else the best. */
+      /** An extra from `movies.extras.list` or a version from `movies.titles.versions`; omit for the one you last played, else the best. */
       fileId: v.optional(v.id("mediaFiles")),
       /** What this device plays directly, preferred after the version you last played. */
       capabilities: v.optional(clientCapabilities),

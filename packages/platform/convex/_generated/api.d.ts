@@ -118,6 +118,7 @@ import type * as movies_catalog from "../movies/catalog.js";
 import type * as movies_collections from "../movies/collections.js";
 import type * as movies_credits from "../movies/credits.js";
 import type * as movies_curation from "../movies/curation.js";
+import type * as movies_extras from "../movies/extras.js";
 import type * as movies_files from "../movies/files.js";
 import type * as movies_fit from "../movies/fit.js";
 import type * as movies_history from "../movies/history.js";
@@ -313,6 +314,7 @@ declare const fullApi: ApiFromModules<{
   "movies/collections": typeof movies_collections;
   "movies/credits": typeof movies_credits;
   "movies/curation": typeof movies_curation;
+  "movies/extras": typeof movies_extras;
   "movies/files": typeof movies_files;
   "movies/fit": typeof movies_fit;
   "movies/history": typeof movies_history;

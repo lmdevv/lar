@@ -316,6 +316,30 @@ export const reprobedFile = v.object({
   probeRevision: v.number(),
 });
 
+const extraKind = v.union(
+  v.literal("trailer"),
+  v.literal("featurette"),
+  v.literal("behind-the-scenes"),
+  v.literal("deleted-scene"),
+  v.literal("interview"),
+  v.literal("scene"),
+  v.literal("short"),
+  v.literal("extra"),
+);
+
+export const extraFields = {
+  kind: extraKind,
+  title: v.string(),
+  seasonNumber: nullable(v.number()),
+};
+
+export const scannedExtra = v.object({
+  path: v.string(),
+  titleId: v.id("titles"),
+  file: nullable(scannedFile),
+  ...extraFields,
+});
+
 /** One file the scanner found, with the title and episode it belongs to. */
 export const scannedItem = v.object({
   file: scannedFile,
@@ -336,6 +360,8 @@ export const upsertedFile = v.object({
 
 /** What the catalog knows of a file, so a scan can skip it while it is unchanged. */
 export const knownFile = v.object({
+  isExtra: v.boolean(),
+  titleId: v.id("titles"),
   path: v.string(),
   sizeBytes: v.number(),
   mtimeMs: v.number(),

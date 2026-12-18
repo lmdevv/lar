@@ -11,6 +11,7 @@ import Animated, { useAnimatedScrollHandler, useSharedValue } from "react-native
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { EpisodeCard } from "@/components/title/episode-card";
+import { LocalExtras } from "@/components/title/local-extras";
 import { EpisodeRow } from "@/components/title/episode-row";
 import { FileUnavailable } from "@/components/title/file-unavailable";
 import { seasonParam, titleIdParam } from "@/components/title/route-params";
@@ -225,6 +226,7 @@ function TitleDetailView({
             >
               <View className={`gap-6 regular:gap-8 ${READABLE_COLUMN}`}>
                 {phone ? show ? <AboutRow title={detail} /> : null : <AboutRow title={detail} />}
+                <LocalExtras titleId={titleId} season={show ? seasonNumber : null} />
                 <CastAndCrew title={detail} />
                 {detail.kind === "movie" ? <SubtitleSearch versions={detail.versions} /> : null}
                 <AvailableVersions title={detail} />
