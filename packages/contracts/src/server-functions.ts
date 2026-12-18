@@ -48,6 +48,7 @@ import {
   ScannedCollection,
   ScannedCredit,
   ScannedEpisode,
+  ScannedExtra,
   ScannedItem,
   ScannedPersonDetails,
   ScannedTitle,
@@ -597,6 +598,12 @@ export const serverFunctions = {
     path: "movies/scanner:upsert",
     args: Schema.Struct({ lease: Lease, items: Schema.Array(ScannedItem) }),
     result: LeaseAnswer(Schema.Struct({ files: Schema.Array(UpsertedFile), done: Schema.Int })),
+  }),
+  moviesExtras: serverMutation({
+    name: "movies.scanner.extras",
+    path: "movies/scanner:extras",
+    args: Schema.Struct({ lease: Lease, items: Schema.Array(ScannedExtra) }),
+    result: LeaseAnswer(Schema.Struct({ done: Schema.Int })),
   }),
   moviesMissing: serverMutation({
     name: "movies.scanner.missing",

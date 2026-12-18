@@ -288,6 +288,27 @@ export const patchViewing = async (
   fields: Pick<Doc<"viewings">, "watchedMs" | "toPositionMs" | "lastAt" | "session">,
 ): Promise<void> => db.patch(id, fields);
 
+/** Playlist metadata is bounded on input. Only the grants table determines ownership. */
+export const insertPlaylist = (db: Db, fields: WithoutSystemFields<Doc<"videoPlaylists">>) =>
+  db.insert("videoPlaylists", fields);
+
+/** Applies metadata or count changes in the same transaction as the entry edits. */
+export const patchPlaylist = (
+  db: Db,
+  id: Id<"videoPlaylists">,
+  fields: Patch<Doc<"videoPlaylists">>,
+) => db.patch(id, fields);
+
+/** Each occurrence has its own identity, even for repeated episodes. */
+export const insertPlaylistItem = (
+  db: Db,
+  fields: WithoutSystemFields<Doc<"videoPlaylistItems">>,
+) => db.insert("videoPlaylistItems", fields);
+
+/** Moves an entry without changing the identity used by players. */
+export const positionPlaylistItem = (db: Db, id: Id<"videoPlaylistItems">, position: number) =>
+  db.patch(id, { position });
+
 export const insertListEntry = async (
   db: Db,
   fields: WithoutSystemFields<Doc<"myList">>,

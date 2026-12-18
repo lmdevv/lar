@@ -11,11 +11,14 @@ import {
   absolutePath,
   digestOf,
   relativeTo,
+  toCatalogFile,
   toReprobedFile,
   toScannedCollection,
   toScannedCredits,
   toScannedItem,
 } from "./catalog-records.ts";
+import { resolveExtras } from "./scan-extras.ts";
+import { MediaName } from "../library/media-naming.ts";
 import * as LibraryScanner from "../library/library-scanner.ts";
 import type { ScanError, ScanSummary } from "../library/library-scanner.ts";
 import * as LibrarySink from "../library/library-sink.ts";
@@ -152,6 +155,24 @@ const makeSink = Effect.fnUntraced(function* (
       ),
     );
 
+  const parents = new Map(
+    known.flatMap((file) => (file.missing ? [] : [[file.path, file.titleId] as const])),
+  );
+
+  const extras = new Map<string, ScannedItem["file"] | null>(
+    known.flatMap((file) => (file.isExtra && !file.missing ? [[file.path, null] as const] : [])),
+  );
+
+  const attachExtras = Effect.fnUntraced(function* (root: string) {
+    const { items, detached } = resolveExtras(root, parents, extras);
+    yield* sendAll(detached, SCANNER_BATCH_MAX, (paths) =>
+      leased(session.call(serverFunctions.moviesMissing, { lease, paths })),
+    );
+    yield* sendAll(items, SCANNER_BATCH_MAX, (batch) =>
+      leased(session.call(serverFunctions.moviesExtras, { lease, items: batch })),
+    );
+  });
+
   const once = <E>(
     key: string,
     digest: string,
@@ -258,6 +279,13 @@ const makeSink = Effect.fnUntraced(function* (
     folder: LibrarySink.LibraryFolder,
     scanned: ReadonlyArray<LibrarySink.ScannedFile>,
   ) {
+    for (const file of scanned) {
+      if (MediaName.guards.Extra(file.name) && file.name.kind !== "sample") {
+        const video = toCatalogFile(folder, file);
+        extras.set(video.path, video);
+      }
+    }
+
     const prepared = yield* Effect.forEach(scanned, (file) =>
       toScannedItem(folder, file, keys.seal).pipe(
         Effect.map(Option.map((item) => ({ file, item }))),
@@ -275,6 +303,8 @@ const makeSink = Effect.fnUntraced(function* (
     const byPath = new Map(
       answers.flatMap(({ answer }) => answer.files.map((file) => [file.path, file] as const)),
     );
+
+    for (const [path, file] of byPath) parents.set(path, file.titleId);
 
     yield* writeDetails(
       folder,
@@ -312,17 +342,24 @@ const makeSink = Effect.fnUntraced(function* (
       Effect.mapError(fail("reprobed")),
     );
 
-  const markMissing = (folder: LibrarySink.LibraryFolder, relativePaths: ReadonlyArray<string>) =>
-    sendAll(
-      relativePaths.map((relativePath) => absolutePath(folder, relativePath)),
-      SCANNER_BATCH_MAX,
-      (paths) => leased(session.call(serverFunctions.moviesMissing, { lease, paths })),
+  const markMissing = (folder: LibrarySink.LibraryFolder, relativePaths: ReadonlyArray<string>) => {
+    const missing = relativePaths.map((relativePath) => absolutePath(folder, relativePath));
+
+    for (const path of missing) {
+      parents.delete(path);
+      extras.delete(path);
+    }
+
+    return sendAll(missing, SCANNER_BATCH_MAX, (paths) =>
+      leased(session.call(serverFunctions.moviesMissing, { lease, paths })),
     ).pipe(Effect.asVoid, Effect.mapError(fail("markMissing")));
+  };
 
   const reportProgress = (_folder: LibrarySink.LibraryFolder, progress: LibrarySink.ScanProgress) =>
     Ref.set(latest, Option.some(progress));
 
   return {
+    attachExtras,
     sink: LibrarySink.Service.of({
       previousIndex,
       upsertBatch,
@@ -497,6 +534,7 @@ export const handler = Effect.gen(function* () {
         ),
       );
 
+      yield* Effect.forEach(target.folders, own.attachExtras, { discard: true });
       yield* publish;
 
       return describe(summaries);

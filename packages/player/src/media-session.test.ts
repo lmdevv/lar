@@ -16,6 +16,11 @@ const song = {
 class FakeMediaSession {
   metadata: FakeMediaMetadata | null = null;
   playbackState = "none";
+  position: MediaPositionState | undefined;
+
+  setPositionState(state?: MediaPositionState): void {
+    this.position = state;
+  }
 }
 
 /** The browser's `MediaMetadata`, as far as these tests read it. */
@@ -52,6 +57,16 @@ describe("showNowPlaying", () => {
         sizes: `${String(size)}x${String(size)}`,
       })),
     );
+  });
+
+  it("clears the song scrubber when the queue gives up the system controls", () => {
+    const media = stubMediaSession();
+
+    showNowPlaying({ ...song, durationMs: 120_000 }, true, 15_000);
+    expect(media.position).toMatchObject({ duration: 120, position: 15 });
+
+    showNowPlaying(null, false, 0);
+    expect(media.position).toBeUndefined();
   });
 
   it("offers no artwork for a song without a cover", () => {

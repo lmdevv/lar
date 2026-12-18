@@ -296,6 +296,7 @@ type IdReaders = {
 const idReaders: IdReaders = {
   library: (db, raw) => db.normalizeId("libraries", raw),
   radioStation: (db, raw) => db.normalizeId("radioStations", raw),
+  videoPlaylist: (db, raw) => db.normalizeId("videoPlaylists", raw),
   playlist: (db, raw) => db.normalizeId("playlists", raw),
 };
 

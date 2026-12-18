@@ -121,6 +121,28 @@ export const ReprobedFile = Schema.Struct({
 /** A file probed again. */
 export interface ReprobedFile extends Schema.Schema.Type<typeof ReprobedFile> {}
 
+/** A new probe or a reassignment of an unchanged extra to its resolved parent. */
+export const ScannedExtra = Schema.Struct({
+  path: Schema.String,
+  titleId: TitleId,
+  file: Schema.NullOr(ScannedFile),
+  title: Schema.String,
+  kind: Schema.Literals([
+    "trailer",
+    "featurette",
+    "behind-the-scenes",
+    "deleted-scene",
+    "interview",
+    "scene",
+    "short",
+    "extra",
+  ]),
+  seasonNumber: Schema.NullOr(Schema.Int),
+});
+
+/** A bonus file with a unique parent in the scan. */
+export interface ScannedExtra extends Schema.Schema.Type<typeof ScannedExtra> {}
+
 /** One scanned file with the title (and episode, for shows) it belongs to. */
 export const ScannedItem = Schema.Struct({
   file: ScannedFile,
@@ -151,6 +173,8 @@ export interface UpsertedFile extends Schema.Schema.Type<typeof UpsertedFile> {}
 
 /** A known file, for skipping unchanged files and detecting missing ones. */
 export const IndexedFile = Schema.Struct({
+  isExtra: Schema.Boolean,
+  titleId: TitleId,
   path: Schema.String,
   sizeBytes: Bytes,
   mtimeMs: EpochMillis,

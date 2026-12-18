@@ -9,6 +9,7 @@ import {
   communityRating,
   creditKind,
   externalIds,
+  extraFields,
   savedSubtitle,
   externalSubtitle,
   importCheckpoint,
@@ -31,6 +32,18 @@ import {
  * total is its core item count, and its episode and file totals are counters in `totals.ts`.
  */
 export const moviesTables = {
+  videoPlaylists: defineTable({
+    name: v.string(),
+    description: nullable(v.string()),
+    itemCount: v.number(),
+  }),
+  videoPlaylistItems: defineTable({
+    playlistId: v.id("videoPlaylists"),
+    position: v.number(),
+    titleId: v.id("titles"),
+    episodeId: nullable(v.id("episodes")),
+  }).index("by_playlist_position", ["playlistId", "position"]),
+
   titles: defineTable({
     libraryId: v.id("libraries"),
     kind: titleKind,
@@ -228,6 +241,7 @@ export const moviesTables = {
     sizeBytes: v.number(),
     mtimeMs: v.number(),
     probe,
+    extra: v.optional(v.object({ ...extraFields, order: v.number(), hidden: v.boolean() })),
     downloadedSubtitles: v.optional(v.array(savedSubtitle)),
     externalSubtitles: v.array(externalSubtitle),
     versionName: nullable(v.string()),
@@ -246,6 +260,7 @@ export const moviesTables = {
     .index("by_library_path", ["libraryId", "path"])
     .index("by_library_missing", ["libraryId", "missing", "missingSince", "path"])
     .index("by_title", ["titleId"])
+    .index("by_title_extra", ["titleId", "episodeId", "missing", "extra.order"])
     .index("by_episode", ["episodeId"]),
 
   /** Named sets of titles: TMDB collections, NFO sets, and box sets imported from elsewhere. */

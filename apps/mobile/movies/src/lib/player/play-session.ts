@@ -29,6 +29,12 @@ export type StartArgs = Parameters<PlayCommands["start"]>[0];
 /** What `movies.play.start` answers: the file, where to resume, and this start's ticket. */
 export type CoreStart = Awaited<ReturnType<PlayCommands["start"]>>;
 
+/** Downloads have no start request. An explicit file must resolve to a version before it can share the parent's clock. */
+export const canWatchTogether = (args: StartArgs | null, start: CoreStart | null): boolean =>
+  args !== null &&
+  (args.fileId === undefined ||
+    (start?.file.id === args.fileId && start.file.extraTitle === undefined));
+
 /**
  * One start of a playback. `start` is the core's answer, whose ids name things to the platform and
  * whose `playbackId` and `startedAt` every report carries. `started` is the same start as the

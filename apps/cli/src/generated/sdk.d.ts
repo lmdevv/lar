@@ -1315,6 +1315,7 @@ export type Lar = { media: Media } & {
             resource:
               | { type: "library"; id: Id<"libraries"> }
               | { type: "radioStation"; id: Id<"radioStations"> }
+              | { type: "videoPlaylist"; id: Id<"videoPlaylists"> }
               | { type: "playlist"; id: Id<"playlists"> };
             paginationOpts: {
               numItems: number;
@@ -1345,6 +1346,7 @@ export type Lar = { media: Media } & {
             resource:
               | { type: "library"; id: Id<"libraries"> }
               | { type: "radioStation"; id: Id<"radioStations"> }
+              | { type: "videoPlaylist"; id: Id<"videoPlaylists"> }
               | { type: "playlist"; id: Id<"playlists"> };
             principal:
               | { kind: "user"; userId: Id<"users"> }
@@ -1359,6 +1361,7 @@ export type Lar = { media: Media } & {
             resource:
               | { type: "library"; id: Id<"libraries"> }
               | { type: "radioStation"; id: Id<"radioStations"> }
+              | { type: "videoPlaylist"; id: Id<"videoPlaylists"> }
               | { type: "playlist"; id: Id<"playlists"> };
             principal:
               | { kind: "user"; userId: Id<"users"> }
@@ -2040,6 +2043,66 @@ export type Lar = { media: Media } & {
         }
       >;
     };
+    extras: {
+      /** `movies.extras.edit` (mutation, movies:edit): Change a local extra's title, kind, sort order or visibility without touching its file. */
+      edit: Call<
+        {
+          titleId: Id<"titles">;
+          fileId: Id<"mediaFiles">;
+          title?: string;
+          kind?:
+            | "trailer"
+            | "featurette"
+            | "behind-the-scenes"
+            | "deleted-scene"
+            | "interview"
+            | "scene"
+            | "short"
+            | "extra";
+          order?: number;
+          hidden?: boolean;
+        },
+        null
+      >;
+      /** `movies.extras.list` (query, movies:read): List a title's local extras in playback order, including season extras. Editors also see hidden files. */
+      list: Call<
+        {
+          titleId: Id<"titles">;
+          seasonNumber?: number;
+          paginationOpts: {
+            numItems: number;
+            cursor: string | null;
+            endCursor?: string | null;
+            id?: number;
+            maximumRowsRead?: number;
+            maximumBytesRead?: number;
+          };
+        },
+        {
+          page: Array<{
+            fileId: Id<"mediaFiles">;
+            seasonNumber: number | null;
+            title: string;
+            kind:
+              | "trailer"
+              | "featurette"
+              | "behind-the-scenes"
+              | "deleted-scene"
+              | "interview"
+              | "scene"
+              | "short"
+              | "extra";
+            order: number;
+            hidden: boolean;
+            canEdit: boolean;
+          }>;
+          continueCursor: string;
+          isDone: boolean;
+          splitCursor?: string | null;
+          pageStatus?: "SplitRecommended" | "SplitRequired" | null;
+        }
+      >;
+    };
     files: {
       /** `movies.files.list` (query, movies:edit): List a library's files by path with their quality, size, match, and whether they are missing. */
       list: Call<
@@ -2506,7 +2569,7 @@ export type Lar = { media: Media } & {
         },
         { applied: boolean; watched: boolean }
       >;
-      /** `movies.play.start` (mutation, movies:play): Start a movie or an episode: choose its file, resume your position, and get a stream ticket for this session. */
+      /** `movies.play.start` (mutation, movies:play): Start a movie or episode, or play a local extra by fileId from movies.extras.list without saving progress. */
       start: Call<
         {
           titleId: Id<"titles">;
@@ -2556,6 +2619,7 @@ export type Lar = { media: Media } & {
             id: Id<"mediaFiles">;
             titleId: Id<"titles">;
             episodeId: Id<"episodes"> | null;
+            extraTitle?: string;
             versionName: string | null;
             sizeBytes: number;
             probe: {
@@ -2860,6 +2924,138 @@ export type Lar = { media: Media } & {
         }
       >;
     };
+    playlists: {
+      /** `movies.playlists.add` (mutation, movies:edit): Append a movie or a whole show in episode order, optionally selecting one season or episode. */
+      add: Call<
+        {
+          playlistId: Id<"videoPlaylists">;
+          titleId: Id<"titles">;
+          seasonNumber?: number;
+          episodeId?: Id<"episodes">;
+        },
+        { added: number }
+      >;
+      /** `movies.playlists.create` (mutation, movies:edit): Create a private video playlist. */
+      create: Call<{ name: string; description?: string }, { playlistId: Id<"videoPlaylists"> }>;
+      /** `movies.playlists.following` (query, movies:read): Find playable videos after an entry, in playlist order. */
+      following: Call<
+        {
+          itemId: Id<"videoPlaylistItems">;
+          paginationOpts: {
+            numItems: number;
+            cursor: string | null;
+            endCursor?: string | null;
+            id?: number;
+            maximumRowsRead?: number;
+            maximumBytesRead?: number;
+          };
+        },
+        {
+          page: Array<{
+            itemId: Id<"videoPlaylistItems">;
+            video: {
+              titleId: Id<"titles">;
+              episodeId: Id<"episodes"> | null;
+              name: string;
+              available: boolean;
+            };
+          }>;
+          continueCursor: string;
+          isDone: boolean;
+          splitCursor?: string | null;
+          pageStatus?: "SplitRecommended" | "SplitRequired" | null;
+        }
+      >;
+      /** `movies.playlists.items` (query, movies:read): List playlist entries in order, with inaccessible titles hidden. */
+      items: Call<
+        {
+          playlistId: Id<"videoPlaylists">;
+          paginationOpts: {
+            numItems: number;
+            cursor: string | null;
+            endCursor?: string | null;
+            id?: number;
+            maximumRowsRead?: number;
+            maximumBytesRead?: number;
+          };
+        },
+        {
+          page: Array<{
+            itemId: Id<"videoPlaylistItems">;
+            video: {
+              titleId: Id<"titles">;
+              episodeId: Id<"episodes"> | null;
+              name: string;
+              available: boolean;
+            } | null;
+          }>;
+          continueCursor: string;
+          isDone: boolean;
+          splitCursor?: string | null;
+          pageStatus?: "SplitRecommended" | "SplitRequired" | null;
+        }
+      >;
+      /** `movies.playlists.list` (query, movies:read): List your video playlists and those shared with you or the household. */
+      list: Call<
+        {
+          paginationOpts: {
+            numItems: number;
+            cursor: string | null;
+            endCursor?: string | null;
+            id?: number;
+            maximumRowsRead?: number;
+            maximumBytesRead?: number;
+          };
+        },
+        {
+          page: Array<{
+            playlistId: Id<"videoPlaylists">;
+            name: string;
+            description: string | null;
+            access: "viewer" | "collaborator" | "owner";
+          }>;
+          continueCursor: string;
+          isDone: boolean;
+          splitCursor?: string | null;
+          pageStatus?: "SplitRecommended" | "SplitRequired" | null;
+        }
+      >;
+      /** `movies.playlists.moveItem` (mutation, movies:edit): Move an entry after another entry or to the top when afterItemId is omitted. */
+      moveItem: Call<
+        {
+          playlistId: Id<"videoPlaylists">;
+          itemId: Id<"videoPlaylistItems">;
+          afterItemId?: Id<"videoPlaylistItems">;
+        },
+        null
+      >;
+      /** `movies.playlists.remove` (mutation, movies:edit): Delete your playlist and its entries without deleting videos. */
+      remove: Call<{ playlistId: Id<"videoPlaylists"> }, null>;
+      /** `movies.playlists.removeItem` (mutation, movies:edit): Remove one playlist entry. */
+      removeItem: Call<
+        { playlistId: Id<"videoPlaylists">; itemId: Id<"videoPlaylistItems"> },
+        null
+      >;
+      /** `movies.playlists.share` (mutation, movies:edit, API keys refused): Give a viewer or collaborator access to your playlist. */
+      share: Call<
+        { playlistId: Id<"videoPlaylists">; userId: Id<"users">; role: "viewer" | "collaborator" },
+        null
+      >;
+      /** `movies.playlists.sharing` (query, movies:edit): Show your playlist's household and individual grants. */
+      sharing: Call<
+        { playlistId: Id<"videoPlaylists"> },
+        {
+          household: boolean;
+          people: Array<{ userId: Id<"users">; role: "viewer" | "collaborator" }>;
+        }
+      >;
+      /** `movies.playlists.unshare` (mutation, movies:edit, API keys refused): Revoke a person's playlist access or leave a playlist shared with you. */
+      unshare: Call<{ playlistId: Id<"videoPlaylists">; userId: Id<"users"> }, null>;
+      /** `movies.playlists.update` (mutation, movies:edit): Rename a playlist or change its description, using empty text to clear it. */
+      update: Call<{ playlistId: Id<"videoPlaylists">; name?: string; description?: string }, null>;
+      /** `movies.playlists.visibility` (mutation, movies:edit, API keys refused): Enable or disable household viewing without changing individual shares. */
+      visibility: Call<{ playlistId: Id<"videoPlaylists">; household: boolean }, null>;
+    };
     titles: {
       /** `movies.titles.episode` (query, movies:play): Show an episode you can play with its show and your progress, as a group session names it. */
       episode: Call<
@@ -3023,6 +3219,7 @@ export type Lar = { media: Media } & {
             id: Id<"mediaFiles">;
             titleId: Id<"titles">;
             episodeId: Id<"episodes"> | null;
+            extraTitle?: string;
             versionName: string | null;
             sizeBytes: number;
             probe: {

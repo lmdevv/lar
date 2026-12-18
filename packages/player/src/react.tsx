@@ -42,10 +42,12 @@ import { JamTrail } from "./jam-trail";
 import { setMediaSessionHandlers, showNowPlaying } from "./media-session";
 import { PlaybackController } from "./playback-controller";
 import type {
+  ControllerEnvironment,
   ListenStore,
   PlayerSettings,
   QueueEntry,
   QueueState,
+  RadioState,
   Receiver,
 } from "./playback-controller";
 import type { PlaybackReports } from "./playback-reports";
@@ -100,6 +102,8 @@ export type PlayerStatus = "idle" | "loading" | "playing" | "paused" | "bufferin
 
 /** The player as the UI shows it: the queue from the core merged with this browser's audio. */
 export interface PlayerState {
+  /** While tuned, use the station's controls and null duration. The queue stays subscribed. */
+  readonly radio: RadioState | null;
   readonly status: PlayerStatus;
   readonly track: QueueTrack | null;
   /** Every entry, in play order. */
@@ -155,6 +159,9 @@ export interface PlayerState {
  * screen to show.
  */
 export interface PlayerActions {
+  /** Returns false when this device cannot tune in without interrupting a session or receiver. */
+  readonly tuneRadio: (stationId: string) => boolean;
+  readonly returnToQueue: () => void;
   /**
    * Replaces the queue and plays it on this browser. `shuffle` turns shuffle on or off with it, in
    * one command; undefined keeps it. A group session's queue has no shuffle and ignores it.
@@ -326,6 +333,7 @@ const useQueue = (platform: PlatformSdk): QueueState<QueueTrack> | null => {
 };
 
 interface ControllerProps {
+  readonly radio: ControllerEnvironment["radio"];
   readonly platform: PlatformSdk;
   readonly person: string;
   readonly mediaBaseUrl: string;
@@ -366,6 +374,7 @@ const createController = ({
   person,
   mediaBaseUrl,
   engine,
+  radio,
   settings,
   saves,
   reports,
@@ -407,6 +416,7 @@ const createController = ({
     sources,
     browserEngines(engine),
     {
+      radio,
       canPlay: (mimeType) => probe.canPlayType(mimeType) !== "",
       now: Date.now,
       monotonicNow: () => performance.now(),
@@ -478,6 +488,7 @@ export function PlayerProvider({
   person,
   mediaBaseUrl,
   engine,
+  radio,
 }: {
   readonly children: ReactNode;
   /**
@@ -492,6 +503,8 @@ export function PlayerProvider({
    * gapless MSE engine and HTML audio. Pass a stable function.
    */
   readonly engine?: () => PlayerEngine;
+  /** Open the signed Lar stream for a station. Supply a stable factory for this mount. */
+  readonly radio?: ControllerEnvironment["radio"];
 }) {
   const platform = usePlatform();
   const settings = usePlatformQuery(platform.core.settings.get);
@@ -516,6 +529,7 @@ export function PlayerProvider({
       person,
       mediaBaseUrl,
       engine,
+      radio,
       settings: fallback,
       saves,
       reports,
@@ -670,6 +684,8 @@ export function PlayerProvider({
     const remote = connect.remote?.playback ?? null;
 
     const status = (): PlayerStatus => {
+      if (local.radio !== null) return local.radio.status;
+
       if (queue === null) return "loading";
 
       if (track === null) return "idle";
@@ -698,6 +714,9 @@ export function PlayerProvider({
     const actions = elsewhere ?? here;
 
     return {
+      radio: local.radio,
+      tuneRadio: (stationId) => controller.tuneRadio(stationId),
+      returnToQueue: () => controller.returnToQueue(),
       status: status(),
       track,
       queue: entries.map((entry) => entry.track),
@@ -721,8 +740,8 @@ export function PlayerProvider({
       primeOutput: () => {
         controller.primeOutput();
       },
-      setShuffle: (on) => controller.capture(platform.music.queue.shuffle({ on })),
-      setRepeat: (mode) => controller.capture(platform.music.queue.repeat({ mode })),
+      setShuffle: (on) => controller.runQueueCommand(() => platform.music.queue.shuffle({ on })),
+      setRepeat: (mode) => controller.runQueueCommand(() => platform.music.queue.repeat({ mode })),
       setVolume: async (volume) => {
         controller.setVolume(volume);
       },
@@ -896,6 +915,9 @@ const sessionPlayerOf = ({
   };
 
   return {
+    radio: null,
+    tuneRadio: () => false,
+    returnToQueue: () => {},
     status: status(),
     track,
     queue: shown,

@@ -4,7 +4,7 @@ import { Brand, Predicate, Result } from "effect";
 import { describe, expect, it } from "vitest";
 
 import type { CoreStart, PlayCommands, StartArgs } from "./play-session";
-import { startArgs, startPlay, startedPlay } from "./play-session";
+import { canWatchTogether, startArgs, startPlay, startedPlay } from "./play-session";
 import { PlaybackStep, PlaybackStop, afterSessionFailure } from "./policy";
 
 const titleId = Brand.nominal<CoreStart["titleId"]>()("title1");
@@ -75,6 +75,20 @@ const recordingStarts = (answers: ReadonlyArray<() => Promise<CoreStart>>) => {
 
   return { commands, sent };
 };
+
+describe("canWatchTogether", () => {
+  it("keeps a selected file out of the parent's session until it is known to be a version", () => {
+    const args = startArgs({ titleId, episodeId: null }, fileId, capabilities);
+    const version = coreStart();
+    const extra = coreStart({ file: { ...version.file, extraTitle: "Trailer" } });
+
+    expect(canWatchTogether(args, null)).toBe(false);
+    expect(canWatchTogether(args, extra)).toBe(false);
+    expect(canWatchTogether(args, version)).toBe(true);
+    expect(canWatchTogether(null, null)).toBe(false);
+    expect(canWatchTogether({ titleId, episodeId }, null)).toBe(true);
+  });
+});
 
 describe("startedPlay", () => {
   it("puts the ticket where the media server reads a token, and the playback as the session", () => {

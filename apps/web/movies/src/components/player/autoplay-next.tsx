@@ -48,20 +48,22 @@ export function AutoplayNext({
   still,
   actions,
 }: {
-  readonly next: NextEpisode;
+  readonly next: NextEpisode | { readonly name: string };
   readonly still: string | undefined;
   readonly actions: NextEpisodeActions;
 }) {
+  const label = "seasonNumber" in next ? "Next episode" : "Up next in playlist";
+
   return (
     <div className="on-media pointer-events-none absolute inset-0 p-4 font-sans md:p-12 short:p-4">
       <div className="flex size-full items-end justify-end pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)]">
         <section
-          aria-label="Next episode"
+          aria-label={label}
           data-slot="next-episode"
           className="pointer-events-auto flex w-full max-w-full flex-col gap-4 rounded-card bg-dark-surface-raised p-4 shadow-overlay md:w-(--spacing-next-card) md:p-5 short:w-(--spacing-next-card)"
         >
           <p className="text-caption/caption font-semibold tracking-caps text-text-muted uppercase">
-            Next episode
+            {label}
           </p>
           <div className="flex items-start gap-4">
             <div
@@ -79,18 +81,20 @@ export function AutoplayNext({
               )}
             </div>
             <div className="flex min-w-0 flex-col gap-1">
-              <p className="text-label/label text-text-muted tabular-nums">
-                {facts(
-                  episodeCode(next),
-                  next.runtimeMs === null ? null : formatRuntime(next.runtimeMs),
-                )}
-              </p>
+              {"seasonNumber" in next ? (
+                <p className="text-label/label text-text-muted tabular-nums">
+                  {facts(
+                    episodeCode(next),
+                    next.runtimeMs === null ? null : formatRuntime(next.runtimeMs),
+                  )}
+                </p>
+              ) : null}
               <h2 className="line-clamp-2 short:line-clamp-1 text-heading/heading font-bold tracking-tight wrap-break-word text-text">
                 {next.name}
               </h2>
             </div>
           </div>
-          {next.overview === null ? null : (
+          {!("overview" in next) || next.overview === null ? null : (
             <p className="line-clamp-2 text-label/label text-text-muted short:hidden">
               {next.overview}
             </p>
