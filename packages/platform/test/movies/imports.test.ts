@@ -330,11 +330,29 @@ describe.skipIf(stack === undefined)("the Jellyfin and Plex importer", { timeout
       titleIds: names.map((name) => titleIn(shelf, name)),
     });
 
+    const pinned = {
+      ...box(["Sintel", "Big Buck Bunny"]),
+      sourceKey: boxKey + "-other",
+      name: boxName + " Other",
+    };
+
     const collected = held(
-      await writeCollections(stack, lease, atCollections, [box(["Sintel", "Big Buck Bunny"])]),
+      await writeCollections(stack, lease, atCollections, [
+        box(["Sintel", "Big Buck Bunny"]),
+        pinned,
+      ]),
     );
 
-    expect(collected).toMatchObject({ done: 1, at: { ...atCollections, cursor: 1 } });
+    expect(collected).toMatchObject({ done: 2, at: { ...atCollections, cursor: 2 } });
+    const other = await collectionNamed(owner.signedIn.client, pinned.name);
+
+    if (other === null || other.revision === null) throw new Error("Expected an editable import");
+    await owner.signedIn.client.mutation(api.movies.collections.edit, {
+      collectionId: other.id,
+      revision: other.revision,
+      name: boxName + " Picks",
+      titleIds: [titleIn(shelf, "Sintel")],
+    });
 
     const atEdits = held(
       await advance(stack, lease, collected.at, { phase: "overrides", unit: 0, cursor: 0 }),
@@ -368,7 +386,7 @@ describe.skipIf(stack === undefined)("the Jellyfin and Plex importer", { timeout
 
     expect(await runOf(owner, started.importId)).toMatchObject({
       phase: "done",
-      imported: { collections: 1, overrides: 1 },
+      imported: { collections: 2, overrides: 1 },
       job: { status: "succeeded" },
     });
 
@@ -387,7 +405,14 @@ describe.skipIf(stack === undefined)("the Jellyfin and Plex importer", { timeout
       await advance(stack, relet, rewrote.at, { ...START, phase: "collections" }),
     ).at;
 
-    held(await writeCollections(stack, relet, atBox, [box(["Big Buck Bunny"])]));
+    held(await writeCollections(stack, relet, atBox, [box(["Big Buck Bunny"]), pinned]));
+
+    const kept = await owner.signedIn.client.query(api.movies.collections.get, {
+      collectionId: other.id,
+    });
+
+    expect(kept.name).toBe(boxName + " Picks");
+    expect(kept.titles.map((title) => title.name)).toEqual(["Sintel"]);
     await finishJob(stack, relet);
 
     expect((await runOf(owner, again.importId)).imported).toMatchObject({

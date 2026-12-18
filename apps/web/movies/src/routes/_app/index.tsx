@@ -1,3 +1,4 @@
+import { NewCollection } from "@/components/browse/collection-editor";
 import { collectionsPage } from "@/lib/catalog";
 import type { Home, TitleCard } from "@/lib/catalog";
 import { usePlatform, usePlatformQuery } from "@lar-media/sdk/react";
@@ -167,7 +168,14 @@ function CollectionsRow() {
     ROW_COLLECTIONS,
   );
 
-  if (collections.status !== "ready" || collections.rows.length === 0) return null;
+  if (collections.status !== "ready") return null;
+
+  if (collections.rows.length === 0)
+    return (
+      <div className="px-4 md:px-page-gutter">
+        <NewCollection />
+      </div>
+    );
 
   return (
     <MediaRow title="Collections" seeAll={<Link to="/collections" />}>

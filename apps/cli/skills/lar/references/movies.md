@@ -2,6 +2,28 @@
 
 # Movies commands
 
+## `movies.collections.create`
+
+Create a collection of 1 to 200 titles in order, optionally using a member's artwork. Dry run checks the plan without writing.
+
+- CLI: `lar movies collections create`
+- Kind: mutation
+- Does: adds
+- Scope: movies:edit
+- Arguments: `{ overview?: string | null; artworkTitleId?: Id<"titles"> | null; dryRun?: boolean; name: string; titleIds: Array<Id<"titles">> }`
+- Result: `{ collectionId: Id<"collections"> | null; name: string; titleIds: Array<Id<"titles">>; dryRun: boolean }`
+
+## `movies.collections.edit`
+
+Curate a collection. Send the full titleIds in order to add, remove or move titles. Dry run checks the plan without writing.
+
+- CLI: `lar movies collections edit`
+- Kind: mutation
+- Does: edits
+- Scope: movies:edit
+- Arguments: `{ overview?: string | null; artworkTitleId?: Id<"titles"> | null; dryRun?: boolean; revision: string; collectionId: Id<"collections">; name?: string; titleIds?: Array<Id<"titles">> }`
+- Result: `{ collectionId: Id<"collections"> | null; name: string; titleIds: Array<Id<"titles">>; dryRun: boolean }`
+
 ## `movies.collections.get`
 
 Show a collection and the titles you may see in it.
@@ -11,7 +33,7 @@ Show a collection and the titles you may see in it.
 - Does: reads
 - Scope: movies:read
 - Arguments: `{ collectionId: Id<"collections"> }`
-- Result: `{ id: Id<"collections">; name: string; overview: string | null; artwork: { poster: string | null; backdrop: string | null }; titles: Array<{ id: Id<"titles">; kind: "movie" | "show"; name: string; year: number | null; certification: string | null; ageRating: number | null; runtimeMs: number | null; genres: Array<string>; artwork: { poster: string | null; backdrop: string | null; logo: string | null }; available: boolean; addedAt: number }> }`
+- Result: `{ revision: string | null; artworkTitleId: Id<"titles"> | null; id: Id<"collections">; name: string; overview: string | null; artwork: { poster: string | null; backdrop: string | null }; titles: Array<{ id: Id<"titles">; kind: "movie" | "show"; name: string; year: number | null; certification: string | null; ageRating: number | null; runtimeMs: number | null; genres: Array<string>; artwork: { poster: string | null; backdrop: string | null; logo: string | null }; available: boolean; addedAt: number }> }`
 
 ## `movies.collections.list`
 
@@ -23,7 +45,7 @@ List collections by name with the titles you may see in each.
 - Scope: movies:read
 - Arguments: `{ paginationOpts: { numItems: number; cursor: string | null; endCursor?: string | null; id?: number; maximumRowsRead?: number; maximumBytesRead?: number } }`
 - Pages: `--limit <n>` (default 100) and `--cursor <continueCursor>`
-- Result: `{ page: Array<{ id: Id<"collections">; name: string; overview: string | null; artwork: { poster: string | null; backdrop: string | null }; titles: Array<{ id: Id<"titles">; kind: "movie" | "show"; name: string; year: number | null; certification: string | null; ageRating: number | null; runtimeMs: number | null; genres: Array<string>; artwork: { poster: string | null; backdrop: string | null; logo: string | null }; available: boolean; addedAt: number }> }>; continueCursor: string; isDone: boolean; splitCursor?: string | null; pageStatus?: "SplitRecommended" | "SplitRequired" | null }`
+- Result: `{ page: Array<{ revision: string | null; artworkTitleId: Id<"titles"> | null; id: Id<"collections">; name: string; overview: string | null; artwork: { poster: string | null; backdrop: string | null }; titles: Array<{ id: Id<"titles">; kind: "movie" | "show"; name: string; year: number | null; certification: string | null; ageRating: number | null; runtimeMs: number | null; genres: Array<string>; artwork: { poster: string | null; backdrop: string | null; logo: string | null }; available: boolean; addedAt: number }> }>; continueCursor: string; isDone: boolean; splitCursor?: string | null; pageStatus?: "SplitRecommended" | "SplitRequired" | null }`
 
 ## `movies.collections.ofTitle`
 
@@ -34,7 +56,18 @@ Show the collection a title's page shows and the titles you may see in it, or nu
 - Does: reads
 - Scope: movies:read
 - Arguments: `{ titleId: Id<"titles"> }`
-- Result: `{ id: Id<"collections">; name: string; overview: string | null; artwork: { poster: string | null; backdrop: string | null }; titles: Array<{ id: Id<"titles">; kind: "movie" | "show"; name: string; year: number | null; certification: string | null; ageRating: number | null; runtimeMs: number | null; genres: Array<string>; artwork: { poster: string | null; backdrop: string | null; logo: string | null }; available: boolean; addedAt: number }> } | null`
+- Result: `{ revision: string | null; artworkTitleId: Id<"titles"> | null; id: Id<"collections">; name: string; overview: string | null; artwork: { poster: string | null; backdrop: string | null }; titles: Array<{ id: Id<"titles">; kind: "movie" | "show"; name: string; year: number | null; certification: string | null; ageRating: number | null; runtimeMs: number | null; genres: Array<string>; artwork: { poster: string | null; backdrop: string | null; logo: string | null }; available: boolean; addedAt: number }> } | null`
+
+## `movies.collections.remove`
+
+Delete a collection and keep all its titles.
+
+- CLI: `lar movies collections remove`
+- Kind: mutation
+- Does: deletes
+- Scope: movies:edit
+- Arguments: `{ collectionId: Id<"collections">; revision: string; dryRun?: boolean }`
+- Result: `{ collectionId: Id<"collections"> | null; name: string; titleIds: Array<Id<"titles">>; dryRun: boolean }`
 
 ## `movies.files.list`
 

@@ -1,3 +1,4 @@
+import { NewCollection } from "@/components/browse/collection-editor";
 import { describeFailure } from "@lar-media/mobile-core/failure";
 import { router } from "expo-router";
 import { Folder, Plus, Popcorn } from "lucide-react-native";
@@ -189,7 +190,14 @@ function HomeBody({
 function CollectionsRow() {
   const collections = useRowCollections();
 
-  if (collections.status !== "ready" || collections.rows.length === 0) return null;
+  if (collections.status !== "ready") return null;
+
+  if (collections.rows.length === 0)
+    return (
+      <View className="px-5">
+        <NewCollection />
+      </View>
+    );
 
   return (
     <Rail

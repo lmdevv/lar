@@ -250,6 +250,9 @@ export const moviesTables = {
 
   /** Named sets of titles: TMDB collections, NFO sets, and box sets imported from elsewhere. */
   collections: defineTable({
+    /** Curated sets own their metadata and membership. A deleted provider set keeps its key. */
+    curated: v.optional(v.boolean()),
+    artworkTitleId: v.optional(nullable(v.id("titles"))),
     name: v.string(),
     sortKey: v.string(),
     /**
@@ -276,7 +279,7 @@ export const moviesTables = {
     titleId: v.id("titles"),
     position: v.number(),
     /** `metadata` members come from a title's metadata; imports leave them alone. */
-    source: v.union(v.literal("metadata"), v.literal("import")),
+    source: v.union(v.literal("metadata"), v.literal("import"), v.literal("manual")),
   })
     .index("by_collection_position", ["collectionId", "position"])
     .index("by_title", ["titleId"]),

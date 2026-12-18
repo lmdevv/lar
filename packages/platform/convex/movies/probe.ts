@@ -792,7 +792,7 @@ export const titleLinks = internalQuery({
       v.object({
         sourceKey: v.union(v.string(), v.null()),
         name: v.string(),
-        source: v.union(v.literal("metadata"), v.literal("import")),
+        source: v.union(v.literal("metadata"), v.literal("import"), v.literal("manual")),
       }),
     ),
   }),

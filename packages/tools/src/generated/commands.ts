@@ -3681,6 +3681,66 @@ export const coreCommands = {
     result: Schema.Null,
     method: (platform) => platform.core.together.reorder,
   }),
+  "movies.collections.create": coreCommand({
+    name: "movies.collections.create",
+    kind: "mutation",
+    does: "adds",
+    scope: "movies:edit",
+    refusesKeys: false,
+    tool: "anywhere",
+    summary:
+      "Create a collection of 1 to 200 titles in order, optionally using a member's artwork. Dry run checks the plan without writing",
+    args: Schema.Struct({
+      overview: Schema.optionalKey(Schema.Union([Schema.String, Schema.Null])),
+      artworkTitleId: Schema.optionalKey(
+        Schema.Union([Schema.String.pipe(Schema.brand("Id<titles>")), Schema.Null]),
+      ),
+      dryRun: Schema.optionalKey(Schema.Boolean),
+      name: Schema.String,
+      titleIds: Schema.Array(Schema.String.pipe(Schema.brand("Id<titles>"))),
+    }),
+    result: Schema.Struct({
+      collectionId: Schema.Union([
+        Schema.String.pipe(Schema.brand("Id<collections>")),
+        Schema.Null,
+      ]),
+      name: Schema.String,
+      titleIds: Schema.Array(Schema.String.pipe(Schema.brand("Id<titles>"))),
+      dryRun: Schema.Boolean,
+    }),
+    method: (platform) => platform.movies.collections.create,
+  }),
+  "movies.collections.edit": coreCommand({
+    name: "movies.collections.edit",
+    kind: "mutation",
+    does: "edits",
+    scope: "movies:edit",
+    refusesKeys: false,
+    tool: "anywhere",
+    summary:
+      "Curate a collection. Send the full titleIds in order to add, remove or move titles. Dry run checks the plan without writing",
+    args: Schema.Struct({
+      overview: Schema.optionalKey(Schema.Union([Schema.String, Schema.Null])),
+      artworkTitleId: Schema.optionalKey(
+        Schema.Union([Schema.String.pipe(Schema.brand("Id<titles>")), Schema.Null]),
+      ),
+      dryRun: Schema.optionalKey(Schema.Boolean),
+      revision: Schema.String,
+      collectionId: Schema.String.pipe(Schema.brand("Id<collections>")),
+      name: Schema.optionalKey(Schema.String),
+      titleIds: Schema.optionalKey(Schema.Array(Schema.String.pipe(Schema.brand("Id<titles>")))),
+    }),
+    result: Schema.Struct({
+      collectionId: Schema.Union([
+        Schema.String.pipe(Schema.brand("Id<collections>")),
+        Schema.Null,
+      ]),
+      name: Schema.String,
+      titleIds: Schema.Array(Schema.String.pipe(Schema.brand("Id<titles>"))),
+      dryRun: Schema.Boolean,
+    }),
+    method: (platform) => platform.movies.collections.edit,
+  }),
   "movies.collections.get": coreCommand({
     name: "movies.collections.get",
     kind: "query",
@@ -3691,6 +3751,8 @@ export const coreCommands = {
     summary: "Show a collection and the titles you may see in it",
     args: Schema.Struct({ collectionId: Schema.String.pipe(Schema.brand("Id<collections>")) }),
     result: Schema.Struct({
+      revision: Schema.Union([Schema.String, Schema.Null]),
+      artworkTitleId: Schema.Union([Schema.String.pipe(Schema.brand("Id<titles>")), Schema.Null]),
       id: Schema.String.pipe(Schema.brand("Id<collections>")),
       name: Schema.String,
       overview: Schema.Union([Schema.String, Schema.Null]),
@@ -3741,6 +3803,11 @@ export const coreCommands = {
     result: Schema.Struct({
       page: Schema.Array(
         Schema.Struct({
+          revision: Schema.Union([Schema.String, Schema.Null]),
+          artworkTitleId: Schema.Union([
+            Schema.String.pipe(Schema.brand("Id<titles>")),
+            Schema.Null,
+          ]),
           id: Schema.String.pipe(Schema.brand("Id<collections>")),
           name: Schema.String,
           overview: Schema.Union([Schema.String, Schema.Null]),
@@ -3794,6 +3861,8 @@ export const coreCommands = {
     args: Schema.Struct({ titleId: Schema.String.pipe(Schema.brand("Id<titles>")) }),
     result: Schema.Union([
       Schema.Struct({
+        revision: Schema.Union([Schema.String, Schema.Null]),
+        artworkTitleId: Schema.Union([Schema.String.pipe(Schema.brand("Id<titles>")), Schema.Null]),
         id: Schema.String.pipe(Schema.brand("Id<collections>")),
         name: Schema.String,
         overview: Schema.Union([Schema.String, Schema.Null]),
@@ -3824,6 +3893,30 @@ export const coreCommands = {
       Schema.Null,
     ]),
     method: (platform) => platform.movies.collections.ofTitle,
+  }),
+  "movies.collections.remove": coreCommand({
+    name: "movies.collections.remove",
+    kind: "mutation",
+    does: "deletes",
+    scope: "movies:edit",
+    refusesKeys: false,
+    tool: "anywhere",
+    summary: "Delete a collection and keep all its titles",
+    args: Schema.Struct({
+      collectionId: Schema.String.pipe(Schema.brand("Id<collections>")),
+      revision: Schema.String,
+      dryRun: Schema.optionalKey(Schema.Boolean),
+    }),
+    result: Schema.Struct({
+      collectionId: Schema.Union([
+        Schema.String.pipe(Schema.brand("Id<collections>")),
+        Schema.Null,
+      ]),
+      name: Schema.String,
+      titleIds: Schema.Array(Schema.String.pipe(Schema.brand("Id<titles>"))),
+      dryRun: Schema.Boolean,
+    }),
+    method: (platform) => platform.movies.collections.remove,
   }),
   "movies.files.list": coreCommand({
     name: "movies.files.list",

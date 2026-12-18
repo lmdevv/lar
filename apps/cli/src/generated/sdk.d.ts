@@ -1902,10 +1902,46 @@ export type Lar = { media: Media } & {
   };
   movies: {
     collections: {
+      /** `movies.collections.create` (mutation, movies:edit): Create a collection of 1 to 200 titles in order, optionally using a member's artwork. Dry run checks the plan without writing. */
+      create: Call<
+        {
+          overview?: string | null;
+          artworkTitleId?: Id<"titles"> | null;
+          dryRun?: boolean;
+          name: string;
+          titleIds: Array<Id<"titles">>;
+        },
+        {
+          collectionId: Id<"collections"> | null;
+          name: string;
+          titleIds: Array<Id<"titles">>;
+          dryRun: boolean;
+        }
+      >;
+      /** `movies.collections.edit` (mutation, movies:edit): Curate a collection. Send the full titleIds in order to add, remove or move titles. Dry run checks the plan without writing. */
+      edit: Call<
+        {
+          overview?: string | null;
+          artworkTitleId?: Id<"titles"> | null;
+          dryRun?: boolean;
+          revision: string;
+          collectionId: Id<"collections">;
+          name?: string;
+          titleIds?: Array<Id<"titles">>;
+        },
+        {
+          collectionId: Id<"collections"> | null;
+          name: string;
+          titleIds: Array<Id<"titles">>;
+          dryRun: boolean;
+        }
+      >;
       /** `movies.collections.get` (query, movies:read): Show a collection and the titles you may see in it. */
       get: Call<
         { collectionId: Id<"collections"> },
         {
+          revision: string | null;
+          artworkTitleId: Id<"titles"> | null;
           id: Id<"collections">;
           name: string;
           overview: string | null;
@@ -1939,6 +1975,8 @@ export type Lar = { media: Media } & {
         },
         {
           page: Array<{
+            revision: string | null;
+            artworkTitleId: Id<"titles"> | null;
             id: Id<"collections">;
             name: string;
             overview: string | null;
@@ -1967,6 +2005,8 @@ export type Lar = { media: Media } & {
       ofTitle: Call<
         { titleId: Id<"titles"> },
         {
+          revision: string | null;
+          artworkTitleId: Id<"titles"> | null;
           id: Id<"collections">;
           name: string;
           overview: string | null;
@@ -1985,6 +2025,16 @@ export type Lar = { media: Media } & {
             addedAt: number;
           }>;
         } | null
+      >;
+      /** `movies.collections.remove` (mutation, movies:edit): Delete a collection and keep all its titles. */
+      remove: Call<
+        { collectionId: Id<"collections">; revision: string; dryRun?: boolean },
+        {
+          collectionId: Id<"collections"> | null;
+          name: string;
+          titleIds: Array<Id<"titles">>;
+          dryRun: boolean;
+        }
       >;
     };
     files: {
