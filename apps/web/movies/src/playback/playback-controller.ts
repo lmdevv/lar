@@ -286,8 +286,8 @@ export class PlaybackController {
   #heldFailure: StreamFailure | null = null;
   #loading: { readonly atMs: number; readonly play: PlayIntent } | null = null;
   /**
-   * The requested startup position and play intent kept across startup renegotiations until a
-   * settled stream renders its first frame, plays, or seeks past startup.
+   * The requested startup position and play intent kept across startup renegotiations until
+   * playback renders its first frame, plays, or explicitly seeks past startup.
    */
   #startupTarget: StartupTarget | null = null;
   #snapshot: PlaybackSnapshot = {
@@ -674,17 +674,24 @@ export class PlaybackController {
       this.#stillPlaying(ticket, playback) &&
       this.#snapshot.subtitleId === null
     ) {
-      this.#startupTarget = {
-        positionMs: initialPositionMs,
-        play: autoplay,
-        seeks: this.player.seekCount(),
-      };
+      if (!isPlaying(this.#snapshot.phase)) {
+        this.#startupTarget = {
+          positionMs: initialPositionMs,
+          play: autoplay,
+          seeks: this.player.seekCount(),
+        };
+      }
+
       this.#applySubtitle(initialSubtitle.id, initialTarget);
 
       return;
     }
 
-    if (version !== this.#choicesVersion && this.#stillPlaying(ticket, playback)) {
+    if (
+      version !== this.#choicesVersion &&
+      this.#stillPlaying(ticket, playback) &&
+      !isPlaying(this.#snapshot.phase)
+    ) {
       this.#startupTarget = {
         positionMs: initialPositionMs,
         play: autoplay,
@@ -700,7 +707,7 @@ export class PlaybackController {
 
     if (target === null) return null;
 
-    if (target.seeks !== this.player.seekCount()) {
+    if (isPlaying(this.#snapshot.phase) || target.seeks !== this.player.seekCount()) {
       this.#startupTarget = null;
 
       return null;
@@ -1658,8 +1665,7 @@ export class PlaybackController {
   readonly #onFirstFrame = (): void => {
     this.#diagnostics?.recorder.reached("firstFrame");
     this.#applyPlaybackRate();
-
-    if (this.#attached !== null && this.#negotiating === null) this.#startupTarget = null;
+    this.#startupTarget = null;
 
     if (isPlaying(this.#snapshot.phase)) return;
 
@@ -1680,7 +1686,6 @@ export class PlaybackController {
 
   readonly #onSeeking = (): void => {
     this.#playedSinceMove = false;
-    this.#startupTarget = null;
     this.#onSettled();
   };
 
