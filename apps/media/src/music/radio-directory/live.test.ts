@@ -9,7 +9,7 @@ import * as Directory from "./provider.ts";
 describe.skipIf(process.env["RADIO_BROWSER_SMOKE"] !== "1")("live Radio Browser", () => {
   layer(NodeServices.layer, { excludeTestServices: true })((it) => {
     it.effect(
-      "downloads the directory and resolves a search result without reporting a play",
+      "resolves the 10,000th live result without reporting a play",
       () =>
         Effect.gen(function* () {
           const fs = yield* FileSystem.FileSystem;
@@ -21,7 +21,7 @@ describe.skipIf(process.env["RADIO_BROWSER_SMOKE"] !== "1")("live Radio Browser"
           );
 
           const directory = Context.get(yield* Layer.build(live), Directory.Service);
-          const [station] = yield* directory.search({ limit: 1 });
+          const [station] = yield* directory.search({ offset: 9_999, limit: 1 });
 
           assert.isDefined(station);
           assert.deepStrictEqual(yield* directory.resolve(station.stationuuid), station);
