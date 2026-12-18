@@ -184,12 +184,17 @@ const twoDevices = async (
     readonly core: ConnectCore;
     readonly hear: () => Promise<void>;
     /** The desk taps play or pause as its player bar shows the laptop now. */
-    readonly tap: () => Promise<void>;
+    readonly tap: (beforeTap?: () => void) => Promise<void>;
+    readonly desk: ReturnType<typeof setup>;
     readonly asked: ReadonlyArray<boolean | undefined>;
   }) => Promise<void>,
 ): Promise<void> => {
   const laptop = setup({ playCurrent: "1", heldPlayState: true });
-  const desk = setup();
+
+  const desk = setup({
+    radio: () => ({ play: (_, report) => report("playing"), setVolume: () => {}, close: () => {} }),
+  });
+
   const core = new ConnectCore(() => laptop.clock.now);
   const asked: Array<boolean | undefined> = [];
 
@@ -255,7 +260,7 @@ const twoDevices = async (
         const connect = new ConnectPlayer(laptop.controller, commands, clock);
         const deskPlayer = new ConnectPlayer(desk.controller, commands, clock);
 
-        const tap = async (): Promise<void> => {
+        const tap = async (beforeTap?: () => void): Promise<void> => {
           const devices = ownDevices(
             await platform.core.connect.targets.list({}),
             DESK,
@@ -279,7 +284,7 @@ const twoDevices = async (
             serverNow: () => laptop.clock.now,
           };
 
-          await remoteActions({
+          const actions = remoteActions({
             platform,
             controller: desk.controller,
             connect: view,
@@ -288,7 +293,10 @@ const twoDevices = async (
             index: null,
             repeat: "off",
             durationMs: 200_000,
-          }).togglePlay();
+          });
+
+          beforeTap?.();
+          await actions.togglePlay();
         };
 
         yield* Effect.promise(async () => {
@@ -303,6 +311,7 @@ const twoDevices = async (
 
             await run({
               laptop,
+              desk,
               core,
               hear: async () => {
                 connect.take(await platform.core.connect.player.requested({}));
@@ -335,6 +344,15 @@ const seenBetween = (core: ConnectCore, from: string, to: string) => {
 };
 
 describe("a person controlling another of their devices", () => {
+  it("ignores a remote control retained when the desk tunes into radio", async () => {
+    await twoDevices(async ({ desk, tap, asked }) => {
+      await tap(() => {
+        expect(desk.controller.tuneRadio("station")).toBe(true);
+      });
+      expect(asked).toEqual([]);
+    });
+  });
+
   it("plays again with a tap right after a remote pause, while the device's own pause event is on its way", async () => {
     await twoDevices(async ({ laptop, core, hear, tap, asked }) => {
       await tap();
