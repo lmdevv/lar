@@ -1889,6 +1889,10 @@ const core_permissions_grants_list = query({
         id: Schema.String.pipe(Schema.brand("Id<libraries>")),
       }),
       Schema.Struct({
+        type: Schema.Literal("radioStation"),
+        id: Schema.String.pipe(Schema.brand("Id<radioStations>")),
+      }),
+      Schema.Struct({
         type: Schema.Literal("playlist"),
         id: Schema.String.pipe(Schema.brand("Id<playlists>")),
       }),
@@ -1948,6 +1952,10 @@ const core_permissions_grants_remove = mutation({
         id: Schema.String.pipe(Schema.brand("Id<libraries>")),
       }),
       Schema.Struct({
+        type: Schema.Literal("radioStation"),
+        id: Schema.String.pipe(Schema.brand("Id<radioStations>")),
+      }),
+      Schema.Struct({
         type: Schema.Literal("playlist"),
         id: Schema.String.pipe(Schema.brand("Id<playlists>")),
       }),
@@ -1975,6 +1983,10 @@ const core_permissions_grants_set = mutation({
       Schema.Struct({
         type: Schema.Literal("library"),
         id: Schema.String.pipe(Schema.brand("Id<libraries>")),
+      }),
+      Schema.Struct({
+        type: Schema.Literal("radioStation"),
+        id: Schema.String.pipe(Schema.brand("Id<radioStations>")),
       }),
       Schema.Struct({
         type: Schema.Literal("playlist"),
@@ -7225,6 +7237,167 @@ const music_queue_shuffle = mutation({
   result: Schema.Null,
 });
 
+const music_radio_create = mutation({
+  name: "music.radio.create",
+  path: "music/radio:create",
+  args: Schema.Struct({
+    name: Schema.String,
+    url: Schema.String,
+    stationuuid: Schema.optionalKey(Schema.String),
+    favicon: Schema.optionalKey(Schema.String),
+    artwork: Schema.optionalKey(Schema.String),
+    shared: Schema.optionalKey(Schema.Boolean),
+    preview: Schema.optionalKey(Schema.Boolean),
+  }),
+  result: Schema.Struct({ stationId: Schema.String.pipe(Schema.brand("Id<radioStations>")) }),
+});
+
+const music_radio_favorite = mutation({
+  name: "music.radio.favorite",
+  path: "music/radio:favorite",
+  args: Schema.Struct({
+    stationId: Schema.String.pipe(Schema.brand("Id<radioStations>")),
+    favorite: Schema.Boolean,
+  }),
+  result: Schema.Null,
+});
+
+const music_radio_get = query({
+  name: "music.radio.get",
+  path: "music/radio:get",
+  args: Schema.Struct({ stationId: Schema.String.pipe(Schema.brand("Id<radioStations>")) }),
+  result: Schema.Struct({
+    id: Schema.String.pipe(Schema.brand("Id<radioStations>")),
+    ownerId: Schema.String.pipe(Schema.brand("Id<users>")),
+    name: Schema.String,
+    stationuuid: Schema.Union([Schema.String, Schema.Null]),
+    artUrl: Schema.Union([Schema.String, Schema.Null]),
+    shared: Schema.Boolean,
+    canEdit: Schema.Boolean,
+    favorite: Schema.Boolean,
+    lastPlayedAt: Schema.Union([Schema.Finite, Schema.Null]),
+  }),
+});
+
+const music_radio_list = query({
+  name: "music.radio.list",
+  path: "music/radio:list",
+  args: Schema.Struct({
+    paginationOpts: Schema.Struct({
+      numItems: Schema.Finite,
+      cursor: Schema.Union([Schema.String, Schema.Null]),
+      endCursor: Schema.optionalKey(Schema.Union([Schema.String, Schema.Null])),
+      id: Schema.optionalKey(Schema.Finite),
+      maximumRowsRead: Schema.optionalKey(Schema.Finite),
+      maximumBytesRead: Schema.optionalKey(Schema.Finite),
+    }),
+  }),
+  result: Schema.Struct({
+    page: Schema.Array(
+      Schema.Struct({
+        id: Schema.String.pipe(Schema.brand("Id<radioStations>")),
+        ownerId: Schema.String.pipe(Schema.brand("Id<users>")),
+        name: Schema.String,
+        stationuuid: Schema.Union([Schema.String, Schema.Null]),
+        artUrl: Schema.Union([Schema.String, Schema.Null]),
+        shared: Schema.Boolean,
+        canEdit: Schema.Boolean,
+        favorite: Schema.Boolean,
+        lastPlayedAt: Schema.Union([Schema.Finite, Schema.Null]),
+      }),
+    ),
+    continueCursor: Schema.String,
+    isDone: Schema.Boolean,
+    splitCursor: Schema.optionalKey(Schema.Union([Schema.String, Schema.Null])),
+    pageStatus: Schema.optionalKey(
+      Schema.Union([
+        Schema.Literal("SplitRecommended"),
+        Schema.Literal("SplitRequired"),
+        Schema.Null,
+      ]),
+    ),
+  }),
+});
+
+const music_radio_play = mutation({
+  name: "music.radio.play",
+  path: "music/radio:play",
+  args: Schema.Struct({ stationId: Schema.String.pipe(Schema.brand("Id<radioStations>")) }),
+  result: Schema.Struct({
+    stationId: Schema.String.pipe(Schema.brand("Id<radioStations>")),
+    ticket: Schema.String,
+    expiresAt: Schema.Finite,
+    streamPath: Schema.String,
+    metadataPath: Schema.String,
+  }),
+});
+
+const music_radio_recent = query({
+  name: "music.radio.recent",
+  path: "music/radio:recent",
+  args: Schema.Struct({}),
+  result: Schema.Array(
+    Schema.Struct({
+      id: Schema.String.pipe(Schema.brand("Id<radioStations>")),
+      ownerId: Schema.String.pipe(Schema.brand("Id<users>")),
+      name: Schema.String,
+      stationuuid: Schema.Union([Schema.String, Schema.Null]),
+      artUrl: Schema.Union([Schema.String, Schema.Null]),
+      shared: Schema.Boolean,
+      canEdit: Schema.Boolean,
+      favorite: Schema.Boolean,
+      lastPlayedAt: Schema.Union([Schema.Finite, Schema.Null]),
+    }),
+  ),
+});
+
+const music_radio_remove = mutation({
+  name: "music.radio.remove",
+  path: "music/radio:remove",
+  args: Schema.Struct({ stationId: Schema.String.pipe(Schema.brand("Id<radioStations>")) }),
+  result: Schema.Null,
+});
+
+const music_radio_share = mutation({
+  name: "music.radio.share",
+  path: "music/radio:share",
+  args: Schema.Struct({
+    stationId: Schema.String.pipe(Schema.brand("Id<radioStations>")),
+    access: Schema.Union([
+      Schema.Literal("private"),
+      Schema.Literal("view"),
+      Schema.Literal("edit"),
+    ]),
+  }),
+  result: Schema.Null,
+});
+
+const music_radio_test = mutation({
+  name: "music.radio.test",
+  path: "music/radio:test",
+  args: Schema.Struct({ stationId: Schema.String.pipe(Schema.brand("Id<radioStations>")) }),
+  result: Schema.Struct({
+    stationId: Schema.String.pipe(Schema.brand("Id<radioStations>")),
+    ticket: Schema.String,
+    expiresAt: Schema.Finite,
+    testPath: Schema.String,
+  }),
+});
+
+const music_radio_update = mutation({
+  name: "music.radio.update",
+  path: "music/radio:update",
+  args: Schema.Struct({
+    stationId: Schema.String.pipe(Schema.brand("Id<radioStations>")),
+    name: Schema.optionalKey(Schema.String),
+    url: Schema.optionalKey(Schema.String),
+    stationuuid: Schema.optionalKey(Schema.Union([Schema.String, Schema.Null])),
+    favicon: Schema.optionalKey(Schema.Union([Schema.String, Schema.Null])),
+    artwork: Schema.optionalKey(Schema.Union([Schema.String, Schema.Null])),
+  }),
+  result: Schema.Null,
+});
+
 const music_sleep_cancel = mutation({
   name: "music.sleep.cancel",
   path: "music/sleep:cancel",
@@ -7923,6 +8096,28 @@ export const effectMethods = (method: EffectBuilder) => ({
       /** `music.queue.shuffle` (mutation, music:play): Turn shuffle on or off. */
       shuffle: method.mutation(music_queue_shuffle),
     },
+    radio: {
+      /** `music.radio.create` (mutation, music:edit): Save an HTTP or HTTPS radio station privately by default, or preview a directory station for ten minutes. */
+      create: method.mutation(music_radio_create),
+      /** `music.radio.favorite` (mutation, music:play): Add a station to your favorites or remove it. */
+      favorite: method.mutation(music_radio_favorite),
+      /** `music.radio.get` (query, music:read): Show a saved station and your listening status. */
+      get: method.query(music_radio_get),
+      /** `music.radio.list` (query, music:read): List your stations and the stations shared with your household. */
+      list: method.query(music_radio_list),
+      /** `music.radio.play` (mutation, music:play): Get a ticket and paths for a station's live audio and title updates. */
+      play: method.mutation(music_radio_play),
+      /** `music.radio.recent` (query, music:read): List your last twenty radio stations, most recent first. */
+      recent: method.query(music_radio_recent),
+      /** `music.radio.remove` (mutation, music:edit): Delete a radio station. */
+      remove: method.mutation(music_radio_remove),
+      /** `music.radio.share` (mutation, music:edit, API keys refused): Make your station private or give your household listening or editing access. */
+      share: method.mutation(music_radio_share),
+      /** `music.radio.test` (mutation, music:play): Get a ticket and path to test a station without adding it to recent stations. */
+      test: method.mutation(music_radio_test),
+      /** `music.radio.update` (mutation, music:edit): Edit a station or replace its artwork with a JPEG or PNG data URL of up to 32 KiB. */
+      update: method.mutation(music_radio_update),
+    },
     sleep: {
       /** `music.sleep.cancel` (mutation, music:play): Cancel your Music sleep timer, including a fade in progress. */
       cancel: method.mutation(music_sleep_cancel),
@@ -8490,6 +8685,28 @@ export const promiseMethods = (method: PromiseBuilder) => ({
       repeat: method.mutation(music_queue_repeat),
       /** `music.queue.shuffle` (mutation, music:play): Turn shuffle on or off. */
       shuffle: method.mutation(music_queue_shuffle),
+    },
+    radio: {
+      /** `music.radio.create` (mutation, music:edit): Save an HTTP or HTTPS radio station privately by default, or preview a directory station for ten minutes. */
+      create: method.mutation(music_radio_create),
+      /** `music.radio.favorite` (mutation, music:play): Add a station to your favorites or remove it. */
+      favorite: method.mutation(music_radio_favorite),
+      /** `music.radio.get` (query, music:read): Show a saved station and your listening status. */
+      get: method.query(music_radio_get),
+      /** `music.radio.list` (query, music:read): List your stations and the stations shared with your household. */
+      list: method.query(music_radio_list),
+      /** `music.radio.play` (mutation, music:play): Get a ticket and paths for a station's live audio and title updates. */
+      play: method.mutation(music_radio_play),
+      /** `music.radio.recent` (query, music:read): List your last twenty radio stations, most recent first. */
+      recent: method.query(music_radio_recent),
+      /** `music.radio.remove` (mutation, music:edit): Delete a radio station. */
+      remove: method.mutation(music_radio_remove),
+      /** `music.radio.share` (mutation, music:edit, API keys refused): Make your station private or give your household listening or editing access. */
+      share: method.mutation(music_radio_share),
+      /** `music.radio.test` (mutation, music:play): Get a ticket and path to test a station without adding it to recent stations. */
+      test: method.mutation(music_radio_test),
+      /** `music.radio.update` (mutation, music:edit): Edit a station or replace its artwork with a JPEG or PNG data URL of up to 32 KiB. */
+      update: method.mutation(music_radio_update),
     },
     sleep: {
       /** `music.sleep.cancel` (mutation, music:play): Cancel your Music sleep timer, including a fade in progress. */

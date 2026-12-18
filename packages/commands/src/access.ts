@@ -22,7 +22,7 @@ interface ResourceTypeEntry {
 
 /**
  * Every resource type a grant can name, the table that holds its rows, and what a share may give.
- * Only containers are grantable: a library, and a music playlist, which a person shares with
+ * A station shares only with the household. A music playlist can be shared with
  * someone to listen (`view`) or to change its songs (`edit`), or with everyone to listen, as old
  * music's viewers, collaborators, and shared visibility did. A playlist has one manager and is never
  * shared with a group. A title or a track has no grants of its own; it is seen at its library's
@@ -36,6 +36,10 @@ export const resourceTypes = {
       group: ["view", "edit"],
       household: ["view", "edit"],
     },
+  },
+  radioStation: {
+    table: "radioStations",
+    shares: { user: [], group: [], household: ["view", "edit"] },
   },
   playlist: {
     table: "playlists",

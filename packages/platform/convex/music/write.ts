@@ -319,6 +319,23 @@ export interface MusicStore {
   /** Writes how a start ended in a person's listening log; nothing changes or deletes it after. */
   readonly insertListen: (fields: WithoutSystemFields<Doc<"listens">>) => Promise<Id<"listens">>;
 
+  readonly insertStation: (
+    fields: WithoutSystemFields<Doc<"radioStations">>,
+  ) => Promise<Id<"radioStations">>;
+  readonly updateStation: (
+    id: Id<"radioStations">,
+    fields: Omit<WithoutSystemFields<Doc<"radioStations">>, "ownerId" | "previewUntil">,
+  ) => Promise<void>;
+  readonly deleteStation: (id: Id<"radioStations">) => Promise<void>;
+  readonly insertFavorite: (
+    fields: WithoutSystemFields<Doc<"radioFavorites">>,
+  ) => Promise<Id<"radioFavorites">>;
+  readonly deleteFavorite: (id: Id<"radioFavorites">) => Promise<void>;
+  readonly insertRecentStation: (
+    fields: WithoutSystemFields<Doc<"radioRecentStations">>,
+  ) => Promise<Id<"radioRecentStations">>;
+  readonly deleteRecentStation: (id: Id<"radioRecentStations">) => Promise<void>;
+
   readonly insertTimer: (
     fields: WithoutSystemFields<Doc<"musicSleepTimers">>,
   ) => Promise<Id<"musicSleepTimers">>;
@@ -676,6 +693,13 @@ export const musicStore = (db: Db, meter: Meter): MusicStore => {
     deleteListening: (table, id) => remove(table, id),
     insertListen: (fields) => insert("listens", fitListen(fields)),
 
+    insertStation: (fields) => insert("radioStations", fields),
+    updateStation: (id, fields) => patch("radioStations", id, fields),
+    deleteStation: (id) => remove("radioStations", id),
+    insertFavorite: (fields) => insert("radioFavorites", fields),
+    deleteFavorite: (id) => remove("radioFavorites", id),
+    insertRecentStation: (fields) => insert("radioRecentStations", fields),
+    deleteRecentStation: (id) => remove("radioRecentStations", id),
     insertTimer: (fields) => insert("musicSleepTimers", fields),
     deleteTimer: (id) => remove("musicSleepTimers", id),
     insertQueue: (fields) => insert("playQueues", fields),

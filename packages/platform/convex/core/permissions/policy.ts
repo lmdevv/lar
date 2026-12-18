@@ -58,11 +58,13 @@ export type ContentFacts =
  *   its items is checked on its own.
  * - `item`: a thing in exactly one library, such as a title or a track. Both checks apply, and an
  *   unrated movie is the fact `unrated`, which `hideUnrated` hides.
+ * - `radio`: a live station with no fixed library or guarantee about explicit content.
  * - `unplaced`: a thing in no one library, such as a playlist. Its type says what a set
  *   allowed-libraries list does to it, `hides` or `allows` (its contents are then checked one by
  *   one), and whether it carries facts of its own or is a `container`.
  */
 export type Placement =
+  | { readonly in: "radio" }
   | { readonly in: "library"; readonly library: LibraryId }
   | { readonly in: "item"; readonly library: LibraryId; readonly facts: ContentFacts }
   | {
@@ -113,6 +115,10 @@ const placements: Placements = {
   playlist: () => ({
     domain: "music",
     placement: { in: "unplaced", libraryList: "allows", facts: "container" },
+  }),
+  radioStation: () => ({
+    domain: "music",
+    placement: { in: "radio" },
   }),
 };
 
@@ -368,6 +374,8 @@ export const ratingHides = (limits: Restrictions, facts: ContentFacts): boolean 
 };
 
 const hiddenBy = (limits: Restrictions, placement: Placement): boolean => {
+  if (placement.in === "radio") return limits.libraries !== null || limits.hideExplicitMusic;
+
   if (placement.in === "library") return outsideList(limits, placement.library);
 
   if (placement.in === "item") {
@@ -396,6 +404,16 @@ const decideContent = (
   }
 
   if (!principal.scopes.includes(needs.scope)) return forbidden("scope");
+
+  // Radio stations grant only their creator and the household access. An admin
+  // can edit a shared station. Only its creator can change the grant.
+  if (resource.placement.in === "radio" && (action === "edit" || action === "manage")) {
+    if (principal.restrictions !== null) return forbidden("restricted");
+
+    if (action === "manage" && principal.sessionKind === "apiKey") return forbidden("api-key");
+
+    if (action === "edit" && principal.scopes.includes("admin")) return ALLOWED;
+  }
 
   return rank(resource.level) < rank(needs.level) ? forbidden("level") : ALLOWED;
 };

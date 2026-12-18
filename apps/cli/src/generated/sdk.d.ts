@@ -1314,6 +1314,7 @@ export type Lar = { media: Media } & {
           {
             resource:
               | { type: "library"; id: Id<"libraries"> }
+              | { type: "radioStation"; id: Id<"radioStations"> }
               | { type: "playlist"; id: Id<"playlists"> };
             paginationOpts: {
               numItems: number;
@@ -1343,6 +1344,7 @@ export type Lar = { media: Media } & {
           {
             resource:
               | { type: "library"; id: Id<"libraries"> }
+              | { type: "radioStation"; id: Id<"radioStations"> }
               | { type: "playlist"; id: Id<"playlists"> };
             principal:
               | { kind: "user"; userId: Id<"users"> }
@@ -1356,6 +1358,7 @@ export type Lar = { media: Media } & {
           {
             resource:
               | { type: "library"; id: Id<"libraries"> }
+              | { type: "radioStation"; id: Id<"radioStations"> }
               | { type: "playlist"; id: Id<"playlists"> };
             principal:
               | { kind: "user"; userId: Id<"users"> }
@@ -4583,6 +4586,115 @@ export type Lar = { media: Media } & {
       repeat: Call<{ mode: "off" | "all" | "one" }, null>;
       /** `music.queue.shuffle` (mutation, music:play): Turn shuffle on or off. */
       shuffle: Call<{ on: boolean }, null>;
+    };
+    radio: {
+      /** `music.radio.create` (mutation, music:edit): Save an HTTP or HTTPS radio station privately by default, or preview a directory station for ten minutes. */
+      create: Call<
+        {
+          name: string;
+          url: string;
+          stationuuid?: string;
+          favicon?: string;
+          artwork?: string;
+          shared?: boolean;
+          preview?: boolean;
+        },
+        { stationId: Id<"radioStations"> }
+      >;
+      /** `music.radio.favorite` (mutation, music:play): Add a station to your favorites or remove it. */
+      favorite: Call<{ stationId: Id<"radioStations">; favorite: boolean }, null>;
+      /** `music.radio.get` (query, music:read): Show a saved station and your listening status. */
+      get: Call<
+        { stationId: Id<"radioStations"> },
+        {
+          id: Id<"radioStations">;
+          ownerId: Id<"users">;
+          name: string;
+          stationuuid: string | null;
+          artUrl: string | null;
+          shared: boolean;
+          canEdit: boolean;
+          favorite: boolean;
+          lastPlayedAt: number | null;
+        }
+      >;
+      /** `music.radio.list` (query, music:read): List your stations and the stations shared with your household. */
+      list: Call<
+        {
+          paginationOpts: {
+            numItems: number;
+            cursor: string | null;
+            endCursor?: string | null;
+            id?: number;
+            maximumRowsRead?: number;
+            maximumBytesRead?: number;
+          };
+        },
+        {
+          page: Array<{
+            id: Id<"radioStations">;
+            ownerId: Id<"users">;
+            name: string;
+            stationuuid: string | null;
+            artUrl: string | null;
+            shared: boolean;
+            canEdit: boolean;
+            favorite: boolean;
+            lastPlayedAt: number | null;
+          }>;
+          continueCursor: string;
+          isDone: boolean;
+          splitCursor?: string | null;
+          pageStatus?: "SplitRecommended" | "SplitRequired" | null;
+        }
+      >;
+      /** `music.radio.play` (mutation, music:play): Get a ticket and paths for a station's live audio and title updates. */
+      play: Call<
+        { stationId: Id<"radioStations"> },
+        {
+          stationId: Id<"radioStations">;
+          ticket: string;
+          expiresAt: number;
+          streamPath: string;
+          metadataPath: string;
+        }
+      >;
+      /** `music.radio.recent` (query, music:read): List your last twenty radio stations, most recent first. */
+      recent: Call<
+        {},
+        Array<{
+          id: Id<"radioStations">;
+          ownerId: Id<"users">;
+          name: string;
+          stationuuid: string | null;
+          artUrl: string | null;
+          shared: boolean;
+          canEdit: boolean;
+          favorite: boolean;
+          lastPlayedAt: number | null;
+        }>
+      >;
+      /** `music.radio.remove` (mutation, music:edit): Delete a radio station. */
+      remove: Call<{ stationId: Id<"radioStations"> }, null>;
+      /** `music.radio.share` (mutation, music:edit, API keys refused): Make your station private or give your household listening or editing access. */
+      share: Call<{ stationId: Id<"radioStations">; access: "private" | "view" | "edit" }, null>;
+      /** `music.radio.test` (mutation, music:play): Get a ticket and path to test a station without adding it to recent stations. */
+      test: Call<
+        { stationId: Id<"radioStations"> },
+        { stationId: Id<"radioStations">; ticket: string; expiresAt: number; testPath: string }
+      >;
+      /** `music.radio.update` (mutation, music:edit): Edit a station or replace its artwork with a JPEG or PNG data URL of up to 32 KiB. */
+      update: Call<
+        {
+          stationId: Id<"radioStations">;
+          name?: string;
+          url?: string;
+          stationuuid?: string | null;
+          favicon?: string | null;
+          artwork?: string | null;
+        },
+        null
+      >;
     };
     sleep: {
       /** `music.sleep.cancel` (mutation, music:play): Cancel your Music sleep timer, including a fade in progress. */

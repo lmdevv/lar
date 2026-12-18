@@ -30,6 +30,8 @@ import * as LyricsJob from "../music/lyrics/lyrics-job.ts";
 import * as MusicArt from "../music/music-art.ts";
 import * as MusicRoutes from "../music/music-routes.ts";
 import * as MusicScanJob from "../music/music-scan-job.ts";
+import * as RadioRoutes from "../music/radio/routes.ts";
+import * as RadioUpstream from "../music/radio/upstream.ts";
 import * as TrackSources from "../music/track-sources.ts";
 import * as MusicTranscoder from "../music/transcoder.ts";
 import * as CoreImportJob from "../migration/core-import-job.ts";
@@ -88,6 +90,7 @@ const commandRoutes = (coreUrl: string, config: MediaConfig.Interface) =>
     AppEvents.layer,
     DeviceEvents.layer,
     MusicRoutes.layer,
+    RadioRoutes.layer.pipe(Layer.provide(RadioUpstream.layer)),
     McpRoute.layer({ coreUrl }),
     OAuthRoutes.layer,
   );

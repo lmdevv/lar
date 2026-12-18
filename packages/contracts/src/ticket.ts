@@ -38,7 +38,7 @@ export const ticketPurposes = ["play", "download", "image"] as const;
 export type TicketPurpose = (typeof ticketPurposes)[number];
 
 /** The kinds of resource a ticket can name. */
-export const ticketResourceKinds = ["file", "track", "artwork"] as const;
+export const ticketResourceKinds = ["file", "track", "artwork", "radio", "radiotest"] as const;
 
 /** A kind of resource a ticket can name. */
 export type TicketResourceKind = (typeof ticketResourceKinds)[number];

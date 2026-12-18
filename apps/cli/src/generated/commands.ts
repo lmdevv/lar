@@ -1080,6 +1080,56 @@ export const generatedCommands = [
     secrets: [],
     paginated: false,
   }),
+  cliCommand(coreCommands["music.radio.create"], {
+    path: ["music", "radio", "create"],
+    secrets: [],
+    paginated: false,
+  }),
+  cliCommand(coreCommands["music.radio.favorite"], {
+    path: ["music", "radio", "favorite"],
+    secrets: [],
+    paginated: false,
+  }),
+  cliCommand(coreCommands["music.radio.get"], {
+    path: ["music", "radio", "get"],
+    secrets: [],
+    paginated: false,
+  }),
+  cliCommand(coreCommands["music.radio.list"], {
+    path: ["music", "radio", "list"],
+    secrets: [],
+    paginated: true,
+  }),
+  cliCommand(coreCommands["music.radio.play"], {
+    path: ["music", "radio", "play"],
+    secrets: [],
+    paginated: false,
+  }),
+  cliCommand(coreCommands["music.radio.recent"], {
+    path: ["music", "radio", "recent"],
+    secrets: [],
+    paginated: false,
+  }),
+  cliCommand(coreCommands["music.radio.remove"], {
+    path: ["music", "radio", "remove"],
+    secrets: [],
+    paginated: false,
+  }),
+  cliCommand(coreCommands["music.radio.share"], {
+    path: ["music", "radio", "share"],
+    secrets: [],
+    paginated: false,
+  }),
+  cliCommand(coreCommands["music.radio.test"], {
+    path: ["music", "radio", "test"],
+    secrets: [],
+    paginated: false,
+  }),
+  cliCommand(coreCommands["music.radio.update"], {
+    path: ["music", "radio", "update"],
+    secrets: [],
+    paginated: false,
+  }),
   cliCommand(coreCommands["music.sleep.cancel"], {
     path: ["music", "sleep", "cancel"],
     secrets: [],
