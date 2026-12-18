@@ -203,6 +203,17 @@ interface RenegotiateTarget {
   readonly play?: PlayIntent;
 }
 
+interface ResolvedRenegotiateTarget {
+  readonly positionMs: number;
+  readonly play: PlayIntent | undefined;
+}
+
+interface StartupTarget {
+  readonly positionMs: number;
+  readonly play: PlayIntent;
+  readonly seeks: number;
+}
+
 interface VersionSwitch {
   readonly positionMs: number;
   readonly play: PlayIntent;
@@ -274,6 +285,11 @@ export class PlaybackController {
    */
   #heldFailure: StreamFailure | null = null;
   #loading: { readonly atMs: number; readonly play: PlayIntent } | null = null;
+  /**
+   * The requested startup position and play intent kept across startup renegotiations until a
+   * settled stream renders its first frame, plays, or seeks past startup.
+   */
+  #startupTarget: StartupTarget | null = null;
   #snapshot: PlaybackSnapshot = {
     phase: PlaybackPhase.Starting(),
     coreStart: null,
@@ -412,6 +428,7 @@ export class PlaybackController {
   #stop(stop: PlaybackStop): void {
     this.#negotiation += 1;
     this.#switching = null;
+    this.#startupTarget = null;
     this.#detach();
     this.#update({ phase: PlaybackPhase.Stopped({ stop }) });
   }
@@ -585,6 +602,8 @@ export class PlaybackController {
     const seeks = this.player.seekCount();
     const chosen = this.#chosen();
 
+    this.#startupTarget = { positionMs, play: autoplay, seeks };
+
     const negotiating = { ticket, sinceMs: performance.now() };
 
     this.#negotiating = negotiating;
@@ -642,8 +661,10 @@ export class PlaybackController {
     this.#startReporting(play);
     await this.#load(playback, autoplay, chosen);
 
+    const initialPositionMs = seeks === this.player.seekCount() ? positionMs : this.positionMs();
+
     const initialTarget: RenegotiateTarget = {
-      positionMs: seeks === this.player.seekCount() ? positionMs : this.positionMs(),
+      positionMs: initialPositionMs,
       play: autoplay,
     };
 
@@ -653,12 +674,48 @@ export class PlaybackController {
       this.#stillPlaying(ticket, playback) &&
       this.#snapshot.subtitleId === null
     ) {
+      this.#startupTarget = {
+        positionMs: initialPositionMs,
+        play: autoplay,
+        seeks: this.player.seekCount(),
+      };
       this.#applySubtitle(initialSubtitle.id, initialTarget);
 
       return;
     }
 
+    if (version !== this.#choicesVersion && this.#stillPlaying(ticket, playback)) {
+      this.#startupTarget = {
+        positionMs: initialPositionMs,
+        play: autoplay,
+        seeks: this.player.seekCount(),
+      };
+    }
+
     this.#catchUpOnChoices(version, ticket, initialTarget);
+  }
+
+  #activeStartupTarget(): StartupTarget | null {
+    const target = this.#startupTarget;
+
+    if (target === null) return null;
+
+    if (target.seeks !== this.player.seekCount()) {
+      this.#startupTarget = null;
+
+      return null;
+    }
+
+    return target;
+  }
+
+  #renegotiateTarget(target: RenegotiateTarget = {}): ResolvedRenegotiateTarget {
+    const startup = this.#activeStartupTarget();
+
+    return {
+      positionMs: target.positionMs ?? startup?.positionMs ?? this.positionMs(),
+      play: target.play ?? startup?.play,
+    };
   }
 
   #catchUpOnChoices(version: number, ticket: number, target: RenegotiateTarget = {}): void {
@@ -673,11 +730,13 @@ export class PlaybackController {
       return;
     }
 
+    const resolved = this.#renegotiateTarget(target);
+
     void this.#renegotiate(
       playback,
-      target.positionMs ?? this.positionMs(),
+      resolved.positionMs,
       this.#snapshot.audioStreamIndex,
-      target.play !== undefined ? { play: target.play } : {},
+      resolved.play !== undefined ? { play: resolved.play } : {},
     );
   }
 
@@ -856,6 +915,7 @@ export class PlaybackController {
     this.#elsewhere = null;
     this.#negotiation += 1;
     this.#switching = null;
+    this.#startupTarget = null;
     // Late callbacks of the released stream belong to an old generation and do nothing.
     this.#generation += 1;
     this.#detach();
@@ -934,6 +994,7 @@ export class PlaybackController {
     if (!this.#handedOff || this.#disposed) return;
     this.#handedOff = false;
     this.#elsewhere = null;
+    this.#startupTarget = null;
     this.#recoveries = 0;
 
     const current = this.#current;
@@ -1118,6 +1179,7 @@ export class PlaybackController {
     // The last report reads the element's position, which detaching resets to 0.
     const reported = this.#closeReporting();
 
+    this.#startupTarget = null;
     this.#detach();
     this.#playback = null;
 
@@ -1263,6 +1325,7 @@ export class PlaybackController {
           ?.language ?? null,
     };
     this.#switching = { positionMs, play, from: pending?.from ?? current.start.file.id };
+    this.#startupTarget = null;
     this.#fileId = fileId;
     this.#burnIn = null;
     this.#loadedBurnIn = null;
@@ -1410,8 +1473,15 @@ export class PlaybackController {
 
     if (playback === null || streamIndex === this.#snapshot.audioStreamIndex) return;
 
+    const resolved = this.#renegotiateTarget();
+
     this.#update({ audioStreamIndex: streamIndex });
-    void this.#renegotiate(playback, this.positionMs(), streamIndex);
+    void this.#renegotiate(
+      playback,
+      resolved.positionMs,
+      streamIndex,
+      resolved.play !== undefined ? { play: resolved.play } : {},
+    );
   }
 
   /**
@@ -1540,13 +1610,14 @@ export class PlaybackController {
 
     if (playback === null) return;
 
+    const resolved = this.#renegotiateTarget(target);
     const revert = (): void => this.#revertToLoaded(subtitleBefore);
 
     void this.#renegotiate(
       playback,
-      target.positionMs ?? this.positionMs(),
+      resolved.positionMs,
       this.#snapshot.audioStreamIndex,
-      target.play === undefined ? { revert } : { play: target.play, revert },
+      resolved.play === undefined ? { revert } : { play: resolved.play, revert },
     );
   }
 
@@ -1588,6 +1659,8 @@ export class PlaybackController {
     this.#diagnostics?.recorder.reached("firstFrame");
     this.#applyPlaybackRate();
 
+    if (this.#attached !== null && this.#negotiating === null) this.#startupTarget = null;
+
     if (isPlaying(this.#snapshot.phase)) return;
 
     performance.mark(PLAYBACK_MARKS.firstFrame, { detail: { mode: this.#snapshot.stream?.mode } });
@@ -1607,6 +1680,7 @@ export class PlaybackController {
 
   readonly #onSeeking = (): void => {
     this.#playedSinceMove = false;
+    this.#startupTarget = null;
     this.#onSettled();
   };
 
@@ -1682,6 +1756,7 @@ export class PlaybackController {
     if (current !== null) Playback.stopNow(current);
 
     this.#disposed = true;
+    this.#startupTarget = null;
     clearInterval(this.#stallTimer);
     this.#element.removeEventListener("playing", this.#onPlaying);
     this.#element.removeEventListener("loadeddata", this.#onFirstFrame);
