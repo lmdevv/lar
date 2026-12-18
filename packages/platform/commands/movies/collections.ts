@@ -5,14 +5,48 @@ import type { FunctionReference } from "convex/server";
 import { v } from "convex/values";
 import type { Infer } from "convex/values";
 
-import { query } from "../../convex/_generated/server";
-import type { QueryCtx } from "../../convex/_generated/server";
+import { mutation, query } from "../../convex/_generated/server";
+import type { MutationCtx, QueryCtx } from "../../convex/_generated/server";
 import { requireCaller } from "../../convex/core/auth/caller";
 import type { Caller } from "../../convex/core/auth/caller";
+
+const createArgs = v.object({
+  overview: v.optional(v.union(v.string(), v.null())),
+  artworkTitleId: v.optional(v.union(v.id("titles"), v.null())),
+  dryRun: v.optional(v.boolean()),
+  name: v.string(),
+  titleIds: v.array(v.id("titles")),
+});
+
+const createResult = v.object({
+  collectionId: v.union(v.id("collections"), v.null()),
+  name: v.string(),
+  titleIds: v.array(v.id("titles")),
+  dryRun: v.boolean(),
+});
+
+const editArgs = v.object({
+  overview: v.optional(v.union(v.string(), v.null())),
+  artworkTitleId: v.optional(v.union(v.id("titles"), v.null())),
+  dryRun: v.optional(v.boolean()),
+  revision: v.string(),
+  collectionId: v.id("collections"),
+  name: v.optional(v.string()),
+  titleIds: v.optional(v.array(v.id("titles"))),
+});
+
+const editResult = v.object({
+  collectionId: v.union(v.id("collections"), v.null()),
+  name: v.string(),
+  titleIds: v.array(v.id("titles")),
+  dryRun: v.boolean(),
+});
 
 const getArgs = v.object({ collectionId: v.id("collections") });
 
 const getResult = v.object({
+  revision: v.union(v.string(), v.null()),
+  artworkTitleId: v.union(v.id("titles"), v.null()),
   id: v.id("collections"),
   name: v.string(),
   overview: v.union(v.string(), v.null()),
@@ -55,6 +89,8 @@ const listArgs = v.object({
 const listResult = v.object({
   page: v.array(
     v.object({
+      revision: v.union(v.string(), v.null()),
+      artworkTitleId: v.union(v.id("titles"), v.null()),
       id: v.id("collections"),
       name: v.string(),
       overview: v.union(v.string(), v.null()),
@@ -95,6 +131,8 @@ const ofTitleArgs = v.object({ titleId: v.id("titles") });
 
 const ofTitleResult = v.union(
   v.object({
+    revision: v.union(v.string(), v.null()),
+    artworkTitleId: v.union(v.id("titles"), v.null()),
     id: v.id("collections"),
     name: v.string(),
     overview: v.union(v.string(), v.null()),
@@ -125,8 +163,35 @@ const ofTitleResult = v.union(
   v.null(),
 );
 
+const removeArgs = v.object({
+  collectionId: v.id("collections"),
+  revision: v.string(),
+  dryRun: v.optional(v.boolean()),
+});
+
+const removeResult = v.object({
+  collectionId: v.union(v.id("collections"), v.null()),
+  name: v.string(),
+  titleIds: v.array(v.id("titles")),
+  dryRun: v.boolean(),
+});
+
 /** The handlers `convex/movies/collections.ts` passes to `register`, one per `movies.collections` command. */
 export interface Handlers {
+  /** `movies.collections.create` (mutation, movies:edit): Create a collection of 1 to 200 titles in order, optionally using a member's artwork. Dry run checks the plan without writing. */
+  readonly create: (
+    ctx: Omit<MutationCtx, "auth">,
+    args: Infer<typeof createArgs>,
+    caller: Caller,
+  ) => Infer<typeof createResult> | Promise<Infer<typeof createResult>>;
+
+  /** `movies.collections.edit` (mutation, movies:edit): Curate a collection. Send the full titleIds in order to add, remove or move titles. Dry run checks the plan without writing. */
+  readonly edit: (
+    ctx: Omit<MutationCtx, "auth">,
+    args: Infer<typeof editArgs>,
+    caller: Caller,
+  ) => Infer<typeof editResult> | Promise<Infer<typeof editResult>>;
+
   /** `movies.collections.get` (query, movies:read): Show a collection and the titles you may see in it. */
   readonly get: (
     ctx: Omit<QueryCtx, "auth">,
@@ -147,10 +212,29 @@ export interface Handlers {
     args: Infer<typeof ofTitleArgs>,
     caller: Caller,
   ) => Infer<typeof ofTitleResult> | Promise<Infer<typeof ofTitleResult>>;
+
+  /** `movies.collections.remove` (mutation, movies:edit): Delete a collection and keep all its titles. */
+  readonly remove: (
+    ctx: Omit<MutationCtx, "auth">,
+    args: Infer<typeof removeArgs>,
+    caller: Caller,
+  ) => Infer<typeof removeResult> | Promise<Infer<typeof removeResult>>;
 }
 
 /** The `api` reference of each `movies.collections` command; `commands/refs.ts` checks them. */
 export interface Refs {
+  readonly create: FunctionReference<
+    "mutation",
+    "public",
+    Infer<typeof createArgs>,
+    Infer<typeof createResult>
+  >;
+  readonly edit: FunctionReference<
+    "mutation",
+    "public",
+    Infer<typeof editArgs>,
+    Infer<typeof editResult>
+  >;
   readonly get: FunctionReference<
     "query",
     "public",
@@ -169,10 +253,27 @@ export interface Refs {
     Infer<typeof ofTitleArgs>,
     Infer<typeof ofTitleResult>
   >;
+  readonly remove: FunctionReference<
+    "mutation",
+    "public",
+    Infer<typeof removeArgs>,
+    Infer<typeof removeResult>
+  >;
 }
 
 /** Registers the `movies.collections` commands as public Convex functions with their declared arguments and result. */
 export const register = (handlers: Handlers) => ({
+  create: mutation({
+    args: createArgs,
+    returns: createResult,
+    handler: async (ctx, args) =>
+      handlers.create(ctx, args, await requireCaller(ctx, "movies:edit")),
+  }),
+  edit: mutation({
+    args: editArgs,
+    returns: editResult,
+    handler: async (ctx, args) => handlers.edit(ctx, args, await requireCaller(ctx, "movies:edit")),
+  }),
   get: query({
     args: getArgs,
     returns: getResult,
@@ -188,5 +289,11 @@ export const register = (handlers: Handlers) => ({
     returns: ofTitleResult,
     handler: async (ctx, args) =>
       handlers.ofTitle(ctx, args, await requireCaller(ctx, "movies:read")),
+  }),
+  remove: mutation({
+    args: removeArgs,
+    returns: removeResult,
+    handler: async (ctx, args) =>
+      handlers.remove(ctx, args, await requireCaller(ctx, "movies:edit")),
   }),
 });

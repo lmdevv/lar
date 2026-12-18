@@ -600,6 +600,16 @@ export const generatedCommands = [
     secrets: [],
     paginated: false,
   }),
+  cliCommand(coreCommands["movies.collections.create"], {
+    path: ["movies", "collections", "create"],
+    secrets: [],
+    paginated: false,
+  }),
+  cliCommand(coreCommands["movies.collections.edit"], {
+    path: ["movies", "collections", "edit"],
+    secrets: [],
+    paginated: false,
+  }),
   cliCommand(coreCommands["movies.collections.get"], {
     path: ["movies", "collections", "get"],
     secrets: [],
@@ -612,6 +622,11 @@ export const generatedCommands = [
   }),
   cliCommand(coreCommands["movies.collections.ofTitle"], {
     path: ["movies", "collections", "of-title"],
+    secrets: [],
+    paginated: false,
+  }),
+  cliCommand(coreCommands["movies.collections.remove"], {
+    path: ["movies", "collections", "remove"],
     secrets: [],
     paginated: false,
   }),

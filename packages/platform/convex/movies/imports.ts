@@ -1080,6 +1080,9 @@ const writeCollection = async (
   const sortKey = (item.sortName ?? name).trim().toLowerCase() || name.toLowerCase();
   const now = Date.now();
   const existing = await collectionBy(ctx.db, item.sourceKey);
+
+  if (existing?.curated === true) return { members: item.titleIds.length, finished: true };
+
   const restart = from === 0 || existing === null;
 
   const collectionId =

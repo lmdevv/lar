@@ -70,6 +70,159 @@ describe.skipIf(core === undefined)("lar mcp against the core", () => {
     await proxy?.close();
   });
 
+  it("groups movies by CLI, adds a show over MCP and verifies the order with the SDK", async () => {
+    if (core === undefined) return;
+    const current = await runCli(["auth", "sessions", "current"], adminHome);
+
+    const { userId } = Schema.decodeSync(
+      Schema.fromJsonString(Schema.Struct({ userId: Schema.String })),
+    )(current.stdout);
+
+    const names = ["First", "Second", "Series"];
+
+    const response = await fetch(`${url}/api/function`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Convex ${core.adminKey}` },
+      body: JSON.stringify({
+        path: "movies/probe:seed",
+        format: "json",
+        args: {
+          managerId: userId,
+          libraries: [
+            {
+              name: "Weekend",
+              titles: names.map((name, index) => ({ name, age: 0, episodes: index === 2 ? 1 : 0 })),
+            },
+          ],
+        },
+      }),
+    });
+
+    const seeded = Schema.decodeSync(
+      Schema.fromJsonString(
+        Schema.Struct({
+          status: Schema.Literal("success"),
+          value: Schema.Array(
+            Schema.Struct({ titles: Schema.Array(Schema.Struct({ titleId: Schema.String })) }),
+          ),
+        }),
+      ),
+    )(await response.text());
+
+    const ids = seeded.value.flatMap((library) => library.titles.map((title) => title.titleId));
+
+    const create = (dryRun: boolean) =>
+      runCli(
+        [
+          "call",
+          "movies.collections.create",
+          "--json",
+          JSON.stringify({ name: "Weekend", titleIds: ids.slice(0, 2), dryRun }),
+        ],
+        adminHome,
+      );
+
+    const preview = await create(true);
+    expect(preview.code, preview.stderr).toBe(ExitCode.ok);
+    expect(Schema.decodeSync(Schema.fromJsonString(Schema.Json))(preview.stdout)).toMatchObject({
+      collectionId: null,
+      dryRun: true,
+      titleIds: ids.slice(0, 2),
+    });
+    const created = await create(false);
+    expect(created.code, created.stderr).toBe(ExitCode.ok);
+
+    const { collectionId } = Schema.decodeSync(
+      Schema.fromJsonString(Schema.Struct({ collectionId: Schema.String })),
+    )(created.stdout);
+
+    const read = async () =>
+      Schema.decodeSync(
+        Schema.fromJsonString(
+          Schema.Struct({
+            revision: Schema.String,
+            titles: Schema.Array(Schema.Struct({ name: Schema.String })),
+          }),
+        ),
+      )(
+        await runSdkScript(
+          `
+      import { withLar } from "@lmdevv/lar/sdk";
+      await withLar(async lar => console.log(JSON.stringify(await lar.movies.collections.get({collectionId:${JSON.stringify(collectionId)}}))));
+    `,
+          adminHome,
+        ),
+      );
+
+    const issued = await runCli(
+      ["auth", "api-keys", "create", "--name", `viewer-${id}`, "--scopes", "movies:read"],
+      adminHome,
+    );
+
+    const { key } = Schema.decodeSync(Key)(issued.stdout);
+    const reader = { ...(await install()), LAR_CORE_URL: url, LAR_CORE_API_KEY: key };
+    const change = { collectionId, revision: (await read()).revision, name: "Denied" };
+
+    const denied = await runCli(
+      ["call", "movies.collections.edit", "--json", JSON.stringify(change)],
+      reader,
+    );
+
+    expect(denied.code, denied.stderr).toBe(ExitCode.forbidden);
+    await runSdkScript(
+      `
+      import assert from "node:assert/strict";
+      import { withLar } from "@lmdevv/lar/sdk";
+
+      await withLar(async lar => {
+        const change = JSON.parse(process.env.CHANGE);
+        const collection = await lar.movies.collections.get({ collectionId: change.collectionId });
+        assert.equal(collection.revision, null);
+        await assert.rejects(lar.movies.collections.edit(change), { _tag: "Forbidden" });
+      });
+      `,
+      { ...reader, CHANGE: JSON.stringify(change) },
+    );
+    const restricted = await connectMcp(reader);
+
+    try {
+      const tools = await toolNames(restricted);
+      expect(tools).toContain("movies_collections_get");
+      expect(tools).not.toContain("movies_collections_edit");
+      expect(tools).not.toContain("movies_collections_create");
+      expect(tools).not.toContain("movies_collections_remove");
+    } finally {
+      await restricted.close();
+    }
+
+    const client = await connectMcp(adminHome);
+
+    try {
+      const { revision } = await read();
+
+      const edited = answerOf(
+        await client.callTool({
+          name: "movies_collections_edit",
+          arguments: { collectionId, revision, titleIds: ids },
+        }),
+      );
+
+      expect(edited.isError).toBe(false);
+      const saved = await read();
+      expect(saved.titles.map((title) => title.name)).toEqual(names);
+      expect(
+        answerOf(
+          await client.callTool({
+            name: "movies_collections_remove",
+            arguments: { collectionId, revision: saved.revision },
+          }),
+        ).isError,
+      ).toBe(false);
+    } finally {
+      await client.close();
+    }
+  }, 60_000);
+
   it("sets one listener's sleep timer by CLI, reads it by SDK and cancels it over MCP", async () => {
     const armed = await runCli(
       ["music", "sleep", "set", "--mode", "timed", "--minutes", "15"],

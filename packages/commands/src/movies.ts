@@ -432,7 +432,23 @@ const viewing = v.object({
   utcOffsetMinutes: v.number(),
 });
 
+const curation = {
+  overview: v.optional(nullable(v.string())),
+  artworkTitleId: v.optional(nullable(v.id("titles"))),
+  dryRun: v.optional(v.boolean()),
+};
+
+const collectionPlan = v.object({
+  collectionId: nullable(v.id("collections")),
+  name: v.string(),
+  titleIds: v.array(v.id("titles")),
+  dryRun: v.boolean(),
+});
+
 const collection = v.object({
+  /** Only a complete, editable collection supplies a revision for edit and delete. */
+  revision: nullable(v.string()),
+  artworkTitleId: nullable(v.id("titles")),
   id: v.id("collections"),
   name: v.string(),
   overview: nullable(v.string()),
@@ -768,6 +784,39 @@ export const movies = [
     scope: "movies:read",
     args: { personId: v.id("people") },
     result: v.null(),
+  }),
+  mutation("movies.collections.create", {
+    summary:
+      "Create a collection of 1 to 200 titles in order, optionally using a member's artwork. Dry run checks the plan without writing",
+    does: "adds",
+    scope: "movies:edit",
+    args: { ...curation, name: v.string(), titleIds: v.array(v.id("titles")) },
+    result: collectionPlan,
+  }),
+  mutation("movies.collections.edit", {
+    summary:
+      "Curate a collection. Send the full titleIds in order to add, remove or move titles. Dry run checks the plan without writing",
+    does: "edits",
+    scope: "movies:edit",
+    args: {
+      ...curation,
+      revision: v.string(),
+      collectionId: v.id("collections"),
+      name: v.optional(v.string()),
+      titleIds: v.optional(v.array(v.id("titles"))),
+    },
+    result: collectionPlan,
+  }),
+  mutation("movies.collections.remove", {
+    summary: "Delete a collection and keep all its titles",
+    does: "deletes",
+    scope: "movies:edit",
+    args: {
+      collectionId: v.id("collections"),
+      revision: v.string(),
+      dryRun: v.optional(v.boolean()),
+    },
+    result: collectionPlan,
   }),
   query("movies.collections.list", {
     summary: "List collections by name with the titles you may see in each",

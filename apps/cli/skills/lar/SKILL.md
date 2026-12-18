@@ -89,6 +89,23 @@ lar admin users list --human
 printf '%s' "$NEW" | lar admin reset-password ana
 ```
 
+## Group movies and shows
+
+Search with `lar movies titles search` and check the name, year, and kind of each match.
+Use the caller’s login. Set `FIRST` and `SECOND` to the chosen title IDs in display order.
+
+```sh
+lar call movies.collections.create --json "{\"name\":\"Weekend\",\"titleIds\":[\"$FIRST\",\"$SECOND\"],\"dryRun\":true}"
+```
+
+Check the planned order and repeat with `dryRun` set to `false`. Read the returned collection
+with `lar movies collections get --collection-id "$ID"`. To edit, pass its `revision` and
+`collectionId` to `movies.collections.edit`. Send the complete ordered `titleIds` to replace
+membership, `artworkTitleId` to pin a member’s artwork, or null to clear it. Preview bulk
+edits with `dryRun`. Saving takes control of the set from its provider. A null revision means
+the set is unavailable for editing. On conflict, read again and reconcile changes before saving.
+`movies.collections.remove` takes the same ID and revision and leaves the titles in the library.
+
 ## Write a script
 
 For one call, run `lar call music.library.search --json '{"query":"rain","limit":10}'`.

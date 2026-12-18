@@ -2995,11 +2995,55 @@ const core_together_reorder = mutation({
   result: Schema.Null,
 });
 
+const movies_collections_create = mutation({
+  name: "movies.collections.create",
+  path: "movies/collections:create",
+  args: Schema.Struct({
+    overview: Schema.optionalKey(Schema.Union([Schema.String, Schema.Null])),
+    artworkTitleId: Schema.optionalKey(
+      Schema.Union([Schema.String.pipe(Schema.brand("Id<titles>")), Schema.Null]),
+    ),
+    dryRun: Schema.optionalKey(Schema.Boolean),
+    name: Schema.String,
+    titleIds: Schema.Array(Schema.String.pipe(Schema.brand("Id<titles>"))),
+  }),
+  result: Schema.Struct({
+    collectionId: Schema.Union([Schema.String.pipe(Schema.brand("Id<collections>")), Schema.Null]),
+    name: Schema.String,
+    titleIds: Schema.Array(Schema.String.pipe(Schema.brand("Id<titles>"))),
+    dryRun: Schema.Boolean,
+  }),
+});
+
+const movies_collections_edit = mutation({
+  name: "movies.collections.edit",
+  path: "movies/collections:edit",
+  args: Schema.Struct({
+    overview: Schema.optionalKey(Schema.Union([Schema.String, Schema.Null])),
+    artworkTitleId: Schema.optionalKey(
+      Schema.Union([Schema.String.pipe(Schema.brand("Id<titles>")), Schema.Null]),
+    ),
+    dryRun: Schema.optionalKey(Schema.Boolean),
+    revision: Schema.String,
+    collectionId: Schema.String.pipe(Schema.brand("Id<collections>")),
+    name: Schema.optionalKey(Schema.String),
+    titleIds: Schema.optionalKey(Schema.Array(Schema.String.pipe(Schema.brand("Id<titles>")))),
+  }),
+  result: Schema.Struct({
+    collectionId: Schema.Union([Schema.String.pipe(Schema.brand("Id<collections>")), Schema.Null]),
+    name: Schema.String,
+    titleIds: Schema.Array(Schema.String.pipe(Schema.brand("Id<titles>"))),
+    dryRun: Schema.Boolean,
+  }),
+});
+
 const movies_collections_get = query({
   name: "movies.collections.get",
   path: "movies/collections:get",
   args: Schema.Struct({ collectionId: Schema.String.pipe(Schema.brand("Id<collections>")) }),
   result: Schema.Struct({
+    revision: Schema.Union([Schema.String, Schema.Null]),
+    artworkTitleId: Schema.Union([Schema.String.pipe(Schema.brand("Id<titles>")), Schema.Null]),
     id: Schema.String.pipe(Schema.brand("Id<collections>")),
     name: Schema.String,
     overview: Schema.Union([Schema.String, Schema.Null]),
@@ -3045,6 +3089,8 @@ const movies_collections_list = query({
   result: Schema.Struct({
     page: Schema.Array(
       Schema.Struct({
+        revision: Schema.Union([Schema.String, Schema.Null]),
+        artworkTitleId: Schema.Union([Schema.String.pipe(Schema.brand("Id<titles>")), Schema.Null]),
         id: Schema.String.pipe(Schema.brand("Id<collections>")),
         name: Schema.String,
         overview: Schema.Union([Schema.String, Schema.Null]),
@@ -3092,6 +3138,8 @@ const movies_collections_ofTitle = query({
   args: Schema.Struct({ titleId: Schema.String.pipe(Schema.brand("Id<titles>")) }),
   result: Schema.Union([
     Schema.Struct({
+      revision: Schema.Union([Schema.String, Schema.Null]),
+      artworkTitleId: Schema.Union([Schema.String.pipe(Schema.brand("Id<titles>")), Schema.Null]),
       id: Schema.String.pipe(Schema.brand("Id<collections>")),
       name: Schema.String,
       overview: Schema.Union([Schema.String, Schema.Null]),
@@ -3121,6 +3169,22 @@ const movies_collections_ofTitle = query({
     }),
     Schema.Null,
   ]),
+});
+
+const movies_collections_remove = mutation({
+  name: "movies.collections.remove",
+  path: "movies/collections:remove",
+  args: Schema.Struct({
+    collectionId: Schema.String.pipe(Schema.brand("Id<collections>")),
+    revision: Schema.String,
+    dryRun: Schema.optionalKey(Schema.Boolean),
+  }),
+  result: Schema.Struct({
+    collectionId: Schema.Union([Schema.String.pipe(Schema.brand("Id<collections>")), Schema.Null]),
+    name: Schema.String,
+    titleIds: Schema.Array(Schema.String.pipe(Schema.brand("Id<titles>"))),
+    dryRun: Schema.Boolean,
+  }),
 });
 
 const movies_files_list = query({
@@ -7606,12 +7670,18 @@ export const effectMethods = (method: EffectBuilder) => ({
   },
   movies: {
     collections: {
+      /** `movies.collections.create` (mutation, movies:edit): Create a collection of 1 to 200 titles in order, optionally using a member's artwork. Dry run checks the plan without writing. */
+      create: method.mutation(movies_collections_create),
+      /** `movies.collections.edit` (mutation, movies:edit): Curate a collection. Send the full titleIds in order to add, remove or move titles. Dry run checks the plan without writing. */
+      edit: method.mutation(movies_collections_edit),
       /** `movies.collections.get` (query, movies:read): Show a collection and the titles you may see in it. */
       get: method.query(movies_collections_get),
       /** `movies.collections.list` (query, movies:read): List collections by name with the titles you may see in each. */
       list: method.query(movies_collections_list),
       /** `movies.collections.ofTitle` (query, movies:read): Show the collection a title's page shows and the titles you may see in it, or null when it is in none you may see. */
       ofTitle: method.query(movies_collections_ofTitle),
+      /** `movies.collections.remove` (mutation, movies:edit): Delete a collection and keep all its titles. */
+      remove: method.mutation(movies_collections_remove),
     },
     files: {
       /** `movies.files.list` (query, movies:edit): List a library's files by path with their quality, size, match, and whether they are missing. */
@@ -8166,12 +8236,18 @@ export const promiseMethods = (method: PromiseBuilder) => ({
   },
   movies: {
     collections: {
+      /** `movies.collections.create` (mutation, movies:edit): Create a collection of 1 to 200 titles in order, optionally using a member's artwork. Dry run checks the plan without writing. */
+      create: method.mutation(movies_collections_create),
+      /** `movies.collections.edit` (mutation, movies:edit): Curate a collection. Send the full titleIds in order to add, remove or move titles. Dry run checks the plan without writing. */
+      edit: method.mutation(movies_collections_edit),
       /** `movies.collections.get` (query, movies:read): Show a collection and the titles you may see in it. */
       get: method.query(movies_collections_get),
       /** `movies.collections.list` (query, movies:read): List collections by name with the titles you may see in each. */
       list: method.query(movies_collections_list),
       /** `movies.collections.ofTitle` (query, movies:read): Show the collection a title's page shows and the titles you may see in it, or null when it is in none you may see. */
       ofTitle: method.query(movies_collections_ofTitle),
+      /** `movies.collections.remove` (mutation, movies:edit): Delete a collection and keep all its titles. */
+      remove: method.mutation(movies_collections_remove),
     },
     files: {
       /** `movies.files.list` (query, movies:edit): List a library's files by path with their quality, size, match, and whether they are missing. */

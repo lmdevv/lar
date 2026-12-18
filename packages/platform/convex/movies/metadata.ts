@@ -335,7 +335,10 @@ const collectionFor = async (
     .take(10);
 
   return (
-    namesakes.find((candidate) => !(candidate.sourceKey?.startsWith("tmdb:") ?? false)) ?? null
+    namesakes.find(
+      (candidate) =>
+        candidate.curated !== true && !(candidate.sourceKey?.startsWith("tmdb:") ?? false),
+    ) ?? null
   );
 };
 
@@ -367,7 +370,7 @@ export const applyCollection = serverMutation({
       const now = Date.now();
       const target = collection === null ? null : await collectionFor(ctx, collection);
 
-      if (collection !== null && target !== null) {
+      if (collection !== null && target !== null && target.curated !== true) {
         await patchCollection(ctx.db, target, {
           overview: collection.overview ?? target.overview,
           poster: collection.poster ?? target.poster,
@@ -403,6 +406,8 @@ export const applyCollection = serverMutation({
             : [],
         ),
       );
+
+      if (target?.curated === true) return null;
 
       const member = memberships.find((entry) => entry.collectionId === collectionId);
 

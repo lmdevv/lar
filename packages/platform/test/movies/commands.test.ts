@@ -874,4 +874,106 @@ describe.skipIf(stack === undefined)("movies browse commands", { timeout: 180_00
       ).code,
     ).toBe("invalid_args");
   });
+
+  it("curates only complete editable sets and checks every proposed title even on dry run", async () => {
+    if (stack === undefined) return;
+    const { collections, titles } = api.movies;
+    const owner = shelf.owner.signedIn.client;
+    const editor = shelf.mateo.signedIn.client;
+    const kid = shelf.kid.signedIn.client;
+    const bunny = titleIn(shelf, "Big Buck Bunny");
+    const sintel = titleIn(shelf, "Sintel");
+    const show = titleIn(shelf, "Caminandes");
+    const args = { name: "Weekend", titleIds: [bunny, sintel], artworkTitleId: sintel };
+
+    await patchByHand(stack, "titles", [sintel], {
+      artwork: { poster: "a1.secret", backdrop: "a1.hidden", logo: null },
+    });
+    expect(
+      await refusal(
+        editor.mutation(collections.create, { ...args, titleIds: [bunny, show], dryRun: true }),
+      ),
+    ).toBe("forbidden");
+    expect(await refusal(kid.mutation(collections.create, args))).toBe("not_found");
+    expect(
+      await refusal(owner.mutation(collections.create, { ...args, titleIds: [bunny, bunny] })),
+    ).toBe("invalid_args");
+    expect(
+      await refusal(owner.mutation(collections.create, { ...args, artworkTitleId: show })),
+    ).toBe("invalid_args");
+    expect(await editor.mutation(collections.create, { ...args, dryRun: true })).toMatchObject({
+      collectionId: null,
+      dryRun: true,
+    });
+
+    const { collectionId } = await editor.mutation(collections.create, args);
+
+    if (collectionId === null) throw new Error("Missing collection");
+    const target = { collectionId };
+    const get = () => owner.query(collections.get, target);
+    const { revision, artwork } = await get();
+
+    if (revision === null) throw new Error("Owner cannot edit");
+    expect(artwork.poster).toContain("/artwork/a1.secret?");
+    const restricted = await kid.query(collections.get, target);
+    expect(restricted.titles.map((title) => title.id)).toEqual([bunny]);
+    expect(restricted).toMatchObject({
+      revision: null,
+      artworkTitleId: null,
+      artwork: { poster: null, backdrop: null },
+    });
+    expect(JSON.stringify(restricted)).not.toContain(sintel);
+    expect(
+      await refusal(kid.mutation(collections.edit, { collectionId, revision, titleIds: [bunny] })),
+    ).toBe("not_found");
+    expect(
+      await refusal(
+        shelf.aiko.signedIn.client.mutation(collections.remove, { collectionId, revision }),
+      ),
+    ).toBe("forbidden");
+
+    const edit = {
+      collectionId,
+      revision,
+      titleIds: [show, sintel, bunny],
+      name: "Matinee",
+      overview: "Our picks",
+    };
+
+    await owner.mutation(collections.edit, { ...edit, dryRun: true });
+    expect((await get()).revision).toBe(revision);
+    await owner.mutation(collections.edit, edit);
+    expect(
+      await refusal(
+        owner.mutation(collections.edit, { collectionId, revision, titleIds: [bunny] }),
+      ),
+    ).toBe("conflict");
+    expect(await refusal(owner.mutation(collections.remove, { collectionId, revision }))).toBe(
+      "conflict",
+    );
+    const saved = await get();
+
+    if (saved.revision === null) throw new Error("Missing revision");
+    expect(saved.titles.map((title) => title.id)).toEqual(edit.titleIds);
+    expect(saved).toMatchObject({ name: edit.name, overview: edit.overview });
+    expect(saved.artwork.poster?.split("?")[0]).toBe(artwork.poster?.split("?")[0]);
+    const current = { collectionId, revision: saved.revision };
+    expect(
+      await refusal(editor.mutation(collections.edit, { ...current, titleIds: [sintel] })),
+    ).toBe("forbidden");
+    expect(await refusal(editor.mutation(collections.remove, current))).toBe("forbidden");
+    await owner.mutation(collections.edit, { ...current, titleIds: [show, bunny] });
+    const updated = await get();
+    expect(updated.artwork).toEqual({ poster: null, backdrop: null });
+
+    if (updated.revision === null) throw new Error("Missing revision");
+    await owner.mutation(collections.remove, { collectionId, revision: updated.revision });
+    expect(await refusal(get())).toBe("not_found");
+
+    const intact = await Promise.all(
+      edit.titleIds.map((titleId) => owner.query(titles.get, { titleId })),
+    );
+
+    expect(intact.map((title) => title.id)).toEqual(edit.titleIds);
+  });
 });

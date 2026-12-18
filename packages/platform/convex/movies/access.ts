@@ -165,6 +165,7 @@ export const budgetedViewer = (
   caller: Principal,
   reach: Reach,
   budget: ReadBudget,
+  onVisible?: (gate: ItemGate, title: Doc<"titles">) => void,
 ): BudgetedViewer => {
   const gates = new Map<Id<"libraries">, Promise<ItemGate | null>>();
   const cost = libraryCheck(reach);
@@ -180,7 +181,13 @@ export const budgetedViewer = (
 
     gates.set(title.libraryId, gate);
 
-    return (await gate)?.admits(titleFacts(title)) === true ? "seen" : "hidden";
+    const resolved = await gate;
+
+    if (resolved === null || !resolved.admits(titleFacts(title))) return "hidden";
+
+    onVisible?.(resolved, title);
+
+    return "seen";
   };
 };
 
