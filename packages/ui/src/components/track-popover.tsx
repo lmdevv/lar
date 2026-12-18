@@ -224,9 +224,14 @@ export function TrackPopover({
   trigger,
   container,
   hint,
+  detail,
+  onClose,
   label,
   choices,
 }: TrackSelection & {
+  /** A choice's detail view replaces the track columns until the viewer goes back. */
+  readonly detail?: ReactElement | null;
+  readonly onClose?: () => void;
   /** The popover's accessible name, matching its trigger's, such as `Audio and subtitles`. */
   readonly label: string;
   readonly trigger: ReactElement;
@@ -239,7 +244,14 @@ export function TrackPopover({
   const popoverTrigger = <Popover.Trigger render={trigger} />;
 
   return (
-    <Popover.Root open={open} onOpenChange={setOpen}>
+    <Popover.Root
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next);
+
+        if (!next) onClose?.();
+      }}
+    >
       {hint === undefined ? (
         popoverTrigger
       ) : (
@@ -263,10 +275,12 @@ export function TrackPopover({
             aria-label={label}
             className="origin-(--transform-origin) shadow-overlay transition-[opacity,scale] data-ending-style:scale-95 data-ending-style:opacity-0 data-starting-style:scale-95 data-starting-style:opacity-0"
           >
-            <TrackPanel
-              choices={choices}
-              className="max-h-[min(var(--available-height),var(--spacing-track-panel))] max-w-(--available-width) overflow-x-auto overscroll-x-contain"
-            />
+            {detail ?? (
+              <TrackPanel
+                choices={choices}
+                className="max-h-[min(var(--available-height),var(--spacing-track-panel))] max-w-(--available-width) overflow-x-auto overscroll-x-contain"
+              />
+            )}
           </Popover.Popup>
         </Popover.Positioner>
       </Popover.Portal>

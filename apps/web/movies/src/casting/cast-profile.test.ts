@@ -12,7 +12,7 @@ const episode: CastItem = {
   imageUrl: "http://nas.lan:8080/artwork/a1.still?w=500",
 };
 
-const subtitles = [
+const subtitles = (codec: string) => [
   {
     id: "x0",
     source: "sidecar" as const,
@@ -37,7 +37,7 @@ const subtitles = [
   {
     id: "e5",
     source: "embedded" as const,
-    codec: "ass",
+    codec,
     kind: "text" as const,
     forced: true,
     default: false,
@@ -53,7 +53,7 @@ describe("castLoadPlan", () => {
         mode: "remux",
         url: "http://nas.lan:8080/media/hls/abc/0/index.m3u8?ticket=t1.k1.ticket",
         durationSeconds: 1_800,
-        subtitles,
+        subtitles: subtitles("webvtt"),
       },
       episode,
       "e5",
@@ -89,6 +89,28 @@ describe("castLoadPlan", () => {
     expect(castTrackIds(plan.tracks, null)).toStrictEqual([]);
     expect(castTrackIds(plan.tracks, "e4")).toStrictEqual([]);
   });
+
+  it.each(["ass", "ssa", "webvtt"])(
+    "omits a server-rendered %s track even with a VTT URL",
+    (codec) => {
+      const plan = castLoadPlan(
+        {
+          mode: "remux",
+          url: "http://nas.lan:8080/media/hls/abc/0/index.m3u8?ticket=t1.k1.ticket",
+          durationSeconds: 90,
+          subtitles: subtitles(codec),
+          burnedInSubtitle: codec === "webvtt" ? "e5" : undefined,
+        },
+        episode,
+        "e5",
+        0,
+        CREDENTIAL,
+      );
+
+      expect(plan.tracks.map((track) => track.subtitleId)).toEqual(["x0"]);
+      expect(plan.activeTrackIds).toEqual([]);
+    },
+  );
 
   it("sends a direct file as MP4 and never starts before zero", () => {
     const plan = castLoadPlan(

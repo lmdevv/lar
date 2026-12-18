@@ -65,6 +65,7 @@ import { PlayerControls, TransportSpinner } from "./player-controls";
 import type { MoreItem } from "./player-controls";
 import {
   AudioSubtitlesPanel,
+  SubtitleAppearancePanel,
   ChaptersPanel,
   EpisodesPanel,
   ProblemPanel,
@@ -86,7 +87,15 @@ const CONTROLS_HIDE_MS = 4_000;
 
 const UNLOCK_HINT_MS = 3_000;
 
-type Panel = "audio" | "quality" | "speed" | "episodes" | "chapters" | "session" | "sleep";
+type Panel =
+  | "audio"
+  | "appearance"
+  | "quality"
+  | "speed"
+  | "episodes"
+  | "chapters"
+  | "session"
+  | "sleep";
 
 interface Attempt {
   readonly key: number;
@@ -771,10 +780,16 @@ function PlayerSession({
       ? undefined
       : artworkUrl(mediaUrl, title.artwork.backdrop ?? title.artwork.poster, "backdrop");
 
+  const subtitle = snapshot.playback?.stream.subtitles.find(
+    (track) => track.id === snapshot.subtitleId,
+  );
+
   const subtitleUrl =
-    snapshot.playback?.stream.subtitles.find(
-      (track) => track.id === snapshot.subtitleId && track.kind === "text",
-    )?.url ?? null;
+    subtitle === undefined ||
+    Playback.needsSubtitleBurnIn(subtitle) ||
+    snapshot.playback?.stream.burnedInSubtitle === subtitle.id
+      ? null
+      : (subtitle.url ?? null);
 
   const name = title?.name ?? currentDownload?.titleName ?? "";
 
@@ -857,6 +872,8 @@ function PlayerSession({
 
         <SubtitleOverlay
           url={subtitleUrl}
+          style={preferences.subtitleStyle}
+          preview={panel === "appearance"}
           positionSeconds={media.positionSeconds}
           delayMs={snapshot.subtitleDelayMs}
           raised={locked ? unlockHint : visible || loading}
@@ -887,7 +904,7 @@ function PlayerSession({
           </View>
         ) : null}
 
-        {transport !== null && (visible || loading) && !covered ? (
+        {transport !== null && (visible || loading) && !covered && panel !== "appearance" ? (
           <Animated.View
             entering={FadeIn}
             exiting={FadeOut}
@@ -1041,11 +1058,14 @@ function PlayerSession({
           subtitleId={snapshot.subtitleId}
           subtitleDelayMs={snapshot.subtitleDelayMs}
           onAudio={(index) => controller?.selectAudio(index)}
+          onAppearance={subtitleUrl === null ? null : () => setPanel("appearance")}
           onSubtitle={(id) => controller?.selectSubtitle(id)}
           onDelay={(ms) => controller?.setSubtitleDelay(ms)}
           onClose={() => setPanel(null)}
         />
       ) : null}
+
+      {panel === "appearance" ? <SubtitleAppearancePanel onClose={() => setPanel(null)} /> : null}
 
       {panel === "quality" ? (
         <QualityPanel

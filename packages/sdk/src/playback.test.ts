@@ -14,11 +14,22 @@ import {
   inGeneration,
   lendToReceiver,
   negotiate,
+  needsSubtitleBurnIn,
   recoveryFor,
   seekStream,
   stop,
   stopNow,
 } from "./playback";
+
+it("renders authored and picture tracks in the video and leaves plain text to the player", () => {
+  expect(needsSubtitleBurnIn({ kind: "bitmap", codec: "dvd_subtitle" })).toBe(true);
+
+  for (const codec of ["ass", "ssa"])
+    expect(needsSubtitleBurnIn({ kind: "text", codec })).toBe(true);
+
+  for (const codec of ["subrip", "srt", "webvtt", "vtt"])
+    expect(needsSubtitleBurnIn({ kind: "text", codec })).toBe(false);
+});
 
 const started = Schema.decodeSync(StartedPlayback)({
   sessionId: "session-1",

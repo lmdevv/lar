@@ -1,3 +1,5 @@
+import { Playback } from "@lar-media/sdk/effect";
+
 /** The delay's range and steps, in milliseconds. */
 export const SUBTITLE_DELAY = {
   /** What Earlier and Later (and their keys) move it by. */
@@ -59,7 +61,11 @@ export const subtitleTiming = ({
   casting,
   otherScreen,
 }: {
-  readonly track: { readonly kind: "text" | "bitmap" } | "loading" | null;
+  readonly track:
+    | { readonly kind: "text" | "bitmap"; readonly codec: string }
+    | "loading"
+    | "burnedIn"
+    | null;
   readonly casting: boolean;
   readonly otherScreen: boolean;
 }): SubtitleTiming => {
@@ -67,7 +73,8 @@ export const subtitleTiming = ({
 
   if (track === "loading") return { adjustable: false, reason: "Subtitles are loading" };
 
-  if (track.kind === "bitmap") return { adjustable: false, reason: "Burned into the video" };
+  if (track === "burnedIn" || Playback.needsSubtitleBurnIn(track))
+    return { adjustable: false, reason: "Burned into the video. Appearance and delay are fixed." };
 
   if (casting) return { adjustable: false, reason: "Not while casting" };
 

@@ -7,6 +7,7 @@
  */
 import { withReceiverCredential } from "@lar-media/contracts/cast";
 import type { NegotiateResponse } from "@lar-media/contracts/media-playback";
+import { Playback } from "@lar-media/sdk/effect";
 
 import { subtitleTrackLabels } from "@/lib/media-facts";
 
@@ -59,11 +60,14 @@ export const castTrackIds = (
 
 /**
  * The load plan for `stream` at `positionSeconds`, showing subtitle `subtitleId`, with every URL
- * carrying `credential` in place of the start's ticket. Only text subtitles with a WebVTT URL
- * travel; picture subtitles are not offered to the receiver.
+ * carrying `credential` in place of the start's ticket. The receiver draws only plain text tracks
+ * that the video does not already show.
  */
 export const castLoadPlan = (
-  stream: Pick<NegotiateResponse, "mode" | "url" | "durationSeconds" | "subtitles">,
+  stream: Pick<
+    NegotiateResponse,
+    "mode" | "url" | "durationSeconds" | "subtitles" | "burnedInSubtitle"
+  >,
   item: CastItem,
   subtitleId: string | null,
   positionSeconds: number,
@@ -72,7 +76,9 @@ export const castLoadPlan = (
   const labels = subtitleTrackLabels(stream.subtitles);
 
   const tracks = stream.subtitles.flatMap((track, index) =>
-    track.url === undefined
+    track.url === undefined ||
+    Playback.needsSubtitleBurnIn(track) ||
+    track.id === stream.burnedInSubtitle
       ? []
       : [
           {

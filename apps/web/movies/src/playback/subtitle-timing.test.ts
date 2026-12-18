@@ -115,7 +115,7 @@ const alone = (track: Parameters<typeof subtitleTiming>[0]["track"]) => ({
 });
 
 describe("subtitleTiming", () => {
-  const text = { kind: "text" } as const;
+  const text = { kind: "text", codec: "webvtt" } as const;
 
   it("adjusts a text subtitle playing in this browser", () => {
     expect(subtitleTiming(alone(text))).toEqual({ adjustable: true });
@@ -123,9 +123,13 @@ describe("subtitleTiming", () => {
 
   it("says why it cannot adjust anything else", () => {
     expect(subtitleTiming(alone(null))).toEqual({ adjustable: false, reason: "Subtitles are off" });
-    expect(subtitleTiming(alone({ kind: "bitmap" }))).toEqual({
+    expect(subtitleTiming(alone({ kind: "bitmap", codec: "dvd_subtitle" }))).toEqual({
       adjustable: false,
-      reason: "Burned into the video",
+      reason: "Burned into the video. Appearance and delay are fixed.",
+    });
+    expect(subtitleTiming(alone("burnedIn"))).toEqual({
+      adjustable: false,
+      reason: "Burned into the video. Appearance and delay are fixed.",
     });
     expect(subtitleTiming(alone("loading"))).toEqual({
       adjustable: false,

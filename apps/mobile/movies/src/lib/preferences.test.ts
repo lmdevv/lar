@@ -24,11 +24,18 @@ import type { CoreSettings, PlaybackPreferences } from "./preferences";
 
 const language = fc.constantFrom(...LANGUAGES.map((each) => each.code));
 
+const subtitleStyle = fc.record({
+  size: fc.constantFrom("small", "medium", "large"),
+  color: fc.constantFrom("white", "yellow"),
+  backdrop: fc.constantFrom("none", "shadow", "box"),
+});
+
 const preferences: fc.Arbitrary<PlaybackPreferences> = fc.record({
   quality: fc.constantFrom(...QUALITY_OPTIONS.map((option) => option.value)),
   mobileData: fc.constantFrom(...MOBILE_DATA_OPTIONS.map((option) => option.value)),
   audioLanguage: fc.option(language, { nil: null }),
   subtitleLanguage: fc.option(language, { nil: null }),
+  subtitleStyle,
   subtitlesSdh: fc.boolean(),
   audioDescription: fc.boolean(),
   autoplayNext: fc.boolean(),
@@ -40,6 +47,7 @@ const somePreferences: fc.Arbitrary<Partial<PlaybackPreferences>> = fc.record(
     mobileData: fc.constantFrom(...MOBILE_DATA_OPTIONS.map((option) => option.value)),
     audioLanguage: fc.option(language, { nil: null }),
     subtitleLanguage: fc.option(language, { nil: null }),
+    subtitleStyle,
     subtitlesSdh: fc.boolean(),
     audioDescription: fc.boolean(),
     autoplayNext: fc.boolean(),
@@ -124,14 +132,33 @@ describe("synced preferences", () => {
       syncedOf(settings({ streamQuality: "standard", downloadQuality: "high", volume: 1 })),
     ).toEqual({
       subtitleLanguage: "fr",
+      subtitleStyle: DEFAULT_PREFERENCES.subtitleStyle,
       audioLanguage: null,
       autoplayNext: false,
       quality: "720p",
     });
     expect(syncedOf(settings(null))).toEqual({
       subtitleLanguage: "fr",
+      subtitleStyle: DEFAULT_PREFERENCES.subtitleStyle,
       audioLanguage: null,
       autoplayNext: false,
+    });
+  });
+
+  it("syncs appearance as one value even without device settings", () => {
+    expect(parsePreferences(null).subtitleStyle).toEqual({
+      size: "medium",
+      color: "white",
+      backdrop: "shadow",
+    });
+    expect(parseSynced('{"subtitleStyle":{"color":"yellow"}}')).toEqual({});
+    const style = { size: "large", color: "yellow", backdrop: "box" } as const;
+    const core = settings(null);
+    const prefs = syncedOf({ ...core, user: { ...core.user, subtitleStyle: style } });
+    expect(prefs.subtitleStyle).toEqual(style);
+    const change = { subtitleStyle: { ...style, size: "small" } } as const;
+    expect(settingsChangeOf(pickSynced(change), false)).toEqual({
+      subtitleStyle: { size: "small", color: "yellow", backdrop: "box" },
     });
   });
 

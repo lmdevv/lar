@@ -115,6 +115,7 @@ import { StreamInfo } from "./stream-info";
 import { useControlsVisible, useFullscreen, usePlayerLayout } from "./use-player-frame";
 import type { PlayerLayout } from "./use-player-frame";
 import { useSeasonEpisodes } from "./use-season-episodes";
+import { useSubtitleAppearance } from "./subtitle-appearance";
 import { useSubtitleDelay } from "./use-subtitle-delay";
 import { useSubtitlePlacement } from "./use-subtitle-placement";
 import type { SleepTimerControl } from "./use-sleep-timer";
@@ -305,7 +306,6 @@ export function PlayerScreen({
   const autoplay = userSettings?.autoplay ?? true;
   const audioLanguage = userSettings?.audioLanguage ?? null;
   const subtitleLanguage = userSettings?.subtitleLanguage ?? null;
-  const subtitleStyle = userSettings?.subtitleStyle ?? DEFAULT_SUBTITLE_STYLE;
 
   const watching = useMemo(() => ({ titleId, episodeId: episodeId ?? null }), [titleId, episodeId]);
   const playerNow = useRef<FollowerPlayer | null>(null);
@@ -772,6 +772,11 @@ export function PlayerScreen({
     keycaps: layout === "desktop",
   });
 
+  const appearance = useSubtitleAppearance({
+    saved: userSettings?.subtitleStyle ?? DEFAULT_SUBTITLE_STYLE,
+    enabled: userSettings !== null && subtitleDelay.timing.adjustable,
+  });
+
   const askToLeave = useCallback(() => {
     const pause = !inSession && output !== null && !output.isPaused();
 
@@ -1126,7 +1131,7 @@ export function PlayerScreen({
       pip?.active !== true &&
       airplay?.active !== true &&
       remotePlayback?.active !== true,
-    subtitleSize: subtitleStyle.size,
+    subtitleSize: appearance.style.size,
   });
 
   useShortcuts([
@@ -1308,6 +1313,8 @@ export function PlayerScreen({
       container={overlayContainer}
       hint={hint}
       label={TRACKS_LABEL}
+      detail={appearance.panel}
+      onClose={appearance.close}
       choices={[
         ...(versionOptions.length === 0
           ? []
@@ -1333,7 +1340,12 @@ export function PlayerScreen({
           options: subtitleOptions,
           value: subtitleId,
           onValueChange: selectSubtitle,
-          footer: subtitleDelay.control,
+          footer: (
+            <>
+              {appearance.trigger}
+              {subtitleDelay.control}
+            </>
+          ),
         },
         {
           id: "quality",
@@ -1592,7 +1604,7 @@ export function PlayerScreen({
     <video
       ref={setVideo}
       data-testid="player-video"
-      {...subtitleStyleAttributes(subtitleStyle)}
+      {...subtitleStyleAttributes(appearance.style)}
       crossOrigin="anonymous"
       playsInline
       x-webkit-airplay={guest === undefined ? "allow" : "deny"}
@@ -1603,7 +1615,9 @@ export function PlayerScreen({
       onClick={layout === "desktop" ? togglePlay : undefined}
     >
       {(stream?.subtitles ?? []).flatMap((track, index) =>
-        track.url === undefined
+        track.url === undefined ||
+        Playback.needsSubtitleBurnIn(track) ||
+        stream?.burnedInSubtitle === track.id
           ? []
           : [
               <track

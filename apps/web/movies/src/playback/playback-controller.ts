@@ -39,7 +39,7 @@ import {
   preferredAudioStreamIndex,
   preferredSubtitleTrack,
 } from "./preferred-tracks";
-import type { PreferredSubtitle, TrackPreferences } from "./preferred-tracks";
+import type { TrackPreferences } from "./preferred-tracks";
 import { runSdk } from "./sdk-calls";
 import { NORMAL_SPEED, clampPlaybackSpeed } from "./speed";
 import { SubtitleRetimer, clampSubtitleDelay } from "./subtitle-timing";
@@ -120,7 +120,7 @@ export interface PlaybackSnapshot {
   /** The audio track playing, as an ffmpeg stream index. */
   readonly audioStreamIndex: number | null;
   /**
-   * The subtitle track shown, or null for none. A picture subtitle shows once a stream that burns
+   * The subtitle track shown, or null for none. A picture or styled subtitle shows once a stream that burns
    * it in has loaded; the stream's `burnedInSubtitle` says which one is in the video.
    */
   readonly subtitleId: string | null;
@@ -669,7 +669,7 @@ export class PlaybackController {
     };
 
     if (
-      initialSubtitle?.kind === "bitmap" &&
+      initialSubtitle !== null &&
       subtitleSelectionRevision === this.#subtitleSelectionRevision &&
       this.#stillPlaying(ticket, playback) &&
       this.#snapshot.subtitleId === null
@@ -682,7 +682,7 @@ export class PlaybackController {
         };
       }
 
-      this.#applySubtitle(initialSubtitle.id, initialTarget);
+      this.#applySubtitle(initialSubtitle, initialTarget);
 
       return;
     }
@@ -1255,7 +1255,7 @@ export class PlaybackController {
     const subtitleLanguage = carried.subtitle;
 
     const textTracks = stream.subtitles.filter(
-      (candidate) => candidate.kind === "text" && candidate.url !== undefined,
+      (candidate) => !Playback.needsSubtitleBurnIn(candidate) && candidate.url !== undefined,
     );
 
     const track =
@@ -1267,7 +1267,7 @@ export class PlaybackController {
     this.#update({ subtitleId: track?.id ?? null });
   }
 
-  #pickInitialSubtitle(stream: NegotiateResponse): PreferredSubtitle | null {
+  #pickInitialSubtitle(stream: NegotiateResponse): string | null {
     if (this.#initialSubtitleApplied) return null;
     this.#initialSubtitleApplied = true;
 
@@ -1276,9 +1276,15 @@ export class PlaybackController {
       stream.subtitles,
     );
 
-    if (preferred?.kind === "text") this.#update({ subtitleId: preferred.id });
+    const track = stream.subtitles.find((candidate) => candidate.id === preferred?.id);
 
-    return preferred;
+    if (track === undefined) return null;
+
+    if (Playback.needsSubtitleBurnIn(track)) return track.id;
+
+    this.#update({ subtitleId: track.id });
+
+    return null;
   }
 
   /**
@@ -1328,8 +1334,9 @@ export class PlaybackController {
         started.file.probe.audio.find((track) => track.index === audioStreamIndex)?.language ??
         null,
       subtitle:
-        stream?.subtitles.find((track) => track.id === subtitleId && track.kind === "text")
-          ?.language ?? null,
+        stream?.subtitles.find(
+          (track) => track.id === subtitleId && !Playback.needsSubtitleBurnIn(track),
+        )?.language ?? null,
     };
     this.#switching = { positionMs, play, from: pending?.from ?? current.start.file.id };
     this.#startupTarget = null;
@@ -1507,10 +1514,10 @@ export class PlaybackController {
     return { quality: this.#snapshot.quality, burnIn: this.#burnIn };
   }
 
-  #bitmapTrack(id: string | null): string | null {
+  #burnInTrack(id: string | null): string | null {
     const track = this.#snapshot.stream?.subtitles.find((candidate) => candidate.id === id);
 
-    return track?.kind === "bitmap" ? track.id : null;
+    return track !== undefined && Playback.needsSubtitleBurnIn(track) ? track.id : null;
   }
 
   #dropChoices(): boolean {
@@ -1520,15 +1527,14 @@ export class PlaybackController {
 
     this.#burnIn = null;
     this.#choicesVersion += 1;
-    this.#update({ quality: "auto", subtitleId: this.#bitmapTrack(shown) === null ? shown : null });
+    this.#update({ quality: "auto", subtitleId: this.#burnInTrack(shown) === null ? shown : null });
 
     return true;
   }
 
   /**
-   * Shows the subtitle track `id`, or none. A picture subtitle needs a stream with it burned in,
-   * and leaving one for a text track or none goes back to a stream without it: both renegotiate
-   * at the current position. Text tracks switch in place.
+   * Shows the subtitle track `id`, or none. Entering or leaving a picture or styled subtitle
+   * renegotiates at the current position. Plain text tracks switch in place.
    */
   selectSubtitle(id: string | null): void {
     this.#subtitleSelectionRevision += 1;
@@ -1536,19 +1542,20 @@ export class PlaybackController {
   }
 
   #applySubtitle(id: string | null, target: RenegotiateTarget = {}): void {
-    const burnIn = this.#bitmapTrack(id);
+    const burnIn = this.#burnInTrack(id);
     const previous = this.#snapshot.subtitleId;
 
     this.#initialSubtitleApplied = true;
 
     if (id !== null && burnIn === null && id !== this.#delay?.trackId) this.#delay = null;
-    this.#update({ subtitleId: id });
 
-    if (burnIn === this.#burnIn) return;
+    if (burnIn === this.#burnIn) return this.#update({ subtitleId: id });
 
     this.#changeChoices(
       () => {
+        // Cast reads the stream choices synchronously when the subtitle changes.
         this.#burnIn = burnIn;
+        this.#update({ subtitleId: id });
       },
       previous,
       target,
@@ -1565,7 +1572,7 @@ export class PlaybackController {
   setSubtitleDelay(delayMs: number): boolean {
     const { started, subtitleId } = this.#snapshot;
 
-    if (started === null || subtitleId === null || this.#bitmapTrack(subtitleId) !== null) {
+    if (started === null || subtitleId === null || this.#burnInTrack(subtitleId) !== null) {
       return false;
     }
 
@@ -1631,13 +1638,13 @@ export class PlaybackController {
   #revertToLoaded(subtitleBefore: string | null): void {
     const burnIn = this.#loadedBurnIn;
     const shown = this.#snapshot.subtitleId;
-    const before = this.#bitmapTrack(subtitleBefore) === null ? subtitleBefore : null;
+    const before = this.#burnInTrack(subtitleBefore) === null ? subtitleBefore : null;
 
     this.#burnIn = burnIn;
     this.#choicesVersion += 1;
     this.#update({
       quality: this.#snapshot.loadedQuality ?? this.#snapshot.quality,
-      subtitleId: this.#bitmapTrack(shown) === burnIn ? shown : (burnIn ?? before),
+      subtitleId: this.#burnInTrack(shown) === burnIn ? shown : (burnIn ?? before),
     });
   }
 
