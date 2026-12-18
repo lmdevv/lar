@@ -114,10 +114,12 @@ const copyText = async (text: string): Promise<void> => {
 export const useSessionPlayer = (
   page: WatchTarget,
   player: { readonly current: FollowerPlayer | null },
+  participates: boolean,
 ): SessionPlayer => {
   const platform = usePlatform();
   const navigate = useNavigate();
-  const view = useCurrentSession();
+  const membership = useCurrentSession();
+  const view = participates ? membership : null;
   const joined = view?.state === "joined" ? view : null;
   const item = moviesItem(joined?.item ?? null);
   const target = useSessionTarget(item);
@@ -148,7 +150,7 @@ export const useSessionPlayer = (
   if (following && view !== undefined && !mine) {
     setFollowing(false);
 
-    if (joined === null && view?.sessionId !== left) {
+    if (participates && joined === null && view?.sessionId !== left) {
       setStopped(
         view?.state === "ended" ? { kind: "ended", reason: view.reason } : { kind: "removed" },
       );
@@ -219,6 +221,7 @@ export const useSessionPlayer = (
   const startCount = useRef(0);
 
   const start = useCallback((): void => {
+    if (!participates) return;
     const attempt = ++startCount.current;
 
     setCreated(null);
@@ -249,7 +252,7 @@ export const useSessionPlayer = (
         setCreated(undefined);
         toastFailure(cause);
       });
-  }, [platform, page, seekAndPlay]);
+  }, [participates, platform, page, seekAndPlay]);
 
   const confirmStart = useCallback((): void => {
     const opened = latestJoined.current;

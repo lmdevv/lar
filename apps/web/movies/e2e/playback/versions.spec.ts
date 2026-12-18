@@ -830,3 +830,60 @@ test("local extras follow the parent grant, survive scans and leave progress alo
     await viewer.platform.dispose();
   }
 });
+
+test("only movie versions can start or follow Watch Together, even with a paused parent session", async () => {
+  const { together } = owner.platform.core;
+
+  const [extra] = (
+    await owner.platform.movies.extras.list({
+      titleId: movieId,
+      paginationOpts: { numItems: 10, cursor: null },
+    })
+  ).page;
+
+  if (!extra) throw new Error("No movie extra");
+
+  const watch = (fileId: MediaFileId) => moviesPath(`/watch/${movieId}?version=${fileId}&start=0`);
+  const start = page.getByRole("button", { name: "Watch together" });
+  const panel = page.getByRole("region", { name: "Watching together" });
+
+  const playExtra = async () => {
+    await page.goto(watch(extra.fileId));
+    await expectPlayingPast(page, 1);
+    await revealControls(page);
+    await expect(page.getByText(extra.title, { exact: true }).first()).toBeVisible();
+    await expect(start).toHaveCount(0);
+    await expect(panel).toHaveCount(0);
+  };
+
+  await playExtra();
+  await page.goto(watch(fileOf("Standard")));
+  await expectPlayingPast(page, 1);
+  await revealControls(page);
+  await start.click();
+
+  try {
+    await expect(page.getByLabel("Session link")).toContainText("/together#mt_");
+    await page.getByRole("button", { name: "Start session" }).click();
+    await expect(panel).toBeVisible();
+    const current = () => together.get({ domain: "movies" });
+
+    await expect.poll(current).toMatchObject({ state: "joined", clock: { status: "playing" } });
+    await page.getByTestId("player").press("k");
+    await expect.poll(current).toMatchObject({ state: "joined", clock: { status: "paused" } });
+    const session = await current();
+
+    if (session?.state !== "joined") throw new Error("Missing parent session");
+
+    await playExtra();
+    await capture(page, "extra-outside-session");
+    expect(await current()).toMatchObject({ sessionId: session.sessionId, clock: session.clock });
+    await page.goto(watch(fileOf("Remastered")));
+    await expect(panel).toBeVisible();
+    await expect.poll(async () => (await videoState(page)).readyState).toBeGreaterThan(1);
+    await expect.poll(async () => (await videoState(page)).paused).toBe(true);
+    await capture(page, "version-in-session");
+  } finally {
+    await together.leave({ domain: "movies" });
+  }
+});

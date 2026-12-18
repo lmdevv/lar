@@ -28,7 +28,7 @@ import { screenShowsHdr } from "@/lib/player/hdr-screen";
 import { NEXT_COUNTDOWN, episodeLine, inCredits } from "@/lib/player/next-episode";
 import { DATA_SAVER_QUALITY, mobileDataStep } from "@/lib/player/mobile-data";
 import type { Connection, MobileDataStep } from "@/lib/player/mobile-data";
-import { startArgs } from "@/lib/player/play-session";
+import { canWatchTogether, startArgs } from "@/lib/player/play-session";
 import type { StartArgs } from "@/lib/player/play-session";
 import { PlaybackStep, PlaybackStop } from "@/lib/player/policy";
 import { preferredTracks } from "@/lib/player/preferred-tracks";
@@ -415,13 +415,18 @@ function PlayerSession({
     playerNow.current = controller?.port ?? null;
   }, [controller]);
 
+  const participates = canWatchTogether(
+    args,
+    online.status === "started" ? online.play.start : null,
+  );
+
   const together = useSessionPlayer(watching, playerNow, {
-    follows: download === null,
+    follows: participates,
     carriedRef,
   });
 
-  const inSession = together.session !== null && download === null;
-  const sessionMode = download === null ? together.mode : "solo";
+  const inSession = participates && together.session !== null;
+  const sessionMode = participates ? together.mode : "solo";
   const sessionStart = together.startAt;
 
   useEffect(() => {
@@ -737,7 +742,7 @@ function PlayerSession({
   );
 
   const more: ReadonlyArray<MoreItem> = [
-    ...(download !== null || (!inSession && (together.mode !== "solo" || together.elsewhere))
+    ...(!participates || (!inSession && (together.mode !== "solo" || together.elsewhere))
       ? []
       : [
           {

@@ -312,7 +312,12 @@ export function PlayerScreen({
 
   const watching = useMemo(() => ({ titleId, episodeId: episodeId ?? null }), [titleId, episodeId]);
   const playerNow = useRef<FollowerPlayer | null>(null);
-  const together = useSessionPlayer(watching, playerNow);
+
+  // An extra also uses the version search parameter, but has no item on a group clock.
+  const participates =
+    guest === undefined && (version === undefined || versions.some((file) => file.id === version));
+
+  const together = useSessionPlayer(watching, playerNow, participates);
   const inSession = together.session !== null;
   const inSessionNow = useLatest(inSession);
   const sessionStart = together.startAt;
@@ -332,12 +337,14 @@ export function PlayerScreen({
     preferences: { audioLanguage, subtitleLanguage },
   });
 
-  // Household playback takes the person's saved quality, so it waits for the settings to
-  // answer once; settings that fail to load fall back to this browser's choice, and a later reload
-  // of them never stops playback.
+  // Wait once for saved quality and for an explicit file's session eligibility. A later
+  // refresh of either query must not restart playback.
   const [settled, setSettled] = useState(false);
 
-  if (!settled && (guest !== undefined || settings.status !== "loading")) setSettled(true);
+  const ready =
+    settings.status !== "loading" && (version === undefined || versionList.status !== "loading");
+
+  if (!settled && (guest !== undefined || ready)) setSettled(true);
 
   const handle = usePlayback(
     video,
@@ -1225,7 +1232,7 @@ export function PlayerScreen({
   ]);
 
   const canStart =
-    guest === undefined &&
+    participates &&
     isPlaying &&
     started !== null &&
     together.mode === "solo" &&
