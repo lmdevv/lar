@@ -83,6 +83,10 @@ export const showNowPlaying = (
     media.metadata = null;
     media.playbackState = "none";
 
+    try {
+      media.setPositionState();
+    } catch {}
+
     return;
   }
 
