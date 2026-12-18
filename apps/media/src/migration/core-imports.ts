@@ -29,7 +29,6 @@ import {
   type Redacted,
   Ref,
 } from "effect";
-import type { HttpClient } from "effect/http";
 
 import * as CoreSession from "../core/core-session.ts";
 import * as LibraryScanner from "../library/library-scanner.ts";
@@ -294,7 +293,6 @@ const make = (sealKey: Redacted.Redacted) =>
     const scanner = yield* LibraryScanner.Service;
     const fs = yield* FileSystem.FileSystem;
     const crypto = yield* Crypto.Crypto;
-    const context = yield* Effect.context<HttpClient.HttpClient>();
     const connections = yield* Ref.make<ReadonlyMap<string, Connection>>(new Map());
     const reads = coreReads(core);
 
@@ -347,7 +345,6 @@ const make = (sealKey: Redacted.Redacted) =>
         credentials: args.credentials,
         blockedOrigins: Option.toArray(config.convexUrl),
       }).pipe(
-        Effect.provide(context),
         Effect.map((session) => ({ session })),
         Effect.catchTag(SOURCE_ERROR_TAGS, (error) => Effect.succeed(sourceFailure(error))),
       );
@@ -567,5 +564,4 @@ export const layer = (
   | LibraryScanner.Service
   | FileSystem.FileSystem
   | Crypto.Crypto
-  | HttpClient.HttpClient
 > => Layer.effect(Service, make(sealKey));

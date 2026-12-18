@@ -151,13 +151,25 @@ interface ResolvedTitle {
   readonly outcome: TitleLookupOutcome;
 }
 
+/** Outcome of looking up an episode's season at the active metadata provider. */
+type EpisodeLookupOutcome =
+  | { readonly status: "matched" }
+  | { readonly status: "notFound" }
+  | { readonly status: "failed"; readonly error: MetadataPlugin.MetadataError };
+
+/** Merged episode metadata with the provider season lookup outcome. */
+interface ResolvedEpisode {
+  readonly metadata: EpisodeMetadata;
+  readonly outcome: EpisodeLookupOutcome;
+}
+
 /** Resolves merged metadata. Never fails. */
 export interface Interface {
   readonly title: (input: TitleInput) => Effect.Effect<ResolvedTitle>;
   readonly episode: (
     showProviderId: string | undefined,
     input: EpisodeInput,
-  ) => Effect.Effect<EpisodeMetadata>;
+  ) => Effect.Effect<ResolvedEpisode>;
 }
 
 /** The metadata resolver. */
@@ -589,14 +601,27 @@ const make = Effect.gen(function* () {
 
     const season = seasonLookup.status === "matched" ? seasonLookup.value : undefined;
 
+    const outcome: EpisodeLookupOutcome = Match.value(seasonLookup).pipe(
+      Match.when({ status: "matched" }, (): EpisodeLookupOutcome => ({ status: "matched" })),
+      Match.when({ status: "failed" }, ({ error }): EpisodeLookupOutcome => ({
+        status: "failed",
+        error,
+      })),
+      Match.when({ status: "notFound" }, (): EpisodeLookupOutcome => ({ status: "notFound" })),
+      Match.exhaustive,
+    );
+
     const providerEpisode = season?.episodes.find(
       (candidate) => candidate.episode === input.name.episodes[0],
     );
 
-    return mergeEpisode(input, providerEpisode, {
-      poster: season?.images.poster,
-      ids: season?.ids ?? {},
-    });
+    return {
+      metadata: mergeEpisode(input, providerEpisode, {
+        poster: season?.images.poster,
+        ids: season?.ids ?? {},
+      }),
+      outcome,
+    } satisfies ResolvedEpisode;
   });
 
   return Service.of({ title, episode });

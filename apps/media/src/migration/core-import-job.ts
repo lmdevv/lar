@@ -18,7 +18,6 @@ import {
 import type { Lease } from "@lar-media/contracts/server-functions";
 import type { CallError } from "@lar-media/sdk/effect";
 import { Duration, Effect, Match, Option, type Redacted } from "effect";
-import type { HttpClient } from "effect/http";
 
 import * as CoreJobs from "../core/core-jobs.ts";
 import type { JobStopped } from "../core/core-jobs.ts";
@@ -362,11 +361,11 @@ export const handlers = (
 ): Effect.Effect<
   ReadonlyArray<CoreJobs.AnyHandler>,
   never,
-  CoreSession.Service | MediaConfig.Service | LibraryScanner.Service | HttpClient.HttpClient
+  CoreSession.Service | MediaConfig.Service | LibraryScanner.Service
 > =>
   Effect.gen(function* () {
     const context = yield* Effect.context<
-      CoreSession.Service | MediaConfig.Service | LibraryScanner.Service | HttpClient.HttpClient
+      CoreSession.Service | MediaConfig.Service | LibraryScanner.Service
     >();
 
     const run = (lease: Lease, report: Parameters<CoreJobs.Handler["run"]>[1]) =>

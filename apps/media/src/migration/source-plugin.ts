@@ -1,11 +1,11 @@
 import { lookup } from "node:dns/promises";
-import { isIP } from "node:net";
+import { isIP, type LookupFunction } from "node:net";
 
 import type { MigrationCredentials } from "@lar-media/contracts/models/migration";
 import type { MetadataOverrides } from "@lar-media/contracts/models/catalog";
 import type { MigrationSource } from "@lar-media/contracts/models/jobs";
 import type { SourceFailureReason } from "@lar-media/contracts/models/migration";
-import { Effect, Match, Schema } from "effect";
+import { Context, Effect, Match, Schema } from "effect";
 import { HttpClient, type HttpClientError } from "effect/http";
 
 const SourcePermissions = Schema.Struct({
@@ -235,6 +235,30 @@ export interface MigrationSourcePlugin {
   readonly open: (target: SourceTarget) => Effect.Effect<SourceSession, SourceError>;
 }
 
+/** A resolved IP address and family for a migration-source host. */
+interface HostAddress {
+  readonly address: string;
+  readonly family: 4 | 6;
+}
+
+/** Resolves every IP address of `hostname`. */
+type HostLookup = (hostname: string) => Promise<ReadonlyArray<HostAddress>>;
+
+const defaultHostLookup: HostLookup = async (hostname) => {
+  const records = await lookup(hostname, { all: true });
+
+  return records.map((record) => ({
+    address: record.address,
+    family: record.family === 6 ? 6 : 4,
+  }));
+};
+
+/** DNS lookup used to validate migration-source hostnames and outbound connections. */
+export const SourceHostLookup = Context.Reference<HostLookup>(
+  "@lar-media/server/SourceHostLookup",
+  { defaultValue: () => defaultHostLookup },
+);
+
 const DEFAULT_CONVEX_PORTS: ReadonlySet<number> = new Set([3210, 3211]);
 
 const BLOCKED_METADATA_HOSTS: ReadonlyArray<string> = ["metadata.google.internal", "metadata.goog"];
@@ -339,13 +363,43 @@ const ipv4MappedOf = (
   return null;
 };
 
+const canonicalIpv4 = (octets: readonly [number, number, number, number]): string =>
+  `${String(octets[0])}.${String(octets[1])}.${String(octets[2])}.${String(octets[3])}`;
+
+const canonicalIpv6 = (words: ReadonlyArray<number>): string =>
+  words.map((word) => word.toString(16).padStart(4, "0")).join(":");
+
+const parseCanonicalIp = (raw: string): string | null => {
+  const host = unwrapHostname(raw);
+  const ipv4 = parseIpv4(host);
+
+  if (ipv4 !== null) return canonicalIpv4(ipv4);
+
+  const ipv6 = parseIpv6(host);
+
+  if (ipv6 === null) return null;
+
+  const mapped = ipv4MappedOf(ipv6);
+
+  return mapped === null ? canonicalIpv6(ipv6) : canonicalIpv4(mapped);
+};
+
+const canonicalHost = (raw: string): string => parseCanonicalIp(raw) ?? unwrapHostname(raw);
+
+const isIpAddress = (raw: string): boolean => {
+  const host = unwrapHostname(raw);
+
+  return parseCanonicalIp(host) !== null || isIP(host) !== 0;
+};
+
 const isLinkLocalIpv4 = (octets: readonly [number, number, number, number]): boolean =>
   octets[0] === 169 && octets[1] === 254;
 
 const isLoopbackIpv4 = (octets: readonly [number, number, number, number]): boolean =>
   octets[0] === 127 || (octets[0] === 0 && octets[1] === 0 && octets[2] === 0 && octets[3] === 0);
 
-const isBlockedMetadataIp = (host: string): boolean => {
+const isBlockedMetadataIp = (raw: string): boolean => {
+  const host = canonicalHost(raw);
   const ipv4 = parseIpv4(host);
 
   if (ipv4 !== null) return isLinkLocalIpv4(ipv4);
@@ -353,10 +407,6 @@ const isBlockedMetadataIp = (host: string): boolean => {
   const ipv6 = parseIpv6(host);
 
   if (ipv6 === null) return false;
-
-  const mapped = ipv4MappedOf(ipv6);
-
-  if (mapped !== null) return isLinkLocalIpv4(mapped);
 
   const [first, second, third, fourth, fifth, sixth, seventh, eighth] = ipv6;
 
@@ -374,7 +424,9 @@ const isBlockedMetadataIp = (host: string): boolean => {
   );
 };
 
-const isLoopbackHost = (host: string): boolean => {
+const isLoopbackHost = (raw: string): boolean => {
+  const host = canonicalHost(raw);
+
   if (host === "localhost" || host.endsWith(".localhost")) return true;
 
   const ipv4 = parseIpv4(host);
@@ -384,10 +436,6 @@ const isLoopbackHost = (host: string): boolean => {
   const ipv6 = parseIpv6(host);
 
   if (ipv6 === null) return false;
-
-  const mapped = ipv4MappedOf(ipv6);
-
-  if (mapped !== null) return isLoopbackIpv4(mapped);
 
   const leadingZero =
     ipv6[0] === 0 &&
@@ -424,22 +472,22 @@ const isBlockedConvexTarget = (
   extraBlockedOrigins: ReadonlyArray<string>,
 ): boolean => {
   const port = effectivePort(target);
-  const host = unwrapHostname(target.hostname);
+  const host = canonicalHost(target.hostname);
+  const canonicalIps = resolvedIps.map(canonicalHost);
 
-  const targetIsLoopback =
-    isLoopbackHost(host) || resolvedIps.some((ip) => isLoopbackHost(unwrapHostname(ip)));
+  const targetIsLoopback = isLoopbackHost(host) || canonicalIps.some(isLoopbackHost);
 
   if (targetIsLoopback && DEFAULT_CONVEX_PORTS.has(port)) return true;
 
   for (const convex of configuredConvexUrls(extraBlockedOrigins)) {
     if (port !== effectivePort(convex)) continue;
-    const convexHost = unwrapHostname(convex.hostname);
+    const convexHost = canonicalHost(convex.hostname);
 
     if (host === convexHost) return true;
 
     if (isLoopbackHost(convexHost) && targetIsLoopback) return true;
 
-    if (resolvedIps.some((ip) => unwrapHostname(ip) === convexHost)) return true;
+    if (canonicalIps.includes(convexHost)) return true;
   }
 
   return false;
@@ -452,54 +500,171 @@ const isBlockedTargetSync = (target: URL, extraBlockedOrigins: ReadonlyArray<str
 
   if (isBlockedMetadataHostname(host)) return true;
 
-  if (isIP(host) !== 0) {
+  if (isIpAddress(host)) {
     return isBlockedMetadataIp(host) || isBlockedConvexTarget(target, [host], extraBlockedOrigins);
   }
 
   return isBlockedConvexTarget(target, [], extraBlockedOrigins);
 };
 
+const notFoundError = (hostname: string): NodeJS.ErrnoException =>
+  Object.assign(new Error(`getaddrinfo ENOTFOUND ${hostname}`), { code: "ENOTFOUND" });
+
+const resolveForConnect = async (
+  source: MigrationSource,
+  targetUrl: URL,
+  blockedOrigins: ReadonlyArray<string>,
+  resolveHost: HostLookup,
+  hostname: string,
+  requestedFamily: 0 | 4 | 6,
+): Promise<ReadonlyArray<HostAddress>> => {
+  const hostLabel = targetUrl.host.toLowerCase();
+  const unwrapped = unwrapHostname(hostname);
+
+  if (
+    isBlockedMetadataHostname(unwrapped) ||
+    (isIpAddress(unwrapped) &&
+      (isBlockedMetadataIp(unwrapped) ||
+        isBlockedConvexTarget(targetUrl, [unwrapped], blockedOrigins)))
+  ) {
+    throw new SourceRequestDenied({ plugin: source, method: "CONNECT", host: hostLabel });
+  }
+
+  const records = await resolveHost(unwrapped);
+
+  if (records.length === 0) throw notFoundError(hostname);
+
+  const addresses = records.map((record) => record.address);
+
+  if (
+    addresses.some((ip) => isBlockedMetadataIp(ip)) ||
+    isBlockedConvexTarget(targetUrl, addresses, blockedOrigins)
+  ) {
+    throw new SourceRequestDenied({ plugin: source, method: "CONNECT", host: hostLabel });
+  }
+
+  const matching =
+    requestedFamily === 0 ? records : records.filter((record) => record.family === requestedFamily);
+
+  if (matching.length === 0) throw notFoundError(hostname);
+
+  return matching;
+};
+
+/**
+ * Builds a Node `net` lookup callback that validates every resolved IP against cloud-metadata and
+ * Convex origin rules at socket connect time, preventing DNS rebinding between preflight and connect.
+ */
+export const createGuardedLookup = (
+  source: MigrationSource,
+  targetUrl: URL,
+  blockedOrigins: ReadonlyArray<string>,
+  resolveHost: HostLookup,
+): LookupFunction => {
+  return (hostname, options, done) => {
+    const requestedFamily = options.family === 4 || options.family === 6 ? options.family : 0;
+
+    const run = async (): Promise<void> => {
+      try {
+        const matching = await resolveForConnect(
+          source,
+          targetUrl,
+          blockedOrigins,
+          resolveHost,
+          hostname,
+          requestedFamily,
+        );
+
+        if (options.all === true) {
+          done(
+            null,
+            matching.map((record) => ({ address: record.address, family: record.family })),
+          );
+
+          return;
+        }
+
+        const first = matching[0];
+
+        if (first === undefined) {
+          done(notFoundError(hostname), "");
+
+          return;
+        }
+
+        done(null, first.address, first.family);
+      } catch (cause: unknown) {
+        const error: NodeJS.ErrnoException =
+          cause instanceof Error ? cause : new Error(String(cause));
+
+        done(error, "");
+      }
+    };
+
+    void run();
+  };
+};
+
 /**
  * Checks that `rawUrl` is an HTTP(S) target outside cloud-metadata endpoints (`169.254.0.0/16`,
  * `fe80::/10`, `fd00:ec2::254`, `metadata.google.internal`, `metadata.goog`) and Lar's own
  * Convex backend (`CONVEX_URL`, `CONVEX_SITE_URL`, and loopback `:3210`/`:3211`) before any
- * outbound request is sent. Ordinary LAN addresses and loopback ports stay allowed for
- * self-hosted migrations.
+ * outbound request is sent. Non-IP hostnames fail closed with `SourceUnreachable` when DNS
+ * resolution fails. Ordinary LAN addresses and loopback ports stay allowed for self-hosted
+ * migrations.
  */
 export const validateSourceUrl = (
-  plugin: string,
+  source: MigrationSource,
   rawUrl: string,
   blockedOrigins: ReadonlyArray<string> = [],
-): Effect.Effect<URL, SourceRequestDenied> =>
+): Effect.Effect<URL, SourceRequestDenied | SourceUnreachable> =>
   Effect.gen(function* () {
     const parsed = URL.parse(rawUrl);
 
     if (parsed === null) {
-      return yield* new SourceRequestDenied({ plugin, method: "CONNECT", host: rawUrl });
+      return yield* new SourceRequestDenied({ plugin: source, method: "CONNECT", host: rawUrl });
     }
 
     const hostLabel = parsed.host.toLowerCase();
 
     if (isBlockedTargetSync(parsed, blockedOrigins)) {
-      return yield* new SourceRequestDenied({ plugin, method: "CONNECT", host: hostLabel });
+      return yield* new SourceRequestDenied({ plugin: source, method: "CONNECT", host: hostLabel });
     }
 
     const hostname = unwrapHostname(parsed.hostname);
 
-    if (isIP(hostname) === 0) {
+    if (!isIpAddress(hostname)) {
+      const resolveHost = yield* SourceHostLookup;
+
       const resolved = yield* Effect.tryPromise({
-        try: () => lookup(hostname, { all: true }),
-        catch: () => [],
-      }).pipe(
-        Effect.map((records) => records.map((record) => record.address)),
-        Effect.orElseSucceed((): ReadonlyArray<string> => []),
-      );
+        try: () => resolveHost(hostname),
+        catch: () =>
+          new SourceUnreachable({
+            source,
+            operation: "connect",
+            detail: "dns lookup failed",
+          }),
+      });
+
+      if (resolved.length === 0) {
+        return yield* new SourceUnreachable({
+          source,
+          operation: "connect",
+          detail: "dns lookup returned no addresses",
+        });
+      }
+
+      const addresses = resolved.map((record) => record.address);
 
       if (
-        resolved.some((ip) => isBlockedMetadataIp(unwrapHostname(ip))) ||
-        isBlockedConvexTarget(parsed, resolved, blockedOrigins)
+        addresses.some((ip) => isBlockedMetadataIp(ip)) ||
+        isBlockedConvexTarget(parsed, addresses, blockedOrigins)
       ) {
-        return yield* new SourceRequestDenied({ plugin, method: "CONNECT", host: hostLabel });
+        return yield* new SourceRequestDenied({
+          plugin: source,
+          method: "CONNECT",
+          host: hostLabel,
+        });
       }
     }
 

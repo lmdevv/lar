@@ -10,7 +10,6 @@
  */
 import type { MetadataOverrides } from "@lar-media/contracts/models/catalog";
 import { DateTime, Effect, Option, Redacted, Schema } from "effect";
-import { HttpClient } from "effect/http";
 
 import { allPages, makeSourceHttp, type SourceHttp } from "./source-http.ts";
 import type {
@@ -467,18 +466,8 @@ const openSession = Effect.fnUntraced(function* (target: SourceTarget) {
   return session;
 });
 
-/** The Jellyfin plugin over the process's HTTP client. */
-export const make = Effect.gen(function* () {
-  const client = yield* HttpClient.HttpClient;
-
-  const plugin: MigrationSourcePlugin = {
-    source: "jellyfin",
-    open: (target) =>
-      openSession(target).pipe(
-        Effect.provideService(HttpClient.HttpClient, client),
-        Effect.withSpan("Jellyfin.open"),
-      ),
-  };
-
-  return plugin;
+/** The Jellyfin plugin with connect-time DNS validation. */
+export const make: Effect.Effect<MigrationSourcePlugin> = Effect.succeed({
+  source: "jellyfin",
+  open: (target) => openSession(target).pipe(Effect.withSpan("Jellyfin.open")),
 });

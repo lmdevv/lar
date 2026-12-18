@@ -7,6 +7,10 @@
  * so source requests run with client tracing disabled; each operation records its own span with
  * the request path only.
  */
+import { Agent as HttpAgent } from "node:http";
+import { Agent as HttpsAgent } from "node:https";
+
+import { NodeHttpClient } from "@effect/platform-node";
 import { Duration, Effect, Match, Predicate, Schedule, Schema } from "effect";
 import { HttpClient, HttpClientRequest, type HttpClientResponse } from "effect/http";
 
@@ -14,9 +18,12 @@ import type { MigrationSource } from "@lar-media/contracts/models/jobs";
 
 import type { SourceError, SourceManifest } from "./source-plugin.ts";
 import {
+  createGuardedLookup,
   guardSourceRequests,
   SourceAuthFailed,
+  SourceHostLookup,
   SourceNotAdmin,
+  SourceRequestDenied,
   SourceUnexpectedResponse,
   SourceUnreachable,
 } from "./source-plugin.ts";
@@ -104,10 +111,25 @@ const queryString = (params: QueryParams): string => {
   return text === "" ? "" : `?${text}`;
 };
 
-/** Builds the boundary over the process's HTTP client. */
+/** Builds the boundary over a Node HTTP client with connect-time DNS validation. */
 export const makeSourceHttp = Effect.fnUntraced(function* (options: SourceHttpOptions) {
-  const base = yield* HttpClient.HttpClient;
-  const client = guardSourceRequests(options.manifest, base, options.blockedOrigins);
+  const resolveHost = yield* SourceHostLookup;
+  const blockedOrigins = options.blockedOrigins ?? [];
+  const parsedBase = URL.parse(options.baseUrl);
+
+  const lookup =
+    parsedBase === null
+      ? undefined
+      : createGuardedLookup(options.source, parsedBase, blockedOrigins, resolveHost);
+
+  const httpAgent = new HttpAgent({ keepAlive: false, lookup });
+  const httpsAgent = new HttpsAgent({ keepAlive: false, lookup });
+
+  const base = yield* NodeHttpClient.makeNodeHttp.pipe(
+    Effect.provideService(NodeHttpClient.HttpAgent, { http: httpAgent, https: httpsAgent }),
+  );
+
+  const client = guardSourceRequests(options.manifest, base, blockedOrigins);
   const { source } = options;
 
   const unexpected = (operation: string, status: number | null, detail: string) =>
@@ -127,12 +149,20 @@ export const makeSourceHttp = Effect.fnUntraced(function* (options: SourceHttpOp
             Effect.fail(new SourceUnreachable({ source, operation, detail: "timed out" })),
         }),
         Effect.catchTags({
-          HttpClientError: (error) =>
-            Effect.fail(
+          HttpClientError: (error) => {
+            if (
+              Predicate.isTagged(error.reason, "TransportError") &&
+              error.reason.cause instanceof SourceRequestDenied
+            ) {
+              return Effect.fail(error.reason.cause);
+            }
+
+            return Effect.fail(
               Predicate.isTagged(error.reason, "TransportError")
                 ? new SourceUnreachable({ source, operation, detail: "no connection" })
                 : unexpected(operation, error.response?.status ?? null, "request failed"),
-            ),
+            );
+          },
         }),
         Effect.flatMap(
           (response): Effect.Effect<HttpClientResponse.HttpClientResponse, SourceError> => {

@@ -12,7 +12,6 @@
  */
 import type { MetadataOverrides } from "@lar-media/contracts/models/catalog";
 import { Effect, Redacted, Schema } from "effect";
-import { HttpClient } from "effect/http";
 
 import { allPages, makeSourceHttp, type SourceHttp } from "./source-http.ts";
 import type {
@@ -452,18 +451,8 @@ const openSession = Effect.fnUntraced(function* (target: SourceTarget) {
   return session;
 });
 
-/** The Plex plugin over the process's HTTP client. */
-export const make = Effect.gen(function* () {
-  const client = yield* HttpClient.HttpClient;
-
-  const plugin: MigrationSourcePlugin = {
-    source: "plex",
-    open: (target) =>
-      openSession(target).pipe(
-        Effect.provideService(HttpClient.HttpClient, client),
-        Effect.withSpan("Plex.open"),
-      ),
-  };
-
-  return plugin;
+/** The Plex plugin with connect-time DNS validation. */
+export const make: Effect.Effect<MigrationSourcePlugin> = Effect.succeed({
+  source: "plex",
+  open: (target) => openSession(target).pipe(Effect.withSpan("Plex.open")),
 });

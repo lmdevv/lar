@@ -35,7 +35,7 @@ jobs:
         run: |
           deadline=$((SECONDS + 80 * 60))
           while true; do
-            runs="$(gh run list --workflow ci.yml --commit "$GITHUB_SHA" \
+            runs="$(gh run list --workflow ci.yml --event push --branch main --commit "$GITHUB_SHA" \
               --json status,conclusion,url)"
             passed="$(jq -c '[.[] | select(.status == "completed" and .conclusion == "success")][0] // empty' <<<"$runs")"
             if [ -n "$passed" ]; then

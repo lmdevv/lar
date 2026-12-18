@@ -48,6 +48,7 @@ const FIXTURES: ReadonlyMap<string, string> = new Map([
   ["/3/search/tv", JSON.stringify(searchTv)],
   ["/3/tv/99999", JSON.stringify(show)],
   ["/3/tv/99999/season/1", JSON.stringify(seasonOne)],
+  ["/3/tv/99999/season/2", JSON.stringify(seasonOne)],
   ["/3/collection/700001", JSON.stringify(collection)],
   ["/3/person/9001", JSON.stringify(person)],
 ]);
@@ -537,7 +538,7 @@ describe("TMDB plugin", () => {
             });
             assert.deepStrictEqual(resolved.metadata.sources, ["name", "nfo", "provider"]);
 
-            const episode = yield* resolver.episode(resolved.providerId, {
+            const resolvedEpisode = yield* resolver.episode(resolved.providerId, {
               name: {
                 _tag: "Episode",
                 showTitle: "Fixture Show",
@@ -553,6 +554,9 @@ describe("TMDB plugin", () => {
               actorImages: noActorImages,
             });
 
+            const episode = resolvedEpisode.metadata;
+
+            assert.deepStrictEqual(resolvedEpisode.outcome, { status: "matched" });
             assert.strictEqual(episode.title, "Pilot (Local)");
             assert.strictEqual(episode.plot, "Provider episode plot.");
             assert.deepStrictEqual(episode.still, {
@@ -623,6 +627,42 @@ describe("TMDB plugin", () => {
 
               assert.deepStrictEqual(missing.outcome, { status: "notFound" });
               assert.isUndefined(missing.providerId);
+
+              const episodeInput = {
+                name: {
+                  _tag: "Episode" as const,
+                  showTitle: "Fixture Show",
+                  showYear: 2021,
+                  season: 2,
+                  episodes: [1] as const,
+                  episodeTitle: "Pilot",
+                  showIds: {},
+                },
+                local: undefined,
+                still: undefined,
+                seasonPoster: undefined,
+                actorImages: noActorImages,
+              };
+
+              yield* Ref.set(server.failNext, true);
+              const failedSeason = yield* resolver.episode("99999", episodeInput);
+
+              assert.strictEqual(failedSeason.outcome.status, "failed");
+              assert.deepStrictEqual(failedSeason.metadata.credits, []);
+
+              const recoveredSeason = yield* resolver.episode("99999", episodeInput);
+
+              assert.deepStrictEqual(recoveredSeason.outcome, { status: "matched" });
+              assert.strictEqual(recoveredSeason.metadata.ids.tmdb, "1001");
+              assert.strictEqual(recoveredSeason.metadata.seasonIds.tmdb, "2001");
+              assert.strictEqual(recoveredSeason.metadata.credits.length, 3);
+
+              const missingSeason = yield* resolver.episode("99999", {
+                ...episodeInput,
+                name: { ...episodeInput.name, season: 99 },
+              });
+
+              assert.deepStrictEqual(missingSeason.outcome, { status: "notFound" });
             }),
         );
       });

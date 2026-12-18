@@ -2,7 +2,9 @@ import {
   Cache,
   Context,
   Data,
+  Duration,
   Effect,
+  Exit,
   FileSystem,
   Layer,
   Match,
@@ -199,6 +201,23 @@ const isWithin = (root: string, candidate: string, separator: string): boolean =
   candidate.startsWith(root.endsWith(separator) ? root : `${root}${separator}`);
 
 const SEASON_FOLDER = /^(?:season|series|staffel|saison|s)[ ._-]*\d{1,3}$|^specials?$/i;
+
+const normaliseTitleIdentity = (title: string): string =>
+  title
+    .normalize("NFKD")
+    .replaceAll(/[\u0300-\u036f]/gu, "")
+    .toLowerCase()
+    .replaceAll("&", "and")
+    .replaceAll(/[^a-z0-9]+/gu, " ")
+    .trim()
+    .replace(/^(?:the|a|an) /u, "");
+
+const titleIdentityKey = (
+  kind: "movie" | "show",
+  title: string,
+  year: number | undefined,
+): string =>
+  `${kind}\u0000${normaliseTitleIdentity(title)}\u0000${year === undefined ? "" : String(year)}`;
 
 interface WalkResult {
   readonly folders: ReadonlyMap<string, ReadonlyArray<string>>;
@@ -442,6 +461,7 @@ export const make = Effect.gen(function* () {
       );
 
       const previousFolders = new Set<string>();
+      const previousTitles = new Set<string>();
 
       for (const relativePath of previous.keys()) {
         let folder = parentOf(relativePath);
@@ -449,6 +469,14 @@ export const make = Effect.gen(function* () {
         while (folder !== "") {
           previousFolders.add(folder);
           folder = parentOf(folder);
+        }
+
+        const parsed = parseMediaPath(relativePath);
+
+        if (MediaName.guards.Movie(parsed)) {
+          previousTitles.add(titleIdentityKey("movie", parsed.title, parsed.year));
+        } else if (MediaName.guards.Episode(parsed)) {
+          previousTitles.add(titleIdentityKey("show", parsed.showTitle, parsed.showYear));
         }
       }
 
@@ -651,9 +679,8 @@ export const make = Effect.gen(function* () {
           listings.map((found) => actorImage(found, name)).find((image) => image !== undefined);
       });
 
-      const showCache = yield* Cache.make({
-        capacity: 10_000,
-        lookup: ([showFolder, showTitle, showYear, tvdb, tmdb, imdb]: readonly [
+      const showCache = yield* Cache.makeWith(
+        ([showFolder, showTitle, showYear, tvdb, tmdb, imdb]: readonly [
           string | undefined,
           string,
           number | undefined,
@@ -677,7 +704,14 @@ export const make = Effect.gen(function* () {
               actorImages: yield* actorImagesIn(showFolder === undefined ? [] : [showFolder]),
             });
           }),
-      });
+        {
+          capacity: 10_000,
+          timeToLive: (exit) =>
+            Exit.isSuccess(exit) && exit.value.outcome.status !== "failed"
+              ? Duration.infinity
+              : Duration.zero,
+        },
+      );
 
       const ownFolders = new Map<string, boolean>();
 
@@ -719,7 +753,9 @@ export const make = Effect.gen(function* () {
 
         const preserveExisting =
           resolved.outcome.status === "failed" &&
-          (previous.has(relativePath) || (ownFolder && previousFolders.has(folder)));
+          (previous.has(relativePath) ||
+            (ownFolder && previousFolders.has(folder)) ||
+            previousTitles.has(titleIdentityKey("movie", name.title, name.year)));
 
         return { title: resolved.metadata, episode: undefined, preserveExisting };
       });
@@ -742,12 +778,12 @@ export const make = Effect.gen(function* () {
           name.showIds.imdb,
         ] as const);
 
-        const preserveExisting =
-          show.outcome.status === "failed" &&
-          (previous.has(relativePath) ||
-            (showFolder !== undefined && previousFolders.has(showFolder)));
+        const existingShow =
+          previous.has(relativePath) ||
+          (showFolder !== undefined && previousFolders.has(showFolder)) ||
+          previousTitles.has(titleIdentityKey("show", name.showTitle, name.showYear));
 
-        if (preserveExisting) {
+        if (show.outcome.status === "failed" && existingShow) {
           return { title: show.metadata, episode: undefined, preserveExisting: true };
         }
 
@@ -758,7 +794,7 @@ export const make = Effect.gen(function* () {
           name.episodes[0],
         );
 
-        const episode = yield* resolver.episode(show.providerId, {
+        const resolvedEpisode = yield* resolver.episode(show.providerId, {
           name,
           local: Option.getOrUndefined(local),
           still: episodeThumb(relativePath, listing(folder)),
@@ -775,7 +811,11 @@ export const make = Effect.gen(function* () {
                 ),
         });
 
-        return { title: show.metadata, episode, preserveExisting: false };
+        if (resolvedEpisode.outcome.status === "failed" && existingShow) {
+          return { title: show.metadata, episode: undefined, preserveExisting: true };
+        }
+
+        return { title: show.metadata, episode: resolvedEpisode.metadata, preserveExisting: false };
       });
 
       const describe = (relativePath: string, name: MediaName): Effect.Effect<Described> =>
