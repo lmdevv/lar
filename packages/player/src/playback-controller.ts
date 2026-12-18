@@ -760,7 +760,7 @@ export class PlaybackController {
 
     if (this.#left === "untaken") {
       this.#left = "taking";
-      void this.#takeLeft(++this.#leftRun);
+      void this.#takeLeft(++this.#leftRun).catch(() => undefined);
     }
 
     const saves = setInterval(() => {
@@ -2729,7 +2729,15 @@ export class PlaybackController {
 
   /** Takes what players before this one left in the store, and sends it with this one's own. */
   async #takeLeft(run: number): Promise<void> {
-    const left = await this.#env.listens.takeLeft();
+    let left: ReadonlyArray<EndedListen>;
+
+    try {
+      left = await this.#env.listens.takeLeft();
+    } catch {
+      if (run === this.#leftRun) this.#left = "untaken";
+
+      return;
+    }
 
     if (run !== this.#leftRun) return;
     this.#left = "taken";

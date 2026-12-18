@@ -1086,6 +1086,7 @@ export function PlayerScreen({
       pip?.active !== true &&
       airplay?.active !== true &&
       remotePlayback?.active !== true,
+    subtitleSize: subtitleStyle.size,
   });
 
   useShortcuts([

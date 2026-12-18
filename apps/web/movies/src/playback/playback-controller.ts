@@ -34,7 +34,7 @@ import type { AttachedStream, Observe, StreamAttacher, StreamFailure } from "./s
 import { describeFailure } from "./stream-attachment";
 import { startArgs, startPlay } from "./play-session";
 import type { CoreStart, PlayCommands, StartedPlay } from "./play-session";
-import { preferredAudioStreamIndex, preferredSubtitleTrack } from "./preferred-tracks";
+import { isLanguage, preferredAudioStreamIndex, preferredSubtitleTrack } from "./preferred-tracks";
 import type { PreferredSubtitle, TrackPreferences } from "./preferred-tracks";
 import { runSdk } from "./sdk-calls";
 import { NORMAL_SPEED, clampPlaybackSpeed } from "./speed";
@@ -251,6 +251,7 @@ export class PlaybackController {
   #burnIn: string | null = null;
   #loadedBurnIn: string | null = null;
   #initialSubtitleApplied = false;
+  #subtitleSelectionRevision = 0;
   #choicesVersion = 0;
   #negotiation = 0;
   /**
@@ -497,18 +498,16 @@ export class PlaybackController {
 
     this.#adopt(play);
 
-    const preferredAudio =
-      this.#snapshot.audioStreamIndex ??
-      preferredAudioStreamIndex(
-        this.#request.preferences?.audioLanguage ?? null,
-        play.started.file.probe.audio,
-      );
-
-    this.#update(
-      preferredAudio === null
-        ? { coreStart: play.start, started: play.started }
-        : { coreStart: play.start, started: play.started, audioStreamIndex: preferredAudio },
+    const preferredAudio = preferredAudioStreamIndex(
+      this.#request.preferences?.audioLanguage ?? null,
+      play.started.file.probe.audio,
     );
+
+    this.#update({
+      coreStart: play.start,
+      started: play.started,
+      audioStreamIndex: preferredAudio,
+    });
 
     return StartChoice.$match(this.#request.start, {
       Beginning: () => this.#negotiate(play, 0, { replacing: "first" }),
@@ -573,6 +572,7 @@ export class PlaybackController {
 
     const ticket = ++this.#negotiation;
     const version = this.#choicesVersion;
+    const subtitleSelectionRevision = this.#subtitleSelectionRevision;
     const chosen = this.#chosen();
 
     const negotiating = { ticket, sinceMs: performance.now() };
@@ -622,17 +622,23 @@ export class PlaybackController {
 
     this.#diagnostics?.recorder.reached("negotiated");
     this.#pickCarriedSubtitle(negotiated.success);
-    const initialSubtitle = this.#pickInitialSubtitle(negotiated.success);
+
+    const initialSubtitle =
+      subtitleSelectionRevision === this.#subtitleSelectionRevision
+        ? this.#pickInitialSubtitle(negotiated.success)
+        : null;
+
     this.#update({ phase: PlaybackPhase.Preparing({ startAtMs: positionMs, progress: 0.7 }) });
     this.#startReporting(play);
     await this.#load(playback, autoplay, chosen);
 
     if (
       initialSubtitle?.kind === "bitmap" &&
+      subtitleSelectionRevision === this.#subtitleSelectionRevision &&
       this.#stillPlaying(ticket, playback) &&
       this.#snapshot.subtitleId === null
     ) {
-      this.selectSubtitle(initialSubtitle.id);
+      this.#applySubtitle(initialSubtitle.id);
 
       return;
     }
@@ -1148,7 +1154,7 @@ export class PlaybackController {
 
     if (language === null) return null;
 
-    return started.file.probe.audio.find((track) => track.language === language)?.index ?? null;
+    return preferredAudioStreamIndex(language, started.file.probe.audio);
   }
 
   #pickCarriedSubtitle(stream: NegotiateResponse): void {
@@ -1157,13 +1163,17 @@ export class PlaybackController {
     if (carried === null) return;
     this.#carried = null;
 
-    const track = stream.subtitles.find(
-      (candidate) =>
-        candidate.kind === "text" &&
-        candidate.url !== undefined &&
-        carried.subtitle !== null &&
-        candidate.language === carried.subtitle,
-    );
+    const subtitleLanguage = carried.subtitle;
+
+    const track =
+      subtitleLanguage === null
+        ? undefined
+        : stream.subtitles.find(
+            (candidate) =>
+              candidate.kind === "text" &&
+              candidate.url !== undefined &&
+              isLanguage(candidate.language, subtitleLanguage),
+          );
 
     if (this.#delay !== null && this.#delay.fileId !== this.#fileId) this.#delay = null;
     this.#update({ subtitleId: track?.id ?? null });
@@ -1209,6 +1219,7 @@ export class PlaybackController {
 
     if (PlaybackPhase.$is("Choosing")(phase) || PlaybackPhase.$is("Starting")(phase)) {
       this.#fileId = fileId;
+      this.#update({ audioStreamIndex: null });
       void this.start();
 
       return true;
@@ -1424,6 +1435,11 @@ export class PlaybackController {
    * at the current position. Text tracks switch in place.
    */
   selectSubtitle(id: string | null): void {
+    this.#subtitleSelectionRevision += 1;
+    this.#applySubtitle(id);
+  }
+
+  #applySubtitle(id: string | null): void {
     const burnIn = this.#bitmapTrack(id);
     const previous = this.#snapshot.subtitleId;
 

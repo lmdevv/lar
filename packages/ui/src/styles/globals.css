@@ -204,6 +204,9 @@
 
 :root {
   --radius: var(--radius-control);
+  --subtitle-font-size-small: clamp(0.875rem, 2.2vh, 1.5rem);
+  --subtitle-font-size-medium: clamp(1.125rem, 3vh, 2rem);
+  --subtitle-font-size-large: clamp(1.5rem, 4vh, 2.75rem);
 }
 
 @utility on-media {
@@ -262,13 +265,13 @@
       0 1px 2px var(--color-scrim);
   }
   video[data-subtitle-size="small"]::cue {
-    font-size: clamp(0.875rem, 2.2vh, 1.5rem);
+    font-size: var(--subtitle-font-size-small);
   }
   video[data-subtitle-size="medium"]::cue {
-    font-size: clamp(1.125rem, 3vh, 2rem);
+    font-size: var(--subtitle-font-size-medium);
   }
   video[data-subtitle-size="large"]::cue {
-    font-size: clamp(1.5rem, 4vh, 2.75rem);
+    font-size: var(--subtitle-font-size-large);
   }
   video[data-subtitle-color="white"]::cue {
     color: var(--color-dark-text);

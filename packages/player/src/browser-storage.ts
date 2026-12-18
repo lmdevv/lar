@@ -63,6 +63,7 @@ export interface OpenTabs {
 export const lockedTabs = (locks: ListenLocks): OpenTabs => {
   let closed = false;
   let release: (() => void) | null = null;
+  const pendingHolds = new Set<(held: boolean) => void>();
 
   return {
     // Held until the tab or player closes. No other tab knows its name, so it is granted at once.
@@ -70,31 +71,49 @@ export const lockedTabs = (locks: ListenLocks): OpenTabs => {
       closed
         ? Promise.resolve(false)
         : new Promise<boolean>((settled) => {
+            pendingHolds.add(settled);
+
+            const finish = (held: boolean): void => {
+              pendingHolds.delete(settled);
+              settled(held);
+            };
+
             void locks
               .request(slot, {}, () => {
-                settled(true);
+                if (closed) {
+                  finish(false);
 
-                if (closed) return Promise.resolve();
+                  return Promise.resolve();
+                }
+
+                finish(true);
 
                 return new Promise<void>((resolve) => {
                   release = resolve;
                 });
               })
               .catch(() => {
-                settled(false);
+                finish(false);
               });
           }),
     takeClosed: async (slots, take) => {
+      if (closed || slots.length === 0) return;
+
       await Promise.all(
         slots.map((slot) =>
           locks.request(slot, { ifAvailable: true }, async (lock) => {
-            if (lock !== null) take(slot);
+            if (closed || lock === null) return;
+            take(slot);
           }),
         ),
       );
     },
     close: () => {
+      if (closed) return;
       closed = true;
+
+      for (const settled of pendingHolds) settled(false);
+      pendingHolds.clear();
       release?.();
       release = null;
     },
@@ -123,12 +142,15 @@ type RollCall = typeof RollCall.Type;
  */
 export const answeringTabs = (channel: BroadcastChannel): OpenTabs => {
   const open = new Set<string>();
+  const pendingCalls = new Set<() => void>();
   let own: string | null = null;
   let closed = false;
   const isClosed = (): boolean => closed;
   const broadcast: (message: RollCall) => void = channel.postMessage.bind(channel);
 
   const onMessage = ({ data }: MessageEvent): void => {
+    if (isClosed()) return;
+
     const message = Option.getOrNull(decodeRollCall(data));
 
     if (message?.kind === "asking" && own !== null) broadcast({ kind: "open", slot: own });
@@ -150,18 +172,35 @@ export const answeringTabs = (channel: BroadcastChannel): OpenTabs => {
 
       open.clear();
       broadcast({ kind: "asking" });
-      await new Promise((answered) => {
-        setTimeout(answered, ROLL_CALL_MS);
+      await new Promise<void>((answered) => {
+        const timer = setTimeout(() => {
+          pendingCalls.delete(abort);
+          answered();
+        }, ROLL_CALL_MS);
+
+        const abort = (): void => {
+          clearTimeout(timer);
+          answered();
+        };
+
+        pendingCalls.add(abort);
       });
 
       if (isClosed()) return;
 
-      for (const slot of slots) if (!open.has(slot)) take(slot);
+      for (const slot of slots) {
+        if (isClosed()) return;
+
+        if (!open.has(slot)) take(slot);
+      }
     },
     close: () => {
       if (isClosed()) return;
       closed = true;
       own = null;
+
+      for (const abort of pendingCalls) abort();
+      pendingCalls.clear();
       channel.removeEventListener("message", onMessage);
       channel.close();
     },
@@ -303,17 +342,22 @@ export const browserListens = (
   const holding = tabs.hold(own);
   // The player keeps only once `takeLeft` settled, which sets this.
   let held = false;
+  let closed = false;
+  const isClosed = (): boolean => closed;
 
   return {
     takeLeft: async () => {
-      held = await holding;
+      if (isClosed()) return [];
+      const acquired = await holding;
 
-      if (!held) return [];
+      if (isClosed() || !acquired) return [];
+      held = true;
       const taken: Array<EndedListen> = [];
 
       await tabs.takeClosed(
         keysStarting(storage, prefix).filter((key) => key !== own),
         (key) => {
+          if (isClosed()) return;
           taken.push(...read(key));
           // Kept in this tab's slot before the closed tab's goes, so a close now loses none.
           write(own, taken);
@@ -321,12 +365,13 @@ export const browserListens = (
         },
       );
 
-      return taken;
+      return isClosed() ? [] : taken;
     },
     keep: (listens) => {
-      if (held) write(own, listens);
+      if (held && !isClosed()) write(own, listens);
     },
     close: () => {
+      closed = true;
       held = false;
       tabs.close();
     },

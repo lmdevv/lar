@@ -6,31 +6,133 @@ import {
   snappedPosition,
   SubtitlePlacement,
 } from "@/playback/subtitle-placement";
+import type { SubtitleStyle } from "@/playback/subtitle-style";
+import {
+  DEFAULT_SUBTITLE_STYLE,
+  subtitleFontSizePx,
+  subtitleFontSizeVar,
+} from "@/playback/subtitle-style";
 
 /** Space between the top of the controls and the last line of a raised subtitle, in pixels. */
 const GAP_PX = 8;
 
-/** Chromium and Firefox size cue text at 5% of the shorter side of the video's box. */
-const CUE_FONT_SHARE = 0.05;
+const DEFAULT_ROOT_FONT_PX = 16;
 
 const COUNTED_KINDS: ReadonlySet<string> = new Set(["subtitles", "captions"]);
 
+/** The parts of a `<video>` element that `CueLines` reads to measure cue text. */
+export interface CueVideoBox {
+  readonly clientWidth: number;
+  readonly clientHeight: number;
+  readonly videoWidth: number;
+  readonly videoHeight: number;
+  readonly textTracks: Iterable<{
+    readonly kind: string;
+    readonly cues: Iterable<TextTrackCue | PlacedCue> | null;
+  }>;
+  readonly ownerDocument: {
+    readonly documentElement: Element | null;
+    readonly defaultView: {
+      readonly innerHeight: number;
+      readonly getComputedStyle: (element: Element) => { readonly fontSize: string };
+    } | null;
+  } | null;
+}
+
+/** Measures rendered heights in pixels for cue contents at the active cue font size and width. */
+export type MeasureCueHeights = (
+  cues: ReadonlyArray<Pick<PlacedCue, "text">>,
+  metrics: {
+    readonly size: SubtitleStyle["size"];
+    readonly fontPx: number;
+    readonly widthPx: number;
+  },
+) => Array<number>;
+
+const SAMPLE_LINE: Pick<PlacedCue, "text"> = { text: "M" };
+
+const rootFontSizePx = (doc: CueVideoBox["ownerDocument"]): number => {
+  const view = doc?.defaultView;
+  const root = doc?.documentElement;
+
+  if (view === null || view === undefined || root === null || root === undefined) {
+    return DEFAULT_ROOT_FONT_PX;
+  }
+
+  const parsed = Number.parseFloat(view.getComputedStyle(root).fontSize);
+
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : DEFAULT_ROOT_FONT_PX;
+};
+
+const isCueText = (cue: TextTrackCue | PlacedCue): cue is PlacedCue => "line" in cue;
+
+const measureCueHeightsInDom: MeasureCueHeights = (cues, { size, fontPx, widthPx }) => {
+  const mirror = document.createElement("div");
+
+  // `font-family` and `--subtitle-font-size-*` match `video::cue` in the shared stylesheet.
+  mirror.style.cssText = [
+    "position:fixed",
+    "top:0",
+    "left:0",
+    "visibility:hidden",
+    "pointer-events:none",
+    "contain:layout style",
+    `width:${String(widthPx)}px`,
+    `font-size:var(${subtitleFontSizeVar(size)},${String(fontPx)}px)`,
+    "font-family:var(--font-sans)",
+    "line-height:normal",
+    "white-space:pre-line",
+    "text-align:center",
+  ].join(";");
+
+  const blocks = cues.map((item) => {
+    const block = document.createElement("div");
+
+    if ("VTTCue" in globalThis && item instanceof VTTCue) block.append(item.getCueAsHTML());
+    else block.append(document.createTextNode(item.text));
+
+    return block;
+  });
+
+  mirror.append(...blocks);
+  document.body.append(mirror);
+
+  const heights = blocks.map((block) => block.getBoundingClientRect().height);
+
+  mirror.remove();
+
+  return heights;
+};
+
 /**
  * Counts the lines each cue wraps to over a video by laying its text out offscreen the way
- * Chromium and Firefox lay cues out: in `video::cue`'s font, 5% of the box's shorter side, wrapping
- * at the box's width (the picture's, where bars show at its sides). Counts are kept per cue until
- * the box changes size.
+ * Chromium and Firefox lay cues out: in `video::cue`'s font and active `subtitleStyle.size`,
+ * wrapping at the box's width (the picture's, where bars show at its sides). Counts are kept per
+ * cue until the box or subtitle size changes.
  */
-class CueLines implements CueLineCounts {
-  readonly #video: HTMLVideoElement;
+export class CueLines implements CueLineCounts {
+  readonly #video: CueVideoBox;
+  readonly #measureHeights: MeasureCueHeights;
   readonly #counts = new WeakMap<PlacedCue, { readonly box: string; readonly lines: number }>();
+  #size: SubtitleStyle["size"];
   #box = "";
   #fontPx = 0;
   #widthPx = 0;
   #lineHeightPx = 0;
 
-  constructor(video: HTMLVideoElement) {
+  constructor(
+    video: CueVideoBox,
+    size: SubtitleStyle["size"] = DEFAULT_SUBTITLE_STYLE.size,
+    measureHeights: MeasureCueHeights = measureCueHeightsInDom,
+  ) {
     this.#video = video;
+    this.#size = size;
+    this.#measureHeights = measureHeights;
+  }
+
+  /** Updates the active subtitle size; takes effect on the next `lineHeight` check. */
+  setSize(size: SubtitleStyle["size"]): void {
+    this.#size = size;
   }
 
   readonly lineHeight = (): number => {
@@ -41,7 +143,23 @@ class CueLines implements CueLineCounts {
 
   #resize(): void {
     const { clientWidth, clientHeight, videoWidth, videoHeight } = this.#video;
-    const fontPx = Math.min(clientWidth, clientHeight) * CUE_FONT_SHARE;
+
+    if (clientWidth === 0 || clientHeight === 0) {
+      this.#box = "";
+      this.#fontPx = 0;
+      this.#widthPx = 0;
+      this.#lineHeightPx = 0;
+
+      return;
+    }
+
+    const viewportHeight = this.#video.ownerDocument?.defaultView?.innerHeight ?? clientHeight;
+
+    const fontPx = subtitleFontSizePx(
+      this.#size,
+      viewportHeight,
+      rootFontSizePx(this.#video.ownerDocument),
+    );
 
     // Wrapping at the picture's width, narrower than the box when bars show at its sides, never
     // counts fewer lines than a browser draws.
@@ -49,14 +167,17 @@ class CueLines implements CueLineCounts {
       videoHeight === 0 ? clientWidth : (clientHeight * videoWidth) / videoHeight;
 
     const widthPx = Math.min(clientWidth, pictureWidth);
-    const box = `${String(fontPx)}x${String(widthPx)}`;
+    const box = `${this.#size}:${String(fontPx)}x${String(widthPx)}`;
 
     if (box === this.#box) return;
 
     this.#box = box;
     this.#fontPx = fontPx;
     this.#widthPx = widthPx;
-    this.#lineHeightPx = fontPx === 0 ? 0 : (this.#heights([document.createTextNode("M")])[0] ?? 0);
+    this.#lineHeightPx =
+      fontPx === 0
+        ? 0
+        : (this.#measureHeights([SAMPLE_LINE], { size: this.#size, fontPx, widthPx })[0] ?? 0);
   }
 
   /** The lines `cue` takes on screen. */
@@ -81,6 +202,8 @@ class CueLines implements CueLineCounts {
    * wider than the text is tall, and tags only lengthen the text.
    */
   #short(cue: PlacedCue): number | undefined {
+    if (this.#fontPx === 0) return undefined;
+
     const lines = cue.text.split("\n");
     const ems = this.#widthPx / this.#fontPx;
 
@@ -101,7 +224,7 @@ class CueLines implements CueLineCounts {
 
       for (const each of track.cues ?? []) {
         if (
-          each instanceof VTTCue &&
+          isCueText(each) &&
           this.#counts.get(each)?.box !== this.#box &&
           this.#short(each) === undefined
         )
@@ -111,11 +234,11 @@ class CueLines implements CueLineCounts {
 
     const cues = Array.from(pending);
 
-    const heights = this.#heights(
-      cues.map((each) =>
-        each instanceof VTTCue ? each.getCueAsHTML() : document.createTextNode(each.text),
-      ),
-    );
+    const heights = this.#measureHeights(cues, {
+      size: this.#size,
+      fontPx: this.#fontPx,
+      widthPx: this.#widthPx,
+    });
 
     let lines = 1;
 
@@ -128,43 +251,6 @@ class CueLines implements CueLineCounts {
     }
 
     return lines;
-  }
-
-  #heights(contents: ReadonlyArray<Node>): Array<number> {
-    const mirror = document.createElement("div");
-
-    // `font-family` is `video::cue`'s, in the shared stylesheet.
-    mirror.style.cssText = [
-      "position:fixed",
-      "top:0",
-      "left:0",
-      "visibility:hidden",
-      "pointer-events:none",
-      "contain:layout style",
-      `width:${String(this.#widthPx)}px`,
-      `font-size:${String(this.#fontPx)}px`,
-      "font-family:var(--font-sans)",
-      "line-height:normal",
-      "white-space:pre-line",
-      "text-align:center",
-    ].join(";");
-
-    const blocks = contents.map((content) => {
-      const block = document.createElement("div");
-
-      block.append(content);
-
-      return block;
-    });
-
-    mirror.append(...blocks);
-    document.body.append(mirror);
-
-    const heights = blocks.map((block) => block.getBoundingClientRect().height);
-
-    mirror.remove();
-
-    return heights;
   }
 }
 
@@ -185,30 +271,38 @@ const alignsCueEnds = (): boolean =>
  *   none show over it.
  * @param raised - The controls show, and the subtitles show in this page: not while casting, in
  *   picture in picture, or on another screen.
+ * @param subtitleSize - Active `subtitleStyle.size`, matching `video[data-subtitle-size]::cue`.
  */
 export const useSubtitlePlacement = ({
   video,
   controls,
   raised,
+  subtitleSize,
 }: {
   readonly video: HTMLVideoElement | null;
   readonly controls: HTMLElement | null;
   readonly raised: boolean;
+  readonly subtitleSize: SubtitleStyle["size"];
 }): void => {
   const placed = useRef<SubtitlePlacement | null>(null);
+  const cueLines = useRef<CueLines | null>(null);
 
   useEffect(() => {
     if (video === null) return undefined;
 
+    const lines = alignsCueEnds() ? null : new CueLines(video, DEFAULT_SUBTITLE_STYLE.size);
+
     const placement = new SubtitlePlacement(
       video,
-      alignsCueEnds() ? endAlignedPosition(video) : snappedPosition(new CueLines(video)),
+      lines === null ? endAlignedPosition(video) : snappedPosition(lines),
     );
 
+    cueLines.current = lines;
     placed.current = placement;
 
     return () => {
       placement.dispose();
+      cueLines.current = null;
       placed.current = null;
     };
   }, [video]);
@@ -217,6 +311,8 @@ export const useSubtitlePlacement = ({
     const placement = placed.current;
 
     if (video === null || placement === null) return undefined;
+
+    cueLines.current?.setSize(subtitleSize);
 
     if (!raised || controls === null) {
       placement.raise(0);
@@ -242,6 +338,7 @@ export const useSubtitlePlacement = ({
     video.addEventListener("resize", update);
     video.addEventListener("webkitbeginfullscreen", update);
     video.addEventListener("webkitendfullscreen", update);
+    video.ownerDocument.defaultView?.addEventListener("resize", update);
     update();
 
     return () => {
@@ -249,6 +346,7 @@ export const useSubtitlePlacement = ({
       video.removeEventListener("resize", update);
       video.removeEventListener("webkitbeginfullscreen", update);
       video.removeEventListener("webkitendfullscreen", update);
+      video.ownerDocument.defaultView?.removeEventListener("resize", update);
     };
-  }, [video, controls, raised]);
+  }, [video, controls, raised, subtitleSize]);
 };

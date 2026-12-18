@@ -191,6 +191,99 @@ describe("browserListens", () => {
       listenTo("a"),
     ]);
   });
+
+  it("does not let a disposed locked store claim saved listens during an immediate remount race", async () => {
+    const storage = new MemoryStorage();
+
+    // A prior closed tab left an unsent listen in storage.
+    storage.setItem("music.listens.v1:ana:prior", JSON.stringify([listenTo("pending")]));
+
+    // Hold grants are deferred so close() lands before the lock callback executes.
+    const pendingGrants: Array<() => void> = [];
+    const activeLocks = new Set<string>();
+
+    const deferredLocks: ListenLocks = {
+      request: async (name, options, callback) => {
+        if (options.ifAvailable === true) {
+          if (activeLocks.has(name)) {
+            await callback(null);
+
+            return;
+          }
+
+          await new Promise<void>((resolve) => {
+            pendingGrants.push(resolve);
+          });
+          activeLocks.add(name);
+
+          try {
+            await callback({ name });
+          } finally {
+            activeLocks.delete(name);
+          }
+
+          return;
+        }
+
+        await new Promise<void>((resolve) => {
+          pendingGrants.push(resolve);
+        });
+        activeLocks.add(name);
+
+        try {
+          await callback({ name });
+        } finally {
+          activeLocks.delete(name);
+        }
+      },
+    };
+
+    const drainGrants = async (): Promise<void> => {
+      const next = pendingGrants.shift();
+
+      if (next === undefined) return;
+      next();
+      await settle();
+
+      return drainGrants();
+    };
+
+    const disposed = browserListens(storage, lockedTabs(deferredLocks), "ana");
+    const disposedTake = disposed.takeLeft();
+
+    // Dispose immediately before its initial hold grant lands (e.g. React StrictMode remount).
+    disposed.close?.();
+
+    const replacement = browserListens(storage, lockedTabs(deferredLocks), "ana");
+    const replacementTake = replacement.takeLeft();
+
+    await drainGrants();
+
+    expect(await disposedTake).toStrictEqual([]);
+    expect(await replacementTake).toStrictEqual([listenTo("pending")]);
+
+    // Also cover close() arriving after hold() succeeded while takeClosed's lock request is in flight.
+    replacement.keep([listenTo("after-hold")]);
+    replacement.close?.();
+    await settle();
+
+    const secondDisposed = browserListens(storage, lockedTabs(deferredLocks), "ana");
+    const secondDisposedTake = secondDisposed.takeLeft();
+
+    // Grant only secondDisposed's hold so it enters takeClosed, then close it before takeClosed grants.
+    pendingGrants.shift()?.();
+    await settle();
+    secondDisposed.close?.();
+
+    const thirdReplacement = browserListens(storage, lockedTabs(deferredLocks), "ana");
+    const thirdReplacementTake = thirdReplacement.takeLeft();
+
+    await drainGrants();
+
+    expect(await secondDisposedTake).toStrictEqual([]);
+    expect(await thirdReplacementTake).toStrictEqual([listenTo("after-hold")]);
+    thirdReplacement.close?.();
+  });
 });
 
 describe("browserListens without Web Locks, as on plain http", () => {
@@ -285,5 +378,25 @@ describe("browserListens without Web Locks, as on plain http", () => {
 
     browserListens(null, tracked, "ana");
     expect(closed).toBe(true);
+  });
+
+  it("aborts in-flight roll call on close() so a remounted store claims saved listens", async () => {
+    const storage = new MemoryStorage();
+
+    storage.setItem("music.listens.v1:ana:prior", JSON.stringify([listenTo("pending")]));
+
+    const disposed = browserListens(storage, openTab().tabs, "ana");
+    const disposedTake = disposed.takeLeft();
+
+    await settle();
+    disposed.close?.();
+
+    // Closing aborts the roll call immediately rather than waiting 1s or claiming storage.
+    expect(await disposedTake).toStrictEqual([]);
+
+    const replacement = browserListens(storage, openTab().tabs, "ana");
+
+    expect(await replacement.takeLeft()).toStrictEqual([listenTo("pending")]);
+    replacement.close?.();
   });
 });
